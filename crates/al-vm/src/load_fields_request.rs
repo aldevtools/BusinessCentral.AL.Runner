@@ -9,6 +9,7 @@
 
 use crate::Session;
 use crate::records::Rec;
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::native::{Signal, unsupported};
 use al_builtins::record_op::RecordOp;
 use al_builtins::value::Value;
@@ -65,9 +66,16 @@ impl Session {
                 no_args
                     || r.load
                         .list
-                        .request()
+                        .request_noted()
                         .is_some_and(|req| wanted.iter().any(|p| !req.contains(p)))
             });
+            // A by-value copy without its caller's request answers No where that request lacks a field.
+            if self.ret_used
+                && !no_args
+                && (r.load.list.left_request()).is_some_and(|req| wanted.iter().any(|p| !req.contains(p)))
+            {
+                assume(Assumption::ByValueRecordCopy);
+            }
             r.load.list.add(wanted);
             return Ok(answer.map_or(Value::Null, Value::Boolean));
         }
@@ -94,9 +102,16 @@ impl Session {
     fn load_set_changes(&self, rec: &Rec, t: &TableDef, new: &[usize]) -> Result<bool, Signal> {
         let pk = t.keys.first().cloned().unwrap_or_default();
         let counted = |p: usize| !pk.contains(&p) && t.fields.get(p).is_some_and(|f| f.id < FIRST_SYSTEM_FIELD);
-        let mut new: Vec<usize> = new.iter().copied().filter(|&p| counted(p)).collect();
-        let mut current: Vec<usize> = match rec.borrow().load.list.request() {
-            Some(req) => req.iter().copied().filter(|&p| counted(p)).collect(),
+        let of = |request: &[usize]| {
+            let mut fields: Vec<usize> = request.iter().copied().filter(|&p| counted(p)).collect();
+            fields.sort_unstable();
+            fields.dedup();
+            fields
+        };
+        let new = of(new);
+        let r = rec.borrow();
+        let current: Vec<usize> = match r.load.list.request_noted() {
+            Some(req) => of(req),
             None => {
                 let full: Vec<usize> = (0..t.fields.len())
                     .filter(|&p| t.fields[p].stored && counted(p) && !crate::partial::blob_or_media(t, p))
@@ -115,10 +130,11 @@ impl Session {
                 full
             }
         };
-        new.sort_unstable();
-        new.dedup();
-        current.sort_unstable();
-        current.dedup();
-        Ok(new != current)
+        let changes = new != current;
+        // A by-value copy without its caller's request can answer otherwise than with it.
+        if (r.load.list.left_request()).is_some_and(|req| (new != of(req)) != changes) {
+            assume(Assumption::ByValueRecordCopy);
+        }
+        Ok(changes)
     }
 }

@@ -8,7 +8,7 @@ use al_builtins::native::Signal;
 use al_builtins::value::{FieldSet, Value};
 use al_data::{Store, TableDef};
 
-const FIRST_SYSTEM_FIELD: u32 = 2_000_000_000;
+pub(crate) const FIRST_SYSTEM_FIELD: u32 = 2_000_000_000;
 const SYSTEM_ID: u32 = 2_000_000_000;
 
 /// The table, the buffer's fields and the loaded set of a partial record.
@@ -90,8 +90,10 @@ impl Session {
         let (have, held) = {
             let r = rec.borrow();
             match &r.load.buffer {
-                Some(b) if r.load.partial && !b.cleared && !b.init && !matches!(b.have, FieldSet::All) => {
-                    (b.have.clone(), b.row.clone())
+                Some(b)
+                    if *r.load.partial.noted() && !b.cleared && !b.init && !matches!(b.have.noted(), FieldSet::All) =>
+                {
+                    (b.have.noted().clone(), b.row.clone())
                 }
                 _ => return Ok(None),
             }
@@ -114,6 +116,7 @@ impl Session {
     /// A Validate of a field that is not loaded, on a partial record whose row is gone: the JIT error naming that field
     /// (P170JitLoadGone.al:618-632 PG_Validate_FieldWithoutTrigger). While the row exists nothing happens here.
     pub(crate) fn validate_jit_gone(&mut self, rec: &Rec, pos: usize) -> Result<(), Signal> {
+        self.note_gone_without(rec, Some(pos))?;
         let Some((t, fields, have)) = self.gone_partial(rec)? else {
             return Ok(());
         };
@@ -128,6 +131,7 @@ impl Session {
     /// in field order (P170JitLoadGone.al:653-666 PG_Rename_AfterGone). Nothing happens while the row exists (that load is not
     /// pinned here) or when the buffer does not hold the row's key.
     pub(crate) fn rename_jit_gone(&mut self, rec: &Rec) -> Result<(), Signal> {
+        self.note_gone_without(rec, None)?;
         let Some((t, fields, have)) = self.gone_partial(rec)? else {
             return Ok(());
         };

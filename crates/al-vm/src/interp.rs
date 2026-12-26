@@ -1087,6 +1087,7 @@ impl Session {
             self.events.var_origins.clear();
             self.events.publisher_captions = None;
             self.events.raise_args = Default::default();
+            self.events.by_value_copies = Default::default();
         }
         for (slot, inst, g) in &f.aliases {
             f.locals[*slot] = inst.borrow().globals[*g].clone();
@@ -1766,7 +1767,7 @@ impl Session {
                 self.note_insert_value_read(&rc, &r, *pos);
                 self.failed_insert_id_read(&r, *pos);
                 assumed_value_read(&r.fields, *pos);
-                if r.load.partial {
+                if r.load.tracks_fields() {
                     // A Blob counts as loaded (partial.rs `AreFieldsLoaded`), and a FlowField is no column of the row: their
                     // reads load nothing else (corpus:"LT P81 LoadFields"/CalcFields_OnNotLoadedFlowAndBlob `loaded_qty` No).
                     let stored = self.engine.program.objects[r.table as usize]
@@ -1774,9 +1775,7 @@ impl Session {
                         .as_ref()
                         .and_then(|s| s.fields.get(*pos))
                         .is_some_and(|f| f.stored);
-                    let missing = stored
-                        && r.load.buffer.as_ref().is_some_and(|b| !b.have.contains(*pos))
-                        && !matches!(r.fields[*pos], Value::Blob(_));
+                    let missing = stored && r.load.read_loads(*pos) && !matches!(r.fields[*pos], Value::Blob(_));
                     drop(r);
                     if missing && !rc.borrow().temporary {
                         // A read of a field that is not loaded loads every missing field from the row (partial.rs).
@@ -1855,7 +1854,7 @@ impl Session {
         } else {
             r.load.write_mark.handed_back();
         }
-        if r.load.partial {
+        if r.load.tracks_fields() {
             r.load.written(pos);
         }
         Ok(())

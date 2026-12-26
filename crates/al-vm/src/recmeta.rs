@@ -666,6 +666,7 @@ impl Session {
             // Without an argument, whether the current row is marked; with one, marks or unmarks it.
             // What the call returns then (the previous state?) is not pinned, so a used result is refused.
             RecordOp::Mark => {
+                self.note_key_taken(rec, false)?;
                 let pk = t.primary_key(&rec.borrow().fields);
                 let at = Self::mark_index(rec, &pk)?;
                 match args.first() {
@@ -944,6 +945,7 @@ impl Session {
             // filters on other fields stay (corpus:"Probe Record View Copy Mark"/SetRecFilter_KeepsFiltersOnOtherFields_AndFiltersOnThePrimaryKey,
             // SetRecFilter_KeepsFiltersOnOtherFields_AndFiltersOnThePrimaryKey).
             RecordOp::SetRecFilter => {
+                self.note_key_taken(rec, false)?;
                 let group = rec.borrow().filter_group;
                 let pk = &rec_filter_fields(t, rec.borrow().key);
                 let mut r = rec.borrow_mut();
@@ -1117,10 +1119,7 @@ impl Session {
         d.auto_calc_dropped = s.auto_calc_dropped;
         d.failed_insert_id = s.failed_insert_id;
         // SetLoadFields comes over with Copy (corpus:"LT RcA LoadFields"/SetLoadFields_Copy_And_Assignment).
-        d.load.list = s.load.list;
-        d.load.buffer = s.load.buffer;
-        d.load.partial = s.load.partial;
-        d.load.write_mark = s.load.write_mark;
+        d.load = s.load;
         if share && s.temporary {
             d.temp_id = s.temp_id.clone();
             if let Some(id) = d.temp_id.as_ref().filter(|_| by_record) {
@@ -1228,6 +1227,7 @@ impl Session {
                     // "<field> must not be <caption of the zero member> in <table>: <key>", code TestField
                     // (corpus:"Probe TestField Option Enum"/TestField_ZeroMember_RaisesMustNotBeTheCaption).
                     if matches!(current, Value::Option(..) | Value::Enum(..)) {
+                        self.note_key_taken(rec, false)?;
                         let key = self.key_text(t, &row)?;
                         let member = self.member_caption(t, pos, &current)?;
                         // The flag hides the key and keeps the member (errors/last-error/
@@ -1238,6 +1238,7 @@ impl Session {
                             format!("{caption} must not be {member} in {table}: <redacted>"),
                         ));
                     }
+                    self.note_key_taken(rec, false)?;
                     let key = self.key_text(t, &row)?;
                     // The flag hides the key: corpus:"LT P86 Last Error"/TestField_Exclude, corpus:"LT P70 LastErr Flag Rt"/Flag_TestFieldForms.
                     return Err(empty_field_error(&self.error_field_name(t, pos), &table, &key));
@@ -1383,6 +1384,7 @@ impl Session {
                     if byte_unpinned {
                         return unsupported("TestField against a Byte whose escaped form is not pinned");
                     }
+                    self.note_key_taken(rec, false)?;
                     let key = self.key_text(t, &row)?;
                     // corpus:"Probe Record Texts"/Record_TestField_MismatchTexts: the
                     // wanted and the current value are quoted, and two spaces precede "in".
@@ -1414,6 +1416,7 @@ impl Session {
     /// (the field's caption, else its name). A value with a parenthesis is written in double quotes; a comma and an
     /// apostrophe stay as they are (:GetPosition_CompositeKey, :GetPosition_SpecialCharactersInKey).
     fn get_position(&self, rec: &Rec, t: &TableDef, use_names: bool) -> Result<String, Signal> {
+        self.note_key_taken(rec, false)?;
         let r = rec.borrow();
         let mut parts = Vec::new();
         for &p in &t.keys[0] {
@@ -2349,6 +2352,7 @@ impl Session {
 
     /// The `RecordId` of the row in `rec`'s buffer: the table and its primary key values.
     pub(crate) fn record_id(&self, rec: &Rec, t: &TableDef) -> Result<Value, Signal> {
+        self.note_key_taken(rec, false)?;
         let mut key = t.primary_key(&rec.borrow().fields);
         // An Option key field with an OptionCaption shows its caption in the RecordId's text (format-evaluate/
         // corpus:"LT Option Evaluate Captions"/RecordId_OptionKeyWithCaption `format`: `LT Option Key Cap: Credit Memo cap,D-1`).
@@ -2598,6 +2602,7 @@ impl Session {
             .take()
             .unwrap_or(al_builtins::native::ErrorTextForm::Other);
         let pos = arg_pos(args, 0)?;
+        self.note_key_taken(rec, false)?;
         let row = rec.borrow().fields.clone();
         let mut parts = Vec::new();
         for &i in &t.keys[0] {

@@ -47,7 +47,7 @@ impl Session {
             }
             _ => false,
         };
-        let loads = s.load.list.request().is_some();
+        let loads = s.load.list.request_noted().is_some();
         matches!(call.dispatch, Dispatch::Direct | Dispatch::Interface)
             && callee_measured
             && self.application_table(s.table as usize)

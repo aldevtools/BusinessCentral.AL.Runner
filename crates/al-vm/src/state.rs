@@ -850,6 +850,9 @@ pub(crate) struct EventState {
     /// Set by `publish` for a publisher `blob_transfer::measured_publisher` names and by `table_event` for an event
     /// `blob_transfer::measured_table_event` names, just before the raise; taken by `raise_to_subscribers`.
     pub(crate) blob_publisher: Option<crate::blob_transfer::BlobEvent>,
+    /// Set by `exec/run.rs` `run_call` for a publisher and completed by `publish`, taken by `raise_to_subscribers`: what it copies before
+    /// each subscriber.
+    pub(crate) by_value_copies: crate::dispatch::EventCopies,
     /// Set just before a subscriber is called, taken by its frame, cleared after the call: the raise of a `blob_publisher`
     /// event to a subscriber `blob_transfer::measured_subscriber` names (`blob_transfer::Argument::measured_call`).
     pub(crate) next_blob_event: bool,

@@ -163,6 +163,7 @@ impl Session {
     pub(crate) fn record_op_inner(&mut self, method: RecordOp, rec: &Rec, args: &mut [Value]) -> Result<Value, Signal> {
         self.method_connection_check(rec, method)?;
         self.note_session_company_use(method, rec, args);
+        self.note_row_use(method, rec, args)?;
         if rec.borrow().unpinned_buffer.is_some() && !self.by_value_view_runs(method, rec)? {
             return self.unpinned_buffer_op(method, rec, args);
         }
@@ -861,9 +862,15 @@ impl Session {
                 if !rec.borrow().temporary && stored.is_some() {
                     self.load_missing_fields(rec, None)?;
                 }
-                if let Some(b) = &mut rec.borrow_mut().load.buffer {
-                    b.have = al_builtins::value::FieldSet::All;
-                    b.unsure = al_builtins::value::FieldSet::Of(Vec::new());
+                {
+                    let load = &mut rec.borrow_mut().load;
+                    if let Some(b) = &mut load.buffer {
+                        b.have = al_builtins::value::Held::new(al_builtins::value::FieldSet::All);
+                        b.unsure = al_builtins::value::FieldSet::Of(Vec::new());
+                    }
+                    // With or without assumption `by-value-record-copy`, also where the row is gone
+                    // (tests/neighbors/by-value-record-copy `Modify_Deleted`).
+                    load.set_loaded_without(None, t.fields.len());
                 }
                 let (xrec, _write_call) = self.modify_xrec(rec, run && caller == ModifyCaller::Statement);
                 let xrec = Some(xrec);
@@ -2309,19 +2316,17 @@ impl Session {
         // A Clear leaves the record's record of what it fetched: the fields in hand stay loaded for a later
         // partial fetch (corpus:"PA Misc Contracts"/PartialRecords_AreFieldsLoaded: a full Get,
         // Clear, SetLoadFields(Cd) and Get still reports Txt loaded).
-        let (mut buffer, partial) = (r.load.buffer.take(), r.load.partial);
+        let mut load = std::mem::take(&mut r.load);
         // The SystemId is the null Guid main gives too, and the row-cache answer was the fetch's, not the cleared buffer's.
         r.failed_insert_id = false;
-        if let Some(b) = buffer.as_mut() {
+        if let Some(b) = load.buffer.as_mut() {
             b.row_cache = Default::default();
             if b.row.is_none() {
                 b.row = old_row_id.clone();
             }
             b.cleared = true;
         }
-        r.load = Default::default();
-        r.load.buffer = buffer;
-        r.load.partial = partial;
+        r.load.take_loaded(load);
         Ok(Value::Null)
     }
 

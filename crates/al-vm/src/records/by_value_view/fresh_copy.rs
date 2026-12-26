@@ -2,8 +2,12 @@
 //! what such a copy holds), and the copy that moves into the session company after ChangeCompany
 //! (`Session::by_value_session_company`).
 
-use super::{Rec, default_read_isolation, normal_field, primary_view};
+use super::{
+    Rec, default_read_isolation, keep_loaded_without, normal_field, primary_view, session_table_view, values_otherwise,
+    view_mark,
+};
 use crate::Session;
+use crate::records::View;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::native::Signal;
 use al_builtins::record_op::RecordOp;
@@ -16,15 +20,61 @@ use al_ir::ObjKind;
 /// for a caller in another company and in the session company (`Group1`: `g0={} g1={Id: 2..4}`; `AutoCalc`: `auto=0`), and
 /// ByValueCompanyRoutes.al (a field the caller did not load is loaded).
 pub(crate) fn fresh_copy(st: &mut RecordState) {
+    fresh_but_request(st);
+    st.load.list.replace(None);
+}
+
+/// [`fresh_copy`] without the SetLoadFields request, for a copy whose request [`drop_load_request`] drops.
+pub(super) fn fresh_but_request(st: &mut RecordState) {
     let kept = st.filters.iter().filter(|f| f.group == 1).cloned().collect();
     primary_view(st);
     st.filters = kept;
     default_read_isolation(st);
+    drop_auto_calc(st);
+}
+
+/// A by-value copy does not take its caller's SetAutoCalcFields. A row read of it rests on `by-value-record-no-auto-calc`
+/// (`RecordState::auto_calc_dropped`).
+pub(crate) fn drop_auto_calc(st: &mut RecordState) {
     if !st.auto_calc.is_empty() {
         st.auto_calc.clear();
         st.auto_calc_dropped = true;
     }
-    st.load.list.replace(None);
+}
+
+/// A copy [`Session::record_copy_measured`] or [`Session::other_event_measured`] names does not take its caller's
+/// SetLoadFields request. What reads the request or the fields the copy then fetches rests on `by-value-record-copy`
+/// (`LoadList::left_request`, `LoadState::loaded_without`).
+pub(super) fn drop_load_request(st: &mut RecordState) {
+    st.load.list.leave_with_caller();
+}
+
+/// Gives `later`, the copy an event argument gets before a subscriber after the first one, everything but the row of
+/// `first`, the copy of the subscriber before. What a subscriber does to the caller's record beside its field values and
+/// loaded fields is not in the next copy (`tests/neighbors/by-value-record-copy`, tests `Event_*_Filter`, `_FilterGroups`,
+/// `_Key`, `_Marks`, `_Company` and `Changed_*`), so the view of `later` rests on what the first copy's rests on.
+///
+/// Without assumption `by-value-record-copy` `later` is the first copy again: its other field values and loaded fields are
+/// marked for the uses that read them (`load_without.rs`).
+pub(crate) fn keep_first_copy(first: &RecordState, later: &mut RecordState) {
+    View::of(first).put(later);
+    later.company = first.company.clone();
+    later.change_company_called = first.change_company_called;
+    later.moved_to_session_company = first.moved_to_session_company;
+    later.run_page_link = first.run_page_link.clone();
+    later.read_isolation = first.read_isolation;
+    later.security_filtering = first.security_filtering;
+    later.security_filtering_unpinned = first.security_filtering_unpinned;
+    later.auto_calc = first.auto_calc.clone();
+    later.auto_calc_dropped = first.auto_calc_dropped;
+    later.load.list = first.load.list.clone();
+    later.view_assumptions = first.view_assumptions.clone();
+    if later.unpinned_buffer.is_none_or(view_mark) && first.unpinned_buffer.is_none_or(view_mark) {
+        later.unpinned_buffer = first.unpinned_buffer;
+    }
+    let otherwise = values_otherwise(first, later);
+    later.fields.set_otherwise(otherwise);
+    keep_loaded_without(&first.load, later);
 }
 
 impl Session {
@@ -32,8 +82,8 @@ impl Session {
     /// after ChangeCompany (assumption `by-value-session-company`): `bound` is what `call_inner` bound to a by-value
     /// parameter, `param` its declared type: a record or an array of records. It has the view of [`fresh_copy`], and in a
     /// table of one company a field the caller did not load is loaded with the default of its type; a table with
-    /// DataPerCompany = false keeps the caller's buffer. Exceptions (`not_moved`): a `var` parameter holds the
-    /// caller's record and a subscriber's copy has its own rule, `subscriber_view`. `Codeunit.Run` hands the record itself
+    /// DataPerCompany = false keeps the caller's buffer. Exceptions: a `var` parameter holds the
+    /// caller's record, and a subscriber's copy in a parameter that is not temporary has its own rule, `subscriber_view`. `Codeunit.Run` hands the record itself
     /// and no parameter, and a CRM table keeps main's answer. A copy of a caller in the session company is not touched, and neither is a record that stands elsewhere
     /// without an AL `ChangeCompany`.
     /// A `Variant` parameter is not touched either: what was measured of it (`RecordRef.GetTable`) drops the company anyway.
@@ -44,9 +94,11 @@ impl Session {
         &mut self,
         bound: &Value,
         param: &RtType,
-        not_moved: bool,
+        by_var: bool,
+        subscriber: bool,
     ) -> Result<(), Signal> {
-        if not_moved {
+        let own_rule = subscriber && !matches!(bound, Value::Record(rc) if rc.borrow().temporary);
+        if by_var || own_rule {
             return Ok(());
         }
         match (bound, param) {
@@ -71,7 +123,7 @@ impl Session {
             return Ok(());
         }
         let table = self.table(copy)?;
-        let defaulted = copy.borrow().load.partial && table.per_company;
+        let defaulted = *copy.borrow().load.partial.noted() && table.per_company;
         let mut st = copy.borrow_mut();
         if defaulted {
             crate::partial::default_unloaded_fields(&table, &mut st);
@@ -144,8 +196,49 @@ impl Session {
             && matches!(s.filter_group, 0 | 2 | 10)
             && s.adhoc.is_none()
             && (s.ascending || s.filters.is_empty())
-            && s.load.list.request().is_none()
+            && s.load.list.request_noted().is_none()
             && (s.auto_calc.is_empty() || self.measured_auto_calc(s))
+    }
+
+    /// The facts [`Session::record_copy_measured`] and [`Session::other_event_measured`] share: a record of an application
+    /// table with no unpinned buffer mark, every filter on a Normal field in filter group 0, 2 or 4.
+    fn measured_table_and_filters(&self, s: &RecordState) -> bool {
+        let table = self.engine.program.objects[s.table as usize].table.as_ref();
+        self.application_table(s.table as usize)
+            && s.unpinned_buffer.is_none()
+            && s.filters
+                .iter()
+                .all(|f| matches!(f.group, 0 | 2 | 4) && normal_field(table, f.field))
+    }
+
+    /// Whether a copy of `s` for a procedure called by name or through an interface is one the cells of assumption
+    /// `by-value-record-copy` measure (`tests/neighbors/by-value-record-copy`, tests `*_StoredToStored` and
+    /// `*_TemporaryToStored`): Business Central gives it [`fresh_copy`]. The object of the procedure is no fact: the cells
+    /// `<kind>_Load*` and `<kind>_AutoCalc*` have the same answers for a codeunit, an interface, a table, a page, a report,
+    /// their extensions, an XmlPort and a query, and `Prepared_<kind>_*` have a filter, key, order and marks for the last three.
+    /// Each fact by equality: a record of an application table in the session
+    /// company with no page link; every filter on a Normal field in filter group 0, 2 or 4, the caller standing in one of
+    /// them. Its key (the primary, a declared or an ad hoc one), order, marks, MarkedOnly, SetAutoCalcFields, SetLoadFields and
+    /// ReadIsolation are no facts: cells have each (`Load_*` and `Key*` of the same app for SetLoadFields and an ad hoc key).
+    pub(super) fn record_copy_measured(&self, s: &RecordState) -> bool {
+        self.measured_table_and_filters(s) && session_table_view(s) && matches!(s.filter_group, 0 | 2 | 4)
+    }
+
+    /// Whether `s`, handed to a by-value Record parameter of an event of a page, a report, their extensions, an XmlPort or a
+    /// query, is a record the cells `Event_<kind>_*` and `Prepared_<kind>Event_*` (the
+    /// record prepared before the raise) of assumption `by-value-record-copy` measure: Business Central gives
+    /// each subscriber the view of [`fresh_copy`], as for a codeunit's event. Each fact by equality: a stored record of an
+    /// application table, of the session company or after ChangeCompany, with no page link; every filter on a Normal field in
+    /// filter group 0, 2 or 4, the caller standing in group 0; the primary or a declared key; ReadIsolation Default. Its
+    /// order, marks, MarkedOnly, SetAutoCalcFields and SetLoadFields are no facts.
+    pub(super) fn other_event_measured(&self, s: &RecordState) -> bool {
+        self.measured_table_and_filters(s)
+            && !s.temporary
+            && !s.crm
+            && s.run_page_link.is_none()
+            && s.filter_group == 0
+            && s.adhoc.is_none()
+            && s.read_isolation.assigned() == 0
     }
 
     /// Whether `st`, the copy of a temporary record for a stored parameter, holds the view of the measured cell

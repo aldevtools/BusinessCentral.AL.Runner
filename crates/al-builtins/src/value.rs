@@ -4,6 +4,7 @@
 //! `RtType`, `RecordState`, `Instance`, `DotNetObject`.
 
 pub use crate::buffer_assumption::BufferAssumption;
+pub use crate::load_state::{Held, LoadState, Loaded, LoadedWithout};
 pub use crate::page_handle::{ControlHandle, PageHandle};
 use rust_decimal::Decimal;
 use std::cell::RefCell;
@@ -1715,7 +1716,7 @@ impl FieldSet {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Buffer {
     /// The fields known to be loaded.
-    pub have: FieldSet,
+    pub have: crate::load_state::Held<FieldSet>,
     /// Fields outside `have` whose state the corpus does not pin: asking about one is refused.
     pub unsure: FieldSet,
     /// The primary key of the row fetched, when the buffer is partial (`None` for a full one).
@@ -1783,47 +1784,6 @@ impl PartialEq for FetchedRow {
 }
 
 impl Eq for FetchedRow {}
-
-/// Partial-record state of a record variable. A default one is a full load that fetched nothing.
-#[derive(Debug, Clone, Default)]
-pub struct LoadState {
-    /// `SetLoadFields`: the list and whether `RecordRef.SetTable` handed it on; read only through its marking accessors.
-    pub list: crate::load_list::LoadList,
-    /// What the buffer holds; `None` until a row was fetched into it (and after `Clear`).
-    pub buffer: Option<Buffer>,
-    /// The buffer is partial: a read of an omitted field loads it, so reads and writes of
-    /// fields tell `touch` and `written`. Kept as its own flag so the full-load path pays one
-    /// branch.
-    pub partial: bool,
-    /// What AL code did to the fields since the last `Clear`; `Init` keeps it. Read only by
-    /// `AreFieldsLoaded` (al-vm `partial.rs`).
-    pub write_mark: crate::load_write_mark::WriteMark,
-}
-
-impl LoadState {
-    /// A field of the buffer was read: an omitted one is loaded on demand
-    /// (corpus:"Test Record Partial Load"/PartialLoad_ReadOmittedField_JitLoadsRealValue, corpus:"Test Record Partial Load"/PartialLoad_CurrentKeyFields_AreForceLoaded).
-    pub fn touch(&mut self, pos: usize) {
-        if let Some(b) = &mut self.buffer {
-            if !b.have.contains(pos) {
-                b.have.add(pos);
-                b.unsure.remove(pos);
-            }
-        }
-    }
-
-    /// A field of the buffer was assigned. Whether that counts as loading it is not pinned.
-    pub fn written(&mut self, pos: usize) {
-        if let Some(b) = &mut self.buffer {
-            if !b.have.contains(pos) {
-                b.unsure.add(pos);
-                if !b.assigned.contains(&pos) {
-                    b.assigned.push(pos);
-                }
-            }
-        }
-    }
-}
 
 /// What a `WebServiceActionContext` holds: the object an API action points the OData layer at.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]

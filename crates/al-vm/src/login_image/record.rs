@@ -8,7 +8,7 @@ use super::plain::PlainFilter;
 use super::thaw::Maker;
 use al_builtins::load_list::LoadList;
 use al_builtins::value::{
-    Buffer, ByValueRefSource, DirtyBase, FetchedRow, FieldSet, HeldVersion, LoadState, OwnRead, OwnReadAt,
+    Buffer, ByValueRefSource, DirtyBase, FetchedRow, FieldSet, Held, HeldVersion, LoadState, OwnRead, OwnReadAt,
     ProbedSource, RecordState, RowOrigin, RowSource, TableGlobals, Value, VersionEntry, VersionSource,
 };
 use std::rc::Rc;
@@ -125,6 +125,7 @@ struct LoadNode {
     buffer: Option<BufferNode>,
     partial: bool,
     write_mark: al_builtins::load_write_mark::WriteMark,
+    loaded_without: Option<al_builtins::value::LoadedWithout>,
 }
 
 #[derive(Debug)]
@@ -288,7 +289,7 @@ impl Walker<'_> {
             return Err(refuse("Record whose SystemId a failed Insert nulled on an assumption"));
         }
         // The frozen fields are values alone: the thaw would lose the mark (al-vm `platform/assumed_value.rs`).
-        if fields.value_mark().is_some() {
+        if fields.value_mark().is_some() || fields.otherwise().is_some() {
             return Err(refuse("Record holding a value that rests on an assumption"));
         }
         if run_page_link.is_some() {
@@ -426,6 +427,7 @@ impl Walker<'_> {
             buffer,
             partial,
             write_mark,
+            loaded_without,
         } = l;
         if buffer.as_ref().is_some_and(|b| b.row_cache.0.is_some()) {
             return Err(NotImaged::Value {
@@ -446,7 +448,7 @@ impl Walker<'_> {
                 row_cache: _,
             } = b;
             BufferNode {
-                have: have.clone(),
+                have: have.noted().clone(),
                 unsure: unsure.clone(),
                 row: row.clone(),
                 cleared: *cleared,
@@ -460,8 +462,9 @@ impl Walker<'_> {
         Ok(LoadNode {
             list: list.clone(),
             buffer,
-            partial: *partial,
+            partial: *partial.noted(),
             write_mark: *write_mark,
+            loaded_without: loaded_without.as_deref().cloned(),
         })
     }
 
@@ -682,7 +685,7 @@ impl Maker<'_> {
         LoadState {
             list: l.list.clone(),
             buffer: l.buffer.as_ref().map(|b| Buffer {
-                have: b.have.clone(),
+                have: Held::new(b.have.clone()),
                 unsure: b.unsure.clone(),
                 row: b.row.clone(),
                 cleared: b.cleared,
@@ -692,8 +695,9 @@ impl Maker<'_> {
                 init: b.init,
                 row_cache: Default::default(),
             }),
-            partial: l.partial,
+            partial: Held::new(l.partial),
             write_mark: l.write_mark,
+            loaded_without: l.loaded_without.clone().map(Rc::new),
         }
     }
 

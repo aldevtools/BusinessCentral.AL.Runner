@@ -242,7 +242,7 @@ pub(crate) fn declared_view(rec: &RecordState) -> bool {
         && rec.run_page_link.is_none()
         && rec.read_isolation.assigned() == 0
         && rec.load.list.request().is_none()
-        && !rec.load.partial
+        && !rec.load.decide(|l| l.partial)
         && rec.auto_calc.is_empty()
         && rec.security_filtering == 0
         && rec.declared_security_filtering == 0

@@ -134,9 +134,13 @@ impl XrecBuffer {
     /// held, or the load state of a partial buffer differs from the one it took from Rec just now.
     fn give(&self, x: &mut RecordState) {
         if !self.shared {
+            // Without assumption `by-value-record-copy` the buffer of the call is partial, and `x` takes it.
+            if self.load.loaded_without.is_some() && !fields_identical(&x.fields, &self.fields) {
+                x.buffer_assumption.get_or_insert(Assumption::ByValueRecordCopy.into());
+            }
             return;
         }
-        let same_load = !self.load.partial || x.load.buffer == self.load.buffer;
+        let same_load = !self.load.partial.noted() || x.load.buffer == self.load.buffer;
         if !(same_load && fields_identical(&x.fields, &self.fields)) {
             x.buffer_assumption
                 .get_or_insert(Assumption::XRecInsertDeleteCall.into());
@@ -1376,7 +1380,7 @@ impl Session {
             XrecBuffer {
                 fields: fields.clone(),
                 load: r.load.clone(),
-                shared: r.load.partial,
+                shared: *r.load.partial.noted(),
             }
         };
         let delete_source = {

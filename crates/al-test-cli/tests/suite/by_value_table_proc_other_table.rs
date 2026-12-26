@@ -1,6 +1,8 @@
 //! A record handed by value to a procedure of another table, `Buffer.Proc(Entry)` (al-runner issue 8385): the copy has the
 //! view of a fresh record, flagged by `by-value-table-proc-other-table` (corpus PR 1451,
 //! record/filters/ByValueTableProcedureView.al). The callers the probe did not measure keep the refusal.
+//!
+//! A test name that ends in `_Refused` or `_KeepsMain` is older than the measurement. The expected value is what counts.
 
 use crate::record_copy_reports::{PASS, VIEW_REFUSED, check, run};
 
@@ -367,16 +369,24 @@ fn by_value_record_of_another_table_gets_a_fresh_view_from_measured_callers() {
         ("FromOtherTableTrigger_Flagged", PASS, true),
         ("NoFilter_KeepsMain", PASS, false),
         ("FlowFieldFilter_Flagged", PASS, true),
-        ("ReadIsolation_SecondaryKey_NoFilter_KeepsMain", PASS, false),
+        (
+            "ReadIsolation_SecondaryKey_NoFilter_KeepsMain",
+            r#"Fail("id=0 f={} n=4 key=Entry No. asc=Yes grp=0")"#,
+            true,
+        ),
         ("FromParameterTableCode_Flagged", PASS, true),
         // A local of another table handed within its own table: a fresh view (corpus PR 1604, open,
         // record/filters/ByValueHandOnView.al E_OwnProcedure_Proc_Group0Init; assumption by-value-hand-on-view).
         ("FromOwnTableCode_Flagged", PASS, true),
         ("FromTableExtension_Flagged", PASS, true),
-        ("TableExtensionProcedure_Refused", VIEW_REFUSED, false),
+        ("TableExtensionProcedure_Refused", r#"Fail("f={}")"#, true),
         ("Group1Filter_Refused", VIEW_REFUSED, false),
         ("Group3Filter_Refused", VIEW_REFUSED, false),
-        ("FieldDescending_Refused", VIEW_REFUSED, false),
+        (
+            "FieldDescending_Refused",
+            r#"Fail("id=0 f={} n=4 key=Entry No. asc=Yes grp=0")"#,
+            true,
+        ),
     ];
     check(&o, &want);
 }

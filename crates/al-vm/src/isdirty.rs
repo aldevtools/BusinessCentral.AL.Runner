@@ -379,7 +379,8 @@ impl Session {
             }
             // A partial record: a read is clean, an unloaded field assigned makes it dirty (corpus:"LT Y8 Record Is Dirty Shapes":
             // 382-388). An unloaded field assigned its stored value is not pinned (`assigned_unloaded`).
-            let partial = s.load.partial;
+            // Where the loaded fields decide, `note_dirty_without` records the assumption.
+            let partial = *s.load.partial.noted();
             let assigned_unloaded = partial && s.load.buffer.as_ref().is_some_and(|b| !b.assigned.is_empty());
             let (base, alt, dirty_only, stale_store) = match &s.is_dirty_base {
                 DirtyBase::Unknown(why) => return refuse(why),
@@ -517,7 +518,7 @@ impl Session {
                         .load
                         .buffer
                         .as_ref()
-                        .map(|b| (b.have.clone(), b.assigned.clone()))
+                        .map(|b| (b.have.noted().clone(), b.assigned.clone()))
                 } else {
                     None
                 };
@@ -526,6 +527,9 @@ impl Session {
                     return refuse("where the snapshot and the stored row give different answers (not pinned)");
                 }
             }
+        }
+        if !dirty {
+            crate::records::note_dirty_without(&rec.borrow(), None);
         }
         Ok(Value::Boolean(dirty))
     }

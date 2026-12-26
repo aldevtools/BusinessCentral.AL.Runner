@@ -28,7 +28,7 @@ use crate::Session;
 use al_builtins::describe::Describe;
 use al_builtins::native::{AlError, Signal, unsupported};
 use al_builtins::ops;
-use al_builtins::value::{Instance, Value};
+use al_builtins::value::{Instance, RtType, Value};
 use std::cell::RefCell;
 use std::rc::{Rc, Weak};
 
@@ -47,6 +47,51 @@ pub(crate) struct EventCall<'a> {
     pub names: &'a [String],
     /// The publishing instance, for `IncludeSender` events.
     pub sender: Option<Value>,
+}
+
+/// The Record arguments an event publisher takes by value (not a Variant's, which is copied once, at the raise). Business
+/// Central copies such an argument anew for each subscriber, from the record the publisher's caller holds at that moment:
+/// what an earlier subscriber changed in that record, through a `var` parameter, a global or the sender, is in the copy the
+/// next one gets. The argument is a variable: any other one, such as the record a function returns, is a value of its own and
+/// is copied once, at the raise (`tests/neighbors/by-value-record-copy`, test `Pair_FunctionResult`).
+#[derive(Default)]
+pub(crate) struct EventCopies {
+    /// The arguments that are variables, by position (`CallSite::record_variables`).
+    variables: Vec<usize>,
+    /// The parameter, the caller's record and the first subscriber's copy (`None` before it is made).
+    sources: Vec<(usize, crate::records::Rec, Option<crate::records::Rec>)>,
+    /// The publisher is one `blob_transfer::measured_publisher` names.
+    blob_publisher: bool,
+}
+
+impl EventCopies {
+    /// The state of a publisher call whose by-value Record arguments at `variables` are variables.
+    pub(crate) fn of_call(variables: &[u16]) -> EventCopies {
+        EventCopies {
+            variables: variables.iter().map(|&i| usize::from(i)).collect(),
+            ..Default::default()
+        }
+    }
+
+    pub(crate) fn is_empty(&self) -> bool {
+        self.variables.is_empty() && self.sources.is_empty()
+    }
+
+    /// Puts a copy for the next subscriber into `args`: the row the caller's record holds now, with everything else of the
+    /// first copy (`keep_first_copy`). The call binds a copy of it, so the first copy stays as it was made.
+    fn renew(&mut self, session: &mut Session, args: &mut [Value]) {
+        for (i, source, first) in &mut self.sources {
+            let copy = session.record_by_value_unmeasured(source);
+            crate::blob_transfer::publisher_copy(self.blob_publisher, source, &copy);
+            if let Value::Record(now) = &copy {
+                match first {
+                    Some(first) => crate::records::keep_first_copy(&first.borrow(), &mut now.borrow_mut()),
+                    None => *first = Some(now.clone()),
+                }
+            }
+            args[*i] = copy;
+        }
+    }
 }
 
 /// The manual bindings as a check read them ([`Session::bound_at`]).
@@ -123,14 +168,19 @@ impl Session {
         let blob_publisher = crate::blob_transfer::measured_publisher(engine.program.objects[object].kind, r);
         let mut values = Vec::with_capacity(r.params);
         let mut item_row = false;
+        let mut by_value_copies = std::mem::take(&mut self.events.by_value_copies);
+        by_value_copies.blob_publisher = blob_publisher.is_some();
         for (i, a) in args.into_iter().enumerate().take(r.params) {
             values.push(match (a, r.by_var.get(i).copied().unwrap_or(false)) {
                 (Value::Record(rc), false) => {
                     item_row |= self.item_row_handed(&rc);
-                    let variant = matches!(
-                        r.locals.get(i).map(|l| &l.ty),
-                        Some(al_builtins::value::RtType::Variant)
-                    );
+                    let variant = matches!(r.locals.get(i).map(|l| &l.ty), Some(RtType::Variant));
+                    if !variant && by_value_copies.variables.contains(&i) {
+                        // Copied before each subscriber, not here.
+                        by_value_copies.sources.push((i, rc.clone(), None));
+                        values.push(Value::Record(rc));
+                        continue;
+                    }
                     let copy = if variant {
                         self.record_into_variant(&rc)
                     } else {
@@ -149,10 +199,9 @@ impl Session {
                 (a @ Value::Unknown(_), false) => a,
                 // A Variant holding a RecordRef for a Record parameter, as for a procedure (`record_ref_into_record_param`).
                 (Value::Library(name, h), false)
-                    if name.eq_ignore_ascii_case("RecordRef")
-                        && matches!(r.locals[i].ty, al_builtins::value::RtType::Record(..)) =>
+                    if name.eq_ignore_ascii_case("RecordRef") && matches!(r.locals[i].ty, RtType::Record(..)) =>
                 {
-                    let al_builtins::value::RtType::Record(table, _) = &r.locals[i].ty else {
+                    let RtType::Record(table, _) = &r.locals[i].ty else {
                         unreachable!()
                     };
                     self.record_ref_into_record_param(&h, *table)?
@@ -240,6 +289,7 @@ impl Session {
         });
         self.profile_enter(object, routine, true);
         self.events.publish_frame = true;
+        self.events.by_value_copies = by_value_copies;
         self.events.blob_publisher = blob_publisher;
         let raise_args = std::mem::take(&mut self.events.raise_args);
         self.events.by_value_publisher = Some((object, routine, raise_args, item_row));
@@ -366,6 +416,7 @@ impl Session {
         let blob_publisher = std::mem::take(&mut self.events.blob_publisher);
         let by_value_publisher = self.events.by_value_publisher.take();
         let by_value_publisher = self.event_publisher(by_value_publisher);
+        let mut by_value_copies = std::mem::take(&mut self.events.by_value_copies);
         let origins = std::mem::take(&mut self.events.var_origins);
         // The declared lengths of the publisher's `var` Text and Code arguments: a subscriber's `var` parameter reports the
         // length of the publisher's argument (text/text-methods/MaxStrLen.Codeunit.al:172-201,
@@ -417,6 +468,7 @@ impl Session {
                 self.marked_manual_ran();
             }
             refresh(args);
+            by_value_copies.renew(self, args);
             let r = &engine.program.objects[s.object].routines[s.routine];
             let mut map: Vec<Option<usize>> = Vec::with_capacity(r.params);
             let mut sender_taken = false;

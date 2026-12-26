@@ -1,11 +1,14 @@
 //! A record handed by value inside its own table (al-runner issue 8973), assumption `by-value-hand-on-view` (corpus PR 1604
 //! record/filters/ByValueHandOnView.al and corpus PR 1729, open). Group A: Rec to a procedure of its own table. Group E: a
-//! plain local of another table to a procedure of the same object. Only the views and callers the cells measure are served;
-//! every other one keeps main's refusal. Rec or xRec handed on from an OnValidate a `Record.Validate` statement started runs
+//! plain local of another table to a procedure of the same object. The views and callers these cells do not measure run
+//! through `by-value-record-copy` where Business Central of the 27 and 28 series was measured for them, else they keep
+//! main's refusal. Rec or xRec handed on from an OnValidate a `Record.Validate` statement started runs
 //! on assumption `by-value-validate-hand-on` (corpus PRs 1604 and 2060; al-runner issue 10500), whatever code runs that
 //! statement and whatever row the record holds.
+//!
+//! A test name that ends in `_Refused` or `_KeepsMain` is older than the measurement. The expected value is what counts.
 
-use crate::record_copy_reports::{PASS, VIEW_REFUSED, check, run};
+use crate::record_copy_reports::{PASS, check, run};
 
 /// The refusal of two handlers of one kind on a test method.
 const NOT_RUN_HANDLERS: &str = "are both Confirm handlers";
@@ -1288,32 +1291,64 @@ fn by_value_hand_on_serves_only_the_measured_views_and_callers() {
         ("A_TwoHandlers_Refused", NOT_RUN_HANDLERS, false),
         ("A_OtherTestAttribute_Flagged", PASS, true),
         ("A_TestFieldFromTestCodeunit_Flagged", PASS, true),
-        ("A_TryFunctionCaller_Refused", VIEW_REFUSED, false),
-        ("A_TryFunctionCallee_Refused", VIEW_REFUSED, false),
-        ("E_TryFunctionCaller_Refused", VIEW_REFUSED, false),
-        ("E_TryFunctionCallee_Refused", VIEW_REFUSED, false),
-        ("A_SecondaryKeyAscending_Refused", VIEW_REFUSED, false),
-        ("A_PrimaryKeyDescending_Refused", VIEW_REFUSED, false),
+        ("A_TryFunctionCaller_Refused", PASS, true),
+        ("A_TryFunctionCallee_Refused", PASS, true),
+        ("E_TryFunctionCaller_Refused", PASS, true),
+        ("E_TryFunctionCallee_Refused", PASS, true),
+        (
+            "A_SecondaryKeyAscending_Refused",
+            r#"Fail("f={} n=3 key=Id asc=Yes")"#,
+            true,
+        ),
+        (
+            "A_PrimaryKeyDescending_Refused",
+            r#"Fail("f={} n=3 key=Id asc=Yes")"#,
+            true,
+        ),
         ("A_LocalHelperFromTrigger_Flagged", PASS, true),
         ("A_Validate_Group0FindFirst_Flagged", PASS, true),
         ("A_Insert_Group0FindFirst_Flagged", PASS, true),
         ("A_InitAfterRead_Validate_Flagged", PASS, true),
-        ("A_InitAfterRead_Insert_Refused", VIEW_REFUSED, false),
+        (
+            "A_InitAfterRead_Insert_Refused",
+            r#"Fail("f={} n=3 key=Id asc=Yes")"#,
+            true,
+        ),
         ("A_PageNewLine_SetValue_Flagged", PASS, true),
         ("A_PageNewLine_InsertUnrelatedBetween_Flagged", PASS, true),
-        ("A_PageNewLine_InsertSameTableBetween_Refused", VIEW_REFUSED, true),
+        ("A_PageNewLine_InsertSameTableBetween_Refused", PASS, true),
         ("A_PageNewLine_InsertSameTableOutsideBetween_Flagged", PASS, true),
-        ("A_PageNewLine_InsertTrueBetween_Refused", VIEW_REFUSED, true),
-        ("A_PageNewLine_OtherOpenPageBody_Refused", VIEW_REFUSED, true),
-        ("A_PageNewLine_AttributeIdNotFirstKeyField_Refused", VIEW_REFUSED, false),
-        ("A_XRecFromOnModify_Refused", VIEW_REFUSED, false),
-        ("A_XRecFromProcedure_Refused", VIEW_REFUSED, false),
+        ("A_PageNewLine_InsertTrueBetween_Refused", PASS, true),
+        ("A_PageNewLine_OtherOpenPageBody_Refused", PASS, true),
+        ("A_PageNewLine_AttributeIdNotFirstKeyField_Refused", PASS, true),
+        ("A_XRecFromOnModify_Refused", PASS, true),
+        ("A_XRecFromProcedure_Refused", PASS, true),
         ("A_TestFieldOtherFieldInTrigger_Flagged", PASS, true),
-        ("A_PageNewLine_TwoInsertsBetween_Refused", VIEW_REFUSED, true),
-        ("A_PageNewLine_ModifyBetween_Refused", VIEW_REFUSED, true),
-        ("A_PageNewLine_ModifySameTableBetween_Refused", VIEW_REFUSED, true),
-        ("A_PageNewLine_DeleteBetween_Refused", VIEW_REFUSED, true),
-        ("A_PageNewLine_InsertThenModifyBetween_Refused", VIEW_REFUSED, true),
+        (
+            "A_PageNewLine_TwoInsertsBetween_Refused",
+            r#"Fail("f={} n=3 key=Attribute ID,Id asc=Yes")"#,
+            true,
+        ),
+        (
+            "A_PageNewLine_ModifyBetween_Refused",
+            r#"Fail("f={} n=3 key=Attribute ID,Id asc=Yes")"#,
+            true,
+        ),
+        (
+            "A_PageNewLine_ModifySameTableBetween_Refused",
+            r#"Fail("f={} n=3 key=Attribute ID,Id asc=Yes")"#,
+            true,
+        ),
+        (
+            "A_PageNewLine_DeleteBetween_Refused",
+            r#"Fail("f={} n=3 key=Attribute ID,Id asc=Yes")"#,
+            true,
+        ),
+        (
+            "A_PageNewLine_InsertThenModifyBetween_Refused",
+            r#"Fail("f={} n=3 key=Attribute ID,Id asc=Yes")"#,
+            true,
+        ),
         ("A_ReadInSubscriber_Validate_Flagged", PASS, true),
         ("A_ValidateInSubscriber_Flagged", PASS, true),
         ("A_CallOwnInSubscriber_Flagged", PASS, true),
@@ -1323,15 +1358,31 @@ fn by_value_hand_on_serves_only_the_measured_views_and_callers() {
         ("A_ValidateInModalPageHandler_Flagged", PASS, true),
         ("A_AssignAfterRead_Validate_Flagged", PASS, true),
         ("A_TestFieldInTrigger_Flagged", PASS, true),
-        ("A_MarkedOnly_Refused", VIEW_REFUSED, false),
+        ("A_MarkedOnly_Refused", r#"Fail("f={} n=3 key=Id asc=Yes")"#, true),
         ("E_Table_Group0_Flagged", PASS, true),
         ("E_Table_SecondaryKeyDescending_Flagged", PASS, true),
-        ("E_Table_SecondaryKeyAscending_Refused", VIEW_REFUSED, false),
-        ("E_Table_PrimaryKeyDescending_Refused", VIEW_REFUSED, false),
+        (
+            "E_Table_SecondaryKeyAscending_Refused",
+            r#"Fail("f={} n=3 key=Doc,Line No. asc=Yes")"#,
+            true,
+        ),
+        (
+            "E_Table_PrimaryKeyDescending_Refused",
+            r#"Fail("f={} n=3 key=Doc,Line No. asc=Yes")"#,
+            true,
+        ),
         ("E_Ext_TwoGroup0FiltersInit_Flagged", PASS, true),
-        ("E_Ext_Group2Filter_Refused", VIEW_REFUSED, false),
+        (
+            "E_Ext_Group2Filter_Refused",
+            r#"Fail("f={} n=3 key=Doc,Line No. asc=Yes")"#,
+            true,
+        ),
         ("E_Ext_FindFirst_Flagged", PASS, true),
-        ("E_Ext_SecondaryKeyDescending_Refused", VIEW_REFUSED, false),
+        (
+            "E_Ext_SecondaryKeyDescending_Refused",
+            r#"Fail("f={} n=3 key=Doc,Line No. asc=Yes")"#,
+            true,
+        ),
     ];
     check(&o, &want);
 }

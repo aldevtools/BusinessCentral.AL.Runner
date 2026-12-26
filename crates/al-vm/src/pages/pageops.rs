@@ -1402,6 +1402,7 @@ impl Session {
                     return unsupported("GoToRecord without a record");
                 };
                 let table = self.table(r)?;
+                self.note_key_taken(r, false)?;
                 let mut key: Vec<Value> = table.primary_key(&r.borrow().fields);
                 self.page_go_to_record(st, &mut key)
             }

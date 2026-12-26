@@ -1,0 +1,3 @@
+# The two companies the BC container had, so the OtherCompany tests run.
+--companies
+CRONUS International Ltd.,My Company

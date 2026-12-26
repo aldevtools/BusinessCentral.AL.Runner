@@ -83,7 +83,8 @@ mod by_value_view;
 mod codeunit_read;
 pub(crate) mod row_source;
 pub(crate) use by_value_view::{
-    ByValueCall, EventArg, NextCall, RaiseArgs, RefStep, by_value_mark, default_read_isolation, primary_view,
+    ByValueCall, EventArg, NextCall, RaiseArgs, RefStep, buffer_without, by_value_mark, default_read_isolation,
+    drop_auto_calc, keep_first_copy, note_dirty_without, note_value_read, note_values_taken, primary_view,
 };
 pub(crate) mod appended_key;
 mod no_company;
@@ -126,7 +127,7 @@ pub(crate) fn plain_view(s: &RecordState) -> bool {
         && s.adhoc.is_none()
         && s.ascending
         && s.field_descending == 0
-        && s.load.list.request().is_none()
+        && s.load.list.request_noted().is_none()
         && s.auto_calc.is_empty()
         && s.run_page_link.is_none()
         && s.unpinned_buffer.is_none()
@@ -1831,13 +1832,13 @@ impl Session {
         let cached = self.row_cache_get(rec, &t, &row, via_get && !via_sysid && !via_find, fresh);
         // A temporary record loads every field whatever SetLoadFields asked for (record/load-fields/
         // corpus:"LT AFL Are Fields Loaded"/AreFieldsLoaded_CopyOfPartialRecord, corpus:"LT AFL Are Fields Loaded"/AreFieldsLoaded_Temporary, partial_name and partial_qty after FindFirst and Get).
-        if rec.borrow().load.list.request().is_some() && !rec.borrow().temporary {
+        if rec.borrow().load.list.request_noted().is_some() && !rec.borrow().temporary {
             self.note_partial_fetch(rec, &row, via_get)?;
             if let Some(b) = &mut rec.borrow_mut().load.buffer {
                 b.row_cache.0 = cached.map(|request| (Rc::downgrade(rec), request));
             }
         } else {
-            crate::partial::note_full_fetch(&mut rec.borrow_mut());
+            self.note_full_fetch_of(rec, &t, &row, via_get);
         }
         let pk = t.primary_key_shared(&row);
         // The record remembers the row as its own only when the row passed its filters when it was read; a filter set later forgets it

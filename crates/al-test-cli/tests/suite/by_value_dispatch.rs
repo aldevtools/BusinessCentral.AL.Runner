@@ -4,8 +4,10 @@
 //! `Row.Proc(Row)` from a codeunit, and a record whose ReadIsolation the probe did not hand on is refused (SetAutoCalcFields in
 //! the shape of `by_value_auto_calc.rs`, and a SetLoadFields after a read handed to a codeunit's procedure, run flagged). Each
 //! neighbor that main answered keeps main's result.
+//!
+//! A test name that ends in `_Refused` or `_KeepsMain` is older than the measurement. The expected value is what counts.
 
-use crate::record_copy_reports::{PASS, VIEW_REFUSED, check, run};
+use crate::record_copy_reports::{PASS, check, run};
 
 const DISPATCH: &str = r##"
 table 50160 "BD Row"
@@ -282,12 +284,12 @@ fn by_value_copies_outside_the_measured_calls_and_record_state_refuse_or_keep_ma
         ("TemporaryToSubscriber_FreshView", PASS, true),
         ("Interface_Group0Filter_Flagged", PASS, true),
         ("Interface_NoFilter_KeepsMain", PASS, false),
-        ("TemporaryToInterface_Refused", VIEW_REFUSED, false),
+        ("TemporaryToInterface_Refused", r#"Fail("temp=No f={}")"#, true),
         ("SetLoadFields_AfterARead_Flagged", PASS, true),
         ("SetAutoCalcFields_Flagged", PASS, true),
         ("ReadIsolation_Pinned", PASS, false),
         ("TableProcedure_SameRecord_Pinned", PASS, false),
-        ("TableProcedure_OtherVariable_Refused", VIEW_REFUSED, false),
+        ("TableProcedure_OtherVariable_Refused", PASS, true),
         ("TableProcedure_RecFromTableCode_Flagged", PASS, true),
         ("TableProcedure_OtherVariable_NoFilter_KeepsMain", PASS, false),
     ];

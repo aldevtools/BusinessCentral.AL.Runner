@@ -1,0 +1,453 @@
+# classname::name, a tab, the entry. Every head result below runs through these ids (main differs: it failed, did not run, or had other ids).
+# Two tests fail on BC against this head too: LoadFieldsThenGet_StoredToTemporary (same on main, so no row) and
+# Changed_LoadFieldsGet_Temporary, al-runner issue 11729 (load state of a temporary parameter).
+BVC Refused On Main Tests::Callers_FilterGroup4	ASSUMED by-value-record-copy
+BVC Refused On Main Tests::Callers_FiltersGroup0And2	ASSUMED by-value-record-copy
+BVC Refused On Main Tests::Callers_KeyDescending	ASSUMED by-value-record-copy
+BVC Refused On Main Tests::Callers_MarkedOnly	ASSUMED by-value-record-copy
+BVC Refused On Main Tests::FilterGroup4_StoredToStored	ASSUMED by-value-record-copy,by-value-subscriber-view
+BVC Refused On Main Tests::FiltersGroup0And2_StoredToStored	ASSUMED by-value-record-copy,by-value-report-procedure,by-value-subscriber-view
+BVC Refused On Main Tests::KeyDescending_StoredToStored	ASSUMED by-value-record-copy,by-value-report-procedure,by-value-subscriber-view
+BVC Refused On Main Tests::MarkedOnly_StoredToStored	ASSUMED by-value-record-copy,by-value-report-procedure,by-value-subscriber-view
+BVC Refused On Main Tests::UpdLockAndFilter_TemporaryToStored	ASSUMED by-value-record-copy,by-value-subscriber-view
+BVC Tests::ArrayElement	ASSUMED by-value-record-copy
+BVC Tests::AutoCalcThenGet_StoredToStored	ASSUMED by-value-record-no-auto-calc,by-value-subscriber-view
+BVC Tests::AutoCalcThenGet_StoredToTemporary	ASSUMED by-value-record-no-auto-calc
+BVC Tests::AutoCalcThenGet_TemporaryToStored	ASSUMED by-value-record-no-auto-calc,by-value-subscriber-view
+BVC Tests::AutoCalcThenGet_TemporaryToTemporary	ASSUMED by-value-record-no-auto-calc
+BVC Tests::Buffer_AutoCalc	ASSUMED by-value-record-no-auto-calc
+BVC Tests::Callers_AutoCalcThenGet	ASSUMED by-value-record-no-auto-calc
+BVC Tests::Changed_Assign_Stored	ASSUMED by-value-record-copy
+BVC Tests::Changed_Assign_Temporary	ASSUMED by-value-record-copy
+BVC Tests::Changed_AutoCalcGet_Stored	ASSUMED by-value-record-copy
+BVC Tests::Changed_AutoCalcGet_Temporary	ASSUMED by-value-record-copy
+BVC Tests::Changed_CalcFields_Stored	ASSUMED by-value-record-copy
+BVC Tests::Changed_CalcFields_Temporary	ASSUMED by-value-record-copy
+BVC Tests::Changed_Clear_Stored	ASSUMED by-value-record-copy
+BVC Tests::Changed_Clear_Temporary	ASSUMED by-value-record-copy
+BVC Tests::Changed_Get_Stored	ASSUMED by-value-record-copy
+BVC Tests::Changed_Get_Temporary	ASSUMED by-value-record-copy
+BVC Tests::Changed_Init_Stored	ASSUMED by-value-record-copy
+BVC Tests::Changed_Init_Temporary	ASSUMED by-value-record-copy
+BVC Tests::Changed_LoadFieldsGet_Stored	ASSUMED by-value-record-copy
+BVC Tests::Changed_LoadFieldsGet_Temporary	ASSUMED by-value-record-copy  al-runner issue 11729: still differs from BC
+BVC Tests::Changed_TransferFields_Stored	ASSUMED by-value-record-copy
+BVC Tests::Changed_TransferFields_Temporary	ASSUMED by-value-record-copy
+BVC Tests::FilterGroup4_TemporaryToStored	ASSUMED by-value-record-copy,by-value-subscriber-view
+BVC Tests::FiltersGroup0And2_TemporaryToStored	ASSUMED by-value-record-copy,by-value-subscriber-view
+BVC Tests::GetThenAutoCalc_StoredToStored	ASSUMED by-value-record-no-auto-calc,by-value-subscriber-view
+BVC Tests::GetThenAutoCalc_StoredToTemporary	ASSUMED by-value-record-no-auto-calc
+BVC Tests::GetThenAutoCalc_TemporaryToStored	ASSUMED by-value-record-no-auto-calc,by-value-subscriber-view
+BVC Tests::GetThenAutoCalc_TemporaryToTemporary	ASSUMED by-value-record-no-auto-calc
+BVC Tests::HeldGlobal	ASSUMED by-value-record-copy
+BVC Tests::KeyDescending_TemporaryToStored	ASSUMED by-value-record-copy,by-value-subscriber-view
+BVC Tests::MarkedOnly_TemporaryToStored	ASSUMED by-value-record-copy,by-value-subscriber-view
+BVC Tests::OtherCompany_StoredToTemporary	ASSUMED by-value-session-company
+BVC Tests::OtherCompany_TemporaryToTemporary	ASSUMED by-value-session-company
+BVC Tests::Pair_Business	ASSUMED by-value-record-copy
+BVC Tests::Pair_Codeunit	ASSUMED by-value-record-copy
+BVC Tests::Pair_Forwarded	ASSUMED by-value-record-copy
+BVC Tests::Pair_Internal	ASSUMED by-value-record-copy
+BVC Tests::Pair_Isolated	ASSUMED by-value-record-copy
+BVC Tests::Pair_Manual	ASSUMED by-value-record-copy
+BVC Tests::Pair_Page	ASSUMED by-value-record-copy
+BVC Tests::Pair_Report	ASSUMED by-value-record-copy
+BVC Tests::Pair_Table	ASSUMED by-value-record-copy
+BVC Tests::Pair_TemporaryParameter	ASSUMED by-value-record-copy
+BVC Tests::Pair_TemporarySource	ASSUMED by-value-record-copy
+BVC Tests::Pair_TemporarySourceAndParameter	ASSUMED by-value-record-copy
+BVC Tests::SenderGlobal	ASSUMED by-value-record-copy
+BVC Tests::Together_StoredToTemporary	ASSUMED by-value-record-no-auto-calc,by-value-session-company
+BVC Tests::Together_TemporaryToTemporary	ASSUMED by-value-record-no-auto-calc,by-value-session-company
+BVL Caller Tests::FromCodeunit_Key_Stored	ASSUMED by-value-record-copy,by-value-report-procedure
+BVL Caller Tests::FromCodeunit_Key_Temporary	ASSUMED by-value-record-copy
+BVL Caller Tests::FromCodeunit_Load_Stored	ASSUMED by-value-load-fields-after-read,by-value-record-copy,by-value-report-procedure
+BVL Caller Tests::FromCodeunit_Load_Temporary	ASSUMED by-value-record-copy
+BVL Caller Tests::FromOtherTable_Key_Stored	ASSUMED by-value-record-copy
+BVL Caller Tests::FromOtherTable_Key_Temporary	ASSUMED by-value-record-copy
+BVL Caller Tests::FromOtherTable_Load_Stored	ASSUMED by-value-load-fields-after-read,by-value-record-copy
+BVL Caller Tests::FromOtherTable_Load_Temporary	ASSUMED by-value-record-copy
+BVL Caller Tests::FromOwnTable_Key_Stored	ASSUMED by-value-record-copy
+BVL Caller Tests::FromOwnTable_Key_Temporary	ASSUMED by-value-record-copy
+BVL Caller Tests::FromOwnTable_Load_Stored	ASSUMED by-value-load-fields-after-read,by-value-record-copy
+BVL Caller Tests::FromOwnTable_Load_Temporary	ASSUMED by-value-record-copy
+BVL Caller Tests::FromPage_Key_Stored	ASSUMED by-value-record-copy,by-value-report-procedure
+BVL Caller Tests::FromPage_Key_Temporary	ASSUMED by-value-record-copy
+BVL Caller Tests::FromPage_Load_Stored	ASSUMED by-value-load-fields-after-read,by-value-record-copy,by-value-report-procedure
+BVL Caller Tests::FromPage_Load_Temporary	ASSUMED by-value-record-copy
+BVL Caller Tests::FromReport_Key_Stored	ASSUMED by-value-record-copy,by-value-report-procedure
+BVL Caller Tests::FromReport_Key_Temporary	ASSUMED by-value-record-copy
+BVL Caller Tests::FromReport_Load_Stored	ASSUMED by-value-load-fields-after-read,by-value-record-copy,by-value-report-procedure
+BVL Caller Tests::FromReport_Load_Temporary	ASSUMED by-value-record-copy
+BVL Event Tests::Event_FullGet_Stored	ASSUMED by-value-record-copy,by-value-subscriber-view
+BVL Event Tests::Event_LoadFields_Stored	ASSUMED by-value-record-copy,by-value-subscriber-view
+BVL Key Tests::KeyAskThenFind_Stored	ASSUMED by-value-record-copy
+BVL Key Tests::KeyAskThenFind_Temporary	ASSUMED by-value-record-copy
+BVL Key Tests::KeyAsk_Stored	ASSUMED by-value-record-copy,by-value-report-procedure
+BVL Key Tests::KeyAsk_Temporary	ASSUMED by-value-record-copy
+BVL Key Tests::KeyAutoCalc_Stored	ASSUMED by-value-record-no-auto-calc
+BVL Key Tests::KeyAutoCalc_Temporary	ASSUMED by-value-record-copy,by-value-record-no-auto-calc
+BVL Key Tests::KeyDescending_Stored	ASSUMED by-value-record-copy,by-value-report-procedure
+BVL Key Tests::KeyDescending_Temporary	ASSUMED by-value-record-copy
+BVL Key Tests::KeyFieldDescending_Stored	ASSUMED by-value-record-copy
+BVL Key Tests::KeyFieldDescending_Temporary	ASSUMED by-value-record-copy
+BVL Key Tests::KeyFilteredThenFind_Stored	ASSUMED by-value-record-copy,by-value-report-procedure
+BVL Key Tests::KeyFilteredThenFind_Temporary	ASSUMED by-value-record-copy
+BVL Key Tests::KeyFiltered_Stored	ASSUMED by-value-record-copy,by-value-report-procedure
+BVL Key Tests::KeyFiltered_Temporary	ASSUMED by-value-record-copy
+BVL Key Tests::KeyGroup2Filter_Stored	ASSUMED by-value-record-copy,by-value-report-procedure
+BVL Key Tests::KeyGroup2Filter_Temporary	ASSUMED by-value-record-copy
+BVL Key Tests::KeyGroup4Filter_Stored	ASSUMED by-value-record-copy
+BVL Key Tests::KeyGroup4Filter_Temporary	ASSUMED by-value-record-copy
+BVL Key Tests::KeyIdFilter_Stored	ASSUMED by-value-record-copy,by-value-report-procedure
+BVL Key Tests::KeyIdFilter_Temporary	ASSUMED by-value-record-copy
+BVL Key Tests::KeyMarkedOnly_Stored	ASSUMED by-value-record-copy,by-value-report-procedure
+BVL Key Tests::KeyMarkedOnly_Temporary	ASSUMED by-value-record-copy
+BVL Key Tests::KeyOnKeyFieldFiltered_Stored	ASSUMED by-value-record-copy,by-value-report-procedure
+BVL Key Tests::KeyOnKeyFieldFiltered_Temporary	ASSUMED by-value-record-copy
+BVL Key Tests::KeyOnKeyField_Stored	PINNED tests/al-language/record/keys-sorting/PwFlowFieldKeyRule.al:249
+BVL Key Tests::KeyOnKeyField_Temporary	ASSUMED by-value-record-copy
+BVL Key Tests::KeyOtherFilter_Stored	ASSUMED by-value-record-copy,by-value-report-procedure
+BVL Key Tests::KeyOtherFilter_Temporary	ASSUMED by-value-record-copy
+BVL Key Tests::KeyThenFind_Stored	PINNED tests/al-language/record/keys-sorting/PwFlowFieldKeyRule.al:249
+BVL Key Tests::KeyThenFind_Temporary	ASSUMED by-value-record-copy
+BVL Key Tests::KeyTwoFieldsFiltered_Stored	ASSUMED by-value-record-copy,by-value-report-procedure
+BVL Key Tests::KeyTwoFieldsFiltered_Temporary	ASSUMED by-value-record-copy
+BVL Key Tests::KeyTwoFields_Stored	PINNED tests/al-language/record/keys-sorting/PwFlowFieldKeyRule.al:249
+BVL Key Tests::KeyTwoFields_Temporary	ASSUMED by-value-record-copy
+BVL Key Tests::KeyTwoFilters_Stored	ASSUMED by-value-record-copy,by-value-report-procedure
+BVL Key Tests::KeyTwoFilters_Temporary	ASSUMED by-value-record-copy
+BVL Key Tests::KeyUpdLock_Stored	PINNED tests/al-language/record/keys-sorting/PwFlowFieldKeyRule.al:249
+BVL Key Tests::KeyUpdLock_Temporary	ASSUMED by-value-record-copy
+BVL Key Tests::Key_Temporary	ASSUMED by-value-record-copy
+BVL Load Tests::Load_AskAutoCalcThenGet_Stored	ASSUMED by-value-load-fields-after-read,by-value-record-copy,by-value-record-no-auto-calc
+BVL Load Tests::Load_AskAutoCalcThenGet_Temporary	ASSUMED by-value-record-copy,by-value-record-no-auto-calc
+BVL Load Tests::Load_AskAutoCalc_Stored	ASSUMED by-value-record-copy,by-value-record-no-auto-calc
+BVL Load Tests::Load_AskAutoCalc_Temporary	ASSUMED by-value-record-copy,by-value-record-no-auto-calc
+BVL Load Tests::Load_AskDescending_Stored	ASSUMED by-value-record-copy,by-value-report-procedure
+BVL Load Tests::Load_AskDescending_Temporary	ASSUMED by-value-record-copy
+BVL Load Tests::Load_AskFilteredThenGet_Stored	ASSUMED by-value-callee-view,by-value-load-fields-after-read,by-value-record-copy
+BVL Load Tests::Load_AskFilteredThenGet_Temporary	ASSUMED by-value-record-copy
+BVL Load Tests::Load_AskFiltered_Stored	ASSUMED by-value-record-copy,by-value-report-procedure
+BVL Load Tests::Load_AskFiltered_Temporary	ASSUMED by-value-record-copy
+BVL Load Tests::Load_AskGroup2Filter_Stored	ASSUMED by-value-record-copy,by-value-report-procedure
+BVL Load Tests::Load_AskGroup2Filter_Temporary	ASSUMED by-value-record-copy
+BVL Load Tests::Load_AskKeyThenFind_Stored	ASSUMED by-value-load-fields-after-read,by-value-record-copy
+BVL Load Tests::Load_AskKeyThenFind_Temporary	ASSUMED by-value-record-copy
+BVL Load Tests::Load_AskKey_Stored	ASSUMED by-value-record-copy,by-value-report-procedure
+BVL Load Tests::Load_AskKey_Temporary	ASSUMED by-value-record-copy
+BVL Load Tests::Load_AskMarked_Stored	ASSUMED by-value-record-copy
+BVL Load Tests::Load_AskMarked_Temporary	ASSUMED by-value-record-copy
+BVL Load Tests::Load_AskThenFindNext_Stored	ASSUMED by-value-load-fields-after-read,by-value-record-copy
+BVL Load Tests::Load_AskThenFindNext_Temporary	ASSUMED by-value-record-copy
+BVL Load Tests::Load_AskThenGet_Stored	ASSUMED by-value-load-fields-after-read,by-value-record-copy
+BVL Load Tests::Load_AskThenGet_Temporary	ASSUMED by-value-record-copy
+BVL Load Tests::Load_Ask_Stored	ASSUMED by-value-record-copy,by-value-report-procedure
+BVL Load Tests::Load_Ask_Temporary	ASSUMED by-value-record-copy
+BVL Load Tests::Load_GetThenAskFiltered_Stored	ASSUMED by-value-callee-view,by-value-load-fields-after-read,by-value-record-copy
+BVL Load Tests::Load_GetThenAskFiltered_Temporary	ASSUMED by-value-record-copy
+BVL Load Tests::Load_GetThenAsk_Stored	ASSUMED by-value-load-fields-after-read,by-value-record-copy
+BVL Load Tests::Load_GetThenAsk_Temporary	ASSUMED by-value-record-copy
+BVV Validate Tests::Validate_Stored_AutoCalc_Codeunit	ASSUMED by-value-record-no-auto-calc
+BVV Validate Tests::Validate_Stored_AutoCalc_OwnProc	ASSUMED by-value-record-no-auto-calc
+BVV Validate Tests::Validate_Temp_AutoCalc_Codeunit	ASSUMED by-value-record-no-auto-calc
+BVV Validate Tests::Validate_Temp_AutoCalc_OwnProc	ASSUMED by-value-record-no-auto-calc
+BVV Validate Tests::Validate_Temp_LoadFiltered_Codeunit	ASSUMED by-value-record-copy
+BVV Validate Tests::Validate_Temp_LoadFiltered_OwnProc	ASSUMED by-value-record-copy
+BVV Validate Tests::Validate_Temp_Load_Codeunit	ASSUMED by-value-record-copy
+BVV Validate Tests::Validate_Temp_Load_OwnProc	ASSUMED by-value-record-copy
+BVX Call Tests::Codeunit_AutoCalcGet_Temp	ASSUMED by-value-record-no-auto-calc
+BVX Call Tests::Codeunit_AutoCalcNoRead_Temp	ASSUMED by-value-record-no-auto-calc
+BVX Call Tests::Interface_AutoCalcGet_Stored	ASSUMED by-value-record-no-auto-calc
+BVX Call Tests::Interface_AutoCalcGet_Temp	ASSUMED by-value-record-no-auto-calc
+BVX Call Tests::Interface_AutoCalcNoRead_Stored	ASSUMED by-value-record-no-auto-calc
+BVX Call Tests::Interface_AutoCalcNoRead_Temp	ASSUMED by-value-record-no-auto-calc
+BVX Call Tests::Interface_LoadGet	ASSUMED by-value-record-copy
+BVX Call Tests::Interface_LoadNoRead	ASSUMED by-value-record-copy,load-fields-full-get-row
+BVX Call Tests::PageExtension_AutoCalcGet_Stored	ASSUMED by-value-record-no-auto-calc
+BVX Call Tests::PageExtension_AutoCalcGet_Temp	ASSUMED by-value-record-no-auto-calc
+BVX Call Tests::PageExtension_AutoCalcNoRead_Stored	ASSUMED by-value-record-no-auto-calc
+BVX Call Tests::PageExtension_AutoCalcNoRead_Temp	ASSUMED by-value-record-no-auto-calc
+BVX Call Tests::PageExtension_LoadGet	ASSUMED by-value-record-copy
+BVX Call Tests::PageExtension_LoadNoRead	ASSUMED by-value-record-copy,load-fields-full-get-row
+BVX Call Tests::Page_AutoCalcGet_Stored	ASSUMED by-value-record-no-auto-calc
+BVX Call Tests::Page_AutoCalcGet_Temp	ASSUMED by-value-record-no-auto-calc
+BVX Call Tests::Page_AutoCalcNoRead_Stored	ASSUMED by-value-record-no-auto-calc
+BVX Call Tests::Page_AutoCalcNoRead_Temp	ASSUMED by-value-record-no-auto-calc
+BVX Call Tests::Page_LoadGet	ASSUMED by-value-record-copy
+BVX Call Tests::Page_LoadNoRead	ASSUMED by-value-record-copy,load-fields-full-get-row
+BVX Call Tests::Query_AutoCalcGet_Stored	ASSUMED by-value-record-no-auto-calc
+BVX Call Tests::Query_AutoCalcGet_Temp	ASSUMED by-value-record-no-auto-calc
+BVX Call Tests::Query_AutoCalcNoRead_Stored	ASSUMED by-value-record-no-auto-calc
+BVX Call Tests::Query_AutoCalcNoRead_Temp	ASSUMED by-value-record-no-auto-calc
+BVX Call Tests::Query_LoadGet	ASSUMED by-value-record-copy
+BVX Call Tests::Query_LoadNoRead	ASSUMED by-value-record-copy,load-fields-full-get-row
+BVX Call Tests::ReportExtension_AutoCalcGet_Stored	ASSUMED by-value-record-no-auto-calc
+BVX Call Tests::ReportExtension_AutoCalcGet_Temp	ASSUMED by-value-record-no-auto-calc
+BVX Call Tests::ReportExtension_AutoCalcNoRead_Stored	ASSUMED by-value-record-no-auto-calc
+BVX Call Tests::ReportExtension_AutoCalcNoRead_Temp	ASSUMED by-value-record-no-auto-calc
+BVX Call Tests::ReportExtension_LoadGet	ASSUMED by-value-record-copy
+BVX Call Tests::ReportExtension_LoadNoRead	ASSUMED by-value-record-copy,load-fields-full-get-row
+BVX Call Tests::Report_AutoCalcGet_Stored	ASSUMED by-value-record-no-auto-calc
+BVX Call Tests::Report_AutoCalcGet_Temp	ASSUMED by-value-record-no-auto-calc
+BVX Call Tests::Report_AutoCalcNoRead_Stored	ASSUMED by-value-record-no-auto-calc
+BVX Call Tests::Report_AutoCalcNoRead_Temp	ASSUMED by-value-record-no-auto-calc
+BVX Call Tests::Report_LoadGet	ASSUMED by-value-record-copy
+BVX Call Tests::TableExtension_AutoCalcGet_Stored	ASSUMED by-value-record-no-auto-calc
+BVX Call Tests::TableExtension_AutoCalcGet_Temp	ASSUMED by-value-record-no-auto-calc
+BVX Call Tests::TableExtension_AutoCalcNoRead_Stored	ASSUMED by-value-record-no-auto-calc
+BVX Call Tests::TableExtension_AutoCalcNoRead_Temp	ASSUMED by-value-record-no-auto-calc
+BVX Call Tests::TableExtension_LoadGet	ASSUMED by-value-record-copy
+BVX Call Tests::TableExtension_LoadNoRead	ASSUMED by-value-record-copy,load-fields-full-get-row
+BVX Call Tests::Table_AutoCalcGet_Stored	ASSUMED by-value-record-no-auto-calc
+BVX Call Tests::Table_AutoCalcGet_Temp	ASSUMED by-value-record-no-auto-calc
+BVX Call Tests::Table_AutoCalcNoRead_Stored	ASSUMED by-value-record-no-auto-calc
+BVX Call Tests::Table_AutoCalcNoRead_Temp	ASSUMED by-value-record-no-auto-calc
+BVX Call Tests::Table_LoadGet	ASSUMED by-value-record-copy
+BVX Call Tests::Table_LoadNoRead	ASSUMED by-value-record-copy,load-fields-full-get-row
+BVX Call Tests::XmlPort_AutoCalcGet_Stored	ASSUMED by-value-record-no-auto-calc
+BVX Call Tests::XmlPort_AutoCalcGet_Temp	ASSUMED by-value-record-no-auto-calc
+BVX Call Tests::XmlPort_AutoCalcNoRead_Stored	ASSUMED by-value-record-no-auto-calc
+BVX Call Tests::XmlPort_AutoCalcNoRead_Temp	ASSUMED by-value-record-no-auto-calc
+BVX Call Tests::XmlPort_LoadGet	ASSUMED by-value-record-copy
+BVX Call Tests::XmlPort_LoadNoRead	ASSUMED by-value-record-copy,load-fields-full-get-row
+BVX Event Tests::EventTempSource_Codeunit_Insert_Stored	ASSUMED by-value-record-copy
+BVX Event Tests::EventTempSource_Codeunit_Insert_Temp	ASSUMED by-value-record-copy
+BVX Event Tests::EventTempSource_Codeunit_LoadFields_Stored	ASSUMED by-value-record-copy
+BVX Event Tests::EventTempSource_Codeunit_LoadFields_Temp	ASSUMED by-value-record-copy
+BVX Event Tests::EventTempSource_Codeunit_Position_Stored	ASSUMED by-value-record-copy
+BVX Event Tests::EventTempSource_Codeunit_Position_Temp	ASSUMED by-value-record-copy
+BVX Event Tests::EventTempSource_TableExtension_Insert_Stored	ASSUMED by-value-record-copy
+BVX Event Tests::EventTempSource_TableExtension_Insert_Temp	ASSUMED by-value-record-copy
+BVX Event Tests::EventTempSource_TableExtension_LoadFields_Stored	ASSUMED by-value-record-copy
+BVX Event Tests::EventTempSource_TableExtension_LoadFields_Temp	ASSUMED by-value-record-copy
+BVX Event Tests::EventTempSource_TableExtension_Position_Stored	ASSUMED by-value-record-copy
+BVX Event Tests::EventTempSource_TableExtension_Position_Temp	ASSUMED by-value-record-copy
+BVX Event Tests::EventTemp_Codeunit_Field	ASSUMED by-value-record-copy
+BVX Event Tests::EventTemp_PageExtension_Field	ASSUMED by-value-record-copy
+BVX Event Tests::EventTemp_Page_Field	ASSUMED by-value-record-copy
+BVX Event Tests::EventTemp_Query_Field	ASSUMED by-value-record-copy
+BVX Event Tests::EventTemp_ReportExtension_Field	ASSUMED by-value-record-copy
+BVX Event Tests::EventTemp_Report_Field	ASSUMED by-value-record-copy
+BVX Event Tests::EventTemp_TableExtension_Field	ASSUMED by-value-record-copy
+BVX Event Tests::EventTemp_Table_Field	ASSUMED by-value-record-copy
+BVX Event Tests::EventTemp_XmlPort_Field	ASSUMED by-value-record-copy
+BVX Event Tests::Event_Codeunit_AutoCalc	ASSUMED by-value-record-copy
+BVX Event Tests::Event_Codeunit_CalcFields	ASSUMED by-value-record-copy
+BVX Event Tests::Event_Codeunit_Field	ASSUMED by-value-record-copy
+BVX Event Tests::Event_Codeunit_LoadFields	ASSUMED by-value-record-copy
+BVX Event Tests::Event_Codeunit_Position	ASSUMED by-value-record-copy
+BVX Event Tests::Event_PageExtension_AutoCalc	ASSUMED by-value-record-copy
+BVX Event Tests::Event_PageExtension_CalcFields	ASSUMED by-value-record-copy
+BVX Event Tests::Event_PageExtension_Field	ASSUMED by-value-record-copy
+BVX Event Tests::Event_PageExtension_LoadFields	ASSUMED by-value-record-copy
+BVX Event Tests::Event_PageExtension_Position	ASSUMED by-value-record-copy
+BVX Event Tests::Event_Page_AutoCalc	ASSUMED by-value-record-copy
+BVX Event Tests::Event_Page_CalcFields	ASSUMED by-value-record-copy
+BVX Event Tests::Event_Page_Field	ASSUMED by-value-record-copy
+BVX Event Tests::Event_Page_LoadFields	ASSUMED by-value-record-copy
+BVX Event Tests::Event_Page_LoadFieldsThirdOnly	ASSUMED by-value-record-copy
+BVX Event Tests::Event_Page_Position	ASSUMED by-value-record-copy
+BVX Event Tests::Event_Query_AutoCalc	ASSUMED by-value-record-copy
+BVX Event Tests::Event_Query_CalcFields	ASSUMED by-value-record-copy
+BVX Event Tests::Event_Query_Field	ASSUMED by-value-record-copy
+BVX Event Tests::Event_Query_LoadFields	ASSUMED by-value-record-copy
+BVX Event Tests::Event_Query_Position	ASSUMED by-value-record-copy
+BVX Event Tests::Event_ReportExtension_AutoCalc	ASSUMED by-value-record-copy
+BVX Event Tests::Event_ReportExtension_CalcFields	ASSUMED by-value-record-copy
+BVX Event Tests::Event_ReportExtension_Field	ASSUMED by-value-record-copy
+BVX Event Tests::Event_ReportExtension_LoadFields	ASSUMED by-value-record-copy
+BVX Event Tests::Event_ReportExtension_Position	ASSUMED by-value-record-copy
+BVX Event Tests::Event_Report_AutoCalc	ASSUMED by-value-record-copy
+BVX Event Tests::Event_Report_CalcFields	ASSUMED by-value-record-copy
+BVX Event Tests::Event_Report_Field	ASSUMED by-value-record-copy
+BVX Event Tests::Event_Report_LoadFields	ASSUMED by-value-record-copy
+BVX Event Tests::Event_Report_Position	ASSUMED by-value-record-copy
+BVX Event Tests::Event_TableExtension_AutoCalc	ASSUMED by-value-record-copy
+BVX Event Tests::Event_TableExtension_CalcFields	ASSUMED by-value-record-copy
+BVX Event Tests::Event_TableExtension_Field	ASSUMED by-value-record-copy
+BVX Event Tests::Event_TableExtension_LoadFields	ASSUMED by-value-record-copy
+BVX Event Tests::Event_TableExtension_Position	ASSUMED by-value-record-copy
+BVX Event Tests::Event_Table_AutoCalc	ASSUMED by-value-record-copy
+BVX Event Tests::Event_Table_CalcFields	ASSUMED by-value-record-copy
+BVX Event Tests::Event_Table_Field	ASSUMED by-value-record-copy
+BVX Event Tests::Event_Table_LoadFields	ASSUMED by-value-record-copy
+BVX Event Tests::Event_Table_Position	ASSUMED by-value-record-copy
+BVX Event Tests::Event_XmlPort_AutoCalc	ASSUMED by-value-record-copy
+BVX Event Tests::Event_XmlPort_CalcFields	ASSUMED by-value-record-copy
+BVX Event Tests::Event_XmlPort_Field	ASSUMED by-value-record-copy
+BVX Event Tests::Event_XmlPort_LoadFields	ASSUMED by-value-record-copy
+BVX Event Tests::Event_XmlPort_Position	ASSUMED by-value-record-copy
+BVX Prepared Tests::Prepared_PageEvent_AutoCalc	ASSUMED by-value-record-copy
+BVX Prepared Tests::Prepared_PageEvent_Company	ASSUMED by-value-record-copy
+BVX Prepared Tests::Prepared_PageEvent_Descending	ASSUMED by-value-record-copy
+BVX Prepared Tests::Prepared_PageEvent_Group0	ASSUMED by-value-record-copy
+BVX Prepared Tests::Prepared_PageEvent_Group2	ASSUMED by-value-record-copy
+BVX Prepared Tests::Prepared_PageEvent_Group4	ASSUMED by-value-record-copy
+BVX Prepared Tests::Prepared_PageEvent_Key	ASSUMED by-value-record-copy
+BVX Prepared Tests::Prepared_PageEvent_KeyDescending	ASSUMED by-value-record-copy
+BVX Prepared Tests::Prepared_PageEvent_LoadGet	ASSUMED by-value-record-copy
+BVX Prepared Tests::Prepared_PageEvent_LoadNoRead	ASSUMED by-value-record-copy
+BVX Prepared Tests::Prepared_PageEvent_LoadThenReset	ASSUMED by-value-record-copy
+BVX Prepared Tests::Prepared_PageEvent_Marks	ASSUMED by-value-record-copy
+BVX Prepared Tests::Prepared_PageExtensionEvent_AutoCalc	ASSUMED by-value-record-copy
+BVX Prepared Tests::Prepared_PageExtensionEvent_Company	ASSUMED by-value-record-copy
+BVX Prepared Tests::Prepared_PageExtensionEvent_Descending	ASSUMED by-value-record-copy
+BVX Prepared Tests::Prepared_PageExtensionEvent_Group0	ASSUMED by-value-record-copy
+BVX Prepared Tests::Prepared_PageExtensionEvent_Group2	ASSUMED by-value-record-copy
+BVX Prepared Tests::Prepared_PageExtensionEvent_Group4	ASSUMED by-value-record-copy
+BVX Prepared Tests::Prepared_PageExtensionEvent_Key	ASSUMED by-value-record-copy
+BVX Prepared Tests::Prepared_PageExtensionEvent_KeyDescending	ASSUMED by-value-record-copy
+BVX Prepared Tests::Prepared_PageExtensionEvent_LoadGet	ASSUMED by-value-record-copy
+BVX Prepared Tests::Prepared_PageExtensionEvent_LoadNoRead	ASSUMED by-value-record-copy
+BVX Prepared Tests::Prepared_PageExtensionEvent_LoadThenReset	ASSUMED by-value-record-copy
+BVX Prepared Tests::Prepared_PageExtensionEvent_Marks	ASSUMED by-value-record-copy
+BVX Prepared Tests::Prepared_PageExtension_AutoCalc_Stored	ASSUMED by-value-record-no-auto-calc
+BVX Prepared Tests::Prepared_PageExtension_AutoCalc_Temporary	ASSUMED by-value-record-no-auto-calc
+BVX Prepared Tests::Prepared_PageExtension_Company_Stored	ASSUMED by-value-session-company
+BVX Prepared Tests::Prepared_PageExtension_Company_Temporary	ASSUMED by-value-session-company
+BVX Prepared Tests::Prepared_PageExtension_Descending_Stored	ASSUMED by-value-record-copy
+BVX Prepared Tests::Prepared_PageExtension_Descending_Temporary	ASSUMED by-value-record-copy
+BVX Prepared Tests::Prepared_PageExtension_Group0_Stored	ASSUMED by-value-record-copy
+BVX Prepared Tests::Prepared_PageExtension_Group0_Temporary	ASSUMED by-value-record-copy
+BVX Prepared Tests::Prepared_PageExtension_Group2_Stored	ASSUMED by-value-record-copy
+BVX Prepared Tests::Prepared_PageExtension_Group2_Temporary	ASSUMED by-value-record-copy
+BVX Prepared Tests::Prepared_PageExtension_Group4_Stored	ASSUMED by-value-record-copy
+BVX Prepared Tests::Prepared_PageExtension_Group4_Temporary	ASSUMED by-value-record-copy
+BVX Prepared Tests::Prepared_PageExtension_KeyDescending_Stored	ASSUMED by-value-record-copy
+BVX Prepared Tests::Prepared_PageExtension_KeyDescending_Temporary	ASSUMED by-value-record-copy
+BVX Prepared Tests::Prepared_PageExtension_Key_Stored	ASSUMED by-value-record-copy
+BVX Prepared Tests::Prepared_PageExtension_Key_Temporary	ASSUMED by-value-record-copy
+BVX Prepared Tests::Prepared_PageExtension_LoadGet_Stored	ASSUMED by-value-record-copy
+BVX Prepared Tests::Prepared_PageExtension_LoadGet_Temporary	ASSUMED by-value-record-copy
+BVX Prepared Tests::Prepared_PageExtension_LoadNoRead_Stored	ASSUMED by-value-record-copy
+BVX Prepared Tests::Prepared_PageExtension_LoadNoRead_Temporary	ASSUMED by-value-record-copy
+BVX Prepared Tests::Prepared_PageExtension_Marks_Stored	ASSUMED by-value-record-copy
+BVX Prepared Tests::Prepared_PageExtension_Marks_Temporary	ASSUMED by-value-record-copy
+BVX Prepared Tests::Prepared_QueryEvent_AutoCalc	ASSUMED by-value-record-copy
+BVX Prepared Tests::Prepared_QueryEvent_Company	ASSUMED by-value-record-copy
+BVX Prepared Tests::Prepared_QueryEvent_Descending	ASSUMED by-value-record-copy
+BVX Prepared Tests::Prepared_QueryEvent_Group0	ASSUMED by-value-record-copy
+BVX Prepared Tests::Prepared_QueryEvent_Group2	ASSUMED by-value-record-copy
+BVX Prepared Tests::Prepared_QueryEvent_Group4	ASSUMED by-value-record-copy
+BVX Prepared Tests::Prepared_QueryEvent_Key	ASSUMED by-value-record-copy
+BVX Prepared Tests::Prepared_QueryEvent_KeyDescending	ASSUMED by-value-record-copy
+BVX Prepared Tests::Prepared_QueryEvent_LoadGet	ASSUMED by-value-record-copy
+BVX Prepared Tests::Prepared_QueryEvent_LoadNoRead	ASSUMED by-value-record-copy
+BVX Prepared Tests::Prepared_QueryEvent_LoadThenReset	ASSUMED by-value-record-copy
+BVX Prepared Tests::Prepared_QueryEvent_Marks	ASSUMED by-value-record-copy
+BVX Prepared Tests::Prepared_Query_AutoCalc_Stored	ASSUMED by-value-record-no-auto-calc
+BVX Prepared Tests::Prepared_Query_AutoCalc_Temporary	ASSUMED by-value-record-no-auto-calc
+BVX Prepared Tests::Prepared_Query_Company_Stored	ASSUMED by-value-session-company
+BVX Prepared Tests::Prepared_Query_Company_Temporary	ASSUMED by-value-session-company
+BVX Prepared Tests::Prepared_Query_Descending_Stored	ASSUMED by-value-record-copy
+BVX Prepared Tests::Prepared_Query_Descending_Temporary	ASSUMED by-value-record-copy
+BVX Prepared Tests::Prepared_Query_Group0_Stored	ASSUMED by-value-record-copy
+BVX Prepared Tests::Prepared_Query_Group0_Temporary	ASSUMED by-value-record-copy
+BVX Prepared Tests::Prepared_Query_Group2_Stored	ASSUMED by-value-record-copy
+BVX Prepared Tests::Prepared_Query_Group2_Temporary	ASSUMED by-value-record-copy
+BVX Prepared Tests::Prepared_Query_Group4_Stored	ASSUMED by-value-record-copy
+BVX Prepared Tests::Prepared_Query_Group4_Temporary	ASSUMED by-value-record-copy
+BVX Prepared Tests::Prepared_Query_KeyDescending_Stored	ASSUMED by-value-record-copy
+BVX Prepared Tests::Prepared_Query_KeyDescending_Temporary	ASSUMED by-value-record-copy
+BVX Prepared Tests::Prepared_Query_Key_Stored	ASSUMED by-value-record-copy
+BVX Prepared Tests::Prepared_Query_Key_Temporary	ASSUMED by-value-record-copy
+BVX Prepared Tests::Prepared_Query_LoadGet_Stored	ASSUMED by-value-record-copy
+BVX Prepared Tests::Prepared_Query_LoadGet_Temporary	ASSUMED by-value-record-copy
+BVX Prepared Tests::Prepared_Query_LoadNoRead_Stored	ASSUMED by-value-record-copy
+BVX Prepared Tests::Prepared_Query_LoadNoRead_Temporary	ASSUMED by-value-record-copy
+BVX Prepared Tests::Prepared_Query_Marks_Stored	ASSUMED by-value-record-copy
+BVX Prepared Tests::Prepared_Query_Marks_Temporary	ASSUMED by-value-record-copy
+BVX Prepared Tests::Prepared_ReportEvent_AutoCalc	ASSUMED by-value-record-copy
+BVX Prepared Tests::Prepared_ReportEvent_Company	ASSUMED by-value-record-copy
+BVX Prepared Tests::Prepared_ReportEvent_Descending	ASSUMED by-value-record-copy
+BVX Prepared Tests::Prepared_ReportEvent_Group0	ASSUMED by-value-record-copy
+BVX Prepared Tests::Prepared_ReportEvent_Group2	ASSUMED by-value-record-copy
+BVX Prepared Tests::Prepared_ReportEvent_Group4	ASSUMED by-value-record-copy
+BVX Prepared Tests::Prepared_ReportEvent_Key	ASSUMED by-value-record-copy
+BVX Prepared Tests::Prepared_ReportEvent_KeyDescending	ASSUMED by-value-record-copy
+BVX Prepared Tests::Prepared_ReportEvent_LoadGet	ASSUMED by-value-record-copy
+BVX Prepared Tests::Prepared_ReportEvent_LoadNoRead	ASSUMED by-value-record-copy
+BVX Prepared Tests::Prepared_ReportEvent_LoadThenReset	ASSUMED by-value-record-copy
+BVX Prepared Tests::Prepared_ReportEvent_Marks	ASSUMED by-value-record-copy
+BVX Prepared Tests::Prepared_ReportExtensionEvent_AutoCalc	ASSUMED by-value-record-copy
+BVX Prepared Tests::Prepared_ReportExtensionEvent_Company	ASSUMED by-value-record-copy
+BVX Prepared Tests::Prepared_ReportExtensionEvent_Descending	ASSUMED by-value-record-copy
+BVX Prepared Tests::Prepared_ReportExtensionEvent_Group0	ASSUMED by-value-record-copy
+BVX Prepared Tests::Prepared_ReportExtensionEvent_Group2	ASSUMED by-value-record-copy
+BVX Prepared Tests::Prepared_ReportExtensionEvent_Group4	ASSUMED by-value-record-copy
+BVX Prepared Tests::Prepared_ReportExtensionEvent_Key	ASSUMED by-value-record-copy
+BVX Prepared Tests::Prepared_ReportExtensionEvent_KeyDescending	ASSUMED by-value-record-copy
+BVX Prepared Tests::Prepared_ReportExtensionEvent_LoadGet	ASSUMED by-value-record-copy
+BVX Prepared Tests::Prepared_ReportExtensionEvent_LoadNoRead	ASSUMED by-value-record-copy
+BVX Prepared Tests::Prepared_ReportExtensionEvent_LoadThenReset	ASSUMED by-value-record-copy
+BVX Prepared Tests::Prepared_ReportExtensionEvent_Marks	ASSUMED by-value-record-copy
+BVX Prepared Tests::Prepared_TableExtensionEvent_AutoCalc	ASSUMED by-value-subscriber-view
+BVX Prepared Tests::Prepared_TableExtensionEvent_Company	ASSUMED by-value-subscriber-view
+BVX Prepared Tests::Prepared_TableExtensionEvent_Descending	ASSUMED by-value-subscriber-view
+BVX Prepared Tests::Prepared_TableExtensionEvent_Group0	ASSUMED by-value-subscriber-view
+BVX Prepared Tests::Prepared_TableExtensionEvent_Group2	ASSUMED by-value-subscriber-view
+BVX Prepared Tests::Prepared_TableExtensionEvent_Group4	ASSUMED by-value-subscriber-view
+BVX Prepared Tests::Prepared_TableExtensionEvent_Key	ASSUMED by-value-subscriber-view
+BVX Prepared Tests::Prepared_TableExtensionEvent_KeyDescending	ASSUMED by-value-subscriber-view
+BVX Prepared Tests::Prepared_TableExtensionEvent_LoadGet	ASSUMED by-value-subscriber-view
+BVX Prepared Tests::Prepared_TableExtensionEvent_LoadNoRead	ASSUMED by-value-subscriber-view
+BVX Prepared Tests::Prepared_TableExtensionEvent_Marks	ASSUMED by-value-subscriber-view
+BVX Prepared Tests::Prepared_XmlPortEvent_AutoCalc	ASSUMED by-value-record-copy
+BVX Prepared Tests::Prepared_XmlPortEvent_Company	ASSUMED by-value-record-copy
+BVX Prepared Tests::Prepared_XmlPortEvent_Descending	ASSUMED by-value-record-copy
+BVX Prepared Tests::Prepared_XmlPortEvent_Group0	ASSUMED by-value-record-copy
+BVX Prepared Tests::Prepared_XmlPortEvent_Group2	ASSUMED by-value-record-copy
+BVX Prepared Tests::Prepared_XmlPortEvent_Group4	ASSUMED by-value-record-copy
+BVX Prepared Tests::Prepared_XmlPortEvent_Key	ASSUMED by-value-record-copy
+BVX Prepared Tests::Prepared_XmlPortEvent_KeyDescending	ASSUMED by-value-record-copy
+BVX Prepared Tests::Prepared_XmlPortEvent_LoadGet	ASSUMED by-value-record-copy
+BVX Prepared Tests::Prepared_XmlPortEvent_LoadNoRead	ASSUMED by-value-record-copy
+BVX Prepared Tests::Prepared_XmlPortEvent_LoadThenReset	ASSUMED by-value-record-copy
+BVX Prepared Tests::Prepared_XmlPortEvent_Marks	ASSUMED by-value-record-copy
+BVX Prepared Tests::Prepared_XmlPort_AutoCalc_Stored	ASSUMED by-value-record-no-auto-calc
+BVX Prepared Tests::Prepared_XmlPort_AutoCalc_Temporary	ASSUMED by-value-record-no-auto-calc
+BVX Prepared Tests::Prepared_XmlPort_Company_Stored	ASSUMED by-value-session-company
+BVX Prepared Tests::Prepared_XmlPort_Company_Temporary	ASSUMED by-value-session-company
+BVX Prepared Tests::Prepared_XmlPort_Descending_Stored	ASSUMED by-value-record-copy
+BVX Prepared Tests::Prepared_XmlPort_Descending_Temporary	ASSUMED by-value-record-copy
+BVX Prepared Tests::Prepared_XmlPort_Group0_Stored	ASSUMED by-value-record-copy
+BVX Prepared Tests::Prepared_XmlPort_Group0_Temporary	ASSUMED by-value-record-copy
+BVX Prepared Tests::Prepared_XmlPort_Group2_Stored	ASSUMED by-value-record-copy
+BVX Prepared Tests::Prepared_XmlPort_Group2_Temporary	ASSUMED by-value-record-copy
+BVX Prepared Tests::Prepared_XmlPort_Group4_Stored	ASSUMED by-value-record-copy
+BVX Prepared Tests::Prepared_XmlPort_Group4_Temporary	ASSUMED by-value-record-copy
+BVX Prepared Tests::Prepared_XmlPort_KeyDescending_Stored	ASSUMED by-value-record-copy
+BVX Prepared Tests::Prepared_XmlPort_KeyDescending_Temporary	ASSUMED by-value-record-copy
+BVX Prepared Tests::Prepared_XmlPort_Key_Stored	ASSUMED by-value-record-copy
+BVX Prepared Tests::Prepared_XmlPort_Key_Temporary	ASSUMED by-value-record-copy
+BVX Prepared Tests::Prepared_XmlPort_LoadGet_Stored	ASSUMED by-value-record-copy
+BVX Prepared Tests::Prepared_XmlPort_LoadGet_Temporary	ASSUMED by-value-record-copy
+BVX Prepared Tests::Prepared_XmlPort_LoadNoRead_Stored	ASSUMED by-value-record-copy
+BVX Prepared Tests::Prepared_XmlPort_LoadNoRead_Temporary	ASSUMED by-value-record-copy
+BVX Prepared Tests::Prepared_XmlPort_Marks_Stored	ASSUMED by-value-record-copy
+BVX Prepared Tests::Prepared_XmlPort_Marks_Temporary	ASSUMED by-value-record-copy
+BVLR Tests::Delete_Changed	ASSUMED by-value-record-copy
+BVLR Tests::Delete_Changed_Assigned	ASSUMED by-value-record-copy
+BVLR Tests::Delete_Deleted	ASSUMED by-value-record-copy
+BVLR Tests::Delete_Deleted_Assigned	ASSUMED by-value-record-copy
+BVLR Tests::LoadFieldsCall_Changed	ASSUMED by-value-record-copy
+BVLR Tests::LoadFieldsCall_Changed_Assigned	ASSUMED by-value-record-copy
+BVLR Tests::LoadFieldsCall_Deleted	ASSUMED by-value-record-copy
+BVLR Tests::LoadFieldsCall_Deleted_Assigned	ASSUMED by-value-record-copy
+BVLR Tests::LoadFieldsCall_Unchanged	ASSUMED by-value-record-copy
+BVLR Tests::LoadFieldsCall_Unchanged_Assigned	ASSUMED by-value-record-copy
+BVLR Tests::LoadFieldsStatement_Changed	ASSUMED by-value-record-copy
+BVLR Tests::LoadFieldsStatement_Changed_Assigned	ASSUMED by-value-record-copy
+BVLR Tests::LoadFieldsStatement_Deleted	ASSUMED by-value-record-copy
+BVLR Tests::LoadFieldsStatement_Deleted_Assigned	ASSUMED by-value-record-copy
+BVLR Tests::LoadFieldsStatement_Unchanged	ASSUMED by-value-record-copy
+BVLR Tests::LoadFieldsStatement_Unchanged_Assigned	ASSUMED by-value-record-copy
+BVLR Tests::Modify_Changed	ASSUMED by-value-record-copy
+BVLR Tests::Modify_Changed_Assigned	ASSUMED by-value-record-copy
+BVLR Tests::RefLoadFieldsCall_Changed	ASSUMED by-value-record-copy
+BVLR Tests::RefLoadFieldsCall_Changed_Assigned	ASSUMED by-value-record-copy
+BVLR Tests::RefLoadFieldsCall_Deleted	ASSUMED by-value-record-copy
+BVLR Tests::RefLoadFieldsCall_Deleted_Assigned	ASSUMED by-value-record-copy
+BVLR Tests::RefLoadFieldsCall_Unchanged	ASSUMED by-value-record-copy
+BVLR Tests::RefLoadFieldsCall_Unchanged_Assigned	ASSUMED by-value-record-copy

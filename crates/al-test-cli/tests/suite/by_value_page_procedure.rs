@@ -1,7 +1,10 @@
 //! A record handed by value from a Card to a procedure of its ListPart or of the Card itself (al-runner issue 9839):
 //! the copy has the view of a fresh record in the shapes corpus PR 1780 (record/filters/ByValuePagePartProcedureView.al,
-//! open) measures, flagged by `by-value-page-procedure`. The shapes it does not measure keep main's refusal. The AL is the
+//! open) measures, flagged by `by-value-page-procedure`. Shapes beyond it run through
+//! `by-value-record-copy` as Business Central of the 27 and 28 series showed, or keep main's refusal. The AL is the
 //! neighbor app's (9839-byvalue-page-procedure of runner PR 9868), one copy.
+//!
+//! A test name that ends in `_Refused` or `_KeepsMain` is older than the measurement. The expected value is what counts.
 
 use crate::record_copy_reports::{PASS, VIEW_REFUSED, check, run};
 
@@ -143,8 +146,10 @@ fn a_record_handed_from_a_card_to_a_page_procedure_gets_a_fresh_view_in_the_meas
 
 /// Each neighbor runs in a test codeunit of its own: a test after a refused one of the same codeunit is not trusted.
 #[test]
-fn the_page_procedure_shapes_no_cell_measures_keep_the_refusal() {
-    let neighbors = [
+fn the_page_procedure_neighbor_shapes_pass_or_keep_the_refusal() {
+    // Main refused these; assumption `by-value-record-copy` serves them, and Business Central of the 27 and 28 series passes
+    // each one.
+    let served = [
         ("BVPP N Rec To Own", "RecToOwnProc_Refused"),
         ("BVPP N Open Page Global", "GlobalToOwnProc_FromOnOpenPage_Refused"),
         ("BVPP N Group 2", "Group2FilterToOwnProc_Refused"),
@@ -161,9 +166,6 @@ fn the_page_procedure_shapes_no_cell_measures_keep_the_refusal() {
         ("BVPP N New Record", "LocalToOwnProc_FromOnNewRecord_Refused"),
         ("BVPP N Validate", "LocalToOwnProc_FromFieldOnValidate_Refused"),
         ("BVPP N Open New", "LocalToOwnProc_FromOnOpenPage_OpenNew_Refused"),
-        ("BVPP N Stored Part", "RecToStoredListPartProc_Refused"),
-        ("BVPP N Same Table Part", "RecToListPartOfTheCardsTableProc_Refused"),
-        ("BVPP N FactBox", "RecToFactBoxPartProc_Refused"),
         ("BVPP N View", "LocalToOwnProc_CardWithSourceTableView_Refused"),
         ("BVPP N List Page", "LocalToOwnProc_FromAListPage_Refused"),
         (
@@ -184,6 +186,11 @@ fn the_page_procedure_shapes_no_cell_measures_keep_the_refusal() {
         ("BVPP N Lookup", "LocalToOwnProc_LookupModeInOnOpenPage_Refused"),
         ("BVPP N Try Own", "LocalToATryFunctionOwnProc_Refused"),
         ("BVPP N Global To Global", "GlobalRecToAGlobalOwnProc_Refused"),
+    ];
+    let refused = [
+        ("BVPP N Stored Part", "RecToStoredListPartProc_Refused"),
+        ("BVPP N Same Table Part", "RecToListPartOfTheCardsTableProc_Refused"),
+        ("BVPP N FactBox", "RecToFactBoxPartProc_Refused"),
         (
             "BVPP N Next Then First",
             "RecToPartProc_OnAfterGetRecordAfterNextThenFirst_Refused",
@@ -200,12 +207,15 @@ fn the_page_procedure_shapes_no_cell_measures_keep_the_refusal() {
             "RecToPartProc_OnAfterGetRecordAfterCurrPageUpdate_Refused",
         ),
     ];
-    let outcomes: Vec<_> = neighbors.iter().flat_map(|(codeunit, _)| run(SRC, codeunit)).collect();
-    // XRecToOwnProc is also flagged: the card's OnOpenPage hands out Rec and xRec with one view (`xrec-rec-one-view`,
-    // corpus PR 2490), and the action writes xRec's view before it passes xRec. A refused test is no pass.
-    let want: Vec<_> = neighbors
+    let outcomes: Vec<_> = served
         .iter()
-        .map(|&(codeunit, test)| (test, VIEW_REFUSED, codeunit == "BVPP N XRec"))
+        .chain(&refused)
+        .flat_map(|(codeunit, _)| run(SRC, codeunit))
+        .collect();
+    let want: Vec<_> = served
+        .iter()
+        .map(|&(_, test)| (test, PASS, true))
+        .chain(refused.iter().map(|&(_, test)| (test, VIEW_REFUSED, false)))
         .collect();
     check(&outcomes, &want);
 }

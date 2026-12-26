@@ -9,11 +9,13 @@ use std::{cell::RefCell, rc::Rc};
 
 impl Session {
     /// The copy a parameter declared `temporary` (or of a TableType = Temporary table) gets of a record handed by value: an
-    /// empty table of its own, the current values, no filters, the primary key ascending, no marks (see `call_inner`).
+    /// empty table of its own, the current values, no filters, the primary key ascending, no marks, ReadIsolation Default, no
+    /// SetAutoCalcFields (see `call_inner`).
     pub(crate) fn temporary_param_copy(&mut self, rc: &Rc<RefCell<RecordState>>) -> Value {
         let mut st = rc.borrow().copy_as_new_variable();
         records::primary_view(&mut st);
         records::default_read_isolation(&mut st);
+        records::drop_auto_calc(&mut st);
         st.temporary = true;
         st.temp_id = Some(self.new_by_value_temp_id(rc));
         Value::Record(Rc::new(RefCell::new(st)))
@@ -256,9 +258,8 @@ impl Session {
         d.buffer_assumption = None;
         d.is_dirty_base = dirty_base;
         // The copy holds what the source's buffer held, if that is known.
-        d.load.buffer = load.buffer;
-        d.load.partial = load.partial;
         d.load.write_mark = load.write_mark;
+        d.load.take_loaded(load);
         Ok(())
     }
 

@@ -43,8 +43,7 @@
 //! shape `measured_auto_calc` names is not handed on: the copy keeps the field values and drops it
 //! (al-runner issue 8538, assumption `by-value-record-no-auto-calc`, corpus PR 1473); a temporary
 //! record handed to a stored parameter of a codeunit procedure called by name loses its group-0
-//! filters, and from a test codeunit its ad hoc key (`temporary_into_stored_param`, assumption
-//! `by-value-temporary-adhoc-key`, al-runner issue 9662). The others are pinned by
+//! filters (`temporary_into_stored_param`). The others are pinned by
 //! corpus:"BVV By Value View Tests" (`Evidence::Pinned`); a copy of `by-value-table-proc-other-
 //! table` holds that assumption in `RecordState::view_assumptions`, marked on a read of its view. An
 //! event subscriber's parameter gets what `subscriber_view` says for its `EventArg`;
@@ -53,10 +52,12 @@
 //! shape none of the rules above names gives the view of a fresh record where `by_value_view/fresh_call.rs`
 //! `fresh_call` says so (assumption `by-value-callee-view`, corpus PR 2611). A record of the session
 //! company that a codeunit hands to a codeunit's procedure called by name gets the view of `fresh_copy` where
-//! `session_caller_fresh` says so (assumption `by-value-session-company`, al-runner issue 11257, corpus PR 2591). Any other
-//! call with filters, or a subscriber
-//! copy of a page's or report's event whose publisher parameter is a by-value Record
-//! (`EventArg::PublisherByValueOther`) without the view of a fresh record (`fresh_view`),
+//! `session_caller_fresh` says so (assumption `by-value-session-company`, al-runner issue 11257, corpus PR 2591). Where no rule
+//! above decides, a procedure of any object gives a stored and a temporary caller's record the view of
+//! `fresh_copy` where `record_copy_measured` says so (assumption `by-value-record-copy`, al-runner issues 11199 and 11341). Any other
+//! call with filters, or a subscriber copy of an event of another object than a codeunit or table whose publisher parameter
+//! is a by-value Record (`EventArg::PublisherByValueOther`) without the view of a fresh record (`fresh_view`) and with facts
+//! `Session::other_event_measured` does not name,
 //! gives a copy marked `BY_VALUE_VIEW` whose view reads refuse. Two lists of the methods that read no view: `reads_no_view` for a
 //! Record copy and `by_value_ref_runs` for a RecordRef that took the mark (narrower: Get, Insert, Modify, Reset, CalcFields,
 //! GetFilters and Count run on the Record copy but refuse on the ref; KeyIndex and the CalcField of a Blob field run on the ref
@@ -84,8 +85,12 @@ use std::rc::Rc;
 mod fresh_call;
 mod fresh_copy;
 mod hand_on;
+mod load_without;
 mod ref_source;
-pub(crate) use fresh_copy::fresh_copy;
+pub(crate) use fresh_copy::{drop_auto_calc, fresh_copy, keep_first_copy};
+use fresh_copy::{drop_load_request, fresh_but_request};
+pub(crate) use load_without::{buffer_without, note_dirty_without, note_value_read, note_values_taken};
+use load_without::{keep_loaded_without, values_otherwise, with_left_request};
 pub(crate) use ref_source::RefStep;
 
 /// The `RecordState::unpinned_buffer` reason of a by-value copy whose view [`Session::by_value_view`] does not decide.
@@ -135,8 +140,9 @@ pub(crate) enum EventArg {
     /// item's own record, every fact by equality in [`Session::event_args`] (cells `B01` and `B02` of the local probe,
     /// assumption `by-value-hand-on-view`): a fresh view.
     ItemRow,
-    /// The publisher's parameter is a by-value Record of a page's or report's event: not measured, the copy keeps the
-    /// caller's view marked [`BY_VALUE_VIEW`].
+    /// The publisher's parameter is a by-value Record of an event of a page, a report, their extensions, an XmlPort or a
+    /// query: a fresh view where [`Session::other_event_measured`] names the caller's record, else the caller's view marked
+    /// [`BY_VALUE_VIEW`].
     PublisherByValueOther,
     /// Every other parameter (not a by-value Record, the sender, or a page's or report's event with a `var` publisher
     /// parameter or raised by the platform): the copy keeps the caller's view. Not measured.
@@ -404,7 +410,7 @@ fn plain_state(s: &RecordState) -> bool {
 /// Whether `s` holds a SetLoadFields and a buffer (`load.buffer` is set by a read and kept by `Clear`), whichever came
 /// first.
 fn load_after_read(s: &RecordState) -> bool {
-    s.load.list.request().is_some() && s.load.buffer.is_some()
+    s.load.list.request_noted().is_some() && s.load.buffer.is_some()
 }
 
 /// Whether the buffer of `s` holds the row a read fetched, as the read left it: not kept by `Clear` (`Buffer::cleared`), no
@@ -416,7 +422,7 @@ fn fetched_row(s: &RecordState) -> bool {
         return false;
     };
     let as_fetched = |p: usize| {
-        b.have.contains(p)
+        b.have.noted().contains(p)
             // A FlowField SetAutoCalcFields calculated after the read (cells `AutoCalc_Loaded`, `AutoCalc_Loaded_UpdLock`).
             || s.auto_calc.contains(&p)
             || b.fetched
@@ -455,7 +461,7 @@ fn declared_view(s: &RecordState, item_view: bool) -> bool {
 /// (corpus:"BVV By Value View Tests"/ByValue_EventSubscriberParameter, `SetRange(Status, Posted)` on a fresh record) and of
 /// `ByValue_TemporaryToPlainParameter` (corpus:"BVV By Value View Tests"/ByValue_TemporaryToPlainParameter).
 fn group0_view(s: &RecordState) -> bool {
-    group0_declared_view(s) && s.key == 0 && s.load.list.request().is_none() && measured_state(s)
+    group0_declared_view(s) && s.key == 0 && s.load.list.request_noted().is_none() && measured_state(s)
 }
 
 /// Whether `s` has the view of a fresh record ([`primary_view`]) and no SetLoadFields: a by-value copy of it has no filter,
@@ -481,7 +487,7 @@ fn event_view_measured(table: Option<&ir::Table>, s: &RecordState) -> bool {
         .all(|f| matches!(f.group, 0 | 2 | 4) && normal_field(table, f.field))
         && s.filter_group == 0
         && s.adhoc.is_none()
-        && s.load.list.request().is_none()
+        && s.load.list.request_noted().is_none()
         && plain_state(s)
         && session_table_view(s)
         // No cell calls ChangeCompany; naming the session company leaves `company` empty.
@@ -497,11 +503,12 @@ fn event_view_measured(table: Option<&ir::Table>, s: &RecordState) -> bool {
 /// in group 1 is the session's on the table, not the variable's, and stays. `pinned`: the caller's view is one the merged
 /// cells measure ([`event_view_measured`]). Else the copy holds the assumption where it is not what the caller held.
 /// `cell`: `s` is the caller's record of [`EventArg::OneParameterCell`] (`Session::cell_record`); that copy holds
-/// [`BY_VALUE_EVENT_READS`] in place of the assumption, so the two reads that cell pins stay clean.
-fn subscriber_view(s: &RecordState, c: &mut RecordState, arg: EventArg, pinned: bool, cell: bool) {
+/// [`BY_VALUE_EVENT_READS`] in place of the assumption, so the two reads that cell pins stay clean. `other`:
+/// [`Session::other_event_measured`] names `s`.
+fn subscriber_view(s: &RecordState, c: &mut RecordState, arg: EventArg, pinned: bool, cell: bool, other: bool) {
     match arg {
         EventArg::Main => return,
-        EventArg::PublisherByValueOther => {
+        EventArg::PublisherByValueOther if !other => {
             if s.unpinned_buffer.is_none() && !fresh_view(s) {
                 c.unpinned_buffer = Some(BY_VALUE_VIEW);
             }
@@ -515,16 +522,19 @@ fn subscriber_view(s: &RecordState, c: &mut RecordState, arg: EventArg, pinned: 
         EventArg::OneParameterCell
         | EventArg::CodeunitEvent
         | EventArg::PublisherByValue
+        | EventArg::PublisherByValueOther
         | EventArg::Served
         | EventArg::ItemRow => {}
     }
     // A buffer mark that is not about the view stays, with the caller's view (main).
-    let view_mark = |why| by_value_mark(why) || why == FLOWFIELD_KEY || why == crate::records::RUN_PAGE_LINK_COPY;
     if !c.unpinned_buffer.is_none_or(view_mark) {
         return;
     }
+    // `s` is itself a copy whose fresh view `by-value-record-copy` gives. The subscriber's copy is fresh whatever view `s`
+    // has, so it rests on the rule of this function and not on that one.
+    let assumed_source = s.view_assumptions.contains(&Assumption::ByValueRecordCopy);
     // A mark taken off the copy is a change too: main refused the reads it now answers.
-    let changed = !holds_fresh_view(s) || s.unpinned_buffer.is_some();
+    let changed = !holds_fresh_view(s) || s.unpinned_buffer.is_some() || assumed_source;
     let session_filters: Vec<_> = s.filters.iter().filter(|f| f.group == 1).cloned().collect();
     primary_view(c);
     for f in session_filters {
@@ -535,14 +545,18 @@ fn subscriber_view(s: &RecordState, c: &mut RecordState, arg: EventArg, pinned: 
     c.change_company_called = false;
     c.run_page_link = None;
     c.auto_calc.clear();
-    c.load.list.replace(None);
-    if !changed || (arg == EventArg::CodeunitEvent && pinned && s.unpinned_buffer.is_none()) {
+    if arg == EventArg::PublisherByValueOther {
+        drop_load_request(c);
+    } else {
+        c.load.list.replace(None);
+    }
+    if !changed || (arg == EventArg::CodeunitEvent && pinned && s.unpinned_buffer.is_none() && !assumed_source) {
         return;
     }
-    let assumption = if arg == EventArg::ItemRow {
-        Assumption::ByValueHandOnView
-    } else {
-        Assumption::ByValueSubscriberView
+    let assumption = match arg {
+        EventArg::ItemRow => Assumption::ByValueHandOnView,
+        EventArg::PublisherByValueOther => Assumption::ByValueRecordCopy,
+        _ => Assumption::ByValueSubscriberView,
     };
     c.view_assumptions = [assumption].into();
     // A Get or a write of the copy reads no view, yet runs in the session company where the caller's record did not, and
@@ -550,6 +564,11 @@ fn subscriber_view(s: &RecordState, c: &mut RecordState, arg: EventArg, pinned: 
     if s.company.is_some() || !plain_state(s) {
         al_builtins::assumptions::assume(assumption);
     }
+}
+
+/// The `RecordState::unpinned_buffer` reasons that are about the view, not about the row.
+fn view_mark(why: &str) -> bool {
+    by_value_mark(why) || why == FLOWFIELD_KEY || why == crate::records::RUN_PAGE_LINK_COPY
 }
 
 /// Whether `s` holds nothing [`subscriber_view`] drops.
@@ -566,7 +585,7 @@ fn holds_fresh_view(s: &RecordState) -> bool {
         && s.run_page_link.is_none()
         && s.auto_calc.is_empty()
         && s.read_isolation.assigned() == 0
-        && s.load.list.request().is_none()
+        && s.load.list.request_noted().is_none()
 }
 
 /// Whether `a` is the subscriber attribute of the cell (corpus:"BVV Subscriber"/HandleThing): `[EventSubscriber]` with six
@@ -599,7 +618,7 @@ fn item_row_view(table: Option<&ir::Table>, s: &RecordState, item_key: Option<us
         && s.field_descending == 0
         && s.marks.is_empty()
         && !s.marked_only
-        && s.load.list.request().is_none()
+        && s.load.list.request_noted().is_none()
         && plain_state(s)
         && !s.temporary
 }
@@ -828,28 +847,6 @@ const ROW_PROC_CELLS: &[PageCell] = &[
 fn normal_field(table: Option<&ir::Table>, field: usize) -> bool {
     table.and_then(|t| t.fields.get(field)).is_some_and(|f| f.stored)
 }
-
-/// The field of the one filter of a temporary record in a cell of the ad hoc key arm ([`ADHOC_FILTERS`]).
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum AdhocFilter {
-    /// The ad hoc key's own field.
-    AdhocField,
-    /// The primary key field at this position.
-    PrimaryKey(usize),
-}
-
-/// The filters of the cells of the ad hoc key arm (corpus PR 1691, record/filters/ByValuePageProcedureView.al at corpus
-/// commit 535d9a0d, open; [`Session::temporary_adhoc_key_cell`]), one row per cell, each in filter group 0: no filter
-/// (`ByValue_TemporaryAdHocKey_ToStoredParameter` :784), `"Line No."`, the second primary key field
-/// (`ByValue_TemporaryAdHocKeyFiltered_ToStoredParameter` :845, `SetRange("Line No.", 2, 3)`), and the ad hoc key's
-/// field (`ByValue_TemporaryAdHocKeyNonKeyFilter_ToStoredParameter` :868, `SetRange(Note, 'a')`), and `"Head No."`, the first
-/// primary key field (`ByValue_TemporaryAdHocKeyHeadNoFilter_ToStoredParameter` :923, `SetRange("Head No.", 'T')`).
-const ADHOC_FILTERS: &[Option<AdhocFilter>] = &[
-    None,
-    Some(AdhocFilter::PrimaryKey(1)),
-    Some(AdhocFilter::AdhocField),
-    Some(AdhocFilter::PrimaryKey(0)),
-];
 
 /// The value of property `name` of object `object`, trimmed and in lower case; `None` when it states none.
 fn page_property(o: &ir::Object, name: &str) -> Option<String> {
@@ -1429,7 +1426,7 @@ impl Session {
             && s.field_descending == 0
             && s.marks.is_empty()
             && !s.marked_only
-            && s.load.list.request().is_none()
+            && s.load.list.request_noted().is_none()
             && plain_state(s)
     }
 
@@ -1463,7 +1460,7 @@ impl Session {
             && matches!(s.filter_group, 0 | 2)
             && s.field_descending == 0
             && s.marks.is_empty() != s.marked_only
-            && (s.load.list.request().is_none()
+            && (s.load.list.request_noted().is_none()
                 || (s.filters.is_empty()
                     && s.load
                         .buffer
@@ -1502,10 +1499,14 @@ impl Session {
     ///   from a measured caller or not.
     /// - Else a codeunit's call by name of a codeunit's procedure with a view [`Session::session_caller_fresh`] names: the
     ///   view of [`fresh_copy`] (assumption `by-value-session-company`).
+    /// - Else a copy [`Session::record_copy_measured`] names: the view of [`fresh_copy`] (assumption `by-value-record-copy`).
     /// - Else, with no mark on `source`, the copy keeps main's view and is marked [`BY_VALUE_VIEW`]: a read of its view
     ///   refuses (`by_value_view_runs`, `by_value_view_handed`). A copy of a marked `source` keeps main's view and the mark.
+    /// - Last, whichever case gave the view: a copy [`Session::record_copy_measured`] names holds no SetLoadFields request.
+    ///   `AreFieldsLoaded` of one that drops it here rests on `by-value-record-copy` (`LoadState::loaded_without`).
     pub(crate) fn by_value_view(&self, source: &Rec, copy: &Rec, param: &RtType, call: &ByValueCall, index: usize) {
-        let s = source.borrow();
+        let taken = with_left_request(source);
+        let s = taken.as_ref().unwrap_or(source).borrow();
         let stored_table = matches!(param, RtType::Record(t, false) if *t == s.table
                 && !self.engine.object_facts[*t as usize].temporary())
             && !s.temporary;
@@ -1513,15 +1514,16 @@ impl Session {
             return;
         }
         if call.dispatch == Dispatch::Subscriber {
-            // A page's or report's event keeps main where the record is of another company (ChangeCompany), of a CRM table
-            // or holds a page link: the caller's view, unmarked. No cell has that shape.
-            if call.event_arg(index) == EventArg::PublisherByValueOther && !session_table_view(&s) {
+            // An event of a page, report, extension, XmlPort or query keeps main where no cell has the caller's record and it
+            // is of another company (ChangeCompany), of a CRM table or holds a page link: the caller's view, unmarked.
+            let other = self.other_event_measured(&s);
+            if call.event_arg(index) == EventArg::PublisherByValueOther && !other && !session_table_view(&s) {
                 return;
             }
             let table = self.engine.program.objects[s.table as usize].table.as_ref();
             let pinned = event_view_measured(table, &s);
             let cell = self.cell_record(&s);
-            subscriber_view(&s, &mut copy.borrow_mut(), call.event_arg(index), pinned, cell);
+            subscriber_view(&s, &mut copy.borrow_mut(), call.event_arg(index), pinned, cell, other);
             return;
         }
         if !session_table_view(&s) {
@@ -1556,7 +1558,7 @@ impl Session {
             s.filter_group == 0 && s.ascending && s.field_descending == 0 && s.marks.is_empty() && !s.marked_only;
         let no_filter = s.filters.is_empty();
         let pinned_key = s.key == 0 || s.adhoc.as_ref().is_some_and(|(k, _)| *k == s.key);
-        let load_pending = s.load.list.request().is_some() && s.load.buffer.is_none();
+        let load_pending = s.load.list.request_noted().is_some() && s.load.buffer.is_none();
         // A report procedure from a caller no cell measured: its copy keeps main's view only where that is a fresh record's.
         let unmeasured_report = callee_kind == ObjKind::Report && measured.is_none();
         // The cells call from a codeunit, and `Buffer.Proc(Head)` also from a third table's OnInsert trigger
@@ -1587,7 +1589,7 @@ impl Session {
             && auto_calc_caller
             && callee_kind != ObjKind::Report
             && s.unpinned_buffer.is_none()
-            && (s.load.list.request().is_none() || (load_row && pinned_codeunit))
+            && (s.load.list.request_noted().is_none() || (load_row && pinned_codeunit))
             && self.measured_auto_calc(&s);
         let load_read =
             load_row && (pinned_codeunit || fresh_call || item_view) && (s.auto_calc.is_empty() || auto_calc_dropped);
@@ -1602,9 +1604,9 @@ impl Session {
             && matches!(callee_kind, ObjKind::Codeunit | ObjKind::Report);
         let session_caller = self.session_caller_fresh(call.callee, call.dispatch == Dispatch::Direct, &s);
         let mut c = copy.borrow_mut();
-        if auto_calc_dropped {
-            c.auto_calc.clear();
-            c.auto_calc_dropped = true;
+        let copy_measured = self.record_copy_measured(&s);
+        if auto_calc_dropped || copy_measured {
+            drop_auto_calc(&mut c);
         }
         // A SetLoadFields and a Get of a row the session read fully before, handed to a procedure of the table
         // (corpus record/filters/ByValueOwnTableViewFacts.al:758 and :779, `AreFieldsLoaded(Kind)=Yes` in the copy): the copy
@@ -1649,20 +1651,29 @@ impl Session {
                     .chain(measured.and_then(Evidence::assumption))
                     .collect();
             }
+            None if session_caller => {
+                fresh_copy(&mut c);
+                c.view_assumptions = [Assumption::ByValueSessionCompany].into();
+            }
+            None if copy_measured => {
+                fresh_but_request(&mut c);
+                c.view_assumptions = [Assumption::ByValueRecordCopy].into();
+            }
             // Another callee, or one of `by-value-table-proc-other-table` whose view the probe did not measure: main's view. A
             // report procedure's copy refuses there, whoever calls it: its cells show BC drops a secondary key main kept
             // (record/filters/ByValueRecordView.al:1378 `ByValue_ReportProcedure_FromCodeunit_SecondaryKeyNoFilter`).
             None if measured != Some(Evidence::Pinned) && callee_kind != ObjKind::Report && plain_view && no_filter => {
-            }
-            None if session_caller => {
-                fresh_copy(&mut c);
-                c.view_assumptions = [Assumption::ByValueSessionCompany].into();
             }
             None => c.unpinned_buffer = Some(BY_VALUE_VIEW),
             // A FlowField key with a filter, another order or marks: no cell has it (each cell of PwFlowFieldKeyRule.al and of
             // corpus PR 1450 hands a plain view), and main kept the caller's view where BC hands a fresh one.
             Some(FLOWFIELD_KEY) => c.unpinned_buffer = Some(BY_VALUE_VIEW),
             Some(_) => {}
+        }
+        // The SetLoadFields request stays with the caller, whichever rule above gave the view: the copy keeps the fields the
+        // caller's row loaded, and its own Get or Find loads every field (`tests/neighbors/by-value-record-copy`, tests `Load_*`).
+        if copy_measured {
+            drop_load_request(&mut c);
         }
     }
 
@@ -1755,10 +1766,10 @@ impl Session {
     /// (corpus:"BVV By Value View Tests"/ByValue_TemporaryToPlainParameter `ByValue_TemporaryToPlainParameter`: `temp=No f={}`): a codeunit's procedure
     /// called by name, the caller with at least one filter and the view [`group0_view`] names. That copy has no filters. The same
     /// shape through an interface call is marked [`BY_VALUE_VIEW`]. An event subscriber's copy takes [`subscriber_view`].
-    /// A copy with the facts [`Session::temporary_adhoc_key_cell`] names gets the view of a fresh
-    /// record, marked `by-value-temporary-adhoc-key`, and so does Rec handed on from an OnValidate a `Record.Validate`
-    /// statement started ([`RowOrigin::ValidateStatement`]), marked `by-value-validate-hand-on` when its view differs from the
-    /// caller (an unmarked fresh view is main's). Every other copy keeps the
+    /// Rec handed on from an OnValidate a `Record.Validate` statement started gets the view of a fresh record
+    /// ([`RowOrigin::ValidateStatement`]), marked `by-value-validate-hand-on` when its view differs from the
+    /// caller (an unmarked fresh view is main's). A copy [`Session::record_copy_measured`] names gets the view of a fresh
+    /// record, marked `by-value-record-copy` when its view differs from the caller. Every other copy keeps the
     /// caller's view (main; not pinned).
     pub(crate) fn temporary_into_stored_param(&self, rc: &Rec, call: &ByValueCall, index: usize) -> Value {
         let mut st = rc.borrow().copy_as_new_variable();
@@ -1769,7 +1780,7 @@ impl Session {
         let arg = call.event_arg(index);
         if call.dispatch == Dispatch::Subscriber && arg != EventArg::Main {
             let source = st.clone();
-            subscriber_view(&source, &mut st, arg, false, false);
+            subscriber_view(&source, &mut st, arg, false, false, false);
             return Value::Record(Rc::new(RefCell::new(st)));
         }
         let shape = self.engine.program.objects[call.callee].kind == ObjKind::Codeunit
@@ -1778,11 +1789,7 @@ impl Session {
             && st.company.is_none()
             && st.run_page_link.is_none()
             && unmarked;
-        if call.dispatch == Dispatch::Direct && unmarked && self.temporary_adhoc_key_cell(&st, call) {
-            primary_view(&mut st);
-            st.view_assumptions = [Assumption::ByValueTemporaryAdhocKey].into();
-            return Value::Record(Rc::new(RefCell::new(st)));
-        }
+        let copy_measured = call.dispatch != Dispatch::Subscriber && self.record_copy_measured(&st);
         // Rec handed on from an OnValidate a Validate statement started, by `Proc(Rec)` or `Proc(xRec)` (`Rec.Proc(Rec)` has no
         // cell on a temporary Rec): BC hands the view of a fresh record over the stored table, with the record's fields
         // (corpus PR 2060 at c8127ce14, record/filters/ByValueHandOnView.al, open: `A_Validate_Proc_HelperCodeunit_TempGroup0FindFirst`
@@ -1798,6 +1805,10 @@ impl Session {
         {
             let differs = !fresh_view(&st);
             primary_view(&mut st);
+            if copy_measured {
+                drop_auto_calc(&mut st);
+                drop_load_request(&mut st);
+            }
             st.view_assumptions = differs
                 .then_some(Assumption::ByValueValidateHandOn)
                 .into_iter()
@@ -1809,6 +1820,15 @@ impl Session {
             st.view_assumptions = [Assumption::ByValueSessionCompany].into();
             return Value::Record(Rc::new(RefCell::new(st)));
         }
+        if copy_measured {
+            drop_auto_calc(&mut st);
+            drop_load_request(&mut st);
+            if !fresh_view(&st) && !(shape && call.dispatch == Dispatch::Direct) {
+                fresh_but_request(&mut st);
+                st.view_assumptions = [Assumption::ByValueRecordCopy].into();
+                return Value::Record(Rc::new(RefCell::new(st)));
+            }
+        }
         match (shape, call.dispatch) {
             (true, Dispatch::Direct) => {
                 st.filters.clear();
@@ -1818,65 +1838,6 @@ impl Session {
         }
         self.ref_source_step(&rc.borrow(), &mut st, RefStep::TemporaryParam { call, index });
         Value::Record(Rc::new(RefCell::new(st)))
-    }
-
-    /// Whether `st`, the copy of a temporary record for a stored parameter of the procedure of `call`, called by name, has
-    /// the facts of a cell of corpus PR 1691 (record/filters/ByValuePageProcedureView.al at corpus commit 535d9a0d, open;
-    /// al-runner issue 9662), every fact by equality: a procedure of a codeunit of Subtype Normal called from a test codeunit
-    /// (another object); an ad hoc key on one Normal field that is in no key of the table, which `st` stands on
-    /// (`SetCurrentKey(Note)`); no filter or the one filter of a row of [`ADHOC_FILTERS`]; the caller standing
-    /// in group 0, ascending, no field sorted descending, no marks, MarkedOnly off, no SetLoadFields, the state
-    /// [`plain_state`] names, of the session company and with no link filter. BC gives the parameter the primary key and
-    /// the view of a fresh record (`temp=No key=Head No.,Line No. filters={} view=VERSION(1) SORTING(Head No.,Line No.)`),
-    /// where main kept the ad hoc key and the filter.
-    fn temporary_adhoc_key_cell(&self, st: &RecordState, call: &ByValueCall) -> bool {
-        let objects = &self.engine.program.objects;
-        let table = objects[st.table as usize].table.as_ref();
-        let Some((key, &[adhoc_field])) = st.adhoc.as_ref().map(|(k, fields)| (*k, fields.as_slice())) else {
-            return false;
-        };
-        let filter = match st.filters.as_slice() {
-            [] => None,
-            [f] if f.group == 0 && normal_field(table, f.field) && f.field == adhoc_field => {
-                Some(AdhocFilter::AdhocField)
-            }
-            [f] if f.group == 0 && normal_field(table, f.field) => {
-                let position = table
-                    .and_then(|t| t.keys.first())
-                    .and_then(|k| k.iter().position(|&p| p == f.field));
-                let Some(position) = position else {
-                    return false;
-                };
-                Some(AdhocFilter::PrimaryKey(position))
-            }
-            _ => return false,
-        };
-        // The cells' callee, `REC BVPage Callee`, states no Subtype: a codeunit of Subtype Normal, so another object than
-        // the test codeunit that calls it.
-        let normal_codeunit = |o: &ir::Object| {
-            o.kind == ObjKind::Codeunit
-                && o.properties
-                    .iter()
-                    .filter(|(k, _)| k.eq_ignore_ascii_case("Subtype"))
-                    .all(|(_, v)| v.trim().eq_ignore_ascii_case("Normal"))
-        };
-        // Every cell's ad hoc key is on Note, a field in no key of the table.
-        let in_no_key = |field: usize| table.is_some_and(|t| t.keys.iter().all(|k| !k.contains(&field)));
-        normal_codeunit(&objects[call.callee])
-            && self.frames.last().is_some_and(|&o| Self::is_test_codeunit(&objects[o]))
-            && ADHOC_FILTERS.contains(&filter)
-            && key == st.key
-            && normal_field(table, adhoc_field)
-            && in_no_key(adhoc_field)
-            && st.filter_group == 0
-            && st.ascending
-            && st.field_descending == 0
-            && st.marks.is_empty()
-            && !st.marked_only
-            && st.load.list.request().is_none()
-            && plain_state(st)
-            && st.company.is_none()
-            && st.run_page_link.is_none()
     }
 
     /// A record method `method` on `rec`, which holds `RecordState::view_assumptions` `assumed`: a method that reads the view

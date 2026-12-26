@@ -227,7 +227,7 @@ impl Session {
             key: r.key,
             adhoc: r.adhoc.clone(),
             ascending: r.ascending && r.field_descending == 0,
-            load: r.load.list.request().cloned(),
+            load: r.load.list.request_noted().cloned(),
             calc: if matches!(op, RecordOp::CalcFields | RecordOp::CalcSums) {
                 args.iter().filter_map(int).collect()
             } else {

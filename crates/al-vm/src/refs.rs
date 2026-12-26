@@ -1070,6 +1070,7 @@ impl Session {
     /// loaded is not compared (RecordRefIsDirtyEdges.al:IsDirty_SetLoadFields_*). A value that cannot be compared (a Blob)
     /// is refused: nothing pins it.
     fn rr_is_dirty(&mut self, rec: &Rec, t: &TableDef) -> Result<Value, Signal> {
+        crate::records::note_values_taken(&rec.borrow(), None);
         let fields = rec.borrow().fields.clone();
         let base = match rec.borrow().dirty_base.clone() {
             Some(b) => b,
@@ -1108,8 +1109,8 @@ impl Session {
         };
         let (partial, have, unsure) = {
             let r = rec.borrow();
-            match (&r.load.buffer, r.load.partial) {
-                (Some(b), true) => (true, b.have.clone(), b.unsure.clone()),
+            match (&r.load.buffer, *r.load.partial.noted()) {
+                (Some(b), true) => (true, b.have.noted().clone(), b.unsure.clone()),
                 _ => (
                     false,
                     al_builtins::value::FieldSet::All,
@@ -1143,7 +1144,10 @@ impl Session {
             }
             match ops::compare(&fields[i], &base[i]) {
                 Ok(std::cmp::Ordering::Equal) => {}
-                Ok(_) => return Ok(Value::Boolean(true)),
+                Ok(_) => {
+                    crate::records::note_dirty_without(&rec.borrow(), Some(i));
+                    return Ok(Value::Boolean(true));
+                }
                 Err(_) => {
                     return unsupported(format!(
                         "RecordRef.IsDirty on field {} of a type that cannot be compared (not pinned)",
@@ -1152,6 +1156,7 @@ impl Session {
                 }
             }
         }
+        crate::records::note_dirty_without(&rec.borrow(), None);
         Ok(Value::Boolean(false))
     }
 
@@ -1782,8 +1787,7 @@ impl Session {
             d.ascending = s.ascending;
             d.position = s.position.clone();
             d.take_buffer_marks(&s);
-            d.load.buffer = s.load.buffer.clone();
-            d.load.partial = s.load.partial;
+            d.load.take_loaded(s.load.clone());
             d.load.write_mark = s.load.write_mark;
             Self::set_table_load_list(&s, &mut d, share);
             // Record.IsDirty of the record compares with what the RecordRef last read or wrote
@@ -1898,7 +1902,7 @@ impl Session {
             }
         }
         // A read loads a field the partial buffer left out (corpus:"LT RecRef IsDirty Edges"/IsDirty_SetLoadFields_ReadUnloadedThenCompare).
-        if rec.borrow().load.partial {
+        if rec.borrow().load.tracks_fields() {
             rec.borrow_mut().load.touch(pos);
         }
         let v = match (v, self.members_of_field(t, pos)) {
@@ -2051,7 +2055,7 @@ impl Session {
                     )?;
                     crate::platform::assumed_value::al_write(&mut r.fields, pos, v);
                     crate::partial::note_buffer_write(&mut r);
-                    if r.load.partial {
+                    if r.load.tracks_fields() {
                         r.load.written(pos);
                     }
                     Ok(Value::Null)

@@ -1,8 +1,10 @@
 //! A record handed by value whose caller set SetAutoCalcFields (al-runner issue 8538): the copy keeps the caller's field
 //! values but not its SetAutoCalcFields, flagged by `by-value-record-no-auto-calc` (corpus PR 1473,
 //! record/filters/ByValueAutoCalcFields.al). The shapes the probe did not measure keep the refusal or main's answer.
+//!
+//! A test name that ends in `_Refused` or `_KeepsMain` is older than the measurement. The expected value is what counts.
 
-use crate::record_copy_reports::{PASS, VIEW_REFUSED, check, run};
+use crate::record_copy_reports::{PASS, check, run};
 
 const AUTO_CALC: &str = r##"
 table 50180 "BA Head"
@@ -464,21 +466,53 @@ fn a_by_value_copy_drops_the_callers_set_auto_calc_fields_in_the_measured_shapes
         ("Codeunit_NoFilter_NoRead_Flagged", PASS, true),
         ("TableProcOtherTable_SecondaryKey_NoFilter_Flagged", PASS, true),
         ("TableProcOwnRec_Filter_Flagged", PASS, true),
-        ("AdHocKey_Refused", VIEW_REFUSED, false),
-        ("MarkedOnly_Refused", VIEW_REFUSED, false),
-        ("Group4Filter_Refused", VIEW_REFUSED, false),
-        ("PageProcedure_NoFilter_KeepsMain", PASS, false),
+        (
+            "AdHocKey_Refused",
+            r#"Fail("no= total=0 f={} n=3 last=H3 lastTotal=0")"#,
+            true,
+        ),
+        (
+            "MarkedOnly_Refused",
+            r#"Fail("no=H1 total=0 f={} n=3 last=H3 lastTotal=0")"#,
+            true,
+        ),
+        (
+            "Group4Filter_Refused",
+            r#"Fail("no= total=0 f={} n=3 last=H3 lastTotal=0")"#,
+            true,
+        ),
+        (
+            "PageProcedure_NoFilter_KeepsMain",
+            r#"Fail("no= total=0 f={} n=3 last=H3 lastTotal=0")"#,
+            true,
+        ),
         ("GetOfCopy_Flagged", PASS, true),
         ("CopyOfCopy_Flagged", PASS, true),
         ("ClearedOnCopy_NotFlagged", PASS, false),
-        ("CodeunitFromTableCode_Filter_Refused", VIEW_REFUSED, false),
-        ("CodeunitFromTableCode_NoFilter_KeepsMain", PASS, false),
+        (
+            "CodeunitFromTableCode_Filter_Refused",
+            r#"Fail("no= total=0 f={} n=3 last=H3 lastTotal=0")"#,
+            true,
+        ),
+        (
+            "CodeunitFromTableCode_NoFilter_KeepsMain",
+            r#"Fail("no= total=0 f={} n=3 last=H3 lastTotal=0")"#,
+            true,
+        ),
         ("ThirdTableOnInsert_Flagged", PASS, true),
-        ("ThirdTableProcedure_Refused", VIEW_REFUSED, false),
+        (
+            "ThirdTableProcedure_Refused",
+            r#"Fail("no=H1 total=10 f={} n=3 last=H3 lastTotal=0")"#,
+            true,
+        ),
         ("MaxField_Filter_Flagged", PASS, true),
         ("MaxField_NoFilter_Flagged", PASS, true),
         ("ThreeFields_Filter_Flagged", PASS, true),
-        ("FourFields_Filter_Refused", VIEW_REFUSED, false),
+        (
+            "FourFields_Filter_Refused",
+            r#"Fail("no= total=0 f={} n=3 last=H3 lastTotal=0")"#,
+            true,
+        ),
         ("TwoFields_Filter_Flagged", PASS, true),
     ];
     check(&o, &want);

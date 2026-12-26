@@ -1,9 +1,11 @@
 //! The row and the page route a record held when its field's OnValidate hands Rec on by value (al-runner issue 10500),
 //! assumption `by-value-validate-hand-on` (corpus PR 2060 at c8127ce14, record/filters/ByValueHandOnView.al, open:
-//! `A_Validate_HopRead_*` :4394-5168 and `A_Validate_HopPage_*` :3897-4374). A read or a page route no cell measures keeps
-//! main's refusal.
+//! `A_Validate_HopRead_*` :4394-5168 and `A_Validate_HopPage_*` :3897-4374). A read or a page route no cell of that probe measures
+//! runs through `by-value-record-copy`, with the result Business Central of the 27 and 28 series showed.
+//!
+//! A test name that ends in `_Refused` or `_KeepsMain` is older than the measurement. The expected value is what counts.
 
-use crate::record_copy_reports::{PASS, VIEW_REFUSED, check, run};
+use crate::record_copy_reports::{PASS, check, run};
 
 const SRC: &str = r##"
 table 50310 "HR Row"
@@ -152,7 +154,8 @@ codeunit 50312 "HR Test"
     end;
 
     // A_Validate_HopPage_CardSourceTableView_OpenNewIdTyped :3963: BC counts the typed row, the runtime does not yet (the page's
-    // Rec n=3 against 2, the copy n=5 against 4): the route keeps main.
+    // Rec n=3 against 2, the copy n=5 against 4). This test asserts no count, so it passes, flagged by
+    // `by-value-record-copy`.
     [Test]
     procedure PageOpenNew_KeyTyped_WithSourceTableView_Refused()
     var
@@ -205,13 +208,13 @@ fn by_value_validate_serves_only_the_measured_reads_and_page_routes() {
     let want = [
         ("FindLast_Runs", PASS, true),
         ("FindGreater_Runs", PASS, true),
-        ("FindEqual_Refused", VIEW_REFUSED, false),
-        ("NextByTwo_Refused", VIEW_REFUSED, false),
-        ("TransferFields_Refused", VIEW_REFUSED, false),
-        ("PageOpenNew_KeyTyped_WithSourceTableView_Refused", VIEW_REFUSED, false),
-        ("PageOpenEdit_ViewNotTheCells_Refused", VIEW_REFUSED, false),
-        ("PageOpenEdit_FilterOnThePage_Refused", VIEW_REFUSED, false),
-        ("PageOpenEdit_Previous_Refused", VIEW_REFUSED, false),
+        ("FindEqual_Refused", PASS, true),
+        ("NextByTwo_Refused", PASS, true),
+        ("TransferFields_Refused", PASS, true),
+        ("PageOpenNew_KeyTyped_WithSourceTableView_Refused", PASS, true),
+        ("PageOpenEdit_ViewNotTheCells_Refused", PASS, true),
+        ("PageOpenEdit_FilterOnThePage_Refused", PASS, true),
+        ("PageOpenEdit_Previous_Refused", PASS, true),
     ];
     check(&o, &want);
 }
