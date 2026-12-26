@@ -1,5 +1,6 @@
 //! The row window, navigation, `GoToKey`, `Find`, modal answers. Entry points: `populate_window`,
 //! `page_move`, `page_go_to_key`.
+use super::part_held_row::RowsPassed;
 use super::walk_parts::WalkParts;
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
@@ -610,8 +611,11 @@ impl Session {
             return self.read_rows_up_from_the_landed_last_row(st, keys, start);
         }
         // Back on the row the cursor is on. A page that serves its rows from triggers steps back
-        // through them: the row is not necessarily in the table.
-        if self.declares(st, "onnextrecord") || self.declares(st, "onfindrecord") {
+        // through them: the row is not necessarily in the table. After a landing with OnFindRecord(`-`) the window starts at the
+        // first row of the view and no OnNextRecord(-1) is asked (corpus PR 2713 "EFK Tests" `Landing_*`: `F-;N1>1;N1>1;N1>0;`).
+        // Only the calls are left out: where the view ended is still noted.
+        let from_start = st.borrow().landed_from_view_start;
+        if find_page {
             let no_row_triggers = !self.declares(st, "onaftergetrecord") && !self.declares(st, "onaftergetcurrrecord");
             if no_row_triggers
                 && view_ended_at_open
@@ -675,12 +679,14 @@ impl Session {
                 if let Some(first) = keys.first() {
                     rec.borrow_mut().fields = first.stored.clone().into();
                 }
-                self.nav_next(st, -1)?;
+                if !from_start {
+                    self.nav_next(st, -1)?;
+                }
                 if ascending_find_list_ended {
                     st.borrow_mut().window.read_to_end = true;
                 }
             } else {
-                for _ in 0..walked {
+                for _ in 0..if from_start { 0 } else { walked } {
                     if !self.nav_next(st, -1)? {
                         return unsupported("OnNextRecord did not step back over the rows it served");
                     }
@@ -1908,6 +1914,7 @@ impl Session {
     }
 
     pub(super) fn page_move_inner(&mut self, st: &St, how: PageMethod) -> Result<bool, Signal> {
+        self.marked_view_loads_for_move(st, how)?;
         self.refuse_descending_filtered_find_move(st)?;
         if how == PageMethod::Last && self.moved_rec_card_part_last_stays(st)? {
             return Ok(false);
@@ -1970,6 +1977,8 @@ impl Session {
                 }
                 found
             }
+            // Returns here: the cursor the step set stays.
+            PageMethod::Next if let Some(moved) = self.next_after_blank_insert(st)? => return Ok(moved),
             PageMethod::Next => match cursor {
                 Cursor::Row => {
                     if self.nav_next(st, 1)? {
@@ -2027,6 +2036,14 @@ impl Session {
         Ok(landed)
     }
 
+    /// What a GoToKey answers once the client has looked for the key: a miss raises where the result is not used.
+    fn go_to_key_answer(found: bool, result_used: bool) -> Result<Value, Signal> {
+        if !found && !result_used {
+            return Err(error_code("The row does not exist on the TestPage.", "TestRowNotFound"));
+        }
+        Ok(Value::Boolean(found))
+    }
+
     /// GoToKey / GoToRecord: a forward scan from the first row of the view, populating every row it
     /// passes, so a row whose population fails stops the search there (corpus
     /// corpus:"AFT Expression Timing Tests", RowFormat_GoToKeyPastTheFailingRow_ReadsAsTheTestPageNotOpen).
@@ -2055,6 +2072,9 @@ impl Session {
         }
         if self.provider_keeps_no_row(st, PageMethod::GoToKey)? {
             return self.go_to_key_miss(st, result_used);
+        }
+        if self.marked_view_go_to_shown(st, key)? {
+            return Ok(Value::Boolean(true));
         }
         let off_new_line = self.off_new_line_pinned(st, PageMethod::GoToKey)?;
         self.save_row(st)?;
@@ -2093,6 +2113,7 @@ impl Session {
             return Ok(Value::Boolean(found));
         }
         st.borrow_mut().go_to_want = Some(want.clone());
+        self.marked_view_loads_for_key(st, &want)?;
         self.note_go_to_target(st, &want)?;
         if st.borrow().marked_refill_in_key.is_some() {
             return self.go_to_record_after_marked_refill(st, &want);
@@ -2135,19 +2156,13 @@ impl Session {
             );
         }
         if let Some(found) = self.go_to_key_find_without_row_triggers(st, &want)? {
-            if !found && !result_used {
-                return Err(error_code("The row does not exist on the TestPage.", "TestRowNotFound"));
-            }
-            return Ok(Value::Boolean(found));
+            return Self::go_to_key_answer(found, result_used);
         }
         if let Some(found) = self.go_to_key_current_only(st, &want, result_used)? {
             return Ok(Value::Boolean(found));
         }
         if let Some(found) = self.go_to_key_in_client_rows(st, &want)? {
-            if !found && !result_used {
-                return Err(error_code("The row does not exist on the TestPage.", "TestRowNotFound"));
-            }
-            return Ok(Value::Boolean(found));
+            return Self::go_to_key_answer(found, result_used);
         }
         // A list that serves its rows from OnFindRecord and holds its whole view goes to a row it
         // holds as a move does (corpus:"PC Reads Probe"/FindList_OnFindRecordAndOnNextRecord
@@ -2209,8 +2224,8 @@ impl Session {
         // The parts read their rows for each host row the walk passes (`walk_parts.rs`).
         let walk = self.walk_reads_parts(st, &table.primary_key(&before_fields), &want)?;
         let mut read_first_twice = walk == Some(WalkParts::GoToRecordAgain);
-        let mut parts_show = (walk.is_some() && before_cursor == Cursor::Row && !before_draft)
-            .then(|| table.primary_key(&before_fields));
+        let stood_on = (before_cursor == Cursor::Row && !before_draft).then(|| table.primary_key(&before_fields));
+        let mut passed = RowsPassed::new(walk, stood_on);
         st.borrow_mut().walk_synced_parts = false;
         while at {
             st.borrow_mut().cursor = Cursor::Row;
@@ -2239,15 +2254,11 @@ impl Session {
                 found = true;
                 break;
             }
-            if let Some(shown) = &parts_show {
-                if !Self::same_key(shown, &here) {
-                    self.sync_parts_passed(st, walk)?;
-                    parts_show = Some(here.clone());
-                }
-            }
+            self.pass_host_row(st, &mut passed, &here)?;
             at = self.nav_next(st, 1)?;
         }
         if found {
+            self.hold_rows_passed(&mut passed)?;
             // A full block whose last row is the target: the read goes on. At the end of the view it reads
             // the last two rows once more (corpus:"Probe TestPage Contracts"/TestPage_List_Window_IsRepopulatedAroundAGoToKeyOutsideIt, row 60). Where more
             // rows follow, nothing pins what is read.
