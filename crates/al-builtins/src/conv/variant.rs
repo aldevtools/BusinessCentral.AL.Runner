@@ -81,12 +81,12 @@ pub const TRY_CALL: i32 = 1 << 18;
 /// corpus:"LT NumTxt Format"/TextBuilderAppend_VariantNumber_Result) and leave no mark.
 pub const BUILDER_APPEND: i32 = 1 << 19;
 
-/// Added to [`MEASURED`]: the text argument of a builtin, where only a text is pinned; a Byte and an unassigned Variant mark the
-/// entry too.
-pub const BUILTIN_TEXT: i32 = 1 << 20;
+/// Added to [`MEASURED`]: an argument of a builtin, a List or Dictionary method among them. A Byte and an unassigned Variant mark
+/// the entry too, and a TextConst, which the probe does not have, stays refused.
+pub const BUILTIN_ARGUMENT: i32 = 1 << 20;
 
 const PLACES: i32 =
-    FROM_VARIABLE | INTO_FIELD | BY_VALUE_ARGUMENT | MEASURED | TRY_CALL | BUILDER_APPEND | BUILTIN_TEXT;
+    FROM_VARIABLE | INTO_FIELD | BY_VALUE_ARGUMENT | MEASURED | TRY_CALL | BUILDER_APPEND | BUILTIN_ARGUMENT;
 
 /// Whether a Variant holding `v` raises TypeConversion into a Text or Code: a number, an Option or Enum, a Boolean, a date, a
 /// time or a Duration, blank or not (the `CvVariant` cells of the matrix that are errors; corpus:"LT Y31 Cv Variant"/Variant_To_Text,
@@ -196,7 +196,13 @@ fn into(ctx: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Result<Val
         assume(Assumption::VariantNoTextIntoText);
         return Ok(Value::Text(crate::datefns::formula_text(f).into()));
     }
-    if code & BUILTIN_TEXT != 0 && matches!(v, Value::Null | Value::Byte(_)) {
+    let v = match v {
+        Value::TextConst(..) if code & BUILTIN_ARGUMENT != 0 => {
+            super::text_constant::read(v, super::text_constant::Reader::Builtin("a builtin's Text parameter"))?
+        }
+        v => v,
+    };
+    if code & BUILTIN_ARGUMENT != 0 && matches!(v, Value::Null | Value::Byte(_)) {
         assume(Assumption::VariantNoTextIntoText);
     }
     if measured && matches!(v, Value::Null) && text_target == Some(true) && code & INTO_FIELD == 0 {

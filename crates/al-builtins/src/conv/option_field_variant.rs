@@ -204,7 +204,7 @@ pub fn measured_text_error(language: i32, code: bool) -> Signal {
 /// The TypeConversion in a language other than the source's, whose text BC translates. For a held Option field it is raised
 /// with the text of the language in Danish and, into a Text, in German (assumption `translated-option-fieldref-value-text`;
 /// corpus PR 2594, localization/app-xliff/TranslatedOptionSwitchDa.al). Any other content has a pinned text for a by-value
-/// argument only (`variant::argument_conversion_text`), so here just a read of the text refuses.
+/// argument only (`variant::argument_conversion_error`), so here just a read of the text refuses.
 fn translated_conversion_error(language: i32, held: bool, text_target: Option<bool>) -> Signal {
     let text = text_target
         .filter(|code| held && matches!((language, code), (1030, _) | (1031, false)))
@@ -421,32 +421,25 @@ mod tests {
             other => panic!("not an error: {other:?}"),
         };
         for code in [false, true] {
-            let (c, unpinned, message) = text(text_conversion_error(1030, true, code));
-            assert_eq!((c.as_str(), unpinned), ("TypeConversion", false));
-            assert!(
-                message.starts_with("Udtrykket ") && message.ends_with("-v\u{e6}rdi."),
-                "{message}"
-            );
-            assert_eq!(message.contains("NavCode"), code);
-        }
-        // A language without a known text, and any content that is no held Option field outside English: raised, the text not
-        // readable.
-        for s in [
-            text_conversion_error(1036, true, false),
-            text_conversion_error(1031, true, true),
-            text_conversion_error(2057, true, false),
-            text_conversion_error(1031, false, false),
-            text_conversion_error(1030, false, true),
-        ] {
-            let (c, unpinned, _) = text(s);
+            for (language, start) in [
+                (1030, "Udtrykket "),
+                (1031, "Der Ausdruck "),
+                (1033, "The expression "),
+                (1036, "L'expression "),
+                (1043, "Typeconversie "),
+                (2055, "Der Ausdruck "),
+                (2057, "The expression "),
+                (3079, "Der Ausdruck "),
+                (3081, "The expression "),
+            ] {
+                let (c, unpinned, message) = text(measured_text_error(language, code));
+                assert_eq!((c.as_str(), unpinned), ("TypeConversion", false));
+                assert!(message.starts_with(start), "{language}: {message}");
+                assert_eq!(message.contains("NavCode"), code);
+            }
+            // A language the probe does not have: raised, the text not readable.
+            let (c, unpinned, _) = text(measured_text_error(1053, code));
             assert_eq!((c.as_str(), unpinned), ("TypeConversion", true));
-        }
-        for held in [false, true] {
-            assert!(
-                text(text_conversion_error(1033, held, false))
-                    .2
-                    .starts_with("The expression ")
-            );
         }
         let raised = || crate::native::raise::<Value>("x", "TypeConversion");
         for (language, held, target) in [
@@ -454,12 +447,12 @@ mod tests {
             (1033, false, Some(false)),
             (1030, false, None),
         ] {
-            let Err(s) = conversion_error(language, held, target, raised()) else {
+            let Err(s) = conversion_error(language, held, target, false, raised()) else {
                 panic!("no error");
             };
             assert_eq!(text(s).2, "x");
         }
-        let Err(s) = conversion_error(1030, true, None, raised()) else {
+        let Err(s) = conversion_error(1030, true, None, false, raised()) else {
             panic!("no error");
         };
         assert!(text(s).1);

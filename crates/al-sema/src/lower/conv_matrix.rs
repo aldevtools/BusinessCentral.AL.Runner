@@ -305,9 +305,8 @@ impl super::Lowerer<'_> {
         ) || TEXT_ARGUMENT.contains(&id);
         if measured && matches!(slot, Ty::Text(None)) && matches!(self.ty_ref(a), Ty::Variant) {
             let at = match id {
-                "TextBuilder.Append#1" => al_builtins::conv::BUILTIN_TEXT | al_builtins::conv::BUILDER_APPEND,
-                _ if TEXT_ARGUMENT.contains(&id) => al_builtins::conv::BUILTIN_TEXT,
-                _ => 0,
+                "TextBuilder.Append#1" => al_builtins::conv::BUILTIN_ARGUMENT | al_builtins::conv::BUILDER_APPEND,
+                _ => al_builtins::conv::BUILTIN_ARGUMENT,
             };
             value = self.variant_into_measured(slot, value, at)?;
         }
