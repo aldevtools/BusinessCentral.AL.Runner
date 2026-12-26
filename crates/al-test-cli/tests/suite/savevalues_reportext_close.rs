@@ -186,7 +186,6 @@ fn a_data_item_starts_from_oninitreport_and_the_stored_view() {
         "OnPreReport_SetAscending_OverAStoredDescending",
         "SetAscending_OnInitReportDescending_StoredDescending",
         "SetAscending_AfterRunRequestPage_StoredDescending",
-        "SetAscending_CallersDescendingView",
     ];
     for (name, outcome, ids) in &outcomes {
         if refused.contains(&name.as_str()) {
