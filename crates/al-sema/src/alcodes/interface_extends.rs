@@ -29,7 +29,7 @@
 //!   AL0582 (3919).
 //!
 //! Only interfaces and codeunits of the workspace apps are judged. Their bases and interfaces may be of a dependency app when
-//! the family has a list of bases (AL0867, AL0868 and AL0582: cases 3922 to 3924); with one base of a dependency and no
+//! the family has a list of bases (AL0867, AL0868, AL0582 and AL0831: cases 3922 to 3924); with one base of a dependency and no
 //! list the members are not compared (`judged`).
 
 use super::{offset_of, push};
@@ -71,6 +71,33 @@ fn type_key(t: Option<ast::TypeRef>) -> String {
             .to_lowercase()
     })
     .unwrap_or_default()
+}
+
+/// Whether procedure `a` of interface `i` and `b` of interface `j` have one name and one list of parameter types. Between a
+/// dependency app and another app only plain value types compare: the text of an object type may name two objects.
+fn same_signature(ws: &Workspace, (i, a): (usize, &Sig), (j, b): (usize, &Sig)) -> bool {
+    const PLAIN: [&str; 14] = [
+        "biginteger",
+        "boolean",
+        "byte",
+        "char",
+        "code",
+        "date",
+        "datetime",
+        "decimal",
+        "duration",
+        "guid",
+        "integer",
+        "text",
+        "time",
+        "variant",
+    ];
+    let plain = |p: &String| {
+        let t = p.strip_prefix("var:").unwrap_or(p);
+        PLAIN.contains(&t.split('[').next().unwrap_or(t))
+    };
+    let types_are_one = ws.objects[i].app == ws.objects[j].app || !(ws.is_dependency(i) || ws.is_dependency(j));
+    a.name == b.name && a.params == b.params && (types_are_one || a.params.iter().all(plain))
 }
 
 fn signatures(ws: &Workspace, i: usize) -> Vec<Sig> {
@@ -171,7 +198,7 @@ fn redeclared(ws: &Workspace, oi: usize, closure: &[usize], at: usize, out: &mut
         let hit = closure.iter().find(|&&b| {
             signatures(ws, b)
                 .iter()
-                .any(|s| s.name == mine.name && s.params == mine.params)
+                .any(|s| same_signature(ws, (oi, &mine), (b, s)))
         });
         if let Some(&b) = hit {
             push(
@@ -210,9 +237,7 @@ fn same_in_two_bases(
                     e != d
                         && !bases_of_d.contains(&e)
                         && !ws.interface_bases(e).contains(&d)
-                        && signatures(ws, e)
-                            .iter()
-                            .any(|t| t.name == s.name && t.params == s.params)
+                        && signatures(ws, e).iter().any(|t| same_signature(ws, (d, &s), (e, t)))
                 })
                 .map(|e| (s, e))
         });

@@ -842,6 +842,32 @@ codeunit 50329 "XL OwnCallsHrootOmit I" implements "XL OwnCallsHrootOmit X"
     end;
 }
 
+codeunit 50380 "XL FlistEnFExtended K" implements "XL FlistEnFExtended FL"
+{
+    procedure fl(): Text
+    begin
+        exit('K.fl');
+    end;
+
+    procedure a(): Text
+    begin
+        exit('K.a');
+    end;
+
+    procedure b(): Text
+    begin
+        exit('K.b');
+    end;
+}
+
+enumextension 50381 "XL FlistEnFExtended Ext" extends "XL FlistEnFExtended E"
+{
+    value(1; Mine)
+    {
+        Implementation = "XL FlistEnFExtended FL" = "XL FlistEnFExtended K";
+    }
+}
+
 codeunit 50330 "XL FlistEnH J" implements "XL FlistEnH FL"
 {
     procedure fl(): Text
@@ -1973,6 +1999,42 @@ codeunit 50391 "XL Served Tests"
 codeunit 50392 "XL Refused Tests"
 {
     Subtype = Test;
+
+    [Test]
+    procedure FlistEnFExtended()
+    var
+        S: Enum "XL FlistEnFExtended E";
+        V: Interface "XL FlistEnFExtended FL";
+        B0: Interface "XL FlistEnFExtended A";
+        B1: Interface "XL FlistEnFExtended B";
+    begin
+        V := S;
+        B0 := V;
+        B1 := V;
+        Check(V.fl(), 'J.fl');
+        Check(V.a(), 'J.a');
+        Check(V.b(), 'J.b');
+        Check(B0.a(), 'J.a');
+        Check(B1.b(), 'J.b');
+    end;
+
+    [Test]
+    procedure FlistEnFTwoListed()
+    var
+        S: Enum "XL FlistEnFTwoListed E";
+        V: Interface "XL FlistEnFTwoListed FL";
+        B0: Interface "XL FlistEnFTwoListed A";
+        B1: Interface "XL FlistEnFTwoListed B";
+    begin
+        V := S;
+        B0 := V;
+        B1 := V;
+        Check(V.fl(), 'J.fl');
+        Check(V.a(), 'J.a');
+        Check(V.b(), 'J.b');
+        Check(B0.a(), 'J.a');
+        Check(B1.b(), 'J.b');
+    end;
 
     [Test]
     procedure FlistEnH()

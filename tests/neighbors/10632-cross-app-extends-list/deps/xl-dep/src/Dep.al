@@ -403,6 +403,92 @@ interface "XL OwnCallsHrootOmit A"
     procedure a(): Text;
 }
 
+interface "XL FlistEnFExtended A"
+{
+    procedure a(): Text;
+}
+
+interface "XL FlistEnFExtended B"
+{
+    procedure b(): Text;
+}
+
+interface "XL FlistEnFExtended FL" extends "XL FlistEnFExtended A", "XL FlistEnFExtended B"
+{
+    procedure fl(): Text;
+}
+
+codeunit 50405 "XL FlistEnFExtended J" implements "XL FlistEnFExtended FL"
+{
+    procedure fl(): Text
+    begin
+        exit('J.fl');
+    end;
+
+    procedure a(): Text
+    begin
+        exit('J.a');
+    end;
+
+    procedure b(): Text
+    begin
+        exit('J.b');
+    end;
+}
+
+enum 50406 "XL FlistEnFExtended E" implements "XL FlistEnFExtended FL"
+{
+    Extensible = true;
+
+    value(0; Plain)
+    {
+        Implementation = "XL FlistEnFExtended FL" = "XL FlistEnFExtended J";
+    }
+}
+
+interface "XL FlistEnFTwoListed A"
+{
+    procedure a(): Text;
+}
+
+interface "XL FlistEnFTwoListed B"
+{
+    procedure b(): Text;
+}
+
+interface "XL FlistEnFTwoListed FL" extends "XL FlistEnFTwoListed A", "XL FlistEnFTwoListed B"
+{
+    procedure fl(): Text;
+}
+
+codeunit 50407 "XL FlistEnFTwoListed J" implements "XL FlistEnFTwoListed FL"
+{
+    procedure fl(): Text
+    begin
+        exit('J.fl');
+    end;
+
+    procedure a(): Text
+    begin
+        exit('J.a');
+    end;
+
+    procedure b(): Text
+    begin
+        exit('J.b');
+    end;
+}
+
+enum 50408 "XL FlistEnFTwoListed E" implements "XL FlistEnFTwoListed FL", "XL FlistEnFTwoListed A"
+{
+    Extensible = false;
+
+    value(0; Plain)
+    {
+        Implementation = "XL FlistEnFTwoListed FL" = "XL FlistEnFTwoListed J", "XL FlistEnFTwoListed A" = "XL FlistEnFTwoListed J";
+    }
+}
+
 interface "XL FlistEnH A"
 {
     procedure a(): Text;

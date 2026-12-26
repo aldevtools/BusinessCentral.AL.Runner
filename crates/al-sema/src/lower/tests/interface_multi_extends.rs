@@ -443,6 +443,28 @@ fn the_clauses_next_to_the_cross_app_cells_are_refused() {
     }
 }
 
+/// `ListOfOtherApp_EnumOfOtherApp` measures an enum of the other app that lists one interface and that nothing extends. An
+/// enumextension (here of this app, with a codeunit of this app) and a second listed interface are refused.
+#[test]
+fn an_enum_of_the_other_app_is_served_only_as_the_cell_has_it() {
+    let lists = "interface A { procedure MA(); } interface B { procedure MB(); } interface FL extends A, B { } \
+        codeunit 60000 J implements FL { procedure MA() begin end; procedure MB() begin end; } ";
+    let one = "enum 60001 E implements FL { Extensible = true; value(0; P) { Implementation = FL = J; } }";
+    let two = "enum 60001 E implements FL, A { value(0; P) { Implementation = FL = J, A = J; } }";
+    let extension = "codeunit 1 I implements FL { procedure MA() begin end; procedure MB() begin end; } \
+        enumextension 2 X extends E { value(1; Q) { Implementation = FL = I; } } ";
+    for kind in OTHER_APP_KINDS {
+        for (enum_, extra, served) in [(one, "", true), (one, extension, false), (two, "", false)] {
+            let main = format!(
+                "{extra} codeunit 3 U {{ procedure Run() var V: Interface FL; E: Enum E; begin V := E; V.MA(); end; }}"
+            );
+            let l = dep_apps(&format!("{lists}{enum_}"), &main, kind);
+            let refused = reasons(&l).iter().any(|r| r.contains("spans another app"));
+            assert_eq!(refused, !served, "{enum_} {extra}: {:?}", reasons(&l));
+        }
+    }
+}
+
 /// A third app: the list of one app over a root of another (IxMultiExtendsCrossApp.al has two apps).
 #[test]
 fn a_list_of_another_app_over_roots_of_a_third_is_refused() {

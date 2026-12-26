@@ -117,10 +117,18 @@ impl<'a> Lowerer<'a> {
                     if self.of_home(c) {
                         self.ws.objects[c].kind == ObjKind::Codeunit
                     } else {
-                        !defaults && self.ws.objects[c].app == self.ws.objects[k].app
+                        !defaults
+                            && self.ws.objects[c].app == self.ws.objects[k].app
+                            && (self.ws.objects[c].kind == ObjKind::Codeunit || self.foreign_enum_pinned(c))
                     }
                 })
             })
+    }
+
+    /// Whether enum `e` of the other app has the shape of "LT IXF Kind" (`ListOfOtherApp_EnumOfOtherApp`): it lists one
+    /// interface, and no enumextension, which may add values with codeunits of any app, extends it.
+    fn foreign_enum_pinned(&self, e: usize) -> bool {
+        self.ws.objects[e].implements.len() == 1 && self.ws.extensions_of(e).is_empty()
     }
 
     /// Whether the interfaces of `reach` that are not of the home app are all of one app.

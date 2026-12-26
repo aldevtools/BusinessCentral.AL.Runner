@@ -203,15 +203,15 @@ fn only_the_measured_scalar_pairs_are_al0582() {
 /// compared as in one app when the family has a list of bases.
 #[test]
 fn the_members_of_a_list_family_are_compared_across_a_dependency_app() {
-    let dep =
-        "interface RA { procedure MA(): Text; } interface RB { procedure MB(): Text; } interface FL extends RA, RB { }";
+    let dep = "interface RA { procedure MA(): Text; } interface RB { procedure MB(): Text; } \
+        enum 60000 K { } interface FL extends RA, RB { procedure MT(var A: Text[20]); procedure MK(A: Enum K); }";
     for (src, expected) in [
         (
             "interface X extends RA, RB { } codeunit 50000 I implements X { procedure MA(): Text begin end; }",
             vec!["AL0582"],
         ),
         (
-            "codeunit 50000 I implements FL { procedure MA(): Text begin end; }",
+            "codeunit 50000 I implements FL { procedure MA(): Text begin end; procedure MT(var A: Text[20]) begin end; procedure MK(A: Enum K) begin end; }",
             vec!["AL0582"],
         ),
         (
@@ -225,7 +225,17 @@ fn the_members_of_a_list_family_are_compared_across_a_dependency_app() {
         ("interface Y extends FL { procedure MB(): Text; }", vec!["AL0867"]),
         ("interface Y extends FL { procedure MB(A: Text): Text; }", vec![]),
         (
-            "codeunit 50000 I implements FL { procedure MA(): Text begin end; procedure MB(): Text begin end; }",
+            "interface Y extends FL { procedure MT(var A: Text[20]); }",
+            vec!["AL0867"],
+        ),
+        // The text `Enum K` may name an enum of each app.
+        (
+            "enum 50001 K { } interface Y extends FL { procedure MK(A: Enum K); }",
+            vec![],
+        ),
+        (
+            "codeunit 50000 I implements FL { procedure MA(): Text begin end; procedure MB(): Text begin end; \
+             procedure MT(var A: Text[20]) begin end; procedure MK(A: Enum K) begin end; }",
             vec![],
         ),
     ] {
