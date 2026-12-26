@@ -22,6 +22,7 @@ use al_builtins::stream_borrowed::{Route, write_routed};
 use al_builtins::value::{Instance, Value};
 use al_ir as ir;
 use al_ir::BuiltinId;
+use item_view::OwnFilters;
 use quit_in_init::InitQuit;
 use std::{cell::RefCell, rc::Rc, sync::Arc};
 
@@ -168,10 +169,12 @@ impl Session {
             ids::REPORT_SETTABLEVIEW_1 => {
                 // Without a receiver (`SetTableView(R)` bare in a procedure of the report) it is the report whose code runs: the
                 // next run reads only the filtered rows (corpus:"LT Y36 BRM Tests"/Y36_BareSetTableView_ThenRun).
+                let of_variable = receiver.is_some();
                 let receiver = receiver.or_else(|| Some(Value::Codeunit(report_of_running())));
                 let inst = self.report_instance(receiver, InitQuit::Refuses)?.0;
                 let schema = self.report_schema(&inst)?;
-                self.report_set_view(&inst, &schema, args.first()).map(|()| Value::Null)
+                let aside = of_variable && !Rc::ptr_eq(&inst, &report_of_running());
+                (self.report_view_given(&inst, &schema, args.first(), aside)).map(|()| Value::Null)
             }
             // `CurrReport.Language := n` and `CurrReport.Language` read it back at once
             // (corpus:"Test Report CurrReport Lang"/TestReport_SettingCurrReportLanguage_RunsAndIsReadableBack, corpus:"Test Report CurrReport Lang"/TestReport_SettingCurrReportLanguageToZero_IsRejectedAsInvalid). Language 0 is rejected by BC with an error
@@ -1268,38 +1271,21 @@ impl Session {
     /// go to the one data item over its table
     /// (corpus:"STV Tests"/Report_SetTableView_FiltersDataItemToTheAppliedView, corpus:"RGF Tests"/Report_InstanceSetTableView_GetFilter_ReadsAppliedFilter_InOnPreReportAndOnPreDataItem, corpus:"RGF Tests"/Report_StaticRunModalRecordParam_GetFilter_ReadsAppliedFilter_InOnPreReportAndOnPreDataItem).
     pub(crate) fn report_set_view(&mut self, inst: &Inst, schema: &Schema, view: Option<&Value>) -> Result<(), Signal> {
+        self.report_view_given(inst, schema, view, false)
+    }
+
+    /// `report_set_view`, or a `SetTableView` whose view the item gets at the start of the run (`aside`: `give_item_view`).
+    fn report_view_given(
+        &mut self,
+        inst: &Inst,
+        schema: &Schema,
+        view: Option<&Value>,
+        aside: bool,
+    ) -> Result<(), Signal> {
         let view = report_view_record(view)?;
         let target = self.report_view_target(inst, schema, &view)?;
         self.dropped_view_replaced(&target);
-        let v = view.borrow();
-
-        // The data item reads the table itself, so a temporary record's rows do not count, only its filters do; the marks of a
-        // marked-only record, its key and its direction carry over (corpus:"LT P136 Report Tests":
-        // temporary, temporaryFiltered, markedOnly, markedNotOnly, keyQty, keyQtyDescending, descendingPrimary, keyQtyFiltered).
-        // A view handed to SetTableView stays in force over a DataItemTableView that only sorts
-        // (reports/TestReportRuntimeContracts.al:393-410 "Probe Rep Order"). Over one that filters, both apply
-        // (the item's filters live in the report's own filter group); GetFilters in OnPreDataItem shows only the SetTableView
-        // filter (corpus:"LT DataItem View", real BC 29: F 1..2 view and F 2..3 given: count 1, row 2).
-        let mut t = target.borrow_mut();
-        let origin: Vec<crate::state::ViewFilterKey> = v
-            .filters
-            .iter()
-            .map(|f| Ok((f.field, f.group, self.filter_text(&f.expr)?)))
-            .collect::<Result<_, Signal>>()?;
-        self.report.set_view_filters_of(&target, origin);
-        t.filters = v.filters.clone();
-        t.filter_group = v.filter_group;
-        t.key = v.key;
-        t.adhoc = v.adhoc.clone();
-        t.ascending = v.ascending;
-        t.field_descending = v.field_descending;
-        if !v.temporary {
-            t.marks = v.marks.clone();
-            t.marked_only = v.marked_only;
-        }
-        drop(t);
-        self.callers_item_view(inst, &target);
-        Ok(())
+        self.give_item_view(inst, &target, &view, aside)
     }
 
     // ------------------------------------------------------------------ the run
@@ -1474,6 +1460,7 @@ impl Session {
     /// (corpus:"RGF Tests"/LoggedFilterValue reads the view there).
     fn report_prepare(&mut self, inst: &Inst, schema: &Schema, zero_date_pinned: bool) -> Result<Run, Signal> {
         self.early_on_init_ends(inst);
+        self.views_in_force(inst)?;
         self.report.zero_date_view_failed = false;
         // ShowPrintStatus is inert (al-sema reports.rs `INERT_OBJECT_PROPERTIES`): `false` with Report.Run
         // (corpus:report:"LT P121 Rpt ShowPrint", corpus:"LT P121 Rpt ShowPrint Test"/P121_RunReport), and true, false and unset with Run, RunModal,
@@ -1560,12 +1547,17 @@ impl Session {
         if !shows_page {
             // A plain run without the page ignores the filters a procedure set on a data item too (reports/request-page/
             // corpus:"LT Y86 Filter Tests" Y86_ProcedureFilter_NoRequestPage: UseRequestPage(false), RunModal, all rows), and so does a
-            // SaveAs without parameters. The stored filters come after, as on the page (`show_request_page`).
+            // SaveAs without parameters. With parameters the view of an item they name replaces its filters. The stored filters
+            // come after, as on the page (`show_request_page`).
+            let parameters = execute_parameters.as_deref().or(save_as).unwrap_or_default();
+            let named = crate::pages::request::parameter_item_views(parameters);
+            let pinned = match given {
+                true => OwnFilters::Replaced(&named),
+                false if run.dataset => OwnFilters::Unpinned,
+                false => OwnFilters::Pinned,
+            };
+            self.hide_own_filters(&run, pinned)?;
             if !given {
-                match run.dataset {
-                    true => self.hide_own_filters(&run)?,
-                    false => self.hide_procedure_filters(&run).map(|_| ())?,
-                }
                 self.restore_values_unshown(inst, start, save_as.is_some())?;
             } else if start == UnshownStart::Stored {
                 self.items_before_parameters(inst)?;
@@ -2786,6 +2778,7 @@ impl Session {
         parameters: &str,
         record_ref: Option<&Value>,
     ) -> Result<Result<String, &'static str>, Signal> {
+        self.views_in_force(inst)?;
         let mut given: Vec<(usize, Rec)> = Vec::new();
         let items = &schema.report().items;
         if let Some(rr) = record_ref {

@@ -98,6 +98,12 @@ report 61515 "RH Own View"
     procedure Read() begin L.Add('filter ' + Row.GetFilters()); end;
     var L: Codeunit "RH Log";
 }
+report 61516 "RH Own Proc"
+{
+    ProcessingOnly = true;
+    dataset { dataitem(Row; "RH Row") { trigger OnAfterGetRecord() var L: Codeunit "RH Log"; begin L.Add('row ' + Format(Row.Id)); end; } }
+    procedure Set(Group: Integer) begin Row.FilterGroup(Group); Row.SetRange(Id, 2); Row.FilterGroup(0); end;
+}
 report 61503 "RH Layout"
 {
     dataset { dataitem(Row; "RH Row") { column(Id; Id) { } } }
@@ -591,8 +597,8 @@ fn a_run_starts_a_data_item_from_the_view_of_set_table_view_alone() {
         [Test] [HandlerFunctions('Saves')] procedure TakenGroup() var R: Report "RH Own View"; begin Seed(); R.Set(2); R.RunModal(); Check('handler;row 1;row 2;', L.Take()); end;
         [Test] [HandlerFunctions('Saves')] procedure TakenViewGroup() var R: Report "RH Own View"; begin Seed(); View(R); R.Set(2); R.RunModal(); Check('handler;row 1;', L.Take()); end;
         [Test] [HandlerFunctions('Saves')] procedure TakenViewRead() var R: Report "RH Own View"; begin Seed(); View(R); R.Read(); R.RunModal(); Check('filter ;handler;row 1;', L.Take()); end;
-        [Test] procedure RunGroup() var R: Report "RH Own View"; begin Seed(); R.Set(2); R.UseRequestPage(false); R.RunModal(); Check('row 1;row 2;', L.Take()); end;
-        [Test] procedure ExecuteViewSet() var R: Report "RH Own View"; begin Seed(); View(R); R.Set(0); R.Execute(''); Check('row 1;', L.Take()); end;
+        [Test] procedure RunGroup() var R: Report "RH Own Proc"; begin Seed(); R.Set(2); R.UseRequestPage(false); R.RunModal(); Check('row 1;row 2;', L.Take()); end;
+        [Test] procedure ExecuteViewSet() var R: Report "RH Own Proc"; Row: Record "RH Row"; begin Seed(); Row.SetRange(Id, 1); R.SetTableView(Row); R.Set(0); R.Execute(''); Check('row 1;', L.Take()); end;
         [Test] procedure ParametersOther() var R: Report "RH Own View"; begin Seed(); R.Set(0); Save(R, Item('Other')); Check('row 1;row 2;', L.Take()); end;
         [Test] procedure ParametersNamed() var R: Report "RH Own View"; begin Seed(); R.Set(0); Save(R, Item('Row') + Item('Other')); Check('row 1;row 2;', L.Take()); end;
         [Test] procedure ViewAlone() var R: Report "RH Own View"; begin Seed(); View(R); Save(R, ''); R.Read(); Check('row 1;filter Id: 1;', L.Take()); end;"#;

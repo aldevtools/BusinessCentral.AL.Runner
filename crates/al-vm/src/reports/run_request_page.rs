@@ -94,7 +94,7 @@ impl Session {
         schema: &Schema,
         run: &Run,
     ) -> Result<RequestClosed, Signal> {
-        self.hide_procedure_filters(run)?;
+        self.hide_own_filters(run, OwnFilters::Pinned)?;
         let ext: Vec<(usize, Inst)> = run.exts.iter().map(|(i, e)| (*e, i.clone())).collect();
         let outer = self.request_page_phase(RequestPagePhase::Page);
         let closed = self.run_request_page(inst, schema.object, None, ext, false);
@@ -118,7 +118,7 @@ impl Session {
         }
         self.parameters_page_starts(inst, matches!(call.form, PageForm::Variable));
         let run = self.report_prepare(inst, schema, false)?;
-        self.hide_own_filters(&run)?;
+        self.hide_own_filters(&run, OwnFilters::Unpinned)?;
         let before = self.pages.saved_values.get(&(schema.object as u32)).cloned();
         let ext: Vec<(usize, Inst)> = run.exts.iter().map(|(i, e)| (*e, i.clone())).collect();
         self.report

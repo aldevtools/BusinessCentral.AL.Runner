@@ -13,11 +13,14 @@
 //! (`ReportState::item_views`); answers whether a record handed by value is that data item, handed
 //! from its own `OnAfterGetRecord` while its run is the innermost one, with exactly those filters
 //! (al-runner issue 8838; a filter code sets in that group, an XmlPort view and a copy are not).
-//! Also tells the filters a procedure set on a data item from those of a `SetTableView` (`without_procedure_filters`).
-//! Entry points: `apply_item_view` (by `report_prepare`), `hide_procedure_filters` (by `reports.rs`, before a page or a run), `own_item_view_handed` (by
+//! Also owns the view a `SetTableView` gives a data item (`give_item_view`, `views_in_force`) and what a start drops of the filters
+//! the report's own code set (`without_procedure_filters`, `hide_own_filters`).
+//! Entry points: `apply_item_view` (by `report_prepare`), `hide_own_filters` (by `reports.rs`, before a page or a run), `own_item_view_handed` (by
 //! `records/by_value_view.rs` `by_value_view` and `item_row_handed`), `item_view_key` (by `item_row_handed`).
 
 use super::*;
+use crate::records::View;
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::filter::FieldFilter;
 use al_builtins::filter_set::FilterSet;
 use al_builtins::value::RecordState;
@@ -35,6 +38,34 @@ pub(crate) struct ItemView {
     filters: Vec<FieldFilter>,
     /// The key the record held when the view was put in force (`item_view_key`).
     key: usize,
+}
+
+/// A view `SetTableView` gave data item `rec` of report variable `inst`, until the run starts (`Session::give_item_view`).
+pub(crate) struct ViewAside {
+    inst: Weak<RefCell<Instance>>,
+    pub(crate) rec: Weak<RefCell<RecordState>>,
+    given: View,
+    /// The view the item had then, which it still has unless the report's own code changed it.
+    had: View,
+}
+
+/// What a start leaves of the filters of a data item (`Session::without_procedure_filters`).
+pub(crate) struct FiltersLeft {
+    /// Those of its `DataItemTableView` and of a `SetTableView`.
+    pub(crate) filters: FilterSet,
+    /// What the pins alone say: the same, and every filter in a group other than 0.
+    pub(crate) pinned: FilterSet,
+}
+
+/// Which starts the pins of `Session::hide_own_filters` cover.
+#[derive(Clone, Copy)]
+pub(super) enum OwnFilters<'a> {
+    /// The request page of a run, and a run without it and without parameters.
+    Pinned,
+    /// A start with parameters: the data items they name (name, view).
+    Replaced(&'a [(String, String)]),
+    /// A SaveAs without parameters and the page of a `RunRequestPage`.
+    Unpinned,
 }
 
 /// Whether `a` and `b` are the same filters, in order: field, group and expression.
@@ -166,43 +197,126 @@ impl Session {
     /// P147_Filter_SetTableViewVsStored is shown). The page's own filters replace the item's user filters when it closes with OK, so what a
     /// procedure set is gone for that run (corpus:"LT Y86 Filter Tests" Y86_ProcedureFilter_*); with a cancelled page there is no run.
     /// The own data items of a SaveValues report get their views from `start_item_views` instead.
-    pub(super) fn hide_procedure_filters(&mut self, run: &Run) -> Result<bool, Signal> {
+    ///
+    /// The pins cover filters in group 0 at the starts `OwnFilters::Pinned` and `Replaced` name; every other filter the report's own
+    /// code set (OnInitReport and OnInit of the request page too) goes by assumption `report-own-filter-at-start`.
+    pub(super) fn hide_own_filters(&mut self, run: &Run, start: OwnFilters) -> Result<(), Signal> {
         let saves = self.object_saves_values(run.object);
-        let mut any = false;
         for r in run.all_items() {
             if saves && matches!(r, ItemRef::Base(_)) {
                 continue;
             }
             let rec = self.report_item_record(run, r)?;
-            let (kept, dropped) = self.without_procedure_filters(&rec)?;
-            rec.borrow_mut().filters = kept;
-            any |= dropped;
-        }
-        Ok(any)
-    }
-
-    /// `hide_procedure_filters` for the starts its pins do not cover: a SaveAs without parameters and the page of a `RunRequestPage`.
-    /// The filters OnInitReport and OnInit of the request page set count too.
-    pub(super) fn hide_own_filters(&mut self, run: &Run) -> Result<(), Signal> {
-        if self.hide_procedure_filters(run)? {
-            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ReportOwnFilterAtStart);
+            let left = self.without_procedure_filters(&rec)?;
+            let before = std::mem::replace(&mut rec.borrow_mut().filters, left.filters.clone()).len();
+            let measured = match start {
+                OwnFilters::Pinned => true,
+                OwnFilters::Replaced(named) => {
+                    (named.iter()).any(|(name, view)| *name == run.item(r).name && !view.trim().is_empty())
+                }
+                OwnFilters::Unpinned => false,
+            };
+            if left.filters.len() != if measured { left.pinned.len() } else { before } {
+                assume(Assumption::ReportOwnFilterAtStart);
+            }
         }
         Ok(())
     }
 
-    /// The filters of data item `rec` without those of group 0 that no `SetTableView` gave it, and whether it held such ones.
-    pub(crate) fn without_procedure_filters(&self, rec: &Rec) -> Result<(FilterSet, bool), Signal> {
+    /// What a start leaves of the filters of data item `rec`.
+    pub(crate) fn without_procedure_filters(&self, rec: &Rec) -> Result<FiltersLeft, Signal> {
         let from_view: Vec<crate::state::ViewFilterKey> = self.report.view_filters_of(rec).cloned().unwrap_or_default();
-        let mut kept = Vec::new();
+        let (mut left, mut pinned) = (Vec::new(), Vec::new());
         let filters = rec.borrow().filters.clone();
-        let all = filters.len();
         for f in filters {
-            if f.group != 0 || from_view.contains(&(f.field, f.group, self.filter_text(&f.expr)?)) {
-                kept.push(f);
+            let given =
+                f.group == ITEM_VIEW_GROUP || from_view.contains(&(f.field, f.group, self.filter_text(&f.expr)?));
+            if given || f.group != 0 {
+                pinned.push(f.clone());
+            }
+            if given {
+                left.push(f);
             }
         }
-        let dropped = kept.len() != all;
-        Ok((kept.into(), dropped))
+        Ok(FiltersLeft {
+            filters: left.into(),
+            pinned: pinned.into(),
+        })
+    }
+
+    /// Gives data item `target` of `inst` the view of record `view`: now, or (`aside`) when the run starts. A `SetTableView` on a
+    /// report variable leaves the item as it is until the run: a procedure of the report reads none of the view, and what it sets on
+    /// the item is gone (assumption `report-own-filter-at-start`; a read in between takes it by `RecordState::view_assumptions`). A
+    /// bare `SetTableView` in the report's own code (corpus:"LT Y36 BRM Tests"/Y36_BareSetTableView_ThenRun) and the record argument of
+    /// a start give it now.
+    pub(super) fn give_item_view(&mut self, inst: &Inst, target: &Rec, view: &Rec, aside: bool) -> Result<(), Signal> {
+        // The data item reads the table itself, so a temporary record's rows do not count, only its filters do; the marks of a
+        // marked-only record, its key and its direction carry over (corpus:"LT P136 Report Tests":
+        // temporary, temporaryFiltered, markedOnly, markedNotOnly, keyQty, keyQtyDescending, descendingPrimary, keyQtyFiltered).
+        // A view handed to SetTableView stays in force over a DataItemTableView that only sorts
+        // (reports/TestReportRuntimeContracts.al:393-410 "Probe Rep Order"). Over one that filters, both apply
+        // (the item's filters live in the report's own filter group); GetFilters in OnPreDataItem shows only the SetTableView
+        // filter (corpus:"LT DataItem View", real BC 29: F 1..2 view and F 2..3 given: count 1, row 2).
+        let had = View::of(&target.borrow());
+        let mut given = View::of(&view.borrow());
+        given.decimal_cut_filters = had.decimal_cut_filters.clone();
+        if view.borrow().temporary {
+            (given.marks, given.marked_only) = (had.marks.clone(), had.marked_only);
+        }
+        let dropped = &Assumption::ReportOwnFilterAtStart;
+        target.borrow_mut().view_assumptions.remove(dropped);
+        (self.report.views_aside)
+            .retain(|a| a.rec.strong_count() > 0 && !std::ptr::eq(a.rec.as_ptr(), Rc::as_ptr(target)));
+        if !aside {
+            return self.put_item_view(inst, target, given);
+        }
+        if !given.runs_as(&had, &*self.table(target)?) {
+            target.borrow_mut().view_assumptions.insert(*dropped);
+        }
+        self.report.views_aside.push(ViewAside {
+            inst: Rc::downgrade(inst),
+            rec: Rc::downgrade(target),
+            given,
+            had,
+        });
+        Ok(())
+    }
+
+    /// Puts `given`, the view of a `SetTableView` or of a record argument, on data item `target` of `inst`.
+    fn put_item_view(&mut self, inst: &Inst, target: &Rec, given: View) -> Result<(), Signal> {
+        let origin: Vec<crate::state::ViewFilterKey> = (given.filters.iter())
+            .map(|f| Ok((f.field, f.group, self.filter_text(&f.expr)?)))
+            .collect::<Result<_, Signal>>()?;
+        self.report.set_view_filters_of(target, origin);
+        given.put(&mut target.borrow_mut());
+        self.callers_item_view(inst, target);
+        Ok(())
+    }
+
+    /// The run of `inst` starts: its data items get the views `SetTableView` kept aside. What the report's own code changed on an
+    /// item since goes; that rests on the assumption, but for a filter in group 0 on a field the view does not filter (`OwnFilters`).
+    pub(super) fn views_in_force(&mut self, inst: &Inst) -> Result<(), Signal> {
+        let all = std::mem::take(&mut self.report.views_aside);
+        let (now, later): (Vec<_>, Vec<_>) =
+            (all.into_iter()).partition(|a| std::ptr::eq(a.inst.as_ptr(), Rc::as_ptr(inst)));
+        self.report.views_aside = later;
+        for ViewAside { rec, given, had, .. } in now {
+            let Some(rec) = rec.upgrade() else {
+                continue;
+            };
+            let unpinned = |mut v: View| {
+                let of_view = |f: &FieldFilter| given.filters.iter().any(|g| g.field == f.field);
+                v.filters.retain(|f| f.group != 0 || of_view(f));
+                v
+            };
+            let left = unpinned(View::of(&rec.borrow()));
+            if !left.runs_as(&unpinned(had), &*self.table(&rec)?) {
+                assume(Assumption::ReportOwnFilterAtStart);
+            }
+            (rec.borrow_mut().view_assumptions).remove(&Assumption::ReportOwnFilterAtStart);
+            self.put_item_view(inst, &rec, given)?;
+        }
+        Ok(())
     }
 
     /// Whether `rec`, handed by value now, is the record of a data item of the innermost running report, handed from that

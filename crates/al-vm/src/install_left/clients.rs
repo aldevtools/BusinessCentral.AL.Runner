@@ -441,6 +441,7 @@ fn report_rest_as_new(r: &ReportState, weaks: Weaks) -> bool {
         run_by_variable,
         system_printer,
         set_view_filters,
+        views_aside,
         // Back to its old value when the call ends, and read only for a date filter text.
         report_calls: _,
         // Read only while its run is the innermost running report, and a new run of the instance replaces it.
@@ -491,6 +492,7 @@ fn report_rest_as_new(r: &ReportState, weaks: Weaks) -> bool {
         && !run_by_variable
         && !system_printer
         && weaks.none(set_view_filters, |(w, _)| reads::lives(w))
+        && weaks.none(views_aside, |a| reads::lives(&a.rec))
         && dataset.is_none()
 }
 
