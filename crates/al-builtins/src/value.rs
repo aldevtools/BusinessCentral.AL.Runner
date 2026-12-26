@@ -356,6 +356,10 @@ pub struct QueryState {
     pub security_filtering: Option<i32>,
     /// The result set between `Open` and `Close`.
     pub run: Option<crate::query_run::QueryRun>,
+    /// A SetRange, SetFilter or TopNumberOfRows came while the query was open, from AL code or from OnBeforeOpen at a save:
+    /// `Read` raises until `Open` (corpus:"LT PnA Q OpenRead"/SetRangeBetweenOpenAndFirstRead,
+    /// SetRangeBeforeOpen_ThenChangedBeforeFirstRead). `Close` keeps the mark (assumption `query-change-outlives-close`).
+    pub changed_while_open: bool,
     /// The instance of a query with code: its variables live as long as the query variable
     /// (corpus:"Probe Query Open Variables"/OnBeforeOpen_SeesTheFilters_CanChangeThem_AndKeepsItsVariables). Made on first use.
     pub instance: Option<Rc<RefCell<Instance>>>,
@@ -382,11 +386,17 @@ impl QueryState {
             top: None,
             security_filtering: None,
             run: None,
+            changed_while_open: false,
             instance: None,
             in_before_open: false,
             closed: false,
             plain_variable: false,
         }
+    }
+
+    /// Notes a change of the filters or the row cap: only an open query is marked.
+    pub fn metadata_changed(&mut self) {
+        self.changed_while_open |= self.run.is_some();
     }
 }
 
@@ -2458,6 +2468,18 @@ impl LibraryValue {
     /// An OutStream on `blob` that no `Blob.CreateOutStream` of a temporary record's field made.
     pub fn out_stream(blob: crate::stream::BlobRef, enc: crate::stream::Encoding) -> Self {
         LibraryValue::OutStream(blob, enc, None, None, Default::default())
+    }
+
+    /// The OutStream on `blob` that OnCustomDocumentMergerEx and OnDocumentReady hand to a subscriber. BC cuts a text there as on a
+    /// stream of the default encoding (`stream_write_len`), so the stream says what it is.
+    pub fn report_event_stream(blob: crate::stream::BlobRef) -> Self {
+        let view = crate::stream_live_view::View::of_report_event();
+        LibraryValue::OutStream(blob, crate::stream::Encoding::Utf8, None, None, view)
+    }
+
+    /// Whether a report event handed this OutStream to its subscriber.
+    pub(crate) fn is_report_event_stream(&self) -> bool {
+        matches!(self, LibraryValue::OutStream(.., view) if view.report_event)
     }
 }
 

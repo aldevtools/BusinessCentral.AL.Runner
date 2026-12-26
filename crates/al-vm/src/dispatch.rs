@@ -413,6 +413,9 @@ impl Session {
                     engine.program.objects[s.object].name
                 ));
             }
+            if s.manual && !self.is_login_binding(&inst) {
+                self.marked_manual_ran();
+            }
             refresh(args);
             let r = &engine.program.objects[s.object].routines[s.routine];
             let mut map: Vec<Option<usize>> = Vec::with_capacity(r.params);
@@ -700,8 +703,8 @@ impl Session {
                 continue;
             }
             if s.manual {
+                self.page_bindings_asked(s.object)?;
                 for inst in self.bound_instances(s.object) {
-                    self.refuse_unpinned_page_binding(&inst)?;
                     self.claim_carried_binding(&inst);
                     targets.push((s.clone(), inst));
                 }
@@ -939,6 +942,12 @@ impl Session {
             .iter()
             .map(|b| &b.instance)
             .filter(|i| i.strong_count() > 0)
+    }
+
+    /// Whether `inst` is one of the instances the test session's login bound ([`Session::only_login_bindings`]).
+    fn is_login_binding(&self, inst: &Inst) -> bool {
+        let login = &self.events.login_bindings;
+        login.iter().any(|l| std::ptr::eq(l.as_ptr(), Rc::as_ptr(inst)))
     }
 
     /// Whether the live manual bindings are none, or exactly the ones the test session's login left

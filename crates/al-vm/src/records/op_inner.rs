@@ -6,6 +6,7 @@
 use super::sql_range::ModifyCaller;
 use super::*;
 use crate::state::{UnpinnedLock, WriteOfAl};
+use al_builtins::assumptions::{Assumption, assume};
 
 impl Session {
     /// A method that writes filters moves the write counter of the record it writes (`FilterGeneration`): the receiver,
@@ -69,14 +70,22 @@ impl Session {
     /// A database record in the session's own company (no ChangeCompany), with no filter in any filter group and not
     /// MarkedOnly.
     pub(super) fn unfiltered_in_own_company(r: &RecordState) -> bool {
-        !r.temporary
-            && r.company.is_none()
+        !r.temporary && r.filters.is_empty() && Self::only_filters_in_own_company(r)
+    }
+
+    /// A record in the session's own company whose view differs from a declared variable's in its filters and its order only.
+    pub(super) fn only_filters_in_own_company(r: &RecordState) -> bool {
+        !r.marked_only && Self::only_filters_and_marks_in_own_company(r)
+    }
+
+    /// [`Self::only_filters_in_own_company`], or one with MarkedOnly.
+    pub(super) fn only_filters_and_marks_in_own_company(r: &RecordState) -> bool {
+        r.company.is_none()
             && !r.change_company_called
-            && r.filters.is_empty()
             && r.decimal_cut_filters.is_empty()
             && r.run_page_link.is_none()
-            && !r.marked_only
-            && r.view_assumptions.is_empty()
+            // `copy-filters-filter-group` says which group the record stands in, not that a filter may be missing.
+            && r.view_assumptions.iter().all(|a| *a == Assumption::CopyFiltersFilterGroup)
     }
 
     /// The read-side checks of a record operation before it runs: the unseeded-read, coverage and company-table refusals.
@@ -147,9 +156,12 @@ impl Session {
         let _operation = self.begin_operation_of(method, rec, args);
         let temporary = rec.borrow().temporary;
         let start = self.tx_call_begins();
-        let done = self.as_database_write(method, &t.clone(), rec, args, |s, args| {
+        let row_read = self.row_code_read_starts(method, rec, &t, args);
+        let table = t.clone();
+        let done = self.as_database_write(method, &table, rec, args, |s, args| {
             s.record_op_checked(t, method, rec, args)
         });
+        self.row_code_read_ends(row_read, rec, &table, &done);
         self.tx_call_ends(start, done.is_ok());
         if !temporary {
             self.note_company_open_read(method, args, &done);
@@ -449,7 +461,7 @@ impl Session {
                 for (i, v) in fresh.into_iter().enumerate() {
                     // Doc (Record.Init): primary key fields keep their values.
                     if !t.keys[0].contains(&i) {
-                        crate::platform::relation_field_no_readers::al_write(&mut r.fields, i, v);
+                        crate::platform::assumed_value::al_write(&mut r.fields, i, v);
                     }
                 }
                 Ok(Value::Null)
@@ -588,7 +600,7 @@ impl Session {
                 let row = rec.borrow().fields.clone();
                 // A unique secondary key refuses the row after its AutoIncrement value was taken
                 // (corpus:"Test AutoInc Explicit Key"/AutoInc_CallerKeyIntoAGapBelowCounter_DoesNotLowerIt, corpus:"Test AutoInc Explicit Key"/AutoInc_CallerLowKeyAfterDeleteAll_DoesNotLowerCounter).
-                if let Some(unique_key) = self.unique_violation(rec, &t, &row, None, of_al && !run && !keep_id)? {
+                if let Some(unique_key) = self.unique_violation(rec, &t, &row, None)? {
                     // A table whose statement-form Insert the platform queues (al-runner issue 8287): whether the unique key's
                     // error comes at the Insert or with the queue is not pinned.
                     if !self.ret_used && self.insert_is_queued(rec) {
@@ -882,7 +894,7 @@ impl Session {
                 }
                 // A unique secondary key refuses the write after the trigger (corpus
                 // record/TestCalcFieldsTruncateUniqueContracts.al:UniqueIndex_Violation_..., Modify).
-                if let Some(unique_key) = self.unique_violation(rec, &t, &row, Some(&pk), caller.direct(run))? {
+                if let Some(unique_key) = self.unique_violation(rec, &t, &row, Some(&pk))? {
                     Self::restore_row_version(rec, old_version);
                     Self::unstamp(rec, stamped);
                     return self.fail_unique(&t, unique_key, &row);
@@ -1838,7 +1850,7 @@ impl Session {
                     entry.1,
                 )?;
                 if let Some(v) = new_value {
-                    crate::platform::relation_field_no_readers::al_write(&mut rec.borrow_mut().fields, pos, v);
+                    crate::platform::assumed_value::al_write(&mut rec.borrow_mut().fields, pos, v);
                 }
                 let xrec = self
                     .nested_validate_xrec(handle, entry.1, args.get(1).is_some(), rec)
@@ -1860,8 +1872,8 @@ impl Session {
             }
             RecordOp::Rename => {
                 let from_al = std::mem::take(&mut self.tx.rename_from_al);
-                // The statement form of Rename called from AL code, read before the triggers run.
-                let (statement_from_al, rename_note) = (from_al && !self.ret_used, self.rename_note(rec, &t));
+                // Whether the caller uses the answer, read here: the code of the triggers and events overwrites `ret_used`.
+                let (result_used, rename_note) = (self.ret_used, self.rename_note(rec, &t));
                 let old_key = Self::sql_key(rec, &t, &rec.borrow().fields);
                 self.note_bulk_write(rec, &t, crate::state::TxWriteKind::Other, &old_key);
                 if !rec.borrow().temporary {
@@ -1946,7 +1958,7 @@ impl Session {
                 // Rec carries the new key and xRec the old row in the events and the trigger
                 // (corpus:"Test Table Event Dispatch"/TableEvent_OnAfterRename_Subscriber_FiresWithOldAndNewKeys).
                 let old_fields = old.clone();
-                crate::platform::relation_field_no_readers::renamed(&mut rec.borrow_mut().fields, new.clone());
+                crate::platform::assumed_value::renamed(&mut rec.borrow_mut().fields, new.clone());
                 let (xrec, _write_call) = self.rename_xrec(from_al, rec, old.clone());
                 // The new key is in Rec, not in xRec; a Rename that puts the old key back takes the mark back (`load-fields-written`).
                 let mark_at_call = crate::partial::note_buffer_write(&mut rec.borrow_mut());
@@ -1976,8 +1988,14 @@ impl Session {
                 let (_, mark) = self.marked(|s| s.bump_row_version(&t, rec));
                 let _ = self.stamp_rename(&t, rec);
                 let row = audit.row(&rec.borrow().fields);
-                if let Some(unique_key) = self.unique_violation(rec, &t, &row, Some(&old_pk), false)? {
+                if let Some(unique_key) = self.unique_violation(rec, &t, &row, Some(&old_pk))? {
                     Self::rename_taken_back(rec, old.clone(), mark_at_call);
+                    // A Rename raises whether or not its result is used, like onto an existing primary key below
+                    // (corpus-pr2778:"LT DKS Temporary Writes", "LT DKS Key Shapes"/DependencyAppEnabledKey).
+                    if result_used {
+                        assume(Assumption::RenameDuplicateRaisesWhenUsed);
+                    }
+                    self.ret_used = false;
                     return self.fail_unique(&t, unique_key, &row);
                 }
                 // A temporary row whose Insert stored a FlowFilter value (`flow_filter_positions`): what a Rename keeps is not pinned.
@@ -2077,7 +2095,7 @@ impl Session {
                             self.profile_after_rename(&t, &old_fields, &row)?;
                         }
                         if !same_key {
-                            self.propagate_rename(rec, &t, &refs, &old_fields, &row, statement_from_al)?;
+                            self.propagate_rename(rec, &t, &refs, &old_fields, &row, from_al && !result_used)?;
                             // The platform moves the record's links with system rights: a set without any grant on
                             // Record Link renames (corpus:"LT Y19 Perm Writes"
                             // Y19_P1_Rename, rename_rim), so the session's sets do not apply here (ADR-062).
@@ -2155,7 +2173,6 @@ impl Session {
             n
         };
         let n = self.cached_count(rec, cx, t, method, flow_field_filters.is_empty(), n)?;
-        self.note_row_code_not_empty(method, n as usize);
         Ok(if method == RecordOp::Count {
             Value::Integer(n as i32)
         } else {

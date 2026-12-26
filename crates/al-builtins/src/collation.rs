@@ -330,6 +330,11 @@ fn compare_general(a: &str, b: &str, total: bool) -> Result<Ordering, String> {
     Ok(a.cmp(b))
 }
 
+/// A text as keys and queries compare it: without its trailing spaces (U+0020 only; tab and non-breaking space count).
+pub fn without_trailing_blanks(t: &str) -> &str {
+    t.trim_end_matches(' ')
+}
+
 /// The order of two text key values: trailing blanks do not count, the letters compare without regard to their case first
 /// (collation order), and two texts that differ only in case are ordered by it (`a` before `A`), so they are two keys. A
 /// character the collation has no weight for falls back to the code point order of the trimmed texts
@@ -360,7 +365,7 @@ pub fn text_key_order(a: &str, b: &str) -> Ordering {
             };
         }
     }
-    let (a, b) = (a.trim_end_matches(' '), b.trim_end_matches(' '));
+    let (a, b) = (without_trailing_blanks(a), without_trailing_blanks(b));
     if a == b {
         return Ordering::Equal;
     }
@@ -393,7 +398,7 @@ pub fn text_key_order(a: &str, b: &str) -> Ordering {
 /// and a Text value against a Code value keep [`text_key_order`].
 fn text_field_key_order(a: &str, b: &str) -> Ordering {
     if a.contains('Æ') || b.contains('Æ') {
-        let (a, b) = (a.trim_end_matches(' '), b.trim_end_matches(' '));
+        let (a, b) = (without_trailing_blanks(a), without_trailing_blanks(b));
         if a == b {
             return Ordering::Equal;
         }

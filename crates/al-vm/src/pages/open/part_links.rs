@@ -66,7 +66,6 @@ impl Session {
             s.split_burned = false;
             s.cursor = Cursor::NewLine;
             s.draft = true;
-            s.left_opened_shape = true;
             s.new_line_entry = NewLineEntry::Moved;
             s.typed_before_key = false;
         }
@@ -253,6 +252,7 @@ impl Session {
             .iter()
             .any(|(k, v)| k.eq_ignore_ascii_case("PopulateAllFields") && is_true(v));
         let rec = self.page_rec(st);
+        Self::mark_handed_view_read(&rec);
         let table = self.table(&rec)?;
         let mut stamped: Vec<(usize, Value)> = Vec::new();
         for pos in 0..table.fields.len() {

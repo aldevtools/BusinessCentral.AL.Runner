@@ -1236,9 +1236,6 @@ impl Session {
             None => self.recordref_op_inner(method, lib, args),
         };
         self.relation_field_no_after_recordref_op(trace, method, &lib.borrow(), &r);
-        if let (Ok(_), LibraryValue::RecordRef(rec), Some(op)) = (&r, &*lib.borrow(), RecordOp::from_name(method)) {
-            self.note_filter_writer(op, rec, args);
-        }
         if unopened_tried {
             crate::unopened_refs::after_open_attempt(method, lib, args, &r);
         }
@@ -2052,7 +2049,7 @@ impl Session {
                         Holder::Other,
                         kind,
                     )?;
-                    crate::platform::relation_field_no_readers::al_write(&mut r.fields, pos, v);
+                    crate::platform::assumed_value::al_write(&mut r.fields, pos, v);
                     crate::partial::note_buffer_write(&mut r);
                     if r.load.partial {
                         r.load.written(pos);
@@ -2535,9 +2532,7 @@ impl Session {
                 // OptionCaption reads the file's unit (step 2, `option_caption_translation`).
                 let mut translated = None;
                 if ml.is_some() || self.field_property(t, pos, "OptionCaption").is_some() {
-                    if let Some(why) = self.translated_read_refusal(t.object as usize, || {
-                        format!("the OptionCaption of field {} of table {}", t.fields[pos].name, t.name)
-                    }) {
+                    if let Some(why) = self.option_caption_refusal(t, pos) {
                         if !session_language {
                             return unsupported(why);
                         }
@@ -2598,7 +2593,8 @@ impl Session {
             "OptionMembers" => Some(CaptionRead::Names),
             _ => None,
         };
-        // The translated captions of an Enum field under a da-DK file (`enum_field_captions_translated`, its three readers).
+        // The translated captions of an Enum field under a da-DK or de-DE file (`enum_field_captions_translated`, its three
+        // readers).
         let translated = matches!(
             method,
             "OptionCaption" | "GetEnumValueCaption" | "GetEnumValueCaptionFromOrdinalValue"

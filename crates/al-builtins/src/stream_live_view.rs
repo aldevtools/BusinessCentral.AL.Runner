@@ -102,6 +102,8 @@ pub struct View {
     /// [`BlobBuf::saved_mark`](crate::stream::BlobBuf) of the buffer when the stream was made: the report save whose content
     /// the stream was made on.
     made_on: Option<Arc<str>>,
+    /// A report event handed the stream to its subscriber ([`LibraryValue::report_event_stream`](crate::value::LibraryValue)).
+    pub(crate) report_event: bool,
 }
 
 impl View {
@@ -112,6 +114,14 @@ impl View {
             seen_reloads: buf.live_view.reloads,
             seen_cuts: buf.live_view.cuts,
             made_on: buf.saved_mark().cloned(),
+            ..View::default()
+        }
+    }
+
+    /// The view of the stream a report event hands to its subscriber.
+    pub(crate) fn of_report_event() -> View {
+        View {
+            report_event: true,
             ..View::default()
         }
     }
@@ -283,6 +293,7 @@ pub(crate) fn settle(s: &mut InState) {
 /// [`follow`] for a consumer that reads the rest of the stream (`XmlDocument.ReadFrom`, `Media.ImportStream`, an XMLport import,
 /// `CopyStream` into a .NET stream): a read like `ReadText`, so it refuses where `ReadText` does ([`refuse_read_past_end`]).
 pub fn follow_for_read(s: &mut InState) -> Result<(), Signal> {
+    s.pos.note_use();
     follow(s);
     refuse_read_past_end(s, false)
 }
@@ -326,7 +337,7 @@ pub fn writes_nowhere(b: &BlobRef, view: &View) -> bool {
 /// refuses when `s` stands past the end of a Blob whose content was replaced under it: BC returns bytes of freed memory
 /// there, no value is measured. The refusal sits at the read, where those bytes would enter an AL variable, a copy or an output.
 pub(crate) fn refuse_read_past_end(s: &InState, served: bool) -> Result<(), Signal> {
-    if s.view.replaced && !served && s.pos > s.len() {
+    if s.view.replaced && !served && s.pos.get() > s.len() {
         return unsupported(
             "use of an InStream that stands past the end of a Blob whose content was replaced under it (BC returns bytes of freed memory; only EOS, Length, Position, ResetPosition and Position := are measured)",
         );

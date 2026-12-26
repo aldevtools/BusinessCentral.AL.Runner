@@ -17,7 +17,7 @@ use crate::Session;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::conv::option_field_variant::captions_or_main;
 use al_builtins::describe::Describe;
-use al_builtins::filter::{EqualEnds, FieldFilter, FilterExpr, needs_quotes};
+use al_builtins::filter::{EqualEnds, FieldFilter, FilterExpr, GLOBAL_GROUP, OR_GROUP, needs_quotes};
 use al_builtins::native::{Signal, unsupported};
 use al_builtins::value::{RecordState, RtType, Value};
 use al_data::TableDef;
@@ -336,7 +336,7 @@ impl Session {
             FilterExpr::AtSignAlone(negated) => if *negated { "<>@" } else { "@" }.to_string(),
             // GetFilter, GetFilters and GetView write `@` and `<>@` alone on a Code field as written (AtSignAloneReads.al:823).
             FilterExpr::AtSignAloneCode(negated) => {
-                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::AtSignAloneDatabaseBlank);
+                assume(Assumption::AtSignAloneDatabaseBlank);
                 if *negated { "<>@" } else { "@" }.to_string()
             }
             FilterExpr::EmptyViewValue => "==".to_string(),
@@ -347,6 +347,7 @@ impl Session {
                 );
             }
             FilterExpr::NumCode(inner) => self.filter_text_with(inner, iso)?,
+            FilterExpr::TrimmedIn(_) => return unsupported("the text of a condition a query built for its own read"),
             // The parts of an OR list each show as alone: a quoted empty text on a DateTime field as `''..''` (record/views/
             // corpus:"LT Y71 SetView DateTime"/SetView_EmptyConstantAnd_DateTime_DefaultDateText dt_empty_or, corpus:"LT Y71 SetView DateTime"/SetView_EmptyConstantAnd_SystemCreatedAt sca_empty_or), the blank DateTime given as %1 as `''`
             // (corpus:"REC Time Filter Empty Tests"/SetFilter_DateTimeField_QuotedEmptyText#'empty or arg' `empty or arg`); a Date stays `''` (corpus:"LT Y71 SetView DateTime"/SetView_EmptyConstantAnd_DateField).
@@ -505,17 +506,55 @@ impl Session {
         }
     }
 
-    /// `Target.CopyFilters(Source)`: the source's filters replace the target's; the target forgets the row it holds, so the next
-    /// Find tests it against them like after SetRange (corpus:"LT R6807 View Find", Rec_copyStored, Rec_copyFlowZero).
+    /// `Target.CopyFilters(Source)`: the target stands in the source's current filter group and holds the source's filters of
+    /// every group. Its own filters go, except those of group 1 (the global group, which the session holds for the table) when the
+    /// source brings none. It forgets the row it holds, so the next Find tests it against the filters like after SetRange
+    /// (corpus:"LT R6807 View Find", Rec_copyStored, Rec_copyFlowZero). A record copied to itself keeps the row and the fields
+    /// (groups: corpus-pr2778:"LT CFG Group Cells", "LT CFG Self Copy After Read", "LT CFG Global Record").
     pub(crate) fn copy_filters(rec: &Rec, args: &[Value]) -> Result<Value, Signal> {
         let Some(Value::Record(src)) = args.first() else {
             return unsupported(format!("CopyFilters from {}", args.first().describe()));
         };
-        if !Rc::ptr_eq(src, rec) {
-            let filters = src.borrow().filters.clone();
-            let mut r = rec.borrow_mut();
-            r.filters = filters;
+        let itself = Rc::ptr_eq(src, rec);
+        let (group, mut filters, mut cut_filters) = {
+            let s = src.borrow();
+            if itself {
+                (s.filter_group, Default::default(), Vec::new())
+            } else {
+                (s.filter_group, s.filters.clone(), s.decimal_cut_filters.clone())
+            }
+        };
+        let mut r = rec.borrow_mut();
+        let brings_global = filters.iter().any(|f| f.group == GLOBAL_GROUP);
+        // Marked where the answer differs from a plain replacement of the filter list, which needs no id: the group moves, a
+        // filter of group 1 stays, a record copied to itself loses a filter, or the target stands in a negative group (corpus-pr2778:"LT CFG Negative Groups").
+        let assumed = group != r.filter_group
+            || (r.filter_group < 0 && r.filter_group != OR_GROUP)
+            || r.filters.iter().any(|f| match f.group == GLOBAL_GROUP {
+                true => !itself && !brings_global,
+                false => itself,
+            });
+        if !brings_global {
+            for f in r.filters.iter().filter(|f| f.group == GLOBAL_GROUP) {
+                filters.push(f.clone());
+            }
+            cut_filters.extend(
+                r.decimal_cut_filters
+                    .iter()
+                    .filter(|f| f.group == GLOBAL_GROUP)
+                    .cloned(),
+            );
+        }
+        r.filter_group = group;
+        r.filters = filters;
+        r.decimal_cut_filters = cut_filters;
+        if !itself {
             r.position = None;
+        }
+        if assumed {
+            assume(Assumption::CopyFiltersFilterGroup);
+            // A later test that reads the view of a record kept in a global is marked too (`Session::by_value_view_read`).
+            r.view_assumptions.insert(Assumption::CopyFiltersFilterGroup);
         }
         Ok(Value::Null)
     }
@@ -1137,7 +1176,7 @@ fn ordinals(e: &FilterExpr) -> FilterExpr {
         FilterExpr::AtSignAlone(n) => FilterExpr::AtSignAlone(*n),
         FilterExpr::AtSignAloneCode(n) => FilterExpr::AtSignAloneCode(*n),
         FilterExpr::EmptyViewValue => FilterExpr::EmptyViewValue,
-        FilterExpr::UnpinnedMatch(..) | FilterExpr::UnpinnedText(_) => e.clone(),
+        FilterExpr::UnpinnedMatch(..) | FilterExpr::UnpinnedText(_) | FilterExpr::TrimmedIn(_) => e.clone(),
         FilterExpr::NumCode(e) => FilterExpr::NumCode(e.clone()),
     }
 }

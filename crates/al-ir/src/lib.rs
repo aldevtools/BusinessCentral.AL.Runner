@@ -520,6 +520,11 @@ pub struct TranslationFile {
     /// The `state` of each unit of `units`, in the same order; empty when no unit has one.
     #[serde(default)]
     pub states: Vec<UnitState>,
+    /// The body has a form that BC reads and that the generated files of an app lack: a repeated unit id, markup inside a
+    /// `<target>`, a second `<file>`, a second `<target>` or an `<alt-trans>` one. A read that consults such a file is flagged (assumption
+    /// `xliff-irregular-body`).
+    #[serde(default)]
+    pub irregular: bool,
 }
 
 impl TranslationFile {
@@ -772,8 +777,8 @@ pub struct Report {
     /// (al-sema `lower/ext_order.rs`): the one order of extensions whose labels the corpus pins (al-vm `reports.rs`).
     #[serde(default)]
     pub independent_extension_apps: bool,
-    /// A reportextension of the run names a data item that another of its extensions adds (ADR-075). Only a static
-    /// `Report.SaveAs` to an XML stream runs such a report (al-vm `reports/dependency_items.rs`).
+    /// A reportextension of the run names a data item that another of its extensions adds (ADR-075). al-vm
+    /// `reports/dependency_items.rs` decides which starts run such a report.
     #[serde(default)]
     pub dependency_items: bool,
     /// Global slot of the hidden flag `Report.UseRequestPage(x)` sets: 0 = not set, 1 = true, 2 = false.
@@ -1101,6 +1106,17 @@ pub enum AddedPlace {
     First,
     Before(ItemAnchor),
     After(ItemAnchor),
+}
+
+impl AddedPlace {
+    /// Whether the item stands directly before or after a data item of the report itself: the place of the items the assumption
+    /// `report-dependency-sibling-items` covers (ADR-075). al-sema serves them, al-vm decides their entry points.
+    pub fn is_beside_base_item(self) -> bool {
+        matches!(
+            self,
+            AddedPlace::Before(ItemAnchor::Base(_)) | AddedPlace::After(ItemAnchor::Base(_))
+        )
+    }
 }
 
 /// A `dataitem` of a report.
@@ -2625,6 +2641,9 @@ pub enum Expr {
     /// `Text[i]` read: the character at the 1-based position `.1` of the text `.0`, as a Char. A
     /// position outside the text is refused when it runs (the error text is not pinned).
     CharAt(Box<Expr>, Box<Expr>),
+    /// The element at the indexes `.2` of the array `.0` evaluates to, an array with the dimensions `.1` (`GetValues()[i]`:
+    /// an element of a procedure's result, which is not a place).
+    IndexOf(Box<Expr>, Vec<u32>, Vec<Expr>),
     /// A DotNet result stored into a slot of this type. The kinds must match exactly (Text and
     /// Code, Integer and BigInteger and Decimal widen); anything else is Unsupported, because
     /// BC's conversion of a .NET result to a differently typed AL variable is not pinned.

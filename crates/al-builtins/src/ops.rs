@@ -17,8 +17,10 @@ use std::cmp::Ordering;
 use std::rc::Rc;
 
 mod decimal_overflow;
+pub(crate) use decimal_overflow::digits_18;
 pub use decimal_overflow::{
-    FieldWrite, VarStore, field_write_range, held_at_limit, literal_at_limit, past_field_range,
+    FieldWrite, VarStore, field_write_range, held_at_limit, keep_18_digits, literal_at_limit, over_18_digits,
+    past_field_range,
 };
 mod quotient;
 use quotient::whole_quotient;
@@ -1269,25 +1271,6 @@ fn arith_general(op: Arith, l: &Value, r: &Value) -> Result<Value, Signal> {
             .or_else(|_| raise("Arithmetic operation resulted in an overflow.", "AL:Overflow"));
     }
     Ok(V::Decimal(res))
-}
-
-/// Whether `d` has more than 18 significant digits, trailing zeros not counted.
-#[inline]
-pub fn over_18_digits(d: Decimal) -> bool {
-    // A mantissa of at most 18 digits needs no normalize (the hot path of Decimal arithmetic).
-    d.mantissa().unsigned_abs() > 999_999_999_999_999_999
-        && d.normalize().mantissa().unsigned_abs() > 999_999_999_999_999_999
-}
-
-/// A Decimal of more than 18 significant digits rounded at the 18th, half away from zero; a shorter one (trailing zeros
-/// not counted) as it is, with its scale.
-#[inline]
-pub fn keep_18_digits(d: Decimal) -> Decimal {
-    if !over_18_digits(d) {
-        return d;
-    }
-    d.round_sf_with_strategy(18, rust_decimal::RoundingStrategy::MidpointAwayFromZero)
-        .unwrap_or(d)
 }
 
 /// A Char next to a text is a character of it, not a number: `'line1' + S[1] + 'line2'`
