@@ -1,6 +1,6 @@
 //! `GetView(false)` of a Record or RecordRef writes a Boolean filter value as its number: `1(1)`, `1(0)`
-//! (corpus:"REC RPU Probe"/FilterPageBuilder_GetView_BooleanFilter pins the numeric form of a Boolean; the
-//! Record and RecordRef forms were measured on BC 28.5: corpus PR 2583, RECFG1StaleReaders.Codeunit.al).
+//! (corpus:"LT FRM Scalar Tests"/Filter_Bool_View pins five forms for a RecordRef; the Record form and the further
+//! forms: corpus-pr2583:RECFG1StaleReaders.Codeunit.al, measured on BC).
 
 use al_builtins::assumptions::take_hits;
 use al_testkit::text;
