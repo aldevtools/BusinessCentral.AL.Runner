@@ -116,4 +116,23 @@ codeunit 70430 "NB PF Tests"
         Host.Close();
         Error('%1 %2 || %3', Moved, Log, Walker.Take());
     end;
+
+    [Test]
+    procedure Miss_AfterHostFilter()
+    var
+        Host: TestPage "NB PF First Card";
+        Log: Text;
+        Moved: Boolean;
+    begin
+        Initialize(1);
+        Host.OpenView();
+        Host.Close();
+        Walker.Take();
+        Host.OpenView();
+        Walker.Take();
+        Host.Filter.SetFilter(Code, 'A1');
+        Walker.Take();
+        Moved := Host.GoToKey('ZZ');
+        Error('%1 %2', Moved, Walker.Take());
+    end;
 }

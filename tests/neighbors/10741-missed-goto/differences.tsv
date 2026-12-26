@@ -5,3 +5,4 @@ NB PF Tests::Miss_GoToRecord_OneRow	ASSUMED openedit-part-second-read (corpus PR
 NB PF Tests::Miss_GoToKey_CardOpenEdit	ASSUMED openedit-part-second-read (corpus PR 2790)
 NB PF Tests::Miss_GoToKey_TwoRows	ASSUMED openedit-part-second-read (corpus PR 2790)
 NB PF Tests::Miss_GoToRecord_TwoRows	ASSUMED openedit-part-second-read (corpus PR 2790)
+NB PF Tests::Miss_AfterHostFilter	ASSUMED openedit-part-second-read (corpus PR 2790; the reads are as on main, only the ran-after note differs)
