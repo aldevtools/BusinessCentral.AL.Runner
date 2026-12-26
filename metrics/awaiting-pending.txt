@@ -90,12 +90,6 @@ hub-login-later-runners
 install-company-triggers-all-apps
 install-platform-tables-as-session
 isolation-level-format-xml-names
-keyword-field-names
-keyword-member-names
-keyword-property-members
-keyword-scope-names
-keyword-section-names
-keyword-variable-names
 link-filter-not-blank
 list-first-above-held-rows
 list-mode-switch-reads-row

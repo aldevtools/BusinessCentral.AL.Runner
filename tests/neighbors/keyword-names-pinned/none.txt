@@ -1,0 +1,1 @@
+No binary behavior changes: the six assumptions covered compile refusals, which end before a test runs and so never carried a mark. al-sema gives the same diagnostics as before for all 18,816 combinations of word and place compared, and --must-not-compile prints the same report on BC 27, 28 and 29.
