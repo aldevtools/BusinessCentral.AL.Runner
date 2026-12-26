@@ -812,9 +812,7 @@ impl Session {
         // corpus:"Test Codeunit Run Contracts"/Codeunit_Run_SetsErrorTextOnFailure).
         self.note_sequence_tx_run(true, on_run.is_none());
         let Some(on_run) = on_run else {
-            // No cell of `runner_rollback::statements_kept` runs a codeunit without an OnRun.
-            self.runner_log_other_step(NotKept::RunWithoutOnRun);
-            self.tx.steps = TxSteps::Other;
+            self.note_run_without_on_run();
             return Ok(if guarded { Value::Boolean(true) } else { Value::Null });
         };
 
@@ -1041,6 +1039,12 @@ impl Session {
         if self.tx.transaction_type != crate::transaction_type::TRANSACTION_TYPE_UPDATE_NO_LOCKS {
             self.set_company_open_type(crate::transaction_type::TRANSACTION_TYPE_UPDATE_NO_LOCKS);
         }
+    }
+
+    /// A codeunit without an OnRun ran: no cell of `runner_rollback::statements_kept` or of the transaction types has one.
+    fn note_run_without_on_run(&mut self) {
+        self.runner_log_other_step(NotKept::RunWithoutOnRun);
+        self.tx.steps = TxSteps::Other;
     }
 
     /// Makes every change so far durable (and a Truncate of this transaction final).
