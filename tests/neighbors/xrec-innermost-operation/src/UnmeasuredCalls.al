@@ -254,6 +254,30 @@ codeunit 50137 "XN Uc Tests"
     [Test] procedure TryAll_BD_V() begin Check('TryAll', 'BD', 'V', false, '42;'); end;
     [Test] procedure RefAll_OD_P() begin Check('RefAll', 'OD', 'P', false, '42;'); end;
     [Test] procedure RefAll_BD_V() begin Check('RefAll', 'BD', 'V', false, '42;'); end;
+    // A subscriber of an AL publisher's event that leaves out a parameter in the middle of the list: refused.
+    [Test] procedure Publisher_SubscriberLeavesOutAMiddleParameter()
+    var Row: Record "XN Uc Mid";
+    begin
+        Row.Id := 1; Row.Serial := 42; Row.Insert();
+        Row.Serial := 7;
+        Row.Validate(Published, 5);
+        if Row.Seen <> 7 then Error('GOT %1', Row.Seen);
+    end;
+    local procedure Check(Fact: Text; T: Text; R: Text; Insert: Boolean; Expected: Text)
+    var Mode: Codeunit "XN Uc Mode"; Doer: Codeunit "XN Uc Do"; Row: Record "XN Uc Row"; Host: Record "XN Uc Host"; Got: Text;
+    begin
+        Row.DeleteAll(); Host.DeleteAll();
+        Mode.Start(T, R, Fact = 'Touch');
+        Doer.Go(Fact, Insert);
+        Got := Mode.Take();
+        if Got <> Expected then Error('GOT %1', Got);
+    end;
+}
+
+// The page rows stand alone, so that no refused test before them flags them on the main binary.
+codeunit 50140 "XN Uc Page Tests"
+{
+    Subtype = Test;
     // An insert by a page keeps the value of the runner without this rule. BC reads 0 in every one of these but Page_BI_CV (142),
     // so OI_V and AI_V are wrong here; Page_BI_P is refused.
     [Test] procedure Page_OI_P() begin Check('Page', 'OI', 'P', true, '0;'); end;
@@ -261,15 +285,6 @@ codeunit 50137 "XN Uc Tests"
     [Test] procedure Page_AI_V() begin Check('Page', 'AI', 'V', true, '142;'); end;
     [Test] procedure Page_BI_CV() begin Check('Page', 'BI', 'CV', true, '142;'); end;
     [Test] procedure Page_BI_P() begin Check('Page', 'BI', 'P', true, '0;'); end;
-    // A subscriber that leaves out a parameter in the middle of its event's list: refused.
-    [Test] procedure Subscriber_LeavesOutAMiddleParameter()
-    var Row: Record "XN Uc Mid";
-    begin
-        Row.Id := 1; Row.Serial := 42; Row.Insert();
-        Row.Serial := 7;
-        Row.Validate(Value, 5);
-        if Row.Seen <> 42 then Error('GOT %1', Row.Seen);
-    end;
     local procedure Check(Fact: Text; T: Text; R: Text; Insert: Boolean; Expected: Text)
     var Mode: Codeunit "XN Uc Mode"; Doer: Codeunit "XN Uc Do"; Row: Record "XN Uc Row"; Host: Record "XN Uc Host"; Got: Text;
     begin
@@ -289,6 +304,7 @@ table 50138 "XN Uc Mid"
         field(2; Serial; Integer) { }
         field(3; Value; Integer) { }
         field(4; Seen; Integer) { }
+        field(5; Published; Integer) { trigger OnValidate() var Pub: Codeunit "XN Uc Mid Sub"; Flag: Boolean; begin Pub.OnPublished(Rec, Flag, 1); end; }
     }
     keys { key(PK; Id) { Clustered = true; } }
     procedure Proc() begin Rec.Seen := xRec.Serial; end;
@@ -296,9 +312,13 @@ table 50138 "XN Uc Mid"
 
 codeunit 50139 "XN Uc Mid Sub"
 {
-    [EventSubscriber(ObjectType::Table, Database::"XN Uc Mid", OnBeforeValidateEvent, Value, false, false)]
-    local procedure Before(var Rec: Record "XN Uc Mid"; CurrFieldNo: Integer)
+    [IntegrationEvent(false, false)]
+    procedure OnPublished(var Row: Record "XN Uc Mid"; var Flag: Boolean; FieldNo: Integer)
     begin
-        Rec.Proc();
+    end;
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"XN Uc Mid Sub", OnPublished, '', false, false)]
+    local procedure Published(var Row: Record "XN Uc Mid"; FieldNo: Integer)
+    begin
+        Row.Proc();
     end;
 }
