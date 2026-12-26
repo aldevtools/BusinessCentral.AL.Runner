@@ -8,6 +8,192 @@ const ASSERT: &str = include_str!("../../../../tests/neighbors/11830-blank-line-
 const OBJECTS: &str = include_str!("../../../../tests/neighbors/11830-blank-line-insert/src/Objects.al");
 
 const TESTS: &str = r#"
+table 79885 "NB BI Init Row"
+{
+    fields
+    {
+        field(1; "Line No."; Integer) { InitValue = 20000; }
+        field(2; "Component No."; Code[20]) { }
+    }
+
+    keys
+    {
+        key(PK; "Line No.") { Clustered = true; }
+    }
+}
+
+page 79886 "NB BI Init Part"
+{
+    PageType = ListPart;
+    SourceTable = "NB BI Init Row";
+    SourceTableTemporary = true;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(ComponentNo; Rec."Component No.") { ApplicationArea = All; }
+            }
+        }
+    }
+
+    procedure Refill()
+    begin
+        Rec.Reset();
+        Rec.DeleteAll();
+        Rec."Line No." := 1;
+        Rec."Component No." := 'WHEEL';
+        Rec.Insert();
+        Rec."Line No." := 2;
+        Rec."Component No." := 'SADDLE';
+        Rec.Insert();
+        CurrPage.Update(false);
+    end;
+}
+
+page 79887 "NB BI Init Host"
+{
+    PageType = Card;
+
+    layout
+    {
+        area(Content)
+        {
+            part(Lines; "NB BI Init Part") { ApplicationArea = All; }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(Build) { ApplicationArea = All; trigger OnAction() begin CurrPage.Lines.Page.Refill(); end; }
+        }
+    }
+}
+
+codeunit 79895 "NB BI Two Tests"
+{
+    Subtype = Test;
+
+    var
+        Host: TestPage "NB SL Host";
+
+    [Test]
+    procedure A()
+    begin
+        Host.OpenView();
+        Host.Build.Invoke();
+        Host.Lines.Filter.SetFilter("Component No.", 'SADDLE');
+        Host.Lines.First();
+        Host.Lines.Next();
+        Host.Lines.ComponentNo.SetValue('BELL');
+    end;
+
+    [Test]
+    procedure B()
+    begin
+        Host.Lines.First();
+        Host.Lines.Next();
+    end;
+}
+
+codeunit 79890 "NB BI Matching At End"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Run()
+    var
+        Host: TestPage "NB SL Host";
+    begin
+        Host.OpenView();
+        Host.Build.Invoke();
+        Host.Lines.Filter.SetFilter("Component No.", 'SADDLE');
+        Host.Lines.First();
+        Host.Lines.Next();
+        Host.Lines.ComponentNo.SetValue('SADDLE');
+    end;
+}
+
+codeunit 79891 "NB BI Blank At End"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Run()
+    var
+        Host: TestPage "NB SL Host";
+    begin
+        Host.OpenView();
+        Host.Build.Invoke();
+        Host.Lines.Filter.SetFilter("Component No.", 'SADDLE');
+        Host.Lines.First();
+        Host.Lines.Next();
+        Host.Lines.ComponentNo.SetValue('');
+    end;
+}
+
+codeunit 79892 "NB BI Long At End"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Run()
+    var
+        Host: TestPage "NB SL Host";
+    begin
+        Host.OpenView();
+        Host.Build.Invoke();
+        Host.Lines.Filter.SetFilter("Component No.", 'SADDLE');
+        Host.Lines.First();
+        Host.Lines.Next();
+        asserterror Host.Lines.ComponentNo.SetValue('A VALUE LONGER THAN TWENTY');
+    end;
+}
+
+codeunit 79893 "NB BI After Error"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Run()
+    var
+        Host: TestPage "NB SL Host";
+    begin
+        Host.OpenView();
+        Host.Build.Invoke();
+        Host.Lines.Filter.SetFilter("Component No.", 'SADDLE');
+        Host.Lines.First();
+        Host.Lines.Next();
+        Host.Lines.ComponentNo.SetValue('BELL');
+        asserterror Host.Lines.ComponentNo.AssertEquals('NUT');
+        Host.Lines.First();
+        Host.Close();
+    end;
+}
+
+codeunit 79894 "NB BI Init Value"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Run()
+    var
+        Host: TestPage "NB BI Init Host";
+    begin
+        Host.OpenView();
+        Host.Build.Invoke();
+        Host.Lines.Filter.SetFilter("Component No.", 'SADDLE');
+        Host.Lines.First();
+        Host.Lines.Next();
+        Host.Lines.ComponentNo.SetValue('BELL');
+        Host.Close();
+    end;
+}
+
 page 79870 "NB BI Ranged Part"
 {
     PageType = ListPart;
@@ -170,6 +356,7 @@ codeunit 79882 "NB BI Close Early"
         Host.Lines.First();
         Host.Lines.Next();
         Host.Lines.ComponentNo.SetValue('BELL');
+        Host.Lines.ComponentNo.Value();
         Host.Close();
     end;
 }
@@ -484,6 +671,19 @@ fn outcome(codeunit: &str) -> Outcome {
     outcomes.remove(0).1
 }
 
+/// The `tests` of `codeunit` pass, each with the assumption's mark.
+fn assert_served(codeunit: &str, tests: usize) {
+    let app = format!("{ASSERT}{OBJECTS}{TESTS}");
+    let outcomes = al_testkit::outcomes_and_marks_in(&app, codeunit);
+    assert_eq!(outcomes.len(), tests, "{codeunit}: {outcomes:?}");
+    for (_, outcome, marks) in &outcomes {
+        assert!(
+            matches!(outcome, Outcome::Pass) && !marks.is_empty(),
+            "{codeunit}: {outcomes:?}"
+        );
+    }
+}
+
 fn assert_refused(codeunit: &str) {
     let outcome = outcome(codeunit);
     assert!(
@@ -495,8 +695,7 @@ fn assert_refused(codeunit: &str) {
 /// NoSrcHostPartViewBlankLine.al:352.
 #[test]
 fn the_written_row_shows_below_the_filtered_one() {
-    let outcome = outcome("NB BI Served");
-    assert!(matches!(outcome, Outcome::Pass), "{outcome:?}");
+    assert_served("NB BI Served", 1);
 }
 
 #[test]
@@ -565,11 +764,6 @@ fn a_blank_written_value_is_refused() {
 }
 
 #[test]
-fn a_close_before_the_walk_ended_is_refused() {
-    assert_refused("NB BI Close Early");
-}
-
-#[test]
 fn a_write_over_a_part_with_its_own_range_is_refused() {
     assert_refused("NB BI Ranged");
 }
@@ -577,4 +771,40 @@ fn a_write_over_a_part_with_its_own_range_is_refused() {
 #[test]
 fn a_write_over_a_part_with_a_row_at_line_zero_is_refused() {
     assert_refused("NB BI Line Zero");
+}
+
+/// NoSrcHostPartBlankLineWrite.al:243.
+#[test]
+fn a_close_right_after_the_write_is_served() {
+    assert_served("NB BI Close Early", 1);
+}
+
+#[test]
+fn a_walk_that_goes_on_in_another_test_is_flagged_there_too() {
+    assert_served("NB BI Two Tests", 2);
+}
+
+#[test]
+fn a_write_of_the_filters_value_is_refused_at_the_write() {
+    assert_refused("NB BI Matching At End");
+}
+
+#[test]
+fn a_blank_write_is_refused_at_the_write() {
+    assert_refused("NB BI Blank At End");
+}
+
+#[test]
+fn a_write_that_raises_is_refused() {
+    assert_refused("NB BI Long At End");
+}
+
+#[test]
+fn the_walk_after_a_failed_call_is_refused() {
+    assert_refused("NB BI After Error");
+}
+
+#[test]
+fn a_write_over_a_table_with_a_field_default_is_refused() {
+    assert_refused("NB BI Init Value");
 }

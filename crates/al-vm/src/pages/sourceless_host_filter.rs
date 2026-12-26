@@ -177,17 +177,41 @@ impl Session {
             });
             return Ok(true);
         };
-        let value = part.is_some() && Session::call_reads_row(call) && self.reads_shown_column(st, control);
-        let close = step == InsertStep::End && part.is_none() && call == TestCall::Page(PageMethod::Close);
-        // The write's value is known here: the draft still holds it until the First that saves it.
-        // A host call has no row to look at, and is refused below.
-        if part.is_some() && step == InsertStep::Written && !self.writes_a_row_the_filter_hides(st) {
-            return refuse_sourceless_host_filter().map(|()| false);
-        }
+        let value = step != InsertStep::Broken
+            && part.is_some()
+            && Session::call_reads_row(call)
+            && self.reads_shown_column(st, control);
+        // Close: after the walk ended, or right after the write (NoSrcHostPartBlankLineWrite.al:243).
+        let close = matches!(step, InsertStep::Written | InsertStep::End)
+            && part.is_none()
+            && call == TestCall::Page(PageMethod::Close);
         if value || close || step.after(part.is_some(), call).is_some() {
+            // A later step may run in another test, whose marks do not have the write's.
+            assume(Assumption::SourcelessHostPartFilter);
             return Ok(true);
         }
         refuse_sourceless_host_filter().map(|()| false)
+    }
+
+    /// The write on the blank line that started the walk of part `st` ran: it is served only when it raised no error and
+    /// the value it wrote is one the cells write.
+    pub(super) fn check_sourceless_view_blank_write(
+        &mut self,
+        st: &St,
+        call: Option<TestCall>,
+        raised: bool,
+    ) -> Result<(), Signal> {
+        let written = matches!(call, Some(TestCall::Write(_)))
+            && Self::tree_root(st)
+                .0
+                .borrow()
+                .blank_insert
+                .as_ref()
+                .is_some_and(|i| i.step == InsertStep::Written);
+        if written && (raised || !self.writes_a_row_the_filter_hides(st)) {
+            return refuse_sourceless_host_filter();
+        }
+        Ok(())
     }
 
     /// The draft of part `st` holds, in the shown column, a value that is not blank and not the filter's.
@@ -228,6 +252,11 @@ impl Session {
                 && matches!(r.filters.as_slice(), [f] if f.group == 0 && st.borrow().test_typed_filter(&r, f.field).is_some())
         };
         if !as_the_cell {
+            return Ok(None);
+        }
+        // No field property gives the new row another key or value (the cells' table declares none).
+        let object = self.table(&rec)?.object as usize;
+        if !crate::pages::new_row_focus::fields_plain(&self.engine(), object) {
             return Ok(None);
         }
         let used = self.ret_used;
@@ -459,6 +488,11 @@ pub struct BlankInsert {
 }
 
 impl BlankInsert {
+    /// A test call raised an error: no cell goes on after one.
+    pub(super) fn note_error(&mut self) {
+        self.step = InsertStep::Broken;
+    }
+
     /// The test's `call` ended. Only First moves the step here: one call can be noted twice, so a Next moves it where it
     /// runs (`next_after_blank_insert`).
     pub(super) fn note_call(&mut self, on_part: bool, call: TestCall) {
@@ -478,6 +512,8 @@ enum InsertStep {
     Inserted,
     Line,
     End,
+    /// A call raised an error.
+    Broken,
 }
 
 impl InsertStep {

@@ -615,6 +615,9 @@ impl Session {
             && let Some(insert) = root.borrow_mut().blank_insert.as_mut()
         {
             insert.note_call(on_part, call);
+            if result.is_err() {
+                insert.note_error();
+            }
         }
         let progress = pending.map(|(on_part, call)| {
             let next = root.borrow().probe_calls.after(on_part, call, no);
