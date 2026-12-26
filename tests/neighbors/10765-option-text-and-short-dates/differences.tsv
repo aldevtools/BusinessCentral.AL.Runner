@@ -41,3 +41,8 @@ NBR Option Open::DateTime_Used_OneDigit_Pm1300	ASSUMED evaluate-date-variable-ti
 NBR Option Open::Date_Used_OneDigit_Noon	ASSUMED evaluate-date-variable-time-dropped
 NBR Option Open::DateTime_Statement_Pm1300	ASSUMED evaluate-date-variable-time-dropped
 NBR Option Open::Date_Rejected_TextRead	ASSUMED evaluate-date-variable-time-dropped
+NBR Option Open::DateTime_Statement_Month13_Noon	ASSUMED evaluate-date-variable-time-dropped
+NBR Option Open::DateTime_Used_Month13_T1200_Code	ASSUMED evaluate-date-variable-time-dropped
+NBR Option Open::DateTime_Used_OneDigit_H2500_Code	ASSUMED evaluate-date-variable-time-dropped
+NBR Option Open::Date_Statement_Month13_Noon	ASSUMED evaluate-date-variable-time-dropped
+NBR Option Open::Date_Used_Month13_Noon_Code	ASSUMED evaluate-date-variable-time-dropped

@@ -129,10 +129,11 @@ enum LastError {
 
 /// The cells of the `EveryTimeTail` tests (corpus PR 2879, format-evaluate/EvalShortUsDate.al) `evaluate.rs` does not answer.
 fn cell(datetime: bool, ret_used: bool, s: &Shape) -> Option<Cell> {
-    // A day that does not exist in another digit form keeps main's answer: the readers of `evaluate.rs`, and for a Date with
-    // these two tails a refusal ([`read`]).
-    let refused = !datetime && matches!(s.tail, Tail::Pm1200 | Tail::Am0120);
-    if s.form != DateForm::TwoDigits && not_a_day(s.date) && !refused {
+    // A day that does not exist in another digit form, and a four-digit year no two-digit year can name (the tests have 2025),
+    // keep the readers of `evaluate.rs`. A Date with these two tails was measured first: such a day is refused there ([`read`]).
+    let first_cells = !datetime && matches!(s.tail, Tail::Pm1200 | Tail::Am0120);
+    let near_year = s.form != DateForm::FourDigitYear || matches!(s.date.get(6..8), Some("19" | "20"));
+    if !first_cells && (!near_year || (s.form != DateForm::TwoDigits && not_a_day(s.date))) {
         return None;
     }
     if s.bad {
@@ -171,7 +172,9 @@ fn pinned(datetime: bool, ret_used: bool, s: &Shape) -> bool {
             !s.bad || day.is_some_and(|day| ("01"..="31").contains(&day))
         }
         // `13/04/25 12:00 PM`: a month past 12, in both call forms and into both types.
-        (DateForm::TwoDigits, _) if s.bad => s.date.get(..2).is_some_and(|month| month > "12"),
+        (DateForm::TwoDigits, tail) if s.bad => {
+            tail == Tail::Pm1200 && s.date.get(..2).is_some_and(|month| month > "12")
+        }
         // corpus:"FE ShortUsDate Tests"/DateTime_WithTime_NoNumber_Return; the statement form of `25:00` only
         // (corpus:"FE ShortUsDate Tests"/DateTime_Statement_NoNumber).
         (DateForm::TwoDigits, tail) if datetime => ret_used || tail == Tail::H2500,
@@ -278,6 +281,8 @@ mod tests {
             (false, "13/04/2025 noon"),
             (true, "13/04/2025 25:00"),
             (true, "0/1/25"),
+            (false, "01/04/1700 noon"),
+            (true, "01/04/0000T12:00"),
         ] {
             assert!(!is_measured(datetime, text), "{text}");
         }
@@ -300,6 +305,10 @@ mod tests {
             (false, false, "02/30/25", false),
             (true, false, "00/01/25", false),
             (false, false, "13/04/25 12:00 PM", false),
+            (false, false, "13/04/25 noon", true),
+            (false, true, "13/04/25 25:00", true),
+            (true, false, "13/04/25T12:00", true),
+            (true, true, "13/04/25 1:20 AM", true),
             (true, true, "13/04/25 12:00 PM", false),
             (false, false, "02/30/25 12:00 PM", true),
             (true, false, "00/01/25 12:00 PM", true),

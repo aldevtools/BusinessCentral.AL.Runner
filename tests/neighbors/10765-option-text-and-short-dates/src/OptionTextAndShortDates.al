@@ -910,6 +910,66 @@ codeunit 50104 "NBR Option Open"
         H.IsEqual('-1', Format(R.Size, 0, 9));
     end;
 
+    [Test]
+    procedure Date_Used_Month13_Noon_Code()
+    var
+        D: Date;
+    begin
+        ClearLastError();
+        if Evaluate(D, '13/04/25 noon') then
+            Error('evaluated');
+        H.IsEqual('Evaluate', GetLastErrorCode());
+    end;
+
+    [Test]
+    procedure DateTime_Used_Month13_T1200_Code()
+    var
+        DT: DateTime;
+    begin
+        ClearLastError();
+        if Evaluate(DT, '13/04/25T12:00') then
+            Error('evaluated');
+        H.IsEqual('Evaluate', GetLastErrorCode());
+    end;
+
+    [Test]
+    procedure Date_Statement_Month13_Noon()
+    var
+        D: Date;
+    begin
+        asserterror Evaluate(D, '13/04/25 noon');
+        H.IsEqual('Evaluate', GetLastErrorCode());
+    end;
+
+    [Test]
+    procedure DateTime_Statement_Month13_Noon()
+    var
+        DT: DateTime;
+    begin
+        asserterror Evaluate(DT, '13/04/25 noon');
+        H.IsEqual('Evaluate', GetLastErrorCode());
+    end;
+
+    [Test]
+    procedure DateTime_Used_OneDigit_H2500_Code()
+    var
+        DT: DateTime;
+    begin
+        ClearLastError();
+        if Evaluate(DT, '1/4/25 25:00') then
+            Error('evaluated');
+        H.IsEqual('Evaluate', GetLastErrorCode());
+    end;
+
+    [Test]
+    procedure Date_Used_Year1700()
+    var
+        D: Date;
+    begin
+        if Evaluate(D, '01/04/1700 noon') then
+            H.IsEqual('1700-01-04', Format(D, 0, 9));
+    end;
+
     local procedure LocalShown(V: Variant): Text
     begin
         exit(Format(V));
