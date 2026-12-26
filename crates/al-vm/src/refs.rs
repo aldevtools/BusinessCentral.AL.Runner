@@ -2038,7 +2038,7 @@ impl Session {
                     }
                     let v = self.fieldref_value_into(&rec, &t, pos, &field.ty, v, written)?;
                     if let Value::Decimal(d) = &v {
-                        self.decimal_field_range(&rec, pos, *d, ops::FieldWrite::FieldRefValue)?;
+                        self.decimal_field_range(&rec, pos, *d, ops::FieldWrite::Other, || false)?;
                     }
                     let mut r = rec.borrow_mut();
                     let kind = || self.blob_field_kind(t.object as usize, pos);

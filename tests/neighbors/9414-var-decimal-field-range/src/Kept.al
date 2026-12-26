@@ -39,11 +39,6 @@ codeunit 50111 "FW Kept Tests"
         X := V;
     end;
 
-    local procedure ForUpTo(var X: Decimal)
-    begin
-        for X := 999999999999999.0 to 1000000000000001.0 do;
-    end;
-
     local procedure WriteTheField(var X: Decimal; var Row: Record "FW Other Row")
     begin
         Row.Amount := 4;
@@ -140,15 +135,6 @@ codeunit 50111 "FW Kept Tests"
     end;
 
     [Test]
-    procedure For_StepPastTheRange()
-    var
-        Row: Record "FW Other Row";
-    begin
-        ForUpTo(Row.Amount);
-        Error('%1', Row.Amount > 999999999999999.99);
-    end;
-
-    [Test]
     procedure RecordParameter_WritesTheBoundField()
     var
         Row: Record "FW Other Row";
@@ -190,6 +176,21 @@ codeunit 50111 "FW Kept Tests"
     begin
         D := 999999999999999.991;
         Error(Format(D, 0, '<Sign><Integer><Decimals>'));
+    end;
+
+    [Test]
+    procedure Format_French_PastTheRange()
+    var
+        D: Decimal;
+        T: Text;
+    begin
+        // BC gives the French text; main and the head give the English one.
+        D := 10000000000000000.0;
+        GlobalLanguage(1036);
+        asserterror T := Format(D);
+        T := GetLastErrorText();
+        GlobalLanguage(1033);
+        Error('%1', CopyStr(T, 1, 30));
     end;
 
     [Test]

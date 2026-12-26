@@ -12,10 +12,10 @@
 //!
 //! Parts, one per site:
 //! - [`store_kind`] (the compiler, `exec/compile.rs`): which write a `:=` to a `var` Decimal parameter is; it goes through
-//!   `AuxSite::VarParam`, as the start value of a `for` does. A write to a `var` parameter of another type only notes the write.
+//!   `AuxSite::VarParam`. A write to a `var` parameter of another type only notes the write.
 //! - [`Session::bound_fields_of`] (called by `finish_call`): which parameters of the callee are bound to a field; it goes to the
 //!   callee's `Frame::bound_fields`, or to the subscribers of a publisher ([`Session::subscriber_bound_fields`]).
-//! - [`Session::var_param_store`] (`AuxSite::VarParam`), [`Session::foreach_item`] and [`Session::get_into_field`] (`List.Get`
+//! - [`Session::var_param_store`] (`AuxSite::VarParam`), [`Session::loop_value`] and [`Session::get_into_field`] (`List.Get`
 //!   and `Dictionary.Get`, also straight into a field): the value goes to the field range rule before it is stored.
 //! - Every write marks the parameter written ([`BoundParam::written`]): a write after it is one no cell of the pinned corpus has.
 
@@ -321,14 +321,23 @@ impl Session {
     /// `field_trycallee_1e16`; an event publisher) or of a table, with the attributes of [`CALLEE_ATTRIBUTES`].
     fn route_pinned(&self, (object, routine): (usize, usize), f: &Frame) -> bool {
         let program = &self.engine.program;
-        let caller = &program.objects[f.object];
-        let caller_routine = &caller.routines[f.routine];
         let callee = &program.objects[object];
-        caller.kind == ir::ObjKind::Codeunit
-            && !caller_routine.is_trigger
-            && only_attribute(caller_routine, CALLER_ATTRIBUTES)
+        self.pinned_caller(f)
             && matches!(callee.kind, ir::ObjKind::Codeunit | ir::ObjKind::Table)
             && only_attribute(&callee.routines[routine], CALLEE_ATTRIBUTES)
+    }
+
+    /// Whether the running routine is a procedure of a codeunit with the attributes of [`CALLER_ATTRIBUTES`].
+    fn pinned_caller(&self, f: &Frame) -> bool {
+        let caller = &self.engine.program.objects[f.object];
+        let routine = &caller.routines[f.routine];
+        caller.kind == ir::ObjKind::Codeunit && !routine.is_trigger && only_attribute(routine, CALLER_ATTRIBUTES)
+    }
+
+    /// Whether a cell of the pinned corpus assigns to a field of the record `place` as the running routine does: a Record variable
+    /// of a codeunit procedure.
+    pub(crate) fn pinned_holder(&self, place: &ir::Place, f: &Frame) -> bool {
+        self.pinned_caller(f) && self.record_variable(place, f)
     }
 
     /// Whether `place` is a Record variable of the caller as the cells have it: of its `var` section, a global, or a `var`
@@ -344,7 +353,8 @@ impl Session {
         }
     }
 
-    /// Field `pos` of record `r` as the field range rule tells fields apart (`ops::field_write_range`).
+    /// Field `pos` of record `r` as the field range rule tells fields apart (`ops::field_write_range`); the writer says whether
+    /// its route is pinned.
     pub(crate) fn written_field(&self, r: &al_builtins::value::RecordState, pos: usize) -> WrittenField {
         let object = r.table as usize;
         let field = (self.engine.program.objects[object].table.as_ref()).and_then(|t| t.fields.get(pos));
@@ -366,7 +376,7 @@ impl Session {
         WrittenField {
             record,
             property,
-            route_pinned: true,
+            route_pinned: false,
         }
     }
 
@@ -431,21 +441,34 @@ impl Session {
         if let (Some(store), Value::Decimal(d)) = (store, v)
             && let Some(field) = f.bound_fields.as_deref().and_then(|b| b.get(i)?.field(true))
         {
-            ops::field_write_range(*d, FieldWrite::VarArgument(store), || field)?;
+            ops::field_write_range(*d, FieldWrite::VarArgument(store), self.global_language(), || field)?;
         }
         note_param_written(f, i);
         Ok(())
     }
 
-    /// The item `v` of a `foreach` about to go into its loop variable `place`: into a `var` parameter bound to a Decimal field
-    /// it is checked as a `:=` is.
-    pub(crate) fn foreach_item(&self, place: &ir::Place, v: &Value, f: &Frame) -> Result<(), Signal> {
-        if let (ir::Place::Local(i), Value::Decimal(d)) = (place, v)
-            && let Some(field) = f.bound_fields.as_deref().and_then(|b| b.get(*i)?.field(true))
-        {
-            ops::field_write_range(*d, FieldWrite::VarArgument(VarStore::Other), || field)?;
+    /// The value `v` a loop is about to put into its variable `place`, the item of a `foreach` or the start value or a step of a
+    /// `for`: into a Decimal field, or a `var` parameter bound to one, it is checked as a `:=` is. (A `foreach` has no field as
+    /// its variable: AL0104.)
+    pub(crate) fn loop_value(&mut self, place: &ir::Place, v: &Value, f: &mut Frame) -> Result<(), Signal> {
+        let Value::Decimal(d) = v else { return Ok(()) };
+        if !ops::past_field_range(d) {
+            return Ok(());
         }
-        Ok(())
+        match place {
+            ir::Place::Local(i) => match f.bound_fields.as_deref().and_then(|b| b.get(*i)?.field(true)) {
+                Some(field) => {
+                    let write = FieldWrite::VarArgument(VarStore::Other);
+                    ops::field_write_range(*d, write, self.global_language(), || field)
+                }
+                None => Ok(()),
+            },
+            ir::Place::Field(base, pos) => match self.read(base, f)? {
+                Value::Record(rc) => self.decimal_field_range(&rc, *pos, *d, FieldWrite::Other, || false),
+                _ => Ok(()),
+            },
+            _ => Ok(()),
+        }
     }
 
     /// What builtin `id` answers after it left `values` in its operands `args`, before they are written back. `List.Get` and
@@ -474,7 +497,7 @@ impl Session {
         }
         let (write, field) = match place {
             ir::Place::Field(base, pos) => match self.read(base, f)? {
-                Value::Record(rc) => (FieldWrite::Get, self.written_field(&rc.borrow(), *pos)),
+                Value::Record(rc) => (FieldWrite::Other, self.written_field(&rc.borrow(), *pos)),
                 _ => return Ok(ret),
             },
             ir::Place::Local(i) => match f.bound_fields.as_deref().and_then(|b| b.get(*i)?.field(true)) {
@@ -489,7 +512,7 @@ impl Session {
             },
             _ => return Ok(ret),
         };
-        match ops::field_write_range(*d, write, || field) {
+        match ops::field_write_range(*d, write, self.global_language(), || field) {
             Err(Signal::Error(e)) if ret_used => {
                 self.set_last_error_of_builtin(*e);
                 Ok(Value::Boolean(false))

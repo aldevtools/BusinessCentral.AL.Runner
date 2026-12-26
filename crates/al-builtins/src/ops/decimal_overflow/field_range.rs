@@ -19,14 +19,10 @@ pub enum FieldWrite {
     Assign,
     /// `Rec.Field += X` and the other compound forms, with their operator.
     Compound(Arith),
-    /// `Rec.Validate(Field, X)`.
-    Validate,
-    /// `FieldRef.Value := X`.
-    FieldRefValue,
-    /// `FieldRef.Validate(X)`.
-    FieldRefValidate,
-    /// `List.Get(I, Rec.Field)` or `Dictionary.Get(K, Rec.Field)`.
-    Get,
+    /// Any other writer, always with the mark: `Rec.Validate`, `FieldRef.Value`, `FieldRef.Validate` (the pinned corpus has cells
+    /// of them, `field_validate_1e15`, `fieldref_value_1e15`, but these writers do not know the record variable they write to),
+    /// `List.Get(I, Rec.Field)`, `Dictionary.Get(K, Rec.Field)` and the variable of a `for` (no cell).
+    Other,
     /// A write inside a callee to its `var` Decimal parameter bound to the field (al-vm `var_decimal_field.rs` owns the
     /// binding).
     VarArgument(VarStore),
@@ -80,8 +76,8 @@ pub enum FieldProperty {
 pub struct WrittenField {
     pub record: FieldRecord,
     pub property: FieldProperty,
-    /// A `var` parameter the field is bound to: the caller, the callee and the record variable are ones a cell has, and the
-    /// parameter was not written before. True for every other writer.
+    /// The writing procedure and the record variable are ones a cell has. For a `var` parameter the field is bound to: so are
+    /// the caller and the callee, and the parameter was not written before.
     pub route_pinned: bool,
 }
 
@@ -91,13 +87,18 @@ const FIELD_MAX: Decimal = Decimal::from_parts(0x5d89_ffff, 0x0163_4578, 0, fals
 /// The value just past the range whose error text a cell shows, 999,999,999,999,999.995 (`field_assign_995`).
 pub(crate) const PAST_995: Decimal = Decimal::from_parts(0xa763_fffb, 0x0de0_b6b3, 0, false, 3);
 
-/// The range check of writer `write` putting `d` into a record Decimal field. `field` says which field; it is asked only
-/// for a value past the range.
-pub fn field_write_range(d: Decimal, write: FieldWrite, field: impl FnOnce() -> WrittenField) -> Result<(), Signal> {
+/// The range check of writer `write` putting `d` into a record Decimal field, for a session with the global language
+/// `language`. `field` says which field; it is asked only for a value past the range.
+pub fn field_write_range(
+    d: Decimal,
+    write: FieldWrite,
+    language: i32,
+    field: impl FnOnce() -> WrittenField,
+) -> Result<(), Signal> {
     if !past_field_range(&d) {
         return Ok(());
     }
-    out_of_range(d, write, field())
+    out_of_range(d, write, language, field())
 }
 
 /// Whether `d` is past the range of a record Decimal field, either sign.
@@ -108,10 +109,10 @@ pub fn past_field_range(d: &Decimal) -> bool {
 
 #[cold]
 #[inline(never)]
-fn out_of_range(d: Decimal, write: FieldWrite, field: WrittenField) -> Result<(), Signal> {
-    match crate::format::decimal_range_error(&d) {
+fn out_of_range(d: Decimal, write: FieldWrite, language: i32, field: WrittenField) -> Result<(), Signal> {
+    match crate::format::decimal_range_error(&d, language) {
         Some(crate::format::FormatFail::Error { message, code }) => {
-            if !pinned(write, field, d) {
+            if !crate::format::range_error_language_pinned(language) || !pinned(write, field, d) {
                 assume(Assumption::DecimalFieldWriteRange);
             }
             crate::native::raise(message, &code)
@@ -139,10 +140,7 @@ fn pinned(write: FieldWrite, field: WrittenField, d: Decimal) -> bool {
         // MaxValue_Cells, MinValue_Cells.
         FieldProperty::MaxValue100 | FieldProperty::MinValueNeg100 => {
             let sign = positive == (field.property == FieldProperty::MaxValue100);
-            return (matches!(write, W::Assign | W::Validate) || write == param)
-                && field.record == R::Normal
-                && sign
-                && !at_995;
+            return (write == W::Assign || write == param) && field.record == R::Normal && sign && !at_995;
         }
         // DecimalPlaces_PastRange_Cells, DecimalPlaces25_PastRange_Cells.
         FieldProperty::DecimalPlaces => {
@@ -170,16 +168,6 @@ fn pinned(write: FieldWrite, field: WrittenField, d: Decimal) -> bool {
         (W::Compound(Arith::Sub), false, false) => !positive,
         // `temp_plusassign_9e14`.
         (W::Compound(Arith::Add), true, false) => positive,
-        // `field_validate_1e15`, `field_validate_neg1e15`.
-        (W::Validate, false, false) => true,
-        // `field_validate_995`, and `temp_validate_1e15`.
-        (W::Validate, false, true) | (W::Validate, true, false) => positive,
-        // `fieldref_value_1e15`, `fieldref_value_neg1e15`.
-        (W::FieldRefValue, false, false) => true,
-        // `fieldref_value_995`.
-        (W::FieldRefValue, false, true) => positive,
-        // `fieldref_validate_1e15`.
-        (W::FieldRefValidate, false, false) => positive,
         // `field_varset_1e16`, `field_varset_neg1e16`.
         (W::VarArgument(VarStore::Param), false, false) => true,
         // `temp_varset_1e16`.
@@ -242,7 +230,7 @@ mod tests {
 
     #[test]
     fn the_value_is_tested_before_the_field_is_asked_for() {
-        assert!(field_write_range(d("1"), FieldWrite::Assign, || panic!("asked in range")).is_ok());
+        assert!(field_write_range(d("1"), FieldWrite::Assign, 1033, || panic!("asked in range")).is_ok());
     }
 
     #[test]
@@ -250,10 +238,7 @@ mod tests {
         let every = [
             FieldWrite::Assign,
             FieldWrite::Compound(Arith::Div),
-            FieldWrite::Validate,
-            FieldWrite::FieldRefValue,
-            FieldWrite::FieldRefValidate,
-            FieldWrite::Get,
+            FieldWrite::Other,
             FieldWrite::VarArgument(VarStore::Other),
         ];
         for write in every {
@@ -263,10 +248,18 @@ mod tests {
                 ("999999999999999.991", "is: 999,999,999,999,999.991."),
                 ("-999999999999999.995", "is: -999,999,999,999,999.995."),
             ] {
-                let text = range_text(field_write_range(d(v), write, || PLAIN)).expect("raises");
+                let text = range_text(field_write_range(d(v), write, 1033, || PLAIN)).expect("raises");
                 assert!(text.contains(shown), "{write:?} {v}: {text}");
             }
         }
+    }
+
+    #[test]
+    fn the_text_is_german_under_1031() {
+        let r = field_write_range(d("-1e16"), FieldWrite::Assign, 1031, || PLAIN);
+        let text = range_text(r).expect("raises");
+        assert!(text.starts_with("Der Wert des Decimal-Parameters  liegt"), "{text}");
+        assert!(text.contains("ist: -10,000,000,000,000,000. Der"), "{text}");
     }
 
     #[test]
@@ -297,8 +290,7 @@ mod tests {
             (add, PLAIN, "1e16", true),
             (add, PLAIN, "-1e16", false),
             (FieldWrite::Compound(Arith::Mul), temp, "1e16", false),
-            (FieldWrite::FieldRefValidate, PLAIN, "-1e15", false),
-            (FieldWrite::Get, PLAIN, "1e16", false),
+            (FieldWrite::Other, PLAIN, "1e16", false),
             // The record and the route.
             (param, table, "-1e16", true),
             (add, table, "1e16", false),
@@ -306,7 +298,7 @@ mod tests {
             // The property.
             (param, with(FieldProperty::Caption), "1e16", true),
             (FieldWrite::Assign, with(FieldProperty::Caption), "1e16", false),
-            (FieldWrite::Validate, with(FieldProperty::MinValueNeg100), "-1e16", true),
+            (FieldWrite::Assign, with(FieldProperty::MinValueNeg100), "-1e16", true),
             (param, with(FieldProperty::MinValueNeg100), "1e16", false),
             (param, with(FieldProperty::DecimalPlaces), "-1e16", true),
             (param, with(FieldProperty::Other), "1e16", false),

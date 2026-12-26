@@ -589,7 +589,7 @@ pub fn format_value(v: &Value, length: i32, standard: i32, ctx: &dyn FormatCtx) 
         // Under GlobalLanguage 1031 a standard format a Decimal does not have raises the German text
         // (corpus:"LT P175 Prec Std De"/P175_PrecStd_Pos, `Die Standardformatnummer 5 ist für den Typ 'Decimal'
         // nicht vorhanden.`).
-        Value::Decimal(d) => format_decimal(d, standard).map_err(|f| match f {
+        Value::Decimal(d) => format_decimal(d, standard, ctx.language()).map_err(|f| match f {
             FormatFail::Error { code, .. } if code == "InvalidStandardFormat" && ctx.language() == 1031 => {
                 FormatFail::Error {
                     message: format!("Die Standardformatnummer {standard} ist für den Typ 'Decimal' nicht vorhanden."),
@@ -999,8 +999,9 @@ pub(crate) fn pad(s: String, length: i32) -> String {
 /// The error of a Decimal outside +-999,999,999,999,999.99 (corpus:"LT SyT Format Basic"/Format_Decimal `af191`, `af193`;
 /// a Duration converted into a Decimal: corpus:"LT P85 Duration Convert"/Duration_To_Integer_BeyondRange `af126`).
 /// Below 1,000,000,000,000,000 a cell shows the text of +-999,999,999,999,999.995 (corpus:"LT DOX Overflow Tests"/FieldRange_995a);
-/// the callers mark the rest ([`below_first_pinned`]).
-pub(crate) fn decimal_range_error(d: &rust_decimal::Decimal) -> Option<FormatFail> {
+/// the callers mark the rest ([`below_first_pinned`]). Every cell has the global language 1033: under 1031 the text is German, and
+/// under any other `language` main's English text stays, which the callers mark ([`range_error_language_pinned`]).
+pub(crate) fn decimal_range_error(d: &rust_decimal::Decimal, language: i32) -> Option<FormatFail> {
     let limit = rust_decimal::Decimal::new(99_999_999_999_999_999, 2);
     if d.abs() <= limit {
         return None;
@@ -1019,7 +1020,7 @@ pub(crate) fn decimal_range_error(d: &rust_decimal::Decimal) -> Option<FormatFai
             "the range error of the Decimal {d}, inside the range when kept to 18 digits (not pinned)"
         )));
     }
-    Some(range_error_text(kept))
+    Some(range_error_text(kept, language))
 }
 
 /// Whether `d` is past the range of a Decimal ([`decimal_range_error`]) but below 1,000,000,000,000,000, where the pinned
@@ -1028,8 +1029,14 @@ pub(crate) fn below_first_pinned(d: &rust_decimal::Decimal) -> bool {
     d.abs() < rust_decimal::Decimal::from(1_000_000_000_000_000_i64)
 }
 
-/// The range error text of `kept`, a Decimal of 18 significant digits or fewer, normalized.
-fn range_error_text(kept: rust_decimal::Decimal) -> FormatFail {
+/// Whether the pinned corpus shows the range error's text under the global language `language`: 1033 only.
+pub(crate) fn range_error_language_pinned(language: i32) -> bool {
+    language == 1033
+}
+
+/// The range error text of `kept`, a Decimal of 18 significant digits or fewer, normalized; the German text (1031) is
+/// assumption `decimal-field-write-range`.
+fn range_error_text(kept: rust_decimal::Decimal, language: i32) -> FormatFail {
     let kept = kept.to_string();
     let (sign, unsigned) = kept.strip_prefix('-').map_or(("", kept.as_str()), |r| ("-", r));
     let (digits, decimals) = unsigned.split_once('.').map_or((unsigned, ""), |(i, f)| (i, f));
@@ -1045,9 +1052,15 @@ fn range_error_text(kept: rust_decimal::Decimal) -> FormatFail {
         shown.push_str(decimals);
     }
     FormatFail::Error {
-        message: format!(
-            "The value of Decimal parameter  is outside of the permitted range. The current value is: {sign}{shown}. The permitted range is: from -999,999,999,999,999.99 to 999,999,999,999,999.99."
-        ),
+        message: if language == 1031 {
+            format!(
+                "Der Wert des Decimal-Parameters  liegt außerhalb des zulässigen Bereichs. Der aktuelle Wert ist: {sign}{shown}. Der zulässige Bereich ist: -999,999,999,999,999.99 bis 999,999,999,999,999.99."
+            )
+        } else {
+            format!(
+                "The value of Decimal parameter  is outside of the permitted range. The current value is: {sign}{shown}. The permitted range is: from -999,999,999,999,999.99 to 999,999,999,999,999.99."
+            )
+        },
         code: "OutsidePermittedRange".into(),
     }
 }
@@ -1055,10 +1068,11 @@ fn range_error_text(kept: rust_decimal::Decimal) -> FormatFail {
 /// Format 0 groups thousands (`1,234,567.891`); formats 1, 2 and 9 do not
 /// (corpus:"Probe Format Eval Text"/Format_Decimal_StandardFormats). Trailing zeros of the
 /// decimals are not printed. The other numbers are not pinned.
-fn format_decimal(d: &rust_decimal::Decimal, standard: i32) -> Result<String, FormatFail> {
-    if let Some(e) = decimal_range_error(d) {
+fn format_decimal(d: &rust_decimal::Decimal, standard: i32, language: i32) -> Result<String, FormatFail> {
+    if let Some(e) = decimal_range_error(d, language) {
         // `Format(D, 0, 9)` of 999,999,999,999,999.995: corpus:"LT DOX Overflow Tests"/FieldRange_995a `format_995`.
-        if below_first_pinned(d) && !(standard == 9 && *d == crate::ops::PAST_995) {
+        let value_pinned = !below_first_pinned(d) || (standard == 9 && *d == crate::ops::PAST_995);
+        if !value_pinned || !range_error_language_pinned(language) {
             crate::assumptions::assume(crate::assumptions::Assumption::DecimalFieldWriteRange);
         }
         return Err(e);

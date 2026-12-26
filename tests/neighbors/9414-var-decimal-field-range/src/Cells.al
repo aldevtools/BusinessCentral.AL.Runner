@@ -27,13 +27,34 @@ table 50100 "FW Row"
         }
         field(15; Total; Decimal) { FieldClass = FlowField; CalcFormula = sum("FW Row".Amount); }
         field(16; Flt; Decimal) { FieldClass = FlowFilter; }
+        field(17; Echo; Integer)
+        {
+            trigger OnValidate()
+            begin
+                Amount := Next;
+            end;
+        }
     }
 
     keys { key(PK; Id) { Clustered = true; } }
 
+    var
+        Next: Decimal;
+
     procedure SetTo(var X: Decimal; V: Decimal)
     begin
         X := V;
+    end;
+
+    procedure AssignOwn(V: Decimal)
+    begin
+        Amount := V;
+    end;
+
+    procedure AssignInTrigger(V: Decimal)
+    begin
+        Next := V;
+        Validate(Echo, 1);
     end;
 
     procedure OwnField(V: Decimal)
@@ -290,6 +311,7 @@ codeunit 50104 "FW Probe"
         Row.Amount := 1;
         ClearLastError();
         Ok := TryRow(Name, V, Row);
+        GlobalLanguage(1033);
         exit(Outcome(Ok, Row.Amount));
     end;
 
@@ -316,6 +338,10 @@ codeunit 50104 "FW Probe"
         Behind := '. The permitted range is: from -999,999,999,999,999.99 to 999,999,999,999,999.99.';
         if (GetLastErrorCode() = 'OutsidePermittedRange') and T.StartsWith(Before) and T.EndsWith(Behind) then
             exit('raises ' + CopyStr(T, StrLen(Before) + 1, StrLen(T) - StrLen(Before) - StrLen(Behind)) + ', ' + Show(After));
+        Before := 'Der Wert des Decimal-Parameters  liegt außerhalb des zulässigen Bereichs. Der aktuelle Wert ist: ';
+        Behind := '. Der zulässige Bereich ist: -999,999,999,999,999.99 bis 999,999,999,999,999.99.';
+        if (GetLastErrorCode() = 'OutsidePermittedRange') and T.StartsWith(Before) and T.EndsWith(Behind) then
+            exit('raises in German ' + CopyStr(T, StrLen(Before) + 1, StrLen(T) - StrLen(Before) - StrLen(Behind)) + ', ' + Show(After));
         exit('E: ' + T + ' [' + GetLastErrorCode() + '], ' + Show(After));
     end;
 
@@ -339,6 +365,17 @@ codeunit 50104 "FW Probe"
                 Route(Name, V, Row);
             'text':
                 Texts(Name, V, Row);
+            'holder':
+                Holders(Name, V, Row);
+            'loop':
+                Loops(Name, V, Row);
+            'biginteger':
+                BigIntegers(Name, V, Row);
+            'language':
+                begin
+                    GlobalLanguage(1031);
+                    Languages(Name, V, Row);
+                end;
         end;
     end;
 
@@ -369,6 +406,11 @@ codeunit 50104 "FW Probe"
                 Row.Amount := Row.Amount - (-V);
             'direct validate':
                 Row.Validate(Amount, V);
+            'direct validate variant':
+                begin
+                    A := V;
+                    Row.Validate(Amount, A);
+                end;
             'direct fieldref value':
                 begin
                     RR.GetTable(Row);
@@ -466,7 +508,7 @@ codeunit 50104 "FW Probe"
             'var foreach':
                 foreach X in L do;
             'var for':
-                for X := V to V do;
+                for X := Round(V, 1) to Round(V, 1) do;
             'var in range then past':
                 begin
                     X := 5;
@@ -673,6 +715,158 @@ codeunit 50104 "FW Probe"
         end;
     end;
 
+    local procedure Holders(Name: Text; V: Decimal; var Row: Record "FW Row")
+    var
+        Rows: array[2] of Record "FW Row";
+    begin
+        Rows[2].Amount := 1;
+        case Name of
+            'holder table procedure':
+                Row.AssignOwn(V);
+            'holder table trigger':
+                Row.AssignInTrigger(V);
+            'holder by value assign',
+            'holder by value plus',
+            'holder by value validate',
+            'holder by value fieldref':
+                if not TryByValue(Name, V, Row) then
+                    Row.Amount := LastErrorMark();
+            else
+                if not TryElement(Name, V, Rows) then
+                    Row.Amount := 10 * Rows[2].Amount + LastErrorMark();
+        end;
+    end;
+
+    [TryFunction]
+    local procedure TryElement(Name: Text; V: Decimal; var Rows: array[2] of Record "FW Row")
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+    begin
+        case Name of
+            'holder element assign':
+                Rows[2].Amount := V;
+            'holder element plus':
+                Rows[2].Amount += V;
+            'holder element validate':
+                Rows[2].Validate(Amount, V);
+            'holder element fieldref':
+                begin
+                    RR.GetTable(Rows[2]);
+                    FR := RR.Field(2);
+                    FR.Value := V;
+                    RR.SetTable(Rows[2]);
+                end;
+        end;
+    end;
+
+    [TryFunction]
+    local procedure TryByValue(Name: Text; V: Decimal; Row: Record "FW Row")
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+    begin
+        case Name of
+            'holder by value assign':
+                Row.Amount := V;
+            'holder by value plus':
+                Row.Amount += V;
+            'holder by value validate':
+                Row.Validate(Amount, V);
+            'holder by value fieldref':
+                begin
+                    RR.GetTable(Row);
+                    FR := RR.Field(2);
+                    FR.Value := V;
+                end;
+        end;
+    end;
+
+    local procedure Loops(Name: Text; V: Decimal; var Row: Record "FW Row")
+    begin
+        case Name of
+            'loop for field':
+                for Row.Amount := Round(V, 1) to Round(V, 1) do;
+            'loop for field step':
+                for Row.Amount := 999999999999998.0 to 1000000000000001.0 do;
+            'loop for field downto':
+                for Row.Amount := -999999999999998.0 downto -1000000000000001.0 do;
+            'loop for var step':
+                ForUp(Row.Amount);
+            'loop for var downto':
+                ForDown(Row.Amount);
+        end;
+    end;
+
+    local procedure ForUp(var X: Decimal)
+    begin
+        for X := 999999999999998.0 to 1000000000000001.0 do;
+    end;
+
+    local procedure ForDown(var X: Decimal)
+    begin
+        for X := -999999999999998.0 downto -1000000000000001.0 do;
+    end;
+
+    // The value is 10,000,000,000,000,000 with the sign of V.
+    local procedure BigIntegers(Name: Text; V: Decimal; var Row: Record "FW Row")
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+        B: BigInteger;
+    begin
+        B := 10000000000000000L;
+        if V < 0 then
+            B := -B;
+        case Name of
+            'biginteger assign':
+                Row.Amount := B;
+            'biginteger plus':
+                Row.Amount += B;
+            'biginteger validate':
+                Row.Validate(Amount, B);
+            'biginteger fieldref value':
+                begin
+                    RR.GetTable(Row);
+                    FR := RR.Field(2);
+                    FR.Value := B;
+                    RR.SetTable(Row);
+                end;
+            'biginteger fieldref validate':
+                begin
+                    RR.GetTable(Row);
+                    FR := RR.Field(2);
+                    FR.Validate(B);
+                    RR.SetTable(Row);
+                end;
+            'biginteger var':
+                Host.SetTo(Row.Amount, B);
+        end;
+    end;
+
+    // With the global language 1031 (German) at the write.
+    local procedure Languages(Name: Text; V: Decimal; var Row: Record "FW Row")
+    var
+        L: List of [Decimal];
+        T: Text;
+    begin
+        L.Add(V);
+        case Name of
+            'language assign':
+                Row.Amount := V;
+            'language plus':
+                Row.Amount += V;
+            'language validate':
+                Row.Validate(Amount, V);
+            'language var':
+                Host.SetTo(Row.Amount, V);
+            'language list get':
+                L.Get(1, Row.Amount);
+            'language format':
+                T := Format(V);
+        end;
+    end;
+
     local procedure Texts(Name: Text; V: Decimal; var Row: Record "FW Row")
     var
         D: Decimal;
@@ -778,6 +972,12 @@ codeunit 50105 "FW Tests"
     procedure DirectValidate()
     begin
         Check(Probe.Cell('direct validate'), 'raises 10,000,000,000,000,000, 1 | raises -10,000,000,000,000,000, 1 | raises 999,999,999,999,999.991, 1 | raises -999,999,999,999,999.995, 1 | 999999999999999.99 | ');
+    end;
+
+    [Test]
+    procedure DirectValidateVariant()
+    begin
+        Check(Probe.Cell('direct validate variant'), 'raises 10,000,000,000,000,000, 1 | raises -10,000,000,000,000,000, 1 | raises 999,999,999,999,999.991, 1 | raises -999,999,999,999,999.995, 1 | 999999999999999.99 | ');
     end;
 
     [Test]
@@ -928,6 +1128,12 @@ codeunit 50105 "FW Tests"
     procedure VarForeach()
     begin
         Check(Probe.Cell('var foreach'), 'raises 10,000,000,000,000,000, 1 | raises -10,000,000,000,000,000, 1 | raises 999,999,999,999,999.991, 1 | raises -999,999,999,999,999.995, 1 | 999999999999999.99 | ');
+    end;
+
+    [Test]
+    procedure VarFor()
+    begin
+        Check(Probe.Cell('var for'), 'raises 10,000,000,000,000,000, 1 | raises -10,000,000,000,000,000, 1 | raises 1,000,000,000,000,000, 1 | raises -1,000,000,000,000,000, 1 | raises 1,000,000,000,000,000, 1 | ');
     end;
 
     [Test]
@@ -1333,6 +1539,168 @@ codeunit 50105 "FW Tests"
     end;
 
     [Test]
+    procedure HolderTableProcedure()
+    begin
+        Check(Probe.Cell('holder table procedure'), 'raises 10,000,000,000,000,000, 1 | raises -10,000,000,000,000,000, 1 | raises 999,999,999,999,999.991, 1 | raises -999,999,999,999,999.995, 1 | 999999999999999.99 | ');
+    end;
+
+    [Test]
+    procedure HolderTableTrigger()
+    begin
+        Check(Probe.Cell('holder table trigger'), 'raises 10,000,000,000,000,000, 1 | raises -10,000,000,000,000,000, 1 | raises 999,999,999,999,999.991, 1 | raises -999,999,999,999,999.995, 1 | 999999999999999.99 | ');
+    end;
+
+    [Test]
+    procedure HolderByValueFieldref()
+    begin
+        Check(Probe.Cell('holder by value fieldref'), '7 | 7 | 7 | 7 | 1 | ');
+    end;
+
+    [Test]
+    procedure HolderElementAssign()
+    begin
+        Check(Probe.Cell('holder element assign'), '17 | 17 | 17 | 17 | 1 | ');
+    end;
+
+    [Test]
+    procedure HolderElementPlus()
+    begin
+        Check(Probe.Cell('holder element plus'), '17 | 17 | 17 | 1 | 17 | ');
+    end;
+
+    [Test]
+    procedure HolderElementValidate()
+    begin
+        Check(Probe.Cell('holder element validate'), '17 | 17 | 17 | 17 | 1 | ');
+    end;
+
+    [Test]
+    procedure HolderElementFieldref()
+    begin
+        Check(Probe.Cell('holder element fieldref'), '17 | 17 | 17 | 17 | 1 | ');
+    end;
+
+    [Test]
+    procedure HolderByValueAssign()
+    begin
+        Check(Probe.Cell('holder by value assign'), '7 | 7 | 7 | 7 | 1 | ');
+    end;
+
+    [Test]
+    procedure HolderByValuePlus()
+    begin
+        Check(Probe.Cell('holder by value plus'), '7 | 7 | 7 | 1 | 7 | ');
+    end;
+
+    [Test]
+    procedure HolderByValueValidate()
+    begin
+        Check(Probe.Cell('holder by value validate'), '7 | 7 | 7 | 7 | 1 | ');
+    end;
+
+    [Test]
+    procedure LoopForField()
+    begin
+        Check(Probe.Cell('loop for field'), 'raises 10,000,000,000,000,000, 1 | raises -10,000,000,000,000,000, 1 | raises 1,000,000,000,000,000, 1 | raises -1,000,000,000,000,000, 1 | raises 1,000,000,000,000,000, 1 | ');
+    end;
+
+    [Test]
+    procedure LoopForFieldStep()
+    begin
+        Check(Probe.Cell('loop for field step'), 'raises 1,000,000,000,000,000, 999999999999999 | raises 1,000,000,000,000,000, 999999999999999 | raises 1,000,000,000,000,000, 999999999999999 | raises 1,000,000,000,000,000, 999999999999999 | raises 1,000,000,000,000,000, 999999999999999 | ');
+    end;
+
+    [Test]
+    procedure LoopForFieldDownto()
+    begin
+        Check(Probe.Cell('loop for field downto'), 'raises -1,000,000,000,000,000, -999999999999999 | raises -1,000,000,000,000,000, -999999999999999 | raises -1,000,000,000,000,000, -999999999999999 | raises -1,000,000,000,000,000, -999999999999999 | raises -1,000,000,000,000,000, -999999999999999 | ');
+    end;
+
+    [Test]
+    procedure LoopForVarStep()
+    begin
+        Check(Probe.Cell('loop for var step'), 'raises 1,000,000,000,000,000, 999999999999999 | raises 1,000,000,000,000,000, 999999999999999 | raises 1,000,000,000,000,000, 999999999999999 | raises 1,000,000,000,000,000, 999999999999999 | raises 1,000,000,000,000,000, 999999999999999 | ');
+    end;
+
+    [Test]
+    procedure LoopForVarDownto()
+    begin
+        Check(Probe.Cell('loop for var downto'), 'raises -1,000,000,000,000,000, -999999999999999 | raises -1,000,000,000,000,000, -999999999999999 | raises -1,000,000,000,000,000, -999999999999999 | raises -1,000,000,000,000,000, -999999999999999 | raises -1,000,000,000,000,000, -999999999999999 | ');
+    end;
+
+    [Test]
+    procedure BigintegerAssign()
+    begin
+        Check(Probe.Cell('biginteger assign'), 'raises 10,000,000,000,000,000, 1 | raises -10,000,000,000,000,000, 1 | raises 10,000,000,000,000,000, 1 | raises -10,000,000,000,000,000, 1 | raises 10,000,000,000,000,000, 1 | ');
+    end;
+
+    [Test]
+    procedure BigintegerPlus()
+    begin
+        Check(Probe.Cell('biginteger plus'), 'raises 10,000,000,000,000,001, 1 | raises -9,999,999,999,999,999, 1 | raises 10,000,000,000,000,001, 1 | raises -9,999,999,999,999,999, 1 | raises 10,000,000,000,000,001, 1 | ');
+    end;
+
+    [Test]
+    procedure BigintegerValidate()
+    begin
+        Check(Probe.Cell('biginteger validate'), 'raises 10,000,000,000,000,000, 1 | raises -10,000,000,000,000,000, 1 | raises 10,000,000,000,000,000, 1 | raises -10,000,000,000,000,000, 1 | raises 10,000,000,000,000,000, 1 | ');
+    end;
+
+    [Test]
+    procedure BigintegerFieldrefValue()
+    begin
+        Check(Probe.Cell('biginteger fieldref value'), 'raises 10,000,000,000,000,000, 1 | raises -10,000,000,000,000,000, 1 | raises 10,000,000,000,000,000, 1 | raises -10,000,000,000,000,000, 1 | raises 10,000,000,000,000,000, 1 | ');
+    end;
+
+    [Test]
+    procedure BigintegerFieldrefValidate()
+    begin
+        Check(Probe.Cell('biginteger fieldref validate'), 'raises 10,000,000,000,000,000, 1 | raises -10,000,000,000,000,000, 1 | raises 10,000,000,000,000,000, 1 | raises -10,000,000,000,000,000, 1 | raises 10,000,000,000,000,000, 1 | ');
+    end;
+
+    [Test]
+    procedure BigintegerVar()
+    begin
+        Check(Probe.Cell('biginteger var'), 'raises 10,000,000,000,000,000, 1 | raises -10,000,000,000,000,000, 1 | raises 10,000,000,000,000,000, 1 | raises -10,000,000,000,000,000, 1 | raises 10,000,000,000,000,000, 1 | ');
+    end;
+
+    [Test]
+    procedure LanguageAssign()
+    begin
+        Check(Probe.Cell('language assign'), 'raises in German 10,000,000,000,000,000, 1 | raises in German -10,000,000,000,000,000, 1 | raises in German 999,999,999,999,999.991, 1 | raises in German -999,999,999,999,999.995, 1 | 999999999999999.99 | ');
+    end;
+
+    [Test]
+    procedure LanguagePlus()
+    begin
+        Check(Probe.Cell('language plus'), 'raises in German 10,000,000,000,000,001, 1 | raises in German -9,999,999,999,999,999, 1 | raises in German 1,000,000,000,000,000.99, 1 | -999999999999998.995 | raises in German 1,000,000,000,000,000.99, 1 | ');
+    end;
+
+    [Test]
+    procedure LanguageValidate()
+    begin
+        Check(Probe.Cell('language validate'), 'raises in German 10,000,000,000,000,000, 1 | raises in German -10,000,000,000,000,000, 1 | raises in German 999,999,999,999,999.991, 1 | raises in German -999,999,999,999,999.995, 1 | 999999999999999.99 | ');
+    end;
+
+    [Test]
+    procedure LanguageVar()
+    begin
+        Check(Probe.Cell('language var'), 'raises in German 10,000,000,000,000,000, 1 | raises in German -10,000,000,000,000,000, 1 | raises in German 999,999,999,999,999.991, 1 | raises in German -999,999,999,999,999.995, 1 | 999999999999999.99 | ');
+    end;
+
+    [Test]
+    procedure LanguageListGet()
+    begin
+        Check(Probe.Cell('language list get'), 'raises in German 10,000,000,000,000,000, 1 | raises in German -10,000,000,000,000,000, 1 | raises in German 999,999,999,999,999.991, 1 | raises in German -999,999,999,999,999.995, 1 | 999999999999999.99 | ');
+    end;
+
+    [Test]
+    procedure LanguageFormat()
+    begin
+        Check(Probe.Cell('language format'), 'raises in German 10,000,000,000,000,000, 1 | raises in German -10,000,000,000,000,000, 1 | raises in German 999,999,999,999,999.991, 1 | raises in German -999,999,999,999,999.995, 1 | 1 | ');
+    end;
+
+    [Test]
     procedure TextFormat()
     begin
         Check(Probe.Cell('text format'), 'raises 10,000,000,000,000,000, 1 | raises -10,000,000,000,000,000, 1 | raises 999,999,999,999,999.991, 1 | raises -999,999,999,999,999.995, 1 | 1 | ');
@@ -1432,21 +1800,5 @@ codeunit 50105 "FW Tests"
     procedure TempRouteIntegrationEvent()
     begin
         Check(Probe.TempCell('route integration event'), 'raises 10,000,000,000,000,000, 1 | raises -10,000,000,000,000,000, 1 | raises 999,999,999,999,999.991, 1 | raises -999,999,999,999,999.995, 1 | 999999999999999.99 | ');
-    end;
-
-    local procedure ForFrom(var X: Decimal; V: Decimal)
-    begin
-        for X := V to V do;
-    end;
-
-    [Test]
-    procedure VarFor_StartPastTheRange()
-    var
-        Row: Record "FW Row";
-    begin
-        Row.Amount := 1;
-        asserterror ForFrom(Row.Amount, 10000000000000000.0);
-        if (GetLastErrorCode() <> 'OutsidePermittedRange') or (Row.Amount <> 1) then
-            Error('%1', Row.Amount);
     end;
 }

@@ -223,7 +223,7 @@ pub(super) fn decimal_from_text(t: &str) -> Result<Value, Signal> {
     match text_number::decimal_text(t) {
         TextNumber::Number(value) => {
             // Beyond the Decimal range: the range error (corpus:"LT JsT Value Getters" Y65_DecimalShapedText_AsDecimal_2, writer Y65).
-            match crate::format::decimal_range_error(&value) {
+            match crate::format::decimal_range_error(&value, 1033) {
                 Some(_) if crate::format::below_first_pinned(&value) => unsupported(format!(
                     "reading Text '{t}' as Decimal, past the range and below 1,000,000,000,000,000 (not pinned)"
                 )),

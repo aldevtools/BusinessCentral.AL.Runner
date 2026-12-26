@@ -1800,9 +1800,10 @@ impl Session {
     fn write_record_field(
         &mut self,
         rc: &Rc<RefCell<al_builtins::value::RecordState>>,
-        pos: usize,
+        (base, pos): (&ir::Place, usize),
         v: Value,
         how: Store,
+        f: &Frame,
     ) -> Result<(), Signal> {
         let assign = how.assigns();
         self.buffer_connection_check(rc)?;
@@ -1820,7 +1821,7 @@ impl Session {
                 _ => None,
             };
             if let Some(write) = write {
-                self.decimal_field_range(rc, pos, *d, write)?;
+                self.decimal_field_range(rc, pos, *d, write, || self.pinned_holder(base, f))?;
             }
         }
         let mut r = rc.borrow_mut();
@@ -1859,7 +1860,7 @@ impl Session {
     }
 
     /// `value`, a Validate's new value of field `pos` of `rec`, after the range check (`ops::field_write_range`): an AL
-    /// `Validate` and `FieldRef.Validate` are the measured sites; every other site keeps main's store.
+    /// `Validate`, also with a Variant, and `FieldRef.Validate`; every other site keeps main's store.
     pub(crate) fn range_checked(
         &self,
         site: Option<&crate::records::ValidateSite>,
@@ -1867,26 +1868,32 @@ impl Session {
         pos: usize,
         value: Value,
     ) -> Result<Value, Signal> {
-        let write = match site {
-            Some(crate::records::ValidateSite::AlRecordValidate) => ops::FieldWrite::Validate,
-            Some(crate::records::ValidateSite::FieldRef) => ops::FieldWrite::FieldRefValidate,
-            _ => return Ok(value),
-        };
-        if let Value::Decimal(d) = &value {
-            self.decimal_field_range(rec, pos, *d, write)?;
+        use crate::records::ValidateSite as Site;
+        if let Value::Decimal(d) = &value
+            && matches!(
+                site,
+                Some(Site::AlRecordValidate | Site::AlRecordValidateVariant | Site::FieldRef)
+            )
+        {
+            self.decimal_field_range(rec, pos, *d, ops::FieldWrite::Other, || false)?;
         }
         Ok(value)
     }
 
-    /// The range check of `write` putting `d` into field `pos` of `rec` (`ops::field_write_range`).
+    /// The range check of `write` putting `d` into field `pos` of `rec` (`ops::field_write_range`); `route_pinned` as in
+    /// `ops::WrittenField`.
     pub(crate) fn decimal_field_range(
         &self,
         rec: &Rc<RefCell<al_builtins::value::RecordState>>,
         pos: usize,
         d: rust_decimal::Decimal,
         write: ops::FieldWrite,
+        route_pinned: impl FnOnce() -> bool,
     ) -> Result<(), Signal> {
-        ops::field_write_range(d, write, || self.written_field(&rec.borrow(), pos))
+        ops::field_write_range(d, write, self.global_language(), || ops::WrittenField {
+            route_pinned: route_pinned(),
+            ..self.written_field(&rec.borrow(), pos)
+        })
     }
 
     pub(crate) fn write(&mut self, p: &ir::Place, v: Value, f: &mut Frame) -> Result<(), Signal> {
@@ -2079,7 +2086,7 @@ impl Session {
                 ops::convert(v, &ty)?
             };
             return match self.read(base, f)? {
-                Value::Record(rc) => self.write_record_field(&rc, *pos, v, how),
+                Value::Record(rc) => self.write_record_field(&rc, (base, *pos), v, how, f),
                 other => Err(Signal::unsupported(format!("field of {}", other.describe()))),
             };
         }

@@ -1335,7 +1335,6 @@ impl<'a> Compiler<'a> {
                     cap_loop: lid,
                 });
                 let site = (self.chunk.fors.len() - 1) as u32;
-                self.for_start_range(var, fr)?;
                 self.emit(Op::ForStart { s: site });
                 self.note_param_write(var)?;
                 let tr = self.expr_any(to)?;
@@ -1610,18 +1609,6 @@ impl<'a> Compiler<'a> {
                 self.emit(Op::StoreLocal { i, a, p: pi });
             }
             _ => self.store_place(p, e, single)?,
-        }
-        Ok(())
-    }
-
-    /// The range check of a `for` start value (register `r`) whose variable is a `var` Decimal parameter.
-    fn for_start_range(&mut self, var: &ir::Place, r: u16) -> R<()> {
-        if let ir::Place::Local(v) = var
-            && self.var_decimal_param(*v)
-        {
-            let i = u16::try_from(*v).map_err(|_| ())?;
-            let store = Some(al_builtins::ops::VarStore::Other);
-            self.aux(AuxSite::VarParam { i, store }, r, r);
         }
         Ok(())
     }
