@@ -174,6 +174,9 @@ pub(crate) struct RaiseArgs {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Evidence {
     Pinned(Cells),
+    /// The view of these cells for a routine, a ReadIsolation level or a virtual table that corpus PR 2875 measures and the
+    /// corpus does not pin yet (assumption `by-value-table-routine-shapes`).
+    Beside(Cells),
     Assumed(Assumption),
 }
 
@@ -196,14 +199,31 @@ impl Evidence {
     fn assumption(self) -> Option<Assumption> {
         match self {
             Evidence::Pinned(_) => None,
+            Evidence::Beside(_) => Some(Assumption::ByValueTableRoutineShapes),
             Evidence::Assumed(a) => Some(a),
+        }
+    }
+
+    /// The evidence of `cells` for a call `beside` them or not.
+    fn of(cells: Cells, beside: bool) -> Evidence {
+        match beside {
+            true => Evidence::Beside(cells),
+            false => Evidence::Pinned(cells),
+        }
+    }
+
+    /// The cells whose view the copy gets.
+    fn cells(self) -> Option<Cells> {
+        match self {
+            Evidence::Pinned(c) | Evidence::Beside(c) => Some(c),
+            Evidence::Assumed(_) => None,
         }
     }
 
     /// The assumption for the parameter at position `index`: the pinned cells of a table's or table extension's procedure
     /// hand the record as the first parameter only (corpus PR 2875 measures the later ones).
     fn later_parameter(self, index: usize) -> Option<Assumption> {
-        (index > 0 && matches!(self, Evidence::Pinned(Cells::OtherTable | Cells::OwnTable)))
+        (index > 0 && matches!(self.cells(), Some(Cells::OtherTable | Cells::OwnTable)))
             .then_some(Assumption::ByValueTableLaterParameter)
     }
 }
@@ -703,6 +723,16 @@ pub(crate) fn primary_view(st: &mut RecordState) {
     st.filter_group = 0;
 }
 
+/// The virtual table Integer (corpus PR 2875, ByValueTableProc_VirtualTable_Filter).
+const INTEGER_TABLE: u32 = 2_000_000_026;
+
+/// Whether every attribute of `r` is one of `measured`.
+fn only_attributes(r: &ir::Routine, measured: &[&str]) -> bool {
+    r.attributes
+        .iter()
+        .all(|a| measured.iter().any(|m| a.name.eq_ignore_ascii_case(m)))
+}
+
 /// How the page code of a cell of corpus:"REC BVPage Tests" reaches the hand-off ([`PageCell`]).
 #[derive(Clone, Copy)]
 enum PageCaller {
@@ -1146,7 +1176,7 @@ impl Session {
     /// - Pinned by corpus:"BVO By Value Local Copy Tests" and corpus:"BVF View Facts Tests" (al-runner issue 8596): a procedure
     ///   of the parameter's own table, or of a table extension of it, called without a receiver from a procedure of the same
     ///   object with a plain local record as the argument ([`Session::by_value_arg_origins`]), neither routine with an
-    ///   attribute ([`Session::hand_on_routines_plain`]), with the view facts [`Session::own_table_view_measured`] names; the
+    ///   attribute ([`Session::hand_on_routines_plain`]; [`Session::own_table_routines_measured`]: an assumption), with the view facts [`Session::own_table_view_measured`] names; the
     ///   copy gets the default view. Rec, xRec, a global or a parameter as the argument, a call on another record, from a
     ///   trigger or from another object are not measured.
     /// - Pinned by corpus:"REC BVPage Tests" (al-runner issue 8596): a page's own `Rec` to a local procedure of the page
@@ -1175,11 +1205,11 @@ impl Session {
             (Dispatch::Direct, ObjKind::Table | ObjKind::TableExtension)
                 if own_table
                     && call.origin(index) == ArgOrigin::OwnLocal
-                    && self.hand_on_routines_plain(call)
+                    && self.own_table_routines_measured(call)
                     && self.application_table(*param_table as usize)
                     && self.own_table_view_measured(source) =>
             {
-                Some(Evidence::Pinned(Cells::OwnTable))
+                Some(Evidence::of(Cells::OwnTable, !self.hand_on_routines_plain(call)))
             }
             (Dispatch::Direct, ObjKind::Table) if own_rec.is_some() => {
                 own_rec.map(|o| Evidence::Assumed(o.assumption()))
@@ -1197,20 +1227,20 @@ impl Session {
             (Dispatch::Direct, ObjKind::Report) => matches!(caller, Some((o, kind))
                 if o == call.callee || matches!(kind, ObjKind::Codeunit | ObjKind::Page))
             .then_some(Evidence::Assumed(Assumption::ByValueReportProcedure)),
-            (Dispatch::Direct, ObjKind::Table) if *param_table as usize != call.callee => self
-                .other_table_procedure(call, &source.borrow())
-                .then_some(Evidence::Pinned(Cells::OtherTable)),
+            (Dispatch::Direct, ObjKind::Table) if *param_table as usize != call.callee => {
+                self.other_table_procedure(call, &source.borrow())
+            }
             (Dispatch::Direct, ObjKind::Table) if call.rec_is(callee.rec_slot, source) => {
                 if from_codeunit {
                     Some(Evidence::Pinned(Cells::AnyRecord))
                 } else {
                     self.page_rec_row_proc(source, index, call)
-                        .then_some(Evidence::Pinned(Cells::PageCode))
+                        .then(|| Evidence::of(Cells::PageCode, !self.hand_on_routines_plain(call)))
                 }
             }
             (Dispatch::Direct, ObjKind::Page) => (self.page_rec_own_procedure(call, source, index)
                 || self.page_procedure_from_card(call, source, index))
-            .then_some(Evidence::Pinned(Cells::PageCode)),
+            .then(|| Evidence::of(Cells::PageCode, !self.hand_on_routines_plain(call))),
             _ => None,
         }
     }
@@ -1232,34 +1262,40 @@ impl Session {
     ///   corpus:"BVT By Value Table Proc Tests"/ByValueTableProc_OtherTable_FromOtherTableOnModify,
     ///   corpus:"BVT By Value Table Proc Tests"/ByValueTableProc_OtherTable_FromOtherTableOnDelete) or a field's OnValidate
     ///   (corpus:"BVT By Value Table Proc Tests"/ByValueTableProc_OtherTable_FromOtherTableOnValidate).
-    fn other_table_procedure(&self, call: &ByValueCall, s: &RecordState) -> bool {
+    ///
+    /// [`Evidence::Beside`], corpus PR 2875: `[Obsolete]` or `[TryFunction]` on the procedure, `[TryFunction]` on the
+    /// codeunit's procedure that calls it, `[Obsolete]` on a third table's procedure that does, a third table's OnRename, a record with a ReadIsolation level, and a record of the virtual table Integer.
+    fn other_table_procedure(&self, call: &ByValueCall, s: &RecordState) -> Option<Evidence> {
         let objects = &self.engine.program.objects;
-        let Some((caller, r, _)) = self.frame_back(0) else {
-            return false;
+        let (caller, r, _) = self.frame_back(0)?;
+        let callee = &objects[call.callee].routines[call.routine];
+        let trigger = |names: &[&str]| names.iter().any(|t| r.name.eq_ignore_ascii_case(t));
+        let (from, beside_from) = match objects[caller].kind {
+            ObjKind::Codeunit => (true, Self::has_attribute(r, "TryFunction")),
+            ObjKind::Table if caller == call.callee || caller == s.table as usize => (false, false),
+            ObjKind::Table if !r.is_trigger => (only_attributes(r, &["Obsolete"]), !r.attributes.is_empty()),
+            ObjKind::Table if r.field.is_some() => (trigger(&["OnValidate"]), false),
+            ObjKind::Table => (
+                trigger(&["OnInsert", "OnModify", "OnDelete", "OnRename"]),
+                trigger(&["OnRename"]),
+            ),
+            _ => (false, false),
         };
-        let measured_trigger = || match r.field {
-            Some(_) => r.name.eq_ignore_ascii_case("OnValidate"),
-            None => ["OnInsert", "OnModify", "OnDelete"]
-                .iter()
-                .any(|t| r.name.eq_ignore_ascii_case(t)),
-        };
-        let caller_measured = match objects[caller].kind {
-            ObjKind::Codeunit => !Self::has_attribute(r, "TryFunction"),
-            ObjKind::Table => {
-                caller != call.callee
-                    && caller != s.table as usize
-                    && if r.is_trigger {
-                        measured_trigger()
-                    } else {
-                        r.attributes.is_empty()
-                    }
-            }
-            _ => false,
-        };
-        caller_measured
-            && objects[call.callee].routines[call.routine].attributes.is_empty()
-            && self.application_table(s.table as usize)
-            && s.read_isolation.assigned() == 0
+        let application = self.application_table(s.table as usize);
+        let integer = objects[s.table as usize].id == Some(INTEGER_TABLE);
+        let beside = beside_from || !callee.attributes.is_empty() || !application || s.read_isolation.assigned() != 0;
+        (from && only_attributes(callee, &["Obsolete", "TryFunction"]) && (application || integer))
+            .then(|| Evidence::of(Cells::OtherTable, beside))
+    }
+
+    /// Whether the routines of an own-table call declare no attribute but the ones corpus PR 2875 measures
+    /// (corpus-pr2875:"BVO By Value Local Copy Tests", ByValueLocal_Table_ObsoleteCallee, _TryFunctionCallee, _TryFunctionCaller).
+    fn own_table_routines_measured(&self, call: &ByValueCall) -> bool {
+        let callee = &self.engine.program.objects[call.callee].routines[call.routine];
+        only_attributes(callee, &["Obsolete", "TryFunction"])
+            && self
+                .frame_back(0)
+                .is_some_and(|(_, r, _)| only_attributes(r, &["TryFunction"]))
     }
 
     /// Where the row of `source` comes from when it is handed by value to a Record parameter of a procedure of its own
@@ -1288,7 +1324,8 @@ impl Session {
     /// the routine that called it, a trigger of the same page (the frame below; the callee's frame is not pushed yet); the
     /// filter group of the one filter and the position of its field in the primary key, or no filter; the key; the
     /// callee's parameters. The rest of the view is that of every cell ([`page_rec_view`]), the record is of an application table
-    /// and neither routine has an attribute, as in every cell.
+    /// and neither routine has an attribute, as in every cell, or only `[Obsolete]` on a list's own procedure (corpus PR 2875,
+    /// ByValue_PageRec_Group0_ObsoleteOwnLocalProc).
     fn page_cell(&self, s: &RecordState, call: &ByValueCall, cells: &[PageCell]) -> Option<usize> {
         let objects = &self.engine.program.objects;
         let table = objects[s.table as usize].table.as_ref();
@@ -1304,6 +1341,10 @@ impl Session {
             _ => return None,
         };
         let callee = &objects[call.callee].routines[call.routine];
+        let obsolete_own_procedure = page_type == "list"
+            && call.callee == page
+            && r.attributes.is_empty()
+            && only_attributes(callee, &["Obsolete"]);
         let params = |p: CalleeParams| match p {
             CalleeParams::Record => callee.params == 1,
             CalleeParams::RecordAndInteger => {
@@ -1326,7 +1367,7 @@ impl Session {
         };
         (objects[page].kind == ObjKind::Page
             && self.application_table(s.table as usize)
-            && self.hand_on_routines_plain(call)
+            && (self.hand_on_routines_plain(call) || obsolete_own_procedure)
             && self.page_rec_view(s)
             && cells.iter().any(|c| {
                 c.page_type == page_type && c.filter == filter && c.key == key && params(c.params) && caller(c.caller)
@@ -1657,7 +1698,7 @@ impl Session {
         let load_row =
             s.unpinned_buffer.is_none() && load_after_read(&s) && fetched_row(&s) && declared_view(&s, item_view);
         let auto_calc_caller =
-            from_codeunit || (measured == Some(Evidence::Pinned(Cells::OtherTable)) && from_third_table_insert);
+            from_codeunit || (measured.and_then(Evidence::cells) == Some(Cells::OtherTable) && from_third_table_insert);
         // No SetAutoCalcFields cell hands the record to a report's procedure, and those with a SetLoadFields hand it to a
         // codeunit's.
         let auto_calc_dropped = measured.is_some()
@@ -1686,7 +1727,7 @@ impl Session {
         // A SetLoadFields and a Get of a row the session read fully before, handed to a procedure of the table
         // (corpus:"BVF View Facts Tests"/Table_SetLoadFieldsBeforeRead, `AreFieldsLoaded(Kind)=Yes` in the copy): the copy
         // holds the row cache the caller's Get got.
-        if measured == Some(Evidence::Pinned(Cells::OwnTable))
+        if measured.and_then(Evidence::cells) == Some(Cells::OwnTable)
             && let Some(b) = c.load.buffer.as_mut()
             && b.row_cache.held_by(source).is_some()
             && let Some((_, request)) = b.row_cache.0.take()
@@ -1701,9 +1742,13 @@ impl Session {
             }
             // A local record handed from its own table's or extension's procedure (`own_table_view_measured`): the
             // default view, whatever view facts the caller set (corpus:"BVF View Facts Tests", issue 8596).
-            None if measured == Some(Evidence::Pinned(Cells::OwnTable)) => {
+            None if measured.and_then(Evidence::cells) == Some(Cells::OwnTable) => {
                 primary_view(&mut c);
-                c.view_assumptions = later_parameter.into_iter().collect();
+                c.view_assumptions = measured
+                    .and_then(Evidence::assumption)
+                    .into_iter()
+                    .chain(later_parameter)
+                    .collect();
             }
             Some(FLOWFIELD_KEY) if plain_view && no_filter && pinned_key && !load_pending => {
                 c.key = 0;

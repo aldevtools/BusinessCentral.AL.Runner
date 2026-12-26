@@ -13,18 +13,18 @@ BP Tests::ThirdTable_OnInsert	PINNED corpus:"BVT By Value Table Proc Tests"/ByVa
 BP Tests::ThirdTable_OnModify	PINNED corpus:"BVT By Value Table Proc Tests"/ByValueTableProc_OtherTable_FromOtherTableOnModify
 BP Tests::ThirdTable_OnValidate	PINNED corpus:"BVT By Value Table Proc Tests"/ByValueTableProc_OtherTable_FromOtherTableOnValidate
 BP Tests::ThirdTable_Procedure	PINNED corpus:"BVT By Value Table Proc Tests"/ByValueTableProc_OtherTable_FromTableProcedure
-BP Tests::OtherTable_ReadIsolationPrimaryKey	ASSUMED by-value-callee-view
-BP N10::ThirdTable_ProcedureObsolete	REFUSED Record.GetFilters(): a record handed by value whose view the probe did not measure
-BP N12::OwnTable_CalleeObsolete	REFUSED Record.GetFilters(): a record handed by value whose view the probe did not measure
-BP N13::OwnTable_CalleeTry	REFUSED Record.GetFilters(): a record handed by value whose view the probe did not measure
-BP N14::OwnTable_CallerTry	REFUSED Record.GetFilters(): a record handed by value whose view the probe did not measure
-BP N15::List_OwnLocalProcedureObsolete	REFUSED Record.GetFilters(): a record handed by value whose view the probe did not measure
-BP N1::OtherTable_ReadIsolationFromTest	REFUSED Record.GetFilters(): a record handed by value whose view the probe did not measure
-BP N2::OtherTable_ReadIsolationDeclaredKey	REFUSED Record.GetFilters(): a record handed by value whose view the probe did not measure
-BP N3::OtherTable_CalleeObsolete	REFUSED Record.GetFilters(): a record handed by value whose view the probe did not measure
-BP N4::OtherTable_CalleeTryUsed	REFUSED Record.GetFilters(): a record handed by value whose view the probe did not measure
-BP N5::OtherTable_CalleeTryStatement	REFUSED Record.GetFilters(): a record handed by value whose view the probe did not measure
-BP N6::OtherTable_CallerTryUsed	REFUSED Record.GetFilters(): a record handed by value whose view the probe did not measure
-BP N7::OtherTable_CallerTryStatement	REFUSED Record.GetFilters(): a record handed by value whose view the probe did not measure
-BP N8::OtherTable_VirtualTable	REFUSED Record.GetFilters(): a record handed by value whose view the probe did not measure
-BP N9::ThirdTable_OnRename	REFUSED Record.GetFilters(): a record handed by value whose view the probe did not measure
+BP Tests::OtherTable_ReadIsolationPrimaryKey	ASSUMED by-value-table-routine-shapes
+BP N10::ThirdTable_ProcedureObsolete	ASSUMED by-value-table-routine-shapes
+BP N12::OwnTable_CalleeObsolete	ASSUMED by-value-table-routine-shapes
+BP N13::OwnTable_CalleeTry	ASSUMED by-value-table-routine-shapes
+BP N14::OwnTable_CallerTry	ASSUMED by-value-table-routine-shapes
+BP N15::List_OwnLocalProcedureObsolete	ASSUMED by-value-table-routine-shapes
+BP N1::OtherTable_ReadIsolationFromTest	ASSUMED by-value-table-routine-shapes
+BP N2::OtherTable_ReadIsolationDeclaredKey	ASSUMED by-value-table-routine-shapes
+BP N3::OtherTable_CalleeObsolete	ASSUMED by-value-table-routine-shapes
+BP N4::OtherTable_CalleeTryUsed	ASSUMED by-value-table-routine-shapes
+BP N5::OtherTable_CalleeTryStatement	ASSUMED by-value-table-routine-shapes
+BP N6::OtherTable_CallerTryUsed	ASSUMED by-value-table-routine-shapes
+BP N7::OtherTable_CallerTryStatement	ASSUMED by-value-table-routine-shapes
+BP N8::OtherTable_VirtualTable	ASSUMED by-value-table-routine-shapes
+BP N9::ThirdTable_OnRename	ASSUMED by-value-table-routine-shapes

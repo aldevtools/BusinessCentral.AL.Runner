@@ -389,7 +389,7 @@ codeunit 50176 "BO N1"
     Subtype = Test;
 
     [Test]
-    procedure CalleeTryFunction_Refused()
+    procedure CalleeTryFunction_Flagged()
     var
         Entry: Record "BO Entry";
         Buffer: Record "BO Buffer";
@@ -404,7 +404,7 @@ codeunit 50177 "BO N2"
     Subtype = Test;
 
     [Test]
-    procedure ThirdTableProcedureWithAttribute_Refused()
+    procedure ThirdTableProcedureWithAttribute_Flagged()
     var
         Holder: Record "BO Holder";
     begin
@@ -417,7 +417,7 @@ codeunit 50178 "BO N3"
     Subtype = Test;
 
     [Test]
-    procedure ReadIsolationWithFilter_Refused()
+    procedure ReadIsolationWithFilter_Flagged()
     var
         Entry: Record "BO Entry";
         Buffer: Record "BO Buffer";
@@ -434,7 +434,7 @@ codeunit 50179 "BO N4"
     Subtype = Test;
 
     [Test]
-    procedure OwnTableCalleeTryFunction_Refused()
+    procedure OwnTableCalleeTryFunction_Flagged()
     var
         Entry: Record "BO Entry";
     begin
@@ -471,17 +471,17 @@ fn by_value_record_of_another_table_gets_a_fresh_view_from_measured_callers() {
     check(&o, &want);
 }
 
-/// Shapes no cell of corpus:"BVT By Value Table Proc Tests" or corpus:"BVO By Value Local Copy Tests" has. Each runs in a
-/// test codeunit of its own: a test after a refused one of the same codeunit is not trusted.
+/// Shapes beside the pinned cells that corpus PR 2875 measures: the pinned view, flagged
+/// (assumption `by-value-table-routine-shapes`).
 #[test]
-fn a_by_value_record_in_a_shape_no_cell_has_refuses() {
+fn a_by_value_record_in_a_shape_beside_the_pinned_cells_is_flagged() {
     let neighbors = [
-        ("BO N1", "CalleeTryFunction_Refused"),
-        ("BO N2", "ThirdTableProcedureWithAttribute_Refused"),
-        ("BO N3", "ReadIsolationWithFilter_Refused"),
-        ("BO N4", "OwnTableCalleeTryFunction_Refused"),
+        ("BO N1", "CalleeTryFunction_Flagged"),
+        ("BO N2", "ThirdTableProcedureWithAttribute_Flagged"),
+        ("BO N3", "ReadIsolationWithFilter_Flagged"),
+        ("BO N4", "OwnTableCalleeTryFunction_Flagged"),
     ];
     for (codeunit, test) in neighbors {
-        check(&run(OTHER_TABLE, codeunit), &[(test, VIEW_REFUSED, false)]);
+        check(&run(OTHER_TABLE, codeunit), &[(test, PASS, true)]);
     }
 }
