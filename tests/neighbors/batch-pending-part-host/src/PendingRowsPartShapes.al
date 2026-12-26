@@ -2,7 +2,7 @@
 // Scope: in-scope
 // Fixtures used: none
 // local object: the host pages (their type, their parts, the properties of the part Notes), the part pages and the tables below are
-//   under test (log codeunit 62505, tables 62506-62509, pages 62568-62582, 62589, 62590, test codeunit 62506).
+//   under test (log codeunit 62505, tables 62506-62509, pages 62568-62582, 62589, 62592, test codeunit 62506).
 // Probe: the same question as PendingRowsAtPartCall.al (which test call on a page part stores what is pending on the page) for the
 //   shapes that file does not have:
 //   Shape_<host>_*: the part Notes has a SubPageView with where() (View) or sorting() (Sorted), a link to a constant and a field
@@ -598,7 +598,7 @@ page 62589 "PPL Card Fbx"
     }
 }
 
-page 62590 "PPL List"
+page 62592 "PPL List"
 {
     PageType = List;
     SourceTable = "PPL Host";
