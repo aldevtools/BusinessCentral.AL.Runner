@@ -423,6 +423,87 @@ codeunit 50601 "MIL Served"
         if not TryRead() then Error('not read');
     end;
 
+    [Test]
+    procedure Dep_ContextUrlStated()
+    var
+        Info: ModuleInfo;
+    begin
+        NavApp.GetModuleInfo('7c1f0e52-3a4b-4d6c-8e9f-116310000002', Info);
+        Eq('', Info.ContextSensitiveHelpUrl());
+    end;
+
+    [Test]
+    procedure BusinessFoundation_ContextUrlStated()
+    var
+        Info: ModuleInfo;
+    begin
+        NavApp.GetModuleInfo('f3552374-a1f2-4356-848e-196002525837', Info);
+        Eq('', Info.ContextSensitiveHelpUrl());
+    end;
+
+    [Test]
+    procedure Application_ContextUrlStated()
+    var
+        Info: ModuleInfo;
+    begin
+        NavApp.GetModuleInfo('c1335042-3002-4257-bf8a-75c898ccb1b8', Info);
+        Eq('', Info.ContextSensitiveHelpUrl());
+    end;
+
+    [Test]
+    procedure Odd_ContextUrlStated()
+    var
+        Info: ModuleInfo;
+    begin
+        NavApp.GetModuleInfo('7c1f0e52-3a4b-4d6c-8e9f-116310000003', Info);
+        Eq('', Info.ContextSensitiveHelpUrl());
+    end;
+
+    [Test]
+    procedure Odd_HttpEula()
+    var
+        Info: ModuleInfo;
+    begin
+        NavApp.GetModuleInfo('7c1f0e52-3a4b-4d6c-8e9f-116310000003', Info);
+        Eq('http://example.com/eula', Info.EULA());
+    end;
+
+    [Test]
+    procedure Odd_NonAsciiHelp()
+    var
+        Info: ModuleInfo;
+    begin
+        NavApp.GetModuleInfo('7c1f0e52-3a4b-4d6c-8e9f-116310000003', Info);
+        Eq('https://example.com/hélp', Info.Help());
+    end;
+
+    [Test]
+    procedure Odd_251Privacy()
+    var
+        Info: ModuleInfo;
+    begin
+        NavApp.GetModuleInfo('7c1f0e52-3a4b-4d6c-8e9f-116310000003', Info);
+        Eq('https://example.com/pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp', Info.PrivacyStatement());
+    end;
+
+    [Test]
+    procedure Edge_250Eula()
+    var
+        Info: ModuleInfo;
+    begin
+        NavApp.GetModuleInfo('7c1f0e52-3a4b-4d6c-8e9f-116310000004', Info);
+        Eq('https://example.com/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee', Info.EULA());
+    end;
+
+    [Test]
+    procedure Edge_BlanksPrivacy()
+    var
+        Info: ModuleInfo;
+    begin
+        NavApp.GetModuleInfo('7c1f0e52-3a4b-4d6c-8e9f-116310000004', Info);
+        Eq(' HTTPS://example.com/a b ', Info.PrivacyStatement());
+    end;
+
     local procedure Eq(Expected: Text; Actual: Text)
     begin
         if Expected <> Actual then

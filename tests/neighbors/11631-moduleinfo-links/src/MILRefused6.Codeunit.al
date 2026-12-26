@@ -4,12 +4,12 @@ codeunit 50607 "MIL Refused 6"
     Subtype = Test;
 
     [Test]
-    procedure Odd_LongPrivacy()
+    procedure FailedLookup_Help()
     var
         Info: ModuleInfo;
     begin
-        NavApp.GetModuleInfo('7c1f0e52-3a4b-4d6c-8e9f-116310000003', Info);
-        Eq('?', Info.PrivacyStatement());
+        if NavApp.GetModuleInfo('0D6F1E2A-0000-4000-8000-0000000000AB', Info) then;
+        Eq('?', Info.Help());
     end;
 
     local procedure Eq(Expected: Text; Actual: Text)

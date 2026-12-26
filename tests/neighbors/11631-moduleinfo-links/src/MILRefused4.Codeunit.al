@@ -4,12 +4,12 @@ codeunit 50605 "MIL Refused 4"
     Subtype = Test;
 
     [Test]
-    procedure Odd_HttpEula()
+    procedure NullId_Help()
     var
         Info: ModuleInfo;
     begin
-        NavApp.GetModuleInfo('7c1f0e52-3a4b-4d6c-8e9f-116310000003', Info);
-        Eq('?', Info.EULA());
+        NavApp.GetModuleInfo('00000000-0000-0000-0000-000000000000', Info);
+        Eq('?', Info.Help());
     end;
 
     local procedure Eq(Expected: Text; Actual: Text)
