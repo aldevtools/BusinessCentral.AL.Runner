@@ -10,8 +10,104 @@ table 50750 "MN Blob"
     keys { key(PK; Id) { Clustered = true; } }
 }
 
+page 50750 "MN Page"
+{
+    actions
+    {
+        area(Processing)
+        {
+            action(RunCodeunit)
+            {
+                trigger OnAction()
+                begin
+                    Codeunit.Run(99999999);
+                end;
+            }
+            action(RunReport)
+            {
+                trigger OnAction()
+                begin
+                    Report.Run(99999999);
+                end;
+            }
+            action(ViaProcedure)
+            {
+                trigger OnAction()
+                begin
+                    LocalRun();
+                end;
+            }
+        }
+    }
+
+    local procedure LocalRun()
+    begin
+        Codeunit.Run(99999999);
+    end;
+}
+
+page 50751 "MN Open Page"
+{
+    trigger OnOpenPage()
+    begin
+        Codeunit.Run(99999999);
+    end;
+}
+
+report 50750 "MN Report"
+{
+    ProcessingOnly = true;
+    UseRequestPage = false;
+
+    trigger OnPreReport()
+    begin
+        Codeunit.Run(99999999);
+    end;
+}
+
+report 50751 "MN Post Report"
+{
+    ProcessingOnly = true;
+    UseRequestPage = false;
+
+    trigger OnPostReport()
+    begin
+        Codeunit.Run(99999999);
+    end;
+}
+
+xmlport 50750 "MN XmlPort"
+{
+    Direction = Export;
+    Format = Xml;
+
+    schema
+    {
+        textelement(Root) { }
+    }
+
+    trigger OnPreXmlPort()
+    begin
+        Codeunit.Run(99999999);
+    end;
+}
+
 codeunit 50750 "MN Inner"
 {
+    procedure OpenTable(Id: Integer)
+    var
+        Ref: RecordRef;
+    begin
+        Ref.Open(Id);
+    end;
+
+    procedure AddTable(Id: Integer)
+    var
+        Builder: FilterPageBuilder;
+    begin
+        Builder.AddTable('T', Id);
+    end;
+
     procedure RunCodeunit(Id: Integer)
     begin
         Codeunit.Run(Id);
@@ -196,14 +292,38 @@ codeunit 50754 "MN Subscriber"
     end;
 }
 
+codeunit 50756 "MN Own Subscriber"
+{
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"MN Tests", 'OnOwnEvent', '', false, false)]
+    local procedure RunOnEvent(Id: Integer)
+    begin
+        Codeunit.Run(Id);
+    end;
+
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"MN N9", 'OnOwnEvent', '', false, false)]
+    local procedure OpenOnEvent(Id: Integer)
+    var
+        Ref: RecordRef;
+    begin
+        Ref.Open(Id);
+    end;
+}
+
 codeunit 50755 "MN Check"
 {
     procedure Caller(Want: Text)
+    begin
+        Named(Want);
+        if GetLastErrorCode() <> 'AL:MetadataNotFound' then
+            Error('%1', GetLastErrorCode());
+    end;
+
+    procedure Named(Want: Text)
     var
         Got: Text;
     begin
         Got := GetLastErrorText();
-        if (StrPos(Got, ' from the object ' + Want + '. An object') = 0) or (GetLastErrorCode() <> 'AL:MetadataNotFound') then
+        if StrPos(Got, ' from the object ' + Want + '. An object') = 0 then
             Error('%1', Got);
     end;
 }
@@ -403,6 +523,114 @@ codeunit 50760 "MN Tests"
         asserterror Publisher.Raise(99999999);
         Check.Caller('MN Publisher');
     end;
+
+    [Test]
+    procedure Helper_Table()
+    var
+        Check: Codeunit "MN Check";
+        Inner: Codeunit "MN Inner";
+    begin
+        asserterror Inner.OpenTable(99999999);
+        Check.Caller('MN Tests');
+    end;
+
+    [Test]
+    procedure Helper_AddTable()
+    var
+        Check: Codeunit "MN Check";
+        Inner: Codeunit "MN Inner";
+    begin
+        asserterror Inner.AddTable(99999999);
+        Check.Caller('MN Tests');
+    end;
+
+    [Test]
+    procedure Local_Table()
+    var
+        Check: Codeunit "MN Check";
+    begin
+        asserterror LocalOpen(99999999);
+        Check.Caller('MN Tests');
+    end;
+
+    [Test]
+    procedure PageOpen_Codeunit()
+    var
+        Check: Codeunit "MN Check";
+        CardPage: TestPage "MN Open Page";
+    begin
+        asserterror CardPage.OpenView();
+        Check.Caller('MN Open Page');
+    end;
+
+    [Test]
+    procedure PageAction_Codeunit()
+    var
+        Check: Codeunit "MN Check";
+        CardPage: TestPage "MN Page";
+    begin
+        CardPage.OpenView();
+        asserterror CardPage.RunCodeunit.Invoke();
+        Check.Named('MN Page');
+    end;
+
+    [Test]
+    procedure PreReport_Codeunit()
+    var
+        Check: Codeunit "MN Check";
+    begin
+        asserterror Report.Run(Report::"MN Report");
+        Check.Caller('MN Report');
+    end;
+
+    [Test]
+    procedure PreXmlPort_Codeunit()
+    var
+        Check: Codeunit "MN Check";
+        TempBlob: Record "MN Blob" temporary;
+        OutS: OutStream;
+    begin
+        TempBlob.Data.CreateOutStream(OutS);
+        asserterror Xmlport.Export(Xmlport::"MN XmlPort", OutS);
+        Check.Caller('MN XmlPort');
+    end;
+
+    [Test]
+    [HandlerFunctions('RunHandler')]
+    procedure MessageHandler_Codeunit()
+    var
+        Check: Codeunit "MN Check";
+    begin
+        asserterror Message('MN');
+        Check.Caller('MN Tests');
+    end;
+
+    [Test]
+    procedure OwnSubscriber_Codeunit()
+    var
+        Check: Codeunit "MN Check";
+    begin
+        asserterror OnOwnEvent(99999999);
+        Check.Caller('MN Tests');
+    end;
+
+    [MessageHandler]
+    procedure RunHandler(Msg: Text[1024])
+    begin
+        Codeunit.Run(99999999);
+    end;
+
+    [IntegrationEvent(false, false)]
+    local procedure OnOwnEvent(Id: Integer)
+    begin
+    end;
+
+    local procedure LocalOpen(Id: Integer)
+    var
+        Ref: RecordRef;
+    begin
+        Ref.Open(Id);
+    end;
 }
 
 codeunit 50761 "MN N1"
@@ -462,5 +690,91 @@ codeunit 50764 "MN N4"
     begin
         asserterror Outer.TryReport(99999999);
         Check.Caller('MN Outer');
+    end;
+}
+
+codeunit 50765 "MN N5"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure PageAction_Report()
+    var
+        Check: Codeunit "MN Check";
+        CardPage: TestPage "MN Page";
+    begin
+        CardPage.OpenView();
+        asserterror CardPage.RunReport.Invoke();
+        Check.Named('MN Page');
+    end;
+}
+
+codeunit 50766 "MN N6"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure PageAction_Procedure()
+    var
+        Check: Codeunit "MN Check";
+        CardPage: TestPage "MN Page";
+    begin
+        CardPage.OpenView();
+        asserterror CardPage.ViaProcedure.Invoke();
+        Check.Named('MN Page');
+    end;
+}
+
+codeunit 50767 "MN N7"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure PostReport_Codeunit()
+    var
+        Check: Codeunit "MN Check";
+    begin
+        asserterror Report.Run(Report::"MN Post Report");
+        Check.Caller('MN Post Report');
+    end;
+}
+
+codeunit 50768 "MN N8"
+{
+    Subtype = Test;
+
+    [Test]
+    [HandlerFunctions('RunHandler')]
+    procedure ConfirmHandler_Codeunit()
+    var
+        Check: Codeunit "MN Check";
+    begin
+        asserterror if Confirm('MN') then;
+        Check.Caller('MN N8');
+    end;
+
+    [ConfirmHandler]
+    procedure RunHandler(Question: Text[1024]; var Reply: Boolean)
+    begin
+        Codeunit.Run(99999999);
+    end;
+}
+
+codeunit 50769 "MN N9"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure OwnSubscriber_Table()
+    var
+        Check: Codeunit "MN Check";
+    begin
+        asserterror OnOwnEvent(99999999);
+        Check.Caller('MN N9');
+    end;
+
+    [IntegrationEvent(false, false)]
+    local procedure OnOwnEvent(Id: Integer)
+    begin
     end;
 }
