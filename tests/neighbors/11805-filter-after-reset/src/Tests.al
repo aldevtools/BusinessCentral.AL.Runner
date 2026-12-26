@@ -1309,6 +1309,39 @@ codeunit 50100 "NB FAR Tests"
             Error('seen %1', P.Lines.C.Value());
     end;
 
+    // the test's own move drops the place kept across actions
+    [Test]
+    procedure Host_KeptFirst()
+    var
+        P: TestPage "NB FAR Methods Host";
+    begin
+        P.OpenEdit();
+        P.Lines.Filter.SetFilter("Code", 'R1..R3');
+        P.Lines.First();
+        P.Lines.Next();
+        P.DoGetFirst.Invoke();
+        if P.Lines.First() then;
+        P.Reset.Invoke();
+        if P.Lines.C.Value() <> 'R1' then
+            Error('seen %1', P.Lines.C.Value());
+    end;
+
+    // the test's own move drops the place kept across actions
+    [Test]
+    procedure Host_KeptNewLine()
+    var
+        P: TestPage "NB FAR Methods Host";
+    begin
+        P.OpenEdit();
+        P.Lines.Filter.SetFilter("Code", 'R1..R3');
+        P.Lines.First();
+        P.DoGetOnly.Invoke();
+        while P.Lines.Next() do;
+        P.Reset.Invoke();
+        if P.Lines.C.Value() <> '' then
+            Error('seen %1', P.Lines.C.Value());
+    end;
+
     [MessageHandler]
     procedure MessageHandler(Message: Text[1024])
     begin

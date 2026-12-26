@@ -7,13 +7,14 @@
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::filter::FieldFilter;
+use al_builtins::page_op::PageMethod;
 use al_builtins::record_op::RecordOp;
 use std::cell::RefCell;
 use std::rc::Rc;
 
 /// Where the client stayed when a host action moved a part's `Rec` and replaced no filter: what `Rec` held then, for the next
-/// host action ("LT FSR2 Test"/TempPart_TwoActions_GetThenReset_ThenValue). Any later read gives `Rec` a new position, which
-/// drops it.
+/// host action ("LT FSR2 Test"/TempPart_TwoActions_GetThenReset_ThenValue). The test's own moves and writes on the part drop it
+/// (`drop_client_place`), and so does any later read, which gives `Rec` a new position.
 pub struct ClientPlace {
     moved_to: Option<Rc<[Value]>>,
     row: al_builtins::record_fields::Fields,
@@ -37,6 +38,13 @@ pub(super) struct HeldPart {
 }
 
 impl Session {
+    /// A call of the test on page `st` that moves or writes puts the client where `Rec` then is.
+    pub(super) fn drop_client_place(&self, st: &St, m: PageMethod, has_args: bool) {
+        if (m == PageMethod::Value && has_args) || !(Self::method_only_reads(m) || Self::filter_read(m)) {
+            st.borrow_mut().client_place = None;
+        }
+    }
+
     /// The parts of `st` whose group 0 filters are the test's. Measured: a Card the test did not switch, opened with OpenEdit,
     /// or with OpenView when it has no source table and the part's is temporary (corpus PR 2776, NoSrcHostPartViewBlankLine.al
     /// "PAG VBL Tests"/ValueFilter_BuildQuiet_FilterStillApplies); no hidden part; each held part an unlinked ListPart
@@ -127,7 +135,7 @@ impl Session {
             let same = matches!((&c.moved_to, &rec.borrow().position), (Some(a), Some(b)) if Rc::ptr_eq(a, b));
             same.then(|| (c.row.clone(), c.on_row))
         });
-        if let Some((row, on_row)) = kept {
+        if let Some((row, on_row)) = kept.filter(|_| !on_line) {
             (held.row, held.on_row) = (row, on_row);
         } else if !held.on_row && !on_line {
             // `Rec` outside the filters and not on the line: no cell says where the client is.

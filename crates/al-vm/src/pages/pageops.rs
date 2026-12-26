@@ -418,6 +418,7 @@ impl Session {
 
     pub(super) fn test_page_op(&mut self, method: PageOp, st: &St, args: &mut [Value]) -> Result<Value, Signal> {
         let name = self.refuse_after_request_new(st, method.method())?;
+        self.drop_client_place(st, name, !args.is_empty());
         if let Some(v) = self.host_move_after_swallowed_part_save(st, name) {
             return Ok(v);
         }

@@ -20,3 +20,5 @@ NB FAR Tests::Host_StoredRecMoved	ASSUMED host-action-part-test-filter (corpus P
 NB FAR Tests::Host_BufferAssign_Qty	ASSUMED host-action-part-test-filter (corpus PR 2837)
 NB FAR Tests::Host_OnLine_SetRecFilter_Previous	ASSUMED host-action-part-test-filter (corpus PR 2837)
 NB FAR Tests::Host_TwoActions_GetThenReset	ASSUMED host-action-part-test-filter (corpus PR 2837)
+NB FAR Tests::Host_KeptFirst	ASSUMED host-action-part-test-filter (corpus PR 2837)
+NB FAR Tests::Host_KeptNewLine	ASSUMED host-action-part-test-filter (corpus PR 2837)

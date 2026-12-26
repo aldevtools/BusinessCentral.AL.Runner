@@ -2583,6 +2583,11 @@ page 50151 "NB FAR Methods Part"
         if Rec.Get('R3') then;
     end;
 
+    procedure DoGetFirst()
+    begin
+        if Rec.Get('R1') then;
+    end;
+
     procedure DoAssign()
     begin
         Rec.Reset();
@@ -2659,6 +2664,7 @@ page 50152 "NB FAR Methods Host"
             action(DoRenameSecond) { trigger OnAction() begin CurrPage.Lines.Page.DoRenameSecond(); end; }
             action(DoGetOnly) { trigger OnAction() begin CurrPage.Lines.Page.DoGetOnly(); end; }
             action(DoAssign) { trigger OnAction() begin CurrPage.Lines.Page.DoAssign(); end; }
+            action(DoGetFirst) { trigger OnAction() begin CurrPage.Lines.Page.DoGetFirst(); end; }
             action(Peek) { trigger OnAction() begin Message(CurrPage.Lines.Page.Shown()); end; }
         }
     }
