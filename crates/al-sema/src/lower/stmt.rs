@@ -3,6 +3,7 @@
 //! Entry points: `routine`, `stmt`, `assign`, `place`.
 use super::*;
 use crate::workspace::Subscription;
+use al_builtins::conv::{AT_ASSIGNMENT, FROM_VARIABLE, INTO_FIELD, MEASURED};
 use al_syntax::ast::NodeText;
 
 /// Where the captions `Evaluate` into an Option field reads come from (`option_field_captions`).
@@ -1327,7 +1328,11 @@ impl Lowerer<'_> {
                         return self.convert_to(&decl, &Ty::Variant, v).map(|v| ir::Stmt::Exit(Some(v)));
                     }
                     let v = match (self.ret_decl.clone(), self.ty_ref(e)) {
-                        (Some(decl), Ty::Variant) => self.variant_into(&decl, v)?,
+                        // Every content that is no text raises, as at `:=`.
+                        (Some(decl @ (Ty::Text(_) | Ty::Code(_))), Ty::Variant) if is_variable(&v) => {
+                            self.variant_into_text(&decl, v, FROM_VARIABLE | MEASURED)?
+                        }
+                        (Some(decl), Ty::Variant) => self.variant_into_measured(&decl, v, 0)?,
                         _ => v,
                     };
                     // A one-character literal returned as a number is a Char, as in `:=` (`convert_to`; LT Y31 Cv Literals
@@ -1755,62 +1760,34 @@ impl Lowerer<'_> {
             // a number raises TypeConversion (corpus:"LT VarNum To Field"/TextField_FromVariantInteger_Result and siblings).
             && matches!(self.ty_ref(&kids[1]), Ty::Unknown)
             && matches!(op_kind, Some(SyntaxKind::Assign) | None);
-        // A Variant holding an Integer or a Date assigned to a Text variable raises TypeConversion (corpus
-        // corpus:"LT VaT Compare"/Concat_After_Conversion, af117 and af121); the conversion into a field, a parameter
-        // or a returned value is another path (corpus:"LT VarNum To Field"; assumption date-to-text-is-format).
-        let variant_into_text_variable = matches!(
-            place,
-            ir::Place::Local(_) | ir::Place::Global(_) | ir::Place::BaseGlobal(_) | ir::Place::ExtGlobal(..)
-        ) && matches!(target_ty, Ty::Text(_) | Ty::Code(_))
-            && matches!(self.ty_ref(&kids[1]), Ty::Variant)
-            && matches!(op_kind, Some(SyntaxKind::Assign) | None)
-            && matches!(&value, ir::Expr::Load(p) if matches!(p, ir::Place::Local(_) | ir::Place::Global(_) | ir::Place::BaseGlobal(_) | ir::Place::ExtGlobal(..)));
-        if variant_into_text_variable {
-            let ir::Expr::Load(src_place) = value.clone() else {
-                unreachable!()
-            };
-            let cond = variant_into_text_guard(&src_place, &target_ty)?;
-            let converted = self.convert_assigned(&target_ty, self.ty_ref(&kids[1]), value)?;
-            let raises = super::conv_matrix::variant_raises(src_place, matches!(target_ty, Ty::Code(_)))?;
-            let guarded = ir::Expr::Ternary(Box::new(cond), Box::new(raises), Box::new(converted));
-            return Ok(ir::Stmt::Assign(place, guarded));
-        }
-        // A Variant variable holding an Integer, a BigInteger or a Decimal assigned to a Text or Code field raises the same
-        // TypeConversion as into a variable (corpus:"LT VarNum To Field"/TextField_FromVariantInteger_Result,
-        // _BigInteger_, _Decimal_, CodeField_FromVariantNumbers_Result, TextField_FromVariantNumber_TooLong); a call result such as
-        // `FieldRef.Value()` converts to its Format text (corpus:"LT VarNum FieldRef"/TextField_FromFieldRefValue_Numbers).
-        // Other contents of the Variant keep the unconverted path.
-        if matches!(place, ir::Place::Field(..))
+        // A Variant variable assigned to a Text or Code variable or field raises TypeConversion for every content that is no
+        // text (`Variant.Into#1`, `conv::FROM_VARIABLE`). The field write then converts what is left.
+        if matches!(op_kind, Some(SyntaxKind::Assign) | None)
             && matches!(target_ty, Ty::Text(_) | Ty::Code(_))
-            && matches!(op_kind, Some(SyntaxKind::Assign) | None)
             && matches!(self.ty_ref(&kids[1]), Ty::Variant)
-            && matches!(&value, ir::Expr::Load(p) if matches!(p, ir::Place::Local(_) | ir::Place::Global(_) | ir::Place::BaseGlobal(_) | ir::Place::ExtGlobal(..)))
+            && is_variable(&value)
         {
-            let ir::Expr::Load(src_place) = value.clone() else {
-                unreachable!()
-            };
-            let is = |id: &str| -> L<ir::Expr> {
-                Ok(ir::Expr::Builtin {
-                    id: super::call::builtin_id(id)?,
-                    receiver: Some(Box::new(ir::Arg::Ref(src_place.clone()))),
-                    args: Vec::new(),
-                    ret_used: true,
-                })
-            };
-            let or = |a: ir::Expr, b: ir::Expr| ir::Expr::Binary(ir::BinOp::Or, Box::new(a), Box::new(b));
-            let cond = or(
-                or(
-                    or(is("Variant.IsInteger#1")?, is("Variant.IsBigInteger#1")?),
-                    is("Variant.IsDecimal#1")?,
-                ),
-                // An Enum or Option in a Variant raises too (corpus:"LT VarNum Enum Option": `text field`, `code field`).
-                // A Date as well, as into a Text parameter (reports/request-page/P147DateToText.al:89-105).
-                or(is("Variant.IsOption#1")?, is("Variant.IsDate#1")?),
-            );
-            let raises = super::conv_matrix::variant_raises(src_place, matches!(target_ty, Ty::Code(_)))?;
-            let guarded = ir::Expr::Ternary(Box::new(cond), Box::new(raises), Box::new(value));
-            return Ok(ir::Stmt::Assign(place, guarded));
+            if matches!(place, ir::Place::Field(..)) {
+                let value = self.variant_into_text(&target_ty, value, FROM_VARIABLE | INTO_FIELD | MEASURED)?;
+                return Ok(ir::Stmt::Assign(place, value));
+            }
+            if is_variable_place(&place) {
+                let value = self.variant_into_text(&target_ty, value, FROM_VARIABLE | AT_ASSIGNMENT | MEASURED)?;
+                let value = self.convert_assigned(&target_ty, &Ty::Variant, value)?;
+                return Ok(ir::Stmt::Assign(place, value));
+            }
         }
+        // Another source or place: the same, as the probe of `variant-no-text-into-text` measured it.
+        let value = match self.ty_ref(&kids[1]) {
+            Ty::Variant
+                if matches!(op_kind, Some(SyntaxKind::Assign) | None)
+                    && matches!(target_ty, Ty::Text(_) | Ty::Code(_))
+                    && (is_variable_place(&place) || matches!(place, ir::Place::Index(..) | ir::Place::Field(..))) =>
+            {
+                self.variant_into_measured(&target_ty, value, AT_ASSIGNMENT)?
+            }
+            _ => value,
+        };
         // `B := A` of two interface variables raises when A holds no implementation (corpus:"LT OjT Interface Basics"/Uninitialized_AssignedFromUninitialized). A Variant into an Integer raises TypeConversion:Overflow for a BigInteger or Duration beyond its range
         // (corpus:"LT VaT Convert Errors"/BigIntegerVariant_To_Integer; corpus:"LT P85 Duration Convert"/Duration_Via_Variant).
         if matches!(op_kind, Some(SyntaxKind::Assign) | None) && !variant_into_text_field {
@@ -2517,35 +2494,16 @@ fn xml_property_setter(ty: &str, member: &str) -> Option<&'static str> {
     })
 }
 
-/// The condition under which a Variant read from `src_place` raises when it is assigned to a Text or Code variable of type
-/// `target_ty`, and the `Nav<Type>` its error names (see the caller in `assign`).
-fn variant_into_text_guard(src_place: &ir::Place, target_ty: &Ty) -> L<ir::Expr> {
-    let is = |id: &str| -> L<ir::Expr> {
-        Ok(ir::Expr::Builtin {
-            id: super::call::builtin_id(id)?,
-            receiver: Some(Box::new(ir::Arg::Ref(src_place.clone()))),
-            args: Vec::new(),
-            ret_used: true,
-        })
-    };
-    // A Date, Time or DateTime in a Variant raises into a Text and a Code variable alike
-    // (corpus:"LT P147 Date To Text"/QO_DateVariant_EachConversion, corpus:"LT P147 Date To Text"/QO_BlankDateVariant_EachConversion, corpus:"LT P147 Date To Text"/QO_ClosingDateVariant_EachConversion, corpus:"LT P147 Date To Text"/QO_TimeVariant_EachConversion, corpus:"LT P147 Date To Text"/QO_DateTimeVariant_EachConversion, QO_*Variant_EachConversion; the
-    // NavCode text: corpus:"LT VarNum To Field"). Into a Code variable nothing else is settled.
-    let or = |a: ir::Expr, b: ir::Expr| ir::Expr::Binary(ir::BinOp::Or, Box::new(a), Box::new(b));
-    let dates = or(
-        or(is("Variant.IsDate#1")?, is("Variant.IsTime#1")?),
-        is("Variant.IsDateTime#1")?,
-    );
-    Ok(if matches!(target_ty, Ty::Code(_)) {
-        dates
-    } else {
-        // An Enum or Option in a Variant raises too (corpus:"LT VarNum Enum Option": `text variable`), a Boolean as well
-        // (types/variant/Y67VariantNumeric.al:288-317 Variant_Numbers_B `boolean true`).
-        or(
-            or(or(is("Variant.IsInteger#1")?, is("Variant.IsBoolean#1")?), dates),
-            is("Variant.IsOption#1")?,
-        )
-    })
+/// Whether `value` reads a whole variable or parameter, no element, field or call result.
+fn is_variable(value: &ir::Expr) -> bool {
+    matches!(value, ir::Expr::Load(p) if is_variable_place(p))
+}
+
+fn is_variable_place(place: &ir::Place) -> bool {
+    matches!(
+        place,
+        ir::Place::Local(_) | ir::Place::Global(_) | ir::Place::BaseGlobal(_) | ir::Place::ExtGlobal(..)
+    )
 }
 
 /// The publisher argument of an `[EventSubscriber]` as the name parts `Workspace::subscriber_publisher` takes, in exactly two
