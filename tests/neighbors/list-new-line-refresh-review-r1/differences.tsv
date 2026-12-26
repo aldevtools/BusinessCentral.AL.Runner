@@ -10,7 +10,7 @@ NLS Last Steps::BothDesc_Three_Three_Next_Last	ASSUMED list-header-filter-new-li
 NLS Last Steps::Both_Three_DelFirst_Three_First_Last	ASSUMED list-header-filter-new-line (corpus PR 2865)
 NLS Last Steps::Both_Three_Plain_Three_First_Last	ASSUMED list-header-filter-new-line (corpus PR 2865)
 NLS Last Steps::Both_Three_Three_First_Last	ASSUMED list-header-filter-new-line (corpus PR 2865)
-NLS Last Steps::Both_Three_TypeB1_Three_First_Last	PINNED corpus:"LT AI List Paging Order"/QV_Edit_G2_Both_Four the filter step; the last step stays main's answer and is wrong (follow-up issue)
+NLS Last Steps::Both_Three_TypeB1_Three_First_Last	PINNED corpus:"LT AI List Paging Order"/QV_Edit_G2_Both_Four is NOT proof of this result: the check accepts no other form for a result without an id. The pin covers the first filter step alone. The filter after the typed key is main's answer and wrong: assumption entry list-header-filter-new-line does not serve it; follow-up issue "list-header-filter-new-line wrong answers"
 NLS Last Steps::Both_Three_TypeY1_Three_First_Last	REFUSED CurrPage.Update on a page that shows no row (empty view or n
 NLS Refused::BothByRank_Three_One_First	REFUSED CurrPage.Update on a list whose filters left the row it stan
 NLS Refused::Both_Three_Plain_One	ASSUMED list-header-filter-new-line,ran-after-refused-step (corpus PR 2865)
@@ -34,7 +34,7 @@ NLS Steps::Both_Three_DelAll_First_Next	ASSUMED list-header-filter-new-line (cor
 NLS Steps::Both_Three_DelFirst_First_Next	ASSUMED list-header-filter-new-line (corpus PR 2865)
 NLS Steps::Both_Three_DelIns_First_Next	ASSUMED list-header-filter-new-line (corpus PR 2865)
 NLS Steps::Both_Three_First_Next	ASSUMED list-header-filter-new-line (corpus PR 2865)
-NLS Steps::Both_Three_New_Next	PINNED corpus:"LT AI List Paging Order"/QV_Edit_G2_Both_Four the filter step; main only refused an earlier test of the codeunit
+NLS Steps::Both_Three_New_Next	PINNED corpus:"LT AI List Paging Order"/QV_Edit_G2_Both_Four the filter step only, not New or Next; main only refused an earlier test of the codeunit (ran-after-refused-step)
 NLS Steps::Both_Three_NoRow_Three_First_Next	ASSUMED list-header-filter-new-line (corpus PR 2865)
 NLS Steps::Both_Three_One_Nothing_First	ASSUMED list-header-filter-new-line (corpus PR 2865)
 NLS Steps::Both_Three_TestDelB1_First_Next	ASSUMED list-header-filter-new-line (corpus PR 2865)
