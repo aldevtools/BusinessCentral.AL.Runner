@@ -232,9 +232,16 @@ pub struct DotNetState {
     /// value, such as `NavTenantSettingsHelper.GetPlatformVersion`), and `DateTimeOffset.Now|UtcNow` (a constructor
     /// from the host clock). A new host path is decided here.
     host_calls: u64,
+    /// The member calls other than those [`member_kept_at_stop`] names, served by the host or by the runtime: they can leave
+    /// something no other count shows (`reports/page_on_init_gate.rs`).
+    keeping_calls: u64,
 }
 
 impl DotNetState {
+    pub(crate) fn keeping_calls(&self) -> u64 {
+        self.keeping_calls
+    }
+
     /// Holds what a new session holds (`install_left.rs`): no host session started and nothing noted. Every field is
     /// named: a new one does not compile here until it is decided.
     pub(crate) fn as_new(&self) -> bool {
@@ -261,6 +268,8 @@ impl DotNetState {
             null_string,
             password_rng,
             host_calls,
+            // A count alone: what such a call left is in the fields above or in the session.
+            keeping_calls: _,
         } = self;
         session.is_none()
             && release.borrow().is_empty()
@@ -313,6 +322,7 @@ impl DotNetState {
             null_string: _,
             password_rng,
             host_calls,
+            keeping_calls: _,
         } = self;
         let released = release.borrow();
         let kept = |handles: &mut dyn Iterator<Item = (DotNetHandle, Option<DotNetHandle>)>| {
@@ -627,6 +637,9 @@ impl Session {
             format!("{clr_type}.{member}")
         };
         let stop_member = (kind != MemberKind::Construct).then_some(member.as_str());
+        if !member_kept_at_stop(&clr_type, stop_member, values.len()) {
+            self.dotnet.keeping_calls += 1;
+        }
         self.null_value_type_args(kind, &clr_type, &member, &mut values, &places, f)?;
 
         // 1. The registry: a registered type is served here for all its members.

@@ -12,8 +12,8 @@ use al_builtins::builtin_id::BuiltinId;
 use al_ir::{Expr, Place};
 
 use super::{Inst, Session};
-use crate::Engine;
 use crate::named_places::stmts_name;
+use crate::{CarriedState, Engine};
 
 /// What used the report instance first.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -49,6 +49,10 @@ pub(super) struct Traces {
     handlers: u64,
     /// Subscribers an event ran.
     subscribers: u64,
+    /// Calls of a .NET member that can keep something (`DotNetState::keeping_calls`).
+    dotnet: u64,
+    /// The session's language and WorkDate.
+    session: CarriedState,
     /// Reads and writes of a table (`MemStore::accesses`). A read alone lasts no longer than the OnInit.
     accesses: u64,
 }
@@ -56,7 +60,8 @@ pub(super) struct Traces {
 /// What a run of an OnInit did.
 #[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
 struct Did {
-    /// A write, a commit, a dialog, an event with a subscriber, or an error.
+    /// A write, a commit, a dialog, an event with a subscriber, a .NET call that keeps something, a change of the language or
+    /// WorkDate, or an error.
     lasting: bool,
     /// It read a table.
     read: bool,
@@ -82,8 +87,7 @@ pub(crate) struct EarlyOnInit {
     pub(crate) inst: Weak<RefCell<al_builtins::value::Instance>>,
     body: OnInitBody,
     read: bool,
-    /// `MemStore::mutations` after the OnInit.
-    mutations: u64,
+    after: Traces,
 }
 
 /// Whether an OnInit rests on the assumption where it ran. `quit`: OnInitReport quit the report before it.
@@ -95,17 +99,79 @@ fn rests(first: FirstUse, quit: bool, body: &OnInitBody, did: Did) -> bool {
     }
 }
 
+/// The classes whose methods work on the value or the variable of the call, or change rows, which is counted.
+const OWN_VALUE: &[&str] = &[
+    "BigInteger",
+    "BigText",
+    "Boolean",
+    "Byte",
+    "Date",
+    "DateTime",
+    "Decimal",
+    "Dictionary",
+    "Duration",
+    "Enum",
+    "FieldRef",
+    "Guid",
+    "Integer",
+    "JsonArray",
+    "JsonObject",
+    "JsonToken",
+    "JsonValue",
+    "KeyRef",
+    "List",
+    "ModuleInfo",
+    "Record",
+    "RecordId",
+    "RecordRef",
+    "Report",
+    "TextBuilder",
+    "Time",
+    "Variant",
+    "Version",
+];
+
+/// Besides `effects::plain_builtin`: functions of their arguments, answers of the session that stay the same while a test runs, telemetry
+/// (no AL code sees it), and WorkDate, whose value [`Traces`] holds.
+const ANSWERS: &[&str] = &[
+    "Database.CompanyName",
+    "Database.SerialNumber",
+    "Database.ServiceInstanceId",
+    "Database.SessionId",
+    "Database.TenantId",
+    "Database.UserId",
+    "NavApp.GetCurrentModuleInfo",
+    "NavApp.GetModuleInfo",
+    "Session.ApplicationIdentifier",
+    "Session.CurrentClientType",
+    "Session.CurrentExecutionMode",
+    "Session.DefaultClientType",
+    "Session.GetCurrentModuleExecutionContext",
+    "Session.GetExecutionContext",
+    "Session.GetModuleExecutionContext",
+    "Session.LogMessage",
+    "System.DMY2Date",
+    "System.DT2Date",
+    "System.DT2Time",
+    "System.DWY2Date",
+    "System.Date2DMY",
+    "System.Date2DWY",
+    "System.WorkDate",
+];
+
 /// Whether a call of `id` can outlast the OnInit without a trace in [`Traces`].
 fn untraced(id: BuiltinId) -> bool {
     let id = id.written_base();
-    let class = id.name().split_once('.').map_or("", |(class, _)| class);
-    match class {
-        // They change rows, which is counted, or the variable of the call.
-        "Record" | "RecordRef" | "FieldRef" | "KeyRef" | "List" | "Dictionary" | "Report" => false,
+    let name = id.name().split('#').next().unwrap_or(id.name());
+    match name.split_once('.').map_or("", |(class, _)| class) {
         // An ErrorInfo can be collected instead of raised.
-        "Dialog" => id.name().starts_with("Dialog.Error") && !crate::effects::dialog_checked_at_run_time(id),
-        "Database" => id.method() != "Commit" && !crate::effects::plain_builtin(id),
-        _ => !crate::effects::plain_builtin(id),
+        "Dialog" => name.starts_with("Dialog.Error") && !crate::effects::dialog_checked_at_run_time(id),
+        class => {
+            name != "Database.Commit"
+                && !OWN_VALUE.contains(&class)
+                && !ANSWERS.contains(&name)
+                && !crate::effects::plain_builtin(id)
+        }
     }
 }
 
@@ -160,7 +226,6 @@ impl Engine {
             al_ir::types::for_each_expr_post(code.body.stmts(), &mut |e| match e {
                 Expr::Call { object, routine, .. } => next.push((*object, *routine)),
                 Expr::InterfaceCall { targets, .. } => next.extend(targets),
-                Expr::DotNet { .. } => found.borrow_mut().untraced = true,
                 Expr::Builtin { id, receiver, .. } => {
                     let mut found = found.borrow_mut();
                     found.report |= id.name().starts_with("Report.") && receiver.is_none();
@@ -183,6 +248,8 @@ impl Session {
             mutations: self.store.mutations(),
             commits: self.commits,
             handlers: self.ui_handler_runs(),
+            dotnet: self.dotnet.keeping_calls(),
+            session: self.carried_state(),
             subscribers: self.events.event_stats.calls.borrow().values().map(|n| *n as u64).sum(),
             accesses: self.store.accesses(),
         }
@@ -207,7 +274,7 @@ impl Session {
                 inst: Rc::downgrade(inst),
                 body,
                 read: did.read,
-                mutations: after.mutations,
+                after,
             });
         }
     }
@@ -241,8 +308,9 @@ impl Session {
         let early = &mut self.report.early_on_init;
         if let Some(at) = early.iter().position(|e| e.inst.as_ptr() == of) {
             let e = early.swap_remove(at);
-            // Any table, not only one the OnInit read: the count is of the whole store.
-            if e.read && e.mutations != self.store.mutations() {
+            let now = self.traces();
+            // Any table, not only one the OnInit read: the count is of the whole store. The language and WorkDate: whether it read them or not.
+            if e.after.session != now.session || e.read && e.after.mutations != now.mutations {
                 assume(Assumption::ReportPageOnInitPlace);
             }
         }

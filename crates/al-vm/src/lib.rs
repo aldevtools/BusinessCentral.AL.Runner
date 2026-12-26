@@ -909,7 +909,7 @@ pub(crate) enum EncryptionKey {
 }
 
 /// The session language and WorkDate at the start of a test ([`Session::carried_state`]).
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct CarriedState {
     language: i32,
     work_date: Option<i32>,

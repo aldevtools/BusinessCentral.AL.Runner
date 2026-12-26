@@ -2,6 +2,7 @@
 //! The place itself is measured by corpus pull request 2707 and by corpus:"LT Y2 RP OnInit First Use".
 
 use al_builtins::assumptions::Assumption;
+use al_builtins::dotnet_sigs::{PASSWORD_GENERATOR, TENANT_SETTINGS_HELPER};
 use al_test_cli::report::Outcome;
 
 /// A report whose request page's OnInit is `on_init`, and the test body `test`, which passes. Whether it took the assumption.
@@ -16,11 +17,18 @@ codeunit 61702 "PO Event"
     [IntegrationEvent(false, false)] procedure OnAsk() begin end;
     [EventSubscriber(ObjectType::Codeunit, Codeunit::"PO Event", 'OnAsk', '', false, false)] local procedure Answers() begin end;
 }}
+enum 61706 "PO Kind" {{ value(0; First) {{ }} value(4; Second) {{ }} }}
+dotnet
+{{
+    assembly("Microsoft.Dynamics.Nav.Ncl") {{ type("{TENANT_SETTINGS_HELPER}"; "PO Settings") {{ }} }}
+    assembly("Microsoft.Dynamics.Nav.Types") {{ type("{PASSWORD_GENERATOR}"; "PO Password") {{ }} }}
+}}
 report 61703 "PO Rep"
 {{
     ProcessingOnly = true;
     dataset {{ dataitem(Item; "PO Row") {{ }} }}
-    requestpage {{ trigger OnInit() var Row: Record "PO Row"; Single: Codeunit "PO Single"; Ask: Codeunit "PO Event"; begin {on_init} end; }}
+    requestpage {{ trigger OnInit() var Row: Record "PO Row"; Single: Codeunit "PO Single"; Ask: Codeunit "PO Event";
+        Settings: DotNet "PO Settings"; Password: DotNet "PO Password"; begin {on_init} end; }}
     trigger OnInitReport() begin {on_init_report} end;
     var N: Integer; Other: Integer;
     procedure SetN() begin N := 7; end;
@@ -86,6 +94,51 @@ fn a_commit_a_message_and_a_subscriber_at_a_method_rest() {
     assert!(rests("Commit();", METHOD));
     assert!(rests("Message('shown');", METHOD));
     assert!(rests("Ask.OnAsk();", METHOD));
+}
+
+/// The OnInit of Microsoft's Copy Company asks Environment Information, which asks .NET (codeunit 80290 `CopyCompany_ThroughCompaniesPageAction`).
+#[test]
+fn a_call_that_only_answers_is_clean() {
+    for answers in [
+        "if Settings.IsSandbox() then N := 1;",
+        "if Database.UserId() <> '' then N := 1;",
+        "if CurrentClientType() <> ClientType::Web then N := 1;",
+        "N := Date2DMY(WorkDate(), 3);",
+        "N := Enum::\"PO Kind\"::Second.AsInteger();",
+    ] {
+        assert!(!rests(answers, METHOD), "{answers}");
+    }
+}
+
+#[test]
+fn a_call_that_lasts_without_a_trace_rests_at_a_method() {
+    for lasts in [
+        "Randomize(7);",
+        "WorkDate(20300101D);",
+        "GlobalLanguage(1030);",
+        "if Password.GeneratePassword(10, 1) = '' then N := 1;",
+    ] {
+        assert!(rests(lasts, METHOD), "{lasts}");
+        assert!(!rests(lasts, RUN), "{lasts}");
+    }
+    assert!(!rests(
+        "if N = 5 then if Password.GeneratePassword(10, 1) = '' then N := 1;",
+        METHOD
+    ));
+}
+
+#[test]
+fn a_work_date_or_a_language_set_before_the_run_rests() {
+    for sets in ["WorkDate(20300101D);", "GlobalLanguage(1030);"] {
+        assert!(
+            rests("N := 1;", &format!("R.UseRequestPage(false); {sets} R.Run();")),
+            "{sets}"
+        );
+        assert!(
+            !rests("N := 1;", &format!("{sets} R.UseRequestPage(false); R.Run();")),
+            "{sets}"
+        );
+    }
 }
 
 #[test]
