@@ -3,14 +3,20 @@
 //! Variable Lookup", every value alike on BC 27.5, 28.5 and 29.0). Entry point: `variable_relation_lookup`, by `field_lookup`.
 //! Owner of which host, control, relation and lookup list are served. Every other shape is refused.
 //!
-//! What the cells measured: the related list opens modally in lookup mode, on the row that holds the variable's value, else
-//! on the first row (Held_Ok1, Held_NoRow). Every close but Cancel picks the row the handler stands on, also `Close()` and a
-//! handler that returns (Card_Plain_Ok1 to Card_Plain_Return). The pick runs the control's OnAfterLookup with the old value,
-//! then writes the variable as a SetValue does, with OnValidate (Card_Trig_Ok2, Held_Trig, Validate_Error,
-//! Card_Shorter_Ok1), also into a control that is not editable or not enabled (Card_Locked_Ok2, Card_Disabled_Ok2).
+//! What the cells measured: the related list opens modally in lookup mode, on the row that holds the variable's value,
+//! else on the first row (TestField_Lookup_HeldValue_OpensOnItsRow,
+//! TestField_Lookup_HeldValueWithoutRow_OpensOnFirstRow). Every close but Cancel picks the row the handler stands on,
+//! also `Close()` and a handler that returns (TestField_Lookup_CardVariableOkFirstRow_WritesIt to
+//! TestField_Lookup_CardVariableHandlerReturns_WritesTheRow). The pick runs the control's OnAfterLookup with the old
+//! value, then writes the variable as a SetValue does, with OnValidate
+//! (TestField_Lookup_ControlTriggersOk_AfterLookupThenValidate, TestField_Lookup_HeldValueTriggers_SeeOldThenNew,
+//! TestField_Lookup_ValidateRaises_ComesOutAndWritesNothing, TestField_Lookup_ShorterVariableLongValue_Raises), also
+//! into a control that is not editable or not enabled (TestField_Lookup_NotEditableControl_WritesTheRow,
+//! TestField_Lookup_DisabledControl_WritesTheRow).
 //!
 //! BC opens the lookup list on two instances: the first runs only OnInit and OnOpenPage and is dropped, the second runs
-//! them again and then shows the rows (Traced_Ed, Traced_RO, Traced_Fix).
+//! them again and then shows the rows (TestField_Lookup_EditableList_OpensTwoInstances,
+//! TestField_Lookup_ReadOnlyList_OpensTwoInstances, TestField_Lookup_FixedList_OpensTwoInstances).
 
 use super::pinned_shape::{properties_within, props_in};
 use super::relation_lookup::{simple_relation, tables_named};
@@ -87,8 +93,9 @@ impl Session {
             });
         }
         match self.control_set_value(st, idx, &mut [value]) {
-            // An OnValidate error comes out as at SetValue (Validate_Error). A value the variable does not take (Card_Shorter_Ok1)
-            // raises here without that text, so it is refused.
+            // An OnValidate error comes out as at SetValue (TestField_Lookup_ValidateRaises_ComesOutAndWritesNothing). A
+            // value the variable does not take (TestField_Lookup_ShorterVariableLongValue_Raises) raises here without
+            // that text, so it is refused.
             Err(Signal::Error(e)) if !e.message.starts_with("Validation error for Field: ") => {
                 Err(refused("a picked value the variable does not take"))
             }
@@ -97,7 +104,7 @@ impl Session {
     }
 
     /// The first of the two instances BC opens the list on: OnInit and OnOpenPage, then it is dropped with no close trigger
-    /// (Traced_Ed: `init 1;open 1;init 1;open 1;...;closed 1`).
+    /// (TestField_Lookup_EditableList_OpensTwoInstances: `init 1;open 1;init 1;open 1;...;closed 1`).
     fn open_first_lookup_instance(&mut self, page_object: usize) -> Result<(), Signal> {
         let first = Self::relation_lookup_page(page_object);
         first.borrow_mut().relation_origin = Some(RelationOrigin::Variable);
@@ -109,9 +116,11 @@ impl Session {
         Ok(())
     }
 
-    /// A top-level Card, StandardDialog or Worksheet, not modal, not itself a lookup, opened with OpenEdit or OpenView or run
-    /// by code, with no page extension, subscriber or unsaved row (Card_Plain_Ok2, Dialog_Plain_Ok2, Source_Plain_View,
-    /// Sheet_Plain_Ok2, CodeRun_Plain).
+    /// A top-level Card, StandardDialog or Worksheet, not modal, not itself a lookup, opened with OpenEdit or OpenView
+    /// or run by code, with no page extension, subscriber or unsaved row
+    /// (TestField_Lookup_CardVariableOkSecondRow_WritesIt, TestField_Lookup_StandardDialog_WritesTheRow,
+    /// TestField_Lookup_CardWithSourceTableView_WritesTheRow, TestField_Lookup_Worksheet_WritesTheRow,
+    /// TestField_Lookup_PageRunByCode_WritesTheRow).
     fn variable_lookup_host(&self, st: &St) -> bool {
         let engine = self.engine();
         let object = st.borrow().object as usize;
@@ -166,8 +175,10 @@ impl Session {
     }
 
     /// The table and field of a relation `Table` or `Table.Field`: a Normal table of the workspace with no extension or
-    /// subscriber, and a primary key field of it (Card_Plain_Ok2, Card_TableOnly_Ok2, Pair_Ok2). A table named alone has a
-    /// one-field key. A field outside the key raises in BC (Card_NameRel_Ok2) and stays refused.
+    /// subscriber, and a primary key field of it (TestField_Lookup_CardVariableOkSecondRow_WritesIt,
+    /// TestField_Lookup_RelationNamesTableOnly_WritesTheKey, TestField_Lookup_SecondKeyField_WritesThatField). A table
+    /// named alone has a one-field key. A field outside the key raises in BC
+    /// (TestField_Lookup_RelationOnNonKeyField_Raises) and stays refused.
     fn variable_lookup_target(engine: &Engine, text: &str) -> Option<(usize, usize)> {
         let (table_name, field_name) = simple_relation(text)?;
         let [table] = tables_named(engine, &table_name)[..] else {
@@ -195,9 +206,10 @@ impl Session {
         Some((table, pos))
     }
 
-    /// The list that opens: the control's `LookupPageId`, else the table's (Card_OtherList_Ok2, Card_Plain_Ok2). A List over
-    /// the related table with no extension or subscriber, no page property or trigger that no cell has, and no control with
-    /// a trigger.
+    /// The list that opens: the control's `LookupPageId`, else the table's
+    /// (TestField_Lookup_ControlLookupPageId_OpensThatList, TestField_Lookup_CardVariableOkSecondRow_WritesIt). A List
+    /// over the related table with no extension or subscriber, no page property or trigger that no cell has, and no
+    /// control with a trigger.
     fn variable_lookup_list(engine: &Engine, table: usize, on_control: Option<String>) -> Option<usize> {
         let object = &engine.program.objects[table];
         let name = on_control.or_else(|| {
@@ -235,7 +247,7 @@ impl Session {
                 ],
             )
             // With InsertAllowed, ModifyAllowed or DeleteAllowed the first instance's OnOpenPage reads Editable() No in BC
-            // (Traced_Fix) and Yes here.
+            // (TestField_Lookup_FixedList_OpensTwoInstances) and Yes here.
             && (page.triggers.iter().all(|(n, _)| n != "onopenpage")
                 || !engine.program.objects[page_object].properties.iter().any(|(k, _)| {
                     ["insertallowed", "modifyallowed", "deleteallowed"]
@@ -257,7 +269,8 @@ impl Session {
                         | "onclosepage"
                 )
             })
-            // An action runs only when the handler invokes it, which the handler's calls exclude (Rich_Ok2).
+            // An action runs only when the handler invokes it, which the handler's calls exclude
+            // (TestField_Lookup_ListWithActionsAndTriggers_WritesTheRow).
             && page
                 .controls
                 .iter()
