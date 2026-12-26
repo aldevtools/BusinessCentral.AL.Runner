@@ -1,6 +1,6 @@
 //! The rows the pages of a tree read when the test closes it (al-runner issue 11726), and where BC's server stands.
-//! Entry points: `row_read_again_at_close` (by `close_with`, before the close triggers run), `server_stands_elsewhere` (every
-//! read at a close that depends on it).
+//! Entry points: `row_read_again_at_close` (by `close_with`, before the close triggers run), `lookup_cancel_reads` (by
+//! `cancel_reads`, before the close), `server_stands_elsewhere` (every read at a close that depends on it).
 //!
 //! The rule (corpus PR 2848; assumption list-close-reads-row-again): the server stands on the row OnAfterGetRecord ran for last
 //! (`PageState::agr_row`), or on no row when the client passed the blank new line since then (`PageState::agr_row_left`). At
@@ -26,9 +26,6 @@ impl Session {
     /// their rows as the rule of this file says, before OnQueryClosePage (corpus-pr2848:"PGE List Tests"/GEmpty_Next `close`
     /// `GC`, corpus-pr2848:"PGE Part Tests"/ListGEmpty_PartSet `GB`).
     ///
-    /// Then a Cancel of a page variable in lookup mode reads the row `st` stands on once more, moved or not, with
-    /// OnAfterGetCurrRecord (corpus PR 2848, cells List_Lookup_OpenOnly_Cancel `GA`, List_Lookup_Both_Next_Cancel `GB CB`).
-    ///
     /// Not measured, so nothing is read, as before: `close_reads_unmeasured`, `row_to_read_at_close`, and a close that is not
     /// the test's own call (`close_with` asks only for those): after an error in a page handler, of a page its handler left
     /// open, by the page's code, and at the end of the test.
@@ -37,31 +34,65 @@ impl Session {
         if !matches!(action.as_str(), "OK" | "Cancel" | "LookupOK" | "LookupCancel") {
             return Ok(());
         }
-        let mut tree = vec![st.clone()];
-        tree.extend(st.borrow().parts.iter().map(|(_, part)| part.clone()));
-        if tree.iter().any(Self::close_reads_unmeasured) {
-            return Ok(());
-        }
-        for page in tree.iter().rev() {
-            let Some((at, stands_on)) = self.row_to_read_at_close(page)? else {
-                continue;
-            };
-            if Self::server_stands_elsewhere(page, &stands_on) {
-                assume(Assumption::ListCloseReadsRowAgain);
-                let read = self.read_held_row(page, at);
-                self.close_read_ends(st, read, |e| closing_error(&e.message))?;
-            }
-        }
-        if action == "LookupCancel" && st.borrow().lookup_kind == LookupKind::Variable {
-            if let Some((at, _)) = self.row_to_read_at_close(st)? {
-                assume(Assumption::ListCloseReadsRowAgain);
-                let read = self
-                    .read_held_row(st, at)
-                    .and_then(|()| self.page_trigger(st, "onaftergetcurrrecord", vec![]).map(drop));
-                self.close_read_ends(st, read, |e| error_code(e.message, "ClientPageAbort:FormAbort"))?;
+        for page in Self::close_reads_tree(st).iter().rev() {
+            if let Some((at, stands_on)) = self.row_to_read_at_close(page)? {
+                self.read_row_server_left(st, page, at, &stands_on, false)?;
             }
         }
         Ok(())
+    }
+
+    /// `Cancel().Invoke()` of a page variable in lookup mode reads the row of every page once more, moved or not, with
+    /// OnAfterGetCurrRecord: the first part first, the page itself last, each after the read of the rule. `Close()` in lookup
+    /// mode does not (corpus PR 2848, cells List_Lookup_OpenOnly_Cancel `GA`, List_Lookup_Both_Next_Cancel `GB CB`,
+    /// SheetHost_Lookup_OpenOnly_Cancel `GA HA gH1`, TwoParts_Lookup_LinesNext_Cancel `GB GB HA`, List_Lookup_Next_Close `GB`).
+    pub(in crate::pages) fn lookup_cancel_reads(&mut self, st: &St) -> Result<(), Signal> {
+        if st.borrow().lookup_kind != LookupKind::Variable || self.close_action(st, "Cancel") != "LookupCancel" {
+            return Ok(());
+        }
+        let mut tree = Self::close_reads_tree(st);
+        if !tree.is_empty() {
+            tree.rotate_left(1);
+        }
+        for page in &tree {
+            let Some((at, stands_on)) = self.row_to_read_at_close(page)? else {
+                continue;
+            };
+            self.read_row_server_left(st, page, at, &stands_on, true)?;
+            assume(Assumption::ListCloseReadsRowAgain);
+            let read = self
+                .read_held_row(page, at)
+                .and_then(|()| self.curr_record_trigger(page));
+            self.close_read_ends(st, read, true)?;
+        }
+        Ok(())
+    }
+
+    /// `st` and its parts, `st` first; empty when a page of the tree is in a state no cell closes.
+    fn close_reads_tree(st: &St) -> Vec<St> {
+        let mut tree = vec![st.clone()];
+        tree.extend(st.borrow().parts.iter().map(|(_, part)| part.clone()));
+        if tree.iter().any(Self::close_reads_unmeasured) {
+            tree.clear();
+        }
+        tree
+    }
+
+    /// The rule for one page of the tree of `st`: it reads the row it stands on when the server stands elsewhere.
+    fn read_row_server_left(
+        &mut self,
+        st: &St,
+        page: &St,
+        at: usize,
+        stands_on: &[Value],
+        lookup_cancel: bool,
+    ) -> Result<(), Signal> {
+        if !Self::server_stands_elsewhere(page, stands_on) {
+            return Ok(());
+        }
+        assume(Assumption::ListCloseReadsRowAgain);
+        let read = self.read_held_row(page, at);
+        self.close_read_ends(st, read, lookup_cancel)
     }
 
     /// A page of the tree in a state no cell closes: an unsaved value, or a validation error of a control (after a `SetValue`
@@ -108,26 +139,21 @@ impl Session {
         Ok(unchanged.then_some((at, stands_on)))
     }
 
-    /// An error of a read at the close of `st` closes the page without its close triggers and comes out as `raised` says. A read
-    /// of the rule: as an error of OnClosePage does, at `Close()`, at an action and in a part (corpus-pr2848:"PGE List
-    /// Tests"/GEmpty_ErrClose, corpus PR 2848, cells Err_List_Modal_Next_OK, Err_Part_Next_Close, Err_Part_Modal_Next_OK). The
-    /// read of a Cancel in lookup mode: with its own text and the code ClientPageAbort:FormAbort (cell
-    /// Err_List_Lookup_OpenOnly_Cancel). Measured for an `Error` of the page's code only: another error's text and code cannot
-    /// be read.
-    fn close_read_ends(
-        &mut self,
-        st: &St,
-        read: Result<(), Signal>,
-        raised: impl FnOnce(al_builtins::native::AlError) -> Signal,
-    ) -> Result<(), Signal> {
+    /// An error of a read at the close of `st` closes the page without its close triggers. It comes out as an error of
+    /// OnClosePage does, at `Close()`, at an action and in a part (corpus-pr2848:"PGE List Tests"/GEmpty_ErrClose, corpus PR
+    /// 2848, cells Err_List_Modal_Next_OK, Err_Part_Next_Close, Err_Part_Modal_Next_OK, Err_TestField_Next_Close); at a
+    /// Cancel in lookup mode with its own text and the code ClientPageAbort:FormAbort (cells Err_List_Lookup_OpenOnly_Cancel,
+    /// Err_Lookup_Next_Cancel). Measured for `Error` and `TestField` (not at a Cancel in lookup mode); another error's text and
+    /// code cannot be read.
+    fn close_read_ends(&mut self, st: &St, read: Result<(), Signal>, lookup_cancel: bool) -> Result<(), Signal> {
         let Err(Signal::Error(e)) = read else {
             return read;
         };
         self.mark_closed(st);
-        Err(if e.code == "Dialog" {
-            raised(*e)
-        } else {
-            Signal::Error(Box::new(unpinned_error()))
+        Err(match (e.code.as_str(), lookup_cancel) {
+            ("Dialog" | "TestField", false) => closing_error(&e.message),
+            ("Dialog", true) => error_code(e.message, "ClientPageAbort:FormAbort"),
+            _ => Signal::Error(Box::new(unpinned_error())),
         })
     }
 }

@@ -2303,9 +2303,10 @@ impl Session {
         Ok(r)
     }
 
-    /// What the client reads before Cancel closes the page: the row of a card, the row a static lookup finds again, and the
+    /// What the client reads before Cancel closes the page: the rows of a page in lookup mode, the row of a card, the row a static lookup finds again, and the
     /// current record of a page over no table in lookup mode (`no_source_lookup_cancel_reads`).
     fn cancel_reads(&mut self, st: &St) -> Result<(), Signal> {
+        self.lookup_cancel_reads(st)?;
         self.cancel_reads_card_row(st)?;
         self.cancel_refinds_static_lookup_row(st)?;
         self.static_lookup_list_cancel_reads(st)?;
