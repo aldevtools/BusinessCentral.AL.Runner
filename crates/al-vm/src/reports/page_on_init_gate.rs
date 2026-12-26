@@ -29,8 +29,10 @@ pub(crate) enum FirstUse {
 /// What the code of an OnInit can do that leaves no trace when it runs, with the procedures and the subscribers it reaches.
 #[derive(Clone, Default, Debug, PartialEq, Eq)]
 pub(crate) struct OnInitBody {
-    /// It names a variable of a SingleInstance codeunit, or calls something [`Traces`] does not count and that can outlast it.
+    /// It calls something [`Traces`] does not count and that can outlast it.
     untraced: bool,
+    /// The SingleInstance codeunits whose variables it names: other code sees them only when code of one runs before the report.
+    singles: BTreeSet<usize>,
     /// It names CurrReport or the record of a data item.
     report: bool,
     /// The report's own variables it names.
@@ -144,7 +146,9 @@ impl Engine {
                         found.own.insert(*n);
                         found.report |= items.contains(n);
                     }
-                    Place::Global(_) => found.untraced |= single,
+                    Place::Global(_) if single => {
+                        found.singles.insert(o);
+                    }
                     Place::BaseGlobal(n) => {
                         found.own.insert(*n);
                     }
@@ -208,10 +212,16 @@ impl Session {
         }
     }
 
-    /// Code `routine` of `object` starts on `inst`, the report or an extension of it, before the report ran.
+    /// Code `routine` of `object` starts on `inst` before the report ran: the report, an extension of it, or a SingleInstance codeunit
+    /// its OnInit names.
     pub(crate) fn early_on_init_named(&mut self, inst: &Inst, object: usize, routine: usize) {
         let of = inst.borrow().base.as_ref().map_or(Rc::as_ptr(inst), Weak::as_ptr);
         let early = &mut self.report.early_on_init;
+        let before = early.len();
+        early.retain(|e| !e.body.singles.contains(&object));
+        if early.len() < before {
+            assume(Assumption::ReportPageOnInitPlace);
+        }
         let Some(at) = early.iter().position(|e| e.inst.as_ptr() == of) else {
             return;
         };

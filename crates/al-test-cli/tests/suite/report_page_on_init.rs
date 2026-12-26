@@ -30,7 +30,7 @@ codeunit 61704 T
 {{
     Subtype = Test;
     [MessageHandler] procedure Shown(Text: Text) begin end;
-    [Test] {handler} procedure Case() var R: Report "PO Rep"; Row: Record "PO Row"; begin {test} end;
+    [Test] {handler} procedure Case() var R: Report "PO Rep"; Row: Record "PO Row"; Single: Codeunit "PO Single"; begin {test} end;
 }}"#,
         handler = if on_init.starts_with("Message") {
             "[HandlerFunctions('Shown')]"
@@ -105,9 +105,16 @@ fn an_on_init_that_names_the_report_or_a_data_item_rests_at_a_method_and_at_a_ru
 }
 
 #[test]
-fn a_single_instance_variable_rests_at_a_method() {
-    assert!(rests("Single.Count();", METHOD));
-    assert!(!rests("Single.Count();", RUN));
+fn a_single_instance_variable_rests_where_code_of_its_codeunit_runs_before_the_report() {
+    assert!(rests(
+        "Single.Count();",
+        "R.UseRequestPage(false); Single.Count(); R.Run();"
+    ));
+    assert!(!rests(
+        "Single.Count();",
+        "Single.Count(); R.UseRequestPage(false); R.Run(); Single.Count();"
+    ));
+    assert!(!rests("N := 1;", "R.UseRequestPage(false); Single.Count(); R.Run();"));
 }
 
 #[test]
