@@ -2557,6 +2557,22 @@ page 50151 "NB FAR Methods Part"
         Rec.Insert();
     end;
 
+    procedure DoDeleteFirst()
+    begin
+        Rec.Reset();
+        if Rec.Get('R1') then
+            Rec.Delete();
+    end;
+
+    procedure DoQtyOut()
+    begin
+        Rec.Reset();
+        if Rec.Get('R2') then begin
+            Rec.Qty := 9;
+            Rec.Modify();
+        end;
+    end;
+
     procedure DoReset()
     begin
         Rec.Reset();
@@ -2612,6 +2628,8 @@ page 50152 "NB FAR Methods Host"
             action(DoCopyFilters) { trigger OnAction() begin CurrPage.Lines.Page.DoCopyFilters(); end; }
             action(DoSetFilter) { trigger OnAction() begin CurrPage.Lines.Page.DoSetFilter(); end; }
             action(DoRefill) { trigger OnAction() begin CurrPage.Lines.Page.DoRefill(); end; }
+            action(DoDeleteFirst) { trigger OnAction() begin CurrPage.Lines.Page.DoDeleteFirst(); end; }
+            action(DoQtyOut) { trigger OnAction() begin CurrPage.Lines.Page.DoQtyOut(); end; }
             action(Peek) { trigger OnAction() begin Message(CurrPage.Lines.Page.Shown()); end; }
         }
     }

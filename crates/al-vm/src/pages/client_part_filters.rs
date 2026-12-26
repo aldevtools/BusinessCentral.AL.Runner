@@ -19,8 +19,9 @@ pub(super) struct HeldPart {
     updates_asked: u32,
     saves_asked: u32,
     decimal_cut: Vec<FieldFilter>,
-    /// Primary key of the row the part is on: the client stays on it, wherever the action leaves `Rec`.
-    row: Vec<Value>,
+    /// The row the part is on, `None` when `Rec` is on none (the line past the last row): the client stays on it, wherever
+    /// the action leaves `Rec`.
+    row: Option<al_builtins::record_fields::Fields>,
 }
 
 impl Session {
@@ -93,7 +94,7 @@ impl Session {
                 updates_asked: p.updates_asked,
                 saves_asked: p.saves_asked,
                 decimal_cut: r.decimal_cut_filters.clone(),
-                row: Vec::new(),
+                row: Some(r.fields.clone()),
             })
         };
         let Some(mut held) = held else {
@@ -103,52 +104,102 @@ impl Session {
         let copy = Rc::new(RefCell::new(rec.borrow().clone()));
         let used = self.ret_used;
         let rows = self.view_rows(&copy, 1);
+        copy.borrow_mut().fields = rec.borrow().fields.clone();
+        self.ret_used = true;
+        let on_row = self.found(&copy, "=");
         self.ret_used = used;
-        held.row = self.row_key(&rec)?;
+        if !on_row? {
+            held.row = None;
+        }
         Ok((!rows?.is_empty()).then_some(held))
     }
 
     /// Puts the test's filters back on each held part whose code asked no Update or SaveRecord, left the sorting and did not
     /// change the test's filters: every group 0 filter the action left goes,
     /// also one on another field ("LT FSR Test"/TPart_Range_SetRangeQty_HostAction_ViewKept). The host's own Update changes
-    /// nothing here (TPart_One_Reset_HostAction_HostUpdateTrue_ViewKept). `Rec` goes back to the row the part was on, also
-    /// from a blank record ("LT FSR2 Test"/TempPart_OnSecond_FindLast_ThenNext, TempPart_OnSecond_Copy_ThenValue).
+    /// nothing here (TPart_One_Reset_HostAction_HostUpdateTrue_ViewKept). `Rec` goes back to the row `client_row` names.
     pub(super) fn restore_test_filtered_parts(&mut self, held: Vec<HeldPart>) -> Result<(), Signal> {
         for h in held {
-            let p = h.part.borrow();
-            if p.updates_asked != h.updates_asked || p.saves_asked != h.saves_asked || typed_texts(&p) != h.test_filters
-            {
-                continue;
-            }
             let rec = self.page_rec(&h.part);
-            let mut r = rec.borrow_mut();
-            if !default_sorting(&r) {
-                continue;
-            }
-            let left = r.filters.iter().filter(|f| f.group == 0);
-            if left.clone().count() == h.filters.len()
-                && left
-                    .zip(&h.filters)
-                    .all(|(a, b)| a.field == b.field && crate::records::same_expr(&a.expr, &b.expr))
-            {
-                continue;
-            }
-            assume(Assumption::HostActionPartTestFilter);
-            put_back_shown_filters(&mut r, &h.filters, &h.decimal_cut);
-            drop(r);
-            drop(p);
-            if !Self::same_key(&self.row_key(&rec)?, &h.row) {
-                let used = self.ret_used;
-                self.ret_used = true;
-                let mut key = h.row.clone();
-                let found = self.record_op(RecordOp::Get, &rec, &mut key);
-                self.ret_used = used;
-                if matches!(found?, Value::Boolean(true)) {
-                    self.populate_current(&h.part)?;
+            let mut shown = {
+                let p = h.part.borrow();
+                let r = rec.borrow();
+                if p.updates_asked != h.updates_asked
+                    || p.saves_asked != h.saves_asked
+                    || typed_texts(&p) != h.test_filters
+                    || !default_sorting(&r)
+                {
+                    continue;
                 }
+                let left = r.filters.iter().filter(|f| f.group == 0);
+                if left.clone().count() == h.filters.len()
+                    && left
+                        .zip(&h.filters)
+                        .all(|(a, b)| a.field == b.field && crate::records::same_expr(&a.expr, &b.expr))
+                {
+                    continue;
+                }
+                r.clone()
+            };
+            put_back_shown_filters(&mut shown, &h.filters, &h.decimal_cut);
+            let used = self.ret_used;
+            self.ret_used = true;
+            let row = match &h.row {
+                Some(held) => self.client_row(shown, held),
+                None => Ok(Some(None)),
+            };
+            self.ret_used = used;
+            let Some(row) = row? else {
+                continue;
+            };
+            assume(Assumption::HostActionPartTestFilter);
+            put_back_shown_filters(&mut rec.borrow_mut(), &h.filters, &h.decimal_cut);
+            if let Some(fields) = row {
+                rec.borrow_mut().fields = fields;
+                self.populate_current(&h.part)?;
             }
         }
         Ok(())
+    }
+
+    /// Where the client stands under the shown filters after the action, `held` being the row it was on; `shown` is a copy of
+    /// the part's `Rec` with those filters. `Some(None)` leaves `Rec` alone: it is on the row already, or no row matches the
+    /// filters ("LT FSR2 Test"/StoredPart_NoMatchLeft). `Some(Some(_))` moves it: to the held row (TempPart_OnSecond_FindLast_ThenNext,
+    /// TempPart_OnSecond_Copy_ThenValue), or, the action having deleted it, to the row before it
+    /// (TempPart_OnSecond_DeleteCurrent_ThenValue, TempPart_OnThird_DeleteCurrent_ThenNext). `None` is a state no cell measures:
+    /// the held row is there but outside the filters, or it is deleted and only rows after it match.
+    fn client_row(
+        &mut self,
+        mut shown: al_builtins::value::RecordState,
+        held: &al_builtins::record_fields::Fields,
+    ) -> Result<Option<Option<al_builtins::record_fields::Fields>>, Signal> {
+        // No row of its own: `Find('=')` through `Rec` itself finds that row also outside the filters.
+        shown.position = None;
+        let shown = Rc::new(RefCell::new(shown));
+        let left = shown.borrow().fields.clone();
+        let left_key = self.row_key(&shown)?;
+        shown.borrow_mut().fields = held.clone();
+        let key = self.row_key(&shown)?;
+        if self.found(&shown, "=")? {
+            let moved = !Self::same_key(&left_key, &key);
+            return Ok(Some(moved.then(|| shown.borrow().fields.clone())));
+        }
+        let mut pk = key.clone();
+        if matches!(self.record_op(RecordOp::Get, &shown, &mut pk)?, Value::Boolean(true)) {
+            return Ok(None);
+        }
+        shown.borrow_mut().fields = held.clone();
+        if self.found(&shown, "<")? {
+            return Ok(Some(Some(shown.borrow().fields.clone())));
+        }
+        shown.borrow_mut().fields = left;
+        let any = self.record_op(RecordOp::FindFirst, &shown, &mut [])?;
+        Ok((!matches!(any, Value::Boolean(true))).then_some(None))
+    }
+
+    fn found(&mut self, rec: &Rec, which: &str) -> Result<bool, Signal> {
+        let found = self.record_op(RecordOp::Find, rec, &mut [Value::Text(which.into())])?;
+        Ok(matches!(found, Value::Boolean(true)))
     }
 }
 

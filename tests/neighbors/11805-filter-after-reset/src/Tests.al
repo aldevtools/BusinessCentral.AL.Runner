@@ -1145,6 +1145,43 @@ codeunit 50100 "NB FAR Tests"
             Error('seen %1', Seen);
     end;
 
+    [Test]
+    procedure Host_FirstRowDeleted()
+    var
+        P: TestPage "NB FAR Methods Host";
+        Shown: Text;
+    begin
+        P.OpenEdit();
+        P.Lines.Filter.SetFilter(Qty, '1..2');
+        P.Lines.First();
+        P.DoDeleteFirst.Invoke();
+        if P.Lines.First() then
+            repeat
+                Shown += ' ' + P.Lines.C.Value();
+            until not P.Lines.Next();
+        if Shown <> ' R2 R3' then
+            Error('seen %1', Shown);
+    end;
+
+    [Test]
+    procedure Host_RowLeftFilter()
+    var
+        P: TestPage "NB FAR Methods Host";
+        Shown: Text;
+    begin
+        P.OpenEdit();
+        P.Lines.Filter.SetFilter(Qty, '1..2');
+        P.Lines.First();
+        P.Lines.Next();
+        P.DoQtyOut.Invoke();
+        if P.Lines.First() then
+            repeat
+                Shown += ' ' + P.Lines.C.Value();
+            until not P.Lines.Next();
+        if Shown <> ' R1 R2 R3' then
+            Error('seen %1', Shown);
+    end;
+
     [MessageHandler]
     procedure MessageHandler(Message: Text[1024])
     begin
