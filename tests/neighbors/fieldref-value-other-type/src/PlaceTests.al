@@ -618,18 +618,6 @@ codeunit 78803 "FC Place Tests"
     end;
 
     [Test]
-    procedure OtherLanguage_IntegerIntoDate()
-    var
-        Rec: RecordRef;
-        F: FieldRef;
-    begin
-        Rec.Open(Database::"FC Row");
-        F := Rec.Field(8);
-        GlobalLanguage(1031);
-        asserterror F.Value := 5;
-    end;
-
-    [Test]
     procedure SetFilter_Three_DateIntoInteger()
     var
         Rec: RecordRef;
@@ -711,6 +699,18 @@ codeunit 78803 "FC Place Tests"
     end;
 
     [Test]
+    procedure OtherLanguage_IntegerIntoDate()
+    var
+        Rec: RecordRef;
+        F: FieldRef;
+    begin
+        Rec.Open(Database::"FC Row");
+        F := Rec.Field(8);
+        GlobalLanguage(1031);
+        asserterror F.Value := 5;
+    end;
+
+    [Test]
     procedure RecordId_IntoText()
     var
         Rec: RecordRef;
@@ -721,6 +721,22 @@ codeunit 78803 "FC Place Tests"
         F := Rec.Field(6);
         V := Rec.RecordId;
         F.Value := V;
+    end;
+
+    [Test]
+    procedure RecordId_IntoGuid()
+    var
+        Rec: RecordRef;
+        F: FieldRef;
+        Row: Record "FC Row";
+        Id: RecordId;
+    begin
+        Row.Id := 5;
+        Id := Row.RecordId;
+        Rec.Open(Database::"FC Row");
+        F := Rec.Field(12);
+        asserterror F.Value := Id;
+        Raised('The value "FC Row: 5" can''t be evaluated into type GUID. | Evaluate:Argument');
     end;
 
     [Test]

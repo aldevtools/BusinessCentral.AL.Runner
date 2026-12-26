@@ -161,12 +161,12 @@ codeunit 50291 T
         exit(F.GetFilter());
     end;
 
-    procedure OtherLanguageValue(): Text
+    procedure OtherLanguageDay(): Text
     var R: RecordRef; F: FieldRef;
     begin
         GlobalLanguage(1031);
-        R.Open(Database::SRC); F := R.Field(4);
-        F.Value := 'ABC';
+        R.Open(Database::SRC); F := R.Field(6);
+        F.Value := 5;
         exit(Format(F.Value));
     end;
 
@@ -565,10 +565,10 @@ fn a_measured_pair_in_another_shape_is_refused() {
     }
 }
 
-/// The errors of the table follow the language, also in a cell the corpus pins under 1033 (such as corpus:"LT FRC Text Tests"/CodeABC_Opt).
+/// The error follows the language, and the pin (corpus:"LT FRC Number Tests"/Int5_D) holds for 1033.
 #[test]
-fn a_pinned_cell_written_under_another_language_is_refused() {
-    let got = run_in(SRC, "T", "OtherLanguageValue");
+fn a_day_number_into_a_date_field_under_another_language_is_refused() {
+    let got = run_in(SRC, "T", "OtherLanguageDay");
     assert!(matches!(got, Err(Signal::Unsupported(_))), "{got:?}");
 }
 

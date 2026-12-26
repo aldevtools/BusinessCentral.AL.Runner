@@ -700,6 +700,10 @@ impl Session {
         at: CellAt,
         text: Option<&Value>,
     ) -> Option<Result<Value, Signal>> {
+        // The errors follow the language, and the pins are for 1033.
+        if self.global_language() != 1033 {
+            return None;
+        }
         let ty = &t.fields[pos].ty;
         let filter = || crate::filter_text_arg::filter_text(text);
         let measured_text = || text.is_none() || TABLE_FILTERS.contains(&(at.values, filter().as_str()));

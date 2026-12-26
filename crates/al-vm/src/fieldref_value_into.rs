@@ -14,9 +14,9 @@ use al_data::TableDef;
 const FIRST_SYSTEM_FIELD: u32 = 2_000_000_000;
 
 impl Session {
-    /// What the value `v` gives in the field at `pos` of `t`: BC's conversion or its error. Only under
-    /// GlobalLanguage 1033. A cell or call without a pin (`fieldref_convert::pinned`) runs through the assumption
-    /// `fieldref-other-type-value`, for a field that is no system field. The record's state (temporary, filter group, key field,
+    /// What the value `v` gives in the field at `pos` of `t`: BC's conversion or its error. A cell or call without
+    /// a pin (`fieldref_convert::pinned`) runs through the assumption `fieldref-other-type-value`, in the scope its probe measures:
+    /// GlobalLanguage 1033 and a field that is no system field. The record's state (temporary, filter group, key field,
     /// FlowField, FlowFilter, field of a table extension, stored row) changes no cell (the probe's `State_*` tests).
     /// `variant`: whether the value is written as a Variant, `None` when the caller cannot tell; only a Guid field reads it.
     /// `pinned_call`: the call is one the pins run on every value (a write, or the filter call of `Session::other_type_filter`).
@@ -30,10 +30,7 @@ impl Session {
         pinned_call: bool,
     ) -> Option<Result<Value, Signal>> {
         let f = t.fields.get(pos)?;
-        // The errors and the Format texts follow the language.
-        if self.global_language() != 1033 && !fieldref_convert::own_type(v, &f.ty) {
-            return None;
-        }
+        let en_us = self.global_language() == 1033;
         let from28 = self.has(al_version::Gate::FieldRefTextNumberEvaluateErrorFrom28);
         let read = f.ty == RtType::Guid && (matches!(v, Value::Text(_) | Value::Code(_)) || !from28);
         let variant = match variant {
@@ -41,8 +38,15 @@ impl Session {
             known => known.unwrap_or(true),
         };
         let converted = fieldref_convert::into_field(v, &f.ty, variant, from28, self)?;
-        if !(pinned_call && fieldref_convert::pinned(v, &f.ty)) {
-            if f.id >= FIRST_SYSTEM_FIELD {
+        // The errors follow the language. The pins of a number from 0 to 31 in a Date field and of a text read as a Guid hold for
+        // 1033 only.
+        let en_us_pin = match f.ty {
+            RtType::Date => matches!(v, Value::Integer(0..=31) | Value::BigInteger(0..=31)),
+            RtType::Guid => !variant && matches!(v, Value::Text(_) | Value::Code(_)),
+            _ => false,
+        };
+        if !(pinned_call && fieldref_convert::pinned(v, &f.ty) && (en_us || !en_us_pin)) {
+            if !en_us || f.id >= FIRST_SYSTEM_FIELD {
                 return None;
             }
             assume(Assumption::FieldRefOtherTypeValue);

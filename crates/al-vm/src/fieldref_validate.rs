@@ -142,6 +142,16 @@ impl Session {
             }
         }
         let variant = matches!(written, Some(WrittenArg::FieldRefVariant | WrittenArg::RecordVariant));
-        Ok(self.other_type_value(t, pos, v, Some(variant), true))
+        let converted = self.other_type_value(t, pos, v, Some(variant), true);
+        if converted.is_none()
+            && validate
+            && *ty == RtType::Guid
+            && matches!(v, Value::Text(s) | Value::Code(s) if al_builtins::ops::parse_guid(s.as_str()).is_none())
+        {
+            return Err(Signal::unsupported(
+                "FieldRef.Validate of a text that is no GUID into a Guid field under another language than 1033 (not measured)",
+            ));
+        }
+        Ok(converted)
     }
 }

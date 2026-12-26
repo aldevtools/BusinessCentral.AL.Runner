@@ -18,6 +18,7 @@
 use crate::conv::variant_scalars::temporal_number;
 use crate::fieldref_variant_cells::{guid_value_error, nav_of, temporal_value_error, text_evaluate_error};
 use crate::format::FormatCtx;
+use crate::library_kind::LibraryKind;
 use crate::native::{AlError, Signal};
 use crate::value::{RtType, Value};
 use rust_decimal::Decimal;
@@ -300,7 +301,12 @@ fn into_guid(v: &Value, variant: bool, from28: bool, ctx: &dyn FormatCtx) -> Opt
             Some(guid.map_or_else(crate::native::invalid_guid_format, |g| Ok(Value::Guid(g))))
         }
         _ => {
-            let nav = if variant { "NavVariant" } else { nav_of(v)? };
+            // Only the text before BC 28 names the type of the value; its name for a RecordId is not measured.
+            let nav = match (variant, from28) {
+                (true, _) => "NavVariant",
+                (false, true) if matches!(v, Value::Library(LibraryKind::RecordId, _)) => "NavRecordId",
+                (false, _) => nav_of(v)?,
+            };
             Some(Err(guid_value_error(nav, &format_text(v, ctx)?, from28)))
         }
     }
