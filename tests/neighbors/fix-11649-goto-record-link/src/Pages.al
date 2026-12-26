@@ -356,3 +356,51 @@ page 79897 "NGL Doc Upd AGCR"
         CurrPage.Lines.Page.Update(false);
     end;
 }
+
+page 79898 "NGL Doc Own Upd AGR"
+{
+    PageType = Document;
+    SourceTable = "NGL Host";
+    ApplicationArea = All;
+    layout
+    {
+        area(Content)
+        {
+            field("No."; Rec."No.") { ApplicationArea = All; }
+            part(Lines; "NGL Lines")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Code" = field("Code");
+            }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    begin
+        CurrPage.Update(false);
+    end;
+}
+
+page 79899 "NGL Doc Own Upd AGCR"
+{
+    PageType = Document;
+    SourceTable = "NGL Host";
+    ApplicationArea = All;
+    layout
+    {
+        area(Content)
+        {
+            field("No."; Rec."No.") { ApplicationArea = All; }
+            part(Lines; "NGL Lines")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Code" = field("Code");
+            }
+        }
+    }
+
+    trigger OnAfterGetCurrRecord()
+    begin
+        CurrPage.Update();
+    end;
+}

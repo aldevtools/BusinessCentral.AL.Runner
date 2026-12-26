@@ -86,6 +86,10 @@ impl Session {
                 || h.page_run.is_some()
                 || h.host.is_some()
                 || h.walk_synced_parts
+                // A host that asked for an Update or a save since it opened may rely on the read: no cell has either.
+                || h.updates_asked != 0
+                || h.refresh.asked()
+                || h.save_record_called
                 || !h.parts.iter().any(|(i, c)| *i == control && Rc::ptr_eq(c, child))
             {
                 return Ok(false);
