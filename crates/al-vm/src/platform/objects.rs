@@ -718,6 +718,8 @@ const ALL_OBJ: u32 = 2_000_000_038;
 pub(crate) const ALL_OBJ_WITH_CAPTION: u32 = 2_000_000_058;
 /// Object Subtype of AllObjWithCaption.
 pub(super) const OBJECT_SUBTYPE: u32 = 30;
+/// Name of both tables, a column BC 29 added.
+const NAME: u32 = 5;
 /// Object Type and Object ID: the key of both tables.
 const OBJECT_KEY: [u32; 2] = [1, 3];
 
@@ -732,17 +734,56 @@ fn served(table: u32) -> impl Iterator<Item = u32> {
 
 /// Writes each served column of `table` into `r`.
 fn fill(t: &TableDef, r: &mut Row, table: u32, value: impl Fn(u32) -> Option<Value>) {
-    for col in served(table) {
+    let has_name = t.fields.iter().any(|f| f.id == NAME);
+    for col in served(table).filter(|c| has_name || *c != NAME) {
         if let Some(v) = value(col) {
             set!(r, t, col, v);
         }
     }
 }
 
+/// "Name" of object `o`: its name when `o` is of a `measured` kind, else not known, so a read of it is refused. Its length
+/// (Text[100]) differs from Object Name's (Text[30]), so a kind whose names can pass 30 characters needs its own measurement.
+/// No corpus test reads it for an object declared `ObsoleteState = Removed` or `Moved` ([`gives_way`]), or pins that a Removed one
+/// has a row at all.
+fn name_value(o: &ObjectHead, measured: &[al_ir::ObjKind]) -> Value {
+    let stub = gives_way(o);
+    if measured.contains(&o.kind) && !stub {
+        return Value::Text(o.name.clone().into());
+    }
+    let why = format!(
+        "the value of field 'Name' of the AllObj tables is not known for rows of type {}{}: no corpus test pins it",
+        o.kind,
+        if stub {
+            " with ObsoleteState = Removed or Moved"
+        } else {
+            ""
+        }
+    );
+    Value::Unknown(why.into())
+}
+
+/// The kinds whose AllObj "Name" is measured: the Table and the TableData row of an app's table, of one in a namespace, of
+/// Base Application's and of the platform's (corpus:"LT AllObj Install Columns"/AllObjColumns_Session_A, corpus:"LT AllObj Install Columns"/AllObjColumns_Session_Bns, corpus:"LT AllObj Install Columns"/AllObjColumns_Session_Contact, corpus:"LT AllObj Install Columns"/AllObjColumns_Session_AllObj; the TableData row in install
+/// code against the test session's: corpus:"LT AllObj Install Columns"/AllObjColumns_A_db_AllObj).
+const ALL_OBJ_NAMES: &[al_ir::ObjKind] = &[al_ir::ObjKind::Table];
+
+/// The kinds whose AllObjWithCaption "Name" is measured: a table's as in AllObj, and those Metadata Permission's lookup
+/// FlowField "AL Object Name" reads there from BC 29 on (corpus:"LT Y59 Metadata Perm Names"/Y59_OtherColumns_Values).
+const CAPTION_NAMES: &[al_ir::ObjKind] = &[
+    al_ir::ObjKind::Table,
+    al_ir::ObjKind::Report,
+    al_ir::ObjKind::Codeunit,
+    al_ir::ObjKind::XmlPort,
+    al_ir::ObjKind::Page,
+    al_ir::ObjKind::Query,
+];
+
 /// What AllObj holds in column `col` for object `o`.
 fn all_obj_value(apps: &[al_ir::AppInfo], o: &ObjectHead, col: u32) -> Option<Value> {
     Some(match col {
         4 => Value::Text(o.name.clone().into()),
+        NAME => name_value(o, ALL_OBJ_NAMES),
         60 => Value::Guid(package_of(apps, o)),
         61 => Value::Guid(runtime_package_id(apps, o)),
         62 => Value::Text(namespace(o).into()),
@@ -753,6 +794,7 @@ fn all_obj_value(apps: &[al_ir::AppInfo], o: &ObjectHead, col: u32) -> Option<Va
 /// What AllObjWithCaption holds in column `col` for object `o`.
 fn caption_column(apps: &[al_ir::AppInfo], o: &ObjectHead, col: u32) -> Option<Value> {
     Some(match col {
+        NAME => name_value(o, CAPTION_NAMES),
         20 => caption_value(o, 249),
         // A subtype the runtime has no text for leaves only that column unknown: the other
         // columns still answer a filter or a count (corpus:"LT CM Install"/CountOwnObjects).
@@ -773,11 +815,6 @@ fn caption_column(apps: &[al_ir::AppInfo], o: &ObjectHead, col: u32) -> Option<V
 /// The columns of the AllObjWithCaption row of object `o` after its key.
 fn caption_row(c: &Catalog, t: &TableDef, o: &ObjectHead, r: &mut Row) -> Result<(), String> {
     fill(t, r, ALL_OBJ_WITH_CAPTION, |col| caption_column(c.apps, o, col));
-    // "Name" (5, BC 29 on, Text[100]): the object name, as Metadata Permission's "AL Object Name" looks it up
-    // (corpus:"LT Y59 Metadata Perm Names"/Y59_ObjectName_ThroughRecordRef_FieldRef, corpus:"LT Y59 Metadata Perm Names"/Y59_OtherColumns_Values, corpus master 9cf26907).
-    if let Some(p) = t.fields.iter().position(|f| f.id == 5) {
-        r[p] = Value::Text(o.name.chars().take(100).collect());
-    }
     Ok(())
 }
 
@@ -1158,6 +1195,40 @@ mod tests {
             assert!(!all_obj.contains("None"), "{all_obj}");
         }
         assert!(served(ALL_OBJ).count() > 0 && served(ALL_OBJ_WITH_CAPTION).count() > 0);
+    }
+
+    /// "Name" (5) is known only for the object types a corpus test reads it for; every other type keeps its other columns.
+    #[test]
+    fn the_name_of_an_unmeasured_object_type_is_unknown() {
+        let apps = [al_ir::AppInfo::default()];
+        for kind in al_ir::ObjKind::ALL {
+            let o = ObjectHead {
+                kind,
+                id: Some(50000),
+                name: "X".into(),
+                ..Default::default()
+            };
+            for (value, measured) in [
+                (all_obj_value(&apps, &o, NAME), ALL_OBJ_NAMES),
+                (caption_column(&apps, &o, NAME), CAPTION_NAMES),
+            ] {
+                match value {
+                    Some(Value::Text(name)) => assert!(measured.contains(&kind) && &*name == "X", "{kind}"),
+                    Some(Value::Unknown(why)) => {
+                        assert!(!measured.contains(&kind) && why.contains("'Name'"), "{kind}: {why}");
+                    }
+                    other => panic!("{kind}: {other:?}"),
+                }
+            }
+            assert!(matches!(all_obj_value(&apps, &o, 4), Some(Value::Text(_))), "{kind}");
+        }
+        let removed = ObjectHead {
+            kind: al_ir::ObjKind::Table,
+            name: "X".into(),
+            properties: vec![("ObsoleteState".into(), "Removed".into())],
+            ..Default::default()
+        };
+        assert!(matches!(all_obj_value(&apps, &removed, NAME), Some(Value::Unknown(_))));
     }
 
     /// Two catalogs of one engine share one set of lookups: a page with guarded controls asks for a guard's object
