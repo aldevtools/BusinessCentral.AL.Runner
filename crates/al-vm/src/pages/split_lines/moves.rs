@@ -109,7 +109,11 @@ impl Session {
             _ => None,
         };
         let key = to.and_then(|to| st.borrow().split.rows[to].clone());
-        let as_main = self.split_view_target(st, how, anchor)? == Some(key);
+        let as_main = match (self.split_view_target(st, how, anchor)?, &key) {
+            (Some(Some(view)), Some(key)) => Self::same_key(&view, key),
+            (Some(None), None) => true,
+            _ => false,
+        };
         if let Some(to) = to
             && !self.split_land_on(st, to)?
         {
