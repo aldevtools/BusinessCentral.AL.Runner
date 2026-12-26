@@ -71,16 +71,29 @@ impl Session {
             return false;
         };
         let h = host.borrow();
-        let [calls @ .., TreeCall { part: None, call: TestCall::Page(PageMethod::Close), .. }] = &h.tree_calls[..] else {
+        let [
+            calls @ ..,
+            TreeCall {
+                part: None,
+                call: TestCall::Page(PageMethod::Close),
+                ..
+            },
+        ] = &h.tree_calls[..]
+        else {
             return false;
         };
-        let Some(new) = calls.iter().rposition(|c| c.part.is_some() && c.call == TestCall::Page(PageMethod::New)) else {
+        let Some(new) = calls
+            .iter()
+            .rposition(|c| c.part.is_some() && c.call == TestCall::Page(PageMethod::New))
+        else {
             return false;
         };
         let (updated, later) = (calls[new].part, &calls[new + 1..]);
         h.host.is_none()
             && !h.tree_calls_unknown
-            && later.iter().any(|c| c.part == updated && matches!(c.call, TestCall::Write(_)))
+            && later
+                .iter()
+                .any(|c| c.part == updated && matches!(c.call, TestCall::Write(_)))
             && later.iter().all(|c| match c.call {
                 TestCall::Write(_) => c.part.is_none() || c.part == updated,
                 call => Self::call_only_reads(call),
@@ -157,6 +170,7 @@ impl Session {
             }
             if on_card {
                 assume(Assumption::NewPartRowUpdate);
+                st.borrow_mut().update_kept_line = true;
             }
             st.borrow_mut().refresh.cancel();
             self.host_reads_alone(host, u.start.host_read)?;
@@ -236,6 +250,8 @@ impl Session {
             let mut p = st.borrow_mut();
             p.take_after_new();
             p.focus_in_row = false;
+            // Nothing is left to store at the close (`NPX Other Part Tests` Two_0Rows_UpdateFalse_HostChanged_None `close stored`).
+            p.dirty = false;
         }
         if rows.is_empty() {
             for _ in 0..3 {

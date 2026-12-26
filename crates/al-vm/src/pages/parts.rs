@@ -915,6 +915,7 @@ impl Session {
 
     /// `refuse_unpinned_state` without the check of a failed save at Close.
     pub(super) fn refuse_unpinned_state_only(&self, st: &St) -> Result<(), Signal> {
+        Self::refuse_call_beside_kept_line(st)?;
         let host = st.borrow().host.as_ref().and_then(|(h, _)| h.upgrade());
         let why = st
             .borrow()
@@ -2654,7 +2655,13 @@ impl Session {
     /// of an unwritten Blob (`close_with`), `Some(false)` for a TestPage.Close() in a ModalPageHandler, where only a part whose
     /// own close has an extension trigger or a subscriber keeps it.
     pub(super) fn save_parts(&mut self, st: &St, handler_close: Option<bool>) -> Result<(), Signal> {
-        let parts = st.borrow().parts.clone();
+        let mut parts = st.borrow().parts.clone();
+        // A part that only reads its row again does so after the others saved (corpus pull request 2724, `NPX Other Part Tests`
+        // Front_3Rows_UpdateTrue_* `close log` `T.MOD(15000 NEW q=7) O.AGR(10000 R1 x=15000)`).
+        parts.sort_by_key(|(_, p)| {
+            let p = p.borrow();
+            p.reread_at_close && !p.dirty
+        });
         for (_, child) in parts {
             // A part whose ModifyAllowed is false with a typed row: the Close raises `Page cannot be saved.` (TestWrapped), as for a
             // page of its own (corpus:"LT Y80 Modify Denied Tests" Y80_MD_Doc_PartSet_HostNext `close`; needs corpus bump).

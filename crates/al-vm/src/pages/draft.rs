@@ -592,6 +592,7 @@ impl Session {
             s.new_line_entry = NewLineEntry::Started;
             s.dirty = false;
             s.blank_line_update_true = false;
+            s.update_kept_line = false;
             s.refused = false;
             if !keep_focus {
                 s.focus = first;

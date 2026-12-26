@@ -302,6 +302,7 @@ closed_check! {
     saved_by_update: !*saved_by_update,
     after_new_by_update: !*after_new_by_update,
     blank_line_update_true: !*blank_line_update_true,
+    update_kept_line: !*update_kept_line,
     opening: !*opening,
     editable_off: !*editable_off,
     editable_off_in_open: !*editable_off_in_open,

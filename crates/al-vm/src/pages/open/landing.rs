@@ -578,6 +578,7 @@ impl Session {
             s.new_line_entry = NewLineEntry::Moved;
             s.typed_before_key = false;
             s.blank_line_update_true = false;
+            s.update_kept_line = false;
         }
         self.failed_step_arrives_on_new_line(st)?;
         // The blank line of a part is a started record: the client runs NewRecord when it becomes

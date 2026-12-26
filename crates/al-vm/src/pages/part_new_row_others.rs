@@ -144,20 +144,47 @@ impl Session {
         Ok(())
     }
 
+    /// A test call on part `st` while another part of its host keeps the typed line `CurrPage.Update(false)` left unstored: Business
+    /// Central stores that line at the call (`NPX Other Part Tests` TwoBoth_3Rows_UpdateFalse_HostSame_None `item read log`
+    /// `L.INSR(15000`), the runner only at the close.
+    pub(super) fn refuse_call_beside_kept_line(st: &St) -> Result<(), Signal> {
+        let Some(host) = st.borrow().host.as_ref().and_then(|(h, _)| h.upgrade()) else {
+            return Ok(());
+        };
+        let kept = host.borrow().parts.iter().any(|(_, p)| {
+            let line = p.borrow();
+            !Rc::ptr_eq(p, st) && line.update_kept_line && line.draft && line.dirty
+        });
+        if kept {
+            return unsupported(
+                "a test call on a part of a Card host while another part keeps a typed new line that its CurrPage.Update(false), UpdatePropagation Both, did not store (not pinned)",
+            );
+        }
+        Ok(())
+    }
+
     /// One read of `part`: its OnAfterGetCurrRecord sees the xRec it saw the time before (`O.AGCR(15000 NEW x=0)` from the first
     /// row, `x=10000` from the second, `NPX Other Part Tests` Two_3Rows_OtherOn2_UpdateTrue_HostSame); from another row the next
     /// move then sees the row the part stands on (Two_3Rows_UpdateTrue_HostSame_OtherNext `O.AGCR(20000 R2 x=10000)`).
     fn part_reads_row(&mut self, host: &St, control: usize, part: &St, read: PartRead) -> Result<(), Signal> {
         assume(Assumption::NewPartRowUpdate);
         let elsewhere = matches!(read, PartRead::Row { stands: false, .. });
-        let own = {
+        let (own, held) = {
             let mut p = part.borrow_mut();
             let seen = p.agcr_saw_xrec.clone();
-            std::mem::replace(&mut p.agcr_xrec, seen)
+            // From its blank line too (`Two_0Rows_UpdateTrue_HostSame` `item log` `O.AGCR(10000 NEW x=0)`).
+            p.agcr_after_new = false;
+            (
+                std::mem::replace(&mut p.agcr_xrec, seen),
+                elsewhere.then(|| std::mem::take(&mut p.window)),
+            )
         };
         self.part_reads(host, control, part, read)?;
-        if elsewhere {
-            part.borrow_mut().agcr_xrec = own;
+        if let Some(held) = held {
+            // The part's list does not hold the new row yet: `Next` goes to the row that stood below before
+            // (Two_3Rows_UpdateTrue_HostSame_OtherNext `extra log` `O.AGR(20000`).
+            let mut p = part.borrow_mut();
+            (p.agcr_xrec, p.window) = (own, held);
         }
         Ok(())
     }
