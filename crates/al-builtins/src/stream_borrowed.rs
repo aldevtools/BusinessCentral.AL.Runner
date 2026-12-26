@@ -379,18 +379,22 @@ pub(crate) fn write_raw_routed(stream: &mut Value, bytes: &[u8], route: Route) -
     Ok(())
 }
 
-/// `bytes` as an XMLport or a query as Xml writes them over the bytes of a `CopyTo(OutStream)`: without the byte order mark when the copy
-/// starts behind other bytes (GZipDotNet_CopyToOutStream_AfterAWrite_ThenAnExport) or another write came in between (.._ThenAnAlWrite_ThenAnExport). A
-/// report keeps the mark there.
+/// `bytes` as an XMLport or a query as Xml writes them: without the byte order mark behind other bytes. After a `CopyTo(OutStream)` that
+/// starts behind other bytes: GZipDotNet_CopyToOutStream_AfterAWrite_ThenAnExport, or another write came in between: .._ThenAnAlWrite_ThenAnExport.
+/// After any other write: assumed `xml-write-declared-encoding` (`PORT_after_text`, `QXML_after_text`, `PORT_P_*`, `QXML_P_*`). A report
+/// keeps the mark there.
 pub fn unmarked_behind_bytes<'a>(blob: &BlobRef, bytes: &'a [u8]) -> &'a [u8] {
     let buf = blob.borrow();
-    if !buf.dotnet_ahead || buf.write_pos == 0 {
+    if buf.write_pos == 0 {
         return bytes;
     }
-    let unmarked = bytes.strip_prefix(&[0xFF, 0xFE]);
-    unmarked
-        .or_else(|| bytes.strip_prefix(&[0xEF, 0xBB, 0xBF]))
-        .unwrap_or(bytes)
+    let unmarked = bytes
+        .strip_prefix(&[0xFF, 0xFE])
+        .or_else(|| bytes.strip_prefix(&[0xEF, 0xBB, 0xBF]));
+    if unmarked.is_some() && !buf.dotnet_ahead {
+        assume(Assumption::XmlWriteDeclaredEncoding);
+    }
+    unmarked.unwrap_or(bytes)
 }
 
 /// The position goes behind every byte written since the first `CopyTo(OutStream)`, where main leaves it: for a write no cell measures

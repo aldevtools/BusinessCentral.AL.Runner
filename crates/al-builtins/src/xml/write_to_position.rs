@@ -10,7 +10,9 @@
 //! Only for the receivers ([`measured_receiver`]) and stream histories ([`measured_history`]) those cells measured; every
 //! other WriteTo keeps main's write, from main's position or refused where main's state is not there ([`before_main_write`]).
 
+use super::declared_encoding::{Declared, DeclaredEncoding, measured_declaration, pinned_bytes};
 use super::*;
+use crate::assumptions::{Assumption, assume};
 
 /// The UTF-8 byte order mark `WriteTo(OutStream)` writes first at position 0.
 pub(super) const UTF8_MARK: &[u8] = &[0xEF, 0xBB, 0xBF];
@@ -444,6 +446,119 @@ pub(super) fn write_after_stop(
     })
 }
 
+/// Where a document or element that wrote `text` in `enc` at `start`, behind `mark` bytes of byte order mark, leaves the stream:
+/// behind the mark, the declaration and its CR LF when the declaration names an encoding (`DeclarationUtf8_Fresh`: WriteText('z')
+/// lands at byte 60, after 3 + 55 + 2; the same in every encoding, `W_P_*`, `W_L_*`, `W_X_*`), else where it stood (`W_N`, `W_PN`).
+fn position_after(start: usize, mark: usize, text: &str, enc: DeclaredEncoding, named: bool) -> usize {
+    if !named {
+        return start;
+    }
+    // The declaration is ASCII.
+    let lead = text.find("?>").map_or(0, |i| i + 2) + 2;
+    let width = match enc {
+        DeclaredEncoding::Utf16 => 2,
+        DeclaredEncoding::Utf32 => 4,
+        _ => 1,
+    };
+    start + mark + lead * width
+}
+
+/// Whether the stream stands where a document left it behind its declaration, and nothing was written since: by [`write_ruled`],
+/// or by [`write_at_position`] as a document with a declaration of its own.
+fn behind_a_declaration(buf: &crate::stream::BlobBuf) -> bool {
+    let since = (buf.content_edits, buf.line_breaks.default_text_writes());
+    let own = buf.line_breaks.xml_last.is_some_and(|l| {
+        (l.edits, l.texts, l.stopped) == (since.0, since.1, false)
+            && matches!(
+                written_from(l.kind),
+                Some(Written::DeclaredDocument | Written::Latin1Document)
+            )
+    });
+    buf.xml_position || own
+}
+
+/// Whether main's write goes behind the bytes an XML document left in the stream: without a byte order mark
+/// ([`write_ruled`]'s rule for every writer).
+pub(super) fn unmarked(stream: &Value) -> Result<bool, Signal> {
+    let (b, _) = crate::stream::out_buf(Some(&mut stream.clone()))?;
+    let buf = b.borrow();
+    Ok(buf.xml_position && buf.write_pos != 0)
+}
+
+/// Writes `text`, the serialised receiver `h` without XmlWriteOptions, at the stream's position, over what is there, in the
+/// encoding its declaration names, a byte order mark first only at position 0, and leaves the stream at [`position_after`]
+/// (assumed `xml-write-declared-encoding`). For a document of [`measured_declaration`]; without a
+/// declaration, and for an XmlElement, only behind another document's declaration or, the document, in a File: elsewhere main's
+/// write or [`write_at_position`] has it. `mains`: main writes such a document too; `appends`: without a mark behind other bytes.
+/// Where main leaves the same bytes and where they are pinned the write itself is not flagged, only the next one
+/// (`BlobBuf::xml_position`). False, and nothing written: another receiver or stream, or a character without a byte.
+pub(super) fn write_ruled(
+    recv: Receiver,
+    h: &Handle,
+    stream: &mut Value,
+    text: &str,
+    mains: bool,
+    appends: bool,
+) -> Result<bool, Signal> {
+    if recv != Receiver::Own {
+        return Ok(false);
+    }
+    let (b, stream_enc) = crate::stream::out_buf(Some(stream))?;
+    let (behind, file, start, elsewhere) = {
+        let buf = b.borrow();
+        let elsewhere = buf.dotnet_ahead || buf.line_breaks.after_stop.is_some();
+        (behind_a_declaration(&buf), buf.file, buf.write_pos, elsewhere)
+    };
+    let has_declaration = with(h, |d| matches!(d, XData::Document { decl: Some(_), .. }));
+    let declared = match kind(h) {
+        "XmlDocument" => measured_declaration(h).filter(|_| has_declaration || behind || file),
+        "XmlElement" if behind => Some(Declared::NONE),
+        _ => None,
+    };
+    let Some(Declared { enc, named, .. }) = declared.filter(|_| !elsewhere) else {
+        return Ok(false);
+    };
+    let Some(body) = enc.encode(text) else {
+        return Ok(false);
+    };
+    let mark = if start == 0 { enc.mark() } else { &[] };
+    let after = position_after(start, mark.len(), text, enc, named);
+    if named && b.borrow().bytes.len() > after {
+        // Old bytes stand behind the end of the declaration: BC leaves one of them before the root element (`D_N_then_P_w1252`,
+        // the only such cell: the root at byte 48, the declaration ends at 47, the Blob held 48). Which rule places the root is
+        // not measured, so main's result stays.
+        return Ok(false);
+    }
+    let clean = {
+        let buf = b.borrow();
+        let history = &buf.line_breaks;
+        let opens = (history.out_opens(), history.empty_opens, history.xml_write_tos);
+        let first = (opens, buf.bytes.len(), start) == ((1, 1, 0), 0, 0);
+        let as_main = mains && !behind && !history.xml_differs_from_main && (start == 0 || appends);
+        as_main || first && pinned_bytes(h, stream_enc, text)
+    };
+    if !clean {
+        assume(Assumption::XmlWriteDeclaredEncoding);
+    }
+    let bytes = [mark, &body].concat();
+    let write = || {
+        crate::stream::write_bytes(&b, &bytes);
+        Ok(())
+    };
+    if start == 0 && !has_declaration && kind(h) == "XmlDocument" {
+        // As main's write of it (`write_to.rs` `resets_shared_position`).
+        crate::stream_self_copy::carry(&b, crate::stream_self_copy::After::Start, write)?;
+    } else {
+        write()?;
+    }
+    let mut buf = b.borrow_mut();
+    buf.write_pos = after;
+    buf.xml_position = true;
+    buf.line_breaks.xml_differs_from_main = false;
+    crate::stream_copy_cut::own_positions(&mut buf);
+    Ok(true)
+}
+
 /// Writes `text`, the serialised receiver `h`, as the module header says, and answers where it wrote; `None` (nothing
 /// written) for a receiver or stream history it does not cover ([`measured_receiver`], [`measured_history`]), which keeps
 /// main's write. `latin1`: the document declares ISO-8859-1.
@@ -485,15 +600,21 @@ pub(super) fn write_at_position(
     };
     bytes.splice(0..0, mark.iter().copied());
     crate::stream::write_bytes(&b, &bytes);
+    let enc = if latin1 {
+        DeclaredEncoding::Iso8859_1
+    } else {
+        DeclaredEncoding::Utf8
+    };
+    let named = matches!(w, Written::DeclaredDocument | Written::Latin1Document);
     let after = if attribute {
         pos + bytes.len()
-    } else if matches!(w, Written::DeclaredDocument | Written::Latin1Document) {
-        // Past the mark, the declaration and CR LF (`DeclarationUtf8_Fresh`: WriteText('z') lands at byte 60, after 3 + 55 + 2).
-        pos + mark.len() + text.find("?>").map_or(0, |i| i + 2) + 2
     } else {
-        pos
+        position_after(pos, mark.len(), text, enc, named)
     };
     b.borrow_mut().write_pos = after;
+    if named {
+        crate::stream_copy_cut::own_positions(&mut b.borrow_mut());
+    }
     let main_pos = main_write_pos(main_state, w, recv, pos, held, bytes.len());
     // The bytes and the position main's write leaves (a text, comment, CDATA or processing instruction from 0, pinned by
     // corpus:"LT P90 CData Read"/WriteTo_OutStream_TwiceIntoSameStream).

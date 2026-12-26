@@ -80,22 +80,123 @@ impl DeclaredEncoding {
         }
     }
 
-    /// The bytes of `text` behind the encoding's byte order mark; `None` when a character has no byte.
-    fn encode(self, text: &str) -> Option<Vec<u8>> {
+    /// The byte order mark a document in this encoding starts with at position 0.
+    pub(super) fn mark(self) -> &'static [u8] {
         use DeclaredEncoding::*;
         match self {
-            Utf8 => Some([UTF8_MARK, text.as_bytes()].concat()),
-            // U+FEFF is the mark.
-            Utf16 => Some(utf16_with_mark(text)),
-            Utf32 => Some(
-                std::iter::once('\u{FEFF}')
-                    .chain(text.chars())
-                    .flat_map(|c| u32::from(c).to_le_bytes())
-                    .collect(),
-            ),
+            Utf8 => UTF8_MARK,
+            Utf16 => &[0xFF, 0xFE],
+            Utf32 => &[0xFF, 0xFE, 0, 0],
+            Iso8859_1 | Iso8859_15 | Windows1252 | Ascii => &[],
+        }
+    }
+
+    /// The bytes of `text`; `None` when a character has no byte.
+    pub(super) fn encode(self, text: &str) -> Option<Vec<u8>> {
+        use DeclaredEncoding::*;
+        match self {
+            Utf8 => Some(text.as_bytes().to_vec()),
+            Utf16 => Some(text.encode_utf16().flat_map(u16::to_le_bytes).collect()),
+            Utf32 => Some(text.chars().flat_map(|c| u32::from(c).to_le_bytes()).collect()),
             Iso8859_1 | Iso8859_15 | Windows1252 | Ascii => text.chars().map(|c| self.byte(c)).collect(),
         }
     }
+}
+
+/// What the declaration of a document says about its bytes in a stream.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub(super) struct Declared {
+    pub(super) enc: DeclaredEncoding,
+    /// The declaration names an encoding. Without one the document says `utf-8` in the stream.
+    pub(super) named: bool,
+    /// Standalone is empty. Not empty: 2447 wrote no character the encoding has no byte for.
+    pub(super) plain: bool,
+}
+
+impl Declared {
+    /// No declaration that names an encoding.
+    pub(super) const NONE: Declared = Declared {
+        enc: DeclaredEncoding::Utf8,
+        named: false,
+        plain: true,
+    };
+}
+
+/// The documents whose bytes in a stream and position after it were measured, by what their declaration says: the root element
+/// alone, or after one line feed when read from text, version 1.0, and
+/// - no declaration (the root alone, `W_N`), or a read one without an encoding (`W_PN`, `W_LN`);
+/// - standalone empty and a name [`DeclaredEncoding::named`] knows, read (`W_P_*`, `W_L_*`) or built in code (`W_X_*`);
+/// - standalone `yes`, read with windows-1252 (`W_PY_w1252`) or built with iso-8859-1 (`W_XY_iso1upper`; pinned bytes:
+///   DeXmlWriteLeads.al:159).
+pub(super) fn measured_declaration(h: &Handle) -> Option<Declared> {
+    let kids = children_of(h);
+    let shape: Vec<&str> = kids.iter().map(kind).collect();
+    let after_line_feed = match shape.as_slice() {
+        ["XmlElement"] => false,
+        ["XmlText", "XmlElement"] if with(&kids[0], |d| matches!(d, XData::Text(t) if t == "\n")) => true,
+        _ => return None,
+    };
+    let decl = with(h, |d| match d {
+        XData::Document { decl, .. } => Some(decl.clone()),
+        _ => None,
+    })?;
+    let Some(decl) = decl else {
+        return (!after_line_feed).then_some(Declared::NONE);
+    };
+    with(&decl, |d| match d {
+        XData::Declaration {
+            version,
+            encoding,
+            standalone,
+            explicit,
+        } if version == "1.0" && !(*explicit && after_line_feed) => {
+            if (encoding.as_str(), standalone.as_str(), *explicit) == ("", "", false) {
+                return Some(Declared::NONE);
+            }
+            let enc = DeclaredEncoding::named(encoding)?;
+            let plain = match (standalone.as_str(), *explicit, after_line_feed, enc) {
+                ("", ..) => true,
+                ("yes", false, false, DeclaredEncoding::Windows1252) => false,
+                ("yes", true, false, DeclaredEncoding::Iso8859_1) => false,
+                _ => return None,
+            };
+            Some(Declared {
+                enc,
+                named: true,
+                plain,
+            })
+        }
+        _ => None,
+    })
+}
+
+/// Whether the pinned corpus holds the bytes of `text`, the document `h`, in an OutStream of `stream` that writes first into an
+/// empty Blob (tests/al-language/xml/DeXmlWriteLeads.al:145 `WriteToOutStream_EncodingNameCasing`, :159
+/// `WriteToOutStream_Iso88591_WindowsAndMSDosStreams`, :171 `WriteToOutStream_LoadedIso88591Document`; the content is U+00E4).
+pub(super) fn pinned_bytes(h: &Handle, stream: crate::stream::Encoding, text: &str) -> bool {
+    use crate::stream::Encoding::{MsDos, Utf8, Windows};
+    let latin1 = text.chars().all(|c| matches!(c, '\0'..='\x7F' | '\u{A0}'..='\u{FF}'));
+    let decl = with(h, |d| match d {
+        XData::Document { decl, .. } => decl.clone(),
+        _ => None,
+    });
+    latin1
+        && decl.is_some_and(|decl| {
+            with(&decl, |d| match d {
+                XData::Declaration {
+                    encoding,
+                    standalone,
+                    explicit,
+                    ..
+                } => matches!(
+                    (*explicit, encoding.as_str(), standalone.as_str(), stream),
+                    (true, "ISO-8859-1" | "UTF-8" | "Windows-1252", "", Utf8)
+                        | (true, "ISO-8859-1", "yes", Windows | MsDos)
+                        | (false, "ISO-8859-1", "", Windows)
+                ),
+                _ => false,
+            })
+        })
 }
 
 /// `text`, what `WriteTo` without options gives for `h` called on `recv`, with the characters its declared encoding has no
@@ -108,7 +209,7 @@ pub(super) fn with_references(recv: Receiver, h: &Handle, text: String) -> Resul
         return Ok(text);
     }
     let enc = match outstream_declaration(h, None) {
-        Some(OutDecl::Declared { enc, .. }) => enc,
+        Some(OutDecl::Declared(d)) if d.plain => d.enc,
         Some(OutDecl::Latin1) => DeclaredEncoding::Iso8859_1,
         _ => return Ok(text),
     };
@@ -122,35 +223,6 @@ pub(super) fn with_references(recv: Receiver, h: &Handle, text: String) -> Resul
     }
     assume(Assumption::XmlWriteDeclaredEncoding);
     Ok(written)
-}
-
-/// Writes `text` in `enc` into `stream`, whose Blob is empty. False, and nothing written, when it holds bytes or `enc` has no
-/// byte for a character. Where the next write goes was not measured: only an OutStream opened later writes there again
-/// (`stream_line_breaks` `xml_next_write_unmeasured`).
-pub(super) fn write_declared(stream: &mut Value, enc: DeclaredEncoding, text: &str) -> Result<bool, Signal> {
-    let (b, _) = crate::stream::out_buf(Some(stream))?;
-    if (b.borrow().bytes.len(), b.borrow().write_pos) != (0, 0) {
-        return Ok(false);
-    }
-    let Some(bytes) = enc.encode(text) else {
-        return Ok(false);
-    };
-    assume(Assumption::XmlWriteDeclaredEncoding);
-    crate::stream::write_raw_bytes(stream, &bytes)?;
-    let mut buf = b.borrow_mut();
-    let edits = buf.content_edits;
-    buf.line_breaks.note_xml_write_to(None, false, None);
-    buf.line_breaks.xml_next_write_unmeasured = Some(edits);
-    Ok(true)
-}
-
-/// `text` as little endian UTF-16 behind its byte order mark.
-pub(super) fn utf16_with_mark(text: &str) -> Vec<u8> {
-    // U+FEFF is the mark.
-    std::iter::once(0xFEFF)
-        .chain(text.encode_utf16())
-        .flat_map(u16::to_le_bytes)
-        .collect()
 }
 
 #[cfg(test)]
@@ -167,16 +239,6 @@ mod tests {
         // 0x80 is U+20AC in Windows-1252.
         assert_eq!(E::Windows1252.encode("\u{80}"), None);
         assert_eq!(E::Windows1252.encode("\u{E4}\u{20AC}"), Some(vec![0xE4, 0x80]));
-    }
-
-    #[test]
-    fn a_later_write_through_an_earlier_outstream_is_refused() {
-        let mut history = crate::stream_line_breaks::LineBreakHistory::cleared(0);
-        history.xml_next_write_unmeasured = Some(3);
-        for opened in [None, Some(2), Some(3)] {
-            assert!(history.refuse_unmeasured_next_write(opened).is_err(), "{opened:?}");
-        }
-        assert!(history.refuse_unmeasured_next_write(Some(4)).is_ok());
     }
 
     #[test]

@@ -319,8 +319,10 @@ pub(crate) fn follow_out(b: &mut BlobRef, view: &mut View) -> Result<(), Signal>
             };
             new.bytes.extend_from_slice(stale);
         }
+        crate::stream_copy_cut::moved_in(&mut new, &old);
         new.write_pos = at;
         new.dotnet_ahead = old.dotnet_ahead;
+        new.xml_position = old.xml_position;
         new.live_view.copied_end = old.live_view.copied_end;
     }
     *b = next;

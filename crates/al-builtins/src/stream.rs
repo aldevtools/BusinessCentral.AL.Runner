@@ -145,6 +145,9 @@ pub struct BlobBuf {
     /// A DotNet `GZipStream.CopyTo` wrote bytes at `write_pos` and left it (`stream_borrowed::write_in_place`): the next write goes
     /// over them. `CreateOutStream` and a write that reaches the end clear it.
     pub dotnet_ahead: bool,
+    /// The write position is where an XML `WriteTo` left it by the rule of assumption `xml-write-declared-encoding`, not where main's
+    /// write would have (al-builtins `xml/write_to_position.rs` `write_ruled`): every write from there passes through the entry.
+    pub xml_position: bool,
     /// The position the streams of this Blob share (`stream_self_copy`): set by `CreateOutStream`, carried on only by the
     /// measured writers. Any other change of the bytes leaves it behind.
     pub shared_pos: Option<crate::stream_self_copy::SharedPos>,
@@ -576,6 +579,9 @@ pub fn write_bytes(b: &BlobRef, bytes: &[u8]) {
 pub fn note_write(buf: &mut BlobBuf) {
     if buf.dotnet_ahead {
         crate::assumptions::assume(crate::assumptions::Assumption::GZipReadContent);
+    }
+    if buf.xml_position {
+        crate::assumptions::assume(crate::assumptions::Assumption::XmlWriteDeclaredEncoding);
     }
     if buf.dotnet_rewritten {
         buf.put_mark(DOTNET_BRIDGE_OVERWRITTEN.into());
@@ -1286,6 +1292,8 @@ fn blob_create_out(_: &mut dyn Ctx, mut r: Option<&mut Value>, a: &mut [Value]) 
         crate::stream_after_stop::reopened(&mut buf);
         let edits = buf.content_edits;
         buf.dotnet_ahead = false;
+        crate::stream_copy_cut::park(&mut buf);
+        buf.xml_position = false;
         buf.line_breaks.note_out_open(enc, empty);
         if !buf.loaded && buf.db_row {
             // A record read from the database without CalcFields: the stream replaces the stored content at its first
@@ -2454,7 +2462,6 @@ pub(crate) fn out_buf(r: Option<&mut Value>) -> Result<(BlobRef, Encoding), Sign
             LibraryValue::OutStream(b, e, _, stream_gen, view) => {
                 crate::stream_live_view::follow_out(b, view)?;
                 crate::file_streams::out_write_check(b, *stream_gen)?;
-                b.borrow().line_breaks.refuse_unmeasured_next_write(*stream_gen)?;
                 crate::stream_copy_cut::used(b, crate::stream_copy_cut::stamp_here(*stream_gen, view));
                 Ok((b.clone(), *e))
             }
@@ -2478,7 +2485,14 @@ fn write_serialised_at_start(b: &BlobRef, text: &str) -> Result<(), Signal> {
     // The stream does not move: a second `WriteTo` on the same stream writes over the first one's bytes, and the
     // blob is not emptied (corpus:"LT PnC Json Streams"/WriteTo_DefaultStream_And_Appending,
     // `[1,2]1}`). Pinned only for a stream nothing was written to; after other writes it is refused.
-    if b.borrow().write_pos != 0 {
+    let (at, xml_position) = (b.borrow().write_pos, b.borrow().xml_position);
+    if at != 0 && xml_position {
+        // Behind the declaration of an XML document (assumed `xml-write-declared-encoding`, `JSON_P_w1252`; `write_bytes` flags it).
+        write_bytes(b, text.as_bytes());
+        b.borrow_mut().write_pos = at;
+        return Ok(());
+    }
+    if at != 0 {
         return unsupported(
             "JSON WriteTo(OutStream) on a stream that was written to (the place it writes at is not pinned)",
         );
