@@ -1,7 +1,8 @@
 //! The FactBoxes of a Worksheet over a temporary table that the test opened with OpenEdit or OpenView, and when they read the
 //! row of the page: each time the row the page shows changes, and at no other time. One owner of that page shape
 //! (`temp_sheet`), asked by each site that decides whether such a FactBox reads; every other page keeps the general rules.
-//! Entry points: `sheet_stay_measured` (`filter_stayed` and `first_last_stayed`, `first_last_stays.rs`).
+//! Entry points: `sheet_stay_measured` (`filter_stayed` and `first_last_stayed`, `first_last_stays.rs`),
+//! `sheet_walk_measured` (`walk_parts.rs`).
 //! Assumption `filter-stay-parts`.
 
 use super::first_last_stays::{PartMoves, RowChange, StayBefore, StayHost};
@@ -54,6 +55,33 @@ impl Session {
             || self.stay_unmeasured(st, before, &[], true)
             || self.parts_moved(st)? != PartMoves::None
         {
+            return Ok(false);
+        }
+        assume(Assumption::FilterStayParts);
+        Ok(true)
+    }
+
+    /// A GoToKey of the test walks the page `st` from the first row of its view, which the page shows (`stood_on`), to the
+    /// later row `want`: each part reads at every row the walk passes and at the row it finds, not at the first one again
+    /// (corpus PR 2870 `TestFilter_SetFilter_PartOpen*` and `TestFilter_SetFilter_All*` `open` `P:2;P:3;`). The page's record
+    /// stands on the first row here. A walk from another row or one that finds no row is not measured.
+    pub(super) fn sheet_walk_measured(&mut self, st: &St, stood_on: &[Value], want: &[Value]) -> Result<bool, Signal> {
+        if self.temp_sheet(st)? != Some(TempSheet::NoInsert) || st.borrow().format_procedure_goto {
+            return Ok(false);
+        }
+        let on_row = {
+            let s = st.borrow();
+            s.cursor == Cursor::Row && !s.draft
+        };
+        let rec = self.page_rec(st);
+        if !on_row || !Self::same_key(&self.row_key(&rec)?, stood_on) || self.parts_moved(st)? != PartMoves::None {
+            return Ok(false);
+        }
+        let target = Rc::new(RefCell::new(rec.borrow().clone()));
+        for (&f, v) in self.table(&rec)?.keys[0].iter().zip(want) {
+            target.borrow_mut().fields[f] = v.clone();
+        }
+        if self.row_left_view(&target)? {
             return Ok(false);
         }
         assume(Assumption::FilterStayParts);

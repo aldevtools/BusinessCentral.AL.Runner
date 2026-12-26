@@ -1,10 +1,11 @@
 //! What the parts of a host read while a GoToKey or GoToRecord walks the host's rows from the first one to the row it finds
 //! (`Session::page_go_to_key` in `rows.rs`, `go_to_key_current_only` in `gotokey_find.rs`): for each row the walk passes whose lines they do not already show, the parts read
-//! their rows again in three shapes. Every other host keeps the reads it had: its parts read only at the row the walk finds.
+//! their rows again in the shapes of `WalkParts`. Every other host keeps the reads it had: its parts read only at the row the walk finds.
 //!
 //! what a host's parts read at each row a GoToKey or GoToRecord walk passes: a Document host's parts
 //! (corpus:"LT QJ Part Propagation Tests"), the empty part of a List host in a cell of corpus pull request 1378,
-//! and the part of a Card host at a GoToRecord to a later row and at its repeat (corpus:"PG PRC Tests")
+//! the part of a Card host at a GoToRecord to a later row and at its repeat (corpus:"PG PRC Tests"),
+//! and the FactBoxes of a temporary Worksheet at a GoToKey (`temp_sheet_parts.rs`)
 //! (`WalkParts`, the passed row as `HostMove::passing`). Entry points: `walk_reads_parts`,
 //! `sync_parts_passed` (by `part_held_row.rs` `pass_host_row`), `sync_parts_stepped` (by `gotokey_find.rs`
 //! `go_to_key_current_only`).
@@ -26,6 +27,8 @@ pub(super) enum WalkParts {
     GoToRecordAgain,
     /// The same cards at the GoToRecord that first walks from the first row to that row.
     GoToRecordForward,
+    /// A temporary Worksheet at a GoToKey from its first row to a later one (`temp_sheet_parts.rs` `sheet_walk_measured`).
+    TempSheet,
 }
 
 impl Session {
@@ -48,6 +51,9 @@ impl Session {
         if self.trigger_cell_walk(st) {
             return Ok(Some(WalkParts::TriggerCellList));
         }
+        if self.sheet_walk_measured(st, stood_on, want)? {
+            return Ok(Some(WalkParts::TempSheet));
+        }
         self.goto_walk_reads_parts(st, stood_on, want)
     }
 
@@ -56,7 +62,7 @@ impl Session {
     /// reads nothing, as before. Sets `walk_synced_parts` when the parts read.
     pub(super) fn sync_parts_passed(&mut self, st: &St, walk: Option<WalkParts>) -> Result<(), Signal> {
         let synced = match walk {
-            Some(WalkParts::DocumentHost) => self.sync_parts_of_host_rows(st).map(|()| true)?,
+            Some(WalkParts::DocumentHost | WalkParts::TempSheet) => self.sync_parts_of_host_rows(st).map(|()| true)?,
             // The kept view comes back at each passed row, as at the row found
             // (`GoToRecord_LogCard_RefillOnI1_ThenGoToRecordAgain_LogsRowTriggersAgain`, corpus:"PG PRC Tests").
             Some(WalkParts::GoToRecordAgain | WalkParts::GoToRecordForward) => self
