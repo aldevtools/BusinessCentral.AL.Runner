@@ -307,12 +307,7 @@ codeunit 50871 C
 
 /// `routine` of codeunit C answers `stored`, and takes the assumption exactly when `flagged`.
 fn check(routine: &str, stored: &str, flagged: bool) {
-    check_id(
-        Assumption::LinkedPartCallSavesHostEdit,
-        routine,
-        stored,
-        flagged,
-    );
+    check_id(Assumption::LinkedPartCallSavesHostEdit, routine, stored, flagged);
 }
 
 fn check_id(id: Assumption, routine: &str, stored: &str, flagged: bool) {
