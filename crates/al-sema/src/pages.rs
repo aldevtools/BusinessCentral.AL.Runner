@@ -63,6 +63,18 @@ pub fn dynamic_type(prop: &str) -> Option<PropType> {
     }
 }
 
+/// [`dynamic_type`] of property `prop` written as `value`. `ShowMandatory` gets a routine only when its expression has none of
+/// the forms the client compile fails on or changes (no call, no member but `Rec`'s, no arithmetic): any other keeps its text
+/// and is refused when a test reads it (`al-vm` `pages/show_mandatory.rs`), so the page opens as it did before.
+pub fn dynamic_type_of(prop: &str, value: &str) -> Option<PropType> {
+    if prop.eq_ignore_ascii_case("showmandatory") {
+        // `::` is left out too: the lowering cannot take every such value, and a routine it refuses refuses the page's tests.
+        let plain = client_expression(value).is_none() && binary_arithmetic(value).is_empty() && !value.contains("::");
+        return plain.then_some(PropType::Boolean);
+    }
+    dynamic_type(prop)
+}
+
 /// Whether a property value is a literal rather than an expression.
 pub fn is_literal(ty: PropType, value: &str) -> bool {
     let v = value.trim();
@@ -579,8 +591,8 @@ fn needed(
         if holder && !name.eq_ignore_ascii_case("visible") {
             continue;
         }
-        let Some(ty) = dynamic_type(&name) else { continue };
         let value = p.value_text();
+        let Some(ty) = dynamic_type_of(&name, &value) else { continue };
         if !is_literal(ty, &value) {
             out.push((
                 name.to_ascii_lowercase(),

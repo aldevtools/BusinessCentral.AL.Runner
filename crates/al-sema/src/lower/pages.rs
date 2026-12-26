@@ -157,7 +157,7 @@ impl Lowerer<'_> {
             if procedure_bound {
                 return (name, crate::pages::procedure_bound_value(kind.as_ref()), None);
             }
-            let dynamic = crate::pages::dynamic_type(&name).filter(|t| !crate::pages::is_literal(*t, &value));
+            let dynamic = crate::pages::dynamic_type_of(&name, &value).filter(|t| !crate::pages::is_literal(*t, &value));
             // A Boolean control expression BC compiles on the client when the page opens (see `client_expression`).
             if dynamic == Some(crate::pages::PropType::Boolean) {
                 let notes = (&mut *unsupported, &mut *big_integer, (&ext_assumes, &arithmetic));

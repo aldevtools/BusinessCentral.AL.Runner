@@ -1703,59 +1703,16 @@ impl Session {
                 };
                 Ok(Value::Text(self.control_text(st, idx, &v)?.into()))
             }
-            // The properties as written; a computed one is not read (docs only).
-            PageMethod::HideValue | PageMethod::ShowMandatory => {
-                let name = if m == PageMethod::HideValue {
-                    "hidevalue"
-                } else {
-                    "showmandatory"
-                };
+            // The property as written; a computed one is not read (docs only).
+            PageMethod::HideValue => {
                 let engine = self.engine();
-                match page_of(&engine, st).controls[idx].prop(name) {
-                    // ShowMandatory is true when the page says nothing (corpus:"PA Page Handler Contracts":
-                    // TestPage_Members_ShowMandatoryHideValue_Defaults); HideValue is false.
-                    // A label shows no mandatory mark (corpus:"LT PnG Control Kinds"/LabelValueAndCaption `label-mandatory = No`).
-                    None if matches!(page_of(&engine, st).controls[idx].binding, ir::Binding::Caption) => {
-                        Ok(Value::Boolean(false))
-                    }
-                    // ShowMandatory without the property is Yes when another control of the page shows the same table field with
-                    // ShowMandatory = true, else No (corpus:"LT PnG Find Field"/HideValueAndShowMandatoryLiterals:
-                    // `PlainGrpCtl` Yes next to `MandatoryCtl` on the same field, `NameCtl` No; corpus:"LT P82 TestField":
-                    // Properties_DynamicVisible_And_ShowMandatory `no-showmandatory` No; corpus:"PA Page Handler Contracts":
-                    // TestPage_Members_ShowMandatoryHideValue_Defaults `name_showmandatory` Yes next to `ShowMandatoryField`). For
-                    // a control bound to something else than a table field the answer is not pinned.
-                    None if m == PageMethod::ShowMandatory => {
-                        let page = page_of(&engine, st);
-                        match &page.controls[idx].binding {
-                            ir::Binding::Field(pos) => {
-                                let mut any = false;
-                                for c in page
-                                    .controls
-                                    .iter()
-                                    .filter(|c| matches!(&c.binding, ir::Binding::Field(p) if p == pos))
-                                {
-                                    match c.prop("showmandatory") {
-                                        None => {}
-                                        Some(ir::PropVal::Lit(l)) => any |= lit_bool("showmandatory", l)?,
-                                        Some(_) => {
-                                            return unsupported(
-                                                "ShowMandatory of a control next to a computed ShowMandatory on the same field",
-                                            );
-                                        }
-                                    }
-                                }
-                                Ok(Value::Boolean(any))
-                            }
-                            _ => unsupported(
-                                "ShowMandatory of a control that is no table field, without the property (not pinned)",
-                            ),
-                        }
-                    }
+                match page_of(&engine, st).controls[idx].prop("hidevalue") {
                     None => Ok(Value::Boolean(false)),
-                    Some(ir::PropVal::Lit(l)) => Ok(Value::Boolean(lit_bool(name, l)?)),
+                    Some(ir::PropVal::Lit(l)) => Ok(Value::Boolean(lit_bool("hidevalue", l)?)),
                     Some(_) => unsupported(format!("TestField.{m} of a computed property")),
                 }
             }
+            PageMethod::ShowMandatory => Ok(Value::Boolean(self.test_control_show_mandatory(st, idx)?)),
             PageMethod::Editable => self.test_control_editable(st, idx),
             PageMethod::Enabled => self.test_control_enabled(st, idx),
             // A control of a part also answers what its part control says (see `part_visible_gate`).
