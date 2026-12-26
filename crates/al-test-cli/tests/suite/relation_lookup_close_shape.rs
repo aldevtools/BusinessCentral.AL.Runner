@@ -164,8 +164,8 @@ fn the_pinned_shape_writes_the_row_the_list_stands_on() {
 }
 
 /// Shapes outside the pinned one where BC writes the row although the handler invokes nothing: the lookup page closes itself
-/// in an action, has a FactBox, is a Card, or has a subscriber (corpus:"RLC Tests" Act_action, FB_ret, Card_ret, Sub_ret,
-/// open corpus PR 2804; this source measured on BC 28.5, result standalone-probe11518exact-0c7c1cdcc151.json).
+/// in an action, has a FactBox, is a Card, or has a subscriber (corpus-pr2804:"RLC Tests" Act_action, FB_ret, Card_ret, Sub_ret;
+/// this source measured on BC 28.5, result standalone-probe11518exact-0c7c1cdcc151.json).
 const MEASURED_TO_WRITE: &[(&str, &str)] = &[
     ("C04_Card_CustomActionCurrPageClose", "OBS v=C1 log="),
     ("E02_Card_LookupPageWithFactBox_Returns", "OBS v=C1 log="),
