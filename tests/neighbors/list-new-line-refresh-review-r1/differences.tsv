@@ -11,11 +11,9 @@ NLS Last Steps::Both_Three_DelFirst_Three_First_Last	ASSUMED list-header-filter-
 NLS Last Steps::Both_Three_Plain_Three_First_Last	ASSUMED list-header-filter-new-line (corpus PR 2865)
 NLS Last Steps::Both_Three_Three_First_Last	ASSUMED list-header-filter-new-line (corpus PR 2865)
 NLS Last Steps::Both_Three_TypeB1_Three_First_Last	PINNED corpus:"LT AI List Paging Order"/QV_Edit_G2_Both_Four is NOT proof of this result: the check accepts no other form for a result without an id. The pin covers the first filter step alone. The filter after the typed key is main's answer and wrong: assumption entry list-header-filter-new-line does not serve it; follow-up issue "list-header-filter-new-line wrong answers"
-NLS Last Steps::Both_Three_TypeY1_Three_First_Last	REFUSED CurrPage.Update on a page that shows no row (empty view or n
 NLS Refused::BothByRank_Three_One_First	REFUSED CurrPage.Update on a list whose filters left the row it stan
 NLS Refused::Both_Three_Plain_One	ASSUMED list-header-filter-new-line,ran-after-refused-step (corpus PR 2865)
 NLS Refused::Both_Three_TypeB1_One_First	REFUSED CurrPage.Update on a list whose filters left the row it stan
-NLS Refused::Both_Three_TypeY1_One_First	REFUSED CurrPage.Update on a page that shows no row (empty view or n
 NLS Refused::RecNewExtCurr_Three_First_Next	REFUSED CurrPage.Update on a page that shows no row (empty view or n
 NLS Refused::RecNew_NoRow_Plain_Three	ASSUMED list-header-filter-new-line,ran-after-refused-step (corpus PR 2865)
 NLS Second Filters::Both_NoRow_NoRow	ASSUMED list-header-filter-new-line (corpus PR 2865)
@@ -47,3 +45,10 @@ NLS Triggers::New_NoRow_AddUpd_First	ASSUMED list-header-filter-new-line (corpus
 NLS Triggers::RecNew_NoRow_Three_Nothing_First	ASSUMED list-header-filter-new-line (corpus PR 2865)
 NLS Triggers::RecNew_Three_Clear_First_Next	REFUSED CurrPage.Update on a page that shows no row (empty view or n
 NLS Triggers::RecNew_Three_One_Nothing_First	ASSUMED list-header-filter-new-line (corpus PR 2865)
+NLS Last Steps::Both_Three_TypeY1_Three_First_Last	ASSUMED list-header-filter-new-line (corpus PR 2865)
+NLS Refused::Both_Three_TypeY1_One_First	REFUSED CurrPage.Update on a list whose filters left the row it stands on, outside an action
+NLS Typed Steps::Both_Three_TypeNote_Three_First	ASSUMED list-header-filter-new-line (corpus PR 2865)
+NLS Typed Steps::Both_Three_TypeRowBatch_Three_First	ASSUMED list-header-filter-new-line (corpus PR 2865)
+NLS Typed Steps::Both_Three_TypeY1Note_Three_First	ASSUMED list-header-filter-new-line (corpus PR 2865)
+NLS Typed Steps::Both_Three_TypeNote_One_First	ASSUMED list-header-filter-new-line (corpus PR 2865)
+NLS Typed Steps::Both_Three_NoRow_Nothing	REFUSED an action left the list's view without rows: the view had filters before the action

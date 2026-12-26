@@ -1170,3 +1170,108 @@ codeunit 78748 "NLS Refused"
             'B1=3,B2=3,B3=3,');
     end;
 }
+
+codeunit 78760 "NLS Typed Steps"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Log: Codeunit "NLS Log";
+        Check: Codeunit "NLS Check";
+
+    [Test]
+    procedure Both_Three_TypeNote_Three_First()
+    var
+        P: TestPage "NLS Both";
+        Moved: Boolean;
+    begin
+        Check.Start();
+        P.OpenEdit();
+        P.BatchCtl.SetValue(3);
+        P.NoteCtl.SetValue('zz');
+        Check.Step('Note', P.NoCtl.Value() + P.NoteCtl.Value() + '/' + P.RowBatchCtl.Value());
+        P.BatchCtl.SetValue(3);
+        Check.Step('Batch', P.NoCtl.Value() + P.NoteCtl.Value() + '/' + P.RowBatchCtl.Value());
+        Moved := P.First();
+        Check.Step('First', Format(Moved, 0, 9) + ',' + P.NoCtl.Value() + P.NoteCtl.Value() + '/' + P.RowBatchCtl.Value());
+        P.Close();
+        Check.Finish('?');
+    end;
+
+    [Test]
+    procedure Both_Three_TypeRowBatch_Three_First()
+    var
+        P: TestPage "NLS Both";
+        Moved: Boolean;
+    begin
+        Check.Start();
+        P.OpenEdit();
+        P.BatchCtl.SetValue(3);
+        P.RowBatchCtl.SetValue(2);
+        Check.Step('RowBatch', P.NoCtl.Value() + P.NoteCtl.Value() + '/' + P.RowBatchCtl.Value());
+        P.BatchCtl.SetValue(3);
+        Check.Step('Batch', P.NoCtl.Value() + P.NoteCtl.Value() + '/' + P.RowBatchCtl.Value());
+        Moved := P.First();
+        Check.Step('First', Format(Moved, 0, 9) + ',' + P.NoCtl.Value() + P.NoteCtl.Value() + '/' + P.RowBatchCtl.Value());
+        P.Close();
+        Check.Finish('?');
+    end;
+
+    [Test]
+    procedure Both_Three_TypeY1Note_Three_First()
+    var
+        P: TestPage "NLS Both";
+        Moved: Boolean;
+    begin
+        Check.Start();
+        P.OpenEdit();
+        P.BatchCtl.SetValue(3);
+        P.NoCtl.SetValue('Y1');
+        Check.Step('No', P.NoCtl.Value() + P.NoteCtl.Value() + '/' + P.RowBatchCtl.Value());
+        P.NoteCtl.SetValue('zz');
+        Check.Step('Note', P.NoCtl.Value() + P.NoteCtl.Value() + '/' + P.RowBatchCtl.Value());
+        P.BatchCtl.SetValue(3);
+        Check.Step('Batch', P.NoCtl.Value() + P.NoteCtl.Value() + '/' + P.RowBatchCtl.Value());
+        Moved := P.First();
+        Check.Step('First', Format(Moved, 0, 9) + ',' + P.NoCtl.Value() + P.NoteCtl.Value() + '/' + P.RowBatchCtl.Value());
+        P.Close();
+        Check.Finish('?');
+    end;
+
+    [Test]
+    procedure Both_Three_TypeNote_One_First()
+    var
+        P: TestPage "NLS Both";
+        Moved: Boolean;
+    begin
+        Check.Start();
+        P.OpenEdit();
+        P.BatchCtl.SetValue(3);
+        P.NoteCtl.SetValue('zz');
+        Check.Step('Note', P.NoCtl.Value() + P.NoteCtl.Value() + '/' + P.RowBatchCtl.Value());
+        P.BatchCtl.SetValue(1);
+        Check.Step('Batch', P.NoCtl.Value() + P.NoteCtl.Value() + '/' + P.RowBatchCtl.Value());
+        Moved := P.First();
+        Check.Step('First', Format(Moved, 0, 9) + ',' + P.NoCtl.Value() + P.NoteCtl.Value() + '/' + P.RowBatchCtl.Value());
+        P.Close();
+        Check.Finish('?');
+    end;
+
+    [Test]
+    procedure Both_Three_NoRow_Nothing()
+    var
+        P: TestPage "NLS Both";
+        Moved: Boolean;
+    begin
+        Check.Start();
+        P.OpenEdit();
+        P.BatchCtl.SetValue(3);
+        P.BatchCtl.SetValue(7);
+        Check.Step('Batch', P.NoCtl.Value() + P.NoteCtl.Value() + '/' + P.RowBatchCtl.Value());
+        P.Nothing.Invoke();
+        Check.Step('Nothing', P.NoCtl.Value() + P.NoteCtl.Value() + '/' + P.RowBatchCtl.Value());
+        P.Close();
+        Check.Finish('?');
+    end;
+}
