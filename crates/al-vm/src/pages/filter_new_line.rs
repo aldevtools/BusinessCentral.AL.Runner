@@ -49,6 +49,9 @@ pub struct FilterLine {
     main_refuses: bool,
     /// A SetValue or an action began and no rule served it yet.
     running: bool,
+    /// A SetValue without a refresh left the page on the line below rows (`plain_set_value`). The next call that sees the line
+    /// takes the id; a step without a rule leaves the line and takes none.
+    owes_id: bool,
     /// The write log when the last call ended.
     writes: WriteLogMark,
     /// Rec and its filters when the trigger of an action, or a SetValue on the line, began.
@@ -152,7 +155,7 @@ impl Session {
             && matches!(control, Some(ControlTarget::Control(_)));
         if Self::call_reads_row(call) || property_read {
             // A line below rows: before these rules the page stood on a row there, or refused.
-            if property_read && line.bookmark.is_some() {
+            if line.owes_id || (property_read && line.bookmark.is_some()) {
                 assume(Assumption::ListHeaderFilterNewLine);
             }
             return Ok(());
@@ -176,7 +179,7 @@ impl Session {
         if !ruled || written {
             return self.leave_filter_line(st);
         }
-        if on_line && call == TestCall::Page(Close) {
+        if on_line && (call == TestCall::Page(Close) || (line.owes_id && !change)) {
             assume(Assumption::ListHeaderFilterNewLine);
         }
         if let Some(line) = &mut st.borrow_mut().filter_line {
@@ -193,6 +196,7 @@ impl Session {
             return self.leave_filter_line(st);
         }
         if let Some(line) = &mut st.borrow_mut().filter_line {
+            line.owes_id |= running && line.bookmark.is_some();
             line.running = false;
             line.at_call = None;
             line.writes = self.tx.write_log_mark();
@@ -202,7 +206,7 @@ impl Session {
 
     /// Whether the call was a SetValue of a header control that asked for no refresh and changed neither Rec, its filters nor
     /// the page's table: the page stands on the line as before it (`list-header-filter-new-line`, the `Plain` cells). Below
-    /// rows the page stood on a row there before these rules, so the call carries the id.
+    /// rows the page stood on a row there before these rules, so the line then owes the id (`FilterLine::owes_id`).
     fn plain_set_value(&mut self, st: &St) -> Result<bool, Signal> {
         let Some(line) = st.borrow().filter_line.clone() else {
             return Ok(false);
@@ -211,13 +215,9 @@ impl Session {
             return Ok(false);
         };
         let table = self.table(&self.page_rec(st))?.object;
-        let served = self.line_as_before_call(st, start)
+        Ok(self.line_as_before_call(st, start)
             && !st.borrow().refresh.asked()
-            && self.other_table_writes_since(line.writes, table).is_some();
-        if served && line.bookmark.is_some() {
-            assume(Assumption::ListHeaderFilterNewLine);
-        }
-        Ok(served)
+            && self.other_table_writes_since(line.writes, table).is_some())
     }
 
     /// Whether the page stands untouched on the new-row line, with Rec and its filters as when the call began.
@@ -410,6 +410,7 @@ impl Session {
             stood: Stood::Line,
             main_refuses: false,
             running: false,
+            owes_id: false,
             writes: self.tx.write_log_mark(),
             at_call: None,
         });
