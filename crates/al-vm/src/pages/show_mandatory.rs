@@ -3,7 +3,7 @@
 use super::*;
 
 /// Whether `e` reads only variables, fields of a record variable, constants, `and`, `or`, `not` and comparisons. `xor` is not
-/// served: BC does not compile it in a control expression (corpus:"PGC ShowMand Tests" observe run). A call is not served:
+/// served: BC 27.5 does not compile it in a control expression (al-runner 12006). A call is not served:
 /// what BC does with one in `ShowMandatory` is not measured.
 fn served(e: &ir::Expr) -> bool {
     use ir::BinOp::{And, Eq, Ge, Gt, Le, Lt, Ne, Or};
