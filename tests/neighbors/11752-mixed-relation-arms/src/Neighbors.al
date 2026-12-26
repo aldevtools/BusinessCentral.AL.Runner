@@ -140,6 +140,21 @@ table 79519 "MRA Rename"
 
 tableextension 79549 "MRA Rename Ext" extends "MRA Rename" { fields { modify(Ref) { TableRelation = "MRA B"; } } }
 
+table 79550 "MRA Rename NoOwn"
+{
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; Kind; Option) { OptionMembers = X,Y,Z; }
+        field(3; Ref; Code[20]) { }
+    }
+    keys { key(PK; Id) { Clustered = true; } }
+}
+
+// The shape of al-runner issue 11752: no relation of the field's own, a condition, then none.
+tableextension 79551 "MRA Rename NoOwn One" extends "MRA Rename NoOwn" { fields { modify(Ref) { TableRelation = if (Kind = const(X)) "MRA A"; } } }
+tableextension 79552 "MRA Rename NoOwn Two" extends "MRA Rename NoOwn" { fields { modify(Ref) { TableRelation = "MRA B"; } } }
+
 tableextension 79511 "MRA Other Line Ext" extends "MRA Other Line" { fields { modify(Ref) { TableRelation = "MRA Other B"; } } }
 
 page 79512 "MRA A List" { PageType = List; SourceTable = "MRA A"; layout { area(Content) { repeater(R) { field(Code; Rec.Code) { ApplicationArea = All; } } } } }
@@ -158,9 +173,9 @@ codeunit 79517 "MRA Data"
     procedure Seed()
     var
         A: Record "MRA A"; B: Record "MRA B"; IntA: Record "MRA Int A"; IntB: Record "MRA Int B";
-        OtherA: Record "MRA Other A"; OtherB: Record "MRA Other B"; Line: Record "MRA Line"; Reversed: Record "MRA Reversed"; Renamed: Record "MRA Rename";
+        OtherA: Record "MRA Other A"; OtherB: Record "MRA Other B"; Line: Record "MRA Line"; Reversed: Record "MRA Reversed"; Renamed: Record "MRA Rename"; NoOwn: Record "MRA Rename NoOwn";
     begin
-        A.DeleteAll(); B.DeleteAll(); IntA.DeleteAll(); IntB.DeleteAll(); OtherA.DeleteAll(); OtherB.DeleteAll(); Line.DeleteAll(); Reversed.DeleteAll(); Renamed.DeleteAll();
+        A.DeleteAll(); B.DeleteAll(); IntA.DeleteAll(); IntB.DeleteAll(); OtherA.DeleteAll(); OtherB.DeleteAll(); Line.DeleteAll(); Reversed.DeleteAll(); Renamed.DeleteAll(); NoOwn.DeleteAll();
         A.Code := 'ONLYA'; A.Insert(); A.Code := 'BOTH'; A.Insert();
         B.Code := 'ONLYB'; B.Insert(); B.Code := 'BOTH'; B.Insert();
         IntA.Code := 1; IntA.Insert(); IntB.Code := 2; IntB.Insert();
@@ -941,7 +956,29 @@ codeunit 79546 "MRA RenameEarlierAssigned"
     end;
 }
 
-codeunit 79547 "MRA RenameEarlierNoRows"
+codeunit 79547 "MRA RenameNoOwn"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Data: Codeunit "MRA Data";
+
+    [Test]
+    procedure RenameNoOwn()
+    var
+        Line: Record "MRA Rename NoOwn"; Related: Record "MRA A";
+    begin
+        Data.Seed();
+        Line.Id := 1;
+        Line.Ref := 'BOTH';
+        Line.Insert();
+        Related.Get('BOTH');
+        Related.Rename('NEW');
+    end;
+}
+
+codeunit 79548 "MRA RenameEarlierNoRows"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -961,7 +998,7 @@ codeunit 79547 "MRA RenameEarlierNoRows"
     end;
 }
 
-codeunit 79548 "MRA Stream"
+codeunit 79549 "MRA Stream"
 {
     procedure Import(Xml: Text)
     var

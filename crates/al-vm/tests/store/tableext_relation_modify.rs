@@ -140,3 +140,18 @@ fn renaming_a_row_of_a_table_that_an_earlier_text_of_a_mix_names_is_refused() {
     );
     assert!(refusal(&s).starts_with("Rename of RM Target A: RM Base.Ref relates to it"));
 }
+
+/// The same for a mix that no reader applies (al-runner issue 11752).
+#[test]
+fn renaming_a_row_of_a_table_that_an_earlier_text_of_an_unread_relation_names_is_refused() {
+    let s = src(
+        "\"RM Target A\"",
+        "if (Kind = const(Y)) \"RM Target B\"",
+        "B.Id := 1; B.Ref := 'ONLYA'; B.Insert(); A.Rename('NEW'); exit('renamed');",
+    )
+    .replace(
+        "var A: Record \"RM Target A\"; T:",
+        "var B: Record \"RM Base\"; A: Record \"RM Target A\"; T:",
+    );
+    assert!(refusal(&s).starts_with("Rename of RM Target A: RM Base.Ref relates to it"));
+}

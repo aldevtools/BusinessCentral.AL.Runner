@@ -17,3 +17,4 @@ MRA Served::CondPlain_Blank	PINNED corpus:"LT SC Enum Const Relation"/Validate_N
 MRA RenameEarlierText::RenameEarlierText	REFUSED Rename of MRA A: MRA Line.CondPlain relates to it through a TableRelation shape
 MRA RenameLastText::RenameLastText	REFUSED Rename of MRA B: MRA Line.CondPlain relates to it through a TableRelation shape
 MRA RenameEarlierAssigned::RenameEarlierAssigned	REFUSED Rename of MRA A: MRA Rename.Ref relates to it through a TableRelation shape
+MRA RenameNoOwn::RenameNoOwn	REFUSED Rename of MRA A: MRA Rename NoOwn.Ref relates to it through a TableRelation shape
