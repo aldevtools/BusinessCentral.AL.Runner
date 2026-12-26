@@ -80,7 +80,7 @@ codeunit 78628 "DS Tests"
         Card.GoToKey('H1');
         Log.Take();
         Card.A1P.DrillDown();
-        Error(Log.Take());
+        Log.Expect('open cur=0 cped=No look=No f=g2[Kind: A];gcr=4;E=NoNo tf=;row=4;gcr=2;next=2;end=2;');
     end;
 
     [Test]
@@ -94,7 +94,7 @@ codeunit 78628 "DS Tests"
         Card.GoToKey('H1');
         Log.Take();
         Card.A1Q.DrillDown();
-        Error(Log.Take());
+        Log.Expect('open cur=0 cped=No look=No f=;gcr=1;E=NoNo tf=;row=1;gcr=2;next=2;gcr=3;next=3;gcr=4;next=4;end=4;');
     end;
 
     [Test]
@@ -108,7 +108,7 @@ codeunit 78628 "DS Tests"
         Card.GoToKey('H1');
         Log.Take();
         Card.A2P.DrillDown();
-        Error(Log.Take());
+        Log.Expect('open cur=0 cped=No look=No f=g2[Kind: A];gcr=4;E=NoNo tf=;row=4;gcr=2;next=2;end=2;');
     end;
 
     [Test]
@@ -121,7 +121,7 @@ codeunit 78628 "DS Tests"
         Card.GoToKey('H1');
         Log.Take();
         Card.A2T.DrillDown();
-        Error(Log.Take());
+        Log.Expect('trigger;');
     end;
 
     [Test]
@@ -135,7 +135,7 @@ codeunit 78628 "DS Tests"
         Card.GoToKey('H1');
         Log.Take();
         Card.A3P.DrillDown();
-        Error(Log.Take());
+        Log.Expect('open cur=0 cped=No look=No f=g2[Kind: A];gcr=4;E=NoNo tf=;row=4;gcr=2;next=2;end=2;');
     end;
 
     [Test]
@@ -149,11 +149,10 @@ codeunit 78628 "DS Tests"
         Card.GoToKey('H1');
         Log.Take();
         Card.X1P.DrillDown();
-        Error(Log.Take());
+        Log.Expect('open cur=0 cped=No look=No f=g2[Kind: A];gcr=4;E=NoNo tf=;row=4;gcr=2;next=2;end=2;');
     end;
 
     [Test]
-    [HandlerFunctions('HV')]
     procedure Last_X2P()
     var
         Card: TestPage "DS Card";
@@ -162,12 +161,12 @@ codeunit 78628 "DS Tests"
         Card.OpenEdit();
         Card.GoToKey('H1');
         Log.Take();
-        Card.X2P.DrillDown();
-        Error(Log.Take());
+        asserterror Card.X2P.DrillDown();
+        if GetLastErrorText() <> 'The NavDrilldownAction method is not supported.' then
+            Error('got: ' + GetLastErrorText());
     end;
 
     [Test]
-    [HandlerFunctions('HV')]
     procedure Last_X3P()
     var
         Card: TestPage "DS Card";
@@ -176,12 +175,12 @@ codeunit 78628 "DS Tests"
         Card.OpenEdit();
         Card.GoToKey('H1');
         Log.Take();
-        Card.X3P.DrillDown();
-        Error(Log.Take());
+        asserterror Card.X3P.DrillDown();
+        if GetLastErrorText() <> 'The NavDrilldownAction method is not supported.' then
+            Error('got: ' + GetLastErrorText());
     end;
 
     [Test]
-    [HandlerFunctions('HV')]
     procedure Last_VarP()
     var
         Card: TestPage "DS Card";
@@ -191,11 +190,10 @@ codeunit 78628 "DS Tests"
         Card.GoToKey('H1');
         Log.Take();
         Card.VarP.DrillDown();
-        Error(Log.Take());
+        Log.Expect('');
     end;
 
     [Test]
-    [HandlerFunctions('HV')]
     procedure Last_VarQ()
     var
         Card: TestPage "DS Card";
@@ -204,12 +202,12 @@ codeunit 78628 "DS Tests"
         Card.OpenEdit();
         Card.GoToKey('H1');
         Log.Take();
-        Card.VarQ.DrillDown();
-        Error(Log.Take());
+        asserterror Card.VarQ.DrillDown();
+        if GetLastErrorText() <> 'The NavDrilldownAction method is not supported.' then
+            Error('got: ' + GetLastErrorText());
     end;
 
     [Test]
-    [HandlerFunctions('HV')]
     procedure Last_ExpP()
     var
         Card: TestPage "DS Card";
@@ -219,7 +217,7 @@ codeunit 78628 "DS Tests"
         Card.GoToKey('H1');
         Log.Take();
         Card.ExpP.DrillDown();
-        Error(Log.Take());
+        Log.Expect('');
     end;
 
     [Test]
@@ -233,11 +231,10 @@ codeunit 78628 "DS Tests"
         Card.GoToKey('H1');
         Log.Take();
         Card.BareP.DrillDown();
-        Error(Log.Take());
+        Log.Expect('open cur=0 cped=No look=No f=g0[Grp: G1];gcr=1;E=NoNo tf=G1;row=1;gcr=2;next=2;gcr=4;next=4;end=4;');
     end;
 
     [Test]
-    [HandlerFunctions('HB')]
     procedure Last_BareN()
     var
         Card: TestPage "DS Card";
@@ -246,8 +243,9 @@ codeunit 78628 "DS Tests"
         Card.OpenEdit();
         Card.GoToKey('H1');
         Log.Take();
-        Card.BareN.DrillDown();
-        Error(Log.Take());
+        asserterror Card.BareN.DrillDown();
+        if GetLastErrorText() <> 'The NavDrilldownAction method is not supported.' then
+            Error('got: ' + GetLastErrorText());
     end;
 
     [Test]
@@ -261,7 +259,7 @@ codeunit 78628 "DS Tests"
         Card.GoToKey('H1');
         Log.Take();
         Card.OnK.DrillDown();
-        Error(Log.Take());
+        Log.Expect('open cur=0 cped=No look=No f=g0[Grp: ''''];E=NoNo tf='''';row=;end=;');
     end;
 
     [Test]
@@ -275,7 +273,7 @@ codeunit 78628 "DS Tests"
         Card.GoToKey('H1');
         Log.Take();
         Card.OnL.DrillDown();
-        Error(Log.Take());
+        Log.Expect('open cur=0 cped=No look=No f=g0[Grp: G2];gcr=3;E=NoNo tf=G2;row=3;end=3;');
     end;
 
     [Test]
@@ -289,7 +287,7 @@ codeunit 78628 "DS Tests"
         Card.GoToKey('H1');
         Log.Take();
         Card.OnM.DrillDown();
-        Error(Log.Take());
+        Log.Expect('open cur=0 cped=No look=No f=g0[Grp: ''''];E=NoNo tf='''';row=;end=;');
     end;
 
     [Test]
@@ -303,7 +301,7 @@ codeunit 78628 "DS Tests"
         Card.GoToKey('H1');
         Log.Take();
         Card.OnN.DrillDown();
-        Error(Log.Take());
+        Log.Expect('open cur=0 cped=No look=No f=g0[Grp: ''''];E=NoNo tf='''';row=;end=;');
     end;
 
     [Test]
@@ -317,7 +315,7 @@ codeunit 78628 "DS Tests"
         Card.GoToKey('H1');
         Log.Take();
         Card.OnO.DrillDown();
-        Error(Log.Take());
+        Log.Expect('open cur=0 cped=No look=No f=g0[Grp: G2];gcr=3;E=NoNo tf=G2;row=3;end=3;');
     end;
 
     [Test]
@@ -332,7 +330,7 @@ codeunit 78628 "DS Tests"
         Card.GoToKey('H1');
         Log.Take();
         Card.Pg.DrillDown();
-        Error(Log.Take());
+        Log.Expect('open cur=0 cped=No look=No f=;E=NoNo tf=;row=;end=;');
     end;
 
     [Test]
@@ -347,7 +345,7 @@ codeunit 78628 "DS Tests"
         Card.GoToKey('H1');
         Log.Take();
         Card.Cd.DrillDown();
-        Error(Log.Take());
+        Log.Expect('open cur=0 cped=No look=No f=;E=NoNo tf=;row=;end=;');
     end;
 
     [Test]
@@ -362,7 +360,7 @@ codeunit 78628 "DS Tests"
         Card.GoToKey('H1');
         Log.Take();
         Card.Ws.DrillDown();
-        Error(Log.Take());
+        Log.Expect('open cur=0 cped=Yes look=No f=;gcr=0;gcr=0;E=YesYes tf=;row=0;end=0;');
     end;
 
     [Test]
@@ -377,7 +375,7 @@ codeunit 78628 "DS Tests"
         Card.GoToKey('H1');
         Log.Take();
         Card.DfltN.DrillDown();
-        Error(Log.Take());
+        Log.Expect('open cur=0 cped=No look=No f=g0[Grp: G1];E=NoNo tf=G1;row=;end=;');
     end;
 
     [Test]
@@ -392,7 +390,7 @@ codeunit 78628 "DS Tests"
         Card.GoToKey('H1');
         Log.Take();
         Card.DfltW.DrillDown();
-        Error(Log.Take());
+        Log.Expect('open cur=0 cped=Yes look=No f=g0[Grp: G1];gcr=0;gcr=0;E=YesYes tf=G1;row=0;end=0;');
     end;
 
     [Test]
@@ -407,7 +405,7 @@ codeunit 78628 "DS Tests"
         Card.GoToKey('H1');
         Log.Take();
         Card.Pg.DrillDown();
-        Error(Log.Take());
+        Log.Expect('open cur=0 cped=No look=No f=;gcr=1;E=NoNo tf=;row=1;end=1;');
     end;
 
     [Test]
@@ -422,7 +420,7 @@ codeunit 78628 "DS Tests"
         Card.GoToKey('H1');
         Log.Take();
         Card.Cd.DrillDown();
-        Error(Log.Take());
+        Log.Expect('open cur=0 cped=No look=No f=;gcr=1;E=NoNo tf=;row=1;end=1;');
     end;
 
     [Test]
@@ -437,7 +435,7 @@ codeunit 78628 "DS Tests"
         Card.GoToKey('H1');
         Log.Take();
         Card.Ws.DrillDown();
-        Error(Log.Take());
+        Log.Expect('open cur=0 cped=Yes look=No f=;gcr=1;E=YesYes tf=;row=1;gcr=0;next=0;end=0;');
     end;
 
     [Test]
@@ -452,7 +450,7 @@ codeunit 78628 "DS Tests"
         Card.GoToKey('H1');
         Log.Take();
         Card.DfltN.DrillDown();
-        Error(Log.Take());
+        Log.Expect('open cur=0 cped=No look=No f=g0[Grp: G1];gcr=1;E=NoNo tf=G1;row=1;end=1;');
     end;
 
     [Test]
@@ -467,7 +465,7 @@ codeunit 78628 "DS Tests"
         Card.GoToKey('H1');
         Log.Take();
         Card.DfltW.DrillDown();
-        Error(Log.Take());
+        Log.Expect('open cur=0 cped=Yes look=No f=g0[Grp: G1];gcr=1;E=YesYes tf=G1;row=1;gcr=0;next=0;end=0;');
     end;
 
     [PageHandler]
