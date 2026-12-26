@@ -1,0 +1,23 @@
+# key	entry
+# Every other test of the app keeps main's refusal, so it has no row.
+TV Tests::Served_GoToMissShowsTheLastRow	ASSUMED tree-page-variable-long-view (corpus PR 2627)
+TV Tests::Served_ShortFilterWithoutTheRow	ASSUMED tree-page-variable-long-view (corpus PR 2627)
+TV Tests::Served_TwentyOneRows	ASSUMED tree-page-variable-long-view (corpus PR 2627)
+TV Tests::Served_PinnedShapeWalk	PINNED corpus:"PG6 TR Tree Open Rows"/Stored_25RowsMixed_OpenViewWalkClose
+TV Tests::Refused_NextAfterLongView	REFUSED a call on a tree over a page variable that read a long view
+TV Tests::Refused_ExpandFalse	REFUSED Expand(false) on a tree over a page variable that read a long view
+TV Tests::Refused_ShortFilterKeepsTheRow	REFUSED a tree over a page variable: a filter after a long view
+TV Tests::Served_GoToMissFurtherUp	ASSUMED tree-page-variable-long-view,ran-after-refused-step (corpus PR 2627)
+TV Tests::Served_StyledOpen	ASSUMED tree-page-variable-long-view (corpus PR 2627)
+TV Tests::Served_StyledFilterAndExpand	ASSUMED tree-page-variable-long-view (corpus PR 2627)
+TV Tests::Served_HiddenRowNoKeyFieldTells	ASSUMED tree-page-rows-cut-by-keys (corpus PR 2761)
+TV Tests::Served_RowsCutPageCodeSeesAllRows	ASSUMED tree-page-rows-cut-by-keys (corpus PR 2761)
+TV Tests::Refused_WriteOnRowsCut	REFUSED a call on a tree whose rows no key field tells apart
+TV Tests::Refused_PageEventOnRowsCut	REFUSED a subscriber of a page event on a tree whose rows no key field tells apart
+TV Tests::Served_StyledTableWithCode	ASSUMED tree-page-variable-long-view (corpus PR 2627)
+TV Tests::Refused_FilterAfterWalkStyled	REFUSED a tree over a page variable whose view is longer than the rows its open reads
+TV Tests::Refused_FilterAfterExpandStyled	REFUSED a tree over a page variable whose view is longer than the rows its open reads
+TV Tests::Refused_FilterAfterExpandLinked	REFUSED a tree over a page variable whose view is longer than the rows its open reads
+TV Tests::Refused_FilterAfterWriteBetween	REFUSED a tree over a page variable whose view is longer than the rows its open reads
+TV Tests::Refused_GoToMissStyled	REFUSED a GoToRecord that finds no row on a tree over a page variable with a StyleExpr column
+TV Tests::Refused_ExpandWithUnsavedEdit	REFUSED Expand on a tree whose rows no key field tells apart, with an unsaved edit

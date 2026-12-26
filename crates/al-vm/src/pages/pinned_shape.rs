@@ -115,6 +115,8 @@ pub struct PinnedEnd {
     pub reopen: bool,
     /// The assumption a call `part_steps` lets through runs under, when its cells are not those of the rule that set the end.
     pub steps_assumption: Option<al_builtins::assumptions::Assumption>,
+    /// Calls on the page itself that are let through any number of times, next to what the other fields let through.
+    pub calls: &'static [TestCall],
 }
 
 impl PinnedEnd {
@@ -136,6 +138,7 @@ impl PinnedEnd {
             part_steps: &[],
             reopen: false,
             steps_assumption: None,
+            calls: &[],
         }
     }
 }
@@ -293,7 +296,8 @@ impl Session {
         if served && let Some(call) = call {
             self.refuse_after_sourceless_host_filter(st, call, control)?;
         }
-        let Some(end) = root.borrow().pinned_end else {
+        let pinned = root.borrow().pinned_end;
+        let Some(end) = pinned.or_else(|| self.tree_rows_cut_end(st)) else {
             return Ok(());
         };
         if end.no_writes && call.is_some() && root.borrow().tree_calls_unknown {
@@ -302,6 +306,7 @@ impl Session {
         let let_through = match call {
             // No call to the refusals (`note_test_call`): page code's own, or the order read on a served host.
             None => true,
+            Some(c) if part.is_none() && end.calls.contains(&c) => true,
             // A call on a part that only reads is let through also once the calls no longer tell what the part shows (a
             // write to the store between two calls): a property read, and a value read of a part over a temporary table,
             // whose rows no write to the store changes. A value read of a stored part then is refused.

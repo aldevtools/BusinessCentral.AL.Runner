@@ -411,9 +411,15 @@ impl Session {
             return Ok(false);
         }
         rec.borrow_mut().filters.retain(|f| f.group != super::open::TREE_GROUP);
+        let rows = rec.borrow().tree_rows.clone();
         let r = read(self);
         rec.borrow_mut().filters.extend(cut);
+        rec.borrow_mut().tree_rows = rows;
         r?;
+        // A read that waits for OnAfterGetCurrRecord goes on from the rows as the view holds them (`var_tree_read_after_current`).
+        if st.borrow().tree_read_pending {
+            return Ok(true);
+        }
         let level = self.tree_level_field(st)?;
         if level.is_none() && self.tree_var_slot(st).is_none() {
             return unsupported("a tree whose IndentationColumn is not an Integer field (not pinned)");
@@ -441,15 +447,8 @@ impl Session {
 
     fn populate_window_in_view(&mut self, st: &St) -> Result<(), Signal> {
         self.part_window_read_starts(st);
-        st.borrow_mut().tree_hidden.clear();
-        st.borrow_mut().window.from_start = false;
-        st.borrow_mut().window.eof = false;
-        st.borrow_mut().window.whole = false;
-        st.borrow_mut().window.read_to_end = false;
-        st.borrow_mut().window_top_unread = false;
-        st.borrow_mut().moved_rec_open_partial = None;
-        st.borrow_mut().read_up_from_last = ReadUpFromLast::Off;
-        st.borrow_mut().opened_on_moved_rec = false;
+        let tree_stood_on = self.var_tree_stood_on(st)?;
+        super::refill::forget_window_read(st);
         let rec = self.page_rec(st);
         // The rows of a page whose table holds a global filter (filter group 1) another record set: only a record that holds
         // the same filters is answered (`group1_sessions.rs` `group1_use`).
@@ -610,6 +609,10 @@ impl Session {
         if opening && walked == 0 && end_reached && !moved_open && self.opens_on_the_last_row_reading_up(st)? {
             return self.read_rows_up_from_the_landed_last_row(st, keys, start);
         }
+        let long_tree_short = match &tree_stood_on {
+            Some(row) if end_reached => Self::var_tree_short_view(st, row, &keys)?,
+            _ => false,
+        };
         // Back on the row the cursor is on. A page that serves its rows from triggers steps back
         // through them: the row is not necessarily in the table.
         if self.declares(st, "onnextrecord") || self.declares(st, "onfindrecord") {
@@ -732,6 +735,7 @@ impl Session {
         if (end_reached || (opening && self.declares(st, "onaftergetcurrrecord")))
             && !self.reads_as_part(st)
             && !one_row_read_once
+            && !long_tree_short
             && !st.borrow().lookup_left.next_plain()
             && !st.borrow().part_row_read_deferred
         {
@@ -1232,7 +1236,7 @@ impl Session {
         self.set_xrec(st);
         r?;
         self.page_event(st, "onaftergetcurrrecordevent", None, None)?;
-        Ok(())
+        self.var_tree_read_after_current(st)
     }
 
     /// Moves the cursor; the Boolean the move methods return.
@@ -2043,6 +2047,11 @@ impl Session {
     /// A key no row has leaves the page on the row it stood on
     /// (corpus the file header of corpus:"Test GTR NonKeyRefresh Tests").
     pub(super) fn page_go_to_key(&mut self, st: &St, key: &mut [Value]) -> Result<Value, Signal> {
+        let answer = self.go_to_key_in_view(st, key);
+        self.var_tree_refuse_styled_miss(st, answer)
+    }
+
+    fn go_to_key_in_view(&mut self, st: &St, key: &mut [Value]) -> Result<Value, Signal> {
         if !self.has_source(st) {
             return unsupported("GoToKey on a page without a source table");
         }
@@ -2318,6 +2327,7 @@ impl Session {
                     at = self.nav_next(st, 1)?;
                 }
             }
+            self.var_tree_parts_after_miss(st)?;
             rec.borrow_mut().fields = before_fields.into();
             let mut s = st.borrow_mut();
             s.cursor = before_cursor;

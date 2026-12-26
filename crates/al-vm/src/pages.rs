@@ -382,7 +382,7 @@ mod ui_caption_translate;
 mod update_refresh_card;
 pub(crate) mod validate_xrec;
 mod validation_text;
-pub(crate) use open::{ExtClose, Saved, SavedRow, Taken, TestEndValues, written_by_routine};
+pub(crate) use open::{ExtClose, Saved, SavedRow, TREE_GROUP, Taken, TestEndValues, written_by_routine};
 pub use open::{FunctionRunner, PageValuesCheckpoint};
 mod action_body;
 mod card_part_new_host;
@@ -1089,6 +1089,11 @@ impl Session {
         }
         if engine.program.objects[object].rec_slot.is_none() {
             return self.no_source_page_event(st, event, allow);
+        }
+        if Self::holds_tree_rows(&self.page_rec(st).borrow()) {
+            return unsupported(
+                "a subscriber of a page event on a tree whose rows no key field tells apart (not pinned)",
+            );
         }
         let rec = Value::Record(self.page_rec(st));
         let xobj = &engine.program.objects[object];

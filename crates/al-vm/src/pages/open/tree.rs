@@ -1,5 +1,25 @@
+use super::super::pinned_shape::{PinnedEnd, Reads, TestCall};
 use super::*;
+use al_builtins::page_op::PageMethod;
 use al_builtins::record_op::RecordOp;
+
+const ROWS_CUT_END: PinnedEnd = PinnedEnd {
+    reads: Reads::Any,
+    part_reads: true,
+    close: true,
+    one_action: false,
+    calls: &[
+        TestCall::Page(PageMethod::First),
+        TestCall::Page(PageMethod::Next),
+        TestCall::Page(PageMethod::Filter),
+        TestCall::Other(PageMethod::SetFilter),
+        TestCall::Other(PageMethod::GetFilter),
+        TestCall::Page(PageMethod::GoToRecord),
+        TestCall::Page(PageMethod::Expand),
+        TestCall::Page(PageMethod::IsExpanded),
+    ],
+    ..PinnedEnd::after_ok("a call on a tree whose rows no key field tells apart that may run code on them (not pinned)")
+};
 
 impl Session {
     /// The IndentationColumn of the page's repeater when it has ShowAsTree, as written.
@@ -13,6 +33,19 @@ impl Session {
                     && matches!(c.prop("showastree"), Some(ir::PropVal::Lit(v)) if unquote(v).eq_ignore_ascii_case("true"))
             })
             .and_then(|c| match c.prop("indentationcolumn") {
+                Some(ir::PropVal::Lit(v)) => Some(unquote(v)),
+                _ => None,
+            })
+    }
+
+    /// The TreeInitialState of the page's repeater, as written.
+    pub(in crate::pages) fn tree_initial_state(&self, st: &St) -> Option<String> {
+        let engine = self.engine();
+        page_of(&engine, st)
+            .controls
+            .iter()
+            .filter(|c| c.kind == ir::ControlKind::Repeater)
+            .find_map(|c| match c.prop("treeinitialstate") {
                 Some(ir::PropVal::Lit(v)) => Some(unquote(v)),
                 _ => None,
             })
@@ -172,13 +205,7 @@ impl Session {
             && top.len() == shown.len()
             && top.iter().zip(&shown).all(|(a, b)| Self::same_key(a, b));
         let cut = match level {
-            Some(level) if plain => al_builtins::filter::FieldFilter {
-                equal_ends: None,
-                lang: al_builtins::filter::filter_language(),
-                field: level,
-                expr: al_builtins::filter::FilterExpr::Eq(Value::Integer(0)),
-                group: TREE_GROUP,
-            },
+            Some(level) if plain => Self::tree_level_cut(&rec, level),
             _ if rows.is_empty() => {
                 st.borrow_mut().tree_shown = shown;
                 return Ok(());
@@ -188,6 +215,27 @@ impl Session {
         rec.borrow_mut().filters.push(cut);
         st.borrow_mut().tree_shown = shown;
         Ok(())
+    }
+
+    /// What a page lets through while its cut is by rows (`records/tree_rows.rs`): calls that run no table code on Rec,
+    /// which would see the cut rows (assumption `tree-page-rows-cut-by-keys`).
+    pub(in crate::pages) fn tree_rows_cut_end(&self, st: &St) -> Option<PinnedEnd> {
+        if st.borrow().instance.is_none() || !self.has_source(st) {
+            return None;
+        }
+        Self::holds_tree_rows(&self.page_rec(st).borrow()).then_some(ROWS_CUT_END)
+    }
+
+    /// The cut of a tree over an Integer field on which nothing is expanded: the rows of level 0.
+    fn tree_level_cut(rec: &Rec, level: usize) -> al_builtins::filter::FieldFilter {
+        rec.borrow_mut().tree_rows = None;
+        al_builtins::filter::FieldFilter {
+            equal_ends: None,
+            lang: al_builtins::filter::filter_language(),
+            field: level,
+            expr: al_builtins::filter::FilterExpr::Eq(Value::Integer(0)),
+            group: TREE_GROUP,
+        }
     }
 
     /// Takes the tree's cut off the page's Rec before the page's AL code runs: that code sees every row (`apply_tree_cut`).
@@ -203,10 +251,12 @@ impl Session {
         }
         let cut: Vec<_> = r.filters.iter().filter(|f| f.group == TREE_GROUP).cloned().collect();
         r.filters.retain(|f| f.group != TREE_GROUP);
+        // Off the record too, so no copy the code makes of Rec holds them.
+        let rows = r.tree_rows.take();
         drop(r);
         let view = super::actions::ListView::of(&rec.borrow());
         let key = self.row_key(&rec).ok();
-        Some(TreeCut { cut, view, key })
+        Some(TreeCut { cut, rows, view, key })
     }
 
     /// Puts the cut back after the page's AL code ran: as it was when the code left the view and the row as they were, or a row
@@ -224,7 +274,9 @@ impl Session {
             .as_ref()
             .is_some_and(|k| st.borrow().tree_shown.iter().any(|s| Self::same_key(s, k)));
         if same_view && (same_row || row_shown) {
-            rec.borrow_mut().filters.extend(saved.cut);
+            let mut r = rec.borrow_mut();
+            r.filters.extend(saved.cut);
+            r.tree_rows = saved.rows;
             return Ok(());
         }
         self.apply_tree_cut(st)
@@ -259,6 +311,9 @@ impl Session {
             // on the blank record (corpus:"LT Y72 Tree Default State" TreeDefault_ExpandOnEmptyTree `open log` =
             // `agcr 0`); the runtime's open of an empty tree runs no trigger, so the case stays refused.
             return unsupported("Expand on a tree page that stands on no stored row (not pinned)");
+        }
+        if !on {
+            Self::var_tree_refuse_collapse(st)?;
         }
         let level = self.tree_level_field(st)?;
         let rec = self.page_rec(st);
@@ -310,15 +365,15 @@ impl Session {
         let shown_keys = Self::tree_visible(&rows, &expanded);
         st.borrow_mut().tree_shown = shown_keys.clone();
         let cut = match level {
-            Some(level) if expanded.is_empty() => al_builtins::filter::FieldFilter {
-                equal_ends: None,
-                lang: al_builtins::filter::filter_language(),
-                field: level,
-                expr: al_builtins::filter::FilterExpr::Eq(Value::Integer(0)),
-                group: TREE_GROUP,
-            },
+            Some(level) if expanded.is_empty() => Self::tree_level_cut(&rec, level),
             _ => self.tree_key_cut(&rec, &rows, &shown_keys)?,
         };
+        // A cut by keys refuses writes (`ROWS_CUT_END`); an edit the page already holds would be saved under it.
+        if st.borrow().dirty && rec.borrow().tree_rows.is_some() {
+            return unsupported(
+                "Expand on a tree whose rows no key field tells apart, with an unsaved edit (not pinned)",
+            );
+        }
         {
             let mut r = rec.borrow_mut();
             r.filters.retain(|f| f.group != TREE_GROUP);

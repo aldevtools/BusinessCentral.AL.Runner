@@ -314,6 +314,7 @@ impl Session {
             s.focus = None;
             s.focus_in_row = false;
         }
+        self.var_tree_refuse_unmeasured_filter(st)?;
         // A tree cuts the new view again: rows without a parent in it show as top level (corpus:"LT Y28 Collapsed Tree Tests"/Y28_TestPageFilterOnChildren
         // Y28_TestPageFilterOnChildren, `walk-indent-1` 2,3,5 and `walk-id-2-4` 2,3,4; `apply_tree_cut`).
         let r = self.apply_tree_cut(st);

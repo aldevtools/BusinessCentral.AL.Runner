@@ -301,6 +301,7 @@ impl Session {
             part_steps: &[],
             reopen: false,
             steps_assumption: None,
+            calls: &[],
         });
         Ok(Some(match cell {
             NewLineCell::Variant((_, rows, ..)) => self.extra_blank_pairs(rows),

@@ -42,6 +42,7 @@ const GET_OPENED_END: PinnedEnd = PinnedEnd {
     part_steps: &[],
     reopen: false,
     steps_assumption: None,
+    calls: &[],
 };
 
 /// The start of a refusal of a page in this family's cells whose expression did what no cell measured.

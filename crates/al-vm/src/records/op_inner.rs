@@ -2168,7 +2168,8 @@ impl Session {
     ) -> Result<Value, Signal> {
         let count_by_al = method == RecordOp::Count && self.is_al_record_call(RecordOp::Count, rec);
         let (filters, flow_field_filters) = self.split_filters_read(rec, count_by_al)?;
-        let n = if flow_field_filters.is_empty() && !rec.borrow().marked_only {
+        let by_keys = Self::narrowed_by_keys(&rec.borrow());
+        let n = if flow_field_filters.is_empty() && !by_keys {
             // IsEmpty needs one row: the store stops at it.
             let limit = if method == RecordOp::IsEmpty { 1 } else { usize::MAX };
             self.store_for(rec)?
@@ -2187,7 +2188,7 @@ impl Session {
             }
             n
         };
-        let n = self.cached_count(rec, cx, t, method, flow_field_filters.is_empty(), n)?;
+        let n = self.cached_count(rec, cx, t, method, flow_field_filters.is_empty() && !by_keys, n)?;
         Ok(if method == RecordOp::Count {
             Value::Integer(n as i32)
         } else {

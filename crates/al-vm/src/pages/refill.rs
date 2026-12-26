@@ -6,6 +6,20 @@ use super::*;
 use crate::pages::WindowRow;
 use al_builtins::record_op::RecordOp;
 
+/// Forgets what the last read of the client's rows showed about the view, before the next one.
+pub(super) fn forget_window_read(st: &St) {
+    let mut s = st.borrow_mut();
+    s.tree_hidden.clear();
+    s.window.from_start = false;
+    s.window.eof = false;
+    s.window.whole = false;
+    s.window.read_to_end = false;
+    s.window_top_unread = false;
+    s.moved_rec_open_partial = None;
+    s.read_up_from_last = ReadUpFromLast::Off;
+    s.opened_on_moved_rec = false;
+}
+
 impl Session {
     /// The pinned shape: a top-level Worksheet over a temporary source in its primary key without filters, with OnAfterGetRecord
     /// and OnAfterGetCurrRecord and without OnFindRecord or OnNextRecord, standing on a stored row.

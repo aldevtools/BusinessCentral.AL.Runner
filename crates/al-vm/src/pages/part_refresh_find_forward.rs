@@ -157,6 +157,7 @@ impl Session {
             part_steps: &[],
             reopen: false,
             steps_assumption: None,
+            calls: &[],
         });
         match read {
             RefreshRead::First => {

@@ -145,6 +145,7 @@ impl Session {
             filter_group: 0,
             marks: Vec::new(),
             marked_only: false,
+            tree_rows: None,
             read_isolation: Default::default(),
             // A record in a test run is Validated (corpus record/TestSecurityFilteringContracts.al:161-175).
             security_filtering: 0,
