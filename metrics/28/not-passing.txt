@@ -2611,7 +2611,6 @@
 76624 FilterPageBuilder_GetView_BooleanFilter
 76624 FilterPageHandler_PointsRecordRefElsewhere
 76624 MakeDateFilter_PlaceholdersAndLanguage
-76624 StoredBlob_LengthBeforeCalcFields
 76643 RowVersion_CheckedInsert
 76643 RowVersion_DeleteAllAfterInsert_CommittedRowsToo
 76643 RowVersion_DeleteAllAfterInsert_FilteredOtherRows
@@ -6684,14 +6683,6 @@
 94998 Y93_Main_PerKind_B_1
 94998 Y93_Main_PerKind_B_2
 94999 Y93_Eff_MicrosoftSets
-95042 StoredSize_Binary_Result
-95042 StoredSize_FiveMegabytes_Result
-95042 StoredSize_MediumText_Result
-95042 StoredSize_OneMegabyte_Result
-95042 StoredSize_RandomText_Result
-95042 StoredSize_RepeatedByte_Result
-95042 StoredSize_SmallText_Result
-95042 StoredSize_Xml_Result
 95146 Later_DeleteNewRow
 95146 Later_ModifyAllTable
 95146 Later_ModifyNewRow

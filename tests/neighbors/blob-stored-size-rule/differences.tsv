@@ -1,0 +1,82 @@
+# key	entry	version
+NB BSS Tests::AfterCalcFields	PINNED corpus:"LT BSS Probe"/StoredSize_SmallText_Result	29
+NB BSS Tests::ClearedBlob	PINNED corpus:"LT BSS Probe"/StoredSize_EmptyAndCleared_Result	29
+NB BSS Tests::ComparedWithTen	ASSUMED blob-stored-size-rule (corpus PR 2813)	29
+NB BSS Tests::ComparedWithTen	REFUSED a comparison that the known range does not decide	27
+NB BSS Tests::ComparedWithTen	REFUSED a comparison that the known range does not decide	28
+NB BSS Tests::ComparedWithZeroDirectly	PINNED corpus:"LT BSS Probe"/StoredSize_SmallText_Result
+NB BSS Tests::ComparedWithZeroThroughVariable	ASSUMED blob-stored-size-rule (corpus PR 2813)
+NB BSS Tests::CompressedFieldThroughRecordRef	ASSUMED blob-stored-size-rule (corpus PR 2813)	29
+NB BSS Tests::CompressedFieldThroughRecordRef	REFUSED a comparison that the known range does not decide	27
+NB BSS Tests::CompressedFieldThroughRecordRef	REFUSED a comparison that the known range does not decide	28
+NB BSS Tests::CopiedFromStoredRecord	ASSUMED blob-stored-size-rule (corpus PR 2813)	29
+NB BSS Tests::CopiedFromStoredRecord	REFUSED a comparison that the known range does not decide	27
+NB BSS Tests::CopiedFromStoredRecord	REFUSED a comparison that the known range does not decide	28
+NB BSS Tests::CopiedFromTemporaryRecord	ASSUMED blob-stored-size-rule (corpus PR 2813)	29
+NB BSS Tests::CopiedFromTemporaryRecord	REFUSED a comparison that the known range does not decide	27
+NB BSS Tests::CopiedFromTemporaryRecord	REFUSED a comparison that the known range does not decide	28
+NB BSS Tests::CopiedWithCopyStream	ASSUMED blob-stored-size-rule (corpus PR 2813)	29
+NB BSS Tests::CopiedWithCopyStream	REFUSED a comparison that the known range does not decide	27
+NB BSS Tests::CopiedWithCopyStream	REFUSED a comparison that the known range does not decide	28
+NB BSS Tests::EightBytesWithRepeat	ASSUMED blob-stored-size-rule (corpus PR 2813)	29
+NB BSS Tests::EightBytesWithRepeat	REFUSED a comparison that the known range does not decide	27
+NB BSS Tests::EightBytesWithRepeat	REFUSED a comparison that the known range does not decide	28
+NB BSS Tests::EmptyBlob	PINNED corpus:"LT BSS Probe"/StoredSize_EmptyAndCleared_Result	29
+NB BSS Tests::EmptyBlobInPagePart	PINNED corpus:"LT BSS Probe"/StoredSize_EmptyAndCleared_Result	29
+NB BSS Tests::FourBytes	ASSUMED blob-stored-size-rule (corpus PR 2813)
+NB BSS Tests::HeldInIntegerField	ASSUMED blob-stored-size-rule (corpus PR 2813)	29
+NB BSS Tests::HeldInIntegerField	REFUSED a record filter or sort on a field holding the value	27
+NB BSS Tests::HeldInIntegerField	REFUSED a record filter or sort on a field holding the value	28
+NB BSS Tests::LargeMixedText	ASSUMED blob-stored-size-rule (corpus PR 2813)	29
+NB BSS Tests::LargeMixedText	REFUSED a comparison that the known range does not decide	27
+NB BSS Tests::LargeMixedText	REFUSED a comparison that the known range does not decide	28
+NB BSS Tests::OneByte	ASSUMED blob-stored-size-rule,ran-after-refused-step (corpus PR 2813)	27
+NB BSS Tests::OneByte	ASSUMED blob-stored-size-rule,ran-after-refused-step (corpus PR 2813)	28
+NB BSS Tests::OneByte	PINNED corpus:"LT PnA Blob Length"/Length_ByStoredSize	29
+NB BSS Tests::RandomLikeBytes	ASSUMED blob-stored-size-rule (corpus PR 2813)	29
+NB BSS Tests::RandomLikeBytes	ASSUMED blob-stored-size-rule,ran-after-refused-step (corpus PR 2813)	27
+NB BSS Tests::RandomLikeBytes	ASSUMED blob-stored-size-rule,ran-after-refused-step (corpus PR 2813)	28
+NB BSS Tests::ReadByFindSet	ASSUMED blob-stored-size-rule (corpus PR 2813)	29
+NB BSS Tests::ReadByFindSet	REFUSED a comparison that the known range does not decide	27
+NB BSS Tests::ReadByFindSet	REFUSED a comparison that the known range does not decide	28
+NB BSS Tests::RepeatedText	ASSUMED blob-stored-size-rule (corpus PR 2813)	29
+NB BSS Tests::RepeatedText	REFUSED a comparison that the known range does not decide	27
+NB BSS Tests::RepeatedText	REFUSED a comparison that the known range does not decide	28
+NB BSS Tests::ReplacedByModify	ASSUMED blob-stored-size-rule (corpus PR 2813)	29
+NB BSS Tests::ReplacedByModify	REFUSED a comparison that the known range does not decide	27
+NB BSS Tests::ReplacedByModify	REFUSED a comparison that the known range does not decide	28
+NB BSS Tests::SameLetterThousandTimes	ASSUMED blob-stored-size-rule (corpus PR 2813)	29
+NB BSS Tests::SameLetterThousandTimes	REFUSED a comparison that the known range does not decide	27
+NB BSS Tests::SameLetterThousandTimes	REFUSED a comparison that the known range does not decide	28
+NB BSS Tests::SameLetterTwelveTimes	ASSUMED blob-stored-size-rule (corpus PR 2813)	29
+NB BSS Tests::SameLetterTwelveTimes	REFUSED a comparison that the known range does not decide	27
+NB BSS Tests::SameLetterTwelveTimes	REFUSED a comparison that the known range does not decide	28
+NB BSS Tests::ShownInMessageText	ASSUMED blob-stored-size-rule (corpus PR 2813)	29
+NB BSS Tests::ShownInMessageText	REFUSED a comparison	27
+NB BSS Tests::ShownInMessageText	REFUSED a comparison	28
+NB BSS Tests::ShownInPagePart	ASSUMED blob-stored-size-rule (corpus PR 2813)	29
+NB BSS Tests::ShownInPagePart	REFUSED a page control showing the value	27
+NB BSS Tests::ShownInPagePart	REFUSED a page control showing the value	28
+NB BSS Tests::SmallText	ASSUMED blob-stored-size-rule (corpus PR 2813)	29
+NB BSS Tests::SmallText	REFUSED a comparison that the known range does not decide	27
+NB BSS Tests::SmallText	REFUSED a comparison that the known range does not decide	28
+NB BSS Tests::TemporaryRow	PINNED corpus:"LT PnA Blob Length"/Length_InMemoryAndFindVariants	29
+NB BSS Tests::TextWithoutRepeat	ASSUMED blob-stored-size-rule (corpus PR 2813)	29
+NB BSS Tests::TextWithoutRepeat	ASSUMED blob-stored-size-rule,ran-after-refused-step (corpus PR 2813)	27
+NB BSS Tests::TextWithoutRepeat	ASSUMED blob-stored-size-rule,ran-after-refused-step (corpus PR 2813)	28
+NB BSS Tests::ThreeMegabytes	ASSUMED blob-stored-size-rule (corpus PR 2813)	29
+NB BSS Tests::ThreeMegabytes	REFUSED a comparison that the known range does not decide	27
+NB BSS Tests::ThreeMegabytes	REFUSED a comparison that the known range does not decide	28
+NB BSS Tests::ThreeMegabytesPinned	PINNED corpus:"LT Y57 Blob Length Integer"/BlobLength_IntoInteger	29
+NB BSS Tests::TwelveDifferentBytes	PINNED corpus:"LT BAC Tests"/Persistent_WithoutSetAutoCalcFields_Blob	29
+NB BSS Tests::UncompressedEmptyBlob	PINNED corpus:"LT BSS Probe"/StoredSize_EmptyAndCleared_Result	29
+NB BSS Tests::UncompressedField	PINNED corpus:"LT BSS Probe"/StoredSize_SmallText_Result	29
+NB BSS Tests::UncompressedFieldOfAssignedRecord	PINNED corpus:"LT BSS Probe"/StoredSize_SmallText_Result	29
+NB BSS Tests::UncompressedFieldThroughRecordRef	PINNED corpus:"LT BSS Probe"/StoredSize_SmallText_Result
+NB BSS Tests::UncompressedFiveBytesThroughRecordRef	PINNED corpus:"LT BSS Probe"/StoredSize_SmallText_Result
+NB BSS Tests::WrittenByBigText	ASSUMED blob-stored-size-rule (corpus PR 2813)	29
+NB BSS Tests::WrittenByBigText	REFUSED a comparison that the known range does not decide	27
+NB BSS Tests::WrittenByBigText	REFUSED a comparison that the known range does not decide	28
+NB BSS Tests::WrittenInTwoParts	ASSUMED blob-stored-size-rule (corpus PR 2813)	29
+NB BSS Tests::WrittenInTwoParts	REFUSED a comparison that the known range does not decide	27
+NB BSS Tests::WrittenInTwoParts	REFUSED a comparison that the known range does not decide	28
