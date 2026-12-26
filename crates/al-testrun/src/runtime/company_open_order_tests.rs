@@ -1,6 +1,6 @@
 //! The order of the Company Triggers subscribers of apps under test in the test session's company open
 //! (`open_order_apps.rs`). The corpus pins that an app's subscribers run after those of the apps it depends on
-//! (corpus:"LT SBC Codeunit Tests"/SystemInitialization_Login_Sequence); these tests pin its edges: which subscribers the
+//! (corpus-pr2092:"LT SBC Codeunit Tests"/SystemInitialization_Login_Sequence); these tests pin its edges: which subscribers the
 //! dependencies order and which keep the order by codeunit id.
 use super::*;
 use al_sema::workspace::{AppKind, AppSource};
@@ -197,7 +197,7 @@ fn slots(apps: &[App<'_>]) -> Vec<String> {
 }
 
 /// A dependency app is ordered like an app under test: B (50920) depends on A (50990), which depends on the dependency app D,
-/// wherever D's codeunit id lies (corpus:"LT SBC Codeunit Tests"/SystemInitialization_Login_Sequence: a chain of apps, and BC has
+/// wherever D's codeunit id lies (corpus-pr2092:"LT SBC Codeunit Tests"/SystemInitialization_Login_Sequence: a chain of apps, and BC has
 /// no notion of an app under test).
 #[test]
 fn a_dependency_apps_subscriber_runs_before_the_apps_that_depend_on_it() {

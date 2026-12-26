@@ -3,7 +3,7 @@
 //!
 //! BC runs an app's OnCompanyOpen and OnCompanyOpenCompleted subscribers after those of the apps it depends on, directly
 //! or through other apps, and the subscribers of one app in ascending codeunit id (test session:
-//! corpus:"LT SBC Codeunit Tests"/SystemInitialization_Login_Sequence; started session: corpus-pr2501:"LT COS Tests", where XApp A's
+//! corpus-pr2092:"LT SBC Codeunit Tests"/SystemInitialization_Login_Sequence; started session: corpus-pr2501:"LT COS Tests", where XApp A's
 //! codeunit has a higher id than the one of the app that depends on it). Other subscribers of the same event whose apps have no
 //! relation do not change that: XApps B and D of these tests do not depend on one another. Two apps without a relation keep
 //! the order by codeunit id, main's order: BC's is measured for install sessions only (app id as text, ascending, each app's
