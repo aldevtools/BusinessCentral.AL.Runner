@@ -657,11 +657,6 @@ impl Session {
         // The bounds and the length of a Text variable raise a TestValidation error
         // (the file header of corpus:"Probe Page Variable MinMax", corpus:"Probe Page Variable MinMax"/DecimalVariable_OutsideTheBounds_RaisesATestValidationError).
         let refuse_bound = |msg: String| -> Signal { refuse_code(msg, "TestValidation") };
-        let refuse_number_bound = |msg: String| -> Signal {
-            let mut bound_frame = frame;
-            bound_frame.error_kind = super::validation_text::ValidationErrorKind::NumberBound;
-            super::validation_text::validation_signal(&engine, st, idx, msg, suffix, "TestValidation", bound_frame)
-        };
         // A blank value in a control bound to a NotBlank field is refused with a TestValidation error naming the caption
         // (corpus:"LT P119 Fields Tests"/P119_NotBlankPageField; Tests-SCM-Planning
         // ManufacturerCodeCannotBeBlank asserts the code). The text is pinned on a card with a row; on a list or a page
@@ -970,10 +965,20 @@ impl Session {
             if let Some((_, shown)) = num {
                 // A BigInteger's bounds are not measured in another language.
                 let refuse_number_bound = |msg: String| -> Signal {
-                    match parsed {
-                        Value::BigInteger(_) => refuse_bound(msg),
-                        _ => refuse_number_bound(msg),
+                    if matches!(parsed, Value::BigInteger(_)) {
+                        return refuse_bound(msg);
                     }
+                    let mut bound_frame = frame;
+                    bound_frame.error_kind = super::validation_text::ValidationErrorKind::NumberBound;
+                    super::validation_text::validation_signal(
+                        &engine,
+                        st,
+                        idx,
+                        msg,
+                        suffix,
+                        "TestValidation",
+                        bound_frame,
+                    )
                 };
                 if under {
                     let min = min.unwrap_or_default();

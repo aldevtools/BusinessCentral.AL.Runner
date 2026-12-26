@@ -87,15 +87,14 @@ pub(super) fn validation_signal(
     {
         let text = format!("Überprüfungsfehler für das Feld '{name}'. Fehlermeldung: {stored}");
         (stored, text)
-    } else if frame.language == 1036
+    } else if matches!(frame.language, 1030 | 1036)
         && let Some(stored) = number()
     {
-        let text = format!("Erreur de validation pour le champ\u{a0}: {name}, Message = «\u{a0}{stored}\u{a0}»");
-        (stored, text)
-    } else if frame.language == 1030
-        && let Some(stored) = number()
-    {
-        let text = format!("Valideringsfejl for felt: {name}, Meddelelse = '{stored}'");
+        let text = if frame.language == 1036 {
+            format!("Erreur de validation pour le champ\u{a0}: {name}, Message = «\u{a0}{stored}\u{a0}»")
+        } else {
+            format!("Valideringsfejl for felt: {name}, Meddelelse = '{stored}'")
+        };
         (stored, text)
     } else {
         let stored = format!("{msg}{suffix}");
