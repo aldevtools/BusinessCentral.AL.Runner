@@ -1,0 +1,3 @@
+# key	entry
+# The guard read the text of the builder and refused its half; without a rendered text in the process main answers as here.
+TBL Tests::T08_HalfOfASurrogatePairInABuilder	ASSUMED text-surrogate-half-readers (corpus PR 1605)
