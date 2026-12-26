@@ -198,3 +198,49 @@ fn only_the_measured_scalar_pairs_are_al0582() {
         assert!(codes(&[&src]).is_empty(), "{want}/{have}: {:?}", codes(&[&src]));
     }
 }
+
+/// Must-not-compile 3922, 3923 and 3924: the bases are of a dependency app (the internals fixture app). The members are
+/// compared as in one app when the family has a list of bases.
+#[test]
+fn the_members_of_a_list_family_are_compared_across_a_dependency_app() {
+    let dep =
+        "interface RA { procedure MA(): Text; } interface RB { procedure MB(): Text; } interface FL extends RA, RB { }";
+    for (src, expected) in [
+        (
+            "interface X extends RA, RB { } codeunit 50000 I implements X { procedure MA(): Text begin end; }",
+            vec!["AL0582"],
+        ),
+        (
+            "codeunit 50000 I implements FL { procedure MA(): Text begin end; }",
+            vec!["AL0582"],
+        ),
+        (
+            "interface L { procedure MA(): Text; } interface X extends RA, L { }",
+            vec!["AL0868", "AL0868"],
+        ),
+        (
+            "interface L { procedure ML(): Text; } interface X extends RA, L { procedure MA(): Text; }",
+            vec!["AL0867"],
+        ),
+        ("interface Y extends FL { procedure MB(): Text; }", vec!["AL0867"]),
+        ("interface Y extends FL { procedure MB(A: Text): Text; }", vec![]),
+        (
+            "codeunit 50000 I implements FL { procedure MA(): Text begin end; procedure MB(): Text begin end; }",
+            vec![],
+        ),
+    ] {
+        assert_eq!(codes_with_dependency(&[src], Some(dep)), expected, "{src}");
+    }
+}
+
+/// One base of a dependency app and no list in the family: no case measures it, so the members are not compared.
+#[test]
+fn the_members_of_one_base_of_a_dependency_app_are_not_compared() {
+    let dep = "interface RA { procedure MA(): Text; }";
+    for src in [
+        "interface Y extends RA { procedure MA(): Text; }",
+        "codeunit 50000 I implements RA { }",
+    ] {
+        assert!(codes_with_dependency(&[src], Some(dep)).is_empty(), "{src}");
+    }
+}

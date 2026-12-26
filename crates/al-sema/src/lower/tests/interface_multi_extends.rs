@@ -247,12 +247,13 @@ fn dep_apps(dep: &str, main: &str, kind: crate::workspace::AppKind) -> Lowered {
     lower_apps(&[("main", &["dep"], main, AppKind::Workspace), ("dep", &[], dep, kind)])
 }
 
-/// A list family that spans another app is served when every interface of the other app is a root and a direct base of a list
-/// (cell `BaseFromAnotherApp` of IxMultiExtends.al:510-545, IxMultiExtendsCrossApp.al). Refused: a default
-/// member in the family, a list or a chain declared in the other app (through a base, the list interface, a List of it), a
-/// local interface extending that list, and a root of the other app under a local interface with one base.
+/// A list family that spans another app is served in the clauses the cells of IxMultiExtendsCrossApp.al and
+/// `BaseFromAnotherApp` of IxMultiExtends.al measure: roots of the other app in a local list, a list of the other app
+/// implemented here or extended alone by a local interface, a local list with a default member of its own. Refused: a
+/// default member in a local root, a List of the family, a chain without a list of the other app under a local list, and a
+/// root of the other app that only a local interface with one base extends.
 #[test]
-fn every_list_family_that_spans_another_app_is_refused() {
+fn a_list_family_that_spans_another_app_is_served_in_the_measured_clauses_only() {
     for kind in OTHER_APP_KINDS {
         let dep = "interface DL1 { procedure L1(): Integer; } interface DL2 { procedure L2(): Integer; } \
                    interface DLBoth extends DL1, DL2 { } \
@@ -279,8 +280,8 @@ fn every_list_family_that_spans_another_app_is_refused() {
         ] {
             served(&format!("{cell} codeunit 50001 U {{ procedure Run() {body} }}"));
         }
-        // A default member on the list and on the local base, called through that base.
-        refused(
+        // A default member on the list (`OwnDefault_RootOfOtherApp`): served. On the local base: refused.
+        served(
             "interface LocC { procedure C(): Integer; } interface X extends DTop, LocC { procedure Own(): Integer begin exit(3); end; } \
              codeunit 50000 Impl implements X { procedure Top(): Integer begin exit(1); end; procedure C(): Integer begin exit(2); end; } \
              codeunit 50001 U { procedure Run() var X: Interface X; I: Codeunit Impl; begin X := I; X.Top(); end; }",
@@ -294,17 +295,19 @@ fn every_list_family_that_spans_another_app_is_refused() {
         for body in [
             "var F: Interface DL1; I: Codeunit Impl; begin F := I; F.L1(); end;",
             "var B: Interface DLBoth; I: Codeunit Impl; begin B := I; B.L2(); end;",
-            "var L: List of [Interface DLBoth]; I: Codeunit Impl; begin L.Add(I); end;",
         ] {
-            refused(&format!("{impl_both} codeunit 50001 U {{ procedure Run() {body} }}"));
+            served(&format!("{impl_both} codeunit 50001 U {{ procedure Run() {body} }}"));
         }
+        refused(&format!(
+            "{impl_both} codeunit 50001 U {{ procedure Run() var L: List of [Interface DLBoth]; I: Codeunit Impl; begin L.Add(I); end; }}"
+        ));
         let over = "interface OverDL extends DLBoth { } \
             codeunit 50000 Impl implements OverDL { procedure L1(): Integer begin exit(1); end; procedure L2(): Integer begin exit(2); end; }";
         for body in [
             "var O: Interface OverDL; I: Codeunit Impl; begin O := I; O.L1(); end;",
             "var O: Interface OverDL; S: Interface DL2; I: Codeunit Impl; begin O := I; S := O; S.L2(); end;",
         ] {
-            refused(&format!("{over} codeunit 50001 U {{ procedure Run() {body} }}"));
+            served(&format!("{over} codeunit 50001 U {{ procedure Run() {body} }}"));
         }
         refused(
             "interface LocC { procedure C(): Integer; } interface X extends DB, LocC { } \
@@ -316,6 +319,169 @@ fn every_list_family_that_spans_another_app_is_refused() {
              codeunit 50000 Impl implements X { procedure Top(): Integer begin exit(1); end; procedure C(): Integer begin exit(2); end; } \
              codeunit 50001 U { procedure Run() var X: Interface X; I: Codeunit Impl; begin X := I; X.C(); end; }",
         );
+    }
+}
+
+/// One dependency app, one test app: `served` says whether the call lowers. Each refused row differs from a cell of
+/// IxMultiExtendsCrossApp.al in one fact.
+#[test]
+fn the_clauses_next_to_the_cross_app_cells_are_refused() {
+    let dep = "interface A { procedure MA(); } interface B { procedure MB(); } interface C { procedure MC(); } ";
+    let list = "interface FL extends A, B { procedure MFL(); } ";
+    let (ma, mb, mc) = (
+        "procedure MA() begin end; ",
+        "procedure MB() begin end; ",
+        "procedure MC() begin end; ",
+    );
+    let (mfl, ml) = ("procedure MFL() begin end; ", "procedure ML() begin end; ");
+    let root = "interface L { procedure ML(); } ";
+    // (what, the dependency's list, the test app without the user, the interface called, served)
+    let rows: Vec<(&str, String, String, &str, bool)> = vec![
+        (
+            "a list of the other app",
+            list.into(),
+            format!("codeunit 1 I implements FL {{ {ma}{mb}{mfl} }}"),
+            "FL",
+            true,
+        ),
+        (
+            "a list of three roots of the other app",
+            "interface FL extends A, B, C { } ".into(),
+            format!("codeunit 1 I implements FL {{ {ma}{mb}{mc} }}"),
+            "FL",
+            false,
+        ),
+        (
+            "a list of the other app over a list of it",
+            format!("{list} interface FM extends FL, C {{ }} "),
+            format!("codeunit 1 I implements FM {{ {ma}{mb}{mc}{mfl} }}"),
+            "FM",
+            false,
+        ),
+        (
+            "a list of the other app beside a local root",
+            list.into(),
+            format!("{root} interface X extends FL, L {{ }} codeunit 1 I implements X {{ {ma}{mb}{mfl}{ml} }}"),
+            "X",
+            false,
+        ),
+        (
+            "an enum of this app that implements the list of the other app",
+            list.into(),
+            format!(
+                "codeunit 1 I implements FL {{ {ma}{mb}{mfl} }} enum 2 E implements FL {{ value(0; P) {{ Implementation = FL = I; }} }}"
+            ),
+            "FL",
+            false,
+        ),
+        (
+            "a default member in the list of the other app",
+            "interface FL extends A, B { procedure Def() begin end; } ".into(),
+            format!("codeunit 1 I implements FL {{ {ma}{mb} }}"),
+            "A",
+            false,
+        ),
+        (
+            "a default member in a local interface over the list of the other app",
+            list.into(),
+            format!(
+                "interface Y extends FL {{ procedure Def() begin end; }} codeunit 1 I implements Y {{ {ma}{mb}{mfl} }}"
+            ),
+            "Y",
+            false,
+        ),
+        (
+            "a default member in a root of the other app",
+            "interface D { procedure MA(); procedure Def() begin end; } ".into(),
+            format!("{root} interface X extends D, L {{ }} codeunit 1 I implements X {{ {ma}{ml} }}"),
+            "X",
+            true,
+        ),
+        (
+            "a root with a default member also under a local interface with one base",
+            "interface D { procedure MA(); procedure Def() begin end; } ".into(),
+            format!(
+                "{root} interface X extends D, L {{ }} interface Z extends D {{ }} codeunit 1 I implements X, Z {{ {ma}{ml} }}"
+            ),
+            "Z",
+            false,
+        ),
+        (
+            "default members beside an enum",
+            "interface D { procedure MA(); procedure Def() begin end; } ".into(),
+            format!(
+                "{root} interface X extends D, L {{ }} codeunit 1 I implements X {{ {ma}{ml} }} enum 2 E implements X {{ value(0; P) {{ Implementation = X = I; }} }}"
+            ),
+            "X",
+            false,
+        ),
+        (
+            "default members in the list and in a base of the other app",
+            "interface D { procedure MA(); procedure Def() begin end; } ".into(),
+            format!(
+                "{root} interface X extends D, L {{ procedure Own() begin end; }} codeunit 1 I implements X {{ {ma}{ml} }}"
+            ),
+            "X",
+            false,
+        ),
+    ];
+    for kind in OTHER_APP_KINDS {
+        for (what, dep_list, main, through, served) in &rows {
+            let main = format!(
+                "{main} codeunit 3 U {{ procedure Run() var V: Interface {through}; I: Codeunit I; begin V := I; V.MA(); end; }}"
+            );
+            let l = dep_apps(&format!("{dep}{dep_list}"), &main, kind);
+            let refused = reasons(&l).iter().any(|r| r.contains("spans another app"));
+            assert_eq!(refused, !*served, "{what}: {:?}", reasons(&l));
+            // The other reason is of a dependency's member that nothing calls.
+            assert!(
+                reasons(&l).iter().all(|r| refused || r.contains("no code reached it")),
+                "{what}: {:?}",
+                reasons(&l)
+            );
+        }
+    }
+}
+
+/// A third app: the list of one app over a root of another (IxMultiExtendsCrossApp.al has two apps).
+#[test]
+fn a_list_of_another_app_over_roots_of_a_third_is_refused() {
+    use crate::workspace::AppKind::{Dependency, Workspace};
+    let main = "codeunit 1 I implements FL { procedure MA() begin end; procedure MB() begin end; } \
+        codeunit 3 U { procedure Run() var V: Interface FL; I: Codeunit I; begin V := I; V.MA(); end; }";
+    let l = lower_apps(&[
+        ("main", &["mid", "low"], main, Workspace),
+        (
+            "mid",
+            &["low"],
+            "interface B { procedure MB(); } interface FL extends A, B { }",
+            Dependency,
+        ),
+        ("low", &[], "interface A { procedure MA(); }", Dependency),
+    ]);
+    assert!(
+        reasons(&l).iter().any(|r| r.contains("spans another app")),
+        "{:?}",
+        reasons(&l)
+    );
+}
+
+/// `OwnDefault_RootOfOtherApp` has a default body that calls nothing: a `this` call of a member of the base of the other
+/// app is not measured, one of the local base is (IxMultiExtendsDefaults.al `OwnCall`).
+#[test]
+fn a_this_call_in_an_own_default_reaches_only_a_base_of_the_same_app() {
+    for (member, served) in [("ML", true), ("MA", false)] {
+        let main = format!(
+            "interface L {{ procedure ML(); }} interface X extends A, L {{ procedure Own() begin this.{member}(); end; }} \
+             codeunit 1 I implements X {{ procedure MA() begin end; procedure ML() begin end; }} \
+             codeunit 3 U {{ procedure Run() var V: Interface X; I: Codeunit I; begin V := I; V.Own(); end; }}"
+        );
+        let l = dep_apps(
+            "interface A { procedure MA(); }",
+            &main,
+            crate::workspace::AppKind::Dependency,
+        );
+        assert_eq!(reasons(&l).is_empty(), served, "{member}: {:?}", reasons(&l));
     }
 }
 
