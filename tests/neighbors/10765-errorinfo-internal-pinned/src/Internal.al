@@ -1,6 +1,7 @@
 // Neighbors of the Internal ErrorInfo shapes: each property shape (Build) on each path (Raise, Try, Object, ...). A shape is "bare" when
 // the correlation id has no braces, "braced" when it has them, with the line break (LF) or the backslash before it.
-// Every expected value is what a local BC gives. The shapes nobody pinned keep main's answer, the braced id, and fail here and on main.
+// Every expected value is what a local BC gives. The Changed_* tests change one after it was collected (same id: the one it had),
+// the Held_* tests raise or collect one while the scope holds other errors.
 dotnet
 {
     assembly("mscorlib") { type("System.Exception"; EinExc) { } }
@@ -126,6 +127,31 @@ codeunit 78661 "EIN Shapes"
     begin
         Error(EI);
         exit(GetCollectedErrors(true).Get(1));
+    end;
+
+    // Collects EI while the scope holds a Client error for each C of Held and an Internal one for each I; the last collected.
+    [ErrorBehavior(ErrorBehavior::Collect)]
+    procedure CollectHeld(Held: Text; EI: ErrorInfo): ErrorInfo
+    var
+        Client: ErrorInfo;
+        Errors: List of [ErrorInfo];
+        I: Integer;
+    begin
+        Client.Message('client');
+        Client.Collectible(true);
+        for I := 1 to StrLen(Held) do
+            if Held[I] = 'C' then
+                Error(Client)
+            else
+                Error(Build(0, true));
+        Error(EI);
+        Errors := GetCollectedErrors(true);
+        exit(Errors.Get(Errors.Count()));
+    end;
+
+    procedure IdOf(T: Text): Text
+    begin
+        exit(DelChr(CopyStr(T, StrPos(T, 'Correlation ID: ') + 16), '=', '{}'));
     end;
 
     [ErrorBehavior(ErrorBehavior::Collect)]
@@ -1056,6 +1082,463 @@ codeunit 78662 "EIN Tests"
     begin
         C := S.CollectTestField(S.Build(14, true));
         Check(S.Shape(C.Message), 'LF bare');
+    end;
+
+    [Test]
+    procedure Changed_Message_Raise()
+    var
+        C: ErrorInfo;
+        Id: Text;
+    begin
+        C := S.Collect(S.Build(0, true));
+        Id := S.IdOf(C.Message);
+        C.Message('x');
+        C.Collectible(false);
+        asserterror Error(C);
+        Check(S.Shape(GetLastErrorText()) + '|' + Format(S.IdOf(GetLastErrorText()) = Id), '\ bare|No');
+    end;
+
+    [Test]
+    procedure Changed_Message_Collected()
+    var
+        C: ErrorInfo;
+        Id: Text;
+    begin
+        C := S.Collect(S.Build(0, true));
+        Id := S.IdOf(C.Message);
+        C.Message('x');
+        C := S.Collect(C);
+        Check(S.Shape(C.Message) + '|' + Format(S.IdOf(C.Message) = Id), 'LF bare|Yes');
+    end;
+
+    [Test]
+    procedure Changed_Message_TestField()
+    var
+        C: ErrorInfo;
+        Id: Text;
+    begin
+        C := S.Collect(S.Build(0, true));
+        Id := S.IdOf(C.Message);
+        C.Message('x');
+        C := S.CollectTestField(C);
+        Check(S.Shape(C.Message) + '|' + Format(S.IdOf(C.Message) = Id), 'LF bare|Yes');
+    end;
+
+    [Test]
+    procedure Changed_Message_EndOfScope()
+    var
+        C: ErrorInfo;
+        Id: Text;
+    begin
+        C := S.Collect(S.Build(0, true));
+        Id := S.IdOf(C.Message);
+        C.Message('x');
+        asserterror S.Leave(C);
+        Check(S.Shape(GetLastErrorText()) + '|' + Format(S.IdOf(GetLastErrorText()) = Id), '\ bare|Yes');
+    end;
+
+    [Test]
+    procedure Changed_NoMessage_Raise()
+    var
+        C: ErrorInfo;
+        Id: Text;
+    begin
+        C := S.Collect(S.Build(0, true));
+        Id := S.IdOf(C.Message);
+        C.Message('');
+        C.Collectible(false);
+        asserterror Error(C);
+        Check(S.Shape(GetLastErrorText()) + '|' + Format(S.IdOf(GetLastErrorText()) = Id), '\ bare|No');
+    end;
+
+    [Test]
+    procedure Changed_NoMessage_Collected()
+    var
+        C: ErrorInfo;
+        Id: Text;
+    begin
+        C := S.Collect(S.Build(0, true));
+        Id := S.IdOf(C.Message);
+        C.Message('');
+        C := S.Collect(C);
+        Check(S.Shape(C.Message) + '|' + Format(S.IdOf(C.Message) = Id), 'LF bare|Yes');
+    end;
+
+    [Test]
+    procedure Changed_NoMessage_TestField()
+    var
+        C: ErrorInfo;
+        Id: Text;
+    begin
+        C := S.Collect(S.Build(0, true));
+        Id := S.IdOf(C.Message);
+        C.Message('');
+        C := S.CollectTestField(C);
+        Check(S.Shape(C.Message) + '|' + Format(S.IdOf(C.Message) = Id), 'LF bare|Yes');
+    end;
+
+    [Test]
+    procedure Changed_NoMessage_EndOfScope()
+    var
+        C: ErrorInfo;
+        Id: Text;
+    begin
+        C := S.Collect(S.Build(0, true));
+        Id := S.IdOf(C.Message);
+        C.Message('');
+        asserterror S.Leave(C);
+        Check(S.Shape(GetLastErrorText()) + '|' + Format(S.IdOf(GetLastErrorText()) = Id), '\ bare|Yes');
+    end;
+
+    [Test]
+    procedure Changed_Detail_Raise()
+    var
+        C: ErrorInfo;
+        Id: Text;
+    begin
+        C := S.Collect(S.Build(0, true));
+        Id := S.IdOf(C.Message);
+        C.DetailedMessage('d');
+        C.Collectible(false);
+        asserterror Error(C);
+        Check(S.Shape(GetLastErrorText()) + '|' + Format(S.IdOf(GetLastErrorText()) = Id), '\ bare|No');
+    end;
+
+    [Test]
+    procedure Changed_Detail_Collected()
+    var
+        C: ErrorInfo;
+        Id: Text;
+    begin
+        C := S.Collect(S.Build(0, true));
+        Id := S.IdOf(C.Message);
+        C.DetailedMessage('d');
+        C := S.Collect(C);
+        Check(S.Shape(C.Message) + '|' + Format(S.IdOf(C.Message) = Id), 'LF bare|Yes');
+    end;
+
+    [Test]
+    procedure Changed_Detail_TestField()
+    var
+        C: ErrorInfo;
+        Id: Text;
+    begin
+        C := S.Collect(S.Build(0, true));
+        Id := S.IdOf(C.Message);
+        C.DetailedMessage('d');
+        C := S.CollectTestField(C);
+        Check(S.Shape(C.Message) + '|' + Format(S.IdOf(C.Message) = Id), 'LF bare|Yes');
+    end;
+
+    [Test]
+    procedure Changed_Detail_EndOfScope()
+    var
+        C: ErrorInfo;
+        Id: Text;
+    begin
+        C := S.Collect(S.Build(0, true));
+        Id := S.IdOf(C.Message);
+        C.DetailedMessage('d');
+        asserterror S.Leave(C);
+        Check(S.Shape(GetLastErrorText()) + '|' + Format(S.IdOf(GetLastErrorText()) = Id), '\ bare|Yes');
+    end;
+
+    [Test]
+    procedure Changed_Verbosity_Raise()
+    var
+        C: ErrorInfo;
+        Id: Text;
+    begin
+        C := S.Collect(S.Build(0, true));
+        Id := S.IdOf(C.Message);
+        C.Verbosity(Verbosity::Verbose);
+        C.Collectible(false);
+        asserterror Error(C);
+        Check(S.Shape(GetLastErrorText()) + '|' + Format(S.IdOf(GetLastErrorText()) = Id), '\ bare|No');
+    end;
+
+    [Test]
+    procedure Changed_Verbosity_Collected()
+    var
+        C: ErrorInfo;
+        Id: Text;
+    begin
+        C := S.Collect(S.Build(0, true));
+        Id := S.IdOf(C.Message);
+        C.Verbosity(Verbosity::Verbose);
+        C := S.Collect(C);
+        Check(S.Shape(C.Message) + '|' + Format(S.IdOf(C.Message) = Id), 'LF bare|Yes');
+    end;
+
+    [Test]
+    procedure Changed_Verbosity_TestField()
+    var
+        C: ErrorInfo;
+        Id: Text;
+    begin
+        C := S.Collect(S.Build(0, true));
+        Id := S.IdOf(C.Message);
+        C.Verbosity(Verbosity::Verbose);
+        C := S.CollectTestField(C);
+        Check(S.Shape(C.Message) + '|' + Format(S.IdOf(C.Message) = Id), 'LF bare|Yes');
+    end;
+
+    [Test]
+    procedure Changed_Verbosity_EndOfScope()
+    var
+        C: ErrorInfo;
+        Id: Text;
+    begin
+        C := S.Collect(S.Build(0, true));
+        Id := S.IdOf(C.Message);
+        C.Verbosity(Verbosity::Verbose);
+        asserterror S.Leave(C);
+        Check(S.Shape(GetLastErrorText()) + '|' + Format(S.IdOf(GetLastErrorText()) = Id), '\ bare|Yes');
+    end;
+
+    [Test]
+    procedure Changed_DataClassification_Raise()
+    var
+        C: ErrorInfo;
+        Id: Text;
+    begin
+        C := S.Collect(S.Build(0, true));
+        Id := S.IdOf(C.Message);
+        C.DataClassification(DataClassification::SystemMetadata);
+        C.Collectible(false);
+        asserterror Error(C);
+        Check(S.Shape(GetLastErrorText()) + '|' + Format(S.IdOf(GetLastErrorText()) = Id), '\ bare|No');
+    end;
+
+    [Test]
+    procedure Changed_DataClassification_Collected()
+    var
+        C: ErrorInfo;
+        Id: Text;
+    begin
+        C := S.Collect(S.Build(0, true));
+        Id := S.IdOf(C.Message);
+        C.DataClassification(DataClassification::SystemMetadata);
+        C := S.Collect(C);
+        Check(S.Shape(C.Message) + '|' + Format(S.IdOf(C.Message) = Id), 'LF bare|Yes');
+    end;
+
+    [Test]
+    procedure Changed_DataClassification_TestField()
+    var
+        C: ErrorInfo;
+        Id: Text;
+    begin
+        C := S.Collect(S.Build(0, true));
+        Id := S.IdOf(C.Message);
+        C.DataClassification(DataClassification::SystemMetadata);
+        C := S.CollectTestField(C);
+        Check(S.Shape(C.Message) + '|' + Format(S.IdOf(C.Message) = Id), 'LF bare|Yes');
+    end;
+
+    [Test]
+    procedure Changed_DataClassification_EndOfScope()
+    var
+        C: ErrorInfo;
+        Id: Text;
+    begin
+        C := S.Collect(S.Build(0, true));
+        Id := S.IdOf(C.Message);
+        C.DataClassification(DataClassification::SystemMetadata);
+        asserterror S.Leave(C);
+        Check(S.Shape(GetLastErrorText()) + '|' + Format(S.IdOf(GetLastErrorText()) = Id), '\ bare|Yes');
+    end;
+
+    [Test]
+    procedure Changed_Title_Raise()
+    var
+        C: ErrorInfo;
+        Id: Text;
+    begin
+        C := S.Collect(S.Build(0, true));
+        Id := S.IdOf(C.Message);
+        C.Title('t');
+        C.Collectible(false);
+        asserterror Error(C);
+        Check(S.Shape(GetLastErrorText()) + '|' + Format(S.IdOf(GetLastErrorText()) = Id), '\ bare|No');
+    end;
+
+    [Test]
+    procedure Changed_Title_Collected()
+    var
+        C: ErrorInfo;
+        Id: Text;
+    begin
+        C := S.Collect(S.Build(0, true));
+        Id := S.IdOf(C.Message);
+        C.Title('t');
+        C := S.Collect(C);
+        Check(S.Shape(C.Message) + '|' + Format(S.IdOf(C.Message) = Id), 'LF bare|Yes');
+    end;
+
+    [Test]
+    procedure Changed_Title_TestField()
+    var
+        C: ErrorInfo;
+        Id: Text;
+    begin
+        C := S.Collect(S.Build(0, true));
+        Id := S.IdOf(C.Message);
+        C.Title('t');
+        C := S.CollectTestField(C);
+        Check(S.Shape(C.Message) + '|' + Format(S.IdOf(C.Message) = Id), 'LF bare|Yes');
+    end;
+
+    [Test]
+    procedure Changed_Title_EndOfScope()
+    var
+        C: ErrorInfo;
+        Id: Text;
+    begin
+        C := S.Collect(S.Build(0, true));
+        Id := S.IdOf(C.Message);
+        C.Title('t');
+        asserterror S.Leave(C);
+        Check(S.Shape(GetLastErrorText()) + '|' + Format(S.IdOf(GetLastErrorText()) = Id), '\ bare|Yes');
+    end;
+
+    [Test]
+    procedure Changed_ByTestField_Raise()
+    var
+        C: ErrorInfo;
+        Id: Text;
+    begin
+        C := S.CollectTestField(S.Build(0, true));
+        Id := S.IdOf(C.Message);
+        C.Collectible(false);
+        asserterror Error(C);
+        Check(S.Shape(GetLastErrorText()) + '|' + Format(S.IdOf(GetLastErrorText()) = Id), '\ bare|No');
+    end;
+
+    [Test]
+    procedure Changed_ByTestField_Collected()
+    var
+        C: ErrorInfo;
+        Id: Text;
+    begin
+        C := S.CollectTestField(S.Build(0, true));
+        Id := S.IdOf(C.Message);
+        C := S.Collect(C);
+        Check(S.Shape(C.Message) + '|' + Format(S.IdOf(C.Message) = Id), 'LF bare|Yes');
+    end;
+
+    [Test]
+    procedure Changed_ByTestField_TestField()
+    var
+        C: ErrorInfo;
+        Id: Text;
+    begin
+        C := S.CollectTestField(S.Build(0, true));
+        Id := S.IdOf(C.Message);
+        C := S.CollectTestField(C);
+        Check(S.Shape(C.Message) + '|' + Format(S.IdOf(C.Message) = Id), 'LF bare|Yes');
+    end;
+
+    [Test]
+    procedure Changed_ByTestField_EndOfScope()
+    var
+        C: ErrorInfo;
+        Id: Text;
+    begin
+        C := S.CollectTestField(S.Build(0, true));
+        Id := S.IdOf(C.Message);
+        asserterror S.Leave(C);
+        Check(S.Shape(GetLastErrorText()) + '|' + Format(S.IdOf(GetLastErrorText()) = Id), '\ bare|Yes');
+    end;
+
+    [Test]
+    procedure Held_C_Collected()
+    var
+        C: ErrorInfo;
+    begin
+        C := S.CollectHeld('C', S.Build(0, true));
+        Check(S.Shape(C.Message), 'LF bare');
+    end;
+
+    [Test]
+    procedure Held_C_Raise()
+    var
+        C: ErrorInfo;
+    begin
+        asserterror C := S.CollectHeld('C', S.Build(0, false));
+        Check(S.Shape(GetLastErrorText()), '\ bare');
+    end;
+
+    [Test]
+    procedure Held_CC_Collected()
+    var
+        C: ErrorInfo;
+    begin
+        C := S.CollectHeld('CC', S.Build(0, true));
+        Check(S.Shape(C.Message), 'LF bare');
+    end;
+
+    [Test]
+    procedure Held_CC_Raise()
+    var
+        C: ErrorInfo;
+    begin
+        asserterror C := S.CollectHeld('CC', S.Build(0, false));
+        Check(S.Shape(GetLastErrorText()), '\ bare');
+    end;
+
+    [Test]
+    procedure Held_I_Collected()
+    var
+        C: ErrorInfo;
+    begin
+        C := S.CollectHeld('I', S.Build(0, true));
+        Check(S.Shape(C.Message), 'LF bare');
+    end;
+
+    [Test]
+    procedure Held_I_Raise()
+    var
+        C: ErrorInfo;
+    begin
+        asserterror C := S.CollectHeld('I', S.Build(0, false));
+        Check(S.Shape(GetLastErrorText()), '\ bare');
+    end;
+
+    [Test]
+    procedure Held_CI_Collected()
+    var
+        C: ErrorInfo;
+    begin
+        C := S.CollectHeld('CI', S.Build(0, true));
+        Check(S.Shape(C.Message), 'LF bare');
+    end;
+
+    [Test]
+    procedure Held_CI_Raise()
+    var
+        C: ErrorInfo;
+    begin
+        asserterror C := S.CollectHeld('CI', S.Build(0, false));
+        Check(S.Shape(GetLastErrorText()), '\ bare');
+    end;
+
+    [Test]
+    procedure Held_IC_Collected()
+    var
+        C: ErrorInfo;
+    begin
+        C := S.CollectHeld('IC', S.Build(0, true));
+        Check(S.Shape(C.Message), 'LF bare');
+    end;
+
+    [Test]
+    procedure Held_IC_Raise()
+    var
+        C: ErrorInfo;
+    begin
+        asserterror C := S.CollectHeld('IC', S.Build(0, false));
+        Check(S.Shape(GetLastErrorText()), '\ bare');
     end;
 
 }

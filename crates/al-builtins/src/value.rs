@@ -2159,21 +2159,21 @@ pub struct ErrorInfoState {
     pub built: ErrorInfoBuilt,
     /// The Message of the copy a measured `FieldError` collected (al-vm `field_error_flag.rs`).
     pub collected_field_error: Option<String>,
-    /// Set only on the copy a measured collection of an Internal ErrorInfo collects (al-builtins
-    /// `errorinfo::collect_measured`, from `Error` and `TestField`); every copy keeps it.
+    /// Set only on the copy the collection of an Internal ErrorInfo collects (al-builtins
+    /// `errorinfo::collect_internal`, from `Error` and `TestField`); every copy keeps it.
     pub collected_internal: Option<CollectedInternal>,
 }
 
-/// What a measured collection of an Internal ErrorInfo collected: the collected Message (bare id), and the Message main
+/// What the collection of an Internal ErrorInfo gave: the collected Message (bare id), and the Message main
 /// collected in its place (braced id, or the ErrorInfo's own Message for TestField), which the readers the probes did not
 /// measure get.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CollectedInternal {
     pub message: String,
     pub main_message: String,
-    /// The ErrorInfo had a DetailedMessage and no Message when it was first collected, a shape no pinned test covers
-    /// (assumption `errorinfo-internal-other-shapes`).
-    pub unpinned: bool,
+    /// The DetailedMessage, DataClassification and Verbosity it was collected with, where a pinned test covers the collection;
+    /// `None`: it runs through assumption `errorinfo-internal-other-shapes`.
+    pub pinned: Option<(String, i32, i32)>,
 }
 
 /// How an `ErrorInfo` was built: `Create()` and nothing set after it, `Create('literal')` with one string literal and
