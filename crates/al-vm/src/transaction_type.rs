@@ -454,12 +454,7 @@ impl Session {
         // one that ended at Browse, Snapshot or Report runs and reports as usual (corpus pull request 1488,
         // session-system/TxTypeNextTestMethod.al:22-38, :43-56, :61-74, TxN01 to TxN06). Only a write under a test method
         // is measured.
-        if !self
-            .frames
-            .iter()
-            .zip(&self.call_stack)
-            .any(|(&o, f)| self.is_test_method(o, f.routine))
-        {
+        if !self.under_test_method() {
             return Ok(());
         }
         let ty = self.transaction_type_seen()?;
@@ -481,6 +476,12 @@ impl Session {
             al_builtins::assumptions::assume(Assumption::TransactionTypeReadOnlyWrites);
         }
         Err(type_is_read_only())
+    }
+
+    /// Whether a test method is on the call stack: not in the test runner's own steps around it.
+    fn under_test_method(&self) -> bool {
+        let mut frames = self.frames.iter().zip(&self.call_stack);
+        frames.any(|(&o, f)| self.is_test_method(o, f.routine))
     }
 
     /// Whether a write of [`Self::read_only_write_measured`] is a cell of the pinned corpus: its app has a subscriber of the
@@ -673,8 +674,13 @@ impl Session {
     /// corpus:"TxU Update Report Tx"/TxU24_TypeAfterCommit_BrowseRead, corpus:"TxU Update Report Tx"/TxU25_TypeAfterCommit_ReportRead
     /// and after no call corpus:"TxU Update Report Tx"/TxU35_TypeAfterCommit_SnapshotNoCall,
     /// corpus:"TxU Update Report Tx"/TxU36_TypeAfterCommit_BrowseNoCall, corpus:"TxU Update Report Tx"/TxU37_TypeAfterCommit_ReportNoCall;
-    /// a second Commit corpus:"TxU Update Report Tx"/TxU38_TypeAfterTwoCommits_SnapshotRead. Asked before the Commit.
+    /// a second Commit corpus:"TxU Update Report Tx"/TxU38_TypeAfterTwoCommits_SnapshotRead. So is a Commit of the test
+    /// runner's own steps between two test methods, which every cell of [`Self::type_left_like_the_cells`] goes through. Asked
+    /// before the Commit.
     pub(crate) fn commit_keeps_type_pinned(&self) -> bool {
+        if self.pages.test_methods_started > 0 && !self.under_test_method() {
+            return true;
+        }
         let state = match self.tx.transaction_type {
             TRANSACTION_TYPE_UPDATE_NO_LOCKS => {
                 matches!(self.tx.phase, TxPhase::Fresh | TxPhase::Write) && !self.tx.open.runner_tx
@@ -705,51 +711,67 @@ impl Session {
         if !self.tx.test_ended {
             self.tx.transaction_type = TRANSACTION_TYPE_UPDATE_NO_LOCKS;
             *origin = TypeOrigin::default();
+            self.tx.none_type = Default::default();
             self.tx.runner_tx_rolled_back = false;
         }
         // Before the first test method the runner's own transaction has started (`OpenTx::runner_tx`).
         self.tx.open.runner_tx = !self.tx.test_ended;
     }
 
-    /// A test method of this codeunit has ended (the test runner, after its step after the method): the next one starts with
-    /// the type it left. `passed_plainly`: it passed, under the TestIsolation Codeunit the cells ran
-    /// under. The cells read the type after such a test that wrote and locked nothing after its last Commit: a Browse, a
+    /// The type a test method under `model` leaves when the cells read it after one that ended like it. Asked when the method
+    /// passed, before the test runner's step after it (which writes its log). The cells read the type after a test that wrote and locked nothing after its last Commit: a Browse, a
     /// Snapshot, a Report and an Update set last (corpus:"TxU Type Next Test"/TxN02_StartsWithThePreviousTestsType,
     /// corpus:"TxU Type Next Test"/TxN04_StartsWithSnapshot, corpus:"TxU Type Next Test"/TxN06_StartsWithReport,
     /// corpus:"TxU Type Next Test"/TxN12_StartsWithUpdateAndAnUpdateReportJoinsTheTransaction), a Browse with a read after it
     /// (corpus:"TxU Type Next Test"/TxN08_StartsWithBrowseAfterARead) and a Snapshot a Commit kept
-    /// (corpus:"TxU Type Next Test"/TxN10_StartsWithTheSnapshotACommitKept). After any other test the type rests on
-    /// `transaction-type-carries-to-next-test`: it carries, but a test under TransactionModel None leaves UpdateNoLocks, whatever
-    /// type it set or started with (session-system/transaction-type/TxTypeOtherStates.al of corpus pull request @PR@).
-    pub fn test_method_ended(&mut self, model: TxModel, passed_plainly: bool) {
-        self.tx.test_ended = true;
-        if self.tx.transaction_type == TRANSACTION_TYPE_UPDATE_NO_LOCKS {
-            self.tx.type_origin = TypeOrigin::default();
-            return;
-        }
+    /// (corpus:"TxU Type Next Test"/TxN10_StartsWithTheSnapshotACommitKept).
+    pub fn type_left_like_the_cells(&self, model: TxModel) -> Option<i32> {
         // The Commit at the end of the test has ended a write phase and the locks: `last_commit_wrote` tells of them.
         let state = match self.tx.phase {
             TxPhase::Fresh => true,
             TxPhase::Read => self.tx.transaction_type == BROWSE,
             TxPhase::Write => false,
         };
-        let pinned = passed_plainly
-            && model == TxModel::AutoCommit
-            && state
-            && !self.tx.last_commit_wrote
-            && !self.tx.type_origin.report_ran;
-        if !pinned {
+        let like = state && !self.tx.last_commit_wrote && !self.tx.type_origin.report_ran;
+        (model == TxModel::AutoCommit && like).then_some(self.tx.transaction_type)
+    }
+
+    /// A test method of this codeunit has ended (the test runner, after its step after the method): the next one starts with
+    /// the type it left. `pinned`: the type of [`Self::type_left_like_the_cells`], `None` for a test that did not pass or ran
+    /// under another TestIsolation than the Codeunit of the cells. Any other type rests on
+    /// `transaction-type-carries-to-next-test`: it carries, but the test after one under TransactionModel None starts with
+    /// UpdateNoLocks, and the type of the None test waits for the next of its kind ([`Self::carried_type_under`]).
+    pub fn test_method_ended(&mut self, model: TxModel, pinned: Option<i32>) {
+        self.tx.test_ended = true;
+        if self.tx.transaction_type == TRANSACTION_TYPE_UPDATE_NO_LOCKS {
+            self.tx.type_origin = TypeOrigin::default();
+        } else if pinned != Some(self.tx.transaction_type) {
             self.mark_carried_type();
         }
         if model == TxModel::None {
+            let left = (self.tx.transaction_type, self.tx.type_origin);
+            let (between, _) = std::mem::replace(&mut self.tx.none_type, left);
             self.tx.transaction_type = TRANSACTION_TYPE_UPDATE_NO_LOCKS;
+            if between != TRANSACTION_TYPE_UPDATE_NO_LOCKS {
+                self.mark_carried_type();
+            }
         }
     }
 
-    /// The next test method runs under `model`: every cell of a carried type reads it under AutoCommit.
+    /// The next test method runs under `model`: every pinned cell of a carried type reads it under AutoCommit. A test under
+    /// None starts with the type the last None test left, UpdateNoLocks when there was none, whatever a test between them set
+    /// (session-system/transaction-type/TxTypeOtherStates.al of corpus pull request @PR@, `TxO_<type>_ModelNone_c` and `_f`).
+    /// While it runs `none_type` holds the type of the test between them.
     pub(crate) fn carried_type_under(&mut self, model: TxModel) {
-        let carried = self.tx.test_ended && self.tx.transaction_type != TRANSACTION_TYPE_UPDATE_NO_LOCKS;
-        if model != TxModel::AutoCommit && carried {
+        if model == TxModel::AutoCommit || !self.tx.test_ended {
+            return;
+        }
+        let between = self.tx.transaction_type;
+        if model == TxModel::None {
+            let before = (between, self.tx.type_origin);
+            (self.tx.transaction_type, self.tx.type_origin) = std::mem::replace(&mut self.tx.none_type, before);
+        }
+        if between != TRANSACTION_TYPE_UPDATE_NO_LOCKS || self.tx.transaction_type != TRANSACTION_TYPE_UPDATE_NO_LOCKS {
             self.mark_carried_type();
         }
     }

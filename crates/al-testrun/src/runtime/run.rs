@@ -1109,6 +1109,8 @@ fn run_codeunit_inner(
             session.take_tdd_reached();
             let mut began = false;
             let mut skipped = false;
+            // A test method that does not begin sets no transaction type: the one before it stays.
+            let (mut model_begun, mut type_left) = (al_vm::TxModel::default(), None);
             let outcome = if let Some(o) = decided {
                 o
             } else if let Some(why) = &stopped {
@@ -1192,6 +1194,7 @@ fn run_codeunit_inner(
                             session.commit_transaction();
                         }
                         session.begin_test_model(model);
+                        model_begun = model;
                         session.clear_stop();
                         // A test is stopped by `cancel` too (al-runner issue 10247), and has a watchdog for that even
                         // without a limit.
@@ -1354,6 +1357,9 @@ fn run_codeunit_inner(
                             }
                             Err(other) => Outcome::Fail(format!("unexpected signal {}", other.describe())),
                         };
+                        if isolation == TestIsolation::Codeunit && matches!(outcome, Outcome::Pass) {
+                            type_left = session.type_left_like_the_cells(model);
+                        }
                         // The runner's step after the method. It only changes what later tests of the codeunit start
                         // from; if it cannot run, their failures are not trusted.
                         // A skipped method gets no OnAfterTestRun (corpus:"LT RP Reader"/P1_FalseFromOnBeforeTestRun P1).
@@ -1370,10 +1376,7 @@ fn run_codeunit_inner(
                 skip_ended(session, lowered, scratch, &routine.name);
                 continue;
             }
-            session.test_method_ended(
-                models.get(&r).copied().unwrap_or_default(),
-                isolation == TestIsolation::Codeunit && matches!(outcome, Outcome::Pass),
-            );
+            session.test_method_ended(model_begun, type_left);
             // The test failed, taken before the checks below report a failure as not trusted or not run: its transaction was
             // rolled back either way, and the end of the test puts back what that rollback covers (isolation::after_test).
             let failed = matches!(outcome, Outcome::Fail(_));

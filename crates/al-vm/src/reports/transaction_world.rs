@@ -208,12 +208,7 @@ impl Session {
         self.frames.len() == self.call_stack.len()
             && frames().skip(test + 1).all(|(&o, f)| {
                 let obj = &objects[o];
-                !f.event
-                    && obj.kind == al_ir::ObjKind::Codeunit
-                    && obj
-                        .routines
-                        .get(f.routine)
-                        .is_some_and(&allowed)
+                !f.event && obj.kind == al_ir::ObjKind::Codeunit && obj.routines.get(f.routine).is_some_and(&allowed)
             })
     }
 

@@ -34,6 +34,8 @@ pub enum TxModel {
 
 /// The error code of a write inside a TryFunction whose result is used (corpus:"LT CU Try Tests").
 pub(crate) const TRY_FUNCTION_WRITE: &str = "TryFunctionWrite";
+/// The error code of a Commit that TransactionModel AutoRollback refuses.
+pub(crate) const TEST_EXPLICIT_COMMIT_NOT_ALLOWED: &str = "TestExplicitCommitNotAllowed";
 
 /// A TryFunction call on the call stack whose result is used (`Session::enter_used_try`).
 pub(crate) struct UsedTry {
@@ -131,7 +133,7 @@ fn commit_under_auto_rollback(code_pinned: bool) -> Signal {
     use al_builtins::assumptions::Assumption;
     Signal::Error(Box::new(AlError {
         message: COMMIT_UNDER_AUTO_ROLLBACK.to_string(),
-        code: "TestExplicitCommitNotAllowed".to_string(),
+        code: TEST_EXPLICIT_COMMIT_NOT_ALLOWED.to_string(),
         code_read_hit: (!code_pinned).then_some(Assumption::AutorollbackCommitErrorCode),
         ..Default::default()
     }))
