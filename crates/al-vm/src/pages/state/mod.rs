@@ -926,6 +926,8 @@ pub struct PageState {
     pub action_writes: Option<u64>,
     /// The last action wrote a row of the page's table.
     pub action_wrote: bool,
+    /// The page's read was current when the running action started (`plain_list_reads.rs` `current_read`).
+    pub action_read_current: bool,
     /// The view a part kept from its own `CurrPage.Update` asked by a control's OnValidate or an action of its host
     /// (`state/part_kept_view.rs`, `part_kept_view.rs`).
     pub part_kept_view: PartKeptView,

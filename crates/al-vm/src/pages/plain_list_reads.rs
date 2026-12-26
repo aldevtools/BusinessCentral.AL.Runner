@@ -165,6 +165,7 @@ impl Session {
             return Ok(true);
         }
         let plain = self.is_plain_list(st)
+            && st.borrow().action_read_current
             && !self.view_changed_by_action(st)
             && self.action_wrote_nothing(st)
             && self.rec_as_stored(rec)?;
@@ -188,7 +189,10 @@ impl Session {
     pub(super) fn note_action_start(&mut self, st: &St) {
         if self.has_source(st) {
             let writes = self.source_table_writes(st);
-            st.borrow_mut().action_writes = Some(writes);
+            let current = self.current_read(st).is_some();
+            let mut s = st.borrow_mut();
+            s.action_writes = Some(writes);
+            s.action_read_current = current;
         }
     }
 
@@ -262,6 +266,7 @@ impl Session {
     pub(super) fn read_sorted_row_after_action(&mut self, st: &St) -> Result<(), Signal> {
         if !std::mem::take(&mut st.borrow_mut().sort_action_row)
             || !st.borrow().test_sorted
+            || !st.borrow().action_read_current
             || self.order_of(st).0 == 0
             || !self.action_wrote_nothing(st)
         {
