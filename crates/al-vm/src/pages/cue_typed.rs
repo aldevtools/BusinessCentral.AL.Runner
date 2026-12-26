@@ -138,6 +138,8 @@ impl Session {
         let host = st.borrow().host.as_ref().and_then(|(h, _)| h.upgrade());
         let filters = match &host {
             None => cue_filter_calls(st)?,
+            // Measured with a host that shows no row either (corpus-pr2898:"LT CTR Cue Typed Reads"/CardPartOfCard_NoRow_Value).
+            Some(h) if h.borrow().cursor != Cursor::None => return None,
             Some(h) => cue_filter_calls(h)? + cue_filter_calls(st)?,
         };
         let filter_measured = host.is_none() && matches!(self.cue_place(st).kind, Some("card" | "list"));
