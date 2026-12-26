@@ -170,6 +170,273 @@ page 50100 "HF Rows"
     end;
 }
 
+page 50120 "HF Assign Rows"
+{
+    PageType = List;
+    SourceTable = "HF Row";
+    DelayedInsert = true;
+
+    layout
+    {
+        area(Content)
+        {
+            field(BatchCtl; BatchFilter)
+            {
+                trigger OnValidate()
+                begin
+                    Rec.FilterGroup(2);
+                    Rec.SetRange(Batch, BatchFilter);
+                    Rec.FilterGroup(0);
+                    CurrPage.Update(false);
+                end;
+            }
+            repeater(Lines)
+            {
+                field(NoCtl; Rec."No.") { }
+                field(NoteCtl; Rec.Note) { }
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(SetNote)
+            {
+                trigger OnAction()
+                begin
+                    Rec.Note := 'x';
+                end;
+            }
+            action(IntoView)
+            {
+                trigger OnAction()
+                begin
+                    Rec.Batch := 3;
+                end;
+            }
+            action(SaveThenUpdate)
+            {
+                trigger OnAction()
+                begin
+                    Rec.Note := 'x';
+                    CurrPage.SaveRecord();
+                    CurrPage.Update(false);
+                end;
+            }
+            action(SaveThenSet)
+            {
+                trigger OnAction()
+                begin
+                    Rec.Note := 'x';
+                    CurrPage.SaveRecord();
+                    Rec.Note := 'y';
+                end;
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Rec.FilterGroup(2);
+        Rec.SetRange(Batch, BatchFilter);
+        Rec.FilterGroup(0);
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    begin
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+    end;
+
+    var
+        BatchFilter: Integer;
+}
+
+page 50121 "HF Assign New Rows"
+{
+    PageType = List;
+    SourceTable = "HF Row";
+    DelayedInsert = true;
+
+    layout
+    {
+        area(Content)
+        {
+            field(BatchCtl; BatchFilter)
+            {
+                trigger OnValidate()
+                begin
+                    Rec.FilterGroup(2);
+                    Rec.SetRange(Batch, BatchFilter);
+                    Rec.FilterGroup(0);
+                    CurrPage.Update(false);
+                end;
+            }
+            repeater(Lines)
+            {
+                field(NoCtl; Rec."No.") { }
+                field(NoteCtl; Rec.Note) { }
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(SetNote)
+            {
+                trigger OnAction()
+                begin
+                    Rec.Note := 'x';
+                end;
+            }
+            action(IntoView)
+            {
+                trigger OnAction()
+                begin
+                    Rec.Batch := 3;
+                end;
+            }
+            action(SaveThenUpdate)
+            {
+                trigger OnAction()
+                begin
+                    Rec.Note := 'x';
+                    CurrPage.SaveRecord();
+                    CurrPage.Update(false);
+                end;
+            }
+            action(SaveThenSet)
+            {
+                trigger OnAction()
+                begin
+                    Rec.Note := 'x';
+                    CurrPage.SaveRecord();
+                    Rec.Note := 'y';
+                end;
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Rec.FilterGroup(2);
+        Rec.SetRange(Batch, BatchFilter);
+        Rec.FilterGroup(0);
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    begin
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+    end;
+
+    trigger OnNewRecord(BelowxRec: Boolean)
+    begin
+    end;
+
+    var
+        BatchFilter: Integer;
+}
+
+page 50122 "HF Assign Insert Rows"
+{
+    PageType = List;
+    SourceTable = "HF Row";
+    DelayedInsert = true;
+
+    layout
+    {
+        area(Content)
+        {
+            field(BatchCtl; BatchFilter)
+            {
+                trigger OnValidate()
+                begin
+                    Rec.FilterGroup(2);
+                    Rec.SetRange(Batch, BatchFilter);
+                    Rec.FilterGroup(0);
+                    CurrPage.Update(false);
+                end;
+            }
+            repeater(Lines)
+            {
+                field(NoCtl; Rec."No.") { }
+                field(NoteCtl; Rec.Note) { }
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(SetNote)
+            {
+                trigger OnAction()
+                begin
+                    Rec.Note := 'x';
+                end;
+            }
+            action(IntoView)
+            {
+                trigger OnAction()
+                begin
+                    Rec.Batch := 3;
+                end;
+            }
+            action(SaveThenUpdate)
+            {
+                trigger OnAction()
+                begin
+                    Rec.Note := 'x';
+                    CurrPage.SaveRecord();
+                    CurrPage.Update(false);
+                end;
+            }
+            action(SaveThenSet)
+            {
+                trigger OnAction()
+                begin
+                    Rec.Note := 'x';
+                    CurrPage.SaveRecord();
+                    Rec.Note := 'y';
+                end;
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Rec.FilterGroup(2);
+        Rec.SetRange(Batch, BatchFilter);
+        Rec.FilterGroup(0);
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    begin
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+    end;
+
+    trigger OnInsertRecord(BelowxRec: Boolean): Boolean
+    begin
+        exit(true);
+    end;
+
+    var
+        BatchFilter: Integer;
+}
+
 page 50102 "HF Desc Rows"
 {
     PageType = List;
@@ -1208,6 +1475,119 @@ codeunit 50100 "HF Tests"
         Same('B1SB1', P.NoCtl.Value() + P.ShownCtl.Value());
         P.Close();
     end;
+
+    local procedure Notes() Result: Text
+    var
+        Row: Record "HF Row";
+    begin
+        if Row.FindSet() then
+            repeat
+                Result += Row."No." + '=' + Format(Row.Batch) + Row.Note + ';';
+            until Row.Next() = 0;
+    end;
+
+    [Test]
+    procedure AssignOnTheLineStoresARow()
+    var
+        P: TestPage "HF Assign Rows";
+    begin
+        Rows();
+        P.OpenEdit();
+        P.BatchCtl.SetValue(3);
+        P.SetNote.Invoke();
+        P.Close();
+        Same('=0x;B1=3;B2=3;', Notes());
+    end;
+
+    [Test]
+    procedure AssignIntoTheView()
+    var
+        P: TestPage "HF Assign Rows";
+    begin
+        Rows();
+        P.OpenEdit();
+        P.BatchCtl.SetValue(3);
+        P.IntoView.Invoke();
+        P.Close();
+        Same('B1=3;B2=3;', Notes());
+    end;
+
+    [Test]
+    procedure AssignWithOnNewRecord()
+    var
+        P: TestPage "HF Assign New Rows";
+    begin
+        Rows();
+        P.OpenEdit();
+        P.BatchCtl.SetValue(3);
+        P.SetNote.Invoke();
+        P.Close();
+        Same('B1=3x;B2=3;', Notes());
+    end;
+
+    [Test]
+    procedure AssignWithOnInsertRecord()
+    var
+        P: TestPage "HF Assign Insert Rows";
+    begin
+        Rows();
+        P.OpenEdit();
+        P.BatchCtl.SetValue(3);
+        P.SetNote.Invoke();
+        P.Close();
+        Same('B1=3x;B2=3;', Notes());
+    end;
+
+    [Test]
+    procedure SaveThenUpdateStoresARow()
+    var
+        P: TestPage "HF Assign Rows";
+    begin
+        Rows();
+        P.OpenEdit();
+        P.BatchCtl.SetValue(3);
+        P.SaveThenUpdate.Invoke();
+        P.Close();
+        Same('=0x;B1=3;B2=3;', Notes());
+    end;
+
+    [Test]
+    procedure SaveThenAssignAgain()
+    var
+        P: TestPage "HF Assign Rows";
+    begin
+        Rows();
+        P.OpenEdit();
+        P.BatchCtl.SetValue(3);
+        P.SaveThenSet.Invoke();
+        P.Close();
+        Same('?', Notes());
+    end;
+
+    [Test]
+    procedure RefreshOfThreeRows()
+    var
+        P: TestPage "HF Own Triggers";
+        Row: Record "HF Row";
+    begin
+        Rows();
+        Row."No." := 'B3';
+        Row.Batch := 3;
+        Row.Insert();
+        P.OpenEdit();
+        P.BatchCtl.SetValue(3);
+        P.Close();
+    end;
+
+    [Test]
+    procedure NewThenClose()
+    var
+        P: TestPage "HF Seen Rows";
+    begin
+        Filtered(P);
+        P.New();
+        P.Close();
+    end;
 }
 "#;
 
@@ -1335,6 +1715,41 @@ fn the_rows_a_fill_read_keep_what_the_page_variables_held() {
         &[
             ("PageVariableAfterFirst", PASS, true),
             ("FillFromTheMiddle", PASS, true),
+        ],
+    );
+}
+
+/// An assignment in an action stores the line as a new row on the measured pages only. A row the view holds, OnNewRecord and
+/// OnInsertRecord keep the answer from before these rules: the value goes to the row the page stood on. A second assignment
+/// after the row is stored has no rule.
+#[test]
+fn an_assignment_on_the_line_stores_a_row_on_the_measured_pages_only() {
+    check(
+        &run(SRC, "HF Tests"),
+        &[
+            ("AssignOnTheLineStoresARow", PASS, true),
+            ("AssignIntoTheView", PASS, true),
+            ("AssignWithOnNewRecord", PASS, true),
+            ("AssignWithOnInsertRecord", PASS, true),
+            ("SaveThenUpdateStoresARow", PASS, true),
+            (
+                "SaveThenAssignAgain",
+                "CurrPage.Update on a page that shows no row",
+                true,
+            ),
+        ],
+    );
+}
+
+/// The pinned cells have 1, 2 and 4 rows: a third row takes the id. The id New() owes is taken at Close.
+#[test]
+fn the_id_of_a_refresh_and_of_new_depends_on_what_is_pinned_and_seen() {
+    check(
+        &run(SRC, "HF Tests"),
+        &[
+            ("RefreshOfThreeRows", PASS, true),
+            ("RefreshOfOwnTriggers", PASS, false),
+            ("NewThenClose", PASS, true),
         ],
     );
 }

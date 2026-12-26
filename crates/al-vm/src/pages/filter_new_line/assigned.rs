@@ -98,7 +98,7 @@ impl Session {
     }
 
     /// After the action: `false` when it assigned nothing on a measured page, or did more than one of the steps above; Rec
-    /// keeps what the code did to it, except a row that is stored already.
+    /// keeps what the code did to it. `filter_line_after_action` refuses a `false` after the row is stored.
     pub(super) fn assigned_line_after_action(
         &mut self,
         st: &St,
@@ -142,10 +142,7 @@ impl Session {
                     blank(&start.fields);
                     self.client_after_save(st, line)
                 }
-                _ => {
-                    blank(&start.fields);
-                    Ok(false)
-                }
+                _ => Ok(false),
             },
             _ => Ok(false),
         }

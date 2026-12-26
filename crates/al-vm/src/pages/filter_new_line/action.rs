@@ -54,6 +54,8 @@ impl Session {
     /// - `CurrPage.Update(true)`, or SaveRecord then `Update(false)`: the refresh after a save (`client_after_save`);
     /// - SaveRecord alone: the page stays on the line and runs nothing.
     ///
+    /// An action that stored the line (`assigned.rs`) and that no rule serves is refused.
+    ///
     /// Rec on a stored row, without a call of `CurrPage` or with `Update(false)`: `client_moved_row`. After any other action a
     /// page that holds rows goes back to the row it stood on before these rules (`leave_filter_line`), so the action goes on
     /// as one on that row. A page that held no row stays on the line.
@@ -102,6 +104,11 @@ impl Session {
             line.running = false;
             st.borrow_mut().filter_line = Some(line);
             return Ok(AfterFilterLine::Served);
+        }
+        // The action stored the line and then did something no rule serves (SaveRecord, then a second assignment): every
+        // other row the page could go to already shows a result Business Central cannot give.
+        if start.stored.is_some() {
+            return unsupported(UPDATE_ON_NO_ROW);
         }
         if held && line.below_rows() {
             let row = match &line.stood {
