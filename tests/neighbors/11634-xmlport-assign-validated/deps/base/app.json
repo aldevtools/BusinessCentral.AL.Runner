@@ -1,0 +1,12 @@
+{
+  "id": "6a1c5f0e-2f0b-4c55-9f43-116340000001",
+  "name": "NB11634 Base",
+  "publisher": "Neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "application": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "Cloud",
+  "idRanges": [ { "from": 50100, "to": 50109 } ],
+  "dependencies": []
+}

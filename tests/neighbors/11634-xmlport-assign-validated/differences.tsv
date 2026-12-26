@@ -1,0 +1,25 @@
+# key	entry
+NB Tests::Elem_Value	ASSUMED xmlport-assign-trigger-then-validate
+NB Tests::Elem_TwoRows	ASSUMED xmlport-assign-trigger-then-validate
+NB Tests::Elem_BlankTime	ASSUMED xmlport-blank-time-element
+NB Tests::Elem_BlankTime_WhiteSpace	ASSUMED xmlport-blank-time-element
+NB Tests::Elem_Skip	ASSUMED xmlport-assign-trigger-then-validate
+NB Tests::Elem_BreakInLastField	ASSUMED xmlport-assign-trigger-then-validate
+NB Tests::Attr_Value	ASSUMED xmlport-assign-trigger-then-validate
+NB Tests::Attr_Blank	ASSUMED xmlport-assign-trigger-then-validate
+NB Tests::Attr_BreakInLastAttribute_ThenElement	ASSUMED xmlport-assign-trigger-then-validate
+NB Tests::AttrPlain_BlankText	ASSUMED xmlport-assign-trigger-then-validate
+NB Tests::AttrPlain_BlankTime	ASSUMED xmlport-assign-trigger-then-validate
+NB Tests::TempPlain_Value	ASSUMED xmlport-assign-trigger-then-validate
+NB Tests::Legacy_Value	ASSUMED xmlport-assign-trigger-then-validate
+NB Tests::Legacy_BlankTime	ASSUMED xmlport-assign-trigger-then-validate
+NB Tests::ExtensionRelation_Value	ASSUMED xmlport-assign-trigger-then-validate
+NB Tests::ExtensionRelation_Missing	ASSUMED xmlport-assign-trigger-then-validate
+NB Tests::Nested_BreakWithoutNested	ASSUMED xmlport-assign-trigger-then-validate
+NB Tests::Elem_Value_TryFunction	ASSUMED xmlport-assign-trigger-then-validate
+NB Tests::Issue11623_EmptyAttribute_PlainField	ASSUMED xmlport-assign-trigger-then-validate
+NB Tests::Issue11623_TemporaryElement_FieldValidateYes	ASSUMED xmlport-assign-trigger-then-validate
+NB Refused Tests::Elem_BreakMidRow	REFUSED XmlPort import of a row whose OnAfterAssignField of Txt asked for Break before its last field
+NB Refused Tests::Attr_BreakMidAttributes	REFUSED XmlPort import of a row whose OnAfterAssignField of Txt asked for Break before its last field
+NB Refused Tests::Nested_BreakBefore	REFUSED XmlPort import of a row whose OnAfterAssignField of Txt asked for Break before its last field
+NB Refused Tests::NotValidated_BreakMidRow	REFUSED XmlPort import of a row whose OnAfterAssignField of Txt asked for Break before its last field
