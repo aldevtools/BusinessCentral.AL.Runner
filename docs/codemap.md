@@ -192,6 +192,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `reach.rs`: The reach report. Entry: `report`.
 - `refusals.rs`: Ranks not-run reasons, names and numbers folded. Entry: `normalise_reason`.
 - `stability.rs`: Stability mode: the config (`parse_config`. Entry: `parse_config`.
+- `started_open.rs`: Company-open subscribers of a `StartSession` session. Entry: `plan`.
 - `stopped_state.rs`: State a stopped run leaves. Entry: `roll_back_refused_test`.
 - `test_suites.rs`: `--test-suites` file.
 - `runtime/` (30 files): Runs test codeunits the way BC's test runner does. Entry: `CorpusRuntime`.
@@ -254,7 +255,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `table_facts.rs`: Per-table facts. Entry: `of_heads`, `extensions_of`.
 - `tables.rs`: Table definitions by object index, with the mark of an assumed table. Entry: `Tables`.
 - `table_filter_captions.rs`: CaptionML captions `Evaluate` into a TableFilter reads. Entries: `table`, `field`.
-- `isolated_commit.rs`: What an isolated subscriber's error undoes. Entry: `isolated_subscriber_restore`.
+- `isolated_commit.rs`: What an isolated subscriber's error undoes. Entry: `isolated_subscriber_failed`.
 - `isolated_storage_reads.rs`: What an `IsolatedStorage` read answers beyond…
 - `bg_readisolation_lock.rs`: A page background task's record read under… Entry: `Session::row_locks_read`.
 - `by_value.rs`: By-value copies of records and arrays (ADR-010)… Entry: `Session::record_by_value`.
@@ -334,6 +335,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `login_image/json.rs`: JSON tree in the login image, node by node. Entry: `Walker::json`, `Maker::json`.
 - `resource_reads.rs`: Resource files a session read; changed texts. Entry: `resource_reads`, `TextsRead`.
 - `test_object.rs`: Session's test codeunit; one noting accessor.
+- `started_open.rs`: Runs the company open of a `StartSession` session. Entry: `run_started_open`.
 - `sqlcount.rs`: Model behind `SqlStatementsExecuted` /… Entry: `SqlCounters::read`.
 - `tasks.rs`: `TaskScheduler.CreateTask`, `TaskExists`, `CancelTask`. Entry: `task_scheduler_op`.
 - `temp_blob_impl_field.rs`: Blob fields of a temp record streamed. Entry: `note_temp_blob_impl_field`.

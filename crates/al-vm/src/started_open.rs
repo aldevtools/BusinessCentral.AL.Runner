@@ -49,12 +49,14 @@ pub(crate) enum Opened {
 
 /// The data of the session before the open, for the undo past a Commit ([`Session::undo_started_open`]).
 struct Before {
-    store: al_data::memory::MemStore,
+    saved: crate::isolated_commit::Saved,
+    committed_row_version: i64,
     isolated_storage: std::collections::HashMap<(String, String), (String, bool, bool)>,
     isolated_committed: std::collections::HashMap<(String, String), (String, bool, bool)>,
     sequences: std::collections::HashMap<(String, String), crate::sessionops::Sequence>,
     autoinc: std::collections::HashMap<(String, u32), i64>,
-    media: usize,
+    media: std::collections::HashSet<[u8; 16]>,
+    media_sets: std::collections::HashMap<[u8; 16], Vec<[u8; 16]>>,
     waited_ms: i64,
     slept_in_test: i64,
 }
@@ -73,12 +75,14 @@ impl Session {
             return Opened::NotRun;
         }
         let before = Before {
-            store: self.store.snapshot(),
+            saved: self.isolated_subscriber_save(),
+            committed_row_version: self.tx.committed_row_version,
             isolated_storage: self.isolated_storage.clone(),
             isolated_committed: self.isolated_committed.clone(),
             sequences: self.sequences.clone(),
             autoinc: self.autoinc.clone(),
-            media: self.media.objects.borrow().len(),
+            media: self.media.objects.borrow().keys().copied().collect(),
+            media_sets: self.media.sets.borrow().clone(),
             waited_ms: self.waited_ms,
             slept_in_test: self.slept_in_test,
         };
@@ -100,7 +104,7 @@ impl Session {
         }
         self.opening_company = false;
         // Media of a session that ends with an error, and media an undo would have to take back, are not measured.
-        let media_made = self.media.objects.borrow().len() != before.media;
+        let media_made = self.media.objects.borrow().len() != before.media.len();
         if opened == Opened::NotRun || (opened == Opened::Failed && media_made) {
             self.undo_started_open(before);
             self.company_open_assumed.set(read_before);
@@ -143,22 +147,25 @@ impl Session {
     }
 
     /// The session as it was before the open: its data, also what a subscriber committed, and the state a new session starts with
-    /// (the fields `bgsession.rs` parks).
+    /// ([`Session::park_session`]).
     fn undo_started_open(&mut self, before: Before) {
-        self.store.restore(before.store);
+        let (store, demo_written, tasks) = before.saved;
+        self.store.restore(store);
+        self.demo_written.put_back(demo_written);
+        self.tasks.put_back(tasks);
+        self.media
+            .objects
+            .borrow_mut()
+            .retain(|id, _| before.media.contains(id));
+        *self.media.sets.borrow_mut() = before.media_sets;
         self.isolated_storage = before.isolated_storage;
         self.isolated_committed = before.isolated_committed;
         self.sequences = before.sequences;
         self.autoinc = before.autoinc;
         self.waited_ms = before.waited_ms;
         self.slept_in_test = before.slept_in_test;
-        self.singletons = Default::default();
-        self.si_track = None;
-        self.events.bindings = Default::default();
-        self.events.page_held = Default::default();
-        self.global_group1.filters = Default::default();
-        self.last_error = Default::default();
-        self.fresh_started_tx();
+        self.tx.committed_row_version = before.committed_row_version;
+        self.park_session(self.session_id_override);
         self.forget_refusal();
     }
 

@@ -26,7 +26,7 @@ codeunit 50903 Starter
 
 fn sub(id: u32, event: &str, body: &str) -> String {
     format!(
-        "codeunit {id} \"Sub {id}\" {{ [EventSubscriber(ObjectType::Codeunit, Codeunit::\"Company Triggers\", '{event}', '', false, false)] local procedure S() var L: Record Seen; O: Record Other; begin {body} end; }}"
+        "codeunit {id} \"Sub {id}\" {{ [EventSubscriber(ObjectType::Codeunit, Codeunit::\"Company Triggers\", '{event}', '', false, false)] local procedure S() var L: Record Seen; O: Record Other; I: Integer; begin {body} end; }}"
     )
 }
 
@@ -44,7 +44,11 @@ fn session(apps: &[App<'_>]) -> Session {
 fn call(session: &mut Session, routine: &str) -> String {
     let objects = &session.engine.program.objects;
     let o = objects.iter().position(|o| o.name == "Starter").expect("a Starter");
-    let r = objects[o].routines.iter().position(|r| r.name == routine).expect("the routine");
+    let r = objects[o]
+        .routines
+        .iter()
+        .position(|r| r.name == routine)
+        .expect("the routine");
     let inst = session.instance(o);
     match session.call(o, r, inst, Vec::new()) {
         Ok((Value::Text(t), _)) => t.to_string(),
@@ -83,7 +87,11 @@ fn an_error_in_an_on_company_open_subscriber_makes_start_session_return_false() 
 #[test]
 fn an_error_in_an_on_company_open_completed_subscriber_lets_the_session_go_on() {
     let first = sub(50910, "OnCompanyOpenCompleted", "L.E := 'kept'; L.Insert();");
-    let second = sub(50920, "OnCompanyOpenCompleted", "L.E := 'gone'; L.Insert(); Error('boom');");
+    let second = sub(
+        50920,
+        "OnCompanyOpenCompleted",
+        "L.E := 'gone'; L.Insert(); Error('boom');",
+    );
     assert_eq!(started(&[first, second]), "true:kept;run;");
 }
 
@@ -91,9 +99,50 @@ fn an_error_in_an_on_company_open_completed_subscriber_lets_the_session_go_on() 
 #[test]
 fn a_subscriber_that_cannot_run_leaves_the_session_as_if_none_had_run() {
     let first = sub(50910, "OnCompanyOpen", "L.E := 'gone'; L.Insert(); Commit();");
-    let second = sub(50920, "OnCompanyOpenCompleted", "L.E := Format(WorkDate()); L.Insert();");
+    let second = sub(
+        50920,
+        "OnCompanyOpenCompleted",
+        "L.E := Format(WorkDate()); L.Insert();",
+    );
     assert_eq!(started(&[first, second]), "true:run;");
     assert!(!marked());
+}
+
+/// A subscriber that starts a session: the company of that session opens too (corpus-pr2501:"LT COS Tests", the NONE.SESSION cells).
+#[test]
+fn a_session_a_subscriber_starts_opens_its_company_too() {
+    let open = sub(
+        50920,
+        "OnCompanyOpen",
+        "L.E := 'open'; L.Insert(); Commit(); if L.Count() = 1 then StartSession(I, Codeunit::Started);",
+    );
+    assert_eq!(started(&[open]), "true:open;open;run;run;");
+}
+
+/// A subscriber that starts a session every time ends: the session its session starts opens as if it had no subscriber.
+#[test]
+fn a_subscriber_that_always_starts_a_session_ends() {
+    let open = sub(
+        50920,
+        "OnCompanyOpen",
+        "L.E := 'open'; L.Insert(); Commit(); StartSession(I, Codeunit::Started);",
+    );
+    assert_eq!(started(&[open]), "true:open;run;run;");
+}
+
+/// `--affected`: a .NET call of a subscriber in a session a test starts is the test's (`Session::note_dotnet`). The call itself has
+/// no .NET host here: it is noted before it is made.
+#[test]
+fn a_dotnet_call_in_the_open_of_a_started_session_counts_for_the_test() {
+    let src = format!(
+        "dotnet {{ assembly(\"mscorlib\") {{ type(\"System.Version\"; \"Version\") {{ }} }} }} {BASE}
+        codeunit 50920 Sub {{ [EventSubscriber(ObjectType::Codeunit, Codeunit::\"Company Triggers\", 'OnCompanyOpen', '', false, false)]
+        local procedure S() var V: DotNet Version; begin V := V.Version(); end; }}"
+    );
+    let mut s = session(&[("A", &[], &src, true)]);
+    s.enable_impact_trace();
+    assert_eq!(call(&mut s, "Start"), "true:run;");
+    assert!(s.take_impact_trace().dotnet);
 }
 
 /// Without a subscriber nothing is marked.

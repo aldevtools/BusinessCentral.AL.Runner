@@ -35,7 +35,6 @@ impl Session {
     /// the last error and goes no further (corpus-pr2655:"LT COS Tests"/CompanyOpenCompleted_SubscriberError, assumption
     /// `company-open-completed-error-swallowed`). A `Signal::Uncatchable` and a refusal go on to the caller.
     pub fn call_completed_subscriber(&mut self, object: usize, routine: usize) -> Result<(), Signal> {
-        let phase = self.tx.phase;
         let start = self.isolated_subscriber_save();
         self.isolated_subscriber_enter(Some(start));
         let called = self.call_parameterless_subscriber(object, routine);
@@ -43,8 +42,7 @@ impl Session {
         match called {
             Err(Signal::Error(e)) => {
                 assume(Assumption::CompanyOpenCompletedErrorSwallowed);
-                let restored = self.isolated_subscriber_restore(frame);
-                self.undo_isolated_subscriber(restored, phase);
+                self.isolated_subscriber_failed(frame);
                 self.catch_error(*e, crate::caught_errors::TrappedBy::IsolatedSubscriber)
             }
             other => other,

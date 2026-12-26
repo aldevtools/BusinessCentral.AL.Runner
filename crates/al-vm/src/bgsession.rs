@@ -85,8 +85,8 @@ impl BgWrite {
     }
 }
 
-/// What the starting session keeps aside while the new one runs.
-struct Parked {
+/// What the starting session keeps aside while the new one runs ([`Session::park_session`]).
+pub(crate) struct Parked {
     singletons: std::collections::HashMap<usize, Rc<RefCell<Instance>>>,
     si_track: Option<Box<crate::single_track::Track>>,
     bindings: Vec<dispatch::Binding>,
@@ -212,29 +212,7 @@ impl Session {
         };
         let id = self.next_background_session_id();
         let starter_step_open = self.sequence_step_open();
-        let tx = TxState {
-            committed_row_version: self.tx.committed_row_version,
-            ..TxState::fresh()
-        };
-        let parked = Parked {
-            singletons: std::mem::take(&mut self.singletons),
-            si_track: self.si_track.take(),
-            bindings: std::mem::take(&mut self.events.bindings),
-            page_held: std::mem::take(&mut self.events.page_held),
-            global_group1: std::mem::take(&mut self.global_group1.filters),
-            last_error: std::mem::take(&mut self.last_error),
-            session_id_override: self.session_id_override.replace(id),
-            ui_scope: self.ui_state.scope.take(),
-            tx: std::mem::replace(&mut self.tx, tx),
-            tx_model: std::mem::take(&mut self.tx_model),
-            in_test_codeunit: std::mem::replace(&mut self.in_test_codeunit, false),
-            test_object: self.test_object.park(),
-            hub_disabled: std::mem::replace(&mut self.hub_disabled, false),
-            isolation_from_hub: std::mem::replace(&mut self.isolation_from_hub, false),
-            error_scopes: std::mem::take(&mut self.error_scopes),
-            request_handler: self.report.request_handler.take(),
-            opening_company: std::mem::replace(&mut self.opening_company, false),
-        };
+        let parked = self.park_session(Some(id));
         let starter_in_background = std::mem::replace(&mut self.background_session, true);
         let starter_from_open = std::mem::replace(&mut self.started_open.from_open, from_open);
         // A session's run is no run of the test: no cell of `runner_rollback::statements_kept` starts a session.
@@ -334,6 +312,34 @@ impl Session {
             Ok(_) => refuse("an error in the new session"),
             Err(e) if e.raised().is_some() => refuse("an error in the new session"),
             Err(other) => Err(other),
+        }
+    }
+
+    /// Sets aside what the running session holds of its own and leaves what a new session `id` starts with. The company open of a
+    /// started session is undone by the same list (`started_open.rs`).
+    pub(crate) fn park_session(&mut self, id: Option<i32>) -> Parked {
+        let tx = TxState {
+            committed_row_version: self.tx.committed_row_version,
+            ..TxState::fresh()
+        };
+        Parked {
+            singletons: std::mem::take(&mut self.singletons),
+            si_track: self.si_track.take(),
+            bindings: std::mem::take(&mut self.events.bindings),
+            page_held: std::mem::take(&mut self.events.page_held),
+            global_group1: std::mem::take(&mut self.global_group1.filters),
+            last_error: std::mem::take(&mut self.last_error),
+            session_id_override: std::mem::replace(&mut self.session_id_override, id),
+            ui_scope: self.ui_state.scope.take(),
+            tx: std::mem::replace(&mut self.tx, tx),
+            tx_model: std::mem::take(&mut self.tx_model),
+            in_test_codeunit: std::mem::replace(&mut self.in_test_codeunit, false),
+            test_object: self.test_object.park(),
+            hub_disabled: std::mem::replace(&mut self.hub_disabled, false),
+            isolation_from_hub: std::mem::replace(&mut self.isolation_from_hub, false),
+            error_scopes: std::mem::take(&mut self.error_scopes),
+            request_handler: self.report.request_handler.take(),
+            opening_company: std::mem::replace(&mut self.opening_company, false),
         }
     }
 
