@@ -1905,6 +1905,15 @@ impl Session {
                 | RecordOp::GetRangeMin
                 | RecordOp::GetRangeMax
         );
+        // A SetView that raised for its ORDER left a key on assumption (`view_malformed.rs`), and nothing else of the view.
+        if assumed.iter().eq([&Assumption::SetViewMalformedSpelling]) {
+            if method == RecordOp::SetCurrentKey {
+                rec.borrow_mut().view_assumptions.clear();
+            }
+            if reads_filters || (writes && method != RecordOp::SetAscending) {
+                return;
+            }
+        }
         let of_item = assumed.iter().eq([&Assumption::ReportExtSaveValues]);
         if of_item && (writes || (reads_filters && !self.stored_filters_show(rec))) {
             return;

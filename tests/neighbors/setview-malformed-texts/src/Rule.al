@@ -1770,6 +1770,46 @@ codeunit 50293 "SVM Order_WrongCountKeeps"
     TestPermissions = Disabled;
 
     [Test]
+    procedure WellFormed_StartOfAKey()
+    var
+        H: Codeunit "SVM Rule Helper";
+    begin
+        H.Start(0);
+        H.Before('SORTING(Region,Code) ORDER(Descending) WHERE(Amount=FILTER(2))');
+        H.CheckDigits('WHERE(Region=FILTER(S)) SORTING(Amount) ORDER(Ascending,Descending)', 'DB:Ok: The number of ascending/descending specifications in the ORDER clause must either be 1 or the same as number of fields specified in the SORTING clause. | VERSION(1) SORTING(Amount,Area,Customer No.) ORDER(Descending) WHERE(Amount=FILTER(2)) | Amount: 2 | FEB');
+    end;
+
+    [Test]
+    procedure WellFormed_PrimaryKey()
+    var
+        H: Codeunit "SVM Rule Helper";
+    begin
+        H.Start(0);
+        H.Before('SORTING(Region,Code) ORDER(Descending) WHERE(Amount=FILTER(2))');
+        H.CheckDigits('SORTING(Code) ORDER(Ascending,Descending)', 'DB:Ok: The number of ascending/descending specifications in the ORDER clause must either be 1 or the same as number of fields specified in the SORTING clause. | VERSION(1) SORTING(Code) ORDER(Descending) WHERE(Amount=FILTER(2)) | Amount: 2 | FEB');
+    end;
+
+    [Test]
+    procedure WellFormed_NoSorting()
+    var
+        H: Codeunit "SVM Rule Helper";
+    begin
+        H.Start(0);
+        H.Before('SORTING(Region,Code) ORDER(Descending) WHERE(Amount=FILTER(2))');
+        H.CheckDigits('ORDER(Ascending,Descending)', 'DB:Ok: The number of ascending/descending specifications in the ORDER clause must either be 1 or the same as number of fields specified in the SORTING clause. | VERSION(1) SORTING(Code) ORDER(Descending) WHERE(Amount=FILTER(2)) | Amount: 2 | FEB');
+    end;
+
+    [Test]
+    procedure WellFormed_WithoutAKey()
+    var
+        H: Codeunit "SVM Rule Helper";
+    begin
+        H.Start(0);
+        H.Before('SORTING(Region,Code) ORDER(Descending) WHERE(Amount=FILTER(2))');
+        H.CheckDigits('SORTING(Name) ORDER(Ascending,Descending) WHERE(Region=FILTER(S))', 'DB:Ok: The number of ascending/descending specifications in the ORDER clause must either be 1 or the same as number of fields specified in the SORTING clause. | VERSION(1) SORTING(Name) ORDER(Descending) WHERE(Amount=FILTER(2)) | Amount: 2 | EBF');
+    end;
+
+    [Test]
     procedure Test()
     var
         H: Codeunit "SVM Rule Helper";
@@ -1869,5 +1909,31 @@ codeunit 50299 "SVM Same_VersionThenEmptySort"
         // As on main, without the mark of the assumption.
         H.Start(0);
         H.CheckKinds('VERSION(2) SORTING()', 'DB:Ok: Invalid expression of type: table view.\<view> | VERSION(1) SORTING(Code) WHERE(Customer No.=FILTER(C2)) | Customer No.: C2 | 1B');
+    end;
+
+    [Test]
+    procedure WrongDirections_SameKey()
+    var
+        H: Codeunit "SVM Rule Helper";
+    begin
+        H.Start(0);
+        H.CheckDigits('SORTING(Code) ORDER(Ascending,Descending)', 'DB:Ok: The number of ascending/descending specifications in the ORDER clause must either be 1 or the same as number of fields specified in the SORTING clause. | VERSION(1) SORTING(Code) WHERE(Amount=FILTER(2)) | Amount: 2 | BEF');
+    end;
+
+    [Test]
+    procedure WrongDirections_KeyNotRead()
+    var
+        R: Record "SVM Digits Row";
+    begin
+        // The key changes, but nothing reads it: as on main.
+        asserterror R.SetView('SORTING(Amount) ORDER(Ascending,Descending)');
+        if GetLastErrorCode() <> 'DB:Ok' then
+            Error('code %1', GetLastErrorCode());
+        R.SetRange(Amount, 2);
+        if R.GetFilter(Amount) <> '2' then
+            Error('filter %1', R.GetFilter(Amount));
+        R.SetCurrentKey(Code);
+        if R.GetView() <> 'VERSION(1) SORTING(Code) WHERE(Amount=FILTER(2))' then
+            Error('view %1', R.GetView());
     end;
 }

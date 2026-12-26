@@ -139,3 +139,7 @@ SVM Order_TiesBehindTheKey::Test	ASSUMED set-view-malformed-spelling
 SVM Order_TiesAndDropped::Test	ASSUMED set-view-malformed-spelling
 SVM Order_WithoutAKey::Test	ASSUMED set-view-malformed-spelling
 SVM Order_WithoutAKey_Dropped::Test	ASSUMED set-view-malformed-spelling
+SVM Order_WrongCountKeeps::WellFormed_StartOfAKey	ASSUMED set-view-malformed-spelling
+SVM Order_WrongCountKeeps::WellFormed_PrimaryKey	ASSUMED set-view-malformed-spelling
+SVM Order_WrongCountKeeps::WellFormed_NoSorting	ASSUMED set-view-malformed-spelling
+SVM Order_WrongCountKeeps::WellFormed_WithoutAKey	ASSUMED set-view-malformed-spelling

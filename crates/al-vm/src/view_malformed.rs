@@ -147,7 +147,7 @@ impl Session {
                 pinned,
             } => {
                 let before = rec.borrow().clone();
-                let of_the_reader = (!pinned).then(|| self.readers_answer(rec, t, view)).flatten();
+                let of_the_reader = (!pinned || raises).then(|| self.readers_answer(rec, t, view)).flatten();
                 if let Err(e) = self.set_view(rec, t, &text) {
                     // A view BC refuses leaves the record as it was.
                     *rec.borrow_mut() = before;
@@ -158,15 +158,25 @@ impl Session {
                 }
                 let mut r = rec.borrow_mut();
                 if raises {
-                    flag(pinned);
-                    // The record keeps its filters and its direction, with the key of the view.
+                    // The record keeps its filters and its direction, with the key of the view. The reader leaves the key it had.
                     let (key, adhoc) = (r.key, r.adhoc.clone());
                     *r = before;
-                    if (r.key, &r.adhoc) != (key, &adhoc) {
+                    let same_key = (r.key, &r.adhoc) == (key, &adhoc);
+                    if !same_key {
                         r.field_descending = 0;
                     }
                     (r.key, r.adhoc) = (key, adhoc);
-                    return Err(wrong_directions());
+                    let e = wrong_directions();
+                    let as_the_reader = of_the_reader.is_some() && of_the_reader == raised(&e).map(Err);
+                    match of {
+                        _ if as_the_reader && same_key => {}
+                        // Only the key differs from what the reader leaves: a read of it marks the assumption.
+                        ViewOf::Record if as_the_reader => {
+                            r.view_assumptions.insert(Assumption::SetViewMalformedSpelling);
+                        }
+                        _ => flag(false),
+                    }
+                    return Err(e);
                 }
                 if let Some(bits) = descending {
                     (r.ascending, r.field_descending) = (true, bits);
@@ -604,10 +614,10 @@ impl<'a> Walk<'a> {
         if count == key.len() && count < 32 {
             kept.descending = Some((0..count).filter(|&i| descending[i]).map(|i| 1 << i).sum());
         }
-        // The reader raises the error itself where BC does not take the number either, and does not sort by fields without a key in
+        // The reader counts the fields of SORTING, raises before it sets the key, and does not sort by fields without a key in
         // several directions.
         let mixed = descending.contains(&true) && descending.contains(&false);
-        kept.rewritten |= key != kept.sorting && (count == key.len() || count == kept.sorting.len());
+        kept.rewritten |= kept.wrong_directions || (key != kept.sorting && count == key.len());
         kept.rewritten |= of_table.is_none() && count == key.len() && mixed;
         kept.sorting = key;
     }

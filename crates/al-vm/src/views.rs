@@ -766,7 +766,8 @@ impl Session {
     /// `GetView` writes; a name wins over a caption (corpus:"LT SV Caption Tests": SetView_CaptionInWhere
     /// `name_beta_is_also_a_caption`, SetView_CaptionInSorting).
     pub(crate) fn view_field(&self, t: &TableDef, name: &str) -> Result<usize, Signal> {
-        if let Some(p) = name.strip_prefix(FIELD_AT).and_then(|p| p.parse().ok()) {
+        let position = name.strip_prefix(FIELD_AT).and_then(|p| p.parse().ok());
+        if let Some(p) = position.filter(|&p| p < t.fields.len()) {
             return Ok(p);
         }
         if let Some(p) = field_by_name(t, name) {
