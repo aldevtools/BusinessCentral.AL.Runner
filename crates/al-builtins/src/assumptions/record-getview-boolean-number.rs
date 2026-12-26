@@ -1,8 +1,8 @@
 RecordGetViewBooleanNumber => {
     id: "record-getview-boolean-number",
-    assumed: "`GetView(false)` of a Record or a RecordRef writes a Boolean filter value as 1 (true) or 0 (false), for a single value, a list, a range, the comparisons and a combination of them.",
+    assumed: "`GetView(false)` of a Record or a RecordRef writes a Boolean filter value as 1 (true) or 0 (false). Measured forms of a Record: one value, value|value, one comparison (<>, >, >=, <, <=), a range closed or open, <>a&<>b, and SetRange of one value. A RecordRef with >=, <, <= or an open range is served from the Record measurements. A RecordRef's v, <>v, >v, false..true and v|v are pinned and carry no id, whether FieldRef.SetFilter set the filter or GetTable filled the RecordRef. Every other form, such as three values or a nested one, keeps the words.",
     tests: "No Microsoft test. A standalone app on a local BC of the 28 series, minor 5. The pinned corpus has the number form for a RecordRef after FieldRef.SetFilter with a value, a list, a range, a greater-than and a not-equal (\"LT FRM Scalar Tests\"/Filter_Bool_View) and for a FilterPageBuilder (\"REC RPU Probe\"/FilterPageBuilder_GetView_BooleanFilter); the Record form and the other filter forms are assumed.",
-    probe: "Corpus PR 2583.",
+    probe: "Corpus PR 2583, RECFG1StaleReaders.Codeunit.al and RECFG1BooleanViewText.Codeunit.al.",
     awaiting: Awaiting {
         issues: &[10646],
         cases: &[
@@ -20,6 +20,7 @@ RecordGetViewBooleanNumber => {
             r#"corpus-pr2583:"REC FG1 SL Readers"/Group1_StaleReaders_GetViewBoolean_OpenTo"#,
             r#"corpus-pr2583:"REC FG1 SL Readers"/Group1_StaleReaders_GetViewBoolean_RecordRef"#,
             r#"corpus-pr2583:"REC FG1 SL Readers"/Group1_StaleReaders_GetViewBoolean_SetViewBack"#,
+            r#"corpus-pr2583:"REC FG1 BV Tests"/Rec_True"#,
         ],
         since: "2026-12-26",
     },
