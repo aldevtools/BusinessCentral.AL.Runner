@@ -82,15 +82,13 @@ impl Session {
             RtType::Integer if rec_bound && !card_field => unsupported(
                 "SetValue of a text that is not a number on an Integer field of a list or of a page without a row (the text is not pinned)",
             ),
-            RtType::Integer => Ok(format!(" The value \"{text}\" can't be evaluated into type Integer.")),
+            RtType::Integer => Ok(cant_evaluate(text, "Integer")),
             // corpus-pr2842:"TP Typed Number Forms"/Typed_Integer3.
             RtType::BigInteger
                 if card_field && self.is_card(st) && al_builtins::format::FormatCtx::language(self) == 1033 =>
             {
                 assume(Assumption::TestPageTypedDecimalPlaces);
-                Ok(format!(
-                    " The value \"{text}\" can't be evaluated into type BigInteger."
-                ))
+                Ok(cant_evaluate(text, "BigInteger"))
             }
             RtType::Decimal => {
                 // A page variable on a card with a source table (the same app: Typed_Var).
@@ -139,6 +137,11 @@ impl Session {
         }
         shown
     }
+}
+
+/// The English sentence of a refused Integer entry, the Evaluate error of the type, with a blank in front.
+fn cant_evaluate(text: &str, ty: &str) -> String {
+    format!(" {}", typed_number::not_evaluated(text, ty, 1033).unwrap_or_default())
 }
 
 /// The text `text` handed to an Integer or BigInteger control, where it reads otherwise than `parse_control_text` reads it: a typed
