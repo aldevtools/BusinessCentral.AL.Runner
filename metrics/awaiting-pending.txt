@@ -33,7 +33,6 @@ clear-shared-codeunit
 commit-keeps-transaction-type
 control-expr-arithmetic
 cross-app-table-ext-trigger-order
-cuegroup-field-value
 data-caption-kept-open-triggers
 data-caption-kept-open-wide
 decimal-column-cuts-twenty-places
@@ -193,7 +192,6 @@ tablefilter-name-prefix
 temp-getbysystemid-null-first-row
 test-handler-default-before-success
 test-page-set-value-table-relation
-testpage-getfield-control-id
 text-key-ae-sorts-as-ae
 text-surrogate-half-readers
 transaction-type-carries-to-next-test
