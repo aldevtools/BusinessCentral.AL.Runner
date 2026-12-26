@@ -436,9 +436,17 @@ impl Session {
             return Ok(None);
         }
         let rec = self.page_rec(host);
-        let rows = self.view_rows(&rec, usize::MAX)?;
         let (table, key) = (self.table(&rec)?, self.row_key(&rec)?);
-        let at = rows.iter().position(|r| Self::same_key(&table.primary_key(r), &key));
+        // The view up to one load past the host row, which is all the read order needs: a longer view is not read to its end.
+        let mut limit = 2 * load_size();
+        let (rows, at) = loop {
+            let rows = self.view_rows(&rec, limit)?;
+            let at = rows.iter().position(|r| Self::same_key(&table.primary_key(r), &key));
+            if rows.len() < limit || at.is_some_and(|at| at + load_size() <= rows.len()) {
+                break (rows, at);
+            }
+            limit *= 4;
+        };
         // Without Both the host reads its row alone, at any place.
         let at = at.filter(|at| !both || *at <= load_size() || rows.len() - *at >= load_size());
         Ok(at.map(|at| ListHostRows { rows, at }))
