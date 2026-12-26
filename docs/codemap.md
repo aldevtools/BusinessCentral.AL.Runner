@@ -123,6 +123,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `blob_form.rs`: Every field of a Blob buffer in one place. Entry: `put`.
 - `buffer_assumption.rs`: The assumption mark of a record's buffer and the fields it stands for. Entry: `BufferAssumption::mark`.
 - `placeholder_output.rs`: Mark of a placeholder report output. Entry: `mark`.
+- `stored_size.rs`: Stored size of a compressed Blob before CalcFields. Entry: `of`.
 - `unknown_number.rs`: Arithmetic on its unknown size. Entry: `arith`.
 - `rendered_text.rs`: Rendered Html content in a Text value.
 - `sysenum.rs`: Platform option types whose values AL writes… Entry: `members`.

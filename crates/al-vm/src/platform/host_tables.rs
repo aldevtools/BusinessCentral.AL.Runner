@@ -1,7 +1,8 @@
 //! Tables whose rows are facts about the host: Time Zone and Windows Language.
 
 use super::mat::Entry;
-use super::{Ident, blank, pos};
+use super::{Ident, blank, column, columns, pos};
+use crate::platform::set;
 use al_builtins::value::{RtType, Value};
 use al_data::TableDef;
 
@@ -17,9 +18,9 @@ pub(super) fn time_zone_rows(t: &TableDef, i: &Ident) -> Vec<Entry> {
         .enumerate()
         .map(|(n, z)| {
             let mut r = blank(t);
-            r[pos(t, 1)] = Value::Text(z.id.clone().into());
-            r[pos(t, 2)] = Value::Text(z.display_name.clone().into());
-            r[pos(t, 3)] = Value::Integer(n as i32 + 1);
+            set!(r, t, 1, Value::Text(z.id.clone().into()));
+            set!(r, t, 2, Value::Text(z.display_name.clone().into()));
+            set!(r, t, 3, Value::Integer(n as i32 + 1));
             Entry::ok(r)
         })
         .collect()
@@ -202,8 +203,8 @@ pub(super) fn feature_key_rows(t: &TableDef, engine: &crate::Engine) -> Vec<Entr
         .map(|&(id, all_users, version, can_try, one_way, data_update)| {
             let all_users = all_users != (flipped && id == "SemanticMetadataSearch");
             let mut r = blank(t);
-            r[pos(t, 1)] = Value::Text(id.into());
-            r[pos(t, 2)] = option(t, 2, i32::from(all_users));
+            set!(r, t, 1, Value::Text(id.into()));
+            set!(r, t, 2, option(t, 2, i32::from(all_users)));
             // The wave text of the mandatory-by version: 28.0 is 2026 Wave 1, then one wave per half year.
             let wave = match version {
                 28 => "2026 Wave 1 (from April to September 2026)",
@@ -211,11 +212,11 @@ pub(super) fn feature_key_rows(t: &TableDef, engine: &crate::Engine) -> Vec<Entr
                 30 => "2027 Wave 1 (from April to September 2027)",
                 _ => "2027 Wave 2 (from October 2027 to March 2028)",
             };
-            r[pos(t, 5)] = Value::Text(wave.into());
-            r[pos(t, 6)] = Value::Boolean(can_try);
-            r[pos(t, 7)] = Value::Boolean(one_way);
-            r[pos(t, 8)] = Value::Boolean(data_update);
-            r[pos(t, 9)] = Value::Text(format!("{version}.0").into());
+            set!(r, t, 5, Value::Text(wave.into()));
+            set!(r, t, 6, Value::Boolean(can_try));
+            set!(r, t, 7, Value::Boolean(one_way));
+            set!(r, t, 8, Value::Boolean(data_update));
+            set!(r, t, 9, Value::Text(format!("{version}.0").into()));
             // Description (3), "Learn More Link" (4) and "Description In English" (10) of every key of the lists 27.5, 28.5 and
             // 29.0 (`feature_key_texts`, corpus record/FeatureKeyTexts275.al, FeatureKeyTexts285.al, FeatureKeyRowsReads290.al); of the
             // other lists the keys FEATURE_KEY_TEXTS names (corpus:"LT BA Feature Key Texts" pins them on 27.5, 28.5 and 29.0, and
@@ -228,20 +229,25 @@ pub(super) fn feature_key_rows(t: &TableDef, engine: &crate::Engine) -> Vec<Entr
                     let only_desc = (which == FeatureKeyRows::Bc29NotificationBar && col == 3)
                         .then(|| FEATURE_KEY_DESCRIPTIONS_291.iter().find(|(k, _)| *k == id))
                         .flatten();
-                    r[pos(t, col)] = match (measured, texts, only_desc) {
-                        (Some((desc, link, eng)), _, _) => Value::Text(
-                            match col {
-                                3 => desc,
-                                4 => link,
-                                _ => eng,
-                            }
-                            .into(),
-                        ),
-                        (None, Some((_, desc, _)), _) if col != 4 => Value::Text((*desc).into()),
-                        (None, Some((_, _, link)), _) => Value::Text((*link).into()),
-                        (None, None, Some((_, desc))) => Value::Text((*desc).into()),
-                        (None, None, None) => super::unknown(t, col, &format!("feature key '{id}'")),
-                    };
+                    set!(
+                        r,
+                        t,
+                        col,
+                        match (measured, texts, only_desc) {
+                            (Some((desc, link, eng)), _, _) => Value::Text(
+                                match col {
+                                    3 => desc,
+                                    4 => link,
+                                    _ => eng,
+                                }
+                                .into(),
+                            ),
+                            (None, Some((_, desc, _)), _) if col != 4 => Value::Text((*desc).into()),
+                            (None, Some((_, _, link)), _) => Value::Text((*link).into()),
+                            (None, None, Some((_, desc))) => Value::Text((*desc).into()),
+                            (None, None, None) => super::unknown(t, col, &format!("feature key '{id}'")),
+                        }
+                    );
                 }
             }
             Entry::ok(r)
@@ -517,37 +523,62 @@ fn language_row(t: &TableDef, lcid: i32, name: &str, abbr: &str, code_page: Opti
     let mut r = blank(t);
     for f in &t.fields {
         if !LANGUAGE_PINNED.contains(&f.id) && f.id < al_builtins::platform::SYSTEM_OBJECT_BASE {
-            r[pos(t, f.id)] = super::unknown(t, f.id, &format!("language {lcid}"));
+            set!(r, t, f.id, super::unknown(t, f.id, &format!("language {lcid}")));
         }
     }
-    r[pos(t, 1)] = Value::Integer(lcid);
-    r[pos(t, 2)] = match PRIMARY_LANGUAGE_IDS.binary_search_by_key(&lcid, |p| p.0) {
-        Ok(i) => Value::Integer(PRIMARY_LANGUAGE_IDS[i].1),
-        Err(_) => super::unknown(t, 2, &format!("language {lcid}")),
-    };
-    r[pos(t, 10)] = Value::Text(name.into());
-    r[pos(t, 11)] = Value::Text(abbr.into());
-    r[pos(t, GLOBALLY_ENABLED)] = Value::Boolean(true);
-    r[pos(t, STX_FILE_EXIST)] = if STX_FILE_EXISTS.contains(&lcid) {
-        Value::Boolean(true)
-    } else if STX_FILE_ABSENT.contains(&lcid) {
-        Value::Boolean(false)
-    } else {
-        super::unknown(t, STX_FILE_EXIST, &format!("language {lcid}"))
-    };
-    r[pos(t, LOCALIZATION_EXIST)] = if LOCALIZATION_EXISTS.contains(&lcid) {
-        Value::Boolean(true)
-    } else {
-        super::unknown(t, LOCALIZATION_EXIST, &format!("language {lcid}"))
-    };
-    r[pos(t, 30)] = match code_page {
-        Some(v) => Value::Text(v.into()),
-        None => super::unknown(t, 30, &format!("language {lcid}")),
-    };
-    r[pos(t, 35)] = match tag {
-        Some(v) => Value::Text(v.into()),
-        None => super::unknown(t, 35, &format!("language {lcid}")),
-    };
+    set!(r, t, 1, Value::Integer(lcid));
+    set!(
+        r,
+        t,
+        2,
+        match PRIMARY_LANGUAGE_IDS.binary_search_by_key(&lcid, |p| p.0) {
+            Ok(i) => Value::Integer(PRIMARY_LANGUAGE_IDS[i].1),
+            Err(_) => super::unknown(t, 2, &format!("language {lcid}")),
+        }
+    );
+    set!(r, t, 10, Value::Text(name.into()));
+    set!(r, t, 11, Value::Text(abbr.into()));
+    set!(r, t, GLOBALLY_ENABLED, Value::Boolean(true));
+    set!(
+        r,
+        t,
+        STX_FILE_EXIST,
+        if STX_FILE_EXISTS.contains(&lcid) {
+            Value::Boolean(true)
+        } else if STX_FILE_ABSENT.contains(&lcid) {
+            Value::Boolean(false)
+        } else {
+            super::unknown(t, STX_FILE_EXIST, &format!("language {lcid}"))
+        }
+    );
+    set!(
+        r,
+        t,
+        LOCALIZATION_EXIST,
+        if LOCALIZATION_EXISTS.contains(&lcid) {
+            Value::Boolean(true)
+        } else {
+            super::unknown(t, LOCALIZATION_EXIST, &format!("language {lcid}"))
+        }
+    );
+    set!(
+        r,
+        t,
+        30,
+        match code_page {
+            Some(v) => Value::Text(v.into()),
+            None => super::unknown(t, 30, &format!("language {lcid}")),
+        }
+    );
+    set!(
+        r,
+        t,
+        35,
+        match tag {
+            Some(v) => Value::Text(v.into()),
+            None => super::unknown(t, 35, &format!("language {lcid}")),
+        }
+    );
     let _ = option;
     r
 }
@@ -567,7 +598,12 @@ fn known(t: &TableDef, lcid: i64) -> Option<Row> {
             TAG_ONLY_LANGUAGES.iter().find(|l| i64::from(l.0) == lcid).map(|l| {
                 let mut r = language_row(t, l.0, l.1, l.2, None, Some(l.3));
                 // Whether the row is globally enabled is not pinned for it.
-                r[pos(t, GLOBALLY_ENABLED)] = super::unknown(t, GLOBALLY_ENABLED, &format!("language {}", l.0));
+                set!(
+                    r,
+                    t,
+                    GLOBALLY_ENABLED,
+                    super::unknown(t, GLOBALLY_ENABLED, &format!("language {}", l.0))
+                );
                 r
             })
         })
@@ -602,13 +638,13 @@ fn unknown_in(set: &[ranges::Iv]) -> Option<i64> {
 }
 
 fn language_set(t: &TableDef, filters: &[FieldFilter]) -> Result<ranges::Set, StoreError> {
-    ranges::of_field(filters, pos(t, LANGUAGE_ID), &num, i64::MIN / 4, i64::MAX / 4)
+    ranges::of_field(filters, pos(t, LANGUAGE_ID)?, &num, i64::MIN / 4, i64::MAX / 4)
         .map_err(|e| refused(format!("Windows Language: {e}")))
 }
 
 /// The one language a filter on "Abbreviated Name" equal to a code of [`unique_abbreviation`] can take in.
 fn abbreviated_name_row(t: &TableDef, filters: &[FieldFilter]) -> Option<i64> {
-    let at = pos(t, ABBREVIATED_NAME);
+    let at = column(t, ABBREVIATED_NAME)?;
     filters
         .iter()
         .filter(|f| f.field == at && f.group != al_builtins::filter::OR_GROUP)
@@ -663,7 +699,7 @@ pub(super) fn pinned_windows_languages(t: &TableDef, target: Option<&al_version:
         .map(|r| {
             let mut row = blank(t);
             for (id, text) in FIELDS.iter().zip(r.2.split('|')) {
-                let at = pos(t, *id);
+                let Some(at) = column(t, *id) else { continue };
                 row[at] = match &t.fields[at].ty {
                     RtType::Integer => Value::Integer(text.parse().expect("windows_language_rows.rs: an Integer")),
                     RtType::Boolean => Value::Boolean(text == "Yes"),
@@ -988,12 +1024,12 @@ pub(super) fn language_selection_rows(t: &TableDef) -> Vec<Entry> {
         .iter()
         .map(|&(name, tag, id, primary, abbr, enabled)| {
             let mut r = blank(t);
-            r[pos(t, 1)] = Value::Text(name.into());
-            r[pos(t, 2)] = Value::Integer(id);
-            r[pos(t, 3)] = Value::Integer(primary);
-            r[pos(t, 4)] = Value::Text(abbr.into());
-            r[pos(t, 5)] = Value::Boolean(enabled);
-            r[pos(t, 6)] = Value::Text(tag.into());
+            set!(r, t, 1, Value::Text(name.into()));
+            set!(r, t, 2, Value::Integer(id));
+            set!(r, t, 3, Value::Integer(primary));
+            set!(r, t, 4, Value::Text(abbr.into()));
+            set!(r, t, 5, Value::Boolean(enabled));
+            set!(r, t, 6, Value::Text(tag.into()));
             Entry::ok(r)
         })
         .collect()
@@ -1032,10 +1068,10 @@ const LICENSE_PERMISSIONS: [u32; 5] = [10, 11, 12, 13, 14];
 
 fn license_row(t: &TableDef, object_type: i32, number: i32, permission: i32) -> Row {
     let mut r = blank(t);
-    r[pos(t, LICENSE_OBJECT_TYPE)] = option(t, LICENSE_OBJECT_TYPE, object_type);
-    r[pos(t, LICENSE_OBJECT_NUMBER)] = Value::Integer(number);
+    set!(r, t, LICENSE_OBJECT_TYPE, option(t, LICENSE_OBJECT_TYPE, object_type));
+    set!(r, t, LICENSE_OBJECT_NUMBER, Value::Integer(number));
     for f in LICENSE_PERMISSIONS {
-        r[pos(t, f)] = option(t, f, permission);
+        set!(r, t, f, option(t, f, permission));
     }
     r
 }
@@ -1132,11 +1168,11 @@ fn license_pinned_perms(
 fn license_row_of(t: &TableDef, object_type: i64, number: i64, perms: [i32; 5], limited: Option<Value>) -> Row {
     let mut r = license_row(t, object_type as i32, number as i32, 0);
     for (f, p) in LICENSE_PERMISSIONS.into_iter().zip(perms) {
-        r[pos(t, f)] = option(t, f, p);
+        set!(r, t, f, option(t, f, p));
     }
     // Limited Usage Permission is looked up by name: no pin names its field number.
     if let (Some(v), Some(f)) = (limited, t.fields.iter().find(|f| f.name == "Limited Usage Permission")) {
-        r[pos(t, f.id)] = v;
+        set!(r, t, f.id, v);
     }
     r
 }
@@ -1330,7 +1366,7 @@ fn license_from_file(
     );
     let mut r = license_row_of(t, object_type, number, perms, None);
     for f in LICENSE_PERMISSIONS[..4].iter().copied().chain(limited_id) {
-        r[pos(t, f)] = super::unknown(t, f, &whose);
+        set!(r, t, f, super::unknown(t, f, &whose));
     }
     Ok(Some(r))
 }
@@ -1440,7 +1476,7 @@ fn license_unpinned(object_type: i64, number: i64) -> StoreError {
 /// The one object a filter names by both key fields, if it does.
 fn license_exact(t: &TableDef, filters: &[FieldFilter]) -> Result<Option<(i64, i64)>, StoreError> {
     let one = |id: u32| -> Result<Option<i64>, StoreError> {
-        let set = ranges::of_field(filters, pos(t, id), &license_num, i64::MIN / 4, i64::MAX / 4)
+        let set = ranges::of_field(filters, pos(t, id)?, &license_num, i64::MIN / 4, i64::MAX / 4)
             .map_err(|e| refused(format!("License Permission: {e}")))?;
         Ok(match set.as_slice() {
             [(a, b)] if a == b => Some(*a),
@@ -1458,20 +1494,16 @@ fn license_domain<'f>(
     t: &TableDef,
     filters: &'f [FieldFilter],
 ) -> Result<(i64, ranges::Set, Vec<&'f FieldFilter>), StoreError> {
-    let (ty, no) = (pos(t, LICENSE_OBJECT_TYPE), pos(t, LICENSE_OBJECT_NUMBER));
+    let (ty, no) = (pos(t, LICENSE_OBJECT_TYPE)?, pos(t, LICENSE_OBJECT_NUMBER)?);
     if filters.iter().any(|f| f.group == al_builtins::filter::OR_GROUP) {
         return Err(refused(
             "License Permission: a filter in FilterGroup(-1) (one of several columns) is not served",
         ));
     }
-    let limited = t
-        .fields
-        .iter()
-        .find(|f| f.name == "Limited Usage Permission")
-        .map(|f| pos(t, f.id));
+    let limited = t.fields.iter().position(|f| f.name == "Limited Usage Permission");
     let mut rest = Vec::new();
     for f in filters.iter().filter(|f| f.field != ty && f.field != no) {
-        if !LICENSE_PERMISSIONS.iter().any(|&id| pos(t, id) == f.field) && Some(f.field) != limited {
+        if !columns(t, &LICENSE_PERMISSIONS).contains(&f.field) && Some(f.field) != limited {
             return Err(refused(
                 "License Permission: a filter on a column other than Object Type, Object Number and the permission columns is not served",
             ));
@@ -1608,7 +1640,7 @@ pub(super) fn license_permission_count(
 /// is no Windows id (absent, as an unknown id is). An id that differs from a Windows id only in case is refused: whether
 /// the filter is case-sensitive depends on the host (not pinned).
 pub(crate) fn time_zone_by_id(t: &TableDef, i: &Ident, filters: &[FieldFilter]) -> Result<Option<Mat>, StoreError> {
-    let id_col = pos(t, 1);
+    let id_col = pos(t, 1)?;
     let text = |v: &Value| match v {
         Value::Text(s) | Value::Code(s) => Some(s.to_string()),
         _ => None,
@@ -1648,9 +1680,9 @@ pub(crate) fn time_zone_by_id(t: &TableDef, i: &Ident, filters: &[FieldFilter]) 
     }
     let whose = format!("Windows time zone '{id}' (the runtime does not list it; BC on Windows does)");
     let mut r = blank(t);
-    r[pos(t, 1)] = Value::Text(id.clone().into());
-    r[pos(t, 2)] = super::unknown(t, 2, &whose);
-    r[pos(t, 3)] = super::unknown(t, 3, &whose);
+    set!(r, t, 1, Value::Text(id.clone().into()));
+    set!(r, t, 2, super::unknown(t, 2, &whose));
+    set!(r, t, 3, super::unknown(t, 3, &whose));
     Ok(Some(Mat::new(t, vec![Entry::ok(r)])))
 }
 
