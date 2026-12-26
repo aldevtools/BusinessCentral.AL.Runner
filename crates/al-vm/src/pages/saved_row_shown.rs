@@ -3,7 +3,7 @@
 //! On a list or a list part without OnAfterGetCurrRecord the client keeps the rows it holds and runs no trigger when the cursor
 //! moves onto one. A row the test edited and left is held as the save stored
 //! it, with the values OnModifyRecord and OnModify gave it and its FlowFields calculated after the save, not as it was read
-//! before the edit. Entry points: `note_row_saved_on_leave` (by `page_move` and GoToKey), `saved_row_shown` (by `read_client_row_from`) and
+//! before the edit. Entry points: `note_row_saved_on_leave` (by `page_move` and GoToKey), `saved_row_shown` (by the ways that show a held row without a read) and
 //! `arrive_on_saved_row` (by `arrive`). A refresh replaces the held rows, so the row then shows what the refresh read.
 
 use super::*;

@@ -1824,6 +1824,7 @@ impl Session {
         let rec = self.page_rec(st);
         let held = st.borrow().window.iter().position(|w| Self::same_key(&w.key, want));
         if let Some(i) = held {
+            self.saved_row_shown(st, i);
             let shown = st.borrow().window[i].shown.clone();
             rec.borrow_mut().fields = shown.into();
             self.set_xrec(st);
