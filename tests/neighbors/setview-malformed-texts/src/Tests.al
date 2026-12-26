@@ -783,7 +783,7 @@ codeunit 50155 "SVM NoKeyword_One_Ref"
     end;
 }
 
-codeunit 50156 "SVM Same_TwoWithOneBad"
+codeunit 50156 "SVM TwoWithOneBad"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -800,7 +800,7 @@ codeunit 50156 "SVM Same_TwoWithOneBad"
     end;
 }
 
-codeunit 50157 "SVM Same_Dot"
+codeunit 50157 "SVM Dot"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -936,7 +936,7 @@ codeunit 50164 "SVM Same_Unclosed"
     end;
 }
 
-codeunit 50165 "SVM Same_InvalidValueBesideBad"
+codeunit 50165 "SVM InvalidValueBesideBad"
 {
     Subtype = Test;
     TestPermissions = Disabled;

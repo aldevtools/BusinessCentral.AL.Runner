@@ -52,6 +52,7 @@ table 50172 "SVM Names Row"
         field(5; Debtor; Code[20]) { CaptionML = ENU = 'Customer Ref', DEU = 'Debitor'; }
         field(6; "Time Zone"; Code[20]) { }
         field(7; Number; Code[20]) { CaptionML = ENU = 'Number', DEU = 'Zahl'; }
+        field(8; Vendor; Code[20]) { Caption = 'Supplier'; }
         field(15; "Abc One"; Code[20]) { }
         field(13; "Abc Two"; Code[20]) { }
         field(14; Xa; Code[20]) { Caption = 'Abd B'; }
@@ -447,7 +448,37 @@ codeunit 50212 "SVM Caption_EnglishInGerman"
     end;
 }
 
-codeunit 50213 "SVM Caption_GermanSystemField"
+codeunit 50213 "SVM TranslationFile_German"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Test()
+    var
+        H: Codeunit "SVM Rule Helper";
+    begin
+        H.Start(1031);
+        H.CheckNames('WHERE(Lieferant=FILTER(1),Zip=FILTER(8))', 'VERSION(1) SORTING(CustomerGroup) WHERE(Town=FILTER(8),Supplier=FILTER(1)) | Town: 8, Supplier: 1 | 0');
+    end;
+}
+
+codeunit 50214 "SVM TranslationFile_English"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Test()
+    var
+        H: Codeunit "SVM Rule Helper";
+    begin
+        H.Start(0);
+        H.CheckNames('WHERE(Lieferant=FILTER(1),Zip=FILTER(8))', 'VERSION(1) SORTING(CustomerGroup) WHERE(Town=FILTER(8)) | Town: 8 | 31');
+    end;
+}
+
+codeunit 50215 "SVM Caption_GermanSystemField"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -462,7 +493,7 @@ codeunit 50213 "SVM Caption_GermanSystemField"
     end;
 }
 
-codeunit 50214 "SVM Malformed_German"
+codeunit 50216 "SVM Malformed_German"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -477,7 +508,7 @@ codeunit 50214 "SVM Malformed_German"
     end;
 }
 
-codeunit 50215 "SVM NoOperator_UnitCostLCY"
+codeunit 50217 "SVM NoOperator_UnitCostLCY"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -492,7 +523,7 @@ codeunit 50215 "SVM NoOperator_UnitCostLCY"
     end;
 }
 
-codeunit 50216 "SVM NoOperator_Status"
+codeunit 50218 "SVM NoOperator_Status"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -507,7 +538,7 @@ codeunit 50216 "SVM NoOperator_Status"
     end;
 }
 
-codeunit 50217 "SVM NoOperator_Open"
+codeunit 50219 "SVM NoOperator_Open"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -522,7 +553,7 @@ codeunit 50217 "SVM NoOperator_Open"
     end;
 }
 
-codeunit 50218 "SVM NoOperator_ExtValue"
+codeunit 50220 "SVM NoOperator_ExtValue"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -537,7 +568,7 @@ codeunit 50218 "SVM NoOperator_ExtValue"
     end;
 }
 
-codeunit 50219 "SVM NoOperator_Name"
+codeunit 50221 "SVM NoOperator_Name"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -552,7 +583,7 @@ codeunit 50219 "SVM NoOperator_Name"
     end;
 }
 
-codeunit 50220 "SVM NoKeyword_UnitCostLCY"
+codeunit 50222 "SVM NoKeyword_UnitCostLCY"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -567,7 +598,7 @@ codeunit 50220 "SVM NoKeyword_UnitCostLCY"
     end;
 }
 
-codeunit 50221 "SVM NoKeyword_Status"
+codeunit 50223 "SVM NoKeyword_Status"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -582,7 +613,7 @@ codeunit 50221 "SVM NoKeyword_Status"
     end;
 }
 
-codeunit 50222 "SVM NoKeyword_Open"
+codeunit 50224 "SVM NoKeyword_Open"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -597,7 +628,7 @@ codeunit 50222 "SVM NoKeyword_Open"
     end;
 }
 
-codeunit 50223 "SVM NoKeyword_ExtValue"
+codeunit 50225 "SVM NoKeyword_ExtValue"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -612,7 +643,7 @@ codeunit 50223 "SVM NoKeyword_ExtValue"
     end;
 }
 
-codeunit 50224 "SVM NoKeyword_Name"
+codeunit 50226 "SVM NoKeyword_Name"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -627,7 +658,7 @@ codeunit 50224 "SVM NoKeyword_Name"
     end;
 }
 
-codeunit 50225 "SVM EmptyFilter_UnitCostLCY"
+codeunit 50227 "SVM EmptyFilter_UnitCostLCY"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -642,7 +673,7 @@ codeunit 50225 "SVM EmptyFilter_UnitCostLCY"
     end;
 }
 
-codeunit 50226 "SVM EmptyFilter_Status"
+codeunit 50228 "SVM EmptyFilter_Status"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -657,7 +688,7 @@ codeunit 50226 "SVM EmptyFilter_Status"
     end;
 }
 
-codeunit 50227 "SVM EmptyFilter_Open"
+codeunit 50229 "SVM EmptyFilter_Open"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -672,7 +703,7 @@ codeunit 50227 "SVM EmptyFilter_Open"
     end;
 }
 
-codeunit 50228 "SVM EmptyFilter_ExtValue"
+codeunit 50230 "SVM EmptyFilter_ExtValue"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -687,7 +718,7 @@ codeunit 50228 "SVM EmptyFilter_ExtValue"
     end;
 }
 
-codeunit 50229 "SVM EmptyFilter_Name"
+codeunit 50231 "SVM EmptyFilter_Name"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -702,7 +733,7 @@ codeunit 50229 "SVM EmptyFilter_Name"
     end;
 }
 
-codeunit 50230 "SVM UnknownBeside_UnitCostLCY"
+codeunit 50232 "SVM UnknownBeside_UnitCostLCY"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -717,7 +748,7 @@ codeunit 50230 "SVM UnknownBeside_UnitCostLCY"
     end;
 }
 
-codeunit 50231 "SVM UnknownBeside_Status"
+codeunit 50233 "SVM UnknownBeside_Status"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -732,7 +763,7 @@ codeunit 50231 "SVM UnknownBeside_Status"
     end;
 }
 
-codeunit 50232 "SVM UnknownBeside_Open"
+codeunit 50234 "SVM UnknownBeside_Open"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -747,7 +778,7 @@ codeunit 50232 "SVM UnknownBeside_Open"
     end;
 }
 
-codeunit 50233 "SVM UnknownBeside_ExtValue"
+codeunit 50235 "SVM UnknownBeside_ExtValue"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -762,7 +793,7 @@ codeunit 50233 "SVM UnknownBeside_ExtValue"
     end;
 }
 
-codeunit 50234 "SVM UnknownBeside_Name"
+codeunit 50236 "SVM UnknownBeside_Name"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -777,7 +808,7 @@ codeunit 50234 "SVM UnknownBeside_Name"
     end;
 }
 
-codeunit 50235 "SVM List_Five"
+codeunit 50237 "SVM List_Five"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -792,7 +823,7 @@ codeunit 50235 "SVM List_Five"
     end;
 }
 
-codeunit 50236 "SVM List_TenConstEnds"
+codeunit 50238 "SVM List_TenConstEnds"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -807,7 +838,7 @@ codeunit 50236 "SVM List_TenConstEnds"
     end;
 }
 
-codeunit 50237 "SVM List_TenUnknown"
+codeunit 50239 "SVM List_TenUnknown"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -822,7 +853,7 @@ codeunit 50237 "SVM List_TenUnknown"
     end;
 }
 
-codeunit 50238 "SVM List_FiveBadLast"
+codeunit 50240 "SVM List_FiveBadLast"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -837,7 +868,7 @@ codeunit 50238 "SVM List_FiveBadLast"
     end;
 }
 
-codeunit 50239 "SVM List_FiveBadFirst"
+codeunit 50241 "SVM List_FiveBadFirst"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -852,7 +883,7 @@ codeunit 50239 "SVM List_FiveBadFirst"
     end;
 }
 
-codeunit 50240 "SVM Part_Twice"
+codeunit 50242 "SVM Part_Twice"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -867,7 +898,7 @@ codeunit 50240 "SVM Part_Twice"
     end;
 }
 
-codeunit 50241 "SVM Part_OrderEmpty"
+codeunit 50243 "SVM Part_OrderEmpty"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -882,7 +913,7 @@ codeunit 50241 "SVM Part_OrderEmpty"
     end;
 }
 
-codeunit 50242 "SVM Sorting_UnknownFirst"
+codeunit 50244 "SVM Sorting_UnknownFirst"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -897,7 +928,7 @@ codeunit 50242 "SVM Sorting_UnknownFirst"
     end;
 }
 
-codeunit 50243 "SVM Const_FilterSigns"
+codeunit 50245 "SVM Const_FilterSigns"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -912,7 +943,7 @@ codeunit 50243 "SVM Const_FilterSigns"
     end;
 }
 
-codeunit 50244 "SVM Const_FirstParenthesis"
+codeunit 50246 "SVM Const_FirstParenthesis"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -927,7 +958,7 @@ codeunit 50244 "SVM Const_FirstParenthesis"
     end;
 }
 
-codeunit 50245 "SVM Filter_QuotedParenthesis"
+codeunit 50247 "SVM Filter_QuotedParenthesis"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -942,7 +973,7 @@ codeunit 50245 "SVM Filter_QuotedParenthesis"
     end;
 }
 
-codeunit 50246 "SVM Twice_LastCounts"
+codeunit 50248 "SVM Twice_LastCounts"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -957,7 +988,7 @@ codeunit 50246 "SVM Twice_LastCounts"
     end;
 }
 
-codeunit 50247 "SVM Refused_Timestamp"
+codeunit 50249 "SVM Refused_Timestamp"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -972,7 +1003,7 @@ codeunit 50247 "SVM Refused_Timestamp"
     end;
 }
 
-codeunit 50248 "SVM Refused_ConstWildcard"
+codeunit 50250 "SVM Refused_ConstWildcard"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -987,7 +1018,7 @@ codeunit 50248 "SVM Refused_ConstWildcard"
     end;
 }
 
-codeunit 50249 "SVM Refused_SystemId"
+codeunit 50251 "SVM Refused_SystemId"
 {
     Subtype = Test;
     TestPermissions = Disabled;

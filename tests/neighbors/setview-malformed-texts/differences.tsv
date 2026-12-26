@@ -14,7 +14,6 @@ SVM Pair_Number_Ref::Test	PINNED corpus:"LT SVR RecordRef"/SetView_ValidThenUnkn
 SVM Three_Unknown_Record::Test	PINNED corpus:"LT SVR Multi Record"/SetView_UnknownMiddle
 SVM Three_Unknown_Ref::Test	PINNED corpus:"LT SVR Multi RecordRef"/SetView_UnknownMiddle
 SVM Four_TwoOtherPlaces_Record::Test	PINNED corpus:"LT SVR Multi Record"/SetView_FourOneUnknownTwice
-SVM Three_KeptOption_Record::Test	PINNED corpus:"LT SVR Multi Record"/SetView_UnknownLast
 SVM DoubleComma_Record::Test	PINNED corpus:"LT SVR Multi Record"/SetView_DoubleComma
 SVM TrailingComma_Ref::Test	PINNED corpus:"LT SVR Multi RecordRef"/SetView_TrailingComma
 SVM MissingComma_Record::Test	PINNED corpus:"LT SVR Multi Record"/SetView_MissingComma
@@ -44,23 +43,23 @@ SVM Number_Record::Test	ASSUMED set-view-malformed-spelling
 SVM DollarSystemId_Ref::Test	ASSUMED set-view-malformed-spelling
 SVM NFilter_Record::Test	ASSUMED set-view-malformed-spelling
 SVM Pair_HyphenName::Test	ASSUMED set-view-malformed-spelling
-SVM German_CaughtOnly::Test	PINNED corpus:"LT SetView Malformed"/SetView_EmptyWhere
 SVM German_Raise::Test	ASSUMED set-view-malformed-spelling
-SVM Start_NamesTheFirstField::Test	ASSUMED set-view-malformed-spelling
-SVM Start_FirstFieldInAPair::Test	ASSUMED set-view-malformed-spelling
-SVM Start_InSorting::Test	ASSUMED set-view-malformed-spelling
-SVM Start_DeclarationOrder::Test	ASSUMED set-view-malformed-spelling
-SVM Start_InTheExtension::Test	ASSUMED set-view-malformed-spelling
-SVM Start_NameBeforeCaption::Test	ASSUMED set-view-malformed-spelling
-SVM Caption_BeforeStartOfName::Test	ASSUMED set-view-malformed-spelling
-SVM Start_OfCaption::Test	ASSUMED set-view-malformed-spelling
-SVM SystemField_Start::Test	ASSUMED set-view-malformed-spelling
-SVM Caption_GermanInEnglish::Test	ASSUMED set-view-malformed-spelling
-SVM Caption_German::Test	ASSUMED set-view-malformed-spelling
-SVM Caption_GermanStart::Test	ASSUMED set-view-malformed-spelling
-SVM Caption_EnglishInGerman::Test	ASSUMED set-view-malformed-spelling
-SVM Caption_GermanSystemField::Test	ASSUMED set-view-malformed-spelling
-SVM Malformed_German::Test	ASSUMED set-view-malformed-spelling
+SVM Start_NamesTheFirstField::Test	ASSUMED recordref-field-index-order,set-view-malformed-spelling
+SVM Start_FirstFieldInAPair::Test	ASSUMED recordref-field-index-order,set-view-malformed-spelling
+SVM Start_InSorting::Test	ASSUMED recordref-field-index-order,set-view-malformed-spelling
+SVM Start_DeclarationOrder::Test	ASSUMED recordref-field-index-order,set-view-malformed-spelling
+SVM Start_InTheExtension::Test	ASSUMED recordref-field-index-order,set-view-malformed-spelling
+SVM Start_NameBeforeCaption::Test	ASSUMED recordref-field-index-order,set-view-malformed-spelling
+SVM Start_OfCaption::Test	ASSUMED recordref-field-index-order,set-view-malformed-spelling
+SVM SystemField_Start::Test	ASSUMED recordref-field-index-order,set-view-malformed-spelling
+SVM Caption_GermanInEnglish::Test	ASSUMED recordref-field-index-order,set-view-malformed-spelling
+SVM Caption_German::Test	ASSUMED recordref-field-index-order,set-view-malformed-spelling
+SVM Caption_GermanStart::Test	ASSUMED recordref-field-index-order,set-view-malformed-spelling
+SVM Caption_EnglishInGerman::Test	ASSUMED recordref-field-index-order,set-view-malformed-spelling
+SVM TranslationFile_German::Test	ASSUMED recordref-field-index-order,set-view-malformed-spelling
+SVM TranslationFile_English::Test	ASSUMED recordref-field-index-order,set-view-malformed-spelling
+SVM Caption_GermanSystemField::Test	ASSUMED recordref-field-index-order,set-view-malformed-spelling
+SVM Malformed_German::Test	ASSUMED recordref-field-index-order,set-view-malformed-spelling
 SVM NoOperator_UnitCostLCY::Test	ASSUMED set-view-malformed-spelling
 SVM NoOperator_Status::Test	ASSUMED set-view-malformed-spelling
 SVM NoOperator_Open::Test	ASSUMED set-view-malformed-spelling
@@ -75,26 +74,27 @@ SVM EmptyFilter_UnitCostLCY::Test	ASSUMED set-view-malformed-spelling
 SVM EmptyFilter_Status::Test	ASSUMED set-view-malformed-spelling
 SVM EmptyFilter_Open::Test	ASSUMED set-view-malformed-spelling
 SVM EmptyFilter_ExtValue::Test	ASSUMED set-view-malformed-spelling
-SVM EmptyFilter_Name::Test	ASSUMED set-view-malformed-spelling
 SVM UnknownBeside_UnitCostLCY::Test	ASSUMED set-view-malformed-spelling
 SVM UnknownBeside_Status::Test	ASSUMED set-view-malformed-spelling
 SVM UnknownBeside_Open::Test	ASSUMED set-view-malformed-spelling
 SVM UnknownBeside_ExtValue::Test	ASSUMED set-view-malformed-spelling
 SVM UnknownBeside_Name::Test	ASSUMED set-view-malformed-spelling
-SVM List_Five::Test	ASSUMED set-view-malformed-spelling
 SVM List_TenConstEnds::Test	ASSUMED set-view-malformed-spelling
 SVM List_TenUnknown::Test	ASSUMED set-view-malformed-spelling
-SVM List_FiveBadLast::Test	ASSUMED set-view-malformed-spelling
-SVM List_FiveBadFirst::Test	ASSUMED set-view-malformed-spelling
+SVM List_FiveBadLast::Test	PINNED corpus:"LT SVR Multi Record"/SetView_NoKeywordLast
+SVM List_FiveBadFirst::Test	PINNED corpus:"LT SVR Multi Record"/SetView_EmptyNameMiddle
 SVM Part_Twice::Test	ASSUMED set-view-malformed-spelling
 SVM Part_OrderEmpty::Test	ASSUMED set-view-malformed-spelling
 SVM Sorting_UnknownFirst::Test	ASSUMED set-view-malformed-spelling
 SVM Const_FilterSigns::Test	ASSUMED set-view-malformed-spelling
 SVM Const_FirstParenthesis::Test	ASSUMED set-view-malformed-spelling
-SVM Filter_QuotedParenthesis::Test	ASSUMED set-view-malformed-spelling
 SVM Twice_LastCounts::Test	ASSUMED set-view-malformed-spelling
 SVM Refused_Timestamp::Test	REFUSED SetView
 SVM Refused_ConstWildcard::Test	REFUSED SetView
-SVM Refused_SystemId::Test	REFUSED SetView
+SVM Three_KeptOption_Record::Test	ASSUMED set-view-malformed-spelling
+SVM German_CaughtOnly::Test	ASSUMED set-view-malformed-spelling
+SVM Dot::Test	ASSUMED set-view-malformed-spelling
+SVM InvalidValueBesideBad::Test	PINNED corpus:"LT SVR Multi Record"/SetView_NoKeywordMiddle
+SVM TwoWithOneBad::Test	PINNED corpus:"LT SVR Multi Record"/SetView_NoKeywordMiddle
 SVM NoKeyword_One_Ref::Test	ASSUMED set-view-malformed-spelling
-SVM PairPlainName_Ref::Test	ASSUMED set-view-malformed-spelling
+SVM PairPlainName_Ref::Test	PINNED corpus:"LT SVR Multi RecordRef"/SetView_UnknownLast
