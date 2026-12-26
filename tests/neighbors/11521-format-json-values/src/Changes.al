@@ -239,6 +239,26 @@ codeunit 79861 "NFJ Changes"
     end;
 
     [Test]
+    procedure Object_FromVariant_ShortLength()
+    var
+        R: Text;
+        V: Variant;
+    begin
+        V := ObjOf('{"a":1}');
+        Same(Format(V, 3), '{"a');
+    end;
+
+    [Test]
+    procedure Value_FromVariant_StandardFormat9String()
+    var
+        R: Text;
+        V: Variant;
+    begin
+        V := TokOf('5').AsValue();
+        Same(Format(V, 12, '<Standard Format,9>'), '5');
+    end;
+
+    [Test]
     procedure Value_StandardFormat9String()
     var
         R: Text;

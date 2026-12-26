@@ -27,6 +27,8 @@ NFJ Changes::Array_NegativeLength	ASSUMED format-json-any-content
 NFJ Changes::Object_EmptyString	ASSUMED format-json-any-content
 NFJ Changes::Object_TextString_Length	ASSUMED format-json-any-content
 NFJ Changes::Value_StandardFormat9String	ASSUMED format-json-any-content
+NFJ Changes::Object_FromVariant_ShortLength	ASSUMED format-json-any-content
+NFJ Changes::Value_FromVariant_StandardFormat9String	ASSUMED format-json-any-content
 NFJ Changes::Array_StandardFormat3String	ASSUMED format-json-any-content
 NFJ Changes::Token_InvalidString	ASSUMED format-json-any-content
 NFJ Changes::Object_Format3_InGerman_CodeOnly	ASSUMED format-json-any-content
