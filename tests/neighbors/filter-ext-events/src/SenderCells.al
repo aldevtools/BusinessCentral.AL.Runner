@@ -1,4 +1,4 @@
-// The 4 cells of corpus PR 2919 (codeunit "XA HXS Snd Tests") with the values a local BC of the 28 series, minor 5, gave.
+// The 4 cells of corpus PR 2919 (codeunit "XA HXS Tests", `ExtSnd_*`) with the values a local BC of the 28 series, minor 5, gave.
 codeunit 80032 "XA HXS Snd Tests"
 {
     Subtype = Test;

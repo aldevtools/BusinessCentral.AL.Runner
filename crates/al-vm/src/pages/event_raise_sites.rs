@@ -20,7 +20,7 @@ struct Answers(Mutex<HashMap<usize, Arc<[String]>>>);
 /// The events (lower case) with a subscriber that page `object` or an extension of it declares as the measured ones: an
 /// `IntegrationEvent` without GlobalVarAccess that is not isolated, raised only in code that no filter runs. IncludeSender
 /// is not a fact: an event of the page with it (corpus PR 2919 `Sender*`, corpus PR 2923 `CallBack_*`) and one of an extension
-/// (corpus PR 2919 "XA HXS Snd Tests").
+/// (corpus PR 2919 "XA HXS Tests" `ExtSnd_*`).
 pub(super) fn events_outside_filters(engine: &Engine, object: usize) -> Arc<[String]> {
     let answers = engine.derived(Answers::default);
     let mut known = answers.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
