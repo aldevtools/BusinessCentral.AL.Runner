@@ -131,7 +131,19 @@ impl Session {
             (GetFieldKind::Full, ir::ControlKind::Field) => ById::Field,
             (GetFieldKind::Full, ir::ControlKind::Part | ir::ControlKind::CueGroup) => ById::Empty,
             (GetFieldKind::Full, ir::ControlKind::Group) if ctl.fixed_or_grid => ById::Empty,
-            (GetFieldKind::Full, _) => return not_found(id),
+            (GetFieldKind::Full, k) => {
+                // Pinned on a Card; a repeater on a List and on a ListPart of a Card (corpus:"LT GFI Tests"/List_IdsOfNoField,
+                // corpus:"LT GFI Tests"/Card_PartControls).
+                let repeater = matches!(k, ir::ControlKind::Repeater)
+                    && match self.get_field_page_types(st) {
+                        (Some(al_ir::PageType::List), None) => true,
+                        (_, host) => host == Some(Some(al_ir::PageType::Card)),
+                    };
+                if !(repeater || self.is_card_of_its_own(st)) {
+                    assume(Assumption::GetFieldControlIdOtherPages);
+                }
+                return not_found(id);
+            }
             // A field control's Value on a Worksheet, a ListPlus and a CardPart a TestPart shows (:2676, :2689, :2702).
             (GetFieldKind::FieldValue | GetFieldKind::Worksheet, ir::ControlKind::Field) => ById::ValueOnly,
             // An action or an action group of a Worksheet is not found (:2559).
@@ -152,6 +164,10 @@ impl Session {
                 return unsupported(
                     "TestPage.GetField by the id of a hidden part, cuegroup, fixed or grid, or of a hidden field whose Value only is measured (not measured)",
                 );
+            }
+            // Pinned on a Card (corpus:"LT GFI Tests"/Card_HiddenControls).
+            if !self.is_card_of_its_own(st) {
+                assume(Assumption::GetFieldControlIdOtherPages);
             }
             return not_found(id);
         }
@@ -217,6 +233,18 @@ impl Session {
         let (page_type, host) = self.get_field_page_types(st);
         let kind = get_field_kind_of(&page_type, &host);
         if kind == GetFieldKind::Full {
+            // Pinned: every id on a Card (corpus:"LT GFI Tests"/Card_OtherControlKinds, corpus:"LT GFI Tests"/Card_ExtensionControl,
+            // corpus:"LT GFI Tests"/Card_PartControls), an id of no control on a List (corpus:"LT GFI Tests"/List_IdsOfNoField), and the
+            // id of a host control on a ListPart of a Card (corpus:"LT GFI Tests"/Card_PartControls).
+            let pinned = match (&page_type, &host) {
+                (Some(T::Card), None) => true,
+                (Some(T::List), None) => matches!(self.get_field_id_owner(st, id)?, IdOwner::None),
+                (_, Some(Some(T::Card))) => matches!(self.get_field_id_owner(st, id)?, IdOwner::Host),
+                _ => false,
+            };
+            if !pinned {
+                assume(Assumption::GetFieldControlIdOtherPages);
+            }
             return Ok(());
         }
         let other = |k: &str| is_other(&page_type, k);
@@ -383,7 +411,13 @@ impl Session {
             );
         }
         match (ctl_kind, inherit(finds)) {
-            (_, false) => not_found(id),
+            (_, false) => {
+                // Pinned on a Card (corpus:"LT GFI Tests"/Card_ExtensionControl).
+                if !self.is_card_of_its_own(st) {
+                    assume(Assumption::GetFieldControlIdOtherPages);
+                }
+                not_found(id)
+            }
             (ir::ControlKind::Field, true) => {
                 // Pinned on a Card (corpus:"LT GFI Tests"/Card_ExtensionControl).
                 if !self.is_card_of_its_own(st) {

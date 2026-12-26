@@ -18,7 +18,7 @@
 //! On a RoleCenter BC finds no field there, by its name or its id (GetFieldByControlId.al:1076): a Text in a plain cuegroup and an
 //! Integer in a wide one raise that it is not found (`role_center_cue_cell`, pinned), every other shape there refuses. On the
 //! other page kinds and in other parts a Decimal and an Integer outside a wide cuegroup read as anywhere else (pinned for
-//! short numbers; a long one shows `999+` also on a Worksheet and in a ListPart of a Card), and every other type refuses. Entry point: `cue_value_shown` (by `controls.rs`).
+//! short numbers; a long one shows `999+` in the places of `shows_a_long_integer_short` and `has_measured_cue_parts`), and every other type refuses. Entry point: `cue_value_shown` (by `controls.rs`).
 
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
@@ -41,6 +41,28 @@ fn is_longer_than_a_cue_shows(n: i32) -> bool {
     !(-99..=999).contains(&n)
 }
 
+/// The page kinds on which a cue was measured to show a long Integer as `999+`: those of `measured_kind`, a Worksheet, a ListPlus, a
+/// NavigatePage, a StandardDialog, a ConfirmationDialog and a page without PageType
+/// (corpus-pr99999:"LT GFI Other Kinds Tests"/CueInteger_OnListPlus and the tests after it).
+fn shows_a_long_integer_short(kind: Option<&al_ir::PageType>) -> bool {
+    use al_ir::PageType as T;
+    measured_kind(kind).is_some()
+        || matches!(
+            kind,
+            None | Some(T::Worksheet | T::ListPlus | T::NavigatePage | T::StandardDialog | T::ConfirmationDialog)
+        )
+}
+
+/// The page kinds whose CardParts and ListParts were measured to do the same
+/// (corpus-pr99999:"LT GFI Other Kinds Tests"/CueInteger_InCardPartOfDocument and the tests after it).
+fn has_measured_cue_parts(host: Option<&al_ir::PageType>) -> bool {
+    use al_ir::PageType as T;
+    matches!(
+        host,
+        Some(T::Card | T::Document | T::List | T::ListPlus | T::Worksheet | T::NavigatePage)
+    )
+}
+
 impl Session {
     /// The Value control `idx` shows when it sits inside a cuegroup and its value `v` reads otherwise than the control's own
     /// text; `None` when it reads as anywhere else (not in a cuegroup, a Decimal or an Integer outside a RoleCenter, the wide
@@ -51,19 +73,32 @@ impl Session {
         }
         let wide = self.in_wide_cue_group(st, idx);
         let host = st.borrow().host.clone();
-        let (kind, worksheet, role_center, host_card) = {
+        let (kind, long_integer_measured, role_center, host_card) = {
             let engine = self.engine();
             let page_type = engine.object_facts[st.borrow().object as usize].page_type.clone();
             let role_center = matches!(&page_type, Some(al_ir::PageType::Other(o)) if o == "rolecenter");
-            let host_card = host.as_ref().and_then(|(h, _)| h.upgrade()).is_some_and(|h| {
-                h.borrow().host.is_none()
-                    && matches!(
-                        engine.object_facts[h.borrow().object as usize].page_type,
-                        Some(al_ir::PageType::Card)
-                    )
+            let host_type = host.as_ref().and_then(|(h, _)| h.upgrade()).map(|h| {
+                let h = h.borrow();
+                (
+                    h.host.is_none(),
+                    engine.object_facts[h.object as usize].page_type.clone(),
+                )
             });
-            let worksheet = matches!(&page_type, Some(al_ir::PageType::Worksheet));
-            (measured_kind(page_type.as_ref()), worksheet, role_center, host_card)
+            let host_card = matches!(host_type, Some((true, Some(al_ir::PageType::Card))));
+            let long_integer_measured = match (&host, host_type) {
+                (None, _) => shows_a_long_integer_short(page_type.as_ref()),
+                (_, Some((true, host_type))) => {
+                    matches!(&page_type, Some(al_ir::PageType::Other(o)) if o == "cardpart" || o == "listpart")
+                        && has_measured_cue_parts(host_type.as_ref())
+                }
+                _ => false,
+            };
+            (
+                measured_kind(page_type.as_ref()),
+                long_integer_measured,
+                role_center,
+                host_card,
+            )
         };
         if role_center {
             if self.role_center_cue_cell(st, idx)? {
@@ -84,13 +119,8 @@ impl Session {
         if let Value::Integer(n) = v
             && !wide
         {
-            // An Integer longer than a cue shows is measured on these pages; elsewhere it keeps its own text.
-            let measured = match (kind, &host) {
-                (_, None) => kind.is_some() || worksheet,
-                (Some("cardpart" | "listpart"), Some(_)) => host_card,
-                _ => false,
-            };
-            if !(measured && is_longer_than_a_cue_shows(*n)) {
+            // Elsewhere a long Integer keeps its own text.
+            if !(long_integer_measured && is_longer_than_a_cue_shows(*n)) {
                 return Ok(None);
             }
             assume(Assumption::CuegroupValueOtherSource);

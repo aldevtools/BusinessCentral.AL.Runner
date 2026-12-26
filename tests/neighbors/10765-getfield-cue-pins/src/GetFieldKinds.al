@@ -196,6 +196,14 @@ page 97786 "LT GFI Kind List"
         }
     }
 
+    actions
+    {
+        area(Processing)
+        {
+            action(KAct) { }
+        }
+    }
+
     trigger OnAfterGetRecord()
     begin
         VarText := 'G-' + Rec."No.";
@@ -256,6 +264,14 @@ page 97787 "LT GFI Kind Doc"
         }
     }
 
+    actions
+    {
+        area(Processing)
+        {
+            action(KAct) { }
+        }
+    }
+
     trigger OnAfterGetRecord()
     begin
         VarText := 'G-' + Rec."No.";
@@ -311,6 +327,14 @@ page 97789 "LT GFI Kind Card Part"
             {
                 field(KGridName; Rec.Name) { }
             }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(KAct) { }
         }
     }
 
@@ -373,6 +397,14 @@ page 97794 "LT GFI Kind List Part"
             {
                 field(KGridName; Rec.Name) { }
             }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(KAct) { }
         }
     }
 
@@ -1130,6 +1162,206 @@ page 97783 "LT GFI Cue Source Host"
     }
 }
 
+// An Integer in a cuegroup in other places: on a ListPlus (97770), a NavigatePage (97771), a StandardDialog (97772), a ConfirmationDialog
+// (97773) and a page without PageType (97774), and in the CardPart and the ListPart of a Document (97775), a List (97776), a ListPlus
+// (97777), a Worksheet (97778) and a NavigatePage (97779). Left out: a RoleCenter, whose parts show no row to a TestPage that only opens it.
+
+page 97770 "LT GFI On ListPlus"
+{
+    PageType = ListPlus;
+    SourceTable = "LT GFI Cue Source Row";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            cuegroup(Cues)
+            {
+                field(Int999; Rec.Int999) { }
+                field(Int1000; Rec.Int1000) { }
+                field(IntMinus100; Rec.IntMinus100) { }
+            }
+        }
+    }
+}
+
+page 97771 "LT GFI On NavigatePage"
+{
+    PageType = NavigatePage;
+    SourceTable = "LT GFI Cue Source Row";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            cuegroup(Cues)
+            {
+                field(Int999; Rec.Int999) { }
+                field(Int1000; Rec.Int1000) { }
+                field(IntMinus100; Rec.IntMinus100) { }
+            }
+        }
+    }
+}
+
+page 97772 "LT GFI On StandardDialog"
+{
+    PageType = StandardDialog;
+    SourceTable = "LT GFI Cue Source Row";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            cuegroup(Cues)
+            {
+                field(Int999; Rec.Int999) { }
+                field(Int1000; Rec.Int1000) { }
+                field(IntMinus100; Rec.IntMinus100) { }
+            }
+        }
+    }
+}
+
+page 97773 "LT GFI On ConfirmationDialog"
+{
+    PageType = ConfirmationDialog;
+    SourceTable = "LT GFI Cue Source Row";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            cuegroup(Cues)
+            {
+                field(Int999; Rec.Int999) { }
+                field(Int1000; Rec.Int1000) { }
+                field(IntMinus100; Rec.IntMinus100) { }
+            }
+        }
+    }
+}
+
+page 97774 "LT GFI On NoPageType"
+{
+    SourceTable = "LT GFI Cue Source Row";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            cuegroup(Cues)
+            {
+                field(Int999; Rec.Int999) { }
+                field(Int1000; Rec.Int1000) { }
+                field(IntMinus100; Rec.IntMinus100) { }
+            }
+        }
+    }
+}
+
+page 97775 "LT GFI In Document"
+{
+    PageType = Document;
+    SourceTable = "LT GFI Cue Source Row";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            part(CardLines; "LT GFI Cue Source Part") { }
+            part(ListLines; "LT GFI Cue Source Lines") { }
+        }
+    }
+}
+
+page 97776 "LT GFI In List"
+{
+    PageType = List;
+    SourceTable = "LT GFI Cue Source Row";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(RowNo; Rec."No.") { }
+            }
+        }
+        area(FactBoxes)
+        {
+            part(CardLines; "LT GFI Cue Source Part") { }
+            part(ListLines; "LT GFI Cue Source Lines") { }
+        }
+    }
+}
+
+page 97777 "LT GFI In ListPlus"
+{
+    PageType = ListPlus;
+    SourceTable = "LT GFI Cue Source Row";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            part(CardLines; "LT GFI Cue Source Part") { }
+            part(ListLines; "LT GFI Cue Source Lines") { }
+        }
+    }
+}
+
+page 97778 "LT GFI In Worksheet"
+{
+    PageType = Worksheet;
+    SourceTable = "LT GFI Cue Source Row";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            part(CardLines; "LT GFI Cue Source Part") { }
+            part(ListLines; "LT GFI Cue Source Lines") { }
+        }
+    }
+}
+
+page 97779 "LT GFI In NavigatePage"
+{
+    PageType = NavigatePage;
+    SourceTable = "LT GFI Cue Source Row";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            part(CardLines; "LT GFI Cue Source Part") { }
+            part(ListLines; "LT GFI Cue Source Lines") { }
+        }
+    }
+}
+
 // A Text, an Enum and an Integer field a page extension adds to the cuegroup of the Card.
 
 pageextension 97796 "LT GFI Cue Source Ext" extends "LT GFI Cue Source"
@@ -1289,6 +1521,25 @@ codeunit 97809 "LT GFI Other Kinds Tests"
         Expect('repeater', 'error TestFieldNotFound: The field with ID = 814239389 is not found on the page.');
     end;
 
+    // Ids that find nothing: no control, an area, an action, an extension field by the id of the page, and a control of the host or of a part.
+    [Test]
+    procedure List_OtherIdsThroughGetField()
+    var
+        Pg: TestPage "LT GFI Kind List";
+    begin
+        Initialize();
+        Pg.OpenView();
+        Note('missing', ReadList(Pg, 690987317));
+        Note('content', ReadList(Pg, 999227597));
+        Note('action', ReadList(Pg, 1159009967));
+        Note('extbase', ReadList(Pg, 875082432));
+        Pg.Close();
+        Expect('missing', 'error TestFieldNotFound: The field with ID = 690987317 is not found on the page.');
+        Expect('content', 'error TestFieldNotFound: The field with ID = 999227597 is not found on the page.');
+        Expect('action', 'error TestFieldNotFound: The field with ID = 1159009967 is not found on the page.');
+        Expect('extbase', 'error TestFieldNotFound: The field with ID = 875082432 is not found on the page.');
+    end;
+
     // A field a page extension adds without an ApplicationArea, by the extension's id: BC 27 finds it, BC 28 does not.
     [TryFunction]
     local procedure TryDocument(var Pg: TestPage "LT GFI Kind Doc"; Id: Integer; var Shown: Text)
@@ -1381,6 +1632,27 @@ codeunit 97809 "LT GFI Other Kinds Tests"
         Expect('part', '');
     end;
 
+    // Ids that find nothing: no control, an area, an action, an extension field by the id of the page, and a control of the host or of a part.
+    [Test]
+    procedure Document_OtherIdsThroughGetField()
+    var
+        Pg: TestPage "LT GFI Kind Doc";
+    begin
+        Initialize();
+        Pg.OpenView();
+        Note('missing', ReadDocument(Pg, 1617886884));
+        Note('content', ReadDocument(Pg, 1580946306));
+        Note('action', ReadDocument(Pg, 1844464970));
+        Note('extbase', ReadDocument(Pg, 1015870137));
+        Note('onhost', ReadDocument(Pg, 1518765365));
+        Pg.Close();
+        Expect('missing', 'error TestFieldNotFound: The field with ID = 1617886884 is not found on the page.');
+        Expect('content', 'error TestFieldNotFound: The field with ID = 1580946306 is not found on the page.');
+        Expect('action', 'error TestFieldNotFound: The field with ID = 1844464970 is not found on the page.');
+        Expect('extbase', 'error TestFieldNotFound: The field with ID = 1015870137 is not found on the page.');
+        Expect('onhost', 'error TestFieldNotFound: The field with ID = 1518765365 is not found on the page.');
+    end;
+
     // A field a page extension adds without an ApplicationArea, by the extension's id: BC 27 finds it, BC 28 does not.
     [TryFunction]
     local procedure TryCardPart(var Pg: TestPage "LT GFI Kind Card Part"; Id: Integer; var Shown: Text)
@@ -1469,6 +1741,25 @@ codeunit 97809 "LT GFI Other Kinds Tests"
         Expect('hidden', 'error TestFieldNotFound: The field with ID = 25968796 is not found on the page.');
         Expect('group', 'error TestFieldNotFound: The field with ID = 665169797 is not found on the page.');
         Expect('inner', 'error TestFieldNotFound: The field with ID = 1590624237 is not found on the page.');
+    end;
+
+    // Ids that find nothing: no control, an area, an action, an extension field by the id of the page, and a control of the host or of a part.
+    [Test]
+    procedure CardPart_OtherIdsThroughGetField()
+    var
+        Pg: TestPage "LT GFI Kind Card Part";
+    begin
+        Initialize();
+        Pg.OpenView();
+        Note('missing', ReadCardPart(Pg, 1484731774));
+        Note('content', ReadCardPart(Pg, 920690156));
+        Note('action', ReadCardPart(Pg, 317781080));
+        Note('extbase', ReadCardPart(Pg, 559794215));
+        Pg.Close();
+        Expect('missing', 'error TestFieldNotFound: The field with ID = 1484731774 is not found on the page.');
+        Expect('content', 'error TestFieldNotFound: The field with ID = 920690156 is not found on the page.');
+        Expect('action', 'error TestFieldNotFound: The field with ID = 317781080 is not found on the page.');
+        Expect('extbase', 'error TestFieldNotFound: The field with ID = 559794215 is not found on the page.');
     end;
 
     // A field a page extension adds without an ApplicationArea, by the extension's id: BC 27 finds it, BC 28 does not.
@@ -1561,6 +1852,25 @@ codeunit 97809 "LT GFI Other Kinds Tests"
         Expect('group', 'error TestFieldNotFound: The field with ID = 180225809 is not found on the page.');
         Expect('inner', 'error TestFieldNotFound: The field with ID = 148735559 is not found on the page.');
         Expect('repeater', 'error TestFieldNotFound: The field with ID = 2135269392 is not found on the page.');
+    end;
+
+    // Ids that find nothing: no control, an area, an action, an extension field by the id of the page, and a control of the host or of a part.
+    [Test]
+    procedure ListPart_OtherIdsThroughGetField()
+    var
+        Pg: TestPage "LT GFI Kind List Part";
+    begin
+        Initialize();
+        Pg.OpenView();
+        Note('missing', ReadListPart(Pg, 457585034));
+        Note('content', ReadListPart(Pg, 1536843336));
+        Note('action', ReadListPart(Pg, 1945463876));
+        Note('extbase', ReadListPart(Pg, 1272606253));
+        Pg.Close();
+        Expect('missing', 'error TestFieldNotFound: The field with ID = 457585034 is not found on the page.');
+        Expect('content', 'error TestFieldNotFound: The field with ID = 1536843336 is not found on the page.');
+        Expect('action', 'error TestFieldNotFound: The field with ID = 1945463876 is not found on the page.');
+        Expect('extbase', 'error TestFieldNotFound: The field with ID = 1272606253 is not found on the page.');
     end;
 
     // A field a page extension adds without an ApplicationArea, by the extension's id: BC 27 finds it, BC 28 does not.
@@ -1665,6 +1975,27 @@ codeunit 97809 "LT GFI Other Kinds Tests"
         Expect('incues', '0');
     end;
 
+    // Ids that find nothing: no control, an area, an action, an extension field by the id of the page, and a control of the host or of a part.
+    [Test]
+    procedure ListPartOfCard_OtherIdsThroughGetField()
+    var
+        Pg: TestPage "LT GFI Kind Host";
+    begin
+        Initialize();
+        Pg.OpenView();
+        Note('missing', ReadListPartOfCard(Pg, 457585034));
+        Note('content', ReadListPartOfCard(Pg, 1536843336));
+        Note('action', ReadListPartOfCard(Pg, 1945463876));
+        Note('extbase', ReadListPartOfCard(Pg, 1272606253));
+        Note('onpart', ReadListPartOfCard(Pg, 1847369477));
+        Pg.Close();
+        Expect('missing', 'error TestFieldNotFound: The field with ID = 457585034 is not found on the page.');
+        Expect('content', 'error TestFieldNotFound: The field with ID = 1536843336 is not found on the page.');
+        Expect('action', 'error TestFieldNotFound: The field with ID = 1945463876 is not found on the page.');
+        Expect('extbase', 'error TestFieldNotFound: The field with ID = 1272606253 is not found on the page.');
+        Expect('onpart', 'error TestFieldNotFound: The field with ID = 1847369477 is not found on the page.');
+    end;
+
     // A field a page extension adds without an ApplicationArea, by the extension's id: BC 27 finds it, BC 28 does not.
     [TryFunction]
     local procedure TryListPartOfDocument(var Pg: TestPage "LT GFI Kind Doc"; Id: Integer; var Shown: Text)
@@ -1765,6 +2096,27 @@ codeunit 97809 "LT GFI Other Kinds Tests"
         Note('incues', ReadListPartOfDocument(Pg, 121750890));
         Pg.Close();
         Expect('incues', '0');
+    end;
+
+    // Ids that find nothing: no control, an area, an action, an extension field by the id of the page, and a control of the host or of a part.
+    [Test]
+    procedure ListPartOfDocument_OtherIdsThroughGetField()
+    var
+        Pg: TestPage "LT GFI Kind Doc";
+    begin
+        Initialize();
+        Pg.OpenView();
+        Note('missing', ReadListPartOfDocument(Pg, 457585034));
+        Note('content', ReadListPartOfDocument(Pg, 1536843336));
+        Note('action', ReadListPartOfDocument(Pg, 1945463876));
+        Note('extbase', ReadListPartOfDocument(Pg, 1272606253));
+        Note('onpart', ReadListPartOfDocument(Pg, 1598446625));
+        Pg.Close();
+        Expect('missing', 'error TestFieldNotFound: The field with ID = 457585034 is not found on the page.');
+        Expect('content', 'error TestFieldNotFound: The field with ID = 1536843336 is not found on the page.');
+        Expect('action', 'error TestFieldNotFound: The field with ID = 1945463876 is not found on the page.');
+        Expect('extbase', 'error TestFieldNotFound: The field with ID = 1272606253 is not found on the page.');
+        Expect('onpart', 'error TestFieldNotFound: The field with ID = 1598446625 is not found on the page.');
     end;
 
     // A field a page extension adds without an ApplicationArea, by the extension's id: BC 27 finds it, BC 28 does not.
@@ -2947,6 +3299,247 @@ codeunit 97809 "LT GFI Other Kinds Tests"
         Expect('IntMinus100', '999+');
         Expect('IntMinus999', '999+');
         Expect('IntMinus1000', '999+');
+    end;
+
+    // An Integer in a cuegroup in the other places, by its name.
+    [Test]
+    procedure CueInteger_OnListPlus()
+    var
+        Pg: TestPage "LT GFI On ListPlus";
+    begin
+        Initialize();
+        Pg.OpenView();
+        Note('Int999', Pg.Int999.Value());
+        Note('Int1000', Pg.Int1000.Value());
+        Note('IntMinus100', Pg.IntMinus100.Value());
+        Pg.Close();
+        Expect('Int999', '999');
+        Expect('Int1000', '999+');
+        Expect('IntMinus100', '999+');
+    end;
+
+    [Test]
+    procedure CueInteger_OnNavigatePage()
+    var
+        Pg: TestPage "LT GFI On NavigatePage";
+    begin
+        Initialize();
+        Pg.OpenView();
+        Note('Int999', Pg.Int999.Value());
+        Note('Int1000', Pg.Int1000.Value());
+        Note('IntMinus100', Pg.IntMinus100.Value());
+        Pg.Close();
+        Expect('Int999', '999');
+        Expect('Int1000', '999+');
+        Expect('IntMinus100', '999+');
+    end;
+
+    [Test]
+    procedure CueInteger_OnStandardDialog()
+    var
+        Pg: TestPage "LT GFI On StandardDialog";
+    begin
+        Initialize();
+        Pg.OpenView();
+        Note('Int999', Pg.Int999.Value());
+        Note('Int1000', Pg.Int1000.Value());
+        Note('IntMinus100', Pg.IntMinus100.Value());
+        Pg.Close();
+        Expect('Int999', '999');
+        Expect('Int1000', '999+');
+        Expect('IntMinus100', '999+');
+    end;
+
+    [Test]
+    procedure CueInteger_OnConfirmationDialog()
+    var
+        Pg: TestPage "LT GFI On ConfirmationDialog";
+    begin
+        Initialize();
+        Pg.OpenView();
+        Note('Int999', Pg.Int999.Value());
+        Note('Int1000', Pg.Int1000.Value());
+        Note('IntMinus100', Pg.IntMinus100.Value());
+        Pg.Close();
+        Expect('Int999', '999');
+        Expect('Int1000', '999+');
+        Expect('IntMinus100', '999+');
+    end;
+
+    [Test]
+    procedure CueInteger_OnNoPageType()
+    var
+        Pg: TestPage "LT GFI On NoPageType";
+    begin
+        Initialize();
+        Pg.OpenView();
+        Note('Int999', Pg.Int999.Value());
+        Note('Int1000', Pg.Int1000.Value());
+        Note('IntMinus100', Pg.IntMinus100.Value());
+        Pg.Close();
+        Expect('Int999', '999');
+        Expect('Int1000', '999+');
+        Expect('IntMinus100', '999+');
+    end;
+
+    [Test]
+    procedure CueInteger_InCardPartOfDocument()
+    var
+        Pg: TestPage "LT GFI In Document";
+    begin
+        Initialize();
+        Pg.OpenView();
+        Note('Int999', Pg.CardLines.Int999.Value());
+        Note('Int1000', Pg.CardLines.Int1000.Value());
+        Note('IntMinus100', Pg.CardLines.IntMinus100.Value());
+        Pg.Close();
+        Expect('Int999', '999');
+        Expect('Int1000', '999+');
+        Expect('IntMinus100', '999+');
+    end;
+
+    [Test]
+    procedure CueInteger_InListPartOfDocument()
+    var
+        Pg: TestPage "LT GFI In Document";
+    begin
+        Initialize();
+        Pg.OpenView();
+        Note('Int999', Pg.ListLines.Int999.Value());
+        Note('Int1000', Pg.ListLines.Int1000.Value());
+        Note('IntMinus100', Pg.ListLines.IntMinus100.Value());
+        Pg.Close();
+        Expect('Int999', '999');
+        Expect('Int1000', '999+');
+        Expect('IntMinus100', '999+');
+    end;
+
+    [Test]
+    procedure CueInteger_InCardPartOfList()
+    var
+        Pg: TestPage "LT GFI In List";
+    begin
+        Initialize();
+        Pg.OpenView();
+        Note('Int999', Pg.CardLines.Int999.Value());
+        Note('Int1000', Pg.CardLines.Int1000.Value());
+        Note('IntMinus100', Pg.CardLines.IntMinus100.Value());
+        Pg.Close();
+        Expect('Int999', '999');
+        Expect('Int1000', '999+');
+        Expect('IntMinus100', '999+');
+    end;
+
+    [Test]
+    procedure CueInteger_InListPartOfList()
+    var
+        Pg: TestPage "LT GFI In List";
+    begin
+        Initialize();
+        Pg.OpenView();
+        Note('Int999', Pg.ListLines.Int999.Value());
+        Note('Int1000', Pg.ListLines.Int1000.Value());
+        Note('IntMinus100', Pg.ListLines.IntMinus100.Value());
+        Pg.Close();
+        Expect('Int999', '999');
+        Expect('Int1000', '999+');
+        Expect('IntMinus100', '999+');
+    end;
+
+    [Test]
+    procedure CueInteger_InCardPartOfListPlus()
+    var
+        Pg: TestPage "LT GFI In ListPlus";
+    begin
+        Initialize();
+        Pg.OpenView();
+        Note('Int999', Pg.CardLines.Int999.Value());
+        Note('Int1000', Pg.CardLines.Int1000.Value());
+        Note('IntMinus100', Pg.CardLines.IntMinus100.Value());
+        Pg.Close();
+        Expect('Int999', '999');
+        Expect('Int1000', '999+');
+        Expect('IntMinus100', '999+');
+    end;
+
+    [Test]
+    procedure CueInteger_InListPartOfListPlus()
+    var
+        Pg: TestPage "LT GFI In ListPlus";
+    begin
+        Initialize();
+        Pg.OpenView();
+        Note('Int999', Pg.ListLines.Int999.Value());
+        Note('Int1000', Pg.ListLines.Int1000.Value());
+        Note('IntMinus100', Pg.ListLines.IntMinus100.Value());
+        Pg.Close();
+        Expect('Int999', '999');
+        Expect('Int1000', '999+');
+        Expect('IntMinus100', '999+');
+    end;
+
+    [Test]
+    procedure CueInteger_InCardPartOfWorksheet()
+    var
+        Pg: TestPage "LT GFI In Worksheet";
+    begin
+        Initialize();
+        Pg.OpenView();
+        Note('Int999', Pg.CardLines.Int999.Value());
+        Note('Int1000', Pg.CardLines.Int1000.Value());
+        Note('IntMinus100', Pg.CardLines.IntMinus100.Value());
+        Pg.Close();
+        Expect('Int999', '999');
+        Expect('Int1000', '999+');
+        Expect('IntMinus100', '999+');
+    end;
+
+    [Test]
+    procedure CueInteger_InListPartOfWorksheet()
+    var
+        Pg: TestPage "LT GFI In Worksheet";
+    begin
+        Initialize();
+        Pg.OpenView();
+        Note('Int999', Pg.ListLines.Int999.Value());
+        Note('Int1000', Pg.ListLines.Int1000.Value());
+        Note('IntMinus100', Pg.ListLines.IntMinus100.Value());
+        Pg.Close();
+        Expect('Int999', '999');
+        Expect('Int1000', '999+');
+        Expect('IntMinus100', '999+');
+    end;
+
+    [Test]
+    procedure CueInteger_InCardPartOfNavigatePage()
+    var
+        Pg: TestPage "LT GFI In NavigatePage";
+    begin
+        Initialize();
+        Pg.OpenView();
+        Note('Int999', Pg.CardLines.Int999.Value());
+        Note('Int1000', Pg.CardLines.Int1000.Value());
+        Note('IntMinus100', Pg.CardLines.IntMinus100.Value());
+        Pg.Close();
+        Expect('Int999', '999');
+        Expect('Int1000', '999+');
+        Expect('IntMinus100', '999+');
+    end;
+
+    [Test]
+    procedure CueInteger_InListPartOfNavigatePage()
+    var
+        Pg: TestPage "LT GFI In NavigatePage";
+    begin
+        Initialize();
+        Pg.OpenView();
+        Note('Int999', Pg.ListLines.Int999.Value());
+        Note('Int1000', Pg.ListLines.Int1000.Value());
+        Note('IntMinus100', Pg.ListLines.IntMinus100.Value());
+        Pg.Close();
+        Expect('Int999', '999');
+        Expect('Int1000', '999+');
+        Expect('IntMinus100', '999+');
     end;
 
 }
