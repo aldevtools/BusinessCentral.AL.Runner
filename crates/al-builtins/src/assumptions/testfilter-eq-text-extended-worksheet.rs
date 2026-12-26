@@ -4,7 +4,7 @@ TestfilterEqTextExtendedWorksheet => {
     tests: "No Microsoft test run on BC for this shape here. The 39 cells of corpus PR 2822 ran on a local BC of the 28 series, minor 5; the 40 cells of corpus PR 2870 on the 27, 28 and 29 series; the cells of corpus PR 2919 as standalone apps on a local BC of the 28 series, minor 5.",
     probe: "Corpus PR 2822 (open), tests/al-language/testpage/filters/ExtendedWorksheetFilterTests.al: hosts Plain, CtlExt, TabExt, TabTrig, Both and PartExt (TrigExt is refused). Corpus PR 2870 (open), tests/al-language/testpage/filters/ExtendedWorksheetCodeFilterTests.al: hosts VisExt, SubEvent, PartOpen and All (SubRow is refused). Corpus PR 2919 (open), tests/al-language/testpage/filters/ExtendedWorksheetStayFilterTests.al: IncludeSender events with a subscriber (Sender*) and a FactBox without a read trigger whose extension has OnOpenPage (Quiet_*); ExtendedWorksheetEventSiteTests.al: where the page raises its event (Open*, Act*, Val*, ProcVal*, ExtVal* and New_*; Row_* and Curr_* are refused). FactBox triggers: corpus PR 2669 (merged, not in the pin yet), tests/al-language/testpage/filters/WorksheetFactBoxAfterFilterTests.al.",
     awaiting: Awaiting {
-        issues: &[8230],
+        issues: &[8230, 11901],
         cases: &[r#"corpus-pr2822:"XA HXF Tests""#, r#"corpus-pr2870:"XA HXG Tests""#, r#"corpus-pr2919:"XA HXH Tests""#, r#"corpus-pr2919:"XA HXS Tests""#, r#"corpus-pr2669:"WGP Tests""#],
         since: "2026-12-25",
     },
