@@ -1509,7 +1509,7 @@ impl Session {
         match method {
             RecordOp::CalcFields => {
                 self.calc_fields_asked(rec, &positions, asked)?;
-                rec.borrow_mut().load.code_calc.extend_from_slice(&positions);
+                rec.borrow_mut().load.note_code_calc(&positions);
                 crate::partial::note_buffer_write(&mut rec.borrow_mut());
             }
             RecordOp::CalcSums => {

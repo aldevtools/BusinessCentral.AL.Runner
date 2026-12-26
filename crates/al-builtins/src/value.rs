@@ -1764,6 +1764,15 @@ pub struct LoadState {
 }
 
 impl LoadState {
+    /// Adds the fields of a `CalcFields` call to `code_calc`, each once.
+    pub fn note_code_calc(&mut self, positions: &[usize]) {
+        for p in positions {
+            if !self.code_calc.contains(p) {
+                self.code_calc.push(*p);
+            }
+        }
+    }
+
     /// A field of the buffer was read: an omitted one is loaded on demand
     /// (corpus:"Test Record Partial Load"/PartialLoad_ReadOmittedField_JitLoadsRealValue, corpus:"Test Record Partial Load"/PartialLoad_CurrentKeyFields_AreForceLoaded).
     pub fn touch(&mut self, pos: usize) {
