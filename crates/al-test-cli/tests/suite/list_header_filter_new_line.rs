@@ -366,6 +366,188 @@ page 50104 "HF Trigger Rows"
         Answer: Text;
 }
 
+codeunit 50101 "HF Trace"
+{
+    SingleInstance = true;
+
+    var
+        Log: Text;
+
+    procedure Add(Step: Text)
+    begin
+        Log += Step;
+    end;
+
+    procedure Take() Taken: Text
+    begin
+        Taken := Log;
+        Log := '';
+    end;
+}
+
+page 50105 "HF Own Triggers"
+{
+    PageType = List;
+    SourceTable = "HF Row";
+    DelayedInsert = true;
+
+    layout
+    {
+        area(Content)
+        {
+            field(BatchCtl; BatchFilter)
+            {
+                trigger OnValidate()
+                begin
+                    Rec.SetRange(Batch, BatchFilter);
+                    CurrPage.Update(false);
+                end;
+            }
+            repeater(Lines) { field(NoCtl; Rec."No.") { } }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Rec.SetRange(Batch, BatchFilter);
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Trace.Add('R');
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    begin
+        Trace.Add('C');
+    end;
+
+    trigger OnNewRecord(BelowxRec: Boolean)
+    begin
+        Trace.Add('W');
+    end;
+
+    var
+        Trace: Codeunit "HF Trace";
+        BatchFilter: Integer;
+}
+
+page 50106 "HF Subscribed"
+{
+    PageType = List;
+    SourceTable = "HF Row";
+    DelayedInsert = true;
+
+    layout
+    {
+        area(Content)
+        {
+            field(BatchCtl; BatchFilter)
+            {
+                trigger OnValidate()
+                begin
+                    Rec.SetRange(Batch, BatchFilter);
+                    CurrPage.Update(false);
+                end;
+            }
+            repeater(Lines) { field(NoCtl; Rec."No.") { } }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Rec.SetRange(Batch, BatchFilter);
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Trace.Add('R');
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    begin
+        Trace.Add('C');
+    end;
+
+    trigger OnNewRecord(BelowxRec: Boolean)
+    begin
+        Trace.Add('W');
+    end;
+
+    var
+        Trace: Codeunit "HF Trace";
+        BatchFilter: Integer;
+}
+
+page 50107 "HF Extended"
+{
+    PageType = List;
+    SourceTable = "HF Row";
+    DelayedInsert = true;
+
+    layout
+    {
+        area(Content)
+        {
+            field(BatchCtl; BatchFilter)
+            {
+                trigger OnValidate()
+                begin
+                    Rec.SetRange(Batch, BatchFilter);
+                    CurrPage.Update(false);
+                end;
+            }
+            repeater(Lines) { field(NoCtl; Rec."No.") { } }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Rec.SetRange(Batch, BatchFilter);
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Trace.Add('R');
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    begin
+        Trace.Add('C');
+    end;
+
+    trigger OnNewRecord(BelowxRec: Boolean)
+    begin
+        Trace.Add('W');
+    end;
+
+    var
+        Trace: Codeunit "HF Trace";
+        BatchFilter: Integer;
+}
+
+pageextension 50107 "HF Extended Ext" extends "HF Extended"
+{
+    trigger OnAfterGetRecord()
+    begin
+        MoreTrace.Add('x');
+    end;
+
+    var
+        MoreTrace: Codeunit "HF Trace";
+}
+
+codeunit 50102 "HF Subscriber"
+{
+    [EventSubscriber(ObjectType::Page, Page::"HF Subscribed", 'OnAfterGetCurrRecordEvent', '', false, false)]
+    local procedure OnCurr(var Rec: Record "HF Row")
+    var
+        Trace: Codeunit "HF Trace";
+    begin
+        Trace.Add('s');
+    end;
+}
+
 codeunit 50100 "HF Tests"
 {
     Subtype = Test;
@@ -738,6 +920,49 @@ codeunit 50100 "HF Tests"
         P.DirtyCtl.SetValue(7);
         Same('No', P.AnswerCtl.Value());
     end;
+
+    // The refresh alone, nothing after it: the page's own three triggers, then a subscriber or a page extension next to them.
+    [Test]
+    procedure RefreshOfOwnTriggers()
+    var
+        P: TestPage "HF Own Triggers";
+        Trace: Codeunit "HF Trace";
+    begin
+        Rows();
+        P.OpenEdit();
+        Trace.Take();
+        P.BatchCtl.SetValue(3);
+        Same('RRRRCWC', Trace.Take());
+        P.Close();
+    end;
+
+    [Test]
+    procedure RefreshWithASubscriber()
+    var
+        P: TestPage "HF Subscribed";
+        Trace: Codeunit "HF Trace";
+    begin
+        Rows();
+        P.OpenEdit();
+        Trace.Take();
+        P.BatchCtl.SetValue(3);
+        Same('RRRRCsWCs', Trace.Take());
+        P.Close();
+    end;
+
+    [Test]
+    procedure RefreshWithAnExtensionBody()
+    var
+        P: TestPage "HF Extended";
+        Trace: Codeunit "HF Trace";
+    begin
+        Rows();
+        P.OpenEdit();
+        Trace.Take();
+        P.BatchCtl.SetValue(3);
+        Same('RxRxRxRxCWC', Trace.Take());
+        P.Close();
+    end;
 }
 "#;
 
@@ -822,6 +1047,20 @@ fn page_code_after_a_step_off_the_line_sees_rec_as_the_row_it_read() {
             ("FilterWithoutUpdateThenCodeLoadsFields", PASS, false),
             ("FilterWithoutUpdateThenCodeAsksIsDirty", PASS, false),
             ("CodeOnTheLineAsksIsDirty", PASS, true),
+        ],
+    );
+}
+
+/// The pinned pages run their own bodies only. A subscriber or an extension body next to a trigger the page declares itself
+/// sees the refresh, so it takes the id although the set of trigger names is the pinned one.
+#[test]
+fn a_foreign_body_on_a_row_trigger_the_page_declares_takes_the_id() {
+    check(
+        &run(SRC, "HF Tests"),
+        &[
+            ("RefreshOfOwnTriggers", PASS, false),
+            ("RefreshWithASubscriber", PASS, true),
+            ("RefreshWithAnExtensionBody", PASS, true),
         ],
     );
 }

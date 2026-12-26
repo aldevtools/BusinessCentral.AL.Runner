@@ -543,8 +543,9 @@ impl Session {
         // without rows on a line that held none reads as it did before this refresh on a page without row triggers, with
         // OnAfterGetRecord alone, with both read triggers or with all three (the `_NoRow*` tests of
         // tests/neighbors/list-new-line-refresh give the same text on both binaries), so it takes no id there either.
-        // Its pages declare their triggers themselves: a trigger of a page extension or a subscriber takes the id.
-        let own_set = own == [curr, get, new];
+        // On its pages only the page's own bodies run: a body of a page extension or a subscriber takes the id, also next to
+        // a trigger the page declares itself.
+        let own_set = own == [curr, get, new] && !self.others_run_row_triggers(st);
         let pinned_set = own_set
             && matches!(
                 (curr, get, new),
@@ -578,6 +579,23 @@ impl Session {
         self.declares_or_ext_declares(st, name) || self.engine().events.is_subscribed(object, &format!("{name}event"))
     }
 
+    /// Whether a page extension has a body for a row trigger of the page, or a subscriber listens to one's event.
+    fn others_run_row_triggers(&self, st: &St) -> bool {
+        let engine = self.engine();
+        let object = st.borrow().object as usize;
+        let extended = page_of(&engine, st)
+            .ext_triggers
+            .iter()
+            .any(|(n, ..)| ROW_TRIGGERS.contains(&n.as_str()));
+        extended || Self::row_triggers_subscribed(&engine, object)
+    }
+
+    fn row_triggers_subscribed(engine: &crate::Engine, object: usize) -> bool {
+        ROW_TRIGGERS
+            .iter()
+            .any(|t| engine.events.is_subscribed(object, &format!("{t}event")))
+    }
+
     /// A refresh no pin shows takes the id, except where nothing saw a difference yet: the page did not refuse before these
     /// rules, no row trigger has a statement, and nothing subscribes to one. The next call that sees the line takes it then.
     fn id_or_owed(&self, st: &St, line: &mut FilterLine) {
@@ -589,9 +607,7 @@ impl Session {
         };
         let unseen = !line.main_refused()
             && self.page_code(st, &ROW_TRIGGERS).iter().all(empty)
-            && !ROW_TRIGGERS
-                .iter()
-                .any(|t| engine.events.is_subscribed(object, &format!("{t}event")));
+            && !Self::row_triggers_subscribed(&engine, object);
         if unseen {
             line.owes_id = line.below_rows();
         } else {
