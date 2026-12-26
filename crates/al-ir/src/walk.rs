@@ -728,6 +728,8 @@ fn walk_field<V: RefVisitor>(f: &mut Field, v: &mut V) {
         relation_arms,
         relation_meta,
         relation_runtime,
+        relation_mixed,
+        relation_by_text,
         relation_texts: _,
         relation_set_by: _,
         flow_filter: _,
@@ -758,7 +760,12 @@ fn walk_field<V: RefVisitor>(f: &mut Field, v: &mut V) {
     if let Some(p) = auto_format_expression {
         pair(v, p);
     }
-    for a in relation_arms.iter_mut().chain(relation_runtime.iter_mut()) {
+    for a in relation_arms
+        .iter_mut()
+        .chain(relation_runtime.iter_mut())
+        .chain(relation_mixed.iter_mut())
+        .chain(relation_by_text.iter_mut())
+    {
         let RelationArm {
             conditions,
             table,
@@ -857,6 +864,7 @@ fn walk_page<V: RefVisitor>(p: &mut Page, v: &mut V) {
         big_integer_expressions: _,
         restricted_refusals: _,
         dropped_parts: _,
+        user_controls: _,
     } = p;
     // The page each part shows, before the walk renumbers it (a `Provider` link reads the row of
     // another part).

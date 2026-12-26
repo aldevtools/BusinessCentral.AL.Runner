@@ -273,6 +273,272 @@ codeunit 69972 "XRN Kept"
         asserterror XmlDocument.ReadFrom(InS, Doc);
     end;
 
+    [Test]
+    procedure Element_Options()
+    var
+        Doc: XmlDocument;
+        Options: XmlReadOptions;
+        Source: Text;
+    begin
+        Source := '<a' + Ch(1) + '/>';
+        asserterror XmlDocument.ReadFrom(Source, Options, Doc);
+    end;
+
+    [Test]
+    procedure Element_Stream()
+    var
+        Doc: XmlDocument;
+        InS: InStream;
+        Source: Text;
+    begin
+        Source := '<a' + Ch(1) + '/>';
+        Stream(Source, InS, TextEncoding::UTF8);
+        asserterror XmlDocument.ReadFrom(InS, Doc);
+    end;
+
+    [Test]
+    procedure Element_StreamOptions()
+    var
+        Doc: XmlDocument;
+        Options: XmlReadOptions;
+        InS: InStream;
+        Source: Text;
+    begin
+        Source := '<a' + Ch(1) + '/>';
+        Stream(Source, InS, TextEncoding::UTF8);
+        asserterror XmlDocument.ReadFrom(InS, Options, Doc);
+    end;
+
+    [Test]
+    procedure Element_Stream_Used()
+    var
+        Doc: XmlDocument;
+        InS: InStream;
+        Source: Text;
+    begin
+        Source := '<a' + Ch(1) + '/>';
+        Stream(Source, InS, TextEncoding::UTF8);
+        ClearLastError();
+        if XmlDocument.ReadFrom(InS, Doc) then
+            Error('read');
+        if GetLastErrorText() <> '' then
+            Error('text: %1', GetLastErrorText());
+    end;
+
+    [Test]
+    procedure Attribute_Used()
+    var
+        Doc: XmlDocument;
+        Source: Text;
+    begin
+        Source := '<a b' + Ch(1) + '="1"/>';
+        ClearLastError();
+        if XmlDocument.ReadFrom(Source, Doc) then
+            Error('read');
+        if GetLastErrorText() <> '' then
+            Error('text: %1', GetLastErrorText());
+    end;
+
+    [Test]
+    procedure Attribute_Options()
+    var
+        Doc: XmlDocument;
+        Options: XmlReadOptions;
+        Source: Text;
+    begin
+        Source := '<a b' + Ch(1) + '="1"/>';
+        asserterror XmlDocument.ReadFrom(Source, Options, Doc);
+    end;
+
+    [Test]
+    procedure Attribute_Stream()
+    var
+        Doc: XmlDocument;
+        InS: InStream;
+        Source: Text;
+    begin
+        Source := '<a b' + Ch(1) + '="1"/>';
+        Stream(Source, InS, TextEncoding::UTF8);
+        asserterror XmlDocument.ReadFrom(InS, Doc);
+    end;
+
+    [Test]
+    procedure Attribute_StreamOptions()
+    var
+        Doc: XmlDocument;
+        Options: XmlReadOptions;
+        InS: InStream;
+        Source: Text;
+    begin
+        Source := '<a b' + Ch(1) + '="1"/>';
+        Stream(Source, InS, TextEncoding::UTF8);
+        asserterror XmlDocument.ReadFrom(InS, Options, Doc);
+    end;
+
+    [Test]
+    procedure Element_UFFFE_Used()
+    var
+        Doc: XmlDocument;
+        Source: Text;
+    begin
+        Source := '<a' + Ch(65534) + '/>';
+        ClearLastError();
+        if XmlDocument.ReadFrom(Source, Doc) then
+            Error('read');
+        if GetLastErrorText() <> '' then
+            Error('text: %1', GetLastErrorText());
+    end;
+
+    [Test]
+    procedure Value_Comment_Character2()
+    var
+        Doc: XmlDocument;
+        Source: Text;
+    begin
+        Source := '<a><!--x' + Ch(2) + 'y--></a>';
+        asserterror XmlDocument.ReadFrom(Source, Doc);
+    end;
+
+    [Test]
+    procedure Value_Comment_Character31()
+    var
+        Doc: XmlDocument;
+        Source: Text;
+    begin
+        Source := '<a><!--x' + Ch(31) + 'y--></a>';
+        asserterror XmlDocument.ReadFrom(Source, Doc);
+    end;
+
+    [Test]
+    procedure Value_Comment_Character65535()
+    var
+        Doc: XmlDocument;
+        Source: Text;
+    begin
+        Source := '<a><!--x' + Ch(65535) + 'y--></a>';
+        asserterror XmlDocument.ReadFrom(Source, Doc);
+    end;
+
+    [Test]
+    procedure Value_CData_Character2()
+    var
+        Doc: XmlDocument;
+        Source: Text;
+    begin
+        Source := '<a><![CDATA[x' + Ch(2) + 'y]]></a>';
+        asserterror XmlDocument.ReadFrom(Source, Doc);
+    end;
+
+    [Test]
+    procedure Value_CData_Character31()
+    var
+        Doc: XmlDocument;
+        Source: Text;
+    begin
+        Source := '<a><![CDATA[x' + Ch(31) + 'y]]></a>';
+        asserterror XmlDocument.ReadFrom(Source, Doc);
+    end;
+
+    [Test]
+    procedure Value_CData_Character65535()
+    var
+        Doc: XmlDocument;
+        Source: Text;
+    begin
+        Source := '<a><![CDATA[x' + Ch(65535) + 'y]]></a>';
+        asserterror XmlDocument.ReadFrom(Source, Doc);
+    end;
+
+    [Test]
+    procedure Value_ProcessingInstruction_Character2()
+    var
+        Doc: XmlDocument;
+        Source: Text;
+    begin
+        Source := '<a><?t x' + Ch(2) + 'y?></a>';
+        asserterror XmlDocument.ReadFrom(Source, Doc);
+    end;
+
+    [Test]
+    procedure Value_ProcessingInstruction_Character31()
+    var
+        Doc: XmlDocument;
+        Source: Text;
+    begin
+        Source := '<a><?t x' + Ch(31) + 'y?></a>';
+        asserterror XmlDocument.ReadFrom(Source, Doc);
+    end;
+
+    [Test]
+    procedure Value_ProcessingInstruction_Character65535()
+    var
+        Doc: XmlDocument;
+        Source: Text;
+    begin
+        Source := '<a><?t x' + Ch(65535) + 'y?></a>';
+        asserterror XmlDocument.ReadFrom(Source, Doc);
+    end;
+
+    [Test]
+    procedure Value_BeforeRoot_Character2()
+    var
+        Doc: XmlDocument;
+        Source: Text;
+    begin
+        Source := '' + Ch(2) + '<a/>';
+        asserterror XmlDocument.ReadFrom(Source, Doc);
+    end;
+
+    [Test]
+    procedure Value_BeforeRoot_Character11()
+    var
+        Doc: XmlDocument;
+        Source: Text;
+    begin
+        Source := '' + Ch(11) + '<a/>';
+        asserterror XmlDocument.ReadFrom(Source, Doc);
+    end;
+
+    [Test]
+    procedure Value_BeforeRoot_Character65534()
+    var
+        Doc: XmlDocument;
+        Source: Text;
+    begin
+        Source := '' + Ch(65534) + '<a/>';
+        asserterror XmlDocument.ReadFrom(Source, Doc);
+    end;
+
+    [Test]
+    procedure Value_AfterRoot_Character2()
+    var
+        Doc: XmlDocument;
+        Source: Text;
+    begin
+        Source := '<a/>' + Ch(2) + '';
+        asserterror XmlDocument.ReadFrom(Source, Doc);
+    end;
+
+    [Test]
+    procedure Value_AfterRoot_Character11()
+    var
+        Doc: XmlDocument;
+        Source: Text;
+    begin
+        Source := '<a/>' + Ch(11) + '';
+        asserterror XmlDocument.ReadFrom(Source, Doc);
+    end;
+
+    [Test]
+    procedure Value_AfterRoot_Character65534()
+    var
+        Doc: XmlDocument;
+        Source: Text;
+    begin
+        Source := '<a/>' + Ch(65534) + '';
+        asserterror XmlDocument.ReadFrom(Source, Doc);
+    end;
+
     var
         Store: Record "XRN Store";
 }

@@ -1,5 +1,6 @@
 //! The row window, navigation, `GoToKey`, `Find`, modal answers. Entry points: `populate_window`,
 //! `page_move`, `page_go_to_key`.
+use super::gotokey_find::MissWalk;
 use super::part_held_row::RowsPassed;
 use super::walk_parts::WalkParts;
 use super::*;
@@ -611,8 +612,11 @@ impl Session {
             return self.read_rows_up_from_the_landed_last_row(st, keys, start);
         }
         // Back on the row the cursor is on. A page that serves its rows from triggers steps back
-        // through them: the row is not necessarily in the table.
-        if self.declares(st, "onnextrecord") || self.declares(st, "onfindrecord") {
+        // through them: the row is not necessarily in the table. After a landing with OnFindRecord(`-`) the window starts at the
+        // first row of the view and no OnNextRecord(-1) is asked (corpus PR 2713 "EFK Tests" `Landing_*`: `F-;N1>1;N1>1;N1>0;`).
+        // Only the calls are left out: where the view ended is still noted.
+        let from_start = st.borrow().landed_from_view_start;
+        if find_page {
             let no_row_triggers = !self.declares(st, "onaftergetrecord") && !self.declares(st, "onaftergetcurrrecord");
             if no_row_triggers
                 && view_ended_at_open
@@ -676,12 +680,14 @@ impl Session {
                 if let Some(first) = keys.first() {
                     rec.borrow_mut().fields = first.stored.clone().into();
                 }
-                self.nav_next(st, -1)?;
+                if !from_start {
+                    self.nav_next(st, -1)?;
+                }
                 if ascending_find_list_ended {
                     st.borrow_mut().window.read_to_end = true;
                 }
             } else {
-                for _ in 0..walked {
+                for _ in 0..if from_start { 0 } else { walked } {
                     if !self.nav_next(st, -1)? {
                         return unsupported("OnNextRecord did not step back over the rows it served");
                     }
@@ -911,7 +917,9 @@ impl Session {
     /// it answers 0, asks OnFindRecord(`=`) for the top row and reads it again (testpage/PnF06FindListMoves.al:318
     /// FindList_Descending_25Rows `desc25_first` = `R21;N(-1);R22;...;R25;N(-1);F(=);R25;C`). When there is no row above, the top
     /// row is read once more before `=` (:404 PW_FindList_Descending_21Rows `desc21_first` = `R21;N(-1);R21;F(=);R21;C`). A second
-    /// full block is refused.
+    /// full block is refused. A part that read a full load upward from its row (`RowBlock::above_unread`) does the same, over
+    /// every row above (corpus-pr2705:"LT PRV Part Reads Cells Tests"/H2_LfT_25RowsHidden_L_V_F, H2_LfT_21RowsHidden_L_V_F); without OnFindRecord the top
+    /// row with none above is read once less (H2_LfP_21RowsHidden_L_V_F `R1;R1;C1`).
     fn first_above_the_window(&mut self, st: &St) -> Result<Option<bool>, Signal> {
         let before = self.xrec_before_move(st);
         let rec = self.page_rec(st);
@@ -928,13 +936,13 @@ impl Session {
                 stored,
                 shown: rec.borrow().fields.to_vec(),
             });
-            if is_a_load(new_rows.len()) {
+            if is_a_load(new_rows.len()) && st.borrow().host.is_none() {
                 return unsupported(
                     "First on a descending list with a second full block of rows above the window (not pinned)",
                 );
             }
         }
-        if new_rows.is_empty() {
+        if new_rows.is_empty() && self.declares(st, "onfindrecord") {
             self.populate_current(st)?;
         }
         new_rows.reverse();
@@ -943,6 +951,7 @@ impl Session {
             new_rows.append(&mut s.window.take());
             s.window.set_rows(new_rows);
             s.window.whole = true;
+            s.window.from_start = true;
         }
         self.nav_find(st, "=")?;
         self.populate_current(st)?;
@@ -1237,7 +1246,7 @@ impl Session {
 
     /// Moves the cursor; the Boolean the move methods return.
     pub(super) fn page_move(&mut self, st: &St, how: PageMethod) -> Result<Value, Signal> {
-        let result_used = self.ret_used;
+        let result_used = self.pages.result_used;
         if !(how == PageMethod::Next || how == PageMethod::Previous && st.borrow().cursor == Cursor::NewLine) {
             st.borrow_mut().refreshed_after_gone_move = false;
         }
@@ -1282,7 +1291,7 @@ impl Session {
         if let Some(answer) = self.end_move_without_read(st, how)? {
             return Ok(Value::Boolean(answer));
         }
-        let answer_used = self.ret_used;
+        let answer_used = self.pages.result_used;
         // A list row whose OnValidate refused an entry: Next() raises nothing, runs no OnModify and stores nothing of the row
         // (testpage/PwCloseRevalidate.al:270 PW_List_RefusedOnValidate_ThenNext_ThenClose). Where the cursor lands
         // and what Next() answers are not pinned, and neither are the other moves.
@@ -1531,10 +1540,13 @@ impl Session {
             || st.borrow().cursor != Cursor::Row
             || st.borrow().draft
             || st.borrow().stale
-            || !st.borrow().window.from_start
+            || !(st.borrow().window.from_start || self.moves_in_rows_read_up(st, how)?)
             || st.borrow().window.is_empty()
         {
             return Ok(None);
+        }
+        if how == PageMethod::First && st.borrow().window.above_unread {
+            return self.first_above_the_window(st);
         }
         let by_last = std::mem::take(&mut st.borrow_mut().window.by_last);
         let grows = self.grows_one_block(st)?;
@@ -1972,6 +1984,8 @@ impl Session {
                 }
                 found
             }
+            // Returns here: the cursor the step set stays.
+            PageMethod::Next if let Some(moved) = self.next_after_blank_insert(st)? => return Ok(moved),
             PageMethod::Next => match cursor {
                 Cursor::Row => {
                     if self.nav_next(st, 1)? {
@@ -2046,7 +2060,8 @@ impl Session {
         if !self.has_source(st) {
             return unsupported("GoToKey on a page without a source table");
         }
-        let result_used = self.ret_used;
+        let result_used = self.pages.result_used;
+        let from = self.miss_from(st);
         // A TestPart raises when the key has the wrong number of fields, and when the key is
         // missing and the result is not used (corpus:"Test TestPart":
         // TestPart_GoToKey_ErrorsWhenTheKeyFieldCountIsWrong, _ErrorsForAMissingKeyWhenTheReturnIsDiscarded).
@@ -2064,7 +2079,7 @@ impl Session {
             }
         }
         if self.provider_keeps_no_row(st, PageMethod::GoToKey)? {
-            return self.go_to_key_miss(st, result_used);
+            return self.go_to_key_miss(st, &from, None, result_used);
         }
         if self.marked_view_go_to_shown(st, key)? {
             return Ok(Value::Boolean(true));
@@ -2082,7 +2097,7 @@ impl Session {
                 && matches!(key.get(n), Some(Value::Text(t)) if *t != t.to_uppercase())
         });
         if lowercase_code {
-            return self.go_to_key_miss(st, result_used);
+            return self.go_to_key_miss(st, &from, None, result_used);
         }
         let want: Result<Vec<Value>, Signal> = table.keys[0]
             .iter()
@@ -2096,7 +2111,7 @@ impl Session {
         // `wrong-type`: GoToKey(1) over a Code key raises the row error).
         let want = match want {
             Ok(w) => w,
-            Err(Signal::Error(_)) => return self.go_to_key_miss(st, result_used),
+            Err(Signal::Error(_)) => return self.go_to_key_miss(st, &from, None, result_used),
             Err(e) => return Err(e),
         };
         if let Some(found) = self.go_to_key_off_untouched_new_line(st, off_new_line, &want)? {
@@ -2296,81 +2311,19 @@ impl Session {
             }
         }
         if !found {
-            self.refuse_statement_miss_off_list(st, result_used)?;
             // A miss reads on to the end of the view and then the last two rows once more
             // (corpus:"Probe Page Window"/List_Window_AfterGoToKeyOutsideTheRowsRead, key 100).
             if block.is_some() && !st.borrow().window.eof {
                 let r = self.reread_last_rows(st);
                 self.torn_down_on_error(st, r)?;
             }
-            // A card goes back to the row it started from by reading the rows from the first one again (corpus:"W1 Nav Tests":
-            // GoToKey_Card_WhichRowsAreRead `goto_99_miss`).
-            if !self.is_list(st) && st.borrow().host.is_none() && before_cursor == Cursor::Row && !before_draft {
-                let origin = table.primary_key(&before_fields);
-                let mut at = self.nav_find(st, "-")?;
-                while at {
-                    st.borrow_mut().cursor = Cursor::Row;
-                    let r = self.arrive(st);
-                    self.torn_down_on_error(st, r)?;
-                    if Self::same_key(&self.row_key(&rec)?, &origin) {
-                        break;
-                    }
-                    at = self.nav_next(st, 1)?;
-                }
-            }
-            rec.borrow_mut().fields = before_fields.into();
-            let mut s = st.borrow_mut();
-            s.cursor = before_cursor;
-            s.draft = before_draft;
-            drop(s);
-            return self.go_to_key_miss(st, result_used);
+            let walk = MissWalk {
+                want: &want,
+                before: (before_fields, before_cursor, before_draft),
+            };
+            return self.go_to_key_miss(st, &from, Some(walk), result_used);
         }
         Ok(Value::Boolean(found))
-    }
-
-    /// `FindFirstField` / `FindNextField` / `FindPreviousField`: walks the rows of the view from the
-    /// first row, the row after the current one, or the row before it, and stops on the first row
-    /// whose control shows `value`. The Variant is type-sensitive: a Text never matches an Integer
-    /// field (corpus:"Test Page Advanced"/Page_FindPreviousField_StringValue_DoesNotMatchIntegerField Page_FindPreviousField_StringValue_*). A miss
-    /// leaves the cursor where it was (docs/probes-needed.md).
-    pub(super) fn page_find_field(&mut self, st: &St, how: PageMethod, args: &mut [Value]) -> Result<Value, Signal> {
-        if !self.has_source(st) {
-            return unsupported(format!("{how} on a page without a source table"));
-        }
-        let Some(Value::TestControl(c)) = args.first() else {
-            return unsupported(format!("{how} without a control"));
-        };
-        let ControlTarget::Control(idx) = control_of(c).target else {
-            return unsupported(format!("{how} on a built-in control"));
-        };
-        let wanted = args.get(1).cloned().unwrap_or(Value::Null);
-        let result_used = self.ret_used;
-        let origin = self.row_key(&self.page_rec(st))?;
-        let (first_step, step) = match how {
-            PageMethod::FindFirstField => (PageMethod::First, PageMethod::Next),
-            PageMethod::FindNextField => (PageMethod::Next, PageMethod::Next),
-            _ => (PageMethod::Previous, PageMethod::Previous),
-        };
-        let mut at = self.page_move(st, first_step)?;
-        // A search that had no row to look at (FindPreviousField on the first row) raises nothing (misc/lt-probes-needed-3/
-        // corpus:"LT PnC TestPage Validation"/FindField_MissWithUnusedResult `previous`).
-        let searched = matches!(at, Value::Boolean(true));
-        while matches!(at, Value::Boolean(true)) {
-            let here = self.control_value(st, idx)?;
-            if Self::variant_matches(&here, &wanted) {
-                return Ok(Value::Boolean(true));
-            }
-            at = self.page_move(st, step)?;
-        }
-        let mut key = origin;
-        self.page_go_to_key(st, &mut key)?;
-        // A Find...Field whose result is not used raises when no row carries the value
-        // (corpus:"Test Page Platform Src Tests"/MissingValueRaisesRowDoesNotExist, the whole message; pages/controls/W2FindFieldAssign.al:
-        // FindNextField_MissWithResultUnused and FindPreviousField_MissWithResultUnused, BC 27.5 and 29.0).
-        if !result_used && searched {
-            return Err(error_code("The row does not exist on the TestPage.", "TestRowNotFound"));
-        }
-        Ok(Value::Boolean(false))
     }
 
     pub(super) fn variant_matches(here: &Value, wanted: &Value) -> bool {

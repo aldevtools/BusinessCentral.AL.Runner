@@ -228,10 +228,12 @@ mod closed_on_no_row;
 mod document_handler_error;
 mod filter;
 mod filter_enum;
+mod filter_enum_text;
 mod filter_eq_text;
 mod filter_link_numbers;
 mod filter_option_ne;
 mod filter_reading;
+mod find_field;
 mod first_last_stays;
 mod first_stay_cells;
 mod hand_on_cells;
@@ -481,7 +483,11 @@ impl Session {
                     page_of(&engine, &p).controls[control].kind == ir::ControlKind::Part
                 };
                 if is_part {
-                    return self.part_page(&p, control, runtime).map(|part| page_value(&part));
+                    let part = self.part_page(&p, control, runtime)?;
+                    if runtime {
+                        part.borrow_mut().part_reached_by_code = true;
+                    }
+                    return Ok(page_value(&part));
                 }
                 Ok(test_control(p, ControlTarget::Control(control)))
             }

@@ -56,22 +56,22 @@ fn element_tree(h: &Handle, inherit: bool) -> Result<Elem, String> {
         });
         // `xmlns:p="uri"` is kept as an attribute of that name; any other prefixed attribute is not carried over.
         if p == "xmlns" {
-            out.attrs.push((format!("xmlns:{l}"), v));
+            out.attrs.push((format!("xmlns:{l}"), v.into()));
             continue;
         }
         if p.is_empty() && l == "xmlns" {
-            out.attrs.push((l, v));
+            out.attrs.push((l, v.into()));
             continue;
         }
         // A prefixed attribute keeps its prefix in the name: the import refuses or reports it (al-vm xmlports/import_xml.rs).
         if !p.is_empty() {
-            out.attrs.push((format!("{p}:{l}"), v));
+            out.attrs.push((format!("{p}:{l}"), v.into()));
             continue;
         }
         if !n.is_empty() {
             return Err("namespace declarations in an XmlPort document".into());
         }
-        out.attrs.push((l, v));
+        out.attrs.push((l, v.into()));
     }
     for c in children_of(h) {
         enum K {
@@ -81,8 +81,8 @@ fn element_tree(h: &Handle, inherit: bool) -> Result<Elem, String> {
         }
         match with(&c, |d| match d {
             XData::Element { .. } => K::Element,
-            XData::Text(t) => K::Text(t.clone(), false),
-            XData::CData(t) => K::Text(t.clone(), true),
+            XData::Text(t) => K::Text(t.to_string(), false),
+            XData::CData(t) => K::Text(t.to_string(), true),
             _ => K::Skip,
         }) {
             K::Element => out.children.push(Node::Elem(element_tree(&c, inherit)?)),
@@ -106,7 +106,7 @@ pub(crate) fn read_tree(
     prefixed_root: Option<(&str, &str)>,
 ) -> Result<crate::xmlport::Elem, crate::xmlport::ReadFailure> {
     use crate::xmlport::ReadFailure;
-    let doc = match parse_document_detail(text, false, false) {
+    let doc = match parse_document_detail(text, false, RawChars::Unmeasured) {
         Ok(Ok(d)) => d,
         Ok(Err(f)) => return Err(ReadFailure::Malformed(f.map(|f| f.message))),
         Err(Signal::Unsupported(why)) => return Err(ReadFailure::Unsupported(why.into_reason())),
@@ -168,7 +168,7 @@ fn measured_document(root: &Handle, decls: &[(String, String)]) -> bool {
                         with(a, |d| match d {
                             XData::Attribute {
                                 prefix, local, value, ..
-                            } => Some((prefix.clone(), local.clone(), value.clone())),
+                            } => Some((prefix.clone(), local.clone(), value.to_string())),
                             _ => None,
                         })
                     })
@@ -207,7 +207,7 @@ fn measured_document(root: &Handle, decls: &[(String, String)]) -> bool {
 /// Whether the document `text` is one an import into a port whose `Namespaces` are `decls` and no element uses is measured for
 /// (`measured_document`). A document that does not parse is left to the reader.
 pub(crate) fn unused_prefix_document_measured(text: &str, decls: &[(String, String)]) -> bool {
-    let Ok(Ok(doc)) = parse_document_detail(text, false, false) else {
+    let Ok(Ok(doc)) = parse_document_detail(text, false, RawChars::Unmeasured) else {
         return true;
     };
     children_of(&doc)
@@ -278,13 +278,13 @@ pub(crate) fn read_tree_in(
                         .into(),
                 );
             }
-            out.attrs.push((l, v));
+            out.attrs.push((l, v.into()));
         }
         for c in children_of(h) {
             match with(&c, |d| match d {
                 XData::Element { .. } => None,
-                XData::Text(t) => Some(Some((t.clone(), false))),
-                XData::CData(t) => Some(Some((t.clone(), true))),
+                XData::Text(t) => Some(Some((t.to_string(), false))),
+                XData::CData(t) => Some(Some((t.to_string(), true))),
                 _ => Some(None),
             }) {
                 None => out.children.push(Node::Elem(convert(&c, want, &[])?)),
@@ -298,7 +298,7 @@ pub(crate) fn read_tree_in(
         out.self_closed = closed_in_start_tag(h);
         Ok(out)
     }
-    let doc = match parse_document_detail(text, false, false) {
+    let doc = match parse_document_detail(text, false, RawChars::Unmeasured) {
         Ok(Ok(d)) => d,
         Ok(Err(f)) => return Ok(Err(f.map(|f| f.message))),
         Err(Signal::Unsupported(why)) => return Err(why.into_reason()),

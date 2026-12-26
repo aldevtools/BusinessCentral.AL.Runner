@@ -832,25 +832,6 @@ codeunit 79819 "NB SL Same Value"
     end;
 }
 
-codeunit 79820 "NB SL View Write Blank"
-{
-    Subtype = Test;
-
-    [Test]
-    procedure Run()
-    var
-        Host: TestPage "NB SL Host";
-    begin
-        Host.OpenView();
-        Host.Build.Invoke();
-        Host.Lines.Filter.SetFilter("Component No.", 'SADDLE');
-        Host.Lines.First();
-        Host.Lines.Next();
-        Host.Lines.ComponentNo.SetValue('BELL');
-        Host.Close();
-    end;
-}
-
 codeunit 79803 "NB SL Assert Equals"
 {
     Subtype = Test;
@@ -1148,17 +1129,6 @@ fn a_second_filter_on_the_rows_already_held_is_refused() {
     let outcomes = al_testkit::outcomes_and_marks_in(&app, "NB SL Same Value");
     assert!(
         matches!(outcomes.as_slice(), [(_, Outcome::NotRun(why), _)] if why.starts_with("First() on a part whose view")),
-        "{outcomes:?}"
-    );
-}
-
-/// BC shows the typed row under the filter (corpus PR 2776).
-#[test]
-fn a_write_on_the_blank_line_of_a_view_host_is_refused() {
-    let app = format!("{ASSERT}{OBJECTS}{TESTS}{FILTER_AT_OPEN}");
-    let outcomes = al_testkit::outcomes_and_marks_in(&app, "NB SL View Write Blank");
-    assert!(
-        matches!(outcomes.as_slice(), [(_, Outcome::NotRun(why), _)] if why.contains("on a part of a page without a source table")),
         "{outcomes:?}"
     );
 }
