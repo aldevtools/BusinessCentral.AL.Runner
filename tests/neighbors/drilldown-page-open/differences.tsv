@@ -160,3 +160,10 @@ DS Tests::Rows1_DfltN	ASSUMED drill-down-page-rows-and-mode (corpus PR 2925)
 DS Tests::Rows1_DfltW	ASSUMED drill-down-page-rows-and-mode (corpus PR 2925)
 DS Tests::Rows1_Pg	PINNED corpus:"LT P113 Lookups Page"/P113_LK_DrilldownNonModal
 DS Tests::Rows1_Ws	PINNED corpus:"LT P113 Lookups Page"/P113_LK_DrilldownNonModal
+CP Tests::AutoHidden	ASSUMED drill-down-page-rows-and-mode (corpus PR 2925)
+CP Tests::CurrHidden	ASSUMED drill-down-page-rows-and-mode (corpus PR 2925)
+CP Tests::ExtHidden	ASSUMED drill-down-page-rows-and-mode (corpus PR 2925)
+CP Tests::NoneHidden	ASSUMED drill-down-page-rows-and-mode (corpus PR 2925)
+CP Tests::RecHidden	ASSUMED drill-down-page-rows-and-mode (corpus PR 2925)
+CP Tests::SkipHidden	ASSUMED drill-down-page-rows-and-mode (corpus PR 2925)
+CP Tests::UnitHidden	ASSUMED drill-down-page-rows-and-mode (corpus PR 2925)
