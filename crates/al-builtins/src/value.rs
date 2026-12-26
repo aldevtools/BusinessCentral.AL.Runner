@@ -1798,6 +1798,9 @@ pub struct LoadState {
     /// What AL code did to the fields since the last `Clear`; `Init` keeps it. Read only by
     /// `AreFieldsLoaded` (al-vm `partial.rs`).
     pub write_mark: crate::load_write_mark::WriteMark,
+    /// The FlowFields AL code calculated into a page's Rec: `CalcFields`, and `SetAutoCalcFields` as of the page's last row
+    /// load. Read only by the drill-down (al-vm `pages/drill_down.rs`).
+    pub code_calc: Vec<usize>,
 }
 
 impl LoadState {

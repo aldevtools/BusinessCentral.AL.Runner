@@ -215,8 +215,9 @@ impl Session {
         let mut filters = self.calc_filters(&host, calc, &mut Vec::new())?;
         // A condition on a FlowField of the host takes what the host's Rec holds. A visible control of that field has
         // calculated it, which `calc_filters` answers. Without any control it holds what page code calculated, else blank.
-        // Where every control of it is hidden BC holds blank, while this runtime has calculated it (cells `Fl_OnFlowField`,
-        // `OnG`, `OnL`, `OnO`, `OnK`, `OnH`, `OnM`, `OnN`).
+        // Where every control of it is hidden BC holds blank unless code calculated it, while this runtime has calculated it
+        // either way, so `code_calc` tells them apart (cells `Fl_OnFlowField`, `OnG`, `OnL`, `OnO`, `OnK`, `OnH`, `OnM`,
+        // `OnN`, `RecHidden`, `CurrHidden`, `AutoHidden`, `ExtHidden`).
         for c in &calc.conds {
             let ir::CalcValue::Field(q) = c.value else { continue };
             if fields(table)[q].stored || fields(table)[q].flow_filter {
@@ -224,8 +225,10 @@ impl Session {
             }
             let held = match self.drill_field_shown(st, q)? {
                 Some(true) => continue,
-                Some(false) => self.fresh_record(table as u32, false).fields[q].clone(),
-                None => host.borrow().fields[q].clone(),
+                Some(false) if !host.borrow().load.code_calc.contains(&q) => {
+                    self.fresh_record(table as u32, false).fields[q].clone()
+                }
+                _ => host.borrow().fields[q].clone(),
             };
             let held = ops::convert(held, &fields(calc.table)[c.field].ty)?;
             for filter in filters.iter_mut().filter(|f| f.field == c.field) {
