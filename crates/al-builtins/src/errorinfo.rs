@@ -566,7 +566,7 @@ fn internal_text_measured(s: &ErrorInfoState) -> bool {
     // Verbosity::Error and DataClassification::CustomerContent are a fresh ErrorInfo's (`fresh`).
     let one_enum_member = match (s.data_classification, s.verbosity) {
         (0, 1) => return others_fresh,
-        // ToBeClassified to SystemMetadata; AnonymousData (7) was not measured.
+        // ToBeClassified to SystemMetadata; AL cannot name another member.
         (1..=6, 1) => true,
         // Critical, Warning, Normal, Verbose.
         (0, 0 | 2..=4) => true,

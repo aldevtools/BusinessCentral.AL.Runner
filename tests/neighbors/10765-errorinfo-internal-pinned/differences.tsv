@@ -1,0 +1,63 @@
+# key	entry
+# A flagged pass on main that is a clean pass here: the corpus test of the same shape, which goes through this path.
+EIN Tests::Fresh_Collected	PINNED corpus:"LT EIP Internal Props"/NoProperty_Fresh_EveryPath
+EIN Tests::Fresh_EndOfScope	PINNED corpus:"LT EIP Internal Props"/NoProperty_Fresh_EveryPath
+EIN Tests::Fresh_Object	PINNED corpus:"LT EIP Last Error Object"/NoProperty_Fresh_LastErrorObject
+EIN Tests::Fresh_Raise	PINNED corpus:"LT EIP Internal Props"/NoProperty_Fresh_EveryPath
+EIN Tests::Fresh_RaisedAgain	PINNED corpus:"LT EIP Internal Props"/NoProperty_Fresh_EveryPath
+EIN Tests::Fresh_Try	PINNED corpus:"LT EIP Internal Props"/NoProperty_Fresh_EveryPath
+EIN Tests::MessageAndDetail_Collected	PINNED corpus:"LT EIP Internal Props"/NoProperty_DetailedMessage_EveryPath
+EIN Tests::MessageAndDetail_EndOfScope	PINNED corpus:"LT EIP Internal Props"/NoProperty_DetailedMessage_EveryPath
+EIN Tests::MessageAndDetail_Object	PINNED corpus:"LT EIP Last Error Object"/NoProperty_DetailedMessage_LastErrorObject
+EIN Tests::MessageAndDetail_Raise	PINNED corpus:"LT EIP Internal Props"/NoProperty_DetailedMessage_EveryPath
+EIN Tests::MessageAndDetail_RaisedAgain	PINNED corpus:"LT EIP Internal Props"/NoProperty_DetailedMessage_EveryPath
+EIN Tests::MessageAndDetail_Try	PINNED corpus:"LT EIP Internal Props"/NoProperty_DetailedMessage_EveryPath
+EIN Tests::NoMessage_Collected	PINNED corpus:"LT EIP Internal Props"/NoProperty_NoMessage_EveryPath
+EIN Tests::NoMessage_EndOfScope	PINNED corpus:"LT EIP Internal Props"/NoProperty_NoMessage_EveryPath
+EIN Tests::NoMessage_Object	PINNED corpus:"LT EIP Last Error Object"/NoProperty_NoMessage_LastErrorObject
+EIN Tests::NoMessage_Raise	PINNED corpus:"LT EIP Internal Props"/NoProperty_NoMessage_EveryPath
+EIN Tests::NoMessage_RaisedAgain	PINNED corpus:"LT EIP Internal Props"/NoProperty_NoMessage_EveryPath
+EIN Tests::NoMessage_Try	PINNED corpus:"LT EIP Internal Props"/NoProperty_NoMessage_EveryPath
+EIN Tests::SystemMetadata_Collected	PINNED corpus:"LT EIP Internal Props"/DataClassification_SystemMetadata_EveryPath
+EIN Tests::SystemMetadata_EndOfScope	PINNED corpus:"LT EIP Internal Props"/DataClassification_SystemMetadata_EveryPath
+EIN Tests::SystemMetadata_Object	PINNED corpus:"LT EIP Last Error Object"/DataClassification_SystemMetadata_LastErrorObject
+EIN Tests::SystemMetadata_Raise	PINNED corpus:"LT EIP Internal Props"/DataClassification_SystemMetadata_EveryPath
+EIN Tests::SystemMetadata_RaisedAgain	PINNED corpus:"LT EIP Internal Props"/DataClassification_SystemMetadata_EveryPath
+EIN Tests::SystemMetadata_Try	PINNED corpus:"LT EIP Internal Props"/DataClassification_SystemMetadata_EveryPath
+EIN Tests::VerbosityWarning_Collected	PINNED corpus:"LT EIP Internal Props"/Verbosity_Warning_EveryPath
+EIN Tests::VerbosityWarning_EndOfScope	PINNED corpus:"LT EIP Internal Props"/Verbosity_Warning_EveryPath
+EIN Tests::VerbosityWarning_Object	PINNED corpus:"LT EIP Last Error Object"/Verbosity_Warning_LastErrorObject
+EIN Tests::VerbosityWarning_Raise	PINNED corpus:"LT EIP Internal Props"/Verbosity_Warning_EveryPath
+EIN Tests::VerbosityWarning_RaisedAgain	PINNED corpus:"LT EIP Internal Props"/Verbosity_Warning_EveryPath
+EIN Tests::VerbosityWarning_Try	PINNED corpus:"LT EIP Internal Props"/Verbosity_Warning_EveryPath
+# Shapes and paths no pinned test covers, now under the narrow entry. The four `*_Object` of an open-valued property or of SystemMetadata
+# with a DetailedMessage fail on main: its GetLastErrorObject has a backslash before the id, BC a line break.
+EIN Tests::DetailOnly_Collected	ASSUMED errorinfo-internal-other-shapes (corpus PR @PR@)
+EIN Tests::DetailOnly_EndOfScope	ASSUMED errorinfo-internal-other-shapes (corpus PR @PR@)
+EIN Tests::DetailOnly_Object	ASSUMED errorinfo-internal-other-shapes (corpus PR @PR@)
+EIN Tests::DetailOnly_Raise	ASSUMED errorinfo-internal-other-shapes (corpus PR @PR@)
+EIN Tests::DetailOnly_RaisedAgain	ASSUMED errorinfo-internal-other-shapes (corpus PR @PR@)
+EIN Tests::DetailOnly_TestField	ASSUMED errorinfo-internal-other-shapes,testfield-errorinfo-collected-recordid (corpus PR @PR@)
+EIN Tests::DetailOnly_Try	ASSUMED errorinfo-internal-other-shapes (corpus PR @PR@)
+EIN Tests::Dimensions_Object	ASSUMED errorinfo-internal-other-shapes (corpus PR @PR@)
+EIN Tests::Dimensions_Raise	ASSUMED errorinfo-internal-other-shapes (corpus PR @PR@)
+EIN Tests::Dimensions_RaisedAgain	ASSUMED errorinfo-internal-other-shapes (corpus PR @PR@)
+EIN Tests::Dimensions_Try	ASSUMED errorinfo-internal-other-shapes (corpus PR @PR@)
+EIN Tests::Fresh_TestField	ASSUMED testfield-errorinfo-collected-recordid (the entry of TestField with an ErrorInfo; the Message itself is pinned)
+EIN Tests::MessageAndDetail_TestField	ASSUMED testfield-errorinfo-collected-recordid (the entry of TestField with an ErrorInfo; the Message itself is pinned)
+EIN Tests::NoMessage_TestField	ASSUMED testfield-errorinfo-collected-recordid (the entry of TestField with an ErrorInfo; the Message itself is pinned)
+EIN Tests::SystemMetadata_Detail_Object	ASSUMED errorinfo-internal-other-shapes (corpus PR @PR@)
+EIN Tests::SystemMetadata_Detail_Raise	ASSUMED errorinfo-internal-other-shapes (corpus PR @PR@)
+EIN Tests::SystemMetadata_Detail_RaisedAgain	ASSUMED errorinfo-internal-other-shapes (corpus PR @PR@)
+EIN Tests::SystemMetadata_Detail_Try	ASSUMED errorinfo-internal-other-shapes (corpus PR @PR@)
+EIN Tests::SystemMetadata_TestField	ASSUMED testfield-errorinfo-collected-recordid (the entry of TestField with an ErrorInfo; the Message itself is pinned)
+EIN Tests::TableId_Object	ASSUMED errorinfo-internal-other-shapes (corpus PR @PR@)
+EIN Tests::TableId_Raise	ASSUMED errorinfo-internal-other-shapes (corpus PR @PR@)
+EIN Tests::TableId_RaisedAgain	ASSUMED errorinfo-internal-other-shapes (corpus PR @PR@)
+EIN Tests::TableId_Try	ASSUMED errorinfo-internal-other-shapes (corpus PR @PR@)
+EIN Tests::Title_NoMessage_RaisedAgain	ASSUMED errorinfo-internal-other-shapes (corpus PR @PR@)
+EIN Tests::Title_Object	ASSUMED errorinfo-internal-other-shapes (corpus PR @PR@)
+EIN Tests::Title_Raise	ASSUMED errorinfo-internal-other-shapes (corpus PR @PR@)
+EIN Tests::Title_RaisedAgain	ASSUMED errorinfo-internal-other-shapes (corpus PR @PR@)
+EIN Tests::Title_Try	ASSUMED errorinfo-internal-other-shapes (corpus PR @PR@)
+EIN Tests::VerbosityWarning_TestField	ASSUMED testfield-errorinfo-collected-recordid (the entry of TestField with an ErrorInfo; the Message itself is pinned)
