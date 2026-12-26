@@ -530,7 +530,9 @@ impl Session {
         let object = st.borrow().object as usize;
         let control = &page_of(&engine, st).controls[i];
         let own = ["__sourceset", "onvalidate"].into_iter();
-        let own = own.filter_map(|t| control.trigger(t)).map(|r| (control.owner.unwrap_or(object), r));
+        let own = own
+            .filter_map(|t| control.trigger(t))
+            .map(|r| (control.owner.unwrap_or(object), r));
         let ext = control.ext_triggers.iter();
         let ext = ext.filter(|(n, ..)| n == "onbeforevalidate" || n == "onaftervalidate");
         self.code_reads_row(st, own.chain(ext.map(|(_, e, r)| (*e, *r))).collect())
