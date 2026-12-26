@@ -3,7 +3,8 @@
 //! The arms stand in order, the table's own first and then each extension's, and the first one whose condition holds
 //! decides, an arm without a condition always (corpus:"Test TableExt Field Relation", the PYD_ModifyTableRelation_ cells).
 //! Only Validate is measured, so the arms go to `ir::Field::relation_mixed` and no other reader of a relation gets them.
-//! Entry point: `mixed_relation_arms`.
+//! A rename gets the arms of each text apart (`ir::Field::relation_by_text`): it only asks which rows an arm could reach.
+//! Entry points: `mixed_relation_arms`, `relation_arms_by_text`.
 use super::*;
 
 /// What one `TableRelation` text ends in.
@@ -62,6 +63,23 @@ impl Lowerer<'_> {
             return Vec::new();
         }
         parts.into_iter().flatten().collect()
+    }
+
+    /// The arms of every text of field `f` of table `oi` that is readable alone, when several set its relation.
+    pub(super) fn relation_arms_by_text(&self, oi: usize, f: &crate::members::FieldInfo) -> Vec<ir::RelationArm> {
+        let texts: Vec<_> = f.relation_texts().collect();
+        if texts.len() < 2 {
+            return Vec::new();
+        }
+        let arms_of = |&(text, scope): &(&str, Option<usize>)| {
+            let arms = self.relation_arms_of(oi, false, text, scope);
+            if arms.is_empty() {
+                self.relation_arms_of(oi, true, text, scope)
+            } else {
+                arms
+            }
+        };
+        texts.iter().flat_map(arms_of).collect()
     }
 
     /// A Code field with a value, declared by the table itself with a relation of its own, which extensions of the table's

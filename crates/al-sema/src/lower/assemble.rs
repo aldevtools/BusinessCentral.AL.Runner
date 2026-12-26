@@ -1530,6 +1530,7 @@ fn derive_relations(
             f.relation_arms = relations.arms;
             f.relation_runtime = relations.runtime;
             f.relation_mixed = relations.mixed;
+            f.relation_by_text = relations.by_text;
             f.relation_meta = relations.meta;
             f.relation_texts = texts;
             f.relation_set_by = set_by;
@@ -1660,6 +1661,7 @@ fn split_tables(
                 f.relation_arms.clear();
                 f.relation_runtime.clear();
                 f.relation_mixed.clear();
+                f.relation_by_text.clear();
                 f.relation_meta.clear();
             }
             for (is_before, list) in [

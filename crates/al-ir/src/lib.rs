@@ -2007,6 +2007,10 @@ pub struct Field {
     /// `relation_runtime` empty). Only a Validate that AL code calls reads them.
     #[serde(default)]
     pub relation_mixed: Vec<RelationArm>,
+    /// The arms of every text in `relation_texts` that can be read alone, for a relation that no reader applies as a whole
+    /// (`relation_arms` and `relation_runtime` empty). Only a rename reads them, to tell which rows it cannot leave alone.
+    #[serde(default)]
+    pub relation_by_text: Vec<RelationArm>,
     /// The `TableRelation` texts of a field a tableextension's `modify(..)` extended: the base's first, then each
     /// extension's. Empty when the field has at most one. The Field platform table and a rename read them.
     #[serde(default)]

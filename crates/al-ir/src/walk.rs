@@ -729,6 +729,7 @@ fn walk_field<V: RefVisitor>(f: &mut Field, v: &mut V) {
         relation_meta,
         relation_runtime,
         relation_mixed,
+        relation_by_text,
         relation_texts: _,
         relation_set_by: _,
         flow_filter: _,
@@ -763,6 +764,7 @@ fn walk_field<V: RefVisitor>(f: &mut Field, v: &mut V) {
         .iter_mut()
         .chain(relation_runtime.iter_mut())
         .chain(relation_mixed.iter_mut())
+        .chain(relation_by_text.iter_mut())
     {
         let RelationArm {
             conditions,

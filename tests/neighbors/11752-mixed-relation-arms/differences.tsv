@@ -17,5 +17,12 @@ MRA Served::ElseIfPlain_X	PINNED corpus:"Test TableExt Field Relation"/PYD_Modif
 MRA Served::ElseIfPlain_Y	PINNED corpus:"Test TableExt Field Relation"/PYD_ModifyTableRelation_BaseConditional_ExtUnconditional_XY
 MRA Served::ElseIfPlain_Z	PINNED corpus:"Test TableExt Field Relation"/PYD_ModifyTableRelation_BaseConditional_ExtUnconditional_Z
 MRA Served::CondPlain_Blank	PINNED corpus:"LT SC Enum Const Relation"/Validate_NoBranchApplies
-MRA RenameEarlierAssigned::RenameEarlierAssigned	REFUSED Rename of MRA A: MRA Rename.Ref relates to it through a TableRelation shape
 MRA RenameNoOwn::RenameNoOwn	REFUSED Rename of MRA A: MRA Rename NoOwn.Ref relates to it through a TableRelation shape
+MRA RenameCondHolds::RenameCondHolds	REFUSED Rename of MRA A: MRA Arm.Cond relates to it through a TableRelation shape
+MRA RenameNoOwnCondHolds::RenameNoOwnCondHolds	REFUSED Rename of MRA A: MRA Arm.NoOwn relates to it through a TableRelation shape
+MRA RenameMiddleArm::RenameMiddleArm	REFUSED Rename of MRA B: MRA Arm.Middle relates to it through a TableRelation shape
+MRA RenameElseArm::RenameElseArm	REFUSED Rename of MRA B: MRA Arm.ElseArm relates to it through a TableRelation shape
+MRA RenameFilterHolds::RenameFilterHolds	REFUSED Rename of MRA A: MRA Arm.Filtered relates to it through a TableRelation shape
+MRA RenameWhereTakes::RenameWhereTakes	REFUSED Rename of MRA Parent: MRA Arm.Blocked relates to it through a TableRelation shape
+MRA RenameLinkMatches::RenameLinkMatches	REFUSED Rename of MRA Parent: MRA Arm.Linked relates to it through a TableRelation shape
+MRA RenameRelatedKeyField::RenameRelatedKeyField	REFUSED Rename of MRA Keyed: MRA Arm.Keyed relates to it through a TableRelation shape

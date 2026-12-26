@@ -144,6 +144,76 @@ table 79519 "MRA Rename"
 
 tableextension 79549 "MRA Rename Ext" extends "MRA Rename" { fields { modify(Ref) { TableRelation = "MRA B"; } modify(Free) { TableRelation = "MRA B"; } modify(Short) { TableRelation = "MRA B"; } } }
 
+table 79554 "MRA Parent"
+{
+    fields { field(1; Code; Code[20]) { } field(2; Blocked; Boolean) { } field(3; Item; Code[20]) { } }
+    keys { key(PK; Code) { Clustered = true; } }
+}
+
+table 79555 "MRA Keyed"
+{
+    fields { field(1; Grp; Code[20]) { } field(2; Code; Code[20]) { } }
+    keys { key(PK; Grp, Code) { Clustered = true; } }
+}
+
+table 79556 "MRA Paint"
+{
+    fields { field(1; Id; Code[20]) { } field(2; "MRA Color"; Code[20]) { } }
+    keys { key(PK; Id) { Clustered = true; } }
+}
+
+table 79557 "MRA Color"
+{
+    fields { field(1; Code; Code[20]) { } }
+    keys { key(PK; Code) { Clustered = true; } }
+}
+
+// One field per way in which the arm of an earlier text applies to a row or not. The last text names another table.
+table 79558 "MRA Arm"
+{
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; Kind; Option) { OptionMembers = X,Y,Z; }
+        field(3; Item; Code[20]) { }
+        field(10; Cond; Code[20]) { TableRelation = if (Kind = const(X)) "MRA A"; }
+        field(11; Middle; Code[20]) { TableRelation = if (Kind = const(X)) "MRA A"; }
+        field(12; ElseArm; Code[20]) { TableRelation = if (Kind = const(X)) "MRA Word" else "MRA B"; }
+        field(13; Blocked; Code[20]) { TableRelation = if (Kind = const(X)) "MRA Parent" where(Blocked = const(false)); }
+        field(14; Linked; Code[20]) { TableRelation = if (Kind = const(X)) "MRA Parent" where(Item = field(Item)); }
+        field(15; Keyed; Code[20]) { TableRelation = if (Kind = const(X)) "MRA Keyed".Code; }
+        field(16; Named; Code[20]) { TableRelation = if (Kind = const(X)) "MRA Paint"."MRA Color"; }
+        field(17; Filtered; Code[20]) { TableRelation = if (Kind = filter(X | Y)) "MRA A"; }
+        field(18; NoOwn; Code[20]) { }
+    }
+    keys { key(PK; Id) { Clustered = true; } }
+}
+
+tableextension 79559 "MRA Arm One" extends "MRA Arm"
+{
+    fields
+    {
+        modify(Cond) { TableRelation = "MRA Word"; }
+        modify(Middle) { TableRelation = "MRA B"; }
+        modify(ElseArm) { TableRelation = if (Kind = const(Z)) "MRA Word"; }
+        modify(Blocked) { TableRelation = "MRA Word"; }
+        modify(Linked) { TableRelation = "MRA Word"; }
+        modify(Keyed) { TableRelation = "MRA Word"; }
+        modify(Named) { TableRelation = "MRA Word"; }
+        modify(Filtered) { TableRelation = "MRA Word"; }
+        modify(NoOwn) { TableRelation = if (Kind = const(X)) "MRA A"; }
+    }
+}
+
+tableextension 79560 "MRA Arm Two" extends "MRA Arm"
+{
+    fields
+    {
+        modify(Middle) { TableRelation = "MRA Word"; }
+        modify(NoOwn) { TableRelation = "MRA Word"; }
+    }
+}
+
 table 79553 "MRA Word"
 {
     fields { field(1; Code; Code[20]) { } }
@@ -183,9 +253,9 @@ codeunit 79517 "MRA Data"
     procedure Seed()
     var
         A: Record "MRA A"; B: Record "MRA B"; IntA: Record "MRA Int A"; IntB: Record "MRA Int B";
-        OtherA: Record "MRA Other A"; OtherB: Record "MRA Other B"; Line: Record "MRA Line"; Reversed: Record "MRA Reversed"; Renamed: Record "MRA Rename"; NoOwn: Record "MRA Rename NoOwn";
+        OtherA: Record "MRA Other A"; OtherB: Record "MRA Other B"; Line: Record "MRA Line"; Reversed: Record "MRA Reversed"; Renamed: Record "MRA Rename"; Arm: Record "MRA Arm"; Parent: Record "MRA Parent"; Keyed: Record "MRA Keyed"; Color: Record "MRA Color"; NoOwn: Record "MRA Rename NoOwn";
     begin
-        A.DeleteAll(); B.DeleteAll(); IntA.DeleteAll(); IntB.DeleteAll(); OtherA.DeleteAll(); OtherB.DeleteAll(); Line.DeleteAll(); Reversed.DeleteAll(); Renamed.DeleteAll(); NoOwn.DeleteAll();
+        A.DeleteAll(); B.DeleteAll(); IntA.DeleteAll(); IntB.DeleteAll(); OtherA.DeleteAll(); OtherB.DeleteAll(); Line.DeleteAll(); Reversed.DeleteAll(); Renamed.DeleteAll(); Arm.DeleteAll(); Parent.DeleteAll(); Keyed.DeleteAll(); Color.DeleteAll(); NoOwn.DeleteAll();
         A.Code := 'ONLYA'; A.Insert(); A.Code := 'BOTH'; A.Insert();
         B.Code := 'ONLYB'; B.Insert(); B.Code := 'BOTH'; B.Insert();
         IntA.Code := 1; IntA.Insert(); IntB.Code := 2; IntB.Insert();
@@ -980,29 +1050,7 @@ codeunit 79545 "MRA RenameLastText"
     end;
 }
 
-codeunit 79546 "MRA RenameEarlierAssigned"
-{
-    Subtype = Test;
-    TestPermissions = Disabled;
-
-    var
-        Data: Codeunit "MRA Data";
-
-    [Test]
-    procedure RenameEarlierAssigned()
-    var
-        Line: Record "MRA Rename"; Related: Record "MRA A";
-    begin
-        Data.Seed();
-        Line.Id := 1;
-        Line.Ref := 'BOTH';
-        Line.Insert();
-        Related.Get('BOTH');
-        Related.Rename('NEW');
-    end;
-}
-
-codeunit 79547 "MRA RenameNoOwn"
+codeunit 79546 "MRA RenameNoOwn"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -1024,7 +1072,7 @@ codeunit 79547 "MRA RenameNoOwn"
     end;
 }
 
-codeunit 79548 "MRA RenameEarlierOtherValue"
+codeunit 79547 "MRA RenameEarlierOtherValue"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -1048,7 +1096,7 @@ codeunit 79548 "MRA RenameEarlierOtherValue"
     end;
 }
 
-codeunit 79549 "MRA RenameEarlierFails"
+codeunit 79548 "MRA RenameEarlierFails"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -1072,7 +1120,7 @@ codeunit 79549 "MRA RenameEarlierFails"
     end;
 }
 
-codeunit 79550 "MRA RenameEarlierToBlank"
+codeunit 79549 "MRA RenameEarlierToBlank"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -1091,7 +1139,7 @@ codeunit 79550 "MRA RenameEarlierToBlank"
     end;
 }
 
-codeunit 79551 "MRA RenameEarlierLongKey"
+codeunit 79550 "MRA RenameEarlierLongKey"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -1111,7 +1159,7 @@ codeunit 79551 "MRA RenameEarlierLongKey"
     end;
 }
 
-codeunit 79552 "MRA RenameNamedInCondition"
+codeunit 79551 "MRA RenameNamedInCondition"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -1136,7 +1184,7 @@ codeunit 79552 "MRA RenameNamedInCondition"
     end;
 }
 
-codeunit 79553 "MRA RenameNoValidateRelation"
+codeunit 79552 "MRA RenameNoValidateRelation"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -1160,7 +1208,414 @@ codeunit 79553 "MRA RenameNoValidateRelation"
     end;
 }
 
-codeunit 79554 "MRA RenameEarlierNoRows"
+codeunit 79553 "MRA RenameCondHolds"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Data: Codeunit "MRA Data";
+
+    [Test]
+    procedure RenameCondHolds()
+    var
+        Arm: Record "MRA Arm"; A: Record "MRA A";
+    begin
+        Data.Seed();
+        Arm.Id := 1;
+        Arm.Kind := Arm.Kind::X;
+        Arm.Item := 'I1';
+        Arm.Cond := 'BOTH';
+        Arm.Insert();
+        A.Get('BOTH');
+        A.Rename('NEW');
+        Arm.Get(1);
+        Data.AreEqual('NEW', Arm.Cond);
+    end;
+}
+
+codeunit 79554 "MRA RenameCondFails"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Data: Codeunit "MRA Data";
+
+    [Test]
+    procedure RenameCondFails()
+    var
+        Arm: Record "MRA Arm"; A: Record "MRA A";
+    begin
+        Data.Seed();
+        Arm.Id := 1;
+        Arm.Kind := Arm.Kind::Y;
+        Arm.Item := 'I1';
+        Arm.Cond := 'BOTH';
+        Arm.Insert();
+        A.Get('BOTH');
+        A.Rename('NEW');
+        Arm.Get(1);
+        Data.AreEqual('BOTH', Arm.Cond);
+    end;
+}
+
+codeunit 79555 "MRA RenameNoOwnCondFails"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Data: Codeunit "MRA Data";
+
+    [Test]
+    procedure RenameNoOwnCondFails()
+    var
+        Arm: Record "MRA Arm"; A: Record "MRA A";
+    begin
+        Data.Seed();
+        Arm.Id := 1;
+        Arm.Kind := Arm.Kind::Y;
+        Arm.Item := 'I1';
+        Arm.NoOwn := 'BOTH';
+        Arm.Insert();
+        A.Get('BOTH');
+        A.Rename('NEW');
+        Arm.Get(1);
+        Data.AreEqual('BOTH', Arm.NoOwn);
+    end;
+}
+
+codeunit 79556 "MRA RenameNoOwnCondHolds"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Data: Codeunit "MRA Data";
+
+    [Test]
+    procedure RenameNoOwnCondHolds()
+    var
+        Arm: Record "MRA Arm"; A: Record "MRA A";
+    begin
+        Data.Seed();
+        Arm.Id := 1;
+        Arm.Kind := Arm.Kind::X;
+        Arm.Item := 'I1';
+        Arm.NoOwn := 'BOTH';
+        Arm.Insert();
+        A.Get('BOTH');
+        A.Rename('NEW');
+        Arm.Get(1);
+        Data.AreEqual('NEW', Arm.NoOwn);
+    end;
+}
+
+codeunit 79557 "MRA RenameMiddleArm"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Data: Codeunit "MRA Data";
+
+    [Test]
+    procedure RenameMiddleArm()
+    var
+        Arm: Record "MRA Arm"; B: Record "MRA B";
+    begin
+        Data.Seed();
+        Arm.Id := 1;
+        Arm.Kind := Arm.Kind::Y;
+        Arm.Item := 'I1';
+        Arm.Middle := 'BOTH';
+        Arm.Insert();
+        B.Get('BOTH');
+        B.Rename('NEW');
+        Arm.Get(1);
+        Data.AreEqual('NEW', Arm.Middle);
+    end;
+}
+
+codeunit 79558 "MRA RenameElseArm"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Data: Codeunit "MRA Data";
+
+    [Test]
+    procedure RenameElseArm()
+    var
+        Arm: Record "MRA Arm"; B: Record "MRA B";
+    begin
+        Data.Seed();
+        Arm.Id := 1;
+        Arm.Kind := Arm.Kind::Y;
+        Arm.Item := 'I1';
+        Arm.ElseArm := 'BOTH';
+        Arm.Insert();
+        B.Get('BOTH');
+        B.Rename('NEW');
+        Arm.Get(1);
+        Data.AreEqual('NEW', Arm.ElseArm);
+    end;
+}
+
+codeunit 79559 "MRA RenameFilterHolds"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Data: Codeunit "MRA Data";
+
+    [Test]
+    procedure RenameFilterHolds()
+    var
+        Arm: Record "MRA Arm"; A: Record "MRA A";
+    begin
+        Data.Seed();
+        Arm.Id := 1;
+        Arm.Kind := Arm.Kind::Y;
+        Arm.Item := 'I1';
+        Arm.Filtered := 'BOTH';
+        Arm.Insert();
+        A.Get('BOTH');
+        A.Rename('NEW');
+        Arm.Get(1);
+        Data.AreEqual('NEW', Arm.Filtered);
+    end;
+}
+
+codeunit 79560 "MRA RenameFilterFails"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Data: Codeunit "MRA Data";
+
+    [Test]
+    procedure RenameFilterFails()
+    var
+        Arm: Record "MRA Arm"; A: Record "MRA A";
+    begin
+        Data.Seed();
+        Arm.Id := 1;
+        Arm.Kind := Arm.Kind::Z;
+        Arm.Item := 'I1';
+        Arm.Filtered := 'BOTH';
+        Arm.Insert();
+        A.Get('BOTH');
+        A.Rename('NEW');
+        Arm.Get(1);
+        Data.AreEqual('BOTH', Arm.Filtered);
+    end;
+}
+
+codeunit 79561 "MRA RenameWhereTakes"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Data: Codeunit "MRA Data";
+
+    [Test]
+    procedure RenameWhereTakes()
+    var
+        Arm: Record "MRA Arm"; Parent: Record "MRA Parent";
+    begin
+        Data.Seed();
+        Parent.Code := 'BOTH';
+        Parent.Blocked := false;
+        Parent.Item := 'I1';
+        Parent.Insert();
+        Arm.Id := 1;
+        Arm.Kind := Arm.Kind::X;
+        Arm.Item := 'I1';
+        Arm.Blocked := 'BOTH';
+        Arm.Insert();
+        Parent.Rename('NEW');
+        Arm.Get(1);
+        Data.AreEqual('NEW', Arm.Blocked);
+    end;
+}
+
+codeunit 79562 "MRA RenameWhereLeavesOut"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Data: Codeunit "MRA Data";
+
+    [Test]
+    procedure RenameWhereLeavesOut()
+    var
+        Arm: Record "MRA Arm"; Parent: Record "MRA Parent";
+    begin
+        Data.Seed();
+        Parent.Code := 'BOTH';
+        Parent.Blocked := true;
+        Parent.Item := 'I1';
+        Parent.Insert();
+        Arm.Id := 1;
+        Arm.Kind := Arm.Kind::X;
+        Arm.Item := 'I1';
+        Arm.Blocked := 'BOTH';
+        Arm.Insert();
+        Parent.Rename('NEW');
+        Arm.Get(1);
+        Data.AreEqual('BOTH', Arm.Blocked);
+    end;
+}
+
+codeunit 79563 "MRA RenameLinkMatches"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Data: Codeunit "MRA Data";
+
+    [Test]
+    procedure RenameLinkMatches()
+    var
+        Arm: Record "MRA Arm"; Parent: Record "MRA Parent";
+    begin
+        Data.Seed();
+        Parent.Code := 'BOTH';
+        Parent.Blocked := false;
+        Parent.Item := 'I1';
+        Parent.Insert();
+        Arm.Id := 1;
+        Arm.Kind := Arm.Kind::X;
+        Arm.Item := 'I1';
+        Arm.Linked := 'BOTH';
+        Arm.Insert();
+        Parent.Rename('NEW');
+        Arm.Get(1);
+        Data.AreEqual('NEW', Arm.Linked);
+    end;
+}
+
+codeunit 79564 "MRA RenameLinkDiffers"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Data: Codeunit "MRA Data";
+
+    [Test]
+    procedure RenameLinkDiffers()
+    var
+        Arm: Record "MRA Arm"; Parent: Record "MRA Parent";
+    begin
+        Data.Seed();
+        Parent.Code := 'BOTH';
+        Parent.Blocked := false;
+        Parent.Item := 'I2';
+        Parent.Insert();
+        Arm.Id := 1;
+        Arm.Kind := Arm.Kind::X;
+        Arm.Item := 'I1';
+        Arm.Linked := 'BOTH';
+        Arm.Insert();
+        Parent.Rename('NEW');
+        Arm.Get(1);
+        Data.AreEqual('BOTH', Arm.Linked);
+    end;
+}
+
+codeunit 79565 "MRA RenameOtherKeyField"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Data: Codeunit "MRA Data";
+
+    [Test]
+    procedure RenameOtherKeyField()
+    var
+        Arm: Record "MRA Arm"; Keyed: Record "MRA Keyed";
+    begin
+        Data.Seed();
+        Keyed.Grp := 'G1';
+        Keyed.Code := 'BOTH';
+        Keyed.Insert();
+        Arm.Id := 1;
+        Arm.Kind := Arm.Kind::X;
+        Arm.Item := 'I1';
+        Arm.Keyed := 'G1';
+        Arm.Insert();
+        Keyed.Rename('G2', 'BOTH');
+        Arm.Get(1);
+        Data.AreEqual('G1', Arm.Keyed);
+    end;
+}
+
+codeunit 79566 "MRA RenameRelatedKeyField"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Data: Codeunit "MRA Data";
+
+    [Test]
+    procedure RenameRelatedKeyField()
+    var
+        Arm: Record "MRA Arm"; Keyed: Record "MRA Keyed";
+    begin
+        Data.Seed();
+        Keyed.Grp := 'G1';
+        Keyed.Code := 'BOTH';
+        Keyed.Insert();
+        Arm.Id := 1;
+        Arm.Kind := Arm.Kind::X;
+        Arm.Item := 'I1';
+        Arm.Keyed := 'BOTH';
+        Arm.Insert();
+        Keyed.Rename('G1', 'NEW');
+        Arm.Get(1);
+        Data.AreEqual('NEW', Arm.Keyed);
+    end;
+}
+
+codeunit 79567 "MRA RenameFieldOfThatName"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Data: Codeunit "MRA Data";
+
+    [Test]
+    procedure RenameFieldOfThatName()
+    var
+        Arm: Record "MRA Arm"; Color: Record "MRA Color";
+    begin
+        Data.Seed();
+        Color.Code := 'BOTH';
+        Color.Insert();
+        Arm.Id := 1;
+        Arm.Kind := Arm.Kind::X;
+        Arm.Item := 'I1';
+        Arm.Named := 'BOTH';
+        Arm.Insert();
+        Color.Rename('NEW');
+        Arm.Get(1);
+        Data.AreEqual('BOTH', Arm.Named);
+    end;
+}
+
+codeunit 79568 "MRA RenameEarlierNoRows"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -1180,7 +1635,7 @@ codeunit 79554 "MRA RenameEarlierNoRows"
     end;
 }
 
-codeunit 79555 "MRA Stream"
+codeunit 79569 "MRA Stream"
 {
     procedure Import(Xml: Text)
     var

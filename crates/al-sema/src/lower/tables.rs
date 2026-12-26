@@ -3,12 +3,14 @@
 //! Entry points: `table_schema`, `relation_arms`, `lower_calc`.
 use super::*;
 
-/// The relation parts of an `ir::Field`: `relation_arms`, `relation_runtime`, `relation_mixed` and `relation_meta`.
+/// The relation parts of an `ir::Field`: `relation_arms`, `relation_runtime`, `relation_mixed`, `relation_by_text` and
+/// `relation_meta`.
 #[derive(Default)]
 pub(crate) struct FieldRelations {
     pub(crate) arms: Vec<ir::RelationArm>,
     pub(crate) runtime: Vec<ir::RelationArm>,
     pub(crate) mixed: Vec<ir::RelationArm>,
+    pub(crate) by_text: Vec<ir::RelationArm>,
     pub(crate) meta: Vec<ir::MetaRelationArm>,
 }
 
@@ -797,9 +799,15 @@ impl Lowerer<'_> {
                 ..Default::default()
             };
         }
+        let runtime = self.relation_arms(oi, f, true);
         FieldRelations {
             arms,
-            runtime: self.relation_arms(oi, f, true),
+            by_text: if runtime.is_empty() {
+                self.relation_arms_by_text(oi, f)
+            } else {
+                Vec::new()
+            },
+            runtime,
             mixed: self.mixed_relation_arms(oi, f),
             meta: self.relation_meta(oi, f),
         }
@@ -968,6 +976,7 @@ impl Lowerer<'_> {
                     relation_arms: relations.arms,
                     relation_runtime: relations.runtime,
                     relation_mixed: relations.mixed,
+                    relation_by_text: relations.by_text,
                     relation_meta: relations.meta,
                     relation_texts,
                     relation_set_by,
