@@ -122,6 +122,7 @@ impl Session {
             Some(ir::PropVal::Lit(v)) => Some(v.trim().trim_matches('"').to_string()),
             _ => None,
         };
+        // An OnDrillDown trigger wins over the control's `DrillDownPageId` (corpus:"LT PX Nav Tests"/PX_DrillDowns `DdBoth`).
         let drill_page = lit("drilldownpageid");
         if method == PageMethod::DrillDown {
             // `DrillDown = false` refuses the drill-down before any trigger runs, for a control of the page and of a page
@@ -137,12 +138,6 @@ impl Session {
                 return Err(error_code(
                     "The NavDrilldownAction method is not supported.",
                     "MethodNotSupported",
-                ));
-            }
-            if !found.is_empty() && drill_page.is_some() {
-                return unsupported(format!(
-                    "TestField.DrillDown on control {} with both an OnDrillDown trigger and a DrillDownPageId (not pinned)",
-                    ctl.name
                 ));
             }
         }
@@ -161,23 +156,7 @@ impl Session {
         let (owner, routine) = match found.as_slice() {
             [one] => *one,
             [] if method == PageMethod::DrillDown => {
-                if let Some(target) = drill_page {
-                    return self.drill_down_page(st, idx, &target);
-                }
-                // A FlowField opens the DrillDownPageId of its CalcFormula's table (corpus:"LT X Table Props Tests":
-                // 646-658); the view that page gets is not pinned, so it is refused.
-                if self.control_field(st, idx).is_some_and(|f| !f.stored) {
-                    return unsupported(format!(
-                        "TestField.DrillDown on FlowField control {} (the CalcFormula table's page opens; its view is not pinned)",
-                        ctl.name
-                    ));
-                }
-                // No trigger and no page: a fixed platform error with the code MethodNotSupported
-                // (corpus:"LT BJ Dd Tests"/RequestPage_DrillDownPageId, corpus:"LT U Page Props Tests"/PageExt_DrillDownOnAndOff).
-                return Err(error_code(
-                    "The NavDrilldownAction method is not supported.",
-                    "MethodNotSupported",
-                ));
+                return self.drill_down_without_trigger(st, idx, drill_page);
             }
             [] if method == PageMethod::Lookup => return self.field_lookup(st, idx),
             // AssistEdit with no trigger: a fixed platform error, also on a control with a LookupPageId or over a table
@@ -207,11 +186,14 @@ impl Session {
         } else {
             let r = self.owner_routine(st, owner, routine).map(|_| Value::Null);
             match r {
-                // An Error() of OnDrillDown comes out of the TestPage call with the test framework's prefix on its code
-                // (corpus:"LT U Page Props Tests"/PageExt_DrillDownOnAndOff `TestWrapped:Dialog`). Other codes, and errors of OnAssistEdit, are not
+                // An error of OnDrillDown comes out of the TestPage call with the code an action's error has: of an Error()
+                // (corpus:"LT U Page Props Tests"/PageExt_DrillDownOnAndOff `TestWrapped:Dialog`) and of a Get()
+                // (corpus:"LT PX Nav Tests"/PX_DrillDowns `DdErr:err|code`). Other codes, and errors of OnAssistEdit, are not
                 // pinned and keep their code.
-                Err(Signal::Error(mut e)) if method == PageMethod::DrillDown && e.code == "Dialog" => {
-                    e.code = "TestWrapped:Dialog".into();
+                Err(Signal::Error(mut e))
+                    if method == PageMethod::DrillDown && matches!(e.code.as_str(), "Dialog" | "DB:RecordNotFound") =>
+                {
+                    e.code = action_error_code(&e.code, &e.message);
                     Err(Signal::Error(e))
                 }
                 other => other,
@@ -715,58 +697,6 @@ impl Session {
             );
         }
         self.lookup_through_page(st, idx, &field, page_object, arm.field)
-    }
-
-    /// `TestField.DrillDown` on a control with a `DrillDownPageId` and no OnDrillDown trigger: that page opens non-modally
-    /// and a `PageHandler` answers it; the control keeps its value (corpus:"LT P113 Lookups Page"/P113_LK_DrilldownNonModal
-    /// P113_LK_DrilldownNonModal, a page of another table; corpus:"LT P123 DrillPage Tests"/P123_DrillDownPageIdFromExtension,
-    /// the property set by a page extension's modify block). On a request page nothing opens and nothing is raised
-    /// (the file header of corpus:"LT BJ Dd Tests", corpus:"LT BJ Dd Tests"/RequestPage_DrillDownPageId). Which rows the page shows and the row it
-    /// opens on are not pinned (both probes have one row in the target table), so a target table with more rows, or a
-    /// field with a relation, is refused.
-    fn drill_down_page(&mut self, st: &St, idx: usize, target: &str) -> Result<Value, Signal> {
-        if self.is_request_page(st) {
-            return Ok(Value::Null);
-        }
-        let engine = self.engine();
-        let ctl = &page_of(&engine, st).controls[idx];
-        if ctl.prop("tablerelation").is_some() || self.control_field(st, idx).is_some_and(|f| f.relation) {
-            return unsupported(format!(
-                "DrillDown through the DrillDownPageId of control {} over a TableRelation (the filter of the page that opens is not pinned)",
-                ctl.name
-            ));
-        }
-        let page_object = engine.program.objects.heads().iter().position(|o| {
-            o.is_kind(al_ir::ObjKind::Page)
-                && (o.name.eq_ignore_ascii_case(target) || o.id.is_some_and(|i| i.to_string() == target))
-        });
-        let Some(page_object) = page_object else {
-            if names_uncompiled_page(&engine, target) {
-                return unsupported(format!(
-                    "the DrillDownPageId of control {} is page {target}, which belongs to a dependency app and was not compiled (no code the workspace reaches uses it)",
-                    ctl.name
-                ));
-            }
-            return unsupported(format!(
-                "the DrillDownPageId {target} of control {} names no page of the workspace",
-                ctl.name
-            ));
-        };
-        let related = Rc::new(RefCell::new(PageState::closed(page_object as u32)));
-        self.page_instance(&related)?;
-        if self.has_source(&related) {
-            let probe = Rc::new(RefCell::new(self.page_rec(&related).borrow().clone()));
-            let rows = self.record_op(RecordOp::Count, &probe, &mut [])?;
-            if !matches!(rows, Value::Integer(n) if n <= 1) {
-                return unsupported(format!(
-                    "DrillDown through DrillDownPageId {target} onto a table with more than one row (the filter and the first row of the page that opens are not pinned)"
-                ));
-            }
-        }
-        st.borrow_mut().refresh.cancel();
-        self.run_page_ui(&related, None, false)?;
-        self.run_refresh(st)?;
-        Ok(Value::Null)
     }
 
     /// The page a list's `CardPageId` names: `None` when it names none.

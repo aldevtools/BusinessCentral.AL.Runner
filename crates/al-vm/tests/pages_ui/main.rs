@@ -63,7 +63,6 @@ mod find_list_quiet_close;
 mod findlist_desc_window;
 mod findlist_update_first;
 mod findrecord_view;
-mod flowfield_drilldown;
 mod flowfield_key_page_run;
 mod format_test_control;
 mod gone_row;

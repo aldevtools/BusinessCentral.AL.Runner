@@ -1994,7 +1994,6 @@
 75010 PX_OptionCaptionML_ItalianEvaluateGetFilter
 75010 QZ_CharAllowed_TestPage_List
 75010 ReportColumn_OptionCaptionML_CaptionPerLanguage
-75010 TableExt_DrillDownPageId_FlowFieldDrillDownOpensIt
 75013 Time_PrimaryKeyRolledOver_GetFindsItFilterOnMidnightDoesNot
 75013 Time_StoredRolledOver_SortsAfterTheDay
 75039 PermissionSet_ExcludedPermissionSets_RemovedFromEffectiveSet
@@ -5236,7 +5235,6 @@
 86199 PX_ExpressionCaption_SameTextAtRefill
 86199 PX_FieldCaptionClass_ReadTwice
 86200 PX_ClosingDatesOffOverClosingField
-86200 PX_DrillDowns
 86200 PX_Lookup_LkCond
 86200 PX_Lookup_LkDiffPage
 86200 PX_Lookup_LkOtherTable

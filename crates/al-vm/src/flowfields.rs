@@ -1041,7 +1041,7 @@ impl Session {
     }
 
     /// The source-table filters of a formula's where-conditions for `rec`.
-    fn calc_filters(
+    pub(crate) fn calc_filters(
         &mut self,
         rec: &Rec,
         calc: &ir::CalcFormula,
@@ -1509,6 +1509,7 @@ impl Session {
         match method {
             RecordOp::CalcFields => {
                 self.calc_fields_asked(rec, &positions, asked)?;
+                rec.borrow_mut().load.note_code_calc(&positions);
                 crate::partial::note_buffer_write(&mut rec.borrow_mut());
             }
             RecordOp::CalcSums => {

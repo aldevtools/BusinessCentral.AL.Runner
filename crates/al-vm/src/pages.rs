@@ -321,6 +321,7 @@ mod delayed_blank_key_save;
 mod dev_endpoint;
 mod dirty_step;
 mod draft;
+mod drill_down;
 mod empty_after_action;
 mod empty_table_error;
 mod empty_view_update;

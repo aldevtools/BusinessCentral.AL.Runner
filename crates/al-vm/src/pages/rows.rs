@@ -314,6 +314,11 @@ impl Session {
         // a baseline case (corpus:"SPVP Tests"/PrecompiledHostPartSubPageViewSortsTheRows, a Base Application part with a hidden FlowField)
         // and the Microsoft pages that hide one.
         let hidden = |c: &ir::Control| matches!(c.prop("visible"), Some(ir::PropVal::Lit(v)) if v.trim().eq_ignore_ascii_case("false"));
+        {
+            // A row load: from here on the Rec holds only what auto-calculation and the page's code calculate (drill-down).
+            let mut r = rec.borrow_mut();
+            r.load.code_calc = r.auto_calc.clone();
+        }
         let view_card = st.borrow().mode == PageMode::View
             && self.engine.object_facts[st.borrow().object as usize].page_type == Some(al_ir::PageType::Card);
         let mut positions = Vec::new();
@@ -2507,6 +2512,7 @@ impl Session {
                 // variable that was set up first hands its instance over
                 // (corpus:"POI Tests"/POI_SetterBeforeTrappedRun_RunsAfterOnInitAndSurvives POI_SetterBeforeTrappedRun_...).
                 self.adopt_instance(&st, &trap);
+                trap.borrow_mut().opens_for_view = st.borrow().opens_for_view;
                 st = trap;
                 trapped = true;
             } else if !self.pages.traps.is_empty() {
@@ -2589,12 +2595,12 @@ impl Session {
         }
         let kind = if modal { UiKind::ModalPage } else { UiKind::Page };
         self.begin_handled_run(&st, modal, trapped);
-        let handler = self.open_page(
-            &st,
-            PageMode::Edit,
-            record.clone(),
-            if trapped { None } else { Some(kind) },
-        )?;
+        let mode = if st.borrow().opens_for_view {
+            PageMode::View
+        } else {
+            PageMode::Edit
+        };
+        let handler = self.open_page(&st, mode, record.clone(), if trapped { None } else { Some(kind) })?;
         let Some(handler) = handler else {
             return Ok(Value::Null);
         };
