@@ -251,12 +251,22 @@ impl Session {
             return false;
         }
         // A filter of another group is not measured.
-        if self.page_rec(part).borrow().filters.iter().any(|f| !matches!(f.group, 0 | 2 | 4)) {
+        if self
+            .page_rec(part)
+            .borrow()
+            .filters
+            .iter()
+            .any(|f| !matches!(f.group, 0 | 2 | 4))
+        {
             return false;
         }
         let engine = self.engine();
         let control = &page_of(&engine, host).controls[control];
-        control.factbox && control.part_link.as_ref().is_some_and(|l| l.provider.is_none() && l.view.is_none())
+        control.factbox
+            && control
+                .part_link
+                .as_ref()
+                .is_some_and(|l| l.provider.is_none() && l.view.is_none())
     }
 
     /// Every part of `st` that shows no row at a row the GoToKey walks has the measured shape: the walk goes from the first
