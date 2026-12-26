@@ -43,7 +43,7 @@ const HOLDERS_OVER_USER: [u32; 2] = [2_000_000_053, 2_000_000_080];
 impl Session {
     /// Whether the read of source table `source` (object id; `table` its index) for the FlowFields on `stack` is made for a temporary holder:
     /// the outermost is asked for on a measured route, every further one is the condition of a source row of the one before,
-    /// the code making the read is codeunit, table or page code, and the source is an app table that is not `TableType = Temporary`, or User.
+    /// the code making the read is codeunit, table or page code, and the source is an app table of TableType Normal, or User.
     pub(crate) fn temporary_holder_reads(&self, source: u32, table: usize, stack: &[CalcFrame]) -> bool {
         let measured = stack.split_first().is_some_and(|(outer, inner)| {
             matches!(outer.asked, Asked::TemporaryHolder | Asked::TemporaryCall)
