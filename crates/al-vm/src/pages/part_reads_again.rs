@@ -63,6 +63,21 @@ pub(super) struct ValidateStart {
     rows: Vec<(St, Vec<Value>)>,
     /// The parts that read their rows again for this validate.
     read_again: Vec<St>,
+    /// The control's own OnValidate asked no `CurrPage.Update`, of the page or of a part, reached no part's page, and no part
+    /// was hidden by its Visible expression as it began (`mark_parts_left_alone`).
+    parts_not_asked: bool,
+}
+
+impl ValidateStart {
+    /// Sets `parts_not_asked` after the OnValidate of `host` returned; `host_not_asked`: the control's own OnValidate ran and
+    /// asked no `CurrPage.Update` of the page. Before `read_parts_turned_visible`, which takes `hidden`.
+    pub(super) fn note_parts_not_asked(&mut self, host: &St, host_not_asked: bool) {
+        let h = host.borrow();
+        let ran = h.filters_before_validate.as_ref().and_then(|v| v.ran.as_ref());
+        self.parts_not_asked = host_not_asked
+            && self.hidden.is_empty()
+            && ran.is_some_and(|r| r.part_updates.is_empty() && !r.reaches_part);
+    }
 }
 
 /// Why one part reads again after the validate.
@@ -276,6 +291,7 @@ impl Session {
             hidden,
             rows,
             read_again: Vec::new(),
+            parts_not_asked: false,
         })
     }
 
@@ -326,7 +342,9 @@ impl Session {
     /// cells: a ListPlus on a stored row, with OnOpenPage as its only trigger or with none
     /// (corpus-pr2922:"LT R1B VNoOpen Tests"/Page_NoRowR1_VNoOpen_Read), runs modal as a lookup (`edit_limits_measured`); the
     /// test's only call on it but for value reads is one SetValue of a control bound to a page variable, which left Rec as it
-    /// was; its OnValidate read the part's rows again; the parts are linked by fields. Main's refusal stays for a part with
+    /// was; its OnValidate read the part's rows again, or asked nothing of the part (`mark_parts_left_alone`); the parts are
+    /// linked by fields. Main's refusal stays for an OnValidate that asks a part for an Update, reaches its page or turns it
+    /// visible without that read (BC reads the part as the validate ends, which the runner does not), and for a part with
     /// OnAfterGetCurrRecord (_SortKey_, the open log lacks two runs, issue 11574).
     pub(super) fn first_read_after_variable_edit(&self, host: &St, child: &St) -> bool {
         use super::pinned_shape::TestCall;
@@ -383,7 +401,7 @@ impl Session {
         })
     }
 
-    /// Forgets which parts of `host` a validate's writes reloaded (`PageState::host_write_served`) and which it read again
+    /// Forgets which parts of `host` a validate's writes reloaded (`PageState::host_write_served`) and which it read again or left alone
     /// (`PageState::read_by_validate`).
     pub(super) fn clear_write_marks(host: &St) {
         let h = host.borrow();
@@ -392,6 +410,27 @@ impl Session {
             c.host_write_served = false;
             c.read_by_validate = false;
         }
+    }
+
+    /// Marks (`PageState::read_by_validate`) each part that a validate which asked nothing of the parts left alone: in a shape
+    /// `reads_whole_view` admits, on a row, with no extension or subscriber, and no statement wrote its table. BC runs no
+    /// trigger of it and its first read gives the row it stands on (corpus-pr2922:"LT R1B VIdle Tests"/Page_NoRowR1_VIdle_Read).
+    fn mark_parts_left_alone(&mut self, host: &St, stmts: &[PartStmt]) -> Result<(), Signal> {
+        for (control, part) in self.shown_and_hidden_parts(host) {
+            let (key, table) = {
+                let rec = self.page_rec(&part);
+                let r = rec.borrow();
+                (r.key, r.table)
+            };
+            if part.borrow().cursor == Cursor::Row
+                && stmts.iter().all(|s| s.table != table)
+                && self.unextended_unsubscribed(&part)
+                && self.reads_whole_view(host, control, &part, key)?
+            {
+                part.borrow_mut().read_by_validate = true;
+            }
+        }
+        Ok(())
     }
 
     /// The statements since `mark` that change rows of a table, in order: every Record and RecordRef write, with the writes a ModifyAll or a
@@ -555,6 +594,9 @@ impl Session {
         let Some(stmts) = self.part_statements(start.mark) else {
             return Ok(());
         };
+        if start.parts_not_asked {
+            self.mark_parts_left_alone(host, &stmts)?;
+        }
         if stmts.is_empty() || self.reload_two_parts(host, &stmts, &start, asks)? {
             return Ok(());
         }

@@ -482,6 +482,9 @@ impl Session {
                     page_of(&engine, &p).controls[control].kind == ir::ControlKind::Part
                 };
                 if is_part {
+                    if runtime && let Some(running) = p.borrow_mut().control_onvalidate.as_mut() {
+                        running.reaches_part = true;
+                    }
                     return self.part_page(&p, control, runtime).map(|part| page_value(&part));
                 }
                 Ok(test_control(p, ControlTarget::Control(control)))
