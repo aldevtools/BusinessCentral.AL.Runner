@@ -291,16 +291,25 @@ impl Session {
             }
         }
         let mut rows = rows.into_iter();
-        // The position of the row and the group 1 filters it was read with.
+        // The primary key of the row before, and with a group 1 set its position (`al_data::position`) and the filters it was
+        // read with.
+        let mut last = None;
         let mut read: Option<(Vec<Value>, String)> = None;
         loop {
-            // The table's group 1 set changed in the body: the rows after this one are read with the set as it is now.
-            if let Some((at, with)) = read.take()
-                && self.xp_group1_now(schema, node, &rec).is_some_and(|now| now != with)
-                && n.max_unbounded != Some(false)
+            // The table's group 1 set changed in the body: the rows after this one are read with the set as it is now. The
+            // body made the first set: the row before was read without one, in primary key order.
+            if n.max_unbounded != Some(false)
+                && let Some(key) = last.take()
+                && let Some(now) = self.xp_group1_now(schema, node, &rec)
             {
-                rows = Vec::new().into_iter();
-                more = Some(at);
+                let first =
+                    |pk: Rc<[Value]>| (rec.borrow().key == 0).then(|| ([&pk[..], &pk[..]].concat(), String::new()));
+                if let Some((at, with)) = read.take().or_else(|| first(key))
+                    && now != with
+                {
+                    rows = Vec::new().into_iter();
+                    more = Some(at);
+                }
             }
             let row = match rows.next() {
                 Some(row) => row,
@@ -319,6 +328,7 @@ impl Session {
                 read = Some((self.xp_row_position(inst, n, &row)?, with));
             }
             self.load(&rec, row)?;
+            last = rec.borrow().position.clone();
             Self::mark_pass_read(&rec);
             if matches!(
                 rec.borrow().unpinned_buffer,
