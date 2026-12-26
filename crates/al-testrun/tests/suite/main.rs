@@ -136,6 +136,7 @@ mod start_session_record;
 mod stop_after_first_failure;
 mod stop_after_timeout;
 mod strict_sequential;
+mod table_extension_try_result;
 mod test_driver;
 mod test_session_trigger_setup;
 mod testfilter_qualified_field;

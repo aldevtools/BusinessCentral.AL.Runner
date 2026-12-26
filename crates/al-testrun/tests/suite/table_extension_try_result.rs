@@ -1,5 +1,11 @@
-// al-runner issue 11244. main does not compile this app (AL0122 'None' to 'Boolean'), so every test differs.
-table 50100 "TFE Row"
+//! The result of a TryFunction that a table extension declares, assigned to a Boolean (al-runner issue 11244, assumption
+//! `table-extension-try-result-assigned`). `main` did not compile this app: AL0122 from None.
+
+use al_sema::workspace::AppSource;
+use al_testrun::Outcome;
+use al_testrun::runtime::{CorpusRuntime, RunOptions, SuiteRun};
+
+const APP: &str = r#"table 50100 "TFE Row"
 {
     fields { field(1; K; Integer) { } }
     keys { key(PK; K) { } }
@@ -131,4 +137,33 @@ codeunit 50103 "TFE Tests"
         if GetLastErrorText() <> 'local -1' then
             Error(GetLastErrorText());
     end;
+}
+"#;
+
+/// corpus-pr99999:"ERR TryExt Tests" measures the callers and the write; the array element and the call as a statement
+/// beside an assigned one are shapes of other pins (corpus:"LT ErT Try Basics"/TryReturnValues).
+#[test]
+fn issue_11244_a_table_extension_assigns_the_result_of_its_try_function() {
+    let rt = CorpusRuntime::run_suites_with(
+        vec![AppSource {
+            id: "a".into(),
+            name: "a".into(),
+            dependencies: vec![],
+            files: vec![("main.al".into(), APP.to_string())],
+        }],
+        vec![al_sema::AppKind::Workspace],
+        &[],
+        &Default::default(),
+        None,
+        Default::default(),
+        &[SuiteRun::everything()],
+        &RunOptions::default(),
+    );
+    let results = rt.results();
+    assert_eq!(results.len(), 8);
+    for r in results.iter() {
+        let marks: Vec<&str> = r.assumptions.iter().map(|a| a.info().id).collect();
+        assert!(matches!(r.outcome, Outcome::Pass), "{}: {:?}", r.test, r.outcome);
+        assert_eq!(marks, ["table-extension-try-result-assigned"], "{}", r.test);
+    }
 }
