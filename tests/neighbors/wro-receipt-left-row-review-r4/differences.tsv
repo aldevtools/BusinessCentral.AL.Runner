@@ -1,0 +1,9 @@
+# key	entry
+# WR4 Tests (Card and ListPlus), WR4 GoTo Tests and every page of WR4 Sheet Tests that is not listed keep the result of main.
+# The two Issue11905 tests expect the rows BC 28.5 reads and fail on main and on the head (runner issue 11905).
+WR4 Sheet Tests::RowWs	ASSUMED list-validate-filter-get-record-only (corpus PR 2703)
+WR4 Sheet Tests::RowWs_Issue11905	ASSUMED list-validate-filter-get-record-only (corpus PR 2703)
+WR4 Sheet Tests::RowList	ASSUMED list-validate-filter-get-record-only (corpus PR 2703)
+WR4 Sheet Tests::RowList_Issue11905	ASSUMED list-validate-filter-get-record-only (corpus PR 2703)
+WR4 Sheet Tests::HeaderRecExpr	ASSUMED list-validate-filter-get-record-only (corpus PR 2703)
+WR4 Sheet Tests::RowEditable	ASSUMED list-validate-filter-get-record-only (corpus PR 2703)

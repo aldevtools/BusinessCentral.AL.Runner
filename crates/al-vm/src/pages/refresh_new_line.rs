@@ -103,7 +103,9 @@ const FOUND_ROW_CALLEES: [&str; 6] = [
 ];
 
 impl Session {
-    /// `Some(true)` on a stored row, `Some(false)` on no row (`Cursor::None`), `None` for a start that is not pinned.
+    /// `Some(true)` on a stored row, `Some(false)` on no row (`Cursor::None`), `None` for a start that is not pinned. On the
+    /// page of `get_record_only_cell` also `Some(true)` on a row the OnValidate deleted: the refresh reads the view as from a
+    /// row its filters left, from the next row after the old key.
     ///
     /// From the untouched new-row line of an empty view, to a view with rows, the page leaves the line and refreshes as from a
     /// stored row: it stands on the row Rec is on, else the next row of the view after Rec's key, else the one before
@@ -112,12 +114,17 @@ impl Session {
     /// new-line buffer, lands on 20000; corpus:"LT Y17 JB Tests"/UpdWs_BatchSwitch_FilterGroup0 _ThenLast; corpus:"LT Y17 JB Tests"/UpdWs_BatchSwitch_WithFactBox _UpdateTrue; corpus:"LT Y17 JB Tests"/SwitchBack the same on a List). To a view without rows it
     /// shows the new-row line of that view, as from a stored row (`show_new_line_of_empty_view`; measured, see
     /// `new_line_to_empty_view`).
+    ///
+    /// The page of `get_record_only_cell` does not leave the line: BC stays on it, blank, and Next answers No (BC 28.5, probe
+    /// cells H1_ListIns_NoneBlank and H1_WsIns_NoneBlank, runner issue 11565). The runner does not build that line over a view
+    /// with rows, so `None` leaves the refusal of `run_refresh`.
     pub(super) fn validate_refresh_start(&mut self, st: &St, without_curr: bool) -> Result<Option<bool>, Signal> {
         let cursor = st.borrow().cursor;
         match cursor {
             Cursor::Row => {
                 let rec = self.page_rec(st);
-                Ok(self.stored_row(&rec)?.is_some().then_some(true))
+                let on_row = self.stored_row(&rec)?.is_some() || self.get_record_only_cell(st)?;
+                Ok(on_row.then_some(true))
             }
             Cursor::None => Ok(Some(false)),
             Cursor::NewLine => {
@@ -127,6 +134,9 @@ impl Session {
                 if self.view_row_count(st)? == 0 {
                     self.new_line_to_empty_view(st, without_curr)?;
                     return Ok(Some(true));
+                }
+                if self.get_record_only_cell(st)? {
+                    return Ok(None);
                 }
                 let mut s = st.borrow_mut();
                 s.cursor = Cursor::Row;
@@ -261,6 +271,48 @@ impl Session {
         // The client holds the rows the refresh read (`read_list_again_from_row_as`).
         st.borrow_mut().window_top_unread = false;
         st.borrow_mut().read_up_from_last = ReadUpFromLast::Off;
+        Ok(())
+    }
+
+    /// From the blank row of a view left without rows, to a view with rows again (`refresh_after_validate_filter`): the page
+    /// stands on the first row of the view (corpus testpage/RzUpdateFromValidate.al RZ_PlainWs_B_Empty_ThenCleared
+    /// `R:A;...;R:F;R:A;R:A;C:A`, a page with both row triggers); the page of `get_record_only_from_blank_row` stands on the
+    /// last row. `false` when the view holds no row to stand on.
+    pub(super) fn row_from_blank_row(&mut self, st: &St, rec: &Rec) -> Result<bool, Signal> {
+        let which = if self.get_record_only_from_blank_row(st)? {
+            "+"
+        } else {
+            "-"
+        };
+        self.ret_used = true;
+        if !matches!(
+            self.record_op(RecordOp::Find, rec, &mut [Value::Text(which.into())])?,
+            Value::Boolean(true)
+        ) {
+            return Ok(false);
+        }
+        let mut s = st.borrow_mut();
+        s.cursor = Cursor::Row;
+        s.window.from_start = true;
+        Ok(true)
+    }
+
+    /// `reread_view_from_row` for `refresh_after_validate_filter`: the row is read again only on a page that declares
+    /// OnAfterGetCurrRecord (corpus testpage/RzUpdateFromValidate.al RZ_PlainList_* `R:C;R:E;R:C;R:A;R:C;R:C;C:C`); without it
+    /// the reads end with the rows of the view (assumption `list-validate-filter-get-record-only`, corpus pull request 2571,
+    /// WrTests.al WR_W_Lookup_OrdP2 `[A1 ]A1 B1 B2 B3 B4 B5 B1` against WR_C_Lookup_OrdP2 `.. B1 B1 c:B1`).
+    pub(super) fn reread_view_after_filter(
+        &mut self,
+        st: &St,
+        without_curr: bool,
+        without_parts: bool,
+    ) -> Result<(), Signal> {
+        let read_row_again = self.declares(st, "onaftergetcurrrecord");
+        let reads_again_next = self.get_record_only_next_refresh_reads(st)?;
+        self.reread_view_from_row(st, without_curr, without_parts, read_row_again)?;
+        if reads_again_next {
+            st.borrow_mut().refresh.spend_reads_done();
+        }
         Ok(())
     }
 

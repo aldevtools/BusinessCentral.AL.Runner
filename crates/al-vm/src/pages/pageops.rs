@@ -592,19 +592,16 @@ impl Session {
                 PageMethod::Invoke => keep(st, left),
                 // corpus:"LT QG GoToKey Next Call"/Plain_LookupHandler_GoToKey_ThenOK, corpus:"LT QG GoToKey Next Call"/Plain_LookupHandler_GoToKey_ValueRead_ThenOK _ValueRead_ThenOK (lookup-mode modal only).
                 PageMethod::OK if st.borrow().lookup => keep(st, left),
+                // The Invoke of the OK action reads the row (`get_record_only_read_row`).
+                PageMethod::OK if self.get_record_only_cell(st)? => {}
                 PageMethod::Previous => keep(st, left.after_previous()),
                 PageMethod::Close if left.prev() => {
                     return unsupported(
                         "TestPage.Close right after a Previous that followed a GoToKey on a list without OnAfterGetCurrRecord (what it reads is not pinned)",
                     );
                 }
-                PageMethod::Close
-                    if left.quiet() && !left.set() && method.recv() != PageRecv::Page && st.borrow().open =>
-                {
-                    let rec = self.page_rec(st);
-                    if self.stored_row(&rec)?.is_some() {
-                        self.populate_current(st)?;
-                    }
+                PageMethod::Close if !left.set() && method.recv() != PageRecv::Page && st.borrow().open => {
+                    self.read_at_close_after_goto(st, left.quiet())?;
                 }
                 PageMethod::Next | PageMethod::GoToKey | PageMethod::Last | PageMethod::First | PageMethod::Close => {}
                 // A read of the page itself is a field call as in `controls.rs` (kept for baseline case 68164

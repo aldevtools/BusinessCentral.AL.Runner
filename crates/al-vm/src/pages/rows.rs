@@ -637,14 +637,7 @@ impl Session {
                 let mut above = Vec::new();
                 let mut top_unread = false;
                 while self.nav_next(st, -1)? {
-                    let key = self.row_key(&rec)?;
-                    let stored = rec.borrow().fields.to_vec();
-                    self.populate_current(st)?;
-                    above.push(crate::pages::WindowRow {
-                        key,
-                        stored,
-                        shown: rec.borrow().fields.to_vec(),
-                    });
+                    above.push(self.read_row_held(st, &rec)?);
                     if is_a_load(above.len()) {
                         top_unread = true;
                         break;
@@ -739,6 +732,7 @@ impl Session {
             && !self.reads_as_part(st)
             && !one_row_read_once
             && !st.borrow().lookup_left.next_plain()
+            && !self.get_record_only_filter_refill(st, opening)?
             && !st.borrow().part_row_read_deferred
         {
             self.page_trigger(st, "onaftergetrecord", vec![])?;
@@ -918,7 +912,8 @@ impl Session {
     /// FindList_Descending_25Rows `desc25_first` = `R21;N(-1);R22;...;R25;N(-1);F(=);R25;C`). When there is no row above, the top
     /// row is read once more before `=` (:404 PW_FindList_Descending_21Rows `desc21_first` = `R21;N(-1);R21;F(=);R21;C`). A second
     /// full block is refused. A part that read a full load upward from its row (`RowBlock::above_unread`) does the same, over
-    /// every row above (corpus-pr2705:"LT PRV Part Reads Cells Tests"/H2_LfT_25RowsHidden_L_V_F, H2_LfT_21RowsHidden_L_V_F); without OnFindRecord the top
+    /// every row above (corpus-pr2705:"LT PRV Part Reads Cells Tests"/H2_LfT_25RowsHidden_L_V_F, H2_LfT_21RowsHidden_L_V_F),
+    /// also over more than one load (corpus-pr2705:"LT PRW Long List Tests"/Long_LfT_41RowsHidden_L_V_F, Long_LfT_81RowsHidden_L_V_F `R61;...;R1;N(-1);F(=);R1;C1`); without OnFindRecord the top
     /// row with none above is read once less (H2_LfP_21RowsHidden_L_V_F `R1;R1;C1`).
     fn first_above_the_window(&mut self, st: &St) -> Result<Option<bool>, Signal> {
         let before = self.xrec_before_move(st);
@@ -1547,6 +1542,9 @@ impl Session {
         }
         if how == PageMethod::First && st.borrow().window.above_unread {
             return self.first_above_the_window(st);
+        }
+        if let Some(moved) = self.get_record_only_move(st, how)? {
+            return Ok(Some(moved));
         }
         let by_last = std::mem::take(&mut st.borrow_mut().window.by_last);
         let grows = self.grows_one_block(st)?;
@@ -2270,7 +2268,7 @@ impl Session {
             // A full block whose last row is the target: the read goes on. At the end of the view it reads
             // the last two rows once more (corpus:"Probe TestPage Contracts"/TestPage_List_Window_IsRepopulatedAroundAGoToKeyOutsideIt, row 60). Where more
             // rows follow, nothing pins what is read.
-            if let Some((true, last)) = &block {
+            if let Some((true, last)) = &self.goto_block_with_held_row(st, &mut block)? {
                 if Self::same_key(&self.row_key(&rec)?, last) {
                     if self.nav_next(st, 1)? {
                         // Where more rows follow, the read goes on with the next block as a GoToKey past the rows read does: the

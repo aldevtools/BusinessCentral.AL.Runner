@@ -44,7 +44,7 @@ impl Session {
     /// matches) every control of the repeater reads blank, an expression and a page variable too (testpage/
     /// corpus:"TP TmpExpr Tests"/OpenView_ThreeOtherRows_FilterWithoutMatch, corpus:"TP TmpExpr Tests"/OpenView_NoRow_FilterAndFirst, corpus:"TP TmpExpr Tests"/OpenView_NoRowWithUpdate_FilterAndFirst, corpus:"TP TmpExpr Tests"/RunModal_ThreeOtherRows_FilterWithoutMatch, corpus:"TP TmpExpr Tests"/RunModal_NoRow_FilterAndFirst).
     pub(super) fn value_reads_blank(&self, st: &St, idx: usize) -> Result<bool, Signal> {
-        if self.emptied_list_shows_value(st, idx)? {
+        if self.emptied_list_shows_value(st, idx) {
             return Ok(false);
         }
         let no_row = st.borrow().cursor == Cursor::None;
