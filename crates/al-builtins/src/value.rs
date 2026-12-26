@@ -3,6 +3,7 @@
 //! The state of a page is not here (ADR-072: al-vm `pages/state/mod.rs`). Entry points: `Value`,
 //! `RtType`, `RecordState`, `Instance`, `DotNetObject`.
 
+pub use crate::buffer_assumption::BufferAssumption;
 pub use crate::collections::ListVec;
 use crate::page_handle::{ControlHandle, PageHandle};
 use rust_decimal::Decimal;
@@ -378,7 +379,7 @@ struct TempToken {
     /// looked up, and the other rows are still searched while holders stay unaccounted for.
     empty_blob_insert_key: RefCell<Option<Vec<Value>>>,
     /// The record state whose Insert noted [`TempToken::empty_blob_insert_key`]; dropped when `RecordRef.SetTable` writes into a
-    /// record of the table (al-vm `temp_blob_share.rs`, `measured_detach`).
+    /// record of the table (al-vm `temp_blob_share.rs`, `measured_open`).
     empty_blob_inserter: RefCell<Option<std::rc::Weak<RefCell<RecordState>>>>,
     /// The table is a Variant's by-value copy whose rows the corpus does not measure (al-vm `variant_copy.rs`, al-runner issue
     /// 8070): every read of its rows and every write refuses (al-vm `Session::store_for`). Set once, never cleared: it ends with
@@ -790,8 +791,9 @@ pub struct RecordState {
     /// `records/write_call_xrec.rs` hands a table procedure's or an OnValidate's xRec) or `same-app-table-ext-order-by-id`
     /// (an extension trigger's xRec outside the placements main served, al-vm `records/insert_delete_xrec.rs`
     /// `run_insert_delete_ext_trigger`). A read of its buffer marks it (a field read, `Format`, a record method on it, a copy
-    /// from it; al-vm `records/write_call_xrec.rs` `note_buffer_read`). Clones of the state keep it; an assignment into the record ends it.
-    pub buffer_assumption: Option<crate::assumptions::Assumption>,
+    /// from it; al-vm `records/write_call_xrec.rs` `note_buffer_read`); a read of one field only when the mark names it. Clones
+    /// of the state keep it; an assignment into the record ends it.
+    pub buffer_assumption: Option<BufferAssumption>,
     /// A failed guarded Insert nulled the SystemId on assumption `failed-insert-system-id-temp-and-with-id` (al-vm
     /// `records/op_inner.rs` `null_system_id_after_failed_insert`): a read of the SystemId marks it. Clones of the state, `:=`
     /// and `Copy` keep it; a fetch, `Init` and `Clear` end it, and a SystemId written into the variable is no longer the null id it
@@ -1656,6 +1658,17 @@ impl FieldSet {
             v.retain(|&p| p != pos);
         }
     }
+
+    pub fn add_all(&mut self, other: FieldSet) {
+        match other {
+            FieldSet::All => *self = FieldSet::All,
+            FieldSet::Of(v) => v.into_iter().for_each(|p| self.add(p)),
+        }
+    }
+
+    pub fn is_empty(&self) -> bool {
+        matches!(self, FieldSet::Of(v) if v.is_empty())
+    }
 }
 
 /// What a record's buffer holds after a fetch (partial records, `Record.AreFieldsLoaded`).
@@ -2430,6 +2443,18 @@ impl LibraryValue {
     /// An OutStream on `blob` that no `Blob.CreateOutStream` of a temporary record's field made.
     pub fn out_stream(blob: crate::stream::BlobRef, enc: crate::stream::Encoding) -> Self {
         LibraryValue::OutStream(blob, enc, None, None, Default::default())
+    }
+
+    /// The OutStream on `blob` that OnCustomDocumentMergerEx and OnDocumentReady hand to a subscriber. BC cuts a text there as on a
+    /// stream of the default encoding (`stream_write_len`), so the stream says what it is.
+    pub fn report_event_stream(blob: crate::stream::BlobRef) -> Self {
+        let view = crate::stream_live_view::View::of_report_event();
+        LibraryValue::OutStream(blob, crate::stream::Encoding::Utf8, None, None, view)
+    }
+
+    /// Whether a report event handed this OutStream to its subscriber.
+    pub(crate) fn is_report_event_stream(&self) -> bool {
+        matches!(self, LibraryValue::OutStream(.., view) if view.report_event)
     }
 }
 

@@ -44,7 +44,7 @@ pub(super) fn get_last_error_text_without_customer_content(
 
 pub(super) fn get_last_error_code(ctx: &mut dyn Ctx, _: Option<&mut Value>, _: &mut [Value]) -> Result<Value, Signal> {
     let e = ctx.last_error();
-    e.mark_read();
+    e.mark_read_beside_text();
     if let Some(a) = e.code_read_hit {
         crate::assumptions::assume(a);
     }
@@ -138,7 +138,7 @@ pub(super) fn get_last_error_call_stack(
     _: &mut [Value],
 ) -> Result<Value, Signal> {
     let e = ctx.last_error();
-    e.mark_read();
+    e.mark_read_beside_text();
     if e.stackless {
         crate::assumptions::assume(crate::assumptions::Assumption::RecordRefGetRecordIdNoTableError);
         return Ok(Value::Text(String::new().into()));
