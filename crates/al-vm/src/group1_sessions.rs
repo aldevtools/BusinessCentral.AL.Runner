@@ -174,10 +174,9 @@ impl Entry {
         self.signature.is_empty() && !self.by_rule
     }
 
-    /// The variables that held the set took it back themselves, with no clear of the `<>@` sequence left: a call no cell has
-    /// on a variable that still holds an old filter runs as with no entry.
-    fn taken_back_by_holders(&self) -> bool {
-        self.idle() && self.temporary_not_at_clears.is_none()
+    /// The set lost its last filter, with no clear of the `<>@` sequence left.
+    fn taken_back(&self) -> bool {
+        self.signature.is_empty() && self.temporary_not_at_clears.is_none()
     }
 }
 
@@ -463,6 +462,16 @@ impl Filters {
     }
 }
 
+/// The table's set is empty: a variable that still holds an old filter of group 1 (a copy made before the take-back) has none,
+/// for any call (assumption `group-one-filter-forms-other-variable`, the stale-copy cells).
+fn drop_old_group1(rec: &Rec) {
+    let mut r = rec.borrow_mut();
+    if r.filters.iter().any(|f| f.group == 1) {
+        r.filters.retain(|f| f.group != 1);
+        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::GroupOneFilterFormsOtherVariable);
+    }
+}
+
 /// The filters of a record in filter group 1, as text to compare.
 fn group1_signature(r: &RecordState) -> String {
     signature_of(&r.filters)
@@ -696,6 +705,9 @@ impl Session {
     /// Which change [`Self::set_global_group_filter`] makes, or the refusal of a shape no test measured.
     fn group1_set(&self, rec: &Rec, table: u32, method: RecordOp, args: &[Value]) -> Result<Group1Set, Signal> {
         let entry = self.global_group1.filters.by_table.get(&table);
+        if entry.is_some_and(Entry::taken_back) {
+            drop_old_group1(rec);
+        }
         let (temporary, own) = {
             let r = rec.borrow();
             (r.temporary, group1_signature(&r))
@@ -745,7 +757,6 @@ impl Session {
         }
         match self.field_set_measured(rec, method, args, entry) {
             Some(field) => Ok(Group1Set::Field(field)),
-            None if entry.is_some_and(Entry::taken_back_by_holders) && starts_set() => Ok(Group1Set::Setter),
             None if temporary => unsupported(format!(
                 "{} in filter group 1 (the global group) on a temporary record (how BC scopes it is not pinned)",
                 method.name()
@@ -862,8 +873,8 @@ impl Session {
     /// view every measured reader had ([`reader_view_measured`]), a Next only inside the reader's FindSet loop, a write only
     /// when it runs no code ([`Self::shared_write_runs_no_code`]), and the entry in the measured form
     /// ([`Self::entry_pinned`]). After a record that held none took the filter back,
-    /// a record with no group 1 filter reads its own (:762-763, :797); one that still holds some reads the table's set
-    /// ([`Self::forms_read`], which also serves the other entry forms and calls). Every other shape is refused.
+    /// a record with no group 1 filter reads its own (:762-763, :797); one that still holds some loses them
+    /// ([`drop_old_group1`]). [`Self::forms_read`] serves the other entry forms and calls. Every other shape is refused.
     pub(crate) fn group1_use(&self, rec: &Rec, table: u32, op: Group1Op, args: &[Value]) -> Result<Group1Use, Signal> {
         self.worker_call_measured(rec, table, op, args)?;
         if !op.is_filter_group() {
@@ -933,7 +944,8 @@ impl Session {
         }
         // The filter forms and calls of corpus PR 2446 (merged, not in the pinned corpus yet).
         // A variable that holds an old group 1 filter reads the table's set, also one with no filter left.
-        let forms = !shared && (step != LoopStep::Next || in_loop()) && self.forms_read(rec, entry, op, args);
+        let forms =
+            !shared && !taken_back && (step != LoopStep::Next || in_loop()) && self.forms_read(rec, entry, op, args);
         if shared || forms {
             if forms {
                 al_builtins::assumptions::assume(
@@ -959,7 +971,8 @@ impl Session {
             );
             return Ok(Group1Use::Own);
         }
-        if entry.taken_back_by_holders() {
+        if taken_back {
+            drop_old_group1(rec);
             return Ok(Group1Use::Own);
         }
         self.group1_refusal(taken_back, op)

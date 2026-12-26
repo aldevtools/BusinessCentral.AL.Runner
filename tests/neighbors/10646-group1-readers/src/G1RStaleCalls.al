@@ -1,13 +1,11 @@
-// A copy that still holds the old filter of group 1 after the holder took it back, in the calls no corpus cell has (review
-// round 3 of runner PR 11262): they run. Rows 1 and 5 match the old filter too, so that each check holds whether the call
-// reads the old filter or the emptied set: which of the two Business Central reads is not measured.
+// A copy that still holds the old filter of group 1 (rows 2 and 4 of 1 to 5) after the filter was taken back: it has no group 1
+// filter in any call, so a loop visits every row (corpus PR 2583, RECFG1StaleLoop.Codeunit.al; review round 4 of runner PR 11262).
 codeunit 97968 "G1R Stale Calls"
 {
     Subtype = Test;
 
-    local procedure Stale(var Holder: Record "G1R Row")
+    local procedure Seed(var Setter: Record "G1R Row")
     var
-        Setter: Record "G1R Row";
         I: Integer;
     begin
         Setter.FilterGroup(1);
@@ -17,131 +15,275 @@ codeunit 97968 "G1R Stale Calls"
         for I := 1 to 5 do begin
             Setter.Init();
             Setter.Id := I;
-            Setter.Tag := I;
+            Setter.Tag := 6 - I;
             Setter.Flag := I mod 2 = 0;
             Setter.Insert();
         end;
         Setter.FilterGroup(1);
-        Setter.SetRange(Flag, false);
-        Holder := Setter;
+        Setter.SetRange(Flag, true);
+    end;
+
+    local procedure Stale(var Copy: Record "G1R Row")
+    var
+        Setter: Record "G1R Row";
+    begin
+        Seed(Setter);
+        Copy := Setter;
         Setter.SetRange(Flag);
-        Holder.FilterGroup(0);
+        Copy.FilterGroup(0);
     end;
 
-    local procedure CheckId(Holder: Record "G1R Row"; Want: Integer)
+    local procedure StaleAfterSecondVariable(var Copy: Record "G1R Row")
+    var
+        Setter, Second : Record "G1R Row";
     begin
-        if Holder.Id <> Want then
-            Error('got row %1, want row %2', Holder.Id, Want);
+        Seed(Setter);
+        Second.FilterGroup(1);
+        Second.SetRange(Tag, 1, 4);
+        Second.SetRange(Tag);
+        Copy := Setter;
+        Second.SetRange(Flag);
+        Copy.FilterGroup(0);
+    end;
+
+    local procedure Check(Got: Text; Want: Text)
+    begin
+        if Got <> Want then
+            Error('got %1, want %2', Got, Want);
     end;
 
     [Test]
-    procedure Stale_SetCurrentKey_FindFirst()
+    procedure Stale_FindSetForUpdate_ModifyInLoop()
     var
-        Holder: Record "G1R Row";
+        Copy: Record "G1R Row";
+        Seen: Text;
     begin
-        Stale(Holder);
-        Holder.SetCurrentKey(Tag);
-        Holder.FindFirst();
-        CheckId(Holder, 1);
+        Stale(Copy);
+        if Copy.FindSet(true) then
+            repeat
+                Seen += Format(Copy.Id) + ' ';
+                Copy.Name := 'M';
+                Copy.Modify();
+            until Copy.Next() = 0;
+        Check(Seen, '1 2 3 4 5 ');
     end;
 
     [Test]
-    procedure Stale_Descending_FindFirst()
+    procedure Stale_FindMinus_ModifyInLoop()
     var
-        Holder: Record "G1R Row";
+        Copy: Record "G1R Row";
+        Seen: Text;
     begin
-        Stale(Holder);
-        Holder.Ascending(false);
-        Holder.FindFirst();
-        CheckId(Holder, 5);
+        Stale(Copy);
+        if Copy.Find('-') then
+            repeat
+                Seen += Format(Copy.Id) + ' ';
+                Copy.Name := 'M';
+                Copy.Modify();
+            until Copy.Next() = 0;
+        Check(Seen, '1 2 3 4 5 ');
     end;
 
     [Test]
-    procedure Stale_FindMinus()
+    procedure Stale_FindMinus_GetFiltersInLoop()
     var
-        Holder: Record "G1R Row";
+        Copy: Record "G1R Row";
+        Seen: Text;
     begin
-        Stale(Holder);
-        Holder.Find('-');
-        CheckId(Holder, 1);
+        Stale(Copy);
+        if Copy.Find('-') then
+            repeat
+                Seen += Format(Copy.Id) + ' ';
+                if Copy.GetFilters() <> '' then
+                    Error('filters %1', Copy.GetFilters());
+            until Copy.Next() = 0;
+        Check(Seen, '1 2 3 4 5 ');
     end;
 
     [Test]
-    procedure Stale_FindSetForUpdate()
+    procedure Stale_FindSetForUpdate_GetFiltersBefore()
     var
-        Holder: Record "G1R Row";
+        Copy: Record "G1R Row";
+        Seen: Text;
     begin
-        Stale(Holder);
-        Holder.FindSet(true);
-        CheckId(Holder, 1);
+        Stale(Copy);
+        if Copy.GetFilters() <> '' then
+            Error('filters %1', Copy.GetFilters());
+        if Copy.FindSet(true) then
+            repeat
+                Seen += Format(Copy.Id) + ' ';
+            until Copy.Next() = 0;
+        Check(Seen, '1 2 3 4 5 ');
     end;
 
     [Test]
-    procedure Stale_TestField_CalcFields_GetView()
+    procedure Stale_FindSetForUpdate_SetRangeInLoop()
     var
-        Holder: Record "G1R Row";
+        Copy: Record "G1R Row";
+        Seen: Text;
     begin
-        Stale(Holder);
-        Holder.Get(1);
-        Holder.TestField(Tag, 1);
-        if Holder.GetView() = '' then
-            Error('no view');
+        Stale(Copy);
+        if Copy.FindSet(true) then
+            repeat
+                Seen += Format(Copy.Id) + ' ';
+                Copy.SetRange(Tag, 0, 99);
+            until Copy.Next() = 0;
+        Check(Seen, '1 2 3 4 5 ');
     end;
 
     [Test]
-    procedure Stale_Mark_MarkedOnly_FindFirst()
+    procedure Stale_FindPlus_ModifyInLoop()
     var
-        Holder: Record "G1R Row";
+        Copy: Record "G1R Row";
+        Seen: Text;
     begin
-        Stale(Holder);
-        Holder.Get(5);
-        Holder.Mark(true);
-        Holder.MarkedOnly(true);
-        Holder.FindFirst();
-        CheckId(Holder, 5);
+        Stale(Copy);
+        if Copy.Find('+') then
+            repeat
+                Seen += Format(Copy.Id) + ' ';
+                Copy.Name := 'M';
+                Copy.Modify();
+            until Copy.Next(-1) = 0;
+        Check(Seen, '5 4 3 2 1 ');
+    end;
+
+    [Test]
+    procedure Stale_NextTwo()
+    var
+        Copy: Record "G1R Row";
+        Seen: Text;
+    begin
+        Stale(Copy);
+        if Copy.FindSet() then
+            repeat
+                Seen += Format(Copy.Id) + ' ';
+            until Copy.Next(2) = 0;
+        Check(Seen, '1 3 5 ');
+    end;
+
+    [Test]
+    procedure Stale_SetCurrentKey_ModifyInLoop()
+    var
+        Copy: Record "G1R Row";
+        Seen: Text;
+    begin
+        Stale(Copy);
+        Copy.SetCurrentKey(Tag);
+        if Copy.FindSet() then
+            repeat
+                Seen += Format(Copy.Id) + ' ';
+                Copy.Name := 'M';
+                Copy.Modify();
+            until Copy.Next() = 0;
+        Check(Seen, '5 4 3 2 1 ');
+    end;
+
+    [Test]
+    procedure Stale_Descending_ModifyInLoop()
+    var
+        Copy: Record "G1R Row";
+        Seen: Text;
+    begin
+        Stale(Copy);
+        Copy.Ascending(false);
+        if Copy.FindSet() then
+            repeat
+                Seen += Format(Copy.Id) + ' ';
+                Copy.Name := 'M';
+                Copy.Modify();
+            until Copy.Next() = 0;
+        Check(Seen, '5 4 3 2 1 ');
+    end;
+
+    [Test]
+    procedure Stale_MarkedOnly_ModifyInLoop()
+    var
+        Copy: Record "G1R Row";
+        Seen: Text;
+    begin
+        Stale(Copy);
+        Copy.Get(1);
+        Copy.Mark(true);
+        Copy.Get(2);
+        Copy.Mark(true);
+        Copy.MarkedOnly(true);
+        if Copy.FindSet() then
+            repeat
+                Seen += Format(Copy.Id) + ' ';
+                Copy.Name := 'M';
+                Copy.Modify();
+            until Copy.Next() = 0;
+        Check(Seen, '1 2 ');
+    end;
+
+    [Test]
+    procedure Stale_SecondVariableTookBack_FindMinus()
+    var
+        Copy: Record "G1R Row";
+        Seen: Text;
+    begin
+        StaleAfterSecondVariable(Copy);
+        if Copy.Find('-') then
+            repeat
+                Seen += Format(Copy.Id) + ' ';
+                Copy.Name := 'M';
+                Copy.Modify();
+            until Copy.Next() = 0;
+        Check(Seen, '1 2 3 4 5 ');
     end;
 
     [Test]
     procedure Stale_SetRangeOfTextFieldInGroup1()
     var
-        Holder: Record "G1R Row";
+        Copy: Record "G1R Row";
+        Seen: Text;
     begin
-        Stale(Holder);
-        Holder.FilterGroup(1);
-        Holder.SetRange(Txt, '');
-        Holder.FilterGroup(0);
-        Holder.FindFirst();
-        CheckId(Holder, 1);
-        Holder.FilterGroup(1);
-        Holder.SetRange(Txt);
-        Holder.SetRange(Flag);
+        Stale(Copy);
+        Copy.FilterGroup(1);
+        Copy.SetRange(Txt, '');
+        Seen := Copy.GetFilters() + '/';
+        Copy.FilterGroup(0);
+        Seen += Format(Copy.Count());
+        Copy.FilterGroup(1);
+        Copy.SetRange(Txt);
+        Check(Seen, 'Txt: ''''/5');
     end;
 
     [Test]
-    procedure Stale_Temporary_InsertModifyFindLast()
+    procedure Stale_Temporary_FindMinus()
     var
-        Holder: Record "G1R Row";
+        Copy: Record "G1R Row";
         Tmp: Record "G1R Row" temporary;
+        I: Integer;
+        Seen: Text;
     begin
-        Stale(Holder);
-        Tmp.CopyFilters(Holder);
-        Tmp.Id := 7;
-        Tmp.Insert();
-        Tmp.Tag := 7;
-        Tmp.Modify();
-        Tmp.FindLast();
-        CheckId(Tmp, 7);
+        Stale(Copy);
+        for I := 1 to 5 do begin
+            Tmp.Id := I;
+            Tmp.Flag := I mod 2 = 0;
+            Tmp.Insert();
+        end;
+        Tmp.CopyFilters(Copy);
+        if Tmp.Find('-') then
+            repeat
+                Seen += Format(Tmp.Id) + ' ';
+            until Tmp.Next() = 0;
+        Check(Seen, '1 2 3 4 5 ');
     end;
 
     [Test]
-    procedure Stale_RecordRef_Number()
+    procedure Stale_RecordRef_FindMinus()
     var
-        Holder: Record "G1R Row";
+        Copy: Record "G1R Row";
         Ref: RecordRef;
+        Seen: Text;
     begin
-        Stale(Holder);
-        Ref.GetTable(Holder);
-        if Ref.Number() <> Database::"G1R Row" then
-            Error('got %1', Ref.Number());
+        Stale(Copy);
+        Ref.GetTable(Copy);
+        if Ref.Find('-') then
+            repeat
+                Seen += Format(Ref.Field(1).Value()) + ' ';
+            until Ref.Next() = 0;
+        Check(Seen, '1 2 3 4 5 ');
     end;
 }
