@@ -12,3 +12,7 @@ NCA Kind Tests::PageArray_FirstUsed	ASSUMED clear-all-keeps-temp-rows (corpus PR
 NCA Kind Tests::ReportArray_FirstUsed	ASSUMED clear-all-keeps-temp-rows (corpus PR 2845)
 NCA Message Handler Tests::TestOwner_ClearAllInMessageHandler	ASSUMED clear-all-keeps-temp-rows (corpus PR 2845)
 NCA StrMenu Handler Tests::TestOwner_ClearAllInStrMenuHandler	ASSUMED clear-all-keeps-temp-rows (corpus PR 2845)
+NCA Walk Single Procedure Tests::WalkSingleProcedure	ASSUMED clear-all-keeps-temp-rows,clear-all-walk
+NCA Walk Single RequestPage Tests::WalkSingleRequestPage	ASSUMED clear-all-keeps-temp-rows,clear-all-walk
+NCA Walk Array Procedure Tests::WalkArrayProcedure	ASSUMED clear-all-keeps-temp-rows,clear-all-walk
+NCA Walk Array RequestPage Tests::WalkArrayRequestPage	ASSUMED clear-all-keeps-temp-rows,clear-all-walk

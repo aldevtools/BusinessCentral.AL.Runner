@@ -232,3 +232,99 @@ codeunit 78652 "NCA Kind Owner"
         exit(S.State());
     end;
 }
+
+// ClearAll over a store another variable holds, with no temporary record: a report variable alone or in an array.
+report 78644 "NCA Walk Report"
+{
+    ProcessingOnly = true;
+    UseRequestPage = false;
+
+    trigger OnPreReport()
+    begin
+        Num += 100;
+    end;
+
+    procedure SetNum(NewNum: Integer)
+    begin
+        Num := NewNum;
+    end;
+
+    procedure GetNum(): Integer
+    begin
+        exit(Num);
+    end;
+
+    var
+        Num: Integer;
+}
+
+codeunit 78653 "NCA Walk Report Store"
+{
+    var
+        Rep: Report "NCA Walk Report";
+        Num: Integer;
+
+    procedure Prime()
+    begin
+        Num := 3;
+    end;
+
+    procedure UseProcedure()
+    begin
+        Rep.SetNum(5);
+    end;
+
+    procedure UseRequestPage()
+    begin
+        Rep.SetNum(5);
+        Rep.UseRequestPage(false);
+    end;
+
+    procedure UseRun()
+    begin
+        Rep.SetNum(5);
+        Rep.Run();
+    end;
+
+    procedure State(): Text
+    begin
+        exit(StrSubstNo('num=%1 report=%2', Num, Rep.GetNum()));
+    end;
+}
+
+codeunit 78654 "NCA Walk Report Array Store"
+{
+    var
+        Reps: array[2] of Report "NCA Walk Report";
+        Num: Integer;
+
+    procedure Prime()
+    begin
+        Num := 3;
+    end;
+
+    procedure UseProcedure()
+    begin
+        Reps[1].SetNum(5);
+        Reps[2].SetNum(6);
+    end;
+
+    procedure UseRequestPage()
+    begin
+        UseProcedure();
+        Reps[1].UseRequestPage(false);
+        Reps[2].UseRequestPage(false);
+    end;
+
+    procedure UseRun()
+    begin
+        UseProcedure();
+        Reps[1].Run();
+        Reps[2].Run();
+    end;
+
+    procedure State(): Text
+    begin
+        exit(StrSubstNo('num=%1 first=%2 second=%3', Num, Reps[1].GetNum(), Reps[2].GetNum()));
+    end;
+}

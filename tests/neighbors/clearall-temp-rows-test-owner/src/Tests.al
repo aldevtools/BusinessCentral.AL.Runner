@@ -221,3 +221,201 @@ codeunit 78666 "NCA Handler No Rows Tests"
         Reply := true;
     end;
 }
+
+codeunit 78667 "NCA Walk Single Unused Tests"
+{
+    Subtype = Test;
+
+    var
+        First: Codeunit "NCA Walk Report Store";
+        Second: Codeunit "NCA Walk Report Store";
+
+    [Test]
+    procedure WalkSingleUnused()
+    var
+        Before: Text;
+        After: Text;
+    begin
+        Second := First;
+        First.Prime();
+        Before := Second.State();
+        ClearAll();
+        After := First.State() + ', ' + Second.State();
+        if (Before <> 'num=3 report=0') or (After <> 'num=0 report=0, num=0 report=0') then
+            Error('before[%1] after[%2]', Before, After);
+    end;
+}
+
+codeunit 78668 "NCA Walk Single Procedure Tests"
+{
+    Subtype = Test;
+
+    var
+        First: Codeunit "NCA Walk Report Store";
+        Second: Codeunit "NCA Walk Report Store";
+
+    [Test]
+    procedure WalkSingleProcedure()
+    var
+        Before: Text;
+        After: Text;
+    begin
+        Second := First;
+        First.Prime();
+        First.UseProcedure();
+        Before := Second.State();
+        ClearAll();
+        After := First.State() + ', ' + Second.State();
+        if (Before <> 'num=3 report=5') or (After <> 'num=0 report=0, num=0 report=0') then
+            Error('before[%1] after[%2]', Before, After);
+    end;
+}
+
+codeunit 78669 "NCA Walk Single RequestPage Tests"
+{
+    Subtype = Test;
+
+    var
+        First: Codeunit "NCA Walk Report Store";
+        Second: Codeunit "NCA Walk Report Store";
+
+    [Test]
+    procedure WalkSingleRequestPage()
+    var
+        Before: Text;
+        After: Text;
+    begin
+        Second := First;
+        First.Prime();
+        First.UseRequestPage();
+        Before := Second.State();
+        ClearAll();
+        After := First.State() + ', ' + Second.State();
+        if (Before <> 'num=3 report=5') or (After <> 'num=0 report=0, num=0 report=0') then
+            Error('before[%1] after[%2]', Before, After);
+    end;
+}
+
+codeunit 78670 "NCA Walk Single Run Tests"
+{
+    Subtype = Test;
+
+    var
+        First: Codeunit "NCA Walk Report Store";
+        Second: Codeunit "NCA Walk Report Store";
+
+    [Test]
+    procedure WalkSingleRun()
+    var
+        Before: Text;
+        After: Text;
+    begin
+        Second := First;
+        First.Prime();
+        First.UseRun();
+        Before := Second.State();
+        ClearAll();
+        After := First.State() + ', ' + Second.State();
+        if (Before <> 'num=3 report=0') or (After <> 'num=0 report=0, num=0 report=0') then
+            Error('before[%1] after[%2]', Before, After);
+    end;
+}
+
+codeunit 78671 "NCA Walk Array Unused Tests"
+{
+    Subtype = Test;
+
+    var
+        First: Codeunit "NCA Walk Report Array Store";
+        Second: Codeunit "NCA Walk Report Array Store";
+
+    [Test]
+    procedure WalkArrayUnused()
+    var
+        Before: Text;
+        After: Text;
+    begin
+        Second := First;
+        First.Prime();
+        Before := Second.State();
+        ClearAll();
+        After := First.State() + ', ' + Second.State();
+        if (Before <> 'num=3 first=0 second=0') or (After <> 'num=0 first=0 second=0, num=0 first=0 second=0') then
+            Error('before[%1] after[%2]', Before, After);
+    end;
+}
+
+codeunit 78672 "NCA Walk Array Procedure Tests"
+{
+    Subtype = Test;
+
+    var
+        First: Codeunit "NCA Walk Report Array Store";
+        Second: Codeunit "NCA Walk Report Array Store";
+
+    [Test]
+    procedure WalkArrayProcedure()
+    var
+        Before: Text;
+        After: Text;
+    begin
+        Second := First;
+        First.Prime();
+        First.UseProcedure();
+        Before := Second.State();
+        ClearAll();
+        After := First.State() + ', ' + Second.State();
+        if (Before <> 'num=3 first=5 second=6') or (After <> 'num=0 first=0 second=0, num=0 first=0 second=0') then
+            Error('before[%1] after[%2]', Before, After);
+    end;
+}
+
+codeunit 78673 "NCA Walk Array RequestPage Tests"
+{
+    Subtype = Test;
+
+    var
+        First: Codeunit "NCA Walk Report Array Store";
+        Second: Codeunit "NCA Walk Report Array Store";
+
+    [Test]
+    procedure WalkArrayRequestPage()
+    var
+        Before: Text;
+        After: Text;
+    begin
+        Second := First;
+        First.Prime();
+        First.UseRequestPage();
+        Before := Second.State();
+        ClearAll();
+        After := First.State() + ', ' + Second.State();
+        if (Before <> 'num=3 first=5 second=6') or (After <> 'num=0 first=0 second=0, num=0 first=0 second=0') then
+            Error('before[%1] after[%2]', Before, After);
+    end;
+}
+
+codeunit 78674 "NCA Walk Array Run Tests"
+{
+    Subtype = Test;
+
+    var
+        First: Codeunit "NCA Walk Report Array Store";
+        Second: Codeunit "NCA Walk Report Array Store";
+
+    [Test]
+    procedure WalkArrayRun()
+    var
+        Before: Text;
+        After: Text;
+    begin
+        Second := First;
+        First.Prime();
+        First.UseRun();
+        Before := Second.State();
+        ClearAll();
+        After := First.State() + ', ' + Second.State();
+        if (Before <> 'num=3 first=0 second=0') or (After <> 'num=0 first=0 second=0, num=0 first=0 second=0') then
+            Error('before[%1] after[%2]', Before, After);
+    end;
+}
