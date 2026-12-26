@@ -681,13 +681,12 @@ impl Session {
         let language = al_builtins::format::FormatCtx::language(self);
         let mark = || al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::XliffIrregularBody);
         let (mut lost, mut own_dropped, mut regular) = (false, false, Vec::new());
-        for i in 0..heads.len() {
-            let own = heads[i].target_language.eq_ignore_ascii_case(culture);
+        for (i, head) in heads.iter().enumerate() {
             if dropped_of_language(a, i, culture) {
                 lost |= a.translation_file(i).lost(xliff).is_some();
-                own_dropped |= own;
-            } else if heads[i].error.is_some() || family(&heads[i].target_language) == family(culture) {
-                regular.push((heads[i].target_language.as_str(), readable_file(a, i, xliff)?));
+                own_dropped |= head.target_language.eq_ignore_ascii_case(culture);
+            } else if head.error.is_some() || family(&head.target_language) == family(culture) {
+                regular.push((head.target_language.as_str(), readable_file(a, i, xliff)?));
             }
         }
         let with_unit = regular.iter().filter(|(_, f)| f.unit(xliff).is_some()).count();
