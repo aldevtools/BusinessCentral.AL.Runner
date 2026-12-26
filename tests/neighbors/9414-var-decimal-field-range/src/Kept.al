@@ -243,6 +243,23 @@ codeunit 50111 "FW Kept Tests"
     end;
 
     [Test]
+    procedure ModifyAll_NoRow_Temporary()
+    var
+        TempRow: Record "FW Other Row" temporary;
+    begin
+        TempRow.ModifyAll(Amount, 10000000000000000.0);
+    end;
+
+    [Test]
+    procedure ModifyAll_NoRow_RunTrigger()
+    var
+        Row: Record "FW Other Row";
+    begin
+        Row.SetRange(Id, 7);
+        Row.ModifyAll(Amount, 10000000000000000.0, true);
+    end;
+
+    [Test]
     procedure Format9_JustPastTheRange_ArabicEnglishText()
     var
         D: Decimal;

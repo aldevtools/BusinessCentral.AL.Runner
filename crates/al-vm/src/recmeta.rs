@@ -2188,7 +2188,10 @@ impl Session {
         let bulk = !run_trigger
             && !rec.borrow().temporary
             && !self.bulk_goes_by_row(rec, al_builtins::record_op::RecordOp::ModifyAll, args)?;
-        if let Value::Decimal(d) = &value {
+        // Over no row the cell has a stored record and no RunTrigger; the other two forms keep main's answer.
+        if let Value::Decimal(d) = &value
+            && (!rows.is_empty() || !(run_trigger || rec.borrow().temporary))
+        {
             self.decimal_field_range(rec, pos, *d, ops::FieldWrite::Other, || false)?;
         }
         self.modify_all_sql_range(rec, t, pos, &value, (of_al, bulk, rows.is_empty()))?;
