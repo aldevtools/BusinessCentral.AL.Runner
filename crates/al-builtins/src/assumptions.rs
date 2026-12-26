@@ -189,6 +189,12 @@ pub fn hit(a: Assumption) -> bool {
     true
 }
 
+/// Whether this thread carries the mark of `a`. Only asks: [`hit`] sets the mark.
+#[inline]
+pub fn marked(a: Assumption) -> bool {
+    HITS.with(|h| h.get().has(a))
+}
+
 /// Forgets the marks of this thread (a test is about to start).
 pub fn clear_hits() {
     HITS.with(|h| h.set(HitBits::EMPTY));
