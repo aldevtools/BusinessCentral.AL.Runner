@@ -26,9 +26,11 @@ use al_builtins::record_op::RecordOp;
 use rust_decimal::Decimal as D;
 use rust_decimal::prelude::ToPrimitive;
 
+mod changes;
 mod moves;
 mod waiting;
 
+pub(crate) use changes::SplitPages;
 pub(crate) use waiting::RowChange;
 
 /// The primary key of a listed row.
@@ -45,6 +47,10 @@ pub struct SplitLines {
     deleted: Vec<(RowKey, bool)>,
     /// The rows code changed that the client has not learned of (waiting.rs).
     waiting: Vec<RowChange>,
+    /// The values the listed rows had before the first waiting change.
+    shown: Vec<(RowKey, Vec<Value>)>,
+    /// The list with the changes code made since the page last looked (changes.rs). No page reads it yet.
+    noted: Option<Box<SplitLines>>,
     /// The page read its rows again: the next `New()` on a row lists them anew.
     read_again: bool,
     /// A line was saved at another place than its key has in primary key order.
@@ -86,6 +92,7 @@ impl SplitLines {
     pub(in crate::pages) fn rows_read_again(st: &St) {
         let split = &mut st.borrow_mut().split;
         (split.read_again, split.moved_unpinned) = (true, false);
+        split.noted = None;
     }
 
     /// The numbers of the listed rows right above and right below the current line.
@@ -151,6 +158,13 @@ impl SplitLines {
             .position(|r| r.as_ref().is_some_and(|r| Session::same_key(r, key)))
     }
 
+    /// The place of the row `key` in a list that still holds: not one to be read again, and the end of a list longer than a
+    /// load may have rows behind it.
+    fn place_of_row(&self, key: &[Value]) -> Option<usize> {
+        let inside = |i: usize| self.rows.len() < load_size() || (i > 0 && i + 1 < self.rows.len());
+        self.position(key).filter(|&i| !self.read_again && inside(i))
+    }
+
     /// The client looks at the store: the rows one `Delete` removed leave the list.
     fn drop_deleted(&mut self) {
         for (key, above_too) in std::mem::take(&mut self.deleted) {
@@ -201,12 +215,7 @@ impl Session {
         lines.drop_deleted();
         let mut read = false;
         if on_row || rec_on_row {
-            // The end of a list longer than a load may have rows behind it.
-            let inside = |i: usize| lines.rows.len() < load_size() || (i > 0 && i + 1 < lines.rows.len());
-            match lines
-                .position(&key)
-                .filter(|&i| on_row && !lines.read_again && inside(i))
-            {
+            match lines.place_of_row(&key).filter(|_| on_row) {
                 Some(i) => lines.cur = i,
                 None => {
                     lines = self.split_list(st, true)?;
@@ -389,11 +398,7 @@ impl Session {
         if from_row {
             rows.extend(self.split_walk(&at, 1)?);
         }
-        let table = rec.borrow().table as usize;
-        self.pages
-            .split_pages
-            .retain(|(_, p)| p.strong_count() > 0 && !p.ptr_eq(&Rc::downgrade(st)));
-        self.pages.split_pages.push((table, Rc::downgrade(st)));
+        self.split_page_registered(st, true);
         Ok(SplitLines {
             rows,
             cur,
@@ -419,7 +424,8 @@ impl Session {
     /// Integer key the client no longer lists the row, on a BigInteger key deleted through a RecordRef it does, as after every
     /// `DeleteAll`. Not measured, main's answer: another key keeps the row above the line and loses the one below it.
     pub(crate) fn split_row_deleted(&mut self, t: &al_data::TableDef, rec: &Rec) {
-        if self.pages.split_pages.is_empty() || rec.borrow().temporary {
+        let pages = self.pages.split_pages.that_list(rec);
+        if pages.is_empty() {
             return;
         }
         let ty = t.keys[0].last().map(|&f| &t.fields[f].ty);
@@ -427,13 +433,10 @@ impl Session {
             return;
         }
         let key = t.primary_key(&rec.borrow().fields);
-        let table = rec.borrow().table as usize;
-        for page in self.pages.split_pages.iter().filter(|(of, _)| *of == table) {
-            if let Some(st) = page.1.upgrade() {
-                let split = &mut st.borrow_mut().split;
-                if split.position(&key).is_some() {
-                    split.deleted.push((key.clone(), matches!(ty, Some(RtType::Integer))));
-                }
+        for st in pages {
+            let split = &mut st.borrow_mut().split;
+            if split.position(&key).is_some() {
+                split.deleted.push((key.clone(), matches!(ty, Some(RtType::Integer))));
             }
         }
     }

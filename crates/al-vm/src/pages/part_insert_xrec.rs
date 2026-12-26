@@ -24,7 +24,7 @@ impl Session {
     /// The insert of the new line, with the xRec of the module's rule. A line that stays new gets its xRec back.
     pub(super) fn insert_draft(&mut self, st: &St) -> Result<(), Signal> {
         let Some(mut xrec) = self.part_insert_xrec(st) else {
-            return self.insert_draft_row(st, false);
+            return self.split_own_save(|s| s.insert_draft_row(st, false));
         };
         let before = self.page_xrec_fields(st);
         // Alone, `insert_draft_row` gives the row above to a line started above the last row.
@@ -41,7 +41,7 @@ impl Session {
         let x = self.page_xrec_record(st);
         let kept = x.as_ref().and_then(|x| x.borrow().buffer_assumption.clone());
         self.held_into_xrec(st, &xrec);
-        let inserted = self.insert_draft_row(st, true);
+        let inserted = self.split_own_save(|s| s.insert_draft_row(st, true));
         if inserted.is_err() || st.borrow().draft {
             self.set_xrec_fields(st, before);
             if let Some(x) = x {

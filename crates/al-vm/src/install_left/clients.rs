@@ -129,7 +129,7 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         && failed_trigger.is_none()
         && ext_answers.is_empty()
         && !ext_vetoed
-        && split_pages.iter().all(|(_, page)| page.strong_count() == 0)
+        && split_pages.is_idle()
         && !own_exited
         && !named_false_insert
         && !insert_keeps_parts

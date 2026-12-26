@@ -267,6 +267,7 @@ mod relation_text_entry;
 mod row_var_outside_call;
 mod split_key_view;
 mod split_lines;
+pub(crate) use split_lines::{RowChange, SplitPages};
 mod text_control_value;
 use text_control_value::TextConv;
 pub(crate) mod request;

@@ -2,11 +2,13 @@
 //!
 //! Each marks the row as `row_writes.rs` asks, writes it, and hands it to the recorder of record events (`capture/events.rs`),
 //! which wants nothing while no request asks for them. What a write means for transactions, locks and buffers is the caller's
-//! (`op_inner.rs`, `Session::delete_row`, `delete_all.rs`, `autoinc.rs`). Entry points: `Session::store_insert`,
+//! (`op_inner.rs`, `Session::delete_row`, `delete_all.rs`, `autoinc.rs`). The AutoSplitKey pages that list the row learn of an
+//! insert, a rename and a delete here (pages/split_lines/changes.rs). Entry points: `Session::store_insert`,
 //! `store_modify`, `store_rename`, `store_delete`, `store_delete_all`.
 
 use super::*;
 use crate::bgsession::BgWrite;
+use crate::pages::RowChange;
 use al_data::memory::RowMark;
 use al_data::{AccessContext, StoreError};
 
@@ -26,6 +28,7 @@ impl Session {
         appends: bool,
     ) -> Result<(InsertOutcome, bool), Signal> {
         let after = self.cap_row_copy(&row);
+        let noted = self.split_rows_will_change(rec).then(|| row.clone());
         self.bg_store_write(BgWrite::Insert, rec, t);
         let store = self.store_for(rec)?;
         store.mark_next_write(mark);
@@ -33,6 +36,9 @@ impl Session {
         self.bg_write_done();
         if matches!(done.0, InsertOutcome::Inserted) {
             self.cap_row_stored(t, None, after);
+            if let Some(row) = noted {
+                self.split_row_inserted(rec, t, &row);
+            }
         }
         Ok(done)
     }
@@ -76,6 +82,8 @@ impl Session {
             });
         }
         let (before, after) = (self.cap_row_before(rec, cx, t, old_pk), self.cap_row_copy(&row));
+        let noted =
+            (self.split_rows_will_change(rec)).then(|| RowChange::Renamed(old_pk.to_vec(), t.primary_key(&row)));
         self.bg_store_write(BgWrite::Rename, rec, t);
         let store = self.store_for(rec)?;
         store.mark_next_write(mark);
@@ -83,6 +91,9 @@ impl Session {
         self.bg_write_done();
         if matches!(done, RenameOutcome::Renamed) {
             self.cap_row_stored(t, before, after);
+            if let Some(change) = noted {
+                self.split_rows_changed(rec, change);
+            }
         }
         Ok(done)
     }
@@ -96,11 +107,15 @@ impl Session {
         pk: &[Value],
     ) -> Result<WriteOutcome, Signal> {
         let before = self.cap_row_before(rec, cx, t, pk);
+        let noted = self.split_rows_will_change(rec);
         self.bg_store_write(BgWrite::Delete, rec, t);
         let done = self.store_for(rec)?.delete(cx, t, pk).map_err(refused)?;
         self.bg_write_done();
         if matches!(done, WriteOutcome::Done) {
             self.cap_row_stored(t, before, None);
+            if noted {
+                self.split_rows_changed(rec, RowChange::Removed(pk.to_vec()));
+            }
         }
         Ok(done)
     }

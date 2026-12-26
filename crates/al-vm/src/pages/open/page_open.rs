@@ -312,6 +312,7 @@ impl Session {
         page: &al_ir::Page,
     ) -> Result<(), Signal> {
         self.page_instance(st)?;
+        self.split_page_opened(st);
         self.client_arithmetic_gate(st, mode, test_open);
         st.borrow_mut().permission_roles = self.permission_roles.clone();
         if self.permissions.is_none() {
