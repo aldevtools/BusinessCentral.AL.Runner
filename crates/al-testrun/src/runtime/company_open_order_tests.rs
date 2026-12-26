@@ -27,7 +27,7 @@ pub(super) fn program(apps: &[App<'_>]) -> (al_sema::lower::Lowered, std::sync::
 }
 
 /// [`program`] with the app id of each app.
-fn program_with_ids(ids: &[String], apps: &[App<'_>]) -> (al_sema::lower::Lowered, std::sync::Arc<Engine>) {
+pub(super) fn program_with_ids(ids: &[String], apps: &[App<'_>]) -> (al_sema::lower::Lowered, std::sync::Arc<Engine>) {
     let sources = (apps.iter().enumerate())
         .map(|(i, (name, deps, src, _))| AppSource {
             id: ids[i].clone(),
@@ -186,7 +186,9 @@ fn apps_whose_ids_ascend_with_their_codeunit_ids_move_nothing() {
 }
 
 /// The apps of the measurement behind corpus-pr2935:"LT CO App Order Tests" (tag, the first characters of its app id,
-/// subscriber codeunit ids, dependencies), and the order BC 27.5, 28.5 and 29.0 gave.
+/// subscriber codeunit ids, dependencies): the names of its subscribers in the test session's order, which is the order of a
+/// started session too (corpus-pr2935:"LT CO App Order Ses Tests"/StartedSessionRunsTheSameOrder). BC 27.5, 28.5 and 29.0 gave
+/// the orders the tests below assert, in both sessions. Microsoft's subscriber (SYS) is raised by its events there, not here.
 fn measured(tags: &[&str]) -> String {
     type Measured = (
         &'static str,
@@ -210,6 +212,20 @@ fn measured(tags: &[&str]) -> String {
         ("C", "a3000000", &[(50113, "C")], &["B"]),
         ("D3", "a4000000", &[(50115, "D3")], &[]),
         ("D2", "a9000000", &[(50114, "D2")], &[]),
+        // Apps without a subscriber: M1, N1, N2, N4 and the test app T.
+        ("M1", "01000000", &[], &["Z1"]),
+        ("Z1", "09000000", &[(50124, "Z1")], &[]),
+        ("B1", "05500000", &[(50125, "B1")], &[]),
+        ("N1", "01200000", &[], &["N2"]),
+        ("N2", "07000000", &[], &["Z3"]),
+        ("Z3", "09500000", &[(50126, "Z3")], &[]),
+        ("A4", "01500000", &[(50127, "A4")], &["N4"]),
+        ("N4", "03000000", &[], &["Z4"]),
+        ("Z4", "0a000000", &[(50128, "Z4")], &[]),
+        ("X", "b0000000", &[(50129, "X")], &[]),
+        ("Y", "d0000000", &[(50130, "Y")], &[]),
+        ("U", "c0000000", &[(50133, "U")], &[]),
+        ("T", "80000000", &[], &["X", "Y"]),
     ];
     let apps: Vec<_> = APPS.iter().filter(|a| tags.contains(&a.0)).collect();
     let ids: Vec<String> = apps.iter().map(|a| a.1.to_string()).collect();
@@ -226,11 +242,21 @@ fn measured(tags: &[&str]) -> String {
     let sources: Vec<App<'_>> = (apps.iter().enumerate())
         .map(|(i, a)| (a.0, &deps[i][..], &sources[i][..], a.0 != "SYS"))
         .collect();
-    let names = subscriber_names(program_with_ids(&ids, &sources));
-    (names.iter())
-        .map(|n| n.split(' ').next().unwrap_or_default())
-        .collect::<Vec<_>>()
-        .join(";")
+    let (lowered, engine) = program_with_ids(&ids, &sources);
+    let started: Vec<String> = (crate::started_open::plan(&lowered, &engine.events).iter())
+        .map(|step| match step {
+            al_vm::started_open::OpenStep::Completed(o, _) => tag(&lowered.program.objects[*o].name),
+            other => panic!("{other:?}"),
+        })
+        .collect();
+    let names: Vec<String> = subscriber_names((lowered, engine)).iter().map(|n| tag(n)).collect();
+    let raised: Vec<&String> = names.iter().filter(|n| *n != "SYS").collect();
+    assert_eq!(started.iter().collect::<Vec<_>>(), raised, "the started session");
+    names.join(";")
+}
+
+fn tag(name: &str) -> String {
+    name.split(' ').next().unwrap_or_default().to_string()
 }
 
 #[test]
@@ -266,6 +292,28 @@ fn the_apps_of_the_measurement_run_in_the_measured_order() {
         "SYS", "F", "H2", "H1", "G", "E0", "Q", "R", "P", "D1", "A", "B", "C", "D3", "D2",
     ];
     assert_eq!(measured(&all), "SYS;F;H2;H1;G;E0;Qz;Qa;R;P;D1;A;B;C;D3;D2");
+}
+
+/// M1 (01) has no subscriber and depends on Z1 (09): Z1 runs at M1's place, before B1 (05).
+#[test]
+fn an_app_without_a_subscriber_brings_its_dependency_forward() {
+    assert_eq!(measured(&["B1", "Z1"]), "B1;Z1");
+    assert_eq!(measured(&["M1", "B1", "Z1"]), "Z1;B1");
+}
+
+/// N1 (01) and N2 (07) have no subscriber, N1 depends on N2 and N2 on Z3 (09): Z3 runs at N1's place. N4, between A4 and Z4,
+/// has none either.
+#[test]
+fn a_chain_of_apps_without_subscribers_brings_the_last_one_forward() {
+    assert_eq!(measured(&["N1", "N2", "Z3", "B1"]), "Z3;B1");
+    assert_eq!(measured(&["A4", "N4", "Z4", "B1"]), "Z4;A4;B1");
+}
+
+/// The test app T (80) has no subscriber and depends on X (b0) and Y (d0): both run before U (c0).
+#[test]
+fn a_test_app_without_a_subscriber_brings_its_dependencies_forward() {
+    assert_eq!(measured(&["U", "X", "Y"]), "X;U;Y");
+    assert_eq!(measured(&["U", "T", "X", "Y"]), "X;Y;U");
 }
 
 /// The OnCompanyOpen subscribers of a dependency app do not run in the test session's company open (`install.rs`), and the
