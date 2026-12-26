@@ -246,7 +246,9 @@ impl Session {
         if shows_line {
             let stamped = !Self::same_values(&self.page_rec(st).borrow().fields, &blank);
             let mut s = st.borrow_mut();
-            s.split_starts_low = stamped;
+            if stamped {
+                s.split.pin_blank_of_empty_list();
+            }
             s.empty_open_line_lookup = cell == EmptyOpen::LookupWorksheet;
         } else {
             self.show_no_row_after_empty_open(st);

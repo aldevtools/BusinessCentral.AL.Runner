@@ -1315,8 +1315,9 @@ impl Session {
             return Ok(Value::Boolean(false));
         }
         // Last and First on a part whose whole view the client holds (`part_last_first`).
-        if st.borrow().after_new.is_none() {
+        if st.borrow().after_new.is_none() && !self.walks_split_list(st) {
             if let Some(r) = self.part_last_first(st, how)? {
+                super::split_lines::SplitLines::rows_read_again(st);
                 return Ok(Value::Boolean(r));
             }
         }
@@ -1350,6 +1351,10 @@ impl Session {
         }
         if let Left::Stay = left {
             return Ok(Value::Boolean(false));
+        }
+        let anchor = anchor.map(|row| self.split_started_below(st, row)).transpose()?;
+        if let Some(moved) = self.split_list_move(st, how, anchor.as_deref())? {
+            return Ok(Value::Boolean(moved));
         }
         // A new line saved in the middle of a list: Next() goes to the row below the one it was
         // started under, not to the row after its own key (corpus
@@ -1426,34 +1431,6 @@ impl Session {
         // raised no `has to close` for any card, so it could not be read).
         let caption = self.test_page_caption_from(st, false)?;
         Ok(self.has_to_close(st, e, caption))
-    }
-
-    /// Whether the row the page stands on was saved by New() below `anchor` and is not the row after `anchor` in key order. The
-    /// client keeps such a row where it was started (corpus:"LT P81 Page Temp Source"/RunModal_TempRecord_NewRow
-    /// RunModal_TempRecord_NewRow: N1 started below T1 shows as row 2), so key order and the client's order differ. A page that
-    /// serves its rows from OnFindRecord or OnNextRecord is not asked.
-    fn saved_row_out_of_key_order(&mut self, st: &St, anchor: Vec<Value>) -> Result<bool, Signal> {
-        if self.declares(st, "onnextrecord") || self.declares(st, "onfindrecord") {
-            return Ok(false);
-        }
-        let rec = self.page_rec(st);
-        if self.stored_row(&rec)?.is_none() {
-            return Ok(false);
-        }
-        let saved = rec.borrow().fields.clone();
-        let table = self.table(&rec)?;
-        let saved_key = table.primary_key(&saved);
-        rec.borrow_mut().fields = anchor.into();
-        self.ret_used = true;
-        let mut pk = table.primary_key(&rec.borrow().fields);
-        let found = matches!(self.record_op(RecordOp::Get, &rec, &mut pk)?, Value::Boolean(true));
-        let next_is_saved = found && {
-            self.ret_used = true;
-            matches!(self.record_op(RecordOp::Next, &rec, &mut [Value::Integer(1)])?, Value::Integer(n) if n != 0)
-                && Self::same_key(&table.primary_key(&rec.borrow().fields), &saved_key)
-        };
-        rec.borrow_mut().fields = saved;
-        Ok(found && !next_is_saved)
     }
 
     /// A list page of its own opened with OpenNew whose cursor still stands on an untouched new row (the pinned moves off a line
@@ -2114,6 +2091,11 @@ impl Session {
             Err(Signal::Error(_)) => return self.go_to_key_miss(st, &from, None, result_used),
             Err(e) => return Err(e),
         };
+        match self.split_go_to_key(st, &want)? {
+            Some(true) => return Ok(Value::Boolean(true)),
+            Some(false) => return self.go_to_key_miss(st, &from, None, result_used),
+            None => {}
+        }
         if let Some(found) = self.go_to_key_off_untouched_new_line(st, off_new_line, &want)? {
             return Ok(Value::Boolean(found));
         }

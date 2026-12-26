@@ -31,6 +31,7 @@ impl Session {
         args: &mut [Value],
     ) -> Result<Value, Signal> {
         self.note_page_method_call(method, recv.as_deref(), args);
+        self.split_value_used(recv.as_deref(), method, args.len());
         if let Some(Value::TestControl(c)) = recv.as_deref()
             && let Some(v) = self.by_id_call(control_of(c), method.method(), args)?
         {
@@ -57,8 +58,21 @@ impl Session {
             let st = st_of(st).clone();
             self.flush_data_caption(&st)?;
         }
-        let r = self.outside_used_tries(|s| s.page_op_outer(method, recv, args));
-        self.save_abort_swallowed(method, r)
+        let page = match recv.as_deref() {
+            Some(Value::TestPage(st)) => Some(st_of(st).clone()),
+            _ => None,
+        };
+        let r = self.outside_used_tries(|s| match &page {
+            Some(st) => {
+                s.split_moves_from_action_row(st, method.method(), args, |s, args| s.page_op_outer(method, recv, args))
+            }
+            None => s.page_op_outer(method, recv, args),
+        });
+        let r = self.save_abort_swallowed(method, r)?;
+        if let Some(st) = page.filter(|_| method.method() == PageMethod::Last) {
+            self.split_room_at_last(&st)?;
+        }
+        Ok(r)
     }
 
     /// A save the page refused with SaveAbort (ModifyAllowed is false, see `save_row`) ends the step without raising: the error becomes
@@ -501,6 +515,7 @@ impl Session {
                     return self.first_after_empty_list_action(st);
                 }
                 _ if name == PageMethod::Close
+                    || (name == PageMethod::New && self.new_below_rows_behind_measured(st))
                     || self.one_row_behind_call_pinned(st, name, args, &rec_left, action_pinned)? => {}
                 _ => {
                     return unsupported(format!(

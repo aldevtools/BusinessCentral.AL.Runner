@@ -1,7 +1,6 @@
 use super::super::part_held_row::HeldXRec;
 use super::*;
 use al_builtins::page_op::PageMethod;
-use al_builtins::record_op::RecordOp;
 
 impl Session {
     /// The part facts shared by the OpenEdit pin and the trapped Card probe.
@@ -58,13 +57,12 @@ impl Session {
     pub(in crate::pages) fn part_blank_line(&mut self, st: &St, runs: usize) -> Result<(), Signal> {
         let rec = self.page_rec(st);
         let table = rec.borrow().table as usize;
-        self.note_lower_key(st)?;
+        self.split_lines_at_landing(st)?;
         let fresh = self.initial_fields(table);
         rec.borrow_mut().fields = fresh;
         {
             let mut s = st.borrow_mut();
             s.placeholder_line = true;
-            s.split_burned = false;
             s.cursor = Cursor::NewLine;
             s.draft = true;
             s.new_line_entry = NewLineEntry::Moved;
@@ -137,7 +135,7 @@ impl Session {
         // (corpus:"LT New Line Stamps Filters" QP_TwoKeyLink_TypeFirst_BlankLine `db.first =
         // Order|H1|10000|...`); a line New() starts from it burns one interval (20000: QP_TwoKeyLink_TypeFirst_NewLine,
         // PartLineBeforeHostKey.al:1119 PartLine_EnteredAfterHostKey_Baseline). `auto_split_key` reads it on the placeholder line only.
-        st.borrow_mut().split_starts_low = true;
+        st.borrow_mut().split.pin_blank_of_empty_list();
         let table_blank = self.initial_fields(table);
         // A host opened for edit over an empty table shows no row and is not editable (`runs_on_blank_record`): its part stamps
         // the link value without validating it (pages/parts/PartLineBeforeHostKey.al:2720 R6920_DocAfterGet_BlankRows_OpenEdit_VisibleFirst,
@@ -227,19 +225,6 @@ impl Session {
             }
         }
         Ok(None)
-    }
-
-    /// Remembers the stored row the cursor stands on as the lower neighbour of the row about to
-    /// start, for AutoSplitKey.
-    pub(in crate::pages) fn note_lower_key(&mut self, st: &St) -> Result<(), Signal> {
-        let lower = if st.borrow().cursor == Cursor::Row && !st.borrow().draft {
-            let rec = self.page_rec(st);
-            Some(self.row_key(&rec)?)
-        } else {
-            None
-        };
-        st.borrow_mut().lower_key = lower;
-        Ok(())
     }
 
     /// The values `stamp_from_filters` puts on a fresh buffer of page `st`, in field order, and whether the page sets
@@ -478,173 +463,6 @@ impl Session {
         let table = self.page_rec(st).borrow().table as usize;
         let fresh = self.initial_fields(table);
         Self::same_values(held, &fresh).then_some(fresh.into_vec())
-    }
-
-    /// AutoSplitKey: the last field of the primary key of a new line is numbered from its
-    /// neighbours when it is saved (corpus:"ASK Tests",
-    /// corpus:"ASK Range Tests"). Only the shapes the corpus pins are numbered; any
-    /// other raises Signal::Unsupported.
-    pub(in crate::pages) fn auto_split_key(&mut self, st: &St) -> Result<(), Signal> {
-        let engine = self.engine();
-        let object = st.borrow().object as usize;
-        let on = engine.program.objects[object]
-            .properties
-            .iter()
-            .any(|(k, v)| k.eq_ignore_ascii_case("AutoSplitKey") && is_true(v));
-        if !on {
-            return Ok(());
-        }
-        let rec = self.page_rec(st);
-        let table = self.table(&rec)?;
-        let Some(&last) = table.keys[0].last() else {
-            return Ok(());
-        };
-        let ty = table.fields[last].ty.clone();
-        if !matches!(ty, RtType::Integer | RtType::BigInteger | RtType::Decimal) {
-            return unsupported(format!("AutoSplitKey on a key field of type {}", ty.describe()));
-        }
-        let dec = |v: &Value| match v {
-            Value::Integer(i) => Some(rust_decimal::Decimal::from(*i)),
-            Value::BigInteger(i) => Some(rust_decimal::Decimal::from(*i)),
-            Value::Decimal(d) => Some(*d),
-            _ => None,
-        };
-        // A key the test typed stays; the number is assigned to an unset one.
-        let current = rec.borrow().fields[last].clone();
-        if dec(&current).is_none_or(|d| !d.is_zero()) {
-            return Ok(());
-        }
-        // A part read in another order: `split_key_view.rs` owns the pinned shapes.
-        let in_view = Self::reads_in_view_order(&rec);
-        if in_view && !self.auto_split_part_pinned(st, &rec)? {
-            return unsupported("AutoSplitKey on a part that is not read in primary key order");
-        }
-        let burned = st.borrow().split_burned;
-        let lower = st
-            .borrow()
-            .lower_key
-            .as_ref()
-            .and_then(|k| k.get(table.keys[0].len() - 1))
-            .and_then(dec);
-        // The next line after the lower one in the part's view, within the same leading key.
-        let upper = match lower {
-            None => None,
-            Some(_) if in_view => {
-                let key = st.borrow().lower_key.clone().unwrap_or_default();
-                self.split_view_upper(st, &rec, &key)?
-            }
-            Some(l) => {
-                let probe = Rc::new(RefCell::new(rec.borrow().clone()));
-                {
-                    let fields = rec.borrow().fields.clone();
-                    let mut p = probe.borrow_mut();
-                    for &k in &table.keys[0][..table.keys[0].len() - 1] {
-                        p.filters.push(al_builtins::filter::FieldFilter {
-                            equal_ends: None,
-                            lang: al_builtins::filter::filter_language(),
-                            field: k,
-                            expr: al_builtins::filter::FilterExpr::Range(
-                                Some(fields[k].clone()),
-                                Some(fields[k].clone()),
-                            ),
-                            group: 99,
-                        });
-                    }
-                    let lv = ops::convert(Value::Decimal(l), &ty)?;
-                    p.filters.push(al_builtins::filter::FieldFilter {
-                        equal_ends: None,
-                        lang: al_builtins::filter::filter_language(),
-                        field: last,
-                        expr: al_builtins::filter::FilterExpr::Gt(lv),
-                        group: 99,
-                    });
-                }
-                self.ret_used = true;
-                if matches!(
-                    self.record_op(RecordOp::FindFirst, &probe, &mut [])?,
-                    Value::Boolean(true)
-                ) {
-                    dec(&probe.borrow().fields[last])
-                } else {
-                    None
-                }
-            }
-        };
-        use rust_decimal::Decimal as D;
-        let step = D::from(10000);
-        let is_decimal = matches!(ty, RtType::Decimal);
-        let starts_low = {
-            let s = st.borrow();
-            s.split_starts_low && (s.host.is_none() || s.placeholder_line)
-        };
-        if in_view {
-            return self.split_in_view_number(st, &rec, &ty, lower, upper, burned || starts_low);
-        }
-        let number = match (lower, upper) {
-            // The blank line of a top-level list that took key filter values, typed without New(), starts at 10000
-            // (corpus:"LT PnG Refresh"/QL_Jnl_SheetFG2_DeleteNoUpdate_OnlyRow, corpus:"LT PnG Refresh"/QL_Jnl_SheetFG2_OpenOnNoRow),
-            // and so does the placeholder line of an empty part (corpus:"LT New Line Stamps Filters" QP_TwoKeyLink_TypeFirst_BlankLine).
-            (None, _) if starts_low && !burned => step,
-            // An empty grid burns one interval on the blank placeholder row.
-            (None, _) => D::from(20000),
-            // Appended after the last line
-            // (corpus:"Probe ASK More Shapes"/TestPage_New_AppendAfterASingleLine_NegativeZeroAndPositive,
-            // corpus:"ASK Range Tests"): last + 10000. After a negative
-            // line the corpus pins exactly these values; the rule behind them is not known, so
-            // any other negative last line is refused.
-            (Some(l), None) if l >= D::ZERO && burned => l + step + step,
-            (Some(_), _) if burned => {
-                return unsupported(
-                    "AutoSplitKey of a line started from the placeholder line below a negative line or above another line (not pinned)",
-                );
-            }
-            (Some(l), None) if l >= D::ZERO => l + step,
-            (Some(l), None)
-                if !is_decimal && [-30000, -20000, -10000, -5, -1].contains(&ToPrimitive::to_i64(&l).unwrap_or(0)) =>
-            {
-                D::from(match ToPrimitive::to_i64(&l).unwrap_or(0) {
-                    -30000 => -22500,
-                    -20000 => -15000,
-                    -10000 => -6667,
-                    -5 => -4,
-                    _ => 1,
-                })
-            }
-            // Between two lines (testpage/TestPageAutoSplitKeyMoreShapes.al:119-166 and
-            // :186-205 for Decimal; corpus:"ASK Range Tests" for the cap): the
-            // lower line plus half the gap, at most 10000. A gap that crosses zero gives one less
-            // (the number zero is reserved: -10000 and 10000 give -1, -1 and 1 give -0.5), and a
-            // result that lands on zero by the cap goes to 1. No whole number between two adjacent
-            // lines raises "The line cannot be split." (code TestWrapped).
-            (Some(l), Some(u)) if u > l => {
-                let crossing = l < D::ZERO && u > D::ZERO;
-                let gap = if crossing { u - l - D::ONE } else { u - l };
-                let mut half = gap / D::from(2);
-                if !is_decimal {
-                    half = half.trunc();
-                    if half < D::ONE {
-                        return Err(error_code("The line cannot be split.", "TestWrapped"));
-                    }
-                }
-                let mut n = l + half.min(step);
-                if n.is_zero() {
-                    if is_decimal {
-                        return unsupported("AutoSplitKey landing on zero in a Decimal key (not pinned)");
-                    }
-                    n = D::ONE;
-                }
-                n
-            }
-            (l, u) => {
-                return unsupported(format!(
-                    "AutoSplitKey between {l} and {u} (the corpus does not pin it)",
-                    l = l.describe(),
-                    u = u.describe()
-                ));
-            }
-        };
-        rec.borrow_mut().fields[last] = ops::convert(Value::Decimal(number), &ty)?;
-        Ok(())
     }
 }
 

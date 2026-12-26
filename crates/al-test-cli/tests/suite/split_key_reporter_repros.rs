@@ -1,5 +1,5 @@
 //! The reporters' repros of al-runner issues 7402 and 7481, generalized as the issues give them: the shapes the pinned corpus
-//! covers run, the neighbors it does not cover stay refused (crates/al-vm/src/pages/split_key_view.rs, `auto_split_part_pinned`).
+//! covers run, the neighbors it does not cover stay refused (crates/al-vm/src/pages/split_part_second_control_xrec.rs, `split_order_known`).
 
 use al_testrun::Outcome;
 

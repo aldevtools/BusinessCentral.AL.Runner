@@ -152,10 +152,15 @@ impl Session {
     /// xRec holds `held`, whatever it held before: a read of a field that `held` assumes flags the test under [`UNDER`], a read
     /// of another field does not.
     pub(super) fn held_into_xrec(&mut self, st: &St, held: &HeldXRec) {
-        self.set_xrec_fields(st, held.row.clone());
+        self.row_into_xrec(st, held.row.clone(), held.assumed.clone(), UNDER);
+    }
+
+    /// xRec holds `row`; a read of a field of `assumed` flags the test as `under`.
+    pub(super) fn row_into_xrec(&mut self, st: &St, row: Vec<Value>, assumed: FieldSet, under: Assumption) {
+        self.set_xrec_fields(st, row);
         self.xrec_measured(st);
         if let Some(x) = self.page_xrec_record(st) {
-            BufferAssumption::mark(&mut x.borrow_mut().buffer_assumption, UNDER, held.assumed.clone());
+            BufferAssumption::mark(&mut x.borrow_mut().buffer_assumption, under, assumed);
         }
     }
 

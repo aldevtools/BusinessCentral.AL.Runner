@@ -211,6 +211,7 @@ impl Session {
     /// a row OnNewRecord inserted (`insert_of_trigger_inserted_row`), an error of OnInsertRecord (`insert_trigger_error`), and
     /// the insert on the row OnOpenPage inserted (`set_value_insert_hits_onopenpage_row`, raised once the value is written).
     pub(super) fn activate_for_set_value(&mut self, st: &St, idx: usize) -> Result<(), Signal> {
+        self.split_stands_on_action_row(st)?;
         let writes = self.write_mark();
         let inserted_by_trigger = st.borrow().new_row_inserted_by_trigger;
         let (activated, origin) = self.traced(st, |s| s.activate(st, idx, true));
@@ -283,6 +284,12 @@ impl Session {
     ) -> Result<(), Signal> {
         let (rec_bound, own_onvalidate, empty_view) = flags;
         self.validated_row_typed(st, rec_bound, discard)?;
+        if rec_bound {
+            self.fix_split_number(st, idx)?;
+        }
+        if own_onvalidate {
+            self.split_parts_after_host_validate(st)?;
+        }
         clear_refused_entries(st, idx);
         self.refresh_after_validate(st, idx, rec_bound, own_onvalidate, empty_view, start)
     }

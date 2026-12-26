@@ -1060,10 +1060,6 @@ pub struct PageState {
     /// A card closed by its deleted row moved to another row and read it before OnQueryClosePage: the read of the row that
     /// follows a close in the action is not made for it (corpus:"LT Y89 Gone Single Move"/Y89_CA_Get_OpenEdit_3Row_delcur_last).
     pub gone_closed_on_row: bool,
-    /// The blank line of a top-level list took key filter values (a journal filtered to one template and batch, open on no row or
-    /// after its only row went): its first line is numbered 10000 by AutoSplitKey, not 20000 (misc/lt-probes-needed-7/
-    /// corpus:"LT PnG Refresh"/QL_Jnl_SheetFG2_DeleteNoUpdate_OnlyRow, corpus:"LT PnG Refresh"/QL_Jnl_SheetFG2_OpenOnNoRow `P.INSR(T1/B1/10000,typed)`).
-    pub split_starts_low: bool,
     /// The parts read their rows for a host row a GoToKey walked past (pages/parts/QjPartPropagation.al:1183):
     /// on the target row they read again even when the host stayed on it.
     pub walk_synced_parts: bool,
@@ -1320,17 +1316,11 @@ pub struct PageState {
     /// Parts dropped at open because their `Visible` came out false: the page's own code still reaches them
     /// (`CurrPage.<Part>.Page`), the test client does not.
     pub hidden_parts: Vec<(usize, Rc<RefCell<PageState>>)>,
-    /// Primary key of the stored row the cursor stood on when the current new row was started:
-    /// the lower neighbour AutoSplitKey numbers it from (`None`: no such row).
-    pub lower_key: Option<Vec<Value>>,
+    /// The listed rows around the new line and its place among the blank lines: AutoSplitKey numbers it from them.
+    pub split: crate::pages::split_lines::SplitLines,
     /// The blank line the cursor stands on is the list's placeholder line (reached when the page opened or by moving onto it),
     /// not a line `New()` started: a `New()` from it burns one AutoSplitKey interval on it.
     pub placeholder_line: bool,
-    /// The current new row was started by `New()` from the placeholder line: AutoSplitKey counts one interval more.
-    pub split_burned: bool,
-    /// The row a part read in another order numbered last with AutoSplitKey, and the number of the row the grid shows after it
-    /// (`pages/split_key_view.rs`).
-    pub split_view_last: Option<(Vec<Value>, Option<Value>)>,
     /// The part reads its row once more when its host closes (`read_part_rows_unsettled`), if the test's calls up to the close
     /// are the pinned ones (`unsettled_close_pinned`).
     pub reread_at_close: bool,

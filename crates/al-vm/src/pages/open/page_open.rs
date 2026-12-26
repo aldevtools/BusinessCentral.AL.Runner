@@ -312,6 +312,7 @@ impl Session {
         page: &al_ir::Page,
     ) -> Result<(), Signal> {
         self.page_instance(st)?;
+        self.split_page_opened(st);
         self.client_arithmetic_gate(st, mode, test_open);
         st.borrow_mut().permission_roles = self.permission_roles.clone();
         if self.permissions.is_none() {
@@ -455,6 +456,8 @@ impl Session {
             s.mode = mode;
             s.cursor = Cursor::None;
             s.draft = false;
+            // A page opened again lists its rows anew.
+            s.split = Default::default();
             s.new_row_inserted_by_trigger = false;
             s.test_opened_new = test_open && mode == PageMode::New;
             s.opened_by_test = test_open;

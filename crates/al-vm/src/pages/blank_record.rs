@@ -260,7 +260,9 @@ impl Session {
         self.set_xrec_fields(st, blank.to_vec());
         self.land_on_new_line_over_empty_view(st)?;
         let stamped = !Self::same_values(&self.page_rec(st).borrow().fields, &blank);
-        st.borrow_mut().split_starts_low = stamped;
+        if stamped {
+            st.borrow_mut().split.pin_blank_of_empty_list();
+        }
         Ok(())
     }
 

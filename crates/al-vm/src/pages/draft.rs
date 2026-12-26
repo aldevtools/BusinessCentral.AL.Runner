@@ -545,20 +545,10 @@ impl Session {
             .then(|| s.window.last().map(|w| w.stored.clone()))
             .flatten()
         });
-        // New() from the untouched placeholder line the cursor moved onto keeps the row above it as the lower neighbour and
-        // burns one interval on the placeholder (corpus:"LT CD TestPage Leads"/Item59_EnumSubPageLink_NewLine:
-        // Next() onto the blank line below 10000, New(), the typed line is 30000), as an empty grid does (see `auto_split_key`).
-        let from_placeholder = {
-            let s = st.borrow();
-            s.cursor == Cursor::NewLine && s.placeholder_line && !s.dirty && s.lower_key.is_some()
-        };
-        if from_placeholder {
-            st.borrow_mut().split_burned = true;
-        } else {
-            self.note_lower_key(st)?;
-            st.borrow_mut().split_burned = false;
+        if !self.split_lines_at_new(st)? {
+            return Ok(());
         }
-        self.split_view_check_at_new(st)?;
+        self.split_line_started_on(st)?;
         st.borrow_mut().placeholder_line = false;
         // A list line started below a stored row: remember the row (see `PageState::after_new`).
         let anchor = (keep_focus && st.borrow().cursor == Cursor::Row && !st.borrow().draft)
@@ -772,7 +762,7 @@ impl Session {
             return Ok(None);
         }
         if draft {
-            return self.insert_draft(st).map(|()| None);
+            return self.split_leaving_line(|s| s.insert_draft(st)).map(|()| None);
         }
         let rec = self.page_rec(st);
         // A SetValue of the value already stored: an action saves the row all the same (pages/actions/
@@ -876,7 +866,7 @@ impl Session {
         // record/PWTableGlobals.al:408-431: OnModify reads Counter 0 though the action set 7).
         self.reset_table_globals(&rec)?;
         let changes_before = self.store.change_counter();
-        let modified = self.modify_saved_row(st, &rec);
+        let modified = self.split_own_save(st, |s| s.modify_saved_row(st, &rec));
         // The page keeps the row it read; when code behind it has changed that row since, whether the client has read it again
         // first is not pinned (no corpus page test reaches DB:RecordChanged), so the page's own save refuses rather than fails.
         if let Err(Signal::Error(e)) = &modified {
@@ -1168,7 +1158,10 @@ impl Session {
         // PartLineBeforeHostKey.al:612 `LP.OnInsertRecord:D2/20000 | L.OnInsert:D2/20000`, :551, :945; pages/
         // corpus:"LT BG Part Line All Versions"/BG_PartLine_EnteredBeforeHostKey_ThenKeyTyped_AllVersions).
         self.auto_split_key(st)?;
-        let go = self.page_trigger_answer(st, "oninsertrecord", vec![Value::Boolean(true)])?;
+        let below_xrec = self.split_insert_xrec(st)?;
+        let go = self.split_insert_trigger(st, |s| {
+            s.page_trigger_answer(st, "oninsertrecord", vec![Value::Boolean(below_xrec)])
+        })?;
         // A page extension's false answer: the row is not stored, and the page goes on as if it were: the next edit runs
         // OnModifyRecord and its save fails with DB:RecordNotFound (corpus:"LT UE Trigger Tests"
         // NewRow_FirstExtensionAnswersFalse: `log` ends `base.OnModifyRecord id=5 amount=7;...`, `try|code` DB:RecordNotFound).
@@ -1223,6 +1216,8 @@ impl Session {
                     s.cursor = Cursor::Row;
                 }
                 self.set_xrec(st);
+            } else if !st.borrow().draft_stored {
+                self.split_line_not_stored(st);
             }
             return Ok(());
         }

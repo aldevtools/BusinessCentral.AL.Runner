@@ -1,7 +1,7 @@
 //! The xRec OnInsertRecord of an AutoSplitKey ListPart sees when SetValue on a second control inserts a new line (al-vm
 //! `pages/part_insert_xrec.rs`, corpus:"PG ST Insert Timing"): the row the line was started below, in every shape. The
 //! shapes beside the corpus cases hold the values this source gave as an app on BC 28.5 (2026-12-25), also where the
-//! runner does not give them yet (`three_shapes_differ_from_bc_in_another_rule`).
+//! runner does not give them yet (`two_shapes_differ_from_bc_in_another_rule`).
 
 use al_testrun::Outcome;
 
@@ -295,7 +295,8 @@ codeunit 69986 C
         P.Close();
     end;
 
-    // A field OnValidate that deletes the row the line was started below: BC numbers the line after the rows that are left.
+    // A field OnValidate that deletes the row the line was started below: BC numbers the line after the rows that are left
+    // (BC 28.5, standalone app of this source).
     [Test]
     procedure T_ValidateDeletesAnchor()
     var P: TestPage "XS Card D";
@@ -365,6 +366,7 @@ fn every_neighbor_shape_sees_the_row_the_line_was_started_below() {
         "T_OneRowFirst",
         "T_OwnViewPK",
         "T_KeyFirst",
+        "T_ValidateDeletesAnchor",
     ] {
         let got = outcome_of(&all, name);
         if got != Outcome::Pass {
@@ -375,14 +377,13 @@ fn every_neighbor_shape_sees_the_row_the_line_was_started_below() {
 }
 
 /// `SRC` asserts BC's value, and these cases fail because it needs another rule than the page's xRec: the number of the line
-/// after its code deleted the last row (issue 11855), the xRec of the table's own OnInsert (issue 10948), and the error BC
+/// after the xRec of the table's own OnInsert (issue 10948), and the error BC
 /// raises after a list part's insert answered false (issue 11856: the runner raises none). A change that gives BC's value
 /// turns this red: move the case to the test above.
 #[test]
-fn three_shapes_differ_from_bc_in_another_rule() {
+fn two_shapes_differ_from_bc_in_another_rule() {
     let all = outcomes();
     for (name, logged) in [
-        ("T_ValidateDeletesAnchor", "got T-V del;INS 50000 x=40000;"),
         ("T_TableReadsXRec", "got INS 35000 x=20000;T-I 35000 tx=35000;"),
         (
             "T_InsertFalseThenThird",
