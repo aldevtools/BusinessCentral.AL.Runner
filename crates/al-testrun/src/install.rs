@@ -533,9 +533,7 @@ fn refuse_company_open_elsewhere(
     }
     let missing: Vec<(usize, usize)> = missing
         .into_iter()
-        .chain(crate::login::login_event_subscribers(lowered, events, |o| {
-            lowered.dependency[o]
-        }))
+        .chain(crate::login::dependency_login_subscribers(lowered, events))
         .collect();
     let written = crate::write_reach::tables_changed_or_loaded(lowered, &Bodies::default(), missing.iter().copied());
     let singles: BTreeSet<usize> = (missing.iter())

@@ -283,17 +283,14 @@ pub(crate) fn system_initialization_subscribers(
         .collect()
 }
 
-/// The automatic subscribers whose object `keep` selects to the events System Application's Company Triggers subscribers
-/// raise ([`LOGIN_EVENTS`]). In an install session (corpus:"LT IS9 Install Session Tests"/InstallSession_LogSequence_EventsAndInstallCode)
-/// those of the dependency apps do not run in a company where the dependency apps' Company Triggers subscribers do not.
-pub(crate) fn login_event_subscribers(
-    lowered: &Lowered,
-    events: &Registry,
-    keep: impl Fn(usize) -> bool,
-) -> Vec<(usize, usize)> {
-    (LOGIN_EVENTS.iter())
+/// The automatic subscribers of any dependency app to the events System Application's Company Triggers subscribers
+/// raise in an install session ([`LOGIN_EVENTS`]; corpus:"LT IS9 Install Session Tests"/InstallSession_LogSequence_EventsAndInstallCode):
+/// they do not run in a company where the dependency apps' Company Triggers subscribers do not.
+pub(crate) fn dependency_login_subscribers(lowered: &Lowered, events: &Registry) -> Vec<(usize, usize)> {
+    LOGIN_EVENTS
+        .iter()
         .flat_map(|&event| automatic_subscribers(lowered, events, event))
-        .filter(|&(o, _)| keep(o))
+        .filter(|&(o, _)| lowered.dependency[o])
         .collect()
 }
 
