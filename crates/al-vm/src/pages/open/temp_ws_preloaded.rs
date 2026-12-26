@@ -138,7 +138,7 @@ impl Session {
     }
 
     /// Reads the row Rec stands on (OnAfterGetRecord) as a row of the client's window; Rec is left on the stored row.
-    fn read_window_row(&mut self, st: &St) -> Result<crate::pages::WindowRow, Signal> {
+    pub(in crate::pages) fn read_window_row(&mut self, st: &St) -> Result<crate::pages::WindowRow, Signal> {
         let rec = self.page_rec(st);
         let key = self.row_key(&rec)?;
         let stored = rec.borrow().fields.to_vec();

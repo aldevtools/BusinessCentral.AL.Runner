@@ -91,7 +91,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `native/mod.rs`: Native builtin implementations.
 - `ops.rs`: Value operations: conversion, arithmetic, comparison. Entry: `convert`.
 - `ops_marked_text_tests.rs`: Tests of `ops::compare` on marked texts. Entry: none.
-- `ops/quotient.rs`: One quotient rule of `/` for a Decimal, an Integer. Entry: `whole_quotient`.
+- `ops/quotient.rs`: `/` of two numbers; `/`, `div`, `mod` with a Duration. Entry: `whole_quotient`, `duration_divide`.
 - `option_members.rs`: Memberless Option lists. Entry: `memberless`.
 - `closing_date_days.rs`: A closing date plus or minus a whole number. Entry: `closing_date_moved`.
 - `date_difference.rs`: Difference of two Dates or DateTimes…
@@ -119,9 +119,12 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `stream_copy_cut.rs`: Where CopyStream ends the Blob. Entry: `cut`.
 - `stream_position.rs`: Stream offset. Entry: `Position`.
 - `stream_self_copy.rs`: Position of one Blob's streams. Entry: `shared_start`.
+- `blob_replaced.rs`: How a Blob buffer came into its record field. Entry: `Replaced`.
 - `stream_write_len.rs`: OutStream.Write(Text, Length). Entry: `text`.
 - `blob_form.rs`: Every field of a Blob buffer in one place. Entry: `put`.
+- `buffer_assumption.rs`: The assumption mark of a record's buffer and the fields it stands for. Entry: `BufferAssumption::mark`.
 - `placeholder_output.rs`: Mark of a placeholder report output. Entry: `mark`.
+- `stored_size.rs`: Stored size of a compressed Blob before CalcFields. Entry: `of`.
 - `unknown_number.rs`: Arithmetic on its unknown size. Entry: `arith`.
 - `rendered_text.rs`: Rendered Html content in a Text value.
 - `sysenum.rs`: Platform option types whose values AL writes… Entry: `members`.
@@ -138,8 +141,10 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `xml/attr_context.rs`: Select* from an attribute. Entry: `select_from_attribute`.
 - `xml/read_stream_states.rs`: ReadFrom of streams. Entry: `never_opened`.
 - `xml/first_stops.rs`: WriteTo calls that raise. Entry: `row`.
+- `xml/lone_halves.rs`: half of a surrogate pair in a node. Entries: `value_arg`, `write_to`.
 - `xml/write_to_position.rs`: Where WriteTo(OutStream) writes. Entry: `write_at_position`.
 - `xmlport.rs`: Document side of XmlPort import and export. Entry: `Elem`.
+- `xport_view.rs`: The view each pass of a linked export element starts with. Entry: `ViewStart`.
 
 ### al-testrun
 
@@ -290,7 +295,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `records/transfer_errors.rs`: The errors of a failing TransferFields.
 - `records.rs`: Record.* on the store: Insert, Modify, Delete, Get. Entry: `record_op`.
 - `get_key_value.rs`: `Record.Get` key values. Entry: `get_key`.
-- `records/` (66 files): `changed_system_id.rs`: Modify or Rename with a changed SystemId. `non_member_filter.rs`: SetFilter with a non-member. `caption.rs`: table caption, `Get(RecordId)` error text. `xrec_operation.rs`: xRec shapes. `followed_target.rs`: failed Inserts. `running_ops.rs`. `insert_buffer.rs`: the insert queue. `stale.rs`: row versions. `system_id_unique.rs`: unique SystemId. `no_company.rs`.
+- `records/` (67 files): `blob_in_hand.rs`: whether CalcFields keeps an unsaved Blob. `changed_system_id.rs`: Modify or Rename with a changed SystemId. `non_member_filter.rs`: SetFilter with a non-member. `caption.rs`: table caption, `Get(RecordId)` error text. `xrec_operation.rs`: xRec shapes. `followed_target.rs`: failed Inserts. `running_ops.rs`. `insert_buffer.rs`: the insert queue. `stale.rs`: row versions. `system_id_unique.rs`: unique SystemId. `no_company.rs`.
 - `refs.rs`: `RecordRef`, `FieldRef` and `KeyRef` on the VM. Entry: `record_ref_value`.
 - `key_enabled.rs`: is a key with Enabled = false disabled. Entry: `key_enabled`.
 - `unopened_refs.rs`: Members of a RecordRef that is not open… Entry: `record_not_open`.
@@ -347,5 +352,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `variant_copy.rs`: Temporary record going from a Variant into a Variant. Entry: `source_of`.
 - `views.rs`: Filter and view text: SetView, GetFilters. Entry: `parse_filter_text`.
 - `xmlports/mod.rs`: XmlPort import and export (Format = Xml).
+- `xmlports/linked_rows.rs`: Whether a read of a linked export element gets other rows without its two rules. Entry: `xp_noted_read`.
+- `xmlports/pass.rs`: Table element passes of an export: row loop, start view, link filters.
 - `xmlports/root_lines.rs`: Once/zero export root with a linked line. Entry: `measured`.
 - `xmlports/linked_view.rs`: Import of a linked element with one `const`. Entry: `xp_linked_view_entry`.

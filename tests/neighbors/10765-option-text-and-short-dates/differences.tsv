@@ -1,0 +1,37 @@
+# flagged on main, clean here
+NBR Option Pinned::Date_Used_Noon	PINNED corpus:"FE ShortUsDate Tests"/Date_WithTime_NoNumber_Return
+NBR Option Pinned::Date_Used_OneDigit	PINNED corpus:"FE ShortUsDate Tests"/Date_WithTime_NoNumber_Return
+NBR Option Pinned::Date_Used_FourDigitYear	PINNED corpus:"FE ShortUsDate Tests"/Date_WithTime_NoNumber_Return
+NBR Option Pinned::Date_Statement_Pm1200	PINNED corpus:"FE ShortUsDate Tests"/Date_Statement_NoNumber
+NBR Option Pinned::Date_Rejected_Day30	PINNED corpus:"FE ShortUsDate Tests"/Date_ShortDate_NoNumber_Return
+NBR Option Pinned::Date_Rejected_Month13_WithTime	PINNED corpus:"FE ShortUsDate Tests"/Date_WithTime_NoNumber_Return
+NBR Option Pinned::DateTime_Used_T1200	PINNED corpus:"FE ShortUsDate Tests"/DateTime_WithTime_NoNumber_Return
+NBR Option Pinned::DateTime_Rejected_Pm1300	PINNED corpus:"FE ShortUsDate Tests"/DateTime_WithTime_NoNumber_Return
+NBR Option Pinned::DateTime_Rejected_Month00	PINNED corpus:"FE ShortUsDate Tests"/DateTime_ShortDate_NoNumber_Return
+NBR Option Pinned::Number_Option	PINNED corpus:"LT OT Format Tests"/Number_OptionVariable
+NBR Option Pinned::Number_InLength	PINNED corpus:"LT OT Format Tests"/Number_OptionField
+NBR Option Pinned::Number_Enum	PINNED corpus:"LT OT Format Tests"/Number_EnumVariable
+NBR Option Pinned::Variant_Assigned_Text	PINNED corpus:"LT OT Format Tests"/VariantOfOptionField_Closed
+NBR Option Pinned::Variant_Assigned_InLength	PINNED corpus:"LT OT Format Tests"/Number_OptionField
+NBR Option Pinned::Variant_CodeunitParameter	PINNED corpus:"LT OT Format Tests"/VariantOfOptionField_Closed
+NBR Option Pinned::Validate_CaptionOtherCase	PINNED corpus:"LT OT Validate Tests"/ValidateText_OptionField
+NBR Option Pinned::Validate_Negative	PINNED corpus:"LT OT Validate Tests"/ValidateText_OptionField
+NBR Option Pinned::Validate_PlainName	PINNED corpus:"LT OT Validate Tests"/ValidateText_OptionFieldNoCaption
+NBR Option Pinned::Assign_EnumName	PINNED corpus:"LT OT Validate Tests"/AssignText_OptionAndEnumField
+NBR Option Pinned::Filter_BlankFirst_Range	PINNED corpus:"LT OT Filter Tests"/FilterRecord_OptionBlankFirstMember
+NBR Option Pinned::Filter_BlankFirst_NotEqual	PINNED corpus:"LT OT Filter Tests"/FilterRecord_OptionBlankFirstMember
+NBR Option Pinned::Filter_BlankFirst_OtherCase	PINNED corpus:"LT OT Filter Tests"/FilterRecord_OptionBlankFirstMember
+NBR Option Pinned::Filter_BlankFirst_List	PINNED corpus:"LT OT Filter Tests"/FilterRecord_OptionBlankFirstMember
+NBR Option Pinned::Filter_FieldRef_Caption	PINNED corpus:"LT OT Filter Tests"/FilterFieldRef_OptionAndEnum
+NBR Option Pinned::Filter_BlankFirst_Unknown	PINNED corpus:"LT OT Filter Tests"/FilterRecord_OptionBlankFirstMember
+NBR Option Pinned::Filter_Plain_UnknownWords	PINNED corpus:"LT OT Filter Tests"/FilterRecord_OptionNoOptionCaptionAndEnum
+NBR Option Pinned::Filter_FieldRef_Unknown	PINNED corpus:"LT OT Filter Tests"/FilterFieldRef_OptionAndEnum
+NBR Option Open::Variant_CodeunitParameter_Number	PINNED corpus:"LT OT Format Tests"/Number_OptionField
+# the captions of the source are pinned, the place is not
+NBR Option Open::Variant_LocalParameter	ASSUMED variant-of-option-field-caption
+# two entries on main, one here: the entry of the rejected dates is gone, its open cells are in the other one
+NBR Option Open::Date_Rejected_Day30_WithTime	ASSUMED evaluate-date-variable-time-dropped
+NBR Option Open::DateTime_Rejected_Month00_WithTime	ASSUMED evaluate-date-variable-time-dropped
+# refused as on main, without the entry of the rejected dates
+NBR Option Refused::Date_Rejected_TextRead	REFUSED GetLastErrorText of an error whose text is not pinned
+NBR Option Refused::DateTime_Statement_Pm1300	REFUSED the error of the statement Evaluate of `01/04/25 13:00 PM` into a DateTime (not measured)

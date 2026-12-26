@@ -854,8 +854,8 @@ impl Session {
                         (crate::records::ProcXrec::PlainMarked(fields, mark, read_under), Some(Some(x))) => {
                             let mut x = x.borrow_mut();
                             x.fields.clone_from(fields);
-                            x.unpinned_buffer = Some(mark);
-                            x.buffer_assumption = Some(*read_under);
+                            x.unpinned_buffer = *mark;
+                            x.buffer_assumption = Some((*read_under).into());
                         }
                         (crate::records::ProcXrec::OfWriteCall(call, place), Some(Some(x))) => {
                             if let Some(rc) = &filled_from {
@@ -1719,7 +1719,7 @@ impl Session {
         match record {
             Value::Record(rc) => {
                 self.buffer_connection_check(&rc)?;
-                if let Some(why) = crate::records::buffer_read_refused(&rc) {
+                if let Some(why) = crate::records::buffer_read_refused(&rc, Some(*pos)) {
                     if why == crate::records::RUN_PAGE_LINK_OPEN {
                         return Err(Signal::unsupported(format!("a read of a field of Rec {why}")));
                     }
@@ -1846,6 +1846,7 @@ impl Session {
             Store::CallBack { .. } => r.load.write_mark.written() || !v.identical(&r.fields[pos]),
             _ => true,
         };
+        self.cut_temp_blobs_by_key(&mut r, pos, &v);
         r.before_field_write();
         crate::platform::assumed_value::al_write(&mut r.fields, pos, v);
         r.touched = true;

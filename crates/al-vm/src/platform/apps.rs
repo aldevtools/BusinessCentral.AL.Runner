@@ -8,7 +8,8 @@
 //! (corpus:"Test Reten Pol Allowed Tables").
 
 use super::mat::{Entry, Mat, SharedMat};
-use super::{Providers, blank, ids, pos};
+use super::{Providers, blank, ids};
+use crate::platform::{columns, set};
 use al_builtins::value::Value;
 use al_data::TableDef;
 use std::sync::{Arc, Mutex};
@@ -81,13 +82,13 @@ pub(super) fn nav_app_installed_app_rows(p: &Providers, t: &TableDef) -> Vec<Ent
         .filter_map(|(_, a)| {
             let id = al_builtins::ops::parse_guid(&a.id)?;
             let mut r = blank(t);
-            r[pos(t, 1)] = Value::Guid(id);
-            r[pos(t, 2)] = Value::Guid(ids::package_id(id));
-            r[pos(t, 3)] = Value::Text(a.name.clone().into());
-            r[pos(t, 4)] = Value::Text(a.publisher.clone().into());
+            set!(r, t, 1, Value::Guid(id));
+            set!(r, t, 2, Value::Guid(ids::package_id(id)));
+            set!(r, t, 3, Value::Text(a.name.clone().into()));
+            set!(r, t, 4, Value::Text(a.publisher.clone().into()));
             let v = version(&a.version)?;
             for (n, part) in v.iter().enumerate() {
-                r[pos(t, 5 + n as u32)] = Value::Integer(*part);
+                set!(r, t, 5 + n as u32, Value::Integer(*part));
             }
             // Compatibility Major to Revision are 0, Hash Algorithm 1 and Extension Type 2, for the apps under test and for
             // Microsoft's alike; the compatibility parts do not follow the version (System Application and Base Application,
@@ -102,11 +103,11 @@ pub(super) fn nav_app_installed_app_rows(p: &Providers, t: &TableDef) -> Vec<Ent
             // pinned: unknown, so a read is refused. The column counts as pinned since the pin reads it, so the cell itself
             // must refuse.
             if t.fields.iter().any(|f| f.id == 13) {
-                r[pos(t, 13)] = super::unknown(t, 13, &format!("app '{}'", a.name));
+                set!(r, t, 13, super::unknown(t, 13, &format!("app '{}'", a.name)));
             }
             // "Published As" follows how the app was published ([`route`]).
             let (route, assumed) = route(a, global);
-            r[pos(t, 16)] = super::option(t, 16, route.published_as());
+            set!(r, t, 16, super::option(t, 16, route.published_as()));
             let entry = Entry::ok(r);
             Some(match assumed {
                 Some(x) => entry.assuming(x),
@@ -132,38 +133,48 @@ pub(super) fn published_application_rows(p: &Providers, t: &TableDef) -> Vec<Ent
             let id = al_builtins::ops::parse_guid(&a.id)?;
             let pkg = ids::package_id(id);
             let mut r = blank(t);
-            r[pos(t, 1)] = Value::Guid(ids::runtime_package_id(id, a.dependency));
-            r[pos(t, 2)] = Value::Guid(pkg);
-            r[pos(t, 3)] = Value::Guid(id);
-            r[pos(t, 4)] = Value::Text(a.name.clone().into());
-            r[pos(t, 5)] = Value::Text(a.publisher.clone().into());
+            set!(r, t, 1, Value::Guid(ids::runtime_package_id(id, a.dependency)));
+            set!(r, t, 2, Value::Guid(pkg));
+            set!(r, t, 3, Value::Guid(id));
+            set!(r, t, 4, Value::Text(a.name.clone().into()));
+            set!(r, t, 5, Value::Text(a.publisher.clone().into()));
             let v = version(&a.version)?;
             for (n, part) in v.iter().enumerate() {
-                r[pos(t, 6 + n as u32)] = Value::Integer(*part);
+                set!(r, t, 6 + n as u32, Value::Integer(*part));
             }
             // "Published As" (11) and "Tenant ID" (12) follow how the app was published ([`route`]): a per-tenant app
             // carries `TenantId()`, a global one a blank.
             let (route, assumed) = route(a, global);
-            r[pos(t, 11)] = super::option(t, 11, route.published_as());
-            r[pos(t, 12)] = Value::Text(match route {
-                Route::Dev => p.ident.tenant_id.clone().into(),
-                Route::Global => String::new().into(),
-            });
+            set!(r, t, 11, super::option(t, 11, route.published_as()));
+            set!(
+                r,
+                t,
+                12,
+                Value::Text(match route {
+                    Route::Dev => p.ident.tenant_id.clone().into(),
+                    Route::Global => String::new().into(),
+                })
+            );
             // Description holds the manifest's description as UTF-8 text (onprem corpus:"PZ Published App Columns"/TenantVisible_Installed_AndDescription_OfWellKnownApps:
             // a value for the corpus app, Base Application, System Application and Application; the corpus app's text). An app
             // whose manifest was not read, or whose description is empty, is not pinned: unknown rather than a blank Blob.
-            r[pos(t, 15)] = match a.description.as_deref() {
-                Some(d) if !d.is_empty() => {
-                    let blob = al_builtins::stream::new_blob();
-                    al_builtins::stream::write_bytes(&blob, d.as_bytes());
-                    Value::Blob(blob)
+            set!(
+                r,
+                t,
+                15,
+                match a.description.as_deref() {
+                    Some(d) if !d.is_empty() => {
+                        let blob = al_builtins::stream::new_blob();
+                        al_builtins::stream::write_bytes(&blob, d.as_bytes());
+                        Value::Blob(blob)
+                    }
+                    _ => super::unknown(
+                        t,
+                        15,
+                        &format!("app '{}': its manifest's description is not known", a.name),
+                    ),
                 }
-                _ => super::unknown(
-                    t,
-                    15,
-                    &format!("app '{}': its manifest's description is not known", a.name),
-                ),
-            };
+            );
             // Logo (20): blank (null MediaId, no Media row) for an app whose app.json declares no logo (onprem
             // corpus:"PZ Published App Columns"/Logo_GuidedExperienceSequence_OfThisAppAndMicrosoftApps); the media id of a logo [`served_logo`] serves; else unknown.
             // A logo served by an assumption marks every read of the row ([`Entry::assuming_in`], the Logo column).
@@ -171,10 +182,10 @@ pub(super) fn published_application_rows(p: &Providers, t: &TableDef) -> Vec<Ent
             match served_logo(a, assumed, p.engine().target.as_ref()) {
                 Logo::None => {}
                 Logo::Picture { assumed, .. } => {
-                    r[pos(t, 20)] = Value::Guid(ids::logo_media_id(id));
+                    set!(r, t, 20, Value::Guid(ids::logo_media_id(id)));
                     logo_assumed = assumed;
                 }
-                Logo::Unknown(whose) => r[pos(t, 20)] = super::unknown(t, 20, &whose),
+                Logo::Unknown(whose) => set!(r, t, 20, super::unknown(t, 20, &whose)),
             }
             // The columns the row fills above, and those whose default the corpus pins for every app (13, 30, 31). The others (Brief, the links, Blob, the source and build columns of
             // corpus:"LT Y48 Published App") are filled for the Application row only: here unknown, a read is refused.
@@ -183,7 +194,7 @@ pub(super) fn published_application_rows(p: &Providers, t: &TableDef) -> Vec<Ent
             let entry = Entry::ok(r);
             Some(match (assumed, logo_assumed) {
                 (Some(x), _) => entry.assuming(x),
-                (None, Some(x)) => entry.assuming_in(x, vec![pos(t, 20)]),
+                (None, Some(x)) => entry.assuming_in(x, columns(t, &[20])),
                 (None, None) => entry,
             })
         })
@@ -259,15 +270,21 @@ pub(super) fn logo_media_row(p: &Providers, t: &TableDef, media_id: [u8; 16]) ->
         })?;
     let field = |name: &str| t.fields.iter().position(|f| f.name.eq_ignore_ascii_case(name));
     let mut r = blank(t);
-    r[pos(t, 1)] = Value::Guid(media_id);
+    set!(r, t, 1, Value::Guid(media_id));
     let blob = al_builtins::stream::new_blob();
     al_builtins::stream::write_bytes(&blob, bytes);
     #[cfg(test)]
     LOGO_BLOBS_WRITTEN.with(|c| c.set(c.get() + 1));
-    r[field("Content")?] = Value::Blob(blob);
-    r[field("Mime Type")?] = Value::Text(mime.into());
-    r[field("Height")?] = Value::Integer(height);
-    r[field("Width")?] = Value::Integer(width);
+    for (name, value) in [
+        ("Content", Value::Blob(blob)),
+        ("Mime Type", Value::Text(mime.into())),
+        ("Height", Value::Integer(height)),
+        ("Width", Value::Integer(width)),
+    ] {
+        if let Some(at) = field(name) {
+            r[at] = value;
+        }
+    }
     let Some(x) = assumed else {
         return Some(Entry::ok(r));
     };
@@ -373,9 +390,9 @@ pub(super) fn nav_app_extra_rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
         .filter_map(|a| {
             let id = al_builtins::ops::parse_guid(&a.id)?;
             let mut r = blank(t);
-            r[pos(t, 1)] = Value::Guid(ids::runtime_package_id(id, a.dependency));
-            r[pos(t, 2)] = Value::Boolean(true);
-            r[pos(t, 3)] = Value::Boolean(true);
+            set!(r, t, 1, Value::Guid(ids::runtime_package_id(id, a.dependency)));
+            set!(r, t, 2, Value::Boolean(true));
+            set!(r, t, 3, Value::Boolean(true));
             Some(Entry::ok(r))
         })
         .chain(application_runtime_row(p, t, true))
@@ -387,10 +404,10 @@ pub(super) fn nav_app_extra_rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
 fn application_runtime_row(p: &Providers, t: &TableDef, extra: bool) -> Option<Entry> {
     let id = super::application_row::application_id(p)?;
     let mut r = blank(t);
-    r[pos(t, 1)] = Value::Guid(super::application_row::runtime_package_id(id));
+    set!(r, t, 1, Value::Guid(super::application_row::runtime_package_id(id)));
     if extra {
-        r[pos(t, 2)] = Value::Boolean(true);
-        r[pos(t, 3)] = Value::Boolean(true);
+        set!(r, t, 2, Value::Boolean(true));
+        set!(r, t, 3, Value::Boolean(true));
     }
     Some(Entry::ok(r))
 }
@@ -405,7 +422,7 @@ pub(super) fn installed_application_rows(p: &Providers, t: &TableDef) -> Vec<Ent
         .filter_map(|a| {
             let id = al_builtins::ops::parse_guid(&a.id)?;
             let mut r = blank(t);
-            r[pos(t, 1)] = Value::Guid(ids::runtime_package_id(id, a.dependency));
+            set!(r, t, 1, Value::Guid(ids::runtime_package_id(id, a.dependency)));
             Some(Entry::ok(r))
         })
         .chain(application_runtime_row(p, t, false))
