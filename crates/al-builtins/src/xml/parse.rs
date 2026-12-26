@@ -26,13 +26,15 @@ pub(super) enum ParseError {
     Unsupported(&'static str),
 }
 
-/// Whether XML 1.0 does not allow `c` in a document. U+0000 is no Text character (corpus PR 1856, Nul_Is_Not_Held_By_Text).
+/// Whether XML 1.0 does not allow `c` in a document. U+0000 is no Text character (corpus:"LT Xml Invalid Chars"/Nul_Is_Not_Held_By_Text).
 pub(super) fn is_invalid_xml_char(c: char) -> bool {
     matches!(c, '\u{1}'..='\u{8}' | '\u{B}' | '\u{C}' | '\u{E}'..='\u{1F}' | '\u{FFFE}' | '\u{FFFF}')
 }
 
 /// The message of .NET for a character XML does not allow met in the text itself: the character is quoted as it is, its code in
-/// hexadecimal (assumed `xml-read-invalid-chars`, corpus PR 1856, XmlReadFromErrors.al:227-:448).
+/// hexadecimal (corpus:"LT Xml ReadFrom Errors"/Text_Statement_U0001_Positions, corpus:"LT Xml ReadFrom Errors"/Text_Statement_OtherCharacters). Every
+/// character of [`is_invalid_xml_char`] raises in a text and in an attribute value (corpus:"LT Xml Invalid Chars"/ReadFrom_Text_Content,
+/// corpus:"LT Xml Invalid Chars"/ReadFrom_Attribute_Value).
 fn raw_invalid_char_message(c: char) -> String {
     format!(
         "'{c}', hexadecimal value 0x{:02X}, is an invalid character.",
@@ -98,9 +100,8 @@ impl<'a> Parser<'a> {
     fn fail_at<T>(&self, what: &str, at: usize) -> PResult<T> {
         self.failure(what, at, false)
     }
-    /// [`Self::fail_at`] for the character `c` XML does not allow, met in the text itself (assumed `xml-read-invalid-chars`).
+    /// [`Self::fail_at`] for the character `c` XML does not allow, met in the text itself.
     fn fail_invalid_char<T>(&self, c: char, at: usize) -> PResult<T> {
-        crate::assumptions::assume(crate::assumptions::Assumption::XmlReadInvalidChars);
         self.failure(&raw_invalid_char_message(c), at, true)
     }
     fn failure<T>(&self, what: &str, at: usize, invalid_char: bool) -> PResult<T> {
@@ -122,8 +123,8 @@ impl<'a> Parser<'a> {
         (line, pos)
     }
     /// A character XML 1.0 does not allow in the body of a comment, CDATA or processing instruction that starts at byte offset
-    /// `base` raises as one in text does, at its own place (assumed `xml-read-invalid-chars`, corpus PR 1856,
-    /// XmlReadFromErrors.al:355, :368, :381 and the stream forms :394-:420).
+    /// `base` raises as one in text does, at its own place (corpus:"LT Xml ReadFrom Errors"/Text_Comment_CData_ProcessingInstruction_U0001,
+    /// and with a stream corpus:"LT Xml ReadFrom Errors"/Stream_Comment_CData_ProcessingInstruction_U0001).
     fn invalid_char_in(&self, body: &str, base: usize) -> PResult<()> {
         match body.char_indices().find(|(_, c)| is_invalid_xml_char(*c)) {
             Some((at, c)) if self.raw_chars => self.fail_invalid_char(c, base + at),
@@ -230,7 +231,7 @@ impl<'a> Parser<'a> {
                 '&' => i = self.reference(raw, i, base, &mut out)?,
                 '<' if attr => return Err(ParseError::Invalid),
                 // A character XML 1.0 does not allow in text or an attribute value raises at its own line and position
-                // (assumed `xml-read-invalid-chars`, corpus PR 1856, XmlReadFromErrors.al:227, :243, :265).
+                // (corpus:"LT Xml ReadFrom Errors"/Text_Statement_U0001_Positions, corpus:"LT Xml ReadFrom Errors"/Text_Statement_AttributeValue).
                 c if self.raw_chars && is_invalid_xml_char(c) => {
                     return self.fail_invalid_char(c, base + here);
                 }
@@ -756,8 +757,8 @@ impl<'a> Parser<'a> {
                 children.push(self.element()?);
                 root_seen = true;
             } else if let Some(c) = self.peek().filter(|c| self.raw_chars && is_invalid_xml_char(*c)) {
-                // A character XML 1.0 does not allow before or after the root element (assumed `xml-read-invalid-chars`, corpus
-                // PR 1856, XmlReadFromErrors.al:433 `before root`, `after root`).
+                // A character XML 1.0 does not allow before or after the root element
+                // (corpus:"LT Xml ReadFrom Errors"/Text_Names `before root`, `after root`).
                 return self.fail_invalid_char(c, self.i);
             } else if !self.starts("<") && root_seen && self.peek() == Some('\0') {
                 // The zero byte `OutStream.Write(Text)` adds after the text, read back after the root element: .NET names the

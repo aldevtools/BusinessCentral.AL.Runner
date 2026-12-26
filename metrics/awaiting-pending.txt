@@ -219,7 +219,6 @@ xliff-label-cut-to-maxlength
 xml-attrs-get-out-of-range
 xml-invalid-chars
 xml-list-get-out-of-range
-xml-read-invalid-chars
 xml-write-to-outstream-state
 xmlport-autoupdate-assign-triggers
 xmlport-linked-view-const

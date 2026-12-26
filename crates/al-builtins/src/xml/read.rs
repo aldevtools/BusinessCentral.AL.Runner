@@ -189,8 +189,8 @@ fn stream_text(c: &mut dyn Ctx, stream: &Value) -> Result<(String, bool), NResul
     })
 }
 
-/// Whether `ReadFrom(InStream, ..)` reads a character XML does not allow as corpus PR 1856 measured (assumed
-/// `xml-read-invalid-chars`, XmlReadFromErrors.al:117-:170 `TryStream*`: `CreateOutStream(OutS, TextEncoding::UTF8)`,
+/// Whether `ReadFrom(InStream, ..)` reads a character XML does not allow as measured (corpus:"LT Xml ReadFrom Errors"/Stream_Form,
+/// corpus:"LT Xml ReadFrom Errors"/Stream_Options_Form: `CreateOutStream(OutS, TextEncoding::UTF8)`,
 /// `WriteText`, `CreateInStream(InS, TextEncoding::UTF8)`, then the read). The facts, in order: a UTF-16 byte order mark, UTF-16
 /// bytes without one, a UTF-8 byte order mark, an XML declaration at the start, the InStream's encoding, its position. Every other
 /// stream reads as on main.
@@ -224,8 +224,7 @@ pub(super) fn read_from_stream_options(c: &mut dyn Ctx, _: Option<&mut Value>, a
         }
         Err(answer) => return answer,
     };
-    // A character XML does not allow raises in the statement form too (assumed `xml-read-invalid-chars`, corpus PR 1856,
-    // XmlReadFromErrors.al:341 Stream_Options_Form).
+    // A character XML does not allow raises in the statement form too (corpus:"LT Xml ReadFrom Errors"/Stream_Options_Form).
     let mut args = [Value::Text(text.into()), a[2].clone()];
     let result = read_text_into(c, None, &mut args, 1, Statement::InvalidCharOnly, raw_chars)?;
     a[2] = args[1].clone();

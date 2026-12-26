@@ -7021,7 +7021,6 @@
 96923 ElemText_NodeText_Disallowed
 96923 ElemText_TypedText_Allowed
 96923 ElemText_TypedText_Disallowed
-96925 ReadFrom_Options_And_InStream
 96925 ReadFrom_RawChar1_OtherPlaces
 96925 ReadFrom_RawChar_ElementText
 96926 AttrName_u0001_AssertError_Create
