@@ -300,7 +300,7 @@ impl Session {
             // body made the first set: the row before was read without one, in primary key order.
             if n.max_unbounded != Some(false)
                 && let Some(key) = last.take()
-                && let Some(now) = self.xp_group1_now(schema, node, &rec)
+                && let Some(now) = self.xp_group1_now(&rec)
             {
                 let first =
                     |pk: Rc<[Value]>| (rec.borrow().key == 0).then(|| ([&pk[..], &pk[..]].concat(), String::new()));
@@ -324,7 +324,7 @@ impl Session {
                     None => break,
                 },
             };
-            if let Some(with) = self.xp_group1_now(schema, node, &rec) {
+            if let Some(with) = self.xp_group1_now(&rec) {
                 read = Some((self.xp_row_position(inst, n, &row)?, with));
             }
             self.load(&rec, row)?;
@@ -380,7 +380,7 @@ impl Session {
             }
         }
         if read_ahead && rows_read > 0 {
-            self.xp_step(schema, node, &rec)?;
+            self.xp_step(&rec)?;
         }
         if let Some(row) = ends_on {
             self.load(&rec, row)?;
@@ -750,7 +750,7 @@ impl Session {
             self.xp_link_filter(inst, schema, node)?;
             None
         };
-        self.xp_group1_now(schema, node, &rec);
+        self.xp_group1_now(&rec);
         let (key, asc) = {
             let r = rec.borrow();
             (r.key, r.ascending)
@@ -929,7 +929,7 @@ pub(super) fn for_each_row(
         }
         // The step is compared with the row read before the triggers, not with a Next() in the other view (`xport_view`).
         let note = std::mem::take(&mut rec.borrow_mut().filters.xport);
-        let more = me.xp_step(schema, node, &rec);
+        let more = me.xp_step(&rec);
         Session::xp_noted_read_end(&rec, Some(note));
         let more = more?;
         let as_before = rows.next();
@@ -963,10 +963,9 @@ pub(super) fn export_triggers_below(schema: &Schema, node: usize) -> bool {
 
 impl Session {
     /// Before a read of the rows of table element `node`: its record gets the group 1 set of its table as it is now
-    /// ([`Session::group1_view_now`]), and the filters it reads with are the answer. Nothing while no table has a set, and for
-    /// an element below another table element or with LinkTable (not measured).
-    fn xp_group1_now(&self, schema: &Schema, node: usize, rec: &Rec) -> Option<String> {
-        if !self.global_group1.has_tables() || below_table(schema, node) || schema.node(node).link_node.is_some() {
+    /// ([`Session::group1_view_now`]), and the filters it reads with are the answer. Nothing while no table has a set.
+    fn xp_group1_now(&self, rec: &Rec) -> Option<String> {
+        if !self.global_group1.has_tables() {
             return None;
         }
         self.group1_view_now(rec);
@@ -977,8 +976,8 @@ impl Session {
     /// (XpRootTableOnceZeroRows.al ROR_Write_W6b: Next in the body, then the read ahead, gives post C3; W3, W5: it reads the table as
     /// the body left it). The filters, key, direction, key values and Rename of the body are record states Next() serves through its
     /// own owner (`RecordOp::Next`), not a second copy here. Whether there was a record to step to.
-    fn xp_step(&mut self, schema: &Schema, node: usize, rec: &Rec) -> Result<bool, Signal> {
-        self.xp_group1_now(schema, node, rec);
+    fn xp_step(&mut self, rec: &Rec) -> Result<bool, Signal> {
+        self.xp_group1_now(rec);
         let next = self.record_op(RecordOp::Next, rec, &mut [])?;
         Ok(!matches!(next, Value::Integer(0)))
     }

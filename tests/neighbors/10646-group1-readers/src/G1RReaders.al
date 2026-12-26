@@ -1,6 +1,6 @@
 // A report, an XmlPort and a page are handed a variable that never had a filter, while another variable set, took back or
-// changed a filter in filter group 1. The top data item, the top table element and the page ask for the set at each read;
-// a nested data item, a nested table element and a report extension's data item keep what main does.
+// changed a filter in filter group 1. Data items, table elements (nested ones too) and the page ask for the set at each read;
+// a report extension's data item keeps what main does.
 codeunit 97969 "G1R Reader Log"
 {
     SingleInstance = true;
@@ -229,6 +229,30 @@ codeunit 97965 "G1R Reader Tests"
         Check(Want);
     end;
 
+    local procedure RunNestedRep(How: Text; Want: Text)
+    var
+        Rep: Report "G1R Nested Rep";
+    begin
+        Before(How);
+        After(How);
+        Rep.Run();
+        Check(Want);
+    end;
+
+    local procedure RunNestedPort(How: Text; Want: Text)
+    var
+        Blob: Record "G1R Blob" temporary;
+        Port: XmlPort "G1R Nested Port";
+        Os: OutStream;
+    begin
+        Before(How);
+        Blob.Data.CreateOutStream(Os);
+        After(How);
+        Port.SetDestination(Os);
+        Port.Export();
+        Check(Want);
+    end;
+
     local procedure RunPage(How: Text; Want: Text)
     var
         Row: Record "G1R Row";
@@ -338,29 +362,39 @@ codeunit 97965 "G1R Reader Tests"
     end;
 
     [Test]
-    procedure NestedDataItem_Back()
-    var
-        Rep: Report "G1R Nested Rep";
+    procedure NestedDataItem_Live()
     begin
-        Before('Back');
-        After('Back');
-        Rep.Run();
-        Check('1 2 3 4 5 ');
+        RunNestedRep('Live', '2 4 ');
+    end;
+
+    [Test]
+    procedure NestedDataItem_Back()
+    begin
+        RunNestedRep('Back', '1 2 3 4 5 ');
+    end;
+
+    [Test]
+    procedure NestedDataItem_New()
+    begin
+        RunNestedRep('New', '2 4 ');
+    end;
+
+    [Test]
+    procedure NestedTableElement_Live()
+    begin
+        RunNestedPort('Live', '2 4 ');
     end;
 
     [Test]
     procedure NestedTableElement_Back()
-    var
-        Blob: Record "G1R Blob" temporary;
-        Port: XmlPort "G1R Nested Port";
-        Os: OutStream;
     begin
-        Before('Back');
-        Blob.Data.CreateOutStream(Os);
-        After('Back');
-        Port.SetDestination(Os);
-        Port.Export();
-        Check('1 2 3 4 5 ');
+        RunNestedPort('Back', '1 2 3 4 5 ');
+    end;
+
+    [Test]
+    procedure NestedTableElement_New()
+    begin
+        RunNestedPort('New', '2 4 ');
     end;
 
     [ModalPageHandler]
