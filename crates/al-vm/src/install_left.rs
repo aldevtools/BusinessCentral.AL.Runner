@@ -346,7 +346,7 @@ impl Session {
             assumed_values_stored: _,
             tx: _,
             ui_state: _,
-            set_closers: _,
+            latest_selects: _,
             pages: _,
             events: _,
             coverage: _,

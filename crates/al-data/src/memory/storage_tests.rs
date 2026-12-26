@@ -146,3 +146,27 @@ fn a_rollback_undoes_a_written_mark_set_since_the_last_commit() {
     assert!(s.was_written(8) && !s.was_written(7));
     assert!(s.tables_changed_since(from).contains(&8));
 }
+
+// A write asked of a table counts for `asked_since` in its company only, also when it finds no row, and neither a rollback nor a
+// snapshot put back takes it away (al-vm `records/flowfield_place.rs`).
+#[test]
+fn a_write_asked_of_a_table_outlives_a_rollback_and_a_restore() {
+    let (t, a, b) = (int_table(), cx("C"), cx("D"));
+    let mut s = store();
+    let snapshot = crate::SnapshotStore::snapshot(&s);
+    let from = s.moment();
+    assert!(!s.asked_since(&a, &t, from));
+    s.insert(&b, &t, row("1", 1, 1)).unwrap();
+    assert!(s.asked_since(&b, &t, from) && !s.asked_since(&a, &t, from));
+    let version = s.change_counter();
+    assert_eq!(
+        s.modify(&a, &t, row("77", 1, 1)).unwrap(),
+        crate::WriteOutcome::NotFound
+    );
+    assert!(s.asked_since(&a, &t, from));
+    assert_eq!(s.change_counter(), version, "a write that finds no row changes nothing");
+    s.rollback();
+    crate::SnapshotStore::restore(&mut s, snapshot);
+    assert!(s.asked_since(&a, &t, from) && s.asked_since(&b, &t, from));
+    assert!(!s.asked_since(&a, &t, s.moment()));
+}

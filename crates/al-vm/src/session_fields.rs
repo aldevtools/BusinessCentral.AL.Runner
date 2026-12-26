@@ -214,7 +214,7 @@ macro_rules! session_fields {
                 rollbacks,
                 // `records/flowfield_place.rs`: around the loop over one record's rows. A record that holds such a read is
                 // not imaged (`login_image/record.rs`).
-                set_closers,
+                latest_selects,
             }
             linked {
                 singletons,

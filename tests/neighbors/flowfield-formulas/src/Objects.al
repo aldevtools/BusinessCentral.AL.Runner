@@ -79,6 +79,40 @@ table 50101 "NFF Head"
     end;
 }
 
+table 50102 "NFF Shared Line"
+{
+    DataPerCompany = false;
+
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; Owner; Code[10]) { }
+        field(3; Amt; Decimal) { }
+    }
+
+    keys
+    {
+        key(PK; Id) { Clustered = true; }
+    }
+}
+
+table 50103 "NFF Shared Head"
+{
+    DataPerCompany = false;
+
+    fields
+    {
+        field(1; "Code"; Code[10]) { }
+        field(2; Rank; Integer) { }
+        field(3; NLook; Decimal) { FieldClass = FlowField; CalcFormula = -lookup("NFF Shared Line".Amt where(Owner = field("Code"))); }
+    }
+
+    keys
+    {
+        key(PK; "Code") { Clustered = true; }
+    }
+}
+
 query 50100 "NFF Look"
 {
     elements { dataitem(H; "NFF Head") { column(C; "Code") { } column(V; Look) { } } }

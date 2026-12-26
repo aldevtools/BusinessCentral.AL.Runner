@@ -33,8 +33,8 @@ pub struct FlowKeyRead {
     pub filters: u32,
     /// The key and the sort order of the read.
     pub order: KeyOrder,
-    /// The store's change counter at the read.
-    pub changes: u64,
+    /// The store's `moment` of the read (al-data `MemStore::moment`).
+    pub moment: u64,
     /// How often the session had called `SelectLatestVersion` at the read, without and with a table.
     pub selects: (u64, u64),
     /// How many rollbacks the session had at the read.

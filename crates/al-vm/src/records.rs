@@ -40,7 +40,6 @@ mod enum_filter_error;
 mod filter_error;
 mod flowfield_key;
 mod flowfield_place;
-pub(crate) use flowfield_place::SetClosers;
 mod followed_target;
 mod insert_buffer;
 mod measured_setfilter;

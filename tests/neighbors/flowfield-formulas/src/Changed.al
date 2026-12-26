@@ -384,6 +384,241 @@ codeunit 50110 "NFF Changed"
         Assert('H2', H."Code");
     end;
 
+    [Test]
+    procedure SignedLookup_KeyLoopValueOfTheRowTakenBack()
+    var
+        G: Record "NFF Head";
+        H: Record "NFF Head";
+        L: Record "NFF Line";
+    begin
+        Seed(H);
+        Commit();
+        L.Get(1);
+        L.Amt := 20;
+        L.Modify();
+        H.SetCurrentKey(NLook);
+        H.FindSet();
+        asserterror Error('taken back');
+        Assert('1H1', Format(H.Next()) + H."Code");
+    end;
+
+    [Test]
+    procedure SignedLookup_KeyLoopValueChangedInTheLoopTakenBack()
+    var
+        G: Record "NFF Head";
+        H: Record "NFF Head";
+        L: Record "NFF Line";
+    begin
+        Seed(H);
+        Commit();
+        H.SetCurrentKey(NLook);
+        H.FindSet();
+        L.Get(1);
+        L.Amt := 20;
+        L.Modify();
+        asserterror Error('taken back');
+        Assert('1H2', Format(H.Next()) + H."Code");
+    end;
+
+    [Test]
+    procedure SignedLookup_KeyLoopValueOfTheRowTakenBack_CalcFields()
+    var
+        G: Record "NFF Head";
+        H: Record "NFF Head";
+        L: Record "NFF Line";
+    begin
+        Seed(H);
+        Commit();
+        L.Get(1);
+        L.Amt := 20;
+        L.Modify();
+        H.SetCurrentKey(NLook);
+        H.FindSet();
+        asserterror Error('taken back');
+        H.CalcFields(NLook);
+        Assert('1H1', Format(H.Next()) + H."Code");
+    end;
+
+    [Test]
+    procedure SignedLookup_KeyLoopValueChangedInTheLoopTakenBack_CalcFields()
+    var
+        G: Record "NFF Head";
+        H: Record "NFF Head";
+        L: Record "NFF Line";
+    begin
+        Seed(H);
+        Commit();
+        H.SetCurrentKey(NLook);
+        H.FindSet();
+        L.Get(1);
+        L.Amt := 20;
+        L.Modify();
+        asserterror Error('taken back');
+        H.CalcFields(NLook);
+        Assert('1H2', Format(H.Next()) + H."Code");
+    end;
+
+    [Test]
+    procedure SignedLookup_KeyLoopWriteInAnotherCompany()
+    var
+        G: Record "NFF Head";
+        H: Record "NFF Head";
+    begin
+        Seed(H);
+        Commit();
+        G.ChangeCompany('NFF Other Co');
+        if not G.Get('H3') then begin
+            G."Code" := 'H3';
+            G.Insert();
+        end;
+        Commit();
+        H.SetCurrentKey(NLook);
+        H.FindSet();
+        G.Get('H3');
+        G.Rank := 9;
+        G.Modify();
+        H.CalcFields(NLook);
+        Assert('1H2', Format(H.Next()) + H."Code");
+    end;
+
+    [Test]
+    procedure SignedLookup_KeyLoopWriteInAnotherCompanyTakenBack()
+    var
+        G: Record "NFF Head";
+        H: Record "NFF Head";
+    begin
+        Seed(H);
+        Commit();
+        G.ChangeCompany('NFF Other Co');
+        if not G.Get('H3') then begin
+            G."Code" := 'H3';
+            G.Insert();
+        end;
+        Commit();
+        H.SetCurrentKey(NLook);
+        H.FindSet();
+        G.Get('H3');
+        G.Rank := 9;
+        G.Modify();
+        asserterror Error('taken back');
+        H.CalcFields(NLook);
+        Assert('1H2', Format(H.Next()) + H."Code");
+    end;
+
+    [Test]
+    procedure SignedLookup_KeyLoopLockInAnotherCompany()
+    var
+        G: Record "NFF Head";
+        H: Record "NFF Head";
+    begin
+        Seed(H);
+        Commit();
+        H.SetCurrentKey(NLook);
+        H.FindSet();
+        G.ChangeCompany('NFF Other Co');
+        G.LockTable();
+        H.CalcFields(NLook);
+        Assert('1H2', Format(H.Next()) + H."Code");
+    end;
+
+    [Test]
+    procedure SignedLookup_KeyLoopFailedModify()
+    var
+        G: Record "NFF Head";
+        H: Record "NFF Head";
+    begin
+        Seed(H);
+        Commit();
+        H.SetCurrentKey(NLook);
+        H.FindSet();
+        G."Code" := 'ZZ';
+        if G.Modify() then;
+        H.CalcFields(NLook);
+        Assert('0H1', Format(H.Next()) + H."Code");
+    end;
+
+    [Test]
+    procedure SignedLookup_KeyLoopFailedInsert()
+    var
+        G: Record "NFF Head";
+        H: Record "NFF Head";
+    begin
+        Seed(H);
+        Commit();
+        H.SetCurrentKey(NLook);
+        H.FindSet();
+        G."Code" := 'H3';
+        if G.Insert() then;
+        H.CalcFields(NLook);
+        Assert('0H1', Format(H.Next()) + H."Code");
+    end;
+
+    [Test]
+    procedure SignedLookup_KeyLoopLockTable()
+    var
+        G: Record "NFF Head";
+        H: Record "NFF Head";
+    begin
+        Seed(H);
+        Commit();
+        H.SetCurrentKey(NLook);
+        H.FindSet();
+        G.LockTable();
+        H.CalcFields(NLook);
+        Assert('0H1', Format(H.Next()) + H."Code");
+    end;
+
+    [Test]
+    procedure SignedLookup_KeyLoopModifyAllOfNoRow()
+    var
+        G: Record "NFF Head";
+        H: Record "NFF Head";
+    begin
+        Seed(H);
+        Commit();
+        H.SetCurrentKey(NLook);
+        H.FindSet();
+        G.SetRange("Code", 'ZZ');
+        G.ModifyAll(Rank, 7);
+        H.CalcFields(NLook);
+        Assert('1H2', Format(H.Next()) + H."Code");
+    end;
+
+    [Test]
+    procedure SignedLookup_KeyLoopOfASharedTableWriteThroughAnotherCompany()
+    var
+        G: Record "NFF Shared Head";
+        H: Record "NFF Shared Head";
+    begin
+        SeedShared(H);
+        Commit();
+        G.ChangeCompany('NFF Other Co');
+        H.SetCurrentKey(NLook);
+        H.FindSet();
+        G.Get('H3');
+        G.Rank := 9;
+        G.Modify();
+        H.CalcFields(NLook);
+        Assert('0H1', Format(H.Next()) + H."Code");
+    end;
+
+    local procedure SeedShared(var H: Record "NFF Shared Head")
+    var
+        L: Record "NFF Shared Line";
+        I: Integer;
+    begin
+        L.DeleteAll();
+        H.DeleteAll();
+        for I := 1 to 3 do begin
+            L.Id := I;
+            L.Owner := 'H' + Format(I);
+            L.Amt := 10 - I;
+            L.Insert();
+            H."Code" := L.Owner;
+            H.Insert();
+        end;
+    end;
+
     local procedure Seed(var H: Record "NFF Head")
     var
         L: Record "NFF Line";

@@ -249,6 +249,65 @@ codeunit 50111 "NFF Same"
         Assert('0', Format(H.Next()));
     end;
 
+    [Test]
+    procedure Lookup_KeyLoopValueOfTheRowTakenBack()
+    var
+        G: Record "NFF Head";
+        H: Record "NFF Head";
+        L: Record "NFF Line";
+    begin
+        Seed(H);
+        Commit();
+        L.Get(3);
+        L.Amt := -5;
+        L.Modify();
+        H.SetCurrentKey(Look);
+        H.FindSet();
+        asserterror Error('taken back');
+        Assert('1H3', Format(H.Next()) + H."Code");
+    end;
+
+    [Test]
+    procedure Lookup_KeyLoopFailedModifyAfterAChange()
+    var
+        G: Record "NFF Head";
+        H: Record "NFF Head";
+        L: Record "NFF Line";
+    begin
+        Seed(H);
+        Commit();
+        H.SetCurrentKey(Look);
+        H.FindSet();
+        H.Next();
+        L.Get(3);
+        L.Amt := 12;
+        L.Modify();
+        G."Code" := 'ZZ';
+        if G.Modify() then;
+        H.CalcFields(Look);
+        Assert('0H2', Format(H.Next()) + H."Code");
+    end;
+
+    [Test]
+    procedure Lookup_KeyLoopLockTableAfterAChange()
+    var
+        G: Record "NFF Head";
+        H: Record "NFF Head";
+        L: Record "NFF Line";
+    begin
+        Seed(H);
+        Commit();
+        H.SetCurrentKey(Look);
+        H.FindSet();
+        H.Next();
+        L.Get(3);
+        L.Amt := 12;
+        L.Modify();
+        G.LockTable();
+        H.CalcFields(Look);
+        Assert('0H2', Format(H.Next()) + H."Code");
+    end;
+
     local procedure Seed(var H: Record "NFF Head")
     var
         L: Record "NFF Line";

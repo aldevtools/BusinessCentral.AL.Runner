@@ -1,7 +1,8 @@
 //! The place `Next` goes on from under a key that starts with a `lookup` FlowField of a Decimal, with or without a sign, when
 //! the rows change inside the loop. BC goes on from the values the row was read with while its set of rows is open, also after
-//! `CalcFields` changed the buffer; a write to the record's own table after the read (also one a rollback takes back), a new filter, a value assigned to the FlowField
-//! and `SelectLatestVersion` close the set, and then the FlowField's value in the buffer counts (assumption
+//! `CalcFields` changed the buffer. A write asked of the record's own table in the company it reads (also one that finds no row or
+//! that a rollback takes back), `LockTable` on it, a new filter, a value assigned to the FlowField and `SelectLatestVersion`
+//! close the set, and then the FlowField's value in the buffer counts (assumption
 //! `flowfield-key-place-of-read`). A loop that changes nothing is pinned: corpus:"FFM Ops Tests"/FlowFieldSort_SetCurrentKeyFlowField_RowOrder,
 //! corpus:"FFM Ops Tests"/FlowFieldSort_FlowFieldFirstThenStoredField_RowOrder. Entry points: `place_of_read`, `note_key_read`.
 
@@ -11,30 +12,7 @@ use al_builtins::flow_key_read::{FlowKeyRead, KeyOrder};
 
 const PLACE_NOT_MEASURED: &str = "Next in the order of a -lookup FlowField from a place that is not measured";
 
-/// What closes a set of rows besides the changes the store still shows ([`Session::set_closers`]).
-#[derive(Default)]
-pub(crate) struct SetClosers {
-    /// Calls of `SelectLatestVersion` without and with a table.
-    pub(crate) selects: (u64, u64),
-    /// Whether the session noted a read in the order of a `lookup` ([`Session::note_key_read`]): without one no rollback
-    /// is looked at.
-    noted: bool,
-    /// The change counter of the last write of the table that a rollback took back. Such a write closes the set too, though
-    /// the store no longer shows it, when it was made after the read; one from before the read does not.
-    taken_back: std::collections::BTreeMap<u32, u64>,
-}
-
 impl Session {
-    /// Before a rollback: the tables whose writes it takes back.
-    pub(crate) fn note_rollback_for_key_reads(&mut self) {
-        if self.set_closers.noted {
-            for (table, at) in self.store.last_uncommitted_writes() {
-                let last = self.set_closers.taken_back.entry(table).or_default();
-                *last = at.max(*last);
-            }
-        }
-    }
-
     /// The key values the scan goes on from, in the direction `forward`; `after` are those of the buffer.
     pub(super) fn place_of_read(
         &mut self,
@@ -57,15 +35,16 @@ impl Session {
         let Some(read) = read.filter(|r| r.field == ff && r.order == order && r.place.len() == after.len()) else {
             return not_measured();
         };
+        // A write asked of the table, or a lock, in another company than the one the record reads does not close the set.
+        let own = self.store.asked_since(&self.cx_for(rec, t)?, t, read.moment);
+        // The looked up table in any company: it only decides whether an answer is marked, or not measured.
         let source = self.schema_calc_table(t, ff);
-        let changed = self.store.tables_changed_since(read.changes);
-        let taken_back = (self.set_closers.taken_back.get(&t.object)).is_some_and(|at| *at > read.changes);
-        let (own, of_source) = (changed.contains(&t.object) || taken_back, changed.contains(&source));
+        let of_source = self.store.tables_changed_since(read.moment).contains(&source);
         // Not measured: a turn of the direction, another key or sort order (above), another row in the buffer, a table that looks into itself,
         // `SelectLatestVersion(Table)`.
         if read.forward != forward
-            || read.selects.1 != self.set_closers.selects.1
-            || own && source == t.object
+            || read.selects.1 != self.latest_selects.1
+            || source == t.object && (own || of_source)
             || !same_values(&read.place[1..], &after[1..])
         {
             return not_measured();
@@ -75,7 +54,7 @@ impl Session {
             true => held.unknown().is_some(),
             false => same_values(&read.place[..1], &after[..1]),
         };
-        let same_view = !own && read.filters == filters && read.selects == self.set_closers.selects;
+        let same_view = !own && read.filters == filters && read.selects == self.latest_selects;
         if !read.by_variable {
             return match untouched && same_view && !of_source {
                 true => Ok(read.place),
@@ -102,7 +81,6 @@ impl Session {
         if !self.decimal_lookup(t.object as usize, ff) {
             return;
         }
-        self.set_closers.noted = true;
         let by = |m: RecordOp| self.is_al_record_call(m, rec);
         let in_set = by(RecordOp::FindSet) || by(RecordOp::Next);
         let found = by(RecordOp::FindFirst) || by(RecordOp::FindLast) || by(RecordOp::Find);
@@ -116,8 +94,8 @@ impl Session {
             shown: None,
             filters: r.filter_generation.get(),
             order: KeyOrder::of(&r),
-            changes: self.store.change_counter(),
-            selects: self.set_closers.selects,
+            moment: self.store.moment(),
+            selects: self.latest_selects,
             rollbacks: self.rollbacks,
         });
     }
