@@ -38,6 +38,8 @@ pub(crate) struct OpFacts {
     pub(crate) of_al: bool,
     /// An `Insert` or `Delete` statement of AL code on a RecordRef.
     pub(crate) of_recordref: bool,
+    /// The `Insert` of a row by an XmlPort import (`WriteOfAl::ImportInsert`).
+    pub(crate) of_import: bool,
     /// The statement's return value is used (`if not R.Modify(true)`): no cell has an outer statement of that form.
     pub(crate) guarded: bool,
     /// The record is a normal one in the shape the cells run: no filter form, whole write, temporary or marked record
@@ -61,11 +63,11 @@ impl OpFacts {
         self.plain_statement() && self.run_trigger
     }
 
-    /// Whether the operation's xRec is Rec at the call for the rule of `innermost_operation.rs`: an insert or delete that no statement
-    /// of AL code makes (a page, a report, an XmlPort) keeps the answers it has without the rule. BC gives the page's own xRec to an
-    /// insert by a page (0 at a new record, standalone app, BC 28.5).
+    /// Whether the operation's xRec is Rec at the call for the rule of `innermost_operation.rs`: an insert by a page, which no
+    /// statement of AL code makes, keeps the answers it has without the rule: BC gives it the page's own xRec (0 at a new record). An
+    /// XmlPort import gives Rec at the call (42 in the before and after events and in OnInsert; both standalone apps, BC 28.5).
     pub(crate) fn xrec_at_call(&self) -> bool {
-        self.of_al || self.of_recordref || !matches!(self.method, RecordOp::Insert | RecordOp::Delete)
+        self.of_al || self.of_recordref || self.of_import || !matches!(self.method, RecordOp::Insert | RecordOp::Delete)
     }
 
     fn plain_statement(&self) -> bool {
@@ -171,6 +173,7 @@ impl Session {
                 _ => false,
             };
             let of_recordref = self.take_write_of_al(WriteOfAl::RecordRefWrite);
+            let of_import = self.take_write_of_al(WriteOfAl::ImportInsert);
             let kind = match method {
                 RecordOp::Insert => CallKind::Insert,
                 RecordOp::Modify => CallKind::Modify,
@@ -186,6 +189,7 @@ impl Session {
                 run_trigger,
                 of_al,
                 of_recordref,
+                of_import,
                 guarded: self.ret_used,
                 record_ok: outer_record_miss(kind, &rec.borrow(), false, statement).is_ok(),
                 outside_try: self.tx.try_depth == 0,
@@ -211,6 +215,7 @@ impl Session {
             run_trigger,
             of_al: false,
             of_recordref: false,
+            of_import: false,
             guarded: self.ret_used,
             record_ok: false,
             outside_try: self.tx.try_depth == 0,

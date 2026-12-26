@@ -806,7 +806,10 @@ impl Session {
             self.ret_used = false;
             let method = if modify { RecordOp::Modify } else { RecordOp::Insert };
             self.tx.insert_from_import = !modify;
-            self.record_op(method, &rec, &mut [Value::Boolean(run_triggers)])?;
+            self.tx.write_of_al = (!modify).then_some(crate::state::WriteOfAl::ImportInsert);
+            let saved = self.record_op(method, &rec, &mut [Value::Boolean(run_triggers)]);
+            self.tx.write_of_al = None;
+            saved?;
         }
         // A Break after the insert ends the import with this record in (P112_Import_Break, afterIns2).
         if self.xp_site(inst, schema, node, after)? == Some(Flow::Break) {

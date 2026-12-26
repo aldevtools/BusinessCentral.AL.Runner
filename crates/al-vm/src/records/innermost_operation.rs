@@ -90,9 +90,21 @@ impl Session {
         (!mark.is_some_and(super::ext_trigger_xrec::unmeasured_trigger_xrec)).then_some(op)
     }
 
-    /// Whether other code than that of `rc` itself runs in an operation on `rc` that does not answer ([`Self::answering_operation`]).
-    pub(super) fn other_code_in_unmeasured_operation(&self, rc: &Rec) -> bool {
-        !self.own_code_runs_on(rc) && !self.operations_on(rc).is_empty() && self.answering_operation(rc).is_none()
+    /// Whether other code than that of `rc` itself runs in an operation on `rc` that does not answer ([`Self::answering_operation`])
+    /// while a Validate, a trigger or a procedure on `rc` holds an xRec that is not blank. With a blank one, and in the subscriber of
+    /// a page insert's events, where none runs, the blank xRec of a plain call is BC's value (standalone app, BC 28.5).
+    pub(super) fn other_code_in_unmeasured_operation(&mut self, rc: &Rec) -> bool {
+        if self.own_code_runs_on(rc) || self.answering_operation(rc).is_some() {
+            return false;
+        }
+        let Some(op) = self.operations_on(rc).pop() else {
+            return false;
+        };
+        let table = rc.borrow().table as usize;
+        let blank = self.initial_fields(table);
+        let not_blank = |x: &Rec| !Self::same_values(&x.borrow().fields, &blank);
+        (op.method == RecordOp::Validate && not_blank(&op.xrec))
+            || self.running_xrecs(table, rc).iter().any(|(_, x)| not_blank(x))
     }
 
     /// The xRec handle a Validate of `rec` hands its triggers and events when the code that starts it runs on that same record

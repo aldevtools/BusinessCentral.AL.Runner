@@ -1194,3 +1194,72 @@ fn a_validate_event_subscriber_that_leaves_out_xrec_is_flagged() {
         assert_eq!(has, flagged, "{signature}: {:?}", o[0].2);
     }
 }
+
+/// The subscribers of the insert events of a row that a page or an XmlPort import inserts call a procedure of the table. BC 28.5
+/// (standalone app, rows `Page_BI_CP` 0, `Page_AI_CP` 0, `Port_BI_CP` 42, `Port_AI_CP` 42): a page's insert has the page's own
+/// xRec, blank at a new record, and an import's insert has Rec at the call (assumption `xrec-innermost-operation`, corpus PR 2671).
+const INSERTED_BY: &str = r##"
+table 50190 "IB Row"
+{
+    fields { field(1; Id; Integer) { } field(2; Serial; Integer) { } field(3; Log; Text[50]) { } }
+    keys { key(PK; Id) { } }
+    procedure Proc() begin Rec.Log += Format(xRec.Serial) + ';'; end;
+}
+codeunit 50191 "IB Subs"
+{
+    [EventSubscriber(ObjectType::Table, Database::"IB Row", 'OnBeforeInsertEvent', '', false, false)]
+    local procedure Before(var Rec: Record "IB Row"; RunTrigger: Boolean) begin Rec.Serial += 100; Rec.Proc(); end;
+    [EventSubscriber(ObjectType::Table, Database::"IB Row", 'OnAfterInsertEvent', '', false, false)]
+    local procedure After(var Rec: Record "IB Row"; RunTrigger: Boolean)
+    var Via: Codeunit "IB Via";
+    begin Via.Proc(Rec); Rec.Modify(); end;
+}
+codeunit 50192 "IB Via" { procedure Proc(var R: Record "IB Row") begin R.Proc(); end; }
+page 50193 "IB Card"
+{
+    PageType = Card; SourceTable = "IB Row"; DelayedInsert = true;
+    layout { area(Content) { field(Id; Rec.Id) { } field(Serial; Rec.Serial) { } } }
+}
+xmlport 50194 "IB Port"
+{
+    Direction = Import; Format = Xml;
+    schema { textelement(Root) { tableelement(Row; "IB Row") { fieldelement(Id; Row.Id) { } fieldelement(Serial; Row.Serial) { } } } }
+}
+table 50195 "IB Blob" { TableType = Temporary; fields { field(1; Id; Integer) { } field(2; Data; Blob) { } } }
+codeunit 50196 "IB Tests"
+{
+    Subtype = Test;
+    [Test] procedure ByPage()
+    var Card: TestPage "IB Card";
+    begin
+        Card.OpenNew(); Card.Id.SetValue(1); Card.Serial.SetValue(42); Card.Close();
+        Check('0;0;');
+    end;
+    [Test] procedure ByXmlPort()
+    var Doc: Record "IB Blob"; OutS: OutStream; InS: InStream;
+    begin
+        Doc.Data.CreateOutStream(OutS);
+        OutS.WriteText('<Root><Row><Id>1</Id><Serial>42</Serial></Row></Root>');
+        Doc.Data.CreateInStream(InS);
+        Xmlport.Import(Xmlport::"IB Port", InS);
+        Check('42;42;');
+    end;
+    local procedure Check(Expected: Text)
+    var Row: Record "IB Row";
+    begin Row.Get(1); if Row.Log <> Expected then Error('GOT %1', Row.Log); end;
+}
+"##;
+
+#[test]
+fn a_subscriber_reads_the_xrec_of_an_insert_by_a_page_and_by_an_xmlport() {
+    let o = run(INSERTED_BY, "IB Tests");
+    for (test, flagged) in [("ByPage", false), ("ByXmlPort", true)] {
+        let (_, outcome, ids) = o.iter().find(|(name, ..)| name == test).unwrap();
+        assert_eq!(outcome, "Pass", "{test}");
+        assert_eq!(
+            ids.contains(&Assumption::XrecInnermostOperation),
+            flagged,
+            "{test}: {ids:?}"
+        );
+    }
+}
