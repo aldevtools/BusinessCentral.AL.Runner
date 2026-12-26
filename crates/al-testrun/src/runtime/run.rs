@@ -605,15 +605,11 @@ fn refuse_inconsistent_end<T>(
     }
 }
 
-/// The data-driven tests of a codeunit: procedures with `[TestDataSource(Codeunit, DataSet)]` and no `[Test]`.
+/// The data-driven tests of a codeunit.
 fn data_driven_tests(lowered: &Lowered, object: usize) -> Vec<usize> {
     let obj = &lowered.program.objects[object];
     (0..obj.routines.len())
-        .filter(|&r| {
-            let a = &obj.routines[r].attributes;
-            a.iter().any(|a| a.name.eq_ignore_ascii_case("TestDataSource"))
-                && !a.iter().any(|a| a.name.eq_ignore_ascii_case("Test"))
-        })
+        .filter(|&r| data_driven::is_data_driven(&obj.routines[r]))
         .collect()
 }
 
@@ -1603,7 +1599,7 @@ fn run_codeunit_inner(
         carry_disabled(
             &mut session,
             start,
-            runner_disabled,
+            runner_disabled.then_some(scratch.runner),
             &out,
             (engine, lowered),
             object,
@@ -1700,12 +1696,13 @@ fn not_run_after_panic(
     }
 }
 
-/// What a codeunit under Disabled isolation left for the later codeunits ([`CARRIED`]), from `start` on.
+/// What a codeunit under Disabled isolation left for the later codeunits ([`CARRIED`]), from `start` on. `runner`: the
+/// isolation is a test runner's TestIsolation = Disabled, with the runner codeunit when one is given (not al-runner's own).
 #[allow(clippy::too_many_arguments)]
 fn carry_disabled(
     session: &mut Session,
     (start, rollbacks_at_start): (al_vm::Baseline, u64),
-    runner_disabled: bool,
+    runner: Option<Option<usize>>,
     out: &[(String, Outcome)],
     (engine, lowered): (&Arc<Engine>, &Lowered),
     object: usize,
@@ -1715,6 +1712,7 @@ fn carry_disabled(
     ran: &[(String, Vec<after_refused::Step>)],
 ) {
     let obj = &lowered.program.objects[object];
+    let runner_disabled = runner.is_some();
     // The first refused step a test of it ran after (its OnRun, a runner step, an earlier refused test, install code).
     let after_refused = (out.iter())
         .find_map(|(name, _)| ran.iter().find(|(n, _)| n == name))
@@ -1744,12 +1742,15 @@ fn carry_disabled(
     // A test that did not run to its end may have left out writes it would have made, and one that ran after a refused
     // step may have made other writes than BC's (it copied what the refused install code did not leave): the tables it
     // names count too, so a later reader of them is refused or flagged (`carry_after.rs` `After::mark`); not the ones its
-    // static reach only reads (corpus-pr2364:"CCK Hub Dis B"/B1_Read writes no table).
+    // static reach only reads (corpus-pr2364:"CCK Hub Dis B"/B1_Read writes no table). A test runner's triggers run code
+    // that this reach does not name, so then every table the tests name counts, with those the triggers are known to change.
     let mut unbounded = false;
     let partial = unfinished.is_some() || after_refused.is_some();
     let reach = partial.then(|| super::discovery::unit_facts(engine, lowered, object));
     if let Some(reach) = &reach {
-        let changeable = super::not_run_link::tables_changeable(engine, lowered, reach);
+        let changeable = (super::not_run_link::tables_changeable(engine, lowered, reach)).filter(|_| !runner_disabled);
+        let triggers = (runner.flatten()).map(|r| super::not_run_link::runner_changes(engine, lowered, r));
+        tables.extend(triggers.into_iter().flatten());
         for r in routines.clone() {
             let touched = tables_touched(lowered, object, r).into_iter();
             tables.extend(touched.filter(|t| changeable.as_ref().is_none_or(|c| c.contains(t))));

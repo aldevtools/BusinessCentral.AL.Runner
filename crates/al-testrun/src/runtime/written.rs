@@ -195,7 +195,7 @@ impl ReachFacts {
 }
 
 /// The routines of `obj` that are triggers whose name contains `word` (every trigger when `None`).
-fn trigger_routines<'a>(obj: &'a al_ir::Object, word: Option<&'a str>) -> impl Iterator<Item = usize> + 'a {
+pub(super) fn trigger_routines<'a>(obj: &'a al_ir::Object, word: Option<&'a str>) -> impl Iterator<Item = usize> + 'a {
     (obj.routines.iter().enumerate())
         .filter(move |(_, rt)| rt.is_trigger && word.is_none_or(|w| rt.name.contains(w)))
         .map(|(r, _)| r)
@@ -1326,6 +1326,13 @@ impl Rec<'_> {
             self.places(o, r, body);
             al_ir::types::for_each_expr_post(body, &mut |e| self.expr(o, r, e));
         });
+        // The test framework calls the data source of a data-driven test before its cases (BiDataDriven.al:11-34).
+        if super::data_driven::is_data_driven(rt) {
+            match super::data_driven::named_source(&lowered.program, rt) {
+                Ok(s) => self.push([(s.object, s.list), (s.object, s.get)]),
+                Err(why) => self.unknown(|| format!("{}.{}: {why}", obj.name, rt.name)),
+            }
+        }
         let mut calls = Vec::new();
         lowered.calls_into(o, r, &mut calls);
         self.push(calls);

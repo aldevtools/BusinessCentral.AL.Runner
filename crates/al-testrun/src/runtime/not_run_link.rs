@@ -136,6 +136,17 @@ pub(super) fn tables_changeable(
     writes_bounded(f).then(|| index.changed_tables(lowered, f))
 }
 
+/// The tables that the triggers of test runner codeunit `runner` change around the tests, as far as their reach names them.
+/// BC commits those writes and no isolation takes them back (ADR-066 probe P4, corpus:"LT RP Reader").
+pub(super) fn runner_changes(engine: &Arc<al_vm::Engine>, lowered: &Lowered, runner: usize) -> BTreeSet<u32> {
+    let index = engine.derived(|| ReachIndex::new(&engine.events, lowered));
+    let triggers: Vec<_> = super::written::trigger_routines(&lowered.program.objects[runner], None)
+        .map(|r| (runner, r))
+        .collect();
+    let f = super::written::union_reach_facts_skipping(&engine.events, lowered, &index, &triggers, &[]);
+    index.changed_tables(lowered, &f)
+}
+
 /// Whether reach `f` writes only tables known statically: no part of it is unknown, and it writes through no RecordRef,
 /// xmlport import or media (`ReachFacts::writes_any`).
 fn writes_bounded(f: &ReachFacts) -> bool {
