@@ -69,6 +69,9 @@ impl Session {
         }
         let editable = st.borrow().mode != PageMode::View;
         let applies = edit == !editable;
+        if m != PageMethod::Visible {
+            self.note_view_decides(st);
+        }
         match m {
             PageMethod::Visible => Ok(Value::Boolean(true)),
             PageMethod::Enabled => Ok(Value::Boolean(applies)),

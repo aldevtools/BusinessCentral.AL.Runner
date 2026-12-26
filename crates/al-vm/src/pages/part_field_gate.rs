@@ -1,5 +1,6 @@
-//! What the part control that shows a page says about `Editable()` and `Enabled()` of a control of that page (al-runner issue
-//! 10709). Entry: `part_field_gate`, called by `TestField.Editable()` (`controls.rs`) and `Enabled()` (`action_enabled_row.rs`).
+//! The shapes of a part control that corpus cases measured one by one for `Editable()` and `Enabled()` of a control of the part
+//! (al-runner issue 10709). Entry: `part_field_gate_by_list`, called by `part_field_gate` (`part_field_rule.rs`), which holds the
+//! rule and answers where this list refuses a shape the rule covers.
 //!
 //! BC's rule, the same on BC 27.5, 28.5 and 29.0: the part control's `Editable`, a literal or an expression evaluated at the
 //! read, decides `Editable()` of a field of the part: false reads No, true leaves the field's own answer. Its `Enabled` decides
@@ -60,13 +61,13 @@ struct Layout {
 enum Flip {
     ModeSwitched,
     HostNotEditable,
-    /// `CurrPage.Editable(false)` or a preset: no probe has it.
+    /// `CurrPage.Editable(false)` or a preset: the list has no cell; `part_field_rule` does (corpus PR 2823).
     HostLockedByCode,
     ExtensionPart,
     HostOnNoRow,
     /// The part shows no row: no cursor, or (a ListPart opened for edit) only the blank new line.
     PartOnNoRow,
-    /// The part's cursor is on the blank new line past rows it shows: no probe has it.
+    /// The part's cursor is on the blank new line past rows it shows: the list has no cell; `part_field_rule` does.
     PartPastItsRows,
     /// A group above the part control says the literal true for Editable or Enabled.
     GroupTrue,
@@ -74,15 +75,25 @@ enum Flip {
     GroupFalse,
     /// A group above the part control says the literal false for the property the read does not ask.
     GroupOtherFalse,
-    /// A group above the part control says Editable or Enabled by an expression: no probe has it.
+    /// A group above the part control says Editable or Enabled by an expression: the list has no cell; `part_field_rule` does.
     GroupExpression,
+}
+
+/// Whether a part shows no row: none at all, or only the blank new line of an empty ListPart.
+pub(super) fn shows_no_row(s: &PageState) -> bool {
+    s.cursor == Cursor::None || (s.cursor == Cursor::NewLine && s.window.is_empty())
 }
 
 impl Session {
     /// What the part control that shows `st` says about `Editable()` (`editable` true) or `Enabled()` of control `read` of
     /// `st` (a field, or for `Enabled()` also an action). `Some(false)`: the answer is No. `None`: the part control says
     /// nothing, the control answers by itself.
-    pub(super) fn part_field_gate(&mut self, st: &St, read: usize, editable: bool) -> Result<Option<bool>, Signal> {
+    pub(super) fn part_field_gate_by_list(
+        &mut self,
+        st: &St,
+        read: usize,
+        editable: bool,
+    ) -> Result<Option<bool>, Signal> {
         // What the host's state says first, and the host without a source table opened for view last (`part_host_state`).
         if self.part_host_says_no(st, read, editable)? {
             return Ok(Some(false));
@@ -306,10 +317,7 @@ impl Session {
         let (part_no_row, part_past_rows) = {
             let s = st.borrow();
             let new_line = s.cursor == Cursor::NewLine;
-            (
-                s.cursor == Cursor::None || (new_line && s.window.is_empty()),
-                new_line && !s.window.is_empty(),
-            )
+            (shows_no_row(&s), new_line && !s.window.is_empty())
         };
         let object = h.object as usize;
         Ok([

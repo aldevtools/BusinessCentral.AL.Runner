@@ -1643,7 +1643,9 @@ impl Session {
         let rec_bound = !var_bound
             || (page_says_read_only && !self.is_request_page(st))
             || self.lookup_lock(st) == Some(LookupLock::Everything)
-            || (st.borrow().editable_off && open_lock != Some(PageMode::View))
+            // A lookup page that its OnOpenPage locks reads No for a page variable also when it opened for view (part lock
+            // cells, route Lookup `HostOpen`; a DrillDown with the same lock reads Yes).
+            || (st.borrow().editable_off && (open_lock != Some(PageMode::View) || st.borrow().lookup))
             // A request page that says `Editable = false` makes its variable-bound fields read No too
             // (corpus:"PS Rp Editable Probe" Editable_RequestPageEditableFalse).
             || (self.is_request_page(st) && !self.page_editable(st));
@@ -1730,6 +1732,17 @@ impl Session {
         // RT_EdWs_OpenView_GoToRecord_AB `A:No/No`, `B:Yes/Yes`). Only that reason for a read-only page is pinned.
         if rec_bound && !page_editable && self.view_worksheet_expression(st, idx) {
             return self.row_prop_bool(st, idx, "editable", true);
+        }
+        // Where the mode alone decides, on a page the platform opened for view: a field of Rec that would be editable (not on a
+        // page without a row, which reads No for edit too), and a page variable on a page that locked itself (No for edit).
+        if st.borrow().opens_for_view {
+            let decides = match rec_bound {
+                true => self.editable_as_a_whole(st) && st.borrow().cursor != Cursor::None,
+                false => st.borrow().editable_off,
+            };
+            if decides && !matches!(self.row_prop_bool(st, idx, "editable", true), Ok(false)) {
+                self.note_view_decides(st);
+            }
         }
         Ok((!rec_bound || page_editable) && self.row_prop_bool(st, idx, "editable", true)?)
     }

@@ -336,11 +336,12 @@ fn a_host_group_reads_no_on_every_measured_route_and_row() {
     answers("TrappedRunGroupOff", "N", true);
 }
 
-// A host whose OnOpenPage calls CurrPage.Editable(false): no cell has a group there. As before: the page variable of the
-// part reads Yes under OpenView.
+// A host whose OnOpenPage calls CurrPage.Editable(false), opened with OpenView: under a group that says Editable = false the
+// page variable of the part reads No (PR 2823, PartLockAfterChanges.al
+// PartState_Card_OpenView_HostOpen_PartNone_ReadGroupReadFlagRead, `LEdPlain`).
 #[test]
-fn a_host_group_on_a_locked_host_answers_as_before() {
-    answers("GroupOffLocked", "Y", false);
+fn a_host_group_on_a_locked_host_reads_no() {
+    answers("GroupOffLocked", "N", false);
 }
 
 // A CardPart that shows no row reads Editable() No for the fields of its record, also one with its own Editable = true; a page

@@ -8,6 +8,48 @@ use super::relation_lookup_close::RelationOrigin;
 use super::*;
 
 impl Session {
+    /// A Card or a Document that the platform opens for a drill-down or a relation lookup opens for view: the page and its
+    /// fields of Rec read `Editable()` No (part lock cells, routes DrillDown and Lookup). A List, a ListPlus and a
+    /// Worksheet keep the earlier answer; issue 11886 lists the cells that differ from it, their ReadCount cells expect 0 too.
+    pub(super) fn opens_for_view(&self, related: &St) {
+        let object = related.borrow().object as usize;
+        let measured = matches!(self.engine.object_facts[object].page_type_lower(), "card" | "document");
+        related.borrow_mut().opens_for_view = measured;
+    }
+
+    /// The answer the caller gives depends on the mode of `st`: marks it when the platform opened `st` for view.
+    pub(super) fn note_view_decides(&self, st: &St) {
+        let s = st.borrow();
+        if s.opens_for_view && s.mode == PageMode::View {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::PageOpenedForViewByLookup);
+        }
+    }
+
+    /// `CurrPage.Editable()` as the page's own code reads it. A page a relation lookup opened for view answers Yes (part lock
+    /// cells `OpenedByLookup_Card_*`, first letter); one a drill-down opened answers No (`OpenedByDrillDown_Card_*`).
+    pub(super) fn editable_to_own_code(&self, st: &St) -> bool {
+        let as_a_whole = self.editable_as_a_whole(st);
+        if st.borrow().opens_for_view && st.borrow().lookup {
+            return as_a_whole;
+        }
+        let editable = self.page_editable(st);
+        if !editable && as_a_whole {
+            self.note_view_decides(st);
+        }
+        editable
+    }
+
+    /// `note_view_decides` for the FlowField at `pos` of `rec` that a page opened for view leaves out: only where the
+    /// calculated value is another one than the one `rec` keeps.
+    pub(super) fn note_flowfield_left_out(&mut self, st: &St, rec: &crate::records::Rec, pos: usize) {
+        let probe = crate::permissions::calc_probe(rec);
+        let (calculated, _) = part_field_rule::marks_apart(|| self.page_calc_value(&probe, pos));
+        let kept = rec.borrow().fields[pos].clone();
+        if !calculated.is_ok_and(|v| Self::same_values(&[v], &[kept])) {
+            self.note_view_decides(st);
+        }
+    }
+
     /// The closed state of the lookup page a relation opens, in lookup mode, of the kind `LookupKind::Relation`. What is pinned
     /// for that kind: the lookup list has no new-row line, Next from its last row answers false
     /// (corpus:"LT P133 Relation Lookups"/P133_Lookup_SeveralArms_FirstArmMatches, corpus:"LT P133 Relation Lookups"/P133_Lookup_SeveralArms_SecondArmMatches; `lookup_list`).
@@ -194,6 +236,7 @@ impl Session {
             std::slice::from_ref(&Value::default_for(&field.ty)),
         );
         let related = Self::relation_lookup_page(page_object);
+        self.opens_for_view(&related);
         self.page_instance(&related)?;
         self.refuse_relation_lookup_onto_find_list(&related)?;
         // A field that holds a value: the lookup page opens on the related row that holds it, a value that is no row opens on the

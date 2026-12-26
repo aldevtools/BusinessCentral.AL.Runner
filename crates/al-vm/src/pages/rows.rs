@@ -313,15 +313,27 @@ impl Session {
         // a baseline case (corpus:"SPVP Tests"/PrecompiledHostPartSubPageViewSortsTheRows, a Base Application part with a hidden FlowField)
         // and the Microsoft pages that hide one.
         let hidden = |c: &ir::Control| matches!(c.prop("visible"), Some(ir::PropVal::Lit(v)) if v.trim().eq_ignore_ascii_case("false"));
-        let view_card = st.borrow().mode == PageMode::View
-            && self.engine.object_facts[st.borrow().object as usize].page_type == Some(al_ir::PageType::Card);
+        // A Document leaves it out only when the platform opened it for view (corpus PR 2823, OpenedByDrillDown_Document_ReadCount
+        // and OpenedByLookup_Document_ReadCount: `0`); one the test opens with OpenView has no cell.
+        let leaves_hidden_out = {
+            let s = st.borrow();
+            s.mode == PageMode::View
+                && match self.engine.object_facts[s.object as usize].page_type {
+                    Some(al_ir::PageType::Card) => true,
+                    Some(al_ir::PageType::Document) => s.opens_for_view,
+                    _ => false,
+                }
+        };
         let mut positions = Vec::new();
         for c in &page_of(&engine, st).controls {
             let ir::Binding::Field(p) = c.binding else { continue };
             if def.fields[p].calc.is_none() {
                 continue;
             }
-            if view_card && hidden(c) {
+            if leaves_hidden_out && hidden(c) {
+                if st.borrow().opens_for_view {
+                    self.note_flowfield_left_out(st, &rec, p);
+                }
                 continue;
             }
             positions.push(p);
@@ -2242,8 +2254,7 @@ impl Session {
                 let r = self.populate_current(st);
                 self.torn_down_on_error(st, r)?;
             }
-            let r = self.arrive(st);
-            self.torn_down_on_error(st, r)?;
+            self.arrive_passing(st)?;
             let here = self.row_key(&rec)?;
             if here.len() == want.len()
                 && here
@@ -2363,6 +2374,7 @@ impl Session {
         // corpus:"LT PnC TestPage Validation"/FindField_MissWithUnusedResult `previous`).
         let searched = matches!(at, Value::Boolean(true));
         while matches!(at, Value::Boolean(true)) {
+            self.look_at_parts(st, part_field_rule::PartsLook::Step);
             let here = self.control_value(st, idx)?;
             if Self::variant_matches(&here, &wanted) {
                 return Ok(Value::Boolean(true));
@@ -2643,12 +2655,12 @@ impl Session {
         }
         let kind = if modal { UiKind::ModalPage } else { UiKind::Page };
         self.begin_handled_run(&st, modal, trapped);
-        let handler = self.open_page(
-            &st,
-            PageMode::Edit,
-            record.clone(),
-            if trapped { None } else { Some(kind) },
-        )?;
+        let mode = if st.borrow().opens_for_view {
+            PageMode::View
+        } else {
+            PageMode::Edit
+        };
+        let handler = self.open_page(&st, mode, record.clone(), if trapped { None } else { Some(kind) })?;
         let Some(handler) = handler else {
             return Ok(Value::Null);
         };

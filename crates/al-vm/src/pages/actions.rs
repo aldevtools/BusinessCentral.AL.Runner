@@ -753,6 +753,7 @@ impl Session {
             ));
         };
         let related = Rc::new(RefCell::new(PageState::closed(page_object as u32)));
+        self.opens_for_view(&related);
         self.page_instance(&related)?;
         if self.has_source(&related) {
             let probe = Rc::new(RefCell::new(self.page_rec(&related).borrow().clone()));

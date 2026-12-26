@@ -326,6 +326,7 @@ impl Session {
                     })
                 });
                 self.test_call_ended(method, &st, &moved);
+                self.host_step_ended(method, &st, None, false, &moved);
                 self.end_hand_on_step(&st, step, &moved);
                 let moved = self.lookup_move_stopped(&st, carried, moved)?;
                 self.lookup_move_refresh_after(&st, &moved)?;
@@ -347,6 +348,7 @@ impl Session {
                     })
                 });
                 self.test_call_ended(method, &page, &result);
+                self.host_step_ended(method, &page, Some(&c.target), !args.is_empty(), &result);
                 self.end_hand_on_step(&page, step, &result);
                 Self::factbox_line_after_set_value(method, &page, &result);
                 let result = self.refuse_error_after_found_row_save(&page, result);
@@ -1031,20 +1033,21 @@ impl Session {
                         }
                         Ok(Value::Null)
                     }
-                    // After `CurrPage.Editable(false)` in an action, page code in the same action reads No
-                    // (corpus:page:"LT TC Curr List", corpus:"LT TC Bare Page Methods"/SetEditableFalse_BareMatchesCurrPage); the next
-                    // action reads the page's own value (corpus:"LT P82 CurrPage"/Editable_ReadInTrigger). What
-                    // `Editable(true)` there reads back is not pinned: on an editable page it reads Yes as before, on a read-only page it is refused.
+                    // After `CurrPage.Editable(false)` in an action, page code in that action reads No (corpus:page:"LT TC Curr List",
+                    // corpus:"LT TC Bare Page Methods"/SetEditableFalse_BareMatchesCurrPage); the next one reads the page's own value
+                    // (corpus:"LT P82 CurrPage"/Editable_ReadInTrigger). After `Editable(true)`: Yes on an editable page, else refused (not pinned).
                     None if st.borrow().editable_set_later == Some(false) => Ok(Value::Boolean(false)),
-                    None if st.borrow().editable_set_later == Some(true) && !self.page_editable(st) => unsupported(
-                        "CurrPage.Editable() read after CurrPage.Editable(true) on a read-only page (not pinned)",
-                    ),
+                    None if st.borrow().editable_set_later == Some(true) && !self.editable_to_own_code(st) => {
+                        unsupported(
+                            "CurrPage.Editable() read after CurrPage.Editable(true) on a read-only page (not pinned)",
+                        )
+                    }
                     // Read from page code on an OpenNew page after CurrPage.Editable(false): only TestPage.Editable() is
                     // pinned there (corpus:"LT CD TestPage Leads"/Item49_LockCard_OpenNew).
                     None if self.open_lock(st) == Some(PageMode::New) => unsupported(
                         "CurrPage.Editable() read on a page opened with OpenNew whose OnOpenPage called CurrPage.Editable(false) (not pinned)",
                     ),
-                    None => Ok(Value::Boolean(self.page_editable(st))),
+                    None => Ok(Value::Boolean(self.editable_to_own_code(st))),
                 }
             }
             PageMethod::Editable => {
@@ -1401,8 +1404,7 @@ impl Session {
                 let Some(Value::Record(r)) = args.first() else {
                     return unsupported("GoToRecord without a record");
                 };
-                let table = self.table(r)?;
-                let mut key: Vec<Value> = table.primary_key(&r.borrow().fields);
+                let mut key: Vec<Value> = self.table(r)?.primary_key(&r.borrow().fields);
                 self.page_go_to_record(st, &mut key)
             }
             other => unsupported(format!("TestPage.{other}")),

@@ -107,6 +107,10 @@ impl Session {
     /// The landing of a page over an empty view (`Ok(true)`: it ran or BC runs none, the caller reads the expressions;
     /// `Ok(false)`: main's later branches follow). A shape BC's count of which no cell measures lands main's count.
     pub(super) fn land_over_empty_view(&mut self, st: &St, cause: Cause) -> Result<bool, Signal> {
+        // Opened for edit, the page would run the landing.
+        if st.borrow().opens_for_view && self.landing_dispatches_a_body(st) {
+            self.note_view_decides(st);
+        }
         let Some(f) = self.facts(st)? else {
             return self.landing_as_main_ran(st);
         };

@@ -415,6 +415,7 @@ mod part_call_save_pins;
 mod part_call_saves_host_edit;
 mod part_caption;
 mod part_field_gate;
+mod part_field_rule;
 mod part_filter_find;
 mod part_filter_unsaved_host;
 mod part_find_again_at_open;

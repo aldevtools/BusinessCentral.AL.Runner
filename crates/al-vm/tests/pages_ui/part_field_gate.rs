@@ -176,8 +176,52 @@ page 51716 "PG Grouped Mixed"
     var Flag: Boolean;
 }
 
+page 51717 "PG Lines Own Lock"
+{
+    PageType = ListPart;
+    SourceTable = "PG Line";
+    layout { area(Content) { repeater(Rows) { field(Info; Rec.Info) { } } } }
+    trigger OnOpenPage() begin CurrPage.Editable(false); end;
+}
+page 51718 "PG Step Fails"
+{
+    PageType = Card;
+    SourceTable = "PG Head";
+    layout
+    {
+        area(Content)
+        {
+            field(No; Rec."No.") { }
+            field(Turn; TurnText) { trigger OnDrillDown() begin Flag := not Flag; end; }
+            field(TurnFails; TurnText) { trigger OnDrillDown() begin Flag := not Flag; Error('Stop'); end; }
+            part(Ed; "PG Lines Own Lock") { SubPageLink = Head = field("No."); Editable = Flag; }
+        }
+    }
+    var Flag: Boolean; TurnText: Text[10];
+}
+
 codeunit 51707 T
 {
+    procedure OwnLockAfterStep(): Boolean
+    var
+        P: TestPage "PG Step Fails";
+    begin
+        Seed();
+        P.OpenEdit();
+        P.Turn.DrillDown();
+        exit(P.Ed.Info.Editable());
+    end;
+
+    procedure OwnLockAfterFailedStep(): Boolean
+    var
+        P: TestPage "PG Step Fails";
+    begin
+        Seed();
+        P.OpenEdit();
+        asserterror P.TurnFails.DrillDown();
+        exit(P.Ed.Info.Editable());
+    end;
+
     local procedure Seed()
     var
         H: Record "PG Head";
@@ -686,8 +730,10 @@ fn a_host_group_that_says_false_answers_no() {
     // Opened for view, a group that says false for the other property is measured only around a part control that says
     // Enabled = Flag, read with Enabled() (PartUnderGroupState.al Card_View `EdOffEnPart`, corpus PR 2163). Around an Editable
     // expression it answers as main does (review round 1 of PR 10769, HIGH 2): Enabled() under Editable = false refuses,
-    // Editable() under Enabled = false reads the field's own answer, without the part-control assumption.
-    refused("GroupedEnabledView", "Editable expression that is false (not pinned)");
+    // Editable() under Enabled = false reads the field's own answer, without the part-control assumption. Enabled() of a part
+    // control's Editable expression under a group that says Editable = false, opened for view, reads Yes on BC (PR 2823,
+    // PartLockAfterChanges.al PartState_Card_OpenView_HostNone_PartNone_ReadGroupReadFlagRead, `LEdEdFlag`).
+    answers("GroupedEnabledView", true, true);
     answers("EnabledGroupEditableView", false, false);
 }
 
@@ -760,17 +806,20 @@ fn open_view_on_a_page_without_a_source_table_reads_the_fields_as_for_edit() {
 }
 
 // Review round 3, HIGH 1: a group of the host that says false is a flip of its own, measured on the pinned layout opened for
-// edit with no other flip (PartEditableMatrix.al `GrpEdOff_Action`). With another flip (`CurrPage.Editable(false)`; the Edit
-// action and a host on no row) the cell is unmeasured and answers as before: a false expression is refused.
+// edit with no other flip (PartEditableMatrix.al `GrpEdOff_Action`), and on a host that ran CurrPage.Editable(false): No (PR
+// 2823, PartLockAfterChanges.al PartState_Card_OpenEdit_HostOpen_PartNone_ReadGroupReadFlagRead, `LEdEdFlag`). With three
+// flips the cell is unmeasured and answers as before: a false expression is refused.
 #[test]
-fn a_host_group_that_says_false_with_other_flips_answers_as_before() {
-    refused("GroupLockedByCode", "Editable expression that is false (not pinned)");
+fn a_host_group_that_says_false_with_other_flips_is_served_where_measured() {
+    answers("GroupLockedByCode", false, true);
     refused("GroupFalseThreeFlips", "Editable expression that is false (not pinned)");
 }
 
 // Review round 3, HIGH 2: an action of the part under a group that says Enabled = false reads Enabled() Yes on the pinned
-// layout (PartEditableMatrix.al `GrpEnOff_Action` `....Y`): flagged. On a Document no probe measures that group, and a group
-// whose Editable is an expression is measured nowhere: both answer as before (a false Editable expression is refused).
+// layout (PartEditableMatrix.al `GrpEnOff_Action` `....Y`): flagged. On a Document no probe measures that group for an
+// action: as before (a false Editable expression is refused). A field on a Document under a group whose Editable is an
+// expression reads No (PR 2823, PartLockAfterChanges.al
+// PartState_Document_OpenEdit_HostNone_PartNone_ReadGroupReadFlagRead, `GEdEdFlag`).
 #[test]
 fn a_host_group_is_served_only_where_its_form_and_value_are_measured() {
     answers("GroupEnabledFalseAction", true, true);
@@ -778,7 +827,7 @@ fn a_host_group_is_served_only_where_its_form_and_value_are_measured() {
         "DocGroupEnabledFalseAction",
         "Editable expression that is false (not pinned)",
     );
-    refused("DocGroupExpression", "Editable expression that is false (not pinned)");
+    answers("DocGroupExpression", false, true);
 }
 
 // Review round 3, HIGH 3: an unlinked ListPart shows its own table, so a host on no row says nothing of the part's rows. With
@@ -794,11 +843,11 @@ fn an_unlinked_part_on_a_host_on_no_row_counts_its_own_rows() {
 }
 
 // An empty ListPart opened for edit shows only its blank new line: that is the part on no row PartEditableFlips.al measures
-// (`CardLnkLP_Base_EmptyPart`). A cursor on the blank line past rows the part shows is a state no probe has: as before, a false
-// expression is refused.
+// (`CardLnkLP_Base_EmptyPart`). A cursor on the blank line past rows the part shows reads the same: No (PR 2823,
+// PartLockAfterChanges.al PartState_Card_OpenEdit_HostNone_PartNone_PartsNewRead_EdFlag).
 #[test]
-fn a_part_past_its_rows_answers_as_before() {
-    refused("PartPastItsRows", "Editable expression that is false (not pinned)");
+fn a_part_past_its_rows_reads_no() {
+    answers("PartPastItsRows", false, true);
 }
 
 // Review round 4, HIGH 1: a group that says a literal true beside a literal false, on the same group or on a group around it.
@@ -822,4 +871,13 @@ fn a_false_group_beside_a_true_one_decides_the_fields() {
         "MixedGroupAction",
         "Enabled() of a field on a part whose control has an Editable expression that is false",
     );
+}
+
+// A drill-down of the host turns Flag, and the part's own lock is gone: Yes (corpus PR 2823, PartLockAfterHostSteps.al
+// PartStep_Card_Drill1_Off, second word). One whose trigger then raises an error puts the part out of the rule: No, as before the
+// rule and as on BC, which puts Flag back (al-runner issue 11916).
+#[test]
+fn a_host_step_that_raised_an_error_leaves_the_own_lock() {
+    answers("OwnLockAfterStep", true, true);
+    answers("OwnLockAfterFailedStep", false, true);
 }
