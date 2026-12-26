@@ -230,8 +230,7 @@ impl Session {
             .iter()
             .find(|(k, _)| k.eq_ignore_ascii_case("SourceTable"))
             .map(|(_, v)| v.trim().trim_matches('"'))?;
-        let over_table =
-            object.name.eq_ignore_ascii_case(source) || object.id.is_some_and(|i| i.to_string() == source);
+        let over_table = object.name.eq_ignore_ascii_case(source) || object.id.is_some_and(|i| i.to_string() == source);
         let served = over_table
             && engine.object_facts[page_object].page_type == Some(ir::PageType::List)
             && properties_within(

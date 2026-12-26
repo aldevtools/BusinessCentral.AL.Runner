@@ -218,7 +218,11 @@ impl Session {
             .unwrap_or(calls.len());
         matches!(
             &calls[walked..],
-            [] | [Page(Close)] | [Page(OK)] | [Page(OK), Other(Invoke)] | [Page(Cancel)] | [Page(Cancel), Other(Invoke)]
+            [] | [Page(Close)]
+                | [Page(OK)]
+                | [Page(OK), Other(Invoke)]
+                | [Page(Cancel)]
+                | [Page(Cancel), Other(Invoke)]
         )
     }
 
