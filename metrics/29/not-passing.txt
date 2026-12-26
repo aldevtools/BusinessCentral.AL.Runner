@@ -1659,11 +1659,6 @@
 73080 RunModal_FieldRef_EachResponse
 73080 RunModal_FieldRef_LookupOKPicksRow
 73080 RunModal_FieldValue_LookupOKPicksRow
-73111 FieldRange_995a
-73119 DecimalPlaces25_PastRange_Cells
-73119 DecimalPlaces_PastRange_Cells
-73119 MinValue_Cells
-73119 TemporaryTable_Cells
 73144 P128_Callstack_PagePlatformEvents
 73220 Session1043_CaptionMLNoRow
 73220 Session1043_PrefixAndNoRow
