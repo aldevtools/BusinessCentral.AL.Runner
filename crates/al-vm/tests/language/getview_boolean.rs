@@ -40,6 +40,29 @@ codeunit 69741 C
         R.SetFilter(B, '%1..', true);
         exit(O + ';' + R.GetView(false));
     end;
+    procedure PinnedRef(): Text
+    var Ref: RecordRef; O: Text; Form: Text;
+    begin
+        Ref.Open(Database::"GVB Row");
+        foreach Form in 'false,<>false,>false,false..true,false|true'.Split(',') do begin
+            Ref.Field(2).SetFilter(Form);
+            O += ';' + Ref.GetView(false);
+        end;
+        exit(O);
+    end;
+    procedure OtherRef(): Text
+    var Ref: RecordRef;
+    begin
+        Ref.Open(Database::"GVB Row");
+        Ref.Field(2).SetFilter('<>false&<>true');
+        exit(Ref.GetView(false));
+    end;
+    procedure ThreeValues(): Text
+    var R: Record "GVB Row";
+    begin
+        R.SetFilter(B, 'true|false|true');
+        exit(R.GetView(false));
+    end;
     procedure Named(): Text
     var R: Record "GVB Row";
     begin
@@ -68,6 +91,36 @@ fn only_the_number_form_is_flagged() {
         assert_eq!(take_hits(), flag, "{routine}");
     }
     text(al_testkit::run_in(SRC, "C", "Named"));
+    assert_eq!(take_hits(), []);
+}
+
+#[test]
+fn the_pinned_forms_of_a_record_ref_are_not_flagged() {
+    take_hits();
+    let expected: String = ["0", "<>0", ">0", "0..1", "0|1"]
+        .map(|v| format!(";{}", view(v)))
+        .concat();
+    assert_eq!(text(al_testkit::run_in(SRC, "C", "PinnedRef")), expected);
+    assert_eq!(take_hits(), []);
+}
+
+#[test]
+fn a_record_ref_form_that_only_the_measurement_has_is_flagged() {
+    take_hits();
+    assert_eq!(text(al_testkit::run_in(SRC, "C", "OtherRef")), view("<>0&<>1"));
+    assert_eq!(
+        take_hits(),
+        [al_builtins::assumptions::Assumption::RecordGetViewBooleanNumber]
+    );
+}
+
+#[test]
+fn a_form_without_a_measurement_keeps_the_words() {
+    take_hits();
+    assert_eq!(
+        text(al_testkit::run_in(SRC, "C", "ThreeValues")),
+        view("true|false|true")
+    );
     assert_eq!(take_hits(), []);
 }
 
