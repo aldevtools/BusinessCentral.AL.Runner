@@ -742,7 +742,8 @@ impl Session {
     }
 
     /// The turns measured on a part without OnAfterGetCurrRecord: it stands on no row or on the first row it holds, and asked no
-    /// Update of its own (corpus-pr2906:"LT SFL Tests"/Page_SetSelectionFilter_NoCurr_Validate, _PlainNoCurr_Validate, _BaseShape_Validate).
+    /// Update of its own (corpus-pr2906:"LT SFL Tests"/Page_SetSelectionFilter_NoCurr_Validate_ShptRow_InvRow,
+    /// corpus-pr2906:"LT SFL Tests"/Page_SetSelectionFilter_PlainNoCurr_Validate_ShptRow_InvRow, corpus-pr2906:"LT SFL Tests"/Page_SetSelectionFilter_BaseShape_Validate_ShptRow_InvRow).
     fn turns_from_no_or_first_row(&mut self, part: &St) -> Result<bool, Signal> {
         if part.borrow().refresh.asked_by_update() {
             return Ok(false);

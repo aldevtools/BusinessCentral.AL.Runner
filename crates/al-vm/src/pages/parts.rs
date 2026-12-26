@@ -2738,8 +2738,9 @@ impl Session {
         Ok(x)
     }
 
-    /// Saves what was typed into the rows the parts stand on. `handler_close`: a TestPage.Close() in a ModalPageHandler
-    /// closes the host, and whether the host's close has an extension trigger or a subscriber.
+    /// Saves what was typed into the rows the parts stand on. `handler_close`: `Some(true)` when every part keeps the save error
+    /// of an unwritten Blob (`close_with`), `Some(false)` for a TestPage.Close() in a ModalPageHandler, where only a part whose
+    /// own close has an extension trigger or a subscriber keeps it.
     pub(super) fn save_parts(&mut self, st: &St, handler_close: Option<bool>) -> Result<(), Signal> {
         let parts = st.borrow().parts.clone();
         for (_, child) in parts {
