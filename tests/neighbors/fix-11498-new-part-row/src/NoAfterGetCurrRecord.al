@@ -22,6 +22,7 @@ page 85147 "NPX Lines NoAGCR"
                         CurrPage.Update(SaveRow);
                     end;
                 }
+                field(QtyF; Rec.Qty) { ApplicationArea = All; }
             }
         }
     }
@@ -79,8 +80,26 @@ codeunit 85153 "NPX NoAGCR Tests"
 
     [Test]
     procedure NoAGCR_0Rows_UpdateFalse()
+    var
+        Head: Record "NPX Head";
+        Line: Record "NPX Line";
+        Host: TestPage "NPX Host NoAGCR";
     begin
-        Run(0, false, '');
+        // Corpus pull request 2724, "NPX NoAGCR Tests" CardNC_0Rows_VAL_UpdateFalse `close stored = 10000::7`: the typed item
+        // is dropped, the quantity typed after it is stored.
+        Line.DeleteAll(false);
+        Head.DeleteAll(false);
+        Head."No." := 'H1';
+        Head.Insert(false);
+        Host.OpenEdit();
+        Host.GoToRecord(Head);
+        Host.Lines.New();
+        Host.Lines.ItemF.SetValue('NEW');
+        Host.Lines.QtyF.SetValue(7);
+        Host.Close();
+        Line.FindFirst();
+        if (Line."Line No." <> 10000) or (Line.Item <> '') or (Line.Qty <> 7) or (Line.Count() <> 1) then
+            Error('stored %1:%2:%3 of %4', Line."Line No.", Line.Item, Line.Qty, Line.Count());
     end;
 
     [Test]

@@ -5,7 +5,7 @@ NPX Tests::BothPlain_3Rows_On2_ItemValidate_UpdateFalse	ASSUMED new-part-row-upd
 NPX Tests::BothPlain_3Rows_On2_ItemValidate_UpdateTrue	ASSUMED new-part-row-update (corpus PR 2724)
 NPX Tests::CardNew_3Rows_On2_ItemValidate_UpdateFalse	ASSUMED new-part-row-update (corpus PR 2724)
 NPX Tests::CardNew_3Rows_On2_ItemValidate_UpdateTrue	ASSUMED new-part-row-update (corpus PR 2724)
-NPX Tests::CardNew_3Rows_On2_PartAGCR_UpdateTrue	REFUSED the save of a part's new row after its OnAfterGetCurrRecord called CurrPage.Update(true) on the blank row
+NPX Tests::CardNew_3Rows_On2_PartAGCR_UpdateTrue	ASSUMED new-part-row-update (corpus PR 2724)
 NPX Tests::CardNew_5Rows_On5_ItemValidate_UpdateFalse	ASSUMED new-part-row-update (corpus PR 2724)
 NPX Tests::CardNoDI_3Rows_On1_QtyValidate_UpdateFalse	ASSUMED new-part-row-update (corpus PR 2724)
 NPX Tests::CardNoDI_3Rows_On2_ItemValidate_UpdateFalse	ASSUMED new-part-row-update (corpus PR 2724)
@@ -16,7 +16,7 @@ NPX Tests::CardPlain_3Rows_On1_ItemValidate_UpdateFalse	ASSUMED new-part-row-upd
 NPX Tests::CardPlain_3Rows_On1_ItemValidate_UpdateTrue	ASSUMED new-part-row-update (corpus PR 2724)
 NPX Tests::CardPlain_3Rows_On2_ItemValidate_UpdateFalse	ASSUMED new-part-row-update (corpus PR 2724)
 NPX Tests::CardPlain_3Rows_On2_ItemValidate_UpdateTrue	ASSUMED new-part-row-update (corpus PR 2724)
-NPX Tests::CardPlain_3Rows_On2_PartAGCR_UpdateTrue	REFUSED the save of a part's new row after its OnAfterGetCurrRecord called CurrPage.Update(true) on the blank row
+NPX Tests::CardPlain_3Rows_On2_PartAGCR_UpdateTrue	ASSUMED new-part-row-update (corpus PR 2724)
 NPX Tests::CardPlain_3Rows_On2_QtyValidate_UpdateFalse	ASSUMED new-part-row-update (corpus PR 2724)
 NPX Tests::CardPlain_3Rows_On2_QtyValidate_UpdateTrue	ASSUMED new-part-row-update (corpus PR 2724)
 NPX Tests::CardPlain_3Rows_On3_ItemValidate_UpdateFalse	ASSUMED new-part-row-update (corpus PR 2724)
@@ -32,3 +32,22 @@ NPX Tests::PlusPlain_3Rows_On2_ItemValidate_UpdateFalse	ASSUMED new-part-row-upd
 NPX Tests::PlusPlain_3Rows_On2_ItemValidate_UpdateTrue	ASSUMED new-part-row-update (corpus PR 2724)
 NPX Tests::BothNoDI_3Rows_On2_QtyValidate_UpdateFalse	PINNED corpus:"LT QJ Part Propagation Tests"/QN_CardBoth_PartUpdate_HostRowUnchanged stored part row; main passes it too, flagged only because it runs after a refused test
 NPX Tests::BothNoDI_3Rows_On2_QtyValidate_UpdateTrue	PINNED corpus:"LT QJ Part Propagation Tests"/QN_CardBoth_PartUpdate_HostRowUnchanged stored part row; main passes it too, flagged only because it runs after a refused test
+NPX Other Part Tests::Two_3Rows_UpdateTrue_HostSame_None	ASSUMED new-part-row-update (corpus PR 2724)
+NPX Other Part Tests::Two_3Rows_UpdateTrue_HostSame_OtherNext	ASSUMED new-part-row-update (corpus PR 2724)
+NPX Other Part Tests::Two_3Rows_UpdateTrue_HostSame_Host	ASSUMED new-part-row-update (corpus PR 2724)
+NPX Other Part Tests::Two_3Rows_OtherOn2_UpdateTrue_HostSame	ASSUMED new-part-row-update (corpus PR 2724)
+NPX Other Part Tests::Two_3Rows_OtherOn2_UpdateTrue_HostSame_OtherFirst	ASSUMED new-part-row-update (corpus PR 2724)
+NPX Other Part Tests::Two_0Rows_UpdateTrue_HostChanged_None	ASSUMED new-part-row-update (corpus PR 2724)
+NPX Other Part Tests::Two_0Rows_UpdateFalse_HostChanged_None	ASSUMED new-part-row-update (corpus PR 2724)
+NPX Other Part Tests::Two_3Rows_UpdateFalse_HostChanged_None	ASSUMED new-part-row-update (corpus PR 2724)
+NPX Other Part Tests::Front_3Rows_UpdateTrue_HostSame	ASSUMED new-part-row-update (corpus PR 2724)
+NPX Other Part Tests::Front_3Rows_UpdateTrue_HostChanged	ASSUMED new-part-row-update (corpus PR 2724)
+NPX Other Part Tests::Note_3Rows_UpdateTrue_HostChanged	ASSUMED new-part-row-update (corpus PR 2724)
+NPX Other Part Tests::TwoBoth_3Rows_OtherOn2_UpdateTrue_HostSame	ASSUMED new-part-row-update (corpus PR 2724)
+NPX Other Part Tests::TwoBoth_0Rows_UpdateTrue_HostChanged_None	ASSUMED new-part-row-update (corpus PR 2724)
+NPX Other Part Tests::TwoBoth_3Rows_UpdateFalse_HostSame_None	REFUSED a test call on a part of a Card host while another part keeps a typed new line
+NPX Other Part Tests::NoteBoth_3Rows_UpdateFalse_HostSame	REFUSED a test call on a part of a Card host while another part keeps a typed new line
+NPX NoAGCR Tests::NoAGCR_0Rows_UpdateFalse	ASSUMED new-part-row-update (corpus PR 2724)
+NPX NoAGCR Tests::NoAGCR_1Row_UpdateFalse	ASSUMED new-part-row-update (corpus PR 2724)
+NPX NoAGCR Tests::NoAGCR_3Rows_UpdateFalse	ASSUMED new-part-row-update (corpus PR 2724)
+NPX NoAGCR Tests::NoAGCR_1Row_UpdateTrue	ASSUMED new-part-row-update (corpus PR 2724)

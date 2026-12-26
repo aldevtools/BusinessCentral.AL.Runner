@@ -218,7 +218,10 @@ impl Session {
                 "a part's CurrPage.Update(false) on a new part row that is dropped, a part without OnAfterGetCurrRecord with OnNewRecord, or sorted by another key than the primary key (not pinned)",
             );
         }
-        // What the pinned corpus answers, and what the walk of a stored first row answered before (one row, no host read).
+        // What the pinned corpus answers, and a stored first row (one row). There the host is read only with Both or a changed host
+        // row, as for any stored part row (corpus:"LT QJ Part Propagation Tests"/QL_Default_PartUpdate_HostRowUnchanged,
+        // corpus:"LT QJ Part Propagation Tests"/QL_Both_PartUpdate_HostRowUnchanged); the new row itself is measured by corpus PR
+        // 2710, "NPR Tests" `NewPartRow_{Card,CardBoth,Document,ListPlus}_{Plain,New}_0Rows_UpdateTrue_*`.
         let pinned = if u.stored {
             at == 0 && rows.len() == 1 && (u.both || !u.host_changed)
         } else {
@@ -305,7 +308,8 @@ impl Session {
     /// A part without OnAfterGetCurrRecord after its control's `CurrPage.Update` on the new row (corpus pull request 2724, `NPX NoAGCR
     /// Tests`): it reads the rows as a part with the trigger, without the reads of the current row. The first of these comes at the
     /// host's close when the update stored the row below another one (`CardNC_1Rows_VAL_UpdateTrue` `close log`). Both and a changed
-    /// host row change nothing for the part (measured on a local BC 28.5, `NCBoth_1Rows_*`, `NC_1Rows_UpdateTrue_HostChanged`).
+    /// host row change nothing for the part (corpus PR 2724, "NPX Two Parts Tests"
+    /// `NCBoth_1Rows_*`, `NC_1Rows_UpdateTrue_HostChanged`).
     /// `false`: the caller goes on with main's rules (the part's first row, corpus:"PG NV New Row Page Variable"/Plain_NewRow_VariableWithUpdateFirst;
     /// the pinned pages of that codeunit).
     fn settles_without_current_read(
