@@ -246,6 +246,15 @@ impl Session {
     /// PopulateAllFields: each field whose combined filter is a single value, when the field is part of the primary key or
     /// the page sets PopulateAllFields.
     pub(in crate::pages) fn filter_stamps(&mut self, st: &St) -> Result<(bool, Vec<(usize, Value)>), Signal> {
+        self.filter_stamps_in(st, None)
+    }
+
+    /// `filter_stamps` from the filters of the filter groups `groups` alone (`None`: every group).
+    pub(in crate::pages) fn filter_stamps_in(
+        &mut self,
+        st: &St,
+        groups: Option<&[i32]>,
+    ) -> Result<(bool, Vec<(usize, Value)>), Signal> {
         let object = st.borrow().object as usize;
         let populate_all = self.engine().program.objects[object]
             .properties
@@ -263,7 +272,7 @@ impl Session {
                 .borrow()
                 .filters
                 .iter()
-                .filter(|f| f.field == pos)
+                .filter(|f| f.field == pos && groups.is_none_or(|g| g.contains(&f.group)))
                 .map(|f| match &f.expr {
                     al_builtins::filter::FilterExpr::Eq(v) => Some(v.clone()),
                     al_builtins::filter::FilterExpr::Range(Some(a), Some(b))

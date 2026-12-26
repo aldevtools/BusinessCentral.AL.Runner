@@ -255,6 +255,7 @@ closed_check! {
     split_starts_low: !*split_starts_low,
     walk_synced_parts: !*walk_synced_parts,
     sheet_walk: !*sheet_walk,
+    sheet_open: !*sheet_open,
     empty_part_xrec: empty_part_xrec.is_none(),
     held_row: held_row.is_none(),
     blank_after_empty_last: !*blank_after_empty_last,

@@ -289,7 +289,10 @@ impl Session {
                 return Ok(());
             }
             if self.sheet_opens_without_row(st)? {
-                return self.with_blank_landing(st, |s| s.sync_parts_at_open(st));
+                st.borrow_mut().sheet_open = true;
+                let r = self.with_blank_landing(st, |s| s.sync_parts_at_open(st));
+                st.borrow_mut().sheet_open = false;
+                return r;
             }
             return self.sync_parts_at_open(st);
         }

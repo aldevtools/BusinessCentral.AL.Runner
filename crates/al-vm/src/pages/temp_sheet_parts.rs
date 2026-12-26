@@ -220,9 +220,9 @@ impl Session {
     }
 
     /// Part `st`, which shows no row at a row the GoToKey of its temporary Worksheet walks, runs OnAfterGetCurrRecord there on
-    /// a blank record that holds the link values (corpus PR 2919 `ConstMiss_Go3` `P:2;P:3;`, `ConstMiss_Go3Go1` `P:1;`,
-    /// `PlainIns_Read` `P:1;P:2;`). The cells have a card FactBox without a Provider and without code on a new row; another
-    /// part reads nothing there, as before.
+    /// a blank record (corpus PR 2919 `ConstMiss_Go3` `P:2;P:3;`, `ConstMiss_Go3Go1` `P:1;`, `PlainIns_Read` `P:1;P:2;`). The
+    /// cells have a card FactBox without a Provider, without a SubPageView and without code on a new row; another part reads
+    /// nothing there, as before.
     pub(super) fn sheet_walk_reads_blank(&self, st: &St) -> bool {
         let Some((host, control)) = st.borrow().host.as_ref().and_then(|(h, c)| Some((h.upgrade()?, *c))) else {
             return false;
@@ -231,14 +231,32 @@ impl Session {
         walking && self.blank_read_measured(&host, control, st)
     }
 
+    /// Which filters of part `st` put their value on the blank record it reads without a row: a field takes the single value
+    /// of those filters when it is in the primary key or the part sets PopulateAllFields (`filter_stamps`). At a GoToKey
+    /// the filters of the SourceTableView (group 2) and of the SubPageLink (group 4); at the open over an empty table those of
+    /// the SourceTableView alone; a filter of OnOpenPage (group 0) at neither (corpus PR 2919 `Blank_*`). `None`: the record
+    /// stays as initialized.
+    pub(super) fn sheet_blank_filter_groups(&self, st: &St) -> Option<&'static [i32]> {
+        let (host, control) = st.borrow().host.as_ref().and_then(|(h, c)| Some((h.upgrade()?, *c)))?;
+        let (walking, opening) = (host.borrow().sheet_walk, host.borrow().sheet_open);
+        if !(walking || opening) || !self.blank_read_measured(&host, control, st) {
+            return None;
+        }
+        Some(if walking { &[2, 4] } else { &[2] })
+    }
+
     /// Part control `control` of `host`, with its page `part`, has the shape whose read without a row was measured.
     fn blank_read_measured(&self, host: &St, control: usize, part: &St) -> bool {
         if self.has_repeater(part) || self.runs_new_record_code(part) {
             return false;
         }
+        // A filter of another group is not measured.
+        if self.page_rec(part).borrow().filters.iter().any(|f| !matches!(f.group, 0 | 2 | 4)) {
+            return false;
+        }
         let engine = self.engine();
         let control = &page_of(&engine, host).controls[control];
-        control.factbox && control.part_link.as_ref().is_some_and(|l| l.provider.is_none())
+        control.factbox && control.part_link.as_ref().is_some_and(|l| l.provider.is_none() && l.view.is_none())
     }
 
     /// Every part of `st` that shows no row at a row the GoToKey walks has the measured shape: the walk goes from the first
