@@ -128,6 +128,11 @@ pub(super) fn check_set_attribute(name: &Txt) -> Result<(), Signal> {
     Ok(())
 }
 
+/// The message of .NET for the character `shown`, with the code `value`, that a name cannot hold.
+pub(super) fn not_in_a_name(shown: impl std::fmt::Display, value: u32) -> String {
+    format!("The '{shown}' character, hexadecimal value 0x{value:02X}, cannot be included in a name.")
+}
+
 /// Raises BC's error for a name with one of [`FORBIDDEN`], or with half of a surrogate pair, between ASCII letters, or
 /// with one of [`AT_THE_END`] after them. The calls that were measured ask for it: `XmlElement.Create(Name)`,
 /// `XmlAttribute.Create(Name, Value)`, `XmlProcessingInstruction.Create(Target, Data)` and, through [`check_set_attribute`],
@@ -151,7 +156,7 @@ pub(super) fn check_forbidden(name: &Txt) -> Result<(), Signal> {
         [(_, 0xDC00)] if !rest.is_empty() => (bad.to_string(), 0xDC00),
         _ => return Ok(()),
     };
-    let message = format!("The '{shown}' character, hexadecimal value 0x{value:02X}, cannot be included in a name.");
+    let message = not_in_a_name(shown, value);
     let mut error = xml_data_failure(&message, 0, at + 1);
     if let [(_, half)] = halves {
         let units = error.message.encode_utf16();

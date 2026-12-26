@@ -65,8 +65,21 @@ pub(crate) fn note(buf: &mut BlobBuf, whole: &[u8], shares: bool) {
     put_back(buf, s);
 }
 
-/// A `WriteTo` stopped at half of a surrogate pair and `buf` holds what it kept.
-pub(crate) fn note_half(buf: &mut BlobBuf) {
+/// The mark (`BlobBuf::render_pending`) of a Blob after a stop at half of a surrogate pair where no cell looked into it.
+pub(crate) const HALF_BYTES_UNKNOWN: &str = "XML WriteTo stopped at half of a surrogate pair";
+
+/// The refusal of a look into a Blob with the mark [`HALF_BYTES_UNKNOWN`].
+pub(crate) fn half_bytes_unknown() -> Signal {
+    Signal::Unsupported(
+        "what the Blob holds after WriteTo stopped at half of a surrogate pair here (not pinned)".into(),
+    )
+}
+
+/// A `WriteTo` stopped at half of a surrogate pair and `buf` holds what it kept; `measured`: a cell looked into the Blob.
+pub(crate) fn note_half(buf: &mut BlobBuf, measured: bool) {
+    if !measured {
+        buf.put_mark(HALF_BYTES_UNKNOWN.into());
+    }
     let stop = AfterStop {
         at_half: true,
         ..Default::default()

@@ -31,7 +31,7 @@ fn set_plain_attribute(h: &Handle, name: String, value: Txt) -> NResult {
     match existing {
         Some(x) => with(&x, |d| {
             if let XData::Attribute { value: v, .. } = d {
-                *v = lone_halves::none(value);
+                lone_halves::replace(v, value);
             }
         }),
         None => {

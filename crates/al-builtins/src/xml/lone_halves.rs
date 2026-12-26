@@ -10,7 +10,8 @@
 //! - **Readers**: `Value()` and `GetData` of a node no other node holds ([`read`]), `InnerText()` of an element that holds the
 //!   text alone and that no node holds ([`only_text`]).
 //! - **Writers** ([`raises`]): `WriteTo` as a statement raises the Argument error. Into an OutStream it keeps what was written up
-//!   to the value; what is written into that Blob afterwards is not measured and refuses ([`crate::stream_after_stop`]).
+//!   to the value ([`bytes_measured`]; of every other shape a look into the Blob refuses); what is written into that Blob afterwards
+//!   is not measured and refuses ([`crate::stream_after_stop`]).
 
 use super::first_stops::{Target, preserves_whitespace};
 use super::write_to_position::{Receiver, Written, document_form};
@@ -76,10 +77,16 @@ pub(super) fn text_content(a: &[Value]) -> Result<Option<Handle>, Signal> {
     }
 }
 
-/// `value`, which may hold no half: it becomes the value of an attribute that had another.
-pub(super) fn none(value: Txt) -> Txt {
+/// `value`, which may hold no half.
+fn none(value: Txt) -> Txt {
     value.as_str();
     value
+}
+
+/// Gives a node that has the value `old` the value `new`. No cell sets a value a second time with a half in either of them.
+pub(super) fn replace(old: &mut Txt, new: Txt) {
+    old.as_str();
+    *old = none(new);
 }
 
 /// Appends `more` to the text `x`; a half in either is not measured.
@@ -187,6 +194,13 @@ fn raises(recv: Receiver, h: &Handle, options: bool, target: Target, value: &Txt
     }
 }
 
+/// Whether the corpus looked into the Blob after a `WriteTo(OutStream)` of `h` that [`raises`] for `value`: of a document or its
+/// root, for the two runs of corpus:"Xml Invalid Chars Elem Paths". corpus:"LT Xml Invalid Chars" sees only the error.
+fn bytes_measured(h: &Handle, value: &Txt) -> bool {
+    let in_document = kind(h) == "XmlDocument" || parent_of(h).is_some();
+    in_document && run_of(value) == Some(Run::First)
+}
+
 /// The answer of a `WriteTo` whose check stopped at `bad`, when that is half of a surrogate pair: BC's error or a refusal. `None`
 /// for a character. `stream`: the OutStream written to, `None` for a Text, which keeps what it held.
 pub(super) fn write_to(
@@ -204,7 +218,7 @@ pub(super) fn write_to(
     let done = match (measured, stream) {
         (false, _) => unsupported(NOT_MEASURED),
         (true, None) => Ok(()),
-        (true, Some(stream)) => super::write_to_position::keep_before_half(h, stream, bad),
+        (true, Some(stream)) => super::write_to_position::keep_before_half(h, stream, bad, bytes_measured(h, value)),
     };
     Some(done.err().unwrap_or_else(nav_argument))
 }

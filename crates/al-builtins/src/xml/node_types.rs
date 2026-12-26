@@ -365,20 +365,16 @@ pub(super) fn verify_name_with(name: &str, colon: bool) -> Result<(), Signal> {
     if name.is_empty() {
         return Err(nav_argument());
     }
-    let hex = |c: char| format!("0x{:02X}", u32::from(c));
     for (i, c) in name.chars().enumerate() {
         let start = c == '_' || (colon && c == ':') || c.is_alphabetic();
         let rest = start || c.is_alphanumeric() || c == '-' || c == '.' || c == '\u{B7}';
         let message = if i == 0 && !start {
             format!(
-                "Name cannot begin with the '{c}' character, hexadecimal value {}.",
-                hex(c)
+                "Name cannot begin with the '{c}' character, hexadecimal value 0x{:02X}.",
+                u32::from(c)
             )
         } else if !rest {
-            format!(
-                "The '{c}' character, hexadecimal value {}, cannot be included in a name.",
-                hex(c)
-            )
+            create_names::not_in_a_name(c, u32::from(c))
         } else {
             continue;
         };
@@ -561,8 +557,8 @@ pub(super) fn value_prop(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]
             return unsupported("a declaration given the value of a namespace its prefix cannot stand for");
         }
         with(&h, |d| match d {
-            XData::Attribute { value, .. } => *value = t.to_string().into(),
-            XData::Text(s) | XData::CData(s) | XData::Comment(s) => *s = t.to_string().into(),
+            XData::Attribute { value, .. } => lone_halves::replace(value, t.to_string().into()),
+            XData::Text(s) | XData::CData(s) | XData::Comment(s) => lone_halves::replace(s, t.to_string().into()),
             _ => {}
         });
         return Ok(Value::Null);
@@ -646,7 +642,7 @@ pub(super) fn pi_set_data(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value
     let v = arg_text(a, 0)?;
     with(&h, |d| {
         if let XData::Pi { data, .. } = d {
-            *data = v.into();
+            lone_halves::replace(data, v.into());
         }
     });
     Ok(Value::Null)

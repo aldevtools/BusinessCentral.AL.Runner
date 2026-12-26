@@ -207,9 +207,13 @@ pub const DOTNET_WRITE_AFTER_CLOSE: &str = "System.IO.Stream write after Close";
 /// then holds is not pinned (al-runner issue 7947; the bridge is in tools/dotnet-sidecar/Marshal.cs).
 pub const DOTNET_BRIDGE_OVERWRITTEN: &str = "a DotNet write over bytes an OutStream had handed back";
 
-/// Whether a mark says a .NET stream left bytes in the Blob that no later `CreateOutStream` makes known.
-fn dotnet_bytes_unknown(mark: Option<&str>) -> bool {
-    matches!(mark, Some(DOTNET_WRITE_AFTER_CLOSE | DOTNET_BRIDGE_OVERWRITTEN))
+/// Whether a mark says a .NET stream or a stopped XML `WriteTo` left bytes in the Blob that no later `CreateOutStream` makes known.
+fn bytes_stay_unknown(mark: Option<&str>) -> bool {
+    use crate::stream_after_stop::HALF_BYTES_UNKNOWN;
+    matches!(
+        mark,
+        Some(DOTNET_WRITE_AFTER_CLOSE | DOTNET_BRIDGE_OVERWRITTEN | HALF_BYTES_UNKNOWN)
+    )
 }
 
 /// The mark on the Metadata Blob of a query's Application Object Metadata row: the bytes hold only the query's id, for
@@ -281,6 +285,9 @@ pub fn is_unloaded_write_mark(what: &str) -> bool {
 pub fn render_pending_error(report: &str) -> Signal {
     if crate::placeholder_output::is_placeholder(report) {
         return crate::placeholder_output::refusal(report);
+    }
+    if report == crate::stream_after_stop::HALF_BYTES_UNKNOWN {
+        return crate::stream_after_stop::half_bytes_unknown();
     }
     if report == UNLOADED_WRITE {
         return Signal::Unsupported(
@@ -1304,8 +1311,7 @@ fn blob_create_out(_: &mut dyn Ctx, mut r: Option<&mut Value>, a: &mut [Value]) 
         buf.dotnet_view = 0;
         if unloaded_content || buf.render_pending.as_deref().is_some_and(is_unloaded_write_mark) {
             buf.put_mark(UNLOADED_WRITE.into());
-        } else if !dotnet_bytes_unknown(buf.render_pending.as_deref()) && crate::placeholder_output::of(&buf).is_none()
-        {
+        } else if !bytes_stay_unknown(buf.render_pending.as_deref()) && crate::placeholder_output::of(&buf).is_none() {
             // The bytes a .NET stream wrote after Close or over handed-back bytes stay unknown: the new stream writes over
             // the content, so the mark stays and a later read still refuses. So do a placeholder report output's: the stream
             // writes over its first bytes and the rest stays (`placeholder_output`).

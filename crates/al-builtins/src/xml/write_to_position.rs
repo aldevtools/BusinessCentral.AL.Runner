@@ -389,15 +389,16 @@ pub(super) fn kept_with_options(stream: &Value, bad: &Unwritable) -> Result<Opti
 
 /// `WriteTo(OutStream)` of `h` that stops at half of a surrogate pair, `bad`, and raises: writes what was written up to the value,
 /// into the only stream that is measured, an OutStream made without an encoding on an empty Temp Blob, nothing written
-/// (corpus:"Xml Invalid Chars Elem Paths", observations `stream=`). What is written into the Blob after it is refused.
-pub(super) fn keep_before_half(h: &Handle, stream: &mut Value, bad: &Unwritable) -> Result<(), Signal> {
+/// (corpus:"Xml Invalid Chars Elem Paths", observations `stream=`). What is written into the Blob after it is refused, and
+/// any look into it unless its bytes are `measured`.
+pub(super) fn keep_before_half(h: &Handle, stream: &mut Value, bad: &Unwritable, measured: bool) -> Result<(), Signal> {
     let (b, enc) = crate::stream::out_buf(Some(stream))?;
     let kept = bad.value_start.as_ref().map(|(value, _)| says_utf8(value));
     match kept.filter(|_| is_new_stream(&b.borrow(), enc)) {
         Some(kept) => write_kept(h, stream, &kept)?,
         None => return unsupported("WriteTo of half of a surrogate pair into a stream that is not new (not pinned)"),
     }
-    crate::stream_after_stop::note_half(&mut b.borrow_mut());
+    crate::stream_after_stop::note_half(&mut b.borrow_mut(), measured);
     Ok(())
 }
 
