@@ -86,6 +86,7 @@ impl Session {
             background_notes: _,
             xrec_operation: _,
             xp_pass_views: _,
+            xp_last_starts: _,
             frames: _,
             runner_steps: _,
             next_interface_call: _,
