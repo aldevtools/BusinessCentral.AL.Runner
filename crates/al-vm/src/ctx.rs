@@ -7,6 +7,15 @@ impl al_builtins::format::FormatCtx for Session {
     fn format_gate(&self, gate: al_version::Gate) -> bool {
         self.has(gate)
     }
+    fn system_table_option(&self, members: &[String]) -> bool {
+        self.engine.tables.iter().flatten().any(|t| {
+            self.engine.program.objects[t.object as usize]
+                .id
+                .is_some_and(|id| id >= crate::hostvalues::SYSTEM_ID)
+                && (t.fields.iter())
+                    .any(|f| matches!(&f.ty, al_builtins::value::RtType::Option(m) if m[..] == *members))
+        })
+    }
     fn carries_unread(&self) -> bool {
         self.company_build
     }

@@ -481,6 +481,113 @@ codeunit 50291 T
         R.SetRange(G, T);
         exit(R.GetFilter(G));
     end;
+
+    procedure LetterRecordGroupSix(): Text
+    var Rec: Record SRC; V: Variant;
+    begin
+        V := 'ABC';
+        Rec.FilterGroup(6);
+        Rec.SetFilter(Int, '%1', V);
+        exit(Rec.GetFilter(Int));
+    end;
+
+    procedure LetterWildcardFilterText(): Text
+    var R: RecordRef; F: FieldRef; C: Code[20];
+    begin
+        R.Open(Database::SRC);
+        F := R.Field(4);
+        C := 'ABC';
+        F.SetFilter('%1*', C);
+        exit(F.GetFilter());
+    end;
+
+    procedure LetterThreeValues(): Text
+    var R: RecordRef; F: FieldRef; C: Code[20];
+    begin
+        R.Open(Database::SRC);
+        F := R.Field(4);
+        C := 'ABC';
+        F.SetFilter('%1|%2|%3', C, C, C);
+        exit(F.GetFilter());
+    end;
+
+    procedure LetterAsSecondValue(): Text
+    var R: RecordRef; F: FieldRef; C: Code[20]; D: Code[20];
+    begin
+        R.Open(Database::SRC);
+        F := R.Field(4);
+        C := '12';
+        D := 'ABC';
+        F.SetFilter('%1|%2', C, D);
+        exit(F.GetFilter());
+    end;
+
+    procedure LetterNotAscii(): Text
+    var R: RecordRef; F: FieldRef; T: Text;
+    begin
+        R.Open(Database::SRC);
+        F := R.Field(4);
+        T := 'Ä1';
+        F.SetFilter('<>%1', T);
+        exit(F.GetFilter());
+    end;
+
+    procedure LetterInGerman(): Text
+    var R: RecordRef; F: FieldRef; C: Code[20];
+    begin
+        GlobalLanguage(1031);
+        R.Open(Database::SRC);
+        F := R.Field(4);
+        C := 'ABC';
+        F.SetFilter('<>%1', C);
+        exit(F.GetFilter());
+    end;
+
+    procedure NoLetter(): Text
+    var R: RecordRef; F: FieldRef; C: Code[20];
+    begin
+        R.Open(Database::SRC);
+        F := R.Field(4);
+        C := '+-';
+        F.SetFilter('<>%1', C);
+        exit(F.GetFilter());
+    end;
+
+    procedure LetterSystemRowVersion(): Text
+    var R: RecordRef; F: FieldRef; C: Code[20];
+    begin
+        R.Open(Database::SRC);
+        F := R.Field(0);
+        C := 'ABC';
+        F.SetRange(C);
+        exit(F.GetFilter());
+    end;
+
+    procedure LetterRecordSystemRowVersion(): Text
+    var Rec: Record SRC; V: Variant;
+    begin
+        V := 'ABC';
+        Rec.SetRange(SystemRowVersion, V);
+        exit(Rec.GetFilter(SystemRowVersion));
+    end;
+
+    procedure LetterRecordFieldRefValue(): Text
+    var Rec: Record SRC; R: RecordRef; F: FieldRef;
+    begin
+        R.Open(Database::SRC);
+        F := R.Field(3);
+        F.Value := 'ABC';
+        Rec.SetRange(Int, F.Value());
+        exit(Rec.GetFilter(Int));
+    end;
+
+    procedure LetterRecordTypedSecond(): Text
+    var Rec: Record SRC; V: Variant;
+    begin
+        V := 'ABC';
+        Rec.SetRange(Int, V, 5);
+        exit(Rec.GetFilter(Int));
+    end;
 }
 "#;
 
@@ -502,15 +609,57 @@ fn filter(routine: &str) -> String {
 
 #[test]
 fn a_measured_pair_in_another_shape_is_refused() {
+    for routine in ["RecordTyped", "RecordSetFilterIntegerIntoCode"] {
+        refused(routine);
+    }
+}
+
+/// A text with a letter raises the Evaluate error on an Integer field in each measured form, through the entry
+/// number-field-text-with-letter (its open probe; al-runner issue 9263).
+#[test]
+fn a_text_with_a_letter_into_a_number_field_raises_and_is_flagged() {
     for routine in [
-        "RecordTyped",
         "RecordTwoVariants",
         "RecordSetFilterVariant",
-        "RecordSetFilterIntegerIntoCode",
         "Temporary",
         "FilterGroupTwo",
         "OtherFilterText",
         "KeyRefField",
+    ] {
+        clear_hits();
+        match run_in(SRC, "T", routine) {
+            Err(Signal::Error(e)) => {
+                assert_eq!(
+                    e.message, "The value \"ABC\" can't be evaluated into type Integer.",
+                    "{routine}"
+                )
+            }
+            other => panic!("{routine}: expected the Evaluate error, got {other:?}"),
+        }
+        assert!(
+            take_hits().contains(&Assumption::NumberFieldTextWithLetter),
+            "{routine}"
+        );
+    }
+}
+
+/// What the entry leaves out keeps the refusal: `Record.SetFilter` in filter group 6, another filter text, three values, the
+/// text as the second value, a character outside ASCII, another session language, a text without a letter,
+/// the system field SystemRowVersion, and a Record call that takes a value which is not in a Variant.
+#[test]
+fn a_text_that_is_no_number_outside_the_measured_forms_is_refused() {
+    for routine in [
+        "LetterRecordGroupSix",
+        "LetterWildcardFilterText",
+        "LetterThreeValues",
+        "LetterAsSecondValue",
+        "LetterNotAscii",
+        "LetterInGerman",
+        "NoLetter",
+        "LetterSystemRowVersion",
+        "LetterRecordSystemRowVersion",
+        "LetterRecordFieldRefValue",
+        "LetterRecordTypedSecond",
     ] {
         refused(routine);
     }

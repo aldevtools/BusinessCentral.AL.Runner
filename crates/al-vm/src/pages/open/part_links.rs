@@ -259,38 +259,40 @@ impl Session {
             if !(populate_all || table.keys[0].contains(&pos)) {
                 continue;
             }
-            let single: Vec<Option<Value>> = rec
-                .borrow()
-                .filters
-                .iter()
-                .filter(|f| f.field == pos)
-                .map(|f| match &f.expr {
-                    al_builtins::filter::FilterExpr::Eq(v) => Some(v.clone()),
-                    al_builtins::filter::FilterExpr::Range(Some(a), Some(b))
-                        if ops::compare(a, b).is_ok_and(|o| o.is_eq()) =>
-                    {
-                        Some(a.clone())
-                    }
-                    _ => None,
-                })
-                .collect();
-            // The combined filter of a field is the intersection of its filters, in every filter group: several
-            // that all name the same value are that single value (Payment Journal: the record the page was run
-            // with carries the batch in group 0 and `OpenJnl` sets it again in group 2; Microsoft's Incom. Doc.
-            // Attach. FactBox tests, unprobed, docs/probes-needed.md).
-            let Some(Some(v)) = single.first() else { continue };
-            if single
-                .iter()
-                .any(|o| !o.as_ref().is_some_and(|w| ops::compare(v, w).is_ok_and(|c| c.is_eq())))
-            {
+            let Some((v, several)) = Self::single_filter_value(&rec, pos) else {
                 continue;
-            }
-            if single.len() > 1 {
+            };
+            if several {
                 al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::NewRowEqualFiltersSeveralGroups);
             }
-            stamped.push((pos, v.clone()));
+            stamped.push((pos, v));
         }
         Ok((populate_all, stamped))
+    }
+
+    /// The single value the combined filter of field `pos` of `rec` names, and whether several filters name it.
+    /// The combined filter of a field is the intersection of its filters, in every filter group: several
+    /// that all name the same value are that single value (Payment Journal: the record the page was run
+    /// with carries the batch in group 0 and `OpenJnl` sets it again in group 2; Microsoft's Incom. Doc.
+    /// Attach. FactBox tests, unprobed, docs/probes-needed.md).
+    pub(in crate::pages) fn single_filter_value(rec: &Rec, pos: usize) -> Option<(Value, bool)> {
+        let rec = rec.borrow();
+        let mut values = rec.filters.iter().filter(|f| f.field == pos).map(|f| match &f.expr {
+            al_builtins::filter::FilterExpr::Eq(v) => Some(v),
+            al_builtins::filter::FilterExpr::Range(Some(a), Some(b)) if ops::compare(a, b).is_ok_and(|o| o.is_eq()) => {
+                Some(a)
+            }
+            _ => None,
+        });
+        let first = values.next()??;
+        let mut several = false;
+        for v in values {
+            if !v.is_some_and(|w| ops::compare(first, w).is_ok_and(|c| c.is_eq())) {
+                return None;
+            }
+            several = true;
+        }
+        Some((first.clone(), several))
     }
 
     /// What the client's NewRecord copies onto a fresh buffer of a part: a field whose combined

@@ -41,6 +41,14 @@ pub(crate) fn compress_array(_: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Va
     Ok(Value::Integer(n as i32))
 }
 
+/// The CopyArray length error: `length` values for a destination array of `array` elements.
+pub(crate) fn raise_length_mismatch<T>(length: i64, array: usize) -> Result<T, Signal> {
+    raise(
+        format!("CopyArray: The length parameter {length} does not match the length of the destination array {array}."),
+        "ArrayLengthMismatch",
+    )
+}
+
 /// `CopyArray(NewArray, Array, Position [, Length])` (1-based Position).
 pub(crate) fn copy_array(_: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> NResult {
     copy_elements(a, Value::clone)
@@ -70,12 +78,7 @@ fn copy_elements(a: &[Value], copy: fn(&Value) -> Value) -> NResult {
         Some(other) => return unsupported(format!("CopyArray length {}", other.describe())),
     };
     if length != len as i64 {
-        return raise(
-            format!(
-                "CopyArray: The length parameter {length} does not match the length of the destination array {len}."
-            ),
-            "ArrayLengthMismatch",
-        );
+        return raise_length_mismatch(length, len);
     }
     let Ok(pos) = usize::try_from(pos - 1) else {
         return unsupported("CopyArray position below 1 with a length that fits (not pinned)");

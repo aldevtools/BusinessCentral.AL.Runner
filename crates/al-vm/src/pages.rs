@@ -233,6 +233,7 @@ mod filter_eq_text;
 mod filter_link_numbers;
 mod filter_option_ne;
 mod filter_reading;
+mod find_field;
 mod first_last_stays;
 mod first_stay_cells;
 mod hand_on_cells;
@@ -366,6 +367,7 @@ mod lookup_start;
 mod lookup_trigger;
 mod marked_only_action;
 mod marked_refill_goto;
+mod modal_after_action;
 mod modal_answer;
 mod modify_denied;
 pub(crate) mod modify_record_xrec;
@@ -464,10 +466,10 @@ pub(crate) mod watched_calls;
 pub(crate) mod ws_trigger_order;
 pub(crate) use shown::ShownNote;
 pub(crate) use state::{
-    ActionSaveCaptions, ById, CellRoute, ChainRefill, ClosedBy, ControlRef, ControlTarget, Cursor, HeldAbove,
-    LiteralClassesAtOpen, LookupKind, MainClose, ModalRun, OpenEditable, PageMode, PageState, PartSaveSwallowed,
-    ReadBackwards, ReadUpFromLast, ShownRow, SwallowedSave, UnreadEdges, WindowRow, control_of, into_st, page_value,
-    st_of, test_control, test_control_by_id,
+    ActionSaveCaptions, ById, CellRoute, ChainRefill, ClosedBy, ControlRef, ControlTarget, Cursor, EarlierRecord,
+    HeldAbove, LiteralClassesAtOpen, LookupKind, MainClose, ModalRun, OpenEditable, OwnSetRecord, PageMode, PageState,
+    PartSaveSwallowed, ReadBackwards, ReadUpFromLast, ShownRow, SwallowedSave, UnreadEdges, WindowRow, control_of,
+    into_st, page_value, st_of, test_control, test_control_by_id,
 };
 
 impl Session {
@@ -483,7 +485,11 @@ impl Session {
                     page_of(&engine, &p).controls[control].kind == ir::ControlKind::Part
                 };
                 if is_part {
-                    return self.part_page(&p, control, runtime).map(|part| page_value(&part));
+                    let part = self.part_page(&p, control, runtime)?;
+                    if runtime {
+                        part.borrow_mut().part_reached_by_code = true;
+                    }
+                    return Ok(page_value(&part));
                 }
                 Ok(test_control(p, ControlTarget::Control(control)))
             }

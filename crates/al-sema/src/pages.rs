@@ -972,6 +972,8 @@ pub struct Layout {
     pub assumes: Vec<al_builtins::assumptions::Assumption>,
     /// The `systempart`, `customaction`, `usercontrol` and `fileuploadaction` the tree holds as anchors and no control.
     pub dropped_parts: usize,
+    /// The `usercontrol`s among `dropped_parts`.
+    pub user_controls: usize,
 }
 
 /// A control in the tree the extensions are merged into.
@@ -1070,6 +1072,8 @@ struct Tree {
     assumes: Vec<al_builtins::assumptions::Assumption>,
     /// The nodes of `separator`s: an anchor of `addafter`/`addbefore` only (`find_anchor`).
     separators: Vec<usize>,
+    /// The `usercontrol`s declared so far (`Layout::user_controls`).
+    user_controls: usize,
 }
 
 /// Areas of `layout` a page extension may add to on a Card page that declares none: corpus:"BC Implicit Areas"
@@ -1136,6 +1140,7 @@ fn layout_of(
         implicit_assume,
         assumes: Vec::new(),
         separators: Vec::new(),
+        user_controls: 0,
     };
     for top in sections {
         let n = top.name().to_ascii_lowercase();
@@ -1227,6 +1232,7 @@ impl Tree {
             // `modify` can name them, and are dropped from the controls the page lowers, so a TestPage
             // reference to one is refused ("control ... is not in the page layout"), never answered.
             "systempart" | "customaction" | "usercontrol" | "fileuploadaction" => {
+                self.user_controls += usize::from(name == "usercontrol");
                 let idx = self.nodes.len();
                 self.nodes.push(Node {
                     name: arg0,
@@ -1709,6 +1715,7 @@ impl Tree {
             areas,
             reasons,
             mut assumes,
+            user_controls,
             ..
         } = self;
         assumes.dedup();
@@ -1769,6 +1776,7 @@ impl Tree {
             // addlast/addfirst on the implicit group of a legacy promoted category: corpus:"LT PCat Tests".
             assumes,
             dropped_parts,
+            user_controls,
         }
     }
 }

@@ -47,6 +47,8 @@ pub(crate) fn ui_left_as_new(ui: &UiState) -> bool {
 /// page alive and closed then can still be open again by that time, so an entry counts while its page lives).
 pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
     let PageClients {
+        // Set by `page_op` around each TestPage call.
+        result_used: _,
         action_tally,
         saved_values,
         saved_values_committed,

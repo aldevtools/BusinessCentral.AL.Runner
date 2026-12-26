@@ -207,6 +207,11 @@ impl LineBreakHistory {
         self.xml_main_after_stop = main_after_stop;
     }
 
+    /// Whether a stream was opened on the buffer.
+    pub fn stream_opened(&self) -> bool {
+        self.out_opens + self.in_creates > 0
+    }
+
     /// `CreateOutStream` calls on the buffer.
     pub fn out_opens(&self) -> u32 {
         self.out_opens

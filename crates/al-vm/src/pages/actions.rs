@@ -1347,7 +1347,7 @@ impl Session {
                 let rec = self.page_rec(st);
                 self.stored_row(&rec)?.is_some()
             };
-            if settle {
+            if settle && (moved_other || !self.modal_page_left_its_row(st)?) {
                 self.settle_after_action(st)?;
             }
             // The client reads the current row again after every action, so OnAfterGetCurrRecord of
@@ -2819,24 +2819,7 @@ impl Session {
             return Ok(());
         }
         if !self.is_list(st) {
-            let parts: Vec<St> = st.borrow().parts.iter().map(|(_, c)| c.clone()).collect();
-            if parts
-                .iter()
-                .any(|c| self.declares(c, "onclosepage") || self.declares(c, "onqueryclosepage"))
-            {
-                return unsupported("a card closed by a deleted row whose parts declare close triggers (not pinned)");
-            }
-            self.card_query_close_before_forced_close(st)?;
-            self.page_trigger(st, "onclosepage", vec![])?;
-            self.mark_closed(st);
-            // The close is left as the last error, code PageCloseRequest with no text; Invoke itself returns (corpus master
-            // 97c29f86, corpus:"LT Y17 SR Tests"/PgSave_ActionDeletesEditedRow_Card `invoke|code`).
-            self.last_error = al_builtins::native::AlError {
-                message: String::new(),
-                code: "PageCloseRequest".into(),
-                ..Default::default()
-            };
-            return Ok(());
+            return self.card_closes_itself(st);
         }
         if self.declares(st, "onfindrecord") {
             return self.settle_gone_row_with_find(st, &rec);
@@ -2869,11 +2852,7 @@ impl Session {
             if !new_line && self.gone_read_only_temp_list(st, &rec)? {
                 return Ok(());
             }
-            if !new_line
-                && (st.borrow().mode != PageMode::View
-                    || flag_denied(&self.engine(), st.borrow().object as usize, "InsertAllowed")?)
-                && !self.read_only_view_list_shows_nothing(st)
-            {
+            if !new_line && self.gone_without_new_line_unpinned(st)? {
                 return unsupported("a list without the new-row line that lost its only row to an action (not pinned)");
             }
             st.borrow_mut().refresh.cancel();
@@ -2927,6 +2906,23 @@ impl Session {
             }
         }
         Ok(())
+    }
+
+    /// Whether what a list without the new-row line shows after an action took its only row is not pinned, where no rule before this
+    /// one answers (`blank_rec_without_new_line`, `gone_read_only_temp_list`).
+    fn gone_without_new_line_unpinned(&mut self, st: &St) -> Result<bool, Signal> {
+        let (mode, object) = (st.borrow().mode, st.borrow().object as usize);
+        Ok(
+            (mode != PageMode::View || flag_denied(&self.engine(), object, "InsertAllowed")?)
+                && !self.read_only_view_list_shows_nothing(st),
+        )
+    }
+
+    /// Whether `settle_after_action` refuses list `st`, whose only row an action deleted.
+    pub(super) fn gone_only_row_refused(&mut self, st: &St) -> Result<bool, Signal> {
+        Ok(!self.offers_new_line(st)?
+            && self.gone_without_new_line_unpinned(st)?
+            && !self.blank_rec_without_new_line(st)?)
     }
 
     /// Whether a list without the new-row line that lost its only row to an action stands on a blank Rec: pinned for a page whose

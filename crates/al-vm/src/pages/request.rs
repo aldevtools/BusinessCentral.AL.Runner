@@ -179,7 +179,7 @@ impl Session {
         how: al_builtins::page_op::PageMethod,
         args: &mut [Value],
     ) -> Result<Value, Signal> {
-        if !self.ret_used {
+        if !self.pages.result_used {
             return unsupported(format!(
                 "TestRequestPage.{how} whose result is not used on a request page without a SourceTable (not pinned)"
             ));
