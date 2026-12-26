@@ -285,6 +285,9 @@ impl Session {
             if self.coded_open_on_empty_view(st)? {
                 return Ok(());
             }
+            if self.sheet_opens_without_row(st)? {
+                return self.with_blank_landing(st, |s| s.sync_parts_at_open(st));
+            }
             return self.sync_parts_at_open(st);
         }
         self.with_blank_landing(st, |s| s.sync_parts_at_open(st))?;
