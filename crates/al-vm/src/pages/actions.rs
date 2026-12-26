@@ -613,7 +613,7 @@ impl Session {
     /// nothing (:168).
     pub(super) fn field_lookup(&mut self, st: &St, idx: usize) -> Result<Value, Signal> {
         let Some(field) = self.control_field(st, idx) else {
-            return unsupported("TestField.Lookup on a control that is not bound to a table field");
+            return self.variable_relation_lookup(st, idx);
         };
         let (ctl_relation, ctl_page, ctl_name) = {
             let engine = self.engine();

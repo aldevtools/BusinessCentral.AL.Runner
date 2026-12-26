@@ -39,6 +39,8 @@ pub enum RelationOrigin {
     /// A field of a List the test opened with OpenEdit, for a lookup whose handler only closes the page
     /// (`relation_lookup_close_only.rs`, its only gate); `relation_origin` has no pin for it.
     List,
+    /// A control bound to a page variable (`relation_lookup_variable.rs`, its only gate).
+    Variable,
 }
 
 /// What closed the relation's list page.
@@ -135,7 +137,7 @@ impl Session {
     ) -> Result<Option<RelationOrigin>, Signal> {
         let origin = match self.relation_host(st) {
             Some(origin @ (RelationOrigin::Card | RelationOrigin::DocumentListPart)) => origin,
-            Some(RelationOrigin::List) | None => return Ok(None),
+            Some(RelationOrigin::List | RelationOrigin::Variable) | None => return Ok(None),
         };
         if !self.relation_control_plain(st, idx) {
             return Ok(None);
@@ -187,6 +189,10 @@ impl Session {
         if origin == RelationOrigin::List {
             return (calls.as_slice() == [Page(Close)]).then_some(origin);
         }
+        // A variable control's cells walk the list and close it in each way (LookupRelationVariable.al, handler `Pick`).
+        if origin == RelationOrigin::Variable {
+            return Self::variable_handler_calls(&calls).then_some(origin);
+        }
         let rest = match calls.as_slice() {
             [Page(GoToKey), rest @ ..] => rest,
             all => all,
@@ -200,6 +206,20 @@ impl Session {
                 | [Page(Cancel), Other(Invoke)]
         )
         .then_some(origin)
+    }
+
+    /// Reads and moves of the list, then nothing, `Close()`, or OK or Cancel with its `Invoke`.
+    fn variable_handler_calls(calls: &[TestCall]) -> bool {
+        use PageMethod::{Cancel, Close, Editable, First, GoToKey, Invoke, Next, OK};
+        use TestCall::{Other, Page, Read};
+        let walked = calls
+            .iter()
+            .position(|c| !matches!(c, Read | Page(First | Next | GoToKey | Editable)))
+            .unwrap_or(calls.len());
+        matches!(
+            &calls[walked..],
+            [] | [Page(Close)] | [Page(OK)] | [Page(OK), Other(Invoke)] | [Page(Cancel)] | [Page(Cancel), Other(Invoke)]
+        )
     }
 
     /// OnQueryClosePage of the relation's list page `st` from a pinned place refused the close: no pin has a veto (every
@@ -255,7 +275,7 @@ impl Session {
         Some(
             closed
                 && match origin {
-                    RelationOrigin::Card => how != RelationClose::Cancel,
+                    RelationOrigin::Card | RelationOrigin::Variable => how != RelationClose::Cancel,
                     RelationOrigin::DocumentListPart => how == RelationClose::Ok,
                     // The handler only closes: nothing is written (corpus PR 2349, `relation_lookup_close_only.rs`).
                     RelationOrigin::List => false,

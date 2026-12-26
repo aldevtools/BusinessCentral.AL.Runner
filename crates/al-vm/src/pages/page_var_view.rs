@@ -217,7 +217,12 @@ impl Session {
     pub(super) fn page_var_lookup_mode(&mut self, st: &St) -> Result<Value, Signal> {
         self.build_next_form(st)?;
         self.note_cleared_read(st);
-        Ok(Value::Boolean(st.borrow().lookup))
+        let s = st.borrow();
+        // The list a variable control's relation lookup opened answers No, although it closes with LookupOK or LookupCancel
+        // (assumption lookup-variable-control; corpus PR 2881 LookupRelationVariable.al, Card_Plain_Ok1 `lookup=No`).
+        Ok(Value::Boolean(
+            s.lookup && s.relation_origin != Some(super::relation_lookup_close::RelationOrigin::Variable),
+        ))
     }
 
     /// `P.Editable` of a Page variable: what it was set to, else the page's own `Editable` property.
