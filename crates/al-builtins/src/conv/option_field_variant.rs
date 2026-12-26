@@ -1,9 +1,10 @@
 //! An Option field with an OptionCaption that a Variant holds (`Value::CaptionedOption`, made by
 //! `Variant.FromOptionField#1` where the lowering says: al-sema `lower/option_field_variant.rs`, and by `FieldRef.Value` of
 //! an Option field without OptionCaptionML: al-vm `refs.rs`): what a reader of the Variant gets. The one owner of that
-//! rule (assumption `variant-of-option-field-caption`, corpus PR 1861, format-evaluate/OptionEnumTextConversion.al:55-75,
-//! :147-205, :330-370; corpus:"LT DK Tests"/OptionFieldFormats; assumption `translated-option-fieldref-value-text`, corpus
-//! PR 2594, localization/app-xliff/TranslatedOptionValueReadersDa.al).
+//! rule (corpus:"LT OT Format Tests"/VariantOfOptionField_Closed, corpus:"LT OT Format Tests"/VariantOfOptionField_BlankFirstMember,
+//! corpus:"LT OT Format Tests"/Number_OptionField, corpus:"LT DK Tests"/OptionFieldFormats; assumption
+//! `variant-of-option-field-caption` for the cells [`field_pinned`] leaves out; assumption
+//! `translated-option-fieldref-value-text`, corpus PR 2594, localization/app-xliff/TranslatedOptionValueReadersDa.al).
 //!
 //! - The captions are those in force when the Variant is read, not when it was filled (`Ctx::option_captions_in_force`);
 //!   the text of a list entry that is missing or empty is the member name ([`member_texts`]).
@@ -25,22 +26,48 @@ use crate::assumptions::{Assumption, assume};
 use crate::native::{AlError, Ctx, NativeFn, Signal, unsupported};
 use crate::value::{CaptionedOption, OptionSource, RtType, Value};
 
+/// How a field named in the code came into the Variant (al-sema `lower/option_field_variant.rs` says it by [`Self::number`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FieldInto {
+    /// `V := Row.Opt`.
+    Assigned,
+    /// Handed to a by-value Variant parameter of another codeunit.
+    CodeunitParameter,
+    /// Handed to a by-value Variant parameter of a local procedure of the same object.
+    LocalParameter,
+}
+
+impl FieldInto {
+    const ALL: [Self; 3] = [Self::Assigned, Self::CodeunitParameter, Self::LocalParameter];
+
+    /// The argument of `Variant.FromOptionField#1` that names it.
+    pub fn number(self) -> i32 {
+        self as i32
+    }
+
+    pub fn from_number(n: i32) -> Option<Self> {
+        Self::ALL.into_iter().find(|p| p.number() == n)
+    }
+}
+
 /// `Variant.FromOptionField#1`: the field's value with the member names, the numbers of the field's table and of the field,
-/// and whether an assignment put it into the Variant (`OptionSource::Field`).
+/// and how it came into the Variant (`FieldInto::number`).
 pub fn from_builtin(a: &[Value]) -> Result<Value, Signal> {
     match a {
         [
             Value::Option(ordinal, members),
             Value::Integer(table),
             Value::Integer(field),
-            Value::Boolean(assigned),
-        ] => Ok(Value::CaptionedOption(Box::new(CaptionedOption {
-            ordinal: *ordinal,
-            members: members.clone(),
-            table: *table,
-            field: *field,
-            source: OptionSource::Field { assigned: *assigned },
-        }))),
+            Value::Integer(place),
+        ] if let Some(place) = FieldInto::from_number(*place) => {
+            Ok(Value::CaptionedOption(Box::new(CaptionedOption {
+                ordinal: *ordinal,
+                members: members.clone(),
+                table: *table,
+                field: *field,
+                source: OptionSource::Field(place),
+            })))
+        }
         _ => {
             unsupported("Variant.FromOptionField without the field's Option value, its table, its field and its place")
         }
@@ -220,7 +247,7 @@ pub(super) fn reads_text(name: &str) -> bool {
 }
 
 /// The `Format` arguments after the value (`args[1..]`) in the forms the probe measured on the Variant
-/// (OptionEnumTextConversion.al:57-60, :68-75, :357-365): no length or length 0 with no format, format number 0, 1, 2 or 9,
+/// (corpus:"LT OT Format Tests"/VariantOfOptionField_Closed, corpus:"LT OT Format Tests"/Number_OptionField): no length or length 0 with no format, format number 0, 1, 2 or 9,
 /// or the format string `<Number>`, `<Number,5>`, `<Number,2>`, `<Text>` or `<Standard Format,2>`; length 5 or 1 with no
 /// format, format number 0, or the format string `<Number>`. `string`: the call is `System.Format#2` (a format string).
 fn measured_form(args: &[Value], string: bool) -> bool {
@@ -288,6 +315,19 @@ impl Translated {
     }
 }
 
+/// Whether the corpus pins `Format` with `args[1..]` (`string`: a format string) of a field named in the code that came into
+/// the Variant at `place`, in a form [`formatted`] measured. English: every [`measured_form`] of an assigned Variant, and no
+/// length with format number 0, 1, 2, 9 or none of a parameter of another codeunit
+/// (corpus:"LT OT Format Tests"/VariantOfOptionField_Closed `param_f0`). Another language: the [`Translated::Pinned`] forms of an
+/// assigned Variant (corpus:"LT DK Tests"/OptionFieldFormats).
+fn field_pinned(place: FieldInto, english: bool, args: &[Value], string: bool) -> bool {
+    match place {
+        FieldInto::Assigned => english || Translated::of(args, string, false) == Some(Translated::Pinned),
+        FieldInto::CodeunitParameter => english && !string && matches!(args.get(1), None | Some(Value::Integer(0))),
+        FieldInto::LocalParameter => false,
+    }
+}
+
 /// What `Format` of a held field shows instead of the names it was read with.
 struct Formatted {
     value: Value,
@@ -300,14 +340,14 @@ struct Formatted {
 fn formatted(ctx: &dyn Ctx, c: &CaptionedOption, args: &[Value], string: bool) -> Option<Formatted> {
     let fieldref = matches!(c.source, OptionSource::FieldRef { .. });
     let form = match &c.source {
-        OptionSource::Field { assigned, .. } => {
-            if ctx.language() == 1033 {
+        OptionSource::Field(place) => {
+            let english = ctx.language() == 1033;
+            if english {
                 measured_form(args, string).then_some(())?;
             } else {
                 Translated::of(args, string, fieldref)?;
             }
-            let pinned = *assigned && Translated::of(args, string, fieldref) == Some(Translated::Pinned);
-            (!pinned).then_some(Assumption::VariantOfOptionFieldCaption)
+            (!field_pinned(*place, english, args, string)).then_some(Assumption::VariantOfOptionFieldCaption)
         }
         // The pinned case reads and formats in one language; a language set between the two is measured by the probe only
         // (TranslatedOptionValueReadersDa.al `LanguageSwitchAfterRead`).
@@ -380,7 +420,7 @@ mod tests {
             members: Arc::from(vec![" ".to_string(), "Open".into(), "Closed".into()]),
             table: 50100,
             field: 3,
-            source: OptionSource::Field { assigned: true },
+            source: OptionSource::Field(FieldInto::Assigned),
         }))
     }
 
@@ -459,6 +499,39 @@ mod tests {
         assert!(!measured_form(&[v.clone(), i(0), text("<Text,3>")], true));
         assert!(!measured_form(&[v.clone(), i(5), text("<Text>")], true));
         assert!(!measured_form(&[v, i(0), text("<Standard Format,0>")], true));
+    }
+
+    #[test]
+    fn a_held_field_is_pinned_where_a_test_measured_its_place() {
+        let (v, i) = (held(), Value::Integer);
+        let number = [v.clone(), i(0), text("<Number>")];
+        let length = [v.clone(), i(5)];
+        for (place, english, args, string, pinned) in [
+            (FieldInto::Assigned, true, &number[..], true, true),
+            (FieldInto::Assigned, true, &length[..], false, true),
+            (FieldInto::Assigned, false, &[v.clone()][..], false, true),
+            (
+                FieldInto::CodeunitParameter,
+                true,
+                &[v.clone(), i(0), i(9)][..],
+                false,
+                true,
+            ),
+            (FieldInto::CodeunitParameter, true, &number[..], true, false),
+            (FieldInto::CodeunitParameter, true, &length[..], false, false),
+            (FieldInto::CodeunitParameter, false, &[v.clone()][..], false, false),
+            (FieldInto::LocalParameter, true, &[v.clone()][..], false, false),
+        ] {
+            assert_eq!(
+                field_pinned(place, english, args, string),
+                pinned,
+                "{place:?} {english} {args:?}"
+            );
+        }
+        for place in FieldInto::ALL {
+            assert_eq!(FieldInto::from_number(place.number()), Some(place));
+        }
+        assert_eq!(FieldInto::from_number(3), None);
     }
 
     #[test]

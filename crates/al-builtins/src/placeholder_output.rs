@@ -221,7 +221,7 @@ pub fn pdf_read(v: &Value, read: PdfRead) -> Option<Result<PdfAnswer, Signal>> {
 /// 2026-11-12, A4). So the size is carried on as unknown (ADR-040, accepted 2026-12-24): passed, returned, held, calculated with
 /// and formatted (`unknown_number`), and refused with [`size_refusal`] wherever a test or a trigger would see it.
 pub fn size(mark: &Arc<str>) -> Value {
-    size_as(mark, crate::value::SqlType::Integer, false)
+    size_as(mark, crate::value::SqlType::Integer, 1, false)
 }
 
 /// The size of a stream on the placeholder `mark` (`InStream.Length`, a BigInteger): the length of the whole content the stream
@@ -229,12 +229,20 @@ pub fn size(mark: &Arc<str>) -> Value {
 /// lower end as [`size`]. It is not carried on as unknown: only a comparison answers (`unknown_number::only_compared`). Which
 /// streams get it: [`stream_length`] (assumption `report-output-stream-length`).
 pub fn stream_size(mark: &Arc<str>) -> Value {
-    size_as(mark, crate::value::SqlType::BigInteger, true)
+    size_as(mark, crate::value::SqlType::BigInteger, 1, true)
 }
 
-fn size_as(mark: &Arc<str>, ty: crate::value::SqlType, only_compared: bool) -> Value {
+/// What the unknown stored size of a Blob names as its source.
+const STORED_BLOB: &str = "a stored Blob read without CalcFields";
+
+/// The stored size of a Blob where the host decides it (`stored_size::of`): unknown like [`size`], and at least `low`.
+pub(crate) fn stored_size_at_least(low: i32) -> Value {
+    size_as(&STORED_BLOB.into(), crate::value::SqlType::Integer, low, false)
+}
+
+fn size_as(mark: &Arc<str>, ty: crate::value::SqlType, low: i32, only_compared: bool) -> Value {
     SIZE_MADE.store(true, std::sync::atomic::Ordering::Relaxed);
-    crate::unknown_number::size(mark, ty, only_compared)
+    crate::unknown_number::size(mark, ty, low, only_compared)
 }
 
 /// Set by [`size`] and never cleared: whether a placeholder's size may exist in this process. A size can be held in a
@@ -329,8 +337,9 @@ pub fn size_text_pair(what: &str, l: &Value, r: &Value) -> Result<(), Signal> {
 /// The refusal of a use of a size text ([`size_text`]) other than the ones it is made for.
 pub fn size_text_refusal(what: &str) -> Signal {
     Signal::unsupported(format!(
-        "{what} of a text made of the byte size of a placeholder report output (BC's rendering is only known not to be empty: its \
-         digits are not BC's, so the text only goes to an unbounded Text and to Session.LogMessage)"
+        "{what} of a text made of a byte size this runtime does not know (the byte size of a placeholder report output, or the stored \
+         size of a Blob in the 27 and 28 series: its digits are not BC's, so the text only goes to an unbounded Text and to \
+         Session.LogMessage)"
     ))
 }
 
@@ -415,6 +424,12 @@ pub fn size_refusal(mark: &str, what: &str) -> Signal {
 
 /// The text of [`size_refusal`].
 pub fn size_refusal_text(mark: &str, what: &str) -> String {
+    if mark == STORED_BLOB {
+        return format!(
+            "{what} of the byte size of {mark} (the stored size is not pinned: in the 27 and 28 series it can differ between Windows \
+             and Linux, so only a comparison that \"at least 7\" decides answers)"
+        );
+    }
     let mark = crate::rendered_text::shown(mark);
     format!(
         "{what} of the byte size of {mark} (BC's rendering is only known not to be empty: only a comparison that this decides \

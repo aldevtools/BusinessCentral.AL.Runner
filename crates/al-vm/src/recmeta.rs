@@ -14,7 +14,7 @@ use crate::Session;
 use crate::blob_transfer::BlobMove;
 use crate::option_captions::CaptionRead;
 use crate::permission_bulk_no_match::RecordCaller;
-use crate::recordid_key_values::{KeyReader, KeyText, split_key_text};
+use crate::recordid_key_values::{KeyText, split_key_text};
 use crate::records::same_dep_cell::{BulkRow, BulkServe};
 use crate::records::transfer_removed::{AppRel, Layout, MoveState, TransferApps, enum_facts, removed_pair_measured};
 use al_builtins::assumptions::{Assumption, assume};
@@ -139,6 +139,7 @@ pub(crate) fn is_blank(v: &Value) -> Result<bool, Signal> {
         // TestField_Blob_AutoCalcAndSetLoadFields).
         Value::Blob(b) => {
             let buf = b.borrow();
+            al_builtins::stream_live_view::look_at_left(&buf);
             if let Some(what) = &buf.render_pending {
                 if al_builtins::stream::is_unloaded_write_mark(what) {
                     return Err(al_builtins::stream::render_pending_error(what));
@@ -172,7 +173,7 @@ impl Session {
     pub(crate) fn format_composite_value(&mut self, v: &Value) -> Option<Result<String, Signal>> {
         let (rec, only) = match v {
             // Format(Rec) reads every field of the buffer: refused on the marks a field read refuses.
-            Value::Record(r) => match crate::records::buffer_read_refused(r) {
+            Value::Record(r) => match crate::records::buffer_read_refused(r, None) {
                 Some(why) => return Some(Err(Signal::unsupported(format!("Format of a record: {why}")))),
                 None => (r.clone(), None),
             },
@@ -897,93 +898,7 @@ impl Session {
             // The companies are the session company and the rows of the Company table; a record in
             // another company reads and writes that company's rows (record/TestRecordChangeCompanyRows.al).
             RecordOp::ChangeCompany => self.change_company(rec, args),
-            RecordOp::SetAscending | RecordOp::GetAscending => {
-                let pos = arg_pos(args, 0)?;
-                let key = rec.borrow().key;
-                let Some(bit) = t.keys[key].iter().chain(&t.keys[0]).position(|&p| p == pos) else {
-                    let name = if method == RecordOp::GetAscending {
-                        "GetAscending"
-                    } else {
-                        "SetAscending"
-                    };
-                    // The field's name, not its caption (corpus:"LT SA Edges":
-                    // SetAscending_FieldOutsideTheKey_ErrorText, `Qty` for the field captioned 'LT Quantity').
-                    return Err(crate::transactions::al_error_code(
-                        &format!(
-                            "Cannot call {name} on field {} because it is not part of the current sorting.",
-                            t.fields[pos].name
-                        ),
-                        "DB:Ok",
-                    ));
-                };
-                // A primary key field that only follows the current key can be read but not set
-                // (corpus:"LT SA Edges"/SetAscending_PrimaryKeyFieldFollowingTheKey; record/keys-sorting/
-                // corpus:"LT AD SetAscending Ties"/Ties_AscendingFalseThenSetAscending, corpus:"LT AD SetAscending Ties"/Ties_ExplicitPrimaryKeyInKey). Asking it for the direction it already runs in after a per-field
-                // SetAscending(KeyField, false) is accepted and changes nothing (corpus:"LT AD SetAscending Ties"/Ties_AscendingFalseThenSetAscending#'grp_desc_id_asc' `grp_desc_id_asc`).
-                // The other requests for the direction it already has are not pinned.
-                if method == RecordOp::SetAscending && bit >= t.keys[key].len() {
-                    let wanted = match args.get(1) {
-                        Some(v) => ops::truthy(v)?,
-                        None => return unsupported("SetAscending without a direction"),
-                    };
-                    let (ascending, descending) = {
-                        let r = rec.borrow();
-                        (r.ascending, r.field_descending)
-                    };
-                    if ascending && descending != 0 && wanted {
-                        return Ok(Value::Null);
-                    }
-                    if !((ascending && descending == 0 && !wanted) || (!ascending && wanted)) {
-                        return unsupported(format!(
-                            "SetAscending({}, {wanted}) on a primary key field that follows the key: the outcome is not pinned",
-                            t.fields[pos].name
-                        ));
-                    }
-                    return Err(crate::transactions::al_error_code(
-                        &format!(
-                            "The specified sorting could not be set on field '{}' with the key consisting of '{}'.",
-                            t.fields[pos].name,
-                            t.keys[key]
-                                .iter()
-                                .map(|&p| t.fields[p].name.as_str())
-                                .collect::<Vec<_>>()
-                                .join(",")
-                        ),
-                        "InvalidSortingFields",
-                    ));
-                }
-                if bit >= 32 {
-                    return unsupported(format!("{method} on the {bit}th field of a sorting"));
-                }
-                if method == RecordOp::GetAscending {
-                    let r = rec.borrow();
-                    return Ok(Value::Boolean(r.ascending && r.field_descending & (1 << bit) == 0));
-                }
-                let ascending = match args.get(1) {
-                    Some(v) => ops::truthy(v)?,
-                    None => return unsupported("SetAscending without a direction"),
-                };
-                // The direction holds for this record until a page hands its view back and forth
-                // (corpus:"SPR Tests"/Action_SetAscending_ReadInTheSameTrigger_IsDescending
-                // against ..._ReadByALaterAction); `Ascending` keeps its own, view-borne flag.
-                let mut r = rec.borrow_mut();
-                if !r.ascending {
-                    // After Ascending(false) every field of the key reads as descending, and the one field changes
-                    // (corpus:"LT SA Edges"/SetAscending_AfterAscendingFalse, `then_grp_true_view`). The primary key
-                    // fields that follow the key run descending too, so rows with equal key values stay in descending
-                    // order (corpus:"LT P161 Sort Views"/P161_SetAscending_Single_AscendingMethodAndTies
-                    // `back.walk`).
-                    r.ascending = true;
-                    let fields = t.keys[key].len() + t.keys[0].iter().filter(|p| !t.keys[key].contains(p)).count();
-                    r.field_descending = if fields >= 32 { u32::MAX } else { (1u32 << fields) - 1 };
-                }
-                if ascending {
-                    r.field_descending &= !(1 << bit);
-                } else {
-                    r.field_descending |= 1 << bit;
-                }
-                Ok(Value::Null)
-            }
+            RecordOp::SetAscending | RecordOp::GetAscending => self.field_direction(method, rec, t, args),
             // The key's field names (corpus:"ALT Copy Onto Temporary Tests"/CopyOntoTemporary_CarriesFiltersKeyAndDirection_AndKeepsItsOwnRows `'No.'`,
             // corpus:"Test BC Metadata Contracts"/Record_GetPosition_SetPosition_CrossVariable contains the names).
             RecordOp::CurrentKey => {
@@ -1078,6 +993,7 @@ impl Session {
                     }
                     return unsupported("CopyFilter between fields of different types (not pinned)");
                 }
+                al_builtins::xport_view::filters_read(&rec.borrow(), Some(from), false);
                 // The filters of the source's current group go to the target's current group; a field the source
                 // does not filter in that group clears the target's (same file, :386-393).
                 let (to_group, copied): (i32, Vec<_>) = {
@@ -1105,6 +1021,7 @@ impl Session {
 
     /// The checks every record meta method makes first (`record_meta_op`, `record_ref_copy`).
     fn meta_op_checks(&mut self, method: RecordOp, rec: &Rec, t: &TableDef, args: &[Value]) -> Result<(), Signal> {
+        Self::note_view_read(method, rec, args);
         self.method_connection_check(rec, method)?;
         self.other_record_connection_check(method, args)?;
         self.crm_method_check(t, rec, method, args)
@@ -1168,6 +1085,7 @@ impl Session {
             target_temporary: d.temporary,
         };
         self.move_blobs(table, &mut d.fields, None, how, holder)?;
+        Session::blobs_of_other_record(&d, &src.borrow().fields);
         d.filters = s.filters;
         // The page's view mark comes over with Record.Copy (`R.Copy(PageRec)`, corpus PR 1622 ConsistentGuardedRunPageConst.al
         // :945-:1020), not with RecordRef.Copy; `s` is a clone, which never carries it (`PageViewMark`).
@@ -1608,6 +1526,7 @@ impl Session {
         }
         let mut r = rec.borrow_mut();
         for (pos, v) in values {
+            self.cut_temp_blobs_by_key(&mut r, pos, &v);
             crate::platform::assumed_value::al_write(&mut r.fields, pos, v);
         }
         Ok(())
@@ -1736,6 +1655,7 @@ impl Session {
             same_table,
         );
         for (dp, v) in updates {
+            self.cut_temp_blobs_by_key(&mut r, dp, &v);
             r.fields[dp] = v;
         }
         // Another record's fields went into the buffer, which keeps its row version (but below).
@@ -2460,31 +2380,18 @@ impl Session {
     /// and Date key field is pinned (RoundTrip_CodeCode, _EnumCode, _IntCodeCode, _DateCode); another type of a composite key is
     /// refused, a one-field key of another type reads as Evaluate reads it (corpus:"LT P128 Eval RecordId").
     ///
-    /// `reader`: Evaluate into a RecordId variable, by table name or number: a text `recordid_key_values` measures reads
-    /// as it says (`Session::measured_key_values`); every other text, and every other place, takes the path of any other place.
+    /// `into_variable`: Evaluate into a RecordId variable. There a text of a layout `recordid_key_values` lists reads as
+    /// `Session::measured_key_values` says; every other text, and every other place, reads by the rules above.
     pub(crate) fn evaluate_record_key(
         &mut self,
         t: &TableDef,
         k: &str,
         number: i64,
-        reader: KeyReader,
+        into_variable: bool,
     ) -> Result<Option<Vec<Value>>, Signal> {
-        if matches!(reader, KeyReader::VariableByName | KeyReader::VariableByNumber)
-            && self.measured_key_text(t, k, number)
-        {
-            return self.measured_key_values(t, k, number, reader);
+        if into_variable && self.measured_key_text(t, k, number) {
+            return self.measured_key_values(t, k, number);
         }
-        self.place_key_values(t, k, number)
-    }
-
-    /// The key values of the key text `k` as every place but a measured text of a RecordId variable (`evaluate_record_key`) reads
-    /// them (the rules of `evaluate_record_key`); `measured_key_values` compares its answer with this one.
-    pub(crate) fn place_key_values(
-        &mut self,
-        t: &TableDef,
-        k: &str,
-        number: i64,
-    ) -> Result<Option<Vec<Value>>, Signal> {
         let fields = &t.keys[0];
         let parts = match split_key_text(k) {
             KeyText::Parts(parts) => parts,
@@ -2613,11 +2520,13 @@ impl Session {
         self.option_key_part(t, p, members, v, false)
     }
 
-    /// `evaluate_option_key_part`; `measured`: the reader of `recordid_key_values` (corpus PR 1877), which reads an
-    /// OptionCaptionML in the session language and shows its captions (format-evaluate/EvaluateRecordIdValueForms.al:1717
-    /// RecordId_ValueForms_OptionCaptionML), and reads an empty value (`v` blank) as the member whose name is blank, or else
-    /// fails with the error that names `v` as written (`'' is not an option`, `' ' is not an option`; :628-766, :1717-1808;
-    /// RecordId_ValueForms_OptionBlank :1809).
+    /// `evaluate_option_key_part`; `measured`: the reader of `recordid_key_values`, which reads an
+    /// OptionCaptionML in the session language and shows its captions
+    /// (corpus:"ERK Value Forms"/RecordId_ValueForms_OptionCaptionML), and reads an empty value (`v` blank) as the
+    /// member whose name is blank, or else fails with the error that names `v` as written (`'' is not an option`, `' ' is not an option`;
+    /// corpus:"ERK Value Forms"/RecordId_ValueForms_Option_One,
+    /// corpus:"ERK Value Forms"/RecordId_ValueForms_OptionCaption,
+    /// corpus:"ERK Value Forms"/RecordId_ValueForms_OptionBlank).
     pub(crate) fn option_key_part(
         &mut self,
         t: &TableDef,

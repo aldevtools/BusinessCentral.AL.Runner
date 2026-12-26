@@ -30,19 +30,13 @@ pub(super) fn raise(language: i32, v: &Value, code: bool, place: i32) -> Signal 
 }
 
 /// The TypeConversion of a Variant holding `v` that a by-value Text or (`code`) Code parameter raises. The texts of 1031 and 1036
-/// are pinned (corpus:"LT AZ Error Texts"/VariantToText_Language1031_IntDec, `_BoolDate` and `_EnumOption`, the same three in 1036;
-/// every date and time into a Text in 1031: corpus:"LT P147 Date To Text"/P147_DateVariant_German).
+/// are pinned for an Integer, Decimal, Boolean, Date, Option and Enum (corpus:"LT AZ Error Texts"/VariantToText_Language1031_IntDec,
+/// `_BoolDate` and `_EnumOption`, the same three in 1036). Any other content goes through the entry.
 pub fn argument_conversion_error(language: i32, v: &Value, code: bool) -> Signal {
-    let either = ["integer", "decimal", "boolean", "date", "option"];
-    let german_text = ["biginteger", "time", "datetime"];
-    let is = |kinds: &[&str]| kinds.iter().any(|kind| v.is(kind));
-    let pinned = raises_into_text(v)
-        && !held(v)
-        && match language {
-            1031 => is(&either) || (!code && is(&german_text)),
-            1036 => is(&either),
-            _ => false,
-        };
+    let measured = ["integer", "decimal", "boolean", "date", "option"]
+        .iter()
+        .any(|kind| v.is(kind));
+    let pinned = matches!(language, 1031 | 1036) && measured && raises_into_text(v) && !held(v);
     if pinned {
         return super::option_field_variant::type_conversion(Some(text_conversion_text(language, code)));
     }
