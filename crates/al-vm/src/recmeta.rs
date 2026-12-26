@@ -14,7 +14,7 @@ use crate::Session;
 use crate::blob_transfer::BlobMove;
 use crate::option_captions::CaptionRead;
 use crate::permission_bulk_no_match::RecordCaller;
-use crate::recordid_key_values::{KeyReader, KeyText, split_key_text};
+use crate::recordid_key_values::{KeyText, split_key_text};
 use crate::records::same_dep_cell::{BulkRow, BulkServe};
 use crate::records::transfer_removed::{AppRel, Layout, MoveState, TransferApps, enum_facts, removed_pair_measured};
 use al_builtins::assumptions::{Assumption, assume};
@@ -2374,31 +2374,18 @@ impl Session {
     /// and Date key field is pinned (RoundTrip_CodeCode, _EnumCode, _IntCodeCode, _DateCode); another type of a composite key is
     /// refused, a one-field key of another type reads as Evaluate reads it (corpus:"LT P128 Eval RecordId").
     ///
-    /// `reader`: Evaluate into a RecordId variable, by table name or number: a text `recordid_key_values` measures reads
-    /// as it says (`Session::measured_key_values`); every other text, and every other place, takes the path of any other place.
+    /// `into_variable`: Evaluate into a RecordId variable. There a text of a layout `recordid_key_values` lists reads as
+    /// `Session::measured_key_values` says; every other text, and every other place, reads by the rules above.
     pub(crate) fn evaluate_record_key(
         &mut self,
         t: &TableDef,
         k: &str,
         number: i64,
-        reader: KeyReader,
+        into_variable: bool,
     ) -> Result<Option<Vec<Value>>, Signal> {
-        if matches!(reader, KeyReader::VariableByName | KeyReader::VariableByNumber)
-            && self.measured_key_text(t, k, number)
-        {
-            return self.measured_key_values(t, k, number, reader);
+        if into_variable && self.measured_key_text(t, k, number) {
+            return self.measured_key_values(t, k, number);
         }
-        self.place_key_values(t, k, number)
-    }
-
-    /// The key values of the key text `k` as every place but a measured text of a RecordId variable (`evaluate_record_key`) reads
-    /// them (the rules of `evaluate_record_key`); `measured_key_values` compares its answer with this one.
-    pub(crate) fn place_key_values(
-        &mut self,
-        t: &TableDef,
-        k: &str,
-        number: i64,
-    ) -> Result<Option<Vec<Value>>, Signal> {
         let fields = &t.keys[0];
         let parts = match split_key_text(k) {
             KeyText::Parts(parts) => parts,
@@ -2527,11 +2514,13 @@ impl Session {
         self.option_key_part(t, p, members, v, false)
     }
 
-    /// `evaluate_option_key_part`; `measured`: the reader of `recordid_key_values` (corpus PR 1877), which reads an
-    /// OptionCaptionML in the session language and shows its captions (format-evaluate/EvaluateRecordIdValueForms.al:1717
-    /// RecordId_ValueForms_OptionCaptionML), and reads an empty value (`v` blank) as the member whose name is blank, or else
-    /// fails with the error that names `v` as written (`'' is not an option`, `' ' is not an option`; :628-766, :1717-1808;
-    /// RecordId_ValueForms_OptionBlank :1809).
+    /// `evaluate_option_key_part`; `measured`: the reader of `recordid_key_values`, which reads an
+    /// OptionCaptionML in the session language and shows its captions
+    /// (corpus:"ERK Value Forms"/RecordId_ValueForms_OptionCaptionML), and reads an empty value (`v` blank) as the
+    /// member whose name is blank, or else fails with the error that names `v` as written (`'' is not an option`, `' ' is not an option`;
+    /// corpus:"ERK Value Forms"/RecordId_ValueForms_Option_One,
+    /// corpus:"ERK Value Forms"/RecordId_ValueForms_OptionCaption,
+    /// corpus:"ERK Value Forms"/RecordId_ValueForms_OptionBlank).
     pub(crate) fn option_key_part(
         &mut self,
         t: &TableDef,

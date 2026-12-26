@@ -53,8 +53,6 @@ enum-plain-name-outside-namespace
 errorinfo-internal-text
 evaluate-date-variable-time-dropped
 evaluate-guid-hex-groups
-evaluate-record-id-key-values
-evaluate-record-id-table-number
 evaluate-record-id-unknown-table-number
 evaluate-short-date-rejected-last-error
 ext-request-control-unshown-base-variable
