@@ -17,5 +17,5 @@ MRA Served::ElseIfPlain_X	PINNED corpus:"Test TableExt Field Relation"/PYD_Modif
 MRA Served::ElseIfPlain_Y	PINNED corpus:"Test TableExt Field Relation"/PYD_ModifyTableRelation_BaseConditional_ExtUnconditional_XY
 MRA Served::ElseIfPlain_Z	PINNED corpus:"Test TableExt Field Relation"/PYD_ModifyTableRelation_BaseConditional_ExtUnconditional_Z
 MRA Served::CondPlain_Blank	PINNED corpus:"LT SC Enum Const Relation"/Validate_NoBranchApplies
-MRA RenameEarlierAssigned::RenameEarlierAssigned	REFUSED Rename of MRA A: MRA Rename.Ref relates to it through a TableRelation shape, and a row holds the old key value
-MRA RenameNoOwn::RenameNoOwn	REFUSED Rename of MRA A: MRA Rename NoOwn.Ref relates to it through a TableRelation shape, and a row holds the old key value
+MRA RenameEarlierAssigned::RenameEarlierAssigned	REFUSED Rename of MRA A: MRA Rename.Ref relates to it through a TableRelation shape
+MRA RenameNoOwn::RenameNoOwn	REFUSED Rename of MRA A: MRA Rename NoOwn.Ref relates to it through a TableRelation shape
