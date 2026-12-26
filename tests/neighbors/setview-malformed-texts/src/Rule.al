@@ -1439,3 +1439,48 @@ codeunit 50278 "SVM Swedish_StartOfName"
         H.CheckNames('WHERE(Customer N=FILTER(1))', 'VERSION(1) SORTING(CustomerGroup) WHERE(Customer No.=FILTER(1)) | Customer No.: 1 | 12');
     end;
 }
+
+codeunit 50279 "SVM Swedish_StartOfCaption"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Test()
+    var
+        H: Codeunit "SVM Rule Helper";
+    begin
+        H.Start(1053);
+        H.CheckNames('WHERE(Customer Re=FILTER(1))', 'VERSION(1) SORTING(CustomerGroup) WHERE(Customer Ref=FILTER(1)) | Customer Ref: 1 | 13');
+    end;
+}
+
+codeunit 50280 "SVM Refused_EqualsAlone"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Test()
+    var
+        H: Codeunit "SVM Rule Helper";
+    begin
+        H.Start(0);
+        H.CheckKinds('WHERE(Code=FILTER(=))', 'InvalidFilterExpression: A value is expected after the ''=''. | VERSION(1) SORTING(Code) WHERE(Customer No.=FILTER(C2)) | Customer No.: C2 | 1B');
+    end;
+}
+
+codeunit 50281 "SVM Refused_SortingFlowFilter"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Test()
+    var
+        H: Codeunit "SVM Rule Helper";
+    begin
+        H.Start(0);
+        H.CheckKinds('SORTING(Row Filter)', 'DB:Ok: Sorting cannot be done based on the Row Filter field(s) in the SVM Kinds Row table. | VERSION(1) SORTING(Code) WHERE(Customer No.=FILTER(C2)) | Customer No.: C2 | 1B');
+    end;
+}

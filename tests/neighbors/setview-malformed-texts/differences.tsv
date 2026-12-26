@@ -120,3 +120,6 @@ SVM TwoDirections::Test	ASSUMED set-view-malformed-spelling
 SVM OptionQuoted::Test	REFUSED SetView
 SVM IntegerQuoted::Test	REFUSED SetView
 SVM Swedish_StartOfName::Test	REFUSED SetView
+SVM Swedish_StartOfCaption::Test	REFUSED SetView
+SVM Refused_EqualsAlone::Test	REFUSED SetView
+SVM Refused_SortingFlowFilter::Test	REFUSED SetView

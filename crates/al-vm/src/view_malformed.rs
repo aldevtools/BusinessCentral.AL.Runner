@@ -29,6 +29,7 @@ use al_builtins::filter::{FieldFilter, FilterExpr};
 use al_builtins::native::{AlError, Signal, unpinned_text_error, unsupported};
 use al_builtins::value::{RecordState, RtType};
 use al_data::TableDef;
+use al_ir::FieldClass;
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -96,7 +97,7 @@ enum Named {
     /// The column `timestamp`, which the runner does not model.
     Timestamp,
     /// No name or number of a field, where the captions are not known: a translation file the runner cannot read, or the start
-    /// of a field's name in a session language no cell has.
+    /// of a field's name or caption in a session language no cell has.
     Unread,
     /// Another name in a session language no cell has: what the reader finds, a caption or nothing.
     AsTheReader(Option<usize>),
@@ -280,9 +281,14 @@ impl Session {
             fields.clone().find(|&p| t.fields[p].id == id)
         } else if !self.captions_are_measured() {
             let starts = |text: &str| text.to_lowercase().starts_with(&name);
-            let start_of_a_name = starts(TIMESTAMP) || t.fields.iter().any(|f| starts(name_in_a_view(f)));
+            let (start_of_a_field, _) = with_marks_apart(|| {
+                starts(TIMESTAMP)
+                    || fields
+                        .clone()
+                        .any(|p| starts(name_in_a_view(&t.fields[p])) || starts(&self.field_caption(t, p)))
+            });
             return match reader {
-                None if start_of_a_name => Named::Unread,
+                None if start_of_a_field => Named::Unread,
                 reader => Named::AsTheReader(reader),
             };
         } else {
@@ -518,10 +524,14 @@ impl<'a> Walk<'a> {
                 Named::Timestamp | Named::Unread | Named::AsTheReader(_) => {}
             }
         }
-        if self.temporary && fields.iter().any(|&p| !self.t.fields[p].stored) {
+        let unsortable = |p: usize| match self.session.engine.field_facts[self.t.object as usize][p].class {
+            FieldClass::FlowFilter => true,
+            _ => self.temporary && !self.t.fields[p].stored,
+        };
+        if fields.iter().any(|&p| unsortable(p)) {
             // BC raises, the reader sorts.
-            let why = "SetView with a SORTING of a FlowField on a temporary record";
-            kept.doubtful.get_or_insert(why.to_string());
+            let why = "SetView with a SORTING of a FlowFilter, or of a FlowField on a temporary record";
+            kept.unknown.get_or_insert(why.to_string());
         }
         let fields: Vec<String> = fields
             .iter()
@@ -726,7 +736,7 @@ impl<'a> Walk<'a> {
         let mut cond = c.cond.to_string();
         if c.is_filter && c.value.trim() == "=" && !matches!(ty, RtType::Text(_)) {
             // BC raises, the reader takes the blank value.
-            kept.doubtful.get_or_insert(format!("SetView with `{}`", c.cond));
+            kept.unknown.get_or_insert(format!("SetView with `{}`", c.cond));
         }
         if !c.is_filter && reads_as_a_filter(c.value) {
             let why = format!(
