@@ -548,6 +548,7 @@ impl Session {
         if !self.split_lines_at_new(st)? {
             return Ok(());
         }
+        self.split_line_started_on(st)?;
         st.borrow_mut().placeholder_line = false;
         // A list line started below a stored row: remember the row (see `PageState::after_new`).
         let anchor = (keep_focus && st.borrow().cursor == Cursor::Row && !st.borrow().draft)
@@ -1157,8 +1158,9 @@ impl Session {
         // PartLineBeforeHostKey.al:612 `LP.OnInsertRecord:D2/20000 | L.OnInsert:D2/20000`, :551, :945; pages/
         // corpus:"LT BG Part Line All Versions"/BG_PartLine_EnteredBeforeHostKey_ThenKeyTyped_AllVersions).
         self.auto_split_key(st)?;
+        let below_xrec = self.split_insert_xrec(st)?;
         let go = self.split_insert_trigger(st, |s| {
-            s.page_trigger_answer(st, "oninsertrecord", vec![Value::Boolean(true)])
+            s.page_trigger_answer(st, "oninsertrecord", vec![Value::Boolean(below_xrec)])
         })?;
         // A page extension's false answer: the row is not stored, and the page goes on as if it were: the next edit runs
         // OnModifyRecord and its save fails with DB:RecordNotFound (corpus:"LT UE Trigger Tests"

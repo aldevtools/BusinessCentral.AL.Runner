@@ -62,6 +62,8 @@ pub struct SplitLines {
     unstored: Vec<(RowKey, Vec<Value>)>,
     /// The first line is the blank one of an empty list, and the page's OnInsertRecord ran for the line below it (changes.rs).
     blank_first: bool,
+    /// The row `New()` started the current line on, as the client held it then, and whether the line is below it (changes.rs).
+    started_on: Option<(Vec<Value>, bool)>,
     /// Whether changes are noted in `waiting` (changes.rs).
     notes: changes::Notes,
     /// The page saved the line it leaves while changes waited (`Session::split_saved_line`).

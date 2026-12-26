@@ -276,6 +276,7 @@ impl Session {
                     // A blank line that is walked to has no value yet.
                     first_value: false,
                     number: None,
+                    started_on: None,
                     ..lines
                 };
                 landed?;

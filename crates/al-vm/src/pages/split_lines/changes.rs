@@ -195,6 +195,63 @@ impl Session {
             && self.declares(st, "oninsertrecord")
     }
 
+    /// `New()` started the current line of page `st`, whose Rec is still what it was: the row the line starts on is held for the
+    /// xRec of OnInsertRecord (`split_insert_xrec`).
+    pub(in crate::pages) fn split_line_started_on(&mut self, st: &St) -> Result<(), Signal> {
+        let on = match self.split_page_registered(st) && self.declares(st, "oninsertrecord") {
+            true if Self::on_listed_row(st) => Some((self.page_rec(st).borrow().fields.to_vec(), true)),
+            true => self.split_row_beside(st)?,
+            false => None,
+        };
+        st.borrow_mut().split.started_on = on;
+        Ok(())
+    }
+
+    /// The listed row above the current line, or below a line that has none above it, as the client holds it, and whether the
+    /// line is below it. `None`: the list has no row.
+    fn split_row_beside(&mut self, st: &St) -> Result<Option<(Vec<Value>, bool)>, Signal> {
+        let (key, below, shown) = {
+            let split = &st.borrow().split;
+            let (above, rest) = split.rows.split_at(split.cur.min(split.rows.len()));
+            let above = above.iter().rev().flatten().next();
+            let Some(key) = above.or(rest.iter().flatten().next()).cloned() else {
+                return Ok(None);
+            };
+            let shown = split.shown_row(&key);
+            (key, above.is_some(), shown)
+        };
+        let row = match shown {
+            Some(row) => Some(row),
+            None => self.split_stored_row(&self.page_rec(st), &key)?,
+        };
+        Ok(row.map(|row| (row, below)))
+    }
+
+    /// The xRec of the OnInsertRecord that saves the current line of page `st`: the row `New()` was run on, with its values as the
+    /// client held them then; whatever saves the line and whatever code did to the row since. The answer is BelowxRec: No on the
+    /// blank line above the first row, where xRec is the row below. The line of an empty list keeps the xRec of
+    /// `insert_draft_row`. BC 28.5, 136 cells and the 579 trigger entries of corpus pull request 2824.
+    pub(in crate::pages) fn split_insert_xrec(&mut self, st: &St) -> Result<bool, Signal> {
+        if !self.split_insert_measured(st) {
+            return Ok(true);
+        }
+        let started_on = st.borrow().split.started_on.clone();
+        let Some((row, below)) = (match started_on {
+            Some(on) => Some(on),
+            None => self.split_row_beside(st)?,
+        }) else {
+            return Ok(true);
+        };
+        let assumed = Self::differing_fields(&row, &self.page_xrec_fields(st));
+        if !assumed.is_empty() {
+            self.row_into_xrec(st, row, assumed, Assumption::AutoSplitKeyListedLines);
+        }
+        if !below {
+            assume(Assumption::AutoSplitKeyListedLines);
+        }
+        Ok(below)
+    }
+
     /// Runs `trigger`, the OnInsertRecord of page `st`, in its own save. The rows it stores wait like those of any code, and the
     /// saved line stays at its place with the key the trigger left, also when the answer was false and no row has that key: the
     /// client shows it all the same (corpus pull request 2824).
