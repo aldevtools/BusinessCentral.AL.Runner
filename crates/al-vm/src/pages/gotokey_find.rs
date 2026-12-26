@@ -250,6 +250,7 @@ impl Session {
         if Self::same_key(&cur, want) && !on_first {
             return Ok(None);
         }
+        let walk = self.stepped_walk_reads_parts(st, &cur, want)?;
         let origin_fields = rec.borrow().fields.clone();
         let mut found = false;
         let mut at = true;
@@ -260,6 +261,9 @@ impl Session {
                 let r = self.arrive(st);
                 self.torn_down_on_error(st, r)?;
                 found = Self::same_key(&self.row_key(&rec)?, want);
+                if !found {
+                    self.sync_parts_passed(st, walk)?;
+                }
             }
         }
         while at && !found {
@@ -271,7 +275,7 @@ impl Session {
             self.torn_down_on_error(st, r)?;
             found = Self::same_key(&self.row_key(&rec)?, want);
             if !found {
-                self.sync_parts_stepped(st)?;
+                self.sync_parts_passed(st, walk)?;
             }
         }
         if !found {

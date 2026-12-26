@@ -1,0 +1,59 @@
+# key	entry
+HXG Tests::All_Edit_EqOne_Boolean_NoFilter	ASSUMED filter-stay-parts,testfilter-eq-text-extended-worksheet
+HXG Tests::All_Edit_EqOrder_AfterNotQuote_FilterNotQuote	ASSUMED filter-stay-parts,testfilter-enum-text-atoms,testfilter-eq-text-extended-worksheet
+HXG Tests::All_Edit_EqOrder_Enum_NoFilter	ASSUMED filter-stay-parts,testfilter-enum-text-atoms,testfilter-eq-text-extended-worksheet
+HXG Tests::All_Edit_EqZero_Boolean_NoFilter	ASSUMED filter-stay-parts,testfilter-eq-text-extended-worksheet
+HXG Tests::All_Edit_EqZero_EqOrder_NotOrder_FilterNotOrder	ASSUMED filter-stay-parts,testfilter-enum-text-atoms,testfilter-eq-text-extended-worksheet
+HXG Tests::All_Edit_NotOrder_Enum_FilterNotOrder	ASSUMED filter-stay-parts
+HXG Tests::All_View_EqOne_Boolean_NoFilter	ASSUMED filter-stay-parts
+HXG Tests::All_View_EqOrder_Enum_NoFilter	ASSUMED filter-stay-parts,testfilter-enum-text-atoms,testfilter-eq-text-extended-worksheet
+HXG Tests::PartOpen_Edit_EqOne_Boolean_NoFilter	ASSUMED filter-stay-parts,testfilter-eq-text-extended-worksheet
+HXG Tests::PartOpen_Edit_EqOrder_AfterNotQuote_FilterNotQuote	ASSUMED filter-stay-parts,testfilter-enum-text-atoms,testfilter-eq-text-extended-worksheet
+HXG Tests::PartOpen_Edit_EqOrder_Enum_NoFilter	ASSUMED filter-stay-parts,testfilter-enum-text-atoms,testfilter-eq-text-extended-worksheet
+HXG Tests::PartOpen_Edit_EqZero_Boolean_NoFilter	ASSUMED filter-stay-parts,testfilter-eq-text-extended-worksheet
+HXG Tests::PartOpen_Edit_EqZero_EqOrder_NotOrder_FilterNotOrder	ASSUMED filter-stay-parts,testfilter-enum-text-atoms,testfilter-eq-text-extended-worksheet
+HXG Tests::PartOpen_Edit_NotOrder_Enum_FilterNotOrder	ASSUMED filter-stay-parts
+HXG Tests::SubEvent_Edit_EqOne_Boolean_NoFilter	ASSUMED testfilter-eq-text-extended-worksheet
+HXG Tests::SubEvent_Edit_EqOrder_AfterNotQuote_FilterNotQuote	ASSUMED testfilter-enum-text-atoms,testfilter-eq-text-extended-worksheet
+HXG Tests::SubEvent_Edit_EqOrder_Enum_NoFilter	ASSUMED testfilter-enum-text-atoms,testfilter-eq-text-extended-worksheet
+HXG Tests::SubEvent_Edit_EqZero_Boolean_NoFilter	ASSUMED testfilter-eq-text-extended-worksheet
+HXG Tests::SubEvent_Edit_EqZero_EqOrder_NotOrder_FilterNotOrder	ASSUMED testfilter-enum-text-atoms,testfilter-eq-text-extended-worksheet
+HXG Tests::VisExt_Edit_EqOne_Boolean_NoFilter	ASSUMED testfilter-eq-text-extended-worksheet
+HXG Tests::VisExt_Edit_EqZero_Boolean_NoFilter	ASSUMED testfilter-eq-text-extended-worksheet
+HXG Tests::VisExt_Edit_EqZero_EqOrder_NotOrder_FilterNotOrder	ASSUMED testfilter-enum-text-atoms,testfilter-eq-text-extended-worksheet
+HXN Refused Tests::PartRow_EqZero	REFUSED TestPage.Filter.SetFilter: the text '=0' on a Worksheet page over a temporary table
+HXN Refused Tests::PartSub_EqZero	REFUSED TestPage.Filter.SetFilter: the text '=0' on a Worksheet page over a temporary table
+HXN Tests::PartQuiet_EqZero_EqOrder	ASSUMED filter-stay-parts,testfilter-enum-text-atoms,testfilter-eq-text-extended-worksheet
+HXN Tests::SenderParam_EqZero	ASSUMED testfilter-eq-text-extended-worksheet
+HXN Tests::Sender_EqZero	ASSUMED testfilter-eq-text-extended-worksheet
+HXR Tests::ActExt_EqOrder	ASSUMED testfilter-enum-text-atoms,testfilter-eq-text-extended-worksheet
+HXR Tests::ActExt_EqZero	ASSUMED testfilter-eq-text-extended-worksheet
+HXR Tests::CurrExt_NotOrder_HistFalse	ASSUMED filter-stay-parts the row stays and no part reads; main gives the same values without the id
+HXR Tests::CurrOwn_NotOrder_HistFalse	ASSUMED filter-stay-parts the row stays and no part reads; main gives the same values without the id
+HXR Tests::CurrSub_NotOrder_HistFalse	ASSUMED filter-stay-parts the row stays and no part reads; main gives the same values without the id
+HXR Tests::EvProc_EqOrder	ASSUMED testfilter-enum-text-atoms,testfilter-eq-text-extended-worksheet
+HXR Tests::EvProc_EqZero	ASSUMED testfilter-eq-text-extended-worksheet
+HXR Tests::EvValidate_EqOrder	ASSUMED testfilter-enum-text-atoms,testfilter-eq-text-extended-worksheet
+HXR Tests::EvValidate_EqZero	ASSUMED testfilter-eq-text-extended-worksheet
+HXR Tests::OpenExt_EqOrder	ASSUMED testfilter-enum-text-atoms,testfilter-eq-text-extended-worksheet
+HXR Tests::OpenExt_EqZero	ASSUMED testfilter-eq-text-extended-worksheet
+HXR Tests::RowExt_NotOrder_HistFalse	ASSUMED filter-stay-parts the row stays and no part reads; main gives the same values without the id
+HXR Tests::RowNone_NotOrder_HistFalse	ASSUMED filter-stay-parts the row stays and no part reads; main gives the same values without the id
+HXR Tests::RowOwn_NotOrder_HistFalse	ASSUMED filter-stay-parts the row stays and no part reads; main gives the same values without the id
+HXR Tests::ValModify_EqOrder	ASSUMED testfilter-enum-text-atoms,testfilter-eq-text-extended-worksheet
+HXR Tests::ValModify_EqZero	ASSUMED testfilter-eq-text-extended-worksheet
+HXR2 Tests::PartLacksAStoredRow_Fill	ASSUMED filter-stay-parts the open over the empty table serves a read and names the id; the fill keeps the one read of main
+HXR2 Tests::GoToKeyToTheFirstRowShown	ASSUMED filter-stay-parts the open over the empty table and the fill name the id; the GoToKey reads what main reads
+HXR3 Tests::ConstMiss_EqStay	ASSUMED filter-stay-parts,testfilter-eq-text-extended-worksheet the row stays and no part reads, also without a part row (corpus PR 2919 ConstMiss_Stay*Row1, PlainIns_First, PlainIns_Normal)
+HXR3 Tests::ConstMiss_First	ASSUMED filter-stay-parts the row stays and no part reads, also without a part row (corpus PR 2919 ConstMiss_Stay*Row1, PlainIns_First, PlainIns_Normal)
+HXR3 Tests::ConstMiss_GoToKey	ASSUMED filter-stay-parts a part that shows no row reads at each row walked (corpus PR 2919 ConstMiss_Go3, PlainIns_Read)
+HXR3 Tests::LacksFirst_EqStay	ASSUMED filter-stay-parts,testfilter-eq-text-extended-worksheet the row stays and no part reads, also without a part row (corpus PR 2919 ConstMiss_Stay*Row1, PlainIns_First, PlainIns_Normal)
+HXR3 Tests::LacksFirst_First	ASSUMED filter-stay-parts the row stays and no part reads, also without a part row (corpus PR 2919 ConstMiss_Stay*Row1, PlainIns_First, PlainIns_Normal)
+HXR3 Tests::LacksFirst_GoToKey	ASSUMED filter-stay-parts a part that shows no row reads at each row walked (corpus PR 2919 ConstMiss_Go3, PlainIns_Read)
+HXR3 Tests::LacksFirst_GoToKeyBackToTheLackingRow	ASSUMED filter-stay-parts a part that shows no row reads at each row walked (corpus PR 2919 ConstMiss_Go3, PlainIns_Read)
+HXR3 Tests::LacksMiddle_EqStay	ASSUMED filter-stay-parts,testfilter-eq-text-extended-worksheet the row stays and no part reads, also without a part row (corpus PR 2919 ConstMiss_Stay*Row1, PlainIns_First, PlainIns_Normal)
+HXR3 Tests::LacksMiddle_First	ASSUMED filter-stay-parts the row stays and no part reads, also without a part row (corpus PR 2919 ConstMiss_Stay*Row1, PlainIns_First, PlainIns_Normal)
+HXR3 Tests::LacksMiddle_GoToKey	ASSUMED filter-stay-parts a part that shows no row reads at each row walked (corpus PR 2919 ConstMiss_Go3, PlainIns_Read)
+HXR3 Tests::LacksMiddle_GoToKeyToTheLackingRow	ASSUMED filter-stay-parts a part that shows no row reads at each row walked (corpus PR 2919 ConstMiss_Go3, PlainIns_Read)
+HXR3 Tests::LacksMiddle_ListPart_GoToKey	ASSUMED filter-stay-parts not measured: the GoToKey reads what main reads; the open and the fill name the id
+HXR3 Tests::LacksMiddle_StayOnTheLackingRow	ASSUMED filter-stay-parts the row stays and no part reads, also without a part row (corpus PR 2919 ConstMiss_Stay*Row1, PlainIns_First, PlainIns_Normal)
