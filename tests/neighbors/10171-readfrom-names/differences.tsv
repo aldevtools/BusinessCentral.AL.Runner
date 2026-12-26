@@ -1,0 +1,17 @@
+# key	entry
+XRN Served::Element_Statement	PINNED corpus:"LT Xml ReadFrom Errors"/Text_Names
+XRN Served::Element_Used	PINNED corpus:"Xml Invalid Chars Read"/ReadFrom_RawChar1_OtherPlaces
+XRN Served::Element_BetweenLetters	PINNED corpus:"Xml Invalid Chars Read"/ReadFrom_RawChar1_OtherPlaces
+XRN Served::Element_UFFFE	PINNED corpus:"LT Xml ReadFrom Errors"/Text_Names
+XRN Served::Element_Options	PINNED corpus:"LT Xml ReadFrom Errors"/Text_Names
+XRN Served::Element_Stream	PINNED corpus:"LT Xml ReadFrom Errors"/Text_Names
+XRN Served::Element_StreamOptions	PINNED corpus:"LT Xml ReadFrom Errors"/Text_Names
+XRN Served::Element_Stream_Used	PINNED corpus:"Xml Invalid Chars Read"/ReadFrom_RawChar1_OtherPlaces
+XRN Served::Element_Inner_SecondLine	PINNED corpus:"LT Xml ReadFrom Errors"/Text_Names
+XRN Served::Element_BeforeAttribute	PINNED corpus:"LT Xml ReadFrom Errors"/Text_Names
+XRN Served::Attribute_Statement	PINNED corpus:"LT Xml ReadFrom Errors"/Text_Names
+XRN Served::Attribute_Used	PINNED corpus:"LT Xml ReadFrom Errors"/Text_Names
+XRN Served::Attribute_Options	PINNED corpus:"LT Xml ReadFrom Errors"/Text_Names
+XRN Served::Attribute_Stream	PINNED corpus:"LT Xml ReadFrom Errors"/Text_Names
+XRN Served::Attribute_StreamOptions	PINNED corpus:"LT Xml ReadFrom Errors"/Text_Names
+XRN Served::Attribute_Second	PINNED corpus:"LT Xml ReadFrom Errors"/Text_Names

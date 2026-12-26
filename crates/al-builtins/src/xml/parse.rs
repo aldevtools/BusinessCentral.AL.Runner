@@ -130,6 +130,35 @@ impl<'a> Parser<'a> {
             _ => Ok(()),
         }
     }
+    /// The character `ReadFrom` meets right after the element name `name` in a start tag, when XML does not allow it: it cannot be
+    /// part of a name, whatever follows it (corpus:"LT Xml ReadFrom Errors"/Text_Names `element name`, `element name 65534`;
+    /// corpus:"Xml Invalid Chars Read"/ReadFrom_RawChar1_OtherPlaces `name_stmt`, `name_used`). Only U+0001 and U+FFFE after a name
+    /// without a prefix are measured; every other character keeps the answer of any other text that is not XML.
+    fn char_after_element_name(&self, name: &str) -> PResult<()> {
+        match self.peek() {
+            Some(c @ ('\u{1}' | '\u{FFFE}')) if self.raw_chars && !name.contains(':') => self.failure(
+                &format!(
+                    "The '{c}' character, hexadecimal value 0x{:02X}, cannot be included in a name.",
+                    u32::from(c)
+                ),
+                self.i,
+                true,
+            ),
+            _ => Ok(()),
+        }
+    }
+    /// The same right after an attribute name, where .NET misses the `=` (corpus:"LT Xml ReadFrom Errors"/Text_Names
+    /// `attribute name`). Only U+0001 after a name without a prefix that declares no namespace is measured.
+    fn char_after_attribute_name(&self, name: &str) -> PResult<()> {
+        match self.peek() {
+            Some(c @ '\u{1}') if self.raw_chars && !name.contains(':') && name != "xmlns" => self.failure(
+                &format!("'{c}' is an unexpected token. The expected token is '='."),
+                self.i,
+                true,
+            ),
+            _ => Ok(()),
+        }
+    }
     fn starts(&self, p: &str) -> bool {
         self.rest().starts_with(p)
     }
@@ -414,6 +443,7 @@ impl<'a> Parser<'a> {
         self.expect("<")?;
         let name_at = self.i;
         let qn = self.name()?;
+        self.char_after_element_name(&qn)?;
         self.open.push(qn.clone());
         let mut raw_attrs: Vec<(String, String, usize)> = Vec::new();
         let self_closed = loop {
@@ -436,6 +466,7 @@ impl<'a> Parser<'a> {
             }
             let an_at = self.i;
             let an = self.name()?;
+            self.char_after_attribute_name(&an)?;
             self.skip_ws();
             self.expect("=")?;
             self.skip_ws();
