@@ -22,6 +22,8 @@ pub(crate) struct SessionLanguage {
     /// The language a page background task's child session started with; `None` in the test session, which started with the
     /// host's.
     started_with: Option<i32>,
+    /// `GlobalLanguage(n)` replaced this language while it was also the language of the running report.
+    replaced_in_report: Option<i32>,
 }
 
 /// The test session's part of [`SessionLanguage`] while a page background task's worker runs.
@@ -38,6 +40,7 @@ impl SessionLanguage {
             language: 0,
             set_by: Vec::new(),
             started_with: None,
+            replaced_in_report: None,
         }
     }
 
@@ -57,7 +60,32 @@ impl SessionLanguage {
     }
 }
 
+/// What a report's run puts back at its end ([`Session::end_report_language`]).
+pub(crate) struct OuterReportLanguage {
+    /// The language `CurrReport.Language` set in the report that runs around it.
+    report: Option<i32>,
+    session: i32,
+    replaced_in_report: Option<i32>,
+}
+
 impl Session {
+    /// A report starts: `CurrReport.Language` is not set in it yet.
+    pub(crate) fn begin_report_language(&mut self) -> OuterReportLanguage {
+        OuterReportLanguage {
+            report: self.report.curr_report_language.take(),
+            session: self.global_language(),
+            replaced_in_report: self.global_language.replaced_in_report.take(),
+        }
+    }
+
+    /// The report has ended. `run_language` is already that of the report around it.
+    pub(crate) fn end_report_language(&mut self, outer: OuterReportLanguage) {
+        self.report.curr_report_language = outer.report;
+        let around = outer.report.or(self.report.run_language);
+        let replaced = around == Some(outer.session) && self.global_language() != outer.session;
+        self.global_language.replaced_in_report = replaced.then_some(outer.session).or(outer.replaced_in_report);
+    }
+
     /// A page background task's worker starts (`SessionLanguage::enter_worker`).
     pub(crate) fn language_enter_worker(&mut self) -> ParkedLanguage {
         self.global_language.enter_worker()
@@ -89,6 +117,9 @@ impl Session {
 
     /// `GlobalLanguage(language)` in the running call.
     pub(crate) fn set_language_in_call(&mut self, language: i32) {
+        let before = self.global_language();
+        let in_report = self.report.curr_report_language.or(self.report.run_language) == Some(before);
+        self.global_language.replaced_in_report = in_report.then_some(before);
         self.set_language(language);
         let running = |serial: u64| self.call_stack.iter().any(|f| f.serial == serial);
         self.global_language.set_by.retain(|(serial, _)| running(*serial));
@@ -119,13 +150,17 @@ impl Session {
         }
     }
 
-    /// The language of the text of a refused mocked HTTP status (another text needs its own probe): what `GlobalLanguage(n)` set in the running call or in one it runs under. A
+    /// The language of the text of a refused mocked HTTP status and of the captions of system fields in a query (another text
+    /// needs its own probe): what `GlobalLanguage(n)` set in the running call or in one it runs under. A
     /// call that has returned or failed does not count, although `GlobalLanguage` keeps its value, and neither does an earlier
     /// test (assumption `http-mocked-status-refused`,
     /// corpus-pr2818:"LT HtT Test Messages"/TestResponse_SetStatus_RefusedCodes_LanguageSetInACalledProcedure,
     /// corpus-pr2818:"LT HtT Test Messages"/TestResponse_SetStatus_RefusedCodes_LanguageSetByASubscriberOrTrigger,
     /// corpus-pr2818:"LT AY Http Handler"/Handler_SetRefusedStatus_LanguageOfCallerAndHandler,
-    /// corpus-pr2818:"LT HtT Test Messages"/TestResponse_SetStatus_RefusedCodes_LanguageSetByTheTestBefore).
+    /// corpus-pr2818:"LT HtT Test Messages"/TestResponse_SetStatus_RefusedCodes_LanguageSetByTheTestBefore;
+    /// for the captions `query-flowfield-column-name`,
+    /// corpus-pr2809:"LT QOJ Outer Flow Below Join"/GetFilters_SystemFieldCaptions_LanguageSetInACalledProcedure,
+    /// corpus-pr2809:"LT QOJ Outer Flow Below Join"/GetFilters_SystemFieldCaptions_LanguageSetBeforeAnError).
     /// `None` in a session StartSession started: what it starts with is not measured.
     pub(crate) fn platform_text_language(&self) -> Option<i32> {
         if self.background_session {
@@ -138,5 +173,27 @@ impl Session {
             self.global_language.started_with.unwrap_or_else(host)
         };
         Some(set.map_or_else(started_with, |(_, language)| *language))
+    }
+
+    /// The languages in which a caption of the app is searched, first one first: the running report's, then the session's.
+    /// `Err` where the report variable sets the language (`SaveAs`), and where `GlobalLanguage(n)` replaced the language that the
+    /// report had too.
+    pub(crate) fn caption_languages(&self) -> Result<[i32; 2], String> {
+        let session = self.global_language();
+        let report = match (self.report.curr_report_language, self.report.run_language) {
+            (Some(set), _) => set,
+            (None, Some(variable)) if variable != session => {
+                return Err(format!(
+                    "a report variable in language {variable} under GlobalLanguage {session} (not pinned)"
+                ));
+            }
+            (None, _) => session,
+        };
+        if report != session && self.global_language.replaced_in_report == Some(report) {
+            return Err(format!(
+                "GlobalLanguage {session} set in a report in the same language {report} (not pinned)"
+            ));
+        }
+        Ok([report, session])
     }
 }

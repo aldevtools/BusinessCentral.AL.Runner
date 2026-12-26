@@ -466,7 +466,7 @@ impl Session {
                 let q = qs.borrow();
                 let mut parts = Vec::new();
                 for (c, e) in self.get_filters_list(def, &q)? {
-                    let caption = self.filter_caption(def, c)?;
+                    let caption = self.column_caption(def, c)?;
                     parts.push(format!("{caption}: {}", self.filter_text(&e)?));
                 }
                 Ok(Value::Text(parts.join(", ").into()))
@@ -884,71 +884,6 @@ impl Session {
                     ..Default::default()
                 })))
             }
-        }
-    }
-
-    /// `ColumnCaption`: the `Caption` property, else the caption of the source field.
-    fn column_caption(&self, def: &ir::Query, col: usize) -> Result<String, Signal> {
-        let c = &def.columns[col];
-        // GetFilters names a filter on such a FlowField by another field's caption (`Name`, `Line No.` and `timestamp` for the
-        // Lookup, Count and Exist FlowFields of corpus:"LT QOJ Outer Flow Below Join"/InnerThenLeftOuter_FilterElements_NameFilters, corpus:"LT QOJ Outer Flow Below Join"/InnerThenLeftOuter_FilterElements_CountAndExistFilters, corpus:"LT QOJ Outer Flow Below Join"/InnerThenLeftOuter_Columns_NameFilters, corpus:"LT QOJ Outer Flow Below Join"/InnerThenLeftOuter_Columns_CountAndExistFilters); which field is
-        // not known, so the caption is refused, with or without a Caption property.
-        if c.flow_below_join {
-            return unsupported(format!(
-                "the caption of query column {} over a FlowField of a dataitem below the top dataitem's child (BC prints \
-                 another field's caption; not pinned)",
-                c.name
-            ));
-        }
-        if let Some(caption) = &c.caption {
-            return Ok(caption.clone());
-        }
-        // A totals column (Sum, Count, Average, Min, Max) without a Caption is captioned by its name
-        // (corpus:"LT CF Query Leads"/TotalsColumns_NameAndCaption, corpus:"LT CF Query Leads"/CountColumn_RuntimeType; corpus:"LT Y78 Query Agg Outer"/Y78_Left_RuntimeFilterOnAggregates_A).
-        if c.method.is_some() {
-            return Ok(c.name.clone());
-        }
-        let Some(field) = c.field else {
-            return unsupported("the caption of a Count column without a Caption property (not pinned)");
-        };
-        self.source_field_caption(c, def.items[c.item].table, field)
-    }
-
-    /// The caption a column takes from field `field` of table `table`.
-    fn source_field_caption(&self, c: &ir::QueryColumn, table: usize, field: usize) -> Result<String, Signal> {
-        let t = self.engine.tables[table].clone().expect("table");
-        match self.field_caption_written(&t, field, false)? {
-            crate::recmeta::WrittenCaption::Text(caption) => Ok(caption),
-            crate::recmeta::WrittenCaption::Class(class) => unsupported(format!(
-                "the caption of query column {} whose field's CaptionClass `{class}` the platform translates (not pinned for a query column)",
-                c.name
-            )),
-            crate::recmeta::WrittenCaption::Expr(expr) => unsupported(format!(
-                "the caption of query column {} whose field's CaptionClass is the expression `{}` (not pinned)",
-                c.name,
-                expr.trim()
-            )),
-        }
-    }
-
-    /// The name `GetFilters` gives a column: its caption, but a column over a sum FlowField goes by the caption of the field
-    /// the FlowField sums, with and without a ColumnFilter (assumption `query-column-filter-removal`,
-    /// corpus-pr2645:"LT QCF ColumnFilter GetFilter"/Query_GetFilters_FlowFieldColumnWithColumnFilter_NamesTheSummedField,
-    /// corpus-pr2645:"LT QCF ColumnFilter GetFilter"/Query_GetFilters_FlowFieldColumnWithoutColumnFilter_NamesTheSummedField).
-    /// Measured in a query of one dataitem without a DataItemTableFilter whose other columns are plain ones over normal fields.
-    fn filter_caption(&self, def: &ir::Query, col: usize) -> Result<String, Signal> {
-        let c = &def.columns[col];
-        let others_plain = || (0..def.columns.len()).all(|i| i == col || self.plain_column(def, &def.columns[i]));
-        let one_item = matches!(def.items.as_slice(), [item] if item.table_filter.is_empty());
-        let source = self.summed_field(def, c);
-        match source
-            .filter(|_| one_item && c.method.is_none() && !c.filter_element && !c.reverse_sign && others_plain())
-        {
-            Some((table, field)) => {
-                assume_column_filter_removal();
-                self.source_field_caption(c, table, field)
-            }
-            None => self.column_caption(def, col),
         }
     }
 
