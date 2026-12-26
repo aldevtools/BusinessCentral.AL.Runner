@@ -1709,6 +1709,12 @@ impl Session {
         self.torn_down_on_error(&host, r).map(|_| ())
     }
 
+    /// The part control `c` of `host` has UpdatePropagation = Both.
+    pub(super) fn part_propagates_both(&self, host: &St, c: usize) -> bool {
+        let engine = self.engine();
+        matches!(page_of(&engine, host).controls[c].prop("updatepropagation"), Some(ir::PropVal::Lit(v)) if v.eq_ignore_ascii_case("both"))
+    }
+
     /// A part ran `CurrPage.Update` in a trigger of a SetValue, and its code changed the host's stored row (another table): the host
     /// reads its row again in every UpdatePropagation mode, no 'changed by another user' follows, and the host's later save keeps the
     /// change. Over a stored part row the part's typed edit is dropped (Update(false) reads the line again; the part's
@@ -1726,10 +1732,7 @@ impl Session {
         else {
             return Ok(false);
         };
-        let both = {
-            let engine = self.engine();
-            matches!(page_of(&engine, &host).controls[c].prop("updatepropagation"), Some(ir::PropVal::Lit(v)) if v.eq_ignore_ascii_case("both"))
-        };
+        let both = self.part_propagates_both(&host, c);
         if !host.borrow().open
             || !self.has_source(&host)
             || !self.has_source(st)

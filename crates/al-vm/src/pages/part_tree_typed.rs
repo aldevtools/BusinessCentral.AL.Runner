@@ -145,10 +145,7 @@ impl Session {
             return false;
         };
         let engine = self.engine();
-        let both = matches!(
-            page_of(&engine, &host).controls[c].prop("updatepropagation"),
-            Some(ir::PropVal::Lit(v)) if v.eq_ignore_ascii_case("both")
-        );
+        let both = self.part_propagates_both(&host, c);
         let list_plus = engine.object_facts[host.borrow().object as usize].page_type == Some(al_ir::PageType::ListPlus);
         let edit = host.borrow().mode == PageMode::Edit;
         both && list_plus && edit && self.pinned_tree_properties(st) == Some(true)

@@ -53,3 +53,23 @@ NPX Tests::CardNoDI_3Rows_On2_QtyValidate_UpdateFalse	ASSUMED xrec-ext-triggers-
 NPX Tests::CardNoDI_3Rows_On2_QtyValidate_UpdateTrue	ASSUMED xrec-ext-triggers-part-caller
 NPX Tests::CardNew_3Rows_On2_PartAGCR_UpdateFalse	PINNED corpus:"LT QJ Part Propagation Tests"/QN_Card_PartUpdate_HostRowUnchanged nearest pin only; main answers this case the same, flagged there because it runs after a refused test
 NPX Tests::CardPlain_3Rows_On2_PartAGCR_UpdateFalse	PINNED corpus:"LT QJ Part Propagation Tests"/QN_Card_PartUpdate_HostRowUnchanged nearest pin only; main answers this case the same, flagged there because it runs after a refused test
+NPX R2 Empty Part Tests::M1_SingleBoth_UpdateTrueDenied_HostChanged_Typed1	ASSUMED new-part-row-update (corpus PR 2724)
+NPX R2 Empty Part Tests::M1_Single_UpdateTrueDenied_HostSame_Typed1	ASSUMED new-part-row-update (corpus PR 2724)
+NPX R2 Host Type Tests::H2_Card_0Rows_UpdateTrueDenied_HostChanged	ASSUMED new-part-row-update (corpus PR 2724)
+NPX R2 Host Type Tests::H2_Card_3Rows_UpdateTrueDenied_HostSame	ASSUMED new-part-row-update (corpus PR 2724)
+NPX R2 Host Type Tests::H2_Document_3Rows_UpdateTrueDenied_HostChanged	ASSUMED new-part-row-update (corpus PR 2724)
+NPX R2 Host Type Tests::H2_List_0Rows_UpdateTrueDenied_HostSame	ASSUMED new-part-row-update (corpus PR 2724)
+NPX R2 Host Type Tests::H2_Worksheet_3Rows_UpdateFalse_HostChanged	ASSUMED new-part-row-update (corpus PR 2724)
+NPX R2 Host Type Tests::H2_Worksheet_3Rows_UpdateTrueDenied_HostSame	ASSUMED new-part-row-update (corpus PR 2724)
+NPX R2 NewRecord Tests::H1_Change_3Rows_On2_Typed1	ASSUMED new-part-row-update (corpus PR 2724)
+NPX R2 NewRecord Tests::H1_Log_3Rows_On2_Typed1	ASSUMED new-part-row-update (corpus PR 2724)
+NPX R2 NewRecord Tests::H1_None_3Rows_On2_Typed1	ASSUMED new-part-row-update (corpus PR 2724)
+NPX R2 NewRecord Tests::H1_Same_0Rows_Typed1	ASSUMED new-part-row-update (corpus PR 2724)
+NPX R2 NewRecord Tests::H1_Sub_0Rows_Typed2	ASSUMED new-part-row-update (corpus PR 2724)
+NPX R2 Other Trigger Tests::H3_FindBoth_0Rows_UpdateFalse	ASSUMED new-part-row-update (corpus PR 2724)
+NPX R2 Other Trigger Tests::H3_FindBoth_3Rows_UpdateFalse	ASSUMED new-part-row-update (corpus PR 2724)
+NPX R2 Other Trigger Tests::H3_Find_0Rows_UpdateTrue	ASSUMED new-part-row-update (corpus PR 2724)
+NPX R2 Other Trigger Tests::H3_NextBoth_3Rows_OtherOn2_UpdateFalse	ASSUMED new-part-row-update (corpus PR 2724)
+NPX R2 Other Trigger Tests::H3_NoAGCRBoth_3Rows_OtherOn2_UpdateTrue	ASSUMED new-part-row-update (corpus PR 2724)
+NPX R2 Other Trigger Tests::H3_NoAGCR_3Rows_UpdateTrue	ASSUMED new-part-row-update (corpus PR 2724)
+NPX RS Tests::Both_InsertDenied_UpdateTrue	ASSUMED new-part-row-update,ran-after-refused-step (corpus PR 2724; the expected text of the test is a placeholder that fails on both binaries)

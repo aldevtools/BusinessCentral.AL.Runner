@@ -355,18 +355,22 @@ impl Session {
     /// UpdatePropagation Both such a host reads its row twice before OnAfterGetCurrRecord (`NPX R2 Host Type Tests`
     /// `H2_{Worksheet,List}_*` `item log`). More than one row is not measured.
     fn list_host_on_its_only_row(&mut self, host: &St, st: &St) -> Result<bool, Signal> {
-        Ok(self.list_part_on_list_host(st)
+        Ok(self.is_list(host)
+            && (self.list_part_on_host(st, &PageType::Worksheet) || self.list_part_on_host(st, &PageType::List))
             && !self.declares(host, "onfindrecord")
             && !self.declares(host, "onnextrecord")
             && self.view_rows(&self.page_rec(host), 2)?.len() == 1)
     }
 
-    /// `st` is a ListPart of a Worksheet or List page with a repeater. After `New()` on it its triggers see the blank new line as
-    /// xRec, as on the other hosts (`NPX R2 Host Type Tests` `H2_{Worksheet,List}_3Rows_*` `new log` `L.AGCR(0 q=0 x=0)`).
-    pub(super) fn list_part_on_list_host(&self, st: &St) -> bool {
-        let host = st.borrow().host.as_ref().and_then(|(h, _)| h.upgrade());
-        host.is_some_and(|h| self.is_list(&h))
-            && (self.list_part_on_host(st, &PageType::Worksheet) || self.list_part_on_host(st, &PageType::List))
+    /// After `New()` on a ListPart with UpdatePropagation Both, on a Worksheet or List page that shows one row, the part's triggers
+    /// see the blank new line as xRec, as on the other hosts (`NPX R2 Host Type Tests` `H2_{Worksheet,List}_3Rows_*` `new log`
+    /// `L.AGCR(0 q=0 x=0)`).
+    pub(super) fn blank_xrec_on_list_host(&mut self, st: &St) -> Result<bool, Signal> {
+        let host = st.borrow().host.as_ref().and_then(|(h, c)| h.upgrade().map(|h| (h, *c)));
+        let Some((host, c)) = host else {
+            return Ok(false);
+        };
+        Ok(self.part_propagates_both(&host, c) && self.list_host_on_its_only_row(&host, st)?)
     }
 
     /// A part without OnAfterGetCurrRecord after its control's `CurrPage.Update` on the new row (corpus pull request 2724, `NPX NoAGCR

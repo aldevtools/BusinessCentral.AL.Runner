@@ -658,7 +658,7 @@ impl Session {
             // row (pages/parts/QjPartPropagation.al:763 QJ_SubformSaveRecord_NewRow
             // `S.NEW(x=1 x.ln=10000) S.AGCR(0 r=0 x=0)`).
             self.set_xrec(st);
-        } else if self.list_part_on_list_host(st) {
+        } else if self.blank_xrec_on_list_host(st)? {
             if !Self::same_values(&rec.borrow().fields, &self.page_xrec_fields(st)) {
                 al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::NewPartRowUpdate);
             }
