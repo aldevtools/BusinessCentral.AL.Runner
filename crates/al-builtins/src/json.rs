@@ -1362,11 +1362,11 @@ fn load_text(
         };
         return Ok(Some(Unread { error, not_json }));
     };
-    // The object takes the node that was read (`var.rs`). The mark: `unassigned_null` decides.
-    match &before {
-        None => unassigned_null::first_use_read(var, &parsed),
-        Some(b) if b.in_container => {}
-        Some(b) => unassigned_null::copied(&b.old, &parsed),
+    // The object takes the node that was read (`var.rs`). The mark: `unassigned_null` documents it.
+    if let Some(b) = &before
+        && !b.in_container
+    {
+        unassigned_null::copied(&b.old, &parsed);
     }
     var::repoint(var, before.as_ref(), parsed);
     Ok(None)

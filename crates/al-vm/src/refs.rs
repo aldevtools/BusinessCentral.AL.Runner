@@ -12,6 +12,7 @@ use crate::Session;
 use crate::blob_transfer::{BlobMove, Holder};
 use crate::key_enabled::KeyUse;
 use crate::option_captions::CaptionRead;
+use crate::permission_temporary_flowfield::temporary_field_ref_asked;
 use crate::state::UnpinnedLock;
 use crate::table_keys::TableKeys;
 use crate::unopened_refs::record_not_open;
@@ -2079,7 +2080,7 @@ impl Session {
                     RecordOp::CalcFields,
                     &rec,
                     &[Value::Integer(pos as i32)],
-                    crate::flowfields::Asked::Other,
+                    temporary_field_ref_asked(&rec),
                 );
                 self.unmark_al_record_read(read);
                 r
