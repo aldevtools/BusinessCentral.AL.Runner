@@ -16,3 +16,6 @@ LWN Tests Two::RelatedListIsHiddenColumn	ASSUMED lookup-list-where-relation,ran-
 LWN Tests Two::RelatedListIsParts	ASSUMED lookup-list-where-relation,ran-after-refused-step (corpus PR 2625)
 LWN Tests Two::RelatedListIsSystemPart	ASSUMED lookup-list-where-relation,ran-after-refused-step (corpus PR 2625)
 LWN Tests Two::RelatedListIsShowCaption	ASSUMED lookup-list-where-relation,ran-after-refused-step (corpus PR 2760)
+LWN Tests Two::ListActionChangesTheFilter	REFUSED Lookup over a TableRelation with a where() clause onto a page whose code changes the filters
+LWN Tests Two::ListAfterGetRecordChangesTheFilter	REFUSED Lookup over a TableRelation with a where() clause onto a page whose code changes the filters
+LWN Tests Two::ListCurrRecordChangesTheFilter	REFUSED Lookup over a TableRelation with a where() clause onto a page whose code changes the filters
