@@ -333,6 +333,7 @@ mod sourceless_part_first_call;
 mod sourceless_part_own_update;
 mod sourceless_part_stale_text;
 mod split_key_listed_moves;
+mod split_key_own_save;
 mod split_key_reporter_repros;
 mod split_key_view_refusals;
 mod split_part_second_control_xrec;

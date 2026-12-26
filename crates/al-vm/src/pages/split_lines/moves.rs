@@ -23,10 +23,17 @@ pub(in crate::pages) enum Found {
 }
 
 impl SplitLines {
-    /// The list shows a blank line between two rows, or a saved line at another place than its key has in the view.
+    /// The list shows a blank line between two rows, a saved line at another place than its key has in the view or one that no
+    /// row has, or a page with OnInsertRecord kept the blank line of its empty list above the first line it saved.
     fn is_not_the_view(&self) -> bool {
         let mut below_first_row = self.rows.iter().skip_while(|r| r.is_none()).skip_while(|r| r.is_some());
-        self.out_of_order || below_first_row.any(Option::is_some)
+        self.out_of_order || self.blank_first || !self.unstored.is_empty() || below_first_row.any(Option::is_some)
+    }
+
+    /// The list differs from the view only by what the page's OnInsertRecord left: New(), First(), Next(), Previous() and Last()
+    /// are measured there, GoToKey is not.
+    fn only_walked(&self) -> bool {
+        self.waiting.is_empty() && (self.blank_first || !self.unstored.is_empty())
     }
 
     /// The current line stands between the keys of the rows listed right above and below it.
@@ -42,10 +49,15 @@ impl SplitLines {
     }
 
     /// The list tells where `how` goes from line `from`: it has a stored row, and a list of a full load is known only inside.
-    fn knows_move(&self, how: PageMethod, from: usize) -> bool {
+    /// `saved`: changes came with the save of the line the page leaves. On an empty list those of its OnInsertRecord lead a move
+    /// to other lines than the list has, by a rule the cells do not show.
+    fn knows_move(&self, how: PageMethod, from: usize, saved: bool) -> bool {
         let Some(last_row) = self.rows.iter().rposition(Option::is_some) else {
             return false;
         };
+        if saved && self.blank_first && self.rows.iter().flatten().count() == 1 {
+            return false;
+        }
         self.rows.len() < load_size()
             || match how {
                 PageMethod::First | PageMethod::Last => false,
@@ -163,7 +175,7 @@ impl Session {
             false => None,
         };
         let saved = std::mem::take(&mut st.borrow_mut().split.saved);
-        let Some(from) = from.filter(|&from| st.borrow().split.knows_move(how, from)) else {
+        let Some(from) = from.filter(|&from| st.borrow().split.knows_move(how, from, saved)) else {
             SplitLines::rows_read_again(st);
             return Ok(None);
         };
@@ -191,12 +203,14 @@ impl Session {
         }
         let to = st.borrow().split.cur;
         let key = st.borrow().split.rows.get(to).cloned().flatten().filter(|_| moved);
+        // `First()` to the blank line of an empty list answers No.
+        let lands = moved || how == PageMethod::First && st.borrow().split.blank_first;
         let as_main = match (&view, &key) {
             (Some(Some(view)), Some(key)) => Self::same_key(view, key) && !self.split_shows_old_values(st, key)?,
             (Some(None), None) => true,
             _ => false,
         };
-        if moved && !self.split_land_on(st, to)? {
+        if lands && !self.split_land_on(st, to)? {
             return Ok(None);
         }
         if !as_main {
@@ -249,7 +263,12 @@ impl Session {
                 }
             }
             Some(None) => {
-                let lines = std::mem::take(&mut st.borrow_mut().split);
+                let lines = {
+                    let mut s = st.borrow_mut();
+                    // The line an OnInsertRecord did not store is left too.
+                    (s.draft, s.dirty) = (false, false);
+                    std::mem::take(&mut s.split)
+                };
                 let landed = self.land_on_new_line(st);
                 st.borrow_mut().split = SplitLines {
                     cur: to,
@@ -329,7 +348,7 @@ impl Session {
     /// changes wait it finds each listed row, also one that is gone. `None`: the search of `rows.rs` answers.
     pub(in crate::pages) fn split_go_to_key(&mut self, st: &St, want: &[Value]) -> Result<Option<bool>, Signal> {
         self.split_saved_line(st)?;
-        if !self.walks_split_list(st) {
+        if !self.walks_split_list(st) || st.borrow().split.only_walked() {
             return Ok(None);
         }
         let (blank, listed, waits) = {

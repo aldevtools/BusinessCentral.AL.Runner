@@ -970,4 +970,23 @@ codeunit 50110 "ANS Tests"
         asserterror P.New();
         NoRoom();
     end;
+    // A page variable opened a second time lists its rows anew.
+    [Test]
+    procedure List_ReopenedPage_New()
+    var
+        P: TestPage "ANS List";
+    begin
+        Seed('10000i 20000i');
+        P.OpenEdit();
+        P.First();
+        P.New();
+        P.Name.SetValue('n');
+        P.Close();
+        P.OpenEdit();
+        P.First();
+        P.New();
+        P.Name.SetValue('m');
+        P.Close();
+        Stored('10000i 12500m 15000n 20000i');
+    end;
 }

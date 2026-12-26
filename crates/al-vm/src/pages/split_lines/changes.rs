@@ -7,8 +7,11 @@
 //! `split_rows_changed` after one that succeeded. A write no page listens to costs one look at an empty list, and one of a row
 //! outside the view of a page (`split_may_list`) one look at its filters.
 //!
-//! Not noted, as no cell measured them: what the page's own save writes (`split_own_save`), with the triggers it runs, the rows
-//! of another company, and a `Truncate`. A rollback takes the noted changes back with the rows (`split_changes_forgotten`).
+//! Of the page's own save only what its OnInsertRecord writes is noted, and only for that page (`split_insert_trigger`): the
+//! client keeps its list over the save, with the line at its place under the key the trigger left.
+//!
+//! Not noted, as no cell measured them: what else the page's own save writes (`split_own_save`), the rows of another company, and
+//! a `Truncate`. A rollback takes the noted changes back with the rows (`split_changes_forgotten`).
 
 use super::waiting::Call;
 use super::*;
@@ -59,27 +62,44 @@ struct SplitPage {
 #[derive(Debug, Default)]
 pub(crate) struct SplitPages {
     pages: Vec<SplitPage>,
-    /// A page saves its own line (`Session::split_own_save`).
-    own_save: bool,
+    own_save: OwnSave,
+    /// The page leaves the line it saves (`Session::split_leaving_line`).
+    leaves_line: bool,
+}
+
+/// Whether a page saves its own line now.
+#[derive(Debug, Clone, Default)]
+enum OwnSave {
+    #[default]
+    No,
+    /// `Session::split_own_save`: no page learns of a write.
+    Writes,
+    /// Its OnInsertRecord runs: this page alone learns of the writes (`Session::split_insert_trigger`).
+    Trigger(std::rc::Weak<RefCell<PageState>>),
 }
 
 impl SplitPages {
     /// No page that is still there registered.
     pub(crate) fn is_idle(&self) -> bool {
-        !self.own_save && self.pages.iter().all(|p| p.page.strong_count() == 0)
+        matches!(self.own_save, OwnSave::No) && self.pages.iter().all(|p| p.page.strong_count() == 0)
     }
 
     /// The pages a change of the row `rec` is noted for.
     fn that_learn(&self, rec: &Rec) -> Vec<St> {
-        if self.pages.is_empty() || self.own_save {
+        if self.pages.is_empty() || matches!(self.own_save, OwnSave::Writes) {
             return Vec::new();
         }
+        let saves = match &self.own_save {
+            OwnSave::Trigger(page) => Some(page),
+            _ => None,
+        };
         let (table, elsewhere) = {
             let r = rec.borrow();
             (r.table as usize, r.temporary || r.company.is_some())
         };
         (self.pages.iter())
             .filter(|p| p.table == table && !elsewhere)
+            .filter(|p| saves.is_none_or(|page| page.ptr_eq(&p.page)))
             .filter_map(|p| p.page.upgrade())
             .collect()
     }
@@ -149,12 +169,76 @@ impl Session {
         st: &St,
         save: impl FnOnce(&mut Self) -> Result<T, Signal>,
     ) -> Result<T, Signal> {
-        let outer = std::mem::replace(&mut self.pages.split_pages.own_save, true);
+        let outer = std::mem::replace(&mut self.pages.split_pages.own_save, OwnSave::Writes);
+        st.borrow_mut().split.own_rows = false;
         let saved = save(self);
         self.pages.split_pages.own_save = outer;
         let split = &mut st.borrow_mut().split;
         split.saved = saved.is_ok() && !split.waiting.is_empty();
         saved
+    }
+
+    /// Runs `save`, the save of a line because the page leaves it.
+    pub(in crate::pages) fn split_leaving_line<T>(&mut self, save: impl FnOnce(&mut Self) -> T) -> T {
+        let outer = std::mem::replace(&mut self.pages.split_pages.leaves_line, true);
+        let saved = save(self);
+        self.pages.split_pages.leaves_line = outer;
+        saved
+    }
+
+    /// The save of page `st` that runs is one the cells measured: New() or a move leaves the line, and the page runs its
+    /// OnInsertRecord. A save by a value or by page code is none.
+    fn split_insert_measured(&self, st: &St) -> bool {
+        self.pages.split_pages.leaves_line
+            && st.borrow().rec_before_control.is_none()
+            && self.split_page_registered(st)
+            && self.declares(st, "oninsertrecord")
+    }
+
+    /// Runs `trigger`, the OnInsertRecord of page `st`, in its own save. The rows it stores wait like those of any code, and the
+    /// saved line stays at its place with the key the trigger left, also when the answer was false and no row has that key: the
+    /// client shows it all the same (corpus pull request 2824).
+    pub(in crate::pages) fn split_insert_trigger<T>(
+        &mut self,
+        st: &St,
+        trigger: impl FnOnce(&mut Self) -> Result<T, Signal>,
+    ) -> Result<T, Signal> {
+        if !self.split_insert_measured(st) {
+            return trigger(self);
+        }
+        let own = OwnSave::Trigger(Rc::downgrade(st));
+        let waited = st.borrow().split.waiting.len();
+        let outer = std::mem::replace(&mut self.pages.split_pages.own_save, own);
+        let answer = trigger(self);
+        self.pages.split_pages.own_save = outer;
+        let answer = answer?;
+        let rec = self.page_rec(st);
+        let (key, in_view) = (self.row_key(&rec)?, Self::reads_in_view_order(&rec));
+        let reads_rows = self.declares(st, "onaftergetcurrrecord");
+        let split = &mut st.borrow_mut().split;
+        // The row the trigger stored under the key of the line is the line.
+        (split.waiting).retain(|c| !matches!(c, RowChange::Inserted(k) if Self::same_key(k, &key)));
+        split.own_rows = split.waiting.len() > waited;
+        let cur = split.cur;
+        if let Some(line) = split.rows.get_mut(cur) {
+            *line = Some(key);
+            split.out_of_order |= !in_view && !split.in_key_order();
+            split.blank_first = split.rows[0].is_none() && !reads_rows;
+        }
+        Ok(answer)
+    }
+
+    /// The OnInsertRecord of page `st` answered false and stored no row for the line: the client goes on showing it.
+    pub(in crate::pages) fn split_line_not_stored(&mut self, st: &St) {
+        if !self.split_insert_measured(st) {
+            return;
+        }
+        let row = self.page_rec(st).borrow().fields.to_vec();
+        let split = &mut st.borrow_mut().split;
+        if let Some(Some(key)) = split.rows.get(split.cur).cloned() {
+            split.unstored.retain(|(k, _)| !Self::same_key(k, &key));
+            split.unstored.push((key, row));
+        }
     }
 
     /// Code is about to make `write` in the table `t` of `rec`: every page without a waiting change that may list the row lists

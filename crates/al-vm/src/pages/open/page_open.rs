@@ -455,6 +455,8 @@ impl Session {
             s.mode = mode;
             s.cursor = Cursor::None;
             s.draft = false;
+            // A page opened again lists its rows anew.
+            s.split = Default::default();
             s.new_row_inserted_by_trigger = false;
             s.test_opened_new = test_open && mode == PageMode::New;
             s.opened_by_test = test_open;

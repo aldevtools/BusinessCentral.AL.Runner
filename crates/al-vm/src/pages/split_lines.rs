@@ -58,10 +58,16 @@ pub struct SplitLines {
     waiting: Vec<RowChange>,
     /// The values the listed rows had before the first waiting change.
     shown: Vec<(RowKey, Vec<Value>)>,
+    /// The lines the page left that its OnInsertRecord did not store, with the values the client shows (changes.rs).
+    unstored: Vec<(RowKey, Vec<Value>)>,
+    /// The first line is the blank one of an empty list, and the page's OnInsertRecord ran for the line below it (changes.rs).
+    blank_first: bool,
     /// Whether changes are noted in `waiting` (changes.rs).
     notes: changes::Notes,
     /// The page saved the line it leaves while changes waited (`Session::split_saved_line`).
     saved: bool,
+    /// The last save of a line stored other rows too, by the page's OnInsertRecord (changes.rs).
+    own_rows: bool,
     /// The page read its rows again: the next `New()` on a row lists them anew.
     read_again: bool,
     /// The last action left Rec on a stored row while the page stood on an untouched blank line (`split_stands_on_action_row`).
@@ -118,15 +124,18 @@ impl SplitLines {
 
     fn drop_list(&mut self) {
         (self.read_again, self.moved_unpinned, self.saved) = (true, false, false);
-        self.action_row = false;
+        (self.action_row, self.blank_first) = (false, false);
+        self.unstored.clear();
         self.notes = changes::Notes::Off;
         self.waiting.clear();
         self.shown.clear();
     }
 
-    /// The values the client shows of the row it lists under `key` when they are older than the first waiting change.
+    /// The values the client shows of the row it lists under `key` when they are older than the first waiting change, or no row
+    /// was stored.
     fn shown_row(&self, key: &[Value]) -> Option<Vec<Value>> {
-        let shown = self.shown.iter().find(|(k, _)| Session::same_key(k, key))?;
+        let mut shown = self.unstored.iter().chain(&self.shown);
+        let shown = shown.find(|(k, _)| Session::same_key(k, key))?;
         Some(shown.1.clone())
     }
 
@@ -199,6 +208,12 @@ impl SplitLines {
         });
     }
 
+    /// The current line is one the page's OnInsertRecord did not store.
+    fn on_unstored_line(&self) -> bool {
+        let line = self.rows.get(self.cur).and_then(Option::as_ref);
+        line.is_some_and(|key| self.unstored.iter().any(|(k, _)| Session::same_key(k, key)))
+    }
+
     fn position(&self, key: &[Value]) -> Option<usize> {
         self.rows
             .iter()
@@ -252,7 +267,9 @@ impl Session {
         let key = self.row_key(&self.page_rec(st))?;
         let mut lines = std::mem::take(&mut st.borrow_mut().split);
         let mut read = false;
-        if on_row || rec_on_row {
+        if lines.on_unstored_line() {
+            lines.start_line(false);
+        } else if on_row || rec_on_row {
             match lines.place_of_row(&key).filter(|_| on_row) {
                 Some(i) => lines.cur = i,
                 None => {
@@ -282,8 +299,10 @@ impl Session {
         if st.borrow().split.waiting.is_empty() {
             return Ok(None);
         }
+        // The page shows a blank line first and goes to the row only with a value: not done here, so the rows are read again.
+        let own_rows = saved && st.borrow().split.own_rows;
         let line = self.split_line_now(st)?;
-        let Some(line) = line.filter(|_| !st.borrow().split.next_to_negative()) else {
+        let Some(line) = line.filter(|_| !own_rows && !st.borrow().split.next_to_negative()) else {
             SplitLines::rows_read_again(st);
             return Ok(None);
         };
@@ -335,7 +354,12 @@ impl Session {
         let in_view = Self::reads_in_view_order(&rec);
         let quiet = match in_view {
             true => self.page_declares_within(st, &[], &["autosplitkey", "delayedinsert", "sourcetableview"]),
-            false => self.split_reads_unseen(st),
+            // Also after a line saved under a key its OnInsertRecord gave it (corpus pull request 2824, group OI).
+            false => {
+                self.split_reads_unseen(st)
+                    || st.borrow().split.out_of_order
+                        && self.page_declares_within(st, &["oninsertrecord"], &["autosplitkey", "delayedinsert"])
+            }
         };
         {
             let s = st.borrow();

@@ -188,6 +188,11 @@ impl SplitLines {
                     self.arrive(Call::Page, stored);
                 }
                 match how {
+                    // To the blank line, and the answer is No.
+                    PageMethod::First if self.blank_first => {
+                        self.cur = 0;
+                        return false;
+                    }
                     PageMethod::First => self.cur = self.rows.iter().position(Option::is_some).unwrap_or(0),
                     _ if self.cur == 0 => return false,
                     _ => self.cur -= 1,

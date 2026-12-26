@@ -704,7 +704,7 @@ impl Session {
             return Ok(None);
         }
         if draft {
-            return self.insert_draft(st).map(|()| None);
+            return self.split_leaving_line(|s| s.insert_draft(st)).map(|()| None);
         }
         let rec = self.page_rec(st);
         // A SetValue of the value already stored: an action saves the row all the same (pages/actions/
@@ -1100,7 +1100,9 @@ impl Session {
         // PartLineBeforeHostKey.al:612 `LP.OnInsertRecord:D2/20000 | L.OnInsert:D2/20000`, :551, :945; pages/
         // corpus:"LT BG Part Line All Versions"/BG_PartLine_EnteredBeforeHostKey_ThenKeyTyped_AllVersions).
         self.auto_split_key(st)?;
-        let go = self.page_trigger_answer(st, "oninsertrecord", vec![Value::Boolean(true)])?;
+        let go = self.split_insert_trigger(st, |s| {
+            s.page_trigger_answer(st, "oninsertrecord", vec![Value::Boolean(true)])
+        })?;
         // A page extension's false answer: the row is not stored, and the page goes on as if it were: the next edit runs
         // OnModifyRecord and its save fails with DB:RecordNotFound (corpus:"LT UE Trigger Tests"
         // NewRow_FirstExtensionAnswersFalse: `log` ends `base.OnModifyRecord id=5 amount=7;...`, `try|code` DB:RecordNotFound).
@@ -1155,6 +1157,8 @@ impl Session {
                     s.cursor = Cursor::Row;
                 }
                 self.set_xrec(st);
+            } else if !st.borrow().draft_stored {
+                self.split_line_not_stored(st);
             }
             return Ok(());
         }
