@@ -37,7 +37,7 @@ fn measured_kind(kind: Option<&al_ir::PageType>) -> Option<&'static str> {
 
 /// Whether the text of `n` is longer than the three characters a cue shows of an Integer or of the ordinal of an Option or an Enum:
 /// BC shows `999+` for 1000 and for -100, and 999 and -99 as they are (corpus-pr2890:"LT GFI Other Kinds Tests"/CueSourcesCard_ValueByNameAndById).
-fn is_longer_than_a_cue_shows(n: i32) -> bool {
+pub(super) fn is_longer_than_a_cue_shows(n: i32) -> bool {
     !(-99..=999).contains(&n)
 }
 
@@ -63,7 +63,64 @@ fn has_measured_cue_parts(host: Option<&al_ir::PageType>) -> bool {
     )
 }
 
+/// Whether the Value of a control holding `v` in a cuegroup is measured on a page of `kind`: on a Card every type below in a plain
+/// and in a wide cuegroup (wide: corpus-pr99999:"LT CTR Cue Typed Reads"/WideCard_Value_EachType).
+pub(super) fn cue_type_measured(kind: &str, wide: bool, v: &Value) -> bool {
+    match v {
+        Value::Text(_) | Value::Code(_) | Value::Integer(_) | Value::Boolean(_) => true,
+        // A DateFormula is measured on a Card only (:2216, :3209).
+        Value::DateFormula(_) => !wide && kind == "card",
+        Value::Date(..)
+        | Value::BigInteger(_)
+        | Value::Option(..)
+        | Value::Time(_)
+        | Value::DateTime(_)
+        | Value::Guid(_)
+        | Value::Enum(..)
+        | Value::Duration(_) => !wide || kind == "card",
+        _ => false,
+    }
+}
+
+/// Where a control in a cuegroup stands.
+pub(super) struct CuePlace {
+    /// The page kind of the measured cells; `None` on another kind and in another part.
+    pub(super) kind: Option<&'static str>,
+    /// A long Integer was measured here.
+    pub(super) long_integer_measured: bool,
+    role_center: bool,
+}
+
 impl Session {
+    /// Where a control in a cuegroup of the page stands.
+    pub(super) fn cue_place(&self, st: &St) -> CuePlace {
+        let host = st.borrow().host.clone();
+        let engine = self.engine();
+        let page_type = engine.object_facts[st.borrow().object as usize].page_type.clone();
+        let host_type = host.as_ref().and_then(|(h, _)| h.upgrade()).map(|h| {
+            let h = h.borrow();
+            (
+                h.host.is_none(),
+                engine.object_facts[h.object as usize].page_type.clone(),
+            )
+        });
+        let host_card = matches!(host_type, Some((true, Some(al_ir::PageType::Card))));
+        let long_integer_measured = match (&host, host_type) {
+            (None, _) => shows_a_long_integer_short(page_type.as_ref()),
+            (_, Some((true, host_type))) => {
+                matches!(&page_type, Some(al_ir::PageType::Other(o)) if o == "cardpart" || o == "listpart")
+                    && has_measured_cue_parts(host_type.as_ref())
+            }
+            _ => false,
+        };
+        CuePlace {
+            // A page of its own, or a CardPart a Card shows as a part (:2166, by its id through the TestPart :3159).
+            kind: measured_kind(page_type.as_ref()).filter(|k| host.is_none() || *k == "cardpart" && host_card),
+            long_integer_measured,
+            role_center: matches!(&page_type, Some(al_ir::PageType::Other(o)) if o == "rolecenter"),
+        }
+    }
+
     /// The Value control `idx` shows when it sits inside a cuegroup and its value `v` reads otherwise than the control's own
     /// text; `None` when it reads as anywhere else (not in a cuegroup, a Decimal or an Integer outside a RoleCenter, the wide
     /// Integer on a measured page only).
@@ -72,34 +129,11 @@ impl Session {
             return Ok(None);
         }
         let wide = self.in_wide_cue_group(st, idx);
-        let host = st.borrow().host.clone();
-        let (kind, long_integer_measured, role_center, host_card) = {
-            let engine = self.engine();
-            let page_type = engine.object_facts[st.borrow().object as usize].page_type.clone();
-            let role_center = matches!(&page_type, Some(al_ir::PageType::Other(o)) if o == "rolecenter");
-            let host_type = host.as_ref().and_then(|(h, _)| h.upgrade()).map(|h| {
-                let h = h.borrow();
-                (
-                    h.host.is_none(),
-                    engine.object_facts[h.object as usize].page_type.clone(),
-                )
-            });
-            let host_card = matches!(host_type, Some((true, Some(al_ir::PageType::Card))));
-            let long_integer_measured = match (&host, host_type) {
-                (None, _) => shows_a_long_integer_short(page_type.as_ref()),
-                (_, Some((true, host_type))) => {
-                    matches!(&page_type, Some(al_ir::PageType::Other(o)) if o == "cardpart" || o == "listpart")
-                        && has_measured_cue_parts(host_type.as_ref())
-                }
-                _ => false,
-            };
-            (
-                measured_kind(page_type.as_ref()),
-                long_integer_measured,
-                role_center,
-                host_card,
-            )
-        };
+        let CuePlace {
+            kind,
+            long_integer_measured,
+            role_center,
+        } = self.cue_place(st);
         if role_center {
             if self.role_center_cue_cell(st, idx)? {
                 let page_id = self.object_id_of(st.borrow().object)?;
@@ -126,28 +160,13 @@ impl Session {
             assume(Assumption::CuegroupValueOtherSource);
             return Ok(Some(Value::Text("999+".into())));
         }
-        // A page of its own, or a CardPart a Card shows as a part (:2166, by its id through the TestPart :3159).
-        let Some(kind) = kind.filter(|k| host.is_none() || *k == "cardpart" && host_card) else {
+        let Some(kind) = kind else {
             return unsupported(
                 "Value of a field control in a cuegroup outside a Card, a CardPart, a ListPart, a List or a Document opened as a \
                  TestPage of its own, or a CardPart a Card shows (not measured)",
             );
         };
-        let measured = match v {
-            Value::Text(_) | Value::Code(_) | Value::Integer(_) | Value::Boolean(_) => true,
-            // A DateFormula is measured on a Card only (:2216, :3209).
-            Value::DateFormula(_) => !wide && kind == "card",
-            Value::Date(..)
-            | Value::BigInteger(_)
-            | Value::Option(..)
-            | Value::Time(_)
-            | Value::DateTime(_)
-            | Value::Guid(_)
-            | Value::Enum(..)
-            | Value::Duration(_) => !wide,
-            _ => false,
-        };
-        if !measured {
+        if !cue_type_measured(kind, wide, v) {
             return unsupported(format!(
                 "Value of a field control in a cuegroup{} holding {} (not measured)",
                 if wide { " with CuegroupLayout = Wide" } else { "" },
@@ -156,6 +175,14 @@ impl Session {
         }
         // A Text and a Boolean in a wide cuegroup are pinned on a Card only (ABLayouts.al:68, :2216).
         let wide_pinned = !wide || kind == "card" || !matches!(v, Value::Text(_) | Value::Boolean(_));
+        if wide
+            && !matches!(
+                v,
+                Value::Text(_) | Value::Code(_) | Value::Integer(_) | Value::Boolean(_)
+            )
+        {
+            assume(Assumption::CuegroupTypedReads);
+        }
         if !(wide_pinned && self.cue_source_pinned(st, idx, v)) {
             assume(Assumption::CuegroupValueOtherSource);
         }
