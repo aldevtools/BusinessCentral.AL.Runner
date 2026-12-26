@@ -206,7 +206,12 @@ impl Session {
     /// SetCurrentKey as the first part call after the second action, on a part whose view its refill left: BC sorts the
     /// refilled rows (corpus PR 2587, NoSrcHostPartFilter.al:438 "LT NSPF Test"/EditHost_KeyRightAfterSecondAction_PartSortsByComponent).
     /// The calls after it go on as after a served filter. Answers whether it is that shape.
-    pub(super) fn sourceless_key_right_after_action(&mut self, st: &St, m: PageMethod) -> Result<bool, Signal> {
+    pub(super) fn sourceless_key_right_after_action(
+        &mut self,
+        st: &St,
+        m: PageMethod,
+        args: &[Value],
+    ) -> Result<bool, Signal> {
         let Some(host) = st.borrow().host.as_ref().and_then(|(h, _)| h.upgrade()) else {
             return Ok(false);
         };
@@ -221,6 +226,11 @@ impl Session {
         {
             return Ok(false);
         }
+        // The cells name the shown column alone, and its key has no other field.
+        let shown = self.shown_column(st);
+        if !matches!(args, [Value::Integer(p)] if Some(*p as usize) == shown) {
+            return Ok(false);
+        }
         let rec = self.page_rec(st);
         let reset = {
             let r = rec.borrow();
@@ -232,6 +242,12 @@ impl Session {
                 && !r.marked_only
         };
         // Both cells of the key have rows: a refill that left none is not measured.
+        let table = self.table(&rec)?;
+        let wanted: Vec<usize> = shown.into_iter().collect();
+        let own_key = self
+            .first_key_starting_with(table.object, &table.keys, &wanted)
+            .is_some_and(|k| table.keys[k][..] == wanted[..]);
+        let reset = reset && own_key;
         let used = self.ret_used;
         let rows = self.view_rows(&rec, 1);
         self.ret_used = used;

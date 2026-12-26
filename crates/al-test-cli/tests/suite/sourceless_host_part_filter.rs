@@ -105,6 +105,46 @@ codeunit 79855 "NB SL Key After Action"
     end;
 }
 
+codeunit 79713 "NB SL Primary Key After Action"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Run()
+    var
+        Host: TestPage "NB SL Host";
+    begin
+        Host.OpenEdit();
+        Host.Build.Invoke();
+        Host.Lines.Filter.SetFilter("Component No.", 'SADDLE');
+        Host.Lines.First();
+        Host.Lines.Next();
+        Host.Build.Invoke();
+        Host.Lines.Filter.SetCurrentKey("Line No.");
+        Host.Close();
+    end;
+}
+
+codeunit 79714 "NB SL Two Fields After Action"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Run()
+    var
+        Host: TestPage "NB SL Host";
+    begin
+        Host.OpenEdit();
+        Host.Build.Invoke();
+        Host.Lines.Filter.SetFilter("Component No.", 'SADDLE');
+        Host.Lines.First();
+        Host.Lines.Next();
+        Host.Build.Invoke();
+        Host.Lines.Filter.SetCurrentKey("Component No.", "Line No.");
+        Host.Close();
+    end;
+}
+
 codeunit 79857 "NB SL View Key After Action"
 {
     Subtype = Test;
@@ -1389,7 +1429,12 @@ fn a_range_filter_on_the_empty_part_is_refused() {
 #[test]
 fn a_key_right_after_the_second_action_of_another_shape_is_refused() {
     let app = format!("{ASSERT}{OBJECTS}{TESTS}{FILTER_AT_OPEN}");
-    for codeunit in ["NB SL View Key After Action", "NB SL Key After Ranged"] {
+    for codeunit in [
+        "NB SL View Key After Action",
+        "NB SL Key After Ranged",
+        "NB SL Primary Key After Action",
+        "NB SL Two Fields After Action",
+    ] {
         let outcomes = al_testkit::outcomes_and_marks_in(&app, codeunit);
         assert!(
             matches!(outcomes.as_slice(), [(_, Outcome::NotRun(why), _)] if why.starts_with("SetCurrentKey() on a part whose view")),

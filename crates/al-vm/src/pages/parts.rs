@@ -2291,7 +2291,7 @@ impl Session {
         if let Some(host) = &host_of {
             self.run_deferred_part_pass(host)?;
         }
-        self.refuse_row_access_on_part_left_by_its_view(child, m, target, field_read)?;
+        self.refuse_row_access_on_part_left_by_its_view(child, m, target, field_read, args)?;
         self.note_call_on_part_without_provider_row(child)?;
         self.forget_provider_loaded_no_row(child);
         if let (PageMethod::SetValue, Some(target)) = (m, target) {

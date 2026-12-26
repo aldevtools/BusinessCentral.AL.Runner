@@ -262,6 +262,7 @@ impl Session {
         m: PageMethod,
         target: Option<&ControlTarget>,
         field_read: bool,
+        args: &[Value],
     ) -> Result<(), Signal> {
         if (field_read || matches!(m, PageMethod::AsInteger | PageMethod::AssertEquals))
             && self.read_since_host_step(st, target)?
@@ -301,7 +302,7 @@ impl Session {
             st.borrow_mut().left_view_test_filter = next;
             return Ok(());
         }
-        if self.sourceless_key_right_after_action(st, m)? {
+        if self.sourceless_key_right_after_action(st, m, args)? {
             return Ok(());
         }
         unsupported(format!(
