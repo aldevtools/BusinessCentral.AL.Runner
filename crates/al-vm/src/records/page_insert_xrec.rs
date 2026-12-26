@@ -23,9 +23,12 @@
 use super::Rec;
 use super::ext_trigger_xrec::ExtXrecMiss;
 use super::insert_delete_xrec::CallKind;
+use super::nested_validate::ProcXrec;
 use crate::Session;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::value::{BufferAssumption, Value};
+use al_ir::ObjKind;
+use std::rc::Rc;
 
 /// Location, table 14 of Microsoft's Base Application: the one table the probe measures.
 const LOCATION: u32 = 14;
@@ -157,5 +160,62 @@ impl Session {
         let x = Self::xrec_handle(rec, insert.xrec.clone());
         x.borrow_mut().unpinned_buffer = Some(insert.mark);
         Some(x)
+    }
+
+    /// The xRec of a procedure of table extension `object` that the newest frame calls on `rc` while a measured page insert of
+    /// `rc` runs an insert trigger of that extension: the trigger's own xRec, under its mark, so its fields and `Format` read
+    /// and every other use refuses. The calls with a cell:
+    /// - under a list part, `Rec.Proc()` from the trigger or from a procedure that holds the trigger's xRec, in all three
+    ///   triggers (assumption `xrec-ext-triggers-part-caller`, corpus PR 2803);
+    /// - under a card, from a codeunit that OnAfterInsert handed Rec ([`Self::card_xrec_through_codeunits`]).
+    ///
+    /// `None` keeps the refusing xRec of a chain without a cell, `Rec.Proc()` in a card's trigger among them.
+    pub(super) fn page_insert_proc_xrec(&self, object: usize, rc: &Rec) -> Option<ProcXrec> {
+        let insert = self.page_insert_of(rc)?;
+        let (trigger, x) = self.innermost_trigger_xrec(rc)?;
+        let caller = self.call_stack.last()?;
+        let table = rc.borrow().table as usize;
+        let mut running = self.running_xrecs(table, rc).into_iter();
+        let holds_it = running.any(|(o, held)| o == object && Rc::ptr_eq(&held, &x));
+        let measured = self.frames.get(trigger) == Some(&object)
+            && holds_it
+            && match insert.mark {
+                XREC_OF_PART_INSERT => {
+                    x.borrow().unpinned_buffer == Some(XREC_OF_PART_INSERT)
+                        && std::ptr::eq(caller.instance, self.call_stack[trigger].instance)
+                }
+                _ => self.card_trigger_xrec(&x) && self.card_xrec_through_codeunits(trigger, &x),
+            };
+        measured.then_some(ProcXrec::SharedPinned(x))
+    }
+
+    /// Whether the newest frames are codeunit procedures, any number of them, that passed on the Rec of the card insert's
+    /// OnAfterInsert in frame `trigger` (assumption `xrec-ext-trigger-chain-page-caller`, corpus PR 2485, the `XPR_` hop cells:
+    /// one, two and three procedures, a local one, an interface call). The first was called by the trigger, by a procedure the
+    /// trigger called unqualified, or by the OnValidate that holds the trigger's xRec `x` ([`Self::lend_card_xrec`]).
+    fn card_xrec_through_codeunits(&self, trigger: usize, x: &Rec) -> bool {
+        let top = self.frames.len();
+        let codeunits = (trigger + 1..top)
+            .rev()
+            .take_while(|d| self.plain_codeunit_frame(*d))
+            .count();
+        let caller = top - codeunits - 1;
+        let base = caller - usize::from(self.card_xrec_lent(x) && caller > trigger);
+        codeunits > 0
+            && self.caller_on_instance(base, trigger) == trigger
+            && (self.routine_at(trigger).1.name).eq_ignore_ascii_case("OnAfterInsert")
+    }
+
+    /// Whether frame `d` runs a procedure of a codeunit: no trigger, no attribute, no subscription, not raised as an event.
+    fn plain_codeunit_frame(&self, d: usize) -> bool {
+        let (object, routine) = self.routine_at(d);
+        let frame = self.call_stack[d];
+        object.kind == ObjKind::Codeunit
+            && !frame.event
+            && !routine.is_trigger
+            && routine.attributes.is_empty()
+            && (self.engine.events)
+                .subscriptions_of(self.frames[d], frame.routine)
+                .is_empty()
     }
 }

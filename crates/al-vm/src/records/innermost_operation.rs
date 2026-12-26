@@ -22,6 +22,7 @@
 use super::ext_trigger_xrec::ExtXrecMiss;
 use super::insert_delete_xrec::XREC_OF_INSERT_DELETE_CALL;
 use super::nested_validate::ProcXrec;
+use super::page_insert_xrec::XREC_OF_PAGE_INSERT;
 use crate::Session;
 use crate::records::Rec;
 use al_builtins::assumptions::Assumption;
@@ -39,8 +40,9 @@ pub(crate) struct SharedXrec {
     before: Option<Fields>,
     /// A Validate nested in a row of a `DeleteAll(true)`: the row's xRec and the fields of its copy `x` at the start.
     row: Option<(Rec, Fields)>,
-    /// The use took the mark `XREC_OF_INSERT_DELETE_CALL` off, with the assumption the buffer had under it: its end puts both back.
-    trigger_mark: Option<Option<BufferAssumption>>,
+    /// The mark and the assumption the xRec of an extension's insert or delete trigger had before this use changed them: its
+    /// end puts both back.
+    trigger_mark: Option<(Option<&'static str>, Option<BufferAssumption>)>,
 }
 
 /// An operation running on a record variable: the frame depth of its triggers, its xRec, and the method.
@@ -89,6 +91,11 @@ impl Session {
         let op = self.operations_on(rc).pop().filter(|op| op.answers)?;
         let mark = op.xrec.borrow().unpinned_buffer;
         (!mark.is_some_and(super::ext_trigger_xrec::unmeasured_trigger_xrec)).then_some(op)
+    }
+
+    /// The frame depth of the triggers and the xRec of the innermost operation on `rc`, also of one that does not answer.
+    pub(super) fn innermost_trigger_xrec(&self, rc: &Rec) -> Option<(usize, Rec)> {
+        self.operations_on(rc).pop().map(|op| (op.depth, op.xrec))
     }
 
     /// Whether other code than that of `rc` itself runs in an operation on `rc` that does not answer ([`Self::answering_operation`])
@@ -527,7 +534,8 @@ impl Session {
     /// it). A pinned step ([`Self::pinned_step`]) flags no read of its own, and a value an assumed step wrote stays flagged in it;
     /// in an assumed one every read of a value is flagged.
     pub(crate) fn enter_shared_proc(&mut self, how: &ProcXrec) -> bool {
-        let marked = |x: &Rec| x.borrow().unpinned_buffer == Some(XREC_OF_INSERT_DELETE_CALL);
+        let marked =
+            |x: &Rec| x.borrow().unpinned_buffer == Some(XREC_OF_INSERT_DELETE_CALL) || self.card_trigger_xrec(x);
         let (x, assumed) = match how {
             ProcXrec::SharedAssumed(x) => (x, true),
             ProcXrec::SharedPinned(x) if marked(x) => (x, false),
@@ -546,16 +554,23 @@ impl Session {
     /// /Delete_True_ThreeExt_TableProcReadsXRecView: `GetFilters`, `CurrentKey`, `Count`). So the mark is off while it runs, and its
     /// reads mark the step from the trigger to it, `xrec-copy-at-call`, not the trigger's own `xrec-insert-delete-call`:
     /// that one goes to the SingleInstance codeunits the trigger wrote (`xrec_written.rs`) and from them to later tests.
+    ///
+    /// The mark of a card's insert stays on, also when a Validate holds that xRec: only its fields and `Format` have cells
+    /// (`page_insert_xrec.rs`). The step's reads mark `xrec-ext-trigger-chain-page-caller`.
     fn enter_assumed_xrec(&mut self, x: &Rec, flag: bool) {
+        let of_card = self.card_trigger_xrec(x);
         let mut xs = x.borrow_mut();
         let before = (!xs.innermost_xrec_assumed).then(|| xs.fields.clone());
         xs.innermost_xrec_assumed |= flag;
-        let trigger_mark = (xs.unpinned_buffer == Some(XREC_OF_INSERT_DELETE_CALL)).then(|| {
-            let own = xs.buffer_assumption.clone();
+        let own = (xs.unpinned_buffer, xs.buffer_assumption.clone());
+        let trigger_mark = (of_card || own.0 == Some(XREC_OF_INSERT_DELETE_CALL)).then_some(own);
+        if of_card {
+            xs.unpinned_buffer = Some(XREC_OF_PAGE_INSERT);
+            xs.buffer_assumption = Some(Assumption::XRecExtTriggerChainPageCaller.into());
+        } else if trigger_mark.is_some() {
             xs.unpinned_buffer = None;
             xs.buffer_assumption.get_or_insert(Assumption::XrecCopyAtCall.into());
-            own
-        });
+        }
         self.shared_xrecs.push(SharedXrec {
             x: x.clone(),
             before,
@@ -578,9 +593,9 @@ impl Session {
         else {
             return;
         };
-        if let Some(assumption) = trigger_mark {
+        if let Some((mark, assumption)) = trigger_mark {
             let mut xs = x.borrow_mut();
-            xs.unpinned_buffer = Some(XREC_OF_INSERT_DELETE_CALL);
+            xs.unpinned_buffer = mark;
             xs.buffer_assumption = assumption;
         }
         if let Some((row, start)) = row {

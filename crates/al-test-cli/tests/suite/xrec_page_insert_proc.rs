@@ -76,7 +76,7 @@ codeunit 50601 "XPC Reader" implements "XPC IReader"
 }
 tableextension 50602 "XPC Location Ext" extends Location
 {
-    fields { field(50600; "XPC Check"; Integer) { trigger OnValidate() begin end; } }
+    fields { field(50600; "XPC Check"; Integer) { trigger OnValidate() var Mode: Codeunit "XPC Mode"; Reader: Codeunit "XPC Reader"; begin if Mode.Get() = 'inside' then Reader.Read(Rec); end; } }
     procedure ExtProc(): Text begin exit(xRec.Name); end;
     trigger OnAfterInsert()
     var Mode: Codeunit "XPC Mode"; Reader: Codeunit "XPC Reader"; IReader: Interface "XPC IReader";
@@ -88,6 +88,7 @@ tableextension 50602 "XPC Location Ext" extends Location
             'three': Reader.Three(Rec);
             'interface': begin IReader := Reader; IReader.Read(Rec); end;
             'validate': begin Rec.Validate("XPC Check", 1); Reader.Read(Rec); end;
+            'inside': Rec.Validate("XPC Check", 1);
             'direct': Mode.Add('p ' + Rec.ExtProc());
         end;
     end;
@@ -113,6 +114,7 @@ codeunit 50604 "XPC Tests"
     [Test] procedure ThreeProcedures() begin Insert('three'); end;
     [Test] procedure ThroughInterface() begin Insert('interface'); end;
     [Test] procedure AfterAValidate() begin Insert('validate'); end;
+    [Test] procedure InsideAValidate() begin Insert('inside'); end;
     [Test] procedure DirectFromTheTrigger() begin Insert('direct'); end;
 }
 "#;
@@ -151,10 +153,21 @@ fn card_run() -> CorpusRuntime {
 #[test]
 fn an_extension_procedure_reads_the_xrec_of_a_card_insert_through_a_codeunit() {
     let rt = card_run();
-    assert_eq!(rt.results().len(), 6, "{:?}", rt.results());
+    assert_eq!(rt.results().len(), 7, "{:?}", rt.results());
+    let chain = [
+        Assumption::XRecExtTriggersPageCaller,
+        Assumption::XRecExtTriggerChainPageCaller,
+    ];
     for r in rt.results() {
         let refused = matches!(&r.outcome, Outcome::NotRun(_));
         assert_eq!(refused, r.test == "DirectFromTheTrigger", "{}: {:?}", r.test, r.outcome);
         assert!(refused || r.outcome == Outcome::Pass, "{}: {:?}", r.test, r.outcome);
+        let ids: Vec<_> = chain.iter().filter(|a| r.assumptions.contains(a)).collect();
+        assert!(
+            refused || (ids.len(), r.assumptions.len()) == (2, 2),
+            "{}: {:?}",
+            r.test,
+            r.assumptions
+        );
     }
 }
