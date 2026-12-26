@@ -37,21 +37,6 @@ pub struct UnknownState {
     pub storage: crate::StorageSet,
 }
 
-/// The tables (object index) the test codeunits of a run used, in run order: the data cache belongs to the server, not to the
-/// codeunit, so a table an earlier codeunit used may be in it. Shared by the sessions of a codeunit.
-#[derive(Debug, Clone, Default)]
-pub struct UsedTables {
-    earlier: std::rc::Rc<std::collections::BTreeSet<u32>>,
-    all: std::rc::Rc<std::cell::RefCell<std::collections::BTreeSet<u32>>>,
-}
-
-impl UsedTables {
-    /// The next codeunit of the run starts: what was used until now is an earlier codeunit's.
-    pub fn next_codeunit(&mut self) {
-        self.earlier = std::rc::Rc::new(self.all.borrow().clone());
-    }
-}
-
 /// What the sessions the running test codeunit starts open their company with.
 #[derive(Debug, Default)]
 pub struct StartedOpen {
@@ -64,10 +49,6 @@ pub struct StartedOpen {
     /// A subscriber started sessions without an end ([`MAX_FROM_OPEN`]): the session the test started, and every one below it,
     /// opens as if it had no subscriber.
     pub(crate) endless: bool,
-    /// Per table (object index), the last of the reads of [`cache_rank`] the codeunit's sessions made: what the server's data
-    /// cache answers from then on.
-    cached: std::collections::HashMap<u32, u8>,
-    used: UsedTables,
     /// The tables the transaction of the starting session holds, while a session its open subscriber started runs.
     held: std::collections::BTreeSet<u32>,
     /// Whether the starting session holds locks only, so that a locking FindSet of a held table can wait for it.
@@ -136,85 +117,53 @@ pub(crate) struct HeldTx {
 /// The longest wait for a lock a cell measured (Session_IsoLock_LockSet: Sleep(3000) while the lock is held).
 const LONGEST_LOCK_WAIT_MS: i64 = 3000;
 
-/// The rank of a read that shows a table without a row: no later read of the table is a first one until an Insert.
-const CACHED_EMPTY: u8 = 4;
-/// The rank of a read no cell measured, and of the source table of a CalcFields: no later read of the table is a first one.
-const CACHED_ALL: u8 = 5;
-
-/// The rank of a plain read of a table in the order the cells of corpus:"LT CTX Tests" made them (Read_COUNT_U, Read_FINDFIRST_U,
-/// Read_FINDLAST_U, Read_FEFINDSET_U). `None`: a read after which each of them still started the transaction (a Get, a FindSet that
-/// returned a row, an IsEmpty of a table with rows).
+/// The rank of a plain read of a table that holds a row, in the order the cells of corpus:"LT CTX Tests" made them (Read_COUNT_U,
+/// Read_FINDFIRST_U, Read_FINDLAST_U). `Some(0)`: a read after which each of them still started the transaction (a Get, a FindSet,
+/// an IsEmpty). `None`: a read no cell made before one of them.
 fn cache_rank(method: RecordOp, read: &Value) -> Option<u8> {
     match (method, read) {
         (RecordOp::Count, Value::Integer(n)) if *n > 0 => Some(1),
         (RecordOp::FindFirst, Value::Boolean(true)) => Some(2),
         (RecordOp::FindLast, Value::Boolean(true)) => Some(3),
-        (RecordOp::Get | RecordOp::FindSet, Value::Boolean(true)) | (RecordOp::IsEmpty, Value::Boolean(false)) => None,
-        (RecordOp::Count, Value::Integer(0))
-        | (RecordOp::FindFirst | RecordOp::FindLast | RecordOp::FindSet, Value::Boolean(false))
-        | (RecordOp::IsEmpty, Value::Boolean(true)) => Some(CACHED_EMPTY),
-        _ => Some(CACHED_ALL),
+        (RecordOp::Get | RecordOp::FindSet, Value::Boolean(true)) | (RecordOp::IsEmpty, Value::Boolean(false)) => {
+            Some(0)
+        }
+        _ => None,
     }
 }
 
 impl Session {
-    /// Whether a plain read, made at UpdateNoLocks by a company-open subscriber of a started session, is one the server's data cache
-    /// cannot answer: it goes to the database and starts the transaction. The first Count, FindFirst, FindLast, FindSet of no row and
-    /// CalcFields of a count of the table did, the same read of a later session did not (corpus:"LT CTX Tests", the Read_ cells in
-    /// their order; assumption `company-open-pending-transaction`). Notes the read for the later ones.
+    /// Whether a plain Count, FindFirst or FindLast, made at UpdateNoLocks by a company-open subscriber of a started session, is
+    /// known to be one the server's data cache cannot answer: it goes to the database and starts the transaction. The first of each
+    /// did, the same read of a later session did not (corpus:"LT CTX Tests", the Read_ cells in their order; assumption
+    /// `company-open-pending-transaction`). It is known only of a table that took its first row while the codeunit runs
+    /// ([`al_data::memory::MemStore::first_reads`], `before`): every answer from before that row, whoever asked, was made of no
+    /// row (the cell that runs first reads the table empty, then inserts the row). Notes the read for the later ones.
     pub(crate) fn read_past_cache(
         &mut self,
         method: RecordOp,
         t: &al_data::TableDef,
         rec: &crate::records::Rec,
-        args: &[Value],
+        before: u8,
         read: &Value,
     ) -> bool {
-        if self.started_open.plan.is_empty() && !self.opening_company {
-            return false;
-        }
-        self.started_open.used.all.borrow_mut().insert(t.object);
-        // The cells' table was empty at the first IsEmpty, then took its row, and the first Count after that started.
-        if method == RecordOp::Insert && self.started_open.cached.get(&t.object) == Some(&CACHED_EMPTY) {
-            self.started_open.cached.remove(&t.object);
-        }
-        if !Self::is_read_call(method) {
-            return false;
-        }
         let r = rec.borrow();
-        // A read under a locking ReadIsolation before the first plain one did not fill the cache (the Lock_ cells before Read_).
-        if matches!(
-            r.read_isolation.assigned(),
-            ISOLATION_REPEATABLE_READ | ISOLATION_UPDLOCK
-        ) {
-            return false;
-        }
+        let isolation = r.read_isolation.assigned();
         let plain = crate::records::plain_view(&r)
             && r.filters.is_empty()
-            && r.read_isolation.assigned() == 0
+            && isolation == 0
             && self.tx.transaction_type == crate::transaction_type::TRANSACTION_TYPE_UPDATE_NO_LOCKS;
         drop(r);
-        let (table, rank) = match method {
-            RecordOp::CalcFields => match self.counted_table(t, args) {
-                Some(source) => (source, CACHED_ALL),
-                None => return false,
-            },
-            _ => match cache_rank(method, read) {
-                Some(rank) => (t.object, rank),
-                None => return false,
-            },
+        // A read under a locking ReadIsolation did not fill the cache (the Lock_ cells ran before the Read_ cells).
+        let rank = match isolation {
+            ISOLATION_REPEATABLE_READ | ISOLATION_UPDLOCK if Self::is_read_call(method) => Some(0),
+            _ => cache_rank(method, read),
         };
-        self.started_open.used.all.borrow_mut().insert(table);
-        let cached = self.started_open.cached.entry(table).or_default();
-        let before = std::mem::replace(cached, rank.max(*cached));
-        let first = match (method, rank) {
-            (RecordOp::FindSet | RecordOp::CalcFields, _) => before == 0,
-            (_, CACHED_EMPTY | CACHED_ALL) => false,
-            _ => before < rank,
+        let Some(rank) = rank else {
+            return false;
         };
-        // What an earlier codeunit read may still be in the cache, so nobody knows whether this read goes past it: main's answer.
-        let earlier = self.started_open.used.earlier.contains(&table);
-        plain && first && !earlier && self.background_session && self.opening_company
+        self.store.set_first_reads(t.object, rank.max(before));
+        plain && before < rank && self.background_session && self.opening_company
     }
 
     /// A plain Count or FindSet of a session an open subscriber started, on a table the starting session's transaction holds, reads
@@ -347,9 +296,9 @@ impl Session {
     }
 
     /// The steps the sessions `StartSession` starts from now on open their company with (al-testrun `started_open::plan`).
-    pub fn set_started_open(&mut self, plan: Vec<OpenStep>, used: UsedTables) {
+    pub fn set_started_open(&mut self, plan: Vec<OpenStep>) {
+        self.store.follow_first_reads(!plan.is_empty());
         self.started_open.plan = plan.into();
-        self.started_open.used = used;
     }
 
     /// What the sessions `StartSession` starts from now on must not read when they open their company.

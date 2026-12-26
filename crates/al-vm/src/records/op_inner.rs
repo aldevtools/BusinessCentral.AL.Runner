@@ -174,6 +174,7 @@ impl Session {
         let row_read = self.row_code_read_starts(method, rec, &t, args);
         let table = t.clone();
         let held = self.held_read_begins(method, &table, rec)?;
+        let first_reads = self.store.first_reads(table.object);
         let done = self.as_database_write(method, &table, rec, args, |s, args| {
             s.record_op_checked(t, method, rec, args)
         });
@@ -183,7 +184,7 @@ impl Session {
         self.row_code_read_ends(row_read, rec, &table, &done);
         self.tx_call_ends(start, done.is_ok());
         if !temporary {
-            self.note_company_open_read(method, &table, rec, args, &done);
+            self.note_company_open_read(method, &table, rec, args, first_reads, &done);
         }
         done
     }

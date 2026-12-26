@@ -149,7 +149,6 @@ impl ChainWalk<'_> {
         let mut taint = super::strict_walk::Stopped::default();
         let mut hub_left = super::strict_walk::HubLeft::default();
         super::run::CARRIED.with(|c| c.borrow_mut().take());
-        super::run::USED_TABLES.with(|u| u.take());
         if keep {
             super::run::LANE_SINGLES.with(|c| *c.borrow_mut() = Some(None));
         }
@@ -207,7 +206,6 @@ impl ChainWalk<'_> {
                     let running = (!self.sequential).then(|| self.pool.enter());
                     let held = self.sequential && super::strict_walk::singles_held();
                     super::not_run_link::STOPPED.with(|s| *s.borrow_mut() = Some(None));
-                    super::run::USED_TABLES.with(|u| u.borrow_mut().next_codeunit());
                     let mut r = run_unit(engine, lowered, start, &u, trace, self.limit);
                     drop(running);
                     let mut left = super::run::CARRIED.with(|c| c.borrow_mut().take());
@@ -347,10 +345,7 @@ impl ChainWalk<'_> {
         u.leak = None;
         u.carry = None;
         let running = (!self.sequential).then(|| self.pool.enter());
-        // The pass is no codeunit of the run: what it uses is not used for the walk.
-        let used = super::run::USED_TABLES.with(|c| c.take());
         let r = run_unit(self.engine, self.lowered, self.baseline, &u, None, self.limit);
-        super::run::USED_TABLES.with(|c| c.replace(used));
         drop(running);
         let left = super::run::CARRIED.with(|c| c.borrow_mut().take());
         let found = super::discovery::take_found();

@@ -36,16 +36,11 @@ fn sub(id: u32, event: &str, body: &str) -> String {
 
 /// A session of `apps` as a test codeunit under Disabled isolation enters it.
 fn session(apps: &[App<'_>]) -> Session {
-    session_after(apps, Default::default())
-}
-
-/// [`session`] in a run whose earlier codeunits used the tables of `used`.
-fn session_after(apps: &[App<'_>], used: al_vm::started_open::UsedTables) -> Session {
     let (l, engine) = program(apps);
     let mut session = Session::new(engine);
     session.in_test_codeunit = true;
     session.hub_disabled = true;
-    session.set_started_open(crate::started_open::plan(&l, &session.engine.events), used);
+    session.set_started_open(crate::started_open::plan(&l, &session.engine.events));
     take_hit_bits();
     session
 }
@@ -250,7 +245,8 @@ fn a_trigger_setup_asked_in_the_open_ends_with_the_started_session() {
 /// The answers a subscriber of an undone open got are gone: the started codeunit asks as if no subscriber had run.
 #[test]
 fn an_undone_open_leaves_no_trigger_setup() {
-    let mut s = asking("M.Put(); L.Insert(); Sleep(2000);", "M.Get() = 7");
+    // The WorkDate call is refused, as in `a_subscriber_that_cannot_run_leaves_the_session_as_if_none_had_run`.
+    let mut s = asking("M.Put(); L.Insert(); WorkDate(ClosingDate(Today()));", "M.Get() = 7");
     assert_eq!(call(&mut s, "Start"), "true:run;");
     assert_eq!(call(&mut s, "ReadArm"), "0");
     assert!(!marked());
@@ -316,15 +312,16 @@ fn a_session_a_started_session_starts_has_host_values_too() {
     }
 }
 
-/// A subscriber that sleeps, in each of the events: not measured, so the session opens as if it had no subscriber.
+/// A subscriber that sleeps, in each of the events: the open goes on after it, and what the subscriber writes then stays
+/// (corpus-pr2655:"LT CTX Tests"/Session_None_ReadSet in OnCompanyOpen, Session_Compl_ReadSet in OnCompanyOpenCompleted).
 #[test]
-fn a_subscriber_that_sleeps_leaves_the_session_as_if_none_had_run() {
+fn a_subscriber_that_sleeps_goes_on_after_it() {
     for event in ["OnCompanyOpen", "OnCompanyOpenCompleted"] {
         assert_eq!(
             started(&[sub(50920, event, "Sleep(2000); L.E := 'open'; L.Insert();")]),
-            "true:run;"
+            "true:open;run;"
         );
-        assert!(!marked(), "{event}");
+        assert!(marked(), "{event}");
     }
 }
 
@@ -528,15 +525,22 @@ fn a_subscriber_starts_a_session_while_its_transaction_holds_rows_or_locks() {
     assert_eq!(failed, own("false:", "0"));
 }
 
-/// Not measured, so the session opens as if no subscriber had run: a session that reads a held table or writes a row, and a pending
-/// write that is no Insert.
+/// A session that writes a row of a table its starter does not hold: the row is committed, and the starter's pending row stays
+/// (corpus-pr2655:"LT CTX Tests"/Session_Insert_ReadSet, whose child writes its log while the Insert is pending).
+#[test]
+fn a_session_started_in_an_open_transaction_writes_its_own_rows() {
+    let done = started_in_open_tx("O.Id := 7; O.Insert();", "Started", "");
+    assert_eq!(done, ("true:run;true;run;".to_string(), "1".to_string()));
+}
+
+/// Not measured, so the session opens as if no subscriber had run: a session that reads a held table in another way than the cells,
+/// and a pending write that is no Insert.
 #[test]
 fn a_session_started_in_an_open_transaction_keeps_mains_answer_where_no_cell_is() {
     let insert = "O.Id := 7; O.Insert();";
     for (act, runs) in [
         (insert, "ReadsOther"),
         ("O.LockTable();", "ReadsOther"),
-        (insert, "Started"),
         ("O.Id := 7; O.Insert(); O.Rename(8);", "Nothing"),
     ] {
         let (answer, other) = started_in_open_tx(act, runs, "");
@@ -544,18 +548,43 @@ fn a_session_started_in_an_open_transaction_keeps_mains_answer_where_no_cell_is(
     }
 }
 
-/// The first plain Count of a table by a started session goes past the server's data cache and starts the transaction, so a set
-/// to Update raises (corpus-pr2655:"LT CTX Tests"/Read_COUNT_U). A table an earlier codeunit of the run used may be in the cache:
-/// the Count starts nothing there, and the session opens. No corpus case shows it: the tables of the cells are theirs alone.
+/// What `Starter.StartArmed` answers when an OnCompanyOpen subscriber of the session it starts sets the type to Update after
+/// `read` of the armed table, and `Prepare` ran `before` first: `false:` when the set raises.
+fn set_after_read(before: &str, read: &str) -> String {
+    let base = BASE.replace(
+        "procedure ReadSeen()",
+        &format!("procedure Prepare(): Text var A: Record Arm; begin {before} end; procedure ReadSeen()"),
+    );
+    let src = format!(
+        "{base} table 50952 Counts {{ fields {{ field(1; Id; Integer) {{ }} field(2; Arms; Integer) {{ FieldClass = FlowField; CalcFormula = count(Arm); }}
+        field(3; HasArm; Boolean) {{ FieldClass = FlowField; CalcFormula = exist(Arm); }} }} keys {{ key(PK; Id) {{ }} }} }}
+        codeunit 50951 Sets {{ [EventSubscriber(ObjectType::Codeunit, Codeunit::\"Company Triggers\", 'OnCompanyOpen', '', false, false)]
+        local procedure S() var A: Record Arm; O: Record Other; C: Record Counts; begin {read} CurrentTransactionType(TransactionType::Update); end; }}"
+    );
+    let mut s = session(&[("A", &[], &src, true)]);
+    call(&mut s, "Prepare");
+    call(&mut s, "StartArmed")
+}
+
+/// The first plain Count, FindFirst or FindLast of a table by a started session goes past the server's data cache and starts the
+/// transaction, so a set to Update raises (corpus-pr2655:"LT CTX Tests"/Read_COUNT_U, Read_FINDFIRST_U, Read_FINDLAST_U); the same
+/// read again does not (ReadSame_COUNT_U). The runner knows a read as the first only of a table that took its first row in the
+/// running codeunit. Everywhere else the set takes effect, main's answer: the table held a row before, something no cell made
+/// reached it, or the read is one whose table is empty in the cells (Read_CALC_U, Read_FEFINDSET_U: they fail here).
 #[test]
-fn a_table_an_earlier_codeunit_used_starts_no_transaction() {
-    let counts = "codeunit 50951 Counts { [EventSubscriber(ObjectType::Codeunit, Codeunit::\"Company Triggers\", 'OnCompanyOpen', '', false, false)] local procedure S() var A: Record Arm; begin if A.Count() = 1 then CurrentTransactionType(TransactionType::Update); end; }";
-    let src = format!("{BASE}{counts}");
-    let apps: [App<'_>; 1] = [("A", &[], &src, true)];
-    let mut used = al_vm::started_open::UsedTables::default();
-    let first = call(&mut session_after(&apps, used.clone()), "StartArmed");
-    used.next_codeunit();
-    let second = call(&mut session_after(&apps, used), "StartArmed");
-    assert!(first.starts_with("false:"), "{first}");
-    assert_eq!(second, "true:run;");
+fn a_set_raises_only_after_a_read_known_to_be_the_first() {
+    let opens = "true:run;";
+    for (before, read, answer) in [
+        ("", "if A.Count() = 1 then;", "false:"),
+        ("", "if A.FindFirst() then;", "false:"),
+        ("", "if A.FindLast() then;", "false:"),
+        ("if A.IsEmpty() then;", "if A.Count() = 1 then;", "false:"),
+        ("A.Insert(); A.Delete(); Commit();", "if A.Count() = 1 then;", opens),
+        ("", "C.CalcFields(Arms);", opens),
+        ("", "C.CalcFields(HasArm); if A.Count() = 1 then;", opens),
+        ("", "if O.FindSet() then;", opens),
+    ] {
+        let got = set_after_read(before, read);
+        assert!(got.starts_with(answer), "{before} | {read}: {got}");
+    }
 }

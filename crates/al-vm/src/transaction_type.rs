@@ -264,17 +264,19 @@ impl Session {
     /// The one list of the reads that did every time (corpus-pr2655:"LT COS Tests"): a Find('-') and a FindSet that
     /// return a row, at every type, and a Get that returns a row at Browse, Snapshot or Update. A Get at UpdateNoLocks
     /// or Report and an IsEmpty never did; Count, FindFirst, FindLast, CalcFields and a FindSet of no row did when the server's
-    /// data cache could not answer them ([`Self::read_past_cache`]).
+    /// data cache could not answer them: the runner knows that of the first three only ([`Self::read_past_cache`], `before`:
+    /// [`al_data::memory::MemStore::first_reads`] before the call), the others start nothing here.
     pub(crate) fn note_company_open_read(
         &mut self,
         method: RecordOp,
         t: &al_data::TableDef,
         rec: &crate::records::Rec,
         args: &[Value],
+        before: Option<u8>,
         read: &Result<Value, Signal>,
     ) {
-        if let Ok(value) = read {
-            self.tx.open.read_started |= self.read_past_cache(method, t, rec, args, value);
+        if let (Some(before), Ok(value)) = (before, read) {
+            self.tx.open.read_started |= self.read_past_cache(method, t, rec, before, value);
         }
         if !self.in_open_world() || !matches!(read, Ok(Value::Boolean(true))) {
             return;

@@ -489,8 +489,7 @@ fn enter_test_codeunit(session: &mut Session, scratch: &Scratch, object: usize, 
 /// What the sessions the codeunit starts open their company with. Only Disabled isolation starts one.
 fn started_sessions(session: &mut Session, lowered: &Lowered) {
     if session.hub_disabled {
-        let used = USED_TABLES.with(|u| u.borrow().clone());
-        session.set_started_open(crate::started_open::plan(lowered, &session.engine.events), used);
+        session.set_started_open(crate::started_open::plan(lowered, &session.engine.events));
     }
 }
 
@@ -2135,8 +2134,6 @@ thread_local! {
     /// What the last codeunit with RequiredTestIsolation = Disabled that ran on this thread left. A baseline holds `Rc`s
     /// and stays on its thread: the codeunits that start from it run on the same one (`corpus.rs`).
     pub(crate) static CARRIED: std::cell::RefCell<Option<Carried>> = const { std::cell::RefCell::new(None) };
-    /// The tables the codeunits of the chain walk on this thread used until now (`chain_walk.rs`).
-    pub(crate) static USED_TABLES: std::cell::RefCell<al_vm::started_open::UsedTables> = Default::default();
 }
 
 /// What a codeunit with RequiredTestIsolation = Disabled left for the codeunits after it ([`CARRIED`]).

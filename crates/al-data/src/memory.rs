@@ -21,6 +21,7 @@ mod band;
 #[cfg(test)]
 mod collation_read_tests;
 mod export;
+mod first_reads;
 mod frozen;
 mod held_cols;
 mod key;
@@ -262,6 +263,8 @@ pub struct MemStore {
     /// While set, the tables whose access is watched and the first one that was read or written ([`MemStore::watch`]).
     /// Shared by the clones of the store, so a snapshot, a restore or a rollback does not lose it.
     watch: Option<std::rc::Rc<std::cell::RefCell<Watch>>>,
+    /// `first_reads.rs`: shared by the clones as `watch` is.
+    first_reads: Option<std::rc::Rc<first_reads::FirstReads>>,
     /// How many reads and writes of a table the store took ([`MemStore::accesses`], [`MemStore::writes`]). Shared by the
     /// clones of the store, so a snapshot put back does not lower them.
     counts: std::rc::Rc<AccessCounts>,
@@ -1026,25 +1029,6 @@ impl MemStore {
             .unwrap_or_default()
     }
 
-    /// Opens a window on `tables`: [`MemStore::watch_window_end`] says which of them was accessed first while it is
-    /// open. The watch ([`MemStore::watch`]) goes on as it was, and an access the watch noted before does not count.
-    /// Windows nest: an access counts for every open one.
-    pub fn watch_window(&mut self, tables: std::collections::BTreeSet<u32>) {
-        let watch = self.watch.get_or_insert_default();
-        watch.borrow_mut().windows.push((tables, None));
-    }
-
-    /// Closes the innermost window of [`MemStore::watch_window`]: the first of its tables accessed while it was open, if any.
-    /// A watch that only held windows ends with the last one.
-    pub fn watch_window_end(&mut self) -> Option<u32> {
-        let hit = self.watch.as_ref()?.borrow_mut().windows.pop()?.1;
-        let ended = |w: &Watch| w.tables.is_empty() && w.windows.is_empty();
-        if self.watch.as_ref().is_some_and(|w| ended(&w.borrow())) {
-            self.watch = None;
-        }
-        hit
-    }
-
     /// How many reads and writes of a table this store and its clones took so far (al-testrun `isolation/failed_test.rs`:
     /// what a failed test reached of the tables).
     pub fn accesses(&self) -> u64 {
@@ -1113,6 +1097,9 @@ impl MemStore {
     fn seen(&self, object: u32) {
         self.raise_row_marks(object);
         self.counts.accesses.set(self.counts.accesses.get() + 1);
+        if let Some(f) = &self.first_reads {
+            f.accessed(Some(object));
+        }
         if let Some(w) = &self.watch {
             let mut w = w.borrow_mut();
             if w.tables.contains(&object) {
@@ -1134,6 +1121,9 @@ impl MemStore {
     /// Notes an access to every watched table (a read of the whole store).
     fn seen_all(&self) {
         self.counts.accesses.set(self.counts.accesses.get() + 1);
+        if let Some(f) = &self.first_reads {
+            f.accessed(None);
+        }
         if let Some(w) = &self.watch {
             let mut w = w.borrow_mut();
             if w.hit.is_none() {
@@ -1159,6 +1149,11 @@ impl MemStore {
     /// Whether table object `object` holds a row now (committed or not) in any company.
     pub fn has_rows(&self, object: u32) -> bool {
         self.seen(object);
+        self.holds_rows(object)
+    }
+
+    /// [`MemStore::has_rows`], not counted as an access.
+    fn holds_rows(&self, object: u32) -> bool {
         if self.tables.iter().any(|((_, o), t)| *o == object && !t.is_empty()) {
             return true;
         }
@@ -1511,6 +1506,7 @@ impl Store for MemStore {
         }
         let k = Key::of(t, t.primary_key(&row));
         let carry = self.has_orders(&slot(cx, t), t);
+        let first = self.takes_first_row(&slot(cx, t));
         let table = self.table_mut(cx, t);
         if table.contains_key(&k) {
             return Ok(InsertOutcome::AlreadyExists);
@@ -1521,6 +1517,9 @@ impl Store for MemStore {
         self.touch_shape(cx, t);
         if let Some(k) = kept {
             self.carry_orders(cx, t, &k, order_carry::Change::Insert, from);
+        }
+        if first {
+            self.first_row_taken(t.object);
         }
         Ok(InsertOutcome::Inserted)
     }

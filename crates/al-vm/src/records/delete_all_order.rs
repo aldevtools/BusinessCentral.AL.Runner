@@ -460,7 +460,7 @@ impl Session {
 
     /// The table counted by the one field `args` of a `CalcFields` on a record of `t` name, when that is a `count` FlowField
     /// without conditions over another database table of an app, of the normal type.
-    pub(crate) fn counted_table(&self, t: &TableDef, args: &[Value]) -> Option<u32> {
+    fn counted_table(&self, t: &TableDef, args: &[Value]) -> Option<u32> {
         let [Value::Integer(field)] = args else {
             return None;
         };
