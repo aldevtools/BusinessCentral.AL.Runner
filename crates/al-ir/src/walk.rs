@@ -314,6 +314,7 @@ fn walk_routine<V: RefVisitor>(r: &mut Routine, v: &mut V) {
         has_with: _,
         local: _,
         internal: _,
+        signature: _,
     } = r;
     field_opt(v, field, TableOf::Trigger);
     for a in attributes {
@@ -594,6 +595,10 @@ fn walk_expr<V: RefVisitor>(e: &mut Expr, v: &mut V) {
             walk_expr(a, v);
             walk_expr(b, v);
         }
+        Expr::IndexOf(a, _, idx) => {
+            walk_expr(a, v);
+            idx.iter_mut().for_each(|x| walk_expr(x, v));
+        }
         Expr::DotNetOperand(x, _) => walk_expr(x, v),
         Expr::Builtin {
             id: _,
@@ -716,12 +721,15 @@ fn walk_field<V: RefVisitor>(f: &mut Field, v: &mut V) {
         caption_class,
         caption_class_refusal: _,
         caption_modified: _,
+        option_caption_modified_by: _,
         auto_format_expression,
         auto_format_refusal: _,
         properties: _,
         relation_arms,
         relation_meta,
         relation_runtime,
+        relation_mixed,
+        relation_by_text,
         relation_texts: _,
         relation_set_by: _,
         flow_filter: _,
@@ -752,7 +760,12 @@ fn walk_field<V: RefVisitor>(f: &mut Field, v: &mut V) {
     if let Some(p) = auto_format_expression {
         pair(v, p);
     }
-    for a in relation_arms.iter_mut().chain(relation_runtime.iter_mut()) {
+    for a in relation_arms
+        .iter_mut()
+        .chain(relation_runtime.iter_mut())
+        .chain(relation_mixed.iter_mut())
+        .chain(relation_by_text.iter_mut())
+    {
         let RelationArm {
             conditions,
             table,
@@ -1217,6 +1230,7 @@ fn walk_report_column<V: RefVisitor>(c: &mut ReportColumn, table: TableOf, v: &m
         option_caption_ml: _,
         auto_format_type: _,
         auto_format_expression: _,
+        format_routine: _,
         source_syntax: _,
         source_calls_procedure: _,
         places_table,

@@ -5,6 +5,8 @@
 //! RecordRef in `native/format_fns.rs`). Every unmeasured tuple refuses (issue 8389), except the
 //! cells of an open probe, which run through the `format-length-*` assumption entries.
 
+use super::region::Region;
+use super::region_in_force;
 use super::{FormatCtx, FormatFail, format_value, pad};
 use crate::describe::Describe;
 use crate::value::Value;
@@ -24,7 +26,7 @@ pub(super) fn rest(v: &Value, standard: i32, s: String, length: i32, language: i
         || date_standard_cell(v, standard, fit, length > 0, language)
     {
         // A Time (`time_cell`) and a DateTime in a negative length can be longer than the length here: cut to it.
-        return Ok(pad(s.chars().take(length.unsigned_abs() as usize).collect(), length));
+        return Ok(fitted(&s, length));
     }
     Err(FormatFail::Unsupported(format!(
         "Format of {} with length {length} in standard format {standard} (not pinned)",
@@ -163,7 +165,7 @@ const SECOND_DEC: &str = "<Second dec.>";
 /// The format string of corpus:"FLN Date Lengths"/FormatString_Year4_Length.
 const YEAR4_MONTH_DAY: &str = "<Year4>-<Month,2>-<Day,2>";
 
-/// `Format(v, length, template)` gave a text of `chars` characters with length 0: whether the format string's text may take
+/// `Format(v, length, template)` of a value that is no number gives, with length 0, `bare`: whether the format string's text may take
 /// the length. The pinned shapes, each by its value type, the sign of the length and how the text compares with it, and the
 /// string where a cited line measures only one. A template that is one `<Standard Format,N>` code is not this function's:
 /// `lone_standard_format`.
@@ -171,19 +173,13 @@ pub(crate) fn with_format_string(
     v: &Value,
     length: i32,
     template: &str,
-    chars: usize,
+    bare: &str,
     ctx: &dyn FormatCtx,
 ) -> Result<(), String> {
     use Ordering::{Equal, Greater, Less};
+    let chars = bare.chars().count();
     let fit = fit(chars, length);
     let measured = match (v, length > 0, fit) {
-        // A Decimal, shorter (right-aligned), as long, or longer (cut): corpus:"LT P86 Format Decimal"/Len_WithFormatString
-        // (Len_WithFormatString, `l1`-`l9`), corpus:"LT FCM Tests"/Format_Prec11Std0CommaComma_Length12_En (length 12); language/
-        // corpus:"LT R6901 Dec Field Format"/R6901_IntFill4Dec4Len8_A, corpus:"LT R6901 Dec Field Format"/R6901_IntFill4Dec4Len8_B, corpus:"LT R6901 Dec Field Format"/R6901_IntFill4Dec4Len8_C (`0000.000` and `0001****` in 8).
-        (Value::Decimal(_), true, Less | Equal | Greater) => true,
-        // An Integer as long as the length: `R01` from `'R' + Format(1, 2, '<Integer,2><Filler Character,0>')`
-        // (corpus:"LT SG List Key Moves"/SeedThirty, corpus:"LT SG List Key Moves"/SG_Pk_ThirtyRows_Moves; corpus:"LT WD Modal GoToKey Desc"/Seed, corpus:"LT WD Modal GoToKey Desc"/WD_ModalGoToKey_Descending_Last).
-        (Value::Integer(_), true, Equal) => template == INTEGER_2_FILLER_0,
         // A defined Date, longer: cut, only under the measured string (corpus:"LT DtT Format"/Format_Length_Truncation#'date len 5 custom', `date len 5 custom`).
         (Value::Date(day, false), true, Greater) => *day != 0 && template == YEAR4_MONTH,
         // The undefined DateTime's empty text in a positive length: blanks, only under the measured string (corpus:"LT DtT Format"/Y64_DateTime_Format_SecondDecPeriod_Undefined).
@@ -197,19 +193,11 @@ pub(crate) fn with_format_string(
         _ => false,
     };
     let culture = temporal_kind(v).is_some() && measured_culture(ctx);
-    if length == 0 || measured || (culture && string_length_cell(STRING_LENGTH_CELLS, v, length, template, chars)) {
-        return Ok(());
-    }
-    if string_cell(integer_kind(v), INTEGER_STRING_CELLS, template, length > 0, fit) {
-        crate::assumptions::assume(crate::assumptions::Assumption::FormatLengthIntegerString);
-        return Ok(());
-    }
-    if culture && string_cell(temporal_kind(v), DATE_STRING_CELLS, template, length > 0, fit) {
-        crate::assumptions::assume(crate::assumptions::Assumption::FormatLengthDateString);
-        return Ok(());
-    }
-    if culture && string_length_cell(DATE_STRING_MORE_CELLS, v, length, template, chars) {
-        crate::assumptions::assume(crate::assumptions::Assumption::FormatLengthDateStringMore);
+    let cell = || {
+        string_length_cell(STRING_LENGTH_CELLS, v, length, template, chars)
+            || string_cell(temporal_kind(v), DATE_STRING_CELLS, template, length > 0, fit)
+    };
+    if length == 0 || measured || (culture && cell()) {
         return Ok(());
     }
     Err(format!(
@@ -218,7 +206,61 @@ pub(crate) fn with_format_string(
     ))
 }
 
-/// Whether a value is an Integer (`false`) or a BigInteger (`true`), for the cells of `INTEGER_STRING_CELLS`.
+/// `Format(v, length, template)` of an Integer, a BigInteger or a Decimal whose text without a length is `bare`: that
+/// text `fitted` to the length (the one rule of every format string: corpus PR 2711, format-evaluate/format-length/
+/// FormatLengthNumberString.al, FormatLengthNumberRegion.al and FormatLengthNumberSeparators.al, not yet pinned:
+/// assumption format-length-number-string). The cells the pinned corpus
+/// measures run unmarked: `PINNED_NUMBER_STRING_CELLS`, a lone `<Standard Format,N>` by `lone_standard_format`, and a
+/// Decimal in a positive length under a string without `<1000Character` and `<Decimals,3><Comma,.>`, where a `<Comma` string
+/// does not cut (corpus:"LT P86 Format Decimal"/Len_WithFormatString; a cut one is pinned by
+/// corpus:"LT FCM Tests"/Format_Prec11Std0CommaComma_Length12_En). `bare` already has the format region's separators
+/// (`format::in_region_separators`); an unknown or unread region refuses an unpinned call.
+pub(crate) fn number_in_length(
+    v: &Value,
+    length: i32,
+    template: &str,
+    bare: &str,
+    ctx: &dyn FormatCtx,
+) -> Result<String, String> {
+    let out = fitted(bare, length);
+    let pinned = match lone_standard_format(v, length, template, &out, ctx) {
+        Some(gate) => gate.is_ok(),
+        None => {
+            let cuts = bare.chars().count() > length.unsigned_abs() as usize;
+            let padded_decimal = matches!((v, length > 0), (Value::Decimal(_), true))
+                && (template == PINNED_COMMA_CUT
+                    || (!template.contains("<1000Character,")
+                        && template != "<Sign><Integer><Decimals,3><Comma,.>"
+                        && !(cuts && template.contains("<Comma"))));
+            padded_decimal
+                || string_cell(
+                    integer_kind(v),
+                    PINNED_NUMBER_STRING_CELLS,
+                    template,
+                    length > 0,
+                    fit(bare.chars().count(), length),
+                )
+        }
+    };
+    if pinned {
+        return Ok(out);
+    }
+    let known = ctx.region_unpinned().is_none()
+        && region_in_force(ctx).is_none_or(|name| Region::parse_setter(&name).is_some());
+    if !known {
+        return Err(format!(
+            "Format of {} with length {length} and a format string under this format region (not pinned)",
+            v.describe()
+        ));
+    }
+    crate::assumptions::assume(crate::assumptions::Assumption::FormatLengthNumberString);
+    Ok(out)
+}
+
+/// The one `<Comma` string a pinned case cuts in a positive length (corpus:"LT FCM Tests"/Format_Prec11Std0CommaComma_Length12_En).
+const PINNED_COMMA_CUT: &str = "<Precision,1:1><Standard Format,0><Comma,,>";
+
+/// Whether a value is an Integer (`false`) or a BigInteger (`true`), for the cells of `PINNED_NUMBER_STRING_CELLS`.
 fn integer_kind(v: &Value) -> Option<bool> {
     match v {
         Value::Integer(_) => Some(false),
@@ -227,11 +269,11 @@ fn integer_kind(v: &Value) -> Option<bool> {
     }
 }
 
-/// The cells of corpus PR 1505 (open; format-evaluate/format-length/FormatLengthIntegerString.al, assumption
-/// `format-length-integer-string`): BigInteger or not, the exact format string, a positive length or not, and how the text
-/// without a length compares with it. The probe line of each cell follows it. A positive length pads a shorter text on the
-/// left and cuts a longer one; a negative length keeps a shorter text and cuts a longer one (the cut: `formatstr::format_codes`).
-const INTEGER_STRING_CELLS: &[(bool, &str, bool, Ordering)] = {
+/// The pinned cells of an Integer and a BigInteger under a format string: BigInteger or not, the exact format string, a
+/// positive length or not, and how the text without a length compares with it. The line of each cell is in
+/// corpus:"FLF Integer" (format-evaluate/format-length/FormatLengthIntegerString.al); an Integer as long as the length is
+/// `R01` from `'R' + Format(1, 2, '<Integer,2><Filler Character,0>')` (corpus:"LT SG List Key Moves"/SeedThirty).
+const PINNED_NUMBER_STRING_CELLS: &[(bool, &str, bool, Ordering)] = {
     use Ordering::{Equal, Greater, Less};
     &[
         (false, "<Integer>", true, Less),           // :26, :28, :38, :41, :68, :71-72, :77, :169
@@ -242,6 +284,7 @@ const INTEGER_STRING_CELLS: &[(bool, &str, bool, Ordering)] = {
         (false, "<Sign><Integer>", true, Less),     // :79, :81, :84
         (false, "<Sign><Integer>", true, Equal),    // :78, :82
         (false, INTEGER_2_FILLER_0, true, Less),    // :109
+        (false, INTEGER_2_FILLER_0, true, Equal),   // SeedThirty
         (false, INTEGER_2_FILLER_0, true, Greater), // :110
         (false, "<Integer,4>", true, Less),         // :111
         (false, "<Integer,4>", true, Greater),      // :112
@@ -267,17 +310,18 @@ const INTEGER_STRING_CELLS: &[(bool, &str, bool, Ordering)] = {
     ]
 };
 
-/// Whether a result longer than `length` is cut to it, by the value type of `with_format_string`: a Decimal or BigInteger in a
-/// positive length; an Integer (the `INTEGER_STRING_CELLS` rule), a Date, a Time and a DateTime (the `DATE_STRING_CELLS` rule) in
-/// a positive or a negative one. A negative length cuts a Date, a closing Date and a Time under a lone `<Standard Format,0>` too
-/// (corpus:"FLN Length Neighbors"/StandardFormatString_Length_1, corpus:"FLN Length Neighbors"/StandardFormatString_Length_2). Read by `formatstr::format_codes`; the gate decides
-/// separately whether the call runs.
+/// `s` cut to its first |length| characters, then padded to a positive `length`.
+fn fitted(s: &str, length: i32) -> String {
+    pad(s.chars().take(length.unsigned_abs() as usize).collect(), length)
+}
+
+/// Whether a result longer than `length` is cut to it, by the value type of `with_format_string`: a Date, a Time and a
+/// DateTime (the `DATE_STRING_CELLS` rule), in a positive or a negative one. A negative length cuts a Date, a closing Date and a
+/// Time under a lone `<Standard Format,0>` too (corpus:"FLN Length Neighbors"/StandardFormatString_Length_1,
+/// corpus:"FLN Length Neighbors"/StandardFormatString_Length_2). Read by `formatstr::format_codes`; the gate decides
+/// separately whether the call runs. A number never reaches it with a length: `number_in_length`.
 pub(crate) fn cuts_to_length(v: &Value, length: i32) -> bool {
-    match v {
-        Value::Decimal(_) | Value::BigInteger(_) => length > 0,
-        Value::Integer(_) | Value::Date(..) | Value::Time(_) | Value::DateTime(_) => length != 0,
-        _ => false,
-    }
+    matches!(v, Value::Date(..) | Value::Time(_) | Value::DateTime(_)) && length != 0
 }
 
 /// The kind of a Date, Time or DateTime that the cells of `DATE_STRING_CELLS` name.
@@ -314,72 +358,76 @@ pub(crate) const TIME_HOURS_MINUTES: &str = "<Hours24,2>:<Minutes,2>";
 const DATETIME_COMPACT: &str = "<Year4><Month,2><Day,2><Hours24,2><Minutes,2><Seconds,2>";
 const DATETIME_SEPARATED: &str = "<Year4>-<Month,2>-<Day,2> <Hours24,2>:<Minutes,2>";
 
-/// The cells of corpus PR 1557 (open; format-evaluate/format-length/FormatLengthDateString.al, assumption
-/// `format-length-date-string`): the kind of value, the exact format string, a positive length or not, and how the text without
-/// a length compares with it. The probe lines of each cell follow it. A length shorter than the text cuts it (either sign), a
-/// longer positive length pads it on the left, a longer negative length keeps it (the cut: `cuts_to_length`). A defined Time
-/// in a positive length has no row: the pinned arm of `with_format_string` runs it under any string (Format.al:873, :885). The
-/// lengths of `STRING_LENGTH_CELLS` run clean before these rows.
+/// The pinned cells of corpus:"FLN Date String Lengths" (format-evaluate/format-length/FormatLengthDateString.al): the kind of
+/// value, the exact format string, a positive length or not, and how the text without a length compares with it. The test of
+/// each group stands above it. A length shorter than the text cuts it (either sign), a longer positive length pads it on the
+/// left, a longer negative length keeps it (the cut: `cuts_to_length`). A defined Time in a positive length has no row: the
+/// pinned arm of `with_format_string` runs it under any string (Format.al:873, :885).
 const DATE_STRING_CELLS: &[(Temporal, &str, bool, Ordering)] = {
     use Ordering::{Equal, Greater, Less};
     use Temporal::*;
     &[
-        (Date, DATE_COMPACT, true, Equal),                  // :27, :55
-        (Date, DATE_COMPACT, true, Greater),                // :29, :56-58
-        (Date, DATE_COMPACT, true, Less),                   // :30, :59-61
-        (Date, DATE_COMPACT, false, Equal),                 // :31, :62
-        (Date, DATE_COMPACT, false, Greater),               // :32, :63-65
-        (Date, DATE_COMPACT, false, Less),                  // :33, :66-68
-        (ClosingDate, DATE_COMPACT, true, Equal),           // :69
-        (ClosingDate, DATE_COMPACT, true, Less),            // :70
-        (ClosingDate, DATE_COMPACT, false, Equal),          // :71
-        (UndefinedDate, DATE_COMPACT, true, Less),          // :73-75
-        (UndefinedDate, DATE_COMPACT, false, Less),         // :76-77
-        (Date, DATE_DOTS, true, Equal),                     // :117
-        (Date, DATE_DOTS, true, Greater),                   // :118-119
-        (Date, DATE_DOTS, true, Less),                      // :120
-        (Date, DATE_DOTS, false, Equal),                    // :121
-        (Date, DATE_DOTS, false, Greater),                  // :122
-        (Date, DATE_DOTS, false, Less),                     // :123
-        (Date, DATE_YEAR2, true, Equal),                    // :126
-        (Date, DATE_YEAR2, true, Greater),                  // :127
-        (Date, DATE_YEAR2, true, Less),                     // :128
-        (Date, DATE_YEAR2, false, Equal),                   // :129
-        (Date, DATE_YEAR2, false, Greater),                 // :130
-        (Date, DATE_YEAR2, false, Less),                    // :131
-        (Date, YEAR4_MONTH_DAY, true, Greater),             // :133
-        (Date, YEAR4_MONTH_DAY, true, Less),                // :134
-        (Date, YEAR4_MONTH_DAY, false, Greater),            // :135-137
-        (Date, YEAR4_MONTH_DAY, false, Less),               // :138-139
-        (Time, TIME_COMPACT, false, Equal),                 // :181
-        (Time, TIME_COMPACT, false, Greater),               // :182
-        (Time, TIME_COMPACT, false, Less),                  // :183
-        (UndefinedTime, TIME_COMPACT, true, Equal),         // :185
-        (UndefinedTime, TIME_COMPACT, true, Greater),       // :186
-        (UndefinedTime, TIME_COMPACT, true, Less),          // :187
-        (UndefinedTime, TIME_COMPACT, false, Equal),        // :188
-        (UndefinedTime, TIME_COMPACT, false, Less),         // :189
-        (Time, TIME_HOURS_MINUTES, false, Equal),           // :195
-        (Time, TIME_HOURS_MINUTES, false, Greater),         // :196
-        (Time, TIME_HOURS_MINUTES, false, Less),            // :197
-        (DateTime, DATETIME_COMPACT, true, Equal),          // :234
-        (DateTime, DATETIME_COMPACT, true, Greater),        // :235-236
-        (DateTime, DATETIME_COMPACT, true, Less),           // :237-238
-        (DateTime, DATETIME_COMPACT, false, Equal),         // :239
-        (DateTime, DATETIME_COMPACT, false, Greater),       // :240
-        (DateTime, DATETIME_COMPACT, false, Less),          // :241
-        (UndefinedDateTime, DATETIME_COMPACT, true, Less),  // :243-245
-        (UndefinedDateTime, DATETIME_COMPACT, false, Less), // :246-247
-        (DateTime, DATETIME_SEPARATED, true, Equal),        // :277
-        (DateTime, DATETIME_SEPARATED, true, Greater),      // :278
-        (DateTime, DATETIME_SEPARATED, true, Less),         // :279
-        (DateTime, DATETIME_SEPARATED, false, Equal),       // :280
-        (DateTime, DATETIME_SEPARATED, false, Greater),     // :281
-        (DateTime, DATETIME_SEPARATED, false, Less),        // :282
+        // corpus:"FLN Date String Lengths"/Date_Compact_Literal, corpus:"FLN Date String Lengths"/Date_Compact (a closing Date and 0D too).
+        (Date, DATE_COMPACT, true, Equal),
+        (Date, DATE_COMPACT, true, Greater),
+        (Date, DATE_COMPACT, true, Less),
+        (Date, DATE_COMPACT, false, Equal),
+        (Date, DATE_COMPACT, false, Greater),
+        (Date, DATE_COMPACT, false, Less),
+        (ClosingDate, DATE_COMPACT, true, Equal),
+        (ClosingDate, DATE_COMPACT, true, Less),
+        (ClosingDate, DATE_COMPACT, false, Equal),
+        (UndefinedDate, DATE_COMPACT, true, Less),
+        (UndefinedDate, DATE_COMPACT, false, Less),
+        // corpus:"FLN Date String Lengths"/Date_OtherStrings.
+        (Date, DATE_DOTS, true, Equal),
+        (Date, DATE_DOTS, true, Greater),
+        (Date, DATE_DOTS, true, Less),
+        (Date, DATE_DOTS, false, Equal),
+        (Date, DATE_DOTS, false, Greater),
+        (Date, DATE_DOTS, false, Less),
+        (Date, DATE_YEAR2, true, Equal),
+        (Date, DATE_YEAR2, true, Greater),
+        (Date, DATE_YEAR2, true, Less),
+        (Date, DATE_YEAR2, false, Equal),
+        (Date, DATE_YEAR2, false, Greater),
+        (Date, DATE_YEAR2, false, Less),
+        (Date, YEAR4_MONTH_DAY, true, Greater),
+        (Date, YEAR4_MONTH_DAY, true, Less),
+        (Date, YEAR4_MONTH_DAY, false, Greater),
+        (Date, YEAR4_MONTH_DAY, false, Less),
+        // corpus:"FLN Date String Lengths"/Time_Strings.
+        (Time, TIME_COMPACT, false, Equal),
+        (Time, TIME_COMPACT, false, Greater),
+        (Time, TIME_COMPACT, false, Less),
+        (UndefinedTime, TIME_COMPACT, true, Equal),
+        (UndefinedTime, TIME_COMPACT, true, Greater),
+        (UndefinedTime, TIME_COMPACT, true, Less),
+        (UndefinedTime, TIME_COMPACT, false, Equal),
+        (UndefinedTime, TIME_COMPACT, false, Less),
+        (Time, TIME_HOURS_MINUTES, false, Equal),
+        (Time, TIME_HOURS_MINUTES, false, Greater),
+        (Time, TIME_HOURS_MINUTES, false, Less),
+        // corpus:"FLN Date String Lengths"/DateTime_Compact.
+        (DateTime, DATETIME_COMPACT, true, Equal),
+        (DateTime, DATETIME_COMPACT, true, Greater),
+        (DateTime, DATETIME_COMPACT, true, Less),
+        (DateTime, DATETIME_COMPACT, false, Equal),
+        (DateTime, DATETIME_COMPACT, false, Greater),
+        (DateTime, DATETIME_COMPACT, false, Less),
+        (UndefinedDateTime, DATETIME_COMPACT, true, Less),
+        (UndefinedDateTime, DATETIME_COMPACT, false, Less),
+        // corpus:"FLN Date String Lengths"/DateTime_Separated.
+        (DateTime, DATETIME_SEPARATED, true, Equal),
+        (DateTime, DATETIME_SEPARATED, true, Greater),
+        (DateTime, DATETIME_SEPARATED, true, Less),
+        (DateTime, DATETIME_SEPARATED, false, Equal),
+        (DateTime, DATETIME_SEPARATED, false, Greater),
+        (DateTime, DATETIME_SEPARATED, false, Less),
     ]
 };
 
-/// Whether a value of `kind` under `template`, by the sign of the length and the fit, is one of `cells` (`INTEGER_STRING_CELLS`
+/// Whether a value of `kind` under `template`, by the sign of the length and the fit, is one of `cells` (`PINNED_NUMBER_STRING_CELLS`
 /// with `integer_kind`, `DATE_STRING_CELLS` with `temporal_kind`).
 fn string_cell<'a, K: PartialEq>(
     kind: Option<K>,
@@ -403,7 +451,7 @@ const STANDARD_FORMAT_9: &str = "<Standard Format,9>";
 /// (either sign), a longer positive one pads it on the left, a longer negative one keeps it; an undefined value's text is empty
 /// (the cut: `cuts_to_length`). corpus:"FLN Fmt Strings" (codeunit 96391): `DateLadder` (corpus:"FLN Fmt Strings"/DateLadder) measures, for the text's
 /// length x, 1, x, x + 3, x - 1 and x - 2 with both signs (only 1 when x is below 3); `UndefinedLadder` (corpus:"FLN Fmt Strings"/UndefinedLadder) 1, 5 and
-/// 30 on 0DT and 5 on 0D, with both signs.
+/// 30 on 0DT and 5 on 0D, with both signs. A defined Time in a positive length has no row, as in `DATE_STRING_CELLS`.
 const STRING_LENGTH_CELLS: &[(Temporal, &str, usize, &[i32])] = {
     use Temporal::*;
     const UNDEFINED_LADDER: &[i32] = &[1, 5, 30, -1, -5, -30];
@@ -460,6 +508,62 @@ const STRING_LENGTH_CELLS: &[(Temporal, &str, usize, &[i32])] = {
             &[1, 5, 10, 30, -1, -5, -10, -30],
         ),
         (UndefinedDateTime, TIME_HOURS_MINUTES, 0, UNDEFINED_LADDER),
+        // corpus:"FLN Date String Lengths 2"/Date_DayMonthYear4_Lengths, corpus:"FLN Date String Lengths 2"/Date_DayMonthYear4_ClosingAndBlank, corpus:"FLN Date String Lengths 2"/DateField_DayMonthYear4_Length8 (a Date field).
+        (Date, DAY_MONTH_YEAR4, 8, &[1, 6, 7, 8, 9, 11, -1, -6, -7, -8, -9, -11]),
+        (ClosingDate, DAY_MONTH_YEAR4, 8, &[6, 8, 9, -8, -9]),
+        (UndefinedDate, DAY_MONTH_YEAR4, 0, &[1, 5, 8, -5, -8]),
+        // corpus:"FLN Date String Lengths 2"/DateTime_DayMonthYear4_Lengths.
+        (DateTime, DAY_MONTH_YEAR4, 8, &[7, 8, 11, -7, -8, -11]),
+        (UndefinedDateTime, DAY_MONTH_YEAR4, 0, &[8, -8]),
+        // corpus:"FLN Date String Lengths 2"/Date_Year2MonthDay_Lengths.
+        (Date, YEAR2_MONTH_DAY, 6, &[5, 6, 9, -5, -6, -9]),
+        (ClosingDate, YEAR2_MONTH_DAY, 6, &[6]),
+        (UndefinedDate, YEAR2_MONTH_DAY, 0, &[5, 6, 9, -6]),
+        // corpus:"FLN Date String Lengths 2"/Date_DotsTrailingDot_Lengths.
+        (Date, DATE_DOTS_TRAILING, 11, &[10, 11, 14, -10, -11, -14]),
+        (ClosingDate, DATE_DOTS_TRAILING, 11, &[11]),
+        (UndefinedDate, DATE_DOTS_TRAILING, 0, &[10, 11, 14, -11]),
+        // corpus:"FLN Date String Lengths 2"/Date_Slashes_Lengths.
+        (Date, DATE_SLASHES, 10, &[9, 10, 13, -9, -10, -13]),
+        (ClosingDate, DATE_SLASHES, 10, &[10]),
+        (UndefinedDate, DATE_SLASHES, 0, &[9, 10, 13, -10]),
+        // corpus:"FLN Date String Lengths 2"/Date_DashMonthDay_Lengths.
+        (Date, DASH_MONTH_DAY, 6, &[5, 6, 9, -5, -6, -9]),
+        (ClosingDate, DASH_MONTH_DAY, 6, &[6]),
+        (UndefinedDate, DASH_MONTH_DAY, 0, &[5, 6, 9, -6]),
+        // corpus:"FLN Date String Lengths 2"/Time_Hours2_Lengths.
+        (Time, HOURS2_COMPACT, 6, &[-6]),
+        (UndefinedTime, HOURS2_COMPACT, 6, &[6]),
+        // corpus:"FLN Date String Lengths 2"/Time_String1_Lengths.
+        (Time, HOURS24_FILLER_COLONS, 8, &[-8]),
+        (UndefinedTime, HOURS24_FILLER_COLONS, 8, &[8]),
+        (DateTime, HOURS24_FILLER_COLONS, 8, &[8]),
+        (UndefinedDateTime, HOURS24_FILLER_COLONS, 0, &[8]),
+        // corpus:"FLN Date String Lengths 2"/Time_String2_Lengths.
+        (Time, HOURS24_FILLER_COMPACT, 6, &[-6]),
+        (UndefinedTime, HOURS24_FILLER_COMPACT, 6, &[6]),
+        (DateTime, HOURS24_FILLER_COMPACT, 6, &[6]),
+        (UndefinedDateTime, HOURS24_FILLER_COMPACT, 0, &[6]),
+        // corpus:"FLN Date String Lengths 2"/Time_String3_Lengths.
+        (Time, HOURS24_COLONS, 8, &[-8]),
+        (UndefinedTime, HOURS24_COLONS, 7, &[8]),
+        (DateTime, HOURS24_COLONS, 8, &[8]),
+        (DateTime, HOURS24_COLONS, 7, &[8]),
+        (UndefinedDateTime, HOURS24_COLONS, 0, &[8]),
+        // corpus:"FLN Date String Lengths 2"/Time_String4_Lengths.
+        (Time, HOURS24_2_COLONS, 8, &[-8]),
+        (UndefinedTime, HOURS24_2_COLONS, 8, &[8]),
+        (DateTime, HOURS24_2_COLONS, 8, &[8]),
+        (UndefinedDateTime, HOURS24_2_COLONS, 0, &[8]),
+        // corpus:"FLN Date String Lengths 2"/Time_String5_Lengths.
+        (Time, HOURS24_MINUTES, 4, &[-4]),
+        (UndefinedTime, HOURS24_MINUTES, 4, &[4]),
+        (DateTime, HOURS24_MINUTES, 4, &[4]),
+        (UndefinedDateTime, HOURS24_MINUTES, 0, &[4]),
+        // corpus:"FLN Date String Lengths 2"/Time_String6_Lengths.
+        (Time, HOURS_MINUTES_SECONDS, 8, &[-8]),
+        (DateTime, HOURS_MINUTES_SECONDS, 8, &[8]),
+        (UndefinedDateTime, HOURS_MINUTES_SECONDS, 0, &[8]),
     ]
 };
 
@@ -487,68 +591,15 @@ const HOURS24_COLONS: &str = "<Hours24>:<Minutes,2>:<Seconds,2>";
 const HOURS24_2_COLONS: &str = "<Hours24,2>:<Minutes,2>:<Seconds,2>";
 const HOURS24_MINUTES: &str = "<Hours24,2><Minutes,2>";
 
-/// The cells of corpus PR 1741 (open; format-evaluate/format-length/FormatLengthDateStringMore.al, assumption
-/// `format-length-date-string-more`), in the layout of `STRING_LENGTH_CELLS`: the kind of value, the exact format string, the
-/// length of its text without a length, and the exact lengths measured. The probe lines of each row follow it. A defined
-/// Time in a positive length has no row: the pinned arm of `with_format_string` runs it under any string.
-const DATE_STRING_MORE_CELLS: &[(Temporal, &str, usize, &[i32])] = {
-    use Temporal::*;
-    &[
-        (Date, DAY_MONTH_YEAR4, 8, &[1, 6, 7, 8, 9, 11, -1, -6, -7, -8, -9, -11]), // :49-62, :135-138
-        (ClosingDate, DAY_MONTH_YEAR4, 8, &[6, 8, 9, -8, -9]),                     // :93-97
-        (UndefinedDate, DAY_MONTH_YEAR4, 0, &[1, 5, 8, -5, -8]),                   // :99-103, :142-143
-        (DateTime, DAY_MONTH_YEAR4, 8, &[7, 8, 11, -7, -8, -11]),                  // :352-357
-        (UndefinedDateTime, DAY_MONTH_YEAR4, 0, &[8, -8]),                         // :359-360
-        (Date, YEAR2_MONTH_DAY, 6, &[5, 6, 9, -5, -6, -9]),                        // :170-177
-        (ClosingDate, YEAR2_MONTH_DAY, 6, &[6]),                                   // :178
-        (UndefinedDate, YEAR2_MONTH_DAY, 0, &[5, 6, 9, -6]),                       // :180-183
-        (Date, DATE_DOTS_TRAILING, 11, &[10, 11, 14, -10, -11, -14]),              // :216-223
-        (ClosingDate, DATE_DOTS_TRAILING, 11, &[11]),                              // :224
-        (UndefinedDate, DATE_DOTS_TRAILING, 0, &[10, 11, 14, -11]),                // :226-229
-        (Date, DATE_SLASHES, 10, &[9, 10, 13, -9, -10, -13]),                      // :262-269
-        (ClosingDate, DATE_SLASHES, 10, &[10]),                                    // :270
-        (UndefinedDate, DATE_SLASHES, 0, &[9, 10, 13, -10]),                       // :272-275
-        (Date, DASH_MONTH_DAY, 6, &[5, 6, 9, -5, -6, -9]),                         // :308-315
-        (ClosingDate, DASH_MONTH_DAY, 6, &[6]),                                    // :316
-        (UndefinedDate, DASH_MONTH_DAY, 0, &[5, 6, 9, -6]),                        // :318-321
-        (Time, HOURS2_COMPACT, 6, &[-6]),                                          // :389
-        (UndefinedTime, HOURS2_COMPACT, 6, &[6]),                                  // :393
-        (Time, HOURS24_FILLER_COLONS, 8, &[-8]),                                   // :424
-        (UndefinedTime, HOURS24_FILLER_COLONS, 8, &[8]),                           // :428
-        (DateTime, HOURS24_FILLER_COLONS, 8, &[8]),                                // :430-431
-        (UndefinedDateTime, HOURS24_FILLER_COLONS, 0, &[8]),                       // :432
-        (Time, HOURS24_FILLER_COMPACT, 6, &[-6]),                                  // :466
-        (UndefinedTime, HOURS24_FILLER_COMPACT, 6, &[6]),                          // :470
-        (DateTime, HOURS24_FILLER_COMPACT, 6, &[6]),                               // :472-473
-        (UndefinedDateTime, HOURS24_FILLER_COMPACT, 0, &[6]),                      // :474
-        (Time, HOURS24_COLONS, 8, &[-8]),                                          // :508
-        (UndefinedTime, HOURS24_COLONS, 7, &[8]),                                  // :512
-        (DateTime, HOURS24_COLONS, 8, &[8]),                                       // :514
-        (DateTime, HOURS24_COLONS, 7, &[8]),                                       // :515
-        (UndefinedDateTime, HOURS24_COLONS, 0, &[8]),                              // :516
-        (Time, HOURS24_2_COLONS, 8, &[-8]),                                        // :550
-        (UndefinedTime, HOURS24_2_COLONS, 8, &[8]),                                // :554
-        (DateTime, HOURS24_2_COLONS, 8, &[8]),                                     // :556-557
-        (UndefinedDateTime, HOURS24_2_COLONS, 0, &[8]),                            // :558
-        (Time, HOURS24_MINUTES, 4, &[-4]),                                         // :592
-        (UndefinedTime, HOURS24_MINUTES, 4, &[4]),                                 // :596
-        (DateTime, HOURS24_MINUTES, 4, &[4]),                                      // :598-599
-        (UndefinedDateTime, HOURS24_MINUTES, 0, &[4]),                             // :600
-        (Time, HOURS_MINUTES_SECONDS, 8, &[-8]),                                   // :634
-        (DateTime, HOURS_MINUTES_SECONDS, 8, &[8]),                                // :640-641
-        (UndefinedDateTime, HOURS_MINUTES_SECONDS, 0, &[8]),                       // :642
-    ]
-};
-
 /// Whether `Format` runs in the culture the cells of `STRING_LENGTH_CELLS` and `DATE_STRING_CELLS` measure: the session's own,
 /// with no `CurrReport.FormatRegion` in force and none a report reads unpinned. No cited line measures a format string with a
 /// length under a region.
 fn measured_culture(ctx: &dyn FormatCtx) -> bool {
-    super::region_in_force(ctx).is_none() && ctx.region_unpinned().is_none()
+    region_in_force(ctx).is_none() && ctx.region_unpinned().is_none()
 }
 
 /// Whether `Format(v, length, template)`, whose text without a length has `chars` characters, is a cell of `cells`
-/// (`STRING_LENGTH_CELLS`, or `DATE_STRING_MORE_CELLS`). Each caller also asks for `measured_culture`.
+/// (`STRING_LENGTH_CELLS`, or `NINE_STRING_CELLS`). Each caller also asks for `measured_culture`.
 fn string_length_cell(
     cells: &[(Temporal, &str, usize, &[i32])],
     v: &Value,
@@ -787,10 +838,6 @@ mod tests {
             (Value::Duration(1000), 30, "<Standard Format,0>"),
             (Value::Char(97), 3, "<Standard Format,0>"),
             (Value::Boolean(true), -2, "<Standard Format,0>"),
-            (Value::Integer(42), 5, "<Integer,3>"),
-            (Value::Integer(12345), 3, "<Integer,3>"),
-            (dec.clone(), -10, "<Integer>"),
-            (Value::Integer(42), 1, "<Integer,3>"),
             (Value::DateTime(0), -6, "<Second dec.>"),
             (date.clone(), 20, "<Year4>-<Month,2>"),
             (time.clone(), -1, "<Hours24,2>"),
@@ -815,6 +862,11 @@ mod tests {
         // The cited cell of a negative length longer than the text (corpus:"LT DtT Format"/Y64_SecondDecPeriod_ReporterCode): '<Second dec.>' only.
         assert!(fmt_string(&time, -12, "<Second dec.>").is_ok());
         assert_eq!(ok(&dec, 4, "<Integer>"), "1234");
+        // Corpus PR 2711's rule, on cells measured for these values (BC 28.5): `format-length-number-string`.
+        assert_eq!(ok(&Value::Integer(42), 5, "<Integer,3>"), "   42");
+        assert_eq!(ok(&Value::Integer(42), 1, "<Integer,3>"), " ");
+        assert_eq!(ok(&Value::Integer(12345), 3, "<Integer,3>"), "***");
+        assert_eq!(ok(&dec, -10, "<Integer>"), "1234");
         assert_eq!(ok(&Value::Integer(1), 2, "<Integer,2><Filler Character,0>"), "01");
         assert_eq!(ok(&Value::DateTime(0), 5, "<Second dec.>"), "     ");
         // A length of 0 keeps every text.
@@ -849,14 +901,23 @@ mod tests {
     #[test]
     fn a_refused_standard_format_string_records_no_assumption() {
         let date = Value::Date(day_from_civil(2022, 1, 2), false);
-        for (v, length, template) in [
-            (date, 6, "<Standard Format,6>"),
-            (Value::Integer(0), 1, "<Standard Format,0>"),
-            (Value::Integer(333), 3, "<Standard Format,0>"),
+        let (r, hits) = fmt_string_hits(&date, 6, "<Standard Format,6>");
+        assert!(refused_by_string(&r), "{r:?}");
+        assert_eq!(hits, vec![]);
+    }
+
+    /// Review 11676 r1 (MED 1): a lone `<Standard Format,N>` of a number takes the number rule where no line pins the cell.
+    #[test]
+    fn a_lone_standard_format_of_a_number_is_fitted() {
+        let dec = Value::Decimal(Decimal::new(12345, 1));
+        for (v, length, template, want) in [
+            (Value::Integer(123), 3, "<Standard Format,0>", "123"),
+            (Value::Integer(333), 2, "<Standard Format,0>", "33"),
+            (dec.clone(), 4, "<Standard Format,1>", "1234"),
+            (dec, 6, "<Standard Format,2>", "1234.5"),
         ] {
-            let (r, hits) = fmt_string_hits(&v, length, template);
-            assert!(refused_by_string(&r), "{v:?} {length} {template}: {r:?}");
-            assert_eq!(hits, vec![], "{v:?} {length} {template}");
+            let (r, _) = fmt_string_hits(&v, length, template);
+            assert_eq!(r.as_deref(), Ok(want), "{v:?} {length} {template}");
         }
     }
 
@@ -894,13 +955,7 @@ mod tests {
     #[test]
     fn a_lone_standard_format_string_takes_the_gate_of_its_standard_format() {
         let time = Value::Time((13 * 3600 + 45 * 60 + 6) * 1000 + 1);
-        let half = Value::Decimal(Decimal::new(15, 1));
-        let dec = Value::Decimal(Decimal::new(12345, 1));
         for (v, length, template) in [
-            (Value::Integer(123), 3, "<Standard Format,0>"),
-            (Value::Integer(1234), 4, "<Standard Format,0>"),
-            (half.clone(), 3, "<Standard Format,0>"),
-            (dec.clone(), 6, "<Standard Format,2>"),
             (time.clone(), 30, "<Standard Format,0>"),
             (Value::Time(0), 5, "<Standard Format,0>"),
         ] {
@@ -911,6 +966,7 @@ mod tests {
         assert_eq!(fmt(&Value::Integer(123), 3, 0).unwrap(), "123");
         assert!(refused(fmt(&time, 30, 0)));
         // The pinned cells: corpus:"LT P86 Format Decimal"/Len_WithFormatString, no mark.
+        let dec = Value::Decimal(Decimal::new(12345, 1));
         for (length, template, want) in [
             (10, "<Standard Format,0>", "   1,234.5"),
             (10, "<Standard Format,1>", "    1234.5"),
@@ -938,10 +994,15 @@ mod tests {
             ),
             (Ok("C01".to_string()), vec![])
         );
-        // Only the measured lengths: `Format(42, 5, 0)` runs, the string at 5 does not; at 10 it runs (corpus:"FLN Length Neighbors"/StandardFormatString_Length_4).
+        // At 5 the string takes the number rule (marked); at 10 it is pinned (corpus:"FLN Length Neighbors"/StandardFormatString_Length_4).
         assert_eq!(fmt(&Value::Integer(42), 5, 0).unwrap(), "   42");
-        let r = fmt_string(&Value::Integer(42), 5, "<Standard Format,0>");
-        assert!(refused_by_string(&r), "{r:?}");
+        assert_eq!(
+            fmt_string_hits(&Value::Integer(42), 5, "<Standard Format,0>"),
+            (
+                Ok("   42".to_string()),
+                vec![crate::assumptions::Assumption::FormatLengthNumberString]
+            )
+        );
         assert_eq!(
             fmt_string_hits(&Value::Integer(42), 10, "<Standard Format,0>"),
             (Ok("        42".to_string()), vec![])
@@ -968,19 +1029,19 @@ mod tests {
     }
 
     /// An Integer as long as the length runs unmarked only under the cited string (corpus:"LT SG List Key Moves"/SeedThirty); under
-    /// `<Integer>` it runs through the assumption of corpus PR 1505 (FormatLengthIntegerString.al:33).
+    /// `<Integer>` it runs unmarked (corpus:"FLF Integer", FormatLengthIntegerString.al:33).
     #[test]
     fn an_integer_as_long_as_the_length_runs_unmarked_only_under_the_cited_string() {
         let (r, hits) = fmt_string_hits(&Value::Integer(12), 2, "<Integer,2><Filler Character,0>");
         assert_eq!((r.unwrap().as_str(), hits.is_empty()), ("12", true));
         let (r, hits) = fmt_string_hits(&Value::Integer(12), 2, "<Integer>");
         assert_eq!(r.unwrap(), "12");
-        assert_eq!(hits, [crate::assumptions::Assumption::FormatLengthIntegerString]);
+        assert_eq!(hits, []);
     }
 
-    /// Issue 8652: the cells of corpus PR 1505 (FormatLengthIntegerString.al) give the probe's text through the assumption.
+    /// Issue 8652: the cells of corpus:"FLF Integer" (FormatLengthIntegerString.al) give its text unmarked.
     #[test]
-    fn the_integer_string_cells_run_flagged() {
+    fn the_integer_string_cells_run_unmarked() {
         let int = Value::Integer;
         let big = Value::BigInteger;
         for (v, length, template, want) in [
@@ -1001,35 +1062,101 @@ mod tests {
         ] {
             let (r, hits) = fmt_string_hits(&v, length, template);
             assert_eq!(r.as_deref(), Ok(want), "{v:?} {length} {template}");
+            assert_eq!(hits, [], "{v:?} {length} {template}");
+        }
+    }
+
+    /// Issue 8652: the neighbors of those cells run through the number rule of corpus PR 2711 (test `OtherStrings`, BC 28.5).
+    #[test]
+    fn the_neighbors_of_the_integer_string_cells_run_by_the_number_rule() {
+        let int = Value::Integer;
+        let big = Value::BigInteger;
+        for (v, length, template, want) in [
+            (int(8), 2, "<Integer,3>", "  "),
+            (int(8), 2, "M<Integer>", "M8"),
+            (int(-1234), 3, "<Sign><Integer>", "-12"),
+            (int(8), 2, "<Integer>.<Integer>", "8."),
+            (int(12), -2, "<Integer>", "12"),
+            (int(123), -2, "<Integer Thousand>", "12"),
+            (int(8), -5, "N<Integer>", "N8"),
+            (big(123), -2, "<Integer>", "12"),
+            (big(8), 5, "<Integer,4>", "    8"),
+            (big(8), 5, "", "     "),
+        ] {
+            let (r, hits) = fmt_string_hits(&v, length, template);
+            assert_eq!(r.as_deref(), Ok(want), "{v:?} {length} {template}");
             assert_eq!(
                 hits,
-                [crate::assumptions::Assumption::FormatLengthIntegerString],
+                [crate::assumptions::Assumption::FormatLengthNumberString],
                 "{v:?} {length} {template}"
             );
         }
     }
 
-    /// Issue 8652: the neighbors of those cells refuse: an unmeasured string, an unmeasured fit of a measured string, a negative
-    /// length on a BigInteger or as long as the text, and the other whole-number types.
+    /// Review 11676 r1 (HIGH 1, HIGH 2): a string whose own path pads a longer text without cutting it (`<Comma,x>`) or
+    /// that takes no length (`<1000Character,x>`) is formatted without the length, then fitted to it.
     #[test]
-    fn the_neighbors_of_the_integer_string_cells_refuse() {
-        for (v, length, template) in [
-            (Value::Integer(8), 2, "<Integer,3>"),
-            (Value::Integer(8), 2, "M<Integer>"),
-            (Value::Integer(-1234), 3, "<Sign><Integer>"),
-            (Value::Integer(8), 2, "<Integer>.<Integer>"),
-            (Value::Integer(12), -2, "<Integer>"),
-            (Value::Integer(123), -2, "<Integer Thousand>"),
-            (Value::Integer(8), -5, "N<Integer>"),
-            (Value::BigInteger(123), -2, "<Integer>"),
-            (Value::BigInteger(8), 5, "<Integer,4>"),
-            (Value::BigInteger(8), 5, ""),
-            (Value::Byte(8), 2, "<Integer>"),
+    fn a_comma_or_separator_string_is_fitted_like_any_other() {
+        const COMMA: &str = "<Sign><Integer><Decimals><Comma,.>";
+        const THOUSANDS: &str = "<Integer><1000Character,.>";
+        let decimal = Value::Decimal(Decimal::new(12345, 1));
+        let int = Value::Integer(1234567);
+        let big = Value::BigInteger(1234567);
+        for (v, length, template, want) in [
+            (&decimal, 3, COMMA, "123"),
+            (&decimal, 6, COMMA, "1234.5"),
+            (&decimal, 8, COMMA, "  1234.5"),
+            (&decimal, -3, COMMA, "123"),
+            (&decimal, -6, COMMA, "1234.5"),
+            (&decimal, -8, COMMA, "1234.5"),
+            (&int, 4, THOUSANDS, "1.23"),
+            (&int, 9, THOUSANDS, "1.234.567"),
+            (&int, 12, THOUSANDS, "   1.234.567"),
+            (&int, -4, THOUSANDS, "1.23"),
+            (&int, -9, THOUSANDS, "1.234.567"),
+            (&int, -12, THOUSANDS, "1.234.567"),
+            (&big, 4, THOUSANDS, "1.23"),
+            (&big, 12, THOUSANDS, "   1.234.567"),
         ] {
-            let (r, hits) = fmt_string_hits(&v, length, template);
-            assert!(refused_by_string(&r), "{v:?} {length} {template}: {r:?}");
-            assert!(hits.is_empty(), "{v:?} {length} {template}");
+            let (r, _) = fmt_string_hits(v, length, template);
+            assert_eq!(r.as_deref(), Ok(want), "{v:?} {length} {template}");
         }
+    }
+
+    /// Review 11676 r1 (HIGH 3): under de-DE and fr-FR the measured strings write the region's separators, fitted to the
+    /// length; en-US keeps the text without a region; another string or region keeps the refusal.
+    #[test]
+    fn a_number_under_a_format_region_writes_the_region_separators() {
+        const BOTH: &str = "<Integer Thousand><Decimals>";
+        let decimal = Value::Decimal(Decimal::new(12345675, 1));
+        for (region, length, want) in [
+            ("de-DE", 14, "   1.234.567,5"),
+            ("de-DE", -5, "1.234"),
+            ("fr-FR", -5, "1\u{a0}234"),
+            ("en-US", -5, "1,234"),
+        ] {
+            crate::assumptions::clear_hits();
+            let r = crate::formatstr::format_with_string(&decimal, length, BOTH, &Ctx(Some(region)));
+            assert_eq!(r.as_deref(), Ok(want), "{region} {length}");
+            assert_eq!(
+                crate::assumptions::take_hits(),
+                [crate::assumptions::Assumption::FormatLengthNumberString]
+            );
+        }
+        // da-DK: the cell itself (corpus PR 2711). de-DE `<Integer>x`: its steps, a number element and literal text under
+        // the region (`a.b,c <Integer> d.e,f`) and the fit.
+        for (region, template, want) in [("de-DE", "<Integer>x", "12345"), ("da-DK", BOTH, "1.234")] {
+            let r = crate::formatstr::format_with_string(&decimal, -5, template, &Ctx(Some(region)));
+            assert_eq!(r.as_deref(), Ok(want), "{region} {template}");
+        }
+    }
+
+    /// Outside the number rule: the other whole-number types.
+    #[test]
+    fn a_length_under_a_format_string_outside_the_number_rule_refuses() {
+        let (r, hits) = fmt_string_hits(&Value::Byte(8), 2, "<Integer>");
+        assert!(refused_by_string(&r), "{r:?}");
+        assert!(hits.is_empty());
     }
 
     /// The cells of corpus:"FLN Date Lengths" and corpus:"FLN Type Lengths"/Text_Length run, unmarked.
@@ -1160,21 +1287,17 @@ mod tests {
         Value::DateTime(day * 86_400_000 + TIME_MS)
     }
 
-    /// `Format(v, length, template)` gives `want` through the assumption `format-length-date-string`.
-    fn assert_date_string_flagged(v: &Value, length: i32, template: &str, want: &str) {
+    /// `Format(v, length, template)` gives `want` and marks no assumption.
+    fn assert_date_string_unmarked(v: &Value, length: i32, template: &str, want: &str) {
         let (r, hits) = fmt_string_hits(v, length, template);
         assert_eq!(r.as_deref(), Ok(want), "{v:?} {length} {template}");
-        assert_eq!(
-            hits,
-            [crate::assumptions::Assumption::FormatLengthDateString],
-            "{v:?} {length} {template}"
-        );
+        assert_eq!(hits, [], "{v:?} {length} {template}");
     }
 
-    /// Issue 8890: the cells of corpus PR 1557 (FormatLengthDateString.al) give the probe's text through the assumption, the
-    /// cut by a negative length included; the pinned cells of the same strings stay unmarked.
+    /// Issue 8890: the cells of corpus:"FLN Date String Lengths" give BC's text unmarked, the cut by a negative length
+    /// included, and so do the cells another pinned line measures under the same strings.
     #[test]
-    fn the_date_string_cells_run_flagged() {
+    fn the_date_string_cells_run_unmarked() {
         let (date, closing, time) = (date(), closing(), time());
         for (v, length, template, want) in [
             (&date, 8, DATE_COMPACT, "20240105"),                           // :55
@@ -1204,7 +1327,7 @@ mod tests {
             (&time, -3, TIME_HOURS_MINUTES, " 9:"),                         // :196
             (&time, -7, TIME_HOURS_MINUTES, " 9:30"),                       // :197
         ] {
-            assert_date_string_flagged(v, length, template, want);
+            assert_date_string_unmarked(v, length, template, want);
         }
         // The cells a cited line pins keep running unmarked (corpus:"FLN Date Lengths"/FormatString_Year4_Length; corpus:"FLN Fmt Strings"/Date_Year4Month2Day2_Length;
         // corpus:"LT DtT Format"/TU_Time_Format_CodeNames).
@@ -1226,9 +1349,9 @@ mod tests {
         );
     }
 
-    /// Issue 8890: the DateTime cells of corpus PR 1557 (FormatLengthDateString.al:233-282) run flagged.
+    /// Issue 8890: the DateTime cells of corpus:"FLN Date String Lengths" run unmarked.
     #[test]
-    fn the_datetime_string_cells_run_flagged() {
+    fn the_datetime_string_cells_run_unmarked() {
         let dt = datetime();
         assert_eq!(fmt_string(&dt, 0, DATETIME_COMPACT).unwrap(), "20240105093005");
         for (v, length, template, want) in [
@@ -1246,7 +1369,7 @@ mod tests {
             (&dt, -10, DATETIME_SEPARATED, "2024-01-05"),                  // :281
             (&dt, -18, DATETIME_SEPARATED, "2024-01-05 09:30"),            // :282
         ] {
-            assert_date_string_flagged(v, length, template, want);
+            assert_date_string_unmarked(v, length, template, want);
         }
     }
 
@@ -1276,11 +1399,10 @@ mod tests {
         }
     }
 
-    /// Issue 9781: the cells of corpus PR 1741 (FormatLengthDateStringMore.al) give the probe's text through the assumption
-    /// `format-length-date-string-more`, each at its exact length; a length, a kind or a string the probe did not measure
-    /// keeps main's refusal.
+    /// Issue 9781: the cells of corpus:"FLN Date String Lengths 2" give BC's text unmarked, each at its exact length; a length,
+    /// a kind or a string no pinned line measures keeps its refusal.
     #[test]
-    fn the_more_date_string_cells_run_flagged_at_their_exact_lengths() {
+    fn the_more_date_string_cells_run_unmarked_at_their_exact_lengths() {
         let d = Value::Date(day_from_civil(2026, 3, 7), false);
         let closing = Value::Date(day_from_civil(2026, 3, 7), true);
         let t = Value::Time((13 * 3600 + 5 * 60 + 9) * 1000 + 1);
@@ -1305,13 +1427,7 @@ mod tests {
             (&dt9, 4, HOURS24_MINUTES, "0905"),                          // :611
             (&Value::DateTime(0), 8, HOURS_MINUTES_SECONDS, "        "), // :654
         ] {
-            let (r, hits) = fmt_string_hits(v, length, template);
-            assert_eq!(r.as_deref(), Ok(want), "{v:?} {length} {template}");
-            assert_eq!(
-                hits,
-                [crate::assumptions::Assumption::FormatLengthDateStringMore],
-                "{v:?} {length} {template}"
-            );
+            assert_date_string_unmarked(v, length, template, want);
         }
         for (v, length, template) in [
             (&d, 10, DAY_MONTH_YEAR4),
@@ -1327,7 +1443,7 @@ mod tests {
     }
 
     /// Under `CurrReport.FormatRegion` a format string with a length refuses: no cited line measures one under a region (review
-    /// of PR 8910). The pinned and the assumed cells of the same calls run without the region.
+    /// of PR 8910). The pinned cells of the same calls run without the region.
     #[test]
     fn a_length_under_a_format_string_and_a_format_region_refuses() {
         let de = Ctx(Some("de-DE"));

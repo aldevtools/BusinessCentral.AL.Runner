@@ -661,11 +661,10 @@ pub(crate) struct PageClients {
     pub(crate) action_tally: Option<crate::pages::action_tally::ActionTally>,
     /// The TestPage variables whose `Trap()` waits for the next plain `Page.Run` of their page (ADR-012). Several wait at
     /// once, one per page: a test traps the preview page and, inside it, the entries page its action opens.
-    /// The variable-bound control values each SaveValues page stored when it closed: (owner, global slot, value), the owner
-    /// being the page extension whose variable it is, `None` for the page's own.
-    pub(crate) saved_values: std::collections::HashMap<u32, Vec<(Option<usize>, usize, Value)>>,
+    /// The variable-bound control values each SaveValues page stored when it closed.
+    pub(crate) saved_values: std::collections::HashMap<u32, crate::pages::Saved>,
     /// `saved_values` at the last commit: a rollback goes back to it (`Session::rollback_transaction`).
-    pub(crate) saved_values_committed: std::collections::HashMap<u32, Vec<(Option<usize>, usize, Value)>>,
+    pub(crate) saved_values_committed: std::collections::HashMap<u32, crate::pages::Saved>,
     /// What the end of a test under TestIsolation = Function puts back of `saved_values` (`pages/open/values_test_end.rs`).
     pub(crate) test_end_values: crate::pages::TestEndValues,
     /// For each report whose request page stored values while the program has the Object Options table: whether those
@@ -676,6 +675,9 @@ pub(crate) struct PageClients {
     /// world of the run, the store's change counter at the save).
     pub(crate) saved_row_pending: Vec<(u32, usize, u64)>,
     pub(crate) traps: Vec<Rc<RefCell<crate::pages::PageState>>>,
+    /// The calls the test client made since an admitted TableRelation lookup from a List began, with their pages
+    /// (`pages/relation_lookup_close_only.rs`); `None` outside one.
+    pub(crate) lookup_calls: std::cell::RefCell<Option<Vec<crate::pages::LookupCall>>>,
     /// Open TestPages in a state whose end of scope is not pinned (what BC saves when the variable goes away): a routine
     /// whose local holds the last reference to one is refused when it returns.
     pub(crate) scope_unpinned: Vec<Rc<RefCell<crate::pages::PageState>>>,
@@ -705,7 +707,10 @@ pub(crate) struct PageClients {
     /// The xRec fields the next `Modify` hands the table's triggers instead of the stored row: a
     /// page saving a row passes its own xRec (corpus
     /// corpus:"TPARPR Tests"/HostSaveAfterTheTargetEditedTheRowCarriesXRec).
-    pub(crate) page_xrec: Option<Vec<Value>>,
+    pub(crate) page_xrec: Option<crate::pages::modify_record_xrec::SavedRowXRec>,
+    /// The xRec the triggers of a page's running save hold, when a procedure called on Rec in them reads it too
+    /// (`pages/modify_record_xrec.rs` `Session::modify_saved_row`).
+    pub(crate) saved_row_xrec: std::rc::Weak<RefCell<al_builtins::value::RecordState>>,
     /// The insert a top-level card makes now, when its extensions' insert triggers get the page's xRec
     /// (`pages/card_insert_xrec.rs`).
     pub(crate) card_insert: Option<crate::records::page_insert_xrec::CardInsert>,
@@ -858,12 +863,19 @@ pub(crate) struct EventState {
     pub(crate) next_var_lens: Vec<Option<i32>>,
     /// Set by `finish_call` just before the call, taken by the callee's frame (`Frame::var_codeunits`).
     pub(crate) next_var_codeunits: Vec<Option<crate::clear_shared_codeunit::VarCodeunit>>,
-    /// Set by `finish_call` just before the call, taken by the callee's frame (`Frame::decimal_fields`).
-    pub(crate) next_decimal_fields: Option<Box<crate::var_decimal_field::Bound>>,
+    /// Set by `finish_call` just before the call, taken by the callee's frame (`Frame::bound_fields`).
+    pub(crate) next_bound_fields: Option<Box<crate::var_decimal_field::Bound>>,
     /// Set by `publish` for the raise, taken by `raise_to_subscribers` (`var_decimal_field`).
-    pub(crate) publisher_decimal_fields: Option<Box<crate::var_decimal_field::Bound>>,
+    pub(crate) publisher_bound_fields: Option<Box<crate::var_decimal_field::Bound>>,
     /// Set by `finish_call` just before the call, taken by the callee's frame (`Frame::option_hops`).
     pub(crate) next_option_hops: Vec<bool>,
+    /// Set by `finish_call` just before the call, taken by the callee's frame (`Frame::option_shown`).
+    pub(crate) next_option_shown: Vec<Option<crate::var_option::Shown>>,
+    /// Set by `finish_call` just before the publisher runs, taken by `raise_to_subscribers`.
+    pub(crate) publisher_captions: crate::var_option::Captions,
+    /// The captions the subscribers that run show in place of member names, with those names, innermost raise last
+    /// (`var_option::Session::show_captions`; the raise takes its own off again).
+    pub(crate) captions_shown: Vec<crate::var_option::CaptionsAndNames>,
     /// Set by `finish_call` just before the call, taken by the callee's frame (`Frame::hand_on_origins`).
     pub(crate) next_hand_on_origins: Vec<bool>,
     /// Set by `finish_call` (by `raise_to_subscribers` for a subscriber) just before the call, taken by the callee's frame
@@ -947,6 +959,8 @@ pub(crate) struct VariableCulture {
 /// The report being run: language, trigger flow, dataset.
 #[derive(Default)]
 pub(crate) struct ReportState {
+    /// How many calls of a report builtin run now (`reports/excel_sheets.rs` `report_call`), from the entry to every way out.
+    pub(crate) report_calls: u32,
     /// `Report.Run` on a variable: the variable gets a new instance when the run ends and the old one keeps its state for whoever holds it.
     pub(crate) rebind_after_run: bool,
     /// `CurrReport.Language` of the running report (`reports.rs`); `None` until a trigger sets it.
@@ -969,11 +983,6 @@ pub(crate) struct ReportState {
     /// The call depth of the `OnInitReport` trigger being run, and whether it called
     /// `CurrReport.Quit` (al-vm reports.rs).
     pub(crate) report_init_depth: Option<usize>,
-    /// The declaring report (object index) a static start admitted before its OnInitReport (`report_init_admitted`).
-    pub(crate) admitted_twin: Option<usize>,
-    /// The variables of a declaring report a served `UseRequestPage(false)` made ready for their `Run()`, or that a served `Run()`
-    /// started (`reports/permission_gates.rs`).
-    pub(crate) variable_phases: Vec<(std::rc::Weak<RefCell<Instance>>, VariablePhase)>,
     pub(crate) report_quit: bool,
     /// The call depth of the report trigger being run and what it may ask of the report
     /// (`CurrReport.Skip`, `Break`, `Quit`), and the request it made (al-vm reports.rs).
@@ -1008,16 +1017,14 @@ pub(crate) struct ReportState {
     /// as the last error (corpus:"LT CJ Dataset Tests"/ZeroDateView_ConstZeroDate_SaveAsXml).
     pub(crate) zero_date_view_failed: bool,
     /// A request page save raised the `MaximumDatasetSize` cancel; taken when its handler ends (`reports/dataset_limit.rs`).
-    pub(crate) page_save_cancel: bool,
+    pub(crate) page_save_raised: Option<String>,
     /// What the failed column source of the run left (`reports/column_source_error.rs`), taken by the `save_trigger_error` of the
     /// SaveAs whose run set it.
     pub(crate) column_error: ColumnError,
-    pub(crate) report_executed: Vec<std::rc::Weak<RefCell<Instance>>>,
+    /// The report instances that were started, and how (`reports/running.rs`): one variable runs once.
+    pub(crate) report_started: Vec<(std::rc::Weak<RefCell<Instance>>, crate::reports::running::Started)>,
     /// The parameters string of the `Execute` about to run (taken by `report_body`).
     pub(crate) execute_parameters: Option<String>,
-    /// Report variables whose `RunModal` ran to its end: a second `RunModal` and a `RunRequestPage` on one raise
-    /// ObjectHasAlreadyBeenRun (see `reports.rs`, `REPORT_RUN_1 | REPORT_RUNMODAL_1`).
-    pub(crate) report_run_modal_done: Vec<std::rc::Weak<RefCell<Instance>>>,
     /// Report variables whose `UseRequestPage(false)`, as their first use, ran an OnInitReport that quit: their next Run or
     /// RunModal runs nothing (`reports/quit_in_init.rs`).
     pub(crate) report_quit_deferred: Vec<std::rc::Weak<RefCell<Instance>>>,
@@ -1036,10 +1043,15 @@ pub(crate) struct ReportState {
     /// Report variables a `SaveAs` was called on: a second `SaveAs` on one whose first ended before it was marked
     /// executed is refused (what BC does then is not pinned).
     pub(crate) report_save_tried: Vec<std::rc::Weak<RefCell<Instance>>>,
-    /// Report variables a procedure of the caller initialized before their run (`SetParameters` and the like).
+    /// Report variables a procedure of the caller initialized before their run (`SetParameters` and the like; `permission_gates.rs`).
     pub(crate) prepared: Vec<std::rc::Weak<RefCell<Instance>>>,
-    /// For each of those: the global slots the procedures the caller ran on it can write (`Session::note_caller_writes`).
-    pub(crate) caller_writes: Vec<(std::rc::Weak<RefCell<Instance>>, std::collections::HashSet<usize>)>,
+    /// Report variables that took the stored request page values at their first use (`Session::take_stored_values`).
+    pub(crate) stored_taken: Vec<crate::pages::Taken>,
+    /// Report variables whose values rest on assumption `report-ext-save-values` (`pages/open/values.rs` `rests_on_stored`).
+    pub(crate) rests_on_stored: Vec<std::rc::Weak<RefCell<Instance>>>,
+    /// The runs whose request page closed with stored values of a reportextension in play, until they end without an error
+    /// (`pages/open/values.rs`).
+    pub(crate) ext_closes: Vec<crate::pages::ExtClose>,
     /// Report variables whose request page OnInit ran at a procedure's first use (`Session::first_use`): the run does not
     /// run it again.
     pub(crate) rp_init_done: Vec<std::rc::Weak<RefCell<Instance>>>,
@@ -1194,17 +1206,10 @@ pub(crate) enum ColumnError {
     None,
     /// Wrapped as "The SourceExpr for report control '<column>' is not valid. ..." (code ReportSourceExpression).
     Wrapped,
+    /// [`ColumnError::Wrapped`], where the failing expression is a format expression of the column, not its source.
+    WrappedFormat,
     /// An operator error of the column's arguments on a BC major that leaves it as it is (code AL:DivideByZero or AL:Overflow).
     Unwrapped,
-}
-
-/// How far a variable of a declaring report went in the one start sequence served for it (`ReportState::variable_phases`).
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum VariablePhase {
-    /// `UseRequestPage(false)` followed a procedure of the report, and nothing since.
-    Ready,
-    /// A served `Run()` started the variable: a second start is not measured.
-    Started,
 }
 
 /// How a running report body was started (`report_preview_pinned`).

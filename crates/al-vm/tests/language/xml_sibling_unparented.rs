@@ -74,17 +74,48 @@ fn an_integer_argument_of_a_sibling_operation_becomes_its_text() {
 }
 
 #[test]
-fn an_integer_of_four_digits_as_sibling_content_is_refused() {
-    // Only 42 is pinned; Format would group the digits of 1000 and .NET would not, so 0..=999 is all that runs.
-    let src = "codeunit 50100 C { procedure F(): Text var E: XmlElement; N: XmlNode; begin
-        E := XmlElement.Create('r'); E.Add(XmlComment.Create('a')); E.GetChildNodes().Get(1, N); N.AddAfterSelf(1000); exit('ok'); end; }";
-    let r = al_testkit::run_with(src, "C", "F", vec![]).map(|(v, _)| v);
-    assert!(matches!(&r, Err(al_builtins::native::Signal::Unsupported(_))), "{r:?}");
-    // An element receiver is not pinned for an Integer (its empty text is served, corpus-pr2393:"LT PnA Xml Empty Text").
-    let src = "codeunit 50100 C { procedure F(): Text var E: XmlElement; N: XmlNode; begin
-        E := XmlElement.Create('r'); E.Add(XmlElement.Create('a')); E.GetChildNodes().Get(1, N); N.AddAfterSelf(42); exit('ok'); end; }";
-    let r = al_testkit::run_with(src, "C", "F", vec![]).map(|(v, _)| v);
-    assert!(matches!(&r, Err(al_builtins::native::Signal::Unsupported(_))), "{r:?}");
+fn an_integer_of_four_digits_and_one_next_to_an_element_become_their_text() {
+    // BC 28.5 standalone app (al-runner pull request 11781): AddAfterSelf(1000) on a comment writes `1000`, with no digit
+    // grouping; AddAfterSelf(42) on an element child writes `42` behind it. Both under `xml-content-of-values`.
+    for (child, value, expected) in [
+        ("XmlComment.Create('a')", "1000", "<r>\r\n  <!--a-->1000</r>"),
+        ("XmlElement.Create('a')", "42", "<r>\r\n  <a />42</r>"),
+    ] {
+        let r = run(&format!(
+            "E := XmlElement.Create('r'); E.Add({child}); E.GetChildNodes().Get(1, N); N.AddAfterSelf({value}); E.WriteTo(S); exit(S);"
+        ));
+        assert_eq!(r, expected);
+    }
+}
+
+/// The number of child nodes of `<r>` after `call` on the XmlText `x` in it, and whether `xml-content-of-values` ran.
+fn nodes_behind_text(call: &str) -> (String, bool) {
+    al_builtins::assumptions::clear_hits();
+    let r = run(&format!(
+        "E := XmlElement.Create('r'); E.Add(XmlText.Create('x')); E.GetChildNodes().Get(1, N); N.{call}; exit(Format(E.GetChildNodes().Count()));"
+    ));
+    let flagged = al_builtins::assumptions::take_hits()
+        .iter()
+        .any(|a| a.info().id == "xml-content-of-values");
+    (r, flagged)
+}
+
+#[test]
+fn a_sibling_call_without_a_value_keeps_its_strings_as_nodes() {
+    // corpus:"LT P104 Tree1 CData"/P104_AddAfterSelf_Contents and P104_AddAfterSelf_OtherValues pass through these calls
+    // without an assumption (al-runner issue 11782 is the join BC makes).
+    for call in ["AddAfterSelf('plain text')", "AddAfterSelf(42)"] {
+        assert_eq!(nodes_behind_text(call), ("2".to_string(), false), "{call}");
+    }
+}
+
+#[test]
+fn a_sibling_call_with_a_value_joins_its_strings() {
+    // corpus PR 2762, `TextReceiver_IntegerAndTextSiblings_NodeCount`.
+    assert_eq!(
+        nodes_behind_text("AddAfterSelf('s', 20260305D)"),
+        ("1".to_string(), true)
+    );
 }
 
 #[test]

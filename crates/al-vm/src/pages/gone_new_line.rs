@@ -86,15 +86,7 @@ impl Session {
         self.rec_after_forced_close(st)?;
         if self.declares(st, "onqueryclosepage") {
             let action = self.close_action(st, "Close");
-            let members: std::sync::Arc<[String]> = al_builtins::value::ACTION_MEMBERS
-                .iter()
-                .map(|m| m.to_string())
-                .collect();
-            let at = al_builtins::value::ACTION_MEMBERS
-                .iter()
-                .position(|m| *m == action)
-                .unwrap_or(0) as i32;
-            if self.query_close_answer(st, vec![Value::Option(at, members)])? == Some(false) {
+            if self.query_close_answer(st, vec![crate::pages::platform_close::action_value(&action)])? == Some(false) {
                 return unsupported(
                     "a card whose OnQueryClosePage vetoes the close its deleted row forces (not pinned)",
                 );

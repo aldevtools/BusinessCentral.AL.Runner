@@ -135,7 +135,9 @@ codeunit 50990 "PSF Tests"
         exit(R.Count());
     end;
 
-    // A Modify or ModifyAll of a stored row that already holds the size compares the old row with the new one: refused.
+    // A Modify or ModifyAll of a stored row that already holds the size writes the row: the size is the same number in the
+    // old row and the new one. BC 28.5 does both and keeps the size (standalone probe, result
+    // standalone-modify-size-probe-d1654a016f66.json, cells ModifyRowHoldingSize and ModifyAllOfRowHoldingSize).
     procedure ModifyRowHoldingSize(): Integer
     var R: Record "PSF Row";
     begin
@@ -331,6 +333,13 @@ codeunit 50990 "PSF Tests"
         P.GoToRecord(R);
         exit(P.Id.Value());
     end;
+    procedure SizeComparedWithItself(): Boolean
+    var A: Integer; B: Integer;
+    begin
+        A := Size();
+        B := A;
+        exit((A = B) and (A <= B) and (A >= B) and not (A <> B) and not (A < B) and not (A > B));
+    end;
     procedure IsDirtyOfRecord(): Boolean var R: Record "PSF Row"; begin Stored(R); R.Get(1); exit(R.IsDirty()); end;
     procedure PageOnOrdinaryRow(): Text
     var R: Record "PSF Row"; P: TestPage "PSF Card";
@@ -488,11 +497,20 @@ fn placeholder_size_in_a_field_is_refused_by_a_record_comparison() {
 }
 
 #[test]
-fn placeholder_size_in_a_stored_row_is_refused_by_a_later_modify() {
-    for p in ["ModifyRowHoldingSize", "ModifyAllOfRowHoldingSize"] {
-        assert!(matches!(run(p), Err(Signal::Unsupported(_))), "{p}");
+fn placeholder_size_compared_with_itself_by_an_operator_answers() {
+    assert!(matches!(run("SizeComparedWithItself"), Ok(Value::Boolean(true))));
+}
+
+// Cells ModifyRowHoldingSize and ModifyAllOfRowHoldingSize, BC 28.5 (entry report-output-stream-length).
+#[test]
+fn placeholder_size_in_a_stored_row_survives_a_later_modify() {
+    for p in [
+        "ModifyRowHoldingSize",
+        "ModifyAllOfRowHoldingSize",
+        "ModifyRowHoldingNumber",
+    ] {
+        assert!(matches!(run(p), Ok(Value::Integer(1))), "{p}");
     }
-    assert!(matches!(run("ModifyRowHoldingNumber"), Ok(Value::Integer(1))));
 }
 
 #[test]

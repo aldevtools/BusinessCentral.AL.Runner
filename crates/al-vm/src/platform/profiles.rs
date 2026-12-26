@@ -23,7 +23,9 @@
 //! and the other obsolete columns (not read).
 
 use crate::Session;
+use crate::platform::cell;
 use crate::platform::pos;
+use crate::platform::set;
 use al_builtins::native::{AlError, Ctx, Signal};
 use al_builtins::value::Value;
 use al_data::{Store, TableDef};
@@ -71,38 +73,65 @@ impl Session {
                 .filter(|_| !app.is_some_and(|a| a.id.eq_ignore_ascii_case(super::objects::al_sema_platform_app_id())))
                 .unwrap_or([0; 16]);
             let mut r = super::blank(t);
-            r[pos(t, 1)] = super::option(t, 1, 1);
-            r[pos(t, 2)] = Value::Guid(owner);
-            r[pos(t, 3)] = Value::Code(o.name.to_uppercase().chars().take(30).collect());
+            set!(r, t, 1, super::option(t, 1, 1));
+            set!(r, t, 2, Value::Guid(owner));
+            set!(r, t, 3, Value::Code(o.name.to_uppercase().chars().take(30).collect()));
             // A ProfileDescriptionML gives the Description per session language (codeunits/procedures/XObjectProps.al:
             // 365-400), which one stored row cannot hold: refused when read.
-            r[pos(t, 4)] = if prop("ProfileDescription").is_none() && prop("ProfileDescriptionML").is_some() {
-                Value::Unknown("All Profile: the Description of a profile that declares ProfileDescriptionML depends on the session language (not modelled)".into())
-            } else {
-                Value::Text(
-                    prop("ProfileDescription")
-                        .and_then(text_of_literal)
-                        .unwrap_or_default()
-                        .into(),
-                )
-            };
-            r[pos(t, 5)] = Value::Integer(role_center_id);
-            r[pos(t, 6)] = Value::Boolean(prop("DefaultRoleCenter").is_some_and(super::objects::truthy));
-            r[pos(t, 14)] = Value::Text(app.map(|a| a.name.clone()).unwrap_or_default().into());
-            r[pos(t, 15)] = Value::Boolean(enabled);
-            r[pos(t, 16)] = Value::Text(
-                prop("Caption")
-                    .and_then(text_of_literal)
-                    .unwrap_or_else(|| o.name.clone())
-                    .chars()
-                    .take(100)
-                    .collect(),
+            set!(
+                r,
+                t,
+                4,
+                if prop("ProfileDescription").is_none() && prop("ProfileDescriptionML").is_some() {
+                    Value::Unknown("All Profile: the Description of a profile that declares ProfileDescriptionML depends on the session language (not modelled)".into())
+                } else {
+                    Value::Text(
+                        prop("ProfileDescription")
+                            .and_then(text_of_literal)
+                            .unwrap_or_default()
+                            .into(),
+                    )
+                }
             );
-            r[pos(t, 17)] = Value::Boolean(prop("Promoted").is_some_and(super::objects::truthy));
+            set!(r, t, 5, Value::Integer(role_center_id));
+            set!(
+                r,
+                t,
+                6,
+                Value::Boolean(prop("DefaultRoleCenter").is_some_and(super::objects::truthy))
+            );
+            set!(
+                r,
+                t,
+                14,
+                Value::Text(app.map(|a| a.name.clone()).unwrap_or_default().into())
+            );
+            set!(r, t, 15, Value::Boolean(enabled));
+            set!(
+                r,
+                t,
+                16,
+                Value::Text(
+                    prop("Caption")
+                        .and_then(text_of_literal)
+                        .unwrap_or_else(|| o.name.clone())
+                        .chars()
+                        .take(100)
+                        .collect(),
+                )
+            );
+            set!(
+                r,
+                t,
+                17,
+                Value::Boolean(prop("Promoted").is_some_and(super::objects::truthy))
+            );
             // A seed Tenant Profile Setting of the profile sets these two (profile_settings.rs).
-            if let Some((default, disable)) = self.seeded_profile_setting(&r[pos(t, 2)], &o.name) {
-                r[pos(t, 6)] = Value::Boolean(default);
-                r[pos(t, 13)] = Value::Boolean(disable);
+            if let Some((default, disable)) =
+                self.seeded_profile_setting(cell(t, &r, 2).unwrap_or(&Value::Null), &o.name)
+            {
+                set!(r, t, 6, Value::Boolean(default));
+                set!(r, t, 13, Value::Boolean(disable));
             }
             out.push(r);
         }
@@ -131,9 +160,9 @@ impl Session {
         let cx = self.cx.clone();
         let mut filters = Vec::new();
         for (id, v) in [(1, app), (2, profile_id)] {
-            let field = pos(&m, id);
+            let field = pos(&m, id)?;
             filters.push(al_builtins::filter::FieldFilter {
-                typed_equal_ends: false,
+                equal_ends: None,
                 lang: al_builtins::filter::filter_language(),
                 field,
                 expr: al_builtins::filter::FilterExpr::Eq(al_builtins::ops::convert(v.clone(), &m.fields[field].ty)?),
@@ -166,7 +195,7 @@ impl Session {
     /// it to the new Profile ID, the rows of another profile stay (corpus:"Test Tenant Profile Rename":
     /// 83-118). Rows of a profile whose rename is not of that shape are not pinned: refused.
     pub(crate) fn profile_after_rename(&mut self, t: &TableDef, old: &[Value], new: &[Value]) -> Result<(), Signal> {
-        let (scope, app, id) = (pos(t, 1), pos(t, 2), pos(t, 3));
+        let (scope, app, id) = (pos(t, 1)?, pos(t, 2)?, pos(t, 3)?);
         let Some((m, rows)) = self.page_metadata_rows(&old[app], &old[id])? else {
             return Ok(());
         };
@@ -181,7 +210,7 @@ impl Session {
             ));
         }
         let cx = self.cx.clone();
-        let target = pos(&m, 2);
+        let target = pos(&m, 2)?;
         let new_id = al_builtins::ops::convert(new[id].clone(), &m.fields[target].ty)?;
         for row in rows {
             let old_pk = m.primary_key(&row);
@@ -207,7 +236,7 @@ impl Session {
     /// (the file header of corpus:"PZ Platform Survey"): refused.
     pub(crate) fn page_metadata_before_insert(&self, t: &TableDef, row: &[Value]) -> Result<(), Signal> {
         if self.engine.program.objects[t.object as usize].id == Some(TENANT_PROFILE_PAGE_METADATA)
-            && al_builtins::native::text_of(&row[pos(t, 2)]).is_some_and(|s| s.trim().is_empty())
+            && al_builtins::native::text_of(&row[pos(t, 2)?]).is_some_and(|s| s.trim().is_empty())
         {
             return Err(Signal::Unsupported(
                 "Insert of Tenant Profile Page Metadata with an empty Profile ID: the tier raises an uncatchable error"
@@ -220,9 +249,9 @@ impl Session {
     /// A row that an installed app declares cannot be deleted. What a Delete of a tenant row that still has Tenant Profile
     /// Page Metadata does to those rows is not pinned: refused.
     pub(crate) fn profile_before_delete(&self, t: &TableDef, row: &[Value]) -> Result<(), Signal> {
-        if is_empty_guid(&row[pos(t, 2)]) {
+        if is_empty_guid(&row[pos(t, 2)?]) {
             if self
-                .page_metadata_rows(&row[pos(t, 2)], &row[pos(t, 3)])?
+                .page_metadata_rows(&row[pos(t, 2)?], &row[pos(t, 3)?])?
                 .is_some_and(|(_, r)| !r.is_empty())
             {
                 return Err(Signal::Unsupported(
@@ -233,23 +262,23 @@ impl Session {
         }
         Err(error(format!(
             "Cannot delete '{}' profile from an Installed Application.",
-            text(&row[pos(t, 3)])
+            text(&row[pos(t, 3)?])
         )))
     }
 
     /// A rename that changes the key of an installed app's row, or puts a tenant row under an app's id,
     /// is refused; a rename onto the row's own key is not.
     pub(crate) fn profile_before_rename(&self, t: &TableDef, old: &[Value], new: &[Value]) -> Result<(), Signal> {
-        let key = [pos(t, 1), pos(t, 2), pos(t, 3)];
+        let key = [pos(t, 1)?, pos(t, 2)?, pos(t, 3)?];
         let same = key
             .iter()
             .all(|&k| al_builtins::ops::compare(&old[k], &new[k]).is_ok_and(|o| o.is_eq()));
-        if same || (is_empty_guid(&old[pos(t, 2)]) && is_empty_guid(&new[pos(t, 2)])) {
+        if same || (is_empty_guid(&old[pos(t, 2)?]) && is_empty_guid(&new[pos(t, 2)?])) {
             return Ok(());
         }
         Err(error(format!(
             "Cannot modify the Scope, Profile ID, or RoleCenter fields on the {} profile because it is part of an installed app.",
-            text(&new[pos(t, 3)])
+            text(&new[pos(t, 3)?])
         )))
     }
 }

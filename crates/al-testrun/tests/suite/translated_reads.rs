@@ -356,6 +356,7 @@ fn dutch() -> al_ir::TranslationFile {
         units,
         error: None,
         states: Vec::new(),
+        irregular: false,
     }
 }
 
@@ -653,6 +654,61 @@ fn a_unit_with_any_state_gives_its_target_flagged() {
     }
 }
 
+/// An en-US unit that repeats the source gives the same text whatever BC does with its state, so a read of it in 1033
+/// carries no `xliff-unit-state`; an install routine that reads one would otherwise flag every test of the run.
+#[test]
+fn an_en_us_unit_that_repeats_the_source_is_not_flagged_for_its_state() {
+    let mut units = vec![
+        (
+            unit(&[("Enum", "ALR Status"), ("EnumValue", "Rel"), ("Property", "Caption")]),
+            "Released".to_string(),
+        ),
+        (
+            unit(&[("Table", "ALR Item"), ("Field", "Kind"), ("Property", "OptionCaption")]),
+            "First,Second".to_string(),
+        ),
+        (
+            unit(&[("Table", "ALR Item"), ("Field", "No."), ("Property", "Caption")]),
+            "Number".to_string(),
+        ),
+    ];
+    units.sort();
+    let file = al_ir::TranslationFile {
+        name: "Translations/AL Runner Repros.en-US.xlf".into(),
+        target_language: "en-US".into(),
+        states: units.iter().map(|_| al_ir::UnitState::Translated).collect(),
+        units,
+        error: None,
+        irregular: false,
+    };
+    let mut m = manifest(true);
+    m.translation_files = vec![file];
+    let tests = r#"
+codeunit 50759 "ALR Source Repeats"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Reads_InEnglish()
+    var
+        Item: Record "ALR Item";
+        Status: Enum "ALR Status";
+    begin
+        Item.Kind := Item.Kind::B;
+        Item.SetRange("No.", 'X');
+        Status := Status::Rel;
+        if Format(Status) <> 'Released' then Error('enum: %1', Status);
+        if Format(Item.Kind) <> 'Second' then Error('option: %1', Item.Kind);
+        if Item.GetFilters() <> 'Number: X' then Error('filters: %1', Item.GetFilters());
+    end;
+}
+"#;
+    let got = run_src(APP, tests, m);
+    let (_, outcome, assumed) = find(&got, "Reads_InEnglish");
+    assert_eq!(outcome, &Outcome::Pass, "{got:?}");
+    assert_eq!(assumed, &[], "{got:?}");
+}
+
 #[test]
 fn the_exact_culture_file_wins_over_a_sibling_file_that_has_the_unit() {
     let mut sibling = dutch();
@@ -758,16 +814,25 @@ fn option_captions_run_only_in_the_pinned_shapes() {
         },
         error: None,
         states: Vec::new(),
+        irregular: false,
     }];
     let got = run_src(OPT_APP, OPT_TESTS, m);
     // corpus:"LT TA Xliff Tests"/TA_Captions_And_Options: a member name that is also its source caption evaluates.
     let (_, outcome, _) = find(&got, "MemberNameEqualToItsCaption");
     assert_eq!(outcome, &Outcome::Pass, "{got:?}");
-    // Not pinned: a member name that differs from its source caption, and a field a table extension declares.
-    for test in ["MemberNameOtherThanItsCaption", "FormatOfAnExtensionOptionField"] {
-        let (_, outcome, _) = find(&got, test);
-        assert!(matches!(outcome, Outcome::NotRun(_)), "{test}: {outcome:?}");
-    }
+    // A member name that differs from its source caption evaluates. BC 28.5, this app's shape under 1043 (standalone
+    // probe of pull request 11322): `Evaluate(R.Kind, 'Gamma')` is true. Danish: probe 2594 "LT OC Evaluate".
+    let (_, outcome, assumed) = find(&got, "MemberNameOtherThanItsCaption");
+    assert_eq!(outcome, &Outcome::Pass, "{got:?}");
+    assert_eq!(
+        assumed,
+        &[al_testrun::assumptions::Assumption::XliffEvaluateOptionTranslated],
+        "{got:?}"
+    );
+    // A field of a table extension of the same app reads no `TableExtension ...` unit: the compiler writes
+    // `Table <base> - Field ...` for it. BC 28.5, this app's file (same probe): `Format` gives `Two`.
+    let (_, outcome, _) = find(&got, "FormatOfAnExtensionOptionField");
+    assert!(matches!(outcome, Outcome::Fail(m) if m == "Two"), "{outcome:?}");
 }
 
 #[test]
@@ -897,6 +962,7 @@ fn run_extension_captions() -> Vec<(String, Outcome, Vec<al_testrun::assumptions
         )],
         error: None,
         states: Vec::new(),
+        irregular: false,
     }];
     let rt = CorpusRuntime::try_run_suites_with(
         vec![
@@ -1022,6 +1088,7 @@ fn an_option_without_a_unit_of_an_extended_table_keeps_its_caption() {
         )],
         error: None,
         states: Vec::new(),
+        irregular: false,
     }];
     let rt = CorpusRuntime::try_run_suites_with(
         vec![
@@ -1583,6 +1650,7 @@ fn run_own_extension_caption(own_unit: bool) -> Vec<(String, Outcome, Vec<al_tes
         },
         error: None,
         states: Vec::new(),
+        irregular: false,
     }];
     let foreign = manifest(false);
     let mut foreign2 = manifest(true);
@@ -1592,6 +1660,7 @@ fn run_own_extension_caption(own_unit: bool) -> Vec<(String, Outcome, Vec<al_tes
         units: Vec::new(),
         error: None,
         states: Vec::new(),
+        irregular: false,
     }];
     let rt = CorpusRuntime::try_run_suites_with(
         vec![
@@ -1800,8 +1869,9 @@ fn foreign_and_mixed_sets_keep_the_refusal_in_unmeasured_readers() {
     }
 }
 
-/// A base app with no translation file and a table with a Caption, extended by another app that ships a de-DE file: under
-/// 1031 `TableCaption`/`RecordRef.Caption` keep the step 1 refusal (not measured, no probe).
+/// A base app with no translation file and a table with a Caption, extended by another app that ships a de-DE file with
+/// no unit at all: under 1031 `TableCaption`/`RecordRef.Caption` give the source caption. Measured on a real BC container,
+/// the 28 series, minor 5: tests/neighbors/translation-unit-per-text, `TableCaption_EmptyFileExtension_NoUnit`.
 const FOREIGN_BASE_APP: &str = r#"
 table 50840 "ALR Base Captioned"
 {
@@ -1851,7 +1921,7 @@ codeunit 50842 "ALR Foreign Base Caption Tests"
 "#;
 
 #[test]
-fn a_foreign_extension_of_a_base_table_without_a_file_keeps_the_refusal() {
+fn a_foreign_extension_of_a_base_table_without_a_file_gives_the_source_caption() {
     let mut m = manifest(true);
     m.translation_files = vec![al_ir::TranslationFile {
         name: "Translations/Ext.de-DE.xlf".into(),
@@ -1859,6 +1929,7 @@ fn a_foreign_extension_of_a_base_table_without_a_file_keeps_the_refusal() {
         units: Vec::new(),
         error: None,
         states: Vec::new(),
+        irregular: false,
     }];
     let rt = CorpusRuntime::try_run_suites_with(
         vec![
@@ -1886,14 +1957,14 @@ fn a_foreign_extension_of_a_base_table_without_a_file_keeps_the_refusal() {
     ] {
         let (_, outcome, assumed) = find(&got, test);
         assert!(
-            matches!(
-                &outcome,
-                Outcome::NotRun(why)
-                    if why.contains("the caption of table ALR Base Captioned under GlobalLanguage 1031")
-            ),
+            matches!(&outcome, Outcome::Fail(why) if why.contains("Base Captioned")),
             "{test}: {outcome:?}"
         );
-        assert!(assumed.is_empty(), "{test}: {assumed:?}");
+        assert_eq!(
+            assumed,
+            &[al_testrun::assumptions::Assumption::XliffCaptionWithoutUnit],
+            "{test}"
+        );
     }
 }
 
@@ -1961,6 +2032,7 @@ fn a_foreign_extension_without_a_caption_leaves_the_owning_apps_unit() {
         )],
         error: None,
         states: Vec::new(),
+        irregular: false,
     }];
     let mut ext = manifest(true);
     ext.translation_files = vec![al_ir::TranslationFile {
@@ -1969,6 +2041,7 @@ fn a_foreign_extension_without_a_caption_leaves_the_owning_apps_unit() {
         units: Vec::new(),
         error: None,
         states: Vec::new(),
+        irregular: false,
     }];
     let rt = CorpusRuntime::try_run_suites_with(
         vec![
@@ -2000,6 +2073,107 @@ fn a_foreign_extension_without_a_caption_leaves_the_owning_apps_unit() {
             assumed,
             &[al_testrun::assumptions::Assumption::XliffForeignExtensionBaseUnit],
             "{test}"
+        );
+    }
+}
+
+/// A caption the test assigns with `CurrPage.Caption` stands: the caption a page extension declares is not read, so the run
+/// carries no assumption id.
+#[test]
+fn an_assigned_page_caption_stays_clean_beside_a_page_extension_caption() {
+    let src = r#"
+page 50850 "ALR Assigned Card"
+{
+    Caption = 'Own caption';
+    layout { area(Content) { } }
+    trigger OnOpenPage()
+    begin
+        CurrPage.Caption := 'Assigned';
+    end;
+}
+pageextension 50851 "ALR Assigned Card Ext" extends "ALR Assigned Card" { Caption = 'Extension caption'; }
+"#;
+    let tests = r#"
+codeunit 50852 "ALR Assigned Caption Tests"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Assigned_TestPageCaption()
+    var
+        P: TestPage "ALR Assigned Card";
+    begin
+        P.OpenView();
+        Error('%1', P.Caption());
+    end;
+}
+"#;
+    let got = run_src(src, tests, manifest(false));
+    let (_, outcome, assumed) = find(&got, "Assigned_TestPageCaption");
+    assert!(
+        matches!(outcome, Outcome::Fail(why) if why.contains("Assigned")),
+        "{outcome:?}"
+    );
+    assert!(assumed.is_empty(), "{assumed:?}");
+}
+
+/// The extension's file of a package: its header reads, its body does not (a form without a cell). The two readers that ask
+/// only whether a unit exists keep the source caption.
+#[test]
+fn an_unreadable_body_of_an_extensions_file_keeps_the_source_caption() {
+    struct Broken([al_ir::TranslationFile; 1], al_ir::TranslationFile);
+    impl al_ir::TranslationSource for Broken {
+        fn files(&self) -> &[al_ir::TranslationFile] {
+            &self.0
+        }
+        fn file(&self, _: usize) -> &al_ir::TranslationFile {
+            &self.1
+        }
+    }
+    let head = al_ir::TranslationFile {
+        name: "Translations/Ext.de-DE.xlf".into(),
+        target_language: "de-DE".into(),
+        ..Default::default()
+    };
+    let body = al_ir::TranslationFile {
+        name: head.name.clone(),
+        error: Some("a <trans-unit> without id".into()),
+        ..Default::default()
+    };
+    let mut m = manifest(true);
+    m.translation_source = Some(al_ir::TranslationSourceRef(std::sync::Arc::new(Broken([head], body))));
+    let mut base = manifest(true);
+    base.translation_files = vec![al_ir::TranslationFile {
+        name: "Translations/Base.de-DE.xlf".into(),
+        target_language: "de-DE".into(),
+        units: vec![(
+            unit(&[("Table", "ALR Unit Captioned"), ("Property", "Caption")]),
+            "Einheit Beschriftung".to_string(),
+        )],
+        ..Default::default()
+    }];
+    let rt = CorpusRuntime::try_run_suites_with(
+        vec![
+            app("tests", &["base", "ext"], BASE_UNIT_TESTS),
+            app("base", &[], BASE_UNIT_APP),
+            app("ext", &["base"], BASE_UNIT_EXT),
+        ],
+        vec![al_sema::AppKind::Workspace; 3],
+        &[manifest(false), base, m],
+        &Default::default(),
+        None,
+        Default::default(),
+        &[SuiteRun::everything()],
+        &RunOptions::default(),
+    )
+    .expect("the run starts");
+    assert!(!rt.results().is_empty());
+    for r in rt.results() {
+        assert!(
+            matches!(&r.outcome, Outcome::Fail(why) if why.contains("Einheit Beschriftung")),
+            "{}: {:?}",
+            r.test,
+            r.outcome
         );
     }
 }

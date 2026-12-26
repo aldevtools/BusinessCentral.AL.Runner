@@ -133,12 +133,7 @@ impl Session {
     /// `save_record_now`); other hosts and parts keep the rules before it. The reads after the update have their own, narrower
     /// scenario (`part_update_unsettled`).
     pub(super) fn new_row_part_pinned(&self, st: &St) -> bool {
-        self.new_row_part_on(st, &al_ir::PageType::Document)
-    }
-
-    /// A ListPart on a host of type `host_type`, neither with a page extension or an event subscriber.
-    pub(super) fn new_row_part_on(&self, st: &St, host_type: &al_ir::PageType) -> bool {
-        self.list_part_on_host(st, host_type)
+        self.list_part_on_document_host(st)
             && self.unextended_unsubscribed(st)
             && st
                 .borrow()

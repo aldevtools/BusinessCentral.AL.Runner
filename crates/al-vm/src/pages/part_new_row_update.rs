@@ -62,20 +62,6 @@ impl Session {
         })
     }
 
-    /// `CurrPage.Update` in the OnValidate of a value typed on the row `New()` started, stored before that value was typed, in a
-    /// ListPart on a Card host: the part stays on the row, as on the Document host `part_keeps_later_row` pins (`NPR Tests`
-    /// Card_Var_1Rows_* `qty log`; `Update(false)`: corpus pull request 2724, `CardNoDI_3Rows_On2_QtyValidate_UpdateFalse` `call log`).
-    pub(super) fn update_on_card_host(&self, st: &St, stored_before: bool) -> bool {
-        let measured = stored_before
-            && Self::only_typed_since_new(st, false)
-            && self.declares(st, "onaftergetcurrrecord")
-            && self.list_part_on_host(st, &PageType::Card);
-        if measured {
-            assume(Assumption::NewPartRowUpdate);
-        }
-        measured
-    }
-
     /// Notes `CurrPage.Update(true)` called by OnAfterGetCurrRecord of a ListPart on a Card host while it shows a blank new line.
     /// Business Central then takes the line for a stored one (`save_part_line_at_close`).
     pub(super) fn note_blank_line_update_true(&self, st: &St, method: PageOp) {
@@ -114,16 +100,6 @@ impl Session {
             Err(Signal::Error(e)) if e.code == "DB:RecordNotFound" => Err(error_code(e.message.clone(), "TestWrapped")),
             saved => saved,
         }
-    }
-
-    /// `CurrPage.Update(true)` in a control's OnValidate inserts a new line only page code changed (the control shows a page
-    /// variable) on a Card host as on the Document host `new_row_part_pinned` pins (`NPR Tests` Card_Var_*).
-    pub(super) fn update_saves_code_changed_line(&self, st: &St) -> bool {
-        let measured = st.borrow().control_onvalidate.is_some() && self.new_row_part_on(st, &PageType::Card);
-        if measured {
-            assume(Assumption::NewPartRowUpdate);
-        }
-        measured
     }
 
     /// The hosts whose reads after a part's update are pinned: a Card, Document or ListPlus page that is no list.

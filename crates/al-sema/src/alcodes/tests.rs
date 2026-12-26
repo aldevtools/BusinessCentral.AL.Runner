@@ -2737,6 +2737,7 @@ fn a_table_field_of_type_char_or_byte_is_al0156() {
     assert!(codes(&[&t("BigInteger")]).is_empty());
 }
 
+mod handler_functions_char;
 mod interface_extends;
 mod internals_grant;
 mod keyword_member_names;
@@ -2792,4 +2793,55 @@ fn al0118_shows_a_quoted_name_as_written() {
             "AL0118 The name '\"Missing Y\"' does not exist in the current context.".to_string(),
         ]
     );
+}
+
+#[test]
+fn al0132_member_of_a_number_field_in_a_report_column_source() {
+    // The served shapes are corpus must-not-compile 3840 and 6200-6214. Below: shapes no case measures, which keep
+    // compiling, and the methods the types have.
+    let table = |field: &str| format!("table 50000 T {{ fields {{ field(1; Id; Integer) {{ }} {field} }} }}");
+    let report =
+        |item: &str, column: &str| format!("report 50001 R {{ dataset {{ dataitem({item}; T) {{ {column} }} }} }}");
+    let t = table("field(2; Qty; Decimal) { }");
+    let found = |t: &str, column: &str| codes(&[t, &report("\"Dq. Row\"", column)]);
+    let column = "column(X; \"Dq. Row\".Qty.Foo) { }";
+    assert_eq!(found(&t, column), vec!["AL0132"]);
+    for other in [
+        "column(X; \"Dq. Row\".Qty) { }",
+        "column(X; \"Dq. Row\".Qty.ToText()) { }",
+        "column(X; \"Dq. Row\".Qty.ToText) { }",
+        "column(X; \"Dq. Row\".Qty.\"ToText\") { }",
+        "column(X; \"Dq. Row\".Qty.Foo(1)) { }",
+        "column(X; \"Dq. Row\".Qty.Foo.Bar) { }",
+        "column(X; \"Dq. Row\".Id.ToText() + 'a') { }",
+        "column(X; Qty.Foo) { }",
+        "column(X; Other.Qty.Foo) { }",
+        "column(X; \"Dq. Row\".Missing.Foo) { }",
+        "column(X; \"Dq. Row\".Qty.Foo) { DecimalPlaces = 0 : 2; }",
+        "column(X; \"Dq. Row\".Qty.Foo()) { Caption = 'C'; }",
+    ] {
+        assert!(found(&t, other).is_empty(), "{other}");
+    }
+    for field in [
+        "field(2; Qty; Text[30]) { }",
+        "field(2; Qty; Decimal) { ObsoleteState = Removed; }",
+        "field(2; Other; Decimal) { }",
+    ] {
+        assert!(found(&table(field), column).is_empty(), "{field}");
+    }
+    // A column of an `add` that names another anchor than the qualifier.
+    let base = report("\"Dq. Row\"", "column(Y; Id) { }");
+    let ext = format!("reportextension 50002 RE extends R {{ dataset {{ add(Y) {{ {column} }} }} }}");
+    assert!(codes(&[&t, &base, &ext]).is_empty());
+    // The diagnostic points at the source, also where the column spans lines.
+    let split = report("\"Dq. Row\"", "column(X;\n \"Dq. Row\".Qty.Foo) { }");
+    let ws = load(&[&t, &split]);
+    let checked = crate::check::check(&ws, &crate::members::build(&ws), &Catalog::load());
+    let at = checked
+        .diagnostics
+        .iter()
+        .find(|d| d.code == "AL0132")
+        .expect("AL0132")
+        .offset;
+    assert_eq!(Some(at), split.find("\"Dq. Row\".Qty"));
 }

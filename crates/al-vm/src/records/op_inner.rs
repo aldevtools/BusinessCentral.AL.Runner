@@ -6,8 +6,24 @@
 use super::sql_range::ModifyCaller;
 use super::*;
 use crate::state::{UnpinnedLock, WriteOfAl};
+use al_builtins::assumptions::{Assumption, assume};
 
 impl Session {
+    /// A method that reads the view of `rec`, or gives it to another record, uses the view an XmlPort export restored
+    /// (`al_builtins::xport_view`). One that only writes the view does not.
+    pub(crate) fn note_view_read(method: RecordOp, rec: &Rec, args: &[Value]) {
+        if rec.borrow().filters.xport.restored.is_none()
+            || by_value_view::reads_no_view(method)
+            || method.writes_filters() && !matches!(method, RecordOp::FilterGroup | RecordOp::CopyFilter)
+            || method.writes_order(args.len())
+            || matches!(method, RecordOp::FilterGroup | RecordOp::MarkedOnly) && !args.is_empty()
+            || matches!(method, RecordOp::Mark | RecordOp::ClearMarks)
+        {
+            return;
+        }
+        al_builtins::xport_view::view_used(&rec.borrow());
+    }
+
     /// A method that writes filters moves the write counter of the record it writes (`FilterGeneration`): the receiver,
     /// and for `CopyFilter` its target argument. One that writes the receiver's key or direction moves its order counter.
     pub(super) fn note_filter_write(method: RecordOp, rec: &Rec, args: &[Value]) {
@@ -69,14 +85,22 @@ impl Session {
     /// A database record in the session's own company (no ChangeCompany), with no filter in any filter group and not
     /// MarkedOnly.
     pub(super) fn unfiltered_in_own_company(r: &RecordState) -> bool {
-        !r.temporary
-            && r.company.is_none()
+        !r.temporary && r.filters.is_empty() && Self::only_filters_in_own_company(r)
+    }
+
+    /// A record in the session's own company whose view differs from a declared variable's in its filters and its order only.
+    pub(super) fn only_filters_in_own_company(r: &RecordState) -> bool {
+        !r.marked_only && Self::only_filters_and_marks_in_own_company(r)
+    }
+
+    /// [`Self::only_filters_in_own_company`], or one with MarkedOnly.
+    pub(super) fn only_filters_and_marks_in_own_company(r: &RecordState) -> bool {
+        r.company.is_none()
             && !r.change_company_called
-            && r.filters.is_empty()
             && r.decimal_cut_filters.is_empty()
             && r.run_page_link.is_none()
-            && !r.marked_only
-            && r.view_assumptions.is_empty()
+            // `copy-filters-filter-group` says which group the record stands in, not that a filter may be missing.
+            && r.view_assumptions.iter().all(|a| *a == Assumption::CopyFiltersFilterGroup)
     }
 
     /// The read-side checks of a record operation before it runs: the unseeded-read, coverage and company-table refusals.
@@ -147,9 +171,12 @@ impl Session {
         let _operation = self.begin_operation_of(method, rec, args);
         let temporary = rec.borrow().temporary;
         let start = self.tx_call_begins();
-        let done = self.as_database_write(method, &t.clone(), rec, args, |s, args| {
+        let row_read = self.row_code_read_starts(method, rec, &t, args);
+        let table = t.clone();
+        let done = self.as_database_write(method, &table, rec, args, |s, args| {
             s.record_op_checked(t, method, rec, args)
         });
+        self.row_code_read_ends(row_read, rec, &table, &done);
         self.tx_call_ends(start, done.is_ok());
         if !temporary {
             self.note_company_open_read(method, args, &done);
@@ -285,59 +312,7 @@ impl Session {
                 ));
             }
         }
-        // OnInstallAppPerDatabase runs with CompanyName() empty. IsEmpty and FindFirst of a per-company table fail there
-        // with `You must choose a company before you can access the "<table>" table.` for a table without a Caption
-        // (corpus:"LT BF Install Tests"/InstallLog_RowsOfThisApp_InIdOrder, reads at corpus:"LT BF Install Writer"/TryIsEmpty, corpus:"LT BF Install Writer"/TryFindFirst; ADR-046
-        // amendment 1, A5). The code BC gave, DB:Ok, waits for the Windows check (a Linux suspect), so it is not pinned.
-        // Every other operation, and a table with a Caption, is not pinned: refused below.
-        if self.cx.company.is_empty()
-            && t.per_company
-            && !rec.borrow().temporary
-            && matches!(method, RecordOp::IsEmpty | RecordOp::FindFirst)
-            && !self.engine.program.objects[t.object as usize]
-                .properties
-                .iter()
-                .any(|(k, _)| k.eq_ignore_ascii_case("Caption"))
-        {
-            return Err(Signal::Error(Box::new(AlError {
-                message: format!(
-                    "You must choose a company before you can access the \"{}\" table.",
-                    t.name
-                ),
-                code: al_builtins::native::UNPINNED_ERROR.into(),
-                call_stack: String::new(),
-                ..Default::default()
-            })));
-        }
-        if self.cx.company.is_empty()
-            && t.per_company
-            && !rec.borrow().temporary
-            && matches!(
-                method,
-                RecordOp::Insert
-                    | RecordOp::Modify
-                    | RecordOp::Delete
-                    | RecordOp::DeleteAll
-                    | RecordOp::ModifyAll
-                    | RecordOp::Rename
-                    | RecordOp::Truncate
-                    | RecordOp::Get
-                    | RecordOp::Find
-                    | RecordOp::FindFirst
-                    | RecordOp::FindLast
-                    | RecordOp::FindSet
-                    | RecordOp::Next
-                    | RecordOp::Count
-                    | RecordOp::IsEmpty
-                    | RecordOp::CalcFields
-                    | RecordOp::CalcSums
-            )
-        {
-            return unsupported(format!(
-                "{method} on the per-company table {} with no company chosen (BC: \"You must choose a company before you can access the ...\")",
-                t.name
-            ));
-        }
+        self.no_company_gate(&t, method, rec, &cx.company, args)?;
         if matches!(
             method,
             RecordOp::Insert
@@ -501,7 +476,7 @@ impl Session {
                 for (i, v) in fresh.into_iter().enumerate() {
                     // Doc (Record.Init): primary key fields keep their values.
                     if !t.keys[0].contains(&i) {
-                        crate::platform::relation_field_no_readers::al_write(&mut r.fields, i, v);
+                        crate::platform::assumed_value::al_write(&mut r.fields, i, v);
                     }
                 }
                 Ok(Value::Null)
@@ -539,6 +514,11 @@ impl Session {
                 let id_slot = t.fields.iter().position(|f| f.id == 2_000_000_000);
                 // The id the platform gave the row, before any event or trigger could change it.
                 let assigned = id_slot.map(|i| rec.borrow().fields[i].clone());
+                // A stored table marks Rec before the event, a temporary record when the row is in (`load-fields-written`).
+                let mark_at_call = rec.borrow().load.write_mark;
+                if !rec.borrow().temporary {
+                    crate::partial::note_buffer_write(&mut rec.borrow_mut());
+                }
                 self.table_event(&t, "onbeforeinsertevent", rec, None, run, None)?;
                 self.company_insert_after_before_event(&t, rec, run)?;
                 // xRec in the insert triggers is the buffer without the SystemId it was just given
@@ -546,6 +526,7 @@ impl Session {
                 let insert_xrec = id_slot.map(|i| {
                     let mut copy = rec.borrow().clone();
                     copy.fields[i] = before_ins.0.clone().unwrap_or(Value::Guid([0; 16]));
+                    copy.load.write_mark = mark_at_call;
                     Rc::new(RefCell::new(copy))
                 });
                 if run {
@@ -634,7 +615,7 @@ impl Session {
                 let row = rec.borrow().fields.clone();
                 // A unique secondary key refuses the row after its AutoIncrement value was taken
                 // (corpus:"Test AutoInc Explicit Key"/AutoInc_CallerKeyIntoAGapBelowCounter_DoesNotLowerIt, corpus:"Test AutoInc Explicit Key"/AutoInc_CallerLowKeyAfterDeleteAll_DoesNotLowerCounter).
-                if let Some(unique_key) = self.unique_violation(rec, &t, &row, None, of_al && !run && !keep_id)? {
+                if let Some(unique_key) = self.unique_violation(rec, &t, &row, None)? {
                     // A table whose statement-form Insert the platform queues (al-runner issue 8287): whether the unique key's
                     // error comes at the Insert or with the queue is not pinned.
                     if !self.ret_used && self.insert_is_queued(rec) {
@@ -673,7 +654,7 @@ impl Session {
                     };
                     return self.insert_sql_range(rec, &t, bad, shape, (old_version, stamped));
                 }
-                let empty_blob = Self::temp_insert_blobs(rec, &stored);
+                let empty_blob = self.temp_insert_blobs(rec, &t, &stored);
                 let never_loaded = self.blobs_to_insert(rec, &mut stored);
                 let before = self.store.change_counter();
                 // The SQL counters' buffer before their first read (sqlcount.rs, `SqlCounters::pre_insert`).
@@ -685,6 +666,7 @@ impl Session {
                         let plain = !run && auto.is_none() && rec.borrow().company.is_none();
                         self.sql.pre_insert(t.object, plain, pre_ops);
                         self.note_insert(rec, &t, before, run);
+                        crate::partial::note_buffer_write(&mut rec.borrow_mut());
                         self.note_row_written(rec, &t);
                         self.queue_stored_row(rec, &t);
                         Self::blobs_after_insert(rec, &t, empty_blob, &never_loaded);
@@ -904,6 +886,8 @@ impl Session {
                 {
                     return Ok(answer);
                 }
+                // Also when the row is missing; an error of a trigger comes before it (`load-fields-written`).
+                crate::partial::note_buffer_write(&mut rec.borrow_mut());
                 let failed_insert_source_version = self.finish_modify_database_checks(
                     &t,
                     rec,
@@ -925,7 +909,7 @@ impl Session {
                 }
                 // A unique secondary key refuses the write after the trigger (corpus
                 // record/TestCalcFieldsTruncateUniqueContracts.al:UniqueIndex_Violation_..., Modify).
-                if let Some(unique_key) = self.unique_violation(rec, &t, &row, Some(&pk), caller.direct(run))? {
+                if let Some(unique_key) = self.unique_violation(rec, &t, &row, Some(&pk))? {
                     Self::restore_row_version(rec, old_version);
                     Self::unstamp(rec, stamped);
                     return self.fail_unique(&t, unique_key, &row);
@@ -1222,7 +1206,7 @@ impl Session {
                     // corpus:"PA Event Contracts"/RecordErrors_GetMissing_TestField_Modify (FindFirst, FindLast, FindSet
                     // with a filter): the text lists the filters; without one it is not pinned.
                     None => {
-                        let filters = self.get_filters(rec, &t, false)?;
+                        let filters = self.get_filters(rec, &t, crate::views::FiltersOf::FindError)?;
                         // Without a filter the table itself is empty, on every version: FindFirst and FindLast
                         // corpus:"LT P68 Empty Finds"/Empty_Asserterror_FindFirst_FindLast ( passes on the BC 27 oracle
                         // too), FindSet corpus:"LT ErT Trigger Errors"/ModifyAllWithTriggerError and corpus:"LT P68 Empty Finds"/Empty_Composite_Table_Unused_Result.
@@ -1388,36 +1372,7 @@ impl Session {
                 Ok(Value::Integer(if steps < 0 { -moved } else { moved }))
             }
             RecordOp::IsEmpty if self.demo_gl_entry_is_empty(method, &t, rec) => Ok(Value::Boolean(false)),
-            RecordOp::Count | RecordOp::IsEmpty => {
-                let count_by_al = method == RecordOp::Count && self.is_al_record_call(RecordOp::Count, rec);
-                let (filters, flow_field_filters) = self.split_filters_read(rec, count_by_al)?;
-                let n = if flow_field_filters.is_empty() && !rec.borrow().marked_only {
-                    // IsEmpty needs one row: the store stops at it.
-                    let limit = if method == RecordOp::IsEmpty { 1 } else { usize::MAX };
-                    self.store_for(rec)?
-                        .count_up_to(&cx, &t, &filters, limit)
-                        .map_err(|e| Signal::unsupported(format!("{e}")))?
-                } else {
-                    // Rows are tested one by one against the calculated FlowFields.
-                    let mut n = 0;
-                    let mut after = None;
-                    while let Some(row) = self.scan(rec, &t, true, after)? {
-                        n += 1;
-                        if method == RecordOp::IsEmpty {
-                            break;
-                        }
-                        after = Some(position(&t, rec.borrow().key, &row));
-                    }
-                    n
-                };
-                let n = self.cached_count(rec, &cx, &t, method, flow_field_filters.is_empty(), n)?;
-                self.note_row_code_not_empty(method, n as usize);
-                Ok(if method == RecordOp::Count {
-                    Value::Integer(n as i32)
-                } else {
-                    Value::Boolean(n == 0)
-                })
-            }
+            RecordOp::Count | RecordOp::IsEmpty => self.count_or_is_empty(&t, method, rec, &cx),
             RecordOp::SetRange => {
                 let pos = arg_pos(args, 0)?;
                 let ty = t.fields[pos].ty.clone();
@@ -1457,7 +1412,7 @@ impl Session {
                     r.filters.remove_key(pos, group);
                     return Ok(Value::Null);
                 }
-                self.check_set_filter_text(&t, pos, &text, &ty)?;
+                self.check_set_filter_text(&t, pos, rec, &text, from_al || fieldref, args)?;
                 let enums = self.enum_members_fn();
                 let date_ctx = self.date_filter_context_for(&text);
                 let parse = |text: &str| {
@@ -1544,6 +1499,7 @@ impl Session {
                         }
                     }
                 }
+                self.at_member_check(fieldref, rec, &text, &t, pos)?;
                 let expr = match parsed {
                     Ok(e) => e,
                     // corpus:"LT RcA SetFilter"/SetFilter_Integer_Invalid, corpus:"LT W Pt Observe"/Bad_Int,
@@ -1604,11 +1560,9 @@ impl Session {
                             .setfilter_empty_or_side(from_al, &t, pos, rec, args)
                             .unwrap_or_else(|| Signal::unsupported(format!("SetFilter: {e}"))));
                     }
-                    Err(e) if e.starts_with(al_builtins::filter::OPTION_NEGATIVE) => {
-                        return Err(self.option_negative_error(shape.as_ref(), &t, pos, &e));
-                    }
-                    Err(e) if e.starts_with(al_builtins::filter::OPTION_NOT_MEMBER) => {
-                        return Err(self.option_non_member_error(shape.as_ref(), fieldref, &text, &t, pos, &e));
+                    Err(e) if matches!(ty, RtType::Option(_) | RtType::Enum(_)) => {
+                        let call = super::non_member_filter::NonMemberCall::of(shape.as_ref(), fieldref, rec, &text);
+                        return Err(self.non_member_filter_error(&call, &t, pos, &e));
                     }
                     Err(e) => return Err(Signal::unsupported(format!("SetFilter: {e}"))),
                 };
@@ -1622,7 +1576,7 @@ impl Session {
                     return Ok(Value::Null);
                 }
                 let mut filter = FieldFilter::new(pos, expr, group);
-                filter.typed_equal_ends = equal_range_ends(args.len(), &filter.expr);
+                filter.equal_ends = equal_range_ends(args.len(), &filter.expr);
                 self.mark_decimal_cut_filter(rec, &mut r, &t, (RecordOp::SetFilter, &filter), Some(text.trim()), args);
                 r.filters.push(filter);
                 Ok(Value::Null)
@@ -1877,7 +1831,7 @@ impl Session {
                 // entry is popped below on every way out (the result is held, not `?`-ed, until then), so no other
                 // record can get the address while it is on the stack (tests/store/xrec.rs).
                 let handle = entry.0;
-                let outer = self.outer_validate_before(handle, t.object as usize);
+                let outer = self.outer_validate_before(handle, entry.1, t.object as usize);
                 let before = self.validate_before_image(handle, outer.clone(), rec, args.get(1).is_some())?;
                 let old_value = rec.borrow().fields[pos].clone();
                 let snapshot = rec.borrow().fields.to_vec();
@@ -1911,14 +1865,16 @@ impl Session {
                     entry.1,
                 )?;
                 if let Some(v) = new_value {
-                    crate::platform::relation_field_no_readers::al_write(&mut rec.borrow_mut().fields, pos, v);
+                    self.write_validated(rec, pos, v);
                 }
                 let xrec = self
-                    .nested_validate_xrec(handle, entry.1, args.get(1).is_some(), rec)
+                    .nested_validate_xrec(handle, entry.1, args.get(1).is_some(), rec, &before)
                     .or_else(|| self.write_call_validate_xrec(rec))
                     .or_else(|| self.card_insert_validate_xrec(rec, entry.1, args.get(1).is_some(), field.on_validate))
                     .unwrap_or_else(|| Self::validate_xrec_handle(rec, &before));
                 let outermost = outer.is_none().then_some(before);
+                // The value converted and went in; the xRec above was made before the mark (`load-fields-written`).
+                crate::partial::note_buffer_write(&mut rec.borrow_mut());
                 let validated = self.while_validating(entry, args.get(1).is_some(), rec, &xrec, outermost, |s| {
                     s.validate_hooks(&t, rec, &xrec, field, snapshot)
                 });
@@ -1931,8 +1887,8 @@ impl Session {
             }
             RecordOp::Rename => {
                 let from_al = std::mem::take(&mut self.tx.rename_from_al);
-                // The statement form of Rename called from AL code, read before the triggers run.
-                let (statement_from_al, rename_note) = (from_al && !self.ret_used, self.rename_note(rec, &t));
+                // Whether the caller uses the answer, read here: the code of the triggers and events overwrites `ret_used`.
+                let (result_used, rename_note) = (self.ret_used, self.rename_note(rec, &t));
                 let old_key = Self::sql_key(rec, &t, &rec.borrow().fields);
                 self.note_bulk_write(rec, &t, crate::state::TxWriteKind::Other, &old_key);
                 if !rec.borrow().temporary {
@@ -2017,8 +1973,10 @@ impl Session {
                 // Rec carries the new key and xRec the old row in the events and the trigger
                 // (corpus:"Test Table Event Dispatch"/TableEvent_OnAfterRename_Subscriber_FiresWithOldAndNewKeys).
                 let old_fields = old.clone();
-                crate::platform::relation_field_no_readers::renamed(&mut rec.borrow_mut().fields, new.clone());
+                crate::platform::assumed_value::renamed(&mut rec.borrow_mut().fields, new.clone());
                 let (xrec, _write_call) = self.rename_xrec(from_al, rec, old.clone());
+                // The new key is in Rec, not in xRec; a Rename that puts the old key back takes the mark back (`load-fields-written`).
+                let mark_at_call = crate::partial::note_buffer_write(&mut rec.borrow_mut());
                 // Rename always runs the trigger; RunTrigger is true (docs/probes-needed.md).
                 let view = self.rename_view(rec);
                 self.table_event(&t, "onbeforerenameevent", rec, Some(&xrec), true, None)?;
@@ -2045,8 +2003,14 @@ impl Session {
                 let (_, mark) = self.marked(|s| s.bump_row_version(&t, rec));
                 let _ = self.stamp_rename(&t, rec);
                 let row = audit.row(&rec.borrow().fields);
-                if let Some(unique_key) = self.unique_violation(rec, &t, &row, Some(&old_pk), false)? {
-                    rec.borrow_mut().fields = old.clone().into();
+                if let Some(unique_key) = self.unique_violation(rec, &t, &row, Some(&old_pk))? {
+                    self.rename_taken_back(rec, old.clone(), mark_at_call);
+                    // A Rename raises whether or not its result is used, like onto an existing primary key below
+                    // (corpus-pr2778:"LT DKS Temporary Writes", "LT DKS Key Shapes"/DependencyAppEnabledKey).
+                    if result_used {
+                        assume(Assumption::RenameDuplicateRaisesWhenUsed);
+                    }
+                    self.ret_used = false;
                     return self.fail_unique(&t, unique_key, &row);
                 }
                 // A temporary row whose Insert stored a FlowFilter value (`flow_filter_positions`): what a Rename keeps is not pinned.
@@ -2146,7 +2110,7 @@ impl Session {
                             self.profile_after_rename(&t, &old_fields, &row)?;
                         }
                         if !same_key {
-                            self.propagate_rename(rec, &t, &refs, &old_fields, &row, statement_from_al)?;
+                            self.propagate_rename(rec, &t, &refs, &old_fields, &row, from_al && !result_used)?;
                             // The platform moves the record's links with system rights: a set without any grant on
                             // Record Link renames (corpus:"LT Y19 Perm Writes"
                             // Y19_P1_Rename, rename_rim), so the session's sets do not apply here (ADR-062).
@@ -2164,19 +2128,19 @@ impl Session {
                         if new_rounds
                             || (!rec.borrow().temporary && crate::sqltime::key_rounds(&t.primary_key(&old))) =>
                     {
-                        rec.borrow_mut().fields = old.clone().into();
+                        self.rename_taken_back(rec, old.clone(), mark_at_call);
                         unsupported(
                             "a failed Rename of a record whose Time or DateTime key value the SQL column rounds (its error is not pinned)",
                         )
                     }
                     RenameOutcome::NotFound => {
-                        rec.borrow_mut().fields = old.clone().into();
+                        self.rename_taken_back(rec, old.clone(), mark_at_call);
                         self.fail(&t, &old, false)
                     }
                     // A rename that cannot be done raises whether or not the Boolean is used (corpus:"LT RfT Write"/Rename_Variants
                     // `rename_existing`: `B := RecRef.Rename('D2')`).
                     RenameOutcome::AlreadyExists => {
-                        rec.borrow_mut().fields = old.into();
+                        self.rename_taken_back(rec, old, mark_at_call);
                         self.ret_used = false;
                         self.fail(&t, &row, true)
                     }
@@ -2192,6 +2156,43 @@ impl Session {
             | RecordOp::SetBaseLoadFields => self.load_fields_op(method, rec, &t, args),
             other => self.record_meta_op(other, rec, &t, args),
         }
+    }
+
+    /// `Record.Count` and `Record.IsEmpty`.
+    fn count_or_is_empty(
+        &mut self,
+        t: &std::sync::Arc<TableDef>,
+        method: RecordOp,
+        rec: &Rec,
+        cx: &al_data::AccessContext,
+    ) -> Result<Value, Signal> {
+        let count_by_al = method == RecordOp::Count && self.is_al_record_call(RecordOp::Count, rec);
+        let (filters, flow_field_filters) = self.split_filters_read(rec, count_by_al)?;
+        let n = if flow_field_filters.is_empty() && !rec.borrow().marked_only {
+            // IsEmpty needs one row: the store stops at it.
+            let limit = if method == RecordOp::IsEmpty { 1 } else { usize::MAX };
+            self.store_for(rec)?
+                .count_up_to(cx, t, &filters, limit)
+                .map_err(|e| Signal::unsupported(format!("{e}")))?
+        } else {
+            // Rows are tested one by one against the calculated FlowFields.
+            let mut n = 0;
+            let mut after = None;
+            while let Some(row) = self.scan(rec, t, true, after)? {
+                n += 1;
+                if method == RecordOp::IsEmpty {
+                    break;
+                }
+                after = Some(position(t, rec.borrow().key, &row));
+            }
+            n
+        };
+        let n = self.cached_count(rec, cx, t, method, flow_field_filters.is_empty(), n)?;
+        Ok(if method == RecordOp::Count {
+            Value::Integer(n as i32)
+        } else {
+            Value::Boolean(n == 0)
+        })
     }
 
     /// A guarded Insert whose result is used failed on an existing key: the SystemId the variable holds becomes null where a
@@ -2440,11 +2441,19 @@ fn before_insert(t: &TableDef, rec: &Rec) -> (Option<Value>, bool) {
     (id, r.temp_id.as_ref().is_some_and(|t| t.held_by_one_copy_pair(rec)))
 }
 
-/// A text range with two equal ends keeps that it was one: a page over an empty view does not stamp it, where it
-/// stamps `SetRange(F, X, X)` (corpus PR 1873 EmptyLookupValidate.al:1789 RunModal0_Empty_PkSetFilterEqualRange,
-/// :1770 _PkSetRangeEqualEnds).
-fn equal_range_ends(arg_count: usize, expr: &al_builtins::filter::FilterExpr) -> bool {
-    arg_count == 2
-        && matches!(expr, al_builtins::filter::FilterExpr::Range(Some(a), Some(b))
-            if al_builtins::ops::compare(a, b).is_ok_and(|o| o.is_eq()))
+/// A range of a `SetFilter` (`arg_count` arguments with the field and the text) with two equal ends keeps that it was one: a
+/// page over an empty view does not stamp a text one, where it stamps `SetRange(F, X, X)` (corpus PR 1873
+/// EmptyLookupValidate.al:1789 RunModal0_Empty_PkSetFilterEqualRange, :1770 _PkSetRangeEqualEnds), and an Option field shows
+/// one with placeholders as `X..X` (`views.rs`).
+fn equal_range_ends(
+    arg_count: usize,
+    expr: &al_builtins::filter::FilterExpr,
+) -> Option<al_builtins::filter::EqualEnds> {
+    use al_builtins::filter::{EqualEnds, FilterExpr};
+    let equal = matches!(expr, FilterExpr::Range(Some(a), Some(b))
+        if al_builtins::ops::compare(a, b).is_ok_and(|o| o.is_eq()));
+    equal.then_some(match arg_count {
+        2 => EqualEnds::Text,
+        _ => EqualEnds::Placeholders,
+    })
 }
