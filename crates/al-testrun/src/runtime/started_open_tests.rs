@@ -202,15 +202,14 @@ fn asking(open: &str, enable: &str) -> Session {
 }
 
 /// The session keeps the answer of a Global Triggers ask, and a later test takes it. An answer that rests on what the open left
-/// carries the marks of the open to that test, whoever asked: the started codeunit or a subscriber of the open. It carries no
-/// mark of the test session's instances: it read the started session's (corpus codeunit 67912, BR05 and BR06).
+/// carries the marks of the open to that test. It carries no mark of the test session's instances: it read the started session's
+/// (corpus codeunit 67912, BR05 and BR06).
 #[test]
 fn a_kept_trigger_setup_carries_the_marks_of_the_open_it_rests_on() {
     let mut found = Vec::new();
     for (open, enable) in [
         ("M.Put();", "TableId = 1"),
         ("M.Put();", "M.Get() = 7"),
-        ("M.Put(); L.DeleteAll();", "M.Get() = 7"),
         ("O.Insert();", "not O.IsEmpty()"),
         ("WorkDate(20180202D);", "WorkDate() = 20180202D"),
     ] {
@@ -221,7 +220,20 @@ fn a_kept_trigger_setup_carries_the_marks_of_the_open_it_rests_on() {
         found.push((marked(), hit_bits().has(Assumption::HubDisabledLoginOnce)));
     }
     let marked = (true, false);
-    assert_eq!(found, [(false, false), marked, marked, marked, marked]);
+    assert_eq!(found, [(false, false), marked, marked, marked]);
+}
+
+/// An answer a subscriber of the open got: the started codeunit's write takes it, which marks the test. It ends with the started
+/// session: the next write in the test session asks there, as if no subscriber had run, and carries no mark of the open.
+#[test]
+fn a_trigger_setup_asked_in_the_open_ends_with_the_started_session() {
+    let mut s = asking("M.Put(); L.DeleteAll();", "M.Get() = 7");
+    assert_eq!(call(&mut s, "Start"), "true:run;");
+    assert!(marked());
+    assert_eq!(call(&mut s, "ReadArm"), "1");
+    take_hit_bits();
+    assert_eq!(call(&mut s, "Write"), "");
+    assert!(!marked() && hit_bits().has(Assumption::HubDisabledLoginOnce));
 }
 
 /// The answers a subscriber of an undone open got are gone: the started codeunit asks as if no subscriber had run.

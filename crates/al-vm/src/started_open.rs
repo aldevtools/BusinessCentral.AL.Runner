@@ -49,6 +49,9 @@ pub struct StartedOpen {
     /// What every answer the running session keeps of its asks rests on ([`Session::asked_of_open`]): the open itself, while it
     /// runs, and what it left that nothing carries its marks for.
     pub(crate) asks: HitBits,
+    /// The tables (object index) whose trigger setup the open of the running session asked for: the answers end with the session
+    /// ([`Session::drop_open_asks`]).
+    pub(crate) asked: Vec<usize>,
 }
 
 /// The guard against a subscriber that starts a session each time, which never ends: with this many sessions open inside one
@@ -220,6 +223,10 @@ impl Session {
             add_hit_bits(hits);
             return Opened::NotRun;
         }
+        let known = &before.trigger_setups.0;
+        self.started_open.asked = (self.events.global_setups.keys().copied())
+            .filter(|t| !known.contains_key(t))
+            .collect();
         self.add_storage_calls(&before.storage_calls);
         self.add_storage_calls(&storage_calls);
         // Before the marks: a row the error takes back is no reader's.
@@ -260,6 +267,14 @@ impl Session {
         let unmarked = self.mark_singles_held(&[(marks, Some(&singles))]);
         self.global_group1.filters.mark(marks);
         !change.is_empty() || unmarked != HitBits::EMPTY || self.last_error != Default::default()
+    }
+
+    /// The started session ended: BC keeps a trigger setup per session (`globaltriggers.rs`), and the test session never asked for
+    /// those of the open, so its next write of such a table asks, as if no subscriber had run. `starter`: the starter's own.
+    pub(crate) fn drop_open_asks(&mut self, starter: Vec<usize>) {
+        for t in std::mem::replace(&mut self.started_open.asked, starter) {
+            self.events.global_setups.remove(&t);
+        }
     }
 
     /// The marks of a company open in a started session that an answer the session keeps carries to who takes it later. `made`:
