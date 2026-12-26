@@ -8,16 +8,36 @@ use al_builtins::value::RtType;
 const NOT_EVALUATED: &str = "control property showmandatory: an expression the test client does not evaluate";
 const NEXT_TO_COMPUTED: &str = "ShowMandatory of a control next to a computed ShowMandatory on the same field";
 
-/// Whether `e` has only constants, the loads `load` accepts, `and`, `or`, `not` and comparisons. `xor` is not served: BC
-/// does not compile it in a control expression (al-runner 12096). A call is not served: what BC does with one in
-/// `ShowMandatory` is not measured.
-fn served(e: &ir::Expr, load: &impl Fn(&ir::Place) -> bool) -> bool {
+/// The page types the probe evaluates an expression on (corpus-pr2872:"PGC ShowMand Tests").
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Kind {
+    Card,
+    /// A List or a ListPart.
+    List,
+    Worksheet,
+}
+
+/// Whether `e` has only constants, the loads `load` accepts and the operators a cell has on that kind of page: `not`
+/// everywhere; `and` and `>` on a Card; `or`, `=`, `<>` and the orderings on a Worksheet. An ordering stands against an
+/// Integer constant (the order of texts is not measured). `xor` is not served: BC does not compile it in a control
+/// expression (al-runner 12096). A call is not served: what BC does with one in `ShowMandatory` is not measured.
+fn served(e: &ir::Expr, kind: Kind, load: &impl Fn(&ir::Place) -> bool) -> bool {
     use ir::BinOp::{And, Eq, Ge, Gt, Le, Lt, Ne, Or};
+    let integer = |e: &ir::Expr| matches!(e, ir::Expr::Const(ir::Const::Integer(_)));
     match e {
         ir::Expr::Const(_) => true,
         ir::Expr::Load(place) => load(place),
-        ir::Expr::Unary(ir::UnOp::Not, a) | ir::Expr::Convert(_, a) => served(a, load),
-        ir::Expr::Binary(And | Or | Eq | Ne | Lt | Le | Gt | Ge, a, b) => served(a, load) && served(b, load),
+        ir::Expr::Unary(ir::UnOp::Not, a) | ir::Expr::Convert(_, a) => served(a, kind, load),
+        ir::Expr::Binary(op, a, b) => {
+            let measured = match op {
+                And => kind == Kind::Card,
+                Gt => kind != Kind::List && integer(b),
+                Or | Eq | Ne => kind == Kind::Worksheet,
+                Lt | Le | Ge => kind == Kind::Worksheet && integer(b),
+                _ => false,
+            };
+            measured && served(a, kind, load) && served(b, kind, load)
+        }
         _ => false,
     }
 }
@@ -45,8 +65,7 @@ impl Session {
             // next to `MandatoryCtl` on the same field, `NameCtl` No; corpus:"LT P82 TestField":
             // Properties_DynamicVisible_And_ShowMandatory `no-showmandatory` No; corpus:"PA Page Handler Contracts":
             // TestPage_Members_ShowMandatoryHideValue_Defaults `name_showmandatory` Yes next to `ShowMandatoryField`). For a
-            // control bound to something else than a table field the answer is not pinned. Without the property the answer
-            // is Yes when the page says nothing about that field (TestPage_Members_ShowMandatoryHideValue_Defaults).
+            // control bound to something else than a table field the answer is not pinned.
             None => match control.binding {
                 ir::Binding::Field(pos) => self.unmarked_shows_mandatory(st, idx, pos),
                 _ => {
@@ -64,18 +83,35 @@ impl Session {
                     _ => None,
                 };
                 let own = self.show_mandatory_expression(st, idx, prop)?;
-                let Some(pos) = binding.filter(|_| !own) else {
+                let Some(pos) = binding else {
                     return Ok(own);
                 };
+                let mut marked = None;
                 for (i, c) in page.controls.iter().enumerate() {
-                    if matches!(c.binding, ir::Binding::Field(p) if p == pos)
-                        && let Some(ir::PropVal::Lit(l)) = c.prop("showmandatory")
-                        && lit_bool("showmandatory", l)?
-                    {
-                        return if i < idx { Ok(true) } else { unsupported(NOT_EVALUATED) };
+                    if i == idx || !matches!(c.binding, ir::Binding::Field(p) if p == pos) {
+                        continue;
+                    }
+                    match c.prop("showmandatory") {
+                        None => {}
+                        Some(ir::PropVal::Lit(l)) => {
+                            if lit_bool("showmandatory", l)? {
+                                marked = Some(i);
+                            }
+                        }
+                        // Two expressions on one field are not measured.
+                        Some(_) => return unsupported(NEXT_TO_COMPUTED),
                     }
                 }
-                Ok(false)
+                match marked {
+                    Some(i) if !own => {
+                        if i < idx && self.is_card(st) {
+                            Ok(true)
+                        } else {
+                            unsupported(NOT_EVALUATED)
+                        }
+                    }
+                    _ => Ok(own),
+                }
             }
         }
     }
@@ -93,7 +129,9 @@ impl Session {
             match c.prop("showmandatory") {
                 None => {}
                 Some(ir::PropVal::Lit(l)) => any |= lit_bool("showmandatory", l)?,
-                Some(_) => {
+                Some(v) => {
+                    // An extension's expression there is not measured.
+                    later |= !matches!(v, ir::PropVal::Routine(_));
                     computed = true;
                     later |= i > idx;
                 }
@@ -121,8 +159,17 @@ impl Session {
         let [ir::Stmt::Exit(Some(e))] = body else {
             return unsupported(NOT_EVALUATED);
         };
-        if !self.show_mandatory_page_measured(st, object != page_object)
-            || !served(e, &|place| self.show_mandatory_load_measured(st, idx, object, place))
+        let Some(kind) = self.show_mandatory_kind(st, object != page_object) else {
+            return unsupported(NOT_EVALUATED);
+        };
+        // A Worksheet's cells are controls bound to no field, a List's and a ListPart's controls bound to a field.
+        let bound = matches!(page_of(&engine, st).controls[idx].binding, ir::Binding::Field(_));
+        if kind == Kind::Worksheet && bound
+            || kind == Kind::List && !bound
+            || kind == Kind::Card && self.card_does_not_open(st)
+            || !served(e, kind, &|place| {
+                self.show_mandatory_load_measured(st, object, place, kind, bound)
+            })
         {
             return unsupported(NOT_EVALUATED);
         }
@@ -135,63 +182,91 @@ impl Session {
         }
     }
 
-    /// Whether page `st` is of a type the probe evaluates an expression on: a Card, List, ListPart or Worksheet, and
-    /// for an expression a page extension declares (`extension`) a Card. A request page and every other page type keep
-    /// the refusal.
-    fn show_mandatory_page_measured(&self, st: &St, extension: bool) -> bool {
+    /// The kind of page `st` when the probe evaluates an expression on it: a Card, List, ListPart or Worksheet, and for
+    /// an expression a page extension declares (`extension`) only a Card. `None` (a request page, every other page type)
+    /// keeps the refusal.
+    fn show_mandatory_kind(&self, st: &St, extension: bool) -> Option<Kind> {
         let object = st.borrow().object as usize;
-        !self.is_request_page(st)
-            && match &self.engine.object_facts[object].page_type {
-                Some(al_ir::PageType::Card) => true,
-                Some(al_ir::PageType::List | al_ir::PageType::Worksheet) => !extension,
-                Some(al_ir::PageType::Other(t)) => !extension && t == "listpart",
-                _ => false,
-            }
+        if self.is_request_page(st) {
+            return None;
+        }
+        let kind = match &self.engine.object_facts[object].page_type {
+            Some(al_ir::PageType::Card) => Kind::Card,
+            Some(al_ir::PageType::List) => Kind::List,
+            Some(al_ir::PageType::Worksheet) => Kind::Worksheet,
+            Some(al_ir::PageType::Other(t)) if t == "listpart" => Kind::List,
+            _ => return None,
+        };
+        (!extension || kind == Kind::Card).then_some(kind)
     }
 
-    /// Whether the expression of control `idx`, a routine of `object`, may read `place`.
+    /// Whether BC does not open Card `st`: a control bound to no field whose ShowMandatory names a field of the record
+    /// ("The identifier 'Qty' could not be found.", corpus-pr2872:"PGC ShowMand Tests" `Card_Operators`). The runner
+    /// opens such a page, so no expression on it is answered.
+    fn card_does_not_open(&self, st: &St) -> bool {
+        let engine = self.engine();
+        let page_object = st.borrow().object as usize;
+        page_of(&engine, st).controls.iter().any(|c| {
+            if matches!(c.binding, ir::Binding::Field(_)) {
+                return false;
+            }
+            let (object, routine) = match c.prop("showmandatory") {
+                Some(ir::PropVal::Routine(r)) => (c.owner.unwrap_or(page_object), *r),
+                Some(ir::PropVal::Ext(e, r)) => (*e, *r),
+                _ => return false,
+            };
+            let mut reads = false;
+            al_ir::types::for_each_expr_post(
+                engine.program.objects[object].routines[routine].body.stmts(),
+                &mut |e| {
+                    reads |= matches!(e, ir::Expr::Load(ir::Place::Field(..)));
+                },
+            );
+            reads
+        })
+    }
+
+    /// Whether an expression on a `kind` page, a routine of `object` on a control `bound` to a field or not, may read
+    /// `place`.
     ///
-    /// A page variable: a Boolean, and on a Worksheet also an Integer or a Text[30]. A field of the page's record that
-    /// some control of the page shows, not from a page extension: on a Worksheet (with xRec too) from a control bound to
-    /// no field; on a Card, List or ListPart from a control bound to a table field, since with another control BC does
-    /// not open a Card ("The identifier 'Qty' could not be found.", Card_Operators). The field is a Boolean, on a Card
-    /// also an Integer, on a Worksheet also an Integer, a Text[30] or a count FlowField.
-    fn show_mandatory_load_measured(&self, st: &St, idx: usize, object: usize, place: &ir::Place) -> bool {
+    /// A page variable: a Boolean, and on a Worksheet also an Integer or a Text without a length. A field of Rec that
+    /// some control of the page shows, not from a page extension. On a Card, List or ListPart from a control bound to a
+    /// table field: a Boolean, on a Card also an Integer. On a Worksheet: a Boolean, an Integer, a Text[30] or an
+    /// unfiltered count FlowField. xRec is not served: no cell has it differ from Rec.
+    fn show_mandatory_load_measured(&self, st: &St, object: usize, place: &ir::Place, kind: Kind, bound: bool) -> bool {
         let engine = self.engine();
         let page = page_of(&engine, st);
         let page_object = st.borrow().object as usize;
-        let worksheet = engine.object_facts[page_object].page_type == Some(al_ir::PageType::Worksheet);
+        let worksheet = kind == Kind::Worksheet;
         let o = &engine.program.objects[object];
         let (record, field) = match place {
             ir::Place::Global(g) => {
                 return o.globals.get(*g).is_some_and(|s| {
-                    s.ty == RtType::Boolean || worksheet && matches!(s.ty, RtType::Integer | RtType::Text(Some(30)))
+                    s.ty == RtType::Boolean || worksheet && matches!(s.ty, RtType::Integer | RtType::Text(None))
                 });
             }
             ir::Place::Field(record, field) => (record, *field),
             _ => return false,
         };
-        let of_page = matches!(**record, ir::Place::Global(g)
-            if Some(g) == o.rec_slot || worksheet && Some(g) == o.xrec_slot);
-        let bound = matches!(page.controls[idx].binding, ir::Binding::Field(_));
+        let of_page = matches!(**record, ir::Place::Global(g) if Some(g) == o.rec_slot);
         let shown = page
             .controls
             .iter()
             .any(|c| matches!(c.binding, ir::Binding::Field(p) if p == field));
-        if object != page_object || !of_page || !shown || bound == worksheet {
+        if object != page_object || !of_page || !shown || !worksheet && !bound {
             return false;
         }
-        let card = self.is_card(st);
         self.page_source_table(st)
             .and_then(|t| engine.program.objects[t].table.as_ref())
             .and_then(|t| t.fields.get(field))
             .is_some_and(|f| {
-                let integer = f.ty == RtType::Integer && (card || worksheet);
+                let integer = f.ty == RtType::Integer && kind != Kind::List;
                 let plain = f.ty == RtType::Boolean || integer || worksheet && f.ty == RtType::Text(Some(30));
                 let counted = worksheet
                     && f.ty == RtType::Integer
                     && f.properties.iter().any(|(n, v)| {
-                        n.eq_ignore_ascii_case("calcformula") && v.to_ascii_lowercase().starts_with("count(")
+                        let v = v.to_ascii_lowercase();
+                        n.eq_ignore_ascii_case("calcformula") && v.starts_with("count(") && !v.contains("where")
                     });
                 plain && f.properties.is_empty() || counted
             })
