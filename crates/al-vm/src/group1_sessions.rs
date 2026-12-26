@@ -9,8 +9,8 @@
 //! and in the test session (corpus:"LT G1S Install Session Tests"/G1S_TestSession, corpus:"LT G1S Install Session Tests"/G1S_PerCompany_AllSessions);
 //! an OnAfterLogin subscriber sets it again in each session (corpus:"LT G1S Install Session Tests"/G1S_LoginFilter_ClearedInInstallCode).
 //! The same holds for both install triggers, a helper, a subscriber, a table trigger, a FieldRef and a setter that stops
-//! (assumption `group-one-filter-forms-other-variable`, whose probe text says which of these the joined corpus pull request
-//! of branch joined-batch-3-1223 holds; [`Session::end_group1_install_session`]).
+//! (assumption `group-one-filter-forms-other-variable`; corpus-pr2655:"REC FG1 IN Test PC" and its siblings, TT, FR
+//! and TRY for the last three; [`Session::end_group1_install_session`]).
 //! The set outlives the test codeunit: with `--strict-order` the next one's session takes it over (`single_track.rs`
 //! `MovedSingles`); in the default order mode each codeunit starts without it (ADR-070).
 //!
