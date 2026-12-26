@@ -11,9 +11,11 @@ use serde::{Deserialize, Serialize};
 mod body;
 mod facts;
 mod head;
+mod keys;
 mod objects;
 mod objkind;
 mod positions;
+mod relation;
 pub mod report_layouts;
 pub mod sym;
 pub mod types;
@@ -21,9 +23,11 @@ pub mod walk;
 pub use body::{Body, BodyFixup};
 pub use facts::{FieldClass, FieldFacts, ObjectFacts, PageType, TableType};
 pub use head::{EventRoutine, ObjectHead, ObjectInfo, is_event_attribute};
+pub use keys::listed_names;
 pub use objects::{ObjectSource, Objects};
 pub use objkind::{ObjKind, UnknownKind};
 pub use positions::{PositionSource, Positions};
+pub use relation::{MetaRelationArm, RelationArm, RelationCond, RelationSetBy, RelationWhere};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct Program {
@@ -1504,6 +1508,9 @@ pub struct Page {
     /// extensions). The page lists none of them as a control: the test client has no member for them.
     #[serde(default)]
     pub dropped_parts: usize,
+    /// How many of `dropped_parts` are `usercontrol`s.
+    #[serde(default)]
+    pub user_controls: usize,
 }
 
 /// An `area(Name)` of a page's `actions` section.
@@ -1881,11 +1888,6 @@ impl Control {
     }
 }
 
-/// Whether the Key virtual table rows of a table with this `TableType` value were measured for Removed and disabled
-/// keys: none written, Normal and Temporary.
-pub fn key_rows_measured(table_type: Option<&str>) -> bool {
-    table_type.is_none_or(|v| ["Normal", "Temporary"].iter().any(|t| v.trim().eq_ignore_ascii_case(t)))
-}
 /// The message and code of an index outside an array, as BC words them.
 pub const INDEX_OUTSIDE_ARRAY: (&str, &str) = ("Index was outside the bounds of the array.", "AL:IndexOutOfRange");
 
@@ -1940,16 +1942,6 @@ pub struct Table {
 /// (corpus:"LT Y35 UN Field Rows"/C305_UserNameFieldRows_OwnTable).
 pub fn user_name_field_no(id: u32) -> Option<u32> {
     (2_000_001_005..=2_000_001_008).contains(&id).then(|| id - 1_000)
-}
-
-/// What set a field's `TableRelation`: its declaration (also when nothing did), or the `modify(..)` block of one table
-/// extension, or those of two or more.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
-pub enum RelationSetBy {
-    #[default]
-    Declaration,
-    OneModify,
-    SeveralModifies,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -2011,8 +2003,16 @@ pub struct Field {
     /// when a value is validated. Nothing but validation reads them.
     #[serde(default)]
     pub relation_runtime: Vec<RelationArm>,
+    /// The arms of a relation that `modify(..)` blocks mix from arms with and without conditions (`relation_arms` and
+    /// `relation_runtime` empty). Only a Validate that AL code calls reads them.
+    #[serde(default)]
+    pub relation_mixed: Vec<RelationArm>,
+    /// The arms of every text in `relation_texts` that can be read alone, for a relation that no reader applies as a whole
+    /// (`relation_arms` and `relation_runtime` empty). Only a rename reads them, to tell which rows it cannot leave alone.
+    #[serde(default)]
+    pub relation_by_text: Vec<RelationArm>,
     /// The `TableRelation` texts of a field a tableextension's `modify(..)` extended: the base's first, then each
-    /// extension's. Empty when the field has at most one. Only the Field platform table reads them.
+    /// extension's. Empty when the field has at most one. The Field platform table and a rename read them.
     #[serde(default)]
     pub relation_texts: Vec<String>,
     /// What set the field's `TableRelation`. Only the Field platform table reads it.
@@ -2051,73 +2051,6 @@ impl Field {
             .flat_map(|arm| &arm.conditions)
             .find_map(|c| c.assumes)
     }
-}
-
-/// One arm of a `TableRelation`: `if (Kind = const(A)) Table.Field where(...)`.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct RelationArm {
-    /// The arm applies when every condition holds (none: always, as the else arm does).
-    pub conditions: Vec<RelationCond>,
-    /// Object index of the related table; `None` when the workspace does not declare it.
-    pub table: Option<usize>,
-    /// The related table as written.
-    pub table_name: String,
-    /// Position of the related field in the related table; `None`: the first primary key field.
-    pub field: Option<usize>,
-    /// Which related rows are valid; `None` when a where() clause is there but not understood.
-    pub wheres: Option<Vec<RelationWhere>>,
-    /// The unprobed assumptions the arm rests on; the VM marks them when a value is validated against it.
-    #[serde(default)]
-    pub assumes: Vec<al_builtins::assumptions::Assumption>,
-}
-
-/// An arm of a relation as the Table Relations Metadata table lists it (see [`Field::relation_meta`]).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct MetaRelationArm {
-    /// Positions of the own fields the arm's conditions name.
-    pub conditions: Vec<usize>,
-    /// Parallel to `conditions`: the condition is `Field = filter(...)`, not `const(...)`.
-    #[serde(default)]
-    pub filters: Vec<bool>,
-    /// Parallel to `conditions`: the Condition Value text the table lists, when it is known: the
-    /// ordinal of a `const` option member, the ordinals of a `filter(A | B)` joined by `|`.
-    #[serde(default)]
-    pub values: Vec<Option<String>>,
-    /// Parallel to `conditions`: for `const(" ")` on an Option with a blank member, that member's position. Lowering leaves a blank
-    /// member that is not the first one without a relation arm (al-sema `blank_const_member`).
-    #[serde(default)]
-    pub blank_member: Vec<Option<usize>>,
-    /// Object index of the related table.
-    pub table: usize,
-    /// Position of the related field; `None`: the first primary key field.
-    pub field: Option<usize>,
-}
-
-/// `Field = const(x)` on the referencing table: `field` is a position in its own field list.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct RelationCond {
-    pub field: usize,
-    /// The constant of `Field = const(x)`; for a `filter` condition the filter text as written.
-    pub value: Const,
-    /// `Field = filter(text)`: the arm applies when the field's value passes the filter `value` holds.
-    #[serde(default)]
-    pub filter: bool,
-    /// The unprobed assumption `value` rests on; the VM marks it each time it evaluates the condition.
-    #[serde(default)]
-    pub assumes: Option<al_builtins::assumptions::Assumption>,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub enum RelationWhere {
-    /// `related = const(text)` / `filter(text)` (`filter`): `text` is a filter on the related field.
-    Value {
-        related: usize,
-        text: String,
-        #[serde(default)]
-        filter: bool,
-    },
-    /// `related = field(own)`: the related field equals the referencing row's field.
-    Field { related: usize, own: usize },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

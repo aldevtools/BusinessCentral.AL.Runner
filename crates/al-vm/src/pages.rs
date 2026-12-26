@@ -228,10 +228,12 @@ mod closed_on_no_row;
 mod document_handler_error;
 mod filter;
 mod filter_enum;
+mod filter_enum_text;
 mod filter_eq_text;
 mod filter_link_numbers;
 mod filter_option_ne;
 mod filter_reading;
+mod find_field;
 mod first_last_stays;
 mod first_stay_cells;
 mod hand_on_cells;
@@ -267,7 +269,6 @@ pub(crate) use relation_lookup_close_only::LookupCall;
 mod relation_text_entry;
 mod row_var_outside_call;
 mod split_key_view;
-mod split_part_second_control_xrec;
 mod text_control_value;
 use text_control_value::TextConv;
 pub(crate) mod request;
@@ -286,6 +287,8 @@ mod caption_expr_list;
 mod caption_relation;
 mod caption_runs;
 mod card_insert_xrec;
+mod part_held_row;
+mod part_insert_xrec;
 pub(crate) use caption_runs::{CaptionDialogs, CaptionWriteGuard};
 mod caption_translation;
 mod clear_test_page;
@@ -361,6 +364,7 @@ mod lookup_next;
 mod lookup_refresh;
 mod lookup_start;
 mod lookup_trigger;
+mod marked_only_action;
 mod marked_refill_goto;
 mod modal_answer;
 mod modify_denied;
@@ -479,7 +483,11 @@ impl Session {
                     page_of(&engine, &p).controls[control].kind == ir::ControlKind::Part
                 };
                 if is_part {
-                    return self.part_page(&p, control, runtime).map(|part| page_value(&part));
+                    let part = self.part_page(&p, control, runtime)?;
+                    if runtime {
+                        part.borrow_mut().part_reached_by_code = true;
+                    }
+                    return Ok(page_value(&part));
                 }
                 Ok(test_control(p, ControlTarget::Control(control)))
             }
@@ -611,6 +619,9 @@ impl Session {
     /// declare one trigger and extension triggers that answer a Boolean. The answer returned
     /// is the page's own.
     fn page_trigger(&mut self, st: &St, name: &str, args: Vec<Value>) -> Result<Option<Value>, Signal> {
+        if name == "onaftergetrecord" {
+            self.note_row_read(st)?;
+        }
         self.data_caption_before_trigger(st, name)?;
         self.ws_caption_before_trigger(st, name)?;
         let part_marks = match name {

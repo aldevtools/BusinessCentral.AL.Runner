@@ -3,7 +3,9 @@
 //! The state of a page is not here (ADR-072: al-vm `pages/state/mod.rs`). Entry points: `Value`,
 //! `RtType`, `RecordState`, `Instance`, `DotNetObject`.
 
-pub use crate::page_handle::{ControlHandle, PageHandle};
+pub use crate::buffer_assumption::BufferAssumption;
+pub use crate::collections::ListVec;
+use crate::page_handle::{ControlHandle, PageHandle};
 use rust_decimal::Decimal;
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -70,47 +72,6 @@ pub enum RtType {
     DotNet(u32),
 }
 
-/// The items of a List: a `Vec<Value>` that counts the times it was borrowed mutably, so that a `foreach` over it notices
-/// a change (corpus:"LT ClT Ref Semantics"/Foreach_ListAddWhileIterating, ...).
-#[derive(Debug, Clone, Default)]
-pub struct ListVec {
-    items: Vec<Value>,
-    pub version: u64,
-    /// The list `Enum.Ordinals()` and `Enum.Names()` answer: every change raises NotSupportedOperation
-    /// (corpus:"LT CS Collections"/EnumOrdinals_Mutations, EnumNames_Mutations).
-    pub read_only: bool,
-}
-
-impl From<Vec<Value>> for ListVec {
-    fn from(items: Vec<Value>) -> Self {
-        ListVec {
-            items,
-            version: 0,
-            read_only: false,
-        }
-    }
-}
-
-impl FromIterator<Value> for ListVec {
-    fn from_iter<I: IntoIterator<Item = Value>>(iter: I) -> Self {
-        ListVec::from(iter.into_iter().collect::<Vec<_>>())
-    }
-}
-
-impl std::ops::Deref for ListVec {
-    type Target = Vec<Value>;
-    fn deref(&self) -> &Vec<Value> {
-        &self.items
-    }
-}
-
-impl std::ops::DerefMut for ListVec {
-    fn deref_mut(&mut self) -> &mut Vec<Value> {
-        self.version += 1;
-        &mut self.items
-    }
-}
-
 /// The declaration a TextConstant in a Variant came from (`Value::TextConst`): the readers outside the pinned ones treat
 /// the two apart (`conv::text_constant::read`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -125,8 +86,8 @@ pub enum TextConstFrom {
 /// (`conv::option_field_variant`).
 #[derive(Debug, Clone, PartialEq)]
 pub enum OptionSource {
-    /// The field named in the code. `assigned`: by `V := Row.Opt`; otherwise handed to a by-value Variant parameter.
-    Field { assigned: bool },
+    /// The field named in the code.
+    Field(crate::conv::option_field_variant::FieldInto),
     /// `FieldRef.Value`, read while `language` was the language in force.
     FieldRef { language: i32 },
 }
@@ -418,7 +379,7 @@ struct TempToken {
     /// looked up, and the other rows are still searched while holders stay unaccounted for.
     empty_blob_insert_key: RefCell<Option<Vec<Value>>>,
     /// The record state whose Insert noted [`TempToken::empty_blob_insert_key`]; dropped when `RecordRef.SetTable` writes into a
-    /// record of the table (al-vm `temp_blob_share.rs`, `measured_detach`).
+    /// record of the table (al-vm `temp_blob_share.rs`, `measured_open`).
     empty_blob_inserter: RefCell<Option<std::rc::Weak<RefCell<RecordState>>>>,
     /// The table is a Variant's by-value copy whose rows the corpus does not measure (al-vm `variant_copy.rs`, al-runner issue
     /// 8070): every read of its rows and every write refuses (al-vm `Session::store_for`). Set once, never cleared: it ends with
@@ -830,8 +791,9 @@ pub struct RecordState {
     /// `records/write_call_xrec.rs` hands a table procedure's or an OnValidate's xRec) or `same-app-table-ext-order-by-id`
     /// (an extension trigger's xRec outside the placements main served, al-vm `records/insert_delete_xrec.rs`
     /// `run_insert_delete_ext_trigger`). A read of its buffer marks it (a field read, `Format`, a record method on it, a copy
-    /// from it; al-vm `records/write_call_xrec.rs` `note_buffer_read`). Clones of the state keep it; an assignment into the record ends it.
-    pub buffer_assumption: Option<crate::assumptions::Assumption>,
+    /// from it; al-vm `records/write_call_xrec.rs` `note_buffer_read`); a read of one field only when the mark names it. Clones
+    /// of the state keep it; an assignment into the record ends it.
+    pub buffer_assumption: Option<BufferAssumption>,
     /// A failed guarded Insert nulled the SystemId on assumption `failed-insert-system-id-temp-and-with-id` (al-vm
     /// `records/op_inner.rs` `null_system_id_after_failed_insert`): a read of the SystemId marks it. Clones of the state, `:=`
     /// and `Copy` keep it; a fetch, `Init` and `Clear` end it, and a SystemId written into the variable is no longer the null id it
@@ -1696,6 +1658,17 @@ impl FieldSet {
             v.retain(|&p| p != pos);
         }
     }
+
+    pub fn add_all(&mut self, other: FieldSet) {
+        match other {
+            FieldSet::All => *self = FieldSet::All,
+            FieldSet::Of(v) => v.into_iter().for_each(|p| self.add(p)),
+        }
+    }
+
+    pub fn is_empty(&self) -> bool {
+        matches!(self, FieldSet::Of(v) if v.is_empty())
+    }
 }
 
 /// What a record's buffer holds after a fetch (partial records, `Record.AreFieldsLoaded`).
@@ -1903,6 +1876,8 @@ pub struct HeaderBag {
     /// A step ran on this collection that no test measures `HttpHeaders.Contains('')` after (`http::headers::Step`).
     /// Nothing clears it: a collection keeps it while it lives, and a copy of its content takes it along.
     pub contains_empty_unmeasured: bool,
+    /// No GetHeaders or Headers call filled the variable that holds it (`http::headers::with_bag`).
+    pub unfilled: bool,
 }
 
 impl Header {
@@ -2171,9 +2146,9 @@ pub struct ErrorInfoState {
 pub struct CollectedInternal {
     pub message: String,
     pub main_message: String,
-    /// The DetailedMessage, DataClassification and Verbosity it was collected with, where a pinned test covers the collection;
-    /// `None`: what follows runs through assumption `errorinfo-internal-text`.
-    pub pinned: Option<Box<(String, i32, i32)>>,
+    /// Whether a pinned test covers the collection, and no property but Collectible was written since; else what follows runs
+    /// through assumption `errorinfo-internal-text`.
+    pub pinned: bool,
 }
 
 /// How an `ErrorInfo` was built: `Create()` and nothing set after it, `Create('literal')` with one string literal and

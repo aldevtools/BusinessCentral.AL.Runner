@@ -9,6 +9,11 @@
 //! A provider reads the compiled program, never the OS (ADR-006). Every observable rule carries
 //! the corpus line that pins it; a column or a shape nothing pins is refused, not guessed.
 //!
+//! A build's declaration of a platform table may lack a column a provider knows (al-runner issue 11924). The rule for every
+//! provider: the column is left out only where AL cannot see the difference (`set!`, `column`, `cell`). Everything else
+//! refuses with the table and the field number (`pos`, or an unknown value or a poisoned row that says the same). A
+//! function whose `None` means "no row" does not use `None` for "column missing": it returns a `Result`.
+//!
 //! Entry points: `Ident`, `Providers`, `pos`, `blank`.
 
 mod application_row;
@@ -29,6 +34,7 @@ mod feature_key_texts;
 mod field_key_lookup;
 mod field_relation;
 pub(crate) mod relation_field_no_readers;
+pub(crate) mod value_read;
 pub(crate) use field_key_lookup::{unmeasured_find, unmeasured_key_read};
 mod fields;
 pub(crate) use fields::user_name_system_field;
@@ -381,14 +387,22 @@ impl Providers {
     /// (`metadata::subscription_row`): it reads 0 while none is bound.
     fn with_event_stats(&self, t: &TableDef, row: Option<Row>) -> Option<Row> {
         let mut row = row?;
-        let unbound_only = row[pos(t, 13)].unknown().is_some();
+        let unbound_only = cell(t, &row, 13).is_some_and(|v| v.unknown().is_some());
         if self.events.calls.borrow().is_empty() && self.events.active.borrow().is_empty() {
             if unbound_only {
-                row[pos(t, 13)] = Value::Integer(0);
+                set!(row, t, 13, Value::Integer(0));
             }
             return Some(row);
         }
-        let (Value::Integer(cu), Value::Text(f)) = (&row[pos(t, 1)], &row[pos(t, 2)]) else {
+        // Without the columns that name the subscriber, what ran cannot be found: the stored 0 is not its number.
+        if let Err(missing) = pos(t, 1).and(pos(t, 2)) {
+            let why: Arc<str> = String::from(missing).into();
+            for id in [8, 13] {
+                set!(row, t, id, Value::Unknown(why.clone()));
+            }
+            return Some(row);
+        }
+        let (Some(Value::Integer(cu)), Some(Value::Text(f))) = (cell(t, &row, 1), cell(t, &row, 2)) else {
             return Some(row);
         };
         let key = (*cu as u32, f.to_ascii_lowercase());
@@ -414,12 +428,17 @@ impl Providers {
                 })
         });
         if let Some((oi, ri)) = found {
-            if row[pos(t, 8)].unknown().is_none() {
-                row[pos(t, 8)] = Value::BigInteger(self.events.calls.borrow().get(&(oi, ri)).copied().unwrap_or(0));
+            if cell(t, &row, 8).is_some_and(|v| v.unknown().is_none()) {
+                set!(
+                    row,
+                    t,
+                    8,
+                    Value::BigInteger(self.events.calls.borrow().get(&(oi, ri)).copied().unwrap_or(0))
+                );
             }
             let bound = self.events.active.borrow().get(&oi).copied().unwrap_or(0);
             if !unbound_only || bound == 0 {
-                row[pos(t, 13)] = Value::Integer(bound as i32);
+                set!(row, t, 13, Value::Integer(bound as i32));
             }
         }
         Some(row)
@@ -516,7 +535,7 @@ impl Providers {
             .map(|id| {
                 let o = &objects[&id];
                 let mut row = blank(t);
-                row[pos(t, 1)] = Value::Guid(id);
+                set!(row, t, 1, Value::Guid(id));
                 let (description, mime, file_name) = match tenant_media_row::columns(o) {
                     Ok(c) => c,
                     Err(why) => return mat::Entry::poisoned(row, why),
@@ -542,7 +561,7 @@ impl Providers {
                     };
                     return mat::Entry::poisoned(row, why.into_reason());
                 }
-                row[pos(t, 2)] = Value::Text(description.into());
+                set!(row, t, 2, Value::Text(description.into()));
                 let blob = al_builtins::stream::new_blob();
                 al_builtins::stream::write_bytes(&blob, &o.bytes);
                 if let Some(mark) = placeholder {
@@ -556,10 +575,10 @@ impl Providers {
                     blob.borrow_mut()
                         .put_mark(al_builtins::stream::MEDIA_PNG_STORED_REENCODED.into());
                 }
-                row[pos(t, 3)] = Value::Blob(blob);
-                row[pos(t, 4)] = Value::Text(mime.into());
-                row[pos(t, 5)] = Value::Integer(o.height);
-                row[pos(t, 6)] = Value::Integer(o.width);
+                set!(row, t, 3, Value::Blob(blob));
+                set!(row, t, 4, Value::Text(mime.into()));
+                set!(row, t, 5, Value::Integer(o.height));
+                set!(row, t, 6, Value::Integer(o.width));
                 if let (Some(file), Some(p)) = (
                     &o.file_column,
                     t.fields.iter().position(|f| f.name.eq_ignore_ascii_case("File Name")),
@@ -663,7 +682,7 @@ impl Providers {
         }
         let mut entries = reports::layout_list_rows(self, t);
         if let Some((rows, over)) = &overrides {
-            reports::apply_layout_overrides(t, over, rows, &cx.company, &mut entries);
+            reports::apply_layout_overrides(t, over, rows, &cx.company, &mut entries)?;
         }
         if let Some((rows, tenant)) = &stored {
             entries.extend(reports::user_layout_rows(self, t, tenant, rows));
@@ -746,7 +765,7 @@ impl Providers {
     /// installed (`installed_rows.rs`).
     fn listed(&self, t: &TableDef, kind: Virtual) -> Result<Listed, StoreError> {
         let all = self.listed_all(t, kind)?;
-        Ok(self.of_installed_apps(t, kind, all))
+        self.of_installed_apps(t, kind, all)
     }
 
     /// The rows of a table that is listed in full, as the test session sees them.
@@ -948,13 +967,59 @@ pub(crate) fn mark_unpinned(t: &TableDef, rows: &mut [mat::Entry]) {
     }
 }
 
-/// Position in `t.fields` of the field with id `id`.
-pub(crate) fn pos(t: &TableDef, id: u32) -> usize {
-    t.fields
-        .iter()
-        .position(|f| f.id == id)
-        .unwrap_or_else(|| panic!("table '{}' has no field {id}: the platform declaration changed", t.name))
+/// Position in `t.fields` of the field with id `id`; `None` when the build's declaration has no such column. A provider
+/// fills only the columns the table declares (`set!`): AL code cannot read a column that is not declared.
+pub(crate) fn column(t: &TableDef, id: u32) -> Option<usize> {
+    t.fields.iter().position(|f| f.id == id)
 }
+
+/// [`column`] for every id of `ids` the table declares.
+pub(crate) fn columns(t: &TableDef, ids: &[u32]) -> Vec<usize> {
+    ids.iter().filter_map(|id| column(t, *id)).collect()
+}
+
+/// [`column`] for a column the provider cannot work without. A declaration without it is refused.
+pub(crate) fn pos(t: &TableDef, id: u32) -> Result<usize, MissingColumn> {
+    column(t, id).ok_or_else(|| MissingColumn(t.name.to_string(), id))
+}
+
+/// The refusal of [`pos`], in each error type of the readers.
+pub(crate) struct MissingColumn(String, u32);
+
+impl From<MissingColumn> for String {
+    fn from(m: MissingColumn) -> String {
+        let MissingColumn(table, id) = m;
+        format!("platform table '{table}' of this build declares no field {id}, which AL Runner needs")
+    }
+}
+
+impl From<MissingColumn> for al_builtins::native::Signal {
+    fn from(m: MissingColumn) -> al_builtins::native::Signal {
+        al_builtins::native::Signal::Unsupported(String::from(m).into())
+    }
+}
+
+impl From<MissingColumn> for StoreError {
+    fn from(m: MissingColumn) -> StoreError {
+        StoreError::Refused(m.into())
+    }
+}
+
+/// The value of field `id` in `row`, when the table declares it.
+pub(crate) fn cell<'r>(t: &TableDef, row: &'r [Value], id: u32) -> Option<&'r Value> {
+    column(t, id).map(|at| &row[at])
+}
+
+/// `row[column] = value` when the table declares field `id`; else nothing, and `value` is not evaluated.
+macro_rules! set {
+    ($row:expr, $t:expr, $id:expr, $value:expr) => {
+        if let Some(at) = $crate::platform::column($t, $id) {
+            let value = $value;
+            $row[at] = value;
+        }
+    };
+}
+pub(crate) use set;
 
 /// A row of default values; the providers set the columns they know.
 pub(crate) fn blank(t: &TableDef) -> Row {
@@ -972,7 +1037,7 @@ pub(crate) fn unknown(t: &TableDef, id: u32, whose: &str) -> Value {
 pub(crate) fn unknown_unmeasured(t: &TableDef, row: &mut [Value], pinned: &[u32], whose: &str) {
     for f in &t.fields {
         if f.stored && f.id < al_builtins::platform::SYSTEM_OBJECT_BASE && !pinned.contains(&f.id) {
-            row[pos(t, f.id)] = unknown(t, f.id, whose);
+            set!(row, t, f.id, unknown(t, f.id, whose));
         }
     }
 }
@@ -981,7 +1046,7 @@ pub(crate) fn unknown_unmeasured(t: &TableDef, row: &mut [Value], pinned: &[u32]
 pub(crate) fn unknown_why(t: &TableDef, id: u32, whose: &str) -> Arc<str> {
     format!(
         "the value of field '{}' of platform table '{}' is not known for {whose}: no corpus test pins it (docs/probes-needed.md)",
-        t.fields[pos(t, id)].name,
+        column(t, id).map_or_else(|| id.to_string(), |at| t.fields[at].name.to_string()),
         t.name
     )
     .into()
@@ -1004,18 +1069,21 @@ impl Blank {
 
     /// An `Option` value of field `id` with ordinal `n`.
     pub(crate) fn option(&self, t: &TableDef, id: u32, n: i32) -> Value {
-        match &self.row[pos(t, id)] {
-            Value::Option(_, m) => Value::Option(n, m.clone()),
-            // A column the row starts unknown in: its members come from the type.
-            Value::Unknown(_) => option(t, id, n),
-            other => panic!("field {id} of '{}' is not an option: {}", t.name, other.describe()),
+        match column(t, id).map(|at| &self.row[at]) {
+            Some(Value::Option(_, m)) => Value::Option(n, m.clone()),
+            // A column the row starts unknown in: its members come from the type. An undeclared one is never stored.
+            None | Some(Value::Unknown(_)) => option(t, id, n),
+            Some(other) => panic!("field {id} of '{}' is not an option: {}", t.name, other.describe()),
         }
     }
 }
 
 /// An `Option` value of field `id` with ordinal `n`.
 pub(crate) fn option(t: &TableDef, id: u32, n: i32) -> Value {
-    match Value::default_for(&t.fields[pos(t, id)].ty) {
+    let Some(at) = column(t, id) else {
+        return Value::Integer(n);
+    };
+    match Value::default_for(&t.fields[at].ty) {
         Value::Option(_, m) => Value::Option(n, m),
         other => panic!("field {id} of '{}' is not an option: {}", t.name, other.describe()),
     }
@@ -1032,14 +1100,6 @@ pub(crate) fn refuse_unpinned(filters: &[al_builtins::filter::FieldFilter]) -> R
 
 pub(crate) fn refused(why: impl Into<String>) -> StoreError {
     StoreError::Refused(why.into())
-}
-
-/// The position of field `id` in table `t`.
-fn pos_of(t: &TableDef, id: u32) -> usize {
-    t.fields
-        .iter()
-        .position(|f| f.id == id)
-        .expect("a column of the platform table")
 }
 
 impl VirtualTables for Providers {
@@ -1178,8 +1238,9 @@ impl VirtualTables for Providers {
                             ascending,
                             after: Some(&at),
                         };
+                        let id_col = pos(t, 1)?;
                         chose |= listed.next(t, &around)?.is_some_and(|other| {
-                            al_builtins::ops::compare(&other[pos_of(t, 1)], &row[pos_of(t, 1)])
+                            al_builtins::ops::compare(&other[id_col], &row[id_col])
                                 .is_ok_and(|o| o == std::cmp::Ordering::Equal)
                         });
                     }
@@ -1275,7 +1336,7 @@ impl Providers {
 /// The one ID a scan of Media keeps: a filter on ID with a single value that is the null ID or the id of an app's logo.
 /// `None` when no filter keeps a single ID.
 fn media_id_filter(t: &TableDef, filters: &[FieldFilter]) -> Option<Value> {
-    let id = pos_of(t, 1);
+    let id = column(t, 1)?;
     filters
         .iter()
         .filter(|f| f.field == id && mat::single_value(&f.expr))

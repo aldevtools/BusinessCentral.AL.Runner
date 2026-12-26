@@ -92,10 +92,19 @@ fn with_state<R>(r: Option<&mut Value>, f: impl FnOnce(&mut ErrorInfoState) -> R
     }
 }
 
+/// After a write to a collected Internal ErrorInfo: no pinned test writes a property of one but Collectible, also not the value it
+/// had, or another one and back. What happens to it from here on is not pinned.
+fn unpin(s: &mut ErrorInfoState) {
+    if let Some(m) = &mut s.collected_internal {
+        m.pinned = false;
+    }
+}
+
 /// A write to the ErrorInfo of a property corpus PR 2462 did not set before `FieldError` (`ErrorInfoBuilt`).
 fn set(r: Option<&mut Value>, f: impl FnOnce(&mut ErrorInfoState)) -> Out {
     with_state(r, |s| {
         f(s);
+        unpin(s);
         s.built = ErrorInfoBuilt::Other;
     })
     .map(|()| Value::Null)
@@ -105,6 +114,7 @@ fn set(r: Option<&mut Value>, f: impl FnOnce(&mut ErrorInfoState)) -> Out {
 fn set_measured(r: Option<&mut Value>, f: impl FnOnce(&mut ErrorInfoState)) -> Out {
     with_state(r, |s| {
         f(s);
+        unpin(s);
         if s.built != ErrorInfoBuilt::Other {
             s.built = ErrorInfoBuilt::Measured;
         }
@@ -258,7 +268,7 @@ fn message_text(c: &mut dyn Ctx, mut r: Option<&mut Value>, a: &mut [Value]) -> 
     if a.is_empty() {
         let unpinned = with_state(r.as_deref_mut(), |s| {
             let collected = s.collected_internal.as_ref().filter(|m| m.message == s.message);
-            collected.is_some_and(|m| m.pinned.is_none())
+            collected.is_some_and(|m| !m.pinned)
         })?;
         assume_if(unpinned);
     }
@@ -307,7 +317,12 @@ fn collectible(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
         return unsupported(format!("Collectible with {}", a.first().describe()));
     };
     let b = *b;
-    set(r, |s| s.collectible = b)
+    // Not `set`: the pinned tests set it on a collected one (corpus:"LT EIS Internal Scopes"/Collected_RaisedAgain_NotCollectible_Text).
+    with_state(r, |s| {
+        s.collectible = b;
+        s.built = ErrorInfoBuilt::Other;
+    })
+    .map(|()| Value::Null)
 }
 
 /// Both members round-trip (corpus:"Test ErrorInfo ErrorType"); the default is Client
@@ -317,15 +332,7 @@ fn error_type(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
         return with_state(r, |s| option("ErrorType", s.error_type.unwrap_or(0)));
     }
     let o = option_arg(a, 0)?;
-    set_measured(r, |s| {
-        s.error_type = Some(o);
-        // No pinned test sets a collected one to another ErrorType: whatever happens to it from here on is not pinned.
-        if o != 1
-            && let Some(m) = &mut s.collected_internal
-        {
-            m.pinned = None;
-        }
-    })
+    set_measured(r, |s| s.error_type = Some(o))
 }
 
 /// `Err.RecordId := Rid` reads back and leaves the TableId as it was (corpus:"Probe Property Assign Forms"/ErrorInfo_RecordId_AssignAndDefault).
@@ -426,7 +433,7 @@ pub fn raise(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Out {
 /// `errorinfo-internal-text`.
 fn raise_internal(c: &mut dyn Ctx, info: &Value, collectible: bool) -> Out {
     let (measured, scopes) = (internal_measured(info), c.error_scopes_open_and_held());
-    let (pinned, after) = (pinned_state(info), after_measured(info, scopes));
+    let (pinned, after) = (pinned_state(info), after_measured(c, info));
     let id = crate::pagefmt::guid_text(&c.new_guid());
     if collectible {
         let copy = copy_of(info).expect("an ErrorInfo");
@@ -499,11 +506,7 @@ pub fn testfield_collect_internal(c: &mut dyn Ctx, info: &Value, copy: &Value, r
         }
         None => s.collected_internal = None,
     });
-    assume_if(if measured {
-        !pinned
-    } else {
-        after_measured(info, scopes)
-    });
+    assume_if(if measured { !pinned } else { after_measured(c, info) });
     measured
 }
 
@@ -520,33 +523,32 @@ fn collect_measured(s: &mut ErrorInfoState, id: &str, main_message: String, pinn
     s.collected_internal = Some(CollectedInternal {
         message: s.message.clone(),
         main_message,
-        pinned: pinned.then(|| pinned_values(s)),
+        pinned,
     });
 }
 
-/// The properties a pinned shape may have beside its Message.
-fn pinned_values(s: &ErrorInfoState) -> Box<(String, i32, i32)> {
-    Box::new((s.detailed_message.clone(), s.data_classification, s.verbosity))
-}
-
 /// Whether pinned tests cover the shape and history of an Internal `ErrorInfo` that `internal_measured` answers. Never collected: every
-/// measured shape but a DetailedMessage without a Message. Collected: where a pinned test covers that collection and neither the
-/// ErrorType nor another property was set to another value since (corpus:"LT EIS Internal Scopes"/Collected_RaisedAgain_NotCollectible_Text,
+/// measured shape but a DetailedMessage without a Message. Collected: where a pinned test covers that collection and no
+/// property but Collectible was written since (`unpin`; corpus:"LT EIS Internal Scopes"/Collected_RaisedAgain_NotCollectible_Text,
 /// corpus:"LT EIS Internal Scopes"/Collected_CollectedAgain_Message).
 fn pinned_state(v: &Value) -> bool {
     internal_measured(v)
         && state_of(v, |s| match &s.collected_internal {
-            Some(m) => m.pinned.as_ref() == Some(&pinned_values(s)),
+            Some(m) => m.pinned,
             None => !s.message.is_empty() || s.detailed_message.is_empty(),
         })
         .unwrap_or(false)
 }
 
-/// Whether a step that is not measured follows a measured collection: of the same ErrorInfo, changed since, or of an Internal one the
-/// scope still holds. It gives the braced id, but not as a clean pass: that collection was measured and this step is not pinned.
-fn after_measured(info: &Value, (_, _, held_internal): (usize, usize, usize)) -> bool {
-    state_of(info, |s| s.collected_internal.is_some()).unwrap_or(false)
-        || (held_internal > 0 && internal_measured(info))
+/// Whether a step that is not measured follows a measured collection: of the same ErrorInfo, changed since, or of one the open scopes
+/// still hold. It gives the braced id, but not as a clean pass: that collection was measured and this step is not pinned.
+fn after_measured(c: &dyn Ctx, info: &Value) -> bool {
+    collected_measured(info) || c.error_scopes_hold_measured_internal()
+}
+
+/// Whether a measured collection of an Internal ErrorInfo gave `v` (`collect_measured`).
+pub fn collected_measured(v: &Value) -> bool {
+    state_of(v, |s| s.collected_internal.is_some()).unwrap_or(false)
 }
 
 /// Whether an `ErrorInfo` is an Internal one whose shape and history the probes measured: every property but Message and
@@ -694,7 +696,7 @@ pub fn internal_scope_end_error(held: &Value, collected: &str) -> crate::native:
         s.collected_internal.clone().filter(|m| m.message == collected)
     })
     .flatten();
-    assume_if(stored.as_ref().is_some_and(|m| m.pinned.is_none()));
+    assume_if(stored.as_ref().is_some_and(|m| !m.pinned));
     let main_message = stored.map(|m| m.main_message);
     let raised = |m: &str| m.replace("\r\n", "\\");
     let measured = main_message.is_some();
