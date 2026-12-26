@@ -87,6 +87,17 @@ report 61514 "RH Own Filter"
     procedure Read() begin L.Add('filter ' + Row.GetFilters()); end;
     var L: Codeunit "RH Log";
 }
+report 61515 "RH Own View"
+{
+    dataset
+    {
+        dataitem(Row; "RH Row") { column(Id; Id) { } trigger OnAfterGetRecord() var L: Codeunit "RH Log"; begin L.Add('row ' + Format(Row.Id)); end; }
+        dataitem(Other; "RH Row") { column(OtherId; Id) { } }
+    }
+    procedure Set(Group: Integer) begin Row.FilterGroup(Group); Row.SetRange(Id, 2); Row.FilterGroup(0); end;
+    procedure Read() begin L.Add('filter ' + Row.GetFilters()); end;
+    var L: Codeunit "RH Log";
+}
 report 61503 "RH Layout"
 {
     dataset { dataitem(Row; "RH Row") { column(Id; Id) { } } }
@@ -560,5 +571,38 @@ fn a_filter_of_the_request_pages_on_init_is_gone_at_the_save_as() {
             !n.ends_with("View"),
             "{n}"
         );
+    }
+}
+
+/// A run starts a data item from the view of `SetTableView` alone: what a procedure of the report set before, in any filter group, is
+/// gone, also with parameters that do not name the item. `SetTableView` leaves the item as it is until then: a procedure reads none of
+/// it before the run and all of it after. Cells of the filter app: `Taken_C_View_SetBefore`, `Taken_G_SetBefore`, `Taken_G_View_SetBefore`,
+/// `Taken_N_View_SetBefore`, `Two_G_Run`, `Execute_C_View_NoPars`, `SaveAs_C_ParsOther`, `SaveAs_C_ParsPlain`, `Save_N_View_Marked`.
+#[test]
+fn a_run_starts_a_data_item_from_the_view_of_set_table_view_alone() {
+    let tests = r#"
+        local procedure Save(var R: Report "RH Own View"; Items: Text) var B: Record "RH Blob" temporary; O: OutStream;
+        begin B.Data.CreateOutStream(O); if Items <> '' then Items := '<?xml version="1.0" standalone="yes"?><ReportParameters name="RH Own View" id="61515"><DataItems>' + Items + '</DataItems></ReportParameters>';
+            R.SaveAs(Items, ReportFormat::Xml, O); end;
+        local procedure View(var R: Report "RH Own View") var Row: Record "RH Row"; begin Row.SetRange(Id, 1); R.SetTableView(Row); end;
+        local procedure Item(Name: Text): Text begin exit('<DataItem name="' + Name + '">VERSION(1) SORTING(Field1)</DataItem>'); end;
+        [ReportHandler] procedure Saves(var R: Report "RH Own View") begin L.Add('handler'); Save(R, ''); end;
+        [Test] [HandlerFunctions('Saves')] procedure TakenViewSet() var R: Report "RH Own View"; begin Seed(); View(R); R.Set(0); R.Read(); R.RunModal(); Check('filter Id: 2;handler;row 1;', L.Take()); end;
+        [Test] [HandlerFunctions('Saves')] procedure TakenGroup() var R: Report "RH Own View"; begin Seed(); R.Set(2); R.RunModal(); Check('handler;row 1;row 2;', L.Take()); end;
+        [Test] [HandlerFunctions('Saves')] procedure TakenViewGroup() var R: Report "RH Own View"; begin Seed(); View(R); R.Set(2); R.RunModal(); Check('handler;row 1;', L.Take()); end;
+        [Test] [HandlerFunctions('Saves')] procedure TakenViewRead() var R: Report "RH Own View"; begin Seed(); View(R); R.Read(); R.RunModal(); Check('filter ;handler;row 1;', L.Take()); end;
+        [Test] procedure RunGroup() var R: Report "RH Own View"; begin Seed(); R.Set(2); R.UseRequestPage(false); R.RunModal(); Check('row 1;row 2;', L.Take()); end;
+        [Test] procedure ExecuteViewSet() var R: Report "RH Own View"; begin Seed(); View(R); R.Set(0); R.Execute(''); Check('row 1;', L.Take()); end;
+        [Test] procedure ParametersOther() var R: Report "RH Own View"; begin Seed(); R.Set(0); Save(R, Item('Other')); Check('row 1;row 2;', L.Take()); end;
+        [Test] procedure ParametersNamed() var R: Report "RH Own View"; begin Seed(); R.Set(0); Save(R, Item('Row') + Item('Other')); Check('row 1;row 2;', L.Take()); end;
+        [Test] procedure ViewAlone() var R: Report "RH Own View"; begin Seed(); View(R); Save(R, ''); R.Read(); Check('row 1;filter Id: 1;', L.Take()); end;"#;
+    let got = outcomes(tests);
+    assert_eq!(got.len(), 9);
+    let wrong: Vec<_> = got.iter().filter(|(_, o)| *o != Outcome::Pass).collect();
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    // Without a view the starts with a named item and with a view alone were measured before.
+    for ((n, _), m) in got.iter().zip(marks(tests)) {
+        let pinned = n.ends_with("ParametersNamed") || n.ends_with("ViewAlone");
+        assert_eq!(m.contains(&Assumption::ReportOwnFilterAtStart), !pinned, "{n}");
     }
 }
