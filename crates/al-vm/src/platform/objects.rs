@@ -743,13 +743,21 @@ fn fill(t: &TableDef, r: &mut Row, table: u32, value: impl Fn(u32) -> Option<Val
 
 /// "Name" of object `o`: its name when `o` is of a `measured` kind, else not known, so a read of it is refused. Its length
 /// (Text[100]) differs from Object Name's (Text[30]), so a kind whose names can pass 30 characters needs its own measurement.
+/// No corpus test reads it for an object declared `ObsoleteState = Removed` or `Moved` ([`gives_way`]), or pins that a Removed one
+/// has a row at all.
 fn name_value(o: &ObjectHead, measured: &[al_ir::ObjKind]) -> Value {
-    if measured.contains(&o.kind) {
+    let stub = gives_way(o);
+    if measured.contains(&o.kind) && !stub {
         return Value::Text(o.name.clone().into());
     }
     let why = format!(
-        "the value of field 'Name' of the AllObj tables is not known for rows of type {}: no corpus test pins it",
-        o.kind
+        "the value of field 'Name' of the AllObj tables is not known for rows of type {}{}: no corpus test pins it",
+        o.kind,
+        if stub {
+            " with ObsoleteState = Removed or Moved"
+        } else {
+            ""
+        }
     );
     Value::Unknown(why.into())
 }
@@ -1175,6 +1183,13 @@ mod tests {
             }
             assert!(matches!(all_obj_value(&apps, &o, 4), Some(Value::Text(_))), "{kind}");
         }
+        let removed = ObjectHead {
+            kind: al_ir::ObjKind::Table,
+            name: "X".into(),
+            properties: vec![("ObsoleteState".into(), "Removed".into())],
+            ..Default::default()
+        };
+        assert!(matches!(all_obj_value(&apps, &removed, NAME), Some(Value::Unknown(_))));
     }
 
     /// Two catalogs of one engine share one set of lookups: a page with guarded controls asks for a guard's object

@@ -13,6 +13,7 @@ table 50100 "AN Row"
     keys { key(PK; Id) { } }
 }
 table 50101 "AN Temp Table" { TableType = Temporary; fields { field(1; Id; Integer) { } } keys { key(PK; Id) { } } }
+table 50102 "AN Removed Table" { ObsoleteState = Removed; fields { field(1; Id; Integer) { } } keys { key(PK; Id) { } } }
 page 50100 "AN Page" { Caption = 'AN Page Caption'; SourceTable = "AN Row"; layout { area(Content) { field(Id; Rec.Id) { } } } }
 page 50102 "AN List"
 {
@@ -195,17 +196,6 @@ codeunit 50121 "AN Served"
     end;
 
     [Test]
-    procedure FilterOnNameOfOneType()
-    var
-        O: Record AllObj;
-    begin
-        O.SetRange("Object Type", O."Object Type"::Table);
-        O.SetRange(Name, 'AN Row');
-        O.FindFirst();
-        if (O."Object ID" <> 50100) or (O.Count() <> 1) then Error('%1', O."Object ID");
-    end;
-
-    [Test]
     procedure FilterOnCaptionNameOfOneType()
     var
         O: Record AllObjWithCaption;
@@ -214,6 +204,17 @@ codeunit 50121 "AN Served"
         O.SetFilter(Name, 'AN P*');
         O.FindFirst();
         if (O."Object ID" <> 50100) or (O.Count() <> 1) then Error('%1', O."Object ID");
+    end;
+
+    [Test]
+    procedure FilterOnNameAndIdOfATable()
+    var
+        O: Record AllObj;
+    begin
+        O.SetRange("Object Type", O."Object Type"::Table);
+        O.SetRange("Object ID", 50100);
+        O.SetRange(Name, 'AN Row');
+        if O.Count() <> 1 then Error('%1', O.Count());
     end;
 
     [Test]
@@ -426,6 +427,26 @@ codeunit 50122 "AN Unmeasured"
     begin
         O.Get(O."Object Type"::ReportExtension, 50101);
         if O.Name <> 'AN Report Ext' then Error('%1', O.Name);
+    end;
+
+    [Test]
+    procedure FilterOnNameOfOneType()
+    var
+        O: Record AllObj;
+    begin
+        O.SetRange("Object Type", O."Object Type"::Table);
+        O.SetRange(Name, 'AN Row');
+        O.FindFirst();
+        if (O."Object ID" <> 50100) or (O.Count() <> 1) then Error('%1', O."Object ID");
+    end;
+
+    [Test]
+    procedure RemovedTable()
+    var
+        O: Record AllObj;
+    begin
+        if O.Get(O."Object Type"::Table, 50102) then
+            Error('%1', O.Name);
     end;
 
     [Test]

@@ -11,8 +11,8 @@ AN Served::Caption_Query	PINNED corpus:"LT Y59 Metadata Perm Names"/Y59_OtherCol
 AN Served::TemporaryTable	PINNED corpus:"LT AllObj Install Columns"/AllObjColumns_Session_A	29
 AN Served::DependencyTable	PINNED corpus:"LT AllObj Install Columns"/AllObjColumns_Session_Contact	29
 AN Served::ThroughRecordRef	PINNED corpus:"LT AllObj Install Columns"/AllObjColumns_Session_A	29
-AN Served::FilterOnNameOfOneType	PINNED corpus:"LT AllObj Install Columns"/AllObjColumns_Session_A	29
 AN Served::FilterOnCaptionNameOfOneType	PINNED corpus:"LT Y59 Metadata Perm Names"/Y59_OtherColumns_Values	29
+AN Served::FilterOnNameAndIdOfATable	PINNED corpus:"LT AllObj Install Columns"/AllObjColumns_Session_A	29
 AN Served::LookupFlowFieldOfATable	PINNED corpus:"LT AllObj Install Columns"/AllObjColumns_Session_A	29
 AN Served::CopyIntoATemporaryRecord	PINNED corpus:"LT AllObj Install Columns"/AllObjColumns_Session_A	29
 AN Served::OnAPage	PINNED corpus:"LT Y59 Metadata Perm Names"/Y59_OtherColumns_Values	29
