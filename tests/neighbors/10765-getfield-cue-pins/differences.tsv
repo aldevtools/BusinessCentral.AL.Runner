@@ -17,26 +17,37 @@ LT GFI Other Kinds Tests::ListPart_OtherIdsThroughGetField	ASSUMED getfield-cont
 LT GFI Other Kinds Tests::ListPartOfCard_ReadsThroughGetField	ASSUMED getfield-control-id-other-pages (corpus PR 99999)
 LT GFI Other Kinds Tests::ListPartOfCard_SetValueThroughGetField	ASSUMED getfield-control-id-other-pages (corpus PR 99999)
 LT GFI Other Kinds Tests::ListPartOfCard_ContainersThroughGetField	ASSUMED getfield-control-id-other-pages (corpus PR 99999)
+LT GFI Other Kinds Tests::ListPartOfCard_CueFieldThroughGetField	REFUSED Value of a field control in a cuegroup outside a Card, a CardPart, a ListPart, a List or
 LT GFI Other Kinds Tests::ListPartOfCard_OtherIdsThroughGetField	ASSUMED getfield-control-id-other-pages (corpus PR 99999)
 LT GFI Other Kinds Tests::ListPartOfDocument_ReadsThroughGetField	ASSUMED getfield-control-id-other-pages (corpus PR 99999)
+LT GFI Other Kinds Tests::ListPartOfDocument_SetValueThroughGetField	REFUSED a part edit on a host card over the same table that a page extension extends (the host's
 LT GFI Other Kinds Tests::ListPartOfDocument_ContainersThroughGetField	ASSUMED getfield-control-id-other-pages (corpus PR 99999)
+LT GFI Other Kinds Tests::ListPartOfDocument_CueFieldThroughGetField	REFUSED Value of a field control in a cuegroup outside a Card, a CardPart, a ListPart, a List or
 LT GFI Other Kinds Tests::ListPartOfDocument_OtherIdsThroughGetField	ASSUMED getfield-control-id-other-pages (corpus PR 99999)
 LT GFI Other Kinds Tests::Card_ValueAssignedThroughGetField	ASSUMED getfield-control-id-other-pages (corpus PR 99999)
 LT GFI Other Kinds Tests::Worksheet_ValueAssignedThroughGetField	ASSUMED getfield-control-id-other-pages (corpus PR 99999)
 LT GFI Other Kinds Tests::PartOfCard_ValueAssignedThroughGetField	ASSUMED getfield-control-id-other-pages (corpus PR 99999)
 LT GFI Other Kinds Tests::CueSourcesCard_ValueByNameAndById	ASSUMED cuegroup-value-other-source (corpus PR 99999)
 LT GFI Other Kinds Tests::CueSourcesCard_ExpressionByName	ASSUMED cuegroup-value-other-source (corpus PR 99999)
+LT GFI Other Kinds Tests::CueSourcesCard_ExpressionById	REFUSED control ExprText shows an expression computed when it is read, after TestPage.GetField,
 LT GFI Other Kinds Tests::CueSourcesCardPart_ValueByNameAndById	ASSUMED cuegroup-value-other-source,ran-after-refused-step (corpus PR 99999)
 LT GFI Other Kinds Tests::CueSourcesCardPart_ExpressionByName	ASSUMED cuegroup-value-other-source (corpus PR 99999)
+LT GFI Other Kinds Tests::CueSourcesCardPart_ExpressionById	REFUSED control ExprText shows an expression computed when it is read, after TestPage.GetField,
 LT GFI Other Kinds Tests::CueSourcesList_ValueByNameAndById	ASSUMED cuegroup-value-other-source,ran-after-refused-step (corpus PR 99999)
 LT GFI Other Kinds Tests::CueSourcesList_ExpressionByName	ASSUMED cuegroup-value-other-source (corpus PR 99999)
+LT GFI Other Kinds Tests::CueSourcesList_ExpressionById	REFUSED control ExprText shows an expression computed when it is read, after TestPage.GetField,
 LT GFI Other Kinds Tests::CueSourcesDocument_ValueByNameAndById	ASSUMED cuegroup-value-other-source,ran-after-refused-step (corpus PR 99999)
 LT GFI Other Kinds Tests::CueSourcesDocument_ExpressionByName	ASSUMED cuegroup-value-other-source (corpus PR 99999)
+LT GFI Other Kinds Tests::CueSourcesDocument_ExpressionById	REFUSED control ExprText shows an expression computed when it is read, after TestPage.GetField,
 LT GFI Other Kinds Tests::CueSourcesListPart_ValueByNameAndById	ASSUMED cuegroup-value-other-source,ran-after-refused-step (corpus PR 99999)
 LT GFI Other Kinds Tests::CueSourcesListPart_ExpressionByName	ASSUMED cuegroup-value-other-source (corpus PR 99999)
+LT GFI Other Kinds Tests::CueSourcesListPart_ExpressionById	REFUSED control ExprText shows an expression computed when it is read, after TestPage.GetField,
 LT GFI Other Kinds Tests::CueSourcesCardPartOfCard_ValueByNameAndById	ASSUMED cuegroup-value-other-source,ran-after-refused-step (corpus PR 99999)
 LT GFI Other Kinds Tests::CueSourcesCardPartOfCard_ExpressionByName	ASSUMED cuegroup-value-other-source (corpus PR 99999)
+LT GFI Other Kinds Tests::CueSourcesCardPartOfCard_ExpressionById	REFUSED control ExprText shows an expression computed when it is read, after TestPart.GetField,
+LT GFI Other Kinds Tests::CueSourcesWorksheet_ExpressionById	REFUSED control ExprText shows an expression computed when it is read, after TestPage.GetField,
 LT GFI Other Kinds Tests::CueSourcesWorksheet_IntegersByName	ASSUMED cuegroup-value-other-source (corpus PR 99999)
+LT GFI Other Kinds Tests::CueSourcesListPartOfCard_ExpressionById	REFUSED control ExprText shows an expression computed when it is read, after TestPart.GetField,
 LT GFI Other Kinds Tests::CueSourcesListPartOfCard_IntegersByName	ASSUMED cuegroup-value-other-source (corpus PR 99999)
 LT GFI Other Kinds Tests::CueInteger_OnListPlus	ASSUMED cuegroup-value-other-source (corpus PR 99999)
 LT GFI Other Kinds Tests::CueInteger_OnNavigatePage	ASSUMED cuegroup-value-other-source (corpus PR 99999)
