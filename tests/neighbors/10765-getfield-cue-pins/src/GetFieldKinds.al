@@ -433,7 +433,7 @@ page 97795 "LT GFI Kind Host"
     }
 }
 
-pageextension 97786 "LT GFI Kind List Ext" extends "LT GFI Kind List"
+pageextension 97804 "LT GFI Kind List Ext" extends "LT GFI Kind List"
 {
     layout
     {
@@ -444,7 +444,7 @@ pageextension 97786 "LT GFI Kind List Ext" extends "LT GFI Kind List"
     }
 }
 
-pageextension 97787 "LT GFI Kind Doc Ext" extends "LT GFI Kind Doc"
+pageextension 97805 "LT GFI Kind Doc Ext" extends "LT GFI Kind Doc"
 {
     layout
     {
@@ -455,7 +455,7 @@ pageextension 97787 "LT GFI Kind Doc Ext" extends "LT GFI Kind Doc"
     }
 }
 
-pageextension 97789 "LT GFI Kind Card Part Ext" extends "LT GFI Kind Card Part"
+pageextension 97806 "LT GFI Kind Card Part Ext" extends "LT GFI Kind Card Part"
 {
     layout
     {
@@ -466,7 +466,7 @@ pageextension 97789 "LT GFI Kind Card Part Ext" extends "LT GFI Kind Card Part"
     }
 }
 
-pageextension 97794 "LT GFI Kind List Part Ext" extends "LT GFI Kind List Part"
+pageextension 97807 "LT GFI Kind List Part Ext" extends "LT GFI Kind List Part"
 {
     layout
     {
@@ -1521,7 +1521,7 @@ codeunit 97809 "LT GFI Other Kinds Tests"
         Expect('repeater', 'error TestFieldNotFound: The field with ID = 814239389 is not found on the page.');
     end;
 
-    // Ids that find nothing: no control, an area, an action, an extension field by the id of the page, and a control of the host or of a part.
+    // Ids that find nothing: no control, an area, an action and a field of the extension by the id of the page.
     [Test]
     procedure List_OtherIdsThroughGetField()
     var
@@ -1632,7 +1632,7 @@ codeunit 97809 "LT GFI Other Kinds Tests"
         Expect('part', '');
     end;
 
-    // Ids that find nothing: no control, an area, an action, an extension field by the id of the page, and a control of the host or of a part.
+    // Ids that find nothing: no control, an area, an action and a field of the extension by the id of the page.
     [Test]
     procedure Document_OtherIdsThroughGetField()
     var
@@ -1743,7 +1743,7 @@ codeunit 97809 "LT GFI Other Kinds Tests"
         Expect('inner', 'error TestFieldNotFound: The field with ID = 1590624237 is not found on the page.');
     end;
 
-    // Ids that find nothing: no control, an area, an action, an extension field by the id of the page, and a control of the host or of a part.
+    // Ids that find nothing: no control, an area, an action and a field of the extension by the id of the page.
     [Test]
     procedure CardPart_OtherIdsThroughGetField()
     var
@@ -1854,7 +1854,7 @@ codeunit 97809 "LT GFI Other Kinds Tests"
         Expect('repeater', 'error TestFieldNotFound: The field with ID = 2135269392 is not found on the page.');
     end;
 
-    // Ids that find nothing: no control, an area, an action, an extension field by the id of the page, and a control of the host or of a part.
+    // Ids that find nothing: no control, an area, an action and a field of the extension by the id of the page.
     [Test]
     procedure ListPart_OtherIdsThroughGetField()
     var
@@ -1975,7 +1975,7 @@ codeunit 97809 "LT GFI Other Kinds Tests"
         Expect('incues', '0');
     end;
 
-    // Ids that find nothing: no control, an area, an action, an extension field by the id of the page, and a control of the host or of a part.
+    // Ids that find nothing: no control, an area, an action and a field of the extension by the id of the page.
     [Test]
     procedure ListPartOfCard_OtherIdsThroughGetField()
     var
@@ -2098,7 +2098,7 @@ codeunit 97809 "LT GFI Other Kinds Tests"
         Expect('incues', '0');
     end;
 
-    // Ids that find nothing: no control, an area, an action, an extension field by the id of the page, and a control of the host or of a part.
+    // Ids that find nothing: no control, an area, an action and a field of the extension by the id of the page.
     [Test]
     procedure ListPartOfDocument_OtherIdsThroughGetField()
     var
