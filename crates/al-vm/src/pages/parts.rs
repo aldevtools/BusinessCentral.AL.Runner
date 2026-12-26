@@ -630,8 +630,10 @@ impl Session {
                     // Such a part reads nothing on a host move that keeps its link values, forward or back (corpus:"LT PartReads Open"
                     // SH_FindRecordPart_HostNextLastPrevious `next x3 part log`: one read for three moves, two of them inside
                     // H1).
-                    self.part_sync_keeps_same_link = (matches!(how, Sync::Move { .. })
-                        && (self.declares(child, "onfindrecord") || self.declares(child, "onnextrecord")))
+                    let goto_record = how == Sync::HostRows && self.goto_record_link_shape(st, *i, child)?;
+                    self.part_sync_keeps_same_link = (goto_record
+                        || matches!(how, Sync::Move { .. })
+                            && (self.declares(child, "onfindrecord") || self.declares(child, "onnextrecord")))
                     .then_some(false)
                     // A part linked through a Provider whose row did not change keeps what it shows (see `keeps_provider_link`).
                     .or_else(|| (has_provider(*i) && self.link_by_fields_only(st, *i)).then_some(true));
@@ -1226,32 +1228,8 @@ impl Session {
         if let (Some(link), true) = (page.controls[control].part_link.as_ref(), self.has_source(child)) {
             let (fresh, fields) = self.link_filters(host, control, child, link)?;
             let rec = self.page_rec(child);
-            let keeps_link = self.part_sync_keeps_same_link.take();
-            if keeps_link.is_some() && !child.borrow().dirty {
-                let same = {
-                    let r = rec.borrow();
-                    let old: Vec<&FieldFilter> = r
-                        .filters
-                        .iter()
-                        .filter(|f| f.group == LINK_GROUP && fields.contains(&f.field))
-                        .collect();
-                    old.len() == fresh.len()
-                        && old.iter().zip(&fresh).all(|(a, b)| {
-                            a.field == b.field
-                                && match (&a.expr, &b.expr) {
-                                    (FilterExpr::Range(Some(x1), Some(y1)), FilterExpr::Range(Some(x2), Some(y2))) => {
-                                        Self::same_values(std::slice::from_ref(x1), std::slice::from_ref(x2))
-                                            && Self::same_values(std::slice::from_ref(y1), std::slice::from_ref(y2))
-                                    }
-                                    // Both name no row: the Provider still passes none.
-                                    (FilterExpr::Or(x), FilterExpr::Or(y)) => x.is_empty() && y.is_empty(),
-                                    _ => false,
-                                }
-                        })
-                };
-                if same && (child.borrow().cursor == Cursor::Row || keeps_link == Some(true)) {
-                    return Ok(());
-                }
+            if self.part_keeps_same_link(child, &fresh, &fields)? {
+                return Ok(());
             }
             let mut r = rec.borrow_mut();
             r.filters

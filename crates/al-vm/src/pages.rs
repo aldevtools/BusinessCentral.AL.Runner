@@ -341,6 +341,7 @@ mod get_field_cells;
 mod gone_after_action;
 mod gone_new_line;
 mod gone_read_only_list;
+mod goto_record_same_link;
 mod gotokey_find;
 pub(crate) mod handler_statements;
 mod held_page_part;
