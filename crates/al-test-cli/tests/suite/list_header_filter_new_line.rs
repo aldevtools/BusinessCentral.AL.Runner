@@ -431,6 +431,17 @@ codeunit 50101 "HF Trace"
 
     var
         Log: Text;
+        NewKey: Code[20];
+
+    procedure SetKeyOfNewRow(KeyValue: Code[20])
+    begin
+        NewKey := KeyValue;
+    end;
+
+    procedure KeyOfNewRow(): Code[20]
+    begin
+        exit(NewKey);
+    end;
 
     procedure Add(Step: Text)
     begin
@@ -605,6 +616,57 @@ codeunit 50102 "HF Subscriber"
     begin
         Trace.Add('s');
     end;
+}
+
+page 50110 "HF Shown Rows"
+{
+    PageType = List;
+    SourceTable = "HF Row";
+    DelayedInsert = true;
+
+    layout
+    {
+        area(Content)
+        {
+            field(BatchCtl; BatchFilter)
+            {
+                trigger OnValidate()
+                begin
+                    Rec.SetRange(Batch, BatchFilter);
+                    CurrPage.Update(false);
+                end;
+            }
+            repeater(Lines)
+            {
+                field(NoCtl; Rec."No.") { }
+                field(NoteCtl; Rec.Note) { }
+                field(ShownCtl; Shown) { }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Rec.SetRange(Batch, BatchFilter);
+    end;
+
+    trigger OnNewRecord(BelowxRec: Boolean)
+    begin
+        Rec."No." := Trace.KeyOfNewRow();
+        Shown := '';
+        Trace.Add('N;');
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Shown := 'S' + Rec."No.";
+        Trace.Add('G' + Rec."No." + ';');
+    end;
+
+    var
+        Trace: Codeunit "HF Trace";
+        BatchFilter: Integer;
+        Shown: Text;
 }
 
 codeunit 50100 "HF Tests"
@@ -1107,6 +1169,81 @@ codeunit 50100 "HF Tests"
         Same('RxRxRxRxCWC', Trace.Take());
         P.Close();
     end;
+
+    [Test]
+    procedure PageVariableAfterFirst()
+    var
+        P: TestPage "HF Shown Rows";
+    begin
+        Rows();
+        P.OpenEdit();
+        P.BatchCtl.SetValue(3);
+        Same('', P.ShownCtl.Value());
+        P.First();
+        Same('B1', P.NoCtl.Value());
+        Same('SB1', P.ShownCtl.Value());
+        P.Next();
+        Same('SB2', P.ShownCtl.Value());
+        P.Close();
+    end;
+
+    [Test]
+    procedure FillFromTheMiddle()
+    var
+        P: TestPage "HF Shown Rows";
+        Row: Record "HF Row";
+        Trace: Codeunit "HF Trace";
+        I: Integer;
+    begin
+        for I := 1 to 3 do begin
+            Row."No." := 'B' + Format(I);
+            Row.Batch := 4;
+            Row.Insert();
+        end;
+        Trace.SetKeyOfNewRow('B15');
+        P.OpenEdit();
+        P.BatchCtl.SetValue(4);
+        Same('N;N;GB2;GB3;GB2;GB1;N;', Trace.Take());
+        P.First();
+        Same('B1SB1', P.NoCtl.Value() + P.ShownCtl.Value());
+        P.Close();
+    end;
+
+    [Test]
+    procedure TypedValueStartsANewRow()
+    var
+        P: TestPage "HF Shown Rows";
+        Row: Record "HF Row";
+    begin
+        Rows();
+        P.OpenEdit();
+        P.BatchCtl.SetValue(3);
+        P.NoCtl.SetValue('Y1');
+        P.NoteCtl.SetValue('n');
+        Same('Y1', P.NoCtl.Value());
+        P.Close();
+        Row.Get('Y1');
+        Same('n', Row.Note);
+        Row.Get('B1');
+        Same('', Row.Note);
+    end;
+
+    [Test]
+    procedure TypedKeyThenAFilterWithoutTheRow()
+    var
+        P: TestPage "HF Rows";
+        Row: Record "HF Row";
+    begin
+        Rows();
+        Row."No." := 'A1';
+        Row.Batch := 1;
+        Row.Insert();
+        P.OpenEdit();
+        P.BatchCtl.SetValue(3);
+        P.NoCtl.SetValue('Y1');
+        P.BatchCtl.SetValue(1);
+        P.First();
+    end;
 }
 "#;
 
@@ -1222,6 +1359,21 @@ fn moves_and_new_from_the_line_go_to_the_rows_of_the_view() {
             ("NewThenTypedValue", PASS, false),
             ("LastOfAQuietPage", PASS, false),
             ("PreviousOfAQuietPage", PASS, true),
+        ],
+    );
+}
+
+/// BC 28.5: Plain_3_First `B1/B/SB1` and Plain_3_FirstNext `B2/B/SB2`; NewKey_3_First `GB2;GB3;GB2;GB1;N;`, then `B1/B/SB1`;
+/// Plain_3_TypeNo, which stores `Y1/B/n` beside the untouched B1.
+#[test]
+fn the_rows_a_fill_read_keep_what_the_page_variables_held() {
+    check(
+        &run(SRC, "HF Tests"),
+        &[
+            ("PageVariableAfterFirst", PASS, true),
+            ("FillFromTheMiddle", PASS, true),
+            ("TypedValueStartsANewRow", PASS, true),
+            ("TypedKeyThenAFilterWithoutTheRow", "filters left the row it stands on", true),
         ],
     );
 }
