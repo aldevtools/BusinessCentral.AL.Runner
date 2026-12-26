@@ -1025,6 +1025,8 @@ pub struct PageState {
     /// On a host without a source table: the gate served a filter on its part (`pages/sourceless_host_filter.rs`), so the
     /// later calls on both are limited to the probes'.
     pub sourceless_filter_served: bool,
+    /// The test wrote the blank line of the part of such a host, on the top page.
+    pub blank_insert: Option<crate::pages::sourceless_host_filter::BlankInsert>,
     /// How far the test's calls since the open follow those probes, and the running call (on a part?), on the top page.
     pub probe_calls: crate::pages::sourceless_host_filter::ProbeCalls,
     pub probe_call: Option<(bool, crate::pages::pinned_shape::TestCall)>,
@@ -1848,6 +1850,7 @@ impl PageState {
         self.next_answered_no = false;
         self.test_filter_named = None;
         self.sourceless_filter_served = false;
+        self.blank_insert = None;
         self.probe_calls = Default::default();
         self.probe_call = None;
         self.saving_update_asked = false;

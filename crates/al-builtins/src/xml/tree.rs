@@ -60,7 +60,7 @@ pub(super) fn add(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NR
             if let Some(last) = last.filter(|l| with(l, |d| matches!(d, XData::Text(_)))) {
                 with(&last, |d| {
                     if let XData::Text(x) = d {
-                        x.push_str(t);
+                        lone_halves::append(x, t);
                     }
                 });
                 continue;

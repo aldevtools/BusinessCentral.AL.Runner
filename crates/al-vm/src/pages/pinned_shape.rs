@@ -283,7 +283,7 @@ impl Session {
     /// After a rule pinned for one repro ran on the page tree of `st` (`PageState::pinned_end`), only the calls the repro makes
     /// after it are let through; `call` is the test's call on `st` (`note_test_call`), made on `control` when it names one.
     pub(super) fn refuse_after_pinned_end(
-        &self,
+        &mut self,
         st: &St,
         call: Option<TestCall>,
         control: Option<&ControlTarget>,
@@ -294,8 +294,10 @@ impl Session {
         if part.is_some() && call.is_some_and(|c| !Self::call_only_reads(c)) {
             self.refuse_marked_since_open(&root)?;
         }
-        if self.writes_sourceless_view_blank_line(st, call) {
-            super::sourceless_host_filter::refuse_sourceless_host_filter()?;
+        if let Some(call) = call
+            && self.sourceless_view_blank_insert(st, call, control)?
+        {
+            return Ok(());
         }
         // A closed host opens again: the open starts the progress over.
         let served = root.borrow().open && root.borrow().sourceless_filter_served;
@@ -619,6 +621,14 @@ impl Session {
         });
         let no = matches!(result, Ok(Value::Boolean(false)));
         let pending = root.borrow_mut().probe_call.take();
+        if let Some((on_part, call)) = pending
+            && let Some(insert) = root.borrow_mut().blank_insert.as_mut()
+        {
+            insert.note_call(on_part, call);
+            if result.is_err() {
+                insert.note_error();
+            }
+        }
         let progress = pending.map(|(on_part, call)| {
             let next = root.borrow().probe_calls.after(on_part, call, no);
             match next {
