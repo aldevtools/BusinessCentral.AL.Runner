@@ -28,7 +28,8 @@ fn a_close_runs_only_where_its_store_is_measured_or_unseen() {
                 "closed by a handler that left it open (not pinned)",
             ),
         ];
-        // BC 28.5: the OK stored 'raise' before OnPreReport failed, so the second run fails the same way.
+        // The OK stored 'raise' before OnPreReport failed, so the second run fails the same way:
+        // corpus-pr2707:"RSH Tests"/RunModalAfterAnErrorInTheRun_KeepsTheCallersNote.
         if name.ends_with("Refuses_RunModalAfterAnErrorInTheRun") {
             assert!(
                 matches!(outcome, Outcome::Fail(text) if text.contains("from the report")),

@@ -1,0 +1,17 @@
+{
+ "id": "3b1c6c1e-6a52-4a39-9f0b-6a1d5c0e1802",
+ "name": "ERP Stored Values Probe",
+ "publisher": "Probe",
+ "version": "1.0.0.0",
+ "platform": "27.0.0.0",
+ "application": "27.0.0.0",
+ "idRanges": [
+  {
+   "from": 50800,
+   "to": 50999
+  }
+ ],
+ "dependencies": [],
+ "runtime": "14.0",
+ "target": "OnPrem"
+}
