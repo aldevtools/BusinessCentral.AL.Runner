@@ -2187,6 +2187,86 @@ fn al0122_exit_value_and_a_procedure_without_a_result() {
     assert!(codes(&[try_fn]).is_empty(), "{:?}", messages(try_fn));
 }
 
+/// al-runner issue 11244 (corpus-pr2910:"ERR TryExt Tests", corpus-pr2910:must-not-compile:6223-tryfunction-result-assigned-to-other-type):
+/// a TryFunction of a table extension gives a Boolean, also to a sibling extension, and no other type; a procedure of the
+/// extension without a result stays AL0122 from None, also beside a sibling's local TryFunction of the same name, and so does
+/// a TryFunction the caller does not see.
+#[test]
+fn al0122_result_of_a_try_function_of_a_table_extension() {
+    let table = "table 50000 T { fields { field(1; K; Integer) { } } }";
+    let extension = |id: u32, body: &str| format!("tableextension {id} \"E{id}\" extends T {{ {body} }}");
+    let own = |target: &str| {
+        let run = format!("procedure Run1() var V: {target}; begin V := TryIt(); end;");
+        extension(
+            50001,
+            &format!("[TryFunction] local procedure TryIt() begin end; {run}"),
+        )
+    };
+    let of = |sources: &[&str]| messages(&[&[table], sources].concat().join(" "));
+    assert!(of(&[&own("Boolean")]).is_empty());
+    for target in [
+        "Integer",
+        "BigInteger",
+        "Decimal",
+        "Text",
+        "Code[20]",
+        "Date",
+        "Time",
+        "DateTime",
+        "Guid",
+    ] {
+        let want = format!("AL0122 Cannot implicitly convert type 'Boolean' to '{target}'");
+        assert_eq!(of(&[&own(target)]), vec![want.clone()]);
+        let codeunit = format!(
+            "codeunit 50003 C {{ [TryFunction] local procedure TryIt() begin end; procedure Run1() var V: {target}; begin V := TryIt(); end; }}"
+        );
+        assert_eq!(messages(&codeunit), vec![want]);
+    }
+    let public = extension(50001, "[TryFunction] procedure TryIt() begin end;");
+    let caller = extension(50002, "procedure Run2() var Ok: Boolean; begin Ok := TryIt(); end;");
+    assert!(of(&[&public, &caller]).is_empty());
+    let none = extension(
+        50002,
+        "local procedure TryIt() begin end; procedure Run2() var Ok: Boolean; begin Ok := TryIt(); end;",
+    );
+    let none_message = vec!["AL0122 Cannot implicitly convert type 'None' to 'Boolean'"];
+    assert_eq!(of(&[&none]), none_message);
+    let local = extension(50001, "[TryFunction] local procedure TryIt() begin end;");
+    assert_eq!(of(&[&local, &none]), none_message);
+    // Not visible in the caller, or not measured there: `local` in a sibling, `protected` in a sibling, the table's own code.
+    let protected = extension(50001, "[TryFunction] protected procedure TryIt() begin end;");
+    for declaring in [&local, &protected] {
+        assert_eq!(of(&[declaring, &caller]), none_message);
+    }
+    let integer = caller.replace("Ok: Boolean", "Ok: Integer");
+    assert_eq!(
+        of(&[&local, &integer]),
+        vec!["AL0122 Cannot implicitly convert type 'None' to 'Integer'"]
+    );
+    let calling_table = "table 50000 T { fields { field(1; K; Integer) { } } procedure Run2() var Ok: Boolean; begin Ok := TryIt(); end; }";
+    assert_eq!(messages(&format!("{calling_table} {public}")), none_message);
+    // Into another type only the object's own function is measured: AL0122 from None, or no error beside the table's function.
+    let public_integer = "AL0122 Cannot implicitly convert type 'None' to 'Integer'";
+    assert_eq!(of(&[&public, &integer]), vec![public_integer]);
+    let table_try = "table 50000 T { fields { field(1; K; Integer) { } } [TryFunction] procedure TryIt() begin end; }";
+    assert!(messages(&format!("{table_try} {integer}")).is_empty());
+    let internal = extension(50001, "[TryFunction] internal procedure TryIt() begin end;");
+    assert!(of(&[&internal, &caller]).is_empty());
+    // A `with` statement over a record of the same table; a `local` procedure and another table are not measured there.
+    let with = |modifier: &str, table: &str| {
+        extension(
+            50001,
+            &format!(
+                "[TryFunction] {modifier} procedure TryIt() begin end; procedure Run1(var R: Record {table}) var Ok: Boolean; begin with R do Ok := TryIt(); end;"
+            ),
+        )
+    };
+    assert!(of(&[&with("", "T")]).is_empty());
+    assert_eq!(of(&[&with("local", "T")]), none_message);
+    let other = "table 50009 O { fields { field(1; K; Integer) { } } } tableextension 50009 OE extends O { [TryFunction] procedure TryIt() begin end; }";
+    assert_eq!(of(&[&with("", "O"), other]), none_message);
+}
+
 // TestType on a Test codeunit compiles on BC (corpus:"LT X Iso None",
 // codeunits 75020-75023, every value of the enum: UnitTest, IntegrationTest, Uncategorized, AITest).
 #[test]
