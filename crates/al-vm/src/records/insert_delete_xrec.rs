@@ -771,7 +771,8 @@ pub(super) fn record_miss(r: &RecordState, delete_all: bool, statement: bool) ->
         (statement || !r.fields_from_other, ExtXrecMiss::FieldsFromOther),
         (statement || !r.copied_in, ExtXrecMiss::CopiedIn),
         (
-            statement || (r.load.list.request().is_none() && !r.load.decide(|l| l.partial)),
+            // Noted: a write of a copy fetched again gives main's answer (tests/neighbors/by-value-record-copy `Delete_Unchanged`).
+            statement || (r.load.list.request_noted().is_none() && !*r.load.partial.noted()),
             ExtXrecMiss::LoadFields,
         ),
         (r.company.is_none(), ExtXrecMiss::OtherCompany),
@@ -811,7 +812,8 @@ impl Session {
         let (fetched, partial) = {
             let r = rec.borrow();
             match &r.load.buffer {
-                Some(b) if !r.temporary => (b.fetched.0.clone(), r.load.list.request().is_some()),
+                // Noted: a write of a copy fetched again gives main's answer (tests/neighbors/by-value-record-copy `Delete_Unchanged`).
+                Some(b) if !r.temporary => (b.fetched.0.clone(), r.load.list.request_noted().is_some()),
                 _ => (None, false),
             }
         };

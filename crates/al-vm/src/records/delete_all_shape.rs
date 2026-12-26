@@ -50,7 +50,8 @@ impl Session {
     ///   with the table's own OnDelete as the only row code, on an ascending caller without MarkedOnly.
     pub(super) fn cursor_shape(&self, t: &TableDef, rec: &Rec, rows: &RowByRow) -> Option<CursorShape> {
         let r = rec.borrow();
-        if rows.unmeasured || (r.load.list.request().is_some() && !rows.media_rule) {
+        // Noted: a write of a copy fetched again gives main's answer (tests/neighbors/by-value-record-copy `DeleteAll_Unchanged`).
+        if rows.unmeasured || (r.load.list.request_noted().is_some() && !rows.media_rule) {
             return None;
         }
         let ascending_unmarked = !r.marked_only && !sorted_descending(&r);
@@ -199,7 +200,8 @@ pub(super) fn next_row_load(
     shape: CursorShape,
     load: &RowLoad,
 ) -> Option<RowLoad> {
-    let list = cursor.load.list.request();
+    // Noted: a write of a copy fetched again gives main's answer (tests/neighbors/by-value-record-copy `DeleteAll_Changed`).
+    let list = cursor.load.list.request_noted();
     match load {
         RowLoad::Callers if cursor.load.list == at_start.load.list => Some(RowLoad::Callers),
         RowLoad::Callers => list

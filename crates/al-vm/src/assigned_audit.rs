@@ -506,7 +506,8 @@ pub(crate) fn default_variable(r: &al_builtins::value::RecordState) -> bool {
     r.filters.is_empty()
         && !r.marked_only
         && r.company.is_none()
-        && r.load.list.request().is_none()
+        // Noted: a write of a copy fetched again gives main's answer (tests/neighbors/by-value-record-copy `Modify_Unchanged`).
+        && r.load.list.request_noted().is_none()
         && r.read_isolation.assigned() == 0
         && r.filter_group == 0
         && r.marks.is_empty()
