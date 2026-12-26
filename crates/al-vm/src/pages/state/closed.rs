@@ -140,6 +140,7 @@ closed_check! {
     trigger_errors: trigger_errors.is_empty(),
     saved_before_run_object: !*saved_before_run_object,
     set_value_held: !*set_value_held,
+    set_value_changed_rec: !*set_value_changed_rec,
     modify_vetoed: modify_vetoed.is_none(),
     row_written_under_page: row_written_under_page.is_none(),
     inserted_before_host_action: !*inserted_before_host_action,

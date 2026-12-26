@@ -344,6 +344,7 @@ impl Session {
         if set_filter {
             Self::forget_read_row(st);
         }
+        self.client_view_follows_test(st, set_filter);
         let quiet_from = match set_filter {
             true => self.quiet_parts_key_before_filter(st)?,
             false => None,
