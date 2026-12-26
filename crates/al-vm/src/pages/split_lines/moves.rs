@@ -85,7 +85,7 @@ impl Session {
 
     /// The test calls `method` on a TestPage or on a control of one: the marks that wait for the row to be read are set now.
     /// Taking `Filter` and its `SetFilter` and `SetCurrentKey` read no row: they read the rows again (`rows_read_again`).
-    pub(in crate::pages) fn split_value_used(&self, recv: Option<&Value>, method: PageOp) {
+    pub(in crate::pages) fn split_value_used(&self, recv: Option<&Value>, method: PageOp, args: usize) {
         let st = match recv {
             Some(Value::TestPage(st)) => st_of(st).clone(),
             Some(Value::TestControl(c)) => control_of(c).page.clone(),
@@ -104,8 +104,18 @@ impl Session {
         if !rereads {
             Self::split_move_read(&st);
         }
-        // Code a control of a host runs can read its parts (`split_read_by_test_only`).
-        if matches!(recv, Some(Value::TestControl(_))) {
+        // Code a control of a host runs can read its parts (`split_read_by_test_only`); a call that only reads the control runs none.
+        let runs_code = match method {
+            PageOp::TestActionInvoke
+            | PageOp::TestFieldSetValue
+            | PageOp::TestFieldLookup
+            | PageOp::TestFieldDrillDown
+            | PageOp::TestFieldAssistEdit => true,
+            // `Value := ...`
+            PageOp::TestFieldValue => args > 0,
+            _ => false,
+        };
+        if runs_code && matches!(recv, Some(Value::TestControl(_))) {
             for (_, part) in &st.borrow().parts {
                 Self::split_move_read(part);
             }

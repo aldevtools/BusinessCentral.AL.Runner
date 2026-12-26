@@ -13,7 +13,7 @@ impl Session {
         args: &mut [Value],
     ) -> Result<Value, Signal> {
         self.note_page_method_call(method, recv.as_deref(), args);
-        self.split_value_used(recv.as_deref(), method);
+        self.split_value_used(recv.as_deref(), method, args.len());
         if let Some(Value::TestControl(c)) = recv.as_deref()
             && let Some(v) = self.by_id_call(control_of(c), method.method(), args)?
         {
