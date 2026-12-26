@@ -47,6 +47,8 @@ page 51523 "TS Host"
             }
         }
     }
+    var L: Codeunit "TS Log";
+    // ROW TRIGGERS
 }
 page 51524 "TS No Source"
 {
@@ -80,6 +82,15 @@ codeunit 51525 "TS Test"
         P.First();
         exit(T + ':' + L.Take());
     end;
+    procedure SecondFilter(): Text
+    var P: TestPage "TS Host"; T: Text;
+    begin
+        P.OpenEdit(); T := L.Take(); P.Fill.Invoke(); T += '/' + L.Take();
+        P.GoToKey(3); T += '/' + L.Take();
+        P.Filter.SetFilter(Id, '1..3'); T += '/' + L.Take();
+        P.Filter.SetFilter(Id, '1..3');
+        exit(T + '/' + L.Take());
+    end;
     procedure NoSource(): Text
     var P: TestPage "TS No Source";
     begin P.OpenView(); P.Close(); exit('open'); end;
@@ -88,6 +99,12 @@ codeunit 51525 "TS Test"
 
 fn run(name: &str) -> String {
     al_testkit::text(al_testkit::run_in(SRC, "TS Test", name))
+}
+
+/// `SecondFilter` with the row trigger `trigger` on the host: what ran at the open, the fill, the GoToKey and each filter.
+fn second_filter(trigger: &str) -> String {
+    let source = SRC.replace("// ROW TRIGGERS", trigger);
+    al_testkit::text(al_testkit::run_in(&source, "TS Test", "SecondFilter"))
 }
 
 #[test]
@@ -115,6 +132,16 @@ fn a_gotokey_that_finds_no_row_runs_no_factbox_at_the_rows_passed() {
 fn a_first_on_the_row_shown_runs_no_factbox_whatever_call_came_before() {
     assert_eq!(run("FirstAfterFill"), "");
     assert_eq!(run("FirstAfterFilterAndReads"), "1..31:");
+}
+
+/// Corpus PR 2919 "XA HXS Tests" `RowNone_NotOrder` (open, set1 and set2) and `CurrOwn_NotOrder` (set1 and set2). How many times
+/// the host's own trigger runs before the first filter is another rule, so the test does not read it.
+#[test]
+fn a_second_filter_that_stays_on_the_row_runs_the_current_row_trigger_of_the_host_and_no_factbox() {
+    assert_eq!(second_filter(""), "P:0;/P:1;P:1;/P:2;P:3;/P:1;/");
+    let own = "trigger OnAfterGetCurrRecord() begin L.Add('C:' + Format(Rec.Id) + ';'); end;";
+    let ran = second_filter(own);
+    assert!(ran.ends_with("/C:1;P:1;/C:1;"), "{ran}");
 }
 
 /// The open asks for the page shape before it knows whether the page has a source table.

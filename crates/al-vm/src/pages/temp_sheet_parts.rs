@@ -20,9 +20,9 @@ pub(super) enum TempSheet {
 }
 
 impl Session {
-    /// `st` is a Worksheet over a temporary table that the test opened with OpenEdit or OpenView, no code runs when it reads a row
-    /// (`host_code_reads_rows`), each part is linked by a field of it, and a part runs code: only such a part shows when it
-    /// reads.
+    /// `st` is a Worksheet over a temporary table that the test opened with OpenEdit or OpenView, each part is linked by a field
+    /// of it, and a part runs code: only such a part shows when it reads. Row triggers of the page or of an extension of it
+    /// change nothing here (corpus PR 2919 "XA HXS Tests" `RowOwn_*`, `CurrOwn_*`, `RowExt_*` and `CurrExt_*` beside `RowNone_*`).
     pub(super) fn temp_sheet(&self, st: &St) -> Result<Option<TempSheet>, Signal> {
         if !self.has_source(st) || !Self::opened_by_test_for_edit_or_view(&st.borrow()) {
             return Ok(None);
@@ -32,7 +32,7 @@ impl Session {
             Some(StayHost::Worksheet) => TempSheet::NewLine,
             _ => return Ok(None),
         };
-        if !self.page_rec(st).borrow().temporary || self.host_code_reads_rows(st) {
+        if !self.page_rec(st).borrow().temporary {
             return Ok(None);
         }
         let engine = self.engine();
@@ -119,18 +119,5 @@ impl Session {
         }
         assume(Assumption::FilterStayParts);
         Ok(true)
-    }
-
-    /// Code runs when page `st` itself reads a row: OnAfterGetRecord or OnAfterGetCurrRecord of the page or of an extension of it,
-    /// or a subscriber of one of their events. No host of the measured cells has any.
-    fn host_code_reads_rows(&self, st: &St) -> bool {
-        const ROW_TRIGGERS: [&str; 2] = ["onaftergetrecord", "onaftergetcurrrecord"];
-        let engine = self.engine();
-        let object = st.borrow().object as usize;
-        ROW_TRIGGERS.iter().any(|name| {
-            self.declares(st, name)
-                || page_of(&engine, st).ext_triggers.iter().any(|(n, ..)| n == name)
-                || engine.events.is_subscribed(object, &format!("{name}event"))
-        })
     }
 }
