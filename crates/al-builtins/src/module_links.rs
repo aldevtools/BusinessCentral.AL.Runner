@@ -71,7 +71,7 @@ fn stated(m: &ModuleInfoState, member: &str, of: fn(&ManifestLinks) -> &String) 
     if !(pinned_app && text.starts_with("https://") && is_short_ascii_link(text)) {
         if !is_measured_form(text) {
             return unsupported(format!(
-                "ModuleInfo.{member} of app '{}': a link that is not http or https, holds a control character, or is longer than {LINK_LENGTH} characters and not ASCII is not measured",
+                "ModuleInfo.{member} of app '{}': a link that is not http or https, holds a control character, or is longer than {LINK_LENGTH} bytes and holds a blank or a non-ASCII character is not measured",
                 m.name
             ));
         }
@@ -90,7 +90,7 @@ fn is_measured_form(text: &str) -> bool {
     let link = text.trim_matches(' ').to_ascii_lowercase();
     (link.starts_with("https://") || link.starts_with("http://"))
         && !text.chars().any(|c| c.is_control() || c > '\u{ffff}')
-        && (text.is_ascii() || text.chars().count() <= LINK_LENGTH)
+        && (text.len() <= LINK_LENGTH || text.bytes().all(|b| b.is_ascii_graphic()))
 }
 
 /// `ContextSensitiveHelpUrl` is the empty text for an app whose manifest states none (corpus:"LT AC ModuleInfo Help"/AC_ModuleInfo_HelpTexts_CurrentApp,
@@ -167,14 +167,17 @@ mod tests {
 
     #[test]
     fn an_unmeasured_form_is_refused() {
-        let long = format!("https://example.com/\u{e9}{}", "a".repeat(230));
+        // 250 characters, 251 bytes; and 251 characters with a blank.
+        let accented = format!("https://example.com/\u{e9}{}", "a".repeat(229));
+        let blank = format!("https://example.com/ {}", "a".repeat(230));
         for text in [
             " ",
             "5",
             "ftp://example.com",
             "https://a\nb",
             "https://\u{1f600}",
-            &long,
+            &accented,
+            &blank,
         ] {
             assert_eq!(answer(OTHER, text), None, "{text}");
         }
