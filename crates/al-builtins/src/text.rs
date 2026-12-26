@@ -47,9 +47,10 @@ impl Clone for Inner {
     }
 }
 
-// How many times a text was scanned for a marker (the first `has_marker` of a text the flag is not known
-// of). A loop that builds a text must not scan the whole text each round; the test of the append counts this. Counted
-// per thread, so tests that run in parallel in one binary do not add to each other's count.
+// How many times a text was scanned for a marker (the first `has_marker` of a text the flag is not known of, and every
+// `rendered_text::holds`). A loop that builds a text must not scan the whole text each round; the test of the append and the
+// one of the rendered text guard count this. Counted per thread, so tests that run in parallel in one binary do not add to
+// each other's count.
 thread_local! {
     static MARKER_SCANS: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
 }
@@ -57,6 +58,11 @@ thread_local! {
 /// The number of scans so far on this thread (see `MARKER_SCANS`).
 pub fn marker_scans() -> u64 {
     MARKER_SCANS.with(|c| c.get())
+}
+
+/// Counts one scan of a text for a marker.
+pub(crate) fn count_marker_scan() {
+    MARKER_SCANS.with(|c| c.set(c.get() + 1));
 }
 
 // The first read of a text with a lone half by a reader that is not audited (ADR-068 item 3), since the VM last took it.
@@ -237,7 +243,7 @@ impl Txt {
             1 => true,
             2 => false,
             _ => {
-                MARKER_SCANS.with(|c| c.set(c.get() + 1));
+                count_marker_scan();
                 let m = self.0.s.contains(crate::native::TEXT_MARKS);
                 self.0.marked.store(if m { 1 } else { 2 }, Relaxed);
                 m
