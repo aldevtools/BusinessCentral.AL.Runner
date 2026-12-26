@@ -14,8 +14,15 @@ use super::waiting::Call;
 use super::*;
 
 /// The triggers and properties of the pages the cells measured (corpus pull request 2824); `onaftergetcurrrecord` is for
-/// `SplitLines::walk_reading_rows`.
-const MEASURED_TRIGGERS: &[&str] = &["onaftergetrecord", "onnewrecord", "onopenpage", "onaftergetcurrrecord"];
+/// `SplitLines::walk_reading_rows`. `oninsertrecord` runs in the page's own save, which is not noted: measured on a part whose
+/// field OnValidate deletes the row the line was started below (BC 28.5, standalone app of `split_part_second_control_xrec.rs`).
+const MEASURED_TRIGGERS: &[&str] = &[
+    "onaftergetrecord",
+    "onnewrecord",
+    "onopenpage",
+    "onaftergetcurrrecord",
+    "oninsertrecord",
+];
 const MEASURED_PROPERTIES: &[&str] = &["autosplitkey", "delayedinsert"];
 
 /// Whether the changes code makes are noted in the list of a page.
