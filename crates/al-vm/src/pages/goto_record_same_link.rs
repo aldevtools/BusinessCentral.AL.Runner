@@ -24,7 +24,8 @@ impl Session {
         fields: &[usize],
     ) -> Result<bool, Signal> {
         let asked = self.part_sync_keeps_same_link.take();
-        if asked.is_none() || child.borrow().dirty {
+        let moving = self.host_move_running.is_some();
+        if (asked.is_none() && !moving) || child.borrow().dirty {
             return Ok(false);
         }
         let same = {
@@ -49,7 +50,12 @@ impl Session {
                         }
                 })
         };
-        let keeps = same && (child.borrow().cursor == Cursor::Row || asked == Some(true));
+        let keeps = asked.is_some() && same && (child.borrow().cursor == Cursor::Row || asked == Some(true));
+        // Read here at a link a host move left alone: BC may not have read it, so a gate that counts its triggers must know
+        // (`no_source_part_row_triggers.rs`).
+        if !keeps && same && moving && child.borrow().cursor == Cursor::Row {
+            child.borrow_mut().read_at_unchanged_link = true;
+        }
         // `Some(false)` during a GoToRecord is `goto_record_link_shape`'s: the other callers ask on First, Last, Next and
         // Previous (find-records parts) or with `Some(true)` (Provider).
         // A find-records part is the other caller's even when another page's move runs.

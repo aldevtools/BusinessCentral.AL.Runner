@@ -10,6 +10,8 @@
 //! two-row sibling, `const()`, UpdatePropagation (`Sib_P130_*`), a trapped `Page.Run`, and a SubPageLink of three entries
 //! (`Cnt_2L3_*`; this runner logs other triggers than BC there, al-runner issue 11649). Its third entry is over a Boolean
 //! field, so a Boolean link is not admitted either, and two entries only over the measured Integer and Text.
+//! A sibling that read at a host move keeping its link is not admitted: BC reads none with one unchanged entry
+//! (`goto_record_same_link.rs`, the `Lnk_*` cells), and other unchanged links are not measured.
 //!
 //! A host or sibling Update before the ask is refused here; one after it by
 //! [`Session::refuse_update_after_row_trigger_ask`]: no cell has either.
@@ -159,6 +161,8 @@ impl Session {
             || !parts_of(sibling).is_empty()
             || engine.events.any_subscriber_of(object)
             || sibling.borrow().updates_asked != 0
+            // Read at a host move that kept its link: the runner may have run triggers BC does not.
+            || sibling.borrow().read_at_unchanged_link
         {
             return false;
         }

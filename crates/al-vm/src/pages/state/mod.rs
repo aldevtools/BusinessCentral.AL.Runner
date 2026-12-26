@@ -560,6 +560,8 @@ pub struct PageState {
     /// A part without a source table or record triggers has been visible at the open or at an action start
     /// (`provider_hidden.rs`), also when `seen_visible` was lowered since.
     pub shown_since_open: bool,
+    /// This part read its rows at a host move that left its link as it was (`goto_record_same_link.rs`).
+    pub read_at_unchanged_link: bool,
     /// Such a part was visible at its host's last refill (`provider_hidden.rs`).
     pub visible_at_sync: bool,
     /// The body of the action running on the host turned this part of the journal shape visible: the database store's change
