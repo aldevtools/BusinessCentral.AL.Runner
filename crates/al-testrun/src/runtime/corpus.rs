@@ -517,19 +517,8 @@ impl CorpusRuntime {
         // caller that lists its apps as published keeps that order for the partner apps (`cache::install_list`).
         let listed_again = grow_order.is_some() || (matches!(&*grow, Grow::Keep(_)) && !use_cache);
         let list_of_caller: Option<Vec<usize>> = (listed_again || opts.published_in_order).then(|| {
-            let mut fresh = if cache_applies {
-                cache_order(&apps, &kinds, manifests, &on_workspace).0
-            } else {
-                (0..n_apps).collect()
-            };
-            if opts.published_in_order {
-                fresh = super::cache::install_list(fresh, &kinds, manifests);
-            }
-            let mut list = vec![0; n_apps];
-            for (place, &app) in fresh.iter().enumerate() {
-                list[app] = place;
-            }
-            list
+            let published = opts.published_in_order;
+            super::cache::caller_list(&apps, &kinds, manifests, &on_workspace, cache_applies, published)
         });
         // How many apps, from the first of the program, the compile cache holds.
         let mut n_cached = 0;

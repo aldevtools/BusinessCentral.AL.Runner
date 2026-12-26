@@ -298,10 +298,35 @@ pub(crate) fn cache_order(
     (order, n_cached)
 }
 
+/// Each app's place (`al_ir::AppInfo::list_position`) in the list of a pass compiled from source (`cache_order` where
+/// `cache_applies`), with `install_list` where the caller lists its apps as published (`published`).
+pub(crate) fn caller_list(
+    apps: &[al_sema::workspace::AppSource],
+    kinds: &[al_sema::AppKind],
+    manifests: &[Manifest],
+    on_workspace: &[bool],
+    cache_applies: bool,
+    published: bool,
+) -> Vec<usize> {
+    let mut fresh = if cache_applies {
+        cache_order(apps, kinds, manifests, on_workspace).0
+    } else {
+        (0..apps.len()).collect()
+    };
+    if published {
+        fresh = install_list(fresh, kinds, manifests);
+    }
+    let mut list = vec![0; apps.len()];
+    for (place, &app) in fresh.iter().enumerate() {
+        list[app] = place;
+    }
+    list
+}
+
 /// The list the apps of a run install in (`al_ir::AppInfo::list_position`) when the caller lists them as its environment
 /// publishes them (`RunOptions::published_in_order`): `list`, with the partner dependency apps in the caller's order, in
 /// the places they hold. Microsoft's apps and the apps under test keep their places (ADR-082 decision 1).
-pub(crate) fn install_list(mut list: Vec<usize>, kinds: &[al_sema::AppKind], manifests: &[Manifest]) -> Vec<usize> {
+fn install_list(mut list: Vec<usize>, kinds: &[al_sema::AppKind], manifests: &[Manifest]) -> Vec<usize> {
     let partner = |i: usize| {
         kinds[i] == al_sema::AppKind::Dependency
             && manifests
