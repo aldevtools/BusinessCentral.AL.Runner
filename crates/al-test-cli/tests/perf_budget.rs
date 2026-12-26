@@ -624,7 +624,10 @@ fn record_writes_do_not_walk_the_pages_that_are_gone() {
     meter::enforce(
         counting,
         used > limit,
-        &format!("over the closed-pages budget ({}): used {used}, limit {limit}", meter.name()),
+        &format!(
+            "over the closed-pages budget ({}): used {used}, limit {limit}",
+            meter.name()
+        ),
     );
 }
 
