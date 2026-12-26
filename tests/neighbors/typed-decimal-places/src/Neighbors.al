@@ -29,6 +29,12 @@ table 63290 "TDN Row"
         field(10; MinimumOnly; Decimal) { DecimalPlaces = 3 :; }
         field(11; Bounded; Decimal) { MaxValue = 10; }
         field(12; Narrow; Decimal) { DecimalPlaces = 0 : 2; }
+        field(13; Type5; Decimal)
+        {
+            DecimalPlaces = 3 : 3;
+            AutoFormatType = 5;
+            AutoFormatExpression = 'x';
+        }
     }
 }
 
@@ -51,10 +57,15 @@ page 63290 "TDN Card"
             field(Bounded; Rec.Bounded) { }
             field(Wide; Rec.Narrow) { DecimalPlaces = 0 : 5; }
             field(VDec; VDec) { }
+            field(Type5; Rec.Type5) { }
+            field(VInt; VInt) { }
+            field(Other; Other.Three) { }
         }
     }
     var
         VDec: Decimal;
+        VInt: Integer;
+        Other: Record "TDN Row";
 }
 
 page 63292 "TDN Card No Source"
@@ -97,6 +108,7 @@ codeunit 63290 "TDN Neighbors"
         Row.Id := 1;
         Row.Insert();
         Commit();
+        GlobalLanguage(1033);
         Card.OpenEdit();
     end;
 
@@ -112,10 +124,58 @@ codeunit 63290 "TDN Neighbors"
         Card: TestPage "TDN Card";
     begin
         Open(Card);
-        GlobalLanguage(1036);
+        GlobalLanguage(1040);
         Card.Plain.SetValue('1.234');
         GlobalLanguage(1033);
         Expect('1,234', Card.Plain.Value().Replace('.', ','));
+    end;
+
+    [Test]
+    procedure UnmeasuredLanguage_Bound()
+    var
+        Card: TestPage "TDN Card";
+    begin
+        Open(Card);
+        GlobalLanguage(1040);
+        asserterror Card.Bounded.SetValue('99');
+        GlobalLanguage(1033);
+        Error('%1', GetLastErrorText());
+    end;
+
+    [Test]
+    procedure UnmeasuredLanguage_PageVariable()
+    var
+        Card: TestPage "TDN Card";
+    begin
+        Open(Card);
+        GlobalLanguage(1040);
+        asserterror Card.VDec.SetValue('abc');
+        GlobalLanguage(1033);
+        Error('%1', GetLastErrorText());
+    end;
+
+    [Test]
+    procedure French_TooManyPlaces()
+    var
+        Card: TestPage "TDN Card";
+    begin
+        Open(Card);
+        GlobalLanguage(1036);
+        asserterror Card.Plain.SetValue('1.234');
+        GlobalLanguage(1033);
+        Error('%1', GetLastErrorText());
+    end;
+
+    [Test]
+    procedure Danish_TooManyPlaces()
+    var
+        Card: TestPage "TDN Card";
+    begin
+        Open(Card);
+        GlobalLanguage(1030);
+        asserterror Card.Plain.SetValue('1.234');
+        GlobalLanguage(1033);
+        Error('%1', GetLastErrorText());
     end;
 
     [Test]
@@ -125,9 +185,9 @@ codeunit 63290 "TDN Neighbors"
     begin
         Open(Card);
         GlobalLanguage(1031);
-        asserterror Card.Big.SetValue('1,234');
+        Card.Big.SetValue('1,234');
         GlobalLanguage(1033);
-        Error('%1', GetLastErrorText());
+        Error('%1', Card.Big.Value());
     end;
 
     [Test]
@@ -409,5 +469,94 @@ codeunit 63290 "TDN Neighbors"
         Open(Card);
         Card.Wide.SetValue(1.23456);
         Error('%1', Card.Wide.Value());
+    end;
+
+    [Test]
+    procedure AutoFormatType5_BesideDecimalPlaces()
+    var
+        Card: TestPage "TDN Card";
+    begin
+        Open(Card);
+        asserterror Card.Type5.SetValue('1.123456');
+        Error('%1', GetLastErrorText());
+    end;
+
+    [Test]
+    procedure EighteenDigits_PlainText()
+    var
+        Card: TestPage "TDN Card";
+    begin
+        Open(Card);
+        Card.Wide.SetValue('1.123456000000000000001');
+        Error('%1', Card.Wide.Value());
+    end;
+
+    [Test]
+    procedure EmptyVariant_Integer()
+    var
+        Card: TestPage "TDN Card";
+        Entry: Variant;
+    begin
+        Open(Card);
+        Entry := '';
+        asserterror Card.Whole.SetValue(Entry);
+        Error('%1', GetLastErrorText());
+    end;
+
+    [Test]
+    procedure EmptyVariant_BigInteger()
+    var
+        Card: TestPage "TDN Card";
+        Entry: Variant;
+    begin
+        Open(Card);
+        Entry := '';
+        asserterror Card.Big.SetValue(Entry);
+        Error('%1', GetLastErrorText());
+    end;
+
+    [Test]
+    procedure EmptyVariant_IntegerVariable()
+    var
+        Card: TestPage "TDN Card";
+        Entry: Variant;
+    begin
+        Open(Card);
+        Entry := '';
+        asserterror Card.VInt.SetValue(Entry);
+        Error('%1', GetLastErrorText());
+    end;
+
+    [Test]
+    procedure TypedBlank_Integer()
+    var
+        Card: TestPage "TDN Card";
+    begin
+        Open(Card);
+        Card.Whole.SetValue(' ');
+        Error('%1', Card.Whole.Value());
+    end;
+
+    [Test]
+    procedure SourceCard_RecordVariable()
+    var
+        Card: TestPage "TDN Card";
+    begin
+        Open(Card);
+        asserterror Card.Other.SetValue('1.2345');
+        Error('%1', GetLastErrorText());
+    end;
+
+    [Test]
+    procedure NoRow_IntegerText()
+    var
+        Row: Record "TDN Row";
+        Card: TestPage "TDN Card";
+    begin
+        Row.DeleteAll();
+        Commit();
+        Card.OpenEdit();
+        asserterror Card.Whole.SetValue('abc');
+        Error('%1', GetLastErrorText());
     end;
 }
