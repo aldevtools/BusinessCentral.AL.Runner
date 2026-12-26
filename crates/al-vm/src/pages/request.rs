@@ -314,9 +314,6 @@ impl Session {
         want_parameters: bool,
     ) -> Result<(RequestClosed, Option<String>), Signal> {
         let engine = self.engine();
-        if let Some(report) = engine.program.objects[object].report.as_ref() {
-            crate::reports::dependency_items::require_pinned_entry(report, false)?;
-        }
         let name = engine.program.objects[object].name.clone();
         let Some(page) = engine.program.objects[object].page.as_ref() else {
             return unsupported(format!(
@@ -483,7 +480,7 @@ impl Session {
     fn close_after_handler_error(&mut self, st: &St, err: &al_builtins::native::AlError) -> Result<(), Signal> {
         let object = st.borrow().object as usize;
         let refuse = |what: &str| unsupported(format!("a request page handler error with {what} (close not pinned)"));
-        self.refuse_ext_save_values_close(st, "a handler error")?;
+        self.refuse_ext_save_values_close(st, super::open::HANDLER_ERROR)?;
         let ext_closes = page_of(&self.engine(), st)
             .ext_triggers
             .iter()
@@ -528,15 +525,7 @@ impl Session {
         {
             return refuse("subscribers to the request page's close events");
         }
-        let members: std::sync::Arc<[String]> = al_builtins::value::ACTION_MEMBERS
-            .iter()
-            .map(|m| m.to_string())
-            .collect();
-        let cancel = al_builtins::value::ACTION_MEMBERS
-            .iter()
-            .position(|m| *m == "Cancel")
-            .expect("Cancel is an Action member") as i32;
-        match self.query_close_answer(st, vec![Value::Option(cancel, members)]) {
+        match self.query_close_answer(st, vec![crate::pages::platform_close::action_value("Cancel")]) {
             // OnClosePage does not run (assumption `request-page-query-close-false-handler`).
             Ok(Some(false)) if self.handler_error_veto(st, err) => return Ok(()),
             Ok(Some(false)) => return refuse("an OnQueryClosePage that answers false"),
@@ -577,6 +566,7 @@ impl Session {
         }
         // A limit did not cancel this form at the same row counts as the others (`dataset_limit.rs`).
         self.dataset_limit_refuses_output(&schema)?;
+        let items = self.item_view_copies(&inst);
         let (written, run) = self.request_page_report_run(st, object, &inst, &schema, (true, None))?;
         let declared = self.data_file_items(&run)?;
         let data = written.finish_data_set(&declared)?;
@@ -591,7 +581,7 @@ impl Session {
         st.borrow_mut().result = Some("SaveAsXml".into());
         // SaveValues: the close stores the values of the page and of its extensions; the next run opens with them (al-language-onprem/
         // corpus:"LT Y60 OP Ext SaveAsXml" ReportExt_SaveValues_SaveAsXml_NextRun).
-        self.store_page_values(st, false)?;
+        self.store_page_values(st, false, Some(&items))?;
         self.mark_closed(st);
         Ok(Value::Null)
     }
@@ -673,6 +663,7 @@ impl Session {
         schema: &crate::reports::Schema,
         (xml, output): (bool, Option<&crate::report_placeholder::SaveOutput>),
     ) -> Result<(crate::dataset::Dataset, crate::reports::Run), Signal> {
+        self.admit_start(object, crate::reports::dependency_items::Start::Other)?;
         let ext: Vec<(Inst, usize)> = {
             let state = st.borrow();
             schema
@@ -1210,7 +1201,9 @@ impl Session {
             let Value::Record(rec) = inst.borrow().globals[slot].clone() else {
                 continue;
             };
+            let before = crate::records::View::of(&rec.borrow());
             self.apply_parameter_view(&rec, &view)?;
+            self.parameter_view_applied(inst, &rec, before);
         }
         Ok(())
     }
