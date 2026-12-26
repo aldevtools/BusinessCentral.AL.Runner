@@ -970,6 +970,10 @@ pub(crate) struct ReportState {
     pub(crate) curr_report_language: Option<i32>,
     /// `CurrReport.FormatRegion` of the report started by `Run` or `RunModal` (empty text until a trigger sets it).
     pub(crate) format_region: Option<String>,
+    /// .NET texts in this place of a report are not measured (`reports/dotnet_culture.rs`).
+    pub(crate) dotnet_culture_unmeasured: bool,
+    /// The report instances whose OnInitReport or request page set a region or a language: it counts for their run.
+    pub(crate) dotnet_culture_set_before_run: Vec<std::rc::Weak<RefCell<Instance>>>,
     /// `Language` and `FormatRegion` set on a report variable outside a run, by variable (`reports.rs` `variable_culture`):
     /// the language, the region, and whether a SaveAs already used them.
     pub(crate) variable_culture: Vec<VariableCulture>,

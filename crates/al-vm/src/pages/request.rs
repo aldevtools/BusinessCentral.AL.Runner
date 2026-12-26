@@ -298,9 +298,11 @@ impl Session {
         run_ext: Vec<(usize, Inst)>,
         want_parameters: bool,
     ) -> Result<(RequestClosed, Option<String>), Signal> {
-        self.request_ok_only_open(object, want_parameters, |s| {
-            s.request_ext_triggers_open(object, |s| {
-                s.open_request_page(inst, object, seed, run_ext, want_parameters)
+        self.in_unmeasured_culture(true, |s| {
+            s.request_ok_only_open(object, want_parameters, |s| {
+                s.request_ext_triggers_open(object, |s| {
+                    s.open_request_page(inst, object, seed, run_ext, want_parameters)
+                })
             })
         })
     }

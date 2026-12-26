@@ -42,7 +42,6 @@ decimal-limit-rounds-down
 decimal-overflow-past-limit
 decimal-var-field-range
 delete-all-row-code-scan-order
-dotnet-datetime-tostring-plain-space
 dotnet-datetime-utc-zone-conversions
 dotnet-null-value-type-argument
 dotnet-one-accessor-override
