@@ -21,6 +21,7 @@ pub mod metadata_not_found;
 pub mod read_isolation;
 pub mod recordref_closed;
 pub mod signature;
+mod stored_size;
 pub mod stream;
 pub mod stream_after_stop;
 pub(crate) mod stream_bigtext;
