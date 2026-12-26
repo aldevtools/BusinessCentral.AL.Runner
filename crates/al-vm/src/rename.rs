@@ -8,11 +8,13 @@
 //! renamed rows count; a referencing field inside the child's primary key re-keys the child, and
 //! the child's own OnRename does not run.
 //!
-//! Rename propagation to related tables. Entry points: `rename_references`, `propagate_rename`.
+//! Rename propagation to related tables. Entry points: `rename_references`, `propagate_rename`,
+//! `tables_a_rename_rewrites`.
 
 use crate::Session;
 use crate::rename_blank_key::changes_to_or_from_blank;
 use crate::rename_short_field::RenameCall;
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::filter::{FieldFilter, FilterExpr};
 use al_builtins::native::{Signal, unsupported};
 use al_builtins::ops;
@@ -20,6 +22,7 @@ use al_builtins::value::{RtType, Value};
 use al_data::{RenameOutcome, Scan, Store, TableDef, WriteOutcome, position};
 use al_ir as ir;
 use std::cmp::Ordering;
+use std::collections::BTreeSet;
 
 /// A field (of table object `table`, at `pos`) whose relation arm `arm` points at the renamed table.
 pub(crate) struct RenameRef {
@@ -69,6 +72,8 @@ pub(crate) struct References {
     unread: Vec<UnreadRef>,
     /// No rule that asks how many relations the table has counts these.
     earlier: Vec<EarlierRef>,
+    /// The assumptions the relations rest on.
+    assumes: Vec<Assumption>,
 }
 
 impl References {
@@ -89,6 +94,116 @@ impl References {
     pub(crate) fn read(&self) -> &[RenameRef] {
         &self.read
     }
+}
+
+/// Every relation arm that points at table object `table`, named `name`, and the fields whose relation to it cannot be read.
+fn relations_to(program: &ir::Program, table: u32, name: &str) -> References {
+    let name = name.to_lowercase();
+    let mut refs = References::default();
+    for (oi, o) in program.objects.heads().iter().enumerate() {
+        let Some(schema) = &o.table else { continue };
+        for (pos, f) in schema.fields.iter().enumerate() {
+            if !f.relation {
+                continue;
+            }
+            let unread = |why: String| UnreadRef {
+                table: oi as u32,
+                ty: f.ty.clone(),
+                why,
+            };
+            // The arms with `Field = filter(x)` conditions are kept apart (`relation_runtime`); a rename follows them as
+            // validation does (assumption rename-follows-filter-condition-arms).
+            let arms = if f.relation_arms.is_empty() {
+                &f.relation_runtime
+            } else {
+                &f.relation_arms
+            };
+            if arms.is_empty() {
+                let why = || {
+                    format!(
+                        "{}.{} relates to it through a TableRelation shape that is not understood yet (TableRelation = {})",
+                        o.name,
+                        f.name,
+                        relation_shape(f)
+                    )
+                };
+                let mentions = f
+                    .properties
+                    .iter()
+                    .any(|(k, v)| k.eq_ignore_ascii_case("TableRelation") && crate::recmeta::mentions_table(v, &name));
+                if mentions {
+                    refs.unread.push(unread(why()));
+                } else if ir::FieldFacts::of(f).validate_relation {
+                    let earlier = f.relation_by_text.iter().filter(|a| a.table == Some(table as usize));
+                    refs.earlier
+                        .extend(earlier.filter(|a| a.wheres.is_some()).map(|arm| EarlierRef {
+                            arm: RenameRef {
+                                table: oi,
+                                pos,
+                                arm: arm.clone(),
+                                sole_arm: false,
+                            },
+                            why: why(),
+                        }));
+                }
+                continue;
+            }
+            for arm in arms {
+                match arm.table {
+                    Some(a) if a == table as usize => {
+                        // A `Field = filter(<> X)` arm is pinned (corpus:"LT TR Arms"/Seed
+                        // Rename_FollowsOnlyTheArmsThatApply: the rows the filter takes follow the rename, the others
+                        // stay); any other filter form is the assumption.
+                        if arm.conditions.iter().any(|c| c.filter && !single_not_equal(&c.value)) {
+                            refs.assumes.push(Assumption::RenameFollowsFilterConditionArms);
+                        }
+                        if arm.wheres.is_none() {
+                            refs.unread.push(unread(format!(
+                                "the where() of {}.{}'s relation is not understood yet (TableRelation = {})",
+                                o.name,
+                                f.name,
+                                relation_shape(f)
+                            )));
+                            continue;
+                        }
+                        refs.assumes.extend(&arm.assumes);
+                        refs.read.push(RenameRef {
+                            table: oi,
+                            pos,
+                            arm: arm.clone(),
+                            sole_arm: arms.len() == 1,
+                        });
+                    }
+                    // An arm whose target the workspace does not declare may still be this table
+                    // through a name we could not resolve.
+                    None if crate::recmeta::mentions_table(&arm.table_name, &name) => {
+                        refs.unread.push(unread(format!(
+                            "{}.{} relates to a table of the same name this workspace cannot resolve",
+                            o.name, f.name
+                        )));
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
+    refs
+}
+
+/// The tables whose rows the Rename of a row of table object `table` can rewrite ([`relations_to`], the fields that
+/// [`Session::propagate_rename`] follows, and those whose relation the runner cannot read): for a static reach.
+pub fn tables_a_rename_rewrites(program: &ir::Program, table: usize) -> BTreeSet<u32> {
+    let objects = program.objects.heads();
+    let refs = relations_to(program, table as u32, &objects[table].name);
+    let followed = |r: &&RenameRef| {
+        let schema = objects[r.table].table.as_ref();
+        schema.is_some_and(|s| ir::FieldFacts::of(&s.fields[r.pos]).validate_relation)
+    };
+    (refs.read.iter().chain(refs.earlier.iter().map(|e| &e.arm)))
+        .filter(followed)
+        .map(|r| r.table as u32)
+        .chain(refs.unread.iter().map(|u| u.table))
+        .collect()
 }
 
 /// The field's TableRelation as written: the text of each declaration and `modify()`.
@@ -276,100 +391,10 @@ impl Session {
         Ok(linked)
     }
 
-    /// Every relation arm that points at table `t`, and the fields whose relation to it cannot be read.
+    /// The relations to table `t` ([`relations_to`]), with the assumptions they rest on.
     pub(crate) fn rename_references(&self, t: &TableDef) -> Result<References, Signal> {
-        let name = t.name.to_lowercase();
-        let mut refs = References::default();
-        for (oi, o) in self.engine.program.objects.heads().iter().enumerate() {
-            let Some(schema) = &o.table else { continue };
-            for (pos, f) in schema.fields.iter().enumerate() {
-                if !f.relation {
-                    continue;
-                }
-                let unread = |why: String| UnreadRef {
-                    table: oi as u32,
-                    ty: f.ty.clone(),
-                    why,
-                };
-                // The arms with `Field = filter(x)` conditions are kept apart (`relation_runtime`); a rename follows them as
-                // validation does (assumption rename-follows-filter-condition-arms).
-                let arms = if f.relation_arms.is_empty() {
-                    &f.relation_runtime
-                } else {
-                    &f.relation_arms
-                };
-                if arms.is_empty() {
-                    let why = || {
-                        format!(
-                            "{}.{} relates to it through a TableRelation shape that is not understood yet (TableRelation = {})",
-                            o.name,
-                            f.name,
-                            relation_shape(f)
-                        )
-                    };
-                    let mentions = f.properties.iter().any(|(k, v)| {
-                        k.eq_ignore_ascii_case("TableRelation") && crate::recmeta::mentions_table(v, &name)
-                    });
-                    if mentions {
-                        refs.unread.push(unread(why()));
-                    } else if self.engine.field_facts[oi][pos].validate_relation {
-                        let earlier = f.relation_by_text.iter().filter(|a| a.table == Some(t.object as usize));
-                        refs.earlier
-                            .extend(earlier.filter(|a| a.wheres.is_some()).map(|arm| EarlierRef {
-                                arm: RenameRef {
-                                    table: oi,
-                                    pos,
-                                    arm: arm.clone(),
-                                    sole_arm: false,
-                                },
-                                why: why(),
-                            }));
-                    }
-                    continue;
-                }
-                for arm in arms {
-                    match arm.table {
-                        Some(a) if a == t.object as usize => {
-                            // A `Field = filter(<> X)` arm is pinned (corpus:"LT TR Arms"/Seed
-                            // Rename_FollowsOnlyTheArmsThatApply: the rows the filter takes follow the rename, the others
-                            // stay); any other filter form is the assumption.
-                            if arm.conditions.iter().any(|c| c.filter && !single_not_equal(&c.value)) {
-                                al_builtins::assumptions::assume(
-                                    al_builtins::assumptions::Assumption::RenameFollowsFilterConditionArms,
-                                );
-                            }
-                            if arm.wheres.is_none() {
-                                refs.unread.push(unread(format!(
-                                    "the where() of {}.{}'s relation is not understood yet (TableRelation = {})",
-                                    o.name,
-                                    f.name,
-                                    relation_shape(f)
-                                )));
-                                continue;
-                            }
-                            for a in &arm.assumes {
-                                al_builtins::assumptions::assume(*a);
-                            }
-                            refs.read.push(RenameRef {
-                                table: oi,
-                                pos,
-                                arm: arm.clone(),
-                                sole_arm: arms.len() == 1,
-                            });
-                        }
-                        // An arm whose target the workspace does not declare may still be this table
-                        // through a name we could not resolve.
-                        None if crate::recmeta::mentions_table(&arm.table_name, &name) => {
-                            refs.unread.push(unread(format!(
-                                "{}.{} relates to a table of the same name this workspace cannot resolve",
-                                o.name, f.name
-                            )));
-                        }
-                        _ => {}
-                    }
-                }
-            }
-        }
+        let refs = relations_to(&self.engine.program, t.object, &t.name);
+        refs.assumes.iter().for_each(|a| assume(*a));
         Ok(refs)
     }
 

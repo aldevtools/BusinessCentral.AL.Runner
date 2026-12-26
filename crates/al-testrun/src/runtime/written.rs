@@ -13,7 +13,8 @@
 //! What a test that did not run to its end can change that a later test of the codeunit reads (static
 //! reach: tables, codeunit globals, session state; `unknown` for a refused construct or a run by a
 //! run-time id), for the trust of later failures. Entry points: `ReachFacts` (`inserts`: the tables a
-//! reach can add rows to), `changes_read_by`, `ReachIndex`, `reach_facts`, `union_call_reach_facts`
+//! reach can add rows to; `renames`: the tables whose rows it can rename), `changes_read_by`, `ReachIndex`
+//! (`changed_tables`: what a reach writes plus what a Rename rewrites), `reach_facts`, `union_call_reach_facts`
 //! (calls only, for `login.rs`), `login_subscriber_reach_facts` (a login subscriber's calls, runs,
 //! table triggers and the app's own events), `remainder_reach_facts` (a test a statement of its own
 //! body refused: its writes plus the rest of its body), `settled_flags`.
@@ -118,6 +119,11 @@ pub(crate) struct ReachFacts {
     /// Tables a reached routine writes: Insert, Modify, Delete, DeleteAll, ModifyAll and Rename on a record of a known
     /// table, and the source table of a page variable.
     pub writes: BTreeSet<u32>,
+    /// The tables of `writes` whose rows a reached routine can give another primary key: Rename on a record of a known
+    /// table not declared temporary, and the source table of a page variable unless the page says SourceTableTemporary.
+    /// The runtime rewrites the rows that relate to such a table: [`ReachIndex::changed_tables`] names their tables. They are no
+    /// writes of the routine itself, which is what `login.rs` asks `writes` for.
+    pub renames: BTreeSet<u32>,
     /// The tables of `writes` a reached routine can add a row to: Insert on a record of a known table that is not
     /// declared temporary, and the source table of a page variable unless the page says SourceTableTemporary (the page
     /// client inserts). Modify, Delete, DeleteAll, ModifyAll and Rename need a row that is already there, and a
@@ -159,6 +165,7 @@ impl ReachFacts {
     pub fn absorb(&mut self, other: &ReachFacts) {
         self.touched.extend(other.touched.iter().copied());
         self.writes.extend(other.writes.iter().copied());
+        self.renames.extend(other.renames.iter().copied());
         self.inserts.extend(other.inserts.iter().copied());
         self.writes_any |= other.writes_any;
         self.persistent_writes.extend(other.persistent_writes.iter().copied());
@@ -215,6 +222,8 @@ pub(crate) struct ReachIndex {
     report_clean: std::sync::Mutex<Vec<u64>>,
     /// [`ReachIndex::own_entries_take`]: the sequences the bodies behind the entry points name, collected once.
     own_entries_taken: OnceLock<Vec<Option<Box<str>>>>,
+    /// Per table object: the tables a Rename of its rows rewrites (al-vm `tables_a_rename_rewrites`), asked once.
+    rewritten: Vec<OnceLock<BTreeSet<u32>>>,
 }
 
 impl ReachIndex {
@@ -295,7 +304,19 @@ impl ReachIndex {
             report_clean: std::sync::Mutex::new(vec![0; total.div_ceil(64)]),
             first_routine,
             own_entries_taken: OnceLock::new(),
+            rewritten: objs.iter().map(|_| OnceLock::new()).collect(),
         }
+    }
+
+    /// The tables reach `f` can change as far as it names them: those it writes, and those whose rows the runtime rewrites
+    /// after its renames (corpus:"LT TR Arms"/Seed Rename_FollowsOnlyTheArmsThatApply). What `f` does not name
+    /// is `writes_any` and `unknown`.
+    pub(crate) fn changed_tables(&self, lowered: &Lowered, f: &ReachFacts) -> BTreeSet<u32> {
+        let rewritten = (f.renames.iter()).flat_map(|&t| {
+            let t = t as usize;
+            self.rewritten[t].get_or_init(|| al_vm::tables_a_rename_rewrites(&lowered.program, t))
+        });
+        f.writes.iter().chain(rewritten).copied().collect()
     }
 
     /// How many routines are known to reach no report the runtime refuses.
@@ -327,8 +348,8 @@ impl ReachIndex {
         for step in &self.summary(events, lowered, o, r)?.steps {
             match step {
                 Step::Write(Some(t), _) => out.push(*t),
-                // A persistent write always comes with its `Write` step.
-                Step::Push(..) | Step::Events(_) | Step::TableOps(..) | Step::Persistent(_) => {}
+                // A persistent write and a rename always come with their `Write` step.
+                Step::Push(..) | Step::Events(_) | Step::TableOps(..) | Step::Persistent(_) | Step::Rename(_) => {}
                 Step::Write(None, _) | Step::NamedWrite | Step::Run(_) | Step::Unknown(_) | Step::Unnamed(_) => {
                     return None;
                 }
@@ -1086,6 +1107,10 @@ impl<'a> Walk<'a> {
                 Step::Write(t, insert) => self.note_table_write(*t, *insert),
                 Step::NamedWrite => self.note_table_write(None, false),
                 Step::Persistent(t) => self.note_persistent_write(*t),
+                Step::Rename(t) if self.facts => {
+                    self.out.renames.insert(*t);
+                }
+                Step::Rename(_) => {}
             }
         }
     }
@@ -1136,6 +1161,8 @@ enum Step {
     Write(Option<u32>, bool),
     /// [`Walk::note_persistent_write`]: the table, or none for a `RecordRef`.
     Persistent(Option<u32>),
+    /// A key change of rows of this table ([`ReachFacts::renames`]).
+    Rename(u32),
 }
 
 /// Whether a slot of type `ty` holds a Record, also as the elements of an array.
@@ -1325,6 +1352,8 @@ impl Rec<'_> {
                             self.note_table_write(Some(*t));
                         } else {
                             self.note_table_insert(*t);
+                            // A changed key field renames the row.
+                            self.step(Step::Rename(*t));
                         }
                         // The page client inserts, modifies, deletes and validates with the triggers.
                         self.table_ops(*t as usize, ops::ALL);
@@ -1744,6 +1773,9 @@ impl Rec<'_> {
                 }
                 if let (Some(t), false, true) = (table, temporary, op & ops::KEEPS != 0) {
                     self.note_persistent_write(Some(t));
+                    if op == ops::RENAME {
+                        self.step(Step::Rename(t));
+                    }
                 }
                 if ops::runs_triggers(method, args) {
                     match table {
@@ -2058,11 +2090,51 @@ pub(crate) mod tests {
         assert!(!has(&all, &|f| f.writes_any));
     }
 
+    // A Rename of a stored record, in AL or by the page client, changes the tables that relate to the renamed one; `writes`
+    // stays what the routine writes itself. A temporary record and a Modify change no other table.
+    #[test]
+    fn a_rename_changes_the_tables_that_relate_to_the_renamed_one() {
+        let l = lowered(
+            r#"
+            table 50100 A { fields { field(1; K; Code[10]) { } } keys { key(PK; K) { } } }
+            table 50101 B { fields { field(1; N; Integer) { } field(2; A; Code[10]) { TableRelation = A; } }
+                keys { key(PK; N) { } } }
+            table 50102 C { fields { field(1; K; Code[10]) { } } keys { key(PK; K) { } } }
+            page 50103 "A Card" { SourceTable = A; layout { area(Content) { field(K; Rec.K) { } } } }
+            page 50104 "A Temp" { SourceTable = A; SourceTableTemporary = true;
+                layout { area(Content) { field(K; Rec.K) { } } } }
+            codeunit 50105 X {
+                procedure Renames() var R: Record A; begin R.Rename('N'); end;
+                procedure Modifies() var R: Record A; begin R.Modify(); end;
+                procedure Temporary() var R: Record A temporary; begin R.Rename('N'); end;
+                procedure Page() var P: TestPage "A Card"; begin P.OpenEdit(); end;
+                procedure TempPage() var P: TestPage "A Temp"; begin P.OpenEdit(); end; }
+            "#,
+        );
+        let events = al_vm::events::Registry::build(&l.program);
+        let index = ReachIndex::new(&events, &l);
+        let table = |name: &str| l.program.objects.heads().iter().position(|o| o.name == name).unwrap() as u32;
+        let (a, b) = (table("A"), table("B"));
+        for (name, changed) in [
+            ("Renames", BTreeSet::from([a, b])),
+            ("Page", BTreeSet::from([a, b])),
+            ("Modifies", BTreeSet::from([a])),
+            ("Temporary", BTreeSet::from([a])),
+            ("TempPage", BTreeSet::from([a])),
+        ] {
+            let (o, r) = routine(&l, "X", name);
+            let f = reach_facts(&events, &l, &index, o, r);
+            assert_eq!(f.writes, BTreeSet::from([a]), "{name}");
+            assert_eq!(index.changed_tables(&l, &f), changed, "{name}");
+        }
+    }
+
     /// Every fact of `a` and `b`, with only whether there is a reason for `unknown` and `report_cannot_run` (which reason a
     /// walk names first depends on the order it visits routines in).
     fn same_facts(a: &ReachFacts, b: &ReachFacts) -> bool {
         a.touched == b.touched
             && a.writes == b.writes
+            && a.renames == b.renames
             && a.inserts == b.inserts
             && a.writes_any == b.writes_any
             && a.reads_any == b.reads_any

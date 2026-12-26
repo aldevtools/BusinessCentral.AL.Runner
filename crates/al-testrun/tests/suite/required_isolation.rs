@@ -443,6 +443,47 @@ codeunit 50662 "Later Reader"
     assert_eq!(outcome(&o, "L2"), &Outcome::Pass, "{o:?}");
 }
 
+// A Rename rewrites the rows of each table that relates to the renamed one, in the runtime and not in a trigger
+// (corpus:"LT TR Arms"/Seed Rename_FollowsOnlyTheArmsThatApply). A Disabled codeunit whose Rename did not run here left
+// rows on BC that the run does not have: a later reader of the related table is not run on the old ones. A reader of a
+// table that no Rename rewrites and no reached code writes runs.
+#[test]
+fn a_reader_of_a_table_that_an_unfinished_rename_rewrites_is_not_run() {
+    let o = run(
+        r#"
+table 50670 "RnA" { fields { field(1; K; Code[10]) { } } keys { key(PK; K) { } } }
+table 50671 "RnB"
+{
+    fields { field(1; N; Integer) { } field(2; A; Code[10]) { TableRelation = "RnA"; } }
+    keys { key(PK; N) { } }
+}
+table 50672 "RnC" { fields { field(1; K; Code[10]) { } } keys { key(PK; K) { } } }
+codeunit 50670 "RnDisabled"
+{
+    Subtype = Test;
+    RequiredTestIsolation = Disabled;
+    [Test] procedure Rn1() var B: Record "RnB"; C: Record "RnC"; begin if not B.IsEmpty() or not C.IsEmpty() then Error('rows'); end;
+    [Test] procedure Rn2() var A: Record "RnA"; begin A.FindFirst(); A.Rename('NEW'); end;
+}
+codeunit 50671 "RnReader"
+{
+    Subtype = Test;
+    [Test] procedure RnB1() var B: Record "RnB"; begin if not B.IsEmpty() then Error('rows'); end;
+}
+codeunit 50672 "RnOther"
+{
+    Subtype = Test;
+    [Test] procedure RnC1() var C: Record "RnC"; begin if not C.IsEmpty() then Error('rows'); end;
+}
+"#,
+        true,
+    );
+    assert_eq!(outcome(&o, "Rn1"), &Outcome::Pass, "{o:?}");
+    assert!(matches!(outcome(&o, "Rn2"), Outcome::Fail(_)), "{o:?}");
+    assert!(not_run(outcome(&o, "RnB1"), "its test Rn2"), "{o:?}");
+    assert_eq!(outcome(&o, "RnC1"), &Outcome::Pass, "{o:?}");
+}
+
 // StartSession in a test raises TestStartSessionNotAllowed under a runner's TestIsolation = Codeunit
 // (corpus:"Test StartSession Record") and under RequiredTestIsolation = Function on the TestRunnerHub
 // (RqIsolationModes.al:454-462). Under Disabled BC starts the session and it runs to its end (:585-614 RQ_D03, RQ_D04, BC 28

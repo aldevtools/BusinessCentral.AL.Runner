@@ -207,3 +207,69 @@ codeunit 78627 "IK After The Taker"
             Error('first number');
     end;
 }
+
+table 78620 "IK Renamed"
+{
+    fields
+    {
+        field(1; K; Code[10]) { }
+    }
+    keys
+    {
+        key(PK; K) { }
+    }
+}
+
+table 78621 "IK Relates"
+{
+    fields
+    {
+        field(1; N; Integer) { }
+        field(2; K; Code[10]) { TableRelation = "IK Renamed"; }
+    }
+    keys
+    {
+        key(PK; N) { }
+    }
+}
+
+/// Reads "IK Relates" and stops before the Rename that would rewrite its rows.
+codeunit 78628 "IK Stops Before Rename"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    RequiredTestIsolation = Disabled;
+
+    [Test]
+    procedure Reads()
+    var
+        Relates: Record "IK Relates";
+    begin
+        if not Relates.IsEmpty() then
+            Error('rows');
+    end;
+
+    [Test]
+    procedure Renames_Fails()
+    var
+        Renamed: Record "IK Renamed";
+    begin
+        Renamed.FindFirst();
+        Renamed.Rename('NEW');
+    end;
+}
+
+codeunit 78629 "IK Reads Relates"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure RowsOfARename_MainAnswer()
+    var
+        Relates: Record "IK Relates";
+    begin
+        if not Relates.IsEmpty() then
+            Error('rows');
+    end;
+}

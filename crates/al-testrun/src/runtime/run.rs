@@ -1749,9 +1749,10 @@ fn carry_disabled(
     let partial = unfinished.is_some() || after_refused.is_some();
     let reach = partial.then(|| super::discovery::unit_facts(engine, lowered, object));
     if let Some(reach) = &reach {
+        let changeable = super::not_run_link::tables_changeable(engine, lowered, reach);
         for r in routines.clone() {
             let touched = tables_touched(lowered, object, r).into_iter();
-            tables.extend(touched.filter(|&t| super::not_run_link::can_write(reach, t)));
+            tables.extend(touched.filter(|t| changeable.as_ref().is_none_or(|c| c.contains(t))));
             unbounded |= unfinished.is_some() && super::not_run_link::writes_unbounded(engine, lowered, object, r);
         }
     }

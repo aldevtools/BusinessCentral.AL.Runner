@@ -326,6 +326,63 @@ fn a_test_that_reads_the_row_only_through_the_page_it_opens_sees_it() {
     );
 }
 
+// A test that renames a record rewrites the rows that relate to it (`ReachFacts::renames`). That is no write of the
+// test itself, so a test codeunit that reads the login's row still gets the login. The dependency's login code stops
+// with an error here, so that a codeunit that gets the login does not run: with the rewritten tables in
+// `ReachFacts::writes` it would run. Only an event subscriber reads the row, so no later question raises the login.
+#[test]
+fn a_rename_that_rewrites_the_login_table_keeps_the_login() {
+    let relation = DEP.replace(
+        "field(2; Completed; Boolean) { }",
+        "field(2; Completed; Boolean) { } field(3; Kind; Code[10]) { TableRelation = \"Guided Experience Kind\"; }",
+    );
+    assert_ne!(relation, DEP);
+    let dep = format!(
+        r#"{relation}
+table 1993 "Guided Experience Kind" {{ fields {{ field(1; K; Code[10]) {{ }} }} keys {{ key(PK; K) {{ }} }} }}
+codeunit 1991 "Guided Experience Events"
+{{
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"Company Triggers", 'OnCompanyOpenCompleted', '', false, false)]
+    local procedure StopsHere()
+    begin
+        Error('The login code cannot run here.');
+    end;
+}}
+"#
+    );
+    let main = r#"
+codeunit 51170 "Rename Registration"
+{
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"Guided Experience", 'OnRegisterAssistedSetup', '', false, false)]
+    local procedure HandleOnRegisterAssistedSetup()
+    var G: Codeunit "Guided Experience";
+    begin
+        G.InsertAssistedSetup(51170);
+    end;
+}
+codeunit 51171 "Rename Events"
+{
+    procedure Raise() begin OnCheck(); end;
+    [IntegrationEvent(false, false)] local procedure OnCheck() begin end;
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"Rename Events", 'OnCheck', '', false, false)]
+    local procedure HandleOnCheck()
+    var G: Codeunit "Guided Experience";
+    begin
+        if not G.AssistedSetupExistsAndIsNotComplete(51170) then Error('The row is not there.');
+    end;
+}
+codeunit 51172 "Rename Test"
+{
+    Subtype = Test;
+    [Test] procedure ReadsTheRow() var E: Codeunit "Rename Events"; begin E.Raise(); end;
+    [Test] procedure RenamesAKind() var K: Record "Guided Experience Kind"; begin K.K := 'A'; K.Insert(); K.Rename('B'); end;
+}
+"#;
+    for (test, outcome) in super::tests::outcomes_over_dependency(main, &dep) {
+        assert!(matches!(outcome, Outcome::NotRun(_)), "{test}: {outcome:?}");
+    }
+}
+
 // A test codeunit that inserts the row itself before the page reads it runs without the login: here the dependency's
 // login code stops with an error, so a codeunit that raised the login would not run. The app's own login subscriber
 // registered the row before the first test (corpus:"LGN Login Checklist Tests"/LoginChecklist_FirstTest_WhatTheSessionSaw), so the test finds it and does not

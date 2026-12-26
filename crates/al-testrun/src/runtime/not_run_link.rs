@@ -21,7 +21,8 @@
 //!   back nothing for its login. (Counting what the login subscribers write through their own calls, Guided
 //!   Experience, Translation and more, held back about 2,100 BC 27.5 corpus cases that pass on BC.)
 //!
-//! The writes are those of the routine's static reach. Where that reach is not fully known or writes a table not known
+//! The writes are those of the routine's static reach, with the tables that a Rename in it rewrites
+//! (`ReachIndex::changed_tables`). Where that reach is not fully known or writes a table not known
 //! statically, every table the routine and its calls name counts as well; its session state counts only through what it
 //! is known to change, as for the chain's members (`chain.rs` `onrun_writes`). A codeunit that can leave nothing of
 //! these leaves the state it was given.
@@ -124,9 +125,15 @@ pub(super) fn storage_changeable(f: &ReachFacts) -> StorageKinds {
     storage_changed(f)
 }
 
-/// Whether reach `f` can write table `t`: any table when it may write one it does not name ([`writes_bounded`]).
-pub(super) fn can_write(f: &ReachFacts, t: u32) -> bool {
-    !writes_bounded(f) || f.writes.contains(&t)
+/// The tables reach `f` can change ([`ReachIndex::changed_tables`]); `None` when it may write one it does not name
+/// ([`writes_bounded`]): any table then.
+pub(super) fn tables_changeable(
+    engine: &Arc<al_vm::Engine>,
+    lowered: &Lowered,
+    f: &ReachFacts,
+) -> Option<BTreeSet<u32>> {
+    let index = engine.derived(|| ReachIndex::new(&engine.events, lowered));
+    writes_bounded(f).then(|| index.changed_tables(lowered, f))
 }
 
 /// Whether reach `f` writes only tables known statically: no part of it is unknown, and it writes through no RecordRef,
@@ -203,19 +210,20 @@ pub(crate) fn note_stopped(
     let own = union_reach_facts_without_database_events(&engine.events, lowered, &index, &roots, &[]);
     let changed = session.store_mut().tables_changed_since(changes_from);
     let runner_rows = super::suite_rows::tables_of_runner(&engine.program, runner);
-    let other_changed = changed.difference(&runner_rows).any(|t| !own.writes.contains(t));
+    let writes = index.changed_tables(lowered, &own);
+    let other_changed = changed.difference(&runner_rows).any(|t| !writes.contains(t));
     if !own_reach_known(&own, lowered) || other_changed {
         return;
     }
     let kept = take_hit_bits();
-    let quiet = scratch().is_some_and(|(mut s, watched)| asks_all_off(&mut s, &own.writes, watched));
+    let quiet = scratch().is_some_and(|(mut s, watched)| asks_all_off(&mut s, &writes, watched));
     take_hit_bits();
     add_hit_bits(kept);
     if quiet {
         let stopped = StoppedSession {
             onrun_only,
             storage: storage_changed(&own),
-            writes: own.writes,
+            writes,
         };
         STOPPED.with(|s| *s.borrow_mut() = Some(Some(stopped)));
     }
@@ -267,7 +275,7 @@ pub(super) fn not_run_link(
         let (mut storage, mut unbounded) = (StorageKinds::NONE, false);
         for &(_, r) in &roots {
             let f = reach_facts(&engine.events, lowered, &index, oi, r);
-            tables.extend(f.writes.iter().copied());
+            tables.extend(index.changed_tables(lowered, &f));
             if !writes_bounded(&f) {
                 unbounded = true;
                 tables.extend(tables_touched(lowered, oi, r));
