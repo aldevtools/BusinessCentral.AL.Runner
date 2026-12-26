@@ -513,7 +513,10 @@ impl Session {
         self.moved_rec_before_action(st, idx)?;
         let r = self.action_invoke_body(st, idx);
         match r {
-            Ok(v) if st.borrow().host.is_some() => self.moved_rec_after_part_action(st, idx).map(|()| v),
+            Ok(v) if st.borrow().host.is_some() => {
+                self.landed_part_after_own_action(st)?;
+                self.moved_rec_after_part_action(st, idx).map(|()| v)
+            }
             other => other,
         }
     }

@@ -599,9 +599,9 @@ pub struct PageState {
     /// The landing read started with OnFindRecord(`-`) after a TestPart filter (`find_list_part`): the window starts
     /// at the first row of the view, so the open read's tail does not step back with OnNextRecord(-1).
     pub landed_from_view_start: bool,
-    /// A part on the first row of its view after a landing that read each row once (`linked_part_lands_at_start`): it reads
-    /// that row as the page closes (`read_rows_filter_left`).
-    pub filter_row_unread: bool,
+    /// The last landing of the part was a test filter's that found a row and read each row once (`linked_part_lands_at_start`):
+    /// one read of the row it stands on is pending (`landed_part_reads.rs`).
+    pub filter_landed: bool,
     /// The window the page holds starts at the first row of the view: such a landing read, or the open read of the same part
     /// whose OnNextRecord(-1) answered 0 (`part_filter_find.rs`); cleared by the next window read.
     pub find_window_at_view_start: bool,

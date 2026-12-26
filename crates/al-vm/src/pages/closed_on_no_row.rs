@@ -173,6 +173,8 @@ impl Session {
         host.is_some_and(|(host, control)| {
             st.borrow().cursor == Cursor::None
                 && !src.borrow().temporary
+                // BC runs OnNewRecord twice there, which the runner does not.
+                && !self.declares_or_ext_declares(st, "onnewrecord")
                 && self.list_plus_lookup_closed_as_measured(&host, control)
         })
     }

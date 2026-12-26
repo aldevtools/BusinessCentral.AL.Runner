@@ -362,6 +362,7 @@ impl Session {
         if find_worksheet {
             assume(Assumption::TestfilterFindWorksheetLandsAtStart);
         }
+        st.borrow_mut().filter_landed = false;
         let linked = set_filter && self.linked_part_lands_at_start(st)?;
         let r = if !self.is_list(st) && self.declares(st, "onfindrecord") {
             self.page_first_row_from(st, "-", false, crate::pages::open::Forward::No)
@@ -374,7 +375,7 @@ impl Session {
             let r = self.page_first_row_from(st, "-", false, crate::pages::open::Forward::No);
             let mut s = st.borrow_mut();
             s.landed_from_view_start = false;
-            s.filter_row_unread = linked && s.cursor == Cursor::Row;
+            s.filter_landed = linked && s.cursor == Cursor::Row;
             // A landing that found no row holds an empty window from the view's start (`end_move_without_read`).
             if s.cursor != Cursor::Row {
                 s.find_window_at_view_start = true;

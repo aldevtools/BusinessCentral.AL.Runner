@@ -343,7 +343,7 @@ impl Session {
     /// test's only call on it but for value reads is one SetValue of a control bound to a page variable, which left Rec as it
     /// was; its OnValidate read the part's rows again, or asked nothing of the part (`mark_parts_left_alone`); the parts are
     /// linked by fields. Main's refusal stays for an OnValidate that asks a part for an Update or turns it visible without
-    /// that read, and for a part whose page AL code took (BC reads the part as the validate ends, which the runner does not), and for a part with
+    /// that read, for a part left alone whose page AL code took, and for a part with
     /// OnAfterGetCurrRecord (_SortKey_, the open log lacks two runs, issue 11574).
     pub(super) fn first_read_after_variable_edit(&self, host: &St, child: &St) -> bool {
         use super::pinned_shape::TestCall;
