@@ -531,6 +531,23 @@ codeunit 50101 "NCR Tests"
         Check('No');
     end;
 
+    // Last in this codeunit: a refused test flags the tests after it.
+    // Not measured: what a failed Get of the read at the close raises. BC runs the read, so passing without it would be false:
+    // refused.
+    [Test]
+    procedure List_Next_Close_ReadFailsWithGet()
+    var
+        P: TestPage "NCR List";
+    begin
+        Seed();
+        P.OpenView();
+        P.Next();
+        Log.Forget();
+        Log.FailByGetOn('B');
+        P.Close();
+        Check('Q C');
+    end;
+
     local procedure Seed()
     var
         Host: Record "NCR Host";

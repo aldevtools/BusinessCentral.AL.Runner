@@ -18,3 +18,4 @@ NCR Tests::TwoParts_BothNext_Close	ASSUMED list-close-reads-row-again (corpus PR
 NCR Tests::TwoParts_OneNext_Close	ASSUMED list-close-reads-row-again (corpus PR 2848)
 NCR Tests::Worksheet_FirstLastPreviousFirst_Close	ASSUMED list-close-reads-row-again (corpus PR 2848)
 NCR Tests::Worksheet_Next_Close	ASSUMED list-close-reads-row-again (corpus PR 2848)
+NCR Tests::List_Next_Close_ReadFailsWithGet	REFUSED The test result of an error whose text is not pinned

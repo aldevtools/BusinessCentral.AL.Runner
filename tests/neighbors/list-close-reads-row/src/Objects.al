@@ -37,6 +37,7 @@ codeunit 50100 "NCR Log"
     var
         Entries: Text;
         ErrorKey: Code[10];
+        FailByGet: Boolean;
 
     procedure Add(Entry: Text)
     begin
@@ -44,10 +45,21 @@ codeunit 50100 "NCR Log"
     end;
 
     procedure Read(Tag: Text; RowNo: Code[10])
+    var
+        Row: Record "NCR Row";
     begin
         Add(Tag + RowNo);
-        if (ErrorKey <> '') and (ErrorKey = RowNo) then
+        if (ErrorKey <> '') and (ErrorKey = RowNo) then begin
+            if FailByGet then
+                Row.Get('NONE');
             Error('Raised for %1', RowNo);
+        end;
+    end;
+
+    procedure FailByGetOn(RowNo: Code[10])
+    begin
+        ErrorKey := RowNo;
+        FailByGet := true;
     end;
 
     procedure Forget()
@@ -64,6 +76,7 @@ codeunit 50100 "NCR Log"
     procedure FailOn(RowNo: Code[10])
     begin
         ErrorKey := RowNo;
+        FailByGet := false;
     end;
 }
 
