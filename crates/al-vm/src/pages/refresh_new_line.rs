@@ -505,10 +505,10 @@ impl Session {
         let Some((running, earlier)) = s.tree_calls.split_last() else {
             return false;
         };
-        let reads = earlier.iter().filter(|c| !c.failed).all(|c| match (more, c.call) {
-            (_, TestCall::Read) => !c.no,
-            _ => false,
-        });
+        let reads = earlier
+            .iter()
+            .filter(|c| !c.failed)
+            .all(|c| c.call == TestCall::Read && !c.no);
         let failed: Vec<(usize, TestCall)> = earlier
             .iter()
             .enumerate()

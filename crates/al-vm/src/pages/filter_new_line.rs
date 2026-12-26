@@ -121,9 +121,10 @@ impl Session {
         if !st.borrow().open {
             st.borrow_mut().filter_line = None;
         }
-        let line = st.borrow_mut().filter_line.take();
-        let (Some(call), Some(mut line)) = (call, line.clone()) else {
-            st.borrow_mut().filter_line = line;
+        let Some(call) = call else {
+            return Ok(());
+        };
+        let Some(mut line) = st.borrow_mut().filter_line.take() else {
             return Ok(());
         };
         if line.running {
