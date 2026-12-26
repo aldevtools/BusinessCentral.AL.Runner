@@ -1,0 +1,418 @@
+table 69860 "LV Shade" { LookupPageId = "LV Shades"; fields { field(1; "Code"; Code[10]) { } field(2; Name; Text[30]) { } } keys { key(PK; "Code") { } } }
+table 69861 "LV Find" { LookupPageId = "LV Finds"; fields { field(1; "Code"; Code[10]) { } } keys { key(PK; "Code") { } } }
+table 69862 "LV Fix" { LookupPageId = "LV Fixes"; fields { field(1; "Code"; Code[10]) { } } keys { key(PK; "Code") { } } }
+page 69860 "LV Shades"
+{
+    PageType = List; SourceTable = "LV Shade";
+    layout { area(Content) { repeater(R) { field("Code"; Rec.Code) { } } } }
+    actions { area(Processing) { action(Noop) { trigger OnAction() begin end; } } }
+}
+page 69861 "LV Finds"
+{
+    PageType = List; SourceTable = "LV Find";
+    layout { area(Content) { repeater(R) { field("Code"; Rec.Code) { } } } }
+    trigger OnFindRecord(Which: Text): Boolean begin exit(Rec.Find(Which)); end;
+}
+page 69862 "LV Fixes"
+{
+    PageType = List; SourceTable = "LV Fix"; ModifyAllowed = false;
+    layout { area(Content) { repeater(R) { field("Code"; Rec.Code) { } } } }
+    trigger OnOpenPage() begin end;
+}
+page 69863 "LV Card"
+{
+    PageType = Card;
+    layout
+    {
+        area(Content)
+        {
+            field(Plain; Plain) { TableRelation = "LV Shade"."Code"; }
+            field(ByName; Plain) { TableRelation = "LV Shade".Name; }
+            field(Filtered; Plain) { TableRelation = "LV Shade"."Code" where(Name = const('Sky')); }
+            field(Number; Number) { TableRelation = "LV Shade"."Code"; }
+            field(Short; Short) { TableRelation = "LV Shade"."Code"; }
+            field(Find; Plain) { TableRelation = "LV Find"; }
+            field(Fix; Plain) { TableRelation = "LV Fix"; }
+            field(Fails; Plain)
+            {
+                TableRelation = "LV Shade"."Code";
+                trigger OnAfterLookup(Selected: RecordRef) begin Error('after'); end;
+            }
+        }
+    }
+    var Plain: Code[10]; Short: Code[3]; Number: Integer;
+}
+page 69867 "LV Locked"
+{
+    PageType = Card; Editable = false;
+    layout { area(Content) { field(Plain; Plain) { TableRelation = "LV Shade"."Code"; } } }
+    var Plain: Code[10];
+}
+page 69868 "LV Dialog"
+{
+    PageType = StandardDialog;
+    layout
+    {
+        area(Content)
+        {
+            group(G) { Caption = 'G'; field(Plain; Plain) { TableRelation = "LV Shade"."Code"; } }
+            group(Shut) { Editable = false; field(Shut_; Plain) { TableRelation = "LV Shade"."Code"; } }
+            field(Open_; Plain) { TableRelation = "LV Shade"."Code"; Editable = true; }
+            field(Held; Held) { TableRelation = "LV Shade"."Code"; }
+        }
+    }
+    trigger OnOpenPage() begin Held := 'RED'; end;
+    var Plain: Code[10]; Held: Text[10];
+}
+page 69864 "LV Plus"
+{
+    PageType = ListPlus;
+    layout { area(Content) { field(Plain; Plain) { TableRelation = "LV Shade"."Code"; } } }
+    var Plain: Code[10];
+}
+page 69865 "LV Repeated"
+{
+    PageType = Worksheet; SourceTable = "LV Shade";
+    layout { area(Content) { repeater(R) { field(Plain; Plain) { TableRelation = "LV Shade"."Code"; } } } }
+    var Plain: Code[10];
+}
+page 69869 "LV Modes"
+{
+    PageType = List; SourceTable = "LV Mode";
+    layout { area(Content) { repeater(R) { field("Code"; Rec.Code) { } } } }
+    trigger OnOpenPage() begin CurrPage.LookupMode(true); end;
+}
+table 69863 "LV Mode" { LookupPageId = "LV Modes"; fields { field(1; "Code"; Code[10]) { } } keys { key(PK; "Code") { } } }
+table 69864 "LV Pair" { LookupPageId = "LV Pairs"; fields { field(1; A; Code[10]) { } field(2; B; Code[10]) { } } keys { key(PK; A, B) { } } }
+page 69870 "LV Pairs"
+{
+    PageType = List; SourceTable = "LV Pair";
+    layout { area(Content) { repeater(R) { field(A; Rec.A) { } } } }
+}
+page 69871 "LV More"
+{
+    PageType = Card;
+    layout
+    {
+        area(Content)
+        {
+            field(Mode; Mode) { TableRelation = "LV Mode"; }
+            field(Pair; Pair) { TableRelation = "LV Pair".B; }
+            field(Same; Same) { TableRelation = "LV Shade"."Code"; trigger OnValidate() begin end; }
+            field(Gone; Gone) { TableRelation = "LV Mode2"; }
+        }
+    }
+    trigger OnOpenPage() begin Pair := 'X'; Same := 'BLUE'; Gone := 'X'; end;
+    var Mode: Code[10]; Pair: Code[10]; Same: Code[10]; Gone: Code[10];
+}
+table 69865 "LV Mode2" { LookupPageId = "LV Modes2"; fields { field(1; "Code"; Code[10]) { } } keys { key(PK; "Code") { } } }
+page 69872 "LV Modes2"
+{
+    PageType = List; SourceTable = "LV Mode2";
+    layout { area(Content) { repeater(R) { field("Code"; Rec.Code) { } } } }
+}
+codeunit 69866 "LV Tests"
+{
+    Subtype = Test;
+
+    local procedure Seed()
+    var S: Record "LV Shade";
+    begin
+        S.DeleteAll();
+        S.Code := 'BLUE'; S.Insert();
+        S.Code := 'RED'; S.Insert();
+    end;
+
+    [ModalPageHandler]
+    procedure Pick(var L: TestPage "LV Shades")
+    begin
+        L.Last(); L.OK().Invoke();
+    end;
+
+    [ModalPageHandler]
+    procedure Walk(var L: TestPage "LV Shades")
+    begin
+        L.First(); L.Next(); L.OK().Invoke();
+    end;
+
+    [ModalPageHandler]
+    procedure First(var L: TestPage "LV Shades")
+    begin
+        L.First(); L.OK().Invoke();
+    end;
+
+    [ModalPageHandler]
+    procedure Modes(var L: TestPage "LV Modes")
+    begin
+    end;
+
+    [ModalPageHandler]
+    procedure Pairs(var L: TestPage "LV Pairs")
+    begin
+    end;
+
+    [ModalPageHandler]
+    procedure Modes2(var L: TestPage "LV Modes2")
+    begin
+    end;
+
+    [ModalPageHandler]
+    procedure Seek(var L: TestPage "LV Shades")
+    begin
+        L.GoToKey('RED'); L.OK().Invoke();
+    end;
+
+    [ModalPageHandler]
+    procedure Act(var L: TestPage "LV Shades")
+    begin
+        L.Noop.Invoke(); L.OK().Invoke();
+    end;
+
+    [ModalPageHandler]
+    procedure Fail(var L: TestPage "LV Shades")
+    begin
+        Error('stop');
+    end;
+
+    [Test]
+    [HandlerFunctions('Walk')]
+    procedure Served()
+    var P: TestPage "LV Card";
+    begin
+        Seed();
+        P.OpenEdit();
+        P.Plain.Lookup();
+        if P.Plain.Value <> 'RED' then
+            Error('got %1', P.Plain.Value);
+    end;
+
+    [Test]
+    [HandlerFunctions('Walk')]
+    procedure InAGroup()
+    var P: TestPage "LV Dialog";
+    begin
+        Seed();
+        P.OpenEdit();
+        P.Plain.Lookup();
+    end;
+
+    [Test]
+    [HandlerFunctions('Walk')]
+    procedure HostPageType()
+    var P: TestPage "LV Plus";
+    begin
+        Seed();
+        P.OpenEdit();
+        P.Plain.Lookup();
+    end;
+
+    [Test]
+    [HandlerFunctions('Walk')]
+    procedure InRepeater()
+    var P: TestPage "LV Repeated";
+    begin
+        Seed();
+        P.OpenEdit();
+        P.Plain.Lookup();
+    end;
+
+    [Test]
+    [HandlerFunctions('Walk')]
+    procedure NumberVariable()
+    var P: TestPage "LV Card";
+    begin
+        Seed();
+        P.OpenEdit();
+        P.Number.Lookup();
+    end;
+
+    [Test]
+    [HandlerFunctions('Walk')]
+    procedure FieldOutsideTheKey()
+    var P: TestPage "LV Card";
+    begin
+        Seed();
+        P.OpenEdit();
+        P.ByName.Lookup();
+    end;
+
+    [Test]
+    [HandlerFunctions('Walk')]
+    procedure WhereRelation()
+    var P: TestPage "LV Card";
+    begin
+        Seed();
+        P.OpenEdit();
+        P.Filtered.Lookup();
+    end;
+
+    [Test]
+    [HandlerFunctions('Walk')]
+    procedure ListWithOnFindRecord()
+    var P: TestPage "LV Card";
+    begin
+        Seed();
+        P.OpenEdit();
+        P.Find.Lookup();
+    end;
+
+    [Test]
+    [HandlerFunctions('Walk')]
+    procedure ListWithModifyAllowedAndOnOpenPage()
+    var P: TestPage "LV Card";
+    begin
+        Seed();
+        P.OpenEdit();
+        P.Fix.Lookup();
+    end;
+
+    [Test]
+    [HandlerFunctions('Act')]
+    procedure ActionInTheHandler()
+    var P: TestPage "LV Card";
+    begin
+        Seed();
+        P.OpenEdit();
+        P.Plain.Lookup();
+    end;
+
+    [Test]
+    [HandlerFunctions('Pick')]
+    procedure MoveNoCellHas()
+    var P: TestPage "LV Card";
+    begin
+        Seed();
+        P.OpenEdit();
+        P.Plain.Lookup();
+    end;
+
+    [Test]
+    [HandlerFunctions('Fail')]
+    procedure HandlerError()
+    var P: TestPage "LV Card";
+    begin
+        Seed();
+        P.OpenEdit();
+        P.Plain.Lookup();
+    end;
+
+    [Test]
+    [HandlerFunctions('Walk')]
+    procedure OnAfterLookupError()
+    var P: TestPage "LV Card";
+    begin
+        Seed();
+        P.OpenEdit();
+        P.Fails.Lookup();
+    end;
+
+    [Test]
+    [HandlerFunctions('First')]
+    procedure ValueTooLong()
+    var P: TestPage "LV Card";
+    begin
+        Seed();
+        P.OpenEdit();
+        P.Short.Lookup();
+    end;
+
+    [Test]
+    [HandlerFunctions('Walk')]
+    procedure InAReadOnlyGroup()
+    var P: TestPage "LV Dialog";
+    begin
+        Seed();
+        P.OpenEdit();
+        P.Shut_.Lookup();
+    end;
+
+    [Test]
+    [HandlerFunctions('Walk')]
+    procedure EditableSetTrue()
+    var P: TestPage "LV Dialog";
+    begin
+        Seed();
+        P.OpenEdit();
+        P.Open_.Lookup();
+    end;
+
+    [Test]
+    [HandlerFunctions('Walk')]
+    procedure HeldText()
+    var P: TestPage "LV Dialog";
+    begin
+        Seed();
+        P.OpenEdit();
+        P.Held.Lookup();
+    end;
+
+    [Test]
+    [HandlerFunctions('Walk')]
+    procedure DialogOpenedToView()
+    var P: TestPage "LV Dialog";
+    begin
+        Seed();
+        P.OpenView();
+        P.Plain.Lookup();
+    end;
+
+    [Test]
+    [HandlerFunctions('Walk')]
+    procedure HostNotEditable()
+    var P: TestPage "LV Locked";
+    begin
+        Seed();
+        P.OpenEdit();
+        P.Plain.Lookup();
+    end;
+
+    [Test]
+    [HandlerFunctions('Seek')]
+    procedure GoToKeyInTheHandler()
+    var P: TestPage "LV Card";
+    begin
+        Seed();
+        P.OpenEdit();
+        P.Plain.Lookup();
+    end;
+
+    [Test]
+    [HandlerFunctions('Modes')]
+    procedure ListSetsLookupMode()
+    var P: TestPage "LV More";
+    begin
+        Seed();
+        P.OpenEdit();
+        P.Mode.Lookup();
+    end;
+
+    [Test]
+    [HandlerFunctions('Pairs')]
+    procedure HeldOnPairKey()
+    var P: TestPage "LV More";
+    begin
+        Seed();
+        P.OpenEdit();
+        P.Pair.Lookup();
+    end;
+
+    [Test]
+    [HandlerFunctions('First')]
+    procedure SamePickWithTriggers()
+    var P: TestPage "LV More";
+    begin
+        Seed();
+        P.OpenEdit();
+        P.Same.Lookup();
+    end;
+
+    [Test]
+    [HandlerFunctions('Modes2')]
+    procedure EmptyListHeldValue()
+    var P: TestPage "LV More";
+    begin
+        Seed();
+        P.OpenEdit();
+        P.Gone.Lookup();
+    end;
+}

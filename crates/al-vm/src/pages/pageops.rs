@@ -1086,6 +1086,9 @@ impl Session {
                     let on = ops::truthy(v)?;
                     self.build_next_form(st)?;
                     let mut s = st.borrow_mut();
+                    if s.relation_origin == Some(super::relation_lookup_close::RelationOrigin::Variable) {
+                        return unsupported("LookupMode set on a variable control's lookup page (not pinned)");
+                    }
                     s.lookup_set_in_open |= s.opening;
                     s.set_lookup_mode(on);
                     drop(s);

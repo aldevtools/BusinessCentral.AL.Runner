@@ -265,6 +265,7 @@ mod read_only_host_part;
 mod relation_lookup;
 pub(crate) mod relation_lookup_close;
 mod relation_lookup_close_only;
+mod relation_lookup_variable;
 pub(crate) use relation_lookup_close_only::LookupCall;
 mod relation_text_entry;
 mod row_var_outside_call;

@@ -235,9 +235,15 @@ impl Session {
         let pos = pos.unwrap_or(table_def.keys[0][0]);
         let value = self.assumed_value_field(&picked, pos);
         st.borrow_mut().refresh.cancel();
-        // The control's OnAfterLookup(Selected: RecordRef) runs with the picked row before the value is written, so Rec still holds
-        // the old value (corpus:"LT P112 Pg Tests"/P112_Lookup_BasePageField_OK `base afterLookup sel=B rec=[]`,
-        // P112_Lookup_ExtensionField_OK, P112_Lookup_ViewMode).
+        self.run_after_lookup(st, idx, &picked)?;
+        self.control_set_value(st, idx, &mut [value])?;
+        Ok(Value::Null)
+    }
+
+    /// The control's OnAfterLookup(Selected: RecordRef) runs with the picked row before the value is written, so Rec still holds
+    /// the old value (corpus:"LT P112 Pg Tests"/P112_Lookup_BasePageField_OK `base afterLookup sel=B rec=[]`,
+    /// P112_Lookup_ExtensionField_OK, P112_Lookup_ViewMode).
+    pub(super) fn run_after_lookup(&mut self, st: &St, idx: usize, picked: &Rec) -> Result<(), Signal> {
         {
             let engine = self.engine();
             let ctl = &page_of(&engine, st).controls[idx];
@@ -260,8 +266,7 @@ impl Session {
                 self.page_call(st, object, routine, inst, vec![selected.clone()])?;
             }
         }
-        self.control_set_value(st, idx, &mut [value])?;
-        Ok(Value::Null)
+        Ok(())
     }
 }
 
