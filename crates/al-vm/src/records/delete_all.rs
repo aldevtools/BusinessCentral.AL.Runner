@@ -207,8 +207,10 @@ impl Session {
             self.writes.delete();
             return Ok(Value::Null);
         }
-        // No row, no trigger and no event.
-        if n == 0 {
+        // No row, no trigger and no event. A DeleteAll that goes row by row fetches its rows, so it finds none for a long value on
+        // the whole primary key, although the count compares it cut (`decimal_column::decimal_fetch_finds_nothing`).
+        let by_row = [Value::Boolean(run)];
+        if n == 0 || self.decimal_fetch_finds_nothing(rec, t, al_builtins::record_op::RecordOp::DeleteAll, &by_row)? {
             return Ok(Value::Null);
         }
         let events = self.listened(t, "onbeforedeleteevent", None)? || self.listened(t, "onafterdeleteevent", None)?;

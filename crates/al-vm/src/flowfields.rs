@@ -1041,7 +1041,10 @@ impl Session {
     }
 
     /// The source-table filters of a formula's where-conditions for `rec`, as the source table's columns compare them: a Sum or Count over a
-    /// Decimal key field sees the row stored cut (`decimal_column::read_filters`; cells `Flow` `sum_k28` 10, `cnt_k28` 1, `flowfilter_*`).
+    /// Decimal field sees the row stored cut (`decimal_column::read_filters`; cells `Flow` `sum_k28` 10, `cnt_k28` 1, `flowfilter_*`).
+    /// A Lookup fetches its row, so a one-value condition on the whole primary key compares the value as given and finds nothing, while
+    /// Exist, Min, Max, Average, Sum and Count compare it cut (corpus-pr2655:"DKR FlowField Tests"
+    /// `FlowFieldLookup_WholePrimaryKeyFindsNothing`, `FlowField_LongValueCutToTwentyDecimals_FindsRowTwo`).
     fn calc_filters(
         &mut self,
         rec: &Rec,
@@ -1053,7 +1056,8 @@ impl Session {
             self.engine.tables[calc.table].as_ref(),
             self.engine.program.objects[calc.table].table.as_ref(),
         ) {
-            crate::decimal_column::read_filters(t, schema, &mut filters, Some(true))?;
+            let set = calc.method != ir::CalcMethod::Lookup;
+            crate::decimal_column::read_filters(t, schema, &mut filters, Some(set))?;
         }
         Ok(filters)
     }
