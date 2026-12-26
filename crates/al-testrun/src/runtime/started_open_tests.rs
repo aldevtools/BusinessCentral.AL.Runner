@@ -287,9 +287,9 @@ fn a_subscriber_that_always_starts_a_session_leaves_mains_answer() {
     assert!(!marked());
 }
 
-/// A session that a started session starts answers its host values as the first one does, with what its starter holds
-/// (corpus-pr2924:"LT SHV Tests", cases StartedSession_NESTVAR_RUN2 and StartedSession_NESTRUN_RUN2; assumption
-/// `started-session-host-values`).
+/// A session that a company-open subscriber of a started session starts answers its host values as the first one does, with
+/// what its starter holds (corpus-pr2924:"LT SHV Tests", cases StartedSession_NESTOPEN_RUN2, StartedSession_NESTLOGIN_RUN2
+/// and StartedSession_NESTCOMPL_RUN2; assumption `started-session-host-values`).
 #[test]
 fn a_session_a_started_session_starts_has_host_values_too() {
     for (read, answer) in [

@@ -29,7 +29,7 @@
 //! `ensure_facts`, `run_apps_under_test`, `not_ended_before_first_test`.
 
 use crate::install_ranks::{arranged_ranks, install_ranks};
-use crate::open_order_apps::{OpenOrder, by_dependencies};
+use crate::open_order_apps::{OpenOrder, by_apps};
 use crate::stability::MethodOrder;
 use crate::write_reach::{Bodies, Counted, WriteReach};
 use al_builtins::assumptions::Assumption;
@@ -1337,15 +1337,15 @@ pub(crate) enum Opens {
 /// install session and in the test session (corpus:"LT IS9 Install Session Tests"/InstallSession_LogSequence_EventsAndInstallCode,
 /// corpus:"LT IS9 Install Session Tests"/TestSession_Control_CallsAndUserLogin).
 ///
-/// `by_apps` (the test session's company and a started session's, [`crate::started_open`]): an app's subscribers run after those
-/// of the apps it depends on ([`crate::open_order_apps`]). The install session keeps the order by codeunit id for every
-/// app (assumption `install-company-triggers-all-apps`).
+/// `across_apps` (the test session's company and a started session's, [`crate::started_open`]): Microsoft's subscriber
+/// first, then app by app ([`crate::open_order_apps`]). The install session keeps the order by codeunit id for every app
+/// (assumption `install-company-triggers-all-apps`).
 pub(crate) fn open_order(
     lowered: &Lowered,
     events: &al_vm::events::Registry,
     keep: impl Fn(usize, &str) -> bool,
     (initialization, login): (bool, bool),
-    by_apps: bool,
+    across_apps: bool,
 ) -> OpenOrder {
     let objs = &lowered.program.objects;
     let mut out = OpenOrder::default();
@@ -1365,7 +1365,7 @@ pub(crate) fn open_order(
             slots.push((crate::login::LOGIN_RAISER, own));
         }
         slots.sort_by_key(|&(id, _)| id);
-        let assumed = (by_apps.then(|| by_dependencies(lowered, events, &mut slots))).flatten();
+        let assumed = (across_apps.then(|| by_apps(lowered, events, &mut slots))).flatten();
         out.add(slots, assumed);
     }
     out
