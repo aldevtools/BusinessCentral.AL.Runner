@@ -23,10 +23,10 @@
 //! filter that leaves no row), `kept_row_window` (the row stays) and `window_at_settled_row` (the rows the client holds after
 //! each).
 
-use super::pinned_shape::{PLAIN_PROPERTIES, TestCall, tree_calls_all_kept};
-use super::tree_gap::TreeGap;
+use super::pinned_shape::{PLAIN_PROPERTIES, TestCall, tree_calls_known_past_deletes};
 use super::*;
 use crate::pages::state::{CurrPageSave, LookupKind, OpenEditable, ValidateStart};
+use crate::state::{TxWrite, WriteLogMark};
 use al_builtins::filter::{FieldFilter, FilterExpr};
 use al_builtins::page_op::PageMethod;
 use al_builtins::record_op::RecordOp;
@@ -219,13 +219,9 @@ impl Session {
         {
             return Ok(None);
         }
-        // Nothing of the page's table written since the OnValidate began (a write to another table, the log of the corpus pages, does
-        // not move the view); a Commit or rollback since then emptied the log: not measured.
-        let page_table = table.object;
-        if !self
-            .tx
-            .writes_since(onvalidate.record_writes)
-            .is_some_and(|w| w.iter().all(|w| w.table != page_table))
+        if self
+            .other_table_writes_since(onvalidate.record_writes, table.object)
+            .is_none()
         {
             return Ok(None);
         }
@@ -271,7 +267,7 @@ impl Session {
     fn calls_before_var_write(&self, st: &St) -> Option<bool> {
         let engine = self.engine();
         let s = st.borrow();
-        let known = !s.tree_calls_unknown || (s.tree_gap == TreeGap::DeletedOtherTable && tree_calls_all_kept(&s));
+        let known = tree_calls_known_past_deletes(&s);
         let (running, earlier) = s.tree_calls.split_last()?;
         let var_write = matches!(running.call, TestCall::Write(i) if matches!(page_of(&engine, st).controls[i].binding, ir::Binding::Var(_)));
         (known && var_write && s.host.is_none() && earlier.iter().all(|c| !c.failed)).then(|| {
@@ -379,6 +375,15 @@ impl Session {
             assumed: false,
             any_view: true,
         }))
+    }
+
+    /// The Record writes since `mark` was taken, when none of them is of the page's table `page_table`: a write to another
+    /// table, the log of the corpus pages, does not move the view. `None` also after a Commit or rollback since then, which
+    /// emptied the log: not measured.
+    pub(super) fn other_table_writes_since(&self, mark: WriteLogMark, page_table: u32) -> Option<&[TxWrite]> {
+        self.tx
+            .writes_since(mark)
+            .filter(|w| w.iter().all(|w| w.table != page_table))
     }
 
     /// Whether the page's extensions are the ones the cells measure: none, or one (of the page's app, E1 to E6, or of another

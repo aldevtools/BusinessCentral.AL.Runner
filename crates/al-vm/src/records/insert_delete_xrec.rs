@@ -633,7 +633,7 @@ pub(crate) struct OwnXrecUses {
 }
 
 /// [`OwnXrecUses`] of table object `table`, by the one scan of a routine for xRec (`pages/validate_xrec.rs`
-/// `expr_names_xrec`).
+/// `expr_names_slot`).
 fn own_xrec_uses(program: &al_ir::Program, table: usize) -> OwnXrecUses {
     use al_ir::{Expr, Place};
     let o = &program.objects[table];
@@ -647,7 +647,7 @@ fn own_xrec_uses(program: &al_ir::Program, table: usize) -> OwnXrecUses {
             continue;
         }
         al_ir::types::for_each_expr_post(r.body.stmts(), &mut |x| {
-            if crate::pages::validate_xrec::expr_names_xrec(x, slot, None) {
+            if crate::pages::validate_xrec::expr_names_slot(x, slot, None) {
                 let field_read =
                     matches!(x, Expr::Load(Place::Field(p, _)) if matches!(**p, Place::Global(g) if Some(g) == slot));
                 uses.procedures |= !r.is_trigger;

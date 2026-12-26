@@ -1,0 +1,4 @@
+# key	entry
+K Tests::Fld_LoadF	PINNED corpus:"LT AI List Paging Order"/QV_Edit_G2_RecNew_Four the pin covers the read of the line after the header filter step (main stays on the row, the mark ROW). From the typed value on the answer is main's: Rec is the row the page read, so LoadFields finds it
+K Tests::OtherFld_Insert	ASSUMED failed-insert-after-table-write the flag main has too; the text differs only by main staying on the row after the header filter (the mark ROW)
+K Tests::View_LoadF	PINNED corpus:"LT AI List Paging Order"/QV_Edit_G2_RecNew_Four the pin covers the read of the line after the header filter step (main stays on the row, the mark ROW). A filter set after the read makes Rec forget the row, as on the row: LoadFields answers No on both

@@ -1,0 +1,18 @@
+{
+  "id": "4c1f7a52-93d0-4b7e-8a51-118880000001",
+  "name": "Neighbors: list new-line refresh",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "OnPrem",
+  "idRanges": [
+    {
+      "from": 78700,
+      "to": 78739
+    }
+  ],
+  "features": [
+    "NoImplicitWith"
+  ]
+}

@@ -1,0 +1,164 @@
+//! Moves and `New()` on the page of `FilterLine` (`list-header-filter-new-line`; the E cells and the `_Last`, `_Previous` and
+//! `_New` cells of corpus pull request 2914): Last, Previous and `New()` from the new-row line, and the moves between the rows
+//! held of a page that does not know both ends of its view. Every other move goes on in `page_move_inner`. Entry
+//! points: `filter_line_move_rule` (by `filter_line_call_begins`), `filter_line_move` (by `page_move_inner`) and
+//! `filter_line_new` (by `test_page_op`).
+
+use super::*;
+
+/// How the client answers a move, as `Session::filter_line_move_rule` found it before anything ran.
+pub(super) enum ClientMove {
+    /// To this row, after the line showed that many times.
+    ToRow(Rec, usize),
+    /// Last without a known end: the rows after the last one held, this one, are loaded first; then the line shows once.
+    LoadThenLast(Rec),
+    /// Next from the last row onto the line.
+    OntoLine,
+}
+
+impl Session {
+    /// The rule for `how` where the page stands; `None`: `page_move_inner` answers.
+    pub(super) fn filter_line_move_rule(
+        &mut self,
+        st: &St,
+        line: &FilterLine,
+        how: PageMethod,
+    ) -> Result<Option<ClientMove>, Signal> {
+        use PageMethod::{First, Last, Next, Previous};
+        let rec = self.page_rec(st);
+        let Some(last) = st.borrow().window.last().map(|w| w.key.clone()) else {
+            return Ok(None);
+        };
+        let eof = st.borrow().window.eof;
+        let whole = eof && st.borrow().window.from_start;
+        if line.cursor.is_none() {
+            let shows = if how == Last { 2 } else { 0 };
+            return Ok(match how {
+                Last | Previous if eof && line.below_rows() => {
+                    let rows = self.view_from_held(&rec, &last, 1)?;
+                    rows.map(|row| ClientMove::ToRow(row, shows))
+                }
+                _ => None,
+            });
+        }
+        let key = self.row_key(&rec)?;
+        let (at, rows) = (st.borrow().window.at(&key), st.borrow().window.len());
+        let Some(at) = at else {
+            return Ok(None);
+        };
+        let to = match how {
+            // `land_on_new_line` takes the state off every other page, which goes on as from any new-row line.
+            Next if eof && at + 1 == rows && line.main_refuses => {
+                let end = self.view_from_held(&rec, &last, 1)?;
+                return Ok(end.map(|_| ClientMove::OntoLine));
+            }
+            Last if !eof && line.bookmark.as_ref().is_some_and(|b| Self::same_key(b, &key)) => {
+                let row = self.view_from_held(&rec, &last, load_size())?;
+                return Ok(row.map(ClientMove::LoadThenLast));
+            }
+            Next if !whole && at + 1 < rows => at + 1,
+            Previous if !whole && at > 0 => at - 1,
+            First if !eof && at > 0 && st.borrow().window.from_start => 0,
+            _ => return Ok(None),
+        };
+        let key = st.borrow().window[to].key.clone();
+        Ok(self.row_in_view(&rec, &key)?.map(|row| ClientMove::ToRow(row, 0)))
+    }
+
+    /// The row with key `key` when at most `rows` rows of the view, it included, begin with it.
+    fn view_from_held(&mut self, rec: &Rec, key: &Key, rows: usize) -> Result<Option<Rec>, Signal> {
+        let Some(row) = self.row_in_view(rec, key)? else {
+            return Ok(None);
+        };
+        Ok((self.rows_from(&row, 1, rows + 1)?.len() <= rows).then_some(row))
+    }
+
+    /// The move, where these rules answer it: `true`. `false`: nothing ran.
+    pub(in crate::pages) fn filter_line_move(&mut self, st: &St, how: PageMethod) -> Result<bool, Signal> {
+        if how == PageMethod::First && self.first_on_filled_row(st)? {
+            return Ok(true);
+        }
+        let Some(mut line) = st.borrow().filter_line.clone() else {
+            return Ok(false);
+        };
+        let Some(rule) = self.filter_line_move_rule(st, &line, how)? else {
+            return Ok(false);
+        };
+        // Where no code can see the step, main reaches the same row too, except by Previous from the line.
+        if (how == PageMethod::Previous && line.cursor.is_none()) || !self.line_unseen(st, &line) {
+            assume(Assumption::ListHeaderFilterNewLine);
+        }
+        st.borrow_mut().filter_line = None;
+        let moved = self.client_move(st, &mut line, rule);
+        self.torn_down_on_error(st, moved)?;
+        st.borrow_mut().filter_line = Some(line);
+        Ok(true)
+    }
+
+    fn client_move(&mut self, st: &St, line: &mut FilterLine, rule: ClientMove) -> Result<(), Signal> {
+        let row = match rule {
+            ClientMove::OntoLine => return self.client_line(st, line),
+            ClientMove::ToRow(row, shows) => {
+                for _ in 0..shows {
+                    self.client_line(st, line)?;
+                }
+                row.borrow().fields.to_vec()
+            }
+            ClientMove::LoadThenLast(last) => {
+                let row = self.client_load_to_end(st, line, &last)?;
+                self.client_line(st, line)?;
+                row
+            }
+        };
+        Self::leaves_line(st);
+        self.client_current(st, line, &row)
+    }
+
+    /// The server stands on the row of the page, then loads the rows after the last one held, `last`. Gives the last row.
+    fn client_load_to_end(&mut self, st: &St, line: &mut FilterLine, last: &Rec) -> Result<Vec<Value>, Signal> {
+        let rec = self.page_rec(st);
+        if !line.server_on_cursor() {
+            let row = rec.borrow().fields.to_vec();
+            self.client_read(st, line, &row)?;
+        }
+        let mut view = self.client_view(last)?;
+        let from = view.at;
+        let end = self.client_load(st, line, &mut view, from, 1)?;
+        let read: Vec<WindowRow> = view.held[from..=end].iter().flatten().cloned().collect();
+        let mut s = st.borrow_mut();
+        let mut rows = s.window.to_vec();
+        if view.held[from].is_some() {
+            rows.pop();
+        }
+        rows.extend(read);
+        s.window.set_rows(rows);
+        s.window.eof = true;
+        s.window.whole = s.window.from_start;
+        Ok(view.rows.swap_remove(end))
+    }
+
+    /// `New()`. From a line below rows the page starts its new row from the row it stood on before these rules, as it did
+    /// then, and the line stays the one of these rules (the `_New_First_Next`, `_New_Next` and `_New_Nothing` cells).
+    pub(in crate::pages) fn filter_line_new(&mut self, st: &St) -> Result<Value, Signal> {
+        let line = st.borrow_mut().filter_line.take();
+        let Some((mut line, row)) = line.and_then(|l| match &l.stood {
+            Stood::Row(row) if l.cursor.is_none() => Some((l.clone(), row.clone())),
+            _ => None,
+        }) else {
+            return self.new_action(st);
+        };
+        if line.main_refuses {
+            assume(Assumption::ListHeaderFilterNewLine);
+        }
+        self.put_back(st, &row, None)?;
+        let answer = self.new_action(st)?;
+        let mut s = st.borrow_mut();
+        if s.open && s.cursor == Cursor::NewLine {
+            s.placeholder_line = true;
+            line.stood = Stood::Started;
+            (line.cursor, line.server, line.owes_id) = (None, None, false);
+            s.filter_line = Some(line);
+        }
+        Ok(answer)
+    }
+}

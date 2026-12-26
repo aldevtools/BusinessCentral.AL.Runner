@@ -1,0 +1,3 @@
+# key	entry
+K Tests::Hdr_IsDirty	ASSUMED list-header-filter-new-line (corpus PR 2865) code of a header control on the line: Rec is the blank row there
+K Tests::View_IsDirty	PINNED corpus:"LT AI List Paging Order"/QV_Edit_G2_RecNew_Four the pin covers the read of the line after the header filter step (main stays on the row, the mark ROW). IsDirty answers No on both after the step off the line

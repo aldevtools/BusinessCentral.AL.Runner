@@ -36,6 +36,15 @@ const POSITIONING: [RecordOp; 16] = [
     RecordOp::Delete,
 ];
 
+/// What `var_control_written_after` accepts besides value reads and the running SetValue.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum MoreCalls {
+    None,
+    /// Gaps of a DeleteAll of another table between two calls (`TreeGap::DeletedOtherTable`): the QV_Edit_* cells of
+    /// `filter_new_line.rs`.
+    OtherTableDeleted,
+}
+
 /// The page call that saves the row page code moved Rec onto from the new-row line (`save_found_row_from_new_line`).
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum FoundRowSave {
@@ -386,16 +395,18 @@ impl Session {
             .rec_slot
             .is_some();
         let filtered = has_rec && !self.page_rec(st).borrow().filters.is_empty();
+        let call = if save_record {
+            CurrPageSave::SaveRecord
+        } else {
+            CurrPageSave::Update(save)
+        };
         if let Some(v) = st.borrow_mut().control_onvalidate.as_mut() {
             if !save_record {
                 v.update_on_filtered_view.get_or_insert(filtered);
             }
-            v.saves.push(if save_record {
-                CurrPageSave::SaveRecord
-            } else {
-                CurrPageSave::Update(save)
-            });
+            v.saves.push(call);
         }
+        Self::note_filter_line_save(st, call);
     }
 
     /// Whether `refresh_after_validate_filter` runs on this page: one that offers the new-row line is pinned on a Worksheet
@@ -478,10 +489,19 @@ impl Session {
     /// running one, and none of them failed; with `after_one_failed`, one earlier SetValue of a control bound to a page variable
     /// failed too, and it is the call that marked the failed step of `failed_step_blank.rs` (`failed_step_call`).
     pub(super) fn only_var_control_written(&self, st: &St, after_one_failed: bool) -> bool {
+        self.var_control_written_after(st, after_one_failed, MoreCalls::None)
+    }
+
+    /// `only_var_control_written`, with the calls `more` names as well.
+    pub(super) fn var_control_written_after(&self, st: &St, after_one_failed: bool, more: MoreCalls) -> bool {
         let engine = self.engine();
         let var_write = |call: TestCall| matches!(call, TestCall::Write(i) if matches!(page_of(&engine, st).controls[i].binding, ir::Binding::Var(_)));
         let s = st.borrow();
-        if s.host.is_some() || s.tree_calls_unknown || s.tree_calls.iter().any(|c| c.part.is_some()) {
+        let known = match more {
+            MoreCalls::None => !s.tree_calls_unknown,
+            _ => super::pinned_shape::tree_calls_known_past_deletes(&s),
+        };
+        if s.host.is_some() || !known || s.tree_calls.iter().any(|c| c.part.is_some()) {
             return false;
         }
         let Some((running, earlier)) = s.tree_calls.split_last() else {

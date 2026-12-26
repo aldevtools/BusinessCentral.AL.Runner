@@ -1949,6 +1949,9 @@ impl Session {
                 return Ok(true);
             }
         }
+        if self.filter_line_move(st, how)? {
+            return Ok(true);
+        }
         if let Some(r) = self.move_in_client_rows(st, how)? {
             return Ok(r);
         }
@@ -2033,6 +2036,9 @@ impl Session {
             _ => unreachable!(),
         };
         if landed {
+            if how == PageMethod::First && self.first_off_filter_line(st)? {
+                return Ok(true);
+            }
             st.borrow_mut().cursor = Cursor::Row;
             self.arrive(st)?;
         } else if how == PageMethod::First {

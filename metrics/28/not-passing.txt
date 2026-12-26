@@ -4073,15 +4073,6 @@
 78862 PageRun_RecordOnThirtiethOfSixty_NextStepByStep
 78862 PageVarTrap_RecordOnThirtiethOfSixty_NextStepByStep
 78862 Paging_UpdateOnRowTwentyOne_Nav
-78862 QV_Edit_G0_RecNew_Four
-78862 QV_Edit_G2_Both_Four
-78862 QV_Edit_G2_Curr_Four
-78862 QV_Edit_G2_RecNew_Four
-78862 QV_Edit_G2_RecNew_One
-78862 QV_Edit_G2_RecNew_Save_Four
-78862 QV_Edit_G2_RecNew_Two
-78862 QV_Edit_G2_RecNew_UpdateTrue_Four
-78862 QV_Edit_G2_Rec_Four
 78862 QV_View_G0_Both_Four
 78862 QV_View_G0_Rec_Four
 78903 AfterFill_Act_OpenView

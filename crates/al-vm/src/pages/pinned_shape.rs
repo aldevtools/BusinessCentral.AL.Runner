@@ -173,6 +173,12 @@ pub(super) fn tree_calls_all_kept(s: &PageState) -> bool {
     s.tree_calls.len() < KEPT_TREE_CALLS
 }
 
+/// Whether `PageState::tree_calls` of `s` is known, also when the test emptied other tables between the calls
+/// (`TreeGap::DeletedOtherTable`).
+pub(super) fn tree_calls_known_past_deletes(s: &PageState) -> bool {
+    !s.tree_calls_unknown || (s.tree_gap == super::tree_gap::TreeGap::DeletedOtherTable && tree_calls_all_kept(s))
+}
+
 /// The calls the test made on page `s` since it opened, the running one last and reads of a control left out; `None` when
 /// there were too many to keep.
 pub(super) fn test_calls_but_reads(s: &PageState) -> Option<Vec<TestCall>> {

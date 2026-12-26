@@ -98,21 +98,27 @@ impl Session {
     /// The rows of the view from its start, up to `limit` of them.
     pub(super) fn view_rows(&mut self, rec: &Rec, limit: usize) -> Result<Vec<Vec<Value>>, Signal> {
         let probe = Rc::new(RefCell::new(rec.borrow().clone()));
-        let mut rows = Vec::new();
         self.ret_used = true;
         if !matches!(
             self.record_op(RecordOp::FindFirst, &probe, &mut [])?,
             Value::Boolean(true)
         ) {
-            return Ok(rows);
+            return Ok(Vec::new());
         }
+        self.rows_from(&probe, 1, limit)
+    }
+
+    /// The row `rec` stands on and the rows of the view that follow it in steps of `step`, up to `limit` rows.
+    pub(super) fn rows_from(&mut self, rec: &Rec, step: i32, limit: usize) -> Result<Vec<Vec<Value>>, Signal> {
+        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        let mut rows = Vec::new();
         loop {
             rows.push(probe.borrow().fields.to_vec());
             if rows.len() >= limit {
                 return Ok(rows);
             }
             self.ret_used = true;
-            if !matches!(self.record_op(RecordOp::Next, &probe, &mut [Value::Integer(1)])?, Value::Integer(n) if n != 0)
+            if !matches!(self.record_op(RecordOp::Next, &probe, &mut [Value::Integer(step)])?, Value::Integer(n) if n != 0)
             {
                 return Ok(rows);
             }
@@ -470,17 +476,7 @@ impl Session {
             if let Some(w) = held.get_mut(at) {
                 w.shown = current.shown;
             }
-            s.window.set_rows(held);
-            s.window.from_start = true;
-            s.window.eof = whole;
-            s.window.whole = whole;
-            s.window.read_to_end = false;
-            s.window_read_up = false;
-            s.window_top_unread = false;
-            s.read_up_from_last = ReadUpFromLast::Off;
-            s.opened_on_moved_rec = false;
-            s.settled_first_row = false;
-            s.refresh.cancel();
+            hold_refilled_rows(&mut s, held, whole);
             s.cursor = Cursor::Row;
         }
         self.current_record_trigger(st, before)
@@ -552,4 +548,19 @@ enum Walk {
     HostUpdate,
     /// `read_part_rows_unsettled`.
     PartUnsettled,
+}
+
+/// The client holds `held`, read from the start of the view; `whole`: these are all its rows.
+pub(super) fn hold_refilled_rows(s: &mut PageState, held: Vec<WindowRow>, whole: bool) {
+    s.window.set_rows(held);
+    s.window.from_start = true;
+    s.window.eof = whole;
+    s.window.whole = whole;
+    s.window.read_to_end = false;
+    s.window_read_up = false;
+    s.window_top_unread = false;
+    s.read_up_from_last = ReadUpFromLast::Off;
+    s.opened_on_moved_rec = false;
+    s.settled_first_row = false;
+    s.refresh.cancel();
 }

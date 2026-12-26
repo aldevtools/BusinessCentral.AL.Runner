@@ -24,8 +24,10 @@ impl Session {
     }
 
     /// Whether a page-variable control of `st` on the row OnAfterGetRecord ran with last shows what `row_vars` noted rather
-    /// than the variable as it is.
+    /// than the variable as it is. So does a row the page went to from the line of a header filter: that line's OnNewRecord
+    /// changed the variable after the row was read (`list-header-filter-new-line`).
     pub(super) fn row_var_shows_noted(&self, st: &St) -> bool {
-        st.borrow().row_vars_behind_outside_call
+        let s = st.borrow();
+        s.row_vars_behind_outside_call || s.filter_line.as_ref().is_some_and(|line| line.on_row())
     }
 }
