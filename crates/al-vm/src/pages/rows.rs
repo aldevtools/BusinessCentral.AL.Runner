@@ -914,7 +914,9 @@ impl Session {
     /// it answers 0, asks OnFindRecord(`=`) for the top row and reads it again (testpage/PnF06FindListMoves.al:318
     /// FindList_Descending_25Rows `desc25_first` = `R21;N(-1);R22;...;R25;N(-1);F(=);R25;C`). When there is no row above, the top
     /// row is read once more before `=` (:404 PW_FindList_Descending_21Rows `desc21_first` = `R21;N(-1);R21;F(=);R21;C`). A second
-    /// full block is refused.
+    /// full block is refused. A part that read a full load upward from its row (`RowBlock::above_unread`) does the same, over
+    /// every row above (corpus-pr2705:"LT PRV Part Reads Cells Tests"/H2_LfT_25RowsHidden_L_V_F, H2_LfT_21RowsHidden_L_V_F); without OnFindRecord the top
+    /// row with none above is read once less (H2_LfP_21RowsHidden_L_V_F `R1;R1;C1`).
     fn first_above_the_window(&mut self, st: &St) -> Result<Option<bool>, Signal> {
         let before = self.xrec_before_move(st);
         let rec = self.page_rec(st);
@@ -931,13 +933,13 @@ impl Session {
                 stored,
                 shown: rec.borrow().fields.to_vec(),
             });
-            if is_a_load(new_rows.len()) {
+            if is_a_load(new_rows.len()) && st.borrow().host.is_none() {
                 return unsupported(
                     "First on a descending list with a second full block of rows above the window (not pinned)",
                 );
             }
         }
-        if new_rows.is_empty() {
+        if new_rows.is_empty() && self.declares(st, "onfindrecord") {
             self.populate_current(st)?;
         }
         new_rows.reverse();
@@ -946,6 +948,7 @@ impl Session {
             new_rows.append(&mut s.window.take());
             s.window.set_rows(new_rows);
             s.window.whole = true;
+            s.window.from_start = true;
         }
         self.nav_find(st, "=")?;
         self.populate_current(st)?;
@@ -1541,10 +1544,13 @@ impl Session {
             || st.borrow().cursor != Cursor::Row
             || st.borrow().draft
             || st.borrow().stale
-            || !st.borrow().window.from_start
+            || !(st.borrow().window.from_start || self.moves_in_rows_read_up(st, how)?)
             || st.borrow().window.is_empty()
         {
             return Ok(None);
+        }
+        if how == PageMethod::First && st.borrow().window.above_unread {
+            return self.first_above_the_window(st);
         }
         let by_last = std::mem::take(&mut st.borrow_mut().window.by_last);
         let grows = self.grows_one_block(st)?;
@@ -1982,6 +1988,8 @@ impl Session {
                 }
                 found
             }
+            // Returns here: the cursor the step set stays.
+            PageMethod::Next if let Some(moved) = self.next_after_blank_insert(st)? => return Ok(moved),
             PageMethod::Next => match cursor {
                 Cursor::Row => {
                     if self.nav_next(st, 1)? {

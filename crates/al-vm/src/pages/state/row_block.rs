@@ -98,6 +98,9 @@ pub struct RowBlock {
     pub blank_lines: Option<BlankLines>,
     /// Rows a move dropped because the table no longer has them: a load they were part of stays read.
     dropped: usize,
+    /// A part read a full load upward from the row it stands on (`read_part_from_its_row`): the rows above the top row held are
+    /// unread. Every new set of rows clears it.
+    pub above_unread: bool,
 }
 
 impl Deref for RowBlock {
@@ -119,11 +122,18 @@ impl RowBlock {
         self.rows = rows.into();
         self.by_last = false;
         self.dropped = 0;
+        self.above_unread = false;
+    }
+
+    /// Drops every row. What the reads showed about the view stays as it is.
+    pub fn clear(&mut self) {
+        self.rows.clear();
+        self.above_unread = false;
     }
 
     /// Whether no row is held and no read showed anything about the view.
     pub(super) fn is_untouched(&self) -> bool {
-        self.rows.is_empty() && !self.from_start && !self.eof && !self.whole && !self.read_to_end
+        self.rows.is_empty() && !self.from_start && !self.eof && !self.whole && !self.read_to_end && !self.above_unread
     }
 
     /// A read showed the end of the view at the last row held, with every row from the first load on held.
