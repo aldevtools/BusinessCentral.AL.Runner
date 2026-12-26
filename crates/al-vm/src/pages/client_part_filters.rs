@@ -7,6 +7,7 @@
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::filter::FieldFilter;
+use al_builtins::record_op::RecordOp;
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -18,6 +19,8 @@ pub(super) struct HeldPart {
     updates_asked: u32,
     saves_asked: u32,
     decimal_cut: Vec<FieldFilter>,
+    /// Primary key of the row the part is on: the client stays on it, wherever the action leaves `Rec`.
+    row: Vec<Value>,
 }
 
 impl Session {
@@ -27,8 +30,7 @@ impl Session {
     /// without a row trigger, however many parts the host has ("LT FSR2 Test"/TwoParts_BothFiltered_ChangeBoth,
     /// ThreeParts_ChangeLast, ListPartAndCardPart_Reset); its primary key ascending, no marks, no other filter group; the
     /// test's filters matching a row. With no test filter, or with a filter page code added beside it, no cell says what BC
-    /// does, and the part keeps what the action leaves. Where the action leaves `Rec` decides nothing: it is on a blanked
-    /// record after Copy ("LT FSR Test"/TPart_One_Copy_HostAction_ViewKept).
+    /// does, and the part keeps what the action leaves.
     pub(super) fn hold_test_filtered_parts(&mut self, st: &St) -> Result<Vec<HeldPart>, Signal> {
         let engine = self.engine();
         let parts = {
@@ -91,9 +93,10 @@ impl Session {
                 updates_asked: p.updates_asked,
                 saves_asked: p.saves_asked,
                 decimal_cut: r.decimal_cut_filters.clone(),
+                row: Vec::new(),
             })
         };
-        let Some(held) = held else {
+        let Some(mut held) = held else {
             return Ok(None);
         };
         // Every cell's filter shows a row when the action starts.
@@ -101,14 +104,16 @@ impl Session {
         let used = self.ret_used;
         let rows = self.view_rows(&copy, 1);
         self.ret_used = used;
+        held.row = self.row_key(&rec)?;
         Ok((!rows?.is_empty()).then_some(held))
     }
 
     /// Puts the test's filters back on each held part whose code asked no Update or SaveRecord, left the sorting and did not
     /// change the test's filters: every group 0 filter the action left goes,
     /// also one on another field ("LT FSR Test"/TPart_Range_SetRangeQty_HostAction_ViewKept). The host's own Update changes
-    /// nothing here (TPart_One_Reset_HostAction_HostUpdateTrue_ViewKept).
-    pub(super) fn restore_test_filtered_parts(&self, held: Vec<HeldPart>) {
+    /// nothing here (TPart_One_Reset_HostAction_HostUpdateTrue_ViewKept). `Rec` goes back to the row the part was on, also
+    /// from a blank record ("LT FSR2 Test"/TempPart_OnSecond_FindLast_ThenNext, TempPart_OnSecond_Copy_ThenValue).
+    pub(super) fn restore_test_filtered_parts(&mut self, held: Vec<HeldPart>) -> Result<(), Signal> {
         for h in held {
             let p = h.part.borrow();
             if p.updates_asked != h.updates_asked || p.saves_asked != h.saves_asked || typed_texts(&p) != h.test_filters
@@ -130,7 +135,20 @@ impl Session {
             }
             assume(Assumption::HostActionPartTestFilter);
             put_back_shown_filters(&mut r, &h.filters, &h.decimal_cut);
+            drop(r);
+            drop(p);
+            if !Self::same_key(&self.row_key(&rec)?, &h.row) {
+                let used = self.ret_used;
+                self.ret_used = true;
+                let mut key = h.row.clone();
+                let found = self.record_op(RecordOp::Get, &rec, &mut key);
+                self.ret_used = used;
+                if matches!(found?, Value::Boolean(true)) {
+                    self.populate_current(&h.part)?;
+                }
+            }
         }
+        Ok(())
     }
 }
 

@@ -1100,6 +1100,51 @@ codeunit 50100 "NB FAR Tests"
             Error('seen %1', Seen);
     end;
 
+    [Test]
+    procedure Host_RecMovedThenNext()
+    var
+        P: TestPage "NB FAR Methods Host";
+    begin
+        P.OpenEdit();
+        P.Lines.Filter.SetFilter("Code", 'R1..R3');
+        P.Lines.First();
+        P.Lines.Next();
+        P.DoSetRecFilter.Invoke();
+        Seen := Format(P.Lines.Next(), 0, 9) + ' ' + P.Lines.C.Value();
+        if Seen <> 'true R3' then
+            Error('seen %1', Seen);
+    end;
+
+    [Test]
+    procedure Host_RecMovedThenPrevious()
+    var
+        P: TestPage "NB FAR Methods Host";
+    begin
+        P.OpenEdit();
+        P.Lines.Filter.SetFilter("Code", 'R1..R3');
+        P.Lines.First();
+        P.Lines.Next();
+        P.DoSetRecFilter.Invoke();
+        Seen := Format(P.Lines.Previous(), 0, 9) + ' ' + P.Lines.C.Value();
+        if Seen <> 'true R1' then
+            Error('seen %1', Seen);
+    end;
+
+    [Test]
+    procedure Host_RecMovedThenValue()
+    var
+        P: TestPage "NB FAR Methods Host";
+    begin
+        P.OpenEdit();
+        P.Lines.Filter.SetFilter("Code", 'R1..R3');
+        P.Lines.First();
+        P.Lines.Next();
+        P.DoSetRecFilter.Invoke();
+        Seen := P.Lines.C.Value();
+        if Seen <> 'R2' then
+            Error('seen %1', Seen);
+    end;
+
     [MessageHandler]
     procedure MessageHandler(Message: Text[1024])
     begin

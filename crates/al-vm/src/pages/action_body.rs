@@ -27,7 +27,7 @@ impl Session {
     ) -> Result<Value, Signal> {
         let held = self.hold_test_filtered_parts(st)?;
         let v = self.run_action_triggers(st, idx, r, element, before_ext, after, shown_outer, no_edit)?;
-        self.restore_test_filtered_parts(held);
+        self.restore_test_filtered_parts(held)?;
         Ok(v)
     }
 
