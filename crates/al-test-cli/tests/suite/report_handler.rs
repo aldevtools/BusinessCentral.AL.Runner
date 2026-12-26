@@ -80,6 +80,13 @@ report 61513 "RH Off"
     UseRequestPage = false;
     dataset { dataitem(Row; "RH Row") { column(Id; Id) { } } }
 }
+report 61514 "RH Own Filter"
+{
+    dataset { dataitem(Row; "RH Row") { RequestFilterFields = Id; column(Id; Id) { } trigger OnAfterGetRecord() var L: Codeunit "RH Log"; begin L.Add('row ' + Format(Row.Id)); end; } }
+    requestpage { trigger OnInit() begin Row.SetRange(Id, 2); end; }
+    procedure Read() begin L.Add('filter ' + Row.GetFilters()); end;
+    var L: Codeunit "RH Log";
+}
 report 61503 "RH Layout"
 {
     dataset { dataitem(Row; "RH Row") { column(Id; Id) { } } }
@@ -520,4 +527,31 @@ fn a_nested_handler_writes_only_where_no_outer_run_shows_the_request_page() {
             Report.RunModal(Report::\"RH Layout\", false, false); Check('written;', L.Take()); end;"
     ));
     assert!(got.iter().all(|(_, o)| *o == Outcome::Pass), "{got:?}");
+}
+
+/// The filter the request page's OnInit sets on a data item is there for a procedure called after it and gone where a SaveAs reads the
+/// data item, in the handler a run with or without a record argument called too (cells `Filters_V_SaveAs`, `Filters_SaveAs`,
+/// `Filters_Taken_V_RunModal`, `Filters_Taken_RunModal_Rec`), and gone on the page of a `RunRequestPage` of a variable
+/// (`Filters_Page_V_RunRequestPage_Execute`).
+#[test]
+fn a_filter_of_the_request_pages_on_init_is_gone_at_the_save_as() {
+    let got = outcomes(
+        r#"
+        local procedure Save(var R: Report "RH Own Filter") var B: Record "RH Blob" temporary; O: OutStream;
+        begin B.Data.CreateOutStream(O); R.SaveAs('', ReportFormat::Xml, O); end;
+        [ReportHandler] procedure Saves(var R: Report "RH Own Filter") begin L.Add('handler'); Save(R); end;
+        [RequestPageHandler] procedure Page(var P: TestRequestPage "RH Own Filter") begin L.Add('page <' + P.Row.GetFilter(Id) + '>'); P.OK().Invoke(); end;
+        [Test] procedure Variable() var R: Report "RH Own Filter"; begin Seed(); R.Read(); Save(R); Check('filter Id: 2;row 1;row 2;', L.Take()); end;
+        [Test] procedure Number() var B: Record "RH Blob" temporary; O: OutStream; begin Seed(); B.Data.CreateOutStream(O);
+            Report.SaveAs(Report::"RH Own Filter", '', ReportFormat::Xml, O); Check('row 1;row 2;', L.Take()); end;
+        [Test] procedure View() var R: Report "RH Own Filter"; Row: Record "RH Row"; begin Seed(); Row.SetRange(Id, 1); R.SetTableView(Row); Save(R); Check('row 1;', L.Take()); end;
+        [Test] [HandlerFunctions('Saves')] procedure Taken() var R: Report "RH Own Filter"; begin Seed(); R.RunModal(); Check('handler;row 1;row 2;', L.Take()); end;
+        [Test] [HandlerFunctions('Saves')] procedure TakenWithRecord() var Row: Record "RH Row"; begin Seed(); Row.SetRange(Id, 1);
+            Report.RunModal(Report::"RH Own Filter", true, false, Row); Check('handler;row 1;row 2;', L.Take()); end;
+        [Test] [HandlerFunctions('Page')] procedure RequestPage() var R: Report "RH Own Filter"; begin Seed(); R.RunRequestPage(); Check('page <>;', L.Take()); end;"#,
+    );
+    assert_eq!(got.len(), 6);
+    for (n, o) in &got {
+        assert_eq!(o, &Outcome::Pass, "{n}");
+    }
 }

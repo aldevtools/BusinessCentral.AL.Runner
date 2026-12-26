@@ -118,6 +118,7 @@ impl Session {
         }
         self.parameters_page_starts(inst, matches!(call.form, PageForm::Variable));
         let run = self.report_prepare(inst, schema, false)?;
+        self.hide_procedure_filters(&run)?;
         let before = self.pages.saved_values.get(&(schema.object as u32)).cloned();
         let ext: Vec<(usize, Inst)> = run.exts.iter().map(|(i, e)| (*e, i.clone())).collect();
         self.report
