@@ -818,4 +818,35 @@ codeunit 71101 "PFN More Tests"
         X += ' / Next ' + Format(T.Next()) + '|' + T."Line No.".Value() + '|' + L.Take();
         Error(X);
     end;
+
+    [Test]
+    procedure Served_EmptyFilterView_RowTriggers()
+    var
+        T: TestPage "PFN GC";
+        X: Text;
+    begin
+        Seed.Lines('A', 3);
+        L.Take();
+        T.OpenView();
+        X := 'open ' + L.Take();
+        T.Filter.SetFilter("Line No.", '9');
+        X += ' / filter -|' + T."Line No.".Value() + '|' + L.Take();
+        Error(X);
+    end;
+
+    [Test]
+    procedure Flagged_Part_HostBackToOneRow_FindNext()
+    var
+        T: TestPage "PFN More Find Card";
+        X: Text;
+    begin
+        Seed.Lines('A', 1);
+        Seed.Lines('B', 0);
+        L.Take();
+        T.OpenEdit();
+        X := 'open ' + L.Take();
+        X += ' / HNext ' + Format(T.Next()) + '|' + T.Lines."Line No.".Value() + '|' + L.Take();
+        X += ' / HPrevious ' + Format(T.Previous()) + '|' + T.Lines."Line No.".Value() + '|' + L.Take();
+        Error(X);
+    end;
 }

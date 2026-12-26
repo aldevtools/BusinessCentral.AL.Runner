@@ -381,6 +381,7 @@ impl Session {
                     // `page-moves-in-held-rows`).
                     let (offers, top) = (st.borrow().new_line, st.borrow().host.is_none());
                     if top && !offers {
+                        assume(Assumption::PageMovesInHeldRows);
                         self.land_on_new_line(st)?;
                     }
                     self.land_on_new_line(st)?;

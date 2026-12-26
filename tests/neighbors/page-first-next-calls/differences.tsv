@@ -38,3 +38,5 @@ PFN More Tests::Kept_Part_HostBackToOneRow	ASSUMED page-moves-in-held-rows (corp
 PFN More Tests::Served_NineteenRows	ASSUMED page-moves-in-held-rows (corpus PR 2821; BC 28.5 standalone run of this app)
 PFN More Tests::Kept_SecondNew	ASSUMED page-moves-in-held-rows (corpus PR 2821): only the First off the first New() is served, as BC 28.5; the moves after the second New() answer as main
 PFN More Tests::Served_OnModify_AllFour	ASSUMED page-moves-in-held-rows (corpus PR 2821; BC 28.5 standalone run of this app)
+PFN More Tests::Served_EmptyFilterView_RowTriggers	ASSUMED page-moves-in-held-rows (corpus PR 2821, cell Worksheet_GetCurr_View_NoRow: the two blank-line reads after the empty filter)
+PFN More Tests::Flagged_Part_HostBackToOneRow_FindNext	ASSUMED page-moves-in-held-rows (corpus PR 2821): OnNextRecord(-1) after the host comes back to a one-row part; this app was not run on BC for it

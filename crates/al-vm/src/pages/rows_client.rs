@@ -412,9 +412,18 @@ impl Session {
     }
 
     /// The OnNextRecord(-1) of a find page without a row trigger after its rows are loaded: at the open and after a move of the
-    /// host, not after a test filter, which lands from the start of the view (as `open_read_steps_back`).
-    pub(super) fn probe_back_after_load(&mut self, st: &St) -> Result<(), Signal> {
-        if !st.borrow().landed_from_view_start {
+    /// host, not after a test filter of a held page, which lands from the start of the view (as `open_read_steps_back`).
+    /// `held_part_only`: only `held_find_part` asks for it (one row), so OnNextRecord runs under
+    /// `page-moves-in-held-rows`.
+    pub(super) fn probe_back_after_load(&mut self, st: &St, held_part_only: bool) -> Result<(), Signal> {
+        let held_filter = {
+            let s = st.borrow();
+            s.landed_from_view_start && s.window.blank_lines.is_some()
+        };
+        if !held_filter {
+            if held_part_only && self.declares(st, "onnextrecord") {
+                assume(Assumption::PageMovesInHeldRows);
+            }
             self.nav_next(st, -1)?;
         }
         Ok(())

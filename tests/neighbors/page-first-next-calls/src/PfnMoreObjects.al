@@ -434,3 +434,67 @@ page 71052 "PFN More Modify"
     var
         L: Codeunit "PFN Log";
 }
+
+page 71053 "PFN More Find Part"
+{
+    PageType = ListPart;
+    SourceTable = "PFN Line";
+    ApplicationArea = All;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("Line No."; Rec."Line No.") { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnFindRecord(Which: Text): Boolean
+    var
+        Found: Boolean;
+    begin
+        Found := Rec.Find(Which);
+        L.Add('F' + Which + ':' + Format(Rec."Line No."));
+        exit(Found);
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    var
+        Moved: Integer;
+    begin
+        Moved := Rec.Next(Steps);
+        L.Add('N' + Format(Steps) + ':' + Format(Moved));
+        exit(Moved);
+    end;
+
+    var
+        L: Codeunit "PFN Log";
+}
+
+page 71054 "PFN More Find Card"
+{
+    PageType = Card;
+    SourceTable = "PFN Head";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("No."; Rec."No.") { ApplicationArea = All; }
+            }
+            part(Lines; "PFN More Find Part")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Head No." = field("No.");
+            }
+        }
+    }
+}

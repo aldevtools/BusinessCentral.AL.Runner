@@ -680,7 +680,7 @@ impl Session {
                 if let Some(first) = keys.first() {
                     rec.borrow_mut().fields = first.stored.clone().into();
                 }
-                self.probe_back_after_load(st)?;
+                self.probe_back_after_load(st, walked == 0 && !ascending_find_list_ended)?;
                 if ascending_find_list_ended {
                     st.borrow_mut().window.read_to_end = true;
                 }
