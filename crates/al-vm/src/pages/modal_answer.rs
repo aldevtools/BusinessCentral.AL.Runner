@@ -415,9 +415,7 @@ impl Session {
             _ if cancelled => {
                 let left = self.record_after_cancel(st, &rec, &view, has_rows, typable, by_key)?;
                 let left = left.filter(|fields| !Self::same_stored_images(&row, fields));
-                return Ok(left
-                    .map(|fields| (fields, true))
-                    .or_else(|| used.then_some((row, false))));
+                return Ok(left.map(|fields| (fields, true)).or(Some((row, false))));
             }
             _ => {}
         }
@@ -426,7 +424,8 @@ impl Session {
             return Ok(None);
         }
         if !nothing_shown {
-            return Ok(used.then_some((row, !pinned)));
+            // A Page variable's own copy takes the row too: its next run opens on it (`reopen_kept_form`).
+            return Ok((used || pinned).then_some((row, !pinned)));
         }
         // The new line under the rows the handler walked past is measured on a Worksheet (cells Nxt of the matrix); a row that came
         // in later is not measured.
