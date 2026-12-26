@@ -196,6 +196,11 @@ impl RefreshRequest {
         self.save_after_first_read = true;
     }
 
+    /// Whether `note_save_after_first_read` is set. Leaves it.
+    pub fn saves_after_first_read(&self) -> bool {
+        self.save_after_first_read
+    }
+
     /// Takes `note_save_after_first_read`.
     pub fn take_save_after_first_read(&mut self) -> bool {
         std::mem::take(&mut self.save_after_first_read)
