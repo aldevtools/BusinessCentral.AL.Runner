@@ -749,7 +749,13 @@ impl Session {
     /// own rows (no cell's host declares OnFindRecord or OnNextRecord; neighbors Report_FindCard_*), from a new row, while a
     /// part waits for its refresh, after the host read the row of its part, or with a part outside them
     /// (`stay_part_unmeasured`; `parts_find`: a part that finds its own rows is measured).
-    pub(super) fn stay_unmeasured(&mut self, st: &St, before: &StayBefore, waiting: &[(usize, St)], parts_find: bool) -> bool {
+    pub(super) fn stay_unmeasured(
+        &mut self,
+        st: &St,
+        before: &StayBefore,
+        waiting: &[(usize, St)],
+        parts_find: bool,
+    ) -> bool {
         if self.finds_own_rows(st)
             || before.on_new
             || !waiting.is_empty()

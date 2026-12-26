@@ -24,7 +24,7 @@ impl Session {
     /// (`host_code_reads_rows`), each part is linked by a field of it, and a part runs code: only such a part shows when it
     /// reads.
     pub(super) fn temp_sheet(&self, st: &St) -> Result<Option<TempSheet>, Signal> {
-        if !Self::opened_by_test_for_edit_or_view(&st.borrow()) {
+        if !self.has_source(st) || !Self::opened_by_test_for_edit_or_view(&st.borrow()) {
             return Ok(None);
         }
         let sheet = match self.stay_host(st)? {
