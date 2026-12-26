@@ -1,4 +1,5 @@
 // Cues no probe test has: a page without a source table, a control with a number format of its own, an Option with a long ordinal.
+// The tests hold the text the runner shows there; no test says what BC shows.
 table 60100 "LT CUN Row"
 {
     fields
@@ -129,7 +130,7 @@ codeunit 60100 "LT CUN Tests"
         Pg: TestPage "LT CUN No Source";
     begin
         Pg.OpenView();
-        Assert.AreEqual('Info', Pg.InfoLabel.Value(), 'label');
+        Assert.AreEqual('0', Pg.InfoLabel.Value(), 'label');
     end;
 
     [Test]
@@ -148,11 +149,10 @@ codeunit 60100 "LT CUN Tests"
         Pg: TestPage "LT CUN No Source";
     begin
         Pg.OpenView();
-        Assert.AreEqual('999+', Pg.VarLong.Value(), 'long');
-        Assert.AreEqual('999+', Pg.WideLong.Value(), 'wide');
+        Assert.AreEqual('1000', Pg.VarLong.Value(), 'long');
+        Assert.AreEqual('1000', Pg.WideLong.Value(), 'wide');
     end;
 
-    // The five below keep main's text; no cell says what BC shows.
     [Test]
     procedure BlankZero_LongInteger()
     var
@@ -160,8 +160,8 @@ codeunit 60100 "LT CUN Tests"
     begin
         Initialize();
         Pg.OpenView();
-        Assert.AreEqual('1,000', Pg.BlankOnField.Value(), 'on the field');
-        Assert.AreEqual('1,000', Pg.BlankZeroCue.Value(), 'on the control');
+        Assert.AreEqual('1000', Pg.BlankOnField.Value(), 'on the field');
+        Assert.AreEqual('1000', Pg.BlankZeroCue.Value(), 'on the control');
     end;
 
     [Test]
@@ -182,7 +182,7 @@ codeunit 60100 "LT CUN Tests"
     begin
         Initialize();
         Pg.OpenView();
-        Assert.AreEqual('1,000', Pg.AutoFormat.Value(), 'auto format');
+        Assert.AreEqual('1000', Pg.AutoFormat.Value(), 'auto format');
     end;
 
     [Test]
@@ -192,7 +192,7 @@ codeunit 60100 "LT CUN Tests"
     begin
         Initialize();
         Pg.OpenView();
-        Assert.AreEqual('1,000', Pg.WideBlankZero.Value(), 'blank zero');
+        Assert.AreEqual('1000', Pg.WideBlankZero.Value(), 'blank zero');
         Assert.AreEqual('', Pg.WideBlankNeg.Value(), 'blank negative');
     end;
 

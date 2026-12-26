@@ -120,7 +120,7 @@ impl Session {
             && !wide
         {
             // Elsewhere, and in a control with a number format of its own, a long Integer keeps main's text.
-            if !(long_integer_measured && is_longer_than_a_cue_shows(*n)) || self.cue_has_a_number_format(st, idx) {
+            if !(long_integer_measured && self.cue_shows_short(st, idx, *n)) {
                 return Ok(None);
             }
             assume(Assumption::CuegroupValueOtherSource);
@@ -156,7 +156,9 @@ impl Session {
         }
         // A Text and a Boolean in a wide cuegroup are pinned on a Card only (ABLayouts.al:68, :2216).
         let wide_pinned = !wide || kind == "card" || !matches!(v, Value::Text(_) | Value::Boolean(_));
+        // The label on a page without a source table is not measured.
         let label = matches!(page_of(&self.engine(), st).controls[idx].binding, ir::Binding::Caption);
+        let label_shows_caption = label && self.has_source(st);
         // A Text that is no label, on a List or wide on a Card, was served here before the probe, whatever the control shows
         // (corpus:"LT AB Tests"/CueShowAsTreeAndFileUploadActionListAllRows, corpus:"LT AB Layout Tests"/LayoutValuesCompileAndFieldsRead).
         let served_before =
@@ -166,11 +168,9 @@ impl Session {
         }
         Ok(match v {
             // A label shows its caption.
-            Value::Text(_) if label => None,
+            Value::Text(_) if label_shows_caption => None,
             // Not an Option: no cell has a long ordinal of one.
-            Value::Integer(n) | Value::Enum(_, n)
-                if is_longer_than_a_cue_shows(*n) && !self.cue_has_a_number_format(st, idx) =>
-            {
+            Value::Integer(n) | Value::Enum(_, n) if self.cue_shows_short(st, idx, *n) => {
                 Some(Value::Text("999+".into()))
             }
             Value::Integer(_) => None,
@@ -198,7 +198,13 @@ impl Session {
         ctl.owner.is_none() && normal_field && small
     }
 
-    /// Whether control `idx`, or the table field it shows, states a property that formats a number. No cell measures `999+` there.
+    /// Whether the cue shows the Integer or ordinal `n` as `999+`. No cell has a long one on a page without a source table or in a
+    /// control with a number format of its own.
+    fn cue_shows_short(&self, st: &St, idx: usize, n: i32) -> bool {
+        is_longer_than_a_cue_shows(n) && self.has_source(st) && !self.cue_has_a_number_format(st, idx)
+    }
+
+    /// Whether control `idx`, or the table field it shows, states a property that formats a number.
     fn cue_has_a_number_format(&self, st: &St, idx: usize) -> bool {
         let field = self.control_field(st, idx);
         let engine = self.engine();
