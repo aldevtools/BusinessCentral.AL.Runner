@@ -3,11 +3,11 @@ BP Page Tests::List_OwnLocalProcedure	PINNED corpus:"REC BVPage Tests"/ByValue_P
 BP Tests::OtherTable_Filter	PINNED corpus:"BVT By Value Table Proc Tests"/ByValueTableProc_OtherTable_Group0Filter
 BP Tests::OtherTable_FlowFilterGroup2	PINNED corpus:"BVT By Value Table Proc Tests"/ByValueTableProc_OtherTable_RichView
 BP Tests::OtherTable_KeyDescendingGroup2	PINNED corpus:"BVT By Value Table Proc Tests"/ByValueTableProc_OtherTable_RichView
-BP Tests::OtherTable_SecondParameter	PINNED corpus:"BTS Temp Hop Event Tests"/TempHop_AdHocKey_Group0Group2Filters_ThenRaise
+BP Tests::OtherTable_SecondParameter	ASSUMED by-value-table-later-parameter
 BP Tests::OwnTable_Filter	PINNED corpus:"BVO By Value Local Copy Tests"/ByValueLocal_Table_DateView_DateOp_CopyHasNoFilters
 BP Tests::OwnTable_FlowFilterGroup2	PINNED corpus:"BVF View Facts Tests"/Table_FilterGroup2
 BP Tests::OwnTable_KeyDescendingInGroup2	PINNED corpus:"BVF View Facts Tests"/Table_Combined
-BP Tests::OwnTable_SecondParameter	PINNED corpus:"BTS Temp Hop Event Tests"/TempHop_AdHocKey_Group0Group2Filters_ThenRaise
+BP Tests::OwnTable_SecondParameter	ASSUMED by-value-table-later-parameter
 BP Tests::ThirdTable_OnDelete	PINNED corpus:"BVT By Value Table Proc Tests"/ByValueTableProc_OtherTable_FromOtherTableOnDelete
 BP Tests::ThirdTable_OnInsert	PINNED corpus:"BVT By Value Table Proc Tests"/ByValueTableProc_OtherTable_FromTableTrigger
 BP Tests::ThirdTable_OnModify	PINNED corpus:"BVT By Value Table Proc Tests"/ByValueTableProc_OtherTable_FromOtherTableOnModify

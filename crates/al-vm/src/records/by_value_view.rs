@@ -199,6 +199,13 @@ impl Evidence {
             Evidence::Assumed(a) => Some(a),
         }
     }
+
+    /// The assumption for the parameter at position `index`: the pinned cells of a table's or table extension's procedure
+    /// hand the record as the first parameter only (corpus PR 99999 measures the later ones).
+    fn later_parameter(self, index: usize) -> Option<Assumption> {
+        (index > 0 && matches!(self, Evidence::Pinned(Cells::OtherTable | Cells::OwnTable)))
+            .then_some(Assumption::ByValueTableLaterParameter)
+    }
 }
 
 /// The hand-on inside one object that `by-value-hand-on-view` names ([`Session::hand_on_view`]).
@@ -1615,6 +1622,7 @@ impl Session {
         // Where no rule above names the callee, the caller or the source (`fresh_call`).
         let fresh_call = self.fresh_call(call, source, &s);
         let measured = measured.or(fresh_call.then_some(Evidence::Assumed(Assumption::ByValueCalleeView)));
+        let later_parameter = measured.and_then(|m| m.later_parameter(index));
         let plain_view =
             s.filter_group == 0 && s.ascending && s.field_descending == 0 && s.marks.is_empty() && !s.marked_only;
         let no_filter = s.filters.is_empty();
@@ -1689,6 +1697,7 @@ impl Session {
             // default view, whatever view facts the caller set (corpus:"BVF View Facts Tests", issue 8596).
             None if measured == Some(Evidence::Pinned(Cells::OwnTable)) => {
                 primary_view(&mut c);
+                c.view_assumptions = later_parameter.into_iter().collect();
             }
             Some(FLOWFIELD_KEY) if plain_view && no_filter && pinned_key && !load_pending => {
                 c.key = 0;
@@ -1709,6 +1718,7 @@ impl Session {
                     .then_some(Assumption::ByValueLoadFieldsAfterRead)
                     .into_iter()
                     .chain(measured.and_then(Evidence::assumption))
+                    .chain(later_parameter)
                     .collect();
             }
             // Another callee, or `Buffer.Proc(Entry)` with a view no cell measured: main's view. A
