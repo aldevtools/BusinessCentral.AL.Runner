@@ -1,7 +1,6 @@
 //! A ListPart that serves its rows from OnFindRecord and OnNextRecord after a TestPart filter (crates/al-vm/src/pages/
-//! part_filter_find.rs): the pinned host, a ListPlus opened for view, reads `find(-)` without the step back
-//! (corpus:"TP PF Part Filter Expression"/Periods_FilterOneDay_First_Read), and so does a Card (`held_view_page` in
-//! rows_client.rs, assumption `page-moves-in-held-rows`). Every other host, open mode and call keeps the reads of the list before.
+//! part_filter_find.rs): only the pinned host, a ListPlus opened for view, reads `find(-)` without the step back
+//! (corpus:"TP PF Part Filter Expression"/Periods_FilterOneDay_First_Read). Every other host, open mode and call keeps the reads of the list before.
 
 use al_testrun::Outcome;
 
@@ -89,7 +88,7 @@ fn failure(outcomes: &[(String, Outcome)], name: &str) -> String {
 }
 
 #[test]
-fn a_list_plus_opened_for_view_and_a_card_land_from_the_view_start() {
+fn only_a_list_plus_host_opened_for_view_lands_from_the_view_start() {
     let o = al_testkit::outcomes_in(SRC, "RW Tests");
     let mut wrong = Vec::new();
     let mut check = |name: &str, want: &str| {
@@ -103,16 +102,10 @@ fn a_list_plus_opened_for_view_and_a_card_land_from_the_view_start() {
         "A_ListPlusView_Filter",
         "pinned-like: [find(-) agr2 next(1) agr3 next(1) agr2 find(=) agr2 agcr2 ] row=2",
     );
-    // A Card host opened for view reads the same (assumption `page-moves-in-held-rows`; this app on a local BC of major 28).
-    check(
-        "N1_CardView_Filter",
-        "[find(-) agr2 next(1) agr3 next(1) agr2 find(=) agr2 agcr2 ] row=2",
-    );
-    // Not served: the reads of the list before.
-    check(
-        "N2_ListPlusEdit_Filter",
-        "[find(=><) agr2 next(1) agr3 next(1) agr2 next(-1) find(=) agr2 agcr2 ] row=2",
-    );
+    // Not pinned: the reads of the list before.
+    let before = "[find(=><) agr2 next(1) agr3 next(1) agr2 next(-1) find(=) agr2 agcr2 ] row=2";
+    check("N1_CardView_Filter", before);
+    check("N2_ListPlusEdit_Filter", before);
     check("N3_ListPlusView_OpenThenFirst", "first=Yes [agr1 find(=) agr1 agcr1 ]");
     check("N3b_ListPlusEdit_OpenThenFirst", "first=Yes [agr1 find(=) agr1 agcr1 ]");
     check(
