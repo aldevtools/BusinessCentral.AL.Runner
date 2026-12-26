@@ -1,7 +1,8 @@
 //! A Delete through a stale own-Insert buffer, seven Commits later, after the new transaction deleted another row of the
 //! table: the row is deleted and the table's OnDelete trigger and the delete events run as for a fresh buffer
 //! (corpus:"LT WB P5 Stale Delete"/DatabaseTriggerDeleteFalseDeleted, corpus:"LT WB P5 Stale Delete"/OnDeleteTriggerDeleteTrueDeleted, corpus:"LT WB P5 Stale Delete"/DeleteEventsDeleteFalseDeleted, al-runner issue 6286). With other writes in the new
-//! transaction (a Modify of another row) the triggers are not pinned and the Delete stays refused.
+//! transaction (a Modify of another row) the triggers are not pinned and the Delete stays refused. One Commit back, only the
+//! buffer that inserted the row is served (assumption `stale-delete-triggers-one-commit`).
 
 use al_testkit::outcomes_in;
 
@@ -91,4 +92,67 @@ fn a_stale_delete_after_deletes_of_other_rows_runs_the_delete_triggers() {
     assert_eq!(get("EventsFalse"), "Some(Pass)");
     let g = get("ModifyOtherIsRefused");
     assert!(g.contains("NotRun") && g.contains("with triggers or events"), "{g}");
+}
+
+/// One Commit after the variable's own Insert, another variable's Modify committed: the trigger runs and the Delete raises
+/// DB:RecordChanged (record/crud/StaleDeleteTriggers.al, assumption `stale-delete-triggers-one-commit`); a trigger that
+/// commits keeps the refusal.
+const ONE_COMMIT: &str = r#"
+table 50110 "SD Row"
+{
+    fields { field(1; "No."; Code[20]) { } field(2; Qty; Integer) { } }
+    keys { key(PK; "No.") { } }
+    trigger OnDelete() begin if "No." = 'C' then Commit(); end;
+}
+codeunit 50111 T
+{
+    Subtype = Test;
+    [Test] procedure Raises()
+    var A: Record "SD Row";
+    begin
+        Prepare(A, 'R');
+        asserterror A.Delete(true);
+        if GetLastErrorCode() <> 'DB:RecordChanged' then Error('code %1', GetLastErrorCode());
+    end;
+    [Test] procedure TriggerCommits()
+    var A: Record "SD Row";
+    begin
+        Prepare(A, 'C');
+        asserterror A.Delete(true);
+    end;
+    [Test] procedure CopyThatModified()
+    var A: Record "SD Row"; B: Record "SD Row"; W: Record "SD Row";
+    begin
+        B."No." := 'B'; B.Insert(); A := B; A.Modify(); W.Get('B'); W.Qty := 2; W.Modify(); Commit();
+        asserterror A.Delete(true);
+    end;
+    [Test] procedure KeyReassigned()
+    var A: Record "SD Row"; B: Record "SD Row";
+    begin
+        A."No." := 'K1'; A.Insert(); B."No." := 'K2'; B.Insert(); Commit();
+        A."No." := 'K2';
+        asserterror A.Delete(true);
+    end;
+    local procedure Prepare(var A: Record "SD Row"; No: Code[20])
+    var W: Record "SD Row";
+    begin
+        A."No." := No; A.Insert();
+        W.Get(No); W.Qty := 2; W.Modify();
+        Commit();
+    end;
+}
+"#;
+
+#[test]
+fn a_stale_delete_one_commit_after_the_own_insert_runs_the_trigger_and_raises() {
+    let o = outcomes_in(ONE_COMMIT, "T");
+    let get = |n: &str| format!("{:?}", o.iter().find(|(name, _)| name == n).map(|(_, x)| x));
+    assert_eq!(get("Raises"), "Some(Pass)");
+    for refused in ["TriggerCommits", "CopyThatModified", "KeyReassigned"] {
+        let g = get(refused);
+        assert!(
+            g.contains("NotRun") && g.contains("with triggers or events"),
+            "{refused}: {g}"
+        );
+    }
 }

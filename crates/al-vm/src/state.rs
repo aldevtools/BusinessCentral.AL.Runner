@@ -475,6 +475,10 @@ pub(crate) struct WriteCounts {
     pub(crate) tables: ByTableCompany<u64>,
     /// `all` at the last Commit.
     pub(crate) at_commit: u64,
+    /// `all` after the last write of each table and company that was not a Record Modify.
+    pub(crate) not_modify: ByTableCompany<u64>,
+    /// `all` after the last Commit of a transaction with a store write nothing noted.
+    unnoted: u64,
 }
 
 impl WriteCounts {
@@ -490,6 +494,17 @@ impl WriteCounts {
     pub(crate) fn note_unmeasured(&mut self) {
         self.all += 1;
         self.unmeasured += 1;
+    }
+
+    /// A Commit of a transaction that held a store write nothing noted: unmeasured, and it may be of any table.
+    pub(crate) fn note_unnoted(&mut self) {
+        self.note_unmeasured();
+        self.unnoted = self.all;
+    }
+
+    /// Whether every write of `table` in `company` after the one counted `since` was a Record Modify.
+    pub(crate) fn only_modified_since(&self, table: u32, company: &Option<String>, since: u64) -> bool {
+        self.unnoted <= since && self.not_modify.get(table, company).is_none_or(|at| *at <= since)
     }
 
     /// The writes of `tables` in every company, so far.

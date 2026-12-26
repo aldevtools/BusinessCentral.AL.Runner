@@ -1,0 +1,24 @@
+# key	entry
+# The "fail" heads of the served rows are the log the test does not expect: it names what ran before DB:RecordChanged.
+# Every test without a row keeps main's result.
+SDN Tests::TriggerAndNoSubscriber	ASSUMED stale-delete-triggers-one-commit (corpus PR 2626)
+SDN Tests::SubscribersAndNoTrigger	ASSUMED stale-delete-triggers-one-commit (corpus PR 2626)
+SDN Tests::SubscribersDeleteFalse	ASSUMED stale-delete-triggers-one-commit (corpus PR 2626)
+SDN Tests::OwnModifyAfterInsert	ASSUMED stale-delete-triggers-one-commit (corpus PR 2626)
+SDN Tests::TriggerCommits	REFUSED a Delete through a stale SDN Commits buffer, with triggers or events
+SDN Tests::TriggerLocks	REFUSED a Delete through a stale SDN Locks buffer, with triggers or events
+SDN Tests::TriggerReloadsRec	REFUSED a Delete through a stale SDN Reloads buffer, with triggers or events
+SDN Tests::TriggerWritesTheTable	REFUSED a Delete through a stale SDN Writes Own buffer, with triggers or events
+SDN Tests::TriggerInsertsAnotherTable	ASSUMED stale-delete-triggers-one-commit,ran-after-refused-step (corpus PR 2626)
+SDN Tests::DatabaseTriggersAllOn	ASSUMED stale-delete-triggers-one-commit,ran-after-refused-step (corpus PR 2626)
+SDN Tests::DatabaseTriggersAllOnDeleteFalse	ASSUMED stale-delete-triggers-one-commit,ran-after-refused-step (corpus PR 2626)
+SDN Tests::DatabaseTriggersOthersOnly	ASSUMED stale-delete-triggers-one-commit,ran-after-refused-step (corpus PR 2626)
+SDN Tests::DatabaseSubscriberRaises	REFUSED a Delete through a stale SDN Db Raises buffer, with triggers or events
+SDN Tests::TriggerRaises	ASSUMED stale-delete-triggers-one-commit,ran-after-refused-step (corpus PR 2626)
+SDN Tests::OtherModifiesTwice	ASSUMED stale-delete-triggers-one-commit,ran-after-refused-step (corpus PR 2626)
+SDN Tests::BeforeSubscriberRaises	REFUSED a Delete through a stale SDN Sub Raise buffer, with triggers or events
+SDN Tests::BeforeSubscriberCommitsThenRaises	REFUSED a Delete through a stale SDN Sub Commit Raise buffer, with triggers or events
+SDN Tests::TriggerCommitsThenRaises	REFUSED a Delete through a stale SDN Commit Raise buffer, with triggers or events
+SDN Tests::TriggerWritesCommitsThenRaises	REFUSED a Delete through a stale SDN Write Commit Raise buffer, with triggers or events
+SDN Tests::TriggerLocksThenRaises	REFUSED a Delete through a stale SDN Lock Raise buffer, with triggers or events
+SDN Tests::TriggerWritesTheTableThenRaises	REFUSED a Delete through a stale SDN Own Raise buffer, with triggers or events

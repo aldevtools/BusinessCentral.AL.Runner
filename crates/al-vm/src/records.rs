@@ -1157,6 +1157,8 @@ impl Session {
         set_rule: Option<&StatementMedia>,
     ) -> Result<Value, Signal> {
         let of_al = self.take_write_of_al(crate::state::WriteOfAl::Delete) || delete_all.is_some();
+        // Read before a trigger or a subscriber runs a call of its own.
+        let statement = of_al && delete_all.is_none() && !self.ret_used && !self.through_recordref;
         let cx = self.cx_for(rec, t)?;
         // The row's key and stored version when the statement begins (`before_row_write`).
         let mut entry = (Vec::new(), None, self.store.change_counter());
@@ -1200,9 +1202,13 @@ impl Session {
                     // and the trigger and the events run as for a fresh buffer (record/crud/
                     // corpus:"LT Y32 Stale Delete" Y32_2C_*, Y32_3C_*, al-runner issue 6546). A table
                     // extension's delete triggers and the OnDatabaseDelete global trigger are not pinned.
+                    let mine = if let Value::BigInteger(n) = &rec.borrow().fields[i] {
+                        *n
+                    } else {
+                        0
+                    };
                     let own_insert = {
                         let r = rec.borrow();
-                        let mine = if let Value::BigInteger(n) = &r.fields[i] { *n } else { 0 };
                         r.row_origin.filter(|o| o.version == mine).is_some_and(|o| {
                             o.own_write && (o.commits + 2 == self.commits || o.commits + 3 == self.commits)
                         })
@@ -1210,23 +1216,23 @@ impl Session {
                     let y32 = own_insert && !ext && !self.global_enabled(t, GlobalOp::Delete)?;
                     let untouched_tx =
                         self.tx.open.writes.is_empty() && !self.tx.rolled_back && !self.tx.open.locks.any();
-                    // corpus:"LT Y32 Stale Delete" (al-runner issue 6546).
-                    if y32 && verdict == StaleVerdict::Refused && untouched_tx {
-                        self.table_event(t, "onbeforedeleteevent", rec, None, run, None)?;
-                        if run && let Some(tr) = self.table_trigger(t, "OnDelete") {
-                            let x = Self::xrec_handle(rec, rec.borrow().fields.to_vec());
-                            self.run_trigger(t.object as usize, tr, rec, Some(&x))?;
-                        }
+                    // corpus:"LT Y32 Stale Delete" (al-runner issue 6546); one Commit back: `stale_delete_one_commit`.
+                    let refused_in_untouched_tx = verdict == StaleVerdict::Refused && untouched_tx;
+                    let one_commit = refused_in_untouched_tx
+                        && statement
+                        && hooks
+                        && !ext
+                        && self.stale_delete_database_triggers_measured(t)?
+                        && self.stale_delete_one_commit(t, rec, i);
+                    if one_commit || (refused_in_untouched_tx && y32) {
+                        self.stale_delete_hooks(t, rec, run, one_commit.then_some((i, mine)))?;
                         return Err(self.record_changed(t, rec)?);
                     }
                     let row_written =
                         y32 && verdict == StaleVerdict::Written && self.stale_row_modified_only(t, &company, &pk);
                     let pinned = pinned || row_written;
                     if (hooks || ext) && !pinned {
-                        return unsupported(format!(
-                            "a Delete through a stale {} buffer, with triggers or events: not pinned",
-                            t.name
-                        ));
+                        return Self::stale_delete_hooks_unpinned(t);
                     }
                 }
                 if verdict == StaleVerdict::Refused {
