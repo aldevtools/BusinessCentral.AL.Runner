@@ -1,0 +1,188 @@
+//! Which events of a page (declared by the page or by an extension of it) are raised only in code that no filter runs. A
+//! `TestPage.Filter.SetFilter` raises none of them, so their subscribers, static or `Manual`, bound or not, do not see it
+//! (corpus PR 2870 `TestFilter_SetFilter_SubEvent*`, corpus PR 2919 "XA HXS Tests", corpus PR 2923 "XA HXE Tests").
+//!
+//! The answer walks back from the raise over every caller in the program: calls, interface calls, and for an event subscriber the
+//! raises of the events it subscribes to. Each way has to end in a trigger of `Entries`; a routine without a known caller, or
+//! a subscriber to an event of the platform, answers no. Entry point: `events_outside_filters` (by `filter_eq_text.rs`).
+
+use super::*;
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::sync::{Arc, Mutex};
+
+/// A routine: its object and its index there.
+type RoutineAt = (usize, usize);
+
+/// The answers so far: per page the names of its events. They depend on the program alone, so every session shares them.
+#[derive(Default)]
+struct Answers(Mutex<HashMap<usize, Arc<[String]>>>);
+
+/// The events (lower case) with a subscriber that page `object` or an extension of it declares as the measured ones: an
+/// `IntegrationEvent` without GlobalVarAccess that is not isolated, raised only in code that no filter runs. With IncludeSender
+/// only an event of the page itself (corpus PR 2919 `Sender*`, corpus PR 2923 `CallBack_*`; the extensions there declare
+/// `IntegrationEvent(false, false)`).
+pub(super) fn events_outside_filters(engine: &Engine, object: usize) -> Arc<[String]> {
+    let answers = engine.derived(Answers::default);
+    let mut known = answers.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    known.entry(object).or_insert_with(|| find(engine, object)).clone()
+}
+
+fn find(engine: &Engine, object: usize) -> Arc<[String]> {
+    let program = &engine.program;
+    let Some(page) = program.objects[object].page.as_ref() else {
+        return Arc::default();
+    };
+    let subscribed = |event: &str| {
+        let subscribers = engine.events.subscribers.get(&(object, event.to_string()));
+        subscribers.is_some_and(|s| !s.is_empty())
+    };
+    // An event name can stand in the page and in more than one extension: a subscriber names the page only.
+    let mut raised_by: BTreeMap<&str, Vec<RoutineAt>> = BTreeMap::new();
+    for (&at, e) in &engine.events.publishers {
+        if e.object == object && subscribed(&e.event) {
+            raised_by.entry(e.event.as_str()).or_default().push(at);
+        }
+    }
+    raised_by.retain(|_, sites| {
+        sites.iter().all(|at| {
+            let e = &engine.events.publishers[at];
+            e.kind == crate::events::EventKind::Integration
+                && !e.global_var_access
+                && !e.isolated
+                && (at.0 == object || !e.include_sender)
+        })
+    });
+    let entries = entries(page, object);
+    let callers = Callers::of(engine, raised_by.values().flatten().copied().collect(), &entries);
+    let outside = |sites: &Vec<RoutineAt>| sites.iter().all(|&at| callers.all_end_in(&entries, at));
+    let names = raised_by.iter().filter(|(_, sites)| outside(sites));
+    names.map(|(name, _)| (*name).to_string()).collect()
+}
+
+/// The triggers of `page` (object `object`) and of its extensions that a filter does not run on a page with
+/// InsertAllowed = false: OnOpenPage, OnNewRecord, the OnAction of an action, the OnValidate of a control and the OnAfterValidate
+/// that an extension adds to one (corpus PR 2919 "XA HXS Tests" `Open*`, `New_*`, `Act*`, `Val*`, `ProcVal*` and `ExtVal*`; of
+/// an extension corpus PR 2923 `ExtOpen_*` and `ExtVal_*`: no entry of a subscriber at a filter). A page that raises an event in
+/// a row trigger raises it again for every row a filter reads (`Row_*`, `Curr_*`).
+fn entries(page: &ir::Page, object: usize) -> HashSet<RoutineAt> {
+    const PAGE_TRIGGERS: [&str; 2] = ["onopenpage", "onnewrecord"];
+    const CONTROL_TRIGGERS: [&str; 2] = ["onaction", "onvalidate"];
+    let own = |triggers: &[(String, usize)], names: &[&str], owner: usize| -> Vec<RoutineAt> {
+        let named = triggers.iter().filter(|(n, _)| names.contains(&n.as_str()));
+        named.map(|(_, r)| (owner, *r)).collect()
+    };
+    let added = |triggers: &[(String, usize, usize)], name: &str| -> Vec<RoutineAt> {
+        let named = triggers.iter().filter(|(n, ..)| n == name);
+        named.map(|(_, o, r)| (*o, *r)).collect()
+    };
+    let mut entries: HashSet<RoutineAt> = own(&page.triggers, &PAGE_TRIGGERS, object).into_iter().collect();
+    entries.extend(added(&page.ext_triggers, "onopenpage"));
+    for c in &page.controls {
+        entries.extend(own(&c.triggers, &CONTROL_TRIGGERS, c.owner.unwrap_or(object)));
+        entries.extend(added(&c.ext_triggers, "onaftervalidate"));
+    }
+    entries
+}
+
+/// The callers of a routine and of every routine that reaches it.
+#[derive(Default)]
+struct Callers {
+    by_routine: HashMap<RoutineAt, Vec<RoutineAt>>,
+    /// Subscribers to an event that no routine of the program declares (`OnAfterGetRecordEvent`): the platform raises it.
+    platform_raised: HashSet<RoutineAt>,
+}
+
+impl Callers {
+    /// The callers of `routines`, of their callers and so on, up to the `entries`.
+    fn of(engine: &Engine, routines: Vec<RoutineAt>, entries: &HashSet<RoutineAt>) -> Callers {
+        let program = &engine.program;
+        let apps = crate::app_graph::AppGraph::new(&program.apps);
+        let mut found = Callers::default();
+        let mut open: HashSet<RoutineAt> = routines.into_iter().collect();
+        while !open.is_empty() {
+            let mut calls: Vec<(RoutineAt, RoutineAt)> = Vec::new();
+            for o in objects_that_can_call(program, &apps, &open) {
+                for (r, routine) in program.objects[o].routines.iter().enumerate() {
+                    ir::types::for_each_expr_post(routine.body.stmts(), &mut |e| match e {
+                        ir::Expr::Call { object, routine, .. } => calls.push(((*object, *routine), (o, r))),
+                        ir::Expr::InterfaceCall { targets, .. } => calls.extend(targets.iter().map(|t| (*t, (o, r)))),
+                        _ => {}
+                    });
+                }
+            }
+            for &(object, routine) in &open {
+                for (publisher, event) in engine.events.subscriptions_of(object, routine) {
+                    let publishers = engine.events.publishers.iter();
+                    let raised = publishers.filter(|(_, e)| e.object == publisher && e.event == event);
+                    let before = calls.len();
+                    calls.extend(raised.map(|(at, _)| ((object, routine), *at)));
+                    if calls.len() == before {
+                        found.platform_raised.insert((object, routine));
+                    }
+                }
+            }
+            let mut next = HashSet::new();
+            for at in &open {
+                found.by_routine.entry(*at).or_default();
+            }
+            for (called, caller) in calls.into_iter().filter(|(called, _)| open.contains(called)) {
+                found.by_routine.entry(called).or_default().push(caller);
+                if !entries.contains(&caller) && !found.by_routine.contains_key(&caller) {
+                    next.insert(caller);
+                }
+            }
+            open = next;
+        }
+        found
+    }
+
+    /// Whether every way to `routine` starts in one of the `entries`.
+    fn all_end_in(&self, entries: &HashSet<RoutineAt>, routine: RoutineAt) -> bool {
+        let mut reached = vec![routine];
+        let mut next = 0;
+        while let Some(at) = reached.get(next) {
+            next += 1;
+            let callers = self.by_routine.get(at).map_or(&[][..], Vec::as_slice);
+            if callers.is_empty() || self.platform_raised.contains(at) {
+                return false;
+            }
+            for caller in callers {
+                if !entries.contains(caller) && !reached.contains(caller) {
+                    reached.push(*caller);
+                }
+            }
+        }
+        true
+    }
+}
+
+/// The objects whose code can call one of `routines`: the object of a `local` one, else those of its app and of the apps
+/// that depend on it.
+fn objects_that_can_call(
+    program: &ir::Program,
+    apps: &crate::app_graph::AppGraph,
+    routines: &HashSet<RoutineAt>,
+) -> Vec<usize> {
+    let heads = program.objects.heads();
+    let mut own = HashSet::new();
+    let mut declaring = HashSet::new();
+    for &(o, r) in routines {
+        let routine = &program.objects[o].routines[r];
+        own.insert(o);
+        if !routine.local && !routine.is_trigger {
+            declaring.insert(heads[o].app as usize);
+        }
+    }
+    let can = |app: usize| declaring.iter().any(|&d| d == app || apps.view_all().depends(app, d));
+    let apps_that_can: Vec<bool> = (0..program.apps.len()).map(can).collect();
+    let in_app = |app: u32| {
+        apps_that_can
+            .get(app as usize)
+            .copied()
+            .unwrap_or(!declaring.is_empty())
+    };
+    let all = heads.iter().enumerate();
+    all.filter(|(o, h)| own.contains(o) || (!h.uncompiled && h.routine_count > 0 && in_app(h.app)))
+        .map(|(o, _)| o)
+        .collect()
+}

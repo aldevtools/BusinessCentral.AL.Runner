@@ -357,9 +357,18 @@ impl Session {
         matches!(binding, Some(ir::Binding::Var(_) | ir::Binding::Expr(_)))
     }
 
-    /// Whether the test's calls before the filter are steps of the cells of corpus PR 2822, 2669 and of the `Hist*` tests:
-    /// values set on controls bound to page variables, one action Invoke, then First, GoToKey and reads of the filter; value
-    /// reads of the page and of its FactBoxes anywhere. Each call succeeded. No cell sets another filter before the Boolean one.
+    /// Whether `call` sets the value of a control that a page extension adds, bound to a page variable, on a page with
+    /// InsertAllowed = false (corpus PR 2923 `ExtVal_Edit_EqZero_Boolean`, `All_Edit_EqOne_Boolean`: after the Invoke).
+    fn writes_extension_variable(&self, st: &St, call: TestCall) -> bool {
+        let TestCall::Write(i) = call else { return false };
+        let engine = self.engine();
+        let added = page_of(&engine, st).controls.get(i).is_some_and(|c| c.owner.is_some());
+        added && insert_denied(&engine, st.borrow().object as usize) && self.writes_page_variable(st, call)
+    }
+
+    /// Whether the test's calls before the filter are steps of the cells of corpus PR 2822, 2669, 2923 and of the `Hist*` tests:
+    /// values set on controls bound to page variables, one action Invoke, then First, GoToKey, reads of the filter and values of
+    /// `writes_extension_variable`; value reads of the page and of its FactBoxes anywhere. Each call succeeded. No cell sets another filter before the Boolean one.
     fn eq_text_extended_calls(&self, st: &St) -> bool {
         let calls: Vec<TestCall> = {
             let s = st.borrow();
@@ -383,7 +392,7 @@ impl Session {
                 c,
                 TestCall::Page(PageMethod::First | PageMethod::GoToKey | PageMethod::Filter)
                     | TestCall::Other(PageMethod::GetFilter)
-            )
+            ) || self.writes_extension_variable(st, *c)
         };
         matches!(&calls[writes..], [TestCall::Other(PageMethod::Invoke), steps @ ..] if steps.iter().all(step))
     }
@@ -433,8 +442,9 @@ impl Session {
     /// - a FactBox declares no trigger outside `FACTBOX_TRIGGERS` (corpus PR 2669), an extension of it none but
     ///   OnAfterGetCurrRecord (corpus PR 2822 `PartExt_*`) and, on a host with InsertAllowed = false, OnOpenPage (corpus PR 2870
     ///   `TestFilter_SetFilter_PartOpen*`; on a FactBox without a read trigger: corpus PR 2919 `Quiet_*`);
-    /// - an event subscriber of the page, on a host with InsertAllowed = false, listens to an event of `own_events_measured`
-    ///   (`SetFilter` raises none of them: corpus PR 2870 `TestFilter_SetFilter_SubEvent*`, corpus PR 2919 "XA HXS Tests"); no event subscriber of a FactBox.
+    /// - an event subscriber of the page, static or `Manual`, on a host with InsertAllowed = false, listens to an event of
+    ///   `events_outside_filters` (`SetFilter` raises none of them: corpus PR 2870 `TestFilter_SetFilter_SubEvent*`, corpus PR 2919
+    ///   "XA HXS Tests", corpus PR 2923 "XA HXE Tests"); no event subscriber of a FactBox.
     pub(super) fn extended_reads_measured(&self, st: &St) -> bool {
         let engine = self.engine();
         let within =
@@ -445,15 +455,15 @@ impl Session {
             true => &["onaftergetcurrrecord", "onopenpage"],
             false => &["onaftergetcurrrecord"],
         };
-        let own_events_only = || {
-            engine
-                .events
-                .only_subscribed_to(object, &own_events_measured(&engine, object), |s| !s.manual)
+        let events_no_filter_raises = || {
+            let names = super::event_raise_sites::events_outside_filters(&engine, object);
+            let names: Vec<&str> = names.iter().map(String::as_str).collect();
+            engine.events.only_subscribed_to(object, &names, |_| true)
         };
         let host = page_of(&engine, st);
         let mut parts = host.controls.iter().filter_map(|c| c.part_page);
         within(host, &["onopenpage"])
-            && (!engine.events.any_subscriber_of(object) || (no_insert && own_events_only()))
+            && (!engine.events.any_subscriber_of(object) || (no_insert && events_no_filter_raises()))
             && parts.all(|p| {
                 let page = engine.program.objects[p].page.as_ref();
                 !engine.events.any_subscriber_of(p)
@@ -715,92 +725,4 @@ fn shown_by_extension_variable(program: &ir::Program, c: &ir::Control, value: &i
 /// Whether page `object` has InsertAllowed = false (the hosts of corpus PR 2870 and 2919 `Sender*`, `Quiet_*`).
 fn insert_denied(engine: &Engine, object: usize) -> bool {
     matches!(flag_denied(engine, object, "InsertAllowed"), Ok(true))
-}
-
-/// The events that page `object` declares itself (lower case) as the measured ones: an `IntegrationEvent` without
-/// GlobalVarAccess that is not isolated, raised only in code that no filter runs (`raised_outside_filters`; corpus PR 2870
-/// `TestFilter_SetFilter_SubEvent*`, corpus PR 2919 "XA HXS Tests"; with IncludeSender and a subscriber: corpus PR 2919 `Sender*`).
-fn own_events_measured(engine: &Engine, object: usize) -> Vec<&str> {
-    let callers = callers_on_page(&engine.program, object);
-    let routines = 0..engine.program.objects[object].routines.len();
-    routines
-        .filter_map(|r| Some((r, engine.events.publishers.get(&(object, r))?)))
-        .filter(|(_, e)| e.kind == crate::events::EventKind::Integration && !e.global_var_access && !e.isolated)
-        .filter(|(r, _)| raised_outside_filters(&engine.program, object, &callers, (object, *r)))
-        .map(|(_, e)| e.event.as_str())
-        .collect()
-}
-
-/// A routine: its object and its index there.
-type RoutineAt = (usize, usize);
-
-/// Every call in the code of page `object` and of its extensions: (caller, routine called).
-fn callers_on_page(program: &ir::Program, object: usize) -> Vec<(RoutineAt, RoutineAt)> {
-    let extensions = program.objects[object]
-        .page
-        .iter()
-        .flat_map(|p| p.extensions.iter().copied());
-    let mut calls = Vec::new();
-    for o in std::iter::once(object).chain(extensions) {
-        for (r, routine) in program.objects[o].routines.iter().enumerate() {
-            ir::types::for_each_expr_post(routine.body.stmts(), &mut |e| {
-                if let ir::Expr::Call {
-                    object: called,
-                    routine: target,
-                    ..
-                } = e
-                {
-                    calls.push(((o, r), (*called, *target)));
-                }
-            });
-        }
-    }
-    calls
-}
-
-/// Whether the page and its extensions raise the event `event` of page `object`, themselves or through their procedures, only in
-/// triggers that a filter does not run on a page with InsertAllowed = false: OnOpenPage, OnNewRecord, the OnAction of an
-/// action, the OnValidate of a control and the OnAfterValidate that an extension adds to one (corpus PR 2919 "XA HXS Tests"
-/// `Open*`, `New_*`, `Act*`, `Val*`, `ProcVal*` and `ExtVal*`: no `Ev` entry at a filter). A page that raises it in a row trigger
-/// raises it again for every row a filter reads (`Row_*`, `Curr_*`), and an event that nothing here raises has no cell.
-fn raised_outside_filters(
-    program: &ir::Program,
-    object: usize,
-    callers: &[(RoutineAt, RoutineAt)],
-    event: RoutineAt,
-) -> bool {
-    let Some(page) = program.objects[object].page.as_ref() else {
-        return false;
-    };
-    const PAGE_TRIGGERS: [&str; 2] = ["onopenpage", "onnewrecord"];
-    const CONTROL_TRIGGERS: [&str; 2] = ["onaction", "onvalidate"];
-    let named = |triggers: &[(String, usize)], names: &[&str], owner: usize| -> Vec<RoutineAt> {
-        let named = triggers.iter().filter(|(n, _)| names.contains(&n.as_str()));
-        named.map(|(_, r)| (owner, *r)).collect()
-    };
-    let added = |triggers: &[(String, usize, usize)], name: &str| -> Vec<RoutineAt> {
-        let named = triggers.iter().filter(|(n, ..)| n == name);
-        named.map(|(_, o, r)| (*o, *r)).collect()
-    };
-    let mut entries = named(&page.triggers, &PAGE_TRIGGERS, object);
-    entries.extend(added(&page.ext_triggers, "onopenpage"));
-    for c in &page.controls {
-        entries.extend(named(&c.triggers, &CONTROL_TRIGGERS, c.owner.unwrap_or(object)));
-        entries.extend(added(&c.ext_triggers, "onaftervalidate"));
-    }
-    let mut reached = vec![event];
-    let mut next = 0;
-    while let Some(&routine) = reached.get(next) {
-        next += 1;
-        let mut from = callers.iter().filter(|(_, r)| *r == routine).peekable();
-        if from.peek().is_none() {
-            return false;
-        }
-        for (caller, _) in from {
-            if !entries.contains(caller) && !reached.contains(caller) {
-                reached.push(*caller);
-            }
-        }
-    }
-    true
 }
