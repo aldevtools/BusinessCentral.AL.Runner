@@ -396,7 +396,11 @@ impl Session {
     /// - every control property a literal, or a Visible of `shown_by_extension_variable`;
     /// - a normal source table, with its own table triggers and table extensions or without, no field trigger, no subscriber.
     fn eq_text_extended_page(&self, st: &St, rec: &Rec) -> bool {
-        if st.borrow().pinned_end.is_some() || !self.hist_properties(st) || !self.extended_reads_measured(st) {
+        if st.borrow().pinned_end.is_some()
+            || !self.hist_properties(st)
+            || !self.extended_reads_measured(st)
+            || !self.opened_factbox_reads_measured(st, rec, true)
+        {
             return false;
         }
         let engine = self.engine();
@@ -450,6 +454,30 @@ impl Session {
                                 .all(|(n, _)| FACTBOX_TRIGGERS.contains(&n.as_str()))
                     })
             })
+    }
+
+    /// Whether a FactBox of page `st` whose extension declares OnOpenPage reads as on Business Central after a text; true
+    /// without such a FactBox. A read trigger of the FactBox sees the reads: then only a text that sets no filter (`dropped`)
+    /// and moves the page to another row is as measured (corpus PR 2870 `PartOpen_*` and `All_*`, step `set1`). On the row the
+    /// page already shows, Business Central does not read the FactBox again and the runner does (step `set2`).
+    pub(super) fn opened_factbox_reads_measured(&self, st: &St, rec: &Rec, dropped: bool) -> bool {
+        let engine = self.engine();
+        let mut parts = page_of(&engine, st).controls.iter().filter_map(|c| c.part_page);
+        let seen = parts.any(|p| {
+            engine.program.objects[p].page.as_ref().is_some_and(|page| {
+                let extended = |names: &[&str]| page.ext_triggers.iter().any(|(n, ..)| names.contains(&n.as_str()));
+                extended(&["onopenpage"]) && (extended(&READS) || !Self::reads_no_trigger(page))
+            })
+        });
+        !seen || (dropped && self.shows_later_row(st, rec))
+    }
+
+    /// Whether page `st` shows a stored row of a window read from the start of its view, and not the first one.
+    fn shows_later_row(&self, st: &St, rec: &Rec) -> bool {
+        let s = st.borrow();
+        let first = s.window.first().filter(|_| s.window.short_from_start());
+        s.cursor == Cursor::Row
+            && first.is_some_and(|first| self.row_key(rec).is_ok_and(|key| !Self::same_key(&first.key, &key)))
     }
 
     /// Whether page `st` declares no property but the plain ones, SourceTableTemporary = true, and of InsertAllowed,
@@ -685,7 +713,7 @@ impl Session {
 /// the extension adds or modifies (`Visible = IsShown` and `not IsShown`: corpus PR 2870 `VisExt_*`).
 fn shown_by_extension_variable(program: &ir::Program, c: &ir::Control, value: &ir::PropVal) -> bool {
     let (object, routine) = match (value, c.owner) {
-        (ir::PropVal::Ext(object, routine), _) | (ir::PropVal::Routine(routine), Some(object)) => (object, routine),
+        (&ir::PropVal::Ext(object, routine), _) | (&ir::PropVal::Routine(routine), Some(object)) => (object, routine),
         _ => return false,
     };
     matches!(super::pinned_shape::code_stmts(program, object, routine).as_slice(), [ir::Stmt::Exit(Some(shown))] if {
@@ -698,8 +726,8 @@ fn shown_by_extension_variable(program: &ir::Program, c: &ir::Control, value: &i
 }
 
 /// The events that page `object` declares itself (lower case) as the measured ones: an `IntegrationEvent` without
-/// GlobalVarAccess that is not isolated. Subscribed: corpus PR 2870 `SubEvent_*`, raised in OnOpenPage and in an action;
-/// with IncludeSender and no subscriber: corpus:"WOE Tests"/HistFull_EqText_OpenEdit.
+/// GlobalVarAccess that is not isolated (corpus PR 2870 `SubEvent_*` and, with IncludeSender, `SubSender_*`; raised in OnOpenPage
+/// and in an action).
 fn own_events_measured(engine: &Engine, object: usize) -> Vec<&str> {
     let routines = 0..engine.program.objects[object].routines.len();
     routines
