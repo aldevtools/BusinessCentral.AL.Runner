@@ -608,6 +608,48 @@ page 77315 "NB LR BothDelete"
     end;
 }
 
+page 77316 "NB LR MoveFail"
+{
+    PageType = List;
+    SourceTable = "NB LR Row";
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(NoF; Rec."No.") { ApplicationArea = All; }
+                field(NameF; Rec.Name) { ApplicationArea = All; }
+            }
+        }
+    }
+    actions
+    {
+        area(Processing)
+        {
+            action(Peek)
+            {
+                ApplicationArea = All;
+                trigger OnAction()
+                begin
+                    Log.Add('E' + Rec."No.");
+                    Rec.FindFirst();
+                    Error('stop');
+                end;
+            }
+        }
+    }
+
+    var
+        Log: Codeunit "NB LR Log";
+
+    trigger OnAfterGetRecord()
+    begin
+        Log.Add('R' + Rec."No.");
+    end;
+}
+
 codeunit 77340 "NB LR Tests"
 {
     Subtype = Test;
@@ -1389,6 +1431,56 @@ codeunit 77340 "NB LR Tests"
         Log.Take();
         P.Last();
         P.Peek.Invoke();
+        P.Close();
+        Error(Log.Take());
+    end;
+
+    [Test]
+    procedure LastMoveFailClose()
+    var
+        P: TestPage "NB LR MoveFail";
+        Log: Codeunit "NB LR Log";
+    begin
+        Seed(3);
+        P.OpenEdit();
+        Log.Take();
+        P.Last();
+        asserterror P.Peek.Invoke();
+        P.Close();
+        Error(Log.Take());
+    end;
+
+    [Test]
+    procedure LastMoveFailPeek()
+    var
+        P: TestPage "NB LR MoveFail";
+        Log: Codeunit "NB LR Log";
+    begin
+        Seed(3);
+        P.OpenEdit();
+        Log.Take();
+        P.Last();
+        asserterror P.Peek.Invoke();
+        asserterror P.Peek.Invoke();
+        P.Close();
+        Error(Log.Take());
+    end;
+
+    [Test]
+    procedure ActionModifyLastClose()
+    var
+        P: TestPage "NB LR Plain";
+        Log: Codeunit "NB LR Log";
+        Row: Record "NB LR Row";
+    begin
+        Seed(3);
+        P.OpenEdit();
+        Log.Take();
+        P.Peek.Invoke();
+        Row.Get('B');
+        Row.Name := 'q';
+        Row.Modify();
+        P.Last();
         P.Close();
         Error(Log.Take());
     end;

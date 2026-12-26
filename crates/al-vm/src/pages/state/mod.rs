@@ -913,8 +913,10 @@ pub struct PageState {
     pub test_sorted: bool,
     /// The row an action started on, on a plain List with `test_sorted`.
     pub sort_action_row: Option<Vec<Value>>,
-    /// The writes of the page's table when the last action started.
+    /// The writes of the page's table when the running action started.
     pub action_writes: Option<u64>,
+    /// The last action wrote a row of the page's table.
+    pub action_wrote: bool,
     /// The view a part kept from its own `CurrPage.Update` asked by a control's OnValidate or an action of its host
     /// (`state/part_kept_view.rs`, `part_kept_view.rs`).
     pub part_kept_view: PartKeptView,

@@ -198,6 +198,7 @@ closed_check! {
     test_sorted: !*test_sorted,
     sort_action_row: sort_action_row.is_none(),
     action_writes: action_writes.is_none(),
+    action_wrote: !*action_wrote,
     part_kept_view: part_kept_view.is_new(),
     shown_vars: shown_vars.is_new(),
     host_refill: untouched(host_refill),

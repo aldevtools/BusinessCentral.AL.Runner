@@ -33,7 +33,12 @@ impl Session {
             && r.field_descending == 0
             && !r.marked_only
             && !r.temporary
-            && self.engine.tables.get(r.table as usize).and_then(Option::as_ref).is_some_and(|t| !self.store.is_virtual(t))
+            && self
+                .engine
+                .tables
+                .get(r.table as usize)
+                .and_then(Option::as_ref)
+                .is_some_and(|t| !self.store.is_virtual(t))
     }
 
     /// `has_measured_shape` in the order the cells start from: the primary key ascending, or one the test set
@@ -134,7 +139,23 @@ impl Session {
         self.tx.write_counts.of_tables(&[table])
     }
 
-    /// The last action wrote no row of the page's table: the cells' actions write none of it.
+    pub(super) fn note_action_start(&mut self, st: &St) {
+        if self.has_source(st) {
+            let writes = self.source_table_writes(st);
+            st.borrow_mut().action_writes = Some(writes);
+        }
+    }
+
+    /// Also after an action that raised an error.
+    pub(super) fn note_action_end(&mut self, st: &St) {
+        let start = st.borrow_mut().action_writes.take();
+        if let Some(start) = start {
+            let wrote = start != self.source_table_writes(st);
+            st.borrow_mut().action_wrote = wrote;
+        }
+    }
+
+    /// The running action wrote no row of the page's table: the cells' actions write none of it.
     fn action_wrote_nothing(&self, st: &St) -> bool {
         let at_start = st.borrow().action_writes;
         at_start.is_none_or(|writes| writes == self.source_table_writes(st))
@@ -154,7 +175,11 @@ impl Session {
             return Ok(false);
         }
         let key = self.row_key(&rec)?;
-        Ok(st.borrow().read_key.as_ref().is_some_and(|read| !Self::same_key(read, &key)))
+        Ok(st
+            .borrow()
+            .read_key
+            .as_ref()
+            .is_some_and(|read| !Self::same_key(read, &key)))
     }
 
     /// Whether the action reads the row once more first.
@@ -162,8 +187,6 @@ impl Session {
         if !self.has_source(st) {
             return Ok(false);
         }
-        let writes = self.source_table_writes(st);
-        st.borrow_mut().action_writes = Some(writes);
         if st.borrow().test_sorted && self.is_plain_list(st) {
             let rec = self.page_rec(st);
             let key = self.row_key(&rec)?;
@@ -181,7 +204,7 @@ impl Session {
         if method != PageMethod::Close || !client || !st.borrow().open || !self.has_source(st) {
             return Ok(());
         }
-        if self.action_wrote_nothing(st) && self.gate_read(|this| this.stands_on_unread_row(st))? {
+        if !st.borrow().action_wrote && self.gate_read(|this| this.stands_on_unread_row(st))? {
             assume(Assumption::PlainListReads);
             self.populate_current(st)?;
         }
