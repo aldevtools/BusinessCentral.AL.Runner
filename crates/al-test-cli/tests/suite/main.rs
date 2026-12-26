@@ -383,6 +383,7 @@ mod xmlport_request_page;
 mod xmlport_unused_prefix;
 mod xmlport_windows_import_refusals;
 mod xrec_ext_insert_delete_trigger;
+mod xrec_page_insert_proc;
 mod xrec_part_triggers_shape;
 mod xrec_proc_call_scope;
 mod xrec_table_procedure_from_onvalidate;
