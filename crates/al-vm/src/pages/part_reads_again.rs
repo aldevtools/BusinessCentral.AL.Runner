@@ -263,7 +263,7 @@ impl Session {
             hidden.extend(held.map(|view| (control, part, view)));
         }
         let mut rows = Vec::new();
-        for (control, part) in Self::shown_and_hidden_parts(st) {
+        for (control, part) in self.shown_and_hidden_parts(st) {
             let key = self.page_rec(&part).borrow().key;
             if self.reads_whole_view(st, control, &part, key)? && part.borrow().cursor == Cursor::Row {
                 let row = self.page_rec(&part).borrow().fields.to_vec();
@@ -601,16 +601,18 @@ impl Session {
         Ok(())
     }
 
-    fn shown_and_hidden_parts(host: &St) -> Vec<(usize, St)> {
+    /// The parts of `host` with a source table: a part without one has no rows to read again.
+    fn shown_and_hidden_parts(&self, host: &St) -> Vec<(usize, St)> {
         let h = host.borrow();
-        h.parts.iter().chain(h.hidden_parts.iter()).cloned().collect()
+        let parts = h.parts.iter().chain(h.hidden_parts.iter());
+        parts.filter(|(_, part)| self.has_source(part)).cloned().collect()
     }
 
     /// The parts of `host`, in control order, that their own Visible expression hides now, inside groups that are visible (a
     /// group that turns visible makes its part read nothing: corpus-pr2705:"LT PRV Part Reads Cells Tests"/H6_GrpT_4RowsHidden_V,
     /// H6_GrpOwnT_4RowsHidden_V).
     fn parts_own_visible_hides(&mut self, host: &St) -> Result<Vec<(usize, St)>, Signal> {
-        let mut parts = Self::shown_and_hidden_parts(host);
+        let mut parts = self.shown_and_hidden_parts(host);
         parts.sort_by_key(|(control, _)| *control);
         let mut out = Vec::new();
         for (control, part) in parts {
@@ -697,7 +699,7 @@ impl Session {
         asked.sort_unstable();
         asked.dedup();
         for control in asked {
-            let mut parts = Self::shown_and_hidden_parts(host).into_iter();
+            let mut parts = self.shown_and_hidden_parts(host).into_iter();
             let Some((_, part)) = parts.find(|(i, _)| *i == control) else {
                 continue;
             };

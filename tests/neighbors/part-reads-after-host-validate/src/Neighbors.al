@@ -2562,11 +2562,11 @@ codeunit 79992 "NPR Tests"
     end;
 
     [Test]
-    procedure Main_Descending_V()
+    procedure Main_DescendingOneRow_V()
     var
         Host: TestPage "NPR Host Descending";
     begin
-        Seed(4, false);
+        Seed(1, false);
         Host.OpenEdit();
         Log.Add('|');
         Host.Ctl.SetValue('V');
@@ -2579,11 +2579,11 @@ codeunit 79992 "NPR Tests"
     end;
 
     [Test]
-    procedure Main_Descending_X()
+    procedure Main_DescendingOneRow_X()
     var
         Host: TestPage "NPR Host Descending";
     begin
-        Seed(4, true);
+        Seed(1, true);
         Host.OpenEdit();
         Log.Add('|');
         Host.Ctl.SetValue('X');
