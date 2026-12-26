@@ -63,6 +63,7 @@ const SAVE: &str = r#"
 table 50610 "XPS Head" { fields { field(1; "No."; Code[20]) { } field(2; Name; Text[30]) { } } keys { key(PK; "No.") { Clustered = true; } } }
 table 50611 "XPS Line" { fields { field(1; "Doc No."; Code[20]) { } field(2; "Line No."; Integer) { } field(3; Qty; Integer) { } } keys { key(PK; "Doc No.", "Line No.") { Clustered = true; } } }
 codeunit 50612 "XPS Log" { SingleInstance = true; var Log: Text; Ask: Text; procedure Start(A: Text) begin Ask := A; Log := ''; end; procedure Asks(A: Text): Boolean begin exit(Ask = A); end; procedure Add(V: Text) begin Log += V + ';'; end; procedure Dump(): Text begin exit(Log); end; }
+codeunit 50613 "XPS Caller" { procedure Call(var L: Record "XPS Line"): Text begin exit(L.ExtProc()); end; }
 tableextension 50614 "XPS Line Ext" extends "XPS Line"
 {
     procedure ExtProc(): Text begin exit(Format(xRec.Qty)); end;
@@ -72,8 +73,9 @@ tableextension 50614 "XPS Line Ext" extends "XPS Line"
     trigger OnModify() var Log: Codeunit "XPS Log"; begin Log.Add('OM ' + Format(xRec.Qty) + ' ' + Read()); end;
     trigger OnAfterModify() var Log: Codeunit "XPS Log"; begin Log.Add('AM ' + Format(xRec.Qty) + ' ' + Read()); end;
     local procedure Read(): Text
-    var Log: Codeunit "XPS Log";
+    var Log: Codeunit "XPS Log"; Caller: Codeunit "XPS Caller";
     begin
+        if Log.Asks('codeunit') then exit(Caller.Call(Rec));
         if Log.Asks('rec') then exit(Rec.ExtProc());
         if Log.Asks('own') then exit(Own());
         if Log.Asks('rewrite') then begin Rec.Rewrite(); exit(Format(xRec.Qty)); end;
@@ -106,6 +108,7 @@ codeunit 50619 "XPS Tests"
     [Test] procedure CardOwn() begin Save('card', 'own', 'BM 5 5;OM 5 5;AM 5 5;'); end;
     [Test] procedure ListRec() begin Save('list', 'rec', 'BM 5 5;OM 5 5;AM 5 5;'); end;
     [Test] procedure PartRec() begin Save('part', 'rec', 'BM 5 5;OM 5 5;AM 5 5;'); end;
+    [Test] procedure CardCodeunit() begin Save('card', 'codeunit', 'BM 5 5;OM 5 5;AM 5 5;'); end;
     [Test] procedure CardRewrite() begin Save('card', 'rewrite', 'BM 5 5;OM 5 5;AM 5 5;'); end;
     [Test] procedure CardTriggerAlone() begin Save('card', '', 'BM 5 -;OM 5 -;AM 5 -;'); end;
     [Test] procedure ListTriggerAlone() begin Save('list', '', 'BM 5 -;OM 5 -;AM 5 -;'); end;
@@ -115,15 +118,18 @@ codeunit 50619 "XPS Tests"
 
 /// `Rec.ExtProc()` in the modify triggers of an extension while a card, a list or a linked list part saves an edited row
 /// (assumption `xrec-ext-triggers-part-caller`, corpus PR 2803 `ModifyXRec_*`); the trigger's own read of xRec has no assumption.
+/// Through a codeunit the one rule answers (`CardCodeunit`).
 /// No cell writes to xRec there, so a write stays in the procedure (`CardRewrite`).
 #[test]
 fn an_extension_procedure_reads_the_xrec_of_a_page_save() {
     let o = al_testkit::outcomes_and_marks_in(SAVE, "XPS Tests");
-    assert_eq!(o.len(), 8, "{o:?}");
+    assert_eq!(o.len(), 9, "{o:?}");
     for (test, outcome, marks) in &o {
         assert!(matches!(outcome, Outcome::Pass), "{test}: {outcome:?}");
         let calls = !test.ends_with("TriggerAlone") && test != "CardRewrite";
-        let want: &[Assumption] = if calls {
+        let want: &[Assumption] = if test == "CardCodeunit" {
+            &[Assumption::XrecInnermostOperation]
+        } else if calls {
             &[Assumption::XRecExtTriggersPartCaller]
         } else {
             &[]

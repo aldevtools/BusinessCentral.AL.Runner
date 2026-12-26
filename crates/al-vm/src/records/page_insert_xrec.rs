@@ -189,13 +189,16 @@ impl Session {
         let same_instance = || std::ptr::eq(caller.instance, self.call_stack[trigger].instance);
         let Some(insert) = insert else {
             // The table's own OnModify is the one rule's (`xrec-innermost-operation`).
-            // A procedure called with `Rec.` holds a copy, so what it calls in turn is not this call.
+            if !self.objects_extension_of(object, table) || !same_instance() {
+                return None;
+            }
+            // The caller runs on the trigger's instance, so its globals have the slot. A procedure called with `Rec.` holds a
+            // copy there, so what it calls in turn is not this call.
             let slot = self.engine.program.objects[object].xrec_slot?;
             let holds_the_triggers =
                 matches!(&f.instance.borrow().globals[slot], Value::Record(h) if Rc::ptr_eq(&h.clone(), &x));
-            let copy = self.objects_extension_of(object, table) && same_instance() && holds_the_triggers;
             let x = x.borrow();
-            return (copy && x.unpinned_buffer.is_none())
+            return (holds_the_triggers && x.unpinned_buffer.is_none())
                 .then(|| ProcXrec::PlainMarked(x.fields.clone(), Assumption::XRecExtTriggersPartCaller));
         };
         let measured = match insert.mark {
