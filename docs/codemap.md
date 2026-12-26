@@ -286,7 +286,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `query_cache.rs`: Background task query cache. Entry: `cached_get`.
 - `query_captions.rs`: Captions of query columns. Entry: `column_caption`.
 - `query_group_key.rs`: Whole group key of an aggregated query, compared at the scan. Entry: `ScanKeys::of`.
-- `platform/` (35 files): Platform system table rows. Entry: `Providers`.
+- `platform/` (36 files): Platform system table rows. Entry: `Providers`.
 - `queries.rs`: Query objects. Entry: `query_op`.
 - `query_getter_pins.rs`: Pinned query getter states. Entry: `read_after`.
 - `query_save_as.rs`: Bytes Query.SaveAsXml and SaveAsJson write. Entry: `render`.

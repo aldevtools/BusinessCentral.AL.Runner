@@ -1583,7 +1583,12 @@ publisher, from its manifest, for messages.
 **Not read:** fields, keys, enum values, captions, properties, methods, attributes and every other part of the file.
 
 **Served:** an object literal (`Codeunit::`, `Page::`, `Report::`, `Database::`, `XmlPort::`, `Query::`) of such an object
-is its ID, and a row of the virtual table Event Subscription gets the publisher's object ID from the same place.
+is its ID. That a row of the virtual table Event Subscription gets the publisher's object ID from the same place
+follows in its own pull request (runner issue 12091).
+
+**Virtual tables that list objects or their parts** (AllObj, AllObjWithCaption, the object metadata tables, Field, Key
+and the like): a read whose filters name such an object by ID or name is refused, and the reason names the app. Every
+other read is answered from the loaded apps alone, as for any missing dependency.
 
 **Still not run:** code that runs an object of that app or reads its tables. The reason names the app. A name that two
 packages without source declare is refused; the runner does not pick one.

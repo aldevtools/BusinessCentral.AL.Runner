@@ -114,12 +114,26 @@ fn built() -> Built {
 fn a_read_that_names_an_object_of_a_package_without_source_is_refused() {
     let mut b = built();
     let cells = [
-        "AllGet", "AllEmpty", "AllCount", "AllName", "AllList", "AllData", "CaptionGet", "CaptionEmpty", "CaptionCount",
-        "FieldGet", "FieldEmpty", "FieldCount", "FieldName",
+        "AllGet",
+        "AllEmpty",
+        "AllCount",
+        "AllName",
+        "AllList",
+        "AllData",
+        "CaptionGet",
+        "CaptionEmpty",
+        "CaptionCount",
+        "FieldGet",
+        "FieldEmpty",
+        "FieldCount",
+        "FieldName",
     ];
     for cell in cells {
         let why = refusal(b.run_in("C", cell));
-        assert!(why.contains("the skipped dependency `Sym Lib` by Test declares it"), "{cell}: {why}");
+        assert!(
+            why.contains("the skipped dependency `Sym Lib` by Test declares it"),
+            "{cell}: {why}"
+        );
     }
 }
 
@@ -128,5 +142,8 @@ fn a_read_that_names_no_such_object_is_answered() {
     let mut b = built();
     assert_eq!(text(b.run_in("C", "Kept")), "NoYes1YesNo1");
     let mut without = Built::new(al_testkit::compile(SRC));
-    assert!(matches!(without.run_in("C", "Absent"), Ok(al_builtins::value::Value::Boolean(false))));
+    assert!(matches!(
+        without.run_in("C", "Absent"),
+        Ok(al_builtins::value::Value::Boolean(false))
+    ));
 }
