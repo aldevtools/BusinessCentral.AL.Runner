@@ -1,0 +1,17 @@
+# key	entry
+NFL Served::Card	ASSUMED part-link-error-swallowed (corpus PR 2798 Shape_CardBoth_LinkFails)
+NFL Served::DocumentTriggerRaises	ASSUMED part-link-error-swallowed (corpus PR 2798 Shape_DocumentPartNewRaises)
+NFL Served::TwoKeyLinks	ASSUMED part-link-error-swallowed (corpus PR 2798 Shape_Document_TwoKeyLinks_SecondFails)
+NFL Served::HostRefreshed	ASSUMED part-link-error-swallowed (corpus PR 2798 Shape_Document_UpdateTrue, Shape_Document_UpdatePart)
+NFL Served::BesideAnotherPart	ASSUMED part-link-error-swallowed (corpus PR 2812 Document_LinkedPartAfter_Empty)
+NFL Served::HostFieldEditable	ASSUMED part-link-error-swallowed (corpus PR 2812 Document_HostEditable)
+NFL Served::HostForLookup	ASSUMED part-link-error-swallowed (corpus PR 2798 Shape_Document_RunLookupHandler)
+NFL Served::FieldErrorRaised	ASSUMED part-link-error-swallowed (corpus PR 2798 Shape_Document_Error_Fielderror)
+NFL Served::RelationMissing	ASSUMED part-link-error-swallowed (corpus PR 2812 Document_RelationMissing)
+NFL Served::HostChangesLinkValue	ASSUMED part-link-error-swallowed (corpus PR 2812 Document_LinkField_RefusedAgainTwice)
+NFL Served::TypeIntoLastRowBeside	ASSUMED part-link-error-swallowed (corpus PR 2886 Document_LinkedPartAfter_TypeNextOnLastRow)
+NFL Served::HostTypedThenCallOnPart	ASSUMED part-link-error-swallowed (corpus PR 2886 Card_HostTyped_PartLast)
+NFL Refused On Main::FailedPartLineAddedThenHostTyped	REFUSED TestPart.Last on a part whose link value failed its validation as the host opened, after the test typed into the host
+NFL Served::HostTypedWithCodeOnModify	ASSUMED part-link-error-swallowed (corpus PR 2886 Document_TypedHost_Coded_Typed_LinesLast)
+NFL Served::HostActionNeverRuns	ASSUMED part-link-error-swallowed (corpus PR 2886 Document_HostCode_Failed_ActionSaves)
+NFL Refused On Main::HostTypesLinkValueInLowerCase	REFUSED a link value that has another text in the part's field

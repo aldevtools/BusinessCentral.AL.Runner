@@ -10,6 +10,11 @@ mod caller_slots;
 pub(crate) use caller_slots::written_by_routine;
 mod close;
 mod empty_view_open;
+mod failed_link;
+pub(in crate::pages) use failed_link::{
+    open_pinned, part_host, raised_by_error_statement, refuse_rows_after_filter_beside_failed_link,
+    refuse_unmeasured_beside_failed_link, scope_of_host, shows_row,
+};
 mod first_find_body;
 mod first_row_which;
 pub(crate) use first_row_which::FirstRowLanding;
@@ -22,7 +27,6 @@ mod modal_card_find;
 mod or_group;
 mod page_open;
 mod part_links;
-pub(in crate::pages) use part_links::part_call_after_link_validate_failed;
 mod part_rec_row;
 mod plain_first;
 mod query_close_unhandled;

@@ -587,6 +587,12 @@ impl Session {
                         (self.host_move_running.is_some() || matches!(how, Sync::Move { .. }))
                             && self.kept_view_at_host_move(st, *i, child)?
                     };
+                    if matches!(
+                        how,
+                        Sync::Stayed | Sync::Move { .. } | Sync::GoToKeyMoved | Sync::HostRows
+                    ) {
+                        self.refuse_early_read_of_stored_row(st, *i, child, how == Sync::Stayed)?;
+                    }
                     // A GoToKey of a Document host onto the row it stands on reads the host again, not its parts (pages/
                     // lt-qj-part-propagation/QjPartPropagation.al:485 QJ_Both_PartModifiesHost_ThenHostSave `log-open`, :714
                     // QJ_SubformSaveRecord_StoredRow `log-open = S.AGCR(10000 r=1 x=0)`). So does a Card or ListPlus host
@@ -598,6 +604,9 @@ impl Session {
                     // corpus:"LT Y37 LF Tests"/LT_C311_Provider_RecordIdFilter_Blank, the provider-linked part too); with every such value set it does not (corpus:"LT Y37 LF Tests"/LT_C311_Provider_RecordIdFilter `EP.c 1` once, corpus:"LT Y37 LF Tests"/LT_C311_Provider_LineFilterOnDocument).
                     let blank_field_filter = how == Sync::Stayed && self.field_filter_link_blank(st, *i)?;
                     if how == Sync::Stayed && child.borrow().open && document_host && !blank_field_filter {
+                        continue;
+                    }
+                    if how == Sync::Stayed && Self::failed_part_stays(st, *i) {
                         continue;
                     }
                     if how == Sync::Stayed && child.borrow().open && self.filtered_find_list_without_row_triggers(child)
@@ -1209,10 +1218,8 @@ impl Session {
         if self.unlinked_part_keeps_at_host_filter(host, child)? {
             return Ok(());
         }
-        if child.borrow().link_validate_failed {
-            return unsupported(
-                "a part read again after its link value failed its validation as the host opened (not pinned)",
-            );
+        if !self.part_open_running && Self::reads_after_failed_link(host, control) {
+            return self.read_part_after_failed_link(host, control, child);
         }
         // What was typed into the row the part stands on is saved before it moves on.
         self.save_row(child)?;
@@ -1231,27 +1238,7 @@ impl Session {
             let rec = self.page_rec(child);
             let keeps_link = self.part_sync_keeps_same_link.take();
             if keeps_link.is_some() && !child.borrow().dirty {
-                let same = {
-                    let r = rec.borrow();
-                    let old: Vec<&FieldFilter> = r
-                        .filters
-                        .iter()
-                        .filter(|f| f.group == LINK_GROUP && fields.contains(&f.field))
-                        .collect();
-                    old.len() == fresh.len()
-                        && old.iter().zip(&fresh).all(|(a, b)| {
-                            a.field == b.field
-                                && match (&a.expr, &b.expr) {
-                                    (FilterExpr::Range(Some(x1), Some(y1)), FilterExpr::Range(Some(x2), Some(y2))) => {
-                                        Self::same_values(std::slice::from_ref(x1), std::slice::from_ref(x2))
-                                            && Self::same_values(std::slice::from_ref(y1), std::slice::from_ref(y2))
-                                    }
-                                    // Both name no row: the Provider still passes none.
-                                    (FilterExpr::Or(x), FilterExpr::Or(y)) => x.is_empty() && y.is_empty(),
-                                    _ => false,
-                                }
-                        })
-                };
+                let same = Self::holds_link_filters(&rec, &fresh, &fields, false);
                 if same && (child.borrow().cursor == Cursor::Row || keeps_link == Some(true)) {
                     return Ok(());
                 }
@@ -1319,6 +1306,36 @@ impl Session {
             self.refuse_typed_card_left_without_provider_row(host, control, child)?;
         }
         loaded
+    }
+
+    /// Whether the link filters `rec` holds on `fields` name the same values as `fresh` (`link_filters`). A constant of the link
+    /// counts as another value unless `constants`.
+    pub(in crate::pages) fn holds_link_filters(
+        rec: &Rec,
+        fresh: &[FieldFilter],
+        fields: &[usize],
+        constants: bool,
+    ) -> bool {
+        let r = rec.borrow();
+        let old: Vec<&FieldFilter> = (r.filters.iter())
+            .filter(|f| f.group == LINK_GROUP && fields.contains(&f.field))
+            .collect();
+        old.len() == fresh.len()
+            && old.iter().zip(fresh).all(|(a, b)| {
+                a.field == b.field
+                    && match (&a.expr, &b.expr) {
+                        (FilterExpr::Range(Some(x1), Some(y1)), FilterExpr::Range(Some(x2), Some(y2))) => {
+                            Self::same_values(std::slice::from_ref(x1), std::slice::from_ref(x2))
+                                && Self::same_values(std::slice::from_ref(y1), std::slice::from_ref(y2))
+                        }
+                        (FilterExpr::Eq(x), FilterExpr::Eq(y)) if constants => {
+                            Self::same_values(std::slice::from_ref(x), std::slice::from_ref(y))
+                        }
+                        // Both name no row: the Provider still passes none.
+                        (FilterExpr::Or(x), FilterExpr::Or(y)) => x.is_empty() && y.is_empty(),
+                        _ => false,
+                    }
+            })
     }
 
     /// The link filters (filter group 4) part `child` (control `control` of `host`) takes from the host's current row, and the

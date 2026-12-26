@@ -1,6 +1,5 @@
 use super::super::part_held_row::HeldXRec;
 use super::*;
-use al_builtins::page_op::PageMethod;
 use al_builtins::record_op::RecordOp;
 
 impl Session {
@@ -48,10 +47,16 @@ impl Session {
     /// ...`, one `detail-row()`).
     pub(in crate::pages) fn land_on_part_open_line_runs(&mut self, st: &St, runs: usize) -> Result<(), Signal> {
         let runs = self.blank_line_runs(st, runs);
+        let beside = self.blank_line_beside_failed_link(st, runs)?;
         if self.part_takes_no_line(st) {
-            return self.blank_runs_of_part(st, runs);
+            self.blank_runs_of_part(st, beside)?;
+        } else {
+            self.part_blank_line(st, beside)?;
         }
-        self.part_blank_line(st, runs)
+        if beside != runs {
+            self.assume_fewer_blank_lines(st);
+        }
+        Ok(())
     }
 
     /// The runs of [`Self::land_on_part_open_line_runs`], leaving the part on its blank line.
@@ -180,12 +185,21 @@ impl Session {
                 }
                 stamped?;
             }
-            self.page_trigger(st, "onnewrecord", vec![Value::Boolean(true)])?;
-            self.page_event(st, "onnewrecordevent", None, Some(true))?;
-            self.set_xrec(st);
-            self.page_trigger(st, "onaftergetcurrrecord", vec![])?;
-            self.page_event(st, "onaftergetcurrrecordevent", None, None)?;
+            self.part_blank_line_triggers(st)?;
         }
+        Ok(())
+    }
+
+    /// OnNewRecord and OnAfterGetCurrRecord of the blank line of part `st`, with their page events.
+    fn part_blank_line_triggers(&mut self, st: &St) -> Result<(), Signal> {
+        let ours = super::failed_link::line_beside_failed_link(st);
+        let saves = super::failed_link::SavesAsked::take(st);
+        self.page_trigger(st, "onnewrecord", vec![Value::Boolean(true)])?;
+        self.page_event(st, "onnewrecordevent", None, Some(true))?;
+        saves.refuse_new_ones(st, ours)?;
+        self.set_xrec(st);
+        self.page_trigger(st, "onaftergetcurrrecord", vec![])?;
+        self.page_event(st, "onaftergetcurrrecordevent", None, None)?;
         Ok(())
     }
 
@@ -195,7 +209,8 @@ impl Session {
         &mut self,
         st: &St,
     ) -> Result<Option<Box<al_builtins::native::AlError>>, Signal> {
-        // Pinned for a const link (`SubPageLink = "Document No." = const(D9)`); a field link keeps the validation in its turn.
+        // Pinned for a const link (`SubPageLink = "Document No." = const(D9)`). A field link does the same as a Card or Document
+        // opens on a stored row (`Assumption::PartLinkErrorSwallowed`), elsewhere it keeps the validation in its turn.
         let Some((host, idx)) = st
             .borrow()
             .host
@@ -208,7 +223,8 @@ impl Session {
             .part_link
             .as_ref()
             .is_some_and(|l| !l.entries.is_empty() && l.entries.iter().all(|e| matches!(e, ir::LinkEntry::Filter(..))));
-        if !const_link || !self.has_source(st) {
+        let field_link = !const_link && self.opens_on_field_link(&host, idx);
+        if !(const_link || field_link) || !self.has_source(st) {
             return Ok(None);
         }
         let rec = self.page_rec(st);
@@ -217,12 +233,22 @@ impl Session {
         let stamped = rec.borrow().fields.clone();
         rec.borrow_mut().fields = before.clone();
         let table = self.table(&rec)?;
-        for (pos, (was, now)) in before.iter().zip(&stamped).enumerate() {
-            if Self::same_values(std::slice::from_ref(was), std::slice::from_ref(now)) {
-                continue;
-            }
-            match self.validate_relation(&rec, &table, pos, now.clone(), None) {
-                Err(Signal::Error(e)) => return Ok(Some(e)),
+        let changed: Vec<usize> = (0..stamped.len())
+            .filter(|&i| !Self::same_values(std::slice::from_ref(&before[i]), std::slice::from_ref(&stamped[i])))
+            .collect();
+        // Measured for one value and a relation without a condition or a where(); one with a where() reads the other values of the
+        // stamped line (corpus:"LT New Line Stamps Filters"/SF_TwoKeyValues_Relation_HeaderTypeB_NewLine).
+        if field_link && !matches!(changed.as_slice(), [pos] if self.relation_is_plain(&table, *pos)) {
+            return Ok(None);
+        }
+        for pos in changed {
+            match self.validate_relation(&rec, &table, pos, stamped[pos].clone(), None) {
+                Err(Signal::Error(e)) => {
+                    if field_link {
+                        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::PartLinkErrorSwallowed);
+                    }
+                    return Ok(Some(e));
+                }
                 other => other?,
             }
         }
@@ -329,8 +355,8 @@ impl Session {
         // 87150). A key field from SourceTableView next to one from the link is pinned too (corpus:"LT New Line Stamps Filters" SF_TwoKeyValues_HeaderTypeB_BlankLine,
         // SF_TwoKeyValues_Relation_HeaderTypeB_NewLine). More values, PopulateAllFields, a key order that differs from the field
         // order, a table extension's validate trigger or a validate event subscriber keep the mark.
+        let mut seen = false;
         if validate && stamped.len() > 1 {
-            let mut seen = false;
             let mut beyond_pin = stamped.len() > 2 || populate_all;
             if let [(a, _), (b, _)] = stamped.as_slice() {
                 let key = &table.keys[0];
@@ -356,9 +382,17 @@ impl Session {
                 );
             }
         }
-        if order == StampOrder::PrimaryKey {
-            let key = &table.keys[0];
+        // The part of a page that opens validates in the order of the key, also where the field numbers or the SubPageLink name
+        // another one (the CodeFirstInKey_ cells of `Assumption::PartLinkErrorSwallowed`).
+        let key = &table.keys[0];
+        let open_of_key_links =
+            self.part_open_running && st.borrow().host.is_some() && stamped.iter().all(|(pos, _)| key.contains(pos));
+        if order == StampOrder::PrimaryKey || open_of_key_links {
+            let before: Vec<usize> = stamped.iter().map(|(pos, _)| *pos).collect();
             stamped.sort_by_key(|(pos, _)| key.iter().position(|k| k == pos).unwrap_or(usize::MAX));
+            if order == StampOrder::FieldNo && seen && !stamped.iter().map(|(pos, _)| *pos).eq(before) {
+                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::PartLinkErrorSwallowed);
+            }
         }
         for (pos, v) in &stamped {
             rec.borrow_mut().fields[*pos] = v.clone();
@@ -384,55 +418,6 @@ impl Session {
                 self.platform_validate(crate::records::ValidateSite::PartLink, &rec, pos, v)?;
             }
         }
-        Ok(())
-    }
-
-    /// The first validation of a part's link value raised an error as the host opened: the error is swallowed, OnNewRecord and
-    /// OnAfterGetCurrRecord run once on the line as stamped and the part runs nothing more; the open goes on (pages/
-    /// corpus:"LT QJ Part Propagation Tests"/QT_ValPartSplit_Empty_Last_KeyValidateErrors `open = ok`, `log-open =
-    /// T.Doc.V(H1 x= ln=0) V.NEW(H1 0 x= 0 below=Yes) V.AGCR(H1 0 a=0 x=H1 0)`; corpus:"LT QJ Part Propagation Tests"/QT_ValPartPlain_Empty_Last_KeyValidateErrors QT_ValPartPlain_). The part then answers
-    /// Last() with No and runs nothing, and a write raises TestRowNotFound (`last = ok No`, `log-last` empty, `type|code =
-    /// TestRowNotFound`). Pinned for a part with AutoSplitKey and DelayedInsert and for one with neither, on the first validation
-    /// of a host's open; an error elsewhere, or on another part shape, is raised as before.
-    pub(super) fn part_open_link_validate_failed(
-        &mut self,
-        st: &St,
-        e: Box<al_builtins::native::AlError>,
-        first: bool,
-    ) -> Result<(), Signal> {
-        let engine = self.engine();
-        let object = st.borrow().object as usize;
-        let on = |name: &str| {
-            engine.program.objects[object]
-                .properties
-                .iter()
-                .any(|(k, v)| k.eq_ignore_ascii_case(name) && is_true(v))
-        };
-        let shape_pinned = on("AutoSplitKey") == on("DelayedInsert");
-        let host_document = st
-            .borrow()
-            .host
-            .as_ref()
-            .and_then(|(h, _)| h.upgrade())
-            .is_some_and(|h| {
-                self.engine.object_facts[h.borrow().object as usize].page_type == Some(al_ir::PageType::Document)
-            });
-        if !first || !self.part_open_running || !shape_pinned || !host_document {
-            if !first || !self.part_open_running {
-                return Err(Signal::Error(e));
-            }
-            return unsupported(
-                "a part's link value failed its validation as the host opened, on a part with only one of AutoSplitKey and DelayedInsert or another host than a Document page (not pinned)",
-            );
-        }
-        self.page_trigger(st, "onnewrecord", vec![Value::Boolean(true)])?;
-        self.page_event(st, "onnewrecordevent", None, Some(true))?;
-        self.set_xrec(st);
-        self.page_trigger(st, "onaftergetcurrrecord", vec![])?;
-        self.page_event(st, "onaftergetcurrrecordevent", None, None)?;
-        // What GetLastErrorText reads after the swallowed error is not pinned.
-        self.last_error = al_builtins::native::unpinned_error();
-        st.borrow_mut().link_validate_failed = true;
         Ok(())
     }
 
@@ -651,22 +636,11 @@ impl Session {
 /// The order the stamped filter values are validated in.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(in crate::pages) enum StampOrder {
-    /// Field number order: a part's link values (`stamp_from_filters`).
+    /// Field number order: a part's link values (`stamp_from_filters`). As its host opens, link values that are all key fields
+    /// validate in primary key order.
     FieldNo,
     /// Primary key order: the open of a top-level page over an empty view (`empty_view_open.rs`; corpus PR 1873,
     /// EmptyLookupValidate.al:1432 RunModal0_Rev_Empty_DocTypeThenNoFg0, key "No.", "Doc Type": `T.RVNo` before `T.RVDT`;
     /// :1539 RunModal0_Rev_Empty_Both_NoFails: a failing "No." validates no later key field).
     PrimaryKey,
-}
-
-/// A call `name` on a part whose link value failed its validation as the host opened (`part_open_link_validate_failed`):
-/// Last() answers No and runs nothing (corpus:"LT QJ Part Propagation Tests"/QT_ValPartSplit_Empty_Last_KeyValidateErrors
-/// `last = ok No`, `log-last` empty); any other call is refused.
-pub(in crate::pages) fn part_call_after_link_validate_failed(name: PageMethod) -> Result<Value, Signal> {
-    if name == PageMethod::Last {
-        return Ok(Value::Boolean(false));
-    }
-    unsupported(format!(
-        "TestPart.{name} on a part whose link value failed its validation as the host opened (not pinned)"
-    ))
 }

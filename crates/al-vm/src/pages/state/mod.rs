@@ -21,6 +21,7 @@ mod caption_set;
 mod close;
 mod closed;
 mod control_onvalidate;
+mod failed_link;
 mod list_view;
 mod lookup_left;
 mod marked_action;
@@ -39,6 +40,7 @@ pub use calls_after_open::{AfterOpenCall, CallsAfterOpen, Moves};
 pub use caption_set::CaptionSet;
 pub use close::{CloseOutcome, ShownRow, veto_error};
 pub use control_onvalidate::{ControlOnValidate, CurrPageSave, RecCall};
+pub use failed_link::{FailedLink, FailedLinkScope, LinkReopen};
 pub use list_view::ListViewSwitch;
 pub use lookup_left::LookupLeft;
 pub use marked_action::{LastSave, MarkedAction};
@@ -1120,9 +1122,10 @@ pub struct PageState {
     /// The same for a List with Editable = false over a temporary source (`gone_read_only_temp_list`): a later action is built
     /// (al-runner issue 6664).
     pub gone_temp_list: bool,
-    /// The part's link value failed its validation as the host opened: Last() answers No and reads nothing, a write raises
-    /// TestRowNotFound (corpus:"LT QJ Part Propagation Tests"/QT_ValPartSplit_Empty_Last_KeyValidateErrors); anything else on the part is refused.
-    pub link_validate_failed: bool,
+    /// The link values of the page's parts that failed their validation (`open/failed_link.rs`).
+    pub failed_link: Option<FailedLink>,
+    /// See `LinkReopen`, on the part.
+    pub link_reopen: LinkReopen,
     /// The client's rows were read again from the row a list settled on after an action's filter left its row, with no row before
     /// it: First stays on that row and reads nothing (pages/list-order/AiListOrderTests.al:339, :373 `after_first` empty).
     /// Also set by the refresh of CurrPage.Update on a list with OnFindRecord and OnNextRecord that ends on the first row (:174,
