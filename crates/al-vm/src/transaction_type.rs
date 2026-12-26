@@ -225,7 +225,7 @@ impl Session {
     fn company_open_set(&mut self, new: i32) -> Option<Result<(), Signal>> {
         let open = &self.tx.open;
         let pending = self.tx.phase == TxPhase::Read || (self.tx.phase == TxPhase::Fresh && open.locks.any());
-        if !(self.opening_company && pending) {
+        if !(self.in_open_world() && pending) {
             return None;
         }
         let from = self.tx.transaction_type;
@@ -245,6 +245,13 @@ impl Session {
         };
         al_builtins::assumptions::assume(Assumption::CompanyOpenPendingTransaction);
         Some(done)
+    }
+
+    /// Whether the rules of the company open decide a set: while the session opens its company, and in the codeunit of a session a
+    /// company-open subscriber started (corpus:"LT CTX Tests", the CHILD part of the Session_ cells: a set to Update after a FindSet
+    /// of a row and after a FindSet under UpdLock raises).
+    fn in_open_world(&self) -> bool {
+        self.opening_company || (self.background_session && self.started_open.from_open > 0)
     }
 
     /// The type the company open sets or resets to: only a reader of the type is flagged.
@@ -269,7 +276,7 @@ impl Session {
         if let Ok(value) = read {
             self.tx.open.read_started |= self.read_past_cache(method, t, rec, args, value);
         }
-        if !self.opening_company || !matches!(read, Ok(Value::Boolean(true))) {
+        if !self.in_open_world() || !matches!(read, Ok(Value::Boolean(true))) {
             return;
         }
         let first = matches!(args.first(), Some(Value::Text(w)) if w.as_str() == "-");

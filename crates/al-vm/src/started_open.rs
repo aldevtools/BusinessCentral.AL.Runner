@@ -120,8 +120,10 @@ pub(crate) struct HeldTx {
 /// The longest wait for a lock a cell measured (Session_IsoLock_LockSet: Sleep(3000) while the lock is held).
 const LONGEST_LOCK_WAIT_MS: i64 = 3000;
 
-/// The rank of a read that shows a table without a row, or of one no cell measured: no later read of the table is a first one.
-const CACHED_ALL: u8 = 4;
+/// The rank of a read that shows a table without a row: no later read of the table is a first one until an Insert.
+const CACHED_EMPTY: u8 = 4;
+/// The rank of a read no cell measured, and of the source table of a CalcFields: no later read of the table is a first one.
+const CACHED_ALL: u8 = 5;
 
 /// The rank of a plain read of a table in the order the cells of corpus:"LT CTX Tests" made them (Read_COUNT_U, Read_FINDFIRST_U,
 /// Read_FINDLAST_U, Read_FEFINDSET_U). `None`: a read after which each of them still started the transaction (a Get, a FindSet that
@@ -132,6 +134,9 @@ fn cache_rank(method: RecordOp, read: &Value) -> Option<u8> {
         (RecordOp::FindFirst, Value::Boolean(true)) => Some(2),
         (RecordOp::FindLast, Value::Boolean(true)) => Some(3),
         (RecordOp::Get | RecordOp::FindSet, Value::Boolean(true)) | (RecordOp::IsEmpty, Value::Boolean(false)) => None,
+        (RecordOp::Count, Value::Integer(0))
+        | (RecordOp::FindFirst | RecordOp::FindLast | RecordOp::FindSet, Value::Boolean(false))
+        | (RecordOp::IsEmpty, Value::Boolean(true)) => Some(CACHED_EMPTY),
         _ => Some(CACHED_ALL),
     }
 }
@@ -149,7 +154,14 @@ impl Session {
         args: &[Value],
         read: &Value,
     ) -> bool {
-        if (self.started_open.plan.is_empty() && !self.opening_company) || !Self::is_read_call(method) {
+        if self.started_open.plan.is_empty() && !self.opening_company {
+            return false;
+        }
+        // The cells' table was empty at the first IsEmpty, then took its row, and the first Count after that started.
+        if method == RecordOp::Insert && self.started_open.cached.get(&t.object) == Some(&CACHED_EMPTY) {
+            self.started_open.cached.remove(&t.object);
+        }
+        if !Self::is_read_call(method) {
             return false;
         }
         let r = rec.borrow();
@@ -179,7 +191,7 @@ impl Session {
         let before = std::mem::replace(cached, rank.max(*cached));
         let first = match (method, rank) {
             (RecordOp::FindSet | RecordOp::CalcFields, _) => before == 0,
-            (_, CACHED_ALL) => false,
+            (_, CACHED_EMPTY | CACHED_ALL) => false,
             _ => before < rank,
         };
         plain && first && self.background_session && self.opening_company
