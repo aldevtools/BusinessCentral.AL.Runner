@@ -62,7 +62,8 @@ enum UnreadBody {
     /// Such a file counts as one without units, and an irregular body leaves no mark: for the two readers that only ask
     /// whether an extension's file has a unit ([`Session::extension_decides_caption`] of a table,
     /// [`Session::only_foreign_translating_extensions_enum`]), and for an enum value under 1031, whose en-US unit
-    /// `Session::enu_unit` reads and marks itself ([`Session::enum_caption_refusal`]).
+    /// `Session::enu_unit` reads and marks itself ([`Session::enum_caption_refusal`]). A unit of a file that BC drops still
+    /// counts for them.
     HasNone,
 }
 
@@ -91,7 +92,11 @@ fn may_have_unit(a: &al_ir::AppInfo, language: i32, xliff: &str, unread: UnreadB
                                 let file = consulted_file(a, i, xliff);
                                 file.error.is_some() || file.unit(xliff).is_some()
                             }
-                            UnreadBody::HasNone => a.translation_file(i).unit(xliff).is_some(),
+                            // Which text BC reads when it drops such a file is not measured, so its unit still counts.
+                            UnreadBody::HasNone => {
+                                let file = a.translation_file(i);
+                                file.unit(xliff).is_some() || file.lost(xliff).is_some()
+                            }
                         }
                 }
             }
@@ -107,6 +112,17 @@ fn consulted_file<'a>(a: &'a al_ir::AppInfo, i: usize, xliff: &str) -> &'a al_ir
         al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::XliffIrregularBody);
     }
     file
+}
+
+/// Whether BC drops a file of `language`, for its culture or for another region, that has unit `xliff` in app `a`. The en-US
+/// file is not lost to another one, so 1033 loses none here (`Session::enu_unit`).
+pub(crate) fn loses_unit(a: &al_ir::AppInfo, language: i32, xliff: &str) -> bool {
+    let translated = crate::platform::culture_name(language).filter(|_| language != 1033);
+    translated.is_some_and(|culture| {
+        let of_language = |f: &al_ir::TranslationFile| family(&f.target_language) == family(culture);
+        let mut heads = a.translation_heads().iter().enumerate();
+        heads.any(|(i, f)| of_language(f) && a.translation_file(i).lost(xliff).is_some())
+    })
 }
 
 /// Whether `properties` declare `name`, in any case.
@@ -568,7 +584,8 @@ impl Session {
             return refuse("the language's culture is not known");
         };
         let own = files_of_culture(heads, culture);
-        // A file that BC drops leaves the text to a second file of the culture, or to that of the primary language.
+        // A file that BC drops leaves the text to a second file of the culture, else to that of the primary language; a file of
+        // another region does not count.
         let (own, dropped): (Vec<_>, Vec<_>) = own.into_iter().partition(|&i| a.translation_file(i).dropped.is_none());
         dropped.iter().for_each(|&i| _ = consulted_file(a, i, xliff));
         let primary = crate::platform::language_names(language)[1].map(|(_, culture)| culture);
@@ -580,20 +597,26 @@ impl Session {
         // app's nl-NL file; read under nl-BE).
         let mut others_with_unit = Vec::new();
         let mut fallback = true;
+        let mut passed_over = false;
         for i in others {
             let f = match readable_file(a, i, xliff) {
                 Ok(f) => f,
                 Err(why) => return refuse(&why),
             };
+            let of_primary = primary.is_some_and(|c| c.eq_ignore_ascii_case(&f.target_language));
             if let Some(unit) = f.unit(xliff) {
+                if own.is_empty() && !dropped.is_empty() && !of_primary {
+                    passed_over = true;
+                    continue;
+                }
                 others_with_unit.push(unit);
                 fallback &= PINNED_FALLBACKS
                     .iter()
                     .any(|c| c.eq_ignore_ascii_case(&f.target_language))
-                    || !dropped.is_empty() && primary.is_some_and(|c| c.eq_ignore_ascii_case(&f.target_language));
+                    || !dropped.is_empty();
             }
         }
-        if !dropped.is_empty() && own.len() + others_with_unit.len() > 0 {
+        if !dropped.is_empty() && (passed_over || own.len() + others_with_unit.len() > 0) {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::XliffIrregularBody);
         }
         match (own.as_slice(), others_with_unit.as_slice()) {
@@ -645,7 +668,8 @@ impl Session {
         let Some(why) = self.enum_caption_refusal(id, Some(ordinal)) else {
             // The en-US unit stands for a language that reads as the source. A language the app translates into keeps the
             // source caption of a value no file has a unit for.
-            let keeps_source = self.translated_read_refusal(id as usize, String::new).is_some();
+            let keeps_source = self.translated_read_refusal(id as usize, String::new).is_some()
+                && !self.enum_value_loses_unit(id, ordinal);
             return Ok((!keeps_source).then(|| self.enum_caption_enu(id, ordinal)).flatten());
         };
         let o = &self.engine.program.objects[id as usize];
@@ -671,6 +695,19 @@ impl Session {
         self.caption_in_force(app, &xliff, source.map_or(&name, |(_, c)| c), &|| {
             format!("the caption of value {name} of enum {}", o.name)
         })
+    }
+
+    /// Whether BC drops the file that has the unit of value `ordinal` of enum `id` ([`loses_unit`]).
+    fn enum_value_loses_unit(&self, id: u32, ordinal: i32) -> bool {
+        let p = &self.engine.program;
+        let Some(o) = p.objects.get(id as usize) else {
+            return false;
+        };
+        let name = o.enum_values.iter().find(|(v, _)| *v == ordinal).map(|(_, n)| n);
+        let app = p.apps.get(o.app as usize).filter(|a| a.translations);
+        let language = al_builtins::format::FormatCtx::language(self);
+        app.zip(name)
+            .is_some_and(|(a, name)| loses_unit(a, language, &enum_value_unit("Enum", &o.name, name)))
     }
 
     /// The app and XLIFF unit that give the caption of value `name` (`ordinal`) of enum `id`; `None` keeps the step 1 refusal.
@@ -895,6 +932,12 @@ impl Session {
         let mut found = None;
         for i in files_of_culture(heads, culture) {
             let file = readable_file(a, i, xliff)?;
+            if file.irregular && !file.has_translate(xliff) {
+                return Err(format!(
+                    "the unit {xliff} without a `translate` attribute in translation file {}, whose body is irregular (not pinned)",
+                    file.name
+                ));
+            }
             if let Some(unit) = file.unit(xliff).filter(|_| file.has_translate(xliff)) {
                 if found.is_some() {
                     return Err(format!(
@@ -1166,7 +1209,9 @@ impl Session {
         let names_an_extension = |a: &al_ir::AppInfo| {
             (0..a.translation_heads().len()).any(|i| {
                 let file = a.translation_file(i);
-                file.units.iter().any(|(k, _)| k.starts_with("EnumExtension "))
+                // A dropped file counts too: not measured.
+                let units = file.units.iter().chain(file.dropped.iter().flatten());
+                units.into_iter().any(|(k, _)| k.starts_with("EnumExtension "))
             })
         };
         p.apps.get(o.app as usize).is_some_and(|a| {
@@ -1416,8 +1461,13 @@ impl Session {
         else {
             return Ok(None);
         };
-        self.app_translation(index, xliff, &|| what.to_string())
-            .map_err(Signal::unsupported)
+        let text = self
+            .app_translation(index, xliff, &|| what.to_string())
+            .map_err(Signal::unsupported)?;
+        // The en-US file gives a Label only where BC drops the file that has its unit; elsewhere the source stands, as before.
+        let language = al_builtins::format::FormatCtx::language(self);
+        let lost = text.is_none() && loses_unit(&self.engine.program.apps[index], language, xliff);
+        Ok(if lost { self.enu_unit(index, xliff, "") } else { text })
     }
 }
 

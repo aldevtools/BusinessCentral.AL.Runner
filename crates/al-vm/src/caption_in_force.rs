@@ -6,7 +6,7 @@
 //! (`record_id_caption_text`).
 
 use super::*;
-use crate::translations::{literal_caption_only, translates_into, unit_text};
+use crate::translations::{literal_caption_only, loses_unit, translates_into, unit_text};
 use al_builtins::assumptions::{Assumption, add_hit_bits, assume, with_marks_apart};
 
 /// The answer of `read`, whose marks stay only where it is another text than `plain`, the caller's answer without a
@@ -35,10 +35,12 @@ impl Session {
     }
 
     /// The second half of [`Self::caption_in_force`], for a caller that knows the file of 1031 has no unit: the unit of the
-    /// en-US file. `None`: the source stands, also in an app that ships no file of 1031 and in every other language.
+    /// en-US file. `None`: the source stands, also in an app that ships no file of 1031 and in every other
+    /// language, unless BC drops the language's file that has the unit (assumption `xliff-irregular-body`).
     pub(crate) fn enu_without_unit(&self, app: usize, xliff: &str, source: &str) -> Option<String> {
         let a = self.engine.program.apps.get(app)?;
-        if al_builtins::format::FormatCtx::language(self) != 1031 || !translates_into(a, 1031) {
+        let language = al_builtins::format::FormatCtx::language(self);
+        if !(language == 1031 && translates_into(a, 1031) || loses_unit(a, language, xliff)) {
             return None;
         }
         let text = self.enu_unit(app, xliff, source).filter(|t| t != source)?;
