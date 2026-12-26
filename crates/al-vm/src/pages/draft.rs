@@ -918,6 +918,7 @@ impl Session {
         st.borrow_mut().dirty = false;
         self.set_xrec(st);
         self.marked_row_saved(st, &rec)?;
+        self.landed_part_saved(st)?;
         Ok(Some(PageModify {
             answered_true,
             changes_before,

@@ -334,7 +334,8 @@ impl Session {
         while above.len() < load_size() && self.nav_next(child, -1)? {
             above.push(self.read_window_row(child)?);
         }
-        if !above.is_empty() {
+        // A part a test filter landed leaves that read pending (`landed_part_reads.rs`).
+        if !above.is_empty() && !child.borrow().filter_landed {
             rec.borrow_mut().fields = found.clone().into();
             self.populate_current(child)?;
         }

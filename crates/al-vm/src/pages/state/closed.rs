@@ -229,6 +229,8 @@ closed_check! {
     tree_calls: tree_calls.is_empty(),
     part_filter_unmeasured: !*part_filter_unmeasured,
     filter_landed: !*filter_landed,
+    last_row_unread: !*last_row_unread,
+    action_saves_first: !*action_saves_first,
     tree_calls_unknown: !*tree_calls_unknown,
     tree_calls_mark: tree_calls_mark.is_none(),
     tree_call_end: tree_call_end.is_none(),

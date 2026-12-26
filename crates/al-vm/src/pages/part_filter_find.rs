@@ -182,7 +182,9 @@ impl Session {
         let rec = self.page_rec(st);
         let served = self.linked_part_of_lookup(&host, st, control)?
             && rec.borrow().ascending
-            && Self::calls_of_lookup_cells(page_of(&self.engine(), &host), &host.borrow().tree_calls)
+            // A part that follows the rule of `landed_part_reads.rs` had measured calls only (QP3R/F_NEXT_F2_OK_3).
+            && (st.borrow().filter_landed
+                || Self::calls_of_lookup_cells(page_of(&self.engine(), &host), &host.borrow().tree_calls))
             && !host.borrow().tree_calls_unknown
             // An editable part is measured with rows only (ALook and AEdit cells of runner PR 12109, `AEdit_Zok`).
             && (flag_denied(&self.engine(), st.borrow().object as usize, "Editable")?
@@ -294,7 +296,7 @@ impl Session {
     }
 
     /// The facts of the pages of `linked_part_lands_at_start`: part `st` is the part control `control` of `host`.
-    fn linked_part_of_lookup(&self, host: &St, st: &St, control: usize) -> Result<bool, Signal> {
+    pub(super) fn linked_part_of_lookup(&self, host: &St, st: &St, control: usize) -> Result<bool, Signal> {
         let engine = self.engine();
         let triggers_among = |p: &St, names: &[&str]| {
             page_of(&engine, p)

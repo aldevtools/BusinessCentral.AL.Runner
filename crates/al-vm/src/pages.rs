@@ -773,6 +773,7 @@ impl Session {
             let mut s = st.borrow_mut();
             s.agr_rows.insert(key.clone(), ());
             s.agr_row = Some(key);
+            s.last_row_unread = false;
         }
         // What the repeater's page-variable controls show for the row: what the variables hold after its OnAfterGetRecord, and for
         // the current row after OnAfterGetCurrRecord (pages/row-page-variable/QiRowPageVar.al:208 QI_RV_List_Navigation, :312

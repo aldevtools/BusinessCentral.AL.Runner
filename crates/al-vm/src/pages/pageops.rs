@@ -848,7 +848,11 @@ impl Session {
             PageMethod::Close if method.recv() != PageRecv::Page => self.page_close(st),
             m @ (PageMethod::First | PageMethod::Last | PageMethod::Next | PageMethod::Previous) => {
                 self.require_open(st)?;
-                self.page_move(st, m)
+                let moved = self.page_move(st, m)?;
+                if m == PageMethod::Last && matches!(moved, Value::Boolean(true)) {
+                    self.landed_part_after_last(st)?;
+                }
+                Ok(moved)
             }
             PageMethod::GoToKey => {
                 self.require_open(st)?;

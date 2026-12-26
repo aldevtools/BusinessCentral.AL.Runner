@@ -1221,31 +1221,17 @@ impl Session {
             let (fresh, fields) = self.link_filters(host, control, child, link)?;
             let rec = self.page_rec(child);
             let keeps_link = self.part_sync_keeps_same_link.take();
-            if keeps_link.is_some() && !child.borrow().dirty {
-                let same = {
-                    let r = rec.borrow();
-                    let old: Vec<&FieldFilter> = r
-                        .filters
-                        .iter()
-                        .filter(|f| f.group == LINK_GROUP && fields.contains(&f.field))
-                        .collect();
-                    old.len() == fresh.len()
-                        && old.iter().zip(&fresh).all(|(a, b)| {
-                            a.field == b.field
-                                && match (&a.expr, &b.expr) {
-                                    (FilterExpr::Range(Some(x1), Some(y1)), FilterExpr::Range(Some(x2), Some(y2))) => {
-                                        Self::same_values(std::slice::from_ref(x1), std::slice::from_ref(x2))
-                                            && Self::same_values(std::slice::from_ref(y1), std::slice::from_ref(y2))
-                                    }
-                                    // Both name no row: the Provider still passes none.
-                                    (FilterExpr::Or(x), FilterExpr::Or(y)) => x.is_empty() && y.is_empty(),
-                                    _ => false,
-                                }
-                        })
-                };
-                if same && (child.borrow().cursor == Cursor::Row || keeps_link == Some(true)) {
-                    return Ok(());
-                }
+            let same = Self::same_link_filters(&rec, &fields, &fresh);
+            // A part a test filter landed reads again from its row, not from the open (`landed_part_reads.rs`).
+            if same && self.landed_part_keeps_link(host, child, control)? {
+                return Ok(());
+            }
+            if same
+                && keeps_link.is_some()
+                && !child.borrow().dirty
+                && (child.borrow().cursor == Cursor::Row || keeps_link == Some(true))
+            {
+                return Ok(());
             }
             self.replace_link_filters(child, &fields, fresh);
         }
@@ -1307,6 +1293,29 @@ impl Session {
             self.refuse_typed_card_left_without_provider_row(host, control, child)?;
         }
         loaded
+    }
+
+    /// Whether the link filters `rec` holds on `fields` are those of `fresh`.
+    fn same_link_filters(rec: &Rec, fields: &[usize], fresh: &[FieldFilter]) -> bool {
+        let r = rec.borrow();
+        let old: Vec<&FieldFilter> = r
+            .filters
+            .iter()
+            .filter(|f| f.group == LINK_GROUP && fields.contains(&f.field))
+            .collect();
+        let same = |x: &Value, y: &Value| Self::same_values(std::slice::from_ref(x), std::slice::from_ref(y));
+        old.len() == fresh.len()
+            && old.iter().zip(fresh).all(|(a, b)| {
+                a.field == b.field
+                    && match (&a.expr, &b.expr) {
+                        (FilterExpr::Range(Some(x1), Some(y1)), FilterExpr::Range(Some(x2), Some(y2))) => {
+                            same(x1, x2) && same(y1, y2)
+                        }
+                        // Both name no row: the Provider still passes none.
+                        (FilterExpr::Or(x), FilterExpr::Or(y)) => x.is_empty() && y.is_empty(),
+                        _ => false,
+                    }
+            })
     }
 
     /// The link filters (filter group 4) part `child` (control `control` of `host`) takes from the host's current row, and the

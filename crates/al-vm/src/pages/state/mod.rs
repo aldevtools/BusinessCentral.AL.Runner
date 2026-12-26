@@ -602,6 +602,10 @@ pub struct PageState {
     /// The last landing of the part was a test filter's that found a row and read each row once (`linked_part_lands_at_start`):
     /// one read of the row it stands on is pending (`landed_part_reads.rs`).
     pub filter_landed: bool,
+    /// `Last()` left a read of the row such an editable part stands on pending, though OnAfterGetRecord ran for it last.
+    pub last_row_unread: bool,
+    /// The read of the host's row between the save of its edit and the body of its action is running.
+    pub action_saves_first: bool,
     /// The window the page holds starts at the first row of the view: such a landing read, or the open read of the same part
     /// whose OnNextRecord(-1) answered 0 (`part_filter_find.rs`); cleared by the next window read.
     pub find_window_at_view_start: bool,

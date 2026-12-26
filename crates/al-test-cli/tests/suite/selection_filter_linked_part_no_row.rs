@@ -334,8 +334,30 @@ fn a_filtered_part_whose_triggers_show_the_landing_carries_the_assumption() {
 }
 
 /// `LOOKUP_SRC` with an action on the part and one on the lookup, two rows in the filtered view, and `step` between the filter
-/// and `close`. Answers what the triggers logged at the filter, at the step and at the close.
+/// and `close`. Answers what the triggers logged at the filter, at the step and at the close. The part shows its rows in the
+/// primary key, as in the matrix of runner PR 12109; `call_on_part_sorted_by_link` keeps the other key.
 fn call_after_filter(step: &str, close: &str) -> String {
+    calls_on_lookup(step, close, &[LINES_IN_PRIMARY_KEY])
+}
+
+/// The part of `LOOKUP_SRC` without its sorting by the link field.
+const LINES_IN_PRIMARY_KEY: (&str, &str) = (" SubPageView = sorting(Cust);", "");
+
+/// `call_after_filter` on a part that can be edited.
+fn call_on_editable_part(step: &str, close: &str) -> String {
+    calls_on_lookup(
+        step,
+        close,
+        &[LINES_IN_PRIMARY_KEY, ("\"SP Line\"; Editable = false;", "\"SP Line\";")],
+    )
+}
+
+/// `call_after_filter` on the part as `LOOKUP_SRC` has it, sorted by the link field.
+fn call_on_part_sorted_by_link(step: &str, close: &str) -> String {
+    calls_on_lookup(step, close, &[])
+}
+
+fn calls_on_lookup(step: &str, close: &str, changes: &[(&str, &str)]) -> String {
     let part_action =
         "actions { area(Processing) { action(PartAct) { trigger OnAction() begin Log.Add('pAct'); end; } } }
     trigger OnOpenPage() begin Log.Add('POpen'); end;";
@@ -376,6 +398,29 @@ fn call_after_filter(step: &str, close: &str) -> String {
             "[Test] [HandlerFunctions('Handler')] procedure NoRowCancel() begin Run('S9', 'Cancel'); end;",
             "",
         )
+        // What the steps write: a field of the line, a field of the host and a page variable whose OnValidate asks for an Update.
+        .replace(
+            "field(3; Cust; Integer) { }",
+            "field(3; Cust; Integer) { } field(4; Qty; Integer) { }",
+        )
+        .replace(
+            "field(DocCtl; Rec.Doc) { }",
+            "field(DocCtl; Rec.Doc) { } field(QtyCtl; Rec.Qty) { }",
+        )
+        .replace(
+            "fields { field(1; Id; Integer) { } }",
+            "fields { field(1; Id; Integer) { } field(2; Name; Text[20]) { } }",
+        )
+        .replace("ModifyAllowed = false; ", "")
+        .replace(
+            "field(IdCtl; Rec.Id) { }",
+            "field(IdCtl; Rec.Id) { } field(NameCtl; Rec.Name) { }
+            field(HostCtl; HostVar) { trigger OnValidate() begin Log.Add('hVal'); CurrPage.Update(false); end; }",
+        )
+        .replace(
+            "procedure Selected(): Text\n    var Line:",
+            "var HostVar: Integer;\n    procedure Selected(): Text\n    var Line:",
+        )
         .replace(
             "[Test] [HandlerFunctions('Handler')] procedure NoRowHandlerEnd() begin Run('S9', ''); end;",
             "",
@@ -388,6 +433,10 @@ fn call_after_filter(step: &str, close: &str) -> String {
             "Error('%1 close [%2] %3 %4', Steps, Log.Take(), Result, Lookup.Selected());",
             "Error('%1 close [%2]', Steps, Log.Take());",
         );
+    let src = changes.iter().fold(src, |src, (old, new)| {
+        assert!(src.contains(old), "{old}");
+        src.replace(old, new)
+    });
     let got = outcomes_in(&src, "T");
     let [(_, Outcome::Fail(text))] = got.as_slice() else {
         panic!("{got:?}")
@@ -402,19 +451,20 @@ const TWO_ROWS: &str = "filter [PF- | PR S1/1 | PN1=1 | PR S1/2 | PN1=0]";
 /// corpus-pr2922:"LT R1B Call Tests" Call_Ok: the read of the current row is left pending, and the OK runs it.
 #[test]
 fn the_ok_of_a_lookup_reads_the_row_the_filter_left_pending() {
-    assert_eq!(
-        call_after_filter("", "OK"),
-        format!("{TWO_ROWS} step [] close [PR S1/1]")
-    );
+    for call in [call_after_filter, call_on_part_sorted_by_link] {
+        assert_eq!(call("", "OK"), format!("{TWO_ROWS} step [] close [PR S1/1]"));
+    }
 }
 
 /// corpus-pr2922:"LT R1B Call Tests" Call_Cancel `CA[R1 F=:11 R1]`: the pending read, then the row once more.
 #[test]
 fn the_cancel_of_a_lookup_reads_the_pending_row_and_asks_for_it_again() {
-    assert_eq!(
-        call_after_filter("", "Cancel"),
-        format!("{TWO_ROWS} step [] close [PR S1/1 | PF= | PR S1/1]")
-    );
+    for call in [call_after_filter, call_on_part_sorted_by_link] {
+        assert_eq!(
+            call("", "Cancel"),
+            format!("{TWO_ROWS} step [] close [PR S1/1 | PF= | PR S1/1]")
+        );
+    }
 }
 
 /// An action runs the pending read first and then reads the part again, asked for with `=>`; an action of the part also reads
@@ -451,5 +501,145 @@ fn a_move_onto_the_last_row_leaves_nothing_pending() {
     assert_eq!(
         call_after_filter("Lookup.Lines.Next()", "OK"),
         format!("{TWO_ROWS} step [] close []")
+    );
+}
+
+/// A Cancel asks for the row the part stands on with `=` and reads it, wherever the part was moved to. BC 28.5, the matrix of
+/// runner PR 12109: P3R/F_NEXT_CA_2, P3R/F_LAST_CA_2.
+#[test]
+fn the_cancel_after_a_move_asks_for_the_row_the_part_stands_on() {
+    for step in ["Lookup.Lines.Next()", "Lookup.Lines.Last()"] {
+        assert_eq!(
+            call_after_filter(step, "Cancel"),
+            format!("{TWO_ROWS} step [] close [PF= | PR S1/2]"),
+            "{step}"
+        );
+    }
+}
+
+/// An action after a move reads the part again from the row it stands on: the rows after it, then those before it, which leaves the
+/// read of its row pending once more. BC 28.5, the matrix of runner PR 12109: QP3R/F_LAST_PACT_OK_3, QP3R/F_LAST_HACT_OK_3.
+#[test]
+fn an_action_after_a_move_reads_the_part_from_the_row_it_stands_on() {
+    let again = "PF=> | PR S1/2 | PN1=0 | PN-1=-1 | PR S1/1 | PN-1=0";
+    assert_eq!(
+        call_after_filter("Lookup.Lines.Last(); Lookup.HostAct.Invoke()", "OK"),
+        format!("{TWO_ROWS} step [hAct | {again}] close [PR S1/2]")
+    );
+    assert_eq!(
+        call_after_filter("Lookup.Lines.Last(); Lookup.Lines.PartAct.Invoke()", "OK"),
+        format!("{TWO_ROWS} step [PR S1/2 | pAct | PR S1/2 | {again}] close [PR S1/2]")
+    );
+}
+
+/// A second filter after a move lands from the view's start as the first one does. BC 28.5, the matrix of runner PR 12109:
+/// QP3R/F_NEXT_F2_OK_3.
+#[test]
+fn a_filter_after_a_move_lands_from_the_start_of_the_view() {
+    let step = "Lookup.Lines.Next(); Log.Take(); Lookup.Lines.Filter.SetFilter(Doc, DocFilter)";
+    assert_eq!(
+        call_after_filter(step, "OK"),
+        format!(
+            "{TWO_ROWS} step [{}] close [PR S1/1]",
+            &TWO_ROWS["filter [".len()..TWO_ROWS.len() - 1]
+        )
+    );
+}
+
+/// A part sorted by the link field: the filter, the close and a quiet call read as in the primary key (the tests above). An action
+/// is not measured there. The runner reads the row the part stands on once before it asks `=>`, as such a part does at an action
+/// without a filter (`read_part_from_its_row`), in place of the reading before `=>` of the primary key.
+#[test]
+fn an_action_on_a_part_sorted_by_the_link_field_is_not_measured() {
+    let call = call_on_part_sorted_by_link;
+    assert_eq!(
+        call("Lookup.HostAct.Invoke()", "OK"),
+        format!("{TWO_ROWS} step [PR S1/1 | hAct | PR S1/1 | {AGAIN}] close []")
+    );
+    assert_eq!(
+        call("Lookup.Lines.PartAct.Invoke()", "OK"),
+        format!("{TWO_ROWS} step [PR S1/1 | PR S1/1 | pAct | PR S1/1 | {AGAIN}] close []")
+    );
+}
+
+/// `Last()` onto the row the triggers read last leaves a read pending on an editable part, and none on a read-only one. BC 28.5, the
+/// matrix of runner PR 12109: P3E/F_LAST_OK_2, P3E/F_LAST_CA_2, P3R/F_LAST_OK_2.
+#[test]
+fn last_leaves_a_read_pending_on_an_editable_part() {
+    let step = "Lookup.Lines.Last()";
+    assert_eq!(call_after_filter(step, "OK"), format!("{TWO_ROWS} step [] close []"));
+    assert_eq!(
+        call_on_editable_part(step, "OK"),
+        format!("{TWO_ROWS} step [] close [PR S1/2]")
+    );
+    assert_eq!(
+        call_on_editable_part(step, "Cancel"),
+        format!("{TWO_ROWS} step [] close [PR S1/2 | PF= | PR S1/2]")
+    );
+}
+
+/// A SetValue on an editable part reads nothing; the call that leaves the typed row runs the pending read. `First()` and
+/// `Previous()` on the first row leave it for the close. BC 28.5, the matrix of runner PR 12109: P3E/F_PSET_OK_2,
+/// QP3E/F_PSET_NEXT_OK_3, F_PSET_LAST_OK_3, F_PSET_F2_OK_3, F_PSET_SFLD_OK_3, F_PSET_FIRST_OK_3, F_PSET_PREV_OK_3.
+#[test]
+fn the_call_that_leaves_a_typed_row_runs_the_pending_read() {
+    let after_typing = |call: &str, step: &str, close: &str| {
+        assert_eq!(
+            call_on_editable_part(&format!("Lookup.Lines.QtyCtl.SetValue(5); {call}"), "OK"),
+            format!("{TWO_ROWS} step [{step}] close [{close}]"),
+            "{call}"
+        );
+    };
+    let lands = &TWO_ROWS["filter [".len()..TWO_ROWS.len() - 1];
+    after_typing("", "", "PR S1/1");
+    after_typing("Lookup.Lines.First()", "", "PR S1/1");
+    after_typing("Lookup.Lines.Previous()", "", "PR S1/1");
+    after_typing("Lookup.Lines.Next()", "PR S1/1", "PR S1/2");
+    after_typing("Lookup.Lines.Last()", "PR S1/1", "PR S1/2");
+    after_typing("Lookup.NameCtl.SetValue('x')", "PR S1/1", "");
+    after_typing(
+        "Lookup.Lines.Filter.SetFilter(Doc, DocFilter)",
+        &format!("PR S1/1 | {lands}"),
+        "PR S1/1",
+    );
+}
+
+/// The rows a part reads again from the first of two.
+const AGAIN: &str = "PF=> | PR S1/1 | PN1=1 | PR S1/2 | PN1=0 | PR S1/1 | PN-1=0";
+
+/// The save of the host's typed row before the body of a host action reads no part, on a host without OnAfterGetRecord as in
+/// the matrix of runner PR 12109. BC 28.5: QP3R/F_SFLD_HACT_OK_3.
+#[test]
+fn the_save_before_a_host_action_reads_no_part() {
+    let host = ("    trigger OnAfterGetRecord() begin Log.Add('HR'); end;\n", "");
+    assert_eq!(
+        calls_on_lookup(
+            "Lookup.NameCtl.SetValue('x'); Lookup.HostAct.Invoke()",
+            "OK",
+            &[LINES_IN_PRIMARY_KEY, host]
+        ),
+        format!("{TWO_ROWS} step [PR S1/1 | hAct | {AGAIN}] close []")
+    );
+}
+
+/// A CurrPage.Update in the OnValidate of a host control reads the part from its row, asked for with `=>`: after the filter with the
+/// pending read in front, before any filter without. BC 28.5, the matrix of runner PR 12109: UHP3R/F_M2_OK_3, UHP3R/M2_F_OK_3.
+#[test]
+fn an_update_in_a_host_validate_reads_the_part_from_its_row() {
+    assert_eq!(
+        call_after_filter("Lookup.HostCtl.SetValue(1)", "OK"),
+        format!("{TWO_ROWS} step [hVal | PR S1/1 | {AGAIN}] close []")
+    );
+    let (filter, update) = (
+        "Lookup.Lines.Filter.SetFilter(Doc, DocFilter);",
+        "Lookup.HostCtl.SetValue(1);",
+    );
+    let lines = &[LINES_IN_PRIMARY_KEY, (filter, &format!("{update} {filter}"))];
+    let got = calls_on_lookup("", "OK", lines);
+    let all_lines = "PF=> | PR S1/1 | PN1=1 | PR S1/2 | PN1=1 | PR S2/1 | PN1=0 | PR S1/1 | PN-1=0";
+    let filter = &TWO_ROWS["filter [".len()..];
+    assert_eq!(
+        got,
+        format!("filter [hVal | {all_lines} | {filter} step [] close [PR S1/1]")
     );
 }
