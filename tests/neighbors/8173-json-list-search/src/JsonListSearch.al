@@ -793,6 +793,22 @@ codeunit 78692 "NB JL Served"
     end;
 
     [Test]
+    procedure OtherText_InAValueList()
+    var
+        T, T2: JsonToken;
+        Ar: array[2] of JsonToken;
+        V: JsonValue;
+        O, O2: JsonObject;
+        A, A2: JsonArray;
+        L: List of [JsonToken];
+        InS: InStream;
+        R: Text;
+    begin
+        R := H.ValS(H.Tok('"x"').AsValue(), H.Tok('"X"').AsValue());
+        H.AreEqual('0/false/0/false/1', R);
+    end;
+
+    [Test]
     procedure TextInAnArrayList()
     var
         T, T2: JsonToken;

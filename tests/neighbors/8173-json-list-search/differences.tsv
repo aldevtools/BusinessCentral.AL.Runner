@@ -25,6 +25,7 @@ NB JL Served::OtherKey_Decimal	ASSUMED list-search-json
 NB JL Served::OtherKey_InATokenList	ASSUMED list-search-json
 NB JL Served::OtherKey_NestedDecimal	ASSUMED list-search-json
 NB JL Served::OtherKind_ObjectOfADecimalAgainstNull	ASSUMED list-search-json
+NB JL Served::OtherText_InAValueList	ASSUMED list-search-json
 NB JL Served::Payload_RightKind_ExtensionTrigger	ASSUMED report-rendering-payload
 NB JL Served::Payload_WrongKind_ExtensionTrigger	ASSUMED report-rendering-payload
 NB JL Served::Payload_WrongKind_OwnTrigger	ASSUMED report-rendering-payload

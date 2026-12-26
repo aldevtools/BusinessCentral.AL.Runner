@@ -240,10 +240,15 @@ fn scalar_eq(kind: &K, s: &Scalar, t: &Scalar) -> Option<Compared> {
         (Scalar::Val(Integer(m)), Scalar::Val(Integer(n))) => m == n,
         // Case and a trailing blank count (:481, :491); the reported loop (:123-:156).
         // A text that holds the call stack marker stands for characters not known: refused, as `ops::compare` does.
-        // No List of JsonArray holds a text pair.
+        // No List of JsonArray holds a text pair, and a List of JsonValue only equal ones (:1011, :1012).
         (Scalar::Val(m @ Text(_)), Scalar::Val(n @ Text(_))) => {
-            pinned = *kind != K::JsonArray;
-            crate::native::text_of(m)? == crate::native::text_of(n)?
+            let equal = crate::native::text_of(m)? == crate::native::text_of(n)?;
+            pinned = match kind {
+                K::JsonArray => false,
+                K::JsonValue => equal,
+                _ => true,
+            };
+            equal
         }
         // A number never equals a text or a number with a fraction (:478, :479, :490, :650-:651).
         (Scalar::Val(BigInteger(_) | Integer(_)), Scalar::Val(Text(_) | Decimal(_)) | Scalar::Double(_)) => false,
@@ -531,6 +536,8 @@ mod tests {
             (&o, r#"{"a":1}"#, r#"{"b":1}"#, false, false),
             (&t, r#"{"a":1}"#, r#"{"b":1}"#, false, true),
             (&v, "\"x\"", "\"x\"", true, false),
+            (&v, "\"x\"", "\"X\"", false, true),
+            (&t, "\"x\"", "\"X\"", false, false),
             (&a, "[\"x\"]", "[\"x\"]", true, true),
         ] {
             let got = super::list_search_equal(&child(stored, kind.clone()), &child(searched, kind.clone())).unwrap();
