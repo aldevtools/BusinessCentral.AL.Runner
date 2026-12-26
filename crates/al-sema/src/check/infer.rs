@@ -159,10 +159,13 @@ impl<'a> Checker<'a> {
 
     /// The resolution the checker stored for `node`.
     pub(crate) fn res_at(&self, sc: &Scope, node: &SyntaxNode) -> Option<&Res> {
+        self.stored_res(sc, node).map(Res::inner)
+    }
+
+    /// The resolution of `node` with its wrappers (`with` statement, assumption), for code that stores it again.
+    fn stored_res(&self, sc: &Scope, node: &SyntaxNode) -> Option<&Res> {
         let r = node.text_range();
-        self.resolutions
-            .get(&(sc.file, r.start().into(), r.end().into()))
-            .map(Res::inner)
+        self.resolutions.get(&(sc.file, r.start().into(), r.end().into()))
     }
 
     /// Whether `rhs` is `CurrPage.Caption` or `CurrPage.Caption()` and names the platform method `Page.Caption`.
@@ -499,7 +502,10 @@ impl<'a> Checker<'a> {
         // A TryFunction returns a Boolean without declaring one (corpus:"LT ErT Try Basics"/TryReturnValues). The routine
         // the call binds answers it: in a table extension `self_obj` is the extended table, which does not declare it.
         if let Some(&Res::Proc { object, offset }) = self.res_at(sc, rhs)
-            && self.is_try_function(object, offset)
+            && let in_with = self.with_of(sc, rhs)
+            && self.reaches_try_function(sc, object, offset, in_with)
+            // Into another type only the object's own function is measured (case 6223).
+            && (*target == Ty::Boolean || object == sc.oi && !in_with)
         {
             if *target != Ty::Boolean {
                 return self.al_try_result_into_other_type(sc, rhs, target);
@@ -522,12 +528,35 @@ impl<'a> Checker<'a> {
         );
     }
 
-    /// Whether the routine of `object` at `offset` carries `[TryFunction]`.
-    fn is_try_function(&self, object: usize, offset: usize) -> bool {
-        self.ws
-            .object_ast(object)
+    /// Whether the call binds a `[TryFunction]` whose result the calling object is known to take: its own, one of the table a
+    /// table extension extends, or one of another extension of that table, seen as AL0161 sees it (a `local` procedure is not
+    /// visible in another object, corpus:must-not-compile:0359-local-procedure-of-table-via-record; `internal` ends at the
+    /// app). Every other caller keeps AL0122 from None: the code of the table itself, and the record of another table or a
+    /// `local` procedure in a `with` statement.
+    fn reaches_try_function(&self, sc: &Scope, object: usize, offset: usize, in_with: bool) -> bool {
+        let declared_in = self.ws.object_ast(object);
+        let Some(routine) = declared_in
             .routines()
-            .any(|r| usize::from(r.syntax().text_range().start()) == offset && r.is_try_function())
+            .find(|r| usize::from(r.syntax().text_range().start()) == offset && r.is_try_function())
+        else {
+            return false;
+        };
+        if object == sc.oi && !(in_with && routine.is_local()) {
+            return true;
+        }
+        let (caller, declaring) = (&self.ws.objects[sc.oi], &self.ws.objects[object]);
+        let same_table = object == sc.self_obj
+            || declaring.kind == ObjKind::TableExtension && self.ws.extension_target(object) == Some(sc.self_obj);
+        caller.kind == ObjKind::TableExtension
+            && same_table
+            && !routine.is_local()
+            && !routine.is_protected()
+            && (!routine.is_internal() || caller.app == declaring.app)
+    }
+
+    /// Whether a `with` statement supplied the name that the call `rhs` binds.
+    fn with_of(&self, sc: &Scope, rhs: &SyntaxNode) -> bool {
+        self.stored_res(sc, rhs).is_some_and(|res| res.with_stmt().is_some())
     }
 
     /// AL0122 (corpus-pr2910:must-not-compile:6223-tryfunction-result-assigned-to-other-type): the result of a TryFunction
@@ -543,7 +572,7 @@ impl<'a> Checker<'a> {
 
     /// The call `rhs` rests on the assumption `table-extension-try-result-assigned`: lowering marks the statement.
     fn assume_try_result(&mut self, sc: &Scope, rhs: &SyntaxNode) {
-        if let Some(res) = self.res_at(sc, rhs).cloned() {
+        if let Some(res) = self.stored_res(sc, rhs).cloned() {
             let assumed = Res::Assumed {
                 assumption: al_builtins::assumptions::Assumption::TableExtensionTryResultAssigned,
                 inner: Box::new(res),

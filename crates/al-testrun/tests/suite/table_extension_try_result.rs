@@ -55,6 +55,18 @@ tableextension 50101 "TFE Row Ext" extends "TFE Row"
         exit(Result);
     end;
 
+    procedure ViaWith(var Other: Record "TFE Row"): Boolean
+    var
+        Result: Boolean;
+    begin
+        with Other do
+            Result := TryPositive();
+        exit(Result);
+    end;
+
+    [TryFunction]
+    procedure TryPositive() begin if K < 0 then Error('negative %1', K); end;
+
     [TryFunction]
     local procedure TryLocal(V: Integer) begin if V < 0 then Error('local %1', V); end;
 
@@ -101,6 +113,17 @@ codeunit 50103 "TFE Tests"
     [Test] procedure OtherExtension() begin Check(Row.ViaOtherExtension(1), Row.ViaOtherExtension(-1), 'public -1'); end;
 
     [Test]
+    procedure RecordOfAWithStatement()
+    var
+        Good: Record "TFE Row";
+        Bad: Record "TFE Row";
+    begin
+        Good.K := 1;
+        Bad.K := -1;
+        Check(Bad.ViaWith(Good), Good.ViaWith(Bad), 'negative -1');
+    end;
+
+    [Test]
     procedure FieldTrigger()
     var
         Good: Boolean;
@@ -141,7 +164,8 @@ codeunit 50103 "TFE Tests"
 "#;
 
 /// corpus-pr2910:"ERR TryExt Tests" measures the callers and the write; the array element and the call as a statement
-/// beside an assigned one are shapes of other pins (corpus:"LT ErT Try Basics"/TryReturnValues).
+/// beside an assigned one are shapes of other pins (corpus:"LT ErT Try Basics"/TryReturnValues), and so is the record a
+/// `with` statement supplies (corpus:"LT WithAmb"/P195_With_ProcedureSameNameAsTableProcedure).
 #[test]
 fn issue_11244_a_table_extension_assigns_the_result_of_its_try_function() {
     let rt = CorpusRuntime::run_suites_with(
@@ -160,7 +184,7 @@ fn issue_11244_a_table_extension_assigns_the_result_of_its_try_function() {
         &RunOptions::default(),
     );
     let results = rt.results();
-    assert_eq!(results.len(), 8);
+    assert_eq!(results.len(), 9);
     for r in results.iter() {
         let marks: Vec<&str> = r.assumptions.iter().map(|a| a.info().id).collect();
         assert!(matches!(r.outcome, Outcome::Pass), "{}: {:?}", r.test, r.outcome);
