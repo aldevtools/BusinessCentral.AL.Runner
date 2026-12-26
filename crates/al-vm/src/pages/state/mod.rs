@@ -909,8 +909,9 @@ pub struct PageState {
     pub marked_refill_in_key: Option<Vec<Value>>,
     /// What a GoToKey that moved a list without OnAfterGetCurrRecord left for the next calls (`after_go_to_key.rs`).
     pub after_goto: AfterGoToKey,
-    /// The row of the page's last OnAfterGetRecord (`plain_list_reads.rs` `stands_on_unread_row`).
-    pub read_key: Option<Vec<Value>>,
+    /// A SetValue or a filter of the test ran since the page's last read (`plain_list_reads.rs` `forget_read_row`): the row
+    /// `MarkedAction::read_last` names is not one the cells measure from.
+    pub read_unknown: bool,
     /// The page reads its rows again because the test set the key or the order (`plain_list_reads.rs` `note_sort_refill`).
     pub sort_refill: bool,
     /// The rows read again after that are read once more.

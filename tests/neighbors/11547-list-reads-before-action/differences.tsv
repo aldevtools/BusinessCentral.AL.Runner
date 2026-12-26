@@ -11,7 +11,6 @@ NB LR Tests::LastFirstAction	ASSUMED plain-list-reads (corpus PR 2807 Agr_LastFi
 NB LR Tests::LastJumpAction	ASSUMED plain-list-reads (corpus PR 2807 Agr_Last, SortJump, TwiceLast close)
 NB LR Tests::LastModifyClose	ASSUMED plain-list-reads (corpus PR 2807 Agr_Last)
 NB LR Tests::LastPreviousAction	ASSUMED plain-list-reads (corpus PR 2807 LastPrevious)
-NB LR Tests::LastSetValueAction	ASSUMED plain-list-reads (corpus PR 2807 Agr_Last, TwiceLast close)
 NB LR Tests::LastThenClose	ASSUMED plain-list-reads (corpus PR 2807 LastClose)
 NB LR Tests::LastThenSort	ASSUMED plain-list-reads (corpus PR 2807 LastThenSort)
 NB LR Tests::NextThenSort	ASSUMED plain-list-reads (corpus PR 2807 LastThenSort with Next)

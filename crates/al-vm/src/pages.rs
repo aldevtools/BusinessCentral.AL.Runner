@@ -621,7 +621,6 @@ impl Session {
         self.ws_caption_before_trigger(st, name)?;
         let part_marks = match name {
             "onaftergetrecord" => {
-                self.note_row_read(st)?;
                 // The part a host's earlier read of this move asked reads before the host reads again
                 // (`part_refill_at_open.rs` `reread_moved_rec_parts_pending`).
                 self.reread_moved_rec_parts_pending(st, part_refill_at_open::Reread::BeforeHostRead)?;

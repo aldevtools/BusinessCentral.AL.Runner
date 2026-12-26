@@ -58,20 +58,10 @@ impl Session {
         self.is_table_list(st) && !self.declares(st, "onaftergetcurrrecord")
     }
 
-    /// The row an OnAfterGetRecord is about to read: the one the page read last.
-    pub(super) fn note_row_read(&mut self, st: &St) -> Result<(), Signal> {
-        if self.has_source(st) {
-            let rec = self.page_rec(st);
-            let key = self.row_key(&rec)?;
-            st.borrow_mut().read_key = Some(key);
-        }
-        Ok(())
-    }
-
     /// A SetValue or a filter of the test reads in ways no cell of this module measures: the row read last is unknown, and
     /// the next action and Close read as on main until a read.
     pub(super) fn forget_read_row(st: &St) {
-        st.borrow_mut().read_key = None;
+        st.borrow_mut().read_unknown = true;
     }
 
     /// The test set the key or the order (`before`: the ones the page had): how the rows read again differ from an open. A
@@ -119,7 +109,7 @@ impl Session {
     }
 
     /// Whether the refresh after an action reads from the row the list stands on: not on the first row of the view, or a plain
-    /// List whose action left the view and the source table alone (TestPageListReads_Agr_Plain_View).
+    /// List whose action left the view, the source table and Rec alone (TestPageListReads_Agr_Plain_View).
     pub(super) fn refresh_reads_from_row(&mut self, st: &St, rec: &Rec, key: &[Value]) -> Result<bool, Signal> {
         if self.view_changed_by_action(st) {
             st.borrow_mut().test_sorted = false;
@@ -127,11 +117,20 @@ impl Session {
         if !self.stands_on_first_of_view(st, rec, key)? {
             return Ok(true);
         }
-        let plain = self.is_plain_list(st) && !self.view_changed_by_action(st) && self.action_wrote_nothing(st);
+        let plain = self.is_plain_list(st)
+            && !self.view_changed_by_action(st)
+            && self.action_wrote_nothing(st)
+            && self.rec_as_stored(rec)?;
         if plain {
             assume(Assumption::PlainListReads);
         }
         Ok(plain)
+    }
+
+    /// Rec holds its stored row: an action that assigned it without a write is not measured.
+    fn rec_as_stored(&mut self, rec: &Rec) -> Result<bool, Signal> {
+        let stored = self.stored_row(rec)?;
+        Ok(stored.is_some_and(|row| Self::same_values(&rec.borrow().fields, &row)))
     }
 
     fn source_table_writes(&self, st: &St) -> u64 {
@@ -175,11 +174,9 @@ impl Session {
             return Ok(false);
         }
         let key = self.row_key(&rec)?;
-        Ok(st
-            .borrow()
-            .read_key
-            .as_ref()
-            .is_some_and(|read| !Self::same_key(read, &key)))
+        let s = st.borrow();
+        let read = s.marked_action.read_last.as_ref();
+        Ok(!s.read_unknown && read.is_some_and(|read| !Self::same_key(read, &key)))
     }
 
     /// Whether the action reads the row once more first.
