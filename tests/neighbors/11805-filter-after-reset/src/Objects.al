@@ -2571,6 +2571,13 @@ page 50151 "NB FAR Methods Part"
             Rec.Delete();
     end;
 
+    procedure DoRenameSecond()
+    begin
+        Rec.Reset();
+        if Rec.Get('R2') then
+            Rec.Rename('R25');
+    end;
+
     procedure DoQtyOut()
     begin
         Rec.Reset();
@@ -2638,6 +2645,7 @@ page 50152 "NB FAR Methods Host"
             action(DoDeleteFirst) { trigger OnAction() begin CurrPage.Lines.Page.DoDeleteFirst(); end; }
             action(DoQtyOut) { trigger OnAction() begin CurrPage.Lines.Page.DoQtyOut(); end; }
             action(DoDeleteSecond) { trigger OnAction() begin CurrPage.Lines.Page.DoDeleteSecond(); end; }
+            action(DoRenameSecond) { trigger OnAction() begin CurrPage.Lines.Page.DoRenameSecond(); end; }
             action(Peek) { trigger OnAction() begin Message(CurrPage.Lines.Page.Shown()); end; }
         }
     }

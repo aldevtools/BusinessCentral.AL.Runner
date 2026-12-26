@@ -1214,6 +1214,21 @@ codeunit 50100 "NB FAR Tests"
             Error('seen %1', P.Lines.C.Value());
     end;
 
+    // no cell for a rename: the part keeps what the action leaves
+    [Test]
+    procedure Host_SecondRowRenamed()
+    var
+        P: TestPage "NB FAR Methods Host";
+    begin
+        P.OpenEdit();
+        P.Lines.Filter.SetFilter("Code", 'R1..R3');
+        P.Lines.First();
+        P.Lines.Next();
+        P.DoRenameSecond.Invoke();
+        if P.Lines.C.Value() <> 'R25' then
+            Error('seen %1', P.Lines.C.Value());
+    end;
+
     [MessageHandler]
     procedure MessageHandler(Message: Text[1024])
     begin

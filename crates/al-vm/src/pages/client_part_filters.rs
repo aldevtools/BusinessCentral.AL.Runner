@@ -22,6 +22,8 @@ pub(super) struct HeldPart {
     /// The row the part is on, `None` when `Rec` is on none (the line past the last row): the client stays on it, wherever
     /// the action leaves `Rec`.
     row: Option<al_builtins::record_fields::Fields>,
+    /// The rows of the part's table then, under no filter.
+    rows: i32,
 }
 
 impl Session {
@@ -95,6 +97,7 @@ impl Session {
                 saves_asked: p.saves_asked,
                 decimal_cut: r.decimal_cut_filters.clone(),
                 row: Some(r.fields.clone()),
+                rows: 0,
             })
         };
         let Some(mut held) = held else {
@@ -110,6 +113,7 @@ impl Session {
         if !on_row? {
             held.row = None;
         }
+        held.rows = self.table_rows(rec.borrow().clone())?;
         Ok((!rows?.is_empty()).then_some(held))
     }
 
@@ -144,7 +148,7 @@ impl Session {
             let used = self.ret_used;
             self.ret_used = true;
             let row = match &h.row {
-                Some(held) => self.client_row(shown, held),
+                Some(held) => self.client_row(shown, held, h.rows),
                 None => Ok(Some(None)),
             };
             self.ret_used = used;
@@ -166,11 +170,13 @@ impl Session {
     /// and no row matches the filters. `Some(Some(_))` moves it: to the held row (TempPart_OnSecond_FindLast_ThenNext,
     /// TempPart_OnSecond_Copy_ThenValue), or, the action having deleted it, to the row before it
     /// (TempPart_OnSecond_DeleteCurrent_ThenValue, TempPart_OnThird_DeleteCurrent_ThenNext). `None` is a state no cell measures:
-    /// the held row there but outside the filters, or deleted with only rows after it.
+    /// the held row there but outside the filters, gone with the table as large as before (a rename), or deleted with only rows
+    /// after it.
     fn client_row(
         &mut self,
         mut shown: al_builtins::value::RecordState,
         held: &al_builtins::record_fields::Fields,
+        rows: i32,
     ) -> Result<Option<Option<al_builtins::record_fields::Fields>>, Signal> {
         // No row of its own: `Find('=')` through `Rec` itself finds that row also outside the filters.
         shown.position = None;
@@ -187,13 +193,28 @@ impl Session {
         if matches!(self.record_op(RecordOp::Get, &shown, &mut pk)?, Value::Boolean(true)) {
             return Ok(None);
         }
+        // Only a table one row smaller says the row was deleted: a renamed row is gone by key too, and no cell has it.
+        let deleted = self.table_rows(shown.borrow().clone())? + 1 == rows;
         shown.borrow_mut().fields = held.clone();
-        if self.found(&shown, "<")? {
+        if deleted && self.found(&shown, "<")? {
             return Ok(Some(Some(shown.borrow().fields.clone())));
         }
         shown.borrow_mut().fields = left;
         let any = self.record_op(RecordOp::FindFirst, &shown, &mut [])?;
         Ok((!matches!(any, Value::Boolean(true))).then_some(None))
+    }
+
+    fn table_rows(&mut self, mut r: al_builtins::value::RecordState) -> Result<i32, Signal> {
+        r.filters.retain(|_| false);
+        r.marked_only = false;
+        let used = self.ret_used;
+        self.ret_used = true;
+        let count = self.record_op(RecordOp::Count, &Rc::new(RefCell::new(r)), &mut []);
+        self.ret_used = used;
+        match count? {
+            Value::Integer(n) => Ok(n),
+            _ => Ok(0),
+        }
     }
 
     fn found(&mut self, rec: &Rec, which: &str) -> Result<bool, Signal> {
