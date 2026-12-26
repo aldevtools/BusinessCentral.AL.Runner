@@ -23,7 +23,6 @@
 //! (FilterPageBuilder.SetView, reports, XMLports, page properties) does not come through here.
 
 use crate::Session;
-use crate::records::same_expr;
 use crate::view_unknown::{droppable_unknown, field_number, user_name_field};
 use crate::views::{FIELD_AT, balanced, invalid_view, split_top, view_parts, wrong_directions};
 use al_builtins::assumptions::{Assumption, assume, with_marks_apart};
@@ -301,19 +300,6 @@ fn raised(e: &Signal) -> Option<(String, String)> {
     }
 }
 
-/// [`same_expr`], also for the forms only a view or a Code field has.
-fn same_filter(a: &FilterExpr, b: &FilterExpr) -> bool {
-    use FilterExpr::*;
-    match (a, b) {
-        (EmptyViewValue, EmptyViewValue) => true,
-        (AtSignAlone(x), AtSignAlone(y)) | (AtSignAloneCode(x), AtSignAloneCode(y)) => x == y,
-        (NumCode(x), NumCode(y)) | (UnpinnedText(x), UnpinnedText(y)) => same_filter(x, y),
-        (UnpinnedMatch(x, why), UnpinnedMatch(y, other)) => why == other && same_filter(x, y),
-        (Or(x), Or(y)) | (And(x), And(y)) => x.len() == y.len() && x.iter().zip(y).all(|(x, y)| same_filter(x, y)),
-        _ => same_expr(a, b),
-    }
-}
-
 /// The parts of a record a view sets.
 struct ViewSet(RecordState);
 
@@ -321,10 +307,7 @@ impl PartialEq for ViewSet {
     fn eq(&self, other: &ViewSet) -> bool {
         let order = |r: &RecordState| (r.key, r.adhoc.clone(), r.ascending, r.field_descending);
         let (a, b) = (&self.0.filters, &other.0.filters);
-        let same = |f: &FieldFilter, g: &FieldFilter| {
-            (f.group, f.field) == (g.group, g.field) && same_filter(&f.expr, &g.expr)
-        };
-        order(&self.0) == order(&other.0) && a.len() == b.len() && a.iter().all(|f| b.iter().any(|g| same(f, g)))
+        order(&self.0) == order(&other.0) && a.len() == b.len() && a.iter().zip(b.iter()).all(|(f, g)| f.identical(g))
     }
 }
 
