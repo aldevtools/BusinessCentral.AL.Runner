@@ -17,47 +17,9 @@ mod separators;
 mod std_comma;
 mod text_codes;
 use crate::describe::Describe;
-use crate::format::{FormatCtx, civil_from_day, format_value};
+use crate::format::{FormatCtx, civil_from_day, date_names, format_value};
 use crate::value::Value;
 use rust_decimal::{Decimal, RoundingStrategy};
-
-const MONTHS: [&str; 12] = [
-    "January",
-    "February",
-    "March",
-    "April",
-    "May",
-    "June",
-    "July",
-    "August",
-    "September",
-    "October",
-    "November",
-    "December",
-];
-const MONTHS_DE: [&str; 12] = [
-    "Januar",
-    "Februar",
-    "März",
-    "April",
-    "Mai",
-    "Juni",
-    "Juli",
-    "August",
-    "September",
-    "Oktober",
-    "November",
-    "Dezember",
-];
-const WEEKDAYS: [&str; 7] = [
-    "Monday",
-    "Tuesday",
-    "Wednesday",
-    "Thursday",
-    "Friday",
-    "Saturday",
-    "Sunday",
-];
 
 /// Marks an error string of [`format_with_string`] as the platform's "invalid field or attribute" error (the caller
 /// raises it; corpus:"PA Text Date Format"/Format_FormatStrings_Number, Format_OptionFieldAndOptionVariable).
@@ -203,7 +165,7 @@ pub fn format_with_field_places(
     let out = format_with_places(v, length, template, places, ctx)?;
     // An Option or an Enum formatted with a `<Number>` code got its text from `option_number`: flagged only when the whole
     // string is served, so a refused string (another code, a length that is not pinned) carries no assumption.
-    if matches!(v, Value::Option(..) | Value::Enum(..)) && template.contains("<Number") {
+    if template.contains("<Number") && !option_number_pinned(v, template, ctx) {
         crate::assumptions::assume(crate::assumptions::Assumption::OptionEnumNumberFormat);
     }
     Ok(out)
@@ -257,9 +219,12 @@ fn format_codes(
     places: (u32, bool),
     ctx: &dyn FormatCtx,
 ) -> Result<String, String> {
-    // The `<Comma,x>` cells of corpus PR 1842 that the strings below refuse (owner: `comma_point`).
+    // The measured `<Comma,x>` rows that the strings below refuse (owner: `comma_point`).
     if let Some(r) = comma_point::serve(v, length, template, places, ctx) {
         return r;
+    }
+    if let Some(text) = date_names::closing_month_text(v, template, ctx).filter(|_| length == 0) {
+        return Ok(text);
     }
     format_pieces(v, length, template, places, &[], ctx)
 }
@@ -1229,20 +1194,20 @@ fn code(v: &Value, code: &str, numeric: Option<&Numeric>, ctx: &dyn FormatCtx) -
             ms / 3_600_000 % 12
         }
     };
+    let name = |base: &str, width: Option<usize>| {
+        let month = date.map_or(1, |(_, m, _)| m);
+        let weekday = (day_no.unwrap_or(1) - 1).rem_euclid(7) as usize;
+        date_names::code_name(v, base, month, weekday, width, ctx)
+    };
     // `<Month Text,N>` and `<Weekday Text,N>`: the name cut to N characters and padded with spaces to N when it is shorter;
     // N = 0 is the whole name (corpus:"LT P144 Date Text Width": P144_MonthText_March,
     // P144_MonthText_December, P144_WeekdayText_Monday).
     if let Some((base, width)) = code.split_once(',') {
         if matches!(base, "Month Text" | "Weekday Text") {
             if let (Ok(w), Some(_)) = (width.trim().parse::<usize>(), date) {
-                // The Dutch names cut or padded to a width are not pinned (only `<Month Text> <Weekday Text>`,
-                // corpus:"LT RLN Tests"/RLN_SaveAsVariable_Language2067).
-                if ctx.language() == 2067 {
-                    return Err(format!("{base},{w} in the language 2067 (not pinned)"));
-                }
-                let name = date_name(v, base, date, day_no, Some(w), ctx)?;
+                let name = name(base, Some(w))?;
                 if w == 0 {
-                    return Ok(name);
+                    return Ok(name.to_string());
                 }
                 let cut: String = name.chars().take(w).collect();
                 return Ok(format!("{cut:<w$}"));
@@ -1289,10 +1254,10 @@ fn code(v: &Value, code: &str, numeric: Option<&Numeric>, ctx: &dyn FormatCtx) -
         ("Year", Some((y, _, _)), _) => year_natural(y),
         ("Month", Some((_, m, _)), _) => format!("{m}"),
         ("Month,2", Some((_, m, _)), _) => format!("{m:02}"),
-        ("Month Text", Some(_), _) => date_name(v, "Month Text", date, day_no, None, ctx)?,
+        ("Month Text", Some(_), _) => name("Month Text", None)?.to_string(),
         ("Day", Some((_, _, d)), _) => format!("{d}"),
         ("Day,2", Some((_, _, d)), _) => format!("{d:02}"),
-        ("Weekday Text", Some(_), _) => date_name(v, "Weekday Text", date, day_no, None, ctx)?,
+        ("Weekday Text", Some(_), _) => name("Weekday Text", None)?.to_string(),
         // A Time with an hour of 1 to 9 is padded with a space: 09:00 is ` 9` (corpus:"LT PnB Format Round Power"/PictureCodes_Numbers#'hours24')
         // . A DateTime keeps the zero (types/date-time RoundTrip_AndFormatCodes,
         // codeunit 70120: `02:30:00`); midnight of a Time is not pinned and stays `00`.
@@ -1368,8 +1333,10 @@ fn code(v: &Value, code: &str, numeric: Option<&Numeric>, ctx: &dyn FormatCtx) -
 /// TU_Time_Format_CodeNames). BC also accepts short names (`<Ho>`, `<Min>`), so another name that is no code is not pinned and is
 /// refused.
 /// `<Number>` and `<Number,N>` on an Option or an Enum: the ordinal, padded on the right with blanks to N and cut to N when it is
-/// longer (corpus PR 1861, format-evaluate/OptionEnumTextConversion.al:330-528: an Option field, variable, Variant and FieldRef
-/// value, an Enum variable, field and extension value; `<Number,2>` of 82822 is `82`). `None` for every other code and value.
+/// longer: an Option field and a Variant of it (corpus:"LT OT Format Tests"/Number_OptionField), a variable
+/// (corpus:"LT OT Format Tests"/Number_OptionVariable), a FieldRef value (corpus:"LT OT Format Tests"/Number_OptionFieldRefValue), an
+/// Enum (corpus:"LT OT Format Tests"/Number_EnumVariable) and an extension value, whose 82822 is `82` in `<Number,2>`
+/// (corpus:"LT OT Format Tests"/Number_EnumExtensionValue). `None` for every other code and value.
 fn option_number(v: &Value, code: &str) -> Option<Result<String, String>> {
     let (Value::Option(n, _) | Value::Enum(_, n)) = v else {
         return None;
@@ -1386,9 +1353,38 @@ fn option_number(v: &Value, code: &str) -> Option<Result<String, String>> {
     Some(Ok(out))
 }
 
+/// Whether the corpus pins the text `option_number` gave: `<Number>` or `<Number,N>` as the whole string on the ordinal of a
+/// member of an app's Option or Enum (the tests cited there). An ordinal that names no member (a negative one, 99, any ordinal
+/// of an Option without known members), a platform option (`sysenum::is_platform`, Action), the members of an
+/// Option field of a system table, and text or a second code beside
+/// it rest on assumption `option-enum-number-format`. Every value that is no Option or Enum has its own pins.
+fn option_number_pinned(v: &Value, template: &str, ctx: &dyn FormatCtx) -> bool {
+    let member = match v {
+        Value::Option(n, members) => {
+            usize::try_from(*n).is_ok_and(|n| n < members.len())
+                && !crate::sysenum::is_platform(members)
+                && !crate::sysenum::ordinals_hidden(members, 2)
+                && !ctx.system_table_option(members)
+        }
+        // `enum_name` of an ordinal without a value is the ordinal itself.
+        Value::Enum(id, n) => ctx.enum_name(*id, *n) != n.to_string(),
+        _ => return true,
+    };
+    let whole = template
+        .strip_prefix("<Number")
+        .and_then(|t| t.strip_suffix('>'))
+        .is_some_and(|w| {
+            w.is_empty()
+                || w.strip_prefix(',')
+                    .is_some_and(|w| w.bytes().all(|b| b.is_ascii_digit()))
+        });
+    member && whole
+}
+
 /// `Format(v, length, '<Number>')` of an Option or an Enum in a positive length: the ordinal padded on the right with blanks to
-/// the length and cut to it when it is longer, like `<Number,N>` (corpus PR 1861, format-evaluate/OptionEnumTextConversion.al:
-/// 345-357, :461-475, :523-526: lengths 5 and 1; `2` in 5 is `2    `, 82822 in 1 is `8`). `None` for another string, value or
+/// the length and cut to it when it is longer, like `<Number,N>` (corpus:"LT OT Format Tests"/Number_OptionField,
+/// corpus:"LT OT Format Tests"/Number_EnumVariable, corpus:"LT OT Format Tests"/Number_EnumExtensionValue: lengths 5 and 1; `2` in 5 is
+/// `2    `, 82822 in 1 is `8`). `None` for another string, value or
 /// length (a negative length keeps its refusal).
 fn option_number_in_length(v: &Value, length: i32, template: &str) -> Option<String> {
     if template != "<Number>" || length <= 0 {
@@ -1567,101 +1563,6 @@ fn iso_week(day: i32) -> i32 {
     (thursday - crate::format::day_from_civil(y, 1, 1)) / 7 + 1
 }
 
-/// The month and weekday names pinned in corpus:"LT GL Month Weekday": March and August
-/// under 1030, 1036, 1044 and 1053, Friday and Tuesday under those and 1031. `weekday` counts from Monday = 0.
-fn reported_name(base: &str, month: u32, weekday: i32, language: i32) -> Option<&'static str> {
-    Some(match (base, language, month, weekday) {
-        ("Month Text", 1030, 3, _) => "marts",
-        ("Month Text", 1036 | 1044 | 1053, 3, _) => "mars",
-        ("Month Text", 1030 | 1044, 8, _) => "august",
-        ("Month Text", 1036, 8, _) => "août",
-        ("Month Text", 1053, 8, _) => "augusti",
-        ("Weekday Text", 1030 | 1044 | 1053, _, 4) => "fredag",
-        ("Weekday Text", 1036, _, 4) => "vendredi",
-        ("Weekday Text", 1031, _, 4) => "Freitag",
-        ("Weekday Text", 1030 | 1044, _, 1) => "tirsdag",
-        ("Weekday Text", 1053, _, 1) => "tisdag",
-        ("Weekday Text", 1036, _, 1) => "mardi",
-        ("Weekday Text", 1031, _, 1) => "Dienstag",
-        _ => return None,
-    })
-}
-
-/// The name `<Month Text>` or `<Weekday Text>` (`width` `None`) or `<Month Text,N>` / `<Weekday Text,N>` (`Some(N)`, before the cut)
-/// shows of `v`. The names of [`reported_name`] are pinned on a plain Date, with no width and
-/// with the widths 3 (a month) and 2 (a weekday) (corpus:"LT GL Month Weekday"/Months, corpus:"LT GL Month Weekday"/Weekdays); another width of these names
-/// refuses, and a DateTime or a closing date takes the pinned names of [`code_name`] only.
-fn date_name(
-    v: &Value,
-    base: &str,
-    date: Option<(i32, u32, u32)>,
-    day_no: Option<i32>,
-    width: Option<usize>,
-    ctx: &dyn FormatCtx,
-) -> Result<String, String> {
-    let weekday = (day_no.unwrap_or(1) - 1).rem_euclid(7);
-    let reported = match v {
-        Value::Date(_, false) => date.and_then(|(_, m, _)| reported_name(base, m, weekday, ctx.language())),
-        _ => None,
-    };
-    let Some(name) = reported else {
-        return code_name(base, date, day_no, ctx.language(), ctx.dutch_report_language());
-    };
-    let measured_width = if base == "Month Text" { 3 } else { 2 };
-    if let Some(w) = width.filter(|w| *w != measured_width) {
-        return Err(format!(
-            "{base},{w} in the language {} (the width is not measured)",
-            ctx.language()
-        ));
-    }
-    Ok(name.to_string())
-}
-
-/// The name `<Month Text>` or `<Weekday Text>` shows.
-/// `dutch`: the language 2067 was set by `CurrReport.Language` in a running report (`FormatCtx::dutch_report_language`).
-fn code_name(
-    base: &str,
-    date: Option<(i32, u32, u32)>,
-    day_no: Option<i32>,
-    language: i32,
-    dutch: bool,
-) -> Result<String, String> {
-    // The month names follow `GlobalLanguage`: German is pinned (corpus:"LT PlT Session":
-    // GlobalLanguage_SetAndRestore, `März`); Dutch only as a report's language (below); another language is not.
-    if !(matches!(language, 1033 | 1031) || language == 2067 && dutch) {
-        return Err(format!("{base} in the language {language} (not pinned)"));
-    }
-    let weekday = (day_no.unwrap_or(1) - 1).rem_euclid(7);
-    Ok(match (base, date) {
-        // Dutch (Belgium): December `december` and Wednesday `woensdag` are pinned (reports/runtime/
-        // corpus:"LT RLN Tests"/RLN_SaveAsVariable_Language2067 `mw=december woensdag`); the other months and days are not.
-        ("Month Text", Some((_, 12, _))) if language == 2067 => "december".to_string(),
-        ("Weekday Text", Some(_)) if language == 2067 && weekday == 2 => "woensdag".to_string(),
-        (_, Some((_, m, _))) if language == 2067 => {
-            return Err(format!(
-                "{base} in the language {language} for month {m}, weekday {} (not pinned)",
-                weekday + 1
-            ));
-        }
-        ("Month Text", Some((_, m, _))) if language == 1031 => MONTHS_DE[m as usize - 1].to_string(),
-        // German weekday names: Monday `Montag` and Thursday `Donnerstag` are pinned (format-evaluate/
-        // corpus:"LT P144 Date Text Width"/P144_TextCodes_German); the other days are not.
-        (_, Some(_)) if language == 1031 => match weekday {
-            0 => "Montag".to_string(),
-            3 => "Donnerstag".to_string(),
-            _ => {
-                return Err(format!(
-                    "{base} in the language {language} for weekday {} (not pinned)",
-                    weekday + 1
-                ));
-            }
-        },
-        ("Month Text", Some((_, m, _))) => MONTHS[m as usize - 1].to_string(),
-        (_, Some(_)) => WEEKDAYS[weekday as usize].to_string(),
-        _ => String::new(),
-    })
-}
-
 #[cfg(test)]
 mod tests {
     use crate::format::day_from_civil;
@@ -1673,13 +1574,18 @@ mod tests {
         call("System.Format#2", vec![v, Value::Integer(0), t(template)])
     }
 
-    /// `<Number>` on an Option rests on `option-enum-number-format` only when the whole string is served: `<Number> <Text>` on
-    /// an Enum and a negative length refuse without it (neighbor app sshadows-t1-option-text of runner PR 10096, `NOT Refused`).
+    /// `<Number>` alone on the ordinal of a member is pinned; another ordinal, a platform option and text beside the code rest on
+    /// `option-enum-number-format`, and a refused string carries no assumption (neighbor app sshadows-t1-option-text of runner
+    /// PR 10096, `NOT Refused`).
     #[test]
-    fn option_number_refused_string_carries_no_assumption() {
+    fn option_number_is_marked_only_where_no_test_pins_it() {
         use crate::assumptions::{Assumption, take_hits};
         let members: std::sync::Arc<[String]> = vec![" ".to_string(), "Open".into(), "Closed".into()].into();
-        let option = Value::Option(2, members);
+        let option = Value::Option(2, members.clone());
+        let platform =
+            |names: &[&str]| Value::Option(1, names.iter().map(|n| n.to_string()).collect::<Vec<_>>().into());
+        let action = platform(&crate::value::ACTION_MEMBERS);
+        let field_class = platform(&["Normal", "FlowField", "FlowFilter"]);
         take_hits();
         assert!(
             call(
@@ -1689,8 +1595,21 @@ mod tests {
             .is_err()
         );
         assert!(!take_hits().contains(&Assumption::OptionEnumNumberFormat));
-        assert!(fmt(option, "<Number>").is_ok());
-        assert!(take_hits().contains(&Assumption::OptionEnumNumberFormat));
+        for (v, template, marked) in [
+            (&option, "<Number>", false),
+            (&option, "<Number,5>", false),
+            (&option, "x<Number>", true),
+            (&option, "<Number><Number>", true),
+            (&Value::Option(-1, members.clone()), "<Number>", true),
+            (&Value::Option(3, members), "<Number>", true),
+            (&Value::Option(0, Vec::new().into()), "<Number>", true),
+            (&action, "<Number>", true),
+            (&field_class, "<Number>", true),
+        ] {
+            assert!(fmt(v.clone(), template).is_ok(), "{template}");
+            let hit = take_hits().contains(&Assumption::OptionEnumNumberFormat);
+            assert_eq!(hit, marked, "{template}");
+        }
     }
 
     /// Corpus master (corpus PR 886) corpus:"LT Y7 Format Prec 0:3 Comma".
@@ -2309,49 +2228,6 @@ mod tests {
         assert_eq!(text(fmt(at(2031, 3, 5, 12, 0, 0, 0), "<Year>")), "31");
         assert_eq!(text(fmt(at(1998, 3, 5, 12, 0, 0, 0), "<Year>")), "98");
         assert_eq!(text(fmt(at(2099, 3, 5, 12, 0, 0, 0), "<Year>")), "2099");
-    }
-    // corpus:"LT P144 Date Text Width"/P144_TextCodes_German: German weekday names.
-    #[test]
-    fn german_weekday_names_that_are_pinned() {
-        use super::code_name;
-        let mon = day_from_civil(2027, 3, 15);
-        let tue = mon + 1;
-        assert_eq!(
-            code_name("Weekday Text", Some((2027, 3, 15)), Some(mon), 1031, false).unwrap(),
-            "Montag"
-        );
-        assert_eq!(
-            code_name("Weekday Text", Some((2027, 3, 18)), Some(mon + 3), 1031, false).unwrap(),
-            "Donnerstag"
-        );
-        assert!(code_name("Weekday Text", Some((2027, 3, 16)), Some(tue), 1031, false).is_err());
-    }
-    // corpus:"LT GL Month Weekday": the German Tuesday and Friday of a plain Date; Wednesday stays refused.
-    #[test]
-    fn german_weekday_names_the_reporter_measured() {
-        use super::reported_name;
-        assert_eq!(reported_name("Weekday Text", 3, 1, 1031), Some("Dienstag"));
-        assert_eq!(reported_name("Weekday Text", 3, 4, 1031), Some("Freitag"));
-        assert_eq!(reported_name("Weekday Text", 3, 2, 1031), None);
-    }
-    // corpus:"LT RLN Tests"/RLN_SaveAsVariable_Language2067: Dutch December and Wednesday as a report's language; the other months
-    // and days, and 2067 that is not a report's language, are refused.
-    #[test]
-    fn dutch_names_that_are_pinned() {
-        use super::code_name;
-        let wed = day_from_civil(2024, 12, 25);
-        let dec = Some((2024, 12, 25));
-        assert_eq!(code_name("Month Text", dec, Some(wed), 2067, true).unwrap(), "december");
-        assert_eq!(
-            code_name("Weekday Text", dec, Some(wed), 2067, true).unwrap(),
-            "woensdag"
-        );
-        let tue = day_from_civil(2024, 12, 24);
-        assert!(code_name("Weekday Text", Some((2024, 12, 24)), Some(tue), 2067, true).is_err());
-        let mar = day_from_civil(2024, 3, 13);
-        assert!(code_name("Month Text", Some((2024, 3, 13)), Some(mar), 2067, true).is_err());
-        assert!(code_name("Month Text", dec, Some(wed), 2067, false).is_err());
-        assert!(code_name("Weekday Text", dec, Some(wed), 2067, false).is_err());
     }
     #[test]
     fn decimals_of_width_one_on_a_value_with_decimals_is_a_star() {

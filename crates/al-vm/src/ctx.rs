@@ -7,6 +7,15 @@ impl al_builtins::format::FormatCtx for Session {
     fn format_gate(&self, gate: al_version::Gate) -> bool {
         self.has(gate)
     }
+    fn system_table_option(&self, members: &[String]) -> bool {
+        self.engine.tables.iter().flatten().any(|t| {
+            self.engine.program.objects[t.object as usize]
+                .id
+                .is_some_and(|id| id >= crate::hostvalues::SYSTEM_ID)
+                && (t.fields.iter())
+                    .any(|f| matches!(&f.ty, al_builtins::value::RtType::Option(m) if m[..] == *members))
+        })
+    }
     fn carries_unread(&self) -> bool {
         self.company_build
     }
@@ -21,6 +30,12 @@ impl al_builtins::format::FormatCtx for Session {
     }
     fn region(&self) -> Option<String> {
         self.report.format_region.clone()
+    }
+    fn report_running(&self) -> bool {
+        !self.report.report_preview_pinned.is_empty()
+            || !self.report.report_running.is_empty()
+            || self.report.curr_report_language.is_some()
+            || self.report.run_language.is_some()
     }
     /// `CurrReport.Language := 2067` in a report started by SaveAs or Execute (corpus:"LT RLN Tests":
     /// 228-355) or by Run and RunModal (corpus:"LT RLN Tests"/RLN_RunVariable_RunModalStatic_Language2067).
@@ -536,6 +551,9 @@ impl al_builtins::native::Ctx for Session {
     fn session_profile(&self) -> Option<(String, [u8; 16], String)> {
         self.personalization_of_session_user()
     }
+    fn platform_text_language(&self) -> Option<i32> {
+        Session::platform_text_language(self)
+    }
     fn session_locale(&self) -> Option<(i32, i32, String)> {
         Some((
             self.global_language(),
@@ -889,7 +907,7 @@ impl al_builtins::native::Ctx for Session {
             .collect();
         let (caption, caption_assumed) = match crate::table_filter_captions::table(self, &def) {
             Some(caption) => (caption, true),
-            None => (self.caption(&def), false),
+            None => (self.read_caption(&def), false),
         };
         Some(Ok(TableFilterLookup::Table(TableFilterTable {
             name: def.name.clone(),
@@ -949,6 +967,12 @@ impl al_builtins::native::Ctx for Session {
     fn enum_source_captions(&self, id: u32) -> Option<Vec<(i32, String)>> {
         matches!(self.enum_captions_translated(id), Ok(Some(_)))
             .then(|| self.engine.program.objects[id as usize].enum_captions.clone())
+    }
+    fn enum_caption_file(&self, id: u32) -> al_builtins::native::EnumCaptionFile {
+        self.enum_caption_file_of(id)
+    }
+    fn enum_caption_of_language(&self, id: u32, ordinal: i32) -> Option<String> {
+        self.enum_caption_unit_of_language(id, ordinal)
     }
     fn commit(&mut self) -> Result<(), Signal> {
         self.commit_builtin()

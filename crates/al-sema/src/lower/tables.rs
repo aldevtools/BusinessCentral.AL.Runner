@@ -3,6 +3,17 @@
 //! Entry points: `table_schema`, `relation_arms`, `lower_calc`.
 use super::*;
 
+/// The relation parts of an `ir::Field`: `relation_arms`, `relation_runtime`, `relation_mixed`, `relation_by_text` and
+/// `relation_meta`.
+#[derive(Default)]
+pub(crate) struct FieldRelations {
+    pub(crate) arms: Vec<ir::RelationArm>,
+    pub(crate) runtime: Vec<ir::RelationArm>,
+    pub(crate) mixed: Vec<ir::RelationArm>,
+    pub(crate) by_text: Vec<ir::RelationArm>,
+    pub(crate) meta: Vec<ir::MetaRelationArm>,
+}
+
 impl Lowerer<'_> {
     pub(crate) fn field_pos(&self, table: usize, id: u32) -> Option<usize> {
         self.members[table].fields.iter().position(|f| f.id == id)
@@ -27,8 +38,8 @@ impl Lowerer<'_> {
 
     /// The arms of a field whose relation a table extension's `modify` extended: the base's arms, then the extension's
     /// (corpus:"Test TableExt Field Relation"/TableExt_ModifyTableRelation_Unconditional_ValidateUsesWhichTable, corpus:"Test TableExt Field Relation"/TableExt_ModifyTableRelation_Conditional_ValidatePerCondition). Pinned when every relation is one unconditional arm
-    /// (the first decides, corpus:"Test TableExt Field Relation"/TableExt_ModifyTableRelation_Unconditional_ValidateUsesWhichTable) or every arm has a condition (corpus:"Test TableExt Field Relation"/TableExt_ModifyTableRelation_Conditional_ValidatePerCondition). Any other combination is not understood
-    /// (no arms), so validating the field is refused.
+    /// (the first decides, corpus:"Test TableExt Field Relation"/TableExt_ModifyTableRelation_Unconditional_ValidateUsesWhichTable) or every arm has a condition (corpus:"Test TableExt Field Relation"/TableExt_ModifyTableRelation_Conditional_ValidatePerCondition). Any other combination has no arms
+    /// here: `mixed_relation.rs` gives the ones the corpus measures to Validate alone, and every other one is refused.
     fn joined_relation_arms(
         &self,
         oi: usize,
@@ -104,7 +115,7 @@ impl Lowerer<'_> {
         Some(out.join("|"))
     }
 
-    fn relation_arms_of(
+    pub(super) fn relation_arms_of(
         &self,
         oi: usize,
         with_filters: bool,
@@ -778,26 +789,28 @@ impl Lowerer<'_> {
         })
     }
 
-    /// What a field's `TableRelation` gives the runtime: the arms, the arms of a relation with filter
-    /// conditions, and the metadata of a relation the runtime does not understand. They read the properties of the
-    /// field as the table and its extensions leave them (a `modify` block can change `TableRelation`).
-    pub(crate) fn field_relations(
-        &self,
-        oi: usize,
-        f: &crate::members::FieldInfo,
-    ) -> (Vec<ir::RelationArm>, Vec<ir::RelationArm>, Vec<ir::MetaRelationArm>) {
+    /// What a field's `TableRelation` gives the runtime. It reads the properties of the field as the table and its
+    /// extensions leave them (a `modify` block can change `TableRelation`).
+    pub(crate) fn field_relations(&self, oi: usize, f: &crate::members::FieldInfo) -> FieldRelations {
         let arms = self.relation_arms(oi, f, false);
-        let runtime = if arms.is_empty() && f.table_relation {
-            self.relation_arms(oi, f, true)
-        } else {
-            Vec::new()
-        };
-        let meta = if arms.is_empty() && f.table_relation {
-            self.relation_meta(oi, f)
-        } else {
-            Vec::new()
-        };
-        (arms, runtime, meta)
+        if !arms.is_empty() || !f.table_relation {
+            return FieldRelations {
+                arms,
+                ..Default::default()
+            };
+        }
+        let runtime = self.relation_arms(oi, f, true);
+        FieldRelations {
+            arms,
+            by_text: if runtime.is_empty() {
+                self.relation_arms_by_text(oi, f)
+            } else {
+                Vec::new()
+            },
+            runtime,
+            mixed: self.mixed_relation_arms(oi, f),
+            meta: self.relation_meta(oi, f),
+        }
     }
 
     /// The runtime type of a field. An enum named by a field that a table extension of another app adds is
@@ -906,10 +919,10 @@ impl Lowerer<'_> {
                     _ => (None, None),
                 };
                 let (relation_texts, relation_set_by) = f.modified_relation();
-                let (arms, runtime_arms, meta) = if self.early_relations {
+                let relations = if self.early_relations {
                     self.field_relations(oi, f)
                 } else {
-                    (Vec::new(), Vec::new(), Vec::new())
+                    FieldRelations::default()
                 };
                 ir::Field {
                     id: f.id,
@@ -960,9 +973,11 @@ impl Lowerer<'_> {
                     relation_table: f.relation_table.clone(),
                     relation_tables: f.relation_tables.clone(),
                     properties: f.properties.clone(),
-                    relation_arms: arms,
-                    relation_runtime: runtime_arms,
-                    relation_meta: meta,
+                    relation_arms: relations.arms,
+                    relation_runtime: relations.runtime,
+                    relation_mixed: relations.mixed,
+                    relation_by_text: relations.by_text,
+                    relation_meta: relations.meta,
                     relation_texts,
                     relation_set_by,
                     on_validate: match (f.declared_in, f.on_validate) {
@@ -994,10 +1009,6 @@ impl Lowerer<'_> {
         let mut key_props: Vec<Vec<(String, String)>> = Vec::new();
         let mut removed_key_declared_in: Vec<u32> = Vec::new();
         let mut removed_keys: Vec<ir::RemovedKey> = Vec::new();
-        // The table types whose Removed key rows are measured: the default, Normal and Temporary.
-        let has_removed_key_rows = obj
-            .properties()
-            .all(|p| !p.name().eq_ignore_ascii_case("TableType") || ir::key_rows_measured(Some(&p.value_text())));
         // The object that declares each key (the table or one of its extensions).
         let mut key_owners: Vec<usize> = Vec::new();
         // The same with the Removed keys that have a row, in the order the Key table lists them.
@@ -1019,11 +1030,9 @@ impl Lowerer<'_> {
                 for k in sec.sections().filter(|k| k.name().eq_ignore_ascii_case("key")) {
                     // A Removed key is gone: it takes no index position
                     // (corpus the file header of corpus:"Test Key RowVersion Removed", corpus:"Test Key RowVersion Removed"/TableKey_OnSystemModifiedAt_IsEnumerated, corpus:"Test Key RowVersion Removed"/TableKey_OnSystemModifiedAt_TableWithModifyExtension_IsEnumerated, corpus:"Test Key RowVersion Removed"/TableExtensionKey_OnSystemRowVersion_OverBaseAppTable_IsEnumerated).
-                    let args = k.args();
-                    let names: Vec<&str> = args
-                        .get(1)
-                        .map(|a| a.split(',').map(|n| n.trim().trim_matches('"')).collect())
-                        .unwrap_or_default();
+                    // Raw: `args` takes the quotes off a lone quoted name, and a comma in it would then split it.
+                    let args = k.args_raw();
+                    let names = args.get(1).map(|a| ir::listed_names(a)).unwrap_or_default();
                     let pos: Vec<usize> = names
                         .iter()
                         .filter_map(|n| m.fields.iter().position(|f| f.name.eq_ignore_ascii_case(n)))
@@ -1040,7 +1049,7 @@ impl Lowerer<'_> {
                         removed_key_declared_in.push(o as u32);
                         // It keeps a row of the Key virtual table at its declared place (assumption
                         // key-table-removed-key-row). Before the first key: BC's compiler rejects it (AL0691).
-                        if resolved && has_removed_key_rows && !keys.is_empty() {
+                        if resolved && !keys.is_empty() {
                             row_owners.push(o);
                             removed_keys.push(ir::RemovedKey {
                                 before: keys.len() as u32,

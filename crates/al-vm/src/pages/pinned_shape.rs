@@ -106,6 +106,8 @@ pub struct PinnedEnd {
     /// `P.Filter.GetFilter` and the page's `First`, `Next` and `GoToKey` are let through, any number of times (the walks of a
     /// scenario that reads the rows back).
     pub walk: bool,
+    /// `P.Filter.SetFilter` is let through.
+    pub set_filter: bool,
     /// The test's calls on a part of the page are let through while those since the page opened, past the calls that only
     /// read (`part_steps_past_reads`), are the start of one of these lists; a call on the page itself that only reads
     /// (`call_only_reads`) is let through. Empty: none is, and the other fields decide.
@@ -133,6 +135,7 @@ impl PinnedEnd {
             close: false,
             ok: false,
             walk: false,
+            set_filter: false,
             part_steps: &[],
             reopen: false,
             steps_assumption: None,
@@ -274,7 +277,7 @@ impl Session {
     /// After a rule pinned for one repro ran on the page tree of `st` (`PageState::pinned_end`), only the calls the repro makes
     /// after it are let through; `call` is the test's call on `st` (`note_test_call`), made on `control` when it names one.
     pub(super) fn refuse_after_pinned_end(
-        &self,
+        &mut self,
         st: &St,
         call: Option<TestCall>,
         control: Option<&ControlTarget>,
@@ -285,8 +288,10 @@ impl Session {
         if part.is_some() && call.is_some_and(|c| !Self::call_only_reads(c)) {
             self.refuse_marked_since_open(&root)?;
         }
-        if self.writes_sourceless_view_blank_line(st, call) {
-            super::sourceless_host_filter::refuse_sourceless_host_filter()?;
+        if let Some(call) = call
+            && self.sourceless_view_blank_insert(st, call, control)?
+        {
+            return Ok(());
         }
         // A closed host opens again: the open starts the progress over.
         let served = root.borrow().open && root.borrow().sourceless_filter_served;
@@ -347,6 +352,7 @@ impl Session {
                 part.is_none()
             }
             Some(TestCall::Other(PageMethod::GetFilter)) if end.walk => part.is_none(),
+            Some(TestCall::Other(PageMethod::SetFilter)) if end.set_filter => part.is_none(),
             Some(TestCall::Page(PageMethod::Caption)) => end.caption && part.is_none(),
             Some(TestCall::Page(PageMethod::Visible)) => end.part_visible && part.is_some(),
             Some(TestCall::Read) => self.read_let_through(st, end.reads, control) || (end.part_reads && part.is_some()),
@@ -609,6 +615,14 @@ impl Session {
         });
         let no = matches!(result, Ok(Value::Boolean(false)));
         let pending = root.borrow_mut().probe_call.take();
+        if let Some((on_part, call)) = pending
+            && let Some(insert) = root.borrow_mut().blank_insert.as_mut()
+        {
+            insert.note_call(on_part, call);
+            if result.is_err() {
+                insert.note_error();
+            }
+        }
         let progress = pending.map(|(on_part, call)| {
             let next = root.borrow().probe_calls.after(on_part, call, no);
             match next {
@@ -951,10 +965,15 @@ impl Session {
 
     /// Whether page `st` declares property `name` once, as `true`.
     pub(super) fn page_property_true(&self, st: &St, name: &str) -> bool {
+        self.page_property_is(st, name, "true")
+    }
+
+    /// Whether page `st` declares property `name` once, as `value`.
+    pub(super) fn page_property_is(&self, st: &St, name: &str, value: &str) -> bool {
         let engine = self.engine();
         let props = &engine.program.objects[st.borrow().object as usize].properties;
         let mut found = props.iter().filter(|(k, _)| k.eq_ignore_ascii_case(name));
-        matches!((found.next(), found.next()), (Some((_, v)), None) if v.trim().eq_ignore_ascii_case("true"))
+        matches!((found.next(), found.next()), (Some((_, v)), None) if v.trim().eq_ignore_ascii_case(value))
     }
 
     /// Whether a write to field `field` of table object `table` and the insert or modify of its row run no code: the table has

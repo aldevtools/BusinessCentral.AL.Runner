@@ -8,6 +8,18 @@ use crate::pages::state::ValidateStart;
 use std::ops::ControlFlow;
 
 impl Session {
+    /// Reads the row Rec stands on: its key, its fields as stored and as the page shows them after OnAfterGetRecord.
+    pub(super) fn read_row_held(&mut self, st: &St, rec: &Rec) -> Result<WindowRow, Signal> {
+        let key = self.row_key(rec)?;
+        let stored = rec.borrow().fields.to_vec();
+        self.populate_current(st)?;
+        Ok(WindowRow {
+            key,
+            stored,
+            shown: rec.borrow().fields.to_vec(),
+        })
+    }
+
     /// [`Self::read_list_again_from_row`]; `read_first` false leaves out the read of the row before the others (a refresh after a
     /// control's OnValidate, `refresh_after_validate_filter`).
     pub(super) fn read_list_again_from_row_as(
@@ -118,6 +130,8 @@ impl Session {
                 if let LeftSettle::Cell { first } = settle {
                     left_row_window_first = Some(first);
                 }
+            } else {
+                left_row_window_first = self.kept_row_window(st, validate_start, without_curr, rec)?;
             }
         }
         Ok(ControlFlow::Continue(left_row_window_first))

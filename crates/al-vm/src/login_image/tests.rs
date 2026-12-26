@@ -9,6 +9,7 @@
 use super::*;
 use crate::{Engine, Instance, Session};
 use al_builtins::library_kind::LibraryKind;
+use al_builtins::record_fields::ValueMark;
 use al_builtins::value::{LibraryValue, Value};
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -449,20 +450,6 @@ fn a_temporary_table_keeps_its_rows_and_a_record_its_view() {
     assert_eq!(format!("{:?}", ours.position), format!("{:?}", theirs.position));
     assert_eq!(ours.key, theirs.key);
     assert_eq!(ours.ascending, theirs.ascending);
-}
-
-/// The note on a filter a writer without a reading cell put there (`records/filter_writer.rs`) comes back with the filter.
-#[test]
-fn a_record_keeps_the_note_on_its_filters_writer() {
-    let mut f = fx();
-    f.run("FillTemps");
-    f.run("FilterTemps");
-    record_of(f.get("T1")).borrow_mut().filters.note_unread_writer(|_| true);
-    let mut twin = round_trip(&mut f.session);
-    let theirs = record_of(get(&mut twin, f.keeper, "T1"));
-    let theirs = theirs.borrow();
-    assert!(!theirs.filters.is_empty());
-    assert!(theirs.filters.iter().all(|x| theirs.filters.has_unread_writer(x)));
 }
 
 /// The SystemId of the row a buffer holds comes back with it, and the state lines tell two buffers apart that differ in it
@@ -1971,10 +1958,10 @@ fn a_query_filter_keeps_the_call_that_set_it() {
 fn a_held_record_with_a_value_that_rests_on_an_assumption_refuses_the_image() {
     let mut f = fx();
     f.run("FillTemps");
-    record_of(f.get("T1"))
-        .borrow_mut()
-        .fields
-        .set_value_mark(Some((0, al_builtins::assumptions::Assumption::CdsTableObjectSubtype)));
+    record_of(f.get("T1")).borrow_mut().fields.set_value_mark(ValueMark::on(
+        [0],
+        al_builtins::assumptions::Assumption::CdsTableObjectSubtype,
+    ));
     match refused(&mut f) {
         NotImaged::Value { what, .. } => assert_eq!(what, "Record holding a value that rests on an assumption"),
         other => panic!("{other:?}"),
