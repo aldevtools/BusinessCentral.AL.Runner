@@ -35,6 +35,13 @@ pub(crate) fn is_partner(lowered: &Lowered, app: u32) -> bool {
     !is_microsoft(lowered, app)
 }
 
+/// Whether codeunit `object` belongs to an app under test or to a partner dependency app: the subscribers of the company open
+/// whose order and errors the corpus measures (corpus-pr2655:"LT COS Tests"). A subscriber of a Microsoft dependency app keeps
+/// main's answer.
+pub(crate) fn of_tested_or_partner_app(lowered: &Lowered, object: usize) -> bool {
+    !lowered.dependency[object] || is_partner(lowered, lowered.program.objects[object].app)
+}
+
 /// Splits `group` into (Microsoft's side, partner side). An app is on the partner side when its publisher is known and not
 /// Microsoft and no Microsoft app of `group` depends on it (a dependency of a Microsoft app installs before it).
 pub(crate) fn split_microsoft(

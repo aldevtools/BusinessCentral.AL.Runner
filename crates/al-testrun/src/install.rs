@@ -1319,7 +1319,7 @@ pub(crate) fn company_open_subscribers(
 }
 
 /// One step of the sequence a company opens with ([`open_order`]).
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq)]
 pub(crate) enum Opens {
     /// A Company Triggers subscriber (object, routine).
     Subscriber(usize, usize),
@@ -1336,8 +1336,8 @@ pub(crate) enum Opens {
 /// install session and in the test session (corpus:"LT IS9 Install Session Tests"/InstallSession_LogSequence_EventsAndInstallCode,
 /// corpus:"LT IS9 Install Session Tests"/TestSession_Control_CallsAndUserLogin).
 ///
-/// `by_apps` (the test session's company): the subscribers of apps under test that depend on one another in a chain run
-/// app by app in dependency order ([`crate::open_order_apps`]). The install session keeps the order by codeunit id for every
+/// `by_apps` (the test session's company and a started session's, [`crate::started_open`]): an app's subscribers run after those
+/// of the apps it depends on ([`crate::open_order_apps`]). The install session keeps the order by codeunit id for every
 /// app (assumption `install-company-triggers-all-apps`).
 pub(crate) fn open_order(
     lowered: &Lowered,
@@ -1365,7 +1365,7 @@ pub(crate) fn open_order(
         }
         slots.sort_by_key(|&(id, _)| id);
         if by_apps {
-            crate::open_order_apps::by_dependencies(lowered, events, &mut slots);
+            slots = crate::open_order_apps::by_dependencies(lowered, events, slots);
         }
         out.extend(slots.into_iter().map(|(_, slot)| slot));
     }
@@ -1868,8 +1868,13 @@ fn open_test_session_company(
         // code it did not run (a routine refused at lowering, a run by an id known only at run time, behind a branch that
         // is not taken) wrote nothing (al-runner issue 5641). Code it ran that is not supported raises `Unsupported`.
         let since = session.store_mut().change_counter();
-        call_before_first_test(lowered, session, &who, |s| s.call_parameterless_subscriber(o, r))
-            .map_err(|not| not.after_microsofts_login(lowered, fallback))?;
+        // The measured error is one of a user app's subscriber: an error of Microsoft's login code stops the codeunit, as on main.
+        let isolated = of_completed && crate::install_orders::of_tested_or_partner_app(lowered, o);
+        call_before_first_test(lowered, session, &who, |s| match isolated {
+            true => s.call_completed_subscriber(o, r),
+            false => s.call_parameterless_subscriber(o, r),
+        })
+        .map_err(|not| not.after_microsofts_login(lowered, fallback))?;
         let store = session.store_mut();
         // A change to a computed (platform) table is not a stored row the watch can follow.
         if store.virtual_write_pending() {

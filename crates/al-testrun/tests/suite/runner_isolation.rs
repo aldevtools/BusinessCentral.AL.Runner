@@ -617,13 +617,13 @@ fn start_session_fails_under_a_function_runner_and_runs_the_session_under_a_disa
 }
 
 // What no probe measures is refused: a start while the test holds an uncommitted write (whether the new session waits for
-// it, and what it sees), an error in the new session, what a new session reads of the session state (here WorkDate), and
-// a session started from a started session.
+// it, and what it sees), an error in the new session, and a session started from a started session. The WorkDate a new
+// session reads is its starter's (corpus-pr2924:"LT SHV Tests", StartedSession_VAR_RUN).
 // A new session has its own SingleInstance codeunits and no manual subscriptions of the test (both are per session).
 const START_SESSION_HELPERS: &str = r#"
 codeunit 50740 "Session Writer" { trigger OnRun() var R: Record "Row"; begin R.K := 'SESSION'; if R.Insert() then; end; }
 codeunit 50750 "Failing Writer" { trigger OnRun() begin Error('session fails'); end; }
-codeunit 50751 "WorkDate Reader" { trigger OnRun() var D: Date; begin D := WorkDate(); end; }
+codeunit 50751 "WorkDate Reader" { trigger OnRun() begin if WorkDate() <> DMY2Date(15, 1, 2020) then Error('other WorkDate'); end; }
 codeunit 50752 "Single" { SingleInstance = true; var N: Integer; procedure Bump(): Integer begin N += 1; exit(N); end; }
 codeunit 50753 "Single Writer"
 {
@@ -648,12 +648,13 @@ fn start_session_under_a_disabled_runner_refuses_what_no_probe_measures() {
     assert!(not_run(&o, "uncommitted"), "{o:?}");
     let o = start_unpinned("var Id: Integer; begin Session.StartSession(Id, Codeunit::\"Failing Writer\"); end;");
     assert!(not_run(&o, "an error in the new session"), "{o:?}");
-    let o = start_unpinned("var Id: Integer; begin Session.StartSession(Id, Codeunit::\"WorkDate Reader\"); end;");
-    assert!(not_run(&o, "WorkDate"), "{o:?}");
-    // A session started from a started session: no probe measures its id or what it sees (al-runner issue 9504). The
-    // started session is not a test run, so StartSession refuses there (al-builtins native/session_fns.rs).
+    let o = start_unpinned(
+        "var Id: Integer; begin WorkDate(DMY2Date(15, 1, 2020)); Session.StartSession(Id, Codeunit::\"WorkDate Reader\"); end;",
+    );
+    assert_eq!(o, Outcome::Pass);
+    // A session started from a started session's OnRun stays refused (al-runner issue 9504; al-vm bgsession.rs).
     let o = start_unpinned("var Id: Integer; begin Session.StartSession(Id, Codeunit::\"Nested Starter\"); end;");
-    assert!(not_run(&o, "a second session is not modelled"), "{o:?}");
+    assert!(not_run(&o, "started from a background session or task"), "{o:?}");
     // A new session has SingleInstance codeunits of its own: they are per session.
     let o = start_unpinned(
         "var S: Codeunit \"Single\"; Id: Integer; begin S.Bump(); S.Bump(); Session.StartSession(Id, Codeunit::\"Single Writer\"); \

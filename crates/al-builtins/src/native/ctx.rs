@@ -645,6 +645,11 @@ pub trait Ctx: FormatCtx {
     fn hub_disabled(&self) -> bool {
         false
     }
+    /// Whether `StartSession` starts a session here: in a test codeunit under Disabled isolation, and in a session such a test
+    /// started (al-vm `bgsession.rs`).
+    fn starts_sessions(&self) -> bool {
+        self.in_test_run() && self.hub_disabled()
+    }
     /// `StartSession(var SessionId, CodeunitId [, Company [, var Record]])` under Disabled test isolation: runs the
     /// codeunit's OnRun in a new session to its end and commits what it wrote; the new session's id.
     fn start_background_session(
@@ -656,6 +661,11 @@ pub trait Ctx: FormatCtx {
         Err(Signal::Unsupported(
             "StartSession: a second session is not modelled in this context".into(),
         ))
+    }
+    /// The session the last [`Ctx::start_background_session`] or its Timeout form started did not open its company (an
+    /// OnCompanyOpen subscriber raised an error): `StartSession` returns false.
+    fn started_session_did_not_open(&self) -> bool {
+        false
     }
     /// `StartSession` with a Timeout of `timeout_ms` milliseconds under Disabled test isolation: as
     /// [`Ctx::start_background_session`] for a session that ends before the Timeout.

@@ -780,6 +780,9 @@ impl al_builtins::native::Ctx for Session {
     fn hub_disabled(&self) -> bool {
         self.hub_disabled
     }
+    fn starts_sessions(&self) -> bool {
+        self.background_session || self.in_test_codeunit && self.hub_disabled
+    }
     fn start_background_session(
         &mut self,
         codeunit: i32,
@@ -787,6 +790,9 @@ impl al_builtins::native::Ctx for Session {
         record: Option<Value>,
     ) -> Result<i32, Signal> {
         Session::start_background_session(self, codeunit, company, record, None)
+    }
+    fn started_session_did_not_open(&self) -> bool {
+        self.started_open.failed
     }
     fn start_background_session_timeout(
         &mut self,

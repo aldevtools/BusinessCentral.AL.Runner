@@ -10,8 +10,9 @@
 //! while the starting session holds an uncommitted write or a lock (whether the new session waits, and what it sees), a
 //! start into another company, a record with filters of another filter group or another key or order, a session that
 //! waits with Sleep or still runs at its Timeout, an error in the new session other than the one `Session::failed_session_served`
-//! lists, a session started from it, and its reads of session state a new session sets up for itself (WorkDate, GlobalLanguage,
-//! GuiAllowed, CurrentClientType). Its UI calls are refused as UI outside a test method.
+//! lists, and a session started from it (except once from a company-open subscriber). Its UI calls are refused as UI outside a
+//! test method. What it reads of WorkDate, GlobalLanguage, GuiAllowed, CurrentClientType and ApplicationArea:
+//! assumption `started-session-host-values`.
 //!
 //! A session that fails with an `Error` keeps what it committed and loses its writes since its last Commit
 //! (`Session::failed_session_served`).
@@ -85,8 +86,8 @@ impl BgWrite {
     }
 }
 
-/// What the starting session keeps aside while the new one runs.
-struct Parked {
+/// What the starting session keeps aside while the new one runs ([`Session::park_session`]).
+pub(crate) struct Parked {
     singletons: std::collections::HashMap<usize, Rc<RefCell<Instance>>>,
     si_track: Option<Box<crate::single_track::Track>>,
     bindings: Vec<dispatch::Binding>,
@@ -105,6 +106,11 @@ struct Parked {
     request_handler: Option<crate::reports::request_handler::RequestHandler>,
     /// The starting session opens the company; the new session does not (`Session::opening_company`).
     opening_company: bool,
+    /// The new session starts with the starter's WorkDate and GlobalLanguage and with no application area
+    /// ([`Session::started_host_value`]).
+    work_date: Option<i32>,
+    language: crate::session_language::ParkedLanguage,
+    application_areas: String,
 }
 
 /// What decides the end of a failed session `StartSession` started: whether it called something no cell measured, and the
@@ -149,14 +155,24 @@ impl Session {
                 "StartSession under Disabled test isolation: {why} (not pinned)"
             )))
         };
-        if self.background_session || self.pages.bg_worker.is_some() {
+        let value_used = self.ret_used;
+        // A company-open subscriber of a started session starts one: LT COS Tests, cells NONE.SESSION (`started_open.rs`).
+        let from_open = self.background_session && self.opening_company;
+        if (self.background_session && !(from_open && !self.started_open.from_open)) || self.pages.bg_worker.is_some() {
             return refuse("a session started from a background session or task");
         }
         if company.as_deref().is_some_and(|c| c != &*self.cx.company) {
             return refuse("a session in another company");
         }
+        const HELD: &str = "a start while the starting session holds an uncommitted write or a lock";
+        let mut held = None;
         if self.in_write_transaction()? || !self.tx.open.locked_tables.is_empty() {
-            return refuse("a start while the starting session holds an uncommitted write or a lock");
+            if from_open && value_used && record.is_none() && timeout_ms.is_none() {
+                held = self.hold_open_tx();
+            }
+            if held.is_none() {
+                return refuse(HELD);
+            }
         }
         let mut plain_record = false;
         let no_record = record.is_none();
@@ -208,46 +224,32 @@ impl Session {
             }
         };
         let id = self.next_background_session_id();
+        let starter_step_open = self.sequence_step_open();
+        let parked = self.park_session(Some(id));
+        let starter_in_background = std::mem::replace(&mut self.background_session, true);
+        let starter_from_open = std::mem::replace(&mut self.started_open.from_open, from_open);
+        // A session's run is no run of the test: no cell of `runner_rollback::statements_kept` starts a session.
+        self.runner_log_other_step(crate::storage_checkpoint::NotKept::SessionStart);
+        let opened = self.run_started_open(value_used, parked.opening_company);
+        self.started_open.failed = opened == crate::started_open::Opened::Failed;
+        // What decides the end of the codeunit starts after the open: a subscriber's write or Sleep is not the codeunit's.
         self.background_measured_at = self.store.mutations();
         let media_before: std::collections::HashSet<_> = self.media.objects.borrow().keys().copied().collect();
         self.background_notes = BgNotes {
             media_committed: media_before.clone(),
             sets_committed: self.media.sets.borrow().clone(),
-            starter_step_open: self.sequence_step_open(),
+            starter_step_open,
             ..Default::default()
         };
-        let tx = TxState {
-            committed_row_version: self.tx.committed_row_version,
-            ..TxState::fresh()
-        };
-        let parked = Parked {
-            singletons: std::mem::take(&mut self.singletons),
-            si_track: self.si_track.take(),
-            bindings: std::mem::take(&mut self.events.bindings),
-            page_held: std::mem::take(&mut self.events.page_held),
-            global_group1: std::mem::take(&mut self.global_group1.filters),
-            last_error: std::mem::take(&mut self.last_error),
-            session_id_override: self.session_id_override.replace(id),
-            ui_scope: self.ui_state.scope.take(),
-            tx: std::mem::replace(&mut self.tx, tx),
-            tx_model: std::mem::take(&mut self.tx_model),
-            in_test_codeunit: std::mem::replace(&mut self.in_test_codeunit, false),
-            test_object: self.test_object.park(),
-            hub_disabled: std::mem::replace(&mut self.hub_disabled, false),
-            isolation_from_hub: std::mem::replace(&mut self.isolation_from_hub, false),
-            error_scopes: std::mem::take(&mut self.error_scopes),
-            request_handler: self.report.request_handler.take(),
-            opening_company: std::mem::replace(&mut self.opening_company, false),
-        };
-        self.background_session = true;
         let mut args = vec![Value::Integer(codeunit)];
         args.extend(record);
         // The guarded form: the run is a transaction of its own and commits when it succeeds.
         let started_at = self.waited_ms;
         let slept_before = self.slept_in_test;
-        // A session's run is no run of the test: no cell of `runner_rollback::statements_kept` starts a session.
-        self.runner_log_other_step(crate::storage_checkpoint::NotKept::SessionStart);
-        let ran = self.codeunit_run(ids::CODEUNIT_RUN_3, None, &args, true);
+        let ran = match self.started_open.failed {
+            true => Ok(Value::Boolean(false)),
+            false => self.codeunit_run(ids::CODEUNIT_RUN_3, None, &args, true),
+        };
         // The session's time is what it waited (Sleep) and the clock steps of its reads: its code takes no time.
         let reached_timeout = timeout_ms.is_some_and(|t| self.waited_ms - started_at >= t);
         let failed = !matches!(ran, Ok(Value::Boolean(true)));
@@ -262,7 +264,13 @@ impl Session {
         // A write that no site of `bg_write_done` took in is one no cell measured (an allow list: the kinds of write the matrix
         // BgSessionMatrix.al runs are the ones that note themselves; every other write of the store is unmeasured).
         self.bg_write_check();
-        self.background_session = false;
+        let held_measured = held.is_none_or(|h| {
+            self.put_back_open_tx(h)
+                && opened == crate::started_open::Opened::Ran
+                && matches!(ran, Ok(Value::Boolean(true)))
+        });
+        self.background_session = starter_in_background;
+        self.started_open.from_open = starter_from_open;
         let committed_row_version = self.tx.committed_row_version;
         self.singletons = parked.singletons;
         self.si_track = parked.si_track;
@@ -288,6 +296,18 @@ impl Session {
         self.error_scopes = parked.error_scopes;
         self.report.request_handler = parked.request_handler;
         self.opening_company = parked.opening_company;
+        self.work_date = parked.work_date;
+        self.language_leave_worker(
+            parked.language,
+            al_builtins::assumptions::Assumption::StartedSessionHostValues,
+        );
+        self.application_areas = parked.application_areas;
+        if !held_measured && !matches!(ran, Err(Signal::Unsupported(_))) {
+            return refuse(HELD);
+        }
+        if self.started_open.failed {
+            return Ok(id);
+        }
         // BC stops a session at its Timeout while the starting session runs on, and `IsSessionActive` answers true until
         // then (Y30StartSessionIsolDisabled.al Y30_StartSession_Timeout): a session that runs alongside the starting one
         // is not modelled. A session that ends before its Timeout is not stopped (not measured: the probe's session
@@ -319,6 +339,37 @@ impl Session {
             Ok(_) => refuse("an error in the new session"),
             Err(e) if e.raised().is_some() => refuse("an error in the new session"),
             Err(other) => Err(other),
+        }
+    }
+
+    /// Sets aside what the running session holds of its own and leaves what a new session `id` starts with. The company open of a
+    /// started session is undone by the same list (`started_open.rs`).
+    pub(crate) fn park_session(&mut self, id: Option<i32>) -> Parked {
+        let tx = TxState {
+            committed_row_version: self.tx.committed_row_version,
+            ..TxState::fresh()
+        };
+        Parked {
+            singletons: std::mem::take(&mut self.singletons),
+            si_track: self.si_track.take(),
+            bindings: std::mem::take(&mut self.events.bindings),
+            page_held: std::mem::take(&mut self.events.page_held),
+            global_group1: std::mem::take(&mut self.global_group1.filters),
+            last_error: std::mem::take(&mut self.last_error),
+            session_id_override: std::mem::replace(&mut self.session_id_override, id),
+            ui_scope: self.ui_state.scope.take(),
+            tx: std::mem::replace(&mut self.tx, tx),
+            tx_model: std::mem::take(&mut self.tx_model),
+            in_test_codeunit: std::mem::replace(&mut self.in_test_codeunit, false),
+            test_object: self.test_object.park(),
+            hub_disabled: std::mem::replace(&mut self.hub_disabled, false),
+            isolation_from_hub: std::mem::replace(&mut self.isolation_from_hub, false),
+            error_scopes: std::mem::take(&mut self.error_scopes),
+            request_handler: self.report.request_handler.take(),
+            opening_company: std::mem::replace(&mut self.opening_company, false),
+            work_date: self.work_date,
+            language: self.language_enter_worker(),
+            application_areas: std::mem::take(&mut self.application_areas),
         }
     }
 
@@ -554,14 +605,29 @@ impl Session {
         self.session_id().saturating_add(count)
     }
 
-    /// A read of session state a new session sets up for itself, in a session `StartSession` started: refused, as no
-    /// probe measures what it holds there.
-    pub(crate) fn refuse_in_background_session(&self, what: &str) -> Result<(), Signal> {
-        if self.background_session {
-            return Err(Signal::unsupported(format!(
-                "{what} in a session StartSession started (what a new session holds is not pinned)"
-            )));
+    /// The answer of a session `StartSession` started for a value it has of its own, `None` for any other. It has no client.
+    /// WorkDate and GlobalLanguage are its starter's, and what it sets ends with it ([`Session::park_session`]); corpus-pr2924:"LT SHV Tests"
+    /// (assumption `started-session-host-values`), measured with a starter that has a client.
+    pub(crate) fn started_host_value(&self, id: al_ir::BuiltinId) -> Option<Result<Value, Signal>> {
+        if !self.background_session {
+            return None;
         }
-        Ok(())
+        let (what, own) = match id {
+            ids::SYSTEM_GUIALLOWED_1 => ("GuiAllowed", Some(Value::Boolean(false))),
+            ids::SESSION_CURRENTCLIENTTYPE_1 => (
+                "CurrentClientType",
+                Some(crate::hostvalues::client_type_named("Background")),
+            ),
+            ids::SYSTEM_WORKDATE_1 => ("WorkDate", None),
+            ids::SYSTEM_GLOBALLANGUAGE_1 => ("GlobalLanguage", None),
+            _ => return None,
+        };
+        if self.ui_state.clientless {
+            return Some(Err(Signal::unsupported(format!(
+                "{what} in a session StartSession started from a session without a client (not pinned)"
+            ))));
+        }
+        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::StartedSessionHostValues);
+        own.map(Ok)
     }
 }

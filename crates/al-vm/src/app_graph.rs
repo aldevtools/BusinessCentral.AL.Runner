@@ -150,6 +150,21 @@ impl<'g> View<'g> {
             .unwrap_or(false)
     }
 
+    /// `items` in the order that puts every item after the items of the apps its own app (`app`, `None` for none) depends
+    /// on: the first of the items left that depends on none of the others left comes next, so the items keep their order where
+    /// no dependency decides.
+    pub fn dependencies_first<T: Copy>(&self, items: &[T], app: impl Fn(T) -> Option<usize>) -> Vec<T> {
+        let mut ordered = Vec::with_capacity(items.len());
+        let mut left = items.to_vec();
+        while !left.is_empty() {
+            let waits =
+                |&a: &T| app(a).is_some_and(|a| left.iter().any(|&b| app(b).is_some_and(|b| self.depends(a, b))));
+            let next = left.iter().position(|a| !waits(a)).unwrap_or(0);
+            ordered.push(left.remove(next));
+        }
+        ordered
+    }
+
     /// Whether app `a` names app `b` as a dependency of its own.
     pub fn depends_directly(&self, a: usize, b: usize) -> bool {
         self.graph.direct.get(a).is_some_and(|d| d.contains(&b))

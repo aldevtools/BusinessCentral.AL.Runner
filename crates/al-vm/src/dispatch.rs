@@ -458,7 +458,6 @@ impl Session {
                 .or_insert(0) += 1;
             let isolate = isolated && !self.store.has_uncommitted();
             let before = isolate.then(|| self.isolated_subscriber_save());
-            let phase = self.tx.phase;
             // A `var` argument that is a global of the publisher is the same variable as the subscriber's parameter.
             self.events.next_aliases = map
                 .iter()
@@ -554,9 +553,7 @@ impl Session {
                 Err(Signal::Error(e)) if isolate => {
                     // The subscriber's own transaction is gone with its writes since its last Commit (`isolated_commit.rs` owns what
                     // is put back, a nested one's too).
-                    let restored =
-                        self.isolated_subscriber_restore(isolated_frame.expect("frame pushed when isolating"));
-                    self.undo_isolated_subscriber(restored, phase);
+                    self.isolated_subscriber_failed(isolated_frame.expect("frame pushed when isolating"));
                     if keeps_after_error {
                         self.take_back_after_error(var_params, (&captions, &origins), args);
                     }
@@ -1121,15 +1118,7 @@ fn app_order(
 ) -> Vec<usize> {
     let depends = |a: usize, b: usize| graph.depends(a, b);
     // Dependency order; apps that do not depend on each other keep the order of their lowest subscriber id.
-    let mut order: Vec<usize> = Vec::with_capacity(apps.len());
-    let mut left: Vec<usize> = apps.to_vec();
-    while !left.is_empty() {
-        let at = left
-            .iter()
-            .position(|&a| !left.iter().any(|&b| b != a && depends(a, b)))
-            .unwrap_or(0);
-        order.push(left.remove(at));
-    }
+    let order = graph.dependencies_first(apps, Some);
     let unrelated = order
         .iter()
         .enumerate()
