@@ -47,7 +47,6 @@ codeunit 78625 "DP Tests"
     end;
 
     [Test]
-    [HandlerFunctions('HView')]
     procedure Plain_List()
     var
         Card: TestPage "DP Card";
@@ -55,14 +54,13 @@ codeunit 78625 "DP Tests"
         Setup();
         Card.OpenView();
         Card.GoToKey('H1');
-        
         Log.Take();
-        Card.PlainPg.DrillDown();
-        Error(Log.Take());
+        asserterror Card.PlainPg.DrillDown();
+        if GetLastErrorText() <> 'The NavDrilldownAction method is not supported.' then
+            Error('got: ' + GetLastErrorText());
     end;
 
     [Test]
-    [HandlerFunctions('HLP')]
     procedure Plain_LPlus()
     var
         Card: TestPage "DP Card";
@@ -70,14 +68,13 @@ codeunit 78625 "DP Tests"
         Setup();
         Card.OpenView();
         Card.GoToKey('H1');
-        
         Log.Take();
-        Card.PlainLP.DrillDown();
-        Error(Log.Take());
+        asserterror Card.PlainLP.DrillDown();
+        if GetLastErrorText() <> 'The NavDrilldownAction method is not supported.' then
+            Error('got: ' + GetLastErrorText());
     end;
 
     [Test]
-    [HandlerFunctions('HWS')]
     procedure Plain_WS()
     var
         Card: TestPage "DP Card";
@@ -85,14 +82,13 @@ codeunit 78625 "DP Tests"
         Setup();
         Card.OpenView();
         Card.GoToKey('H1');
-        
         Log.Take();
-        Card.PlainWS.DrillDown();
-        Error(Log.Take());
+        asserterror Card.PlainWS.DrillDown();
+        if GetLastErrorText() <> 'The NavDrilldownAction method is not supported.' then
+            Error('got: ' + GetLastErrorText());
     end;
 
     [Test]
-    [HandlerFunctions('HDflt')]
     procedure Plain_NoPage()
     var
         Card: TestPage "DP Card";
@@ -100,10 +96,10 @@ codeunit 78625 "DP Tests"
         Setup();
         Card.OpenView();
         Card.GoToKey('H1');
-        
         Log.Take();
-        asserterror Card.PlainNo.DrillDown(); Log.Add(GetLastErrorText());
-        Error(Log.Take());
+        asserterror Card.PlainNo.DrillDown();
+        if GetLastErrorText() <> 'The NavDrilldownAction method is not supported.' then
+            Error('got: ' + GetLastErrorText());
     end;
 
     [Test]
@@ -115,10 +111,9 @@ codeunit 78625 "DP Tests"
         Setup();
         Card.OpenView();
         Card.GoToKey('H1');
-        
         Log.Take();
         Card.CntCtl.DrillDown();
-        Error(Log.Take());
+        Log.Expect('open cur=0 cped=No look=No f=g0[Grp: G1, Kind: B]g2[Amt: >1];gcr=4 g0[Grp: G1, Kind: B]g2[Amt: >1];E=NoNo;row=4;gcr=2 g0[Grp: G1, Kind: B]g2[Amt: >1];next=2;end=2;gcr=0 g0[Grp: G1, Kind: B]g2[Amt: >1];new=Yes ;');
     end;
 
     [Test]
@@ -130,10 +125,9 @@ codeunit 78625 "DP Tests"
         Setup();
         Card.OpenView();
         Card.GoToKey('H1');
-        
         Log.Take();
         Card.CntNo.DrillDown();
-        Error(Log.Take());
+        Log.Expect('open cur=0 cped=No look=No f=g0[Grp: G1, Kind: B];gcr=2 g0[Grp: G1, Kind: B];E=NoNo;row=2;gcr=4 g0[Grp: G1, Kind: B];next=4;end=4;gcr=0 g0[Grp: G1, Kind: B];new=Yes ;');
     end;
 
     [Test]
@@ -145,10 +139,9 @@ codeunit 78625 "DP Tests"
         Setup();
         Card.OpenView();
         Card.GoToKey('H1');
-        
         Log.Take();
         Card.CntLP.DrillDown();
-        Error(Log.Take());
+        Log.Expect('open cur=0 cped=No look=No f=g0[Grp: G1, Kind: B];gcr=2 g0[Grp: G1, Kind: B];E=NoNo;row=2;gcr=4 g0[Grp: G1, Kind: B];next=4;end=4;gcr=0 g0[Grp: G1, Kind: B];new=Yes ;');
     end;
 
     [Test]
@@ -160,10 +153,9 @@ codeunit 78625 "DP Tests"
         Setup();
         Card.OpenView();
         Card.GoToKey('H1');
-        
         Log.Take();
         Card.CntWS.DrillDown();
-        Error(Log.Take());
+        Log.Expect('open cur=0 cped=Yes look=No f=g0[Grp: G1, Kind: B];gcr=2 g0[Grp: G1, Kind: B];E=YesYes;row=2;gcr=4 g0[Grp: G1, Kind: B];next=4;gcr=0 g0[Grp: G1, Kind: B];next=0;end=0;gcr=0 g0[Grp: G1, Kind: B];new=Yes ;');
     end;
 
     [Test]
@@ -175,10 +167,9 @@ codeunit 78625 "DP Tests"
         Setup();
         Card.OpenView();
         Card.GoToKey('H1');
-        
         Log.Take();
         Card.CntC.DrillDown();
-        Error(Log.Take());
+        Log.Expect('open cur=0 cped=No look=No f=g0[Grp: G1, Kind: B];gcr=2 g0[Grp: G1, Kind: B];E=NoNo;row=2;gcr=4 g0[Grp: G1, Kind: B];next=4;end=4;gcr=0 g0[Grp: G1, Kind: B];new=Yes ;');
     end;
 
     [Test]
@@ -190,10 +181,9 @@ codeunit 78625 "DP Tests"
         Setup();
         Card.OpenView();
         Card.GoToKey('H1');
-        
         Log.Take();
         Card.CntSet.DrillDown();
-        Error(Log.Take());
+        Log.Expect('open cur=0 cped=No look=No f=g0[Grp: G1, Kind: B];gcr=2 g0[Grp: G1, Kind: B];E=NoNo;row=2;gcr=4 g0[Grp: G1, Kind: B];next=4;end=4;gcr=0 g0[Grp: G1, Kind: B];new=Yes ;');
     end;
 
     [Test]
@@ -205,10 +195,9 @@ codeunit 78625 "DP Tests"
         Setup();
         Card.OpenView();
         Card.GoToKey('H1');
-        
         Log.Take();
         Card.CntMove.DrillDown();
-        Error(Log.Take());
+        Log.Expect('open cur=0 cped=No look=No f=g0[Grp: G1, Kind: B];gcr=4 g0[Grp: G1, Kind: B];E=NoNo;row=4;end=4;gcr=0 g0[Grp: G1, Kind: B];new=Yes ;');
     end;
 
     [Test]
@@ -220,10 +209,9 @@ codeunit 78625 "DP Tests"
         Setup();
         Card.OpenView();
         Card.GoToKey('H2');
-        
         Log.Take();
         Card.CntCtl.DrillDown();
-        Error(Log.Take());
+        Log.Expect('open cur=0 cped=No look=No f=g0[Grp: NONE, Kind: B]g2[Amt: >1];E=NoNo;row=;end=;gcr=0 g0[Grp: NONE, Kind: B]g2[Amt: >1];new=Yes ;');
     end;
 
     [Test]
@@ -235,10 +223,9 @@ codeunit 78625 "DP Tests"
         Setup();
         Card.OpenView();
         Card.GoToKey('H2');
-        
         Log.Take();
         Card.CntNo.DrillDown();
-        Error(Log.Take());
+        Log.Expect('open cur=0 cped=No look=No f=g0[Grp: NONE, Kind: B];E=NoNo;row=;end=;gcr=0 g0[Grp: NONE, Kind: B];new=Yes ;');
     end;
 
     [Test]
@@ -250,10 +237,9 @@ codeunit 78625 "DP Tests"
         Setup();
         Card.OpenView();
         Card.GoToKey('H3');
-        
         Log.Take();
         Card.CntNo.DrillDown();
-        Error(Log.Take());
+        Log.Expect('open cur=0 cped=No look=No f=g0[Grp: ''G1|G2'', Kind: B];E=NoNo;row=;end=;gcr=0 g0[Grp: ''G1|G2'', Kind: B];new=Yes ;');
     end;
 
     [Test]
@@ -265,10 +251,9 @@ codeunit 78625 "DP Tests"
         Setup();
         Card.OpenView();
         Card.GoToKey('H4');
-        
         Log.Take();
         Card.CntNo.DrillDown();
-        Error(Log.Take());
+        Log.Expect('open cur=0 cped=No look=No f=g0[Grp: '''', Kind: B];E=NoNo;row=;end=;gcr=0 g0[Grp: '''', Kind: B];new=Yes ;');
     end;
 
     [Test]
@@ -280,10 +265,9 @@ codeunit 78625 "DP Tests"
         Setup();
         Card.OpenView();
         Card.GoToKey('H1');
-        
         Log.Take();
         Card.SumNo.DrillDown();
-        Error(Log.Take());
+        Log.Expect('open cur=0 cped=No look=No f=g0[Grp: G1, Kind: A|B];gcr=1 g0[Grp: G1, Kind: A|B];E=NoNo;row=1;gcr=2 g0[Grp: G1, Kind: A|B];next=2;gcr=4 g0[Grp: G1, Kind: A|B];next=4;end=4;gcr=0 g0[Grp: G1, Kind: A|B];new=Yes ;');
     end;
 
     [Test]
@@ -295,10 +279,9 @@ codeunit 78625 "DP Tests"
         Setup();
         Card.OpenView();
         Card.GoToKey('H1');
-        
         Log.Take();
         Card.SumCtl.DrillDown();
-        Error(Log.Take());
+        Log.Expect('open cur=0 cped=No look=No f=g0[Grp: G1, Kind: A|B]g2[Amt: >1];gcr=4 g0[Grp: G1, Kind: A|B]g2[Amt: >1];E=NoNo;row=4;gcr=2 g0[Grp: G1, Kind: A|B]g2[Amt: >1];next=2;gcr=1 g0[Grp: G1, Kind: A|B]g2[Amt: >1];next=1;end=1;gcr=0 g0[Grp: G1, Kind: A|B]g2[Amt: >1];new=Yes ;');
     end;
 
     [Test]
@@ -310,10 +293,9 @@ codeunit 78625 "DP Tests"
         Setup();
         Card.OpenView();
         Card.GoToKey('H1');
-        
         Log.Take();
         Card.ExNo.DrillDown();
-        Error(Log.Take());
+        Log.Expect('open cur=0 cped=No look=No f=g0[Grp: G1];gcr=1 g0[Grp: G1];E=NoNo;row=1;gcr=2 g0[Grp: G1];next=2;gcr=4 g0[Grp: G1];next=4;end=4;gcr=0 g0[Grp: G1];new=Yes ;');
     end;
 
     [Test]
@@ -325,10 +307,9 @@ codeunit 78625 "DP Tests"
         Setup();
         Card.OpenView();
         Card.GoToKey('H1');
-        
         Log.Take();
         Card.LkNo.DrillDown();
-        Error(Log.Take());
+        Log.Expect('open cur=0 cped=No look=No f=g0[Grp: G1];gcr=1 g0[Grp: G1];E=NoNo;row=1;gcr=2 g0[Grp: G1];next=2;gcr=4 g0[Grp: G1];next=4;end=4;gcr=0 g0[Grp: G1];new=Yes ;');
     end;
 
     [Test]
@@ -340,10 +321,9 @@ codeunit 78625 "DP Tests"
         Setup();
         Card.OpenView();
         Card.GoToKey('H1');
-        
         Log.Take();
         Card.MnNo.DrillDown();
-        Error(Log.Take());
+        Log.Expect('open cur=0 cped=No look=No f=g0[Grp: G1];gcr=1 g0[Grp: G1];E=NoNo;row=1;gcr=2 g0[Grp: G1];next=2;gcr=4 g0[Grp: G1];next=4;end=4;gcr=0 g0[Grp: G1];new=Yes ;');
     end;
 
     [Test]
@@ -359,7 +339,7 @@ codeunit 78625 "DP Tests"
         Card.GoToKey('H1');
         Log.Take();
         Card.MnNo.DrillDown();
-        Error(Log.Take());
+        Log.Expect('open cur=0 cped=No look=No f=g0[Grp: G1, Day: 01/02/25..01/03/25];gcr=2 g0[Grp: G1, Day: 01/02/25..01/03/25];E=NoNo;row=2;gcr=4 g0[Grp: G1, Day: 01/02/25..01/03/25];next=4;end=4;gcr=0 g0[Grp: G1, Day: 01/02/25..01/03/25];new=Yes ;');
     end;
 
     [Test]
@@ -371,10 +351,9 @@ codeunit 78625 "DP Tests"
         Setup();
         Card.OpenView();
         Card.GoToKey('H1');
-        
         Log.Take();
         Card.MxNo.DrillDown();
-        Error(Log.Take());
+        Log.Expect('open cur=0 cped=No look=No f=g0[Grp: G1];gcr=1 g0[Grp: G1];E=NoNo;row=1;gcr=2 g0[Grp: G1];next=2;gcr=4 g0[Grp: G1];next=4;end=4;gcr=0 g0[Grp: G1];new=Yes ;');
     end;
 
     [Test]
@@ -390,7 +369,7 @@ codeunit 78625 "DP Tests"
         Card.GoToKey('H1');
         Log.Take();
         Card.MxNo.DrillDown();
-        Error(Log.Take());
+        Log.Expect('open cur=0 cped=No look=No f=g0[Grp: G1, Day: ..01/02/25];gcr=1 g0[Grp: G1, Day: ..01/02/25];E=NoNo;row=1;gcr=2 g0[Grp: G1, Day: ..01/02/25];next=2;end=2;gcr=0 g0[Grp: G1, Day: ..01/02/25];new=Yes ;');
     end;
 
     [Test]
@@ -402,10 +381,9 @@ codeunit 78625 "DP Tests"
         Setup();
         Card.OpenView();
         Card.GoToKey('H1');
-        
         Log.Take();
         Card.AvgNo.DrillDown();
-        Error(Log.Take());
+        Log.Expect('open cur=0 cped=No look=No f=g0[Grp: G1];gcr=1 g0[Grp: G1];E=NoNo;row=1;gcr=2 g0[Grp: G1];next=2;gcr=4 g0[Grp: G1];next=4;end=4;gcr=0 g0[Grp: G1];new=Yes ;');
     end;
 
     [Test]
@@ -417,10 +395,9 @@ codeunit 78625 "DP Tests"
         Setup();
         Card.OpenView();
         Card.GoToKey('H4');
-        
         Log.Take();
         Card.AvgNo.DrillDown();
-        Error(Log.Take());
+        Log.Expect('open cur=0 cped=No look=No f=;gcr=1 ;E=NoNo;row=1;gcr=2 ;next=2;gcr=3 ;next=3;gcr=4 ;next=4;end=4;gcr=0 ;new=Yes ;');
     end;
 
     [Test]
@@ -432,10 +409,9 @@ codeunit 78625 "DP Tests"
         Setup();
         Card.OpenView();
         Card.GoToKey('H1');
-        
         Log.Take();
         Card.CntFFNo.DrillDown();
-        Error(Log.Take());
+        Log.Expect('open cur=0 cped=No look=No f=;gcr=1 ;E=NoNo;row=1;gcr=2 ;next=2;gcr=3 ;next=3;gcr=4 ;next=4;end=4;gcr=0 ;new=Yes ;');
     end;
 
     [Test]
@@ -451,7 +427,7 @@ codeunit 78625 "DP Tests"
         Card.GoToKey('H1');
         Log.Take();
         Card.CntFFNo.DrillDown();
-        Error(Log.Take());
+        Log.Expect('open cur=0 cped=No look=No f=g0[Grp: G2];gcr=3 g0[Grp: G2];E=NoNo;row=3;end=3;gcr=0 g0[Grp: G2];new=Yes ;');
     end;
 
     [Test]
@@ -463,10 +439,9 @@ codeunit 78625 "DP Tests"
         Setup();
         Card.OpenView();
         Card.GoToKey('H1');
-        
         Log.Take();
         Card.AllNo.DrillDown();
-        Error(Log.Take());
+        Log.Expect('open cur=0 cped=No look=No f=;gcr=1 ;E=NoNo;row=1;gcr=2 ;next=2;gcr=3 ;next=3;gcr=4 ;next=4;end=4;gcr=0 ;new=Yes ;');
     end;
 
     [Test]
@@ -478,10 +453,9 @@ codeunit 78625 "DP Tests"
         Setup();
         Card.OpenView();
         Card.GoToKey('H1');
-        
         Log.Take();
         Card.AllCtl.DrillDown();
-        Error(Log.Take());
+        Log.Expect('open cur=0 cped=No look=No f=g2[Amt: >1];gcr=4 g2[Amt: >1];E=NoNo;row=4;gcr=3 g2[Amt: >1];next=3;gcr=2 g2[Amt: >1];next=2;gcr=1 g2[Amt: >1];next=1;end=1;gcr=0 g2[Amt: >1];new=Yes ;');
     end;
 
     [Test]
@@ -493,10 +467,9 @@ codeunit 78625 "DP Tests"
         Setup();
         Card.OpenView();
         Card.GoToKey('H1');
-        
         Log.Take();
         Card.ExtNo.DrillDown();
-        Error(Log.Take());
+        Log.Expect('open cur=0 cped=No look=No f=g0[Grp: G1, Amt: >7];gcr=1 g0[Grp: G1, Amt: >7];E=NoNo;row=1;gcr=2 g0[Grp: G1, Amt: >7];next=2;end=2;gcr=0 g0[Grp: G1, Amt: >7];new=Yes ;');
     end;
 
     [Test]
@@ -508,10 +481,9 @@ codeunit 78625 "DP Tests"
         Setup();
         Card.OpenView();
         Card.GoToKey('H1');
-        
         Log.Take();
         Card.Cues.CueCnt.DrillDown();
-        Error(Log.Take());
+        Log.Expect('open cur=0 cped=No look=No f=g0[Grp: G1, Kind: B];gcr=2 g0[Grp: G1, Kind: B];E=NoNo;row=2;gcr=4 g0[Grp: G1, Kind: B];next=4;end=4;gcr=0 g0[Grp: G1, Kind: B];new=Yes ;');
     end;
 
     [Test]
@@ -523,10 +495,9 @@ codeunit 78625 "DP Tests"
         Setup();
         Card.OpenView();
         Card.GoToKey('H1');
-        
         Log.Take();
         Card.Cues.CueCtl.DrillDown();
-        Error(Log.Take());
+        Log.Expect('open cur=0 cped=No look=No f=g0[Grp: G1, Kind: A|B]g2[Amt: >1];gcr=4 g0[Grp: G1, Kind: A|B]g2[Amt: >1];E=NoNo;row=4;gcr=2 g0[Grp: G1, Kind: A|B]g2[Amt: >1];next=2;gcr=1 g0[Grp: G1, Kind: A|B]g2[Amt: >1];next=1;end=1;gcr=0 g0[Grp: G1, Kind: A|B]g2[Amt: >1];new=Yes ;');
     end;
 
     [Test]
@@ -538,57 +509,11 @@ codeunit 78625 "DP Tests"
         Setup();
         Card.OpenView();
         Card.GoToKey('H1');
-        
         Log.Take();
         L.Trap();
         Card.Cues.CueCnt.DrillDown();
         Walk_Dflt(L);
-        Error(Log.Take());
-    end;
-
-    [Test]
-    [HandlerFunctions('MView')]
-    procedure Lookup_List()
-    var
-        Card: TestPage "DP Card";
-    begin
-        Setup();
-        Card.OpenView();
-        Card.GoToKey('H1');
-        
-        Log.Take();
-        Card.RelL.Lookup();
-        Error(Log.Take());
-    end;
-
-    [Test]
-    [HandlerFunctions('MLP')]
-    procedure Lookup_LPlus()
-    var
-        Card: TestPage "DP Card";
-    begin
-        Setup();
-        Card.OpenView();
-        Card.GoToKey('H1');
-        
-        Log.Take();
-        Card.RelLP.Lookup();
-        Error(Log.Take());
-    end;
-
-    [Test]
-    [HandlerFunctions('MWS')]
-    procedure Lookup_WS()
-    var
-        Card: TestPage "DP Card";
-    begin
-        Setup();
-        Card.OpenView();
-        Card.GoToKey('H1');
-        
-        Log.Take();
-        Card.RelWS.Lookup();
-        Error(Log.Take());
+        Log.Expect('open cur=0 cped=No look=No f=g0[Grp: G1, Kind: B];gcr=2 g0[Grp: G1, Kind: B];E=NoNo;row=2;gcr=4 g0[Grp: G1, Kind: B];next=4;end=4;gcr=0 g0[Grp: G1, Kind: B];new=Yes ;');
     end;
 
     [PageHandler]

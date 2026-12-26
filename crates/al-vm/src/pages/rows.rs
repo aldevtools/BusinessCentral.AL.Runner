@@ -2567,6 +2567,7 @@ impl Session {
                 // variable that was set up first hands its instance over
                 // (corpus:"POI Tests"/POI_SetterBeforeTrappedRun_RunsAfterOnInitAndSurvives POI_SetterBeforeTrappedRun_...).
                 self.adopt_instance(&st, &trap);
+                trap.borrow_mut().opens_for_view = st.borrow().opens_for_view;
                 st = trap;
                 trapped = true;
             } else if !self.pages.traps.is_empty() {
@@ -2649,12 +2650,12 @@ impl Session {
         }
         let kind = if modal { UiKind::ModalPage } else { UiKind::Page };
         self.begin_handled_run(&st, modal, trapped);
-        let handler = self.open_page(
-            &st,
-            PageMode::Edit,
-            record.clone(),
-            if trapped { None } else { Some(kind) },
-        )?;
+        let mode = if st.borrow().opens_for_view {
+            PageMode::View
+        } else {
+            PageMode::Edit
+        };
+        let handler = self.open_page(&st, mode, record.clone(), if trapped { None } else { Some(kind) })?;
         let Some(handler) = handler else {
             return Ok(Value::Null);
         };

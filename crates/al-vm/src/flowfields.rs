@@ -1041,7 +1041,7 @@ impl Session {
     }
 
     /// The source-table filters of a formula's where-conditions for `rec`.
-    fn calc_filters(
+    pub(crate) fn calc_filters(
         &mut self,
         rec: &Rec,
         calc: &ir::CalcFormula,

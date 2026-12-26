@@ -16,6 +16,15 @@ codeunit 78620 "DP Log"
         Txt.Clear();
     end;
 
+    procedure Expect(Wanted: Text)
+    var
+        Got: Text;
+    begin
+        Got := Take();
+        if Got <> Wanted then
+            Error('got: ' + Got);
+    end;
+
     procedure Filters(var Tgt: Record "DP Tgt") Result: Text
     var
         Group: Integer;
