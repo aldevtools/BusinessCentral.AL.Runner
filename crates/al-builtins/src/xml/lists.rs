@@ -44,50 +44,46 @@ fn list_origin(r: &Option<&mut Value>) -> ListOrigin {
     }
 }
 
-/// The lists whose `Get` out of range the corpus pins: the call, the kind of node it was called on, the count and the indexes.
-const PINNED_GET: &[(ListCall, &str, i32, &[i32])] = &[
-    // xml/DeXmlSelectLeads.al:241 Get_WithoutBoolean_Indexes: `Root.GetChildElements('b')` of three.
-    (ListCall::ChildElementsNamed, "XmlElement", 3, &[-1, 0, 4]),
-    // xml/DeXmlSelectLeads.al:279 Get_WithoutBoolean_EmptyList: `Root.GetChildNodes()` of an empty element.
-    (ListCall::ChildNodes, "XmlElement", 0, &[1]),
-];
-
-/// The lists corpus PR 1856 measured (assumed `xml-list-get-out-of-range`): the call, the kind of node it was called on (an
-/// `XmlNode` that holds an element is an element) and the counts. Each was called with the indexes of [`is_measured_get_index`].
+/// The lists whose `Get` out of range the corpus pins: the call, the kind of node it was called on (an `XmlNode` that holds
+/// an element is an element) and the counts. Each was called with every index of [`is_measured_get_index`], as a statement
+/// and with the result used.
 const MEASURED_GET: &[(ListCall, &str, &[i32])] = &[
-    // XmlListGetBounds.al:214; XmlListGetReceivers.al:149, :171, :189.
+    // corpus:"LT Xml List Get Bounds"/NodeList_GetChildElements_Three (xml/XmlListGetBounds.al:207).
     (ListCall::ChildElementsNamed, "XmlElement", &[3]),
+    // corpus:"LT Xml List Get Receivers"/Element_GetChildElements_Unnamed_Empty,
+    // Element_GetChildElements_Unnamed_One and Element_GetChildElements_Unnamed_Three
+    // (xml/XmlListGetReceivers.al:171, :189, :149).
     (ListCall::ChildElements, "XmlElement", &[0, 1, 3]),
-    // XmlListGetBounds.al:184; XmlListGetReceivers.al:209, :231 (elements and text nodes).
+    // corpus:"LT Xml List Get Bounds"/NodeList_GetChildNodes_Empty (XmlListGetBounds.al:184);
+    // corpus:"LT Xml List Get Receivers"/Element_GetChildNodes_One and Element_GetChildNodes_Mixed_Three, elements and text
+    // nodes (XmlListGetReceivers.al:231, :209).
     (ListCall::ChildNodes, "XmlElement", &[0, 1, 3]),
-    // XmlListGetReceivers.al:251, :274, :295 (a comment and the root).
+    // corpus:"LT Xml List Get Receivers"/Document_GetChildNodes_Empty, Document_GetChildNodes_OneRoot
+    // and Document_GetChildNodes_Comment_And_Root (XmlListGetReceivers.al:274, :251, :295).
     (ListCall::ChildNodes, "XmlDocument", &[0, 1, 2]),
-    // XmlListGetBounds.al:133, :158; XmlListGetReceivers.al:320, :346, :370, :398.
+    // corpus:"LT Xml List Get Bounds"/NodeList_SelectNodes_NoMatch and NodeList_SelectNodes_OneNode
+    // (XmlListGetBounds.al:158, :133).
     (ListCall::SelectNodes, "XmlDocument", &[0, 1]),
+    // corpus:"LT Xml List Get Receivers"/Element_SelectNodes_NoMatch, Element_SelectNodes_OneMatch, Node_SelectNodes_NoMatch
+    // and Node_SelectNodes_OneMatch (XmlListGetReceivers.al:346, :320, :398, :370).
     (ListCall::SelectNodes, "XmlElement", &[0, 1]),
-    // XmlListGetReceivers.al:424, :457.
+    // corpus:"LT Xml List Get Receivers"/Document_SelectNodes_NamespaceManager (XmlListGetReceivers.al:424).
     (ListCall::SelectNodesNs, "XmlDocument", &[2]),
+    // corpus:"LT Xml List Get Receivers"/Element_GetDescendantElements_Three (XmlListGetReceivers.al:457).
     (ListCall::DescendantElements, "XmlElement", &[3]),
 ];
 
 /// `XmlNodeList.Get(Index, var Node)` out of range as a statement raises, with the code `IndexOutOfBounds`: index 0 the text
 /// `The parameter index must have a value greater than zero.`, any other index `Index out of bounds.`. The Boolean form returns
-/// false and leaves the variable (the caller). Pinned for [`PINNED_GET`], assumed for [`MEASURED_GET`]; every other list or
-/// index keeps its refusal.
+/// false and leaves the variable (the caller). Pinned for [`MEASURED_GET`]; every other list or index keeps its refusal.
 fn out_of_range(origin: ListOrigin, count: usize, i: i32) -> NResult {
     let count = i32::try_from(count).unwrap_or(i32::MAX);
-    let pinned = PINNED_GET
-        .iter()
-        .any(|(call, on, n, idx)| (*call, *on, *n) == (origin.call, origin.on, count) && idx.contains(&i));
     let measured = MEASURED_GET
         .iter()
         .any(|(call, on, counts)| (*call, *on) == (origin.call, origin.on) && counts.contains(&count))
         && is_measured_get_index(count, i);
-    if !pinned && !measured {
+    if !measured {
         return unsupported("XmlNodeList.Get out of range of a list the corpus does not measure, result unused");
-    }
-    if !pinned {
-        crate::assumptions::assume(crate::assumptions::Assumption::XmlListGetOutOfRange);
     }
     match i {
         0 => crate::native::raise(

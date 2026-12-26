@@ -285,16 +285,23 @@ pub(super) fn add_namespaced_attribute(owner: Handle, a: &mut [Value], by_set_at
     Ok(Value::Null)
 }
 
-/// The collection sizes corpus PR 1856 called `Get` on: the count is the element's attributes with its namespace declarations
-/// (`attrs_of`), whether the element was read or built. Parsed `<r a="1" b="2"/>` and `<r/>` (XmlListGetBounds.al:234, :261);
-/// built with SetAttribute, Add(XmlAttribute), SetAttribute(Name, Namespace, Value) and CreateNamespaceDeclaration (count 2,
-/// XmlListGetReceivers.al:479, :506, :533, :560); parsed with namespace declarations, counts 2, 1, 2 and 3 (:587, :609, :629, :651).
+/// The collection sizes the corpus calls `Get` out of range on: the count is the element's attributes with its namespace
+/// declarations (`attrs_of`), whether the element was read or built.
+/// - 0 and 2, parsed: corpus:"LT Xml List Get Bounds"/AttributeCollection_NoAttributes and AttributeCollection_TwoAttributes
+///   (xml/XmlListGetBounds.al:261, :234);
+/// - 2, built with SetAttribute, Add(XmlAttribute), SetAttribute(Name, Namespace, Value) and CreateNamespaceDeclaration:
+///   corpus:"LT Xml List Get Receivers"/Attributes_Created_SetAttribute_Two, Attributes_Created_Add_Two,
+///   Attributes_Created_Namespaced_Two and Attributes_Created_NamespaceDeclaration_Added
+///   (xml/XmlListGetReceivers.al:479, :506, :533, :560);
+/// - 2, 1, 2 and 3, parsed with namespace declarations:
+///   corpus:"LT Xml List Get Receivers"/Attributes_Parsed_PrefixDeclaration_And_Attribute,
+///   Attributes_Parsed_PrefixDeclaration_Only, Attributes_Parsed_DefaultAndPrefixDeclaration and
+///   Attributes_Parsed_Declaration_PrefixedAttribute_Plain (xml/XmlListGetReceivers.al:587, :609, :629, :651).
 const MEASURED_ATTR_COUNTS: [i32; 4] = [0, 1, 2, 3];
 
 /// `XmlAttributeCollection.Get(Index, var Attribute)` out of range as a statement raises the index itself as the text, with the
-/// code `IndexOutOfBounds`; the Boolean form returns false and leaves the variable. Assumed (`xml-attrs-get-out-of-range`, corpus
-/// PR 1856) for the counts [`MEASURED_ATTR_COUNTS`] and the indexes of [`is_measured_get_index`]. Every other count or index keeps
-/// its refusal.
+/// code `IndexOutOfBounds`; the Boolean form returns false and leaves the variable. Pinned for the counts
+/// [`MEASURED_ATTR_COUNTS`] and the indexes of [`is_measured_get_index`]. Every other count or index keeps its refusal.
 pub(super) fn attrs_get_index(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
     let res = attrs_get_index_lookup(c, r, a);
     marked_on_miss(&res, &a[1]);
@@ -320,7 +327,6 @@ fn attrs_get_index_lookup(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value
                     "XmlAttributeCollection.Get out of range of a collection the corpus does not measure, result unused",
                 );
             }
-            crate::assumptions::assume(crate::assumptions::Assumption::XmlAttrsGetOutOfRange);
             crate::native::raise(i.to_string(), "IndexOutOfBounds")
         }
     }
