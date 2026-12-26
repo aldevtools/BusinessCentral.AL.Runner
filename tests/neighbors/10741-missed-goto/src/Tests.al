@@ -135,4 +135,47 @@ codeunit 70430 "NB PF Tests"
         Moved := Host.GoToKey('ZZ');
         Error('%1 %2', Moved, Walker.Take());
     end;
+
+    [Test]
+    procedure Miss_AfterSecondHostRow()
+    var
+        HostRow: Record "NB PF Host Row";
+        Host: TestPage "NB PF First Card";
+        Log: Text;
+        Moved: Boolean;
+    begin
+        Initialize(1);
+        Host.OpenView();
+        Host.Close();
+        Walker.Take();
+        Host.OpenView();
+        Walker.Take();
+        HostRow.Code := 'B1';
+        HostRow.Insert();
+        Moved := Host.GoToKey('ZZ');
+        Log := Walker.Take();
+        Host.Close();
+        Error('%1 %2 || %3', Moved, Log, Walker.Take());
+    end;
+
+    [Test]
+    procedure First_AfterHostRowsDeleted()
+    var
+        HostRow: Record "NB PF Host Row";
+        Host: TestPage "NB PF First Card";
+        Log: Text;
+        Moved: Boolean;
+    begin
+        Initialize(1);
+        Host.OpenView();
+        Host.Close();
+        Walker.Take();
+        Host.OpenView();
+        Walker.Take();
+        HostRow.DeleteAll();
+        Moved := Host.First();
+        Log := Walker.Take();
+        Host.Close();
+        Error('%1 %2 || %3', Moved, Log, Walker.Take());
+    end;
 }

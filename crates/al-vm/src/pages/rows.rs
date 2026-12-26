@@ -2314,7 +2314,7 @@ impl Session {
                 && st.borrow().host.is_none()
                 && before_cursor == Cursor::Row
                 && !before_draft
-                && !Self::forward_cell_refilled_in_move(st)
+                && !self.missed_move_read_its_one_row(st)?
             {
                 let origin = table.primary_key(&before_fields);
                 let mut at = self.nav_find(st, "-")?;

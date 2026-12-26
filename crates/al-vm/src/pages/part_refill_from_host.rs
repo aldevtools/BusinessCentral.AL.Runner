@@ -742,16 +742,48 @@ impl Session {
         }
     }
 
-    /// The move running on `host` read a part a second time on a `=>` cell (the cells' one host row): a GoToRecord or
-    /// GoToKey that answers No reads that row once, so the walk does not read it again to go back (probe PR 2790
-    /// `*_Host{GoToRecord,GoToKey}Missing_ReadsPartOnce`). A read that served no part keeps the walk back.
-    pub(super) fn forward_cell_refilled_in_move(host: &St) -> bool {
-        (host.borrow().parts.iter()).any(|(_, p)| {
-            matches!(
-                p.borrow().host_refill,
-                HostRefill::Done(RefillFrom::ForwardMoveRunning, _)
-            )
-        })
+    /// The move running on `host` read a part a second time on a `=>` cell and the host's view holds the cells' one row: a
+    /// GoToRecord or GoToKey that answers No reads that row once, so the walk does not read it again to go back (probe
+    /// PR 2790 `*_Host{GoToRecord,GoToKey}Missing_ReadsPartOnce`). A read that served no part keeps the walk back.
+    pub(super) fn missed_move_read_its_one_row(&mut self, host: &St) -> Result<bool, Signal> {
+        Ok(
+            Self::forward_part_is(host, |from| from == RefillFrom::ForwardMoveRunning)
+                && self.host_holds_one_row(host)?,
+        )
+    }
+
+    /// A move of the test that answers No on a `=>` cell whose host no longer holds the one row the cells have (none of
+    /// them measured it): refused when its read served the part, and otherwise the close after it is.
+    pub(super) fn refuse_missed_forward_move(
+        &mut self,
+        host: &St,
+        name: PageMethod,
+        result: &Value,
+    ) -> Result<(), Signal> {
+        let moved_no = matches!(
+            name,
+            PageMethod::First | PageMethod::Last | PageMethod::GoToRecord | PageMethod::GoToKey
+        ) && matches!(result, Value::Boolean(false));
+        let forward = |from| matches!(from, RefillFrom::OpenForward | RefillFrom::ForwardMoveRunning);
+        if !moved_no || !Self::forward_part_is(host, forward) || self.host_holds_one_row(host)? {
+            return Ok(());
+        }
+        if Self::forward_part_is(host, |from| from == RefillFrom::ForwardMoveRunning) {
+            return unsupported(
+                "GoToRecord or GoToKey that answers No after the second read of a part at its host's open (not pinned)",
+            );
+        }
+        host.borrow_mut().calls_after_open.mark_unmeasured();
+        Ok(())
+    }
+
+    fn forward_part_is(host: &St, from: impl Fn(RefillFrom) -> bool) -> bool {
+        (host.borrow().parts.iter()).any(|(_, p)| matches!(p.borrow().host_refill, HostRefill::Done(f, _) if from(f)))
+    }
+
+    fn host_holds_one_row(&mut self, host: &St) -> Result<bool, Signal> {
+        let rec = self.page_rec(host);
+        Ok(self.stored_rows_passing(&rec, Vec::new())? == 1)
     }
 
     /// The test's move of `host` ended: a part its read refilled (`refill_part_after_host_read`) stands as after the open.
