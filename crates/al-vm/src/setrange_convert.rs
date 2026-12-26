@@ -614,7 +614,7 @@ impl Session {
                 && f.id < 2_000_000_000
                 && measured_call(at, &f.ty, state(), pair)
         };
-        for v in values.iter_mut() {
+        for (index, v) in values.iter_mut().enumerate() {
             // A Boolean in any other shape goes on below, as before.
             if let Some(converted) = self.typed_boolean_cell(v, &t, pos)
                 && measured(Pair::TypedBoolean)
@@ -636,7 +636,12 @@ impl Session {
                 _ => (Pair::Pr1552, None),
             };
             match self.setrange_cell(v, &f.ty, at) {
-                None | Some(Cell::MainEveryShape) => {}
+                Some(Cell::MainEveryShape) => {}
+                None => {
+                    if let Some(converted) = self.other_type_filter(rec, &t, pos, v, at, text, index) {
+                        *v = converted?;
+                    }
+                }
                 // Main's answer, measured by the open probe alone.
                 Some(Cell::Main(entry)) if measured(pair) => assume(entry),
                 Some(Cell::MainPinned) if measured(pair) => {}
@@ -661,6 +666,10 @@ impl Session {
                     | Cell::Unmeasured
                     | Cell::Refused(_)),
                 ) => {
+                    if let Some(converted) = self.other_type_filter(rec, &t, pos, v, at, text, index) {
+                        *v = converted?;
+                        continue;
+                    }
                     let entry = match cell {
                         Cell::Refused(entry) | Cell::Main(entry) | Cell::Raise(entry, _) => entry,
                         _ => ENTRY,
@@ -675,6 +684,63 @@ impl Session {
             }
         }
         Ok(())
+    }
+
+    /// The conversion of `v`, the value `index` of the call `at`, by the table every FieldRef call shares
+    /// ([`Session::other_type_value`]), in the calls its probe measures: one or two values, a `FieldRef` call or a Record call
+    /// with Variants, a filter text of [`TABLE_FILTERS`]. `None`: the conversion of an assignment gives the same value, or the
+    /// call is not measured, and the caller goes on as before.
+    #[allow(clippy::too_many_arguments)]
+    fn other_type_filter(
+        &self,
+        rec: &Rc<RefCell<RecordState>>,
+        t: &al_data::TableDef,
+        pos: usize,
+        v: &Value,
+        at: CellAt,
+        text: Option<&Value>,
+        index: usize,
+    ) -> Option<Result<Value, Signal>> {
+        let ty = &t.fields[pos].ty;
+        let filter = || crate::filter_text_arg::filter_text(text);
+        let measured_text = || text.is_none() || TABLE_FILTERS.contains(&(at.values, filter().as_str()));
+        if al_builtins::fieldref_convert::own_type(v, ty) || !(1..=2).contains(&at.values) || !measured_text() {
+            return None;
+        }
+        let variant = match (at.call, at.written) {
+            (_, Some(Written::Variant)) => Some(true),
+            (Call::RecordSetRange | Call::RecordSetFilter, _) => return None,
+            (_, Some(Written::Typed | Written::FieldRefValue | Written::Label)) => Some(false),
+            _ => None,
+        };
+        // `Record.SetFilter` in the filter group of the FlowFilters of a SubPageView (6) is not measured.
+        if at.call == Call::RecordSetFilter && rec.borrow().filter_group == 6 {
+            return None;
+        }
+        // The filter text the runner writes for a DateTime of the year 1 is not BC's (`temporal_cell`, Time_DT).
+        if matches!((v, ty), (Value::Time(1..), RtType::DateTime)) {
+            return None;
+        }
+        // A text that names a member is an ordinal or raises, but no cell has a member that is a number.
+        if let (RtType::Option(_) | RtType::Enum(_), Value::Text(s) | Value::Code(s)) = (ty, v)
+            && s.as_str().bytes().any(|b| b.is_ascii_digit())
+            && self.text_names_member(t, pos, s.as_str()).ok()??
+        {
+            return None;
+        }
+        let from28 = self.has(al_version::Gate::FieldRefTextNumberEvaluateErrorFrom28);
+        let cell = al_builtins::fieldref_convert::into_field(v, ty, variant.unwrap_or(true), from28, self)?;
+        // The second value of a SetFilter call that raises is not measured.
+        if cell.is_err() && index > 0 && text.is_some() {
+            return None;
+        }
+        // Not flagged where main's conversion gives the value.
+        if let (Ok(a), Ok(b)) = (al_builtins::ops::convert(v.clone(), ty), &cell)
+            && al_builtins::ops::compare(&a, b).is_ok_and(|o| o.is_eq())
+        {
+            return None;
+        }
+        self.other_type_value(t, pos, v, variant)
     }
 
     /// The measured cell of the value `v` into a field of type `ty`, given to the call `at`; `None` for a pair of types the probe
@@ -733,7 +799,7 @@ impl Session {
     /// TxtXY_D).
     fn temporal_cell(&self, v: &Value, ty: &RtType, from28: bool) -> Option<Cell> {
         let formatted = || al_builtins::format::try_format(v, 0, 0, self).ok();
-        let variant_cell = || match al_builtins::fieldref_variant_cells::variant_into_field(v, ty, from28, self) {
+        let variant_cell = || match al_builtins::fieldref_convert::into_field(v, ty, true, from28, self) {
             Some(r) => Cell::Convert(r),
             None => Cell::Unmeasured,
         };
@@ -798,6 +864,22 @@ impl Session {
         }
     }
 }
+
+/// The filter texts, by their number of values, with which the probe of the assumption `fieldref-other-type-value` gives a value of
+/// another type to `SetFilter`.
+const TABLE_FILTERS: &[(usize, &str)] = &[
+    (1, "%1"),
+    (1, "<>%1"),
+    (1, ">%1"),
+    (1, "<%1"),
+    (1, ">=%1"),
+    (1, "<=%1"),
+    (1, "%1.."),
+    (1, "..%1"),
+    (2, "%1|%2"),
+    (2, "%1..%2"),
+    (2, "<>%1&<>%2"),
+];
 
 /// The call a value is given to, how its values are written and how many there are.
 #[derive(Clone, Copy)]

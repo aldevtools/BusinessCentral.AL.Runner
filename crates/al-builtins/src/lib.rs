@@ -70,6 +70,7 @@ mod evaluate_table_filter_forms;
 mod evaluate_table_filter_member;
 pub mod failed_insert;
 pub mod features;
+pub mod fieldref_convert;
 pub mod fieldref_value_temporal;
 pub mod fieldref_value_text;
 pub mod fieldref_variant_cells;

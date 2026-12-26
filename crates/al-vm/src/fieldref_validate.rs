@@ -64,7 +64,7 @@ impl Session {
         let t = self.engine.tables[table]
             .clone()
             .ok_or_else(|| Signal::Unsupported("Record.Validate of a table without a schema".into()))?;
-        let mut a = self.variant_validate_args(&t, pos, &args[1..], None)?;
+        let mut a = self.variant_validate_args(&t, pos, &args[1..], Some(WrittenArg::RecordVariant))?;
         self.validate_at(crate::records::ValidateSite::AlRecordValidateVariant, rec, &mut a)
     }
 
@@ -106,24 +106,13 @@ impl Session {
             }
         }
         let mut a = vec![Value::Integer(pos as i32)];
-        // A number, Enum, Option, Date or Boolean into a Text or Code field goes in as its Format text
-        // (recordref-fieldref/recordref/Y47ValidateFieldRef.al:461-492, Y57_ValidateVariantValue_IntoText).
-        let first = args
-            .first()
-            .and_then(|v| al_builtins::fieldref_value_text::variant_into_text_field(v, &t.fields[pos].ty, &*self))
-            .transpose()?;
-        match first {
-            Some(v) => {
-                a.push(v);
-                a.extend(args.iter().skip(1).cloned());
-            }
-            None => a.extend(args.iter().cloned()),
-        }
+        a.extend(args.iter().cloned());
         Ok(a)
     }
 
-    /// `al_builtins::fieldref_variant_cells` for the field at `pos`: `None` for a cell it does not pin, and for a text into an Option
-    /// or Enum field that names one of its members (that converts by the name).
+    /// What `v` gives in the field at `pos` through `FieldRef.Value` or `Validate` (`validate`): `None` for a value nobody measured
+    /// there, which converts as an assignment does. A text into an Option or Enum field is an ordinal or raises, also when it names a
+    /// member (`fieldref_option_text`).
     pub(crate) fn variant_into_field_cells(
         &self,
         t: &TableDef,
@@ -136,32 +125,23 @@ impl Session {
         if let Some(r) = self.fieldref_media_text(ty, v, written) {
             return Ok(Some(r));
         }
-        // A text into a Guid field: a Variant holding one that is no GUID raises the Evaluate error from BC 28 (corpus:"LT Y67 FV Tests"
-        // Validate_Into_G_B `text abc`), a Text variable the GUID format error (corpus:"Test FieldRef Value"/FieldRef_Value_TextIntoBooleanDateGuidOption
-        // FieldRef_Value_TextIntoBooleanDateGuidOption, `FieldRef.Value :=` only). The runtime does not see which of the two the
-        // caller passed: `FieldRef.Value :=` keeps the Text's pinned error, `FieldRef.Validate`, which no test pins for a Text, is
-        // refused.
-        if let (RtType::Guid, Value::Text(s) | Value::Code(s)) = (ty, v) {
-            let guid = al_builtins::ops::parse_guid(s.as_str()).is_some();
-            return Ok(if validate && !guid {
-                Some(Err(Signal::Unsupported(
-                    "FieldRef.Validate of a text that is no GUID into a Guid field: a Variant and a Text raise different errors, and the runtime does not tell them apart (not pinned for a Text)".into(),
-                )))
-            } else {
-                None
-            });
-        }
         if let (RtType::Option(_) | RtType::Enum(_), Value::Text(s) | Value::Code(s)) = (ty, v) {
             if let Some(r) = self.fieldref_option_text(t, pos, s.as_str(), validate)? {
                 return Ok(Some(r));
             }
-            if self.text_names_member(t, pos, s.as_str())?.unwrap_or(true) {
-                return Ok(None);
+            let digits = !s.is_empty() && s.as_str().bytes().all(|b| b.is_ascii_digit());
+            // `FieldRef.Value :=` of a member name into an Option field raises (corpus:"LT U Cds Option Tests" `fieldref_set_alpha`).
+            let raises = matches!(ty, RtType::Option(_)) && !validate && !digits;
+            if !raises && self.text_names_member(t, pos, s.as_str())?.unwrap_or(true) {
+                return Ok(match ty {
+                    RtType::Option(_) if digits => Some(Err(Signal::unsupported(format!(
+                        "FieldRef.Value or Validate of '{s}' on an Option field with a member of that name (not measured)"
+                    )))),
+                    _ => None,
+                });
             }
         }
-        let from28 = self.has(al_version::Gate::FieldRefTextNumberEvaluateErrorFrom28);
-        Ok(al_builtins::fieldref_variant_cells::variant_into_field(
-            v, ty, from28, self,
-        ))
+        let variant = matches!(written, Some(WrittenArg::FieldRefVariant | WrittenArg::RecordVariant));
+        Ok(self.other_type_value(t, pos, v, Some(variant)))
     }
 }

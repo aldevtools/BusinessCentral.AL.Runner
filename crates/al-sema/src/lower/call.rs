@@ -409,7 +409,7 @@ impl Lowerer<'_> {
     /// or `FieldRef.Validate#1` (`FR.Validate(X)`, and `FR.Validate := X`, which lowers as the call: `is_assign_call`) by how
     /// the value is written, `None` for a written form no rule reads. A `FieldRef.Value()`
     /// call is told apart first (BC reads it as the value of its field, although it types like a Variant), then a Variant, then
-    /// a Text, Code or Label (al-vm `fieldref_media_text`); an Integer or Boolean named alone goes to
+    /// a Text, Code or Label (al-vm `fieldref_media_text`, `fieldref_other_type`); a Boolean named alone goes to
     /// [`Self::fieldref_local_value_id`].
     pub(super) fn fieldref_written_id(
         &self,
@@ -438,24 +438,10 @@ impl Lowerer<'_> {
         Some(ids[usize::from(!setter)])
     }
 
-    /// The id for a FieldRef setter (`setter`: `Value`, else `Validate`) of a value written as a typed local. For the `Value` of
-    /// an Integer (issue 9264) `FieldRef.ValueInteger#1` when, as the cells write it,
-    /// - the receiver is a FieldRef named alone that is a local variable or a `var` parameter of the routine (the local
-    ///   `FR0` of FvcIntegerIntoDateAssertError.al:48 and :115, the `var FR` parameter of
-    ///   FvcIntegerIntoDateRecordStates.al:39-47),
-    /// - and the value is an Integer named alone that is a local variable or a by-value parameter of the routine (the
-    ///   parameter `X` of FvcIntegerIntoDateRecordStates.al:39-47, the local `X` of FvcIntegerIntoDateAssertError.al:40).
-    ///
-    /// It tells al-builtins `fieldref_variant_cells::integer_into_date_field` that the value was written as a typed
-    /// Integer, which the run-time value does not show. It writes as `FieldRef.Value#1` does. Every other receiver (a
-    /// global, an array element, a call such as `RR.Field(2)`, a by-value FieldRef parameter) and every other operand
-    /// keeps `FieldRef.Value#1`: a literal, an expression, a global, a `var` parameter, a field, a call, and a Variant.
-    /// The write cannot tell a Variant's Integer from a record's Option member constant the runner holds as an Integer
-    /// (`V := Rec.Opt::Member`), which no cell measures in a Variant: a local option's literal is an Integer in a
-    /// Variant (corpus:"LT P89 Is Misc"/NearTypes_TextVsCode_IntegerVsBigInteger), and the constant formats as its member name (corpus:"Test Code Coverage Table"/CodeCoverage_AfterRecording_LineRowsFollowTheSource).
-    ///
-    /// A Boolean written the same way takes `FieldRef.ValueBoolean#1` and, for `Validate`, `FieldRef.ValidateBoolean#1` (al-vm
-    /// `typed_boolean_write`): the by-value parameter `X` and the `var` FieldRef parameter of corpus:"LT FRC Probe"/TryBool.
+    /// The id for a FieldRef setter (`setter`: `Value`, else `Validate`) of a Boolean named alone that is a local variable or a
+    /// by-value parameter, the receiver a FieldRef named alone that is a local variable or a `var` parameter:
+    /// `FieldRef.ValueBoolean#1` and `FieldRef.ValidateBoolean#1` (al-vm `typed_boolean_write`), as corpus:"LT FRC Probe"/TryBool
+    /// writes it. `None` keeps the catalog id: any other receiver, operand or type.
     fn fieldref_local_value_id(
         &self,
         setter: bool,
@@ -471,7 +457,6 @@ impl Lowerer<'_> {
             return None;
         }
         match (self.ty_of(value), setter) {
-            (Ty::Integer, true) => Some("FieldRef.ValueInteger#1"),
             (Ty::Boolean, true) => Some("FieldRef.ValueBoolean#1"),
             (Ty::Boolean, false) => Some("FieldRef.ValidateBoolean#1"),
             _ => None,

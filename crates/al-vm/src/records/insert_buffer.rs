@@ -414,11 +414,20 @@ pub(crate) struct DeferredInsert {
 pub(crate) fn lone_insert(body: &[crate::ir::Stmt]) -> bool {
     use crate::ir::{Arg, Const, Expr, Stmt};
     matches!(
-        crate::fieldref_value_into::sole_statement(body),
+        sole_statement(body),
         Some(Stmt::Expr(Expr::Builtin { id, args, ret_used: false, .. }))
             if *id == al_builtins::builtin_id::ids::RECORD_INSERT_2
                 && matches!(args.as_slice(), [Arg::Value(Expr::Const(Const::Boolean(true)))])
     )
+}
+
+/// The one statement of `body`, when it holds one and nothing else. Lowering's position markers are no statement.
+fn sole_statement(body: &[crate::ir::Stmt]) -> Option<&crate::ir::Stmt> {
+    let mut real = body.iter().filter(|s| !matches!(s, crate::ir::Stmt::Pos(_)));
+    match (real.next(), real.next()) {
+        (one, None) => one,
+        _ => None,
+    }
 }
 
 /// What an Insert is to the insert queue (`Session::note_insert_buffer`).

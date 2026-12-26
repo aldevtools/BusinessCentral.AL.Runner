@@ -104,4 +104,27 @@ impl Session {
             assume(Assumption::FieldRefTypedBooleanShapes);
         }
     }
+
+    /// The write runs directly in the body of a TryFunction whose result its caller uses (`in_own_used_try`, which
+    /// requires no asserterror running), and that TryFunction is the one trap running: one used TryFunction, none set
+    /// aside (`tx.set_aside_tries`), no other TryFunction on the call stack, and no `Codeunit.Run` whose result is used
+    /// (`tx.guarded_runs`). Every cell has exactly one trap
+    /// (corpus:"LT FRC Probe"/TryBool).
+    fn own_used_try_alone(&self) -> bool {
+        (
+            self.in_own_used_try(),
+            self.tx.used_tries.len(),
+            self.tx.set_aside_tries,
+            self.try_functions_on_stack(),
+            self.tx.guarded_runs.len(),
+        ) == (true, 1, 0, 1, 0)
+    }
+
+    /// How many routines on the call stack are TryFunctions, their result used or not. It walks the whole call stack: keep it
+    /// off hot paths.
+    fn try_functions_on_stack(&self) -> usize {
+        (self.frames.iter().zip(&self.call_stack))
+            .filter(|(o, c)| self.engine.routine_facts(**o, c.routine).is_try)
+            .count()
+    }
 }

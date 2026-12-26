@@ -476,17 +476,13 @@ impl Op {
 pub(crate) enum LoneBody {
     /// More than one statement, or one of another kind.
     No,
-    /// One `FieldRef.Value` write (`fieldref_value_into::lone_write`).
-    FieldRefWrite,
     /// One `Insert(true)` on a Record variable in its statement form (`records::insert_buffer::lone_insert`).
     Insert,
 }
 
 impl LoneBody {
     pub(crate) fn of(body: &[ir::Stmt]) -> Self {
-        if crate::fieldref_value_into::lone_write(body) {
-            LoneBody::FieldRefWrite
-        } else if crate::records::lone_insert(body) {
+        if crate::records::lone_insert(body) {
             LoneBody::Insert
         } else {
             LoneBody::No

@@ -62,7 +62,7 @@ const METHODS: &[(&str, &str)] = &[
          GetEnumValueOrdinal GetFilter GetRangeMax GetRangeMin IsEnum IsOptimizedForTextSearch Length Name \
          Number OptionCaption OptionMembers OptionString Record Relation SetFilter SetFilterBoolean SetFilterFieldRefValue SetFilterLabel \
          SetFilterTyped SetFilterVariant SetRange SetRangeBoolean SetRangeFieldRefValue SetRangeMixed SetRangeTyped SetRangeVariant TestField Type Validate \
-         Value ValueInteger ValueVariant",
+         Value ValueVariant",
     ),
     (
         "File",

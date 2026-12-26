@@ -590,13 +590,9 @@ impl Session {
         let nl = chunk.nlocals;
         let open = self.cap_open_now();
         self.tx.assert_frames.push(self.call_stack.len());
-        // Whether this body is one `FieldRef.Value` write (`Session::lone_assert`), restored when it ends.
-        let lone_write = (lone == LoneBody::FieldRefWrite).then_some(self.tx.assert_frames.len());
-        let outer = std::mem::replace(&mut self.lone_assert, lone_write);
         let pending_before = self.tx.open.deferred_insert.is_some();
         let language_before = self.language_set_by_call();
         let body = self.run_range::<true>(chunk, f, pc, stop);
-        self.lone_assert = outer;
         self.tx.assert_frames.pop();
         match body {
             Ok(at) if at == stop => {
