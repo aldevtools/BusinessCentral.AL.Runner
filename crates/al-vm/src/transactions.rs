@@ -124,18 +124,15 @@ impl Session {
 const COMMIT_UNDER_AUTO_ROLLBACK: &str =
     "Tests cannot call the Commit function if TransactionModel property is set to AutoRollback.";
 
-/// The error of a Commit under AutoRollback. The text is pinned (corpus:"Test TxModel AutoRollback"/Test04_AutoRollbackRefusesAnExplicitCommit). The code
-/// `TestExplicitCommitNotAllowed` is measured by corpus pull request 1955 (open, Y7407DuplicateInsertBuffer.al:517-542 with
-/// a duplicate-key Insert still deferred; :545-682 with nothing written, after a plain Insert, from a callee, from a
-/// `[CommitBehavior(Error)]` callee, with a year-1700 Date deferred, in a TryFunction and in Codeunit.Run; on the three BC
-/// majors the corpus CI runs), so `GetLastErrorCode` marks assumption `autorollback-commit-error-code`
-/// (`AlError::code_read_hit`).
-fn commit_under_auto_rollback() -> Signal {
+/// The error of a Commit under AutoRollback. The text is pinned (corpus:"Test TxModel AutoRollback"/Test04_AutoRollbackRefusesAnExplicitCommit),
+/// and so is the code `TestExplicitCommitNotAllowed` of a Commit of the cells (`code_pinned`, [`Session::auto_rollback_commit_pinned`]);
+/// for any other `GetLastErrorCode` marks assumption `autorollback-commit-error-code` (`AlError::code_read_hit`).
+fn commit_under_auto_rollback(code_pinned: bool) -> Signal {
     use al_builtins::assumptions::Assumption;
     Signal::Error(Box::new(AlError {
         message: COMMIT_UNDER_AUTO_ROLLBACK.to_string(),
         code: "TestExplicitCommitNotAllowed".to_string(),
-        code_read_hit: Some(Assumption::AutorollbackCommitErrorCode),
+        code_read_hit: (!code_pinned).then_some(Assumption::AutorollbackCommitErrorCode),
         ..Default::default()
     }))
 }
@@ -258,22 +255,44 @@ impl Session {
             self.runner_log_other_step(NotKept::CommitRaised);
             return Err(e);
         }
+        let type_pinned = self.commit_keeps_type_pinned();
         self.commit_as(crate::CommitBy::Statement);
         // A Commit puts LockTimeout back on (corpus:"LT PnB WriteTx Guid"/LastUsedRowVersion_AndLockTimeout
         // `lockTimeoutAfterCommit`). The timeout duration is not pinned.
         self.tx.lock_timeout = true;
         // The next transaction has not started (see `TxState::phase`).
         self.tx.phase = TxPhase::Fresh;
-        self.keep_type_at_commit();
+        self.keep_type_at_commit(type_pinned);
         self.moment_after_commit();
         self.tx.open.calls = crate::transaction_type::TxCalls::started();
         Ok(())
     }
 
+    /// Whether the cells read the error code of a Commit that AutoRollback refuses here: in the test method, a codeunit procedure
+    /// it calls or the OnRun of a codeunit it runs, with no read call and no lock before it. With nothing written
+    /// corpus:"LT DB Duplicate Buffer"/TxAutoRollback_NothingWrittenThenCommit, after an Insert
+    /// corpus:"LT DB Duplicate Buffer"/TxAutoRollback_PlainInsertThenCommit, with the error of an Insert still deferred
+    /// corpus:"LT DB Duplicate Buffer"/TxAutoRollback_DupThenCommit and corpus:"LT DB Duplicate Buffer"/TxAutoRollback_SqlRangeDateThenCommit,
+    /// in a callee corpus:"LT DB Duplicate Buffer"/TxAutoRollback_PlainInsertThenCommitInCallee, in one of `[CommitBehavior(Error)]`
+    /// corpus:"LT DB Duplicate Buffer"/TxAutoRollback_PlainInsertThenCommitUnderErrorBehavior, in a TryFunction
+    /// corpus:"LT DB Duplicate Buffer"/TxAutoRollback_CommitInTryFunction and in Codeunit.Run
+    /// corpus:"LT DB Duplicate Buffer"/TxAutoRollback_CommitInCodeunitRun.
+    fn auto_rollback_commit_pinned(&self) -> bool {
+        self.tx.phase != TxPhase::Read
+            && !self.tx.open.locks.any()
+            && self.report.report_running.is_empty()
+            && self.only_codeunit_code_of_test(|r| {
+                let measured = |a: &al_ir::Attribute| {
+                    a.name.eq_ignore_ascii_case("TryFunction") || a.name.eq_ignore_ascii_case("CommitBehavior")
+                };
+                (!r.is_trigger || r.name.eq_ignore_ascii_case("OnRun")) && r.attributes.iter().all(measured)
+            })
+    }
+
     /// The errors of a `Commit()` outside a `[CommitBehavior(Ignore)]` scope, in BC's order ([`Self::commit_builtin`]).
     fn commit_raises(&mut self) -> Result<(), Signal> {
         if self.tx_model == TxModel::AutoRollback {
-            return Err(commit_under_auto_rollback());
+            return Err(commit_under_auto_rollback(self.auto_rollback_commit_pinned()));
         }
         if self.tx.commit_behavior == CommitBehavior::Error {
             return Err(al_error_code(COMMIT_PROHIBITED, "DB:Ok"));

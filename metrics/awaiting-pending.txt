@@ -3,7 +3,6 @@ api-version-list-comma-joined
 app-logo-jpeg-sizes
 at-filter-e-matches-e-acute
 at-sign-alone-database-blank
-autorollback-commit-error-code
 autorollback-end-drops-deferred-duplicate
 background-task-query-cache
 bg-task-insert-queue
@@ -30,7 +29,6 @@ clear-all-unshared-temp-store
 clear-all-walk
 clear-all-whse-register-store
 clear-shared-codeunit
-commit-keeps-transaction-type
 control-expr-arithmetic
 cross-app-table-ext-trigger-order
 cuegroup-field-value
@@ -67,7 +65,6 @@ fieldref-value-integer-into-date
 fieldref-value-temporal-error
 fieldref-value-temporal-into-number
 filter-placeholder-wildcard-edges
-first-test-rollback-ends-runner-transaction
 for-char-literal-bounds
 format-comma-point
 format-json-standard-formats
@@ -196,13 +193,11 @@ test-page-set-value-table-relation
 testpage-getfield-control-id
 text-key-ae-sorts-as-ae
 text-surrogate-half-readers
-transaction-type-carries-to-next-test
 transaction-type-read-only-writes
 transferfields-removed-field
 transferfields-removed-source
 tree-validate-view-refresh
 unassigned-setters
-update-report-by-session-type
 update-report-library-in-asserterror
 validate-update-false-rereads-row
 var-option-carried-members
