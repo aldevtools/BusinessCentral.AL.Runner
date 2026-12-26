@@ -388,6 +388,10 @@ impl DotNetSession for NoDotNetSession {
     fn set_property(&mut self, _: DotNetTarget, _: &str, _: DotNetValue) -> Result<DotNetReply, DotNetFailure> {
         Self::refuse()
     }
+    /// Every call is refused, so none can answer in the wrong culture; the in-process stand-ins above this host depend on none.
+    fn set_region_culture(&mut self, _: Option<&str>) -> Result<(), DotNetFailure> {
+        Ok(())
+    }
     fn release(&mut self, _: &[DotNetHandle]) {}
     fn close(self: Box<Self>) {}
 }
@@ -416,6 +420,7 @@ mod tests {
         );
         assert_eq!(s.construct(&ty, vec![]), want);
         assert_eq!(s.get_property(DotNetTarget::Instance(1), "Length"), want);
+        assert_eq!(s.set_region_culture(Some("en-US")), Ok(()));
         s.release(&[1, 2]);
         s.close();
     }
