@@ -71,3 +71,16 @@ NPX Tests::CardPlain_3Rows_On2_QtyValidate_UpdateFalse	ASSUMED new-part-row-upda
 NPX Tests::DocPlain_3Rows_On2_ItemValidate_UpdateFalse	ASSUMED new-part-row-update,ran-after-refused-step head = local BC 28.5 (this app), corpus PR 2724
 NPX Tests::PlusPlain_3Rows_On2_ItemValidate_UpdateFalse	ASSUMED new-part-row-update,ran-after-refused-step head = local BC 28.5 (this app), corpus PR 2724
 NPX Tests::PlusPlain_3Rows_On2_ItemValidate_UpdateTrue	ASSUMED new-part-row-update,ran-after-refused-step head = local BC 28.5 (this app), corpus PR 2724
+NPX KM Keeps Main Tests::Keeps_ListTwoHostRows_Denied	ASSUMED new-part-row-update (corpus PR 2724)
+NPX KM Keeps Main Tests::Keeps_WorksheetTwoHostRows_UpdateFalse	ASSUMED new-part-row-update (corpus PR 2724)
+NPX R4 A ListBoth Tests::A_List_R1of45_Both_Row1_UT_Ins_Chg	ASSUMED new-part-row-update (corpus PR 2724)
+NPX R4 A ListBoth Tests::A_List_R3of4_Both_Row1_UT_Ins_Chg	ASSUMED new-part-row-update (corpus PR 2724)
+NPX R4 A ListDef Tests::A_List_R3of4_Def_Row1_UT_Ins_Chg	ASSUMED new-part-row-update (corpus PR 2724)
+NPX R4 A WorksheetBoth Tests::A_Worksheet_R2of3_Both_Row1_UT_Ins_Chg	ASSUMED new-part-row-update (corpus PR 2724)
+NPX R4 A WorksheetDef Tests::A_Worksheet_R1of45_Def_Row1_UT_Ins_Chg	ASSUMED new-part-row-update (corpus PR 2724)
+NPX R4 A WorksheetDef Tests::A_Worksheet_R3of4_Def_Row1_UT_Ins_Chg	ASSUMED new-part-row-update (corpus PR 2724)
+NPX R4 D Card Tests::D_Box_Card_Chg	ASSUMED new-part-row-update (corpus PR 2724)
+NPX R4 D Card Tests::D_FaOth_Card_Chg	ASSUMED new-part-row-update (corpus PR 2724)
+NPX R4 D Card Tests::D_LinkAgcr_Card_Chg	ASSUMED new-part-row-update (corpus PR 2724)
+NPX R4 D Card Tests::D_LinkNoAgcr_Card_Chg	ASSUMED new-part-row-update (corpus PR 2724)
+NPX R4 D Document Tests::D_LinkAgcr_Document_Chg	ASSUMED new-part-row-update (corpus PR 2724)
