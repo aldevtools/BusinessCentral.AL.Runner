@@ -994,6 +994,10 @@ impl Session {
     fn client_refresh(&mut self, st: &St, line: &mut FilterLine, after_action: bool) -> Result<bool, Signal> {
         let rec = self.page_rec(st);
         let Some(nearest) = self.nearest_row(&rec)? else {
+            // The page reads a row of the earlier view first (the _3_PickX cells): no rule.
+            if line.main_refuses && line.bookmark.is_some() && rec.borrow().key != 0 {
+                return Ok(false);
+            }
             self.show_new_line_of_empty_view(st, true, false)?;
             (line.cursor, line.server) = (None, None);
             if line.below_rows() {
@@ -1026,6 +1030,8 @@ impl Session {
         let to_end = self.client_fill(st, line, &mut view, after_action)?;
         self.client_current(st, line, &view.rows[at])?;
         if !to_end {
+            // Before these rules the page refused a view with this many rows after the row it stays on.
+            line.main_refuses = true;
             st.borrow_mut().refresh.cancel();
             return Ok(true);
         }
