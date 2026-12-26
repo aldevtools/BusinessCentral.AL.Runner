@@ -1000,9 +1000,7 @@ impl Session {
     fn first_held_row(&mut self, st: &St) -> Result<(), Signal> {
         let held = held_keys(st);
         let (rows, keys) = self.client_view(st)?;
-        let at = held
-            .iter()
-            .find_map(|k| keys.iter().position(|x| Self::same_key(x, k)));
+        let at = held.iter().find_map(|k| keys.iter().position(|x| Self::same_key(x, k)));
         if let Some(at) = at.filter(|&at| at > 0) {
             let rec = self.page_rec(st);
             rec.borrow_mut().fields = rows[at].clone().into();
