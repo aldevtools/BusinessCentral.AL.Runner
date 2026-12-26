@@ -7,7 +7,7 @@
 //! `control_call_beside_failed_link` (test calls), `read_part_after_failed_link` (every later read of a part).
 
 use super::*;
-use crate::pages::state::{FailedLink, FailedLinkScope, LinkReopen};
+use crate::pages::state::{FactboxOpenLine, FailedLink, FailedLinkScope, LinkReopen};
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::filter::FilterExpr;
 use al_builtins::native::AlError;
@@ -84,7 +84,10 @@ impl Session {
         if !Self::same_values(&failed, &rec.borrow().fields) {
             assume(Assumption::PartLinkErrorSwallowed);
         }
-        if self.part_trigger_and_event(st, "onnewrecord", "onnewrecordevent", Some(true))? {
+        let saves = SavesAsked::take(st);
+        let went_on = self.part_trigger_and_event(st, "onnewrecord", "onnewrecordevent", Some(true))?;
+        saves.refuse_new_ones(st, !open_pinned)?;
+        if went_on {
             self.set_xrec(st);
             self.part_trigger_and_event(st, "onaftergetcurrrecord", "onaftergetcurrrecordevent", None)?;
         }
@@ -512,7 +515,8 @@ impl Session {
                 "TestField.SetValue on a row of a part in the FactBoxes area beside a link value that failed its validation as the host opened (not pinned)",
             );
         }
-        let Some(failed) = failed.filter(|_| !shows_row(page)) else {
+        // A failed part shows no row, also when its own OnNewRecord stored the line (the *_OnNewRecord_* cells).
+        let Some(failed) = failed.filter(|failed| *failed || !shows_row(page)) else {
             return Ok(None);
         };
         match name {
@@ -691,6 +695,37 @@ impl Session {
     }
 }
 
+/// The saves page code had asked for before a part's OnNewRecord ran on a line of this module or of `factbox_line.rs`.
+pub(super) struct SavesAsked {
+    update: bool,
+    save_record: bool,
+}
+
+impl SavesAsked {
+    pub(super) fn take(st: &St) -> Self {
+        let mut s = st.borrow_mut();
+        Self {
+            update: std::mem::take(&mut s.saving_update_asked),
+            save_record: std::mem::take(&mut s.save_record_called),
+        }
+    }
+
+    /// Refuses, with `refuse`, a CurrPage.Update(true) or CurrPage.SaveRecord of the part itself since `take`: BC stores the line and
+    /// the part still shows no row (the `*_OnNewRecord_*` cells of "PGF Failed Link Form Tests"), the runner's part would show it.
+    pub(super) fn refuse_new_ones(self, st: &St, refuse: bool) -> Result<(), Signal> {
+        let mut s = st.borrow_mut();
+        let new = s.saving_update_asked || s.save_record_called;
+        s.saving_update_asked |= self.update;
+        s.save_record_called |= self.save_record;
+        if new && refuse {
+            return unsupported(
+                "a part that saves its line in its own OnNewRecord, beside a link value that failed or was not validated as the host opened",
+            );
+        }
+        Ok(())
+    }
+}
+
 /// The host of part `st` and the part's control on it.
 pub(super) fn part_host(st: &St) -> Option<(St, usize)> {
     let s = st.borrow();
@@ -701,6 +736,12 @@ pub(super) fn part_host(st: &St) -> Option<(St, usize)> {
 pub(super) fn shows_row(st: &St) -> bool {
     let s = st.borrow();
     s.cursor == Cursor::Row && !s.draft
+}
+
+/// Whether part `st` runs the triggers of its blank line as only this module and `factbox_line.rs` do: in the FactBoxes area without a validation, or
+/// beside a failed link value on a host the merged tests do not pin.
+pub(super) fn line_beside_failed_link(st: &St) -> bool {
+    st.borrow().factbox_open_line == FactboxOpenLine::Running || (beside_failed_link(st).is_some() && !open_pinned(st))
 }
 
 /// `Some` for a part of a host with a failed link value that answers in another way for it: whether the value of this part failed.

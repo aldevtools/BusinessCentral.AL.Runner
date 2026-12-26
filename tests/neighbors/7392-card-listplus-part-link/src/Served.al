@@ -234,10 +234,63 @@ codeunit 78730 "NFL Served"
     begin
     end;
 
+    [Test]
+    procedure InFactBoxesNeitherProperty()
+    var
+        P: TestPage "NFL Factbox Neither";
+    begin
+        Seed('error');
+        P.OpenEdit();
+        Assert(Log.Take(), 'NEW AGCR ');
+        P.Close();
+    end;
+
+    [Test]
+    procedure InFactBoxesUpdatesItself()
+    var
+        P: TestPage "NFL Factbox";
+    begin
+        Seed('update');
+        P.OpenEdit();
+        Assert(Log.Take(), 'NEW AGCR ');
+        Assert(Format(P.Lines.Last()), 'No');
+        P.Close();
+    end;
+
+    [Test]
+    procedure InFactBoxesReadAsInteger()
+    var
+        P: TestPage "NFL Factbox";
+    begin
+        Seed('error');
+        P.OpenEdit();
+        Assert(Format(P.Lines.Descr.AsInteger()), '0');
+        P.Close();
+    end;
+
+    [Test]
+    procedure TypeIntoLastRowBeside()
+    var
+        QuietLine: Record "NFL Quiet Line";
+        P: TestPage "NFL Two Parts";
+    begin
+        Seed('error');
+        QuietLine."Head Code" := 'H1';
+        QuietLine."Line No." := 10000;
+        QuietLine.Insert();
+        P.OpenEdit();
+        P.Quiet.Descr.SetValue('typed');
+        Assert(Format(P.Quiet.Next()), 'No');
+        Assert(P.Quiet.Descr.Value(), 'typed');
+        P.Close();
+    end;
+
     local procedure Seed(Mode: Text)
     var
         Head: Record "NFL Head";
+        QuietLine: Record "NFL Quiet Line";
     begin
+        QuietLine.DeleteAll();
         Head.DeleteAll();
         Head."Code" := 'H1';
         Head.Insert();

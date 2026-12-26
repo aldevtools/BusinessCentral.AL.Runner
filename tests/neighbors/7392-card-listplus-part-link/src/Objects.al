@@ -151,6 +151,8 @@ page 78710 "NFL Part"
         Log: Codeunit "NFL Log";
     begin
         Log.Add('NEW');
+        if Log.Mode() = 'save' then
+            CurrPage.SaveRecord();
     end;
 
     trigger OnAfterGetCurrRecord()
@@ -158,6 +160,8 @@ page 78710 "NFL Part"
         Log: Codeunit "NFL Log";
     begin
         Log.Add('AGCR');
+        if Log.Mode() = 'update' then
+            CurrPage.Update(false);
     end;
 }
 
@@ -723,6 +727,62 @@ page 78708 "NFL Provider Document"
             {
                 Provider = Lines;
                 SubPageLink = "Head Code" = field("Head Code");
+            }
+        }
+    }
+}
+
+page 78709 "NFL Part Neither"
+{
+    PageType = ListPart;
+    SourceTable = "NFL Line";
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(Descr; Rec.Descr) { }
+            }
+        }
+    }
+
+    trigger OnNewRecord(BelowxRec: Boolean)
+    var
+        Log: Codeunit "NFL Log";
+    begin
+        Log.Add('NEW');
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    var
+        Log: Codeunit "NFL Log";
+    begin
+        Log.Add('AGCR');
+    end;
+}
+
+page 78733 "NFL Factbox Neither"
+{
+    PageType = Document;
+    SourceTable = "NFL Head";
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("Code"; Rec."Code") { }
+                field(Note; Rec.Note) { }
+            }
+        }
+        area(FactBoxes)
+        {
+            part(Lines; "NFL Part Neither")
+            {
+                SubPageLink = "Head Code" = field("Code");
             }
         }
     }

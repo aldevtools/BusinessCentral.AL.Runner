@@ -58,6 +58,16 @@ codeunit 78731 "NFL Refused"
         P.Close();
     end;
 
+    [Test]
+    procedure FactBoxPartSavesInNewRecord()
+    var
+        P: TestPage "NFL Factbox";
+    begin
+        Seed('save');
+        P.OpenEdit();
+        P.Close();
+    end;
+
     local procedure Seed(Mode: Text)
     var
         Head: Record "NFL Head";

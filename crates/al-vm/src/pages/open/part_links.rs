@@ -186,12 +186,21 @@ impl Session {
                 }
                 stamped?;
             }
-            self.page_trigger(st, "onnewrecord", vec![Value::Boolean(true)])?;
-            self.page_event(st, "onnewrecordevent", None, Some(true))?;
-            self.set_xrec(st);
-            self.page_trigger(st, "onaftergetcurrrecord", vec![])?;
-            self.page_event(st, "onaftergetcurrrecordevent", None, None)?;
+            super::factbox_line::running_its_triggers(st, || self.part_blank_line_triggers(st))?;
         }
+        Ok(())
+    }
+
+    /// OnNewRecord and OnAfterGetCurrRecord of the blank line of part `st`, with their page events.
+    fn part_blank_line_triggers(&mut self, st: &St) -> Result<(), Signal> {
+        let ours = super::failed_link::line_beside_failed_link(st);
+        let saves = super::failed_link::SavesAsked::take(st);
+        self.page_trigger(st, "onnewrecord", vec![Value::Boolean(true)])?;
+        self.page_event(st, "onnewrecordevent", None, Some(true))?;
+        saves.refuse_new_ones(st, ours)?;
+        self.set_xrec(st);
+        self.page_trigger(st, "onaftergetcurrrecord", vec![])?;
+        self.page_event(st, "onaftergetcurrrecordevent", None, None)?;
         Ok(())
     }
 

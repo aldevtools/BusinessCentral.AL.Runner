@@ -28,23 +28,33 @@ impl Session {
         if let Some(failed) = h.failed_link.as_ref() {
             return failed.scope != FailedLinkScope::AsBefore;
         }
-        let table = self.page_rec(st).borrow().table as usize;
-        let validated_alone = match (
-            part.part_link.as_ref().map(|l| l.entries.as_slice()),
-            engine.program.objects[table].table.as_ref(),
-        ) {
-            (Some([ir::LinkEntry::Field(own, _)]), Some(table)) => {
-                table.fields[*own].on_validate.is_some() && !table.fields[*own].relation
-            }
-            _ => false,
-        };
-        validated_alone
+        // A part of the FactBoxes area without such a field runs its line in another way beside one that has it, which is not modelled.
+        let every_box_validates = (page_of(&engine, &host).controls.iter().enumerate())
+            .filter(|(_, c)| c.kind == ir::ControlKind::Part && c.factbox)
+            .all(|(i, _)| self.links_validated_field(&host, i));
+        every_box_validates
             && !h.lookup
             && h.cursor == Cursor::Row
             && !h.draft
             && self.is_card_or_document(&host)
             && self.part_measured_beside(&host, control)
             && self.other_parts_measured(&host, control)
+    }
+
+    /// Whether the only link field of part `control` of `host` has an OnValidate and no TableRelation.
+    fn links_validated_field(&self, host: &St, control: usize) -> bool {
+        let engine = self.engine();
+        let h = host.borrow();
+        let link = page_of(&engine, host).controls[control].part_link.as_ref();
+        let (Some((_, part)), Some([ir::LinkEntry::Field(own, _)])) = (
+            h.parts.iter().find(|(i, _)| *i == control),
+            link.map(|l| l.entries.as_slice()),
+        ) else {
+            return false;
+        };
+        let table = self.page_rec(part).borrow().table as usize;
+        (engine.program.objects[table].table.as_ref())
+            .is_some_and(|t| t.fields[*own].on_validate.is_some() && !t.fields[*own].relation)
     }
 
     /// The runs of the blank line of part `st`, `runs` for a part of the content area.
@@ -55,6 +65,17 @@ impl Session {
         assume(Assumption::PartLinkErrorSwallowed);
         st.borrow_mut().factbox_open_line = FactboxOpenLine::Unvalidated;
         1
+    }
+
+    /// CurrPage.Update or CurrPage.SaveRecord of part `st` while it stands on such a line, called by anything but the triggers of the
+    /// line: BC then validates the link value once more (the `*_Factbox_Accepted_PartUpdate` cells), which is not modelled.
+    pub(in crate::pages) fn refuse_update_of_factbox_line(st: &St) -> Result<(), Signal> {
+        if on_factbox_line(st) {
+            return unsupported(
+                "an update of a part in the FactBoxes area by its own code while its link value was not validated as the host opened",
+            );
+        }
+        Ok(())
     }
 
     /// The answer of the test call `name` on part `st` while it stands on such a line; `None`: the call runs as usual.
@@ -99,6 +120,19 @@ impl Session {
             _ => Ok(None),
         }
     }
+}
+
+/// Runs `triggers`, the triggers of the blank line of part `st`, which may update the part without effect.
+pub(super) fn running_its_triggers<T>(st: &St, triggers: impl FnOnce() -> T) -> T {
+    let ours = on_factbox_line(st);
+    if ours {
+        st.borrow_mut().factbox_open_line = FactboxOpenLine::Running;
+    }
+    let ran = triggers();
+    if ours {
+        st.borrow_mut().factbox_open_line = FactboxOpenLine::Unvalidated;
+    }
+    ran
 }
 
 /// Whether part `st` stands on such a line. As its host moves to a row with the same link value, BC runs nothing there.

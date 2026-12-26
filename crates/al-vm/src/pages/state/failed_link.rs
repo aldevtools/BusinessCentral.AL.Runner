@@ -46,6 +46,8 @@ pub enum FactboxOpenLine {
     No,
     /// It stands on that line.
     Unvalidated,
+    /// The triggers of that line run.
+    Running,
     /// The test called New on it since.
     New,
 }
