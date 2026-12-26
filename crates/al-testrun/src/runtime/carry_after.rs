@@ -224,12 +224,32 @@ impl<'c> After<'c> {
     }
 }
 
+/// How a link ran, for what it carries on ([`follow`]).
+#[derive(Clone, Copy)]
+pub(super) enum Ran {
+    /// To a result, and it read nothing the links before it left unknown ([`After::refusal`]).
+    Known,
+    /// Any other way: BC's run of it may have made other writes.
+    NotKnown {
+        /// The stores that run can have changed (`not_run_link::changeable_storage`); it leaves the others as it found them.
+        can_change: al_vm::StorageKinds,
+        /// It can have taken a number of a sequence of `Carried::followed` (`not_run_link::can_change_sequences`).
+        takes_numbers: bool,
+    },
+}
+
 /// What a link that left `left` carries on to the later links after `before`, what the links before it in its suite
-/// left. `known_run`: it ran to a result and read nothing `before` left unknown ([`After::refusal`]). What it changed
-/// after links whose rows are not known (`Carried::unfinished`) is not known either, unless it is a known run; what the
-/// links before them left stays known (`Carried::unknown`). An unbounded carry stays unbounded (`Carried::unbounded`):
-/// every table it names counts as not known ([`After::new`]).
-pub(super) fn follow(left: &mut Carried, before: &Carried, known_run: bool, takes_numbers: bool) {
+/// left. What it changed after links whose rows are not known (`Carried::unfinished`) is not known either, unless it is a
+/// known run (`ran`); what the links before them left stays known (`Carried::unknown`). An unbounded carry stays unbounded
+/// (`Carried::unbounded`): every table it names counts as not known ([`After::new`]).
+pub(super) fn follow(left: &mut Carried, before: &Carried, ran: Ran) {
+    let (known_run, can_change, takes_numbers) = match ran {
+        Ran::Known => (true, al_vm::StorageKinds::NONE, false),
+        Ran::NotKnown {
+            can_change,
+            takes_numbers,
+        } => (false, can_change, takes_numbers),
+    };
     if before.unfinished.is_some() && !known_run {
         left.unknown.extend(left.tables.iter().copied());
     }
@@ -243,12 +263,13 @@ pub(super) fn follow(left: &mut Carried, before: &Carried, known_run: bool, take
     left.unpinned.merge(&before.unpinned);
     // A link that is not a known run took its numbers from a state BC may not have had. What it leaves of any sequence is
     // not known when a link before it changed one that is not followed by name (main's rule: it refused every later
-    // reader of any sequence there, `numbers_taken.rs` named all of them).
+    // reader of any sequence there, `numbers_taken.rs` named all of them) and the link can change one itself. A link that
+    // can change none left them as it found them, whatever branch BC's run of it took.
     let sequences = al_vm::StorageKinds::only(al_vm::StorageKind::Sequences);
-    if !known_run && before.unpinned.kinds.contains(al_vm::StorageKind::Sequences) {
+    if can_change.intersects(sequences) && before.unpinned.kinds.intersects(sequences) {
         left.unpinned.widen(sequences);
         left.followed.clear();
-    } else if !known_run && takes_numbers && !before.followed.is_empty() {
+    } else if takes_numbers && !before.followed.is_empty() {
         // The sequences an earlier link inserted and `unpinned` leaves out (`Carried::followed`): BC's run of this link
         // started from another state and may have taken another branch, and with it a number of one of them
         // (`takes_numbers`: `not_run_link::can_change_sequences`). They are unpinned again, as on main, and no other:
@@ -263,8 +284,9 @@ pub(super) fn follow(left: &mut Carried, before: &Carried, known_run: bool, take
     } else {
         left.followed.extend(before.followed.iter().cloned());
     }
-    // A link that is not a known run may have changed a followed isolated storage key differently on BC: main's answer.
-    if !known_run && !before.followed_keys.is_empty() {
+    // A link that is not a known run and can change isolated storage may have changed a followed key differently on BC:
+    // main's answer.
+    if can_change.contains(al_vm::StorageKind::IsolatedStorage) && !before.followed_keys.is_empty() {
         left.unpinned.merge(&al_vm::StorageSet::new(
             al_vm::StorageKinds::only(al_vm::StorageKind::IsolatedStorage),
             Default::default(),
@@ -415,6 +437,14 @@ mod tests {
         }
     }
 
+    /// A link that is not a known run and whose reach can change either store.
+    fn not_known(takes_numbers: bool) -> Ran {
+        Ran::NotKnown {
+            can_change: StorageKinds::ALL,
+            takes_numbers,
+        }
+    }
+
     /// The shape corpus PR 1657 measured (`after_disabled_measured`): hub writers all under Disabled, MessageHandlers only,
     /// TestPermissions = Disabled. A writer under another isolation or a refused one (`writers_disabled` false), another
     /// handler kind, a mixed list and another TestPermissions stay unpinned (main's refusal).
@@ -479,7 +509,7 @@ mod tests {
         let table = oi(&l, "T") as u32;
         let mut left = Carried::nothing();
         left.tables.insert(table);
-        follow(&mut left, &super::super::discovery::not_known("a panic"), true, false);
+        follow(&mut left, &super::super::discovery::not_known("a panic"), Ran::Known);
         let reader = oi(&l, "ReadsATable");
         let after = After::new(&engine, &l, &left, reader, 1);
         assert!(after.refusal(&run(reader, StorageKinds::NONE, Some(table))).is_some());
@@ -714,7 +744,7 @@ mod tests {
         };
         setup.unpinned = setup.storage.clone();
         setup.storage_why = Some("why".into());
-        follow(&mut setup, &onrun, true, false);
+        follow(&mut setup, &onrun, Ran::Known);
         let after = After::new(&engine, &l, &setup, o, 1);
         assert!(
             after
@@ -743,8 +773,8 @@ mod tests {
             )
         };
         let (mut refused, mut known) = (Carried::nothing(), Carried::nothing());
-        follow(&mut refused, &before, false, false);
-        follow(&mut known, &before, true, false);
+        follow(&mut refused, &before, not_known(false));
+        follow(&mut known, &before, Ran::Known);
         assert!(reads(&refused, "S3") && reads(&refused, "S1"));
         assert!(reads(&known, "S1") && !reads(&known, "S3"));
         // After links that left a sequence followed by name (`Carried::followed`), only a link that can take a number itself
@@ -752,15 +782,15 @@ mod tests {
         let mut inserted = Carried::nothing();
         inserted.followed = [key("S1")].into();
         let (mut takes, mut cannot, mut known) = (Carried::nothing(), Carried::nothing(), Carried::nothing());
-        follow(&mut takes, &inserted, false, true);
-        follow(&mut cannot, &inserted, false, false);
-        follow(&mut known, &inserted, true, true);
+        follow(&mut takes, &inserted, not_known(true));
+        follow(&mut cannot, &inserted, not_known(false));
+        follow(&mut known, &inserted, Ran::Known);
         assert!(reads(&takes, "S1") && !reads(&takes, "S3") && takes.followed.is_empty());
         assert!(!reads(&cannot, "S1") && cannot.followed == inserted.followed);
         assert!(!reads(&known, "S1") && known.followed == inserted.followed);
         // With no sequence followed, a link that can take a number changes nothing (review round 4, HIGH 1): main's answer.
         let mut none = Carried::nothing();
-        follow(&mut none, &Carried::nothing(), false, true);
+        follow(&mut none, &Carried::nothing(), not_known(true));
         assert!(!reads(&none, "S1") && none.unpinned.is_empty());
     }
 
@@ -771,16 +801,16 @@ mod tests {
         left.storage.kinds = StorageKinds::only(StorageKind::Sequences);
         let mut before = Carried::nothing();
         before.storage.kinds = StorageKinds::only(StorageKind::IsolatedStorage);
-        follow(&mut left, &before, true, false);
+        follow(&mut left, &before, Ran::Known);
         assert_eq!(left.storage.kinds, StorageKinds::ALL);
         // Named sequences join; an unknown scope absorbs.
         let key = |n: &str| (String::new(), n.to_string());
         left.storage.seq = al_vm::SeqScope::Keys([key("A")].into());
         before.storage.seq = al_vm::SeqScope::Keys([key("B")].into());
-        follow(&mut left, &before, true, false);
+        follow(&mut left, &before, Ran::Known);
         assert_eq!(left.storage.seq, al_vm::SeqScope::Keys([key("A"), key("B")].into()));
         before.storage.seq = al_vm::SeqScope::Any;
-        follow(&mut left, &before, true, false);
+        follow(&mut left, &before, Ran::Known);
         assert_eq!(left.storage.seq, al_vm::SeqScope::Any);
     }
 
@@ -803,7 +833,7 @@ mod tests {
             let mut c = Carried::nothing();
             c.unfinished = Some("failed".into());
             c.changeable = changeable;
-            follow(&mut c, &before(), true, false);
+            follow(&mut c, &before(), Ran::Known);
             c
         };
         let none = after(StorageKinds::NONE);
@@ -819,9 +849,50 @@ mod tests {
         assert!(!isolated.followed.is_empty() && isolated.followed_keys.is_empty());
         // A link after it hands on what the partial one can have changed.
         let mut later = Carried::nothing();
-        follow(&mut later, &sequences, true, false);
+        follow(&mut later, &sequences, Ran::Known);
         assert_eq!(later.changeable, StorageKinds::only(seq));
         assert_eq!(later.storage, sequences.storage);
+    }
+
+    /// A refused link that can change neither store leaves both as the links before it left them; one that can change a
+    /// store makes that store unknown and no other (corpus-pr2364:"CCK Hub Dis B" with an earlier link that left a sequence
+    /// unpinned: a codeunit that only reads isolated storage takes no number).
+    #[test]
+    fn a_refused_link_makes_only_the_stores_it_can_change_unknown() {
+        let (seq, iso) = (StorageKind::Sequences, StorageKind::IsolatedStorage);
+        let slots = |a: &str, n: &str| al_vm::SeqScope::Keys([(a.to_string(), n.to_string())].into());
+        let before = || {
+            let mut c = Carried::nothing();
+            c.unpinned = al_vm::StorageSet::new(StorageKinds::only(seq), slots("", "S1"), Default::default());
+            c.storage = c.unpinned.clone();
+            c.followed = [("".to_string(), "S2".to_string())].into();
+            c.followed_keys = [("app".to_string(), "k".to_string())].into();
+            c
+        };
+        let after = |can_change| {
+            let mut c = Carried::nothing();
+            let takes_numbers = false;
+            follow(
+                &mut c,
+                &before(),
+                Ran::NotKnown {
+                    can_change,
+                    takes_numbers,
+                },
+            );
+            c
+        };
+        let none = after(StorageKinds::NONE);
+        assert_eq!(none.unpinned, before().unpinned);
+        assert_eq!(none.followed, before().followed);
+        assert_eq!(none.followed_keys, before().followed_keys);
+        let sequences = after(StorageKinds::only(seq));
+        assert_eq!(sequences.unpinned.seq, al_vm::SeqScope::Any);
+        assert!(sequences.followed.is_empty() && !sequences.followed_keys.is_empty());
+        let isolated = after(StorageKinds::only(iso));
+        assert_eq!(isolated.unpinned.seq, slots("", "S1"));
+        assert_eq!(isolated.unpinned.iso, slots("app", "k"));
+        assert!(!isolated.followed.is_empty() && isolated.followed_keys.is_empty());
     }
 
     /// A link that did not run to its end, or ran after a refused step, may have made other store writes than BC's: of the
@@ -842,22 +913,22 @@ mod tests {
         let mut stopped = Carried::nothing();
         stopped.unfinished = Some("stopped".into());
         stopped.changeable = StorageKinds::ALL;
-        follow(&mut stopped, &before, false, false);
+        follow(&mut stopped, &before, not_known(false));
         assert_eq!(stopped.storage, all);
         let mut after_refused = Carried::nothing();
         after_refused.after_refused = Some(super::super::after_refused::Step::new("refused install code", "why"));
         after_refused.changeable = StorageKinds::ALL;
         before.storage = only_iso.clone();
-        follow(&mut after_refused, &before, true, false);
+        follow(&mut after_refused, &before, Ran::Known);
         assert_eq!(after_refused.storage, all);
         // A clean link after a clean link keeps the united kinds; a partial link with nothing before it changed nothing.
         let mut clean = Carried::nothing();
-        follow(&mut clean, &before, true, false);
+        follow(&mut clean, &before, Ran::Known);
         assert_eq!(clean.storage, only_iso);
         let mut empty = Carried::nothing();
         empty.unfinished = Some("stopped".into());
         empty.changeable = StorageKinds::ALL;
-        follow(&mut empty, &Carried::nothing(), false, false);
+        follow(&mut empty, &Carried::nothing(), not_known(false));
         assert_eq!(empty.storage, none);
         // The partial link first, a clean link after it (round 2 HIGH 1): the first link's diff is empty, the second changes
         // one store, a later reader of the other store may not be served.
@@ -866,14 +937,14 @@ mod tests {
         stopped_first.changeable = StorageKinds::ALL;
         let mut clean_after = Carried::nothing();
         clean_after.storage = only_seq.clone();
-        follow(&mut clean_after, &stopped_first, true, false);
+        follow(&mut clean_after, &stopped_first, Ran::Known);
         assert_eq!(clean_after.storage, all);
         let mut refused_first = Carried::nothing();
         refused_first.after_refused = Some(super::super::after_refused::Step::new("refused install code", "why"));
         refused_first.changeable = StorageKinds::ALL;
         let mut clean_after = Carried::nothing();
         clean_after.storage = only_iso.clone();
-        follow(&mut clean_after, &refused_first, true, false);
+        follow(&mut clean_after, &refused_first, Ran::Known);
         assert_eq!(clean_after.storage, all);
     }
 }

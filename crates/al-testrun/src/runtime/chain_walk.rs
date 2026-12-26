@@ -17,7 +17,7 @@
 //! link or a member with a test refused mid-run starts fresh); `ChainReport::singles_kept` and `singles_read_carried`
 //! count for `--timings`.
 
-use super::carry_after::After;
+use super::carry_after::{After, Ran};
 use super::corpus::observed_detail;
 use super::not_run_link::not_run_link;
 use super::*;
@@ -186,6 +186,7 @@ impl ChainWalk<'_> {
                 Link::Refused(oi, _) => *oi,
                 Link::Discovery(p) => units[p.unit].oi,
             };
+            let discovery = matches!(link, Link::Discovery(_));
             // Whether the run of a run link made a NumberSequence call (`carry_after.rs` `follow`).
             let mut called_sequences = false;
             let mut left = match link {
@@ -314,16 +315,26 @@ impl ChainWalk<'_> {
                 left.baseline = self.baseline.cloned();
             }
             if let Some((_, _, _, b)) = before {
-                let takes = !known_run
-                    && !b.followed.is_empty()
-                    && (called_sequences
-                        || super::not_run_link::can_change_sequences(engine, lowered, link_oi, &b.followed));
-                // A run that read what a link without a complete result left may have changed other stores on BC.
-                if (left.partial() || b.partial()) && (!known_run || read_flagged) {
-                    left.changeable |=
-                        left.storage.kinds | super::not_run_link::changeable_storage(engine, lowered, link_oi);
+                // The stores BC's run of it may have changed otherwise, when it is not a known run or read what a link after a
+                // refused step left: both when it runs code that the reach of `link_oi` does not name.
+                let can_change = match known_run && !read_flagged {
+                    true => al_vm::StorageKinds::NONE,
+                    false if discovery || self.runner_code(si) => al_vm::StorageKinds::ALL,
+                    false => left.storage.kinds | super::not_run_link::changeable_storage(engine, lowered, link_oi),
+                };
+                if left.partial() || b.partial() {
+                    left.changeable |= can_change;
                 }
-                super::carry_after::follow(&mut left, b, known_run, takes);
+                let ran = match known_run {
+                    true => Ran::Known,
+                    false => Ran::NotKnown {
+                        can_change,
+                        takes_numbers: !b.followed.is_empty()
+                            && (called_sequences
+                                || super::not_run_link::can_change_sequences(engine, lowered, link_oi, &b.followed)),
+                    },
+                };
+                super::carry_after::follow(&mut left, b, ran);
             }
             left.hub_disabled = disabled_writer && before.is_none_or(|(_, _, _, b)| b.hub_disabled);
             carried.push((si, id, leg, left));
@@ -336,6 +347,13 @@ impl ChainWalk<'_> {
             super::run::LANE_SINGLES.with(|c| *c.borrow_mut() = None);
         }
         carried
+    }
+
+    /// Whether the codeunits of suite `si` run through a test runner codeunit other than the TestRunnerHub (`Unit::runner`, or
+    /// `run.rs` `runner_disabled`): its triggers can change either store, and no reach of a test codeunit names them.
+    fn runner_code(&self, si: usize) -> bool {
+        (self.units.iter())
+            .any(|u| u.si == si && !u.hub && (u.runner.is_some() || u.isolation == TestIsolation::Disabled))
     }
 
     /// Runs BcContainerHelper's discovery pass `p` of suite `si` from the walk's start and returns what it left
