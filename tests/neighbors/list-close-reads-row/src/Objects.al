@@ -492,3 +492,28 @@ page 50110 "NCR Host Two"
         Log.Add('C');
     end;
 }
+
+// Outside the measured shapes of the new line on a stored Worksheet opened with OpenView: an empty view, and a host of a part
+// that declares Visible. Both keep main's answer.
+page 50112 "NCR Worksheet Host Vis"
+{
+    PageType = Worksheet;
+    SourceTable = "NCR Host";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Hosts)
+            {
+                field("No."; Rec."No.") { ApplicationArea = All; }
+            }
+            part(Lines; "NCR Part") { ApplicationArea = All; Visible = ShowLines; }
+        }
+    }
+
+    var
+        ShowLines: Boolean;
+}

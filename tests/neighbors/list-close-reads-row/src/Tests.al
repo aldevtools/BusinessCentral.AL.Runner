@@ -506,6 +506,31 @@ codeunit 50101 "NCR Tests"
         P.Close();
     end;
 
+    [Test]
+    procedure Worksheet_EmptyView_NoLine()
+    var
+        P: TestPage "NCR Worksheet";
+    begin
+        Seed();
+        Row.DeleteAll();
+        P.OpenView();
+        Log.Add(Format(P.Next()));
+        P.Close();
+        Check('No Q C');
+    end;
+
+    [Test]
+    procedure Worksheet_PartDeclaresVisible_NoLine()
+    var
+        P: TestPage "NCR Worksheet Host Vis";
+    begin
+        Seed();
+        P.OpenView();
+        Log.Forget();
+        Log.Add(Format(P.Next()));
+        Check('No');
+    end;
+
     local procedure Seed()
     var
         Host: Record "NCR Host";

@@ -48,9 +48,10 @@ impl Session {
         // A Worksheet over a temporary source carries it opened with OpenView too: Next from its last row answers true on the
         // blank line (corpus:"LT QR Moved Tests" QR_TempWs_OpenView_NoMove `next` `Yes|`, `next log`
         // `C:;`, _FindLast, _RangeFindLast, _GetOutsideRange, QR_TempWsNext_OpenView_NoMove, writer Y57).
-        // So does one over a stored source (`stored_worksheet_view`).
+        // So does one over a stored source, on the measured shapes (`stored_worksheet_line`).
         let worksheet_view = st.borrow().mode == PageMode::View
-            && engine.object_facts[object].page_type == Some(al_ir::PageType::Worksheet);
+            && engine.object_facts[object].page_type == Some(al_ir::PageType::Worksheet)
+            && (self.page_rec(st).borrow().temporary || self.stored_worksheet_line(st));
         let offered = has_repeater
             && !tree
             && (st.borrow().mode == PageMode::Edit || worksheet_view)
@@ -629,9 +630,23 @@ impl Session {
 }
 
 impl Session {
-    /// Whether `st` is a Worksheet over a stored source opened with OpenView, outside the cells of `ws_open_cell`: it has the
-    /// new line too, Next from its last row answers Yes there (corpus PR 2848, cell Sheet_View_NextPastEnd; assumption
-    /// list-close-reads-row-again).
+    /// Whether the Worksheet over a stored source in `st` is one measured with the new line at OpenView: its view has rows
+    /// and no part declares Visible (corpus PR 2848, cells Sheet_View_NextPastEnd and the SheetHost cells). Otherwise it
+    /// has no line, as before: an empty view outside the cells of `ws_open_cell`, and a host of a part that declares
+    /// Visible, are not measured.
+    fn stored_worksheet_line(&mut self, st: &St) -> bool {
+        let engine = self.engine();
+        let part_declares_visible = page_of(&engine, st)
+            .controls
+            .iter()
+            .any(|c| c.kind == ir::ControlKind::Part && c.prop("visible").is_some());
+        drop(engine);
+        !part_declares_visible && self.page_view_has_rows(st)
+    }
+
+    /// Whether `st` is a Worksheet over a stored source opened with OpenView, outside the cells of `ws_open_cell`, that has
+    /// the new line (`stored_worksheet_line`): Next from its last row answers Yes there (corpus PR 2848, cell
+    /// Sheet_View_NextPastEnd; assumption list-close-reads-row-again).
     fn stored_worksheet_view(&self, st: &St) -> bool {
         let s = st.borrow();
         s.new_line
