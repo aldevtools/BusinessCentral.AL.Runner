@@ -34,7 +34,9 @@ pub(super) enum Tok {
     Alias(String),
     Anchor(String),
     Tag(String, String),
-    Scalar(String, Style),
+    /// A scalar, and whether the next `:` came before the parser read it, with no flow form or `,` between: then a null
+    /// word is a text.
+    Scalar(String, Style, bool),
 }
 
 #[derive(Clone, Copy)]
@@ -43,6 +45,17 @@ struct SimpleKey {
     tok: usize,
     line: usize,
     pos: usize,
+}
+
+/// [`Scanner::after`]: each stays set until the next plain scalar.
+#[derive(Clone, Copy, Default)]
+struct After {
+    /// A quoted scalar in a flow form.
+    quoted: bool,
+    /// The start of a flow form.
+    start: bool,
+    /// The end of a flow form.
+    end: bool,
 }
 
 struct Scanner {
@@ -54,11 +67,17 @@ struct Scanner {
     indent: i64,
     indents: Vec<i64>,
     allowed: bool,
+    /// The last plain or quoted scalar the parser has not read yet, until a flow form, a `,` or the `:` that marks it.
+    last_scalar: Option<usize>,
     flow: usize,
     keys: Vec<Option<SimpleKey>>,
+    /// The column where the last simple key of a block started, also after it was used or went stale.
+    last_key_col: usize,
     yaml_directives: usize,
     /// The open flow forms, `[` or `{`, innermost last.
     flows: Vec<char>,
+    /// What a flow form read last, which decides whether a `:` without a blank after it is a value (`flow_value`).
+    after: After,
     /// Whether a rule of corpus PR 1549 decided the text.
     marked: bool,
     /// The U+0085, U+2028 and U+2029 read where corpus PR 1549 measured them.
@@ -93,8 +112,11 @@ pub(super) fn tokens(text: &[char]) -> Scan {
         allowed: true,
         flow: 0,
         keys: vec![None],
+        last_key_col: 0,
         yaml_directives: 0,
         flows: Vec::new(),
+        last_scalar: None,
+        after: After::default(),
         marked: false,
         unicode_breaks: 0,
     };
@@ -180,6 +202,12 @@ impl Scanner {
         is_blank(c) || is_break(c) || self.i + k >= self.s.len()
     }
 
+    fn blanks(&mut self) {
+        while is_blank(self.at(0)) {
+            self.adv();
+        }
+    }
+
     fn breakz(&self) -> bool {
         is_break(self.at(0)) || self.eof()
     }
@@ -210,6 +238,9 @@ impl Scanner {
     }
 
     fn next_token(&mut self) -> Res<()> {
+        // The parser waits while an open simple key could still insert a token before the scalar; else it read it already.
+        let waits = |i: usize| self.keys.iter().flatten().any(|k| k.tok <= i);
+        self.last_scalar = self.last_scalar.filter(|&i| waits(i));
         self.skip_to_next_token()?;
         self.stale_keys()?;
         self.unroll(self.col as i64);
@@ -231,7 +262,23 @@ impl Scanner {
             let start = c == '-';
             self.i += 3;
             self.col += 3;
+            let first = self.toks.len() == 1;
             self.toks.push(if start { Tok::DocStart } else { Tok::DocEnd });
+            if !start {
+                self.blanks();
+                if !self.breakz() && self.at(0) != '#' && !first {
+                    return Err(Fail::Bad);
+                }
+                if first {
+                    self.toks.pop();
+                    self.skip_to_next_token()?;
+                    if !self.eof() {
+                        return Err(Fail::Refuse(
+                            "ReadFromYaml of a text that starts with `...` and goes on after it (Business Central ends with an internal error)",
+                        ));
+                    }
+                }
+            }
             return Ok(());
         }
         match c {
@@ -241,26 +288,51 @@ impl Scanner {
                 self.remove_key()?;
                 self.allowed = true;
                 self.adv();
+                if self.at(0) == '#' {
+                    return Err(Fail::Bad);
+                }
+                self.last_scalar = None;
                 self.toks.push(Tok::FlowEntry);
                 Ok(())
             }
             '-' if self.blankz(1) => self.block_entry(),
-            '?' if self.flow > 0 || self.blankz(1) => self.key(),
-            ':' if self.flow > 0 || self.blankz(1) => self.value(),
+            '-' if self.flow > 0 && ",[]{}".contains(self.at(1)) => Err(Fail::Bad),
+            '?' if self.blankz(1) => self.key(),
+            ':' if (self.flow == 0 && self.blankz(1)) || self.flow_value() => self.value(),
             '*' | '&' => self.anchor(c == '*'),
             '!' => self.tag(),
             '|' | '>' if self.flow == 0 => self.block_scalar(c == '>'),
             '\'' | '"' => self.flow_scalar(c),
+            // A tab where a block node may start: white space only past the indentation of the open block.
+            '\t' if self.indent >= self.col as i64 => Err(Fail::Bad),
+            '\t' => {
+                self.adv();
+                Ok(())
+            }
             _ => {
                 let starts = !(self.blankz(0) || "-?:,[]{}#&*!|>'\"%@`".contains(c))
-                    || (c == '-' && !is_blank(self.at(1)))
-                    || (self.flow == 0 && (c == '?' || c == ':') && !self.blankz(1));
+                    || c == '-'
+                    || ((c == '?' || c == ':') && !self.blankz(1))
+                    || (self.allowed && self.flow > 0);
                 if !starts {
                     return Err(Fail::Bad);
                 }
+                if c == ':' && (self.after.quoted || (self.after.end && !self.after.start)) {
+                    self.adv();
+                }
+                self.after = After::default();
                 self.plain_scalar()
             }
         }
+    }
+
+    /// Whether a `:` in a flow form ends a key: not where a node may start, and only before a blank or `,`, or right after a
+    /// quoted scalar or a flow form.
+    fn flow_value(&self) -> bool {
+        self.flow > 0
+            && !self.allowed
+            && !(self.after.quoted && self.at(1) == ':')
+            && (self.blankz(1) || self.at(1) == ',' || self.after.quoted || self.after.start || self.after.end)
     }
 
     fn skip_to_next_token(&mut self) -> Res<()> {
@@ -268,8 +340,7 @@ impl Scanner {
             let c = self.at(0);
             if c == ' ' {
                 self.adv();
-            } else if c == '\t' {
-                self.indent_tab()?;
+            } else if c == '\t' && (self.flow > 0 || !self.allowed) {
                 self.adv();
             } else if c == '#' {
                 self.comment();
@@ -282,51 +353,6 @@ impl Scanner {
                 return Ok(());
             }
         }
-    }
-
-    /// A tab between tokens. Inside a line, and in a flow form also in the indentation, it is white space (corpus PR 1530
-    /// BomTabsSpaces cm26; PR 1549 JsonYamlFinalStructure.al `Tabs1_7`-`Tabs1_10`, `Tabs2_11`-`Tabs2_15`, `Tabs2_19`).
-    /// In the indentation of a block line it is white space before the first node of the document (`Tabs1_1`-`Tabs1_4`,
-    /// `Tabs1_19`, `Tabs1_20`, `Tabs2_1`, `Tabs2_2`, `Tabs2_5`, `Tabs2_16`-`Tabs2_18`) and after spaces on the line after
-    /// a `:` before a plain key (`Tabs1_5`); at column 0 after a node it is the YAML error (PR 1530 bt8, bt11). Other
-    /// places are not measured.
-    fn indent_tab(&mut self) -> Res<()> {
-        let only_spaces = self.s[self.i - self.col..self.i].iter().all(|&p| p == ' ');
-        let first_line_start = self.line == 0 && self.col == 0;
-        if !only_spaces || first_line_start {
-            return Ok(());
-        }
-        let first_node = self.toks.iter().all(|t| {
-            matches!(
-                t,
-                Tok::StreamStart | Tok::Version(_) | Tok::TagDirective(..) | Tok::DocStart
-            )
-        });
-        let after_value = self.col > 0 && self.toks.last() == Some(&Tok::Value) && self.plain_key_follows();
-        if self.flow > 0 || first_node || after_value {
-            self.marked = true;
-            return Ok(());
-        }
-        if self.col == 0 {
-            return Err(Fail::Bad);
-        }
-        Err(Fail::Refuse(
-            "ReadFromYaml of a tab in the indentation of a block line at a place no probe measured",
-        ))
-    }
-
-    /// Whether the blanks at the read position are followed by a plain key of word characters and `: ` (the measured
-    /// line after a `:`, `Tabs1_5`: `o:~  {T}q: a`).
-    fn plain_key_follows(&self) -> bool {
-        let mut k = 0;
-        while is_blank(self.at(k)) {
-            k += 1;
-        }
-        let start = k;
-        while word(self.at(k)) {
-            k += 1;
-        }
-        k > start && self.at(k) == ':' && self.blankz(k + 1)
     }
 
     fn stale_keys(&mut self) -> Res<()> {
@@ -372,6 +398,9 @@ impl Scanner {
                 line: self.line,
                 pos: self.i,
             });
+            if self.flow == 0 {
+                self.last_key_col = self.col;
+            }
         }
         Ok(())
     }
@@ -415,6 +444,8 @@ impl Scanner {
         self.flows.push(c);
         self.keys.push(None);
         self.allowed = true;
+        self.after.start = true;
+        self.last_scalar = None;
         self.adv();
         self.toks
             .push(if c == '[' { Tok::FlowSeqStart } else { Tok::FlowMapStart });
@@ -429,7 +460,12 @@ impl Scanner {
             self.keys.pop();
         }
         self.allowed = false;
+        self.after.end = true;
+        self.last_scalar = None;
         self.adv();
+        if c == ']' && self.at(0) == '#' {
+            return Err(Fail::Bad);
+        }
         self.toks.push(if c == ']' { Tok::FlowSeqEnd } else { Tok::FlowMapEnd });
         Ok(())
     }
@@ -463,6 +499,9 @@ impl Scanner {
     }
 
     fn value(&mut self) -> Res<()> {
+        if let Some(Tok::Scalar(_, _, key)) = self.last_scalar.take().and_then(|i| self.toks.get_mut(i)) {
+            *key = true;
+        }
         let sk = self.keys.last().copied().flatten();
         if let Some(sk) = sk {
             // A long key in a flow mapping reads (`flow-1025`); in a flow sequence (`[k..k: 1]`) it is not measured.
@@ -485,7 +524,12 @@ impl Scanner {
                 }
                 self.roll(self.col, None, Tok::BlockMapStart);
             }
-            self.allowed = self.flow == 0;
+            // A `:` at column 0 after a key that started there: the key is empty, and no other key may follow on the line.
+            let empty_key = self.flow == 0 && self.col == 0 && self.last_key_col == 0;
+            if empty_key {
+                self.toks.push(Tok::Key);
+            }
+            self.allowed = self.flow == 0 && !empty_key;
         }
         self.adv();
         self.toks.push(Tok::Value);
@@ -582,6 +626,11 @@ impl Scanner {
                 }
             }
         }
+        if matches!(self.toks.last(), Some(Tok::StreamStart | Tok::DocStart)) && suffix.contains(['[', ']']) {
+            return Err(Fail::Refuse(
+                "ReadFromYaml of a document under a tag with `[` or `]` (not measured)",
+            ));
+        }
         let c = self.at(0);
         // A tag right before the end of a flow form is the YAML error (corpus PR 1549 JsonYamlFinalTags.al
         // `Position1_11`, `Position1_12`, `Position1_14`); before a `,` it is not measured.
@@ -610,6 +659,9 @@ impl Scanner {
         let mut name = String::new();
         while word(self.at(0)) {
             name.push(self.adv());
+        }
+        if name.is_empty() || self.eof() || !self.blankz(0) {
+            return Err(Fail::Bad);
         }
         let blanks = |s: &mut Scanner| {
             while is_blank(s.at(0)) {
@@ -691,6 +743,7 @@ impl Scanner {
     fn plain_scalar(&mut self) -> Res<()> {
         self.save_key()?;
         self.allowed = false;
+        let required = self.keys.last().copied().flatten().is_some_and(|k| k.required);
         let indent = self.indent + 1;
         let (mut out, mut ws, mut lead, mut trail) = (String::new(), String::new(), String::new(), String::new());
         let mut leading = false;
@@ -698,9 +751,12 @@ impl Scanner {
             if self.doc_indicator('-') || self.doc_indicator('.') || self.at(0) == '#' {
                 break;
             }
+            // A word that starts with `*` keeps its `: `, unless the scalar must be a key.
+            let star = self.at(0) == '*' && !required;
             while !self.blankz(0) {
                 let c = self.at(0);
-                if (c == ':' && self.blankz(1)) || (self.flow > 0 && ",?[]{}".contains(c)) {
+                let ends_key = c == ':' && !star && (self.blankz(1) || (self.flow > 0 && self.at(1) == ','));
+                if ends_key || (self.flow > 0 && ",[]{}".contains(c)) {
                     break;
                 }
                 if leading || !ws.is_empty() {
@@ -711,6 +767,9 @@ impl Scanner {
                         out.push_str(&ws);
                         ws.clear();
                     }
+                }
+                if self.flow > 0 && (self.col as i64) < indent {
+                    return Err(Fail::Bad);
                 }
                 out.push(self.adv());
             }
@@ -747,7 +806,8 @@ impl Scanner {
         if leading {
             self.allowed = true;
         }
-        self.toks.push(Tok::Scalar(out, Style::Plain));
+        self.last_scalar = Some(self.toks.len());
+        self.toks.push(Tok::Scalar(out, Style::Plain, false));
         Ok(())
     }
 
@@ -803,8 +863,8 @@ impl Scanner {
                 }
             }
             if leading {
-                // A line after the first of a quoted text in a block mapping must be indented past it (cell ml13).
-                if self.flow == 0 && self.indent >= 0 && (self.col as i64) <= self.indent && !self.eof() {
+                // A line after the first of a double-quoted text must be indented past the open block (cell ml13).
+                if !single && self.indent >= self.col as i64 {
                     return Err(Fail::Bad);
                 }
                 Self::fold(&mut out, &mut lead, &mut trail);
@@ -814,8 +874,13 @@ impl Scanner {
             }
         }
         self.adv();
-        self.toks
-            .push(Tok::Scalar(out, if single { Style::Single } else { Style::Double }));
+        if !single && self.at(0) == '#' {
+            return Err(Fail::Bad);
+        }
+        self.after.quoted = self.flow > 0;
+        self.last_scalar = Some(self.toks.len());
+        let style = if single { Style::Single } else { Style::Double };
+        self.toks.push(Tok::Scalar(out, style, false));
         Ok(())
     }
 
@@ -931,7 +996,7 @@ impl Scanner {
     }
 
     fn block_scalar(&mut self, folded: bool) -> Res<()> {
-        self.remove_key()?;
+        self.save_key()?;
         self.allowed = true;
         self.adv();
         let (mut chomp, mut inc) = (0i32, 0usize);
@@ -954,6 +1019,9 @@ impl Scanner {
                 chomp = if self.adv() == '+' { 1 } else { -1 };
             }
         }
+        if self.at(0) == '#' {
+            return Err(Fail::Bad);
+        }
         while is_blank(self.at(0)) {
             self.adv();
         }
@@ -975,9 +1043,9 @@ impl Scanner {
             indent = inc;
         }
         let (mut out, mut lead, mut trail) = (String::new(), String::new(), String::new());
-        self.block_breaks(&mut indent, &mut trail)?;
+        self.block_breaks(&mut indent, &mut trail, Some(folded))?;
         let mut lead_blank = false;
-        while self.col == indent && !self.eof() {
+        while self.col == indent && !self.eof() && !self.doc_indicator('.') {
             let trail_blank = is_blank(self.at(0));
             if folded && lead.starts_with('\n') && !lead_blank && !trail_blank {
                 if trail.is_empty() {
@@ -996,7 +1064,7 @@ impl Scanner {
             if let Some(b) = self.read_break() {
                 lead.push(b);
             }
-            self.block_breaks(&mut indent, &mut trail)?;
+            self.block_breaks(&mut indent, &mut trail, None)?;
         }
         if chomp != -1 {
             out.push_str(&lead);
@@ -1004,27 +1072,35 @@ impl Scanner {
         if chomp == 1 {
             out.push_str(&trail);
         }
-        self.toks.push(Tok::Scalar(out, Style::Block));
+        self.toks.push(Tok::Scalar(out, Style::Block, false));
         Ok(())
     }
 
-    fn block_breaks(&mut self, indent: &mut usize, trail: &mut String) -> Res<()> {
-        let mut max = 0;
+    /// The empty lines before a line of a block scalar, and its indentation where the header gave none. `first` is set before
+    /// the first line of the text, to whether the scalar is folded.
+    fn block_breaks(&mut self, indent: &mut usize, trail: &mut String, first: Option<bool>) -> Res<()> {
+        let (mut max, mut first_empty) = (0, None);
         loop {
             while (*indent == 0 || self.col < *indent) && self.at(0) == ' ' {
                 self.adv();
             }
             max = max.max(self.col);
-            if (*indent == 0 || self.col < *indent) && self.at(0) == '\t' {
-                return Err(Fail::Bad);
-            }
             if !is_break(self.at(0)) {
                 break;
+            }
+            if first.is_some() && first_empty.is_none() {
+                first_empty = Some(self.col);
             }
             self.read_break();
             trail.push('\n');
         }
-        if *indent == 0 {
+        match (first, first_empty) {
+            // More spaces on an empty line above than the first line of the text has.
+            (Some(false), Some(empty)) if empty > 1 && *indent < empty - 1 => return Err(Fail::Bad),
+            (Some(true), Some(_)) if max > self.col => return Err(Fail::Bad),
+            _ => {}
+        }
+        if *indent == 0 && (self.col > 0 || self.indent > -1) {
             *indent = max.max((self.indent + 1).max(0) as usize).max(1);
         }
         Ok(())

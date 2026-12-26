@@ -386,6 +386,7 @@ mod tests {
         (answer, json, last, hits.contains(&Assumption::ReadFromYamlProbedShapes))
     }
 
+    // TMPFUZZ
     /// One read into a fresh object with the assumptions it went through.
     fn read_hits(text: &str, used: bool) -> (Result<Value, Signal>, String, String, Vec<Assumption>) {
         let mut obj = object_on("JsonObject", new_handle(JsonNode::Object(Vec::new())));

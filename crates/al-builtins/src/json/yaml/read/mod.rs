@@ -196,6 +196,8 @@ enum Node {
         v: String,
         style: Style,
         tag: Option<String>,
+        /// A `:` came after it (`Tok::Scalar`).
+        key: bool,
     },
     Seq {
         items: Vec<Node>,
@@ -264,7 +266,10 @@ fn tree(chars: &[char], t: Vec<Tok>, unicode_breaks: usize) -> Res<Yaml> {
     // A tagged scalar as the document: `!!int`, `!!bool` and `!!str` with a value are measured (corpus PR 1549
     // JsonYamlFinalTags.al `Top1_1`-`Top1_3`, `Top1_8`); they read as a number, a Boolean or a text, which is no object.
     // An empty `!!null` document is the YAML error, as `!!null` is everywhere (`Top1_10`).
-    if let Some(Node::Scalar { v, style, tag: Some(t) }) = &root {
+    if let Some(Node::Scalar {
+        v, style, tag: Some(t), ..
+    }) = &root
+    {
         let kind = tags::kind(t);
         let null_word = *style == Style::Plain && tags::plain_null(v);
         let measured = (matches!(kind, Kind::Int | Kind::Bool | Kind::Str) && !null_word && !v.is_empty())
@@ -292,6 +297,7 @@ fn empty() -> Node {
         v: String::new(),
         style: Style::Plain,
         tag: None,
+        key: false,
     }
 }
 
@@ -307,9 +313,6 @@ impl Parser {
     }
 
     fn stream(&mut self) -> Res<Option<Node>> {
-        while *self.peek() == Tok::DocEnd {
-            self.i += 1;
-        }
         if *self.peek() == Tok::StreamEnd {
             return Ok(None);
         }
@@ -357,7 +360,7 @@ impl Parser {
         } else {
             self.node(true, false)?
         };
-        if *self.peek() == Tok::DocEnd {
+        while *self.peek() == Tok::DocEnd {
             self.i += 1;
         }
         // A directive no tag uses is measured for a named handle with the core prefix only (`Directives1_22`); every
@@ -439,9 +442,9 @@ impl Parser {
                 items: self.indentless_seq()?,
                 tag,
             },
-            Tok::Scalar(v, style) => {
+            Tok::Scalar(v, style, key) => {
                 self.i += 1;
-                Node::Scalar { v, style, tag }
+                Node::Scalar { v, style, tag, key }
             }
             Tok::FlowSeqStart => Node::Seq {
                 items: self.flow_seq()?,
@@ -463,6 +466,7 @@ impl Parser {
                 v: String::new(),
                 style: Style::Plain,
                 tag,
+                key: false,
             },
             _ => return Err(Fail::Bad),
         };
@@ -591,49 +595,53 @@ impl Parser {
                 return Ok(pairs);
             }
             if !first {
-                if *self.peek() != Tok::FlowEntry {
+                // After a flow collection, or a value with no `:` before it, a scalar may follow without a `,`.
+                if *self.peek() == Tok::FlowEntry {
+                    self.i += 1;
+                } else if !matches!(self.peek(), Tok::Scalar(..)) {
                     return Err(Fail::Bad);
                 }
-                self.i += 1;
                 if *self.peek() == Tok::FlowMapEnd {
                     self.i += 1;
                     return Ok(pairs);
                 }
             }
             first = false;
-            if *self.peek() == Tok::Key {
+            let explicit = *self.peek() == Tok::Key;
+            if explicit {
                 self.i += 1;
-                let k = if matches!(self.peek(), Tok::Value | Tok::FlowEntry | Tok::FlowMapEnd) {
-                    empty()
-                } else {
-                    self.node(false, false)?
-                };
-                let v = if *self.peek() == Tok::Value {
-                    self.i += 1;
-                    if matches!(self.peek(), Tok::FlowEntry | Tok::FlowMapEnd) {
-                        empty()
-                    } else {
-                        self.node(false, false)?
-                    }
-                } else {
-                    empty()
-                };
-                pairs.push((k, v));
-            } else {
-                // `{a, b}`: keys with no value (`fm4`).
-                let k = self.node(false, false)?;
-                let v = if *self.peek() == Tok::Value {
-                    self.i += 1;
-                    if matches!(self.peek(), Tok::FlowEntry | Tok::FlowMapEnd) {
-                        empty()
-                    } else {
-                        self.node(false, false)?
-                    }
-                } else {
-                    empty()
-                };
-                pairs.push((k, v));
             }
+            let k = if explicit && matches!(self.peek(), Tok::Value | Tok::FlowEntry | Tok::FlowMapEnd) {
+                empty()
+            } else {
+                self.node(false, false)?
+            };
+            // `{a, b}`: keys with no value (`fm4`).
+            let v = if !explicit && !matches!(k, Node::Scalar { .. }) {
+                empty()
+            } else if *self.peek() == Tok::Value {
+                self.i += 1;
+                if matches!(self.peek(), Tok::FlowEntry | Tok::FlowMapEnd) {
+                    empty()
+                } else {
+                    let v = self.node(false, false)?;
+                    if matches!(v, Node::Scalar { .. }) && !matches!(self.peek(), Tok::FlowEntry | Tok::FlowMapEnd) {
+                        return Err(Fail::Bad);
+                    }
+                    v
+                }
+            } else if let Tok::Scalar(v, style, key) = self.peek().clone() {
+                self.i += 1;
+                Node::Scalar {
+                    v,
+                    style,
+                    tag: None,
+                    key,
+                }
+            } else {
+                empty()
+            };
+            pairs.push((k, v));
         }
     }
 }
@@ -697,23 +705,32 @@ fn collection_tag(tag: Option<&str>, map: bool) -> Res<()> {
 /// key is the YAML error (`Keys1_10`).
 fn key_text(k: &Node, version: Version) -> Res<String> {
     match k {
-        Node::Scalar { v, style, tag: None } => {
-            if v.is_empty() && *style == Style::Plain {
+        Node::Scalar { v, style, tag, key } => {
+            if *style == Style::Plain && !key && tags::plain_null(v) {
                 return Err(Fail::Bad);
             }
-            Ok(v.clone())
+            match tag {
+                None => Ok(v.clone()),
+                Some(t) => tags::key(tags::kind(t), v, *style, version),
+            }
         }
-        Node::Scalar { v, style, tag: Some(t) } => tags::key(tags::kind(t), v, *style, version),
-        Node::Seq { tag, .. } => collection_tag(tag.as_deref(), false).map(|()| "(Collection)".into()),
-        Node::Map { tag, .. } => collection_tag(tag.as_deref(), true).map(|()| "(Collection)".into()),
+        // The members are read too: an error in one is the error of the whole text.
+        Node::Seq { .. } | Node::Map { .. } => convert(k, version).map(|_| "(Collection)".into()),
     }
 }
 
 fn convert(n: &Node, version: Version) -> Res<Yaml> {
     match n {
-        Node::Scalar { v, style, tag: Some(t) } => tagged_scalar(v, *style, t, version),
-        Node::Scalar { v, style, tag: None } => {
-            let null = *style == Style::Plain && tags::plain_null(v);
+        Node::Scalar {
+            v, style, tag: Some(t), ..
+        } => tagged_scalar(v, *style, t, version),
+        Node::Scalar {
+            v,
+            style,
+            tag: None,
+            key,
+        } => {
+            let null = *style == Style::Plain && !key && tags::plain_null(v);
             Ok(if null { Yaml::Null } else { Yaml::Text(v.clone()) })
         }
         Node::Seq { items, tag } => {
