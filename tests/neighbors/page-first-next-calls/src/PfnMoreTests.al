@@ -617,7 +617,7 @@ codeunit 71101 "PFN More Tests"
     end;
 
     [Test]
-    procedure Kept_Part_OneRow_RowTriggers_Last()
+    procedure Served_Part_OneRow_RowTriggers_Last()
     var
         T: TestPage "PFN More Card";
         X: Text;

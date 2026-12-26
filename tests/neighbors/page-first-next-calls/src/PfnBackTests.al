@@ -343,6 +343,38 @@ codeunit 71102 "PFN Back Tests"
             'Last Yes|1|A1|C:0;C:0;C:0;G:1;F=:1;G:1;C:1;/05 First Yes|1|A1|/06 Last Yes|1|A1|C:0;C:0;C:0;C:0;G:1;F=:1;G:1;C:1;/close ');
     end;
 
+    /// Walk CPFGC_Edit_Re of the BC run.
+    [Test]
+    procedure PartOneRowByRange_Edit()
+    var
+        X: Text;
+        A: Text;
+        T: TestPage "PFN Back CPFGC";
+    begin
+        Seed(true, 3);
+        L.Take();
+        T.OpenEdit();
+        X := 'open ' + L.Take();
+        T.Lines.Filter.SetFilter("Line No.", '3..9');
+        A := '-';
+        X += '/01 Filter 3..9 ' + A + '|' + T.Lines."Line No.".Value() + '|' + T.Lines.Name.Value() + '|' + L.Take() + '|' + Stored();
+        A := Format(T.Lines.Next());
+        X += '/02 Next ' + A + '|' + T.Lines."Line No.".Value() + '|' + T.Lines.Name.Value() + '|' + L.Take() + '|' + Stored();
+        A := Format(T.Lines.Previous());
+        X += '/03 Previous ' + A + '|' + T.Lines."Line No.".Value() + '|' + T.Lines.Name.Value() + '|' + L.Take() + '|' + Stored();
+        A := Format(T.Lines.Last());
+        X += '/04 Last ' + A + '|' + T.Lines."Line No.".Value() + '|' + T.Lines.Name.Value() + '|' + L.Take() + '|' + Stored();
+        A := Format(T.Lines.Next());
+        X += '/05 Next ' + A + '|' + T.Lines."Line No.".Value() + '|' + T.Lines.Name.Value() + '|' + L.Take() + '|' + Stored();
+        A := Format(T.Lines.First());
+        X += '/06 First ' + A + '|' + T.Lines."Line No.".Value() + '|' + T.Lines.Name.Value() + '|' + L.Take() + '|' + Stored();
+        T.Close();
+        X += '/close ' + L.Take();
+        Check(X, 'open F=><:1;G:1;G:2;G:3;G:1;F=:1;G:1;C:1;/01 Filter 3..9 -|3|A3|F-:3;G:3;F=:3;G:3;C:3;|1=A1,2=A2,3=A3,/02 Next Yes|0||C:0;|1=A1,2=A2,3=A3,/03 Previous' +
+            ' Yes|3|A3|G:3;F=:3;G:3;C:3;|1=A1,2=A2,3=A3,/04 Last Yes|3|A3|C:0;C:0;G:3;F=:3;G:3;C:3;|1=A1,2=A2,3=A3,/05 Next Yes|0||C:0;|1=A1,2=A2,3=A3,/06 First Ye' +
+            's|3|A3|G:3;F=:3;G:3;C:3;|1=A1,2=A2,3=A3,/close ');
+    end;
+
     local procedure Check(Got: Text; Bc: Text)
     begin
         if Got <> Bc then
