@@ -42,6 +42,28 @@ page 69863 "LV Card"
     }
     var Plain: Code[10]; Short: Code[3]; Number: Integer;
 }
+page 69867 "LV Locked"
+{
+    PageType = Card; Editable = false;
+    layout { area(Content) { field(Plain; Plain) { TableRelation = "LV Shade"."Code"; } } }
+    var Plain: Code[10];
+}
+page 69868 "LV Dialog"
+{
+    PageType = StandardDialog;
+    layout
+    {
+        area(Content)
+        {
+            group(G) { Caption = 'G'; field(Plain; Plain) { TableRelation = "LV Shade"."Code"; } }
+            group(Shut) { Editable = false; field(Shut_; Plain) { TableRelation = "LV Shade"."Code"; } }
+            field(Open_; Plain) { TableRelation = "LV Shade"."Code"; Editable = true; }
+            field(Held; Held) { TableRelation = "LV Shade"."Code"; }
+        }
+    }
+    trigger OnOpenPage() begin Held := 'RED'; end;
+    var Plain: Code[10]; Held: Text[10];
+}
 page 69864 "LV Plus"
 {
     PageType = ListPlus;
@@ -85,6 +107,12 @@ codeunit 69866 "LV Tests"
     end;
 
     [ModalPageHandler]
+    procedure Seek(var L: TestPage "LV Shades")
+    begin
+        L.GoToKey('RED'); L.OK().Invoke();
+    end;
+
+    [ModalPageHandler]
     procedure Act(var L: TestPage "LV Shades")
     begin
         L.Noop.Invoke(); L.OK().Invoke();
@@ -106,6 +134,16 @@ codeunit 69866 "LV Tests"
         P.Plain.Lookup();
         if P.Plain.Value <> 'RED' then
             Error('got %1', P.Plain.Value);
+    end;
+
+    [Test]
+    [HandlerFunctions('Walk')]
+    procedure InAGroup()
+    var P: TestPage "LV Dialog";
+    begin
+        Seed();
+        P.OpenEdit();
+        P.Plain.Lookup();
     end;
 
     [Test]
@@ -226,5 +264,65 @@ codeunit 69866 "LV Tests"
         Seed();
         P.OpenEdit();
         P.Short.Lookup();
+    end;
+
+    [Test]
+    [HandlerFunctions('Walk')]
+    procedure InAReadOnlyGroup()
+    var P: TestPage "LV Dialog";
+    begin
+        Seed();
+        P.OpenEdit();
+        P.Shut_.Lookup();
+    end;
+
+    [Test]
+    [HandlerFunctions('Walk')]
+    procedure EditableSetTrue()
+    var P: TestPage "LV Dialog";
+    begin
+        Seed();
+        P.OpenEdit();
+        P.Open_.Lookup();
+    end;
+
+    [Test]
+    [HandlerFunctions('Walk')]
+    procedure HeldText()
+    var P: TestPage "LV Dialog";
+    begin
+        Seed();
+        P.OpenEdit();
+        P.Held.Lookup();
+    end;
+
+    [Test]
+    [HandlerFunctions('Walk')]
+    procedure DialogOpenedToView()
+    var P: TestPage "LV Dialog";
+    begin
+        Seed();
+        P.OpenView();
+        P.Plain.Lookup();
+    end;
+
+    [Test]
+    [HandlerFunctions('Walk')]
+    procedure HostNotEditable()
+    var P: TestPage "LV Locked";
+    begin
+        Seed();
+        P.OpenEdit();
+        P.Plain.Lookup();
+    end;
+
+    [Test]
+    [HandlerFunctions('Seek')]
+    procedure GoToKeyInTheHandler()
+    var P: TestPage "LV Card";
+    begin
+        Seed();
+        P.OpenEdit();
+        P.Plain.Lookup();
     end;
 }

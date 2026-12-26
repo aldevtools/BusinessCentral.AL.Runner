@@ -5,3 +5,5 @@ LV Tests::HandlerError	REFUSED TestField.Lookup on a control that is not bound t
 LV Tests::MoveNoCellHas	REFUSED TestField.Lookup on a control that is not bound to a table field: what the handler did on the lookup page
 LV Tests::OnAfterLookupError	REFUSED TestField.Lookup on a control that is not bound to a table field: an error out of OnAfterLookup
 LV Tests::ValueTooLong	REFUSED TestField.Lookup on a control that is not bound to a table field: a picked value the variable does not take
+LV Tests::InAGroup	ASSUMED lookup-variable-control
+LV Tests::GoToKeyInTheHandler	REFUSED TestField.Lookup on a control that is not bound to a table field: what the handler did on the lookup page

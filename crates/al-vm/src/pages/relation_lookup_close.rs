@@ -208,21 +208,18 @@ impl Session {
         .then_some(origin)
     }
 
-    /// Reads and moves of the list, then nothing, `Close()`, or OK or Cancel with its `Invoke`.
+    /// Reads and First and Next on the list, then nothing, `Close()`, `OK()`, or OK or Cancel with its `Invoke`.
     fn variable_handler_calls(calls: &[TestCall]) -> bool {
-        use PageMethod::{Cancel, Close, Editable, First, GoToKey, Invoke, Next, OK};
+        use PageMethod::{Cancel, Close, Editable, First, Invoke, Next, OK};
         use TestCall::{Other, Page, Read};
         let walked = calls
             .iter()
-            .position(|c| !matches!(c, Read | Page(First | Next | GoToKey | Editable)))
+            .position(|c| !matches!(c, Read | Page(First | Next | Editable)))
             .unwrap_or(calls.len());
         matches!(
             &calls[walked..],
-            [] | [Page(Close)]
-                | [Page(OK)]
-                | [Page(OK), Other(Invoke)]
-                | [Page(Cancel)]
-                | [Page(Cancel), Other(Invoke)]
+            // A lone `OK()` is the empty list, where it raises (TestField_Lookup_CardNoRows_OffersNoOk).
+            [] | [Page(Close)] | [Page(OK)] | [Page(OK), Other(Invoke)] | [Page(Cancel), Other(Invoke)]
         )
     }
 

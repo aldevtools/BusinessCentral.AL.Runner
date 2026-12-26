@@ -46,10 +46,18 @@ impl Session {
         if !Self::variable_lookup_control(page_of(&engine, st), idx) {
             return Err(refused("the control"));
         }
+        // A Variant holds a Code or Text too: the declared type decides (no cell has a Variant variable).
+        let object = st.borrow().object as usize;
+        let ir::Binding::Var(slot) = ctl.binding else {
+            return unsupported(REFUSED);
+        };
+        let declared = engine.program.objects[object].globals.get(slot).map(|g| &g.ty);
         let current = self.control_value(st, idx)?;
-        let blank = match &current {
-            Value::Code(t) | Value::Text(t) => t.to_string().is_empty(),
-            _ => return Err(refused("a variable that is not Code or Text")),
+        // A held value is measured on a Code variable only (TestField_Lookup_HeldValue_OpensOnItsRow).
+        let blank = match (declared, &current) {
+            (Some(RtType::Code(_)), Value::Code(t)) => t.to_string().is_empty(),
+            (Some(RtType::Text(_)), Value::Text(t)) if t.to_string().is_empty() => true,
+            _ => return Err(refused("the variable's type or held value")),
         };
         let Some((table, pos)) = Self::variable_lookup_target(&engine, &text) else {
             return Err(refused("the relation"));
@@ -58,7 +66,15 @@ impl Session {
             return Err(refused("the lookup page"));
         };
         al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::LookupVariableControl);
-        self.open_first_lookup_instance(page_object)?;
+        if !blank && !Self::variable_lookup_held(&engine, table, page_object) {
+            return Err(refused("a held value on this table or lookup page"));
+        }
+        if let Err(e) = self.open_first_lookup_instance(page_object) {
+            return Err(match e {
+                Signal::Error(_) => refused("an error out of the lookup page"),
+                e => e,
+            });
+        }
         let related = Self::relation_lookup_page(page_object);
         self.page_instance(&related)?;
         let start = if blank {
@@ -116,42 +132,59 @@ impl Session {
         Ok(())
     }
 
-    /// A top-level Card, StandardDialog or Worksheet, not modal, not itself a lookup, opened with OpenEdit or OpenView
-    /// or run by code, with no page extension, subscriber or unsaved row
+    /// A top-level Card, StandardDialog or Worksheet, not modal, not itself a lookup, opened with OpenEdit, run by code, or
+    /// (a Card) opened with OpenView, with no page extension, subscriber or unsaved row. A Card with or without a source
+    /// table, a StandardDialog without one, a Worksheet with one, and no page property or trigger that no cell has
     /// (TestField_Lookup_CardVariableOkSecondRow_WritesIt, TestField_Lookup_StandardDialog_WritesTheRow,
     /// TestField_Lookup_CardWithSourceTableView_WritesTheRow, TestField_Lookup_Worksheet_WritesTheRow,
-    /// TestField_Lookup_PageRunByCode_WritesTheRow).
+    /// TestField_Lookup_PageRunByCode_WritesTheRow, TestField_Lookup_PageHandlerRun_WritesTheRow).
     fn variable_lookup_host(&self, st: &St) -> bool {
         let engine = self.engine();
         let object = st.borrow().object as usize;
         let page = page_of(&engine, st);
-        let plain_state = {
+        let (plain_state, view) = {
             let s = st.borrow();
-            s.host.is_none() && !s.modal && !s.lookup && !s.dirty && !s.draft && s.mode != PageMode::New
+            let plain = s.host.is_none() && !s.modal && !s.lookup && !s.dirty && !s.draft && s.mode != PageMode::New;
+            (plain, s.mode == PageMode::View)
         };
-        // A page that declares no PageType is a Card.
-        let page_type = matches!(
-            engine.object_facts[object].page_type,
-            None | Some(ir::PageType::Card | ir::PageType::StandardDialog | ir::PageType::Worksheet)
-        );
+        let has_source = engine.program.objects[object]
+            .properties
+            .iter()
+            .any(|(k, _)| k.eq_ignore_ascii_case("SourceTable"));
+        let shape = match engine.object_facts[object].page_type {
+            Some(ir::PageType::Card) => true,
+            Some(ir::PageType::StandardDialog) => !has_source && !view,
+            Some(ir::PageType::Worksheet) => has_source && !view,
+            _ => false,
+        };
         plain_state
-            && page_type
+            && shape
+            && properties_within(&engine, object, &[])
+            && page
+                .triggers
+                .iter()
+                .all(|(n, _)| matches!(n.as_str(), "onopenpage" | "onaftergetrecord" | "onaftergetcurrrecord"))
             && !self.is_request_page(st)
             && page.extensions.is_empty()
             && page.ext_triggers.is_empty()
             && !engine.events.any_subscriber_of(object)
     }
 
-    /// A field control the page declares itself, outside a repeater, that sets nothing but the measured properties and has no
-    /// trigger but OnValidate and OnAfterLookup.
+    /// A field control the page declares itself, at the top or in groups that only have a caption
+    /// (TestField_Lookup_ControlInAGroup_WritesTheRow), that sets nothing but the measured properties, has Editable and
+    /// Enabled only as `false`, and has no trigger but OnValidate and OnAfterLookup.
     fn variable_lookup_control(page: &ir::Page, idx: usize) -> bool {
         let ctl = &page.controls[idx];
         let mut parent = ctl.parent;
         while let Some(p) = parent {
-            if page.controls[p].kind == ir::ControlKind::Repeater {
+            let group = &page.controls[p];
+            if group.kind != ir::ControlKind::Group
+                || !group.triggers.is_empty()
+                || !props_in(&group.props, &["caption"])
+            {
                 return false;
             }
-            parent = page.controls[p].parent;
+            parent = group.parent;
         }
         ctl.kind == ir::ControlKind::Field
             && ctl.owner.is_none()
@@ -172,6 +205,23 @@ impl Session {
                     "enabled",
                 ],
             )
+            && ["editable", "enabled"].iter().all(|p| match ctl.prop(p) {
+                None => true,
+                Some(ir::PropVal::Lit(v)) => v.trim().eq_ignore_ascii_case("false"),
+                Some(_) => false,
+            })
+    }
+
+    /// A held value is measured on a table with a one-field key and a list whose rows run no trigger
+    /// (TestField_Lookup_HeldValue_OpensOnItsRow).
+    fn variable_lookup_held(engine: &Engine, table: usize, page_object: usize) -> bool {
+        let one_key = engine.tables[table].as_ref().is_some_and(|d| d.keys[0].len() == 1);
+        let quiet_rows = engine.program.objects[page_object].page.as_ref().is_some_and(|p| {
+            p.triggers
+                .iter()
+                .all(|(n, _)| n != "onaftergetrecord" && n != "onaftergetcurrrecord")
+        });
+        one_key && quiet_rows
     }
 
     /// The table and field of a relation `Table` or `Table.Field`: a Normal table of the workspace with no extension or
@@ -203,7 +253,7 @@ impl Session {
                 _ => return None,
             },
         };
-        Some((table, pos))
+        matches!(def.fields[pos].ty, RtType::Code(_)).then_some((table, pos))
     }
 
     /// The list that opens: the control's `LookupPageId`, else the table's
@@ -212,13 +262,13 @@ impl Session {
     /// control with a trigger.
     fn variable_lookup_list(engine: &Engine, table: usize, on_control: Option<String>) -> Option<usize> {
         let object = &engine.program.objects[table];
-        let name = on_control.or_else(|| {
-            object
-                .properties
-                .iter()
-                .find(|(k, _)| k.eq_ignore_ascii_case("LookupPageId"))
-                .map(|(_, v)| v.clone())
-        })?;
+        // A control's LookupPageId is measured only where the table names a page too.
+        let of_table = object
+            .properties
+            .iter()
+            .find(|(k, _)| k.eq_ignore_ascii_case("LookupPageId"))
+            .map(|(_, v)| v.clone())?;
+        let name = on_control.unwrap_or(of_table);
         let name = name.trim().trim_matches('"');
         let page_object = engine.program.objects.heads().iter().position(|o| {
             o.is_kind(al_ir::ObjKind::Page)
@@ -270,10 +320,15 @@ impl Session {
             })
             // An action runs only when the handler invokes it, which the handler's calls exclude
             // (TestField_Lookup_ListWithActionsAndTriggers_WritesTheRow).
-            && page
-                .controls
-                .iter()
-                .all(|c| c.kind == ir::ControlKind::Action || c.triggers.is_empty());
+            && page.controls.iter().all(|c| match c.kind {
+                ir::ControlKind::Action => true,
+                // System parts are no controls; a part with a page of its own would run that page's code.
+                ir::ControlKind::Field
+                | ir::ControlKind::Group
+                | ir::ControlKind::Repeater
+                | ir::ControlKind::ActionGroup => c.triggers.is_empty(),
+                _ => false,
+            });
         served.then_some(page_object)
     }
 }
