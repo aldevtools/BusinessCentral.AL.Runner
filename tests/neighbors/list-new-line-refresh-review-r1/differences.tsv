@@ -34,7 +34,7 @@ NLS Steps::Both_Three_DelAll_First_Next	ASSUMED list-header-filter-new-line (cor
 NLS Steps::Both_Three_DelFirst_First_Next	ASSUMED list-header-filter-new-line (corpus PR 2865)
 NLS Steps::Both_Three_DelIns_First_Next	ASSUMED list-header-filter-new-line (corpus PR 2865)
 NLS Steps::Both_Three_First_Next	ASSUMED list-header-filter-new-line (corpus PR 2865)
-NLS Steps::Both_Three_New_Next	PINNED corpus:"LT AI List Paging Order"/QV_Edit_G2_Both_Four the filter step only, not New or Next; main only refused an earlier test of the codeunit (ran-after-refused-step)
+NLS Steps::Both_Three_New_Next	PINNED corpus:"LT AI List Paging Order"/QV_Edit_G2_Both_Four the filter step only, not New or Next; main did not refuse this test: it answers the filter step wrong (stays on B1), and it carries ran-after-refused-step from earlier refused tests of the codeunit
 NLS Steps::Both_Three_NoRow_Three_First_Next	ASSUMED list-header-filter-new-line (corpus PR 2865)
 NLS Steps::Both_Three_One_Nothing_First	ASSUMED list-header-filter-new-line (corpus PR 2865)
 NLS Steps::Both_Three_TestDelB1_First_Next	ASSUMED list-header-filter-new-line (corpus PR 2865)
