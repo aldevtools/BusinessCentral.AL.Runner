@@ -650,6 +650,48 @@ page 77316 "NB LR MoveFail"
     end;
 }
 
+page 77317 "NB LR Assigning"
+{
+    PageType = List;
+    SourceTable = "NB LR Row";
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(NoF; Rec."No.") { ApplicationArea = All; }
+                field(NameF; Rec.Name) { ApplicationArea = All; }
+            }
+        }
+    }
+    actions
+    {
+        area(Processing)
+        {
+            action(Peek)
+            {
+                ApplicationArea = All;
+                trigger OnAction()
+                begin
+                    Log.Add('E' + Rec."No.");
+                    Rec.Name := 'm';
+                    CurrPage.Update(false);
+                end;
+            }
+        }
+    }
+
+    var
+        Log: Codeunit "NB LR Log";
+
+    trigger OnAfterGetRecord()
+    begin
+        Log.Add('R' + Rec."No.");
+    end;
+}
+
 codeunit 77340 "NB LR Tests"
 {
     Subtype = Test;
@@ -1481,6 +1523,53 @@ codeunit 77340 "NB LR Tests"
         Row.Name := 'q';
         Row.Modify();
         P.Last();
+        P.Close();
+        Error(Log.Take());
+    end;
+
+    [Test]
+    procedure DescendingTwice()
+    var
+        P: TestPage "NB LR Plain";
+        Log: Codeunit "NB LR Log";
+    begin
+        Seed(3);
+        P.OpenEdit();
+        Log.Take();
+        P.Filter.Ascending(false);
+        P.Filter.Ascending(false);
+        P.Peek.Invoke();
+        P.Close();
+        Error(Log.Take());
+    end;
+
+    [Test]
+    procedure GoToBackThenAction()
+    var
+        P: TestPage "NB LR Plain";
+        Log: Codeunit "NB LR Log";
+    begin
+        Seed(3);
+        P.OpenEdit();
+        Log.Take();
+        P.GoToKey('C');
+        P.GoToKey('A');
+        P.Peek.Invoke();
+        P.Close();
+        Error(Log.Take());
+    end;
+
+    [Test]
+    procedure SortedAssigningAction()
+    var
+        P: TestPage "NB LR Assigning";
+        Log: Codeunit "NB LR Log";
+    begin
+        Seed(3);
+        P.OpenEdit();
+        Log.Take();
+        P.Filter.SetCurrentKey(Name);
+        P.Peek.Invoke();
         P.Close();
         Error(Log.Take());
     end;

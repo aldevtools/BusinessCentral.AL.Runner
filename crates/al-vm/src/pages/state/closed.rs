@@ -198,7 +198,7 @@ closed_check! {
     sort_refill: !*sort_refill,
     sort_reads_more: !*sort_reads_more,
     test_sorted: !*test_sorted,
-    sort_action_row: sort_action_row.is_none(),
+    sort_action_row: !*sort_action_row,
     action_writes: action_writes.is_none(),
     action_wrote: !*action_wrote,
     part_kept_view: part_kept_view.is_new(),

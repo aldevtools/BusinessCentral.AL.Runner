@@ -919,7 +919,7 @@ pub struct PageState {
     /// The test set the key or the order, from the primary key ascending on.
     pub test_sorted: bool,
     /// The row an action started on, on a plain List with `test_sorted`.
-    pub sort_action_row: Option<Vec<Value>>,
+    pub sort_action_row: bool,
     /// The writes of the page's table when the running action started.
     pub action_writes: Option<u64>,
     /// The last action wrote a row of the page's table.

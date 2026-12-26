@@ -87,6 +87,36 @@ impl Session {
         s.sort_reads_more = more;
     }
 
+    /// `Ascending` with the order the list already has reads no row on a plain List
+    /// (TestPageListReads_DescTwice `step2`, TestPageListReads_AscNoChange `step1`). A second `SetCurrentKey` with the
+    /// same key reads them again (TestPageListReads_SortTwice).
+    pub(super) fn keeps_rows_at_same_order(&self, st: &St, before: (usize, bool)) -> bool {
+        let keeps = self.order_of(st) == before && self.is_plain_list(st);
+        if keeps {
+            assume(Assumption::PlainListReads);
+        }
+        keeps
+    }
+
+    /// Whether a GoToKey came back to the row the page read last: the action then reads it once
+    /// (TestPageListReads_GoToCGoToA `step3`).
+    pub(super) fn back_on_read_row(&mut self, st: &St) -> Result<bool, Signal> {
+        if !self.has_source(st) || st.borrow().cursor != Cursor::Row || !self.is_plain_list(st) {
+            return Ok(false);
+        }
+        let rec = self.page_rec(st);
+        let key = self.row_key(&rec)?;
+        let back = {
+            let s = st.borrow();
+            let read = s.marked_action.read_last.as_ref();
+            !s.read_unknown && read.is_some_and(|read| Self::same_key(read, &key))
+        };
+        if back {
+            assume(Assumption::PlainListReads);
+        }
+        Ok(back)
+    }
+
     /// The extra read of `note_sort_refill`, before OnAfterGetCurrRecord.
     pub(super) fn read_once_more_after_sort(&mut self, st: &St) -> Result<(), Signal> {
         if std::mem::take(&mut st.borrow_mut().sort_reads_more) {
@@ -185,9 +215,7 @@ impl Session {
             return Ok(false);
         }
         if st.borrow().test_sorted && self.is_plain_list(st) {
-            let rec = self.page_rec(st);
-            let key = self.row_key(&rec)?;
-            st.borrow_mut().sort_action_row = Some(key);
+            st.borrow_mut().sort_action_row = true;
         }
         let unread = self.stands_on_unread_row(st)?;
         if unread {
@@ -208,19 +236,20 @@ impl Session {
         Ok(())
     }
 
-    /// After an action on a plain List in another key than the primary key, set by the test, the row is read once more before
-    /// the rows are read again (TestPageListReads_Agr_SortDesc_View `action`, `action2`, TestPageListReads_Agr_MixedKey; not
-    /// so after Ascending alone, TestPageListReads_Agr_DescOnly_View). An action that left the list on another row is not
-    /// measured.
+    /// After an action on a plain List in another key than the primary key, set by the test, the row the list stands on is
+    /// read once more before the rows are read again, also one the action moved to (TestPageListReads_Agr_SortDesc_View
+    /// `action`, `action2`, TestPageListReads_Agr_MixedKey, TestPageListReads_SortJump `step2`; not so after Ascending alone,
+    /// TestPageListReads_Agr_DescOnly_View). An action that left Rec holding other values than the stored row is not measured.
     pub(super) fn read_sorted_row_after_action(&mut self, st: &St) -> Result<(), Signal> {
-        let Some(row) = st.borrow_mut().sort_action_row.take() else {
-            return Ok(());
-        };
-        if !st.borrow().test_sorted || self.order_of(st).0 == 0 || !self.action_wrote_nothing(st) {
+        if !std::mem::take(&mut st.borrow_mut().sort_action_row)
+            || !st.borrow().test_sorted
+            || self.order_of(st).0 == 0
+            || !self.action_wrote_nothing(st)
+        {
             return Ok(());
         }
         let rec = self.page_rec(st);
-        if Self::same_key(&row, &self.row_key(&rec)?) && self.is_plain_list(st) {
+        if self.is_plain_list(st) && self.rec_as_stored(&rec)? {
             assume(Assumption::PlainListReads);
             self.populate_current(st)?;
         }

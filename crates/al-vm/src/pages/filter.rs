@@ -286,8 +286,10 @@ impl Session {
                 Some(v) => {
                     let before = (rec.borrow().key, rec.borrow().ascending);
                     rec.borrow_mut().ascending = ops::truthy(v)?;
-                    self.note_sort_refill(st, before);
-                    self.filter_changed(st, false)?;
+                    if !self.keeps_rows_at_same_order(st, before) {
+                        self.note_sort_refill(st, before);
+                        self.filter_changed(st, false)?;
+                    }
                     Ok(Value::Null)
                 }
                 None => Ok(Value::Boolean(rec.borrow().ascending)),

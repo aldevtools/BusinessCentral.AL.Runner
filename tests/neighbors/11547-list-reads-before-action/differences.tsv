@@ -31,3 +31,6 @@ NB LR Tests::Update_LastAction	ASSUMED plain-list-reads (corpus PR 2807 UpdFalse
 NB LR Tests::ActionModifyLastClose	ASSUMED plain-list-reads (corpus PR 2807 Agr_Plain, LastClose; the test's own write has no cell)
 NB LR Tests::LastMoveFailClose	ASSUMED plain-list-reads (corpus PR 2807 MoveFailClose)
 NB LR Tests::LastMoveFailPeek	ASSUMED plain-list-reads (corpus PR 2807 MoveFail)
+NB LR Tests::DescendingTwice	ASSUMED plain-list-reads (corpus PR 2807 DescTwice)
+NB LR Tests::GoToBackThenAction	ASSUMED plain-list-reads (corpus PR 2807 GoToCGoToA)
+NB LR Tests::SortedAssigningAction	ASSUMED plain-list-reads (corpus PR 2807 SortAssign, SortKeep)
