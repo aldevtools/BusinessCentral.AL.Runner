@@ -257,7 +257,7 @@ fn format_codes(
     places: (u32, bool),
     ctx: &dyn FormatCtx,
 ) -> Result<String, String> {
-    // The `<Comma,x>` cells of corpus PR 1842 that the strings below refuse (owner: `comma_point`).
+    // The measured `<Comma,x>` rows that the strings below refuse (owner: `comma_point`).
     if let Some(r) = comma_point::serve(v, length, template, places, ctx) {
         return r;
     }
