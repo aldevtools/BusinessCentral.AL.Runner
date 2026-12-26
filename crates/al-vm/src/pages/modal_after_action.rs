@@ -6,6 +6,7 @@
 use super::empty_after_action::SettledRow;
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
+use al_builtins::page_op::PageMethod;
 
 impl Session {
     /// After an action, whether modal page `st` left the row it stood on here. Measured (matrix `record-after-close`, corpus PR 2804)
@@ -23,7 +24,8 @@ impl Session {
         if !on_row
             || own_rows
             || !self.modal_record_rule(st)
-            || self.has_row_trigger(st)
+            || self.runs_record_triggers(st)
+            || st.borrow().lookup_kind == LookupKind::Relation
             || Self::shows_marked_view(st)
             || self.view_changed_by_action(st)
         {
@@ -67,8 +69,37 @@ impl Session {
                 st.borrow_mut().refresh.cancel();
             }
         }
-        assume(Assumption::ModalBuiltinOkCancelShapes);
+        // A Card whose row was deleted closed itself before the rule too.
+        st.borrow_mut().left_row_by_rule = stored || !card;
         Ok(true)
+    }
+
+    /// The test calls `method` on page `st`, on a control of it when `control`: the read an earlier action left pending, then
+    /// the assumption where the call shows that the page is off the row an earlier action found it on. The built-in OK, Cancel
+    /// and Close of a page that stands on another row now answer as on the row before; `note_left_record` marks the record.
+    pub(super) fn client_call_after_action(
+        &mut self,
+        st: &St,
+        method: PageMethod,
+        control: bool,
+    ) -> Result<(), Signal> {
+        self.pending_add_in_reread(st, method)?;
+        let (left, on_row) = {
+            let s = st.borrow();
+            (s.left_row_by_rule, s.open && s.cursor == Cursor::Row)
+        };
+        let closes = !control && matches!(method, PageMethod::OK | PageMethod::Cancel | PageMethod::Close);
+        if left && !(on_row && closes) {
+            assume(Assumption::ModalBuiltinOkCancelShapes);
+        }
+        Ok(())
+    }
+
+    /// A use of closed page `st` through its variable that can read the row an action left it on.
+    pub(super) fn note_left_row_read(&self, st: &St) {
+        if st.borrow().left_row_by_rule && !st.borrow().open {
+            assume(Assumption::ModalBuiltinOkCancelShapes);
+        }
     }
 
     /// The close of a Card whose row an action deleted, or whose view it left empty. The caller of a modal Card gets what a Cancel
@@ -82,20 +113,40 @@ impl Session {
             return unsupported("a card closed by a deleted row whose parts declare close triggers (not pinned)");
         }
         let engine = self.engine();
-        let measured = self.modal_record_rule(st)
-            && !st.borrow().statement_run
-            && Self::reads_one_record(engine.object_facts[st.borrow().object as usize].page_type_lower());
+        let page_type = engine.object_facts[st.borrow().object as usize].page_type_lower();
+        let measured = self.modal_record_rule(st) && !st.borrow().statement_run && Self::reads_one_record(page_type);
         let mut left = None;
+        let mut read_by_key = false;
+        let rec = self.page_rec(st);
+        let still_stored = self.stored_row(&rec)?.is_some();
         if measured && !self.page_view_has_rows(st) {
-            let row = self.page_rec(st).borrow().fields.clone();
-            left = Some(self.record_after_close(st, "LookupCancel", true)?.map_or(row, |(fields, _)| fields));
+            let row = rec.borrow().fields.clone();
+            let typable = self.line_to_type_in(st, page_type)?;
+            read_by_key = still_stored && self.reads_by_key(st, page_type, typable);
+            left = Some(
+                self.record_after_close(st, "LookupCancel", true)?
+                    .map_or(row, |(fields, _)| fields),
+            );
+        }
+        match left.clone().filter(|_| read_by_key) {
+            // The close triggers see the stored row the card read by its key (cells CQ of the matrix `record-after-close`).
+            Some(stored) => rec.borrow_mut().fields = stored,
+            None => self.rec_after_forced_close(st)?,
+        }
+        // Before the rule a Card whose row is still stored stayed open, so its close code ran when the handler had ended.
+        if still_stored && self.runs_close_code(st) {
+            assume(Assumption::ModalBuiltinOkCancelShapes);
         }
         self.card_query_close_before_forced_close(st)?;
         self.page_trigger(st, "onclosepage", vec![])?;
         if measured {
-            let shown = self.page_rec(st).borrow().fields.clone();
+            let shown = rec.borrow().fields.clone();
             let used = Self::static_run_modal(&st.borrow());
             let action = self.close_action(st, "Close");
+            // Before the rule the caller of a Card whose row was deleted got Cancel outside a lookup too.
+            if !still_stored && action == "OK" && self.action_seen(st) {
+                assume(Assumption::ModalBuiltinOkCancelShapes);
+            }
             let mut s = st.borrow_mut();
             if let Some(fields) = left.or_else(|| used.then(|| shown.clone())) {
                 s.selection_assumed = used || !Self::same_stored_images(&shown, &fields);

@@ -54,6 +54,7 @@ impl Session {
 
     /// `P.RunModal()` on page variable `st`.
     pub(super) fn page_var_run_modal(&mut self, st: &St) -> Result<Value, Signal> {
+        self.note_left_row_read(st);
         let asserted = self.run_modal_asserted();
         let mut s = st.borrow_mut();
         s.modal_run = ModalRun::Variable;
@@ -204,6 +205,7 @@ impl Session {
     /// (corpus:"W2 Init Tests"/PageVariable_RunThenGetter, PageVariable_RunTwice). Every other use comes here before it
     /// makes the next form, or before it applies to the variable, and runs under the assumption (corpus PR 2701).
     pub(crate) fn note_unpinned_next_use(&self, st: &St) {
+        self.note_left_row_read(st);
         if self.is_released(st) {
             assume(Assumption::DialogCloseRefused);
         }
@@ -230,6 +232,7 @@ impl Session {
         routine: usize,
     ) -> Result<Rc<RefCell<al_builtins::value::Instance>>, Signal> {
         let instance = self.construct_page(st)?;
+        self.note_left_row_read(st);
         self.note_cleared_call(st, object, routine);
         Ok(instance)
     }

@@ -311,7 +311,7 @@ impl Session {
                 Self::note_page_code_call(&st, method);
                 let step = self.begin_hand_on_step(&st, method.method(), None, args);
                 self.refuse_held_part_page_method(&st, method)?;
-                self.pending_add_in_reread(&st, method.method())?;
+                self.client_call_after_action(&st, method.method(), false)?;
                 self.factbox_line_call(method, &st, None, args)?;
                 if method.method() != PageMethod::New {
                     st.borrow_mut().saved_by_update = false;
@@ -335,7 +335,7 @@ impl Session {
                 let c = control_of(c).clone();
                 let page = c.page.clone();
                 let step = self.begin_hand_on_step(&page, method.method(), Some(&c.target), args);
-                self.pending_add_in_reread(&page, method.method())?;
+                self.client_call_after_action(&page, method.method(), true)?;
                 self.factbox_line_call(method, &page, Some(&c.target), args)?;
                 page.borrow_mut().saved_by_update = false;
                 self.lookup_refresh_deferred_call(method, &page, Some(&c.target))?;

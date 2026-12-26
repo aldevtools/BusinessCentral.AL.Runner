@@ -123,7 +123,7 @@ impl Session {
 
     /// AL code reads the `Action` page `st` closes with: its OnQueryClosePage, or the caller of the run (a static
     /// `Page.RunModal` called as a statement drops it; a TableRelation lookup keeps it to itself, `relation_row_written`).
-    fn action_seen(&self, st: &St) -> bool {
+    pub(super) fn action_seen(&self, st: &St) -> bool {
         let returned = {
             let s = st.borrow();
             s.modal_run == ModalRun::Variable || Self::static_run_modal(&s)
@@ -325,15 +325,20 @@ impl Session {
             }
     }
 
-    /// Notes the record a closing page hands back ([`Self::record_after_close`]) for `hand_back_selection` and `GetRecord`.
+    /// Notes the record a closing page hands back ([`Self::record_after_close`]) for `hand_back_selection` and `GetRecord`. Of a
+    /// page an action left on another row (`modal_after_action.rs`) it is an assumption, and so is what its close code sees.
     pub(in crate::pages) fn note_left_record(&mut self, st: &St, action: &str, via_action: bool) -> Result<(), Signal> {
         if !self.has_source(st) {
             return Ok(());
         }
+        let left_row = st.borrow().left_row_by_rule;
+        if left_row && self.runs_close_code(st) {
+            assume(Assumption::ModalBuiltinOkCancelShapes);
+        }
         if let Some((fields, assumed)) = self.record_after_close(st, action, via_action)? {
             let mut s = st.borrow_mut();
             s.selection = Some(fields.into_vec());
-            s.selection_assumed = assumed;
+            s.selection_assumed = assumed || left_row;
         }
         Ok(())
     }
@@ -384,17 +389,14 @@ impl Session {
         if !measured || st.borrow().lookup_kind == LookupKind::Relation {
             return Ok((pinned && (on_row || on_new)).then_some((row, false)));
         }
-        if nothing_shown && st.borrow().empty_after_action && !self.has_row_trigger(st) {
+        if nothing_shown && st.borrow().empty_after_action && !self.runs_record_triggers(st) {
             return Ok(Some((row, true)));
         }
         let typable = self.line_to_type_in(st, page_type)?;
         let view = self.view_at_close(st, &rec);
         let has_rows = self.view_has_rows(&view);
         let cancelled = on_row && via_action && action == "LookupCancel";
-        // A page that shows one record and no line to type in reads the one it was handed by its key.
-        let by_key = Self::reads_one_record(page_type)
-            && typable == Some(false)
-            && (used || st.borrow().run_on_held_row || self.handed_by_set_record(st));
+        let by_key = self.reads_by_key(st, page_type, typable);
         match own_set_record {
             // A Card on `SetTableView` whose OnClosePage called `CurrPage.SetRecord` hands back that record
             // (tests/neighbors/fix-11518-record-after-cancel/src/CloseTrigger.al SetRecordInOnClosePage, BC `SET///7`). Every
@@ -439,7 +441,7 @@ impl Session {
             let handed = set.or_else(|| st.borrow().rec_before_onopenpage.clone());
             let handed = handed.unwrap_or_else(|| rec.clone());
             if let Some(stored) = self.stored_row(&handed)? {
-                return Ok(Some((stored.into(), true)));
+                return Ok(Some((self.with_page_flowfields(st, &rec, stored.into())?, true)));
             }
         }
         let blank = self.initial_fields(rec.borrow().table as usize);
@@ -465,18 +467,15 @@ impl Session {
         by_key: bool,
     ) -> Result<Option<Fields>, Signal> {
         if has_rows {
-            if self.has_row_trigger(st) {
+            if self.runs_record_triggers(st) {
                 return Ok(None);
             }
             let listed = self.has_own_repeater(st);
             let read = Rc::new(RefCell::new(view.borrow().clone()));
             self.ret_used = true;
             let found = self.record_op(RecordOp::Find, &read, &mut [Value::Text("=<>".into())])?;
-            // The FlowFields the page shows are calculated for the row it reads (corpus-pr2804: the FlowField cells of the matrix).
-            let page_row = std::mem::replace(&mut rec.borrow_mut().fields, read.borrow().fields.clone());
-            let calculated = self.calc_row_flowfields(st);
-            let fields = std::mem::replace(&mut rec.borrow_mut().fields, page_row);
-            calculated?;
+            let row = read.borrow().fields.clone();
+            let fields = self.with_page_flowfields(st, rec, row)?;
             let taken = matches!(found, Value::Boolean(true))
                 && (listed || Self::same_key(&self.row_key(&read)?, &self.row_key(rec)?));
             return Ok(taken.then_some(fields));
@@ -485,9 +484,26 @@ impl Session {
             return Ok(None);
         };
         if by_key && let Some(stored) = self.stored_row(rec)? {
-            return Ok(Some(stored.into()));
+            return self.with_page_flowfields(st, rec, stored.into()).map(Some);
         }
         Ok(Some(self.blank_in_view(view, typable)))
+    }
+
+    /// `row` as the closing page reads it: with the FlowFields the page shows (the FlowField cells of the matrix
+    /// `record-after-close`, corpus PR 2804). `rec` is the page's Rec and keeps its row.
+    fn with_page_flowfields(&mut self, st: &St, rec: &Rec, row: Fields) -> Result<Fields, Signal> {
+        let page_row = std::mem::replace(&mut rec.borrow_mut().fields, row);
+        let calculated = self.calc_row_flowfields(st);
+        let fields = std::mem::replace(&mut rec.borrow_mut().fields, page_row);
+        calculated.map(|()| fields)
+    }
+
+    /// A page that shows one record and no line to type in (`typable`, of `line_to_type_in`) reads the record it was handed by
+    /// its key, also outside the view.
+    pub(super) fn reads_by_key(&mut self, st: &St, page_type: &str, typable: Option<bool>) -> bool {
+        Self::reads_one_record(page_type)
+            && typable == Some(false)
+            && (Self::static_run_modal(&st.borrow()) || st.borrow().run_on_held_row || self.handed_by_set_record(st))
     }
 
     /// The page types that read the record they were handed by its key.

@@ -1111,6 +1111,9 @@ pub struct PageState {
     pub lookup_set_in_open: bool,
     /// `SetRecord` ran on the page variable after its page closed (`closed_on_no_row.rs`).
     pub set_record_after_close: bool,
+    /// An action of this run left the page off the row it stood on, or closed it, where the page stayed on the row before the
+    /// measured rule (`modal_after_action.rs`): what shows it runs under the assumption.
+    pub left_row_by_rule: bool,
     /// A `Run` of the page variable since its page last opened (`closed_on_no_row.rs`).
     pub ran_non_modal: bool,
     /// The fields of a part's Rec when the test's last SetValue on it began (`control_set_value`).
