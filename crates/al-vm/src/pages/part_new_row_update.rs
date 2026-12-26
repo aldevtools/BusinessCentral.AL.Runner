@@ -199,7 +199,7 @@ impl Session {
             return Ok(None);
         }
         let row = u.outcome();
-        // A refused insert beside a second part without UpdatePropagation Both: measured on a view of one row (below).
+        // A refused insert beside a second part without UpdatePropagation Both has its own cells (below).
         let refused_beside = row == NewRow::Refused && !u.both && Self::has_second_part(host);
         let changed_line = st.borrow().new_record_changed_line;
         let list_host = self.list_host_view(host, st)?.filter(|_| !changed_line);
@@ -223,11 +223,10 @@ impl Session {
             && !observes_new
             && (page_type == Some(PageType::Document) || page_type == Some(PageType::Card) && !u.host_changed);
         // Beside a second part it moves to the row below as without one, and the other parts read only changed rows
-        // (corpus pull request 2724, "NPR Refused Beside Tests" `D_*`).
-        let beside_measured = rows.len() == 1
-            && reads_current
-            && !observes_new
-            && matches!(page_type, Some(PageType::Card | PageType::Document));
+        // (corpus pull request 2724, "NPR Refused Beside Tests" and "NPR Refused Counts Tests" `D_*`: 0 rows to a whole load,
+        // `New()` on the first, a middle and the last row).
+        let beside_measured =
+            reads_current && !observes_new && matches!(page_type, Some(PageType::Card | PageType::Document));
         let at = self.row_after_update(st, row, &rows)?.filter(|_| {
             host_ok
                 && (!refused_beside || beside_measured)
@@ -419,13 +418,16 @@ impl Session {
     }
 
     /// The view of `host`, a Worksheet or List page without OnFindRecord and OnNextRecord, when `st` is a ListPart of it. On its
-    /// first row the host reads the rows of its first load (`A_*_R1of45_*` `item log`: 20 of 45 rows); on a later row of a view that
-    /// ends within one load it reads around its row (`A_*_R{2of2,2of3,3of4}_*`; corpus pull request 2724, "NPR Host Rows Tests",
-    /// "NPR Host Rows SheetDef Tests", "NPR Host Rows List Tests" and "NPR Host Rows ListDef Tests").
-    /// Not measured: a later row of a longer view, and a second part when `st` has no UpdatePropagation Both.
+    /// first row the host reads the rows of its first load (`A_*_R1of45_*` `item log`: 20 of 45 rows); on a later row it reads
+    /// around its row (`A_*_R{2of2,2of3,3of4}_*`; corpus pull request 2724, "NPR Host Rows Tests", "NPR Host Rows SheetDef Tests",
+    /// "NPR Host Rows List Tests" and "NPR Host Rows ListDef Tests"), in views of any length (same pull request, "NPR Host Counts
+    /// Tests" `L_*` and `W_*`: 5 to 60 rows). With Both it reads at most one load of the rows before it. Not served: with Both, a
+    /// row with more than a load before it whose load forward shows the end (Business Central reads on there, `W_*_45_45_*`), and
+    /// a second part when `st` has no UpdatePropagation Both (Business Central reads the host before that part, `S_*_Def_*`).
     fn list_host_view(&mut self, host: &St, st: &St) -> Result<Option<ListHostRows>, Signal> {
+        let both = self.part_of_host_propagates_both(host, st);
         let shape = self.is_list(host)
-            && (!Self::has_second_part(host) || self.part_of_host_propagates_both(host, st))
+            && (!Self::has_second_part(host) || both)
             && (self.list_part_on_host(st, &PageType::Worksheet) || self.list_part_on_host(st, &PageType::List))
             && !self.declares(host, "onfindrecord")
             && !self.declares(host, "onnextrecord")
@@ -434,10 +436,11 @@ impl Session {
             return Ok(None);
         }
         let rec = self.page_rec(host);
-        let rows = self.view_rows(&rec, load_size() + 1)?;
+        let rows = self.view_rows(&rec, usize::MAX)?;
         let (table, key) = (self.table(&rec)?, self.row_key(&rec)?);
         let at = rows.iter().position(|r| Self::same_key(&table.primary_key(r), &key));
-        let at = at.filter(|at| *at == 0 || rows.len() <= load_size());
+        // Without Both the host reads its row alone, at any place.
+        let at = at.filter(|at| !both || *at <= load_size() || rows.len() - *at >= load_size());
         Ok(at.map(|at| ListHostRows { rows, at }))
     }
 
@@ -518,7 +521,13 @@ impl Session {
         match list_host {
             Some(view) => {
                 self.set_xrec_fields(host, u.start.host_read.clone());
-                self.read_part_rows_around(host, &view.rows, view.at)
+                // One load of the rows before its own, not every row back to the first (`W_*_45_22_*`: 20 of 21).
+                let from = view.at.saturating_sub(load_size());
+                self.read_part_rows_around(host, &view.rows[from..], view.at - from)?;
+                if from > 0 {
+                    host.borrow_mut().window.from_start = false;
+                }
+                Ok(())
             }
             None => self.host_reads_alone(host, u.start.host_read.clone()),
         }

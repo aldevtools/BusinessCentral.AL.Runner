@@ -358,19 +358,60 @@ fn another_part_without_current_read_runs_on_find_record_from_its_later_row() {
     );
 }
 
-/// Not measured (a view of three rows): refused, as on main.
+/// `D_Agcr_Card_3First_UT_Same`: a view of more than one row moves to the row below too.
 #[test]
-fn gate_a_refused_insert_beside_a_second_part_without_both_keeps_main() {
-    let r = run(Cell {
+fn a_refused_insert_beside_a_second_part_serves_more_than_one_row() {
+    let got = log(Cell {
         both: false,
         other: Some(OTHER_AGCR),
         flags: "ITEM DENY",
         ..CARD_BOTH
     });
-    assert!(
-        matches!(&r, Err(Signal::Unsupported(m)) if m.contains("UpdatePropagation not Both")),
-        "{r:?}"
-    );
+    assert_eq!(got.split('|').nth(2), Some("line=20000 item=R2 qty=2"), "{got}");
+}
+
+/// `L_Worksheet_Def_45rM_Key_*`, `A_Worksheet_R31of45_Def_Row1_UT_Ins_Chg`: without Both the host reads its row alone, at any
+/// place of a view of any length.
+#[test]
+fn a_list_host_without_both_is_served_on_a_later_row_of_a_long_view() {
+    let got = log(Cell {
+        host: "Worksheet",
+        host_before: 30,
+        host_rows: 15,
+        both: false,
+        flags: "ITEM HOST",
+        ..CARD_BOTH
+    });
+    let item = got.split('|').nth(1).unwrap_or_default();
+    assert_eq!(item.matches("H.AGR(").count(), 1, "{got}");
+    assert!(item.contains("H.AGR(t=2 x.t=1) H.AGCR(t=2 x.t=1)"), "{got}");
+}
+
+/// `W_Worksheet_45_22_Key`: 21 rows before the host's row, of which it reads one load (43 reads; every row back would be 44).
+#[test]
+fn a_list_host_with_both_reads_one_load_of_the_rows_before() {
+    let got = log(Cell {
+        host: "Worksheet",
+        host_before: 21,
+        host_rows: 24,
+        flags: "ITEM",
+        ..CARD_BOTH
+    });
+    let item = got.split('|').nth(1).unwrap_or_default();
+    assert_eq!(item.matches("H.AGR(").count(), 43, "{got}");
+}
+
+/// `W_Worksheet_45_45_Key`: Business Central reads on there, by a rule that is not built. Refused, as on main.
+#[test]
+fn gate_a_list_host_with_both_near_the_end_of_a_long_view_keeps_main() {
+    let r = run(Cell {
+        host: "Worksheet",
+        host_before: 44,
+        host_rows: 1,
+        flags: "ITEM",
+        ..CARD_BOTH
+    });
+    assert!(matches!(&r, Err(Signal::Unsupported(_))), "{r:?}");
 }
 
 /// Not measured: main's log (no read before the Qty OnValidate).
