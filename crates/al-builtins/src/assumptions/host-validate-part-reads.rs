@@ -8,6 +8,7 @@ HostValidatePartReads => {
         cases: &[
             r#"corpus-pr2705:"LT PRV Part Reads Again Tests""#,
             r#"corpus-pr2705:"LT PRV Part Reads Cells Tests""#,
+            r#"corpus-pr2906:"LT SFL Tests""#,
         ],
         since: "2026-12-24",
     },
