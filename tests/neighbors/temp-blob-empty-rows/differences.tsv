@@ -1,0 +1,58 @@
+# key	entry
+NEB Served::ThreeRows	ASSUMED temp-blob-many-empty-rows (corpus PR 2847)
+NEB Served::FortyRows	ASSUMED temp-blob-many-empty-rows (corpus PR 2847)
+NEB Served::ThreeRows_WriteOfText	ASSUMED temp-blob-many-empty-rows (corpus PR 2847)
+NEB Served::ThreeRows_FallingKeys	ASSUMED temp-blob-many-empty-rows (corpus PR 2847)
+NEB Served::ThreeRows_OneDeletedBeforeTheWrite	ASSUMED temp-blob-many-empty-rows (corpus PR 2847)
+NEB Served::ThreeRowsTwice_WrittenRowBetween	ASSUMED temp-blob-many-empty-rows (corpus PR 2847)
+NEB Served::ThreeOtherVariables_OneRow	ASSUMED temp-blob-many-empty-rows (corpus PR 2847)
+NEB Served::ArrayOfThree_ElementByVar_ThreeRows	ASSUMED temp-blob-many-empty-rows (corpus PR 2847)
+NEB Served::TableTypeTemporary_ThreeRows	ASSUMED temp-blob-many-empty-rows (corpus PR 2847)
+NEB Served::TwoIntegerKey_ThreeRows	ASSUMED temp-blob-many-empty-rows (corpus PR 2847)
+NEB Served::CodeKey_OneRow	ASSUMED temp-blob-many-empty-rows (corpus PR 2847)
+NEB Served::CodeKey_ThreeRows	ASSUMED temp-blob-many-empty-rows (corpus PR 2847)
+NEB More Holders::PageRecordCopy	ASSUMED temp-blob-many-empty-rows (corpus PR 2857)
+NEB More Holders::PageRecordShared	ASSUMED temp-blob-many-empty-rows (corpus PR 2857)
+NEB More Holders::PageRecordWrites	ASSUMED temp-blob-many-empty-rows (corpus PR 2857)
+NEB More Holders::PageRecordWritesInPlace	ASSUMED temp-blob-many-empty-rows (corpus PR 2857)
+NEB More Holders::HandedPageRecordWrites	ASSUMED temp-blob-many-empty-rows (corpus PR 2857)
+NEB More Holders::HandedPageOpenWhileSourceWrites	ASSUMED temp-blob-many-empty-rows (corpus PR 2857)
+NEB More Holders::ReportItemCopy	ASSUMED temp-blob-many-empty-rows (corpus PR 2857)
+NEB More Holders::ReportItemShared	ASSUMED temp-blob-many-empty-rows (corpus PR 2857)
+NEB More Holders::ReportItemWrites	ASSUMED temp-blob-many-empty-rows (corpus PR 2857)
+NEB More Holders::ReportItemWritesInPlace	ASSUMED temp-blob-many-empty-rows (corpus PR 2857)
+NEB More Holders::ReportVariableAfterRun	ASSUMED temp-blob-many-empty-rows (corpus PR 2857)
+NEB More Holders::SingleInstanceRecordCopy	ASSUMED temp-blob-many-empty-rows (corpus PR 2857)
+NEB More Holders::SingleInstanceRecordShared	ASSUMED temp-blob-many-empty-rows (corpus PR 2857)
+NEB More Holders::SingleInstanceRecordWrites	ASSUMED temp-blob-many-empty-rows (corpus PR 2857)
+NEB More Holders::GlobalVariantOfAnotherCodeunit	ASSUMED temp-blob-many-empty-rows (corpus PR 2857)
+NEB More Holders::VariantInAnArray	ASSUMED temp-blob-many-empty-rows (corpus PR 2857)
+NEB More Holders::CodeunitInAList	ASSUMED temp-blob-many-empty-rows (corpus PR 2857)
+NEB More Holders::CodeunitInADictionary	ASSUMED temp-blob-many-empty-rows (corpus PR 2857)
+NEB More Holders::SubscriberWritesThroughVar	ASSUMED temp-blob-many-empty-rows (corpus PR 2857)
+NEB More Holders::SubscriberHoldsAByValueCopy	ASSUMED temp-blob-many-empty-rows (corpus PR 2857)
+NEB More Holders::SubscriberKeptAByValueCopy	ASSUMED temp-blob-many-empty-rows (corpus PR 2857)
+NEB More Holders::InStreamOfAnotherCodeunit	ASSUMED temp-blob-many-empty-rows (corpus PR 2857)
+NEB More Holders::RecordRefDuplicate	ASSUMED temp-blob-many-empty-rows (corpus PR 2857)
+NEB More Holders::CodeKeyOpenInStream	ASSUMED temp-blob-many-empty-rows (corpus PR 2857)
+NEB Open Holders::InStreamOpen_NoOther_OneRow	ASSUMED temp-blob-many-empty-rows (corpus PR 2857)
+NEB Open Holders::InStreamOpen_TwoOthers_OneRow	ASSUMED temp-blob-many-empty-rows (corpus PR 2857)
+NEB Open Holders::InStreamOpen_ThreeOthers_OneRow	ASSUMED temp-blob-many-empty-rows (corpus PR 2857)
+NEB Open Holders::InStreamOpen_NoOther_ThreeRows	ASSUMED temp-blob-many-empty-rows (corpus PR 2857)
+NEB Open Holders::InStreamOpen_TwoOthers_ThreeRows	ASSUMED temp-blob-many-empty-rows (corpus PR 2857)
+NEB Open Holders::OutStreamOpen_NoOther_OneRow	ASSUMED temp-blob-many-empty-rows (corpus PR 2857)
+NEB Open Holders::OutStreamOpen_TwoOthers_OneRow	ASSUMED temp-blob-many-empty-rows (corpus PR 2857)
+NEB Open Holders::OutStreamOpen_ThreeOthers_OneRow	ASSUMED temp-blob-many-empty-rows (corpus PR 2857)
+NEB Open Holders::OutStreamOpen_NoOther_ThreeRows	ASSUMED temp-blob-many-empty-rows (corpus PR 2857)
+NEB Open Holders::OutStreamOpen_TwoOthers_ThreeRows	ASSUMED temp-blob-many-empty-rows (corpus PR 2857)
+NEB Open Holders::RecordRefOpen_ThreeRows	ASSUMED temp-blob-many-empty-rows (corpus PR 2857)
+NEB Open Holders::TransferredRecord	ASSUMED temp-blob-many-empty-rows (corpus PR 2857)
+# Refused on main and on the head. On the head the open of the stream runs through the entry, then the write refuses.
+NEB Unchanged::CopyStreamIntoTheStream_ThreeRows	REFUSED a write into the Blob Data of a temporary record of NEB Row
+NEB Unchanged::KeyMovedBetweenOpenAndWrite_ThreeRows	REFUSED a write into the Blob Data of a temporary record of NEB Row
+NEB Unchanged::WriteOfAnEmptyText_ThreeRows	REFUSED a write into the Blob Data of a temporary record of NEB Row
+NEB Unchanged::StreamOpenedBeforeTheKeyMoved_ThreeRows	REFUSED a write into the Blob Data of a temporary record of NEB Row
+NEB Open Holders::OldOutStreamWrittenAfterTheWrite	REFUSED a write into the Blob Data of a temporary record of NEB Row
+NEB Open Holders::OutStreamOpenedAtKey_Written_ThreeRows	REFUSED a write into the Blob Data of a temporary record of NEB Row
+NEB Unchanged::InsertThenWriteThenModify_ThreeRows	REFUSED a write into the Blob Data of a temporary record of NEB Row
+NEB Unchanged::ModifyOfAnEmptyRow_ThreeRows	REFUSED a write into the Blob Data of a temporary record of NEB Row
