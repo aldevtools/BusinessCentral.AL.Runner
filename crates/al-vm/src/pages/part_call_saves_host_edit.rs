@@ -192,8 +192,11 @@ impl Session {
             assume(Assumption::PartLinkErrorSwallowed);
         }
         match saved {
-            // Not swallowed on a host the merged tests pin: Close raises it, as on main.
-            Err(Signal::Error(_)) if !writes_row => return Ok(()),
+            // Not swallowed on a host the merged tests pin: Close raises it, as on main, but the triggers ran here too.
+            Err(Signal::Error(_)) if !writes_row => {
+                assume(Assumption::PartLinkErrorSwallowed);
+                return Ok(());
+            }
             saved => saved?,
         }
         // OnModifyRecord answered false: nothing is stored, and Close does not ask again (`TypedHost_Coded_Veto_*`).
