@@ -1,6 +1,5 @@
 //! Previous on the top row a list holds after its open read stepped back, on a page whose close runs code (al-runner issue 10469;
-//! corpus PR 2038, testpage/PnF06FindListMoves.al writer WD, measured on a local BC of every supported major; assumption
-//! list-previous-on-top-held-row-close-code-reads-first). The objects are those of `find_list_first_above_held_rows`.
+//! corpus:"LT PnF Find List Moves", the WD_Day tests). The objects are those of `find_list_first_above_held_rows`.
 //!
 //! The read Close makes of the cursor row comes before every close trigger (`R10;Q;C;`). A close that OnQueryClosePage vetoes
 //! after that read, and close code in a shape no cell measures, are refused. A move on the rows a part holds while its own
@@ -393,7 +392,7 @@ fn close_reads_the_cursor_row_before_the_close_triggers_of_the_list() {
     assumptions::clear_hits();
     let want = format!("{}10|{} close=R10;Q;C;", twenty_one_previous(), step_up_from_top(10));
     assert_eq!(text(list_qc(&mut b, 21, false)), want);
-    assert!(assumptions::take_hits().contains(&Assumption::ListPreviousOnTopHeldRowCloseCodeReadsFirst));
+    assert!(!assumptions::take_hits().contains(&Assumption::CloseReadOtherRoutes));
 }
 
 // A veto of OnQueryClosePage after the read leaves the page open; what a later close reads is not measured. Refused: by the
@@ -515,15 +514,13 @@ fn route(routine: &str) -> Result<Value, Signal> {
     b.call(oi, ri, vec![]).map(|(v, _)| v)
 }
 
-// OK().Invoke() on the list closes with OK, as Close() does (corpus PR 2038
-// WD_DayCloseList_TwentyPrevious_ThenPreviousFromTheTopRowHeld_OkInvoke `R10;Q;C;`).
+// OK().Invoke() on the list closes with OK, as Close() does (corpus:"LT PnF Find List Moves"/WD_DayCloseList_TwentyPrevious_ThenPreviousFromTheTopRowHeld_OkInvoke `R10;Q;C;`).
 #[test]
 fn ok_invoked_on_the_list_reads_the_cursor_row_before_the_close_triggers() {
     assert_eq!(text(route("OkInvokeOnTheList")), "R10;Q;C;");
 }
 
-// BC closes a list a procedure leaves open when the procedure ends, reading the cursor row first (corpus PR 2038
-// WD_DayCloseList_TwentyPrevious_ThenPreviousFromTheTopRowHeld_LeftOpen `R10;Q;C;`). This runtime does not close it: refused.
+// BC closes a list a procedure leaves open when the procedure ends, reading the cursor row first (corpus:"LT PnF Find List Moves"/WD_DayCloseList_TwentyPrevious_ThenPreviousFromTheTopRowHeld_LeftOpen `R10;Q;C;`). This runtime does not close it: refused.
 #[test]
 fn a_list_a_procedure_leaves_open_is_refused() {
     let r = route("ListLeftOpenByAProcedure");

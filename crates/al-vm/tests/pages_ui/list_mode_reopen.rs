@@ -1,6 +1,5 @@
 //! The built-in View and Edit of a list without a card, and a reopen of the same TestPage variable after them (al-runner issue
-//! 8501; corpus PR 1467, merged: testpage/lifecycle/ReopenAfterListModeSwitch.al, measured on a local BC of each supported major).
-//! The pinned corpus does not hold the probe yet, so these tests keep its measured paths and the refusals around them.
+//! 8501; corpus:"RLS Reopen After Switch"). These tests keep the refusals around its pinned paths.
 
 use al_builtins::native::Signal;
 use al_testkit::{Built, run_in, text};
@@ -19,7 +18,7 @@ codeunit 69891 "LMR Log"
     procedure Add(Line: Text) begin if Entries <> '' then Entries += ' '; Entries += Line; end;
     procedure Take(): Text var R: Text; begin R := '[' + Entries + ']'; Entries := ''; exit(R); end;
 }
-// The list of ReopenAfterListModeSwitch.al:39-88 (corpus PR 1467), line for line.
+// The list of ReopenAfterListModeSwitch.al:39-88 (corpus:page:"RLS Lines"), line for line.
 page 69892 "LMR Lines"
 {
     PageType = List; SourceTable = "LMR Line"; ApplicationArea = All; UsageCategory = None;

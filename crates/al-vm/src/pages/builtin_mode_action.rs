@@ -5,7 +5,7 @@
 //! The built-in View and Edit actions of a TestPage: taking one from the variable
 //! (`take_mode_action`, by `pageops.rs`), Visible, Enabled and Invoke on a card and on a list
 //! (`builtin_mode_action`, by `test_control_op`), and an action bound to an earlier open of the
-//! variable (`bound_mode_action`, assumption `mode-actions-bound-to-earlier-open`).
+//! variable (`bound_mode_action`).
 
 use super::state::EarlierOpen;
 use super::*;
@@ -83,16 +83,17 @@ impl Session {
         }
     }
 
-    /// The built-in Edit (`edit`) or View action of `st`, taken on the `earlier` open of the variable (assumption
-    /// `mode-actions-bound-to-earlier-open`, corpus PR 1467, merged: testpage/lifecycle/ReopenAfterListModeSwitch.al, measured on a
-    /// local BC of each supported major). Measured on the probe's list (`reopen_probe_list`), reopened by the test in the test
+    /// The built-in Edit (`edit`) or View action of `st`, taken on the `earlier` open of the variable
+    /// (corpus:"RLS Reopen After Switch", testpage/lifecycle/ReopenAfterListModeSwitch.al). Pinned on the probe's list (`reopen_probe_list`), reopened by the test in the test
     /// method of the earlier open, after an earlier page that a clean `TestPage.Close()` closed in edit or view mode: Enabled
     /// answers what it answered when that page closed (`reopened|editEnabled`, `reopened|viewEnabled` of every reopen cell;
     /// Close_Reopen_Modes_PerOpenMode `view then openNew = Yes|Yes|Yes|No`), and Invoke, after an earlier page that closed in edit
     /// mode, on the reopened page in edit or view mode standing on a row, raises 'Server page is not open.' and runs nothing
     /// (ViewEdit_Close_OpenEdit_SwitchAgain `view-2`, `edit-2`; ReadViewEnabled_Close_OpenEdit_View;
     /// ViewEdit_Close_OpenView_WalkThenEdit `edit-2`). The text is the platform's (corpus:"LT P105 RpClose Tests"/P105_RequestPage_Close); its
-    /// code is not measured here. Every other shape refuses.
+    /// code is not pinned here. Three neighbors run under the assumption `mode-action-bound-other-open`: Enabled of an Edit from
+    /// an open that closed in view mode, on a page in view mode; Invoke of View on a page in view mode; Invoke with the page on
+    /// another row than its first. Every other shape refuses.
     fn bound_mode_action(&mut self, st: &St, edit: bool, earlier: EarlierOpen, m: PageMethod) -> Result<Value, Signal> {
         let mode = earlier.mode;
         let measured = earlier.test_close
@@ -104,7 +105,9 @@ impl Session {
             let (now, cursor) = (st.borrow().mode, st.borrow().cursor);
             match m {
                 PageMethod::Enabled => {
-                    assume(Assumption::ModeActionsBoundToEarlierOpen);
+                    if edit && mode == PageMode::View && now == PageMode::View {
+                        assume(Assumption::ModeActionBoundOtherOpen);
+                    }
                     return Ok(Value::Boolean(edit == (mode == PageMode::View)));
                 }
                 PageMethod::Invoke
@@ -112,7 +115,10 @@ impl Session {
                         && matches!(now, PageMode::Edit | PageMode::View)
                         && cursor == Cursor::Row =>
                 {
-                    assume(Assumption::ModeActionsBoundToEarlierOpen);
+                    let first_row = self.on_first_row_of_view(&self.page_rec(st))?;
+                    if !first_row || (!edit && now == PageMode::View) {
+                        assume(Assumption::ModeActionBoundOtherOpen);
+                    }
                     return Err(Signal::Error(Box::new(AlError {
                         message: "Server page is not open.".into(),
                         code: al_builtins::native::UNPINNED_ERROR.into(),

@@ -98,7 +98,6 @@ keyword-section-names
 keyword-variable-names
 link-filter-not-blank
 list-first-above-held-rows
-list-mode-switch-reads-row
 list-new-line-coded-factboxes
 list-new-line-coded-factboxes-repro
 list-new-line-extra-code
@@ -122,8 +121,6 @@ list-new-line-extra-code-factbox
 list-new-line-save-record-repro
 list-new-line-writes-other-table
 list-next-onto-last-held-row-reads-on
-list-previous-on-top-held-row-close-code-reads-first
-list-reopen-after-mode-switch
 list-resources-names-order
 list-search-json
 list-validate-view-refresh
@@ -138,7 +135,6 @@ media-word-package-rezipped
 media-zip-mime-export-kept
 missing-object-caller-nested
 missing-object-emit-version-from-artifact
-mode-actions-bound-to-earlier-open
 namespaced-enum-receiver
 new-line-empty-refresh-without-get-record
 new-line-found-row-list-refresh

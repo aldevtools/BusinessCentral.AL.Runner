@@ -1,0 +1,41 @@
+LT PnF Find List Moves::WD_DayQueryHost_Trap_PreviousFromTheTopRowHeld_Close	ASSUMED close-read-other-routes (corpus PR 99999)
+LT PnF Find List Moves::WD_DayOnCloseHost_Trap_PreviousFromTheTopRowHeld_Close	ASSUMED close-read-other-routes (corpus PR 99999)
+LT PnF Find List Moves::WD_DayQueryPartHost_Trap_PreviousFromTheTopRowHeld_Close	ASSUMED close-read-other-routes (corpus PR 99999)
+LT PnF Find List Moves::WD_DayOnClosePartHost_Trap_PreviousFromTheTopRowHeld_Close	ASSUMED close-read-other-routes (corpus PR 99999)
+LT PnF Find List Moves::WD_DayCloseHost_Trap_PreviousFromTheTopRowHeld_Ok	ASSUMED close-read-other-routes (corpus PR 99999)
+LT PnF Find List Moves::WD_DayExtHost_Trap_PreviousFromTheTopRowHeld_Ok	ASSUMED close-read-other-routes (corpus PR 99999)
+LT PnF Find List Moves::WD_DayClosePartHost_Trap_PreviousFromTheTopRowHeld_Ok	ASSUMED close-read-other-routes (corpus PR 99999)
+LT PnF Find List Moves::WD_DayQueryHost_Trap_PreviousFromTheTopRowHeld_Ok	ASSUMED close-read-other-routes (corpus PR 99999)
+LT PnF Find List Moves::WD_DayOnCloseHost_Trap_PreviousFromTheTopRowHeld_Ok	ASSUMED close-read-other-routes (corpus PR 99999)
+LT PnF Find List Moves::WD_DayQueryPartHost_Trap_PreviousFromTheTopRowHeld_Ok	ASSUMED close-read-other-routes (corpus PR 99999)
+LT PnF Find List Moves::WD_DayOnClosePartHost_Trap_PreviousFromTheTopRowHeld_Ok	ASSUMED close-read-other-routes (corpus PR 99999)
+LT PnF Find List Moves::WD_DayCloseHost_RunModal_ThenPreviousToDayOne_Ok	ASSUMED close-read-other-routes (corpus PR 99999)
+LT PnF Find List Moves::WD_DayCloseHost_RunModal_ThenFirst_Ok	ASSUMED close-read-other-routes (corpus PR 99999)
+LT PnF Find List Moves::WD_DayCloseHost_RunModal_ThenNext_Ok	PINNED corpus:"LT PnF Find List Moves"/WD_DayCloseHost_RunModal_PartTwentyPrevious_ThenPreviousFromTheTopRowHeld_Ok
+LT PnF Find List Moves::WD_DayExtHost_RunModal_ThenPreviousToDayOne_Ok	ASSUMED close-read-other-routes (corpus PR 99999)
+LT PnF Find List Moves::WD_DayExtHost_RunModal_ThenFirst_Ok	ASSUMED close-read-other-routes (corpus PR 99999)
+LT PnF Find List Moves::WD_DayExtHost_RunModal_ThenNext_Ok	PINNED corpus:"LT PnF Find List Moves"/WD_DayExtHost_RunModal_PartTwentyPrevious_ThenPreviousFromTheTopRowHeld_Ok
+LT PnF Find List Moves::WD_DayClosePartHost_RunModal_ThenPreviousToDayOne_Ok	ASSUMED close-read-other-routes (corpus PR 99999)
+LT PnF Find List Moves::WD_DayClosePartHost_RunModal_ThenFirst_Ok	ASSUMED close-read-other-routes (corpus PR 99999)
+LT PnF Find List Moves::WD_DayClosePartHost_RunModal_ThenNext_Ok	PINNED corpus:"LT PnF Find List Moves"/WD_DayClosePartHost_RunModal_PartTwentyPrevious_ThenPreviousFromTheTopRowHeld_Ok
+LT PnF Find List Moves::WD_DayQueryList_OpenView_PreviousFromTheTopRowHeld_Ok	ASSUMED close-read-other-routes (corpus PR 99999)
+LT PnF Find List Moves::WD_DayOnCloseList_OpenView_PreviousFromTheTopRowHeld_Ok	ASSUMED close-read-other-routes (corpus PR 99999)
+RLS Reopen After Switch::ViewEdit_Close_OpenEdit_Reads	PINNED corpus:"RLS Reopen After Switch"/ViewEdit_Close_OpenEdit_Reads
+RLS Reopen After Switch::ViewEdit_Close_OpenEdit_Walk	PINNED corpus:"RLS Reopen After Switch"/ViewEdit_Close_OpenEdit_Walk
+RLS Reopen After Switch::ViewEdit_Close_OpenEdit_SwitchAgain	PINNED corpus:"RLS Reopen After Switch"/ViewEdit_Close_OpenEdit_SwitchAgain
+RLS Reopen After Switch::Close_OpenEdit_ViewThenEdit	PINNED corpus:"RLS Reopen After Switch"/Close_OpenEdit_ViewThenEdit
+RLS Reopen After Switch::ReadViewEnabled_Close_OpenEdit_View	PINNED corpus:"RLS Reopen After Switch"/ReadViewEnabled_Close_OpenEdit_View
+RLS Reopen After Switch::ViewEdit_Close_Clear_OpenEdit_SwitchAgain	PINNED corpus:"RLS Reopen After Switch"/ViewEdit_Close_Clear_OpenEdit_SwitchAgain
+RLS Reopen After Switch::Close_Reopen_Modes_PerOpenMode	PINNED corpus:"RLS Reopen After Switch"/Close_Reopen_Modes_PerOpenMode
+RLS Reopen After Switch::ViewEdit_SetValue_Close_OpenEdit_ShowsValue	PINNED corpus:"RLS Reopen After Switch"/ViewEdit_SetValue_Close_OpenEdit_ShowsValue
+RLS Reopen After Switch::ViewEdit_Close_OpenView_Reads	PINNED corpus:"RLS Reopen After Switch"/ViewEdit_Close_OpenView_Reads
+RLS Reopen After Switch::ViewEdit_Close_OpenView_WalkThenEdit	PINNED corpus:"RLS Reopen After Switch"/ViewEdit_Close_OpenView_WalkThenEdit
+RLS Reopen After Switch::ViewEdit_Close_OpenNew_Reads	PINNED corpus:"RLS Reopen After Switch"/ViewEdit_Close_OpenNew_Reads
+RLS Reopen After Switch::View_Close_OpenEdit_Reads	PINNED corpus:"RLS Reopen After Switch"/View_Close_OpenEdit_Reads
+RLS Reopen After Switch::View_Close_OpenView_Reads	PINNED corpus:"RLS Reopen After Switch"/View_Close_OpenView_Reads
+RLS Reopen After Switch::View_Close_OpenNew_Reads	PINNED corpus:"RLS Reopen After Switch"/View_Close_OpenNew_Reads
+RLS Reopen After Switch::OpenView_Edit_Close_OpenEdit_Reads	PINNED corpus:"RLS Reopen After Switch"/OpenView_Edit_Close_OpenEdit_Reads
+RLS Reopen After Switch::ViewEdit_OpenEditWithoutClose	PINNED corpus:"RLS Reopen After Switch"/ViewEdit_OpenEditWithoutClose
+RLS Reopen After Switch::ViewEdit_Close_OpenView_InvokeView	ASSUMED mode-action-bound-other-open (corpus PR 99999)
+RLS Reopen After Switch::ViewEdit_Close_OpenEdit_SecondRow_InvokeBoth	ASSUMED mode-action-bound-other-open (corpus PR 99999)
+RLS Reopen After Switch::View_ReadModes_Close_OpenView_Modes	ASSUMED mode-action-bound-other-open (corpus PR 99999)

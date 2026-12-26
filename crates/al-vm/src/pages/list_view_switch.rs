@@ -1,22 +1,21 @@
 //! TestPage View() and Edit() on a list without a card (al-runner issues 6977, 8501). On a list opened for edit View switches the
 //! page to view mode and drops the new-row line (corpus:"TP R6977 Probe"/TP6977_PageRun_View_FirstNextWalk, corpus:"TP R6977 Probe"/TP6977_PageRun_NoView_FirstNextWalk, corpus:"TP R6977 Probe"/TP6977_PageRun_InsertNotAllowed_View_FirstNextWalk, corpus:"TP R6977 Probe"/TP6977_OpenEditFiltered_View_FirstNextWalk; R6977ListAfterView.al:125,
 //! :142, :164); Edit then switches it back (corpus:"TP R6977B After View"/TP6977B_View_ThenEditInvoke). After that second switch only what the probes read is
-//! measured; the rest is refused here. BC reads the row again on each switch (corpus PR 1467, merged): on the list of that probe
+//! measured; the rest is refused here. BC reads the row again on each switch (corpus:"RLS Reopen After Switch"): on the list of that probe
 //! (`reopen_probe_list`) the switch reads it, Edit also switches the list opened for view, and the page opens again after a
 //! Close; on another list the switch runs without a read, as on main, only where `switch_read_unseen` holds.
 //!
 //! View and Edit on a list without a card switch its own mode (`switch_list_without_card`; without a
 //! read, as on main, only where `switch_read_unseen` holds), and the calls refused after Edit
 //! switched it back or switched a list opened for view (`refuse_after_list_edit_back`,
-//! `refuse_after_list_edit_back_control`). On the list of corpus PR 1467 only (`reopen_probe_list`:
+//! `refuse_after_list_edit_back_control`). On the list of corpus:"RLS Reopen After Switch" only (`reopen_probe_list`:
 //! page, table and log procedure line for line, `pinned_body`): the row read of the switch
-//! (assumption `list-mode-switch-reads-row`, `measured_switch_read`) and the opens after it
-//! (assumption `list-reopen-after-mode-switch`, `reopen_after_switch_measured`).
+//! (`measured_switch_read`, corpus:"RLS Reopen After Switch"/ViewEdit_Close_OpenEdit_Reads) and the opens after it
+//! (`reopen_after_switch_measured`).
 
 use super::pinned_body::{Callees, Names, callees_are_or_trace, page_is, table_is};
 use super::state::ListViewSwitch;
 use super::*;
-use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::PageMethod;
 
 const EDIT_BACK: &str =
@@ -25,8 +24,7 @@ const EDIT_BACK: &str =
 const EDIT_FROM_VIEW: &str =
     "after the built-in Edit switched a list without a card opened for view to edit mode (not pinned)";
 
-/// The lines of the probe's page 75641 "RLS Lines" (`pinned_body::page_lines`; corpus PR 1467, merged, at corpus commit 5e238026:
-/// testpage/lifecycle/ReopenAfterListModeSwitch.al:39-88). `«T»` is the table's name.
+/// The lines of the probe's page 75641 "RLS Lines" (`pinned_body::page_lines`; corpus:page:"RLS Lines"). `«T»` is the table's name.
 const PROBE_PAGE: [&str; 13] = [
     "PageType = List",
     "SourceTable = \"«T»\"",
@@ -124,21 +122,20 @@ impl Session {
         }
         let switched = self.switch_mode(st, to)?;
         if let Some(stored) = row {
-            assume(Assumption::ListModeSwitchReadsRow);
             self.read_row_on_switch(st, stored)?;
         }
         Ok(switched)
     }
 
-    /// Whether `st` is the list of corpus PR 1467 (merged; testpage/lifecycle/ReopenAfterListModeSwitch.al, measured on a local BC
-    /// of each supported major): not a part; the page, its source table and the procedure the page calls read line for line as
+    /// Whether `st` is the list of corpus:"RLS Reopen After Switch" (testpage/lifecycle/ReopenAfterListModeSwitch.al, pinned on
+    /// each supported major): not a part; the page, its source table and the procedure the page calls read line for line as
     /// the probe's (`PROBE_PAGE`, `PROBE_TABLE`, `PROBE_CALLEES`), under any object names, with no extension and no subscriber
     /// of the page, the table or the log codeunit (`pinned_body::page_is`, `table_is`, `callees_are_or_trace`: or the shared
     /// trace's Add); Rec in the plain view of
     /// its primary key (no filter, ascending, no marks). The table's lines leave out the platform's own fields (ids from
     /// 2000000000): the probe gave the same result on BC 27, 28 and 29, and on BC 29 every table has the platform's user-name
-    /// FlowFields; the page's lines show none of them. The rules of `list-mode-switch-reads-row`, `list-reopen-after-mode-switch`
-    /// and `mode-actions-bound-to-earlier-open` are measured on it only.
+    /// FlowFields; the page's lines show none of them. The row read of the
+    /// switch, the opens after it and the actions bound to an earlier open are pinned on it only.
     pub(super) fn reopen_probe_list(&self, st: &St) -> Result<bool, Signal> {
         let code = {
             let engine = self.engine();
@@ -154,7 +151,7 @@ impl Session {
 
     /// Whether nothing on the list `st` can see its row read again, as on the pinned lists (corpus:page:"TP R6977B Lines",
     /// corpus:page:"TP R6977 Lines", corpus:page:"TP R6977 Lines No Insert", corpus:page:"TPMS Plain List": no trigger, fields of Rec). BC reads the row on the
-    /// switch (corpus PR 1467, merged: ReopenAfterListModeSwitch.al `view-1`, `edit-1`); main's switch without a read is kept only
+    /// switch (corpus:"RLS Reopen After Switch"/ViewEdit_Close_OpenEdit_Reads `view-1`, `edit-1`); main's switch without a read is kept only
     /// where: the page and its page extensions have no OnAfterGetRecord or OnAfterGetCurrRecord; nothing subscribes to the page's
     /// events; no part; every field control is bound to a Normal field of Rec, a page variable or a caption; and the row the page
     /// stands on is as stored, as the window read it and as the page shows it. Other page triggers (OnFindRecord, OnNextRecord)
@@ -286,13 +283,12 @@ impl Session {
             return Ok(());
         }
         if self.reopen_after_switch_measured(st, m)? {
-            assume(Assumption::ListReopenAfterModeSwitch);
             return Ok(());
         }
         unsupported(format!("TestPage.{m} {after}"))
     }
 
-    /// The opens of the probe's list after a switch that ReopenAfterListModeSwitch.al measured (corpus PR 1467, merged): after View
+    /// The opens of the probe's list after a switch that corpus:"RLS Reopen After Switch" pins: after View
     /// and Edit and a clean `TestPage.Close()`, OpenEdit, OpenView and OpenNew open a fresh page (ViewEdit_Close_OpenEdit_Reads,
     /// _Walk, _SwitchAgain, ViewEdit_SetValue_Close_OpenEdit_ShowsValue, ViewEdit_Close_OpenView_Reads, _WalkThenEdit,
     /// ViewEdit_Close_OpenNew_Reads; `list_view` is reset at open); OpenEdit on that page still open raises 'The TestPage is

@@ -1,0 +1,11 @@
+ModeActionBoundOtherOpen => {
+    id: "mode-action-bound-other-open",
+    assumed: "A built-in View or Edit action of the list of corpus:\"RLS Reopen After Switch\", taken from the TestPage variable on an earlier open (al-vm pages/builtin_mode_action.rs `bound_mode_action`), in the three shapes its pinned tests leave out: Enabled of an Edit whose earlier page closed in view mode answers Yes on a page in view mode; Invoke of a View whose earlier page closed in edit mode raises 'Server page is not open.' on a page in view mode; Invoke of either raises it with the page on another row than its first.",
+    tests: "No Microsoft test.",
+    probe: "Corpus PR 99999, tests/al-language/testpage/lifecycle/ReopenAfterListModeSwitch.al: View_ReadModes_Close_OpenView_Modes, ViewEdit_Close_OpenView_InvokeView, ViewEdit_Close_OpenEdit_SecondRow_InvokeBoth.",
+    awaiting: Awaiting {
+        issues: &[8501],
+        cases: &[r#"corpus-pr99999:"RLS Reopen After Switch"/View_ReadModes_Close_OpenView_Modes"#, r#"corpus-pr99999:"RLS Reopen After Switch"/ViewEdit_Close_OpenView_InvokeView"#, r#"corpus-pr99999:"RLS Reopen After Switch"/ViewEdit_Close_OpenEdit_SecondRow_InvokeBoth"#],
+        since: "2026-12-26",
+    },
+}
