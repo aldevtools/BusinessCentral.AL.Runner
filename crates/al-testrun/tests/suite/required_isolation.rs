@@ -1016,3 +1016,49 @@ fn under_runner_130450_a_restart_a_test_made_is_rolled_back_for_the_later_codeun
     let o = run(&restarted_and_deleted, false);
     assert!(not_run(outcome(&o, "RR1"), "Restarts"), "{o:?}");
 }
+
+/// Review round 1 of al-runner pull request 12131, HIGH 2: a session opens its company, and a subscriber reads what a failed
+/// Disabled codeunit left (`store`: the row or the isolated storage value). Nobody knows that state, so the session opens as if it
+/// had no subscriber: the test that starts it, and the ones after it, run as they do without the subscriber.
+#[test]
+fn a_started_session_whose_subscriber_reads_what_a_failed_codeunit_left_keeps_the_tests_running() {
+    let stores = [
+        ("A.K := 'A'; A.Insert();", "if A.Get('X') then"),
+        (
+            "IsolatedStorage.Set('K', 'V');",
+            "if IsolatedStorage.Contains('X') then",
+        ),
+    ];
+    for (writes, reads) in stores {
+        let o = run(
+            &format!(
+                r#"
+table 50690 "Arm" {{ fields {{ field(1; K; Code[20]) {{ }} }} keys {{ key(PK; K) {{ Clustered = true; }} }} }}
+codeunit 50691 "Open Subs"
+{{
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"Company Triggers", 'OnCompanyOpen', '', false, false)]
+    local procedure Opened() var A: Record "Arm"; Rows: Codeunit "Rows"; begin {reads} Rows.Put('OPEN'); end;
+}}
+codeunit 50692 "Ses" {{ trigger OnRun() var Rows: Codeunit "Rows"; begin Rows.Put('SES'); end; }}
+codeunit 50693 "D Fails"
+{{
+    Subtype = Test;
+    RequiredTestIsolation = Disabled;
+    [Test] procedure W1() var A: Record "Arm"; begin {writes} Commit(); Error('stop'); end;
+}}
+codeunit 50694 "D Starts"
+{{
+    Subtype = Test;
+    RequiredTestIsolation = Disabled;
+    var Rows: Codeunit "Rows";
+    [Test] procedure S1() var Id: Integer; begin if not StartSession(Id, Codeunit::"Ses") then Error('no session'); if Rows.Count() <> 1 then Error('rows %1', Rows.Count()); end;
+    [Test] procedure S2() begin if Rows.Count() <> 1 then Error('rows %1', Rows.Count()); end;
+}}
+"#
+            ),
+            true,
+        );
+        assert_eq!(outcome(&o, "S1"), &Outcome::Pass, "{reads}: {o:?}");
+        assert_eq!(outcome(&o, "S2"), &Outcome::Pass, "{reads}: {o:?}");
+    }
+}

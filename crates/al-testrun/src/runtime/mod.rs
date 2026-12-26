@@ -769,7 +769,7 @@ pub(crate) struct Unit {
     /// Why runner 130450 carries what it leaves to the later codeunits (`chain::carry_why`); see `Scratch::onrun_carry`.
     carry: Option<chain::ChainWhy>,
     /// See `Scratch::leak`.
-    leak: Option<Arc<std::collections::BTreeSet<u32>>>,
+    leak: carry_after::Leak,
     /// See `RunOptions::on_run_rows`.
     on_run_rows: OnRunRows,
     /// See `session_flags.rs`.
@@ -843,7 +843,7 @@ pub(crate) struct Scratch {
     /// See `Unit::hub_leg`. Not set (a run outside the corpus routing): runner 130450, as before the hub leg existed.
     hub_leg: bool,
     /// The tables an earlier codeunit with RequiredTestIsolation = Disabled left rows in; reading one notes it in `leak_hits`.
-    leak: Option<Arc<std::collections::BTreeSet<u32>>>,
+    leak: carry_after::Leak,
     /// The tables of `leak` a test or the `OnRun` trigger read or wrote.
     leak_hits: std::collections::BTreeSet<u32>,
     /// The tables the run's one held login wrote, when this codeunit's session holds it (`held_login.rs` `login_tables`):

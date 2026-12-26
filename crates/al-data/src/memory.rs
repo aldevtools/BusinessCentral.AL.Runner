@@ -16,6 +16,7 @@ mod alt_cache;
 #[cfg(test)]
 mod alt_cache_tests;
 mod append_watch;
+pub use append_watch::WatchSaved;
 mod band;
 #[cfg(test)]
 mod collation_read_tests;
@@ -274,7 +275,7 @@ pub struct MemStore {
 
 /// The tables [`MemStore::watch`] watches and the first of them that was read or written, and the windows open on top
 /// of it ([`MemStore::watch_window`]), innermost last, each with the first of its tables accessed while it is open.
-#[derive(Debug, Default)]
+#[derive(Debug, Clone, Default)]
 struct Watch {
     tables: std::collections::BTreeSet<u32>,
     hit: Option<u32>,

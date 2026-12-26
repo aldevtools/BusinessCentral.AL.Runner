@@ -1566,13 +1566,19 @@ impl CompanyOpenWrites {
     /// The tables whose reads and writes a test is watched for: those a subscriber wrote, those of `watched_login`,
     /// `own_login`, and those of `partner_login`.
     pub fn watched(&self) -> BTreeSet<u32> {
-        let mut out = self.tables.clone();
-        out.extend(self.held.iter().flat_map(|held| held.tables.iter().copied()));
-        out.extend(self.watched_login.iter().flat_map(|(t, _)| t.iter().copied()));
+        let mut out = self.refusing();
         out.extend(self.own_login.iter().copied());
         out.extend(self.held_sources().flat_map(|m| m.tables.iter().copied()));
         out.extend(self.partner_login.watched());
         out
+    }
+
+    /// The tables a test that touches one is refused for ([`Self::touched`]), but the partner logins': under Disabled isolation
+    /// none runs (`partner_login::subscribers`).
+    pub fn refusing(&self) -> BTreeSet<u32> {
+        let held = self.held.iter().flat_map(|held| held.tables.iter());
+        let login = self.watched_login.iter().flat_map(|(t, _)| t.iter());
+        self.tables.iter().chain(held).chain(login).copied().collect()
     }
 
     /// The sets of marks a test carries only when it sees what a step wrote: the held login's ([`HeldMarks`]) and the
@@ -1601,15 +1607,8 @@ impl CompanyOpenWrites {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::LoginOwnRegistrationReadsAlone);
         }
         self.held_hit(hits, again);
-        let partner = self.partner_login.test_hit(read);
-        (hits.iter())
-            .find(|t| {
-                self.tables.contains(t)
-                    || self.held.as_ref().is_some_and(|held| held.tables.contains(t))
-                    || self.watched_login.as_ref().is_some_and(|(w, _)| w.contains(t))
-            })
-            .copied()
-            .or(partner)
+        let (partner, refusing) = (self.partner_login.test_hit(read), self.refusing());
+        (hits.iter()).find(|t| refusing.contains(t)).copied().or(partner)
     }
 
     /// Puts the OnRun's watch on `store`: the tables `also`, what the partner dependency apps' login subscribers left

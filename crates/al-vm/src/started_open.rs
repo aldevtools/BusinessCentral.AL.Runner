@@ -4,7 +4,7 @@
 //! `started-session-company-open`). An error of an OnCompanyOpen subscriber makes `StartSession` return false. A subscriber the
 //! runner refuses, and every shape no cell measured, leaves the session as if no subscriber had run.
 //!
-//! Entry points: [`Session::set_started_open`], `Session::run_started_open` (called by `bgsession.rs`).
+//! Entry points: [`Session::set_started_open`], [`Session::set_started_open_unknown`], `Session::run_started_open` (called by `bgsession.rs`).
 
 use crate::Session;
 use al_builtins::assumptions::{Assumption, HitBits, add_hit_bits, assume, take_hit_bits};
@@ -26,10 +26,19 @@ pub enum OpenStep {
     },
 }
 
+/// What earlier code left that nobody knows, so that a test that reads it is not run (al-testrun `carry_after.rs` `watch_left`).
+/// A company-open subscriber that reads it keeps main's answer: the session opens as if it had no subscriber.
+#[derive(Debug, Clone, Default)]
+pub struct UnknownState {
+    pub tables: std::collections::BTreeSet<u32>,
+    pub storage: crate::StorageSet,
+}
+
 /// What the sessions the running test codeunit starts open their company with.
 #[derive(Debug, Default)]
 pub struct StartedOpen {
     plan: std::rc::Rc<[OpenStep]>,
+    unknown: std::rc::Rc<UnknownState>,
     /// The last session started did not open its company: an OnCompanyOpen subscriber raised an error.
     pub(crate) failed: bool,
     /// How many of the sessions running now a company-open subscriber of a started session started.
@@ -67,6 +76,9 @@ struct Before {
     slept_in_test: i64,
     work_date: Option<i32>,
     language: i32,
+    /// What the test read so far: what an undone open read does not count.
+    watch: al_data::memory::WatchSaved,
+    storage_calls: crate::StorageCalls,
 }
 
 /// What the open transaction of a company-open subscriber holds, set aside while the session it starts runs
@@ -136,6 +148,11 @@ impl Session {
         self.started_open.plan = plan.into();
     }
 
+    /// What the sessions `StartSession` starts from now on must not read when they open their company.
+    pub fn set_started_open_unknown(&mut self, unknown: UnknownState) {
+        self.started_open.unknown = unknown.into();
+    }
+
     /// Opens the company in the session just started. `value_used`: the caller uses what `StartSession` returns (a failed open
     /// of a call that does not is not measured). `starter_opens`: the starting session opens its own company.
     pub(crate) fn run_started_open(&mut self, value_used: bool, starter_opens: bool) -> Opened {
@@ -143,6 +160,7 @@ impl Session {
         if plan.is_empty() {
             return Opened::NotRun;
         }
+        let storage_calls = self.take_storage_calls();
         let before = Before {
             saved: self.isolated_subscriber_save(),
             committed_row_version: self.tx.committed_row_version,
@@ -156,7 +174,11 @@ impl Session {
             slept_in_test: self.slept_in_test,
             work_date: self.work_date,
             language: self.global_language(),
+            watch: self.store.watch_save(),
+            storage_calls,
         };
+        let unknown = self.started_open.unknown.clone();
+        self.store.watch_window(unknown.tables.clone());
         let counter = self.store.change_counter();
         let hits = take_hit_bits();
         let read_before = self.company_open_assumed.get();
@@ -170,8 +192,10 @@ impl Session {
             };
             break;
         }
+        let storage_calls = self.take_storage_calls();
+        let read_unknown = self.store.watch_window_end().is_some() || storage_calls.read(&unknown.storage);
         // A Sleep in a subscriber: neither the starter's time after it nor the Timeout of the call is measured.
-        if self.started_open.endless || self.slept_in_test != before.slept_in_test {
+        if read_unknown || self.started_open.endless || self.slept_in_test != before.slept_in_test {
             opened = Opened::NotRun;
         }
         if opened == Opened::Ran {
@@ -187,6 +211,8 @@ impl Session {
             add_hit_bits(hits);
             return Opened::NotRun;
         }
+        self.add_storage_calls(&before.storage_calls);
+        self.add_storage_calls(&storage_calls);
         // Before the marks: a row the error takes back is no reader's.
         if opened == Opened::Failed && self.store.has_uncommitted() {
             self.rollback_failed_run();
@@ -230,6 +256,8 @@ impl Session {
     fn undo_started_open(&mut self, before: Before) {
         let (store, demo_written, tasks) = before.saved;
         self.store.restore(store);
+        self.store.watch_put_back(before.watch);
+        self.add_storage_calls(&before.storage_calls);
         self.demo_written.put_back(demo_written);
         self.tasks.put_back(tasks);
         self.media
