@@ -748,7 +748,7 @@ fn name_value(o: &ObjectHead, measured: &[al_ir::ObjKind]) -> Value {
         return Value::Text(o.name.clone().into());
     }
     let why = format!(
-        "the value of field 'Name' of the AllObj tables is not known for a {} row: no corpus test pins it",
+        "the value of field 'Name' of the AllObj tables is not known for rows of type {}: no corpus test pins it",
         o.kind
     );
     Value::Unknown(why.into())
@@ -1148,6 +1148,33 @@ mod tests {
             assert!(!all_obj.contains("None"), "{all_obj}");
         }
         assert!(served(ALL_OBJ).count() > 0 && served(ALL_OBJ_WITH_CAPTION).count() > 0);
+    }
+
+    /// "Name" (5) is known only for the object types a corpus test reads it for; every other type keeps its other columns.
+    #[test]
+    fn the_name_of_an_unmeasured_object_type_is_unknown() {
+        let apps = [al_ir::AppInfo::default()];
+        for kind in al_ir::ObjKind::ALL {
+            let o = ObjectHead {
+                kind,
+                id: Some(50000),
+                name: "X".into(),
+                ..Default::default()
+            };
+            for (value, measured) in [
+                (all_obj_value(&apps, &o, NAME), ALL_OBJ_NAMES),
+                (caption_column(&apps, &o, NAME), CAPTION_NAMES),
+            ] {
+                match value {
+                    Some(Value::Text(name)) => assert!(measured.contains(&kind) && &*name == "X", "{kind}"),
+                    Some(Value::Unknown(why)) => {
+                        assert!(!measured.contains(&kind) && why.contains("'Name'"), "{kind}: {why}");
+                    }
+                    other => panic!("{kind}: {other:?}"),
+                }
+            }
+            assert!(matches!(all_obj_value(&apps, &o, 4), Some(Value::Text(_))), "{kind}");
+        }
     }
 
     /// Two catalogs of one engine share one set of lookups: a page with guarded controls asks for a guard's object
