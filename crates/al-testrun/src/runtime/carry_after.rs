@@ -658,8 +658,8 @@ mod tests {
         assert!(!refused(&[]), "no named call");
     }
 
-    /// A carry of named isolated storage slots refuses only a run whose Get or Set named one of them, or whose call named
-    /// no slot (corpus:"LT AC IsoStorage IsoLevel", `storage_kind::IsoScope`).
+    /// A carry of named isolated storage slots refuses only a run whose call named one of them, or counts as
+    /// any slot (corpus:"LT AC IsoStorage IsoLevel", al-vm `storage_kind::iso_named`).
     #[test]
     fn a_carry_of_named_isolated_storage_slots_refuses_only_a_call_that_names_one() {
         let (engine, l) = compiled();
@@ -687,7 +687,7 @@ mod tests {
             refused(keys(&[("app1", "other"), ("app1", "ltdokey1")])),
             "among others"
         );
-        assert!(refused(al_vm::IsoScope::Any), "a call that names no slot");
+        assert!(refused(al_vm::IsoScope::Any), "a call that counts as any slot");
         assert!(!refused(keys(&[("app1", "other")])), "another key");
         assert!(
             !refused(keys(&[("app1:company:C", "ltdokey1")])),

@@ -620,12 +620,10 @@ impl Session {
         }
     }
 
-    /// An IsolatedStorage call named the slot `slot` (`None`: a method that names no slot, [`crate::IsoScope`]), counted as
-    /// [`Session::note_storage_call`].
-    pub(crate) fn note_isolated_named(&mut self, slot: Option<(String, String)>) {
+    /// An IsolatedStorage call named `slot` ([`crate::storage_kind::iso_named`]), counted as [`Session::note_storage_call`].
+    pub(crate) fn note_isolated_named(&mut self, slot: &crate::IsoScope) {
         if self.outside_uncounted_step() {
-            let named = slot.map_or(crate::IsoScope::Any, |s| crate::IsoScope::Keys([s].into()));
-            self.access_notes.isolated_calls.merge(&named);
+            self.access_notes.isolated_calls.merge(slot);
         }
     }
 

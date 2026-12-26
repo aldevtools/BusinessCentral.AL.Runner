@@ -170,6 +170,7 @@ mod in_precedence;
 mod integer_char_literal;
 mod integer_to_text;
 mod interfaces;
+mod isolated_storage_slots;
 mod isolated_subscriber_cells;
 mod isolated_subscriber_commit;
 mod isolated_subscriber_run_commits;
