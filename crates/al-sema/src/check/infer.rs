@@ -530,7 +530,7 @@ impl<'a> Checker<'a> {
 
     /// Whether the call binds a `[TryFunction]` whose result the calling object is known to take: its own, one of the table a
     /// table extension extends, or one of another extension of that table, seen as AL0161 sees it (a `local` procedure is not
-    /// visible in another object, corpus:must-not-compile:0359-local-procedure-of-table-via-record; `internal` ends at the
+    /// visible in another object, must-not-compile 0359-local-procedure-of-table-via-record.al:1; `internal` ends at the
     /// app). Every other caller keeps AL0122 from None: the code of the table itself, and the record of another table or a
     /// `local` procedure in a `with` statement.
     fn reaches_try_function(&self, sc: &Scope, object: usize, offset: usize, in_with: bool) -> bool {
@@ -559,8 +559,8 @@ impl<'a> Checker<'a> {
         self.stored_res(sc, rhs).is_some_and(|res| res.with_stmt().is_some())
     }
 
-    /// AL0122 (corpus-pr2910:must-not-compile:6223-tryfunction-result-assigned-to-other-type): the result of a TryFunction
-    /// is a Boolean, and a scalar target of another type does not take it.
+    /// AL0122 (corpus pull request 2910, must-not-compile 6223-tryfunction-result-assigned-to-other-type): the result of a
+    /// TryFunction is a Boolean, and a scalar target of another type does not take it.
     fn al_try_result_into_other_type(&mut self, sc: &Scope, rhs: &SyntaxNode, target: &Ty) {
         self.diag(
             sc,
