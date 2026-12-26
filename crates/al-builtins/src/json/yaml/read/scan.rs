@@ -1,6 +1,7 @@
 //! The tokens of a YAML text, cut the way a libyaml-style scanner cuts them. Every behavior here is measured by the cells
 //! of corpus PR 1530 (`tests/al-language/json/JsonYamlRemaining.al`, codeunit 79892), named after the group each cell
-//! belongs to; an error is `YamlBadFormat` (`Fail::Bad`), a shape no cell measures is `Fail::Refuse`.
+//! belongs to, and by corpus PR @PR@ (`tests/al-language/json/json/JsonYamlReaderRules.al`, codeunit 77482, `ReadFromYaml_` in
+//! front of names like `Tab_BeforeNode`); an error is `YamlBadFormat` (`Fail::Bad`), a shape no cell measures is `Fail::Refuse`.
 
 use super::Fail;
 
@@ -35,7 +36,7 @@ pub(super) enum Tok {
     Anchor(String),
     Tag(String, String),
     /// A scalar, and whether the next `:` came before the parser read it, with no flow form or `,` between: then a null
-    /// word is a text.
+    /// word is a text (`NullWord_AsKey`).
     Scalar(String, Style, bool),
 }
 
@@ -265,10 +266,13 @@ impl Scanner {
             let first = self.toks.len() == 1;
             self.toks.push(if start { Tok::DocStart } else { Tok::DocEnd });
             if !start {
+                // Only a comment may follow `...` on its line (`DocumentEnd_LineRest`).
                 self.blanks();
                 if !self.breakz() && self.at(0) != '#' && !first {
                     return Err(Fail::Bad);
                 }
+                // `...` before any document: Business Central reads a text that holds nothing else, and ends every other one
+                // with an exception no AL code catches (JsonYamlReaderRules.al, file header).
                 if first {
                     self.toks.pop();
                     self.skip_to_next_token()?;
@@ -288,6 +292,7 @@ impl Scanner {
                 self.remove_key()?;
                 self.allowed = true;
                 self.adv();
+                // `Comment_WithoutBlank`, also for `]`, a double-quoted text and a block scalar header.
                 if self.at(0) == '#' {
                     return Err(Fail::Bad);
                 }
@@ -296,6 +301,7 @@ impl Scanner {
                 Ok(())
             }
             '-' if self.blankz(1) => self.block_entry(),
+            // `FlowDash_Alone`.
             '-' if self.flow > 0 && ",[]{}".contains(self.at(1)) => Err(Fail::Bad),
             '?' if self.blankz(1) => self.key(),
             ':' if (self.flow == 0 && self.blankz(1)) || self.flow_value() => self.value(),
@@ -303,13 +309,15 @@ impl Scanner {
             '!' => self.tag(),
             '|' | '>' if self.flow == 0 => self.block_scalar(c == '>'),
             '\'' | '"' => self.flow_scalar(c),
-            // A tab where a block node may start: white space only past the indentation of the open block.
+            // A tab where a block node may start: white space only past the indentation of the open block
+            // (`Tab_BeforeNode`).
             '\t' if self.indent >= self.col as i64 => Err(Fail::Bad),
             '\t' => {
                 self.adv();
                 Ok(())
             }
             _ => {
+                // `FlowPlain_FirstCharacter`, `BlockPlain_FirstCharacter`.
                 let starts = !(self.blankz(0) || "-?:,[]{}#&*!|>'\"%@`".contains(c))
                     || c == '-'
                     || ((c == '?' || c == ':') && !self.blankz(1))
@@ -317,6 +325,8 @@ impl Scanner {
                 if !starts {
                     return Err(Fail::Bad);
                 }
+                // a `:` that starts a plain scalar is dropped after a quoted text or a flow form: `a: ["q"]`, `b: :x` reads `x`
+                // (`FlowColon_WithoutBlank`, `BlockPlain_FirstCharacter`).
                 if c == ':' && (self.after.quoted || (self.after.end && !self.after.start)) {
                     self.adv();
                 }
@@ -327,7 +337,7 @@ impl Scanner {
     }
 
     /// Whether a `:` in a flow form ends a key: not where a node may start, and only before a blank or `,`, or right after a
-    /// quoted scalar or a flow form.
+    /// quoted scalar or a flow form (`FlowColon_WithoutBlank`, `FlowColon_EmptyKey`).
     fn flow_value(&self) -> bool {
         self.flow > 0
             && !self.allowed
@@ -524,7 +534,8 @@ impl Scanner {
                 }
                 self.roll(self.col, None, Tok::BlockMapStart);
             }
-            // A `:` at column 0 after a key that started there: the key is empty, and no other key may follow on the line.
+            // A `:` at column 0 after a key that started there: the key is empty, and no other key may follow on the line
+            // (`BlockColon_EmptyKey`).
             let empty_key = self.flow == 0 && self.col == 0 && self.last_key_col == 0;
             if empty_key {
                 self.toks.push(Tok::Key);
@@ -660,6 +671,7 @@ impl Scanner {
         while word(self.at(0)) {
             name.push(self.adv());
         }
+        // `Directive_Names`.
         if name.is_empty() || self.eof() || !self.blankz(0) {
             return Err(Fail::Bad);
         }
@@ -751,7 +763,7 @@ impl Scanner {
             if self.doc_indicator('-') || self.doc_indicator('.') || self.at(0) == '#' {
                 break;
             }
-            // A word that starts with `*` keeps its `: `, unless the scalar must be a key.
+            // A word that starts with `*` keeps its `: `, unless the scalar must be a key (`PlainValue_WithColon`).
             let star = self.at(0) == '*' && !required;
             while !self.blankz(0) {
                 let c = self.at(0);
@@ -768,6 +780,7 @@ impl Scanner {
                         ws.clear();
                     }
                 }
+                // `FlowPlain_LineIndentation`.
                 if self.flow > 0 && (self.col as i64) < indent {
                     return Err(Fail::Bad);
                 }
@@ -863,7 +876,8 @@ impl Scanner {
                 }
             }
             if leading {
-                // A line after the first of a double-quoted text must be indented past the open block (cell ml13).
+                // A line after the first of a double-quoted text must be indented past the open block (cell ml13,
+                // `Quoted_LineIndentation`).
                 if !single && self.indent >= self.col as i64 {
                     return Err(Fail::Bad);
                 }
@@ -1095,7 +1109,7 @@ impl Scanner {
             trail.push('\n');
         }
         match (first, first_empty) {
-            // More spaces on an empty line above than the first line of the text has.
+            // More spaces on an empty line above than the first line of the text has (`BlockScalar_FirstLineIndentation`).
             (Some(false), Some(empty)) if empty > 1 && *indent < empty - 1 => return Err(Fail::Bad),
             (Some(true), Some(_)) if max > self.col => return Err(Fail::Bad),
             _ => {}

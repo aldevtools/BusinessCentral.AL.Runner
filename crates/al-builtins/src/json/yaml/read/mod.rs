@@ -4,7 +4,9 @@
 //! - PR 1493 `tests/al-language/json/JsonYamlBlankLines.al` (codeunit 75620),
 //! - PR 1515 `tests/al-language/json/JsonYamlUtf8.al` (codeunit 75621),
 //! - PR 1519 `tests/al-language/json/JsonYamlPunctMatrix.al` (codeunit 75623),
-//! - PR 1530 `tests/al-language/json/JsonYamlRemaining.al` (codeunit 79892).
+//! - PR 1530 `tests/al-language/json/JsonYamlRemaining.al` (codeunit 79892),
+//! - PR @PR@ `tests/al-language/json/json/JsonYamlReaderRules.al` (codeunit 77482, `ReadFromYaml_` in front of names like
+//!   `NullWord_AsKey`).
 //!
 //! Cell names below (`tg4`, `ck22`, `ml13`...) are the cells of PR 1530 unless another file is named. A shape no cell
 //! measures refuses (`Fail::Refuse`).
@@ -595,7 +597,8 @@ impl Parser {
                 return Ok(pairs);
             }
             if !first {
-                // After a flow collection, or a value with no `:` before it, a scalar may follow without a `,`.
+                // After a flow collection, or a value with no `:` before it, a scalar may follow without a `,`
+                // (`FlowMapping_MissingComma`).
                 if *self.peek() == Tok::FlowEntry {
                     self.i += 1;
                 } else if !matches!(self.peek(), Tok::Scalar(..)) {

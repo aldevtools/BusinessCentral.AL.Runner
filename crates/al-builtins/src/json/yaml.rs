@@ -7,7 +7,7 @@
 //! JSON (null forms, `(Collection)` keys, duplicate keys, %TAG resolution), and `tags.rs` owns what a
 //! tagged scalar or key reads as (int, float, bool, timestamp, null, str, percent escapes); it
 //! refuses the characters, tags and forms no probe measured. Its rules cite corpus PRs 1493, 1515,
-//! 1519 and 1530 through the assumption `read-from-yaml-probed-shapes`, and PR 1549 through `read-
+//! 1519, 1530 and @PR@ through the assumption `read-from-yaml-probed-shapes`, and PR 1549 through `read-
 //! from-yaml-final-shapes`, until they are pinned. Entry points: `read_from_yaml`, `write_to_yaml`,
 //! `read::document`.
 
@@ -569,8 +569,6 @@ mod tests {
             "!!str \"\"",
             "!!str ''",
             "!!int \"\"",
-            // a tab after the indentation of the line after `:` before a list item
-            "k:\n  \t- a",
             // a collection under an unknown core tag, a line separator in single quotes before a blank
             "q: !!foo [a]",
             "q: 'a\u{2028} b'",
@@ -667,9 +665,6 @@ mod tests {
             ("%YAML 1.2\n%YAML 1.2\n---\nq: a", bad), // S:119 Directives1_3
             ("%YAML 2.0\n---\nq: a", bad),          // S:122 Directives1_6
             ("%YAML 1\n---\nq: a", bad),            // S:123 Directives1_7
-            ("  \tq: a", Ok(r#"{"q":"a"}"#)),       // S:505 Tabs1_1
-            ("q: [a,\n\tb]", Ok(r#"{"q":["a","b"]}"#)), // S:511 Tabs1_7
-            ("q: [a,\n  \tb]", Ok(r#"{"q":["a","b"]}"#)), // S:512 Tabs1_8
             ("a: &a.b 1", Ok(r#"{"a":"1"}"#)),      // S:218 AnchorNames1_1
             ("a: &\u{e9} 1", Ok(r#"{"a":"1"}"#)),   // S:219 AnchorNames1_2
             ("a: *a.b", bad),                       // S:305 Aliases1_3 (`*zz`), S:218
