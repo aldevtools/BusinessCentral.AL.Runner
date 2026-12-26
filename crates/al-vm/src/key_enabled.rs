@@ -70,8 +70,8 @@ impl Session {
     ///   BC (assumption entries keyref-active-disabled-key and disabled-key-current-key-index).
     /// - `UniqueCheck`: every such key of a stored record that has no property outside `unique_write_measured`, whatever its
     ///   fields, the table's other fields, the value and the writing method (corpus-pr2778:"LT DKS Disabled Unique Shapes";
-    ///   assumption entry disabled-unique-key-write). A temporary record still refuses (corpus-pr2226:"LT DKU Disabled
-    ///   Unique Key", `DisabledKey_Insert_Temporary`).
+    ///   assumption entry disabled-unique-key-write). A temporary record still refuses
+    ///   (corpus-pr2226:"LT DKU Disabled Unique Key", `DisabledKey_Insert_Temporary`).
     pub(crate) fn key_enabled(&self, t: &TableDef, k: usize, temporary: bool, who: &KeyUse) -> bool {
         let object = &self.engine.program.objects[t.object as usize];
         let Some(schema) = object.table.as_ref() else {
