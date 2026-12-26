@@ -679,8 +679,6 @@
 62733 Doc_RunModal_RowsErr
 62733 TableTrig_Doc_DescrSeq
 62733 TableTrig_Doc_Descr_Only
-62733 Timing_Card_Activate_Only
-62733 Timing_Card_Activate_Second
 62733 Timing_Card_OneValue_ThenFirst
 62733 Timing_Card_OneValue_ThenPrevious
 62733 Timing_Card_TwoValues_ThenFirst
