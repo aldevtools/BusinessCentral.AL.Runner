@@ -678,134 +678,6 @@ codeunit 50104 "NBR Option Open"
     end;
 
     [Test]
-    procedure Date_Used_Am0120()
-    var
-        D: Date;
-    begin
-        if not Evaluate(D, '01/04/25 1:20 AM') then
-            Error('not evaluated');
-        H.IsEqual('2025-01-04', Format(D, 0, 9));
-    end;
-
-    [Test]
-    procedure Number_Action()
-    var
-        A: Action;
-    begin
-        A := Action::OK;
-        H.IsEqual('1', Format(A, 0, '<Number>'));
-    end;
-
-    [Test]
-    procedure Number_FieldClass()
-    var
-        C: FieldClass;
-    begin
-        C := FieldClass::FlowField;
-        H.IsEqual('1', Format(C, 0, '<Number>'));
-    end;
-
-    [Test]
-    procedure Number_NoMember()
-    var
-        O: Option Small,Medium,Large;
-    begin
-        O := 99;
-        H.IsEqual('99', Format(O, 0, '<Number>'));
-    end;
-
-    [Test]
-    procedure Number_EnumNoMember()
-    var
-        E: Enum "NBR Option Kind";
-    begin
-        E := Enum::"NBR Option Kind".FromInteger(99);
-        H.IsEqual('99', Format(E, 0, '<Number>'));
-    end;
-
-    [Test]
-    procedure Filter_BlankFirst_BlankInList()
-    var
-        R: Record "NBR Option Row";
-    begin
-        H.Fill();
-        R.SetFilter(Capt, 'Open Cap | Closed Cap');
-        H.IsEqual('2', Format(R.Count()));
-    end;
-
-    [Test]
-    procedure Filter_BlankFirst_BlankInRange()
-    var
-        R: Record "NBR Option Row";
-    begin
-        H.Fill();
-        R.SetFilter(Capt, 'Open Cap .. Closed Cap');
-        H.IsEqual('2', Format(R.Count()));
-    end;
-
-    [Test]
-    procedure Filter_BlankFirst_BlankInNotEqual()
-    var
-        R: Record "NBR Option Row";
-    begin
-        H.Fill();
-        R.SetFilter(Capt, '<> Closed Cap');
-        H.IsEqual('2', Format(R.Count()));
-    end;
-
-    [Test]
-    procedure Filter_BlankFirst_BlankInEnds()
-    var
-        R: Record "NBR Option Row";
-    begin
-        H.Fill();
-        R.SetFilter(Capt, ' Closed Cap ');
-        H.IsEqual('1', Format(R.Count()));
-    end;
-
-    [Test]
-    procedure Validate_CaptionNoBlankMember()
-    var
-        R: Record "NBR Option Row";
-        RR: RecordRef;
-        FR: FieldRef;
-    begin
-        R.Init();
-        RR.GetTable(R);
-        FR := RR.Field(4);
-        asserterror FR.Validate('Large Cap');
-        H.ErrorIs('The value "Large Cap" can''t be evaluated into type Option.', 'Evaluate:Format');
-    end;
-
-    [Test]
-    procedure Validate_CaptionNoBlankMember_Negative()
-    var
-        R: Record "NBR Option Row";
-        RR: RecordRef;
-        FR: FieldRef;
-    begin
-        R.Init();
-        RR.GetTable(R);
-        FR := RR.Field(4);
-        FR.Validate('-1');
-        RR.SetTable(R);
-        H.IsEqual('-1', Format(R.Size, 0, 9));
-    end;
-
-    local procedure LocalShown(V: Variant): Text
-    begin
-        exit(Format(V));
-    end;
-}
-
-codeunit 50105 "NBR Option Refused"
-{
-    Subtype = Test;
-
-    var
-        H: Codeunit "NBR Option Helper";
-
-    [Test]
     procedure DateTime_Statement_Pm1300()
     var
         DT: DateTime;
@@ -921,6 +793,121 @@ codeunit 50105 "NBR Option Refused"
         if Evaluate(DT, '01/04/25 noon') then
             Error('evaluated');
         H.IsEqual('', GetLastErrorText());
+    end;
+
+    [Test]
+    procedure Date_Used_Am0120()
+    var
+        D: Date;
+    begin
+        if not Evaluate(D, '01/04/25 1:20 AM') then
+            Error('not evaluated');
+        H.IsEqual('2025-01-04', Format(D, 0, 9));
+    end;
+
+    [Test]
+    procedure Number_Action()
+    var
+        A: Action;
+    begin
+        A := Action::OK;
+        H.IsEqual('1', Format(A, 0, '<Number>'));
+    end;
+
+    [Test]
+    procedure Number_FieldClass()
+    var
+        C: FieldClass;
+    begin
+        C := FieldClass::FlowField;
+        H.IsEqual('1', Format(C, 0, '<Number>'));
+    end;
+
+    [Test]
+    procedure Number_NoMember()
+    var
+        O: Option Small,Medium,Large;
+    begin
+        O := 99;
+        H.IsEqual('99', Format(O, 0, '<Number>'));
+    end;
+
+    [Test]
+    procedure Number_EnumNoMember()
+    var
+        E: Enum "NBR Option Kind";
+    begin
+        E := Enum::"NBR Option Kind".FromInteger(99);
+        H.IsEqual('99', Format(E, 0, '<Number>'));
+    end;
+
+    [Test]
+    procedure Filter_BlankFirst_BlankInList()
+    var
+        R: Record "NBR Option Row";
+    begin
+        H.Fill();
+        R.SetFilter(Capt, 'Open Cap | Closed Cap');
+        H.IsEqual('2', Format(R.Count()));
+    end;
+
+    [Test]
+    procedure Filter_BlankFirst_BlankInRange()
+    var
+        R: Record "NBR Option Row";
+    begin
+        H.Fill();
+        R.SetFilter(Capt, 'Open Cap .. Closed Cap');
+        H.IsEqual('2', Format(R.Count()));
+    end;
+
+    [Test]
+    procedure Filter_BlankFirst_BlankInNotEqual()
+    var
+        R: Record "NBR Option Row";
+    begin
+        H.Fill();
+        R.SetFilter(Capt, '<> Closed Cap');
+        H.IsEqual('2', Format(R.Count()));
+    end;
+
+    [Test]
+    procedure Filter_BlankFirst_BlankInEnds()
+    var
+        R: Record "NBR Option Row";
+    begin
+        H.Fill();
+        R.SetFilter(Capt, ' Closed Cap ');
+        H.IsEqual('1', Format(R.Count()));
+    end;
+
+    [Test]
+    procedure Validate_CaptionNoBlankMember()
+    var
+        R: Record "NBR Option Row";
+        RR: RecordRef;
+        FR: FieldRef;
+    begin
+        R.Init();
+        RR.GetTable(R);
+        FR := RR.Field(4);
+        asserterror FR.Validate('Large Cap');
+        H.ErrorIs('The value "Large Cap" can''t be evaluated into type Option.', 'Evaluate:Format');
+    end;
+
+    [Test]
+    procedure Validate_CaptionNoBlankMember_Negative()
+    var
+        R: Record "NBR Option Row";
+        RR: RecordRef;
+        FR: FieldRef;
+    begin
+        R.Init();
+        RR.GetTable(R);
+        FR := RR.Field(4);
+        FR.Validate('-1');
+        RR.SetTable(R);
+        H.IsEqual('-1', Format(R.Size, 0, 9));
     end;
 
     local procedure LocalShown(V: Variant): Text
