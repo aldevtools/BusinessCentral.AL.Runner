@@ -14,13 +14,13 @@ codeunit 50110 "XN Tests"
     [Test] procedure Validate_ProcedureAssignsXRec() begin ValidateName('assign', 'N=w/1;'); end;
     [Test] procedure Validate_InsertOfAnotherRecord() begin ValidateName('other', 'I=o/0;N=a/1;'); end;
 
-    // Two operations on the variable, the inner one nested by a codeunit.
+    // Two operations on the variable, the inner one nested by a codeunit (Insert, Delete, Rename and the three Validates: BC 28.5).
     [Test] procedure Nested_Validate() begin ValidateName('qty', 'Q=b/1;N=a/1;'); end;
     [Test] procedure Nested_ValidateByOtherVariable() begin ValidateName('other variable', 'Q=b/1;N=a/1;'); end;
     [Test] procedure Nested_Modify() begin ValidateName('modify', 'M=b/1;N=a/1;'); end;
-    [Test] procedure Nested_Delete() begin ValidateName('delete', ''); end;
-    [Test] procedure Nested_Rename() begin ValidateName('rename', ''); end;
-    [Test] procedure Nested_ThreeValidates() begin ValidateName('three', ''); end;
+    [Test] procedure Nested_Delete() begin ValidateName('delete', 'D=b/1;'); end;
+    [Test] procedure Nested_Rename() begin ValidateName('rename', 'R=b/1;'); end;
+    [Test] procedure Nested_ThreeValidates() begin ValidateName('three', 'T=b/7;N=a/1;'); end;
 
     [Test]
     procedure Nested_Insert()
@@ -31,7 +31,7 @@ codeunit 50110 "XN Tests"
         Log.Start('insert');
         Row."No." := 'N';
         Row.Validate(Name, 'b');
-        Check('');
+        Check('I=b/0;');
     end;
 
     [Test]

@@ -209,9 +209,7 @@ impl Session {
                     && buffer
                     && untouched(inner)
                     && (from_test(outer.depth) || self.outer_callers_measured(outer.depth))
-                    && validates
-                        .iter()
-                        .all(|v| self.pinned_host(v.depth, table, RecordOp::Validate))
+                    && validates.iter().all(|v| self.pinned_nest_host(v.depth, table))
                     && validates.windows(2).all(|v| hops(v[0].depth, v[1].depth, false))
                     && (outer.depth + 1..inner.depth)
                         .all(|d| !self.table_or_its_extension(self.frames[d], table) || self.runs_on_variable(d, rc))
@@ -306,6 +304,17 @@ impl Session {
             RecordOp::Delete => o == table && named("OnDelete"),
             _ => false,
         }
+    }
+
+    /// [`Self::pinned_host`] of a Validate in a nest: a subscriber there is one of the OnAfterValidateEvent alone. The pinned tests
+    /// with an OnBeforeValidateEvent subscriber call the procedure in a single Validate
+    /// (corpus:"XRS Tests"/BeforeValidateEventSubscriber_RecProcs_AfterInsert); in a nest it is assumed (al-runner issue 10591).
+    fn pinned_nest_host(&self, d: usize, table: usize) -> bool {
+        let o = self.frames[d];
+        let after_event =
+            || self.engine.events.subscriptions_of(o, self.call_stack[d].routine) == [(table, "onaftervalidateevent")];
+        self.pinned_host(d, table, RecordOp::Validate)
+            && (self.engine.program.objects[o].kind != ObjKind::Codeunit || after_event())
     }
 
     /// Whether frame `d`, between the trigger of an operation and the caller of the procedure, is a step a pinned test has: a
@@ -464,7 +473,9 @@ impl Session {
     /// in an assumed one every read of a value is flagged.
     /// The mark of an extension's insert or delete trigger lists the record methods the trigger's own code may call on its xRec;
     /// the procedure calls every method, also a copy from it (corpus:"LT XRM Three Tests"/Insert_True_ThreeExt_TableProcReadsXRecView,
-    /// /Delete_True_ThreeExt_TableProcReadsXRecView: `GetFilters`, `CurrentKey`, `Count`). So the mark is off while it runs.
+    /// /Delete_True_ThreeExt_TableProcReadsXRecView: `GetFilters`, `CurrentKey`, `Count`). So the mark is off while it runs, and its
+    /// reads mark the step from the trigger to the procedure, `xrec-copy-at-call`, not the trigger's own `xrec-insert-delete-call`:
+    /// that one goes to the SingleInstance codeunits the trigger wrote (`xrec_written.rs`) and from them to later tests.
     pub(crate) fn enter_shared_proc(&mut self, how: &ProcXrec) -> bool {
         let marked = |x: &Rec| x.borrow().unpinned_buffer == Some(XREC_OF_INSERT_DELETE_CALL);
         let (x, assumed) = match how {
@@ -479,8 +490,7 @@ impl Session {
             let mut xs = x.borrow_mut();
             let before = xs.buffer_assumption.clone();
             xs.unpinned_buffer = None;
-            xs.buffer_assumption
-                .get_or_insert(Assumption::XRecInsertDeleteCall.into());
+            xs.buffer_assumption.get_or_insert(Assumption::XrecCopyAtCall.into());
             drop(xs);
             if let Some(shared) = self.shared_xrecs.last_mut() {
                 shared.trigger_mark = Some(before);
