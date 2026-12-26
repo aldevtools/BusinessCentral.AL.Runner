@@ -5,6 +5,7 @@
 //! and `load_after_last_held` (the reads, also of a GoToKey scan).
 
 use super::pinned_shape::PinnedCode;
+use super::rows_client::RowReads;
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 
@@ -173,7 +174,7 @@ impl Session {
             _ => left,
         };
         let target = st.borrow().window.len() - 1;
-        self.read_client_row_from(st, target, false, before)?;
+        self.read_client_row_from(st, target, RowReads::Twice, before)?;
         st.borrow_mut().window.by_last = true;
         Ok(())
     }

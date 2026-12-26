@@ -31,6 +31,17 @@ impl Session {
     /// insert-allowed repeater opened with OpenEdit (corpus
     /// corpus:"Test Page New Row Line Tests", gating arms).
     pub(in crate::pages) fn offers_new_line(&mut self, st: &St) -> Result<bool, Signal> {
+        // A Worksheet over a temporary source carries it opened with OpenView too: Next from its last row answers true on the
+        // blank line (corpus:"LT QR Moved Tests" QR_TempWs_OpenView_NoMove `next` `Yes|`, `next log`
+        // `C:;`, _FindLast, _RangeFindLast, _GetOutsideRange, QR_TempWsNext_OpenView_NoMove, writer Y57).
+        let temp_worksheet_view = st.borrow().mode == PageMode::View
+            && self.engine.object_facts[st.borrow().object as usize].page_type == Some(al_ir::PageType::Worksheet)
+            && self.page_rec(st).borrow().temporary;
+        Ok((st.borrow().mode == PageMode::Edit || temp_worksheet_view) && self.declares_new_line(st)?)
+    }
+
+    /// Whether the page as declared can show a blank line below its rows, whatever mode it is open in.
+    pub(in crate::pages) fn declares_new_line(&mut self, st: &St) -> Result<bool, Signal> {
         let engine = self.engine();
         let object = st.borrow().object as usize;
         let page = page_of(&engine, st);
@@ -44,15 +55,8 @@ impl Session {
         // A tree shows no blank line, opened by Page.Run, Page.RunModal or a Page variable (corpus:"LT AH Tree Tests"/Tree_ThroughPageRun,
         // corpus:"LT AH Tree Tests"/Tree_ThroughPageVariableRun, corpus:"LT AH Tree Tests"/Tree_ThroughPageVariableRunModal, corpus:"LT AH Tree Tests"/Tree_ThroughPageRunModal `rows_initial = T1 T5`).
         let tree = self.tree_indentation(st).is_some();
-        // A Worksheet over a temporary source carries it opened with OpenView too: Next from its last row answers true on the
-        // blank line (corpus:"LT QR Moved Tests" QR_TempWs_OpenView_NoMove `next` `Yes|`, `next log`
-        // `C:;`, _FindLast, _RangeFindLast, _GetOutsideRange, QR_TempWsNext_OpenView_NoMove, writer Y57).
-        let temp_worksheet_view = st.borrow().mode == PageMode::View
-            && engine.object_facts[object].page_type == Some(al_ir::PageType::Worksheet)
-            && self.page_rec(st).borrow().temporary;
         let offered = has_repeater
             && !tree
-            && (st.borrow().mode == PageMode::Edit || temp_worksheet_view)
             && !self.lookup_list(st)
             && !prop_false("Editable")
             && !flag_denied(&engine, object, "InsertAllowed")?;
@@ -253,6 +257,7 @@ impl Session {
     ) -> Result<(), Signal> {
         st.borrow_mut().find_window_at_view_start = false;
         st.borrow_mut().drop_held();
+        self.note_held_load(st);
         self.end_empty_list_landing(st);
         self.clear_served_part(st);
         // The first row of the view, to tell whether a `=><` landed on it (a copy of the record, so the page's own is not moved).

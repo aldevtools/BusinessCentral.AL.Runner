@@ -2,6 +2,7 @@
 //! `page_move`, `page_go_to_key`.
 use super::gotokey_find::MissWalk;
 use super::part_held_row::RowsPassed;
+use super::rows_client::RowReads;
 use super::walk_parts::WalkParts;
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
@@ -501,6 +502,9 @@ impl Session {
             }
             walked += 1;
         }
+        if end_reached && opening && !moved_open && walked == 0 && self.held_part_reads_up(st, &keys)? {
+            return Ok(());
+        }
         // A view that ends inside the window: the client puts its first row back without asking
         // the page, reads it again, then asks OnNextRecord(-1) and OnFindRecord(`=`) and reads it
         // once more (corpus:"PC Reads Probe"/List_ReadsAfterEachAction and
@@ -637,14 +641,7 @@ impl Session {
                 let mut above = Vec::new();
                 let mut top_unread = false;
                 while self.nav_next(st, -1)? {
-                    let key = self.row_key(&rec)?;
-                    let stored = rec.borrow().fields.to_vec();
-                    self.populate_current(st)?;
-                    above.push(crate::pages::WindowRow {
-                        key,
-                        stored,
-                        shown: rec.borrow().fields.to_vec(),
-                    });
+                    above.push(self.read_row_held(st, &rec)?);
                     if is_a_load(above.len()) {
                         top_unread = true;
                         break;
@@ -673,7 +670,8 @@ impl Session {
                 && !fills_a_load(keys.len())
                 && rec.borrow().ascending
                 && self.filtered_find_list_without_row_triggers(st);
-            if no_row_triggers && (walked > 0 || ascending_find_list_ended) {
+            // A part of `held_part_of_one_row` probes back too (assumption `page-moves-in-held-rows`).
+            if no_row_triggers && (walked > 0 || ascending_find_list_ended || self.held_part_of_one_row(st)?) {
                 // A find page with no row trigger puts its first row back and probes once (corpus:"LT ListRows OpenNone":
                 // OpenView_FindNext5Rows_ReadsAtOpen `F0;N2;N3;N4;N5;N5;N1`, _FindNext30Rows `...;N20;N1`).
                 // The client puts its first row back and asks OnNextRecord(-1) once, which answers 0 there.
@@ -681,7 +679,7 @@ impl Session {
                     rec.borrow_mut().fields = first.stored.clone().into();
                 }
                 if !from_start {
-                    self.nav_next(st, -1)?;
+                    self.probe_back_after_load(st, walked == 0 && !ascending_find_list_ended)?;
                 }
                 if ascending_find_list_ended {
                     st.borrow_mut().window.read_to_end = true;
@@ -1259,6 +1257,9 @@ impl Session {
         if self.provider_keeps_no_row(st, how)? {
             return Ok(Value::Boolean(false));
         }
+        if let Some(answer) = self.held_move_before_save(st, how)? {
+            return Ok(Value::Boolean(answer));
+        }
         if let Some(moved) = self.move_off_untouched_new_line(st, how)? {
             return Ok(Value::Boolean(moved));
         }
@@ -1314,8 +1315,9 @@ impl Session {
             );
             return Ok(Value::Boolean(false));
         }
-        // Last and First on a part whose whole view the client holds (`part_last_first`).
-        if st.borrow().after_new.is_none() {
+        // Last and First on a part whose whole view the client holds (`part_last_first`): its pins are the first Last of a
+        // load; a later one runs one blank line more (`held_later_last`).
+        if st.borrow().after_new.is_none() && !self.held_later_last(st, how)? {
             if let Some(r) = self.part_last_first(st, how)? {
                 return Ok(Value::Boolean(r));
             }
@@ -1533,6 +1535,9 @@ impl Session {
         let partial = st.borrow().moved_rec_open_partial;
         if let Some(edges) = partial {
             return self.move_after_long_moved_rec_open(st, how, edges).map(Some);
+        }
+        if let Some(answer) = self.held_move_after_save(st, how)? {
+            return Ok(Some(answer));
         }
         let find_page = self.declares(st, "onfindrecord");
         if !(self.declares(st, "onaftergetrecord") || self.filtered_find_list_without_row_triggers(st))
@@ -1756,7 +1761,7 @@ impl Session {
         }
         let once_more = matches!(how, PageMethod::Next | PageMethod::Previous) && self.still_reads_once_more(st);
         if once_more {
-            self.read_client_row_in(st, target, true)?;
+            self.read_client_row_in(st, target, RowReads::ThreeTimes)?;
         } else {
             self.read_client_row(st, target)?;
         }
@@ -1908,14 +1913,14 @@ impl Session {
                 if let (0, Some(left)) = (new_rows, &left) {
                     st.borrow_mut().agr_xrec = Some(left.clone());
                 }
-                return self.read_client_row_from(st, idx, false, left);
+                return self.read_client_row_from(st, idx, RowReads::Twice, left);
             }
         }
         // In a key other than the primary key each step of the scan reads its row once more, as Next does: pinned for a view the
         // client holds whole (corpus:"LT RM Init Key Tests"/RM_List_OpenEdit `goto log` =
         // `R:4;R:4;R:4;C:4;R:2;R:2;R:2;C:2;...`, corpus:"LT RM Init Key Tests"/RM_List_OpenView, corpus:"LT RM Init Key Tests"/RM_List_PageRun, corpus:"LT RM Init Key Tests"/RM_List_RunModal, corpus:"LT RM Init Key Tests"/RM_List_OpenEdit_InitKeyRowExists). A longer view keeps the assumption.
         if !fills_a_load(held) && self.still_reads_once_more(st) {
-            return self.read_client_row_in(st, idx, true);
+            return self.read_client_row_in(st, idx, RowReads::ThreeTimes);
         }
         self.read_client_row(st, idx)
     }
