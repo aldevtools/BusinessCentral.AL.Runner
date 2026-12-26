@@ -112,6 +112,7 @@ impl EndedRun {
 
     /// An allowed `TestPage.Close()` in the handler: these page types raise as a Card does, with and without parts, by a
     /// variable or by id (BC 28.5, cells {Document,ListPlus,Worksheet,NavigatePage,Part*}_{L,P,S}_Close_N_E, corpus PR 2705).
+    /// The pinned corpus holds a Worksheet with a ListPart (corpus:"LT WB Modal Close Tests"/ExplicitTestPageCloseRaisesAlreadyClosedError).
     fn handler_close_measured(&self) -> bool {
         !self.refused
             && !self.others
