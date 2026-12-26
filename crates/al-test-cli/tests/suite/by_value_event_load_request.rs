@@ -1,5 +1,5 @@
 //! The assumption id of a SetLoadFields request that a subscriber's by-value copy did not take from the publisher's record
-//! (`by-value-record-copy`, al-builtins `ByValueLoad`). Reset ends the id of the copy's view, not the one of its loaded
+//! (`by-value-record-copy`, al-builtins `LoadState::loaded_without`). Reset ends the id of the copy's view, not the one of its loaded
 //! fields. The values are the ones of tests/neighbors/by-value-record-copy, `Prepared_PageEvent_LoadThenReset` and
 //! `Event_Page_LoadFieldsSameRow`.
 
