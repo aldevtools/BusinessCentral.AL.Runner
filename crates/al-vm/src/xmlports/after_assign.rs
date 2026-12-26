@@ -352,7 +352,7 @@ impl Session {
 
 /// The mark in `Instance::xp_text` of a row in which a trigger other than a measured field node's asked for Skip, Break or
 /// BreakUnbound (`asked_before`). A later field trigger takes the request itself, so it is kept apart.
-const ASKED: u8 = 14;
+const ASKED: u8 = 20;
 
 /// Starts a row: a row inside no other table element forgets what was asked in the rows before it.
 pub(super) fn row_starts(inst: &Inst, schema: &Schema, node: usize) {
