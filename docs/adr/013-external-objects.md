@@ -1583,8 +1583,12 @@ publisher, from its manifest, for messages.
 **Not read:** fields, keys, enum values, captions, properties, methods, attributes and every other part of the file.
 
 **Served:** an object literal (`Codeunit::`, `Page::`, `Report::`, `Database::`, `XmlPort::`, `Query::`) of such an object
-is its ID. That a row of the virtual table Event Subscription gets the publisher's object ID from the same place
-follows in its own pull request (runner issue 12091).
+is its ID.
+
+**Event Subscription:** `Publisher Object ID` is the publisher the subscriber's app sees, in the order of an object
+literal: a loaded object, else the object of such a package. A row whose publisher no loaded app and no one package
+declares has no known ID. It is the ID of no loaded object of its type, so a filter that keeps exactly one loaded ID
+leaves the row out; every other read that reaches it is refused (runner issue 12091).
 
 **Virtual tables that list objects or their parts** (AllObj, AllObjWithCaption, the object metadata tables, Field, Key
 and the like): a read whose filters name such an object by ID or name is refused, and the reason names the object and the
