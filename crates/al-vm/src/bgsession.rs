@@ -648,9 +648,6 @@ impl Session {
             ids::SYSTEM_GLOBALLANGUAGE_1 => ("GlobalLanguage", None),
             _ => return None,
         };
-        if let Err(e) = self.refuse_in_nested_started_session(what) {
-            return Some(Err(e));
-        }
         if !self.started_with_client() {
             return Some(Err(Signal::unsupported(format!(
                 "{what} in a session StartSession started from a session without a client (not pinned)"
@@ -658,17 +655,6 @@ impl Session {
         }
         al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::StartedSessionHostValues);
         own.map(Ok)
-    }
-
-    /// A session that a started session starts reads none of the host values: no cell reads one there, and main starts no such
-    /// session.
-    pub(crate) fn refuse_in_nested_started_session(&self, what: &str) -> Result<(), Signal> {
-        match self.started_open.from_open {
-            0 => Ok(()),
-            _ => Err(Signal::unsupported(format!(
-                "{what} in a session StartSession started (what a new session holds is not pinned)"
-            ))),
-        }
     }
 
     /// Whether a session `StartSession` starts here has host values of its own as the cells measured them
