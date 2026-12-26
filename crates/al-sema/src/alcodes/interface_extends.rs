@@ -28,7 +28,9 @@
 //!   function.`: a try function for a member that returns Boolean (cases 1384, 1752, 3920); without a return value it is
 //!   AL0582 (3919).
 //!
-//! Only interfaces and codeunits of the workspace apps are judged; an interface of a dependency has no source here.
+//! Only interfaces and codeunits of the workspace apps are judged. Their bases and interfaces may be of a dependency app when
+//! the family has a list of bases (AL0867, AL0868, AL0582 and AL0831: cases 3922 to 3924); with one base of a dependency and no
+//! list the members are not compared (`judged`).
 
 use super::{offset_of, push};
 use crate::workspace::{Diagnostic, ObjKind, Resolution, Workspace};
@@ -41,6 +43,12 @@ pub(super) fn check(ws: &Workspace, oi: usize, obj: &ast::Object, out: &mut Vec<
         ObjKind::Codeunit => implementations(ws, oi, out),
         _ => {}
     }
+}
+
+/// Whether the members of the interfaces `closure`, reached from interface `i`, are compared: always when they are of the
+/// workspace, and across a dependency app for a family with a list of bases (cases 3922 to 3924).
+fn judged(ws: &Workspace, i: usize, closure: &[usize]) -> bool {
+    ws.interface_multi_extends(i) || !closure.iter().any(|&k| ws.is_dependency(k))
 }
 
 /// A procedure as the interface rules compare it: its lower-case name and its parameters, each the type as text without
@@ -63,6 +71,33 @@ fn type_key(t: Option<ast::TypeRef>) -> String {
             .to_lowercase()
     })
     .unwrap_or_default()
+}
+
+/// Whether procedure `a` of interface `i` and `b` of interface `j` have one name and one list of parameter types. Between a
+/// dependency app and another app only plain value types compare: the text of an object type may name two objects.
+fn same_signature(ws: &Workspace, (i, a): (usize, &Sig), (j, b): (usize, &Sig)) -> bool {
+    const PLAIN: [&str; 14] = [
+        "biginteger",
+        "boolean",
+        "byte",
+        "char",
+        "code",
+        "date",
+        "datetime",
+        "decimal",
+        "duration",
+        "guid",
+        "integer",
+        "text",
+        "time",
+        "variant",
+    ];
+    let plain = |p: &String| {
+        let t = p.strip_prefix("var:").unwrap_or(p);
+        PLAIN.contains(&t.split('[').next().unwrap_or(t))
+    };
+    let types_are_one = ws.objects[i].app == ws.objects[j].app || !(ws.is_dependency(i) || ws.is_dependency(j));
+    a.name == b.name && a.params == b.params && (types_are_one || a.params.iter().all(plain))
 }
 
 fn signatures(ws: &Workspace, i: usize) -> Vec<Sig> {
@@ -140,7 +175,7 @@ fn interface(ws: &Workspace, oi: usize, obj: &ast::Object, out: &mut Vec<Diagnos
             _ => {}
         }
     }
-    // The members: only when every interface involved has source in the workspace.
+    // The members.
     let mut closure: Vec<usize> = direct.clone();
     for &b in &direct {
         for x in ws.interface_bases(b) {
@@ -149,7 +184,7 @@ fn interface(ws: &Workspace, oi: usize, obj: &ast::Object, out: &mut Vec<Diagnos
             }
         }
     }
-    if closure.contains(&oi) || closure.iter().any(|&i| ws.is_dependency(i)) {
+    if closure.contains(&oi) || !judged(ws, oi, &closure) {
         return;
     }
     redeclared(ws, oi, &closure, at, out);
@@ -163,7 +198,7 @@ fn redeclared(ws: &Workspace, oi: usize, closure: &[usize], at: usize, out: &mut
         let hit = closure.iter().find(|&&b| {
             signatures(ws, b)
                 .iter()
-                .any(|s| s.name == mine.name && s.params == mine.params)
+                .any(|s| same_signature(ws, (oi, &mine), (b, s)))
         });
         if let Some(&b) = hit {
             push(
@@ -174,7 +209,7 @@ fn redeclared(ws: &Workspace, oi: usize, closure: &[usize], at: usize, out: &mut
                 "AL0867",
                 format!(
                     "The method '{}' is already declared in the interface '{}' in the extension '{}'.",
-                    mine.declared_as, ws.objects[b].name, ws.apps[ws.objects[oi].app].name
+                    mine.declared_as, ws.objects[b].name, ws.apps[ws.objects[b].app].name
                 ),
             );
         }
@@ -202,13 +237,12 @@ fn same_in_two_bases(
                     e != d
                         && !bases_of_d.contains(&e)
                         && !ws.interface_bases(e).contains(&d)
-                        && signatures(ws, e)
-                            .iter()
-                            .any(|t| t.name == s.name && t.params == s.params)
+                        && signatures(ws, e).iter().any(|t| same_signature(ws, (d, &s), (e, t)))
                 })
                 .map(|e| (s, e))
         });
-        if let Some((s, _)) = conflict {
+        // Case 3923: the text names the app of the other interface.
+        if let Some((s, other)) = conflict {
             push(
                 out,
                 ws,
@@ -217,7 +251,7 @@ fn same_in_two_bases(
                 "AL0868",
                 format!(
                     "The method '{}' from this interface is already declared in the interface '{}' in the extension '{}'. It will not be possible to invoke this method via this interface.",
-                    s.declared_as, ws.objects[d].name, ws.apps[ws.objects[oi].app].name
+                    s.declared_as, ws.objects[d].name, ws.apps[ws.objects[other].app].name
                 ),
             );
         }
@@ -253,7 +287,7 @@ fn implementations(ws: &Workspace, oi: usize, out: &mut Vec<Diagnostic>) {
             continue;
         };
         let family: Vec<usize> = std::iter::once(i).chain(ws.interface_bases(i)).collect();
-        if family.iter().any(|&j| ws.is_dependency(j)) {
+        if !judged(ws, i, &family) {
             continue;
         }
         let lengths = ws.interface_multi_extends(i);

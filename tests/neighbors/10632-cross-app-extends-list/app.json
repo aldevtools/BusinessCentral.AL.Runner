@@ -1,0 +1,22 @@
+{
+  "id": "c1a5f0d2-10b6-4c32-9e77-632000010633",
+  "name": "XL App",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "29.0.0.0",
+  "runtime": "18.0",
+  "idRanges": [
+    {
+      "from": 50300,
+      "to": 50399
+    }
+  ],
+  "dependencies": [
+    {
+      "id": "c1a5f0d2-10b6-4c32-9e77-632000010632",
+      "name": "XL Dep",
+      "publisher": "al-runner neighbors",
+      "version": "1.0.0.0"
+    }
+  ]
+}

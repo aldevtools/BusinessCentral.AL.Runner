@@ -1,0 +1,22 @@
+# key	entry
+# Main refuses every family with a list or chain of the other app, or a default member, that spans two apps (issue 10632).
+XL Served Tests::FlistCuH	PINNED corpus:"LT IX CrossApp Test"/ListOfOtherApp_LocalCodeunit
+XL Served Tests::FlistCuF	PINNED corpus:"LT IX CrossApp Test"/ListOfOtherApp_CodeunitOfOtherApp
+XL Served Tests::FlistEnF	PINNED corpus:"LT IX CrossApp Test"/ListOfOtherApp_EnumOfOtherApp
+XL Served Tests::FchainCuH	PINNED corpus:"LT IX CrossApp Test"/ChainOfOtherApp_LocalCodeunit
+XL Served Tests::FchainCuF	PINNED corpus:"LT IX CrossApp Test"/ListOfOtherApp_CodeunitOfOtherApp then the chain of ChainOfOtherApp_LocalCodeunit
+XL Served Tests::Fchain2	PINNED corpus:"LT IX CrossApp Test"/ChainOfOtherApp_LocalCodeunit one more step of the chain
+XL Served Tests::OneOverFlist	PINNED corpus:"LT IX CrossApp Test"/LocalExtendsListOfOtherApp
+XL Served Tests::OneOverFchain	PINNED corpus:"LT IX CrossApp Test"/LocalExtendsListOfOtherApp then the chain of ChainOfOtherApp_LocalCodeunit
+XL Served Tests::TwoOverFlist	PINNED corpus:"LT IX CrossApp Test"/LocalExtendsListOfOtherApp then the step of LocalInterfaceBelowList
+XL Served Tests::ListOverOneOverFlist	PINNED corpus:"LT IX CrossApp Test"/LocalExtendsListOfOtherApp then the step of LocalBaseIsList
+XL Served Tests::FlistsShareRoot	PINNED corpus:"LT IX CrossApp Test"/ListOfOtherApp_LocalCodeunit the root as in OneRootUnderTwoLists
+XL Served Tests::FlistBesideHlist	PINNED corpus:"LT IX CrossApp Test"/ListOfOtherApp_LocalCodeunit X2 stands beside ListAB there
+XL Served Tests::FdefOmit	PINNED corpus:"LT IX CrossApp Default Test"/DefaultInRootOfOtherApp_Omitted_ViaBase
+XL Served Tests::FdefOver	PINNED corpus:"LT IX CrossApp Default Test"/DefaultInRootOfOtherApp_Overridden
+XL Served Tests::FdefOneOverListOmit	PINNED corpus:"LT IX CrossApp Default Test"/DefaultInRootOfOtherApp_Omitted_ViaBase one step below the list as in LocalInterfaceBelowList
+XL Served Tests::Fdef2	PINNED corpus:"LT IX CrossApp Default Test"/DefaultInRootOfOtherApp_Omitted_ViaBase both roots
+XL Served Tests::OwnOmit	PINNED corpus:"LT IX CrossApp Default Test"/OwnDefault_RootOfOtherApp
+XL Served Tests::OwnOver	PINNED corpus:"LT IX CrossApp Default Test"/OwnDefault_RootOfOtherApp the overriding member as in DefaultInRootOfOtherApp_Overridden
+XL Served Tests::OwnBelowOver	PINNED corpus:"LT IX CrossApp Default Test"/OwnDefault_RootOfOtherApp one step below the list as in LocalInterfaceBelowList
+XL Served Tests::OwnCallsHrootOmit	PINNED corpus:"LT IX Multi Defaults"/OwnDefault_BasesHaveOnlyRequiredMembers_Omitted the root of the other app as in OwnDefault_RootOfOtherApp
