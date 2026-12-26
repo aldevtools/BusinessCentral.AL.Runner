@@ -116,13 +116,17 @@ impl Session {
         &self,
         d: rust_decimal::Decimal,
         typed: bool,
+        on_the_page: bool,
         places: Option<(u32, u32)>,
     ) -> String {
+        let control = al_builtins::pagefmt::decimal_text(&d, places.unwrap_or((2, 2)));
         let shown = match typed {
             true => d.to_string(),
-            false => al_builtins::pagefmt::decimal_text(&d, places.unwrap_or((2, 2))).replace(',', ""),
+            false => control.replace(',', ""),
         };
-        if shown != format!("{d:.2}") {
+        // A bound of the page field shows the control's text (corpus:"LT P119 PgProps Tests"/P119_PageMinMax).
+        let pinned = if on_the_page { control } else { format!("{d:.2}") };
+        if shown != pinned {
             assume(Assumption::TestPageTypedDecimalPlaces);
         }
         shown
