@@ -5,7 +5,7 @@ GoToRecordUnchangedLinkPartKeeps => {
     probe: "testpage/parts/NoSrcPartOwnUpdate.al (codeunit 62470 TP NSU Own Update Tests): Lnk_IntS_, Lnk_CodeS_, Lnk_TextS_ and Lnk_OptS_Action_Quiet.",
     awaiting: Awaiting {
         issues: &[11649],
-        cases: &[r#"corpus-pr2765:"TP NSU Own Update Tests""#],
+        cases: &[r#"corpus-pr2765:"TP NSU Own Update Tests"/Lnk_IntS_Action_Quiet"#, r#"corpus-pr2765:"TP NSU Own Update Tests"/Lnk_CodeS_Action_Quiet"#, r#"corpus-pr2765:"TP NSU Own Update Tests"/Lnk_TextS_Action_Quiet"#, r#"corpus-pr2765:"TP NSU Own Update Tests"/Lnk_OptS_Action_Quiet"#],
         since: "2026-12-25",
     },
 }

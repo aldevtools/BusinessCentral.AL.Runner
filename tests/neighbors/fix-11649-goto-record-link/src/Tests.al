@@ -22,6 +22,60 @@ codeunit 79890 "NGL Tests"
     end;
 
     [Test]
+    procedure Served_GoToRecord_SameInt()
+    var
+        Row: Record "NGL Host";
+        Host: TestPage "NGL Doc Int";
+        Runs: Text;
+    begin
+        Seed('A');
+        Host.OpenEdit();
+        Log.Take();
+        Row.Get(2);
+        Host.GoToRecord(Row);
+        Runs := Log.Take();
+        if Runs <> '' then
+            Error('part runs [%1]', Runs);
+        Host.Close();
+    end;
+
+    [Test]
+    procedure Served_GoToRecord_SameText()
+    var
+        Row: Record "NGL Host";
+        Host: TestPage "NGL Doc Text";
+        Runs: Text;
+    begin
+        Seed('A');
+        Host.OpenEdit();
+        Log.Take();
+        Row.Get(2);
+        Host.GoToRecord(Row);
+        Runs := Log.Take();
+        if Runs <> '' then
+            Error('part runs [%1]', Runs);
+        Host.Close();
+    end;
+
+    [Test]
+    procedure Served_GoToRecord_SameOption()
+    var
+        Row: Record "NGL Host";
+        Host: TestPage "NGL Doc Option";
+        Runs: Text;
+    begin
+        Seed('A');
+        Host.OpenEdit();
+        Log.Take();
+        Row.Get(2);
+        Host.GoToRecord(Row);
+        Runs := Log.Take();
+        if Runs <> '' then
+            Error('part runs [%1]', Runs);
+        Host.Close();
+    end;
+
+    [Test]
     procedure GoToRecord_OtherCode()
     var
         Row: Record "NGL Host";
@@ -487,12 +541,18 @@ codeunit 79890 "NGL Tests"
         Line.DeleteAll();
         FlowLine.DeleteAll();
         Row."No." := 1;
+        Row.Name := 'N';
+        Row.Num := 7;
+        Row.Kind := Row.Kind::Draft;
         Row."Code" := 'A';
         Row.Insert();
         Row."No." := 2;
         Row."Code" := SecondCode;
         Row.Insert();
         Line."No." := 1;
+        Line.Name := 'N';
+        Line.Num := 7;
+        Line.Kind := Line.Kind::Draft;
         Line."Code" := 'A';
         Line.Insert();
         if SecondCode <> 'A' then begin

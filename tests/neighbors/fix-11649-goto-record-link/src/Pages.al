@@ -7,6 +7,8 @@ table 79880 "NGL Host"
         field(2; "Code"; Code[20]) { }
         field(3; Flag; Boolean) { }
         field(4; Name; Text[30]) { }
+        field(5; Num; Integer) { }
+        field(6; Kind; Option) { OptionMembers = " ",Draft,Closed; }
     }
     keys { key(PK; "No.") { Clustered = true; } }
 }
@@ -20,6 +22,8 @@ table 79881 "NGL Line"
         field(2; "Code"; Code[20]) { }
         field(3; Flag; Boolean) { }
         field(4; Name; Text[30]) { }
+        field(5; Num; Integer) { }
+        field(6; Kind; Option) { OptionMembers = " ",Draft,Closed; }
     }
     keys { key(PK; "No.") { Clustered = true; } }
 }
@@ -604,3 +608,83 @@ page 79908 "NGL Doc Calc"
     }
 }
 
+page 79909 "NGL Doc Int"
+{
+    PageType = Document;
+    SourceTable = "NGL Host";
+    ApplicationArea = All;
+    layout
+    {
+        area(Content)
+        {
+            field("No."; Rec."No.") { ApplicationArea = All; }
+            part(Lines; "NGL Lines")
+            {
+                ApplicationArea = All;
+                SubPageLink = Num = field(Num);
+            }
+        }
+        area(FactBoxes)
+        {
+            part(Box; "NGL Box")
+            {
+                ApplicationArea = All;
+                SubPageLink = Num = field(Num);
+            }
+        }
+    }
+}
+
+page 79910 "NGL Doc Text"
+{
+    PageType = Document;
+    SourceTable = "NGL Host";
+    ApplicationArea = All;
+    layout
+    {
+        area(Content)
+        {
+            field("No."; Rec."No.") { ApplicationArea = All; }
+            part(Lines; "NGL Lines")
+            {
+                ApplicationArea = All;
+                SubPageLink = Name = field(Name);
+            }
+        }
+        area(FactBoxes)
+        {
+            part(Box; "NGL Box")
+            {
+                ApplicationArea = All;
+                SubPageLink = Name = field(Name);
+            }
+        }
+    }
+}
+
+page 79911 "NGL Doc Option"
+{
+    PageType = Document;
+    SourceTable = "NGL Host";
+    ApplicationArea = All;
+    layout
+    {
+        area(Content)
+        {
+            field("No."; Rec."No.") { ApplicationArea = All; }
+            part(Lines; "NGL Lines")
+            {
+                ApplicationArea = All;
+                SubPageLink = Kind = field(Kind);
+            }
+        }
+        area(FactBoxes)
+        {
+            part(Box; "NGL Box")
+            {
+                ApplicationArea = All;
+                SubPageLink = Kind = field(Kind);
+            }
+        }
+    }
+}
