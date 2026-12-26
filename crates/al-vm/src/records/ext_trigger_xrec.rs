@@ -240,7 +240,7 @@ fn table_code_names_xrec(program: &al_ir::Program, table: usize) -> bool {
         objects[o].routines.iter().any(|routine| {
             let mut found = false;
             al_ir::types::for_each_expr_post(routine.body.stmts(), &mut |x| {
-                found |= crate::pages::validate_xrec::expr_names_xrec(x, own_slot, base_slot);
+                found |= crate::pages::validate_xrec::expr_names_slot(x, own_slot, base_slot);
             });
             found
         })

@@ -49,8 +49,9 @@ pub struct FilterLine {
     main_refuses: bool,
     /// A SetValue or an action began and no rule served it yet.
     running: bool,
-    /// A SetValue without a refresh left the page on the line below rows (`plain_set_value`). The next call that sees the line
-    /// takes the id; a step without a rule leaves the line and takes none.
+    /// The page stands on the line where it stood on a row before these rules (`below_rows`), and nothing saw that yet: after
+    /// a SetValue without a refresh (`plain_set_value`), or a refresh of `id_or_owed`. The next call that sees the line takes
+    /// the id; a step without a rule leaves the line and takes none.
     owes_id: bool,
     /// The write log when the last call ended.
     writes: WriteLogMark,
@@ -73,6 +74,16 @@ enum Stood {
 }
 
 impl FilterLine {
+    /// Before these rules the page did not stand on the line here: it stood on a row, or it had refused.
+    fn below_rows(&self) -> bool {
+        !matches!(self.stood, Stood::Line)
+    }
+
+    /// Before these rules the page refused an earlier step.
+    fn main_refused(&self) -> bool {
+        self.main_refuses || matches!(self.stood, Stood::Refused)
+    }
+
     /// Whether the server stands on the row, or the line, the page stands on.
     fn server_on_cursor(&self) -> bool {
         match (&self.server, &self.cursor) {
@@ -101,6 +112,12 @@ impl CallStart {
 
 /// `CurrPage.Update` on a page that shows no stored row, and every step `filter_new_line.rs` does not serve from there.
 pub(super) const UPDATE_ON_NO_ROW: &str = "CurrPage.Update on a page that shows no row (empty view or new line) while its view has rows (which row it shows then is not pinned)";
+
+/// The methods of `CurrPage` that hand its row to the code.
+const ROW_OF_PAGE: [al_builtins::builtin_id::BuiltinId; 2] = [
+    al_builtins::builtin_id::BuiltinId::must("Page.GetRecord#1"),
+    al_builtins::builtin_id::BuiltinId::must("Page.SetSelectionFilter#1"),
+];
 
 /// The triggers of a row and of the new-row line.
 const ROW_TRIGGERS: [&str; 3] = ["onaftergetcurrrecord", "onaftergetrecord", "onnewrecord"];
@@ -155,7 +172,7 @@ impl Session {
             && matches!(control, Some(ControlTarget::Control(_)));
         if Self::call_reads_row(call) || property_read {
             // A line below rows: before these rules the page stood on a row there, or refused.
-            if line.owes_id || (property_read && line.bookmark.is_some()) {
+            if line.owes_id || (property_read && line.below_rows()) {
                 assume(Assumption::ListHeaderFilterNewLine);
             }
             return Ok(());
@@ -179,7 +196,16 @@ impl Session {
         if !ruled || written {
             return self.leave_filter_line(st);
         }
-        if on_line && (call == TestCall::Page(Close) || (line.owes_id && !change)) {
+        // Where the step's answer differs from the one on the row: code of the SetValue or of the close that reads the row
+        // (Close runs no row trigger on either), a step after one the page refused, a move off the line.
+        let differs = on_line
+            && line.below_rows()
+            && match call {
+                TestCall::Write(i) => self.validate_reads_row(st, i),
+                TestCall::Page(Close) => line.main_refused() || self.close_reads_row(st),
+                _ => line.owes_id && !change,
+            };
+        if differs {
             assume(Assumption::ListHeaderFilterNewLine);
         }
         if let Some(line) = &mut st.borrow_mut().filter_line {
@@ -196,7 +222,7 @@ impl Session {
             return self.leave_filter_line(st);
         }
         if let Some(line) = &mut st.borrow_mut().filter_line {
-            line.owes_id |= running && line.bookmark.is_some();
+            line.owes_id |= running && line.below_rows();
             line.running = false;
             line.at_call = None;
             line.writes = self.tx.write_log_mark();
@@ -240,7 +266,7 @@ impl Session {
             s.control_onvalidate.is_some()
                 && s.filter_line
                     .as_ref()
-                    .is_some_and(|l| l.running && !l.main_refuses && !matches!(l.stood, Stood::Line))
+                    .is_some_and(|l| l.running && !l.main_refuses && l.below_rows())
         };
         if leaves { self.leave_filter_line(st) } else { Ok(()) }
     }
@@ -424,9 +450,9 @@ impl Session {
             return Ok(false);
         }
         // Codeunit 78862 pins the first filter with rows on its four trigger sets, in the primary key, ascending. A view
-        // without rows on a line that held none reads as it did before this refresh on a page with OnAfterGetRecord alone
-        // or with all three triggers (the `_NoRow*` tests of tests/neighbors/list-new-line-refresh give the same text on
-        // both binaries), so it takes no id there either.
+        // without rows on a line that held none reads as it did before this refresh on a page without row triggers, with
+        // OnAfterGetRecord alone, with both read triggers or with all three (the `_NoRow*` tests of
+        // tests/neighbors/list-new-line-refresh give the same text on both binaries), so it takes no id there either.
         // Its pages declare their triggers themselves: a trigger of a page extension or a subscriber takes the id.
         let own_set = own == [curr, get, new];
         let pinned_set = own_set
@@ -434,16 +460,21 @@ impl Session {
                 (curr, get, new),
                 (true, false, false) | (false, true, false) | (false, true, true) | (true, true, true)
             );
-        let unchanged =
-            own_set && rows == 0 && matches!((curr, get, new), (false, true, false) | (true, true, true)) && !held;
+        let unchanged = own_set
+            && rows == 0
+            && matches!(
+                (curr, get, new),
+                (false, false, false) | (false, true, false) | (true, true, false) | (true, true, true)
+            )
+            && !held;
         let pinned_view = {
             let r = rec.borrow();
             r.key == 0 && r.ascending && r.field_descending == 0 && !exceeds_a_load(rows as usize)
         };
-        if !(unchanged || (rows > 0 && !again && pinned_set && pinned_view)) {
-            assume(Assumption::ListHeaderFilterNewLine);
-        }
         line.main_refuses |= rows > 0 && !(own[0] && own[1]);
+        if !(unchanged || (rows > 0 && !again && pinned_set && pinned_view)) {
+            self.id_or_owed(st, &mut line);
+        }
         line.running = false;
         st.borrow_mut().filter_line = Some(line);
         Ok(true)
@@ -455,6 +486,105 @@ impl Session {
     fn runs_row_trigger(&self, st: &St, name: &str) -> bool {
         let object = st.borrow().object as usize;
         self.declares_or_ext_declares(st, name) || self.engine().events.is_subscribed(object, &format!("{name}event"))
+    }
+
+    /// A refresh no pin shows takes the id, except where nothing saw a difference yet: the page did not refuse before these
+    /// rules, no row trigger has a statement, and nothing subscribes to one. The next call that sees the line takes it then.
+    fn id_or_owed(&self, st: &St, line: &mut FilterLine) {
+        let engine = self.engine();
+        let object = st.borrow().object as usize;
+        let empty = |&(o, r): &(usize, usize)| {
+            let body = engine.program.objects[o].routines[r].body.stmts();
+            body.iter().all(|s| matches!(s, ir::Stmt::Pos(..)))
+        };
+        let unseen = !line.main_refused()
+            && self.page_code(st, &ROW_TRIGGERS).iter().all(empty)
+            && !ROW_TRIGGERS
+                .iter()
+                .any(|t| engine.events.is_subscribed(object, &format!("{t}event")));
+        if unseen {
+            line.owes_id = line.below_rows();
+        } else {
+            assume(Assumption::ListHeaderFilterNewLine);
+        }
+    }
+
+    /// The triggers `names` (lower case) of the page and its extensions, as (object, routine).
+    fn page_code(&self, st: &St, names: &[&str]) -> Vec<(usize, usize)> {
+        let engine = self.engine();
+        let object = st.borrow().object as usize;
+        let page = page_of(&engine, st);
+        let own = page.triggers.iter().map(|(n, r)| (n, object, *r));
+        own.chain(page.ext_triggers.iter().map(|(n, e, r)| (n, *e, *r)))
+            .filter(|(n, ..)| names.contains(&n.as_str()))
+            .map(|(_, o, r)| (o, r))
+            .collect()
+    }
+
+    /// Whether the code a SetValue of control `i`, bound to a variable, runs reads the row Rec holds.
+    fn validate_reads_row(&self, st: &St, i: usize) -> bool {
+        let engine = self.engine();
+        let object = st.borrow().object as usize;
+        let control = &page_of(&engine, st).controls[i];
+        let own = ["__sourceset", "onvalidate"].into_iter();
+        let own = own.filter_map(|t| control.trigger(t)).map(|r| (control.owner.unwrap_or(object), r));
+        let ext = control.ext_triggers.iter();
+        let ext = ext.filter(|(n, ..)| n == "onbeforevalidate" || n == "onaftervalidate");
+        self.code_reads_row(st, own.chain(ext.map(|(_, e, r)| (*e, *r))).collect())
+    }
+
+    /// Whether the code of a close reads the row Rec holds. A subscriber of its events gets Rec.
+    fn close_reads_row(&self, st: &St) -> bool {
+        let object = st.borrow().object as usize;
+        let events = ["onqueryclosepageevent", "onclosepageevent"];
+        events.iter().any(|e| self.engine().events.is_subscribed(object, e))
+            || self.code_reads_row(st, self.page_code(st, &["onqueryclosepage", "onclosepage"]))
+    }
+
+    /// Whether `code` can see which row Rec holds: it names Rec or xRec, or asks the page for its row. A call on Rec that sets
+    /// or reads only its filters or its key sees none, and `CurrPage.Update` and `CurrPage.SaveRecord` hand none to the code.
+    fn code_reads_row(&self, st: &St, code: Vec<(usize, usize)>) -> bool {
+        use super::validate_xrec::{expr_names_slot, page_code_any};
+        use al_builtins::record_op::RecordOp as Op;
+        let engine = self.engine();
+        let objects = &engine.program.objects;
+        let base = st.borrow().object as usize;
+        page_code_any(&engine.program, base, code, &|o, x| {
+            let names = |x: &ir::Expr| {
+                expr_names_slot(x, objects[o].rec_slot, objects[base].rec_slot)
+                    || expr_names_slot(x, objects[o].xrec_slot, objects[base].xrec_slot)
+            };
+            match x {
+                ir::Expr::Builtin { id, .. } if ROW_OF_PAGE.contains(id) => true,
+                ir::Expr::Builtin {
+                    id,
+                    receiver: Some(on),
+                    args,
+                    ..
+                } if matches!(**on, ir::Arg::Ref(ir::Place::Global(_) | ir::Place::BaseGlobal(_)))
+                    && matches!(
+                        Op::from_name(id.method()),
+                        Some(
+                            Op::SetRange
+                                | Op::SetFilter
+                                | Op::Reset
+                                | Op::SetView
+                                | Op::CopyFilters
+                                | Op::FilterGroup
+                                | Op::SetCurrentKey
+                                | Op::SetAscending
+                                | Op::GetFilter
+                                | Op::GetFilters
+                                | Op::HasFilter
+                        )
+                    ) =>
+                {
+                    args.iter()
+                        .any(|a| matches!(a, ir::Arg::Ref(p) if names(&ir::Expr::Load(p.clone()))))
+                }
+                x => names(x),
+            }
+        })
     }
 
     /// OnAfterGetRecord for one stored row: the server stands on it.
@@ -567,7 +697,7 @@ impl Session {
         if rows.is_empty() {
             self.show_new_line_of_empty_view(st, true, false)?;
             (line.cursor, line.server) = (None, None);
-            if !matches!(line.stood, Stood::Line) {
+            if line.below_rows() {
                 line.stood = Stood::Refused;
             }
             return Ok(true);
@@ -602,9 +732,12 @@ impl Session {
         }
         self.client_fill(st, line, &rows, at)?;
         self.client_current(st, line, &rows[at])?;
-        line.stood = stood
-            .and_then(|at| st.borrow().window.iter().nth(at).map(|w| Stood::Row(w.shown.clone())))
-            .unwrap_or(Stood::Refused);
+        // An action on a line that held no row left the page on that line (the `NoRow_Add*` cells).
+        if !after_action || line.below_rows() {
+            line.stood = stood
+                .and_then(|at| st.borrow().window.iter().nth(at).map(|w| Stood::Row(w.shown.clone())))
+                .unwrap_or(Stood::Refused);
+        }
         self.client_line(st, line)?;
         st.borrow_mut().refresh.cancel();
         Ok(true)
@@ -764,7 +897,7 @@ impl Session {
         if untouched && (held || now > 1 || one_row) {
             let served = self.client_refresh(st, &mut line, true);
             if self.torn_down_on_error(st, served)? {
-                assume(Assumption::ListHeaderFilterNewLine);
+                self.id_or_owed(st, &mut line);
                 line.running = false;
                 st.borrow_mut().filter_line = Some(line);
                 return Ok(true);

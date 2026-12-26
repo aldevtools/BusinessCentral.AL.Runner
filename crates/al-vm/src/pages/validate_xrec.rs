@@ -305,21 +305,31 @@ impl Session {
 /// Whether routine `r` of page extension `e` reads the page's xRec: it names xRec, passes it to a `var` parameter or calls a
 /// procedure of its own object or of the base page `base` that does.
 fn reads_xrec(program: &ir::Program, base: usize, e: usize, r: usize) -> bool {
-    let objects = &program.objects;
-    let base_slot = objects[base].xrec_slot;
-    let mut todo = vec![(e, r)];
+    let slot = |o: usize| program.objects[o].xrec_slot;
+    page_code_any(program, base, vec![(e, r)], &|o, x| {
+        expr_names_slot(x, slot(o), slot(base))
+    })
+}
+
+/// Whether `found` holds for an expression of the routines `todo` (object, routine) of page `base` and its extensions, or of
+/// a procedure of the same object or of `base` they call. `found` gets the object the expression stands in.
+pub(super) fn page_code_any(
+    program: &ir::Program,
+    base: usize,
+    mut todo: Vec<(usize, usize)>,
+    found: &dyn Fn(usize, &ir::Expr) -> bool,
+) -> bool {
     let mut seen = std::collections::BTreeSet::new();
     while let Some((o, r)) = todo.pop() {
         if !seen.insert((o, r)) {
             continue;
         }
-        let Some(routine) = objects.get(o).and_then(|x| x.routines.get(r)) else {
+        let Some(routine) = program.objects.get(o).and_then(|x| x.routines.get(r)) else {
             continue;
         };
-        let own_slot = objects[o].xrec_slot;
-        let mut found = false;
+        let mut hit = false;
         ir::types::for_each_expr_post(routine.body.stmts(), &mut |x| {
-            found |= expr_names_xrec(x, own_slot, base_slot);
+            hit |= found(o, x);
             if let ir::Expr::Call {
                 object,
                 routine,
@@ -336,23 +346,24 @@ fn reads_xrec(program: &ir::Program, base: usize, e: usize, r: usize) -> bool {
                 }
             }
         });
-        if found {
+        if hit {
             return true;
         }
     }
     false
 }
 
-/// Whether expression `x` names xRec of the running object (`own`) or of the base object (`base`), or passes it to a `var`
-/// parameter of a call or a builtin (its receiver among the arguments). The one scan of a routine's expressions for xRec: page
-/// extensions (`reads_xrec`) and table extensions (`records/ext_trigger_xrec.rs`) both use it.
-pub(crate) fn expr_names_xrec(x: &ir::Expr, own: Option<usize>, base: Option<usize>) -> bool {
+/// Whether expression `x` names the global `own` of the running object or `base` of the base object (its xRec, or its Rec), or
+/// passes it to a `var` parameter of a call or a builtin (its receiver among the arguments). The one scan of a routine's
+/// expressions for them: page extensions (`reads_xrec`), table extensions (`records/ext_trigger_xrec.rs`) and the code that
+/// runs on a new-row line (`filter_new_line.rs`) use it.
+pub(crate) fn expr_names_slot(x: &ir::Expr, own: Option<usize>, base: Option<usize>) -> bool {
     let refs = |args: &[ir::Arg]| {
         args.iter()
-            .any(|a| matches!(a, ir::Arg::Ref(p) if place_names_xrec(p, own, base)))
+            .any(|a| matches!(a, ir::Arg::Ref(p) if place_names_slot(p, own, base)))
     };
     match x {
-        ir::Expr::Load(p) => place_names_xrec(p, own, base),
+        ir::Expr::Load(p) => place_names_slot(p, own, base),
         ir::Expr::Call { args, .. } | ir::Expr::InterfaceCall { args, .. } | ir::Expr::DotNet { args, .. } => {
             refs(args)
         }
@@ -363,13 +374,13 @@ pub(crate) fn expr_names_xrec(x: &ir::Expr, own: Option<usize>, base: Option<usi
     }
 }
 
-/// Whether place `p` is xRec of the running object (`own`) or of the base page (`base`), or a part of it.
-fn place_names_xrec(p: &ir::Place, own: Option<usize>, base: Option<usize>) -> bool {
+/// Whether place `p` is the global `own` of the running object or `base` of the base object, or a part of it.
+fn place_names_slot(p: &ir::Place, own: Option<usize>, base: Option<usize>) -> bool {
     match p {
         ir::Place::Global(g) => Some(*g) == own,
         ir::Place::BaseGlobal(g) => Some(*g) == base,
         ir::Place::Field(inner, _) | ir::Place::Index(inner, _) | ir::Place::RecGlobal(inner, _, _) => {
-            place_names_xrec(inner, own, base)
+            place_names_slot(inner, own, base)
         }
         ir::Place::Local(_) | ir::Place::ExtGlobal(..) => false,
     }
