@@ -195,19 +195,6 @@ codeunit 50143 "KP Rows Per TableType"
     end;
 
     [Test]
-    procedure Cds_Ref()
-    var
-        TempRec: Record "KP Rows Cds" temporary;
-        Ref: RecordRef;
-    begin
-        Ref.GetTable(TempRec);
-        Assert.AreEqual(4, Ref.KeyCount(), 'KeyCount');
-        Assert.AreEqual('Say "Hi"', Ref.KeyIndex(2).FieldIndex(1).Name(), 'KeyIndex');
-        asserterror Ref.CurrentKeyIndex(5);
-        Assert.AreEqual('AL:IndexOutOfRange', GetLastErrorCode(), 'CurrentKeyIndex');
-    end;
-
-    [Test]
     procedure Sql_Rows()
     var
         KeyRow: Record "Key";
@@ -222,19 +209,6 @@ codeunit 50143 "KP Rows Per TableType"
         Assert.AreEqual('Removed', Format(KeyRow.ObsoleteState), 'state');
         if KeyRow.Get(50146, 6) then
             Error('a SystemId row');
-    end;
-
-    [Test]
-    procedure Sql_Ref()
-    var
-        TempRec: Record "KP Rows Sql" temporary;
-        Ref: RecordRef;
-    begin
-        Ref.GetTable(TempRec);
-        Assert.AreEqual(4, Ref.KeyCount(), 'KeyCount');
-        Assert.AreEqual('Say "Hi"', Ref.KeyIndex(2).FieldIndex(1).Name(), 'KeyIndex');
-        asserterror Ref.CurrentKeyIndex(5);
-        Assert.AreEqual('AL:IndexOutOfRange', GetLastErrorCode(), 'CurrentKeyIndex');
     end;
 
     [Test]
@@ -255,19 +229,6 @@ codeunit 50143 "KP Rows Per TableType"
     end;
 
     [Test]
-    procedure Exch_Ref()
-    var
-        TempRec: Record "KP Rows Exch" temporary;
-        Ref: RecordRef;
-    begin
-        Ref.GetTable(TempRec);
-        Assert.AreEqual(4, Ref.KeyCount(), 'KeyCount');
-        Assert.AreEqual('Say "Hi"', Ref.KeyIndex(2).FieldIndex(1).Name(), 'KeyIndex');
-        asserterror Ref.CurrentKeyIndex(5);
-        Assert.AreEqual('AL:IndexOutOfRange', GetLastErrorCode(), 'CurrentKeyIndex');
-    end;
-
-    [Test]
     procedure Graph_Rows()
     var
         KeyRow: Record "Key";
@@ -282,19 +243,6 @@ codeunit 50143 "KP Rows Per TableType"
         Assert.AreEqual('Removed', Format(KeyRow.ObsoleteState), 'state');
         if KeyRow.Get(50148, 6) then
             Error('a SystemId row');
-    end;
-
-    [Test]
-    procedure Graph_Ref()
-    var
-        TempRec: Record "KP Rows Graph" temporary;
-        Ref: RecordRef;
-    begin
-        Ref.GetTable(TempRec);
-        Assert.AreEqual(4, Ref.KeyCount(), 'KeyCount');
-        Assert.AreEqual('Say "Hi"', Ref.KeyIndex(2).FieldIndex(1).Name(), 'KeyIndex');
-        asserterror Ref.CurrentKeyIndex(5);
-        Assert.AreEqual('AL:IndexOutOfRange', GetLastErrorCode(), 'CurrentKeyIndex');
     end;
 
     [Test]

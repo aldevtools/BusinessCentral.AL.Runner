@@ -971,12 +971,12 @@ codeunit 50102 "KP Neighbors"
     end;
 
     [Test]
-    procedure OtherTableType_SqlIndexIsRefused()
+    procedure OtherTableType_SqlIndexOfAnExternalSqlTable()
     var
         KeyRow: Record "Key";
     begin
         KeyRow.Get(Database::"KP Sql", 1);
-        Assert.AreEqual('', KeyRow.SQLIndex, 'not measured');
+        Assert.AreEqual('', KeyRow.SQLIndex, 'ExternalSQL key without SQLIndex');
     end;
 
     [Test]
