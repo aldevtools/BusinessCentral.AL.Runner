@@ -463,7 +463,6 @@ impl Session {
         let mut keys = Vec::new();
         let mut walked = 0;
         let mut end_reached = false;
-        // Rows read again after the test set the key or the order of a plain List (`plain_list_reads.rs`).
         let sorted = std::mem::take(&mut st.borrow_mut().sort_refill);
         let opening = std::mem::take(&mut st.borrow_mut().landing_first) && !sorted;
         // The list opens on a row its OnOpenPage left Rec on (`open_on_rec_moved_by_onopenpage`).
