@@ -4582,9 +4582,6 @@
 80503 PYD_NamespaceAxis_RemoveNode
 80503 XPath_Axes_7
 80505 SelectTokens_InvalidPath_2
-80507 PY_GetValues_Statement_ClientHeaders
-80507 PY_GetValues_Statement_RequestHeaders
-80507 PY_GetValues_Statement_ResponseHeaders
 80606 PYD_MissingCodeunit_FromLocalProcedure
 80606 PYD_PageAction_OtherErrorCodes_1
 80606 PYD_PageAction_OtherErrorCodes_2
