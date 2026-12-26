@@ -5,6 +5,7 @@
 
 pub mod array_builtins;
 mod blob_form;
+mod buffer_assumption;
 mod closing_date_days;
 mod conv_undefined;
 mod date_difference;
@@ -36,6 +37,7 @@ mod stream_read_typed;
 pub mod stream_resource_copy;
 pub mod stream_self_copy;
 mod stream_unicode_switch;
+mod stream_write_len;
 pub mod testcontexts;
 pub mod text;
 pub mod textfns;
@@ -126,3 +128,4 @@ pub mod sessiontypes;
 pub mod sqlcount;
 pub mod sysenum;
 pub mod system_option_eval;
+pub mod xport_view;
