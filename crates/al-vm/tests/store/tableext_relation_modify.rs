@@ -155,3 +155,21 @@ fn renaming_a_row_of_a_table_that_an_earlier_text_of_an_unread_relation_names_is
     );
     assert!(refusal(&s).starts_with("Rename of RM Target A: RM Base.Ref relates to it"));
 }
+
+/// Nothing can follow a rename of a key that no row holds, and a table that only a condition names is no target.
+#[test]
+fn an_earlier_text_of_an_unread_relation_stops_only_a_rename_a_row_could_follow() {
+    for (own, held) in [
+        ("if (Kind = const(X)) \"RM Target A\"", "ONLYB"),
+        ("if (Kind = const(\"RM Target A\")) \"RM Target B\"", "ONLYA"),
+    ] {
+        let body = format!("B.Id := 1; B.Ref := '{held}'; B.Insert(); A.Rename('NEW'); exit('renamed');");
+        let s = src(own, "\"RM Target B\"", &body)
+            .replace("OptionMembers = X,Y,Z;", "OptionMembers = X,Y,\"RM Target A\";")
+            .replace(
+                "var A: Record \"RM Target A\"; T:",
+                "var B: Record \"RM Base\"; A: Record \"RM Target A\"; T:",
+            );
+        assert_eq!(text(run(&s, "F")), "renamed", "{own}");
+    }
+}

@@ -59,6 +59,7 @@ table 79505 "MRA Line"
         field(11; CondPlainPlain; Code[20]) { TableRelation = if (Kind = const(X)) "MRA A"; }
         field(12; ElseCond; Code[20]) { TableRelation = if (Kind = const(X)) "MRA A" else "MRA B"; }
         field(13; PlainElse; Code[20]) { TableRelation = "MRA A"; }
+        field(14; ElseIfPlain; Code[20]) { TableRelation = if (Kind = const(X)) "MRA A" else if (Kind = const(Y)) "MRA B"; }
         field(20; PlainCond; Code[20]) { TableRelation = "MRA A"; }
         field(21; CondWhere; Code[20]) { TableRelation = if (Kind = const(X)) "MRA A"; }
         field(22; CondNamed; Code[20]) { TableRelation = if (Kind = const(X)) "MRA A"; }
@@ -85,6 +86,7 @@ tableextension 79506 "MRA Line One" extends "MRA Line"
         modify(CondPlainPlain) { TableRelation = "MRA B"; }
         modify(ElseCond) { TableRelation = if (Kind = const(Z)) "MRA A"; }
         modify(PlainElse) { TableRelation = if (Kind = const(Y)) "MRA B" else "MRA B"; }
+        modify(ElseIfPlain) { TableRelation = "MRA A"; }
         modify(PlainCond) { TableRelation = if (Kind = const(Y)) "MRA B"; }
         modify(CondWhere) { TableRelation = "MRA B" where(Flag = const(false)); }
         modify(CondNamed) { TableRelation = "MRA B".Code; }
@@ -132,13 +134,21 @@ table 79519 "MRA Rename"
     fields
     {
         field(1; Id; Integer) { }
-        field(2; Kind; Option) { OptionMembers = X,Y,Z; }
-        field(3; Ref; Code[20]) { TableRelation = if (Kind = const(X)) "MRA A"; }
+        field(2; Kind; Option) { OptionMembers = X,Y,"MRA Word"; }
+        field(3; Ref; Code[20]) { TableRelation = if (Kind = const("MRA Word")) "MRA A"; }
+        field(4; Free; Code[20]) { TableRelation = if (Kind = const(X)) "MRA A"; ValidateTableRelation = false; }
+        field(5; Short; Code[5]) { TableRelation = if (Kind = const(X)) "MRA A"; }
     }
     keys { key(PK; Id) { Clustered = true; } }
 }
 
-tableextension 79549 "MRA Rename Ext" extends "MRA Rename" { fields { modify(Ref) { TableRelation = "MRA B"; } } }
+tableextension 79549 "MRA Rename Ext" extends "MRA Rename" { fields { modify(Ref) { TableRelation = "MRA B"; } modify(Free) { TableRelation = "MRA B"; } modify(Short) { TableRelation = "MRA B"; } } }
+
+table 79553 "MRA Word"
+{
+    fields { field(1; Code; Code[20]) { } }
+    keys { key(PK; Code) { Clustered = true; } }
+}
 
 table 79550 "MRA Rename NoOwn"
 {
@@ -363,6 +373,42 @@ codeunit 79520 "MRA Served"
         Line.Validate(CondPlain, 'ONLYB');
         asserterror Line.Validate(CondPlain, 'ONLYA');
         Data.IsNotFoundIn('MRA B');
+    end;
+
+    [Test]
+    procedure ElseIfPlain_X()
+    var
+        Line: Record "MRA Line";
+    begin
+        Data.Seed();
+        Line.Kind := Line.Kind::X;
+        Line.Validate(ElseIfPlain, 'ONLYA');
+        asserterror Line.Validate(ElseIfPlain, 'ONLYB');
+        Data.IsNotFoundIn('MRA A');
+    end;
+
+    [Test]
+    procedure ElseIfPlain_Y()
+    var
+        Line: Record "MRA Line";
+    begin
+        Data.Seed();
+        Line.Kind := Line.Kind::Y;
+        Line.Validate(ElseIfPlain, 'ONLYB');
+        asserterror Line.Validate(ElseIfPlain, 'ONLYA');
+        Data.IsNotFoundIn('MRA B');
+    end;
+
+    [Test]
+    procedure ElseIfPlain_Z()
+    var
+        Line: Record "MRA Line";
+    begin
+        Data.Seed();
+        Line.Kind := Line.Kind::Z;
+        Line.Validate(ElseIfPlain, 'ONLYA');
+        asserterror Line.Validate(ElseIfPlain, 'ONLYB');
+        Data.IsNotFoundIn('MRA A');
     end;
 
     [Test]
@@ -978,7 +1024,143 @@ codeunit 79547 "MRA RenameNoOwn"
     end;
 }
 
-codeunit 79548 "MRA RenameEarlierNoRows"
+codeunit 79548 "MRA RenameEarlierOtherValue"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Data: Codeunit "MRA Data";
+
+    [Test]
+    procedure RenameEarlierOtherValue()
+    var
+        Line: Record "MRA Rename"; Related: Record "MRA A";
+    begin
+        Data.Seed();
+        Line.Id := 1;
+        Line.Ref := 'ONLYB';
+        Line.Insert();
+        Related.Get('BOTH');
+        Related.Rename('NEW');
+        Line.Get(1);
+        Data.AreEqual('ONLYB', Line.Ref);
+    end;
+}
+
+codeunit 79549 "MRA RenameEarlierFails"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Data: Codeunit "MRA Data";
+
+    [Test]
+    procedure RenameEarlierFails()
+    var
+        Line: Record "MRA Rename"; Related: Record "MRA A";
+    begin
+        Data.Seed();
+        Line.Id := 1;
+        Line.Ref := 'BOTH';
+        Line.Insert();
+        Related.Get('BOTH');
+        asserterror Related.Rename('ONLYA');
+        if StrPos(GetLastErrorText(), 'already exists') = 0 then
+            Error(GetLastErrorText());
+    end;
+}
+
+codeunit 79550 "MRA RenameEarlierToBlank"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Data: Codeunit "MRA Data";
+
+    [Test]
+    procedure RenameEarlierToBlank()
+    var
+        Related: Record "MRA A";
+    begin
+        Data.Seed();
+        Related.Get('BOTH');
+        if Related.Rename('') then;
+    end;
+}
+
+codeunit 79551 "MRA RenameEarlierLongKey"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Data: Codeunit "MRA Data";
+
+    [Test]
+    procedure RenameEarlierLongKey()
+    var
+        Related: Record "MRA A";
+    begin
+        Data.Seed();
+        Related.Get('BOTH');
+        Related.Rename('LONGER THAN FIVE');
+        Related.Get('LONGER THAN FIVE');
+    end;
+}
+
+codeunit 79552 "MRA RenameNamedInCondition"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Data: Codeunit "MRA Data";
+
+    [Test]
+    procedure RenameNamedInCondition()
+    var
+        Line: Record "MRA Rename"; Kind: Record "MRA Word";
+    begin
+        Data.Seed();
+        Line.Id := 1;
+        Line.Ref := 'BOTH';
+        Line.Insert();
+        Kind.Code := 'BOTH';
+        Kind.Insert();
+        Kind.Rename('NEW');
+        Line.Get(1);
+        Data.AreEqual('BOTH', Line.Ref);
+    end;
+}
+
+codeunit 79553 "MRA RenameNoValidateRelation"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Data: Codeunit "MRA Data";
+
+    [Test]
+    procedure RenameNoValidateRelation()
+    var
+        Line: Record "MRA Rename"; Related: Record "MRA A";
+    begin
+        Data.Seed();
+        Line.Id := 1;
+        Line.Free := 'BOTH';
+        Line.Insert();
+        Related.Get('BOTH');
+        Related.Rename('NEW');
+        Line.Get(1);
+        Data.AreEqual('BOTH', Line.Free);
+    end;
+}
+
+codeunit 79554 "MRA RenameEarlierNoRows"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -998,7 +1180,7 @@ codeunit 79548 "MRA RenameEarlierNoRows"
     end;
 }
 
-codeunit 79549 "MRA Stream"
+codeunit 79555 "MRA Stream"
 {
     procedure Import(Xml: Text)
     var

@@ -54,12 +54,22 @@ struct UnreadRef {
     why: String,
 }
 
+/// A field (of table object `table`, at `pos`) with a relation the runner cannot read, whose last text does not name the
+/// renamed table while an earlier one relates to it.
+struct EarlierRef {
+    table: usize,
+    pos: usize,
+    why: String,
+}
+
 /// Every relation to a renamed table (`Session::rename_references`). A rule that asks how many relations the table has
 /// counts the unread ones too.
 #[derive(Default)]
 pub(crate) struct References {
     read: Vec<RenameRef>,
     unread: Vec<UnreadRef>,
+    /// No rule that asks how many relations the table has counts these.
+    earlier: Vec<EarlierRef>,
 }
 
 impl References {
@@ -91,6 +101,38 @@ fn relation_shape(f: &ir::Field) -> String {
         .iter()
         .find(|(k, _)| k.eq_ignore_ascii_case("TableRelation"))
         .map_or_else(String::new, |(_, v)| v.clone())
+}
+
+/// Whether `table` (lower case) stands in a `TableRelation` text outside its parentheses, where the related tables and
+/// their fields stand: a name in a condition or in a `where()` does not count, nor a word of a longer quoted name.
+fn relates_to(text: &str, table: &str) -> bool {
+    let text = text.to_lowercase();
+    let (mut depth, mut chars) = (0, text.chars().peekable());
+    while let Some(c) = chars.next() {
+        let name = match c {
+            '(' => {
+                depth += 1;
+                continue;
+            }
+            ')' => {
+                depth -= 1;
+                continue;
+            }
+            '"' | '\'' => chars.by_ref().take_while(|&n| n != c).collect(),
+            c if c.is_alphanumeric() || c == '_' => {
+                let mut word = String::from(c);
+                while let Some(n) = chars.next_if(|n| n.is_alphanumeric() || *n == '_') {
+                    word.push(n);
+                }
+                word
+            }
+            _ => continue,
+        };
+        if depth == 0 && name == table {
+            return true;
+        }
+    }
+    false
 }
 
 impl Session {
@@ -126,6 +168,65 @@ impl Session {
         Ok(())
     }
 
+    /// Refuses the rename of a row of `t` that main's silence would get wrong: a row of a field whose earlier relation text
+    /// alone names `t` holds an old value of a key field that changes. Without such a row nothing can follow. Asked only
+    /// once the row is renamed, so a rename that fails keeps its error.
+    fn refuse_earlier_references(
+        &self,
+        rec: &crate::records::Rec,
+        t: &TableDef,
+        refs: &References,
+        old: &[Value],
+        new: &[Value],
+    ) -> Result<(), Signal> {
+        for r in &refs.earlier {
+            let Some(child) = self.engine.tables[r.table].clone() else {
+                continue;
+            };
+            // The rename of a row that every company shares reaches the rows of every company, as in `propagate_rename`.
+            let companies = if !t.per_company && child.per_company {
+                self.store.companies_with_rows(child.object)
+            } else {
+                vec![rec.borrow().company.as_deref().unwrap_or(&self.cx.company).to_string()]
+            };
+            for &k in &t.keys[0] {
+                if rename_equal(&old[k], &new[k])? {
+                    continue;
+                }
+                let Ok(held) = ops::convert(old[k].clone(), &child.fields[r.pos].ty) else {
+                    continue;
+                };
+                let filters = [FieldFilter {
+                    equal_ends: None,
+                    lang: al_builtins::filter::filter_language(),
+                    field: r.pos,
+                    expr: FilterExpr::Eq(held),
+                    group: 0,
+                }];
+                let scan = Scan {
+                    key: 0,
+                    filters: &filters,
+                    ascending: true,
+                    after: None,
+                };
+                for company in &companies {
+                    let cx = al_data::AccessContext {
+                        company: company.as_str().into(),
+                        user: self.cx.user.clone(),
+                    };
+                    let row = self.store.next(&cx, &child, &scan);
+                    if row.map_err(|e| Signal::unsupported(format!("{e}")))?.is_some() {
+                        return unsupported(format!(
+                            "Rename of {}: {}, and a row holds the old key value",
+                            t.name, r.why
+                        ));
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+
     /// Every relation arm that points at table `t`, and the fields whose relation to it cannot be read.
     pub(crate) fn rename_references(&self, t: &TableDef) -> Result<References, Signal> {
         let name = t.name.to_lowercase();
@@ -149,15 +250,28 @@ impl Session {
                     &f.relation_arms
                 };
                 if arms.is_empty() {
-                    // Every text counts, not the last `modify()` alone: a rename of a table that only an earlier text names
-                    // must not leave the field's rows alone without a word (al-runner issue 11752).
-                    if crate::recmeta::mentions_table(&relation_shape(f), &name) {
-                        refs.unread.push(unread(format!(
+                    let why = || {
+                        format!(
                             "{}.{} relates to it through a TableRelation shape that is not understood yet (TableRelation = {})",
                             o.name,
                             f.name,
                             relation_shape(f)
-                        )));
+                        )
+                    };
+                    let mentions = f.properties.iter().any(|(k, v)| {
+                        k.eq_ignore_ascii_case("TableRelation") && crate::recmeta::mentions_table(v, &name)
+                    });
+                    if mentions {
+                        refs.unread.push(unread(why()));
+                    } else if self.engine.field_facts[oi][pos].validate_relation
+                        && f.relation_texts.iter().any(|text| relates_to(text, &name))
+                    {
+                        // The last `modify()` text does not name the table, an earlier one does (al-runner issue 11752).
+                        refs.earlier.push(EarlierRef {
+                            table: oi,
+                            pos,
+                            why: why(),
+                        });
                     }
                     continue;
                 }
@@ -219,6 +333,7 @@ impl Session {
         statement_from_al: bool,
     ) -> Result<(), Signal> {
         self.refuse_unread_references(t, refs, old, new)?;
+        self.refuse_earlier_references(rec, t, refs, old, new)?;
         for r in refs.read() {
             let Some(child) = self.engine.tables[r.table].clone() else {
                 continue;
