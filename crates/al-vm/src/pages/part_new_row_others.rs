@@ -33,13 +33,15 @@ impl Session {
     /// `O.AGCR(0 x=0)` three times), after the row the update stored once more (`TwoBoth_0Rows_UpdateTrue_*`). A list part stays on
     /// a later row of its view (`NPX Other Part Tests` TwoBoth_3Rows_OtherOn2_*).
     pub(super) fn parts_read_with_host(&mut self, host: &St, parts: &[(usize, St)]) -> Result<(), Signal> {
+        if !parts.is_empty() {
+            assume(Assumption::NewPartRowUpdate);
+        }
         for (control, part) in parts {
             let on_blank_line = {
                 let p = part.borrow();
                 p.open && p.cursor == Cursor::NewLine
             } && self.has_source(part);
             if on_blank_line {
-                assume(Assumption::NewPartRowUpdate);
                 let rec = self.page_rec(part);
                 // Its OnFindRecord is asked first (`H3_FindBoth_0Rows_UpdateFalse` `O.FIND(=>< false 0) O.AGCR(0 ..)`).
                 if self.view_rows(&rec, 1)?.is_empty()
@@ -83,7 +85,6 @@ impl Session {
         let Some(at) = at.filter(|at| (*at > 0 || finds) && rows.len() <= load_size()) else {
             return Ok(false);
         };
-        assume(Assumption::NewPartRowUpdate);
         if reads_current {
             self.read_other_part_rows_around(part, &rows, at)?;
         } else {
@@ -184,7 +185,7 @@ impl Session {
         });
         if kept {
             return unsupported(
-                "a test call on a part of a Card host while another part keeps a typed new line that its CurrPage.Update(false), UpdatePropagation Both, did not store (not pinned)",
+                "a test call on a part of a Card, Worksheet or List host while another part keeps a typed new line that its CurrPage.Update(false), UpdatePropagation Both, did not store (not pinned)",
             );
         }
         Ok(())

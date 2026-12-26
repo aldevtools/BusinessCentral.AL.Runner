@@ -42,8 +42,8 @@ NPX Other Part Tests::Front_3Rows_UpdateTrue_HostChanged	ASSUMED new-part-row-up
 NPX Other Part Tests::Note_3Rows_UpdateTrue_HostChanged	ASSUMED new-part-row-update (corpus PR 2724)
 NPX Other Part Tests::TwoBoth_3Rows_OtherOn2_UpdateTrue_HostSame	ASSUMED new-part-row-update (corpus PR 2724)
 NPX Other Part Tests::TwoBoth_0Rows_UpdateTrue_HostChanged_None	ASSUMED new-part-row-update (corpus PR 2724)
-NPX Other Part Tests::TwoBoth_3Rows_UpdateFalse_HostSame_None	REFUSED a test call on a part of a Card host while another part keeps a typed new line
-NPX Other Part Tests::NoteBoth_3Rows_UpdateFalse_HostSame	REFUSED a test call on a part of a Card host while another part keeps a typed new line
+NPX Other Part Tests::TwoBoth_3Rows_UpdateFalse_HostSame_None	REFUSED a test call on a part of a Card, Worksheet or List host while another part keeps a typed new line
+NPX Other Part Tests::NoteBoth_3Rows_UpdateFalse_HostSame	REFUSED a test call on a part of a Card, Worksheet or List host while another part keeps a typed new line
 NPX NoAGCR Tests::NoAGCR_0Rows_UpdateFalse	ASSUMED new-part-row-update (corpus PR 2724)
 NPX NoAGCR Tests::NoAGCR_1Row_UpdateFalse	ASSUMED new-part-row-update (corpus PR 2724)
 NPX NoAGCR Tests::NoAGCR_3Rows_UpdateFalse	ASSUMED new-part-row-update (corpus PR 2724)
