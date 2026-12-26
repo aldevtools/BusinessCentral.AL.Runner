@@ -110,28 +110,22 @@ impl Session {
         // xmlport 78633): the record is stored before its first linked row, the rows below keep their own values.
         let mixed = linked_children != 0 && linked_children != table_children.len();
         if mixed {
-            let linked_first = table_children
-                .iter()
-                .skip_while(|&&c| schema.node(c).link_node.is_some() && !link_sibling(schema, c))
-                .all(|&c| schema.node(c).link_node.is_none() || link_sibling(schema, c));
-            let quiet = n.triggers.is_empty() && table_children.iter().all(|&c| schema.node(c).triggers.is_empty());
-            if !linked_first || !quiet {
-                return unsupported(
-                    "XmlPort import of a table element with table elements below it of which only some name a LinkTable (not pinned)",
-                );
-            }
+            refuse_unmeasured_mix(schema, n, &table_children)?;
         }
         let save_first = linked_children == table_children.len() || mixed;
         let mut seq = Sequence::new(schema, node);
         let mut linked: Vec<usize> = Vec::new();
+        let mut broken = None;
         for ce in elem.elements() {
             let Some(child) = seq.accept(schema, ce)? else {
                 continue;
             };
+            after_assign::refuse_after_break(schema, broken)?;
             match schema.node(child).kind {
                 ir::XmlNodeKind::Field => {
                     prefixed_import::check_field_content(schema, child, ce)?;
                     let (pos, flow) = self.xp_assign_field_elem(inst, schema, child, ce)?;
+                    broken = (flow == Some(Flow::Break)).then_some(child);
                     field_flow = field_flow.then(FieldFlow::of_element(flow));
                     // A field element of a table element further up assigns that record, not this one (corpus:"LT Y60 TT Tests"
                     // TextWrap_TempTable_Inner_Import `Outer.Name` inside `Inner`: `outer ins H1 name=n2`).
@@ -922,4 +916,18 @@ fn same_fields(a: &[Value], b: &[Value], skip: impl Fn(usize) -> bool) -> bool {
                 Ok(std::cmp::Ordering::Equal)
             )
     })
+}
+
+/// A table element with linked and unlinked table elements below it runs only in the pinned shape: the linked ones first in
+/// the schema and no triggers.
+fn refuse_unmeasured_mix(schema: &Schema, n: &ir::XmlNode, table_children: &[usize]) -> Result<(), Signal> {
+    let linked = |c: usize| schema.node(c).link_node.is_some() && !link_sibling(schema, c);
+    let linked_first = table_children.iter().skip_while(|&&c| linked(c)).all(|&c| !linked(c));
+    let quiet = n.triggers.is_empty() && table_children.iter().all(|&c| schema.node(c).triggers.is_empty());
+    if linked_first && quiet {
+        return Ok(());
+    }
+    unsupported(
+        "XmlPort import of a table element with table elements below it of which only some name a LinkTable (not pinned)",
+    )
 }

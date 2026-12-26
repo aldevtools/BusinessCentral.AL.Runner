@@ -1,7 +1,7 @@
 //! An Xml import of a field node with OnAfterAssignField into a Code field with a TableRelation (al-runner issue 7863): the
 //! trigger runs first, then the field is validated with the value the trigger left; a temporary table element validates
 //! nothing; a blank field attribute runs no trigger (corpus:"XP AAR Tests"). The shapes that file does
-//! not measure keep main's result. No path of this area takes an assumption.
+//! not measure run through the assumption `xmlport-assign-trigger-then-validate`.
 
 use al_builtins::native::Signal;
 use al_testkit::{Built, text};
@@ -327,36 +327,47 @@ fn a_stored_table_element_without_the_check() {
     );
 }
 
-fn refused(p: &Port) -> String {
-    match six(p).remove(0) {
-        Err(Signal::Unsupported(why)) => why.to_string(),
-        other => panic!("port {}: {other:?}", p.id),
-    }
+/// Checks that the last import ran through the assumed order and nothing else.
+fn assumed(what: &str) {
+    assert_eq!(
+        al_builtins::assumptions::take_hits(),
+        [al_builtins::assumptions::Assumption::XmlportAssignTriggerThenValidate],
+        "{what}"
+    );
 }
 
-/// Shapes the probe did not measure keep main's refusal: a field element into the field without the check, a relation with
-/// a where clause; a nested table element is covered by the predicate's position fact.
+fn first(p: &Port) -> String {
+    al_builtins::assumptions::take_hits();
+    let got = six(p).remove(0);
+    assumed(p.field);
+    got.unwrap_or_else(|e| panic!("port {} {}: {e:?}", p.id, p.field))
+}
+
+/// A field element into the field without the check (stored and temporary) and a relation with a where clause run in the
+/// assumed order.
 #[test]
-fn unmeasured_validated_shapes_keep_mains_refusal() {
-    for p in [
-        db(false, "Rel Code NV", ""),
-        temp(false, "Rel Code NV", ""),
-        db(true, "Rel Code Where", ""),
+fn fields_beside_the_pinned_ones_run_in_the_assumed_order() {
+    for (p, want) in [
+        (
+            db(false, "Rel Code NV", ""),
+            "Yes |  |  | after:P1;validate nv:P1;before insert:P1; | 1::P1,",
+        ),
+        (
+            temp(false, "Rel Code NV", ""),
+            "Yes |  |  | after:P1;before insert:P1; | ",
+        ),
+        (
+            db(true, "Rel Code Where", ""),
+            "Yes |  |  | after:P1;validate where:P1;before insert:P1; | 1::,",
+        ),
     ] {
-        let why = refused(&p);
-        assert!(
-            why.contains("which runs first is not pinned"),
-            "{} {}: {why}",
-            p.field,
-            p.props
-        );
+        assert_eq!(first(&p), want, "{}", p.field);
     }
 }
 
-/// DefaultFieldsValidation = false is not measured: the port refuses where the probe would change main's answer (a blank
-/// attribute: main runs the trigger, the measured shapes do not), and keeps main's answer elsewhere.
+/// DefaultFieldsValidation = false: the trigger runs and nothing is validated; a blank attribute runs no trigger.
 #[test]
-fn default_fields_validation_false_keeps_mains_answer_or_refuses_the_blank_attribute() {
+fn default_fields_validation_false_validates_nothing_and_a_blank_attribute_runs_no_trigger() {
     let p = Port {
         id: 50712,
         temp: false,
@@ -365,26 +376,23 @@ fn default_fields_validation_false_keeps_mains_answer_or_refuses_the_blank_attri
         props: "",
         xp: "DefaultFieldsValidation = false;",
     };
+    al_builtins::assumptions::take_hits();
     let got = six(&p);
     assert_eq!(
         got[0].as_ref().unwrap(),
         "Yes |  |  | after:P1;before insert:P1; | 1:P1:,"
     );
-    assert!(
-        matches!(&got[2], Err(Signal::Unsupported(why)) if why.contains("blank field attribute")),
-        "{:?}",
-        got[2]
-    );
+    assert_eq!(got[2].as_ref().unwrap(), "Yes |  |  | before insert:; | 1::,");
+    assumed("DefaultFieldsValidation = false");
 }
 
-/// Two rows in one document are not measured: the second row refuses.
+/// A second row in one document follows the first: a blank attribute runs no trigger in either.
 #[test]
-fn a_second_row_refuses() {
+fn a_second_row_runs_in_the_assumed_order() {
     let mut b = build(&db(true, "Rel Code", ""));
-    match b.run_in("AAR Run", "TwoRows") {
-        Err(Signal::Unsupported(why)) => assert!(why.contains("second row"), "{why}"),
-        other => panic!("{other:?}"),
-    }
+    al_builtins::assumptions::take_hits();
+    assert_eq!(text(b.run_in("AAR Run", "TwoRows")), "before insert:;before insert:;");
+    assumed("two rows");
 }
 
 /// The reporter's repro (al-runner issue 7863), with a Blob field for Temp Blob and the assertion as the routine's result.
@@ -462,14 +470,14 @@ fn the_reporters_repro_returns_the_imported_partner_code() {
     assert!(al_builtins::assumptions::take_hits().is_empty());
 }
 
-/// A subscriber to the field's validate event is not measured: main's refusal stays.
+/// A subscriber to the field's validate event does not run for a temporary table element.
 #[test]
-fn a_validate_subscriber_keeps_mains_refusal() {
+fn a_validate_subscriber_on_a_temporary_table_element_runs_in_the_assumed_order() {
     let sub = r#"
 codeunit 50706 "AAR Sub"
 {
     [EventSubscriber(ObjectType::Table, Database::"AAR Row", 'OnBeforeValidateEvent', 'Rel Code', false, false)]
-    local procedure OnBefore(var Rec: Record "AAR Row") begin end;
+    local procedure OnBefore(var Rec: Record "AAR Row") begin Error('subscriber'); end;
 }
 "#;
     let p = temp(true, "Rel Code", "");
@@ -481,10 +489,10 @@ codeunit 50706 "AAR Sub"
         al_builtins::value::Value::Text("P1".into()),
         al_builtins::value::Value::Integer(0),
     ];
-    match b.call(oi, ri, args) {
-        Err(Signal::Unsupported(why)) => assert!(why.to_string().contains("which runs first is not pinned"), "{why}"),
-        other => panic!("{other:?}"),
-    }
+    al_builtins::assumptions::take_hits();
+    let got = b.call(oi, ri, args).map(|(v, _)| v);
+    assert_eq!(text(got), "Yes |  |  | after:P1;before insert:P1; | ");
+    assumed("subscriber");
 }
 
 fn doc(src: &str, id: u32, xml: &str) -> Result<String, Signal> {
@@ -501,11 +509,11 @@ fn doc(src: &str, id: u32, xml: &str) -> Result<String, Signal> {
     .map(|(v, _)| text(Ok(v)))
 }
 
-/// Each fact of the probe's ports that the shape requires, flipped one at a time on the stored attribute shape: main's
-/// refusal stays (XpAfterAssignTableRelation.al:141-1324 declares Direction = Import, Encoding = UTF8, FormatEvaluate = Xml, a
+/// Each fact of the pinned ports that the shape requires, flipped one at a time on the stored attribute shape: the order is
+/// the same and assumed (XpAfterAssignTableRelation.al:141-1324 declares Direction = Import, Encoding = UTF8, FormatEvaluate = Xml, a
 /// table element with nothing but UseTemporary, one node with OnAfterAssignField and no other property).
 #[test]
-fn unmeasured_port_and_node_facts_keep_mains_refusal() {
+fn port_and_node_facts_beside_the_pinned_ones_run_in_the_assumed_order() {
     let base = port(&db(true, "Rel Code", ""));
     let occurrence = port(&db(true, "Rel Code", "Occurrence = Optional;"));
     let id_attr = "fieldattribute(Id; Row.Id) { }";
@@ -549,19 +557,24 @@ fn unmeasured_port_and_node_facts_keep_mains_refusal() {
         ),
     ] {
         al_builtins::assumptions::take_hits();
-        match doc(&src, 50711, xml) {
-            Err(Signal::Unsupported(why)) => assert!(why.contains("which runs first is not pinned"), "{what}: {why}"),
-            other => panic!("{what}: {other:?}"),
-        }
-        assert!(al_builtins::assumptions::take_hits().is_empty(), "{what}");
+        let got = doc(&src, 50711, xml).unwrap_or_else(|e| panic!("{what}: {e:?}"));
+        let want = match what {
+            "AutoSave = false" => "Yes |  | after:P1;validate:P1;before insert:P1; | ",
+            "two nodes with the trigger" => {
+                "Yes |  | after:P1;validate:P1;after2;validate nv:P1;before insert:P1; | 1:P1:P1,"
+            }
+            _ => "Yes |  | after:P1;validate:P1;before insert:P1; | 1:P1:,",
+        };
+        assert_eq!(got, want, "{what}");
+        assumed(what);
     }
 }
 
 /// Two rows into a field attribute with FieldValidate = No (stored and temporary): main's answer, no validation and then the
 /// trigger, which the measured order (the trigger, then no validation; corpus:"XP AAR Tests"/AAR_FieldAttribute_FieldValidateNo_AfterAssign, corpus:"XP AAR Tests"/AAR_FieldAttribute_FieldValidateNo_NotTemporary_AfterAssign) does not change
-/// for a value that is not blank. A blank second row is not measured and refuses (the first row's blank runs no trigger).
+/// for a value that is not blank. A blank second row runs no trigger, as the pinned first one, through the assumption.
 #[test]
-fn two_rows_with_field_validate_no_keep_mains_answer() {
+fn two_rows_with_field_validate_no_run_the_trigger_unless_blank() {
     for (p, rows) in [
         (db(true, "Rel Code", "FieldValidate = No;"), "1:P1:,2:MISS:,"),
         (temp(true, "Rel Code", "FieldValidate = No;"), ""),
@@ -578,20 +591,26 @@ fn two_rows_with_field_validate_no_keep_mains_answer() {
             "temp {}",
             p.temp
         );
-        match doc(
+        al_builtins::assumptions::take_hits();
+        let got = doc(
             &src,
             p.id,
             r#"<Root><Row Id="1" RelCode="P1" /><Row Id="2" RelCode="" /></Root>"#,
-        ) {
-            Err(Signal::Unsupported(why)) => assert!(why.contains("second row"), "{why}"),
-            other => panic!("temp {}: {other:?}", p.temp),
-        }
+        );
+        let rows = if p.temp { "" } else { "1:P1:,2::," };
+        assert_eq!(
+            got.unwrap(),
+            format!("Yes |  | after:P1;before insert:P1;before insert:; | {rows}"),
+            "temp {}",
+            p.temp
+        );
+        assumed("a blank second row");
     }
 }
 
-/// Skip or Break in OnAfterAssignField before the field is validated is not measured: it refuses.
+/// Skip in OnAfterAssignField does not stop the validation of the field.
 #[test]
-fn skip_in_the_trigger_before_the_validation_refuses() {
+fn skip_in_the_trigger_does_not_stop_the_validation() {
     let p = db(true, "Rel Code", "");
     let mut b = build(&p);
     let (oi, ri) = b.routine_in("AAR Run", "Case");
@@ -601,10 +620,10 @@ fn skip_in_the_trigger_before_the_validation_refuses() {
         al_builtins::value::Value::Text("P1".into()),
         al_builtins::value::Value::Integer(3),
     ];
-    match b.call(oi, ri, args) {
-        Err(Signal::Unsupported(why)) => assert!(why.contains("Skip or Break in OnAfterAssignField"), "{why}"),
-        other => panic!("{other:?}"),
-    }
+    al_builtins::assumptions::take_hits();
+    let got = b.call(oi, ri, args).map(|(v, _)| v);
+    assert_eq!(text(got), "Yes |  |  | after:P1;validate:P1;before insert:P1; | 1:P1:,");
+    assumed("skip");
 }
 
 /// `port` for the Integer field "Rel No": the trigger sets 2 (mode 1) or 99 (mode 2), as corpus:"XP AAR Tests"
@@ -849,12 +868,12 @@ fn a_temporary_table_element_without_triggers_validates_nothing() {
     }
 }
 
-/// Main's answer stays, without either assumption, for the stored layouts without triggers (corpus:"XP AAR Tests"/AAR_FieldAttribute_NotTemporary_Plain,
-/// corpus:"XP AAR Tests"/AAR_FieldElement_NotTemporary_Plain, corpus:"XP AAR Tests"/AAR_IntegerRelation_NotTemporary_Plain measure the same values) and for temporary ones the probe did not measure (an Integer field, an element with
-/// FieldValidate = Yes, ValidateTableRelation = false, another first node than the Integer key field `Id`, the measured node
-/// before it): main validates them.
+/// The stored layouts without triggers validate the field, without the assumption (corpus:"XP AAR Tests"/AAR_FieldAttribute_NotTemporary_Plain,
+/// corpus:"XP AAR Tests"/AAR_FieldElement_NotTemporary_Plain, corpus:"XP AAR Tests"/AAR_IntegerRelation_NotTemporary_Plain measure the same values). The temporary ones beside the pinned four (an Integer field, an element with FieldValidate = Yes,
+/// ValidateTableRelation = false, another first node than the Integer key field `Id`, the measured node before it) validate
+/// nothing, through the assumption.
 #[test]
-fn layouts_without_triggers_outside_the_measured_temporary_ones_keep_mains_answer() {
+fn layouts_without_triggers_validate_a_stored_table_element_only() {
     let p = db(true, "Rel Code", "");
     assert_eq!(
         ok_cases(&plain_port(&p), &p, &PLAIN_THREE),
@@ -880,22 +899,20 @@ fn layouts_without_triggers_outside_the_measured_temporary_ones_keep_mains_answe
         ]
     );
     let p = temp(true, "Rel No", "");
-    assert_eq!(
-        ok_cases(&int_text(plain_port(&p)), &p, &[("99", 0)]),
-        [format!("{} |  | ", missing("Rel No", "99", "AAR Int Rel"))]
-    );
-    let p = temp(false, "Rel Code", "FieldValidate = Yes;");
-    assert_eq!(
-        ok_cases(&plain_port(&p), &p, &[("MISS", 0)]),
-        [format!("{MISSING} |  | ")]
-    );
-    let p = temp(true, "Rel Code NV", "");
-    assert_eq!(
-        ok_cases(&plain_port(&p), &p, &[("MISS", 0)]),
-        ["Yes |  |  | validate nv:MISS;before insert:MISS; | "]
-    );
+    al_builtins::assumptions::take_hits();
+    let got = cases(&int_text(plain_port(&p)), p.id, p.attr, &[("99", 0)]).remove(0);
+    assert_eq!(got.unwrap(), "Yes |  |  | before insert:99; | ");
+    assumed("an Integer field");
+    for p in [
+        temp(false, "Rel Code", "FieldValidate = Yes;"),
+        temp(true, "Rel Code NV", ""),
+    ] {
+        let got = cases(&plain_port(&p), p.id, p.attr, &[("MISS", 0)]).remove(0);
+        assert_eq!(got.unwrap(), "Yes |  |  | before insert:MISS; | ", "{}", p.field);
+        assumed(p.field);
+    }
     // The temporary layout with one fact the four measured ports (corpus:xmlport:"XP AAR NT Attr Plain", corpus:xmlport:"XP AAR Attr Plain", corpus:xmlport:"XP AAR Elem Plain", corpus:xmlport:"XP AAR Attr FVYes Plain") do not
-    // have, flipped one at a time: main validates, without the assumption.
+    // have, flipped one at a time: nothing is validated either, through the assumption.
     let base = plain_port(&temp(true, "Rel Code", ""));
     let doc_miss = r#"<Root><Row Id="1" RelCode="MISS" /></Root>"#;
     for (shape, src, xml) in [
@@ -994,38 +1011,60 @@ fn layouts_without_triggers_outside_the_measured_temporary_ones_keep_mains_answe
         al_builtins::assumptions::take_hits();
         let got = doc(&src, 50710, &xml).unwrap_or_else(|e| panic!("{shape}: {e:?}"));
         assert!(
-            got.starts_with("No | The field Rel Code of table AAR Row contains a value (MISS) that cannot be found"),
+            got.starts_with("Yes |  | ") && got.contains("before insert:MISS;") && !got.contains("validate"),
             "{shape}: {got}"
         );
-        let hits = al_builtins::assumptions::take_hits();
-        assert!(hits.is_empty(), "{shape}: {hits:?}");
+        assumed(shape);
     }
 }
 
-/// Unmeasured fields and nodes with the trigger keep main's refusal: an Integer or Code[10] field on a field element, a
-/// Code[10] field on a temporary table element, a Code[30] field, a relation that names the related field.
+/// Fields and nodes beside the pinned ones, with the trigger: an Integer or Code[10] field on a field element, a Code[10]
+/// field on a temporary table element, a Code[30] field, a relation that names the related field.
 #[test]
-fn unmeasured_fields_with_the_trigger_keep_mains_refusal() {
-    for (src, p) in [
-        (int_port(&temp(false, "Rel No", "")), temp(false, "Rel No", "")),
-        (int_port(&db(false, "Rel No", "")), db(false, "Rel No", "")),
-        (port(&db(false, "Rel Code10", "")), db(false, "Rel Code10", "")),
-        (port(&temp(true, "Rel Code10", "")), temp(true, "Rel Code10", "")),
-        (port(&db(true, "Rel Code30", "")), db(true, "Rel Code30", "")),
-        (port(&db(true, "Rel Code Named", "")), db(true, "Rel Code Named", "")),
+fn other_fields_with_the_trigger_run_in_the_assumed_order() {
+    for (src, p, want) in [
+        (
+            int_port(&temp(false, "Rel No", "")),
+            temp(false, "Rel No", ""),
+            "after:1;before insert:1; | ",
+        ),
+        (
+            int_port(&db(false, "Rel No", "")),
+            db(false, "Rel No", ""),
+            "after:1;validate no:1;before insert:1; | 1::1:,",
+        ),
+        (
+            port(&db(false, "Rel Code10", "")),
+            db(false, "Rel Code10", ""),
+            "after:P1;validate c10:P1;before insert:P1; | 1::0:P1,",
+        ),
+        (
+            port(&temp(true, "Rel Code10", "")),
+            temp(true, "Rel Code10", ""),
+            "after:P1;before insert:P1; | ",
+        ),
+        (
+            port(&db(true, "Rel Code30", "")),
+            db(true, "Rel Code30", ""),
+            "after:P1;validate c30:P1;before insert:P1; | 1::0:,",
+        ),
+        (
+            port(&db(true, "Rel Code Named", "")),
+            db(true, "Rel Code Named", ""),
+            "after:P1;validate named:P1;before insert:P1; | 1::0:,",
+        ),
     ] {
         let value = if p.field == "Rel No" { "1" } else { "P1" };
-        match cases(&src, p.id, p.attr, &[(value, 0)]).remove(0) {
-            Err(Signal::Unsupported(why)) => {
-                assert!(
-                    why.contains("which runs first is not pinned"),
-                    "{} attr {}: {why}",
-                    p.field,
-                    p.attr
-                )
-            }
-            other => panic!("{} attr {} temp {}: {other:?}", p.field, p.attr, p.temp),
-        }
+        al_builtins::assumptions::take_hits();
+        let got = cases(&src, p.id, p.attr, &[(value, 0)]).remove(0);
+        assert_eq!(
+            got.unwrap(),
+            format!("Yes |  |  | {want}"),
+            "{} attr {}",
+            p.field,
+            p.attr
+        );
+        assumed(p.field);
     }
 }
 
@@ -1041,18 +1080,18 @@ fn an_unmeasured_integer_attribute_keeps_mains_answer() {
     assert!(got[0].starts_with("No | ") && got[0].ends_with(" |  | "), "{got:?}");
 }
 
-/// Two rows into a temporary table element without triggers are not measured: the second row refuses.
+/// Two rows into a temporary table element without triggers: neither is validated.
 #[test]
-fn a_second_row_without_triggers_on_a_temporary_table_element_refuses() {
+fn a_second_row_without_triggers_on_a_temporary_table_element_is_not_validated() {
     let p = temp(true, "Rel Code", "");
-    match doc(
+    al_builtins::assumptions::take_hits();
+    let got = doc(
         &plain_port(&p),
         p.id,
-        r#"<Root><Row Id="1" RelCode="P1" /><Row Id="2" RelCode="P1" /></Root>"#,
-    ) {
-        Err(Signal::Unsupported(why)) => assert!(why.contains("second row of temporary table element"), "{why}"),
-        other => panic!("{other:?}"),
-    }
+        r#"<Root><Row Id="1" RelCode="P1" /><Row Id="2" RelCode="MISS" /></Root>"#,
+    );
+    assert_eq!(got.unwrap(), "Yes |  | before insert:P1;before insert:MISS; | ");
+    assumed("two rows, temporary");
 }
 
 /// Two rows into a field element with FieldValidate = No: the measured order gives main's answer for any value, also blank.

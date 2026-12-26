@@ -918,6 +918,8 @@ impl Session {
             )));
         }
         let mut field_flow = FieldFlow::None;
+        let in_row = schema.node(node).kind == ir::XmlNodeKind::Table;
+        let mut broken = None;
         for (name, value) in &elem.attrs {
             if declares_ns(name, value) {
                 continue;
@@ -927,6 +929,7 @@ impl Session {
                     "XmlPort import of an attribute {name} the schema does not have (error not pinned)"
                 ));
             };
+            after_assign::refuse_after_break(schema, broken)?;
             match schema.node(a).kind {
                 // A text attribute is trimmed without PreserveWhiteSpace (`" "` is empty, `"  p  "` is `p`: xmlport/
                 // corpus:"LT Y91 Empty Forms Tests"/Y91_Empty_Default_2 `att_space`, `att_padded`) and kept with it (corpus:"LT Y91 Empty Forms Tests"/Y91_Empty_Preserve_2).
@@ -936,6 +939,7 @@ impl Session {
                 ir::XmlNodeKind::TextAttr => self.xp_assign_variable(inst, schema, a, value.clone())?,
                 _ => {
                     let (pos, flow) = self.xp_assign_field(inst, schema, a, value)?;
+                    broken = (in_row && flow == Some(Flow::Break)).then_some(a);
                     field_flow = field_flow.then(self.xp_attr_flow(inst, schema, node, a, pos, flow)?);
                     if let Some(list) = assigned.as_deref_mut() {
                         list.push(pos);
@@ -1225,7 +1229,8 @@ impl Session {
                     None => None,
                 }
             };
-            match self.xp_value_xml(text, &ty, members.map(|(_, m)| m)) {
+            let blank_time = after_assign::blank_time_element(n.kind, text, &ty);
+            match blank_time.map_or_else(|| self.xp_value_xml(text, &ty, members.map(|(_, m)| m)), Ok) {
                 Err(Signal::Error(_)) if ty == RtType::Date && prefixed_import::long_date_error(schema.xp()) => {
                     return Err(self.xp_date_format_error(text));
                 }
@@ -1329,6 +1334,9 @@ impl Session {
         if self.xp_plain_temporary_shape(schema, node, &rec, pos)? {
             return Ok((pos, None));
         }
+        if let Some(steps) = self.xp_import_steps(inst, schema, node, &rec, pos, blank)? {
+            return self.xp_run_import_steps(inst, schema, node, &rec, pos, steps);
+        }
         self.xp_validate_field(schema, node, &rec, pos, value, blank)?;
         let flow = self.xp_site(inst, schema, node, "onafterassignfield")?;
         Ok((pos, flow))
@@ -1340,8 +1348,8 @@ impl Session {
     /// already holding the new value and a TableRelation is checked, per field in document order before the insert; not
     /// validated, the value is stored as it is. Where validation can be seen (an OnValidate, a table extension's validate
     /// trigger, a checked TableRelation, a subscriber to the validate events), these are refused as not pinned: another
-    /// format, a blank field attribute into a field without a TableRelation, and a validated element with an
-    /// OnAfterAssignField trigger outside the shapes `after_assign.rs` runs (which runs first is not pinned there). A field
+    /// format, and, outside the shapes `after_assign.rs` runs first, a blank field attribute into a field without a
+    /// TableRelation and a validated element with an OnAfterAssignField trigger. A field
     /// attribute follows the same rule as an element, except that a blank one is not validated.
     pub(super) fn xp_validate_field(
         &mut self,
@@ -1412,7 +1420,7 @@ impl Session {
                 n.name
             ));
         }
-        if !n.field_validate.unwrap_or(!xp.no_default_fields_validation) {
+        if !after_assign::node_validated(schema, node) {
             return Ok(());
         }
         // A blank field attribute is not validated, even with FieldValidate = Yes, where a blank field element is
