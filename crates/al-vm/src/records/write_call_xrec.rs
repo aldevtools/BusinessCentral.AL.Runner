@@ -62,7 +62,7 @@ use crate::{Frame, Session};
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::filter::{FieldFilter, FilterExpr};
 use al_builtins::record_op::RecordOp;
-use al_builtins::value::{HeldVersion, LoadState, RecordState, Value, VersionHow, VersionVia};
+use al_builtins::value::{BufferAssumption, HeldVersion, LoadState, RecordState, Value, VersionHow, VersionVia};
 use al_data::Store;
 use al_ir::ObjKind;
 use std::cell::{Cell, RefCell};
@@ -138,7 +138,8 @@ impl XrecBuffer {
         }
         let same_load = !self.load.partial || x.load.buffer == self.load.buffer;
         if !(same_load && fields_identical(&x.fields, &self.fields)) {
-            x.buffer_assumption.get_or_insert(Assumption::XRecInsertDeleteCall);
+            x.buffer_assumption
+                .get_or_insert(Assumption::XRecInsertDeleteCall.into());
         }
         x.fields = self.fields.clone().into();
         x.load = self.load.clone();
@@ -252,7 +253,7 @@ enum RowSubscribers {
 /// ([`WriteCall::end_measured_shape`]).
 struct MainXrec {
     fields: Vec<Value>,
-    assumption: Option<Assumption>,
+    assumption: Option<BufferAssumption>,
 }
 
 /// What code did to Rec's view since the call ([`WriteCall::row_view`]); in a row of a `DeleteAll` it decides who still
@@ -810,10 +811,10 @@ impl WriteCall {
         let mut xs = x.borrow_mut();
         let main = MainXrec {
             fields: xs.fields.to_vec(),
-            assumption: xs.buffer_assumption,
+            assumption: xs.buffer_assumption.clone(),
         };
         xs.fields = self.fields.clone().into();
-        xs.buffer_assumption = Some(Assumption::XrecCopyAtCall);
+        xs.buffer_assumption = Some(Assumption::XrecCopyAtCall.into());
         Some(main)
     }
 
@@ -831,7 +832,7 @@ impl WriteCall {
             let Ok(mut xs) = x.try_borrow_mut() else {
                 continue;
             };
-            xs.buffer_assumption = Some(Assumption::XrecCopyAtCall);
+            xs.buffer_assumption = Some(Assumption::XrecCopyAtCall.into());
             if h.row_copy && !xs.filters.is_empty() && xs.view_assumptions.is_empty() {
                 xs.view_assumptions.insert(Assumption::XrecCopyAtCall);
             }
@@ -1004,7 +1005,7 @@ impl WriteCall {
     ///   xRec (corpus PR 1938 XRecCallShapesTests.al `Chain_*` from :2619: `xrec-copy-at-call`, which its buffer marks).
     fn give_copy(&self, x: &Rec, rec: &Rec, place: CopyPlace, reader: Reader, pinned: bool) {
         let mark = (!pinned).then_some(Assumption::XrecCopyAtCall);
-        x.borrow_mut().buffer_assumption = mark;
+        x.borrow_mut().buffer_assumption = mark.map(Into::into);
         let Some(filters) = self.callers_filters(place, reader) else {
             self.register_as(x, Some(rec), XrecReaders::Every, (false, pinned), None);
             return;
@@ -1114,7 +1115,7 @@ impl WriteCall {
         let mut xs = x.borrow_mut();
         xs.fields = self.fields.clone().into();
         if place == CopyPlace::Subscriber {
-            xs.buffer_assumption = Some(Assumption::XRecInsertDeleteCall);
+            xs.buffer_assumption = Some(Assumption::XRecInsertDeleteCall.into());
             drop(xs);
             self.give_buffer(x);
             return;
@@ -1122,7 +1123,7 @@ impl WriteCall {
         drop(xs);
         self.give_copy(x, rec, place, Reader::Procedure, false);
         if place == CopyPlace::ExtProcedure {
-            x.borrow_mut().buffer_assumption = Some(Assumption::XRecInsertDeleteCall);
+            x.borrow_mut().buffer_assumption = Some(Assumption::XRecInsertDeleteCall.into());
         }
     }
 
@@ -1201,10 +1202,10 @@ fn caller_group_2_measured(r: &RecordState) -> bool {
             .all(|f| (f.group == 0 || f.group == 2) && one_value(&f.expr))
 }
 
-/// A read of `rec`'s buffer (a field read, `Format`, a record method that reads more than the table's metadata, a copy from it):
+/// A read of `rec`'s buffer (a read of field `pos`, or of the whole buffer when it is `None`: `Format`, a record method that reads more than the table's metadata, a copy from it):
 /// marks the assumption it was handed on (`RecordState::buffer_assumption`, set by `WriteCall::hand_out_copy` and `insert_delete_xrec.rs` `Session::run_insert_delete_ext_trigger`).
-pub(crate) fn note_buffer_read(rec: &Rec) {
-    if let Some(a) = rec.borrow().buffer_assumption {
+pub(crate) fn note_buffer_read(rec: &Rec, pos: Option<usize>) {
+    if let Some(a) = rec.borrow().buffer_assumption.as_ref().and_then(|m| m.read(pos)) {
         al_builtins::assumptions::assume(a);
         super::page_insert_xrec::note_lent_read(a);
     }
@@ -1321,10 +1322,10 @@ impl Session {
     }
 
     /// The xRec of a `Rename` of `rec` from `old`, the row before it ([`Self::write_call_xrec`]); it keeps Rec's
-    /// RelationFieldNo mark, as a copy of Rec for a `Modify` does ([`Self::modify_xrec`], marks.rs `xrec_copy`).
+    /// value mark, as a copy of Rec for a `Modify` does ([`Self::modify_xrec`], assumed_value.rs `xrec_copy`).
     pub(crate) fn rename_xrec(&mut self, of_al: bool, rec: &Rec, old: Vec<Value>) -> (Rec, Option<WriteCallGuard>) {
         let (xrec, call) = self.write_call_xrec(CallKind::Rename, of_al, rec, old);
-        crate::platform::relation_field_no_readers::xrec_copy(rec, &xrec);
+        crate::platform::assumed_value::xrec_copy(rec, &xrec);
         (xrec, call)
     }
 
@@ -1334,14 +1335,18 @@ impl Session {
         let page_image = self.pages.page_xrec.take();
         let of_al = page_image.is_none() && statement;
         let from_page = page_image.is_some();
-        let image = page_image.unwrap_or_else(|| rec.borrow().fields.to_vec());
+        let read_on_rec = page_image.as_ref().is_some_and(|i| i.read_on_rec);
+        let image = page_image.map_or_else(|| rec.borrow().fields.to_vec(), |i| i.fields);
         let (xrec, call) = self.write_call_xrec(CallKind::Modify, of_al, rec, image);
-        // The RelationFieldNo mark goes with the value (marks.rs): a copy of Rec keeps Rec's, as the xRec of a Rename does
+        if read_on_rec {
+            self.pages.saved_row_xrec = Rc::downgrade(&xrec);
+        }
+        // The value mark goes with the value (assumed_value.rs): a copy of Rec keeps Rec's, as the xRec of a Rename does
         // (`rename_xrec`); the image a page left takes the mark of its row.
         if from_page {
-            self.relation_field_no_put_back(std::slice::from_ref(&xrec));
+            self.assumed_value_put_back(std::slice::from_ref(&xrec));
         } else {
-            crate::platform::relation_field_no_readers::xrec_copy(rec, &xrec);
+            crate::platform::assumed_value::xrec_copy(rec, &xrec);
         }
         (xrec, call)
     }
@@ -1942,7 +1947,7 @@ impl Session {
         let handle = Rc::as_ptr(rec) as usize;
         let calls = self.write_calls.borrow();
         let xrec_of: Vec<usize> = calls.iter().filter(|c| c.handed_out(rec)).map(|c| c.handle).collect();
-        let trigger_xrec = self.live_xrecs.iter().any(|w| w.as_ptr() == Rc::as_ptr(rec));
+        let trigger_xrec = self.is_live_xrec(rec);
         let xrec_table = table_of(rec);
         let filter_act = matches!(method, Some(RecordOp::SetRange | RecordOp::SetFilter));
         for call in calls.iter() {

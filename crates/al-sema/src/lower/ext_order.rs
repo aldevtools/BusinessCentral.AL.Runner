@@ -140,10 +140,15 @@ pub(crate) fn report_extension_order(ws: &Workspace, base: usize, exts: &[usize]
         (holder != Some(a), id, ws.objects[e].id, e)
     };
     if let Some(p) = holder {
-        // The holder's extensions apply first; ids against that path are not measured.
-        let top_holder = by_id.iter().filter(|&&e| app(e) == p).map(|&e| ws.objects[e].id).max();
-        let low_other = by_id.iter().filter(|&&e| app(e) != p).map(|&e| ws.objects[e].id).min();
-        if top_holder > low_other {
+        // The holder's extensions apply first. An extension of another app with a lower object id than one of the holder's is
+        // measured only where the order of the two cannot be seen (corpus pull request 2717: 99000858 and 99000965 of Base
+        // Application against 68753 to 68755).
+        let inverted = |h: usize, o: usize| app(h) == p && app(o) != p && ws.objects[h].id > ws.objects[o].id;
+        if by_id.iter().any(|&h| {
+            by_id
+                .iter()
+                .any(|&o| inverted(h, o) && crate::reports::extensions_meet(ws, h, o))
+        }) {
             return Err(refused());
         }
     }
@@ -166,8 +171,8 @@ pub(crate) fn report_extension_order(ws: &Workspace, base: usize, exts: &[usize]
 /// corpus:"RPT Dependency Tests"/Report_SaveAs_DependencyExtension_UsesOwnedDataItem, corpus:"RPT Dependency Tests"/AssertDependencyDataset (consumer 61124 in
 /// corpus:reportextension:"RPT Dependency Uses Added Rows", owner 61144 in corpus:reportextension:"RPT Dependency Adds Rows").
 fn modifies_dependency_item(ws: &Workspace, base: usize, consumer: usize, owner: usize) -> bool {
-    // `dependency_dataset_items` gives the owner's items only when the consumer modifies one as pinned.
-    crate::reports::dependency_dataset_items(ws, consumer, base)
+    // Only the pinned addlast items: a pair around an item beside a base item goes on to `extensions_meet`.
+    crate::reports::addlast_dependency_items(ws, consumer, base)
         .iter()
         .any(|(source, _, _)| *source == owner)
 }

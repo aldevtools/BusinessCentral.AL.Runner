@@ -6,7 +6,6 @@ use super::pinned_shape::TestCall;
 use super::*;
 use crate::platform::relation_field_no_readers::ControlRead;
 use crate::records::ValidateSite;
-use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::{PageMethod, PageOp};
 
 impl Session {
@@ -207,7 +206,7 @@ impl Session {
     /// The activation of control `idx` by a SetValue (`activate`), with what its insert of the new row may raise: the insert of
     /// a row OnNewRecord inserted (`insert_of_trigger_inserted_row`), an error of OnInsertRecord (`insert_trigger_error`), and
     /// the insert on the row OnOpenPage inserted (`set_value_insert_hits_onopenpage_row`, raised once the value is written).
-    fn activate_for_set_value(&mut self, st: &St, idx: usize) -> Result<(), Signal> {
+    pub(super) fn activate_for_set_value(&mut self, st: &St, idx: usize) -> Result<(), Signal> {
         let writes = self.write_mark();
         let inserted_by_trigger = st.borrow().new_row_inserted_by_trigger;
         let (activated, origin) = self.traced(st, |s| s.activate(st, idx, true));
@@ -1005,6 +1004,8 @@ impl Session {
         let rec = if rec_bound { Some(self.page_rec(st)) } else { None };
         let before = rec.as_ref().map(|r| r.borrow().fields.clone());
         let was_dirty = st.borrow().dirty;
+        let over_edit = was_dirty && !st.borrow().draft;
+        st.borrow_mut().typed_over_edit = over_edit;
         // A list opened for view that shows no row before a variable control's OnValidate (`update_on_empty_list_view`).
         let empty_view = !rec_bound && st.borrow().mode == PageMode::View && self.empty_list_view(st)?;
         // CurrPage.SaveRecord() inside the control's OnValidate must see the edit (corpus
@@ -1024,6 +1025,8 @@ impl Session {
         };
         st.borrow_mut().save_record_called = false;
         let was_validating = std::mem::replace(&mut st.borrow_mut().validating_control, rec_bound);
+        let typed_from = self.has_source(st).then(|| self.page_rec(st).borrow().fields.to_vec());
+        let outer_typed_from = std::mem::replace(&mut st.borrow_mut().rec_before_control, typed_from);
         let result = (|| -> Result<(), Signal> {
             match ctl.binding.clone() {
                 ir::Binding::Field(pos) => {
@@ -1083,6 +1086,7 @@ impl Session {
             Ok(())
         })();
         st.borrow_mut().validating_control = was_validating;
+        st.borrow_mut().rec_before_control = outer_typed_from;
         let result = self.validate_step_close(st, result);
         // CurrPage.SaveRecord in the validation left xRec as it was; the row it stored is xRec from here on (the next SetValue's
         // OnValidate sees it: pages/parts/QjPartPropagation.al:735 QJ_SubformSaveRecord_StoredRow and :766 _NewRow
@@ -1354,6 +1358,7 @@ impl Session {
         // tests). The other field reads (properties, `As*`) read nothing more either (not pinned; kept for baseline cases 78862
         // Paging_GoToKey_Nav and 68164 TestPage_Control_Texts_GuidDurationAndBlankNumbers), and an action after them is refused
         // (`actions.rs`). Any other control call is refused.
+        self.sync_row_at_set_value(st, m, &c.target)?;
         if m != PageMethod::Invoke && st.borrow().after_goto.active() {
             // AsBoolean and AsInteger of a field, Visible, Editable and Caption of a field and Enabled of an action read
             // nothing either, and the action after them reads the row twice as after a Value read (pages/lt-wd/
@@ -1451,6 +1456,7 @@ impl Session {
                         self.populate_current(st)?;
                     }
                 }
+                self.sync_marked_row(st)?;
                 // OK and Yes confirm, Cancel and No cancel; a refused save keeps the page open
                 // (corpus:"TPC Closing Action Tests").
                 if name == "Cancel" {
@@ -1583,7 +1589,7 @@ impl Session {
             PageMethod::Value if !args.is_empty() && self.in_cue_group(st, idx) => Ok(Value::Null),
             PageMethod::Value if !args.is_empty() => self.assign_control_value(st, idx, args),
             PageMethod::Value => {
-                if self.value_reads_blank(st, idx) || self.reads_blank_without_row(st, idx) {
+                if self.value_reads_blank(st, idx)? || self.reads_blank_without_row(st, idx) {
                     return Ok(Value::Text(String::new().into()));
                 }
                 let v = self.control_value_read(st, idx, ControlRead::Value)?;
@@ -1612,7 +1618,7 @@ impl Session {
                         return Ok(shown);
                     }
                 }
-                let text = self.field_value_text(st, idx, &v)?;
+                let text = self.control_text_for(st, idx, &v, super::auto_format_writer_cell::ControlRead::Value)?;
                 Ok(Value::Text(text.into()))
             }
             PageMethod::AsInteger => self.control_as(st, idx, &RtType::Integer),
@@ -1770,19 +1776,9 @@ impl Session {
             // on it raises nothing and leaves the value as it was (corpus:"LT P146 Page Expr SetValue"/QZ_NoSourceTable_SetValue_OnExpressionControls
             // QZ_NoSourceTable_SetValue_OnExpressionControls: GetTotal(), ValA + ValB, UpperCase(PlainText)).
             PageMethod::SetValue if self.read_only_expression_control(st, idx) => Ok(Value::Null),
-            // The key field of a loaded row keeps its value (`stored_key_write.rs`).
-            PageMethod::SetValue if self.stored_key_write_ignored(st, idx)? => {
-                assume(Assumption::TestpageStoredKeySetvalue);
-                Ok(Value::Null)
-            }
-            PageMethod::SetValue => {
-                let before = self.has_source(st).then(|| self.page_rec(st).borrow().fields.clone());
-                let r = self.set_value_reading_held_row(st, idx, args)?;
-                self.trapped_card_blank_part_validated(st, idx, before.as_deref())?;
-                self.resync_parts_after_set_value(st, idx, before.as_deref())?;
-                self.refresh_host_after_part_edit(st)?;
-                Ok(r)
-            }
+            // The key field of a stored row keeps its value (`stored_key_write.rs`).
+            PageMethod::SetValue if self.ignore_stored_key_write(st, idx, args.first())? => Ok(Value::Null),
+            PageMethod::SetValue => self.set_value_on_control(st, idx, args),
             PageMethod::Activate => {
                 let (activated, origin) = self.traced(st, |s| s.activate(st, idx, false));
                 if let (Err(Signal::Error(_)), Some("oninsertrecord")) = (&activated, origin.as_deref()) {
@@ -2031,7 +2027,7 @@ impl Session {
     }
 
     /// Whether the OnOpenPage of page `st` reads as that of the page of cells `R04` and `R05` (local probe, assumption
-    /// `by-value-hand-on-view`; corpus PR 1790, merged, not pinned yet, record/filters/ByValueTriggerHandlerScopePage.al:204-215),
+    /// `by-value-hand-on-view`; corpus PR 1790, pinned, record/filters/ByValueTriggerHandlerScopePage.al:204-215),
     /// which is also the OnOpenPage of Base Application's page 7501 "Item Attribute Values": the filter on the Integer field
     /// `Attribute ID` of the source table, the first field of its primary key (as in the cells' table `BTS Value`, :75, and in
     /// table 7502), copied into filter group 2, calling no procedure. Any other body or table keeps main's answer (review of
@@ -2296,12 +2292,24 @@ impl Session {
         Ok(())
     }
 
+    /// SetValue on a control, with what the marked view, the parts and the host read after it.
+    fn set_value_on_control(&mut self, st: &St, idx: usize, args: &mut [Value]) -> Result<Value, Signal> {
+        let before = self.has_source(st).then(|| self.page_rec(st).borrow().fields.clone());
+        let r = self.set_value_reading_held_row(st, idx, args)?;
+        self.set_value_on_no_marked_row(st)?;
+        self.trapped_card_blank_part_validated(st, idx, before.as_deref())?;
+        self.resync_parts_after_set_value(st, idx, before.as_deref())?;
+        self.refresh_host_after_part_edit(st)?;
+        Ok(r)
+    }
+
     /// What the client reads before Cancel closes the page: the row of a card, the row a static lookup finds again, and the
     /// current record of a page over no table in lookup mode (`no_source_lookup_cancel_reads`).
     fn cancel_reads(&mut self, st: &St) -> Result<(), Signal> {
         self.cancel_reads_card_row(st)?;
         self.cancel_refinds_static_lookup_row(st)?;
         self.static_lookup_list_cancel_reads(st)?;
+        self.marked_view_cancel_reads(st)?;
         self.no_source_lookup_cancel_reads(st)
     }
 

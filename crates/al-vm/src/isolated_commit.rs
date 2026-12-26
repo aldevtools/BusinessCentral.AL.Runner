@@ -2,7 +2,7 @@
 //!
 //! An isolated event runs each subscriber in its own transaction, and a subscriber's error is swallowed with its writes
 //! (`Session::raise_to_subscribers`, corpus:"Test Isolated Event Sub Error"). Business Central's rule: the error undoes
-//! exactly the writes since the last Commit, and every Commit is durable (corpus PR 2400, `TransactionEndShapes.al`,
+//! exactly the writes since the last Commit (the rows and, with them, the tasks of `tasks.rs`), and every Commit is durable (corpus PR 2400, `TransactionEndShapes.al`,
 //! `CommitThenError_RowsAfterTheEvent`; corpus PR 2405 (merged, not yet pinned, corpus-pr2405:"TxB Event Tests"),
 //! `IsolatedCommitBoundaries.al`, the H cells, the same on BC 27.5, 28.5 and 29.0; assumption
 //! `isolated-subscriber-commit-kept` until they are pinned). The cells vary where the Commit runs (in a helper, levels
@@ -24,11 +24,12 @@
 
 use crate::Session;
 use crate::records::demo_written::DemoWritten;
+use crate::tasks::TaskIds;
 use al_builtins::assumptions::{Assumption, assume};
 use al_data::memory::MemStore;
 
-/// The store and the demo writes an isolated subscriber's error puts back.
-pub(crate) type Saved = (MemStore, DemoWritten);
+/// The store, the demo writes and the tasks an isolated subscriber's error puts back.
+pub(crate) type Saved = (MemStore, DemoWritten, TaskIds);
 
 /// One isolated subscriber invocation that runs (`EventState::isolated_subscribers`).
 pub(crate) struct IsolatedFrame {
@@ -47,6 +48,11 @@ pub(crate) struct IsolatedFrame {
 }
 
 impl Session {
+    /// What an isolated subscriber's error puts back, taken now.
+    pub(crate) fn isolated_subscriber_save(&self) -> Saved {
+        (self.store.clone(), self.demo_written.clone(), self.tasks.save())
+    }
+
     /// An isolated subscriber is about to be called, with the save `raise_to_subscribers` took when it isolated it
     /// (`None`: the event is not isolated for it, and nothing is pushed).
     pub(crate) fn isolated_subscriber_enter(&mut self, start: Option<Saved>) {
@@ -121,7 +127,7 @@ impl Session {
     /// takes the save at it. A rollback changes no save.
     pub(crate) fn isolated_subscriber_tx_end(&mut self, commit: bool) {
         if commit && !self.events.isolated_subscribers.is_empty() {
-            let saved = (self.store.clone(), self.demo_written.clone());
+            let saved = self.isolated_subscriber_save();
             for frame in &mut self.events.isolated_subscribers {
                 frame.committed = Some(Box::new(saved.clone()));
             }

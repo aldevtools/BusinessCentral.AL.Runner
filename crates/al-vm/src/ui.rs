@@ -135,8 +135,18 @@ pub struct UiHandler {
     routine: usize,
     instance: Rc<RefCell<Instance>>,
     fired: bool,
+    /// How many times the handler ran (`Session::ui_handler_runs`).
+    runs: u64,
     /// A `[ModalPageHandler]` whose first parameter is a `Page` and whose second is `var Response: Action`.
     typed: bool,
+}
+
+impl UiHandler {
+    /// Marks the handler as used and counts the run.
+    fn run(&mut self) {
+        self.fired = true;
+        self.runs += 1;
+    }
 }
 
 /// The handlers bound while a test method runs.
@@ -174,9 +184,30 @@ impl Session {
         })
     }
 
+    /// How many times a handler of the running test method ran so far (a dialog, a message, a page: each runs one).
+    pub(crate) fn ui_handler_runs(&self) -> u64 {
+        self.ui_state
+            .scope
+            .as_ref()
+            .map_or(0, |s| s.handlers.iter().map(|h| h.runs).sum())
+    }
+
+    /// The (object, routine) of the first handler of `kind` the test bound for `page`, without marking it as used: the one
+    /// `bind_page_handler` hands the page to. `None` for no handler, or one whose parameter is a `Page` variable.
+    pub(crate) fn bound_test_page_handler(&self, kind: UiKind, page: u32) -> Option<(usize, usize)> {
+        let scope = self.ui_state.scope.as_ref()?;
+        let h = scope.handlers.iter().find(|h| h.kind == kind && h.page == Some(page))?;
+        (!h.typed).then_some((h.object, h.routine))
+    }
+
     /// Whether the running test method has no handler function.
     pub(crate) fn no_handler_bound(&self) -> bool {
         (self.ui_state.scope.as_ref()).is_none_or(|s| s.handlers.is_empty())
+    }
+
+    /// Whether a test method runs and has no handler function. [`Self::no_handler_bound`] also holds outside a test method.
+    pub(crate) fn in_test_without_handlers(&self) -> bool {
+        (self.ui_state.scope.as_ref()).is_some_and(|s| s.handlers.is_empty())
     }
 
     /// The state of the running test method's handler functions, for a comparison around a run of code: which fired, whether one runs,
@@ -317,6 +348,7 @@ impl Session {
             routine,
             instance,
             fired: optional,
+            runs: 0,
             typed: typed_modal(kind, r.params, &r.by_var, ty(0), ty(1)) || typed_page(kind, r.params, &r.by_var, ty(0)),
         })
     }
@@ -409,7 +441,7 @@ impl Session {
                 ..Default::default()
             })));
         };
-        h.fired = true;
+        h.run();
         let (object, routine, instance) = (h.object, h.routine, h.instance.clone());
         scope.in_handler = true;
         self.note_dialog_handled();
@@ -755,7 +787,7 @@ impl Session {
                 ..Default::default()
             })));
         };
-        h.fired = true;
+        h.run();
         Ok((h.object, h.routine, h.instance.clone()))
     }
 
@@ -773,7 +805,7 @@ impl Session {
             .handlers
             .iter_mut()
             .find(|h| h.kind == kind && h.typed && h.page == Some(page))?;
-        h.fired = true;
+        h.run();
         Some((h.object, h.routine, h.instance.clone()))
     }
 
@@ -824,7 +856,7 @@ impl Session {
             .iter_mut()
             .find(|h| h.kind == kind && h.page == Some(page))
             .map(|h| {
-                h.fired = true;
+                h.run();
                 (h.object, h.routine, h.instance.clone())
             }))
     }
@@ -899,7 +931,7 @@ impl Session {
         }
         if modal {
             return Some(match self.in_write_transaction() {
-                Ok(true) => crate::transactions::transaction_stopped(),
+                Ok(true) => self.transaction_stopped(),
                 Ok(false) => Signal::Unsupported(
                     "Page.RunModal in install code with no write open: what BC raises then is not pinned".into(),
                 ),

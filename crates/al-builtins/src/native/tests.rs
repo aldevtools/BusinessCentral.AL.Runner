@@ -45,11 +45,6 @@ pub(crate) struct TestCtx {
     pub(crate) target: Option<al_version::Target>,
     /// What `format_composite` answers for a Record or a RecordRef: `None` as without a table schema.
     pub(crate) composite: Option<String>,
-    /// What `codeunit_shape` answers for every id: `None` as the default of a session without a program.
-    pub(crate) codeunit_shape: Option<super::CodeunitShape>,
-    /// What `codeunit_procedure` answers: the procedures every codeunit declares and whether it is of the app under test;
-    /// `None` as for a codeunit that was not compiled.
-    pub(crate) procedures: Option<(&'static [&'static str], bool)>,
     /// What `language` answers: `None` as before any `GlobalLanguage` (1033).
     pub(crate) language: Option<i32>,
 }
@@ -78,16 +73,6 @@ impl Ctx for TestCtx {
     fn temporary_table_blob_line_breaks_measured(&self) -> bool {
         let target = self.target.as_ref();
         crate::assumptions::measured_in(target, al_version::temporary_table_blob_line_breaks_measured(target))
-    }
-    fn codeunit_shape(&self, _id: u32) -> super::CodeunitShape {
-        self.codeunit_shape.unwrap_or(super::CodeunitShape::UNKNOWN)
-    }
-    fn codeunit_procedure(&self, _id: u32, name: &str) -> super::ProcedureLookup {
-        match self.procedures {
-            None => super::ProcedureLookup::Unknown,
-            Some((p, _)) if p.iter().any(|n| n.eq_ignore_ascii_case(name)) => super::ProcedureLookup::Declared,
-            Some((_, own_app)) => super::ProcedureLookup::NotDeclared { own_app },
-        }
     }
     fn last_error(&self) -> AlError {
         self.err.clone()
@@ -214,6 +199,9 @@ fn every_registered_id_is_in_the_catalog() {
         "System.EvaluateOptionField#1",
         "System.EvaluateIsolationLevelVariable#1",
         "System.EvaluateLocalVariable#1",
+        "System.EvaluateBooleanVariable#1",
+        "System.EvaluateNumber#1",
+        "System.EvaluateOtherNumber#1",
         "System.FormatVariant#1",
         "TextBuilder.AppendVariant#1",
         "RecordRef.GetTableVariant#1",
@@ -250,6 +238,7 @@ fn every_registered_id_is_in_the_catalog() {
         "System.AutoFormatWriterGuard#1",
         "System.FormatOptionColumn#1",
         "System.FormatRecordId#1",
+        "System.FormatXmlNode#1",
         "System.FromIsolationLevel#1",
         "System.ClearWithEventsTimer#1",
         "System.OptionCaptionML#1",
@@ -526,6 +515,51 @@ fn last_error_readers_mark_read_hits() {
         let _ = lookup(reader).unwrap()(&mut ctx, None, &mut [Value::Boolean(true)]);
         assert!(take_hit_bits().has(a), "{reader}: not marked");
     }
+}
+
+/// The marks of a text alone (`AlError::text_hits`) are set by the readers that show the text, not by the readers of the code and
+/// the call stack.
+#[test]
+fn only_text_readers_mark_text_hits() {
+    use crate::assumptions::{Assumption, HitBits, clear_hits, take_hit_bits};
+    let a = Assumption::HttpMockedStatusRefused;
+    let mut ctx = TestCtx::default();
+    for (reader, marks) in [
+        ("System.GetLastErrorText#1", true),
+        ("System.GetLastErrorText#2", true),
+        ("System.GetLastErrorCode#1", false),
+        ("System.GetLastErrorCallStack#1", false),
+        ("System.GetLastErrorObject#1", true),
+    ] {
+        clear_hits();
+        ctx.set_last_error(AlError {
+            message: "boom".into(),
+            code: "InvalidValue".into(),
+            text_hits: HitBits::EMPTY.with(a),
+            ..Default::default()
+        });
+        assert!(!take_hit_bits().has(a), "{reader}: set_last_error marked");
+        let _ = lookup(reader).unwrap()(&mut ctx, None, &mut [Value::Boolean(true)]);
+        assert_eq!(take_hit_bits().has(a), marks, "{reader}");
+    }
+}
+
+/// A place that hands the text to AL code asks `refuse_unpinned_text` and copies the message: the mark is set there.
+#[test]
+fn a_text_that_is_passed_on_marks_text_hits() {
+    use crate::assumptions::{Assumption, HitBits, clear_hits, take_hit_bits};
+    let a = Assumption::HttpMockedStatusRefused;
+    let e = AlError {
+        message: "boom".into(),
+        code: "InvalidValue".into(),
+        text_hits: HitBits::EMPTY.with(a),
+        ..Default::default()
+    };
+    clear_hits();
+    assert!(refuse_unpinned(&e, "the code").is_ok());
+    assert!(!take_hit_bits().has(a));
+    assert!(refuse_unpinned_text(&e, "a page's error list").is_ok());
+    assert!(take_hit_bits().has(a));
 }
 
 #[test]

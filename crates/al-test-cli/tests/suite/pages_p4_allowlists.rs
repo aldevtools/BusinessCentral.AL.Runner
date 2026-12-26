@@ -15,8 +15,9 @@
 //!     drops the edit and reads the view again; on another row that is refused (CWs2SecondRow_T, WsUpdOffFirstRow_T); a row
 //!     that was dirty before, and a second value, keep the earlier behavior (CWs2DirtyThenUpd_T, CWs2MDirtyThenUpd_T,
 //!     CWs2MDirtyThenUpdNext_T, CWs2EditTwice_T, CWs2EditThenWalk_T).
-//!   - A key typed on a `CurrPage.Run()` list is dropped (`currpage_run_typed_key.rs`, corpus:"PNL Page Var Open Row"/TempPick_TwoRowsPreloaded_CurrPageRun_HandlerTypesRow: PinKeyNext_T,
-//!     NPick2Pin_T); a later call of the test is refused (NPick2After_T).
+//!   - A key assigned (`Value :=`) on a `CurrPage.Run()` list is dropped (`currpage_run_typed_key.rs`, corpus:"PNL Page Var Open Row"/TempPick_TwoRowsPreloaded_CurrPageRun_HandlerTypesRow: PinKeyNext_T,
+//!     NPick2Pin_T); a later call of the test is refused (NPick2After_T). `SetValue` on the key is another route
+//!     (`stored_key_write.rs`), which ignores it before any save.
 //!
 //! Everything else keeps main's outcome: a filter, a descending view, a part, an action, a function source, another property,
 //! a table with triggers, a page extension, a subscriber, other row counts, a Rec OnOpenPage moved, three tree levels, a
