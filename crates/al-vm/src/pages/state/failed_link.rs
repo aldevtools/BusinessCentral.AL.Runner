@@ -12,6 +12,8 @@ pub struct FailedLink {
     pub scope: FailedLinkScope,
     /// The controls of the parts whose own link value failed.
     pub parts: Vec<usize>,
+    /// The rows each of them had once its open was over: its own OnNewRecord may store its line.
+    pub rows_at_open: Vec<(usize, i32)>,
     /// The merged tests pin this open (a Document): a call no cell has runs as usual. On another host it is refused.
     pub open_pinned: bool,
     /// The host field the test types into and the row before it, while it does.

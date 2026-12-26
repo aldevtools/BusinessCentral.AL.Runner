@@ -101,16 +101,19 @@ impl Session {
         } else {
             FailedLinkScope::AsBefore
         };
+        let rows = self.view_row_count(st)?;
         let mut h = host.borrow_mut();
         let link = h.failed_link.get_or_insert_with(|| FailedLink {
             host_key,
             scope,
             parts: Vec::new(),
+            rows_at_open: Vec::new(),
             open_pinned,
             typing: None,
             typed: false,
         });
         link.parts.push(control);
+        link.rows_at_open.push((control, rows));
         Ok(())
     }
 
@@ -722,9 +725,13 @@ impl Session {
         stayed: bool,
     ) -> Result<(), Signal> {
         let failed = (host.borrow().failed_link.as_ref()).is_some_and(|l| l.parts.contains(&control));
+        // A line the part stored in its own OnNewRecord as the host opened is not read again (local run on 29.0).
+        let at_open = (host.borrow().failed_link.as_ref())
+            .and_then(|l| l.rows_at_open.iter().find(|(c, _)| *c == control))
+            .map_or(0, |(_, rows)| *rows);
         if ((failed && stayed) || super::on_factbox_line(child))
             && al_version::failed_link_part_reread_at_stay(self.engine.target.as_ref())
-            && self.view_row_count(child)? > 0
+            && self.view_row_count(child)? > at_open
         {
             return unsupported(
                 "a host move after a line was added to a part whose link value failed or was not validated as the host opened (measured on one line, not implemented)",
