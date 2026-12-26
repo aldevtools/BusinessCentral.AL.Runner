@@ -154,14 +154,20 @@ fn clear_all_of_a_shared_price_store_with_no_row_runs_once_a_call_made_it() {
     assert_refused("AliasNeverWritten", "whose instance another variable shares");
 }
 
-// The shapes Z lists as not measured refuse: shared and Copy-shared at once, Copy-shared while T1 holds no row, under
-// a SingleInstance or a TableNo owner, a store whose Label has no Comment or is Locked, or that has one more global.
+// The shapes Z lists as not measured refuse: shared and Copy-shared at once, Copy-shared while T1 holds no row.
 #[test]
 fn clear_all_of_a_price_store_in_an_unmeasured_shape_refuses() {
     assert_refused("AliasAndCopy", "a temporary table that another record shares");
     assert_refused("CopySharedEmpty", "a temporary table that another record shares");
+}
+
+// Shapes Z lists as not measured that corpus pull request 2845 (assumption clear-all-keeps-temp-rows) measures step by step:
+// a SingleInstance owner ("CTW M SI Tests"), a TableNo owner ("CTW M TableNo Tests"), a Label with no property or Locked
+// ("CTW C Tests"), one more scalar global ("CTW M Plain Tests"): the rows stay.
+#[test]
+fn clear_all_of_a_price_store_in_the_owners_and_label_shapes_2845_measures_runs() {
     for name in ["SiOwner", "TableNoOwner", "PlainLabel", "LockedLabel", "More"] {
-        assert_refused(name, "whose instance holds temporary rows");
+        assert_eq!(cell(name).0, "done", "{name}");
     }
 }
 

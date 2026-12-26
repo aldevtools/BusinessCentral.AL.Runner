@@ -120,12 +120,15 @@ impl Session {
     /// outside holds it (ClearSharedCodeunitWalkFacts.al Bridge_IfaceVar_ViewInSessionInterface :610, 'View[0|] is Yes';
     /// ClearSharedCodeunitSaleTreeIfaceViewIfaceVar.al Tree_SessionClearAll_OverDirtyTree :454): the binding is what AL
     /// code reads, so that reset is always observable.
+    ///
+    /// `walked`: the instances the walk reset for earlier globals of the same `ClearAll()`, each reset once.
     pub(super) fn clear_all_walk_in_place(
         &mut self,
         site: &ClearAllSite<'_>,
         slot: usize,
         root: &Rc<RefCell<Instance>>,
         iface: bool,
+        walked: &mut Vec<*const RefCell<Instance>>,
     ) -> Result<bool, Signal> {
         // The owners of corpus PR 1824 (ClearSharedCodeunitWalkFacts.al C12_Owner_Plain :814, _Normal :837, _TableNo
         // :860, _Report :883, _SingleInstanceNotSession :906) and of corpus PR 1810 (a test codeunit,
@@ -153,7 +156,7 @@ impl Session {
         }
         drop(walk);
         assume(Assumption::ClearAllWalk);
-        self.reset_keeping_rows(root)?;
+        self.reset_once(root, walked)?;
         Ok(true)
     }
 

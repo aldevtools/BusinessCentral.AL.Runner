@@ -54,6 +54,7 @@ mod ci_per_version_legs;
 mod ci_strict_order;
 mod citation_convert;
 mod citations;
+mod clear_all_temp_rows_handler;
 mod clear_trapping_test_page;
 mod close_save_error;
 mod codemap;

@@ -12,14 +12,21 @@ fn untouched<T: Default + PartialEq>(f: &T) -> bool {
     *f == T::default()
 }
 
-/// Defines `PageState::is_closed` from one line per field of `PageState`: the field and what it holds while the page is as
-/// `PageState::closed` builds it. The pattern has no `..`, so a field added to `PageState` does not compile until it has a line.
+/// Defines `PageState::is_closed` and `PageState::only_constructed` from one line per field of `PageState`: the field and what
+/// it holds while the page is as `PageState::closed` builds it. The pattern has no `..`, so a field added to `PageState` does
+/// not compile until it has a line.
 macro_rules! closed_check {
     ($($field:ident: $holds:expr),* $(,)?) => {
         impl PageState {
             /// Whether this state equals `PageState::closed(self.object)`, field by field.
             pub(crate) fn is_closed(&self) -> bool {
-                let PageState { object: _, $($field),* } = self;
+                self.instance.is_none() && self.ext_instances.is_empty() && !self.inited && self.only_constructed()
+            }
+
+            /// Whether this state equals `PageState::closed(self.object)` but for what `construct_page` makes: the instances of
+            /// the page and of its extensions (the three fields named here). No call of a page method and no run left anything.
+            pub(crate) fn only_constructed(&self) -> bool {
+                let PageState { object: _, instance: _, ext_instances: _, inited: _, $($field),* } = self;
                 $($holds)&&*
             }
         }
@@ -32,7 +39,6 @@ closed_check! {
     open_id: *open_id == 0,
     open: !*open,
     mode: untouched(mode),
-    instance: instance.is_none(),
     cursor: untouched(cursor),
     new_line: !*new_line,
     draft: !*draft,
@@ -359,13 +365,11 @@ closed_check! {
     handler_set_record: !*handler_set_record,
     never_stored: !*never_stored,
     host: host.is_none(),
-    ext_instances: ext_instances.is_empty(),
     parameters_wanted: !*parameters_wanted,
     request_seed: request_seed.is_none(),
     areas: areas.is_empty(),
     permission_roles: permission_roles.is_empty(),
     hidden_flowfields: hidden_flowfields.is_empty(),
-    inited: !*inited,
     stale: !*stale,
     statement_run: !*statement_run,
     field_run: !*field_run,
@@ -444,7 +448,10 @@ mod tests {
         for (field, change) in changes {
             let mut s = PageState::closed(7);
             change(&mut s);
-            assert!(!s.is_closed(), "{field}");
+            assert!(!s.is_closed() && !s.only_constructed(), "{field}");
         }
+        let mut constructed = PageState::closed(7);
+        constructed.inited = true;
+        assert!(constructed.only_constructed() && !constructed.is_closed());
     }
 }
