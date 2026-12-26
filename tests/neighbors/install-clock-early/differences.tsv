@@ -15,8 +15,8 @@ IC Clock Tests::PlainInsertInTheOtherPart_CreatedAt	ASSUMED install-logs-in-befo
 IC Clock Tests::PlainInsertOfAnEventSubscriber_CreatedAt	ASSUMED install-logs-in-before-tests,install-stamps-at-the-statement,ran-after-refused-step
 IC Clock Tests::PlainInsert_CreatedAt	ASSUMED install-logs-in-before-tests,install-stamps-at-the-statement,ran-after-refused-step
 IC Clock Tests::WrittenAtCompanyOpen_CreatedAt	ASSUMED install-logs-in-before-tests,install-stamps-at-the-statement,ran-after-refused-step
-# Two subscribers of one codeunit: the order is not pinned, so the read stays refused; the refusal now carries the mark too.
-IC Clock Tests::TwoSubscribersOfOneCodeunit_First_CreatedAt	REFUSED SystemCreatedAt of a row of IC Pair One that install code wrote:
+# Two subscribers of one codeunit: their order rests on install-order-in-one-codeunit, so the read carries that assumption too.
+IC Clock Tests::TwoSubscribersOfOneCodeunit_First_CreatedAt	ASSUMED install-logs-in-before-tests,install-order-in-one-codeunit,install-stamps-at-the-statement,ran-after-refused-step
 IC Copied Clock Tests::OneRoutineTable_ModifiedAt	ASSUMED install-logs-in-before-tests
 # Copy paths (temporary copy, query, FlowField, filter, a filled field): the stored value is older than the login, as BC gives it
 # (corpus PRs 2395 and 2697). Lands only with the corpus bump that pins 2395.
