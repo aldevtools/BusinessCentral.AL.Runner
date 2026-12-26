@@ -323,6 +323,17 @@ codeunit 50110 "NBR RecordId Served"
         if Format(Row.RecordId()) <> 'NBR Decimal: "1,000"' then
             Error('got [%1]', Format(Row.RecordId()));
     end;
+
+    [Test]
+    procedure Number_BlanksAroundValues()
+    var
+        R: RecordId;
+    begin
+        if not Evaluate(R, '50101:  A ,5') then
+            Error('not evaluated');
+        if Format(R) <> 'NBR Code Int: A,5' then
+            Error('got [%1]', Format(R));
+    end;
 }
 
 codeunit 50111 "NBR RecordId Unchanged"
@@ -434,6 +445,79 @@ codeunit 50111 "NBR RecordId Unchanged"
     begin
         if Evaluate(R, '50105: ,B,C') then
             Error('evaluated to [%1]', Format(R));
+    end;
+
+    [Test]
+    procedure Number_LayoutNotPinned_UnclosedQuote()
+    var
+        R: RecordId;
+    begin
+        if Evaluate(R, '50106: 5,"A') then
+            Error('evaluated to [%1]', Format(R));
+    end;
+
+    [Test]
+    procedure Number_LayoutNotPinned_AfterQuote()
+    var
+        R: RecordId;
+    begin
+        if Evaluate(R, '50106: 5,"A"x') then
+            Error('evaluated to [%1]', Format(R));
+    end;
+
+    [Test]
+    procedure Number_ThreeCodes_UnclosedQuote()
+    var
+        R: RecordId;
+    begin
+        if Evaluate(R, '50105: A,"B,C') then
+            Error('evaluated to [%1]', Format(R));
+    end;
+
+    [Test]
+    procedure Number_ThreeCodes_AfterQuote()
+    var
+        R: RecordId;
+    begin
+        if Evaluate(R, '50105: A,"B"x,C') then
+            Error('evaluated to [%1]', Format(R));
+    end;
+
+    [Test]
+    procedure Number_BlankValue_UnclosedQuote()
+    var
+        R: RecordId;
+    begin
+        if Evaluate(R, '50101:  A ,"5') then
+            Error('evaluated to [%1]', Format(R));
+    end;
+
+    [Test]
+    procedure Number_BlankValue_AfterQuote()
+    var
+        R: RecordId;
+    begin
+        if Evaluate(R, '50101:  A ,"5"x') then
+            Error('evaluated to [%1]', Format(R));
+    end;
+
+    [Test]
+    procedure Number_DateNotRead()
+    var
+        R: RecordId;
+    begin
+        if Evaluate(R, '50107: 32.13.2025') then
+            Error('evaluated to [%1]', Format(R));
+    end;
+
+    [Test]
+    procedure Number_LayoutNotPinned_Statement()
+    var
+        R: RecordId;
+    begin
+        asserterror Evaluate(R, '50106: 5,A');
+        if R.TableNo() <> 0 then
+            Error('got [%1]', Format(R));
     end;
 
     [Test]
