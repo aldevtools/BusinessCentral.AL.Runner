@@ -635,9 +635,12 @@ impl Scanner {
                 }
             }
         }
-        if matches!(self.toks.last(), Some(Tok::StreamStart | Tok::DocStart)) && suffix.contains(['[', ']']) {
+        // Observed on Business Central 28.5: `!!x]` as a scalar document ends the test with an ArgumentException (Global tags must
+        // be valid URIs) that no AL code catches, also where the text after it is broken; a local tag (`!x]`) does not.
+        let document = matches!(self.toks.last(), Some(Tok::StreamStart | Tok::DocStart));
+        if document && handle != "!" && suffix.contains(['[', ']']) {
             return Err(Fail::Refuse(
-                "ReadFromYaml of a document under a tag with `[` or `]` (not measured)",
+                "ReadFromYaml of a document under a global tag with `[` or `]` (Business Central ends with an internal error)",
             ));
         }
         let c = self.at(0);
