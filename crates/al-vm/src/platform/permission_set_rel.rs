@@ -60,11 +60,7 @@ pub(super) fn metadata_permission_set_rel_rows(p: &Providers, t: &TableDef) -> V
         };
         let mut includes = name_list(*o, "IncludedPermissionSets");
         let mut unpinned = None;
-        for e in c
-            .objects
-            .iter()
-            .filter(|e| e.kind == ObjKind::PermissionSetExtension && e.extends_id == o.id)
-        {
+        for e in (c.full.extensions(ObjKind::PermissionSet, o.id).iter()).map(|&i| &c.objects[i]) {
             if prop(e, "ExcludedPermissionSets").is_some() {
                 unpinned = Some(format!(
                     "Metadata Permission Set Rel.: permission set '{}' has an extension that excludes sets (not pinned)",

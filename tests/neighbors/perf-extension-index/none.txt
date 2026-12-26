@@ -1,0 +1,1 @@
+performance change only: the same extensions and tables are found in the same order, so no test can read a difference; al-ir objects tests cover the index and perf_vm the cost

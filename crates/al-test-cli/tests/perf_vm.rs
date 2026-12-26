@@ -3,7 +3,8 @@
 //! The programs are the test codeunits of `tests/vm-bench` (our own AL code): an Integer loop, a Decimal loop, a procedure
 //! call, text builtins, math builtins, record operations, `RecordRef.FieldIndex` on a table with FlowFields and a byte
 //! loop of `OutStream.Write` and `InStream.Read` on a temporary Blob, and a call that passes a 65536-cell Byte array as a `var`
-//! argument. Each runs
+//! argument. A tenth
+//! program, written by the test, reads an Option caption beside thousands of other objects. Each runs
 //! on one thread; the test counts the user-space instructions that thread executes while the tests of the codeunit run
 //! (`perf_event_open`), subtracts what an empty test codeunit costs (the session and the engine), and divides by the
 //! iterations. Instructions, not seconds: they do not move
@@ -124,10 +125,14 @@ fn root() -> PathBuf {
         .unwrap()
 }
 
-/// The cost of running the tests of `codeunit` (compile excluded) and whether they passed.
-fn cost(meter: &Meter, codeunit: u32) -> (u64, bool) {
-    let app = runtime::load_app(&root().join("crates/al-test-cli/tests/vm-bench")).unwrap();
-    let manifest = runtime::load_manifest(&root().join("crates/al-test-cli/tests/vm-bench")).unwrap();
+fn vm_bench() -> PathBuf {
+    root().join("crates/al-test-cli/tests/vm-bench")
+}
+
+/// The cost of running the tests of `codeunit` of the app in `dir` (compile excluded) and whether they passed.
+fn cost(meter: &Meter, dir: &Path, codeunit: u32) -> (u64, bool) {
+    let app = runtime::load_app(dir).unwrap();
+    let manifest = runtime::load_manifest(dir).unwrap();
     let opts = RunOptions {
         only: Some(vec![(0, codeunit)]),
         ..Default::default()
@@ -148,10 +153,10 @@ fn cost(meter: &Meter, codeunit: u32) -> (u64, bool) {
     (count, passed)
 }
 
-fn least(meter: &Meter, codeunit: u32) -> u64 {
+fn least(meter: &Meter, dir: &Path, codeunit: u32) -> u64 {
     (0..RUNS)
         .map(|_| {
-            let (count, passed) = cost(meter, codeunit);
+            let (count, passed) = cost(meter, dir, codeunit);
             assert!(passed, "the benchmark codeunit {codeunit} did not pass");
             count
         })
@@ -169,10 +174,10 @@ fn the_interpreter_stays_within_its_instruction_budget() {
     let counting = matches!(meter, Meter::Instructions(_));
     meter::print_mode(counting);
     eprintln!("vm budget: counting {}", meter.name());
-    let empty = least(&meter, EMPTY);
+    let empty = least(&meter, &vm_bench(), EMPTY);
     let mut over = Vec::new();
     for b in BENCHES {
-        let total = least(&meter, b.codeunit);
+        let total = least(&meter, &vm_bench(), b.codeunit);
         let per = total.saturating_sub(empty) / b.iterations;
         let limit = if counting { b.limit_instructions } else { b.limit_cpu_ns };
         eprintln!(
@@ -187,5 +192,98 @@ fn the_interpreter_stays_within_its_instruction_budget() {
         counting,
         !over.is_empty(),
         &format!("over the VM budget ({}): {}", meter.name(), over.join("; ")),
+    );
+}
+
+/// A read of an Option caption in a program with many objects: its cost must not grow with their number (al-runner issue
+/// 11042: each read walked every object to ask whether the table is extended). Set on 2026-12-26 from 16255, the same with
+/// 40 other objects as with 4000.
+const CAPTION_BENCH: Bench = Bench {
+    name: "OptionCaption",
+    codeunit: 70003,
+    iterations: 2_000,
+    limit_instructions: 17_900,
+    limit_cpu_ns: 10_000,
+};
+/// The objects of the program that the caption read does not touch.
+const FILLERS: u32 = 4_000;
+
+/// The app of [`CAPTION_BENCH`], written to a temporary directory: `FILLERS` empty codeunits are not worth a file each.
+fn caption_app() -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("al-vm-caption-{}", std::process::id()));
+    std::fs::create_dir_all(dir.join("src")).unwrap();
+    let manifest = std::fs::read_to_string(vm_bench().join("app.json")).unwrap();
+    std::fs::write(dir.join("app.json"), manifest.replace("70099", "79999")).unwrap();
+    let mut src = format!(
+        r#"table 70001 "Caption Row"
+{{
+    fields
+    {{
+        field(1; "No."; Integer) {{ }}
+        field(2; Choice; Option) {{ OptionMembers = A,B; OptionCaption = 'First,Second'; }}
+    }}
+}}
+codeunit 70001 Empty
+{{
+    Subtype = Test;
+    [Test]
+    procedure Run()
+    begin
+    end;
+}}
+codeunit {} Loop
+{{
+    Subtype = Test;
+    [Test]
+    procedure Run()
+    var
+        Row: Record "Caption Row";
+        Seen: Text;
+        i: Integer;
+    begin
+        Row.Choice := Row.Choice::B;
+        for i := 1 to {} do
+            Seen := Format(Row.Choice);
+        if Seen <> 'Second' then
+            Error(Seen);
+    end;
+}}
+"#,
+        CAPTION_BENCH.codeunit, CAPTION_BENCH.iterations
+    );
+    for i in 0..FILLERS {
+        src.push_str(&format!("codeunit {} F{i} {{ }}\n", 71_000 + i));
+    }
+    std::fs::write(dir.join("src/caption.al"), src).unwrap();
+    dir
+}
+
+#[test]
+#[ignore = "perf budget: run with `cargo test --release -p al-test-cli --test perf_vm -- --ignored --nocapture`"]
+fn an_option_caption_read_does_not_walk_every_object() {
+    if cfg!(debug_assertions) {
+        panic!("perf budgets are only meaningful in --release; this is a debug build");
+    }
+    let meter = Meter::new(false);
+    let counting = matches!(meter, Meter::Instructions(_));
+    meter::print_mode(counting);
+    let app = caption_app();
+    let b = CAPTION_BENCH;
+    let empty = least(&meter, &app, EMPTY);
+    let per = least(&meter, &app, b.codeunit).saturating_sub(empty) / b.iterations;
+    let _ = std::fs::remove_dir_all(&app);
+    let limit = if counting { b.limit_instructions } else { b.limit_cpu_ns };
+    eprintln!(
+        "vm budget: {:<12} {per:>8} per iteration (limit {limit:>8}) with {FILLERS} other objects",
+        b.name
+    );
+    meter::enforce(
+        counting,
+        per > limit,
+        &format!(
+            "over the VM budget ({}): {} used {per} per iteration, limit {limit}",
+            meter.name(),
+            b.name
+        ),
     );
 }
