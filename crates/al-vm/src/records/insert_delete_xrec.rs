@@ -1037,8 +1037,9 @@ impl Session {
         self.frames_miss(end, false)
     }
 
-    /// [`Self::plain_frames_miss`]; with `try_scope` a frame of a procedure that declares `[TryFunction]` alone is plain
-    /// too: that attribute is the try scope itself, which `write_call_xrec.rs` `Session::write_call_miss` asks last.
+    /// [`Self::plain_frames_miss`]; with `try_scope` a frame of a procedure that declares `[TryFunction]` alone and whose
+    /// result is used is plain too: that call is the try scope itself, which `write_call_xrec.rs`
+    /// `Session::write_call_miss` asks last. A `[TryFunction]` called as a plain statement stays an attribute frame.
     pub(super) fn frames_miss(&self, end: usize, try_scope: bool) -> Result<(), ExtXrecMiss> {
         let objects = &self.engine.program.objects;
         let test = self.test_method_below(end)?;
@@ -1051,7 +1052,7 @@ impl Session {
                 (
                     i == test
                         || routine.attributes.is_empty()
-                        || try_scope && routine.attributes.len() == 1 && self.engine.routine_facts(o, f.routine).is_try,
+                        || try_scope && routine.attributes.len() == 1 && self.is_used_try_frame(i, (o, f.routine)),
                     ExtXrecMiss::AttributeFrame,
                 ),
                 (
