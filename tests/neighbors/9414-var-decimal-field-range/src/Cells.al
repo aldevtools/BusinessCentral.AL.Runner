@@ -1801,7 +1801,7 @@ codeunit 50105 "FW Tests"
     [Test]
     procedure StoredModifyallNoRow()
     begin
-        Check(Probe.Cell('stored modifyall no row'), '999999999999999.99 | -999999999999999.99 | 999999999999999.99 | -999999999999999.99 | 1 | ');
+        Check(Probe.Cell('stored modifyall no row'), 'raises 10,000,000,000,000,000, 1 | raises -10,000,000,000,000,000, 1 | raises 999,999,999,999,999.991, 1 | raises -999,999,999,999,999.995, 1 | 1 | ');
     end;
 
     [Test]

@@ -2188,9 +2188,7 @@ impl Session {
         let bulk = !run_trigger
             && !rec.borrow().temporary
             && !self.bulk_goes_by_row(rec, al_builtins::record_op::RecordOp::ModifyAll, args)?;
-        if let Value::Decimal(d) = &value
-            && !rows.is_empty()
-        {
+        if let Value::Decimal(d) = &value {
             self.decimal_field_range(rec, pos, *d, ops::FieldWrite::Other, || false)?;
         }
         self.modify_all_sql_range(rec, t, pos, &value, (of_al, bulk, rows.is_empty()))?;

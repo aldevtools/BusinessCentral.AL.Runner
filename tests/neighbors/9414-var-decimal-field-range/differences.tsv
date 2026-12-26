@@ -104,6 +104,7 @@ FW Tests::RouteTryUsed	ASSUMED decimal-field-write-range (corpus pull request 28
 FW Tests::StoredCalcfieldsAssign	ASSUMED decimal-field-write-range (corpus pull request 2896)
 FW Tests::StoredCalcsumsAssign	PINNED corpus:"LT DOV Boundary Tests"/FieldRange_Cells#'field_assign_1e15' an assignment of a value past 1E15
 FW Tests::StoredModifyall	ASSUMED decimal-field-write-range (corpus pull request 2896)
+FW Tests::StoredModifyallNoRow	ASSUMED decimal-field-write-range (corpus pull request 2896)
 FW Tests::StoredModifyallTrigger	ASSUMED decimal-field-write-range (corpus pull request 2896)
 FW Tests::TempDirectAssign	ASSUMED decimal-field-write-range (corpus pull request 2896)
 FW Tests::TempDirectFieldrefValidate	ASSUMED decimal-field-write-range (corpus pull request 2896)
