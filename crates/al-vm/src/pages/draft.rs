@@ -691,7 +691,9 @@ impl Session {
         }
         // A Blob no stream wrote is no change here either, as in `save_row_outcome`: a SetValue on a page variable, then OK of a
         // ListPlus in lookup mode answers LookupOK (corpus-pr2906:"LT SFL Tests"/Page_SetSelectionFilter_BaseShape_Validate `result`).
-        if self.unwritten_blob_close_measured(st, test_close) && Self::same_but_unwritten_blobs(&rec.borrow().fields, &self.page_xrec_fields(st)) {
+        if self.unwritten_blob_close_measured(st, test_close)
+            && Self::same_but_unwritten_blobs(&rec.borrow().fields, &self.page_xrec_fields(st))
+        {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::PageUnwrittenBlobNoChangeOtherPage);
             return Ok(());
         }
