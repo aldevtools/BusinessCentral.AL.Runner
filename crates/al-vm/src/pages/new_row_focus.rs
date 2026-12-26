@@ -554,9 +554,6 @@ fn part_page_measured(engine: &crate::Engine, object: usize) -> bool {
         && table_plain(engine, table).is_some_and(|t| t.routines.is_empty())
 }
 
-/// Table `table` (object index) declares what every table of the cells declares: `TABLE_PROPERTIES` only, on the table and
-/// on each field (but the platform's own), one key, no field trigger, no table extension and no subscriber. Its own code is
-/// the caller's to check.
 /// Whether every declared field of `table` is a stored one with no property, code or default of its own that changes a
 /// new row.
 pub(super) fn fields_plain(engine: &crate::Engine, table: usize) -> bool {
@@ -584,6 +581,9 @@ fn only_table_properties(props: &[(String, String)]) -> bool {
         .all(|(k, _)| TABLE_PROPERTIES.iter().any(|p| k.eq_ignore_ascii_case(p)))
 }
 
+/// Table `table` (object index) declares what every table of the cells declares: `TABLE_PROPERTIES` only, on the table and
+/// on each field (but the platform's own), one key, no field trigger, no table extension and no subscriber. Its own code is
+/// the caller's to check.
 fn table_plain(engine: &crate::Engine, table: usize) -> Option<&ir::Object> {
     let o = &engine.program.objects[table];
     let t = o.table.as_ref()?;

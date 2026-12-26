@@ -256,7 +256,11 @@ impl Session {
         }
         // No field property gives the new row another key or value (the cells' table declares none).
         let object = self.table(&rec)?.object as usize;
-        if !crate::pages::new_row_focus::fields_plain(&self.engine(), object) {
+        let unique = self.engine().program.objects[object]
+            .table
+            .as_ref()
+            .is_some_and(|t| t.unique_keys.iter().skip(1).any(|u| *u));
+        if unique || !crate::pages::new_row_focus::fields_plain(&self.engine(), object) {
             return Ok(None);
         }
         let used = self.ret_used;

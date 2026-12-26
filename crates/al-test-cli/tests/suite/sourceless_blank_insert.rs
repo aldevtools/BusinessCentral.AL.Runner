@@ -74,6 +74,196 @@ page 79887 "NB BI Init Host"
     }
 }
 
+table 79888 "NB BI Twice Row"
+{
+    fields
+    {
+        field(1; "Line No."; Integer) { }
+        field(2; "Component No."; Code[20]) { }
+    }
+
+    keys
+    {
+        key(PK; "Line No.") { Clustered = true; }
+    }
+}
+
+page 79889 "NB BI Twice Part"
+{
+    PageType = ListPart;
+    SourceTable = "NB BI Twice Row";
+    SourceTableTemporary = true;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(ComponentNo; Rec."Component No.") { ApplicationArea = All; }
+            }
+        }
+    }
+
+    procedure Refill()
+    begin
+        Rec.Reset();
+        Rec.DeleteAll();
+        Rec."Line No." := 1;
+        Rec."Component No." := 'SADDLE';
+        Rec.Insert();
+        Rec."Line No." := 2;
+        Rec."Component No." := 'SADDLE';
+        Rec.Insert();
+        CurrPage.Update(false);
+    end;
+}
+
+page 79878 "NB BI Twice Host"
+{
+    PageType = Card;
+
+    layout
+    {
+        area(Content)
+        {
+            part(Lines; "NB BI Twice Part") { ApplicationArea = All; }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(Build) { ApplicationArea = All; trigger OnAction() begin CurrPage.Lines.Page.Refill(); end; }
+        }
+    }
+}
+
+table 79874 "NB BI Unique Row"
+{
+    fields
+    {
+        field(1; "Line No."; Integer) { }
+        field(2; "Component No."; Code[20]) { }
+    }
+
+    keys
+    {
+        key(PK; "Line No.") { Clustered = true; }
+        key(U; "Component No.") { Unique = true; }
+    }
+}
+
+page 79875 "NB BI Unique Part"
+{
+    PageType = ListPart;
+    SourceTable = "NB BI Unique Row";
+    SourceTableTemporary = true;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(ComponentNo; Rec."Component No.") { ApplicationArea = All; }
+            }
+        }
+    }
+
+    procedure Refill()
+    begin
+        Rec.Reset();
+        Rec.DeleteAll();
+        Rec."Line No." := 1;
+        Rec."Component No." := 'WHEEL';
+        Rec.Insert();
+        Rec."Line No." := 2;
+        Rec."Component No." := 'SADDLE';
+        Rec.Insert();
+        CurrPage.Update(false);
+    end;
+}
+
+page 79869 "NB BI Unique Host"
+{
+    PageType = Card;
+
+    layout
+    {
+        area(Content)
+        {
+            part(Lines; "NB BI Unique Part") { ApplicationArea = All; }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(Build) { ApplicationArea = All; trigger OnAction() begin CurrPage.Lines.Page.Refill(); end; }
+        }
+    }
+}
+
+codeunit 79865 "NB BI Two Filtered"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Run()
+    var
+        Host: TestPage "NB BI Twice Host";
+    begin
+        Host.OpenView();
+        Host.Build.Invoke();
+        Host.Lines.Filter.SetFilter("Component No.", 'SADDLE');
+        Host.Lines.First();
+        Host.Lines.Next();
+        Host.Lines.Next();
+        Host.Lines.ComponentNo.SetValue('BELL');
+    end;
+}
+
+codeunit 79866 "NB BI Unique Key"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Run()
+    var
+        Host: TestPage "NB BI Unique Host";
+    begin
+        Host.OpenView();
+        Host.Build.Invoke();
+        Host.Lines.Filter.SetFilter("Component No.", 'SADDLE');
+        Host.Lines.First();
+        Host.Lines.Next();
+        Host.Lines.ComponentNo.SetValue('BELL');
+    end;
+}
+
+codeunit 79867 "NB BI Close Mid"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Run()
+    var
+        Host: TestPage "NB SL Host";
+    begin
+        Host.OpenView();
+        Host.Build.Invoke();
+        Host.Lines.Filter.SetFilter("Component No.", 'SADDLE');
+        Host.Lines.First();
+        Host.Lines.Next();
+        Host.Lines.ComponentNo.SetValue('BELL');
+        Host.Lines.First();
+        Host.Close();
+    end;
+}
+
 codeunit 79895 "NB BI Two Tests"
 {
     Subtype = Test;
@@ -678,7 +868,8 @@ fn assert_served(codeunit: &str, tests: usize) {
     assert_eq!(outcomes.len(), tests, "{codeunit}: {outcomes:?}");
     for (_, outcome, marks) in &outcomes {
         assert!(
-            matches!(outcome, Outcome::Pass) && !marks.is_empty(),
+            matches!(outcome, Outcome::Pass)
+                && marks.contains(&al_builtins::assumptions::Assumption::SourcelessHostPartFilter),
             "{codeunit}: {outcomes:?}"
         );
     }
@@ -807,4 +998,19 @@ fn the_walk_after_a_failed_call_is_refused() {
 #[test]
 fn a_write_over_a_table_with_a_field_default_is_refused() {
     assert_refused("NB BI Init Value");
+}
+
+#[test]
+fn a_write_with_two_rows_under_the_filter_is_refused() {
+    assert_refused("NB BI Two Filtered");
+}
+
+#[test]
+fn a_write_over_a_table_with_a_unique_key_is_refused() {
+    assert_refused("NB BI Unique Key");
+}
+
+#[test]
+fn a_close_in_the_middle_of_the_walk_is_refused() {
+    assert_refused("NB BI Close Mid");
 }
