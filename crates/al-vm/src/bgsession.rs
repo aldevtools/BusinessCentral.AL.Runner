@@ -105,6 +105,11 @@ pub(crate) struct Parked {
     request_handler: Option<crate::reports::request_handler::RequestHandler>,
     /// The starting session opens the company; the new session does not (`Session::opening_company`).
     opening_company: bool,
+    /// The new session starts with the starter's WorkDate and GlobalLanguage and with no application area
+    /// ([`Session::started_host_value`]).
+    work_date: Option<i32>,
+    language: crate::session_language::ParkedLanguage,
+    application_areas: String,
 }
 
 /// What decides the end of a failed session `StartSession` started: whether it called something no cell measured, and the
@@ -278,6 +283,12 @@ impl Session {
         self.error_scopes = parked.error_scopes;
         self.report.request_handler = parked.request_handler;
         self.opening_company = parked.opening_company;
+        self.work_date = parked.work_date;
+        self.language_leave_worker(
+            parked.language,
+            al_builtins::assumptions::Assumption::StartedSessionHostValues,
+        );
+        self.application_areas = parked.application_areas;
         if self.started_open.failed {
             return Ok(id);
         }
@@ -340,6 +351,9 @@ impl Session {
             error_scopes: std::mem::take(&mut self.error_scopes),
             request_handler: self.report.request_handler.take(),
             opening_company: std::mem::replace(&mut self.opening_company, false),
+            work_date: self.work_date,
+            language: self.language_enter_worker(),
+            application_areas: std::mem::take(&mut self.application_areas),
         }
     }
 
@@ -575,14 +589,29 @@ impl Session {
         self.session_id().saturating_add(count)
     }
 
-    /// A read of session state a new session sets up for itself, in a session `StartSession` started: refused, as no
-    /// probe measures what it holds there.
-    pub(crate) fn refuse_in_background_session(&self, what: &str) -> Result<(), Signal> {
-        if self.background_session {
-            return Err(Signal::unsupported(format!(
-                "{what} in a session StartSession started (what a new session holds is not pinned)"
-            )));
+    /// The answer of a session `StartSession` started for a value it has of its own, `None` for any other. It has no client.
+    /// WorkDate and GlobalLanguage are its starter's, and what it sets ends with it ([`Session::park_session`]); corpus-pr2924:"LT SHV Tests"
+    /// (assumption `started-session-host-values`), measured with a starter that has a client.
+    pub(crate) fn started_host_value(&self, id: al_ir::BuiltinId) -> Option<Result<Value, Signal>> {
+        if !self.background_session {
+            return None;
         }
-        Ok(())
+        let (what, own) = match id {
+            ids::SYSTEM_GUIALLOWED_1 => ("GuiAllowed", Some(Value::Boolean(false))),
+            ids::SESSION_CURRENTCLIENTTYPE_1 => (
+                "CurrentClientType",
+                Some(crate::hostvalues::client_type_named("Background")),
+            ),
+            ids::SYSTEM_WORKDATE_1 => ("WorkDate", None),
+            ids::SYSTEM_GLOBALLANGUAGE_1 => ("GlobalLanguage", None),
+            _ => return None,
+        };
+        if self.ui_state.clientless {
+            return Some(Err(Signal::unsupported(format!(
+                "{what} in a session StartSession started from a session without a client (not pinned)"
+            ))));
+        }
+        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::StartedSessionHostValues);
+        own.map(Ok)
     }
 }

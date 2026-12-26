@@ -526,7 +526,13 @@ impl Session {
     /// (corpus:"PAA Area Control Tests").
     pub(crate) fn application_area(&mut self, set: Option<Value>) -> Result<Value, Signal> {
         match set {
-            None => Ok(Value::Text(self.application_areas.clone().into())),
+            None => {
+                // A session StartSession started has none, whatever its starter set (corpus-pr2924:"LT SHV Tests"/StartedSession_VAR_RUN).
+                if self.background_session {
+                    al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::StartedSessionHostValues);
+                }
+                Ok(Value::Text(self.application_areas.clone().into()))
+            }
             Some(Value::Text(t) | Value::Code(t)) => {
                 // Tags are `#` and letters or digits, separated by commas (corpus:"LT PlT Session":
                 // ApplicationArea_SetTwiceAndInvalid); whether a well-formed tag exists is not pinned.

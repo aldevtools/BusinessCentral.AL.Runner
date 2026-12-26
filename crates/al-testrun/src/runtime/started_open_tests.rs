@@ -102,7 +102,7 @@ fn a_subscriber_that_cannot_run_leaves_the_session_as_if_none_had_run() {
     let second = sub(
         50920,
         "OnCompanyOpenCompleted",
-        "L.E := Format(WorkDate()); L.Insert();",
+        "WorkDate(ClosingDate(Today())); L.E := 'gone'; L.Insert();",
     );
     assert_eq!(started(&[first, second]), "true:run;");
     assert!(!marked());
@@ -143,6 +143,52 @@ fn a_dotnet_call_in_the_open_of_a_started_session_counts_for_the_test() {
     s.enable_impact_trace();
     assert_eq!(call(&mut s, "Start"), "true:run;");
     assert!(s.take_impact_trace().dotnet);
+}
+
+/// The host values of a started session and of its subscribers, and what the starter keeps
+/// (corpus-pr2924:"LT SHV Tests", cases VAR, VARCOMP and SETOPEN).
+#[test]
+fn a_started_session_has_its_own_host_values() {
+    const VALUES: &str = "codeunit 50905 Vals { procedure All(P: Text[10]) var S: Record Seen; begin
+        S.E := P + Format(GuiAllowed(), 0, 9) + ' ' + Format(CurrentClientType()) + ' ' + Format(WorkDate(), 0, 9) + ' ' + Format(GlobalLanguage()) + ' [' + ApplicationArea() + ']';
+        S.Insert(); end; }
+        codeunit 50906 Started2 { trigger OnRun() var V: Codeunit Vals; begin V.All('run '); WorkDate(20180202D); GlobalLanguage(1036); end; }
+        codeunit 50907 Own { procedure Go(): Text var S: Record Seen; V: Codeunit Vals; I: Integer; T: Text; begin
+        ApplicationArea('#Basic'); WorkDate(20200115D); GlobalLanguage(1031);
+        StartSession(I, Codeunit::Started2); T := Format(WorkDate(), 0, 9) + ' ' + Format(GlobalLanguage()) + ' ' + ApplicationArea() + ';';
+        if S.FindSet() then repeat T += S.E + ';'; until S.Next() = 0; exit(T); end; }";
+    let base = BASE.replace(
+        "procedure Start(): Text",
+        "procedure Go(): Text var O: Codeunit Own; begin exit(O.Go()); end; procedure Start(): Text",
+    );
+    let open = "codeunit 50920 Sub { [EventSubscriber(ObjectType::Codeunit, Codeunit::\"Company Triggers\", 'OnCompanyOpen', '', false, false)]
+        local procedure S() var V: Codeunit Vals; begin V.All('open '); WorkDate(20190303D); GlobalLanguage(1030); end; }";
+    let src = format!("{base} {VALUES} {open}");
+    let mut s = session(&[("A", &[], &src, true)]);
+    assert_eq!(
+        call(&mut s, "Go"),
+        "2020-01-15 1031 #Basic;open false Background 2020-01-15 1031 [];run false Background 2019-03-03 1030 [];"
+    );
+    assert!(hit_bits().has(Assumption::StartedSessionHostValues));
+}
+
+/// What a subscriber set is gone too when the open is undone.
+#[test]
+fn an_undone_open_gives_the_session_its_starters_work_date_and_language() {
+    let open = sub(
+        50920,
+        "OnCompanyOpen",
+        "WorkDate(20190303D); GlobalLanguage(1030); WorkDate(ClosingDate(Today()));",
+    );
+    let base = BASE.replace(
+        "S.E := 'run';",
+        "S.E := Format(WorkDate() = 20190303D, 0, 9) + ' ' + Format(GlobalLanguage());",
+    );
+    let src = format!("{base} {open}");
+    assert_eq!(
+        call(&mut session(&[("A", &[], &src, true)]), "Start"),
+        "true:false 1033;"
+    );
 }
 
 /// Without a subscriber nothing is marked.

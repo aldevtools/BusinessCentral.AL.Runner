@@ -59,6 +59,8 @@ struct Before {
     media_sets: std::collections::HashMap<[u8; 16], Vec<[u8; 16]>>,
     waited_ms: i64,
     slept_in_test: i64,
+    work_date: Option<i32>,
+    language: i32,
 }
 
 impl Session {
@@ -85,6 +87,8 @@ impl Session {
             media_sets: self.media.sets.borrow().clone(),
             waited_ms: self.waited_ms,
             slept_in_test: self.slept_in_test,
+            work_date: self.work_date,
+            language: self.global_language(),
         };
         let counter = self.store.change_counter();
         let hits = take_hit_bits();
@@ -165,6 +169,11 @@ impl Session {
         self.waited_ms = before.waited_ms;
         self.slept_in_test = before.slept_in_test;
         self.tx.committed_row_version = before.committed_row_version;
+        self.work_date = before.work_date;
+        if self.global_language() != before.language {
+            self.events.caption_context_revision += 1;
+            self.set_language(before.language);
+        }
         self.park_session(self.session_id_override);
         self.forget_refusal();
     }

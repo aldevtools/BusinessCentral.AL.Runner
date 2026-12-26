@@ -24,7 +24,7 @@ pub(crate) struct SessionLanguage {
     started_with: Option<i32>,
 }
 
-/// The test session's part of [`SessionLanguage`] while a page background task's worker runs.
+/// The test session's part of [`SessionLanguage`] while a page background task's worker or a session `StartSession` started runs.
 pub(crate) struct ParkedLanguage {
     language: i32,
     set_by: Vec<(u64, i32)>,
@@ -64,10 +64,15 @@ impl Session {
     }
 
     /// The worker has ended: the test session goes on in its own language, whatever the worker set (same test, `1031, after
-    /// that task`).
-    pub(crate) fn language_leave_worker(&mut self, parked: ParkedLanguage) {
+    /// that task`). The end of a session `StartSession` started is the same (corpus-pr2924:"LT SHV Tests"/StartedSession_SETOPEN_AFTER):
+    /// `assumed` is the entry of the caller.
+    pub(crate) fn language_leave_worker(
+        &mut self,
+        parked: ParkedLanguage,
+        assumed: al_builtins::assumptions::Assumption,
+    ) {
         if self.global_language() != parked.language {
-            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::HttpMockedStatusRefused);
+            al_builtins::assumptions::assume(assumed);
             self.events.caption_context_revision += 1;
             self.set_language(parked.language);
         }
