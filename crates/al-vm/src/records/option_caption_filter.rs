@@ -4,7 +4,8 @@
 //! Pinned: Record.SetFilter in the measured shape (`MeasuredSetFilter`), members and captions that are not blank, the caption
 //! as written, alone or in a `|` list, under GlobalLanguage 1033 and 1030 (corpus:"LT GL Filter NonMember"/OptionCaption_NonMember_English1033,
 //! corpus:"LT GL Filter NonMember"/OptionCaption_NonMember_Danish1030: `Small`, `Medium|L`). Under 1033 also on a field with a blank
-//! first member: Record.SetFilter in all three forms, one caption also in another case
+//! first member: Record.SetFilter in all three forms, one caption also in another case,
+//! no blank beside an operator or at an end
 //! (corpus:"LT OT Filter Tests"/FilterRecord_OptionBlankFirstMember), and FieldRef.SetFilter without placeholder arguments of one
 //! caption (corpus:"LT OT Filter Tests"/FilterFieldRef_OptionAndEnum). Their other combinations under 1033 rest on assumption
 //! `option-caption-filter`. Every other shape parses as main did (a caption is then no member). Entry point:
@@ -139,10 +140,17 @@ impl Session {
             return parse(text);
         }
         let one_term = form == Form::Terms && !text.contains('|');
+        // No pinned text has a blank beside an operator or at an end.
+        let no_edge_blank = text
+            .split(['|', '>'])
+            .flat_map(|t| t.split(".."))
+            .all(|t| t == t.trim());
         let pinned = match (caller, blank) {
             (Some(CaptionCaller::Record), false) => !matches.other_case && form == Form::Terms,
-            (Some(CaptionCaller::Record), true) => language == 1033 && (one_term || !matches.other_case),
-            (_, blank) => language == 1033 && blank && one_term && !matches.other_case,
+            (Some(CaptionCaller::Record), true) => {
+                language == 1033 && no_edge_blank && (one_term || !matches.other_case)
+            }
+            (_, blank) => language == 1033 && blank && one_term && no_edge_blank && !matches.other_case,
         };
         if pinned {
             return parsed;
