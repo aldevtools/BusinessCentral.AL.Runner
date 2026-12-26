@@ -754,7 +754,7 @@ impl Session {
                 // corpus:"LT Y43 SA FlowField Tests"/Y43_G415_SetAscendingFalse_FindSetOrder `WHERE(Field1=1(1))`), and an Enum filter too, from a Record and a RecordRef
                 // (corpus master format-evaluate/EnumCaptionReaders.al:1530-1551, ECR_RecordRefSetViewEnumName_GetViewFalseWritesTheOrdinal).
                 // A Boolean filter is 1 and 0 there too, in every filter form
-                // (corpus-pr2583:RECFG1StaleReaders.Codeunit.al Group1_StaleReaders_GetViewBoolean_*).
+                // (measured on BC 28.5: corpus PR 2583, RECFG1StaleReaders.Codeunit.al, Group1_StaleReaders_GetViewBoolean_*).
                 let numeric_value = !use_names
                     && record_form
                     && matches!(
