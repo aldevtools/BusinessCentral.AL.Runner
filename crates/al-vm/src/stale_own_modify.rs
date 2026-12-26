@@ -228,6 +228,7 @@ impl Session {
             }));
             if let Some(e) = b.version_entry.0.as_mut().filter(|e| e.source.version == v) {
                 e.failed_inserts += 1;
+                e.inserted_here = false;
                 e.failed_insert_hook = insert_hook;
             }
         }

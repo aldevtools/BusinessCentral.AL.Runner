@@ -150,10 +150,12 @@ impl Session {
     /// refused, one Commit after its write. The caller has the refused verdict in a transaction that wrote and locked
     /// nothing, a statement-form Delete of a Record variable, a table with a hook, no extension delete trigger and database
     /// triggers as `stale_delete_database_triggers_measured` allows them (a Delete inside a used TryFunction is refused
-    /// before this, so the raise always rolls back). The buffer's own Insert put the row there (`HeldVersion::inserted_here`), and
-    /// the version entry's key, company and test are the buffer's and the session's now. Assumption `stale-delete-triggers-one-commit` (corpus PR 2626,
+    /// before this, so the raise always rolls back). The buffer's own Insert put the row there (`HeldVersion::inserted_here`), no
+    /// guarded Insert of it failed since, the version entry's key, company and test are the buffer's and the session's
+    /// now, and the table had only Modifies since the version (`WriteCounts::only_modified_since`): the stored row is
+    /// the one the buffer wrote, made newer by another variable's Modify, not deleted and inserted again or renamed. Assumption `stale-delete-triggers-one-commit` (corpus PR 2626,
     /// record/crud/StaleDeleteTriggers.al, codeunit "SDL Stale Delete"): the version is from the variable's own Insert
-    /// (:261-:298), or its own Modify after that Insert (:221-:258), and exactly one Commit came after it. `true` flags the
+    /// (:261-:298), or its own Modify after that Insert in the same transaction (:221-:258), and exactly one Commit came after it. `true` flags the
     /// run with the assumption.
     pub(super) fn stale_delete_one_commit(&self, t: &TableDef, rec: &Rec, i: usize) -> bool {
         let r = rec.borrow();
@@ -174,6 +176,11 @@ impl Session {
                 && e.inserted_here
                 && !e.fields_replaced
                 && !e.deleted
+                && e.failed_inserts == 0
+                && self
+                    .tx
+                    .write_counts
+                    .only_modified_since(t.object, &r.company, e.source.writes[0])
                 && same_key(&e.source.key, &t.primary_key(&r.fields))
                 && e.source.company == r.company
                 && e.source.tests == self.pages.test_methods_started
@@ -186,6 +193,46 @@ impl Session {
             assume(Assumption::StaleDeleteTriggersOneCommit);
         }
         measured
+    }
+
+    /// The delete hooks of a stale Delete that BC refuses after they ran: the OnBeforeDeleteEvent subscribers, then
+    /// (`run`) the OnDelete trigger. `one_commit`: the version field and the buffer's version of a
+    /// `stale_delete_one_commit` Delete, which adds the database trigger and holds the hooks to what the cells measure,
+    /// whether they return or raise. A trigger that raises is measured (StaleDeleteTriggers.al:221, :261); a
+    /// subscriber that raises has no cell. The older path (two or three Commits back, `one_commit` none) is unchanged.
+    pub(super) fn stale_delete_hooks(
+        &mut self,
+        t: &TableDef,
+        rec: &Rec,
+        run: bool,
+        one_commit: Option<(usize, i64)>,
+    ) -> Result<(), Signal> {
+        let commits = self.commits;
+        let subscribed = self.table_event(t, "onbeforedeleteevent", rec, None, run, None);
+        if one_commit.is_some() && subscribed.as_ref().is_err_and(|e| e.raised().is_some()) {
+            return Self::stale_delete_hooks_unpinned(t);
+        }
+        subscribed?;
+        let mut triggered = Ok(());
+        if run && let Some(tr) = self.table_trigger(t, "OnDelete") {
+            let x = Self::xrec_handle(rec, rec.borrow().fields.to_vec());
+            triggered = self.run_trigger(t.object as usize, tr, rec, Some(&x)).map(drop);
+        }
+        let Some((i, mine)) = one_commit else {
+            return triggered;
+        };
+        match triggered {
+            Ok(()) => {
+                self.stale_delete_database_trigger(t, rec)?;
+                self.stale_delete_hooks_left_the_row(t, rec, i, mine, commits)
+            }
+            Err(e) => {
+                if e.raised().is_some() {
+                    self.stale_delete_hooks_left_the_row(t, rec, i, mine, commits)?;
+                }
+                Err(e)
+            }
+        }
     }
 
     /// The delete hooks of a `stale_delete_one_commit` Delete ran: refuse if they did what may let BC's Delete answer

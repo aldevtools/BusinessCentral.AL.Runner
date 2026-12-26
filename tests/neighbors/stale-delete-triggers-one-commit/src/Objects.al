@@ -337,3 +337,163 @@ codeunit 51316 "SDN Database Triggers"
             Error('SDN database subscriber refuses.');
     end;
 }
+
+table 51330 "SDN Raise"
+{
+    fields
+    {
+        field(1; "No."; Code[10]) { }
+        field(2; Value; Integer) { }
+    }
+
+    keys
+    {
+        key(PK; "No.") { Clustered = true; }
+    }
+
+    trigger OnDelete()
+    begin
+        Error('x');
+    end;
+}
+
+table 51331 "SDN Commit Raise"
+{
+    fields
+    {
+        field(1; "No."; Code[10]) { }
+        field(2; Value; Integer) { }
+    }
+
+    keys
+    {
+        key(PK; "No.") { Clustered = true; }
+    }
+
+    trigger OnDelete()
+    begin
+        Commit();
+        Error('x');
+    end;
+}
+
+table 51332 "SDN Write Commit Raise"
+{
+    fields
+    {
+        field(1; "No."; Code[10]) { }
+        field(2; Value; Integer) { }
+    }
+
+    keys
+    {
+        key(PK; "No.") { Clustered = true; }
+    }
+
+    trigger OnDelete()
+    var
+        Other: Record "SDN Dependent";
+    begin
+        Other."No." := 'Z';
+        Other.Insert();
+        Commit();
+        Error('x');
+    end;
+}
+
+table 51333 "SDN Lock Raise"
+{
+    fields
+    {
+        field(1; "No."; Code[10]) { }
+        field(2; Value; Integer) { }
+    }
+
+    keys
+    {
+        key(PK; "No.") { Clustered = true; }
+    }
+
+    trigger OnDelete()
+    var
+        Other: Record "SDN Dependent";
+    begin
+        Other.LockTable();
+        if Other.FindFirst() then;
+        Error('x');
+    end;
+}
+
+table 51334 "SDN Own Raise"
+{
+    fields
+    {
+        field(1; "No."; Code[10]) { }
+        field(2; Value; Integer) { }
+    }
+
+    keys
+    {
+        key(PK; "No.") { Clustered = true; }
+    }
+
+    trigger OnDelete()
+    var
+        Other: Record "SDN Own Raise";
+    begin
+        Other."No." := 'Z';
+        Other.Insert();
+        Error('x');
+    end;
+}
+
+table 51335 "SDN Sub Raise"
+{
+    fields
+    {
+        field(1; "No."; Code[10]) { }
+        field(2; Value; Integer) { }
+    }
+
+    keys
+    {
+        key(PK; "No.") { Clustered = true; }
+    }
+}
+
+table 51336 "SDN Sub Commit Raise"
+{
+    fields
+    {
+        field(1; "No."; Code[10]) { }
+        field(2; Value; Integer) { }
+    }
+
+    keys
+    {
+        key(PK; "No.") { Clustered = true; }
+    }
+}
+
+codeunit 51340 "SDN Sub Raise S"
+{
+    [EventSubscriber(ObjectType::Table, Database::"SDN Sub Raise", 'OnBeforeDeleteEvent', '', false, false)]
+    local procedure Before(var Rec: Record "SDN Sub Raise"; RunTrigger: Boolean)
+    begin
+        if Rec.IsTemporary() then
+            exit;
+        Error('sub');
+    end;
+}
+
+codeunit 51341 "SDN Sub Commit Raise S"
+{
+    [EventSubscriber(ObjectType::Table, Database::"SDN Sub Commit Raise", 'OnBeforeDeleteEvent', '', false, false)]
+    local procedure Before(var Rec: Record "SDN Sub Commit Raise"; RunTrigger: Boolean)
+    begin
+        if Rec.IsTemporary() then
+            exit;
+        Commit();
+        Error('sub');
+    end;
+}

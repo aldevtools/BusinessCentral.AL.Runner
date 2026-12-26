@@ -128,7 +128,7 @@ impl Session {
     /// told apart from one before it (Q4 :481 and Q6 :528 commit before the TARGET Insert).
     pub(crate) fn note_commit_for_version_entries(&mut self) {
         if !self.stale_writes_noted() {
-            self.tx.write_counts.note_unmeasured();
+            self.tx.write_counts.note_unnoted();
         }
         self.tx.write_counts.at_commit = self.tx.write_counts.all;
     }
@@ -258,12 +258,16 @@ impl Session {
             None => self.tx.open.table_writes.of(t.object, &company),
         };
         let key = t.primary_key_shared(&r.fields);
-        // The Insert puts the row there; an own Modify of it through the same buffer keeps that fact, every other write
-        // and every copy drops it.
+        // The Insert puts the row there; an own Modify of it through the same buffer in the same transaction keeps that
+        // fact; every other write, a later transaction, a failed guarded Insert and every copy drop it.
         let inserted_here = match how {
             VersionHow::OwnInsert => true,
             VersionHow::OwnModify => r.version_entry.0.as_ref().is_some_and(|p| {
-                p.via == VersionVia::Own && p.inserted_here && !p.fields_replaced && same_key(&p.source.key, &key)
+                p.via == VersionVia::Own
+                    && p.inserted_here
+                    && !p.fields_replaced
+                    && same_key(&p.source.key, &key)
+                    && p.source.commits == self.commits
             }),
             _ => false,
         };

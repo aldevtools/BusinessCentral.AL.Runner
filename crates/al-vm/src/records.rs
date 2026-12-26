@@ -1167,16 +1167,7 @@ impl Session {
                         && self.stale_delete_database_triggers_measured(t)?
                         && self.stale_delete_one_commit(t, rec, i);
                     if one_commit || (refused_in_untouched_tx && y32) {
-                        let commits = self.commits;
-                        self.table_event(t, "onbeforedeleteevent", rec, None, run, None)?;
-                        if run && let Some(tr) = self.table_trigger(t, "OnDelete") {
-                            let x = Self::xrec_handle(rec, rec.borrow().fields.to_vec());
-                            self.run_trigger(t.object as usize, tr, rec, Some(&x))?;
-                        }
-                        if one_commit {
-                            self.stale_delete_database_trigger(t, rec)?;
-                            self.stale_delete_hooks_left_the_row(t, rec, i, mine, commits)?;
-                        }
+                        self.stale_delete_hooks(t, rec, run, one_commit.then_some((i, mine)))?;
                         return Err(self.record_changed(t, rec)?);
                     }
                     let row_written =

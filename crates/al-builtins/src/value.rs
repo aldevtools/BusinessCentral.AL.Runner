@@ -1090,6 +1090,7 @@ impl VersionEntry {
     pub fn now_via(&mut self, via: VersionVia) {
         if let Some(h) = self.0.as_mut() {
             h.via = h.via.then(via);
+            h.inserted_here = false;
         }
     }
 }
@@ -1120,8 +1121,9 @@ pub struct HeldVersion {
     /// Another record's fields replaced the buffer's since it got the version, by a writer that keeps the version
     /// (al-vm `Session::note_fields_from_other_record`: RecordRef.SetTable, Page.GetRecord, Page.SetSelectionFilter, TransferFields; a copy keeps it).
     pub fields_replaced: bool,
-    /// The buffer's own Insert put the row there, and only its own Modifies stamped the version since. No copy has it
-    /// (`carried`). Read only by al-vm `stale_delete_one_commit`.
+    /// The buffer's own Insert put the row there, and only its own Modifies of the same transaction stamped the version
+    /// since, with no failed guarded Insert. No copy has it (`carried`, `now_via`). Read only by al-vm
+    /// `stale_delete_one_commit`.
     pub inserted_here: bool,
     /// The copy that this copy was made from held the version by this way (`None`: the version's own variable).
     pub carried_from: Option<VersionVia>,
