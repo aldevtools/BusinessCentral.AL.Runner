@@ -414,14 +414,15 @@ impl Session {
 
     fn read_refilled_rows_as(&mut self, st: &St, rows: &[Vec<Value>], at: usize, walk: Walk) -> Result<(), Signal> {
         let part = walk != Walk::Plain;
-        let (which, steps) = match walk {
+        // `drives`: the walk in which OnNextRecord steps, and which without OnAfterGetCurrRecord ends before the two reads of the
+        // row; Rec is put back on it unread.
+        let (which, drives) = match walk {
             Walk::Plain | Walk::Part => ("=>", false),
-            Walk::NewRow(which) => (which, self.declares(st, "onnextrecord")),
-            Walk::OtherPart => ("=>", self.declares(st, "onnextrecord")),
+            Walk::NewRow(which) => (which, true),
+            Walk::OtherPart => ("=>", true),
         };
-        // Without OnAfterGetCurrRecord these walks end before the two reads of the row; Rec is put back on it unread.
-        let ends_unread =
-            matches!(walk, Walk::NewRow(_) | Walk::OtherPart) && !self.declares(st, "onaftergetcurrrecord");
+        let steps = drives && self.declares(st, "onnextrecord");
+        let ends_unread = drives && !self.declares(st, "onaftergetcurrrecord");
         st.borrow_mut().reread_at_close = false;
         let rec = self.page_rec(st);
         let before = self.xrec_before_move(st);

@@ -1,6 +1,6 @@
 //! `CurrPage.Update` of a control's OnValidate on a part's new row (src/pages/part_new_row_update.rs), one test per rule. The
 //! expected log of a measured shape is Business Central's (assumption `new-part-row-update`, corpus pull request 2724: the
-//! cell named at each test, measured on 28.5). A gate test holds the log of main for a shape that keeps main's answer.
+//! cell named at each test, measured on 28.5). A gate test holds main's answer for a shape that keeps it.
 //! The log: New, the Item SetValue, the row shown, the Qty SetValue, the row shown, Close, the stored rows.
 
 use al_builtins::native::Signal;
@@ -348,6 +348,7 @@ fn another_part_without_current_read_runs_on_find_record_from_its_later_row() {
     );
 }
 
+/// Not measured: refused, as on main.
 #[test]
 fn gate_a_refused_insert_beside_a_second_part_without_both_keeps_main() {
     let r = run(Cell {
@@ -362,6 +363,7 @@ fn gate_a_refused_insert_beside_a_second_part_without_both_keeps_main() {
     );
 }
 
+/// Not measured: main's log (no read before the Qty OnValidate).
 #[test]
 fn gate_a_part_without_current_read_with_both_and_update_true_keeps_main() {
     assert_eq!(
@@ -382,6 +384,7 @@ fn gate_a_part_without_current_read_with_both_and_update_true_keeps_main() {
     );
 }
 
+/// Not measured: main's log (no O.* and B.* reads).
 #[test]
 fn gate_an_unpinned_host_with_a_changed_row_does_not_read_other_parts() {
     assert_eq!(
