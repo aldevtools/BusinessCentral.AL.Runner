@@ -764,7 +764,6 @@ impl Session {
                 .page_type
                 .as_ref()
                 .is_some_and(|t| t.lower() == "listpart")
-            && self.has_source(part)
             && !self.page_rec(part).borrow().temporary
             && (key == 0 || self.declares(part, "onfindrecord"))
             && page.extensions.is_empty()
