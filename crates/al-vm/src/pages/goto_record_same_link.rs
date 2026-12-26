@@ -11,6 +11,9 @@ use al_ir::{self as ir, LinkEntry};
 use super::parts::LINK_GROUP;
 use super::*;
 
+/// The platform's fields start here; its user-name FlowFields are on every table, the cells' too.
+const FIRST_SYSTEM_FIELD: u32 = 2_000_000_000;
+
 impl Session {
     /// Whether `child`, about to be filtered by `fresh` on its link's `fields`, keeps its rows and runs nothing: the filters
     /// are the ones it has, and it stands on a row or `keeps_link` says it keeps a blank one too.
@@ -94,7 +97,9 @@ impl Session {
         let rec = self.page_rec(child);
         let table = self.table(&self.page_rec(child))?;
         // A FlowField may have changed with no write to the row; a filter beside the link may hide the shown row.
-        if table.fields.iter().any(|f| !f.stored) || rec.borrow().filters.iter().any(|f| f.group != LINK_GROUP) {
+        if table.fields.iter().any(|f| !f.stored && f.id < FIRST_SYSTEM_FIELD)
+            || rec.borrow().filters.iter().any(|f| f.group != LINK_GROUP)
+        {
             return Ok(false);
         }
         if !matches!(
