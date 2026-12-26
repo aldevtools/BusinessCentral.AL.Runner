@@ -473,10 +473,7 @@ impl Session {
     /// OnAfterGetRecord and a page background task; corpus PR 2870 `PartOpen_*`, `All_*` and corpus PR 2822 `PartExt_*`: a part
     /// that another app extends). Only a part that runs code shows it: another one reads its rows as main did.
     fn sheet_stay_measured(&mut self, st: &St, before: &StayBefore) -> Result<bool, Signal> {
-        let opened = {
-            let s = st.borrow();
-            !s.lookup && !s.mode_switched_since_open && (s.test_open_view() || s.test_open_edit())
-        };
+        let opened = Self::opened_by_test_for_edit_or_view(&st.borrow());
         let sheet = matches!(self.stay_host(st)?, Some(StayHost::WorksheetNoInsert));
         if !opened
             || !sheet
