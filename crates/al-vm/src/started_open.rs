@@ -63,12 +63,66 @@ struct Before {
     language: i32,
 }
 
+/// What the open transaction of a company-open subscriber holds, set aside while the session it starts runs
+/// ([`Session::hold_open_tx`]).
+pub(crate) struct HeldTx {
+    store: al_data::memory::MemStore,
+    /// Of the committed store the new session starts with: what it writes shows as a difference.
+    mutations: u64,
+    isolated_storage: std::collections::HashMap<(String, String), (String, bool, bool)>,
+    sequences: std::collections::HashMap<(String, String), crate::sessionops::Sequence>,
+}
+
 impl Session {
     /// Whether a guarded static `XmlPort.Import` inside a TryFunction runs where a cell measured it: directly in one whose result
     /// is used, in a company-open subscriber of a started session (corpus-pr2655:"LT COS Tests", the XMLPORT cells; assumption
     /// `started-session-company-open`).
     pub(crate) fn import_in_try_measured(&self) -> bool {
         self.background_session && self.opening_company && self.used_try_in_this_world()
+    }
+
+    /// The tables the open transaction inserted rows into or locked. `None`: nothing is held, or a write other than an Insert.
+    fn held_tables(&self) -> Option<std::collections::BTreeSet<u32>> {
+        let open = &self.tx.open;
+        let mut tables: std::collections::BTreeSet<u32> = open.tables_inserted.iter().map(|t| t.0).collect();
+        let inserts_only = (open.writes.iter()).all(|w| w.kind == crate::state::TxWriteKind::Insert)
+            && self.store.tables_rolled_back_since(0) == tables
+            && !self.store.virtual_write_pending()
+            && open.deferred_insert.is_none();
+        tables.extend(open.locked_tables.iter().map(|l| l.table));
+        tables.extend(open.locks.isolation_lock_tables.iter().map(|t| t.0));
+        (inserts_only && !tables.is_empty()).then_some(tables)
+    }
+
+    /// A subscriber of OnCompanyOpen starts a session while its transaction holds inserted rows or locks: the new session starts
+    /// with the committed rows (corpus-pr2655:"LT COS Tests", the cells INSERT, LOCK, RILOCK, RRLOCK, REPEAT and RRILOCK with
+    /// SESSION; assumption `company-open-pending-transaction`). `None`: a shape no cell measured.
+    pub(crate) fn hold_open_tx(&mut self) -> Option<HeldTx> {
+        let rows_and_locks_only = self.events.isolated_subscribers.is_empty()
+            && self.isolated_storage == self.isolated_committed
+            && !self.sequence_step_open();
+        let tables = rows_and_locks_only.then(|| self.held_tables()).flatten()?;
+        let store = self.store.clone();
+        al_data::Store::rollback(&mut self.store);
+        self.store.watch_window(tables);
+        Some(HeldTx {
+            store,
+            mutations: self.store.mutations(),
+            isolated_storage: self.isolated_storage.clone(),
+            sequences: self.sequences.clone(),
+        })
+    }
+
+    /// The session started under [`Session::hold_open_tx`] ended: the open transaction goes on with what it held. Whether the
+    /// session is a measured one: it wrote nothing and reached no table the transaction holds.
+    pub(crate) fn put_back_open_tx(&mut self, held: HeldTx) -> bool {
+        let reached = self.store.watch_window_end().is_some();
+        let wrote = self.store.mutations() != held.mutations
+            || self.isolated_storage != held.isolated_storage
+            || self.sequences != held.sequences;
+        self.store.restore(held.store);
+        assume(Assumption::CompanyOpenPendingTransaction);
+        !reached && !wrote
     }
 
     /// The steps the sessions `StartSession` starts from now on open their company with (al-testrun `started_open::plan`).

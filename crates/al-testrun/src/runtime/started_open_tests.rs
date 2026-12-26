@@ -9,6 +9,9 @@ use al_builtins::value::Value;
 const BASE: &str = r#"
 table 50900 Seen { fields { field(1; Id; Integer) { AutoIncrement = true; } field(2; E; Text[80]) { } } keys { key(PK; Id) { } } }
 table 50901 Other { fields { field(1; Id; Integer) { } } keys { key(PK; Id) { } } }
+table 50942 Arm { fields { field(1; Id; Integer) { } } keys { key(PK; Id) { } } }
+codeunit 50945 Nothing { trigger OnRun() begin end; }
+codeunit 50946 ReadsOther { trigger OnRun() var O: Record Other; begin if O.FindFirst() then; end; }
 codeunit 50904 Started { trigger OnRun() var S: Record Seen; begin S.E := 'run'; S.Insert(); end; }
 codeunit 50903 Starter
 {
@@ -19,6 +22,7 @@ codeunit 50903 Starter
         if S.FindSet() then repeat T += S.E + ';'; until S.Next() = 0;
         exit(T + GetLastErrorText());
     end;
+    procedure StartArmed(): Text var A: Record Arm; begin A.Insert(); Commit(); exit(Start()); end;
     procedure ReadOther(): Text var O: Record Other; begin exit(Format(O.Count())); end;
     procedure ReadSeen(): Text var S: Record Seen; begin exit(Format(S.Count())); end;
 }
@@ -272,5 +276,61 @@ fn a_subscriber_of_a_started_session_imports_in_a_try_function() {
         assert_eq!(import(50930, "<Root></Root>"), "true:true;run;", "{event}");
         assert_eq!(import(50931, "<Root><T><Id>1</Id></T></Root>"), "true:run;", "{event}");
         assert_eq!(import(50930, "<Root>"), "true:run;", "{event}");
+    }
+}
+
+/// What `Starter.StartArmed` answers, and the rows of `Other` left, when the first OnCompanyOpen subscriber does `act` (after a
+/// Commit), starts a session of codeunit `runs`, notes what that returned and does `then`.
+fn started_in_open_tx(act: &str, runs: &str, then: &str) -> (String, String) {
+    let open = sub(
+        50920,
+        "OnCompanyOpen",
+        &format!("if not A.Get() then exit; A.Delete(); Commit(); {act} L.E := Format(StartSession(I, Codeunit::{runs}), 0, 9); L.Insert(); {then}"),
+    )
+    .replace("I: Integer;", "I: Integer; A: Record Arm; R: RecordRef;");
+    let app = format!("{BASE}{open}");
+    let mut s = session(&[("A", &[], &app, true)]);
+    (call(&mut s, "StartArmed"), call(&mut s, "ReadOther"))
+}
+
+/// A subscriber of OnCompanyOpen with a pending Insert or a lock starts a session that neither writes nor reads what is held
+/// (corpus-pr2655:"LT COS Tests", the cells INSERT, LOCK, RILOCK, RRLOCK, REPEAT and RRILOCK with SESSION): StartSession answers true
+/// and the pending rows stay pending.
+#[test]
+fn a_subscriber_starts_a_session_while_its_transaction_holds_rows_or_locks() {
+    let own = |s: &str, n: &str| (s.to_string(), n.to_string());
+    let insert = "O.Id := 7; O.Insert();";
+    for act in [
+        "O.LockTable();",
+        "O.ReadIsolation := IsolationLevel::UpdLock; if O.FindSet() then;",
+        "O.ReadIsolation := IsolationLevel::RepeatableRead; if O.FindSet() then;",
+        "R.Open(Database::Other); R.LockTable();",
+        "R.Open(Database::Other); R.ReadIsolation := IsolationLevel::UpdLock; if R.FindSet() then;",
+    ] {
+        assert_eq!(
+            started_in_open_tx(act, "Nothing", ""),
+            own("true:true;run;", "0"),
+            "{act}"
+        );
+    }
+    assert_eq!(started_in_open_tx(insert, "Nothing", ""), own("true:true;run;", "1"));
+    // The error of the subscriber takes the pending row back: the end of the session it started did not commit it.
+    let failed = started_in_open_tx(insert, "Nothing", "Error('x');");
+    assert_eq!(failed, own("false:", "0"));
+}
+
+/// Not measured, so the session opens as if no subscriber had run: a session that reads a held table or writes a row, and a pending
+/// write that is no Insert.
+#[test]
+fn a_session_started_in_an_open_transaction_keeps_mains_answer_where_no_cell_is() {
+    let insert = "O.Id := 7; O.Insert();";
+    for (act, runs) in [
+        (insert, "ReadsOther"),
+        ("O.LockTable();", "ReadsOther"),
+        (insert, "Started"),
+        ("O.Id := 7; O.Insert(); O.Rename(8);", "Nothing"),
+    ] {
+        let (answer, other) = started_in_open_tx(act, runs, "");
+        assert_eq!((answer.as_str(), other.as_str()), ("true:run;", "0"), "{act} {runs}");
     }
 }

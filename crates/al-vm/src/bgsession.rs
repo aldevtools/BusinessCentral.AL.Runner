@@ -163,8 +163,15 @@ impl Session {
         if company.as_deref().is_some_and(|c| c != &*self.cx.company) {
             return refuse("a session in another company");
         }
+        const HELD: &str = "a start while the starting session holds an uncommitted write or a lock";
+        let mut held = None;
         if self.in_write_transaction()? || !self.tx.open.locked_tables.is_empty() {
-            return refuse("a start while the starting session holds an uncommitted write or a lock");
+            if from_open && value_used && record.is_none() && timeout_ms.is_none() {
+                held = self.hold_open_tx();
+            }
+            if held.is_none() {
+                return refuse(HELD);
+            }
         }
         let mut plain_record = false;
         let no_record = record.is_none();
@@ -256,6 +263,11 @@ impl Session {
         // A write that no site of `bg_write_done` took in is one no cell measured (an allow list: the kinds of write the matrix
         // BgSessionMatrix.al runs are the ones that note themselves; every other write of the store is unmeasured).
         self.bg_write_check();
+        let held_measured = held.is_none_or(|h| {
+            self.put_back_open_tx(h)
+                && opened == crate::started_open::Opened::Ran
+                && matches!(ran, Ok(Value::Boolean(true)))
+        });
         self.background_session = starter_in_background;
         self.started_open.from_open = starter_from_open;
         let committed_row_version = self.tx.committed_row_version;
@@ -289,6 +301,9 @@ impl Session {
             al_builtins::assumptions::Assumption::StartedSessionHostValues,
         );
         self.application_areas = parked.application_areas;
+        if !held_measured && !matches!(ran, Err(Signal::Unsupported(_))) {
+            return refuse(HELD);
+        }
         if self.started_open.failed {
             return Ok(id);
         }
