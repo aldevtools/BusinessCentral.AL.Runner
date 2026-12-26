@@ -1,6 +1,5 @@
 # Every cell checks the readings of BC 28.5 (local measurement; the probe is corpus pull request 2896). Main stores the value past the
 # range in most of them; the head raises the range error.
-FW Kept Tests::Format_UnmeasuredLanguage_PastTheRange	ASSUMED decimal-field-write-range (corpus pull request 2896)
 FW Kept Tests::StrSubstNo_PastTheRange	REFUSED The value of Decimal parameter  is outside of the permitted range.
 FW Tests::BigintegerAssign	PINNED corpus:"DEC FieldShapes Tests"/BigInteger_Cells
 FW Tests::BigintegerFieldrefValidate	ASSUMED decimal-field-write-range (corpus pull request 2896)

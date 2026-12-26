@@ -188,6 +188,34 @@ codeunit 50111 "FW Kept Tests"
         Error(Format(D, 0, '<Sign><Integer><Decimals>'));
     end;
 
+    local procedure FormatUnder(Language: Integer)
+    var
+        D: Decimal;
+        T: Text;
+    begin
+        D := 10000000000000000.0;
+        GlobalLanguage(Language);
+        asserterror T := Format(D);
+        T := GetLastErrorText();
+        GlobalLanguage(1033);
+        if not T.StartsWith('The value of Decimal parameter  is outside of the permitted range. The current value is: 10,000,000,000,000,000.') then
+            Error('%1', T);
+    end;
+
+    [Test]
+    procedure Format_ArabicEnglishText_KeepsAPass()
+    begin
+        // Measured: BC has no Arabic text, the error is the English one.
+        FormatUnder(1025);
+    end;
+
+    [Test]
+    procedure Format_UnmeasuredLanguage_KeepsAPass()
+    begin
+        // A language nobody measured keeps main's English text.
+        FormatUnder(1106);
+    end;
+
     [Test]
     procedure Format_UnmeasuredLanguage_PastTheRange()
     var

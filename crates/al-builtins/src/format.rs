@@ -1001,7 +1001,7 @@ pub(crate) fn pad(s: String, length: i32) -> String {
 /// a Duration converted into a Decimal: corpus:"LT P85 Duration Convert"/Duration_To_Integer_BeyondRange `af126`).
 /// Below 1,000,000,000,000,000 a cell shows the text of +-999,999,999,999,999.995 (corpus:"LT DOX Overflow Tests"/FieldRange_995a);
 /// the callers mark the rest ([`below_first_pinned`]). The text is that of the global
-/// `language` (`format/decimal_range.rs`); the callers mark every one but 1033.
+/// `language` (`format/decimal_range.rs`); the callers decide which carry a mark.
 pub(crate) fn decimal_range_error(d: &rust_decimal::Decimal, language: i32) -> Option<FormatFail> {
     let limit = rust_decimal::Decimal::new(99_999_999_999_999_999, 2);
     if d.abs() <= limit {
@@ -1063,7 +1063,8 @@ fn format_decimal(d: &rust_decimal::Decimal, standard: i32, language: i32) -> Re
     if let Some(e) = decimal_range_error(d, language) {
         // `Format(D, 0, 9)` of 999,999,999,999,999.995: corpus:"LT DOX Overflow Tests"/FieldRange_995a `format_995`.
         let value_pinned = !below_first_pinned(d) || (standard == 9 && *d == crate::ops::PAST_995);
-        if !value_pinned || !decimal_range::pinned(language) {
+        // Under a language without a text of its own the answer is main's: no mark.
+        if !value_pinned || decimal_range::translated(language) {
             crate::assumptions::assume(crate::assumptions::Assumption::DecimalFieldWriteRange);
         }
         return Err(e);

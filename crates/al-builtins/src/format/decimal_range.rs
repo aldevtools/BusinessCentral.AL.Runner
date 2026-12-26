@@ -9,6 +9,11 @@ pub(crate) fn pinned(language: i32) -> bool {
     language == 1033
 }
 
+/// Whether the text under the global language `language` is not the English one.
+pub(crate) fn translated(language: i32) -> bool {
+    around(language) != around(1033)
+}
+
 /// The message for the value shown as `shown`.
 pub(crate) fn range_error_message(shown: &str, language: i32) -> String {
     let (before, after) = around(language);
