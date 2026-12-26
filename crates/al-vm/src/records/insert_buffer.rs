@@ -482,6 +482,7 @@ impl Session {
         self.tx.get_from_al = method == RecordOp::Get && !self.through_recordref;
         self.tx.write_of_al = match method {
             RecordOp::Modify if self.through_recordref => Some(WriteOfAl::RecordRefModify),
+            RecordOp::Insert | RecordOp::Delete if self.through_recordref => Some(WriteOfAl::RecordRefWrite),
             _ if self.through_recordref => None,
             RecordOp::Insert => Some(WriteOfAl::Insert),
             RecordOp::Modify => Some(WriteOfAl::Modify),

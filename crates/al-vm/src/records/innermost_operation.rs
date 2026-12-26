@@ -45,6 +45,10 @@ struct Operation {
     depth: usize,
     xrec: Rec,
     method: RecordOp,
+    /// [`OpFacts::xrec_at_call`]; a Validate always answers.
+    ///
+    /// [`OpFacts::xrec_at_call`]: super::running_ops::OpFacts::xrec_at_call
+    answers: bool,
 }
 
 impl Session {
@@ -59,6 +63,7 @@ impl Session {
                 depth: o.depth,
                 xrec: o.xrec.borrow().clone()?,
                 method: o.facts.method,
+                answers: o.facts.xrec_at_call(),
             })
         });
         let validates = self.validate_sites.iter().filter(|v| v.handle == handle);
@@ -66,6 +71,7 @@ impl Session {
             depth: v.depth,
             xrec: v.xrec.clone(),
             method: RecordOp::Validate,
+            answers: true,
         });
         let mut on: Vec<Operation> = writes.chain(validates).collect();
         on.sort_by_key(|o| o.depth);
@@ -73,11 +79,11 @@ impl Session {
         on
     }
 
-    /// The innermost operation on `rc`, when its xRec answers for the procedures and Validates it reaches. `None` also when that
-    /// xRec has the mark of a trigger whose own reads refuse ([`super::ext_trigger_xrec::unmeasured_trigger_xrec`]): no cell
-    /// has such a trigger, so the callers go on without the rule (a Validate gets a copy of Rec).
+    /// The innermost operation on `rc`, when its xRec answers for the procedures and Validates it reaches. `None` also for
+    /// an insert or delete that no statement of AL code makes, and when that xRec has the mark of a trigger whose own reads refuse
+    /// for a fact without a cell ([`Self::note_operation_xrec`]): the callers go on without the rule (a Validate gets a copy of Rec).
     fn answering_operation(&self, rc: &Rec) -> Option<Operation> {
-        let op = self.operations_on(rc).pop()?;
+        let op = self.operations_on(rc).pop().filter(|op| op.answers)?;
         let mark = op.xrec.borrow().unpinned_buffer;
         (!mark.is_some_and(super::ext_trigger_xrec::unmeasured_trigger_xrec)).then_some(op)
     }
@@ -459,7 +465,7 @@ impl Session {
     /// A trigger or an event of the write operation that runs on `rec` at this depth gets `xrec`: it is the operation's xRec from
     /// now on. Called for every trigger and table event (`run_trigger`, `table_event`); those of a Validate have their own.
     /// An extension's trigger whose own reads refuse for a fact that is none of this rule ([`ExtXrecMiss::operation_measured`])
-    /// leaves an Insert its xRec, flagged.
+    /// leaves the operation its xRec, flagged.
     #[inline]
     pub(crate) fn note_operation_xrec(&self, rec: &Rec, xrec: Option<&Rec>) {
         let (Some(x), handle, depth) = (xrec, Rc::as_ptr(rec) as usize, self.frames.len()) else {
@@ -475,7 +481,7 @@ impl Session {
             && op.xrec_measured()
         {
             let mark = x.borrow().unpinned_buffer;
-            let keeps = op.facts.method == RecordOp::Insert && mark.is_some_and(ExtXrecMiss::operation_measured);
+            let keeps = mark.is_some_and(ExtXrecMiss::operation_measured);
             let mut of_op = op.xrec.borrow_mut();
             let kept = of_op.as_ref().filter(|_| keeps).map(|at_call| {
                 let mut kept = at_call.borrow().clone();

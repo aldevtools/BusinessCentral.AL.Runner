@@ -36,6 +36,8 @@ pub(crate) struct OpFacts {
     /// A statement of AL code on a Record variable (`TxState::write_of_al`, `TxState::rename_from_al`), not a row of a
     /// `ModifyAll` or `DeleteAll`, not a call through a RecordRef or a page.
     pub(crate) of_al: bool,
+    /// An `Insert` or `Delete` statement of AL code on a RecordRef.
+    pub(crate) of_recordref: bool,
     /// The statement's return value is used (`if not R.Modify(true)`): no cell has an outer statement of that form.
     pub(crate) guarded: bool,
     /// The record is a normal one in the shape the cells run: no filter form, whole write, temporary or marked record
@@ -57,6 +59,13 @@ impl OpFacts {
     /// before: the outer operations of `innermost_operation.rs` `Session::beside_operations`.
     pub(crate) fn al_statement(&self) -> bool {
         self.plain_statement() && self.run_trigger
+    }
+
+    /// Whether the operation's xRec is Rec at the call for the rule of `innermost_operation.rs`: an insert or delete that no statement
+    /// of AL code makes (a page, a report, an XmlPort) keeps the answers it has without the rule. BC gives the page's own xRec to an
+    /// insert by a page (0 at a new record, standalone app, BC 28.5).
+    pub(crate) fn xrec_at_call(&self) -> bool {
+        self.of_al || self.of_recordref || !matches!(self.method, RecordOp::Insert | RecordOp::Delete)
     }
 
     fn plain_statement(&self) -> bool {
@@ -148,7 +157,7 @@ impl Drop for RunningOpGuard {
 impl Session {
     /// [`Self::begin_operation`] for `method`, which is one of the operations (`None` for any other method). The one call of
     /// `record_op_inner`, the entry every Insert, Modify, Rename, Delete and DeleteAll passes.
-    pub(crate) fn begin_operation_of(&self, method: RecordOp, rec: &Rec, args: &[Value]) -> Option<RunningOpGuard> {
+    pub(crate) fn begin_operation_of(&mut self, method: RecordOp, rec: &Rec, args: &[Value]) -> Option<RunningOpGuard> {
         matches!(
             method,
             RecordOp::Insert | RecordOp::Modify | RecordOp::Rename | RecordOp::Delete | RecordOp::DeleteAll
@@ -161,6 +170,7 @@ impl Session {
                 RecordOp::Rename => self.tx.rename_from_al,
                 _ => false,
             };
+            let of_recordref = self.take_write_of_al(WriteOfAl::RecordRefWrite);
             let kind = match method {
                 RecordOp::Insert => CallKind::Insert,
                 RecordOp::Modify => CallKind::Modify,
@@ -175,6 +185,7 @@ impl Session {
                 method,
                 run_trigger,
                 of_al,
+                of_recordref,
                 guarded: self.ret_used,
                 record_ok: outer_record_miss(kind, &rec.borrow(), false, statement).is_ok(),
                 outside_try: self.tx.try_depth == 0,
@@ -199,6 +210,7 @@ impl Session {
             method: RecordOp::DeleteAll,
             run_trigger,
             of_al: false,
+            of_recordref: false,
             guarded: self.ret_used,
             record_ok: false,
             outside_try: self.tx.try_depth == 0,
