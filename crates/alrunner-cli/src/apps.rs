@@ -94,6 +94,7 @@ pub fn load(path: &Path, build: Option<&str>) -> Result<AppInput, String> {
             None
         },
         description: Some(m.description.clone()),
+        links: Some(m.links.clone()),
         layout_files: Vec::new(),
         id_ranges: Vec::new(),
         symbols: Vec::new(),

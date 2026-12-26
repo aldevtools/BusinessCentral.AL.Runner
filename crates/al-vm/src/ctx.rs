@@ -610,6 +610,7 @@ impl al_builtins::native::Ctx for Session {
                     dependencies: Vec::new(),
                     synthesized: true,
                     dependencies_assume: None,
+                    links: None,
                 })),
             }
         }
@@ -637,6 +638,7 @@ impl al_builtins::native::Ctx for Session {
             dependencies: Vec::new(),
             synthesized: true,
             dependencies_assume: None,
+            links: None,
         }
     }
     fn module_by_id(&self, id: &[u8; 16]) -> al_builtins::native::ModuleLookup {

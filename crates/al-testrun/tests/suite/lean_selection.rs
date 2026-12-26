@@ -88,6 +88,7 @@ fn app(id: &str, deps: &[&str], src: &str) -> AppSource {
 
 fn run(main: &str, only: &[u32], cache: Option<&std::path::Path>) -> CorpusRuntime {
     let manifest = |p: &str| Manifest {
+        links: Default::default(),
         implied_dependencies: Vec::new(),
         propagate_dependencies: None,
         listed_dependencies: None,

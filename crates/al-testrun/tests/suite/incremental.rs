@@ -165,6 +165,7 @@ fn manifests() -> Vec<Manifest> {
         .iter()
         .zip(["1.0.0.0", "27.5.0.0"])
         .map(|(p, v)| Manifest {
+            links: Default::default(),
             implied_dependencies: Vec::new(),
             propagate_dependencies: None,
             listed_dependencies: None,

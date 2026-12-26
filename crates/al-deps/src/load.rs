@@ -13,6 +13,7 @@ use crate::select::{
     APPLICATION_APP_ID, Candidate, DepDecl, MissingPolicy, Options, Project, SYSTEM_APP_ID, SelectError, resolve,
 };
 use crate::version::Version;
+use al_builtins::module_links::ManifestLinks;
 use al_sema::workspace::AppSource;
 use std::path::{Path, PathBuf};
 
@@ -129,6 +130,24 @@ pub fn parse_app_json(text: &str) -> Result<AppJson, String> {
         application: ver(&v, "application")?,
         dependencies,
     })
+}
+
+/// The links an `app.json` states, the one reading of them (`package.rs` reads the same of a `NavxManifest.xml`). A key that is
+/// absent or `null` is the empty text: the AL compiler writes the same package for it. A value that is no text, which the
+/// compiler refuses (AL1150), stays visible as its JSON.
+/// The keys are read in this spelling only: the compiler refuses the app for any other (`eula`, `Help`: AL0124).
+pub fn app_json_links(v: &serde_json::Value) -> ManifestLinks {
+    let link = |k: &str| match &v[k] {
+        serde_json::Value::Null => String::new(),
+        serde_json::Value::String(s) => s.clone(),
+        other => other.to_string(),
+    };
+    ManifestLinks {
+        context_sensitive_help_url: link("contextSensitiveHelpUrl"),
+        eula: link("EULA"),
+        help: link("help"),
+        privacy_statement: link("privacyStatement"),
+    }
 }
 
 /// The modules `internalsVisibleTo` of an `app.json` names, the one reading of it (`package.rs` reads the same of a
@@ -364,6 +383,8 @@ pub struct DependencyApp {
     pub logo: Option<al_ir::AppLogo>,
     /// The description the manifest declares.
     pub description: String,
+    /// The links the manifest states (`Manifest::links`).
+    pub links: ManifestLinks,
     /// The app ships package data (`*.navxdata`, [`ships_package_data`]), in a folder or a package.
     pub package_data: bool,
     /// The package data files of an app folder ([`package_data_files`]); empty for a package, whose files are not read.
@@ -952,6 +973,7 @@ pub fn read_planned(planned: Planned, req: &Request<'_>) -> Result<Loaded, Strin
             translations: extras.translations,
             logo: extras.logo,
             description: manifest.description.clone(),
+            links: manifest.links.clone(),
             package_data: extras.package_data,
             package_data_files: extras.package_data_files,
             internals_visible_to: manifest.internals_visible_to.clone(),

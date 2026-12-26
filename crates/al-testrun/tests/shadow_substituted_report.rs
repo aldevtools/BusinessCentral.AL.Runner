@@ -247,6 +247,7 @@ fn app(id: &str, deps: &[&str], src: &str) -> AppSource {
 fn run(main: &str, name: &str) -> Outcome {
     let manifest = |p: &str| Manifest {
         implied_dependencies: Vec::new(),
+        links: Default::default(),
         propagate_dependencies: None,
         listed_dependencies: None,
         publisher: p.into(),

@@ -377,6 +377,9 @@ pub struct AppInfo {
     /// manifest was read. Set by the front end on every run (`apply_manifests`); not part of the cache.
     #[serde(skip)]
     pub listed_dependencies: Option<ListedDependencies>,
+    /// The links the manifest states, for `ModuleInfo`; `None` when not known. Set as `listed_dependencies` is.
+    #[serde(skip)]
+    pub links: Option<al_builtins::module_links::ManifestLinks>,
     /// The packaged resources (`resourceFolders` of the manifest): name relative to its folder, content.
     #[serde(default)]
     pub resources: Vec<(String, Vec<u8>)>,

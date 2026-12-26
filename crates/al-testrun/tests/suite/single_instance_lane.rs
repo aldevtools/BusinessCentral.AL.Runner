@@ -81,6 +81,7 @@ fn app(id: &str, deps: &[&str], src: &str) -> AppSource {
 
 fn manifest(p: &str) -> Manifest {
     Manifest {
+        links: Default::default(),
         implied_dependencies: Vec::new(),
         propagate_dependencies: None,
         listed_dependencies: None,

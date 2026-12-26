@@ -87,6 +87,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `media_export.rs`: Which media `Media.ExportStream` gives back byte for byte. Entry: `exports_unchanged`.
 - `media_nothing_left.rs`: ImportStream of a source with nothing left. Entry: `check`.
 - `media_word_package.rs`: What the ImportFile and ImportStream of Media… Entry: `media_import_file`.
+- `module_links.rs`: The manifest links `ModuleInfo` answers from BC 29. Entry: `native_for`.
 - `moduleinfo.rs`: `NavApp.GetCurrentModuleInfo` and friends. Entry: `native_for`.
 - `native/mod.rs`: Native builtin implementations.
 - `ops.rs`: Value operations: conversion, arithmetic, comparison. Entry: `convert`.

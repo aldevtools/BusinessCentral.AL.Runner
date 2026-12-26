@@ -645,6 +645,8 @@ fn read_dependencies(req: &Request<'_>, provision: Option<&Provision>) -> Result
             target: String::new(),
             logo: d.logo.take(),
             description: Some(d.description.clone()),
+            // The platform's System app is no app a test installs: what BC answers for it is not measured.
+            links: (d.role == al_deps::load::Role::Standard).then(|| d.links.clone()),
             layout_files: Vec::new(),
             id_ranges: Vec::new(),
             symbols: d.preprocessor_symbols.clone(),

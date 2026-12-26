@@ -2214,6 +2214,8 @@ pub struct ModuleInfoState {
     /// The assumption a read of `dependencies` rests on: the list differs without the dependencies a corpus run added
     /// for the app's floors (al-vm `app_graph.rs`, `application-floor-implies-dependencies`). `None` for every other list.
     pub dependencies_assume: Option<crate::assumptions::Assumption>,
+    /// The links its manifest states; `None` for a module whose links are not known or not measured (`module_links`).
+    pub links: Option<Box<crate::module_links::ManifestLinks>>,
 }
 
 /// The global variables of one codeunit instance.

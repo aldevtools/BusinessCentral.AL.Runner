@@ -17,6 +17,7 @@ fn app(id: &str, deps: &[&str], src: &str) -> AppSource {
 
 fn manifest(publisher: &str, implied: &[&str]) -> Manifest {
     Manifest {
+        links: Default::default(),
         implied_dependencies: implied.iter().map(|d| d.to_string()).collect(),
         propagate_dependencies: None,
         listed_dependencies: None,

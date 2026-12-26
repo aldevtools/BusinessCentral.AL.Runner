@@ -71,6 +71,7 @@ pub(crate) fn manifest_digest(m: &Manifest) -> [u8; 32] {
         implied_dependencies,
         propagate_dependencies,
         listed_dependencies,
+        links,
     } = m;
     let mut h = Sha256::new();
     let mut put = |name: &str, value: &[u8]| {
@@ -92,6 +93,7 @@ pub(crate) fn manifest_digest(m: &Manifest) -> [u8; 32] {
         put("listed_dependencies", l.declared.join(",").as_bytes());
         put("listed_floors", &[u8::from(l.platform), u8::from(l.application)]);
     }
+    put("links", format!("{links:?}").as_bytes());
     put("logo", format!("{logo:?}").as_bytes());
     put("description", format!("{description:?}").as_bytes());
     put("symbols", format!("{symbols:?}").as_bytes());
@@ -292,7 +294,7 @@ mod tests {
     #[test]
     fn every_manifest_field_but_the_resources_changes_the_digest() {
         type Change = fn(&mut Manifest);
-        let changes: [(&str, Change); 17] = [
+        let changes: [(&str, Change); 18] = [
             ("publisher", |m| m.publisher = "Other".into()),
             ("version", |m| m.version = "2.0.0.0".into()),
             ("include_source", |m| m.include_source = true),
@@ -315,6 +317,7 @@ mod tests {
             ("listed_dependencies", |m| {
                 m.listed_dependencies = Some(al_ir::ListedDependencies::default())
             }),
+            ("links", |m| m.links = Some(Default::default())),
             ("web_services", |m| {
                 m.web_services = al_ir::WebServicesXml::Unread(String::new())
             }),

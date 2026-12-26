@@ -6,6 +6,7 @@ license.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+al-builtins.workspace = true
 al-ir.workspace = true
 al-sema.workspace = true
 flate2.workspace = true

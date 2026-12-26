@@ -1930,6 +1930,7 @@ impl Session {
             dependencies,
             synthesized: false,
             dependencies_assume,
+            links: app.links.clone().map(Box::new),
         })
     }
 

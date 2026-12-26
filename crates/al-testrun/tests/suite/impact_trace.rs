@@ -99,6 +99,7 @@ fn app(id: &str, deps: &[&str], src: &str) -> AppSource {
 
 fn run(opts: &RunOptions) -> CorpusRuntime {
     let manifest = |p: &str| Manifest {
+        links: Default::default(),
         implied_dependencies: Vec::new(),
         propagate_dependencies: None,
         listed_dependencies: None,

@@ -51,3 +51,11 @@
 + TestHandlerContext.Skip inst (Reason: Text) @18.0
 + DataSourceContext.CodeunitId inst () -> Integer @18.0
 + DataSourceContext.AppId inst () -> Guid @18.0
+
+# ModuleInfo.ContextSensitiveHelpUrl(), EULA(), Help() and PrivacyStatement() exist from BC 29 (runtime 18.0) but are not in the
+# scrape: corpus:"LT AC ModuleInfo Help"/AC_ModuleInfo_HelpTexts_SysApp compiles on BC 29.0 (must-not-compile 0964 pins the BC 27 and 28
+# refusal, 0998 the one of an app with runtime 16.0).
++ ModuleInfo.ContextSensitiveHelpUrl inst () -> Text @18.0
++ ModuleInfo.EULA inst () -> Text @18.0
++ ModuleInfo.Help inst () -> Text @18.0
++ ModuleInfo.PrivacyStatement inst () -> Text @18.0
