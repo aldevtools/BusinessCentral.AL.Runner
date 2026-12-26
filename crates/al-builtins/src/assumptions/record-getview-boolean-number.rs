@@ -1,0 +1,26 @@
+RecordGetViewBooleanNumber => {
+    id: "record-getview-boolean-number",
+    assumed: "`GetView(false)` of a Record or a RecordRef writes a Boolean filter value as 1 (true) or 0 (false), for a single value, a list, a range, the comparisons and a combination of them.",
+    tests: "No Microsoft test. A standalone app on a local BC of the 28 series, minor 5. The pinned corpus has the number form only for a FilterPageBuilder (\"REC RPU Probe\"/FilterPageBuilder_GetView_BooleanFilter).",
+    probe: "Corpus PR 2583.",
+    awaiting: Awaiting {
+        issues: &[10646],
+        cases: &[
+            r#"corpus-pr2583:"REC FG1 SL Readers"/Group1_StaleReaders_GetViewBoolean_True"#,
+            r#"corpus-pr2583:"REC FG1 SL Readers"/Group1_StaleReaders_GetViewBoolean_False"#,
+            r#"corpus-pr2583:"REC FG1 SL Readers"/Group1_StaleReaders_GetViewBoolean_NotTrue"#,
+            r#"corpus-pr2583:"REC FG1 SL Readers"/Group1_StaleReaders_GetViewBoolean_Either"#,
+            r#"corpus-pr2583:"REC FG1 SL Readers"/Group1_StaleReaders_GetViewBoolean_Range"#,
+            r#"corpus-pr2583:"REC FG1 SL Readers"/Group1_StaleReaders_GetViewBoolean_Greater"#,
+            r#"corpus-pr2583:"REC FG1 SL Readers"/Group1_StaleReaders_GetViewBoolean_GreaterEqual"#,
+            r#"corpus-pr2583:"REC FG1 SL Readers"/Group1_StaleReaders_GetViewBoolean_Less"#,
+            r#"corpus-pr2583:"REC FG1 SL Readers"/Group1_StaleReaders_GetViewBoolean_LessEqual"#,
+            r#"corpus-pr2583:"REC FG1 SL Readers"/Group1_StaleReaders_GetViewBoolean_And"#,
+            r#"corpus-pr2583:"REC FG1 SL Readers"/Group1_StaleReaders_GetViewBoolean_OpenFrom"#,
+            r#"corpus-pr2583:"REC FG1 SL Readers"/Group1_StaleReaders_GetViewBoolean_OpenTo"#,
+            r#"corpus-pr2583:"REC FG1 SL Readers"/Group1_StaleReaders_GetViewBoolean_RecordRef"#,
+            r#"corpus-pr2583:"REC FG1 SL Readers"/Group1_StaleReaders_GetViewBoolean_SetViewBack"#,
+        ],
+        since: "2026-12-26",
+    },
+}

@@ -2,6 +2,7 @@
 //! (corpus:"REC RPU Probe"/FilterPageBuilder_GetView_BooleanFilter pins the numeric form of a Boolean; the
 //! Record and RecordRef forms were measured on BC 28.5: corpus PR 2583, RECFG1StaleReaders.Codeunit.al).
 
+use al_builtins::assumptions::take_hits;
 use al_testkit::text;
 
 const SRC: &str = r#"
@@ -56,6 +57,18 @@ fn view(value: &str) -> String {
 fn a_boolean_value_is_its_number() {
     assert_eq!(text(al_testkit::run_in(SRC, "C", "Yes")), view("1"));
     assert_eq!(text(al_testkit::run_in(SRC, "C", "NoRef")), view("0"));
+}
+
+#[test]
+fn only_the_number_form_is_flagged() {
+    let flag = [al_builtins::assumptions::Assumption::RecordGetViewBooleanNumber];
+    take_hits();
+    for routine in ["Yes", "NoRef"] {
+        text(al_testkit::run_in(SRC, "C", routine));
+        assert_eq!(take_hits(), flag, "{routine}");
+    }
+    text(al_testkit::run_in(SRC, "C", "Named"));
+    assert_eq!(take_hits(), []);
 }
 
 #[test]

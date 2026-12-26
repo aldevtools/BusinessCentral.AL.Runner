@@ -771,6 +771,9 @@ impl Session {
                             t.fields[f.field].name
                         ));
                     }
+                    if matches!(t.fields[f.field].ty, RtType::Boolean) {
+                        assume(Assumption::RecordGetViewBooleanNumber);
+                    }
                     self.filter_text_with(&ordinals(&f.expr), true)?
                 } else {
                     self.enum_ml_filter_check(t, f)?;
