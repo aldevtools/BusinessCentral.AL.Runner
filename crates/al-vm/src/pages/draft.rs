@@ -5,6 +5,7 @@
 use super::new_row_focus::TypedRow;
 use super::part_held_row::HeldXRec;
 use super::pinned_shape::TestCall;
+use super::state::ModalRun;
 use super::*;
 use crate::hostvalues::same_value;
 use al_builtins::page_op::PageMethod;
@@ -714,6 +715,29 @@ impl Session {
             _ => false,
         };
         page_type && !st.borrow().set_value_changed_rec
+    }
+
+    /// The runs those closes were measured with: opened by the test, or a RunModal by a page variable or by id. A page run by
+    /// `Page.Run`, a page the test trapped and a relation lookup keep the save error.
+    pub(super) fn blob_close_run_measured(st: &St) -> bool {
+        let s = st.borrow();
+        match (s.modal, s.modal_run) {
+            (true, ModalRun::Static | ModalRun::Variable) => true,
+            (true, ModalRun::Other) => false,
+            (false, _) => s.opened_by_test,
+        }
+    }
+
+    /// Whether the built-in `action`, which swallows the save error, gives BC's answer already: a page the test opened stays
+    /// open, and these page types close after the handler with the platform's own action, the one the handler invoked
+    /// (`action`: as `close_action` names it).
+    pub(super) fn save_error_changes_no_answer(&self, st: &St, action: &str) -> bool {
+        use al_ir::PageType::*;
+        let closes_after_handler = matches!(
+            self.page_type(st),
+            Some(Card | Document | ListPlus | NavigatePage | StandardDialog)
+        );
+        !st.borrow().modal || closes_after_handler && action == self.close_action(st, self.unattended_action(st))
     }
 
     /// A SetValue ended on the row that held `before`. The mark lives as long as `dirty`, which ends with the row (a read, a
