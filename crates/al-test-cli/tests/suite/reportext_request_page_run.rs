@@ -1,7 +1,7 @@
 //! A reportextension that changes the run (a modified data item trigger) and adds a field to the request page (al-runner issue
 //! 6302): the value a request page handler sets reaches the extension's trigger. Mirrors corpus reports/
-//! corpus:"LT WD Report Ext Request Page". SaveValues, a field bound to a report variable and a trigger on the extension's request page that
-//! writes a variable are not pinned with such an extension and stay refused.
+//! corpus:"LT WD Report Ext Request Page". A field bound to a report variable and a trigger on the extension's request page that
+//! writes a variable are not pinned with such an extension and stay refused. SaveValues: what each close stores.
 
 use al_test_cli::report::Outcome;
 
@@ -77,19 +77,149 @@ fn a_request_page_field_of_an_extension_that_changes_the_run_reaches_its_trigger
 }
 
 #[test]
-fn save_values_or_a_trigger_on_the_extension_request_page_stays_refused() {
+fn a_trigger_on_the_extension_request_page_stays_refused() {
     let o = outcome(false, true);
     assert!(
         matches!(&o, Outcome::NotRun(why) if why.contains("changes the run and extends the request page")),
         "{o:?}"
     );
-    // With SaveValues the close by OK is not pinned (the SaveAsXml and Cancel closes are: corpus al-language-onprem/report/
-    // corpus:"LT Y60 OP Ext SaveAsXml").
-    let o = outcome(true, false);
+}
+
+// corpus:"LT CH Report Leads"/SaveValues_ExtensionFields_SecondRun and corpus-pr2736:"RPT SVX Close Tests"/Caller_RunModal_AfterOk:
+// an extension's Text field is stored by OK.
+#[test]
+fn with_save_values_an_ok_close_serves_an_extension_text_field() {
+    assert_eq!(outcome(true, false), Outcome::Pass);
+}
+
+/// A SaveValues report whose extension changes the run and has one request page field of type `ty`, run twice: the first run
+/// sets `value` and closes by `close`, the second must show `shown`.
+fn stored_by(ty: &str, value: &str, shown: &str, close: &str) -> Outcome {
+    let src = format!(
+        r#"
+table 62730 "RT Row" {{ fields {{ field(1; Id; Integer) {{ }} }} keys {{ key(PK; Id) {{ }} }} }}
+enum 62735 "RT Color" {{ value(0; Red) {{ }} value(1; Blue) {{ }} }}
+report 62731 "RT Saved"
+{{
+    ProcessingOnly = true;
+    dataset {{ dataitem(Header; "RT Row") {{ }} }}
+    requestpage {{ SaveValues = true; layout {{ area(Content) {{ group(Options) {{ }} }} }} }}
+}}
+reportextension 62732 "RT Saved X" extends "RT Saved"
+{{
+    requestpage {{ layout {{ addlast(Options) {{ field(V; V) {{ }} }} }} }}
+    trigger OnPreReport() begin end;
+    var V: {ty};
+}}
+codeunit 62790 T
+{{
+    Subtype = Test;
+    var Step: Integer; Seen: Text;
+    [Test] [HandlerFunctions('H')] procedure Run()
+    begin
+        Step := 1; Report.RunModal(Report::"RT Saved");
+        Step := 2; Report.RunModal(Report::"RT Saved");
+        if Seen <> '{shown}' then Error('seen %1', Seen);
+    end;
+    [RequestPageHandler] procedure H(var P: TestRequestPage "RT Saved")
+    begin
+        if Step = 1 then begin P.V.SetValue({value}); P.{close}().Invoke(); exit; end;
+        Seen := P.V.Value();
+        P.Cancel().Invoke();
+    end;
+}}"#
+    );
+    al_testkit::outcomes_in(&src, "T")[0].1.clone()
+}
+
+// corpus-pr2736:"RPT SVX Types Tests"/SaveValues_ExtensionTypes_SecondRun: OK stores an extension's field of each measured type.
+#[test]
+fn with_save_values_an_ok_close_stores_the_measured_extension_types() {
+    for (ty, value, shown) in [
+        ("Integer", "7", "7"),
+        ("Decimal", "12.5", "12.50"),
+        ("Date", "DMY2Date(17, 3, 2031)", "3/17/2031"),
+        ("Option First,Second,Third", "'Third'", "Third"),
+        ("Enum \"RT Color\"", "'Blue'", "Blue"),
+        ("Code[10]", "'abc'", "ABC"),
+        (
+            "Guid",
+            "'{11223344-5566-7788-99AA-BBCCDDEEFF00}'",
+            "{11223344-5566-7788-99aa-bbccddeeff00}",
+        ),
+        (
+            "DateTime",
+            "CreateDateTime(DMY2Date(17, 3, 2031), 134500T)",
+            "3/17/2031 1:45 PM",
+        ),
+    ] {
+        assert_eq!(stored_by(ty, value, shown, "OK"), Outcome::Pass, "{ty}");
+    }
+}
+
+// Not measured (corpus pull request 2736 lists no such type): the close by OK stays refused.
+#[test]
+fn with_save_values_an_ok_close_of_an_unmeasured_extension_type_stays_refused() {
+    let o = stored_by("Time", "120000T", "", "OK");
     assert!(
         matches!(&o, Outcome::NotRun(why) if why.contains("SaveValues") && why.contains("OK")),
         "{o:?}"
     );
+}
+
+// corpus-pr2736:"RPT SVX Close Tests"/Close_Cancel: Cancel stores nothing.
+#[test]
+fn with_save_values_a_cancel_close_keeps_the_extension_default() {
+    assert_eq!(stored_by("Integer", "7", "0", "Cancel"), Outcome::Pass);
+}
+
+// corpus-pr2736:"RPT SVX Close Tests"/Close_SaveAsXml, /Caller_RunModal_AfterSaveAsXml and its _FlagTrueOverFalse cell: SaveAsXml
+// stores base and extension fields; a value a procedure sets on the report variable before the run wins over the stored one, also
+// an empty one, and the SaveAsXml close of that run stores it.
+#[test]
+fn with_save_values_the_callers_value_wins_over_the_stored_one() {
+    let src = r#"
+table 62740 "RC Row" { fields { field(1; Id; Integer) { } } keys { key(PK; Id) { } } }
+report 62741 "RC Saved"
+{
+    dataset { dataitem(Row; "RC Row") { column(B; BaseText) { } } }
+    requestpage { SaveValues = true; layout { area(Content) { group(Options) { field(BaseText; BaseText) { } } } } }
+    procedure SetBase(V: Text[30]) begin BaseText := V; end;
+    var BaseText: Text[30];
+}
+reportextension 62742 "RC Saved X" extends "RC Saved"
+{
+    dataset { add(Row) { column(E; ExtText) { } } }
+    requestpage { layout { addlast(Options) { field(ExtText; ExtText) { } } } }
+    procedure SetExt(V: Text[30]) begin ExtText := V; end;
+    var ExtText: Text[30];
+}
+codeunit 62790 T
+{
+    Subtype = Test;
+    var Step: Integer; Seen: Text;
+    [Test] [HandlerFunctions('H')] procedure Run()
+    var R: Report "RC Saved"; Rec: Record "RC Row";
+    begin
+        Rec.Id := 1; Rec.Insert(); Commit();
+        Step := 1; Report.RunModal(Report::"RC Saved");
+        if Seen <> 'stored/ext' then Error('stored %1', Seen);
+        R.SetBase(''); R.SetExt('caller');
+        Step := 2; R.RunModal();
+        if Seen <> '/caller' then Error('caller %1', Seen);
+        Step := 3; Report.RunModal(Report::"RC Saved");
+        if Seen <> '/caller' then Error('next %1', Seen);
+    end;
+    [RequestPageHandler] procedure H(var P: TestRequestPage "RC Saved")
+    begin
+        if Step = 1 then begin P.BaseText.SetValue('stored'); P.ExtText.SetValue('ext'); end;
+        Seen := P.BaseText.Value() + '/' + P.ExtText.Value();
+        if Step = 3 then P.Cancel().Invoke()
+        else P.SaveAsXml(TemporaryPath() + 'p.xml', TemporaryPath() + 'd.xml');
+    end;
+}"#;
+    let o = al_testkit::outcomes_in(src, "T");
+    assert_eq!(o[0].1, Outcome::Pass);
 }
 
 // corpus:"LT Y60 OP Ext SaveAsXml" ReportExt_SaveValues_SaveAsXml_NextRun ('second'): a Cancel close of such a page stores nothing, the

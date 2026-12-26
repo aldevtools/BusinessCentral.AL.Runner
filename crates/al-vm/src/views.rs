@@ -17,7 +17,7 @@ use crate::Session;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::conv::option_field_variant::captions_or_main;
 use al_builtins::describe::Describe;
-use al_builtins::filter::{EqualEnds, FieldFilter, FilterExpr, needs_quotes};
+use al_builtins::filter::{EqualEnds, FieldFilter, FilterExpr, GLOBAL_GROUP, OR_GROUP, needs_quotes};
 use al_builtins::native::{Signal, unsupported};
 use al_builtins::value::{RecordState, RtType, Value};
 use al_data::TableDef;
@@ -336,7 +336,7 @@ impl Session {
             FilterExpr::AtSignAlone(negated) => if *negated { "<>@" } else { "@" }.to_string(),
             // GetFilter, GetFilters and GetView write `@` and `<>@` alone on a Code field as written (AtSignAloneReads.al:823).
             FilterExpr::AtSignAloneCode(negated) => {
-                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::AtSignAloneDatabaseBlank);
+                assume(Assumption::AtSignAloneDatabaseBlank);
                 if *negated { "<>@" } else { "@" }.to_string()
             }
             FilterExpr::EmptyViewValue => "==".to_string(),
@@ -408,6 +408,22 @@ impl Session {
         Ok(shown)
     }
 
+    /// Whether `GetFilters` writes filters `a` and `b` of one field of table `t` as the same text. Where a text of two unlike
+    /// filters has no pin they count as unlike, by the assumption of the one caller: a later XmlPort export
+    /// ([`al_builtins::xport_view::ViewStart::after_export`]).
+    pub(crate) fn same_filter_text(&self, t: &TableDef, a: &FieldFilter, b: &FieldFilter) -> bool {
+        if (a.lang, a.equal_ends) == (b.lang, b.equal_ends) && a.expr.identical(&b.expr) {
+            return true;
+        }
+        match (self.filter_text_in_force(t, a), self.filter_text_in_force(t, b)) {
+            (Ok(a), Ok(b)) => a == b,
+            _ => {
+                assume(Assumption::XmlportLinkedPassView);
+                false
+            }
+        }
+    }
+
     /// The caption of field `pos` in `GetFilters` of a Record or RecordRef: in the language in force where a translation
     /// gives it (corpus PR 2594), else [`Self::field_caption`].
     fn filter_field_caption(&self, t: &TableDef, pos: usize) -> String {
@@ -450,6 +466,7 @@ impl Session {
     pub(crate) fn field_filter_text(&self, rec: &Rec, pos: usize) -> Result<String, Signal> {
         let table = self.table(rec)?;
         let r = rec.borrow();
+        al_builtins::xport_view::filters_read(&r, Some(pos), false);
         let parts = r
             .filters
             .iter()
@@ -499,6 +516,7 @@ impl Session {
         let mut d = dst.borrow_mut();
         d.position = None;
         d.filters.retain(|f| !(f.field == to && f.group == to_group));
+        d.filters.xport.written(|f, g| (f, g) == (to, to_group));
         for mut f in copied {
             f.field = to;
             f.group = to_group;
@@ -506,17 +524,55 @@ impl Session {
         }
     }
 
-    /// `Target.CopyFilters(Source)`: the source's filters replace the target's; the target forgets the row it holds, so the next
-    /// Find tests it against them like after SetRange (corpus:"LT R6807 View Find", Rec_copyStored, Rec_copyFlowZero).
+    /// `Target.CopyFilters(Source)`: the target stands in the source's current filter group and holds the source's filters of
+    /// every group. Its own filters go, except those of group 1 (the global group, which the session holds for the table) when the
+    /// source brings none. It forgets the row it holds, so the next Find tests it against the filters like after SetRange
+    /// (corpus:"LT R6807 View Find", Rec_copyStored, Rec_copyFlowZero). A record copied to itself keeps the row and the fields
+    /// (groups: corpus-pr2778:"LT CFG Group Cells", "LT CFG Self Copy After Read", "LT CFG Global Record").
     pub(crate) fn copy_filters(rec: &Rec, args: &[Value]) -> Result<Value, Signal> {
         let Some(Value::Record(src)) = args.first() else {
             return unsupported(format!("CopyFilters from {}", args.first().describe()));
         };
-        if !Rc::ptr_eq(src, rec) {
-            let filters = src.borrow().filters.clone();
-            let mut r = rec.borrow_mut();
-            r.filters = filters;
+        let itself = Rc::ptr_eq(src, rec);
+        let (group, mut filters, mut cut_filters) = {
+            let s = src.borrow();
+            if itself {
+                (s.filter_group, Default::default(), Vec::new())
+            } else {
+                (s.filter_group, s.filters.clone(), s.decimal_cut_filters.clone())
+            }
+        };
+        let mut r = rec.borrow_mut();
+        let brings_global = filters.iter().any(|f| f.group == GLOBAL_GROUP);
+        // Marked where the answer differs from a plain replacement of the filter list, which needs no id: the group moves, a
+        // filter of group 1 stays, a record copied to itself loses a filter, or the target stands in a negative group (corpus-pr2778:"LT CFG Negative Groups").
+        let assumed = group != r.filter_group
+            || (r.filter_group < 0 && r.filter_group != OR_GROUP)
+            || r.filters.iter().any(|f| match f.group == GLOBAL_GROUP {
+                true => !itself && !brings_global,
+                false => itself,
+            });
+        if !brings_global {
+            for f in r.filters.iter().filter(|f| f.group == GLOBAL_GROUP) {
+                filters.push(f.clone());
+            }
+            cut_filters.extend(
+                r.decimal_cut_filters
+                    .iter()
+                    .filter(|f| f.group == GLOBAL_GROUP)
+                    .cloned(),
+            );
+        }
+        r.filter_group = group;
+        r.filters = filters;
+        r.decimal_cut_filters = cut_filters;
+        if !itself {
             r.position = None;
+        }
+        if assumed {
+            assume(Assumption::CopyFiltersFilterGroup);
+            // A later test that reads the view of a record kept in a global is marked too (`Session::by_value_view_read`).
+            r.view_assumptions.insert(Assumption::CopyFiltersFilterGroup);
         }
         Ok(Value::Null)
     }
@@ -539,6 +595,7 @@ impl Session {
 
     /// Whether the current filter group has a filter (`HasFilter`).
     pub(crate) fn has_filter(rec: &Rec) -> bool {
+        al_builtins::xport_view::filters_read(&rec.borrow(), None, true);
         !Self::filters_in_field_order(rec).is_empty()
     }
 
@@ -574,6 +631,7 @@ impl Session {
     /// such a pair refuses, also RecordRef.GetFilters and the filter list of a Find error: the order over field classes is not
     /// measured.
     fn get_filters_order(&self, rec: &Rec, t: &TableDef, record: bool) -> Result<Vec<FieldFilter>, Signal> {
+        al_builtins::xport_view::filters_read(&rec.borrow(), None, false);
         let filters = Self::filters_in_field_order(rec);
         let schema = self.engine.program.objects[t.object as usize]
             .table
@@ -688,6 +746,7 @@ impl Session {
                 " ORDER(1)"
             });
         }
+        al_builtins::xport_view::filters_read(&rec.borrow(), None, false);
         let filters = Self::filters_in_field_order(rec);
         if !filters.is_empty() {
             let mut items = Vec::new();
@@ -968,7 +1027,7 @@ impl Session {
             r.field_descending = field_mask;
         }
         // The view replaces the filters of the current group; other groups stay.
-        r.filters.retain(|f| f.group != group);
+        r.filters.remove_group(group);
         r.filters.extend(filters);
         if order_needs_key && key.is_none() {
             ascending = None;

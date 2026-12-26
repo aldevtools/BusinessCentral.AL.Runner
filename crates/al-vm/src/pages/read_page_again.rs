@@ -15,6 +15,7 @@ impl Session {
             if read_after_goto {
                 self.read_after_goto_move(st, false)?;
             }
+            self.sync_marked_row(st)?;
             self.populate_current(st)?;
             return Ok(false);
         }
