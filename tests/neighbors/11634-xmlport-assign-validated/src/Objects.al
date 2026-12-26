@@ -9,6 +9,7 @@ table 50110 "NB Row"
         field(5; Rel; Code[20]) { TableRelation = "NB Rel"; }
         field(6; Bin; RecordId) { trigger OnValidate() begin Log.Add('V.Bin'); end; }
         field(7; Own; Text[50]) { }
+        field(8; Pln; Time) { }
     }
     keys { key(PK; Id) { } }
     var

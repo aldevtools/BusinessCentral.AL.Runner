@@ -7,6 +7,36 @@ codeunit 50111 "NB Kept Tests"
         Shape: Codeunit "NB Shape";
 
     [Test]
+    procedure VariableText_BlankTime()
+    begin
+        Shape.Check(Shape.Import(50129, '"1",""', '', 0), 'Pln , ## 1//0///; ');
+    end;
+
+    [Test]
+    procedure VariableText_TimeOfOneSpace()
+    begin
+        Shape.Check(Shape.Import(50129, '"1"," "', '', 0), 'Pln , ## 1//0///; ');
+    end;
+
+    [Test]
+    procedure FixedText_BlankTime()
+    begin
+        Shape.Check(Shape.Import(50130, '1         ', '', 0), 'Pln , ## 1//0///; ');
+    end;
+
+    [Test]
+    procedure Wrapped_BlankTime()
+    begin
+        Shape.Check(Shape.Import(50131, '<Root><Row><Id>1</Id><Wrap><Pln></Pln></Wrap></Row></Root>', '', 0), 'Pln , ## 1//0///; ');
+    end;
+
+    [Test]
+    procedure Wrapped_TimeOfOneSpace()
+    begin
+        Shape.Check(Shape.Import(50131, '<Root><Row><Id>1</Id><Wrap><Pln> </Pln></Wrap></Row></Root>', '', 0), 'Pln , ## 1//0///; ');
+    end;
+
+    [Test]
     procedure Elem_BlankTime_TwoSpaces()
     begin
         Shape.Check(Shape.Import(50110, '<Root><Row><Id>1</Id><Tim>  </Tim></Row></Root>', '', 0), 'A.Id 1, V.Tim , ## 1//0///; ');

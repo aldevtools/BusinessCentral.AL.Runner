@@ -366,7 +366,8 @@ fn assume_order() {
 /// The value of a Time element without text where FormatEvaluate = Xml, `raw` its text as written: 00:00:00 for the empty
 /// element, not 0T (corpus-pr2909:"XP AAV Types Tests"/XmlPort_AfterAssignValidated_ETypesPlain_FTim_Blank), and the error of the
 /// schema check for one space (corpus-pr2909:"XP AAV Types Tests"/XmlPort_AfterAssignValidated_ETypesPlain_FTim_BlankSpace). `None`
-/// for any other text, and for other white space and PreserveWhiteSpace, which are not measured.
+/// for any other text, and for what is not measured: other white space, PreserveWhiteSpace, a text format, an element that is
+/// not right below its table element.
 pub(super) fn blank_time_element(
     schema: &Schema,
     node: usize,
@@ -374,7 +375,8 @@ pub(super) fn blank_time_element(
     ty: &RtType,
 ) -> Option<Result<Value, Signal>> {
     let n = schema.node(node);
-    if n.kind != Node::Field || *ty != RtType::Time {
+    let measured = schema.xp().format == ir::XmlFormat::Xml && n.kind == Node::Field && n.parent == n.table_node;
+    if !measured || *ty != RtType::Time {
         return None;
     }
     let value = match raw {

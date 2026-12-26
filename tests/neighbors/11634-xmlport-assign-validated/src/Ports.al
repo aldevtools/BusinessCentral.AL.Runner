@@ -416,3 +416,66 @@ xmlport 50128 "NB Issue Temp"
     var
         Log: Codeunit "NB Log";
 }
+
+xmlport 50129 "NB VarText Time"
+{
+    // A Time column without validation, FormatEvaluate = Xml.
+    Format = VariableText; FormatEvaluate = Xml;
+    UseRequestPage = false;
+    schema
+    {
+        textelement(Root)
+        {
+            tableelement(Row; "NB Row")
+            {
+                fieldelement(Id; Row.Id) { }
+                fieldelement(Pln; Row.Pln) { }
+                trigger OnBeforeInsertRecord() begin Log.Add('Pln ' + Format(Row.Pln, 0, 9)); end;
+            }
+        }
+    }
+    var
+        Log: Codeunit "NB Log";
+}
+
+xmlport 50130 "NB FixText Time"
+{
+    // A Time column without validation, FormatEvaluate = Xml.
+    Format = FixedText; FormatEvaluate = Xml;
+    UseRequestPage = false;
+    schema
+    {
+        textelement(Root)
+        {
+            tableelement(Row; "NB Row")
+            {
+                fieldelement(Id; Row.Id) { Width = 2; }
+                fieldelement(Pln; Row.Pln) { Width = 8; }
+                trigger OnBeforeInsertRecord() begin Log.Add('Pln ' + Format(Row.Pln, 0, 9)); end;
+            }
+        }
+    }
+    var
+        Log: Codeunit "NB Log";
+}
+
+xmlport 50131 "NB Wrapped Time"
+{
+    // The Time element stands in a text element.
+    Format = Xml; FormatEvaluate = Xml;
+    UseRequestPage = false;
+    schema
+    {
+        textelement(Root)
+        {
+            tableelement(Row; "NB Row")
+            {
+                fieldelement(Id; Row.Id) { }
+                textelement(Wrap) { fieldelement(Pln; Row.Pln) { } }
+                trigger OnBeforeInsertRecord() begin Log.Add('Pln ' + Format(Row.Pln, 0, 9)); end;
+            }
+        }
+    }
+    var
+        Log: Codeunit "NB Log";
+}
