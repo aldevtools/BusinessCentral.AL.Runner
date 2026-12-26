@@ -1,6 +1,6 @@
 //! The rows the pages of a tree read when the test closes it (al-runner issue 11726), and where BC's server stands.
 //! Entry points: `row_read_again_at_close` (by `close_with`, before the close triggers run), `lookup_cancel_reads` (by
-//! `cancel_reads`, before the close), `server_stands_elsewhere` (every read at a close that depends on it).
+//! `cancel_reads`, before the close), `server_stands_elsewhere` (the reads of this file; the older part reads at a close look at `agr_row` only).
 //!
 //! The rule (corpus PR 2848; assumption list-close-reads-row-again): the server stands on the row OnAfterGetRecord ran for last
 //! (`PageState::agr_row`), or on no row when the client passed the blank new line since then (`PageState::agr_row_left`). At

@@ -1023,7 +1023,11 @@ impl Session {
             };
             assume(close.assumption);
             let shown = self.row_key(&self.page_rec(&part))?;
-            let read_last_elsewhere = Self::server_stands_elsewhere(&part, &shown);
+            let read_last_elsewhere = part
+                .borrow()
+                .agr_row
+                .as_ref()
+                .is_some_and(|k| !Self::same_key(k, &shown));
             if part.borrow().cursor == Cursor::Row && read_last_elsewhere {
                 // The host's Close or OK reads into the log here; the end of a test cannot be refused, and BC reads there too.
                 if !test_end {

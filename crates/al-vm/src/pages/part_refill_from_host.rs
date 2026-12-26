@@ -1038,7 +1038,13 @@ impl Session {
             let stands_on = self.row_key(&self.page_rec(&part))?;
             // The row the OnValidate's move left showing is read also when it was the row read last (row 1: probe PR
             // 2516 pages/parts/PartOpenOnMovedRecCalls.al:50).
-            if !moved_shown && !Self::server_stands_elsewhere(&part, &stands_on) {
+            if !moved_shown
+                && part
+                    .borrow()
+                    .agr_row
+                    .as_ref()
+                    .is_none_or(|k| Self::same_key(k, &stands_on))
+            {
                 continue;
             }
             let read = |s: &mut Self| s.page_trigger(&part, "onaftergetrecord", vec![]).map(drop);

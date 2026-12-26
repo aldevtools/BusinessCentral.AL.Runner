@@ -631,9 +631,10 @@ impl Session {
 
 impl Session {
     /// Whether the Worksheet over a stored source in `st` is one measured with the new line at OpenView: its view has rows
-    /// and no part declares Visible (corpus PR 2848, cells Sheet_View_NextPastEnd and the SheetHost cells). Otherwise it
-    /// has no line, as before: an empty view outside the cells of `ws_open_cell`, and a host of a part that declares
-    /// Visible, are not measured.
+    /// at the open and no part declares Visible (corpus PR 2848, cells Sheet_View_NextPastEnd and the SheetHost cells).
+    /// A test filter that empties the view later keeps the line (corpus-pr2848:"CRN Filter Tests"/Filter_P_View_Emp_Next).
+    /// Otherwise it has no line, as before: a view empty at the open outside the cells of `ws_open_cell`, and a host of a
+    /// part that declares Visible, are not measured.
     fn stored_worksheet_line(&mut self, st: &St) -> bool {
         let engine = self.engine();
         let part_declares_visible = page_of(&engine, st)
