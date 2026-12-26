@@ -67,9 +67,10 @@ impl Session {
     }
 
     /// The sentence behind "Your entry of ..." that says why a number control refuses the typed text `text`, with a blank in front;
-    /// empty where BC gives none or none is measured. An Integer variable has it (corpus:"W2 Assign
-    /// Tests"/ValueAssign_IntegerControl_TextAndNonNumber), and a table field on a card (corpus:"LT AH Card
-    /// Tests"/Close_AfterFailedIntegerConversion, corpus:"LT P82 TestField"/SetValue_Invalid); a table field on a list is not pinned.
+    /// empty where BC gives none or none is measured. An Integer variable has it
+    /// (corpus:"W2 Assign Tests"/ValueAssign_IntegerControl_TextAndNonNumber), and a table field on a card
+    /// (corpus:"LT AH Card Tests"/Close_AfterFailedIntegerConversion, corpus:"LT P82 TestField"/SetValue_Invalid);
+    /// a table field on a list is not pinned.
     pub(super) fn number_refusal_reason(
         &self,
         st: &St,
@@ -96,8 +97,8 @@ impl Session {
                 if variable {
                     assume(Assumption::TestPageTypedDecimalPlaces);
                 }
-                // A list (testpage/PnC07TestPage.al:ValueAssign_Number_FromText_And_Decimal), a card (corpus:"LT AH Card
-                // Tests"/Close_AfterFailedDecimalConversion, corpus:"LT P82 TestField"/SetValue_Invalid).
+                // A list (testpage/PnC07TestPage.al:ValueAssign_Number_FromText_And_Decimal), a card
+                // (corpus:"LT AH Card Tests"/Close_AfterFailedDecimalConversion, corpus:"LT P82 TestField"/SetValue_Invalid).
                 if !((rec_bound && !no_row) || no_source_expr || variable) {
                     return Ok(String::new());
                 }
@@ -115,8 +116,8 @@ impl Session {
     }
 
     /// How the refusal of a number outside MinValue / MaxValue names the Decimal `d`: a typed number with the places it was typed
-    /// with, any other with the places of the control; never with thousands separators (corpus-pr2842:"TP Typed Decimal
-    /// Entries"/Text_Bounds_1, Text_Bounds_2, Variant_Bounds;
+    /// with, any other with the places of the control; never with thousands separators
+    /// (corpus-pr2842:"TP Typed Decimal Entries"/Text_Bounds_1, Text_Bounds_2, Variant_Bounds;
     /// corpus-pr2842:"TP Typed Number Forms"/Typed_BoundText1, Decimal_Bound1, Variant_Bound1).
     pub(super) fn decimal_beyond_bound(
         &self,
