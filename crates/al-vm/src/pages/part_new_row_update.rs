@@ -366,7 +366,11 @@ impl Session {
     /// see the blank new line as xRec, as on the other hosts (`NPX R2 Host Type Tests` `H2_{Worksheet,List}_3Rows_*` `new log`
     /// `L.AGCR(0 q=0 x=0)`).
     pub(super) fn blank_xrec_on_list_host(&mut self, st: &St) -> Result<bool, Signal> {
-        let host = st.borrow().host.as_ref().and_then(|(h, c)| h.upgrade().map(|h| (h, *c)));
+        let host = st
+            .borrow()
+            .host
+            .as_ref()
+            .and_then(|(h, c)| h.upgrade().map(|h| (h, *c)));
         let Some((host, c)) = host else {
             return Ok(false);
         };
