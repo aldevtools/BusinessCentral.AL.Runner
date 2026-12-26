@@ -2740,7 +2740,7 @@ impl Session {
             // A part whose ModifyAllowed is false with a typed row: the Close raises `Page cannot be saved.` (TestWrapped), as for a
             // page of its own (corpus:"LT Y80 Modify Denied Tests" Y80_MD_Doc_PartSet_HostNext `close`; needs corpus bump).
             if child.borrow().open {
-                self.close_denied_modify(&child)?;
+                self.close_denied_modify(&child, false)?;
                 self.reread_part_at_close(&child)?;
                 self.save_row(&child)?;
             }

@@ -674,7 +674,7 @@ impl Session {
     /// Closing a page whose row was changed while ModifyAllowed is false raises `Page cannot be saved.` with the
     /// code TestWrapped and leaves the stored row alone (corpus:"LT Z Page Ext Props Tests":
     /// ZModifyAllowed_1 and _4, a list page opened for edit with one changed field).
-    pub(super) fn close_denied_modify(&mut self, st: &St) -> Result<(), Signal> {
+    pub(super) fn close_denied_modify(&mut self, st: &St, test_close: bool) -> Result<(), Signal> {
         let (cursor, draft, dirty) = {
             let s = st.borrow();
             (s.cursor, s.draft, s.dirty)
@@ -691,11 +691,25 @@ impl Session {
         }
         // A Blob no stream wrote is no change here either, as in `save_row_outcome`: a SetValue on a page variable, then OK of a
         // ListPlus in lookup mode answers LookupOK (corpus-pr2906:"LT SFL Tests"/Page_SetSelectionFilter_BaseShape_Validate `result`).
-        if Self::same_but_unwritten_blobs(&rec.borrow().fields, &self.page_xrec_fields(st)) {
+        if self.unwritten_blob_close_measured(st, test_close) && Self::same_but_unwritten_blobs(&rec.borrow().fields, &self.page_xrec_fields(st)) {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::PageUnwrittenBlobNoChangeOtherPage);
             return Ok(());
         }
         Err(error_code("Page cannot be saved.", "TestWrapped"))
+    }
+
+    /// The closes of page-unwritten-blob-no-change-other-page: OK, Cancel and no built-in action of a Card, List, ListPlus,
+    /// Worksheet or a ListPart under a host, and TestPage.Close of a modal Card or List. Every other close keeps the save
+    /// error (a TestPage.Close of a ListPlus is one: BC raises there that the page was already closed).
+    fn unwritten_blob_close_measured(&self, st: &St, test_close: bool) -> bool {
+        let s = st.borrow();
+        let page_type = self.engine.object_facts[s.object as usize].page_type.as_ref();
+        match (page_type.map(|t| t.lower()).as_deref(), test_close) {
+            (Some("card" | "list"), true) => s.modal,
+            (Some("card" | "list" | "listplus" | "worksheet"), false) => true,
+            (Some("listpart"), false) => s.host.is_some(),
+            _ => false,
+        }
     }
 
     pub(super) fn save_row(&mut self, st: &St) -> Result<(), Signal> {

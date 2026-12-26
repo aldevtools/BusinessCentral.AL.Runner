@@ -323,7 +323,7 @@ impl Session {
             (false, false) => Route::Other,
         };
         let save = self
-            .close_denied_modify(st)
+            .close_denied_modify(st, test_close)
             .and_then(|()| self.close_save_row(st, route));
         for c in quiet {
             c.borrow_mut().quiet_at_close = false;
