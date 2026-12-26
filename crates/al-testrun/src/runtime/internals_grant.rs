@@ -77,7 +77,7 @@ pub(crate) fn load_workspace(
     ws
 }
 
-/// The run's packages without AL source, as [`crate::deps::declare_unsourced`] put them on its apps.
+/// The run's packages without AL source, as [`crate::deps::Dependencies::extend_run`] put them on its apps.
 pub(crate) fn unsourced(manifests: &[Manifest]) -> std::sync::Arc<al_ir::UnsourcedObjects> {
     manifests.first().map(|m| m.unsourced.clone()).unwrap_or_default()
 }

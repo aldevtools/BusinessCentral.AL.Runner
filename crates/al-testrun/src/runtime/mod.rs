@@ -51,7 +51,7 @@ pub fn load_app(dir: &std::path::Path) -> Result<al_sema::workspace::AppSource, 
 /// What only an app's manifest says that `ModuleInfo` reports (publisher and version).
 #[derive(Debug, Clone, Default)]
 pub struct Manifest {
-    /// What the run's packages without AL source list (`deps::declare_unsourced`): the same on every app of the
+    /// What the run's packages without AL source list (`deps::Dependencies::extend_run`): the same on every app of the
     /// run, so that a run with no dependency app has it too.
     pub unsourced: std::sync::Arc<al_ir::UnsourcedObjects>,
     pub publisher: String,

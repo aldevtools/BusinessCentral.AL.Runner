@@ -432,6 +432,7 @@ mod tests {
     fn a_dependency_apps_version_and_content_are_in_the_environment() {
         let of = |version: &str, text: &str| {
             let dependencies = al_testrun::deps::Dependencies {
+                unsourced: Default::default(),
                 apps: vec![al_sema::AppSource {
                     id: "d".into(),
                     name: "Dep".into(),
