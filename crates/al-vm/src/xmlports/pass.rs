@@ -291,7 +291,16 @@ impl Session {
             }
         }
         let mut rows = rows.into_iter();
+        let mut last = None;
         loop {
+            // The table's group 1 set changed in the body: the rows after this one are read with the set as it is now.
+            if let Some(at) = last.take()
+                && self.group1_view_now(&rec)
+                && n.max_unbounded != Some(false)
+            {
+                rows = Vec::new().into_iter();
+                more = Some(at);
+            }
             let row = match rows.next() {
                 Some(row) => row,
                 None => match more.take() {
@@ -305,6 +314,9 @@ impl Session {
                     None => break,
                 },
             };
+            if self.global_group1.has_tables() {
+                last = Some(self.xp_row_position(inst, n, &row)?);
+            }
             self.load(&rec, row)?;
             Self::mark_pass_read(&rec);
             if matches!(
@@ -727,6 +739,7 @@ impl Session {
             self.xp_link_filter(inst, schema, node)?;
             None
         };
+        self.group1_view_now(&rec);
         let (key, asc) = {
             let r = rec.borrow();
             (r.key, r.ascending)
@@ -943,7 +956,7 @@ impl Session {
     /// the body left it). The filters, key, direction, key values and Rename of the body are record states Next() serves through its
     /// own owner (`RecordOp::Next`), not a second copy here. Whether there was a record to step to.
     fn xp_step(&mut self, rec: &Rec) -> Result<bool, Signal> {
-        let next = self.record_op(RecordOp::Next, rec, &mut [])?;
+        let next = self.read_with_group1_now(RecordOp::Next, rec, true)?;
         Ok(!matches!(next, Value::Integer(0)))
     }
 

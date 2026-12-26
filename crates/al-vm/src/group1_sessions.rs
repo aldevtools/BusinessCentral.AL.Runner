@@ -463,13 +463,15 @@ impl Filters {
 }
 
 /// The table's set is empty: a variable that still holds an old filter of group 1 (a copy made before the take-back) has none,
-/// for any call (assumption `group-one-filter-forms-other-variable`, the stale-copy cells).
-fn drop_old_group1(rec: &Rec) {
+/// for any call (assumption `group-one-filter-forms-other-variable`, the stale-copy cells). Whether it held one.
+fn drop_old_group1(rec: &Rec) -> bool {
     let mut r = rec.borrow_mut();
-    if r.filters.iter().any(|f| f.group == 1) {
+    let held = r.filters.iter().any(|f| f.group == 1);
+    if held {
         r.filters.retain(|f| f.group != 1);
         al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::GroupOneFilterFormsOtherVariable);
     }
+    held
 }
 
 /// The filters of a record in filter group 1, as text to compare.
@@ -702,19 +704,57 @@ impl Session {
         Ok(r)
     }
 
-    /// [`drop_old_group1`] when the set of the record's table was taken back: for a setter, and for a report's table view, which
-    /// takes the record's filters without a call of [`Self::group1_use`].
-    pub(crate) fn drop_taken_back_group1(&self, rec: &Rec) {
-        let table = rec.borrow().table;
-        if (self.global_group1.filters.by_table.get(&table)).is_some_and(Entry::taken_back) {
-            drop_old_group1(rec);
+    /// Before the runtime reads rows with `rec` itself (a report's data item, an XmlPort's table element, a page as it opens),
+    /// which no call of [`Self::group1_use`] serves: the record's group 1 filters become what the table's set holds at this
+    /// moment. BC holds one set per session and table and every single read asks it, also in a running loop and whichever
+    /// variable was handed over (assumption `group-one-filter-forms-other-variable`, the matrix of corpus PR 2583). Whether the
+    /// record's filters changed. A set in another form than [`Self::entry_forms_measured`], a temporary record and a record in
+    /// another order than its primary key keep what they hold.
+    pub(crate) fn group1_view_now(&self, rec: &Rec) -> bool {
+        if !self.global_group1.has_tables() {
+            return false;
         }
+        let table = rec.borrow().table;
+        let Some(entry) = self.global_group1.filters.by_table.get(&table) else {
+            return false;
+        };
+        if entry.taken_back() {
+            return drop_old_group1(rec);
+        }
+        let changes = {
+            let r = rec.borrow();
+            !r.temporary && primary_order(&r) && group1_signature(&r) != entry.signature
+        };
+        if !changes || !self.entry_forms_measured(rec, entry) {
+            return false;
+        }
+        let mut r = rec.borrow_mut();
+        r.filters.retain(|f| f.group != 1);
+        r.filters.extend(entry.filters.iter().cloned());
+        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::GroupOneFilterFormsOtherVariable);
+        true
+    }
+
+    /// A row read the runtime makes itself, with the table's group 1 set as it is now ([`Self::group1_view_now`]) when the
+    /// reader is one the cells measured.
+    pub(crate) fn read_with_group1_now(
+        &mut self,
+        method: RecordOp,
+        rec: &Rec,
+        measured: bool,
+    ) -> Result<Value, Signal> {
+        if measured {
+            self.group1_view_now(rec);
+        }
+        self.record_op(method, rec, &mut [])
     }
 
     /// Which change [`Self::set_global_group_filter`] makes, or the refusal of a shape no test measured.
     fn group1_set(&self, rec: &Rec, table: u32, method: RecordOp, args: &[Value]) -> Result<Group1Set, Signal> {
-        self.drop_taken_back_group1(rec);
         let entry = self.global_group1.filters.by_table.get(&table);
+        if entry.is_some_and(Entry::taken_back) {
+            drop_old_group1(rec);
+        }
         let (temporary, own) = {
             let r = rec.borrow();
             (r.temporary, group1_signature(&r))

@@ -14,7 +14,7 @@ use super::*;
 impl Session {
     /// Each filter of the set is on a field of [`Self::filter_field_measured`]; the filter text is the filter engine's. Not
     /// the `<>@` a temporary Record set (AtSignAloneMethods.al:507), whose calls are measured alone.
-    fn entry_forms_measured(&self, rec: &Rec, e: &Entry) -> bool {
+    pub(super) fn entry_forms_measured(&self, rec: &Rec, e: &Entry) -> bool {
         e.temporary_not_at_clears.is_none() && e.filters.iter().all(|f| self.filter_field_measured(rec, f.field))
     }
 
