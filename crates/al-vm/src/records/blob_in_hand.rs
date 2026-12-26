@@ -18,6 +18,8 @@ pub(super) enum InHand {
     ReadsRow,
     /// There is no row: the record gets a new empty Blob, and a stream opened before keeps the old one.
     NewEmpty,
+    /// The value stays, and the record goes apart from its temporary row, which has the value too (`blob_replaced::part`).
+    Parts,
     /// The Blob becomes the content a temporary row kept when the record went apart from it (`Replaced::Assigned`).
     ReadsKept,
 }
@@ -75,9 +77,10 @@ pub(super) fn by_stored_row(
     row: Option<&Value>,
     marks: Option<InHand>,
 ) -> Result<InHand, Signal> {
-    // The field and the caller hold it.
-    let shared = std::sync::Arc::strong_count(cell) > 2;
     let buf = &*cell.borrow();
+    // The field and the caller hold it. Another holder can tell whether it was emptied when it has content or a stream was opened.
+    let opened = buf.line_breaks.out_opens() + buf.line_breaks.in_creates > 0;
+    let shared = std::sync::Arc::strong_count(cell) > 2 && (opened || !buf.bytes.is_empty());
     let rule = if other_rule(buf) { None } else { row_says(r, buf, row) };
     // Either answer leaves the same Blob, and the same one to a stream opened before.
     let same = match (rule, row) {
@@ -102,7 +105,7 @@ pub(super) fn by_stored_row(
 /// The content [`InHand::ReadsKept`] reads.
 pub(super) fn kept(buf: &BlobBuf) -> Vec<u8> {
     match &buf.replaced {
-        Replaced::Assigned { kept: Some(kept), .. } => kept.as_ref().clone(),
+        Replaced::Assigned { kept: Some(kept), .. } => kept.borrow().bytes.clone(),
         _ => Vec::new(),
     }
 }
@@ -137,11 +140,10 @@ fn row_says(r: &RecordState, buf: &BlobBuf, row: Option<&Value>) -> Option<InHan
         return match &buf.replaced {
             Replaced::Unserved => None,
             Replaced::Assigned { row, kept } if std::ptr::eq(row.as_ptr(), std::sync::Arc::as_ptr(stored)) => {
-                let written_since = kept.as_ref().is_some_and(|kept| **kept != buf.bytes);
-                Some(if written_since {
-                    InHand::ReadsKept
-                } else {
-                    InHand::Keeps
+                Some(match kept {
+                    None => InHand::Parts,
+                    Some(kept) if kept.borrow().bytes == buf.bytes => InHand::Keeps,
+                    Some(_) => InHand::ReadsKept,
                 })
             }
             _ => Some(InHand::ReadsRow),

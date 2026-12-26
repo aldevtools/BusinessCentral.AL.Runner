@@ -147,7 +147,7 @@ impl Session {
         let mut rec = rec.borrow_mut();
         rec.fields = old.into();
         rec.load.write_mark = mark;
-        crate::Session::cut_temp_blobs(&rec);
+        crate::Session::cut_temp_blobs(&mut rec);
     }
 
     /// The end of a successful `Rename` of `rec` (the Rename arm of `op_inner.rs`): the Rename's xRec `xrec` becomes the

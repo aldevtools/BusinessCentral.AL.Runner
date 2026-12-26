@@ -215,7 +215,7 @@ impl Session {
         outcome: &Result<Value, Signal>,
         insert_hook: DatabaseHookEffect,
     ) {
-        Self::cut_temp_blobs(&rec.borrow());
+        Self::cut_temp_blobs(&mut rec.borrow_mut());
         if !(self.ret_used && matches!(outcome, Ok(Value::Boolean(false))) && !rec.borrow().temporary) {
             return;
         }

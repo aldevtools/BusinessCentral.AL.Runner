@@ -38,7 +38,7 @@ pub enum AssignedWrite {
     Unmeasured,
 }
 
-pub use crate::blob_replaced::Replaced;
+pub use crate::blob_replaced::{Replaced, part};
 
 /// What a Blob field holds.
 #[derive(Debug, Default, Clone)]

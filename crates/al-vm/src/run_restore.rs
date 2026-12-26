@@ -28,7 +28,7 @@ impl CallerRecord {
         let CallerRecord(rec, mut state) = self;
         state.methods = rec.borrow().methods;
         *rec.borrow_mut() = state;
-        crate::Session::cut_temp_blobs(&rec.borrow());
+        crate::Session::cut_temp_blobs(&mut rec.borrow_mut());
     }
 }
 

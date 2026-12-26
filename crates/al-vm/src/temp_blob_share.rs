@@ -268,14 +268,15 @@ impl Session {
     }
 
     /// The temporary record goes apart from the row its Insert shares an empty Blob with: a value put into the record since does
-    /// not reach the row (`Replaced::cut`). A failed `Codeunit.Run` with the record, a failed Insert or Rename and another value
+    /// not reach the row (`blob_replaced::part`). A failed `Codeunit.Run` with the record, a failed Insert or Rename and another value
     /// in a primary key field do it (assumption `blob-calcfields-by-stored-row`).
-    pub(crate) fn cut_temp_blobs(r: &RecordState) {
+    pub(crate) fn cut_temp_blobs(r: &mut RecordState) {
         if r.temporary {
-            for v in r.fields.iter() {
-                if let Value::Blob(b) = v {
-                    let b = &mut *b.borrow_mut();
-                    b.replaced.cut(&b.bytes);
+            for v in r.fields.iter_mut() {
+                if let Value::Blob(b) = v
+                    && let Some(own) = al_builtins::stream::part(b)
+                {
+                    *v = Value::Blob(own);
                 }
             }
         }
@@ -302,7 +303,7 @@ impl Session {
     }
 
     /// [`Session::cut_temp_blobs`] before `new` goes into field `pos`, where that changes the primary key.
-    pub(crate) fn cut_temp_blobs_by_key(&self, r: &RecordState, pos: usize, new: &Value) {
+    pub(crate) fn cut_temp_blobs_by_key(&self, r: &mut RecordState, pos: usize, new: &Value) {
         if r.temporary && !matches!(new, Value::Blob(_)) && !new.identical(&r.fields[pos]) {
             let table = self.engine.program.objects[r.table as usize].table.as_ref();
             if table.is_some_and(|t| t.keys.first().is_some_and(|k| k.contains(&pos))) {
@@ -313,7 +314,7 @@ impl Session {
 
     /// `v`, the converted new value of a Validate, into field `pos`.
     pub(crate) fn write_validated(&self, rec: &Rc<RefCell<RecordState>>, pos: usize, v: Value) {
-        self.cut_temp_blobs_by_key(&rec.borrow(), pos, &v);
+        self.cut_temp_blobs_by_key(&mut rec.borrow_mut(), pos, &v);
         crate::platform::assumed_value::al_write(&mut rec.borrow_mut().fields, pos, v);
     }
 

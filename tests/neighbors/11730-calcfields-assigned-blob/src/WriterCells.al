@@ -721,6 +721,211 @@ codeunit 50123 "NCB Writer Tests"
     end;
 
     [Test]
+    procedure StreamAcrossSplit_NoStep_Temporary()
+    // Streams opened before and after the step: nothing.
+    begin
+        Initialize();
+        StreamSplitCells('');
+        Expect('OutStream opened before, value=late');
+        Expect('OutStream opened before, CalcFields=late');
+        Expect('OutStream opened before, write after CalcFields=late');
+        Expect('OutStream opened before, Get=lateZZ');
+        Expect('InStream opened before=late');
+        Expect('OutStream opened after, write after CalcFields=late');
+        Expect('OutStream opened after, CalcFields again=lateZZ');
+        Expect('InStream opened after=late');
+        Check();
+    end;
+
+    [Test]
+    procedure StreamAcrossSplit_KeyChanged_Temporary()
+    // Streams opened before and after the step: another key value by := and back.
+    begin
+        Initialize();
+        StreamSplitCells('key');
+        Expect('OutStream opened before, value=');
+        Expect('OutStream opened before, CalcFields=late');
+        Expect('OutStream opened before, write after CalcFields=late');
+        Expect('OutStream opened before, Get=lateZZ');
+        Expect('InStream opened before=new');
+        Expect('OutStream opened after, write after CalcFields=neweZZ');
+        Expect('OutStream opened after, CalcFields again=new');
+        Expect('InStream opened after=new');
+        Check();
+    end;
+
+    [Test]
+    procedure StreamAcrossSplit_KeyValidated_Temporary()
+    // Streams opened before and after the step: another key value by Validate and back.
+    begin
+        Initialize();
+        StreamSplitCells('validate');
+        Expect('OutStream opened before, value=');
+        Expect('OutStream opened before, CalcFields=late');
+        Expect('OutStream opened before, write after CalcFields=late');
+        Expect('OutStream opened before, Get=lateZZ');
+        Expect('InStream opened before=new');
+        Expect('OutStream opened after, write after CalcFields=neweZZ');
+        Expect('OutStream opened after, CalcFields again=new');
+        Expect('InStream opened after=new');
+        Check();
+    end;
+
+    [Test]
+    procedure StreamAcrossSplit_KeyEvaluated_Temporary()
+    // Streams opened before and after the step: another key value by Evaluate and back.
+    begin
+        Initialize();
+        StreamSplitCells('evaluate');
+        Expect('OutStream opened before, value=');
+        Expect('OutStream opened before, CalcFields=late');
+        Expect('OutStream opened before, write after CalcFields=late');
+        Expect('OutStream opened before, Get=lateZZ');
+        Expect('InStream opened before=new');
+        Expect('OutStream opened after, write after CalcFields=neweZZ');
+        Expect('OutStream opened after, CalcFields again=new');
+        Expect('InStream opened after=new');
+        Check();
+    end;
+
+    [Test]
+    procedure StreamAcrossSplit_PositionSet_Temporary()
+    // Streams opened before and after the step: SetPosition to another key and back.
+    begin
+        Initialize();
+        StreamSplitCells('position');
+        Expect('OutStream opened before, value=');
+        Expect('OutStream opened before, CalcFields=late');
+        Expect('OutStream opened before, write after CalcFields=late');
+        Expect('OutStream opened before, Get=lateZZ');
+        Expect('InStream opened before=new');
+        Expect('OutStream opened after, write after CalcFields=neweZZ');
+        Expect('OutStream opened after, CalcFields again=new');
+        Expect('InStream opened after=new');
+        Check();
+    end;
+
+    [Test]
+    procedure StreamAcrossSplit_FailedInsert_Temporary()
+    // Streams opened before and after the step: a second Insert that fails.
+    begin
+        Initialize();
+        StreamSplitCells('failed insert');
+        Expect('OutStream opened before, value=');
+        Expect('OutStream opened before, CalcFields=late');
+        Expect('OutStream opened before, write after CalcFields=late');
+        Expect('OutStream opened before, Get=lateZZ');
+        Expect('InStream opened before=new');
+        Expect('OutStream opened after, write after CalcFields=neweZZ');
+        Expect('OutStream opened after, CalcFields again=new');
+        Expect('InStream opened after=new');
+        Check();
+    end;
+
+    [Test]
+    procedure StreamAcrossSplit_FailedRun_Temporary()
+    // Streams opened before and after the step: a Codeunit.Run with the record that fails.
+    begin
+        Initialize();
+        StreamSplitCells('failed run');
+        Expect('OutStream opened before, value=new');
+        Expect('OutStream opened before, CalcFields=late');
+        Expect('OutStream opened before, write after CalcFields=late');
+        Expect('OutStream opened before, Get=lateZZ');
+        Expect('InStream opened before=new');
+        Expect('OutStream opened after, write after CalcFields=neweZZ');
+        Expect('OutStream opened after, CalcFields again=new');
+        Expect('InStream opened after=new');
+        Check();
+    end;
+
+    [Test]
+    procedure StreamAcrossSplit_RecordRefRoundTrip_Temporary()
+    // Streams opened before and after the step: RecordRef.GetTable and SetTable.
+    begin
+        Initialize();
+        StreamSplitCells('recordref');
+        Expect('OutStream opened before, value=new');
+        Expect('OutStream opened before, CalcFields=late');
+        Expect('OutStream opened before, write after CalcFields=late');
+        Expect('OutStream opened before, Get=lateZZ');
+        Expect('InStream opened before=new');
+        Expect('OutStream opened after, write after CalcFields=neweZZ');
+        Expect('OutStream opened after, CalcFields again=new');
+        Expect('InStream opened after=new');
+        Check();
+    end;
+
+    [Test]
+    procedure StreamAcrossSplit_OtherKeyValidatedByFieldRef_Temporary()
+    // Streams opened before and after the step: another key value by a FieldRef and back, then SetTable.
+    begin
+        Initialize();
+        StreamSplitCells('fieldref');
+        Expect('OutStream opened before, value=new');
+        Expect('OutStream opened before, CalcFields=late');
+        Expect('OutStream opened before, write after CalcFields=late');
+        Expect('OutStream opened before, Get=lateZZ');
+        Expect('InStream opened before=new');
+        Expect('OutStream opened after, write after CalcFields=neweZZ');
+        Expect('OutStream opened after, CalcFields again=new');
+        Expect('InStream opened after=new');
+        Check();
+    end;
+
+    [Test]
+    procedure NoRow_ValueAlsoIn_RecordRef()
+    // Another holder of the unsaved value: RecordRef.GetTable of the record. CalcFields of one, then both.
+    begin
+        Initialize();
+        OtherHolderCells('recordref');
+        Expect('CalcFields of the first, first=-');
+        Expect('CalcFields of the first, second=new');
+        Expect('CalcFields of the second, first=new');
+        Expect('CalcFields of the second, second=-');
+        Check();
+    end;
+
+    [Test]
+    procedure NoRow_ValueAlsoIn_Assigned()
+    // Another holder of the unsaved value: another record by :=. CalcFields of one, then both.
+    begin
+        Initialize();
+        OtherHolderCells('assign');
+        Expect('CalcFields of the first, first=-');
+        Expect('CalcFields of the first, second=new');
+        Expect('CalcFields of the second, first=new');
+        Expect('CalcFields of the second, second=-');
+        Check();
+    end;
+
+    [Test]
+    procedure NoRow_ValueAlsoIn_Copied()
+    // Another holder of the unsaved value: another record by Copy. CalcFields of one, then both.
+    begin
+        Initialize();
+        OtherHolderCells('copy');
+        Expect('CalcFields of the first, first=-');
+        Expect('CalcFields of the first, second=new');
+        Expect('CalcFields of the second, first=new');
+        Expect('CalcFields of the second, second=-');
+        Check();
+    end;
+
+    [Test]
+    procedure NoRow_ValueAlsoIn_Variant()
+    // Another holder of the unsaved value: a record by way of a Variant. CalcFields of one, then both.
+    begin
+        Initialize();
+        OtherHolderCells('variant');
+        Expect('CalcFields of the first, first=-');
+        Expect('CalcFields of the first, second=new');
+        Expect('CalcFields of the second, first=new');
+        Expect('CalcFields of the second, second=-');
+        Check();
+    end;
+
+    [Test]
     procedure EmptyBlob_StreamOpenedBefore()
     // A stream opened on an empty Blob before CalcFields.
     begin
@@ -953,6 +1158,23 @@ codeunit 50123 "NCB Writer Tests"
         Expect('read load write, content=new');
         Expect('read load write, CalcFields=old');
         Expect('read load write, stored=old');
+        Check();
+    end;
+
+    [Test]
+    procedure StreamAcrossSplit_FailedRename_Temporary()
+    // Streams opened before and after the step: a Rename to a taken key that fails.
+    begin
+        Initialize();
+        StreamSplitCells('failed rename');
+        Expect('OutStream opened before, value=new');
+        Expect('OutStream opened before, CalcFields=late');
+        Expect('OutStream opened before, write after CalcFields=late');
+        Expect('OutStream opened before, Get=lateZZ');
+        Expect('InStream opened before=new');
+        Expect('OutStream opened after, write after CalcFields=neweZZ');
+        Expect('OutStream opened after, CalcFields again=new');
+        Expect('InStream opened after=new');
         Check();
     end;
 
@@ -1274,6 +1496,103 @@ codeunit 50123 "NCB Writer Tests"
         Row.Get('A');
         Row.CalcFields(Data);
         Observe('Get without CalcFields before', ValueOf(Row));
+    end;
+
+    // The same with streams that are opened before the step, or that stay open across CalcFields.
+    local procedure StreamSplitCells(Step: Text)
+    var
+        Row: Record "NCB Writer Row" temporary;
+        OS: OutStream;
+        IS: InStream;
+        Part: Text;
+    begin
+        AssignedRow(Row);
+        Row.Data.CreateOutStream(OS);
+        SplitStep(Row, Step);
+        OS.WriteText('late');
+        Observe('OutStream opened before, value', ValueOf(Row));
+        Row.CalcFields(Data);
+        Observe('OutStream opened before, CalcFields', ValueOf(Row));
+        OS.WriteText('ZZ');
+        Observe('OutStream opened before, write after CalcFields', ValueOf(Row));
+        Row.Get('A');
+        Row.CalcFields(Data);
+        Observe('OutStream opened before, Get', ValueOf(Row));
+
+        AssignedRow(Row);
+        Row.Data.CreateInStream(IS);
+        SplitStep(Row, Step);
+        WriteInto(Row, 'late');
+        Row.CalcFields(Data);
+        IS.ReadText(Part);
+        Observe('InStream opened before', Part);
+
+        AssignedRow(Row);
+        SplitStep(Row, Step);
+        Row.Data.CreateOutStream(OS);
+        OS.WriteText('late');
+        Row.CalcFields(Data);
+        OS.WriteText('ZZ');
+        Observe('OutStream opened after, write after CalcFields', ValueOf(Row));
+        Row.CalcFields(Data);
+        Observe('OutStream opened after, CalcFields again', ValueOf(Row));
+
+        AssignedRow(Row);
+        SplitStep(Row, Step);
+        WriteInto(Row, 'late');
+        Row.Data.CreateInStream(IS);
+        Row.CalcFields(Data);
+        Clear(Part);
+        IS.ReadText(Part);
+        Observe('InStream opened after', Part);
+    end;
+
+    local procedure AssignedRow(var Row: Record "NCB Writer Row" temporary)
+    begin
+        Prepare(Row, 'none');
+        Row.Insert();
+        AssignNew(Row);
+    end;
+
+    // A record that is not stored and another holder of its unsaved value: CalcFields of the one, then the value of both.
+    local procedure OtherHolderCells(Way: Text)
+    var
+        Row: Record "NCB Writer Row";
+        Other: Record "NCB Writer Row";
+        Ref: RecordRef;
+        Holder: Variant;
+        Called: Text;
+    begin
+        foreach Called in 'first,second'.Split(',') do begin
+            Prepare(Row, 'none');
+            Clear(Other);
+            Clear(Ref);
+            WriteInto(Row, 'new');
+            case Way of
+                'recordref':
+                    Ref.GetTable(Row);
+                'assign':
+                    Other := Row;
+                'copy':
+                    Other.Copy(Row);
+                'variant':
+                    begin
+                        Holder := Row;
+                        Other := Holder;
+                    end;
+            end;
+            if Called = 'first' then
+                Row.CalcFields(Data)
+            else
+                if Way = 'recordref' then
+                    Ref.Field(3).CalcField()
+                else
+                    Other.CalcFields(Data);
+            if Way = 'recordref' then
+                Ref.SetTable(Other);
+            Observe('CalcFields of the ' + Called + ', first', ValueOf(Row));
+            Observe('CalcFields of the ' + Called + ', second', ValueOf(Other));
+        end;
     end;
 
     local procedure AssignNew(var Row: Record "NCB Writer Row" temporary)

@@ -2010,6 +2010,12 @@ impl Session {
             let in_hand = blob_in_hand::by_stored_row(&rec.borrow(), &buf, row_blob, marks)?;
             let (buf, seat) = match in_hand {
                 InHand::Keeps => continue,
+                InHand::Parts => {
+                    if let Some(own) = al_builtins::stream::part(&buf) {
+                        rec.borrow_mut().fields[pos] = Value::Blob(own);
+                    }
+                    continue;
+                }
                 InHand::ReadsRow | InHand::ReadsKept => (buf, seat),
                 InHand::NewEmpty => {
                     let new = al_builtins::stream::copy_for_assignment(&buf);

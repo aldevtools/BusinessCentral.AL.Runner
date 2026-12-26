@@ -71,7 +71,7 @@ impl Session {
             crate::partial::note_buffer_write(&mut r);
         }
         for (p, v) in updates {
-            self.cut_temp_blobs_by_key(&r, *p, v);
+            self.cut_temp_blobs_by_key(&mut r, *p, v);
             crate::platform::assumed_value::al_write(&mut r.fields, *p, v.clone());
         }
         let (to, src) = (&t.fields[dp].name, &from.fields[sp].name);
@@ -119,7 +119,7 @@ impl Session {
             crate::partial::note_buffer_write(&mut r);
         }
         for (p, v) in updates {
-            self.cut_temp_blobs_by_key(&r, p, &v);
+            self.cut_temp_blobs_by_key(&mut r, p, &v);
             crate::platform::assumed_value::al_write(&mut r.fields, p, v);
         }
         let (to, src) = (&t.fields[dp].name, &from.fields[sp].name);

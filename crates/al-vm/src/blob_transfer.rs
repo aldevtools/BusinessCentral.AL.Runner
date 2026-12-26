@@ -733,23 +733,32 @@ pub(crate) fn moved(
             | BlobMove::RecordCopy { .. }
             | BlobMove::RecordByValue { .. },
         ) => {
-            let buf = b.borrow();
-            let mut replaced = buf.replaced.clone();
-            // A record that `RecordRef.SetTable` fills holds a buffer of its own.
-            if matches!(how, BlobMove::SetTable | BlobMove::SetTableShared) {
-                replaced.cut(&buf.bytes);
+            let set_table = matches!(how, BlobMove::SetTable | BlobMove::SetTableShared);
+            // `SetTable` back into the record parts it from its temporary row.
+            if set_table
+                && matches!(cur, Some(Value::Blob(c)) if std::sync::Arc::ptr_eq(c, b))
+                && let Some(own) = al_builtins::stream::part(b)
+            {
+                return Ok(Value::Blob(own));
             }
+            // A copy is no longer the buffer that stands for the temporary row's Blob.
+            let replaced = match b.borrow().replaced.clone() {
+                Replaced::No if set_table => Replaced::Own,
+                Replaced::Assigned { row, kept: None } => Replaced::Assigned {
+                    row,
+                    kept: Some(b.clone()),
+                },
+                state => state,
+            };
             Some((replaced, std::sync::Arc::as_ptr(b)))
         }
         _ => None,
     };
-    let held =
-        matches!((cur, &of_record), (Some(Value::Blob(c)), Some((_, from))) if std::sync::Arc::as_ptr(c) == *from);
     let out = moved_blob(cur, v, how, holder, kind)?;
     unmeasured_after_move(how, &out);
     match (of_record, &out) {
-        // The source still holds a shared buffer, whose state is the source's, unless the field held that buffer already.
-        (Some((_, from)), Value::Blob(b)) if !held && std::sync::Arc::as_ptr(b) == from => {}
+        // The source still holds a shared buffer, whose state is the source's.
+        (Some((_, from)), Value::Blob(b)) if std::sync::Arc::as_ptr(b) == from => {}
         (Some((replaced, _)), Value::Blob(b)) => b.borrow_mut().replaced = replaced,
         _ => note_replaced(cur, &out, how),
     }
