@@ -174,7 +174,7 @@ impl Session {
         if u.both && !u.stored && !u.saves {
             return self.new_line_kept(st, host, u, list_host);
         }
-        // A part without OnAfterGetCurrRecord ends the walk before the reads of the current row (`Walk::PartUnsettled`).
+        // A part without OnAfterGetCurrRecord ends the walk before the reads of the current row (`read_part_rows_after_new_row`).
         let reads_current = self.declares(st, "onaftergetcurrrecord");
         let rec = self.page_rec(st);
         let rows = self.view_rows(&rec, load_size() + 1)?;
@@ -295,7 +295,7 @@ impl Session {
                 (true, _) => self.read_part_rows_around(st, &rows, at)?,
                 // The only row: nothing is left for the close (`NC_0Rows_UpdateTrue_HostChanged` `close log`).
                 (false, true) if at > 0 => self.read_part_rows_unsettled(st, &rows, at)?,
-                (false, _) => self.read_part_rows_unsettled_walk(st, &rows, at)?,
+                (false, _) => self.read_part_rows_after_new_row(st, &rows, at, "=>")?,
             }
             if blank_line {
                 // The blank line stands below the last row: AutoSplitKey numbers it after that row, and OnNewRecord sees the row

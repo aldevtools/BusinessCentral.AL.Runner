@@ -66,7 +66,7 @@ impl Session {
 
     /// List part `part` reads its rows around the row it stands on and stays there: on a later row than the first of its view, and
     /// on the first one when it has OnFindRecord (`H3_FindBoth_3Rows_*` `O.FIND(=> true 10000)`). A part without OnAfterGetCurrRecord
-    /// reads its row once more at the host's close instead of twice at the end of the walk (`H3_NoAGCRBoth_3Rows_OtherOn2_*`).
+    /// on a later row reads it once more at the host's close instead of twice at the end of the walk (`H3_NoAGCRBoth_3Rows_OtherOn2_*`).
     /// `false`: another place, or its view does not end in one load.
     fn part_reads_around_its_row(&mut self, part: &St) -> Result<bool, Signal> {
         let stands = {
@@ -74,8 +74,7 @@ impl Session {
             p.open && p.cursor == Cursor::Row && !p.draft && !p.dirty
         };
         let finds = self.declares(part, "onfindrecord");
-        let reads_current = self.declares(part, "onaftergetcurrrecord");
-        if !stands || !self.list_part(part) || finds && !reads_current {
+        if !stands || !self.list_part(part) {
             return Ok(false);
         }
         let rec = self.page_rec(part);
@@ -85,10 +84,8 @@ impl Session {
         let Some(at) = at.filter(|at| (*at > 0 || finds) && rows.len() <= load_size()) else {
             return Ok(false);
         };
-        if reads_current {
-            self.read_other_part_rows_around(part, &rows, at)?;
-        } else {
-            self.read_part_rows_after_host_update(part, &rows, at)?;
+        self.read_other_part_rows_around(part, &rows, at)?;
+        if at > 0 && !self.declares(part, "onaftergetcurrrecord") {
             part.borrow_mut().reread_at_close = true;
         }
         Ok(true)

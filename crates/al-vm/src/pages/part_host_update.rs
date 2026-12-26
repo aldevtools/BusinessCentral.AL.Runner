@@ -249,7 +249,7 @@ impl Session {
         if exceeds_a_load(rows.len()) {
             return Ok(false);
         }
-        self.read_part_rows_after_host_update(child, &rows, at)?;
+        self.read_other_part_rows_around(child, &rows, at)?;
         Ok(true)
     }
 

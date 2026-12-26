@@ -385,9 +385,24 @@ impl Session {
         self.read_refilled_rows_as(st, rows, at, Walk::Part)
     }
 
-    /// `read_part_rows_around` for another part of the updated part's host (`part_new_row_others.rs`): its OnNextRecord drives the
-    /// steps between the rows (corpus pull request 2724, `NPX R2 Other Trigger Tests` `H3_NextBoth_3Rows_OtherOn2_UpdateTrue` `item log`
-    /// `O.AGR(20000 ..) O.NEXT(1 1 30000) O.AGR(30000 ..) O.NEXT(1 0 30000) O.AGR(20000 ..) O.NEXT(-1 -1 15000)`).
+    /// A ListPart after `CurrPage.Update` of its control on its new row, standing on row `at` (`part_new_row_update.rs`): the walk of
+    /// `read_part_rows_around`, its OnFindRecord asked with `which` and its OnNextRecord called for each step. Without
+    /// OnAfterGetCurrRecord the walk ends before the reads of the current row (corpus pull request 2724, `NPX R3 B * Tests` `item log`;
+    /// corpus:"PG NV New Row Page Variable"/Split_NewRow_RecordFieldsThenVariableWithUpdate `... AGR 20000 | AGR 10000`).
+    pub(super) fn read_part_rows_after_new_row(
+        &mut self,
+        st: &St,
+        rows: &[Vec<Value>],
+        at: usize,
+        which: &'static str,
+    ) -> Result<(), Signal> {
+        self.read_refilled_rows_as(st, rows, at, Walk::NewRow(which))
+    }
+
+    /// A part whose host reads its row again, by its own `CurrPage.Update` (`part_host_update.rs`) or by the one of another part
+    /// (`part_new_row_others.rs`): the walk of `read_part_rows_after_new_row`. Without OnAfterGetCurrRecord a part on a later row
+    /// reads that row once more first (corpus pull request 2724, `NPX R3 C * Tests` `C_NoAgcr*R2_*` `item log`
+    /// `O.AGR(20000 ..) O.FIND(=> true 20000) O.AGR(20000 ..)`).
     pub(super) fn read_other_part_rows_around(
         &mut self,
         st: &St,
@@ -397,35 +412,16 @@ impl Session {
         self.read_refilled_rows_as(st, rows, at, Walk::OtherPart)
     }
 
-    /// A ListPart standing on a later row after its host's own `CurrPage.Update`: the part reads its row first, then the same
-    /// walk without the two reads of the row at its end (see `part_host_update.rs`).
-    pub(super) fn read_part_rows_after_host_update(
-        &mut self,
-        st: &St,
-        rows: &[Vec<Value>],
-        at: usize,
-    ) -> Result<(), Signal> {
-        self.read_refilled_rows_as(st, rows, at, Walk::HostUpdate)
-    }
-
-    /// A ListPart without OnAfterGetCurrRecord on the last row of a view of two, after its control's OnValidate ran
-    /// `CurrPage.Update()` on a Document host whose row did not change: it reads the row and the row before it, nothing more; it
-    /// reads its row once more when the host closes, before it saves (`part_unsettled.rs`; corpus:"PG NV New Row Page Variable"/Split_NewRow_RecordFieldsThenVariableWithUpdate
-    /// Split_NewRow_RecordFieldsThenVariableWithUpdate `... AGR 20000 | AGR 10000`, `closed` `[AGR 20000]`; corpus:"PG NV New Row Page Variable"/Split_NewRow_VariableWithUpdateFirst the line inserted
-    /// by the update, `closed` `[AGR 20000 | MOD 20000 1 | T-M 20000 1]`; corpus:"PG NV New Row Page Variable"/DelayedSplit_NewRow_RecordFieldsThenVariableWithUpdate, corpus:"PG NV New Row Page Variable"/DelayedSplit_NewRow_VariableWithUpdateFirst, corpus:"PG NV New Row Page Variable"/DelayedSplitPop_NewRow_RecordFieldsThenVariableWithUpdate, corpus:"PG NV New Row Page Variable"/DelayedSplitPop_NewRow_VariableWithUpdateFirst with DelayedInsert).
-    pub(super) fn read_part_rows_unsettled_walk(
-        &mut self,
-        st: &St,
-        rows: &[Vec<Value>],
-        at: usize,
-    ) -> Result<(), Signal> {
-        self.read_refilled_rows_as(st, rows, at, Walk::PartUnsettled)
-    }
-
     fn read_refilled_rows_as(&mut self, st: &St, rows: &[Vec<Value>], at: usize, walk: Walk) -> Result<(), Signal> {
         let part = walk != Walk::Plain;
-        // Both end without the two reads of the row; Rec is put back on it unread.
-        let host_update = matches!(walk, Walk::HostUpdate | Walk::PartUnsettled);
+        let (which, steps) = match walk {
+            Walk::Plain | Walk::Part => ("=>", false),
+            Walk::NewRow(which) => (which, self.declares(st, "onnextrecord")),
+            Walk::OtherPart => ("=>", self.declares(st, "onnextrecord")),
+        };
+        // Without OnAfterGetCurrRecord these walks end before the two reads of the row; Rec is put back on it unread.
+        let ends_unread =
+            matches!(walk, Walk::NewRow(_) | Walk::OtherPart) && !self.declares(st, "onaftergetcurrrecord");
         st.borrow_mut().reread_at_close = false;
         let rec = self.page_rec(st);
         let before = self.xrec_before_move(st);
@@ -434,17 +430,19 @@ impl Session {
         // PG7099_Doc_Line2_Note `F(=>);R2;R3;R2;R1;R2;F(=);R2;C2`, _Line3_ `F(=>);R3;R2;R1;R3;F(=);R3;C3`, on Document, Card and
         // ListPlus hosts; `both_later_row` and the exact issue 7820 later-cursor cell call it with such a part).
         let find = part && self.declares(st, "onfindrecord");
+        if walk == Walk::OtherPart && ends_unread && at > 0 {
+            self.read_refilled_row(st, &rec, &rows[at])?;
+        }
         if find {
-            self.part_find_on_row(st, &rec, &rows[at], "=>")?;
+            self.part_find_on_row(st, &rec, &rows[at], which)?;
         }
         // A part whose view is sorted by a key other than the primary key reads the row once more at the start, once more after the
         // rows below it (also on its first row) and once more before the last pair (pinned for the two shapes below).
         let by_order_key = part && self.part_reads_once_more_at(st, &rec, rows.len(), at);
         let mut held = Vec::new();
-        if (at > 0 && !part) || by_order_key || walk == Walk::HostUpdate {
+        if (at > 0 && !part) || by_order_key {
             self.read_refilled_row(st, &rec, &rows[at])?;
         }
-        let steps = walk == Walk::OtherPart && self.declares(st, "onnextrecord");
         for (n, r) in rows[at..window_end].iter().enumerate() {
             if steps && n > 0 {
                 self.nav_next(st, 1)?;
@@ -454,10 +452,10 @@ impl Session {
         if steps && window_end == rows.len() {
             self.nav_next(st, 1)?;
         }
-        if window_end > at + 1 && (at > 0 || by_order_key || walk == Walk::PartUnsettled) {
+        if window_end > at + 1 && (at > 0 || by_order_key || ends_unread) {
             self.read_refilled_row(st, &rec, &rows[at])?;
         }
-        if at > 0 || by_order_key {
+        if at > 0 || by_order_key || ends_unread {
             let mut above = Vec::new();
             for r in rows[..at].iter().rev() {
                 if steps {
@@ -472,17 +470,16 @@ impl Session {
             above.extend(held);
             held = above;
         }
-        if !(part && at == 0 && window_end == 1) && !host_update {
+        if !(part && at == 0 && window_end == 1) && !ends_unread {
             self.read_refilled_row(st, &rec, &rows[at])?;
         }
         if by_order_key {
             self.read_refilled_row(st, &rec, &rows[at])?;
         }
-        if find {
+        if find && !ends_unread {
             self.part_find_on_row(st, &rec, &rows[at], "=")?;
         }
-        // After a host's Update the walk ends without the two reads of the row; Rec is put back on it unread.
-        let current = if host_update {
+        let current = if ends_unread {
             let shown = held[at].shown.clone();
             rec.borrow_mut().fields = shown.into();
             held[at].clone()
@@ -573,10 +570,9 @@ enum Walk {
     Plain,
     /// A part after its control's `CurrPage.Update` (`read_part_rows_around`).
     Part,
-    /// Another part of the host then (`read_other_part_rows_around`).
+    /// A part after its control's `CurrPage.Update` on its new row (`read_part_rows_after_new_row`), with the Which its
+    /// OnFindRecord gets first.
+    NewRow(&'static str),
+    /// A part whose host reads again (`read_other_part_rows_around`).
     OtherPart,
-    /// A part after its host's `CurrPage.Update` (`read_part_rows_after_host_update`).
-    HostUpdate,
-    /// `read_part_rows_unsettled`.
-    PartUnsettled,
 }

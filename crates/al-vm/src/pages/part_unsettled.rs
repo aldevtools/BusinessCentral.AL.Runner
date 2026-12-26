@@ -145,7 +145,7 @@ impl Session {
 
     /// The part read as `part_update_unsettled` pins: it reads its row once more at the close (`reread_part_at_close`).
     pub(super) fn read_part_rows_unsettled(&mut self, st: &St, rows: &[Vec<Value>], at: usize) -> Result<(), Signal> {
-        self.read_part_rows_unsettled_walk(st, rows, at)?;
+        self.read_part_rows_after_new_row(st, rows, at, "=>")?;
         st.borrow_mut().reread_at_close = true;
         Ok(())
     }
