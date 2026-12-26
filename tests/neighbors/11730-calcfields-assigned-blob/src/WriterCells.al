@@ -1,4 +1,4 @@
-// The cells of the second corpus probe for al-runner issue 11730 (corpus codeunit "NCB Writer Tests", tests CalcFields_*):
+// The cells of the second corpus probe for al-runner issue 11730 (corpus PR 2900, codeunit "NCB Writer Tests", tests CalcFields_*):
 // what CalcFields leaves in a Blob field, by what wrote the value and by where the record came from. Every expected value is what
 // BC 28.5 gave. '-' is a Blob without a value, 'written' is what the writer wrote.
 table 50120 "NCB Writer Row"

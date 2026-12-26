@@ -102,7 +102,7 @@ pub(super) fn by_stored_row(
 /// The content [`InHand::ReadsKept`] reads.
 pub(super) fn kept(buf: &BlobBuf) -> Vec<u8> {
     match &buf.replaced {
-        Replaced::Assigned { kept: Some(kept), .. } => kept.to_vec(),
+        Replaced::Assigned { kept: Some(kept), .. } => kept.as_ref().clone(),
         _ => Vec::new(),
     }
 }
@@ -137,7 +137,7 @@ fn row_says(r: &RecordState, buf: &BlobBuf, row: Option<&Value>) -> Option<InHan
         return match &buf.replaced {
             Replaced::Unserved => None,
             Replaced::Assigned { row, kept } if std::ptr::eq(row.as_ptr(), std::sync::Arc::as_ptr(stored)) => {
-                let written_since = kept.as_ref().is_some_and(|kept| **kept != *buf.bytes);
+                let written_since = kept.as_ref().is_some_and(|kept| **kept != buf.bytes);
                 Some(if written_since {
                     InHand::ReadsKept
                 } else {

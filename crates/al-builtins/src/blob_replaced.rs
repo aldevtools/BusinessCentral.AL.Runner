@@ -20,10 +20,10 @@ pub enum Replaced {
     /// `Target.Field := Source` of a temporary record put it there, in place of the buffer `row` (the first one of a chain),
     /// which the row holds. `kept`: the record and the row went apart since, and this is the content the row keeps, whatever a
     /// stream writes into the record's buffer after that (tests
-    /// CalcFields_WriteAfterSplit_* of codeunit "REC CalcFields Writer Tests", corpus branch 11730-calcfields-writers).
+    /// CalcFields_WriteAfterSplit_* of codeunit "REC CalcFields Writer Tests", corpus PR 2900, open).
     Assigned {
         row: std::sync::Weak<BlobCell>,
-        kept: Option<std::sync::Arc<[u8]>>,
+        kept: Option<std::sync::Arc<Vec<u8>>>,
     },
     /// The row of a temporary record holds a value assigned before this one, which the runtime did not store, or two rows hold
     /// the buffer.
@@ -36,7 +36,7 @@ impl Replaced {
         match self {
             Replaced::No => *self = Replaced::Own,
             Replaced::Assigned { kept, .. } => {
-                kept.get_or_insert_with(|| content.into());
+                kept.get_or_insert_with(|| std::sync::Arc::new(content.to_vec()));
             }
             Replaced::Own | Replaced::Saved | Replaced::Yes | Replaced::Unserved => {}
         }
