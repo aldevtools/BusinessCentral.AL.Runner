@@ -53,8 +53,8 @@ struct HeldState {
     /// Whether the page has a blank line below its rows.
     has_blank: bool,
     part: bool,
-    /// Whether the page declares OnAfterGetRecord or OnAfterGetCurrRecord.
-    row_triggers: bool,
+    /// Whether the test filter names one value (`one_value_filter`): the blank line then has the key of the row.
+    one_value: bool,
 }
 
 /// What a move does on the rows a page holds: it runs the blank line `run_blank` times, then reads the held row `read`. A move
@@ -63,9 +63,21 @@ struct HeldState {
 struct HeldStep {
     run_blank: u8,
     read: Option<usize>,
+    reads: RowReads,
     lands: HeldAt,
     at_end: u8,
     answer: bool,
+}
+
+/// How often a move onto a held row runs OnAfterGetRecord on it: before OnFindRecord('=') and after it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum RowReads {
+    /// After it only.
+    Once,
+    /// Once before it and once after it.
+    Twice,
+    /// Once before it and twice after it.
+    ThreeTimes,
 }
 
 /// The one table of the moves on held rows (assumption `page-moves-in-held-rows`). The page is never asked for a row. `None`: not
@@ -77,6 +89,11 @@ fn held_step(how: PageMethod, s: &HeldState) -> Option<HeldStep> {
     let stays = |answer| HeldStep {
         run_blank: 0,
         read: None,
+        reads: if s.part && s.one_value && s.rows == 1 {
+            RowReads::Once
+        } else {
+            RowReads::Twice
+        },
         lands: s.at,
         at_end: s.at_end,
         answer,
@@ -103,8 +120,6 @@ fn held_step(how: PageMethod, s: &HeldState) -> Option<HeldStep> {
         (First, _) => enter(0),
         (Last, Row(i)) if !s.has_blank && i == last => stays(true),
         (Last, _) if !s.has_blank => enter(last),
-        // BC leaves out the first read there, on a page with row triggers.
-        (Last, _) if s.part && s.rows == 1 && s.row_triggers => return None,
         (Last, _) => {
             let lines = s.at_end.saturating_add(1);
             HeldStep {
@@ -278,7 +293,7 @@ impl Session {
     /// part of a Card or Document, a ListPart linked by fields without a Provider; opened by the test with OpenEdit or OpenView;
     /// one of the row trigger sets of `HELD_TRIGGER_SETS` and no OnNewRecord, OnInsertRecord or OnDeleteRecord; no page
     /// extension, no subscriber, no SourceTableView, no tree; the primary key, ascending. A stored source without OnOpenPage;
-    /// an OnFindRecord that answers what a find with its Which gives.
+    /// an OnFindRecord of `held_finds_are_plain`.
     pub(super) fn held_page_shape(&self, st: &St) -> bool {
         if !matches!(
             Self::part_host_opened(st),
@@ -338,37 +353,63 @@ impl Session {
             && !facts(st).has_source_table_view
             && self.unextended_unsubscribed(st)
             && self.tree_indentation(st).is_none()
-            && (!triggers[0] || self.onfindrecord_is_a_plain_find(st, "-"))
+            && (!triggers[0] || self.held_finds_are_plain(st))
+    }
+
+    /// Whether OnFindRecord of `st` answers what `Rec.Find(Which)` gives for every Which that a served step asks: `-` when a test
+    /// filter lands, and `=` when a row with a row trigger becomes current. The read of a part after a host move takes the
+    /// answer to `=><` as it comes, as every other read after a host move does.
+    fn held_finds_are_plain(&self, st: &St) -> bool {
+        self.onfindrecord_is_a_plain_find(st, "-")
+            && (!self.declares(st, "onaftergetcurrrecord") || self.onfindrecord_is_a_plain_find(st, "="))
     }
 
     /// Notes a call of the test on `st`: the blank lines of `st` and of its parts stay known only while every call is one the
-    /// walks have. A value typed on a line of `New()`, a refused entry, a view of a load or more, a call no walk has, and a
-    /// host move that leaves a changed, filtered or blank line of the part end that.
+    /// walks have. A value typed on a line of `New()`, a refused entry, a call no walk has, and a host move that leaves a changed,
+    /// filtered or blank line of the part end that. A block of a load or more ends it on a page of its own; on a part one that is not the whole view is not counted until the host moves (`BlankLines::over_a_load`, the `_H20f` and `_H40f` walks).
     pub(super) fn note_held_call(&self, st: &St, call: TestCall) {
         use PageMethod as M;
         let walked = Self::walked_call(st);
         let mut s = st.borrow_mut();
         let typed_line = matches!(call, TestCall::Write(_)) && s.cursor == Cursor::NewLine;
         let refused = !s.errors.is_empty() || !s.trigger_errors.is_empty();
-        if !walked || typed_line || refused || s.window.holds_a_load() {
+        let on_part = s.host.is_some();
+        let over_a_load = s.window.holds_a_load() && !(on_part && s.window.holds_the_view());
+        if !walked || typed_line || refused || over_a_load && !on_part {
             s.window.blank_lines = None;
+        }
+        if let (true, Some(lines)) = (over_a_load, s.window.blank_lines.as_mut()) {
+            lines.over_a_load = true;
         }
         if Self::plain_read(call) {
             return;
         }
         let host_moves = matches!(call, TestCall::Page(M::First | M::Next | M::Previous));
         for (_, part) in &s.parts {
-            let linked_only = self.has_source(part) && {
-                let rec = self.page_rec(part);
-                let rec = rec.borrow();
-                rec.filters.iter().all(|f| f.group == super::parts::LINK_GROUP)
-            };
+            let linked_only = self.has_source(part) && self.linked_only(part);
             let mut part = part.borrow_mut();
             let on_line = part.cursor == Cursor::NewLine && !part.window.is_empty();
             if !host_moves || !linked_only || part.dirty || on_line {
                 part.window.blank_lines = None;
             }
         }
+    }
+
+    /// Whether the source of `st` has, besides the link of a part, one filter, of one value.
+    fn one_value_filter(&self, st: &St) -> bool {
+        let rec = self.page_rec(st);
+        let rec = rec.borrow();
+        let mut own = rec.filters.iter().filter(|f| f.group != super::parts::LINK_GROUP);
+        own.next()
+            .is_some_and(|f| crate::platform::mat::single_value_of(&f.expr).is_some())
+            && own.next().is_none()
+    }
+
+    /// Whether no filter but the link of a part is on the source of `st`.
+    fn linked_only(&self, st: &St) -> bool {
+        let rec = self.page_rec(st);
+        let rec = rec.borrow();
+        rec.filters.iter().all(|f| f.group == super::parts::LINK_GROUP)
     }
 
     /// A load of the rows of `st`: the open and a move of its host start the blank lines again, a test filter where
@@ -392,17 +433,12 @@ impl Session {
     /// Whether a test filter lands on `st` as the walks have it: on the first row of a view that ends inside one load, or, for one
     /// filter value, on no row (not on a part opened with OpenView).
     pub(super) fn held_filter_lands(&mut self, st: &St) -> Result<bool, Signal> {
-        let mut lands = st.borrow().window.blank_lines.is_some() && self.held_view_page(st);
+        let counted = |lines: &BlankLines| !lines.over_a_load;
+        let mut lands = st.borrow().window.blank_lines.as_ref().is_some_and(counted) && self.held_view_page(st);
         if lands {
             let rec = self.page_rec(st);
             let rows = self.view_rows(&rec, load_size())?.len();
-            let one_value = {
-                let r = rec.borrow();
-                let mut own = r.filters.iter().filter(|f| f.group != super::parts::LINK_GROUP);
-                own.next()
-                    .is_some_and(|f| crate::platform::mat::single_value_of(&f.expr).is_some())
-                    && own.next().is_none()
-            };
+            let one_value = self.one_value_filter(st);
             let s = st.borrow();
             let empty_measured = one_value && (s.host.is_none() || s.mode == PageMode::Edit);
             lands = !fills_a_load(rows) && (rows > 0 || empty_measured);
@@ -413,7 +449,7 @@ impl Session {
 
     /// The OnNextRecord(-1) of a find page without a row trigger after its rows are loaded: at the open and after a move of the
     /// host. The caller leaves it out after a landing from the start of the view (`landed_from_view_start`).
-    /// `held_part_only`: only `held_find_part` asks for it (one row), so OnNextRecord runs under
+    /// `held_part_only`: only `held_part_of_one_row` asks for it, so OnNextRecord runs under
     /// `page-moves-in-held-rows`.
     pub(super) fn probe_back_after_load(&mut self, st: &St, held_part_only: bool) -> Result<(), Signal> {
         if held_part_only && self.declares(st, "onnextrecord") {
@@ -462,6 +498,7 @@ impl Session {
                 lines.at_end = step.at_end;
                 lines.on_new_line = step.lands == HeldAt::Blank(BlankAt::Mid);
             }
+            (None, Some(lines)) if lines.over_a_load => {}
             _ => s.window.blank_lines = None,
         }
         drop(s);
@@ -488,22 +525,22 @@ impl Session {
         Ok(answer)
     }
 
-    /// The state of a page whose rows held are the rows of its view now, all inside one load; `None` when they are not (code
+    /// The state of a page whose rows held are the rows of its view now (`RowBlock::holds_the_view`); `None` when they are not (code
     /// stored or deleted a row since the load: not measured), or when a call no walk has came before.
     fn held_state(&mut self, st: &St) -> Result<Option<HeldState>, Signal> {
-        let (lines, cursor, draft, dirty, short, part) = {
+        let (lines, cursor, draft, dirty, whole, part) = {
             let s = st.borrow();
-            let short = !s.stale && (s.window.is_empty() || s.window.short_from_start());
+            let whole = !s.stale && (s.window.is_empty() || s.window.holds_the_view());
             (
                 s.window.blank_lines.clone(),
                 s.cursor,
                 s.draft,
                 s.dirty,
-                short,
+                whole,
                 s.host.is_some(),
             )
         };
-        let Some(lines) = lines.filter(|_| short) else {
+        let Some(lines) = lines.filter(|l| whole && !l.over_a_load) else {
             return Ok(None);
         };
         if !self.held_view_page(st) || !self.held_line_measured(st) {
@@ -511,13 +548,14 @@ impl Session {
         }
         let rec = self.page_rec(st);
         let table = self.table(&rec)?;
-        let view: Vec<_> = (self.view_rows(&rec, load_size())?.iter())
+        let held_rows = st.borrow().window.len();
+        let view: Vec<_> = (self.view_rows(&rec, held_rows + 1)?.iter())
             .map(|r| table.primary_key(r))
             .collect();
         let current = self.row_key(&rec)?;
+        let one_value = self.one_value_filter(st);
         let s = st.borrow();
-        let held =
-            view.len() == s.window.len() && view.iter().zip(s.window.iter()).all(|(k, w)| Self::same_key(k, &w.key));
+        let held = view.len() == held_rows && view.iter().zip(s.window.iter()).all(|(k, w)| Self::same_key(k, &w.key));
         if !held {
             return Ok(None);
         }
@@ -541,17 +579,20 @@ impl Session {
             at_end: lines.at_end,
             has_blank,
             part,
-            row_triggers: self.declares(st, "onaftergetrecord") || self.declares(st, "onaftergetcurrrecord"),
+            one_value,
         }))
     }
 
-    /// Whether `how` is a Last on a part that a Last of this load left a blank line on: it runs every line made since the
-    /// load, where the first Last of a load (`part_last_first`) runs one.
+    /// Whether `how` is a Last from a row of a part that runs more than one blank line (`held_step`): the first Last of a load
+    /// (`part_last_first`) runs one.
     pub(super) fn held_later_last(&mut self, st: &St, how: PageMethod) -> Result<bool, Signal> {
         if how != PageMethod::Last || st.borrow().host.is_none() {
             return Ok(false);
         }
-        Ok((self.held_state(st)?).is_some_and(|s| s.has_blank && s.at_end > 0 && matches!(s.at, HeldAt::Row(_))))
+        Ok((self.held_state(st)?)
+            .filter(|s| matches!(s.at, HeldAt::Row(_)))
+            .and_then(|s| held_step(how, &s))
+            .is_some_and(|step| step.run_blank > 1))
     }
 
     /// `how` where it leaves no row, so it saves nothing. `None`: the move goes on.
@@ -596,7 +637,7 @@ impl Session {
                 s.draft = false;
                 s.cursor = Cursor::Row;
             }
-            self.read_client_row(st, row)?;
+            self.read_client_row_in(st, row, step.reads)?;
         }
         if let (HeldAt::Blank(BlankAt::Mid), true, Some(row)) = (step.lands, step.run_blank > 0, state.mid) {
             // Back on the line below that row, as `New()` left it.
@@ -623,16 +664,23 @@ impl Session {
         on_part.is_some() && host_moves && self.held_find_page(st)
     }
 
+    /// A part of `held_find_part` whose view is one row.
+    pub(super) fn held_part_of_one_row(&mut self, st: &St) -> Result<bool, Signal> {
+        let rec = self.page_rec(st);
+        Ok(self.held_find_part(st) && self.view_rows(&rec, 2)?.len() == 1)
+    }
+
     /// The host moves off a row whose part shows no row and no blank line: Rec is the blank record with the link value of the
     /// host's old row on it, and OnFindRecord(`=><`) starts there. So the way from a host row without lines back to one before it
     /// lands on the last line (assumption `page-moves-in-held-rows`, step `14 HFirst` of the `_View_H` walks). `sync_part` asks
-    /// it before the new link filters are set. The assumption is marked where that shows, in `held_part_reads_up`.
+    /// it before the new link filters are set. BC lands there at every number of lines (the `_H19`, `_H20` and `_H40` walks).
     pub(super) fn held_part_leaves_empty_view(&mut self, st: &St) -> Result<(), Signal> {
         let no_row = {
             let s = st.borrow();
             s.cursor == Cursor::None && s.window.is_empty()
         };
         if no_row && self.held_find_part(st) {
+            assume(Assumption::PageMovesInHeldRows);
             self.stamp_from_filters(st, false)?;
         }
         Ok(())
@@ -640,7 +688,8 @@ impl Session {
 
     /// The read of a part that lands on the last row of its view (`landed`, the only row read down), as after a host move: it reads
     /// every row above, then the row it landed on again, and holds the whole view (assumption `page-moves-in-held-rows`, step
-    /// `14 HFirst` of the `_H` walks). `false`: another part, a view of one row, or one that fills a window (not measured).
+    /// `14 HFirst` of the `_H` walks, `02 HFirst` of `_H20`). `false`: another part, a view of one row, or one of more rows than
+    /// a load (BC reads those above in blocks, with OpenView only the first: not served).
     pub(super) fn held_part_reads_up(&mut self, st: &St, landed: &[WindowRow]) -> Result<bool, Signal> {
         let [last] = landed else {
             return Ok(false);
@@ -649,8 +698,8 @@ impl Session {
             return Ok(false);
         }
         let rec = self.page_rec(st);
-        let rows = self.view_rows(&rec, load_size())?.len();
-        if rows < 2 || fills_a_load(rows) {
+        let rows = self.view_rows(&rec, load_size() + 1)?.len();
+        if rows < 2 || exceeds_a_load(rows) {
             return Ok(false);
         }
         assume(Assumption::PageMovesInHeldRows);
@@ -679,6 +728,7 @@ impl Session {
             let mut s = st.borrow_mut();
             s.window.set_rows(held);
             s.window.read_to_end = true;
+            s.window.whole = true;
         }
         if row_triggers {
             self.page_trigger(st, "onaftergetrecord", vec![])?;
@@ -712,15 +762,23 @@ impl Session {
 
     /// The reads of a move onto row `target` of the rows the client holds (see `move_in_client_rows`).
     pub(super) fn read_client_row(&mut self, st: &St, target: usize) -> Result<(), Signal> {
-        // First, Last, GoToKey and GoToRecord in a key other than the primary key read the row once more too
-        // (corpus:"LT SG List Key Moves" SG_Key_FourRows_Moves `last`, `first`, `gotokey_b`, `gotorecord_c`).
-        let once_more = self.still_reads_once_more(st);
-        self.read_client_row_in(st, target, once_more)
+        let reads = self.moved_row_reads(st);
+        self.read_client_row_in(st, target, reads)
     }
 
-    pub(super) fn read_client_row_in(&mut self, st: &St, target: usize, once_more: bool) -> Result<(), Signal> {
+    /// First, Last, GoToKey and GoToRecord in a key other than the primary key read the row once more too
+    /// (corpus:"LT SG List Key Moves" SG_Key_FourRows_Moves `last`, `first`, `gotokey_b`, `gotorecord_c`).
+    fn moved_row_reads(&self, st: &St) -> RowReads {
+        if self.still_reads_once_more(st) {
+            RowReads::ThreeTimes
+        } else {
+            RowReads::Twice
+        }
+    }
+
+    pub(super) fn read_client_row_in(&mut self, st: &St, target: usize, reads: RowReads) -> Result<(), Signal> {
         let before = self.xrec_before_move(st);
-        self.read_client_row_from(st, target, once_more, before)
+        self.read_client_row_from(st, target, reads, before)
     }
 
     /// `read_client_row_in` where OnAfterGetCurrRecord sees `before` as xRec: the row the cursor left, when the page's
@@ -729,7 +787,7 @@ impl Session {
         &mut self,
         st: &St,
         target: usize,
-        once_more: bool,
+        reads: RowReads,
         before: Option<Vec<Value>>,
     ) -> Result<(), Signal> {
         let rec = self.page_rec(st);
@@ -754,12 +812,14 @@ impl Session {
             return Ok(());
         }
         self.reread_held_row(st, target)?;
-        self.populate_current_pair_first(st)?;
+        if reads != RowReads::Once {
+            self.populate_current_pair_first(st)?;
+        }
         if self.declares(st, "onfindrecord") {
             self.nav_find(st, "=")?;
         }
         self.populate_current(st)?;
-        if once_more {
+        if reads == RowReads::ThreeTimes {
             self.populate_current(st)?;
         }
         let shown = rec.borrow().fields.clone();
@@ -894,7 +954,7 @@ impl Session {
             if grows {
                 let left = st.borrow().window[last].stored.clone();
                 self.set_xrec(st);
-                let r = self.read_client_row_from(st, origin, false, Some(left));
+                let r = self.read_client_row_from(st, origin, RowReads::Twice, Some(left));
                 self.torn_down_on_error(st, r)?;
                 return Ok(Some(false));
             }
@@ -966,13 +1026,18 @@ mod tests {
         ];
         for (has_blank, mid, at_end, at, want) in table {
             let rows = if at == NoRow { 0 } else { 3 };
-            let state = HeldState { rows, at, mid, at_end, has_blank, part: false, row_triggers: true };
+            let state = HeldState { rows, at, mid, at_end, has_blank, part: false, one_value: false };
             let moves = [PageMethod::First, PageMethod::Last, PageMethod::Next, PageMethod::Previous];
             assert_eq!(moves.map(|how| text(held_step(how, &state))), want, "{state:?}");
         }
-        // Last on a part of one row: measured without row triggers only (walks CPF_Edit_L1, CPFN_Edit_L1).
-        let part = |row_triggers| HeldState { rows: 1, at: Row(0), mid: None, at_end: 0, has_blank: true, part: true, row_triggers };
-        assert_eq!(text(held_step(PageMethod::Last, &part(false))), "Yes read 0 C1 end1");
-        assert_eq!(text(held_step(PageMethod::Last, &part(true))), "None");
+        // One row: Last runs every line made and one more, also on a part. On a part with a test filter of one
+        // value, each move back onto the row leaves out the read before OnFindRecord('=') (walks CPFGC_Edit_O1a, _O3a, _Ra; a
+        // filter 3..9 that shows one row reads twice, _Re).
+        let one = |at_end, at, one_value| HeldState { rows: 1, at, mid: None, at_end, has_blank: true, part: true, one_value };
+        let moves = |s| [PageMethod::Last, PageMethod::Previous].map(|how| held_step(how, &s).map(|m| (m.run_blank, m.read, m.reads)));
+        assert_eq!(moves(one(0, Row(0), false)), [Some((1, Some(0), RowReads::Twice)), Some((0, None, RowReads::Twice))]);
+        assert_eq!(moves(one(1, Blank(End), false)), [Some((2, Some(0), RowReads::Twice)), Some((0, Some(0), RowReads::Twice))]);
+        assert_eq!(moves(one(1, Blank(End), true)), [Some((2, Some(0), RowReads::Once)), Some((0, Some(0), RowReads::Once))]);
+        assert_eq!(moves(one(2, Row(0), true)), [Some((3, Some(0), RowReads::Once)), Some((0, None, RowReads::Once))]);
     }
 }

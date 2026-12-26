@@ -1,6 +1,7 @@
 //! The row window, navigation, `GoToKey`, `Find`, modal answers. Entry points: `populate_window`,
 //! `page_move`, `page_go_to_key`.
 use super::part_held_row::RowsPassed;
+use super::rows_client::RowReads;
 use super::walk_parts::WalkParts;
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
@@ -668,8 +669,8 @@ impl Session {
                 && !fills_a_load(keys.len())
                 && rec.borrow().ascending
                 && self.filtered_find_list_without_row_triggers(st);
-            // A part of `held_find_part` with one row probes back too (assumption `page-moves-in-held-rows`).
-            if no_row_triggers && (walked > 0 || ascending_find_list_ended || self.held_find_part(st)) {
+            // A part of `held_part_of_one_row` probes back too (assumption `page-moves-in-held-rows`).
+            if no_row_triggers && (walked > 0 || ascending_find_list_ended || self.held_part_of_one_row(st)?) {
                 // A find page with no row trigger puts its first row back and probes once (corpus:"LT ListRows OpenNone":
                 // OpenView_FindNext5Rows_ReadsAtOpen `F0;N2;N3;N4;N5;N5;N1`, _FindNext30Rows `...;N20;N1`).
                 // The client puts its first row back and asks OnNextRecord(-1) once, which answers 0 there.
@@ -1753,7 +1754,7 @@ impl Session {
         }
         let once_more = matches!(how, PageMethod::Next | PageMethod::Previous) && self.still_reads_once_more(st);
         if once_more {
-            self.read_client_row_in(st, target, true)?;
+            self.read_client_row_in(st, target, RowReads::ThreeTimes)?;
         } else {
             self.read_client_row(st, target)?;
         }
@@ -1905,14 +1906,14 @@ impl Session {
                 if let (0, Some(left)) = (new_rows, &left) {
                     st.borrow_mut().agr_xrec = Some(left.clone());
                 }
-                return self.read_client_row_from(st, idx, false, left);
+                return self.read_client_row_from(st, idx, RowReads::Twice, left);
             }
         }
         // In a key other than the primary key each step of the scan reads its row once more, as Next does: pinned for a view the
         // client holds whole (corpus:"LT RM Init Key Tests"/RM_List_OpenEdit `goto log` =
         // `R:4;R:4;R:4;C:4;R:2;R:2;R:2;C:2;...`, corpus:"LT RM Init Key Tests"/RM_List_OpenView, corpus:"LT RM Init Key Tests"/RM_List_PageRun, corpus:"LT RM Init Key Tests"/RM_List_RunModal, corpus:"LT RM Init Key Tests"/RM_List_OpenEdit_InitKeyRowExists). A longer view keeps the assumption.
         if !fills_a_load(held) && self.still_reads_once_more(st) {
-            return self.read_client_row_in(st, idx, true);
+            return self.read_client_row_in(st, idx, RowReads::ThreeTimes);
         }
         self.read_client_row(st, idx)
     }

@@ -72,6 +72,8 @@ pub struct BlankLines {
     pub on_new_line: bool,
     /// How many lines the load has below all rows.
     pub at_end: u8,
+    /// The block is a load or more and not the whole view: nothing here counts until the next load.
+    pub over_a_load: bool,
 }
 
 /// The loaded rows, read as a `Window`, and what the reads that loaded them showed about the view.
@@ -169,6 +171,11 @@ impl RowBlock {
     /// The block starts at the view's first row and holds fewer rows than a load reads.
     pub fn short_from_start(&self) -> bool {
         self.from_start && !self.holds_a_load()
+    }
+
+    /// The block holds every row of the view, from the first on: fewer rows than a load, or a read that reached both ends.
+    pub fn holds_the_view(&self) -> bool {
+        self.from_start && self.short_or_whole()
     }
 
     /// The block is one load from the view's first row, and no read showed the view's end.
