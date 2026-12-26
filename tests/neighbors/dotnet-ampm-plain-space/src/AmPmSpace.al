@@ -191,7 +191,8 @@ codeunit 77310 "Nb AmPm Tests"
     [HandlerFunctions('RequestOk')]
     procedure RequestPage_RunRequestPage_ToString()
     begin
-        Report.RunRequestPage(Report::"Nb AmPm Request");
+        if Report.RunRequestPage(Report::"Nb AmPm Request") = '' then
+            Error('no parameters');
         F.Want(Log.Take(), '1/15/2023 3:04:05 PM|3:04 PM;');
     end;
 

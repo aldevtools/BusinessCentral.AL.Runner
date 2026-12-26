@@ -103,13 +103,8 @@
 99042 Ticks_NoSuffix_1234567
 99042 Ticks_SevenDigits_1234567
 99042 Ticks_SevenDigits_9999999_SecondBoundary
-99043 AmPm_GlobalLanguage
-99043 AmPm_LastSecondPm_EveryForm
-99043 AmPm_Midnight_EveryForm
 99043 AmPm_MinValue_EveryForm
-99043 AmPm_Noon_EveryForm
 99043 AmPm_ObjectNowAndCulture
-99043 AmPm_OneDigitAmHour_EveryForm
 99043 AmPm_ReportFormatRegion
 99061 FileWebRequestHeaders_FileVariable_CallWrite
 99061 FileWebRequestHeaders_FileVariable_PropertyWrite
