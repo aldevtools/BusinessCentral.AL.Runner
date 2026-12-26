@@ -1599,8 +1599,12 @@ impl Workspace {
     }
 
     /// The id of the object `parts` names in a package without AL source that an app `file`'s app sees depends on.
-    /// `None` also when two such objects have the name.
+    /// `None` also when two such objects have the name, and when a loaded object the file can see has it: two of those
+    /// are ambiguous, not missing.
     pub fn unsourced_object_id(&self, file: usize, kind: ObjKind, parts: &[String]) -> Option<i32> {
+        if !matches!(self.resolve_ref(file, kind, parts), Resolution::Missing) {
+            return None;
+        }
         let visible = &self.visible[self.files[file].app];
         let declared = visible.iter().flat_map(|&a| &self.apps[a].dependencies);
         let (_, object) = self.unsourced.resolve_for(kind, parts, declared)?;
