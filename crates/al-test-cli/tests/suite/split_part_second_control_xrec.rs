@@ -299,7 +299,7 @@ codeunit 69986 C
     // (BC 28.5, standalone app of this source).
     [Test]
     procedure T_ValidateDeletesAnchor()
-    var P: TestPage "XS Card D"; Actual: Text;
+    var P: TestPage "XS Card D";
     begin
         Seed();
         P.OpenEdit(); P.GoToKey('H1'); P.Lines.Last(); P.Lines.New();
