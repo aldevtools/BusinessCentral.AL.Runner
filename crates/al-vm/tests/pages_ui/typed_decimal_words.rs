@@ -14,6 +14,7 @@ table 50100 "Words Row"
         field(4; Big; BigInteger) { }
         field(5; Bound; Integer) { MinValue = 1; MaxValue = 10; }
         field(6; BigBound; BigInteger) { MaxValue = 10; }
+        field(7; DecBound; Decimal) { MaxValue = 10; }
     }
     keys { key(PK; "Code") { Clustered = true; } }
 }
@@ -31,10 +32,13 @@ page 50100 "Words Card"
             field(Bound; Rec.Bound) { }
             field(BigBound; Rec.BigBound) { }
             field(VInt; VInt) { }
+            field(DecBound; Rec.DecBound) { }
+            field(VDec; VDec) { }
         }
     }
     var
         VInt: Integer;
+        VDec: Decimal;
 }
 codeunit 50100 T
 {
@@ -62,6 +66,8 @@ codeunit 50100 T
             Which = 4: asserterror P.Bound.SetValue(Entry);
             Which = 5: asserterror P.BigBound.SetValue(Entry);
             (Which = 6) and InVariant: asserterror P.VInt.SetValue(V);
+            Which = 7: asserterror P.DecBound.SetValue(Entry);
+            Which = 8: asserterror P.VDec.SetValue(Entry);
         end;
         exit(GetLastErrorText());
     end;
@@ -215,6 +221,21 @@ codeunit 50100 T
     begin
         exit(Typed(1033, 1, '', true, false));
     end;
+
+    procedure PageVariable1040(): Text
+    begin
+        exit(Typed(1040, 8, '(1+2', false, true));
+    end;
+
+    procedure DecimalBound1040(): Text
+    begin
+        exit(Typed(1040, 7, '99', false, true));
+    end;
+
+    procedure DecimalBoundZeros(): Text
+    begin
+        exit(Typed(1033, 7, '99.50', false, true));
+    end;
 }
 "#;
 
@@ -351,4 +372,21 @@ fn the_empty_text_in_a_variant_is_no_number() {
         read("EmptyDecNoRow"),
         "The value \"\" can't be evaluated into type Decimal."
     );
+}
+
+/// Italian is not measured: the page variable gives no reason and the bound keeps two places, as before the assumption.
+#[test]
+fn a_language_that_is_not_measured_reads_as_before() {
+    let variable = read("PageVariable1040");
+    assert!(!variable.contains("expression"), "{variable}");
+    let bound = read("DecimalBound1040");
+    assert!(bound.contains("Value: 99.00."), "{bound}");
+}
+
+/// The bound names the number with the zeros it was typed with
+/// (corpus-pr2842:"TP Typed Number Forms"/Typed_BoundText1).
+#[test]
+fn a_bound_keeps_the_typed_zeros() {
+    let bound = read("DecimalBoundZeros");
+    assert!(bound.contains("Value: 99.50."), "{bound}");
 }

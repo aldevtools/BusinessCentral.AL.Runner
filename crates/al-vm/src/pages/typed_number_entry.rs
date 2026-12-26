@@ -93,7 +93,8 @@ impl Session {
             }
             RtType::Decimal => {
                 // A page variable on a card with a source table (the same app: Typed_Var).
-                let variable = !rec_bound && !no_source_expr && self.is_card(st) && self.has_source(st);
+                let measured = typed_number::language_measured(al_builtins::format::FormatCtx::language(self));
+                let variable = measured && !rec_bound && !no_source_expr && self.is_card(st) && self.has_source(st);
                 if variable {
                     assume(Assumption::TestPageTypedDecimalPlaces);
                 }
@@ -105,7 +106,7 @@ impl Session {
                 // Another sentence than the whole text quoted is this assumption's, in the languages measured.
                 let whole = typed_number::not_a_part(text);
                 let why = typed_number::refusal(text);
-                if why == whole || !typed_number::language_measured(al_builtins::format::FormatCtx::language(self)) {
+                if why == whole || !measured {
                     return Ok(format!(" {whole}"));
                 }
                 assume(Assumption::TestPageTypedDecimalPlaces);
@@ -116,7 +117,8 @@ impl Session {
     }
 
     /// How the refusal of a number outside MinValue / MaxValue names the Decimal `d`: a typed number with the places it was typed
-    /// with, any other with the places of the control; never with thousands separators
+    /// with, any other with the places of the control; never with thousands separators. Under a language that is not measured the
+    /// answer without the assumption stays, its refusal of more than two places too
     /// (corpus-pr2842:"TP Typed Decimal Entries"/Text_Bounds_1, Text_Bounds_2, Variant_Bounds;
     /// corpus-pr2842:"TP Typed Number Forms"/Typed_BoundText1, Decimal_Bound1, Variant_Bound1).
     pub(super) fn decimal_beyond_bound(
@@ -125,16 +127,24 @@ impl Session {
         typed: bool,
         on_the_page: bool,
         fmt: &ControlFormat,
-    ) -> String {
+    ) -> Result<String, Signal> {
         let (control, before) = fmt.decimal_texts(&d);
         let shown = if typed { d.to_string() } else { control.replace(',', "") };
         // Without the assumption a number with more than two places was refused, and a bound of the page field showed the control's
         // text (corpus:"LT P119 PgProps Tests"/P119_PageMinMax).
         let pinned = if on_the_page { before } else { format!("{d:.2}") };
+        if !typed_number::language_measured(al_builtins::format::FormatCtx::language(self)) {
+            if d.normalize().scale() > 2 {
+                return unsupported(
+                    "SetValue outside MinValue/MaxValue with more than two decimals (how BC shows the value is not pinned)",
+                );
+            }
+            return Ok(pinned);
+        }
         if shown != pinned || d.normalize().scale() > 2 {
             assume(Assumption::TestPageTypedDecimalPlaces);
         }
-        shown
+        Ok(shown)
     }
 }
 

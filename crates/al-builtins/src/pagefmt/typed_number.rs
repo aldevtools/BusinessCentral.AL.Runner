@@ -184,9 +184,13 @@ fn rounded(d: Decimal, max: u32) -> Decimal {
     d.round_dp_with_strategy(max, RoundingStrategy::MidpointAwayFromZero)
 }
 
-/// `d` with its first `DIGITS` digits; the digits before the point are all kept.
+/// `d` with its first `DIGITS` digits; the digits before the point are all kept. A number with no more digits keeps its zeros at
+/// the end, which the refusal of a bound shows (corpus-pr2842:"TP Typed Number Forms"/Typed_BoundText1).
 fn cut(d: Decimal) -> Decimal {
     let digits = d.mantissa().unsigned_abs().checked_ilog10().map_or(1, |n| n + 1);
+    if digits <= DIGITS {
+        return d;
+    }
     let places = d.scale().saturating_sub(digits.saturating_sub(DIGITS));
     d.round_dp_with_strategy(places, RoundingStrategy::ToZero).normalize()
 }
@@ -208,7 +212,7 @@ pub fn read(text: &str, max: u32) -> Typed {
         return Typed::Number(cut(rounded(n.value, max)));
     }
     let d = cut(n.value);
-    if d.scale() > max {
+    if d.normalize().scale() > max {
         Typed::TooManyPlaces(n.value)
     } else {
         Typed::Number(d)
