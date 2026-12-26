@@ -89,8 +89,8 @@ mod load_without;
 mod ref_source;
 pub(crate) use fresh_copy::{drop_auto_calc, fresh_copy, keep_first_copy};
 use fresh_copy::{drop_load_request, fresh_but_request};
-pub(crate) use load_without::{buffer_without, note_dirty_without, note_row_read, note_row_use};
-use load_without::{keep_loaded_without, with_left_request};
+pub(crate) use load_without::{buffer_without, note_dirty_without, note_value_read, note_values_taken};
+use load_without::{keep_loaded_without, values_otherwise, with_left_request};
 pub(crate) use ref_source::RefStep;
 
 /// The `RecordState::unpinned_buffer` reason of a by-value copy whose view [`Session::by_value_view`] does not decide.
@@ -1906,7 +1906,6 @@ impl Session {
         self.pull_xrec_view(rec);
         serve_event_reads(rec);
         self.note_session_company_handed(rec);
-        note_row_read(&rec.borrow());
         self.mark_view_assumptions(&rec.borrow().view_assumptions);
     }
 

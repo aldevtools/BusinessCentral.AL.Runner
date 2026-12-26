@@ -13,6 +13,9 @@
 //! AllObjWithCaption's Object Subtype of a CDS table), which sets it, clears it on a write of that value and reads it. The mark goes with the values: a clone copies
 //! it, and a buffer made from values (`Default`, `From<Vec<Value>>`, [`Fields::shared`]) has none. It is no part of
 //! the values: `Debug`, `into_vec` and the iterators give the values alone.
+//!
+//! The buffer of a later subscriber's by-value copy also names the fields that hold another value than without assumption
+//! `by-value-record-copy` ([`Fields::otherwise`]). They move, end and are read where the mark does.
 
 use crate::assumptions::Assumption;
 use crate::value::Value;
@@ -28,6 +31,8 @@ pub struct Fields {
     values: Values,
     /// The one value that rests on an assumption, if any (see the module text).
     mark: Option<ValueMark>,
+    /// The positions of [`Fields::otherwise`], never an empty list.
+    otherwise: Option<Rc<Vec<usize>>>,
 }
 
 #[derive(Clone)]
@@ -44,6 +49,7 @@ impl Fields {
         Fields {
             values: Values::Shared(values),
             mark: None,
+            otherwise: None,
         }
     }
 
@@ -71,6 +77,29 @@ impl Fields {
     pub fn set_value_mark(&mut self, mark: Option<ValueMark>) {
         self.mark = mark;
     }
+
+    /// The positions whose value is another one than without assumption `by-value-record-copy` (al-vm
+    /// `records/by_value_view/load_without.rs`).
+    #[inline]
+    pub fn otherwise(&self) -> Option<&Rc<Vec<usize>>> {
+        self.otherwise.as_ref()
+    }
+
+    /// Sets [`Fields::otherwise`]; an empty list is none.
+    pub fn set_otherwise(&mut self, positions: Option<Rc<Vec<usize>>>) {
+        self.otherwise = positions.filter(|p| !p.is_empty());
+    }
+
+    /// The value at `at` is AL's now, or the row's: it is the one the buffer holds without the assumption too.
+    #[inline]
+    pub fn as_without(&mut self, at: usize) {
+        if let Some(o) = &mut self.otherwise {
+            Rc::make_mut(o).retain(|&p| p != at);
+            if o.is_empty() {
+                self.otherwise = None;
+            }
+        }
+    }
 }
 
 impl Default for Fields {
@@ -84,6 +113,7 @@ impl From<Vec<Value>> for Fields {
         Fields {
             values: Values::Owned(v),
             mark: None,
+            otherwise: None,
         }
     }
 }

@@ -892,11 +892,7 @@ impl Session {
             self.ret_used = false;
             self.record_op(RecordOp::CalcFields, &rec, &mut [Value::Integer(pos as i32)])?;
         }
-        let v = rec.borrow().fields[pos].clone();
-        {
-            let r = rec.borrow();
-            crate::platform::assumed_value::assumed_value_read(&r.fields, pos);
-        }
+        let v = crate::platform::assumed_value::taken_value(&rec.borrow().fields, pos);
         // A column the platform row leaves unknown is not exported.
         if let Some(why) = v.unknown() {
             return Err(Signal::unsupported(why.to_string()));

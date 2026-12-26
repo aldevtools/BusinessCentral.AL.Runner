@@ -77,29 +77,71 @@ pub(super) fn with_left_request(source: &Rec) -> Option<Rec> {
     Some(Rc::new(RefCell::new(st)))
 }
 
-/// A field value of `r` is read, or handed to something that reads it.
-#[inline]
-pub(crate) fn note_row_read(r: &RecordState) {
-    if r.load.row_otherwise {
+/// The positions where `later`, a later subscriber's copy, holds another value than the first copy (`first`), which it is
+/// without the assumption. Where one value differs, a field either copy did not load counts too: a read of it loads the row
+/// of other values.
+pub(super) fn values_otherwise(first: &RecordState, later: &RecordState) -> Option<Rc<Vec<usize>>> {
+    let differs = |p: usize| !Session::same_stored_images(&first.fields[p..=p], &later.fields[p..=p]);
+    if !(0..later.fields.len()).any(differs) {
+        return None;
+    }
+    let left_out = |r: &RecordState, p| r.load.buffer.as_ref().is_some_and(|b| !b.have.contains(p));
+    let all = (0..later.fields.len()).filter(|&p| differs(p) || left_out(first, p) || left_out(later, p));
+    Some(Rc::new(all.collect()))
+}
+
+/// The value at `at` is read from a buffer whose values at `otherwise` are other ones than without the assumption
+/// (`Fields::otherwise`). Called by the one read accessor, `platform/assumed_value.rs` `assumed_value_read`.
+#[cold]
+pub(crate) fn note_value_read(otherwise: &[usize], at: usize) {
+    if otherwise.contains(&at) {
         assume(Assumption::ByValueRecordCopy);
     }
 }
 
-/// Record method `method` of `rec` reads the field values `rec` holds, or those of the record it takes them from: every
-/// method but those that replace the values or read the view, the request and the loaded fields alone. `Copy` takes the
-/// mark with the values (`LoadState::take_loaded`).
-pub(crate) fn note_row_use(method: RecordOp, rec: &Rec, args: &[Value]) {
-    use RecordOp::*;
-    if !matches!(
-        method,
-        Get | Reset | SetLoadFields | AddLoadFields | SetBaseLoadFields | AreFieldsLoaded | Copy
-    ) {
-        note_row_read(&rec.borrow());
+/// The values at `at` of `r`, or every value (`None`), leave the buffer for code that reads them as a whole row.
+pub(crate) fn note_values_taken(r: &RecordState, at: Option<&[usize]>) {
+    let Some(o) = r.fields.otherwise() else { return };
+    if at.is_none_or(|at| at.iter().any(|p| o.contains(p))) {
+        assume(Assumption::ByValueRecordCopy);
     }
-    if method == TransferFields
-        && let Some(Value::Record(source)) = args.first()
-    {
-        note_row_read(&source.borrow());
+}
+
+/// The values of a record a record method takes out of the buffer itself, where no read of one field shows them.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Taken {
+    Nothing,
+    /// The primary key.
+    Key,
+    /// The primary key and the fields of the current key: the place the next row is looked for from.
+    Place,
+    /// Every field: the row it stores, compares or gives to triggers as xRec.
+    Row,
+}
+
+/// What `method` with `args` takes. A find that asks for the first or last row, a filter and a key take nothing. TestField,
+/// FieldError, TransferFields and the conditions of CalcFields read through the read accessor.
+fn taken(method: RecordOp, args: &[Value]) -> Taken {
+    use RecordOp::*;
+    match method {
+        Insert | Modify | Delete | Rename | Validate | IsDirty => Taken::Row,
+        Next => Taken::Place,
+        Find => match args.first() {
+            Some(Value::Text(w)) if matches!(w.trim(), "-" | "+") => Taken::Nothing,
+            _ => Taken::Place,
+        },
+        AddLink | CalcFields | CopyLinks | DeleteLink | DeleteLinks | FieldError | GetPosition | HasLinks
+        | LoadFields | Mark | RecordId | SetRecFilter => Taken::Key,
+        AddLoadFields | AreFieldsLoaded | Ascending | CalcSums | ChangeCompany | Clear | ClearMarks | Consistent
+        | Copy | CopyFilter | CopyFilters | Count | CountApprox | CurrentCompany | CurrentKey | DeleteAll
+        | FieldActive | FieldCaption | FieldName | FieldNo | FilterGroup | FindFirst | FindLast | FindSet | Get
+        | GetAscending | GetBySystemId | GetFilter | GetFilters | GetRangeMax | GetRangeMin | GetView | HasFilter
+        | Init | IsEmpty | IsTemporary | LockTable | MarkedOnly | ModifyAll | ReadConsistency | ReadIsolation
+        | ReadPermission | RecordLevelLocking | Relation | Reset | SecurityFiltering | SetAscending
+        | SetAutoCalcFields | SetBaseLoadFields | SetCurrentKey | SetFilter | SetLoadFields | SetPosition
+        | SetRange | SetView | TableCaption | TableName | TestField | TransferFields | Truncate | WritePermission => {
+            Taken::Nothing
+        }
     }
 }
 
@@ -117,6 +159,41 @@ struct OtherLoad {
 }
 
 impl Session {
+    /// Record method `method` with `args` runs on `rec`: the values it takes out of the buffer ([`Taken`]).
+    pub(crate) fn note_row_use(&self, method: RecordOp, rec: &Rec, args: &[Value]) -> Result<(), Signal> {
+        let source = match args.first() {
+            Some(Value::Record(source)) if method == RecordOp::CopyLinks => Some(source),
+            _ => None,
+        };
+        for r in std::iter::once(rec).chain(source) {
+            if r.borrow().fields.otherwise().is_none() {
+                continue;
+            }
+            match taken(method, args) {
+                Taken::Nothing => {}
+                Taken::Row => note_values_taken(&r.borrow(), None),
+                what => self.note_key_taken(r, what == Taken::Place)?,
+            }
+        }
+        Ok(())
+    }
+
+    /// The primary key of `rec` leaves the buffer, with `place` also the fields of its current key.
+    pub(crate) fn note_key_taken(&self, rec: &Rec, place: bool) -> Result<(), Signal> {
+        if rec.borrow().fields.otherwise().is_none() {
+            return Ok(());
+        }
+        let t = self.table(rec)?;
+        let r = rec.borrow();
+        let mut at = t.keys[0].clone();
+        if place {
+            at.extend(r.adhoc.iter().flat_map(|(_, f)| f.iter().copied()));
+            at.extend(t.keys.get(r.key).into_iter().flatten().copied());
+        }
+        note_values_taken(&r, Some(&at));
+        Ok(())
+    }
+
     /// A whole row was read into `rec`: every field is loaded. One that left its caller's request behind would have loaded
     /// the fields of that request; a temporary record loads every field whatever its request is.
     pub(crate) fn note_full_fetch_of(&mut self, rec: &Rec, t: &TableDef, row: &[Value], via_get: bool) {

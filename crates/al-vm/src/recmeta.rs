@@ -1309,6 +1309,7 @@ impl Session {
                     // "<field> must not be <caption of the zero member> in <table>: <key>", code TestField
                     // (corpus:"Probe TestField Option Enum"/TestField_ZeroMember_RaisesMustNotBeTheCaption).
                     if matches!(current, Value::Option(..) | Value::Enum(..)) {
+                        self.note_key_taken(rec, false)?;
                         let key = self.key_text(t, &row)?;
                         let member = self.member_caption(t, pos, &current)?;
                         // The flag hides the key and keeps the member (errors/last-error/
@@ -1319,6 +1320,7 @@ impl Session {
                             format!("{caption} must not be {member} in {table}: <redacted>"),
                         ));
                     }
+                    self.note_key_taken(rec, false)?;
                     let key = self.key_text(t, &row)?;
                     // The flag hides the key: corpus:"LT P86 Last Error"/TestField_Exclude, corpus:"LT P70 LastErr Flag Rt"/Flag_TestFieldForms.
                     return Err(empty_field_error(&self.error_field_name(t, pos), &table, &key));

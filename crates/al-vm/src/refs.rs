@@ -1070,6 +1070,7 @@ impl Session {
     /// loaded is not compared (RecordRefIsDirtyEdges.al:IsDirty_SetLoadFields_*). A value that cannot be compared (a Blob)
     /// is refused: nothing pins it.
     fn rr_is_dirty(&mut self, rec: &Rec, t: &TableDef) -> Result<Value, Signal> {
+        crate::records::note_values_taken(&rec.borrow(), None);
         let fields = rec.borrow().fields.clone();
         let base = match rec.borrow().dirty_base.clone() {
             Some(b) => b,

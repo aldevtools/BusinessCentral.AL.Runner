@@ -65,6 +65,15 @@ pub(crate) fn assumed_value_read(fields: &Fields, at: usize) {
     {
         assume(a);
     }
+    if let Some(o) = fields.otherwise() {
+        crate::records::note_value_read(o, at);
+    }
+}
+
+/// The value at `at` of buffer `fields`, for native code that takes it out: a read.
+pub(crate) fn taken_value(fields: &Fields, at: usize) -> Value {
+    assumed_value_read(fields, at);
+    fields[at].clone()
 }
 
 /// An AL write of `v` at `at` of buffer `fields` (an assignment, `Validate`, `FieldRef.Value`, `Init`, a CalcSums result): the
@@ -75,13 +84,21 @@ pub(crate) fn al_write(fields: &mut Fields, at: usize, v: Value) {
     if fields.value_mark().is_some_and(|(p, _)| p as usize == at) {
         fields.set_value_mark(None);
     }
+    fields.as_without(at);
+}
+
+/// What the values of buffer `fields` carry: a copy of the values takes both.
+fn marks_of(fields: &Fields) -> (Option<ValueMark>, Option<Rc<Vec<usize>>>) {
+    (fields.value_mark(), fields.otherwise().cloned())
 }
 
 /// The xRec `xrec` of a Modify or a Rename of `rec` holds a copy of Rec's values (records/write_call_xrec.rs `modify_xrec`,
 /// `rename_xrec`): it keeps Rec's mark.
 pub(crate) fn xrec_copy(rec: &Rec, xrec: &Rec) {
-    let mark = rec.borrow().fields.value_mark();
-    xrec.borrow_mut().fields.set_value_mark(mark);
+    let (mark, otherwise) = marks_of(&rec.borrow().fields);
+    let fields = &mut xrec.borrow_mut().fields;
+    fields.set_value_mark(mark);
+    fields.set_otherwise(otherwise);
 }
 
 /// The buffer `values` that an assignment (`:=`) of buffer `from` gives buffer `to`: of the same table, the copied value
@@ -90,6 +107,7 @@ pub(crate) fn copied(values: Vec<Value>, from: &RecordState, to: &RecordState) -
     let mut fields = Fields::from(values);
     if from.table == to.table {
         fields.set_value_mark(from.fields.value_mark());
+        fields.set_otherwise(from.fields.otherwise().cloned());
     }
     fields
 }
@@ -98,9 +116,10 @@ pub(crate) fn copied(values: Vec<Value>, from: &RecordState, to: &RecordState) -
 /// triggers and events (RelationFieldNo is no key field of the Field table, whose key is TableNo, No.), and the xRec they
 /// see, the buffer before, takes the same mark (records/op_inner.rs).
 pub(crate) fn renamed(fields: &mut Fields, values: Vec<Value>) {
-    let mark = fields.value_mark();
+    let (mark, otherwise) = marks_of(fields);
     *fields = Fields::from(values);
     fields.set_value_mark(mark);
+    fields.set_otherwise(otherwise);
 }
 
 /// TransferFields writes `written` into buffer `to` of program object `object` from buffer `from`, of the same table
@@ -115,6 +134,16 @@ pub(crate) fn transferred(
     from: &Fields,
     same_table: bool,
 ) {
+    if same_table && (to.otherwise().is_some() || from.otherwise().is_some()) {
+        let mut all: Vec<usize> = to.otherwise().map_or(Vec::new(), |o| o.to_vec());
+        for (p, _) in written {
+            all.retain(|x| x != p);
+            if from.otherwise().is_some_and(|o| o.contains(p)) {
+                all.push(*p);
+            }
+        }
+        to.set_otherwise(Some(Rc::new(all)));
+    }
     let Some(at) = engine.table_facts[object].assumed_column else {
         return;
     };
@@ -320,9 +349,7 @@ impl Session {
     /// sees such a take, so it marks here: the buffer's mark, and for a row a page put back the row's key.
     pub(crate) fn assumed_value_field(&self, rec: &Rec, pos: usize) -> Value {
         self.assumed_value_page_row_read(rec, pos);
-        let r = rec.borrow();
-        assumed_value_read(&r.fields, pos);
-        r.fields[pos].clone()
+        taken_value(&rec.borrow().fields, pos)
     }
 
     /// A page control's read of the field at `at` of page record `rec` marks what the row under the buffer's key rests on

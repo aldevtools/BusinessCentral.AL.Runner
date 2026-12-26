@@ -3,7 +3,8 @@
 //! (`Session::by_value_session_company`).
 
 use super::{
-    Rec, default_read_isolation, keep_loaded_without, normal_field, primary_view, session_table_view, view_mark,
+    Rec, default_read_isolation, keep_loaded_without, normal_field, primary_view, session_table_view, values_otherwise,
+    view_mark,
 };
 use crate::Session;
 use crate::records::View;
@@ -71,7 +72,8 @@ pub(crate) fn keep_first_copy(first: &RecordState, later: &mut RecordState) {
     if later.unpinned_buffer.is_none_or(view_mark) && first.unpinned_buffer.is_none_or(view_mark) {
         later.unpinned_buffer = first.unpinned_buffer;
     }
-    later.load.row_otherwise = !Session::same_stored_images(&first.fields, &later.fields);
+    let otherwise = values_otherwise(first, later);
+    later.fields.set_otherwise(otherwise);
     keep_loaded_without(&first.load, later);
 }
 

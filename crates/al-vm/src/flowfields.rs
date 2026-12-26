@@ -638,7 +638,8 @@ impl Session {
                     _ => return refuse("a FlowFilter that is not one value or a closed range"),
                 }
             } else if pf.stored {
-                sets.push((c.field, ops::convert(rec.borrow().fields[*q].clone(), sty)?));
+                let v = crate::platform::assumed_value::taken_value(&rec.borrow().fields, *q);
+                sets.push((c.field, ops::convert(v, sty)?));
             } else {
                 return refuse("a where-condition on a FlowField");
             }
@@ -1144,7 +1145,7 @@ impl Session {
                         let v = self.calc_value_in(rec, *q, stack, Asked::Other)?;
                         parts.push((c.field, FilterExpr::Eq(ops::convert(v, sty)?), false));
                     } else {
-                        let v = rec.borrow().fields[*q].clone();
+                        let v = crate::platform::assumed_value::taken_value(&rec.borrow().fields, *q);
                         parts.push((c.field, FilterExpr::Eq(ops::convert(v, sty)?), false));
                     }
                 }
@@ -1248,7 +1249,7 @@ impl Session {
                             "DB:ValueIsFilterNotStr",
                         ));
                     }
-                    let v = rec.borrow().fields[*q].clone();
+                    let v = crate::platform::assumed_value::taken_value(&rec.borrow().fields, *q);
                     let Some(text) = text_of(&v) else {
                         return unsupported("field(filter()) of a field that is not text");
                     };

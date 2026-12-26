@@ -1790,10 +1790,6 @@ pub struct LoadState {
     /// subscriber's copy holds other loaded fields than the first one's. Set only through [`LoadState::set_loaded_without`];
     /// it moves with the buffer. What answers otherwise with those fields records the assumption (al-vm `load_without.rs`).
     pub loaded_without: Option<Rc<LoadedWithout>>,
-    /// The field values are not the ones the record would hold without assumption `by-value-record-copy`: a later
-    /// subscriber's copy of a caller's record that changed since the first copy. A use of a value records the assumption
-    /// (al-vm `load_without.rs`), a fetch and a `Clear` end it.
-    pub row_otherwise: bool,
 }
 
 /// What a record's buffer would hold without assumption `by-value-record-copy` ([`LoadState::loaded_without`]).
@@ -1810,7 +1806,6 @@ impl LoadState {
         self.buffer = from.buffer;
         self.partial = from.partial;
         self.loaded_without = from.loaded_without;
-        self.row_otherwise = from.row_otherwise;
     }
 
     /// Keeps `without` as [`LoadState::loaded_without`] where the buffer of a record of `fields` fields holds other ones.

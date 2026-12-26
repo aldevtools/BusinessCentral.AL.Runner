@@ -130,6 +130,8 @@ fn record_arg(s: &crate::Session, v: Option<&Value>) -> Result<Rec, Signal> {
             // The URL shows the copy's view: what gave a by-value copy that view counts here too.
             s.mark_view_assumptions(&r.borrow().view_assumptions);
             s.note_session_company_handed(r);
+            // The URL holds the record's key.
+            s.note_key_taken(r, false)?;
             Ok(r.clone())
         }
         Some(Value::Library(_, l)) => match &*l.borrow() {

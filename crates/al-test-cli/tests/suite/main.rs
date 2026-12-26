@@ -43,6 +43,7 @@ mod by_value_load_marks;
 mod by_value_page_procedure;
 mod by_value_page_rec;
 mod by_value_report_procedure;
+mod by_value_row_reads;
 mod by_value_subscriber;
 mod by_value_table_proc_other_table;
 mod caller_modules_test_runner;
