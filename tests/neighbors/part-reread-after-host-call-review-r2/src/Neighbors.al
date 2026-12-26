@@ -82,7 +82,7 @@ page 79820 "NR2 Part Both"
     trigger OnAfterGetCurrRecord() begin Log.Add('C' + Format(Rec."No")); end;
     procedure MoveLast() begin Rec.FindLast(); end;
     procedure FilterOnly() begin Rec.SetRange(Kind, 'Y'); end;
-    procedure Update() begin CurrPage.Update(false); end;
+    procedure RunUpdate() begin CurrPage.Update(false); end;
 }
 page 79821 "NR2 Part NoCurr"
 {
@@ -94,7 +94,7 @@ page 79821 "NR2 Part NoCurr"
     trigger OnAfterGetRecord() begin Log.Add('R' + Format(Rec."No")); end;
     procedure MoveLast() begin Rec.FindLast(); end;
     procedure FilterOnly() begin Rec.SetRange(Kind, 'Y'); end;
-    procedure Update() begin CurrPage.Update(false); end;
+    procedure RunUpdate() begin CurrPage.Update(false); end;
 }
 page 79822 "NR2 No Source Part"
 {
@@ -157,7 +157,7 @@ page 79835 "NR2 Host NoCurr Update"
 {
     PageType = ListPlus;
     SourceTable = "NR2 T";
-    layout { area(Content) { field(Ctl; Ctl) { trigger OnValidate() begin Log.Add('v'); CurrPage.Lines.Page.Update(); end; } part(Lines; "NR2 Part NoCurr") { Visible = ShowLines; } } }
+    layout { area(Content) { field(Ctl; Ctl) { trigger OnValidate() begin Log.Add('v'); CurrPage.Lines.Page.RunUpdate(); end; } part(Lines; "NR2 Part NoCurr") { Visible = ShowLines; } } }
     var
         Log: Codeunit "NR2 Log";
         Ctl: Text[30];

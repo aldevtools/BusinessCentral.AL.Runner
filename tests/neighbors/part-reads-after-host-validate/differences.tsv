@@ -10,3 +10,5 @@ NPR Served Tests::Served_Plain_X	ASSUMED host-validate-part-reads
 NPR Tests::Assumed_FilterLink_V	ASSUMED host-validate-part-reads
 NPR Tests::Assumed_FilterLink_X	ASSUMED host-validate-part-reads
 NPR Tests::Assumed_SavedEdit_X	ASSUMED host-validate-part-reads
+# Main_NoAfterGetCurr_V: a part without OnAfterGetCurrRecord on its first row, served since corpus PR 2906 measured it.
+NPR Tests::Main_NoAfterGetCurr_V	ASSUMED host-validate-part-reads

@@ -1,0 +1,8 @@
+# key	entry
+NR2 Tests::Blob_Card_OK_Lookup	ASSUMED page-unwritten-blob-no-change-other-page
+NR2 Tests::Blob_Card_TestClose	ASSUMED page-unwritten-blob-no-change-other-page
+NR2 Tests::Part_Turn_Both	ASSUMED host-validate-part-reads
+NR2 Tests::Part_Turn_CodeFilter_NoUpdate	ASSUMED host-validate-part-reads
+NR2 Tests::Part_Turn_NoCurr_FirstRow	ASSUMED host-validate-part-reads
+NR2 Tests::Part_Turn_WithWrite_OneRead	ASSUMED host-validate-part-reads
+NR2 Tests::Part_NoSource_Beside	ASSUMED host-validate-part-reads
