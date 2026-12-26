@@ -10,12 +10,15 @@ pub(super) fn write_to_text(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Val
     if unassigned(&r, "XmlElement") {
         return Err(uninitialized("XmlNode"));
     }
+    let recv = Receiver::of(&r);
     let h = recv_write_to(r)?;
     if let Some(failed) = space::failed_write(&h, c.ret_used()) {
         return failed;
     }
     // A character XML 1.0 does not allow raises and leaves the Text as it was (XmlWriteToErrors.al:672 State_Text_Variable).
-    let written = serialize_checked(&h, true)?.map_err(|bad| unwritable(&h, &bad))?;
+    let written = serialize_checked(&h, true)?.map_err(|bad| {
+        lone_halves::write_to(recv, &h, None, None, c.ret_used(), &bad).unwrap_or_else(|| unwritable(&h, &bad))
+    })?;
     a[0] = Value::Text(written.into());
     Ok(Value::Boolean(true))
 }
@@ -96,10 +99,13 @@ fn write_to_text_options_as(recv: Receiver, used: bool, r: Option<&mut Value>, a
             Some(failed) => return failed,
             None => match serialize_checked(&h, indent)? {
                 Ok(text) => text,
-                Err(bad) if first_stops::row(recv, &h, Some(&a[0]), Target::Text, used, &bad).is_some() => {
-                    return Err(nav_argument());
-                }
-                Err(_) => serialize_with(&h, indent)?,
+                Err(bad) => match lone_halves::write_to(recv, &h, Some(&a[0]), None, used, &bad) {
+                    Some(stop) => return Err(stop),
+                    None if first_stops::row(recv, &h, Some(&a[0]), Target::Text, used, &bad).is_some() => {
+                        return Err(nav_argument());
+                    }
+                    None => serialize_with(&h, indent)?,
+                },
             },
         },
         _ => serialize(&h)?,
@@ -133,6 +139,9 @@ fn attribute_write(h: &Handle, stream: &mut Value, placed: &mut Option<Placed>) 
         }
         // A value with U+0001 writes nothing into the stream 77583 measured and raises.
         Err(bad) => {
+            if let Some(stop) = lone_halves::write_to(Receiver::Own, h, None, Some(&mut *stream), false, &bad) {
+                return Err(stop);
+            }
             if let Some((_, p)) = super::write_to_position::kept_before_value(Receiver::Own, h, stream, &bad)? {
                 *placed = Some(p);
                 return Err(unwritable(h, &bad));
@@ -186,10 +195,8 @@ fn write_node_to_outstream(
     whole: &mut Option<(String, bool)>,
 ) -> NResult {
     let h = recv_write_to(r)?;
-    let (options, stream) = match a.len() {
-        1 => (None, 0),
-        _ => (Some(&a[0]), 1),
-    };
+    let stream = a.len() - 1;
+    let options = a[..stream].first();
     let indent = match options {
         None => true,
         Some(Value::Library(_, cell)) => match &*cell.borrow() {
@@ -208,6 +215,14 @@ fn write_node_to_outstream(
     })?;
     // `measured_stream`: a receiver and a stream corpus PR 1856 measured after other bytes.
     let measured_stream = options.is_none() && state_measured_kind(&h) && measured_written_stream(&a[stream])?;
+    let checked = serialize_checked(&h, indent)?;
+    if let Err(bad) = &checked
+        && let [options @ .., stream] = &mut *a
+        && let Some(stop) = lone_halves::write_to(recv, &h, options.first(), Some(stream), used, bad)
+    {
+        return Err(stop);
+    }
+    let options = a[..stream].first();
     // `clean`: the check found no character XML does not allow; only such a text is written at the position.
     let mut clean = false;
     let resets_shared = resets_shared_position(&h, options.is_none());
@@ -215,7 +230,7 @@ fn write_node_to_outstream(
     // The row of a call that raises where main did not.
     let mut stop = None;
     let (mut text, mut bad, mut keep) = match options {
-        Some(options) => match serialize_checked(&h, indent)? {
+        Some(options) => match checked {
             Ok(text) => {
                 clean = true;
                 (text, None, Keep::Whole)
@@ -238,7 +253,7 @@ fn write_node_to_outstream(
                 }
             }
         },
-        None => match serialize_checked(&h, indent)? {
+        None => match checked {
             Ok(text) => {
                 clean = true;
                 (text, None, Keep::Whole)

@@ -30,7 +30,7 @@ pub(super) fn doc_blank_text(doc: &Handle, arg: &Value) -> Result<bool, Signal> 
             // Pinned by corpus:"LT PnA Xml NodeAdds" TT_EmptyOrBlankTextIntoXmlDocument (was assumption `xml-doc-blank-text`).
             return Ok(true);
         }
-        Value::Text(t) | Value::Code(t) if t.trim().is_empty() => new_node(XData::Text(t.to_string())),
+        Value::Text(t) | Value::Code(t) if t.trim().is_empty() => new_node(XData::Text(t.clone())),
         Value::Library(_, h)
             if is_xml(h)
                 && parent_of(h).is_none()
@@ -70,7 +70,11 @@ pub(super) fn element_create_name(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mu
         assume(Assumption::XmlEmptyStringContent);
         return create_with_node_content(c, a);
     }
-    let name = arg_text(a, 0)?;
+    let name = arg_txt(a, 0)?;
+    if a.len() == 1 {
+        create_names::check_forbidden(&name)?;
+    }
+    let name = String::from(name);
     if a.len() == 1 {
         create_names::check_create_name(&name, create_names::Site::Element)?;
     }
@@ -165,12 +169,17 @@ pub(super) fn element_create_ns(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut 
         assume(Assumption::XmlEmptyStringContent);
         return create_with_node_content(c, a);
     }
+    let half = lone_halves::text_content(a)?;
     let (local, ns) = (arg_text(a, 0)?, arg_text(a, 1)?);
     if a.len() == 2 {
         create_names::check_create_name(&local, create_names::Site::ElementNs(&ns))?;
     }
     check_name(&local)?;
-    let content = ns_list_content(a)?;
+    let content = if half.is_some() {
+        Vec::new()
+    } else {
+        ns_list_content(a)?
+    };
     let el = new_node(XData::Element {
         prefix: String::new(),
         local,
@@ -179,7 +188,10 @@ pub(super) fn element_create_ns(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut 
         children: Vec::new(),
         end_tag: EndTag::No,
     });
-    element_content(&el, &content)?.insert_into(&el, None)?;
+    match half {
+        Some(text) => insert(&el, None, vec![text])?,
+        None => element_content(&el, &content)?.insert_into(&el, None)?,
+    }
     Ok(tagged("XmlElement", el))
 }
 
@@ -225,7 +237,7 @@ fn create_with_node_content(c: &mut dyn Ctx, a: &mut [Value]) -> NResult {
     Ok(el)
 }
 
-pub(super) fn plain_attribute(name: String, value: String) -> NResult {
+pub(super) fn plain_attribute(name: String, value: Txt) -> NResult {
     check_name(&name)?;
     Ok(tagged(
         "XmlAttribute",
@@ -239,16 +251,18 @@ pub(super) fn plain_attribute(name: String, value: String) -> NResult {
 }
 
 pub(super) fn attribute_create(_: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> NResult {
-    let name = arg_text(a, 0)?;
+    let name = arg_txt(a, 0)?;
+    create_names::check_forbidden(&name)?;
+    let name = String::from(name);
     create_names::check_create_name(&name, create_names::Site::Attribute)?;
-    plain_attribute(name, arg_text(a, 1)?)
+    plain_attribute(name, lone_halves::value_arg(a, 1)?)
 }
 
 pub(super) fn attribute_create_ns(_: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> NResult {
     let (local, ns, value) = (arg_text(a, 0)?, arg_text(a, 1)?, arg_text(a, 2)?);
     create_names::check_create_name(&local, create_names::Site::AttributeNs(&ns))?;
     if ns.is_empty() {
-        return plain_attribute(local, value);
+        return plain_attribute(local, value.into());
     }
     // The attribute has no prefix of its own: detached it is named `p0:k`, attached it takes the prefix a declaration gives it or
     // the writer makes one up (corpus:"LT TF Xml Ns Prefixes"/Attribute_PrefixNumbering, Decl7208_AttributeInNamespace).
@@ -272,7 +286,7 @@ pub(super) fn attribute_create_ns(_: &mut dyn Ctx, _: Option<&mut Value>, a: &mu
         prefix: prefix.into(),
         local,
         ns,
-        value,
+        value: value.into(),
     });
     set_origin(&attr, origin);
     Ok(tagged("XmlAttribute", attr))
@@ -306,7 +320,7 @@ pub(super) fn attribute_create_ns_decl(_: &mut dyn Ctx, _: Option<&mut Value>, a
         prefix: "xmlns".into(),
         local: prefix,
         ns: XMLNS_URI.into(),
-        value: uri,
+        value: uri.into(),
     });
     if declares_xml {
         set_origin(&attr, Origin::Reserved);
@@ -315,7 +329,7 @@ pub(super) fn attribute_create_ns_decl(_: &mut dyn Ctx, _: Option<&mut Value>, a
 }
 
 pub(super) fn text_like_create(tag: &'static str, a: &[Value]) -> NResult {
-    let t = arg_text(a, 0)?;
+    let t = lone_halves::value_arg(a, 0)?;
     Ok(tagged(
         tag,
         new_node(match tag {
@@ -468,7 +482,9 @@ doctype_set!(doctype_set_subset, subset, |_| Ok(()));
 /// XML name error (corpus:"LT XmT Nodes"/PI_Create `empty_target`, `xml_target`, `space_target`); data holding `?>` is taken (`bad_data`).
 /// Other invalid targets are not pinned.
 pub(super) fn pi_create(_: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> NResult {
-    let target = arg_text(a, 0)?;
+    let target = arg_txt(a, 0)?;
+    create_names::check_forbidden(&target)?;
+    let target = String::from(target);
     if target == "xml" {
         return Err(nav_argument());
     }
@@ -477,7 +493,7 @@ pub(super) fn pi_create(_: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value])
         "XmlProcessingInstruction",
         new_node(XData::Pi {
             target,
-            data: arg_text(a, 1)?,
+            data: lone_halves::value_arg(a, 1)?,
         }),
     ))
 }
@@ -545,20 +561,18 @@ pub(super) fn value_prop(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]
             return unsupported("a declaration given the value of a namespace its prefix cannot stand for");
         }
         with(&h, |d| match d {
-            XData::Attribute { value, .. } => *value = t.to_string(),
-            XData::Text(s) | XData::CData(s) | XData::Comment(s) => *s = t.to_string(),
+            XData::Attribute { value, .. } => *value = t.to_string().into(),
+            XData::Text(s) | XData::CData(s) | XData::Comment(s) => *s = t.to_string().into(),
             _ => {}
         });
         return Ok(Value::Null);
     }
-    Ok(Value::Text(
-        with(&h, |d| match d {
-            XData::Attribute { value, .. } => value.clone(),
-            XData::Text(s) | XData::CData(s) | XData::Comment(s) => s.clone(),
-            _ => String::new(),
-        })
-        .into(),
-    ))
+    let value = with(&h, |d| match d {
+        XData::Attribute { value, .. } => value.clone(),
+        XData::Text(s) | XData::CData(s) | XData::Comment(s) => s.clone(),
+        _ => Txt::default(),
+    });
+    Ok(Value::Text(lone_halves::read(&h, value)))
 }
 
 pub(super) fn pi_get_target(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
@@ -576,16 +590,17 @@ pub(super) fn pi_get_target(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Val
 pub(super) fn pi_get_data(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
     let h = recv_or_uninit(r, "XmlProcessingInstruction")?;
     // What GetData reads of data holding the end marker is not pinned (only how it is written).
-    if with(&h, |d| matches!(d, XData::Pi { data, .. } if data.contains("?>"))) {
+    if with(
+        &h,
+        |d| matches!(d, XData::Pi { data, .. } if data.audited_str().contains("?>")),
+    ) {
         return unsupported("XmlProcessingInstruction.GetData of data holding `?>` (not pinned)");
     }
-    a[0] = Value::Text(
-        with(&h, |d| match d {
-            XData::Pi { data, .. } => data.clone(),
-            _ => String::new(),
-        })
-        .into(),
-    );
+    let data = with(&h, |d| match d {
+        XData::Pi { data, .. } => data.clone(),
+        _ => Txt::default(),
+    });
+    a[0] = Value::Text(lone_halves::read(&h, data));
     Ok(Value::Boolean(true))
 }
 
@@ -631,7 +646,7 @@ pub(super) fn pi_set_data(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value
     let v = arg_text(a, 0)?;
     with(&h, |d| {
         if let XData::Pi { data, .. } = d {
-            *data = v;
+            *data = v.into();
         }
     });
     Ok(Value::Null)

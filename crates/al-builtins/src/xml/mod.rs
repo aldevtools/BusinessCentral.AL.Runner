@@ -21,6 +21,7 @@ use crate::describe::Describe;
 use crate::json::Handle;
 use crate::native::{Ctx, NativeFn, Signal, unsupported};
 use crate::signature::Signature;
+use crate::text::Txt;
 use crate::value::{LibraryValue, Value};
 use std::cell::RefCell;
 use std::rc::{Rc, Weak};
@@ -38,6 +39,7 @@ mod end_tag;
 mod first_stops;
 mod format_node;
 mod lists;
+mod lone_halves;
 mod manager;
 mod name_table;
 mod names;
@@ -156,9 +158,13 @@ fn list_with(items: Vec<Handle>, origin: ListOrigin) -> Value {
 }
 
 pub(super) fn arg_text(a: &[Value], i: usize) -> Result<String, Signal> {
+    arg_txt(a, i).map(String::from)
+}
+
+/// [`arg_text`] with the halves of surrogate pairs it holds: only for a caller that decides what becomes of them.
+pub(super) fn arg_txt(a: &[Value], i: usize) -> Result<Txt, Signal> {
     a.get(i)
         .and_then(crate::native::text_of)
-        .map(String::from)
         .ok_or_else(|| Signal::unsupported(format!("XML argument {i} is not text")))
 }
 

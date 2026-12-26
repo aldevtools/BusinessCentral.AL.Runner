@@ -52,6 +52,15 @@ pub(super) enum Receiver {
     Node,
 }
 
+impl Receiver {
+    pub(super) fn of(r: &Option<&mut Value>) -> Receiver {
+        match r {
+            Some(Value::Library(name, _)) if name.as_str() == "XmlNode" => Receiver::Node,
+            _ => Receiver::Own,
+        }
+    }
+}
+
 /// What the node `h` writes, when it is a receiver 77583-77586 measured: an XmlElement, XmlText, XmlComment, XmlCData,
 /// XmlProcessingInstruction or XmlAttribute, through its own type or an XmlNode (77586 forms 21-24, 32, 33: an XmlNode gives
 /// the bytes and error of the node's own type, XmlWriteToStreamReceivers.al:243-:276); a document of [`document_form`]
@@ -298,8 +307,22 @@ fn measured_after_text(recv: Receiver, h: &Handle, place: Place) -> bool {
     }
 }
 
+/// Whether the corpus wrote `c` in the text that is all a root element holds, by a `WriteTo` of the document or of that root into a
+/// new OutStream (corpus:"Xml Invalid Chars Elem Paths", observations of ElemText_DocStream_Disallowed,
+/// ElemText_ElemStream_Disallowed and ElemText_NodeStream_Disallowed).
+fn root_text_char(w: Written, h: &Handle, c: char) -> bool {
+    let root = match w {
+        Written::Document => children_of(h).first().cloned(),
+        Written::Element if parent_of(h).is_some_and(|p| document_form(&p) == Some(Written::Document)) => {
+            Some(h.clone())
+        }
+        _ => None,
+    };
+    root.is_some_and(|r| holds_one_thing(&r)) && super::char_refs::MEASURED_IN_TEXT.contains(&c)
+}
+
 /// What `WriteTo(OutStream)` without XmlWriteOptions keeps of `h` when the check stopped at `bad`, for the shapes 77583-77587
-/// measured, the payload U+0001, into an OutStream made without an encoding on an empty Temp Blob: what was written up to the
+/// measured, the payload U+0001 (in a new stream also the characters of [`root_text_char`]), into an OutStream made without an encoding on an empty Temp Blob: what was written up to the
 /// start of the value ([`Unwritable::value_start`]), none of it for an XmlAttribute without a namespace or prefix; in the
 /// document with a processing instruction first only the value of that instruction (form 31, :380). The streams:
 /// - nothing written (77583, XmlWriteToStreamWriters.al:155-:290; 77586 `Cell` (1), XmlWriteToStreamReceivers.al:186);
@@ -344,7 +367,8 @@ pub(super) fn kept_before_value(
         && measured_after_text(recv, h, place);
     let second = tos == 1 && matches!(place, Place::Alone | Place::TextInElement);
     let history = again || (fresh || after_text || second) && measured_history(&buf, w, recv, true);
-    let measured = (enc, bad.c, history) == (crate::stream::Encoding::MsDos, '\u{1}', true);
+    let char_measured = bad.c == '\u{1}' || fresh && place == Place::TextInElement && root_text_char(w, h, bad.c);
+    let measured = (enc, char_measured, history) == (crate::stream::Encoding::MsDos, true, true);
     if !measured {
         return Ok(None);
     }
@@ -375,12 +399,28 @@ pub(super) fn kept_with_options(stream: &Value, bad: &Unwritable) -> Result<Opti
     {
         return Ok(Some(kept.clone()));
     }
+    Ok(kept.filter(|_| is_new_stream(&buf, enc)))
+}
+
+/// `WriteTo(OutStream)` of `h` that stops at half of a surrogate pair, `bad`, and raises: writes what was written up to the value,
+/// into the only stream that is measured, an OutStream made without an encoding on an empty Temp Blob, nothing written
+/// (corpus:"Xml Invalid Chars Elem Paths", observations `stream=`). What is written into the Blob after it is refused.
+pub(super) fn keep_before_half(h: &Handle, stream: &mut Value, bad: &Unwritable) -> Result<(), Signal> {
+    let (b, enc) = crate::stream::out_buf(Some(stream))?;
+    let kept = bad.value_start.as_ref().map(|(value, _)| says_utf8(value));
+    match kept.filter(|_| is_new_stream(&b.borrow(), enc)) {
+        Some(kept) => write_kept(h, stream, &kept)?,
+        None => return unsupported("WriteTo of half of a surrogate pair into a stream that is not new (not pinned)"),
+    }
+    crate::stream_after_stop::note_half(&mut b.borrow_mut());
+    Ok(())
+}
+
+/// Whether `buf` is an empty Temp Blob with one OutStream, made without an encoding, into which nothing was written.
+fn is_new_stream(buf: &crate::stream::BlobBuf, enc: crate::stream::Encoding) -> bool {
     let opens = (buf.line_breaks.out_opens(), buf.line_breaks.empty_opens);
     let empty = (buf.bytes.len(), buf.write_pos, buf.line_breaks.xml_write_tos);
-    if (enc, opens, empty) != (crate::stream::Encoding::MsDos, (1, 1), (0, 0, 0)) {
-        return Ok(None);
-    }
-    Ok(kept)
+    (enc, opens, empty) == (crate::stream::Encoding::MsDos, (1, 1), (0, 0, 0))
 }
 
 /// Writes `kept`, what [`kept_before_value`] or [`kept_with_options`] kept of `h` (a document's declaration made to say

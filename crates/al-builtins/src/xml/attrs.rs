@@ -5,17 +5,24 @@ use crate::assumptions::{Assumption, assume};
 
 // ----- attributes
 
+/// `XmlElement.SetAttribute(Name, Value)`.
 pub(super) fn set_attribute(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
     unassigned_element::check(&r, unassigned_element::Member::SetAttribute, a, c.ret_used())?;
     let h = recv(r)?;
-    let (name, value) = (arg_text(a, 0)?, arg_text(a, 1)?);
+    let name = arg_txt(a, 0)?;
+    create_names::check_forbidden(&name)?;
+    set_plain_attribute(&h, name.into(), lone_halves::value_arg(a, 1)?)
+}
+
+/// Gives `h` the attribute `name` without a namespace, or the one it has the value.
+fn set_plain_attribute(h: &Handle, name: String, value: Txt) -> NResult {
     // `SetAttribute('xmlns:q', ..)` raises the XML name error at the colon and adds nothing
     // (corpus:"LT XmT Attributes"/Attribute_Xmlns_Handling Attribute_Xmlns_Handling `af404`, `set_xmlns_q`). Other prefixed names are not pinned.
     if name.strip_prefix("xmlns:").is_some_and(is_ncname) {
         verify_ncname(&name)?;
     }
     check_name(&name)?;
-    let existing = attrs_of(&h).into_iter().find(|x| {
+    let existing = attrs_of(h).into_iter().find(|x| {
         with(
             x,
             |d| matches!(d, XData::Attribute { local, ns, .. } if *local == name && ns.is_empty()),
@@ -24,7 +31,7 @@ pub(super) fn set_attribute(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Val
     match existing {
         Some(x) => with(&x, |d| {
             if let XData::Attribute { value: v, .. } = d {
-                *v = value;
+                *v = lone_halves::none(value);
             }
         }),
         None => {
@@ -34,7 +41,7 @@ pub(super) fn set_attribute(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Val
                 ns: String::new(),
                 value,
             });
-            insert(&h, None, vec![at])?;
+            insert(h, None, vec![at])?;
         }
     }
     Ok(Value::Null)
@@ -163,20 +170,17 @@ pub(super) fn attrs_count(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value
 
 /// `Set(Name, Value)` adds the attribute or gives the one of that name the value, as `XmlElement.SetAttribute` does
 /// (corpus:"LT XmT Attributes"/Collection_Set Collection_Set `set`, `reset`; corpus:"LT P104 AttrCollection"/P104_RemoveAll `set_after`).
-pub(super) fn attrs_set(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
-    let owner = owner_of(r)?;
-    let mut owner_value = tagged("XmlElement", owner);
-    set_attribute(c, Some(&mut owner_value), a)
+pub(super) fn attrs_set(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
+    set_plain_attribute(&owner_of(r)?, arg_text(a, 0)?, arg_text(a, 1)?.into())
 }
 
 /// `Set(Name, NamespaceUri, Value)` adds an attribute in that namespace; the writer gives it a generated prefix
 /// (corpus:"LT XmT Attributes"/Collection_Set Collection_Set `set_ns`, see `Writer::element`). Pinned only on an element with no
 /// namespace in scope and no other attribute in a namespace; giving an existing one a new value is not pinned.
-pub(super) fn attrs_set_ns(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
+pub(super) fn attrs_set_ns(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
     let owner = owner_of(r)?;
-    if let Some(mut plain) = empty_namespace_args(&owner, a)? {
-        let mut owner_value = tagged("XmlElement", owner);
-        return set_attribute(c, Some(&mut owner_value), &mut plain);
+    if let Some((name, value)) = empty_namespace_args(&owner, a)? {
+        return set_plain_attribute(&owner, name, value.into());
     }
     add_namespaced_attribute(owner, a, false)
 }
@@ -185,7 +189,7 @@ pub(super) fn attrs_set_ns(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Valu
 /// replaces the one of that name in place (corpus:"LT WD Xml Empty Ns" WD_XmlAttrCollection_Set_EmptyNamespace,
 /// WD_XmlElement_SetAttribute_EmptyNamespace; corpus branch al-runtime-rs-staging-1030c, al-runner issue 6303). Pinned for a
 /// plain name on an element without a namespace; a qualified name or an element in a namespace stays refused.
-pub(super) fn empty_namespace_args(owner: &Handle, a: &[Value]) -> Result<Option<Vec<Value>>, Signal> {
+pub(super) fn empty_namespace_args(owner: &Handle, a: &[Value]) -> Result<Option<(String, String)>, Signal> {
     let (name, ns) = (arg_text(a, 0)?, arg_text(a, 1)?);
     if !ns.is_empty() {
         return Ok(None);
@@ -196,7 +200,7 @@ pub(super) fn empty_namespace_args(owner: &Handle, a: &[Value]) -> Result<Option
             "XmlAttributeCollection.Set with an empty namespace URI and a qualified name or on an element in a namespace (not pinned)",
         );
     }
-    Ok(Some(vec![a[0].clone(), a[2].clone()]))
+    Ok(Some((name, arg_text(a, 2)?)))
 }
 
 /// `XmlElement.SetAttribute(Name, NamespaceUri, Value)`: as `XmlAttributeCollection.Set` with a namespace
@@ -204,9 +208,8 @@ pub(super) fn empty_namespace_args(owner: &Handle, a: &[Value]) -> Result<Option
 pub(super) fn set_attribute_ns(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
     unassigned_element::check(&r, unassigned_element::Member::SetAttribute, a, c.ret_used())?;
     let owner = recv(r)?;
-    if let Some(mut plain) = empty_namespace_args(&owner, a)? {
-        let mut owner_value = tagged("XmlElement", owner);
-        return set_attribute(c, Some(&mut owner_value), &mut plain);
+    if let Some((name, value)) = empty_namespace_args(&owner, a)? {
+        return set_plain_attribute(&owner, name, value.into());
     }
     add_namespaced_attribute(owner, a, true)
 }
@@ -222,7 +225,8 @@ pub(super) fn attrs_remove_all(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [
 
 /// `by_set_attribute`: called for `XmlElement.SetAttribute`, whose attribute keeps that origin (`set_by_set_attribute`).
 pub(super) fn add_namespaced_attribute(owner: Handle, a: &mut [Value], by_set_attribute: bool) -> NResult {
-    let (name, ns, value) = (arg_text(a, 0)?, arg_text(a, 1)?, arg_text(a, 2)?);
+    let (name, ns, value) = (arg_text(a, 0)?, arg_text(a, 1)?, arg_txt(a, 2)?);
+    lone_halves::check_namespaced(&value, by_set_attribute && ns == "urn:x")?;
     check_name(&name)?;
     if ns.is_empty() {
         return unsupported("XmlAttributeCollection.Set with an empty namespace URI (not pinned)");
