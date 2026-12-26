@@ -96,6 +96,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `closing_date_days.rs`: A closing date plus or minus a whole number. Entry: `closing_date_moved`.
 - `date_difference.rs`: Difference of two Dates or DateTimes…
 - `conv/`: Implicit conversions at run time from the run…
+- `conv/variant_raises.rs`: The TypeConversion of a Variant that holds no text. Entry: `raise`, `argument_conversion_error`.
 - `conv/variant_records.rs`: Variant holding a RecordId, Record or RecordRef. Entry: `record_slot_code`.
 - `conv/option_field_variant.rs`: a Variant holding an Option field with captions. Entry: `format`, `read`.
 - `conv/text_constant.rs`: TextConstant reads. Entry: `read`.

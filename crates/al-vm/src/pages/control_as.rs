@@ -1,7 +1,7 @@
 //! What TestField `AsInteger()`, `AsDecimal()`, `AsBoolean()`, `AsDate()`, `AsTime()` and `AsDateTime()` answer or raise for
-//! the value a control holds. It depends on the kind of the value alone: not on what the control is bound to, its page or
+//! the value a control holds. It depends on the value alone: not on what the control is bound to, its page or
 //! how the page was opened (corpus-pr2502:"LT ASC Var Tests", corpus-pr2502:"LT ASC Field Tests", corpus-pr2502:"LT ASC Shape Tests",
-//! corpus-pr2624:"LT ASC More Tests").
+//! corpus-pr2624:"LT ASC More Tests", corpus-pr2860:"LT ADS Series Tests").
 
 use super::error_code;
 use al_builtins::assumptions::{Assumption, assume};
@@ -97,6 +97,23 @@ fn time_of(n: i64) -> Result<Value, Signal> {
     match n {
         0..=MILLISECONDS_PER_DAY => Ok(Value::Time(n)),
         _ => Err(error_code("The time is not valid.", "InvalidTime")),
+    }
+}
+
+/// A whole number as AsDate reads it (corpus-pr2860:"LT ADS Series Tests"): 0 is `0D`, 1 and 2 are 0001-01-02, and
+/// 737..7304850 are 0001-01-01 plus (number / 2 rounded up) - 367 days, an even number as that day's closing date.
+fn date_of(n: i64) -> Result<Value, Signal> {
+    // The number that is 9999-12-31 as a closing date.
+    const LAST: i32 = 7_304_850;
+    measured();
+    assume(Assumption::TestPageFieldAsDateOfWholeNumber);
+    let n = i32::try_from(n).map_err(|_| int32_overflow())?;
+    match n {
+        0 => Ok(Value::Date(0, false)),
+        1 | 2 => Ok(Value::Date(2, false)),
+        // `Value::Date` counts 0001-01-01 as day 1.
+        737..=LAST => Ok(Value::Date((n + 1) / 2 - 366, n % 2 == 0)),
+        _ => Err(error_code("The date is not valid.", "DateInvalid")),
     }
 }
 
@@ -238,6 +255,14 @@ pub(super) fn control_value_as(v: Value, to: &RtType) -> Result<Value, Signal> {
         (Held::Boolean(_), RtType::Date) => Err(invalid("Boolean", to)),
         (Held::Whole(source, _), RtType::Boolean) => Err(invalid(source, to)),
         (Held::Whole(_, n), RtType::Time) => time_of(n),
+        // An option is measured at the ordinals 0 and 1, an enum at 0 and 5 (corpus-pr2502:"LT ASC Field Tests").
+        (Held::Whole(_, n), RtType::Date)
+            if matches!(v, Value::Option(..)) && !matches!(n, 0 | 1)
+                || matches!(v, Value::Enum(..)) && !matches!(n, 0 | 5) =>
+        {
+            ops::convert(v, to)
+        }
+        (Held::Whole(_, n), RtType::Date) => date_of(n),
         // A decimal is rounded to a whole number first, a half to the even neighbor (Dec25, Dec27, Dec35, DecNegative,
         // DecThousand).
         (Held::Decimal(d), RtType::Integer | RtType::Time) => {

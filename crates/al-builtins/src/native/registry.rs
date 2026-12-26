@@ -16,7 +16,6 @@ pub(super) const REGISTRY: &[(&str, NativeFn)] = &[
     ("System.FormatVariant#1", |c, r, a| {
         crate::conv::option_field_variant::format(c, r, a, format_variant, false)
     }),
-    ("TextBuilder.AppendVariant#1", crate::textfns::tb_append_variant),
     // `RecordRef.GetTable(V)` with a Variant argument (lowering picks it): the VM drops the record's company.
     ("RecordRef.GetTableVariant#1", |c, r, a| {
         c.ref_op("RecordRef.GetTableVariant#1", r, a)
