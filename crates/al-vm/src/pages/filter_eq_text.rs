@@ -161,7 +161,7 @@ impl Session {
     /// filter is not an answer there. In it, a measured cell (`eq_text_measured`) sets no filter and every other shape refuses. A text on
     /// another page type or field type keeps the filter `filter.rs` parses.
     pub(super) fn eq_text_sets_no_filter(
-        &self,
+        &mut self,
         st: &St,
         rec: &Rec,
         table: &TableDef,
@@ -214,7 +214,7 @@ impl Session {
     ///   typed as a member's name (corpus:"WEQ Tests"/TempWorksheet_BareFilterThenEqFilter: `Order`, then `=Quote` and `=Invoice` keep `Order`), which
     ///   stays.
     pub(super) fn eq_text_measured(
-        &self,
+        &mut self,
         st: &St,
         rec: &Rec,
         table: &TableDef,
@@ -268,7 +268,7 @@ impl Session {
     /// - not on a new row of the test: the calls of `eq_text_extended_calls` on a page of `eq_text_extended_page`
     ///   (`EXTENDED_WORKSHEET_END`, an assumption).
     fn eq_text_open_edit_cell(
-        &self,
+        &mut self,
         st: &St,
         rec: &Rec,
         list: bool,
@@ -395,7 +395,7 @@ impl Session {
     ///   `pinned_end`);
     /// - every control property a literal, or a Visible of `shown_by_extension_variable`;
     /// - a normal source table, with its own table triggers and table extensions or without, no field trigger, no subscriber.
-    fn eq_text_extended_page(&self, st: &St, rec: &Rec) -> bool {
+    fn eq_text_extended_page(&mut self, st: &St, rec: &Rec) -> bool {
         if st.borrow().pinned_end.is_some()
             || !self.hist_properties(st)
             || !self.extended_reads_measured(st)
@@ -460,7 +460,7 @@ impl Session {
     /// without such a FactBox. A read trigger of the FactBox sees the reads: then only a text that sets no filter (`dropped`)
     /// and moves the page to another row is as measured (corpus PR 2870 `PartOpen_*` and `All_*`, step `set1`). On the row the
     /// page already shows, Business Central does not read the FactBox again and the runner does (step `set2`).
-    pub(super) fn opened_factbox_reads_measured(&self, st: &St, rec: &Rec, dropped: bool) -> bool {
+    pub(super) fn opened_factbox_reads_measured(&mut self, st: &St, rec: &Rec, dropped: bool) -> bool {
         let engine = self.engine();
         let mut parts = page_of(&engine, st).controls.iter().filter_map(|c| c.part_page);
         let seen = parts.any(|p| {
@@ -469,15 +469,7 @@ impl Session {
                 extended(&["onopenpage"]) && (extended(&READS) || !Self::reads_no_trigger(page))
             })
         });
-        !seen || (dropped && self.shows_later_row(st, rec))
-    }
-
-    /// Whether page `st` shows a stored row of a window read from the start of its view, and not the first one.
-    fn shows_later_row(&self, st: &St, rec: &Rec) -> bool {
-        let s = st.borrow();
-        let first = s.window.first().filter(|_| s.window.short_from_start());
-        s.cursor == Cursor::Row
-            && first.is_some_and(|first| self.row_key(rec).is_ok_and(|key| !Self::same_key(&first.key, &key)))
+        !seen || (dropped && matches!(self.on_first_row_of_view(rec), Ok(false)))
     }
 
     /// Whether page `st` declares no property but the plain ones, SourceTableTemporary = true, and of InsertAllowed,

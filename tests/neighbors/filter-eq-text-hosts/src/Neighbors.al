@@ -185,6 +185,47 @@ codeunit 50110 "HXN Tests"
         Check(Ids);
     end;
 
+    // The subscriber of an own event with IncludeSender takes the page as its parameter.
+    [Test]
+    procedure SenderParam_EqZero()
+    var
+        P: TestPage "HXN Host SenderParam";
+        Ids: Text;
+    begin
+        P.OpenEdit();
+        P.Fill.Invoke();
+        P.GoToKey(3);
+        P.Filter.SetFilter(IsHist, '=0');
+        Ids := P.Filter.GetFilter(IsHist) + P.Filter.GetFilter(DocType) + ':' + P.IdCtl.Value() + ':';
+        if P.First() then
+            repeat
+                Ids += P.IdCtl.Value();
+            until not P.Next();
+        P.Close();
+        Check(Ids);
+    end;
+
+    // The FactBox with an OnOpenPage in its extension has no trigger that reads a row: the second text lands on the row shown.
+    [Test]
+    procedure PartQuiet_EqZero_EqOrder()
+    var
+        P: TestPage "HXN Host PartQuiet";
+        Ids: Text;
+    begin
+        P.OpenEdit();
+        P.Fill.Invoke();
+        P.GoToKey(3);
+        P.Filter.SetFilter(IsHist, '=0');
+        P.Filter.SetFilter(DocType, '=Order');
+        Ids := P.Filter.GetFilter(IsHist) + P.Filter.GetFilter(DocType) + ':' + P.IdCtl.Value() + ':';
+        if P.First() then
+            repeat
+                Ids += P.IdCtl.Value();
+            until not P.Next();
+        P.Close();
+        Check(Ids);
+    end;
+
     local procedure Check(Ids: Text)
     begin
         if Ids <> ':1:123456' then

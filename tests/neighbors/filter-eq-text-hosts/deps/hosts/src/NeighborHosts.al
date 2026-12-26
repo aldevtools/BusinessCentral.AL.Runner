@@ -518,3 +518,129 @@ page 99130 "HXN Part Row"
         }
     }
 }
+
+page 99131 "HXN Host SenderParam"
+{
+    PageType = Worksheet;
+    SourceTable = "XA HXG Line";
+    SourceTableTemporary = true;
+    InsertAllowed = false;
+    DeleteAllowed = false;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Lines)
+            {
+                field(IdCtl; Rec.Id) { ApplicationArea = All; }
+                field(HistCtl; Rec.IsHist) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(Fill)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                var
+                    I: Integer;
+                begin
+                    for I := 1 to 6 do begin
+                        Rec.Init();
+                        Rec.Id := I;
+                        Rec.IsHist := I mod 3 = 0;
+                        Rec.Insert();
+                    end;
+                    Rec.FindFirst();
+                    CurrPage.Update(false);
+                end;
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        OnBeforeOpen(Rec);
+    end;
+
+    [IntegrationEvent(true, false)]
+    local procedure OnBeforeOpen(var Line: Record "XA HXG Line")
+    begin
+    end;
+}
+
+page 99132 "HXN Host PartQuiet"
+{
+    PageType = Worksheet;
+    SourceTable = "XA HXG Line";
+    SourceTableTemporary = true;
+    InsertAllowed = false;
+    DeleteAllowed = false;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Lines)
+            {
+                field(IdCtl; Rec.Id) { ApplicationArea = All; }
+                field(DocCtl; Rec.DocType) { ApplicationArea = All; }
+                field(HistCtl; Rec.IsHist) { ApplicationArea = All; }
+            }
+        }
+        area(FactBoxes)
+        {
+            part(InfoPart; "HXN Part Quiet") { ApplicationArea = All; SubPageLink = Id = field(Id); }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(Fill)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                var
+                    I: Integer;
+                begin
+                    for I := 1 to 6 do begin
+                        Rec.Init();
+                        Rec.Id := I;
+                        Rec.IsHist := I mod 3 = 0;
+                        Rec.Insert();
+                    end;
+                    Rec.FindFirst();
+                    CurrPage.Update(false);
+                end;
+            }
+        }
+    }
+}
+
+page 99133 "HXN Part Quiet"
+{
+    PageType = CardPart;
+    SourceTable = "XA HXG Line";
+    ApplicationArea = All;
+
+    layout
+    {
+        area(Content)
+        {
+            field(IdCtl; Rec.Id) { ApplicationArea = All; }
+        }
+    }
+}

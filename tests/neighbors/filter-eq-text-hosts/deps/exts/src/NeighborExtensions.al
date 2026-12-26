@@ -43,8 +43,20 @@ pageextension 52443 "HXN PartRow Ext" extends "HXN Part Row"
     end;
 }
 
+pageextension 52444 "HXN PartQuiet Ext" extends "HXN Part Quiet"
+{
+    trigger OnOpenPage()
+    begin
+    end;
+}
+
 codeunit 52440 "HXN Subscribers"
 {
+    [EventSubscriber(ObjectType::Page, Page::"HXN Host SenderParam", 'OnBeforeOpen', '', false, false)]
+    local procedure SenderParamRuns(var Sender: Page "HXN Host SenderParam"; var Line: Record "XA HXG Line")
+    begin
+    end;
+
     [EventSubscriber(ObjectType::Page, Page::"HXN Host Sender", 'OnBeforeOpen', '', false, false)]
     local procedure SenderRuns(var Line: Record "XA HXG Line")
     begin

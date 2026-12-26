@@ -234,7 +234,8 @@ impl Session {
     ///
     /// A `=` cell that `filter_eq_text.rs` pins stays that module's (no assumption there). An empty text, and a blank one of
     /// which no atom stays, are the caller's: they take the filter off.
-    pub(super) fn enum_text_rule(&self, st: &St, rec: &Rec, table: &TableDef, pos: usize, text: &str) -> EnumText {
+    pub(super) fn enum_text_rule(&mut self, st: &St, rec: &Rec, table: &TableDef, pos: usize, text: &str) -> EnumText {
+        let engine = self.engine();
         let RtType::Enum(id) = &table.fields[pos].ty else {
             return EnumText::Unchanged;
         };
@@ -248,7 +249,7 @@ impl Session {
         if pinned {
             return EnumText::Unchanged;
         }
-        let members = Members::of(&self.engine.program.objects[*id as usize]);
+        let members = Members::of(&engine.program.objects[*id as usize]);
         let filters = rec.borrow().filters.iter().filter(|f| f.field == pos).count();
         let earlier = {
             let (s, r) = (st.borrow(), rec.borrow());
