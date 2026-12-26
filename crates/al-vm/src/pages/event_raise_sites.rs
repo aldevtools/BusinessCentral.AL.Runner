@@ -18,9 +18,9 @@ type RoutineAt = (usize, usize);
 struct Answers(Mutex<HashMap<usize, Arc<[String]>>>);
 
 /// The events (lower case) with a subscriber that page `object` or an extension of it declares as the measured ones: an
-/// `IntegrationEvent` without GlobalVarAccess that is not isolated, raised only in code that no filter runs. With IncludeSender
-/// only an event of the page itself (corpus PR 2919 `Sender*`, corpus PR 2923 `CallBack_*`; the extensions there declare
-/// `IntegrationEvent(false, false)`).
+/// `IntegrationEvent` without GlobalVarAccess that is not isolated, raised only in code that no filter runs. IncludeSender
+/// is not a fact: an event of the page with it (corpus PR 2919 `Sender*`, corpus PR 2923 `CallBack_*`) and one of an extension
+/// (corpus PR 2919 "XA HXS Snd Tests").
 pub(super) fn events_outside_filters(engine: &Engine, object: usize) -> Arc<[String]> {
     let answers = engine.derived(Answers::default);
     let mut known = answers.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
@@ -46,10 +46,7 @@ fn find(engine: &Engine, object: usize) -> Arc<[String]> {
     raised_by.retain(|_, sites| {
         sites.iter().all(|at| {
             let e = &engine.events.publishers[at];
-            e.kind == crate::events::EventKind::Integration
-                && !e.global_var_access
-                && !e.isolated
-                && (at.0 == object || !e.include_sender)
+            e.kind == crate::events::EventKind::Integration && !e.global_var_access && !e.isolated
         })
     });
     let entries = entries(page, object);
