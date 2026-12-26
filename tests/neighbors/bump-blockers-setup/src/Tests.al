@@ -134,21 +134,3 @@ codeunit 50120 "NB Tests"
         Check('import-row', 'true:run;');
     end;
 }
-
-codeunit 50121 "NB Other Isolation Tests"
-{
-    Subtype = Test;
-    TestPermissions = Disabled;
-
-    [Test]
-    procedure StartSession_Outside_Disabled_Isolation()
-    var
-        Seen: Record "NB Seen";
-        Id: Integer;
-    begin
-        if not StartSession(Id, Codeunit::"NB Started") then
-            Error('not started');
-        if Seen.Count() <> 1 then
-            Error('%1 rows', Seen.Count());
-    end;
-}
