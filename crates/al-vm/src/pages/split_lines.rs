@@ -56,6 +56,8 @@ pub struct SplitLines {
     saved: bool,
     /// The page read its rows again: the next `New()` on a row lists them anew.
     read_again: bool,
+    /// The last action left Rec on a stored row while the page stood on an untouched blank line (`split_stands_on_action_row`).
+    action_row: bool,
     /// A line was saved at another place than its key has in primary key order.
     out_of_order: bool,
     /// The corpus pins the number of a line started this way. Every other way runs under `Assumption::AutoSplitKeyListedLines`.
@@ -102,6 +104,7 @@ impl SplitLines {
 
     fn drop_list(&mut self) {
         (self.read_again, self.moved_unpinned, self.saved) = (true, false, false);
+        self.action_row = false;
         self.notes = changes::Notes::Off;
         self.waiting.clear();
         self.shown.clear();
@@ -213,6 +216,7 @@ impl Session {
         if let Some(started) = self.split_new_after_changes(st)? {
             return Ok(started);
         }
+        self.split_stands_on_action_row(st)?;
         let (blank, placeholder) = {
             let s = st.borrow();
             (s.cursor == Cursor::NewLine && !s.dirty, s.placeholder_line)
@@ -378,16 +382,32 @@ impl Session {
         }
     }
 
-    /// An action ran: the client read the rows again. An untouched blank line is the one after the last of them.
+    /// An action ran: the client read the rows again. An untouched blank line, also one `New()` started between two rows, is the
+    /// one after the last of them, unless the action left Rec on a stored row: the page then stands on that row
+    /// (`split_stands_on_action_row`).
     pub(in crate::pages) fn split_lines_after_action(&mut self, st: &St) -> Result<(), Signal> {
         SplitLines::rows_read_again(st);
-        let untouched = Self::on_shown_blank_line(st) && !st.borrow().split.rows.is_empty();
-        if !untouched || !self.has_auto_split_key(st) || self.action_left_rec_on_row(st)? {
+        let untouched = {
+            let s = st.borrow();
+            // `New()` and an action that calls `CurrPage.Update` without moving Rec: not measured.
+            let measured = s.placeholder_line || !s.refresh.asked_by_update();
+            (Self::on_line_without_value(st) && !s.split.rows.is_empty()).then_some(measured)
+        };
+        let Some(measured) = untouched.filter(|_| self.has_auto_split_key(st)) else {
+            return Ok(());
+        };
+        if self.action_left_rec_on_row(st)? {
+            st.borrow_mut().split.action_row = true;
+            return Ok(());
+        }
+        if !measured {
             return Ok(());
         }
         let mut lines = self.split_list(st, false)?;
         let mut s = st.borrow_mut();
-        let pinned = s.split.pinned && lines.rows.len() + 1 == s.split.rows.len();
+        // The pins type into a line that was below the last row before the action too.
+        let same_place = s.split.cur == lines.rows.len() && s.split.rows.len() == lines.rows.len() + 1;
+        let pinned = s.split.pinned && same_place;
         lines.start_line(pinned);
         s.split = lines;
         Ok(())
@@ -412,10 +432,27 @@ impl Session {
         self.page_declares_within(st, &[], &["autosplitkey", "delayedinsert"])
     }
 
-    /// The page stands on the blank line it shows by itself, and nothing was typed into it.
-    fn on_shown_blank_line(st: &St) -> bool {
+    /// The page is about to start a line or to take a value: it stands on the row the last action left Rec on, no longer on its
+    /// untouched blank line. What the page shows until then is Rec, the same on both.
+    pub(in crate::pages) fn split_stands_on_action_row(&mut self, st: &St) -> Result<(), Signal> {
+        let action_row = std::mem::take(&mut st.borrow_mut().split.action_row);
+        if action_row && Self::on_line_without_value(st) && self.action_left_rec_on_row(st)? {
+            assume(Assumption::AutoSplitKeyListedLines);
+            self.split_leaves_new_line(st);
+            self.set_xrec(st);
+        }
+        Ok(())
+    }
+
+    /// The page stands on a blank line nothing was typed into.
+    fn on_line_without_value(st: &St) -> bool {
         let s = st.borrow();
-        s.open && s.cursor == Cursor::NewLine && s.placeholder_line && !s.dirty
+        s.open && s.cursor == Cursor::NewLine && !s.dirty
+    }
+
+    /// The untouched blank line is the one the page shows by itself.
+    fn on_shown_blank_line(st: &St) -> bool {
+        Self::on_line_without_value(st) && st.borrow().placeholder_line
     }
 
     fn on_listed_row(st: &St) -> bool {

@@ -218,6 +218,90 @@ codeunit 70002 C
         asserterror P.Close();
         if StrPos(GetLastErrorText(), 'already exists') = 0 then Error('got <%1>', GetLastErrorText());
     end;
+
+    local procedure OnBlankLineBetween(var P: TestPage "LM Act List")
+    var Line: Record "LM Line"; No: Integer;
+    begin
+        Line.DeleteAll();
+        for No := 1 to 3 do begin Line."Line No." := No * 10000; Line.Insert(); end;
+        Commit();
+        P.OpenEdit(); P.First(); P.New();
+    end;
+
+    // The rows as "number" or "number=text".
+    local procedure ExpectLines(Expected: Text)
+    var Line: Record "LM Line"; Got: Text;
+    begin
+        if Line.FindSet() then repeat
+            Got += ' ' + Format(Line."Line No.", 0, 9);
+            if Line.Descr <> '' then Got += '=' + Line.Descr;
+        until Line.Next() = 0;
+        if Got <> Expected then Error('got <%1>', Got);
+    end;
+
+    // OA_L_Blank_Get2_Val
+    [Test]
+    procedure T_ActionToRowThenValue()
+    var P: TestPage "LM Act List";
+    begin
+        OnBlankLineBetween(P);
+        P.ToRow20000.Invoke(); P.Descr.SetValue('x'); P.Close();
+        ExpectLines(' 10000 20000=x 30000');
+    end;
+
+    // OA_L_Blank_Get2_New
+    [Test]
+    procedure T_ActionToRowThenNew()
+    var P: TestPage "LM Act List";
+    begin
+        OnBlankLineBetween(P);
+        P.ToRow20000.Invoke(); P.New(); P.Descr.SetValue('x'); P.Close();
+        ExpectLines(' 10000 20000 25000=x 30000');
+    end;
+
+    // OA_L_Blank_Non_Val
+    [Test]
+    procedure T_ActionThenValue()
+    var P: TestPage "LM Act List";
+    begin
+        OnBlankLineBetween(P);
+        P.Nothing.Invoke(); P.Descr.SetValue('x'); P.Close();
+        ExpectLines(' 10000 20000 30000 40000=x');
+    end;
+
+    // OA_L_Blank_Non_New
+    [Test]
+    procedure T_ActionThenNew()
+    var P: TestPage "LM Act List";
+    begin
+        OnBlankLineBetween(P);
+        P.Nothing.Invoke(); P.New(); P.Descr.SetValue('x'); P.Close();
+        ExpectLines(' 10000 20000 30000 50000=x');
+    end;
+
+    [Test]
+    procedure T_ActionToRowOnlyRead()
+    var P: TestPage "LM Act List";
+    begin
+        OnBlankLineBetween(P);
+        P.ToRow20000.Invoke();
+        if P."Line No.".AsInteger() <> 20000 then Error('%1', P."Line No.".Value);
+        P.Close();
+        ExpectLines(' 10000 20000 30000');
+    end;
+}
+page 70004 "LM Act List"
+{
+    PageType = List; SourceTable = "LM Line"; AutoSplitKey = true; DelayedInsert = true; ApplicationArea = All; UsageCategory = None;
+    layout { area(Content) { repeater(R) { field("Line No."; Rec."Line No.") { } field(Descr; Rec.Descr) { } } } }
+    actions
+    {
+        area(Processing)
+        {
+            action(ToRow20000) { trigger OnAction() begin Rec.Get('', 20000); end; }
+            action(Nothing) { trigger OnAction() begin end; }
+        }
+    }
 }
 "#;
 
@@ -267,6 +351,23 @@ fn a_walked_blank_line_fixes_its_number_at_the_first_value() {
         marks("T_WalkedBlankAfterATypedLine"),
         &[Assumption::AutoSplitKeyListedLines]
     );
+}
+
+/// An action left Rec on a stored row: the page stands on it. The test that only reads it gets what the pinned pages show.
+#[test]
+fn an_action_that_leaves_rec_on_a_row_puts_the_page_there() {
+    for name in ["T_ActionToRowThenValue", "T_ActionToRowThenNew"] {
+        assert_eq!(marks(name), &[Assumption::AutoSplitKeyListedLines], "{name}");
+    }
+    assert_eq!(marks("T_ActionToRowOnlyRead"), &[]);
+}
+
+/// An action left Rec blank: the untouched line that `New()` started between two rows is the one below the last row.
+#[test]
+fn an_action_moves_an_untouched_line_below_the_last_row() {
+    for name in ["T_ActionThenValue", "T_ActionThenNew"] {
+        assert_eq!(marks(name), &[Assumption::AutoSplitKeyListedLines], "{name}");
+    }
 }
 
 /// The pins start a line below a row that is still stored at the insert.
