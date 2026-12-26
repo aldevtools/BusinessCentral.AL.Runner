@@ -58,7 +58,7 @@ codeunit 61043 "RAC SetRecord No Row"
     [ModalPageHandler]
     procedure CancelListPlus(var P: TestPage "RAC SetRec ListPlus")
     begin
-        P.Cancel().Invoke();
+        P.OK().Invoke();
     end;
 
     [Test]
@@ -82,7 +82,7 @@ codeunit 61043 "RAC SetRecord No Row"
     [ModalPageHandler]
     procedure CancelNoPageType(var P: TestPage "RAC SetRec Plain")
     begin
-        P.Cancel().Invoke();
+        P.OK().Invoke();
     end;
 
     [Test]

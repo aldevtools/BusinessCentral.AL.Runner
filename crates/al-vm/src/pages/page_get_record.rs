@@ -102,7 +102,7 @@ impl Session {
             }
             let pinned_no_row = st.borrow().cursor == Cursor::None && self.plain_list_with_rows(st);
             if !src_blank && !pinned_no_row {
-                if !self.modal_record_rule(st) {
+                if !self.modal_record_rule(st) || self.unmeasured_set_record(st) {
                     return unsupported(
                         "Page.GetRecord of a page that closed on no row of a table that has rows (not pinned)",
                     );

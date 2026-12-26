@@ -406,14 +406,7 @@ impl Session {
         }
         let pinned = action == "LookupOK" || lookup_cancel;
         let nothing_shown = !on_row && !on_new;
-        // A Page variable with SetRecord that shows no row is measured on a Card (cells C_VB of the matrix `record-after-close`,
-        // corpus PR 2804) and a Document (cells D_VB), neither with OnFindRecord. The other pages that read by key keep the
-        // earlier rules.
-        let unmeasured_set_record = nothing_shown
-            && Self::reads_one_record(page_type)
-            && (!matches!(page_type, "card" | "document") || self.declares(st, "onfindrecord"))
-            && self.handed_by_set_record(st);
-        if !measured || st.borrow().lookup_kind == LookupKind::Relation || unmeasured_set_record {
+        if !measured || st.borrow().lookup_kind == LookupKind::Relation || (nothing_shown && self.unmeasured_set_record(st)) {
             return Ok((pinned && (on_row || on_new)).then_some((row, false)));
         }
         if nothing_shown && st.borrow().empty_after_action && !self.runs_record_triggers(st) {
@@ -545,6 +538,17 @@ impl Session {
                 || st.borrow().statement_run
                 || st.borrow().run_on_held_row
                 || self.handed_by_set_record(st))
+    }
+
+    /// Whether page `st`, closed on no row, is a Page variable's with SetRecord where that is not measured. It is measured on a
+    /// Card (cells C_VB of the matrix `record-after-close`, corpus PR 2804) and a Document (cells D_VB), neither with
+    /// OnFindRecord. The other pages that read by key keep the earlier rules.
+    pub(super) fn unmeasured_set_record(&mut self, st: &St) -> bool {
+        let engine = self.engine();
+        let page_type = engine.object_facts[st.borrow().object as usize].page_type_lower();
+        Self::reads_one_record(page_type)
+            && (!matches!(page_type, "card" | "document") || self.declares(st, "onfindrecord"))
+            && self.handed_by_set_record(st)
     }
 
     /// The page types that read the record they were handed by its key.

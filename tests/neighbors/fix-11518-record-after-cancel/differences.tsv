@@ -75,3 +75,4 @@ RAC List Variable::Set_Record	ASSUMED modal-builtin-ok-cancel-shapes
 RAC Deleted Row::List_AnswersWhereItWasRefused	ASSUMED modal-builtin-ok-cancel-shapes
 RAC Deleted Row::Card_TakesTheFilterValue	ASSUMED modal-builtin-ok-cancel-shapes
 RAC Mark Readers::Read_FieldThatKeepsItsBlank	ASSUMED modal-builtin-ok-cancel-shapes
+RAC Statement Runs::Cancel_Dialog_TypedValue	ASSUMED modal-builtin-ok-cancel-shapes,ran-after-refused-step

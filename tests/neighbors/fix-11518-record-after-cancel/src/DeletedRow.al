@@ -23,6 +23,23 @@ codeunit 61010 "RAC Deleted Row"
     var
         Data: Codeunit "RAC Data";
 
+    // Before any run main refuses, so that neither binary flags it for test order.
+    [Test]
+    [HandlerFunctions('DeletesOnCard')]
+    procedure Card_CodeIsBlankAsBefore()
+    var
+        R: Record "RAC Row";
+        P: Page "RAC Deletes Card";
+    begin
+        Data.Rows(R, 'A');
+        P.SetTableView(R);
+        P.LookupMode(true);
+        if P.RunModal() = Action::LookupOK then
+            Error('OBS LookupOK');
+        P.GetRecord(R);
+        Error('OBS %1.', R."Code");
+    end;
+
     [Test]
     [HandlerFunctions('DeletesOnList')]
     procedure List_AnswersWhereItWasRefused()
@@ -50,22 +67,6 @@ codeunit 61010 "RAC Deleted Row"
             Error('OBS LookupOK');
         P.GetRecord(R);
         Error('OBS %1', R.Grp);
-    end;
-
-    [Test]
-    [HandlerFunctions('DeletesOnCard')]
-    procedure Card_CodeIsBlankAsBefore()
-    var
-        R: Record "RAC Row";
-        P: Page "RAC Deletes Card";
-    begin
-        Data.Rows(R, 'A');
-        P.SetTableView(R);
-        P.LookupMode(true);
-        if P.RunModal() = Action::LookupOK then
-            Error('OBS LookupOK');
-        P.GetRecord(R);
-        Error('OBS %1.', R."Code");
     end;
 
     [ModalPageHandler]
