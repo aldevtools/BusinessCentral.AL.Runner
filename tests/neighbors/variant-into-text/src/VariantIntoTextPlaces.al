@@ -230,9 +230,41 @@ codeunit 50365 "VTP Places"
                     GlobalLanguage(1031);
                     AsText := Held;
                 end;
+            'german argument':
+                begin
+                    GlobalLanguage(1031);
+                    AsText := Help.Take(Held);
+                end;
+            'german field':
+                begin
+                    GlobalLanguage(1031);
+                    Row.Txt := Held;
+                    AsText := Row.Txt;
+                end;
+            'german array element':
+                begin
+                    Several[2] := Held;
+                    GlobalLanguage(1031);
+                    AsText := Several[2];
+                end;
+            'australian text':
+                begin
+                    GlobalLanguage(3081);
+                    AsText := Held;
+                end;
             'swedish text':
                 begin
                     GlobalLanguage(1053);
+                    AsText := Echo(Held);
+                end;
+            'korean text':
+                begin
+                    GlobalLanguage(1042);
+                    AsText := Echo(Held);
+                end;
+            'arabic text':
+                begin
+                    GlobalLanguage(1025);
                     AsText := Echo(Held);
                 end;
         end;
@@ -720,6 +752,114 @@ codeunit 50366 "VTP Tests"
     end;
 
     [Test]
+    procedure GermanArgument_Integer()
+    begin
+        Show('german argument', 3);
+    end;
+
+    [Test]
+    procedure GermanArgument_Duration()
+    begin
+        Show('german argument', ADuration());
+    end;
+
+    [Test]
+    procedure GermanField_Integer()
+    begin
+        Show('german field', 3);
+    end;
+
+    [Test]
+    procedure GermanArrayElement_Integer()
+    begin
+        Show('german array element', 3);
+    end;
+
+    [Test]
+    procedure GermanArrayElement_Duration()
+    begin
+        Show('german array element', ADuration());
+    end;
+
+    [Test]
+    procedure AustralianText_Integer()
+    begin
+        Show('australian text', 3);
+    end;
+
+    [Test]
+    procedure AustralianText_Duration()
+    begin
+        Show('australian text', ADuration());
+    end;
+
+    [Test]
+    procedure SwedishText_Integer()
+    begin
+        Show('swedish text', 3);
+    end;
+
+    [Test]
+    procedure SwedishText_Duration()
+    begin
+        Show('swedish text', ADuration());
+    end;
+
+    [Test]
+    procedure KoreanText_Integer()
+    begin
+        Show('korean text', 3);
+    end;
+
+    [Test]
+    procedure KoreanText_Duration()
+    begin
+        Show('korean text', ADuration());
+    end;
+
+    [Test]
+    procedure ArabicText_Integer()
+    begin
+        Show('arabic text', 3);
+    end;
+
+    [Test]
+    procedure ArabicText_Duration()
+    begin
+        Show('arabic text', ADuration());
+    end;
+
+    [Test]
+    procedure VariableIntoVariable_RecordRef()
+    begin
+        Show('variable into variable', ARecordRef());
+    end;
+
+    [Test]
+    procedure GermanText_RecordRef()
+    begin
+        Show('german text', ARecordRef());
+    end;
+
+    [Test]
+    procedure GermanArgument_RecordRef()
+    begin
+        Show('german argument', ARecordRef());
+    end;
+
+    [Test]
+    procedure GermanArrayElement_RecordRef()
+    begin
+        Show('german array element', ARecordRef());
+    end;
+
+    [Test]
+    procedure AustralianText_RecordRef()
+    begin
+        Show('australian text', ARecordRef());
+    end;
+
+    [Test]
     procedure VariableIntoField_Duration()
     begin
         Show('variable into field', ADuration());
@@ -960,6 +1100,30 @@ codeunit 50366 "VTP Tests"
     end;
 
     [Test]
+    procedure GermanField_Duration()
+    begin
+        Show('german field', ADuration());
+    end;
+
+    [Test]
+    procedure ListAdd_RecordRef()
+    begin
+        Show('list add', ARecordRef());
+    end;
+
+    [Test]
+    procedure Strlen_RecordRef()
+    begin
+        Show('strlen', ARecordRef());
+    end;
+
+    [Test]
+    procedure GermanField_RecordRef()
+    begin
+        Show('german field', ARecordRef());
+    end;
+
+    [Test]
     procedure VarArgument_Integer()
     begin
         Show('var argument', 3);
@@ -1155,30 +1319,6 @@ codeunit 50366 "VTP Tests"
     procedure ErrorText_Duration()
     begin
         Show('error text', ADuration());
-    end;
-
-    [Test]
-    procedure ListAdd_RecordRef()
-    begin
-        Show('list add', ARecordRef());
-    end;
-
-    [Test]
-    procedure Strlen_RecordRef()
-    begin
-        Show('strlen', ARecordRef());
-    end;
-
-    [Test]
-    procedure SwedishText_Integer()
-    begin
-        Show('swedish text', 3);
-    end;
-
-    [Test]
-    procedure SwedishText_Duration()
-    begin
-        Show('swedish text', ADuration());
     end;
 
     local procedure Show(Place: Text; V: Variant)

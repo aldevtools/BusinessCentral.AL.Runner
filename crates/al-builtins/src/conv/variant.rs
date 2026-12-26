@@ -109,12 +109,13 @@ const RAISING: &[&str] = &[
     "duration",
 ];
 
-/// [`raises_into_text`], and the contents only the probe has: a TransactionType, a RecordId and a Record.
+/// [`raises_into_text`], and the contents only the probe has: a TransactionType, a RecordId, a Record and a RecordRef.
 pub fn no_text(v: &Value) -> bool {
     raises_into_text(v)
         || matches!(v, Value::Option(_, members) if crate::sysenum::is_transaction_type(members))
         || v.is("recordid")
         || v.is("record")
+        || v.is("recordref")
 }
 
 /// Whether these arguments of `Variant.Into#1` raise before the value is read ([`FROM_VARIABLE`]), so a number whose size is
@@ -127,34 +128,64 @@ pub fn raises_unread(args: &[Value]) -> bool {
 /// (al-vm `Session::call_inner`; corpus:"LT VarNum Text Param"/TextParam_ByValue_VariantNumbers).
 pub const BY_VALUE_ARGUMENT: i32 = 1 << 16;
 
-/// The text of the TypeConversion of a Variant into a Text (`code`: a Code) place in `language`; `None` where no case pins
-/// it. English, German and French of a by-value argument (corpus:"LT AZ Error Texts"/VariantToText_Language1031_IntDec,
+/// The text of the TypeConversion of a Variant into a Text (`code`: a Code) place in `language`. A language with no text of its own
+/// gives the English one. English, and German and French of a by-value argument (corpus:"LT AZ Error Texts"/VariantToText_Language1031_IntDec,
 /// corpus:"LT AZ Error Texts"/VariantToText_Language1036_IntDec); the other languages and places are assumption
 /// `variant-no-text-into-text`, Danish also corpus PR 2594 (a held Option field).
-pub(super) fn text_conversion_text(language: i32, code: bool) -> Option<String> {
+pub(super) fn text_conversion_text(language: i32, code: bool) -> String {
     let nav = if code { "NavCode" } else { "NavText" };
     let source = "Microsoft.Dynamics.Nav.Runtime.NavIndirectValue";
     let target = format!("Microsoft.Dynamics.Nav.Runtime.{nav}");
-    Some(match language {
-        _ if is_english(language) => format!("The expression {source} cannot be type-converted to a {target} value."),
+    match language {
+        1026 => format!("Типът на израза {source} не може да се преобразува в стойност {target}."),
+        1028 | 3076 => format!("運算式 {source} 無法進行型別轉換成為 {target} 值。"),
+        1029 => format!("Výraz {source} nemůže být konvertován na hodnotu {target}."),
+        1030 => format!("Udtrykket {source} kan ikke typekonverteres til en {target}-værdi."),
         1031 | 2055 | 3079 => format!("Der Ausdruck {source} kann nicht in einen {target}-Wert typkonvertiert werden."),
-        1036 => format!("L'expression {source} ne peut pas \u{ea}tre convertie vers une valeur de type {target}."),
-        1043 => format!("Typeconversie van de expressie {source} naar een {target}-waarde is niet mogelijk."),
-        1030 => format!("Udtrykket {source} kan ikke typekonverteres til en {target}-v\u{e6}rdi."),
-        _ => return None,
-    })
+        1032 => format!("Η έκφραση {source} δεν μπορεί να μετατραπεί σε τύπο σε τιμή {target}."),
+        1034 | 2058 | 3082 => format!("El tipo de la expresión {source} no puede convertirse a un valor {target}."),
+        1035 => format!("Lausekkeen {source} tyyppiä ei voi muuntaa arvoksi {target}."),
+        1036 | 2060 | 3084 | 4108 => {
+            format!("L'expression {source} ne peut pas être convertie vers une valeur de type {target}.")
+        }
+        1038 => format!("A(z) {source} kifejezés típusa nem konvertálható {target} értékké."),
+        1039 => format!("Ekki má merkjaskipta segðinni {source} í gildið {target}."),
+        1040 | 2064 => format!("Non è possibile convertire il tipo dell'espressione {source} in un valore {target}."),
+        1041 => format!("式 {source} は {target} の値に型変換できません。"),
+        1042 => format!("식 {source}을(를) {target} 값으로 유형 변환 할 수 없습니다."),
+        1043 | 2067 => format!("Typeconversie van de expressie {source} naar een {target}-waarde is niet mogelijk."),
+        1044 => format!("Uttrykket {source} kan ikke typekonverteres til en {target}-verdi."),
+        1045 => format!("Nie można przekonwertować wyrażenia {source} na wartość typu {target}."),
+        1046 => format!("Não é possível converter o tipo de expressão {source} em um valor {target}."),
+        1048 => format!("Expresia {source} nu poate suporta conversia tip la o valoare {target}."),
+        1049 => format!("Выражение {source} нельзя преобразовать по типу к значению {target}."),
+        1050 => format!("Izraz {source} ne može se po vrsti pretvoriti u vrijednost {target}."),
+        1051 => format!("Typ výrazu {source} nemôže byť skonvertovaný na hodnotu {target}."),
+        1053 => format!("Uttrycket {source} kan inte typkonverteras till ett {target}-värde."),
+        1054 => format!("นิพจน์ {source} ไม่สามารถแปลงชนิดข้อมูลเป็นค่า {target}"),
+        1055 => format!("{source} ifadesi tür dönüşümü {target} değerine yapılamaz."),
+        1058 => format!("Вираз \"{source}\" не можна перетворити на тип зі значенням \"{target}\"."),
+        1060 => format!("Vrste izraza {source} ni mogoče pretvoriti v vrednost {target}."),
+        1061 => format!("Avaldise {source} tüüp ei saa olla teisendatud väärtusele {target}."),
+        1062 => format!("Izteiksmes {source} tipu nevar pārveidot par {target} vērtību."),
+        1063 => format!("Išraiškos {source} tipas negali būti konvertuotas į reikšmę {target}."),
+        1066 => format!("Không thể chuyển đổi loại biểu thức {source} sang một giá trị {target}."),
+        2052 => format!("无法将表达式 {source} 的类型转换为 {target} 值。"),
+        2070 => format!("Não é possível converter o tipo da expressão {source} num valor de {target}."),
+        9242 => format!("Izraz {source} ne može da konvertuje tip u vrednost {target}."),
+        _ => format!("The expression {source} cannot be type-converted to a {target} value."),
+    }
 }
 
-/// Whether `language` is an English one (primary language 9).
-pub(super) fn is_english(language: i32) -> bool {
-    language & 0x3ff == 9
-}
-
-/// The TypeConversion of a Variant holding `v` that a by-value Text or (`code`) Code parameter raises. The texts in 1033, 1031 and
-/// 1036 are pinned for a content that is no held Option field; the others are `measured_text_error`'s.
+/// The TypeConversion of a Variant holding `v` that a by-value Text or (`code`) Code parameter raises. In 1031 and 1036 it is
+/// pinned for these contents only (corpus:"LT AZ Error Texts"/VariantToText_Language1031_IntDec, `_BoolDate` and `_EnumOption`,
+/// the same three in 1036); the others are `measured_text_error`'s.
 pub fn argument_conversion_error(language: i32, v: &Value, code: bool) -> Signal {
-    if matches!(language, 1031 | 1036) && raises_into_text(v) && !matches!(v, Value::CaptionedOption(_)) {
-        return super::option_field_variant::type_conversion(text_conversion_text(language, code));
+    let pinned = ["integer", "decimal", "boolean", "date", "option"]
+        .iter()
+        .any(|kind| v.is(kind));
+    if matches!(language, 1031 | 1036) && pinned && raises_into_text(v) && !matches!(v, Value::CaptionedOption(_)) {
+        return super::option_field_variant::type_conversion(Some(text_conversion_text(language, code)));
     }
     super::option_field_variant::measured_text_error(language, code)
 }
@@ -179,7 +210,7 @@ fn into(ctx: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Result<Val
             text_target == Some(true),
         ));
     }
-    // An Option, a Duration, a RecordId or a Record handed to a TryFunction, and the contents no case pins into a field.
+    // An Option, a Duration, a RecordId, a Record or a RecordRef handed to a TryFunction, and the contents no case pins into a field.
     let measured = code & MEASURED != 0;
     if code & TRY_CALL != 0 && (v.is("option") || v.is("duration") || no_text(&v) && !raises_into_text(&v)) {
         assume(Assumption::VariantNoTextIntoText);
@@ -214,6 +245,8 @@ fn into(ctx: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Result<Val
         return Ok(v);
     }
     let raises = measured && no_text(&v);
+    // Any other content that raises keeps the source's text.
+    let text_measured = code & PLACES != 0 && no_text(&v);
     let appended = code & BUILDER_APPEND != 0 && raises_into_text(&v) && !v.is("option") && !v.is("duration");
     let result = into_slot(v, code);
     if raises && (result.is_ok() || code & (FROM_VARIABLE | BY_VALUE_ARGUMENT) == 0) {
@@ -225,13 +258,13 @@ fn into(ctx: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Result<Val
             text_target == Some(true),
         ));
     }
-    // The probe does not have any other content that raises, a RecordRef for one: it stays refused.
+    // The probe does not have any other content that raises: it stays refused.
     if code & BUILTIN_ARGUMENT != 0 && matches!(result, Err(Signal::Error(_))) {
         return Err(Signal::unsupported(
             "a Variant holding this content as the Text argument of a builtin (not pinned: docs/probes-needed.md \"Variant\")",
         ));
     }
-    super::option_field_variant::conversion_error(ctx.language(), held, text_target, code & PLACES != 0, result)
+    super::option_field_variant::conversion_error(ctx.language(), held, text_target, text_measured, result)
 }
 
 /// `v` into the slot `code`, the second argument of `Variant.Into#1`, names.
