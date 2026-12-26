@@ -257,10 +257,15 @@ pub(super) const REGISTRY: &[(&str, NativeFn)] = &[
             .into();
         Ok(Value::Option(0, members))
     }),
-    // 'NAV' on the probed sandbox tier, so System Application's IsOnPrem() is true there together with IsSaaS():
-    // corpus:"Probe Environment Contracts"/SystemFunctions_Answers, corpus:"Probe Environment Contracts"/EnvironmentInformation_Answers.
-    ("Session.ApplicationIdentifier#1", |_, _, _| {
-        Ok(Value::Text("NAV".into()))
+    // It belongs to the kind of server: 'FIN' on a sandbox tier, so System Application's IsOnPrem() is No there
+    // (corpus-pr2655:"PV Environment Testability"), 'NAV' with `--environment onprem`. A run compared with a
+    // measured server answers what that server answered (`Ctx::server_application_identifier`).
+    ("Session.ApplicationIdentifier#1", |c, _, _| {
+        let identifier = c.server_application_identifier().unwrap_or_else(|| {
+            crate::assumptions::assume(crate::assumptions::Assumption::ApplicationIdentifierSandboxFin);
+            "FIN".to_string()
+        });
+        Ok(Value::Text(identifier.into()))
     }),
     ("ProductName.Full#1", |_, _, _| {
         Ok(Value::Text("Dynamics 365 Business Central".into()))

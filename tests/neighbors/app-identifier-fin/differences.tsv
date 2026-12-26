@@ -1,0 +1,4 @@
+# key	entry
+NB AI Tests::ApplicationIdentifier	ASSUMED application-identifier-sandbox-fin (corpus PR 2655)
+NB AI Tests::IsOnPrem	ASSUMED application-identifier-sandbox-fin (corpus PR 2655)
+NB AI Tests::IdentifierTheInstallCodeStored	ASSUMED application-identifier-sandbox-fin (corpus PR 2655)

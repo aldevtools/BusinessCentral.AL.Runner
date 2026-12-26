@@ -133,6 +133,10 @@ fn run() -> Result<ExitCode, String> {
         al_test_cli::host::set_files_dir(dir.clone());
     }
     let root = args.root.clone().unwrap_or_else(|| PathBuf::from("."));
+    // A corpus run answers what the server that measured the pinned corpus answers (measured_server.rs).
+    if let Some(identifier) = al_test_cli::measured_server::identifier(&root)? {
+        al_test_cli::host::set_measured_application_identifier(identifier);
+    }
     if args.check_citations || args.rewrite_citations.is_some() {
         return citations(&root, args.rewrite_citations.as_deref());
     }

@@ -1252,10 +1252,10 @@ OTHER
                          build on it: SOAP with port 7047, OData, ODataV4 and Api with port 7048, Default
                          with dynamicsnav://. They need an http address; with https only Web, Current,
                          Background, Management and NAS answer, the other forms are refused.
-    --environment ENV    The server Environment Information describes: `saas` (default; the probed
-                         sandbox container: IsSaaS, IsSandbox and IsOnPrem all Yes, as there) or
-                         `onprem` (IsSaaS and IsSandbox No until a test library's
-                         SetTestability* calls change them; Microsoft's own test suites expect this,
+    --environment ENV    The server Environment Information describes: `saas` (default; a sandbox:
+                         IsSaaS and IsSandbox Yes, IsOnPrem No, ApplicationIdentifier 'FIN') or
+                         `onprem` (IsOnPrem Yes, ApplicationIdentifier 'NAV', IsSaaS and IsSandbox
+                         No until a test library's SetTestability* calls change them; Microsoft's own test suites expect this,
                          for example codeunit 134614). The on-prem values are an unprobed assumption
                          (docs/probes-needed.md). Business Central online is not measured.
     --companies NAMES    The companies of the database, comma separated, the session company first, or

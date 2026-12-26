@@ -1,0 +1,6 @@
+# What the server that the pinned corpus was measured on answers to `Session.ApplicationIdentifier()`.
+# One line: the corpus commit it was read for, then the answer. A corpus bump changes the commit here, so whoever
+# moves the pin states the value (al-test-cli tests `the_measured_identifier_belongs_to_the_corpus_pin`).
+# Only al-test-cli reads this file; al-runner answers 'FIN' on a sandbox. It goes away after the bump that pins
+# corpus PR 2655: https://github.com/aldevtools/BusinessCentral.AL.Runner/issues/12171
+600cb7324e0473968dfc2b2ebc419cfde9fd4bcf NAV

@@ -247,6 +247,11 @@ pub(super) fn baseline_key(
         None => key.text("target", "none"),
     };
     key.text("environment", crate::host::environment_text());
+    // The install code may store what Session.ApplicationIdentifier() answers.
+    key.text(
+        "measured_application_identifier",
+        crate::host::measured_application_identifier().unwrap_or(""),
+    );
     // The install code's writes inside a TryFunction follow the setting DisableWriteInsideTryFunctions (al-runner issue 7143).
     key.text(
         "write_in_try_allowed",
