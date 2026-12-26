@@ -2595,6 +2595,20 @@ impl Session {
                     st.unpinned_buffer = Some(crate::records::RUN_PAGE_LINK_VARIANT);
                     Value::Record(Rc::new(RefCell::new(st)))
                 }
+                // A Variant holding no text handed to a by-value Text or Code parameter raises TypeConversion
+                // (`conv::no_text`; corpus:"LT VarNum Text Param"/TextParam_ByValue_VariantNumbers,
+                // corpus:"LT VarNum Text Param"/CodeParam_ByValue_VariantNumbers, corpus:"LT Y31 Cv Variant"/Variant_To_Text `arg_byvalue`).
+                (a, false)
+                    if matches!(r.locals[i].ty, RtType::Text(_) | RtType::Code(_))
+                        && al_builtins::conv::no_text(&a) =>
+                {
+                    let code = matches!(r.locals[i].ty, RtType::Code(_));
+                    return Err(al_builtins::conv::argument_conversion_error(
+                        self.global_language(),
+                        &a,
+                        code,
+                    ));
+                }
                 (Value::Record(rc), false) => self.record_param_copy(&rc, &r.locals[i].ty, &by_value, i),
                 // A RecordRef handed by value to a RecordRef or Variant parameter, or bound to a `var` Variant parameter
                 // (`VariantRefs::param_value`).
@@ -2631,16 +2645,6 @@ impl Session {
                 // corpus:"LT VarNum Var Param"/VarTextParam_VariantArgument, `integer ok = Yes`, `variant after = filled`). Another
                 // number is not pinned and keeps the conversion.
                 (a @ Value::Integer(_), true) if matches!(r.locals[i].ty, RtType::Text(_)) => a,
-                // A Variant holding no text handed to a by-value Text or Code parameter raises TypeConversion
-                // (`conv::raises_into_text`; corpus:"LT VarNum Text Param"/TextParam_ByValue_VariantNumbers,
-                // corpus:"LT VarNum Text Param"/CodeParam_ByValue_VariantNumbers, corpus:"LT Y31 Cv Variant"/Variant_To_Text `arg_byvalue`).
-                (a, false)
-                    if matches!(r.locals[i].ty, RtType::Text(_) | RtType::Code(_))
-                        && al_builtins::conv::raises_into_text(&a) =>
-                {
-                    let code = matches!(r.locals[i].ty, RtType::Code(_));
-                    return Err(self.variant_to_text_error(&a, code));
-                }
                 // An event argument the platform leaves unknown (RequestPageXml of SubstituteReport for an Html SaveAs, reports.rs)
                 // is passed on by value as it is: a routine that never reads it runs, a read is refused where it happens.
                 (a @ Value::Unknown(_), false) => a,
@@ -2790,22 +2794,6 @@ impl Session {
         let value = self.returned_value(value, &frame.locals, object, r);
         frame.locals.truncate(r.params);
         Ok((value, frame.locals))
-    }
-
-    /// The TypeConversion a Variant holding `v`, which is no text, raises at a by-value Text or (`code`) Code parameter. The text
-    /// follows the session language (`conv::argument_conversion_text`); a language without a known text refuses.
-    fn variant_to_text_error(&self, v: &Value, code: bool) -> Signal {
-        let lang = self.global_language();
-        if matches!(v, Value::CaptionedOption(_)) {
-            return al_builtins::conv::option_field_variant::held_argument_error(lang, code);
-        }
-        match al_builtins::conv::argument_conversion_text(lang, v, code) {
-            Some(text) => crate::transactions::al_error_code(&text, "TypeConversion"),
-            None => Signal::unsupported(format!(
-                "the TypeConversion text of a Variant into {} in language {lang} (not pinned)",
-                if code { "NavCode" } else { "NavText" }
-            )),
-        }
     }
 
     /// The flag that stops this session's AL code (see `stop`). Setting it from another thread

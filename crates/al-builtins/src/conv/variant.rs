@@ -4,6 +4,7 @@
 //! (corpus:"LT FRTF WrongType", corpus:"LT CX Scalars").
 
 use super::Kind;
+use crate::assumptions::{Assumption, assume};
 use crate::describe::Describe;
 use crate::native::{Ctx, NativeFn, Signal};
 
@@ -67,7 +68,25 @@ pub const FROM_VARIABLE: i32 = 1 << 14;
 /// it; a Byte is its character.
 pub const INTO_FIELD: i32 = 1 << 15;
 
-const PLACES: i32 = FROM_VARIABLE | INTO_FIELD | BY_VALUE_ARGUMENT;
+/// Added where the corpus has no pin yet and the probe of assumption `variant-no-text-into-text` measured the source and the
+/// place: every content that is no text raises. A cell with a pin (a variable at `:=`, `exit` and a field, a by-value argument) leaves no
+/// mark.
+pub const MEASURED: i32 = 1 << 17;
+
+/// Added to `BY_VALUE_ARGUMENT`: the callee is a TryFunction.
+pub const TRY_CALL: i32 = 1 << 18;
+
+/// Added to [`MEASURED`]: the argument of `TextBuilder.Append`, where a number, a Boolean, a date and a time are pinned
+/// (corpus:"LT TBV Tests"/Variant_Dates, corpus:"LT TBV Tests"/Variant_Decimals, corpus:"LT TBV Tests"/Variant_OtherTypes,
+/// corpus:"LT NumTxt Format"/TextBuilderAppend_VariantNumber_Result) and leave no mark.
+pub const BUILDER_APPEND: i32 = 1 << 19;
+
+/// Added to [`MEASURED`]: the text argument of a builtin, where only a text is pinned; a Byte and an unassigned Variant mark the
+/// entry too.
+pub const BUILTIN_TEXT: i32 = 1 << 20;
+
+const PLACES: i32 =
+    FROM_VARIABLE | INTO_FIELD | BY_VALUE_ARGUMENT | MEASURED | TRY_CALL | BUILDER_APPEND | BUILTIN_TEXT;
 
 /// Whether a Variant holding `v` raises TypeConversion into a Text or Code: a number, an Option or Enum, a Boolean, a date, a
 /// time or a Duration, blank or not (the `CvVariant` cells of the matrix that are errors; corpus:"LT Y31 Cv Variant"/Variant_To_Text,
@@ -90,6 +109,14 @@ const RAISING: &[&str] = &[
     "duration",
 ];
 
+/// [`raises_into_text`], and the contents only the probe has: a TransactionType, a RecordId and a Record.
+pub fn no_text(v: &Value) -> bool {
+    raises_into_text(v)
+        || matches!(v, Value::Option(_, members) if crate::sysenum::is_transaction_type(members))
+        || v.is("recordid")
+        || v.is("record")
+}
+
 /// Whether these arguments of `Variant.Into#1` raise before the value is read ([`FROM_VARIABLE`]), so a number whose size is
 /// not known answers too.
 pub fn raises_unread(args: &[Value]) -> bool {
@@ -102,16 +129,17 @@ pub const BY_VALUE_ARGUMENT: i32 = 1 << 16;
 
 /// The text of the TypeConversion of a Variant into a Text (`code`: a Code) place in `language`; `None` where no case pins
 /// it. English, German and French of a by-value argument (corpus:"LT AZ Error Texts"/VariantToText_Language1031_IntDec,
-/// corpus:"LT AZ Error Texts"/VariantToText_Language1036_IntDec); Danish (corpus PR 2594,
-/// localization/app-xliff/TranslatedOptionSwitchDa.al, measured for a held Option field).
+/// corpus:"LT AZ Error Texts"/VariantToText_Language1036_IntDec); the other languages and places are assumption
+/// `variant-no-text-into-text`, Danish also corpus PR 2594 (a held Option field).
 pub(super) fn text_conversion_text(language: i32, code: bool) -> Option<String> {
     let nav = if code { "NavCode" } else { "NavText" };
     let source = "Microsoft.Dynamics.Nav.Runtime.NavIndirectValue";
     let target = format!("Microsoft.Dynamics.Nav.Runtime.{nav}");
     Some(match language {
-        1033 => format!("The expression {source} cannot be type-converted to a {target} value."),
-        1031 => format!("Der Ausdruck {source} kann nicht in einen {target}-Wert typkonvertiert werden."),
+        _ if is_english(language) => format!("The expression {source} cannot be type-converted to a {target} value."),
+        1031 | 2055 | 3079 => format!("Der Ausdruck {source} kann nicht in einen {target}-Wert typkonvertiert werden."),
         1036 => format!("L'expression {source} ne peut pas \u{ea}tre convertie vers une valeur de type {target}."),
+        1043 => format!("Typeconversie van de expressie {source} naar een {target}-waarde is niet mogelijk."),
         1030 => format!("Udtrykket {source} kan ikke typekonverteres til en {target}-v\u{e6}rdi."),
         _ => return None,
     })
@@ -122,16 +150,13 @@ pub(super) fn is_english(language: i32) -> bool {
     language & 0x3ff == 9
 }
 
-/// The text of the TypeConversion of a Variant holding `v` handed to a by-value Text or (`code`) Code parameter: the pinned
-/// languages (not Danish, known for a held Option field only). An Option and a Duration keep the English text in every English
-/// language, as the runner always gave it; `None` elsewhere.
-pub fn argument_conversion_text(language: i32, v: &Value, code: bool) -> Option<String> {
-    let english = is_english(language) && matches!(v, Value::Option(..) | Value::Duration(_));
-    match language {
-        1033 | 1031 | 1036 => text_conversion_text(language, code),
-        _ if english => text_conversion_text(1033, code),
-        _ => None,
+/// The TypeConversion of a Variant holding `v` that a by-value Text or (`code`) Code parameter raises. The texts in 1033, 1031 and
+/// 1036 are pinned for a content that is no held Option field; the others are `measured_text_error`'s.
+pub fn argument_conversion_error(language: i32, v: &Value, code: bool) -> Signal {
+    if matches!(language, 1031 | 1036) && raises_into_text(v) && !matches!(v, Value::CaptionedOption(_)) {
+        return super::option_field_variant::type_conversion(text_conversion_text(language, code));
     }
+    super::option_field_variant::measured_text_error(language, code)
 }
 
 /// The code of `Variant.Into#1` for a Variant used as an AL condition (`if V then`, `while`, `until`, `not V`).
@@ -149,17 +174,52 @@ fn into(ctx: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Result<Val
         _ => None,
     };
     if raises_unread(a) {
-        return Err(super::option_field_variant::text_conversion_error(
+        return Err(super::option_field_variant::measured_text_error(
             ctx.language(),
-            held,
             text_target == Some(true),
         ));
     }
-    let raised_by_callee = code & BY_VALUE_ARGUMENT != 0 && raises_into_text(&v);
+    // An Option, a Duration, a RecordId or a Record handed to a TryFunction, and the contents no case pins into a field.
+    let measured = code & MEASURED != 0;
+    if code & TRY_CALL != 0 && (v.is("option") || v.is("duration") || no_text(&v) && !raises_into_text(&v)) {
+        assume(Assumption::VariantNoTextIntoText);
+    }
+    if measured && code & INTO_FIELD != 0 && no_text(&v) {
+        assume(Assumption::VariantNoTextIntoText);
+        return Err(super::option_field_variant::measured_text_error(
+            ctx.language(),
+            text_target == Some(true),
+        ));
+    }
+    // What BC gives for a DateFormula (its text as `Format` shows it) and into a Code for an unassigned Variant.
+    if let (true, Value::DateFormula(f), 1033) = (measured, &v, ctx.language()) {
+        assume(Assumption::VariantNoTextIntoText);
+        return Ok(Value::Text(crate::datefns::formula_text(f).into()));
+    }
+    if code & BUILTIN_TEXT != 0 && matches!(v, Value::Null | Value::Byte(_)) {
+        assume(Assumption::VariantNoTextIntoText);
+    }
+    if measured && matches!(v, Value::Null) && text_target == Some(true) && code & INTO_FIELD == 0 {
+        assume(Assumption::VariantNoTextIntoText);
+        return Ok(v);
+    }
+    let raised_by_callee = code & BY_VALUE_ARGUMENT != 0 && no_text(&v);
     if raised_by_callee || (code & INTO_FIELD != 0 && !matches!(v, Value::Byte(_))) {
         return Ok(v);
     }
-    super::option_field_variant::conversion_error(ctx.language(), held, text_target, into_slot(v, code))
+    let raises = measured && no_text(&v);
+    let appended = code & BUILDER_APPEND != 0 && raises_into_text(&v) && !v.is("option") && !v.is("duration");
+    let result = into_slot(v, code);
+    if raises && (result.is_ok() || code & (FROM_VARIABLE | BY_VALUE_ARGUMENT) == 0) {
+        if !appended {
+            assume(Assumption::VariantNoTextIntoText);
+        }
+        return Err(super::option_field_variant::measured_text_error(
+            ctx.language(),
+            text_target == Some(true),
+        ));
+    }
+    super::option_field_variant::conversion_error(ctx.language(), held, text_target, code & PLACES != 0, result)
 }
 
 /// `v` into the slot `code`, the second argument of `Variant.Into#1`, names.

@@ -3,7 +3,7 @@
 //! Entry points: `routine`, `stmt`, `assign`, `place`.
 use super::*;
 use crate::workspace::Subscription;
-use al_builtins::conv::{AT_ASSIGNMENT, FROM_VARIABLE, INTO_FIELD};
+use al_builtins::conv::{AT_ASSIGNMENT, FROM_VARIABLE, INTO_FIELD, MEASURED};
 use al_syntax::ast::NodeText;
 
 /// Where the captions `Evaluate` into an Option field reads come from (`option_field_captions`).
@@ -1328,11 +1328,11 @@ impl Lowerer<'_> {
                         return self.convert_to(&decl, &Ty::Variant, v).map(|v| ir::Stmt::Exit(Some(v)));
                     }
                     let v = match (self.ret_decl.clone(), self.ty_ref(e)) {
-                        // Of a variable every content that is no text raises, as at `:=`; another source is not measured.
+                        // Every content that is no text raises, as at `:=`.
                         (Some(decl @ (Ty::Text(_) | Ty::Code(_))), Ty::Variant) if is_variable(&v) => {
-                            self.variant_into_text(&decl, v, FROM_VARIABLE)?
+                            self.variant_into_text(&decl, v, FROM_VARIABLE | MEASURED)?
                         }
-                        (Some(decl), Ty::Variant) => self.variant_into(&decl, v)?,
+                        (Some(decl), Ty::Variant) => self.variant_into_measured(&decl, v, 0)?,
                         _ => v,
                     };
                     // A one-character literal returned as a number is a Char, as in `:=` (`convert_to`; LT Y31 Cv Literals
@@ -1768,15 +1768,26 @@ impl Lowerer<'_> {
             && is_variable(&value)
         {
             if matches!(place, ir::Place::Field(..)) {
-                let value = self.variant_into_text(&target_ty, value, FROM_VARIABLE | INTO_FIELD)?;
+                let value = self.variant_into_text(&target_ty, value, FROM_VARIABLE | INTO_FIELD | MEASURED)?;
                 return Ok(ir::Stmt::Assign(place, value));
             }
             if is_variable_place(&place) {
-                let value = self.variant_into_text(&target_ty, value, FROM_VARIABLE | AT_ASSIGNMENT)?;
+                let value = self.variant_into_text(&target_ty, value, FROM_VARIABLE | AT_ASSIGNMENT | MEASURED)?;
                 let value = self.convert_assigned(&target_ty, &Ty::Variant, value)?;
                 return Ok(ir::Stmt::Assign(place, value));
             }
         }
+        // Another source or place: the same, as the probe of `variant-no-text-into-text` measured it.
+        let value = match self.ty_ref(&kids[1]) {
+            Ty::Variant
+                if matches!(op_kind, Some(SyntaxKind::Assign) | None)
+                    && matches!(target_ty, Ty::Text(_) | Ty::Code(_))
+                    && (is_variable_place(&place) || matches!(place, ir::Place::Index(..) | ir::Place::Field(..))) =>
+            {
+                self.variant_into_measured(&target_ty, value, AT_ASSIGNMENT)?
+            }
+            _ => value,
+        };
         // `B := A` of two interface variables raises when A holds no implementation (corpus:"LT OjT Interface Basics"/Uninitialized_AssignedFromUninitialized). A Variant into an Integer raises TypeConversion:Overflow for a BigInteger or Duration beyond its range
         // (corpus:"LT VaT Convert Errors"/BigIntegerVariant_To_Integer; corpus:"LT P85 Duration Convert"/Duration_Via_Variant).
         if matches!(op_kind, Some(SyntaxKind::Assign) | None) && !variant_into_text_field {

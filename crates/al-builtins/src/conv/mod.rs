@@ -20,8 +20,8 @@ pub(crate) use arith::datetime_fraction_error;
 pub use compare::compare_cell;
 pub use engine::{convert_cell, variant_convert, variant_error};
 pub use variant::{
-    AS_CONDITION, AT_ASSIGNMENT, BY_VALUE_ARGUMENT, FROM_VARIABLE, INTO_FIELD, REGISTRY, argument_conversion_text,
-    kind_code, raises_into_text, raises_unread, variant_into,
+    AS_CONDITION, AT_ASSIGNMENT, BUILDER_APPEND, BUILTIN_TEXT, BY_VALUE_ARGUMENT, FROM_VARIABLE, INTO_FIELD, MEASURED,
+    REGISTRY, TRY_CALL, argument_conversion_error, kind_code, no_text, raises_unread, variant_into,
 };
 pub use variant_records::record_slot_code;
 

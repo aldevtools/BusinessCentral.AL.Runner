@@ -6,6 +6,15 @@
 use crate::types::Ty;
 use al_builtins::conv::{Family, Kind, verdict};
 
+/// The builtins whose text argument the probe of assumption `variant-no-text-into-text` measured from a Variant variable.
+const TEXT_ARGUMENT: [&str; 5] = [
+    "TextBuilder.Append#1",
+    "Text.StrLen#1",
+    "Text.UpperCase#1",
+    "Text.CopyStr#1",
+    "Text.StrPos#1",
+];
+
 /// The kind of the matrix a type is, `None` for a type the matrix does not try.
 pub(super) fn kind(ty: &Ty) -> Option<Kind> {
     Some(match ty {
@@ -250,12 +259,67 @@ impl super::Lowerer<'_> {
         }
     }
 
+    /// `value`, of type Variant, on its way into `target` at a place the probe of assumption `variant-no-text-into-text`
+    /// measured: into a Text or Code every content that is no text raises, when the source is measured too (a variable, an array
+    /// element, a call, a conditional expression). Anything else goes the way of [`Self::variant_into`].
+    pub(super) fn variant_into_measured(&self, target: &Ty, value: al_ir::Expr, at: i32) -> super::L<al_ir::Expr> {
+        let source = matches!(
+            value,
+            al_ir::Expr::Load(_)
+                | al_ir::Expr::Call { .. }
+                | al_ir::Expr::InterfaceCall { .. }
+                | al_ir::Expr::Ternary(..)
+        );
+        if source && matches!(target, Ty::Text(_) | Ty::Code(_)) {
+            self.variant_into_text(target, value, al_builtins::conv::MEASURED | at)
+        } else if at == 0 {
+            self.variant_into(target, value)
+        } else {
+            Ok(value)
+        }
+    }
+
+    /// The slot of the Variant variable `a` as the first argument (`param` Text) of a builtin of [`TEXT_ARGUMENT`].
+    pub(super) fn text_argument_slot(&self, id: &str, param: &str, a: &al_syntax::SyntaxNode) -> Option<Ty> {
+        let variable = matches!(self.res(a), Some(super::Res::Local(_) | super::Res::Global(_)));
+        (param == "Text" && TEXT_ARGUMENT.contains(&id) && variable && matches!(self.ty_ref(a), Ty::Variant))
+            .then_some(Ty::Text(None))
+    }
+
+    /// The argument `a` of a List or Dictionary method (`id`) for a slot of the element, key or value type `slot`, or of a builtin
+    /// of [`TEXT_ARGUMENT`]. A Variant into a Text raises as at `:=` for the methods the probe of `variant-no-text-into-text` has;
+    /// others convert as before.
+    pub(super) fn slot_arg(&mut self, id: &str, slot: &Ty, a: &al_syntax::SyntaxNode) -> super::L<al_ir::Expr> {
+        let mut value = self.expr(a)?;
+        let measured = matches!(
+            id,
+            "List.Add#1"
+                | "List.Set#1"
+                | "List.Insert#1"
+                | "List.Contains#1"
+                | "List.IndexOf#1"
+                | "List.Remove#1"
+                | "Dictionary.Add#1"
+                | "Dictionary.Set#1"
+                | "Dictionary.ContainsKey#1"
+        ) || TEXT_ARGUMENT.contains(&id);
+        if measured && matches!(slot, Ty::Text(None)) && matches!(self.ty_ref(a), Ty::Variant) {
+            let at = match id {
+                "TextBuilder.Append#1" => al_builtins::conv::BUILTIN_TEXT | al_builtins::conv::BUILDER_APPEND,
+                _ if TEXT_ARGUMENT.contains(&id) => al_builtins::conv::BUILTIN_TEXT,
+                _ => 0,
+            };
+            value = self.variant_into_measured(slot, value, at)?;
+        }
+        Ok(al_ir::Expr::Convert(self.rt(slot)?, Box::new(value)))
+    }
+
     /// `value`, of type Variant, handed to the by-value Text or Code parameter `param` of `callee` (object, routine). It goes in
     /// as it is: the callee's binding converts it, and raises TypeConversion for every content that is no text
     /// (corpus:"LT VarNum Text Param"; the text follows the session language, corpus:"LT P147 Date To Text"). The cells the
-    /// matrix pins for a Variant apply first (`Variant.Into#1`: a Byte is its character). An event has no binding of its own, and
-    /// for a TryFunction callee (`try_call`) it is not pinned whether an Option or a Duration raises inside the try: both
-    /// convert at the call.
+    /// matrix pins for a Variant apply first (`Variant.Into#1`: a Byte is its character). An event has no binding of its own:
+    /// it raises at the call. That an Option, a Duration, a RecordId or a Record raises inside the try of a TryFunction callee
+    /// (`try_call`) is assumption `variant-no-text-into-text`.
     pub(super) fn variant_into_text_param(
         &self,
         param: &Ty,
@@ -263,10 +327,15 @@ impl super::Lowerer<'_> {
         callee: (usize, usize),
         try_call: bool,
     ) -> super::L<al_ir::Arg> {
-        let value = if try_call || self.is_event_publisher(callee.0, callee.1) {
-            self.variant_into(param, value)?
+        let value = if self.is_event_publisher(callee.0, callee.1) {
+            self.variant_into_measured(param, value, 0)?
         } else {
-            self.variant_into_text(param, value, al_builtins::conv::BY_VALUE_ARGUMENT)?
+            let try_flag = if try_call { al_builtins::conv::TRY_CALL } else { 0 };
+            self.variant_into_text(
+                param,
+                value,
+                al_builtins::conv::BY_VALUE_ARGUMENT | al_builtins::conv::MEASURED | try_flag,
+            )?
         };
         Ok(al_ir::Arg::Value(value))
     }

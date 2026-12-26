@@ -381,11 +381,11 @@ codeunit 50345 "VIT Tests"
         Same(Places.FieldRefBoolean('field text'), 'Yes');
     end;
 
-    // Unchanged and not pinned: a Boolean (a date or time too) converts, where a local Business Central raises.
+    // The other sources and places raise too (assumption variant-no-text-into-text).
     [Test]
     procedure ArrayElement_Boolean()
     begin
-        Gives('array element', true, 'Yes');
+        Raises('array element', true, 'NavText');
     end;
 
     [Test]
@@ -397,7 +397,7 @@ codeunit 50345 "VIT Tests"
     [Test]
     procedure FunctionResult_Boolean()
     begin
-        Gives('function result', true, 'Yes');
+        Raises('function result', true, 'NavText');
     end;
 
     [Test]
@@ -409,7 +409,7 @@ codeunit 50345 "VIT Tests"
     [Test]
     procedure IntoArrayElement_Boolean()
     begin
-        Gives('into array element', true, 'Yes');
+        Raises('into array element', true, 'NavText');
     end;
 
     [Test]
@@ -421,7 +421,7 @@ codeunit 50345 "VIT Tests"
     [Test]
     procedure InterfaceArgument_Boolean()
     begin
-        Gives('interface argument', true, 'Yes');
+        Raises('interface argument', true, 'NavText');
     end;
 
     [Test]
@@ -433,7 +433,7 @@ codeunit 50345 "VIT Tests"
     [Test]
     procedure EventArgument_Boolean()
     begin
-        Gives('event argument', true, 'Yes');
+        Raises('event argument', true, 'NavText');
     end;
 
     [Test]
@@ -460,9 +460,10 @@ codeunit 50345 "VIT Tests"
     var
         V: Variant;
     begin
-        // Not pinned: the error leaves the TryFunction as on main.
+        // The error is raised inside the TryFunction (assumption variant-no-text-into-text).
         V := ADuration();
-        asserterror if Places.TryTake(V) then;
+        if Places.TryTake(V) then
+            Error('no error');
         Same(GetLastErrorCode(), 'TypeConversion');
     end;
 
@@ -539,9 +540,9 @@ codeunit 50345 "VIT Tests"
     end;
 
     [Test]
-    procedure GermanVariable_TextIsNotPinned()
+    procedure GermanVariable_Text()
     begin
-        InLanguage(1031, 'variable text', 3, 'The expression Microsoft.Dynamics.Nav.Runtime.NavIndirectValue cannot be type-converted to a Microsoft.Dynamics.Nav.Runtime.NavText value.');
+        InLanguage(1031, 'variable text', 3, 'Der Ausdruck Microsoft.Dynamics.Nav.Runtime.NavIndirectValue kann nicht in einen Microsoft.Dynamics.Nav.Runtime.NavText-Wert typkonvertiert werden.');
     end;
 
     local procedure InLanguage(Language: Integer; Place: Text; V: Variant; Expected: Text)

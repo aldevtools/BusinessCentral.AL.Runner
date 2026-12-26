@@ -652,7 +652,7 @@ const CODED_USAGE: &[&str] = &[
     "field KindName in Kinds = expr begin exit(TempKind.\"Name\"); end {caption='Kind'; drilldown=true; \
         style=Unfavorable; styleexpr=Stale}",
     "  trigger ondrilldown: begin Stale := true; end",
-    "  trigger __sourceset: begin TempKind.\"Name\" := Into(NewValue, 49158); end",
+    "  trigger __sourceset: begin TempKind.\"Name\" := Into(NewValue, 180230); end",
     "trigger onaftergetcurrrecord: var Log: Codeunit \"«L»\"; Parameters: Dictionary of [Text, Text]; begin if Stale \
         then begin Log.Add((('W.AGCR(' + Rec.\"Name\") + '/s)')); end else begin Log.Add((('W.AGCR(' + Rec.\"Name\") \
         + ')')); end; if (((GroupCode = Rec.\"Group Code\") and (EntryNo = Rec.\"Entry No.\")) and (not Stale)) then \
@@ -722,7 +722,7 @@ const CODED_HOST: &[&str] = &[
     "  trigger onvalidate: begin SaveChangeAndCalculate(); end",
     "field Custom1 in Group = expr begin exit(CustomValue[1]); end {applicationarea=Basic, Suite; captionclass=expr \
         begin exit(CustomHeader[1]); end; editable=false; tooltip='Specifies the first custom value.'}",
-    "  trigger __sourceset: begin CustomValue[1] := Into(NewValue, 4102); end",
+    "  trigger __sourceset: begin CustomValue[1] := Into(NewValue, 135174); end",
     "field Show Blank in Group = Show Blank {applicationarea=Basic, Suite; visible=false; editable=true}",
     "  trigger onvalidate: begin SaveChangeAndCalculate(); end",
     "field Old Flag in Group = Old Flag {applicationarea=Basic, Suite; visible=false; editable=true; \
@@ -963,7 +963,7 @@ const REPRO_CODED_HOST: &[&str] = &[
     "field Sorting in Group = Sorting {applicationarea=Basic, Suite; caption='Sorting'}",
     "field Custom1 in Group = expr begin exit(CustomValue[1]); end {applicationarea=Basic, Suite; captionclass=expr \
         begin exit(CustomHeader[1]); end; editable=false; tooltip='Specifies the first custom value.'}",
-    "  trigger __sourceset: begin CustomValue[1] := Into(NewValue, 4102); end",
+    "  trigger __sourceset: begin CustomValue[1] := Into(NewValue, 135174); end",
     "field Show Blank in Group = Show Blank {applicationarea=Basic, Suite; visible=false; editable=true}",
     "  trigger onvalidate: begin SaveChangeAndCalculate(); end",
     "field Kind Type in Group = Kind Type {applicationarea=Basic, Suite; visible=expr begin exit((Rec.\"Kind Type\" \

@@ -161,15 +161,20 @@ pub fn into_field(ctx: &dyn Ctx, ty: &RtType, v: Value) -> Value {
 }
 
 /// `result`, the conversion of a Variant into a typed slot; `held`: the Variant held a captioned Option field,
-/// `text_target`: the slot is a Text (`Some(false)`) or a Code (`Some(true)`).
+/// `text_target`: the slot is a Text (`Some(false)`) or a Code (`Some(true)`); `measured`: a place of assumption
+/// `variant-no-text-into-text` ([`measured_text_error`]).
 pub(super) fn conversion_error(
     language: i32,
     held: bool,
     text_target: Option<bool>,
+    measured: bool,
     result: Result<Value, Signal>,
 ) -> Result<Value, Signal> {
     match result {
         Err(Signal::Error(e)) if e.code == "TypeConversion" && (held || text_target.is_some()) => {
+            if let (true, Some(code)) = (measured, text_target) {
+                return Err(measured_text_error(language, code));
+            }
             if source_text(language, held) {
                 return Err(Signal::Error(e));
             }
@@ -185,17 +190,15 @@ fn source_text(language: i32, held: bool) -> bool {
     language == 1033 || (!held && super::variant::is_english(language))
 }
 
-/// The TypeConversion of a Variant into a Text or Code (`code`) where `Variant.Into#1` raises it.
-pub(super) fn text_conversion_error(language: i32, held: bool, code: bool) -> Signal {
-    if source_text(language, held) {
-        return type_conversion(super::variant::text_conversion_text(1033, code));
+/// The TypeConversion of a Variant into a Text or Code (`code`) at a place the probe of assumption `variant-no-text-into-text`
+/// measured: the text follows the session language, for a held Option field as for any content. A language it does not have
+/// gives an error whose text cannot be read.
+pub fn measured_text_error(language: i32, code: bool) -> Signal {
+    let text = super::variant::text_conversion_text(language, code);
+    if text.is_some() && language != 1033 {
+        assume(Assumption::VariantNoTextIntoText);
     }
-    translated_conversion_error(language, held, Some(code))
-}
-
-/// The TypeConversion of a held Option field handed to a by-value Text or Code (`code`) parameter.
-pub fn held_argument_error(language: i32, code: bool) -> Signal {
-    text_conversion_error(language, true, code)
+    type_conversion(text)
 }
 
 /// The TypeConversion in a language other than the source's, whose text BC translates. For a held Option field it is raised
@@ -212,7 +215,7 @@ fn translated_conversion_error(language: i32, held: bool, text_target: Option<bo
     type_conversion(text)
 }
 
-fn type_conversion(text: Option<String>) -> Signal {
+pub(super) fn type_conversion(text: Option<String>) -> Signal {
     Signal::Error(Box::new(match text {
         Some(message) => AlError {
             message,
