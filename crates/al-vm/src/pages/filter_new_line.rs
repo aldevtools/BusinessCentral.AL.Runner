@@ -33,6 +33,7 @@ use al_builtins::filter::{FieldFilter, FilterExpr};
 use al_builtins::page_op::PageMethod;
 use al_builtins::value::{OwnRead, RecordState, RolledRead, VersionEntry};
 
+mod assigned;
 mod moves;
 
 type Key = Vec<Value>;
@@ -157,6 +158,8 @@ struct CallStart {
     fields: Vec<Value>,
     filters: Vec<FieldFilter>,
     saves: Vec<CurrPageSave>,
+    /// The row a save of an action stored from the line (`assigned.rs`).
+    stored: Option<Vec<Value>>,
 }
 
 /// Where an action on the line left the page (`Session::filter_line_after_action`).
@@ -181,6 +184,7 @@ impl CallStart {
             fields: r.fields.to_vec(),
             filters: r.filters.to_vec(),
             saves: Vec::new(),
+            stored: None,
         }
     }
 }
@@ -231,11 +235,16 @@ impl Session {
         if !st.borrow().open {
             st.borrow_mut().filter_line = None;
         }
-        let Some(call) = call else {
-            return Ok(());
-        };
         let Some(line) = st.borrow().filter_line.clone() else {
             return Ok(());
+        };
+        let call = match (call, control) {
+            (None, _) => return Ok(()),
+            // OK closes the page as `Close()` does (corpus pull request 2914, the `_OK` cells).
+            (Some(TestCall::Other(Invoke)), Some(ControlTarget::BuiltIn(name))) if name.eq_ignore_ascii_case("ok") => {
+                TestCall::Page(Close)
+            }
+            (Some(call), _) => call,
         };
         if line.running {
             return self.leave_filter_line(st);
@@ -256,7 +265,9 @@ impl Session {
         let change = matches!(call, TestCall::Write(_) | TestCall::Other(Invoke));
         let ruled = match call {
             TestCall::Page(Close) => true,
-            TestCall::Page(New) => on_line && matches!(line.stood, Stood::Row(_)),
+            TestCall::Page(New) if on_line => matches!(line.stood, Stood::Row(_)),
+            // On a row other pages start the new row from there without these rules.
+            TestCall::Page(New) => line.main_refuses,
             TestCall::Page(how) if how == Last || (how == Previous && on_line) => {
                 self.filter_line_move_rule(st, &line, how)?.is_some()
             }
@@ -558,6 +569,9 @@ impl Session {
             FilterExpr::Range(Some(a), Some(b)) => Self::same_values(std::slice::from_ref(a), std::slice::from_ref(b)),
             _ => false,
         };
+        // A filter the OnValidate left as it was may have any form (corpus pull request 2914, the VN, VB, ON and OB cells: a
+        // SourceTableView filter, and one of OnOpenPage next to it, change nothing).
+        let same_filter_before = |f: &FieldFilter| crate::records::has_filter(&start.filters, f);
         // The Clear cells of `list-header-filter-new-line`.
         let filled = st.borrow().filter_line.as_ref().is_some_and(|l| l.bookmark.is_some());
         let same_places = (!now.is_empty() || (again && filled))
@@ -570,7 +584,9 @@ impl Session {
             || !same_places
             || !only_logged
             || !Self::same_values(&start.fields, &rec.borrow().fields)
-            || !now.iter().all(|f| single(f) && !key.contains(&f.field))
+            || !now
+                .iter()
+                .all(|f| !key.contains(&f.field) && (single(f) || same_filter_before(f)))
             || (!again && crate::records::same_filters(&start.filters, &now))
         {
             return Ok(false);
@@ -624,7 +640,14 @@ impl Session {
             && !held;
         let pinned_view = {
             let r = rec.borrow();
-            r.key == 0 && r.ascending && r.field_descending == 0 && !exceeds_a_load(rows as usize)
+            // The rows of codeunit 78862's views; no page there has a SourceTableView, or marks.
+            r.key == 0
+                && r.ascending
+                && r.field_descending == 0
+                && matches!(rows, 1 | 2 | 4)
+                && !r.marked_only
+                && now.iter().all(single)
+                && !self.engine().object_facts[object].has_source_table_view
         };
         line.main_refuses |= rows > 0 && !(own[0] && own[1]);
         if !(unchanged || (rows > 0 && !again && pinned_set && pinned_view)) {
@@ -929,9 +952,14 @@ impl Session {
         self.current_record_trigger(st, before)
     }
 
-    /// The page shows its new-row line: OnNewRecord, then OnAfterGetCurrRecord for the blank Rec. The state is off the page
-    /// here, so `end_filter_line` does not see it.
+    /// The page shows its new-row line: OnNewRecord, whose xRec is the last row of the view (corpus pull request 2914, the
+    /// group e cells), then OnAfterGetCurrRecord for the blank Rec. The state is off the page here, so `end_filter_line`
+    /// does not see it.
     fn client_line(&mut self, st: &St, line: &mut FilterLine) -> Result<(), Signal> {
+        let last = st.borrow().window.last().map(|w| w.shown.clone());
+        if let Some(last) = last {
+            self.set_xrec_fields(st, last);
+        }
         self.land_on_new_line(st)?;
         (line.cursor, line.server) = (None, None);
         Ok(())
@@ -1085,6 +1113,21 @@ impl Session {
         self.row_key(&probe).map(Some)
     }
 
+    /// The page leaves the line for `row` and stays there: it reads the row once (`reread`), fills from it and makes it the
+    /// current one.
+    fn client_stays_on(&mut self, st: &St, line: &mut FilterLine, row: &Rec, reread: bool) -> Result<(), Signal> {
+        let mut view = self.client_view(row)?;
+        let at = view.at;
+        Self::off_the_line(st);
+        if reread {
+            self.client_stand(st, line, &mut view, at)?;
+        }
+        self.client_fill(st, line, &mut view, true)?;
+        self.client_current(st, line, &view.rows[at])?;
+        st.borrow_mut().refresh.cancel();
+        Ok(())
+    }
+
     /// After SaveRecord or `Update(true)` on the line: the page fills from the first row, without the read of the row the
     /// last fill began with, and stays on it (QV_Edit_G2_RecNew_Save_Four, _UpdateTrue_Four). `false`, before anything
     /// ran: no rule, which is a first row other than the one the last fill began with.
@@ -1100,11 +1143,7 @@ impl Session {
         let Some(first) = self.row_in_view(&rec, &key)? else {
             return Ok(false);
         };
-        let mut view = self.client_view(&first)?;
-        Self::off_the_line(st);
-        self.client_fill(st, line, &mut view, true)?;
-        self.client_current(st, line, &view.rows[0])?;
-        st.borrow_mut().refresh.cancel();
+        self.client_stays_on(st, line, &first, false)?;
         Ok(true)
     }
 
@@ -1130,13 +1169,7 @@ impl Session {
         let Some(row) = self.row_in_view(&rec, &key)? else {
             return Ok(false);
         };
-        let mut view = self.client_view(&row)?;
-        Self::off_the_line(st);
-        let at = view.at;
-        self.client_stand(st, line, &mut view, at)?;
-        self.client_fill(st, line, &mut view, true)?;
-        self.client_current(st, line, &view.rows[at])?;
-        st.borrow_mut().refresh.cancel();
+        self.client_stays_on(st, line, &row, true)?;
         Ok(true)
     }
 
@@ -1310,7 +1343,11 @@ impl Session {
             }
             [SaveRecord] if as_before && held => Ok(true),
             [SaveRecord, Update(false)] | [Update(true)] if as_before && held => self.client_after_save(st, &mut line),
-            [] | [Update(false)] if held => self.client_moved_row(st, &mut line, &start),
+            [] | [Update(false)] if held => match self.client_moved_row(st, &mut line, &start) {
+                Ok(false) => self.assigned_line_after_action(st, &mut line, &start),
+                moved => moved,
+            },
+            _ if held => self.assigned_line_after_action(st, &mut line, &start),
             _ => Ok(false),
         };
         if self.torn_down_on_error(st, served)? {

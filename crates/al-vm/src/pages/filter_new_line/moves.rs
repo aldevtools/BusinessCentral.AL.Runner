@@ -137,20 +137,33 @@ impl Session {
         Ok(view.rows.swap_remove(end))
     }
 
-    /// `New()`. From a line below rows the page starts its new row from the row it stood on before these rules, as it did
-    /// then, and the line stays the one of these rules (the `_New_First_Next`, `_New_Next` and `_New_Nothing` cells).
+    /// `New()`. From a line below rows the page starts its new row from the last row of the view, whose values are the xRec of
+    /// OnNewRecord, and the line stays the one of these rules (the `_New_First_Next`, `_New_Next` and `_New_Nothing` cells;
+    /// corpus pull request 2914, the group e cells). From a row, on a page of `FilterLine::main_refuses`, it starts it from
+    /// that row (the `_New` cells of groups b and c).
     pub(in crate::pages) fn filter_line_new(&mut self, st: &St) -> Result<Value, Signal> {
-        let line = st.borrow_mut().filter_line.take();
-        let Some((mut line, row)) = line.and_then(|l| match &l.stood {
-            Stood::Row(row) if l.cursor.is_none() => Some((l.clone(), row.clone())),
-            _ => None,
-        }) else {
+        let Some(mut line) = st.borrow_mut().filter_line.take() else {
             return self.new_action(st);
         };
-        if line.main_refuses {
+        let from = match &line.stood {
+            _ if line.cursor.is_some() => None,
+            Stood::Row(row) => Some(row.clone()),
+            _ => return self.new_action(st),
+        };
+        if line.cursor.is_some() && !line.main_refuses {
+            return self.new_action(st);
+        }
+        if !self.line_unseen(st, &line) {
             assume(Assumption::ListHeaderFilterNewLine);
         }
-        self.put_back(st, &row, None)?;
+        if let Some(row) = from {
+            let last = st.borrow().window.last().map(|w| w.key.clone());
+            let last = match last {
+                Some(key) => self.stand_on(st, &key, false)?,
+                None => None,
+            };
+            self.put_back(st, last.as_ref().unwrap_or(&row), None)?;
+        }
         let answer = self.new_action(st)?;
         let mut s = st.borrow_mut();
         if s.open && s.cursor == Cursor::NewLine {

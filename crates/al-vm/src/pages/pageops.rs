@@ -1427,6 +1427,9 @@ impl Session {
 
     /// CurrPage.SaveRecord / Update(true): write the page's row now.
     fn save_record_now(&mut self, st: &St, method: PageOp) -> Result<(), Signal> {
+        if self.filter_line_store(st)? {
+            return Ok(());
+        }
         self.filter_line_before_save(st)?;
         {
             // Page code changed Rec: SaveRecord writes it whether or not the client typed anything
