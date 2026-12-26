@@ -41,6 +41,28 @@ pub struct Dependencies {
     pub skipped: Vec<String>,
     /// The same skipped dependencies with their parts, for a machine-readable report (al-runner issue 7139).
     pub skipped_details: Vec<SkippedDependency>,
+    /// The objects of the packages without AL source (ADR-013); [`declare_unsourced`] gives them to a run's apps.
+    pub unsourced: std::sync::Arc<al_ir::UnsourcedObjects>,
+}
+
+/// Gives every app of a run the objects of its packages without AL source (`runtime::Manifest::unsourced`).
+pub fn declare_unsourced(
+    manifests: &mut [crate::runtime::Manifest],
+    unsourced: &std::sync::Arc<al_ir::UnsourcedObjects>,
+) {
+    for m in manifests {
+        m.unsourced = unsourced.clone();
+    }
+}
+
+/// The part of a cache key that the packages without AL source are: their lowering bakes the ids in. `None` when the
+/// run has none, so such a key stays as it was.
+pub fn unsourced_digest(unsourced: &al_ir::UnsourcedObjects) -> Option<String> {
+    use sha2::{Digest, Sha256};
+    (!unsourced.is_empty()).then(|| {
+        let digest = Sha256::digest(format!("{unsourced:?}"));
+        format!("unsourced {}", al_cache::digest::hex(&digest))
+    })
 }
 
 /// One dependency app that was not loaded. `reason` is the full message of the resolver.
@@ -637,6 +659,7 @@ fn read_dependencies(req: &Request<'_>, provision: Option<&Provision>) -> Result
             d.path.display()
         ));
         manifests.push(crate::runtime::Manifest {
+            unsourced: Default::default(),
             publisher: d.publisher.clone(),
             version: d.version.to_string(),
             resources: std::mem::take(&mut d.resources),
@@ -685,6 +708,7 @@ fn read_dependencies(req: &Request<'_>, provision: Option<&Provision>) -> Result
         paths,
         skipped,
         skipped_details,
+        unsourced: std::sync::Arc::new(loaded.unsourced),
     })
 }
 

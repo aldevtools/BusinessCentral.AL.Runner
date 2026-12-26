@@ -19,6 +19,7 @@ mod relation;
 pub mod report_layouts;
 pub mod sym;
 pub mod types;
+mod unsourced;
 pub mod walk;
 pub use body::{Body, BodyFixup};
 pub use facts::{FieldClass, FieldFacts, ObjectFacts, PageType, TableType};
@@ -28,6 +29,7 @@ pub use objects::{ObjectSource, Objects};
 pub use objkind::{ObjKind, UnknownKind};
 pub use positions::{PositionSource, Positions};
 pub use relation::{MetaRelationArm, RelationArm, RelationCond, RelationSetBy, RelationWhere};
+pub use unsourced::{UnsourcedObject, UnsourcedObjects, UnsourcedPackage};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct Program {

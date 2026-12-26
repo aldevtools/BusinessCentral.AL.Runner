@@ -380,6 +380,8 @@ pub struct Loaded {
     pub notes: Vec<String>,
     /// Dependencies no package satisfied.
     pub skipped: Vec<SelectError>,
+    /// What the packages without AL source of the dependencies list (`unsourced_objects`).
+    pub unsourced: al_ir::UnsourcedObjects,
     /// The ids the chosen `Application` aggregate depends on (it is in `apps` with no files); empty
     /// when none was chosen.
     pub application_aggregate: Vec<String>,
@@ -857,6 +859,7 @@ pub fn read_planned(planned: Planned, req: &Request<'_>) -> Result<Loaded, Strin
         optional_missing: _,
         application_aggregate,
     } = planned;
+    let unsourced = unsourced_objects(&pool, &paths, &skipped, &order, req.source_build)?;
     // The chosen `Application` aggregate is a listed app with no files whatever its package holds: a compiled package
     // whose symbols list no object ([`crate::empty`]) or the feed's `Application.Source.zip` (an `app.json` and a logo,
     // no `.al` file, no `SymbolReference.json`). BC publishes it as any other app: Published Application has its row
@@ -959,7 +962,58 @@ pub fn read_planned(planned: Planned, req: &Request<'_>) -> Result<Loaded, Strin
     }
     loaded.notes = notes;
     loaded.skipped = skipped;
+    loaded.unsourced = unsourced;
     Ok(loaded)
+}
+
+/// The names and ids of the objects of every dependency that only packages without AL source satisfy (ADR-013,
+/// amendment 2026-12-26). One package per app: the nearest place searched, then the highest version, as for a package
+/// with source.
+fn unsourced_objects(
+    pool: &[Candidate],
+    paths: &[Option<PathBuf>],
+    skipped: &[SelectError],
+    order: &[usize],
+    hint: Option<&str>,
+) -> Result<al_ir::UnsourcedObjects, String> {
+    let best = |id: &str, min: Version| {
+        (0..pool.len())
+            .filter(|&i| {
+                let c = &pool[i];
+                !c.has_source && c.id.eq_ignore_ascii_case(id) && c.version >= min
+            })
+            .min_by_key(|&i| (pool[i].tier, std::cmp::Reverse(pool[i].version), i))
+    };
+    let mut chosen: Vec<usize> = skipped
+        .iter()
+        .filter_map(|s| match s {
+            SelectError::Missing { dep, .. } => best(&dep.id, dep.min),
+            _ => None,
+        })
+        .chain(order.iter().copied().filter(|&i| !pool[i].has_source))
+        // The aggregate declares no objects and is loaded as an app of its own.
+        .filter(|&i| !pool[i].id.eq_ignore_ascii_case(APPLICATION_APP_ID))
+        .collect();
+    chosen.sort_unstable();
+    chosen.dedup();
+    let mut out = al_ir::UnsourcedObjects::default();
+    for i in chosen {
+        let Some(path) = paths[i].as_ref().filter(|p| p.is_file()) else {
+            continue;
+        };
+        let bytes = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
+        let symbols = crate::package::read_symbol_file(&bytes, &vars_for(path, hint))
+            .map_err(|e| format!("{}: {e}", path.display()))?;
+        if let Some(objects) = symbols.and_then(|s| crate::symbols::listed_objects(&s)) {
+            out.packages.push(al_ir::UnsourcedPackage {
+                app_id: pool[i].id.clone(),
+                name: pool[i].name.clone(),
+                publisher: pool[i].publisher.clone(),
+                objects,
+            });
+        }
+    }
+    Ok(out)
 }
 
 #[cfg(test)]

@@ -314,6 +314,13 @@ fn with_archive<T>(
     f(&zip, manifest, true)
 }
 
+/// The bytes of the package's `SymbolReference.json`; `None` when it has none.
+pub fn read_symbol_file(app: &[u8], vars: &Vars) -> Result<Option<Vec<u8>>, PackageError> {
+    with_archive(app, 0, vars, &mut |zip, _, _| {
+        Ok(zip.find("SymbolReference.json").map(|e| zip.read(e)).transpose()?)
+    })
+}
+
 /// Reads only the manifest and whether the package has AL source: `.al` files, or no objects at all
 /// ([`crate::empty`]), whose source is complete without a file.
 pub fn read_info(app: &[u8]) -> Result<(Manifest, bool), PackageError> {

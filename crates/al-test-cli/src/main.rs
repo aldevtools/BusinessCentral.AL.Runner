@@ -1733,6 +1733,7 @@ fn run_version_inner(
     kinds.extend(deps.apps.iter().map(|_| al_sema::AppKind::Dependency));
     let layout_sources = deps.layout_sources();
     manifests.extend(deps.manifests);
+    al_testrun::deps::declare_unsourced(&mut manifests, &deps.unsourced);
     let dependency_summary = deps.summary;
     let skipped_dependencies = deps.skipped;
     apps.extend(deps.apps);

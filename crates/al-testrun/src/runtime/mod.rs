@@ -51,6 +51,9 @@ pub fn load_app(dir: &std::path::Path) -> Result<al_sema::workspace::AppSource, 
 /// What only an app's manifest says that `ModuleInfo` reports (publisher and version).
 #[derive(Debug, Clone, Default)]
 pub struct Manifest {
+    /// What the run's packages without AL source list (`deps::declare_unsourced`): the same on every app of the
+    /// run, so that a run with no dependency app has it too.
+    pub unsourced: std::sync::Arc<al_ir::UnsourcedObjects>,
     pub publisher: String,
     pub version: String,
     /// The files under the manifest's `resourceFolders`, named relative to their folder.
@@ -235,6 +238,7 @@ pub fn load_manifest_reading(dir: &std::path::Path) -> Result<(Manifest, Vec<std
         outside.push(logo);
     }
     let manifest = Manifest {
+        unsourced: Default::default(),
         publisher: s("publisher"),
         version: s("version"),
         resources,

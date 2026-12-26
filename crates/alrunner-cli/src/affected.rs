@@ -137,6 +137,7 @@ fn environment(dependencies: &al_testrun::deps::Dependencies, bc_build: Option<&
             format!("{} {version} {content}", app.id.to_lowercase())
         })
         .collect();
+    out.extend(al_testrun::deps::unsourced_digest(&dependencies.unsourced));
     if let Some(b) = bc_build {
         out.push(format!("bc {b}"));
     }

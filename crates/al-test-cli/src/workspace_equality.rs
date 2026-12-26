@@ -93,6 +93,7 @@ pub fn prepare(root: &Path, major: u16, app: Option<&Path>) -> Result<Prepared, 
     deps.add_implied_to_folders(&mut apps, &dirs)?;
     kinds.extend(deps.apps.iter().map(|_| al_sema::AppKind::Dependency));
     manifests.extend(deps.manifests);
+    al_testrun::deps::declare_unsourced(&mut manifests, &deps.unsourced);
     lazy.extend(deps.lazy);
     apps.extend(deps.apps);
     Ok(Prepared {

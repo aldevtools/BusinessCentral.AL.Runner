@@ -421,3 +421,77 @@ fn the_emit_version_is_read_from_the_bc_version_build_when_every_dependency_is_o
     assert!(!t.contains("the run has no BC build to read it from"), "{t}");
     assert!(t.contains(&format!("{build}/platform/ServiceTier")), "{t}");
 }
+
+/// A package with no AL source: its manifest and a symbol file listing `symbols`.
+fn symbols_only(dir: &Path, file: &str, id: &str, name: &str, symbols: &str) {
+    let manifest = format!(
+        r#"<Package><App Id="{id}" Name="{name}" Publisher="Test" Version="1.0.0.0" /><Dependencies/></Package>"#
+    );
+    let symbols = format!("\u{feff}{symbols}");
+    std::fs::write(
+        dir.join(file),
+        zip(&[("NavxManifest.xml", &manifest), ("SymbolReference.json", &symbols)]),
+    )
+    .unwrap();
+}
+
+/// Al-runner issue 8099 (ADR-013, amendment 2026-12-26): a package without source gives the names and ids of its
+/// objects and nothing else. The dependency stays missing: what needs one of the objects is not run.
+#[test]
+fn an_object_literal_of_a_symbols_only_dependency_has_the_id_from_its_symbols() {
+    let d = tempfile::tempdir().unwrap();
+    let pkgs = d.path().join("pkgs");
+    std::fs::create_dir(&pkgs).unwrap();
+    let lib_id = "22222222-0000-0000-0000-000000000031";
+    symbols_only(
+        &pkgs,
+        "sym.app",
+        lib_id,
+        "Sym Lib",
+        r#"{"Codeunits":[{"Id":50330,"Name":"Sym Cu"}],"Pages":[{"Id":50331,"Name":"Sym Page"}],
+            "Reports":[{"Id":50332,"Name":"Sym Report"}],"Tables":[{"Id":50333,"Name":"Sym Table"}],
+            "XmlPorts":[{"Id":50334,"Name":"Sym Port"}],"Queries":[{"Id":50335,"Name":"Sym Query"}],
+            "Namespaces":[{"Name":"Acme","Namespaces":[{"Name":"Sym","Codeunits":[{"Id":50336,"Name":"Deep Cu"}]}]}]}"#,
+    );
+    let app = d.path().join("Tests-Sym.Source.zip");
+    std::fs::write(
+        &app,
+        zip(&[
+            (
+                "app.json",
+                &app_json(
+                    "22222222-0000-0000-0000-000000000032",
+                    "Tests-Sym",
+                    &[(lib_id, "Sym Lib")],
+                ),
+            ),
+            (
+                "T.Codeunit.al",
+                r#"codeunit 50337 "Sym Tests" { Subtype = Test;
+                    [Test] procedure Literals() begin
+                        Check(Codeunit::"Sym Cu", 50330); Check(Page::"Sym Page", 50331);
+                        Check(Report::"Sym Report", 50332); Check(Database::"Sym Table", 50333);
+                        Check(XmlPort::"Sym Port", 50334); Check(Query::"Sym Query", 50335);
+                        Check(Codeunit::Acme.Sym."Deep Cu", 50336);
+                    end;
+                    [Test] procedure Runs() begin Codeunit.Run(Codeunit::"Sym Cu"); end;
+                    local procedure Check(Got: Integer; Want: Integer) begin if Got <> Want then Error('got %1 want %2', Got, Want); end; }"#,
+            ),
+        ]),
+    )
+    .unwrap();
+    let o = alrunner(&[
+        "test",
+        app.to_str().unwrap(),
+        "--package-cache",
+        pkgs.to_str().unwrap(),
+        "--no-download",
+        "--allow-missing-dependencies",
+        "--output-json",
+    ]);
+    let v = json_of(&o);
+    assert_eq!(row(&v, "Codeunit50337.Literals")["status"], "pass", "{}", text(&o));
+    let r = row(&v, "Codeunit50337.Runs");
+    assert_eq!(r["notRun"], true, "{r}");
+    assert!(r["message"].as_str().unwrap().contains("`Sym Lib`"), "{r}");
+}

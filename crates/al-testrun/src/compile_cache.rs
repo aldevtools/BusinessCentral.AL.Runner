@@ -413,7 +413,11 @@ pub fn key_layer(
             std::env::var("AL_UNPINNED_BASE_ACCESS").map_or(String::new(), |v| format!(" base-access {v}")),
         )
         // Positions in the dependency IR change what the entry holds (ADR-041).
-        + if al_sema::lower::dependency_positions() { "" } else { " no-dep-positions" },
+        + if al_sema::lower::dependency_positions() { "" } else { " no-dep-positions" }
+        + &manifests
+            .first()
+            .and_then(|m| crate::deps::unsourced_digest(&m.unsourced))
+            .unwrap_or_default(),
         apps,
         below,
     )

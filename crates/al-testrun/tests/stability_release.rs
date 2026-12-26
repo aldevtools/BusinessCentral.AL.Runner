@@ -75,6 +75,7 @@ codeunit {id} "Release Tests {i}"
 
 fn manifest() -> Manifest {
     Manifest {
+        unsourced: Default::default(),
         implied_dependencies: Vec::new(),
         propagate_dependencies: None,
         listed_dependencies: None,

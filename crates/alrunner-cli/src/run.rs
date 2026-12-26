@@ -1610,6 +1610,7 @@ fn test_inner(
         let mut manifests: Vec<al_testrun::runtime::Manifest> = inputs.iter().map(|i| i.manifest.clone()).collect();
         kinds.extend(dependencies.apps.iter().map(|_| al_sema::AppKind::Dependency));
         manifests.extend(dependencies.manifests.iter().cloned());
+        al_testrun::deps::declare_unsourced(&mut manifests, &dependencies.unsourced);
         all_apps.extend(dependencies.apps.iter().cloned());
         (all_apps, kinds, manifests)
     };
