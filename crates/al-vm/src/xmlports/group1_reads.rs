@@ -4,13 +4,14 @@
 //! unbounded, belong to corpus PR 2583). The rule for the record itself is `Session::group1_view_now`.
 
 use super::*;
-use crate::group1_sessions::{RowReader, group1_signature};
+use crate::group1_sessions::{RowReader, group1_signature, signature_of};
 use al_builtins::assumptions::{Assumption, assume};
+use std::collections::BTreeMap;
 
 /// What the rows of a text export's table element were read with, to tell a step in another set of group 1 from one after a
 /// trigger that changed the record or the table.
 pub(super) struct ReadWith {
-    view: String,
+    view: View,
     stamp: Option<u64>,
 }
 
@@ -21,10 +22,14 @@ pub(super) struct Left {
     untouched: bool,
 }
 
-/// The view of `r` apart from filter group 1, as text to compare.
-fn view_without_group1(r: &al_builtins::value::RecordState) -> String {
-    let filters: Vec<_> = r.filters.iter().filter(|f| f.group != 1).collect();
-    format!("{:?}", (r.key, r.ascending, r.field_descending, filters))
+/// The key, the order and the filters of each group.
+type View = (usize, bool, u32, BTreeMap<i32, String>);
+
+/// The view of `r` apart from filter group 1, to compare.
+fn view_without_group1(r: &al_builtins::value::RecordState) -> View {
+    let groups = r.filters.iter().map(|f| f.group).filter(|&g| g != 1);
+    let filters = groups.map(|g| (g, signature_of(&r.filters, g))).collect();
+    (r.key, r.ascending, r.field_descending, filters)
 }
 
 /// Whether table element `node` has `MaxOccurs = Once` and stands below a text element: the shape of the read-ahead cells.

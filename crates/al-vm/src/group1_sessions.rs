@@ -401,7 +401,7 @@ impl Session {
             } else {
                 self.worker_reads(rec, &filters, setter)
             },
-            signature: signature_of(&filters),
+            signature: signature_of(&filters, 1),
             filters,
             setter,
             find_set_readers: Vec::new(),
@@ -494,13 +494,13 @@ pub(crate) enum RowReader {
 
 /// The filters of a record in filter group 1, as text to compare.
 pub(crate) fn group1_signature(r: &RecordState) -> String {
-    signature_of(&r.filters)
+    signature_of(&r.filters, 1)
 }
 
-/// The filters of group 1 in `filters`, as text to compare.
-fn signature_of(filters: &[FieldFilter]) -> String {
+/// The filters of `group` in `filters`, as text to compare.
+pub(crate) fn signature_of(filters: &[FieldFilter], group: i32) -> String {
     let mut v: Vec<String> = (filters.iter())
-        .filter(|f| f.group == 1)
+        .filter(|f| f.group == group)
         .map(|f| format!("{}={:?}", f.field, f.expr))
         .collect();
     v.sort();
