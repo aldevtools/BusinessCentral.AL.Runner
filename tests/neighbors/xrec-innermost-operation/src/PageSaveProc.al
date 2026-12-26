@@ -50,7 +50,7 @@ codeunit 50169 "XPS Tests"
     [Test] procedure CardTriggerAlone() begin Save('card', '', 'BM 5 -;OM 5 -;AM 5 -;'); end;
     [Test] procedure ListTriggerAlone() begin Save('list', '', 'BM 5 -;OM 5 -;AM 5 -;'); end;
     [Test] procedure PartTriggerAlone() begin Save('part', '', 'BM 5 -;OM 5 -;AM 5 -;'); end;
+    [Test] procedure CardRewrite() begin Save('card', 'rewrite', 'BM 5 5;OM 5 5;AM 5 5;'); end;
     [Test] procedure CardCodeunit() begin Save('card', 'codeunit', 'BM 5 5;OM 5 5;AM 5 5;'); end;
     [Test] procedure PartCodeunit() begin Save('part', 'codeunit', 'BM 5 5;OM 5 5;AM 5 5;'); end;
-    [Test] procedure CardRewrite() begin Save('card', 'rewrite', 'BM 5 9;OM 9 9;AM 9 9;'); end;
 }
