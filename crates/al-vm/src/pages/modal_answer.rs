@@ -345,6 +345,11 @@ impl Session {
         Ok(())
     }
 
+    /// Whether the page stands on a row, and whether on the line its own `New()` call started.
+    fn on_row_or_new_line(s: &PageState) -> (bool, bool) {
+        (s.cursor == Cursor::Row && !s.draft, s.draft && s.new_by_call)
+    }
+
     /// The record the rule before the assumption leaves when page `st`, on `before` or on the row its Rec holds, closes: that row
     /// after a LookupOK and after a Cancel of a lookup, else `Rec` as it was handed. `GetRecord` of a Page variable reads the row
     /// after every close. LookupOK of a page without a row was refused (`hand_back_selection`).
@@ -354,10 +359,10 @@ impl Session {
         if !variable && action != "LookupOK" && !(action == "LookupCancel" && (via_action || s.field_run)) {
             return EarlierRecord::Callers;
         }
-        let shows = (s.cursor == Cursor::Row && !s.draft) || (s.draft && s.new_by_call);
+        let (on_row, on_new) = Self::on_row_or_new_line(&s);
         match before {
             Some(before) => before,
-            None if shows => EarlierRecord::Row(self.page_rec(st).borrow().fields.to_vec()),
+            None if on_row || on_new => EarlierRecord::Row(self.page_rec(st).borrow().fields.to_vec()),
             None if variable || action == "LookupOK" => EarlierRecord::Unknown,
             None => EarlierRecord::Callers,
         }
@@ -388,9 +393,10 @@ impl Session {
         let page_type = engine.object_facts[st.borrow().object as usize].page_type_lower();
         let (on_row, on_new, on_line, field_run, used, of_id) = {
             let s = st.borrow();
+            let (on_row, on_new) = Self::on_row_or_new_line(&s);
             (
-                s.cursor == Cursor::Row && !s.draft,
-                s.draft && s.new_by_call,
+                on_row,
+                on_new,
                 s.cursor == Cursor::NewLine,
                 s.field_run,
                 Self::static_run_modal(&s),
@@ -406,7 +412,10 @@ impl Session {
         }
         let pinned = action == "LookupOK" || lookup_cancel;
         let nothing_shown = !on_row && !on_new;
-        if !measured || st.borrow().lookup_kind == LookupKind::Relation || (nothing_shown && self.unmeasured_set_record(st)) {
+        if !measured
+            || st.borrow().lookup_kind == LookupKind::Relation
+            || (nothing_shown && self.unmeasured_set_record(st))
+        {
             return Ok((pinned && (on_row || on_new)).then_some((row, false)));
         }
         if nothing_shown && st.borrow().empty_after_action && !self.runs_record_triggers(st) {
