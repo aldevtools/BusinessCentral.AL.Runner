@@ -1,0 +1,17 @@
+# key	entry
+Nb AmPm Tests::CodeunitRun_ToString	PINNED corpus:"LT DotNet DtAmPmSpace"/AmPm_GlobalLanguage#'default' the same code in Codeunit.Run
+Nb AmPm Tests::CurrentCultureClone_ToString	PINNED corpus:"LT DotNet DtAmPmSpace"/AmPm_ObjectNowAndCulture#'current_longtimepattern' a copy of the current culture
+Nb AmPm Tests::CurrentCulture_Patterns	PINNED corpus:"LT DotNet DtAmPmSpace"/AmPm_ObjectNowAndCulture#'current_longtimepattern'
+Nb AmPm Tests::CurrentInfo_Pattern	PINNED corpus:"LT DotNet DtAmPmSpace"/AmPm_ObjectNowAndCulture#'current_longtimepattern' the formats of the current culture
+Nb AmPm Tests::DefaultThreadCurrentCulture_ToString	PINNED corpus:"LT DotNet DtAmPmSpace"/AmPm_ObjectNowAndCulture#'current_longtimepattern' the same culture object
+Nb AmPm Tests::Language1031_ToString	PINNED corpus:"LT DotNet DtAmPmSpace"/AmPm_GlobalLanguage#'globallanguage_1031'
+Nb AmPm Tests::Offset_ToString	PINNED corpus:"LT DotNet DtAmPmSpace"/AmPm_OneDigitAmHour_EveryForm#'datetimeoffset-tostring'
+Nb AmPm Tests::Page_ToString	PINNED corpus:"LT DotNet DtAmPmSpace"/AmPm_GlobalLanguage#'default' the culture of the session, read in a page trigger
+Nb AmPm Tests Refused::ParseExact_CurrentCulture_Plain	PINNED corpus:"LT DotNet DtAmPmSpace"/AmPm_ObjectNowAndCulture#'current_shorttimepattern' .NET parses with the pinned pattern
+Nb AmPm Tests::Report_NoRegion_ToString	PINNED corpus:"LT DotNet DtAmPmSpace"/AmPm_ReportFormatRegion#'report_no_formatregion'
+Nb AmPm Tests::Session_ToString	PINNED corpus:"LT DotNet DtAmPmSpace"/AmPm_GlobalLanguage#'default'
+Nb AmPm Tests::SetCulture_AndBack	PINNED corpus:"LT DotNet DtAmPmSpace"/AmPm_GlobalLanguage#'default' the start object set back
+Nb AmPm Tests::ThreadCurrentCulture_ToString	PINNED corpus:"LT DotNet DtAmPmSpace"/AmPm_ObjectNowAndCulture#'current_longtimepattern' the same culture object
+Nb AmPm Tests::ReportVariable_Procedure_ToString	PINNED corpus:"LT DotNet DtAmPmSpace"/AmPm_GlobalLanguage#'default' the culture of the session
+Nb AmPm Tests::AfterReportWithRegion_ToString	PINNED corpus:"LT DotNet DtAmPmSpace"/AmPm_ReportFormatRegion#'after_reports' the culture of the session is back
+Nb AmPm Tests::Report_NoRegion_OtherTriggers	PINNED corpus:"LT DotNet DtAmPmSpace"/AmPm_ReportFormatRegion#'report_no_formatregion' the other triggers of the same run

@@ -1,0 +1,9 @@
+# key	entry
+Nb Rc Tests::NoProperty_SetterDeDe	PINNED corpus:"LT DotNet DtAmPmSpace"/AmPm_ReportFormatRegion#'report_no_formatregion'
+Nb Rc Tests::Property_ChangedDatePattern	PINNED corpus:"LT DotNet DtAmPmSpace"/AmPm_ReportFormatRegion#'report_formatregion_de-DE' AL code changes the culture object of the region
+Nb Rc Tests::Property_CodeunitRun	PINNED corpus:"LT DotNet DtAmPmSpace"/AmPm_ReportFormatRegion#'report_formatregion_de-DE' the same code in Codeunit.Run
+Nb Rc Tests::Property_Error	PINNED corpus:"LT DotNet DtAmPmSpace"/AmPm_ReportFormatRegion#'report_formatregion_de-DE' the trigger ends with an error
+Nb Rc Tests::Property_NestedReport	PINNED corpus:"LT DotNet DtAmPmSpace"/AmPm_ReportFormatRegion#'report_formatregion_de-DE' the outer report keeps its region while its code starts another report
+Nb Rc Tests::Property_Row	PINNED corpus:"LT DotNet DtAmPmSpace"/AmPm_ReportFormatRegion#'report_formatregion_de-DE'
+Nb Rc Tests::Property_SetterEnGb	PINNED corpus:"LT DotNet DtAmPmSpace"/AmPm_ReportFormatRegion#'report_formatregion_de-DE'
+Nb Rc Tests::Property_StringFormat	PINNED corpus:"LT DotNet DtAmPmSpace"/AmPm_ReportFormatRegion#'report_formatregion_de-DE' String.Format and a long date

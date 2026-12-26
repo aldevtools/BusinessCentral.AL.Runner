@@ -427,7 +427,7 @@ impl Session {
             }
             // Reading it in a report with the property is pinned: empty in OnInitReport, the property's region in OnPreReport and
             // OnAfterGetRecord (corpus:"BD Region Tests"/BdProperty_De_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_Gb_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_Fr_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_Jp_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_Zz_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_Dk_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_Us_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_Nl_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_Ch_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_It_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_Es_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_Se_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_No_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_NotSet_DatasetAndFormat `init=... region=[];pre=... region=[de-DE]`).
-            ids::REPORT_FORMATREGION_1 => self.report_format_region(args),
+            ids::REPORT_FORMATREGION_1 => self.report_format_region(args, &running),
             // `ObjectId(UseNames)`: `Report 69730`, or with names (the default) `Report <Caption>`, the object name
             // when the report has no Caption (corpus:"PW Refused Builtins Probe"/ReportObjectId_CurrReportInCaptionedReport, corpus:"PW Refused Builtins Probe"/ReportObjectId_CurrReportInReportWithoutCaption, corpus:"PW Refused Builtins Probe"/ReportObjectId_ReportVariable, BC 27.5; also through a Report
             // variable).
@@ -964,7 +964,7 @@ impl Session {
         let region = o.report.as_ref().and_then(|r| r.format_region.clone());
         let outer_region = std::mem::replace(&mut self.report.region_in_init, region);
         self.report.report_preview_pinned.push(start);
-        let r = self.call(object, on_init, inst.clone(), Vec::new());
+        let r = self.in_unmeasured_culture(false, |s| s.call(object, on_init, inst.clone(), Vec::new()));
         self.report.report_preview_pinned.pop();
         self.report.region_in_init = outer_region;
         self.report.report_init_depth = saved;
@@ -3627,6 +3627,7 @@ pub(crate) use column_source_error::format_evaluations;
 mod dataset_header;
 pub(crate) mod dependency_items;
 use dependency_items::{Start, item_anchor};
+pub(crate) mod dotnet_culture;
 mod execute_args;
 use execute_args::RefCall;
 pub(crate) use execute_args::UnshownStart;
@@ -3654,6 +3655,5 @@ mod save_processing_only;
 mod save_trigger_error;
 pub(crate) mod transaction_world;
 use transaction_world::ReportCall;
-pub(crate) mod word_xml_part;
-
 mod explicit_parent_link;
+pub(crate) mod word_xml_part;

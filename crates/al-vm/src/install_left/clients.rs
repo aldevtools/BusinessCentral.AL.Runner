@@ -387,6 +387,9 @@ fn report_rest_as_new(r: &ReportState, weaks: Weaks) -> bool {
         rebind_after_run,
         curr_report_language,
         format_region,
+        dotnet_culture_unmeasured,
+        dotnet_region_run,
+        dotnet_culture_set_before_run,
         variable_culture,
         run_language,
         variable_region,
@@ -445,6 +448,9 @@ fn report_rest_as_new(r: &ReportState, weaks: Weaks) -> bool {
     !rebind_after_run
         && curr_report_language.is_none()
         && format_region.is_none()
+        && !dotnet_culture_unmeasured
+        && dotnet_region_run.is_none()
+        && weaks.none(dotnet_culture_set_before_run, reads::lives)
         && weaks.none(variable_culture, |c| reads::lives(&c.inst))
         && run_language.is_none()
         && !variable_region

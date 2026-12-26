@@ -10,6 +10,7 @@ public sealed class Server
 {
     readonly Resolver resolver = new();
     readonly Marshaller marshal;
+    readonly RegionCulture regionCulture = new();
     SessionGuard? guard;
 
     public Server()
@@ -51,11 +52,15 @@ public sealed class Server
                 // The end of a session (ADR-014 amendment 2026-11-02): drop what it made, report whether the process is
                 // still equal to a fresh one.
                 marshal.ReleaseAll();
+                regionCulture.Forget();
                 var used = resolver.TakeUsed();
                 if (guard == null)
                     return Ok(new JsonObject { ["reusable"] = false, ["dirty"] = new JsonArray("no baseline") });
                 return Ok(guard.Reset(used));
             }
+            case "culture":
+                regionCulture.Set(req["name"]?.GetValue<string>());
+                return Ok(null);
             case "formatting":
                 return Ok(guard?.FormattingAtStart() ?? false);
             case "release":

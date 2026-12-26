@@ -37,7 +37,7 @@ public sealed class SessionGuard
         uiCulture = CultureInfo.CurrentUICulture;
         defaultCulture = CultureInfo.DefaultThreadCurrentCulture;
         defaultUiCulture = CultureInfo.DefaultThreadCurrentUICulture;
-        formats = Formats(culture);
+        formats = StartFormats();
         cwd = Directory.GetCurrentDirectory();
         env = Env();
         timers = Timer.ActiveCount;
@@ -55,7 +55,7 @@ public sealed class SessionGuard
 
     /// Every public property of the date and time formats of `c`, as text (name=value): the patterns, names, designators
     /// and separators .NET formats a DateTime with, and the calendar.
-    static string[] Formats(CultureInfo c)
+    public static string[] Formats(CultureInfo c)
     {
         var f = c.DateTimeFormat;
         return typeof(DateTimeFormatInfo).GetProperties(BindingFlags.Public | BindingFlags.Instance)
@@ -71,10 +71,13 @@ public sealed class SessionGuard
     }
 
     /// The current culture is the object of a process that just answered `hello` and its date and time formats have their
-    /// values of then (the `formatting` request; al-vm `dotnet/datetime_text.rs` reads it).
+    /// values of then (the `formatting` request).
     public bool FormattingAtStart() => ReferenceEquals(CultureInfo.CurrentCulture, culture) && FormatsAtStart();
 
-    bool FormatsAtStart() => Formats(culture).SequenceEqual(formats);
+    bool FormatsAtStart() => StartFormats().SequenceEqual(formats);
+
+    /// The formats of both start cultures: they are two objects (Program.cs), and AL code can change either in place.
+    string[] StartFormats() => [.. Formats(culture), .. Formats(uiCulture)];
 
     static bool Framework(Assembly a) =>
         !a.IsDynamic && FrameworkDir.Length > 0 && a.Location.StartsWith(FrameworkDir, StringComparison.Ordinal);
