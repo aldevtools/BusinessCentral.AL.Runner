@@ -422,6 +422,15 @@ impl Session {
     /// app can declare (0, or the platform's range from 2 000 000 000).
     pub(crate) fn missing_may_be_skipped(&self, kind: &str, id: i64) -> Option<String> {
         let skipped = &self.engine.skipped_apps;
+        let declared = self
+            .engine
+            .unsourced_objects
+            .declarers(|o| o.kind.label().eq_ignore_ascii_case(kind) && i64::from(o.id) == id);
+        if let Some(by) = declared {
+            return Some(format!(
+                "{kind} object {id} is in no app that was loaded: the skipped dependency {by} declares it, and no package with its AL source was found"
+            ));
+        }
         ((1..2_000_000_000).contains(&id) && !skipped.is_empty()).then(|| {
             format!(
                 "{kind} object {id} is in no app that was loaded, and the run skipped the dependency {} (no package with its AL source was found): the object may be one of its own, which BC would find",

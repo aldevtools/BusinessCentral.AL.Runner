@@ -1736,6 +1736,7 @@ fn run_version_inner(
     al_testrun::deps::declare_unsourced(&mut manifests, &deps.unsourced);
     let dependency_summary = deps.summary;
     let skipped_dependencies = deps.skipped;
+    let unsourced_objects = deps.unsourced;
     apps.extend(deps.apps);
     println!("{}", license.line());
     if args.fetch_deps {
@@ -1872,6 +1873,7 @@ fn run_version_inner(
         run_only: None,
         entries: Vec::new(),
         skipped_dependencies,
+        unsourced_objects,
         layout_sources,
         process_ends_after,
         // The corpus checks permissions where it pins them: a test that lowers its own is never run without them.

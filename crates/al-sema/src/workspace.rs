@@ -1334,7 +1334,17 @@ impl Workspace {
     /// Why name `name` of `kind` does not resolve. `name` is as written in the source.
     pub fn outside_workspace(&self, kind: ObjKind, name: &str) -> String {
         let bare = name.trim().trim_matches('"');
-        format!("{} `{}` is outside the workspace", kind.label(), bare)
+        let mut why = format!("{} `{}` is outside the workspace", kind.label(), bare);
+        if let Some(by) = self.unsourced_declarers(kind, &crate::types::qualified_parts(name.trim())) {
+            why.push_str(&format!("; it is declared by {by}, without AL source"));
+        }
+        why
+    }
+
+    /// The packages without AL source that declare an object `parts` may mean.
+    pub fn unsourced_declarers(&self, kind: ObjKind, parts: &[String]) -> Option<String> {
+        let ids: Vec<i32> = self.unsourced.declaring(kind, parts).map(|(_, o)| o.id).collect();
+        self.unsourced.declarers(|o| o.kind == kind && ids.contains(&o.id))
     }
 
     /// Why object `i` is unusable, for messages.

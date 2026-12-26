@@ -27,6 +27,13 @@ pub struct UnsourcedObject {
     pub id: i32,
 }
 
+impl UnsourcedObject {
+    /// Whether this object is named `name` in `namespace`, both lower-cased; an empty namespace is any.
+    fn answers_to(&self, name: &str, namespace: &str) -> bool {
+        self.name.to_lowercase() == name && (namespace.is_empty() || self.namespace.to_lowercase() == namespace)
+    }
+}
+
 impl UnsourcedObjects {
     pub fn is_empty(&self) -> bool {
         self.packages.is_empty()
@@ -40,7 +47,18 @@ impl UnsourcedObjects {
         found.next().is_none().then_some(first)
     }
 
-    /// Every object of `kind` that `parts` may mean, for messages.
+    /// The packages that declare an object for which `wanted` holds, as `` `Name` by Publisher ``; `None` when none does.
+    pub fn declarers(&self, wanted: impl Fn(&UnsourcedObject) -> bool) -> Option<String> {
+        let names: Vec<String> = self
+            .packages
+            .iter()
+            .filter(|p| p.objects.iter().any(&wanted))
+            .map(|p| format!("`{}` by {}", p.name, p.publisher))
+            .collect();
+        (!names.is_empty()).then(|| names.join(" and "))
+    }
+
+    /// Every object of `kind` that `parts` may mean.
     pub fn declaring<'a>(
         &'a self,
         kind: ObjKind,
@@ -53,10 +71,6 @@ impl UnsourcedObjects {
         self.packages
             .iter()
             .flat_map(|p| p.objects.iter().map(move |o| (p, o)))
-            .filter(move |(_, o)| {
-                o.kind == kind
-                    && o.name.to_lowercase() == name
-                    && (namespace.is_empty() || o.namespace.to_lowercase() == namespace)
-            })
+            .filter(move |(_, o)| o.kind == kind && o.answers_to(&name, &namespace))
     }
 }

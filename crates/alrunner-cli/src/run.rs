@@ -1772,6 +1772,7 @@ fn test_inner(
         // Code the AL compiler rejects is not run (al-runner issue 5602): exit 3 with the errors.
         stop_on_compile_errors: true,
         skipped_dependencies: dependencies.skipped.clone(),
+        unsourced_objects: dependencies.unsourced.clone(),
         layout_sources: dependencies.layout_sources(),
         process_ends_after,
         // `--ignore-permission-mock` (issue 5996): a test that lowers its permissions runs, flagged.

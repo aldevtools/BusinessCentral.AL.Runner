@@ -299,6 +299,8 @@ pub struct Engine {
     /// (`` `Name` by Publisher ``). With one, a lookup by id of an object no loaded app declares may land in a skipped
     /// app, where BC finds it: it is refused instead of raising the missing-object error (al-runner issue 5749).
     pub skipped_apps: Vec<String>,
+    /// The objects of the dependency packages without AL source (ADR-013, amendment 2026-12-26).
+    pub unsourced_objects: std::sync::Arc<al_ir::UnsourcedObjects>,
     /// The resource files a run replaces in some apps (an entry of a `serve` request, issue 5635): program app index ->
     /// the replaced files only ([`ResourceOverrides`]). Set between the passes of a run, while no session runs.
     pub resource_overrides: std::sync::RwLock<ResourceOverrides>,
@@ -659,6 +661,7 @@ impl Engine {
             demo_tables: Default::default(),
             company_refusal: None,
             skipped_apps: Vec::new(),
+            unsourced_objects: Default::default(),
             resource_overrides: Default::default(),
             resources_read: Default::default(),
             dotnet_called: Default::default(),
@@ -713,6 +716,7 @@ impl Engine {
             demo_tables: Default::default(),
             company_refusal: None,
             skipped_apps: Vec::new(),
+            unsourced_objects: Default::default(),
             resource_overrides: Default::default(),
             resources_read: Default::default(),
             dotnet_called: Default::default(),
@@ -783,6 +787,7 @@ impl Engine {
             demo_tables,
             company_refusal,
             skipped_apps,
+            unsourced_objects,
             resource_overrides,
             resources_read,
             dotnet_called,
@@ -832,6 +837,7 @@ impl Engine {
         demo_tables.clear();
         *company_refusal = None;
         skipped_apps.clear();
+        *unsourced_objects = Default::default();
         match resource_overrides.get_mut() {
             Ok(o) => o.clear(),
             Err(e) => e.into_inner().clear(),
