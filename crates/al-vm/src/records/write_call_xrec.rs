@@ -975,7 +975,7 @@ impl WriteCall {
     /// Keeps the xRec `x` handed out in a row in [`Self::given`] while the call is in the cells. One with a Blob is not
     /// kept, as keeping it would share the Blob: the call leaves the cells.
     fn keep(&self, x: Rec) {
-        if !matches!(self.scope, CallScope::Row(_)) || self.beyond_cells.get() {
+        if !self.of_row() || self.beyond_cells.get() {
             return;
         }
         if x.borrow().fields.iter().any(|v| matches!(v, Value::Blob(..))) {
@@ -1099,10 +1099,15 @@ impl WriteCall {
         }
     }
 
+    /// Whether the call is a row of a `DeleteAll`.
+    pub(super) fn of_row(&self) -> bool {
+        matches!(self.scope, CallScope::Row(_))
+    }
+
     /// Whether code wrote Rec's view in this call, a row of a `DeleteAll`, or the row entered with filters other than the
     /// caller's ([`Session::row_view_served`]).
     fn row_view_written(&self) -> bool {
-        matches!(self.scope, CallScope::Row(_)) && self.row_view.get() != RowView::Unwritten
+        self.of_row() && self.row_view.get() != RowView::Unwritten
     }
 
     /// Fills the blank xRec `x` of a procedure called on `rec` from `place` with the copy of the call.
@@ -1134,7 +1139,7 @@ impl WriteCall {
         // Code wrote an xRec of the call (a field, or a `Get` of another row): BC has one xRec for the operation, and
         // no cell writes it.
         let written = |x: &Rec| x.try_borrow().is_ok_and(|x| !self.holds_call_fields(&x));
-        if matches!(self.scope, CallScope::Row(_))
+        if self.of_row()
             && !self.beyond_cells.get()
             && (!self.xrec_holds(&self.fields)
                 || (self.xrecs.borrow().iter()).any(|h| h.x.upgrade().is_some_and(|x| written(&x))))

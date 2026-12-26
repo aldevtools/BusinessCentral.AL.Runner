@@ -613,10 +613,11 @@ impl Session {
             return ProcXrec::PlainUnpinned(mark);
         }
         let pinned = self.pinned_step(rc, false);
-        // The copy of a running write call has the values of the rule plus the view of the call (`write_call_xrec.rs`), and
-        // it is the only answer in a row of a `DeleteAll`. After a write to xRec in a procedure it no longer holds them.
+        // The procedure shares the operation's xRec, so what either writes there the other reads (corpus:"XVF Tests"/Tmp_Mod_T_TPVar).
+        // Only a row of a `DeleteAll` hands out a copy, with the row's view (`write_call_xrec.rs`), until code writes to xRec.
         if !pinned
             && let Some((call, place)) = self.write_call_proc_xrec(object, rc, f)
+            && call.of_row()
             && !self.operation_xrec_left(rc, &call)
         {
             return ProcXrec::OfWriteCall(call, place);
