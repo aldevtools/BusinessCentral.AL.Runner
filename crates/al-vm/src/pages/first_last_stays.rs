@@ -8,7 +8,7 @@
 //! moved stands off its first row and the re-read takes it back to it. A measured stay over parts that run no code and that
 //! stand where the test left them re-reads them as well; that shows neither in a trigger nor in a row
 //! (testpage/Y15ReapplyMarksSecondaryKey.al:269 passes through it), only in the host answers above, which then stay main's.
-//! A Worksheet over a temporary table that stays on its row after `Filter.SetFilter`, or after a First behind it, is a second
+//! A Worksheet over a temporary table that stays on its row after `Filter.SetFilter` is a second
 //! table of cells (`sheet_stay_measured`, assumption `filter-stay-parts`): no part runs a trigger there either.
 //! Entry points: `host_row_before_filter` and `filter_stayed` (from `filter.rs`), `host_row_before` (the row and its state before the call, for `test_page_op`), `stay_answer_or_move` (the
 //! call itself) and `first_last_stayed` (after a stay, from `test_page_op`).
@@ -406,13 +406,6 @@ fn part_moves(c: &PageState) -> PartMoves {
     }
 }
 
-/// The test's running First follows a `Filter.SetFilter`, with only other Firsts between (corpus PR 2669 "WGP Tests" `first`).
-fn first_behind_filter(st: &St) -> bool {
-    let calls = super::pinned_shape::test_moves(&st.borrow()).unwrap_or_default();
-    let behind = calls.iter().rev().find(|c| **c != TestCall::Page(PageMethod::First));
-    behind == Some(&TestCall::Other(PageMethod::SetFilter))
-}
-
 impl Session {
     /// The row top-level `st` stands on before `name`, when `name` is First, Last, GoToKey or GoToRecord on an open page with
     /// a source table and parts.
@@ -471,15 +464,15 @@ impl Session {
         if st.borrow().cursor != Cursor::Row || !Self::same_key(&self.row_key(&self.page_rec(st))?, &before.key) {
             return Ok(false);
         }
-        self.sheet_stay_measured(st, stay, &[])
+        self.sheet_stay_measured(st, stay)
     }
 
     /// `st` is a Worksheet with InsertAllowed = false over a temporary table that the test opened with OpenEdit or OpenView, its row unchanged, and each
     /// part a CardPart or ListPart linked by a field that the test did not move: BC runs no trigger of a part when such a page
-    /// stays on its row (corpus PR 2669 "WGP Tests" `*_S1_*` `set` and `first`: OnAfterGetCurrRecord, OnFindRecord,
+    /// stays on its row after a filter (corpus PR 2669 "WGP Tests" `*_S1_*` `set`: OnAfterGetCurrRecord, OnFindRecord,
     /// OnAfterGetRecord and a page background task; corpus PR 2870 `PartOpen_*`, `All_*` and corpus PR 2822 `PartExt_*`: a part
     /// that another app extends). Only a part that runs code shows it: another one reads its rows as main did.
-    fn sheet_stay_measured(&mut self, st: &St, before: &StayBefore, waiting: &[(usize, St)]) -> Result<bool, Signal> {
+    fn sheet_stay_measured(&mut self, st: &St, before: &StayBefore) -> Result<bool, Signal> {
         let opened = {
             let s = st.borrow();
             !s.lookup && !s.mode_switched_since_open && (s.test_open_view() || s.test_open_edit())
@@ -489,7 +482,7 @@ impl Session {
             || !sheet
             || !self.page_rec(st).borrow().temporary
             || before.change != RowChange::Unchanged
-            || self.stay_unmeasured(st, before, waiting, true)
+            || self.stay_unmeasured(st, before, &[], true)
             || self.parts_moved(st)? != PartMoves::None
         {
             return Ok(false);
@@ -574,9 +567,6 @@ impl Session {
             return Ok(false);
         };
         let answered = std::mem::take(&mut st.borrow_mut().stay_answered);
-        if name == PageMethod::First && first_behind_filter(st) && self.sheet_stay_measured(st, before, waiting)? {
-            return Ok(true);
-        }
         match self.stay_shape(st, name, before, waiting)? {
             StayShape::Measured if self.parts_show_a_stay(st)? => {
                 assume(Assumption::FirstLastStayParts);
