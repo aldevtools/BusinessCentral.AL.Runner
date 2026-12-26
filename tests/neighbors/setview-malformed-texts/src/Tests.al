@@ -779,7 +779,7 @@ codeunit 50155 "SVM NoKeyword_One_Ref"
         Rec: Record "SVM Row"; Ref: RecordRef;
     begin
         H.Seed(Rec); Ref.Open(Database::"SVM Row"); Ref.Field(2).SetRange('C2'); Commit(); asserterror begin Ref.SetView('WHERE(Customer No.=1)'); Error('OK~'); end; R := GetLastErrorCode() + GetLastErrorText() + '~' + H.ObsRef(Ref);
-        H.Is(R, 'view condition `Customer No.=1`');
+        H.Is(R, 'DB:OkInvalid expression of type: table view.\WHERE(Customer No.=1)~VERSION(1) SORTING(Code) WHERE(Customer No.=FILTER(C2))|Customer No.: C2|1B');
     end;
 }
 
@@ -817,7 +817,7 @@ codeunit 50157 "SVM Same_Dot"
     end;
 }
 
-codeunit 50158 "SVM Same_PairPlainName_Ref"
+codeunit 50158 "SVM PairPlainName_Ref"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -830,7 +830,7 @@ codeunit 50158 "SVM Same_PairPlainName_Ref"
         Rec: Record "SVM Row"; Ref: RecordRef;
     begin
         H.Seed(Rec); Ref.Open(Database::"SVM Row"); Ref.Field(2).SetRange('C2'); Commit(); asserterror begin Ref.SetView('WHERE(Customer No.=FILTER(C1),NoSuch=FILTER(1))'); Error('OK~'); end; R := GetLastErrorCode() + GetLastErrorText() + '~' + H.ObsRef(Ref);
-        H.Is(R, 'view field `NoSuch`');
+        H.Is(R, 'DialogOK~~VERSION(1) SORTING(Code) WHERE(Customer No.=FILTER(C1))|Customer No.: C1|3A');
     end;
 }
 

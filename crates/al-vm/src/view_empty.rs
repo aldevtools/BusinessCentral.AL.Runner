@@ -2,8 +2,8 @@
 //! Application, gap G5-14). Pinned by corpus:"LT Y51 SetView Shapes"/SetView_EmptyFilterValue (SetView_EmptyFilterValue):
 //! `1()` and `FILTER()` on a Text, Date or Integer field set a filter BC writes back as `==` and that keeps every row;
 //! `CONST()` on a Text field selects the blank value. `CONST()` on an Integer is an Evaluate error, read by the parser
-//! (corpus:"LT P86 SetView"/SetView_IntegerPlaces). Other field types keep the parser's refusal; `FILTER()` as the one condition, on a
-//! Code field in Record.SetView, is read by `view_malformed`.
+//! (corpus:"LT P86 SetView"/SetView_IntegerPlaces). Other field types keep the parser's refusal here; `view_malformed`
+//! reads `FILTER()` on them for the two SetView methods.
 //! `1(==)` and `FILTER(==)`, the text GetView writes for that filter, are the same filter when set again; `CONST(==)` on a
 //! Text field is the literal text `==` (Y51SetViewShapes.al:269-345, SetView_DoubleEquals*).
 

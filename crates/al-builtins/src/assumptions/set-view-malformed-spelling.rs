@@ -1,11 +1,14 @@
 SetViewMalformedSpelling => {
     id: "set-view-malformed-spelling",
-    assumed: "`Record.SetView` on a table in the database reads the malformed views the corpus pins the same way for the other names, fields, values and blanks: fields of every type, a FlowField, a FlowFilter, a field of a table extension, a system field, a name with a parenthesis; a name of no field with any characters; a value 0 or 1 without a keyword; several SORTING fields before an empty WHERE; blanks beside a parenthesis, a comma or `=`; NFILTER, `)WHERE` and `=FILTER`; two conditions of which the first is the start of the name of the field the second names. One condition, or two of which one is dropped.",
+    assumed: "`Record.SetView` and `RecordRef.SetView`, on a table in the database or a temporary one, read a view by one rule. The parts VERSION, SORTING, ORDER and WHERE come once each in any order; another word, an empty VERSION, ORDER or name raises. WHERE is a list of any length of name, `=`, keyword and value; anything else raises, for a field of every type and class. A name is a field name, a number, a caption of the session language (English or German), the start of a field name, then the start of a caption, each the first declared one; a condition or SORTING on a name of no field is dropped. FILTER() keeps every row for every type, of two conditions on one field the last one counts, the value of CONST is the text itself, and the sentence of the error is German in a German session.",
     tests: "No Microsoft test.",
-    probe: "Corpus codeunit REC SetView Kinds Tests: one view per test on a table with every kind of field.",
+    probe: "Corpus codeunits REC SetView Kinds Tests, one view per test on a table with every kind of field, and REC SetView Rule Tests, lists, names, languages and values on a Record and a RecordRef of a table and of a temporary one.",
     awaiting: Awaiting {
         issues: &[],
-        cases: &[r#"corpus-pr2834:"REC SetView Kinds Tests""#],
+        cases: &[
+            r#"corpus-pr2834:"REC SetView Kinds Tests""#,
+            r#"corpus-pr9999:"REC SetView Rule Tests""#,
+        ],
         since: "2026-12-25",
     },
 }

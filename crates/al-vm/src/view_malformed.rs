@@ -201,13 +201,8 @@ struct Walk<'a> {
     items: Vec<(&'a str, &'a str)>,
 }
 
-/// Where the walk ends before the end of the view.
-enum Stop {
-    /// BC raises, and the receivers a pinned cell has for it.
-    Raises(Receivers),
-    /// No cell shows what a name names: the reader's answer stays.
-    Reader,
-}
+/// The walk ends before the end of the view: BC raises. With the receivers a pinned cell has for it.
+struct Raises(Receivers);
 
 /// The conditions of a WHERE BC keeps, as text for the reader, and the fields it sets `FILTER()` on.
 #[derive(Default)]
@@ -248,10 +243,9 @@ impl Session {
         let pinned = walk.steps.iter().all(|r| r.include(of, temporary));
         match read {
             // The reader raises for a view whose parentheses do not pair (corpus:"LT SetView Malformed"/SetView_MissingCloseParen).
-            Err(Stop::Raises(receivers)) => Reading::Raises {
+            Err(Raises(receivers)) => Reading::Raises {
                 pinned: view_parts(view).is_none() || (pinned && receivers.include(of, temporary)),
             },
-            Err(Stop::Reader) => Reading::Reader,
             Ok((_, Kept { unknown: Some(why), .. })) => Reading::Unknown(why),
             Ok((_, Kept { rewritten: false, .. })) => Reading::Reader,
             Ok((text, kept)) => Reading::As {
@@ -328,18 +322,17 @@ impl Session {
                     .to_string(),
             );
         }
+        if let Some(ml) = self.field_property(t, pos, "CaptionML")
+            && self.field_property(t, pos, "Caption").is_none()
+        {
+            // A translation file with a unit for a CaptionML field has no cell.
+            let entry = (!self.has_name_translation(t, pos))
+                .then(|| al_builtins::format::ml_entry_in_language(&ml, language).ok())??;
+            return Some(entry.0.unwrap_or_else(|| t.fields[pos].name.clone()));
+        }
         // A view read by a translated caption runs through this module's own assumption.
         let (translated, _) = with_marks_apart(|| self.field_caption_translation(t, pos, true));
-        if let Some(text) = translated.ok()? {
-            return Some(text);
-        }
-        match self.field_property(t, pos, "CaptionML") {
-            Some(ml) if self.field_property(t, pos, "Caption").is_none() => {
-                let (entry, _) = al_builtins::format::ml_entry_in_language(&ml, language).ok()?;
-                Some(entry.unwrap_or_else(|| t.fields[pos].name.clone()))
-            }
-            _ => Some(self.field_caption(t, pos)),
-        }
+        Some(translated.ok()?.unwrap_or_else(|| self.field_caption(t, pos)))
     }
 }
 
@@ -429,18 +422,18 @@ fn filter_value(s: &str) -> Option<(&str, &str)> {
 
 impl<'a> Walk<'a> {
     /// The parts of the view as text for the reader, and what its conditions keep.
-    fn parts(&mut self) -> Result<(String, Kept), Stop> {
+    fn parts(&mut self) -> Result<(String, Kept), Raises> {
         let mut kept = Kept::default();
         let mut text = Vec::new();
         let mut words: Vec<String> = Vec::new();
         let mut rest = self.view.trim_start();
         self.step(rest.len() == self.view.len(), Receivers::Every);
         while !rest.is_empty() {
-            let open = rest.find('(').ok_or(Stop::Raises(FLAGGED))?;
+            let open = rest.find('(').ok_or(Raises(FLAGGED))?;
             let word = &rest[..open];
             let upper = word.trim().to_ascii_uppercase();
             if words.contains(&upper) {
-                return Err(Stop::Raises(FLAGGED));
+                return Err(Raises(FLAGGED));
             }
             let after = match upper.as_str() {
                 "WHERE" => {
@@ -452,21 +445,25 @@ impl<'a> Walk<'a> {
                     after
                 }
                 "SORTING" => {
-                    let (inner, after) = sorting_names(&rest[open + 1..]).ok_or(Stop::Raises(FLAGGED))?;
+                    let (inner, after) = sorting_names(&rest[open + 1..]).ok_or(Raises(FLAGGED))?;
                     text.extend(self.sorting(inner, &mut kept)?);
                     self.steps.push(self.head(word, inner));
                     after
                 }
                 "VERSION" | "ORDER" => {
-                    let (inner, after) = balanced(&rest[open..]).ok_or(Stop::Raises(FLAGGED))?;
-                    if upper == "VERSION" && inner.trim().parse::<i32>().is_err() {
-                        return Err(Stop::Raises(FLAGGED));
+                    let (inner, after) = balanced(&rest[open..]).ok_or(Raises(FLAGGED))?;
+                    let unread = match upper.as_str() {
+                        "VERSION" => inner.trim().parse::<i32>().is_err(),
+                        _ => inner.trim().is_empty(),
+                    };
+                    if unread {
+                        return Err(Raises(FLAGGED));
                     }
                     self.steps.push(self.head(word, inner));
                     text.push(format!("{upper}({inner})"));
                     after
                 }
-                _ => return Err(Stop::Raises(self.other_word(rest, open))),
+                _ => return Err(Raises(self.other_word(rest, open))),
             };
             words.push(upper);
             rest = after.trim_start();
@@ -477,11 +474,11 @@ impl<'a> Walk<'a> {
 
     /// The SORTING of the names `inner` as text for the reader: the names of no field are dropped, and `None` when none is left
     /// (the primary key).
-    fn sorting(&self, inner: &str, kept: &mut Kept) -> Result<Option<String>, Stop> {
+    fn sorting(&self, inner: &str, kept: &mut Kept) -> Result<Option<String>, Raises> {
         let names: Vec<&str> = inner.split(',').map(str::trim).collect();
         if names.iter().any(|n| n.is_empty()) {
             // corpus:"LT SetView Sorting NonKey"/SetView_SortingWithFieldNumbersAndErrors `empty_sorting`.
-            return Err(Stop::Raises(if inner.trim().is_empty() {
+            return Err(Raises(if inner.trim().is_empty() {
                 Receivers::Every
             } else {
                 FLAGGED
@@ -516,9 +513,9 @@ impl<'a> Walk<'a> {
     }
 
     /// [`Session::field_a_view_names`], with the reason in `kept` for a name the runner cannot follow.
-    fn named(&self, name: &str, kept: &mut Kept) -> Result<Named, Stop> {
+    fn named(&self, name: &str, kept: &mut Kept) -> Result<Named, Raises> {
         if name.starts_with('"') && (name.len() == 1 || !name.ends_with('"')) {
-            return Err(Stop::Raises(FLAGGED));
+            return Err(Raises(FLAGGED));
         }
         let named = self.session.field_a_view_names(self.t, name);
         if unquoted(name).unwrap_or(name).eq_ignore_ascii_case("SystemId") {
@@ -593,19 +590,15 @@ impl<'a> Walk<'a> {
     }
 
     /// The conditions of a WHERE from after its `(`; the text after its `)`.
-    fn conditions(&mut self, inner: &'a str, kept: &mut Kept) -> Result<&'a str, Stop> {
+    fn conditions(&mut self, inner: &'a str, kept: &mut Kept) -> Result<&'a str, Raises> {
         let mut rest = inner;
         loop {
-            let (name, after) = rest
-                .split_once('=')
-                .ok_or_else(|| Stop::Raises(self.no_operator(rest)))?;
-            let open = after
-                .find('(')
-                .ok_or_else(|| Stop::Raises(self.no_keyword(name, after)))?;
+            let (name, after) = rest.split_once('=').ok_or_else(|| Raises(self.no_operator(rest)))?;
+            let open = after.find('(').ok_or_else(|| Raises(self.no_keyword(name, after)))?;
             let written = &after[..open];
             let keyword = written.trim().to_ascii_uppercase();
             if !matches!(keyword.as_str(), "FILTER" | "CONST" | "0" | "1") {
-                return Err(Stop::Raises(self.no_keyword(name, after)));
+                return Err(Raises(self.no_keyword(name, after)));
             }
             let is_filter = matches!(keyword.as_str(), "FILTER" | "1");
             let inside = &after[open + 1..];
@@ -614,14 +607,14 @@ impl<'a> Walk<'a> {
             } else {
                 const_value(inside)
             };
-            let (value, tail) = value.ok_or(Stop::Raises(FLAGGED))?;
+            let (value, tail) = value.ok_or(Raises(FLAGGED))?;
             if name.trim().is_empty() {
                 let cell = match written {
                     "FILTER" => value.is_empty() || plain_value(value),
                     "CONST" => plain_value(value),
                     _ => false,
                 };
-                return Err(Stop::Raises(if cell && name.is_empty() {
+                return Err(Raises(if cell && name.is_empty() {
                     Receivers::Every
                 } else {
                     FLAGGED
@@ -649,14 +642,14 @@ impl<'a> Walk<'a> {
             let Some(next) = rest.strip_prefix(',') else {
                 self.steps.pop();
                 let cell = blanks == 1 && rest.split_once('=').is_some_and(|(n, _)| self.own_field(n).is_some());
-                return Err(Stop::Raises(if cell { Receivers::Database } else { FLAGGED }));
+                return Err(Raises(if cell { Receivers::Database } else { FLAGGED }));
             };
             rest = next;
         }
     }
 
     /// One condition: kept on the field its name names, or dropped.
-    fn condition(&mut self, written_name: &str, c: Condition, kept: &mut Kept) -> Result<(), Stop> {
+    fn condition(&mut self, written_name: &str, c: Condition, kept: &mut Kept) -> Result<(), Raises> {
         let name = written_name.trim();
         let pos = match self.named(name, kept)? {
             Named::Timestamp | Named::Unread => return Ok(()),
@@ -908,7 +901,7 @@ const LANGUAGE_OF_THE_CELLS: i32 = 1033;
 /// The other language the cells of assumption `set-view-malformed-spelling` have.
 const GERMAN: i32 = 1031;
 
-/// The captions of the system fields in a German session (corpus-pr2809, `LT 7401`).
+/// The captions of the system fields in a German session (assumption `set-view-malformed-spelling`).
 const GERMAN_SYSTEM_CAPTIONS: [(u32, &str); 5] = [
     (2_000_000_000, "System-ID"),
     (2_000_000_001, "Erstellt am"),
