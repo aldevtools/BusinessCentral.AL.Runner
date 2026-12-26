@@ -12,6 +12,9 @@ pub struct AlError {
     pub exception: ExceptionKind,
     /// The Message of the exception `GetLastErrorObject` answers, where it is not `message`; `None`: it is `message`.
     pub exception_message: Option<String>,
+    /// The text of the error where it holds half of a surrogate pair, which `message` cannot: only `GetLastErrorText` reads
+    /// it. `message` is then one whose text is not pinned ([`unpinned_text_error`]), so every other reader refuses.
+    pub exact_text: Option<crate::text::Txt>,
     /// The text main gave for the error where `message` is a measured text that a reader the probes did not measure must
     /// not see: the failure text a TestRunner's OnAfterTestRun reads (`read_after_test_run`; assumption
     /// `errorinfo-internal-text`). `None`: it is `message`.
