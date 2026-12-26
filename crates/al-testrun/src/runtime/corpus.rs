@@ -1911,6 +1911,7 @@ fn set_run_options(e: &mut Engine, opts: &RunOptions) {
     e.write_in_try_allowed = opts.allow_write_in_try_functions;
     e.dependencies_published_global = opts.dependencies_published_global;
     e.skipped_apps = opts.skipped_dependencies.clone();
+    e.unsourced_objects = opts.unsourced_objects.clone();
     crate::login_start::starts(e).set_limits(opts.login_replay_limits);
 }
 
