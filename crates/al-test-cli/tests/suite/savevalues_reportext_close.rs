@@ -27,15 +27,15 @@ fn a_close_runs_only_where_its_store_is_measured_or_unseen() {
                 "_LeftOpen_FlagSet",
                 "closed by a handler that left it open (not pinned)",
             ),
-            (
-                "_RunAfterAHandlerError",
-                "a second run of a report variable after an error",
-            ),
-            (
-                "_RunModalAfterAnErrorInTheRun",
-                "a second run of a report variable after an error",
-            ),
         ];
+        // BC 28.5: the OK stored 'raise' before OnPreReport failed, so the second run fails the same way.
+        if name.ends_with("Refuses_RunModalAfterAnErrorInTheRun") {
+            assert!(
+                matches!(outcome, Outcome::Fail(text) if text.contains("from the report")),
+                "{name}: {outcome:?}"
+            );
+            continue;
+        }
         match refused.iter().find(|(end, _)| name.ends_with(&format!("Refuses{end}"))) {
             Some((_, why)) => assert!(
                 matches!(outcome, Outcome::NotRun(text) if text.contains(why)),
@@ -44,6 +44,93 @@ fn a_close_runs_only_where_its_store_is_measured_or_unseen() {
             None => assert_eq!(outcome, &Outcome::Pass, "{name}"),
         }
     }
+}
+
+/// What OK stored stays after an error in OnPreReport, and a RunRequestPage stores nothing, also when an error follows (BC 28.5,
+/// cells S_ModalPre_Get_Set and S_ModalPre_Modal_Set; corpus:"OBV Var Run Tests"/VarRunModal_OkInsideAsserterrorThenError_RowSurvivesTheRollback).
+#[test]
+fn what_ok_stored_stays_after_an_error_in_the_run() {
+    let ids = ids(r#"
+report 50867 "SVE Saved"
+{
+    ProcessingOnly = true;
+    requestpage
+    {
+        SaveValues = true;
+        layout { area(Content) { field(Note; Note) { ApplicationArea = All; } } }
+    }
+    trigger OnPreReport()
+    begin
+        if Note = 'raise' then
+            Error('from the report');
+    end;
+
+    var
+        Note: Text[30];
+}
+
+codeunit 50867 T
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Next: Text;
+        Seen: Text;
+
+    [Test]
+    [HandlerFunctions('PageHandler')]
+    procedure FailedRun()
+    begin
+        StoreX();
+        Next := 'raise';
+        asserterror Report.RunModal(Report::"SVE Saved");
+        Stored('raise');
+    end;
+
+    [Test]
+    [HandlerFunctions('PageHandler')]
+    procedure RequestPageOnly()
+    begin
+        StoreX();
+        Next := 'raise';
+        asserterror begin
+            if Report.RunRequestPage(Report::"SVE Saved") = '' then;
+            Error('after the page');
+        end;
+        Stored('x');
+    end;
+
+    local procedure StoreX()
+    begin
+        Next := 'x';
+        Report.RunModal(Report::"SVE Saved");
+        Commit();
+    end;
+
+    local procedure Stored(Expected: Text)
+    begin
+        Next := '';
+        Report.RunModal(Report::"SVE Saved");
+        if Seen <> Expected then
+            Error('%1 is stored', Seen);
+    end;
+
+    [RequestPageHandler]
+    procedure PageHandler(var RequestPage: TestRequestPage "SVE Saved")
+    begin
+        Seen := RequestPage.Note.Value();
+        if Next = '' then
+            RequestPage.Cancel().Invoke()
+        else begin
+            RequestPage.Note.SetValue(Next);
+            RequestPage.OK().Invoke();
+        end;
+    end;
+}
+"#);
+    assert_eq!(ids("FailedRun"), []);
+    assert_eq!(ids("RequestPageOnly"), []);
 }
 
 /// The assumption travels with the stored values: a later test that only reads what an assumed close stored is flagged. Where

@@ -119,20 +119,21 @@ impl Session {
         self.parameters_page_starts(inst, matches!(call.form, PageForm::Variable));
         let run = self.report_prepare(inst, schema, false)?;
         self.hide_own_filters(&run, OwnFilters::Unpinned)?;
-        let before = self.pages.saved_values.get(&(schema.object as u32)).cloned();
+        let object = schema.object as u32;
+        let before =
+            [&self.pages.saved_values, &self.pages.saved_values_committed].map(|stored| stored.get(&object).cloned());
         let ext: Vec<(usize, Inst)> = run.exts.iter().map(|(i, e)| (*e, i.clone())).collect();
         self.report
             .report_preview_pinned
             .push(crate::state::ReportStart::RequestOnly);
         let closed = self.run_request_page(inst, schema.object, call.seed.as_deref(), ext, true);
         self.report.report_preview_pinned.pop();
-        match before {
-            Some(v) => {
-                self.pages.saved_values.insert(schema.object as u32, v);
-            }
-            None => {
-                self.pages.saved_values.remove(&(schema.object as u32));
-            }
+        let stored = [&mut self.pages.saved_values, &mut self.pages.saved_values_committed];
+        for (stored, before) in stored.into_iter().zip(before) {
+            match before {
+                Some(v) => stored.insert(object, v),
+                None => stored.remove(&object),
+            };
         }
         let closed = self.request_page_closed(inst, schema, closed, &mut call)?;
         self.report_mark_started(inst, Started::RequestPage);
