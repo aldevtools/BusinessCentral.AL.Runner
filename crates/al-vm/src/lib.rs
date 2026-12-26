@@ -2601,6 +2601,20 @@ impl Session {
                     st.unpinned_buffer = Some(crate::records::RUN_PAGE_LINK_VARIANT);
                     Value::Record(Rc::new(RefCell::new(st)))
                 }
+                // A Variant holding no text handed to a by-value Text or Code parameter raises TypeConversion
+                // (`conv::no_text`; corpus:"LT VarNum Text Param"/TextParam_ByValue_VariantNumbers,
+                // corpus:"LT VarNum Text Param"/CodeParam_ByValue_VariantNumbers, corpus:"LT Y31 Cv Variant"/Variant_To_Text `arg_byvalue`).
+                (a, false)
+                    if matches!(r.locals[i].ty, RtType::Text(_) | RtType::Code(_))
+                        && al_builtins::conv::no_text(&a) =>
+                {
+                    let code = matches!(r.locals[i].ty, RtType::Code(_));
+                    return Err(al_builtins::conv::argument_conversion_error(
+                        self.global_language(),
+                        &a,
+                        code,
+                    ));
+                }
                 (Value::Record(rc), false) => self.record_param_copy(&rc, &r.locals[i].ty, &by_value, i),
                 // A RecordRef handed by value to a RecordRef or Variant parameter, or bound to a `var` Variant parameter
                 // (`VariantRefs::param_value`).
@@ -2637,25 +2651,6 @@ impl Session {
                 // corpus:"LT VarNum Var Param"/VarTextParam_VariantArgument, `integer ok = Yes`, `variant after = filled`). Another
                 // number is not pinned and keeps the conversion.
                 (a @ Value::Integer(_), true) if matches!(r.locals[i].ty, RtType::Text(_)) => a,
-                // A Variant holding a number, a Boolean, a Date, an Enum or an Option handed to a by-value Text or Code parameter
-                // raises TypeConversion (corpus:"LT VarNum Text Param"/TextParam_ByValue_VariantNumbers,
-                // CodeParam_ByValue_VariantNumbers, TextParam_ByValue_VariantTextAndBoolean; reports/request-page/
-                // corpus:"LT P147 Date To Text"/P147_DateVariant_DefaultLanguage for a Date; QO_TimeVariant_EachConversion and
-                // QO_DateTimeVariant_EachConversion for a Time and a DateTime).
-                (
-                    Value::Integer(_)
-                    | Value::BigInteger(_)
-                    | Value::Decimal(_)
-                    | Value::Boolean(_)
-                    | Value::Date(..)
-                    | Value::Time(_)
-                    | Value::DateTime(_)
-                    | Value::Enum(..)
-                    | Value::Option(..),
-                    false,
-                ) if matches!(r.locals[i].ty, RtType::Text(_) | RtType::Code(_)) => {
-                    return Err(self.variant_to_text_error(matches!(r.locals[i].ty, RtType::Code(_))));
-                }
                 // An event argument the platform leaves unknown (RequestPageXml of SubstituteReport for an Html SaveAs, reports.rs)
                 // is passed on by value as it is: a routine that never reads it runs, a read is refused where it happens.
                 (a @ Value::Unknown(_), false) => a,
@@ -2805,22 +2800,6 @@ impl Session {
         let value = self.returned_value(value, &frame.locals, object, r);
         frame.locals.truncate(r.params);
         Ok((value, frame.locals))
-    }
-
-    /// The TypeConversion a Variant raises when it holds something that is no text and meets a Text or Code. The text follows
-    /// the session language: English, and German for Text (corpus:"LT P147 Date To Text":
-    /// P147_DateVariant_German, `Der Ausdruck ... kann nicht in einen ...NavText-Wert typkonvertiert werden.`); another language and the
-    /// German text for Code are not pinned and are refused.
-    pub(crate) fn variant_to_text_error(&self, code: bool) -> Signal {
-        let lang = self.global_language();
-        // Danish is measured for a held Option field only; any other content keeps the refusal there.
-        match al_builtins::conv::text_conversion_text(lang, code).filter(|_| lang != 1030) {
-            Some(text) => crate::transactions::al_error_code(&text, "TypeConversion"),
-            None => Signal::unsupported(format!(
-                "the TypeConversion text of a Variant into {} in language {lang} (not pinned)",
-                if code { "NavCode" } else { "NavText" }
-            )),
-        }
     }
 
     /// The flag that stops this session's AL code (see `stop`). Setting it from another thread
