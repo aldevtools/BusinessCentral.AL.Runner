@@ -427,13 +427,6 @@ codeunit 50323 "SOR Refused Tests"
     end;
 
     [Test]
-    procedure Static_Rdlc_Html_RefClosed_Used()
-    begin
-        Prepare('RefClosed');
-        Finish(Format(Report.SaveAs(Report::"SOR Rdlc", '', ReportFormat::Html, OutS, RecRef), 0, 9));
-    end;
-
-    [Test]
     procedure Static_Rdlc_Html_RefClosed_Statement()
     begin
         Prepare('RefClosed');
@@ -442,47 +435,10 @@ codeunit 50323 "SOR Refused Tests"
     end;
 
     [Test]
-    procedure Static_Rdlc_Html_VariantEmpty_Used()
-    begin
-        Prepare('VariantEmpty');
-        Finish(Format(Report.SaveAs(Report::"SOR Rdlc", '', ReportFormat::Html, OutS, V), 0, 9));
-    end;
-
-    [Test]
     procedure Static_Rdlc_Html_VariantEmpty_Statement()
     begin
         Prepare('VariantEmpty');
         Report.SaveAs(Report::"SOR Rdlc", '', ReportFormat::Html, OutS, V);
-        Finish('returned');
-    end;
-
-    [Test]
-    procedure Static_NoLayout_Pdf_RefClosed_Used()
-    begin
-        Prepare('RefClosed');
-        Finish(Format(Report.SaveAs(Report::"SOR NoLayout", '', ReportFormat::Pdf, OutS, RecRef), 0, 9));
-    end;
-
-    [Test]
-    procedure Static_NoLayout_Pdf_RefClosed_Statement()
-    begin
-        Prepare('RefClosed');
-        Report.SaveAs(Report::"SOR NoLayout", '', ReportFormat::Pdf, OutS, RecRef);
-        Finish('returned');
-    end;
-
-    [Test]
-    procedure Static_NoLayout_Pdf_VariantEmpty_Used()
-    begin
-        Prepare('VariantEmpty');
-        Finish(Format(Report.SaveAs(Report::"SOR NoLayout", '', ReportFormat::Pdf, OutS, V), 0, 9));
-    end;
-
-    [Test]
-    procedure Static_NoLayout_Pdf_VariantEmpty_Statement()
-    begin
-        Prepare('VariantEmpty');
-        Report.SaveAs(Report::"SOR NoLayout", '', ReportFormat::Pdf, OutS, V);
         Finish('returned');
     end;
 
@@ -513,36 +469,6 @@ codeunit 50323 "SOR Refused Tests"
     begin
         Prepare('VariantEmpty');
         Report.SaveAs(Report::"SOR Extended", '', ReportFormat::Xml, OutS, V);
-        Finish('returned');
-    end;
-
-    [Test]
-    procedure Static_Processing_Xml_RefClosed_Used()
-    begin
-        Prepare('RefClosed');
-        Finish(Format(Report.SaveAs(Report::"SOR Processing", '', ReportFormat::Xml, OutS, RecRef), 0, 9));
-    end;
-
-    [Test]
-    procedure Static_Processing_Xml_RefClosed_Statement()
-    begin
-        Prepare('RefClosed');
-        Report.SaveAs(Report::"SOR Processing", '', ReportFormat::Xml, OutS, RecRef);
-        Finish('returned');
-    end;
-
-    [Test]
-    procedure Static_Processing_Xml_VariantEmpty_Used()
-    begin
-        Prepare('VariantEmpty');
-        Finish(Format(Report.SaveAs(Report::"SOR Processing", '', ReportFormat::Xml, OutS, V), 0, 9));
-    end;
-
-    [Test]
-    procedure Static_Processing_Xml_VariantEmpty_Statement()
-    begin
-        Prepare('VariantEmpty');
-        Report.SaveAs(Report::"SOR Processing", '', ReportFormat::Xml, OutS, V);
         Finish('returned');
     end;
 
@@ -623,15 +549,6 @@ codeunit 50323 "SOR Refused Tests"
     end;
 
     [Test]
-    procedure Variable_Rdlc_Html_RefClosed_Used()
-    var
-        SaveRpt: Report "SOR Rdlc";
-    begin
-        Prepare('RefClosed');
-        Finish(Format(SaveRpt.SaveAs('', ReportFormat::Html, OutS, RecRef), 0, 9));
-    end;
-
-    [Test]
     procedure Variable_Rdlc_Html_RefClosed_Statement()
     var
         SaveRpt: Report "SOR Rdlc";
@@ -642,59 +559,12 @@ codeunit 50323 "SOR Refused Tests"
     end;
 
     [Test]
-    procedure Variable_Rdlc_Html_VariantEmpty_Used()
-    var
-        SaveRpt: Report "SOR Rdlc";
-    begin
-        Prepare('VariantEmpty');
-        Finish(Format(SaveRpt.SaveAs('', ReportFormat::Html, OutS, V), 0, 9));
-    end;
-
-    [Test]
     procedure Variable_Rdlc_Html_VariantEmpty_Statement()
     var
         SaveRpt: Report "SOR Rdlc";
     begin
         Prepare('VariantEmpty');
         SaveRpt.SaveAs('', ReportFormat::Html, OutS, V);
-        Finish('returned');
-    end;
-
-    [Test]
-    procedure Variable_NoLayout_Pdf_RefClosed_Used()
-    var
-        SaveRpt: Report "SOR NoLayout";
-    begin
-        Prepare('RefClosed');
-        Finish(Format(SaveRpt.SaveAs('', ReportFormat::Pdf, OutS, RecRef), 0, 9));
-    end;
-
-    [Test]
-    procedure Variable_NoLayout_Pdf_RefClosed_Statement()
-    var
-        SaveRpt: Report "SOR NoLayout";
-    begin
-        Prepare('RefClosed');
-        SaveRpt.SaveAs('', ReportFormat::Pdf, OutS, RecRef);
-        Finish('returned');
-    end;
-
-    [Test]
-    procedure Variable_NoLayout_Pdf_VariantEmpty_Used()
-    var
-        SaveRpt: Report "SOR NoLayout";
-    begin
-        Prepare('VariantEmpty');
-        Finish(Format(SaveRpt.SaveAs('', ReportFormat::Pdf, OutS, V), 0, 9));
-    end;
-
-    [Test]
-    procedure Variable_NoLayout_Pdf_VariantEmpty_Statement()
-    var
-        SaveRpt: Report "SOR NoLayout";
-    begin
-        Prepare('VariantEmpty');
-        SaveRpt.SaveAs('', ReportFormat::Pdf, OutS, V);
         Finish('returned');
     end;
 
@@ -730,44 +600,6 @@ codeunit 50323 "SOR Refused Tests"
     procedure Variable_Extended_Xml_VariantEmpty_Statement()
     var
         SaveRpt: Report "SOR Extended";
-    begin
-        Prepare('VariantEmpty');
-        SaveRpt.SaveAs('', ReportFormat::Xml, OutS, V);
-        Finish('returned');
-    end;
-
-    [Test]
-    procedure Variable_Processing_Xml_RefClosed_Used()
-    var
-        SaveRpt: Report "SOR Processing";
-    begin
-        Prepare('RefClosed');
-        Finish(Format(SaveRpt.SaveAs('', ReportFormat::Xml, OutS, RecRef), 0, 9));
-    end;
-
-    [Test]
-    procedure Variable_Processing_Xml_RefClosed_Statement()
-    var
-        SaveRpt: Report "SOR Processing";
-    begin
-        Prepare('RefClosed');
-        SaveRpt.SaveAs('', ReportFormat::Xml, OutS, RecRef);
-        Finish('returned');
-    end;
-
-    [Test]
-    procedure Variable_Processing_Xml_VariantEmpty_Used()
-    var
-        SaveRpt: Report "SOR Processing";
-    begin
-        Prepare('VariantEmpty');
-        Finish(Format(SaveRpt.SaveAs('', ReportFormat::Xml, OutS, V), 0, 9));
-    end;
-
-    [Test]
-    procedure Variable_Processing_Xml_VariantEmpty_Statement()
-    var
-        SaveRpt: Report "SOR Processing";
     begin
         Prepare('VariantEmpty');
         SaveRpt.SaveAs('', ReportFormat::Xml, OutS, V);

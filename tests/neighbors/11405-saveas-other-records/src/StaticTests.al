@@ -224,6 +224,13 @@ codeunit 50321 "SOR Static Tests"
     end;
 
     [Test]
+    procedure Rdlc_Html_RefClosed_Used()
+    begin
+        Prepare('RefClosed');
+        Finish(Format(Report.SaveAs(Report::"SOR Rdlc", '', ReportFormat::Html, OutS, RecRef), 0, 9));
+    end;
+
+    [Test]
     procedure Rdlc_Html_VariantRef_Used()
     begin
         Prepare('VariantRef');
@@ -234,6 +241,13 @@ codeunit 50321 "SOR Static Tests"
     procedure Rdlc_Html_VariantRecord_Used()
     begin
         Prepare('VariantRecord');
+        Finish(Format(Report.SaveAs(Report::"SOR Rdlc", '', ReportFormat::Html, OutS, V), 0, 9));
+    end;
+
+    [Test]
+    procedure Rdlc_Html_VariantEmpty_Used()
+    begin
+        Prepare('VariantEmpty');
         Finish(Format(Report.SaveAs(Report::"SOR Rdlc", '', ReportFormat::Html, OutS, V), 0, 9));
     end;
 
@@ -283,6 +297,21 @@ codeunit 50321 "SOR Static Tests"
     end;
 
     [Test]
+    procedure NoLayout_Pdf_RefClosed_Used()
+    begin
+        Prepare('RefClosed');
+        Finish(Format(Report.SaveAs(Report::"SOR NoLayout", '', ReportFormat::Pdf, OutS, RecRef), 0, 9));
+    end;
+
+    [Test]
+    procedure NoLayout_Pdf_RefClosed_Statement()
+    begin
+        Prepare('RefClosed');
+        Report.SaveAs(Report::"SOR NoLayout", '', ReportFormat::Pdf, OutS, RecRef);
+        Finish('returned');
+    end;
+
+    [Test]
     procedure NoLayout_Pdf_VariantRef_Used()
     begin
         Prepare('VariantRef');
@@ -308,6 +337,21 @@ codeunit 50321 "SOR Static Tests"
     procedure NoLayout_Pdf_VariantRecord_Statement()
     begin
         Prepare('VariantRecord');
+        Report.SaveAs(Report::"SOR NoLayout", '', ReportFormat::Pdf, OutS, V);
+        Finish('returned');
+    end;
+
+    [Test]
+    procedure NoLayout_Pdf_VariantEmpty_Used()
+    begin
+        Prepare('VariantEmpty');
+        Finish(Format(Report.SaveAs(Report::"SOR NoLayout", '', ReportFormat::Pdf, OutS, V), 0, 9));
+    end;
+
+    [Test]
+    procedure NoLayout_Pdf_VariantEmpty_Statement()
+    begin
+        Prepare('VariantEmpty');
         Report.SaveAs(Report::"SOR NoLayout", '', ReportFormat::Pdf, OutS, V);
         Finish('returned');
     end;
@@ -433,6 +477,21 @@ codeunit 50321 "SOR Static Tests"
     end;
 
     [Test]
+    procedure Processing_Xml_RefClosed_Used()
+    begin
+        Prepare('RefClosed');
+        Finish(Format(Report.SaveAs(Report::"SOR Processing", '', ReportFormat::Xml, OutS, RecRef), 0, 9));
+    end;
+
+    [Test]
+    procedure Processing_Xml_RefClosed_Statement()
+    begin
+        Prepare('RefClosed');
+        Report.SaveAs(Report::"SOR Processing", '', ReportFormat::Xml, OutS, RecRef);
+        Finish('returned');
+    end;
+
+    [Test]
     procedure Processing_Xml_VariantRef_Used()
     begin
         Prepare('VariantRef');
@@ -458,6 +517,21 @@ codeunit 50321 "SOR Static Tests"
     procedure Processing_Xml_VariantRecord_Statement()
     begin
         Prepare('VariantRecord');
+        Report.SaveAs(Report::"SOR Processing", '', ReportFormat::Xml, OutS, V);
+        Finish('returned');
+    end;
+
+    [Test]
+    procedure Processing_Xml_VariantEmpty_Used()
+    begin
+        Prepare('VariantEmpty');
+        Finish(Format(Report.SaveAs(Report::"SOR Processing", '', ReportFormat::Xml, OutS, V), 0, 9));
+    end;
+
+    [Test]
+    procedure Processing_Xml_VariantEmpty_Statement()
+    begin
+        Prepare('VariantEmpty');
         Report.SaveAs(Report::"SOR Processing", '', ReportFormat::Xml, OutS, V);
         Finish('returned');
     end;
