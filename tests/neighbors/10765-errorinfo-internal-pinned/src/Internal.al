@@ -4,6 +4,7 @@
 // Changed_Client*: collected, raised or given to TestField as a Client error, then Internal again;
 // Same_*: a property written with the value it has; Restored_*: written with another value and back),
 // the Before_* tests write a property twice, or raise one another way, before its first use;
+// the Passed_* tests go on with the variable that was given to the collected error;
 // the Held_* tests raise or collect one while the scope holds other errors.
 dotnet
 {
@@ -168,6 +169,22 @@ codeunit 78661 "EIN Shapes"
     procedure Leave(EI: ErrorInfo)
     begin
         Error(EI);
+    end;
+
+    [ErrorBehavior(ErrorBehavior::Collect)]
+    procedure CollectPassed(var EI: ErrorInfo): ErrorInfo
+    begin
+        Error(EI);
+        exit(GetCollectedErrors(true).Get(1));
+    end;
+
+    [ErrorBehavior(ErrorBehavior::Collect)]
+    procedure TestFieldPassed(var EI: ErrorInfo): ErrorInfo
+    var
+        Row: Record "EIN Row";
+    begin
+        Row.TestField("Text", EI);
+        exit(GetCollectedErrors(true).Get(1));
     end;
 
     [ErrorBehavior(ErrorBehavior::Collect)]
@@ -3127,5 +3144,117 @@ codeunit 78662 "EIN Tests"
         EI.Collectible(false);
         asserterror Error(EI);
         Check(S.Shape(GetLastErrorText()), '\ bare');
+    end;
+
+    [Test]
+    procedure Passed_Error_Message()
+    var
+        EI: ErrorInfo;
+        C: ErrorInfo;
+        Id: Text;
+    begin
+        EI := S.Build(0, true);
+        C := S.CollectPassed(EI);
+        Id := S.IdOf(C.Message);
+        Check(EI.Message, 'm');
+    end;
+
+    [Test]
+    procedure Passed_Error_Collected()
+    var
+        EI: ErrorInfo;
+        C: ErrorInfo;
+        Id: Text;
+    begin
+        EI := S.Build(0, true);
+        C := S.CollectPassed(EI);
+        Id := S.IdOf(C.Message);
+        C := S.Collect(EI);
+        Check(S.Shape(C.Message) + '|' + Format(S.IdOf(C.Message) = Id), 'LF bare|Yes');
+    end;
+
+    [Test]
+    procedure Passed_Error_TestField()
+    var
+        EI: ErrorInfo;
+        C: ErrorInfo;
+        Id: Text;
+    begin
+        EI := S.Build(0, true);
+        C := S.CollectPassed(EI);
+        Id := S.IdOf(C.Message);
+        C := S.CollectTestField(EI);
+        Check(S.Shape(C.Message) + '|' + Format(S.IdOf(C.Message) = Id), 'LF bare|Yes');
+    end;
+
+    [Test]
+    procedure Passed_Error_Raise()
+    var
+        EI: ErrorInfo;
+        C: ErrorInfo;
+        Id: Text;
+    begin
+        EI := S.Build(0, true);
+        C := S.CollectPassed(EI);
+        Id := S.IdOf(C.Message);
+        EI.Collectible(false);
+        asserterror Error(EI);
+        Check(S.Shape(GetLastErrorText()) + '|' + Format(S.IdOf(GetLastErrorText()) = Id), '\ bare|No');
+    end;
+
+    [Test]
+    procedure Passed_TestField_Message()
+    var
+        EI: ErrorInfo;
+        C: ErrorInfo;
+        Id: Text;
+    begin
+        EI := S.Build(0, true);
+        C := S.TestFieldPassed(EI);
+        Id := S.IdOf(C.Message);
+        Check(EI.Message, 'm');
+    end;
+
+    [Test]
+    procedure Passed_TestField_Collected()
+    var
+        EI: ErrorInfo;
+        C: ErrorInfo;
+        Id: Text;
+    begin
+        EI := S.Build(0, true);
+        C := S.TestFieldPassed(EI);
+        Id := S.IdOf(C.Message);
+        C := S.Collect(EI);
+        Check(S.Shape(C.Message) + '|' + Format(S.IdOf(C.Message) = Id), 'LF bare|Yes');
+    end;
+
+    [Test]
+    procedure Passed_TestField_TestField()
+    var
+        EI: ErrorInfo;
+        C: ErrorInfo;
+        Id: Text;
+    begin
+        EI := S.Build(0, true);
+        C := S.TestFieldPassed(EI);
+        Id := S.IdOf(C.Message);
+        C := S.CollectTestField(EI);
+        Check(S.Shape(C.Message) + '|' + Format(S.IdOf(C.Message) = Id), 'LF bare|Yes');
+    end;
+
+    [Test]
+    procedure Passed_TestField_Raise()
+    var
+        EI: ErrorInfo;
+        C: ErrorInfo;
+        Id: Text;
+    begin
+        EI := S.Build(0, true);
+        C := S.TestFieldPassed(EI);
+        Id := S.IdOf(C.Message);
+        EI.Collectible(false);
+        asserterror Error(EI);
+        Check(S.Shape(GetLastErrorText()) + '|' + Format(S.IdOf(GetLastErrorText()) = Id), '\ bare|No');
     end;
 }

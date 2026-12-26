@@ -110,6 +110,8 @@ enum Prop {
     PageNo,
     CustomDimensions,
     Actions,
+    /// Not a property: a pinned collection collected a copy of it (`note_collected`). A read of its own Message is not pinned.
+    Given,
 }
 
 /// Notes a write of `p`. The pinned tests write each property of a new ErrorInfo at most once and none of a collected one, so a
@@ -291,11 +293,13 @@ text_prop!(detailed_message, detailed_message, DetailedMessage, set_measured);
 text_prop!(control_name, control_name, ControlName, set);
 
 /// `Message`. A read of a Message that a measured collection no pinned test covers gave runs through assumption
-/// `errorinfo-internal-text` wherever it happens, also in a later test that kept the ErrorInfo (`collect_measured`).
+/// `errorinfo-internal-text` wherever it happens, also in a later test that kept the ErrorInfo (`collect_measured`). So does a read
+/// of the Message of the ErrorInfo a pinned collection was given (`Prop::Given`).
 fn message_text(c: &mut dyn Ctx, mut r: Option<&mut Value>, a: &mut [Value]) -> Out {
     if a.is_empty() {
         let unpinned = with_state(r.as_deref_mut(), |s| {
-            s.unpinned && s.collected_internal.as_ref().is_some_and(|m| m.message == s.message)
+            let collected = s.collected_internal.as_ref().is_some_and(|m| m.message == s.message);
+            s.unpinned && (collected || s.written & (1 << Prop::Given as u16) != 0)
         })?;
         assume_if(unpinned);
     }
@@ -477,9 +481,7 @@ fn raise_internal(c: &mut dyn Ctx, info: &Value, collectible: bool) -> Out {
         });
         if c.collect_error(&copy) {
             assume_if(if collected { !pinned } else { after });
-            if !(collected && pinned) {
-                note_unpinned_use(info);
-            }
+            note_collected(info, collected && pinned);
             return Ok(Value::Null);
         }
     }
@@ -541,10 +543,21 @@ pub fn testfield_collect_internal(c: &mut dyn Ctx, info: &Value, copy: &Value, r
         None => s.collected_internal = None,
     });
     assume_if(if measured { !pinned } else { after_measured(c, info) });
-    if !(measured && pinned) {
-        note_unpinned_use(info);
-    }
+    note_collected(info, measured && pinned);
     measured
+}
+
+/// Notes that `info` was given to an `Error` or a `TestField` that collected it. The pinned tests go on with the ErrorInfo that
+/// GetCollectedErrors returned, not with the one they gave, unless that one was itself collected before
+/// (corpus:"LT EIS Internal Scopes"/Collected_CollectedAgain_Message).
+fn note_collected(info: &Value, pinned: bool) {
+    if pinned && collected_measured(info) {
+        return;
+    }
+    note_unpinned_use(info);
+    if pinned {
+        state_mut_of(info, |s| s.written |= 1 << Prop::Given as u16);
+    }
 }
 
 /// A measured collection of an Internal ErrorInfo: one never collected gets the generic text, CR LF, `Correlation ID: `
