@@ -153,7 +153,7 @@ impl Session {
         if !host.borrow().dirty || scope_of_host(st) != Some(FailedLinkScope::Measured) {
             return Ok(());
         }
-        if !call_measured_after_typing(name, on_field) || !self.typed_host_save_measured(&host) {
+        if !call_measured_after_typing(name, on_field) || !self.typed_host_save_measured(&host)? {
             if open_pinned(&host) {
                 // Main's rules (`first_part_access`).
                 return Ok(());
@@ -164,15 +164,12 @@ impl Session {
         }
         let writes = writes && name == PageMethod::Value;
         let focuses = on_field && (writes || matches!(name, PageMethod::Activate | PageMethod::SetValue));
-        let other_reached = (host.borrow().parts.iter()).any(|(_, p)| !Rc::ptr_eq(p, st) && p.borrow().part_accessed);
         // `first_part_access` has nothing left to store.
         let reached = std::mem::replace(&mut st.borrow_mut().part_accessed, true);
         // Main stores the row there too, by the rules for a part write and for the first field read (`first_part_access`).
         let as_main = open_pinned(&host)
             && shows_row(st)
-            && (writes
-                || name == PageMethod::SetValue
-                || (on_field && name == PageMethod::Value && !reached && !other_reached));
+            && (writes || name == PageMethod::SetValue || (on_field && name == PageMethod::Value && !reached));
         // Where main opens the host, only a save that does something is a new answer: it is marked below.
         if !open_pinned(&host) {
             assume(Assumption::PartLinkErrorSwallowed);
@@ -239,14 +236,20 @@ impl Session {
 
     /// Whether the save of the row of `host` has the form of the `TypedHost_*` cells: a stored row, on a page that allows it, without a
     /// table extension or a subscriber of the page.
-    fn typed_host_save_measured(&self, host: &St) -> bool {
+    fn typed_host_save_measured(&mut self, host: &St) -> Result<bool, Signal> {
         let engine = self.engine();
         let page = host.borrow().object as usize;
-        let table = self.page_rec(host).borrow().table as usize;
-        shows_row(host)
-            && !matches!(flag_denied(&engine, page, "ModifyAllowed"), Ok(true) | Err(_))
-            && !engine.events.any_subscriber_of(page)
-            && (engine.program.objects[table].table.as_ref()).is_some_and(|t| t.extensions.is_empty())
+        let rec = self.page_rec(host);
+        let table = rec.borrow().table as usize;
+        // `first_part_access` saves nothing for the two either.
+        if !shows_row(host) || rec.borrow().temporary || self.stored_row(&rec)?.is_none() {
+            return Ok(false);
+        }
+        Ok(
+            !matches!(flag_denied(&engine, page, "ModifyAllowed"), Ok(true) | Err(_))
+                && !engine.events.any_subscriber_of(page)
+                && (engine.program.objects[table].table.as_ref()).is_some_and(|t| t.extensions.is_empty()),
+        )
     }
 
     /// [`Session::save_host_edit_at_part_call`] on a part without a source table (al-runner issue 11180):

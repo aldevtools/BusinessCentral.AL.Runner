@@ -761,3 +761,82 @@ page 78734 "NFL Card Modify Code"
         exit(true);
     end;
 }
+
+page 78732 "NFL Temporary Host"
+{
+    PageType = Document;
+    SourceTable = "NFL Head";
+    SourceTableTemporary = true;
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("Code"; Rec."Code") { }
+                field(Note; Rec.Note) { }
+            }
+            part(Lines; "NFL Part")
+            {
+                SubPageLink = "Head Code" = field("Code");
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Rec."Code" := 'H1';
+        Rec.Insert();
+    end;
+
+    trigger OnModifyRecord(): Boolean
+    var
+        Log: Codeunit "NFL Log";
+    begin
+        Log.Add('MOD');
+    end;
+}
+
+page 78733 "NFL Runs Page"
+{
+    PageType = Document;
+    SourceTable = "NFL Head";
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("Code"; Rec."Code") { }
+            }
+            part(Lines; "NFL Part")
+            {
+                SubPageLink = "Head Code" = field("Code");
+            }
+        }
+    }
+
+    actions
+    {
+        area(Navigation)
+        {
+            action(OpenPlain) { RunObject = page "NFL Plain Card"; }
+        }
+    }
+}
+
+page 78735 "NFL Plain Card"
+{
+    PageType = Card;
+    SourceTable = "NFL Head";
+
+    layout
+    {
+        area(Content)
+        {
+            field("Code"; Rec."Code") { }
+        }
+    }
+}

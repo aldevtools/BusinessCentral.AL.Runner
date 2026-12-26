@@ -577,6 +577,19 @@ impl Session {
                 if table.is_some_and(|t| t.fields[pos].on_validate.is_some()))
     }
 
+    /// Whether control `idx` of `page` is an action of the page itself with an OnAction and without a RunObject, as in the
+    /// `HostCode_Failed_*Action*` cells.
+    fn own_action_with_code(&self, page: &St, idx: usize) -> bool {
+        let engine = self.engine();
+        let control = &page_of(&engine, page).controls[idx];
+        control.trigger("onaction").is_some()
+            && control.run_object.is_none()
+            && control.action_ref.is_none()
+            && control.owner.is_none()
+            && control.ext_modifies.is_empty()
+            && control.ext_triggers.is_empty()
+    }
+
     fn answer_control_beside_failed_link(
         &mut self,
         c: &ControlRef,
@@ -598,7 +611,19 @@ impl Session {
                 "TestField.{name} after a link value failed its validation as a host opened that is no Card or Document or has another part of an unmeasured form (not pinned)"
             ));
         }
-        if name == PageMethod::Invoke && own.is_some() && matches!(c.target, ControlTarget::Control(_)) {
+        if let (PageMethod::Invoke, true, ControlTarget::Control(idx)) = (name, own.is_some(), &c.target) {
+            if !self.own_action_with_code(page, *idx) {
+                if open_pinned(page) {
+                    // Main's answer for the action and for every step after it, a second read of the part included.
+                    if let Some(link) = page.borrow_mut().failed_link.as_mut() {
+                        link.scope = FailedLinkScope::AsBefore;
+                    }
+                    return Ok(None);
+                }
+                return unsupported(
+                    "an action with a RunObject, of a page extension or an actionref, on a host with a failed link value (whether it runs is not pinned)",
+                );
+            }
             // BC runs no action the host page declares: Invoke answers, and only what the test typed into a row of a part is stored
             // (the `HostCode_Failed_*Action*` cells of "PGF Typed Host Tests", `*_Rows_TypeRefresh` of "PGF Failed Link Beside Tests").
             assume(Assumption::PartLinkErrorSwallowed);
