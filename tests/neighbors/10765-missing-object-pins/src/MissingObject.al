@@ -345,6 +345,13 @@ codeunit 50755 "MN Check"
             Error('%1', GetLastErrorCode());
     end;
 
+    procedure FromAction(Want: Text)
+    begin
+        Named(Want);
+        if GetLastErrorCode() <> 'TestWrapped:AL' then
+            Error('%1', GetLastErrorCode());
+    end;
+
     procedure Named(Want: Text)
     var
         Got: Text;
@@ -598,7 +605,7 @@ codeunit 50760 "MN Tests"
     begin
         CardPage.OpenView();
         asserterror CardPage.RunCodeunit.Invoke();
-        Check.Named('MN Page');
+        Check.FromAction('MN Page');
     end;
 
     [Test]
@@ -732,7 +739,7 @@ codeunit 50765 "MN N5"
     begin
         CardPage.OpenView();
         asserterror CardPage.RunReport.Invoke();
-        Check.Named('MN Page');
+        Check.FromAction('MN Page');
     end;
 }
 
@@ -748,7 +755,7 @@ codeunit 50766 "MN N6"
     begin
         CardPage.OpenView();
         asserterror CardPage.ViaProcedure.Invoke();
-        Check.Named('MN Page');
+        Check.FromAction('MN Page');
     end;
 }
 

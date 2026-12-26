@@ -3240,6 +3240,8 @@ impl Session {
 /// - `DB:RecordExists` of an Insert of a duplicate primary key ("The record in table ... already exists."): corpus:"LT AZ Error Texts"/PageAction_DuplicateInsert
 ///   (`TestWrapped:CSideDuplicateKey`). The same code of a unique index violation is not pinned.
 ///
+/// Assumption `missing-object-one-frame-caller`: a missing codeunit or report, `TestWrapped:AL`.
+///
 /// A code that is already wrapped, or already unpinned, stays. Every other code has no pinned wrapped form: it becomes the
 /// unpinned mark, so a read of it refuses the test (docs/probes-needed.md, "TestPage action error codes").
 pub(super) fn action_error_code(code: &str, message: &str) -> String {
@@ -3250,6 +3252,15 @@ pub(super) fn action_error_code(code: &str, message: &str) -> String {
         c if crate::permission_triggers::wraps_as_permission(c, message) => "TestWrapped:Permission".into(),
         "DB:RecordNotFound" => "TestWrapped:CSideRecordNotFound".into(),
         "DB:RecordExists" if message.starts_with("The record in table ") => "TestWrapped:CSideDuplicateKey".into(),
+        // A missing codeunit or report (corpus PR 2875, PageAction_Codeunit and PageAction_Report).
+        "AL:MetadataNotFound"
+            if ["CodeUnit", "Report"]
+                .iter()
+                .any(|k| message.starts_with(&format!("You tried to invoke the {k} object "))) =>
+        {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::MissingObjectOneFrameCaller);
+            "TestWrapped:AL".into()
+        }
         c if c.starts_with("TestWrapped") || c == al_builtins::native::UNPINNED_ERROR => c.into(),
         _ => al_builtins::native::UNPINNED_ERROR.into(),
     }
