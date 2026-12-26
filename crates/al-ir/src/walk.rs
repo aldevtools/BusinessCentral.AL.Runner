@@ -839,7 +839,10 @@ fn walk_calc_value<V: RefVisitor>(value: &mut CalcValue, v: &mut V) {
     match value {
         CalcValue::Const(c) => walk_const(c, v),
         // Positions in the table being calculated.
-        CalcValue::Field(f) | CalcValue::UpperLimit(f) | CalcValue::FieldFilter(f) => fld(v, f, TableOf::Own),
+        CalcValue::Field(f)
+        | CalcValue::UpperLimit(f)
+        | CalcValue::FieldFilter(f)
+        | CalcValue::UpperLimitOfFilter(f) => fld(v, f, TableOf::Own),
         CalcValue::Filter(_) => {}
     }
 }

@@ -2168,6 +2168,8 @@ pub enum CalcValue {
     UpperLimit(usize),
     /// `field(filter(X))`: X's value read as a filter expression.
     FieldFilter(usize),
+    /// `field(upperlimit(filter(X)))`.
+    UpperLimitOfFilter(usize),
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

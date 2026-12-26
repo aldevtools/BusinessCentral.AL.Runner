@@ -99,6 +99,8 @@ impl Session {
             ir::CalcValue::UpperLimit(f) | ir::CalcValue::FieldFilter(f) if is_flowfield(table, f) => {
                 Calculated::NotMeasured
             }
+            // No cell without a company has `field(upperlimit(filter()))`.
+            ir::CalcValue::UpperLimitOfFilter(_) => Calculated::NotMeasured,
             _ => so_far,
         });
         match compared {
@@ -277,9 +279,10 @@ impl Session {
                 sources.push(calc.table);
             }
             let compared = calc.conds.iter().filter_map(|c| match c.value {
-                ir::CalcValue::Field(f) | ir::CalcValue::UpperLimit(f) | ir::CalcValue::FieldFilter(f) => {
-                    Some((table, f))
-                }
+                ir::CalcValue::Field(f)
+                | ir::CalcValue::UpperLimit(f)
+                | ir::CalcValue::UpperLimitOfFilter(f)
+                | ir::CalcValue::FieldFilter(f) => Some((table, f)),
                 ir::CalcValue::Const(_) | ir::CalcValue::Filter(_) => None,
             });
             let of_source = calc

@@ -219,6 +219,10 @@ pub struct MemStore {
     alt_cache: std::cell::RefCell<alt_cache::AltCache>,
     /// The stamp of the store's last write (`next_stamp`); never goes back, so a stamp is never reused.
     counter: u64,
+    /// The moment of the last write or lock asked of each table ([`MemStore::asked_since`]). No part of the transaction: neither a
+    /// rollback nor a snapshot put back takes one away. A company dropped, renamed or copied notes none: no row is left, or none
+    /// was there, for a loop to go on to.
+    asked: crate::pmap::PMap<Slot, u64>,
     /// Tables that have no stored rows (ADR-019).
     virtuals: Option<std::rc::Rc<dyn VirtualTables>>,
     /// Rows a table holds before anything wrote to it (ADR-020).
@@ -942,6 +946,24 @@ impl MemStore {
             .collect()
     }
 
+    /// Whether table `t` was written, or a write or a lock was asked of it ([`MemStore::note_asked`]), after the moment `since`
+    /// ([`MemStore::moment`]) in the company of `cx`: also a write that a rollback undid.
+    pub fn asked_since(&self, cx: &AccessContext, t: &TableDef, since: u64) -> bool {
+        self.asked.get(&slot(cx, t)).is_some_and(|at| *at > since)
+    }
+
+    /// A moment later than every write so far and earlier than the next one, for [`MemStore::asked_since`] and
+    /// [`MemStore::tables_changed_since`].
+    pub fn moment(&self) -> u64 {
+        next_stamp()
+    }
+
+    /// Notes for [`MemStore::asked_since`] that a write or a lock was asked of table `t`, whatever becomes of it: the caller
+    /// knows a write that is refused before it reaches the store. No change of the table: its version and the change counter stay.
+    pub fn note_asked(&mut self, cx: &AccessContext, t: &TableDef) {
+        self.asked.insert(slot(cx, t), next_stamp());
+    }
+
     /// Whether any write since the last commit or rollback is pending.
     pub fn has_uncommitted(&self) -> bool {
         !(self.tables.ptr_eq(&self.committed) || (self.tables.is_empty() && self.committed.is_empty()))
@@ -1376,7 +1398,9 @@ impl MemStore {
     fn touch(&mut self, cx: &AccessContext, t: &TableDef) {
         self.counts.writes.set(self.counts.writes.get() + 1);
         self.stamp();
-        self.versions.insert(slot(cx, t), self.counter);
+        let slot = slot(cx, t);
+        self.asked.insert(slot.clone(), self.counter);
+        self.versions.insert(slot, self.counter);
     }
 
     /// `touch` for a change of the table's shape (see `shapes`).
@@ -1809,7 +1833,9 @@ impl SnapshotStore for MemStore {
         let counter = self.counter.max(s.counter);
         // Whether the store stands for the database or a table connection is its role, not part of the rows a snapshot holds.
         let (database, connection) = (self.database, self.connection);
+        let asked = std::mem::take(&mut self.asked);
         *self = s;
+        self.asked = asked;
         self.counter = counter;
         self.database = database;
         self.connection = connection;

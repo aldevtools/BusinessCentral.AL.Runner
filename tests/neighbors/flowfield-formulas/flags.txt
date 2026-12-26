@@ -1,0 +1,3 @@
+# Two companies, so a loop in one can meet a write in the other.
+--companies
+CRONUS International Ltd.,NFF Other Co

@@ -158,6 +158,7 @@ impl Session {
             }
             self.table_event(t, "onaftermodifyevent", rec, Some(&xrec), run, None)?;
         }
+        self.note_write_asked(rec, t);
         Ok(Value::Boolean(true))
     }
 }

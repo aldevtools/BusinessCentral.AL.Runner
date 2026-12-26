@@ -1233,6 +1233,7 @@ impl Lowerer<'_> {
                 CondValue::Field(n) => ir::CalcValue::Field(own_pos(n)?),
                 CondValue::UpperLimit(n) => ir::CalcValue::UpperLimit(own_pos(n)?),
                 CondValue::FieldFilter(n) => ir::CalcValue::FieldFilter(own_pos(n)?),
+                CondValue::UpperLimitOfFilter(n) => ir::CalcValue::UpperLimitOfFilter(own_pos(n)?),
             };
             conds.push(ir::CalcCond { field: pos, value });
         }

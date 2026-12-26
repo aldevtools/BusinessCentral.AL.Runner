@@ -33,6 +33,7 @@ impl Session {
         if method.writes_order(args.len()) {
             rec.borrow_mut().filter_generation.bump_order();
         }
+        Self::drop_key_read(method, rec);
         if let (RecordOp::CopyFilter, Some(Value::Record(target))) = (method, args.get(1)) {
             target.borrow_mut().filter_generation.bump();
         }
@@ -564,6 +565,7 @@ impl Session {
                 // The database event follows the table's triggers and precedes the write
                 // (corpus:"Test Trigger Dispatch Order"/TriggerOrder_Insert_RecordPipeline_IsStable).
                 let insert_hook = self.insert_db_hook(&t, rec, of_al, [statement, run, keep_id])?;
+                self.note_write_asked(rec, &t);
                 // The platform's own User trigger runs below the events and triggers (usertable.rs).
                 let user_row = self.is_user_row(&t, rec.borrow().temporary);
                 if user_row {
@@ -876,9 +878,8 @@ impl Session {
                     }
                     self.run_ext_trigger(&t, "OnModify", rec, xrec.as_ref())?;
                 }
-                if caller.is_al_statement() {
-                    self.changed_system_id(&t, rec)?;
-                }
+                let system_id = self.changed_system_id(&t, rec, caller.is_al_statement());
+                self.asked_if_refused(rec, &t, system_id)?;
                 // A trigger put the id back: the check left out above (corpus PR 2555 `SidRestored_*`; with the id assigned
                 // BC raises DB:RecordChanged on a stale buffer, main's stale rule answers without an error).
                 if other_id
@@ -1689,6 +1690,7 @@ impl Session {
                                         al_ir::CalcValue::Field(_)
                                             | al_ir::CalcValue::UpperLimit(_)
                                             | al_ir::CalcValue::FieldFilter(_)
+                                            | al_ir::CalcValue::UpperLimitOfFilter(_)
                                     )
                                 })
                             })
@@ -1946,7 +1948,8 @@ impl Session {
                 // Rec with another SystemId than its row's: after the triggers, behind that error (`changed_system_id.rs`).
                 let mut stale = self.stale_rename(&cx, rec, &t, &refs, &old, &new, from_al, rename_note.0);
                 if !from_al || !Self::holds_other_system_id(&t, rec) {
-                    std::mem::replace(&mut stale, Ok(()))?;
+                    let stale = std::mem::replace(&mut stale, Ok(()));
+                    self.asked_if_refused(rec, &t, stale)?;
                 }
                 let blank_key = self.blank_key_rename(&cx, rec, &t, &refs, &old, &new, from_al)?;
                 // The row is found under the key the column holds (corpus:"LT P130 Date Filters"/RH_TimeKey_Milliseconds_ModifyRenameDelete: the record holds 10:00:00 after
@@ -1988,12 +1991,8 @@ impl Session {
                 // Names the new key (`changed_system_id.rs`).
                 // Either error leaves Rec as it was before the Rename, a trigger's writes undone too (corpus PR 2555 `SidMatrix_*`,
                 // the variable after the error).
-                let system_id = if from_al {
-                    self.changed_system_id(&t, rec)
-                } else {
-                    Ok(())
-                };
-                if let Err(e) = system_id.and(stale) {
+                let system_id = self.changed_system_id(&t, rec, from_al);
+                if let Err(e) = self.asked_if_refused(rec, &t, system_id.and(stale)) {
                     rec.borrow_mut().fields = old.clone().into();
                     return Err(e);
                 }

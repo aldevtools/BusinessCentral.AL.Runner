@@ -1,0 +1,45 @@
+# key	entry
+NFF Changed::SignedMin_CalcFields	PINNED corpus:"FFM MinMax Tests"/FlowFieldNegatedMin_WhereConstFieldFilter_Values
+NFF Changed::SignedMax_CalcFields	PINNED corpus:"FFM MinMax Tests"/FlowFieldNegatedMax_WhereConstFieldFilter_Values
+NFF Changed::SignedMin_NoRow	PINNED corpus:"FFM MinMax Tests"/FlowFieldNegatedMin_NoMatchingRows_EmptyResult
+NFF Changed::SignedLookup_CalcFields	PINNED corpus:"FFM Lookup Tests"/FlowFieldNegatedLookupDecimal_WhereConstFieldFilter_Values
+NFF Changed::SignedLookup_CalcFieldsOfThree	PINNED corpus:"FFM Lookup Tests"/FlowFieldNegatedLookupDecimal_WhereConstFieldFilter_Values
+NFF Changed::SignedLookup_SetAutoCalcFieldsGet	PINNED corpus:"FFM Ops Tests"/SetAutoCalcFields_EveryKind_GetFindSetNext
+NFF Changed::SignedLookup_CalcFieldsInTableCode	PINNED corpus:"FFM Lookup Tests"/FlowFieldNegatedLookupDecimal_WhereConstFieldFilter_Values
+NFF Changed::SignedLookup_FilterCount	PINNED corpus:"FFM Ops Tests"/FlowFieldFilter_SetRangeSetFilter_Group3
+NFF Changed::SignedLookup_FilterRows	PINNED corpus:"FFM Ops Tests"/FlowFieldFilter_SetRangeSetFilter_Group3
+NFF Changed::SignedLookup_FilterThenCalcFields	PINNED corpus:"FFM Ops Tests"/FlowFieldFilter_SetRangeSetFilter_Group3
+NFF Changed::SignedLookup_KeyRows	PINNED corpus:"FFM Ops Tests"/FlowFieldSort_SetCurrentKeyFlowField_RowOrder
+NFF Changed::SignedLookup_KeyRowsDescending	PINNED corpus:"FFM Ops Tests"/FlowFieldSort_FlowFieldFirstThenStoredField_RowOrder
+NFF Changed::SignedLookup_KeyLoopWithCalcFields	ASSUMED flowfield-key-place-of-read (corpus pull request 2852 FlowFieldSort_LoopOverLookup_NothingChanges)
+NFF Changed::UpperLimitOfFilter_Range	PINNED corpus:"FFM SumAvg Tests"/FlowFieldSum_WhereUpperLimit_UnsetAndSet
+NFF Changed::UpperLimitOfFilter_NotSet	PINNED corpus:"FFM SumAvg Tests"/FlowFieldSum_WhereUpperLimit_UnsetAndSet
+NFF Changed::UpperLimit_DecimalFromValue	PINNED corpus:"FFM SumAvg Tests"/FlowFieldSum_WhereUpperLimit_UnsetAndSet
+NFF Changed::UpperLimit_LastTwoEnumMembers	PINNED corpus:"FFM CountExist Tests"/FlowFieldCount_WhereUpperLimit_UnsetAndSet
+NFF Changed::DateRangeOverIntegerField	ASSUMED date-flow-filter-over-integer (corpus pull request 2852 FlowFieldSum_DateFilterOverInteger_Range_MatchesTheNumbersBetween)
+NFF Changed::UpperLimit_LastTwoMembersOfAnExtendedEnum	PINNED corpus:"FFM CountExist Tests"/FlowFieldCount_WhereUpperLimit_UnsetAndSet
+NFF Changed::DateRangeOverIntegerField_RowBeyondSeven	ASSUMED date-flow-filter-over-integer (corpus pull request 2852 FlowFieldSum_DateFilterOverInteger_Range_MatchesTheNumbersBetween)
+NFF Changed::DateOverIntegerField_OneValue	ASSUMED date-flow-filter-over-integer (corpus pull request 2852 FlowFieldSum_DateFilterOverInteger_OneDate_MatchesItsNumber)
+NFF Changed::DateRangeOverIntegerField_StartsEarly	ASSUMED date-flow-filter-over-integer (corpus pull request 2852 FlowFieldSum_DateFilterOverInteger_Range_MatchesTheNumbersBetween)
+NFF Changed::DateRangeOverIntegerField_RowAtTheNumberOfADate	ASSUMED date-flow-filter-over-integer (corpus pull request 2852 FlowFieldSum_DateFilterOverInteger_Range_MatchesTheNumbersBetween)
+NFF Changed::DateFilterOverIntegerField_OpenStart	ASSUMED date-flow-filter-over-integer (corpus pull request 2852 FlowFieldSum_DateFilterOverInteger_OpenRangeAndComparison)
+NFF Changed::SignedLookup_KeyLoopMovesCurrentRow	ASSUMED flowfield-key-place-of-read (corpus pull request 2852 FlowFieldSort_LoopOverLookup_CurrentRowMovesLater)
+NFF Changed::SignedLookup_KeyLoopMovesCurrentRowWithCalcFields	ASSUMED flowfield-key-place-of-read (corpus pull request 2852 FlowFieldSort_LoopOverLookup_CurrentRowMovesLater)
+NFF Changed::Lookup_KeyLoopMovesCurrentRowWithCalcFields	ASSUMED flowfield-key-place-of-read (corpus pull request 2852 FlowFieldSort_LoopOverLookup_CurrentRowMovesToEnd)
+NFF Changed::SignedLookup_KeyLoopAfterAWriteTakenBack	ASSUMED flowfield-key-place-of-read (corpus pull request 2852 FlowFieldSort_NextAfterLookupRead_SecondRow_WriteTakenBack)
+NFF Changed::SignedLookup_KeyLoopAfterAnEarlierWriteTakenBack	ASSUMED flowfield-key-place-of-read (corpus pull request 2876 FlowFieldSort_RollbackInLoop_OwnRowModified_LookedUpRowWritten_KeepsTheReadPlace)
+NFF Changed::SignedLookup_KeyLoopValueOfTheRowTakenBack	ASSUMED flowfield-key-place-of-read (corpus pull request 2876 FlowFieldSort_RollbackInLoop_ValueOfTheReadRow_ChangedBeforeTheRead_KeepsTheReadPlace)
+NFF Changed::SignedLookup_KeyLoopValueOfTheRowTakenBack_CalcFields	ASSUMED flowfield-key-place-of-read (corpus pull request 2876 FlowFieldSort_RollbackInLoop_ValueOfTheReadRow_ChangedBeforeTheRead_KeepsTheReadPlace)
+NFF Changed::SignedLookup_KeyLoopValueChangedInTheLoopTakenBack	ASSUMED flowfield-key-place-of-read (corpus pull request 2876 FlowFieldSort_RollbackInLoop_ValueOfTheReadRow_ChangedAfterTheRead_KeepsTheReadPlace)
+NFF Changed::SignedLookup_KeyLoopValueChangedInTheLoopTakenBack_CalcFields	ASSUMED flowfield-key-place-of-read (corpus pull request 2876 FlowFieldSort_RollbackInLoop_ValueOfTheReadRow_ChangedAfterTheRead_KeepsTheReadPlace)
+NFF Changed::SignedLookup_KeyLoopWriteInAnotherCompany	ASSUMED flowfield-key-place-of-read (corpus pull request 2876 FlowFieldSort_NextInLoop_OtherCompany_RowModified_KeepsTheReadPlace)
+NFF Changed::SignedLookup_KeyLoopWriteInAnotherCompanyTakenBack	ASSUMED flowfield-key-place-of-read (corpus pull request 2876 FlowFieldSort_NextInLoop_OtherCompany_RowModifiedAndTakenBack_KeepsTheReadPlace)
+NFF Changed::SignedLookup_KeyLoopLockInAnotherCompany	ASSUMED flowfield-key-place-of-read (corpus pull request 2876 FlowFieldSort_NextInLoop_OtherCompany_LockTable_KeepsTheReadPlace)
+NFF Changed::SignedLookup_KeyLoopFailedModify	ASSUMED flowfield-key-place-of-read (corpus pull request 2876 FlowFieldSort_NextInLoop_ModifyOfAMissingRow_TakesTheCalculatedPlace)
+NFF Changed::SignedLookup_KeyLoopFailedInsert	ASSUMED flowfield-key-place-of-read (corpus pull request 2876 FlowFieldSort_NextInLoop_InsertOfAnExistingRow_TakesTheCalculatedPlace)
+NFF Changed::SignedLookup_KeyLoopLockTable	ASSUMED flowfield-key-place-of-read (corpus pull request 2876 FlowFieldSort_NextInLoop_LockTable_TakesTheCalculatedPlace)
+NFF Changed::SignedLookup_KeyLoopModifyAllOfNoRow	ASSUMED flowfield-key-place-of-read (corpus pull request 2876 FlowFieldSort_NextInLoop_ModifyAllOfNoRow_KeepsTheReadPlace)
+NFF Changed::SignedLookup_KeyLoopOfASharedTableWriteThroughAnotherCompany	ASSUMED flowfield-key-place-of-read (corpus pull request 2876 FlowFieldSort_LoopOverSharedTable_WriteInAnotherCompany_TakesTheCalculatedPlace)
+NFF Changed::SignedLookup_KeyLoopModifyToATakenUniqueValue	ASSUMED flowfield-key-place-of-read (corpus pull request 2876 FlowFieldSort_LoopOverSharedTable_ModifyToATakenUniqueValue_TakesTheCalculatedPlace)
+NFF Changed::SignedLookup_KeyLoopInsertOfATakenUniqueValue	ASSUMED flowfield-key-place-of-read (corpus pull request 2876 FlowFieldSort_LoopOverSharedTable_InsertOfATakenUniqueValue_TakesTheCalculatedPlace)
+NFF Changed::SignedLookup_KeyLoopStaleModify	ASSUMED flowfield-key-place-of-read (corpus pull request 2876 FlowFieldSort_LoopOverSharedTable_ModifyOfAStaleRecord_TakesTheCalculatedPlace)

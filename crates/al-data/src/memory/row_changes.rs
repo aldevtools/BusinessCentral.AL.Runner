@@ -214,6 +214,8 @@ impl MemStore {
             counts: _,
             database: _,
             connection: _,
+            // `asked_since` is compared with a moment a record remembers, and a record that remembers one is not imaged.
+            asked: _,
         } = self;
         committed_copies.iter().eq(base.committed_copies.iter())
             && committed_dropped_backed_companies

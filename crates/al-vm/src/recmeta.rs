@@ -819,14 +819,8 @@ impl Session {
                 self.lock_table_wait_check(t, temporary, args, crate::lock_table_wait::LockVia::Record)?;
                 // LockTable sets ReadIsolation back to Default (corpus:"LT CV Read Isolation Tests"/GetterAfterRecordOperations).
                 rec.borrow_mut().read_isolation = Default::default();
-                // On a database table it starts the write transaction, on a temporary one not
-                // (corpus:"Test Codeunit Run Write Tx"/RN_LockTable_WriteTransactionState, corpus:"Test Codeunit Run Write Tx"/RN_LockTable_Temporary_WriteTransactionState RN_LockTable_WriteTransactionState, _Temporary_).
-                if !rec.borrow().temporary {
-                    self.tx.open.locks.lock_tx = true;
-                    let table = rec.borrow().table;
-                    self.tx.open.note_locked_table(&rec.borrow());
-                    self.note_table_locked(rec, table);
-                    self.note_row_lock_table(table);
+                if !temporary {
+                    self.lock_database_table(rec, t);
                 }
                 Ok(Value::Null)
             }
@@ -1115,6 +1109,7 @@ impl Session {
         // So does the by-value copy's lack of its caller's set (record/filters/ByValueAutoCalcFields.al
         // `ByValueAutoCalc_Codeunit_CopyOfCopy`), which marks a read of the target.
         d.auto_calc_dropped = s.auto_calc_dropped;
+        d.flow_key_read = None;
         d.failed_insert_id = s.failed_insert_id;
         // SetLoadFields comes over with Copy (corpus:"LT RcA LoadFields"/SetLoadFields_Copy_And_Assignment).
         d.load.list = s.load.list;

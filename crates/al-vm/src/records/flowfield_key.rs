@@ -12,6 +12,7 @@
 //! points: `runs`, `scan_flowfield_key`.
 
 use super::*;
+use crate::flowfield_readers::value_in_key_order;
 
 /// The methods that run on a record marked with `why` ([`super::MEDIA_KEY`] or [`super::FLOWFIELD_KEY`]) besides the ones
 /// that give it a key of its own again: those that do not depend on the key or the order of the rows, and on a FlowField
@@ -209,7 +210,7 @@ impl Session {
             };
             let table = rec.borrow().table as usize;
             self.check_calc_field(table, ff)?;
-            row[ff] = self.calc_value(&probe, ff)?;
+            row[ff] = self.calc_key_value(rec, &probe, ff)?;
             rows.push((position(t, key, &row), row));
         }
         let mask = rec.borrow().field_descending;
@@ -224,14 +225,28 @@ impl Session {
             Ordering::Equal
         };
         rows.sort_by(|a, b| order(&a.0, &b.0));
+        // A `-lookup` orders by the value with the sign, and the buffer never holds that one.
+        let signed = self.signed_decimal_lookup(t.object as usize, ff);
+        let place = match after {
+            Some(a) if self.decimal_lookup(t.object as usize, ff) => Some(self.place_of_read(rec, t, ff, forward, a)?),
+            _ => after.clone(),
+        };
         let hit = if forward {
             rows.into_iter()
-                .find(|(p, _)| after.as_deref().is_none_or(|a| order(p, a) == Ordering::Greater))
+                .find(|(p, _)| place.as_deref().is_none_or(|a| order(p, a) == Ordering::Greater))
         } else {
             rows.into_iter()
                 .rev()
-                .find(|(p, _)| after.as_deref().is_none_or(|a| order(p, a) == Ordering::Less))
+                .find(|(p, _)| place.as_deref().is_none_or(|a| order(p, a) == Ordering::Less))
         };
-        Ok(Some(hit.map(|(_, row)| row)))
+        if let Some((place, _)) = &hit {
+            self.note_key_read(rec, t, ff, forward, place);
+        }
+        Ok(Some(hit.map(|(_, mut row)| {
+            if signed {
+                row[ff] = value_in_key_order();
+            }
+            row
+        })))
     }
 }

@@ -321,6 +321,7 @@ impl Session {
         rec: &Rec,
         entry: Option<(&[Value], Option<&Value>, u64)>,
     ) -> Result<(), Signal> {
+        self.note_write_asked(rec, t);
         let Some((facts, produced)) = self.operation_on(rec) else {
             return Ok(());
         };

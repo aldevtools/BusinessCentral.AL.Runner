@@ -513,8 +513,14 @@ impl Session {
         Err(self.record_changed(t, rec)?)
     }
 
+    /// [`Self::record_changed_error`] of a write refused now: BC finds it in the write, so the write was asked.
+    pub(crate) fn record_changed(&mut self, t: &TableDef, rec: &Rec) -> Result<Signal, Signal> {
+        self.note_write_asked(rec, t);
+        self.record_changed_error(t, rec)
+    }
+
     /// The error of a write through a stale buffer (corpus:"Test Record Stale Buffer Write").
-    pub(crate) fn record_changed(&self, t: &TableDef, rec: &Rec) -> Result<Signal, Signal> {
+    pub(crate) fn record_changed_error(&self, t: &TableDef, rec: &Rec) -> Result<Signal, Signal> {
         let identification = self.identification(t, &rec.borrow().fields)?;
         Ok(Signal::Error(Box::new(AlError {
             message: format!(

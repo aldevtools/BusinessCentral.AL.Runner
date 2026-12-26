@@ -41,6 +41,7 @@ mod enum_filter_error;
 pub(crate) mod field_direction;
 mod filter_error;
 mod flowfield_key;
+mod flowfield_place;
 mod followed_target;
 mod insert_buffer;
 mod measured_setfilter;
