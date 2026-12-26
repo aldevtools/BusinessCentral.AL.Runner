@@ -10,6 +10,12 @@ table 50750 "MN Blob"
     keys { key(PK; Id) { Clustered = true; } }
 }
 
+table 50751 "MN Row"
+{
+    fields { field(1; Id; Integer) { } }
+    keys { key(PK; Id) { Clustered = true; } }
+}
+
 page 50750 "MN Page"
 {
     actions
@@ -94,6 +100,12 @@ xmlport 50750 "MN XmlPort"
 
 codeunit 50750 "MN Inner"
 {
+    [TryFunction]
+    procedure TryReportModal(Id: Integer)
+    begin
+        Report.RunModal(Id);
+    end;
+
     [TryFunction]
     procedure TryCodeunit(Id: Integer)
     begin
@@ -203,6 +215,13 @@ page 50752 "MN Get Page"
 
 codeunit 50751 "MN Outer"
 {
+    procedure TryReportModal(Id: Integer)
+    var
+        Inner: Codeunit "MN Inner";
+    begin
+        Inner.TryReportModal(Id);
+    end;
+
     procedure TryCodeunit(Id: Integer)
     var
         Inner: Codeunit "MN Inner";
@@ -276,6 +295,13 @@ codeunit 50751 "MN Outer"
 
 codeunit 50752 "MN Top"
 {
+    procedure RunCodeunitObsolete(Id: Integer)
+    var
+        Outer: Codeunit "MN Outer";
+    begin
+        Outer.RunCodeunitObsolete(Id);
+    end;
+
     procedure RunCodeunit(Id: Integer)
     var
         Outer: Codeunit "MN Outer";
@@ -321,6 +347,12 @@ codeunit 50754 "MN Subscriber"
 
 codeunit 50756 "MN Own Subscriber"
 {
+    [EventSubscriber(ObjectType::Table, Database::"MN Row", 'OnAfterInsertEvent', '', false, false)]
+    local procedure RunOnInsert(var Rec: Record "MN Row")
+    begin
+        Codeunit.Run(99999999);
+    end;
+
     [EventSubscriber(ObjectType::Codeunit, Codeunit::"MN Tests", 'OnOwnEvent', '', false, false)]
     local procedure RunOnEvent(Id: Integer)
     begin
@@ -904,5 +936,65 @@ codeunit 50774 "MN N14"
     begin
         asserterror Inner.RunReportObsoleteViaLocal(99999999);
         Check.Caller('MN Inner');
+    end;
+}
+
+codeunit 50775 "MN N15"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Deep_CodeunitObsolete()
+    var
+        Check: Codeunit "MN Check";
+        Top: Codeunit "MN Top";
+    begin
+        asserterror Top.RunCodeunitObsolete(99999999);
+        Check.Caller('MN Outer');
+    end;
+}
+
+codeunit 50776 "MN N16"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure TableEvent_Codeunit()
+    var
+        Check: Codeunit "MN Check";
+        Row: Record "MN Row";
+    begin
+        asserterror Row.Insert();
+        Check.Caller('MN N16');
+    end;
+}
+
+codeunit 50777 "MN N17"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Nested_ReportRunModalTry()
+    var
+        Check: Codeunit "MN Check";
+        Outer: Codeunit "MN Outer";
+    begin
+        asserterror Outer.TryReportModal(99999999);
+        Check.Caller('MN Outer');
+    end;
+}
+
+codeunit 50778 "MN N18"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure PageAfterGet_Code()
+    var
+        CardPage: TestPage "MN Get Page";
+    begin
+        asserterror CardPage.OpenView();
+        if GetLastErrorCode() <> 'AL:TargetInvocation' then
+            Error('%1', GetLastErrorCode());
     end;
 }

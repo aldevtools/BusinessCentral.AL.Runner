@@ -73,6 +73,14 @@ enum Named {
     Frame(usize),
 }
 
+/// Whether an object of `kind` runs in a page, a report or an XmlPort.
+fn page_report_or_xmlport(kind: ObjKind) -> bool {
+    matches!(
+        kind,
+        ObjKind::Page | ObjKind::PageExtension | ObjKind::Report | ObjKind::ReportExtension | ObjKind::XmlPort
+    )
+}
+
 /// Whether the platform enters `r` for an event or a dialog: a subscriber or a handler function.
 fn entered_by_an_event_or_handler(r: &al_ir::Routine) -> bool {
     r.attributes
@@ -172,17 +180,10 @@ impl Session {
             return Ok(TEST_RUNNER_MGT);
         }
         let calling = self.frames.len().saturating_sub(1);
-        if matches!(
-            objects[self.frames[calling]].kind,
-            ObjKind::Page | ObjKind::PageExtension | ObjKind::Report | ObjKind::ReportExtension | ObjKind::XmlPort
-        ) {
+        if page_report_or_xmlport(objects[self.frames[calling]].kind) {
             return self.missing_object_trigger_caller(kind, base, calling);
         }
         if calling > base && self.frames[calling - 1] != self.frames[base] {
-            if kind == "Report" && self.in_nested_try_procedure(base, calling) {
-                assume(Assumption::MissingObjectOneFrameCaller);
-                return Ok(objects[self.frames[calling - 1]].name.as_str());
-            }
             return Err("the caller the missing-object error names for a call another object made below the test codeunit's own (measured: the layouts of the runs by id)".to_string());
         }
         match (base + 1..=calling).find(|&i| self.routine_of(i).is_some_and(entered_by_an_event_or_handler)) {
@@ -199,10 +200,11 @@ impl Session {
     }
 
     /// Whether frames `base + 1` and `calling` are two procedures of two codeunits other than the test codeunit, the second
-    /// a `[TryFunction]` called as a statement or not (corpus PR 2875, Nested_ReportTryFunction).
+    /// a `[TryFunction]` (corpus PR 2875, Nested_ReportTryFunction), below a `[Test]` method.
     fn in_nested_try_procedure(&self, base: usize, calling: usize) -> bool {
         calling == base + 2
             && self.tx.try_depth == 1
+            && self.is_test_method(self.frames[base], self.call_stack[base].routine)
             && (base + 1..=calling).all(|i| self.plain_codeunit_procedure(i) && self.frames[i] != self.frames[base])
             && self.frames[calling] != self.frames[calling - 1]
             && self.only_attributes(base + 1..=base + 1, &[])
@@ -215,9 +217,17 @@ impl Session {
     /// procedure of the test codeunit that a MessageHandler calls (Handler_LocalProcedure).
     fn measured_entered_frame(&self, kind: &str, entered: usize, calling: usize) -> bool {
         let has = |name| self.routine_of(entered).is_some_and(|r| Self::has_attribute(r, name));
+        // The frame below the subscriber is the event frame of an event the test codeunit publishes, not a table or page event.
+        let base = self.test_frame_base();
+        let own_event = entered == base + 2
+            && self.call_stack[entered - 1].event
+            && self.frames[entered - 1] == self.frames[base]
+            && self
+                .routine_of(entered - 1)
+                .is_some_and(Self::integration_event_measured);
         match (kind, calling - entered) {
-            ("CodeUnit", 0) => has("MessageHandler") || has("ConfirmHandler") || has("EventSubscriber"),
-            ("Table", 0) => has("MessageHandler") || has("EventSubscriber"),
+            ("CodeUnit", 0) => has("MessageHandler") || has("ConfirmHandler") || own_event,
+            ("Table", 0) => has("MessageHandler") || own_event,
             ("CodeUnit", 1) => {
                 has("MessageHandler") && self.frames[calling] == self.frames[entered] && self.tx.try_depth == 0
             }
@@ -393,12 +403,17 @@ impl Session {
         use RunById::{CodeunitRun, PageRun, QuerySaveAsXml, ReportRun, XmlportExport, XmlportRun};
         let base = self.test_frame_base();
         let test = *self.frames.get(base)?;
+        let calling = self.frames.len().checked_sub(1)?;
+        if run == ReportRun && self.in_nested_try_procedure(base, calling) {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::MissingObjectOneFrameCaller);
+            return Some(Ok(Named::Frame(calling - 1)));
+        }
         let in_test_method = self.tx.try_depth == 0 && self.is_test_method(test, self.call_stack.get(base)?.routine);
         if !in_test_method {
             return None;
         }
-        let calling = self.frames.len().checked_sub(1)?;
-        let (named, any_attribute) = if let Some(publisher) = self.publisher_below_subscriber(base, calling) {
+        let publisher = self.publisher_below_subscriber(base, calling);
+        let (named, any_attribute) = if let Some(publisher) = publisher {
             (run == CodeunitRun { guarded: false }).then_some((Named::Frame(publisher), false))?
         } else {
             let above = base + 1..=calling;
@@ -422,12 +437,21 @@ impl Session {
                 _ => return None,
             }
         };
-        let frames = base + 1..=calling;
         let local_report = run == ReportRun && calling == base + 2 && self.frames[calling] == self.frames[calling - 1];
-        let obsolete = !any_attribute && !self.only_attributes(frames.clone(), &EVENT_ATTRIBUTES);
+        let obsolete = !any_attribute && !self.only_attributes(base + 1..=calling, &EVENT_ATTRIBUTES);
         if obsolete {
-            let measured = matches!((calling - base, run), (2, ReportRun) | (3, CodeunitRun { .. })) && !local_report;
-            if !measured || !self.only_attributes(frames, &["IntegrationEvent", "EventSubscriber", "Obsolete"]) {
+            // The one frame a cell has the attribute at: the raising procedure, or the nested one that runs the report.
+            let at = match publisher {
+                Some(_) => Some(base + 1),
+                None => (run == ReportRun && calling == base + 2 && !local_report).then_some(calling),
+            };
+            let measured = |at: usize| {
+                self.only_attributes(at..=at, &["Obsolete"])
+                    && (base + 1..=calling)
+                        .filter(|&i| i != at)
+                        .all(|i| self.only_attributes(i..=i, &EVENT_ATTRIBUTES))
+            };
+            if !at.is_some_and(measured) {
                 return Some(Err(
                     "the caller the missing-object error names below a procedure with an attribute (not measured)",
                 ));
@@ -525,15 +549,33 @@ impl Session {
             && (self.frames.get(base)).is_some_and(|&o| Self::is_test_codeunit(&self.engine.program.objects[o]))
     }
 
+    /// Whether a page, a report or an XmlPort is on the call stack above the test codeunit. The code of the error is then not
+    /// known where the caller is not: a codeunit missing in a page's OnAfterGetCurrRecord comes out as `AL:TargetInvocation`
+    /// on a local BC of the major 28 (no cell yet). Below no test codeunit: false, the code stays as it was.
+    fn below_a_page_report_or_xmlport(&self) -> bool {
+        let objects = &self.engine.program.objects;
+        let base = self.test_frame_base();
+        self.frames
+            .get(base)
+            .is_some_and(|&o| Self::is_test_codeunit(&objects[o]))
+            && self.frames[base + 1..]
+                .iter()
+                .any(|&o| page_report_or_xmlport(objects[o].kind))
+    }
+
     /// The missing-object error naming `caller`; `Err`: the caller is not known, and the error is raised with its pinned
-    /// code and a text a read of which refuses, naming why.
+    /// code (but [`Session::below_a_page_report_or_xmlport`]) and a text a read of which refuses, naming why.
     fn missing_object_named(&self, kind: &str, id: i64, caller: Result<&str, String>) -> Signal {
         match caller {
             Ok(caller) => self.missing_object_from(kind, id, caller),
             Err(why) => match self.missing_may_be_skipped(kind, id) {
                 Some(skipped) => Signal::unsupported(skipped),
                 None => Signal::Error(Box::new(al_builtins::native::unpinned_text_error(
-                    "AL:MetadataNotFound",
+                    if self.below_a_page_report_or_xmlport() {
+                        al_builtins::native::UNPINNED_ERROR
+                    } else {
+                        "AL:MetadataNotFound"
+                    },
                     &why,
                 ))),
             },

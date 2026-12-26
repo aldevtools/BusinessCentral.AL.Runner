@@ -4,6 +4,10 @@ MN N11::ConfirmHandlerLocal_Codeunit	REFUSED GetLastErrorText of an error whose 
 MN N12::Nested_CodeunitTry	REFUSED GetLastErrorText of an error whose text is not pinned (probe wanted: the caller the missing-object error names
 MN N13::PageAfterGet_Codeunit	REFUSED GetLastErrorText of an error whose text is not pinned (probe wanted: the caller the missing-object error names
 MN N14::NestedLocal_ReportObsolete	REFUSED GetLastErrorText of an error whose text is not pinned (probe wanted: the caller the missing-object error names
+MN N15::Deep_CodeunitObsolete	REFUSED GetLastErrorText of an error whose text is not pinned (probe wanted: the caller the missing-object error names
+MN N16::TableEvent_Codeunit	REFUSED GetLastErrorText of an error whose text is not pinned (probe wanted: the caller the missing-object error names
+MN N17::Nested_ReportRunModalTry	REFUSED GetLastErrorText of an error whose text is not pinned (probe wanted: the caller the missing-object error names
+MN N18::PageAfterGet_Code	REFUSED GetLastErrorCode of an error whose text is not pinned (probe wanted: the caller the missing-object error names
 MN N1::Nested_ReportObsolete	ASSUMED missing-object-one-frame-caller
 MN N2::Subscriber_RaiseObsolete	ASSUMED missing-object-one-frame-caller
 MN N3::HelperLocal_Report	ASSUMED missing-object-one-frame-caller
