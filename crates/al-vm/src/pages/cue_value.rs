@@ -64,7 +64,7 @@ fn has_measured_cue_parts(host: Option<&al_ir::PageType>) -> bool {
 }
 
 /// Whether the Value of a control holding `v` in a cuegroup is measured on a page of `kind`: on a Card every type below in a plain
-/// and in a wide cuegroup (wide: corpus-pr99999:"LT CTR Cue Typed Reads"/WideCard_Value_EachType).
+/// and in a wide cuegroup (wide: corpus-pr2898:"LT CTR Cue Typed Reads"/WideCard_Value_EachType).
 pub(super) fn cue_type_measured(kind: &str, wide: bool, v: &Value) -> bool {
     match v {
         Value::Text(_) | Value::Code(_) | Value::Integer(_) | Value::Boolean(_) => true,
@@ -201,7 +201,7 @@ impl Session {
     /// Whether control `idx` shows what the controls of the pinned cue pages show (corpus:"LT GFI Tests"/CueTypes_ValueByNameAndById and
     /// its neighbors): a control of the page itself, bound to a Normal field of the source table, and an Option or an Enum with an
     /// ordinal of one digit, or an Integer a cue shows in full.
-    fn cue_source_pinned(&self, st: &St, idx: usize, v: &Value) -> bool {
+    pub(super) fn cue_source_pinned(&self, st: &St, idx: usize, v: &Value) -> bool {
         let table = self.page_rec(st).borrow().table as usize;
         let engine = self.engine();
         let ctl = &page_of(&engine, st).controls[idx];

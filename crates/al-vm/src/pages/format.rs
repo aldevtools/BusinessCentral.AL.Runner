@@ -173,6 +173,9 @@ impl Session {
             if matches!(to, RtType::DateTime) && measured {
                 return Err(super::control_as::uncatchable("AsDateTime"));
             }
+            if let Some(held) = self.cue_held_without_row(st, idx)? {
+                return cue_typed::held_as(held, to);
+            }
             return Ok(Value::default_for(to));
         }
         if let Some(answer) = self.failed_step_as(st, idx, to) {
