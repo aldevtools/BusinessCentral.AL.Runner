@@ -166,13 +166,12 @@ impl Session {
     /// and no row matches the filters. `Some(Some(_))` moves it: to the held row (TempPart_OnSecond_FindLast_ThenNext,
     /// TempPart_OnSecond_Copy_ThenValue), or, the action having deleted it, to the row before it
     /// (TempPart_OnSecond_DeleteCurrent_ThenValue, TempPart_OnThird_DeleteCurrent_ThenNext). `None` is a state no cell measures:
-    /// a stored part's `Rec` off the held row, the held row there but outside the filters, or deleted with only rows after it.
+    /// the held row there but outside the filters, or deleted with only rows after it.
     fn client_row(
         &mut self,
         mut shown: al_builtins::value::RecordState,
         held: &al_builtins::record_fields::Fields,
     ) -> Result<Option<Option<al_builtins::record_fields::Fields>>, Signal> {
-        let temporary = shown.temporary;
         // No row of its own: `Find('=')` through `Rec` itself finds that row also outside the filters.
         shown.position = None;
         let shown = Rc::new(RefCell::new(shown));
@@ -182,13 +181,7 @@ impl Session {
         let key = self.row_key(&shown)?;
         if self.found(&shown, "=")? {
             let moved = !Self::same_key(&left_key, &key);
-            if moved && !temporary {
-                return Ok(None);
-            }
             return Ok(Some(moved.then(|| shown.borrow().fields.clone())));
-        }
-        if !temporary {
-            return Ok(None);
         }
         let mut pk = key.clone();
         if matches!(self.record_op(RecordOp::Get, &shown, &mut pk)?, Value::Boolean(true)) {

@@ -16,3 +16,4 @@ NB FAR Tests::Host_RecMovedThenNext	ASSUMED host-action-part-test-filter (corpus
 NB FAR Tests::Host_RecMovedThenPrevious	ASSUMED host-action-part-test-filter (corpus PR 2837)
 NB FAR Tests::Host_RecMovedThenValue	ASSUMED host-action-part-test-filter (corpus PR 2837)
 NB FAR Tests::Host_SecondRowDeleted	ASSUMED host-action-part-test-filter (corpus PR 2837)
+NB FAR Tests::Host_StoredRecMoved	ASSUMED host-action-part-test-filter (corpus PR 2837)

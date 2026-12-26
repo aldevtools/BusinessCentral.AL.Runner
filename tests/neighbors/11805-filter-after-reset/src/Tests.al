@@ -1196,7 +1196,6 @@ codeunit 50100 "NB FAR Tests"
             Error('seen %1', P.Lines.C.Value());
     end;
 
-    // no cell for a stored part: it keeps what the action leaves
     [Test]
     procedure Host_StoredRecMoved()
     var
@@ -1211,7 +1210,7 @@ codeunit 50100 "NB FAR Tests"
         P.Lines.First();
         P.Lines.Next();
         P.ResetLast.Invoke();
-        if P.Lines.C.Value() <> 'R3' then
+        if P.Lines.C.Value() <> 'R2' then
             Error('seen %1', P.Lines.C.Value());
     end;
 
