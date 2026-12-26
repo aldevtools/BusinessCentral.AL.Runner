@@ -2362,6 +2362,11 @@ mod tests {
     fn a_decimal_text_just_above_the_range_refuses() {
         let r = decimal_from_text("999999999999999.9900001");
         assert!(matches!(&r, Err(Signal::Unsupported(_))), "{r:?}");
+        let r = decimal_from_text("999999999999999.991");
+        assert!(matches!(&r, Err(Signal::Unsupported(_))), "{r:?}");
+        // Kept to 18 digits this is 1,000,000,000,000,000: the range error, as for that number.
+        let r = decimal_from_text("999999999999999.9996");
+        assert!(r.is_err() && !matches!(&r, Err(Signal::Unsupported(_))), "{r:?}");
         let r = decimal_from_text("-9999999999999999.99");
         assert!(r.is_err() && !matches!(&r, Err(Signal::Unsupported(_))), "{r:?}");
         assert!(matches!(decimal_from_text("999999999999999.99"), Ok(Value::Decimal(_))));

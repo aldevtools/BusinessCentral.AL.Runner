@@ -535,6 +535,24 @@ fn decimal(text: &str, number: i64) -> Result<Parsed, Signal> {
     }
 }
 
+/// `read`, what [`decimal`] made of `text`, rejected when it is past the range of a Decimal: a text of 15 digits before the
+/// point above 999,999,999,999,999.99, written with a minus sign, digits and a point only and at most 18 digits (assumption
+/// `decimal-field-write-range`). Any other text keeps `read`.
+fn inside_range(read: Parsed, text: &str) -> Parsed {
+    let digits = text.strip_prefix('-').unwrap_or(text);
+    match read {
+        Parsed::Value(Value::Decimal(d))
+            if crate::ops::past_field_range(&d)
+                && digits.len() <= 19
+                && digits.bytes().all(|b| b.is_ascii_digit() || b == b'.') =>
+        {
+            crate::assumptions::assume(crate::assumptions::Assumption::DecimalFieldWriteRange);
+            Parsed::Rejected
+        }
+        read => read,
+    }
+}
+
 fn boolean(text: &str, number: i64) -> Result<Parsed, Signal> {
     // Format number 9 reads `true`, `false`, `1` and `0`, and rejects `Yes`, `No` and the empty text (misc/lt-system-functions/
     // corpus:"LT SyT Evaluate"/Evaluate_Boolean_Format9); other texts are read as with number 0 and `Maybe`-like garbage is rejected.
@@ -2284,7 +2302,10 @@ fn evaluate_with_max(
         Value::Text(_) | Value::Code(_) => text_or_code(c, &a[0], &text, number, max)?,
         Value::Integer(_) => filter_text::or_rejected(c, place, &text, integer(&text, number))?,
         Value::BigInteger(_) => filter_text::or_rejected(c, place, &text, big_integer(&text, number))?,
-        Value::Decimal(_) => filter_text::or_rejected(c, place, &text, decimal(&text, number))?,
+        Value::Decimal(_) => {
+            let read = decimal(&text, number).map(|read| inside_range(read, &text));
+            filter_text::or_rejected(c, place, &text, read)?
+        }
         Value::Duration(_) => duration(&text, number, c.language())?,
         Value::Boolean(_) => boolean_in_language(c, &text, number, boolean_call(c, place, a))?,
         Value::Guid(_) => guid(&text)?,

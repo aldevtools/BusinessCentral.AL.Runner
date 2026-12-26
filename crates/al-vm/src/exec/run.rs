@@ -794,6 +794,9 @@ impl Session {
             self.cap_loop_pass(cap_id(f, r));
         }
         let item = self.rendered_into_place(&site.var, item, f)?;
+        if f.bound_fields.is_some() {
+            self.loop_value(&site.var, &item, f)?;
+        }
         self.write(&site.var, item, f)?;
         if site.cap_loop.is_some() {
             self.cap_loop_var(&site.var, f);
@@ -1037,6 +1040,8 @@ impl Session {
         let slot_ty = self.place_type(&site.var, f);
         let kind = crate::interp::ForKind::of(&slot_ty);
         let counter = Self::for_counter(kind, i, &slot_ty)?;
+        // Only this check can raise: the one of the write sees a value this one let through.
+        self.loop_value(&site.var, &counter, f)?;
         self.write(&site.var, counter, f)
     }
 

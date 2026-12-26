@@ -17,11 +17,11 @@ use std::cmp::Ordering;
 use std::rc::Rc;
 
 mod decimal_overflow;
-pub(crate) use decimal_overflow::digits_18;
 pub use decimal_overflow::{
-    FieldWrite, VarStore, field_write_range, held_at_limit, keep_18_digits, literal_at_limit, over_18_digits,
-    past_field_range,
+    FieldProperty, FieldRecord, FieldWrite, VarStore, WrittenField, field_write_range, held_at_limit, keep_18_digits,
+    literal_at_limit, over_18_digits, past_field_range,
 };
+pub(crate) use decimal_overflow::{PAST_995, digits_18};
 mod quotient;
 use quotient::whole_quotient;
 
