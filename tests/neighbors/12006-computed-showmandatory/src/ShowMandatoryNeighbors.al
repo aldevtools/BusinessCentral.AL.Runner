@@ -223,6 +223,20 @@ page 60210 "SN DocumentVarOnly"
         VarText: Text[30];
 }
 
+page 60211 "SN CardHasLinks"
+{
+    PageType = Card;
+    SourceTable = "SN Row";
+
+    layout
+    {
+        area(Content)
+        {
+            field(Ctl; Rec.A) { ApplicationArea = All; ShowMandatory = Rec.HasLinks; }
+        }
+    }
+}
+
 codeunit 60220 "SN Tests"
 {
     Subtype = Test;
@@ -395,6 +409,16 @@ codeunit 60220 "SN Tests"
         P.OpenView();
         if not P.Ctl.ShowMandatory() then
             Error('No');
+        P.Close();
+    end;
+
+    [Test]
+    procedure CardHasLinks_OtherRead()
+    var
+        P: TestPage "SN CardHasLinks";
+    begin
+        P.OpenView();
+        P.Ctl.AssertEquals('');
         P.Close();
     end;
 }
