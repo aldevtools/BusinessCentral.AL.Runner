@@ -98,21 +98,27 @@ impl Session {
     /// The rows of the view from its start, up to `limit` of them.
     pub(super) fn view_rows(&mut self, rec: &Rec, limit: usize) -> Result<Vec<Vec<Value>>, Signal> {
         let probe = Rc::new(RefCell::new(rec.borrow().clone()));
-        let mut rows = Vec::new();
         self.ret_used = true;
         if !matches!(
             self.record_op(RecordOp::FindFirst, &probe, &mut [])?,
             Value::Boolean(true)
         ) {
-            return Ok(rows);
+            return Ok(Vec::new());
         }
+        self.rows_from(&probe, 1, limit)
+    }
+
+    /// The row `rec` stands on and the rows of the view that follow it in steps of `step`, up to `limit` rows.
+    pub(super) fn rows_from(&mut self, rec: &Rec, step: i32, limit: usize) -> Result<Vec<Vec<Value>>, Signal> {
+        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        let mut rows = Vec::new();
         loop {
             rows.push(probe.borrow().fields.to_vec());
             if rows.len() >= limit {
                 return Ok(rows);
             }
             self.ret_used = true;
-            if !matches!(self.record_op(RecordOp::Next, &probe, &mut [Value::Integer(1)])?, Value::Integer(n) if n != 0)
+            if !matches!(self.record_op(RecordOp::Next, &probe, &mut [Value::Integer(step)])?, Value::Integer(n) if n != 0)
             {
                 return Ok(rows);
             }

@@ -45,6 +45,8 @@ pub struct FilterLine {
     server: Option<Key>,
     /// The row the last fill began with.
     bookmark: Option<Key>,
+    /// The last fill left a load above the top row held (`client_load_above`).
+    load_above: bool,
     /// Where the page stood before these rules.
     stood: Stood,
     /// The page refused the first filter with rows before these rules (`UPDATE_ON_NO_ROW`), so a step without a rule
@@ -124,6 +126,19 @@ impl FilterLine {
             (s, c) => s.is_none() && c.is_none(),
         }
     }
+}
+
+/// The rows of a view around the row a fill begins with, as far as its loads reach.
+struct ClientView {
+    rows: Vec<Vec<Value>>,
+    /// Their primary keys.
+    keys: Vec<Key>,
+    /// Those the client read, with the values it holds for them.
+    held: Vec<Option<WindowRow>>,
+    /// The row the fill begins with.
+    at: usize,
+    /// `rows` begins with the first row of the view.
+    from_start: bool,
 }
 
 /// Rec's fields and filters when a call began, and what page code asked of `CurrPage` in it since, in order.
@@ -234,7 +249,6 @@ impl Session {
             TestCall::Page(Next | First) => {
                 on_line
                     || (line.main_refuses
-                        && line.server_on_cursor()
                         && ROW_TRIGGERS.map(|t| self.declares(st, t))
                             == ROW_TRIGGERS.map(|t| self.runs_row_trigger(st, t)))
             }
@@ -390,12 +404,18 @@ impl Session {
         Ok(())
     }
 
-    /// Row `at` of the rows the page holds, as the page stood on it before these rules: a record reads it as the refresh of
+    /// The row with key `key` of the rows the page holds, as the page stood on it before these rules: a record reads it as the refresh of
     /// such a page does (`reread_view_from_row`), and the values are the ones the page shows. `current`: the page stands on
     /// that row now, so what OnAfterGetCurrRecord did to Rec counts too.
-    fn stand_on(&mut self, st: &St, at: usize, current: bool) -> Result<Option<RowStand>, Signal> {
+    fn stand_on(&mut self, st: &St, key: &Key, current: bool) -> Result<Option<RowStand>, Signal> {
         let page = self.page_rec(st);
-        let Some(shown) = st.borrow().window.get(at).map(|w| w.shown.clone()) else {
+        let shown = st
+            .borrow()
+            .window
+            .iter()
+            .find(|w| Self::same_key(&w.key, key))
+            .map(|w| w.shown.clone());
+        let Some(shown) = shown else {
             return Ok(None);
         };
         let shown = if current { page.borrow().fields.to_vec() } else { shown };
@@ -547,6 +567,7 @@ impl Session {
             cursor: None,
             server: None,
             bookmark: None,
+            load_above: false,
             stood: Stood::Line,
             main_refuses: false,
             running: false,
@@ -727,26 +748,113 @@ impl Session {
         Ok(read)
     }
 
-    /// The client fills its rows from row `at` of the view `rows`: that row and up to 19 after it; that row again when
-    /// these were more than one; with more rows the 20th again and the rest; then the rows before it, backward (the
-    /// `R19`, `R20` and `R21` cells of `list-header-filter-new-line`).
-    fn client_fill(&mut self, st: &St, line: &mut FilterLine, rows: &[Vec<Value>], at: usize) -> Result<(), Signal> {
-        let end = rows.len().min(at + load_size());
-        let mut order: Vec<usize> = (at..end).collect();
-        if end - at > 1 {
-            order.push(at);
+    /// The server stands on row `i` of the view: it reads the row unless it read it last.
+    fn client_stand(&mut self, st: &St, line: &mut FilterLine, view: &mut ClientView, i: usize) -> Result<(), Signal> {
+        if !line.server.as_ref().is_some_and(|s| Self::same_key(s, &view.keys[i])) {
+            view.held[i] = Some(self.client_read(st, line, &view.rows[i])?);
         }
-        if end < rows.len() {
-            order.extend(end - 1..rows.len());
+        Ok(())
+    }
+
+    /// One load: the server stands on row `from`, then reads up to a load of rows after it (`step` 1) or before it (-1).
+    /// Gives the last row it reached. A load without a row leaves the server where it stood.
+    fn client_load(
+        &mut self,
+        st: &St,
+        line: &mut FilterLine,
+        view: &mut ClientView,
+        from: usize,
+        step: isize,
+    ) -> Result<usize, Signal> {
+        let stood = line.server.clone();
+        self.client_stand(st, line, view, from)?;
+        let mut last = from;
+        for _ in 0..load_size() {
+            let Some(i) = last.checked_add_signed(step).filter(|&i| i < view.rows.len()) else {
+                break;
+            };
+            view.held[i] = Some(self.client_read(st, line, &view.rows[i])?);
+            last = i;
         }
-        order.extend((0..at).rev());
-        let mut held: Vec<Option<WindowRow>> = vec![None; rows.len()];
-        for i in order {
-            held[i] = Some(self.client_read(st, line, &rows[i])?);
+        if last == from {
+            line.server = stood;
         }
-        let held: Vec<WindowRow> = held.into_iter().flatten().collect();
-        line.bookmark = held.get(at).map(|w| w.key.clone());
-        super::refill::hold_refilled_rows(&mut st.borrow_mut(), held, !exceeds_a_load(rows.len()));
+        Ok(last)
+    }
+
+    /// The client fills its rows from row `view.at` (corpus pull request 2830, the F, L, A, N and M cells): a load that begins
+    /// with that row; a load before it; when the view has more rows before these, from that row a second load before them; when
+    /// it has more rows after the first load, from that row a second load after them. A second load before that is full leaves
+    /// a third one: `after_action` it runs here, else `FilterLine::load_above` holds it. `false`: the second load after was
+    /// full too, so the client does not know the end of the view.
+    fn client_fill(
+        &mut self,
+        st: &St,
+        line: &mut FilterLine,
+        view: &mut ClientView,
+        after_action: bool,
+    ) -> Result<bool, Signal> {
+        let at = view.at;
+        let mut last = view.rows.len().min(at + load_size()) - 1;
+        for i in at..=last {
+            view.held[i] = Some(self.client_read(st, line, &view.rows[i])?);
+        }
+        self.client_stand(st, line, view, at)?;
+        let mut top = self.client_load(st, line, view, at, -1)?;
+        line.load_above = false;
+        if top > 0 {
+            self.client_stand(st, line, view, at)?;
+            let first = top;
+            top = self.client_load(st, line, view, first, -1)?;
+            let full = first - top == load_size();
+            if full && after_action {
+                self.client_stand(st, line, view, at)?;
+                top = self.client_load(st, line, view, top, -1)?;
+            } else {
+                line.load_above = full;
+            }
+        }
+        let mut to_end = true;
+        if last + 1 < view.rows.len() {
+            self.client_stand(st, line, view, at)?;
+            let first = last;
+            last = self.client_load(st, line, view, first, 1)?;
+            to_end = last - first < load_size();
+        }
+        line.bookmark = Some(view.keys[at].clone());
+        let from_start = view.from_start && top == 0;
+        let held = view.held[top..=last].iter().flatten().cloned().collect();
+        let mut s = st.borrow_mut();
+        super::refill::hold_refilled_rows(&mut s, held, from_start && to_end);
+        s.window.from_start = from_start;
+        Ok(to_end)
+    }
+
+    /// The load above the top row held that the last fill left (`FilterLine::load_above`). Rec and xRec stay as they are.
+    fn client_load_above(&mut self, st: &St, line: &mut FilterLine) -> Result<(), Signal> {
+        let top = st.borrow().window.first().map(|w| w.key.clone());
+        let Some(top) = top.filter(|_| std::mem::take(&mut line.load_above)) else {
+            return Ok(());
+        };
+        let rec = self.page_rec(st);
+        let Some(top) = self.row_in_view(&rec, &top)? else {
+            return Ok(());
+        };
+        let mut view = self.client_view(&top)?;
+        let at = view.at;
+        let copy = rec.borrow().clone();
+        let (kept, xrec) = (rec.replace(copy), self.page_xrec_fields(st));
+        let first = self.client_load(st, line, &mut view, at, -1);
+        rec.replace(kept);
+        self.set_xrec_fields(st, xrec);
+        let first = first?;
+        let mut s = st.borrow_mut();
+        let mut rows: Vec<WindowRow> = view.held[first..=at].iter().flatten().cloned().collect();
+        let again = usize::from(view.held[at].is_some());
+        rows.extend(s.window.iter().skip(again).cloned());
+        s.window.set_rows(rows);
+        s.window.from_start = view.from_start && first == 0;
+        s.window.whole = s.window.from_start && s.window.eof;
         Ok(())
     }
 
@@ -793,18 +901,34 @@ impl Session {
         Ok(())
     }
 
-    /// The view's rows, up to one more than the longest fill a cell shows, with their primary keys.
-    fn client_view(&mut self, st: &St) -> Result<(Vec<Vec<Value>>, Vec<Key>), Signal> {
-        let rec = self.page_rec(st);
-        let rows = self.view_rows(&rec, load_size() + 2)?;
-        let table = self.table(&rec)?;
-        let keys = rows.iter().map(|r| table.primary_key(r)).collect();
-        Ok((rows, keys))
+    /// The rows of the view around the row `on` stands on: before it up to one more than three loads, from it on two loads.
+    fn client_view(&mut self, on: &Rec) -> Result<ClientView, Signal> {
+        let before = 3 * load_size() + 1;
+        let mut rows = self.rows_from(on, -1, before + 1)?;
+        let from_start = rows.len() <= before;
+        rows.reverse();
+        let at = rows.len() - 1;
+        rows.extend(self.rows_from(on, 1, 2 * load_size())?.into_iter().skip(1));
+        let table = self.table(on)?;
+        Ok(ClientView {
+            keys: rows.iter().map(|r| table.primary_key(r)).collect(),
+            held: vec![None; rows.len()],
+            rows,
+            at,
+            from_start,
+        })
     }
 
-    /// The fills a cell shows: up to a load of rows, or one row more when the fill begins at the first row.
-    fn fill_measured(rows: usize, at: usize) -> bool {
-        !exceeds_a_load(rows) || (rows == load_size() + 1 && at == 0)
+    /// A copy of `rec` on the row with primary key `key`; `None` when the view does not hold that row.
+    fn row_in_view(&mut self, rec: &Rec, key: &Key) -> Result<Option<Rec>, Signal> {
+        use al_builtins::record_op::RecordOp::{Find, Get};
+        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        self.ret_used = true;
+        let stored = self.record_op(Get, &probe, &mut key.clone())?;
+        self.ret_used = true;
+        let in_view = matches!(stored, Value::Boolean(true))
+            && matches!(self.record_op(Find, &probe, &mut [Value::Text("=".into())])?, Value::Boolean(true));
+        Ok(in_view.then_some(probe))
     }
 
     fn off_the_line(st: &St) {
@@ -820,44 +944,52 @@ impl Session {
     /// The refresh from the line. A view without rows shows the line twice (corpus pull request 2830,
     /// RecNew_Edit_FromNewLine_NoRow_None). Else, when the row the last fill began with is in the view, the page reads it
     /// once and fills from it; when it is not, the page fills from the row nearest the blank Rec in the view's order. Then
-    /// that row is the current one, then the line shows once. `false`, before anything ran: no rule. That is a nearest
-    /// row in the middle of the view, a fill no cell shows (`fill_measured`), and a key other than the primary key whose
-    /// earlier row left the view. `after_action`: the refresh after an action, not after a header filter (`stood_in`).
+    /// that row is the current one, then the line shows once; after a later header filter the load above comes last. A page
+    /// that does not know the end of the view stays on that row. `false`, before anything ran: no rule. That is a nearest
+    /// row in the middle of the view, a row the page stood on before these rules that the fill does not read, and a key other
+    /// than the primary key whose earlier row left the view. `after_action`: the refresh after an action, not after a header filter (`stood_in`).
     fn client_refresh(&mut self, st: &St, line: &mut FilterLine, after_action: bool) -> Result<bool, Signal> {
         let rec = self.page_rec(st);
-        let (rows, keys) = self.client_view(st)?;
-        if rows.is_empty() {
+        let Some(nearest) = self.nearest_row(&rec)? else {
             self.show_new_line_of_empty_view(st, true, false)?;
             (line.cursor, line.server) = (None, None);
             if line.below_rows() {
                 line.stood = Stood::Refused;
             }
             return Ok(true);
-        }
-        let position = |k: &Key| keys.iter().position(|x| Self::same_key(x, k));
-        let marked = line.bookmark.as_ref().and_then(position);
-        let at = match marked {
-            Some(at) => at,
-            None if line.bookmark.is_some() && rec.borrow().key != 0 => return Ok(false),
-            None => match self.nearest_row(&rec, &keys)? {
-                Some(at) if at == 0 || at + 1 == rows.len() => at,
-                _ => return Ok(false),
-            },
         };
-        if !Self::fill_measured(rows.len(), at) {
+        let marked = match line.bookmark.clone() {
+            Some(key) => self.row_in_view(&rec, &key)?,
+            None => None,
+        };
+        if marked.is_none() && line.bookmark.is_some() && rec.borrow().key != 0 {
             return Ok(false);
         }
-        let stood = self.stood_in(&rec, line, &keys, after_action)?;
+        let mut view = self.client_view(marked.as_ref().unwrap_or(&nearest))?;
+        let at = view.at;
+        if marked.is_none() && at > 0 && at + 1 < view.rows.len() {
+            return Ok(false);
+        }
+        let stood = self.stood_in(&rec, line, after_action)?;
+        let read = &view.keys[at.saturating_sub(2 * load_size())..];
+        if stood.as_ref().is_some_and(|k| !read.iter().any(|x| Self::same_key(x, k))) {
+            return Ok(false);
+        }
+        let later = line.bookmark.is_some() && !after_action;
         Self::off_the_line(st);
         if marked.is_some() {
-            self.client_read(st, line, &rows[at])?;
+            self.client_stand(st, line, &mut view, at)?;
         }
-        self.client_fill(st, line, &rows, at)?;
-        self.client_current(st, line, &rows[at])?;
+        let to_end = self.client_fill(st, line, &mut view, after_action)?;
+        self.client_current(st, line, &view.rows[at])?;
+        if !to_end {
+            st.borrow_mut().refresh.cancel();
+            return Ok(true);
+        }
         // An action on a line that held no row left the page on that line (the `NoRow_Add*` cells).
         if !after_action || line.below_rows() {
             let stand = match stood {
-                Some(row) => self.stand_on(st, row, row == at)?,
+                Some(row) => self.stand_on(st, &row, Self::same_key(&row, &view.keys[at]))?,
                 None => None,
             };
             // Rec goes to the line as `New()` takes it off the row: the row it read stays the one it read.
@@ -867,12 +999,15 @@ impl Session {
             line.stood = stand.map_or(Stood::Refused, |row| Stood::Row(Rc::new(row)));
         }
         self.client_line(st, line)?;
+        if later {
+            self.client_load_above(st, line)?;
+        }
         st.borrow_mut().refresh.cancel();
         Ok(true)
     }
 
-    /// Which of `keys` is the row nearest the blank Rec `rec`, in the order of the view: `Find('=><')`.
-    fn nearest_row(&mut self, rec: &Rec, keys: &[Key]) -> Result<Option<usize>, Signal> {
+    /// The row nearest the blank Rec `rec`, in the order of the view: `Find('=><')`. `None`: the view has no row.
+    fn nearest_row(&mut self, rec: &Rec) -> Result<Option<Rec>, Signal> {
         let probe = Rc::new(RefCell::new(rec.borrow().clone()));
         self.ret_used = true;
         let found = self.record_op(
@@ -880,22 +1015,19 @@ impl Session {
             &probe,
             &mut [Value::Text("=><".into())],
         )?;
-        let nearest = self.row_key(&probe)?;
-        let found = matches!(found, Value::Boolean(true));
-        Ok(keys.iter().position(|k| Self::same_key(k, &nearest)).filter(|_| found))
+        Ok(matches!(found, Value::Boolean(true)).then_some(probe))
     }
 
-    /// Which row of the new view, whose rows have the keys `keys`, the page stood on before these rules (`FilterLine::stood`);
+    /// The key of the row of the new view the page stood on before these rules (`FilterLine::stood`);
     /// `None`: it refused.
     fn stood_in(
         &mut self,
         rec: &Rec,
         line: &FilterLine,
-        keys: &[Key],
         after_action: bool,
-    ) -> Result<Option<usize>, Signal> {
+    ) -> Result<Option<Key>, Signal> {
         let row = match &line.stood {
-            Stood::Line => return self.nearest_row(rec, keys),
+            Stood::Line => return self.nearest_row(rec)?.map(|row| self.row_key(&row)).transpose(),
             Stood::Refused => return Ok(None),
             Stood::Row(row) => row.rec.borrow().fields.clone(),
         };
@@ -906,25 +1038,28 @@ impl Session {
             SettledRow::Moved(fields) if after_action => probe.borrow_mut().fields = fields,
             _ => return Ok(None),
         }
-        let settled = self.row_key(&probe)?;
-        Ok(keys.iter().position(|k| Self::same_key(k, &settled)))
+        self.row_key(&probe).map(Some)
     }
 
     /// After SaveRecord or `Update(true)` on the line: the page fills from the first row, without the read of the row the
     /// last fill began with, and stays on it (QV_Edit_G2_RecNew_Save_Four, _UpdateTrue_Four). `false`, before anything
     /// ran: no rule, which is a first row other than the one the last fill began with.
     fn client_after_save(&mut self, st: &St, line: &mut FilterLine) -> Result<bool, Signal> {
-        let (rows, keys) = self.client_view(st)?;
-        let first = match (keys.first(), &line.bookmark) {
-            (Some(first), Some(mark)) => Self::same_key(first, mark),
-            (first, _) => first.is_some(),
+        let rec = self.page_rec(st);
+        let Some(first) = self.view_rows(&rec, 1)?.pop() else {
+            return Ok(false);
         };
-        if !first || !Self::fill_measured(rows.len(), 0) {
+        let key = self.table(&rec)?.primary_key(&first);
+        if line.bookmark.as_ref().is_some_and(|mark| !Self::same_key(&key, mark)) {
             return Ok(false);
         }
+        let Some(first) = self.row_in_view(&rec, &key)? else {
+            return Ok(false);
+        };
+        let mut view = self.client_view(&first)?;
         Self::off_the_line(st);
-        self.client_fill(st, line, &rows, 0)?;
-        self.client_current(st, line, &rows[0])?;
+        self.client_fill(st, line, &mut view, true)?;
+        self.client_current(st, line, &view.rows[0])?;
         st.borrow_mut().refresh.cancel();
         Ok(true)
     }
@@ -948,17 +1083,15 @@ impl Session {
         {
             return Ok(false);
         }
-        let (rows, keys) = self.client_view(st)?;
-        let Some(at) = keys.iter().position(|k| Self::same_key(k, &key)) else {
+        let Some(row) = self.row_in_view(&rec, &key)? else {
             return Ok(false);
         };
-        if !Self::fill_measured(rows.len(), at) {
-            return Ok(false);
-        }
+        let mut view = self.client_view(&row)?;
         Self::off_the_line(st);
-        self.client_read(st, line, &rows[at])?;
-        self.client_fill(st, line, &rows, at)?;
-        self.client_current(st, line, &rows[at])?;
+        let at = view.at;
+        self.client_stand(st, line, &mut view, at)?;
+        self.client_fill(st, line, &mut view, true)?;
+        self.client_current(st, line, &view.rows[at])?;
         st.borrow_mut().refresh.cancel();
         Ok(true)
     }
@@ -981,32 +1114,42 @@ impl Session {
         if !self.on_filter_line(st) {
             return Ok(false);
         }
+        let Some(mut line) = st.borrow_mut().filter_line.take() else {
+            return Ok(false);
+        };
         let both = ["onaftergetrecord", "onaftergetcurrrecord"].map(|t| self.runs_row_trigger(st, t)) == [true, true];
-        if both {
+        if both || line.load_above {
             assume(Assumption::ListHeaderFilterNewLine);
+        }
+        self.client_load_above(st, &mut line)?;
+        if both {
             self.first_held_row(st)?;
-            self.read_row_off_new_line(st)?;
         }
         let key = self.row_key(&self.page_rec(st))?;
-        if let Some(line) = &mut st.borrow_mut().filter_line {
-            line.server = both.then(|| key.clone());
-            line.cursor = Some(key);
+        line.cursor = Some(key.clone());
+        if both {
+            let reads = if line.server_on_cursor() { 1 } else { 2 };
+            self.read_row_off_line(st, reads)?;
+            line.server = Some(key);
         }
+        st.borrow_mut().filter_line = Some(line);
         Ok(both)
     }
 
     /// First off the line goes to the first row the page holds that the view still has, not to one stored before it since (the
     /// cells Both_Three_TestAddA0_First_Next, _TestAddZ1_, _TestDelB1_ and _TestModB1_). Rec stands on the view's first row.
     fn first_held_row(&mut self, st: &St) -> Result<(), Signal> {
-        let held = held_keys(st);
-        let (rows, keys) = self.client_view(st)?;
-        let at = held.iter().find_map(|k| keys.iter().position(|x| Self::same_key(x, k)));
-        if let Some(at) = at.filter(|&at| at > 0) {
-            let rec = self.page_rec(st);
-            rec.borrow_mut().fields = rows[at].clone().into();
-            let mut key = self.row_key(&rec)?;
-            self.ret_used = true;
-            self.record_op(al_builtins::record_op::RecordOp::Get, &rec, &mut key)?;
+        let rec = self.page_rec(st);
+        // A page whose top row held is not the first of its view knows no first row.
+        if !st.borrow().window.from_start {
+            return Ok(());
+        }
+        for mut key in held_keys(st) {
+            if self.row_in_view(&rec, &key)?.is_some() {
+                self.ret_used = true;
+                self.record_op(al_builtins::record_op::RecordOp::Get, &rec, &mut key)?;
+                return Ok(());
+            }
         }
         Ok(())
     }
@@ -1033,12 +1176,12 @@ impl Session {
             st.borrow_mut().filter_line = Some(line);
             return Ok(());
         }
-        let (rows, keys) = self.client_view(st)?;
-        let Some(at) = keys.iter().position(|k| Self::same_key(k, &cursor)) else {
+        let Some(row) = self.row_in_view(&self.page_rec(st), &cursor)? else {
             return no_rule(&line);
         };
+        let row = row.borrow().fields.to_vec();
         assume(Assumption::ListHeaderFilterNewLine);
-        let r = self.client_read(st, &mut line, &rows[at]).map(|_| ());
+        let r = self.client_read(st, &mut line, &row).map(|_| ());
         self.torn_down_on_error(st, r)?;
         st.borrow_mut().filter_line = Some(line);
         Ok(())
