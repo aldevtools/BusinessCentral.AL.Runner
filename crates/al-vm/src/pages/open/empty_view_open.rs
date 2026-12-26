@@ -237,7 +237,7 @@ impl Session {
         let blank = self.initial_fields(table);
         for pass in 0..if twice { 2 } else { 1 } {
             self.set_xrec_fields(st, blank.to_vec());
-            if let Some(e) = self.land_on_new_line_as(st, true)? {
+            if let Some(e) = self.land_on_new_line_as(st, StampXRec::EmptyViewCell)? {
                 return self.empty_view_validate_failed(st, cell, e, pass == 1);
             }
         }
@@ -332,7 +332,7 @@ impl Session {
                 let table = self.page_rec(st).borrow().table as usize;
                 let blank = self.initial_fields(table);
                 self.set_xrec_fields(st, blank.to_vec());
-                match self.land_on_new_line_as(st, true)? {
+                match self.land_on_new_line_as(st, StampXRec::EmptyViewCell)? {
                     Some(again) if again.code == "Dialog" => self.show_no_row_after_failed_validate(st, *again),
                     _ => unsupported(
                         "a page over an empty view whose key validation failed once and then passed (not measured)",

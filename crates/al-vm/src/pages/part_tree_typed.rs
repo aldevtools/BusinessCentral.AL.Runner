@@ -20,7 +20,7 @@ impl Session {
             let r = rec.borrow();
             r.key != 0 || r.adhoc.is_some()
         };
-        other_key && self.part_is_tree(st)
+        other_key && self.has_tree_repeater(st)
     }
 
     pub(super) fn refuse_empty_tree_part_action(&self) -> Result<Value, Signal> {
@@ -172,8 +172,8 @@ impl Session {
         )
     }
 
-    /// Whether the part's repeater is a tree (`ShowAsTree = true`).
-    pub(super) fn part_is_tree(&self, st: &St) -> bool {
+    /// Whether the repeater of page `st` is a tree (`ShowAsTree = true`).
+    pub(super) fn has_tree_repeater(&self, st: &St) -> bool {
         let engine = self.engine();
         page_of(&engine, st).controls.iter().any(|c| {
             c.kind == ir::ControlKind::Repeater

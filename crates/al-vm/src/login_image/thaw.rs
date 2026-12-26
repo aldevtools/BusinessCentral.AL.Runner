@@ -344,7 +344,7 @@ fn make_shells(m: &mut Maker<'_>, session: &mut Session) {
             Node::Library(kind, _) => Some(Made::Library(kind.clone(), Rc::default())),
             Node::Query(q) => Some(Made::Query(Rc::new(RefCell::new(QueryState::new(q.object))))),
             Node::Blob(buf) => Some(Made::Blob(std::sync::Arc::new(al_builtins::stream::BlobCell::new(
-                buf.clone(),
+                (**buf).clone(),
             )))),
             Node::TempTable(_) => Some(Made::TempTable(session.new_temp_id())),
             Node::Globals { .. } => Some(Made::Globals(TableGlobals::new_shared())),

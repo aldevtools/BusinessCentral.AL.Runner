@@ -63,7 +63,7 @@ impl Session {
             let x = self.after_insert_of_card(object, rc, base)?;
             let fields = x.borrow().fields.clone();
             let read_under = Assumption::XRecExtTriggerChainPageCaller;
-            return Some(ProcXrec::PlainMarked(fields, XREC_OF_PAGE_INSERT, read_under));
+            return Some(ProcXrec::PlainMarked(fields, Some(XREC_OF_PAGE_INSERT), read_under));
         };
         let base = self.chain_base(object, rc, below, call.depth, |x| call.handed_out(x))?;
         (call.copies_as_given.get() && self.after_trigger_of_statement(&call, object, rc, base))

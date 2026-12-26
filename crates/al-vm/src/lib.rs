@@ -159,6 +159,7 @@ mod permission_bulk_no_match;
 mod permission_shadow;
 mod permission_system_flowfield;
 mod permission_system_table_reads;
+mod permission_temporary_flowfield;
 mod permission_trigger_setup;
 mod permission_triggers;
 mod permissions;
@@ -167,6 +168,7 @@ mod profile;
 mod profile_ops;
 mod queries;
 mod query_cache;
+mod query_captions;
 mod query_date_filter;
 mod query_getter_pins;
 mod query_group_key;
@@ -223,6 +225,7 @@ mod state_stamp;
 mod stream_holder;
 mod table_facts;
 mod table_filter_captions;
+mod table_keys;
 pub mod tables;
 mod tasks;
 mod temp_blob_impl_field;
@@ -949,6 +952,10 @@ pub struct Session {
     /// The view each table element with LinkTable and no LinkFields below another table element had at its first pass of the running
     /// export, by (xmlport instance address, node): every later pass starts from it again (`xmlports.rs` `xp_pass_start`).
     pub(crate) xp_pass_views: Vec<(usize, usize, xmlports::PassView)>,
+    /// The view the last export started from for the record of each linked nested table element without a SourceTableView, gone with
+    /// a SetTableView: the next export compares with it (`xmlports/pass.rs` `xp_linked_views`). Held by a `Weak`, as
+    /// `ReportState::set_view_filters` is.
+    pub(crate) xp_last_starts: Vec<(std::rc::Weak<RefCell<RecordState>>, al_builtins::xport_view::ViewStart)>,
     /// The objects of the routines on the call stack, innermost last (builtins scoped to an app,
     /// `NavApp.GetCallerModuleInfo`).
     pub(crate) frames: Vec<usize>,
@@ -1120,7 +1127,8 @@ pub struct Session {
     /// Validates of the same record see as xRec (corpus record/TestXRecContracts.al:133), and the mark that xRec gets (`records::BeforeImage`).
     pub(crate) validating: Vec<(usize, crate::records::BeforeImage)>,
     /// The records (by handle) whose `validating` entry a part's link stamp pushed (`stamp_from_filters_seen_as`): the platform validates the link value, so the entry holds whatever code runs at that moment.
-    pub(crate) stamp_validating: Vec<usize>,
+    /// `true`: that xRec is assumed (`pages/part_held_row.rs` `stamp_xrec`).
+    pub(crate) stamp_validating: Vec<(usize, bool)>,
     /// The OnBeforeValidateEvent or OnAfterValidateEvent being raised now, innermost last (`records/validate_event_xrec.rs`).
     pub(crate) validate_events: Vec<crate::records::validate_event_xrec::ValidateEvent>,
     /// The call site named for the Validate about to start, with its record's handle (`Session::validate_at`).
@@ -1586,6 +1594,7 @@ impl Session {
             depth: 0,
             spare_vecs: Vec::new(),
             xp_pass_views: Vec::new(),
+            xp_last_starts: Vec::new(),
             numbers_unmeasured: None,
             singletons: Default::default(),
             si_track: None,
@@ -2594,6 +2603,20 @@ impl Session {
                     st.unpinned_buffer = Some(crate::records::RUN_PAGE_LINK_VARIANT);
                     Value::Record(Rc::new(RefCell::new(st)))
                 }
+                // A Variant holding no text handed to a by-value Text or Code parameter raises TypeConversion
+                // (`conv::no_text`; corpus:"LT VarNum Text Param"/TextParam_ByValue_VariantNumbers,
+                // corpus:"LT VarNum Text Param"/CodeParam_ByValue_VariantNumbers, corpus:"LT Y31 Cv Variant"/Variant_To_Text `arg_byvalue`).
+                (a, false)
+                    if matches!(r.locals[i].ty, RtType::Text(_) | RtType::Code(_))
+                        && al_builtins::conv::no_text(&a) =>
+                {
+                    let code = matches!(r.locals[i].ty, RtType::Code(_));
+                    return Err(al_builtins::conv::argument_conversion_error(
+                        self.global_language(),
+                        &a,
+                        code,
+                    ));
+                }
                 (Value::Record(rc), false) => self.record_param_copy(&rc, &r.locals[i].ty, &by_value, i),
                 // A RecordRef handed by value to a RecordRef or Variant parameter, or bound to a `var` Variant parameter
                 // (`VariantRefs::param_value`).
@@ -2630,25 +2653,6 @@ impl Session {
                 // corpus:"LT VarNum Var Param"/VarTextParam_VariantArgument, `integer ok = Yes`, `variant after = filled`). Another
                 // number is not pinned and keeps the conversion.
                 (a @ Value::Integer(_), true) if matches!(r.locals[i].ty, RtType::Text(_)) => a,
-                // A Variant holding a number, a Boolean, a Date, an Enum or an Option handed to a by-value Text or Code parameter
-                // raises TypeConversion (corpus:"LT VarNum Text Param"/TextParam_ByValue_VariantNumbers,
-                // CodeParam_ByValue_VariantNumbers, TextParam_ByValue_VariantTextAndBoolean; reports/request-page/
-                // corpus:"LT P147 Date To Text"/P147_DateVariant_DefaultLanguage for a Date; QO_TimeVariant_EachConversion and
-                // QO_DateTimeVariant_EachConversion for a Time and a DateTime).
-                (
-                    Value::Integer(_)
-                    | Value::BigInteger(_)
-                    | Value::Decimal(_)
-                    | Value::Boolean(_)
-                    | Value::Date(..)
-                    | Value::Time(_)
-                    | Value::DateTime(_)
-                    | Value::Enum(..)
-                    | Value::Option(..),
-                    false,
-                ) if matches!(r.locals[i].ty, RtType::Text(_) | RtType::Code(_)) => {
-                    return Err(self.variant_to_text_error(matches!(r.locals[i].ty, RtType::Code(_))));
-                }
                 // An event argument the platform leaves unknown (RequestPageXml of SubstituteReport for an Html SaveAs, reports.rs)
                 // is passed on by value as it is: a routine that never reads it runs, a read is refused where it happens.
                 (a @ Value::Unknown(_), false) => a,
@@ -2798,22 +2802,6 @@ impl Session {
         let value = self.returned_value(value, &frame.locals, object, r);
         frame.locals.truncate(r.params);
         Ok((value, frame.locals))
-    }
-
-    /// The TypeConversion a Variant raises when it holds something that is no text and meets a Text or Code. The text follows
-    /// the session language: English, and German for Text (corpus:"LT P147 Date To Text":
-    /// P147_DateVariant_German, `Der Ausdruck ... kann nicht in einen ...NavText-Wert typkonvertiert werden.`); another language and the
-    /// German text for Code are not pinned and are refused.
-    pub(crate) fn variant_to_text_error(&self, code: bool) -> Signal {
-        let lang = self.global_language();
-        // Danish is measured for a held Option field only; any other content keeps the refusal there.
-        match al_builtins::conv::text_conversion_text(lang, code).filter(|_| lang != 1030) {
-            Some(text) => crate::transactions::al_error_code(&text, "TypeConversion"),
-            None => Signal::unsupported(format!(
-                "the TypeConversion text of a Variant into {} in language {lang} (not pinned)",
-                if code { "NavCode" } else { "NavText" }
-            )),
-        }
     }
 
     /// The flag that stops this session's AL code (see `stop`). Setting it from another thread

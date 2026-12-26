@@ -1295,6 +1295,11 @@ impl Registry {
         self.by_id_codeunit.contains(&(object, routine))
     }
 
+    /// Whether any subscriber is one of [`Registry::is_by_id_codeunit`].
+    pub fn has_by_id_codeunit(&self) -> bool {
+        !self.by_id_codeunit.is_empty()
+    }
+
     /// The publisher object that subscriber attribute `a` of routine `r` of object `oi` (kind `kind` named in its first argument)
     /// is bound to, for `event`: the object the compile resolved its publisher name to in the subscriber's file (`ir::PublisherRef`,
     /// al-sema `Workspace::subscriber_publisher`), a shell never. `Some(None)`: no object of the program. `None`: the subscriber is
