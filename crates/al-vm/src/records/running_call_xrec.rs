@@ -226,6 +226,10 @@ impl Session {
     pub(super) fn running_call_xrec(&mut self, object: usize, rc: &Rec, f: &Frame) -> ProcXrec {
         let table = rc.borrow().table as usize;
         let ext_trigger = self.ext_trigger_xrec_running(table, rc);
+        // No xRec of a CRM table's write trigger is measured (`crm/triggers.rs`), whatever the chain.
+        if let Some(mark @ crate::crm::XREC_OF_CRM_TRIGGER) = ext_trigger {
+            return ProcXrec::PlainUnpinned(mark);
+        }
         let own = self.table_or_its_extension(f.object, table);
         // The pinned chains of record/validate/XRecTableProcThroughCodeunit.al answer first, as on main.
         if own
@@ -240,7 +244,9 @@ impl Session {
             return ProcXrec::OfWriteCall(call, place);
         }
         // The chain from an extension's OnAfterInsert or OnAfterDelete through a codeunit (`write_call_xrec/ext_trigger_chain.rs`).
-        if let Some(x) = self.ext_trigger_chain_xrec(object, rc, f) {
+        // Or the extension's own call on Rec in its trigger, a page writing the row (`page_insert_xrec.rs`).
+        let chain = self.ext_trigger_chain_xrec(object, rc, f);
+        if let Some(x) = chain.or_else(|| self.page_write_proc_xrec(object, rc, f)) {
             return x;
         }
         // A table extension's insert or delete trigger runs on the record: its xRec is not measured, nor is the procedure's.

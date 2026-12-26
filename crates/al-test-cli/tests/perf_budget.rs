@@ -30,10 +30,10 @@ fn root() -> PathBuf {
 
 /// The corpus app and the corpus apps it depends on (the internals fixture, the cross-app fixtures), dependencies first.
 fn corpus_app_dirs() -> Vec<std::path::PathBuf> {
-    let main = root().join("corpus/tests/al-language");
-    let mut dirs = al_test_cli::deps::corpus_publish_dirs(&main).unwrap();
-    dirs.push(main);
-    dirs
+    al_test_cli::main_apps::MainApps::pinned(&root())
+        .unwrap()
+        .compile_dirs()
+        .unwrap()
 }
 
 /// The bytes of corpus source the compile reads: every `.al` file of those apps. Computed once, outside the measured
@@ -186,6 +186,8 @@ fn cold_compile_of_the_pinned_corpus_stays_within_its_instruction_budget() {
 /// 4 026 k per KiB. Fixed: 78.88 G x 1.05 = 82.8 G. Per KiB: 4 026 k x 1.05 = 4 230 k. The limit at today's size is
 /// 82.8 G + 4 230 k x 22 262.7 = 177.0 G = 168.52 G + 5.0 %. Re-measure the fixed part (the empty-corpus run above) when
 /// the BC build of the leg moves or the load of the Microsoft apps changes. Compare values only on one compiler build.
+/// Since 2026-12-24 the budgeted run sets the login replay variables of the CI step. The measurements above did not set
+/// them, and the limit was not measured again.
 const WITH_APPS_LIMIT_FIXED_INSTRUCTIONS: u64 = 82_800_000_000;
 const WITH_APPS_LIMIT_INSTRUCTIONS_PER_KIB: u64 = 4_230_000;
 /// The BC major of the budgeted run, and of the suites `run_source_bytes` counts.
@@ -203,8 +205,9 @@ fn run_source_bytes() -> u64 {
     let oracle = std::fs::read_to_string(root.join("oracle/oracle.toml")).unwrap();
     let oracle = al_test_cli::config::OracleFile::parse(&oracle).unwrap();
     let leg = oracle.select(Some(WITH_APPS_MAJOR)).unwrap();
-    let mut apps = al_test_cli::deps::corpus_publish_dirs(&root.join(&oracle.corpus_app)).unwrap();
-    apps.push(root.join(&oracle.corpus_app));
+    let mut apps = al_test_cli::main_apps::MainApps::of(&root, &oracle)
+        .compile_dirs()
+        .unwrap();
     apps.extend(leg.suites.iter().map(|s| root.join(&s.app)));
     apps.iter()
         .map(|a| {
@@ -403,13 +406,44 @@ fn more_can_be_over(lines: &[&str]) -> bool {
     })
 }
 
-/// The `al-test-cli` run of the budget: the corpus with the Microsoft apps, plus `extra` arguments.
+/// The variables CI sets for its normal corpus run (the login replay and its caps, ADR-073 amendment 2026-12-19), read
+/// from the step itself (`.github/workflows/ci.yml`, "Corpus pass rate"): that line is their one owner.
+fn normal_run_variables() -> Vec<(&'static str, &'static str)> {
+    let step = include_str!("../../../.github/workflows/ci.yml");
+    step.lines()
+        .map(str::trim)
+        .find(|l| l.starts_with("ALRUNNER_LOGIN_REPLAY=1 "))
+        .expect("the normal corpus run of ci.yml sets ALRUNNER_LOGIN_REPLAY=1")
+        .trim_end_matches('\\')
+        .split_whitespace()
+        .map(|v| v.split_once('=').expect("NAME=value"))
+        .collect()
+}
+
+#[test]
+fn the_budget_run_sets_the_variables_of_the_normal_run_of_ci() {
+    let names: Vec<&str> = normal_run_variables().iter().map(|v| v.0).collect();
+    let caps = ["ALRUNNER_LOGIN_REPLAY_MAX_IMAGES", "ALRUNNER_LOGIN_REPLAY_MAX_MB"];
+    assert_eq!(names, ["ALRUNNER_LOGIN_REPLAY", caps[0], caps[1]]);
+    let run = corpus_run(&[]);
+    let set: Vec<_> = run
+        .get_envs()
+        .filter_map(|(k, v)| Some((k.to_str()?, v?.to_str()?)))
+        .collect();
+    for variable in normal_run_variables() {
+        assert!(set.contains(&variable), "{variable:?} is not in {set:?}");
+    }
+}
+
+/// The `al-test-cli` run of the budget: the normal run of CI ([`normal_run_variables`]) over the corpus with the Microsoft
+/// apps, plus `extra` arguments.
 fn corpus_run(extra: &[&str]) -> std::process::Command {
     let mut run = std::process::Command::new(env!("CARGO_BIN_EXE_al-test-cli"));
     run.arg("--root")
         .arg(root())
         .args(["--bc-version", WITH_APPS_MAJOR, "--no-ratchet", "--timings"])
-        .args(extra);
+        .args(extra)
+        .envs(normal_run_variables());
     run
 }
 

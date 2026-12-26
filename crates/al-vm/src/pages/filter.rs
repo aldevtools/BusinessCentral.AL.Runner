@@ -2,34 +2,139 @@
 //! rows an open page has and in what order. It writes the page's user filter, filter group 0
 //! (corpus:"Test TestFilter", corpus:"Test TestFilter Filter Groups").
 
+use super::filter_enum_text::EnumText;
 use super::part_filter_find::FindPartAt;
 use super::*;
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::describe::Describe;
 use al_builtins::filter::FieldFilter;
 use al_builtins::page_op::PageMethod;
+use al_data::TableDef;
 
 impl Session {
     pub(super) fn filter_handle(&self, st: &St) -> Value {
         test_control(st.clone(), ControlTarget::Filter)
     }
 
-    /// The `TestFilter.*` methods on the page `st`.
-    pub(super) fn test_filter_op(&mut self, method: PageMethod, st: &St, args: &mut [Value]) -> Result<Value, Signal> {
-        let number_read = (method == PageMethod::SetFilter)
-            .then(|| self.card_number_read_shape(st, args))
-            .flatten();
-        let result = self.test_filter_op_inner(method, st, args);
-        if let (Some(pos), Ok(_)) = (number_read, &result) {
-            self.card_number_read_arm(st, pos);
+    /// The filter text `TestFilter.GetFilter` reads of `first`, the first filter on field `pos`, on a page no rule of
+    /// `filter_reading.rs` serves.
+    fn plain_filter_text(
+        &self,
+        st: &St,
+        rec: &Rec,
+        table: &TableDef,
+        pos: usize,
+        first: Option<&FieldFilter>,
+    ) -> Result<String, Signal> {
+        use al_builtins::filter::FilterExpr;
+        use al_builtins::value::RtType;
+        // A SourceTableView `filter(Member)` on an Enum and `const(Member)` on an Option read as the member's number
+        // (corpus:"PG VwBlank Tests"/SourceTableView_Reported_RowsAndFilters, `views::page_source_view`), on a page the test opened, while the
+        // test set no filter of its own on the field (pinned only that way; otherwise the earlier rules below).
+        let own_filter = || rec.borrow().filters.iter().any(|g| g.field == pos && g.group != 2);
+        if let Some(f) =
+            first.filter(|f| f.group == 2 && st.borrow().view_number_fields.contains(&pos) && !own_filter())
+        {
+            if let Some(t) = super::filter_link_numbers::link_filter_numbers(&f.expr) {
+                return Ok(t);
+            }
         }
-        result
+        // A part's SubPageLink filter on an Option or Enum field reads as member numbers (filter_link_numbers).
+        if let (RtType::Option(_) | RtType::Enum(_), Some(f)) = (&table.fields[pos].ty, first) {
+            if f.group == super::parts::LINK_GROUP {
+                if let Some(t) = super::filter_link_numbers::link_filter_numbers(&f.expr) {
+                    return Ok(t);
+                }
+            } else if rec
+                .borrow()
+                .filters
+                .iter()
+                .any(|g| g.field == pos && g.group == super::parts::LINK_GROUP)
+            {
+                // The part sets its own filter on the field next to the link: BC reads numbers for equal filters
+                // (corpus:"LT Y42 Lq Link Quoted"/Lq_Option_PartAlsoSetsFilter); other combinations are not pinned.
+                return unsupported(
+                    "TestFilter.GetFilter of an Option or Enum field with the part's own filter next to its SubPageLink (not pinned)",
+                );
+            }
+        }
+        if let (RtType::Enum(id), Some(f)) = (&table.fields[pos].ty, first) {
+            self.enum_ml_filter_check(table, f)?;
+            let typed = self.test_typed_enum_filter(st, rec, table, f);
+            if let Some(t) = self.enum_filter_text(*id, &f.expr, f.group, typed)? {
+                return Ok(t);
+            }
+        }
+        match (&table.fields[pos].ty, first.map(|f| &f.expr)) {
+            // A typed single value on an Enum field (SetRange on the record handed to the page, a RunPageLink `field()`, a
+            // SourceTableView `const`) reads as the ordinal; a filter given as text keeps the names (pages/run-modal/
+            // corpus:"LT CE Page Run Tests" SetTableView_ConflictingFilterOnTheSameField `Kind=1`, SetTableView_FilterOnAnotherField `Kind=0`,
+            // SetTableView_WiderFilterOnTheSameField `Kind=A|B`; corpus:"LT CD TestPage Leads"/Item61_RunPageLinkEnumKey_ByField_New
+            // Item61_RunPageLinkEnumKey_ByField_New `2`, corpus:"LT CD TestPage Leads"/Item61_RunPageLinkEnumKey_ByConst_New _ByConst_New `Second`).
+            (RtType::Enum(_), Some(FilterExpr::Range(Some(a), Some(b)))) => {
+                let (Value::Enum(_, x), Value::Enum(_, y)) = (a, b) else {
+                    return unsupported("TestFilter.GetFilter of an Enum range that holds no Enum value");
+                };
+                // A range of two values reads as the two ordinals, from SetRange and from a SetFilter text range alike
+                // (testpage/CdTestPageLeads.al:923 SH_TestPageFilter_GetFilter_EnumRangeAndList
+                // `SetRange First..Second = 0..1`, `Second..Third = 1..2`, `SetFilter text First..Second = 0..1`), and over
+                // more than two ordinals (corpus:"LT Y76 TF Tests"/Y76_SetRange_ThreeAndMoreMembers `0..2`, `0..7`).
+                if x != y {
+                    return Ok(format!("{x}..{y}"));
+                }
+                return Ok(x.to_string());
+            }
+            // `<>` with a typed Enum value reads as the ordinal too (CdTestPageLeads.al:923, `SetFilter <>%1 Second = <>1`); a
+            // `%1|%2` list keeps the names (`First|Third`, the default text below).
+            (RtType::Enum(_), Some(FilterExpr::Ne(Value::Enum(_, x)))) => {
+                return Ok(format!("<>{x}"));
+            }
+            // `<>` and the first member of an Option, typed by the test, reads as `<>0` (`filter_option_ne.rs`).
+            (RtType::Option(_), Some(FilterExpr::Ne(_))) if self.option_ne_reads_number(st, rec, table, first) => {
+                return Ok("<>0".to_string());
+            }
+            // A Boolean that a SourceTableView (group 2) or an action's RunPageView (group 3) filters with `const(true)`
+            // reads `1` (corpus:"LT RZ RunPageLink View"/RZ_Link_WhereView_I1, corpus:"LT RZ RunPageLink View"/RZ_LinkAndRunPageViewWhere_DescendingView_I1
+            // RZ_LinkAndRunPageViewWhere_DescendingView_I1). `const(false)` there is not pinned.
+            (RtType::Boolean, Some(e @ (FilterExpr::Range(Some(_), Some(_)) | FilterExpr::Eq(_))))
+                if matches!(first.map(|f| f.group), Some(2 | 3)) =>
+            {
+                let ends = match e {
+                    FilterExpr::Range(Some(a), Some(b)) => (a, b),
+                    FilterExpr::Eq(a) => (a, a),
+                    _ => unreachable!("matched above"),
+                };
+                return match ends {
+                    (Value::Boolean(true), Value::Boolean(true)) => Ok("1".to_string()),
+                    _ => unsupported(
+                        "TestFilter.GetFilter of a Boolean that a page or action view filters to false (not pinned)",
+                    ),
+                };
+            }
+            (RtType::Option(_), Some(FilterExpr::Range(Some(_), Some(_)))) => {
+                return unsupported("TestFilter.GetFilter of an Option field filtered by a value (not pinned)");
+            }
+            _ => {}
+        }
+        match first {
+            Some(f) => self.filter_text(&f.expr),
+            None => Ok(String::new()),
+        }
     }
 
-    fn test_filter_op_inner(&mut self, method: PageMethod, st: &St, args: &mut [Value]) -> Result<Value, Signal> {
+    /// The `TestFilter.*` methods on the page `st`.
+    pub(super) fn test_filter_op(&mut self, method: PageMethod, st: &St, args: &mut [Value]) -> Result<Value, Signal> {
         if !self.has_source(st) {
             return unsupported("TestFilter on a page without a source table");
         }
+        // A filter call is in no cell of the new row's focus (`new_row_focus.rs`).
+        Self::note_page_call_before_new(st, method);
+        self.before_call_after_new(st, None, method);
+        if method == PageMethod::Ascending && !args.is_empty() {
+            Self::note_new_row_call_unmeasured(st);
+        }
         let rec = self.page_rec(st);
+        Self::mark_handed_view_read(&rec);
         let table = self.table(&rec)?;
         match method {
             // The first filter on the field across the filter groups, in the order they were
@@ -56,109 +161,20 @@ impl Session {
                         "TestFilter.GetFilter on a page whose OnOpenPage left FilterGroup(-1) filters (not pinned)",
                     );
                 }
-                if let Some(t) = self.card_landed_flag_number_read(st, pos, first.as_ref()) {
+                if let Some(t) = self.enum_empty_caption_read(st, &rec, pos) {
                     return Ok(Value::Text(t.into()));
                 }
-                // A filter on a Boolean, Option or Enum field of the measured routes reads as its number (`filter_reading.rs`).
-                if let Some(t) = first.as_ref().and_then(|f| self.filter_reading_text(st, &table, f)) {
-                    return Ok(Value::Text(t.into()));
+                // A filter on a Boolean, Option or Enum field of the measured routes reads as its number (`filter_reading.rs`). The
+                // assumption marks only a text that `plain_filter_text` does not give.
+                let read = first.as_ref().and_then(|f| self.filter_reading_text(st, &table, f));
+                let plain = self.plain_filter_text(st, &rec, &table, pos, first.as_ref());
+                if let Some((text, under)) = read {
+                    if !matches!(&plain, Ok(p) if *p == text) {
+                        al_builtins::assumptions::assume(under);
+                    }
+                    return Ok(Value::Text(text.into()));
                 }
-                use al_builtins::filter::FilterExpr;
-                use al_builtins::value::RtType;
-                // A SourceTableView `filter(Member)` on an Enum and `const(Member)` on an Option read as the member's number
-                // (corpus:"PG VwBlank Tests"/SourceTableView_Reported_RowsAndFilters, `views::page_source_view`), on a page the test opened, while the
-                // test set no filter of its own on the field (pinned only that way; otherwise the earlier rules below).
-                let own_filter = || rec.borrow().filters.iter().any(|g| g.field == pos && g.group != 2);
-                if let Some(f) = first
-                    .as_ref()
-                    .filter(|f| f.group == 2 && st.borrow().view_number_fields.contains(&pos) && !own_filter())
-                {
-                    if let Some(t) = super::filter_link_numbers::link_filter_numbers(&f.expr) {
-                        return Ok(Value::Text(t.into()));
-                    }
-                }
-                // A part's SubPageLink filter on an Option or Enum field reads as member numbers (filter_link_numbers).
-                if let (RtType::Option(_) | RtType::Enum(_), Some(f)) = (&table.fields[pos].ty, first.as_ref()) {
-                    if f.group == super::parts::LINK_GROUP {
-                        if let Some(t) = super::filter_link_numbers::link_filter_numbers(&f.expr) {
-                            return Ok(Value::Text(t.into()));
-                        }
-                    } else if rec
-                        .borrow()
-                        .filters
-                        .iter()
-                        .any(|g| g.field == pos && g.group == super::parts::LINK_GROUP)
-                    {
-                        // The part sets its own filter on the field next to the link: BC reads numbers for equal filters
-                        // (corpus:"LT Y42 Lq Link Quoted"/Lq_Option_PartAlsoSetsFilter); other combinations are not pinned.
-                        return unsupported(
-                            "TestFilter.GetFilter of an Option or Enum field with the part's own filter next to its SubPageLink (not pinned)",
-                        );
-                    }
-                }
-                if let (RtType::Enum(id), Some(f)) = (&table.fields[pos].ty, first.as_ref()) {
-                    self.enum_ml_filter_check(&table, f)?;
-                    if let Some(t) = self.enum_filter_text(*id, &f.expr, f.group)? {
-                        return Ok(Value::Text(t.into()));
-                    }
-                }
-                match (&table.fields[pos].ty, first.as_ref().map(|f| &f.expr)) {
-                    // A typed single value on an Enum field (SetRange on the record handed to the page, a RunPageLink `field()`, a
-                    // SourceTableView `const`) reads as the ordinal; a filter given as text keeps the names (pages/run-modal/
-                    // corpus:"LT CE Page Run Tests" SetTableView_ConflictingFilterOnTheSameField `Kind=1`, SetTableView_FilterOnAnotherField `Kind=0`,
-                    // SetTableView_WiderFilterOnTheSameField `Kind=A|B`; corpus:"LT CD TestPage Leads"/Item61_RunPageLinkEnumKey_ByField_New
-                    // Item61_RunPageLinkEnumKey_ByField_New `2`, corpus:"LT CD TestPage Leads"/Item61_RunPageLinkEnumKey_ByConst_New _ByConst_New `Second`).
-                    (RtType::Enum(_), Some(FilterExpr::Range(Some(a), Some(b)))) => {
-                        let (Value::Enum(_, x), Value::Enum(_, y)) = (a, b) else {
-                            return unsupported("TestFilter.GetFilter of an Enum range that holds no Enum value");
-                        };
-                        // A range of two values reads as the two ordinals, from SetRange and from a SetFilter text range alike
-                        // (testpage/CdTestPageLeads.al:923 SH_TestPageFilter_GetFilter_EnumRangeAndList
-                        // `SetRange First..Second = 0..1`, `Second..Third = 1..2`, `SetFilter text First..Second = 0..1`), and over
-                        // more than two ordinals (corpus:"LT Y76 TF Tests"/Y76_SetRange_ThreeAndMoreMembers `0..2`, `0..7`).
-                        if x != y {
-                            return Ok(Value::Text(format!("{x}..{y}").into()));
-                        }
-                        return Ok(Value::Text(x.to_string().into()));
-                    }
-                    // `<>` with a typed Enum value reads as the ordinal too (CdTestPageLeads.al:923, `SetFilter <>%1 Second = <>1`); a
-                    // `%1|%2` list keeps the names (`First|Third`, the default text below).
-                    (RtType::Enum(_), Some(FilterExpr::Ne(Value::Enum(_, x)))) => {
-                        return Ok(Value::Text(format!("<>{x}").into()));
-                    }
-                    // `<>` and the first member of an Option, typed by the test, reads as `<>0` (`filter_option_ne.rs`).
-                    (RtType::Option(_), Some(FilterExpr::Ne(_)))
-                        if self.option_ne_reads_number(st, &rec, &table, first.as_ref()) =>
-                    {
-                        return Ok(Value::Text("<>0".to_string().into()));
-                    }
-                    // A Boolean that a SourceTableView (group 2) or an action's RunPageView (group 3) filters with `const(true)`
-                    // reads `1` (corpus:"LT RZ RunPageLink View"/RZ_Link_WhereView_I1, corpus:"LT RZ RunPageLink View"/RZ_LinkAndRunPageViewWhere_DescendingView_I1
-                    // RZ_LinkAndRunPageViewWhere_DescendingView_I1). `const(false)` there is not pinned.
-                    (RtType::Boolean, Some(e @ (FilterExpr::Range(Some(_), Some(_)) | FilterExpr::Eq(_))))
-                        if matches!(first.as_ref().map(|f| f.group), Some(2 | 3)) =>
-                    {
-                        let ends = match e {
-                            FilterExpr::Range(Some(a), Some(b)) => (a, b),
-                            FilterExpr::Eq(a) => (a, a),
-                            _ => unreachable!("matched above"),
-                        };
-                        return match ends {
-                            (Value::Boolean(true), Value::Boolean(true)) => Ok(Value::Text("1".to_string().into())),
-                            _ => unsupported(
-                                "TestFilter.GetFilter of a Boolean that a page or action view filters to false (not pinned)",
-                            ),
-                        };
-                    }
-                    (RtType::Option(_), Some(FilterExpr::Range(Some(_), Some(_)))) => {
-                        return unsupported("TestFilter.GetFilter of an Option field filtered by a value (not pinned)");
-                    }
-                    _ => {}
-                }
-                match first {
-                    Some(f) => Ok(Value::Text(self.filter_text(&f.expr)?.into())),
-                    None => Ok(Value::Text(String::new().into())),
-                }
+                plain.map(|text| Value::Text(text.into()))
             }
             PageMethod::SetFilter => {
                 let pos = field_arg(args, 0)?;
@@ -166,8 +182,9 @@ impl Session {
                     Some(Value::Text(t) | Value::Code(t)) => t.clone(),
                     other => return unsupported(format!("TestFilter.SetFilter with {}", other.describe())),
                 };
-                self.note_card_set_filter(st, pos);
+                st.borrow_mut().test_set_filter = true;
                 let ty = table.fields[pos].ty.clone();
+                self.eq_text_hist_next_filter(st, &ty, &text)?;
                 // An Option field with an OptionCaption reads the captions the test client shows; a member's name applies
                 // nothing (`filter_reading.rs`).
                 let option_text = self.filter_reading_option_text(st, &table, pos, &text);
@@ -189,14 +206,26 @@ impl Session {
                 {
                     return Ok(Value::Null);
                 }
+                // On an Enum field of a page the test opened, each atom of the text is its own (`filter_enum_text.rs`).
+                let (typed, mut shown_as) = (text.to_string(), None);
+                let text = match self.enum_text_rule(st, &rec, &table, pos, &text) {
+                    EnumText::Unchanged => text,
+                    EnumText::Replace { filter, shown } => {
+                        shown_as = shown;
+                        filter.into()
+                    }
+                    EnumText::Dropped => {
+                        self.filter_changed(st, true)?;
+                        return Ok(Value::Null);
+                    }
+                };
                 // An empty text or one of spaces takes the user's filter off the field: GetFilter reads empty and every row shows
                 // (corpus:"LT AO TestPage Probes"/TestFilter_SetFilterSpace, corpus:"LT AO TestPage Probes"/TestFilter_SetFilterEmpty TestFilter_SetFilterSpace, _SetFilterEmpty, corpus:"LT AO TestPage Probes"/SF_TestFilter_SetFilterTwoSpaces
                 // SF_TestFilter_SetFilterTwoSpaces).
                 if text.trim().is_empty() {
                     rec.borrow_mut().filters.retain(|f| !(f.field == pos && f.group == 0));
                     st.borrow_mut().note_test_filter(pos, None);
-                    let now = rec.borrow().filter_generation.get();
-                    self.filter_reading_test_set(st, &table, pos, super::filter_reading::TestSetStep::Clear, now);
+                    self.filter_reading_test_set(st, &table, pos, super::filter_reading::TestSetStep::Clear);
                     self.filter_changed(st, true)?;
                     return Ok(Value::Null);
                 }
@@ -218,23 +247,23 @@ impl Session {
                 // The user filter is group 0, whatever group OnOpenPage left active; setting a
                 // field's filter again replaces the group-0 one.
                 let page_view_kept = crate::consistent_marks::page_view_group0_kept(&rec);
-                let generation_now = rec.borrow().filter_generation.get();
+                let at = rec.borrow().filters.iter().position(|f| f.field == pos && f.group == 0);
+                let step = super::filter_reading::TestSetStep::Set {
+                    replaced: at.is_some(),
+                    text: &text,
+                    expr: &expr,
+                };
+                self.filter_reading_test_set(st, &table, pos, step);
                 {
                     // In place when there is one: group 0 keeps its place ahead of the groups the
                     // page wrote after it (corpus the file header of corpus:"Test TestFilter Filter Groups").
                     let mut r = rec.borrow_mut();
                     st.borrow_mut()
-                        .note_test_filter(pos, Some((text.to_string(), expr.clone())));
-                    let at = r.filters.iter().position(|f| f.field == pos && f.group == 0);
-                    let step = super::filter_reading::TestSetStep::Set {
-                        replaced: at.is_some(),
-                        expr: &expr,
-                    };
-                    self.filter_reading_test_set(st, &table, pos, step, generation_now);
+                        .note_test_filter(pos, Some((typed, shown_as, expr.clone())));
                     match at {
                         Some(i) => r.filters[i].expr = expr,
                         None => r.filters.push(FieldFilter {
-                            typed_equal_ends: false,
+                            equal_ends: None,
                             lang: al_builtins::filter::filter_language(),
                             field: pos,
                             expr,
@@ -264,6 +293,12 @@ impl Session {
                 Ok(Value::Null)
             }
             PageMethod::Ascending => match args.first() {
+                // The cells only set it to false after a served filter (NoSrcHostPartFilter.al:272).
+                arg if Self::tree_root(st).0.borrow().sourceless_filter_served
+                    && !matches!(arg, Some(Value::Boolean(false))) =>
+                {
+                    super::sourceless_host_filter::refuse_sourceless_host_filter().map(|()| Value::Null)
+                }
                 Some(v) => {
                     rec.borrow_mut().ascending = ops::truthy(v)?;
                     self.filter_changed(st, false)?;
@@ -273,6 +308,22 @@ impl Session {
             },
             other => unsupported(format!("TestFilter.{other}")),
         }
+    }
+
+    /// Whether page `st` is as the Worksheets of corpus PR 2827 ("WLE Tests"), which ask their own OnFindRecord for the first row
+    /// (`-`) after every `Filter.SetFilter` of the test, also from a row further down: a Worksheet over a temporary table that
+    /// the test opened itself (OpenEdit or OpenView), with its own OnFindRecord and OnNextRecord. A filter on the primary key or
+    /// on a Text field lands alike (corpus PR 2713 `Landing_*`).
+    pub(super) fn find_worksheet_lands_at_start(&self, st: &St) -> bool {
+        let opened = {
+            let s = st.borrow();
+            s.test_open_view() || s.test_open_edit()
+        };
+        opened
+            && self.engine.object_facts[st.borrow().object as usize].page_type == Some(al_ir::PageType::Worksheet)
+            && self.page_rec(st).borrow().temporary
+            && self.declares(st, "onfindrecord")
+            && self.declares(st, "onnextrecord")
     }
 
     /// The page reads its rows again after the filter or the key changed, and stands on the first
@@ -302,16 +353,22 @@ impl Session {
         let r = self.apply_tree_cut(st);
         self.torn_down_on_error(st, r)?;
         // A card with OnFindRecord asks `-` after a TestPage filter, not `=><` as it opens (corpus:"LT DCE Tests"/DCE_TestPage_OpenEdit_Rows
-        // DCE_TestPage_OpenView_Rows `OnFindRecord(-)`, DCE_TestPage_OpenEdit_Rows, DCE_TestPage_OpenView_Empty); a list keeps `=><`,
+        // DCE_TestPage_OpenView_Rows `OnFindRecord(-)`, DCE_TestPage_OpenEdit_Rows, DCE_TestPage_OpenView_Empty), and so does the
+        // Worksheet of `find_worksheet_lands_at_start`. Every other list keeps `=><` (no cell of the pin sees its `Which`),
         // but for the pinned list parts that read the new view from `-` with no step back (`find_list_part` after a filter, and
         // the measured unlinked parts of `unlinked_part.rs` after a filter, a key or an order).
+        let find_worksheet = set_filter && self.find_worksheet_lands_at_start(st);
+        if find_worksheet {
+            assume(Assumption::TestfilterFindWorksheetLandsAtStart);
+        }
         let r = if !self.is_list(st) && self.declares(st, "onfindrecord") {
-            self.page_first_row_from(st, "-", false)
-        } else if (set_filter && Self::find_part_calls(st, FindPartAt::FilterLanding) && self.find_list_part(st)?)
+            self.page_first_row_from(st, "-", false, crate::pages::open::Forward::No)
+        } else if find_worksheet
+            || (set_filter && Self::find_part_calls(st, FindPartAt::FilterLanding) && self.find_list_part(st)?)
             || self.unlinked_part_view_lands_at_start(st)?
         {
             st.borrow_mut().landed_from_view_start = true;
-            let r = self.page_first_row_from(st, "-", false);
+            let r = self.page_first_row_from(st, "-", false, crate::pages::open::Forward::No);
             let mut s = st.borrow_mut();
             s.landed_from_view_start = false;
             // A landing that found no row holds an empty window from the view's start (`end_move_without_read`).
@@ -378,7 +435,7 @@ impl Session {
             Some(super::host_moves_quiet_parts::QuietParts::Linked { backward }) => {
                 self.sync_parts_after_move(st, backward)
             }
-            Some(super::host_moves_quiet_parts::QuietParts::None) | None => self.sync_parts(st),
+            Some(super::host_moves_quiet_parts::QuietParts::None) | None => self.sync_parts_of_host_rows(st),
         }
     }
 }

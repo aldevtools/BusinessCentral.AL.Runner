@@ -9,7 +9,9 @@ use al_version::BcVersion;
 #[derive(Debug, serde::Deserialize)]
 pub struct OracleFile {
     pub corpus_repo: String,
-    pub corpus_app: String,
+    /// `corpus_app`: the corpus main app, or a list of them; read it through [`OracleFile::main_apps`].
+    #[serde(rename = "corpus_app", deserialize_with = "one_or_list")]
+    main_apps: Vec<String>,
     pub corpus_commit: String,
     /// The companies of the oracle's database (ADR-046 decision 2 and amendment 1, A6): the corpus run declares them as
     /// `--companies` does. Absent: one company.
@@ -20,6 +22,20 @@ pub struct OracleFile {
     pub released_minors: Option<Vec<String>>,
     #[serde(rename = "version")]
     pub versions: Vec<VersionEntry>,
+}
+
+/// A string is a list with one entry.
+fn one_or_list<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<String>, D::Error> {
+    #[derive(serde::Deserialize)]
+    #[serde(untagged)]
+    enum Form {
+        One(String),
+        List(Vec<String>),
+    }
+    Ok(match <Form as serde::Deserialize>::deserialize(d)? {
+        Form::One(app) => vec![app],
+        Form::List(apps) => apps,
+    })
 }
 
 /// `companies` in `oracle.toml`: a list of names, the session company first, or `"all"`.
@@ -144,13 +160,13 @@ pub struct SuiteEntry {
     pub server_settings: Vec<String>,
     /// The job that recorded this suite's oracle published its app and no other corpus app (corpus
     /// `.github/workflows/nightly-windows.yml`, job `isolation-probe`, corpus PR 2034): the suite runs in a pass of its
-    /// own that loads this suite's app only, without the main app and the other corpus apps (`main.rs` `passes`).
+    /// own that loads this suite's app only, without the main app and the other corpus apps (`pass.rs` `passes`).
     #[serde(default)]
     pub alone: bool,
     /// The corpus CI installs this suite's app in the job of this suite only (corpus `.github/workflows/ci.yml`, job
     /// `test-install-session`), and the app subscribes to events of every session of its environment (Company Triggers
     /// OnCompanyOpen, corpus tests/al-language-install-session/IsInstallSession.al:82): the suite runs in a pass of its own,
-    /// with the main app loaded and without the main app's tests (`main.rs` `passes`).
+    /// shared with no other suite, with the main app loaded and without the main app's tests (`pass.rs` `passes`).
     #[serde(default)]
     pub own_environment: bool,
     /// Test files of this suite's app (path suffixes) whose cases the report does not compare with the oracle: the file
@@ -278,6 +294,12 @@ impl OracleFile {
         self.versions.iter().map(|v| (v.major, self.leg_symbols(v))).collect()
     }
 
+    /// The folders of the corpus main apps, relative to the repository root; never empty. `main_apps::MainApps` owns
+    /// what is done with them.
+    pub fn main_apps(&self) -> &[String] {
+        &self.main_apps
+    }
+
     pub fn parse(text: &str) -> Result<OracleFile, String> {
         let f: OracleFile = toml::from_str(text).map_err(|e| e.to_string())?;
         if let Some(l) = &f.released_minors {
@@ -290,6 +312,9 @@ impl OracleFile {
             if let Some(c) = &v.companies {
                 c.companies().map_err(|e| format!("version {}: {e}", v.major))?;
             }
+        }
+        if f.main_apps.is_empty() {
+            return Err("corpus_app = []: name at least one app".into());
         }
         if f.versions.is_empty() {
             return Err("no [[version]] table".into());

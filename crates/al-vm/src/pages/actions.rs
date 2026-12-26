@@ -399,6 +399,14 @@ impl Session {
         pk_shown
     }
 
+    /// The refusal of a call after an action turned MarkedOnly on whose marked rows are not built.
+    pub(super) fn unshown_marked_rows<T>(method: al_builtins::page_op::PageOp) -> Result<T, Signal> {
+        unsupported(format!(
+            "{method} after an action turned MarkedOnly on for a list with OnAfterGetRecord or OnAfterGetCurrRecord (the \
+             marked rows the client then holds are not built)"
+        ))
+    }
+
     /// After an OnDrillDown that turned MarkedOnly on for Rec without `CurrPage.Update`, on a list without OnFindRecord,
     /// OnNextRecord and the row triggers: the client still shows the rows of the view without MarkedOnly, so First, Next and
     /// GoToRecord walk them (al-runner issue 5844, corpus writer's probe corpus:"LT SC Marked DrillDown Tests"
@@ -454,15 +462,25 @@ impl Session {
             }
             st.borrow_mut().marked_only_read_unbuilt = false;
         }
-        if st.borrow().marked_only_by_action {
+        if st.borrow().marked_action.unbuilt {
             if method == PageOp::TestPageClose {
-                st.borrow_mut().marked_only_by_action = false;
+                st.borrow_mut().marked_action.unbuilt = false;
                 return f(self);
             }
-            return unsupported(format!(
-                "{method} after an action turned MarkedOnly on for a list with OnAfterGetRecord or OnAfterGetCurrRecord (the \
-                 marked rows the client then holds are not built)"
-            ));
+            return Self::unshown_marked_rows(method);
+        }
+        if Self::shows_marked_view(st) {
+            if !self.marked_view_call_measured(st, method)? {
+                return unsupported(format!(
+                    "{method} on the marked rows a list shows after an action turned MarkedOnly on (not measured)"
+                ));
+            }
+            // Close reads at most the row shown; what the refresh before it assumed is marked there (`refresh_marked_only_action`).
+            if method == PageOp::TestPageClose {
+                self.sync_marked_row(st)?;
+            } else {
+                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::MarkedOnlyActionRows);
+            }
         }
         if st.borrow().marked_only_unpinned {
             if method == PageOp::TestPageClose {
@@ -788,6 +806,7 @@ impl Session {
         let pending_before = self.tx.open.deferred_insert.is_some();
         let raised_before = self.tx.deferred_raised;
         let marked_only_before = !self.has_source(st) || self.page_rec(st).borrow().marked_only;
+        self.marked_only_action_starts(st, marked_only_before)?;
         // A second marking action, with MarkedOnly already on, on a list with a part: the refresh holds the marked rows it read
         // as after the first (corpus writer UD, branch al-runtime-rs-staging-ud, pages/onopenpage-moves-rec/SuRefillKey.al:661
         // UD_NameKeyWithPart_ActionAfterRowLostFlag, :753 UD_IdKeyWithPart_ActionAfterRowLostFlag `second marking` `1`,
@@ -837,15 +856,16 @@ impl Session {
         // (corpus:"LT SU Refill Key Tests"/Name_Action_Mark, corpus:"LT SU Refill Key Tests"/Id_Action_Mark `goto 3`). With
         // CurrPage.Update(false) the refresh holds the marked rows it read (`read_list_again_from_row_as`); in any other shape the
         // client rows kept here still hold every row, so every call but Close after it is refused.
-        if r.is_ok()
+        if !Self::marked_only_action_ends(st)
+            && r.is_ok()
             && !held
             && !marked_only_before
             && st.borrow().open
             && self.page_rec(st).borrow().marked_only
             && self.is_list(st)
-            && (self.declares(st, "onaftergetrecord") || self.declares(st, "onaftergetcurrrecord"))
+            && self.has_row_trigger(st)
         {
-            st.borrow_mut().marked_only_by_action = true;
+            st.borrow_mut().marked_action.unbuilt = true;
         }
         self.action_save_captions_done(st);
         match r {
@@ -1009,6 +1029,7 @@ impl Session {
                 if read_after_goto {
                     self.populate_current(st)?;
                 }
+                self.sync_marked_row(st)?;
                 self.populate_current(st)?;
             }
         }
@@ -1146,12 +1167,15 @@ impl Session {
             // Subscribers to the action's events (`run_action_body`): what they write to Rec the trigger reads and the page
             // saves, because `before` was taken first.
             let shown_outer = {
-                let shown = if self.is_list(st) && st.borrow().host.is_none() {
-                    before.clone()
-                } else {
-                    None
-                };
-                std::mem::replace(&mut st.borrow_mut().action_shown_row, shown)
+                let shown = (before.is_some() && self.is_list(st) && st.borrow().host.is_none())
+                    .then(|| ShownRow::of(&self.page_rec(st).borrow()));
+                let mut s = st.borrow_mut();
+                // A close in an earlier action that failed must not leak into this one.
+                s.close_restored_row = false;
+                s.close_rereads_row = false;
+                s.close_main_did = MainClose::Nothing;
+                s.close_measured = None;
+                std::mem::replace(&mut s.action_shown_row, shown)
             };
             let outer_tally = self.begin_action_tally(empty == Some(EmptyShape::EditList));
             let r = self.run_action_body(st, idx, r, &element, &before_ext, &after, shown_outer, no_edit);
@@ -1281,10 +1305,8 @@ impl Session {
                 let rec = self.page_rec(st);
                 // A change the action saved itself (`Rec.Modify()` in the action) is not saved again: the
                 // page runs no OnModify for it (corpus:"W2 Glob Tests"/Modify_ActionCallsModifyItself).
-                let stored_now = self.stored_row(&rec)?;
-                let saved_by_action = stored_now
-                    .as_ref()
-                    .is_some_and(|stored| Self::same_values(&rec.borrow().fields, stored));
+                let stored_now = self.stored_row_after_action(st, &rec)?;
+                let saved_by_action = self.saved_by_action(st, &rec, stored_now.as_deref())?;
                 // A deleted row and Blobs no stream wrote: `rec_changed_by_action` (pages/action_blob_change.rs).
                 let deleted_by_action = stored_before && !moved_other && stored_now.is_none();
                 if self.rec_changed_by_action(st, &before, deleted_by_action, was_dirty)?
@@ -1351,30 +1373,10 @@ impl Session {
                 let r = self.run_refresh(st);
                 st.borrow_mut().refresh.pinned_run_done();
                 r?;
-            } else if !find_page {
-                self.refuse_first_row_left_view_after_action(st)?;
-                // The reads the page does when it opens come first, then the refresh's own: a card reads its row twice, a list
-                // the rows of its window as it opens plus one (corpus:"PC Reads Probe":
-                // Card_ReadsAfterEachAction, List_ReadsAfterEachAction, pinned for a card and a list of 3 rows on the first).
-                // An action that called CurrPage.SaveRecord (and no Update) is followed by one read of the row, not two
-                // (corpus:"LT P82 CurrPage"/SaveRecord_StoresPendingEdit and SaveRecord_InViewMode:
-                // `...;saved;OnAfterGetRecord(A)`). With an Update in the same action it is not pinned and stays as it was.
-                let saved = std::mem::take(&mut st.borrow_mut().save_record_called) && !refresh_asked;
-                if reads_rows && !saved {
-                    self.read_page_again_after_gone(st)?;
-                }
-                // On a Document card that read is OnAfterGetRecord alone, no OnAfterGetCurrRecord, then the parts read their rows
-                // (pages/parts/QjPartPropagation.al:511 QJ_Both_PartModifiesHost_ThenHostSave
-                // `H.ACT.end(...) H.AGR(...) L.AGR(...) L.AGR(...) L.AGCR(...)`, also :548, :585, :627, :665, :703).
-                if saved && !self.is_list(st) && !st.borrow().parts.is_empty() {
-                    st.borrow_mut().refresh.read_without_curr();
-                }
-                // On a list without parts too: `Act:Save:after;AGR:R1:7;QueryClose` (pages/bare-page-methods/
-                // corpus:"LT TC Bare Page Methods"/SaveRecordAction_BareMatchesCurrPage).
-                if saved && self.is_list(st) && st.borrow().parts.is_empty() && st.borrow().host.is_none() {
-                    st.borrow_mut().refresh.read_without_curr();
-                }
-                st.borrow_mut().refresh.ask_after_action();
+            } else if !self.close_error_queued(st) && self.refresh_marked_only_action(st)? {
+                // The refresh read the rows itself, with CurrPage.Update or without (`marked_only_action.rs`).
+            } else if !find_page && !self.close_error_queued(st) {
+                self.ask_refresh_after_action(st, refresh_asked, reads_rows)?;
             } else if read_after_goto && reads_rows && self.is_list(st) && !self.declares(st, "onaftergetcurrrecord") {
                 // After such a GoToKey an action without CurrPage.Update on a list with OnFindRecord and OnNextRecord is followed by
                 // the same refresh as one with it (corpus:"LT QG GoToKey Next Call"/Nav_GoToKey_ThenActionWithoutUpdate_Twice
@@ -1433,7 +1435,7 @@ impl Session {
             // and the client reads it once more after the action (corpus:"LT PnG Refresh"/QL_RecAssign_OtherChanged_CloseInAction
             // QL_RecAssign_OtherChanged_CloseInAction `P.AGR(A,orig A);P.AGR(A,orig A);ACT.end(A,orig A x=A,orig A);P.AGR(A,orig A)`).
             if std::mem::take(&mut st.borrow_mut().close_restored_row) {
-                self.populate_current(st)?;
+                self.read_after_close_in_action(st)?;
             } else if reads_rows && !st.borrow().open && !self.is_list(st) && !self.declares(st, "onaftergetcurrrecord")
             {
                 let rec = self.page_rec(st);
@@ -1443,6 +1445,38 @@ impl Session {
             }
         }
         Ok(Value::Null)
+    }
+
+    /// The refresh of any page after an action: the reads the page does when it opens, then the refresh's own.
+    fn ask_refresh_after_action(&mut self, st: &St, refresh_asked: bool, reads_rows: bool) -> Result<(), Signal> {
+        // `refresh_marked_only_action` read the row and left the rest to this refresh.
+        let read = std::mem::take(&mut st.borrow_mut().marked_action.end_read_done);
+        if !read {
+            self.refuse_first_row_left_view_after_action(st)?;
+        }
+        // The reads the page does when it opens come first, then the refresh's own: a card reads its row twice, a list
+        // the rows of its window as it opens plus one (corpus:"PC Reads Probe":
+        // Card_ReadsAfterEachAction, List_ReadsAfterEachAction, pinned for a card and a list of 3 rows on the first).
+        // An action that called CurrPage.SaveRecord (and no Update) is followed by one read of the row, not two
+        // (corpus:"LT P82 CurrPage"/SaveRecord_StoresPendingEdit and SaveRecord_InViewMode:
+        // `...;saved;OnAfterGetRecord(A)`). With an Update in the same action it is not pinned and stays as it was.
+        let saved = std::mem::take(&mut st.borrow_mut().save_record_called) && !refresh_asked;
+        if reads_rows && !saved && !read {
+            self.read_page_again_after_gone(st)?;
+        }
+        // On a Document card that read is OnAfterGetRecord alone, no OnAfterGetCurrRecord, then the parts read their rows
+        // (pages/parts/QjPartPropagation.al:511 QJ_Both_PartModifiesHost_ThenHostSave
+        // `H.ACT.end(...) H.AGR(...) L.AGR(...) L.AGR(...) L.AGCR(...)`, also :548, :585, :627, :665, :703).
+        if saved && !self.is_list(st) && !st.borrow().parts.is_empty() {
+            st.borrow_mut().refresh.read_without_curr();
+        }
+        // On a list without parts too: `Act:Save:after;AGR:R1:7;QueryClose` (pages/bare-page-methods/
+        // corpus:"LT TC Bare Page Methods"/SaveRecordAction_BareMatchesCurrPage).
+        if saved && self.is_list(st) && st.borrow().parts.is_empty() && st.borrow().host.is_none() {
+            st.borrow_mut().refresh.read_without_curr();
+        }
+        st.borrow_mut().refresh.ask_after_action();
+        Ok(())
     }
 
     /// After an action failed on a control add-in call (the add-in is never created in a test session), a card reads its row
@@ -1614,7 +1648,7 @@ impl Session {
             (true, true) if !on_first => {
                 drop_draft(st, None);
                 self.page_rec(st).borrow_mut().fields = anchor.into();
-                self.page_first_row_from(st, "=", true)?;
+                self.page_first_row_from(st, "=", true, crate::pages::open::Forward::No)?;
                 return Ok(true);
             }
             (true, true) => {}
@@ -2227,17 +2261,7 @@ impl Session {
             // The forward reads start with `=>` (pages/currpage/UpdateOnFindRecord.al:P168_List_UpdateFalse).
             self.nav_find(st, "=>")?;
         }
-        let row = |this: &mut Self| -> Result<crate::pages::WindowRow, Signal> {
-            let key = this.row_key(rec)?;
-            let stored = rec.borrow().fields.to_vec();
-            this.populate_current(st)?;
-            Ok(crate::pages::WindowRow {
-                key,
-                stored,
-                shown: rec.borrow().fields.to_vec(),
-            })
-        };
-        rows.push(row(self)?);
+        rows.push(self.read_row_held(st, rec)?);
         if once_more && read_first {
             self.populate_current(st)?;
         }
@@ -2247,7 +2271,7 @@ impl Session {
                 break;
             }
             moved = true;
-            rows.push(row(self)?);
+            rows.push(self.read_row_held(st, rec)?);
         }
         self.read_start_after_full_window(st, rows.len(), read_first && !find && !with_current)?;
         if moved {
@@ -2279,14 +2303,7 @@ impl Session {
             // `G100;G30;...;G11;G100;G11;G10;...;G1;G100;G100;C100`).
             let mut block = 0;
             while self.nav_next(st, -1)? {
-                let key = self.row_key(rec)?;
-                let stored = rec.borrow().fields.to_vec();
-                self.populate_current(st)?;
-                back.push(crate::pages::WindowRow {
-                    key,
-                    stored,
-                    shown: rec.borrow().fields.to_vec(),
-                });
+                back.push(self.read_row_held(st, rec)?);
                 block += 1;
                 if is_a_load(block) && !find {
                     let stop = rec.borrow().fields.clone();
@@ -2754,52 +2771,6 @@ impl Session {
         self.sync_parts(st)
     }
 
-    /// `CurrPage.Close()` in an action of a list that put another row (another primary key) into Rec: the row the list showed is
-    /// read back into Rec, with OnAfterGetRecord (corpus:"LT PnG Refresh"/QL_RecAssign_OtherChanged_CloseInAction
-    /// `P.AGR(A,orig A);ACT.end(A,orig A x=A,orig A)`: the action's code after the call sees the shown row). Rec still on the shown
-    /// row is left as it is.
-    ///
-    /// With OnQueryClosePage or OnClosePage the read back comes before them, so both see the shown row as Rec and xRec; a change
-    /// the action made to its own row is dropped without a read (no OnModifyRecord, nothing stored), and the client reads the row
-    /// once more after the action, also when Rec was not touched (corpus:"LT PnG Refresh"/QN_CloseQ_Sheet_OtherChanged_CloseInAction
-    /// `P.AGR(A,orig A);P.AGR(A,orig A);P.QCP(A,orig A x=A,orig A a=OK);P.CP(A,orig A x=A,orig A);ACT.end(A,orig A x=A,orig A);
-    /// P.AGR(A,orig A)`, corpus:"LT PnG Refresh"/QN_CloseQ_Sheet_OtherUnchanged_CloseInAction _OtherUnchanged, corpus:"LT PnG Refresh"/QN_CloseQ_Sheet_TempChanged_CloseInAction _TempChanged from a temporary record, corpus:"LT PnG Refresh"/QN_CloseQ_Sheet_OwnRowChanged_CloseInAction _OwnRowChanged and corpus:"LT PnG Refresh"/QN_CloseQ_Sheet_NoChange_CloseInAction _NoChange
-    /// `P.AGR(A,orig A);P.QCP(...)...;P.AGR(A,orig A)`, corpus:"LT PnG Refresh"/QN_CloseQ_Sheet_RunModal_OtherChanged_CloseInAction under Page.RunModal `a=LookupCancel`; the List page corpus:"LT PnG Refresh"/QN_CloseQ_List_OtherChanged_CloseInAction, corpus:"LT PnG Refresh"/QN_CloseQ_List_OwnRowChanged_CloseInAction, corpus:"LT PnG Refresh"/QN_CloseQ_List_NoChange_CloseInAction, corpus:"LT PnG Refresh"/QN_CloseQ_List_OtherChanged_ThenTestPageClose, corpus:"LT PnG Refresh"/QN_CloseQ_List_RunModal_OtherChanged_CloseInAction).
-    pub(super) fn restore_shown_row_on_close(&mut self, st: &St) -> Result<(), Signal> {
-        let Some(shown) = st.borrow().action_shown_row.clone() else {
-            return Ok(());
-        };
-        if !st.borrow().open || st.borrow().cursor != Cursor::Row || st.borrow().draft {
-            return Ok(());
-        }
-        let rec = self.page_rec(st);
-        let table = self.table(&rec)?;
-        let mut key = table.primary_key(&shown);
-        let shape = self.declares(st, "onaftergetrecord")
-            && self.declares(st, "onaftergetcurrrecord")
-            && !self.declares(st, "onfindrecord")
-            && !self.declares(st, "onnextrecord");
-        let close_triggers = self.declares(st, "onclosepage") || self.declares(st, "onqueryclosepage");
-        if Self::same_key(&table.primary_key(&rec.borrow().fields), &key) {
-            if shape && close_triggers && self.stored_row(&rec)?.is_some() {
-                rec.borrow_mut().fields = shown.into();
-                st.borrow_mut().close_restored_row = true;
-            }
-            return Ok(());
-        }
-        let pinned = shape;
-        if !pinned {
-            return unsupported(
-                "CurrPage.Close() in an action that left another row in Rec, on this page (not pinned)",
-            );
-        }
-        self.ret_used = true;
-        self.record_op(RecordOp::Get, &rec, &mut key)?;
-        self.populate_current(st)?;
-        st.borrow_mut().close_restored_row = true;
-        Ok(())
-    }
-
     /// What the page does once an action returns: a page that showed no row may show the one the
     /// action inserted; a row the action deleted closes a card, and moves a list to the next row,
     /// else the previous one, else none (corpus the file header of corpus:"ALT Page Update Gone Test").
@@ -2882,6 +2853,7 @@ impl Session {
             Value::Integer(-1)
         );
         if moved {
+            self.note_shown_row_gone(st);
             let r = self.arrive_after_gone_row(st);
             self.torn_down_on_error(st, r)?;
         } else {
@@ -2944,8 +2916,7 @@ impl Session {
                     self.page_event(st, "onaftergetcurrrecordevent", None, None)?;
                 }
                 // The filtered list then stands on its blank line: the fields read the filter values, a value typed there is
-                // inserted at Close with the first Line No. of AutoSplitKey (corpus:"LT PnG Refresh"/QL_Jnl_SheetFG2_DeleteNoUpdate_OnlyRow `shown-after-action` T1/B1/0:,
-                // `log-close` P.INSR(T1/B1/10000,typed);T.INS(T1/B1/10000,typed)).
+                // inserted at Close with the first Line No. of AutoSplitKey (corpus:"LT PnG Refresh"/QL_Jnl_SheetFG2_DeleteNoUpdate_OnlyRow `shown-after-action` T1/B1/0:, `log-close` P.INSR(T1/B1/10000,typed);T.INS(T1/B1/10000,typed)).
                 if filtered {
                     let mut s = st.borrow_mut();
                     (s.placeholder_line, s.split_burned, s.cursor, s.draft) = (true, false, Cursor::NewLine, true);

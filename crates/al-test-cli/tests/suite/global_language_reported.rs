@@ -202,15 +202,15 @@ fn boolean_words_under_norwegian_and_swedish() {
     let flag = None;
     reports(&o, "FormatTrue1044", "Ja", flag);
     reports(&o, "FormatTrue1053", "Ja    ", flag);
-    refused(&o, "FormatFalse1044");
+    reports(&o, "FormatFalse1044", "Nei", flag);
     reports(&o, "EvaluateJa1044", "true|true", flag);
     reports(&o, "EvaluateJa1053", "true|true", flag);
     reports(&o, "EvaluateNei1044", "true|false", flag);
     reports(&o, "EvaluateNej1053", "true|false", flag);
     reports(&o, "EvaluateYes1044", "false|false", flag);
     reports(&o, "EvaluateOne1053", "true|true", flag);
-    refused(&o, "EvaluateNej1044");
-    refused(&o, "EvaluateZero1053");
+    reports(&o, "EvaluateNej1044", "false|false", flag);
+    reports(&o, "EvaluateZero1053", "true|false", flag);
 }
 
 // al-runner issue 8199 (the reporter's first test, unchanged).
@@ -273,25 +273,22 @@ fn month_and_weekday_names_measured_by_the_reporter() {
         ("W31f", f(1031, mar, "<Weekday Text>"), "Freitag"),
         ("W31t2", f(1031, aug, "<Weekday Text,2>"), "Di"),
         ("D30", f(1030, aug, "<Day,2>. <Month Text> <Year4>"), "06. august 2024"),
+        // corpus:"LT GL Month Weekday"/MonthText_Danish1030, corpus:"LT GL Month Weekday"/WeekdayText_German1031.
+        ("OtherMonth", f(1030, "DMY2Date(15, 1, 2024)", "<Month Text>"), "januar"),
+        (
+            "OtherWeekday",
+            f(1031, "DMY2Date(17, 3, 2024)", "<Weekday Text>"),
+            "Sonntag",
+        ),
     ];
     let mut bodies: Vec<(&str, &str)> = cells.iter().map(|(n, b, _)| (*n, b.as_str())).collect();
-    let (n1, n2, n3) = (
-        f(1030, "DMY2Date(15, 1, 2024)", "<Month Text>"),
-        f(1044, mar, "<Month Text,5>"),
-        f(1031, "DMY2Date(17, 3, 2024)", "<Weekday Text>"),
-    );
-    bodies.extend([
-        ("OtherMonth", n1.as_str()),
-        ("OtherWidth", n2.as_str()),
-        ("OtherWeekday", n3.as_str()),
-    ]);
+    let width = f(1044, mar, "<Month Text,5>");
+    bodies.push(("OtherWidth", width.as_str()));
     let o = tests(&bodies);
     for (n, _, v) in &cells {
         reports(&o, n, v, None);
     }
-    refused(&o, "OtherMonth");
     refused(&o, "OtherWidth");
-    refused(&o, "OtherWeekday");
 }
 
 // al-runner issue 8200: the Evaluate and Format cells (the CalcDate message cells refuse).
@@ -475,9 +472,11 @@ codeunit 58321 T
         None,
     );
     refused(&o, "DanishDateTextUnderEnUsRegion");
-    refused(&o, "DanishTrueWord");
+    // corpus:"LT GL Filter Language"/BoolFilter_Words_Danish1030
+    assert_eq!(get(&o, "DanishTrueWord"), ("Pass", &[][..]));
     refused(&o, "OptionWordWithDigit");
-    refused(&o, "EnumNotAMember");
+    // corpus:"LT GL Filter NonMember"/Enum_NonMember_English1033
+    assert_eq!(get(&o, "EnumNotAMember"), ("Pass", &[][..]));
 }
 
 // Round-2 review neighbors of al-runner issue 8197 shape 1: only Record.SetFilter with the whole filter text equal to one word,
@@ -525,6 +524,8 @@ fn option_non_member_neighbors() {
     let outcome = |name: &str| get(&o, name);
     assert_eq!(outcome("Alternatives"), ("Pass", &[][..]));
     assert_eq!(outcome("NotEqual"), ("Pass", &[][..]));
+    // corpus:"LT GL Filter NonMember"/Option_NonMember_Danish1030
+    assert_eq!(outcome("Danish"), ("Pass", &[][..]));
     assert_eq!(
         outcome("Caption"),
         (
@@ -539,17 +540,18 @@ fn option_non_member_neighbors() {
             "{name}"
         );
     }
-    for name in ["LeadingBlank", "TrailingBlank", "Placeholder", "Danish"] {
+    for name in ["LeadingBlank", "TrailingBlank", "Placeholder"] {
         refused(&o, name);
     }
 }
 
-// Round-2 review neighbors of al-runner issue 8197 shape 3: only Record.SetFilter with the whole text Ja, Nej or Yes as written.
+// Round-2 review neighbors of al-runner issue 8197 shape 3: only Record.SetFilter with a whole text the corpus
+// measures (corpus:"LT GL Filter Language"/BoolFilter_Words_Danish1030), as written.
 #[test]
 fn danish_boolean_filter_neighbors_refuse() {
     let rec = |stmt: &str| format!("var R: Record \"Ref Row\"; begin GlobalLanguage(1030); {stmt} end;");
     let bodies = [
-        ("Alternatives", rec("R.SetFilter(Active, 'Ja|Nej');")),
+        ("OtherOrder", rec("R.SetFilter(Active, 'Nej|Ja');")),
         ("NotEqual", rec("R.SetFilter(Active, '<>Ja');")),
         ("LeadingBlank", rec("R.SetFilter(Active, ' Ja');")),
         ("UpperCase", rec("R.SetFilter(Active, 'JA');")),
@@ -713,16 +715,12 @@ fn boolean_and_name_neighbors_of_round_two_refuse_or_stay_clean() {
             "var B: Boolean; begin GlobalLanguage(1053); asserterror Evaluate(B, 'Yes'); end;",
         ),
     ]);
-    for n in [
-        "NameOfDateTime",
-        "NameOfClosingDate",
-        "NameWidthZero",
-        "FormatTrueNumberOne",
-        "EvaluateUpperCase",
-        "EvaluateBlanks",
-        "EvaluateYesStatement",
-    ] {
+    for n in ["NameOfDateTime", "NameOfClosingDate", "NameWidthZero", "EvaluateBlanks"] {
         refused(&o, n);
     }
+    // corpus:"LT GL Boolean Words"/Boolean_FormatEvaluate_Norwegian1044, corpus:"LT GL Boolean Words"/Boolean_FormatEvaluate_Swedish1053.
+    reports(&o, "FormatTrueNumberOne", "Ja", None);
+    reports(&o, "EvaluateUpperCase", "Ja", None);
+    assert_eq!(get(&o, "EvaluateYesStatement"), ("Pass", &[][..]));
     reports(&o, "NameOfUndefinedDate", "", None);
 }

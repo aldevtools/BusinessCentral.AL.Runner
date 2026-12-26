@@ -118,27 +118,39 @@ pub(crate) struct Track {
     fresh: BTreeMap<GlobalKey, Fp>,
 }
 
-/// What a watched global held when the session made its instance. A codeunit instance is held weakly: the notes must not
-/// count as a holder that shares it (`clear_shared_codeunit.rs` counts the holders of an instance).
+/// What a watched global held when the session made its instance. A handle whose holders `state_stamp.rs` or
+/// `clear_shared_codeunit.rs` count is held weakly: the notes are no holder that shares it.
 enum Start {
     Value(Value),
-    Codeunit(std::rc::Weak<RefCell<Instance>>),
+    Handle(std::rc::Weak<dyn std::any::Any>),
+}
+
+/// The handle of `v`, held weakly, for every kind `at_declared` counts.
+fn weak_handle(v: &Value) -> Option<std::rc::Weak<dyn std::any::Any>> {
+    fn weak<T: 'static>(rc: &Rc<T>) -> std::rc::Weak<dyn std::any::Any> {
+        let weak: std::rc::Weak<T> = Rc::downgrade(rc);
+        weak
+    }
+    Some(match v {
+        Value::Codeunit(rc) => weak(rc),
+        Value::Record(rc) => weak(rc),
+        Value::Array(rc) => weak(rc),
+        Value::Library(al_builtins::library_kind::LibraryKind::RecordRef, rc) => weak(rc),
+        Value::TestPage(page) => weak(crate::pages::st_of(page)),
+        _ => return None,
+    })
 }
 
 impl Start {
     fn of(v: &Value) -> Start {
-        match v {
-            Value::Codeunit(rc) => Start::Codeunit(Rc::downgrade(rc)),
-            other => Start::Value(other.clone()),
-        }
+        weak_handle(v).map_or_else(|| Start::Value(v.clone()), Start::Handle)
     }
 
-    /// Whether `v` is what the global held at the start ([`same`]; a codeunit: the same instance).
+    /// Whether `v` is what the global held at the start ([`same`]; a handle held weakly: the same allocation).
     fn is(&self, v: &Value) -> bool {
-        match (self, v) {
-            (Start::Codeunit(w), Value::Codeunit(rc)) => std::ptr::eq(w.as_ptr(), Rc::as_ptr(rc)),
-            (Start::Codeunit(_), _) => false,
-            (Start::Value(s), v) => same(s, v),
+        match self {
+            Start::Handle(held) => weak_handle(v).is_some_and(|w| std::ptr::addr_eq(held.as_ptr(), w.as_ptr())),
+            Start::Value(s) => same(s, v),
         }
     }
 }
@@ -305,6 +317,17 @@ impl Session {
     /// Whether the session notes the use of SingleInstance globals ([`Session::track_single_instances`]).
     pub fn tracks_single_instances(&self) -> bool {
         self.si_track.is_some()
+    }
+
+    /// How many of the notes of watched globals' start values point at the handle `v` holds.
+    pub(crate) fn start_notes(&self, v: &Value) -> usize {
+        let notes = |t: &Track| {
+            t.start
+                .values()
+                .filter(|s| matches!(s, Start::Handle(_)) && s.is(v))
+                .count()
+        };
+        self.si_track.as_deref().map_or(0, notes)
     }
 
     /// A test method of the codeunit begins: the first reads from now on count for it (`SingleOut::read_in`). Returns
@@ -534,8 +557,8 @@ fn snapshot(t: &mut Track, object: usize, inst: &Rc<RefCell<Instance>>) {
 pub struct MovedSingles {
     singletons: HashMap<usize, Rc<RefCell<Instance>>>,
     temps: HashMap<u64, al_data::memory::MemStore>,
-    /// The marks of the rows of `temps` (`relation_field_no_readers::StoredMarks`).
-    relation_field_no_stored: crate::platform::relation_field_no_readers::StoredMarks,
+    /// The marks of the rows of `temps` (`assumed_value::StoredMarks`).
+    assumed_values_stored: crate::platform::assumed_value::StoredMarks,
     next_temp: u64,
     temp_release: Rc<RefCell<Vec<u64>>>,
     /// The manual bindings of single instances (and of codeunits they hold), oldest first.
@@ -550,6 +573,8 @@ pub struct MovedSingles {
     unlinked_part_unserved: Vec<std::rc::Weak<RefCell<Instance>>>,
     /// The filter group 1 sets, which BC's one session keeps for the next test codeunit (`group1_sessions.rs`).
     group1: crate::group1_sessions::Filters,
+    /// Per single instance: the marks of assumed tables of the tests that used it (`Session::marks_of_singles`).
+    marks: std::collections::BTreeMap<usize, al_builtins::assumptions::HitBits>,
 }
 
 impl MovedSingles {
@@ -596,12 +621,14 @@ impl Session {
             .filter(|i| self.events.login_bindings.iter().any(|l| std::rc::Weak::ptr_eq(i, l)))
             .cloned()
             .collect();
+        let marks = self.marks_of_singles();
         MovedSingles {
+            marks,
             bindings,
             login_bindings,
             singletons: std::mem::take(&mut self.singletons),
             temps: std::mem::take(&mut self.temps),
-            relation_field_no_stored: std::mem::take(&mut self.relation_field_no_stored),
+            assumed_values_stored: std::mem::take(&mut self.assumed_values_stored),
             next_temp: self.next_temp,
             temp_release: self.temp_release.clone(),
             unclaimed: HashSet::new(),
@@ -625,13 +652,18 @@ impl Session {
     pub fn adopt_single_instances(&mut self, moved: MovedSingles) {
         self.next_temp = self.next_temp.max(moved.next_temp);
         self.temps.extend(moved.temps);
-        self.relation_field_no_stored.adopt(moved.relation_field_no_stored);
+        self.assumed_values_stored.adopt(moved.assumed_values_stored);
         let _ = moved.unclaimed;
         // The globals of the single instances may hold records the earlier session marked as Blob sources.
         if !moved.singletons.is_empty() {
             self.blob_sources.records_marked();
             self.blob_sources.table_copy_made();
         }
+        // A moved subscription runs its instance without a use of the single instance that holds it.
+        if !moved.bindings.is_empty() {
+            self.marks.later = moved.marks.values().fold(self.marks.later, |all, &m| all | m);
+        }
+        self.marks.singles = moved.marks;
         self.singles_unclaimed.extend(moved.singletons.keys().copied());
         (self.pages.unlinked_part_unserved).extend(moved.unlinked_part_unserved);
         self.global_group1.filters.continue_from(moved.group1);
@@ -650,7 +682,12 @@ impl Session {
         if self.singles_unclaimed.remove(&object)
             && let Some(inst) = self.singletons.get(&object)
         {
-            inst.borrow_mut().born = al_builtins::value::Born::default();
+            if self.marks.in_install_routine {
+                self.claim_install_single_marks(object);
+            } else {
+                inst.borrow_mut().born = al_builtins::value::Born::default();
+                self.claim_single_marks(object);
+            }
         }
     }
 }

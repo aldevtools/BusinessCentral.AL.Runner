@@ -25,12 +25,13 @@ use crate::Session;
 use crate::records::Rec;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::describe::Describe;
+use al_builtins::load_write_mark::WriteMark;
 use al_builtins::native::{Signal, unsupported};
 use al_builtins::record_op::RecordOp;
 use al_builtins::value::{Buffer, FieldSet, RowCacheRequest, Value};
 use al_data::{Store, TableDef};
 
-fn positions(args: &[Value]) -> Result<Vec<usize>, Signal> {
+pub(crate) fn positions(args: &[Value]) -> Result<Vec<usize>, Signal> {
     let mut out: Vec<usize> = Vec::new();
     for a in args {
         match a {
@@ -60,6 +61,23 @@ pub(crate) fn note_init(r: &mut al_builtins::value::RecordState) {
     {
         b.init = true;
     }
+}
+
+/// A value went into `r`'s buffer, or a write of its row began: `AreFieldsLoaded` answers true from here
+/// (`LoadState::write_mark`, assumption `load-fields-written`). Called at the moment the value goes in, so an operation
+/// that fails before it leaves no mark, and an xRec made before it carries none. Returns the mark it found.
+pub(crate) fn note_buffer_write(r: &mut al_builtins::value::RecordState) -> WriteMark {
+    std::mem::replace(&mut r.load.write_mark, WriteMark::Written)
+}
+
+/// Whether `now` differs from the `fresh` value of a field only in the `persisted` and `refetch` flags of a Blob. Neither
+/// is a write of the field: the Modify of a temporary row sets `persisted` on the Blobs of the buffer, which its xRec
+/// shares, and a `:=` sets `refetch` on the Blobs of its source.
+fn only_blob_flags(fresh: &Value, now: &Value) -> bool {
+    matches!((fresh, now), (Value::Blob(a), Value::Blob(b)) if {
+        let differs = a.borrow().differing_fields(&b.borrow());
+        !differs.is_empty() && differs.iter().all(|f| matches!(*f, "persisted" | "refetch"))
+    })
 }
 
 /// A whole row was read into `r` (no load list, or a temporary record): every field is loaded.
@@ -555,13 +573,21 @@ impl Session {
                     // Nothing was fetched (corpus:"Test Record Partial Load"/PartialLoad_AreFieldsLoaded_BeforeFetch_ReturnsFalse, corpus:"Test Record Partial Load"/PartialLoad_ReadOmittedField_JitLoadsRealValue). A buffer that
                     // was filled by hand is not pinned.
                     // A record filled by assignment, Validate or Insert and never fetched reports every field
-                    // loaded, whichever field was assigned; after Init it reports none
+                    // loaded, whichever field was assigned; after Init on a record without an earlier write it reports none
                     // (corpus:"LT AFL Are Fields Loaded"/Seed, corpus:"LT AFL Are Fields Loaded"/AreFieldsLoaded_AssignedNeverFetched, corpus:"LT AFL Are Fields Loaded"/AreFieldsLoaded_InitNeverFetched assigned,
                     // corpus:"LT AFL Are Fields Loaded"/AreFieldsLoaded_InitNeverFetched, corpus:"LT AFL Are Fields Loaded"/AreFieldsLoaded_AfterInsert Init and Validate, corpus:"LT AFL Are Fields Loaded"/AreFieldsLoaded_AfterInsert, corpus:"LT AFL Are Fields Loaded"/AreFieldsLoaded_SetLoadFieldsThenFetch Insert and Modify, corpus:"LT AFL Are Fields Loaded"/AreFieldsLoaded_CopyOfPartialRecord, corpus:"LT AFL Are Fields Loaded"/AreFieldsLoaded_Temporary temporary).
                     // Any assignment counts, a field assigned its own default value too
                     // (record/load-fields/AreFieldsLoadedDefault.al:57-88, :122-137). Insert, Modify and
                     // Validate are read from the buffer differing from a fresh one.
-                    return Ok(Value::Boolean(!self.untouched_since_fresh(t, &r)));
+                    // A write that left a fresh buffer (`FieldRef.Value` of the default value, `CalcFields` of nothing) is
+                    // assumption `load-fields-written`.
+                    if !self.untouched_since_fresh(t, &r) {
+                        return Ok(Value::Boolean(true));
+                    }
+                    if r.load.write_mark != WriteMark::None {
+                        assume(Assumption::LoadFieldsWritten);
+                    }
+                    return Ok(Value::Boolean(r.load.write_mark.written()));
                 };
                 // A Blob reads as loaded on a record that holds a partial fetch, requested or not (record/
                 // corpus:"LT P81 LoadFields"/LoadFields_Name_Get_LoadedFlags `a_loaded_Notes`,
@@ -576,11 +602,17 @@ impl Session {
                 let partial = !matches!(b.have, FieldSet::All);
                 // After Clear a partial buffer holds no field (corpus:"LT PnB Partial Load"/SetLoadFields_ThenRead_AndClear
                 // SetLoadFields_ThenRead_AndClear `afterClear.name` No), and so does a whole fetched row (record/load-fields/
-                // Y87RecordRefLoadFields.al codeunit 94656 Rec_AfterClearOfFetched `NoNoNoNoNoNo`). Neither pin writes to the
-                // record after the Clear; any write since (an assignment, Validate, TransferFields, FieldRef.Value, Insert)
-                // is not pinned (al-runner issue 7632).
+                // Y87RecordRefLoadFields.al codeunit 94656 Rec_AfterClearOfFetched `NoNoNoNoNoNo`). After a write or a
+                // calculation every field reads loaded, system fields too (assumption `load-fields-written`).
                 if b.cleared {
+                    if r.load.write_mark.written() {
+                        assume(Assumption::LoadFieldsWritten);
+                        return Ok(Value::Boolean(true));
+                    }
                     if self.untouched_since_fresh(t, &r) {
+                        if r.load.write_mark == WriteMark::HandedBack {
+                            assume(Assumption::LoadFieldsWritten);
+                        }
                         return Ok(Value::Boolean(false));
                     }
                     return unsupported(
@@ -621,10 +653,26 @@ impl Session {
 
     /// Whether nothing was written to `r` since it was fresh: no field assignment and every field identical to a fresh
     /// record's. A Validate, TransferFields, Insert or Modify that changed a field shows as a buffer that differs from a
-    /// fresh one; one that wrote only fresh values does not.
+    /// fresh one; one that wrote only fresh values does not. On a record without the write mark the flags of
+    /// `only_blob_flags` do not count, so the xRec of a temporary Modify, and both sides of a `:=` from a record that was
+    /// never fetched, read as not loaded (assumption `load-fields-written`). With the mark they count: the record then
+    /// reads as loaded without that assumption, as a temporary record does after an Insert of default values.
     fn untouched_since_fresh(&mut self, t: &TableDef, r: &al_builtins::value::RecordState) -> bool {
         let fresh = self.initial_fields(t.object as usize);
-        !r.assigned && fresh.len() == r.fields.len() && fresh.iter().zip(r.fields.iter()).all(|(a, b)| a.identical(b))
+        let mut flags_only = false;
+        let untouched = !r.assigned
+            && fresh.len() == r.fields.len()
+            && fresh.iter().zip(r.fields.iter()).all(|(a, b)| {
+                if a.identical(b) {
+                    return true;
+                }
+                flags_only = !r.load.write_mark.written() && only_blob_flags(a, b);
+                flags_only
+            });
+        if untouched && flags_only {
+            assume(Assumption::LoadFieldsWritten);
+        }
+        untouched
     }
 
     /// `Record.LoadFields(Fields)`: on a record that was never fetched it does not read the row (the buffer keeps

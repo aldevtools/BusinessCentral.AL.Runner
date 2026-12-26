@@ -3,6 +3,7 @@
 //! The state of a page is not here (ADR-072: al-vm `pages/state/mod.rs`). Entry points: `Value`,
 //! `RtType`, `RecordState`, `Instance`, `DotNetObject`.
 
+pub use crate::buffer_assumption::BufferAssumption;
 pub use crate::page_handle::{ControlHandle, PageHandle};
 use rust_decimal::Decimal;
 use std::cell::RefCell;
@@ -121,18 +122,29 @@ pub enum TextConstFrom {
     TextConst,
 }
 
-/// What `Value::CaptionedOption` holds: the ordinal, the field's member names, its source captions and the number of the
-/// field's table (whose app decides whether a translation file gives other captions).
+/// The read that put an Option field's value into a Variant (`CaptionedOption::source`): each has its own measured readers
+/// (`conv::option_field_variant`).
+#[derive(Debug, Clone, PartialEq)]
+pub enum OptionSource {
+    /// The field named in the code. `assigned`: by `V := Row.Opt`; otherwise handed to a by-value Variant parameter.
+    Field { assigned: bool },
+    /// `FieldRef.Value`, read while `language` was the language in force.
+    FieldRef { language: i32 },
+}
+
+/// What `Value::CaptionedOption` holds: the ordinal, the names a reader outside the measured ones gets, the numbers of the
+/// field and its table (they give the captions in the language in force) and the read it came from.
 #[derive(Debug, Clone, PartialEq)]
 pub struct CaptionedOption {
     pub ordinal: i32,
     pub members: std::sync::Arc<[String]>,
-    pub captions: std::sync::Arc<[String]>,
     pub table: i32,
+    pub field: i32,
+    pub source: OptionSource,
 }
 
 impl CaptionedOption {
-    /// The Option with the member names: the value a Variant held before the captions (main's value).
+    /// The Option with the names it was read with: the value a reader outside the measured ones gets.
     pub fn members_value(&self) -> Value {
         Value::Option(self.ordinal, self.members.clone())
     }
@@ -166,8 +178,8 @@ pub enum Value {
     DateFormula(String),
     /// Ordinal and the option's member names (needed by Format).
     Option(i32, std::sync::Arc<[String]>),
-    /// An Option field with an OptionCaption put into a Variant: only a Variant ever holds it; what every reader gets is
-    /// `conv::option_field_variant`.
+    /// An Option field with an OptionCaption put into a Variant, or read by `FieldRef.Value`: only a Variant ever holds it;
+    /// what every reader gets is `conv::option_field_variant`.
     CaptionedOption(Box<CaptionedOption>),
     Enum(u32, i32),
     List(Rc<RefCell<ListVec>>),
@@ -197,10 +209,9 @@ pub enum Value {
     /// A value read from `SessionInformation.SqlStatementsExecuted()` or `SqlRowsRead()`, or computed from such reads
     /// (issue 5580): a BigInteger whose number is the runtime's model, so only the uses `sqlcount` lists are answered.
     SqlCount(SqlCount),
-    /// The byte size of a placeholder report output (`Blob.Length`, `File.Len`), with the placeholder's mark and the number type of
-    /// the slot that holds it: a number known only to be greater than 0, so only a comparison with 0 is answered
-    /// (`crate::placeholder_output::size`).
-    PlaceholderSize(std::sync::Arc<str>, SqlType),
+    /// The byte size of a placeholder report output (`Blob.Length`, `File.Len`) or a number computed from one: a comparison is
+    /// answered only where it is certain (`crate::unknown_number`).
+    PlaceholderSize(Rc<crate::unknown_number::UnknownNumber>),
 }
 
 /// A counter value (`Value::SqlCount`, see `crate::sqlcount`).
@@ -282,6 +293,9 @@ pub enum DotNetKind {
 /// queue; `Drop` never calls the host (ADR-014 section 2).
 pub struct DotNetObject {
     pub kind: DotNetKind,
+    /// What an `Internal` object keeps outside its `state` because no `Value` holds it (al-vm `dotnet/gzip_read.rs`: a
+    /// decoder in the middle of a stream). A change of it also changes `state`, which every comparison of the object reads.
+    pub native: RefCell<Option<Box<dyn std::any::Any>>>,
     release: Option<Rc<RefCell<Vec<u64>>>>,
 }
 
@@ -290,12 +304,17 @@ impl DotNetObject {
     pub fn host(handle: u64, clr_type: String, release: Rc<RefCell<Vec<u64>>>) -> DotNetObject {
         DotNetObject {
             kind: DotNetKind::Host { handle, clr_type },
+            native: RefCell::default(),
             release: Some(release),
         }
     }
 
     pub fn new(kind: DotNetKind) -> DotNetObject {
-        DotNetObject { kind, release: None }
+        DotNetObject {
+            kind,
+            native: RefCell::default(),
+            release: None,
+        }
     }
 }
 
@@ -323,18 +342,25 @@ impl std::fmt::Debug for DotNetObject {
 pub struct QueryState {
     /// Object index of the query.
     pub object: u32,
-    /// `SetRange` / `SetFilter` per column (position in `ir::Query::columns`); a later call on the
+    /// What `SetRange` / `SetFilter` did per column (position in `ir::Query::columns`); a later call on the
     /// same column replaces the earlier one.
-    pub filters: Vec<(usize, crate::filter::FilterExpr)>,
+    pub filters: Vec<(usize, crate::query_column_filter::ColumnFilterState)>,
     /// A `SetRange` or `SetFilter` replaced or removed a filter set before, so `filters` no longer
     /// holds the order in which each filter was first set.
     pub filter_replaced: bool,
+    /// The first `SetRange` and `SetFilter` calls on the variable, one more than any state the corpus reads a filter
+    /// getter in (al-vm `query_getter_pins`).
+    pub filter_calls: Vec<(usize, crate::query_column_filter::ColumnFilterCall)>,
     /// `TopNumberOfRows(n)`; `None` leaves the property in force.
     pub top: Option<i32>,
     /// `SecurityFiltering(x)` as a member index of the platform option; `None` before any call.
     pub security_filtering: Option<i32>,
     /// The result set between `Open` and `Close`.
-    pub run: Option<QueryRun>,
+    pub run: Option<crate::query_run::QueryRun>,
+    /// A SetRange, SetFilter or TopNumberOfRows came while the query was open, from AL code or from OnBeforeOpen at a save:
+    /// `Read` raises until `Open` (corpus:"LT PnA Q OpenRead"/SetRangeBetweenOpenAndFirstRead,
+    /// SetRangeBeforeOpen_ThenChangedBeforeFirstRead). `Close` keeps the mark (assumption `query-change-outlives-close`).
+    pub changed_while_open: bool,
     /// The instance of a query with code: its variables live as long as the query variable
     /// (corpus:"Probe Query Open Variables"/OnBeforeOpen_SeesTheFilters_CanChangeThem_AndKeepsItsVariables). Made on first use.
     pub instance: Option<Rc<RefCell<Instance>>>,
@@ -344,8 +370,10 @@ pub struct QueryState {
     /// `Close` ran since the last `Open`: a filter element read then is not pinned (only before `Open` is,
     /// assumption query-filter-element-read-without-row).
     pub closed: bool,
-    /// Where the variable stands in the pinned sequence of a second `Open` while rows are left (`al-vm` `query_reopen`).
-    pub reopen: crate::query_reopen_step::ReopenStep,
+    /// The state belongs to one plain query variable: a local or global that is no array, declared without an attribute and
+    /// never assigned or passed by value (al-vm `slot_default` sets it, `ops::convert` takes it away, `Clear` keeps it). Read
+    /// by al-vm `query_reopen`.
+    pub plain_variable: bool,
 }
 
 impl QueryState {
@@ -355,60 +383,22 @@ impl QueryState {
             object,
             filters: Vec::new(),
             filter_replaced: false,
+            filter_calls: Vec::new(),
             top: None,
             security_filtering: None,
             run: None,
+            changed_while_open: false,
             instance: None,
             in_before_open: false,
             closed: false,
-            reopen: Default::default(),
+            plain_variable: false,
         }
     }
-}
 
-#[derive(Debug, Clone)]
-pub struct QueryRun {
-    /// Whether the query has run. `Open` does not run it: the first `Read` does, so a row written
-    /// in between is read (corpus:"Probe Query Outer Desc SaveAs").
-    pub started: bool,
-    /// A SetRange or SetFilter came after `Open` and before the first `Read`: `Read` raises until the query is opened again
-    /// (corpus:"LT PnA Q OpenRead"/SetRangeBetweenOpenAndFirstRead, SetRangeBeforeOpen_ThenChangedBeforeFirstRead).
-    pub filters_changed: bool,
-    /// The rows still to read, in the query's order.
-    pub rows: Vec<QueryRow>,
-    pub next: usize,
-    /// The column values of the row `Read` returned last (`None` before the first and after the last).
-    pub current: Option<Vec<Value>>,
-    /// Sort key of the last row returned: after a write the result is read again from there.
-    pub last_key: Option<Vec<Value>>,
-    /// Rows returned since `Open`, against `TopNumberOfRows`.
-    pub returned: usize,
-    /// Version of each table the query reads (table object, stamp) when `rows` were read.
-    pub stamps: Vec<(u32, u64)>,
-}
-
-impl QueryRun {
-    /// What `Open` leaves: opened, not run yet.
-    pub fn opened() -> QueryRun {
-        QueryRun {
-            started: false,
-            filters_changed: false,
-            rows: Vec::new(),
-            next: 0,
-            current: None,
-            last_key: None,
-            returned: 0,
-            stamps: Vec::new(),
-        }
+    /// Notes a change of the filters or the row cap: only an open query is marked.
+    pub fn metadata_changed(&mut self) {
+        self.changed_while_open |= self.run.is_some();
     }
-}
-
-#[derive(Debug, Clone)]
-pub struct QueryRow {
-    /// One value per query column (`Null` for filter elements).
-    pub columns: Vec<Value>,
-    /// The sort key: the `OrderBy` columns, then the primary key of each dataitem.
-    pub key: Vec<Value>,
 }
 
 /// The identity of the private table of a temporary record. Records that share the table (a record
@@ -429,7 +419,7 @@ struct TempToken {
     /// looked up, and the other rows are still searched while holders stay unaccounted for.
     empty_blob_insert_key: RefCell<Option<Vec<Value>>>,
     /// The record state whose Insert noted [`TempToken::empty_blob_insert_key`]; dropped when `RecordRef.SetTable` writes into a
-    /// record of the table (al-vm `temp_blob_share.rs`, `measured_detach`).
+    /// record of the table (al-vm `temp_blob_share.rs`, `measured_open`).
     empty_blob_inserter: RefCell<Option<std::rc::Weak<RefCell<RecordState>>>>,
     /// The table is a Variant's by-value copy whose rows the corpus does not measure (al-vm `variant_copy.rs`, al-runner issue
     /// 8070): every read of its rows and every write refuses (al-vm `Session::store_for`). Set once, never cleared: it ends with
@@ -831,6 +821,8 @@ pub struct RecordState {
     /// Every use of the record refuses with this reason: what its buffer holds is not pinned (the row a page closed on after
     /// `Page.RunModal(Id, Rec)` called as a statement, see `hand_back_selection`).
     pub unpinned_buffer: Option<&'static str>,
+    /// The media import from an InStream never created that marked the buffer (see [`crate::stream_cleared::UncreatedImport`]).
+    pub uncreated_import: crate::stream_cleared::AfterUncreatedImport,
     /// A by-value copy whose filters were dropped on an assumption (`by-value-table-proc-other-table`,
     /// `by-value-report-procedure`, al-vm `records/by_value_view.rs`): a read of its view marks them. A set, since a copy
     /// holds the id of every step of its chain. Clones of the state keep it; `Reset`, `SetView` and `Clear` end it.
@@ -839,8 +831,9 @@ pub struct RecordState {
     /// `records/write_call_xrec.rs` hands a table procedure's or an OnValidate's xRec) or `same-app-table-ext-order-by-id`
     /// (an extension trigger's xRec outside the placements main served, al-vm `records/insert_delete_xrec.rs`
     /// `run_insert_delete_ext_trigger`). A read of its buffer marks it (a field read, `Format`, a record method on it, a copy
-    /// from it; al-vm `records/write_call_xrec.rs` `note_buffer_read`). Clones of the state keep it; an assignment into the record ends it.
-    pub buffer_assumption: Option<crate::assumptions::Assumption>,
+    /// from it; al-vm `records/write_call_xrec.rs` `note_buffer_read`); a read of one field only when the mark names it. Clones
+    /// of the state keep it; an assignment into the record ends it.
+    pub buffer_assumption: Option<BufferAssumption>,
     /// A failed guarded Insert nulled the SystemId on assumption `failed-insert-system-id-temp-and-with-id` (al-vm
     /// `records/op_inner.rs` `null_system_id_after_failed_insert`): a read of the SystemId marks it. Clones of the state, `:=`
     /// and `Copy` keep it; a fetch, `Init` and `Clear` end it, and a SystemId written into the variable is no longer the null id it
@@ -1042,6 +1035,8 @@ pub struct OwnReadAt {
     pub commits: u64,
     /// The change counter of the record's store after the Insert.
     pub store_changes: u64,
+    /// The Insert was a statement outside a used TryFunction: where it ran.
+    pub statement: Option<crate::stream_cleared::CallMoment>,
 }
 
 /// Where a buffer's row version came from, read by the Modify after a failed guarded Insert (al-vm
@@ -1703,6 +1698,17 @@ impl FieldSet {
             v.retain(|&p| p != pos);
         }
     }
+
+    pub fn add_all(&mut self, other: FieldSet) {
+        match other {
+            FieldSet::All => *self = FieldSet::All,
+            FieldSet::Of(v) => v.into_iter().for_each(|p| self.add(p)),
+        }
+    }
+
+    pub fn is_empty(&self) -> bool {
+        matches!(self, FieldSet::Of(v) if v.is_empty())
+    }
 }
 
 /// What a record's buffer holds after a fetch (partial records, `Record.AreFieldsLoaded`).
@@ -1789,6 +1795,9 @@ pub struct LoadState {
     /// fields tell `touch` and `written`. Kept as its own flag so the full-load path pays one
     /// branch.
     pub partial: bool,
+    /// What AL code did to the fields since the last `Clear`; `Init` keeps it. Read only by
+    /// `AreFieldsLoaded` (al-vm `partial.rs`).
+    pub write_mark: crate::load_write_mark::WriteMark,
 }
 
 impl LoadState {
@@ -2297,14 +2306,16 @@ pub struct HandlerContext {
     pub skip: Option<String>,
 }
 
-/// How a RecordRef or a KeyRef came to hold nothing ([`LibraryValue::EmptiedRef`]): a probe measured some members in the first
-/// three states, none in the others.
+/// How a RecordRef, a KeyRef or a FieldRef came to hold nothing ([`LibraryValue::EmptiedRef`]): what the corpus measured in each
+/// state is with its readers (al-vm `unopened_refs.rs`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EmptiedRef {
     /// A RecordRef that was open, after `Clear`.
     ClearedOpenRecordRef,
     /// A RecordRef never opened, after an `Open(0)` that raised nothing.
     ZeroOpenedRecordRef,
+    /// The same after an `Open` of table 0 in another form (temporary, a company, a number in a Variant), which no probe used.
+    ZeroOpenedOtherForm,
     /// A KeyRef that held a key, after `Clear`.
     ClearedAssignedKeyRef,
     /// A RecordRef that holds nothing after another sequence: `Clear` of one that was not open, or an `Open` or a `Get` that left
@@ -2312,6 +2323,8 @@ pub enum EmptiedRef {
     OtherRecordRef,
     /// A KeyRef that held nothing, after `Clear`.
     OtherKeyRef,
+    /// A FieldRef after `Clear`, or assigned (also by the write-back of a `var` argument) from one that holds no field.
+    FieldRef,
 }
 
 /// State behind a library-type handle; grows with the builtins that need it.
@@ -2325,10 +2338,10 @@ pub enum LibraryValue {
     /// The XmlNode that `AsXmlNode` of an unassigned XmlElement returns (al-builtins `xml/unassigned_element.rs`): only
     /// `IsXmlElement` and `WriteTo(Text)` are admitted on it (`is_node_of_unassigned_element`); every other use refuses.
     XmlNodeOfUnassignedElement,
-    /// A RecordRef after `Close`: not open, as one never opened (`Empty`), but the corpus measured fewer of its members
-    /// (al-vm `unopened_refs.rs`). `recordref_closed::not_open` tells both apart from an open one.
-    ClosedRecordRef,
-    /// A RecordRef or a KeyRef that holds nothing after a call that emptied it: it answers as one never opened or never assigned,
+    /// A RecordRef after `Close`, or that an `Open` or a `Get` left not open: not open, as one never opened (`Empty`), but the
+    /// corpus measured other members of it, by what left it so (al-vm `unopened_refs.rs`); `recordref_closed::not_open`.
+    ClosedRecordRef(crate::recordref_closed::ClosedBy),
+    /// A RecordRef, a KeyRef or a FieldRef that holds nothing after a statement that emptied it: it answers as one never opened or never assigned,
     /// except the members the corpus measured only on a new variable (`recordref_closed`, al-vm `unopened_refs.rs`).
     EmptiedRef(EmptiedRef),
     /// A `DataSourceContext` or `TestHandlerContext` the test framework handed to a callback (ADR-059). Its members are
@@ -2410,16 +2423,19 @@ pub enum LibraryValue {
     Version([i32; 4]),
     /// An `ErrorInfo` (the zero-argument `Create` and `Create(Message, ...)` build one).
     ErrorInfo(ErrorInfoState),
-    /// A JSON node behind a JsonObject / JsonArray / JsonToken / JsonValue handle.
+    /// A JSON node: the content that Json variables and containers point at. Never the cell of a `Value::Library` itself.
     Json(crate::json::JsonCell),
+    /// The value of a JsonObject / JsonArray / JsonToken / JsonValue variable: a variable object that points at its node
+    /// (`json/var.rs`, the owner). Names that share the cell are one object; two cells on one node are two objects.
+    JsonVar(crate::json::Handle),
     /// A node behind an Xml* handle.
     Xml(crate::xml::XmlCell),
     /// An XmlNodeList: a snapshot of nodes and the call that made it (`ListOrigin`).
     XmlList(Vec<crate::json::Handle>, crate::xml::ListOrigin),
     /// An XmlAttributeCollection: a view of one element's attributes.
     XmlAttrs(crate::json::Handle),
-    /// An XmlNameTable (opaque).
-    XmlNameTable,
+    /// An XmlNameTable that was used or came from a document (an untouched one is `Empty`).
+    XmlNameTable(crate::xml::NameTable),
     /// An `XmlWriteOptions` that has been set: `PreserveWhitespace`.
     /// An `XmlReadOptions` that has been set: `PreserveWhitespace` (what is read does not depend on it).
     XmlReadOptions { preserve_whitespace: bool },
@@ -2465,6 +2481,18 @@ impl LibraryValue {
     /// An OutStream on `blob` that no `Blob.CreateOutStream` of a temporary record's field made.
     pub fn out_stream(blob: crate::stream::BlobRef, enc: crate::stream::Encoding) -> Self {
         LibraryValue::OutStream(blob, enc, None, None, Default::default())
+    }
+
+    /// The OutStream on `blob` that OnCustomDocumentMergerEx and OnDocumentReady hand to a subscriber. BC cuts a text there as on a
+    /// stream of the default encoding (`stream_write_len`), so the stream says what it is.
+    pub fn report_event_stream(blob: crate::stream::BlobRef) -> Self {
+        let view = crate::stream_live_view::View::of_report_event();
+        LibraryValue::OutStream(blob, crate::stream::Encoding::Utf8, None, None, view)
+    }
+
+    /// Whether a report event handed this OutStream to its subscriber.
+    pub(crate) fn is_report_event_stream(&self) -> bool {
+        matches!(self, LibraryValue::OutStream(.., view) if view.report_event)
     }
 }
 
@@ -2601,7 +2629,9 @@ impl Value {
             RtType::Dictionary(..) => Value::Dictionary(Rc::default()),
             RtType::Array(dims, el) => {
                 let n = dims.iter().map(|d| *d as usize).product();
-                Value::Array(Rc::new(RefCell::new((0..n).map(|_| Value::default_for(el)).collect())))
+                let mut cells: Vec<Value> = (0..n).map(|_| Value::default_for(el)).collect();
+                crate::xml::share_array_elements(&mut cells);
+                Value::Array(Rc::new(RefCell::new(cells)))
             }
             RtType::Codeunit(id) => Value::Codeunit(crate::instance_cycles::shared(Instance {
                 object: *id,
@@ -2672,8 +2702,8 @@ impl Value {
             // its own type. An Integer expression in a BigInteger variable answers BigInteger (types/decimal-integer/
             // corpus:"LT Y66 BigInt Into Int"/Y66_BigIntIntoInt_Neighbours; corpus:"LT ScT Mixed Defaults"/Variant_Types); a whole number of another
             // type in a Decimal variable answers Decimal (corpus:"LT Y66 BigInt Into Int"/Y66_BigIntIntoInt_Neighbours).
-            Value::PlaceholderSize(_, ty) => {
-                k == match ty {
+            Value::PlaceholderSize(n) => {
+                k == match n.ty {
                     SqlType::Integer => "integer",
                     SqlType::BigInteger => "biginteger",
                     SqlType::Decimal => "decimal",

@@ -12,6 +12,9 @@ pub struct AlError {
     pub exception: ExceptionKind,
     /// The Message of the exception `GetLastErrorObject` answers, where it is not `message`; `None`: it is `message`.
     pub exception_message: Option<String>,
+    /// The text of the error where it holds half of a surrogate pair, which `message` cannot: only `GetLastErrorText` reads
+    /// it. `message` is then one whose text is not pinned ([`unpinned_text_error`]), so every other reader refuses.
+    pub exact_text: Option<crate::text::Txt>,
     /// The text main gave for the error where `message` is a measured text that a reader the probes did not measure must
     /// not see: the failure text a TestRunner's OnAfterTestRun reads (`read_after_test_run`; assumption
     /// `errorinfo-internal-text`). `None`: it is `message`.
@@ -27,8 +30,14 @@ pub struct AlError {
     /// The assumptions whose answer is the text, code or frames of this error where the rest of the call kept main's answer:
     /// each reader of the last error marks them (`AlError::mark_read`), so a test that reads only the call's result stays
     /// clean. Set only for a key value Evaluate into a RecordId rejects where main rejected the text too (al-vm
-    /// `recordid_key_values.rs` `measured_key_values`, `refs.rs` `evaluate_record_id_text` on the number path).
+    /// `recordid_key_values.rs` `measured_key_values`, `refs.rs` `evaluate_record_id_text` on the number path), for the error
+    /// an empty-stream `ImportStream` with its result used leaves (`media.rs` `empty_import`), and for the last error a used
+    /// result of false leaves after a pinned filter text into a number (`evaluate/filter_text.rs`).
     pub read_hits: crate::assumptions::HitBits,
+    /// Like `read_hits`, for an error whose raise and code are pinned and whose text alone is the assumption's answer:
+    /// `GetLastErrorCode` and `GetLastErrorCallStack` do not mark them, every other reader does (`http/messages.rs`
+    /// `status_refusal`).
+    pub text_hits: crate::assumptions::HitBits,
     /// The assumption whose answer is the code of this error where its text is pinned: `GetLastErrorCode` marks it, the
     /// readers of the text do not. Set only for the Commit that AutoRollback refuses (al-vm `transactions.rs`
     /// `commit_builtin`, assumption `autorollback-commit-error-code`).
@@ -41,6 +50,9 @@ pub struct AlError {
     /// Raised by `Error(<global Text or Code variable>)`: at a boundary no probe measured the error takes main's origin
     /// (`AlError::at_unmeasured_boundary`).
     pub global_text: bool,
+    /// Raised by `Error` with a string literal as its only argument (not a Label, a variable, a call or arguments to
+    /// substitute), and its text was not empty where it was raised. Read by al-vm `bgsession.rs` `failed_session_served`.
+    pub bare_literal: bool,
     /// Where each line of `call_stack` stood, in the same order: al-vm `callstack.rs` pushes a frame where it pushes a
     /// line ([`AlError::push_frame`]). AL code cannot read it; tools get each frame's file, line and column from it
     /// (issue 9985).
@@ -189,18 +201,30 @@ impl AlError {
         }
     }
 
-    /// The error with the assumption marks of `inner` added, for a fresh error that stands for it (`read_hits`, `code_read_hit`,
-    /// `text_read_hit`): a reader of the new error marks what a reader of `inner` would.
+    /// The error with the assumption marks of `inner` added, for a fresh error that stands for it (`read_hits`, `text_hits`,
+    /// `code_read_hit`, `text_read_hit`): a reader of the new error marks what a reader of `inner` would.
     pub fn with_marks_of(mut self, inner: &AlError) -> AlError {
         self.read_hits = self.read_hits | inner.read_hits;
+        self.text_hits = self.text_hits | inner.text_hits;
         self.code_read_hit = self.code_read_hit.or(inner.code_read_hit);
         self.text_read_hit = self.text_read_hit.or(inner.text_read_hit);
         self
     }
 
-    /// Marks the assumptions of `read_hits`: every reader of the last error (`GetLastErrorText`, `GetLastErrorCode`,
-    /// `GetLastErrorCallStack`, `GetLastErrorObject`) calls it.
+    /// Marks the assumptions of `read_hits` and `text_hits`: each reader of the last error that shows its text
+    /// (`GetLastErrorText`, `GetLastErrorObject`) calls it.
     pub fn mark_read(&self) {
+        crate::assumptions::add_hit_bits(self.read_hits | self.text_hits);
+    }
+
+    /// Marks the assumptions of `text_hits` alone: a place that passes the text on to AL code without reading the last error.
+    pub fn mark_text(&self) {
+        crate::assumptions::add_hit_bits(self.text_hits);
+    }
+
+    /// Marks the assumptions of `read_hits` alone: the readers that show no text (`GetLastErrorCode`,
+    /// `GetLastErrorCallStack`) call it.
+    pub fn mark_read_beside_text(&self) {
         crate::assumptions::add_hit_bits(self.read_hits);
     }
 

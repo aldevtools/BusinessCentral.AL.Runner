@@ -173,6 +173,12 @@ impl Entry {
     fn idle(&self) -> bool {
         self.signature.is_empty() && !self.by_rule
     }
+
+    /// The variables that held the set took it back themselves, with no clear of the `<>@` sequence left: a call no cell has
+    /// on a variable that still holds an old filter runs as with no entry.
+    fn taken_back_by_holders(&self) -> bool {
+        self.idle() && self.temporary_not_at_clears.is_none()
+    }
 }
 
 impl Group1Filters {
@@ -634,6 +640,9 @@ pub(crate) enum Group1Use {
         table: u32,
         filters: Vec<FieldFilter>,
         step: LoopStep,
+        /// The global database trigger of a write whose setup no write asked for yet: the write asks, and is refused when the
+        /// answer turns the trigger on ([`Session::write_trigger`]).
+        asks: Option<GlobalOp>,
     },
 }
 
@@ -736,6 +745,7 @@ impl Session {
         }
         match self.field_set_measured(rec, method, args, entry) {
             Some(field) => Ok(Group1Set::Field(field)),
+            None if entry.is_some_and(Entry::taken_back_by_holders) && starts_set() => Ok(Group1Set::Setter),
             None if temporary => unsupported(format!(
                 "{} in filter group 1 (the global group) on a temporary record (how BC scopes it is not pinned)",
                 method.name()
@@ -936,7 +946,11 @@ impl Session {
                 table,
                 filters: entry.filters.clone(),
                 step,
+                asks: Self::write_trigger(op),
             });
+        }
+        if entry.taken_back_by_holders() {
+            return Ok(Group1Use::Own);
         }
         // The calls above that already run stay clean. FieldNo, TableName, TableCaption, FieldName and FieldCaption read the
         // table's definition only: in every cell of corpus PR 2363 their answers were the same on the setter, the reader and a
@@ -1006,7 +1020,13 @@ impl Session {
         use_: Group1Use,
         f: impl FnOnce(&mut Self) -> Result<Value, Signal>,
     ) -> Result<Value, Signal> {
-        let Group1Use::Shared { table, filters, step } = use_ else {
+        let Group1Use::Shared {
+            table,
+            filters,
+            step,
+            asks,
+        } = use_
+        else {
             return f(self);
         };
         // An old group 1 filter of the record is never read again: the table's set replaces it.
@@ -1016,6 +1036,16 @@ impl Session {
         let r = f(self);
         self.global_group1.sharing = sharing;
         rec.borrow_mut().filters.retain(|f| f.group != 1);
+        if let Some(op) = asks
+            && let Ok(t) = self.table(rec)
+            && self.global_asked_on(&t, op)
+        {
+            return unsupported(format!(
+                "a write on {}, whose filter group 1 (the global group) another record filters, with its global database \
+                 trigger on (not pinned)",
+                t.name
+            ));
+        }
         let found = match (step, &r) {
             (LoopStep::FindSet, Ok(Value::Boolean(true))) => true,
             (LoopStep::Next, Ok(Value::Integer(n))) => *n != 0,

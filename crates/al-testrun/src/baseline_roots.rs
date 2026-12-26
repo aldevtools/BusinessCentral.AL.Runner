@@ -105,7 +105,7 @@ impl RootRun<'_> {
             self.notes.push(format!("{label} was not run: {why}"));
             self.stopped_roots.insert(k);
             self.stopped.push(StoppedRoot {
-                tables: crate::baseline::tables_written_or_loaded(self.lowered, oi, ri),
+                tables: crate::write_reach::tables_written_or_loaded(self.lowered, oi, ri),
                 kept: false,
                 cause: format!("{label} was not run: {why}"),
             });
@@ -129,12 +129,14 @@ impl RootRun<'_> {
             session.capture_messages();
             session.set_company_build(true);
         }
-        let called = if crate::baseline::is_install(&objs[oi]) || keep_prefix {
-            let inst = session.instance(oi);
-            session.call(oi, ri, inst, Vec::new()).map(|_| ())
-        } else {
-            session.call_parameterless_subscriber(oi, ri)
-        };
+        let called = session.mark_tables_written_by(|session| {
+            if crate::baseline::is_install(&objs[oi]) || keep_prefix {
+                let inst = session.instance(oi);
+                session.call(oi, ri, inst, Vec::new()).map(|_| ())
+            } else {
+                session.call_parameterless_subscriber(oi, ri)
+            }
+        });
         session.set_no_client(false);
         session.set_install_without_client(false);
         if is_step {
@@ -169,7 +171,7 @@ impl RootRun<'_> {
                 // The rows it wrote before the stop, through any path (a RecordRef too), are rolled back, and on BC it ran
                 // to its end and kept them (review of al-runner PR 8119, probe n19c; the same rule as `install.rs`
                 // `Stopped::roll_back`).
-                let mut tables = crate::baseline::tables_written_or_loaded(self.lowered, oi, ri);
+                let mut tables = crate::write_reach::tables_written_or_loaded(self.lowered, oi, ri);
                 if !keep_prefix {
                     tables.extend(session.store_mut().tables_rolled_back_since(mark));
                 }
@@ -321,7 +323,7 @@ impl RootRun<'_> {
                     let mut why = stopped.why.clone();
                     let mut tables = BTreeSet::new();
                     for (oi, ri) in self.installed_company_open_subscribers(session) {
-                        tables.extend(crate::baseline::tables_written_or_loaded(self.lowered, oi, ri));
+                        tables.extend(crate::write_reach::tables_written_or_loaded(self.lowered, oi, ri));
                     }
                     let refused: Vec<_> = company_roots
                         .iter()
@@ -359,7 +361,7 @@ impl RootRun<'_> {
                     }
                     for &k in &company_roots {
                         let (oi, ri, keep_prefix, _) = self.roots[k];
-                        let root_tables = crate::baseline::tables_written_or_loaded(self.lowered, oi, ri);
+                        let root_tables = crate::write_reach::tables_written_or_loaded(self.lowered, oi, ri);
                         tables.extend(root_tables.iter().copied());
                         let label = format!(
                             "{}.{}",

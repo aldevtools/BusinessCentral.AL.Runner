@@ -561,12 +561,12 @@ const AFTER_SERVED_OPEN: PinnedEnd = PinnedEnd {
     one_action: false,
     first_ends: false,
     part_visible: false,
-    part_moves: false,
     no_writes: false,
     next: NextEnd::Refused,
     close: true,
     ok: true,
     walk: false,
+    set_filter: false,
     part_steps: OPEN_ENDS,
     reopen: true,
     steps_assumption: Some(Assumption::NoRowHostUnlinkedPartCalls),
@@ -1123,6 +1123,10 @@ impl Session {
         } else {
             return Ok(false);
         };
+        // A host without a source table has no Rec to hold a filter and is no measured host (al-runner issue 11239).
+        if !self.has_source(&host) {
+            return crate::pages::sourceless_host_filter::refuse_sourceless_host_filter().map(|()| false);
+        }
         if !self.host_filter_is(&host, landing) {
             return Ok(false);
         }

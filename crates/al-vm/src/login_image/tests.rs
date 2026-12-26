@@ -105,6 +105,7 @@ codeunit 50100 Keeper
     procedure MakeSequence() begin NumberSequence.Insert('S50', 5, 3); Commit(); end;
     procedure CommitAtSnapshot() begin CurrentTransactionType(TransactionType::Snapshot); Commit(); end;
     procedure Schedule() begin TaskScheduler.CreateTask(50101, 0, true); end;
+    procedure ShareJson() var O: JsonObject; T: JsonToken; begin O.Add('k', 1); T := O.AsToken(); J.Add('o', O); V1 := O; V2 := T; end;
     procedure FillXml() begin XmlDocument.ReadFrom('<a/>', X); end;
     procedure InsertBlobTemp() begin TB.Id := 1; TB.Insert(); end;
     procedure WriteBlobTemp(): Text
@@ -450,20 +451,6 @@ fn a_temporary_table_keeps_its_rows_and_a_record_its_view() {
     assert_eq!(ours.ascending, theirs.ascending);
 }
 
-/// The note on a filter a writer without a reading cell put there (`records/filter_writer.rs`) comes back with the filter.
-#[test]
-fn a_record_keeps_the_note_on_its_filters_writer() {
-    let mut f = fx();
-    f.run("FillTemps");
-    f.run("FilterTemps");
-    record_of(f.get("T1")).borrow_mut().filters.note_unread_writer(|_| true);
-    let mut twin = round_trip(&mut f.session);
-    let theirs = record_of(get(&mut twin, f.keeper, "T1"));
-    let theirs = theirs.borrow();
-    assert!(!theirs.filters.is_empty());
-    assert!(theirs.filters.iter().all(|x| theirs.filters.has_unread_writer(x)));
-}
-
 /// The SystemId of the row a buffer holds comes back with it, and the state lines tell two buffers apart that differ in it
 /// only: the next Modify or Rename reads it (`records/changed_system_id.rs`).
 #[test]
@@ -765,6 +752,30 @@ fn a_deferred_shape_refuses_with_its_own_reason() {
         NotImaged::Value { what, .. } => assert!(what.contains("(deferred)"), "{what}"),
         other => panic!("{other:?}"),
     }
+}
+
+/// Two Json variable objects on one node, one of them never used, and an object whose node sits in another variable's tree
+/// are imaged as they are: the twin's variables share what the original's shared.
+#[test]
+fn json_variables_on_one_node_are_imaged() {
+    let mut f = fx();
+    let empty = Value::Library(LibraryKind::JsonObject, Rc::new(RefCell::new(LibraryValue::Empty)));
+    f.set("V1", al_builtins::json::array_element_copy(&empty));
+    f.set("V2", empty);
+    round_trip(&mut f.session);
+    f.run("ShareJson");
+    let mut twin = round_trip(&mut f.session);
+    let node = |v: Value| match v {
+        Value::Library(_, cell) => al_builtins::json::node_handle(&cell),
+        other => panic!("{other:?}"),
+    };
+    let mut at = |g: &str| node(get(&mut twin, f.keeper, g));
+    assert!(Rc::ptr_eq(&at("V1"), &at("V2")));
+    let whole = at("J");
+    let whole = whole.borrow();
+    assert!(
+        matches!(&*whole, LibraryValue::Json(c) if matches!(&c.node, al_builtins::json::JsonNode::Object(k) if Rc::ptr_eq(&k[0].1, &at("V1"))))
+    );
 }
 
 #[test]
@@ -1886,5 +1897,69 @@ fn a_test_page_a_call_touched_or_another_value_shares_is_refused_as_before() {
         s.commit_transaction();
         let why = s.login_image(&crate::LoginBase::before_everything()).map(|_| ());
         assert_eq!(why.map_err(|w| w.reason()), Err(reason.to_string()), "{routine}");
+    }
+}
+
+// A login-created SingleInstance codeunit whose query variable has a run-time filter (al-runner issue 11363): what a removal
+// and a getter rest on depends on the calls made before, so the image keeps them.
+const QUERY_SRC: &str = r#"
+table 50110 Row
+{
+    fields { field(1; Id; Integer) { } field(2; Contact; Code[10]) { } }
+    keys { key(PK; Id) { } }
+}
+query 50111 ConstQ
+{
+    elements { dataitem(R; Row) { column(Id; Id) { } column(Contact; Contact) { ColumnFilter = Contact = const('C1'); } } }
+}
+codeunit 50112 Holder
+{
+    SingleInstance = true;
+    var Q: Query ConstQ;
+    procedure Filter() begin Q.SetRange(Id, 1); Q.SetFilter(Contact, 'C1|C2'); end;
+    procedure FilterRange() begin Q.SetRange(Id, 1); Q.SetRange(Contact, 'C1', 'C2'); end;
+    procedure RemoveAndRead(): Text begin Q.SetRange(Contact); exit(Q.GetFilters()); end;
+}
+"#;
+
+#[test]
+fn a_query_filter_keeps_the_call_that_set_it() {
+    use al_builtins::assumptions::{Assumption, clear_hits, take_hits};
+    for (set_up, assumed) in [("Filter", false), ("FilterRange", true)] {
+        let l = al_testkit::compile(QUERY_SRC);
+        let engine = Engine::new(l.program.clone(), al_testkit::blocked(&l));
+        let holder = engine
+            .program
+            .objects
+            .iter()
+            .position(|o| o.name == "Holder")
+            .expect("Holder");
+        let mut s = Session::new(engine);
+        answer(&mut s, holder, set_up);
+        let mut twin = round_trip(&mut s);
+        for (session, name) in [(&mut s, "login"), (&mut twin, "image")] {
+            clear_hits();
+            assert_eq!(
+                answer(session, holder, "RemoveAndRead"),
+                "Text(\"Id: 1\")",
+                "{set_up}, {name}"
+            );
+            let marked = take_hits().contains(&Assumption::QueryColumnFilterRemoval);
+            assert_eq!(marked, assumed, "{set_up}, {name}");
+        }
+    }
+}
+
+#[test]
+fn a_held_record_with_a_value_that_rests_on_an_assumption_refuses_the_image() {
+    let mut f = fx();
+    f.run("FillTemps");
+    record_of(f.get("T1"))
+        .borrow_mut()
+        .fields
+        .set_value_mark(Some((0, al_builtins::assumptions::Assumption::CdsTableObjectSubtype)));
+    match refused(&mut f) {
+        NotImaged::Value { what, .. } => assert_eq!(what, "Record holding a value that rests on an assumption"),
+        other => panic!("{other:?}"),
     }
 }

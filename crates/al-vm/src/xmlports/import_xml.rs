@@ -62,7 +62,7 @@ impl Session {
                 if self.tx_model == TxModel::AutoRollback {
                     return unsupported("guarded XmlPort.Import with a pending write under AutoRollback (not pinned)");
                 }
-                return Err(crate::transactions::transaction_stopped());
+                return Err(self.transaction_stopped());
             }
             if self.tx.try_depth > 0 {
                 return unsupported("guarded XmlPort.Import inside a TryFunction (not pinned)");
@@ -131,7 +131,7 @@ impl Session {
         self.last_error = al_builtins::native::unpinned_error();
         if self.opening_company {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::CompanyOpenPendingTransaction);
-            if let Signal::Error(e) = crate::transactions::transaction_stopped() {
+            if let Signal::Error(e) = self.transaction_stopped() {
                 self.last_error = *e;
             }
         }
@@ -156,10 +156,7 @@ impl Session {
         inst.borrow_mut().xp_text.push((XP_IMPORTED, String::new()));
         // corpus:"Probe XmlPort Contracts"/XmlPortImport_MalformedXml_Throws
         if text.is_empty() {
-            return Err(xerr(
-                "Cannot import the specified XML document because the file is empty.",
-                "XmlPortData",
-            ));
+            return Err(empty_source_error());
         }
         let tops: Vec<usize> = (0..xp.nodes.len()).filter(|&i| xp.nodes[i].parent.is_none()).collect();
         let [top] = tops[..] else {
@@ -257,7 +254,7 @@ impl Session {
                 if prefixed_import::empty_prefix_port(xp, top) {
                     return Err(prefixed_import::empty_prefix_error());
                 }
-                if let Some(e) = prefixed_import::fields_only_root(xp, top, &local, &ns) {
+                if let Some(e) = prefixed_import::fields_only_root(xp, top, &prefix, &local, &ns) {
                     return Err(e);
                 }
                 // Named prefixes on field elements do not change it (corpus:"LT Y83 Namespace Tests"/Ns_DnNsprefix,
@@ -481,18 +478,19 @@ impl Session {
         // branch al-runtime-rs-staging-tt; former assumption `xmlport-import-whole-source` (pinned on corpus master since bump 1030)). From a position inside the stream it is not
         // pinned. A text-format import takes the bytes from the read position on (as before those pins).
         let bytes = if xp.format == ir::XmlFormat::Xml {
-            let (pos, len) = (st.pos, st.len());
+            let (pos, len) = (st.pos.get(), st.len());
             if pos != 0 && pos < len {
                 return unsupported("XmlPort import of a source stream read partly before (not pinned)");
             }
             // Pinned by corpus:"LT QR XP Container Tests" TT_Import_SourceReadBefore, TT_ImportTwice_SameSource (was assumption `xmlport-import-whole-source`).
-            st.pos = 0;
+            st.pos.set(0);
             let all = st.rest();
-            st.pos = pos;
+            st.pos.set(pos);
             all
         } else {
             st.drain()
         };
+        al_builtins::stream_borrowed::left_in(st);
         Ok(bytes)
     }
 
@@ -805,6 +803,7 @@ impl Session {
                 _ => return unsupported("XmlPort import of a field element outside a table element"),
             }
         }
+        broken_document::broken_end(elem)?;
         seq.finish(schema)
     }
 
@@ -1321,7 +1320,7 @@ impl Session {
                 other => other?,
             }
         };
-        crate::platform::relation_field_no_readers::al_write(&mut rec.borrow_mut().fields, pos, value.clone());
+        crate::platform::assumed_value::al_write(&mut rec.borrow_mut().fields, pos, value.clone());
         // One blank names member 0 of an Enum or Option as the empty text does (corpus:"LT Y72 XP TextType Enum"/BlankAttribute_Import_Literal `one blank attributes`).
         let blank = text.is_empty() || (matches!(ty, RtType::Enum(_) | RtType::Option(_)) && text.trim().is_empty());
         if let Some(shape) = self.xp_after_assign_shape(schema, node, &rec, pos)? {
@@ -1484,6 +1483,14 @@ pub(super) fn element_not_found(name: &str) -> Signal {
     xerr(
         format!("The element <{name}> cannot be found in the object description."),
         "XmlPortElementNotFound",
+    )
+}
+
+/// The error of an import whose source holds nothing (corpus:"Probe XmlPort Contracts"/XmlPortImport_MalformedXml_Throws).
+pub(super) fn empty_source_error() -> Signal {
+    xerr(
+        "Cannot import the specified XML document because the file is empty.",
+        "XmlPortData",
     )
 }
 

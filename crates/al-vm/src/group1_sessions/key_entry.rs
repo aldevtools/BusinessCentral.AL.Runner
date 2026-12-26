@@ -47,6 +47,7 @@ impl Session {
             table: rec.borrow().table,
             filters: e.filters.clone(),
             step: LoopStep::Other,
+            asks: None,
         };
         match (method, args) {
             // Neither reads a row: Copy takes the other record's filters (:1311), GetView(false) shows the reader's own

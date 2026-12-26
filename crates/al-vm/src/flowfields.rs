@@ -10,7 +10,7 @@
 //! the store (`tally_stored`) or through the condition FlowFields of source rows
 //! (`tally_source_rows`), then one `aggregate` and `finish_value` (the pinned value exceptions).
 
-use crate::platform::relation_field_no_readers::relation_field_no_database_row_read;
+use crate::platform::assumed_value::assumed_value_database_read;
 use crate::{Engine, Session};
 use al_builtins::describe::Describe;
 use al_builtins::filter::{
@@ -73,7 +73,7 @@ impl Tally {
         use ir::CalcMethod as M;
         self.n += 1;
         if let Some(at) = calc.field {
-            relation_field_no_database_row_read(engine, calc.table, row, at);
+            assumed_value_database_read(engine, calc.table, row, at);
             al_builtins::placeholder_output::size_read(&row[at], "a FlowField over a record field holding the value")?;
         }
         match calc.method {
@@ -1275,7 +1275,7 @@ impl Session {
             .into_iter()
             .filter(|(field, _, is_override)| *is_override || !overridden.contains(field))
             .map(|(field, expr, _)| FieldFilter {
-                typed_equal_ends: false,
+                equal_ends: None,
                 lang: al_builtins::filter::filter_language(),
                 field,
                 expr,
@@ -1355,7 +1355,7 @@ impl Session {
         let mut sums = vec![Decimal::ZERO; positions.len()];
         let cx = self.cx_for(rec, &t)?;
         // A database Field table's CalcSums of RelationFieldNo is refused above (`relation_field_no_calc_sum`).
-        let stored = self.relation_field_no_stored_rows(rec);
+        let stored = self.assumed_value_stored_rows(rec);
         let mut add = |row: &[Value]| -> Result<(), Signal> {
             for (s, &p) in sums.iter_mut().zip(positions) {
                 al_builtins::placeholder_output::size_read(&row[p], "CalcSums of a record field holding the value")?;
@@ -1389,7 +1389,7 @@ impl Session {
         let out = self.cached_calc_sums(rec, &cx, &t, positions, fresh)?;
         let mut r = rec.borrow_mut();
         for (&p, v) in positions.iter().zip(out) {
-            crate::platform::relation_field_no_readers::al_write(&mut r.fields, p, v);
+            crate::platform::assumed_value::al_write(&mut r.fields, p, v);
         }
         Ok(())
     }
@@ -1410,6 +1410,7 @@ impl Session {
         count_by_al: bool,
     ) -> Result<(Vec<FieldFilter>, Vec<FieldFilter>), Signal> {
         let r = rec.borrow();
+        al_builtins::xport_view::rows_read(&r);
         let fields = &self.engine.program.objects[r.table as usize]
             .table
             .as_ref()
@@ -1508,9 +1509,11 @@ impl Session {
         match method {
             RecordOp::CalcFields => {
                 self.calc_fields_asked(rec, &positions, asked)?;
+                crate::partial::note_buffer_write(&mut rec.borrow_mut());
             }
             RecordOp::CalcSums => {
                 self.calc_sums(rec, &positions)?;
+                crate::partial::note_buffer_write(&mut rec.borrow_mut());
             }
             RecordOp::SetAutoCalcFields => {
                 let table = rec.borrow().table as usize;
@@ -1616,7 +1619,7 @@ mod tests {
 
     fn eq(field: usize, v: i32) -> FieldFilter {
         FieldFilter {
-            typed_equal_ends: false,
+            equal_ends: None,
             lang: al_builtins::filter::filter_language(),
             field,
             expr: FilterExpr::Eq(Value::Integer(v)),
@@ -1626,7 +1629,7 @@ mod tests {
 
     fn range(field: usize) -> FieldFilter {
         FieldFilter {
-            typed_equal_ends: false,
+            equal_ends: None,
             lang: al_builtins::filter::filter_language(),
             field,
             expr: FilterExpr::Range(Some(Value::Integer(1)), None),

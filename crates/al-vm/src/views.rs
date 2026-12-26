@@ -14,8 +14,10 @@
 //! corpus:"BVV By Value View Tests"/ByValue_FlowFieldFilter_Codeunit pins; every shape outside it refuses).
 
 use crate::Session;
+use al_builtins::assumptions::{Assumption, assume};
+use al_builtins::conv::option_field_variant::captions_or_main;
 use al_builtins::describe::Describe;
-use al_builtins::filter::{FieldFilter, FilterExpr, needs_quotes};
+use al_builtins::filter::{EqualEnds, FieldFilter, FilterExpr, GLOBAL_GROUP, OR_GROUP, needs_quotes};
 use al_builtins::native::{Signal, unsupported};
 use al_builtins::value::{RecordState, RtType, Value};
 use al_data::TableDef;
@@ -38,6 +40,17 @@ fn equal_sign(v: &Value) -> &'static str {
         }
         _ => "",
     }
+}
+
+/// Who reads the list of filters (`Session::get_filters`).
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum FiltersOf {
+    /// `Record.GetFilters`.
+    Record,
+    /// `RecordRef.GetFilters`.
+    RecordRef,
+    /// The text of a Find error.
+    FindError,
 }
 
 impl Session {
@@ -137,16 +150,20 @@ impl Session {
                 return Ok(format!("{y:04}-{m:02}-{dd:02}T{h:02}:{mi:02}:{sec:02}{frac}Z"));
             }
         }
-        // A date filter writes a two-digit year for 2031 to 2038 too, where Format(Date) writes four digits
-        // (corpus:"LT DTF Tests"/GetRange_DateTextForms_English `filter 02/01/31`,
-        // GetRange_FourDigits_OtherWorkDate `filter 02/01/38`). The years 2039 to 2049 are not pinned.
+        // A date filter writes a two-digit year for 2031 to 2049 (corpus:"LT DTF Tests"/GetRange_DateTextForms_English
+        // `filter 02/01/31`, corpus:"LT AS TestField Texts"/DateFilter_TwoDigitYear_29To39 `01/02/39`,
+        // corpus:"LT AS TestField Texts"/DateFilter_TwoDigitYear_40To50 `01/02/45`, `01/02/49`,
+        // corpus:"LT AS TestField Texts"/DateFilter_TwoDigitYear_Range `01/02/39..12/30/49`).
         if let Value::Date(d, false) = v {
             let (y, m, day) = al_builtins::format::civil_from_day(*d);
-            if (2031..=2038).contains(&y) {
-                return Ok(format!("{m:02}/{day:02}/{:02}", y % 100));
+            // The pins of 2039 to 2049 run outside a report. In one the text follows its format region.
+            if (2039..=2049).contains(&y) && self.report_code_runs() {
+                return unsupported(
+                    "the text of a date filter value in the years 2039 to 2049 in a report (not pinned)",
+                );
             }
-            if (2039..=2049).contains(&y) {
-                return unsupported("the text of a date filter value in the years 2039 to 2049 (not pinned)");
+            if (2031..=2049).contains(&y) {
+                return Ok(format!("{m:02}/{day:02}/{:02}", y % 100));
             }
         }
         if let Value::Text(s) | Value::Code(s) = v {
@@ -246,6 +263,19 @@ impl Session {
         Ok(text)
     }
 
+    /// A call of a report builtin runs (with all it raises: events, handlers, the request page), a report was started another
+    /// way, or a procedure of a report is on the call stack.
+    fn report_code_runs(&self) -> bool {
+        use al_ir::ObjKind::{Report, ReportExtension};
+        let of_report = |&f: &usize| {
+            let o = &self.engine.program.objects[f];
+            o.is_kind(Report) || o.is_kind(ReportExtension)
+        };
+        self.report.report_calls > 0
+            || !self.report.report_preview_pinned.is_empty()
+            || self.frames.iter().any(of_report)
+    }
+
     pub(crate) fn filter_text(&self, e: &FilterExpr) -> Result<String, Signal> {
         self.filter_text_with(e, false)
     }
@@ -306,7 +336,7 @@ impl Session {
             FilterExpr::AtSignAlone(negated) => if *negated { "<>@" } else { "@" }.to_string(),
             // GetFilter, GetFilters and GetView write `@` and `<>@` alone on a Code field as written (AtSignAloneReads.al:823).
             FilterExpr::AtSignAloneCode(negated) => {
-                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::AtSignAloneDatabaseBlank);
+                assume(Assumption::AtSignAloneDatabaseBlank);
                 if *negated { "<>@" } else { "@" }.to_string()
             }
             FilterExpr::EmptyViewValue => "==".to_string(),
@@ -317,6 +347,7 @@ impl Session {
                 );
             }
             FilterExpr::NumCode(inner) => self.filter_text_with(inner, iso)?,
+            FilterExpr::TrimmedIn(_) => return unsupported("the text of a condition a query built for its own read"),
             // The parts of an OR list each show as alone: a quoted empty text on a DateTime field as `''..''` (record/views/
             // corpus:"LT Y71 SetView DateTime"/SetView_EmptyConstantAnd_DateTime_DefaultDateText dt_empty_or, corpus:"LT Y71 SetView DateTime"/SetView_EmptyConstantAnd_SystemCreatedAt sca_empty_or), the blank DateTime given as %1 as `''`
             // (corpus:"REC Time Filter Empty Tests"/SetFilter_DateTimeField_QuotedEmptyText#'empty or arg' `empty or arg`); a Date stays `''` (corpus:"LT Y71 SetView DateTime"/SetView_EmptyConstantAnd_DateField).
@@ -343,7 +374,75 @@ impl Session {
         let Ok(Some((false, members))) = self.members_of_field(t, pos) else {
             return e.clone();
         };
-        let captions: std::sync::Arc<[String]> = members.iter().map(|m| m.2.clone()).collect::<Vec<_>>().into();
+        Self::with_captions(&crate::refs::member_captions(&members), e)
+    }
+
+    /// `e` as `GetFilter` and `GetFilters` write a filter on field `pos`: the Option values show the captions in force at the
+    /// call, however the filter was set (corpus PR 2594, localization/app-xliff/TranslatedOptionFiltersDa.al; assumption
+    /// `translated-option-fieldref-value-text`). `SetFilter(F, '%1..%2', X, X)` of an Option field shows both ends,
+    /// `SetRange(F, X, X)` one value.
+    fn filter_text_in_force(&self, t: &TableDef, f: &FieldFilter) -> Result<String, Signal> {
+        let pos = f.field;
+        let option = matches!(t.fields[pos].ty, RtType::Option(_));
+        let both_ends = match (f.equal_ends, &f.expr) {
+            (Some(EqualEnds::Placeholders), FilterExpr::Range(Some(end), Some(_))) if option => {
+                assume(Assumption::TranslatedOptionFieldrefValueText);
+                Some(FilterExpr::RangeSame(end.clone()))
+            }
+            _ => None,
+        };
+        let e = both_ends.as_ref().unwrap_or(&f.expr);
+        let source = self.filter_text(&self.with_option_captions(t, pos, e))?;
+        let id = self.engine.program.objects[t.object as usize].id;
+        let numbers = id.and_then(|n| Some((i32::try_from(n).ok()?, i32::try_from(t.fields[pos].id).ok()?)));
+        let Some(shown_captions) = numbers
+            .filter(|_| option)
+            .and_then(|(table, field)| captions_or_main(self, table, field))
+        else {
+            return Ok(source);
+        };
+        let shown = self.filter_text(&Self::with_captions(&shown_captions.texts, e))?;
+        if shown != source {
+            assume(Assumption::TranslatedOptionFieldrefValueText);
+        }
+        Ok(shown)
+    }
+
+    /// Whether `GetFilters` writes filters `a` and `b` of one field of table `t` as the same text. Where a text of two unlike
+    /// filters has no pin they count as unlike, by the assumption of the one caller: a later XmlPort export
+    /// ([`al_builtins::xport_view::ViewStart::after_export`]).
+    pub(crate) fn same_filter_text(&self, t: &TableDef, a: &FieldFilter, b: &FieldFilter) -> bool {
+        if (a.lang, a.equal_ends) == (b.lang, b.equal_ends) && a.expr.identical(&b.expr) {
+            return true;
+        }
+        match (self.filter_text_in_force(t, a), self.filter_text_in_force(t, b)) {
+            (Ok(a), Ok(b)) => a == b,
+            _ => {
+                assume(Assumption::XmlportLinkedPassView);
+                false
+            }
+        }
+    }
+
+    /// The caption of field `pos` in `GetFilters` of a Record or RecordRef: in the language in force where a translation
+    /// gives it (corpus PR 2594), else [`Self::field_caption`].
+    fn filter_field_caption(&self, t: &TableDef, pos: usize) -> String {
+        let source = self.field_caption(t, pos);
+        let translated = match self.field_caption_translation(t, pos, true) {
+            Ok(Some(caption)) => Some(caption),
+            _ => self.filter_caption_unit(t, pos),
+        };
+        match translated {
+            Some(caption) if caption != source => {
+                assume(Assumption::TranslatedOptionFieldrefValueText);
+                caption
+            }
+            _ => source,
+        }
+    }
+
+    /// `e` with its Option values carrying `captions`.
+    fn with_captions(captions: &std::sync::Arc<[String]>, e: &FilterExpr) -> FilterExpr {
         let map = |v: &Value| match v {
             Value::Option(o, _) => Value::Option(*o, captions.clone()),
             other => other.clone(),
@@ -357,8 +456,8 @@ impl Session {
             FilterExpr::Le(v) => FilterExpr::Le(map(v)),
             FilterExpr::Gt(v) => FilterExpr::Gt(map(v)),
             FilterExpr::Ge(v) => FilterExpr::Ge(map(v)),
-            FilterExpr::Or(xs) => FilterExpr::Or(xs.iter().map(|x| self.with_option_captions(t, pos, x)).collect()),
-            FilterExpr::And(xs) => FilterExpr::And(xs.iter().map(|x| self.with_option_captions(t, pos, x)).collect()),
+            FilterExpr::Or(xs) => FilterExpr::Or(xs.iter().map(|x| Self::with_captions(captions, x)).collect()),
+            FilterExpr::And(xs) => FilterExpr::And(xs.iter().map(|x| Self::with_captions(captions, x)).collect()),
             other => other.clone(),
         }
     }
@@ -367,24 +466,34 @@ impl Session {
     pub(crate) fn field_filter_text(&self, rec: &Rec, pos: usize) -> Result<String, Signal> {
         let table = self.table(rec)?;
         let r = rec.borrow();
+        al_builtins::xport_view::filters_read(&r, Some(pos), false);
         let parts = r
             .filters
             .iter()
             .filter(|f| f.field == pos && f.group == r.filter_group)
-            .map(|f| self.filter_get_text(&table, f))
+            .map(|f| self.filter_get_text(&table, f, true))
             .collect::<Result<Vec<_>, _>>()?;
         Ok(parts.join(""))
     }
 
-    /// One filter of `table` as `GetFilter` writes it (also the filter texts of a profile, `profile_ops.rs`).
-    pub(crate) fn filter_get_text(&self, table: &al_data::TableDef, f: &FieldFilter) -> Result<String, Signal> {
+    /// One filter of `table` as `GetFilter` writes it (`in_force`); the filter texts of a profile (`profile_ops.rs`) keep the
+    /// source captions, no probe measured them.
+    pub(crate) fn filter_get_text(
+        &self,
+        table: &al_data::TableDef,
+        f: &FieldFilter,
+        in_force: bool,
+    ) -> Result<String, Signal> {
         self.enum_ml_filter_check(table, f)?;
         // `<>'XYZ-* '`: corpus PR 1503 (open) record/filters/PlaceholderWildcardSuffix.al Text_NotEqualPlaceholder_StarSuffixValues;
         // assumption `filter-placeholder-wildcard-edges`.
         if let Some(p) = f.expr.edge_blank_not_like() {
             return Ok(format!("<>'{p}'"));
         }
-        self.filter_text(&self.with_option_captions(table, f.field, &f.expr))
+        match in_force {
+            true => self.filter_text_in_force(table, f),
+            false => self.filter_text(&self.with_option_captions(table, f.field, &f.expr)),
+        }
     }
 
     /// The filters of the current filter group, in declaration order (field position).
@@ -407,6 +516,7 @@ impl Session {
         let mut d = dst.borrow_mut();
         d.position = None;
         d.filters.retain(|f| !(f.field == to && f.group == to_group));
+        d.filters.xport.written(|f, g| (f, g) == (to, to_group));
         for mut f in copied {
             f.field = to;
             f.group = to_group;
@@ -414,25 +524,55 @@ impl Session {
         }
     }
 
-    /// `Target.CopyFilters(Source)`: the source's filters replace the target's; the target forgets the row it holds, so the next
-    /// Find tests it against them like after SetRange (corpus:"LT R6807 View Find", Rec_copyStored, Rec_copyFlowZero). The target
-    /// also takes the source's filter group (assumption `copy-filters-filter-group`).
+    /// `Target.CopyFilters(Source)`: the target stands in the source's current filter group and holds the source's filters of
+    /// every group. Its own filters go, except those of group 1 (the global group, which the session holds for the table) when the
+    /// source brings none. It forgets the row it holds, so the next Find tests it against the filters like after SetRange
+    /// (corpus:"LT R6807 View Find", Rec_copyStored, Rec_copyFlowZero). A record copied to itself keeps the row and the fields
+    /// (groups: corpus-pr2778:"LT CFG Group Cells", "LT CFG Self Copy After Read", "LT CFG Global Record").
     pub(crate) fn copy_filters(rec: &Rec, args: &[Value]) -> Result<Value, Signal> {
         let Some(Value::Record(src)) = args.first() else {
             return unsupported(format!("CopyFilters from {}", args.first().describe()));
         };
-        if !Rc::ptr_eq(src, rec) {
-            let (filters, group) = {
-                let s = src.borrow();
-                (s.filters.clone(), s.filter_group)
-            };
-            let mut r = rec.borrow_mut();
-            r.filters = filters;
-            r.position = None;
-            if r.filter_group != group {
-                r.filter_group = group;
-                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::CopyFiltersFilterGroup);
+        let itself = Rc::ptr_eq(src, rec);
+        let (group, mut filters, mut cut_filters) = {
+            let s = src.borrow();
+            if itself {
+                (s.filter_group, Default::default(), Vec::new())
+            } else {
+                (s.filter_group, s.filters.clone(), s.decimal_cut_filters.clone())
             }
+        };
+        let mut r = rec.borrow_mut();
+        let brings_global = filters.iter().any(|f| f.group == GLOBAL_GROUP);
+        // Marked where the answer differs from a plain replacement of the filter list, which needs no id: the group moves, a
+        // filter of group 1 stays, a record copied to itself loses a filter, or the target stands in a negative group (corpus-pr2778:"LT CFG Negative Groups").
+        let assumed = group != r.filter_group
+            || (r.filter_group < 0 && r.filter_group != OR_GROUP)
+            || r.filters.iter().any(|f| match f.group == GLOBAL_GROUP {
+                true => !itself && !brings_global,
+                false => itself,
+            });
+        if !brings_global {
+            for f in r.filters.iter().filter(|f| f.group == GLOBAL_GROUP) {
+                filters.push(f.clone());
+            }
+            cut_filters.extend(
+                r.decimal_cut_filters
+                    .iter()
+                    .filter(|f| f.group == GLOBAL_GROUP)
+                    .cloned(),
+            );
+        }
+        r.filter_group = group;
+        r.filters = filters;
+        r.decimal_cut_filters = cut_filters;
+        if !itself {
+            r.position = None;
+        }
+        if assumed {
+            assume(Assumption::CopyFiltersFilterGroup);
+            // A later test that reads the view of a record kept in a global is marked too (`Session::by_value_view_read`).
+            r.view_assumptions.insert(Assumption::CopyFiltersFilterGroup);
         }
         Ok(Value::Null)
     }
@@ -455,25 +595,30 @@ impl Session {
 
     /// Whether the current filter group has a filter (`HasFilter`).
     pub(crate) fn has_filter(rec: &Rec) -> bool {
+        al_builtins::xport_view::filters_read(&rec.borrow(), None, true);
         !Self::filters_in_field_order(rec).is_empty()
     }
 
     /// `GetFilters`: `Caption: filter` pairs joined by `, ` (docs/probes-needed.md), in the order `get_filters_order` gives
-    /// (`record`: the record method GetFilters, not RecordRef.GetFilters or the text of a Find error).
-    pub(crate) fn get_filters(&self, rec: &Rec, t: &TableDef, record: bool) -> Result<String, Signal> {
+    /// (`reader`). The text of a Find error keeps the source captions: no probe measured it.
+    pub(crate) fn get_filters(&self, rec: &Rec, t: &TableDef, reader: FiltersOf) -> Result<String, Signal> {
+        let in_force = reader != FiltersOf::FindError;
         let mut parts = Vec::new();
         // A record on MarkedOnly names it first (corpus:"LT P128 Sel Tests" `marked A only`,
         // corpus:"LT P135 Sel Filter Tests"/P135_SelFilter_GroupMarkedPresetTwice `filters=[Marked: Yes]` with no other filter).
         if rec.borrow().marked_only {
             parts.push("Marked: Yes".to_string());
         }
-        for f in self.get_filters_order(rec, t, record)? {
+        for f in self.get_filters_order(rec, t, reader == FiltersOf::Record)? {
             self.enum_ml_filter_check(t, &f)?;
-            parts.push(format!(
-                "{}: {}",
-                self.field_caption(t, f.field),
-                self.filter_text(&self.with_option_captions(t, f.field, &f.expr))?
-            ));
+            let (caption, text) = match in_force {
+                true => (self.filter_field_caption(t, f.field), self.filter_text_in_force(t, &f)?),
+                false => (
+                    self.field_caption(t, f.field),
+                    self.filter_text(&self.with_option_captions(t, f.field, &f.expr))?,
+                ),
+            };
+            parts.push(format!("{caption}: {text}"));
         }
         Ok(parts.join(", "))
     }
@@ -486,6 +631,7 @@ impl Session {
     /// such a pair refuses, also RecordRef.GetFilters and the filter list of a Find error: the order over field classes is not
     /// measured.
     fn get_filters_order(&self, rec: &Rec, t: &TableDef, record: bool) -> Result<Vec<FieldFilter>, Signal> {
+        al_builtins::xport_view::filters_read(&rec.borrow(), None, false);
         let filters = Self::filters_in_field_order(rec);
         let schema = self.engine.program.objects[t.object as usize]
             .table
@@ -600,6 +746,7 @@ impl Session {
                 " ORDER(1)"
             });
         }
+        al_builtins::xport_view::filters_read(&rec.borrow(), None, false);
         let filters = Self::filters_in_field_order(rec);
         if !filters.is_empty() {
             let mut items = Vec::new();
@@ -829,7 +976,7 @@ impl Session {
                         };
                         filters.retain(|f| f.field != pos);
                         filters.push(FieldFilter {
-                            typed_equal_ends: false,
+                            equal_ends: None,
                             lang: al_builtins::filter::filter_language(),
                             field: pos,
                             expr,
@@ -880,7 +1027,7 @@ impl Session {
             r.field_descending = field_mask;
         }
         // The view replaces the filters of the current group; other groups stay.
-        r.filters.retain(|f| f.group != group);
+        r.filters.remove_group(group);
         r.filters.extend(filters);
         if order_needs_key && key.is_none() {
             ascending = None;
@@ -1050,7 +1197,7 @@ fn ordinals(e: &FilterExpr) -> FilterExpr {
         FilterExpr::AtSignAlone(n) => FilterExpr::AtSignAlone(*n),
         FilterExpr::AtSignAloneCode(n) => FilterExpr::AtSignAloneCode(*n),
         FilterExpr::EmptyViewValue => FilterExpr::EmptyViewValue,
-        FilterExpr::UnpinnedMatch(..) | FilterExpr::UnpinnedText(_) => e.clone(),
+        FilterExpr::UnpinnedMatch(..) | FilterExpr::UnpinnedText(_) | FilterExpr::TrimmedIn(_) => e.clone(),
         FilterExpr::NumCode(e) => FilterExpr::NumCode(e.clone()),
     }
 }

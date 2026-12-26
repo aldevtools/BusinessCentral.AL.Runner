@@ -13,9 +13,34 @@ pub struct XmlCell {
     /// Set the first time the node gets a parent and never cleared: a node taken off its parent is not a new one
     /// (`never_attached`).
     pub had_parent: bool,
-    /// An attribute that `XmlElement.SetAttribute(Name, NamespaceUri, Value)` made (`attrs::set_attribute_ns`); a copy does not
-    /// keep it.
-    pub set_with_namespace: bool,
+    /// The call that made the node, where a measured rule asks for it; a copy keeps only that its prefix is a reserved one.
+    pub origin: Origin,
+    /// A document that a member call put into a variable nobody assigned ([`node_of`]). BC keeps one such document for all
+    /// elements of an array, the runner one for each: `search_eq` does not tell two of them apart.
+    pub filled_unassigned: bool,
+}
+
+/// The call that made a node.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Origin {
+    /// Copied, or made by any call the other values do not name.
+    Other,
+    /// `XmlAttribute.Create(Name, NamespaceUri, Value)` (`prefixes::attached_prefix`).
+    Create,
+    /// `XmlElement.SetAttribute(Name, NamespaceUri, Value)` (`attrs::set_by_set_attribute`).
+    SetAttribute,
+    /// Made by `XmlAttribute.Create`, `XmlElement.SetAttribute` or `XmlAttributeCollection.Set` with the XML or the xmlns namespace, or by CreateNamespaceDeclaration with the XML
+    /// namespace: its prefix is a reserved one, which only the open probe measures (`prefixes::reserved_prefix`).
+    Reserved,
+    /// `XmlDocument.ReadFrom(Text, var Document)` of a document that is one bare element, and that element, until a node is
+    /// added to it (`format_node::lone_root`).
+    ReadBare,
+}
+
+pub(super) fn set_origin(h: &Handle, origin: Origin) {
+    if let LibraryValue::Xml(c) = &mut *h.borrow_mut() {
+        c.origin = origin;
+    }
 }
 
 #[derive(Debug)]
@@ -37,14 +62,14 @@ pub enum XData {
         prefix: String,
         local: String,
         ns: String,
-        value: String,
+        value: Txt,
     },
-    Text(String),
-    CData(String),
-    Comment(String),
+    Text(Txt),
+    CData(Txt),
+    Comment(Txt),
     Pi {
         target: String,
-        data: String,
+        data: Txt,
     },
     /// `XmlDocumentType`. `ready` is false for one made by `Create(Name)` or `Create(Name, Public, System)`: its members raise
     /// `MemberNotInitialized` (corpus:"LT P83 DocType Create"/Create_NameOnly, Create_ThreeArguments).
@@ -170,7 +195,8 @@ pub(super) fn new_node(data: XData) -> Handle {
         data,
         parent: None,
         had_parent: false,
-        set_with_namespace: false,
+        origin: Origin::Other,
+        filled_unassigned: false,
     })));
     adopt_children(&h);
     h
@@ -201,7 +227,8 @@ pub(super) fn node_of(v: &Value) -> Result<Handle, Signal> {
                         },
                         parent: None,
                         had_parent: false,
-                        set_with_namespace: false,
+                        origin: Origin::Other,
+                        filled_unassigned: true,
                     });
                     Ok(h.clone())
                 } else {
@@ -244,7 +271,12 @@ pub(super) fn set_parent(child: &Handle, parent: Option<&Handle>) {
         c.parent = parent.cloned();
         c.had_parent |= parent.is_some();
     }
-    if parent.is_some() {
+    if let Some(parent) = parent {
+        if let LibraryValue::Xml(c) = &mut *parent.borrow_mut() {
+            if c.origin == Origin::ReadBare {
+                c.origin = Origin::Other;
+            }
+        }
         super::cycles::note(child);
     }
 }
@@ -283,11 +315,14 @@ pub(super) fn children_of(h: &Handle) -> Vec<Handle> {
     })
 }
 
+/// The attributes of an element. Whoever reads them reads a reserved prefix among them too (`prefixes::note_reserved`).
 pub(super) fn attrs_of(h: &Handle) -> Vec<Handle> {
-    with(h, |d| match d {
+    let attrs = with(h, |d| match d {
         XData::Element { attrs, .. } => attrs.clone(),
         _ => Vec::new(),
-    })
+    });
+    attrs.iter().for_each(note_reserved);
+    attrs
 }
 
 pub(super) fn kind(h: &Handle) -> &'static str {
@@ -304,7 +339,15 @@ pub(super) fn kind(h: &Handle) -> &'static str {
     })
 }
 
+pub(super) fn origin_of(h: &Handle) -> Origin {
+    match &*h.borrow() {
+        LibraryValue::Xml(c) => c.origin,
+        _ => Origin::Other,
+    }
+}
+
 pub(super) fn deep_clone(h: &Handle) -> Handle {
+    lone_halves::not_measured(h);
     let data = with(h, |d| match d {
         XData::Document { decl, children } => XData::Document {
             decl: decl.as_ref().map(deep_clone),
@@ -370,7 +413,11 @@ pub(super) fn deep_clone(h: &Handle) -> Handle {
             args: *args,
         },
     });
-    new_node(data)
+    let copy = new_node(data);
+    if origin_of(h) == Origin::Reserved {
+        set_origin(&copy, Origin::Reserved);
+    }
+    copy
 }
 
 pub(super) fn root_of(h: &Handle) -> Handle {
@@ -439,7 +486,7 @@ pub(super) fn lookup_namespace(h: &Handle, prefix: &str) -> Option<String> {
                     } else {
                         None
                     };
-                    declared.filter(|d| *d == prefix).map(|_| value.clone())
+                    declared.filter(|d| *d == prefix).map(|_| value.to_string())
                 }
                 _ => None,
             });

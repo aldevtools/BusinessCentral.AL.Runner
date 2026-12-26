@@ -88,6 +88,7 @@ on:
       - 'README.md'
       - 'oracle/README.md'
       - 'docs/codemap.md'
+      - 'docs/codemap/**'
       - 'docs/probes-needed.md'
       - 'docs/corpus-coverage.*'
       - 'docs/corpus-behavior-coverage.*'
@@ -125,6 +126,10 @@ permissions:
   contents: read
 
 env:
+  # '1' where the generated tables of docs/probes-needed.md must be current: every event but a pull request (main,
+  # release, a corpus bump branch, the nightly and release checks), a merge train and a corpus bump pull request.
+  # Elsewhere a stale table passes: the merge train regenerates it.
+  PROBES_TABLE_MUST_BE_CURRENT: ${{ (github.event_name != 'pull_request' || startsWith(github.head_ref, 'train-') || startsWith(github.head_ref, 'corpus-bump/')) && '1' || '0' }}
   # The built sidecar, for the sidecar tests and the corpus run. A missing .NET fails, not skips.
   ALRT_DOTNET_SIDECAR: ${{ github.workspace }}/target/dotnet-sidecar/AlDotNetSidecar.dll
   ALRT_REQUIRE_DOTNET: "1"
@@ -208,7 +213,7 @@ jobs:
   # renamed file, ends in `.md` and is none of these, which a test or tool reads:
   #   README.md                        crates/alrunner-cli/tests/legal_text.rs
   #   oracle/README.md                 tools/corpus_bump_pr.py and its tests (suite/corpus_bump_from_pr.rs)
-  #   docs/codemap.md                  suite/codemap.rs
+  #   docs/codemap.md, docs/codemap/*  suite/codemap.rs
   #   docs/probes-needed.md            al-builtins assumptions.rs tests, suite/refusal_keys.rs, `--assumptions-doc`
   #   docs/corpus-coverage.*, docs/corpus-behavior-coverage.*   written by al-test-cli (not committed)
   #   crates/**, tools/**, .github/**  suite/no_microsoft_source_in_repo.rs reads every tracked file there
@@ -241,7 +246,7 @@ jobs:
           fi
           while IFS= read -r f; do
             case "$f" in
-              README.md|oracle/README.md|docs/codemap.md|docs/probes-needed.md) ;;
+              README.md|oracle/README.md|docs/codemap.md|docs/codemap/*|docs/probes-needed.md) ;;
               docs/corpus-coverage.*|docs/corpus-behavior-coverage.*) ;;
               crates/*|tools/*|.github/*) ;;
               *.md) continue ;;
@@ -387,27 +392,18 @@ jobs:
       # Line tables are enough for a panic's location; full debug info made the debug test build
       # about a third slower and the dependency cache four times larger.
       CARGO_PROFILE_DEV_DEBUG: line-tables-only
+      # A pull request into main leaves the generated tables of docs/probes-needed.md alone: only a merge train and a
+      # corpus bump write them (al-builtins `check_probes_table_unchanged`). HEAD^1 is main in the merge commit that
+      # is checked out, so a pull request behind a newer table passes. Empty: no check.
+      PROBES_TABLE_UNCHANGED_SINCE: ${{ github.event_name == 'pull_request' && github.base_ref == 'main' && !startsWith(github.head_ref, 'train-') && !startsWith(github.head_ref, 'corpus-bump/') && 'HEAD^1' || '' }}
     steps:
       - uses: actions/checkout@v4
         with:
           submodules: true
+          fetch-depth: 2
       - uses: ./.github/actions/setup
         with:
           components: rustfmt, clippy
-      # The tree this pull request run tests (the merge commit checked out). The job merge-check of the push to main
-      # compares it with the tree of the new main commit (header, owner decision 2026-11-04). Not on a draft: a draft
-      # runs only this job, so its run did not test the tree with the full set and must not let main skip that set.
-      - name: Record the tested tree
-        if: github.event_name == 'pull_request' && github.event.pull_request.draft != true
-        run: |
-          mkdir -p "$RUNNER_TEMP/tested-tree"
-          git rev-parse 'HEAD^{tree}' > "$RUNNER_TEMP/tested-tree/tree.txt"
-      - uses: actions/upload-artifact@v4
-        if: github.event_name == 'pull_request' && github.event.pull_request.draft != true
-        with:
-          name: tested-tree
-          path: ${{ runner.temp }}/tested-tree/tree.txt
-          retention-days: 14
       - run: cargo fmt --all --check
       # Default features: clippy also lints the two corpus-wide test files.
       - run: cargo clippy --all-targets -- -D warnings
@@ -419,6 +415,33 @@ jobs:
       # ones), so that step does not compile it again.
       - name: Build the debug binary
         run: cargo build --workspace --no-default-features --bin al-test-cli
+      - name: Are the generated tables of docs/probes-needed.md current?
+        id: tables
+        if: github.event_name == 'pull_request' && github.event.pull_request.draft != true
+        run: |
+          ./target/debug/al-test-cli --root . --assumptions-doc
+          ./target/debug/al-test-cli --root . --refusals-doc
+          if git diff --quiet -- docs/probes-needed.md; then
+            echo "current=true" >> "$GITHUB_OUTPUT"
+          else
+            git checkout -q -- docs/probes-needed.md
+            echo "::notice::A generated table of docs/probes-needed.md is stale: this run records no tested tree, so the push to main runs the tests again."
+          fi
+      # The tree this pull request run tests (the merge commit checked out). The job merge-check of the push to main
+      # compares it with the tree of the new main commit (header, owner decision 2026-11-04). Not on a draft: a draft
+      # runs only this job, so its run did not test the tree with the full set and must not let main skip that set.
+      # Not with a stale generated table either: this run let it pass, and the push to main has to run `test` to fail on it.
+      - name: Record the tested tree
+        if: steps.tables.outputs.current == 'true'
+        run: |
+          mkdir -p "$RUNNER_TEMP/tested-tree"
+          git rev-parse 'HEAD^{tree}' > "$RUNNER_TEMP/tested-tree/tree.txt"
+      - uses: actions/upload-artifact@v4
+        if: steps.tables.outputs.current == 'true'
+        with:
+          name: tested-tree
+          path: ${{ runner.temp }}/tested-tree/tree.txt
+          retention-days: 14
       - name: Microsoft apps of every pinned BC build
         uses: ./.github/actions/bc-artifacts
         with:

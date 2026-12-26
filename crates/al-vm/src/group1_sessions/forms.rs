@@ -67,7 +67,8 @@ impl Session {
 
     /// A call of the cells ([`forms_call`]) on a variable that does not hold the table's set: in primary key order without
     /// marks, a row read with own filters in group 0 only (its group 1 filters are not read), a write with no database
-    /// trigger.
+    /// trigger as far as the session knows: the session's first write of a table asks for the setup, in install code too
+    /// (corpus-pr2655:"LT G2 Install"/OnInstallAppPerCompany, the rows of the tables a login subscriber filtered).
     pub(super) fn forms_read(&self, rec: &Rec, e: &Entry, op: Group1Op, args: &[Value]) -> bool {
         let r = rec.borrow();
         let call = match forms_call(op, r.temporary, args.len()) {
@@ -77,21 +78,25 @@ impl Session {
             }
             None => false,
         };
-        call && primary_order(&r) && self.entry_forms_measured(rec, e) && self.database_triggers_off(rec, op)
+        call && primary_order(&r) && self.entry_forms_measured(rec, e) && !self.database_trigger_on(rec, op)
     }
 
-    /// The write `op` runs no database trigger (global triggers are not measured over a group 1 set).
-    fn database_triggers_off(&self, rec: &Rec, op: Group1Op) -> bool {
-        let global = match op {
+    /// The write `op` runs a database trigger (global triggers are not measured over a group 1 set).
+    fn database_trigger_on(&self, rec: &Rec, op: Group1Op) -> bool {
+        Self::write_trigger(op).is_some_and(|global| self.table(rec).is_ok_and(|t| self.global_asked_on(&t, global)))
+    }
+
+    /// The global database trigger the write `op` can raise; `None` for a call that writes no row.
+    pub(super) fn write_trigger(op: Group1Op) -> Option<GlobalOp> {
+        Some(match op {
             Group1Op::Record(RecordOp::Delete | RecordOp::DeleteAll) | Group1Op::RecordRef("DeleteAll") => {
                 GlobalOp::Delete
             }
             Group1Op::Record(RecordOp::Insert) => GlobalOp::Insert,
             Group1Op::Record(RecordOp::Modify | RecordOp::ModifyAll) => GlobalOp::Modify,
             Group1Op::Record(RecordOp::Rename) => GlobalOp::Rename,
-            _ => return true,
-        };
-        self.table(rec).is_ok_and(|t| self.global_known_off(&t, global))
+            _ => return None,
+        })
     }
 }
 

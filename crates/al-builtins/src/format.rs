@@ -8,12 +8,15 @@ use crate::native::Signal;
 use crate::value::Value;
 use std::sync::Arc;
 
+pub(crate) mod date_names;
 pub(crate) mod length;
 mod recordid_number;
 mod region;
 pub use region::{Region, region_column};
 #[cfg(test)]
 mod region_tests;
+#[cfg(test)]
+mod separator_cells_tests;
 
 /// What formatting needs from the running program.
 pub trait FormatCtx {
@@ -27,6 +30,10 @@ pub trait FormatCtx {
     /// place the Dutch month and weekday names are pinned (corpus:"LT RLN Tests"/RLN_SaveAsVariable_Language2067, corpus:"LT RLN Tests"/RLN_RunVariable_RunModalStatic_Language2067).
     /// `GlobalLanguage(2067)` is not.
     fn dutch_report_language(&self) -> bool {
+        false
+    }
+    /// Whether the code formats while a report runs, or in a language a report set.
+    fn report_running(&self) -> bool {
         false
     }
     /// The format region a report set with `CurrReport.FormatRegion` while it runs (None: the session's own).
@@ -97,7 +104,7 @@ pub fn en_us_session(c: &dyn FormatCtx) -> bool {
 }
 
 /// A context without the format region, for the plain en-US text a region then rewrites.
-struct WithoutRegion<'a>(&'a dyn FormatCtx);
+pub(crate) struct WithoutRegion<'a>(pub(crate) &'a dyn FormatCtx);
 
 impl FormatCtx for WithoutRegion<'_> {
     fn enum_name(&self, id: u32, ordinal: i32) -> String {
@@ -108,6 +115,9 @@ impl FormatCtx for WithoutRegion<'_> {
     }
     fn dutch_report_language(&self) -> bool {
         self.0.dutch_report_language()
+    }
+    fn report_running(&self) -> bool {
+        self.0.report_running()
     }
     fn record_id_table(&self, table: u32) -> Option<(String, Option<String>)> {
         self.0.record_id_table(table)
@@ -356,8 +366,8 @@ fn format_unread(v: &Value, length: i32, standard: i32) -> Option<Result<String,
             Some(Ok(crate::native::SQL_COUNT_TEXT_MARK.to_string()))
         }
         // A placeholder's size: its digits would be the placeholder's (`placeholder_output::size`).
-        Value::PlaceholderSize(m, _) => Some(Err(FormatFail::Unsupported(
-            crate::placeholder_output::size_refusal_text(m, "Format"),
+        Value::PlaceholderSize(n) => Some(Err(FormatFail::Unsupported(
+            crate::placeholder_output::size_refusal_text(&n.mark, "Format"),
         ))),
         Value::SqlCount(_) => Some(Err(FormatFail::Unsupported(crate::sqlcount::refusal_text(
             "Format with a length or a standard format",
@@ -491,6 +501,31 @@ pub(crate) fn region_in_force(ctx: &dyn FormatCtx) -> Option<String> {
     ctx.region().filter(|r| !r.is_empty())
 }
 
+/// The thousands and decimal separator of the format region, en-US's without one (or with one that is unknown or unread).
+pub(crate) fn region_separators(ctx: &dyn FormatCtx) -> (char, char) {
+    region_in_force(ctx)
+        .filter(|_| ctx.region_unpinned().is_none())
+        .and_then(|name| Region::parse_setter(&name))
+        .map_or((',', '.'), Region::separators)
+}
+
+/// A number's text of a format string, given with en-US's `,` and `.`, with the format region's thousands separator and
+/// `decimal` (`None`: the region's decimal separator). The one place a format string's number elements get their
+/// separators; literal text of the string never comes here (corpus PR 2711, format-evaluate/format-length/
+/// FormatLengthNumberRegion.al, not yet pinned). The caller says whether a changed text is assumed.
+pub(crate) fn in_region_separators(plain: &str, decimal: Option<char>, ctx: &dyn FormatCtx) -> String {
+    let (thousands, region_decimal) = region_separators(ctx);
+    let decimal = decimal.unwrap_or(region_decimal);
+    plain
+        .chars()
+        .map(|c| match c {
+            ',' => thousands,
+            '.' => decimal,
+            c => c,
+        })
+        .collect()
+}
+
 /// `Format(Value, Length, Standard)` with BC's own errors kept apart from refusals.
 pub fn format_value(v: &Value, length: i32, standard: i32, ctx: &dyn FormatCtx) -> Result<String, FormatFail> {
     if let Some(r) = format_unread(v, length, standard) {
@@ -588,7 +623,7 @@ pub fn format_value(v: &Value, length: i32, standard: i32, ctx: &dyn FormatCtx) 
             recordid_number::bookmark_text(&l.borrow(), ctx)?
         }
         Value::Date(0, _) | Value::Time(0) | Value::DateTime(0) => String::new(),
-        Value::Date(day, closing) => format_date(*day, *closing, standard, ctx.language())?,
+        Value::Date(day, closing) => format_date(*day, *closing, standard, length, ctx)?,
         Value::Time(t) => format_time(t - 1, standard)?,
         Value::DateTime(t) => format_datetime(t - 1, standard)?,
         Value::Duration(ms) => format_duration(*ms, standard, ctx.language())?,
@@ -670,7 +705,7 @@ pub fn format_value(v: &Value, length: i32, standard: i32, ctx: &dyn FormatCtx) 
         // A document type or an XML declaration formats as its markup (corpus:"LT P83 DocType Errors":
         // FormatOfUninitialisedAndInitialised); an unassigned one raises.
         Value::Library(name, l) if matches!(name.as_str(), "XmlDocumentType" | "XmlDeclaration") => {
-            match crate::xml::format_node(name, l) {
+            match crate::xml::format_node(l) {
                 Ok(s) => s,
                 Err(Signal::Error(e)) => {
                     return Err(FormatFail::Error {
@@ -766,6 +801,11 @@ pub fn format_value(v: &Value, length: i32, standard: i32, ctx: &dyn FormatCtx) 
             .into());
         }
     };
+    with_length(v, length, standard, s, ctx.language())
+}
+
+/// `s`, the text of `v` in the standard format, cut or padded to the length of the `Format` call.
+fn with_length(v: &Value, length: i32, standard: i32, s: String, language: i32) -> Result<String, FormatFail> {
     // A Boolean pads on the right and cuts at the length (corpus:"PA Scalar Contracts"/FormatBoolean_Numbers:
     // `Format(true, 10)` is `Yes       `, `Format(true, 2)` is `Ye`).
     if matches!(
@@ -828,7 +868,37 @@ pub fn format_value(v: &Value, length: i32, standard: i32, ctx: &dyn FormatCtx) 
     {
         return Ok(s.chars().take(length as usize).collect());
     }
-    length::rest(v, standard, s, length, ctx.language())
+    length::rest(v, standard, s, length, language)
+}
+
+/// The session as corpus:"LT GL Boolean Words" and corpus:"LT GL Filter Language" measure it: texts are written in the
+/// GlobalLanguage `global`. False in a report that sets another language or a format region, which no cell of them covers.
+pub fn global_language_in_force(ctx: &dyn FormatCtx, global: i32) -> bool {
+    ctx.language() == global && ctx.region_unpinned().is_none() && region_in_force(ctx).is_none()
+}
+
+/// `Format(B, Length, Standard)` of a Boolean under 1044 and 1053: the word of the language
+/// (corpus:"LT GL Boolean Words"/Boolean_FormatEvaluate_Norwegian1044, corpus:"LT GL Boolean Words"/Boolean_FormatEvaluate_Swedish1053)
+/// in standard format 0, with the length rule of every Boolean, and in standard format 1 without a length. `None` leaves the
+/// call to [`format_value`]. Only the `Format` builtin and `Record.GetFilter` (al-vm `measured_boolean_filter_text`) ask: the
+/// other callers of [`format_value`] are not measured for a false. Both ask [`global_language_in_force`] first.
+pub fn boolean_call_text(
+    b: bool,
+    length: i32,
+    standard: i32,
+    ctx: &dyn FormatCtx,
+) -> Option<Result<String, FormatFail>> {
+    if !matches!(ctx.language(), 1044 | 1053) || !(standard == 0 || standard == 1 && length == 0) {
+        return None;
+    }
+    let word = crate::format_boolean::own_word(b, ctx.language())?;
+    Some(with_length(
+        &Value::Boolean(b),
+        length,
+        standard,
+        word.into(),
+        ctx.language(),
+    ))
 }
 
 /// The value's type in a refusal text: a name, never the value's contents (a Record holds its
@@ -1349,94 +1419,6 @@ fn format_duration(ms: i64, standard: i32, lang: i32) -> Result<String, FormatFa
     }
 }
 
-const MONTHS: [&str; 12] = [
-    "January",
-    "February",
-    "March",
-    "April",
-    "May",
-    "June",
-    "July",
-    "August",
-    "September",
-    "October",
-    "November",
-    "December",
-];
-
-// The month names of corpus:"LT AX Language Formats"/Months_Format4_German, corpus:"LT AX Language Formats"/Months_Format7_German, corpus:"LT AX Language Formats"/Months_Format4_French, corpus:"LT AX Language Formats"/Months_Format7_French, corpus:"LT AX Language Formats"/Months_Format4_Spanish, corpus:"LT AX Language Formats"/Months_Format7_Spanish (formats 4 and 7 in German, French and Spanish).
-pub(crate) const MONTHS_DE: [&str; 12] = [
-    "Januar",
-    "Februar",
-    "März",
-    "April",
-    "Mai",
-    "Juni",
-    "Juli",
-    "August",
-    "September",
-    "Oktober",
-    "November",
-    "Dezember",
-];
-const MONTHS_DE_SHORT: [&str; 12] = [
-    "Jan.", "Feb.", "März", "Apr.", "Mai", "Juni", "Juli", "Aug.", "Sept.", "Okt.", "Nov.", "Dez.",
-];
-pub(crate) const MONTHS_FR: [&str; 12] = [
-    "janvier",
-    "février",
-    "mars",
-    "avril",
-    "mai",
-    "juin",
-    "juillet",
-    "août",
-    "septembre",
-    "octobre",
-    "novembre",
-    "décembre",
-];
-const MONTHS_FR_SHORT: [&str; 12] = [
-    "janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc.",
-];
-const MONTHS_ES: [&str; 12] = [
-    "enero",
-    "febrero",
-    "marzo",
-    "abril",
-    "mayo",
-    "junio",
-    "julio",
-    "agosto",
-    "septiembre",
-    "octubre",
-    "noviembre",
-    "diciembre",
-];
-const MONTHS_ES_SHORT: [&str; 12] = [
-    "ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sept", "oct", "nov", "dic",
-];
-
-/// Dutch month names of formats 4 and 7, the same in 1043 and 2067 (corpus:"LT Month Names Languages"/Months_Dutch_Belgium_2067 for 2067,
-/// corpus:"LT Month Names Languages"/Months_Dutch_1043 for 1043).
-const MONTHS_NL: [&str; 12] = [
-    "januari",
-    "februari",
-    "maart",
-    "april",
-    "mei",
-    "juni",
-    "juli",
-    "augustus",
-    "september",
-    "oktober",
-    "november",
-    "december",
-];
-const MONTHS_NL_SHORT: [&str; 12] = [
-    "jan", "feb", "mrt", "apr", "mei", "jun", "jul", "aug", "sep", "okt", "nov", "dec",
-];
-
 /// The letter of a closing date under GlobalLanguage `lang`: English `C` (corpus:"LT DtT Format"/Date_Format_Custom); under 1030, 1031,
 /// 1036, 1044 and 1053 (corpus:"LT GL Closing Date"/ClosingDate_FormatEvaluate_Danish1030 for 1030, corpus:"LT GL Closing Date"/ClosingDate_FormatEvaluate_Swedish1053 for 1053, and the
 /// `Format` line of each test in corpus:"LT GL Closing Date"/ClosingDate_FormatEvaluate_German1031, corpus:"LT GL Closing Date"/ClosingDate_FormatEvaluate_French1036, corpus:"LT GL Closing Date"/ClosingDate_FormatEvaluate_Norwegian1044): `U` under 1030, 1031 and 1044, `S` under 1053, `C` under 1036. `None` for
@@ -1509,7 +1491,8 @@ pub fn closing_letter_text(text: &str, lang: i32) -> Option<(bool, char, &str)> 
 /// 7 `Mar 5, 2024`, 9 `yyyy-mm-dd`. Number 8 does not exist
 /// (:Format_Date_Format8_DoesNotExist). A closing date is marked in formats 0, 1 and 2 ([`closing_mark`]); format 9 shows
 /// no mark (corpus:"LT DtT Format"/Date_Format_Custom); the others are not pinned for one.
-fn format_date(day: i32, closing: bool, standard: i32, lang: i32) -> Result<String, FormatFail> {
+fn format_date(day: i32, closing: bool, standard: i32, length: i32, ctx: &dyn FormatCtx) -> Result<String, FormatFail> {
+    let lang = ctx.language();
     let (y, m, d) = civil_from_day(day);
     let yy = y.rem_euclid(100);
     if closing && !matches!(standard, 0 | 1 | 2 | 9) {
@@ -1520,36 +1503,12 @@ fn format_date(day: i32, closing: bool, standard: i32, lang: i32) -> Result<Stri
     } else {
         ""
     };
-    // The month names of formats 4 and 7 follow the language: English, German, French and Spanish are pinned for every month
-    // (corpus:"LT AX Language Formats"/Months_Format4_English, corpus:"LT AX Language Formats"/Months_Format7_English, corpus:"LT AX Language Formats"/Months_Format4_German, corpus:"LT AX Language Formats"/Months_Format7_German, corpus:"LT AX Language Formats"/Months_Format4_French, corpus:"LT AX Language Formats"/Months_Format7_French, corpus:"LT AX Language Formats"/Months_Format4_Spanish, corpus:"LT AX Language Formats"/Months_Format7_Spanish; corpus:"LT P142 ToText Lang"/P142_Date_Language). Another language is refused.
-    let month = match (lang, standard) {
-        (1033, _) => MONTHS[m as usize - 1],
-        (1031, 4) => MONTHS_DE[m as usize - 1],
-        (1031, 7) => MONTHS_DE_SHORT[m as usize - 1],
-        (1036, 4) => MONTHS_FR[m as usize - 1],
-        (1036, 7) => MONTHS_FR_SHORT[m as usize - 1],
-        (3082, 4) => MONTHS_ES[m as usize - 1],
-        (3082, 7) => MONTHS_ES_SHORT[m as usize - 1],
-        // Danish December, format 4 only (corpus:"LT EL Evaluate Language" EL_Date_DAN_1030: `december 31, 2026`); the other
-        // Danish months are not pinned. Dutch (1043, 2067) December of format 4 is pinned there too (EL_Date_NLD_1043, EL_Date_NLB_2067).
-        (1030, 4) if m == 12 => "december",
-        (1043 | 2067, 4) if m == 12 => MONTHS_NL[11],
-        // Every Dutch month of formats 4 and 7: corpus:"LT Month Names Languages"/Months_Dutch_Belgium_2067 (2067), corpus:"LT Month Names Languages"/Months_Dutch_1043 (1043).
-        (1043 | 2067, 4) => MONTHS_NL[m as usize - 1],
-        (1043 | 2067, 7) => MONTHS_NL_SHORT[m as usize - 1],
-        (_, 4 | 7) => {
-            return Err(FormatFail::Unsupported(format!(
+    let month = || {
+        date_names::standard_month(standard, m, length, ctx).ok_or_else(|| {
+            FormatFail::Unsupported(format!(
                 "Format {standard} of a Date in language {lang}, month {m}: the month name is not pinned (docs/probes-needed.md)"
-            )));
-        }
-        _ => MONTHS[m as usize - 1],
-    };
-    let short = |month: &str| {
-        if lang == 1033 {
-            month[..3].to_string()
-        } else {
-            month.to_string()
-        }
+            ))
+        })
     };
     Ok(match standard {
         // The year has two digits from 1950 to 2049 and four otherwise
@@ -1565,10 +1524,10 @@ fn format_date(day: i32, closing: bool, standard: i32, lang: i32) -> Result<Stri
         3 => format!("{yy:02}/{m:02}/{d:02}"),
         // The year has four digits: `June 15, 0001` (corpus:"LT Y81 DMY2Date"/Y81_DMY2Date_Year1_Arithmetic
         // `format 4`; needs corpus bump).
-        4 => format!("{month} {d}, {y:04}"),
+        4 => format!("{} {d}, {y:04}", month()?),
         5 => format!("{m:02}{d:02}{yy:02}"),
         6 => format!("{yy:02}{m:02}{d:02}"),
-        7 => format!("{} {d}, {y}", short(month)),
+        7 => format!("{} {d}, {y}", month()?),
         9 => format!("{y:04}-{m:02}-{d:02}"),
         n => return Err(no_such_format(n, "Date")),
     })
@@ -1628,6 +1587,16 @@ mod tests {
         }
     }
 
+    struct Lang(i32);
+    impl FormatCtx for Lang {
+        fn enum_name(&self, _: u32, _: i32) -> String {
+            unreachable!()
+        }
+        fn language(&self) -> i32 {
+            self.0
+        }
+    }
+
     fn f(v: Value) -> String {
         format(&v, 0, 0, &Ctx)
     }
@@ -1660,12 +1629,27 @@ mod tests {
         for lang in [2067, 1043] {
             for (i, (l, s)) in long.iter().zip(short).enumerate() {
                 let d = day(i as u32 + 1, 5);
-                assert_eq!(format_date(d, false, 4, lang).unwrap(), format!("{l} 5, 2026"));
-                assert_eq!(format_date(d, false, 7, lang).unwrap(), format!("{s} 5, 2026"));
+                assert_eq!(
+                    format(&Value::Date(d, false), 0, 4, &Lang(lang)),
+                    format!("{l} 5, 2026")
+                );
+                assert_eq!(
+                    format(&Value::Date(d, false), 0, 7, &Lang(lang)),
+                    format!("{s} 5, 2026")
+                );
             }
-            assert_eq!(format_date(day(11, 5), false, 4, lang).unwrap(), "november 5, 2026");
-            assert_eq!(format_date(day(12, 5), false, 7, lang).unwrap(), "dec 5, 2026");
-            assert_eq!(format_date(day(3, 15), false, 7, lang).unwrap(), "mrt 15, 2026");
+            assert_eq!(
+                format(&Value::Date(day(11, 5), false), 0, 4, &Lang(lang)),
+                "november 5, 2026"
+            );
+            assert_eq!(
+                format(&Value::Date(day(12, 5), false), 0, 7, &Lang(lang)),
+                "dec 5, 2026"
+            );
+            assert_eq!(
+                format(&Value::Date(day(3, 15), false), 0, 7, &Lang(lang)),
+                "mrt 15, 2026"
+            );
         }
     }
 
@@ -1838,8 +1822,10 @@ mod tests {
         let jan = Value::Date(day_from_civil(2024, 1, 15), false);
         // corpus:"LT AX Language Formats"/Months_Format4_German.
         assert_eq!(format_value(&jan, 0, 4, &L(1031)).unwrap(), "Januar 15, 2024");
+        // corpus:"LT Month Names Languages"/Months_Danish_1030; Italian is not measured.
+        assert_eq!(format_value(&d, 0, 4, &L(1030)).unwrap(), "marts 15, 2024");
         assert!(matches!(
-            format_value(&d, 0, 4, &L(1030)),
+            format_value(&d, 0, 4, &L(1040)),
             Err(FormatFail::Unsupported(_))
         ));
         let du = Value::Duration(3_723_000);
@@ -2190,9 +2176,9 @@ mod tests {
     // corpus:"LT AX Language Formats"/Months_Format4_English, corpus:"LT AX Language Formats"/Months_Format7_English, corpus:"LT AX Language Formats"/Months_Format4_German, corpus:"LT AX Language Formats"/Months_Format7_German, corpus:"LT AX Language Formats"/Months_Format4_French, corpus:"LT AX Language Formats"/Months_Format7_French, corpus:"LT AX Language Formats"/Months_Format4_Spanish, corpus:"LT AX Language Formats"/Months_Format7_Spanish, corpus:"LT AX Language Formats"/Durations_English, corpus:"LT AX Language Formats"/Durations_German, corpus:"LT AX Language Formats"/Durations_French.
     #[test]
     fn month_names_and_duration_words_in_other_languages() {
-        use super::{day_from_civil, duration_format, format_date};
+        use super::{day_from_civil, duration_format};
         let sep = day_from_civil(2024, 9, 1);
-        let f = |lang, n| format_date(sep, false, n, lang).ok().unwrap();
+        let f = |lang, n| format(&Value::Date(sep, false), 0, n, &Lang(lang));
         assert_eq!(f(1031, 7), "Sept. 1, 2024");
         assert_eq!(f(1036, 4), "septembre 1, 2024");
         assert_eq!(f(3082, 7), "sept 1, 2024");
