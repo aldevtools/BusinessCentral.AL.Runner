@@ -24,16 +24,28 @@ pub(crate) enum KeyUse {
     UniqueCheck,
 }
 
-/// Whether a key's properties say `Enabled = false`, next to no property but the ones the probes measure with it
-/// (SumIndexFields, Unique, MaintainSQLIndex, MaintainSIFTIndex, Clustered, IncludedFields, ObsoleteState = Pending and its ObsoleteReason and
-/// ObsoleteTag).
+/// Whether a key's properties say `Enabled = false`. For `KeyRef.Active` and `CurrentKeyIndex` the other properties of the
+/// key do not change it: a key with `Clustered`, `SQLIndex`, `Unique`, `IncludedFields`, `SumIndexFields`,
+/// `MaintainSIFTIndex` or `MaintainSQLIndex` next to it is inactive all the same (corpus PR 2781, assumption
+/// `keyref-active-disabled-key`).
 fn declared_disabled(props: &[(String, String)]) -> bool {
+    props
+        .iter()
+        .any(|(k, v)| k.eq_ignore_ascii_case("Enabled") && v.trim().eq_ignore_ascii_case("false"))
+}
+
+/// Whether the unique check of a write has a measurement for a disabled key with these properties: `Enabled`, `Unique = true`,
+/// SumIndexFields, SQLIndex, MaintainSQLIndex, MaintainSIFTIndex, Clustered, IncludedFields, ObsoleteState = Pending and its
+/// ObsoleteReason and ObsoleteTag (corpus-pr2778:"LT DKS Disabled Unique Shapes"; SQLIndex: corpus PR 2781; assumption entry
+/// disabled-unique-key-write). Next to any other property the write is checked as for an enabled key.
+fn unique_write_measured(props: &[(String, String)]) -> bool {
     let value = |p: &(String, String), name: &str, v: &str| {
         p.0.eq_ignore_ascii_case(name) && p.1.trim().eq_ignore_ascii_case(v)
     };
-    let known = |p: &(String, String)| {
+    props.iter().all(|p| {
         [
             "SumIndexFields",
+            "SQLIndex",
             "MaintainSQLIndex",
             "MaintainSIFTIndex",
             "Clustered",
@@ -46,8 +58,7 @@ fn declared_disabled(props: &[(String, String)]) -> bool {
             || value(p, "Enabled", "false")
             || value(p, "Unique", "true")
             || value(p, "ObsoleteState", "Pending")
-    };
-    props.iter().any(|p| value(p, "Enabled", "false")) && props.iter().all(known)
+    })
 }
 
 impl Session {
@@ -58,18 +69,19 @@ impl Session {
     ///   Record): corpus-pr2224:"LT KRA Disabled Key Tests", "LT KRA Disabled Key More"/PropertyKeys_Open,
     ///   CurrentKeyIndex_DisabledKey and SetCurrentKey_DisabledKey; the other shapes were measured with a standalone app on a local
     ///   BC (assumption entries keyref-active-disabled-key and disabled-key-current-key-index).
-    /// - `UniqueCheck`: every such key of a stored record, whatever its fields, the table's other fields, the value and the
-    ///   writing method (corpus-pr2778:"LT DKS Disabled Unique Shapes"; assumption entry disabled-unique-key-write). A
-    ///   temporary record still refuses (corpus-pr2226:"LT DKU Disabled Unique Key", `DisabledKey_Insert_Temporary`).
+    /// - `UniqueCheck`: every such key of a stored record that has no property outside `unique_write_measured`, whatever its
+    ///   fields, the table's other fields, the value and the writing method (corpus-pr2778:"LT DKS Disabled Unique Shapes";
+    ///   assumption entry disabled-unique-key-write). A temporary record still refuses
+    ///   (corpus-pr2226:"LT DKU Disabled Unique Key", `DisabledKey_Insert_Temporary`).
     pub(crate) fn key_enabled(&self, t: &TableDef, k: usize, temporary: bool, who: &KeyUse) -> bool {
         let object = &self.engine.program.objects[t.object as usize];
         let Some(schema) = object.table.as_ref() else {
             return true;
         };
-        if k == 0 || !schema.key_props.get(k).is_some_and(|p| declared_disabled(p)) {
+        let Some(props) = schema.key_props.get(k).filter(|p| k != 0 && declared_disabled(p)) else {
             return true;
-        }
-        if matches!(who, KeyUse::UniqueCheck) && temporary {
+        };
+        if matches!(who, KeyUse::UniqueCheck) && (temporary || !unique_write_measured(props)) {
             return true;
         }
         assume(match who {
@@ -96,15 +108,6 @@ impl Session {
         }
     }
 
-    /// The number of the key at position `k` in the Key virtual table (`No.`), which counts the Removed keys declared before
-    /// it; `bt.keys.len()` is the hidden SystemId key, after all of them. `CurrentKeyIndex` shows this number in two places:
-    /// what it reads for the SystemId key, and the error of a disabled key. A declared key is selected by, and reads here
-    /// as, its position among the keys `KeyIndex` counts.
-    fn key_table_number(&self, bt: &TableDef, k: usize) -> i64 {
-        let before = self.removed_keys(bt).iter().filter(|r| r.before as usize <= k).count();
-        (k + 1 + before) as i64
-    }
-
     /// Marks `table-extension-key-order` for a use of the table `object` that rests on it, beside the rows of the Key table
     /// (`platform/fields.rs`): where the order of the extensions' keys is assumed (`ir::Table::key_order_assumed`), a use that
     /// picks or numbers a key (`picks_key`), and every use when the compiler added the primary key: that key decides `Get`, the
@@ -129,33 +132,26 @@ impl Session {
         keys.iter().position(|k| k.starts_with(wanted))
     }
 
-    fn removed_keys(&self, bt: &TableDef) -> &[al_ir::RemovedKey] {
-        let object = &self.engine.program.objects[bt.object as usize];
-        object.table.as_ref().map_or(&[], |t| &t.removed_keys)
-    }
-
     /// What `RecordRef.CurrentKeyIndex()` reads while the hidden SystemId key is current: its Key table `No.`
-    /// (assumption removed-key-current-key-index). A `TableType = Temporary` table has no such key on BC (runner issue
-    /// 11191): the key the runner counts there reads its position.
+    /// (assumption removed-key-current-key-index). A table without that key reads -1 and does not come here
+    /// (`TableKeys::is_system_key`).
     pub(crate) fn current_system_key_number(&self, bt: &TableDef) -> i32 {
-        if self.engine.object_facts[bt.object as usize].temporary() {
-            return bt.keys.len() as i32 + 1;
-        }
-        let number = self.key_table_number(bt, bt.keys.len());
-        if number != bt.keys.len() as i64 + 1 {
+        let number = self.table_keys(bt).number(bt.keys.len());
+        if number != bt.keys.len() as i32 + 1 {
             assume(Assumption::RemovedKeyCurrentKeyIndex);
         }
-        number as i32
+        number
     }
 
-    /// The error of `RecordRef.CurrentKeyIndex(i)` for an `i` that selects no key: outside 1..=`count`, or a disabled key.
+    /// The error of `RecordRef.CurrentKeyIndex(i)` for an `i` that selects no key: outside the keys, or a disabled key.
     /// On a table with a Removed key BC raises the array bounds error for an `i` outside, and the overflow error for the
     /// smallest Integer (assumption removed-key-current-key-index). Else KeyNotFound
     /// (corpus:"Probe RecordRef Key Index"/CurrentKeyIndex_OutsideTheKeys_RaisesKeyNotFound), which names a disabled key by
     /// its Key table `No.` (assumption disabled-key-current-key-index).
-    pub(crate) fn current_key_index_error(&self, bt: &TableDef, table: &str, i: i64, count: i64) -> Signal {
-        let inside = i >= 1 && i <= count;
-        let (message, code) = if !inside && !self.removed_keys(bt).is_empty() {
+    pub(crate) fn current_key_index_error(&self, bt: &TableDef, table: &str, i: i64) -> Signal {
+        let keys = self.table_keys(bt);
+        let inside = usize::try_from(i - 1).ok().filter(|k| keys.fields(*k).is_some());
+        let (message, code) = if inside.is_none() && keys.has_removed() {
             assume(Assumption::RemovedKeyCurrentKeyIndex);
             // The smallest Integer overflows where BC subtracts 1 from it.
             let (text, code) = if i == i64::from(i32::MIN) {
@@ -165,8 +161,8 @@ impl Session {
             };
             (text.to_string(), code)
         } else {
-            let no = if inside {
-                let number = self.key_table_number(bt, i as usize - 1);
+            let no = if let Some(k) = inside {
+                let number = i64::from(keys.number(k));
                 // The Removed keys counted before it stand there by the extensions' order.
                 let schema = self.engine.program.objects[bt.object as usize].table.as_ref();
                 if number != i && schema.is_some_and(|t| t.removed_row_order_assumed) {
