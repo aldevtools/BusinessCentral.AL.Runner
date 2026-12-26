@@ -964,7 +964,7 @@ impl Session {
         let region = o.report.as_ref().and_then(|r| r.format_region.clone());
         let outer_region = std::mem::replace(&mut self.report.region_in_init, region);
         self.report.report_preview_pinned.push(start);
-        let r = self.call(object, on_init, inst.clone(), Vec::new());
+        let r = self.in_unmeasured_culture(false, |s| s.call(object, on_init, inst.clone(), Vec::new()));
         self.report.report_preview_pinned.pop();
         self.report.region_in_init = outer_region;
         self.report.report_init_depth = saved;

@@ -32,9 +32,10 @@ impl Session {
     }
 
     /// `CurrReport.FormatRegion :=` or `CurrReport.Language :=` ran in code of `running`: the rest of the run is not measured,
-    /// `en-US` included, which reads back as no region. OnInitReport and the request page come before the run and are noted for it.
+    /// `en-US` included, which reads back as no region. OnInitReport and the request page end before the run and are noted for it.
+    /// Outside a report no caller would end it.
     pub(super) fn report_culture_set(&mut self, running: &Inst) {
-        self.report.dotnet_culture_unmeasured |= self.report.report_trigger.is_some();
+        self.report.dotnet_culture_unmeasured |= !self.report.report_preview_pinned.is_empty();
         let noted = &mut self.report.dotnet_culture_set_before_run;
         noted.retain(|w| w.strong_count() > 0 && w.as_ptr() != Rc::as_ptr(running));
         noted.push(Rc::downgrade(running));

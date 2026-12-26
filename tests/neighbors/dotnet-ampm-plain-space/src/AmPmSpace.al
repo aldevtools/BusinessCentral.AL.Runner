@@ -304,8 +304,10 @@ report 77314 "Nb AmPm Places"
     begin
         if Log.Is('places') then
             Log.Add('init ' + F.ThreePm());
-        if Log.Is('init region') then
+        if Log.Is('init region') then begin
             CurrReport.FormatRegion := 'en-US';
+            Log.Add(F.ThreePm());
+        end;
         if Log.Is('init language') then
             CurrReport.Language := 1031;
     end;
@@ -600,7 +602,7 @@ codeunit 77311 "Nb AmPm Tests Refused"
 }
 
 // No corpus test measures these places (al-runner pull request 12027, review round 1), so main's text with U+202F stays. The tests
-// expect what a local BC 29.0 gave and fail on main and here alike.
+// expect what a local BC 29.0 gave and fail on main and here alike. Not measured: the text in OnInitReport itself after its setter.
 codeunit 77312 "Nb AmPm Kept"
 {
     Subtype = Test;
@@ -638,7 +640,9 @@ codeunit 77312 "Nb AmPm Kept"
     [Test]
     procedure RegionDe_SetterUs()
     begin
-        Runs(Report::"Nb AmPm De Us Set");
+        Log.Take();
+        Report.Run(Report::"Nb AmPm De Us Set", false);
+        F.Want(Log.Take(), '1/15/2023 3:04:05 PM|3:04 PM;15.01.2023 15:04:05|15:04;');
     end;
 
     [Test]
@@ -652,7 +656,7 @@ codeunit 77312 "Nb AmPm Kept"
     begin
         Log.Start('init region');
         Report.Run(Report::"Nb AmPm Places", false);
-        F.Want(Log.Take(), '1/15/2023 3:04:05 PM|3:04 PM;');
+        F.Want(Log.Take(), '1/15/2023 3:04:05 PM|3:04 PM;1/15/2023 3:04:05 PM|3:04 PM;');
     end;
 
     [Test]
