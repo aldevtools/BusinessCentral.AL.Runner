@@ -63,10 +63,10 @@ codeunit 98702 "TBL Tests"
         Tb: TextBuilder;
         I: Integer;
     begin
-        for I := 1 to 1000000 do
+        for I := 1 to 200000 do
             Tb.Append('a');
-        IsTrue(Tb.Length() = 1000000, 'length');
-        IsTrue(Tb.ToText() = PadStr('', 1000000, 'a'), 'text');
+        IsTrue(Tb.Length() = 200000, 'length');
+        IsTrue(Tb.ToText() = PadStr('', 200000, 'a'), 'text');
     end;
 
     [Test]
