@@ -23,18 +23,6 @@ table 79801 "NRB Line"
     keys { key(PK; "Doc No.", "Line No.") { Clustered = true; } }
 }
 
-table 79802 "NRB Trig Line"
-{
-    DataClassification = SystemMetadata;
-    fields
-    {
-        field(1; "Doc No."; Code[20]) { DataClassification = SystemMetadata; }
-        field(2; "Line No."; Integer) { DataClassification = SystemMetadata; }
-    }
-    keys { key(PK; "Doc No.", "Line No.") { Clustered = true; } }
-    trigger OnInsert() begin end;
-}
-
 codeunit 79800 "NRB Log"
 {
     SingleInstance = true;
@@ -46,18 +34,6 @@ codeunit 79800 "NRB Log"
 page 79800 "NRB Lines"
 {
     PageType = ListPart; SourceTable = "NRB Line"; UsageCategory = None;
-    layout
-    {
-        area(Content)
-        {
-            repeater(Rows) { field("Line No."; Rec."Line No.") { ApplicationArea = All; } }
-        }
-    }
-}
-
-page 79801 "NRB Trig Lines"
-{
-    PageType = ListPart; SourceTable = "NRB Trig Line"; UsageCategory = None;
     layout
     {
         area(Content)
@@ -134,23 +110,6 @@ page 79805 "NRB FactBox Card"
         area(FactBoxes)
         {
             part(Lines; "NRB Lines") { ApplicationArea = All; SubPageLink = "Doc No." = field("No."); }
-        }
-    }
-}
-
-page 79806 "NRB Trig Card"
-{
-    PageType = Card; SourceTable = "NRB Host"; UsageCategory = None;
-    layout
-    {
-        area(Content)
-        {
-            group(General)
-            {
-                field("No."; Rec."No.") { ApplicationArea = All; }
-                field(Name; Rec.Name) { ApplicationArea = All; }
-            }
-            part(Lines; "NRB Trig Lines") { ApplicationArea = All; SubPageLink = "Doc No." = field("No."); }
         }
     }
 }

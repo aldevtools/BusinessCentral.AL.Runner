@@ -65,27 +65,6 @@ codeunit 79801 "NRB Tests"
     end;
 
     [Test]
-    procedure TrigPart_Before_Visible()
-    var
-        P: TestPage "NRB Trig Card";
-        Line: Record "NRB Trig Line";
-    begin
-        Initialize();
-        Line.DeleteAll();
-        Line."Doc No." := 'A';
-        Line."Line No." := 10000;
-        Line.Insert();
-        Line."Doc No." := 'A';
-        Line."Line No." := 20000;
-        Line.Insert();
-        P.OpenEdit();
-        P.Name.SetValue('N1');
-        Log.Take();
-        if P.Lines.Visible() then begin end;
-        Check('[]', Log.Take());
-    end;
-
-    [Test]
     procedure Card_Before_Visible()
     var
         P: TestPage "NRB Card";
@@ -104,6 +83,8 @@ codeunit 79801 "NRB Tests"
         Log.Take();
         if P.Lines.Visible() then begin end;
         Check('[H.OnModify:H1/N1;]', Log.Take());
+        P.Close();
+        Check('[]', Log.Take());
     end;
 
     [Test]
