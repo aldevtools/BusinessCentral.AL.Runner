@@ -79,7 +79,10 @@ impl Session {
     pub(super) fn tree_updates(st: &St) -> u32 {
         let (host, _) = Self::tree_root(st);
         let root = host.borrow().updates_asked;
-        root + Self::landed_parts(st).iter().map(|p| p.borrow().updates_asked).sum::<u32>()
+        root + Self::landed_parts(st)
+            .iter()
+            .map(|p| p.borrow().updates_asked)
+            .sum::<u32>()
     }
 
     /// The test's SetValue `call` on the host is over: where it asked for `CurrPage.Update`, no cell measures the pending read,

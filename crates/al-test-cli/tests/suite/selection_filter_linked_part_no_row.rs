@@ -336,9 +336,11 @@ fn a_filtered_part_whose_triggers_show_the_landing_carries_the_assumption() {
 /// `LOOKUP_SRC` with an action on the part and one on the lookup, two rows in the filtered view, and `step` between the filter
 /// and `close`. Answers what the triggers logged at the filter, at the step and at the close.
 fn call_after_filter(step: &str, close: &str) -> String {
-    let part_action = "actions { area(Processing) { action(PartAct) { trigger OnAction() begin Log.Add('pAct'); end; } } }
+    let part_action =
+        "actions { area(Processing) { action(PartAct) { trigger OnAction() begin Log.Add('pAct'); end; } } }
     trigger OnOpenPage() begin Log.Add('POpen'); end;";
-    let host_action = "actions { area(Processing) { action(HostAct) { trigger OnAction() begin Log.Add('hAct'); end; } } }
+    let host_action =
+        "actions { area(Processing) { action(HostAct) { trigger OnAction() begin Log.Add('hAct'); end; } } }
     trigger OnInit() begin Log.Add('HInit'); end;";
     let handler = format!(
         "Lookup.Lines.Filter.SetFilter(Doc, DocFilter); Steps := 'filter [' + Log.Take() + ']';
@@ -366,11 +368,26 @@ fn call_after_filter(step: &str, close: &str) -> String {
         .lines()
         .map(swapped)
         .collect::<String>()
-        .replace("procedure NoRowOk() begin Run('S9', 'OK'); end;", "procedure TwoRows() begin Run('S1', ''); end;")
-        .replace("[Test] [HandlerFunctions('Handler')] procedure NoRowCancel() begin Run('S9', 'Cancel'); end;", "")
-        .replace("[Test] [HandlerFunctions('Handler')] procedure NoRowHandlerEnd() begin Run('S9', ''); end;", "")
-        .replace("[Test] [HandlerFunctions('Handler')] procedure OneRowOk() begin Run('S2', 'OK'); end;", "")
-        .replace("Error('%1 close [%2] %3 %4', Steps, Log.Take(), Result, Lookup.Selected());", "Error('%1 close [%2]', Steps, Log.Take());");
+        .replace(
+            "procedure NoRowOk() begin Run('S9', 'OK'); end;",
+            "procedure TwoRows() begin Run('S1', ''); end;",
+        )
+        .replace(
+            "[Test] [HandlerFunctions('Handler')] procedure NoRowCancel() begin Run('S9', 'Cancel'); end;",
+            "",
+        )
+        .replace(
+            "[Test] [HandlerFunctions('Handler')] procedure NoRowHandlerEnd() begin Run('S9', ''); end;",
+            "",
+        )
+        .replace(
+            "[Test] [HandlerFunctions('Handler')] procedure OneRowOk() begin Run('S2', 'OK'); end;",
+            "",
+        )
+        .replace(
+            "Error('%1 close [%2] %3 %4', Steps, Log.Take(), Result, Lookup.Selected());",
+            "Error('%1 close [%2]', Steps, Log.Take());",
+        );
     let got = outcomes_in(&src, "T");
     let [(_, Outcome::Fail(text))] = got.as_slice() else {
         panic!("{got:?}")
@@ -385,7 +402,10 @@ const TWO_ROWS: &str = "filter [PF- | PR S1/1 | PN1=1 | PR S1/2 | PN1=0]";
 /// corpus-pr2922:"LT R1B Call Tests" Call_Ok: the read of the current row is left pending, and the OK runs it.
 #[test]
 fn the_ok_of_a_lookup_reads_the_row_the_filter_left_pending() {
-    assert_eq!(call_after_filter("", "OK"), format!("{TWO_ROWS} step [] close [PR S1/1]"));
+    assert_eq!(
+        call_after_filter("", "OK"),
+        format!("{TWO_ROWS} step [] close [PR S1/1]")
+    );
 }
 
 /// corpus-pr2922:"LT R1B Call Tests" Call_Cancel `CA[R1 F=:11 R1]`: the pending read, then the row once more.
@@ -416,7 +436,11 @@ fn an_action_after_a_filter_reads_the_pending_row_first() {
 #[test]
 fn first_and_a_value_read_leave_the_row_pending() {
     for step in ["Lookup.Lines.First()", "Lookup.Lines.LineNoCtl.Value()"] {
-        assert_eq!(call_after_filter(step, "OK"), format!("{TWO_ROWS} step [] close [PR S1/1]"), "{step}");
+        assert_eq!(
+            call_after_filter(step, "OK"),
+            format!("{TWO_ROWS} step [] close [PR S1/1]"),
+            "{step}"
+        );
     }
 }
 
