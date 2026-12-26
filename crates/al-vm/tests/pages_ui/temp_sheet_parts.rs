@@ -204,7 +204,7 @@ fn a_gotokey_to_the_first_row_that_the_page_shows_records_no_assumption() {
     let records = |name: &str| {
         take_hits();
         run_with(name, FACTBOXES, content);
-        take_hits().iter().any(|a| *a == Assumption::FilterStayParts)
+        take_hits().contains(&Assumption::FilterStayParts)
     };
     assert!(records("WalkOn"));
     assert!(!records("WalkFirstOnFirst"));
