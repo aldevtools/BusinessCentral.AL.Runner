@@ -13,6 +13,11 @@ codeunit 69984 "XFN Blob"
         Row.Data.CreateOutStream(S, Encoding);
     end;
 
+    procedure Size(): Integer
+    begin
+        exit(Row.Data.Length());
+    end;
+
     procedure CreateInStream(var S: InStream)
     begin
         Row.Data.CreateInStream(S);

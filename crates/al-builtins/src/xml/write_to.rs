@@ -227,6 +227,12 @@ fn write_node_to_outstream(
     let mut clean = false;
     let resets_shared = resets_shared_position(&h, options.is_none());
     let with_options = options.is_some();
+    let root_kept = match (&checked, options) {
+        (Err(bad), None) if first_stops::in_root_text(recv, &h, used, bad) => {
+            super::write_to_position::kept_with_options(&a[stream], bad)?
+        }
+        _ => None,
+    };
     // The row of a call that raises where main did not.
     let mut stop = None;
     let (mut text, mut bad, mut keep) = match options {
@@ -273,6 +279,13 @@ fn write_node_to_outstream(
                     }
                     None => (main, None, Keep::Whole),
                 }
+            }
+            Err(bad) if root_kept.is_some() => {
+                *whole = Some((
+                    super::write_to_position::says_utf8(&serialize_with(&h, indent)?),
+                    resets_shared,
+                ));
+                (root_kept.unwrap_or_default(), Some(bad), Keep::BeforeValue)
             }
             Err(bad) => match super::write_to_position::kept_before_value(recv, &h, &a[stream], &bad)? {
                 Some((kept, p)) => {

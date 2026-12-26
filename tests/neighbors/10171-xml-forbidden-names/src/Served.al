@@ -73,8 +73,8 @@ codeunit 69981 "XFN Served"
     var
         At: XmlAttribute;
     begin
-        asserterror At := XmlAttribute.Create('x' + C(65534) + 'y', 'z');
-        Expect('Xml:Xml', 'The following exception was encountered when processing XML data: ''The ''' + C(65534) + ''' character, hexadecimal value 0xFFFE, cannot be included in a name.'' at line 0 and position 2.');
+        asserterror At := XmlAttribute.Create('x' + C(31) + 'y', 'z');
+        Expect('Xml:Xml', 'The following exception was encountered when processing XML data: ''The ''' + C(31) + ''' character, hexadecimal value 0x1F, cannot be included in a name.'' at line 0 and position 2.');
     end;
 
     [Test]
