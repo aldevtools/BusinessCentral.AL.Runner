@@ -912,6 +912,8 @@ pub struct PageState {
     /// A SetValue or a filter of the test ran since the page's last read (`plain_list_reads.rs` `forget_read_row`): the row
     /// `MarkedAction::read_last` names is not one the cells measure from.
     pub read_unknown: bool,
+    /// The writes of the page's table at the read `MarkedAction::read_last` names.
+    pub read_writes: u64,
     /// The page reads its rows again because the test set the key or the order (`plain_list_reads.rs` `note_sort_refill`).
     pub sort_refill: bool,
     /// The rows read again after that are read once more.

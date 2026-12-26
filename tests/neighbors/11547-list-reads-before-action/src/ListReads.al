@@ -1573,4 +1573,21 @@ codeunit 77340 "NB LR Tests"
         P.Close();
         Error(Log.Take());
     end;
+
+    [Test]
+    procedure AscendingAfterWrite()
+    var
+        Row: Record "NB LR Row";
+        P: TestPage "NB LR Plain";
+        Log: Codeunit "NB LR Log";
+    begin
+        Seed(3);
+        P.OpenEdit();
+        Row.Get('A');
+        Row.Name := 'z';
+        Row.Modify();
+        Log.Take();
+        P.Filter.Ascending(true);
+        Error(Log.Take() + P.NameF.Value());
+    end;
 }

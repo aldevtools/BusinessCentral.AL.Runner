@@ -286,8 +286,12 @@ impl Session {
                 Some(v) => {
                     let before = (rec.borrow().key, rec.borrow().ascending);
                     rec.borrow_mut().ascending = ops::truthy(v)?;
-                    if !self.keeps_rows_at_same_order(st, before)? {
+                    // An unchanged order that does not keep the rows reads them as on main: no cell reads them again.
+                    let same = (rec.borrow().key, rec.borrow().ascending) == before;
+                    if !same {
                         self.note_sort_refill(st, before);
+                    }
+                    if !self.keeps_rows_at_same_order(st, before)? {
                         self.filter_changed(st, false)?;
                     }
                     Ok(Value::Null)

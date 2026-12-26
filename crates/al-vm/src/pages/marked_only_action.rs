@@ -812,9 +812,11 @@ impl Session {
         }
         if notes {
             let key = self.row_key(&self.page_rec(st))?;
+            let writes = self.source_table_writes(st);
             let mut s = st.borrow_mut();
             s.marked_action.read_last = Some(key);
             s.read_unknown = false;
+            s.read_writes = writes;
         }
         Ok(())
     }

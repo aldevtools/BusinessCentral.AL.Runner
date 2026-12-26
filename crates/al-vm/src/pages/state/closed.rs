@@ -195,6 +195,7 @@ closed_check! {
     marked_refill_in_key: marked_refill_in_key.is_none(),
     after_goto: untouched(after_goto),
     read_unknown: !*read_unknown,
+    read_writes: *read_writes == 0,
     sort_refill: !*sort_refill,
     sort_reads_more: !*sort_reads_more,
     test_sorted: !*test_sorted,

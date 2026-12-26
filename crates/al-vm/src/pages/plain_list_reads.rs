@@ -58,10 +58,21 @@ impl Session {
         self.is_table_list(st) && !self.declares(st, "onaftergetcurrrecord")
     }
 
-    /// A SetValue or a filter of the test reads in ways no cell of this module measures: the row read last is unknown, and
-    /// the next action and Close read as on main until a read.
+    /// A SetValue or a filter of the test, or a failed action, reads in ways this module does not serve: the row read last
+    /// is unknown, and the calls after it read as on main until a read.
     pub(super) fn forget_read_row(st: &St) {
         st.borrow_mut().read_unknown = true;
+    }
+
+    /// The key of the row the page read last, when that read is still current: no SetValue, filter or failed action since,
+    /// and no write of the table. No cell covers the other states.
+    fn current_read(&self, st: &St) -> Option<Vec<Value>> {
+        let writes = self.source_table_writes(st);
+        let s = st.borrow();
+        if s.read_unknown || s.read_writes != writes {
+            return None;
+        }
+        s.marked_action.read_last.clone()
     }
 
     /// The test set the key or the order (`before`: the ones the page had): how the rows read again differ from an open. A
@@ -101,7 +112,7 @@ impl Session {
         }
         let rec = self.page_rec(st);
         let key = self.row_key(&rec)?;
-        let keeps = self.stands_on_first_of_view(st, &rec, &key)?;
+        let keeps = self.current_read(st).is_some() && self.stands_on_first_of_view(st, &rec, &key)?;
         if keeps {
             assume(Assumption::PlainListReads);
         }
@@ -116,11 +127,7 @@ impl Session {
         }
         let rec = self.page_rec(st);
         let key = self.row_key(&rec)?;
-        let back = {
-            let s = st.borrow();
-            let read = s.marked_action.read_last.as_ref();
-            !s.read_unknown && read.is_some_and(|read| Self::same_key(read, &key))
-        };
+        let back = self.current_read(st).is_some_and(|read| Self::same_key(&read, &key));
         if back {
             assume(Assumption::PlainListReads);
         }
@@ -173,7 +180,7 @@ impl Session {
         Ok(stored.is_some_and(|row| Self::same_values(&rec.borrow().fields, &row)))
     }
 
-    fn source_table_writes(&self, st: &St) -> u64 {
+    pub(super) fn source_table_writes(&self, st: &St) -> u64 {
         let table = self.page_rec(st).borrow().table;
         self.tx.write_counts.of_tables(&[table])
     }
@@ -185,8 +192,12 @@ impl Session {
         }
     }
 
-    /// Also after an action that raised an error.
-    pub(super) fn note_action_end(&mut self, st: &St) {
+    /// Also after an action that raised an error, which leaves no current read: BC reads the rows again there
+    /// (TestPageListReads_LastFail `step3`), which is not served.
+    pub(super) fn note_action_end(&mut self, st: &St, failed: bool) {
+        if failed {
+            Self::forget_read_row(st);
+        }
         let start = st.borrow_mut().action_writes.take();
         if let Some(start) = start {
             let wrote = start != self.source_table_writes(st);
@@ -214,9 +225,7 @@ impl Session {
             return Ok(false);
         }
         let key = self.row_key(&rec)?;
-        let s = st.borrow();
-        let read = s.marked_action.read_last.as_ref();
-        Ok(!s.read_unknown && read.is_some_and(|read| !Self::same_key(read, &key)))
+        Ok(self.current_read(st).is_some_and(|read| !Self::same_key(&read, &key)))
     }
 
     /// Whether the action reads the row once more first.
