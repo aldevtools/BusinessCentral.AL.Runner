@@ -69,10 +69,7 @@ fieldref-value-temporal-into-number
 filter-placeholder-wildcard-edges
 first-test-rollback-ends-runner-transaction
 for-char-literal-bounds
-format-comma-point
 format-json-standard-formats
-format-length-date-string
-format-length-date-string-more
 get-resource-as-json-object-value
 graph-no-directory-members
 guarded-run-consistent-arg
