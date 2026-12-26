@@ -219,6 +219,86 @@ page 78740 "NLS Both"
                     Log.Add('a:' + Rec."No.");
                 end;
             }
+            action(FindLast)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                    Log.Add('A:' + Rec."No.");
+                    Rec.FindLast();
+                    Log.Add('a:' + Rec."No.");
+                end;
+            }
+            action(FindLastUpd)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                    Log.Add('A:' + Rec."No.");
+                    Rec.FindLast();
+                    CurrPage.Update(false);
+                    Log.Add('a:' + Rec."No.");
+                end;
+            }
+            action(SetNote)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                    Log.Add('A:' + Rec."No.");
+                    Rec.Note := 'x';
+                    Log.Add('a:' + Rec."No.");
+                end;
+            }
+            action(SetNoteUpd)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                    Log.Add('A:' + Rec."No.");
+                    Rec.Note := 'x';
+                    CurrPage.Update(false);
+                    Log.Add('a:' + Rec."No.");
+                end;
+            }
+            action(SaveRec)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                    Log.Add('A:' + Rec."No.");
+                    CurrPage.SaveRecord();
+                    Log.Add('a:' + Rec."No.");
+                end;
+            }
+            action(SaveRecUpd)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                    Log.Add('A:' + Rec."No.");
+                    CurrPage.SaveRecord();
+                    CurrPage.Update(false);
+                    Log.Add('a:' + Rec."No.");
+                end;
+            }
+            action(UpdTrue)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                    Log.Add('A:' + Rec."No.");
+                    CurrPage.Update(true);
+                    Log.Add('a:' + Rec."No.");
+                end;
+            }
         }
     }
 
