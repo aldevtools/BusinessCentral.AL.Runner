@@ -1535,6 +1535,7 @@ impl Session {
             if run || site.id == al_builtins::builtin_id::ids::REPORT_RUNMODAL_1 {
                 if let (Some(Value::Codeunit(old)), Some(ir::Arg::Ref(place))) = (recv.clone(), &site.receiver_arg) {
                     self.report.rebind_after_run = run;
+                    self.report.run_refused = false;
                     let r = self.vm_class_call(
                         site.id,
                         site.class,
@@ -1547,6 +1548,9 @@ impl Session {
                     self.report.rebind_after_run = false;
                     if run || matches!(r, Err(Signal::Error(_))) {
                         let fresh = self.report_fresh_instance(&old);
+                        if !run && !std::mem::take(&mut self.report.run_refused) {
+                            self.renewed_by_error(&fresh);
+                        }
                         self.write(place, Value::Codeunit(fresh), f)?;
                     }
                     return r;

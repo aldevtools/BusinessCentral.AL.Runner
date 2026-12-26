@@ -72,6 +72,7 @@ impl Session {
         if !self.report_started_before(inst, now, taken) {
             return Ok(());
         }
+        self.report.run_refused = true;
         Err(already_run())
     }
 

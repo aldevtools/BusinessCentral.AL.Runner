@@ -527,7 +527,10 @@ impl Session {
                         // A RunModal whose request page the platform refuses to open (a pending write) leaves the
                         // variable reset, as every RunModal that ends in an error (`exec/run.rs`): the next Execute runs
                         // OnInitReport again (corpus:"LT PnH UseRp Tests"/WithRP_UseFalse_Run_RunModal_Execute).
-                        Err(e) => Err(e),
+                        Err(e) => {
+                            self.report.run_refused = true;
+                            Err(e)
+                        }
                     }
                 };
                 // "With the Run method, the variable is automatically cleared after the method is
@@ -894,7 +897,7 @@ impl Session {
         if inst.borrow().initialized {
             return Ok(());
         }
-        if self.report_init_by(inst, crate::state::ReportStart::FirstUse)? {
+        if self.report_init_by(inst, ReportStart::FirstUse, FirstUse::Procedure)? {
             return unsupported("CurrReport.Quit in OnInitReport while a procedure first uses the report (not pinned)");
         }
         self.take_stored_values(inst)?;
@@ -911,13 +914,13 @@ impl Session {
     /// Makes the globals of `inst` and, for a report that had none, runs `OnInitReport`. Returns
     /// whether the trigger quit the report.
     fn report_init(&mut self, inst: &Inst) -> Result<bool, Signal> {
-        self.report_init_by(inst, crate::state::ReportStart::Init)
+        self.report_init_by(inst, ReportStart::Init, FirstUse::Run)
     }
 
     /// `report_init`; `start` is what `CurrReport.Preview()` sees in OnInitReport. The one place where an instance gets its two
     /// OnInit triggers: OnInitReport, then at once the request page's OnInit (`request_page_on_init`), whatever used the
     /// instance first, and never again for that instance.
-    fn report_init_by(&mut self, inst: &Inst, start: ReportStart) -> Result<bool, Signal> {
+    fn report_init_by(&mut self, inst: &Inst, start: ReportStart, by: FirstUse) -> Result<bool, Signal> {
         let first = self.first_report_use(inst);
         if first {
             self.report
@@ -931,6 +934,7 @@ impl Session {
                 .rests_on_stored
                 .retain(|w| w.strong_count() > 0 && w.as_ptr() != of);
             self.dropped_view_cleared(inst);
+            self.on_init_marks_end(inst);
         }
         self.ensure_initialized(inst);
         let object = inst.borrow().object as usize;
@@ -946,7 +950,7 @@ impl Session {
             None => false,
         };
         // Also after a quit, which stops the run and not this.
-        self.request_page_on_init(inst, object)?;
+        self.request_page_on_init(inst, object, by, quit)?;
         Ok(quit)
     }
 
@@ -1463,6 +1467,7 @@ impl Session {
     /// page applies those views to the data items before the handler runs") and before OnPreReport, which may refine them
     /// (corpus:"RGF Tests"/LoggedFilterValue reads the view there).
     fn report_prepare(&mut self, inst: &Inst, schema: &Schema, zero_date_pinned: bool) -> Result<Run, Signal> {
+        self.early_on_init_ends(inst);
         self.report.zero_date_view_failed = false;
         // ShowPrintStatus is inert (al-sema reports.rs `INERT_OBJECT_PROPERTIES`): `false` with Report.Run
         // (corpus:report:"LT P121 Rpt ShowPrint", corpus:"LT P121 Rpt ShowPrint Test"/P121_RunReport), and true, false and unset with Run, RunModal,
@@ -3630,6 +3635,8 @@ pub(crate) mod item_view;
 mod permission_gates;
 mod pre_rendering;
 mod property_gates;
+mod page_on_init_gate;
+pub(crate) use page_on_init_gate::{EarlyOnInit, FirstUse, OnInitBody};
 mod quit_in_init;
 pub(crate) use excel_sheets::Admission as ExcelSheetsAdmission;
 mod request_caption;

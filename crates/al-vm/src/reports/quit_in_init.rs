@@ -56,7 +56,13 @@ impl Session {
                     rc.borrow_mut().initialized = false;
                 }
                 let starts = !rc.borrow().initialized;
-                let quit = starts && self.report_init(&rc)?;
+                let object = rc.borrow().object as usize;
+                let first = match how {
+                    InitQuit::Stops | InitQuit::StopsTakingDeferred => FirstUse::Run,
+                    InitQuit::Refuses | InitQuit::Defers if self.object_saves_values(object) => FirstUse::Procedure,
+                    InitQuit::Refuses | InitQuit::Defers => FirstUse::Method,
+                };
+                let quit = starts && self.report_init_by(&rc, ReportStart::Init, first)?;
                 if starts && !quit && matches!(how, InitQuit::Refuses | InitQuit::Defers) {
                     self.used_first_without_start(&rc)?;
                 }

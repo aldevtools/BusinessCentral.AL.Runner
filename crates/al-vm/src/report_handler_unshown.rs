@@ -283,6 +283,7 @@ impl Session {
             assume(Assumption::ReportHandlerNestedRun);
         }
         self.runner_log_other_step(crate::storage_checkpoint::NotKept::ReportPage);
+        self.early_on_init_ends(inst);
         let mut dropped = self.report.dropped_views.iter_mut();
         let marked_only = dropped.find(|d| d.is_of(inst)).and_then(|d| d.marked_only.take());
         let (o, r, hi) = self.bind_page_handler(UiKind::Report, schema.object as u32)?;

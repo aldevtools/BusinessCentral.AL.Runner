@@ -367,6 +367,8 @@ pub struct Engine {
     pub(crate) lasting_effects: std::sync::Mutex<std::collections::HashMap<(usize, usize, bool), effects::Walked>>,
     /// What a run of a page's DataCaptionExpression can raise or leave behind (`effects/open_risk.rs`), per (object, routine).
     pub(crate) caption_open_risks: std::sync::Mutex<std::collections::HashMap<(usize, usize), Option<String>>>,
+    /// What the request page's OnInit of a report can do (`reports/page_on_init_gate.rs`), per (object, routine).
+    pub(crate) on_init_bodies: std::sync::Mutex<std::collections::HashMap<(usize, usize), reports::OnInitBody>>,
     /// Per object, per routine: what a call needs to know about the routine, found once (see [`RoutineFacts`]).
     facts: Arc<[std::sync::OnceLock<Box<[RoutineFacts]>>]>,
     /// The register bytecode of the routines, compiled on first call (`exec/`).
@@ -679,6 +681,7 @@ impl Engine {
             delete_subscribed: Default::default(),
             lasting_effects: Default::default(),
             caption_open_risks: Default::default(),
+            on_init_bodies: Default::default(),
             profile_seeds: Default::default(),
             seed_tables: Default::default(),
             seed_rows: Default::default(),
@@ -733,6 +736,7 @@ impl Engine {
             delete_subscribed: Default::default(),
             lasting_effects: Default::default(),
             caption_open_risks: Default::default(),
+            on_init_bodies: Default::default(),
             profile_seeds: Default::default(),
             seed_tables: self.seed_tables.clone(),
             seed_rows: Default::default(),
@@ -817,6 +821,7 @@ impl Engine {
             delete_subscribed: _,
             lasting_effects: _,
             caption_open_risks: _,
+            on_init_bodies: _,
             positions_by_object: _,
             enumerable_fields: _,
             served_tables: _,
@@ -2506,6 +2511,9 @@ impl Session {
         self.first_use(&instance)?;
         if !self.report.dropped_views.is_empty() {
             self.dropped_view_named(&instance, object, routine);
+        }
+        if !self.report.early_on_init.is_empty() {
+            self.early_on_init_named(&instance, object, routine);
         }
         self.note_taken_shown(&instance, object, routine);
         let engine = self.engine.clone();

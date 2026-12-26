@@ -1049,6 +1049,13 @@ pub(crate) struct ReportState {
     pub(crate) stored_taken: Vec<crate::pages::Taken>,
     /// Report variables whose values rest on assumption `report-ext-save-values` (`pages/open/values.rs` `rests_on_stored`).
     pub(crate) rests_on_stored: Vec<std::rc::Weak<RefCell<Instance>>>,
+    /// The request page OnInit runs at a method, until their report runs (`reports/page_on_init_gate.rs`).
+    pub(crate) early_on_init: Vec<crate::reports::EarlyOnInit>,
+    /// The new instances an error left in report variables, until their first use (`reports/page_on_init_gate.rs`).
+    pub(crate) renewed_by_error: Vec<std::rc::Weak<RefCell<Instance>>>,
+    /// The RunModal of a variable that ends now ran nothing: the variable ran before, or the platform opens no page. Both
+    /// leave a new instance by pins (`exec/run.rs`).
+    pub(crate) run_refused: bool,
     /// The runs whose request page closed with stored values of a reportextension in play, until they end without an error
     /// (`pages/open/values.rs`).
     pub(crate) ext_closes: Vec<crate::pages::ExtClose>,
