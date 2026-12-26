@@ -12,7 +12,7 @@ codeunit 50601 "XPC Reader" implements "XPC IReader"
 }
 tableextension 50602 "XPC Location Ext" extends Location
 {
-    fields { field(50600; "XPC Check"; Integer) { trigger OnValidate() var Mode: Codeunit "XPC Mode"; Reader: Codeunit "XPC Reader"; begin case Mode.Get() of 'inside': Reader.Read(Rec); 'insideview': Reader.View(Rec); 'insidewrite': Reader.Write(Rec); 'nested': Rec.Validate("XPC Other", 1); end; end; } field(50601; "XPC Other"; Integer) { trigger OnValidate() var Reader: Codeunit "XPC Reader"; begin Reader.Read(Rec); end; } }
+    fields { field(50600; "XPC Check"; Integer) { trigger OnValidate() var Mode: Codeunit "XPC Mode"; Reader: Codeunit "XPC Reader"; begin case Mode.Get() of 'inside': Reader.Read(Rec); 'insideview': Reader.View(Rec); 'insidewrite': Reader.Write(Rec); 'nested': Rec.Validate("XPC Other", 1); 'insidedirect': Mode.Add('p ' + Rec.ExtProc()); end; end; } field(50601; "XPC Other"; Integer) { trigger OnValidate() var Reader: Codeunit "XPC Reader"; begin Reader.Read(Rec); end; } }
     procedure ExtProc(): Text begin exit(xRec.Name); end;
     procedure ExtView(): Text begin exit('<' + xRec.GetFilters() + '> ' + xRec.GetPosition(false) + ' ' + xRec.CurrentKey()); end;
     procedure ExtWrite() begin xRec.Name := 'W'; end;
@@ -32,7 +32,7 @@ tableextension 50602 "XPC Location Ext" extends Location
             'view': Reader.View(Rec);
             'filteredview': begin Rec.SetRange(Name, 'DEF'); Reader.View(Rec); end;
             'write': Reader.Write(Rec);
-            'nested', 'subbefore', 'subafter', 'subbefore2', 'subafter2': Rec.Validate("XPC Check", 1);
+            'nested', 'insidedirect', 'subbefore', 'subafter', 'subbefore2', 'subafter2': Rec.Validate("XPC Check", 1);
             'direct': Mode.Add('p ' + Rec.ExtProc());
         end;
     end;
@@ -81,6 +81,7 @@ codeunit 50604 "XPC Tests"
     [Test] procedure ThroughInterface() begin Insert('interface'); end;
     [Test] procedure AfterAValidate() begin Insert('validate'); end;
     [Test] procedure InsideAValidate() begin Insert('inside'); end;
+    [Test] procedure DirectInsideAValidate() begin Insert('insidedirect'); end;
     [Test] procedure InsideANestedValidate() begin Insert('nested'); end;
     [Test] procedure SubscriberBeforeValidate() begin Insert('subbefore'); end;
     [Test] procedure SubscriberAfterValidate() begin Insert('subafter'); end;

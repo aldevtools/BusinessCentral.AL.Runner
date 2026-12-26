@@ -174,6 +174,15 @@ impl Session {
     ///
     /// `None` keeps what main does for a chain without a cell, `Rec.Proc()` in a card's insert trigger among them.
     pub(super) fn page_write_proc_xrec(&self, object: usize, rc: &Rec, f: &Frame) -> Option<ProcXrec> {
+        // While a list part inserts its row, a Validate on it is one that code nested in the insert: no cell, main's plain call.
+        let handle = std::rc::Rc::as_ptr(rc) as usize;
+        let validate_above = |depth| (self.validate_sites.iter()).any(|r| r.handle == handle && r.depth > depth);
+        if self.page_insert_of(rc).is_some_and(|i| i.mark == XREC_OF_PART_INSERT)
+            && self.objects_extension_of(object, rc.borrow().table as usize)
+            && validate_above(0)
+        {
+            return Some(ProcXrec::Plain);
+        }
         let (trigger, x, saves) = self.innermost_trigger_xrec(rc)?;
         let insert = self.page_insert_of(rc);
         if insert.is_none() && !saves {
@@ -187,6 +196,10 @@ impl Session {
             return None;
         }
         let same_instance = || std::ptr::eq(caller.instance, self.call_stack[trigger].instance);
+        // A call from a Validate nested in the trigger of a page save has no cell and keeps main's plain call.
+        if insert.is_none() && self.objects_extension_of(object, table) && same_instance() && validate_above(trigger) {
+            return Some(ProcXrec::Plain);
+        }
         let Some(insert) = insert else {
             // The table's own OnModify is the one rule's (`xrec-innermost-operation`).
             if !self.objects_extension_of(object, table) || !same_instance() {

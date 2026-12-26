@@ -5,6 +5,10 @@ codeunit 50162 "XPS Log" { SingleInstance = true; var Log: Text; Ask: Text; proc
 codeunit 50163 "XPS Caller" { procedure Call(var L: Record "XPS Line"): Text begin exit(L.ExtProc()); end; }
 tableextension 50164 "XPS Line Ext" extends "XPS Line"
 {
+    fields
+    {
+        field(50160; "XPS Check"; Integer) { trigger OnValidate() var Log: Codeunit "XPS Log"; begin if Log.Asks('nested') then Log.Add('V ' + Rec.ExtProc()); if Log.Asks('nestedrewrite') then Rec.Rewrite(); end; }
+    }
     procedure ExtProc(): Text begin exit(Format(xRec.Qty)); end;
     procedure Rewrite() begin xRec.Qty := 9; end;
     procedure Own(): Text begin exit(Rec.ExtProc()); end;
@@ -18,6 +22,8 @@ tableextension 50164 "XPS Line Ext" extends "XPS Line"
         if Log.Asks('own') then exit(Own());
         if Log.Asks('codeunit') then exit(Caller.Call(Rec));
         if Log.Asks('rewrite') then begin Rec.Rewrite(); exit(Format(xRec.Qty)); end;
+        if Log.Asks('nested') then begin Rec.Validate("XPS Check", 1); exit(Format(xRec.Qty)); end;
+        if Log.Asks('nestedrewrite') then begin Rec.Validate("XPS Check", 1); exit(Format(xRec.Qty)); end;
         exit('-');
     end;
 }
@@ -51,6 +57,8 @@ codeunit 50169 "XPS Tests"
     [Test] procedure ListTriggerAlone() begin Save('list', '', 'BM 5 -;OM 5 -;AM 5 -;'); end;
     [Test] procedure PartTriggerAlone() begin Save('part', '', 'BM 5 -;OM 5 -;AM 5 -;'); end;
     [Test] procedure CardRewrite() begin Save('card', 'rewrite', 'BM 5 5;OM 5 5;AM 5 5;'); end;
+    [Test] procedure CardNestedValidate() begin Save('card', 'nested', 'V 5;BM 5 5;V 5;OM 5 5;V 5;AM 5 5;'); end;
+    [Test] procedure CardNestedRewrite() begin Save('card', 'nestedrewrite', 'BM 5 5;OM 5 5;AM 5 5;'); end;
     [Test] procedure CardCodeunit() begin Save('card', 'codeunit', 'BM 5 5;OM 5 5;AM 5 5;'); end;
     [Test] procedure PartCodeunit() begin Save('part', 'codeunit', 'BM 5 5;OM 5 5;AM 5 5;'); end;
 }

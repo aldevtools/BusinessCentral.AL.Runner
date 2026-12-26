@@ -5,6 +5,7 @@ codeunit 50153 "XPI Log" { SingleInstance = true; var Log: Text; Site: Text; W: 
 codeunit 50158 "XPI Help" { procedure NameOf(L: Record "XPI Line"): Text begin exit(Format(L.Qty)); end; procedure NameByRef(var L: Record "XPI Line"): Text begin exit(Format(L.Qty)); end; }
 tableextension 50154 "XPI Line Ext" extends "XPI Line"
 {
+    fields { field(50151; "XPI Check"; Integer) { trigger OnValidate() var Log: Codeunit "XPI Log"; begin Log.Add('V ' + Rec.ExtAsk('name')); end; } }
     procedure ExtAsk(What: Text): Text
     var L: Record "XPI Line"; RR: RecordRef; Help: Codeunit "XPI Help";
     begin
@@ -42,7 +43,7 @@ tableextension 50154 "XPI Line Ext" extends "XPI Line"
         end;
     end;
     trigger OnBeforeInsert() var Log: Codeunit "XPI Log"; begin if Log.At('before') then begin Log.Add('p ' + Rec.ExtAsk(Log.Ask())); Log.Add('q ' + Rec.ExtAsk('name')); Log.Add('t ' + Format(xRec.Qty)); end; end;
-    trigger OnInsert() var Log: Codeunit "XPI Log"; begin if Log.At('insert') then begin Log.Add('p ' + Rec.ExtAsk(Log.Ask())); Log.Add('q ' + Rec.ExtAsk('name')); Log.Add('t ' + Format(xRec.Qty)); end; end;
+    trigger OnInsert() var Log: Codeunit "XPI Log"; begin if Log.At('nested') then Rec.Validate("XPI Check", 1); if Log.At('insert') then begin Log.Add('p ' + Rec.ExtAsk(Log.Ask())); Log.Add('q ' + Rec.ExtAsk('name')); Log.Add('t ' + Format(xRec.Qty)); end; end;
     trigger OnAfterInsert() var Log: Codeunit "XPI Log"; begin if Log.At('after') then begin Log.Add('p ' + Rec.ExtAsk(Log.Ask())); Log.Add('q ' + Rec.ExtAsk('name')); Log.Add('t ' + Format(xRec.Qty)); end; end;
 }
 page 50155 "XPI Lines"
@@ -77,5 +78,6 @@ codeunit 50157 "XPI Tests"
     [Test] procedure insert_copyassign() begin Lines('insert', 'copyassign'); end;
     [Test] procedure insert_value() begin Lines('insert', 'value'); end;
     [Test] procedure insert_write() begin Lines('insert', 'write'); end;
+    [Test] procedure nested_validate_name() begin Lines('nested', 'name'); end;
     [Test] procedure after_name() begin Lines('after', 'name'); end;
 }
