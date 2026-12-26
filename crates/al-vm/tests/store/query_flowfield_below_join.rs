@@ -438,13 +438,15 @@ fn a_filter_on_a_column_below_the_join_filters_the_joined_rows_by_the_value_per_
     );
 }
 
-/// GetFilters names such a filter by another field's caption in BC; the runtime refuses it.
+/// GetFilters names such a filter by the caption of the field the CalcFormula looks up, and says so with an assumption
+/// (corpus:"LT QOJ Outer Flow Below Join"/InnerThenLeftOuter_FilterElements_NameFilters).
 #[test]
-fn get_filters_on_a_filter_below_the_join_refuses() {
-    match al_testkit::run(&src(), "Caption") {
-        Err(Signal::Unsupported(why)) => assert!(why.to_string().contains("below the top dataitem's child")),
-        other => panic!("expected a refusal, got {other:?}"),
-    }
+fn get_filters_names_a_filter_below_the_join_by_the_looked_up_field() {
+    al_builtins::assumptions::take_hits();
+    assert_eq!(text(al_testkit::run(&src(), "Caption")), "Name: Alpha");
+    assert!(
+        al_builtins::assumptions::take_hits().contains(&al_builtins::assumptions::Assumption::QueryFlowFieldColumnName)
+    );
 }
 
 /// A Min FlowField one level below the join is not in the measured kinds: the query keeps main's refusal.

@@ -24,8 +24,9 @@ pub struct FieldInfo {
     pub declared_in: Option<usize>,
     /// A `modify` block of a table extension names the field, for any property.
     pub modified: bool,
-    /// A `modify` block of a table extension sets `Caption` or `CaptionML` of the field.
-    pub caption_modified: bool,
+    /// The objects that set the field's caption, with their `Caption` and `CaptionML`: the declaration, then the table extensions
+    /// whose `modify` block sets one, in merge order. Empty when no extension does.
+    pub caption_set_by: Vec<(usize, Vec<(String, String)>)>,
     /// The table extensions whose `modify` block sets `OptionCaption` or `OptionCaptionML` of the field, in merge order (the
     /// last one gives the text).
     pub option_caption_modified_by: Vec<usize>,
@@ -248,8 +249,8 @@ fn merged_members(ws: &Workspace, i: usize) -> Members {
                 };
                 field.modified = true;
                 for (k, v) in props {
-                    if k.eq_ignore_ascii_case("Caption") || k.eq_ignore_ascii_case("CaptionML") {
-                        field.caption_modified = true;
+                    if is_caption(&k) {
+                        note_caption(field, e, (k.clone(), v.clone()));
                     }
                     if k.eq_ignore_ascii_case("OptionCaption") || k.eq_ignore_ascii_case("OptionCaptionML") {
                         field.option_caption_modified_by.push(e);
@@ -284,6 +285,30 @@ fn merged_members(ws: &Workspace, i: usize) -> Members {
     }
     drop_moved_duplicates(&mut target);
     target
+}
+
+/// Notes that the `modify` block of extension `e` sets `property`, a Caption or CaptionML, of `field`, before the merge
+/// overwrites what the declaration says.
+fn note_caption(field: &mut FieldInfo, e: usize, property: (String, String)) {
+    if field.caption_set_by.is_empty()
+        && let Some(declaring) = field.declared_in
+    {
+        let declared = field
+            .properties
+            .iter()
+            .filter(|(k, _)| is_caption(k))
+            .cloned()
+            .collect();
+        field.caption_set_by.push((declaring, declared));
+    }
+    match field.caption_set_by.last_mut() {
+        Some((by, properties)) if *by == e => properties.push(property),
+        _ => field.caption_set_by.push((e, vec![property])),
+    }
+}
+
+fn is_caption(property: &str) -> bool {
+    property.eq_ignore_ascii_case("Caption") || property.eq_ignore_ascii_case("CaptionML")
 }
 
 /// A field with `ObsoleteState = Moved` has moved to another app, which declares the live one (Business Foundation's
@@ -482,7 +507,7 @@ fn own_members(ws: &Workspace, i: usize) -> Members {
                     on_lookup,
                     properties: f.properties().map(|p| (p.name(), p.value_text())).collect(),
                     relations: prop("TableRelation").map(|v| vec![(v, None)]).unwrap_or_default(),
-                    caption_modified: false,
+                    caption_set_by: Vec::new(),
                     option_caption_modified_by: Vec::new(),
                     modified: false,
                 });
@@ -549,7 +574,7 @@ fn own_members(ws: &Workspace, i: usize) -> Members {
                     _ => Vec::new(),
                 },
                 relations: Vec::new(),
-                caption_modified: false,
+                caption_set_by: Vec::new(),
                 option_caption_modified_by: Vec::new(),
                 modified: false,
             });
@@ -575,7 +600,7 @@ fn own_members(ws: &Workspace, i: usize) -> Members {
                         ("FieldClass".into(), "FlowField".into()),
                     ],
                     relations: Vec::new(),
-                    caption_modified: false,
+                    caption_set_by: Vec::new(),
                     option_caption_modified_by: Vec::new(),
                     modified: false,
                 });

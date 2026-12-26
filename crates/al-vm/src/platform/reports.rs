@@ -79,6 +79,12 @@ pub(super) fn layout_list_rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
         };
         let Some(id) = id else { continue };
         let pkg = ids::package_id(c.owner(o));
+        // The report the row belongs to: `o`, or the one the reportextension extends.
+        let report = if o.kind == al_ir::ObjKind::Report {
+            Some(o)
+        } else {
+            report_of_id(&c, id)
+        };
         // A layout of the legacy RDLCLayout, WordLayout or ExcelLayout property is a row named with the LayoutFile as written
         // (corpus:"LT Y17 Layout Export Tests"/Export_LegacyProperties, corpus master: `rows 1`, layout name
         // `./report/lt-y17-layout-export/Y17LayR2.rdl`, HasValue of Layout No). Its other columns: see below; the rest are not pinned.
@@ -139,7 +145,7 @@ pub(super) fn layout_list_rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
             set!(r, t, 5, Value::Guid(pkg));
             // The app that owns the report (the layout is published with it; probe batch 5).
             set!(r, t, 11, Value::Guid(c.owner(o)));
-            match layout_row(&c, o, l, t, &mut r, p.language()) {
+            match layout_row(&c, o, report, l, t, &mut r, p.language()) {
                 Ok(()) => out.push(Entry::ok(r)),
                 Err(why) => {
                     let mut k = blank(t);
@@ -209,6 +215,14 @@ pub(super) fn apply_layout_overrides(
     Ok(())
 }
 
+/// The report with id `id`, when the program holds it.
+fn report_of_id<'c>(c: &'c Catalog, id: u32) -> Option<&'c Object> {
+    c.objects
+        .iter()
+        .position(|o| o.kind == al_ir::ObjKind::Report && o.id == Some(id))
+        .map(|i| &c.full[i])
+}
+
 /// "Report Name" (12) of a layout of report `o`: its name when it declares no Caption and no CaptionML, its Caption when it
 /// declares one; a CaptionML is not pinned.
 fn report_name(t: &TableDef, o: &Object, what: &str) -> Value {
@@ -268,12 +282,7 @@ pub(super) fn user_layout_rows(p: &Providers, t: &TableDef, tenant: &TableDef, s
                 }
             );
             let whose = format!("the user-defined layout '{name}' of report {report_id}");
-            let report = c
-                .objects
-                .iter()
-                .enumerate()
-                .find(|(_, o)| o.kind == al_ir::ObjKind::Report && o.id == Some(report_id as u32))
-                .map(|(i, _)| &c.full[i]);
+            let report = report_of_id(&c, report_id as u32);
             let format = match row[format_col] {
                 Value::Option(f @ 0..=2, _) => Some(f),
                 _ => None,
@@ -335,6 +344,7 @@ pub(super) fn user_layout_rows(p: &Providers, t: &TableDef, tenant: &TableDef, s
 fn layout_row(
     c: &Catalog,
     o: &Object,
+    report: Option<&Object>,
     l: &al_ir::LayoutDecl,
     t: &TableDef,
     r: &mut al_data::Row,
@@ -409,95 +419,67 @@ fn layout_row(
         .position(|f| f.eq_ignore_ascii_case(&ident(format)))
         .ok_or_else(|| format!("{}: Type `{format}` is not pinned", what()))?;
     set!(r, t, 7, option(t, 7, format as i32));
-    // "User Defined" (14): No for an RDLC, a Word and an Excel layout declared in AL (metadata/platform-tables/
-    // UgReportLayoutList.al:112, :146; corpus:"LT AW Layout Tests"/LayoutList_ExcelSheetsTrue). A Custom layout is not pinned.
-    let pinned_format = format <= 2;
-    set!(
-        r,
-        t,
-        14,
-        if pinned_format {
-            Value::Boolean(false)
-        } else {
-            unknown(t, 14, &format!("{}, a {} layout", what(), FORMATS[format]))
-        }
-    );
-    // "Custom Type" (8) the null guid and "MIME Type" (9) blank for an RDLC, Word and Excel layout (UgReportLayoutList.al:105-106,
-    // :139-140; corpus:"LT AW Layout Tests"/LayoutList_ExcelSheetsTrue). A Custom layout is not pinned.
-    if !pinned_format {
-        for id in [8, 9] {
-            set!(r, t, id, unknown(t, id, &format!("{}, a Custom layout", what())));
-        }
+    // The columns below are the same for a layout of the report and for one a reportextension declares, of every format
+    // and for a layout part (corpus:"LT RLE Layout List Tests", reports/layouts-saveas/ReportExtLayoutListColumns.al;
+    // RDLC, Word and Excel layouts of a report also UgReportLayoutList.al:94-150 and corpus:"LT AW Layout Tests").
+    // "User Defined" (14) No, "Custom Type" (8) the null guid (ReportExtLayoutListColumns.al:252, :246).
+    set!(r, t, 14, Value::Boolean(false));
+    // "MIME Type" (9): blank for an RDLC, Word and Excel layout (:247), the MimeType of a Custom one (:383, :417).
+    if FORMATS[format] == "Custom" {
+        set!(
+            r,
+            t,
+            9,
+            match lprop(l, "MimeType").and_then(string_lit) {
+                Some(mime) => Value::Text(mime.chars().take(250).collect()),
+                None => unknown(t, 9, &format!("{}, a Custom layout without a MimeType", what())),
+            }
+        );
     }
-    // The rest is pinned for the RDLC, Word and Excel layouts of a report (UgReportLayoutList.al:94-150, corpus:"LT AW Layout Tests"),
-    // not for the layouts of a report extension.
-    let of_report = o.kind == al_ir::ObjKind::Report;
-    let whose = |why: &str| format!("{}, {why}", what());
-    // CaptionML (4): blank for a layout that declares none (UgReportLayoutList.al:103, :137; corpus:"LT AW Layout Tests"/LayoutList_ExcelSheetsTrue).
+    // CaptionML (4): blank for a layout that declares none (:379, :413).
     if lprop(l, "CaptionML").is_some() {
-        set!(r, t, 4, unknown(t, 4, &whose("which declares a CaptionML")));
+        set!(
+            r,
+            t,
+            4,
+            unknown(t, 4, &format!("{}, which declares a CaptionML", what()))
+        );
     }
-    // "Report Name" (12): the name of a report that declares no Caption and no CaptionML (UgReportLayoutList.al:110, :144;
-    // corpus:"LT AW Layout Tests"/LayoutList_ExcelSheetsTrue), the Caption of one that declares it (corpus:"LT UG Report Layout List" Y17_ReportLayoutList_ReportName_WithCaption,
-    // corpus master 97c29f86: 'LT Caption Differs'). A CaptionML is not pinned.
+    // "Report Name" (12): the Caption, else the name, of the report, which for an extension's layout is the extended one
+    // (:250, :454; corpus:"LT UG Report Layout List" Y17_ReportLayoutList_ReportName_WithCaption).
     set!(
         r,
         t,
         12,
-        if of_report {
-            report_name(t, o, &what())
-        } else {
-            unknown(t, 12, &whose("a layout of a report extension"))
+        match report {
+            Some(report) => report_name(t, report, &what()),
+            None => unknown(t, 12, &format!("{}, whose extended report is not known", what())),
         }
     );
-    // "Layout Publisher" (13): the app's name, " by " and its publisher (UgReportLayoutList.al:111, :145; corpus:"LT AW Layout Tests"/LayoutList_ExcelSheetsTrue:
-    // `AL Language Coverage Tests by AL Language`, the corpus app's name and publisher).
+    // "Layout Publisher" (13): the name, " by " and the publisher of the app that declares the layout, for an extension of
+    // a Base Application report the extension's app (:251, :455).
     set!(
         r,
         t,
         13,
         match c.apps.get(o.app as usize) {
-            Some(app) if of_report =>
-                Value::Text(format!("{} by {}", app.name, app.publisher).chars().take(250).collect()),
-            _ => unknown(t, 13, &whose("a layout of a report extension")),
+            Some(app) => Value::Text(format!("{} by {}", app.name, app.publisher).chars().take(250).collect()),
+            None => unknown(t, 13, &format!("{}, whose app is not known", what())),
         }
     );
-    // ReportIsInstalled (15): Yes (UgReportLayoutList.al:113, :147; corpus:"LT AW Layout Tests"/LayoutList_ExcelSheetsTrue).
-    set!(
-        r,
-        t,
-        15,
-        if of_report {
-            Value::Boolean(true)
-        } else {
-            unknown(t, 15, &whose("a layout of a report extension"))
-        }
-    );
-    // "Layout Status" (18, BC 28+): Approved for a layout without a Subtype (UgReportLayoutList.al:117, :151; corpus:"LT AW Layout Tests"/LayoutList_ExcelSheetsTrue).
-    // A layout part, a Custom layout and a layout of a report extension are not pinned.
+    // ReportIsInstalled (15): Yes (:253).
+    set!(r, t, 15, Value::Boolean(true));
+    // "Layout Status" (18, from the 28 series): Approved (:257, the Custom layout :393, the layout parts :533).
     if t.fields.iter().any(|f| f.id == 18) {
-        if !(of_report && pinned_format && lprop(l, "Subtype").is_none()) {
-            set!(
-                r,
-                t,
-                18,
-                unknown(
-                    t,
-                    18,
-                    &whose("a layout part, a Custom layout or a layout of a report extension"),
-                )
-            );
-        } else {
-            set!(
-                r,
-                t,
-                18,
-                match &t.fields[pos(t, 18)?].ty {
-                    RtType::Enum(e) => Value::Enum(*e, 0),
-                    other => return Err(format!("field 18 is a {}, not an enum", other.describe())),
-                }
-            );
-        }
+        set!(
+            r,
+            t,
+            18,
+            match &t.fields[pos(t, 18)?].ty {
+                RtType::Enum(e) => Value::Enum(*e, 0),
+                other => return Err(format!("field 18 is a {}, not an enum", other.describe())),
+            }
+        );
     }
     // Caption is the Caption literal, else the layout's name; Description the Summary literal, else the layout's name.
     let literal = |name: &str| -> Result<Option<String>, String> {
