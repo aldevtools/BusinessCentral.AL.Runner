@@ -344,7 +344,7 @@ impl<'a> ByValueCall<'a> {
 /// Whether record method `method` reads neither the view (filters, key, order) nor the marks of the record it is called on: it
 /// reads or writes the record's own fields or its row by primary key, reads the table's metadata, or names the fields to load.
 /// The one list [`Session::by_value_view_read`] and [`Session::by_value_view_runs`] take.
-fn reads_no_view(method: RecordOp) -> bool {
+pub(super) fn reads_no_view(method: RecordOp) -> bool {
     matches!(
         method,
         RecordOp::Get
@@ -896,6 +896,12 @@ impl Session {
     /// what Record.IsDirty compares with (corpus:"LT Y8 Record Is Dirty Shapes"/Y8_IsDirty_Copies `by_value_dirty` Yes, `by_value_clean` No)
     /// and has the view [`Session::by_value_view`] gives it. `index`: the parameter's position.
     pub(crate) fn record_param_copy(&mut self, rc: &Rec, param: &RtType, call: &ByValueCall, index: usize) -> Value {
+        // A read of a copy that holds the SourceTableView refuses. Where only an export's pass start put it back (the pass
+        // before had taken it off), the copy is of the record that pass left: main's answer, BC's is another and not served
+        // (al-runner issue 11575; `xmlport_linked_pass_view`).
+        let left = al_builtins::xport_view::left_without_group(&rc.borrow(), ITEM_VIEW_GROUP);
+        let left = left.map(|state| Rc::new(RefCell::new(state)));
+        let rc = left.as_ref().unwrap_or(rc);
         let v = self.record_by_value_into(rc, param);
         if let Value::Record(copy) = &v {
             copy.borrow_mut().is_dirty_base = rc.borrow().is_dirty_base.copy();

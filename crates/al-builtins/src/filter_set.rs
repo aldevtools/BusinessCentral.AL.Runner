@@ -22,6 +22,8 @@ pub struct FilterSet {
     items: Vec<FieldFilter>,
     /// The (field, group) of every item, while no `&mut` access to `items` happened since it was built.
     keys: Option<HashSet<(usize, i32)>>,
+    /// What an XmlPort export notes about the view it gave the record; no state AL can see. A copy of the set carries it.
+    pub xport: crate::xport_view::XportNote,
 }
 
 impl FilterSet {
@@ -35,6 +37,7 @@ impl FilterSet {
 
     /// Removes the filters of `field` in `group` and keeps the order of the others: `retain` with that predicate.
     pub fn remove_key(&mut self, field: usize, group: i32) {
+        self.xport.written(|f, g| (f, g) == (field, group));
         if self.items.len() > INDEX_FROM {
             let items = &self.items;
             let keys = self
@@ -49,18 +52,26 @@ impl FilterSet {
         self.items.retain(|f| !(f.field == field && f.group == group));
     }
 
+    /// Removes the filters of `group` and keeps the order of the others.
+    pub fn remove_group(&mut self, group: i32) {
+        self.xport.written(|_, g| g == group);
+        self.retain(|f| f.group != group);
+    }
+
     /// Replaces the filters of every group `covers` names with those of `from`. With every group covered the set ends equal to `from`, order included.
     pub fn replace_groups(&mut self, from: &FilterSet, covers: impl Fn(i32) -> bool) {
+        self.xport.written(|_, g| covers(g));
         self.items.retain(|f| !covers(f.group));
         self.items
             .extend(from.items.iter().filter(|f| covers(f.group)).cloned());
         self.keys = None;
     }
 
-    /// Takes every filter off.
+    /// Takes every filter off, and the notes on them.
     pub fn clear(&mut self) {
         self.items.clear();
         self.keys = None;
+        self.xport = Default::default();
     }
 }
 
@@ -81,13 +92,18 @@ impl Clone for FilterSet {
         FilterSet {
             items: self.items.clone(),
             keys: None,
+            xport: self.xport.clone(),
         }
     }
 }
 
 impl From<Vec<FieldFilter>> for FilterSet {
     fn from(items: Vec<FieldFilter>) -> FilterSet {
-        FilterSet { items, keys: None }
+        FilterSet {
+            items,
+            keys: None,
+            xport: Default::default(),
+        }
     }
 }
 
