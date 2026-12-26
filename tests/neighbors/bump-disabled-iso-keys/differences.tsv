@@ -1,2 +1,7 @@
 # key	entry
 IK Reads::NewKey_IsFound	ASSUMED disabled-test-isolated-key-next-codeunit
+IK Reads Later::NewKey_AfterRefusedReader	ASSUMED disabled-test-isolated-key-next-codeunit
+IK Reads Later::Contains_OtherKey	PINNED corpus:"Test Isolated Storage"/IsolatedStorage_Delete_RemovesTheEntry
+IK Reads Later::SetThenDelete_OtherKey	PINNED corpus:"Test Isolated Storage"/IsolatedStorage_Delete_RemovesTheEntry
+IK Own Sequence::ConstantName	PINNED corpus:"Probe Number Sequence"/NumberSequence_NextRestartRange_Values
+IK Own Sequence::NameBuiltAtRunTime	PINNED corpus:"Probe Number Sequence"/NumberSequence_NextRestartRange_Values
