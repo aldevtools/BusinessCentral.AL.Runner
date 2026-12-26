@@ -163,6 +163,11 @@ fn call_fact(save_call: Option<SaveCall>) -> Call {
     }
 }
 
+/// The ReportResultEmpty a render without a dataset row raises, also outside a save.
+pub(crate) fn empty_result() -> AlError {
+    errors::error_of(cell::ErrorId::ResultEmpty, 0, Format::Pdf)
+}
+
 impl Session {
     /// The facts of a save of `schema` as `format` to `target` by `call`, taken as `answer`, before the run. `custom`: a
     /// layout of Type Custom renders.

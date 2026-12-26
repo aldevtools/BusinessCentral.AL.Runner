@@ -206,14 +206,6 @@ report 61407 "RC No Layout"
     var CtlVal: Integer; L: Codeunit "RC Log";
     trigger OnPreReport() begin L.Add('pre'); end;
 }
-report 61408 "RC Layout"
-{
-    DefaultRenderingLayout = Rdlc;
-    dataset { dataitem(Row; "RC Row") { column(Id; Id) { } } }
-    requestpage { layout { area(Content) { field(Ctl; CtlVal) { ApplicationArea = All; } } } }
-    rendering { layout(Rdlc) { Type = RDLC; LayoutFile = './RcLayout.rdl'; } }
-    var CtlVal: Integer;
-}
 "#;
 
 const PREVIEW_HELPERS: &str = "var L: Codeunit \"RC Log\"; Act: Text;
@@ -226,11 +218,7 @@ end;
     case Act of 'preview': RP.Preview().Invoke(); 'print': RP.Print().Invoke(); end;
     asserterror RP.Cancel().Invoke();
     L.Add(GetLastErrorText());
-end;
-[RequestPageHandler] procedure LayoutHandler(var RP: TestRequestPage \"RC Layout\") begin
-    case Act of 'preview': RP.Preview().Invoke(); 'print': RP.Print().Invoke(); end;
-end;
-[RequestPageHandler] procedure CloseHandler(var RP: TestRequestPage \"RC Close\") begin RP.Preview().Invoke(); end;";
+end;";
 
 fn preview_outcomes(tests: &str) -> Vec<(String, Outcome)> {
     let src = format!("{OBJECTS}\n{PREVIEW_OBJECTS}\ncodeunit 61499 T {{ Subtype = Test; {PREVIEW_HELPERS} {tests} }}");
@@ -269,55 +257,75 @@ fn a_handler_that_names_preview_runs_when_it_presses_ok() {
     assert_eq!(o, vec![("P".to_string(), Outcome::Pass)]);
 }
 
-// Not pinned, or not built: Preview and Print of a report with a layout (W3ReportObjectIdPreviewLanguage.al:717-752 pins the
-// triggers, but the runtime renders no output), on a request page with OnQueryClosePage (the CloseAction Preview and Print is not
-// built), Print of a report without a layout, either on the page RunRequestPage opens or on a processing-only report.
+// The probe codeunit "RPT ReqPreview Tests" (assumption request-page-preview-print) measures the two actions with close triggers that let the page
+// close. Not measured, so refused: an OnQueryClosePage that refuses the close or raises, an OnClosePage that raises, SaveValues, a source
+// table, and OnPreRendering, which runs only where the report renders.
 #[test]
-fn preview_and_print_where_they_are_not_pinned_are_refused() {
-    for (handler, run, needle) in [
+fn preview_and_print_where_they_are_not_measured_are_refused() {
+    let page = "field(Ctl; CtlVal) { ApplicationArea = All; }";
+    for (properties, triggers, report_code, needle) in [
         (
-            "LayoutHandler",
-            "Act := 'preview'; Report.Run(Report::\"RC Layout\");",
-            "renders output",
+            "",
+            "trigger OnQueryClosePage(CloseAction: Action): Boolean begin exit(false); end;",
+            "",
+            "an OnQueryClosePage that refuses the close",
         ),
         (
-            "LayoutHandler",
-            "Act := 'print'; Report.Run(Report::\"RC Layout\");",
-            "renders output",
+            "",
+            "trigger OnQueryClosePage(CloseAction: Action): Boolean begin Error('no'); end;",
+            "",
+            "an error in OnQueryClosePage",
         ),
+        ("SaveValues = true;", "", "", "SaveValues"),
+        ("SourceTable = \"RC Row\";", "", "", "a source table"),
         (
-            "PreviewHandler",
-            "Act := 'preview'; Report.Run(Report::\"RC Preview\");",
-            "OnQueryClosePage",
+            "",
+            "trigger OnQueryClosePage(CloseAction: Action): Boolean begin exit(true); end;",
+            "trigger OnPreRendering(var RenderingPayload: JsonObject) begin end;",
+            "OnPreRendering",
         ),
-        (
-            "PreviewHandler",
-            "Act := 'print'; Report.Run(Report::\"RC Preview\");",
-            "OnQueryClosePage",
-        ),
-        (
-            "NoLayoutHandler",
-            "Act := 'print'; Report.Run(Report::\"RC No Layout\");",
-            "not pinned",
-        ),
-        (
-            "PreviewHandler",
-            "Act := 'preview'; Report.RunRequestPage(Report::\"RC Preview\");",
-            "not pinned",
-        ),
-        (
-            "PreviewHandler",
-            "Act := 'print'; Report.RunRequestPage(Report::\"RC Preview\");",
-            "not pinned",
-        ),
-        ("CloseHandler", "Report.Run(Report::\"RC Close\");", "not pinned"),
     ] {
+        for act in ["preview", "print"] {
+            let src = format!(
+                "{OBJECTS}\n{PREVIEW_OBJECTS}
+                report 61409 \"RC Unmeasured\"
+                {{
+                    DefaultRenderingLayout = Rdlc;
+                    dataset {{ dataitem(Row; \"RC Row\") {{ column(Id; Id) {{ }} }} }}
+                    requestpage {{ {properties} layout {{ area(Content) {{ {page} }} }} {triggers} }}
+                    rendering {{ layout(Rdlc) {{ Type = RDLC; LayoutFile = './RcUnmeasured.rdl'; }} }}
+                    var CtlVal: Integer;
+                    {report_code}
+                }}
+                codeunit 61499 T {{ Subtype = Test; {PREVIEW_HELPERS}
+                    [RequestPageHandler] procedure UnmeasuredHandler(var RP: TestRequestPage \"RC Unmeasured\") begin
+                        case Act of 'preview': RP.Preview().Invoke(); 'print': RP.Print().Invoke(); end;
+                    end;
+                    [Test] [HandlerFunctions('UnmeasuredHandler')]
+                    procedure P() begin Seed(); Act := '{act}'; Report.Run(Report::\"RC Unmeasured\"); end;
+                }}"
+            );
+            match &al_testkit::outcomes_in(&src, "T")[..] {
+                [(_, Outcome::NotRun(r))] => assert!(r.contains(needle), "{needle}, {act}: {r}"),
+                other => panic!("{needle}, {act}: expected a refusal, got {other:?}"),
+            }
+        }
+    }
+}
+
+// A run that leaves no row raises ReportResultEmpty with a Word layout (the probe codeunit "RPT ReqShape Tests", assumption
+// request-page-preview-print). With an RDLC layout nobody measured it.
+#[test]
+fn preview_and_print_of_an_rdlc_report_without_a_row_are_refused() {
+    for act in ["preview", "print"] {
         let o = preview_outcomes(&format!(
-            "[Test] [HandlerFunctions('{handler}')] procedure P() begin Seed(); {run} end;"
+            "[Test] [HandlerFunctions('PreviewHandler')]
+            procedure P() var R: Record \"RC Row\"; begin
+                Seed(); R.DeleteAll(); Commit(); Act := '{act}'; Report.Run(Report::\"RC Preview\"); end;"
         ));
         match &o[..] {
-            [(_, Outcome::NotRun(r))] => assert!(r.contains(needle), "{run}: {r}"),
-            other => panic!("{run}: expected a refusal, got {other:?}"),
+            [(_, Outcome::NotRun(r))] => assert!(r.contains("without a row that counts"), "{act}: {r}"),
+            other => panic!("{act}: expected a refusal, got {other:?}"),
         }
     }
 }

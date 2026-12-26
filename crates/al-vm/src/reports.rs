@@ -459,8 +459,7 @@ impl Session {
             // page) and `RunModal` (corpus:"Probe Report RPU":
             // RequestPageUpdate_RefreshesTheOtherControls, ObjectIdAndPreview_WithoutTheRequestPage_AndWithRunModal).
             // It is false in every trigger of a report run by `SaveAs`, as Xml and as Pdf (corpus:"W3 ObjId Probe":
-            // 626-673 QV_Preview_SaveAsXml_Column, QV_Preview_SaveAsPdf; AL Runner issue 5666). The request page's
-            // preview action is refused.
+            // 626-673 QV_Preview_SaveAsXml_Column, QV_Preview_SaveAsPdf; AL Runner issue 5666).
             ids::REPORT_PREVIEW_1 => match self.report.report_preview_pinned.last() {
                 // OnInitReport answers false whatever started the report: Run, Execute, SaveAs and RunRequestPage
                 // (W3ReportObjectIdPreviewLanguage.al:651, :673, :690, :711, :730, :749 `init preview=No`).
@@ -473,11 +472,12 @@ impl Session {
                 // (W3ReportObjectIdPreviewLanguage.al:676-690 QV_Preview_Execute `pre preview=Yes;get preview=Yes;column preview=Yes;
                 // post preview=Yes`).
                 Some(crate::state::ReportStart::Execute) => Ok(Value::Boolean(true)),
+                Some(&crate::state::ReportStart::RequestAction { preview }) => Ok(Value::Boolean(preview)),
                 // The request page triggers of a `RunRequestPage` answer false (W3ReportObjectIdPreviewLanguage.al:696-714
                 // QV_Preview_RunRequestPage `rp open preview=No;rp close OK preview=No`).
                 Some(crate::state::ReportStart::RequestOnly) => Ok(Value::Boolean(false)),
                 _ => unsupported(
-                    "Report.Preview outside a report started by Run, RunModal, Execute or SaveAs (a request page preview, or OnInitReport run by the first call of a procedure, is not pinned)",
+                    "Report.Preview outside a report started by Run, RunModal, Execute or SaveAs (OnInitReport run by the first call of a procedure is not pinned)",
                 ),
             },
             ids::REPORT_USEREQUESTPAGE_1 => {
@@ -1453,6 +1453,7 @@ impl Session {
             base: base.clone(),
             exts,
             dataset,
+            columns: None,
             rows: Default::default(),
         }
     }
@@ -1503,6 +1504,7 @@ impl Session {
             base: inst.clone(),
             exts,
             dataset: false,
+            columns: None,
             rows: Default::default(),
         };
         for r in run.all_items() {
@@ -1613,38 +1615,8 @@ impl Session {
                 // (corpus:"Probe RP SaveAsXml":
                 // SaveAsXml_RunsTheReportOnce_AndClosesTheRequestPage): it does not run a second time.
                 RequestClosed::SavedAsXml => return Ok(true),
-                // After the Preview action a report without a valid layout fails as after OK (W3ReportObjectIdPreviewLanguage.al:
-                // 484-511 Preview_RequestPagePreviewAction, `ReportNoLayout`). With a layout the report runs its triggers
-                // (:717-752), which is refused here: the runtime renders no output. Print without a layout,
-                // and either action on a report with neither a layout nor columns, are not pinned.
-                closed @ (RequestClosed::Preview | RequestClosed::Print) => {
-                    match (self.no_valid_layout(schema)?, closed) {
-                        (Some(e), RequestClosed::Preview) => return Err(Signal::Error(Box::new(e))),
-                        // The runtime renders no output, and what these actions print or show is not pinned.
-                        (None, _) if !schema.report().output.is_empty() => {
-                            return unsupported(format!(
-                                "report \"{}\" renders output after the {} action of its request page, which the \
-                                 runtime does not produce",
-                                schema.name(),
-                                if closed == RequestClosed::Preview {
-                                    "Preview"
-                                } else {
-                                    "Print"
-                                }
-                            ));
-                        }
-                        _ => {
-                            return unsupported(format!(
-                                "a run of report \"{}\" after the {} action of its request page (not pinned)",
-                                schema.name(),
-                                if closed == RequestClosed::Preview {
-                                    "Preview"
-                                } else {
-                                    "Print"
-                                }
-                            ));
-                        }
-                    }
+                RequestClosed::Preview | RequestClosed::Print => {
+                    return self.report_after_preview_print(&mut run, schema, closed == RequestClosed::Preview);
                 }
                 RequestClosed::Ok => {}
             }
@@ -1740,6 +1712,7 @@ impl Session {
             self.report.quit_at_pre_rendering = Some(Rc::downgrade(&run.base));
             return Ok(false);
         }
+        self.refuse_or_raise_empty(run, schema)?;
         self.save_items_done(run);
         if let Some(r) = report.on_post {
             self.report_trigger_call(run.object, r, run.base.clone(), TrigKind::PostReport)?;
@@ -1901,6 +1874,8 @@ impl Session {
                 self.modify_triggers(run, r, &modifies, ModifyTrigger::AfterRow)?;
                 if run.dataset {
                     self.dataset_begin(run, r, &rec)?;
+                } else if run.columns.is_some() {
+                    self.evaluate_columns(run, r)?;
                 }
                 let mut inside = enclosing.to_vec();
                 inside.push((r, rec.clone()));
@@ -1979,6 +1954,8 @@ pub(crate) struct Run {
     exts: Vec<(Inst, usize)>,
     /// The run writes the dataset of a `SaveAs` (into `Session::dataset`).
     pub(crate) dataset: bool,
+    /// The run writes no dataset and evaluates the columns of each row all the same (`preview_print.rs`): whether a row had one.
+    columns: Option<std::cell::Cell<bool>>,
     /// The dataset rows counted against `MaximumDatasetSize` (`dataset_limit.rs`).
     rows: std::cell::Cell<u64>,
 }
@@ -3638,6 +3615,7 @@ mod html_record;
 pub(crate) mod item_view;
 mod permission_gates;
 mod pre_rendering;
+mod preview_print;
 mod property_gates;
 mod quit_in_init;
 pub(crate) use excel_sheets::Admission as ExcelSheetsAdmission;

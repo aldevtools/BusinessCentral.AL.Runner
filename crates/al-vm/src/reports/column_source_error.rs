@@ -146,7 +146,7 @@ enum Ext {
 }
 
 /// Whether evaluating `e` only reads constants and places, so that no test can see whether it ran.
-fn reads_only(e: &ir::Expr) -> bool {
+pub(super) fn reads_only(e: &ir::Expr) -> bool {
     fn place(p: &ir::Place) -> bool {
         use ir::Place;
         match p {

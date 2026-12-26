@@ -1468,7 +1468,7 @@ impl Session {
                     }
                     return self.close_with(st, "Cancel", true, true);
                 }
-                return self.close_with(st, name, true, true);
+                return self.close_by_built_in(st, name);
             }
             // The built-in OK and Cancel are visible (corpus:"PA Report Contracts"/RequestPage_InvokeActionNotFound).
             ControlTarget::BuiltIn(name) if m == PageMethod::Visible => return self.builtin_visible(st, name),

@@ -1224,6 +1224,8 @@ pub(crate) enum ReportStart {
     FirstUse,
     /// The request page of a `RunRequestPage`, while it is open.
     RequestOnly,
+    /// `Run` or `RunModal`, once the Preview (`preview`) or Print action closed the request page (`reports/preview_print.rs`).
+    RequestAction { preview: bool },
 }
 
 /// The database reads of the open transaction (`OpenTx::reads`), noted by `Session::note_open_read`,

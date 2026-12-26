@@ -88,6 +88,10 @@ pub(crate) fn written_back(v: &Value, declared: &RtType, current: impl FnOnce() 
     let (Value::Option(o, has), RtType::Option(d)) = (v, declared) else {
         return None;
     };
+    // The Print or Preview a request page closed with (assumption `request-page-preview-print`).
+    if al_builtins::sysenum::holds_close_action(has, d) {
+        return None;
+    }
     let own: Arc<[String]> = if memberless(d) {
         match current()? {
             Value::Option(_, m) => m,
