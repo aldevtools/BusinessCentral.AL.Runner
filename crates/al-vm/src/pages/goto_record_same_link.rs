@@ -49,7 +49,13 @@ impl Session {
         let keeps = same && (child.borrow().cursor == Cursor::Row || asked == Some(true));
         // `Some(false)` during a GoToRecord is `goto_record_link_shape`'s: the other callers ask on First, Last, Next and
         // Previous (find-records parts) or with `Some(true)` (Provider).
-        if keeps && asked == Some(false) && self.goes_to_record() {
+        // A find-records part is the other caller's even when another page's move runs.
+        if keeps
+            && asked == Some(false)
+            && self.goes_to_record()
+            && !self.declares(child, "onfindrecord")
+            && !self.declares(child, "onnextrecord")
+        {
             assume(Assumption::GoToRecordUnchangedLinkPartKeeps);
         }
         Ok(keeps)
@@ -87,6 +93,10 @@ impl Session {
         };
         let rec = self.page_rec(child);
         let table = self.table(&self.page_rec(child))?;
+        // A FlowField may have changed with no write to the row; a filter beside the link may hide the shown row.
+        if table.fields.iter().any(|f| !f.stored) || rec.borrow().filters.iter().any(|f| f.group != LINK_GROUP) {
+            return Ok(false);
+        }
         if !matches!(
             table.fields[part_field].ty,
             RtType::Integer | RtType::Code(_) | RtType::Text(_) | RtType::Option(_)
@@ -144,6 +154,8 @@ impl Session {
             && read_only
             && engine.object_facts[object].page_type_lower() == "listpart"
             && self.unextended_unsubscribed(child)
+            // No procedure the host could call to set a variable, a filter or a mark on the part.
+            && engine.program.objects[object].routines.iter().all(|r| r.is_trigger)
             && [
                 "onaftergetcurrrecord",
                 "onaftergetrecord",

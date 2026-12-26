@@ -196,3 +196,115 @@ page 79889 "NGL Doc Editable"
     }
 }
 
+
+table 79895 "NGL Flow Line"
+{
+    DataClassification = SystemMetadata;
+    fields
+    {
+        field(1; "No."; Integer) { }
+        field(2; "Code"; Code[20]) { }
+        field(3; Total; Integer)
+        {
+            FieldClass = FlowField;
+            CalcFormula = count("NGL Line");
+        }
+    }
+    keys { key(PK; "No.") { Clustered = true; } }
+}
+
+page 79891 "NGL Filter Lines"
+{
+    PageType = ListPart;
+    SourceTable = "NGL Line";
+    Editable = false;
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("No."; Rec."No.") { ApplicationArea = All; }
+            }
+        }
+    }
+    trigger OnAfterGetRecord()
+    begin
+        Log.Add();
+    end;
+
+    procedure SetNo(No: Integer)
+    begin
+        Rec.SetRange("No.", No);
+    end;
+
+    var
+        Log: Codeunit "NGL Log";
+}
+
+page 79892 "NGL Flow Lines"
+{
+    PageType = ListPart;
+    SourceTable = "NGL Flow Line";
+    Editable = false;
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("No."; Rec."No.") { ApplicationArea = All; }
+            }
+        }
+    }
+    trigger OnAfterGetRecord()
+    begin
+        Log.Add();
+    end;
+
+    var
+        Log: Codeunit "NGL Log";
+}
+
+page 79893 "NGL Doc Filter"
+{
+    PageType = Document;
+    SourceTable = "NGL Host";
+    ApplicationArea = All;
+    layout
+    {
+        area(Content)
+        {
+            field("No."; Rec."No.") { ApplicationArea = All; }
+            part(Lines; "NGL Filter Lines")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Code" = field("Code");
+            }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    begin
+        CurrPage.Lines.Page.SetNo(Rec."No.");
+    end;
+}
+
+page 79894 "NGL Doc Flow"
+{
+    PageType = Document;
+    SourceTable = "NGL Host";
+    ApplicationArea = All;
+    layout
+    {
+        area(Content)
+        {
+            field("No."; Rec."No.") { ApplicationArea = All; }
+            part(Lines; "NGL Flow Lines")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Code" = field("Code");
+            }
+        }
+    }
+}

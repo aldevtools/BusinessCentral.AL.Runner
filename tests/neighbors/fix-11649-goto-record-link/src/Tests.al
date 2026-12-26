@@ -192,6 +192,51 @@ codeunit 79890 "NGL Tests"
     end;
 
     [Test]
+    procedure FilterSetByHost_SameCode()
+    var
+        Row: Record "NGL Host";
+        Line: Record "NGL Line";
+        Host: TestPage "NGL Doc Filter";
+        Runs: Text;
+    begin
+        Seed('A');
+        Line."No." := 2;
+        Line."Code" := 'A';
+        Line.Insert();
+        Host.OpenEdit();
+        Log.Take();
+        Row.Get(2);
+        Host.GoToRecord(Row);
+        Runs := Log.Take();
+        if Runs <> 'x' then
+            Error('part runs [%1]', Runs);
+        Host.Close();
+    end;
+
+    [Test]
+    procedure FlowField_SameCode()
+    var
+        Row: Record "NGL Host";
+        Line: Record "NGL Line";
+        FlowLine: Record "NGL Flow Line";
+        Host: TestPage "NGL Doc Flow";
+        Runs: Text;
+    begin
+        Seed('A');
+        FlowLine."No." := 1;
+        FlowLine."Code" := 'A';
+        FlowLine.Insert();
+        Host.OpenEdit();
+        Log.Take();
+        Row.Get(2);
+        Host.GoToRecord(Row);
+        Runs := Log.Take();
+        if Runs <> 'x' then
+            Error('part runs [%1]', Runs);
+        Host.Close();
+    end;
+
+    [Test]
     procedure ThreeRowsWalk_SameCode()
     var
         Row: Record "NGL Host";
@@ -217,9 +262,11 @@ codeunit 79890 "NGL Tests"
     var
         Row: Record "NGL Host";
         Line: Record "NGL Line";
+        FlowLine: Record "NGL Flow Line";
     begin
         Row.DeleteAll();
         Line.DeleteAll();
+        FlowLine.DeleteAll();
         Row."No." := 1;
         Row."Code" := 'A';
         Row.Insert();
