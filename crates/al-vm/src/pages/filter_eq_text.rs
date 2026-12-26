@@ -161,7 +161,7 @@ impl Session {
     /// filter is not an answer there. In it, a measured cell (`eq_text_measured`) sets no filter and every other shape refuses. A text on
     /// another page type or field type keeps the filter `filter.rs` parses.
     pub(super) fn eq_text_sets_no_filter(
-        &mut self,
+        &self,
         st: &St,
         rec: &Rec,
         table: &TableDef,
@@ -214,7 +214,7 @@ impl Session {
     ///   typed as a member's name (corpus:"WEQ Tests"/TempWorksheet_BareFilterThenEqFilter: `Order`, then `=Quote` and `=Invoice` keep `Order`), which
     ///   stays.
     pub(super) fn eq_text_measured(
-        &mut self,
+        &self,
         st: &St,
         rec: &Rec,
         table: &TableDef,
@@ -268,7 +268,7 @@ impl Session {
     /// - not on a new row of the test: the calls of `eq_text_extended_calls` on a page of `eq_text_extended_page`
     ///   (`EXTENDED_WORKSHEET_END`, an assumption).
     fn eq_text_open_edit_cell(
-        &mut self,
+        &self,
         st: &St,
         rec: &Rec,
         list: bool,
@@ -395,12 +395,8 @@ impl Session {
     ///   `pinned_end`);
     /// - every control property a literal, or a Visible of `shown_by_extension_variable`;
     /// - a normal source table, with its own table triggers and table extensions or without, no field trigger, no subscriber.
-    fn eq_text_extended_page(&mut self, st: &St, rec: &Rec) -> bool {
-        if st.borrow().pinned_end.is_some()
-            || !self.hist_properties(st)
-            || !self.extended_reads_measured(st)
-            || !self.opened_factbox_reads_measured(st, rec, true)
-        {
+    fn eq_text_extended_page(&self, st: &St, rec: &Rec) -> bool {
+        if st.borrow().pinned_end.is_some() || !self.hist_properties(st) || !self.extended_reads_measured(st) {
             return false;
         }
         let engine = self.engine();
@@ -454,22 +450,6 @@ impl Session {
                                 .all(|(n, _)| FACTBOX_TRIGGERS.contains(&n.as_str()))
                     })
             })
-    }
-
-    /// Whether a FactBox of page `st` whose extension declares OnOpenPage reads as on Business Central after a text; true
-    /// without such a FactBox. A read trigger of the FactBox sees the reads: then only a text that sets no filter (`dropped`)
-    /// and moves the page to another row is as measured (corpus PR 2870 `PartOpen_*` and `All_*`, step `set1`). On the row the
-    /// page already shows, Business Central does not read the FactBox again and the runner does (step `set2`).
-    pub(super) fn opened_factbox_reads_measured(&mut self, st: &St, rec: &Rec, dropped: bool) -> bool {
-        let engine = self.engine();
-        let mut parts = page_of(&engine, st).controls.iter().filter_map(|c| c.part_page);
-        let seen = parts.any(|p| {
-            engine.program.objects[p].page.as_ref().is_some_and(|page| {
-                let extended = |names: &[&str]| page.ext_triggers.iter().any(|(n, ..)| names.contains(&n.as_str()));
-                extended(&["onopenpage"]) && (extended(&READS) || !Self::reads_no_trigger(page))
-            })
-        });
-        !seen || (dropped && matches!(self.on_first_row_of_view(rec), Ok(false)))
     }
 
     /// Whether page `st` declares no property but the plain ones, SourceTableTemporary = true, and of InsertAllowed,

@@ -228,13 +228,12 @@ impl Session {
     /// - a field and a page of `enum_text_field`;
     /// - every atom in a measured form;
     /// - no filter on the field, or only the test's own in a measured form;
-    /// - for a text with a `=` atom, measured reads after the filter (`only_page_triggers_see_reads`, `extended_reads_measured`,
-    ///   `opened_factbox_reads_measured`);
+    /// - for a text with a `=` atom, measured reads after the filter (`only_page_triggers_see_reads`, `extended_reads_measured`);
     /// - a `=` before an ordinal only on a temporary Worksheet (corpus PR 2827 "WLE Tests" `n_ord_base`, `n_ord_ext`).
     ///
     /// A `=` cell that `filter_eq_text.rs` pins stays that module's (no assumption there). An empty text, and a blank one of
     /// which no atom stays, are the caller's: they take the filter off.
-    pub(super) fn enum_text_rule(&mut self, st: &St, rec: &Rec, table: &TableDef, pos: usize, text: &str) -> EnumText {
+    pub(super) fn enum_text_rule(&self, st: &St, rec: &Rec, table: &TableDef, pos: usize, text: &str) -> EnumText {
         let engine = self.engine();
         let RtType::Enum(id) = &table.fields[pos].ty else {
             return EnumText::Unchanged;
@@ -293,7 +292,6 @@ impl Session {
             || (filters > 0 && shown.is_some())
             || (!kept.is_empty() && filter == text && shown.is_none())
             || (kept.is_empty() && text.trim().is_empty())
-            || (!own_reads && !self.opened_factbox_reads_measured(st, rec, kept.is_empty()))
         {
             return EnumText::Unchanged;
         }

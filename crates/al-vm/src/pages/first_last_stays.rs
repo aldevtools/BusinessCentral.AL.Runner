@@ -8,7 +8,9 @@
 //! moved stands off its first row and the re-read takes it back to it. A measured stay over parts that run no code and that
 //! stand where the test left them re-reads them as well; that shows neither in a trigger nor in a row
 //! (testpage/Y15ReapplyMarksSecondaryKey.al:269 passes through it), only in the host answers above, which then stay main's.
-//! Entry points: `host_row_before` (the row and its state before the call, for `test_page_op`), `stay_answer_or_move` (the
+//! A Worksheet over a temporary table that stays on its row after `Filter.SetFilter`, or after a First behind it, is a second
+//! table of cells (`sheet_stay_measured`, assumption `filter-stay-parts`): no part runs a trigger there either.
+//! Entry points: `host_row_before_filter` and `filter_stayed` (from `filter.rs`), `host_row_before` (the row and its state before the call, for `test_page_op`), `stay_answer_or_move` (the
 //! call itself) and `first_last_stayed` (after a stay, from `test_page_op`).
 
 use super::pinned_shape::TestCall;
@@ -404,6 +406,13 @@ fn part_moves(c: &PageState) -> PartMoves {
     }
 }
 
+/// The test's running First follows a `Filter.SetFilter`, with only other Firsts between (corpus PR 2669 "WGP Tests" `first`).
+fn first_behind_filter(st: &St) -> bool {
+    let calls = super::pinned_shape::test_moves(&st.borrow()).unwrap_or_default();
+    let behind = calls.iter().rev().find(|c| **c != TestCall::Page(PageMethod::First));
+    behind == Some(&TestCall::Other(PageMethod::SetFilter))
+}
+
 impl Session {
     /// The row top-level `st` stands on before `name`, when `name` is First, Last, GoToKey or GoToRecord on an open page with
     /// a source table and parts.
@@ -441,6 +450,62 @@ impl Session {
             st.borrow_mut().first_last_stay = stayed.is_some();
         }
         Ok(stayed)
+    }
+
+    /// The row top-level `st` stands on before a `Filter.SetFilter` of the test (`filter_stayed`), or `None` without a stored row.
+    pub(super) fn host_row_before_filter(&mut self, st: &St) -> Result<Option<RowBefore>, Signal> {
+        let Some(key) = self.quiet_parts_key_before_filter(st)? else {
+            return Ok(None);
+        };
+        let stay = Some(self.stay_before(st, &key)?);
+        Ok(Some(RowBefore { key, stay }))
+    }
+
+    /// After a `Filter.SetFilter` of the test on `st`, which stood on the row `before`: whether the page still shows that row in
+    /// a measured shape (`sheet_stay_measured`). No part reads then, whether the text set a filter (corpus PR 2870 `PartOpen_*`
+    /// `set3`) or none (`set2`; corpus PR 2669 `*_S1_Bool0`, `*_S1_EqOrder` `set`).
+    pub(super) fn filter_stayed(&mut self, st: &St, before: &RowBefore) -> Result<bool, Signal> {
+        let Some(stay) = &before.stay else {
+            return Ok(false);
+        };
+        if st.borrow().cursor != Cursor::Row || !Self::same_key(&self.row_key(&self.page_rec(st))?, &before.key) {
+            return Ok(false);
+        }
+        self.sheet_stay_measured(st, stay, &[])
+    }
+
+    /// `st` is a Worksheet with InsertAllowed = false over a temporary table that the test opened with OpenEdit or OpenView, its row unchanged, and each
+    /// part a CardPart or ListPart linked by a field that the test did not move: BC runs no trigger of a part when such a page
+    /// stays on its row (corpus PR 2669 "WGP Tests" `*_S1_*` `set` and `first`: OnAfterGetCurrRecord, OnFindRecord,
+    /// OnAfterGetRecord and a page background task; corpus PR 2870 `PartOpen_*`, `All_*` and corpus PR 2822 `PartExt_*`: a part
+    /// that another app extends). Only a part that runs code shows it: another one reads its rows as main did.
+    fn sheet_stay_measured(&mut self, st: &St, before: &StayBefore, waiting: &[(usize, St)]) -> Result<bool, Signal> {
+        let opened = {
+            let s = st.borrow();
+            !s.lookup && !s.mode_switched_since_open && (s.test_open_view() || s.test_open_edit())
+        };
+        let sheet = matches!(self.stay_host(st)?, Some(StayHost::WorksheetNoInsert));
+        if !opened
+            || !sheet
+            || !self.page_rec(st).borrow().temporary
+            || before.change != RowChange::Unchanged
+            || self.stay_unmeasured(st, before, waiting, true)
+            || self.parts_moved(st)? != PartMoves::None
+        {
+            return Ok(false);
+        }
+        let engine = self.engine();
+        let page = page_of(&engine, st);
+        let parts = self.kept_parts(st);
+        let linked = |i: usize| {
+            let link = page.controls[i].part_link.as_ref();
+            link.is_some_and(|l| l.entries.iter().any(|e| e.host_field().is_some()))
+        };
+        if !parts.iter().all(|(i, _)| linked(*i)) || !parts.iter().any(|(_, c)| self.part_runs_code(c)) {
+            return Ok(false);
+        }
+        assume(Assumption::FilterStayParts);
+        Ok(true)
     }
 
     /// What a stay of a First or Last on the row `key` of `st` is measured on.
@@ -509,6 +574,9 @@ impl Session {
             return Ok(false);
         };
         let answered = std::mem::take(&mut st.borrow_mut().stay_answered);
+        if name == PageMethod::First && first_behind_filter(st) && self.sheet_stay_measured(st, before, waiting)? {
+            return Ok(true);
+        }
         match self.stay_shape(st, name, before, waiting)? {
             StayShape::Measured if self.parts_show_a_stay(st)? => {
                 assume(Assumption::FirstLastStayParts);
@@ -648,7 +716,7 @@ impl Session {
                 _ => return Ok(StayShape::Unmeasured),
             }
         };
-        if self.stay_unmeasured(st, before, waiting) {
+        if self.stay_unmeasured(st, before, waiting, false) {
             return Ok(StayShape::Unmeasured);
         }
         let from = match (&before.change, self.parts_moved(st)?) {
@@ -721,10 +789,9 @@ impl Session {
     /// The stay is outside the measured cells in a way other than its host, open and earlier calls: on a host that finds its
     /// own rows (no cell's host declares OnFindRecord or OnNextRecord; neighbors Report_FindCard_*), from a new row, while a
     /// part waits for its refresh, after the host read the row of its part, or with a part outside them
-    /// (`stay_part_unmeasured`).
-    fn stay_unmeasured(&mut self, st: &St, before: &StayBefore, waiting: &[(usize, St)]) -> bool {
-        if self.declares(st, "onfindrecord")
-            || self.declares(st, "onnextrecord")
+    /// (`stay_part_unmeasured`; `parts_find`: a part that finds its own rows is measured).
+    fn stay_unmeasured(&mut self, st: &St, before: &StayBefore, waiting: &[(usize, St)], parts_find: bool) -> bool {
+        if self.finds_own_rows(st)
             || before.on_new
             || !waiting.is_empty()
             || !self.parts_waiting_refresh(st).is_empty()
@@ -740,9 +807,10 @@ impl Session {
         }
         let engine = self.engine();
         let page = page_of(&engine, st);
-        self.kept_parts(st)
-            .into_iter()
-            .any(|(i, child)| self.stay_part_unmeasured(page.controls[i].part_link.as_ref(), &child))
+        self.kept_parts(st).into_iter().any(|(i, child)| {
+            (!parts_find && self.finds_own_rows(&child))
+                || self.stay_part_unmeasured(page.controls[i].part_link.as_ref(), &child)
+        })
     }
 
     /// A stay shows on the parts of top-level `st` that a literal `Visible = false` leaves in (`part_eliminated`): one runs
@@ -845,7 +913,7 @@ impl Session {
         if moves == PartMoves::Other || (matches!(moves, PartMoves::One(_)) && part_type != "listpart") {
             return true;
         }
-        part_changed(&child.borrow()) || self.part_rows_unmeasured(link, child)
+        part_changed(&child.borrow()) || Self::part_rows_unmeasured(link)
     }
 
     /// Part `child` (linked by `link`, of page type `part_type`), which the test moved onto its new line with one New, is
@@ -861,15 +929,16 @@ impl Session {
             || part_changed(&child.borrow())
             || link.is_none_or(|l| !l.entries.iter().any(|e| e.host_field().is_some()))
             || self.declares(child, "onnewrecord")
-            || self.part_rows_unmeasured(link, child)
+            || Self::part_rows_unmeasured(link)
     }
 
-    /// The rows part `child` (linked by `link`) shows are outside the measured cells: it finds them itself, or its link has
-    /// a provider or a filter term.
-    fn part_rows_unmeasured(&self, link: Option<&ir::PartLink>, child: &St) -> bool {
-        if self.declares(child, "onfindrecord") || self.declares(child, "onnextrecord") {
-            return true;
-        }
+    /// Page `st` declares OnFindRecord or OnNextRecord.
+    fn finds_own_rows(&self, st: &St) -> bool {
+        self.declares(st, "onfindrecord") || self.declares(st, "onnextrecord")
+    }
+
+    /// The rows part `child` (linked by `link`) shows are outside the measured cells: its link has a provider or a filter term.
+    fn part_rows_unmeasured(link: Option<&ir::PartLink>) -> bool {
         let Some(link) = link else {
             return false;
         };

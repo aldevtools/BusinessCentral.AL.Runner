@@ -332,7 +332,7 @@ impl Session {
     /// `Filter.SetFilter` (not `SetCurrentKey` or `Ascending`).
     fn filter_changed(&mut self, st: &St, set_filter: bool) -> Result<(), Signal> {
         let quiet_from = match set_filter {
-            true => self.quiet_parts_key_before_filter(st)?,
+            true => self.host_row_before_filter(st)?,
             false => None,
         };
         // A list that reads each row once more in a key other than its primary key refills as it opens, the first row three times
@@ -426,9 +426,15 @@ impl Session {
         if st.borrow().host.is_some() {
             return self.sync_dependents(st);
         }
+        // A filter that leaves the page on its row reads no part (`first_last_stays.rs`).
+        if let Some(before) = &quiet_from
+            && self.filter_stayed(st, before)?
+        {
+            return Ok(());
+        }
         // The measured host's parts without a link keep their rows (`host_moves_quiet_parts.rs`).
         let quiet = match quiet_from {
-            Some(key) => self.quiet_parts_after_set_filter(st, &key)?,
+            Some(before) => self.quiet_parts_after_set_filter(st, &before.key)?,
             None => None,
         };
         match quiet {
