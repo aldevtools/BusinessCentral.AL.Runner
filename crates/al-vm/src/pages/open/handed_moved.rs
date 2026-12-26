@@ -80,6 +80,22 @@ impl Session {
         s.set_record.clone().filter(|_| !view_or_kept)
     }
 
+    /// Before OnOpenPage: Rec notes the fields the record of SetRecord filters, for [`Self::set_record_filters_overwritten`].
+    pub(super) fn note_set_record_filters(&self, st: &St) {
+        if let Some(given) = Self::given_by_set_record(st).filter(|_| self.has_source(st)) {
+            let rec = self.page_rec(st);
+            let given = given.borrow().filters.clone();
+            rec.borrow_mut().filters.note_set_record(&given);
+        }
+    }
+
+    /// Whether code wrote a filter on a field the record of SetRecord filters since page `st` opened. No cell measures the
+    /// record such a page hands back: which filters came with the record cannot be told any more.
+    pub(in crate::pages) fn set_record_filters_overwritten(&self, st: &St) -> bool {
+        Self::given_by_set_record(st).is_some_and(|given| !given.borrow().filters.is_empty())
+            && !self.page_rec(st).borrow().filters.keeps_set_record_fields()
+    }
+
     /// After OnOpenPage: a Card whose Rec took no filters of the record it was handed shows the row of that record although
     /// the filters hide it, which marks the assumption.
     fn mark_row_the_view_hid(&mut self, st: &St) -> Result<(), Signal> {

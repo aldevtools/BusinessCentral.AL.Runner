@@ -353,6 +353,7 @@ impl Session {
     fn on_open_page(&mut self, st: &St, linked: bool) -> Result<Option<Value>, Signal> {
         self.pages.run_page_link_opening += u32::from(linked);
         let before = self.rec_before_open(st)?;
+        self.note_set_record_filters(st);
         let filters_before = self.filters_before_open(st);
         let caption_before = st.borrow().caption.clone();
         let opened = self.on_open_page_noting_lookup(st);

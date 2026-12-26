@@ -88,10 +88,14 @@ impl Session {
             && self.has_source(st)
     }
 
-    /// `modal_rule` for the record the caller gets back: measured over database rows only, and after an action that took the row out
-    /// of the view only for the pages of `left_row_page`.
+    /// `modal_rule` for the record the caller gets back: measured over database rows only, after an action that took the row out
+    /// of the view only for the pages of `left_row_page`, and with a filtered record of SetRecord only while no code wrote a
+    /// filter on the same field.
     pub(super) fn modal_record_rule(&self, st: &St) -> bool {
-        self.modal_rule(st) && !st.borrow().left_row_unmeasured && !self.page_rec(st).borrow().temporary
+        self.modal_rule(st)
+            && !st.borrow().left_row_unmeasured
+            && !self.page_rec(st).borrow().temporary
+            && !self.set_record_filters_overwritten(st)
     }
 
     /// The lookup mode page `st` is in now and the one it was opened in: `CurrPage.LookupMode` in its OnOpenPage does not change

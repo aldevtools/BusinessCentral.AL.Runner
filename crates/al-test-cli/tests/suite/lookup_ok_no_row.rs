@@ -300,3 +300,71 @@ fn an_action_that_takes_the_row_out_keeps_the_earlier_rule_where_no_cell_measure
         assert_eq!((rec.as_str(), flagged), ("A/X", false), "{name}");
     }
 }
+
+// The close leaves out the filters that came with the record of SetRecord only while page code wrote no filter on their fields:
+// no cell measures a page whose OnOpenPage does, so it keeps the row it showed, as before the rule. The control is a page that
+// writes none (corpus-pr2804: cells VR1 of the matrix `record-after-close`).
+#[test]
+fn a_filter_the_page_writes_on_a_field_the_set_record_record_filters_keeps_the_earlier_rule() {
+    let grp = "R.SetRange(Grp, 'X');";
+    let shapes = [
+        ("Same", grp, "Rec.SetRange(Grp, 'X');"),
+        ("SameText", grp, "Rec.SetFilter(Grp, '%1', 'X');"),
+        ("Dropped", grp, "Rec.SetRange(Grp);"),
+        ("DroppedText", grp, "Rec.SetFilter(Grp, '');"),
+        ("ResetFirst", grp, "Rec.Reset(); Rec.SetRange(Grp, 'X');"),
+        (
+            "OtherGroup",
+            grp,
+            "Rec.FilterGroup(2); Rec.SetRange(Grp, 'X'); Rec.FilterGroup(0);",
+        ),
+        ("OneCopied", grp, "R.SetRange(Grp, 'X'); R.CopyFilter(Grp, Rec.Grp);"),
+        ("AllCopied", grp, "R.SetRange(Grp, 'X'); Rec.CopyFilters(R);"),
+        ("View", grp, "Rec.SetView('WHERE(Grp=CONST(X))');"),
+        (
+            "Key",
+            "R.SetRange(\"No.\", 'A', 'B');",
+            "Rec.SetRange(\"No.\", 'A', 'B');",
+        ),
+        ("Control", grp, ""),
+    ];
+    let (mut pages, mut tests) = (String::new(), String::new());
+    for (i, (name, given, open)) in shapes.iter().enumerate() {
+        for (j, (page_type, content)) in [("List", "repeater(G)"), ("Card", "group(G)")].iter().enumerate() {
+            let id = 62730 + 2 * i + j;
+            let page = format!("LNR {name} {page_type}");
+            pages += &format!(
+                "page {id} \"{page}\" {{ PageType = {page_type}; SourceTable = \"LNR Row\";
+                   layout {{ area(Content) {{ {content} {{ field(\"No.\"; Rec.\"No.\") {{ }} }} }} }}
+                   trigger OnOpenPage() var R: Record \"LNR Row\"; begin {open} end; }}\n"
+            );
+            tests += &format!(
+                "[Test] [HandlerFunctions('{name}{page_type}H')] procedure {name}{page_type}()
+                 var R: Record \"LNR Row\"; P: Page \"{page}\"; begin
+                   R.DeleteAll(); R.\"No.\" := 'A'; R.Grp := 'X'; R.Insert(); R.\"No.\" := 'B'; R.Insert();
+                   R.Get('A'); {given}
+                   P.SetRecord(R); P.LookupMode(true); if P.RunModal() <> Action::LookupCancel then Error('answer');
+                   Clear(R); P.GetRecord(R); Error('%1/%2', R.\"No.\", R.Grp); end;
+                 [ModalPageHandler] procedure {name}{page_type}H(var P: TestPage \"{page}\") var R: Record \"LNR Row\"; begin
+                   R.Get('A'); R.Grp := 'Y'; R.Modify(); P.Cancel().Invoke(); end;\n"
+            );
+        }
+    }
+    let src = format!("{OBJECTS}\n{pages}codeunit 62720 T {{ Subtype = Test;\n{tests} }}");
+    let mut answers = Vec::new();
+    for (name, outcome, marks) in al_testkit::outcomes_and_marks_alone_in(&src, "T") {
+        let Outcome::Fail(text) = outcome else {
+            panic!("{name}: {outcome:?}")
+        };
+        let rec = text.lines().next().unwrap_or_default().to_string();
+        answers.push((name, rec, marks.contains(&ModalBuiltinOkCancelShapes)));
+    }
+    for (name, rec, flagged) in answers {
+        let want = if name.starts_with("Control") {
+            ("A/Y", true)
+        } else {
+            ("A/X", false)
+        };
+        assert_eq!((rec.as_str(), flagged), want, "{name}");
+    }
+}
