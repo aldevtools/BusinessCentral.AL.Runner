@@ -769,9 +769,13 @@ fn no_process_starts_until_the_first_call() {
         ..Default::default()
     });
     h.availability().unwrap();
-    let sess = h.open_session(&DotNetSessionConfig::default());
+    let mut sess = h.open_session(&DotNetSessionConfig::default());
+    sess.set_region_culture(Some("en-US")).unwrap();
     sess.close();
-    assert!(!marker.exists(), "an unused session starts nothing");
+    assert!(
+        !marker.exists(),
+        "an unused session starts nothing, a culture alone neither"
+    );
     let mut sess = h.open_session(&DotNetSessionConfig::default());
     let _ = sess.invoke(st("System.Convert"), "ToInt32", vec![s("1")]);
     assert!(marker.exists(), "the first call starts the process");
@@ -2364,7 +2368,11 @@ fn the_culture_of_an_unmeasured_place_ends_with_it_and_with_its_session() {
         .unwrap();
     a.set_region_culture(None).unwrap();
     assert_eq!(pattern(&mut *a), narrow, "a format AL code changed there stays");
-    let refused = a.set_region_culture(Some("de-DE")).unwrap_err().to_string();
+    a.set_region_culture(Some("de-DE")).unwrap();
+    let refused = a
+        .get_property(st("System.Globalization.CultureInfo"), "CurrentCulture")
+        .unwrap_err()
+        .to_string();
     assert!(refused.contains("'de-DE' is not measured"), "{refused}");
     a.close();
     let mut b = h.open_session(&DotNetSessionConfig::default());

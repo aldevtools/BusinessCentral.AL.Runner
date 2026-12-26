@@ -1106,6 +1106,10 @@ struct SidecarSession {
     unacked: std::collections::VecDeque<u64>,
     /// The accessor the next request may walk (`DotNetSession::permit_walk`), sent as "walk" and cleared by that request.
     walk: Option<Accessor>,
+    /// The region of `DotNetSession::set_region_culture`, and the one the process was told. The next request sends a new one
+    /// first, so that no process starts for the culture alone.
+    region: Option<String>,
+    region_sent: Option<String>,
 }
 
 impl Proc {
@@ -1177,6 +1181,8 @@ impl SidecarSession {
             next_id: 1,
             unacked: std::collections::VecDeque::new(),
             walk: None,
+            region: None,
+            region_sent: None,
         }
     }
 
@@ -1402,6 +1408,10 @@ impl SidecarSession {
                 return Err(DotNetFailure::Refused(why));
             }
         }
+        if self.region != self.region_sent {
+            self.raw_request(json!({"op":"culture","name":self.region}))?;
+            self.region_sent = self.region.clone();
+        }
         let began = std::time::Instant::now();
         let reply = self.raw_request(req);
         let mut st = lock(&self.shared.stats);
@@ -1555,7 +1565,8 @@ impl DotNetSession for SidecarSession {
             .is_ok_and(|v| v["value"] == json!(true))
     }
     fn set_region_culture(&mut self, region: Option<&str>) -> Result<(), DotNetFailure> {
-        self.request(json!({"op":"culture","name":region})).map(|_| ())
+        self.region = region.map(str::to_string);
+        Ok(())
     }
     fn release(&mut self, handles: &[DotNetHandle]) {
         if self.dead.is_some() {

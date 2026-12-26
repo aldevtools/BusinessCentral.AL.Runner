@@ -3,7 +3,8 @@
 //!
 //! Pinned with a plain space: the session (corpus:"LT DotNet DtAmPmSpace"/AmPm_ObjectNowAndCulture) and a report without a region
 //! (corpus:"LT DotNet DtAmPmSpace"/AmPm_ReportFormatRegion). Not measured, so .NET's text stays: a report with a `FormatRegion`
-//! or `Language`, from the property, the variable or a trigger, and a request page with its handler.
+//! or `Language`, from the property, the variable or a trigger (its OnInitReport too), a request page, shown or not, and the
+//! handlers of both.
 
 use super::*;
 
@@ -29,6 +30,18 @@ impl Session {
         let done = f(self);
         self.report.dotnet_culture_unmeasured = outer;
         done
+    }
+
+    /// `f`, OnInitReport of the report whose `FormatRegion` property is in `region_in_init`.
+    pub(super) fn init_report_in_its_culture<T>(&mut self, f: impl FnOnce(&mut Self) -> T) -> T {
+        self.in_unmeasured_culture(self.report.region_in_init.is_some(), f)
+    }
+
+    /// `f`, code of a report beside its triggers: the triggers of a request page that is not shown, or a [ReportHandler]. Outside a
+    /// started run (a SaveAs of a processing-only report, which only fails) the code is the session's, as at the first use of a
+    /// report variable.
+    pub(crate) fn beside_report_in_its_culture<T>(&mut self, f: impl FnOnce(&mut Self) -> T) -> T {
+        self.in_unmeasured_culture(!self.report.report_preview_pinned.is_empty(), f)
     }
 
     /// `CurrReport.FormatRegion :=` or `CurrReport.Language :=` ran in code of `running`: the rest of the run is not measured,
