@@ -61,5 +61,4 @@ G1R Reader Tests::Page_Other	ASSUMED group-one-filter-forms-other-variable (corp
 G1R Reader Tests::Page_New	ASSUMED group-one-filter-forms-other-variable (corpus PR 2583, RECFG1StaleReaders.Codeunit.al: Page_New)
 G1R Reader Tests::NestedDataItem_Back	ASSUMED group-one-filter-forms-other-variable (main does not run the second variable's SetRange; the nested item asks for no set; all five rows after a take-back, not measured for a nested item)
 G1R Reader Tests::NestedTableElement_Back	ASSUMED group-one-filter-forms-other-variable (main does not run the second variable's SetRange; the nested item asks for no set; all five rows after a take-back, not measured for a nested item)
-G1R Reader Tests::GetViewBoolean_Record	PINNED corpus:"REC RPU Probe"/FilterPageBuilder_GetView_BooleanFilter for the number form; corpus PR 2583, RECFG1StaleReaders.Codeunit.al for Record.GetView(false)
-G1R Reader Tests::GetViewBoolean_Named	main marks it only because earlier tests of the codeunit were refused there; same text on both
+G1R Reader Tests::GetViewBoolean_Record	ASSUMED record-getview-boolean-number (corpus PR 2583, RECFG1StaleReaders.Codeunit.al: Group1_StaleReaders_GetViewBoolean_True)
