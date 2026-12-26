@@ -249,6 +249,8 @@ pub(super) fn own_reach_that_bounds(
 ) -> Option<ReachFacts> {
     let index = engine.derived(|| ReachIndex::new(&engine.events, lowered));
     // `writes` holds the tables the reach can change (`ReachIndex::changed_tables`), a Rename's related tables included.
+    // It is the one rule of the full reach, applied to the codeunit's own reach and to each open subscriber's alike: a
+    // table it adds counts as written, so it is left not known with the rest.
     let reach = |roots: &[_]| {
         let mut f = union_reach_facts_without_database_events(&engine.events, lowered, &index, roots, &[]);
         f.writes = index.changed_tables(lowered, &f);

@@ -1606,11 +1606,7 @@ fn run_codeunit_inner(
     if let Some(from) = carried_from {
         carry_disabled(
             &mut session,
-            (from, &|session: &mut Session, roots, known| {
-                let ran = (changes_from, al_runner_object);
-                let at_start = || start.scratch(scratch, &perturb);
-                super::not_run_link::own_reach_that_bounds(session, (engine, lowered), roots, known, ran, at_start)
-            }),
+            (from, (al_runner_object, &|| start.scratch(scratch, &perturb))),
             runner_disabled.then_some(scratch.runner),
             &out,
             (engine, lowered),
@@ -1708,20 +1704,16 @@ fn not_run_after_panic(
     }
 }
 
-/// Measures the own reach of the codeunit that ran in a session (`not_run_link.rs` `own_reach_that_bounds`), from these
-/// roots, when that function accepts it.
-type OwnReach<'a> = &'a dyn Fn(
-    &mut Session,
-    Vec<(usize, usize)>,
-    fn(&super::written::ReachFacts, &Lowered) -> bool,
-) -> Option<super::written::ReachFacts>;
+/// What `not_run_link.rs` `own_reach_that_bounds` asks of the run beside `changes_from`: its runner codeunit, and a
+/// session at the codeunit's start state.
+type OwnReach<'a> = (Option<usize>, &'a dyn Fn() -> Option<(Session, BTreeSet<u32>)>);
 
 /// What a codeunit under Disabled isolation left for the later codeunits ([`CARRIED`]), from `start` on. `runner`: the
 /// isolation is a test runner's TestIsolation = Disabled, with the runner codeunit when one is given (not al-runner's own).
 #[allow(clippy::too_many_arguments)]
 fn carry_disabled(
     session: &mut Session,
-    ((start, rollbacks_at_start), own_reach): ((al_vm::Baseline, u64), OwnReach),
+    ((start, rollbacks_at_start), (al_runner, at_start)): ((al_vm::Baseline, u64), OwnReach),
     runner: Option<Option<usize>>,
     out: &[(String, Outcome)],
     (engine, lowered): (&Arc<Engine>, &Lowered),
@@ -1769,7 +1761,14 @@ fn carry_disabled(
     // A test runner's own triggers are not in the own reach: it keeps the full one.
     let own = |roots, known: fn(&_, &_) -> bool| match runner_disabled {
         true => None,
-        false => own_reach(session, roots, known),
+        false => super::not_run_link::own_reach_that_bounds(
+            session,
+            (engine, lowered),
+            roots,
+            known,
+            (changes_from, al_runner),
+            at_start,
+        ),
     };
     let reach = partial.then(|| super::not_run_link::partial_reach((engine, lowered), object, own));
     if let Some((reach, measured)) = &reach {

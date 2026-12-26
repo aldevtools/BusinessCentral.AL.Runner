@@ -338,3 +338,35 @@ fn an_open_subscriber_that_leaves_at_once_outside_install_names_nothing() {
         false,
     );
 }
+
+/// A company-open subscriber of a started session renames: the tables a Rename rewrites count as written too, so a
+/// reader of a related table stays not known although the run changed no row of it.
+#[test]
+fn a_rename_of_an_open_subscriber_leaves_the_related_tables_unknown() {
+    let o = outcomes_of("Partial Row", START, "", RENAMING);
+    assert_later(&o, true);
+    not_run(&o, "ReadsTheRelatedRow");
+}
+
+/// A subscriber that renames a row of "Renamed Row" when a started session opens the company, and a reader of the table
+/// that relates to it.
+const RENAMING: &str = r#"
+table 51804 "Renamed Row" { fields { field(1; K; Code[20]) { } } keys { key(PK; K) { Clustered = true; } } }
+table 51805 "Related Row"
+{
+    fields { field(1; K; Code[20]) { } field(2; Head; Code[20]) { TableRelation = "Renamed Row"; } }
+    keys { key(PK; K) { Clustered = true; } }
+}
+codeunit 51805 "Renaming Subscriber"
+{
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"Company Triggers", 'OnCompanyOpenCompleted', '', false, false)]
+    local procedure Opened() var R: Record "Renamed Row"; begin if R.Get('A') then R.Rename('B'); end;
+}
+codeunit 51844 "Related Row Reader"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    RequiredTestIsolation = Function;
+    [Test] procedure ReadsTheRelatedRow() var R: Record "Related Row"; begin if R.IsEmpty() then; end;
+}
+"#;

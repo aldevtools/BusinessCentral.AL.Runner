@@ -53,8 +53,8 @@ pub(crate) fn can_run(lowered: &Lowered, events: &al_vm::events::Registry) -> Ve
 }
 
 /// Whether `body` starts with `if Session.GetExecutionContext() <> C then exit;` for a context C other than Normal. The
-/// company open of a session outside install and upgrade code has the context Normal (corpus:"BF Company Open Tests",
-/// events/general/BfCompanyOpenTests.al:30), and the VM gives a started session the same one.
+/// company open of a session outside install and upgrade code has the context Normal (corpus:"LT BF Company Open Tests",
+/// events/platform-triggers/BfCompanyOpenTests.al:30), and the VM gives a started session the same one.
 fn leaves_at_once(body: &[Stmt]) -> bool {
     use al_builtins::builtin_id::ids::SESSION_GETEXECUTIONCONTEXT_1;
     let first = body.iter().find(|s| !matches!(s, Stmt::Pos(_)));
