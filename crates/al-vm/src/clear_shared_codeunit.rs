@@ -964,9 +964,10 @@ impl Session {
     /// The cells of `ClearAll()` in owner kind `o` that open corpus PR 2867 measures beside [`measured`]'s, for
     /// [`five_stores`] (CODClearFacePlus.Codeunit.al, assumption clear-all-store-owners-and-states): the reset in place under
     /// every owner kind but a report. Its tests cross the five owners with an instance no call made, one a call made that
-    /// wrote nothing, one with scalars only and one with rows, held by an interface in eight kinds of slot or by a codeunit
-    /// variable, and a wrapper nothing else holds whose inner store another variable holds. Any other store nothing else
-    /// holds, and a temporary table a record outside shares, is not in it.
+    /// wrote nothing, one with scalars only and one with rows, held by an interface in eight kinds of slot, by a codeunit
+    /// variable, an array element, a Variant or the owner's second global, and a wrapper nothing else holds whose inner
+    /// store another variable holds. Any other store nothing else holds, and a temporary table a record outside shares, is
+    /// not in it.
     fn probed_cell(
         &self,
         o: Owner,
