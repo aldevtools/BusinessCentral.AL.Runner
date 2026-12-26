@@ -565,3 +565,42 @@ page 79906 "NGL Doc Group"
     }
 }
 
+
+table 79907 "NGL Calc Host"
+{
+    DataClassification = SystemMetadata;
+    fields
+    {
+        field(1; "No."; Integer) { }
+        field(2; "Code"; Code[20]) { }
+        field(3; Flag; Boolean) { }
+        field(4; Name; Text[30]) { }
+        field(5; "Calc Code"; Code[20])
+        {
+            FieldClass = FlowField;
+            CalcFormula = lookup("NGL Line"."Code" where("No." = field("No.")));
+        }
+    }
+    keys { key(PK; "No.") { Clustered = true; } }
+}
+
+page 79908 "NGL Doc Calc"
+{
+    PageType = Document;
+    SourceTable = "NGL Calc Host";
+    ApplicationArea = All;
+    layout
+    {
+        area(Content)
+        {
+            field("No."; Rec."No.") { ApplicationArea = All; }
+            field("Calc Code"; Rec."Calc Code") { ApplicationArea = All; }
+            part(Lines; "NGL Lines")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Code" = field("Calc Code");
+            }
+        }
+    }
+}
+

@@ -110,6 +110,10 @@ impl Session {
         };
         let rec = self.page_rec(child);
         let table = self.table(&self.page_rec(child))?;
+        // The cells link a stored host field, not a calculated one.
+        if !self.table(&self.page_rec(host))?.fields[host_field].stored {
+            return Ok(false);
+        }
         // A FlowField may have changed with no write to the row; a filter beside the link may hide the shown row.
         if table.fields.iter().any(|f| !f.stored && f.id < FIRST_SYSTEM_FIELD)
             || rec.borrow().filters.iter().any(|f| f.group != LINK_GROUP)

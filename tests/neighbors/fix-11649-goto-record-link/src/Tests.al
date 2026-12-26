@@ -427,6 +427,33 @@ codeunit 79890 "NGL Tests"
     end;
 
     [Test]
+    procedure CalculatedHostField_SameCode()
+    var
+        Row: Record "NGL Calc Host";
+        Line: Record "NGL Line";
+        CalcRow: Record "NGL Calc Host";
+        Host: TestPage "NGL Doc Calc";
+        Runs: Text;
+    begin
+        Seed('A');
+        CalcRow."No." := 1;
+        CalcRow.Insert();
+        CalcRow."No." := 2;
+        CalcRow.Insert();
+        Line."No." := 2;
+        Line."Code" := 'A';
+        Line.Insert();
+        Host.OpenEdit();
+        Log.Take();
+        Row.Get(2);
+        Host.GoToRecord(Row);
+        Runs := Log.Take();
+        if Runs <> 'xxx' then
+            Error('part runs [%1]', Runs);
+        Host.Close();
+    end;
+
+    [Test]
     procedure ThreeRowsWalk_SameCode()
     var
         Row: Record "NGL Host";
@@ -453,8 +480,10 @@ codeunit 79890 "NGL Tests"
         Row: Record "NGL Host";
         Line: Record "NGL Line";
         FlowLine: Record "NGL Flow Line";
+        CalcRow: Record "NGL Calc Host";
     begin
         Row.DeleteAll();
+        CalcRow.DeleteAll();
         Line.DeleteAll();
         FlowLine.DeleteAll();
         Row."No." := 1;
