@@ -5,6 +5,7 @@
 
 pub mod array_builtins;
 mod blob_form;
+mod blob_replaced;
 mod buffer_assumption;
 mod closing_date_days;
 mod conv_undefined;
