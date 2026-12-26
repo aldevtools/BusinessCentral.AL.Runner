@@ -69,8 +69,8 @@ impl Session {
     /// `Delete` never raises it.
     ///
     /// [`RecordState::row_id`]: al_builtins::value::RecordState::row_id
-    pub(super) fn changed_system_id(&self, t: &TableDef, rec: &Rec) -> Result<(), Signal> {
-        if !Self::holds_other_system_id(t, rec) {
+    pub(super) fn changed_system_id(&self, t: &TableDef, rec: &Rec, of_al: bool) -> Result<(), Signal> {
+        if !of_al || !Self::holds_other_system_id(t, rec) {
             return Ok(());
         }
         let fields = rec.borrow().fields.clone();

@@ -861,10 +861,8 @@ impl Session {
                     }
                     self.run_ext_trigger(&t, "OnModify", rec, xrec.as_ref())?;
                 }
-                if caller.is_al_statement() {
-                    let system_id = self.changed_system_id(&t, rec);
-                    self.asked_if_refused(rec, &t, system_id)?;
-                }
+                let system_id = self.changed_system_id(&t, rec, caller.is_al_statement());
+                self.asked_if_refused(rec, &t, system_id)?;
                 // A trigger put the id back: the check left out above (corpus PR 2555 `SidRestored_*`; with the id assigned
                 // BC raises DB:RecordChanged on a stale buffer, main's stale rule answers without an error).
                 if other_id
@@ -1976,7 +1974,7 @@ impl Session {
                 // Names the new key (`changed_system_id.rs`).
                 // Either error leaves Rec as it was before the Rename, a trigger's writes undone too (corpus PR 2555 `SidMatrix_*`,
                 // the variable after the error).
-                let system_id = from_al.then(|| self.changed_system_id(&t, rec)).unwrap_or(Ok(()));
+                let system_id = self.changed_system_id(&t, rec, from_al);
                 if let Err(e) = self.asked_if_refused(rec, &t, system_id.and(stale)) {
                     rec.borrow_mut().fields = old.clone().into();
                     return Err(e);
