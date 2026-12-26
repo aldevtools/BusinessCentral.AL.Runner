@@ -92,6 +92,30 @@ codeunit 78690 "NB JL Helper"
         Result := Format(L.IndexOf(Searched)) + '/' + Format(L.Contains(Searched), 0, 9) + '/' + Format(L.LastIndexOf(Searched));
         Result += '/' + Format(L.Remove(Searched), 0, 9) + '/' + Format(L.Count());
     end;
+
+    procedure Render(Member: Text; Content: JsonToken) Result: Text
+    var
+        Rep: Report "NB JL Own Payload";
+        OutS: OutStream;
+    begin
+        Rep.SetPayload(Member, Content);
+        Row.Data.CreateOutStream(OutS);
+        ClearLastError();
+        Result := Format(Rep.SaveAs('', ReportFormat::Xml, OutS), 0, 9);
+        Result += ' ' + GetLastErrorText();
+    end;
+
+    procedure RenderExtended(Member: Text; Content: JsonToken) Result: Text
+    var
+        Rep: Report "NB JL Base";
+        OutS: OutStream;
+    begin
+        Rep.SetPayload(Member, Content);
+        Row.Data.CreateOutStream(OutS);
+        ClearLastError();
+        Result := Format(Rep.SaveAs('', ReportFormat::Xml, OutS), 0, 9);
+        Result += ' ' + GetLastErrorText();
+    end;
 }
 
 table 78691 "NB JL Row"
@@ -108,6 +132,83 @@ table 78691 "NB JL Row"
     {
         key(PK; "Entry No.") { }
     }
+}
+
+report 78690 "NB JL Own Payload"
+{
+    UseRequestPage = false;
+
+    dataset
+    {
+        dataitem(Number; Integer)
+        {
+            DataItemTableView = where(Number = const(1));
+            column(No; Number) { }
+        }
+    }
+
+    trigger OnPreRendering(var RenderingPayload: JsonObject)
+    begin
+        RenderingPayload.Add(Member, Content);
+    end;
+
+    var
+        Member: Text;
+        Content: JsonToken;
+
+    procedure SetPayload(NewMember: Text; NewContent: JsonToken)
+    begin
+        Member := NewMember;
+        Content := NewContent;
+    end;
+
+    procedure GetPayload(var OutMember: Text; var OutContent: JsonToken)
+    begin
+        OutMember := Member;
+        OutContent := Content;
+    end;
+}
+
+report 78691 "NB JL Base"
+{
+    UseRequestPage = false;
+
+    dataset
+    {
+        dataitem(Number; Integer)
+        {
+            DataItemTableView = where(Number = const(1));
+            column(No; Number) { }
+        }
+    }
+
+    var
+        Member: Text;
+        Content: JsonToken;
+
+    procedure SetPayload(NewMember: Text; NewContent: JsonToken)
+    begin
+        Member := NewMember;
+        Content := NewContent;
+    end;
+
+    procedure GetPayload(var OutMember: Text; var OutContent: JsonToken)
+    begin
+        OutMember := Member;
+        OutContent := Content;
+    end;
+}
+
+reportextension 78692 "NB JL Extension" extends "NB JL Base"
+{
+    trigger OnPreRendering(var RenderingPayload: JsonObject)
+    var
+        PayloadMember: Text;
+        PayloadContent: JsonToken;
+    begin
+        GetPayload(PayloadMember, PayloadContent);
+        RenderingPayload.Add(PayloadMember, PayloadContent);
+    end;
 }
 
 codeunit 78692 "NB JL Served"
@@ -562,9 +663,204 @@ codeunit 78692 "NB JL Served"
         R := H.TokS(H.Tok('{"a":1.5}'), H.Tok('null'));
         H.AreEqual('0/false/0/false/1', R);
     end;
+
+    [Test]
+    procedure Shorter_OneAgainstTheSameTwice()
+    var
+        T, T2: JsonToken;
+        Ar: array[2] of JsonToken;
+        V: JsonValue;
+        O, O2: JsonObject;
+        A, A2: JsonArray;
+        L: List of [JsonToken];
+        InS: InStream;
+        R: Text;
+    begin
+        R := H.TokS(H.Tok('[1]'), H.Tok('[1,1]'));
+        H.AreEqual('0/false/0/false/1', R);
+    end;
+
+    [Test]
+    procedure Shorter_TwoAgainstThree()
+    var
+        T, T2: JsonToken;
+        Ar: array[2] of JsonToken;
+        V: JsonValue;
+        O, O2: JsonObject;
+        A, A2: JsonArray;
+        L: List of [JsonToken];
+        InS: InStream;
+        R: Text;
+    begin
+        R := H.TokS(H.Tok('[1,2]'), H.Tok('[1,2,3]'));
+        H.AreEqual('0/false/0/false/1', R);
+    end;
+
+    [Test]
+    procedure Shorter_EmptyAgainstNull()
+    var
+        T, T2: JsonToken;
+        Ar: array[2] of JsonToken;
+        V: JsonValue;
+        O, O2: JsonObject;
+        A, A2: JsonArray;
+        L: List of [JsonToken];
+        InS: InStream;
+        R: Text;
+    begin
+        R := H.TokS(H.Tok('[]'), H.Tok('[null]'));
+        H.AreEqual('0/false/0/false/1', R);
+    end;
+
+    [Test]
+    procedure Shorter_InAnArrayList()
+    var
+        T, T2: JsonToken;
+        Ar: array[2] of JsonToken;
+        V: JsonValue;
+        O, O2: JsonObject;
+        A, A2: JsonArray;
+        L: List of [JsonToken];
+        InS: InStream;
+        R: Text;
+    begin
+        R := H.ArrS(H.Tok('[1]').AsArray(), H.Tok('[1,1]').AsArray());
+        H.AreEqual('0/false/0/false/1', R);
+    end;
+
+    [Test]
+    procedure TrueAgainstItsText()
+    var
+        T, T2: JsonToken;
+        Ar: array[2] of JsonToken;
+        V: JsonValue;
+        O, O2: JsonObject;
+        A, A2: JsonArray;
+        L: List of [JsonToken];
+        InS: InStream;
+        R: Text;
+    begin
+        R := H.TokS(H.Tok('true'), H.Tok('"true"'));
+        H.AreEqual('0/false/0/false/1', R);
+    end;
+
+    [Test]
+    procedure FalseAgainstItsText()
+    var
+        T, T2: JsonToken;
+        Ar: array[2] of JsonToken;
+        V: JsonValue;
+        O, O2: JsonObject;
+        A, A2: JsonArray;
+        L: List of [JsonToken];
+        InS: InStream;
+        R: Text;
+    begin
+        R := H.TokS(H.Tok('false'), H.Tok('"false"'));
+        H.AreEqual('0/false/0/false/1', R);
+    end;
+
+    [Test]
+    procedure TrueAgainstItsText_InAValueList()
+    var
+        T, T2: JsonToken;
+        Ar: array[2] of JsonToken;
+        V: JsonValue;
+        O, O2: JsonObject;
+        A, A2: JsonArray;
+        L: List of [JsonToken];
+        InS: InStream;
+        R: Text;
+    begin
+        R := H.ValS(H.Tok('true').AsValue(), H.Tok('"true"').AsValue());
+        H.AreEqual('0/false/0/false/1', R);
+    end;
+
+    [Test]
+    procedure OtherKey_InATokenList()
+    var
+        T, T2: JsonToken;
+        Ar: array[2] of JsonToken;
+        V: JsonValue;
+        O, O2: JsonObject;
+        A, A2: JsonArray;
+        L: List of [JsonToken];
+        InS: InStream;
+        R: Text;
+    begin
+        R := H.TokS(H.Tok('{"a":1}'), H.Tok('{"b":1}'));
+        H.AreEqual('0/false/0/false/1', R);
+    end;
+
+    [Test]
+    procedure TextInAnArrayList()
+    var
+        T, T2: JsonToken;
+        Ar: array[2] of JsonToken;
+        V: JsonValue;
+        O, O2: JsonObject;
+        A, A2: JsonArray;
+        L: List of [JsonToken];
+        InS: InStream;
+        R: Text;
+    begin
+        R := H.ArrS(H.Tok('["x"]').AsArray(), H.Tok('["x"]').AsArray());
+        H.AreEqual('1/true/1/true/0', R);
+    end;
+
+    [Test]
+    procedure Payload_WrongKind_OwnTrigger()
+    var
+        T, T2: JsonToken;
+        Ar: array[2] of JsonToken;
+        V: JsonValue;
+        O, O2: JsonObject;
+        A, A2: JsonArray;
+        L: List of [JsonToken];
+        InS: InStream;
+        R: Text;
+    begin
+        T.ReadFrom('5');
+        R := H.Render('version', T);
+        H.AreEqual('false Unable to deserialize report rendering payload.', R);
+    end;
+
+    [Test]
+    procedure Payload_RightKind_ExtensionTrigger()
+    var
+        T, T2: JsonToken;
+        Ar: array[2] of JsonToken;
+        V: JsonValue;
+        O, O2: JsonObject;
+        A, A2: JsonArray;
+        L: List of [JsonToken];
+        InS: InStream;
+        R: Text;
+    begin
+        T.ReadFrom('"1"');
+        R := H.RenderExtended('version', T);
+        H.AreEqual('true ', R);
+    end;
+
+    [Test]
+    procedure Payload_WrongKind_ExtensionTrigger()
+    var
+        T, T2: JsonToken;
+        Ar: array[2] of JsonToken;
+        V: JsonValue;
+        O, O2: JsonObject;
+        A, A2: JsonArray;
+        L: List of [JsonToken];
+        InS: InStream;
+        R: Text;
+    begin
+        T.ReadFrom('5');
+        R := H.RenderExtended('version', T);
+        H.AreEqual('false Unable to deserialize report rendering payload.', R);
+    end;
 }
 
-// Main answers these through the assumption: the first three keep it, the other two are cells of the corpus.
+// Main answers these through the assumption: the first answers without it, the next three keep it, the last two are cells of the corpus.
 codeunit 78693 "NB JL Answered Before"
 {
     Subtype = Test;
@@ -572,6 +868,23 @@ codeunit 78693 "NB JL Answered Before"
 
     var
         H: Codeunit "NB JL Helper";
+
+    [Test]
+    procedure Payload_RightKind_OwnTrigger()
+    var
+        T, T2: JsonToken;
+        Ar: array[2] of JsonToken;
+        V: JsonValue;
+        O, O2: JsonObject;
+        A, A2: JsonArray;
+        L: List of [JsonToken];
+        InS: InStream;
+        R: Text;
+    begin
+        T.ReadFrom('"1"');
+        R := H.Render('version', T);
+        H.AreEqual('true ', R);
+    end;
 
     [Test]
     procedure SameVariable_ObjectOfADecimal()
@@ -951,7 +1264,34 @@ codeunit 78704 "NB JL R NegativeZero"
     end;
 }
 
-codeunit 78705 "NB JL R Undefined"
+codeunit 78705 "NB JL R Payload_NullAttachment"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        H: Codeunit "NB JL Helper";
+
+    [Test]
+    procedure Payload_NullAttachment_OwnTrigger()
+    var
+        T, T2: JsonToken;
+        Ar: array[2] of JsonToken;
+        V: JsonValue;
+        O, O2: JsonObject;
+        A, A2: JsonArray;
+        L: List of [JsonToken];
+        InS: InStream;
+        R: Text;
+    begin
+        T.ReadFrom('null');
+        A.Add(T);
+        R := H.Render('attachments', A.AsToken());
+        H.AreEqual('refused', R);
+    end;
+}
+
+codeunit 78706 "NB JL R Undefined"
 {
     Subtype = Test;
     TestPermissions = Disabled;
