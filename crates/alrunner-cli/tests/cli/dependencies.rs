@@ -475,7 +475,20 @@ fn an_object_literal_of_a_symbols_only_dependency_has_the_id_from_its_symbols() 
                         Check(Codeunit::Acme.Sym."Deep Cu", 50336);
                     end;
                     [Test] procedure Runs() begin Codeunit.Run(Codeunit::"Sym Cu"); end;
+                    [Test] procedure Formula() var R: Record "Sym Count"; begin
+                        R."Entry No." := 1; R."Object Id" := 50332; R.Insert();
+                        R.CalcFields(Matches); Check(R.Matches, 1);
+                    end;
                     local procedure Check(Got: Integer; Want: Integer) begin if Got <> Want then Error('got %1 want %2', Got, Want); end; }"#,
+            ),
+            (
+                "C.Table.al",
+                r#"table 50338 "Sym Count" { fields {
+                    field(1; "Entry No."; Integer) { }
+                    field(2; "Object Id"; Integer) { }
+                    field(3; Matches; Integer) { FieldClass = FlowField;
+                        CalcFormula = count("Sym Count" where("Object Id" = const(Report::"Sym Report"))); }
+                } keys { key(PK; "Entry No.") { } } }"#,
             ),
         ]),
     )
@@ -490,7 +503,9 @@ fn an_object_literal_of_a_symbols_only_dependency_has_the_id_from_its_symbols() 
         "--output-json",
     ]);
     let v = json_of(&o);
-    assert_eq!(row(&v, "Codeunit50337.Literals")["status"], "pass", "{}", text(&o));
+    for m in ["Literals", "Formula"] {
+        assert_eq!(row(&v, &format!("Codeunit50337.{m}"))["status"], "pass", "{}", text(&o));
+    }
     let r = row(&v, "Codeunit50337.Runs");
     assert_eq!(r["notRun"], true, "{r}");
     assert!(r["message"].as_str().unwrap().contains("`Sym Lib`"), "{r}");
@@ -498,7 +513,7 @@ fn an_object_literal_of_a_symbols_only_dependency_has_the_id_from_its_symbols() 
 
 /// The same: a refusal names the package that declares the object, and a name two such packages declare has no id.
 #[test]
-fn a_symbols_only_object_is_named_in_refusals_and_in_event_subscription_rows() {
+fn a_symbols_only_object_is_named_in_refusals() {
     let d = tempfile::tempdir().unwrap();
     let pkgs = d.path().join("pkgs");
     std::fs::create_dir(&pkgs).unwrap();
