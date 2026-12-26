@@ -257,6 +257,8 @@ pub(crate) struct NextCall {
 /// Where an argument of a call comes from, as far as the by-value view asks ([`Session::by_value_arg_origins`]).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum ArgOrigin {
+    /// Actual Rec and xRec of the same table, passed together in that order.
+    ValidationPair,
     /// A plain local of a procedure of the callee's own table or table extension, the call without a receiver.
     OwnLocal,
     /// The `Rec` of the page whose code makes the call (the caller frame's own instance).
@@ -1080,6 +1082,20 @@ impl Session {
                 })
                 .collect();
         }
+        // Check both identities before either argument is consumed. Ordinary
+        // scalar calls and calls outside a table never need this check.
+        if caller.kind == ObjKind::Table
+            && site.instance.is_none()
+            && site.object == f.object
+            && caller.routines[f.routine].field.is_some()
+            && let [Value::Record(current), Value::Record(previous)] = values
+        {
+            let frame = f.instance.borrow();
+            let matches_slot = |slot: Option<usize>, arg: &Rec| matches!(slot.and_then(|i| frame.globals.get(i)), Some(Value::Record(r)) if Rc::ptr_eq(r, arg));
+            if matches_slot(caller.rec_slot, current) && matches_slot(caller.xrec_slot, previous) {
+                return vec![ArgOrigin::ValidationPair; 2];
+            }
+        }
         let o = &objects[site.object];
         let shape = !site.local_values.is_empty()
             && site.instance.is_none()
@@ -1164,6 +1180,14 @@ impl Session {
             }
             (Dispatch::Direct, ObjKind::Table) if own_rec.is_some() => {
                 own_rec.map(|o| Evidence::Assumed(o.assumption()))
+            }
+            // Keep every result and assumption already supplied by own_rec_origin.
+            (Dispatch::Direct, ObjKind::Table)
+                if own_table
+                    && call.origin(index) == ArgOrigin::ValidationPair
+                    && self.validate_row_set_table(call, source) =>
+            {
+                Some(Evidence::Assumed(Assumption::ByValueValidateRowSetTable))
             }
             // Group E of corpus PRs 1604 and 1729: a plain local of another table handed within the same object.
             (Dispatch::Direct, kind @ (ObjKind::Table | ObjKind::TableExtension))

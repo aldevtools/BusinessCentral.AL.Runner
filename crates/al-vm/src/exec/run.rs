@@ -1102,9 +1102,12 @@ impl Session {
             self.call_field_reads(site, &mut values, f)?;
         }
         // Taken once by the callee's frame (`records::ByValueCall`); cleared here too when the call ends before its frame.
-        let from_page = self.engine.program.objects[f.object].kind == ir::ObjKind::Page;
+        let caller = self.engine.program.objects[f.object].kind;
         self.next_call = crate::records::NextCall {
-            origins: if !site.local_values.is_empty() || from_page {
+            origins: if !site.local_values.is_empty()
+                || caller == ir::ObjKind::Page
+                || (caller == ir::ObjKind::Table && values.len() == 2 && f.object == site.object)
+            {
                 self.by_value_arg_origins(site, f, &values)
             } else {
                 Vec::new()

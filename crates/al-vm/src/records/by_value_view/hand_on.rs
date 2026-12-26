@@ -207,6 +207,75 @@ impl Session {
         }
     }
 
+    /// Corpus PR 2298, P92SetTable.al. On a direct Validate from test code, the
+    /// table passes Rec and xRec together by value. Both copies have a fresh view.
+    /// This fallback applies only where the general statement rule is unavailable.
+    pub(super) fn validate_row_set_table(&self, call: &ByValueCall, source: &Rec) -> bool {
+        use al_builtins::filter::FilterExpr;
+
+        let Some((&object, frame)) = self.frames.last().zip(self.call_stack.last()) else {
+            return false;
+        };
+        let table = &self.engine.program.objects[call.callee];
+        let Some(def) = table.table.as_ref() else { return false };
+        if object != call.callee
+            || self.validate_statement_measured()
+            || frame.event
+            || call.receiver
+            || !std::ptr::eq(frame.instance, Rc::as_ptr(call.instance))
+            || !self.test_codeunit_code_at(1)
+            || !def.extensions.is_empty()
+            || self.engine.events.any_subscriber_of(object)
+        {
+            return false;
+        }
+        let caller = &table.routines[frame.routine];
+        let Some(field) = caller.field else { return false };
+        let callee = &table.routines[call.routine];
+        // The pair fixture exercises local and global procedures, key and non-key
+        // validation, and Code widths 1 through 50. The view does not depend on width.
+        if !caller.is_trigger
+            || !caller.name.eq_ignore_ascii_case("OnValidate")
+            || !matches!(
+                def.fields[field].ty,
+                RtType::Integer | RtType::Decimal | RtType::Code(_)
+            )
+            || !normal_field(Some(def), field)
+            || callee.is_trigger
+            || callee.by_var.as_slice() != [false, false]
+            || callee.locals[..2]
+                .iter()
+                .any(|local| local.ty != RtType::Record(call.callee as u32, false))
+            || !self.hand_on_routines_plain(call)
+        {
+            return false;
+        }
+        let instance = call.instance.borrow();
+        let Some(Value::Record(rec)) = table.rec_slot.and_then(|slot| instance.globals.get(slot)) else {
+            return false;
+        };
+        if rec.borrow().temporary || !self.sole_validate_from_al_at(Rc::as_ptr(rec) as usize, self.call_stack.len() - 1)
+        {
+            return false;
+        }
+        let state = source.borrow();
+        // OutsideRange changes the loaded key. The filter need not match the row.
+        !state.temporary
+            && !state.change_company_called
+            && state.key == 0
+            && state.ascending
+            && self.hand_on_view(&state, HandOn::OwnRec(RowOrigin::ValidateStatement))
+            && state.filters.iter().all(|f| {
+                f.group == state.filter_group
+                    && matches!(def.fields[f.field].ty, RtType::Integer | RtType::Code(_))
+                    && match &f.expr {
+                        FilterExpr::Range(Some(from), Some(to)) => !f.typed_equal_ends && from.identical(to),
+                        FilterExpr::Ge(_) => true,
+                        _ => false,
+                    }
+            })
+    }
+
     /// Whether corpus PRs 1604 and 1729 measure the view facts of `s` for a hand-on of `shape` [`Session::measured_callee`]
     /// names under `by-value-hand-on-view`. Every cell gives the copy a fresh view (ByValueHandOnView.al header: `gs={} grp=0
     /// ... key=Id asc=Yes`). Every fact by equality:
