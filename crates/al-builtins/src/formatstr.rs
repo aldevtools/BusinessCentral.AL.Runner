@@ -165,7 +165,7 @@ pub fn format_with_field_places(
     let out = format_with_places(v, length, template, places, ctx)?;
     // An Option or an Enum formatted with a `<Number>` code got its text from `option_number`: flagged only when the whole
     // string is served, so a refused string (another code, a length that is not pinned) carries no assumption.
-    if matches!(v, Value::Option(..) | Value::Enum(..)) && template.contains("<Number") {
+    if template.contains("<Number") && !option_number_pinned(v, template) {
         crate::assumptions::assume(crate::assumptions::Assumption::OptionEnumNumberFormat);
     }
     Ok(out)
@@ -1333,8 +1333,10 @@ fn code(v: &Value, code: &str, numeric: Option<&Numeric>, ctx: &dyn FormatCtx) -
 /// TU_Time_Format_CodeNames). BC also accepts short names (`<Ho>`, `<Min>`), so another name that is no code is not pinned and is
 /// refused.
 /// `<Number>` and `<Number,N>` on an Option or an Enum: the ordinal, padded on the right with blanks to N and cut to N when it is
-/// longer (corpus PR 1861, format-evaluate/OptionEnumTextConversion.al:330-528: an Option field, variable, Variant and FieldRef
-/// value, an Enum variable, field and extension value; `<Number,2>` of 82822 is `82`). `None` for every other code and value.
+/// longer: an Option field and a Variant of it (corpus:"LT OT Format Tests"/Number_OptionField), a variable
+/// (corpus:"LT OT Format Tests"/Number_OptionVariable), a FieldRef value (corpus:"LT OT Format Tests"/Number_OptionFieldRefValue), an
+/// Enum (corpus:"LT OT Format Tests"/Number_EnumVariable) and an extension value, whose 82822 is `82` in `<Number,2>`
+/// (corpus:"LT OT Format Tests"/Number_EnumExtensionValue). `None` for every other code and value.
 fn option_number(v: &Value, code: &str) -> Option<Result<String, String>> {
     let (Value::Option(n, _) | Value::Enum(_, n)) = v else {
         return None;
@@ -1351,9 +1353,28 @@ fn option_number(v: &Value, code: &str) -> Option<Result<String, String>> {
     Some(Ok(out))
 }
 
+/// Whether the corpus pins the text `option_number` gave: `<Number>` or `<Number,N>` as the whole string on an ordinal that is
+/// not negative (the tests cited there). A negative ordinal, and text or a second code beside it, rest on assumption
+/// `option-enum-number-format`. Every value that is no Option or Enum has its own pins.
+fn option_number_pinned(v: &Value, template: &str) -> bool {
+    let (Value::Option(n, _) | Value::Enum(_, n)) = v else {
+        return true;
+    };
+    let whole = template
+        .strip_prefix("<Number")
+        .and_then(|t| t.strip_suffix('>'))
+        .is_some_and(|w| {
+            w.is_empty()
+                || w.strip_prefix(',')
+                    .is_some_and(|w| w.bytes().all(|b| b.is_ascii_digit()))
+        });
+    *n >= 0 && whole
+}
+
 /// `Format(v, length, '<Number>')` of an Option or an Enum in a positive length: the ordinal padded on the right with blanks to
-/// the length and cut to it when it is longer, like `<Number,N>` (corpus PR 1861, format-evaluate/OptionEnumTextConversion.al:
-/// 345-357, :461-475, :523-526: lengths 5 and 1; `2` in 5 is `2    `, 82822 in 1 is `8`). `None` for another string, value or
+/// the length and cut to it when it is longer, like `<Number,N>` (corpus:"LT OT Format Tests"/Number_OptionField,
+/// corpus:"LT OT Format Tests"/Number_EnumVariable, corpus:"LT OT Format Tests"/Number_EnumExtensionValue: lengths 5 and 1; `2` in 5 is
+/// `2    `, 82822 in 1 is `8`). `None` for another string, value or
 /// length (a negative length keeps its refusal).
 fn option_number_in_length(v: &Value, length: i32, template: &str) -> Option<String> {
     if template != "<Number>" || length <= 0 {
@@ -1543,13 +1564,14 @@ mod tests {
         call("System.Format#2", vec![v, Value::Integer(0), t(template)])
     }
 
-    /// `<Number>` on an Option rests on `option-enum-number-format` only when the whole string is served: `<Number> <Text>` on
-    /// an Enum and a negative length refuse without it (neighbor app sshadows-t1-option-text of runner PR 10096, `NOT Refused`).
+    /// `<Number>` alone on an ordinal that is not negative is pinned; a negative ordinal and text beside the code rest on
+    /// `option-enum-number-format`, and a refused string carries no assumption (neighbor app sshadows-t1-option-text of runner
+    /// PR 10096, `NOT Refused`).
     #[test]
-    fn option_number_refused_string_carries_no_assumption() {
+    fn option_number_is_marked_only_where_no_test_pins_it() {
         use crate::assumptions::{Assumption, take_hits};
         let members: std::sync::Arc<[String]> = vec![" ".to_string(), "Open".into(), "Closed".into()].into();
-        let option = Value::Option(2, members);
+        let option = Value::Option(2, members.clone());
         take_hits();
         assert!(
             call(
@@ -1559,8 +1581,17 @@ mod tests {
             .is_err()
         );
         assert!(!take_hits().contains(&Assumption::OptionEnumNumberFormat));
-        assert!(fmt(option, "<Number>").is_ok());
-        assert!(take_hits().contains(&Assumption::OptionEnumNumberFormat));
+        for (v, template, marked) in [
+            (&option, "<Number>", false),
+            (&option, "<Number,5>", false),
+            (&option, "x<Number>", true),
+            (&option, "<Number><Number>", true),
+            (&Value::Option(-1, members), "<Number>", true),
+        ] {
+            assert!(fmt(v.clone(), template).is_ok(), "{template}");
+            let hit = take_hits().contains(&Assumption::OptionEnumNumberFormat);
+            assert_eq!(hit, marked, "{template}");
+        }
     }
 
     /// Corpus master (corpus PR 886) corpus:"LT Y7 Format Prec 0:3 Comma".

@@ -1,8 +1,8 @@
-//! A text given to `FieldRef.Validate` of an Option or Enum field, or to `FieldRef.Value :=` of an Enum field, in the shapes
-//! corpus PR 1861 measures (format-evaluate/OptionEnumTextConversion.al:563-860, assumption `fieldref-option-text`): a text
-//! that names a member (its name or caption, in any case, also the blank caption) raises the Evaluate error of an Option, and
-//! the text `-1` into an Option field through Validate is that ordinal, both under language 1033, the language the probe
-//! ran in. Every other text and language keeps main's path.
+//! A text given to `FieldRef.Validate` of an Option or Enum field, or to `FieldRef.Value :=` of an Enum field: a text that
+//! names a member (its name or caption, in any case, also the blank caption) raises the Evaluate error of an Option, and the
+//! text `-1` into an Option field through Validate is that ordinal, both under language 1033, the language the tests set
+//! nothing else in (corpus:"LT OT Validate Tests"/ValidateText_OptionField). The cells [`pinned`] leaves out rest on assumption
+//! `fieldref-option-text`. Every other text and language keeps main's path.
 //!
 //! Entry point: `fieldref_option_text`.
 
@@ -25,32 +25,51 @@ impl Session {
     ) -> Result<Option<Result<Value, Signal>>, Signal> {
         let ty = &t.fields[pos].ty;
         let option = matches!(ty, RtType::Option(_));
-        // The probe ran under language 1033 only (it calls no GlobalLanguage): in any other language main's path stays.
+        // The tests run under language 1033 only (they call no GlobalLanguage): in any other language main's path stays.
         let measured_language = al_builtins::format::FormatCtx::language(self) == 1033;
         if !(measured_language && (matches!(ty, RtType::Enum(_)) || (option && validate))) {
             return Ok(None);
         }
-        // `-1` through Validate is the ordinal -1 (:582, :655 `negative`).
+        // `-1` through Validate is the ordinal -1 (corpus:"LT OT Validate Tests"/ValidateText_OptionField `negative`), measured there on
+        // a field with captions.
         if let RtType::Option(m) = ty
             && s == "-1"
         {
-            assume(Assumption::FieldrefOptionText);
+            if self.option_without_captions(t, pos) {
+                assume(Assumption::FieldrefOptionText);
+            }
             return Ok(Some(Ok(Value::Option(-1, m.clone()))));
         }
-        // The measured texts are letters and blanks: member names, captions, `Nonsense`, ` ` (:573-580, :670-673, :719-724,
-        // :790-797); a text of other characters keeps main's path.
+        // The measured texts are letters and blanks: member names, captions, `Nonsense`, ` `; a text of other characters keeps
+        // main's path.
         if s.is_empty() || !s.bytes().all(|b| b.is_ascii_alphabetic() || b == b' ') {
             return Ok(None);
         }
         if self.text_names_member(t, pos, s)? != Some(true) {
             return Ok(None);
         }
-        assume(Assumption::FieldrefOptionText);
+        if !self.pinned(t, pos, s)? {
+            assume(Assumption::FieldrefOptionText);
+        }
         let from28 = al_builtins::assumptions::inherited_in(
             self.engine.target.as_ref(),
             al_version::member_text_into_option_evaluate_error(self.engine.target.as_ref()),
         );
         Ok(al_builtins::fieldref_variant_cells::text_evaluate_error(s, ty, from28).map(Err))
+    }
+
+    /// Whether the corpus pins the error of `s`, a text that names a member: on an Option field with captions in any case and
+    /// also blank (corpus:"LT OT Validate Tests"/ValidateText_OptionField), elsewhere the name or caption as written, not blank
+    /// (corpus:"LT OT Validate Tests"/ValidateText_OptionFieldNoCaption, corpus:"LT OT Validate Tests"/ValidateText_EnumField,
+    /// corpus:"LT OT Validate Tests"/AssignText_OptionAndEnumField).
+    fn pinned(&self, t: &TableDef, pos: usize, s: &str) -> Result<bool, Signal> {
+        if matches!(t.fields[pos].ty, RtType::Option(_)) && !self.option_without_captions(t, pos) {
+            return Ok(true);
+        }
+        let as_written = self
+            .members_of_field(t, pos)?
+            .is_some_and(|(_, members)| members.iter().any(|(_, name, caption)| name == s || caption == s));
+        Ok(as_written && !s.trim().is_empty())
     }
 
     /// Whether the text `s` names a member of the Option or Enum field at `pos` by its name or caption, in any case; `None` when

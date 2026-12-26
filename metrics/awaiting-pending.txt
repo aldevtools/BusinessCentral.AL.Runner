@@ -51,17 +51,14 @@ empty-view-header-validate-update
 enum-lists-base-and-derived-interface
 enum-plain-name-outside-namespace
 errorinfo-internal-text
-evaluate-date-variable-time-dropped
 evaluate-guid-hex-groups
 evaluate-record-id-key-values
 evaluate-record-id-table-number
 evaluate-record-id-unknown-table-number
-evaluate-short-date-rejected-last-error
 ext-request-control-unshown-base-variable
 ext-request-trigger-order
 failed-insert-system-id-temp-and-with-id
 feature-key-rows-container-measured
-fieldref-option-text
 fieldref-value-exit-into-text
 fieldref-value-integer-into-date
 fieldref-value-temporal-error
@@ -145,8 +142,6 @@ new-line-found-row-list-refresh
 new-line-saverecord-found-row
 no-row-part-view-or-non-key-link
 open-new-temp-navigate-page-edits-inserted-row
-option-caption-filter
-option-enum-number-format
 page-control-rec-method-source
 page-handler-caught-error-close
 part-left-view-test-filter
@@ -209,7 +204,6 @@ var-option-carried-members
 var-option-heard-page-publisher
 var-option-heard-publisher
 var-recordref-writeback-same-handle
-variant-of-option-field-caption
 visible-names-row-field-reads-yes
 xliff-captionml-without-unit
 xliff-enum-fieldref-captions

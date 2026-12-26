@@ -3,10 +3,12 @@
 //!
 //! Pinned: Record.SetFilter in the measured shape (`MeasuredSetFilter`), members and captions that are not blank, the caption
 //! as written, alone or in a `|` list, under GlobalLanguage 1033 and 1030 (corpus:"LT GL Filter NonMember"/OptionCaption_NonMember_English1033,
-//! corpus:"LT GL Filter NonMember"/OptionCaption_NonMember_Danish1030: `Small`, `Medium|L`). Assumed (`option-caption-filter`, corpus PR 1861, format-evaluate/
-//! OptionEnumTextConversion.al:943-1021) under 1033: a blank first member, a caption in another case, a `..` range and a
-//! `<>` of captions, and FieldRef.SetFilter without placeholder arguments. Every other shape parses as main did (a caption is
-//! then no member). Entry point: `option_caption_parse`.
+//! corpus:"LT GL Filter NonMember"/OptionCaption_NonMember_Danish1030: `Small`, `Medium|L`). Under 1033 also on a field with a blank
+//! first member: Record.SetFilter in all three forms, one caption also in another case
+//! (corpus:"LT OT Filter Tests"/FilterRecord_OptionBlankFirstMember), and FieldRef.SetFilter without placeholder arguments of one
+//! caption (corpus:"LT OT Filter Tests"/FilterFieldRef_OptionAndEnum). Their other combinations under 1033 rest on assumption
+//! `option-caption-filter`. Every other shape parses as main did (a caption is then no member). Entry point:
+//! `option_caption_parse`.
 
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
@@ -136,7 +138,12 @@ impl Session {
         if parsed.is_err() || matches == CaptionMatches::default() {
             return parse(text);
         }
-        let pinned = caller == Some(CaptionCaller::Record) && !blank && !matches.other_case && form == Form::Terms;
+        let one_term = form == Form::Terms && !text.contains('|');
+        let pinned = match (caller, blank) {
+            (Some(CaptionCaller::Record), false) => !matches.other_case && form == Form::Terms,
+            (Some(CaptionCaller::Record), true) => language == 1033 && (one_term || !matches.other_case),
+            (_, blank) => language == 1033 && blank && one_term && !matches.other_case,
+        };
         if pinned {
             return parsed;
         }

@@ -22,9 +22,11 @@ impl Session {
     /// 1030 (corpus:"LT GL Filter NonMember"/OptionCaption_NonMember_Danish1030) stays refused: GetFilters of the same test
     /// shows the member's name there, where BC shows the caption.
     ///
-    /// Assumption `option-caption-filter` (corpus PR 1861, format-evaluate/OptionEnumTextConversion.al:969, :991, :1016), under
-    /// 1033: the word alone on a field with a blank first member (without OptionCaption the word may be words of letters), and
-    /// through FieldRef.SetFilter without a placeholder argument.
+    /// Under 1033 also the word alone on a field with a blank first member, with an OptionCaption
+    /// (corpus:"LT OT Filter Tests"/FilterRecord_OptionBlankFirstMember) and without one, where it may be words of letters
+    /// (corpus:"LT OT Filter Tests"/FilterRecord_OptionNoOptionCaptionAndEnum), and through FieldRef.SetFilter without a placeholder
+    /// argument on such a field with an OptionCaption (corpus:"LT OT Filter Tests"/FilterFieldRef_OptionAndEnum). FieldRef.SetFilter on
+    /// the other fields rests on assumption `option-caption-filter`.
     pub(super) fn option_non_member_error(
         &self,
         call: &NonMemberCall,
@@ -38,7 +40,7 @@ impl Session {
         }
         let no_caption = self.option_without_captions(t, pos);
         // `words`: the word may be words of letters with one blank between them, as `Closed Cap` on the field without
-        // OptionCaption whose first member is blank (corpus PR 1861, OptionEnumTextConversion.al:984, :991); elsewhere letters.
+        // OptionCaption whose first member is blank; elsewhere letters.
         let (shown, blank, words) = if no_caption && members.iter().all(|m| !m.trim().is_empty()) {
             (members.to_vec(), false, false)
         } else if no_caption && blank_first_member(members) {
@@ -47,7 +49,8 @@ impl Session {
             let (captions, blank) = self.measured_option_captions(t, pos)?;
             (captions.to_vec(), blank, false)
         };
-        let assumed = blank || !call.record;
+        // Such a field and FieldRef.SetFilter are measured with the word alone.
+        let only_alone = blank || !call.record;
         let member = |x: &str| {
             members
                 .iter()
@@ -58,10 +61,9 @@ impl Session {
         // The 1030 cells write the member as it is declared (`Alpha|Delta`, `Delta..Gamma`).
         let exact = || Form::of(call.text, word, &|x| members.iter().any(|m| m == x)).is_some();
         let form_measured = match self.global_language() {
-            // The assumed shapes measure the word alone (OptionEnumTextConversion.al:958, :984, :1010).
-            1033 => form == Form::Alone || !assumed,
+            1033 => form == Form::Alone || !only_alone,
             1030 => {
-                !assumed
+                !only_alone
                     && no_caption
                     && t.fields[pos].stored
                     && exact()
@@ -76,7 +78,7 @@ impl Session {
         if !form_measured || !word_measured || super::non_member_filter::starts_a_member(word, members, &shown) {
             return None;
         }
-        if assumed {
+        if !call.record && (no_caption || !blank) {
             assume(Assumption::OptionCaptionFilter);
         }
         self.not_an_option_error(t, pos, call.text, word, &shown)
