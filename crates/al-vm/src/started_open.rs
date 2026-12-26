@@ -7,7 +7,7 @@
 //! Entry points: [`Session::set_started_open`], [`Session::set_started_open_unknown`], `Session::run_started_open` (called by `bgsession.rs`).
 
 use crate::Session;
-use al_builtins::assumptions::{Assumption, HitBits, add_hit_bits, assume, take_hit_bits};
+use al_builtins::assumptions::{Assumption, add_hit_bits, assume, take_hit_bits};
 use al_builtins::native::Signal;
 use al_data::SnapshotStore;
 use al_data::memory::KeptState;
@@ -154,8 +154,8 @@ impl Session {
     }
 
     /// Opens the company in the session just started. `value_used`: the caller uses what `StartSession` returns (a failed open
-    /// of a call that does not is not measured). `starter_opens`: the starting session opens its own company.
-    pub(crate) fn run_started_open(&mut self, value_used: bool, starter_opens: bool) -> Opened {
+    /// of a call that does not is not measured).
+    pub(crate) fn run_started_open(&mut self, value_used: bool) -> Opened {
         let plan = self.started_open.plan.clone();
         if plan.is_empty() {
             return Opened::NotRun;
@@ -182,6 +182,7 @@ impl Session {
         let counter = self.store.change_counter();
         let hits = take_hit_bits();
         let read_before = self.company_open_assumed.get();
+        let left = self.left_stamp();
         self.opening_company = true;
         let mut opened = Opened::Ran;
         for step in plan.iter() {
@@ -217,13 +218,13 @@ impl Session {
         if opened == Opened::Failed && self.store.has_uncommitted() {
             self.rollback_failed_run();
         }
+        // A test sees of the open what it left: the rows carry its marks to their readers, everything else marks the test.
+        let read = self.company_open_assumed.replace(read_before);
+        let marks = (take_hit_bits() | read).with(Assumption::StartedSessionCompanyOpen);
         add_hit_bits(hits);
-        if !starter_opens {
-            // The starting test sees what the subscribers read and wrote: it carries the marks of the rows they read.
-            add_hit_bits(self.company_open_assumed.replace(read_before));
+        if opened == Opened::Failed || media_made || self.autoinc != before.autoinc || self.left_in_session(&left) {
+            add_hit_bits(marks);
         }
-        assume(Assumption::StartedSessionCompanyOpen);
-        let marks = HitBits::EMPTY.with(Assumption::StartedSessionCompanyOpen);
         self.mark_tables_changed_since(counter, marks);
         if self.isolated_storage != before.isolated_storage {
             self.store.write_kept(KeptState::IsolatedStorage, marks);
@@ -235,6 +236,14 @@ impl Session {
             self.fresh_started_tx();
         }
         opened
+    }
+
+    /// Whether the open left something besides rows that the started codeunit or the test can read.
+    fn left_in_session(&mut self, before: &crate::LeftStamp) -> bool {
+        let now = self.left_stamp();
+        !before.changed(&now).is_empty()
+            || !before.group1_changed(&now).is_empty()
+            || self.last_error != Default::default()
     }
 
     fn started_open_step(&mut self, step: &OpenStep) -> Result<(), Signal> {

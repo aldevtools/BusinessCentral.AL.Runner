@@ -1867,13 +1867,8 @@ fn open_test_session_company(
         // code it did not run (a routine refused at lowering, a run by an id known only at run time, behind a branch that
         // is not taken) wrote nothing (al-runner issue 5641). Code it ran that is not supported raises `Unsupported`.
         let since = session.store_mut().change_counter();
-        // The measured error is one of a user app's subscriber: an error of Microsoft's login code stops the codeunit, as on main.
-        let isolated = of_completed && crate::install_orders::of_tested_or_partner_app(lowered, o);
-        call_before_first_test(lowered, session, &who, |s| match isolated {
-            true => s.call_completed_subscriber(o, r),
-            false => s.call_parameterless_subscriber(o, r),
-        })
-        .map_err(|not| not.after_microsofts_login(lowered, fallback))?;
+        call_before_first_test(lowered, session, &who, |s| s.call_parameterless_subscriber(o, r))
+            .map_err(|not| not.after_microsofts_login(lowered, fallback))?;
         let store = session.store_mut();
         // A change to a computed (platform) table is not a stored row the watch can follow.
         if store.virtual_write_pending() {

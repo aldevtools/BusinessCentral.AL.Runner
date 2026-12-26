@@ -462,20 +462,15 @@ fn after_error(event: &str) -> Result<String, String> {
     try_opened(&[("A", &[], &format!("{LOG} {READER} {a}"), true), ("B", &[0], &b, true)])
 }
 
-/// An error of an OnCompanyOpenCompleted subscriber ends that subscriber only: its writes since its last Commit are gone, and the
-/// next subscriber runs (corpus-pr2655:"LT COS Tests"/CompanyOpenCompleted_SubscriberError).
+/// An error of a subscriber ends the company open of the test session, also one of OnCompanyOpenCompleted: the codeunit is not run.
+/// The cells that swallow it run in started sessions (corpus-pr2655:"LT COS Tests"/CompanyOpenCompleted_SubscriberError).
 #[test]
-fn an_error_in_an_on_company_open_completed_subscriber_is_swallowed() {
-    assert_eq!(after_error("OnCompanyOpenCompleted").as_deref(), Ok("A1;B boom false;"));
-}
-
-/// An error of an OnCompanyOpen subscriber ends the company open (corpus-pr2655:"LT COS Tests"/CompanyOpen_SubscriberError): the
-/// codeunit is not run, as before.
-#[test]
-fn an_error_in_an_on_company_open_subscriber_still_ends_the_company_open() {
-    let why = after_error("OnCompanyOpen").expect_err("the company does not open");
-    assert!(
-        why.ends_with("failed before the first test (behaviour not pinned): boom"),
-        "{why}"
-    );
+fn an_error_in_a_subscriber_ends_the_company_open_of_the_test_session() {
+    for event in ["OnCompanyOpen", "OnCompanyOpenCompleted"] {
+        let why = after_error(event).expect_err("the company does not open");
+        assert!(
+            why.ends_with("failed before the first test (behaviour not pinned): boom"),
+            "{event}: {why}"
+        );
+    }
 }

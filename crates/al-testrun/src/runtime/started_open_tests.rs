@@ -112,6 +112,24 @@ fn a_subscriber_that_cannot_run_leaves_the_session_as_if_none_had_run() {
     assert!(!marked());
 }
 
+/// A test carries the ids of the open only when it reads what the open left: a row, by the reads of its table (another test's too);
+/// WorkDate, by every codeunit the session runs.
+#[test]
+fn the_open_marks_the_tests_that_see_what_it_left() {
+    let row = sub(50920, "OnCompanyOpen", "if not GuiAllowed() then O.Insert();");
+    let mut s = session(&[("A", &[], &format!("{BASE} {row}"), true)]);
+    assert_eq!(call(&mut s, "Start"), "true:run;");
+    assert!(!marked() && !hit_bits().has(Assumption::StartedSessionHostValues));
+    assert_eq!(call(&mut s, "ReadOther"), "1");
+    assert!(marked() && hit_bits().has(Assumption::StartedSessionHostValues));
+    take_hit_bits();
+    assert_eq!(
+        started(&[sub(50920, "OnCompanyOpen", "WorkDate(20180202D);")]),
+        "true:run;"
+    );
+    assert!(marked());
+}
+
 /// A subscriber that starts a session: the company of that session opens too (corpus-pr2501:"LT COS Tests", the NONE.SESSION cells).
 #[test]
 fn a_session_a_subscriber_starts_opens_its_company_too() {

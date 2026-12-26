@@ -236,7 +236,7 @@ impl Session {
         self.started_open.from_open += usize::from(from_open);
         // A session's run is no run of the test: no cell of `runner_rollback::statements_kept` starts a session.
         self.runner_log_other_step(crate::storage_checkpoint::NotKept::SessionStart);
-        let opened = self.run_started_open(value_used, parked.opening_company);
+        let opened = self.run_started_open(value_used);
         self.started_open.failed = opened == crate::started_open::Opened::Failed;
         // What decides the end of the codeunit starts after the open: a subscriber's write or Sleep is not the codeunit's.
         self.background_measured_at = self.store.mutations();
