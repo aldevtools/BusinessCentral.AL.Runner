@@ -303,6 +303,36 @@ codeunit 50100 "NB List Tests"
     end;
 
     [Test]
+    procedure Code_WildcardBesideNestedList()
+    var
+        Row: Record "NB List Row";
+    begin
+        // nobody measured it: main's answer
+        Row.SetFilter("Letters", 'A*|(B3|B4)');
+        Check(Bounds(Row, Row.FieldNo("Letters")), '[A*|B3|B4]');
+    end;
+
+    [Test]
+    procedure Code_WildcardBesideRange()
+    var
+        Row: Record "NB List Row";
+    begin
+        // nobody measured it: main's answer
+        Row.SetFilter("Letters", 'A*|B3..B4');
+        Check(Bounds(Row, Row.FieldNo("Letters")), '[A*|B3..B4]');
+    end;
+
+    [Test]
+    procedure Code_WildcardStoredAsNumber()
+    var
+        Row: Record "NB List Row";
+    begin
+        // nobody measured it: main's answer
+        Row.SetFilter("Number Code", '1*|3');
+        Check(Bounds(Row, Row.FieldNo("Number Code")), '[1*|3]');
+    end;
+
+    [Test]
     procedure Text_CaseCounts()
     var
         Row: Record "NB List Row";
@@ -316,7 +346,7 @@ codeunit 50100 "NB List Tests"
     var
         Row: Record "NB List Row";
     begin
-        // nobody measured it: main's answer
+        // main's answer; BC raises the no-bound error (measured on a local BC 28.5, no corpus test yet)
         Row.SetFilter("Words", 'A*|B3');
         Check(Bounds(Row, Row.FieldNo("Words")), '[A*|B3]');
     end;

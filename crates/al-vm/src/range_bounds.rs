@@ -7,7 +7,7 @@
 use crate::Session;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::filter::{FieldFilter, FilterExpr};
-use al_builtins::filter_ranges::{Joined, join, list_text};
+use al_builtins::filter_ranges::{Joined, join, list_text, list_with_pattern};
 use al_builtins::native::{AlError, Signal, unsupported};
 use al_builtins::ops;
 use al_builtins::value::{RecordState, RtType, Value};
@@ -65,26 +65,23 @@ impl Session {
         let expr = &asked.filter.expr;
         match expr {
             FilterExpr::Ne(_) => Err(self.more_than_one_range(asked, &self.asked_text(asked, expr)?)),
-            FilterExpr::Or(parts) => self.bound_of_list(asked, parts),
+            FilterExpr::Or(_) => self.bound_of_list(asked),
             one => self.bound_of_range(asked, one),
         }
     }
 
     /// A list of values and ranges: BC joins it, and one range left has bounds.
-    fn bound_of_list(&self, asked: &Asked, parts: &[FilterExpr]) -> Result<Value, Signal> {
+    fn bound_of_list(&self, asked: &Asked) -> Result<Value, Signal> {
         let expr = &asked.filter.expr;
         let field = &asked.t.fields[asked.filter.field];
-        // A wildcard anywhere in a list leaves it without a bound, as a wildcard alone does. Measured on a Code field.
-        let wildcard = |p: &FilterExpr| matches!(p, FilterExpr::Like(..) | FilterExpr::NotLike(..));
-        if matches!(field.ty, RtType::Code(_)) && parts.iter().any(wildcard) {
+        // A Code field the database stores as a number may read its list as numbers: not measured.
+        let plain = field.code_storage == CodeStorage::Text;
+        // A wildcard in a list leaves it without a bound, as a wildcard alone does.
+        if plain && matches!(field.ty, RtType::Code(_)) && list_with_pattern(expr) {
             assume(Assumption::FilterListRangesJoined);
             return self.no_bound(asked, &self.asked_text(asked, expr)?);
         }
-        // A Code field the database stores as a number may sort its values as numbers: not measured.
-        let joined = match field.code_storage {
-            CodeStorage::Text => join(expr),
-            _ => None,
-        };
+        let joined = if plain { join(expr) } else { None };
         let ranges = match joined {
             Some(Joined::One(range)) => {
                 assume(Assumption::FilterListRangesJoined);

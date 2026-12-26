@@ -3,7 +3,7 @@
 //! joined list.
 //!
 //! Entry points: `join` (the ranges, or `None` for a list this module does not know), `list_text` (the list as the error
-//! writes it). Every fact here is measured in corpus "LT P68 Range MinMax" (GetRange_*) and "REC UpperLimit List Tests"
+//! writes it), `list_with_pattern`. Every fact here is measured in corpus "LT P68 Range MinMax" (GetRange_*) and "REC UpperLimit List Tests"
 //! (assumption `filter-list-ranges-joined`): GetRangeMin, GetRangeMax and `field(upperlimit(F))` share the rule.
 
 use crate::collation::text_value_key_order;
@@ -86,6 +86,14 @@ pub fn list_text(parts: &[String]) -> String {
             .collect();
     }
     level.pop().map(|(text, _)| text).unwrap_or_default()
+}
+
+/// Whether `e` is a list of single values and wildcard or `@` patterns with at least one pattern: BC finds no range in it.
+/// Measured on a Code field; a pattern beside a range, a comparison or a nested list is not.
+pub fn list_with_pattern(e: &FilterExpr) -> bool {
+    let pattern = |p: &FilterExpr| matches!(p, FilterExpr::Like(..) | FilterExpr::NotLike(..));
+    let FilterExpr::Or(parts) = e else { return false };
+    parts.iter().any(pattern) && parts.iter().all(|p| pattern(p) || matches!(p, FilterExpr::Eq(_)))
 }
 
 fn push_spans(part: &FilterExpr, out: &mut Vec<Span>) -> Option<()> {
@@ -245,6 +253,18 @@ mod tests {
         assert!(list(int(1), FilterExpr::Or(vec![int(2), int(3)])).is_none());
         assert!(list(int(1), FilterExpr::Eq(Value::BigInteger(2))).is_none());
         assert!(list(FilterExpr::Eq(Value::Time(0)), FilterExpr::Eq(Value::Time(5))).is_none());
+    }
+
+    #[test]
+    fn a_pattern_counts_only_beside_single_values() {
+        let like = || FilterExpr::Like("A*".into(), false);
+        let eq = || FilterExpr::Eq(Value::Code("A3".into()));
+        let list = |parts: Vec<FilterExpr>| list_with_pattern(&FilterExpr::Or(parts));
+        assert!(list(vec![like(), eq()]));
+        assert!(!list(vec![eq(), eq()]));
+        assert!(!list(vec![like(), FilterExpr::Or(vec![eq(), eq()])]));
+        assert!(!list(vec![like(), FilterExpr::And(vec![eq(), eq()])]));
+        assert!(!list_with_pattern(&like()));
     }
 
     #[test]
