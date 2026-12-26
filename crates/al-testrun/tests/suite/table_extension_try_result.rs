@@ -140,7 +140,7 @@ codeunit 50103 "TFE Tests"
 }
 "#;
 
-/// corpus-pr99999:"ERR TryExt Tests" measures the callers and the write; the array element and the call as a statement
+/// corpus-pr2910:"ERR TryExt Tests" measures the callers and the write; the array element and the call as a statement
 /// beside an assigned one are shapes of other pins (corpus:"LT ErT Try Basics"/TryReturnValues).
 #[test]
 fn issue_11244_a_table_extension_assigns_the_result_of_its_try_function() {

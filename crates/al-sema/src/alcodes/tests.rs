@@ -2187,7 +2187,7 @@ fn al0122_exit_value_and_a_procedure_without_a_result() {
     assert!(codes(&[try_fn]).is_empty(), "{:?}", messages(try_fn));
 }
 
-/// al-runner issue 11244 (corpus-pr99999:"ERR TryExt Tests", corpus-pr99999:must-not-compile:6223-tryfunction-result-assigned-to-other-type):
+/// al-runner issue 11244 (corpus-pr2910:"ERR TryExt Tests", corpus-pr2910:must-not-compile:6223-tryfunction-result-assigned-to-other-type):
 /// a TryFunction of a table extension gives a Boolean, also to a sibling extension, and no other type; a procedure of the
 /// extension without a result stays AL0122 from None, also beside a sibling's local TryFunction of the same name.
 #[test]
