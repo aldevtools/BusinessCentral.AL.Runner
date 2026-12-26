@@ -17,9 +17,8 @@ use super::open::first_find_body::bare;
 use super::pinned_shape::{PartStep, PinnedPart, TestCall, TreeCall};
 use super::*;
 use crate::capture::root_local;
-use crate::effects::{Lets, stmts_keep_local};
+use crate::effects::{Lets, every_write, expr_may_change_view, passes_by_var, stmts_keep_local};
 use al_builtins::assumptions::{Assumption, assume};
-use al_builtins::builtin_id::ids;
 use al_builtins::page_op::PageMethod;
 use al_builtins::record_op::RecordOp;
 use std::collections::HashSet;
@@ -252,29 +251,45 @@ impl Session {
             && Self::keeps_rec_view(engine, (at, rec_slot), body, &mut HashSet::new())
     }
 
-    /// Whether `body` of the page `at.0`, and each procedure of that page it calls, calls nothing on Rec (`at.1`) but Find and
-    /// Next, assigns it nothing and hands it by `var` to no one but an event publisher without a subscriber.
+    /// Whether `body` of the page `at.0`, and each procedure of that page it calls, makes no call that may change the view,
+    /// filters or marks of Rec (`at.1`; `call_may_change_view`), an event publisher without a subscriber aside, and assigns
+    /// Rec nothing but a copy it took of Rec before (`restores_only`).
     fn keeps_rec_view(engine: &Engine, at: (usize, usize), body: &[ir::Stmt], seen: &mut HashSet<usize>) -> bool {
         let is_rec = |p: &ir::Place| *p == ir::Place::Global(at.1);
-        let (mut kept, mut called) = (stmts_keep_local(body, &is_rec), Vec::new());
+        let (mut kept, mut called) = (Self::restores_only(body, &is_rec), Vec::new());
         al_ir::types::for_each_expr_post(body, &mut |e| match e {
-            ir::Expr::Builtin {
-                id, receiver: Some(r), ..
-            } if holds(r, &is_rec) => kept &= [ids::RECORD_FIND_1, ids::RECORD_NEXT_1].contains(id),
-            ir::Expr::Call {
-                object, routine, args, ..
-            } if !engine.events.silent_publisher(*object, *routine) => {
-                kept &= !args.iter().any(|a| matches!(a, ir::Arg::Ref(p) if is_rec(p)));
+            ir::Expr::Call { object, routine, .. } if engine.events.silent_publisher(*object, *routine) => {}
+            ir::Expr::Call { object, routine, .. } => {
+                kept &= !expr_may_change_view(e, &is_rec);
                 if *object == at.0 {
                     called.push(*routine);
                 }
             }
-            _ => {}
+            _ => kept &= !expr_may_change_view(e, &is_rec),
         });
         let routines = &engine.program.objects[at.0].routines;
         kept && called
             .into_iter()
             .all(|r| !seen.insert(r) || Self::keeps_rec_view(engine, at, routines[r].body.stmts(), seen))
+    }
+
+    /// Whether each write of Rec in `body` is `Rec := v` after `v := Rec`, with `v` written by nothing else there and handed
+    /// to no call by `var`: the trigger puts back the row it stood on (Base Application page 5850's parts).
+    fn restores_only(body: &[ir::Stmt], is_rec: &dyn Fn(&ir::Place) -> bool) -> bool {
+        let loads = |value: Option<&ir::Expr>, is: &dyn Fn(&ir::Place) -> bool| {
+            matches!(value.map(bare), Some(ir::Expr::Load(p)) if is(p))
+        };
+        let mut copies: Vec<ir::Place> = Vec::new();
+        every_write(body, &mut |p, value| {
+            let saves = loads(value, is_rec);
+            if saves && !is_rec(p) {
+                copies.push(p.clone());
+            }
+            !is_rec(p) || saves || loads(value, &|v| copies.contains(v))
+        }) && copies.iter().all(|c| {
+            let is_copy = |p: &ir::Place| p == c;
+            every_write(body, &mut |p, value| !is_copy(p) || loads(value, is_rec)) && !passes_by_var(body, &is_copy)
+        })
     }
 
     /// The parts of the page tree of `st` read the row they stand on that such a landing left for later

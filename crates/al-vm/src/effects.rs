@@ -176,9 +176,8 @@ pub(crate) enum Lets {
     /// The reads of a List or a Dictionary (`Count`, `Get`, ...), whichever variable holds the collection
     /// (`Engine::walk_reading_collections`).
     CollectionReads,
-    /// `Insert()` and `DeleteAll()` of a temporary record that dies with the call. A subscriber of such a write is not read.
-    /// For the triggers of a page, where a variable of the page but Rec counts as outliving the call: a control, another
-    /// trigger or a procedure reads it.
+    /// `Insert()` and `DeleteAll()` of a temporary record the code holds in a variable: the rows die with the variable. A
+    /// subscriber of such a write is not read. For the triggers of a page, whose own variables do not count.
     TemporaryWrites,
 }
 
@@ -400,9 +399,7 @@ impl Walk<'_> {
                 let o = &self.engine.program.objects[at.0];
                 let var = o.globals.get(*slot).map_or("?", |s| s.name.as_str());
                 let what = format!("writes the variable {var} of {}, which outlives the call", o.name);
-                let of_the_page = self.lets == Lets::TemporaryWrites && at.0 == self.top.0 && o.rec_slot != Some(*slot);
                 match inst {
-                    Inst::Transient if of_the_page => Err(what),
                     Inst::Transient => Ok(()),
                     Inst::Single => {
                         self.kept.get_or_insert(what);
@@ -820,16 +817,20 @@ impl Walk<'_> {
 
 /// No statement of `body` assigns the place `is_slot` names or loops over it.
 pub(crate) fn stmts_keep_local(body: &[Stmt], is_slot: &dyn Fn(&Place) -> bool) -> bool {
+    every_write(body, &mut |p, _| !is_slot(p))
+}
+
+/// Whether `ok` holds for each place `body` writes by a statement, in textual order: with the value of an assignment, with
+/// none for a loop variable.
+pub(crate) fn every_write(body: &[Stmt], ok: &mut dyn FnMut(&Place, Option<&Expr>) -> bool) -> bool {
     body.iter().all(|s| match s {
-        Stmt::Assign(p, _) => !is_slot(p),
-        Stmt::For { var, body, .. } | Stmt::Foreach { var, body, .. } => {
-            !is_slot(var) && stmts_keep_local(body, is_slot)
-        }
-        Stmt::If(_, a, b) => stmts_keep_local(a, is_slot) && stmts_keep_local(b, is_slot),
-        Stmt::While(_, b) | Stmt::Repeat(b, _) | Stmt::AssertError(b) => stmts_keep_local(b, is_slot),
+        Stmt::Assign(p, value) => ok(p, Some(value)),
+        Stmt::For { var, body, .. } | Stmt::Foreach { var, body, .. } => ok(var, None) && every_write(body, ok),
+        Stmt::If(_, a, b) => every_write(a, ok) && every_write(b, ok),
+        Stmt::While(_, b) | Stmt::Repeat(b, _) | Stmt::AssertError(b) => every_write(b, ok),
         Stmt::Case {
             branches, otherwise, ..
-        } => branches.iter().all(|(_, b)| stmts_keep_local(b, is_slot)) && stmts_keep_local(otherwise, is_slot),
+        } => branches.iter().all(|(_, b)| every_write(b, ok)) && every_write(otherwise, ok),
         _ => true,
     })
 }
@@ -854,27 +855,33 @@ pub(crate) fn passes_by_var(body: &[Stmt], is_slot: &dyn Fn(&Place) -> bool) -> 
 /// that writes them or that can run code of the table, a procedure of the table on that record, or a call that gets the record
 /// by `var`. A method that only reads (`Rec.Mark()`, `Rec.MarkedOnly()`) does not count.
 pub(crate) fn call_may_change_view(body: &[Stmt], is_rec: &dyn Fn(&Place) -> bool) -> bool {
+    let mut found = false;
+    al_ir::types::for_each_expr_post(body, &mut |e| found |= expr_may_change_view(e, is_rec));
+    found
+}
+
+/// `call_may_change_view` for the one call `e`, its arguments not walked; false for every other expression.
+pub(crate) fn expr_may_change_view(e: &Expr, is_rec: &dyn Fn(&Place) -> bool) -> bool {
     let by_var = |a: &Arg| matches!(a, Arg::Ref(p) if is_rec(p));
     let on_rec = |a: &Arg| by_var(a) || matches!(a, Arg::Value(Expr::Load(p)) if is_rec(p));
-    let mut found = calls_clear_all(body);
-    al_ir::types::for_each_expr_post(body, &mut |e| {
-        found |= match e {
-            Expr::Builtin { id, receiver, args, .. } => {
-                let writes = || match RecordOp::from_name(id.method()) {
-                    Some(RecordOp::Mark | RecordOp::MarkedOnly) => !args.is_empty(),
-                    Some(RecordOp::ClearMarks | RecordOp::Validate) | None => true,
-                    Some(op) => op.writes_filters() || op.writes(),
-                };
-                receiver.as_deref().is_some_and(on_rec) && writes() || args.iter().any(by_var)
+    match e {
+        Expr::Builtin { id, receiver, args, .. } => {
+            if *id == al_builtins::builtin_id::ids::SYSTEM_CLEARALL_1 {
+                return true;
             }
-            Expr::Call { instance, args, .. } => {
-                matches!(instance.as_deref(), Some(Expr::Load(p)) if is_rec(p)) || args.iter().any(by_var)
-            }
-            Expr::InterfaceCall { args, .. } | Expr::DotNet { args, .. } => args.iter().any(by_var),
-            _ => false,
-        };
-    });
-    found
+            let writes = || match RecordOp::from_name(id.method()) {
+                Some(RecordOp::Mark | RecordOp::MarkedOnly) => !args.is_empty(),
+                Some(RecordOp::ClearMarks | RecordOp::Validate) | None => true,
+                Some(op) => op.writes_filters() || op.writes(),
+            };
+            receiver.as_deref().is_some_and(on_rec) && writes() || args.iter().any(by_var)
+        }
+        Expr::Call { instance, args, .. } => {
+            matches!(instance.as_deref(), Some(Expr::Load(p)) if is_rec(p)) || args.iter().any(by_var)
+        }
+        Expr::InterfaceCall { args, .. } | Expr::DotNet { args, .. } => args.iter().any(by_var),
+        _ => false,
+    }
 }
 
 /// Whether a call in `body` may write a global place `is_slot` names: it hands one on by `var`, or it is ClearAll,

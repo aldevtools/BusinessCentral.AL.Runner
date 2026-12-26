@@ -285,4 +285,64 @@ codeunit 79902 "PN NoRow Tests"
     [Test] [HandlerFunctions('H_Silent')] procedure Silent_OneRow_SecondFilter() begin Run_H_Silent('S2', 'SecondFilter'); end;
     [Test] [HandlerFunctions('H_GetOnly')] procedure GetOnly_NoRow_Cancel() begin Run_H_GetOnly('S9', 'Cancel'); end;
     [Test] [HandlerFunctions('H_HostClose')] procedure HostClose_NoRow_OK() begin Run_H_HostClose('S9', 'OK'); end;
+    [ModalPageHandler] procedure H_Stale(var Lookup: TestPage "PN Host Stale")
+    begin
+        Log.Take();
+        case CloseBy of
+            'FirstBefore': Lookup.Lines.First();
+        end;
+        Lookup.Lines.Filter.SetFilter(Doc, DocFilter);
+        case CloseBy of
+            'SecondFilter': Lookup.Lines.Filter.SetFilter(Doc, 'S1|S2');
+            'Read': Log.Add('read ' + Lookup.Lines.DocCtl.Value);
+        end;
+        Steps := 'filter [' + Log.Take() + ']';
+        case CloseBy of
+            'OK', 'FirstBefore', 'SecondFilter', 'Read': Lookup.OK().Invoke();
+            'Cancel': Lookup.Cancel().Invoke();
+            'Error': Error('stop %1', Steps);
+        end;
+    end;
+    local procedure Run_H_Stale(NewFilter: Text; NewClose: Text)
+    var Head: Record "PN Head"; Lookup: Page "PN Host Stale"; Result: Action;
+    begin
+        Setup(Head);
+        DocFilter := NewFilter; CloseBy := NewClose;
+        Lookup.SetRecord(Head);
+        Lookup.LookupMode(true);
+        Result := Lookup.RunModal();
+        Error('%1 close [%2] %3 %4', Steps, Log.Take(), Result, Lookup.Selected());
+    end;
+    [Test] [HandlerFunctions('H_Stale')] procedure Stale_NoRow_OK() begin Run_H_Stale('S9', 'OK'); end;
+    [Test] [HandlerFunctions('H_Stale')] procedure Stale_OneRow_OK() begin Run_H_Stale('S2', 'OK'); end;
+    [ModalPageHandler] procedure H_Reads(var Lookup: TestPage "PN Host Reads")
+    begin
+        Log.Take();
+        case CloseBy of
+            'FirstBefore': Lookup.Lines.First();
+        end;
+        Lookup.Lines.Filter.SetFilter(Doc, DocFilter);
+        case CloseBy of
+            'SecondFilter': Lookup.Lines.Filter.SetFilter(Doc, 'S1|S2');
+            'Read': Log.Add('read ' + Lookup.Lines.DocCtl.Value);
+        end;
+        Steps := 'filter [' + Log.Take() + ']';
+        case CloseBy of
+            'OK', 'FirstBefore', 'SecondFilter', 'Read': Lookup.OK().Invoke();
+            'Cancel': Lookup.Cancel().Invoke();
+            'Error': Error('stop %1', Steps);
+        end;
+    end;
+    local procedure Run_H_Reads(NewFilter: Text; NewClose: Text)
+    var Head: Record "PN Head"; Lookup: Page "PN Host Reads"; Result: Action;
+    begin
+        Setup(Head);
+        DocFilter := NewFilter; CloseBy := NewClose;
+        Lookup.SetRecord(Head);
+        Lookup.LookupMode(true);
+        Result := Lookup.RunModal();
+        Error('%1 close [%2] %3 %4', Steps, Log.Take(), Result, Lookup.Selected());
+    end;
+    [Test] [HandlerFunctions('H_Reads')] procedure Reads_NoRow_OK() begin Run_H_Reads('S9', 'OK'); end;
+    [Test] [HandlerFunctions('H_Reads')] procedure Reads_OneRow_OK() begin Run_H_Reads('S2', 'OK'); end;
 }
