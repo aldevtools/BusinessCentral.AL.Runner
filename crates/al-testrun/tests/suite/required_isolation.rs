@@ -258,10 +258,12 @@ fn a_codeunit_between_hub_writers_that_reads_only_the_earlier_ones_table_runs() 
     );
 }
 
-// A 130450 codeunit placed before a hub writer that changes isolated storage, and whose reach touches it, is refused by the
-// carry rule (`carry_after.rs` `After::refusal`): the walk runs the hub leg first, and who reads that storage is not followed.
+// The hub leg runs first, so a 130450 codeunit listed before a hub writer reads what the writer set. Measured 2026-12-26,
+// standalone app on a local BC, the 28 series, minor 5, two equal runs, corpus CI route (TestRunnerHub leg first, then
+// runner 130450; not BcContainerHelper; the writer also declared TestPermissions = Disabled there, which is what the CI
+// script routes by): Contains is true.
 #[test]
-fn a_codeunit_before_a_hub_storage_writer_that_reads_the_storage_is_refused() {
+fn a_codeunit_before_a_hub_storage_writer_reads_what_the_hub_leg_set() {
     let o = run(
         r#"
 codeunit 50650 "Early Storage"
@@ -278,13 +280,7 @@ codeunit 50651 "Storage W"
 "#,
         true,
     );
-    assert!(
-        not_run(
-            outcome(&o, "S1_Reads"),
-            "an earlier codeunit under RequiredTestIsolation = Disabled, Storage W, changed isolated storage"
-        ),
-        "{o:?}"
-    );
+    assert_eq!(outcome(&o, "S1_Reads"), &Outcome::Fail("set".into()), "{o:?}");
 }
 
 #[test]
@@ -440,9 +436,11 @@ codeunit 50662 "Later Reader"
         true,
     );
     assert_eq!(outcome(&o, "S1"), &Outcome::Pass, "{o:?}");
-    // Only a later codeunit whose reach can touch isolated storage or a number sequence depends on what was left there.
     assert_eq!(outcome(&o, "L1"), &Outcome::Pass, "{o:?}");
-    assert!(not_run(outcome(&o, "L2"), "isolated storage"), "{o:?}");
+    // The later reader finds the key. Measured 2026-12-26, standalone app on a local BC, the 28 series, minor 5, two equal
+    // runs, corpus CI route (TestRunnerHub leg first, then runner 130450; not BcContainerHelper; DStorage also declared
+    // TestPermissions = Disabled there).
+    assert_eq!(outcome(&o, "L2"), &Outcome::Pass, "{o:?}");
 }
 
 // StartSession in a test raises TestStartSessionNotAllowed under a runner's TestIsolation = Codeunit

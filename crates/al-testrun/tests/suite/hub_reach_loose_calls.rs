@@ -1,9 +1,7 @@
-//! A call that no test owns still refuses the whole codeunit after a chain member that changed isolated storage
-//! (`carry_after.rs` `After::refused`, `PerTest::note_loose`, both calls in `run.rs`): the `ListTestCases` of a
-//! data-driven procedure reads the key the carry left, and the test bodies call nothing. A neighbor app cannot hold this
-//! shape: data-driven tests need BC 29 and runtime 18, and `tools/neighbor-diff.sh` runs every app on BC 27, 28 and 29.
-//! Main refuses the codeunit whole in the same shape (corpus:"LT AC IsoStorage IsoLevel"/AC_IsoGet_DataScope_Text is the
-//! pin of a Get of another key; the refusal of an unnamed read is main's answer, not measured).
+//! The `ListTestCases` of a data-driven procedure reads a key that a codeunit under RequiredTestIsolation = Disabled set:
+//! a call that no test owns, the test bodies call nothing. The codeunit runs, and the cases that call listed carry the
+//! assumption (`run.rs`, the `Step::Source` arm). A neighbor app cannot hold this shape: data-driven tests need the 29
+//! series and runtime 18, and `tools/neighbor-diff.sh` runs every app on three majors.
 
 use al_sema::workspace::AppSource;
 use al_testrun::Outcome;
@@ -75,8 +73,10 @@ codeunit 55408 "HRD F Data Driven"
 }
 "#;
 
+// Measured 2026-12-26, standalone app on a local BC 29.0, two equal runs, corpus CI route (TestRunnerHub leg first, then
+// runner 130450; not BcContainerHelper): F1 and F2 pass, and the case name, which carried the value read there, was 'v'.
 #[test]
-fn a_list_test_cases_read_of_the_carry_refuses_the_codeunit_whole_though_no_test_body_reads_it() {
+fn a_list_test_cases_read_of_a_carried_key_runs_the_codeunit_and_flags_its_cases() {
     let target = al_version::Target::for_bc(al_version::BcVersion::parse("29.0").unwrap());
     let opts = RunOptions {
         required_isolation: true,
@@ -104,9 +104,12 @@ fn a_list_test_cases_read_of_the_carry_refuses_the_codeunit_whole_though_no_test
             .iter()
             .find(|r| r.test.starts_with(name))
             .unwrap_or_else(|| panic!("no {name}"));
-        r.outcome.clone()
+        let ids: Vec<&str> = r.assumptions.iter().map(|a| a.info().id).collect();
+        (r.outcome.clone(), ids)
     };
-    for t in ["F1_PlainNoCall", "F2_Rows"] {
-        assert!(matches!(of(t), Outcome::NotRun(_)), "{t}: {:?}", of(t));
-    }
+    assert_eq!(of("F1_PlainNoCall"), (Outcome::Pass, vec![]));
+    assert_eq!(
+        of("F2_Rows"),
+        (Outcome::Pass, vec!["disabled-test-isolated-key-next-codeunit"])
+    );
 }

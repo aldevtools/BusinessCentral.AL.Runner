@@ -1061,6 +1061,9 @@ fn run_codeunit_inner(
         let mut queue = data_driven::queue(lowered, object, &tests, &data_driven);
         // The rows of `out` that are results of data-driven procedures: BC reports none of them when it ends the session.
         let mut data_driven_rows: Vec<usize> = Vec::new();
+        // The data-driven procedures whose source read an isolated storage key a Disabled codeunit set: each of their cases
+        // rests on that read (`disabled-test-isolated-key-next-codeunit`).
+        let mut listed_from_carried_key: Vec<usize> = Vec::new();
         let mut cases_ok = true;
         // What the OnRun trigger and the counted runner steps before the first test read: it reaches every test.
         scratch.per_test.note_before_tests(session, &scratch.leak_hits);
@@ -1072,7 +1075,9 @@ fn run_codeunit_inner(
                     data_driven::end_session(&mut out, &data_driven_rows, &mut queue, r, &obj.routines);
                 }
                 // The data rows carry what their source read.
-                session.take_marks_for_later();
+                if (session.take_marks_for_later()).has(Assumption::DisabledTestIsolatedKeyNextCodeunit) {
+                    listed_from_carried_key.push(r);
+                }
                 continue;
             }
             let (decided, case) = item.step.into_decided_and_case();
@@ -1499,7 +1504,7 @@ fn run_codeunit_inner(
                     .refusal_sites
                     .note(lowered, &name, session.refusal_site().unwrap_or_default(), refused_in);
             }
-            let marks = al_builtins::assumptions::listed(session.take_marks_for_later());
+            let marks = marks_of_row(session, listed_from_carried_key.contains(&r));
             if !marks.is_empty() {
                 hits.push((name.clone(), marks.clone()));
             }
@@ -2607,6 +2612,16 @@ fn start_min_row_version(session: &mut Session, isolation: TestIsolation, hub: b
         TestIsolation::Function if hub => session.freeze_min_active_row_version(),
         _ => {}
     }
+}
+
+/// The assumptions of the row that ended, and, for a case of a data-driven procedure whose source read a carried key
+/// (`case_of_a_carried_key_read`), the one of that read.
+fn marks_of_row(session: &mut Session, case_of_a_carried_key_read: bool) -> Vec<Assumption> {
+    let mut marks = session.take_marks_for_later();
+    if case_of_a_carried_key_read {
+        marks = marks.with(Assumption::DisabledTestIsolatedKeyNextCodeunit);
+    }
+    al_builtins::assumptions::listed(marks)
 }
 
 /// The marks every test of the codeunit starts with: the program's own (`ir::Program::assumes`, which no lowering fills

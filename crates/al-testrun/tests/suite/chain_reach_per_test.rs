@@ -1,8 +1,10 @@
-//! A codeunit after a chain member whose numbers are not followed is refused per test, not whole (`carry_after.rs`
-//! `After::refused`): the tests before the first one that reads what the member left run; that test and the tests after
-//! it are not run. The shape of corpus:"PA Misc Contracts" after the probe LT SRB D9 (open probe, not pinned yet; al-runner issue 10496): the member
-//! takes numbers from a sequence and deletes it, a later codeunit reads it, and the codeunit after that is a
-//! codeunit with a few sequence tests among many that call none.
+//! A codeunit after a chain member that was not run (`carry_after.rs` `After::refused`): a test that reads a store the
+//! member can change is not run, and every test whose stores it cannot change runs. The shape of corpus:"PA Misc Contracts"
+//! after the probe LT SRB D9 (open probe, not pinned yet; al-runner issue 10496): the member takes numbers from a sequence
+//! and deletes it, a later codeunit only reads it, and the codeunit after that has a sequence test among tests that call
+//! none. The reader changes nothing, so that last codeunit runs whole.
+//! Measured 2026-12-26, standalone app on a local BC, the 28 series, minor 5, two equal runs, runner 130450: every test of
+//! codeunit 60230 passes.
 
 use al_sema::workspace::AppSource;
 use al_testrun::Outcome;
@@ -62,7 +64,7 @@ fn app(id: &str, deps: &[&str], src: &str) -> AppSource {
 }
 
 #[test]
-fn a_codeunit_after_a_refused_chain_member_runs_the_tests_before_its_first_sequence_test() {
+fn a_codeunit_after_a_refused_chain_member_runs_the_tests_it_cannot_affect() {
     let rt = CorpusRuntime::try_run_suites_with(
         vec![app("main", &["base"], MAIN), app("base", &[], BASE)],
         vec![al_sema::AppKind::Workspace, al_sema::AppKind::Dependency],
@@ -90,12 +92,9 @@ fn a_codeunit_after_a_refused_chain_member_runs_the_tests_before_its_first_seque
     };
     assert!(passed("A_NoCall"), "a test that calls no sequence runs");
     assert!(
-        !passed("B_OwnSequence"),
-        "a test that reads a sequence after the refused ones is not run"
+        passed("B_OwnSequence"),
+        "a test of its own sequence runs after a refused reader"
     );
-    assert!(
-        !passed("C_NoCall"),
-        "a test after a refused test of its codeunit is not run"
-    );
+    assert!(passed("C_NoCall"), "and so does the test after it");
     assert!(passed("D_NoCall"), "a codeunit with no sequence call runs");
 }
