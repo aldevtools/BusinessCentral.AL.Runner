@@ -1,0 +1,39 @@
+# key	entry
+XA HXE Tests::All_Edit_EqOne_Boolean	ASSUMED testfilter-eq-text-extended-worksheet
+XA HXE Tests::All_Edit_EqOrder_AfterNotQuote	ASSUMED testfilter-enum-text-atoms,testfilter-eq-text-extended-worksheet
+XA HXE Tests::All_Edit_EqOrder_Enum	ASSUMED testfilter-enum-text-atoms,testfilter-eq-text-extended-worksheet
+XA HXE Tests::All_Edit_EqZero_Boolean	ASSUMED testfilter-eq-text-extended-worksheet
+XA HXE Tests::All_Edit_EqZero_EqOrder_NotOrder	ASSUMED testfilter-enum-text-atoms,testfilter-eq-text-extended-worksheet
+XA HXE Tests::All_Edit_NotOrder_Enum	PINNED corpus:"WEQ Tests"/TempWorksheet_ReportedSequence_OtherValue a <> text filters on a temporary Worksheet; main ran it after a refused step
+XA HXE Tests::All_View_EqOne_Boolean	PINNED corpus:"WEQ Tests"/TempWorksheet_ReportedSequence_OtherValue a <> text filters on a temporary Worksheet; main ran it after a refused step
+XA HXE Tests::All_View_EqOrder_Enum	ASSUMED testfilter-enum-text-atoms,testfilter-eq-text-extended-worksheet
+XA HXE Tests::CallBack_Edit_EqOne_Boolean	ASSUMED testfilter-eq-text-extended-worksheet
+XA HXE Tests::CallBack_Edit_EqOrder_AfterNotQuote	ASSUMED testfilter-enum-text-atoms,testfilter-eq-text-extended-worksheet
+XA HXE Tests::CallBack_Edit_EqOrder_Enum	ASSUMED testfilter-enum-text-atoms,testfilter-eq-text-extended-worksheet
+XA HXE Tests::CallBack_Edit_EqZero_Boolean	ASSUMED testfilter-eq-text-extended-worksheet
+XA HXE Tests::CallBack_Edit_EqZero_EqOrder_NotOrder	ASSUMED testfilter-enum-text-atoms,testfilter-eq-text-extended-worksheet
+XA HXE Tests::CallBack_Edit_NotOrder_Enum	PINNED corpus:"WEQ Tests"/TempWorksheet_ReportedSequence_OtherValue a <> text filters on a temporary Worksheet; main ran it after a refused step
+XA HXE Tests::ExtOpen_Edit_EqOne_Boolean	ASSUMED testfilter-eq-text-extended-worksheet
+XA HXE Tests::ExtOpen_Edit_EqOrder_AfterNotQuote	ASSUMED testfilter-enum-text-atoms,testfilter-eq-text-extended-worksheet
+XA HXE Tests::ExtOpen_Edit_EqOrder_Enum	ASSUMED testfilter-enum-text-atoms,testfilter-eq-text-extended-worksheet
+XA HXE Tests::ExtOpen_Edit_EqZero_Boolean	ASSUMED testfilter-eq-text-extended-worksheet
+XA HXE Tests::ExtOpen_Edit_EqZero_EqOrder_NotOrder	ASSUMED testfilter-enum-text-atoms,testfilter-eq-text-extended-worksheet
+XA HXE Tests::ExtOpen_Edit_NotOrder_Enum	PINNED corpus:"WEQ Tests"/TempWorksheet_ReportedSequence_OtherValue a <> text filters on a temporary Worksheet; main ran it after a refused step
+XA HXE Tests::ExtVal_Edit_EqOne_Boolean	ASSUMED testfilter-eq-text-extended-worksheet
+XA HXE Tests::ExtVal_Edit_EqOrder_AfterNotQuote	ASSUMED testfilter-enum-text-atoms,testfilter-eq-text-extended-worksheet
+XA HXE Tests::ExtVal_Edit_EqOrder_Enum	ASSUMED testfilter-enum-text-atoms,testfilter-eq-text-extended-worksheet
+XA HXE Tests::ExtVal_Edit_EqZero_Boolean	ASSUMED testfilter-eq-text-extended-worksheet
+XA HXE Tests::ExtVal_Edit_EqZero_EqOrder_NotOrder	ASSUMED testfilter-enum-text-atoms,testfilter-eq-text-extended-worksheet
+XA HXE Tests::ExtVal_Edit_NotOrder_Enum	PINNED corpus:"WEQ Tests"/TempWorksheet_ReportedSequence_OtherValue a <> text filters on a temporary Worksheet; main ran it after a refused step
+XA HXE Tests::Manual_Edit_EqOne_Boolean	ASSUMED testfilter-eq-text-extended-worksheet
+XA HXE Tests::Manual_Edit_EqOrder_AfterNotQuote	ASSUMED testfilter-enum-text-atoms,testfilter-eq-text-extended-worksheet
+XA HXE Tests::Manual_Edit_EqOrder_Enum	ASSUMED testfilter-enum-text-atoms,testfilter-eq-text-extended-worksheet
+XA HXE Tests::Manual_Edit_EqZero_Boolean	ASSUMED testfilter-eq-text-extended-worksheet
+XA HXE Tests::Manual_Edit_EqZero_EqOrder_NotOrder	ASSUMED testfilter-enum-text-atoms,testfilter-eq-text-extended-worksheet
+XA HXE Tests::Manual_Edit_NotOrder_Enum	PINNED corpus:"WEQ Tests"/TempWorksheet_ReportedSequence_OtherValue a <> text filters on a temporary Worksheet; main ran it after a refused step
+XA HXE Tests::Manual_Unbound_EqOne_Boolean	ASSUMED testfilter-eq-text-extended-worksheet
+XA HXE Tests::Manual_Unbound_EqOrder_Enum	ASSUMED testfilter-enum-text-atoms,testfilter-eq-text-extended-worksheet
+XA HXS Snd Tests::ExtSnd_EqOrder	ASSUMED filter-stay-parts,testfilter-enum-text-atoms,testfilter-eq-text-extended-worksheet
+XA HXS Snd Tests::ExtSnd_EqZero	ASSUMED filter-stay-parts,testfilter-eq-text-extended-worksheet
+XA HXS Snd Tests::ExtSnd_Validate_EqOrder	ASSUMED filter-stay-parts,testfilter-enum-text-atoms,testfilter-eq-text-extended-worksheet
+XA HXS Snd Tests::ExtSnd_Validate_EqZero	ASSUMED filter-stay-parts,testfilter-eq-text-extended-worksheet
