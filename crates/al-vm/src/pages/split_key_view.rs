@@ -61,8 +61,9 @@ impl Session {
 
     /// The pages read in another order whose numbers BC gave: `true` for the pinned scenario, `false` for the cells of corpus
     /// branch probe-autosplitkey-numbering, "ASN Numbering Other Order": a List page (`split_list_measured`) or the part of a
-    /// Card (`MEASURED_PART`), the page the test opened with OpenEdit, a table without a trigger of its own or of a field, an
-    /// Integer as the last key field, no filter but the link's, the host on one row. `None`, any other one: not measured (issue 11998), so the insert refuses.
+    /// Card (`MEASURED_PART`), the page the test opened with OpenEdit, a table without a trigger of its own or of a field, a
+    /// table extension or a subscriber, an Integer as the last key field, no filter but the link's, the host on one row.
+    /// `None`, any other one: not measured (issue 11998), so the insert refuses.
     pub(in crate::pages) fn split_order_known(&mut self, st: &St, rec: &Rec) -> Result<Option<bool>, Signal> {
         // The pinned `Next` moves to a row. One past the last row puts a second blank line below that row: measured
         // ("ASN Numbering Other Order", First Next New), not pinned. An empty part shows its blank line above the new one.

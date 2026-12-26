@@ -12,6 +12,8 @@
 //!
 //! Not noted, as no cell measured them: what else the page's own save writes (`split_own_save`), the rows of another company, and
 //! a `Truncate`. A rollback takes the noted changes back with the rows (`split_changes_forgotten`).
+//!
+//! Also here: the xRec and BelowxRec of the OnInsertRecord that saves a line (`split_line_started_on`, `split_insert_xrec`).
 
 use super::waiting::Call;
 use super::*;

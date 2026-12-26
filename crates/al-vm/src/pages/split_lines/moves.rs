@@ -8,7 +8,8 @@
 //! where only the test's calls can read the page (`split_read_by_test_only`), when its row is read (`split_move_read`).
 //!
 //! Entry points: `walks_split_list`, `split_list_move` (by `page_move`), `split_line_now`, `split_land_on` (by
-//! `page_find_field`), `split_find_field`, `split_go_to_key` (by `page_go_to_key`).
+//! `page_find_field`), `split_find_field`, `split_go_to_key` (by `page_go_to_key`), `split_moves_from_action_row` (by
+//! `page_op_answering`, on every page: the start row of a move after an action).
 
 use super::*;
 use al_builtins::page_op::PageOp;
