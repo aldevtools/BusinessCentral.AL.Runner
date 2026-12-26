@@ -150,6 +150,7 @@ mod license_ceiling;
 mod load_fields_request;
 mod media_orphans;
 mod min_row_version;
+mod named_places;
 mod native_rows;
 mod object_ids;
 pub mod observer_tap;
@@ -366,6 +367,8 @@ pub struct Engine {
     pub(crate) lasting_effects: std::sync::Mutex<std::collections::HashMap<(usize, usize, bool), effects::Walked>>,
     /// What a run of a page's DataCaptionExpression can raise or leave behind (`effects/open_risk.rs`), per (object, routine).
     pub(crate) caption_open_risks: std::sync::Mutex<std::collections::HashMap<(usize, usize), Option<String>>>,
+    /// What the code of a routine reaches names, for the request page's OnInit (`reports/page_on_init_gate.rs`), per (object, routine).
+    pub(crate) on_init_bodies: std::sync::Mutex<std::collections::HashMap<(usize, usize), reports::OnInitBody>>,
     /// Per object, per routine: what a call needs to know about the routine, found once (see [`RoutineFacts`]).
     facts: Arc<[std::sync::OnceLock<Box<[RoutineFacts]>>]>,
     /// The register bytecode of the routines, compiled on first call (`exec/`).
@@ -678,6 +681,7 @@ impl Engine {
             delete_subscribed: Default::default(),
             lasting_effects: Default::default(),
             caption_open_risks: Default::default(),
+            on_init_bodies: Default::default(),
             profile_seeds: Default::default(),
             seed_tables: Default::default(),
             seed_rows: Default::default(),
@@ -732,6 +736,7 @@ impl Engine {
             delete_subscribed: Default::default(),
             lasting_effects: Default::default(),
             caption_open_risks: Default::default(),
+            on_init_bodies: Default::default(),
             profile_seeds: Default::default(),
             seed_tables: self.seed_tables.clone(),
             seed_rows: Default::default(),
@@ -816,6 +821,7 @@ impl Engine {
             delete_subscribed: _,
             lasting_effects: _,
             caption_open_risks: _,
+            on_init_bodies: _,
             positions_by_object: _,
             enumerable_fields: _,
             served_tables: _,
@@ -903,7 +909,7 @@ pub(crate) enum EncryptionKey {
 }
 
 /// The session language and WorkDate at the start of a test ([`Session::carried_state`]).
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct CarriedState {
     language: i32,
     work_date: Option<i32>,
@@ -2502,8 +2508,7 @@ impl Session {
         if self.coverage.cells.is_some() {
             self.tap_cells(object, routine, &instance);
         }
-        self.first_use(&instance)?;
-        self.note_taken_shown(&instance, object, routine);
+        self.variable_called(&instance, object, routine)?;
         let engine = self.engine.clone();
         let r = &engine.program.objects[object].routines[routine];
         // The bytecode, if the mode asks for it. Whether a capture watches the routine is only known once its frame is

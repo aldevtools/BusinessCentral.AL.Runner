@@ -205,78 +205,9 @@ fn port_names_global(schema: &Schema, slot: usize) -> bool {
     schema.engine.program.objects[schema.object]
         .routines
         .iter()
-        .any(|routine| routine.body.read(|stmts| stmts_name_global(stmts, slot)))
-}
-
-fn stmts_name_global(stmts: &[ir::Stmt], slot: usize) -> bool {
-    let mut named = stmts.iter().any(|s| stmt_place_names(s, slot));
-    ir::types::for_each_expr_post(stmts, &mut |e| named |= expr_names_global(e, slot));
-    named
-}
-
-/// Whether a place a statement of `s` writes (an assignment or a loop variable), or one nested in it, starts at `slot`.
-fn stmt_place_names(s: &ir::Stmt, slot: usize) -> bool {
-    use ir::Stmt;
-    let any = |b: &[Stmt]| b.iter().any(|s| stmt_place_names(s, slot));
-    match s {
-        Stmt::Assign(p, _) => root_global(p) == Some(slot),
-        Stmt::For { var, body, .. } | Stmt::Foreach { var, body, .. } => root_global(var) == Some(slot) || any(body),
-        Stmt::If(_, a, b) => any(a) || any(b),
-        Stmt::While(_, b) | Stmt::Repeat(b, _) | Stmt::AssertError(b) => any(b),
-        Stmt::Case {
-            branches, otherwise, ..
-        } => branches.iter().any(|(_, b)| any(b)) || any(otherwise),
-        Stmt::Expr(_)
-        | Stmt::Exit(_)
-        | Stmt::Break
-        | Stmt::Pos(_)
-        | Stmt::Assume(_)
-        | Stmt::TddMark(_)
-        | Stmt::Continue => false,
-    }
-}
-
-/// Whether expression node `e` itself (not the nodes inside it) names `slot`: a load, a `var` argument or a receiver.
-fn expr_names_global(e: &ir::Expr, slot: usize) -> bool {
-    use ir::Expr;
-    let arg = |a: &ir::Arg| matches!(a, ir::Arg::Ref(p) if root_global(p) == Some(slot));
-    match e {
-        Expr::Load(p) => root_global(p) == Some(slot),
-        Expr::Call { args, .. } | Expr::InterfaceCall { args, .. } | Expr::DotNet { args, .. } => args.iter().any(arg),
-        Expr::Builtin { receiver, args, .. } => receiver.as_deref().is_some_and(arg) || args.iter().any(arg),
-        Expr::Const(_)
-        | Expr::Unary(..)
-        | Expr::Binary(..)
-        | Expr::In(..)
-        | Expr::Ternary(..)
-        | Expr::Convert(..)
-        | Expr::BaseInstance
-        | Expr::ThisInstance
-        | Expr::Refused(_)
-        | Expr::Fail { .. }
-        | Expr::ControlAddInCall { .. }
-        | Expr::InterfaceTest { .. }
-        | Expr::EnumImpl { .. }
-        | Expr::Control { .. }
-        | Expr::FieldOf(..)
-        | Expr::IndexOf(..)
-        | Expr::QueryColumn { .. }
-        | Expr::CharAt(..)
-        | Expr::DotNetCoerce(..)
-        | Expr::DotNetOperand(..)
-        | Expr::TddStub { .. }
-        | Expr::TddFit { .. }
-        | Expr::FitOrRefuse { .. }
-        | Expr::VarSectionValue(_)
-        | Expr::CompoundFieldValue(_) => false,
-    }
-}
-
-/// The global slot a place starts from.
-fn root_global(p: &ir::Place) -> Option<usize> {
-    match p {
-        ir::Place::Global(g) => Some(*g),
-        ir::Place::Index(b, _) | ir::Place::Field(b, _) | ir::Place::RecGlobal(b, ..) => root_global(b),
-        ir::Place::Local(_) | ir::Place::BaseGlobal(_) | ir::Place::ExtGlobal(..) => None,
-    }
+        .any(|routine| {
+            routine
+                .body
+                .read(|stmts| crate::named_places::stmts_name(stmts, &|p| *p == ir::Place::Global(slot)))
+        })
 }

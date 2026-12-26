@@ -11,30 +11,92 @@ pub(crate) enum Started {
     Execute,
     SaveAs,
     RequestPage,
-    /// A Run or RunModal that was refused because the variable ran before: the variable is fresh and runs again.
-    Refused,
+    /// Nothing started: the test's [ReportHandler] took every call so far (`Session::report_handler_takes`).
+    Handed,
 }
 
 impl Session {
-    /// A Run or RunModal (`id`) of report variable `inst` from the routine of instance `running`, refused when the variable
-    /// already ran. The refused call leaves the variable fresh (corpus:"LT P141 S Tests"/P141_StoredAfterRun_RunAgain,
-    /// corpus:"LT TN SV Body Filter Tests"/RunModalTwice_SameVariable_SecondIsRefused `ran=No parent=[] child=[]`), except the bare
-    /// `RunModal()` in a procedure of the instance (corpus:"LT Y40 BRR Tests"/Y40_BareRunModal_SecondCallOnSameVariable
+    /// What a call on an object variable runs and notes before the routine starts: its first use, then the report
+    /// marks that wait for a routine that names them.
+    pub(crate) fn variable_called(&mut self, inst: &Inst, object: usize, routine: usize) -> Result<(), Signal> {
+        self.first_use(inst)?;
+        if !self.report.dropped_views.is_empty() {
+            self.dropped_view_named(inst, object, routine);
+        }
+        if !self.report.early_on_init.is_empty() {
+            self.early_on_init_named(inst, object, routine);
+        }
+        self.note_taken_shown(inst, object, routine);
+        Ok(())
+    }
+
+    /// `Print` of a report with a bound `[ReportHandler]`, with one text as parameters: the handler takes it, or a processing-only
+    /// report runs as by an Execute (assumption `report-handler-nested-run`). Measured with an empty text of a variable, and in a
+    /// handler of the report that takes it with any text and for the static call. Returns whether it was one of these.
+    pub(super) fn handler_prints(
+        &mut self,
+        id: BuiltinId,
+        inst: &Inst,
+        schema: &Schema,
+        args: &[Value],
+    ) -> Result<bool, Signal> {
+        let by_variable = id == ids::REPORT_PRINT_1;
+        let text = match args {
+            [Value::Text(text)] if by_variable => text,
+            [_, Value::Text(text)] if !by_variable => text,
+            _ => return Ok(false),
+        };
+        let taken = self.report_handler_takes(schema, false, false);
+        let in_handler = taken && self.in_handler_of(schema.object);
+        let bound = self.has_page_handler(UiKind::Report, schema.object as u32);
+        if !(in_handler || bound && by_variable && text.is_empty()) {
+            return Ok(false);
+        }
+        assume(Assumption::ReportHandlerNestedRun);
+        if !by_variable && self.report_init(inst)? {
+            return unsupported("CurrReport.Quit in OnInitReport of a Report.Print (not pinned)");
+        }
+        self.execute_variable(inst, schema, taken, |s| {
+            s.report_run(inst, schema, Entry::Print, false, None, false)
+        })?;
+        Ok(true)
+    }
+
+    /// Whether the handler takes a Run or RunModal of report variable `inst`. Read before the run: the handler can change the flag.
+    pub(super) fn handler_takes_variable_run(&self, inst: &Inst, quit: bool) -> Result<bool, Signal> {
+        let schema = self.report_schema(inst)?;
+        if quit || !self.has_page_handler(UiKind::Report, schema.object as u32) {
+            return Ok(false);
+        }
+        Ok(self.report_handler_takes(&schema, self.report_shows_page(inst, &schema)?, false))
+    }
+
+    /// A Run or RunModal (`id`) of report instance `inst`, refused when the instance already ran. As every Run or RunModal that
+    /// ends in an error it gives the variable of the call a new instance (`exec/run.rs`; corpus:"LT P141 S Tests"/P141_StoredAfterRun_RunAgain,
+    /// corpus:"LT TN SV Body Filter Tests"/RunModalTwice_SameVariable_SecondIsRefused `ran=No parent=[] child=[]`); the bare
+    /// `RunModal()` in a procedure of the instance has no variable (corpus:"LT Y40 BRR Tests"/Y40_BareRunModal_SecondCallOnSameVariable
     /// `found=Yes visited=2`).
-    pub(super) fn variable_run_again(&mut self, id: BuiltinId, inst: &Inst, running: &Inst) -> Result<(), Signal> {
+    /// `taken`: the handler takes this call (`handler_takes_variable_run`), which is no start of the variable.
+    pub(super) fn variable_run_again(&mut self, id: BuiltinId, inst: &Inst, taken: bool) -> Result<(), Signal> {
         let now = if id == ids::REPORT_RUN_1 {
             Started::Run
         } else {
             Started::RunModal
         };
-        if !self.report_started_before(inst, now) {
+        if !self.report_started_before(inst, now, taken) {
             return Ok(());
         }
-        if !Rc::ptr_eq(running, inst) {
-            self.report_clear(inst)?;
-            self.report_mark_started(inst, Started::Refused);
-        }
+        self.report.run_refused = true;
         Err(already_run())
+    }
+
+    /// Notes a call `how` of `inst`. One the handler takes (`taken`) starts nothing: where nothing started the variable it is noted
+    /// as `Handed`, so that a later call, which was refused before, can name its assumption (`report_started_before`).
+    pub(super) fn report_mark_call(&mut self, inst: &Inst, how: Started, taken: bool) {
+        let of = Rc::as_ptr(inst);
+        let started = |(w, how): &(std::rc::Weak<_>, Started)| w.as_ptr() == of && *how != Started::Handed;
+        let handed = taken && !self.report.report_started.iter().any(started);
+        self.report_mark_started(inst, if handed { Started::Handed } else { how });
     }
 
     /// Notes that `inst` was started by `how`.
@@ -51,19 +113,23 @@ impl Session {
     /// Pinned for a call after the same call and for RunRequestPage after RunModal
     /// (corpus:"LT RpT Request Page"/UseRequestPageFalse_RunModalAndRunRequestPage). Every other pair of calls, and the run after a
     /// refused one, is assumption `report-variable-started-once`.
-    pub(super) fn report_started_before(&mut self, inst: &Inst, now: Started) -> bool {
+    ///
+    /// A call the handler takes (`taken`) starts nothing: nothing stops it, and it stops nothing (`report-handler-nested-run`).
+    /// A SaveAs is never taken: a SaveAs after a SaveAs still raises, whatever taken calls stand between them.
+    pub(super) fn report_started_before(&mut self, inst: &Inst, now: Started, taken: bool) -> bool {
         let of = Rc::as_ptr(inst);
         let Some(at) = self.report.report_started.iter().position(|(w, _)| w.as_ptr() == of) else {
             return false;
         };
         let first = self.report.report_started[at].1;
+        if taken || first == Started::Handed {
+            assume(Assumption::ReportHandlerNestedRun);
+            return false;
+        }
         if first != now && (first, now) != (Started::RunModal, Started::RequestPage) {
             assume(Assumption::ReportVariableStartedOnce);
         }
-        if first == Started::Refused {
-            self.report.report_started.swap_remove(at);
-        }
-        first != Started::Refused
+        true
     }
 
     /// A RunModal of the instance that is running now (the bare `RunModal()` in a procedure its OnPreReport calls) raises the
@@ -130,7 +196,7 @@ impl Session {
         {
             return Ok(Value::Boolean(false));
         }
-        Ok(Value::Boolean(Self::report_shows_page(inst, schema)?))
+        Ok(Value::Boolean(self.report_shows_page(inst, schema)?))
     }
 
     /// Whether the innermost running report is `inst` and the code runs in one of the triggers `use_request_page_getter`

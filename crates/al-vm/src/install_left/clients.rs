@@ -427,15 +427,21 @@ fn report_rest_as_new(r: &ReportState, weaks: Weaks) -> bool {
         prepared,
         stored_taken,
         rests_on_stored,
+        early_on_init,
+        renewed_by_error,
+        run_refused,
+        // Read only right after the first use that set it.
+        page_on_init_failed: _,
         ext_closes,
-        rp_init_done,
-        rp_init_by_handler,
+        handed_over,
+        dropped_views,
         report_preview_pinned,
         run_modal,
         run_bare,
         run_by_variable,
         system_printer,
         set_view_filters,
+        views_aside,
         // Back to its old value when the call ends, and read only for a date filter text.
         report_calls: _,
         // Read only while its run is the innermost running report, and a new run of the instance replaces it.
@@ -474,15 +480,19 @@ fn report_rest_as_new(r: &ReportState, weaks: Weaks) -> bool {
         && weaks.none(prepared, reads::lives)
         && weaks.none(stored_taken, |t| reads::lives(&t.inst))
         && weaks.none(rests_on_stored, reads::lives)
+        && weaks.none(early_on_init, |e| reads::lives(&e.inst))
+        && weaks.none(renewed_by_error, reads::lives)
+        && !run_refused
         && weaks.none(ext_closes, |c| reads::lives(&c.inst))
-        && weaks.none(rp_init_done, reads::lives)
-        && weaks.none(rp_init_by_handler, reads::lives)
+        && handed_over.is_empty()
+        && weaks.none(dropped_views, |d| reads::lives(&d.inst))
         && report_preview_pinned.is_empty()
         && !run_modal
         && !run_bare
         && !run_by_variable
         && !system_printer
         && weaks.none(set_view_filters, |(w, _)| reads::lives(w))
+        && weaks.none(views_aside, |a| reads::lives(&a.rec))
         && dataset.is_none()
 }
 

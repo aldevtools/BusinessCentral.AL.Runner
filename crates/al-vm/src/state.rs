@@ -1049,15 +1049,22 @@ pub(crate) struct ReportState {
     pub(crate) stored_taken: Vec<crate::pages::Taken>,
     /// Report variables whose values rest on assumption `report-ext-save-values` (`pages/open/values.rs` `rests_on_stored`).
     pub(crate) rests_on_stored: Vec<std::rc::Weak<RefCell<Instance>>>,
+    /// The request page OnInit runs at a method, until their report runs (`reports/page_on_init_gate.rs`).
+    pub(crate) early_on_init: Vec<crate::reports::EarlyOnInit>,
+    /// The new instances an error left in report variables, until their first use (`reports/page_on_init_gate.rs`).
+    pub(crate) renewed_by_error: Vec<std::rc::Weak<RefCell<Instance>>>,
+    /// The RunModal of a variable that ends now ran nothing: the variable ran before, or the platform opens no page. Both
+    /// leave a new instance by pins (`exec/run.rs`).
+    pub(crate) run_refused: bool,
+    /// The error the OnInit triggers of the last first use left came from the request page's (`report_init_by`).
+    pub(crate) page_on_init_failed: bool,
     /// The runs whose request page closed with stored values of a reportextension in play, until they end without an error
     /// (`pages/open/values.rs`).
     pub(crate) ext_closes: Vec<crate::pages::ExtClose>,
-    /// Report variables whose request page OnInit ran at a procedure's first use (`Session::first_use`): the run does not
-    /// run it again.
-    pub(crate) rp_init_done: Vec<std::rc::Weak<RefCell<Instance>>>,
-    /// The report instances whose request page OnInit ran before their `[ReportHandler]` was called: a run the handler starts
-    /// does not run it again (corpus:"LT AE Report Handler Calls"/Handler_RunsReport).
-    pub(crate) rp_init_by_handler: Vec<std::rc::Weak<RefCell<Instance>>>,
+    /// The runs whose `[ReportHandler]` runs now, innermost last.
+    pub(crate) handed_over: Vec<crate::report_handler_unshown::HandedOver>,
+    /// The views of record arguments that hand-overs to a `[ReportHandler]` dropped and nothing has seen missing.
+    pub(crate) dropped_views: Vec<crate::report_handler_unshown::DroppedView>,
     /// For each report body running, innermost last: how it was started, which says what `CurrReport.Preview()` answers.
     pub(crate) report_preview_pinned: Vec<ReportStart>,
     /// The report running now was started by `RunModal` (its request page's Preview and Print are not pinned).
@@ -1076,6 +1083,8 @@ pub(crate) struct ReportState {
     /// later record can get the address of one that is gone and read its view (al-runner CI flake of reports/request-page/
     /// corpus:"LT RpT Filters"/RequestFilterFields_Handler_SetsFilters). The entries of dropped records go on each new SetTableView.
     pub(crate) set_view_filters: Vec<(std::rc::Weak<RefCell<RecordState>>, Vec<ViewFilterKey>)>,
+    /// The views `SetTableView` gave data items of report variables that have not started since (`reports/item_view.rs`).
+    pub(crate) views_aside: Vec<crate::reports::item_view::ViewAside>,
     /// The filters each `DataItemTableView` gave the record of a data item of the report's own, by record
     /// (`reports/item_view.rs`).
     pub(crate) item_views: Vec<crate::reports::item_view::ItemView>,

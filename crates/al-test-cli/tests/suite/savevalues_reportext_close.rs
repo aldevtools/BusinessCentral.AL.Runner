@@ -27,15 +27,16 @@ fn a_close_runs_only_where_its_store_is_measured_or_unseen() {
                 "_LeftOpen_FlagSet",
                 "closed by a handler that left it open (not pinned)",
             ),
-            (
-                "_RunAfterAHandlerError",
-                "a second run of a report variable after an error",
-            ),
-            (
-                "_RunModalAfterAnErrorInTheRun",
-                "a second run of a report variable after an error",
-            ),
         ];
+        // The OK stored 'raise' before OnPreReport failed, so the second run fails the same way:
+        // corpus-pr2707:"RSH Tests"/RunModalAfterAnErrorInTheRun_KeepsTheCallersNote.
+        if name.ends_with("Refuses_RunModalAfterAnErrorInTheRun") {
+            assert!(
+                matches!(outcome, Outcome::Fail(text) if text.contains("from the report")),
+                "{name}: {outcome:?}"
+            );
+            continue;
+        }
         match refused.iter().find(|(end, _)| name.ends_with(&format!("Refuses{end}"))) {
             Some((_, why)) => assert!(
                 matches!(outcome, Outcome::NotRun(text) if text.contains(why)),
@@ -44,6 +45,96 @@ fn a_close_runs_only_where_its_store_is_measured_or_unseen() {
             None => assert_eq!(outcome, &Outcome::Pass, "{name}"),
         }
     }
+}
+
+/// What OK stored stays after an error in OnPreReport, and a RunRequestPage stores nothing, also when an error follows (BC 28.5,
+/// cells S_ModalPre_Get_Set and S_ModalPre_Modal_Set; corpus:"OBV Var Run Tests"/VarRunModal_OkInsideAsserterrorThenError_RowSurvivesTheRollback).
+#[test]
+fn what_ok_stored_stays_after_an_error_in_the_run() {
+    let ids = ids(
+        &[],
+        r#"
+report 50867 "SVE Saved"
+{
+    ProcessingOnly = true;
+    requestpage
+    {
+        SaveValues = true;
+        layout { area(Content) { field(Note; Note) { ApplicationArea = All; } } }
+    }
+    trigger OnPreReport()
+    begin
+        if Note = 'raise' then
+            Error('from the report');
+    end;
+
+    var
+        Note: Text[30];
+}
+
+codeunit 50867 T
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Next: Text;
+        Seen: Text;
+
+    [Test]
+    [HandlerFunctions('PageHandler')]
+    procedure FailedRun()
+    begin
+        StoreX();
+        Next := 'raise';
+        asserterror Report.RunModal(Report::"SVE Saved");
+        Stored('raise');
+    end;
+
+    [Test]
+    [HandlerFunctions('PageHandler')]
+    procedure RequestPageOnly()
+    begin
+        StoreX();
+        Next := 'raise';
+        asserterror begin
+            if Report.RunRequestPage(Report::"SVE Saved") = '' then;
+            Error('after the page');
+        end;
+        Stored('x');
+    end;
+
+    local procedure StoreX()
+    begin
+        Next := 'x';
+        Report.RunModal(Report::"SVE Saved");
+        Commit();
+    end;
+
+    local procedure Stored(Expected: Text)
+    begin
+        Next := '';
+        Report.RunModal(Report::"SVE Saved");
+        if Seen <> Expected then
+            Error('%1 is stored', Seen);
+    end;
+
+    [RequestPageHandler]
+    procedure PageHandler(var RequestPage: TestRequestPage "SVE Saved")
+    begin
+        Seen := RequestPage.Note.Value();
+        if Next = '' then
+            RequestPage.Cancel().Invoke()
+        else begin
+            RequestPage.Note.SetValue(Next);
+            RequestPage.OK().Invoke();
+        end;
+    end;
+}
+"#,
+    );
+    assert_eq!(ids("FailedRun"), []);
+    assert_eq!(ids("RequestPageOnly"), []);
 }
 
 /// The assumption travels with the stored values: a later test that only reads what an assumed close stored is flagged. Where
@@ -106,11 +197,17 @@ codeunit 50867 T
     assert_eq!(read_held_by_a_later_test(true), [Assumption::ReportExtSaveValues]);
 }
 
-/// Each test's ids, with every test passing.
-fn ids(src: &str) -> impl Fn(&str) -> Vec<Assumption> {
+/// Each test's ids, with every test passing but the ones `fails` names with a part of their error.
+fn ids(fails: &[(&str, &str)], src: &str) -> impl Fn(&str) -> Vec<Assumption> {
     let o = run_isolated(&[(APP_ID, AppKind::Workspace, src)], TestIsolation::Codeunit, false);
     for (name, outcome, _) in &o {
-        assert_eq!(outcome, &Outcome::Pass, "{name}");
+        match fails.iter().find(|(test, _)| test == name) {
+            Some((_, why)) => assert!(
+                matches!(outcome, Outcome::Fail(text) if text.contains(why)),
+                "{name}: {outcome:?}"
+            ),
+            None => assert_eq!(outcome, &Outcome::Pass, "{name}"),
+        }
     }
     move |test| o.iter().find(|(name, ..)| name == test).unwrap().2.clone()
 }
@@ -120,7 +217,12 @@ fn ids(src: &str) -> impl Fn(&str) -> Vec<Assumption> {
 /// does a procedure a later test calls on a variable of such a run.
 #[test]
 fn a_run_on_values_taken_at_first_use_is_flagged() {
-    let ids = ids(include_str!("../fixtures/savevalues-taken-values.al"));
+    // BC 28.5: the error in the run before gave the variable a new instance, without its UseRequestPage(false), and the test has no
+    // handler for the page.
+    let ids = ids(
+        &[("Global_LaterRunAfterDeleteAll", "Unhandled UI: RequestPage 50890")],
+        include_str!("../fixtures/savevalues-taken-values.al"),
+    );
     for test in [
         "UseRequestPage_RunModal",
         "UseRequestPage_Execute",
@@ -133,15 +235,17 @@ fn a_run_on_values_taken_at_first_use_is_flagged() {
         "DeleteAll_AfterUseRequestPage_RunWithoutPage",
         "DeleteAll_AfterAGetter_RunWithoutPage",
         "DeleteAll_AfterASetter_RunWithoutPage",
-        "Global_FailedRunWithoutPage",
-        "Global_LaterGetter",
         "Global_NeverUsedExecute",
         "Global_NeverUsedLaterGetter",
         "Global_RunWithPageAfterDeleteAll",
         "Global_RunWithPageLaterGetter",
-        "Global_LaterRunAfterDeleteAll",
     ] {
         assert_eq!(ids(test), [Assumption::ReportExtSaveValues], "{test}");
+    }
+    // The getter reads the new instance the failed RunModal left the variable with, in the same test and in a later one.
+    for test in ["Global_FailedRunWithoutPage", "Global_LaterGetter"] {
+        let both = [Assumption::ReportExtSaveValues, Assumption::ReportPageOnInitPlace];
+        assert_eq!(ids(test), both, "{test}");
     }
     // Controls: a variable that never held a stored value.
     assert_eq!(ids("NothingStored_RunWithoutPage"), []);
@@ -153,7 +257,7 @@ fn a_run_on_values_taken_at_first_use_is_flagged() {
 /// nothing; an item whose own view sorts is no difference.
 #[test]
 fn a_data_item_order_is_flagged_where_the_run_shows_it() {
-    let ids = ids(include_str!("../fixtures/savevalues-taken-order.al"));
+    let ids = ids(&[], include_str!("../fixtures/savevalues-taken-order.al"));
     for test in [
         "NoPage_FreshVariable_Descending",
         "Page_UsedBeforeADeleteAll_Descending",
@@ -186,7 +290,6 @@ fn a_data_item_starts_from_oninitreport_and_the_stored_view() {
         "OnPreReport_SetAscending_OverAStoredDescending",
         "SetAscending_OnInitReportDescending_StoredDescending",
         "SetAscending_AfterRunRequestPage_StoredDescending",
-        "SetAscending_CallersDescendingView",
     ];
     for (name, outcome, ids) in &outcomes {
         if refused.contains(&name.as_str()) {
@@ -238,7 +341,7 @@ fn a_data_item_starts_from_oninitreport_and_the_stored_view() {
 /// The mark of an assumed close stays with a value a later close stores unchanged, also a pinned close.
 #[test]
 fn the_mark_of_an_assumed_close_survives_a_close_that_changes_nothing() {
-    let ids = ids(include_str!("../fixtures/savevalues-assumed-mark.al"));
+    let ids = ids(&[], include_str!("../fixtures/savevalues-assumed-mark.al"));
     for t in ["A_AssumedClose", "B_PinnedCloseUnchanged", "C_Reads"] {
         assert_eq!(ids(t), [Assumption::ReportExtSaveValues], "{t}");
     }

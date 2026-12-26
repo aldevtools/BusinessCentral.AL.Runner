@@ -952,7 +952,7 @@ codeunit 50912 "T"
         Shows(Saved, false, '|54321|3142');
     end;
 
-    // Not measured.
+    // Passes on the 28 series, minor 5 (standalone run of this file).
     [Test]
     [HandlerFunctions('PageHandler')]
     procedure SetAscending_CallersDescendingView()
