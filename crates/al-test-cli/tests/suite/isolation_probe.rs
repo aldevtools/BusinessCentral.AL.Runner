@@ -74,10 +74,18 @@ fn agree(rt: &CorpusRuntime, suite: &str, file: &str) {
             // value; the probe app is not in the Linux legs, so no baseline list holds these cases.
             (_, Outcome::NotRun(why)) if why.contains("ran the OnRun trigger of codeunit 55870") => {}
             // The cells of DiscoveryOnRunProbe.al (codeunits 61323 to 61329, the cells A to G; the name "LT DO Cell A" is in two apps now) write a key or a sequence
-            // in their OnRun, and their own test methods read it through a method that names no slot (`Contains`, `Exists`), or the
-            // shared one: the unpinned reach refuses them. The other codeunits of the app, which name other keys, run (61309 S1-S6).
+            // in their OnRun. A codeunit that can read one of them without saying which is refused by the unpinned reach. The
+            // other codeunits of the app, which name other keys, run (61309 S1-S6).
             (_, Outcome::NotRun(why))
                 if (61323..=61329).any(|id| why.contains(&format!("ran the OnRun trigger of codeunit {id},"))) => {}
+            // Only this method: its reads name their slot (`Contains` does), so the storage rule passes it and the SingleInstance
+            // rule refuses it. BC fails it with a permission error; running it is al-runner issue 12143, which also ends this arm.
+            (Some(_), Outcome::NotRun(why))
+                if c.case.id.codeunit == 61325
+                    && c.case.id.name == "C1_NoOnRunTrigger"
+                    && why
+                        == "BcContainerHelper's discovery pass changed the SingleInstance global LT DO SI.Counts that this codeunit reads; without --strict-order every test codeunit starts with fresh SingleInstance state" =>
+                {}
             // BC's text is the message of the AL `Error` the fixture raises; ours is the same.
             // The AutoIncrement counter of the probe table (61309 S4) is the Entry No. the oracle run's database had reached
             // (4: the earlier probe runs advanced it, and AutoIncrement is never rolled back); ours starts at 1. Only that
