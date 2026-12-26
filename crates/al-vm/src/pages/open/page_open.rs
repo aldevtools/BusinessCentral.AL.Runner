@@ -440,6 +440,30 @@ impl Session {
         Ok(())
     }
 
+    /// A repeater with ShowAsTree over an IndentationColumn that is a field but not an Integer field is not pinned. One over a page
+    /// variable is refused when the TestPage moves between its rows (`tree_over_variable`). The cut itself is made after
+    /// OnOpenPage (`apply_tree_cut`).
+    fn refuse_tree_over_other_field_type(&mut self, st: &St) -> Result<(), Signal> {
+        let Some(expr) = self.tree_indentation(st) else {
+            return Ok(());
+        };
+        let rec = self.page_rec(st);
+        let table = self.table(&rec)?;
+        let name = expr
+            .trim()
+            .strip_prefix("Rec.")
+            .unwrap_or(expr.trim())
+            .trim_matches('"')
+            .to_string();
+        match table.fields.iter().find(|f| f.name.eq_ignore_ascii_case(&name)) {
+            Some(f) if !matches!(f.ty, RtType::Integer) => {
+                self.mark_closed(st);
+                unsupported("ShowAsTree over an IndentationColumn that is not an Integer field (not pinned)")
+            }
+            _ => Ok(()),
+        }
+    }
+
     fn open_page_as_inner(
         &mut self,
         st: &St,
@@ -645,29 +669,8 @@ impl Session {
             merge_view_filters(&mut rec.borrow_mut(), &enum_consts, kept);
             self.mark_page_view(st, (test_open, record.is_some(), sub_view.is_some()), &rec);
         }
-        // A repeater with ShowAsTree over an IndentationColumn that is a field but not an Integer field is not pinned. One over a page
-        // variable is refused when the TestPage moves between its rows (`tree_over_variable`). The cut itself is made after
-        // OnOpenPage (`apply_tree_cut`).
         if has_source {
-            if let Some(expr) = self.tree_indentation(st) {
-                let rec = self.page_rec(st);
-                let table = self.table(&rec)?;
-                let name = expr
-                    .trim()
-                    .strip_prefix("Rec.")
-                    .unwrap_or(expr.trim())
-                    .trim_matches('"')
-                    .to_string();
-                match table.fields.iter().find(|f| f.name.eq_ignore_ascii_case(&name)) {
-                    Some(f) if !matches!(f.ty, RtType::Integer) => {
-                        self.mark_closed(st);
-                        return unsupported(
-                            "ShowAsTree over an IndentationColumn that is not an Integer field (not pinned)",
-                        );
-                    }
-                    _ => {}
-                }
-            }
+            self.refuse_tree_over_other_field_type(st)?;
         }
         let result = (|| {
             self.run_page_init(st)?;
