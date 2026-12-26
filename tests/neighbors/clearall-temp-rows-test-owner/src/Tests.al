@@ -246,7 +246,7 @@ codeunit 78667 "NCA Walk Single Unused Tests"
     end;
 }
 
-codeunit 78668 "NCA Walk Single Procedure Tests"
+codeunit 78668 "NCA Walk Single Proc Tests"
 {
     Subtype = Test;
 
@@ -255,7 +255,7 @@ codeunit 78668 "NCA Walk Single Procedure Tests"
         Second: Codeunit "NCA Walk Report Store";
 
     [Test]
-    procedure WalkSingleProcedure()
+    procedure WalkSingleProc()
     var
         Before: Text;
         After: Text;
@@ -345,7 +345,7 @@ codeunit 78671 "NCA Walk Array Unused Tests"
     end;
 }
 
-codeunit 78672 "NCA Walk Array Procedure Tests"
+codeunit 78672 "NCA Walk Array Proc Tests"
 {
     Subtype = Test;
 
@@ -354,7 +354,7 @@ codeunit 78672 "NCA Walk Array Procedure Tests"
         Second: Codeunit "NCA Walk Report Array Store";
 
     [Test]
-    procedure WalkArrayProcedure()
+    procedure WalkArrayProc()
     var
         Before: Text;
         After: Text;
