@@ -280,8 +280,8 @@ impl Session {
         }
     }
 
-    /// The fields of another record, `source`, went into `r`. In a database record each Blob is then a value nobody saved there (assumption
-    /// `blob-calcfields-by-stored-row`), but for one the source's own Insert or Modify stored (`Replaced::Saved`).
+    /// The fields of another record, `source`, went into `r`. In a database record each Blob is then a value nobody saved there
+    /// (assumption `blob-calcfields-by-stored-row`), but for one the source's own Insert or Modify stored (`Replaced::Saved`).
     /// `Replaced::Assigned` stays: it is unsaved too, and a copy back into the temporary record still shares its row.
     /// A buffer the source still holds keeps its state: that is the source's, whose row it may share.
     pub(crate) fn blobs_of_other_record(r: &RecordState, source: &[Value]) {

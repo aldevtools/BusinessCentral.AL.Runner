@@ -738,14 +738,18 @@ pub(crate) fn moved(
             if matches!(how, BlobMove::SetTable | BlobMove::SetTableShared) {
                 replaced.cut();
             }
-            Some(replaced)
+            Some((replaced, std::sync::Arc::as_ptr(b)))
         }
         _ => None,
     };
+    let held =
+        matches!((cur, &of_record), (Some(Value::Blob(c)), Some((_, from))) if std::sync::Arc::as_ptr(c) == *from);
     let out = moved_blob(cur, v, how, holder, kind)?;
     unmeasured_after_move(how, &out);
     match (of_record, &out) {
-        (Some(replaced), Value::Blob(b)) => b.borrow_mut().replaced = replaced,
+        // The source still holds a shared buffer, whose state is the source's, unless the field held that buffer already.
+        (Some((_, from)), Value::Blob(b)) if !held && std::sync::Arc::as_ptr(b) == from => {}
+        (Some((replaced, _)), Value::Blob(b)) => b.borrow_mut().replaced = replaced,
         _ => note_replaced(cur, &out, how),
     }
     Ok(out)
