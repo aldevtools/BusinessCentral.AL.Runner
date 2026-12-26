@@ -2,7 +2,6 @@
 
 use super::linked_rows::Taken;
 use super::*;
-use crate::group1_sessions::RowReader;
 use al_builtins::assumptions::{Assumption, assume};
 
 impl Session {
@@ -296,6 +295,7 @@ impl Session {
         // read with.
         let mut last = None;
         let mut read: Option<(Vec<Value>, String)> = None;
+        let mut written = false;
         loop {
             // The table's group 1 set changed in the body: the rows after this one are read with the set as it is now. The
             // body made the first set: the row before was read without one, in primary key order.
@@ -379,11 +379,15 @@ impl Session {
             if Self::xp_quit(inst) {
                 return Ok(());
             }
+            written = true;
         }
+        let with = read.map(|(_, with)| with).unwrap_or_default();
         if read_ahead && rows_read > 0 {
             self.xp_step(&rec)?;
-        }
-        if let Some(row) = ends_on {
+        } else if written && once_below_text(schema, node) && self.xp_group1_changed(&rec, &with)? {
+            self.xp_read_ahead_again(&rec, ends_on, ends_unpinned)?;
+            ends_unpinned = false;
+        } else if let Some(row) = ends_on {
             self.load(&rec, row)?;
         }
         if once_zero_root {
@@ -752,18 +756,29 @@ impl Session {
             None
         };
         self.xp_group1_now(&rec)?;
-        let (key, asc) = {
-            let r = rec.borrow();
-            (r.key, r.ascending)
-        };
-        let mut after = None;
+        let asc = rec.borrow().ascending;
+        self.xp_scan_rows(&rec, &t, asc, None, cap, rows)?;
+        Self::xp_noted_read_end(&rec, note);
+        Ok(())
+    }
+
+    /// Adds the rows of `rec`'s view after position `after` to `rows`, until it has `cap` of them.
+    pub(super) fn xp_scan_rows(
+        &mut self,
+        rec: &Rec,
+        t: &al_data::TableDef,
+        ascending: bool,
+        mut after: Option<Vec<Value>>,
+        cap: usize,
+        rows: &mut Vec<Vec<Value>>,
+    ) -> Result<(), Signal> {
+        let key = rec.borrow().key;
         while rows.len() < cap
-            && let Some(row) = self.scan(&rec, &t, asc, after.take())?
+            && let Some(row) = self.scan(rec, t, ascending, after.take())?
         {
-            after = Some(position(&t, key, &row));
+            after = Some(position(t, key, &row));
             rows.push(row);
         }
-        Self::xp_noted_read_end(&rec, note);
         Ok(())
     }
 }
@@ -920,7 +935,9 @@ pub(super) fn for_each_row(
         return Ok(RowsRead::NoRecord);
     };
     me.load(&rec, first)?;
+    let mut read = me.xp_read_with(&rec);
     loop {
+        let at = rec.borrow().position.clone();
         let skipped = match me.xp_site(inst, schema, node, "onaftergetrecord")? {
             Some(Flow::Break) => return Ok(RowsRead::Broken),
             flow => flow == Some(Flow::Skip),
@@ -928,11 +945,24 @@ pub(super) fn for_each_row(
         if !skipped {
             body(me, inst, schema)?;
         }
+        let left = me.xp_left(&rec, &read, at.as_deref())?;
         // The step is compared with the row read before the triggers, not with a Next() in the other view (`xport_view`).
         let note = std::mem::take(&mut rec.borrow_mut().filters.xport);
         let more = me.xp_step(&rec);
         Session::xp_noted_read_end(&rec, Some(note));
         let more = more?;
+        if left.is_some_and(|left| left.only_set_changed(&rec)) {
+            // The step is the read of the next row in the set as it is now, and the rows after that one are others.
+            if once && more {
+                assume(Assumption::XmlportTextOnceElement);
+            }
+            if once || !more {
+                return Ok(RowsRead::Read);
+            }
+            rows = me.xp_rows_after(&rec)?.into_iter();
+            read = me.xp_read_with(&rec);
+            continue;
+        }
         let as_before = rows.next();
         let changed = match &as_before {
             Some(then) => !me.xp_same_stored_values(&rec, then)?,
@@ -963,21 +993,11 @@ pub(super) fn export_triggers_below(schema: &Schema, node: usize) -> bool {
 }
 
 impl Session {
-    /// Before a read of the rows of table element `node`: its record gets the group 1 set of its table as it is now
-    /// ([`Session::group1_view_now`]), and the filters it reads with are the answer. Nothing while no table has a set.
-    fn xp_group1_now(&self, rec: &Rec) -> Result<Option<String>, Signal> {
-        if !self.global_group1.has_tables() {
-            return Ok(None);
-        }
-        self.group1_view_now(rec, RowReader::ItemOrElement)?;
-        Ok(Some(crate::group1_sessions::group1_signature(&rec.borrow())))
-    }
-
     /// One step of an export's table element after a record: the port calls Next() on its record as the triggers left it
     /// (XpRootTableOnceZeroRows.al ROR_Write_W6b: Next in the body, then the read ahead, gives post C3; W3, W5: it reads the table as
     /// the body left it). The filters, key, direction, key values and Rename of the body are record states Next() serves through its
     /// own owner (`RecordOp::Next`), not a second copy here. Whether there was a record to step to.
-    fn xp_step(&mut self, rec: &Rec) -> Result<bool, Signal> {
+    pub(super) fn xp_step(&mut self, rec: &Rec) -> Result<bool, Signal> {
         self.xp_group1_now(rec)?;
         let next = self.record_op(RecordOp::Next, rec, &mut [])?;
         Ok(!matches!(next, Value::Integer(0)))
@@ -985,7 +1005,7 @@ impl Session {
 
     /// Whether `rec` holds what the table row `row` holds. A FlowField has no stored value, and a read hands out its own
     /// unloaded copy of each Blob (`Session::load`), so a Blob is the same when its bytes are.
-    fn xp_same_stored_values(&self, rec: &Rec, row: &[Value]) -> Result<bool, Signal> {
+    pub(super) fn xp_same_stored_values(&self, rec: &Rec, row: &[Value]) -> Result<bool, Signal> {
         let t = self.table(rec)?;
         let r = rec.borrow();
         Ok(r.fields.iter().zip(row).enumerate().all(|(pos, (now, then))| {

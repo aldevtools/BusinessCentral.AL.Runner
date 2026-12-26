@@ -57,6 +57,7 @@ mod container_tree;
 mod early_end;
 mod einvoice_shapes;
 mod export_xml;
+mod group1_reads;
 mod import_encoding;
 mod import_record;
 mod import_view;
@@ -87,6 +88,7 @@ mod wraps;
 
 use self::container_tree::*;
 use self::einvoice_shapes::*;
+use self::group1_reads::*;
 use self::pass::*;
 pub(crate) use self::pass::{PassView, UnlinkedPass};
 use self::plain_tree::*;
