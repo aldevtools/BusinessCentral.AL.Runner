@@ -47,3 +47,4 @@ ANS Tests::Big_NoRoom_OnlyNew	ASSUMED auto-split-key-listed-lines (corpus PR 282
 ANS Other Order::List_NewNew	ASSUMED auto-split-key-listed-lines (corpus PR 2824)
 ANS Other Order::CardPart_NewNew	ASSUMED auto-split-key-listed-lines (corpus PR 2824)
 ANS Tests::List_NoRoom_OnlyNew	PINNED corpus:"Probe ASK More Shapes"/TestPage_New_BetweenAdjacentLines_ThrowsTheLineCannotBeSplit (main carries ran-after-refused-step)
+ANS Pinned Part::NextPastEnd_New	ASSUMED auto-split-key-listed-lines (corpus PR 2824)
