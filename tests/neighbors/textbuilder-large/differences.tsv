@@ -1,3 +1,5 @@
 # key	entry
-# The guard read the text of the builder and refused its half; without a rendered text in the process main answers as here.
+# main refuses a TextBuilder with half of a surrogate pair only when another test of the process read a report as Html (the guard
+# then reads the text of the builder and refuses its half), so main's refusal depends on the order of the tests. The head runs the
+# test and sets text-surrogate-half-readers.
 TBL Tests::T08_HalfOfASurrogatePairInABuilder	ASSUMED text-surrogate-half-readers (corpus PR 1605)

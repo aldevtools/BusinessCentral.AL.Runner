@@ -1,5 +1,6 @@
 // The guard of rendered content looks at every TextBuilder and BigText once one test of the process read a report saved as Html.
 // The tests run in this order: the first one reads such a report, the others use a TextBuilder, a BigText or a List after it.
+// T08 stands before the refused tests: a test after a refused one carries another assumption.
 table 98700 "TBL Row"
 {
     DataClassification = SystemMetadata;
@@ -92,6 +93,20 @@ codeunit 98702 "TBL Tests"
     end;
 
     [Test]
+    procedure T08_HalfOfASurrogatePairInABuilder()
+    var
+        Tb: TextBuilder;
+        Source: Text;
+        Half: Text;
+    begin
+        Source := '😀';
+        Half := CopyStr(Source, 1, 1);
+        Tb.Append(Half);
+        Tb.Append(CopyStr(Source, 2, 1));
+        IsTrue(Tb.ToText() = Source, 'text');
+    end;
+
+    [Test]
     procedure T05_LengthOfBuilderWithRenderedHtml()
     var
         Tb: TextBuilder;
@@ -118,20 +133,6 @@ codeunit 98702 "TBL Tests"
     begin
         Big.AddText(Body());
         IsTrue(Big.Length() > 1, 'length');
-    end;
-
-    [Test]
-    procedure T08_HalfOfASurrogatePairInABuilder()
-    var
-        Tb: TextBuilder;
-        Source: Text;
-        Half: Text;
-    begin
-        Source := '😀';
-        Half := CopyStr(Source, 1, 1);
-        Tb.Append(Half);
-        Tb.Append(CopyStr(Source, 2, 1));
-        IsTrue(Tb.ToText() = Source, 'text');
     end;
 
     [Test]
