@@ -6,11 +6,12 @@
 //! Entry points: `Providers::refuse_unsourced`, `Providers::refuse_unsourced_key`.
 
 use super::{Providers, column, mat, objects, option};
-use al_builtins::filter::{FieldFilter, FilterExpr, OR_GROUP};
+use al_builtins::filter::{FieldFilter, FilterExpr, OR_GROUP, row_passes_checked};
 use al_builtins::platform::Virtual;
 use al_builtins::value::Value;
 use al_data::{StoreError, TableDef};
 use al_ir::{ObjKind, UnsourcedObject};
+use std::borrow::Cow;
 
 /// The columns of a table that say which object a row is of, by field id.
 struct Columns {
@@ -72,45 +73,46 @@ fn names_value(e: &FilterExpr, v: &Value) -> bool {
     exact && e.matches_checked(v)
 }
 
-/// Whether the filters `(column position, expression)` name `o`: they ask for its id or its name, and none of its other
-/// known values is left out.
-fn names_object(t: &TableDef, c: &Columns, o: &UnsourcedObject, filters: &[(usize, &FilterExpr)]) -> bool {
-    let types: Vec<Value> = c.object_type.map_or_else(Vec::new, |field| {
-        // A table has a TableData row (ordinal 0) next to its Table row.
-        let data = (o.kind == ObjKind::Table).then_some(0);
-        data.into_iter()
-            .chain(objects::object_type(o.kind))
-            .map(|ty| option(t, field, ty))
-            .collect()
-    });
-    let mut named = false;
-    for &(position, e) in filters {
-        if Some(position) == c.object_type.and_then(|f| column(t, f)) {
-            if !types.iter().any(|v| e.matches_checked(v)) {
-                return false;
-            }
-            continue;
+/// Whether a row of `o` can pass `filters` and one of them names it: it asks for its id or its name. The groups combine as
+/// on the rows of the loaded apps ([`row_passes_checked`]), over the columns known of `o`; a filter in FILTERGROUP(-1) on
+/// any other column may match, so it leaves the whole group open.
+fn names_object(t: &TableDef, c: &Columns, o: &UnsourcedObject, filters: &[FieldFilter]) -> bool {
+    let type_at = c.object_type.and_then(|f| column(t, f));
+    let id = (column(t, c.id), Value::Integer(o.id));
+    let names = (c.names.iter()).map(|&f| (column(t, f), Value::Text(o.name.as_str().into())));
+    let mut row = vec![Value::Integer(0); t.fields.len()];
+    let mut known = Vec::from_iter(type_at);
+    let mut naming = Vec::new();
+    for (at, value) in std::iter::once(id).chain(names) {
+        if let Some(at) = at {
+            row[at] = value;
+            known.push(at);
+            naming.push(at);
         }
-        let value = if Some(position) == column(t, c.id) {
-            Value::Integer(o.id)
-        } else if c.names.iter().any(|&f| column(t, f) == Some(position)) {
-            Value::Text(o.name.as_str().into())
-        } else {
-            continue;
-        };
-        if !e.matches_checked(&value) {
-            return false;
-        }
-        named |= names_value(e, &value);
     }
-    named
+    if !(filters.iter()).any(|f| naming.contains(&f.field) && names_value(&f.expr, &row[f.field])) {
+        return false;
+    }
+    let group_open = (filters.iter()).any(|f| f.group == OR_GROUP && !known.contains(&f.field));
+    let decided: Vec<FieldFilter> = (filters.iter())
+        .filter(|f| known.contains(&f.field) && !(group_open && f.group == OR_GROUP))
+        .cloned()
+        .collect();
+    let Some(type_at) = type_at else {
+        return row_passes_checked(&row, &decided);
+    };
+    // A table has a TableData row (ordinal 0) next to its Table row.
+    let data = (o.kind == ObjKind::Table).then_some(0);
+    data.into_iter().chain(objects::object_type(o.kind)).any(|ty| {
+        row[type_at] = option(t, c.object_type.unwrap_or_default(), ty);
+        row_passes_checked(&row, &decided)
+    })
 }
 
 impl Providers {
     /// Refuses a read of `t` through `filters` that names an object of a package without source.
     pub(super) fn refuse_unsourced(&self, t: &TableDef, filters: &[FieldFilter]) -> Result<(), StoreError> {
-        let filters = filters.iter().filter(|f| f.group != OR_GROUP);
-        self.refuse_named(t, || filters.map(|f| (f.field, &f.expr)).collect())
+        self.refuse_named(t, || filters.into())
     }
 
     /// The same for a `Get` by the primary key `pk`.
@@ -118,14 +120,17 @@ impl Providers {
         if self.engine().unsourced_objects.is_empty() {
             return Ok(());
         }
-        let key: Vec<FilterExpr> = pk.iter().map(|v| FilterExpr::Eq(v.clone())).collect();
-        self.refuse_named(t, || t.keys[0].iter().copied().zip(&key).collect())
+        self.refuse_named(t, || {
+            let key =
+                (t.keys[0].iter().zip(pk)).map(|(&field, v)| FieldFilter::new(field, FilterExpr::Eq(v.clone()), 0));
+            Cow::Owned(key.collect())
+        })
     }
 
     fn refuse_named<'f>(
         &self,
         t: &TableDef,
-        filters: impl FnOnce() -> Vec<(usize, &'f FilterExpr)>,
+        filters: impl FnOnce() -> Cow<'f, [FieldFilter]>,
     ) -> Result<(), StoreError> {
         let engine = self.engine();
         if engine.unsourced_objects.is_empty() {
@@ -142,7 +147,7 @@ impl Providers {
                 .find(|o| c.kind.is_none_or(|k| k == o.kind) && names_object(t, &c, o, &filters));
             if let Some(o) = named {
                 let by = format!("`{}` by {}", package.name, package.publisher);
-                let why = al_ir::skipped_declares(o.kind.label(), i64::from(o.id), &by);
+                let why = al_ir::skipped_declares(o.kind.label(), i64::from(o.id), &o.name, &by);
                 return Err(StoreError::Refused(format!("{}: {why}", t.name)));
             }
         }

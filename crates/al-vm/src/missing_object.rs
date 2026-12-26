@@ -422,12 +422,10 @@ impl Session {
     /// app can declare (0, or the platform's range from 2 000 000 000).
     pub(crate) fn missing_may_be_skipped(&self, kind: &str, id: i64) -> Option<String> {
         let skipped = &self.engine.skipped_apps;
-        let declared = self
-            .engine
-            .unsourced_objects
-            .declarers(|o| o.kind.label().eq_ignore_ascii_case(kind) && i64::from(o.id) == id);
-        if let Some(by) = declared {
-            return Some(al_ir::skipped_declares(kind, id, &by));
+        let wanted = |o: &al_ir::UnsourcedObject| o.kind.label().eq_ignore_ascii_case(kind) && i64::from(o.id) == id;
+        let unsourced = &self.engine.unsourced_objects;
+        if let (Some(name), Some(by)) = (unsourced.name_of(wanted), unsourced.declarers(wanted)) {
+            return Some(al_ir::skipped_declares(kind, id, name, &by));
         }
         ((1..2_000_000_000).contains(&id) && !skipped.is_empty()).then(|| {
             format!(

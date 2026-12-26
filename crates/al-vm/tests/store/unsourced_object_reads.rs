@@ -61,6 +61,45 @@ codeunit 50101 C
     procedure FieldCount() var F: Record Field; i: Integer; begin F.SetRange(TableNo, 50333); i := F.Count(); end;
     procedure FieldName() var F: Record Field; b: Boolean; begin F.SetRange(TableName, 'Sym Table'); b := F.FindFirst(); end;
 
+    // FILTERGROUP(-1): its filters are alternatives, and one of them names the object.
+    procedure GroupOne() var O: Record AllObj; b: Boolean; begin
+        O.FilterGroup(-1); O.SetRange("Object ID", 50300); b := O.IsEmpty(); end;
+    procedure GroupTwo() var O: Record AllObj; i: Integer; begin
+        O.FilterGroup(-1); O.SetRange("Object ID", 50300); O.SetRange("Object Name", 'Other'); i := O.Count(); end;
+    procedure GroupType() var O: Record AllObj; b: Boolean; begin
+        O.SetRange("Object Type", O."Object Type"::Codeunit);
+        O.FilterGroup(-1); O.SetRange("Object ID", 50300); b := O.FindSet(); end;
+    procedure GroupName() var O: Record AllObj; b: Boolean; begin
+        O.FilterGroup(-1); O.SetRange("Object Name", 'Sym Cu'); b := O.FindFirst(); end;
+    procedure GroupField() var F: Record Field; b: Boolean; begin
+        F.FilterGroup(-1); F.SetRange(TableNo, 50333); b := F.IsEmpty(); end;
+
+    // Answered: the group names a loaded object; the type outside the group is another; the group leaves out the object
+    // that the filter outside it names.
+    procedure GroupKept(): Text
+    var
+        O: Record AllObj;
+        P: Record AllObj;
+        Q: Record AllObj;
+        R: Text;
+    begin
+        O.FilterGroup(-1);
+        O.SetRange("Object ID", 50101);
+        R := Format(O.Count());
+        P.SetRange("Object Type", P."Object Type"::Table);
+        P.FilterGroup(-1);
+        P.SetRange("Object ID", 50300);
+        R += Format(P.Count());
+        Q.SetRange("Object ID", 50300);
+        Q.FilterGroup(-1);
+        Q.SetRange("Object Name", 'Other');
+        R += Format(Q.Count());
+        exit(R);
+    end;
+
+    // An id that no package has.
+    procedure NoSuchId(): Boolean var O: Record AllObj; begin exit(O.Get(O."Object Type"::Codeunit, 50999)); end;
+
     // Reads that name no object of the package: an unfiltered one, one by type, one over a range, one of a loaded object,
     // and one of another kind's id.
     procedure Kept(): Text
@@ -127,9 +166,24 @@ fn a_read_that_names_an_object_of_a_package_without_source_is_refused() {
         "FieldEmpty",
         "FieldCount",
         "FieldName",
+        "GroupOne",
+        "GroupTwo",
+        "GroupType",
+        "GroupName",
+        "GroupField",
     ];
     for cell in cells {
         let why = refusal(b.run_in("C", cell));
+        // The object is the codeunit or the table of the package: the reason names it and its app.
+        let object = if ["Caption", "Field", "AllData", "GroupField"]
+            .iter()
+            .any(|p| cell.starts_with(p))
+        {
+            "table object 50333 \"Sym Table\""
+        } else {
+            "codeunit object 50300 \"Sym Cu\""
+        };
+        assert!(why.contains(object), "{cell}: {why}");
         assert!(
             why.contains("the skipped dependency `Sym Lib` by Test declares it"),
             "{cell}: {why}"
@@ -141,6 +195,11 @@ fn a_read_that_names_an_object_of_a_package_without_source_is_refused() {
 fn a_read_that_names_no_such_object_is_answered() {
     let mut b = built();
     assert_eq!(text(b.run_in("C", "Kept")), "NoYes1YesNo1");
+    assert_eq!(text(b.run_in("C", "GroupKept")), "100");
+    assert!(matches!(
+        b.run_in("C", "NoSuchId"),
+        Ok(al_builtins::value::Value::Boolean(false))
+    ));
     let mut without = Built::new(al_testkit::compile(SRC));
     assert!(matches!(
         without.run_in("C", "Absent"),
