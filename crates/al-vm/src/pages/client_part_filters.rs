@@ -19,9 +19,10 @@ pub(super) struct HeldPart {
     updates_asked: u32,
     saves_asked: u32,
     decimal_cut: Vec<FieldFilter>,
-    /// The row the part is on, `None` when `Rec` is on none (the line past the last row): the client stays on it, wherever
-    /// the action leaves `Rec`.
-    row: Option<al_builtins::record_fields::Fields>,
+    /// `Rec` then: the client stays there, wherever the action leaves `Rec`.
+    row: al_builtins::record_fields::Fields,
+    /// `row` is a stored row under the filters, not the line past the last one.
+    on_row: bool,
     /// The rows of the part's table then, under no filter.
     rows: i32,
 }
@@ -96,7 +97,8 @@ impl Session {
                 updates_asked: p.updates_asked,
                 saves_asked: p.saves_asked,
                 decimal_cut: r.decimal_cut_filters.clone(),
-                row: Some(r.fields.clone()),
+                row: r.fields.clone(),
+                on_row: true,
                 rows: 0,
             })
         };
@@ -110,9 +112,7 @@ impl Session {
         self.ret_used = true;
         let on_row = self.found(&copy, "=");
         self.ret_used = used;
-        if !on_row? {
-            held.row = None;
-        }
+        held.on_row = on_row?;
         held.rows = self.table_rows(rec.borrow().clone())?;
         Ok((!rows?.is_empty()).then_some(held))
     }
@@ -139,6 +139,7 @@ impl Session {
                     && left
                         .zip(&h.filters)
                         .all(|(a, b)| a.field == b.field && crate::records::same_expr(&a.expr, &b.expr))
+                    && Self::same_values(&h.row, &r.fields)
                 {
                     continue;
                 }
@@ -147,9 +148,10 @@ impl Session {
             put_back_shown_filters(&mut shown, &h.filters, &h.decimal_cut);
             let used = self.ret_used;
             self.ret_used = true;
-            let row = match &h.row {
-                Some(held) => self.client_row(shown, held, h.rows),
-                None => Ok(Some(None)),
+            let row = if h.on_row {
+                self.client_row(shown, &h.row, h.rows)
+            } else {
+                Ok(Some(Some(h.row.clone())))
             };
             self.ret_used = used;
             let Some(row) = row? else {
@@ -159,19 +161,20 @@ impl Session {
             put_back_shown_filters(&mut rec.borrow_mut(), &h.filters, &h.decimal_cut);
             if let Some(fields) = row {
                 rec.borrow_mut().fields = fields;
-                self.populate_current(&h.part)?;
+                if h.on_row {
+                    self.populate_current(&h.part)?;
+                }
             }
         }
         Ok(())
     }
 
     /// Where the client stands under the shown filters after the action, `held` being the row it was on; `shown` is a copy of
-    /// the part's `Rec` with those filters. `Some(None)` leaves `Rec` alone: it is on the row already, or the row is deleted
-    /// and no row matches the filters. `Some(Some(_))` moves it: to the held row (TempPart_OnSecond_FindLast_ThenNext,
-    /// TempPart_OnSecond_Copy_ThenValue), or, the action having deleted it, to the row before it
-    /// (TempPart_OnSecond_DeleteCurrent_ThenValue, TempPart_OnThird_DeleteCurrent_ThenNext). `None` is a state no cell measures:
-    /// the held row there but outside the filters, gone with the table as large as before (a rename), or deleted with only rows
-    /// after it.
+    /// the part's `Rec` with those filters. `Some(Some(_))` is what `Rec` holds then: the stored held row, not what the
+    /// action left in its buffer ("LT FSR2 Test"/TempPart_BufferAssign_ThenQty, TempPart_OnSecond_FindLast_ThenNext), or,
+    /// the action having deleted it, the row before it (TempPart_OnSecond_DeleteCurrent_ThenValue). `Some(None)` leaves
+    /// `Rec` alone: the row is deleted and no row matches the filters. `None` is a state no cell measures: the held row
+    /// there but outside the filters, gone with the table as large as before (a rename), or deleted with only rows after it.
     fn client_row(
         &mut self,
         mut shown: al_builtins::value::RecordState,
@@ -181,13 +184,10 @@ impl Session {
         // No row of its own: `Find('=')` through `Rec` itself finds that row also outside the filters.
         shown.position = None;
         let shown = Rc::new(RefCell::new(shown));
-        let left = shown.borrow().fields.clone();
-        let left_key = self.row_key(&shown)?;
         shown.borrow_mut().fields = held.clone();
         let key = self.row_key(&shown)?;
         if self.found(&shown, "=")? {
-            let moved = !Self::same_key(&left_key, &key);
-            return Ok(Some(moved.then(|| shown.borrow().fields.clone())));
+            return Ok(Some(Some(shown.borrow().fields.clone())));
         }
         let mut pk = key.clone();
         if matches!(self.record_op(RecordOp::Get, &shown, &mut pk)?, Value::Boolean(true)) {
@@ -199,7 +199,6 @@ impl Session {
         if deleted && self.found(&shown, "<")? {
             return Ok(Some(Some(shown.borrow().fields.clone())));
         }
-        shown.borrow_mut().fields = left;
         let any = self.record_op(RecordOp::FindFirst, &shown, &mut [])?;
         Ok((!matches!(any, Value::Boolean(true))).then_some(None))
     }

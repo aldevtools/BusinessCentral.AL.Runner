@@ -1229,6 +1229,55 @@ codeunit 50100 "NB FAR Tests"
             Error('seen %1', P.Lines.C.Value());
     end;
 
+    [Test]
+    procedure Host_TwoActions_GetThenReset()
+    var
+        P: TestPage "NB FAR Methods Host";
+        Seen: Text;
+    begin
+        P.OpenEdit();
+        P.Lines.Filter.SetFilter("Code", 'R1..R3');
+        P.Lines.First();
+        P.Lines.Next();
+        P.DoGetOnly.Invoke();
+        P.Reset.Invoke();
+        Seen := P.Lines.C.Value();
+        if Seen <> 'R2' then
+            Error('seen %1', Seen);
+    end;
+
+    [Test]
+    procedure Host_OnLine_SetRecFilter_Previous()
+    var
+        P: TestPage "NB FAR Methods Host";
+        Seen: Text;
+    begin
+        P.OpenEdit();
+        P.Lines.Filter.SetFilter("Code", 'R1..R2');
+        P.Lines.First();
+        while P.Lines.Next() do;
+        P.DoSetRecFilter.Invoke();
+        Seen := Format(P.Lines.Previous(), 0, 9) + ' ' + P.Lines.C.Value();
+        if Seen <> 'true R2' then
+            Error('seen %1', Seen);
+    end;
+
+    [Test]
+    procedure Host_BufferAssign_Qty()
+    var
+        P: TestPage "NB FAR Methods Host";
+        Seen: Text;
+    begin
+        P.OpenEdit();
+        P.Lines.Filter.SetFilter("Code", 'R1..R3');
+        P.Lines.First();
+        P.Lines.Next();
+        P.DoAssign.Invoke();
+        Seen := P.Lines.Qty.Value();
+        if Seen <> '2' then
+            Error('seen %1', Seen);
+    end;
+
     [MessageHandler]
     procedure MessageHandler(Message: Text[1024])
     begin
