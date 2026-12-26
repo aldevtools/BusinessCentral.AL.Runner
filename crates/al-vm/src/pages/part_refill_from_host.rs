@@ -752,8 +752,9 @@ impl Session {
         )
     }
 
-    /// A move of the test that answers No on a `=>` cell whose host no longer holds the one row the cells have (none of
-    /// them measured it): refused when its read served the part, and otherwise the close after it is.
+    /// A move of the test that answers No on a `=>` cell, other than the measured one (`missed_move_read_its_one_row`:
+    /// not on the cells' one host row, or answered without a read of the part): refused when its read served the part,
+    /// and otherwise the close after it is.
     pub(super) fn refuse_missed_forward_move(
         &mut self,
         host: &St,
@@ -765,12 +766,12 @@ impl Session {
             PageMethod::First | PageMethod::Last | PageMethod::GoToRecord | PageMethod::GoToKey
         ) && matches!(result, Value::Boolean(false));
         let forward = |from| matches!(from, RefillFrom::OpenForward | RefillFrom::ForwardMoveRunning);
-        if !moved_no || !Self::forward_part_is(host, forward) || self.host_holds_one_row(host)? {
+        if !moved_no || !Self::forward_part_is(host, forward) || self.missed_move_read_its_one_row(host)? {
             return Ok(());
         }
         if Self::forward_part_is(host, |from| from == RefillFrom::ForwardMoveRunning) {
             return unsupported(
-                "GoToRecord or GoToKey that answers No after the second read of a part at its host's open (not pinned)",
+                "a host move that answers No after the second read of a part at its host's open (not pinned)",
             );
         }
         host.borrow_mut().calls_after_open.mark_unmeasured();

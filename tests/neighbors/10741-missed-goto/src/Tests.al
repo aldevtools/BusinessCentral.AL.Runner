@@ -178,4 +178,23 @@ codeunit 70430 "NB PF Tests"
         Host.Close();
         Error('%1 %2 || %3', Moved, Log, Walker.Take());
     end;
+
+    [Test]
+    procedure Miss_LowercaseKeyReadsNothing()
+    var
+        Host: TestPage "NB PF First Card";
+        Log: Text;
+        Moved: Boolean;
+    begin
+        Initialize(1);
+        Host.OpenView();
+        Host.Close();
+        Walker.Take();
+        Host.OpenView();
+        Walker.Take();
+        Moved := Host.GoToKey('zz');
+        Log := Walker.Take();
+        Host.Close();
+        Error('%1 %2 || %3', Moved, Log, Walker.Take());
+    end;
 }
