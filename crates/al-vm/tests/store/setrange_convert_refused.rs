@@ -552,6 +552,42 @@ codeunit 50291 T
         F.SetFilter('<>%1', C);
         exit(F.GetFilter());
     end;
+
+    procedure LetterSystemRowVersion(): Text
+    var R: RecordRef; F: FieldRef; C: Code[20];
+    begin
+        R.Open(Database::SRC);
+        F := R.Field(0);
+        C := 'ABC';
+        F.SetRange(C);
+        exit(F.GetFilter());
+    end;
+
+    procedure LetterRecordSystemRowVersion(): Text
+    var Rec: Record SRC; V: Variant;
+    begin
+        V := 'ABC';
+        Rec.SetRange(SystemRowVersion, V);
+        exit(Rec.GetFilter(SystemRowVersion));
+    end;
+
+    procedure LetterRecordFieldRefValue(): Text
+    var Rec: Record SRC; R: RecordRef; F: FieldRef;
+    begin
+        R.Open(Database::SRC);
+        F := R.Field(3);
+        F.Value := 'ABC';
+        Rec.SetRange(Int, F.Value());
+        exit(Rec.GetFilter(Int));
+    end;
+
+    procedure LetterRecordTypedSecond(): Text
+    var Rec: Record SRC; V: Variant;
+    begin
+        V := 'ABC';
+        Rec.SetRange(Int, V, 5);
+        exit(Rec.GetFilter(Int));
+    end;
 }
 "#;
 
@@ -608,7 +644,8 @@ fn a_text_with_a_letter_into_a_number_field_raises_and_is_flagged() {
 }
 
 /// What the entry leaves out keeps the refusal: `Record.SetFilter` in filter group 6, another filter text, three values, the
-/// text as the second value, a character outside ASCII, another session language and a text without a letter.
+/// text as the second value, a character outside ASCII, another session language, a text without a letter,
+/// the system field SystemRowVersion, and a Record call that takes a value which is not in a Variant.
 #[test]
 fn a_text_that_is_no_number_outside_the_measured_forms_is_refused() {
     for routine in [
@@ -619,6 +656,10 @@ fn a_text_that_is_no_number_outside_the_measured_forms_is_refused() {
         "LetterNotAscii",
         "LetterInGerman",
         "NoLetter",
+        "LetterSystemRowVersion",
+        "LetterRecordSystemRowVersion",
+        "LetterRecordFieldRefValue",
+        "LetterRecordTypedSecond",
     ] {
         refused(routine);
     }

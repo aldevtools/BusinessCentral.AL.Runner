@@ -639,8 +639,9 @@ impl Session {
                 _ => (Pair::Pr1552, None),
             };
             let cell = self.setrange_cell(v, &f.ty, at);
-            // A cell of corpus PR 1552 goes first: it runs through its own entry.
+            // A cell of corpus PR 1552 goes first: it runs through its own entry. No cell measures a system field (SystemRowVersion).
             if i == 0
+                && f.id < 2_000_000_000
                 && matches!(cell, Some(Cell::Convert(_) | Cell::Unmeasured))
                 && !(matches!(cell, Some(Cell::Convert(_))) && measured(pair))
                 && let Some(e) = self.text_with_letter_error(v, &f.ty, &rec.borrow(), at, text)
