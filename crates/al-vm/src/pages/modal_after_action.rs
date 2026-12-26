@@ -66,6 +66,10 @@ impl Session {
                 self.card_closes_itself(st)?;
             }
             SettledRow::NoRow => {
+                // The page answers after an action the rule before the assumption refused.
+                if !stored && self.gone_only_row_refused(st)? {
+                    assume(Assumption::ModalBuiltinOkCancelShapes);
+                }
                 let blank = match (saved, self.line_to_type_in(st, page_type)?) {
                     (true, None) => return Ok(false),
                     (true, Some(typable)) => Some(self.blank_in_view(&view, typable)),
@@ -171,13 +175,19 @@ impl Session {
             };
             left = measured.then(|| closes_on.clone().unwrap_or_else(|| rec.borrow().fields.clone()));
         }
+        // Before the rule a Card whose row was deleted closed on a blank record when its view was empty.
+        let table = rec.borrow().table as usize;
+        let blank = self.initial_fields(table);
+        let not_blank = closes_on
+            .as_ref()
+            .is_some_and(|fields| !Self::same_stored_images(&blank, fields));
         match closes_on {
             // The close triggers see the record the caller gets (matrix `record-after-close`, codeunits CQ).
             Some(fields) => rec.borrow_mut().fields = fields,
             None => self.rec_after_forced_close(st)?,
         }
         // Before the rule a Card whose row is still stored stayed open, so its close code ran when the handler had ended.
-        if still_stored && self.runs_close_code(st) {
+        if (still_stored || not_blank) && self.runs_close_code(st) {
             assume(Assumption::ModalBuiltinOkCancelShapes);
         }
         self.card_query_close_before_forced_close(st)?;
@@ -196,9 +206,10 @@ impl Session {
                 let earlier = match s.row_before_action.clone() {
                     _ if used => EarlierRecord::Callers,
                     Some(row) => row,
-                    None => EarlierRecord::Unknown,
+                    None => EarlierRecord::Row(blank.into_vec()),
                 };
-                let assumed = used || s.row_before_action.is_some() || !Self::same_stored_images(&shown, &fields);
+                let moved = not_blank || !Self::same_stored_images(&shown, &fields);
+                let assumed = used || s.row_before_action.is_some() || moved;
                 s.selection_assumed = assumed.then_some(earlier);
                 s.selection = Some(fields.into_vec());
             }

@@ -2852,11 +2852,7 @@ impl Session {
             if !new_line && self.gone_read_only_temp_list(st, &rec)? {
                 return Ok(());
             }
-            if !new_line
-                && (st.borrow().mode != PageMode::View
-                    || flag_denied(&self.engine(), st.borrow().object as usize, "InsertAllowed")?)
-                && !self.read_only_view_list_shows_nothing(st)
-            {
+            if !new_line && self.gone_without_new_line_unpinned(st)? {
                 return unsupported("a list without the new-row line that lost its only row to an action (not pinned)");
             }
             st.borrow_mut().refresh.cancel();
@@ -2910,6 +2906,23 @@ impl Session {
             }
         }
         Ok(())
+    }
+
+    /// Whether what a list without the new-row line shows after an action took its only row is not pinned, where no rule before this
+    /// one answers (`blank_rec_without_new_line`, `gone_read_only_temp_list`).
+    fn gone_without_new_line_unpinned(&mut self, st: &St) -> Result<bool, Signal> {
+        let (mode, object) = (st.borrow().mode, st.borrow().object as usize);
+        Ok(
+            (mode != PageMode::View || flag_denied(&self.engine(), object, "InsertAllowed")?)
+                && !self.read_only_view_list_shows_nothing(st),
+        )
+    }
+
+    /// Whether `settle_after_action` refuses list `st`, whose only row an action deleted.
+    pub(super) fn gone_only_row_refused(&mut self, st: &St) -> Result<bool, Signal> {
+        Ok(!self.offers_new_line(st)?
+            && self.gone_without_new_line_unpinned(st)?
+            && !self.blank_rec_without_new_line(st)?)
     }
 
     /// Whether a list without the new-row line that lost its only row to an action stands on a blank Rec: pinned for a page whose

@@ -72,3 +72,6 @@ RAC List Variable::Second_AfterCancel_NoView	ASSUMED modal-builtin-ok-cancel-sha
 RAC List Variable::Second_AfterOk_NoView	ASSUMED modal-builtin-ok-cancel-shapes
 RAC List Variable::Set_Nothing	ASSUMED modal-builtin-ok-cancel-shapes
 RAC List Variable::Set_Record	ASSUMED modal-builtin-ok-cancel-shapes
+RAC Deleted Row::List_AnswersWhereItWasRefused	ASSUMED modal-builtin-ok-cancel-shapes
+RAC Deleted Row::Card_TakesTheFilterValue	ASSUMED modal-builtin-ok-cancel-shapes
+RAC Mark Readers::Read_FieldThatKeepsItsBlank	ASSUMED modal-builtin-ok-cancel-shapes
