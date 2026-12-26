@@ -2137,6 +2137,11 @@ pub struct ErrorInfoState {
     /// Set only on the copy a measured collection of an Internal ErrorInfo collects (al-builtins
     /// `errorinfo::collect_measured`, from `Error` and `TestField`); every copy keeps it.
     pub collected_internal: Option<CollectedInternal>,
+    /// The properties written so far, one bit each (al-builtins `errorinfo::note_write`).
+    pub written: u16,
+    /// Whether something was done with it that no pinned test of an Internal ErrorInfo does; else what follows runs through
+    /// assumption `errorinfo-internal-text`. Every copy keeps it.
+    pub unpinned: bool,
 }
 
 /// What a measured collection of an Internal ErrorInfo collected: the collected Message (bare id), and the Message main
@@ -2146,9 +2151,6 @@ pub struct ErrorInfoState {
 pub struct CollectedInternal {
     pub message: String,
     pub main_message: String,
-    /// Whether a pinned test covers the collection, and no property but Collectible was written since; else what follows runs
-    /// through assumption `errorinfo-internal-text`.
-    pub pinned: bool,
 }
 
 /// How an `ErrorInfo` was built: `Create()` and nothing set after it, `Create('literal')` with one string literal and

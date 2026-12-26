@@ -1197,6 +1197,9 @@ impl Session {
                                 );
                                 al_builtins::errorinfo::set_message_of(&copy, &e.message);
                             }
+                            if !internal {
+                                al_builtins::errorinfo::note_unpinned_use(info);
+                            }
                             // The collected error names the record it was raised on: Gen. Jnl.-Check Line's callers match it
                             // with the line (ErrInfo.RecordId in Error Message Management.CollectErrors).
                             al_builtins::assumptions::assume(
@@ -1207,6 +1210,7 @@ impl Session {
                             return Ok(Value::Null);
                         }
                     }
+                    al_builtins::errorinfo::note_unpinned_use(info);
                     Err(Signal::Error(e))
                 }
                 other => other,
@@ -2638,6 +2642,7 @@ impl Session {
         let built = info.as_ref().and_then(al_builtins::errorinfo::built_of);
         let mut collectible = false;
         if let Some(info) = info {
+            al_builtins::errorinfo::note_unpinned_use(&info);
             if let Some(copy) = al_builtins::errorinfo::copy_of(&info) {
                 collectible = al_builtins::errorinfo::set_message_of(&copy, &full);
                 if shape.collected_measured(built) {

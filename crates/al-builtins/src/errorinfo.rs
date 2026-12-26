@@ -92,29 +92,54 @@ fn with_state<R>(r: Option<&mut Value>, f: impl FnOnce(&mut ErrorInfoState) -> R
     }
 }
 
-/// After a write to a collected Internal ErrorInfo: no pinned test writes a property of one but Collectible, also not the value it
-/// had, or another one and back. What happens to it from here on is not pinned.
-fn unpin(s: &mut ErrorInfoState) {
-    if let Some(m) = &mut s.collected_internal {
-        m.pinned = false;
-    }
+/// The properties a test writes, Collectible aside: a pinned test sets it on a collected ErrorInfo
+/// (corpus:"LT EIS Internal Scopes"/Collected_RaisedAgain_NotCollectible_Text).
+#[derive(Clone, Copy)]
+enum Prop {
+    Message,
+    Title,
+    DetailedMessage,
+    ControlName,
+    Verbosity,
+    DataClassification,
+    ErrorType,
+    TableId,
+    RecordId,
+    SystemId,
+    FieldNo,
+    PageNo,
+    CustomDimensions,
+    Actions,
+}
+
+/// Notes a write of `p`. The pinned tests write each property of a new ErrorInfo at most once and none of a collected one, so a
+/// second write, also of the same value or back to the first one, and any write after the collection is not pinned.
+fn note_write(s: &mut ErrorInfoState, p: Prop) {
+    let bit = 1 << p as u16;
+    s.unpinned |= s.written & bit != 0 || s.collected_internal.is_some();
+    s.written |= bit;
+}
+
+/// Notes that `v` was raised or collected in a way no pinned test of an Internal ErrorInfo covers, also as a Client error.
+pub fn note_unpinned_use(v: &Value) {
+    state_mut_of(v, |s| s.unpinned = true);
 }
 
 /// A write to the ErrorInfo of a property corpus PR 2462 did not set before `FieldError` (`ErrorInfoBuilt`).
-fn set(r: Option<&mut Value>, f: impl FnOnce(&mut ErrorInfoState)) -> Out {
+fn set(r: Option<&mut Value>, p: Prop, f: impl FnOnce(&mut ErrorInfoState)) -> Out {
     with_state(r, |s| {
         f(s);
-        unpin(s);
+        note_write(s, p);
         s.built = ErrorInfoBuilt::Other;
     })
     .map(|()| Value::Null)
 }
 
 /// A write to the ErrorInfo of Message, Title, DetailedMessage, DataClassification or ErrorType.
-fn set_measured(r: Option<&mut Value>, f: impl FnOnce(&mut ErrorInfoState)) -> Out {
+fn set_measured(r: Option<&mut Value>, p: Prop, f: impl FnOnce(&mut ErrorInfoState)) -> Out {
     with_state(r, |s| {
         f(s);
-        unpin(s);
+        note_write(s, p);
         if s.built != ErrorInfoBuilt::Other {
             s.built = ErrorInfoBuilt::Measured;
         }
@@ -152,6 +177,7 @@ fn option_arg(a: &[Value], i: usize) -> Result<i32, Signal> {
 }
 
 fn fresh(message: String, collectible: bool) -> ErrorInfoState {
+    let written = u16::from(!message.is_empty()) << Prop::Message as u16;
     ErrorInfoState {
         message,
         title: String::new(),
@@ -172,6 +198,8 @@ fn fresh(message: String, collectible: bool) -> ErrorInfoState {
         built: ErrorInfoBuilt::Measured,
         collected_field_error: None,
         collected_internal: None,
+        written,
+        unpinned: false,
     }
 }
 
@@ -247,28 +275,27 @@ pub(crate) fn create_literal(ctx: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [
 }
 
 macro_rules! text_prop {
-    ($name:ident, $field:ident, $set:ident) => {
+    ($name:ident, $field:ident, $prop:ident, $set:ident) => {
         fn $name(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
             if a.is_empty() {
                 return with_state(r, |s| Value::Text(s.$field.clone().into()));
             }
             let t = text_stored(a, 0)?;
-            $set(r, |s| s.$field = t)
+            $set(r, Prop::$prop, |s| s.$field = t)
         }
     };
 }
-text_prop!(message_set_or_read, message, set_measured);
-text_prop!(title, title, set_measured);
-text_prop!(detailed_message, detailed_message, set_measured);
-text_prop!(control_name, control_name, set);
+text_prop!(message_set_or_read, message, Message, set_measured);
+text_prop!(title, title, Title, set_measured);
+text_prop!(detailed_message, detailed_message, DetailedMessage, set_measured);
+text_prop!(control_name, control_name, ControlName, set);
 
 /// `Message`. A read of a Message that a measured collection no pinned test covers gave runs through assumption
 /// `errorinfo-internal-text` wherever it happens, also in a later test that kept the ErrorInfo (`collect_measured`).
 fn message_text(c: &mut dyn Ctx, mut r: Option<&mut Value>, a: &mut [Value]) -> Out {
     if a.is_empty() {
         let unpinned = with_state(r.as_deref_mut(), |s| {
-            let collected = s.collected_internal.as_ref().filter(|m| m.message == s.message);
-            collected.is_some_and(|m| !m.pinned)
+            s.unpinned && s.collected_internal.as_ref().is_some_and(|m| m.message == s.message)
         })?;
         assume_if(unpinned);
     }
@@ -276,35 +303,36 @@ fn message_text(c: &mut dyn Ctx, mut r: Option<&mut Value>, a: &mut [Value]) -> 
 }
 
 macro_rules! int_prop {
-    ($name:ident, $field:ident) => {
+    ($name:ident, $field:ident, $prop:ident) => {
         fn $name(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
             if a.is_empty() {
                 return with_state(r, |s| Value::Integer(s.$field));
             }
             let n = int(a, 0)?;
-            set(r, |s| s.$field = n)
+            set(r, Prop::$prop, |s| s.$field = n)
         }
     };
 }
-int_prop!(field_no, field_no);
-int_prop!(page_no, page_no);
-int_prop!(table_id, table_id);
+int_prop!(field_no, field_no, FieldNo);
+int_prop!(page_no, page_no, PageNo);
+int_prop!(table_id, table_id, TableId);
 
 macro_rules! option_prop {
-    ($name:ident, $field:ident, $ty:literal, $set:ident) => {
+    ($name:ident, $field:ident, $prop:ident, $ty:literal, $set:ident) => {
         fn $name(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
             if a.is_empty() {
                 return with_state(r, |s| option($ty, s.$field));
             }
             let o = option_arg(a, 0)?;
-            $set(r, |s| s.$field = o)
+            $set(r, Prop::$prop, |s| s.$field = o)
         }
     };
 }
-option_prop!(verbosity, verbosity, "Verbosity", set);
+option_prop!(verbosity, verbosity, Verbosity, "Verbosity", set);
 option_prop!(
     data_classification,
     data_classification,
+    DataClassification,
     "DataClassification",
     set_measured
 );
@@ -317,7 +345,6 @@ fn collectible(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
         return unsupported(format!("Collectible with {}", a.first().describe()));
     };
     let b = *b;
-    // Not `set`: the pinned tests set it on a collected one (corpus:"LT EIS Internal Scopes"/Collected_RaisedAgain_NotCollectible_Text).
     with_state(r, |s| {
         s.collectible = b;
         s.built = ErrorInfoBuilt::Other;
@@ -332,14 +359,14 @@ fn error_type(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
         return with_state(r, |s| option("ErrorType", s.error_type.unwrap_or(0)));
     }
     let o = option_arg(a, 0)?;
-    set_measured(r, |s| s.error_type = Some(o))
+    set_measured(r, Prop::ErrorType, |s| s.error_type = Some(o))
 }
 
 /// `Err.RecordId := Rid` reads back and leaves the TableId as it was (corpus:"Probe Property Assign Forms"/ErrorInfo_RecordId_AssignAndDefault).
 fn record_id(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
     if let Some(id) = a.first() {
         let id = id.clone();
-        return set(r, |s| s.record_id = Some(id));
+        return set(r, Prop::RecordId, |s| s.record_id = Some(id));
     }
     Ok(with_state(r, |s| s.record_id.clone())?.unwrap_or_else(|| Value::Library("RecordId".into(), Rc::default())))
 }
@@ -352,7 +379,7 @@ fn system_id(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
             Value::Guid(_) => g.clone(),
             other => return unsupported(format!("SystemId with {}", other.describe())),
         };
-        return set(r, |s| s.system_id = Some(g));
+        return set(r, Prop::SystemId, |s| s.system_id = Some(g));
     }
     Ok(with_state(r, |s| s.system_id.clone())?.unwrap_or(Value::Guid([0; 16])))
 }
@@ -376,7 +403,7 @@ fn custom_dimensions(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) ->
         return unsupported(format!("CustomDimensions with {}", a.first().describe()));
     };
     let held = d.clone();
-    set(r, |s| s.custom_dimensions = Some(held))
+    set(r, Prop::CustomDimensions, |s| s.custom_dimensions = Some(held))
 }
 
 /// Actions are stored for the client; there is none in a test, so they only have to bind and not
@@ -386,11 +413,11 @@ fn add_action(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
     let codeunit = int(a, 1)?;
     let method = text(a, 2)?;
     add_action::check(c, codeunit, &method, a.len() > 3)?;
-    set(r, |s| s.actions += 1)
+    set(r, Prop::Actions, |s| s.actions += 1)
 }
 
 fn add_navigation_action(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> Out {
-    set(r, |s| s.actions += 1)
+    set(r, Prop::Actions, |s| s.actions += 1)
 }
 
 /// `Error(ErrorInfo)`: raises the message as it is for a client error
@@ -406,6 +433,7 @@ pub fn raise(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Out {
     if internal {
         return raise_internal(c, info, collectible);
     }
+    note_unpinned_use(info);
     // A collectible error inside a `[ErrorBehavior(Collect)]` scope is kept and execution goes on
     // (corpus:"Test ErrorInfo Type"/CollectibleError_UnderCollectScope_DoesNotAbortCaller); a non-collectible one unwinds even there (corpus:"Test ErrorInfo Type"/NonCollectibleError_InCollectScope_IsNotCollected).
     if collectible && c.collect_error(info) {
@@ -449,6 +477,9 @@ fn raise_internal(c: &mut dyn Ctx, info: &Value, collectible: bool) -> Out {
         });
         if c.collect_error(&copy) {
             assume_if(if collected { !pinned } else { after });
+            if !(collected && pinned) {
+                note_unpinned_use(info);
+            }
             return Ok(Value::Null);
         }
     }
@@ -457,6 +488,9 @@ fn raise_internal(c: &mut dyn Ctx, info: &Value, collectible: bool) -> Out {
     let raised_only =
         !measured && !collectible && scopes == (0, 0, 0) && state_of(info, raised_text_measured).unwrap_or(false);
     assume_if(if raised { !pinned } else { raised_only || after });
+    if !(raised && pinned) {
+        note_unpinned_use(info);
+    }
     Err(if raised {
         dialog_error(
             raised_text(bare(&id)),
@@ -507,6 +541,9 @@ pub fn testfield_collect_internal(c: &mut dyn Ctx, info: &Value, copy: &Value, r
         None => s.collected_internal = None,
     });
     assume_if(if measured { !pinned } else { after_measured(c, info) });
+    if !(measured && pinned) {
+        note_unpinned_use(info);
+    }
     measured
 }
 
@@ -523,19 +560,17 @@ fn collect_measured(s: &mut ErrorInfoState, id: &str, main_message: String, pinn
     s.collected_internal = Some(CollectedInternal {
         message: s.message.clone(),
         main_message,
-        pinned,
     });
+    s.unpinned |= !pinned;
 }
 
-/// Whether pinned tests cover the shape and history of an Internal `ErrorInfo` that `internal_measured` answers. Never collected: every
-/// measured shape but a DetailedMessage without a Message. Collected: where a pinned test covers that collection and no
-/// property but Collectible was written since (`unpin`; corpus:"LT EIS Internal Scopes"/Collected_RaisedAgain_NotCollectible_Text,
-/// corpus:"LT EIS Internal Scopes"/Collected_CollectedAgain_Message).
+/// Whether pinned tests cover the shape and history of an Internal `ErrorInfo` that `internal_measured` answers: nothing unpinned was
+/// done with it (`note_write`, `note_unpinned_use`), and it is not a DetailedMessage without a Message (one collected has a Message;
+/// corpus:"LT EIS Internal Scopes"/Collected_RaisedAgain_NotCollectible_Text, corpus:"LT EIS Internal Scopes"/Collected_CollectedAgain_Message).
 fn pinned_state(v: &Value) -> bool {
     internal_measured(v)
-        && state_of(v, |s| match &s.collected_internal {
-            Some(m) => m.pinned,
-            None => !s.message.is_empty() || s.detailed_message.is_empty(),
+        && state_of(v, |s| {
+            !s.unpinned && (!s.message.is_empty() || s.detailed_message.is_empty())
         })
         .unwrap_or(false)
 }
@@ -693,11 +728,12 @@ pub fn copy_of(v: &Value) -> Option<Value> {
 /// not measure (`AlError::read_after_test_run`). Any other held Message gets main's answer, and the flag refuses it.
 pub fn internal_scope_end_error(held: &Value, collected: &str) -> crate::native::AlError {
     let stored = state_of(held, |s| {
-        s.collected_internal.clone().filter(|m| m.message == collected)
+        let stored = s.collected_internal.clone().filter(|m| m.message == collected);
+        stored.map(|m| (m.main_message, s.unpinned))
     })
     .flatten();
-    assume_if(stored.as_ref().is_some_and(|m| !m.pinned));
-    let main_message = stored.map(|m| m.main_message);
+    assume_if(stored.as_ref().is_some_and(|(_, unpinned)| *unpinned));
+    let main_message = stored.map(|(main_message, _)| main_message);
     let raised = |m: &str| m.replace("\r\n", "\\");
     let measured = main_message.is_some();
     crate::native::AlError {
