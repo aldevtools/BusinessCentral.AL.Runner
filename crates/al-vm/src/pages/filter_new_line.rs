@@ -204,8 +204,8 @@ impl Session {
     ///   RecNew_ThreeRows_Close);
     /// - on the line: Next, First, and a SetValue or an action, which `filter_line_call_ends` takes as without a rule when
     ///   nothing served it;
-    /// - on the first row after SaveRecord or `Update(true)`, where the server stands on that row: Next and First
-    ///   (QV_Edit_G2_RecNew_Save_Four, _UpdateTrue_Four).
+    /// - on a row of such a page: Next and First (QV_Edit_G2_RecNew_Save_Four, _UpdateTrue_Four, and corpus pull request
+    ///   2830, the F, L, A, N and M cells).
     ///
     /// Every other call has no rule (`leave_filter_line`), a SetValue of a field's control among them: the value goes into the
     /// row the page stood on before these rules. So has a move or a Close after a write to the page's table on a page of
@@ -248,9 +248,9 @@ impl Session {
             // On a row: the pinned page declares its triggers itself (QvUpdateEmptyValidate.al:27-416).
             TestCall::Page(Next | First) => {
                 on_line
-                    || (line.main_refuses
-                        && ROW_TRIGGERS.map(|t| self.declares(st, t))
-                            == ROW_TRIGGERS.map(|t| self.runs_row_trigger(st, t)))
+                    || !line.main_refuses
+                    || ROW_TRIGGERS.map(|t| self.declares(st, t))
+                        == ROW_TRIGGERS.map(|t| self.runs_row_trigger(st, t))
             }
             _ => on_line && change && !types_field && matches!(control, Some(ControlTarget::Control(_))),
         };
@@ -827,6 +827,7 @@ impl Session {
         let mut s = st.borrow_mut();
         super::refill::hold_refilled_rows(&mut s, held, from_start && to_end);
         s.window.from_start = from_start;
+        s.window.eof = to_end;
         Ok(to_end)
     }
 
@@ -1103,6 +1104,25 @@ impl Session {
             && s.cursor == Cursor::NewLine
             && s.placeholder_line
             && !s.dirty
+    }
+
+    /// First on the row the last fill began with, which is the first of the view: nothing runs (corpus pull request 2830,
+    /// Both_F40, Both_L40 and Both_M40Top `true,K001:`).
+    pub(super) fn first_on_filled_row(&mut self, st: &St) -> Result<bool, Signal> {
+        let start = match &st.borrow().filter_line {
+            Some(line) if line.cursor.is_some() => line.bookmark.clone(),
+            _ => None,
+        };
+        let Some(start) = start.filter(|_| st.borrow().cursor == Cursor::Row) else {
+            return Ok(false);
+        };
+        let rec = self.page_rec(st);
+        if !Self::same_key(&self.row_key(&rec)?, &start) {
+            return Ok(false);
+        }
+        let first = self.view_rows(&rec, 1)?.pop();
+        let table = self.table(&rec)?;
+        Ok(first.is_some_and(|row| Self::same_key(&table.primary_key(&row), &start)))
     }
 
     /// First from the line landed on the first row: whether the page declares OnAfterGetRecord and OnAfterGetCurrRecord and so

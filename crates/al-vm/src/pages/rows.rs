@@ -1942,6 +1942,9 @@ impl Session {
                 return Ok(true);
             }
         }
+        if how == PageMethod::First && self.first_on_filled_row(st)? {
+            return Ok(true);
+        }
         if let Some(r) = self.move_in_client_rows(st, how)? {
             return Ok(r);
         }
