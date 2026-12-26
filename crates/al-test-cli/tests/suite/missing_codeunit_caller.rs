@@ -8,6 +8,8 @@ const SRC: &str = r#"
 codeunit 69995 "MC Helper"
 {
     procedure RunMissing(Id: Integer) begin Codeunit.Run(Id); end;
+    procedure RunReport(Id: Integer) begin LocalReport(Id); end;
+    local procedure LocalReport(Id: Integer) begin Report.Run(Id); end;
 }
 codeunit 69996 "MC Tests"
 {
@@ -27,7 +29,38 @@ codeunit 69996 "MC Tests"
         Check('You tried to invoke the CodeUnit object with the ID 80748 from the object MC Tests. An object with that ID does not exist in the current application compiled with emit version 29022.', GetLastErrorText());
     end;
 }
+codeunit 69997 "MC Refused"
+{
+    Subtype = Test;
+    [Test] procedure CodeOfAReportBelowAHelper()
+    var H: Codeunit "MC Helper";
+    begin
+        asserterror H.RunReport(80748);
+        if GetLastErrorCode() <> 'AL:MetadataNotFound' then Error(GetLastErrorCode());
+    end;
+    [Test] procedure TextOfAReportBelowAHelper()
+    var H: Codeunit "MC Helper";
+    begin
+        asserterror H.RunReport(80748);
+        if GetLastErrorText() = '' then Error('no text');
+    end;
+}
 "#;
+
+/// BC names the object of the frame below the calling one (corpus:"MOC Missing Caller Tests"/HelperLocal_Codeunit), not the
+/// test codeunit. No cell runs a report in that layout, so a read of the text refuses; the code is known.
+#[test]
+fn a_missing_report_below_a_helper_has_its_code_and_no_text() {
+    let o = al_testkit::outcomes_in_with(SRC, "MC Refused", |e| {
+        e.emit_version = al_vm::emit_version::EmitVersion::known(29022)
+    });
+    assert_eq!(o[0].1, Outcome::Pass);
+    assert!(
+        matches!(&o[1].1, Outcome::NotRun(why) if why.contains("the caller the missing-object error names")),
+        "{:?}",
+        o[1].1
+    );
+}
 
 #[test]
 fn a_missing_codeunit_names_the_test_runner_or_the_test_codeunit() {
