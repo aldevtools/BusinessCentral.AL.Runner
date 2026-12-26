@@ -1396,6 +1396,17 @@ impl Session {
                 access,
                 "a page control over a FlowField the session cannot read: BC leaves the control off the page",
             ))),
+            // A license cap on the same read is unmeasured: it keeps the denial.
+            Verdict::Deny { .. }
+                if self.temporary_holder_reads(id, table, stack)
+                    && (!self.engine.license_caps()
+                        || matches!(self.license_verdict(access, Some(table), true), Verdict::Allow)) =>
+            {
+                al_builtins::assumptions::assume(
+                    al_builtins::assumptions::Assumption::TemporaryRecordFlowfieldReadUnchecked,
+                );
+                Ok(())
+            }
             Verdict::Deny { by, .. } => {
                 if id >= 2_000_000_000 {
                     // "Published Application"."Tenant Visible" reads "NAV App Extra" in the measured shapes
