@@ -9,10 +9,17 @@ use super::*;
 
 impl Session {
     /// The triggers and data items of a run (`report_triggers_and_items`), with .NET's own time texts when the report has a
-    /// region. A report that a trigger starts takes them over from that trigger.
+    /// region or a language: its own, its variable's, or one that OnInitReport or the request page set. A report that a trigger
+    /// starts takes them over from that trigger.
     pub(crate) fn report_in_its_culture(&mut self, run: &Run, schema: &Schema) -> Result<bool, Signal> {
-        let region = schema.report().format_region.is_some();
-        self.in_unmeasured_culture(region, |s| s.report_triggers_and_items(run, schema))
+        let of_run = |w: &std::rc::Weak<_>| {
+            let is = |i: &Inst| w.as_ptr() == Rc::as_ptr(i);
+            is(&run.base) || run.exts.iter().any(|(i, _)| is(i))
+        };
+        let unmeasured = schema.report().format_region.is_some()
+            || self.region_or_language_now()
+            || self.report.dotnet_culture_set_before_run.iter().any(of_run);
+        self.in_unmeasured_culture(unmeasured, |s| s.report_triggers_and_items(run, schema))
     }
 
     /// `f`, with .NET's own time texts when `unmeasured`.
@@ -24,21 +31,22 @@ impl Session {
         done
     }
 
-    /// `CurrReport.FormatRegion :=` ran: the rest of the run is not measured, `en-US` included, which reads back as no region.
-    /// In OnInitReport no run would end it.
-    pub(super) fn report_region_set(&mut self) {
-        if self.report.report_init_depth.is_none() {
-            self.report.dotnet_culture_unmeasured = true;
-        }
+    /// `CurrReport.FormatRegion :=` or `CurrReport.Language :=` ran in code of `running`: the rest of the run is not measured,
+    /// `en-US` included, which reads back as no region. OnInitReport and the request page come before the run and are noted for it.
+    pub(super) fn report_culture_set(&mut self, running: &Inst) {
+        self.report.dotnet_culture_unmeasured |= self.report.report_trigger.is_some();
+        let noted = &mut self.report.dotnet_culture_set_before_run;
+        noted.retain(|w| w.strong_count() > 0 && w.as_ptr() != Rc::as_ptr(running));
+        noted.push(Rc::downgrade(running));
+    }
+
+    fn region_or_language_now(&self) -> bool {
+        let r = &self.report;
+        r.format_region.is_some() || r.curr_report_language.is_some() || r.run_language.is_some()
     }
 
     /// The region whose .NET culture counts in place of the session's.
     pub(crate) fn dotnet_region(&self) -> Option<&'static str> {
-        let r = &self.report;
-        let unmeasured = r.dotnet_culture_unmeasured
-            || r.format_region.is_some()
-            || r.curr_report_language.is_some()
-            || r.run_language.is_some();
-        unmeasured.then_some("en-US")
+        (self.report.dotnet_culture_unmeasured || self.region_or_language_now()).then_some("en-US")
     }
 }

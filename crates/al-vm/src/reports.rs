@@ -427,7 +427,7 @@ impl Session {
             }
             // Reading it in a report with the property is pinned: empty in OnInitReport, the property's region in OnPreReport and
             // OnAfterGetRecord (corpus:"BD Region Tests"/BdProperty_De_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_Gb_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_Fr_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_Jp_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_Zz_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_Dk_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_Us_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_Nl_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_Ch_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_It_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_Es_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_Se_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_No_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_NotSet_DatasetAndFormat `init=... region=[];pre=... region=[de-DE]`).
-            ids::REPORT_FORMATREGION_1 => self.report_format_region(args),
+            ids::REPORT_FORMATREGION_1 => self.report_format_region(args, &running),
             // `ObjectId(UseNames)`: `Report 69730`, or with names (the default) `Report <Caption>`, the object name
             // when the report has no Caption (corpus:"PW Refused Builtins Probe"/ReportObjectId_CurrReportInCaptionedReport, corpus:"PW Refused Builtins Probe"/ReportObjectId_CurrReportInReportWithoutCaption, corpus:"PW Refused Builtins Probe"/ReportObjectId_ReportVariable, BC 27.5; also through a Report
             // variable).

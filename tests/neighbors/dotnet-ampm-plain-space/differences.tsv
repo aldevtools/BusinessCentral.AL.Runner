@@ -14,3 +14,4 @@ Nb AmPm Tests::SetCulture_AndBack	PINNED corpus:"LT DotNet DtAmPmSpace"/AmPm_Glo
 Nb AmPm Tests::ThreadCurrentCulture_ToString	PINNED corpus:"LT DotNet DtAmPmSpace"/AmPm_ObjectNowAndCulture#'current_longtimepattern' the same culture object
 Nb AmPm Tests::ReportVariable_Procedure_ToString	PINNED corpus:"LT DotNet DtAmPmSpace"/AmPm_GlobalLanguage#'default' the culture of the session
 Nb AmPm Tests::AfterReportWithRegion_ToString	PINNED corpus:"LT DotNet DtAmPmSpace"/AmPm_ReportFormatRegion#'after_reports' the culture of the session is back
+Nb AmPm Tests::Report_NoRegion_OtherTriggers	PINNED corpus:"LT DotNet DtAmPmSpace"/AmPm_ReportFormatRegion#'report_no_formatregion' the other triggers of the same run

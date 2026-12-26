@@ -50,7 +50,7 @@ impl Session {
     }
 
     /// The getter and the setter of `FormatRegion` on the running report. Each arm cites the corpus test that pins it.
-    pub(super) fn report_format_region(&mut self, args: &[Value]) -> Result<Value, Signal> {
+    pub(super) fn report_format_region(&mut self, args: &[Value], running: &Inst) -> Result<Value, Signal> {
         // A region the platform does not know raises at the assignment, in a report started by Run and in a SaveAs: the blank
         // text (`Invalid language ID supplied: 0.`, Argument), `zz-ZZ` and the neutral culture `de` (`An unsupported language was
         // selected`, ReportFormatCultureNotFound); the log stops after `before=` (corpus:"BD Region Tests":
@@ -68,7 +68,7 @@ impl Session {
             return Err(error);
         }
         if !args.is_empty() {
-            self.report_region_set();
+            self.report_culture_set(running);
         }
         match args.first() {
             Some(Value::Text(t) | Value::Code(t))
@@ -157,6 +157,7 @@ impl Session {
     /// for 1034, `da-DK` for 1030). Another language, a language set after the first data item was written, a language of that
     /// list without its region and the Labels block in another language are not pinned: the dataset is refused when it is written.
     pub(super) fn saveas_language_set(&mut self, n: i32, running: &Inst) -> Result<(), Signal> {
+        self.report_culture_set(running);
         if self.report.report_preview_pinned.last() != Some(&crate::state::ReportStart::SaveAs) {
             return Ok(());
         }
