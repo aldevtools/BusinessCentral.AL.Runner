@@ -344,7 +344,12 @@ impl Session {
         };
         if !moved {
             let mut r = rec.borrow_mut();
+            // Code on the line that set a filter made Rec forget the row it read, as it does on the row.
+            let forgot = r.position.is_none();
             row.give_row(&mut r);
+            if forgot {
+                r.position = None;
+            }
             let start = call.map_or_else(|| now.clone(), |c| c.fields);
             for (at, (was, value)) in start.iter().zip(now).enumerate() {
                 if !crate::hostvalues::same_value(was, &value) {
@@ -815,6 +820,10 @@ impl Session {
                 Some(row) => self.stand_on(st, row, row == at)?,
                 None => None,
             };
+            // Rec goes to the line as `New()` takes it off the row: the row it read stays the one it read.
+            if let Some(row) = &stand {
+                row.give_row(&mut rec.borrow_mut());
+            }
             line.stood = stand.map_or(Stood::Refused, |row| Stood::Row(Rc::new(row)));
         }
         self.client_line(st, line)?;

@@ -625,6 +625,33 @@ codeunit 50100 "HF Tests"
         Same('Yes', P.AnswerCtl.Value());
     end;
 
+    // A filter set after the read makes Rec forget the row, as on the row itself.
+    [Test]
+    procedure FilterWithoutUpdateThenCodeLoadsFields()
+    var
+        P: TestPage "HF Seen Rows";
+    begin
+        Rows();
+        P.OpenEdit();
+        P.BatchCtl.SetValue(3);
+        P.NoteFilterCtl.SetValue(7);
+        P.LoadCtl.SetValue(7);
+        Same('No', P.AnswerCtl.Value());
+    end;
+
+    // On the line Rec answers as after New() off a row.
+    [Test]
+    procedure CodeOnTheLineAsksIsDirty()
+    var
+        P: TestPage "HF Seen Rows";
+    begin
+        Rows();
+        P.OpenEdit();
+        P.BatchCtl.SetValue(3);
+        P.DirtyCtl.SetValue(7);
+        Same('No', P.AnswerCtl.Value());
+    end;
+
     [Test]
     procedure FilterWithoutUpdateThenCodeAsksIsDirty()
     var
@@ -717,7 +744,9 @@ fn page_code_after_a_step_off_the_line_sees_rec_as_the_row_it_read() {
         &run(SRC, "HF Tests"),
         &[
             ("TypedFieldThenCodeLoadsFields", PASS, false),
+            ("FilterWithoutUpdateThenCodeLoadsFields", PASS, false),
             ("FilterWithoutUpdateThenCodeAsksIsDirty", PASS, false),
+            ("CodeOnTheLineAsksIsDirty", PASS, true),
         ],
     );
 }
