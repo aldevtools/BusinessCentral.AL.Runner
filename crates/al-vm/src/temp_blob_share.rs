@@ -270,16 +270,47 @@ impl Session {
     /// The temporary record goes apart from the row its Insert shares an empty Blob with: a value put into the record since does
     /// not reach the row (`blob_replaced::part`). A failed `Codeunit.Run` with the record, a failed Insert or Rename and another value
     /// in a primary key field do it (assumption `blob-calcfields-by-stored-row`).
-    pub(crate) fn cut_temp_blobs(r: &mut RecordState) {
-        if r.temporary {
-            for v in r.fields.iter_mut() {
-                if let Value::Blob(b) = v
-                    && let Some(own) = al_builtins::stream::part(b, 1)
-                {
-                    *v = Value::Blob(own);
+    pub(crate) fn cut_temp_blobs(&self, r: &mut RecordState) {
+        if !r.temporary {
+            return;
+        }
+        for pos in 0..r.fields.len() {
+            let Value::Blob(b) = r.fields[pos].clone() else {
+                continue;
+            };
+            let row = match &b.borrow().replaced {
+                Replaced::Assigned { row, kept: None } => Some(row.clone()),
+                _ => None,
+            };
+            match row {
+                Some(row) if self.a_row_holds(r, pos, &row) => {
+                    if let Some(own) = al_builtins::stream::part(&b) {
+                        r.fields[pos] = Value::Blob(own);
+                    }
                 }
+                // Never inserted, or deleted since: no row can keep the value, so the record keeps its buffer.
+                Some(_) => b.borrow_mut().replaced = Replaced::Yes,
+                None => b.borrow_mut().replaced.own(),
             }
         }
+    }
+
+    /// Whether a row of the temporary table of `r` holds the buffer `row` in field `pos`.
+    fn a_row_holds(&self, r: &RecordState, pos: usize, row: &std::sync::Weak<BlobCell>) -> bool {
+        let table = self.engine.tables[r.table as usize].as_ref();
+        let store = r.temp_id.as_ref().and_then(|id| self.temps.get(&id.id()));
+        let (Some(row), Some(t), Some(id), Some(store)) = (row.upgrade(), table, &r.temp_id, store) else {
+            return false;
+        };
+        let cx = al_data::AccessContext {
+            company: r.company.as_deref().map_or_else(|| self.cx.company.clone(), Into::into),
+            user: self.cx.user.clone(),
+        };
+        let holds = |v: &Value| matches!(v, Value::Blob(o) if Arc::ptr_eq(o, &row));
+        let key = t.primary_key(&r.fields);
+        let (at_key, others) =
+            id.with_empty_blob_insert_key(|first| store.field_holders_from_last(&cx, t, &key, first, pos, 1, holds));
+        at_key || others > 0
     }
 
     /// The fields of another record, `source`, went into `r`. In a database record each Blob is then a value nobody saved there
@@ -307,7 +338,7 @@ impl Session {
         if r.temporary && !matches!(new, Value::Blob(_)) && !new.identical(&r.fields[pos]) {
             let table = self.engine.program.objects[r.table as usize].table.as_ref();
             if table.is_some_and(|t| t.keys.first().is_some_and(|k| k.contains(&pos))) {
-                Self::cut_temp_blobs(r);
+                self.cut_temp_blobs(r);
             }
         }
     }

@@ -410,6 +410,7 @@ pub fn take_pending_observation() -> Option<Signal> {
 impl BlobBuf {
     /// Refuses a look at the buffer when it is pending (ADR-040).
     pub fn observe(&self) -> Result<(), Signal> {
+        crate::stream_live_view::look_at_left(self);
         match &self.render_pending {
             Some(report) => Err(render_pending_error(report)),
             None => Ok(()),
@@ -1230,7 +1231,10 @@ type NResult = Result<Value, Signal>;
 
 fn blob_of(r: Option<&mut Value>) -> Result<BlobRef, Signal> {
     match r {
-        Some(Value::Blob(b)) => Ok(b.clone()),
+        Some(Value::Blob(b)) => {
+            crate::stream_live_view::look_at_left(&b.borrow());
+            Ok(b.clone())
+        }
         other => unsupported(format!("Blob method on {}", other.describe())),
     }
 }

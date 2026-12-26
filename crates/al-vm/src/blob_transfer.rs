@@ -724,6 +724,9 @@ pub(crate) fn moved(
     holder: Holder,
     kind: impl FnOnce() -> FieldKind,
 ) -> Result<Value, Signal> {
+    if let Value::Blob(b) = &v {
+        al_builtins::stream_live_view::look_at_left(&b.borrow());
+    }
     let of_record = match (&v, how) {
         (
             Value::Blob(b),
@@ -735,12 +738,8 @@ pub(crate) fn moved(
         ) => {
             let set_table = matches!(how, BlobMove::SetTable | BlobMove::SetTableShared);
             // `SetTable` back into the record parts it from its temporary row.
-            if set_table
-                && matches!(cur, Some(Value::Blob(c)) if std::sync::Arc::ptr_eq(c, b))
-                // The RecordRef, the field, `cur` and `v` (`move_blobs`).
-                && let Some(own) = al_builtins::stream::part(b, 4)
-            {
-                return Ok(Value::Blob(own));
+            if set_table && matches!(cur, Some(Value::Blob(c)) if std::sync::Arc::ptr_eq(c, b)) {
+                b.borrow_mut().replaced.own();
             }
             // A copy is no longer the buffer that stands for the temporary row's Blob.
             let replaced = match b.borrow().replaced.clone() {

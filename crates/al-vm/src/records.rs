@@ -2007,20 +2007,19 @@ impl Session {
                 };
             let row_blob = stored.as_ref().map(|row| &row[pos]);
             let marks = blob_in_hand::by_its_marks(&rec.borrow(), &buf.borrow(), row_blob, keeps_content, stale);
-            let in_hand = blob_in_hand::by_stored_row(&rec.borrow(), &buf, row_blob, marks)?;
+            let in_hand = blob_in_hand::by_stored_row(&rec.borrow(), pos, &buf, row_blob, marks)?;
             let (buf, seat) = match in_hand {
                 InHand::Keeps => continue,
                 InHand::Parts => {
-                    if let Some(own) = al_builtins::stream::part(&buf, 2) {
+                    if let Some(own) = al_builtins::stream::part(&buf) {
                         rec.borrow_mut().fields[pos] = Value::Blob(own);
                     }
                     continue;
                 }
                 InHand::ReadsRow | InHand::ReadsKept => (buf, seat),
                 InHand::NewEmpty => {
-                    let new = al_builtins::stream::copy_for_assignment(&buf);
+                    let new = blob_in_hand::new_empty(&mut rec.borrow_mut(), pos, &buf);
                     let seat = al_builtins::stream_self_copy::seat(&new);
-                    rec.borrow_mut().fields[pos] = Value::Blob(new.clone());
                     (new, seat)
                 }
             };
@@ -2077,6 +2076,7 @@ impl Session {
     fn clear_blob_written(rec: &Rec) {
         for v in &rec.borrow().fields {
             if let Value::Blob(b) = v {
+                al_builtins::stream_live_view::look_at_left(&b.borrow());
                 let mut b = b.borrow_mut();
                 b.written = false;
                 b.written_base = None;

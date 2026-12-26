@@ -8,7 +8,9 @@
 
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
-use al_builtins::stream::{AssignedWrite, BlobBuf, Replaced};
+use al_builtins::stream::{AssignedWrite, BlobBuf, BlobRef, Replaced};
+use al_builtins::stream_live_view::left_for;
+use al_builtins::value::DirtyBase;
 
 /// What `CalcFields` does with the Blob in hand.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -73,24 +75,31 @@ pub(super) fn by_its_marks(
 /// - a value assigned to a temporary record over an earlier one its row holds, or after a second row (`Replaced::Unserved`).
 pub(super) fn by_stored_row(
     r: &RecordState,
-    cell: &al_builtins::stream::BlobRef,
+    pos: usize,
+    cell: &BlobRef,
     row: Option<&Value>,
     marks: Option<InHand>,
 ) -> Result<InHand, Signal> {
     let buf = &*cell.borrow();
-    // The field and the caller hold it. Another holder can tell whether it was emptied when it has content or a stream was opened.
-    let shared = std::sync::Arc::strong_count(cell) > 2 && (buf.line_breaks.stream_opened() || !buf.bytes.is_empty());
+    // The caller and the record hold it. Another holder can tell whether it was emptied when it has content or a stream was opened.
+    let known = 1 + r.blob_copies_of(pos, cell);
+    let shared =
+        std::sync::Arc::strong_count(cell) > known && (buf.line_breaks.stream_opened() || !buf.bytes.is_empty());
     let rule = if other_rule(buf) { None } else { row_says(r, buf, row) };
-    // Either answer leaves the same Blob, and the same one to a stream opened before.
     let same = match (rule, row) {
-        (Some(InHand::NewEmpty), _) => !shared && (buf.bytes.is_empty() || marks == Some(InHand::ReadsRow)),
+        (Some(InHand::NewEmpty), _) => buf.bytes.is_empty() || marks == Some(InHand::ReadsRow),
         (Some(InHand::ReadsKept), _) => false,
         (_, Some(Value::Blob(b))) => b.borrow().bytes == buf.bytes && (buf.loaded || buf.bytes.is_empty()),
         _ => buf.bytes.is_empty(),
     };
     match (marks, rule) {
         (Some(marks), None) => Ok(marks),
-        (Some(marks), Some(rule)) if marks == rule || same => Ok(marks),
+        (Some(marks), Some(rule)) if marks == rule => Ok(marks),
+        // The record's answer is the same; whatever else holds the old buffer is marked where it shows the difference
+        // (`stream_live_view::left_for`).
+        (Some(InHand::Keeps), Some(InHand::Parts)) => Ok(InHand::Parts),
+        (Some(_), Some(InHand::NewEmpty)) if same && shared => Ok(InHand::NewEmpty),
+        (Some(marks), Some(_)) if same => Ok(marks),
         (_, Some(rule)) => {
             assume(Assumption::BlobCalcFieldsByStoredRow);
             Ok(rule)
@@ -99,6 +108,26 @@ pub(super) fn by_stored_row(
             "CalcFields of a Blob assigned from an in-memory write, in a record never inserted, outside the measured shape (not pinned)",
         )),
     }
+}
+
+/// [`InHand::NewEmpty`]: the record gets a new buffer in the place of `old`, in the snapshots its own methods compare with too.
+pub(super) fn new_empty(r: &mut RecordState, pos: usize, old: &BlobRef) -> BlobRef {
+    let new = al_builtins::stream::copy_for_assignment(old);
+    left_for(old, &new);
+    let (base, alt) = match &mut r.is_dirty_base {
+        DirtyBase::Row { base, alt, .. } => (Some(base), alt.as_mut()),
+        _ => (None, None),
+    };
+    let snapshots = [r.dirty_base.as_mut(), r.last_modify.as_mut(), base, alt];
+    let rows = snapshots.into_iter().flatten().map(Vec::as_mut_slice);
+    for row in rows.chain([&mut r.fields[..]]) {
+        if let Some(Value::Blob(b)) = row.get_mut(pos)
+            && std::sync::Arc::ptr_eq(b, old)
+        {
+            *b = new.clone();
+        }
+    }
+    new
 }
 
 /// The content [`InHand::ReadsKept`] reads.

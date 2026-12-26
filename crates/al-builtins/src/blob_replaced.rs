@@ -2,7 +2,6 @@
 //! value nobody saved from a stored one, and whether a temporary record still shares the buffer with its row. Read by al-vm
 //! `records/blob_in_hand.rs` (`CalcFields`, assumption `blob-calcfields-by-stored-row`).
 
-use crate::assumptions::{Assumption, assume};
 use crate::stream::{BlobCell, BlobRef};
 
 /// Whether a buffer took the place of another one in its record field since the last save or fetch (`BlobBuf::replaced`).
@@ -32,35 +31,31 @@ pub enum Replaced {
     Unserved,
 }
 
-/// The record whose field holds `b` goes apart from its temporary row. An assigned value stays in `b`, for the row and the streams
-/// opened before, and the field gets the copy returned here. `known`: how many references to `b` the caller holds, the field's
-/// one included.
-pub fn part(b: &BlobRef, known: usize) -> Option<BlobRef> {
-    let row = match &b.borrow().replaced {
-        Replaced::Assigned { row, kept: None } => Some(row.clone()),
-        _ => None,
-    };
-    let Some(row) = row else {
-        let state = &mut b.borrow_mut().replaced;
-        if matches!(state, Replaced::No) {
-            *state = Replaced::Own;
-        }
+/// The record whose field holds `b` goes apart from its temporary row, which holds the buffer the value in `b` was assigned over.
+/// The value stays in `b`, for the row and the streams opened before, and the field gets the copy returned here.
+pub fn part(b: &BlobRef) -> Option<BlobRef> {
+    let Replaced::Assigned { row, kept: None } = b.borrow().replaced.clone() else {
         return None;
     };
-    // Both buffers have the same content now, so only a stream opened before can tell them apart.
-    if std::sync::Arc::strong_count(b) > known && b.borrow().line_breaks.stream_opened() {
-        assume(Assumption::BlobCalcFieldsByStoredRow);
-    }
     let mut copy = b.borrow().clone();
     copy.shared_pos = None;
     copy.replaced = Replaced::Assigned {
         row,
         kept: Some(b.clone()),
     };
-    Some(std::sync::Arc::new(BlobCell::new(copy)))
+    let own = std::sync::Arc::new(BlobCell::new(copy));
+    crate::stream_live_view::left_for(b, &own);
+    Some(own)
 }
 
 impl Replaced {
+    /// The record goes apart from its row and nothing was assigned since the row took the buffer.
+    pub fn own(&mut self) {
+        if matches!(self, Replaced::No) {
+            *self = Replaced::Own;
+        }
+    }
+
     /// A save stored the buffer. A temporary record and its row still share an empty one, content is copied to the row.
     pub fn saved(&mut self, empty: bool) {
         *self = match self {
