@@ -19,47 +19,68 @@ impl Session {
         };
         // The same split by major as a Visible with arithmetic (`client_arithmetic.rs`), measured again for `xor`.
         let opens = al_version::control_expr_arithmetic_visible_reads(self.engine.target.as_ref());
+        al_builtins::assumptions::inherited_in(self.engine.target.as_ref(), opens);
         if visible && opens.value {
             return Ok(());
         }
         assume(Assumption::ControlExprXor);
-        al_builtins::assumptions::inherited_in(self.engine.target.as_ref(), opens);
         Err(Signal::Error(Box::new(al_builtins::native::unpinned_text_error(
             "Expression:Parse",
             "control-expr-xor",
         ))))
     }
 
-    /// Whether the `xor` property of the measured page is Visible (`None`: not that page): a TestPage's OpenEdit of a Card with
-    /// no source table, no property but PageType, no extension, subscriber or part, no page trigger but OnOpenPage, and
-    /// one control expression, `A xor B` of two Boolean page variables, on a field in the content area bound to a page
-    /// variable.
+    /// Whether the `xor` property of the measured page is Visible (`None`: not that page): a TestPage's OpenEdit of a
+    /// Card with no source table, no property but PageType, no extension, subscriber, part or dropped control, and
+    /// besides actions one field in the content area with no property but ApplicationArea and the expression, bound to a
+    /// Text[30] page variable. The expression `A xor B` of two Boolean page variables is the page's only one, and
+    /// OnOpenPage, its only page trigger, is `A := true`.
     fn client_xor_property(&self, st: &St, mode: PageMode, test_open: bool) -> Option<bool> {
+        use al_builtins::value::RtType;
         let engine = self.engine();
         let page = page_of(&engine, st);
         let object = st.borrow().object as usize;
         let o = &engine.program.objects[object];
-        let mut expressions = page.controls.iter().enumerate().flat_map(|(i, c)| {
-            c.props
-                .iter()
-                .filter(|(_, v)| !matches!(v, ir::PropVal::Lit(_)))
-                .map(move |(name, v)| (i, name.as_str(), v))
-        });
-        let (Some((idx, prop, &ir::PropVal::Routine(routine))), None) = (expressions.next(), expressions.next()) else {
+        let mut fields = page.controls.iter().filter(|c| c.kind != ir::ControlKind::Action);
+        let (Some(c), None) = (fields.next(), fields.next()) else {
             return None;
         };
-        let boolean = |p: &ir::Expr| {
-            matches!(p, ir::Expr::Load(ir::Place::Global(g))
-                if o.globals.get(*g).is_some_and(|s| s.ty == al_builtins::value::RtType::Boolean))
+        let mut expressions = page
+            .controls
+            .iter()
+            .flat_map(|c| c.props.iter())
+            .filter(|(_, v)| !matches!(v, ir::PropVal::Lit(_)));
+        let (Some((prop, ir::PropVal::Routine(routine))), None) = (expressions.next(), expressions.next()) else {
+            return None;
+        };
+        let global = |g: usize, ty: RtType| o.globals.get(g).is_some_and(|s| s.ty == ty);
+        let boolean = |e: &ir::Expr| match e {
+            ir::Expr::Load(ir::Place::Global(g)) if global(*g, RtType::Boolean) => Some(*g),
+            _ => None,
         };
         // `get`: the routine of an extension's control is a number of the extension object, not of the page.
-        let xor = match o.routines.get(routine)?.body.stmts().as_slice() {
-            [ir::Stmt::Exit(Some(ir::Expr::Binary(ir::BinOp::Xor, a, b)))] => boolean(a) && boolean(b),
+        let a = match o.routines.get(*routine)?.body.stmts().as_slice() {
+            [ir::Stmt::Exit(Some(ir::Expr::Binary(ir::BinOp::Xor, a, b)))] => boolean(a).zip(boolean(b))?.0,
+            _ => return None,
+        };
+        let opens_a_true = match page.triggers.as_slice() {
+            [(name, r)] if name.as_str() == "onopenpage" => {
+                // The body's statements, without the source positions between them.
+                let mut body = o
+                    .routines
+                    .get(*r)?
+                    .body
+                    .stmts()
+                    .iter()
+                    .filter(|s| !matches!(s, ir::Stmt::Pos(_)));
+                matches!(
+                    (body.next(), body.next()),
+                    (Some(ir::Stmt::Assign(ir::Place::Global(g), ir::Expr::Const(ir::Const::Boolean(true)))), None) if *g == a
+                )
+            }
             _ => false,
         };
-        let c = &page.controls[idx];
-        let measured = xor
-            && ["visible", "editable", "enabled"].contains(&prop)
+        let measured = opens_a_true
             && test_open
             && mode == PageMode::Edit
             && self.is_card(st)
@@ -67,12 +88,13 @@ impl Session {
             && c.kind == ir::ControlKind::Field
             && c.parent.is_none()
             && c.owner.is_none()
-            && matches!(c.binding, ir::Binding::Var(_))
+            && matches!(c.binding, ir::Binding::Var(g) if global(g, RtType::Text(Some(30))))
+            && c.props.iter().any(|(n, _)| n == prop)
+            && c.props.iter().all(|(n, _)| n == prop || n == "applicationarea")
             && page.extensions.is_empty()
+            && page.dropped_parts == 0
             && !engine.events.any_subscriber_of(object)
-            && o.properties.iter().all(|(k, _)| k.eq_ignore_ascii_case("pagetype"))
-            && page.triggers.iter().all(|(t, _)| t.as_str() == "onopenpage")
-            && !page.controls.iter().any(|c| c.kind == ir::ControlKind::Part);
+            && o.properties.iter().all(|(k, _)| k.eq_ignore_ascii_case("pagetype"));
         measured.then_some(prop == "visible")
     }
 }

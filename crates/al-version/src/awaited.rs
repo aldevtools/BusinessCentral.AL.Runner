@@ -298,7 +298,8 @@ pub fn analysisviews_is_a_section(major: Option<u16>) -> Resolved<bool> {
 /// measured for a control expression with a binary arithmetic operator on the target's major. An Editable or Enabled fails the
 /// open with code Expression:Parse on 27, 28 and 29. A field control's Visible: `true` on 29, where it reads Yes on a Card and
 /// No in a List page's repeater; `false` on 27 and 28, where it fails the open as an Editable does. Another major inherits
-/// the nearest measured one ([`resolve_for`]); no target is the newest, 29.
+/// the nearest measured one ([`resolve_for`]); no target is the newest, 29. Open corpus PR 2921
+/// (ControlExpressionXor.al) measured the same split for a Visible with `xor` (al-runner issue 12096).
 pub fn control_expr_arithmetic_visible_reads(target: Option<&Target>) -> Resolved<bool> {
     const TABLE: &[(Span, bool)] = &[
         (Span::major(27), false),
