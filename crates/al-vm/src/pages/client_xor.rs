@@ -32,8 +32,8 @@ impl Session {
 
     /// Whether the `xor` property of the measured page is Visible (`None`: not that page): a TestPage's OpenEdit of a
     /// Card with no source table, no property but PageType, no extension, subscriber, part or dropped control, and
-    /// besides actions one field in the content area with no property but ApplicationArea and the expression, bound to a
-    /// Text[30] page variable. The expression `A xor B` of two Boolean page variables is the page's only one, and
+    /// besides actions one field in the content area with no trigger and no property but ApplicationArea and the expression, bound to a
+    /// Text[30] page variable. The expression `A xor B` of two different Boolean page variables is the page's only one, and
     /// OnOpenPage, its only page trigger, is `A := true`.
     fn client_xor_property(&self, st: &St, mode: PageMode, test_open: bool) -> Option<bool> {
         use al_builtins::value::RtType;
@@ -58,9 +58,14 @@ impl Session {
             ir::Expr::Load(ir::Place::Global(g)) if global(*g, RtType::Boolean) => Some(*g),
             _ => None,
         };
+        if !["visible", "editable", "enabled"].contains(&prop.as_str()) {
+            return None;
+        }
         // `get`: the routine of an extension's control is a number of the extension object, not of the page.
         let a = match o.routines.get(*routine)?.body.stmts().as_slice() {
-            [ir::Stmt::Exit(Some(ir::Expr::Binary(ir::BinOp::Xor, a, b)))] => boolean(a).zip(boolean(b))?.0,
+            [ir::Stmt::Exit(Some(ir::Expr::Binary(ir::BinOp::Xor, a, b)))] => {
+                boolean(a).zip(boolean(b)).filter(|(a, b)| a != b)?.0
+            }
             _ => return None,
         };
         let opens_a_true = match page.triggers.as_slice() {
@@ -88,6 +93,7 @@ impl Session {
             && c.kind == ir::ControlKind::Field
             && c.parent.is_none()
             && c.owner.is_none()
+            && c.triggers.is_empty()
             && matches!(c.binding, ir::Binding::Var(g) if global(g, RtType::Text(Some(30))))
             && c.props.iter().any(|(n, _)| n == prop)
             && c.props.iter().all(|(n, _)| n == prop || n == "applicationarea")

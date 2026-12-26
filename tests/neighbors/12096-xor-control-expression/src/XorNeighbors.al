@@ -193,10 +193,42 @@ page 60108 "XN Document"
         VarText: Text[30];
 }
 
+page 60109 "XN HideValue"
+{
+    PageType = Card;
+
+    layout
+    {
+        area(Content)
+        {
+            field(Ctl; VarText) { ApplicationArea = All; HideValue = VarA xor VarB; }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        VarA := true;
+    end;
+
+    var
+        VarA: Boolean;
+        VarB: Boolean;
+        VarText: Text[30];
+}
+
 codeunit 60120 "XN Tests"
 {
     Subtype = Test;
     TestPermissions = Disabled;
+
+    [Test]
+    procedure HideValue_OpenEdit()
+    var
+        P: TestPage "XN HideValue";
+    begin
+        P.OpenEdit();
+        P.Close();
+    end;
 
     [Test]
     procedure Editable_OpenView()
