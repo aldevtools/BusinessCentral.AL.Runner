@@ -54,13 +54,13 @@ impl Session {
         let Some(user_row) = self.store.get(&cx, &user, &key)? else {
             return unsupported("Database.SetUserPassword for a User Property row that has no User row (not pinned)");
         };
-        let name = crate::platform::pos(&user, F_NAME);
+        let name = crate::platform::pos(&user, F_NAME)?;
         if matches!(&user_row[name], Value::Code(s) | Value::Text(s) if s.is_empty()) {
             let message = format!(
                 "{} must have a value in {}: {}={}. It cannot be zero or empty.",
                 self.field_caption(&user, name),
                 self.caption(&user),
-                self.field_caption(&user, crate::platform::pos(&user, 1)),
+                self.field_caption(&user, crate::platform::pos(&user, 1)?),
                 self.message_value(&key[0])?
             );
             return Err(Signal::Error(Box::new(AlError {
@@ -108,7 +108,7 @@ impl Session {
             format!(
                 "There is no {} within the filter.{BR}{BR}Filters: {}: {shown}",
                 self.caption(up),
-                self.field_caption(up, crate::platform::pos(up, 1)),
+                self.field_caption(up, crate::platform::pos(up, 1)?),
                 BR = crate::records::BR
             ),
             "DB:NothingInsideFilter",
