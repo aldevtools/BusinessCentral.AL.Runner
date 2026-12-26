@@ -77,14 +77,9 @@ impl ControlFormat {
     }
 }
 
-/// `2 : 2`, `0 : 5` or `3` as (min, max) places; `3 :` is `3 : 3` (corpus-pr2842:"TP Typed Decimal Limit"/Table_MinimumOnly,
-/// PMinOnly).
+/// `2 : 2`, `0 : 5` or `3` as (min, max) places.
 pub fn parse_decimal_places(p: &str) -> Option<(u32, u32)> {
-    let mut it = p
-        .trim_end()
-        .trim_end_matches(':')
-        .split(':')
-        .map(|x| x.trim().parse::<u32>());
+    let mut it = p.split(':').map(|x| x.trim().parse::<u32>());
     let min = it.next()?.ok()?;
     let max = match it.next() {
         Some(m) => m.ok()?,

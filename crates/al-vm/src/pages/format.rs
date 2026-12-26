@@ -2015,14 +2015,14 @@ fn is_field_reference(text: &str) -> bool {
 /// The places of a control from its own DecimalPlaces and its table field's: the control's, with no more than the field's maximum
 /// (corpus-pr2842:"TP Typed Decimal Limit"/PWide, PTight, PMinOverMax, XBase, XTight).
 fn own_places(control: Option<&str>, field: Option<&str>) -> Option<(u32, u32)> {
-    let read = |p: Option<&str>| p.and_then(pagefmt::parse_decimal_places);
-    if [control, field]
-        .into_iter()
-        .flatten()
-        .any(|p| p.trim_end().ends_with(':'))
-    {
-        assume(Assumption::TestPageTypedDecimalPlaces);
-    }
+    let read = |p: Option<&str>| {
+        // `3 :` is `3 : 3` (corpus-pr2842:"TP Typed Decimal Limit"/Table_MinimumOnly, PMinOnly).
+        if let Some(only) = p?.trim_end().strip_suffix(':') {
+            assume(Assumption::TestPageTypedDecimalPlaces);
+            return pagefmt::parse_decimal_places(only);
+        }
+        pagefmt::parse_decimal_places(p?)
+    };
     let (Some((min, max)), Some((_, most))) = (read(control), read(field)) else {
         return read(control).or_else(|| read(field));
     };
