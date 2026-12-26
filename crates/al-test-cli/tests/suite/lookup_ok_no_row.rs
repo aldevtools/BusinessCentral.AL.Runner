@@ -303,7 +303,7 @@ fn an_action_that_takes_the_row_out_keeps_the_earlier_rule_where_no_cell_measure
 
 // The close leaves out the filters that came with the record of SetRecord only while page code wrote no filter on their fields:
 // no cell measures a page whose OnOpenPage does, so it keeps the row it showed, as before the rule. The control is a page that
-// writes none (corpus-pr2804: cells VR1 of the matrix `record-after-close`).
+// writes none (corpus PR 2804, cells VR1 of the matrix `record-after-close`).
 #[test]
 fn a_filter_the_page_writes_on_a_field_the_set_record_record_filters_keeps_the_earlier_rule() {
     let grp = "R.SetRange(Grp, 'X');";
