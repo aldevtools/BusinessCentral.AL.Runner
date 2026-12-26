@@ -492,9 +492,7 @@ impl Grants {
                             whole_type: whole_type_grants::rows(
                                 o,
                                 &ids,
-                                c.objects
-                                    .iter()
-                                    .any(|e| e.kind == al_ir::ObjKind::PermissionSetExtension && e.extends_id == o.id),
+                                !c.full.extensions(al_ir::ObjKind::PermissionSet, o.id).is_empty(),
                             ),
                         });
                     }
@@ -794,12 +792,6 @@ pub(crate) fn raw_sets(engine: &crate::Engine) -> (Vec<RawSet>, HashMap<String, 
     // A line names the object its own app sees (`Catalog::id_of_from`).
     let c = &c;
     let ids_from = |app: u32| move |ty: al_ir::ObjKind, name: &str| c.id_of_from(ty, name, Some(app));
-    // An extension whose base set the program does not hold extends none of the sets composed here.
-    let extensions: Vec<&al_ir::ObjectHead> = c
-        .objects
-        .iter()
-        .filter(|o| o.kind == al_ir::ObjKind::PermissionSetExtension && o.extends_id.is_some())
-        .collect();
     let mut sets = Vec::new();
     let mut by_name: HashMap<String, Vec<usize>> = HashMap::new();
     for o in c
@@ -810,15 +802,16 @@ pub(crate) fn raw_sets(engine: &crate::Engine) -> (Vec<RawSet>, HashMap<String, 
         let mut includes = name_list(o, "IncludedPermissionSets");
         let mut declared = content_of(o, &ids_from(o.app));
         let mut incomplete = None;
-        for e in extensions.iter().filter(|e| e.extends_id == o.id) {
-            includes.extend(name_list(*e, "IncludedPermissionSets"));
-            if prop(*e, "ExcludedPermissionSets").is_some() {
+        // `o` has an id, so an extension whose base set the program does not hold extends none of the sets composed here.
+        for e in (c.full.extensions(al_ir::ObjKind::PermissionSet, o.id).iter()).map(|&i| &c.objects[i]) {
+            includes.extend(name_list(e, "IncludedPermissionSets"));
+            if prop(e, "ExcludedPermissionSets").is_some() {
                 incomplete = Some(format!(
                     "permission set '{}' has an extension that excludes sets (not pinned)",
                     o.name
                 ));
             }
-            match (&mut declared, content_of(*e, &ids_from(e.app))) {
+            match (&mut declared, content_of(e, &ids_from(e.app))) {
                 (Ok(have), Ok(add)) => have.union(&add),
                 (Ok(_), Err(why)) => declared = Err(why),
                 (Err(_), _) => {}

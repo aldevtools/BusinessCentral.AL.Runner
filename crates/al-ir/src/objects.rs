@@ -13,9 +13,13 @@
 //! [`Objects::iter`] reads every slot. A pass over all objects that only needs what an object's head holds must not
 //! use it on a lazy list: [`Objects::made`] counts the objects a source made, so a test can fail when a start-up pass
 //! makes every object.
+//!
+//! A search by id (the extension objects of an object, the table of an id) reads [`Objects::extensions`] or
+//! [`Objects::table`], not a walk over the objects or their heads: such searches run on field and record reads.
 
-use crate::{Object, ObjectHead};
+use crate::{ObjKind, Object, ObjectHead};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
+use std::collections::HashMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, OnceLock};
 
@@ -45,6 +49,17 @@ pub struct Objects {
     /// The heads of the objects, given with a lazy list or computed from the objects on first read. Every change of
     /// the list through `&mut self` drops them, so they never describe objects that changed.
     heads: OnceLock<Arc<[ObjectHead]>>,
+    /// The lookups by id over the heads, built from them on first use and dropped with them.
+    by_id: OnceLock<ById>,
+}
+
+/// What the heads answer by id without a walk over all of them. Every list of positions is ascending.
+#[derive(Default, Clone)]
+struct ById {
+    /// The extension objects of the object of this kind and id.
+    extensions: HashMap<(ObjKind, Option<u32>), Vec<usize>>,
+    /// The first table object with this id that has its table.
+    tables: HashMap<u32, usize>,
 }
 
 impl Objects {
@@ -69,6 +84,7 @@ impl Objects {
             source: Some(source),
             made: Default::default(),
             heads: OnceLock::new(),
+            by_id: OnceLock::new(),
         }
     }
 
@@ -92,13 +108,41 @@ impl Objects {
         self.heads.get_or_init(|| self.iter().map(ObjectHead::of).collect())
     }
 
+    fn by_id(&self) -> &ById {
+        self.by_id.get_or_init(|| {
+            let mut by_id = ById::default();
+            for (i, head) in self.heads().iter().enumerate() {
+                if let Some(base) = head.kind.extended() {
+                    by_id.extensions.entry((base, head.extends_id)).or_default().push(i);
+                }
+                if let (ObjKind::Table, Some(id), Some(_)) = (head.kind, head.id, &head.table) {
+                    by_id.tables.entry(id).or_insert(i);
+                }
+            }
+            by_id
+        })
+    }
+
+    /// The positions of the extension objects of the object of kind `base` with id `id`, in program order. Reads heads
+    /// only.
+    pub fn extensions(&self, base: ObjKind, id: Option<u32>) -> &[usize] {
+        self.by_id().extensions.get(&(base, id)).map_or(&[], Vec::as_slice)
+    }
+
+    /// The position of the first table object with id `id` that has its table. Reads heads only.
+    pub fn table(&self, id: u32) -> Option<usize> {
+        self.by_id().tables.get(&id).copied()
+    }
+
     /// Whether an enumextension of the program extends the enum at index `i`. Reads heads only.
     pub fn enum_extended(&self, i: usize) -> bool {
-        let heads = self.heads();
-        let id = heads[i].id;
-        heads
-            .iter()
-            .any(|o| o.kind == crate::ObjKind::EnumExtension && o.extends_id == id)
+        !self.extensions(ObjKind::Enum, self.heads()[i].id).is_empty()
+    }
+
+    /// Drops what was worked out from the objects: called by every change of the list.
+    fn changed(&mut self) {
+        self.heads = OnceLock::new();
+        self.by_id = OnceLock::new();
     }
 
     /// The heads of the list, shared.
@@ -136,7 +180,7 @@ impl Objects {
     /// The object of slot `i` for change, made now if it is not yet. Copied first when another list shares it.
     pub fn get_mut(&mut self, i: usize) -> Option<&mut Object> {
         self.get(i)?;
-        self.heads = OnceLock::new();
+        self.changed();
         self.slots[i].get_mut().map(Arc::make_mut)
     }
 
@@ -162,7 +206,7 @@ impl Objects {
     /// Every object for change; makes the objects not yet made.
     pub fn iter_mut(&mut self) -> impl DoubleEndedIterator<Item = &mut Object> + ExactSizeIterator {
         self.make_all();
-        self.heads = OnceLock::new();
+        self.changed();
         self.slots
             .iter_mut()
             .map(|s| Arc::make_mut(s.get_mut().expect("made above")))
@@ -176,7 +220,7 @@ impl Objects {
     }
 
     pub fn push(&mut self, object: Object) {
-        self.heads = OnceLock::new();
+        self.changed();
         let slot = OnceLock::new();
         let _ = slot.set(Arc::new(object));
         self.slots.push(slot);
@@ -187,7 +231,7 @@ impl Objects {
     }
 
     pub fn clear(&mut self) {
-        self.heads = OnceLock::new();
+        self.changed();
         self.slots.clear();
     }
 
@@ -318,6 +362,7 @@ impl Clone for Objects {
             source: self.source.clone(),
             made: Arc::new(AtomicUsize::new(self.made())),
             heads: self.heads.clone(),
+            by_id: self.by_id.clone(),
         }
     }
 }
@@ -400,6 +445,34 @@ mod tests {
             o.id = None;
         }
         assert!(list.heads().iter().all(|h| h.id.is_none()));
+    }
+
+    #[test]
+    fn the_lookups_by_id_follow_a_change_of_the_list_and_make_no_object() {
+        let table = |id| Object {
+            kind: ObjKind::Table,
+            id: Some(id),
+            table: Some(Default::default()),
+            ..object(0)
+        };
+        let extension = |of| Object {
+            kind: ObjKind::TableExtension,
+            extends_id: Some(of),
+            ..object(1)
+        };
+        let all = vec![extension(5), table(5), extension(6), extension(5)];
+        let heads: Arc<[ObjectHead]> = all.iter().map(ObjectHead::of).collect();
+        let source = Arc::new(Counting(AtomicUsize::new(0)));
+        let mut list = Objects::lazy_with_heads(all.into_iter().map(Some).collect(), source.clone(), heads);
+        let lazy = Objects::lazy_with_heads(vec![None], source, Arc::from([ObjectHead::of(&extension(5))]));
+        assert_eq!((lazy.extensions(ObjKind::Table, Some(5)), lazy.made()), (&[0][..], 0));
+        assert_eq!(list.extensions(ObjKind::Table, Some(5)), [0, 3]);
+        assert_eq!(list.table(5), Some(1));
+        assert!(list.extensions(ObjKind::Page, Some(5)).is_empty());
+        list[3].extends_id = Some(6);
+        assert_eq!(list.extensions(ObjKind::Table, Some(6)), [2, 3]);
+        list.push(extension(5));
+        assert_eq!(list.extensions(ObjKind::Table, Some(5)), [0, 4]);
     }
 
     #[test]
