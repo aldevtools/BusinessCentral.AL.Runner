@@ -23,6 +23,7 @@ use super::delete_all_shape::{CursorShape, OtherCompanyRow, RowByRow, RowLoad, n
 use super::insert_delete_xrec::{EnteredView, RowOf, entered_view, fields_identical};
 use super::same_dep_cell::BulkRow;
 use super::*;
+use crate::view_malformed::only_a_key_left;
 use al_builtins::assumptions::{Assumption, assume};
 
 /// One `DeleteAll` statement running through the cursor.
@@ -59,7 +60,7 @@ impl Session {
         let cursor = {
             let mut st = state_with_fields(rec, rec.borrow().fields.clone());
             st.globals = shared.share();
-            if !st.filters.is_empty() && st.view_assumptions.is_empty() {
+            if !st.filters.is_empty() && only_a_key_left(&st.view_assumptions) {
                 st.view_assumptions.insert(Assumption::DeleteAllLiveCursor);
             }
             Rc::new(RefCell::new(st))

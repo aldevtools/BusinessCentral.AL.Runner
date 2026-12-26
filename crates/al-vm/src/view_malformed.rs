@@ -23,15 +23,18 @@
 //! (FilterPageBuilder.SetView, reports, XMLports, page properties) does not come through here.
 
 use crate::Session;
+use crate::records::same_expr;
 use crate::view_unknown::{droppable_unknown, field_number, user_name_field};
 use crate::views::{FIELD_AT, balanced, invalid_view, split_top, view_parts, wrong_directions};
 use al_builtins::assumptions::{Assumption, assume, with_marks_apart};
 use al_builtins::filter::{FieldFilter, FilterExpr};
 use al_builtins::native::{AlError, Signal, unpinned_text_error, unsupported};
+use al_builtins::record_op::RecordOp;
 use al_builtins::value::{RecordState, RtType};
 use al_data::TableDef;
 use al_ir::FieldClass;
 use std::cell::RefCell;
+use std::collections::BTreeSet;
 use std::rc::Rc;
 
 /// The method SetView is called on.
@@ -118,6 +121,18 @@ impl Session {
         t: &TableDef,
         view: &str,
     ) -> Result<(), Signal> {
+        self.read_and_set(of, rec, t, view)?;
+        rec.borrow_mut().view_assumptions.remove(&KEY_LEFT);
+        Ok(())
+    }
+
+    fn read_and_set(
+        &mut self,
+        of: ViewOf,
+        rec: &Rc<RefCell<RecordState>>,
+        t: &TableDef,
+        view: &str,
+    ) -> Result<(), Signal> {
         let temporary = rec.borrow().temporary;
         let flag = |pinned: bool| {
             if !pinned {
@@ -161,6 +176,7 @@ impl Session {
                     // The record keeps its filters and its direction, with the key of the view. The reader leaves the key it had.
                     let (key, adhoc) = (r.key, r.adhoc.clone());
                     *r = before;
+                    let one_direction = r.field_descending == 0;
                     let same_key = (r.key, &r.adhoc) == (key, &adhoc);
                     if !same_key {
                         r.field_descending = 0;
@@ -170,9 +186,10 @@ impl Session {
                     let as_the_reader = of_the_reader.is_some() && of_the_reader == raised(&e).map(Err);
                     match of {
                         _ if as_the_reader && same_key => {}
-                        // Only the key differs from what the reader leaves: a read of it marks the assumption.
-                        ViewOf::Record if as_the_reader => {
-                            r.view_assumptions.insert(Assumption::SetViewMalformedSpelling);
+                        // Only the key differs from what the reader leaves: a read of it marks the assumption. Not for a record that
+                        // a page, a report or an XmlPort runs on: the platform reads that one with no record method.
+                        ViewOf::Record if as_the_reader && one_direction && self.local_variable(r.table) => {
+                            r.view_assumptions.insert(KEY_LEFT);
                         }
                         _ => flag(false),
                     }
@@ -191,7 +208,7 @@ impl Session {
                     group,
                 }));
                 // Where the reader sets the same view (above: raises the same error) from the text as written, the answer does not rest on the assumption.
-                flag(pinned || of_the_reader == Some(Ok(view_set(&r))));
+                flag(pinned || of_the_reader == Some(Ok(ViewSet(r.clone()))));
                 Ok(())
             }
         }
@@ -203,7 +220,7 @@ impl Session {
         let (set, _) = with_marks_apart(|| self.set_view(rec, t, view));
         let after = rec.replace(before);
         match set {
-            Ok(()) => Some(Ok(view_set(&after))),
+            Ok(()) => Some(Ok(ViewSet(after))),
             Err(e) => raised(&e).map(Err),
         }
     }
@@ -230,8 +247,51 @@ impl Session {
     }
 }
 
-/// The outcome of a view, to compare two readings: [`view_set`], or [`raised`].
-type Answer = Result<String, (String, String)>;
+/// In `RecordState::view_assumptions`: a SetView that raised for its ORDER left the record with a key on this assumption, and with
+/// everything else as it was. A record method that reads the key marks it ([`read_by`]).
+pub(crate) const KEY_LEFT: Assumption = Assumption::SetViewMalformedSpelling;
+
+/// Whether `assumed` says nothing of the filters.
+pub(crate) fn only_a_key_left(assumed: &BTreeSet<Assumption>) -> bool {
+    assumed.iter().all(|a| *a == KEY_LEFT)
+}
+
+/// The assumptions of `assumed` that record method `method` reads: [`KEY_LEFT`] only where the key decides what it does.
+pub(crate) fn read_by(method: RecordOp, mut assumed: BTreeSet<Assumption>) -> BTreeSet<Assumption> {
+    let whatever_the_key = matches!(
+        method,
+        RecordOp::Ascending
+            | RecordOp::CalcFields
+            | RecordOp::CalcSums
+            | RecordOp::ClearMarks
+            | RecordOp::CopyFilter
+            | RecordOp::CopyFilters
+            | RecordOp::Count
+            | RecordOp::CountApprox
+            | RecordOp::FilterGroup
+            | RecordOp::GetFilter
+            | RecordOp::GetFilters
+            | RecordOp::GetPosition
+            | RecordOp::GetRangeMax
+            | RecordOp::GetRangeMin
+            | RecordOp::HasFilter
+            | RecordOp::IsEmpty
+            | RecordOp::Mark
+            | RecordOp::MarkedOnly
+            | RecordOp::SetCurrentKey
+            | RecordOp::SetFilter
+            | RecordOp::SetPosition
+            | RecordOp::SetRange
+            | RecordOp::SetRecFilter
+    );
+    if whatever_the_key {
+        assumed.remove(&KEY_LEFT);
+    }
+    assumed
+}
+
+/// The outcome of a view, to compare two readings: [`ViewSet`], or [`raised`].
+type Answer = Result<ViewSet, (String, String)>;
 
 /// The code and the text of an error AL code can catch.
 fn raised(e: &Signal) -> Option<(String, String)> {
@@ -241,9 +301,31 @@ fn raised(e: &Signal) -> Option<(String, String)> {
     }
 }
 
+/// [`same_expr`], also for the forms only a view or a Code field has.
+fn same_filter(a: &FilterExpr, b: &FilterExpr) -> bool {
+    use FilterExpr::*;
+    match (a, b) {
+        (EmptyViewValue, EmptyViewValue) => true,
+        (AtSignAlone(x), AtSignAlone(y)) | (AtSignAloneCode(x), AtSignAloneCode(y)) => x == y,
+        (NumCode(x), NumCode(y)) | (UnpinnedText(x), UnpinnedText(y)) => same_filter(x, y),
+        (UnpinnedMatch(x, why), UnpinnedMatch(y, other)) => why == other && same_filter(x, y),
+        (Or(x), Or(y)) | (And(x), And(y)) => x.len() == y.len() && x.iter().zip(y).all(|(x, y)| same_filter(x, y)),
+        _ => same_expr(a, b),
+    }
+}
+
 /// The parts of a record a view sets.
-fn view_set(r: &RecordState) -> String {
-    format!("{:?}", (r.key, &r.adhoc, r.ascending, r.field_descending, &r.filters))
+struct ViewSet(RecordState);
+
+impl PartialEq for ViewSet {
+    fn eq(&self, other: &ViewSet) -> bool {
+        let order = |r: &RecordState| (r.key, r.adhoc.clone(), r.ascending, r.field_descending);
+        let (a, b) = (&self.0.filters, &other.0.filters);
+        let same = |f: &FieldFilter, g: &FieldFilter| {
+            (f.group, f.field) == (g.group, g.field) && same_filter(&f.expr, &g.expr)
+        };
+        order(&self.0) == order(&other.0) && a.len() == b.len() && a.iter().all(|f| b.iter().any(|g| same(f, g)))
+    }
 }
 
 /// A condition of a WHERE after its `=`.

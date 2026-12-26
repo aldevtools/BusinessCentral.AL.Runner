@@ -72,6 +72,7 @@ use crate::Session;
 use crate::events::{EventKind, Subscriber};
 use crate::records::{FLOWFIELD_KEY, Rec};
 use crate::reports::ITEM_VIEW_GROUP;
+use crate::view_malformed::{KEY_LEFT, read_by};
 use al_builtins::assumptions::{self, Assumption};
 use al_builtins::native::{Signal, unsupported};
 use al_builtins::record_op::RecordOp;
@@ -1882,7 +1883,16 @@ impl Session {
     /// `field_direction`.
     fn by_value_view_read(&self, method: RecordOp, rec: &Rec, args: &[Value], assumed: &BTreeSet<Assumption>) {
         if matches!(method, RecordOp::Reset | RecordOp::SetView | RecordOp::Clear) {
-            rec.borrow_mut().view_assumptions.clear();
+            // A SetView that raises leaves the key: `set_view_of` ends the mark of one a view left on assumption.
+            let kept = |a: &Assumption| method == RecordOp::SetView && *a == KEY_LEFT;
+            rec.borrow_mut().view_assumptions.retain(kept);
+            return;
+        }
+        if method == RecordOp::SetCurrentKey {
+            rec.borrow_mut().view_assumptions.remove(&KEY_LEFT);
+        }
+        let assumed = &read_by(method, assumed.clone());
+        if assumed.is_empty() {
             return;
         }
         let writes = matches!(
@@ -1905,15 +1915,6 @@ impl Session {
                 | RecordOp::GetRangeMin
                 | RecordOp::GetRangeMax
         );
-        // A SetView that raised for its ORDER left a key on assumption (`view_malformed.rs`), and nothing else of the view.
-        if assumed.iter().eq([&Assumption::SetViewMalformedSpelling]) {
-            if method == RecordOp::SetCurrentKey {
-                rec.borrow_mut().view_assumptions.clear();
-            }
-            if reads_filters || (writes && method != RecordOp::SetAscending) {
-                return;
-            }
-        }
         let of_item = assumed.iter().eq([&Assumption::ReportExtSaveValues]);
         if of_item && (writes || (reads_filters && !self.stored_filters_show(rec))) {
             return;
@@ -1937,9 +1938,13 @@ impl Session {
                     let s = src.borrow();
                     (s.view_assumptions.clone(), s.unpinned_buffer == Some(BY_VALUE_VIEW))
                 };
-                self.mark_view_assumptions(&assumed);
                 let mut r = rec.borrow_mut();
-                r.view_assumptions = assumed;
+                let assumed = read_by(method, assumed);
+                self.mark_view_assumptions(&assumed);
+                // CopyFilters leaves the key, and with it the mark of one.
+                r.view_assumptions
+                    .retain(|a| method == RecordOp::CopyFilters && *a == KEY_LEFT);
+                r.view_assumptions.extend(assumed);
                 if unpinned {
                     r.unpinned_buffer = Some(BY_VALUE_VIEW);
                 }

@@ -236,7 +236,7 @@ impl Session {
     /// codeunit procedures (not triggers, of codeunits without a TableNo Rec) declaring parameters of the table and no local
     /// of it, then one declaring locals of it and no parameter of it; none of those objects declares a global or an array of
     /// the table. A global of a codeunit (a posting codeunit's entry record, a holder's `W`) and every other path is not.
-    fn local_variable(&self, table: u32) -> bool {
+    pub(crate) fn local_variable(&self, table: u32) -> bool {
         if self.call_stack.len() != self.frames.len() {
             return false;
         }

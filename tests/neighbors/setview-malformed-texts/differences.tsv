@@ -143,3 +143,8 @@ SVM Order_WrongCountKeeps::WellFormed_StartOfAKey	ASSUMED set-view-malformed-spe
 SVM Order_WrongCountKeeps::WellFormed_PrimaryKey	ASSUMED set-view-malformed-spelling
 SVM Order_WrongCountKeeps::WellFormed_NoSorting	ASSUMED set-view-malformed-spelling
 SVM Order_WrongCountKeeps::WellFormed_WithoutAKey	ASSUMED set-view-malformed-spelling
+SVM KeyLeft::RaisesAgain	ASSUMED set-view-malformed-spelling
+SVM KeyLeft::SameViewTwice	ASSUMED set-view-malformed-spelling
+SVM KeyLeft::CopyFiltersIntoIt	ASSUMED set-view-malformed-spelling
+SVM KeyLeft::DataItem	ASSUMED set-view-malformed-spelling
+SVM KeyLeft::PageRec	ASSUMED set-view-malformed-spelling

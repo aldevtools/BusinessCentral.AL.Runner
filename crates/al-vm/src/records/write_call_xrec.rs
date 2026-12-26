@@ -58,6 +58,7 @@ use super::ext_trigger_xrec::ExtXrecMiss;
 use super::insert_delete_xrec::{CallKind, LiveCall, XREC_OF_INSERT_DELETE_CALL, fields_identical, record_miss};
 use crate::records::initial::declared_view;
 use crate::records::{Rec, same_filters, same_key};
+use crate::view_malformed::only_a_key_left;
 use crate::{Frame, Session};
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::filter::{FieldFilter, FilterExpr};
@@ -631,7 +632,7 @@ impl HandedXrec {
         let now = FollowedView::of(&rec.borrow());
         xs.filters = now.filters.clone().into();
         xs.filter_group = now.group;
-        if !now.same(&self.own) && xs.view_assumptions.is_empty() {
+        if !now.same(&self.own) && only_a_key_left(&xs.view_assumptions) {
             xs.view_assumptions.insert(Assumption::XrecCopyAtCall);
         }
         self.synced = now;
@@ -832,7 +833,7 @@ impl WriteCall {
                 continue;
             };
             xs.buffer_assumption = Some(Assumption::XrecCopyAtCall);
-            if h.row_copy && !xs.filters.is_empty() && xs.view_assumptions.is_empty() {
+            if h.row_copy && !xs.filters.is_empty() && only_a_key_left(&xs.view_assumptions) {
                 xs.view_assumptions.insert(Assumption::XrecCopyAtCall);
             }
         }
