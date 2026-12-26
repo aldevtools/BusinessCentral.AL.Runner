@@ -4,7 +4,8 @@
 //! the list 10, 35, 20, 30, every move steps along it and none reads the rows again.
 //!
 //! The list is walked where it is not the view (`SplitLines::is_not_the_view`), on a page whose reads no trigger sees. Every
-//! other page keeps the moves of `rows.rs`. A step that lands where those land is no assumption, any other one is.
+//! other page keeps the moves of `rows.rs`. A step that lands where those land is no assumption. Any other one is: at once, or,
+//! where only the test's calls can read the page (`split_read_by_test_only`), when its row is read (`split_move_read`).
 //!
 //! Entry points: `walks_split_list`, `split_list_move` (by `page_move`), `split_line_now`, `split_land_on` (by
 //! `page_find_field`), `split_key_behind_blank_line` (by `page_go_to_key`).
@@ -103,6 +104,12 @@ impl Session {
         if !rereads {
             Self::split_move_read(&st);
         }
+        // Code a control of a host runs can read its parts (`split_read_by_test_only`).
+        if matches!(recv, Some(Value::TestControl(_))) {
+            for (_, part) in &st.borrow().parts {
+                Self::split_move_read(part);
+            }
+        }
     }
 
     /// The row the last move landed on is read (`moved_unpinned`).
@@ -112,16 +119,21 @@ impl Session {
         }
     }
 
-    /// Only the test's calls can read page `st`: the test opened it with OpenEdit, and the host of a part declares no code
-    /// (the page itself declares none, `walks_split_list`).
+    /// Only the test's calls can read page `st`: the test opened it with OpenEdit, and the host of a part declares no code but
+    /// its actions' OnAction, which runs only on a call of the test (the page itself declares none, `walks_split_list`).
     fn split_read_by_test_only(&self, st: &St) -> bool {
         let (host, part) = Self::tree_root(st);
         let quiet_host = || {
             let engine = self.engine();
             self.page_declares_within(&host, &[], &[])
                 && page_of(&engine, &host).controls.iter().all(|c| {
-                    use ir::ControlKind::{Field, Group, Part};
-                    matches!(c.kind, Group | Field | Part) && c.triggers.is_empty()
+                    use ir::ControlKind::{Action, ActionGroup, Field, Group, Part};
+                    match c.kind {
+                        Group | Field | Part | ActionGroup => c.triggers.is_empty(),
+                        // Runs only when the test calls it (`split_value_used`).
+                        Action => c.triggers.iter().all(|(name, _)| name == "onaction"),
+                        _ => false,
+                    }
                 })
         };
         Self::part_host_opened(st) == Some((true, PageMode::Edit, false, false)) && (part.is_none() || quiet_host())

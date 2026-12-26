@@ -33,6 +33,26 @@ page 70001 "LM Reading Card"
     layout { area(Content) { field(Code; Rec.Code) { } part(Lines; "LM Lines") { SubPageLink = "Head Code" = field(Code); } } }
     trigger OnOpenPage() begin end;
 }
+page 70003 "LM Action Card"
+{
+    PageType = Card; SourceTable = "LM Head"; ApplicationArea = All; UsageCategory = None;
+    layout { area(Content) { field(Code; Rec.Code) { } part(Lines; "LM Lines") { SubPageLink = "Head Code" = field(Code); } } }
+    actions
+    {
+        area(Processing)
+        {
+            action(ReadLine)
+            {
+                trigger OnAction()
+                var Line: Record "LM Line";
+                begin
+                    CurrPage.Lines.Page.GetRecord(Line);
+                    if Line."Line No." <> 20 then Error('%1', Line."Line No.");
+                end;
+            }
+        }
+    }
+}
 codeunit 70002 C
 {
     Subtype = Test;
@@ -117,6 +137,39 @@ codeunit 70002 C
         P.Lines.Last();
         P.Lines.Filter.SetFilter(Descr, 'x');
     end;
+
+    local procedure ActionCardOnLast(var P: TestPage "LM Action Card")
+    begin
+        Seed('H1');
+        P.OpenEdit(); P.GoToKey('H1'); P.Lines.First(); P.Lines.New(); P.Lines."Line No.".SetValue(25); P.Lines.Descr.SetValue('x');
+        P.Lines.Last();
+    end;
+
+    [Test]
+    procedure T_HostActionNotCalled()
+    var P: TestPage "LM Action Card";
+    begin
+        ActionCardOnLast(P);
+        P.Lines.Filter.SetFilter(Descr, 'x');
+    end;
+
+    [Test]
+    procedure T_HostActionReads()
+    var P: TestPage "LM Action Card";
+    begin
+        ActionCardOnLast(P);
+        P.ReadLine.Invoke();
+    end;
+
+    // Any call on a control of the host, whatever it reads.
+    [Test]
+    procedure T_HostControlCalled()
+    var P: TestPage "LM Action Card";
+    begin
+        ActionCardOnLast(P);
+        if P.Code.Value = '' then Error('no head');
+        P.Lines.Filter.SetFilter(Descr, 'x');
+    end;
 }
 "#;
 
@@ -146,4 +199,16 @@ fn a_landing_the_test_reads_is_marked() {
 #[test]
 fn a_landing_beside_host_code_is_marked_at_once() {
     assert_eq!(marks("T_PartOfReadingHost"), &[Assumption::AutoSplitKeyListedLines]);
+}
+
+#[test]
+fn a_host_action_marks_the_parts_landing_when_the_test_calls_it() {
+    for name in ["T_HostActionReads", "T_HostControlCalled"] {
+        assert_eq!(marks(name), &[Assumption::AutoSplitKeyListedLines], "{name}");
+    }
+}
+
+#[test]
+fn a_host_action_the_test_does_not_call_marks_nothing() {
+    assert_eq!(marks("T_HostActionNotCalled"), &[]);
 }
