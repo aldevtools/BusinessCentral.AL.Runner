@@ -73,8 +73,9 @@ impl Session {
             for sibling in Self::pending_siblings(host, child) {
                 // BC never stores a row typed into a part in the FactBoxes (Shape_Fbx*_Notes*): the runner's Close still does.
                 if !self.holds_stored_values(&sibling) && !self.part_in_factboxes(host, &sibling) {
-                    assume(Assumption::FirstPartCallStoresPendingRow);
-                    self.save_at_part_call(host, &sibling)?;
+                    let shown = field_read && self.same_table(child, &sibling)?;
+                    let assumption = Assumption::FirstPartCallStoresPendingRow;
+                    self.store_early_flagged(host, &sibling, assumption, shown)?;
                 }
             }
         }
@@ -128,7 +129,7 @@ impl Session {
             None
         };
         match assumption {
-            Some(a) if edited && !factbox => self.store_host_edit_flagged(host, a, field_read)?,
+            Some(a) if edited && !factbox => self.store_early_flagged(host, host, a, field_read)?,
             _ => {
                 if let Some(a) = assumption {
                     assume(a);
@@ -144,6 +145,11 @@ impl Session {
             host.borrow_mut().typed_new_row = TypedRow::AsMain;
         }
         Ok(true)
+    }
+
+    fn same_table(&mut self, a: &St, b: &St) -> Result<bool, Signal> {
+        let (a, b) = (self.page_rec(a), self.page_rec(b));
+        Ok(self.table(&a)?.object == self.table(&b)?.object)
     }
 
     /// Whether the dirty stored row of `st` holds the values it was read with and no SetValue changed one in between, so that

@@ -1,13 +1,16 @@
-//! When a host edit that the first call on a part stored needs its assumption (`store_pending_at_first_part_call`).
+//! When a row that the first call on a part stored needs its assumption (`store_pending_at_first_part_call`).
 //!
 //! The runner stored that edit later before: at the next write or action on a part, or at Close. The stored row is the same, so
 //! only what looks at the database in between can tell the two apart. The save itself needs the assumption when it ran AL code,
-//! failed, or served a field read of a part (`store_host_edit_flagged`). Every other save leaves a note, and the first of these
-//! takes the assumption: a read or write of the host's table (`note_early_stored_access`), a call on the host other than a field
+//! failed, or served a field read of a part (`store_early_flagged`). Every other save leaves a note, and the first of these
+//! takes the assumption: a read or write of the row's table (`note_early_stored_access`), a call on the host other than a field
 //! read or Close, a first field read on another part (`assume_early_stored`), and, when the save opened the write transaction,
 //! any builtin AL code calls that is not a call on a TestPage (`note_early_stored_call`): it can ask for the transaction. The
 //! note ends where the edit was stored before (`early_store_ends`); after a Commit or a rollback in between the two differ for
 //! good, so its end takes the assumption too.
+//!
+//! The edited or new row of another part leaves the same note, kept by that part: the runner stored it before at the next
+//! write into another part (`save_sibling_parts`) or at Close. A call on that part other than a field read takes the assumption.
 //!
 //! A page left open whose variable is gone never stored the edit before, so there the stored row itself differs. The session
 //! holds such a page until it ends (its instance's `CurrPage`, `page_instance` in open/page_open.rs), and its note as long.
@@ -36,27 +39,28 @@ fn on_test_page(id: BuiltinId) -> bool {
 }
 
 impl Session {
-    /// Stores the edit of the stored row of `host` at a part call whose rule needs `assumption`; `field_read`: the call reads a
-    /// field of the part.
-    pub(super) fn store_host_edit_flagged(
+    /// Stores the pending row of `row`, `host` or a part of it, at a part call whose rule needs `assumption`; `field_read`: the
+    /// call reads a field that can show the row.
+    pub(super) fn store_early_flagged(
         &mut self,
         host: &St,
+        row: &St,
         assumption: Assumption,
         field_read: bool,
     ) -> Result<(), Signal> {
         let calls = self.calls_made;
         let opened = !self.in_write_transaction().is_ok_and(|open| open);
-        self.save_at_part_call(host, host)?;
+        self.save_at_part_call(host, row)?;
         let failed = host.borrow().part_save_swallowed.is_some();
         if field_read || failed || self.calls_made != calls {
             assume(assumption);
             return Ok(());
         }
-        let hrec = self.page_rec(host);
-        let table = self.table(&hrec)?.object;
+        let rec = self.page_rec(row);
+        let table = self.table(&rec)?.object;
         let transaction = self.tx.ended;
         self.pages.early_stored_hosts.push(EarlyStoredHost {
-            host: Rc::downgrade(host),
+            host: Rc::downgrade(row),
             table,
             assumption,
             transaction,

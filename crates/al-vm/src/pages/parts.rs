@@ -934,6 +934,11 @@ impl Session {
         let Some(host) = child.borrow().host.as_ref().and_then(|(h, _)| h.upgrade()) else {
             return Ok(());
         };
+        let parts = host.borrow().parts.clone();
+        for (_, other) in parts.iter().filter(|(_, c)| !Rc::ptr_eq(c, child)) {
+            // A part call stored its row before: the runner stored it here until then.
+            self.early_store_ends(other);
+        }
         for sibling in Self::pending_siblings(&host, child) {
             self.save_row(&sibling)?;
         }
@@ -2299,11 +2304,11 @@ impl Session {
         if let (PageMethod::SetValue, Some(target)) = (m, target) {
             self.note_test_write_on_part(child, target, args)?;
         }
+        // A call other than a field read or Close can see that the page's row is stored already.
+        if !(m == PageMethod::Close || (args.is_empty() && Self::field_read(m))) {
+            self.assume_early_stored(child);
+        }
         let Some(host) = host_of else {
-            // A top-level page: a call other than a field read or Close can see that its edit is stored already.
-            if !(m == PageMethod::Close || (args.is_empty() && Self::field_read(m))) {
-                self.assume_early_stored(child);
-            }
             return Ok(());
         };
         let reached_before = std::mem::replace(&mut child.borrow_mut().part_accessed, true);
