@@ -453,8 +453,9 @@ impl Session {
     ///
     /// 1. The stored row, where the view holds it (another code's change comes back).
     /// 2. The view holds other rows: `Find('=<>')` on a page with a repeater, the page's row on a page without one.
-    /// 3. The view is empty: the stored row on a page that reads the record it was handed by its key; else a blank record, with the
-    ///    value of each field the view filters to a single one where the page has no line to type in.
+    /// 3. The view is empty: the stored row on a page that reads the record it was handed by its key, unless the view filters that
+    ///    whole key to one value (cells CQK and CNK, DOK, LGK, PGK); else a blank record, with the value of each field the view
+    ///    filters to a single one where the page has no line to type in.
     ///
     /// Not measured, so the page's row: 1 and 2 on a page with a trigger that runs per row, 3 where `typable` is not known.
     fn record_after_cancel(
@@ -483,10 +484,21 @@ impl Session {
         let Some(typable) = typable else {
             return Ok(None);
         };
-        if by_key && let Some(stored) = self.stored_row(rec)? {
+        if by_key
+            && !self.names_its_key(view)?
+            && let Some(stored) = self.stored_row(rec)?
+        {
             return self.with_page_flowfields(st, rec, stored.into()).map(Some);
         }
         Ok(Some(self.blank_in_view(view, typable)))
+    }
+
+    /// Whether `view` filters every field of the primary key to a single value.
+    fn names_its_key(&mut self, view: &Rec) -> Result<bool, Signal> {
+        let table = self.table(view)?;
+        Ok(table.keys[0]
+            .iter()
+            .all(|&pos| matches!(Self::single_filter_value(view, pos), Some((_, false)))))
     }
 
     /// `row` as the closing page reads it: with the FlowFields the page shows (the FlowField cells of the matrix

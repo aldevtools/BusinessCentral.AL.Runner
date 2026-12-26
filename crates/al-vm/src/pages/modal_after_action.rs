@@ -25,7 +25,6 @@ impl Session {
             || own_rows
             || !self.modal_record_rule(st)
             || self.runs_record_triggers(st)
-            || st.borrow().lookup_kind == LookupKind::Relation
             || Self::shows_marked_view(st)
             || self.view_changed_by_action(st)
         {
@@ -118,26 +117,25 @@ impl Session {
         // `Page.RunModal(Id, Rec)` as a statement hands nothing back; its page reads the record by its key all the same.
         let measured = one_record && !st.borrow().statement_run;
         let mut left = None;
-        let mut read_by_key = None;
+        let mut closes_on = None;
         let rec = self.page_rec(st);
         let stored = self.stored_row(&rec)?;
         let still_stored = stored.is_some();
         if one_record && !self.page_view_has_rows(st) {
-            let row = rec.borrow().fields.clone();
+            let own_record = std::mem::take(&mut st.borrow_mut().own_set_record);
             let typable = self.line_to_type_in(st, page_type)?;
-            if let Some(stored) = stored.filter(|_| self.reads_by_key(st, page_type, typable)) {
-                read_by_key = Some(self.with_page_flowfields(st, &rec, stored.into())?);
-            }
-            if measured {
-                left = Some(
-                    self.record_after_close(st, "LookupCancel", true)?
-                        .map_or(row, |(fields, _)| fields),
-                );
-            }
+            closes_on = match stored.filter(|_| self.reads_by_key(st, page_type, typable)) {
+                _ if matches!(own_record, OwnSetRecord::BeforeClose) => {
+                    still_stored.then(|| rec.borrow().fields.clone())
+                }
+                Some(stored) => Some(self.with_page_flowfields(st, &rec, stored.into())?),
+                None => typable.map(|typable| self.blank_in_view(&self.view_at_close(st, &rec), typable)),
+            };
+            left = measured.then(|| closes_on.clone().unwrap_or_else(|| rec.borrow().fields.clone()));
         }
-        match read_by_key {
-            // The close triggers see the stored row the card read by its key (cells CQ of the matrix `record-after-close`).
-            Some(stored) => rec.borrow_mut().fields = stored,
+        match closes_on {
+            // The close triggers see the record the caller gets (matrix `record-after-close`, codeunits CQ).
+            Some(fields) => rec.borrow_mut().fields = fields,
             None => self.rec_after_forced_close(st)?,
         }
         // Before the rule a Card whose row is still stored stayed open, so its close code ran when the handler had ended.
