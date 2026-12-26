@@ -12,6 +12,5 @@ Nb AmPm Tests::Report_NoRegion_ToString	PINNED corpus:"LT DotNet DtAmPmSpace"/Am
 Nb AmPm Tests::Session_ToString	PINNED corpus:"LT DotNet DtAmPmSpace"/AmPm_GlobalLanguage#'default'
 Nb AmPm Tests::SetCulture_AndBack	PINNED corpus:"LT DotNet DtAmPmSpace"/AmPm_GlobalLanguage#'default' the start object set back
 Nb AmPm Tests::ThreadCurrentCulture_ToString	PINNED corpus:"LT DotNet DtAmPmSpace"/AmPm_ObjectNowAndCulture#'current_longtimepattern' the same culture object
-Nb AmPm Tests::RequestPage_ReportRun_ToString	PINNED corpus:"LT DotNet DtAmPmSpace"/AmPm_GlobalLanguage#'default' the culture of the session
-Nb AmPm Tests::RequestPage_RunRequestPage_ToString	PINNED corpus:"LT DotNet DtAmPmSpace"/AmPm_GlobalLanguage#'default' the culture of the session
 Nb AmPm Tests::ReportVariable_Procedure_ToString	PINNED corpus:"LT DotNet DtAmPmSpace"/AmPm_GlobalLanguage#'default' the culture of the session
+Nb AmPm Tests::AfterReportWithRegion_ToString	PINNED corpus:"LT DotNet DtAmPmSpace"/AmPm_ReportFormatRegion#'after_reports' the culture of the session is back

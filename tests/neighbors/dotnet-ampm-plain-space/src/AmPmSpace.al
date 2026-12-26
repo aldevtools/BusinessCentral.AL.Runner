@@ -72,6 +72,15 @@ codeunit 77301 "Nb AmPm Log"
     end;
 }
 
+table 77313 "Nb AmPm Blob"
+{
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; Content; Blob) { }
+    }
+}
+
 codeunit 77302 "Nb AmPm Run"
 {
     trigger OnRun()
@@ -121,6 +130,123 @@ report 77304 "Nb AmPm Request"
     procedure Show(): Text
     begin
         exit(F.ThreePm());
+    end;
+
+    var
+        F: Codeunit "Nb AmPm Facts";
+        Log: Codeunit "Nb AmPm Log";
+}
+
+report 77305 "Nb AmPm Us"
+{
+    UseRequestPage = false;
+    FormatRegion = 'en-US';
+
+    dataset
+    {
+        dataitem(Row; Integer)
+        {
+            DataItemTableView = where(Number = const(1));
+            column(No; Number) { }
+
+            trigger OnAfterGetRecord()
+            begin
+                Log.Add(F.ThreePm());
+            end;
+        }
+    }
+
+    trigger OnPreReport()
+    begin
+        Log.Add(F.ThreePm());
+    end;
+
+    var
+        F: Codeunit "Nb AmPm Facts";
+        Log: Codeunit "Nb AmPm Log";
+}
+
+report 77307 "Nb AmPm Us Set"
+{
+    ProcessingOnly = true;
+    UseRequestPage = false;
+
+    dataset
+    {
+        dataitem(Row; Integer)
+        {
+            DataItemTableView = where(Number = const(1));
+
+            trigger OnAfterGetRecord()
+            begin
+                Log.Add(F.ThreePm());
+            end;
+        }
+    }
+
+    trigger OnPreReport()
+    begin
+        CurrReport.FormatRegion := 'en-US';
+        Log.Add(F.ThreePm());
+    end;
+
+    var
+        F: Codeunit "Nb AmPm Facts";
+        Log: Codeunit "Nb AmPm Log";
+}
+
+report 77308 "Nb AmPm De Us Set"
+{
+    ProcessingOnly = true;
+    UseRequestPage = false;
+    FormatRegion = 'de-DE';
+
+    dataset
+    {
+        dataitem(Row; Integer)
+        {
+            DataItemTableView = where(Number = const(1));
+
+            trigger OnAfterGetRecord()
+            begin
+                Log.Add(F.ThreePm());
+            end;
+        }
+    }
+
+    trigger OnPreReport()
+    begin
+        CurrReport.FormatRegion := 'en-US';
+        Log.Add(F.ThreePm());
+    end;
+
+    var
+        F: Codeunit "Nb AmPm Facts";
+        Log: Codeunit "Nb AmPm Log";
+}
+
+report 77309 "Nb AmPm Lang Set"
+{
+    ProcessingOnly = true;
+    UseRequestPage = false;
+
+    dataset
+    {
+        dataitem(Row; Integer)
+        {
+            DataItemTableView = where(Number = const(1));
+
+            trigger OnAfterGetRecord()
+            begin
+                Log.Add(F.ThreePm());
+            end;
+        }
+    }
+
+    trigger OnPreReport()
+    begin
+        CurrReport.Language := 1031;
+        Log.Add(F.ThreePm());
     end;
 
     var
@@ -180,29 +306,6 @@ codeunit 77310 "Nb AmPm Tests"
     end;
 
     [Test]
-    [HandlerFunctions('RequestOk')]
-    procedure RequestPage_ReportRun_ToString()
-    begin
-        Report.Run(Report::"Nb AmPm Request", true);
-        F.Want(Log.Take(), '1/15/2023 3:04:05 PM|3:04 PM;');
-    end;
-
-    [Test]
-    [HandlerFunctions('RequestOk')]
-    procedure RequestPage_RunRequestPage_ToString()
-    begin
-        if Report.RunRequestPage(Report::"Nb AmPm Request") = '' then
-            Error('no parameters');
-        F.Want(Log.Take(), '1/15/2023 3:04:05 PM|3:04 PM;');
-    end;
-
-    [RequestPageHandler]
-    procedure RequestOk(var P: TestRequestPage "Nb AmPm Request")
-    begin
-        P.OK().Invoke();
-    end;
-
-    [Test]
     procedure ReportVariable_Procedure_ToString()
     var
         R: Report "Nb AmPm Request";
@@ -221,6 +324,15 @@ codeunit 77310 "Nb AmPm Tests"
         R := F.ThreePm();
         GlobalLanguage(Saved);
         F.Want(R, '1/15/2023 3:04:05 PM|3:04 PM');
+    end;
+
+    // The session has its plain space again after a report whose own .NET texts are not measured.
+    [Test]
+    procedure AfterReportWithRegion_ToString()
+    begin
+        Report.Run(Report::"Nb AmPm Us Set", false);
+        Log.Take();
+        F.Want(F.ThreePm(), '1/15/2023 3:04:05 PM|3:04 PM');
     end;
 
     [Test]
@@ -399,5 +511,77 @@ codeunit 77311 "Nb AmPm Tests Refused"
     begin
         Dn := Dn.ParseExact('1/15/2023 3:04 PM', 'g', C.CurrentCulture);
         F.Want(Dn.ToString('HH:mm:ss'), '15:04:00');
+    end;
+}
+
+// No corpus test measures these places (al-runner pull request 12027, review round 1), so main's text with U+202F stays. The tests
+// expect what a local BC 29.0 gave and fail on main and here alike.
+codeunit 77312 "Nb AmPm Kept"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        F: Codeunit "Nb AmPm Facts";
+        Log: Codeunit "Nb AmPm Log";
+
+    local procedure Runs(ReportId: Integer)
+    begin
+        Log.Take();
+        Report.Run(ReportId, false);
+        F.Want(Log.Take(), '1/15/2023 3:04:05 PM|3:04 PM;1/15/2023 3:04:05 PM|3:04 PM;');
+    end;
+
+    [Test]
+    procedure RegionUs_Property_SaveAsXml()
+    var
+        Tmp: Record "Nb AmPm Blob" temporary;
+        Os: OutStream;
+    begin
+        Log.Take();
+        Tmp.Content.CreateOutStream(Os);
+        Report.SaveAs(Report::"Nb AmPm Us", '', ReportFormat::Xml, Os);
+        F.Want(Log.Take(), '1/15/2023 3:04:05 PM|3:04 PM;1/15/2023 3:04:05 PM|3:04 PM;');
+    end;
+
+    [Test]
+    procedure RegionUs_Setter()
+    begin
+        Runs(Report::"Nb AmPm Us Set");
+    end;
+
+    [Test]
+    procedure RegionDe_SetterUs()
+    begin
+        Runs(Report::"Nb AmPm De Us Set");
+    end;
+
+    [Test]
+    procedure Language1031_InReport()
+    begin
+        Runs(Report::"Nb AmPm Lang Set");
+    end;
+
+    [Test]
+    [HandlerFunctions('RequestOk')]
+    procedure RequestPage_ReportRun_ToString()
+    begin
+        Report.Run(Report::"Nb AmPm Request", true);
+        F.Want(Log.Take(), '1/15/2023 3:04:05 PM|3:04 PM;');
+    end;
+
+    [Test]
+    [HandlerFunctions('RequestOk')]
+    procedure RequestPage_RunRequestPage_ToString()
+    begin
+        if Report.RunRequestPage(Report::"Nb AmPm Request") = '' then
+            Error('no parameters');
+        F.Want(Log.Take(), '1/15/2023 3:04:05 PM|3:04 PM;');
+    end;
+
+    [RequestPageHandler]
+    procedure RequestOk(var P: TestRequestPage "Nb AmPm Request")
+    begin
+        P.OK().Invoke();
     end;
 }

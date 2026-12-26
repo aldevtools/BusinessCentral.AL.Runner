@@ -67,6 +67,9 @@ impl Session {
         {
             return Err(error);
         }
+        if args.first().is_some() {
+            self.report_region_set();
+        }
         match args.first() {
             Some(Value::Text(t) | Value::Code(t))
                 if self.report.report_preview_pinned.last() == Some(&crate::state::ReportStart::Run) =>

@@ -100,7 +100,7 @@ impl Session {
     /// subscriber a trigger bound is seen there (`refuse_rebound_run_events`).
     pub(crate) fn report_after_page(&mut self, run: &crate::reports::Run, schema: &Schema) -> Result<bool, Signal> {
         let at = self.bound_at();
-        let done = self.report_triggers_and_items(run, schema)?;
+        let done = self.report_in_its_culture(run, schema)?;
         if !run.dataset && !schema.report().output.is_empty() {
             self.refuse_rebound_run_events(schema, at)?;
         }
