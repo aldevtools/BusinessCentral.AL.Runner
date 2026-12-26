@@ -1784,7 +1784,7 @@ fn task_scheduler_can_create_task_is_false() {
 
 /// `Session.ApplicationIdentifier()` on `host`, and whether the call set the assumption mark.
 fn application_identifier_on(host: al_host::Host) -> (String, bool) {
-    use al_builtins::assumptions::{clear_hits, marked, Assumption};
+    use al_builtins::assumptions::{Assumption, clear_hits, marked};
     let src = "codeunit 50100 C { procedure F(): Text begin exit(Session.ApplicationIdentifier()); end; }";
     let lowered = al_testkit::compile(src);
     let engine = Engine::new(lowered.program.clone(), al_testkit::blocked(&lowered));
@@ -1805,7 +1805,10 @@ fn application_identifier_on(host: al_host::Host) -> (String, bool) {
 #[test]
 fn session_application_identifier_follows_the_environment() {
     use al_host::{Environment, Host};
-    assert_eq!(application_identifier_on(Host::deterministic()), ("FIN".to_string(), true));
+    assert_eq!(
+        application_identifier_on(Host::deterministic()),
+        ("FIN".to_string(), true)
+    );
     let onprem = Host::deterministic().in_environment(Environment::OnPrem);
     assert_eq!(application_identifier_on(onprem), ("NAV".to_string(), false));
 }

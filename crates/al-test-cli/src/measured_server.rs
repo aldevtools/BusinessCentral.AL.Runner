@@ -9,13 +9,18 @@ pub const FILE: &str = "metrics/measured-server.txt";
 
 /// The corpus commit and the identifier that `text` names: one line `<commit> <identifier>`; `#` starts a comment line.
 pub fn parse(text: &str) -> Result<(&str, &str), String> {
-    let mut lines = text.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#'));
+    let mut lines = text
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty() && !l.starts_with('#'));
     match (
         lines.next().map(|l| l.split_whitespace().collect::<Vec<_>>()),
         lines.next(),
     ) {
         (Some(words), None) if words.len() == 2 && words[0].len() == 40 => Ok((words[0], words[1])),
-        _ => Err(format!("{FILE}: one line `<40-digit corpus commit> <identifier>` is expected")),
+        _ => Err(format!(
+            "{FILE}: one line `<40-digit corpus commit> <identifier>` is expected"
+        )),
     }
 }
 
@@ -56,10 +61,7 @@ mod tests {
     #[test]
     fn anything_but_one_commit_and_identifier_is_an_error() {
         let commit = "0".repeat(40);
-        assert_eq!(
-            parse(&format!("# c\n\n{commit} NAV\n")),
-            Ok((commit.as_str(), "NAV"))
-        );
+        assert_eq!(parse(&format!("# c\n\n{commit} NAV\n")), Ok((commit.as_str(), "NAV")));
         for bad in ["", "NAV\n", "abc NAV\n", &format!("{commit} NAV\n{commit} FIN\n")] {
             assert!(parse(bad).is_err(), "{bad:?}");
         }
