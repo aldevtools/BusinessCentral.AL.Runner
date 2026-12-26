@@ -1,0 +1,22 @@
+# key	entry
+MN N1::Nested_ReportObsolete	REFUSED GetLastErrorText of an error whose text is not pinned (probe wanted: the caller the missing-object error names
+MN N2::Subscriber_RaiseObsolete	REFUSED GetLastErrorText of an error whose text is not pinned (probe wanted: the caller the missing-object error names
+MN N3::HelperLocal_Report	REFUSED GetLastErrorText of an error whose text is not pinned (probe wanted: the caller the missing-object error names
+MN N4::Nested_ReportTryFunction	REFUSED GetLastErrorText of an error whose text is not pinned (probe wanted: the caller the missing-object error names
+MN Tests::Deep_Codeunit	PINNED corpus:"MOC Missing Caller Tests"/Deep_All
+MN Tests::Deep_Report	PINNED corpus:"MOC Missing Caller Tests"/Deep_All
+MN Tests::Direct_Query	ASSUMED missing-object-emit-version-from-artifact
+MN Tests::Direct_Table	ASSUMED missing-object-direct-caller
+MN Tests::HelperLocal_Codeunit	PINNED corpus:"MOC Missing Caller Tests"/HelperLocal_Codeunit
+MN Tests::Helper_Codeunit	PINNED corpus:"MOC Missing Caller Tests"/Helper_All
+MN Tests::Helper_Page	PINNED corpus:"MOC Missing Caller Tests"/Helper_All
+MN Tests::Helper_Query	ASSUMED missing-object-emit-version-from-artifact
+MN Tests::Helper_Report	PINNED corpus:"MOC Missing Caller Tests"/Helper_All
+MN Tests::Nested_Codeunit	PINNED corpus:"MOC Missing Caller Tests"/Nested_All
+MN Tests::Nested_CodeunitGuarded	PINNED corpus:"MOC Missing Caller Tests"/Nested_All
+MN Tests::Nested_CodeunitObsolete	PINNED corpus:"MOC Missing Caller Tests"/Nested_All
+MN Tests::Nested_Page	PINNED corpus:"MOC Missing Caller Tests"/Nested_All
+MN Tests::Nested_Query	ASSUMED missing-object-emit-version-from-artifact
+MN Tests::Nested_Report	PINNED corpus:"MOC Missing Caller Tests"/Nested_All
+MN Tests::Nested_XmlPort	ASSUMED missing-object-emit-version-from-artifact
+MN Tests::Subscriber_Codeunit	PINNED corpus:"MOC Missing Caller Tests"/Subscriber_Codeunit

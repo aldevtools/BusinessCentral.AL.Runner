@@ -125,6 +125,11 @@ impl Session {
     /// - A page at no try depth, from the test method itself: the runner (corpus:"LT P70 RunModal Field"/RunModal_UnknownPageId,
     ///   corpus:"LT AZ Error Texts"/PYD_MissingPage_OutsideTry). From any other frame not known (a read of the text refuses): corpus:"MOC Missing Caller Tests"
     ///   measures `Page.Run(Number)` from a helper (Helper_All) and from a nested procedure (Nested_All) only, served as runs by id.
+    /// - A table or an XmlPort at the test method itself (`RecordRef.Open`, `FilterPageBuilder.AddTable`, `Xmlport.Export`,
+    ///   `Xmlport.Import`): the runner under runner 130450, assumption `missing-object-direct-caller` (corpus PR 99999); not
+    ///   known under another test runner.
+    /// - A frame that another object than the outermost one called: not known (a read of the text refuses), as the cells of
+    ///   corpus:"MOC Missing Caller Tests" name the calling object there, not the outermost one.
     /// - Any other frame: the outermost object below the runner, the test codeunit (corpus:"W5 Missing Object Tests"/MissingCodeunit_FromHelperCodeunit a
     ///   helper codeunit, corpus:"W5 Missing Object Tests"/MissingReport_Page_XmlPort a try function; errors/error-texts/AzErrorTexts.al:552 a local procedure, :606 the OnRun of
     ///   a codeunit the test runs). Under a test runner codeunit (ADR-066) its frames are below the test codeunit's.
@@ -138,7 +143,22 @@ impl Session {
                 false => Err("the caller the missing-object error names for a page opened at no try depth by a frame other than the test method (measured: Page.Run(Number) from the test method, a helper and a nested procedure only)".to_string()),
             };
         }
+        if self.in_test_method_itself() {
+            if !self.under_runner_130450(self.test_frame_base()) {
+                return Err(format!(
+                    "the caller the missing-object error names for a {kind} the test method itself asks for under a test runner other than codeunit 130450"
+                ));
+            }
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::MissingObjectDirectCaller);
+            return Ok(TEST_RUNNER_MGT);
+        }
         let base = self.test_frame_base();
+        // The object the measured layouts name is the one of the frame below the calling one. Where that is not the
+        // outermost object, no pin covers the name.
+        let below = self.frames.len().checked_sub(2).filter(|&i| i > base);
+        if below.is_some_and(|i| self.frames[i] != self.frames[base]) {
+            return Err("the caller the missing-object error names for a call another object made below the test codeunit's own (measured: the layouts of the runs by id)".to_string());
+        }
         Ok(self
             .frames
             .get(base)
@@ -187,6 +207,14 @@ impl Session {
                     "RecordRef.Get of a RecordId of a table number no table has, as a statement on an open ref, from a caller corpus PR 1906 does not measure",
                 );
             }
+            None if self.in_test_method_itself() => (
+                self.missing_object_named(
+                    "Table",
+                    n,
+                    Err("the caller the missing-object error names for RecordRef.Get in the test method itself, in a shape corpus PR 1906 does not measure".to_string()),
+                ),
+                ExceptionKind::Unknown,
+            ),
             None => (self.missing_object("Table", n), ExceptionKind::Unknown),
         };
         if let Signal::Error(e) = &mut sig {

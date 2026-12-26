@@ -395,16 +395,6 @@ codeunit 50760 "MN Tests"
     end;
 
     [Test]
-    procedure HelperLocal_Report()
-    var
-        Check: Codeunit "MN Check";
-        Inner: Codeunit "MN Inner";
-    begin
-        asserterror Inner.RunReportViaLocal(99999999);
-        Check.Caller('MN Tests');
-    end;
-
-    [Test]
     procedure Subscriber_Codeunit()
     var
         Check: Codeunit "MN Check";
@@ -412,16 +402,6 @@ codeunit 50760 "MN Tests"
     begin
         asserterror Publisher.Raise(99999999);
         Check.Caller('MN Publisher');
-    end;
-
-    [Test]
-    procedure Nested_ReportTryFunction()
-    var
-        Check: Codeunit "MN Check";
-        Outer: Codeunit "MN Outer";
-    begin
-        asserterror Outer.TryReport(99999999);
-        Check.Caller('MN Tests');
     end;
 }
 
@@ -452,5 +432,35 @@ codeunit 50762 "MN N2"
     begin
         asserterror Publisher.RaiseObsolete(99999999);
         Check.Caller('MN Publisher');
+    end;
+}
+
+codeunit 50763 "MN N3"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure HelperLocal_Report()
+    var
+        Check: Codeunit "MN Check";
+        Inner: Codeunit "MN Inner";
+    begin
+        asserterror Inner.RunReportViaLocal(99999999);
+        Check.Caller('MN Inner');
+    end;
+}
+
+codeunit 50764 "MN N4"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Nested_ReportTryFunction()
+    var
+        Check: Codeunit "MN Check";
+        Outer: Codeunit "MN Outer";
+    begin
+        asserterror Outer.TryReport(99999999);
+        Check.Caller('MN Outer');
     end;
 }
