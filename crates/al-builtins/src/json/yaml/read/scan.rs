@@ -348,9 +348,7 @@ impl Scanner {
     fn skip_to_next_token(&mut self) -> Res<()> {
         loop {
             let c = self.at(0);
-            if c == ' ' {
-                self.adv();
-            } else if c == '\t' && (self.flow > 0 || !self.allowed) {
+            if c == ' ' || (c == '\t' && (self.flow > 0 || !self.allowed)) {
                 self.adv();
             } else if c == '#' {
                 self.comment();
