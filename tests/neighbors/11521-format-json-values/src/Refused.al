@@ -49,6 +49,44 @@ codeunit 79862 "NFJ Refused"
         Same(P.Shown(), '');
     end;
 
+    // Standard format numbers no case measures: the text of an object stays, a scalar refuses.
+    [Test]
+    procedure Object_UnmeasuredNumbers()
+    begin
+        Same(Format(ObjOf('{"a":1}'), 0, 11), '{"a":1}');
+        Same(Format(ObjOf('{"a":1}'), 0, 100), '{"a":1}');
+        Same(Format(ObjOf('{"a":1}'), 0, -2), '{"a":1}');
+        Same(Format(ObjOf('{"a":1}'), 0, 2147483647), '{"a":1}');
+    end;
+
+    [Test]
+    procedure Untouched_UnmeasuredNumber()
+    var
+        V: JsonValue;
+        T: JsonToken;
+        O: JsonObject;
+    begin
+        Same(Format(V, 0, 11) + Format(T, 0, 11) + Format(O, 0, 11), 'nullnull{}');
+    end;
+
+    [Test]
+    procedure Token_UnmeasuredNumber()
+    begin
+        Same(Format(TokOf('7'), 0, 11), '7');
+    end;
+
+    [Test]
+    procedure Object_UndefinedInside_UnmeasuredNumber()
+    begin
+        Same(Format(ObjOf('{"a":undefined}'), 0, 11), '');
+    end;
+
+    [Test]
+    procedure Object_UnmeasuredNumber_Length()
+    begin
+        Same(Format(ObjOf('{"a":1}'), 3, 11), '{"a');
+    end;
+
     // A character of two UTF-16 units: what a length counts and cuts there is not measured.
     [Test]
     procedure Object_Emoji_CutAfterIt()

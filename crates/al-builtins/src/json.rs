@@ -373,7 +373,7 @@ fn write_decimal(d: Decimal, out: &mut String) {
 /// Compact JSON (no whitespace); the corpus only pins `{}`, `[]` and that keys appear quoted
 /// (corpus:"Test Json Xml Deep Contracts", corpus:"Test JsonObject" JsonObject_WriteTo_SerializesJSON). An undefined value and an
 /// infinite number are refused: only `WriteTo(Text)` (`write_to_text`) and `Format` (`write_text`) were measured with them.
-fn write(h: &Handle, out: &mut String) -> Result<(), Signal> {
+pub(crate) fn write(h: &Handle, out: &mut String) -> Result<(), Signal> {
     write_by(h, out, Writer::Other)
 }
 

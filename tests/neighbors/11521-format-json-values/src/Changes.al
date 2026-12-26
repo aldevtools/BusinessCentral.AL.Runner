@@ -259,6 +259,20 @@ codeunit 79861 "NFJ Changes"
     end;
 
     [Test]
+    procedure Value_Undefined_Format9()
+    begin
+        asserterror Error(Format(Undefined(), 0, 9));
+        Same(GetLastErrorText(), 'Standard format number 9 does not exist for the type ''JsonValue''.');
+    end;
+
+    [Test]
+    procedure Value_Infinite_Format9()
+    begin
+        asserterror Error(Format(TokOf('Infinity').AsValue(), 0, 9));
+        Same(GetLastErrorText(), 'Standard format number 9 does not exist for the type ''JsonValue''.');
+    end;
+
+    [Test]
     procedure Value_StandardFormat9String()
     var
         R: Text;

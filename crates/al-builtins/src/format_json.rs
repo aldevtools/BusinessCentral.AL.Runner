@@ -18,8 +18,10 @@ pub(crate) fn format_json(name: &str, l: &Handle, standard: i32, language: i32) 
             return Err(FormatFail::Unsupported(why.to_string()));
         }
     }
-    if !matches!(standard, 0 | 1 | 2 | 9) {
-        return Err(no_number(name, standard, language));
+    match standard {
+        0 | 1 | 2 | 9 => {}
+        -1 | 3..=8 | 10 => return Err(no_number(name, standard, language)),
+        _ => return unmeasured_number(name, l, standard, language),
     }
     let container = matches!(&*l.borrow(), LibraryValue::Json(c)
         if matches!(&c.node, JsonNode::Object(k) if !k.is_empty()) || matches!(&c.node, JsonNode::Array(_)));
@@ -36,7 +38,14 @@ pub(crate) fn format_json(name: &str, l: &Handle, standard: i32, language: i32) 
     // _StandardFormats_Scalars corpus:"LT Y44 Format JsonValue"/FormatJsonValue_StandardFormats_Scalars, _StandardFormats_DatesAndNull corpus:"LT Y44 Format JsonValue"/FormatJsonValue_StandardFormats_DatesAndNull).
     if name == "JsonValue" && matches!(&*l.borrow(), LibraryValue::Json(c) if matches!(c.node, JsonNode::Scalar(_))) {
         return match standard {
-            9 => Err(no_such_format(9, name)),
+            9 => {
+                if matches!(&*l.borrow(), LibraryValue::Json(c)
+                    if matches!(c.node, JsonNode::Scalar(Scalar::Undefined | Scalar::Infinite { .. })))
+                {
+                    assume(Assumption::FormatJsonAnyContent);
+                }
+                Err(no_such_format(9, name))
+            }
             _ => write(l),
         };
     }
@@ -154,6 +163,22 @@ fn no_number(name: &str, standard: i32, language: i32) -> FormatFail {
     }
 }
 
+/// A standard format number no case measures (11, 100, -2). The answer is the one from before `format-json-any-content`: the text
+/// of format 0 for the values of [`text_under_missing_number`], a refusal for every other value and for what only `Format` in a
+/// measured number writes (an undefined value or an infinite number inside).
+fn unmeasured_number(name: &str, l: &Handle, standard: i32, language: i32) -> Result<String, FormatFail> {
+    if !text_under_missing_number(name, l, standard) {
+        return Err(format!("Format of {name} with content (standard format {standard}) is not pinned yet").into());
+    }
+    // A variable nobody touched holds nothing to write.
+    let holds_json = matches!(&*l.borrow(), LibraryValue::Json(_));
+    if holds_json {
+        let mut unread = String::new();
+        crate::json::write(l, &mut unread).map_err(writer_refusal)?;
+    }
+    format_json(name, l, 0, language)
+}
+
 /// `Format(Json, Length, '<...>')`: BC reads neither the string, whatever it holds, nor the length, and gives the text of format
 /// 0. `None` for another value, under a format region (not measured), and for a lone `<Standard Format,N>` of an existing number
 /// without a length, which is `Format(Json, 0, N)`.
@@ -207,11 +232,11 @@ pub(crate) fn is_json(name: &str) -> bool {
     matches!(name, "JsonObject" | "JsonArray" | "JsonValue" | "JsonToken")
 }
 
-/// Whether a length other than 0 is measured for `s`, the text of a value of the type `name`. BC counts UTF-16 units
+/// Whether a length other than 0 is measured for `s`, the text of a value of the type `name` in the format `standard`. BC counts UTF-16 units
 /// (corpus:"LT CR Text Leads"/Utf16_SurrogatePairs, `CopyStr`), and no case formats a text with a character of two units, which
 /// the length may even cut in half. Such a text refuses.
-pub(crate) fn length_measured(name: &str, s: &str) -> bool {
-    is_json(name) && s.chars().all(|c| c.len_utf16() == 1)
+pub(crate) fn length_measured(name: &str, standard: i32, s: &str) -> bool {
+    is_json(name) && matches!(standard, 0..=2) && s.chars().all(|c| c.len_utf16() == 1)
 }
 
 /// `s`, the text of a Json value, in a length other than 0: cut to it, padded on the right in a positive one.
@@ -224,10 +249,14 @@ pub(crate) fn with_length(s: &str, length: i32) -> String {
 
 fn write(l: &Handle) -> Result<String, FormatFail> {
     let mut out = String::new();
-    match crate::json::write_text(l, &mut out) {
-        Ok(()) => Ok(out),
-        Err(crate::native::Signal::Unsupported(why)) => Err(FormatFail::Unsupported(why.into_reason())),
-        Err(_) => Err("Format of a JSON value the writer refuses".to_string().into()),
+    crate::json::write_text(l, &mut out).map_err(writer_refusal)?;
+    Ok(out)
+}
+
+fn writer_refusal(signal: crate::native::Signal) -> FormatFail {
+    match signal {
+        crate::native::Signal::Unsupported(why) => FormatFail::Unsupported(why.into_reason()),
+        _ => "Format of a JSON value the writer refuses".to_string().into(),
     }
 }
 

@@ -840,7 +840,8 @@ fn with_length(v: &Value, length: i32, standard: i32, s: String, language: i32) 
     if let (Value::Library(crate::library_kind::LibraryKind::TextBuilder, _), true) = (v, length != 0) {
         return crate::format_textbuilder::with_length(&s, length);
     }
-    if matches!(v, Value::Library(name, _) if length != 0 && crate::format_json::length_measured(name.as_str(), &s)) {
+    if matches!(v, Value::Library(name, _) if length != 0 && crate::format_json::length_measured(name.as_str(), standard, &s))
+    {
         return Ok(crate::format_json::with_length(&s, length));
     }
     // A RecordId is padded on the right too (corpus:"LT P79 RId Format Numbers"/CustomFormatStrings#'len-30' `len-30`).
