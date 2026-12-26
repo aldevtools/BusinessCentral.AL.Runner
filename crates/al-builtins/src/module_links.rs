@@ -3,7 +3,7 @@
 //!
 //! `EULA`, `Help` and `PrivacyStatement` answer the first `LINK_LENGTH` characters of the manifest's text. `ContextSensitiveHelpUrl`
 //! does not: System Application states one and BC answers the empty text. A link the pinned tests read (`PINNED`) is a clean answer,
-//! another one of a measured form carries the assumption `module-info-stated-links`, and any other text is refused.
+//! a link of another app in a measured form carries the assumption `module-info-stated-links`, and any other text is refused.
 //!
 //! Entry point: `native_for`.
 
@@ -15,7 +15,7 @@ const SYSTEM_APPLICATION: &str = "63ca2fa4-4f03-4f2b-a480-172fef340d3f";
 const BASE_APPLICATION: &str = "437dbf0e-84ff-417a-965d-ed2bb9650972";
 
 /// The stated links the pinned tests read, by app, member and text (corpus:"LT AC ModuleInfo Help"/AC_ModuleInfo_HelpTexts_SysApp,
-/// corpus:"LT AC ModuleInfo Help"/AC_ModuleInfo_HelpTexts_BaseApp). The app alone tells nothing: its manifest may state another link.
+/// corpus:"LT AC ModuleInfo Help"/AC_ModuleInfo_HelpTexts_BaseApp). Another link of these two apps is refused.
 const PINNED: [(&str, &str, &str); 7] = [
     (
         SYSTEM_APPLICATION,
@@ -105,11 +105,21 @@ fn measured_link<'a>(
     of: fn(&ManifestLinks) -> &String,
 ) -> Result<&'a str, Signal> {
     let text = of(links(m, member)?).as_str();
-    let pinned = PINNED
-        .iter()
-        .any(|(id, of_member, link)| *of_member == member && *link == text && crate::ops::parse_guid(id) == Some(m.id));
-    if text.is_empty() || pinned {
+    if text.is_empty() {
         return Ok(text);
+    }
+    let is_app = |id: &str| crate::ops::parse_guid(id) == Some(m.id);
+    if is_app(SYSTEM_APPLICATION) || is_app(BASE_APPLICATION) {
+        if PINNED
+            .iter()
+            .any(|(id, of, link)| is_app(id) && *of == member && *link == text)
+        {
+            return Ok(text);
+        }
+        return unsupported(format!(
+            "ModuleInfo.{member} of app '{}' with another link than the one a corpus test reads: not measured",
+            m.name
+        ));
     }
     if !is_measured_form(text) {
         return unsupported(format!(
@@ -204,13 +214,9 @@ mod tests {
                 Some((kept(member, link), false)),
                 "{id} {member}"
             );
-            // The same app with another link, and another app with the same link.
+            // The same app with another link is refused, and another app with the same link.
             let other = format!("{link}1");
-            assert_eq!(
-                answer(id, member, &other),
-                Some((kept(member, &other), true)),
-                "{id} {member}"
-            );
+            assert_eq!(answer(id, member, &other), None, "{id} {member}");
             assert_eq!(
                 answer(OTHER, member, link),
                 Some((kept(member, link), true)),
