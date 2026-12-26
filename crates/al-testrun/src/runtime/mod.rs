@@ -1378,8 +1378,6 @@ mod company_open_marks_tests;
 #[cfg(test)]
 mod company_open_order_tests;
 #[cfg(test)]
-mod started_open_tests;
-#[cfg(test)]
 mod company_open_task_tests;
 mod compile_halt;
 mod compiled;
@@ -1456,6 +1454,8 @@ mod runner_reset;
 pub(crate) mod session_flags;
 mod single_fresh;
 mod single_lane;
+#[cfg(test)]
+mod started_open_tests;
 mod stop;
 mod strict_walk;
 mod suite_rows;
