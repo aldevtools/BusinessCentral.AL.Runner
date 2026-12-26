@@ -949,9 +949,6 @@ impl Session {
                 asks: Self::write_trigger(op),
             });
         }
-        if entry.taken_back_by_holders() {
-            return Ok(Group1Use::Own);
-        }
         // The calls above that already run stay clean. FieldNo, TableName, TableCaption, FieldName and FieldCaption read the
         // table's definition only: in every cell of corpus PR 2363 their answers were the same on the setter, the reader and a
         // fresh variable, in every group, whatever the setter, the reader's state or the take-back (FieldNoGlobalFilterMatrix*.al).
@@ -960,6 +957,9 @@ impl Session {
             al_builtins::assumptions::assume(
                 al_builtins::assumptions::Assumption::TableDefinitionIgnoresGlobalFilterGroupOne,
             );
+            return Ok(Group1Use::Own);
+        }
+        if entry.taken_back_by_holders() {
             return Ok(Group1Use::Own);
         }
         self.group1_refusal(taken_back, op)
