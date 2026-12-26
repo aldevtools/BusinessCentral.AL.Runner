@@ -292,9 +292,9 @@ impl Session {
             && self.unextended_unsubscribed(st))
     }
 
-    /// Whether `calls`, the test's calls on the ListPlus `page` and its parts, are calls the cells of corpus-pr2906:"LT SFL
-    /// Tests" make before the OK: a value read, a filter set on a part, and a SetValue of a control of the host that is bound to
-    /// a page variable. A move, an action or a SetValue of a field has no cell.
+    /// Whether `calls`, the test's calls on the ListPlus `page` and its parts, are calls the cells of
+    /// corpus-pr2906:"LT SFL Tests" make before the OK: a value read, a filter set on a part, and a SetValue of a control of
+    /// the host that is bound to a page variable. A move, an action or a SetValue of a field has no cell.
     pub(super) fn calls_of_lookup_cells(page: &ir::Page, calls: &[TreeCall]) -> bool {
         calls.iter().all(|c| match c.call {
             TestCall::Read => true,
