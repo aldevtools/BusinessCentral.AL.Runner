@@ -52,8 +52,6 @@ enum-lists-base-and-derived-interface
 enum-plain-name-outside-namespace
 errorinfo-internal-text
 evaluate-guid-hex-groups
-evaluate-record-id-key-values
-evaluate-record-id-table-number
 evaluate-record-id-unknown-table-number
 ext-request-control-unshown-base-variable
 ext-request-trigger-order

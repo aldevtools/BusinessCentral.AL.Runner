@@ -1563,14 +1563,10 @@ fn recordid_key_text(k: &Value, key_standard: i32, ctx: &dyn FormatCtx) -> Resul
 }
 
 /// Whether the key value `k` of a RecordId is a Decimal whose text `t` holds a comma, which the RecordId's text quotes:
-/// `ERK Decimal: "1,000"` (corpus PR 1877, format-evaluate/EvaluateRecordIdValueForms.al:430 and the other `"1,000"` rows; assumption
-/// `evaluate-record-id-key-values`).
+/// `ERK Decimal: "1,000"` (corpus:"ERK Value Forms"/RecordId_ValueForms_Decimal_One, `_Decimal_Before`,
+/// `_Decimal_After`).
 fn decimal_with_comma(k: &Value, t: &str) -> bool {
-    let quoted = matches!(k, Value::Decimal(_)) && t.contains(',');
-    if quoted {
-        crate::assumptions::assume(crate::assumptions::Assumption::EvaluateRecordIdKeyValues);
-    }
-    quoted
+    matches!(k, Value::Decimal(_)) && t.contains(',')
 }
 
 #[cfg(test)]
