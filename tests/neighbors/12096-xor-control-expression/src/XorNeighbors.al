@@ -20,6 +20,22 @@ page 60101 "XN Editable"
         }
     }
 
+    actions
+    {
+        area(Processing)
+        {
+            action(Both)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                    VarB := true;
+                end;
+            }
+        }
+    }
+
     trigger OnOpenPage()
     begin
         VarA := true;
@@ -43,6 +59,22 @@ page 60102 "XN Enabled"
         }
     }
 
+    actions
+    {
+        area(Processing)
+        {
+            action(Both)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                    VarB := true;
+                end;
+            }
+        }
+    }
+
     trigger OnOpenPage()
     begin
         VarA := true;
@@ -63,6 +95,22 @@ page 60103 "XN Visible"
         area(Content)
         {
             field(Ctl; VarText) { ApplicationArea = All; Visible = VarA xor VarB; }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(Both)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                    VarB := true;
+                end;
+            }
         }
     }
 

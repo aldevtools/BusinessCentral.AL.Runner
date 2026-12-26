@@ -32,7 +32,7 @@ impl Session {
 
     /// Whether the `xor` property of the measured page is Visible (`None`: not that page): a TestPage's OpenEdit of a
     /// Card with no source table, no property but PageType, no extension, subscriber, part or dropped control, and
-    /// besides actions one field in the content area with no trigger and no property but ApplicationArea and the expression, bound to a
+    /// one action (OnAction, `ApplicationArea = All`) and one field in the content area with no trigger and no property but `ApplicationArea = All` and the expression, bound to a
     /// Text[30] page variable. The expression `A xor B` of two different Boolean page variables is the page's only one, and
     /// OnOpenPage, its only page trigger, is `A := true`.
     fn client_xor_property(&self, st: &St, mode: PageMode, test_open: bool) -> Option<bool> {
@@ -85,7 +85,15 @@ impl Session {
             }
             _ => false,
         };
+        // The probe's one action: no property but ApplicationArea = All, and an OnAction trigger.
+        let mut actions = page.controls.iter().filter(|c| c.kind == ir::ControlKind::Action);
+        let one_action = matches!(
+            (actions.next(), actions.next()),
+            (Some(a), None) if all_areas(&a.props)
+                && matches!(a.triggers.as_slice(), [(t, _)] if t.as_str() == "onaction")
+        );
         let measured = opens_a_true
+            && one_action
             && test_open
             && mode == PageMode::Edit
             && self.is_card(st)
@@ -96,11 +104,22 @@ impl Session {
             && c.triggers.is_empty()
             && matches!(c.binding, ir::Binding::Var(g) if global(g, RtType::Text(Some(30))))
             && c.props.iter().any(|(n, _)| n == prop)
-            && c.props.iter().all(|(n, _)| n == prop || n == "applicationarea")
+            && all_areas_but(&c.props, prop)
             && page.extensions.is_empty()
             && page.dropped_parts == 0
             && !engine.events.any_subscriber_of(object)
             && o.properties.iter().all(|(k, _)| k.eq_ignore_ascii_case("pagetype"));
         measured.then_some(prop == "visible")
     }
+}
+
+/// Whether the properties are `ApplicationArea = All` and nothing else.
+fn all_areas(props: &[(String, ir::PropVal)]) -> bool {
+    matches!(props, [(n, ir::PropVal::Lit(v))] if n == "applicationarea" && v.eq_ignore_ascii_case("all"))
+}
+
+/// `all_areas` once property `prop` is set aside.
+fn all_areas_but(props: &[(String, ir::PropVal)], prop: &str) -> bool {
+    let rest: Vec<_> = props.iter().filter(|(n, _)| n != prop).cloned().collect();
+    all_areas(&rest)
 }
