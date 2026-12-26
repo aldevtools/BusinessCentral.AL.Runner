@@ -83,7 +83,7 @@ impl Session {
                 "SetValue of a text that is not a number on an Integer field of a list or of a page without a row (the text is not pinned)",
             ),
             RtType::Integer => Ok(format!(" The value \"{text}\" can't be evaluated into type Integer.")),
-            // Observed on a local BC, standalone app `Typed decimal more`: Typed_Int3.
+            // corpus-pr2842:"TP Typed Number Forms"/Typed_Integer3.
             RtType::BigInteger
                 if card_field && self.is_card(st) && al_builtins::format::FormatCtx::language(self) == 1033 =>
             {
@@ -100,10 +100,17 @@ impl Session {
                 }
                 // A list (testpage/PnC07TestPage.al:ValueAssign_Number_FromText_And_Decimal), a card (corpus:"LT AH Card
                 // Tests"/Close_AfterFailedDecimalConversion, corpus:"LT P82 TestField"/SetValue_Invalid).
-                match (rec_bound && !no_row) || no_source_expr || variable {
-                    true => Ok(format!(" {}", typed_number::refusal(text))),
-                    false => Ok(String::new()),
+                if !((rec_bound && !no_row) || no_source_expr || variable) {
+                    return Ok(String::new());
                 }
+                // Another sentence than the whole text quoted is this assumption's, in the languages measured.
+                let whole = typed_number::not_a_part(text);
+                let why = typed_number::refusal(text);
+                if why == whole || !typed_number::language_measured(al_builtins::format::FormatCtx::language(self)) {
+                    return Ok(format!(" {whole}"));
+                }
+                assume(Assumption::TestPageTypedDecimalPlaces);
+                Ok(format!(" {why}"))
             }
             _ => Ok(String::new()),
         }
@@ -111,7 +118,8 @@ impl Session {
 
     /// How the refusal of a number outside MinValue / MaxValue names the Decimal `d`: a typed number with the places it was typed
     /// with, any other with the places of the control; never with thousands separators (corpus-pr2842:"TP Typed Decimal
-    /// Entries"/Text_Bounds_1, Text_Bounds_2, Variant_Bounds; `*_Bound*` of the standalone app `Typed decimal rest`).
+    /// Entries"/Text_Bounds_1, Text_Bounds_2, Variant_Bounds;
+    /// corpus-pr2842:"TP Typed Number Forms"/Typed_BoundText1, Decimal_Bound1, Variant_Bound1).
     pub(super) fn decimal_beyond_bound(
         &self,
         d: rust_decimal::Decimal,
@@ -135,7 +143,7 @@ impl Session {
 
 /// The text `text` handed to an Integer or BigInteger control, where it reads otherwise than `parse_control_text` reads it: a typed
 /// one takes thousands separators, a sign at the end, parentheses and zeros behind the point; one in a Variant raises the Evaluate
-/// error (observed on a local BC, standalone app `Typed decimal more`: Typed_Int1 to Typed_Int5, Variant_Int).
+/// error (corpus-pr2842:"TP Typed Number Forms"/Typed_Integer1 to Typed_Integer5, Variant_Int).
 fn typed_integer(
     text: &str,
     (ty, language): (&RtType, i32),

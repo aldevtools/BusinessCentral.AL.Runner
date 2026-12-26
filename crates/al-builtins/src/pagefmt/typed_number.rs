@@ -72,8 +72,8 @@ const NOT_OPENED: &str = "No opening parenthesis to match closing parenthesis.";
 const NO_VALUE_AFTER: &str = "Value is missing after ";
 const BY_ZERO: &str = "You cannot use an expression that divides by zero.";
 
-/// A calculation with `+ - * /` and parentheses, `*` and `/` first, from left to right (observed on a local BC, standalone app
-/// `Typed decimal rest`: Typed_Calc1, Typed_Calc2, Typed_Calc3, Typed_Form, and `Typed decimal more`: Typed_Rest1, Typed_Rest2).
+/// A calculation with `+ - * /` and parentheses, `*` and `/` first, from left to right
+/// (corpus-pr2842:"TP Typed Number Forms"/Typed_Calc1, Typed_Calc2, Typed_Calc3, Typed_Form, Typed_Rest1, Typed_Rest2).
 struct Calculation<'a> {
     rest: &'a str,
     /// The operator or opening parenthesis read last.
@@ -215,8 +215,8 @@ pub fn read(text: &str, max: u32) -> Typed {
 
 /// The typed text `text` in an Integer or BigInteger control: a number with a sign on either side or in parentheses, which make it
 /// negative; thousands separators stand anywhere behind the first digit, and only zeros behind the point. A calculation is none
-/// (observed on a local BC, standalone app `Typed decimal more`: Typed_Int1 to Typed_Int5). A BigInteger also takes blanks behind a minus
-/// sign in front (`Typed number forms`: Typed_BigInteger2, Typed_IntegerForms).
+/// (corpus-pr2842:"TP Typed Number Forms"/Typed_Integer1 to Typed_Integer5). A BigInteger also takes blanks behind a minus sign in front
+/// (corpus-pr2842:"TP Typed Number Forms"/Typed_BigInteger2, Typed_IntegerForms).
 pub fn read_integer(text: &str, big: bool) -> Option<Decimal> {
     let t = text.trim_matches(' ');
     if big && let Some(r) = t.strip_prefix('-').and_then(|r| r.strip_prefix(' ')) {
@@ -279,7 +279,8 @@ pub fn not_a_part(part: &str) -> String {
     format!("'{part}{NOT_A_PART}")
 }
 
-/// The refusals of a calculation in English, German and Dutch (standalone app `Typed decimal more`: Typed_L1031, Typed_L1043).
+/// The refusals of a calculation in English, German and Dutch
+/// (corpus-pr2842:"TP Typed Number Forms"/Language_1031_Calculation, Language_1043_Calculation).
 const CALCULATION: [[&str; 3]; 3] = [
     [
         BY_ZERO,
@@ -298,8 +299,9 @@ const CALCULATION: [[&str; 3]; 3] = [
     ],
 ];
 
-/// The German or Dutch text of a refusal of a Decimal or Integer entry (`Typed number forms`: Language_*); `hint` is the Refresh hint. The sentence in front stays English
-/// (corpus-pr2842:"TP Typed Decimal Entries"/Language_1031, Language_1043). `None`: not such a refusal.
+/// The German or Dutch text of a refusal of a Decimal or Integer entry; `hint` is the Refresh hint. The sentence in front stays
+/// English (corpus-pr2842:"TP Typed Decimal Entries"/Language_1031, Language_1043; corpus-pr2842:"TP Typed Number Forms"/Language_1031_NoValue,
+/// Language_1043_NoValue, Language_1031_Integer, Language_1043_Integer). `None`: not such a refusal.
 pub fn translated(language: i32, msg: &str, hint: &str) -> Option<String> {
     let german = match language {
         1031 => true,
@@ -358,7 +360,8 @@ mod tests {
         }
     }
 
-    /// The numbers and calculations BC reads in a control with two places (`Typed decimal rest`: Typed_Calc*, Typed_Blank, Typed_Form).
+    /// The numbers and calculations BC reads in a control with two places
+    /// (corpus-pr2842:"TP Typed Number Forms"/Typed_Calc1, Typed_Calc2, Typed_Calc3, Typed_Blank, Typed_Form).
     #[test]
     fn a_typed_calculation_is_read_and_rounded() {
         for (text, value) in [
