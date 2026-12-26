@@ -42,6 +42,9 @@ pub(crate) enum ProcXrec {
     SharedPinned(Rec),
     /// The same, in every other step of the one rule (`innermost_operation.rs`): a read is flagged.
     SharedAssumed(Rec),
+    /// The same, its reads marked with this assumption for the length of the call (`page_insert_xrec.rs`
+    /// `page_write_proc_xrec`, the page's save).
+    SharedUnder(Rec, Assumption),
     /// The blank xRec of a plain call (`enter_record`).
     Plain,
     /// The xRec of a plain call holding a copy of the running write trigger's xRec values (`running_call_xrec.rs`
@@ -501,7 +504,7 @@ impl Session {
     /// - An operation (Validate, Insert, Modify, Delete, Rename) runs on Rec: that operation's xRec, whatever code calls
     ///   ([`Session::innermost_operation_xrec`]; a running write call's copy where it has the call's view); behind a subscriber
     ///   that leaves out parameters it refuses where no cell has them ([`Session::left_out_params_unmeasured`]).
-    /// - A card or a list part inserts Rec: the xRec of the extension's insert trigger ([`Session::page_insert_proc_xrec`]).
+    /// - A card or a list part inserts Rec: the xRec of the extension's insert trigger ([`Session::page_write_proc_xrec`]).
     /// - The table's write triggers of a CRM table, and an extension's insert or delete trigger in a row no write call serves: a
     ///   blank xRec whose reads refuse.
     pub(crate) fn table_proc_xrec(&mut self, object: usize, rc: &Rec, f: &Frame) -> ProcXrec {
@@ -526,10 +529,11 @@ impl Session {
         if self.left_out_params_unmeasured(rc) {
             return ProcXrec::PlainUnpinned(XREC_OF_RUNNING_CALL);
         }
-        if let Some(x) = self.innermost_operation_xrec(rc, pinned) {
+        // Before the one rule: a page's save answers it too, and the procedure there has its own assumption.
+        if let Some(x) = self.page_write_proc_xrec(object, rc) {
             return x;
         }
-        if let Some(x) = self.page_insert_proc_xrec(object, rc) {
+        if let Some(x) = self.innermost_operation_xrec(rc, pinned) {
             return x;
         }
         // The insert or delete trigger of a table extension runs in a row no write call serves.

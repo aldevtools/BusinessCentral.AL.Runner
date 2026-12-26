@@ -814,7 +814,8 @@ impl Session {
                     let caller_xrec = match &proc_xrec {
                         crate::records::ProcXrec::Shared(x)
                         | crate::records::ProcXrec::SharedPinned(x)
-                        | crate::records::ProcXrec::SharedAssumed(x) => Some(x.clone()),
+                        | crate::records::ProcXrec::SharedAssumed(x)
+                        | crate::records::ProcXrec::SharedUnder(x, _) => Some(x.clone()),
                         _ => None,
                     };
                     let handle = Rc::as_ptr(&rc) as usize;

@@ -162,30 +162,39 @@ impl Session {
         Some(x)
     }
 
-    /// The xRec of a procedure of table extension `object` that the newest frame calls on `rc` while a measured page insert of
-    /// `rc` runs an insert trigger of that extension: the trigger's own xRec, under its mark, so its fields and `Format` read
-    /// and every other use refuses. The calls with a cell:
-    /// - under a list part, `Rec.Proc()` from the trigger or from a procedure that holds the trigger's xRec, in all three
-    ///   triggers (assumption `xrec-ext-triggers-part-caller`, corpus PR 2803);
+    /// The xRec of a procedure of table extension `object` that the newest frame calls on `rc` while a trigger of that
+    /// extension runs in a measured page insert of `rc` or in a page's save of its changed row: the trigger's own xRec. In
+    /// an insert it is under the insert's mark, so its fields and `Format` read and every other use refuses. The calls with
+    /// a cell:
+    /// - under a list part and in a page's save (`OpFacts::of_page_save`), `Rec.Proc()` from the trigger or from a
+    ///   procedure that holds the trigger's xRec, in all three triggers (assumption `xrec-ext-triggers-part-caller`, corpus
+    ///   PR 2803);
     /// - under a card, from a codeunit that OnAfterInsert handed Rec ([`Self::card_xrec_through_codeunits`]).
     ///
-    /// `None` keeps the refusing xRec of a chain without a cell, `Rec.Proc()` in a card's trigger among them.
-    pub(super) fn page_insert_proc_xrec(&self, object: usize, rc: &Rec) -> Option<ProcXrec> {
-        let insert = self.page_insert_of(rc)?;
-        let (trigger, x) = self.innermost_trigger_xrec(rc)?;
+    /// `None` keeps what main does for a chain without a cell, `Rec.Proc()` in a card's insert trigger among them.
+    pub(super) fn page_write_proc_xrec(&self, object: usize, rc: &Rec) -> Option<ProcXrec> {
+        let (trigger, x, saves) = self.innermost_trigger_xrec(rc)?;
+        let insert = self.page_insert_of(rc);
+        if insert.is_none() && !saves {
+            return None;
+        }
         let caller = self.call_stack.last()?;
         let table = rc.borrow().table as usize;
         let mut running = self.running_xrecs(table, rc).into_iter();
         let holds_it = running.any(|(o, held)| o == object && Rc::ptr_eq(&held, &x));
-        let measured = self.frames.get(trigger) == Some(&object)
-            && holds_it
-            && match insert.mark {
-                XREC_OF_PART_INSERT => {
-                    x.borrow().unpinned_buffer == Some(XREC_OF_PART_INSERT)
-                        && std::ptr::eq(caller.instance, self.call_stack[trigger].instance)
-                }
-                _ => self.card_trigger_xrec(&x) && self.card_xrec_through_codeunits(trigger, &x),
-            };
+        if self.frames.get(trigger) != Some(&object) || !holds_it {
+            return None;
+        }
+        let same_instance = || std::ptr::eq(caller.instance, self.call_stack[trigger].instance);
+        let Some(insert) = insert else {
+            // The table's own OnModify is the one rule's (`xrec-innermost-operation`).
+            let extension = self.objects_extension_of(object, table) && same_instance();
+            return extension.then_some(ProcXrec::SharedUnder(x, Assumption::XRecExtTriggersPartCaller));
+        };
+        let measured = match insert.mark {
+            XREC_OF_PART_INSERT => x.borrow().unpinned_buffer == Some(XREC_OF_PART_INSERT) && same_instance(),
+            _ => self.card_trigger_xrec(&x) && self.card_xrec_through_codeunits(trigger, &x),
+        };
         measured.then_some(ProcXrec::SharedPinned(x))
     }
 

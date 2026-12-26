@@ -40,6 +40,9 @@ pub(crate) struct OpFacts {
     pub(crate) of_recordref: bool,
     /// The `Insert` of a row by an XmlPort import (`WriteOfAl::ImportInsert`).
     pub(crate) of_import: bool,
+    /// The `Modify` by which a page saves a changed row, on a page whose extension trigger cells name it
+    /// (`pages/modify_record_xrec.rs` `SavedRowXRec::read_on_rec`).
+    pub(crate) of_page_save: bool,
     /// The statement's return value is used (`if not R.Modify(true)`): no cell has an outer statement of that form.
     pub(crate) guarded: bool,
     /// The record is a normal one in the shape the cells run: no filter form, whole write, temporary or marked record
@@ -190,6 +193,8 @@ impl Session {
                 of_al,
                 of_recordref,
                 of_import,
+                of_page_save: method == RecordOp::Modify
+                    && self.pages.page_xrec.as_ref().is_some_and(|saved| saved.read_on_rec),
                 guarded: self.ret_used,
                 record_ok: outer_record_miss(kind, &rec.borrow(), false, statement).is_ok(),
                 outside_try: self.tx.try_depth == 0,
@@ -216,6 +221,7 @@ impl Session {
             of_al: false,
             of_recordref: false,
             of_import: false,
+            of_page_save: false,
             guarded: self.ret_used,
             record_ok: false,
             outside_try: self.tx.try_depth == 0,

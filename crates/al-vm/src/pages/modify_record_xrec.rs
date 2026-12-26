@@ -23,6 +23,14 @@
 use super::*;
 use al_builtins::record_op::RecordOp;
 
+/// The xRec the save of a page hands the table's triggers.
+pub(crate) struct SavedRowXRec {
+    pub(crate) fields: Vec<Value>,
+    /// A procedure of a table extension that the extension's modify trigger calls on Rec reads it under
+    /// `xrec-ext-triggers-part-caller` (`records/page_insert_xrec.rs` `page_write_proc_xrec`).
+    pub(crate) read_on_rec: bool,
+}
+
 /// The page's Rec (by address) whose OnModifyRecord runs now, the page object, its OnModifyRecord routine, whether the page is of the
 /// pinned type (ListPlus), and the page's xRec record.
 pub(crate) struct ModifyRecordXRec {
@@ -36,7 +44,15 @@ pub(crate) struct ModifyRecordXRec {
 impl Session {
     /// `Modify(true)` of the page's `rec`, the row the page saves: its triggers get the page's xRec.
     pub(super) fn modify_saved_row(&mut self, st: &St, rec: &Rec) -> Result<Value, Signal> {
-        self.pages.page_xrec = Some(self.page_xrec_fields(st));
+        let page_type = &self.engine.object_facts[st.borrow().object as usize].page_type;
+        // The cells use a stored table: a temporary page keeps the refusal of `XREC_OF_RUNNING_CALL`.
+        let own_page = matches!(page_type, Some(al_ir::PageType::Card | al_ir::PageType::List))
+            && st.borrow().host.is_none()
+            && !rec.borrow().temporary;
+        self.pages.page_xrec = Some(SavedRowXRec {
+            fields: self.page_xrec_fields(st),
+            read_on_rec: own_page || self.linked_list_part(st),
+        });
         let modified = self.record_op(RecordOp::Modify, rec, &mut [Value::Boolean(true)]);
         self.pages.page_xrec = None;
         modified

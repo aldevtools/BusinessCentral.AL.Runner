@@ -1343,7 +1343,7 @@ impl Session {
     /// The xRec of a `Modify` of `rec`: the image a page left for it, else a copy of Rec; a `Modify(true)` statement of AL
     /// code (`statement`) without a page image opens a call with it ([`Self::write_call_xrec`]).
     pub(crate) fn modify_xrec(&mut self, rec: &Rec, statement: bool) -> (Rec, Option<WriteCallGuard>) {
-        let page_image = self.pages.page_xrec.take();
+        let page_image = self.pages.page_xrec.take().map(|saved| saved.fields);
         let of_al = page_image.is_none() && statement;
         let from_page = page_image.is_some();
         let image = page_image.unwrap_or_else(|| rec.borrow().fields.to_vec());
