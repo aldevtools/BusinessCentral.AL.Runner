@@ -1336,7 +1336,8 @@ pub(crate) enum Opens {
 /// install session and in the test session (corpus:"LT IS9 Install Session Tests"/InstallSession_LogSequence_EventsAndInstallCode,
 /// corpus:"LT IS9 Install Session Tests"/TestSession_Control_CallsAndUserLogin).
 ///
-/// `by_apps` (the test session's company): the subscribers of apps under test that depend on one another in a chain run
+/// `by_apps` (the test session's company and a started session's, [`crate::started_open`]): the subscribers of the objects it
+/// selects whose apps depend on one another in a chain run
 /// app by app in dependency order ([`crate::open_order_apps`]). The install session keeps the order by codeunit id for every
 /// app (assumption `install-company-triggers-all-apps`).
 pub(crate) fn open_order(
@@ -1344,7 +1345,7 @@ pub(crate) fn open_order(
     events: &al_vm::events::Registry,
     keep: impl Fn(usize, &str) -> bool,
     (initialization, login): (bool, bool),
-    by_apps: bool,
+    by_apps: Option<&dyn Fn(usize) -> bool>,
 ) -> Vec<Opens> {
     let objs = &lowered.program.objects;
     let mut out = Vec::new();
@@ -1364,8 +1365,8 @@ pub(crate) fn open_order(
             slots.push((crate::login::LOGIN_RAISER, own));
         }
         slots.sort_by_key(|&(id, _)| id);
-        if by_apps {
-            crate::open_order_apps::by_dependencies(lowered, events, &mut slots);
+        if let Some(ordered) = by_apps {
+            crate::open_order_apps::by_dependencies(lowered, events, ordered, &mut slots);
         }
         out.extend(slots.into_iter().map(|(_, slot)| slot));
     }
@@ -1428,7 +1429,7 @@ fn installed_open_order(lowered: &Lowered, session: &Session, with_dependencies:
         // A dependency app that is not installed yet has no subscribers in the session (`InstallView::apply`).
         |o, _| app_installed(lowered, session, o) && (with_dependencies || !lowered.dependency[o]),
         (!with_dependencies, !with_dependencies),
-        false,
+        None,
     )
 }
 
@@ -1824,7 +1825,7 @@ fn open_test_session_company(
         &engine.events,
         |o, event| !lowered.dependency[o] || (raise && event == "oncompanyopencompleted"),
         (!init_steps.is_empty(), !login_steps.is_empty()),
-        true,
+        Some(&|o| !lowered.dependency[o]),
     );
     wrote.raised = raise;
     let mut own_wrote = BTreeSet::new();

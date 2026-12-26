@@ -788,6 +788,9 @@ impl al_builtins::native::Ctx for Session {
     ) -> Result<i32, Signal> {
         Session::start_background_session(self, codeunit, company, record, None)
     }
+    fn started_session_did_not_open(&self) -> bool {
+        self.started_open.failed
+    }
     fn start_background_session_timeout(
         &mut self,
         codeunit: i32,

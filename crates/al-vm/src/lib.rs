@@ -174,6 +174,7 @@ mod query_opening;
 mod query_reopen;
 mod query_save_as;
 mod raise_to;
+pub mod started_open;
 mod rdlc_fields;
 mod read_only_tables;
 mod recmeta;
@@ -1204,6 +1205,8 @@ pub struct Session {
     pub(crate) var_alias_watch: Vec<AliasWatch>,
     /// The transaction model of the running test method (set by the test runner).
     pub tx_model: TxModel,
+    /// What a session `StartSession` starts opens its company with (`started_open.rs`).
+    pub(crate) started_open: started_open::StartedOpen,
     /// Whether a test codeunit is executing (a test codeunit cannot be run from one).
     pub in_test_codeunit: bool,
     /// The test session runs the code it runs when it opens the company: the Company Triggers subscribers and the login
@@ -1699,6 +1702,7 @@ impl Session {
             default_table_connection: Default::default(),
             crm_stores: Default::default(),
             tx_model: TxModel::default(),
+            started_open: Default::default(),
             in_test_codeunit: false,
             opening_company: false,
             company_open_assumed: Default::default(),

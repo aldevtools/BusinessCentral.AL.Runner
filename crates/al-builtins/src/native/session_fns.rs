@@ -148,6 +148,9 @@ pub(super) fn start_session_of(c: &mut dyn Ctx, args: &mut [Value], timeout: boo
             None => c.start_background_session(codeunit, company, record)?,
             Some(ms) => c.start_background_session_timeout(codeunit, company, record, ms)?,
         };
+        if c.started_session_did_not_open() {
+            return Ok(Value::Boolean(false));
+        }
         if let Some(slot) = args.first_mut() {
             *slot = Value::Integer(session);
         }

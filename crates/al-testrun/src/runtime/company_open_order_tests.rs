@@ -169,7 +169,7 @@ fn completed(id: u32, name: &str) -> String {
 /// The order of the slots a company open holds, by the name of the codeunit of each subscriber (dependency apps' too).
 fn slots(apps: &[App<'_>]) -> Vec<String> {
     let (l, engine) = program(apps);
-    let order = crate::install::open_order(&l, &engine.events, |_, _| true, (false, false), true);
+    let order = crate::install::open_order(&l, &engine.events, |_, _| true, (false, false), Some(&|o| !l.dependency[o]));
     order
         .into_iter()
         .filter_map(|s| match s {

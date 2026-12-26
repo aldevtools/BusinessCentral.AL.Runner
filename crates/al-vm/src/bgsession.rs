@@ -149,7 +149,10 @@ impl Session {
                 "StartSession under Disabled test isolation: {why} (not pinned)"
             )))
         };
-        if self.background_session || self.pages.bg_worker.is_some() {
+        let value_used = self.ret_used;
+        // A company-open subscriber of a started session starts one: LT COS Tests, cells NONE.SESSION (`started_open.rs`).
+        let from_open = self.background_session && self.opening_company;
+        if (self.background_session && !(from_open && !self.started_open.from_open)) || self.pages.bg_worker.is_some() {
             return refuse("a session started from a background session or task");
         }
         if company.as_deref().is_some_and(|c| c != &*self.cx.company) {
@@ -208,14 +211,7 @@ impl Session {
             }
         };
         let id = self.next_background_session_id();
-        self.background_measured_at = self.store.mutations();
-        let media_before: std::collections::HashSet<_> = self.media.objects.borrow().keys().copied().collect();
-        self.background_notes = BgNotes {
-            media_committed: media_before.clone(),
-            sets_committed: self.media.sets.borrow().clone(),
-            starter_step_open: self.sequence_step_open(),
-            ..Default::default()
-        };
+        let starter_step_open = self.sequence_step_open();
         let tx = TxState {
             committed_row_version: self.tx.committed_row_version,
             ..TxState::fresh()
@@ -239,15 +235,30 @@ impl Session {
             request_handler: self.report.request_handler.take(),
             opening_company: std::mem::replace(&mut self.opening_company, false),
         };
-        self.background_session = true;
+        let starter_in_background = std::mem::replace(&mut self.background_session, true);
+        let starter_from_open = std::mem::replace(&mut self.started_open.from_open, from_open);
+        // A session's run is no run of the test: no cell of `runner_rollback::statements_kept` starts a session.
+        self.runner_log_other_step(crate::storage_checkpoint::NotKept::SessionStart);
+        let opened = self.run_started_open(value_used, parked.opening_company);
+        self.started_open.failed = opened == crate::started_open::Opened::Failed;
+        // What decides the end of the codeunit starts after the open: a subscriber's write or Sleep is not the codeunit's.
+        self.background_measured_at = self.store.mutations();
+        let media_before: std::collections::HashSet<_> = self.media.objects.borrow().keys().copied().collect();
+        self.background_notes = BgNotes {
+            media_committed: media_before.clone(),
+            sets_committed: self.media.sets.borrow().clone(),
+            starter_step_open,
+            ..Default::default()
+        };
         let mut args = vec![Value::Integer(codeunit)];
         args.extend(record);
         // The guarded form: the run is a transaction of its own and commits when it succeeds.
         let started_at = self.waited_ms;
         let slept_before = self.slept_in_test;
-        // A session's run is no run of the test: no cell of `runner_rollback::statements_kept` starts a session.
-        self.runner_log_other_step(crate::storage_checkpoint::NotKept::SessionStart);
-        let ran = self.codeunit_run(ids::CODEUNIT_RUN_3, None, &args, true);
+        let ran = match self.started_open.failed {
+            true => Ok(Value::Boolean(false)),
+            false => self.codeunit_run(ids::CODEUNIT_RUN_3, None, &args, true),
+        };
         // The session's time is what it waited (Sleep) and the clock steps of its reads: its code takes no time.
         let reached_timeout = timeout_ms.is_some_and(|t| self.waited_ms - started_at >= t);
         let failed = !matches!(ran, Ok(Value::Boolean(true)));
@@ -262,7 +273,8 @@ impl Session {
         // A write that no site of `bg_write_done` took in is one no cell measured (an allow list: the kinds of write the matrix
         // BgSessionMatrix.al runs are the ones that note themselves; every other write of the store is unmeasured).
         self.bg_write_check();
-        self.background_session = false;
+        self.background_session = starter_in_background;
+        self.started_open.from_open = starter_from_open;
         let committed_row_version = self.tx.committed_row_version;
         self.singletons = parked.singletons;
         self.si_track = parked.si_track;
@@ -288,6 +300,9 @@ impl Session {
         self.error_scopes = parked.error_scopes;
         self.report.request_handler = parked.request_handler;
         self.opening_company = parked.opening_company;
+        if self.started_open.failed {
+            return Ok(id);
+        }
         // BC stops a session at its Timeout while the starting session runs on, and `IsSessionActive` answers true until
         // then (Y30StartSessionIsolDisabled.al Y30_StartSession_Timeout): a session that runs alongside the starting one
         // is not modelled. A session that ends before its Timeout is not stopped (not measured: the probe's session

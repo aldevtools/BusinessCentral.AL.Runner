@@ -657,6 +657,11 @@ pub trait Ctx: FormatCtx {
             "StartSession: a second session is not modelled in this context".into(),
         ))
     }
+    /// The session the last [`Ctx::start_background_session`] or its Timeout form started did not open its company (an
+    /// OnCompanyOpen subscriber raised an error): `StartSession` returns false.
+    fn started_session_did_not_open(&self) -> bool {
+        false
+    }
     /// `StartSession` with a Timeout of `timeout_ms` milliseconds under Disabled test isolation: as
     /// [`Ctx::start_background_session`] for a session that ends before the Timeout.
     fn start_background_session_timeout(

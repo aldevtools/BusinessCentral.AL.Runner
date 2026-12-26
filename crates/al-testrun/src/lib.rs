@@ -48,6 +48,7 @@ mod login_start;
 mod login_wrapper_cache;
 pub mod observe;
 mod open_order_apps;
+mod started_open;
 mod partner_login;
 pub mod profiling;
 pub mod reach;

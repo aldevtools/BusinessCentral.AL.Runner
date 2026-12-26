@@ -18,11 +18,19 @@ use std::collections::BTreeSet;
 /// Puts the subscribers of apps under test in `slots` (by codeunit id) app by app in dependency order, when the apps
 /// that hold them depend on one another in a chain. They take the places the apps under test's subscribers had, so
 /// every other slot keeps its place.
-pub(crate) fn by_dependencies(lowered: &Lowered, events: &al_vm::events::Registry, slots: &mut [(u32, Opens)]) {
+///
+/// `ordered` selects the objects whose apps are ordered: those of the apps under test in the test session's company, every one in
+/// a started session's, whose dependency apps are partner apps only ([`crate::started_open`]).
+pub(crate) fn by_dependencies(
+    lowered: &Lowered,
+    events: &al_vm::events::Registry,
+    ordered: &dyn Fn(usize) -> bool,
+    slots: &mut [(u32, Opens)],
+) {
     // The places of the apps under test's subscribers, each with its app.
     let places: Vec<(usize, u32)> = (slots.iter().enumerate())
         .filter_map(|(i, (_, slot))| match *slot {
-            Opens::Subscriber(o, _) if !lowered.dependency[o] => Some((i, lowered.program.objects[o].app)),
+            Opens::Subscriber(o, _) if ordered(o) => Some((i, lowered.program.objects[o].app)),
             _ => None,
         })
         .collect();
@@ -36,7 +44,7 @@ pub(crate) fn by_dependencies(lowered: &Lowered, events: &al_vm::events::Registr
     let span = places.first().map_or(0, |p| p.0)..=places.last().map_or(0, |p| p.0);
     if slots[span]
         .iter()
-        .any(|&(_, s)| matches!(s, Opens::Subscriber(o, _) if lowered.dependency[o]))
+        .any(|&(_, s)| matches!(s, Opens::Subscriber(o, _) if !ordered(o)))
     {
         return;
     }
@@ -56,9 +64,9 @@ pub(crate) fn by_dependencies(lowered: &Lowered, events: &al_vm::events::Registr
         return;
     };
     // Stable: the subscribers of one app stay in codeunit id order.
-    let mut ordered = places.clone();
-    ordered.sort_by_key(|&(_, app)| chain.iter().position(|&a| a == app));
-    let taken: Vec<(u32, Opens)> = ordered.iter().map(|&(i, _)| slots[i]).collect();
+    let mut sorted = places.clone();
+    sorted.sort_by_key(|&(_, app)| chain.iter().position(|&a| a == app));
+    let taken: Vec<(u32, Opens)> = sorted.iter().map(|&(i, _)| slots[i]).collect();
     for (&(place, _), &(_, slot)) in places.iter().zip(&taken) {
         slots[place] = (slots[place].0, slot);
     }
