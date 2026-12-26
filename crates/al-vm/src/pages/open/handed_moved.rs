@@ -15,17 +15,20 @@ impl Session {
     ///
     /// A read of Rec's view then marks the assumption (`RecordState::view_assumptions`; the reads outside record methods through
     /// [`Self::mark_handed_view_read`]), and so does a row the filters would hide ([`Self::mark_row_the_view_hid`]).
-    pub(super) fn card_record_without_its_view(&self, st: &St, record: Option<Rec>) -> Option<Rec> {
-        if !self.is_card(st) || !self.has_source(st) {
-            return record;
+    pub(super) fn card_record_without_its_view(&mut self, st: &St, record: Option<Rec>) -> Result<Option<Rec>, Signal> {
+        if !self.has_source(st) {
+            return Ok(record);
         }
-        let r = record?;
+        if !self.is_card(st) {
+            return record.map(|r| self.list_record_the_filters_hide(st, r)).transpose();
+        }
+        let Some(r) = record else { return Ok(None) };
         let by_set_record = Self::given_by_set_record(st).is_some_and(|given| Rc::ptr_eq(&given, &r));
         let rec = self.page_rec(st);
         let marks = &mut rec.borrow_mut().view_assumptions;
         if !by_set_record || Self::has_no_view(&r.borrow()) {
             marks.remove(&Assumption::CardOpensOnHandedRecord);
-            return Some(r);
+            return Ok(Some(r));
         }
         marks.insert(Assumption::CardOpensOnHandedRecord);
         let mut row = r.borrow().clone();
@@ -34,7 +37,32 @@ impl Session {
         row.adhoc = None;
         row.ascending = true;
         row.field_descending = 0;
-        Some(Rc::new(RefCell::new(row)))
+        Ok(Some(Rc::new(RefCell::new(row))))
+    }
+
+    /// The record `r` that SetRecord gave a modal List, Worksheet or StandardDialog: the page takes none of its filters either (cells
+    /// None_VR0 and None_VR1 of the matrix `record-after-close`, corpus PR 2804), so it shows the row where they hide it. Where they
+    /// do not, the page still keeps them here and shows no row beside the filtered ones, unlike BC.
+    fn list_record_the_filters_hide(&mut self, st: &St, r: Rec) -> Result<Rec, Signal> {
+        let measured = {
+            let s = st.borrow();
+            let page_type = self.engine.object_facts[s.object as usize].page_type_lower();
+            s.modal_run == ModalRun::Variable && matches!(page_type, "list" | "worksheet" | "standarddialog")
+        };
+        let given = Self::given_by_set_record(st).is_some_and(|given| Rc::ptr_eq(&given, &r));
+        if !measured || !given || r.borrow().filters.is_empty() {
+            return Ok(r);
+        }
+        let probe = Rc::new(RefCell::new(r.borrow().clone()));
+        self.ret_used = true;
+        let shown = self.record_op(RecordOp::Find, &probe, &mut [Value::Text("=".into())])?;
+        if matches!(shown, Value::Boolean(true)) || self.stored_row(&r)?.is_none() {
+            return Ok(r);
+        }
+        let mut row = r.borrow().clone();
+        row.filters.clear();
+        assume(Assumption::ModalBuiltinOkCancelShapes);
+        Ok(Rc::new(RefCell::new(row)))
     }
 
     /// The record SetRecord gave the Page variable that runs page `st`, also where a TestPage's Trap() took the page from the

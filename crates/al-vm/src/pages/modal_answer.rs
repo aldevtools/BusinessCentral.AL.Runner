@@ -5,6 +5,8 @@
 
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
+use al_builtins::record_fields::Fields;
+use al_builtins::record_op::RecordOp;
 
 impl Session {
     /// The built-in action name `close_with` is asked for, as the `Action` the page reports. A
@@ -323,141 +325,195 @@ impl Session {
             }
     }
 
-    /// Notes the record a closing page hands back. `Page.RunModal(Id, Rec)` called as a statement leaves `Rec` alone
-    /// (`keep_statement_rec`). With its return value used `Rec` gets the row the page shows (corpus:"LT Page RunModal Rec Close"/P174_NonTemp_StartA_HandlerGoToKeyCThenOk and
-    /// siblings), blank for a line New() started or no row. Cancel of a lookup whose row left the view hands back a blank
-    /// record, `Rec` and `GetRecord` alike; on a page without a line to type in it holds the value of each field the view
-    /// filters to a single one, and a page that reads `Rec` by its key hands back the stored row instead.
-    /// A row changed or deleted while the page shows it comes back as the page read it
-    /// (corpus:"LT Y68 Pg Tests"/Q6_LookupRunModal_RowChangedOutOfView, corpus:"LT Y68 Pg Tests"/Q6_LookupRunModal_RowDeleted).
+    /// Notes the record a closing page hands back ([`Self::record_after_close`]) for `hand_back_selection` and `GetRecord`.
     pub(in crate::pages) fn note_left_record(&mut self, st: &St, action: &str, via_action: bool) -> Result<(), Signal> {
         if !self.has_source(st) {
             return Ok(());
         }
-        if st.borrow().statement_run {
-            self.note_statement_cancel(st, action, via_action);
-            return Ok(());
+        if let Some((fields, assumed)) = self.record_after_close(st, action, via_action)? {
+            let mut s = st.borrow_mut();
+            s.selection = Some(fields.into_vec());
+            s.selection_assumed = assumed;
         }
+        Ok(())
+    }
+
+    /// The record the caller gets when page `st` closes, and whether it is an assumption; `None`: nothing to note, `GetRecord`
+    /// reads the page's own Rec and `Page.RunModal(Id, Rec)` leaves `Rec` as it is. The one owner of that decision:
+    ///
+    /// - A statement `Page.RunModal(Id, Rec)` leaves `Rec` alone. The row a Cancel closed on is noted, for `keep_statement_rec` to tell
+    ///   whether that can be seen; measured is the test's Cancel of a StandardDialog run by its id
+    ///   (corpus-pr2804:"BA StandardDialog Actions 2", the SRStmt cells).
+    /// - Cancel of a lookup: [`Self::record_after_cancel`].
+    /// - Every other close hands back the row the page shows (corpus:"LT Page RunModal Rec Close"/P174_NonTemp_StartA_HandlerGoToKeyCThenOk
+    ///   and siblings), as the page read it when it was changed or deleted meanwhile
+    ///   (corpus:"LT Y68 Pg Tests"/Q6_LookupRunModal_RowChangedOutOfView, corpus:"LT Y68 Pg Tests"/Q6_LookupRunModal_RowDeleted), blank
+    ///   for a line New() started or no row. A page that reads the record it was handed by its key hands back that stored row
+    ///   where it shows none.
+    fn record_after_close(
+        &mut self,
+        st: &St,
+        action: &str,
+        via_action: bool,
+    ) -> Result<Option<(Fields, bool)>, Signal> {
         let own_set_record = std::mem::take(&mut st.borrow_mut().own_set_record);
         let rec = self.page_rec(st);
-        let (on_row, on_new, on_line, pinned, used) = {
-            let s = st.borrow();
-            let pinned = action == "LookupOK" || (action == "LookupCancel" && (via_action || s.field_run));
-            let on_row = s.cursor == Cursor::Row && !s.draft;
-            let used = Self::static_run_modal(&s);
-            (
-                on_row,
-                s.draft && s.new_by_call,
-                s.cursor == Cursor::NewLine,
-                pinned,
-                used,
-            )
-        };
         let row = rec.borrow().fields.clone();
-        if !self.modal_record_rule(st) || st.borrow().lookup_kind == LookupKind::Relation {
-            if pinned && (on_row || on_new) {
-                st.borrow_mut().selection = Some(row.into_vec());
-            }
-            return Ok(());
-        }
         let engine = self.engine();
         let page_type = engine.object_facts[st.borrow().object as usize].page_type_lower();
+        let (on_row, on_new, on_line, field_run, used, of_id) = {
+            let s = st.borrow();
+            (
+                s.cursor == Cursor::Row && !s.draft,
+                s.draft && s.new_by_call,
+                s.cursor == Cursor::NewLine,
+                s.field_run,
+                Self::static_run_modal(&s),
+                s.static_run_record_only && !s.lookup_page_from_table,
+            )
+        };
+        let lookup_cancel = action == "LookupCancel" && (via_action || field_run);
+        let measured = self.modal_record_rule(st);
+        if st.borrow().statement_run {
+            let cancelled = lookup_cancel || (action == "Cancel" && via_action);
+            let assumed = via_action && of_id && page_type == "standarddialog" && measured;
+            return Ok((cancelled && (on_row || on_new)).then_some((row, assumed)));
+        }
+        let pinned = action == "LookupOK" || lookup_cancel;
+        if !measured || st.borrow().lookup_kind == LookupKind::Relation {
+            return Ok((pinned && (on_row || on_new)).then_some((row, false)));
+        }
         // A List shows no line to type in while it is a lookup, whatever its repeater.
         let typable = if page_type == "list" {
             Some(false)
         } else {
             self.typable_repeater(st)?
         };
-        // The close asks this itself: no AL code reads the view, so the probe takes no mark of it
-        // (tests/neighbors/fix-11518-record-after-cancel, "Card Variable" Clean_Set_Record).
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
-        probe.borrow_mut().view_assumptions.clear();
-        let has_rows = self.view_has_rows(&probe);
-        let left = on_row && !has_rows && via_action && action == "LookupCancel" && typable.is_some();
-        // A Card on `SetTableView` whose OnClosePage called `CurrPage.SetRecord` hands back that record
-        // (tests/neighbors/fix-11518-record-after-cancel/src/CloseTrigger.al SetRecordInOnClosePage, BC `SET///7`). Every
-        // other call of the page's own code keeps the answer for a row that stayed.
-        let variable_view = st.borrow().modal_run == ModalRun::Variable && st.borrow().set_view;
-        let own_called = matches!(own_set_record, OwnSetRecord::BeforeClose | OwnSetRecord::InClose(_));
-        if let OwnSetRecord::InClose(fields) = own_set_record
-            && left
-            && variable_view
-            && page_type == "card"
-            && typable == Some(false)
-        {
-            let mut s = st.borrow_mut();
-            s.selection = Some(fields);
-            s.selection_assumed = true;
-            return Ok(());
-        }
-        let dropped = left && !own_called;
-        let mut blank = self.initial_fields(rec.borrow().table as usize);
-        if dropped && typable == Some(false) {
-            for pos in 0..blank.len() {
-                // Two filters on one field, in two filter groups, are not copied, not even equal ones.
-                if let Some((value, false)) = Self::single_filter_value(&rec, pos) {
-                    blank[pos] = value;
-                }
-            }
-        }
+        let view = self.view_at_close(st, &rec);
+        let has_rows = self.view_has_rows(&view);
+        let cancelled = on_row && via_action && action == "LookupCancel";
+        let nothing_shown = !on_row && !on_new;
         // A page that shows one record and no line to type in reads the one it was handed by its key.
         let by_key = matches!(page_type, "" | "card" | "document" | "listplus")
             && typable == Some(false)
             && (used || st.borrow().run_on_held_row || self.handed_by_set_record(st));
-        let nothing_shown = !on_row && !on_new;
+        match own_set_record {
+            // A Card on `SetTableView` whose OnClosePage called `CurrPage.SetRecord` hands back that record
+            // (tests/neighbors/fix-11518-record-after-cancel/src/CloseTrigger.al SetRecordInOnClosePage, BC `SET///7`). Every
+            // other call of the page's own code keeps the answer for a row that stayed.
+            OwnSetRecord::InClose(fields)
+                if cancelled
+                    && !has_rows
+                    && st.borrow().modal_run == ModalRun::Variable
+                    && st.borrow().set_view
+                    && page_type == "card"
+                    && typable == Some(false) =>
+            {
+                return Ok(Some((fields.into(), true)));
+            }
+            OwnSetRecord::BeforeClose | OwnSetRecord::InClose(_) => {}
+            _ if cancelled => {
+                let left = self.record_after_cancel(st, &rec, &view, has_rows, typable, by_key)?;
+                let left = left.filter(|fields| !Self::same_stored_images(&row, fields));
+                return Ok(left
+                    .map(|fields| (fields, true))
+                    .or_else(|| used.then_some((row, false))));
+            }
+            _ => {}
+        }
         // An unanswered ConfirmationDialog, and one over an empty view, leave Rec alone.
         if page_type == "confirmationdialog" && (action == "Cancel" || (nothing_shown && !has_rows)) {
-            return Ok(());
+            return Ok(None);
         }
-        let stored = if by_key && (dropped || nothing_shown) {
-            self.stored_row(&rec)?
-        } else {
-            None
-        };
-        let (fields, assumed) = match (on_row, dropped, stored) {
-            (true, true, Some(stored)) => {
-                let differs = !Self::same_stored_images(&row, &stored);
-                (stored.into(), differs)
+        if !nothing_shown {
+            return Ok(used.then_some((row, !pinned)));
+        }
+        // The new line under the rows the handler walked past, or a row that came in later: not measured.
+        if has_rows && (on_line || !self.declares(st, "onfindrecord")) {
+            return Ok(None);
+        }
+        if by_key {
+            // The page's Rec is blank now: the key is the one of the record as it was handed.
+            let handed = st.borrow().rec_before_onopenpage.clone().unwrap_or_else(|| rec.clone());
+            if let Some(stored) = self.stored_row(&handed)? {
+                return Ok(Some((stored.into(), true)));
             }
-            (true, true, None) if Self::view_by_set_record(st) => return Ok(()),
-            (true, true, None) => (blank, true),
-            // `GetRecord` reads the page's own row in the other cases.
-            _ if !used => return Ok(()),
-            (true, false, _) => (row, !pinned),
-            _ if on_new => (row, !pinned),
-            // The new line under the rows the handler walked past, or a row that came in later: not measured.
-            _ if has_rows && (on_line || !self.declares(st, "onfindrecord")) => return Ok(()),
-            (_, _, stored) => (stored.map_or(blank, Into::into), true),
-        };
-        let mut s = st.borrow_mut();
-        s.selection = Some(fields.into_vec());
-        s.selection_assumed = assumed;
-        Ok(())
+        }
+        let blank = self.initial_fields(rec.borrow().table as usize);
+        Ok(used.then_some((blank, true)))
     }
 
-    /// The row of a statement run that the test's Cancel, or a `CurrPage.Close()` answering LookupCancel, closed on a row or a
-    /// New() line. `selection_assumed`: the test's Cancel of a StandardDialog run by `Page.RunModal(Id, Rec)`, which
-    /// corpus-pr2804:"BA StandardDialog Actions 2" measures (the SRStmt cells).
-    fn note_statement_cancel(&mut self, st: &St, action: &str, via_action: bool) {
-        let (cancelled, shown, of_id) = {
-            let s = st.borrow();
-            let cancelled =
-                (action == "LookupCancel" && (via_action || s.field_run)) || (action == "Cancel" && via_action);
-            let shown = (s.cursor == Cursor::Row && !s.draft) || (s.draft && s.new_by_call);
-            (cancelled, shown, s.static_run_record_only && !s.lookup_page_from_table)
-        };
-        if !cancelled || !shown {
-            return;
+    /// The record after the test's Cancel of a lookup that shows a row: the client reads the row again in the view. `None`: the row
+    /// as the page holds it. Matrix `record-after-close` of corpus PR 2804.
+    ///
+    /// 1. The stored row, where the view holds it (another code's change comes back).
+    /// 2. The view holds other rows: `Find('=<>')` on a List or Worksheet with a repeater, the page's row on a page without one.
+    /// 3. The view is empty: the stored row on a page that reads the record it was handed by its key; else a blank record, with the
+    ///    value of each field the view filters to a single one where the page has no line to type in.
+    ///
+    /// Not measured, so the page's row: 1 and 2 on a page with a trigger that runs per row, 3 where `typable` is not known.
+    fn record_after_cancel(
+        &mut self,
+        st: &St,
+        rec: &Rec,
+        view: &Rec,
+        has_rows: bool,
+        typable: Option<bool>,
+        by_key: bool,
+    ) -> Result<Option<Fields>, Signal> {
+        if has_rows {
+            if self.has_row_trigger(st) {
+                return Ok(None);
+            }
+            let engine = self.engine();
+            let object = st.borrow().object as usize;
+            let listed = matches!(engine.object_facts[object].page_type_lower(), "list" | "worksheet")
+                && page_of(&engine, st)
+                    .controls
+                    .iter()
+                    .any(|c| c.kind == ir::ControlKind::Repeater);
+            let read = Rc::new(RefCell::new(view.borrow().clone()));
+            self.ret_used = true;
+            let found = self.record_op(RecordOp::Find, &read, &mut [Value::Text("=<>".into())])?;
+            let fields = read.borrow().fields.clone();
+            let taken = matches!(found, Value::Boolean(true))
+                && (listed || Self::same_key(&self.row_key(&read)?, &self.row_key(rec)?));
+            return Ok(taken.then_some(fields));
         }
-        let object = st.borrow().object as usize;
-        let measured = via_action
-            && of_id
-            && self.engine.object_facts[object].page_type_lower() == "standarddialog"
-            && self.modal_record_rule(st);
-        let row = self.page_rec(st).borrow().fields.clone().into_vec();
-        let mut s = st.borrow_mut();
-        s.selection = Some(row);
-        s.selection_assumed = measured;
+        let Some(typable) = typable else {
+            return Ok(None);
+        };
+        if by_key && let Some(stored) = self.stored_row(rec)? {
+            return Ok(Some(stored.into()));
+        }
+        let mut blank = self.initial_fields(rec.borrow().table as usize);
+        for pos in (0..blank.len()).filter(|_| !typable) {
+            // Two filters on one field, in two filter groups, are not copied, not even equal ones.
+            if let Some((value, false)) = Self::single_filter_value(view, pos) {
+                blank[pos] = value;
+            }
+        }
+        Ok(Some(blank))
+    }
+
+    /// A copy of the view page `st` closes with, for the close to read in. It takes no mark of the view: no AL code reads it
+    /// (tests/neighbors/fix-11518-record-after-cancel, "Card Variable" Clean_Set_Record). The filters that came with the record
+    /// of `SetRecord` are not in it (cells VR1 of the matrix `record-after-close`, al-runner issue 12036).
+    fn view_at_close(&self, st: &St, rec: &Rec) -> Rec {
+        let mut view = rec.borrow().clone();
+        view.view_assumptions.clear();
+        if let Some(given) = Self::given_by_set_record(st) {
+            let given = given.borrow();
+            let one = std::slice::from_ref;
+            let came_with_it = |f: &al_builtins::filter::FieldFilter| {
+                given
+                    .filters
+                    .iter()
+                    .any(|g| crate::records::same_filters(one(f), one(g)))
+            };
+            view.filters.retain(|f| !came_with_it(f));
+        }
+        Rc::new(RefCell::new(view))
     }
 
     /// `Page.RunModal(Id, Rec)` called as a statement leaves `Rec` alone after OK and after a close by the platform

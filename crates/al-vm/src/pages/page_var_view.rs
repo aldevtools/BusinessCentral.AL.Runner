@@ -58,12 +58,14 @@ impl Session {
         let mut s = st.borrow_mut();
         s.modal_run = ModalRun::Variable;
         s.run_asserted = asserted;
-        let left_the_view = std::mem::take(&mut s.selection_assumed);
-        if left_the_view {
-            s.selection = None;
-        }
-        s.run_on_held_row = s.ran && s.cursor == Cursor::Row && !s.draft && !left_the_view;
+        let noted = std::mem::take(&mut s.selection_assumed)
+            .then(|| s.selection.take())
+            .flatten();
+        s.run_on_held_row = s.ran && s.cursor == Cursor::Row && !s.draft;
         drop(s);
+        if let Some(fields) = noted {
+            self.hold_noted_record(st, fields.into());
+        }
         self.note_kept_run_modal(st);
         let handed_row = self.handed_by_set_record(st);
         let was_open = {
@@ -82,6 +84,25 @@ impl Session {
         result
     }
 
+    /// The variable of a run that handed back another record than the row its page showed holds that record: the next run opens on
+    /// it, and a blank one is no record it was handed (cells L2 of the matrix `record-after-close`, al-runner issue 12036).
+    fn hold_noted_record(&mut self, st: &St, fields: al_builtins::record_fields::Fields) {
+        let rec = self.page_rec(st);
+        rec.borrow_mut().fields = fields;
+        let blank = self
+            .table(&rec)
+            .is_ok_and(|t| Self::key_is_blank(&rec, &t).unwrap_or(false));
+        if blank {
+            let initial = self.initial_fields(rec.borrow().table as usize);
+            rec.borrow_mut().fields = initial;
+        }
+        let mut s = st.borrow_mut();
+        s.run_on_held_row &= !blank;
+        if let Some(view) = s.set_record.as_ref().filter(|_| s.set_view) {
+            view.borrow_mut().fields = rec.borrow().fields.clone();
+        }
+    }
+
     /// `SetRecord(r)` after a cancelled run whose row had left the view: `GetRecord` hands back `r` then, not the noted record.
     /// On an open page it is the page's own `CurrPage.SetRecord`, noted for the close.
     pub(super) fn set_record_over_left_record(st: &St, r: &Rec) {
@@ -92,14 +113,6 @@ impl Session {
         } else if s.selection_assumed {
             s.selection = Some(fields());
         }
-    }
-
-    /// Whether the filters of a Page variable's view came with the record of `SetRecord`, without a `SetTableView`. BC leaves them
-    /// out of the page's view (neighbor app fix-11518-record-after-cancel, List Set_Record), this runner does not.
-    pub(super) fn view_by_set_record(st: &St) -> bool {
-        let s = st.borrow();
-        let filtered = |r: &Rec| !r.borrow().filters.is_empty();
-        !s.set_view && s.set_record.as_ref().is_some_and(filtered)
     }
 
     /// After a LookupOK the page variable holds the row the page closed on, and the next run of the variable opens on it; after
