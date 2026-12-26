@@ -77,7 +77,7 @@ impl SplitLines {
     }
 
     /// The numbers of the listed rows right above and right below the current line.
-    fn neighbors(&self) -> (Option<D>, Option<D>) {
+    pub(in crate::pages) fn neighbors(&self) -> (Option<D>, Option<D>) {
         self.neighbors_of(self.cur)
     }
 
@@ -91,7 +91,7 @@ impl SplitLines {
     }
 
     /// Which of the consecutive blank lines the current one is, from 1, and how many there are.
-    fn place(&self) -> (u32, u32) {
+    pub(in crate::pages) fn place(&self) -> (u32, u32) {
         let (above, below) = self.rows.split_at(self.cur.min(self.rows.len()));
         let blank = |r: &&Option<RowKey>| r.is_none();
         let place = above.iter().rev().take_while(blank).count() as u32 + 1;

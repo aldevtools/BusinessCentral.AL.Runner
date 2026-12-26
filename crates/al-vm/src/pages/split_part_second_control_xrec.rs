@@ -220,8 +220,13 @@ impl Session {
     /// opened with OpenEdit, an Integer as the last key field, no filter but the link's, the host on one row. `None`, any other one: not measured
     /// (issue 11998), so the insert refuses.
     pub(in crate::pages) fn split_order_known(&mut self, st: &St, rec: &Rec) -> Result<Option<bool>, Signal> {
+        // The pinned `Next` moves to a row. One past the last row puts a second blank line below that row: measured
+        // ("ASN Numbering Other Order", First Next New), not pinned. An empty part shows its blank line above the new one.
         if self.auto_split_part_pinned(st, rec)? {
-            return Ok(Some(true));
+            let s = st.borrow();
+            if s.split.neighbors().0.is_none() || s.split.place().0 == 1 {
+                return Ok(Some(true));
+            }
         }
         let (host, part) = Self::tree_root(st);
         let host_type = self.engine.object_facts[host.borrow().object as usize]

@@ -1,6 +1,7 @@
 //! AutoSplitKey on a ListPart read in another order than the primary key (crates/al-vm/src/pages/split_part_second_control_xrec.rs, `split_order_known`): the shapes
-//! no BC run measured stay refused.
+//! no BC run measured stay refused, and a second blank line below a listed row is a flagged pass.
 
+use al_builtins::assumptions::Assumption;
 use al_testrun::Outcome;
 
 const SRC: &str = r#"
@@ -41,6 +42,17 @@ codeunit 69995 C
     var Line: Record "SV Line";
     begin
         Line."Head Code" := 'H1'; Line."Line No." := LineNo; Line."Seq No." := SeqNo; Line.Insert();
+    end;
+
+    // Not pinned: `Next` past the last row lands on the blank line, so the new line is the second one below that row.
+    [Test]
+    procedure T_NextPastEndNew()
+    var P: TestPage "SV Card"; Head: Record "SV Head"; Line: Record "SV Line";
+    begin
+        Line.DeleteAll(); Head.DeleteAll();
+        Head.Code := 'H1'; Head.Insert();
+        AddLine(10000, 1);
+        P.OpenEdit(); P.GoToKey('H1'); P.Lines.First(); P.Lines.Next(); P.Lines.New(); P.Lines.Descr.SetValue('x'); P.Close();
     end;
 
     // Not pinned: a host that is not a Card.
@@ -129,4 +141,12 @@ fn a_part_read_in_another_order_with_a_test_part_filter_is_refused() {
         let why = not_run(name);
         assert!(why.contains("not read in primary key order"), "{name}: {why}");
     }
+}
+
+#[test]
+fn a_part_read_in_another_order_with_two_blank_lines_below_a_row_is_flagged() {
+    let all = al_testkit::outcomes_and_marks_in(SRC, "C");
+    let (_, outcome, marks) = all.iter().find(|t| t.0 == "T_NextPastEndNew").expect("the test");
+    assert_eq!(*outcome, Outcome::Pass);
+    assert_eq!(marks, &[Assumption::AutoSplitKeyListedLines]);
 }
