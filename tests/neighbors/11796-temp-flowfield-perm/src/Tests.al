@@ -307,6 +307,26 @@ codeunit 95510 "Neighbor TFF Tests"
     end;
 
     [Test]
+    procedure TempChainChildRead()
+    var
+        Temp: Record "LT TFF Parent" temporary;
+        Stored: Record "LT TFF Parent";
+        RecRef: RecordRef;
+        FldRef: FieldRef;
+        Card: TestPage "LT TFF Temp Card";
+        Buffer: TestPage "LT TFF Buffer Card";
+        TempType: Record "LT TFF Temp Type";
+    begin
+        Seed(false);
+        Temp.Id := 1;
+        Temp.Insert();
+        Start('LT TFF Child R');
+        Temp.CalcFields(SumWithGrand);
+        Assert.AreEqual('5', Format(Temp.SumWithGrand), 'TempChainChildRead');
+        Mock.Stop();
+    end;
+
+    [Test]
     procedure TempChainGrandRead()
     var
         Temp: Record "LT TFF Parent" temporary;

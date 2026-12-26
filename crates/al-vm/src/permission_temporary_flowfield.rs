@@ -1,6 +1,7 @@
 //! FlowFields of a temporary record under assigned permission sets: BC reads the CalcFormula table without asking for read
 //! permission, on the routes the probe measured (assumption `temporary-record-flowfield-read-unchecked`, al-runner issue
-//! 11796). The caller of a FlowField marks such a route as [`Asked::TemporaryHolder`]; the permission gate asks
+//! 11796). The caller of a FlowField marks such a route as [`Asked::TemporaryHolder`] or [`Asked::TemporaryCall`]; the
+//! permission gate asks
 //! `Session::temporary_holder_reads`. Entry points: that one, `Session::temporary_call_asked`,
 //! `Session::temporary_filter_asked`, `temporary_field_ref_asked`.
 //!

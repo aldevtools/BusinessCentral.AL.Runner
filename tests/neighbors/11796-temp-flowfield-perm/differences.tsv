@@ -1,5 +1,6 @@
 # key	entry
 Neighbor TFF Tests::TempChain	ASSUMED temporary-record-flowfield-read-unchecked (corpus PR 2785)
+Neighbor TFF Tests::TempChainChildRead	ASSUMED temporary-record-flowfield-read-unchecked (corpus PR 2785)
 Neighbor TFF Tests::TempChainGrandRead	ASSUMED temporary-record-flowfield-read-unchecked (corpus PR 2785)
 Neighbor TFF Tests::TempCount	ASSUMED temporary-record-flowfield-read-unchecked (corpus PR 2785)
 Neighbor TFF Tests::TempExcludedSet	ASSUMED temporary-record-flowfield-read-unchecked (corpus PR 2785)
