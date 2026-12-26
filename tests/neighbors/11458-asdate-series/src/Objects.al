@@ -156,6 +156,15 @@ codeunit 50100 "ADN Tests"
     end;
 
     [Test]
+    procedure EnumOrdinalFive()
+    var
+        Card: TestPage "ADN Card";
+    begin
+        Open(Card, 0, 0, "ADN Kind"::Five);
+        Check(Card.Kind.AsDate(), 0D);
+    end;
+
+    [Test]
     procedure OptionOrdinalThreeStillRefused()
     var
         Card: TestPage "ADN Card";
@@ -208,14 +217,5 @@ codeunit 50100 "ADN Tests"
     begin
         Open(Card, 0, 0, "ADN Kind"::Zero);
         Check(Card.Negative.AsDate(), 0D);
-    end;
-
-    [Test]
-    procedure EnumOrdinalFive()
-    var
-        Card: TestPage "ADN Card";
-    begin
-        Open(Card, 0, 0, "ADN Kind"::Five);
-        Check(Card.Kind.AsDate(), 0D);
     end;
 }
