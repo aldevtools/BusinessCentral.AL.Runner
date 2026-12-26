@@ -1586,7 +1586,8 @@ publisher, from its manifest, for messages.
 is its ID.
 
 **Event Subscription:** `Publisher Object ID` is the publisher the subscriber's app sees, in the order of an object
-literal: a loaded object, else the object of such a package. A row whose publisher no loaded app and no one package
+literal: a loaded object, else the object of such a package. A written namespace counts, for the row and for which
+events reach the subscriber: a loaded object of the same name in another namespace is not the publisher. A row whose publisher no loaded app and no one package
 declares has no known ID. It is the ID of no loaded object of its type, so a filter that keeps exactly one loaded ID
 leaves the row out; every other read that reaches it is refused (runner issue 12091).
 
