@@ -8,9 +8,8 @@
 //!   e5f2752), 2141 (merged as 9a79f35) and 2156 (merged as 342302b); assumed until the last three are in the corpus
 //!   pin (`onopenpage-first-row-find-forward`; `onopenpage_left_rec_on_the_first_row`).
 //!
-//! A part that is a measured cell of its host's open asks `=>` too, whatever row its OnOpenPage left Rec on: its host's
-//! read deletes the rows before the read, so the cell's text tells (`part_open_pins.rs`
-//! `open_cell_first_read_forward`).
+//! A part of a measured cell of its host's open asks `=>` too when its OnOpenPage left Rec on a row, whichever row, also
+//! after its host's read deleted the rows (`part_open_pins.rs` `open_cell_first_read_forward`).
 //!
 //! Every other shape with Rec on the first row keeps `=><`, main's answer, until a probe measures it. On the first row, only
 //! OnFindRecord code whose every outcome the cells measure is served, read before it runs (`first_find_measured`,
@@ -202,7 +201,7 @@ impl Session {
     }
 
     /// Rec's primary key is not blank and names a stored row of its view (found on a copy, so Rec does not move).
-    fn rec_on_a_stored_row(&mut self, st: &St) -> Result<bool, Signal> {
+    pub(in crate::pages) fn rec_on_a_stored_row(&mut self, st: &St) -> Result<bool, Signal> {
         let rec = self.page_rec(st);
         let key = self.row_key(&rec)?;
         let table = self.table(&rec)?;

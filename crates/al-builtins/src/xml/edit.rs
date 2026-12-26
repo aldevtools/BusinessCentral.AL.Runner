@@ -32,13 +32,12 @@ pub(super) fn content_nodes(args: &[Value]) -> Result<Vec<Handle>, Signal> {
             Value::Library(_, h) if is_xml(h) => h.clone(),
             // Text is accepted as content and becomes a text node
             // (corpus:"Probe Xml Contracts"/XmlElement_Add_Text_IsAccepted_AndAdjacentTextsMerge).
-            // The XML tree holds Rust strings: half of a surrogate pair cannot be kept in it (ADR-068). BC raises on
-            // WriteTo of such a text (corpus:"LT XmT Doc ReadWrite"/WriteTo_Char_Not_Allowed_In_Xml); what its other readers give is not pinned.
+            // Measured as the content of `XmlElement.Create(Name, '', Text)` only (`lone_halves::text_content`).
             Value::Text(t) | Value::Code(t) if t.has_lone() => {
                 return unsupported("a text with half of a surrogate pair as XML content (not pinned)");
             }
             Value::Text(t) | Value::Code(t) => {
-                out.push(new_node(XData::Text(t.to_string())));
+                out.push(new_node(XData::Text(t.clone())));
                 continue;
             }
             other => {
@@ -318,7 +317,7 @@ pub(super) fn append_strings_to_text(previous: Option<Handle>, args: &[Value], n
         match (&last, arg) {
             (Some(before), Value::Text(t) | Value::Code(t)) => with(before, |d| {
                 if let XData::Text(x) = d {
-                    x.push_str(t);
+                    lone_halves::append(x, t);
                 }
             }),
             _ => {
@@ -423,7 +422,7 @@ pub(super) fn insert(container: &Handle, at: Option<usize>, nodes: Vec<Handle>) 
         nodes
             .into_iter()
             .map(|n| match markup_of(&n) {
-                Some(markup) => new_node(XData::Text(markup)),
+                Some(markup) => new_node(XData::Text(markup.into())),
                 None => n,
             })
             .collect()
@@ -483,6 +482,7 @@ pub(super) fn same_attr_name(a: &Handle, b: &Handle) -> bool {
 
 pub(super) fn detach(h: &Handle) {
     let Some(p) = parent_of(h) else { return };
+    lone_halves::not_measured(h);
     let was_child = with(&p, |d| match d {
         XData::Document { decl, children } => {
             children.retain(|c| !Rc::ptr_eq(c, h));

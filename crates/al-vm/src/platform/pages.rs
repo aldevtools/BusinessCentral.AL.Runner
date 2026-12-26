@@ -10,7 +10,9 @@
 
 use super::mat::Entry;
 use super::objects::{Catalog, api_version_column, ident, member, prop, split_top, string_lit, truthy};
-use super::{Blank, Providers, option, pos};
+use super::{Blank, Providers, option};
+use crate::platform::{cell, column};
+use crate::platform::{columns, set};
 use al_builtins::value::{RtType, Value};
 use al_data::{Row, TableDef};
 use al_ir::{Binding, ControlKind, Object, PropVal};
@@ -323,10 +325,10 @@ pub(super) fn page_metadata_rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
         // A row reads the page's controls: only the pages are made.
         let o = &c.full[i];
         let mut key = blank.row();
-        key[pos(t, 1)] = Value::Integer(id as i32);
+        set!(key, t, 1, Value::Integer(id as i32));
         match page_metadata_row(&c, o, t, key.clone()) {
             Ok((r, None)) => out.push(Entry::ok(r)),
-            Ok((r, Some(a))) => out.push(Entry::ok(r).assuming_in(a, vec![pos(t, 11)])),
+            Ok((r, Some(a))) => out.push(Entry::ok(r).assuming_in(a, columns(t, &[11]))),
             Err(why) => out.push(Entry::poisoned(key, why)),
         }
     }
@@ -386,95 +388,170 @@ fn page_metadata_row(
     // A page with no source table has no source object: its flags are all false and its texts empty
     // (AL Runner, measured on BC: docs of RecordPatches.PageMetadataSourceObject).
     let has_source = src_id != 0;
-    r[pos(t, 2)] = Value::Text(o.name.clone().into());
+    set!(r, t, 2, Value::Text(o.name.clone().into()));
     // Caption and CardPageID come from the declaration (docs/probes-needed.md, probe batch 5): the
     // `Caption` (else the English `CaptionML`, else the name), and the id of the page `CardPageID`
     // names, 0 when none. Page Management reads the card page off the lookup page of a table.
     // A column whose value is not pinned is left unknown alone: a read of it, or a filter on it the row's other columns do
     // not rule out, is refused, and the rest of the row is served (al-runner issue 6251).
     let col = |v: Result<Value, String>| v.unwrap_or_else(|why| Value::Unknown(format!("Page Metadata: {why}").into()));
-    r[pos(t, 3)] = col(
-        super::objects::declared_caption(prop(o, "Caption"), prop(o, "CaptionML"), &o.name)
-            .map_err(|e| format!("page '{}': {e}", o.name))
-            .map(|c| Value::Text(c.chars().take(80).collect())),
+    set!(
+        r,
+        t,
+        3,
+        col(
+            super::objects::declared_caption(prop(o, "Caption"), prop(o, "CaptionML"), &o.name)
+                .map_err(|e| format!("page '{}': {e}", o.name))
+                .map(|c| Value::Text(c.chars().take(80).collect())),
+        )
     );
-    r[pos(t, 6)] = col(effective_prop(c, o, "CardPageID").and_then(|p| match p {
-        None => Ok(Value::Integer(0)),
-        Some(v) => c
-            .id_of(al_ir::ObjKind::Page, v)
-            .map_err(|e| format!("page '{}': CardPageID {e}", o.name))
-            .map(|id| Value::Integer(id as i32)),
-    }));
+    set!(
+        r,
+        t,
+        6,
+        col(effective_prop(c, o, "CardPageID").and_then(|p| match p {
+            None => Ok(Value::Integer(0)),
+            Some(v) => c
+                .id_of(al_ir::ObjKind::Page, v)
+                .map_err(|e| format!("page '{}': CardPageID {e}", o.name))
+                .map(|id| Value::Integer(id as i32)),
+        }))
+    );
     // Editable: the declared literal, Yes when undeclared (corpus:"W2 Meta Tests"/RP_LookupPageSortedBySecondaryKey_CardPageId:
     // a List with Editable = false reads No, a Card that declares none Yes). Other page types without the property are not
     // pinned (docs/probes-needed.md).
-    r[pos(t, 4)] = col(allowed(c, o, "Editable").map(Value::Boolean));
-    r[pos(t, 5)] = match page_type {
-        Ok(n) => option(t, 5, n),
-        Err(why) => Value::Unknown(why.into()),
-    };
-    // BC's own placeholder for a declared DataCaptionExpression (the file header of corpus:"Test Page Metadata Properties").
-    r[pos(t, 7)] = Value::Text(
-        if prop(o, "DataCaptionExpression").is_some() {
-            "DataCaptionExprCode"
-        } else {
-            ""
+    set!(r, t, 4, col(allowed(c, o, "Editable").map(Value::Boolean)));
+    set!(
+        r,
+        t,
+        5,
+        match page_type {
+            Ok(n) => option(t, 5, n),
+            Err(why) => Value::Unknown(why.into()),
         }
-        .into(),
     );
-    r[pos(t, 8)] = Value::Boolean(lit_bool(o, "RefreshOnActivate", false));
-    r[pos(t, 9)] = Value::Text(text_prop(o, "APIPublisher", 40).into());
-    r[pos(t, 10)] = Value::Text(text_prop(o, "APIGroup", 40).into());
+    // BC's own placeholder for a declared DataCaptionExpression (the file header of corpus:"Test Page Metadata Properties").
+    set!(
+        r,
+        t,
+        7,
+        Value::Text(
+            if prop(o, "DataCaptionExpression").is_some() {
+                "DataCaptionExprCode"
+            } else {
+                ""
+            }
+            .into(),
+        )
+    );
+    set!(r, t, 8, Value::Boolean(lit_bool(o, "RefreshOnActivate", false)));
+    set!(r, t, 9, Value::Text(text_prop(o, "APIPublisher", 40).into()));
+    set!(r, t, 10, Value::Text(text_prop(o, "APIGroup", 40).into()));
     let api_version = api_version_column(o).map_err(|e| format!("page '{}': {e}", o.name));
-    r[pos(t, 11)] = match &api_version {
-        Ok((v, _)) => Value::Text(v.as_str().into()),
-        Err(why) => Value::Unknown(format!("Page Metadata: {why}").into()),
-    };
-    r[pos(t, 12)] = Value::Text(text_prop(o, "EntitySetName", 250).into());
-    r[pos(t, 13)] = Value::Text(text_prop(o, "EntityName", 250).into());
-    r[pos(t, 14)] = Value::Integer(src_id as i32);
+    set!(
+        r,
+        t,
+        11,
+        match &api_version {
+            Ok((v, _)) => Value::Text(v.as_str().into()),
+            Err(why) => Value::Unknown(format!("Page Metadata: {why}").into()),
+        }
+    );
+    set!(r, t, 12, Value::Text(text_prop(o, "EntitySetName", 250).into()));
+    set!(r, t, 13, Value::Text(text_prop(o, "EntityName", 250).into()));
+    set!(r, t, 14, Value::Integer(src_id as i32));
     // A view of a shape that is not pinned leaves only this column unknown: a read of it, or a filter on it, is refused,
     // and the rest of the row is served (al-runner issue 6251: Base App's Sales Quote has `filter(Quote)`).
-    r[pos(t, 15)] = match view_text(o, src, c.full) {
-        Ok(view) => Value::Text(view.into()),
-        Err(why) => Value::Unknown(format!("Page Metadata: {why}").into()),
-    };
+    set!(
+        r,
+        t,
+        15,
+        match view_text(o, src, c.full) {
+            Ok(view) => Value::Text(view.into()),
+            Err(why) => Value::Unknown(format!("Page Metadata: {why}").into()),
+        }
+    );
     for (id, name) in [(16, "InsertAllowed"), (17, "ModifyAllowed"), (18, "DeleteAllowed")] {
-        r[pos(t, id)] = col(allowed(c, o, name).map(Value::Boolean));
+        set!(r, t, id, col(allowed(c, o, name).map(Value::Boolean)));
     }
-    r[pos(t, 19)] = Value::Boolean(has_source && lit_bool(o, "DelayedInsert", false));
-    r[pos(t, 20)] = Value::Boolean(has_source && lit_bool(o, "ShowFilter", true));
-    r[pos(t, 21)] = Value::Boolean(has_source && lit_bool(o, "MultipleNewLines", false));
-    r[pos(t, 22)] = Value::Boolean(has_source && lit_bool(o, "SaveValues", false));
-    r[pos(t, 23)] = Value::Boolean(has_source && lit_bool(o, "AutoSplitKey", false));
+    set!(
+        r,
+        t,
+        19,
+        Value::Boolean(has_source && lit_bool(o, "DelayedInsert", false))
+    );
+    set!(r, t, 20, Value::Boolean(has_source && lit_bool(o, "ShowFilter", true)));
+    set!(
+        r,
+        t,
+        21,
+        Value::Boolean(has_source && lit_bool(o, "MultipleNewLines", false))
+    );
+    set!(r, t, 22, Value::Boolean(has_source && lit_bool(o, "SaveValues", false)));
+    set!(
+        r,
+        t,
+        23,
+        Value::Boolean(has_source && lit_bool(o, "AutoSplitKey", false))
+    );
     // DataCaptionFields that cannot be resolved leave only this column unknown, as an unpinned view does (al-runner issue
     // 6251: corpus:"LT SS Page Meta Filter View"/PageMetadata_FilteredRead_ApiPageOfTable reads the table beside such a page).
-    r[pos(t, 24)] = if has_source {
-        match caption_fields(o, src) {
-            Ok(text) => Value::Text(text.into()),
-            Err(why) => col(Err(why)),
+    set!(
+        r,
+        t,
+        24,
+        if has_source {
+            match caption_fields(o, src) {
+                Ok(text) => Value::Text(text.into()),
+                Err(why) => col(Err(why)),
+            }
+        } else {
+            Value::Text(String::new().into())
         }
-    } else {
-        Value::Text(String::new().into())
-    };
-    r[pos(t, 25)] = super::page_temporary::source_table_temporary(o, has_source, src);
-    r[pos(t, 26)] = Value::Boolean(has_source && lit_bool(o, "LinksAllowed", true));
-    r[pos(t, 27)] = Value::Boolean(lit_bool(o, "ChangeTrackingAllowed", false));
-    r[pos(t, 28)] = Value::Boolean(has_source && lit_bool(o, "PopulateAllFields", false));
-    r[pos(t, 29)] = super::page_temporary::app_id(c, o);
-    r[pos(t, 30)] = Value::Text(
-        ident(prop(o, "InherentPermissions").unwrap_or(""))
-            .chars()
-            .take(5)
-            .collect(),
     );
-    r[pos(t, 31)] = Value::Text(
-        ident(prop(o, "InherentEntitlements").unwrap_or(""))
-            .chars()
-            .take(5)
-            .collect(),
+    set!(
+        r,
+        t,
+        25,
+        super::page_temporary::source_table_temporary(o, has_source, src)
     );
-    r[pos(t, 32)] = Value::Text(o.namespace.clone().unwrap_or_default().into());
+    set!(
+        r,
+        t,
+        26,
+        Value::Boolean(has_source && lit_bool(o, "LinksAllowed", true))
+    );
+    set!(r, t, 27, Value::Boolean(lit_bool(o, "ChangeTrackingAllowed", false)));
+    set!(
+        r,
+        t,
+        28,
+        Value::Boolean(has_source && lit_bool(o, "PopulateAllFields", false))
+    );
+    set!(r, t, 29, super::page_temporary::app_id(c, o));
+    set!(
+        r,
+        t,
+        30,
+        Value::Text(
+            ident(prop(o, "InherentPermissions").unwrap_or(""))
+                .chars()
+                .take(5)
+                .collect(),
+        )
+    );
+    set!(
+        r,
+        t,
+        31,
+        Value::Text(
+            ident(prop(o, "InherentEntitlements").unwrap_or(""))
+                .chars()
+                .take(5)
+                .collect(),
+        )
+    );
+    set!(r, t, 32, Value::Text(o.namespace.clone().unwrap_or_default().into()));
     Ok((r, api_version.ok().and_then(|(_, a)| a)))
 }
 
@@ -527,18 +604,18 @@ pub(super) fn page_control_field_chosen_in_key_order(p: &Providers, t: &TableDef
         )
     };
     for id in [6, 7, 8] {
-        let i = pos(t, id);
+        let Some(i) = column(t, id) else { continue };
         let literal = matches!(&row[i], Value::Text(v) if ["true", "false", "True"].contains(&v.as_str()));
         if matches!(row[i], Value::Text(_)) && !literal {
             row[i] = unknown();
         }
     }
-    let (Value::Integer(page), Value::Integer(control)) = (&row[pos(t, 1)], &row[pos(t, 2)]) else {
+    let (Some(Value::Integer(page)), Some(Value::Integer(control))) = (cell(t, row, 1), cell(t, row, 2)) else {
         return;
     };
     if expr_row_unordered(p, *page, *control) {
         for id in [3, 9, 11] {
-            row[pos(t, id)] = unknown();
+            set!(row, t, id, unknown());
         }
     }
 }
@@ -576,7 +653,7 @@ pub(super) fn page_control_field_rows(p: &Providers, t: &TableDef) -> Vec<Entry>
         let o = &c.full[i];
         let Some(page) = &o.page else {
             let mut k = blank.row();
-            k[pos(t, 1)] = Value::Integer(id as i32);
+            set!(k, t, 1, Value::Integer(id as i32));
             out.push(Entry::poisoned_prefix(
                 k,
                 1,
@@ -591,11 +668,11 @@ pub(super) fn page_control_field_rows(p: &Providers, t: &TableDef) -> Vec<Entry>
                 continue;
             }
             let mut r = blank.row();
-            r[pos(t, 1)] = Value::Integer(id as i32);
-            r[pos(t, 2)] = Value::Integer(n as i32 + 1);
+            set!(r, t, 1, Value::Integer(id as i32));
+            set!(r, t, 2, Value::Integer(n as i32 + 1));
             // The field controls number from 0 in declaration order, those inside a group
             // included (corpus:"Probe Relations Sequence"/PageControlField_Sequence_FollowsDeclarationOrderFromZero).
-            r[pos(t, 11)] = Value::Integer(sequence);
+            set!(r, t, 11, Value::Integer(sequence));
             sequence += 1;
             match control_row(&c, o, src, ctl, t, &mut r) {
                 Ok(false) => out.push(Entry::ok(r)),
@@ -604,8 +681,8 @@ pub(super) fn page_control_field_rows(p: &Providers, t: &TableDef) -> Vec<Entry>
                 Ok(true) => out.push(Entry::ok(r)),
                 Err(why) => {
                     let mut k = blank.row();
-                    k[pos(t, 1)] = Value::Integer(id as i32);
-                    k[pos(t, 2)] = Value::Integer(n as i32 + 1);
+                    set!(k, t, 1, Value::Integer(id as i32));
+                    set!(k, t, 2, Value::Integer(n as i32 + 1));
                     out.push(Entry::poisoned(k, why));
                 }
             }
@@ -622,19 +699,19 @@ fn control_row(
     t: &TableDef,
     r: &mut Row,
 ) -> Result<bool, String> {
-    r[pos(t, 3)] = Value::Text(ctl.name.clone().into());
+    set!(r, t, 3, Value::Text(ctl.name.clone().into()));
     // TableNo is the page's source table, stated even for a control with no source field
     // (corpus:"Test Page Control Field Tree"/Record_PageControlField_TableBoundControl_SourceExpressionIsTheFieldName).
     let table_no = match src {
         Some(s) => s.id.ok_or_else(|| crate::object_ids::NO_DECLARED_ID.to_string())?,
         None => 0,
     };
-    r[pos(t, 4)] = Value::Integer(table_no as i32);
+    set!(r, t, 4, Value::Integer(table_no as i32));
     // Enabled and Visible report a lower-case `true` when undeclared, Editable a capitalised `True`
     // (corpus:"Test Page Control Fld Defaults"/Record_PageControlField_UndeclaredVisible_IsTrue).
-    r[pos(t, 6)] = bool_prop(o, ctl, "enabled", "true")?;
-    r[pos(t, 7)] = bool_prop(o, ctl, "editable", "True")?;
-    r[pos(t, 8)] = bool_prop(o, ctl, "visible", "true")?;
+    set!(r, t, 6, bool_prop(o, ctl, "enabled", "true")?);
+    set!(r, t, 7, bool_prop(o, ctl, "editable", "True")?);
+    set!(r, t, 8, bool_prop(o, ctl, "visible", "true")?);
     // The variables a control can name are the globals of the object that declares it.
     let owner = ctl.owner.map_or(o, |e| &c.full[e]);
     match &ctl.binding {
@@ -649,20 +726,25 @@ fn control_row(
                 .fields
                 .get(*fp)
                 .ok_or_else(|| format!("page '{}' control '{}': no such source field", o.name, ctl.name))?;
-            r[pos(t, 5)] = Value::Integer(f.id as i32);
-            r[pos(t, 9)] = Value::Text(f.name.clone().into());
+            set!(r, t, 5, Value::Integer(f.id as i32));
+            set!(r, t, 9, Value::Text(f.name.clone().into()));
             // The members of an option or enum field (corpus:"Test Page Control Fld Defaults"/Record_PageControlField_UndeclaredEnabled_IsTrue, corpus:"Test Page Control Fld Defaults"/Record_PageControlField_UndeclaredEditable_IsTrueCapitalized).
-            r[pos(t, 10)] = Value::Text(match &f.ty {
-                RtType::Option(m) => m.join(",").into(),
-                RtType::Enum(e) => c.objects[*e as usize]
-                    .enum_values
-                    .iter()
-                    .map(|(_, n)| n.as_str())
-                    .collect::<Vec<_>>()
-                    .join(",")
-                    .into(),
-                _ => String::new().into(),
-            });
+            set!(
+                r,
+                t,
+                10,
+                Value::Text(match &f.ty {
+                    RtType::Option(m) => m.join(",").into(),
+                    RtType::Enum(e) => c.objects[*e as usize]
+                        .enum_values
+                        .iter()
+                        .map(|(_, n)| n.as_str())
+                        .collect::<Vec<_>>()
+                        .join(",")
+                        .into(),
+                    _ => String::new().into(),
+                })
+            );
         }
         // A control bound to a page variable names the variable and has no source field
         // (corpus:"Test Page Control Field Tree"/Record_PageControlField_ControlNestedThreeGroupsDeep_IsARow, corpus:"Test Page Control Field Tree"/Record_PageControlField_TableBoundControl_SourceExpressionIsTheFieldName).
@@ -671,7 +753,7 @@ fn control_row(
                 .globals
                 .get(*slot)
                 .ok_or_else(|| format!("page '{}' control '{}': no such variable", o.name, ctl.name))?;
-            r[pos(t, 9)] = Value::Text(g.name.clone().into());
+            set!(r, t, 9, Value::Text(g.name.clone().into()));
         }
         // A control bound to an expression of a served form (`Control::expr_source`) has no source field and names the
         // expression as written; an undeclared Editable is `True` for an array element or a record variable's field and
@@ -681,8 +763,13 @@ fn control_row(
         // kept, and an undeclared Editable is `False` (corpus:"LT X3 PCF Call Controls"/ApiPage_CallControlRows, corpus:"LT X3 PCF Call Controls"/CardPage_CallControlRows, al-runner
         // issue 6368; corpus PR 874, branch al-runtime-rs-staging-x3 at 83d0857d, not yet on master).
         Binding::Expr(_) if let Some((text, editable)) = &ctl.expr_source => {
-            r[pos(t, 9)] = Value::Text(text.clone().into());
-            r[pos(t, 7)] = bool_prop(o, ctl, "editable", if *editable { "True" } else { "False" })?;
+            set!(r, t, 9, Value::Text(text.clone().into()));
+            set!(
+                r,
+                t,
+                7,
+                bool_prop(o, ctl, "editable", if *editable { "True" } else { "False" })?
+            );
             return Ok(true);
         }
         // A single call of another form (a built-in such as `field(companyName; CompanyName)`, a method call written with a space,
@@ -700,9 +787,9 @@ fn control_row(
                     .into(),
                 )
             };
-            r[pos(t, 9)] = unpinned("SourceExpression");
+            set!(r, t, 9, unpinned("SourceExpression"));
             if !ctl.props.iter().any(|(k, _)| k == "editable") {
-                r[pos(t, 7)] = unpinned("Editable");
+                set!(r, t, 7, unpinned("Editable"));
             }
             return Ok(true);
         }

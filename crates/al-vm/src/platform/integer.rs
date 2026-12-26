@@ -6,6 +6,7 @@
 //! (152-181), the union of several ranges (184-243), an inverted range (96-106).
 
 use super::{blank, pos, ranges, refused};
+use crate::platform::{column, set};
 use al_builtins::filter::FieldFilter;
 use al_builtins::value::Value;
 use al_data::{Row, Scan, StoreError, TableDef};
@@ -27,12 +28,12 @@ fn num(v: &Value) -> Option<i64> {
 
 fn row(t: &TableDef, n: i64) -> Row {
     let mut r = blank(t);
-    r[pos(t, NUMBER)] = Value::Integer(n as i32);
+    set!(r, t, NUMBER, Value::Integer(n as i32));
     r
 }
 
 fn set(t: &TableDef, filters: &[FieldFilter]) -> Result<ranges::Set, StoreError> {
-    ranges::of_field(filters, pos(t, NUMBER), &num, LOW, HIGH).map_err(|e| refused(format!("Integer: {e}")))
+    ranges::of_field(filters, pos(t, NUMBER)?, &num, LOW, HIGH).map_err(|e| refused(format!("Integer: {e}")))
 }
 
 pub(super) fn get(t: &TableDef, pk: &[Value]) -> Result<Option<Row>, StoreError> {
@@ -46,7 +47,11 @@ pub(super) fn get(t: &TableDef, pk: &[Value]) -> Result<Option<Row>, StoreError>
 pub(super) fn next(t: &TableDef, scan: &Scan) -> Result<Option<Row>, StoreError> {
     super::refuse_unpinned(scan.filters)?;
     let set = set(t, scan.filters)?;
-    let others: Vec<&FieldFilter> = scan.filters.iter().filter(|f| f.field != pos(t, NUMBER)).collect();
+    let others: Vec<&FieldFilter> = scan
+        .filters
+        .iter()
+        .filter(|f| Some(f.field) != column(t, NUMBER))
+        .collect();
     let mut after = scan.after.and_then(|a| a.first()).and_then(num);
     let mut examined = 0;
     while let Some(n) = ranges::step(&set, after, scan.ascending) {
@@ -66,10 +71,10 @@ pub(super) fn next(t: &TableDef, scan: &Scan) -> Result<Option<Row>, StoreError>
 pub(super) fn count(t: &TableDef, filters: &[FieldFilter]) -> Result<usize, StoreError> {
     super::refuse_unpinned(filters)?;
     let set = set(t, filters)?;
-    if filters.iter().all(|f| f.field == pos(t, NUMBER)) {
+    if filters.iter().all(|f| Some(f.field) == column(t, NUMBER)) {
         return Ok(ranges::size(&set) as usize);
     }
-    let others: Vec<&FieldFilter> = filters.iter().filter(|f| f.field != pos(t, NUMBER)).collect();
+    let others: Vec<&FieldFilter> = filters.iter().filter(|f| Some(f.field) != column(t, NUMBER)).collect();
     if ranges::size(&set) > SEARCH_LIMIT {
         return Err(refused("Integer: a filter on another column over too many numbers"));
     }

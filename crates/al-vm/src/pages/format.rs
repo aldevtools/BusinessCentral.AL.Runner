@@ -83,7 +83,7 @@ impl Session {
                     );
                 }
                 let rec = self.page_rec(st);
-                crate::records::write_call_xrec::note_buffer_read(&rec);
+                crate::records::write_call_xrec::note_buffer_read(&rec, Some(pos));
                 // The row the client shows of a part the host's code moved Rec of (`PageState::client_row`).
                 let shown = st.borrow().client_row.as_ref().map(|row| row[pos].clone());
                 let v = shown.unwrap_or_else(|| rec.borrow().fields[pos].clone());

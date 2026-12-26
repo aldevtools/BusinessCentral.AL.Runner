@@ -5,6 +5,7 @@
 
 pub mod array_builtins;
 mod blob_form;
+mod buffer_assumption;
 mod closing_date_days;
 mod conv_undefined;
 mod date_difference;
@@ -20,6 +21,7 @@ pub mod metadata_not_found;
 pub mod read_isolation;
 pub mod recordref_closed;
 pub mod signature;
+mod stored_size;
 pub mod stream;
 pub mod stream_after_stop;
 pub(crate) mod stream_bigtext;
@@ -127,3 +129,4 @@ pub mod sessiontypes;
 pub mod sqlcount;
 pub mod sysenum;
 pub mod system_option_eval;
+pub mod xport_view;

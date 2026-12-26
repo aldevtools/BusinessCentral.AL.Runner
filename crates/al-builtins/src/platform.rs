@@ -742,6 +742,18 @@ pub const PINNED_TABLES: &[u32] = &[
 /// gives, as file:line under `corpus/tests/`). Where the provider answers only some rows (a declared property
 /// that no test pins), the other rows hold `Value::Unknown`, and the comment says so.
 pub const PINNED_ELSEWHERE: &[(u32, &str, &str)] = &[
+    // AllObj and AllObjWithCaption. Name, a column of BC 29 that the corpus names only under `BC29PLUS` (the list is generated
+    // with the symbols of BC 27); unknown for the object types no test measures (al-vm objects.rs `name_value`).
+    (
+        2_000_000_038,
+        "5",
+        "al-language/install-upgrade/install-triggers/AllObjInstallColumns.al:302",
+    ),
+    (
+        2_000_000_058,
+        "5",
+        "al-language/install-upgrade/install-triggers/AllObjInstallColumns.al:304",
+    ),
     // Application Object Metadata. Metadata of a query: present, and what QueryMetadataReader.FromStream reads from it
     // (System Application through Base Application's ODataUtility.GetTenantWebServiceMetadata). Its bytes stay opaque.
     (

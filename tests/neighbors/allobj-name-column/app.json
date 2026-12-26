@@ -1,0 +1,23 @@
+{
+  "id": "3e0c1a52-7b1f-4d56-8a0e-5a11ab0b0005",
+  "name": "Neighbors: AllObj Name",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "29.0.0.0",
+  "runtime": "18.0",
+  "target": "Cloud",
+  "idRanges": [
+    {
+      "from": 50100,
+      "to": 50149
+    }
+  ],
+  "dependencies": [
+    {
+      "id": "3e0c1a52-7b1f-4d56-8a0e-5a11ab0b0006",
+      "name": "Neighbors: AllObj Name Base",
+      "publisher": "al-runner neighbors",
+      "version": "1.0.0.0"
+    }
+  ]
+}

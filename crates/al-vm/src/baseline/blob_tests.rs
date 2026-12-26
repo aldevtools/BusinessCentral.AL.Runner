@@ -155,6 +155,7 @@ fn a_blob_row_read_back_from_the_bytes_keeps_every_buffer_field() {
             pos: 2,
             shared: Some(0),
             went_on: true,
+            at_half: true,
             edits: 7,
         }));
     }

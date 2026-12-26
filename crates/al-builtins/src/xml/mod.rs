@@ -21,6 +21,7 @@ use crate::describe::Describe;
 use crate::json::Handle;
 use crate::native::{Ctx, NativeFn, Signal, unsupported};
 use crate::signature::Signature;
+use crate::text::Txt;
 use crate::value::{LibraryValue, Value};
 use std::cell::RefCell;
 use std::rc::{Rc, Weak};
@@ -38,6 +39,7 @@ mod end_tag;
 mod first_stops;
 mod format_node;
 mod lists;
+mod lone_halves;
 mod manager;
 mod name_table;
 mod names;
@@ -98,8 +100,9 @@ use xpath::*;
 
 pub(super) type NResult = Result<Value, Signal>;
 
-/// Whether `i` is one of the indexes the probes of corpus PR 1856 (XmlListGetBounds.al, XmlListGetReceivers.al) call `Get` with on a list or
-/// collection of `count` items: -1, 0, `count` + 1, `count` + 2 and the largest Integer.
+/// Whether `i` is one of the indexes corpus:"LT Xml List Get Bounds" and corpus:"LT Xml List Get Receivers" (`AddIndexes`,
+/// xml/XmlListGetBounds.al:59, xml/XmlListGetReceivers.al:56) call `Get` with out of range on a list or collection of `count`
+/// items: -1, 0, `count` + 1, `count` + 2 and the largest Integer.
 pub(super) fn is_measured_get_index(count: i32, i: i32) -> bool {
     [-1, 0, count.saturating_add(1), count.saturating_add(2), i32::MAX].contains(&i)
 }
@@ -156,9 +159,13 @@ fn list_with(items: Vec<Handle>, origin: ListOrigin) -> Value {
 }
 
 pub(super) fn arg_text(a: &[Value], i: usize) -> Result<String, Signal> {
+    arg_txt(a, i).map(Txt::into_string)
+}
+
+/// [`arg_text`] with the halves of surrogate pairs it holds: only for a caller that decides what becomes of them.
+pub(super) fn arg_txt(a: &[Value], i: usize) -> Result<Txt, Signal> {
     a.get(i)
         .and_then(crate::native::text_of)
-        .map(String::from)
         .ok_or_else(|| Signal::unsupported(format!("XML argument {i} is not text")))
 }
 

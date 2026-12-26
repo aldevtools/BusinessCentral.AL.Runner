@@ -663,6 +663,7 @@ mod ext_request_page;
 pub(crate) mod ext_request_triggers;
 mod extend;
 mod isolation_level;
+mod mixed_relation;
 mod moved_stub;
 mod multi_extends;
 mod option_field_variant;

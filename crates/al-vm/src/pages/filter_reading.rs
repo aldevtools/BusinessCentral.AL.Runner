@@ -19,9 +19,11 @@
 //!
 //! A read runs under its assumption only where it differs from what the plain read gives (`plain_filter_text`, filter.rs).
 //!
-//! The state is `PageState::filter_reading`. Entry points: `filter_reading_opened` (page_open.rs), `filter_reading_text`,
-//! `filter_reading_bool_text`, `filter_reading_option_text` and `filter_reading_test_set` (filter.rs),
-//! `filter_reading_action_started`, `filter_reading_action_ended` and `filter_reading_card_without_a_row` (action_body.rs).
+//! The state is `PageState::filter_reading` ([`FilterReading`]). Where the rule has no reading for an Enum field, the test's
+//! filter on it starts a `TestSet` of its own (`Session::enum_start`; corpus PR 2713 `G3_*`, `G5_*`). Entry points:
+//! `filter_reading_opened` (page_open.rs), `filter_reading_text`, `filter_reading_bool_text`, `filter_reading_option_text`
+//! and `filter_reading_test_set` (filter.rs), `filter_reading_action_started`, `filter_reading_action_ended` and
+//! `filter_reading_card_without_a_row` (action_body.rs).
 //! `HFS` is HandedFilterSources.al, `HPF` HandedFilterPageFacts.al.
 
 use super::*;
@@ -42,13 +44,19 @@ pub enum FilterReading {
     /// The test set filters since; `rec_text`: the single values it set on a field without a filter, which read as
     /// `Record.GetFilter` until the next re-read. `held`: the filters of `PageSources` with the test's
     /// steps and the later actions applied. `under`: the assumption these reads run under (`reads_under`).
+    /// `enum_only`: the steps started at a filter on an Enum field (`Session::enum_start`), and only the single values in
+    /// `held` that were read again are served.
     TestSet {
         rec_text: Vec<(usize, FilterExpr)>,
         held: Vec<FieldFilter>,
         generation: u32,
         under: Assumption,
+        enum_only: bool,
     },
 }
+
+/// `rec_text`, `held`, `generation` and `enum_only` of a [`FilterReading::TestSet`].
+type Steps = (Vec<(usize, FilterExpr)>, Vec<FieldFilter>, u32, bool);
 
 /// One `TestFilter.SetFilter` the test made, as `filter_reading_test_set` takes it.
 pub(super) enum TestSetStep<'a> {
@@ -205,6 +213,7 @@ impl Session {
                 held,
                 generation,
                 under,
+                ..
             } => {
                 if !identical_filters(&before.filters, &now) {
                     rec_text.clear();
@@ -250,6 +259,8 @@ impl Session {
         let current = self.rec_generation(st);
         let mut s = st.borrow_mut();
         let stale = match &s.filter_reading {
+            // No cell runs an action on a state the Enum start made: main's text from here on.
+            FilterReading::TestSet { enum_only: true, .. } => true,
             FilterReading::PageSources { generation, .. } | FilterReading::TestSet { generation, .. } => {
                 current != Some(*generation)
             }
@@ -369,11 +380,17 @@ impl Session {
                 Some((text, Assumption::TestFilterViewFilterNumber))
             }
             FilterReading::TestSet {
-                rec_text, held, under, ..
+                rec_text,
+                held,
+                under,
+                enum_only,
+                ..
             } => {
-                if !matches!(kind, Kind::Boolean | Kind::Option | Kind::Enum)
-                    || !held.iter().any(|h| h.identical(first))
-                {
+                let served = match enum_only {
+                    true => matches!(first.expr, FilterExpr::Eq(_)),
+                    false => matches!(kind, Kind::Boolean | Kind::Option | Kind::Enum),
+                };
+                if !served || !held.iter().any(|h| h.identical(first)) {
                     return None;
                 }
                 let as_record = first.group == 0
@@ -484,50 +501,63 @@ impl Session {
     fn serves_steps(&self, st: &St) -> bool {
         matches!(
             st.borrow().filter_reading,
-            FilterReading::PageSources { .. } | FilterReading::TestSet { .. }
+            FilterReading::PageSources { .. } | FilterReading::TestSet { enum_only: false, .. }
         )
     }
 
-    /// The test's `TestFilter.SetFilter` on field `pos` took `step`: the next reading state (module header).
-    pub(super) fn filter_reading_test_set(
-        &self,
-        st: &St,
-        table: &TableDef,
-        pos: usize,
-        step: TestSetStep,
-        generation_now: u32,
-    ) {
+    /// The test's `TestFilter.SetFilter` on field `pos` takes `step`: the next reading state (module header).
+    pub(super) fn filter_reading_test_set(&self, st: &St, table: &TableDef, pos: usize, step: TestSetStep) {
         let kind = self.reading_kind(table, pos);
         let english = al_builtins::filter::filter_language() == 1033;
-        let current = Some(generation_now);
+        let current = self.rec_generation(st);
+        let enum_start = english && self.enum_start(st, table, pos, kind);
         let mut s = st.borrow_mut();
         let under = reads_under(&s, kind, &step);
-        let (rec_text, mut held, generation) = match std::mem::take(&mut s.filter_reading) {
+        let served = match std::mem::take(&mut s.filter_reading) {
             FilterReading::PageSources { held, generation } if english && current == Some(generation) => {
-                (Vec::new(), held, generation)
+                Some((Vec::new(), held, generation, false))
             }
             FilterReading::TestSet {
                 rec_text,
                 held,
                 generation,
+                enum_only,
                 ..
-            } if english && current == Some(generation) => (rec_text, held, generation),
-            _ => return,
+            } if english && current == Some(generation) => Some((rec_text, held, generation, enum_only)),
+            _ => None,
         };
-        // The step's own filter on the field is now one the page holds.
-        held.retain(|f| !(f.field == pos && f.group == 0));
-        if let TestSetStep::Set { expr, .. } = &step {
-            held.push(FieldFilter::new(pos, (*expr).clone(), 0));
-        }
-        s.filter_reading = match next_rec_text(rec_text, kind, pos, step) {
-            Some(rec_text) => FilterReading::TestSet {
+        let next = |(rec_text, mut held, generation, enum_only): Steps| {
+            // The step's own filter on the field is now one the page holds.
+            held.retain(|f| !(f.field == pos && f.group == 0));
+            if let (TestSetStep::Set { expr, .. }, true) = (&step, !enum_only || enum_start) {
+                held.push(FieldFilter::new(pos, (*expr).clone(), 0));
+            }
+            let kind = if enum_only && enum_start { Kind::Enum } else { kind };
+            next_rec_text(rec_text, kind, pos, &step).map(|rec_text| FilterReading::TestSet {
                 rec_text,
                 held,
                 generation,
                 under,
-            },
-            None => FilterReading::Main,
+                enum_only,
+            })
         };
+        // The Enum start holds the step's filter alone: that one is known.
+        let started = current
+            .filter(|_| enum_start)
+            .map(|generation| (Vec::new(), Vec::new(), generation, true));
+        s.filter_reading = served
+            .and_then(next)
+            .or_else(|| started.and_then(next))
+            .unwrap_or(FilterReading::Main);
+    }
+
+    /// Whether the test's filter on field `pos` of class `kind` starts a reading of its own: an Enum field of
+    /// `enum_text_field` that the rule has no reading for, on a Worksheet or with captions (corpus PR 2713 `G5_WT`, `G5_LD`,
+    /// `Replace_*`).
+    fn enum_start(&self, st: &St, table: &TableDef, pos: usize, kind: Kind) -> bool {
+        let object = st.borrow().object as usize;
+        let worksheet = self.engine.object_facts[object].page_type == Some(al_ir::PageType::Worksheet);
+        (worksheet || kind == Kind::Other) && self.enum_text_field(st, &self.page_rec(st), table, pos)
     }
 }
 
@@ -558,7 +588,7 @@ fn next_rec_text(
     mut rec_text: Vec<(usize, FilterExpr)>,
     kind: Kind,
     pos: usize,
-    step: TestSetStep,
+    step: &TestSetStep,
 ) -> Option<Vec<(usize, FilterExpr)>> {
     use Kind::*;
     let quiet = rec_text.is_empty();
@@ -579,7 +609,7 @@ fn next_rec_text(
             // A single value on a Boolean, Option or Enum field reads as Rec.GetFilter (HFS:1260, :1757, :1955, :1986;
             // HPF:1179, :2784).
             (Boolean | Option | Enum, FilterExpr::Eq(_)) => {
-                rec_text.push((pos, expr.clone()));
+                rec_text.push((pos, (*expr).clone()));
                 Some(rec_text)
             }
             // No re-read: a value on a Text or Code field (HFS:1757), an OR on a Boolean, Option or Enum field (HFS:1955,

@@ -152,6 +152,63 @@ report 50997 "RE Stated"
     }
 }
 
+// Trees with an item on a table with TableType = Temporary (corpus pull request 2722): below the top item, on the top item, and
+// below it with a property that no report there states on such a table.
+table 50976 "RE Temp Row"
+{
+    TableType = Temporary;
+    fields { field(1; Id; Integer) { } }
+    keys { key(PK; Id) { Clustered = true; } }
+}
+
+report 50975 "RE Temp Below"
+{
+    UsageCategory = None;
+    DefaultLayout = Word;
+    WordLayout = 'ReTempBelow.docx';
+    dataset
+    {
+        dataitem(T; "RT Row")
+        {
+            column(Id; Id) { }
+            dataitem(U; "RE Temp Row") { DataItemTableView = sorting(Id); UseTemporary = true; column(Id2; Id) { } }
+            dataitem(V; Integer) { DataItemTableView = where(Number = const(1)); column(N; Number) { } }
+        }
+    }
+}
+
+report 50974 "RE Temp Top"
+{
+    UsageCategory = None;
+    DefaultLayout = Word;
+    WordLayout = 'ReTempTop.docx';
+    dataset
+    {
+        dataitem(T; "RE Temp Row")
+        {
+            column(Id; Id) { }
+            dataitem(U; "RT Row") { DataItemLink = Id = field(Id); column(Id2; Id) { } }
+            dataitem(V; Integer) { DataItemTableView = where(Number = const(1)); column(N; Number) { } }
+        }
+    }
+}
+
+report 50973 "RE Temp Link Reference"
+{
+    UsageCategory = None;
+    DefaultLayout = Word;
+    WordLayout = 'ReTempLinkReference.docx';
+    dataset
+    {
+        dataitem(T; "RT Row")
+        {
+            column(Id; Id) { }
+            dataitem(U; "RE Temp Row") { DataItemLink = Id = field(Id); DataItemLinkReference = T; column(Id2; Id) { } }
+            dataitem(V; Integer) { DataItemTableView = where(Number = const(1)); column(N; Number) { } }
+        }
+    }
+}
+
 codeunit 50984 "RE Tests"
 {
     var
@@ -188,17 +245,21 @@ codeunit 50984 "RE Tests"
     procedure ExtTriggerBody(): Text begin exit(Body(Report::"RE Ext Trigger Base", 'plain')); end;
     procedure LegacyNestedBody(): Text begin exit(Body(Report::"RE Legacy Nested", '')); end;
     // The answer used: one of the two measured forms of a tree (`Body` saves as a statement without a RecordRef).
-    procedure StatedBody(): Text
+    procedure StatedBody(): Text begin exit(Used(Report::"RE Stated")); end;
+    local procedure Used(ReportId: Integer): Text
     var R: Record "RT Row"; Tmp: Record "RT Row" temporary; O: OutStream; I: InStream; T: Text; Ok: Boolean;
     begin
         R.DeleteAll();
         R.Id := 1; R.Insert();
         Tmp.Data.CreateOutStream(O);
-        Ok := Report.SaveAs(Report::"RE Stated", '', ReportFormat::Html, O);
+        Ok := Report.SaveAs(ReportId, '', ReportFormat::Html, O);
         Tmp.Data.CreateInStream(I);
         I.Read(T);
         exit(T);
     end;
+    procedure ReplaceTempBelow(): Text var T: Text; begin T := Used(Report::"RE Temp Below"); ReplaceRgba(T); exit(Format(T <> '')); end;
+    procedure ReplaceTempTop(): Text var T: Text; begin T := Used(Report::"RE Temp Top"); ReplaceRgba(T); exit(Format(T <> '')); end;
+    procedure ReplaceTempLinkReference(): Text var T: Text; begin T := Used(Report::"RE Temp Link Reference"); ReplaceRgba(T); exit(Format(T <> '')); end;
     procedure ReplaceStated(): Text var T: Text; begin T := StatedBody(); ReplaceRgba(T); exit(Format(T <> '')); end;
     procedure ReplaceNested(): Text var T: Text; begin T := NestedBody(); ReplaceRgba(T); exit(Format(T <> '')); end;
     procedure ReplaceNestedAppTable(): Text var T: Text; begin T := NestedAppTableBody(); ReplaceRgba(T); exit(Format(T <> '')); end;
@@ -319,6 +380,25 @@ fn rendered_text_email_replace_takes_each_form_measured_alone() {
         assert!(!why.contains(USE), "{proc}: {why}");
         assert!(
             assumptions::take_hits().contains(&Assumption::EmailBodyRgbaReplaceKeepsContent),
+            "{proc}"
+        );
+    }
+}
+
+/// An item below the top one on a table with TableType = Temporary takes the replace of a tree that states properties and marks
+/// its assumption (corpus pull request 2722). Such a top item, and a `DataItemLinkReference` on such a table, stay refused.
+#[test]
+fn rendered_text_email_replace_takes_a_temporary_table_below_the_top_item() {
+    assumptions::clear_hits();
+    let why = refusal("ReplaceTempBelow");
+    assert!(!why.contains(USE), "{why}");
+    assert!(assumptions::take_hits().contains(&Assumption::EmailBodyRgbaStatedProperties));
+    for proc in ["ReplaceTempTop", "ReplaceTempLinkReference"] {
+        let why = refusal(proc);
+        // The top item on a temporary table holds no row, so the save itself refuses there.
+        assert!(why.contains("data items another tree"), "{proc}: {why}");
+        assert!(
+            !assumptions::take_hits().contains(&Assumption::EmailBodyRgbaStatedProperties),
             "{proc}"
         );
     }
