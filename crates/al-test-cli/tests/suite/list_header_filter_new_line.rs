@@ -51,6 +51,19 @@ page 50101 "HF Key Rows"
                 begin
                 end;
             }
+            action(AddTwo)
+            {
+                trigger OnAction()
+                var
+                    Row: Record "HF Key Row";
+                begin
+                    Row.Batch := 9;
+                    Row."No." := 'K1';
+                    Row.Insert();
+                    Row."No." := 'K2';
+                    Row.Insert();
+                end;
+            }
         }
     }
 
@@ -105,6 +118,14 @@ page 50100 "HF Rows"
                 end;
             }
             field(PlainCtl; Plain) { }
+            field(ReadCtl; Plain)
+            {
+                trigger OnValidate()
+                begin
+                    SeeRow();
+                end;
+            }
+            field(SeenCtl; Seen) { }
             repeater(Lines)
             {
                 field(NoCtl; Rec."No.") { }
@@ -133,6 +154,12 @@ page 50100 "HF Rows"
     var
         BatchFilter: Integer;
         Plain: Integer;
+        Seen: Text;
+
+    local procedure SeeRow()
+    begin
+        Seen := 'saw ' + Rec."No.";
+    end;
 
     local procedure FilterRows()
     begin
@@ -288,6 +315,54 @@ codeunit 50100 "HF Tests"
         Same('0', Format(Row.Batch));
     end;
 
+    // The OnValidate sees the blank Rec of the line, not the row B1.
+    [Test]
+    procedure CodeReadsTheLineThenTypedField()
+    var
+        P: TestPage "HF Rows";
+        Row: Record "HF Row";
+    begin
+        Rows();
+        P.OpenEdit();
+        P.BatchCtl.SetValue(3);
+        P.ReadCtl.SetValue(7);
+        P.NoteCtl.SetValue('zz');
+        Same('saw', P.SeenCtl.Value().Trim());
+        P.Close();
+        Row.Get('B1');
+        Same('zz', Row.Note);
+    end;
+
+    [Test]
+    procedure PlainSetValueThenClose()
+    var
+        P: TestPage "HF Rows";
+    begin
+        Rows();
+        P.OpenEdit();
+        P.BatchCtl.SetValue(3);
+        P.PlainCtl.SetValue(7);
+        P.Close();
+    end;
+
+    // An action that adds rows to a view without rows left the page on its new-row line, and a typed line is a new row there.
+    [Test]
+    procedure TypedLineAfterAnActionThatAddsRows()
+    var
+        P: TestPage "HF Key Rows";
+        Row: Record "HF Key Row";
+    begin
+        P.OpenEdit();
+        P.BatchCtl.SetValue(9);
+        P.AddTwo.Invoke();
+        P.NoCtl.SetValue('Y1');
+        P.NoteCtl.SetValue('zz');
+        P.Close();
+        Row.Get('Y1');
+        Same('zz', Row.Note);
+        Same('3', Format(Row.Count()));
+    end;
+
     local procedure KeyRows(var P: TestPage "HF Key Rows")
     var
         Row: Record "HF Key Row";
@@ -344,13 +419,15 @@ codeunit 50100 "HF Tests"
 "#;
 
 #[test]
-fn a_set_value_without_a_refresh_below_rows_carries_the_id() {
+fn a_step_on_the_line_carries_the_id_where_something_sees_it() {
     check(
         &run(SRC, "HF Tests"),
         &[
             ("FilterAlone", PASS, false),
             ("PlainSetValueBelowRows", PASS, true),
             ("PlainSetValueOnAViewWithoutRows", PASS, false),
+            ("CodeReadsTheLineThenTypedField", PASS, true),
+            ("PlainSetValueThenClose", PASS, false),
         ],
     );
 }
@@ -371,6 +448,7 @@ fn a_typed_line_answers_as_on_the_row_and_takes_no_id() {
             ("TypedKeyThenUpdateTrue", PASS, true),
             ("FieldSetByCodeThenSaveRecord", PASS, false),
             ("TypedLineOfAViewWithoutRows", PASS, false),
+            ("TypedLineAfterAnActionThatAddsRows", PASS, false),
         ],
     );
 }
