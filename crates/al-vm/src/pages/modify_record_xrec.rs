@@ -21,6 +21,7 @@
 //! `records/nested_validate.rs`).
 
 use super::*;
+use al_builtins::record_op::RecordOp;
 
 /// The page's Rec (by address) whose OnModifyRecord runs now, the page object, its OnModifyRecord routine, whether the page is of the
 /// pinned type (ListPlus), and the page's xRec record.
@@ -33,6 +34,14 @@ pub(crate) struct ModifyRecordXRec {
 }
 
 impl Session {
+    /// `Modify(true)` of the page's `rec`, the row the page saves: its triggers get the page's xRec.
+    pub(super) fn modify_saved_row(&mut self, st: &St, rec: &Rec) -> Result<Value, Signal> {
+        self.pages.page_xrec = Some(self.page_xrec_fields(st));
+        let modified = self.record_op(RecordOp::Modify, rec, &mut [Value::Boolean(true)]);
+        self.pages.page_xrec = None;
+        modified
+    }
+
     /// Runs the OnModifyRecord trigger call `f` of page `st` with the page's xRec noted for `modify_record_validate_xrec`.
     pub(super) fn with_modify_record_xrec<T>(
         &mut self,
@@ -93,7 +102,7 @@ impl Session {
         )
     }
     /// The page's xRec record, `None` on a page without a source table.
-    fn page_xrec_record(&self, st: &St) -> Option<Rec> {
+    pub(super) fn page_xrec_record(&self, st: &St) -> Option<Rec> {
         if !self.has_source(st) {
             return None;
         }

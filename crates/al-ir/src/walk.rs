@@ -314,6 +314,7 @@ fn walk_routine<V: RefVisitor>(r: &mut Routine, v: &mut V) {
         has_with: _,
         local: _,
         internal: _,
+        signature: _,
     } = r;
     field_opt(v, field, TableOf::Trigger);
     for a in attributes {
@@ -594,6 +595,10 @@ fn walk_expr<V: RefVisitor>(e: &mut Expr, v: &mut V) {
             walk_expr(a, v);
             walk_expr(b, v);
         }
+        Expr::IndexOf(a, _, idx) => {
+            walk_expr(a, v);
+            idx.iter_mut().for_each(|x| walk_expr(x, v));
+        }
         Expr::DotNetOperand(x, _) => walk_expr(x, v),
         Expr::Builtin {
             id: _,
@@ -716,6 +721,7 @@ fn walk_field<V: RefVisitor>(f: &mut Field, v: &mut V) {
         caption_class,
         caption_class_refusal: _,
         caption_modified: _,
+        option_caption_modified_by: _,
         auto_format_expression,
         auto_format_refusal: _,
         properties: _,
@@ -1045,6 +1051,7 @@ fn walk_query<V: RefVisitor>(q: &mut Query, v: &mut V) {
             table,
             parent: _,
             left_outer: _,
+            inner_by_column_filter: _,
             right_outer: _,
             link,
             link_items,
@@ -1216,6 +1223,7 @@ fn walk_report_column<V: RefVisitor>(c: &mut ReportColumn, table: TableOf, v: &m
         option_caption_ml: _,
         auto_format_type: _,
         auto_format_expression: _,
+        format_routine: _,
         source_syntax: _,
         source_calls_procedure: _,
         places_table,
@@ -1293,6 +1301,7 @@ fn walk_report_ext<V: RefVisitor>(e: &mut ReportExt, v: &mut V) {
         base,
         on_pre: _,
         on_post: _,
+        on_pre_rendering: _,
         aliases,
         modifies,
         added,

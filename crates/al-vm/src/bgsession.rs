@@ -33,7 +33,8 @@ pub(crate) enum BgWrite {
     ModifyAll,
     DeleteAll,
     Truncate,
-    CreateTask,
+    /// The row of a scheduled task: `TaskScheduler.CreateTask` and `CancelTask`.
+    Task,
 }
 
 /// The written table, as far as the cells tell tables apart.
@@ -66,7 +67,7 @@ impl BgWrite {
     fn measured_on(self, table: BgTable) -> bool {
         use BgTable::{App, Other, RecordLink};
         match (self, table) {
-            (Self::CreateTask, App | RecordLink | Other) => true,
+            (Self::Task, App | RecordLink | Other) => true,
             (Self::Insert | Self::Modify | Self::Delete | Self::ModifyAll | Self::DeleteAll, App | RecordLink) => true,
             (Self::Rename | Self::Truncate, App) => true,
             (Self::Rename | Self::Truncate, RecordLink) => false,
@@ -89,6 +90,7 @@ struct Parked {
     singletons: std::collections::HashMap<usize, Rc<RefCell<Instance>>>,
     si_track: Option<Box<crate::single_track::Track>>,
     bindings: Vec<dispatch::Binding>,
+    page_held: Vec<crate::page_held_bindings::PageHeld>,
     global_group1: group1_sessions::Filters,
     last_error: AlError,
     session_id_override: Option<i32>,
@@ -120,7 +122,17 @@ pub(crate) struct BgNotes {
     taken: std::collections::BTreeSet<(String, String)>,
     /// The session's counts of commits and rollbacks when it took them: one transaction.
     taken_at: Option<(u64, u64)>,
+    /// The last stopped transaction's error of the session was a guarded `Codeunit.Run`'s (cells N01-N03 and N05 of
+    /// BgSessionMatrix.al, corpus-pr2471:"SES BgMx Tests").
+    stopped_by_guarded_run: std::cell::Cell<bool>,
+    /// The media objects and MediaSet members as they were at the session's start or at its last Commit.
+    media_committed: std::collections::HashSet<[u8; 16]>,
+    sets_committed: MediaSets,
+    /// The (set, member) of each `MediaSet` import since then.
+    set_imports: Vec<([u8; 16], [u8; 16])>,
 }
+
+type MediaSets = std::collections::HashMap<[u8; 16], Vec<[u8; 16]>>;
 
 impl Session {
     /// Runs codeunit `codeunit` in a new session to its end and commits what it wrote; the new session's id (see the
@@ -186,7 +198,7 @@ impl Session {
                     let rows = self.store_for(&rc)?.clone();
                     self.temps.insert(to, rows);
                     if let Some(from) = rc.borrow().temp_id.as_ref().map(|t| t.id()) {
-                        self.relation_field_no_stored.copy_table(from, to);
+                        self.assumed_values_stored.copy_table(from, to);
                     }
                 }
                 Some(copy)
@@ -197,11 +209,13 @@ impl Session {
         };
         let id = self.next_background_session_id();
         self.background_measured_at = self.store.mutations();
+        let media_before: std::collections::HashSet<_> = self.media.objects.borrow().keys().copied().collect();
         self.background_notes = BgNotes {
+            media_committed: media_before.clone(),
+            sets_committed: self.media.sets.borrow().clone(),
             starter_step_open: self.sequence_step_open(),
             ..Default::default()
         };
-        let media_before: std::collections::HashSet<_> = self.media.objects.borrow().keys().copied().collect();
         let tx = TxState {
             committed_row_version: self.tx.committed_row_version,
             ..TxState::fresh()
@@ -210,6 +224,7 @@ impl Session {
             singletons: std::mem::take(&mut self.singletons),
             si_track: self.si_track.take(),
             bindings: std::mem::take(&mut self.events.bindings),
+            page_held: std::mem::take(&mut self.events.page_held),
             global_group1: std::mem::take(&mut self.global_group1.filters),
             last_error: std::mem::take(&mut self.last_error),
             session_id_override: self.session_id_override.replace(id),
@@ -241,10 +256,8 @@ impl Session {
         }
         // The guarded run caught the session's error: it is the session's last error, which the starting session's replaces below.
         let session_error = std::mem::take(&mut self.last_error);
-        // A media imported in the session: BC drops the Tenant Media row of an import its failure rolls back (cells Q01, Q02), the
-        // runtime keeps it (`rollback_transaction` restores removed media only), so such a session is not served.
-        if self.media.objects.borrow().keys().any(|id| !media_before.contains(id)) {
-            self.background_notes.unmeasured = true;
+        if failed {
+            self.bg_drop_uncommitted_media(&media_before);
         }
         // A write that no site of `bg_write_done` took in is one no cell measured (an allow list: the kinds of write the matrix
         // BgSessionMatrix.al runs are the ones that note themselves; every other write of the store is unmeasured).
@@ -254,6 +267,7 @@ impl Session {
         self.singletons = parked.singletons;
         self.si_track = parked.si_track;
         self.events.bindings = parked.bindings;
+        self.events.page_held = parked.page_held;
         self.global_group1.filters = parked.global_group1;
         self.last_error = parked.last_error;
         self.session_id_override = parked.session_id_override;
@@ -313,12 +327,13 @@ impl Session {
     /// sees no error. `no_record` is a call that hands no Record over. Measured on BC 28.5 and 29.0, the same on both (assumption `failed-session-rolls-back`): any number of
     /// Insert, Modify and Delete calls on one or two tables, with 0 to 10 Commits, with a Commit before a Modify or a Delete,
     /// ModifyAll, DeleteAll, Truncate and Rename, the same writes through a RecordRef, record links (AddLink, DeleteLink,
-    /// DeleteLinks, CopyLinks on a Record and a RecordRef), scheduled tasks (CreateTask), IsolatedStorage (every scope), a
+    /// DeleteLinks, CopyLinks on a Record and a RecordRef), scheduled tasks (CreateTask, CancelTask), IsolatedStorage (every scope), a
     /// nested `Codeunit.Run` that commits or fails. Served for a call with no Timeout, a plain Record handed over and an
-    /// error of the kinds below (with no Record, for an `uncatchable` one only). A number NumberSequence.Next took stays taken
+    /// error of the kinds below (with no Record, for an `uncatchable` one and an `Error` with a non-empty literal as its only
+    /// argument). A number NumberSequence.Next took stays taken
     /// ([`BgNotes`]), also in a session that ends with an `uncatchable` error (assumption `failed-session-number-stays`). A call of
-    /// TaskScheduler.CancelTask or of any other NumberSequence method (a Restart, Delete or Insert is rolled back by a rule of
-    /// its own, which depends on the writes before it) keeps main's answer.
+    /// any other NumberSequence method (a Restart, Delete or Insert is rolled back by a rule of its own, which depends on the
+    /// writes before it) keeps main's answer.
     fn failed_session_served(
         &mut self,
         e: &AlError,
@@ -341,16 +356,26 @@ impl Session {
                 K::Unknown => e.code == "DB:RecordExists",
                 _ => false,
             };
-        let measured_record = plain_record || (no_record && uncatchable);
+        // With no Record, BC measured the `ModuleInfo` read's error and `Error('plain x')` (corpus PR 2618
+        // ModuleInfoUncatchable.al E1, E2; ModuleInfoUncatchableNumbers.al `NoRecord_*_Error`). A literal with arguments,
+        // an empty one and every other kind are measured with a Record handed over only.
+        let measured_record = plain_record || (no_record && (uncatchable || e.bare_literal));
         let notes = std::mem::take(&mut self.background_notes);
+        let measured_error = measured_error
+            || (notes.stopped_by_guarded_run.get() && e.message == crate::transactions::TRANSACTION_STOPPED);
         // A number stays (BgSessionBoundaries.al S05-S07 for an `Error`; the number cells of the `ModuleInfo` read's
         // assumption for its error): the one rollback since the Next is the session's own, and no commit came between.
         let now = (self.commits, self.rollbacks_made());
         let numbers_stay = (notes.taken_at).is_none_or(|(commits, rollbacks)| (commits, rollbacks + 1) == now);
         let shape = timeout_ms.is_none() && measured_record && measured_error && !notes.unmeasured && numbers_stay;
         let target = self.engine.target.as_ref();
-        let served = shape
-            && al_builtins::assumptions::measured_in(target, al_version::failed_session_rollback_measured(target));
+        // Without a Record, the `Error` cells were read on fewer majors than the rest.
+        let majors = if no_record && !uncatchable {
+            al_version::failed_session_no_record_error_measured(target)
+        } else {
+            al_version::failed_session_rollback_measured(target)
+        };
+        let served = shape && al_builtins::assumptions::measured_in(target, majors);
         if served {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::FailedSessionRollsBack);
             for key in &notes.taken {
@@ -411,9 +436,10 @@ impl Session {
         self.bg_write_check();
     }
 
-    /// `TaskScheduler.CreateTask`'s row, a system table's, before it is written.
+    /// The row of `TaskScheduler.CreateTask` or `CancelTask`, a system table's, before it is written or deleted (cells K01-K05
+    /// and K05c of BgSessionMatrix.al, corpus-pr2471:"SES BgMx Tests").
     pub(crate) fn bg_task_row_write(&mut self) {
-        self.bg_note_write(BgWrite::CreateTask, BgTable::Other);
+        self.bg_note_write(BgWrite::Task, BgTable::Other);
         self.bg_write_check();
     }
 
@@ -443,7 +469,65 @@ impl Session {
         }
     }
 
-    /// The session `StartSession` started called NumberSequence or CancelTask: what a failed session leaves of it is not served.
+    /// A guarded `Codeunit.Run` stops on the open write transaction: its error, noted as the guarded run's.
+    pub(crate) fn guarded_run_stopped(&self) -> Signal {
+        let stop = self.transaction_stopped();
+        self.background_notes.stopped_by_guarded_run.set(true);
+        stop
+    }
+
+    /// The stopped transaction's error is raised ([`Self::transaction_stopped`]): an earlier guarded run's, trapped since,
+    /// is not the one that ends the session.
+    pub(crate) fn bg_note_other_stop(&self) {
+        self.background_notes.stopped_by_guarded_run.set(false);
+    }
+
+    /// The session committed: its media objects and set members stay.
+    pub(crate) fn bg_note_commit(&mut self) {
+        if self.background_session {
+            self.background_notes.media_committed = self.media.objects.borrow().keys().copied().collect();
+            self.background_notes.sets_committed = self.media.sets.borrow().clone();
+            self.background_notes.set_imports.clear();
+        }
+    }
+
+    pub(crate) fn bg_note_set_import(&mut self, set: [u8; 16], member: [u8; 16]) {
+        if self.background_session {
+            self.background_notes.set_imports.push((set, member));
+        }
+    }
+
+    /// The failed session's imports since its last Commit leave Tenant Media and their MediaSet, whatever the import
+    /// method and whether the record they went into was written, never written or temporary (cells MS?? and MF??, PS??
+    /// and PF?? of BgSessionMedia.al, corpus PR 2734). Not in a cell: an import it committed, an import into a Media
+    /// Resources row, and a set that changed by anything but the imports (`MediaSet.Insert`, `Remove`).
+    fn bg_drop_uncommitted_media(&mut self, before: &std::collections::HashSet<[u8; 16]>) {
+        let notes = &mut self.background_notes;
+        let committed = std::mem::take(&mut notes.media_committed);
+        let sets_committed = std::mem::take(&mut notes.sets_committed);
+        let mut imported = sets_committed.clone();
+        for (set, member) in std::mem::take(&mut notes.set_imports) {
+            imported.entry(set).or_default().push(member);
+        }
+        let mut objects = self.media.objects.borrow_mut();
+        if committed.iter().any(|id| !before.contains(id)) {
+            notes.unmeasured = true;
+        }
+        let outside = self.media.outside_tenant.borrow();
+        let new: Vec<_> = objects.keys().filter(|id| !committed.contains(*id)).copied().collect();
+        // With no import, the sets stay as the session left them.
+        if new.is_empty() {
+            return;
+        }
+        let mut sets = self.media.sets.borrow_mut();
+        if new.iter().any(|id| outside.contains(id)) || *sets != imported {
+            notes.unmeasured = true;
+        }
+        *sets = sets_committed;
+        objects.retain(|id, _| committed.contains(id));
+    }
+
+    /// The session `StartSession` started called NumberSequence: what a failed session leaves of it is not served.
     pub(crate) fn note_background_unmeasured(&mut self) {
         if self.background_session {
             self.background_notes.unmeasured = true;

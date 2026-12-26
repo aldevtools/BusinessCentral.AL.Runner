@@ -234,6 +234,7 @@ impl Session {
         let xrec = self
             .card_insert_validate_xrec(rec, site, with_value, owner)
             .or_else(|| self.nested_validate_xrec(rec, &before.0))
+            .or_else(|| self.stamp_xrec(site, rec, before))
             .or_else(|| self.write_call_validate_xrec(rec))
             .unwrap_or_else(|| Self::validate_xrec_handle(rec, before));
         let nest = self.enter_nested_validate(rec, &xrec, &before.0);
@@ -561,7 +562,7 @@ impl Session {
 
     /// Notes that another record's fields went into the record `rec` (its state `d`, borrowed), which keeps its row version:
     /// on every running Validate of `rec` (`ValidateRun::whole_write`), on the buffer's row version
-    /// (`HeldVersion::fields_replaced`) and on the buffer (`RecordState::fields_from_other`, until a `Clear`). The writers: `Session::replace_record_fields` and `Record.TransferFields`
+    /// (`HeldVersion::fields_replaced`) and on the buffer (`RecordState::fields_from_other`, until a `Clear`), and ends its note of an import (`uncreated_import.rs`). The writers: `Session::replace_record_fields` and `Record.TransferFields`
     /// (`recmeta.rs`), which keeps the version unless it takes the key from a record of the same table.
     pub(crate) fn note_fields_from_other_record(&mut self, rec: &Rec, d: &mut RecordState, writer: WholeWriter) {
         let write = self.touch_here(None, None);
@@ -575,6 +576,7 @@ impl Session {
             h.fields_replaced = true;
         }
         d.fields_from_other = true;
+        d.uncreated_import.end();
     }
 
     /// The depth of the call stack the trigger of the one Validate of the record at `handle` runs at, when that Validate is a
@@ -665,11 +667,13 @@ impl Session {
     /// AfterValidateSubscriber_* `B(rec=BLUE,x=BLUE)`, corpus:"LT VS Validate In Subscriber"/OnValidate_CodeunitValidatesSameFieldAgain
     /// OnValidate_CodeunitValidatesSameFieldAgain `B(rec=INNER,x=BLUE)`; al-runner issue 6924 item 3.9).
     /// A part's link stamp is the platform's own Validate: it sees the blank line it pushed whatever code runs
-    /// (corpus:"LT QJ Part Propagation Tests"/QT_ValPartSplit_Empty_New_ThenType `T.Doc.V(H1 x= ln=0)`).
-    pub(crate) fn outer_validate_before(&self, rec: &Rec) -> Option<BeforeImage> {
+    /// (corpus:"LT QJ Part Propagation Tests"/QT_ValPartSplit_Empty_New_ThenType `T.Doc.V(H1 x= ln=0)`). A Validate that other
+    /// code nests in the stamp sees the record as it is, as in any other Validate (corpus PR 2803, codeunit "TBL QXT Tests").
+    pub(crate) fn outer_validate_before(&self, rec: &Rec, site: Option<ValidateSite>) -> Option<BeforeImage> {
         let handle = Rc::as_ptr(rec) as usize;
         let (_, before) = self.validating.iter().rev().find(|(h, _)| *h == handle)?;
-        (self.own_code_runs_on(rec) || self.stamp_validating.contains(&handle)).then(|| before.clone())
+        let stamp = site == Some(ValidateSite::PartLink) && self.link_stamp(handle).is_some();
+        (stamp || self.own_code_runs_on(rec)).then(|| before.clone())
     }
 
     /// Whether the Validates `runs` of one record `rec` (the innermost one's trigger in frame `o`, the code running now in

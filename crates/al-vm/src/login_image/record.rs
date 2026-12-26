@@ -26,8 +26,6 @@ pub(crate) struct RecordNode {
     moved_to_session_company: bool,
     fields: Vec<Frozen>,
     filters: Vec<PlainFilter>,
-    /// The (field, group) of the filters under a note (`FilterSet::note_unread_writer`).
-    unread_writers: Vec<(usize, i32)>,
     decimal_cut_filters: Vec<PlainFilter>,
     filter_generation: al_builtins::value::FilterGeneration,
     filter_group: i32,
@@ -67,7 +65,7 @@ pub(crate) struct RecordNode {
     globals: Option<NodeId>,
     unpinned_buffer: Option<&'static str>,
     view_assumptions: std::collections::BTreeSet<al_builtins::assumptions::Assumption>,
-    buffer_assumption: Option<al_builtins::assumptions::Assumption>,
+    buffer_assumption: Option<al_builtins::value::BufferAssumption>,
     innermost_xrec_assumed: bool,
     auto_calc_dropped: bool,
     row_source: RowSource,
@@ -91,7 +89,6 @@ impl RecordNode {
             });
         all(&self.fields)
             + self.filters.len() * size_of::<PlainFilter>()
-            + self.unread_writers.len() * size_of::<(usize, i32)>()
             + self
                 .marks
                 .iter()
@@ -128,6 +125,7 @@ struct LoadNode {
     list: LoadList,
     buffer: Option<BufferNode>,
     partial: bool,
+    write_mark: al_builtins::load_write_mark::WriteMark,
 }
 
 #[derive(Debug)]
@@ -276,6 +274,8 @@ impl Walker<'_> {
             // The image thaws it unset: the group A hand-on then keeps main's refusal.
             codeunit_read: _,
             row_source,
+            // The image thaws it unset: the mark in `unpinned_buffer` then refuses every use.
+            uncreated_import: _,
             // No kind of mark exists yet (ADR-088): the set is empty, and the thaw makes an empty one.
             value_marks: _,
         } = r;
@@ -288,6 +288,10 @@ impl Walker<'_> {
         }
         if *failed_insert_id {
             return Err(refuse("Record whose SystemId a failed Insert nulled on an assumption"));
+        }
+        // The frozen fields are values alone: the thaw would lose the mark (al-vm `platform/assumed_value.rs`).
+        if fields.value_mark().is_some() {
+            return Err(refuse("Record holding a value that rests on an assumption"));
         }
         if run_page_link.is_some() {
             return Err(refuse("Record with a page link"));
@@ -352,7 +356,6 @@ impl Walker<'_> {
             moved_to_session_company: *moved_to_session_company,
             fields: self.field_values(fields, path)?,
             filters: plain_filters,
-            unread_writers: filters.unread_writers().to_vec(),
             decimal_cut_filters: plain_cut_filters,
             filter_generation: *filter_generation,
             filter_group: *filter_group,
@@ -391,7 +394,7 @@ impl Walker<'_> {
             globals,
             unpinned_buffer: *unpinned_buffer,
             view_assumptions: view_assumptions.clone(),
-            buffer_assumption: *buffer_assumption,
+            buffer_assumption: buffer_assumption.clone(),
             innermost_xrec_assumed: *innermost_xrec_assumed,
             auto_calc_dropped: *auto_calc_dropped,
             row_source: *row_source,
@@ -421,7 +424,12 @@ impl Walker<'_> {
     }
 
     fn load(&mut self, l: &LoadState, path: &str) -> Result<LoadNode, NotImaged> {
-        let LoadState { list, buffer, partial } = l;
+        let LoadState {
+            list,
+            buffer,
+            partial,
+            write_mark,
+        } = l;
         if buffer.as_ref().is_some_and(|b| b.row_cache.0.is_some()) {
             return Err(NotImaged::Value {
                 path: path.to_string(),
@@ -456,6 +464,7 @@ impl Walker<'_> {
             list: list.clone(),
             buffer,
             partial: *partial,
+            write_mark: *write_mark,
         })
     }
 
@@ -513,6 +522,8 @@ impl Walker<'_> {
             version,
             commits,
             store_changes,
+            // Read only on the way to an import into the same local variable, which no image holds.
+            statement: _,
         } = m;
         let store = match temp {
             Some(id) => self.session.temps.get(&id).map_or(0, |s| s.change_counter()),
@@ -545,7 +556,6 @@ impl Maker<'_> {
             moved_to_session_company,
             fields,
             filters,
-            unread_writers,
             decimal_cut_filters,
             filter_generation,
             filter_group,
@@ -602,11 +612,7 @@ impl Maker<'_> {
             crm_opened: Default::default(),
             // A buffer that shared a table's initial values is copied on its first write: an owned one reads the same.
             fields: self.field_values(fields).into(),
-            filters: {
-                let mut set: al_builtins::filter_set::FilterSet = filters.iter().map(PlainFilter::filter).collect();
-                set.note_unread_writer(|f| unread_writers.contains(&(f.field, f.group)));
-                set
-            },
+            filters: filters.iter().map(PlainFilter::filter).collect(),
             decimal_cut_filters: decimal_cut_filters.iter().map(PlainFilter::filter).collect(),
             filter_generation: *filter_generation,
             filter_group: *filter_group,
@@ -661,8 +667,9 @@ impl Maker<'_> {
             globals: globals.map_or_else(TableGlobals::default, |g| self.globals(g)),
             unpinned_buffer: *unpinned_buffer,
             view_assumptions: view_assumptions.clone(),
-            buffer_assumption: *buffer_assumption,
+            buffer_assumption: buffer_assumption.clone(),
             innermost_xrec_assumed: *innermost_xrec_assumed,
+            uncreated_import: Default::default(),
             run_page_link: None,
             page_view: Default::default(),
             codeunit_read: Default::default(),
@@ -691,6 +698,7 @@ impl Maker<'_> {
                 row_cache: Default::default(),
             }),
             partial: l.partial,
+            write_mark: l.write_mark,
         }
     }
 
@@ -730,6 +738,7 @@ impl Maker<'_> {
             version: m.version,
             commits: m.commits,
             store_changes: if m.current { store } else { m.store_changes },
+            statement: None,
         }
     }
 }

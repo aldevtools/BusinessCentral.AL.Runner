@@ -95,7 +95,7 @@ impl Session {
             let of_row = op.xrec.borrow();
             let x = Self::validate_xrec_handle(rec, &(of_row.fields.to_vec(), of_row.unpinned_buffer));
             let mut xs = x.borrow_mut();
-            xs.buffer_assumption = of_row.buffer_assumption;
+            xs.buffer_assumption = of_row.buffer_assumption.clone();
             xs.innermost_xrec_assumed = of_row.innermost_xrec_assumed || !Self::same_values(&of_row.fields, main);
             drop(xs);
             Some(x)

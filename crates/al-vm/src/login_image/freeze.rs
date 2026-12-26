@@ -318,40 +318,47 @@ impl<'a> Walker<'a> {
             object,
             filters,
             filter_replaced,
+            filter_calls,
             top,
             security_filtering,
             run,
+            changed_while_open,
             instance,
             in_before_open,
             closed,
-            reopen,
+            plain_variable,
         } = q;
         if run.is_some() {
             return Err(deferred(path, "Query with an open result set"));
         }
         let mut plain = Vec::with_capacity(filters.len());
-        for (field, expr) in filters {
+        for (field, state) in filters {
+            let al_builtins::query_column_filter::ColumnFilterState::Set(expr, call) = state else {
+                return Err(no_form(path, "query filter removed from a column with a ColumnFilter"));
+            };
             let f = al_builtins::filter::FieldFilter {
-                typed_equal_ends: false,
+                equal_ends: None,
                 lang: 0,
                 field: *field,
                 expr: expr.clone(),
                 group: 0,
             };
             let p = PlainFilter::of(&f).ok_or_else(|| no_form(path, "query filter"))?;
-            plain.push((*field, p.expr));
+            plain.push((*field, p.expr, *call));
         }
         let instance = (instance.as_ref()).map(|i| self.handle(Holder::Instance(i.clone()), 1, format!("{path} code")));
         Ok(QueryNode {
             object: *object,
             filters: plain,
             filter_replaced: *filter_replaced,
+            filter_calls: filter_calls.clone(),
             top: *top,
             security_filtering: *security_filtering,
+            changed_while_open: *changed_while_open,
             instance,
             in_before_open: *in_before_open,
             closed: *closed,
-            reopen: reopen.clone(),
+            plain_variable: *plain_variable,
         })
     }
 

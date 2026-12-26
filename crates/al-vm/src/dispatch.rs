@@ -98,7 +98,7 @@ impl Session {
     ) -> Result<(Value, Vec<Value>), Signal> {
         let origins = std::mem::take(&mut self.events.var_origins);
         let lens = std::mem::take(&mut self.events.publisher_var_lens);
-        let decimal_fields = std::mem::take(&mut self.events.next_decimal_fields);
+        let bound_fields = std::mem::take(&mut self.events.next_bound_fields);
         let engine = self.engine.clone();
         let p = &engine.events.publishers[&(object, routine)];
         // The origin marks reach the subscribers only under the event contract of OptionVarMembersBatch.al (corpus PR 1569):
@@ -247,7 +247,7 @@ impl Session {
         self.events.var_origins = origins;
         self.events.publisher_var_lens = lens;
         self.events.publisher_option_carried = carried;
-        self.events.publisher_decimal_fields = self.publisher_decimal_fields(decimal_fields, p);
+        self.events.publisher_bound_fields = self.publisher_bound_fields(bound_fields, p);
         let raised = self.raise(&call, &mut values);
         self.events.publisher_option_carried.clear();
         self.events.sender_refused = None;
@@ -296,14 +296,62 @@ impl Session {
         if unpinned {
             self.events.unpinned_event_depth += 1;
         }
-        let r = self.raise_to_subscribers(ev, args);
+        let shown = self.events.captions_shown.len();
+        let r = self.raise_to_subscribers(ev, from_publisher, args);
+        self.events.captions_shown.truncate(shown);
         if unpinned {
             self.events.unpinned_event_depth -= 1;
         }
         r
     }
 
-    fn raise_to_subscribers(&mut self, ev: &EventCall, args: &mut [Value]) -> Result<(), Signal> {
+    /// Stores what a subscriber left in its `var` parameters (`finals`, those `keeps` names: the value and the one the
+    /// argument holds) into the publisher arguments they take (`params`: position per parameter, `None` for one passed by
+    /// value) and, when the argument is a global (`origins`), into the global.
+    fn take_back(
+        &mut self,
+        finals: &[Value],
+        params: impl Iterator<Item = Option<usize>>,
+        keeps: impl Fn(&Value, &Value) -> bool,
+        (captions, origins): (&crate::var_option::Captions, &[Option<(Inst, usize)>]),
+        args: &mut [Value],
+    ) {
+        for (v, j) in finals.iter().zip(params) {
+            let Some(j) = j.filter(|j| keeps(v, &args[*j])) else {
+                continue;
+            };
+            if let Value::Library(al_builtins::library_kind::LibraryKind::RecordRef, h) = v {
+                self.variant_refs.note_passed_back(h, self.call_stack.len());
+            }
+            args[j] = crate::var_option::without_captions(captions, j, v, &args[j]);
+            if let Some(Some((inst, g))) = origins.get(j) {
+                self.marked_wrote(inst);
+                self.single_wrote(inst, *g);
+                inst.borrow_mut().globals[*g] = args[j].clone();
+                self.single_written(inst, *g);
+                self.receiver.synced(inst, *g, &args[j]);
+            }
+        }
+    }
+
+    /// [`Self::take_back`] of the subscriber that raised an error (`caught_errors::subscriber_write_kept`).
+    fn take_back_after_error(
+        &mut self,
+        params: impl Iterator<Item = Option<usize>>,
+        marks: (&crate::var_option::Captions, &[Option<(Inst, usize)>]),
+        args: &mut [Value],
+    ) {
+        let finals = self.error_finals.take().unwrap_or_default();
+        self.take_back(
+            &finals,
+            params,
+            crate::caught_errors::subscriber_write_kept,
+            marks,
+            args,
+        );
+    }
+
+    fn raise_to_subscribers(&mut self, ev: &EventCall, from_publisher: bool, args: &mut [Value]) -> Result<(), Signal> {
         let EventCall {
             object,
             event,
@@ -324,8 +372,10 @@ impl Session {
         // PYC_MaxStrLen_EventSubscriberVarParameter: `direct raise field text100` = 100, `subscriber via var param text30` =
         // 30). An event the platform raises has none: MaxStrLen refuses there when it runs.
         let lens = std::mem::take(&mut self.events.publisher_var_lens);
+        let captions = std::mem::take(&mut self.events.publisher_captions);
+        self.show_captions(&captions, args);
         let carried = std::mem::take(&mut self.events.publisher_option_carried);
-        let decimal_fields = std::mem::take(&mut self.events.publisher_decimal_fields);
+        let bound_fields = std::mem::take(&mut self.events.publisher_bound_fields);
         // The publisher's global a `var` argument names is the variable itself while the event runs: whoever changes it (a subscriber
         // through its parameter, or through the sender) changes what the next subscriber receives and what the publisher's caller sees.
         let refresh = |args: &mut [Value]| {
@@ -363,6 +413,9 @@ impl Session {
                     engine.program.objects[s.object].name
                 ));
             }
+            if s.manual && !self.is_login_binding(&inst) {
+                self.marked_manual_ran();
+            }
             refresh(args);
             let r = &engine.program.objects[s.object].routines[s.routine];
             let mut map: Vec<Option<usize>> = Vec::with_capacity(r.params);
@@ -384,8 +437,9 @@ impl Session {
             }
             let call_args: Vec<Value> = map
                 .iter()
-                .map(|m| match m {
-                    Some(j) => args[*j].clone(),
+                .zip(&r.locals)
+                .map(|(m, l)| match m {
+                    Some(j) => crate::var_option::with_captions(&captions, *j, &args[*j], &l.ty),
                     None => sender.clone().expect("sender checked"),
                 })
                 .collect();
@@ -403,7 +457,7 @@ impl Session {
                 .entry((s.object, s.routine))
                 .or_insert(0) += 1;
             let isolate = isolated && !self.store.has_uncommitted();
-            let before = isolate.then(|| (self.store.clone(), self.demo_written.clone()));
+            let before = isolate.then(|| self.isolated_subscriber_save());
             let phase = self.tx.phase;
             // A `var` argument that is a global of the publisher is the same variable as the subscriber's parameter.
             self.events.next_aliases = map
@@ -438,8 +492,8 @@ impl Session {
                     .collect();
             }
             // Called for every subscriber: it marks the publisher parameters this one reaches written.
-            self.events.next_decimal_fields =
-                self.subscriber_decimal_fields(decimal_fields.as_deref(), (s.object, s.routine), &map);
+            self.events.next_bound_fields =
+                self.subscriber_bound_fields(bound_fields.as_deref(), (s.object, s.routine), &map);
             self.events.next_is_subscriber = true;
             self.events.next_event_args = self.event_args(by_value_publisher.as_ref(), object, &s, &map, subscribers);
             self.events.next_blob_event = crate::blob_transfer::measured_subscriber(blob_publisher, s.manual);
@@ -455,7 +509,19 @@ impl Session {
             self.raise_watch_subscriber(Some((s.object, s.routine)));
             self.runner_log_subscriber(isolate, true);
             self.isolated_subscriber_enter(before);
+            // A call that fails before its frame is made leaves none: what an earlier error left is not this subscriber's.
+            self.error_finals = None;
+            let json_bound = self.receiver.bound.len();
+            if engine.routine_facts(s.object, s.routine).var_json {
+                // `args` holds the variable while the subscriber runs.
+                for ((v, m), by_var) in call_args.iter().zip(&map).zip(&r.by_var) {
+                    if m.is_some() && *by_var {
+                        self.receiver.bind(v, None);
+                    }
+                }
+            }
             let called = self.call(s.object, s.routine, inst, call_args);
+            self.receiver.bound.truncate(json_bound);
             let isolated_frame = self.isolated_subscriber_leave(isolate);
             self.runner_log_subscriber(isolate, false);
             self.raise_watch_subscriber(None);
@@ -471,6 +537,17 @@ impl Session {
             self.events.next_aliases.clear();
             self.events.next_event_args.clear();
             self.events.next_var_lens.clear();
+            let var_params = map.iter().zip(&r.by_var).map(|(j, by_var)| j.filter(|_| *by_var));
+            // The publisher's variables keep what the subscriber wrote before its error, an isolated event's too: measured
+            // for an event a publisher procedure of a codeunit, table or page declares. Any other keeps what the subscribers
+            // before this one left.
+            let keeps_after_error = from_publisher
+                && matches!(called, Err(Signal::Error(_)))
+                && engine.program.objects.get(object).is_some_and(|o| {
+                    o.is_kind(al_ir::ObjKind::Codeunit)
+                        || o.is_kind(al_ir::ObjKind::Table)
+                        || o.is_kind(al_ir::ObjKind::Page)
+                });
             let (_, finals) = match called {
                 // An isolated event does not contain a `Signal::Uncatchable`: the publisher fails and later subscribers
                 // do not run (assumption `module-info-read-after-failed-lookup`).
@@ -480,29 +557,22 @@ impl Session {
                     let restored =
                         self.isolated_subscriber_restore(isolated_frame.expect("frame pushed when isolating"));
                     self.undo_isolated_subscriber(restored, phase);
+                    if keeps_after_error {
+                        self.take_back_after_error(var_params, (&captions, &origins), args);
+                    }
                     self.catch_error(*e, crate::caught_errors::TrappedBy::IsolatedSubscriber)?;
                     continue;
+                }
+                Err(e @ Signal::Error(_)) if keeps_after_error => {
+                    self.take_back_after_error(var_params, (&captions, &origins), args);
+                    return Err(e);
                 }
                 r => r?,
             };
             if isolate {
                 self.commit_as(crate::CommitBy::IsolatedEvent);
             }
-            for (i, m) in map.iter().enumerate() {
-                if let (Some(j), true) = (m, r.by_var[i]) {
-                    if let Value::Library(al_builtins::library_kind::LibraryKind::RecordRef, h) = &finals[i] {
-                        self.variant_refs.note_passed_back(h, self.call_stack.len());
-                    }
-                    args[*j] = finals[i].clone();
-                    if let Some(Some((inst, g))) = origins.get(*j) {
-                        // A write of the publisher's global through a subscriber's `var` parameter (ADR-066 amendment 3, R1).
-                        self.marked_wrote(inst);
-                        self.single_wrote(inst, *g);
-                        inst.borrow_mut().globals[*g] = finals[i].clone();
-                        self.single_written(inst, *g);
-                    }
-                }
-            }
+            self.take_back(&finals, var_params, |_, _| true, (&captions, &origins), args);
         }
         refresh(args);
         Ok(())
@@ -540,7 +610,7 @@ impl Session {
             .get(&(key, event.to_string()))
             .into_iter()
             .flatten())
-        .find(|s| foreign(s.object) && (!s.manual || self.is_bound_object(s.object)));
+        .find(|s| foreign(s.object) && s.can_run(|o| self.is_bound_object(o)));
         if let Some(s) = compiled {
             let o = &heads[s.object];
             return Some(format!("{} \"{}\"", o.kind.label(), o.name));
@@ -633,8 +703,9 @@ impl Session {
                 continue;
             }
             if s.manual {
+                self.page_bindings_asked(s.object)?;
                 for inst in self.bound_instances(s.object) {
-                    self.refuse_unpinned_page_binding(&inst)?;
+                    self.claim_carried_binding(&inst);
                     targets.push((s.clone(), inst));
                 }
             } else {
@@ -871,6 +942,12 @@ impl Session {
             .iter()
             .map(|b| &b.instance)
             .filter(|i| i.strong_count() > 0)
+    }
+
+    /// Whether `inst` is one of the instances the test session's login bound ([`Session::only_login_bindings`]).
+    fn is_login_binding(&self, inst: &Inst) -> bool {
+        let login = &self.events.login_bindings;
+        login.iter().any(|l| std::ptr::eq(l.as_ptr(), Rc::as_ptr(inst)))
     }
 
     /// Whether the live manual bindings are none, or exactly the ones the test session's login left

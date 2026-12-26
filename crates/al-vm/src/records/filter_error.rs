@@ -13,16 +13,55 @@ impl Session {
     /// `The filter "<shown>" is not valid for the <field> field on the <table> table. <reason>` with code Filter:CSide (the
     /// reasons and their pins are at the callers in `op_inner.rs` and `setfilter_empty_or_side.rs`).
     pub(crate) fn filter_error(&self, t: &TableDef, pos: usize, shown: &str, reason: &str) -> Signal {
+        self.filter_error_naming(t, &self.field_caption(t, pos), shown, reason)
+    }
+
+    /// `filter_error` with the name `field` for the field.
+    pub(super) fn filter_error_naming(&self, t: &TableDef, field: &str, shown: &str, reason: &str) -> Signal {
         Signal::Error(Box::new(AlError {
             message: format!(
-                "The filter \"{shown}\" is not valid for the {} field on the {} table. {reason}",
-                self.field_caption(t, pos),
+                "The filter \"{shown}\" is not valid for the {field} field on the {} table. {reason}",
                 self.caption(t)
             ),
             code: "Filter:CSide".into(),
             call_stack: String::new(),
             ..Default::default()
         }))
+    }
+
+    /// The Filter:CSide error of a filter text whose value `value` is no member of an Option or Enum field that shows `options`,
+    /// in the session language: 1033 (corpus:"LT GL Filter NonMember"/Enum_NonMember_English1033), 1030
+    /// (corpus:"LT GL Filter NonMember"/Enum_NonMember_Danish1030) and 2067 (corpus:"LT ECR Enum Readers"/ECR_FilterWordsStatus_2067).
+    /// `None` for every other language (not pinned).
+    pub(super) fn not_an_option_error(
+        &self,
+        t: &TableDef,
+        pos: usize,
+        shown: &str,
+        value: &str,
+        options: &[String],
+    ) -> Option<Signal> {
+        let options = options.join(",");
+        let (field, table) = (self.field_caption(t, pos), self.caption(t));
+        let message = match self.global_language() {
+            1033 => {
+                let reason = format!("'{value}' is not an option. The existing options are: {options}");
+                return Some(self.filter_error(t, pos, shown, &reason));
+            }
+            1030 => format!(
+                "Filteret \"{shown}\" er ikke gyldigt for feltet {field} i tabellen {table}. '{value}' er ikke en indstilling. De tilg\u{e6}ngelige indstillinger er: {options}"
+            ),
+            2067 => format!(
+                "Het filter \"{shown}\" is niet geldig voor het veld {field} in de tabel {table}. '{value}' is geen optie. De bestaande opties zijn: {options}"
+            ),
+            _ => return None,
+        };
+        Some(Signal::Error(Box::new(AlError {
+            message,
+            code: "Filter:CSide".into(),
+            call_stack: String::new(),
+            ..Default::default()
+        })))
     }
 
     /// The German error of a date no Date filter reads, `bad` the failing value (corpus:"LT P143 DePlain"/P143_DePlain,
@@ -77,18 +116,23 @@ impl Session {
         }))
     }
 
-    /// The error of a Text filter text `Record.SetFilter` and `FieldRef.SetFilter` reject in an English session
-    /// (`al_builtins::filter::set_filter_text_error`, corpus:"LT RcA SetFilter"/SetFilter_Text_Invalid).
+    /// The error of a filter text that Record.SetFilter and FieldRef.SetFilter reject before the parser reads it, in an English
+    /// session: a Text field's whole texts of `al_builtins::filter::set_filter_text_error`
+    /// (corpus:"LT RcA SetFilter"/SetFilter_Text_Invalid), and a lone range (`lone_range_filter.rs`; `from_al`, `args` there) on `rec`.
     pub(crate) fn check_set_filter_text(
         &self,
         t: &TableDef,
         pos: usize,
+        rec: &Rec,
         text: &str,
-        ty: &RtType,
+        from_al: bool,
+        args: &[Value],
     ) -> Result<(), Signal> {
-        match al_builtins::filter::set_filter_text_error(text, ty) {
+        match al_builtins::filter::set_filter_text_error(text, &t.fields[pos].ty) {
             Some(reason) if self.global_language() == 1033 => Err(self.filter_error(t, pos, text, reason)),
-            _ => Ok(()),
+            _ => self
+                .lone_range_error(from_al, rec.borrow().filter_group, t, pos, args)
+                .map_or(Ok(()), Err),
         }
     }
 }
