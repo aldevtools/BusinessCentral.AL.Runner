@@ -24,11 +24,19 @@ impl CallerRecord {
     /// The rows of a temporary table are not part of the state: the run's row changes stay (corpus:"LT RFR Run Failed Record"/CodeunitRun_FailedRun_TemporaryRecord).
     /// The record methods the variable ran are the runner's own fact, not the record's content (`state_render::compared`
     /// leaves them out too): the live ones stay.
-    pub(crate) fn restore(self, session: &crate::Session) {
+    fn restore(self) -> Rc<RefCell<RecordState>> {
         let CallerRecord(rec, mut state) = self;
         state.methods = rec.borrow().methods;
         *rec.borrow_mut() = state;
-        session.cut_temp_blobs(&mut rec.borrow_mut());
+        rec
+    }
+}
+
+impl crate::Session {
+    /// After a failed guarded run: [`CallerRecord::restore`], which parts a temporary record from its row (`temp_blob_share.rs`).
+    pub(crate) fn restore_caller(&self, caller: CallerRecord) {
+        let rec = caller.restore();
+        self.cut_temp_blobs(&mut rec.borrow_mut());
     }
 }
 
@@ -65,7 +73,7 @@ codeunit 50100 C { procedure Run() begin end; }
         rec.borrow_mut().methods.note(RecordOp::LockTable);
         let taken = CallerRecord::take(&rec);
         rec.borrow_mut().methods.note(RecordOp::Insert);
-        taken.restore(&b.session);
+        taken.restore();
         let r = rec.borrow();
         let m = &r.methods;
         assert!(m.calls == 2 && m.others_are(&[RecordOp::LockTable, RecordOp::Insert]));
