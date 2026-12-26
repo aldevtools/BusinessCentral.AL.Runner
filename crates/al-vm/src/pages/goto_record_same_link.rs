@@ -91,6 +91,10 @@ impl Session {
                 return Ok(false);
             }
         }
+        // The host asked the part to update while it moved: no cell has that, so it reads as before.
+        if child.borrow().refresh.asked() {
+            return Ok(false);
+        }
         let Some((part_field, host_field)) = self.measured_part_and_link(host, control, child) else {
             return Ok(false);
         };
