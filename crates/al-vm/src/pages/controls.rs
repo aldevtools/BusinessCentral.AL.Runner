@@ -831,8 +831,7 @@ impl Session {
                 // A Decimal says what was wrong (testpage/PnC07TestPage.al:ValueAssign_Number_FromText_And_Decimal, a list;
                 // corpus:"LT AH Card Tests"/Close_AfterFailedDecimalConversion and corpus:"LT P82 TestField"/SetValue_Invalid, a card).
                 if ((rec_bound && !no_row) || no_source_expr) && matches!(ty, RtType::Decimal) {
-                    let part = al_builtins::pagefmt::typed_decimal::not_a_part(&text);
-                    msg.push_str(&format!(" '{part}' is not a part of a valid decimal expression."));
+                    msg.push_str(&format!(" {}", al_builtins::pagefmt::typed_decimal::refusal(&text)));
                 }
                 // The number conversion of a table field on a card is a TestValidation error (corpus:"LT AH Card Tests"/Close_AfterFailedIntegerConversion, corpus:"LT AH Card Tests"/Close_AfterFailedDecimalConversion).
                 if card_field && matches!(ty, RtType::Integer | RtType::Decimal) {
@@ -924,7 +923,7 @@ impl Session {
         // corpus:"Test Page Field MinMaxValue"/Seed, corpus:"Test Page Field MinMaxValue"/SetValue_BelowMinDecimal_Refuses, corpus:"Test Page Field MinMaxValue"/SetValue_AboveMaxDecimal_Refuses, corpus:"Test Page Field MinMaxValue"/SetValue_BelowMinInteger_Refuses, corpus:"Test Page Field MinMaxValue"/SetValue_AboveMaxInteger_Refuses, corpus:"Test Page Field MinMaxValue"/SetValue_WithinBounds_Succeeds). A control bound to a variable has
         // its own bounds, with the same texts; a table field's adds the "Select Refresh" suffix
         // (errors/TestPageVariableMinMaxContracts.al:60-130). The value shows as typed for an
-        // integer and with two decimals for a decimal (2.60, 0.40; more decimals are not pinned).
+        // integer; a decimal: `decimal_beyond_bound`.
         {
             // The page field's own MinValue / MaxValue count on a control bound to a table field too (pages/
             // corpus:"LT P119 PgProps Tests"/P119_PageMinMax); then the value shows as the control shows it.
@@ -949,13 +948,6 @@ impl Session {
                     .map(|(_, v)| v.trim().to_string()),
                 (None, None) => page_bound(n),
             };
-            let num = match &parsed {
-                Value::Integer(i) => Some((rust_decimal::Decimal::from(*i), i.to_string())),
-                Value::BigInteger(i) => Some((rust_decimal::Decimal::from(*i), i.to_string())),
-                Value::Decimal(d) if d.normalize().scale() <= 2 => Some((*d, format!("{:.2}", d))),
-                _ => None,
-            };
-            let beyond_pinned = matches!(&parsed, Value::Decimal(d) if d.normalize().scale() > 2);
             let min = bound("minvalue");
             let max = bound("maxvalue");
             let breaks = |b: &Option<String>, below: bool| match (b, &parsed) {
@@ -973,17 +965,16 @@ impl Session {
                 _ => false,
             };
             let (under, over) = (breaks(&min, true), breaks(&max, false));
-            if (under || over) && beyond_pinned {
-                return unsupported(
-                    "SetValue outside MinValue/MaxValue with more than two decimals (how BC shows the value is not pinned)",
-                );
-            }
+            let num = match &parsed {
+                Value::Integer(i) => Some((rust_decimal::Decimal::from(*i), i.to_string())),
+                Value::BigInteger(i) => Some((rust_decimal::Decimal::from(*i), i.to_string())),
+                Value::Decimal(d) if under || over => {
+                    let typed = !from_variant && matches!(arg, Value::Text(_) | Value::Code(_));
+                    Some((*d, self.decimal_beyond_bound(*d, typed, fmt.decimal_places)))
+                }
+                _ => None,
+            };
             if let Some((_, shown)) = num {
-                let shown = if on_the_page && (under || over) {
-                    self.control_text(st, idx, &parsed)?.to_string()
-                } else {
-                    shown
-                };
                 if under {
                     let min = min.unwrap_or_default();
                     return Err(refuse_bound(format!(

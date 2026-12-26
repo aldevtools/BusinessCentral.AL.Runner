@@ -13,11 +13,12 @@ pub enum Typed {
     Number(Decimal),
     /// A plain number with more significant decimal places than the control shows.
     TooManyPlaces(Decimal),
-    /// Neither a number nor a measured calculation.
-    NotAnExpression,
+    /// No number and no calculation: the sentence of the refusal that says why.
+    Refused(String),
 }
 
-/// A number as `[sign] digits [. digits]` or with a minus sign at the end; thousands separators may stand anywhere before the point.
+/// A number as `[sign] digits [. digits] [sign]`, with one sign at most and blanks around it but not behind a sign in front.
+/// Thousands separators may stand anywhere between the first digit and the point.
 struct Number {
     value: Decimal,
     signed: bool,
@@ -28,87 +29,160 @@ struct Number {
 }
 
 fn number(text: &str) -> Option<Number> {
-    let t = text.trim();
-    let (negative, body) = match (t.strip_prefix('-'), t.strip_prefix('+'), t.strip_suffix('-')) {
-        (Some(rest), _, _) => (Some(true), rest),
-        (_, Some(rest), _) => (Some(false), rest),
-        (_, _, Some(rest)) => (Some(true), rest),
-        _ => (None, t),
+    let t = text.trim_matches(' ');
+    let (negative, body) = if let Some(rest) = t.strip_prefix(['-', '+']) {
+        (t.starts_with('-'), rest)
+    } else if let Some(rest) = t.strip_suffix(['-', '+']) {
+        (t.ends_with('-'), rest.trim_end_matches(' '))
+    } else {
+        (false, t)
     };
     let (whole, fraction) = body.split_once('.').unwrap_or((body, ""));
-    let whole = whole.replace(',', "");
     let digits = |s: &str| s.bytes().all(|b| b.is_ascii_digit());
-    if !digits(&whole) || !digits(fraction) || (whole.is_empty() && fraction.is_empty()) {
+    let plain = whole.replace(',', "");
+    if whole.starts_with(',') || !digits(&plain) || !digits(fraction) || (plain.is_empty() && fraction.is_empty()) {
         return None;
     }
     let value: Decimal = match fraction {
-        "" => whole.parse().ok()?,
-        _ => format!("0{whole}.{fraction}").parse().ok()?,
+        "" => plain.parse().ok()?,
+        _ => format!("0{plain}.{fraction}").parse().ok()?,
     };
     Some(Number {
-        value: if negative == Some(true) { -value } else { value },
-        signed: negative.is_some(),
+        value: if negative { -value } else { value },
+        signed: body.len() < t.len(),
         places: fraction.trim_end_matches('0').len(),
-        whole: whole.trim_start_matches('0').len(),
+        whole: plain.trim_start_matches('0').len(),
     })
 }
 
-/// The value of a measured calculation: two operands around one of `+ - * /`, an operand being an unsigned number or another
-/// calculation in parentheses (corpus-pr2842:"TP Typed Decimal Entries"/Text_Calculation_1, Text_Calculation_2, and `(1.234)` of
-/// Text_Negative_1). Two operators without parentheses, blanks and a division by zero are not measured: `None`.
-fn calculation(t: &str) -> Option<Decimal> {
-    let mut depth = 0i32;
-    let mut split = None;
-    for (i, c) in t.char_indices() {
-        match c {
-            '(' => depth += 1,
-            ')' => depth -= 1,
-            '+' | '-' | '*' | '/' if depth == 0 => {
-                if split.replace((i, c)).is_some() {
-                    return None;
-                }
-            }
-            _ => {}
-        }
-        if depth < 0 {
-            return None;
+/// Why a typed calculation has no value.
+enum Fault {
+    /// The part that is no number (`3E2` of `5-3E2`).
+    Part(String),
+    /// A sentence of its own.
+    Sentence(&'static str),
+    /// Not measured, or no single part to name: the whole text is quoted.
+    Whole,
+}
+
+const MISSING: &str = "A character is missing at the end of the expression.";
+const NOT_OPENED: &str = "No opening parenthesis to match closing parenthesis.";
+const BY_ZERO: &str = "You cannot use an expression that divides by zero.";
+
+/// A calculation with `+ - * /` and parentheses, `*` and `/` first, from left to right (observed on a local BC, standalone app
+/// `Typed decimal rest`: Typed_Calc1, Typed_Calc2, Typed_Calc3, Typed_Form).
+struct Calculation<'a> {
+    rest: &'a str,
+}
+
+impl<'a> Calculation<'a> {
+    fn value(text: &'a str) -> Result<Decimal, Fault> {
+        let mut c = Calculation { rest: text };
+        let d = c.sum()?;
+        match c.rest.trim_matches(' ') {
+            "" => Ok(d),
+            r if r.starts_with(['(', ')']) => Err(Fault::Sentence(NOT_OPENED)),
+            _ => Err(Fault::Whole),
         }
     }
-    let Some((at, op)) = split else {
-        return calculation(t.strip_prefix('(')?.strip_suffix(')')?).or_else(|| operand(&t[1..t.len() - 1]));
-    };
-    let (a, b) = (operand(&t[..at])?, operand(&t[at + 1..])?);
-    match op {
-        '+' => a.checked_add(b),
-        '-' => a.checked_sub(b),
-        '*' => a.checked_mul(b),
-        _ => a.checked_div(b),
+
+    fn operator(&mut self, of: [char; 2]) -> Option<char> {
+        let t = self.rest.trim_start_matches(' ');
+        let op = t.chars().next().filter(|c| of.contains(c))?;
+        self.rest = &t[1..];
+        Some(op)
+    }
+
+    fn sum(&mut self) -> Result<Decimal, Fault> {
+        let mut d = self.product()?;
+        while let Some(op) = self.operator(['+', '-']) {
+            let b = self.product()?;
+            d = if op == '+' { d.checked_add(b) } else { d.checked_sub(b) }.ok_or(Fault::Whole)?;
+        }
+        Ok(d)
+    }
+
+    fn product(&mut self) -> Result<Decimal, Fault> {
+        let mut d = self.operand()?;
+        while let Some(op) = self.operator(['*', '/']) {
+            let b = self.operand()?;
+            if op == '/' && b.is_zero() {
+                return Err(Fault::Sentence(BY_ZERO));
+            }
+            d = if op == '*' { d.checked_mul(b) } else { d.checked_div(b) }.ok_or(Fault::Whole)?;
+        }
+        Ok(d)
+    }
+
+    /// `(...)` or a number, each with one sign directly in front. The first character of a number is taken whatever it is, so
+    /// `*2`, `--5` and the `)` of `()` are the parts the refusal names.
+    fn operand(&mut self) -> Result<Decimal, Fault> {
+        let t = self.rest.trim_start_matches(' ');
+        let body = t.strip_prefix(['-', '+']).unwrap_or(t);
+        let Some(first) = body.chars().next() else {
+            return Err(if t.is_empty() { Fault::Whole } else { Fault::Sentence(MISSING) });
+        };
+        if first == '(' {
+            self.rest = &body[1..];
+            let d = self.sum()?;
+            let after = self.rest.trim_start_matches(' ');
+            self.rest = match after.strip_prefix(')') {
+                Some(r) => r,
+                None if after.is_empty() => return Err(Fault::Sentence(MISSING)),
+                None => return Err(Fault::Whole),
+            };
+            return Ok(if t.starts_with('-') { -d } else { d });
+        }
+        let from = t.len() - body.len() + first.len_utf8();
+        let end = t[from..].find(['+', '-', '*', '/', ')']).map_or(t.len(), |i| from + i);
+        let part = &t[..end];
+        self.rest = &t[end..];
+        match number(part) {
+            Some(n) => Ok(n.value),
+            None if part.trim_end_matches(' ') == part => Err(Fault::Part(part.to_string())),
+            None => Err(Fault::Whole),
+        }
     }
 }
 
-fn operand(t: &str) -> Option<Decimal> {
-    if t.starts_with('(') {
-        return calculation(t);
-    }
-    number(t).filter(|n| !n.signed && t.trim() == t).map(|n| n.value)
+/// The value of a typed calculation, or the sentence of its refusal. A sign at the end belongs to the whole text: `(1.234)-` is
+/// -1.234 and `1+` is 1.
+fn calculation(text: &str) -> Result<Decimal, String> {
+    let t = text.trim_matches(' ');
+    let signless = t.strip_suffix(['-', '+']).filter(|r| !r.is_empty());
+    let value = Calculation::value(signless.unwrap_or(t)).map(|d| match signless {
+        Some(_) if t.ends_with('-') => -d,
+        _ => d,
+    });
+    // A sign at the end of a calculation with an operator of its own is not measured.
+    let value = match signless {
+        Some(r) if value.is_ok() && r[1..].contains(['+', '-', '*', '/']) => Err(Fault::Whole),
+        _ => value,
+    };
+    value.map_err(|f| match f {
+        Fault::Part(p) => not_a_part(&p),
+        Fault::Sentence(s) => s.to_string(),
+        Fault::Whole => not_a_part(text),
+    })
 }
 
 fn rounded(d: Decimal, max: u32) -> Decimal {
     d.round_dp_with_strategy(max, RoundingStrategy::MidpointAwayFromZero)
 }
 
-/// The typed text `text` in a control that shows at most `max` decimal places. Only a plain number is held to the places: one
-/// with a sign and a calculation are rounded (corpus-pr2842:"TP Typed Decimal Entries"/Text_Negative_1). A blank after a number
-/// with too many places is not measured: it is rounded, as before.
+/// The typed text `text` in a control that shows at most `max` decimal places. Only a plain number is held to the places, blanks
+/// around it or not: one with a sign and a calculation are rounded (corpus-pr2842:"TP Typed Decimal Entries"/Text_Negative_1).
 pub fn read(text: &str, max: u32) -> Typed {
-    let t = text.trim();
-    if t.is_empty() {
+    if text.trim().is_empty() {
         return Typed::Number(Decimal::ZERO);
     }
     let Some(n) = number(text) else {
-        return calculation(t).map_or(Typed::NotAnExpression, |d| Typed::Number(rounded(d, max)));
+        return match calculation(text) {
+            Ok(d) => Typed::Number(rounded(d, max)),
+            Err(why) => Typed::Refused(why),
+        };
     };
-    if n.signed || text.ends_with(' ') {
+    if n.signed {
         return Typed::Number(rounded(n.value, max));
     }
     if max < NO_LIMIT {
@@ -158,18 +232,17 @@ pub fn places_refusal(text: &str, caption: &str, max: u32) -> String {
     )
 }
 
-/// The part of a refused text the error quotes: the whole text, and `1E` for `1E-2` (corpus-pr2842:"TP Typed Decimal
-/// Entries"/Text_Exponent_1, Text_Exponent_2).
-pub fn not_a_part(text: &str) -> &str {
-    match text.split_once(['-', '+']) {
-        Some((head, exponent)) if exponent_head(head) && exponent.bytes().all(|b| b.is_ascii_digit()) => head,
-        _ => text,
+/// The sentence that says why the client refuses the typed text `text`.
+pub fn refusal(text: &str) -> String {
+    match read(text, NO_LIMIT) {
+        Typed::Refused(why) => why,
+        _ => not_a_part(text),
     }
 }
 
-fn exponent_head(head: &str) -> bool {
-    head.strip_suffix(['E', 'e'])
-        .is_some_and(|n| number(n).is_some_and(|n| !n.signed))
+/// The sentence that refuses `part` of a typed text (corpus-pr2842:"TP Typed Decimal Entries"/Text_Exponent_1, Text_Exponent_2).
+pub fn not_a_part(part: &str) -> String {
+    format!("'{part}{NOT_A_PART}")
 }
 
 /// The German or Dutch text of a refusal of a Decimal entry; `hint` is the Refresh hint. The sentence in front stays English

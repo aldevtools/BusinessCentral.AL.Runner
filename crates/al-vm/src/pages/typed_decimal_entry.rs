@@ -49,12 +49,31 @@ impl Session {
                 Err(refuse(typed_decimal::places_refusal(text, caption, max)))
             }
             Typed::TooManyPlaces(d) => number(d),
-            Typed::NotAnExpression => {
+            Typed::Refused(_) => {
                 if before.is_some() {
                     assume(Assumption::TestPageTypedDecimalPlaces);
                 }
                 Ok(Some(Err(ParseError::Invalid)))
             }
         }
+    }
+
+    /// How the refusal of a number outside MinValue / MaxValue names the Decimal `d`: a typed number with the places it was typed
+    /// with, any other with the places of the control; never with thousands separators (corpus-pr2842:"TP Typed Decimal
+    /// Entries"/Text_Bounds_1, Text_Bounds_2, Variant_Bounds; `*_Bound*` of the standalone app `Typed decimal rest`).
+    pub(super) fn decimal_beyond_bound(
+        &self,
+        d: rust_decimal::Decimal,
+        typed: bool,
+        places: Option<(u32, u32)>,
+    ) -> String {
+        let shown = match typed {
+            true => d.to_string(),
+            false => al_builtins::pagefmt::decimal_text(&d, places.unwrap_or((2, 2))).replace(',', ""),
+        };
+        if shown != format!("{d:.2}") {
+            assume(Assumption::TestPageTypedDecimalPlaces);
+        }
+        shown
     }
 }

@@ -2033,9 +2033,10 @@ fn own_places(control: Option<&str>, field: Option<&str>) -> Option<(u32, u32)> 
 }
 
 impl Session {
-    /// AutoFormatType 1 and 10 beat the DecimalPlaces of the control and of the field
-    /// (corpus-pr2842:"TP Typed Decimal Limit"/A1Dp, PA1OverDp, PA10OverDp, PA10WideOverDp, PDpOverA1, PDpAndA1). Type 10 without
-    /// a precision keeps them; the other types beside DecimalPlaces are not measured and keep them too.
+    /// AutoFormatType 1, 2, 10 and 11 beat the DecimalPlaces of the control and of the field, type 0 does not
+    /// (corpus-pr2842:"TP Typed Decimal Limit"/A1Dp, PA1OverDp, PA10OverDp, PA10WideOverDp, PDpOverA1, PDpAndA1; types
+    /// 0, 2 and 11 on a local BC, standalone app `Typed decimal rest`, Kind_*). Type 10 without a precision keeps them, and so do
+    /// the types that are not measured.
     fn auto_format_wins(
         &self,
         control: &dyn Fn(&str) -> Option<String>,
@@ -2043,7 +2044,7 @@ impl Session {
     ) -> bool {
         control("autoformattype")
             .or_else(|| field("autoformattype"))
-            .is_some_and(|k| matches!(k.trim(), "1" | "10"))
+            .is_some_and(|k| matches!(k.trim(), "1" | "2" | "10" | "11"))
     }
 
     /// Whether the page is a Card or StandardDialog without a source table, where `f`, the field of a record variable, does not
