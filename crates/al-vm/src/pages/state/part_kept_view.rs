@@ -129,7 +129,7 @@ impl PartKeptView {
         self.client = None;
     }
 
-    /// Code of the part moved Rec off `row`, on which the client stands on.
+    /// Code of the part moved Rec off `row`, on which the client stands.
     pub fn note_rec_moved(&mut self, row: Vec<Value>) {
         self.client_row.get_or_insert(row);
     }
