@@ -5834,10 +5834,13 @@ codeunit 50000 "T" { Subtype = Test; TestPermissions = Disabled;
     }
 }
 
+/// The objects a package without AL source lists: kind, name, id.
+type Listed<'a> = &'a [(al_ir::ObjKind, &'a str, i32)];
+
 /// A run whose app under test depends on the packages without AL source `packages` (name, their objects).
 fn engine_beside_packages(
     main: &str,
-    packages: &[(&str, &[(al_ir::ObjKind, &str, i32)])],
+    packages: &[(&str, Listed)],
 ) -> (std::sync::Arc<Engine>, al_sema::lower::Lowered) {
     let (mut engine, l) = engine_over("main", main, None, al_sema::check::Roots::default(), "27.5.0.0");
     let e = std::sync::Arc::get_mut(&mut engine).expect("a new engine");
@@ -5892,7 +5895,7 @@ codeunit 50000 "T" {{ Subtype = Test;
   [Test] procedure ByItsId() var E: Record "Event Subscription"; begin
     E.SetRange("Publisher Object ID", 50340); if E.FindFirst() then; end; }}"#
     );
-    let objects: &[(al_ir::ObjKind, &str, i32)] = &[
+    let objects: Listed = &[
         (al_ir::ObjKind::Codeunit, "Vendor Events", 50340),
         (al_ir::ObjKind::Table, "Vendor Rows", 50341),
     ];
@@ -5952,8 +5955,8 @@ codeunit 50000 "T" {{ Subtype = Test;
   [Test] procedure ByKey() var E: Record "Event Subscription"; begin E.Get(50002, 'Far'); end;
 {tests} }}"#
     );
-    let twice: &[(al_ir::ObjKind, &str, i32)] = &[(al_ir::ObjKind::Codeunit, "Vendor Events", 50340)];
-    let again: &[(al_ir::ObjKind, &str, i32)] = &[(al_ir::ObjKind::Codeunit, "Vendor Events", 50343)];
+    let twice: Listed = &[(al_ir::ObjKind::Codeunit, "Vendor Events", 50340)];
+    let again: Listed = &[(al_ir::ObjKind::Codeunit, "Vendor Events", 50343)];
     for packages in [&[][..], &[("One", twice), ("Two", again)][..]] {
         let (engine, l) = engine_beside_packages(&main, packages);
         let o = run_all(&engine, &l);

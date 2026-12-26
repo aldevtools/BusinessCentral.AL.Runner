@@ -173,6 +173,8 @@ pub(super) fn event_subscription_rows(p: &Providers, t: &TableDef) -> Vec<Entry>
     let engine = p.engine();
     let c = Catalog::new(&engine);
     let mut out = Vec::new();
+    // Per kind, the ids of the loaded objects: what an unknown publisher's id is none of.
+    let mut loaded = std::collections::HashMap::new();
     for o in c.objects {
         let Some(id) = o.id else { continue };
         if o.is_shell_of(al_ir::ObjKind::Codeunit) {
@@ -213,11 +215,12 @@ pub(super) fn event_subscription_rows(p: &Providers, t: &TableDef) -> Vec<Entry>
                     why,
                     known,
                     assumed,
-                    publisher_none_of,
+                    unknown_publisher,
                 }) => {
                     let mut entry = Entry::poisoned(row, why).with_known_cols(columns(t, &known));
-                    if let (Some(ids), Some(&col)) = (publisher_none_of, columns(t, &[5]).first()) {
-                        entry = entry.with_none_of(col, ids);
+                    if let (Some(kind), Some(&col)) = (unknown_publisher, columns(t, &[5]).first()) {
+                        let ids = loaded.entry(kind).or_insert_with(|| c.loaded_ids(kind));
+                        entry = entry.with_none_of(col, ids.clone());
                     }
                     out.push(match assumed {
                         Some((a, cols)) => entry.assuming_in(a, columns(t, &cols)),
@@ -300,7 +303,7 @@ fn subscription_row(
                 Some(id) => id,
                 None => {
                     let mut unworked = Unworked::new(format!("{}: publisher {e}", what()), known);
-                    unworked.publisher_none_of = unloaded.then(|| c.loaded_ids(kind));
+                    unworked.unknown_publisher = unloaded.then_some(kind);
                     return Err(unworked);
                 }
             }
@@ -457,7 +460,7 @@ fn subscription_row(
                             al_builtins::assumptions::Assumption::ExtensionEventSubscriberActive,
                             vec![7, 9],
                         )),
-                        publisher_none_of: None,
+                        unknown_publisher: None,
                     });
                 }
                 None => {
@@ -490,8 +493,8 @@ struct Unworked {
     why: String,
     known: Vec<u32>,
     assumed: Option<Assumed>,
-    /// The publisher's id is not known: the ids it is none of.
-    publisher_none_of: Option<std::sync::Arc<[i32]>>,
+    /// No loaded app and no one package without source gives the publisher's id: its kind.
+    unknown_publisher: Option<al_ir::ObjKind>,
 }
 
 /// An assumption and the field ids of a subscriber row whose values rest on it (a filter on one of them marks it).
@@ -503,7 +506,7 @@ impl Unworked {
             why,
             known,
             assumed: None,
-            publisher_none_of: None,
+            unknown_publisher: None,
         }
     }
 }
