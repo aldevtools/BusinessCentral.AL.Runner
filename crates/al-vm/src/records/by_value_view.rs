@@ -201,7 +201,7 @@ impl Evidence {
     }
 
     /// The assumption for the parameter at position `index`: the pinned cells of a table's or table extension's procedure
-    /// hand the record as the first parameter only (corpus PR 99999 measures the later ones).
+    /// hand the record as the first parameter only (corpus PR 2875 measures the later ones).
     fn later_parameter(self, index: usize) -> Option<Assumption> {
         (index > 0 && matches!(self, Evidence::Pinned(Cells::OtherTable | Cells::OwnTable)))
             .then_some(Assumption::ByValueTableLaterParameter)
