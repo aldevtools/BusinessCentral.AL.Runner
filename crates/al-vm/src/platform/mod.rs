@@ -225,12 +225,16 @@ struct SharedListings {
 struct ProgramListings {
     program: std::sync::Weak<al_ir::Program>,
     target: Option<al_version::Target>,
+    /// Event Subscription takes a publisher's id from them.
+    unsourced: Arc<al_ir::UnsourcedObjects>,
     tables: HashMap<Virtual, Arc<OnceLock<Option<Arc<mat::SharedMat>>>>>,
 }
 
 impl ProgramListings {
     fn of(&self, engine: &Engine) -> bool {
-        std::ptr::eq(self.program.as_ptr(), Arc::as_ptr(&engine.program)) && self.target == engine.target
+        std::ptr::eq(self.program.as_ptr(), Arc::as_ptr(&engine.program))
+            && self.target == engine.target
+            && self.unsourced == engine.unsourced_objects
     }
 }
 
@@ -257,6 +261,7 @@ impl SharedListings {
                     programs.push(ProgramListings {
                         program: Arc::downgrade(&engine.program),
                         target: engine.target.clone(),
+                        unsourced: engine.unsourced_objects.clone(),
                         tables: HashMap::new(),
                     });
                     programs.len() - 1

@@ -209,8 +209,16 @@ pub(super) fn event_subscription_rows(p: &Providers, t: &TableDef) -> Vec<Entry>
                 Ok(Some((a, cols))) => out.push(Entry::ok(row).assuming_in(a, columns(t, &cols))),
                 // The columns worked out before the refusal are real: a filter on the publisher's
                 // object type rules the row out without reading the part that is not pinned.
-                Err(Unworked { why, known, assumed }) => {
-                    let entry = Entry::poisoned(row, why).with_known_cols(columns(t, &known));
+                Err(Unworked {
+                    why,
+                    known,
+                    assumed,
+                    publisher_none_of,
+                }) => {
+                    let mut entry = Entry::poisoned(row, why).with_known_cols(columns(t, &known));
+                    if let (Some(ids), Some(&col)) = (publisher_none_of, columns(t, &[5]).first()) {
+                        entry = entry.with_none_of(col, ids);
+                    }
                     out.push(match assumed {
                         Some((a, cols)) => entry.assuming_in(a, columns(t, &cols)),
                         None => entry,
@@ -279,10 +287,25 @@ fn subscription_row(
     };
     set!(r, t, 4, option(t, 4, object_type));
     known.push(4);
-    let (target, _) = crate::events::publisher_name(args[1].rsplit("::").next().unwrap_or(""));
-    let publisher_id = c
-        .id_of(kind, &target)
-        .map_err(|e| Unworked::new(format!("{}: publisher {e}", what()), known.clone()))?;
+    let parts = crate::events::publisher_parts(args[1].rsplit("::").next().unwrap_or(""));
+    let target = parts.last().cloned().unwrap_or_default();
+    // A publisher that no loaded app holds may be listed by a dependency package without AL source (ADR-013, amendment
+    // 2026-12-26; al-runner issue 12091). With no such package, or two that declare the name, its id is not known, but
+    // it is the id of no loaded object of its type: the row is left out only of a read it cannot match.
+    let publisher_id = match c.id_of(kind, &target) {
+        Ok(id) => id,
+        Err(e) => {
+            let unloaded = c.names_no(kind, &target);
+            match unloaded.then(|| c.unsourced_id(o.app, kind, &parts)).flatten() {
+                Some(id) => id,
+                None => {
+                    let mut unworked = Unworked::new(format!("{}: publisher {e}", what()), known);
+                    unworked.publisher_none_of = unloaded.then(|| c.loaded_ids(kind));
+                    return Err(unworked);
+                }
+            }
+        }
+    };
     set!(r, t, 5, Value::Integer(publisher_id as i32));
     known.push(5);
     let event = crate::events::unquote(&args[2]);
@@ -434,11 +457,18 @@ fn subscription_row(
                             al_builtins::assumptions::Assumption::ExtensionEventSubscriberActive,
                             vec![7, 9],
                         )),
+                        publisher_none_of: None,
                     });
                 }
                 None => {
                     return Err(Unworked::new(
-                        format!("{}: the kind of event `{event}` is not known", what()),
+                        match publisher {
+                            Some(_) => format!("{}: the kind of event `{event}` is not known", what()),
+                            None => format!(
+                                "{}: the kind of event `{event}` of {kind} `{target}`, which is not loaded, is not known",
+                                what()
+                            ),
+                        },
                         known,
                     ));
                 }
@@ -460,6 +490,8 @@ struct Unworked {
     why: String,
     known: Vec<u32>,
     assumed: Option<Assumed>,
+    /// The publisher's id is not known: the ids it is none of.
+    publisher_none_of: Option<std::sync::Arc<[i32]>>,
 }
 
 /// An assumption and the field ids of a subscriber row whose values rest on it (a filter on one of them marks it).
@@ -471,6 +503,7 @@ impl Unworked {
             why,
             known,
             assumed: None,
+            publisher_none_of: None,
         }
     }
 }

@@ -1601,17 +1601,10 @@ impl Workspace {
     /// The id of the object `parts` names in a package without AL source that an app `file`'s app sees depends on.
     /// `None` also when two such objects have the name.
     pub fn unsourced_object_id(&self, file: usize, kind: ObjKind, parts: &[String]) -> Option<i32> {
-        let (package, object) = self.unsourced.resolve(kind, parts)?;
         let visible = &self.visible[self.files[file].app];
-        visible
-            .iter()
-            .any(|&a| {
-                self.apps[a]
-                    .dependencies
-                    .iter()
-                    .any(|d| d.eq_ignore_ascii_case(&package.app_id))
-            })
-            .then_some(object.id)
+        let declared = visible.iter().flat_map(|&a| &self.apps[a].dependencies);
+        let (_, object) = self.unsourced.resolve_for(kind, parts, declared)?;
+        Some(object.id)
     }
 
     /// The id of the platform table `parts` names when nothing provides rows for it. The id is

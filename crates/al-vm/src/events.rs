@@ -1433,6 +1433,12 @@ pub fn split_args(attribute: &str) -> Vec<String> {
 /// (`Microsoft.Foundation.Company."Company-Initialize"` is `Company-Initialize`), and whether
 /// there was a namespace. Dots inside quotes belong to the name.
 pub(crate) fn publisher_name(written: &str) -> (String, bool) {
+    let parts = publisher_parts(written);
+    (parts.last().cloned().unwrap_or_default(), parts.len() > 1)
+}
+
+/// The written publisher name as its namespace segments and name, each unquoted.
+pub(crate) fn publisher_parts(written: &str) -> Vec<String> {
     let mut parts = Vec::new();
     let mut cur = String::new();
     let mut quoted = false;
@@ -1447,8 +1453,7 @@ pub(crate) fn publisher_name(written: &str) -> (String, bool) {
         }
     }
     parts.push(cur);
-    let qualified = parts.len() > 1;
-    (unquote(parts.last().map_or("", |p| p.as_str())), qualified)
+    parts.iter().map(|p| unquote(p)).collect()
 }
 
 /// The text of a name argument: `'On Foo'` → `On Foo` (`''` is an

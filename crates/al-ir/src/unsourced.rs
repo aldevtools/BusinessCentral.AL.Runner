@@ -47,6 +47,21 @@ impl UnsourcedObjects {
         found.next().is_none().then_some(first)
     }
 
+    /// [`Self::resolve`] as code of an app sees it: the package must be one of `dependencies`, the app ids that the app
+    /// and the apps it depends on declare a dependency on.
+    pub fn resolve_for<'d>(
+        &self,
+        kind: ObjKind,
+        parts: &[String],
+        dependencies: impl IntoIterator<Item = &'d String>,
+    ) -> Option<(&UnsourcedPackage, &UnsourcedObject)> {
+        let found = self.resolve(kind, parts)?;
+        dependencies
+            .into_iter()
+            .any(|d| d.eq_ignore_ascii_case(&found.0.app_id))
+            .then_some(found)
+    }
+
     /// The packages that declare an object for which `wanted` holds, as `` `Name` by Publisher ``; `None` when none does.
     pub fn declarers(&self, wanted: impl Fn(&UnsourcedObject) -> bool) -> Option<String> {
         let names: Vec<String> = self
@@ -72,5 +87,35 @@ impl UnsourcedObjects {
             .iter()
             .flat_map(|p| p.objects.iter().map(move |o| (p, o)))
             .filter(move |(_, o)| o.kind == kind && o.answers_to(&name, &namespace))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A package no app of the asking code depends on does not answer for it.
+    #[test]
+    fn an_object_resolves_only_through_a_declared_dependency() {
+        let objects = vec![UnsourcedObject {
+            kind: ObjKind::Codeunit,
+            namespace: String::new(),
+            name: "Events".into(),
+            id: 50340,
+        }];
+        let unsourced = UnsourcedObjects {
+            packages: vec![UnsourcedPackage {
+                app_id: "AAAA".into(),
+                name: "Vendor".into(),
+                publisher: "Vendor".into(),
+                objects,
+            }],
+        };
+        let id = |declared: &[String]| {
+            let found = unsourced.resolve_for(ObjKind::Codeunit, &["events".into()], declared);
+            found.map(|(_, o)| o.id)
+        };
+        assert_eq!(id(&["aaaa".into()]), Some(50340));
+        assert_eq!(id(&["bbbb".into()]), None);
     }
 }

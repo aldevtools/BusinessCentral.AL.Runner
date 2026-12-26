@@ -216,6 +216,8 @@ pub(super) struct Catalog<'a> {
     /// The heads of the objects: what a pass over all of them reads, so a run over a compile cache makes no object
     /// for it (ADR-054).
     pub objects: &'a [ObjectHead],
+    /// The objects of the dependency packages without AL source: ids only, never among `objects`.
+    unsourced: &'a al_ir::UnsourcedObjects,
     /// The objects themselves, for what a head does not hold (made on first touch).
     pub full: &'a al_ir::Objects,
     pub apps: &'a [al_ir::AppInfo],
@@ -251,6 +253,7 @@ impl<'a> Catalog<'a> {
             objects: program.objects.heads(),
             full: &program.objects,
             apps: &program.apps,
+            unsourced: &engine.unsourced_objects,
             maps: &engine.catalog_maps,
             graph: &engine.events.apps,
         }
@@ -330,6 +333,36 @@ impl<'a> Catalog<'a> {
     /// The id of the object of `kind` that a property value names: a number, `Page::"X"` or a name.
     pub(super) fn id_of(&self, kind: al_ir::ObjKind, value: &str) -> Result<u32, String> {
         self.id_of_from(kind, value, None)
+    }
+
+    /// Whether no loaded object of `kind` is named `name`.
+    pub(super) fn names_no(&self, kind: al_ir::ObjKind, name: &str) -> bool {
+        !self.maps().names.contains_key(&(kind, name.to_lowercase()))
+    }
+
+    /// The id of the object `parts` names, as app `from` sees it, in a dependency package without AL source.
+    pub(super) fn unsourced_id(&self, from: u32, kind: al_ir::ObjKind, parts: &[String]) -> Option<u32> {
+        let (_, object) = self.graph.answer(|graph| {
+            let declared = self
+                .apps
+                .iter()
+                .enumerate()
+                .filter(|&(a, _)| a == from as usize || graph.depends(from as usize, a))
+                .flat_map(|(_, app)| &app.dependencies);
+            self.unsourced
+                .resolve_for(kind, parts, declared)
+                .map(|(p, o)| (p.app_id.as_str(), o.id))
+        })?;
+        u32::try_from(object).ok()
+    }
+
+    /// The ids of the loaded objects of `kind` that have a name, ascending.
+    pub(super) fn loaded_ids(&self, kind: al_ir::ObjKind) -> std::sync::Arc<[i32]> {
+        let names = &self.maps().names;
+        let of_kind = names.iter().filter(|((k, _), _)| *k == kind).flat_map(|(_, ids)| ids);
+        let mut ids: Vec<i32> = of_kind.filter_map(|&(id, _)| i32::try_from(id).ok()).collect();
+        ids.sort_unstable();
+        ids.into()
     }
 
     /// [`id_of`](Self::id_of) as the code of app `from` resolves the name: only objects of that app, of the apps it depends

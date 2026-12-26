@@ -187,11 +187,7 @@ fn engine_on_platform(
         kinds.push(AppKind::Dependency);
     }
     let (_, l) = al_sema::lower::compile_apps_with(apps, kinds, &symbols(), None, roots);
-    let blocked = l
-        .unsupported
-        .iter()
-        .map(|o| o.iter().map(|r| r.first().map(|r| r.to_string())).collect())
-        .collect();
+    let blocked = engine_blocked(&l);
     // The two sources above carry no manifest, so no version; the app tables list an app only with one.
     let mut program = (*l.program).clone();
     for a in program.apps.iter_mut().filter(|a| a.version.is_empty()) {
@@ -220,6 +216,14 @@ fn engine_on_platform(
         Some(al_version::Target::for_bc(al_version::BcVersion::parse(bc).unwrap())),
     );
     (engine, l)
+}
+
+/// The routines of `l` that are not run, as the engine takes them.
+fn engine_blocked(l: &al_sema::lower::Lowered) -> Vec<Vec<Option<String>>> {
+    l.unsupported
+        .iter()
+        .map(|o| o.iter().map(|r| r.first().map(|r| r.to_string())).collect())
+        .collect()
 }
 
 /// [`engine_over`] (BC 27.5, no dependency) with the manifest description of the app under test.
@@ -5827,5 +5831,141 @@ codeunit 50000 "T" { Subtype = Test; TestPermissions = Disabled;
         "RecordRefGetOfUnknownId",
     ] {
         passes(&o, t);
+    }
+}
+
+/// A run whose app under test depends on the packages without AL source `packages` (name, their objects).
+fn engine_beside_packages(
+    main: &str,
+    packages: &[(&str, &[(al_ir::ObjKind, &str, i32)])],
+) -> (std::sync::Arc<Engine>, al_sema::lower::Lowered) {
+    let (mut engine, l) = engine_over("main", main, None, al_sema::check::Roots::default(), "27.5.0.0");
+    let e = std::sync::Arc::get_mut(&mut engine).expect("a new engine");
+    let program = std::sync::Arc::make_mut(&mut e.program);
+    let app = program
+        .apps
+        .iter_mut()
+        .find(|a| a.id == "main")
+        .expect("the app under test");
+    let mut unsourced = al_ir::UnsourcedObjects::default();
+    for (name, objects) in packages {
+        app.dependencies.push((*name).into());
+        unsourced.packages.push(al_ir::UnsourcedPackage {
+            app_id: (*name).into(),
+            name: (*name).into(),
+            publisher: "Vendor".into(),
+            objects: objects
+                .iter()
+                .map(|&(kind, name, id)| al_ir::UnsourcedObject {
+                    kind,
+                    namespace: String::new(),
+                    name: name.into(),
+                    id,
+                })
+                .collect(),
+        });
+    }
+    e.unsourced_objects = std::sync::Arc::new(unsourced);
+    (engine, l)
+}
+
+/// Subscribers to a publisher of the run (`Own`), to a codeunit and a table no loaded app has (`Far`, `Row`).
+const BESIDE_A_PACKAGE: &str = r#"codeunit 50001 "Pub" { [IntegrationEvent(false, false)] procedure OnThing() begin end; }
+page 50003 "Own Page" { PageType = Card; }
+codeunit 50002 "Sub" {
+  [EventSubscriber(ObjectType::Codeunit, Codeunit::"Pub", 'OnThing', '', false, false)] local procedure Own() begin end;
+  [EventSubscriber(ObjectType::Codeunit, Codeunit::"Vendor Events", 'OnThing', '', false, false)] local procedure Far() begin end; }
+"#;
+
+/// Al-runner issue 12091 (ADR-013, amendment 2026-12-26): the publisher's ID comes from the package's symbol file.
+#[test]
+fn an_event_subscription_row_has_the_publisher_id_of_a_package_without_source() {
+    let main = format!(
+        r#"{BESIDE_A_PACKAGE}
+codeunit 50004 "Sub Rows" {{
+  [EventSubscriber(ObjectType::Table, Database::"Vendor Rows", 'OnAfterInsertEvent', '', false, false)] local procedure Row() begin end; }}
+codeunit 50000 "T" {{ Subtype = Test;
+  [Test] procedure Trigger() var E: Record "Event Subscription"; begin
+    E.Get(50004, 'Row'); if E."Publisher Object ID" <> 50341 then Error('id %1', E."Publisher Object ID"); end;
+  [Test] procedure ByOwnId() var E: Record "Event Subscription"; begin
+    E.SetRange("Publisher Object ID", Codeunit::"Pub"); if E.Count() <> 1 then Error('count %1', E.Count()); end;
+  [Test] procedure ByItsId() var E: Record "Event Subscription"; begin
+    E.SetRange("Publisher Object ID", 50340); if E.FindFirst() then; end; }}"#
+    );
+    let objects: &[(al_ir::ObjKind, &str, i32)] = &[
+        (al_ir::ObjKind::Codeunit, "Vendor Events", 50340),
+        (al_ir::ObjKind::Table, "Vendor Rows", 50341),
+    ];
+    let (engine, l) = engine_beside_packages(&main, &[("Vendor", objects)]);
+    let o = run_all(&engine, &l);
+    passes(&o, "Trigger");
+    passes(&o, "ByOwnId");
+    assert!(not_run(&o, "ByItsId").contains("Vendor Events"), "{o:?}");
+
+    // The same program in a run with no package: the listing of the run before is not this run's.
+    let e = Engine::with_target(engine.program.clone(), engine_blocked(&l), engine.target.clone());
+    let o = run_all(&e, &l);
+    assert!(not_run(&o, "Trigger").contains("Vendor Rows"), "{o:?}");
+}
+
+/// Al-runner issue 12091: a publisher no package declares, or that two declare, has no known ID. An equality on the ID
+/// of an object the run holds cannot match its row; every other read that reaches the row is refused.
+#[test]
+fn a_filter_on_a_loaded_object_leaves_out_the_row_of_an_unknown_publisher() {
+    let filters: &[(&str, &str)] = &[
+        ("Own", r#"E.SetRange("Publisher Object ID", Codeunit::"Pub");"#),
+        (
+            "Typed",
+            r#"E.SetRange("Publisher Object Type", E."Publisher Object Type"::Codeunit); E.SetRange("Publisher Object ID", 50001);"#,
+        ),
+        ("Text", r#"E.SetFilter("Publisher Object ID", '50001');"#),
+    ];
+    let refused: &[(&str, &str)] = &[
+        ("All", ""),
+        (
+            "TypeOnly",
+            r#"E.SetRange("Publisher Object Type", E."Publisher Object Type"::Codeunit);"#,
+        ),
+        ("NotLoaded", r#"E.SetRange("Publisher Object ID", 50999);"#),
+        ("PageId", r#"E.SetRange("Publisher Object ID", Page::"Own Page");"#),
+        ("Either", r#"E.SetFilter("Publisher Object ID", '50001|50999');"#),
+        ("Range", r#"E.SetRange("Publisher Object ID", 50000, 50001);"#),
+        ("Not", r#"E.SetFilter("Publisher Object ID", '<>50340');"#),
+    ];
+    let tests: String = filters
+        .iter()
+        .map(|(name, f)| {
+            format!(
+                r#"[Test] procedure {name}() var E: Record "Event Subscription"; begin {f}
+  if E.Count() <> 1 then Error('count %1', E.Count()); if not E.FindSet() then Error('none'); E.TestField("Subscriber Function", 'Own'); if E.Next() <> 0 then Error('next'); end;
+"#
+            )
+        })
+        .chain(refused.iter().map(|(name, f)| {
+            format!(r#"[Test] procedure {name}() var E: Record "Event Subscription"; begin {f} if E.Count() = 0 then; end;
+"#)
+        }))
+        .collect();
+    let main = format!(
+        r#"{BESIDE_A_PACKAGE}
+codeunit 50000 "T" {{ Subtype = Test;
+  [Test] procedure ByKey() var E: Record "Event Subscription"; begin E.Get(50002, 'Far'); end;
+{tests} }}"#
+    );
+    let twice: &[(al_ir::ObjKind, &str, i32)] = &[(al_ir::ObjKind::Codeunit, "Vendor Events", 50340)];
+    let again: &[(al_ir::ObjKind, &str, i32)] = &[(al_ir::ObjKind::Codeunit, "Vendor Events", 50343)];
+    for packages in [&[][..], &[("One", twice), ("Two", again)][..]] {
+        let (engine, l) = engine_beside_packages(&main, packages);
+        let o = run_all(&engine, &l);
+        for (name, _) in filters {
+            passes(&o, name);
+        }
+        for name in refused.iter().map(|r| r.0).chain(["ByKey"]) {
+            let why = not_run(&o, name);
+            assert!(
+                why.contains("publisher no codeunit named `Vendor Events`"),
+                "{name}: {why}"
+            );
+        }
     }
 }
