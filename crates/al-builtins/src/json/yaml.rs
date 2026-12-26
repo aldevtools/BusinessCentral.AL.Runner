@@ -526,7 +526,8 @@ mod tests {
     }
 
     /// Shapes next to the rules of corpus PR 2884 that none of its cells has: an anchor, a tag or an alias where a `,` is missing
-    /// in a flow mapping or its `:` is on the next line, a tag with `]` that ends no test, and a key with a member no probe
+    /// in a flow mapping or its `:` is on the next line, a key with a `?` before a missing `,`, a null word an alias brings to a key,
+    /// a quoted key before a value that starts with `:` on a line after a flow form, a tag with `]` that ends no test, and a key with a member no probe
     /// measured. Each keeps the answer it had before those rules.
     #[test]
     fn shapes_next_to_the_reader_rules_keep_their_answer() {
@@ -544,6 +545,20 @@ mod tests {
             ("{&x 'a'\n: 1}", r#"{"a":"1"}"#),
             ("{!!str 'a'\n: 1}", r#"{"a":"1"}"#),
             ("a: &x 1\nb: {*x\n  : 2}", r#"{"a":"1","b":{"1":"2"}}"#),
+            ("a: &x ~\n*x : 1", r#"{"a":null,"~":"1"}"#),
+            ("a: &x null\n? *x\n: 1", r#"{"a":null,"null":"1"}"#),
+            ("a: &x ~\nb: {*x : 1}", r#"{"a":null,"b":{"~":"1"}}"#),
+            ("a: [1]\n\"b\": :x", r#"{"a":["1"],"b":":x"}"#),
+            ("a: {k: 1}\n'b': :x", r#"{"a":{"k":"1"},"b":":x"}"#),
+            ("a: []\n'b': :x", r#"{"a":[],"b":":x"}"#),
+            ("a: [\"q\"]\n'b': :x", r#"{"a":["q"],"b":":x"}"#),
+            ("{? 'a' b}", BAD),
+            ("{? \"a\" \"b\"}", BAD),
+            ("{? [1] b}", BAD),
+            ("{? {k: 1} b}", BAD),
+            ("!!x]\na: [", BAD),
+            ("!!x] [", BAD),
+            ("!!x]\n- a: [", BAD),
             ("!!x] a: [", BAD),
             ("!x]: {", BAD),
             ("!<!x]> a: 1", BAD),

@@ -57,6 +57,8 @@ struct After {
     start: bool,
     /// The end of a flow form.
     end: bool,
+    /// The line of the last quoted scalar in a flow form or end of a flow form.
+    line: usize,
 }
 
 struct Scanner {
@@ -155,13 +157,13 @@ pub(super) fn tokens(text: &[char]) -> Scan {
     }
 }
 
-/// The failure `e` of the parser on the tokens `toks`. Observed on Business Central 28.5: a scalar document under a tag like
-/// `!!x]` ends the test with an ArgumentException (Global tags must be valid URIs) that no AL code catches, also where the text
-/// after it is broken (`--- !!x]` LF `}`), so no answer is right there. Not with the tag on the first key (`!!x] a: [`) or a local
-/// tag (`!x]: {`): those are the YAML error.
+/// The failure `e` of the parser on the tokens `toks`. Observed on Business Central 28.5: `--- !!x]` LF `}` ends the test with an
+/// ArgumentException (Global tags must be valid URIs) that no AL code catches, as `!!x]` and `!!x] a` do, so no answer is right
+/// there. With the tag on the first key (`!!x] a: [`) or a local tag (`!x]: {`) it is the YAML error; so is every broken text
+/// under such a tag that was not measured.
 pub(super) fn uncatchable(toks: &[Tok], e: Fail) -> Fail {
-    let document = |t: &[Tok]| matches!(t, [Tok::StreamStart | Tok::DocStart, Tok::Tag(handle, suffix)] if handle == "!!" && suffix.contains(['[', ']']));
-    if e == Fail::Bad && toks.windows(2).any(document) {
+    let document = |t: &[Tok]| matches!(t, [Tok::StreamStart | Tok::DocStart, Tok::Tag(handle, suffix), Tok::FlowMapEnd] if handle == "!!" && suffix.contains(['[', ']']));
+    if e == Fail::Bad && toks.windows(3).any(document) {
         return Fail::Refuse(
             "ReadFromYaml of a document under a global tag with `[` or `]` (Business Central ends with an internal error)",
         );
@@ -364,9 +366,11 @@ impl Scanner {
                 if !starts {
                     return Err(Fail::Bad);
                 }
-                // a `:` that starts a plain scalar is dropped after a quoted text or a flow form: `a: ["q"]`, `b: :x` reads `x`
-                // (`FlowColon_WithoutBlank`, `BlockPlain_FirstCharacter`).
-                if c == ':' && (self.after.quoted || (self.after.end && !self.after.start)) {
+                // A `:` that starts a plain scalar is dropped after a quoted text of a flow form or its end: `[1]: :c` reads `c`
+                // (`FlowColon_WithoutBlank`, `BlockPlain_FirstCharacter`). In a block only on the line where the form ends:
+                // `a: [1]` LF `b: :x` reads `:x`, and other later lines are not measured.
+                let near = self.flow > 0 || self.after.line == self.line;
+                if c == ':' && near && (self.after.quoted || (self.after.end && !self.after.start)) {
                     self.adv();
                 }
                 self.after = After::default();
@@ -509,6 +513,7 @@ impl Scanner {
         }
         self.allowed = false;
         self.after.end = true;
+        self.after.line = self.line;
         self.last_scalar = None;
         self.adv();
         if c == ']' && self.at(0) == '#' {
@@ -934,6 +939,9 @@ impl Scanner {
             return Err(Fail::Bad);
         }
         self.after.quoted = self.flow > 0;
+        if self.after.quoted {
+            self.after.line = self.line;
+        }
         self.last_scalar = Some(self.toks.len());
         let style = if single { Style::Single } else { Style::Double };
         self.toks.push(Tok::Scalar(out, style, false));

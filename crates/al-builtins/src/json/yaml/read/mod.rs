@@ -1,6 +1,6 @@
 //! The YAML reader of `ReadFromYaml`: a libyaml-style scanner (`scan`), a parser and the conversion to the tree BC hands
 //! on to JSON. Every rule here is measured by the cells of the corpus probes of al-runner issue 8580, identical on every
-//! BC major the corpus runs, read through the assumption `read-from-yaml-probed-shapes` until they are pinned:
+//! BC major the corpus runs (those of PR 2884 so far on a local BC 28.5 only), read through the assumption `read-from-yaml-probed-shapes` until they are pinned:
 //! - PR 1493 `tests/al-language/json/JsonYamlBlankLines.al` (codeunit 75620),
 //! - PR 1515 `tests/al-language/json/JsonYamlUtf8.al` (codeunit 75621),
 //! - PR 1519 `tests/al-language/json/JsonYamlPunctMatrix.al` (codeunit 75623),
@@ -531,6 +531,21 @@ impl Parser {
         Ok(items)
     }
 
+    /// The node of a key. A null word an alias brings from a value is no error there (not measured: the word is the key, as before
+    /// `NullWord_AsKey`).
+    fn key_node(&mut self, block: bool, indentless: bool) -> Res<Node> {
+        let alias = matches!(self.peek(), Tok::Alias(_));
+        let mut node = self.node(block, indentless)?;
+        if let Node::Scalar { v, key, .. } = &mut node
+            && alias
+            && !v.is_empty()
+            && tags::plain_null(v)
+        {
+            *key = true;
+        }
+        Ok(node)
+    }
+
     fn block_map(&mut self) -> Res<Vec<(Node, Node)>> {
         self.i += 1;
         let mut pairs = Vec::new();
@@ -540,7 +555,7 @@ impl Parser {
                     let k = if matches!(self.peek(), Tok::Key | Tok::Value | Tok::BlockEnd) {
                         empty()
                     } else {
-                        self.node(true, true)?
+                        self.key_node(true, true)?
                     };
                     let v = if *self.peek() == Tok::Value {
                         self.i += 1;
@@ -586,7 +601,7 @@ impl Parser {
                 let k = if matches!(self.peek(), Tok::Value | Tok::FlowEntry | Tok::FlowSeqEnd) {
                     empty()
                 } else {
-                    self.node(false, false)?
+                    self.key_node(false, false)?
                 };
                 let v = if *self.peek() == Tok::Value {
                     self.i += 1;
@@ -626,6 +641,8 @@ impl Parser {
         self.i += 1;
         let mut pairs = Vec::new();
         let mut pair = self.i;
+        // A key written with `?` and no `:` after it.
+        let mut bare = false;
         let mut first = true;
         loop {
             if *self.peek() == Tok::FlowMapEnd {
@@ -634,11 +651,11 @@ impl Parser {
             }
             if !first {
                 // After a flow collection, or a value with no `:` before it, a scalar may follow without a `,`
-                // (`FlowMapping_MissingComma`), but not after a pair that holds an anchor, a tag or an alias
+                // (`FlowMapping_MissingComma`), but not after a pair that holds an anchor, a tag or an alias, or after a key with a `?` and no `:`
                 // (not measured: the YAML error, as before that rule).
                 if *self.peek() == Tok::FlowEntry {
                     self.i += 1;
-                } else if self.decorated(pair) || !matches!(self.peek(), Tok::Scalar(..)) {
+                } else if bare || self.decorated(pair) || !matches!(self.peek(), Tok::Scalar(..)) {
                     return Err(Fail::Bad);
                 } else {
                     self.relaxed = true;
@@ -658,12 +675,13 @@ impl Parser {
             let k = if explicit && matches!(self.peek(), Tok::Value | Tok::FlowEntry | Tok::FlowMapEnd) {
                 empty()
             } else {
-                self.node(false, false)?
+                self.key_node(false, false)?
             };
             // Nor is it after a pair that holds one.
             if colon_key(&k) && self.t[before..pair].iter().any(Tok::decorates) {
                 return Err(Fail::Bad);
             }
+            bare = explicit && *self.peek() != Tok::Value;
             // `{a, b}`: keys with no value (`fm4`).
             let v = if !explicit && !self.decorated(pair) && !matches!(k, Node::Scalar { .. }) {
                 empty()
@@ -678,7 +696,8 @@ impl Parser {
                     }
                     v
                 }
-            } else if let (false, Tok::Scalar(v, style, key)) = (self.decorated(pair), self.peek().clone()) {
+            } else if let (false, Tok::Scalar(v, style, key)) = (explicit || self.decorated(pair), self.peek().clone())
+            {
                 self.i += 1;
                 self.relaxed = true;
                 Node::Scalar {
