@@ -618,7 +618,6 @@ fn date_formula_neighbors_refuse_or_keep_mains_answer() {
     ]);
     for n in [
         "DanishQuarterNumberNine",
-        "GermanDayNumberNine",
         "DanishNoNumberNine",
         "DanishTwelveQuarters",
         "GermanZeroDays",
@@ -628,6 +627,8 @@ fn date_formula_neighbors_refuse_or_keep_mains_answer() {
     ] {
         refused(&o, n);
     }
+    // corpus:"LT GL Date Formula"/DateFormula_FormatAfterEvaluate9_German1031: number 9 rejects the German day letter.
+    reports(&o, "GermanDayNumberNine", "false|", None);
     reports(&o, "GermanFormatMonth", "1M", None);
     reports(&o, "DanishDayNumberNine", "true|1D", None);
 }

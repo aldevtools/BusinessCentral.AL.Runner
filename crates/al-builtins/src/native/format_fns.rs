@@ -472,6 +472,11 @@ pub(super) fn format_1(ctx: &mut dyn Ctx, _: Option<&mut Value>, args: &mut [Val
             return Ok(Value::Text(crate::text::Txt::from_unit(*c)));
         }
     }
+    if let (Value::DateFormula(f), 0, 0) = (&args[0], len, std)
+        && let Some(text) = crate::date_formula_language::format_call_text(f, ctx)
+    {
+        return Ok(Value::Text(text.into()));
+    }
     if let Value::Boolean(b) = args[0]
         && ctx
             .session_locale()

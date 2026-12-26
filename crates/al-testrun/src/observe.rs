@@ -100,6 +100,7 @@ const PURE_SYSTEM: &[&str] = &[
     "DWY2Date",
     "Evaluate",
     "EvaluateBooleanVariable",
+    "EvaluateDateFormulaVariable",
     "EvaluateNumber",
     "EvaluateOtherNumber",
     "Format",
