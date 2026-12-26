@@ -18,6 +18,8 @@ pub(super) enum InHand {
     ReadsRow,
     /// There is no row: the record gets a new empty Blob, and a stream opened before keeps the old one.
     NewEmpty,
+    /// The Blob becomes the content a temporary row kept when the record went apart from it (`Replaced::Assigned`).
+    ReadsKept,
 }
 
 /// What the marks of the buffer alone say: the pinned cells below, and else what the runtime did before the rule. `None`: it
@@ -59,7 +61,8 @@ pub(super) fn by_its_marks(
 
 /// `CalcFields` of the Blob in hand `buf` over the Blob `row` of the stored row (`None`: no row under the key). BC looks at the row
 /// alone: no row empties the Blob, content replaces it, an empty Blob leaves what is in hand. `marks` is the answer of
-/// [`by_its_marks`]; the assumption is marked only where the row changes it.
+/// [`by_its_marks`]; the assumption is marked only where the row changes it. A stream or another record that
+/// holds the buffer too shows whether the record got a new one.
 ///
 /// The answer of the marks stays where the rule is not served:
 /// - a buffer in the mark of another rule (a report not rendered, a `File`, .NET, a Blob an Insert did not store);
@@ -68,14 +71,19 @@ pub(super) fn by_its_marks(
 /// - a value assigned to a temporary record over an earlier one its row holds, or after a second row (`Replaced::Unserved`).
 pub(super) fn by_stored_row(
     r: &RecordState,
-    buf: &BlobBuf,
+    cell: &al_builtins::stream::BlobRef,
     row: Option<&Value>,
     marks: Option<InHand>,
 ) -> Result<InHand, Signal> {
+    // The field and the caller hold it.
+    let shared = std::sync::Arc::strong_count(cell) > 2;
+    let buf = &*cell.borrow();
     let rule = if other_rule(buf) { None } else { row_says(r, buf, row) };
-    // Either answer leaves the same Blob.
-    let same = match row {
-        Some(Value::Blob(b)) => b.borrow().bytes == buf.bytes && (buf.loaded || buf.bytes.is_empty()),
+    // Either answer leaves the same Blob, and the same one to a stream opened before.
+    let same = match (rule, row) {
+        (Some(InHand::NewEmpty), _) => !shared && (buf.bytes.is_empty() || marks == Some(InHand::ReadsRow)),
+        (Some(InHand::ReadsKept), _) => false,
+        (_, Some(Value::Blob(b))) => b.borrow().bytes == buf.bytes && (buf.loaded || buf.bytes.is_empty()),
         _ => buf.bytes.is_empty(),
     };
     match (marks, rule) {
@@ -83,11 +91,19 @@ pub(super) fn by_stored_row(
         (Some(marks), Some(rule)) if marks == rule || same => Ok(marks),
         (_, Some(rule)) => {
             assume(Assumption::BlobCalcFieldsByStoredRow);
-            Ok(if row.is_none() { InHand::NewEmpty } else { rule })
+            Ok(rule)
         }
         (None, None) => Err(Signal::unsupported(
             "CalcFields of a Blob assigned from an in-memory write, in a record never inserted, outside the measured shape (not pinned)",
         )),
+    }
+}
+
+/// The content [`InHand::ReadsKept`] reads.
+pub(super) fn kept(buf: &BlobBuf) -> Vec<u8> {
+    match &buf.replaced {
+        Replaced::Assigned { kept: Some(kept), .. } => kept.to_vec(),
+        _ => Vec::new(),
     }
 }
 
@@ -104,7 +120,10 @@ fn other_rule(b: &BlobBuf) -> bool {
 /// The rule of [`by_stored_row`]. `None`: not served.
 fn row_says(r: &RecordState, buf: &BlobBuf, row: Option<&Value>) -> Option<InHand> {
     let stored = match row {
-        None => return Some(InHand::ReadsRow),
+        // The buffer of a temporary record is emptied in place: a stream opened before still belongs to the field
+        // (`CalcFields_UnsavedBlob_OutStreamOpenedBefore_Temporary` of the probe).
+        None if r.temporary => return Some(InHand::ReadsRow),
+        None => return Some(InHand::NewEmpty),
         Some(Value::Blob(stored)) => stored,
         Some(_) => return None,
     };
@@ -117,8 +136,13 @@ fn row_says(r: &RecordState, buf: &BlobBuf, row: Option<&Value>) -> Option<InHan
     if r.temporary {
         return match &buf.replaced {
             Replaced::Unserved => None,
-            Replaced::Assigned { row, .. } if std::ptr::eq(row.as_ptr(), std::sync::Arc::as_ptr(stored)) => {
-                Some(InHand::Keeps)
+            Replaced::Assigned { row, kept } if std::ptr::eq(row.as_ptr(), std::sync::Arc::as_ptr(stored)) => {
+                let written_since = kept.as_ref().is_some_and(|kept| **kept != *buf.bytes);
+                Some(if written_since {
+                    InHand::ReadsKept
+                } else {
+                    InHand::Keeps
+                })
             }
             _ => Some(InHand::ReadsRow),
         };

@@ -2007,10 +2007,10 @@ impl Session {
                 };
             let row_blob = stored.as_ref().map(|row| &row[pos]);
             let marks = blob_in_hand::by_its_marks(&rec.borrow(), &buf.borrow(), row_blob, keeps_content, stale);
-            let in_hand = blob_in_hand::by_stored_row(&rec.borrow(), &buf.borrow(), row_blob, marks)?;
+            let in_hand = blob_in_hand::by_stored_row(&rec.borrow(), &buf, row_blob, marks)?;
             let (buf, seat) = match in_hand {
                 InHand::Keeps => continue,
-                InHand::ReadsRow => (buf, seat),
+                InHand::ReadsRow | InHand::ReadsKept => (buf, seat),
                 InHand::NewEmpty => {
                     let new = al_builtins::stream::copy_for_assignment(&buf);
                     let seat = al_builtins::stream_self_copy::seat(&new);
@@ -2023,6 +2023,7 @@ impl Session {
             // (corpus:"Probe Type Forms"/FormatRecord_AssignmentCopiesBlobBytes, BC 27.5).
             let (bytes, pending, saved, (inserted, call_stack_text)) = match stored.as_ref().map(|row| row[pos].clone())
             {
+                _ if in_hand == InHand::ReadsKept => (blob_in_hand::kept(&buf.borrow()), None, None, (false, false)),
                 // A row whose Blob is still the one an Insert or a Rename stored from a Blob never loaded
                 // (`records/blob_saves.rs`) loads empty: a temporary row keeps the record's buffer (T12, T13, I1, T1,
                 // T2) or the renamed copy (`renamed_row_blob`); a database row holds an empty Blob with the mark. Each
@@ -2050,7 +2051,9 @@ impl Session {
             b.written = false;
             b.written_base = None;
             b.assigned_unsaved = false;
-            b.replaced = Replaced::Own;
+            if in_hand != InHand::ReadsKept {
+                b.replaced = Replaced::Own;
+            }
             b.assigned_write = AssignedWrite::No;
             b.fetched = true;
             // ADR-040: the stored row carries the mark of an output that was never produced.

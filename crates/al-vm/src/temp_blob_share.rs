@@ -274,7 +274,8 @@ impl Session {
         if r.temporary {
             for v in r.fields.iter() {
                 if let Value::Blob(b) = v {
-                    b.borrow_mut().replaced.cut();
+                    let b = &mut *b.borrow_mut();
+                    b.replaced.cut(&b.bytes);
                 }
             }
         }

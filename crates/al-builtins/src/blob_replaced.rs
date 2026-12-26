@@ -18,19 +18,26 @@ pub enum Replaced {
     /// A move put it there.
     Yes,
     /// `Target.Field := Source` of a temporary record put it there, in place of the buffer `row` (the first one of a chain),
-    /// which the row holds. `cut`: the record and the row went apart since, the row keeps the value.
-    Assigned { row: std::sync::Weak<BlobCell>, cut: bool },
+    /// which the row holds. `kept`: the record and the row went apart since, and this is the content the row keeps, whatever a
+    /// stream writes into the record's buffer after that (tests
+    /// CalcFields_WriteAfterSplit_* of codeunit "REC CalcFields Writer Tests", corpus branch 11730-calcfields-writers).
+    Assigned {
+        row: std::sync::Weak<BlobCell>,
+        kept: Option<std::sync::Arc<[u8]>>,
+    },
     /// The row of a temporary record holds a value assigned before this one, which the runtime did not store, or two rows hold
     /// the buffer.
     Unserved,
 }
 
 impl Replaced {
-    /// The record and its temporary row no longer share the buffer.
-    pub fn cut(&mut self) {
+    /// The record and its temporary row no longer share the buffer, which holds `content`.
+    pub fn cut(&mut self, content: &[u8]) {
         match self {
             Replaced::No => *self = Replaced::Own,
-            Replaced::Assigned { cut, .. } => *cut = true,
+            Replaced::Assigned { kept, .. } => {
+                kept.get_or_insert_with(|| content.into());
+            }
             Replaced::Own | Replaced::Saved | Replaced::Yes | Replaced::Unserved => {}
         }
     }

@@ -733,10 +733,11 @@ pub(crate) fn moved(
             | BlobMove::RecordCopy { .. }
             | BlobMove::RecordByValue { .. },
         ) => {
-            let mut replaced = b.borrow().replaced.clone();
+            let buf = b.borrow();
+            let mut replaced = buf.replaced.clone();
             // A record that `RecordRef.SetTable` fills holds a buffer of its own.
             if matches!(how, BlobMove::SetTable | BlobMove::SetTableShared) {
-                replaced.cut();
+                replaced.cut(&buf.bytes);
             }
             Some((replaced, std::sync::Arc::as_ptr(b)))
         }
@@ -774,11 +775,11 @@ fn note_replaced(cur: Option<&Value>, new: &Value, how: BlobMove) {
     let replaced = {
         let o = old.borrow();
         match &o.replaced {
-            Replaced::Assigned { cut: false, .. } if assigned => o.replaced.clone(),
+            Replaced::Assigned { kept: None, .. } if assigned => o.replaced.clone(),
             Replaced::Assigned { .. } | Replaced::Unserved => Replaced::Unserved,
             Replaced::No if assigned => Replaced::Assigned {
                 row: std::sync::Arc::downgrade(old),
-                cut: false,
+                kept: None,
             },
             _ => Replaced::Yes,
         }
