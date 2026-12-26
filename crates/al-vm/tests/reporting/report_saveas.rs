@@ -642,7 +642,6 @@ codeunit 68304 Helpers
         Line: Text;
         Result: Text;
     begin
-        Buf.CalcFields(Data);
         Buf.Data.CreateInStream(InStr, TextEncoding::UTF8);
         while not InStr.EOS() do begin
             InStr.ReadText(Line);
@@ -660,7 +659,6 @@ codeunit 68304 Helpers
         N: Integer;
         Out: Text;
     begin
-        Buf.CalcFields(Data);
         Buf.Data.CreateInStream(InStr);
         InStr.Read(A);
         InStr.Read(B);
@@ -1224,7 +1222,6 @@ fn the_dataset_reads_back_as_xml() {
             H.Seed();
             Buf.Data.CreateOutStream(Out);
             Report.SaveAs(Report::\"Probe SaveAs Report\", '', ReportFormat::Xml, Out);
-            Buf.CalcFields(Data);
             Buf.Data.CreateInStream(Inp);
             if not XmlDocument.ReadFrom(Inp, Doc) then exit('unreadable');
             Doc.SelectNodes('//DataItem[@name=''P'']', Rows);
@@ -1491,7 +1488,6 @@ fn a_reportextension_rendering_section_leaves_the_xml_dataset_and_the_html_error
             "var Buf: Record \"Probe Rep Parent\"; Out: OutStream; Ok: Boolean; begin
                 Buf.Data.CreateOutStream(Out);
                 Ok := Report.SaveAs({id}, '', ReportFormat::Xml, Out);
-                Buf.CalcFields(Data);
                 exit(Format(Ok) + '|' + Format(Buf.Data.HasValue()));
             end;"
         ));
@@ -1515,7 +1511,6 @@ fn a_reportextension_rendering_section_leaves_the_xml_dataset_and_the_html_error
             "var Buf: Record \"Probe Rep Parent\"; Out: OutStream; Ok: Boolean; begin
             Buf.Data.CreateOutStream(Out);
             Ok := Report.SaveAs(68920, '', ReportFormat::Pdf, Out);
-            Buf.CalcFields(Data);
             exit(Format(Ok) + '|' + Format(Buf.Data.HasValue()));
         end;"
         ),

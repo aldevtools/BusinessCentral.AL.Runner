@@ -563,9 +563,9 @@ pub(super) fn doc_order(root: &Handle, out: &mut std::collections::HashMap<*cons
 
 pub(super) fn string_value(h: &Handle) -> String {
     with(h, |d| match d {
-        XData::Attribute { value, .. } => Some(value.clone()),
-        XData::Text(t) | XData::CData(t) | XData::Comment(t) => Some(t.clone()),
-        XData::Pi { data, .. } => Some(data.clone()),
+        XData::Attribute { value, .. } => Some(value.to_string()),
+        XData::Text(t) | XData::CData(t) | XData::Comment(t) => Some(t.to_string()),
+        XData::Pi { data, .. } => Some(data.to_string()),
         _ => None,
     })
     .unwrap_or_else(|| {
