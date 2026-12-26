@@ -186,8 +186,8 @@ impl ExtXrecMiss {
     /// Whether `why` names a fact that is none of the xRec a procedure called on Rec in an insert or delete trigger, or a Validate
     /// its code nests, reads: Rec at the call. The statement runs in a TryFunction or on a RecordRef, on a record with marks, with a
     /// filter in a filter group or on a key that is not declared or descending, or a record method ran on Rec since the call (BC
-    /// 28.5, every insert and delete trigger; assumption `xrec-innermost-operation`). [`Self::NotAlStatement`] is a RecordRef here: the
-    /// rule does not answer for the others (`OpFacts::xrec_at_call`).
+    /// 28.5, every insert and delete trigger; assumption `xrec-innermost-operation`). [`Self::NotAlStatement`] is a RecordRef or an XmlPort
+    /// import here: the rule does not answer for the others (`OpFacts::xrec_at_call`).
     pub(super) fn operation_measured(why: &str) -> bool {
         why == XREC_AFTER_EXT_BEFORE_UNMEASURED
             || [

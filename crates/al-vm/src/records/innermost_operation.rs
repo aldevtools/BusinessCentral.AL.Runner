@@ -14,7 +14,8 @@
 //! The operations are the two lists that exist: `Session::validate_sites` and `Session::running_ops`. A write operation's xRec
 //! is the handle its newest trigger or event got ([`Session::note_operation_xrec`]), the buffer at the call before that, and
 //! that buffer stays, flagged, where the trigger's own reads refuse for a fact that is none of this rule. An insert or delete
-//! that no statement of AL code makes is not answered (`running_ops.rs` `OpFacts::xrec_at_call`).
+//! that no statement of AL code makes is not answered, except the insert of an XmlPort import (`running_ops.rs`
+//! `OpFacts::xrec_at_call`).
 //! Entry points: [`Session::innermost_operation_xrec`] (by `table_proc_xrec`), `nested_validate_xrec` and
 //! `enter_nested_validate` (by the Validate in `op_inner.rs`), `enter_shared_proc` and `leave_shared_xrec` (by `call_site` in `interp.rs`).
 
@@ -82,7 +83,7 @@ impl Session {
     }
 
     /// The innermost operation on `rc`, when its xRec answers for the procedures and Validates it reaches. `None` also for
-    /// an insert or delete that no statement of AL code makes, and when that xRec has the mark of a trigger whose own reads refuse
+    /// an insert or delete that `OpFacts::xrec_at_call` does not answer, and when that xRec has the mark of a trigger whose own reads refuse
     /// for a fact without a cell ([`Self::note_operation_xrec`]): the callers go on without the rule (a Validate gets a copy of Rec).
     fn answering_operation(&self, rc: &Rec) -> Option<Operation> {
         let op = self.operations_on(rc).pop().filter(|op| op.answers)?;
