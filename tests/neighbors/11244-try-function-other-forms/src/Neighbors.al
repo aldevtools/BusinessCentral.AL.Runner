@@ -26,7 +26,12 @@ tableextension 50131 "TFO Row Ext" extends "TFO Row"
         exit(Result);
     end;
     procedure WithResult(V: Integer) Result: Boolean begin Result := Same(V > 0); end;
+    procedure BesideOverloadWithResult(V: Integer) Result: Boolean begin Result := Mixed(V); end;
     local procedure Same(B: Boolean): Boolean begin exit(B); end;
+
+    [TryFunction]
+    local procedure Mixed(V: Integer) begin if V < 0 then Error('bad'); end;
+    local procedure Mixed(V: Text): Boolean begin exit(V <> ''); end;
 
     [TryFunction]
     procedure TryLocal(V: Integer) begin if V < 0 then Error('bad'); end;
@@ -72,6 +77,7 @@ codeunit 50136 "TFO Tests"
     [Test] procedure ThroughRec() begin Check(Row.ThroughRec(1), Row.ThroughRec(-1)); end;
     [Test] procedure OfBaseTable() begin Check(Row.OfBaseTable(1), Row.OfBaseTable(-1)); end;
     [Test] procedure WithResult() begin Check(Row.WithResult(1), Row.WithResult(-1)); end;
+    [Test] procedure BesideOverloadWithResult() begin Check(Row.BesideOverloadWithResult(1), Row.BesideOverloadWithResult(-1)); end;
     [Test] procedure Table() begin Check(Row.FromTable(1), Row.FromTable(-1)); end;
     [Test] procedure PageExtension() begin Check(P.FromPageExt(1), P.FromPageExt(-1)); end;
     [Test] procedure ReportExtension() begin Check(R.FromReportExt(1), R.FromReportExt(-1)); end;

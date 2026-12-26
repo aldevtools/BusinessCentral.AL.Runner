@@ -1183,10 +1183,7 @@ impl Lowerer<'_> {
                     other => other,
                 }
             }
-            AssignStmt => {
-                self.mark_table_extension_try_result(&kids[0], &kids[1]);
-                self.assign(n, &kids)
-            }
+            AssignStmt => self.assign(n, &kids),
             // See ForeachStmt: in a foreach nested in another loop the shape is refused.
             IfStmt if self.loops.last() == Some(&true) && continue_else(n) => {
                 Err("`if ... then continue else ...` in a foreach nested in another loop (microsoft/AL issue 8339, not pinned)".into())
@@ -1454,24 +1451,6 @@ impl Lowerer<'_> {
             args: vec![ir::Arg::Value(value)],
             ret_used: false,
         }))
-    }
-
-    /// `Ok := TryX(...)` where the bare call binds a TryFunction that a table extension declares: assumed until
-    /// corpus-pr99999:"ERR TryExt Tests" is in the pin. A Variant target ran before and is not part of it.
-    fn mark_table_extension_try_result(&mut self, target: &SyntaxNode, rhs: &SyntaxNode) {
-        let bare = matches!(self.ty_ref(target), Ty::Boolean)
-            && rhs.kind() == SyntaxKind::CallExpr
-            && (rhs.children().next()).is_some_and(|c| c.kind() == SyntaxKind::NameRef);
-        let Some(&Res::Proc { object, offset }) = self.res(rhs).filter(|_| bare) else {
-            return;
-        };
-        if self.ws.objects[object].kind != ObjKind::TableExtension {
-            return;
-        }
-        let routine = self.routine_at.get(&(object, offset));
-        if routine.is_some_and(|r| self.routine_has_attribute(object, r, &["tryfunction"])) {
-            self.assume(al_builtins::assumptions::Assumption::TableExtensionTryResultAssigned);
-        }
     }
 
     pub(crate) fn assign(&mut self, n: &SyntaxNode, kids: &[SyntaxNode]) -> L<ir::Stmt> {

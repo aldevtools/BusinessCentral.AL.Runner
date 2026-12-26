@@ -496,7 +496,14 @@ impl<'a> Checker<'a> {
         if let Some(&Res::Proc { object, offset }) = self.res_at(sc, rhs)
             && self.is_try_function(object, offset)
         {
-            return self.al_try_result_into_other_type(sc, rhs, target);
+            if *target != Ty::Boolean {
+                return self.al_try_result_into_other_type(sc, rhs, target);
+            }
+            // Assumed until corpus-pr99999:"ERR TryExt Tests" is in the pin.
+            if self.ws.objects[object].kind == ObjKind::TableExtension {
+                self.assume_try_result(sc, rhs);
+            }
+            return;
         }
         let has_try_overload = self
             .ws
@@ -522,16 +529,25 @@ impl<'a> Checker<'a> {
             .any(|r| usize::from(r.syntax().text_range().start()) == offset && r.is_try_function())
     }
 
-    /// AL0122 (corpus-pr99999 must-not-compile 6223): the result of a TryFunction is a Boolean, and a scalar target of
-    /// another type does not take it.
+    /// AL0122 (corpus-pr99999:must-not-compile:6223-tryfunction-result-assigned-to-other-type): the result of a TryFunction
+    /// is a Boolean, and a scalar target of another type does not take it.
     fn al_try_result_into_other_type(&mut self, sc: &Scope, rhs: &SyntaxNode, target: &Ty) {
-        if *target != Ty::Boolean {
-            self.diag(
-                sc,
-                rhs,
-                "AL0122",
-                format!("Cannot implicitly convert type 'Boolean' to '{target}'"),
-            );
+        self.diag(
+            sc,
+            rhs,
+            "AL0122",
+            format!("Cannot implicitly convert type 'Boolean' to '{target}'"),
+        );
+    }
+
+    /// The call `rhs` rests on the assumption `table-extension-try-result-assigned`: lowering marks the statement.
+    fn assume_try_result(&mut self, sc: &Scope, rhs: &SyntaxNode) {
+        if let Some(res) = self.res_at(sc, rhs).cloned() {
+            let assumed = Res::Assumed {
+                assumption: al_builtins::assumptions::Assumption::TableExtensionTryResultAssigned,
+                inner: Box::new(res),
+            };
+            self.record(sc, rhs, assumed);
         }
     }
 
