@@ -414,6 +414,7 @@ impl Session {
         let call = self.note_test_call(st, method, Some(&c.target), args.len());
         self.end_read_at_test_call(st, call);
         self.landed_parts_before_call(st, call)?;
+        let updates = Self::tree_updates(st);
         self.served_part_read(st);
         Self::end_deferred_host_reread(st, call, method.method());
         let scan = self.begin_saved_scan(st, call, method.method(), &c.target);
@@ -451,6 +452,7 @@ impl Session {
         if let Some(next) = scan {
             Self::finish_saved_scan(st, next, result.is_ok());
         }
+        Self::landed_parts_after_write(st, call, updates);
         self.check_sourceless_view_blank_write(st, call, result.is_err())?;
         let r = result?;
         self.moved_rec_after_validated_write(st, validated)?;

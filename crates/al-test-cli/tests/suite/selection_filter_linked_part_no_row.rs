@@ -332,3 +332,100 @@ fn a_filtered_part_whose_triggers_show_the_landing_carries_the_assumption() {
     let o = landing_with(plain_find, plain_next, "");
     assert_clean_pass(&o, &tests[..5]);
 }
+
+/// `LOOKUP_SRC` with an action on the part and one on the lookup, two rows in the filtered view, and `step` between the filter
+/// and `close`. Answers what the triggers logged at the filter, at the step and at the close.
+fn call_after_filter(step: &str, close: &str) -> String {
+    let part_action = "actions { area(Processing) { action(PartAct) { trigger OnAction() begin Log.Add('pAct'); end; } } }
+    trigger OnOpenPage() begin Log.Add('POpen'); end;";
+    let host_action = "actions { area(Processing) { action(HostAct) { trigger OnAction() begin Log.Add('hAct'); end; } } }
+    trigger OnInit() begin Log.Add('HInit'); end;";
+    let handler = format!(
+        "Lookup.Lines.Filter.SetFilter(Doc, DocFilter); Steps := 'filter [' + Log.Take() + ']';
+        {step}; Steps += ' step [' + Log.Take() + ']';
+        Lookup.{close}().Invoke();"
+    );
+    let swapped = |line: &str| {
+        let new = match line.trim_start() {
+            "trigger OnOpenPage() begin Log.Add('POpen'); end;" => part_action,
+            "trigger OnInit() begin Log.Add('HInit'); end;" => host_action,
+            "Lookup.Lines.Filter.SetFilter(Doc, DocFilter);" => &handler,
+            "Steps := 'filter [' + Log.Take() + ']';" => "",
+            "case CloseBy of" | "'OK': Lookup.OK().Invoke();" | "'Cancel': Lookup.Cancel().Invoke();" | "end;" => {
+                if line.starts_with("        ") {
+                    ""
+                } else {
+                    line
+                }
+            }
+            _ => line,
+        };
+        format!("{new}\n")
+    };
+    let src: String = LOOKUP_SRC
+        .lines()
+        .map(swapped)
+        .collect::<String>()
+        .replace("procedure NoRowOk() begin Run('S9', 'OK'); end;", "procedure TwoRows() begin Run('S1', ''); end;")
+        .replace("[Test] [HandlerFunctions('Handler')] procedure NoRowCancel() begin Run('S9', 'Cancel'); end;", "")
+        .replace("[Test] [HandlerFunctions('Handler')] procedure NoRowHandlerEnd() begin Run('S9', ''); end;", "")
+        .replace("[Test] [HandlerFunctions('Handler')] procedure OneRowOk() begin Run('S2', 'OK'); end;", "")
+        .replace("Error('%1 close [%2] %3 %4', Steps, Log.Take(), Result, Lookup.Selected());", "Error('%1 close [%2]', Steps, Log.Take());");
+    let got = outcomes_in(&src, "T");
+    let [(_, Outcome::Fail(text))] = got.as_slice() else {
+        panic!("{got:?}")
+    };
+    // The lookup's own reads are left out: the cells behind these tests did not log them.
+    text.replace("HR | ", "").replace(" | HR", "")
+}
+
+/// The filter's own reads of two rows: from the first one, with no step back.
+const TWO_ROWS: &str = "filter [PF- | PR S1/1 | PN1=1 | PR S1/2 | PN1=0]";
+
+/// corpus-pr2922:"LT R1B Call Tests" Call_Ok: the read of the current row is left pending, and the OK runs it.
+#[test]
+fn the_ok_of_a_lookup_reads_the_row_the_filter_left_pending() {
+    assert_eq!(call_after_filter("", "OK"), format!("{TWO_ROWS} step [] close [PR S1/1]"));
+}
+
+/// corpus-pr2922:"LT R1B Call Tests" Call_Cancel `CA[R1 F=:11 R1]`: the pending read, then the row once more.
+#[test]
+fn the_cancel_of_a_lookup_reads_the_pending_row_and_asks_for_it_again() {
+    assert_eq!(
+        call_after_filter("", "Cancel"),
+        format!("{TWO_ROWS} step [] close [PR S1/1 | PF= | PR S1/1]")
+    );
+}
+
+/// An action runs the pending read first and then reads the part again, asked for with `=>`; an action of the part also reads
+/// the current row once before and once after itself. BC 28.5, a standalone app (al-runner issue 6964): HACTok_2 and PACTok_2.
+#[test]
+fn an_action_after_a_filter_reads_the_pending_row_first() {
+    let again = "PF=> | PR S1/1 | PN1=1 | PR S1/2 | PN1=0 | PR S1/1 | PN-1=0";
+    assert_eq!(
+        call_after_filter("Lookup.HostAct.Invoke()", "OK"),
+        format!("{TWO_ROWS} step [PR S1/1 | hAct | {again}] close []")
+    );
+    assert_eq!(
+        call_after_filter("Lookup.Lines.PartAct.Invoke()", "OK"),
+        format!("{TWO_ROWS} step [PR S1/1 | PR S1/1 | pAct | PR S1/1 | {again}] close []")
+    );
+}
+
+/// `First()` and a value read leave the read pending for the OK. BC 28.5, a standalone app (al-runner issue 6964): FIRSTok_2.
+#[test]
+fn first_and_a_value_read_leave_the_row_pending() {
+    for step in ["Lookup.Lines.First()", "Lookup.Lines.LineNoCtl.Value()"] {
+        assert_eq!(call_after_filter(step, "OK"), format!("{TWO_ROWS} step [] close [PR S1/1]"), "{step}");
+    }
+}
+
+/// On the last row, the one the triggers read last, nothing is pending. BC 28.5, a standalone app (al-runner issue 6964):
+/// NEXTok_2.
+#[test]
+fn a_move_onto_the_last_row_leaves_nothing_pending() {
+    assert_eq!(
+        call_after_filter("Lookup.Lines.Next()", "OK"),
+        format!("{TWO_ROWS} step [] close []")
+    );
+}

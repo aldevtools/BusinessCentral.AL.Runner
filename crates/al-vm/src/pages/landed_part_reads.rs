@@ -5,6 +5,7 @@
 //! it at the first point that needs the row: OK, Cancel, the end or the error of the handler, or an action. The read is pending
 //! exactly while the row the part stands on is not the row OnAfterGetRecord ran for last (`read_deferred_row`), so a move onto
 //! that row leaves nothing. Entry points: `landed_parts_before_call` (each test call), `landed_parts_at_close`,
+//! `landed_parts_after_write`,
 //! `read_rows_filter_left` (handler error), `landed_part_after_own_action`, `landed_part_asks_forward`, `landed_part_on_first_row`.
 
 use super::pinned_shape::TestCall;
@@ -72,6 +73,21 @@ impl Session {
             Self::forget_landings(&landed);
         }
         Ok(())
+    }
+
+    /// The `CurrPage.Update` calls of the page tree of `st` so far.
+    pub(super) fn tree_updates(st: &St) -> u32 {
+        let (host, _) = Self::tree_root(st);
+        let root = host.borrow().updates_asked;
+        root + Self::landed_parts(st).iter().map(|p| p.borrow().updates_asked).sum::<u32>()
+    }
+
+    /// The test's SetValue `call` on the host is over: where it asked for `CurrPage.Update`, no cell measures the pending read,
+    /// so the landing ends without one. `updates` is `tree_updates` before the call.
+    pub(super) fn landed_parts_after_write(st: &St, call: Option<TestCall>, updates: u32) {
+        if matches!(call, Some(TestCall::Write(_))) && st.borrow().host.is_none() && Self::tree_updates(st) != updates {
+            Self::forget_landings(&Self::landed_parts(st));
+        }
     }
 
     /// Whether `call` leaves the read pending: a value or property read, a filter, the call that closes the page, a move of the landed
