@@ -95,9 +95,11 @@ enum Named {
     Otherwise(usize),
     /// The column `timestamp`, which the runner does not model.
     Timestamp,
-    /// No name or number of a field, where the captions are not known: a session in a language other than English and German, or
-    /// a translation file the runner cannot read.
+    /// No name or number of a field, where the captions are not known: a translation file the runner cannot read, or the start
+    /// of a field's name in a session language no cell has.
     Unread,
+    /// Another name in a session language no cell has: what the reader finds, a caption or nothing.
+    AsTheReader(Option<usize>),
     Nothing,
 }
 
@@ -129,6 +131,9 @@ impl Session {
             Reading::As { text, empty, pinned } => {
                 let before = rec.borrow().clone();
                 if let Err(e) = self.set_view(rec, t, &text) {
+                    if matches!(e, Signal::Error(_)) {
+                        flag(pinned);
+                    }
                     // A view BC refuses leaves the record as it was.
                     *rec.borrow_mut() = before;
                     return Err(e);
@@ -149,27 +154,25 @@ impl Session {
         }
     }
 
-    /// BC writes the sentence in the language of the running call. The pinned cells have the English one and the cells of
-    /// assumption `set-view-malformed-spelling` the German one; in another language only reading the text is refused.
+    /// BC writes the sentence in the language of the running call. The pinned cells have the English one, the cells of
+    /// assumption `set-view-malformed-spelling` those of [`TRANSLATED`]; in another language only reading the text is refused.
     fn invalid_view_in_language(&self, view: &str) -> Signal {
-        match self.platform_text_language() {
-            Some(LANGUAGE_OF_THE_CELLS) => invalid_view(view),
-            Some(GERMAN) => {
-                assume(Assumption::SetViewMalformedSpelling);
-                Signal::Error(Box::new(AlError {
-                    message: format!(
-                        "Ungültiger Ausdruck folgenden Typs: table view.{}{view}",
-                        crate::records::BR
-                    ),
-                    code: "DB:Ok".into(),
-                    ..Default::default()
-                }))
-            }
-            _ => Signal::Error(Box::new(unpinned_text_error(
-                "DB:Ok",
-                "SetView with a malformed view in a session language other than English and German",
-            ))),
+        let language = self.platform_text_language();
+        if language == Some(LANGUAGE_OF_THE_CELLS) {
+            return invalid_view(view);
         }
+        assume(Assumption::SetViewMalformedSpelling);
+        Signal::Error(Box::new(match language.and_then(translated) {
+            Some(l) => AlError {
+                message: format!("{}: table view.{}{view}", l.invalid_expression, crate::records::BR),
+                code: "DB:Ok".into(),
+                ..Default::default()
+            },
+            None => unpinned_text_error(
+                "DB:Ok",
+                "SetView with a malformed view in a session language no cell has",
+            ),
+        }))
     }
 }
 
@@ -213,6 +216,8 @@ struct Kept {
     dropped: bool,
     /// The reader does not find the same in the text as written.
     rewritten: bool,
+    /// The fields with a condition.
+    fields: Vec<usize>,
     /// Why the reader's answer for a condition does not hold in a rewritten view.
     doubtful: Option<String>,
     unknown: Option<String>,
@@ -273,8 +278,13 @@ impl Session {
                 return Named::Timestamp;
             }
             fields.clone().find(|&p| t.fields[p].id == id)
-        } else if !matches!(self.global_language(), LANGUAGE_OF_THE_CELLS | GERMAN) {
-            return Named::Unread;
+        } else if !self.captions_are_measured() {
+            let starts = |text: &str| text.to_lowercase().starts_with(&name);
+            let start_of_a_name = starts(TIMESTAMP) || t.fields.iter().any(|f| starts(name_in_a_view(f)));
+            return match reader {
+                None if start_of_a_name => Named::Unread,
+                reader => Named::AsTheReader(reader),
+            };
         } else {
             let captions: Vec<Option<String>> = fields.clone().map(|p| self.caption_a_view_reads(t, p)).collect();
             let captioned = |is: &dyn Fn(&str) -> bool| {
@@ -306,21 +316,24 @@ impl Session {
         }
     }
 
-    /// The caption of field `pos` a view reads in an English or German session: the one of the session language, not the source
-    /// caption beside it. `None`: a translation file the runner cannot read.
+    /// The session language is one the cells have the captions of.
+    fn captions_are_measured(&self) -> bool {
+        let language = self.global_language();
+        language == LANGUAGE_OF_THE_CELLS || translated(language).is_some()
+    }
+
+    /// The caption of field `pos` a view reads in a session language the cells have: the one of that language, not the source
+    /// caption beside it; the source caption where the field has none in that language. `None`: a translation file the runner
+    /// cannot read.
     fn caption_a_view_reads(&self, t: &TableDef, pos: usize) -> Option<String> {
         let language = self.global_language();
         if language == LANGUAGE_OF_THE_CELLS {
             return Some(self.field_caption(t, pos));
         }
-        if t.fields[pos].id >= FIRST_SYSTEM_FIELD {
-            // The other system fields have no caption in German that a cell shows: their names stand.
-            let german = GERMAN_SYSTEM_CAPTIONS.iter().find(|(id, _)| *id == t.fields[pos].id);
-            return Some(
-                german
-                    .map_or(t.fields[pos].name.as_str(), |(_, caption)| caption)
-                    .to_string(),
-            );
+        if let Some(n) = t.fields[pos].id.checked_sub(FIRST_SYSTEM_FIELD) {
+            // The other system fields have no translated caption that a cell shows: their names stand.
+            let caption = translated(language).and_then(|l| l.system_captions.get(n as usize));
+            return Some(caption.map_or(t.fields[pos].name.as_str(), |c| c).to_string());
         }
         if let Some(ml) = self.field_property(t, pos, "CaptionML")
             && self.field_property(t, pos, "Caption").is_none()
@@ -437,6 +450,8 @@ impl<'a> Walk<'a> {
             if words.contains(&upper) {
                 return Err(Raises(FLAGGED));
             }
+            // The pinned cells have the WHERE last.
+            self.step(!words.iter().any(|w| w == "WHERE"), Receivers::Every);
             let after = match upper.as_str() {
                 "WHERE" => {
                     self.step(matches!(word, "WHERE" | "where"), Receivers::Every);
@@ -496,10 +511,11 @@ impl<'a> Walk<'a> {
                 }
                 // The reader gives the primary key for one name of no field.
                 Named::Nothing => {
-                    kept.rewritten |= names.len() > 1 || !self.english || self.session.view_field(self.t, name).is_ok();
+                    kept.rewritten |=
+                        names.len() > 1 || !self.reader_drops() || self.session.view_field(self.t, name).is_ok();
                 }
                 // `named` keeps the reason, or stops.
-                Named::Timestamp | Named::Unread => {}
+                Named::Timestamp | Named::Unread | Named::AsTheReader(_) => {}
             }
         }
         if self.temporary && fields.iter().any(|&p| !self.t.fields[p].stored) {
@@ -519,7 +535,13 @@ impl<'a> Walk<'a> {
         if name.starts_with('"') && (name.len() == 1 || !name.ends_with('"')) {
             return Err(Raises(FLAGGED));
         }
-        let named = self.session.field_a_view_names(self.t, name);
+        let mut named = self.session.field_a_view_names(self.t, name);
+        if let Named::AsTheReader(found) = named {
+            kept.doubtful.get_or_insert(format!(
+                "SetView with the name `{name}`, a caption or no field, in a session language no cell has"
+            ));
+            named = found.map_or(Named::Nothing, Named::Field);
+        }
         if unquoted(name).unwrap_or(name).eq_ignore_ascii_case("SystemId") {
             // BC knows no such name, only `$systemId`; the reader's answer stays where the view is one it reads.
             kept.doubtful
@@ -534,7 +556,7 @@ impl<'a> Walk<'a> {
         let why = match named {
             Named::Timestamp => format!("SetView with the name `{name}`, the column timestamp"),
             Named::Unread => {
-                format!("SetView with the name `{name}` on a table with a translated caption that is not read")
+                format!("SetView with the name `{name}` where a caption in the session language is not read")
             }
             Named::Nothing if user_name_field(name) => format!(
                 "a view condition on the user-name system FlowField `{name}` (filters on it are not supported yet)"
@@ -543,6 +565,12 @@ impl<'a> Walk<'a> {
         };
         kept.unknown.get_or_insert(why);
         Ok(Named::Timestamp)
+    }
+
+    /// The reader drops a name of no field as BC does. A translated session language has captions the reader does not know; in one
+    /// no cell has, the reader's answer stays.
+    fn reader_drops(&self) -> bool {
+        self.english || !self.session.captions_are_measured()
     }
 
     /// A step pinned on `receivers` in the spelling of the cells, which this one has or has not.
@@ -654,10 +682,13 @@ impl<'a> Walk<'a> {
     fn condition(&mut self, written_name: &str, c: Condition, kept: &mut Kept) -> Result<(), Raises> {
         let name = written_name.trim();
         let pos = match self.named(name, kept)? {
-            Named::Timestamp | Named::Unread => return Ok(()),
+            Named::Timestamp | Named::Unread | Named::AsTheReader(_) => {
+                self.steps.push(FLAGGED);
+                return Ok(());
+            }
             Named::Nothing => {
                 self.steps.push(self.dropped(written_name, c.written, c.value));
-                let read = self.english && droppable_unknown(name, c.cond);
+                let read = self.reader_drops() && droppable_unknown(name, c.cond);
                 kept.dropped = true;
                 kept.rewritten |= !read || self.session.view_field(self.t, name).is_ok();
                 return Ok(());
@@ -674,6 +705,11 @@ impl<'a> Walk<'a> {
             }
         };
         let ty = &self.t.fields[pos].ty;
+        if kept.fields.contains(&pos) {
+            // corpus:"LT SVR Multi Record"/SetView_SameFieldTwice, corpus:"LT SVR Multi RecordRef"/SetView_SameFieldTwice.
+            self.steps.push(Receivers::Database);
+        }
+        kept.fields.push(pos);
         kept.empty.retain(|p| *p != pos);
         if c.is_filter && c.value.trim().is_empty() && !empty_filter_is_read(ty) {
             // corpus:"LT SVR Value Forms Record"/SetView_ValidThenEmptyFilter.
@@ -702,6 +738,10 @@ impl<'a> Walk<'a> {
                     kept.rewritten = true;
                     cond = format!("FILTER({text})");
                 }
+                // A member of that name: the reader finds it.
+                RtType::Option(_) | RtType::Enum(..) if self.is_a_member(ty, c.value.trim()) => {
+                    kept.doubtful.get_or_insert(why);
+                }
                 // The reader's own answer: it reads most of these texts as BC does.
                 RtType::Date | RtType::Time | RtType::DateTime => {
                     kept.doubtful.get_or_insert(why);
@@ -718,6 +758,18 @@ impl<'a> Walk<'a> {
         let id = self.t.fields[pos].id;
         kept.conditions.push(format!("Field{id}={cond}"));
         Ok(())
+    }
+
+    /// `value` is the name of a member of the Option or Enum type `ty` whose only filter signs are wildcards.
+    fn is_a_member(&self, ty: &RtType, value: &str) -> bool {
+        let named = match ty {
+            RtType::Option(members) => members.iter().any(|m| m == value),
+            RtType::Enum(id, ..) => {
+                (self.session.enum_members_fn()(*id)).is_ok_and(|members| members.iter().any(|(_, m)| m == value))
+            }
+            _ => false,
+        };
+        named && !reads_as_a_filter(&value.replace(['*', '?'], ""))
     }
 
     /// The view reader splits the view into the same conditions. It does not where a name holds a comma or a parenthesis.
@@ -902,17 +954,77 @@ const TIMESTAMP: &str = "timestamp";
 /// The session language every cell ran in.
 const LANGUAGE_OF_THE_CELLS: i32 = 1033;
 
-/// The other language the cells of assumption `set-view-malformed-spelling` have.
-const GERMAN: i32 = 1031;
+/// What BC writes and reads in a session language the cells of assumption `set-view-malformed-spelling` have beside English.
+struct Translated {
+    language: i32,
+    /// The sentence of the invalid view error before `: table view.`.
+    invalid_expression: &'static str,
+    /// The captions of SystemId, SystemCreatedAt, SystemCreatedBy, SystemModifiedAt and SystemModifiedBy, by field number.
+    system_captions: [&'static str; 5],
+}
 
-/// The captions of the system fields in a German session (assumption `set-view-malformed-spelling`).
-const GERMAN_SYSTEM_CAPTIONS: [(u32, &str); 5] = [
-    (2_000_000_000, "System-ID"),
-    (2_000_000_001, "Erstellt am"),
-    (2_000_000_002, "Erstellt von"),
-    (2_000_000_003, "Geändert am"),
-    (2_000_000_004, "Geändert von"),
+const DUTCH: Translated = Translated {
+    language: 1043,
+    invalid_expression: "Ongeldige expressie met type",
+    system_captions: [
+        "Systeem-id",
+        "Gemaakt om",
+        "Gemaakt door",
+        "Gewijzigd op",
+        "Gewijzigd door",
+    ],
+};
+
+/// German, French, Danish, Spanish, Dutch and Belgian Dutch.
+const TRANSLATED: [Translated; 6] = [
+    Translated {
+        language: 1031,
+        invalid_expression: "Ungültiger Ausdruck folgenden Typs",
+        system_captions: [
+            "System-ID",
+            "Erstellt am",
+            "Erstellt von",
+            "Geändert am",
+            "Geändert von",
+        ],
+    },
+    Translated {
+        language: 1036,
+        invalid_expression: "Expression non valide du type\u{a0}",
+        system_captions: ["ID système", "Créé à", "Créé par", "Modifié à", "Modifié par"],
+    },
+    Translated {
+        language: 1030,
+        invalid_expression: "Ugyldigt udtryk af typen",
+        system_captions: [
+            "System-id",
+            "Oprettet kl.",
+            "Oprettet af",
+            "Redigeret kl.",
+            "Redigeret af",
+        ],
+    },
+    Translated {
+        language: 1034,
+        invalid_expression: "Expresión de tipo no válida",
+        system_captions: [
+            "Id. de sistema",
+            "Hora de creación",
+            "Autor",
+            "Hora de modificación",
+            "Autor de la modificación",
+        ],
+    },
+    DUTCH,
+    Translated {
+        language: 2067,
+        ..DUTCH
+    },
 ];
+
+fn translated(language: i32) -> Option<&'static Translated> {
+    TRANSLATED.iter().find(|l| l.language == language)
+}
 
 /// A name of the characters the cells use: letters, digits, single blanks between words, and dots; no digit first.
 fn spelled_as_the_cells(name: &str) -> bool {

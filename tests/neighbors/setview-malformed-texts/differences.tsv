@@ -98,3 +98,25 @@ SVM InvalidValueBesideBad::Test	PINNED corpus:"LT SVR Multi Record"/SetView_NoKe
 SVM TwoWithOneBad::Test	PINNED corpus:"LT SVR Multi Record"/SetView_NoKeywordMiddle
 SVM NoKeyword_One_Ref::Test	PINNED corpus:"LT SVR Multi RecordRef"/SetView_NoKeywordLast
 SVM PairPlainName_Ref::Test	PINNED corpus:"LT SVR Multi RecordRef"/SetView_UnknownLast
+SVM French_Caption::Test	ASSUMED set-view-malformed-spelling
+SVM French_StartOfCaption::Test	ASSUMED recordref-field-index-order,set-view-malformed-spelling
+SVM French_EnglishBesideFrench::Test	ASSUMED recordref-field-index-order,set-view-malformed-spelling
+SVM French_SystemField::Test	ASSUMED recordref-field-index-order,set-view-malformed-spelling
+SVM French_Raises::Test	ASSUMED recordref-field-index-order,set-view-malformed-spelling
+SVM Danish_Caption::Test	ASSUMED set-view-malformed-spelling
+SVM Danish_SystemField::Test	ASSUMED recordref-field-index-order,set-view-malformed-spelling
+SVM Danish_Raises::Test	ASSUMED recordref-field-index-order,set-view-malformed-spelling
+SVM Spanish_UnknownName::Test	ASSUMED recordref-field-index-order,set-view-malformed-spelling
+SVM Spanish_SystemField::Test	ASSUMED recordref-field-index-order,set-view-malformed-spelling
+SVM Spanish_Raises::Test	ASSUMED recordref-field-index-order,set-view-malformed-spelling
+SVM Dutch_Raises::Test	ASSUMED recordref-field-index-order,set-view-malformed-spelling
+SVM BelgianDutch_SystemField::Test	ASSUMED recordref-field-index-order,set-view-malformed-spelling
+SVM BelgianDutch_Raises::Test	ASSUMED recordref-field-index-order,set-view-malformed-spelling
+SVM SyntaxErrorBehindTimestamp::Test	ASSUMED recordref-field-index-order,set-view-malformed-spelling
+SVM SortingBehindWhere::Test	ASSUMED set-view-malformed-spelling
+SVM VersionBehindWhere::Test	ASSUMED set-view-malformed-spelling
+SVM SameFieldTwice_Temporary::Test	ASSUMED set-view-malformed-spelling
+SVM TwoDirections::Test	ASSUMED set-view-malformed-spelling
+SVM OptionQuoted::Test	REFUSED SetView
+SVM IntegerQuoted::Test	REFUSED SetView
+SVM Swedish_StartOfName::Test	REFUSED SetView

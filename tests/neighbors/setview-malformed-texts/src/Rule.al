@@ -53,6 +53,8 @@ table 50172 "SVM Names Row"
         field(6; "Time Zone"; Code[20]) { }
         field(7; Number; Code[20]) { CaptionML = ENU = 'Number', DEU = 'Zahl'; }
         field(8; Vendor; Code[20]) { Caption = 'Supplier'; }
+        field(9; Buyer; Code[20]) { CaptionML = ENU = 'Buyer Ref', FRA = 'Acheteur', DAN = 'Indkøber'; }
+        field(10; State; Option) { OptionMembers = Open,"Paid?","A*","@x"; }
         field(15; "Abc One"; Code[20]) { }
         field(13; "Abc Two"; Code[20]) { }
         field(14; Xa; Code[20]) { Caption = 'Abd B'; }
@@ -1030,5 +1032,410 @@ codeunit 50251 "SVM Refused_SystemId"
     begin
         H.Start(0);
         H.CheckKinds('WHERE(SystemId=FILTER())', 'VERSION(1) SORTING(Code) |  | 4A');
+    end;
+}
+
+codeunit 50252 "SVM French_Caption"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Test()
+    var
+        H: Codeunit "SVM Rule Helper";
+    begin
+        H.Start(1036);
+        H.CheckNames('WHERE(Acheteur=FILTER(1))', 'VERSION(1) SORTING(CustomerGroup) WHERE(Buyer Ref=FILTER(1)) | Buyer Ref: 1 | 0');
+    end;
+}
+
+codeunit 50253 "SVM French_StartOfCaption"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Test()
+    var
+        H: Codeunit "SVM Rule Helper";
+    begin
+        H.Start(1036);
+        H.CheckNames('SORTING(Ach)', 'VERSION(1) SORTING(Buyer Ref) |  | 31');
+    end;
+}
+
+codeunit 50254 "SVM French_EnglishCaptionOnly"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Test()
+    var
+        H: Codeunit "SVM Rule Helper";
+    begin
+        H.Start(1036);
+        H.CheckNames('WHERE(Customer Ref=FILTER(1))', 'VERSION(1) SORTING(CustomerGroup) WHERE(Customer Ref=FILTER(1)) | Customer Ref: 1 | 13');
+    end;
+}
+
+codeunit 50255 "SVM French_EnglishBesideFrench"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Test()
+    var
+        H: Codeunit "SVM Rule Helper";
+    begin
+        H.Start(1036);
+        H.CheckNames('WHERE(Buyer Ref=FILTER(1))', 'VERSION(1) SORTING(CustomerGroup) |  | 31');
+    end;
+}
+
+codeunit 50256 "SVM French_SystemField"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Test()
+    var
+        H: Codeunit "SVM Rule Helper";
+    begin
+        H.Start(1036);
+        H.CheckNames('WHERE(Créé p=FILTER())', 'VERSION(1) SORTING(CustomerGroup) WHERE(Created By=FILTER(==)) | Created By: == | 31');
+    end;
+}
+
+codeunit 50257 "SVM French_Raises"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Test()
+    var
+        H: Codeunit "SVM Rule Helper";
+    begin
+        H.Start(1036);
+        H.CheckNames('WHERE(NoSuch=FILTER(X),=FILTER())', 'DB:Ok: Expression non valide du type : table view.\<view> | VERSION(1) SORTING(CustomerGroup) WHERE(CustomerGroup=FILTER(2)) | CustomerGroup: 2 | 12');
+    end;
+}
+
+codeunit 50258 "SVM Danish_Caption"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Test()
+    var
+        H: Codeunit "SVM Rule Helper";
+    begin
+        H.Start(1030);
+        H.CheckNames('WHERE(Indkøber=FILTER(1))', 'VERSION(1) SORTING(CustomerGroup) WHERE(Buyer Ref=FILTER(1)) | Buyer Ref: 1 | 0');
+    end;
+}
+
+codeunit 50259 "SVM Danish_SystemField"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Test()
+    var
+        H: Codeunit "SVM Rule Helper";
+    begin
+        H.Start(1030);
+        H.CheckNames('WHERE(Redigeret af=FILTER())', 'VERSION(1) SORTING(CustomerGroup) WHERE(Modified By=FILTER(==)) | Modified By: == | 31');
+    end;
+}
+
+codeunit 50260 "SVM Danish_Raises"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Test()
+    var
+        H: Codeunit "SVM Rule Helper";
+    begin
+        H.Start(1030);
+        H.CheckNames('WHERE(Zip)', 'DB:Ok: Ugyldigt udtryk af typen: table view.\<view> | VERSION(1) SORTING(CustomerGroup) WHERE(CustomerGroup=FILTER(2)) | CustomerGroup: 2 | 12');
+    end;
+}
+
+codeunit 50261 "SVM Spanish_UnknownName"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Test()
+    var
+        H: Codeunit "SVM Rule Helper";
+    begin
+        H.Start(1034);
+        H.CheckNames('WHERE(NoSuch=FILTER(X),Zip=FILTER(8))', 'VERSION(1) SORTING(CustomerGroup) WHERE(Town=FILTER(8)) | Town: 8 | 31');
+    end;
+}
+
+codeunit 50262 "SVM Spanish_SystemField"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Test()
+    var
+        H: Codeunit "SVM Rule Helper";
+    begin
+        H.Start(1034);
+        H.CheckNames('WHERE(Autor=FILTER())', 'VERSION(1) SORTING(CustomerGroup) WHERE(Created By=FILTER(==)) | Created By: == | 31');
+    end;
+}
+
+codeunit 50263 "SVM Spanish_Raises"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Test()
+    var
+        H: Codeunit "SVM Rule Helper";
+    begin
+        H.Start(1034);
+        H.CheckNames('WHERE()', 'DB:Ok: Expresión de tipo no válida: table view.\<view> | VERSION(1) SORTING(CustomerGroup) WHERE(CustomerGroup=FILTER(2)) | CustomerGroup: 2 | 12');
+    end;
+}
+
+codeunit 50264 "SVM Dutch_Caption"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Test()
+    var
+        H: Codeunit "SVM Rule Helper";
+    begin
+        H.Start(1043);
+        H.CheckNames('WHERE(Town=FILTER(8))', 'VERSION(1) SORTING(CustomerGroup) WHERE(Town=FILTER(8)) | Town: 8 | 31');
+    end;
+}
+
+codeunit 50265 "SVM Dutch_Raises"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Test()
+    var
+        H: Codeunit "SVM Rule Helper";
+    begin
+        H.Start(1043);
+        H.CheckNames('WHERE()', 'DB:Ok: Ongeldige expressie met type: table view.\<view> | VERSION(1) SORTING(CustomerGroup) WHERE(CustomerGroup=FILTER(2)) | CustomerGroup: 2 | 12');
+    end;
+}
+
+codeunit 50266 "SVM BelgianDutch_SystemField"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Test()
+    var
+        H: Codeunit "SVM Rule Helper";
+    begin
+        H.Start(2067);
+        H.CheckNames('WHERE(Systeem-id=FILTER())', 'VERSION(1) SORTING(CustomerGroup) WHERE(System ID=FILTER(==)) | System ID: == | 31');
+    end;
+}
+
+codeunit 50267 "SVM BelgianDutch_Raises"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Test()
+    var
+        H: Codeunit "SVM Rule Helper";
+    begin
+        H.Start(2067);
+        H.CheckNames('WHERE()', 'DB:Ok: Ongeldige expressie met type: table view.\<view> | VERSION(1) SORTING(CustomerGroup) WHERE(CustomerGroup=FILTER(2)) | CustomerGroup: 2 | 12');
+    end;
+}
+
+codeunit 50268 "SVM SyntaxErrorBehindTimestamp"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Test()
+    var
+        H: Codeunit "SVM Rule Helper";
+    begin
+        H.Start(0);
+        H.CheckNames('WHERE(timestamp=FILTER(1),=FILTER())', 'DB:Ok: Invalid expression of type: table view.\<view> | VERSION(1) SORTING(CustomerGroup) WHERE(CustomerGroup=FILTER(2)) | CustomerGroup: 2 | 12');
+    end;
+}
+
+codeunit 50269 "SVM SortingBehindWhere"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Test()
+    var
+        H: Codeunit "SVM Rule Helper";
+    begin
+        H.Start(0);
+        H.CheckKinds('WHERE(Field99=FILTER(X),Code=FILTER(A)) SORTING(Code)', 'VERSION(1) SORTING(Code) WHERE(Code=FILTER(A)) | Code: A | 1A');
+    end;
+}
+
+codeunit 50270 "SVM VersionBehindWhere"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Test()
+    var
+        H: Codeunit "SVM Rule Helper";
+    begin
+        H.Start(0);
+        H.CheckKinds('WHERE(NoSuch=FILTER(X),Code=FILTER(A)) VERSION(1)', 'VERSION(1) SORTING(Code) WHERE(Code=FILTER(A)) | Code: A | 1A');
+    end;
+}
+
+codeunit 50271 "SVM SameFieldTwice_Temporary"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Test()
+    var
+        H: Codeunit "SVM Rule Helper";
+    begin
+        H.Start(0);
+        H.CheckKinds('WHERE(Customer No.=FILTER(C1),Customer No.=FILTER(C2),Field99=FILTER(X))', 'VERSION(1) SORTING(Code) WHERE(Customer No.=FILTER(C2)) | Customer No.: C2 | 1B');
+    end;
+}
+
+codeunit 50272 "SVM TwoDirections"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Test()
+    var
+        H: Codeunit "SVM Rule Helper";
+    begin
+        H.Start(0);
+        H.CheckKinds('SORTING(Code) ORDER(Ascending,Descending) WHERE(NoSuch=FILTER(X),Code=FILTER(A))', 'DB:Ok: The number of ascending/descending specifications in the ORDER clause must either be 1 or the same as number of fields specified in the SORTING clause. | VERSION(1) SORTING(Code) WHERE(Customer No.=FILTER(C2)) | Customer No.: C2 | 1B');
+    end;
+}
+
+codeunit 50273 "SVM OptionMemberWithSign"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Test()
+    var
+        H: Codeunit "SVM Rule Helper";
+    begin
+        H.Start(0);
+        H.CheckNames('WHERE(State=CONST(Paid?))', 'VERSION(1) SORTING(CustomerGroup) WHERE(State=FILTER(Paid?)) | State: Paid? | 0');
+    end;
+}
+
+codeunit 50274 "SVM OptionQuoted"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Test()
+    var
+        H: Codeunit "SVM Rule Helper";
+    begin
+        H.Start(0);
+        H.CheckKinds('WHERE(Status=CONST(''Open''))', 'InvalidOptionString: ''''Open'''' is not an option. The existing options are: Open,Released | VERSION(1) SORTING(Code) WHERE(Customer No.=FILTER(C2)) | Customer No.: C2 | 1B');
+    end;
+}
+
+codeunit 50275 "SVM IntegerQuoted"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Test()
+    var
+        H: Codeunit "SVM Rule Helper";
+    begin
+        H.Start(0);
+        H.CheckKinds('WHERE(Amount=CONST(''5''))', 'Evaluate: The value "''5''" can''t be evaluated into type Integer. | VERSION(1) SORTING(Code) WHERE(Customer No.=FILTER(C2)) | Customer No.: C2 | 1B');
+    end;
+}
+
+codeunit 50276 "SVM Swedish_Caption"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Test()
+    var
+        H: Codeunit "SVM Rule Helper";
+    begin
+        H.Start(1053);
+        H.CheckNames('WHERE(Town=FILTER(8))', 'VERSION(1) SORTING(CustomerGroup) WHERE(Town=FILTER(8)) | Town: 8 | 31');
+    end;
+}
+
+codeunit 50277 "SVM Swedish_UnknownName"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Test()
+    var
+        H: Codeunit "SVM Rule Helper";
+    begin
+        H.Start(1053);
+        H.CheckNames('WHERE(Lieferant=FILTER(1))', 'VERSION(1) SORTING(CustomerGroup) |  | 31');
+    end;
+}
+
+codeunit 50278 "SVM Swedish_StartOfName"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Test()
+    var
+        H: Codeunit "SVM Rule Helper";
+    begin
+        H.Start(1053);
+        H.CheckNames('WHERE(Customer N=FILTER(1))', 'VERSION(1) SORTING(CustomerGroup) WHERE(Customer No.=FILTER(1)) | Customer No.: 1 | 12');
     end;
 }
