@@ -15,3 +15,9 @@ TV Tests::Served_RowsCutPageCodeSeesAllRows	ASSUMED tree-page-rows-cut-by-keys (
 TV Tests::Refused_WriteOnRowsCut	REFUSED a call on a tree whose rows no key field tells apart
 TV Tests::Refused_PageEventOnRowsCut	REFUSED a subscriber of a page event on a tree whose rows no key field tells apart
 TV Tests::Served_StyledTableWithCode	ASSUMED tree-page-variable-long-view (corpus PR 2627)
+TV Tests::Refused_FilterAfterWalkStyled	REFUSED a tree over a page variable whose view is longer than the rows its open reads
+TV Tests::Refused_FilterAfterExpandStyled	REFUSED a tree over a page variable whose view is longer than the rows its open reads
+TV Tests::Refused_FilterAfterExpandLinked	REFUSED a tree over a page variable whose view is longer than the rows its open reads
+TV Tests::Refused_FilterAfterWriteBetween	REFUSED a tree over a page variable whose view is longer than the rows its open reads
+TV Tests::Refused_GoToMissStyled	REFUSED a GoToRecord that finds no row on a tree over a page variable with a StyleExpr column
+TV Tests::Refused_ExpandWithUnsavedEdit	REFUSED Expand on a tree whose rows no key field tells apart, with an unsaved edit
