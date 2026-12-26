@@ -1,0 +1,1 @@
+al-runner answers 'NAV' as main does; only al-test-cli reads metrics/measured-server.txt ('NAV' today), so no app run by al-runner differs.
