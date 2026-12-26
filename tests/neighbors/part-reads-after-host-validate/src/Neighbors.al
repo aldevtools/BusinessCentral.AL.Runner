@@ -1,6 +1,7 @@
 // Cells of runner PR 11479 next to "a part reads its rows again after a host control's OnValidate": Update(true) (W),
 // repeated CurrPage.Update calls, a temporary Card host and First() on a long list. The text is what the corpus
-// tests measure (assumption host-validate-part-reads). _V = the validate turns the part visible.
+// tests measure (assumption host-validate-part-reads). _V = the validate turns the part visible. Served_Long_N_V_F
+// fails on main and with this change in its Next() step (runner issue 12099).
 
 table 79900 "NPR Head"
 {
