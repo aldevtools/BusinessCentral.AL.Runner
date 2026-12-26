@@ -3,6 +3,7 @@
 //!
 //! The pinned corpus shows the English text under 1033. BC translates it: the texts of the other languages, and English under
 //! 1025, 1027 and 1037, are assumption `decimal-field-write-range`. Any other language keeps main's English text, not measured.
+//! `Format` of a value of 1,000,000,000,000,000 or more carries no mark under a language with the English text.
 
 /// Whether the pinned corpus shows the text under the global language `language`.
 pub(crate) fn pinned(language: i32) -> bool {

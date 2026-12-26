@@ -242,6 +242,51 @@ codeunit 50111 "FW Kept Tests"
         Error('%1', D > 999999999999999.99);
     end;
 
+    local procedure ListSetOld(var X: Decimal; L: List of [Decimal])
+    begin
+        L.Set(1, 0, X);
+    end;
+
+    local procedure DictionarySetOld(var X: Decimal; D: Dictionary of [Integer, Decimal])
+    begin
+        D.Set(1, 0, X);
+    end;
+
+    // The old value of List.Set and Dictionary.Set has no cell: main stores it.
+    [Test]
+    procedure ListSet_OldValue()
+    var
+        Row: Record "FW Other Row";
+        L: List of [Decimal];
+    begin
+        L.Add(10000000000000000.0);
+        L.Set(1, 0, Row.Amount);
+        if Row.Amount <> 10000000000000000.0 then
+            Error('direct');
+        Clear(Row);
+        L.Set(1, 10000000000000000.0);
+        ListSetOld(Row.Amount, L);
+        if Row.Amount <> 10000000000000000.0 then
+            Error('var');
+    end;
+
+    [Test]
+    procedure DictionarySet_OldValue()
+    var
+        Row: Record "FW Other Row";
+        D: Dictionary of [Integer, Decimal];
+    begin
+        D.Add(1, 10000000000000000.0);
+        D.Set(1, 0, Row.Amount);
+        if Row.Amount <> 10000000000000000.0 then
+            Error('direct');
+        Clear(Row);
+        D.Set(1, 10000000000000000.0);
+        DictionarySetOld(Row.Amount, D);
+        if Row.Amount <> 10000000000000000.0 then
+            Error('var');
+    end;
+
     [Test]
     procedure ModifyAll_NoRow_Temporary()
     var
