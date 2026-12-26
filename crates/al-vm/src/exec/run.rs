@@ -1543,7 +1543,7 @@ impl Session {
                         f,
                     );
                     self.report.rebind_after_run = false;
-                    self.report_mark_started(&old, crate::reports::running::Started::Run);
+                    self.report_mark_ended_run(&old, crate::reports::running::Started::Run);
                     let fresh = self.report_fresh_instance(&old);
                     self.write(place, Value::Codeunit(fresh), f)?;
                     return r;

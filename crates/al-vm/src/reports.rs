@@ -508,7 +508,8 @@ impl Session {
             ids::REPORT_RUN_1 | ids::REPORT_RUNMODAL_1 => {
                 let (inst, quit) = self.report_instance(receiver, InitQuit::StopsTakingDeferred)?;
                 self.run_of_running_instance(id, &inst)?;
-                self.variable_run_again(id, &inst, &running)?;
+                let taken = self.handler_takes_variable_run(&inst, quit)?;
+                self.variable_run_again(id, &inst, &running, taken)?;
                 let schema = self.report_variable_run_schema(&inst)?;
                 let window = self.variable_run_window(id, &inst, &report_of_running(), &schema)?;
                 self.request_ext_triggers_call(schema.object, window && !quit)?;
@@ -548,7 +549,7 @@ impl Session {
                     self.report_clear(&inst)?;
                 }
                 if id == ids::REPORT_RUNMODAL_1 && !quit && result.is_ok() {
-                    self.report_mark_started(&inst, Started::RunModal);
+                    self.report_mark_ended_run(&inst, Started::RunModal);
                 }
                 result.map(|()| Value::Null)
             }
@@ -585,6 +586,7 @@ impl Session {
                 if id == ids::REPORT_RUNMODAL_3
                     && explicit == Some(true)
                     && schema.report().use_request_page == Some(false)
+                    && !self.handler_takes_shown_page(&schema)
                 {
                     return unsupported(format!(
                         "Report.RunModal(id, true) of report \"{}\", which declares UseRequestPage = false (not pinned)",
@@ -599,7 +601,7 @@ impl Session {
                 let explicit = self.static_request_window(&inst, &schema, explicit, args.len() == 1, modal)?;
                 let window = match explicit {
                     Some(b) => b,
-                    None => Self::report_shows_page(&inst, &schema)?,
+                    None => self.report_shows_page(&inst, &schema)?,
                 };
                 if let Some(rec) = args.get(3) {
                     self.report_static_record(&inst, &schema, rec, window, quit)?;
@@ -618,16 +620,16 @@ impl Session {
                 // reports/TestReportRuntimeContracts.al:395-414: Execute keeps the globals, and a second Execute on the same
                 // variable raises, with or without a parameters string in either call, and runs nothing; after Clear it runs
                 // again (corpus master, corpus PR 886: corpus:"LT Y7 Exec Params Twice Views"/Y7_Execute_ParamsThenParams_SameVariable, corpus:"LT Y7 Exec Params Twice Views"/Y7_Execute_EmptyThenParams_SameVariable, corpus:"LT Y7 Exec Params Twice Views"/Y7_Execute_ParamsThenEmpty_SameVariable).
-                if self.report_started_before(&inst, Started::Execute) {
+                let taken = !quit && self.report_handler_takes(&schema, false, parameters.is_some());
+                if self.report_started_before(&inst, Started::Execute, taken) {
                     return Err(running::already_run());
                 }
-                self.report_mark_started(&inst, Started::Execute);
-                let result = match quit {
+                self.report_mark_call(&inst, Started::Execute, taken);
+                self.flag_off_by_execute(&inst, &schema, taken, |s| match quit {
                     true => Ok(()),
-                    false => self.report_execute_run(&inst, &schema, parameters, args.get(1), RefCall::VariableExecute),
-                };
-                self.flag_after_execute(&inst, &schema);
-                result.map(|()| Value::Null)
+                    false => s.report_execute_run(&inst, &schema, parameters, args.get(1), RefCall::VariableExecute),
+                })
+                .map(|()| Value::Null)
             }
             ids::REPORT_EXECUTE_3 => {
                 let parameters = self.report_execute_args(id, args.get(1), args.get(2))?;
@@ -3635,10 +3637,7 @@ mod request_caption;
 mod request_flag;
 pub(crate) mod request_handler;
 mod run_request_page;
-use request_flag::{
-    REQUEST_PAGE_OFF, REQUEST_PAGE_OFF_IN_HANDLER, REQUEST_PAGE_OFF_UNPINNED_GETTER, REQUEST_PAGE_ON,
-    REQUEST_PAGE_ON_IN_HANDLER,
-};
+use request_flag::{REQUEST_PAGE_OFF, REQUEST_PAGE_OFF_UNPINNED_GETTER, REQUEST_PAGE_ON};
 mod dataset_limit;
 mod request_unshown;
 pub(crate) mod running;

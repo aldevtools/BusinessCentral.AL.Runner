@@ -93,8 +93,7 @@ impl Session {
             return self.report_handler_answers(inst, schema);
         }
         let with_parameters = self.report.execute_parameters.is_some();
-        let taken = !save_as && (!with_parameters || self.handler_of(schema.object).is_some());
-        if !taken || !self.report_handler_gets_run(schema, shows_page) {
+        if save_as || !self.report_handler_takes(schema, shows_page, with_parameters) {
             return Ok(false);
         }
         if self.has_page_handler(UiKind::RequestPage, schema.object as u32) {
@@ -114,6 +113,24 @@ impl Session {
     /// (corpus:"LT RHK Tests"), without it only one that is not processing-only (the module comment).
     fn report_handler_gets_run(&self, schema: &Schema, shows_page: bool) -> bool {
         self.has_page_handler(UiKind::Report, schema.object as u32) && (shows_page || !schema.report().processing_only)
+    }
+
+    /// Whether the bound `[ReportHandler]` takes a call of the report, so that the report itself does not run: every call that
+    /// shows the request page, and a Run, RunModal, Execute or Print of a report that is not processing-only. An Execute with
+    /// parameters is measured in a handler of the report only. A SaveAs is never taken.
+    pub(crate) fn report_handler_takes(&self, schema: &Schema, shows_page: bool, with_parameters: bool) -> bool {
+        self.report_handler_gets_run(schema, shows_page)
+            && (shows_page || !with_parameters || self.in_handler_of(schema.object))
+    }
+
+    /// Whether the handler takes a static `RunModal(id, true)` of a report that declares UseRequestPage = false, which is
+    /// refused without a handler (`report-handler-report-kinds`; measured for a report that is not processing-only).
+    pub(crate) fn handler_takes_shown_page(&self, schema: &Schema) -> bool {
+        let taken = !schema.report().processing_only && self.report_handler_takes(schema, true, false);
+        if taken {
+            assume(Assumption::ReportHandlerReportKinds);
+        }
+        taken
     }
 
     /// The record argument of a static `Report.Run` or `RunModal`. Where the handler gets the run (not after a Quit in
@@ -165,16 +182,9 @@ impl Session {
         self.handler_of(report).filter(|h| h.marked_only.is_some())
     }
 
-    /// Whether the running handler got its report from a static `RunModal(id, false)` or a `Run` without the page.
-    pub(crate) fn handed_without_page(&self, report: usize) -> bool {
-        self.handler_of(report).is_some_and(|h| !h.with_page)
-    }
-
-    /// Whether the handler that runs now got a run of the report of `inst`, and that report is not processing-only.
-    pub(crate) fn in_handler_of_rendering_report(&self, inst: &Inst) -> bool {
-        let report = inst.borrow().object as usize;
+    /// Whether the handler that runs now got a run of this report.
+    pub(crate) fn in_handler_of(&self, report: usize) -> bool {
         self.handler_of(report).is_some()
-            && (self.engine.program.objects[report].report.as_ref()).is_some_and(|r| !r.processing_only)
     }
 
     /// Whether `inst` is the report the innermost running handler got.

@@ -20,10 +20,15 @@ impl Session {
             if quit {
                 return self.request_page_after_quit(&self.report_schema(&inst)?, false, args);
             }
-            if self.report_started_before(&inst, Started::RequestPage) {
+            let schema = self.report_schema(&inst)?;
+            let seeded = matches!(args.first(), Some(Value::Text(s)) if !s.is_empty());
+            let taken = !seeded && self.report_handler_takes(&schema, true, false);
+            if self.report_started_before(&inst, Started::RequestPage, taken) {
                 return Err(running::already_run());
             }
-            let schema = self.report_schema(&inst)?;
+            if taken {
+                self.report_mark_call(&inst, Started::RequestPage, taken);
+            }
             (inst, schema, args.first(), false)
         } else {
             // The static form raises SubstituteReport with RunMode ParametersOnly first, once, with an empty
