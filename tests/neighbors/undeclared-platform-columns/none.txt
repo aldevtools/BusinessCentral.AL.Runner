@@ -1,1 +1,0 @@
-No neighbor app can reach the change: it needs a platform table declaration that lacks a column, and an app compiles against the declarations of a real build. A build that declares the column takes the same path as before. Rust tests: al-vm report_layout_list_columns, platform_column_missing.

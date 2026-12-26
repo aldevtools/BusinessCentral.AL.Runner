@@ -5,6 +5,7 @@
 use super::new_row_focus::TypedRow;
 use super::part_held_row::HeldXRec;
 use super::pinned_shape::TestCall;
+use super::state::ModalRun;
 use super::*;
 use crate::hostvalues::same_value;
 use al_builtins::page_op::PageMethod;
@@ -663,7 +664,8 @@ impl Session {
     /// Closing a page whose row was changed while ModifyAllowed is false raises `Page cannot be saved.` with the
     /// code TestWrapped and leaves the stored row alone (corpus:"LT Z Page Ext Props Tests":
     /// ZModifyAllowed_1 and _4, a list page opened for edit with one changed field).
-    pub(super) fn close_denied_modify(&mut self, st: &St) -> Result<(), Signal> {
+    /// `keep_save_error`: the caller's close is one the Blob rule below leaves as it was, see `close_with`.
+    pub(super) fn close_denied_modify(&mut self, st: &St, keep_save_error: bool) -> Result<(), Signal> {
         let (cursor, draft, dirty) = {
             let s = st.borrow();
             (s.cursor, s.draft, s.dirty)
@@ -678,7 +680,62 @@ impl Session {
         if Self::same_values(&rec.borrow().fields, &self.page_xrec_fields(st)) {
             return Ok(());
         }
+        // A Blob no stream wrote is no change here either, as in `save_row_outcome`: a SetValue on a page variable, then OK of a
+        // ListPlus in lookup mode answers LookupOK (corpus-pr2906:"LT SFL Tests"/Page_SetSelectionFilter_BaseShape_Validate_ShptRow_InvRow `result`).
+        if !keep_save_error
+            && self.unwritten_blob_close_measured(st)
+            && Self::same_but_unwritten_blobs(&rec.borrow().fields, &self.page_xrec_fields(st))
+        {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::PageUnwrittenBlobNoChangeOtherPage);
+            return Ok(());
+        }
         Err(error_code("Page cannot be saved.", "TestWrapped"))
+    }
+
+    /// The closes of page-unwritten-blob-no-change-other-page: these page types, while no SetValue changed a value of Rec (a
+    /// value set back to the stored one is a change, and the close keeps the save error).
+    fn unwritten_blob_close_measured(&self, st: &St) -> bool {
+        use al_ir::PageType::*;
+        let page_type = match self.page_type(st) {
+            Some(
+                Card | Document | List | ListPlus | Worksheet | NavigatePage | StandardDialog | ConfirmationDialog,
+            ) => true,
+            Some(Other(t)) => matches!(t.as_str(), "listpart" | "cardpart"),
+            _ => false,
+        };
+        page_type && !st.borrow().set_value_changed_rec
+    }
+
+    /// The runs those closes were measured with: opened by the test, or a RunModal by a page variable or by id. A page run by
+    /// `Page.Run`, a page the test trapped and a relation lookup keep the save error.
+    pub(super) fn blob_close_run_measured(st: &St) -> bool {
+        let s = st.borrow();
+        match (s.modal, s.modal_run) {
+            (true, ModalRun::Static | ModalRun::Variable) => true,
+            (true, ModalRun::Other) => false,
+            (false, _) => s.opened_by_test,
+        }
+    }
+
+    /// Whether the built-in `action`, which swallows the save error, answers the same without the Blob rule: on a page the test
+    /// opened it raises nothing (the cells read no more; that the page stays open is the runner's answer without the rule), and
+    /// these page types close after the handler with the platform's own action, the one the handler invoked (`action`: as
+    /// `close_action` names it).
+    pub(super) fn save_error_changes_no_answer(&self, st: &St, action: &str) -> bool {
+        use al_ir::PageType::*;
+        let closes_after_handler = matches!(
+            self.page_type(st),
+            Some(Card | Document | ListPlus | NavigatePage | StandardDialog)
+        );
+        !st.borrow().modal || closes_after_handler && action == self.close_action(st, self.unattended_action(st))
+    }
+
+    /// A SetValue ended on the row that held `before`. The mark lives as long as `dirty`, which ends with the row (a read, a
+    /// save, a new line): the first SetValue on a clean row starts it again, so nothing else has to clear it.
+    pub(super) fn note_set_value(&self, st: &St, dirty_before: bool, before: &[Value]) {
+        let changed = !Self::same_but_unwritten_blobs(&self.page_rec(st).borrow().fields, before);
+        let mut s = st.borrow_mut();
+        s.set_value_changed_rec = changed || (dirty_before && s.set_value_changed_rec);
     }
 
     pub(super) fn save_row(&mut self, st: &St) -> Result<(), Signal> {
