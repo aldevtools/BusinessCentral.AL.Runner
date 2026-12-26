@@ -93,6 +93,22 @@ impl Session {
         result
     }
 
+    /// A read of part `st` (part `control` of `host`), whose link value was not validated as the host opened, for a link value that reads
+    /// differently in its field: BC reads it again at every later step of the host, which is not modelled.
+    pub(in crate::pages) fn refuse_changed_text_on_factbox_line(
+        &self,
+        host: &St,
+        control: usize,
+        st: &St,
+    ) -> Result<(), Signal> {
+        if opened_on_factbox_line(st) && !self.link_values_keep_their_text(host, control) {
+            return unsupported(
+                "a part in the FactBoxes area whose link value was not validated as the host opened, read again for a value that has another text in the part's field (not pinned)",
+            );
+        }
+        Ok(())
+    }
+
     /// New on part `st`, whose link value was not validated as the host opened: BC validates it now.
     fn new_on_factbox_part(&mut self, st: &St) -> Result<Value, Signal> {
         st.borrow_mut().factbox_open_line = FactboxOpenLine::New;

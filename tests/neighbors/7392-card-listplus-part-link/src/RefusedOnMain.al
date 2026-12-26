@@ -61,6 +61,17 @@ codeunit 78732 "NFL Refused On Main"
         P.Close();
     end;
 
+    [Test]
+    procedure HostTypesLinkValueInLowerCase()
+    var
+        P: TestPage "NFL Note Link";
+    begin
+        Seed('error');
+        P.OpenEdit();
+        P.Note.SetValue('k9');
+        P.Close();
+    end;
+
     local procedure AddLine()
     var
         Line: Record "NFL Line";

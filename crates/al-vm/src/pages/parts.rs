@@ -1296,6 +1296,7 @@ impl Session {
             c.part_first_fill = first_fill;
         }
         self.held_row_into_xrec(child)?;
+        self.refuse_changed_text_on_factbox_line(host, control, child)?;
         let loaded = match linked_return {
             Some(rows) => self.load_moved_rec_linked_return(child, rows),
             None => self.reading_factbox_line(child, |s| s.load_first_row(child, mode, from_row)),
@@ -1585,6 +1586,7 @@ impl Session {
                 if before.is_some_and(|b| Self::same_values(&b[pos..=pos], &[now])) {
                     continue;
                 }
+                self.refuse_changed_text_on_factbox_line(st, *i, child)?;
             }
             if reads {
                 child.borrow_mut().field_captions_link_refill = true;

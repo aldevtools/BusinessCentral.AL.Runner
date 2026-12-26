@@ -12,7 +12,7 @@ use super::*;
 use crate::pages::state::{FactboxOpenLine, FailedLink, FailedLinkScope, LinkReopen};
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::filter::FilterExpr;
-use al_builtins::native::AlError;
+use al_builtins::native::{AlError, text_of};
 use al_builtins::page_op::{PageMethod, PageOp, PageRecv};
 
 /// What BC does with the error of a link value (`Session::failed_link_answer`).
@@ -172,7 +172,9 @@ impl Session {
             )
         } else if !measured {
             // With a part linked through a Provider BC ends the test ("Page ... has to close.").
-            Answer::Refused("beside a part linked through a Provider or a part of another unmeasured form")
+            Answer::Refused(
+                "beside a part linked through a Provider or a part or link value of another unmeasured form",
+            )
         } else if h.lookup && by_error && self.only_part(host) {
             Answer::Aborted
         } else if !h.lookup && e.code == "NCLCSRTS:TableErrorStr" && self.only_part(host) {
@@ -203,6 +205,7 @@ impl Session {
             let h = host.borrow();
             let own = h.parts.iter().find(|(i, _)| *i == control);
             return (page.controls[control].part_link.as_ref()).is_none_or(|l| l.provider.is_none())
+                && self.link_values_keep_their_text(host, control)
                 && own.is_none_or(|(_, p)| !self.declares(p, "onfindrecord") && !self.declares(p, "onnextrecord"));
         }
         (page.controls.iter().enumerate())
@@ -270,6 +273,33 @@ impl Session {
                     && l.view.is_none()
                     && matches!(l.entries.as_slice(), [] | [ir::LinkEntry::Field(..)])
             })
+            && self.link_values_keep_their_text(host, control)
+    }
+
+    /// Whether every link value of part `control` of `host` reads the same in the host field and in the part's field. It does not when a
+    /// Text holds lower-case letters and the part's field is a Code: BC then reads the part again at every step of the host (the
+    /// `*_TextLink_*` cells of "PGF Typed Host Tests"), which is not modelled.
+    pub(super) fn link_values_keep_their_text(&self, host: &St, control: usize) -> bool {
+        let engine = self.engine();
+        let h = host.borrow();
+        let link = page_of(&engine, host).controls[control].part_link.as_ref();
+        let part = h.parts.iter().find(|(i, _)| *i == control).map(|(_, part)| part);
+        let (Some(link), Some(part)) = (link.filter(|l| l.provider.is_none()), part) else {
+            return true;
+        };
+        let at_host = self.page_rec(host);
+        let table = |rec: &Rec| engine.program.objects[rec.borrow().table as usize].table.as_ref();
+        let (Some(from), Some(to)) = (table(&at_host), table(&self.page_rec(part))) else {
+            return true;
+        };
+        link.entries.iter().all(|entry| {
+            let ir::LinkEntry::Field(own, theirs) = entry else {
+                return true;
+            };
+            let (from, to) = (&from.fields[*theirs].ty, &to.fields[*own].ty);
+            let value = at_host.borrow().fields[*theirs].clone();
+            from == to || ops::convert(value.clone(), to).is_ok_and(|v| text_of(&v) == text_of(&value))
+        })
     }
 
     /// Whether part `control` of `host`, a Card or a Document, has one link field, with a TableRelation that names a table alone.
@@ -685,6 +715,11 @@ impl Session {
         let Some(link) = page_of(&engine, host).controls[control].part_link.as_ref() else {
             return Ok(());
         };
+        if !self.link_values_keep_their_text(host, control) {
+            return unsupported(
+                "a link value that has another text in the part's field, after a link value failed its validation as the host opened (BC reads the part again at every step of the host, not implemented)",
+            );
+        }
         let (fresh, fields) = self.link_filters(host, control, child, link)?;
         if Self::holds_link_filters(&self.page_rec(child), &fresh, &fields, true) {
             return Ok(());

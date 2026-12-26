@@ -25,3 +25,4 @@ NFL Refused On Main::FailedPartLineAddedThenHostTyped	REFUSED TestPart.Last on a
 NFL Served::HostTypedWithCodeOnModify	ASSUMED part-link-error-swallowed (corpus PR 2886 Document_TypedHost_Coded_Typed_LinesLast)
 NFL Served::HostTypedThenCallOnFactBoxPart	ASSUMED part-link-error-swallowed (corpus PR 2886 Document_TypedHost_UnvalidatedPart_FieldActivate)
 NFL Served::HostActionNeverRuns	ASSUMED part-link-error-swallowed (corpus PR 2886 Document_HostCode_Failed_ActionSaves)
+NFL Refused On Main::HostTypesLinkValueInLowerCase	REFUSED a link value that has another text in the part's field

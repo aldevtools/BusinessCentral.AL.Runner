@@ -204,7 +204,7 @@ codeunit 78730 "NFL Served"
         Seed('error');
         P.OpenEdit();
         Log.Take();
-        P.Note.SetValue('changed');
+        P.Note.SetValue('K9');
         Assert(Log.Take(), 'V NEW AGCR ');
         Assert(Format(P.Lines.Last()), 'No');
         asserterror P.Lines.Descr.SetValue('typed');
