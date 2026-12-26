@@ -1,5 +1,5 @@
 // A field OnValidate that reads xRec itself, nested in an extension's insert or delete trigger. Expected values are main's
-// answers (d22a7b440d), not BC measurements: the rows show that the head runs every method main runs.
+// answers (d22a7b440d), and BC 28.5 answers the same (standalone app): the rows show that the head runs every method main runs.
 table 50117 "XN Nv Row"
 {
     fields
