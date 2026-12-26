@@ -15,20 +15,25 @@
 //! global var section, `protected var`, the request page var section of a report, a report extension and an xmlport,
 //! procedure var sections (local procedures and event subscribers too) and trigger var sections (object triggers; field,
 //! action, data item, xmlport element and request page triggers) of codeunits, tables, table extensions, pages, page
-//! extensions, reports, report extensions, xmlports and queries. Assumption `keyword-variable-names` until corpus PR 1476
-//! (must-not-compile 3222-3277) is pinned; the page global `area` is pinned by must-not-compile
-//! 0334-variable-named-area.al:1 (AL0104 `'}' expected`). Other object types, and a named return value
+//! extensions, reports, report extensions, xmlports and queries. Corpus must-not-compile 3222-3277 (every word as the first
+//! declaration of a procedure, and one or more words for each other section, position and object type) and
+//! 0334-variable-named-area.al:1 (a page global, AL0104 `'}' expected`); the other words there are assumption
+//! `keyword-names-every-place`. Other object types, and a named return value
 //! (`procedure P() Key: Integer`, which alc also rejects), are not judged.
 //!
 //! AL0104, AL0107, AL0303 and AL0519 for a variable named, unquoted, by a keyword alc does not take
 //! as a name there (`Key: Integer;`), alc's first diagnostic by section, earlier declaration and word
-//! (al-runner issue 8539, assumption `keyword-variable-names`). Scope tiers:
+//! (al-runner issue 8539). Scope tiers:
 //! `Workspace::in_scope_tiers` (shared with the Integer check of issue 5694).
 
 use super::{IDENTIFIER_EXPECTED, PARAM_NAME_KEYWORDS, offset_of, push};
 use crate::workspace::{Diagnostic, ObjKind, Workspace};
 use al_builtins::assumptions::Assumption;
 use al_syntax::{SyntaxKind, SyntaxNode, SyntaxToken, ast};
+
+/// The combinations of word and place that no pinned case holds. A compile refusal ends before any test runs, so it carries no
+/// flagged-pass mark; the entry is named here so that deleting it at the pin names this check.
+const _: Assumption = Assumption::KeywordNamesEveryPlace;
 
 /// AL0519 for these as the first declaration of a procedure's var section.
 const NOT_A_VALUE_FIRST: &[&str] = &["area", "extends", "false", "fieldgroups", "key", "true"];
@@ -103,7 +108,7 @@ pub(super) fn check(ws: &Workspace, oi: usize, decls: &[ast::VarDecl], out: &mut
             if name.kind() != SyntaxKind::Ident {
                 continue;
             }
-            let Some((code, message, place, _rests_on)) = first_diagnostic(&shape, name.text()) else {
+            let Some((code, message, place)) = first_diagnostic(&shape, name.text()) else {
                 continue;
             };
             let at = match place {
@@ -165,20 +170,13 @@ struct Shape {
     attributed: bool,
 }
 
-/// The first diagnostic alc gives for the unquoted name `written` in `shape`, with the registry entry the rule rests on
-/// until the corpus pins it (a compile refusal ends before any test runs, so it carries no flagged-pass mark; the gate
-/// names the entry so that deleting it at the pin names this check). `None` when the name compiles.
-fn first_diagnostic(shape: &Shape, written: &str) -> Option<(&'static str, String, Place, Assumption)> {
-    let word = written.to_ascii_lowercase();
-    if !PARAM_NAME_KEYWORDS.contains(&word.as_str()) {
+/// The first diagnostic alc gives for the unquoted name `written` in `shape`, `None` when the name compiles.
+fn first_diagnostic(shape: &Shape, written: &str) -> Option<(&'static str, String, Place)> {
+    let lower = written.to_ascii_lowercase();
+    let word = lower.as_str();
+    if !PARAM_NAME_KEYWORDS.contains(&word) {
         return None;
     }
-    let (code, message, place) = first_code(shape, &word, written)?;
-    Some((code, message, place, Assumption::KeywordVariableNames))
-}
-
-/// [`first_diagnostic`] without the entry, for a word of [`PARAM_NAME_KEYWORDS`] (`word` in lower case).
-fn first_code(shape: &Shape, word: &str, written: &str) -> Option<(&'static str, String, Place)> {
     let identifier_expected = |place| Some(("AL0107", IDENTIFIER_EXPECTED.to_string(), place));
     let expected = |what: &str| Some(("AL0104", format!("Syntax error, '{what}' expected"), Place::Word));
     let not_a_value = || {

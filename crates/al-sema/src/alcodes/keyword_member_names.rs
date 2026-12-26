@@ -14,14 +14,20 @@
 //!
 //! AL0107 for one of 32 keywords, unquoted, after `.` or `::` in the code of a procedure or trigger
 //! (`Row.If := 1;`, `K := K::Exit;`) and in the measured property and source expressions
-//! (`EXPRESSIONS`: `Visible = Rec.If > 0;`), at the word (al-runner issues 8635, 8649 and 8650,
-//! assumptions `keyword-member-names`, `keyword-scope-names` and `keyword-property-members`; `::In`
-//! pinned, issue 7803); type references and other properties are not judged
+//! (`EXPRESSIONS`: `Visible = Rec.If > 0;`), at the word (al-runner issues 8635, 8649 and 8650); type
+//! references and other properties are not judged. Corpus must-not-compile 3410-3455 (after `.` in code: every word on a
+//! record field written, one word in each other place), 3158-3160 and 3460-3496 (after `::` in code: every word on an enum
+//! variable, one word in each other place) and 3500-3556 (every word in a control's Visible, one word in each other
+//! expression); the other words in those places are assumption `keyword-names-every-place`
 
 use super::{IDENTIFIER_EXPECTED, push};
 use crate::workspace::{Diagnostic, ObjKind, Workspace};
 use al_builtins::assumptions::Assumption;
 use al_syntax::{SyntaxKind, SyntaxNode, SyntaxToken, ast};
+
+/// The combinations of word and place that no pinned case holds. A compile refusal ends before any test runs, so it carries no
+/// flagged-pass mark; the entry is named here so that deleting it at the pin names this check.
+const _: Assumption = Assumption::KeywordNamesEveryPlace;
 
 /// The words the AL compilers reject as an unquoted member name. Of 99 words measured as a record field written and read
 /// through a record variable, and as an enum value after `::` on an enum variable, the same 32 give AL0107 at the word; the
@@ -118,7 +124,7 @@ pub(super) fn check(ws: &Workspace, oi: usize, obj: &ast::Object, out: &mut Vec<
             .descendants()
             .filter(|n| matches!(n.kind(), SyntaxKind::MemberExpr | SyntaxKind::ScopeExpr));
         for member in members {
-            if let Some((name, _rests_on)) = keyword_member(&member) {
+            if let Some(name) = keyword_member(&member) {
                 push(
                     out,
                     ws,
@@ -131,7 +137,7 @@ pub(super) fn check(ws: &Workspace, oi: usize, obj: &ast::Object, out: &mut Vec<
         }
     }
     for expr in expressions(ws.objects[oi].kind, obj) {
-        for (word, _rests_on) in keyword_tokens(&expr) {
+        for word in keyword_tokens(&expr) {
             push(
                 out,
                 ws,
@@ -197,21 +203,18 @@ fn expressions(kind: ObjKind, obj: &ast::Object) -> Vec<Vec<SyntaxToken>> {
     out
 }
 
-/// The words of [`MEMBER_KEYWORDS`] that follow `.` or `::` unquoted in the tokens of an expression, with the registry entry
-/// the rule rests on (a compile refusal ends before any test runs, so it carries no flagged-pass mark).
-fn keyword_tokens(expr: &[SyntaxToken]) -> Vec<(SyntaxToken, Assumption)> {
+/// The words of [`MEMBER_KEYWORDS`] that follow `.` or `::` unquoted in the tokens of an expression.
+fn keyword_tokens(expr: &[SyntaxToken]) -> Vec<SyntaxToken> {
     expr.windows(2)
         .filter(|w| matches!(w[0].kind(), SyntaxKind::Dot | SyntaxKind::ColonColon))
         .map(|w| &w[1])
         .filter(|t| t.kind() == SyntaxKind::Ident && MEMBER_KEYWORDS.contains(&t.text().to_ascii_lowercase().as_str()))
-        .map(|t| (t.clone(), Assumption::KeywordPropertyMembers))
+        .cloned()
         .collect()
 }
 
-/// The member name token of `member` (`Base.Name` or `Base::Name`) when it is one unquoted word of [`MEMBER_KEYWORDS`], with
-/// the registry entry the rule rests on, or `None` for `::in`, which the corpus pins. A compile refusal ends before any test
-/// runs, so it carries no flagged-pass mark; the gate names the entry so that deleting it at the pin names this check.
-fn keyword_member(member: &SyntaxNode) -> Option<(SyntaxToken, Option<Assumption>)> {
+/// The member name token of `member` (`Base.Name` or `Base::Name`) when it is one unquoted word of [`MEMBER_KEYWORDS`].
+fn keyword_member(member: &SyntaxNode) -> Option<SyntaxToken> {
     let name = member.children().nth(1)?;
     let mut toks = name
         .descendants_with_tokens()
@@ -220,14 +223,7 @@ fn keyword_member(member: &SyntaxNode) -> Option<(SyntaxToken, Option<Assumption
     let (Some(word), None) = (toks.next(), toks.next()) else {
         return None;
     };
-    let lower = word.text().to_ascii_lowercase();
-    if word.kind() != SyntaxKind::Ident || !MEMBER_KEYWORDS.contains(&lower.as_str()) {
-        return None;
-    }
-    let rests_on = match member.kind() {
-        SyntaxKind::ScopeExpr if lower == "in" => None,
-        SyntaxKind::ScopeExpr => Some(Assumption::KeywordScopeNames),
-        _ => Some(Assumption::KeywordMemberNames),
-    };
-    Some((word, rests_on))
+    let keyword =
+        word.kind() == SyntaxKind::Ident && MEMBER_KEYWORDS.contains(&word.text().to_ascii_lowercase().as_str());
+    keyword.then_some(word)
 }
