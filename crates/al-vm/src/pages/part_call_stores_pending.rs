@@ -149,9 +149,16 @@ impl Session {
     /// Whether the dirty stored row of `st` holds the values it was read with and no SetValue changed one in between, so that
     /// a part call has nothing to store (Same_*_Once_*; a value changed and set back is stored, Same_*_SetBack_*).
     fn holds_stored_values(&self, st: &St) -> bool {
-        !st.borrow().draft
-            && !st.borrow().set_value_changed
-            && Self::same_values(&self.page_rec(st).borrow().fields, &self.page_xrec_fields(st))
+        !st.borrow().draft && !st.borrow().set_value_changed && self.shows_read_values(st)
+    }
+
+    /// Whether the row `st` shows holds the values it was read with.
+    fn shows_read_values(&self, st: &St) -> bool {
+        Self::same_values(&self.page_rec(st).borrow().fields, &self.page_xrec_fields(st))
+    }
+
+    fn is_document(&self, st: &St) -> bool {
+        self.engine.object_facts[st.borrow().object as usize].page_type == Some(al_ir::PageType::Document)
     }
 
     /// The first call on `child` while the host's row `holds_stored_values`: nothing is stored. The runner answered that before,
@@ -164,9 +171,8 @@ impl Session {
         typed: TypedRow,
         assumption: Assumption,
     ) -> bool {
-        let document =
-            self.engine.object_facts[host.borrow().object as usize].page_type == Some(al_ir::PageType::Document);
-        let served = field_read && typed == TypedRow::None && (!document || Self::other_part_reached(host, child));
+        let served =
+            field_read && typed == TypedRow::None && (!self.is_document(host) || Self::other_part_reached(host, child));
         if served {
             assume(assumption);
         }
@@ -202,12 +208,9 @@ impl Session {
         target: Option<&ControlTarget>,
         field_read: bool,
     ) -> Result<bool, Signal> {
-        let document =
-            self.engine.object_facts[host.borrow().object as usize].page_type == Some(al_ir::PageType::Document);
-        let set_back = Self::same_values(&self.page_rec(host).borrow().fields, &self.page_xrec_fields(host));
         let read = field_read
-            && document
-            && !set_back
+            && self.is_document(host)
+            && !self.shows_read_values(host)
             && self.part_is_linked(host, child)
             && !self.part_in_factboxes(host, child)
             && !Self::other_part_reached(host, child);
@@ -285,7 +288,7 @@ impl Session {
     /// call on a linked content part of a Document no other part of which was reached (corpus:"LT DL Tests"
     /// PartLine_EnteredAfterHostKey_Baseline `new_line_log`).
     fn new_host_insert_pinned(&self, host: &St, child: &St, m: PageMethod, target: Option<&ControlTarget>) -> bool {
-        self.engine.object_facts[host.borrow().object as usize].page_type == Some(al_ir::PageType::Document)
+        self.is_document(host)
             && m == PageMethod::New
             && target.is_none()
             && self.part_is_linked(host, child)

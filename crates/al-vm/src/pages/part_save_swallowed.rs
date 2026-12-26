@@ -28,7 +28,7 @@
 //!
 //! The save of the pending row of a host or of a part at the first call on a part (`part_call_stores_pending.rs`), through
 //! assumption `unlinked-part-call-save-failure-swallowed` (corpus PR 2213 pages/parts/NewHostTypedPartCallShapes.al Fail_*,
-//! corpus PR 2142 NewHostTypedAfterPartRead.al TypedFail_*, corpus PR 2805 "PPH Tests" C_Card_Fails, G_* and K_*). Whatever
+//! corpus PR 2142 NewHostTypedAfterPartRead.al TypedFail_*, corpus PR 2805 PendingRows*.al C_Card_Fails, G_* and K_*). Whatever
 //! the error is, the call answers as it would have; GetLastErrorText and GetLastErrorCode read the error (Fail_*_LastError);
 //! the stored row stays as it was; the page shows the record as before the save, so a field the trigger set before its error is
 //! not shown (K_Card_CHANGE); a row the trigger wrote before the error stays (K_Card_WRITE).
@@ -246,8 +246,8 @@ impl Session {
         let on_part = !Rc::ptr_eq(&host, st);
         let any_error = swallowed != SwallowedSave::TestField;
         // The part whose row failed, and the host's moves and error list then, are not measured. A GoToRecord of the host after a
-        // part call raises a CLR exception in BC itself (S_GoToRecord); without a part call before it, BC raises nothing
-        // (GoToRecord_AfterPartRowFailed_NoOtherPartCall), and nothing was swallowed here.
+        // part call raises a CLR exception in BC itself (S_GoToRecord, a standalone run on 28.5, not in the corpus); without a
+        // part call before it, BC raises nothing (GoToRecord_AfterPartRowFailed_NoOtherPartCall), and nothing was swallowed here.
         if let SwallowedSave::Error { part: Some(part), .. } = swallowed
             && target.is_none()
             && match m {
