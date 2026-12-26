@@ -37,6 +37,23 @@ impl Session {
         self.request_page_on_init(object, r, inst)
     }
 
+    /// A builtin that starts nothing (`UseRequestPage`), or a procedure of a reportextension, uses report variable `inst` first,
+    /// after OnInitReport. With a SaveValues request page that is a first use as a procedure of the report is one: the page's
+    /// OnInit runs and the variables take the stored values (corpus pull request 2736, "RPT SVX First Use Tests"
+    /// Own_StoreBetweenBuiltinAndRun, Ext_StoreBetweenExtWriteAndRun). Both stay with the run for a report without SaveValues,
+    /// and where a reportextension adds an OnInit to the page (no cell).
+    pub(super) fn used_first_without_start(&mut self, inst: &Inst) -> Result<(), Signal> {
+        let object = inst.borrow().object as usize;
+        let engine = self.engine.clone();
+        let page = engine.program.objects[object].page.as_ref();
+        let ext_on_init = page.is_some_and(|p| p.ext_triggers.iter().any(|(n, _, _)| n == "oninit"));
+        if ext_on_init || !self.object_saves_values(object) {
+            return Ok(());
+        }
+        self.request_page_init_at_first_use(inst)?;
+        self.take_stored_values(inst)
+    }
+
     /// Runs the request page's OnInit `r` of `inst` where no page is open. The views of Rec and xRec are kept as in the
     /// OnInit of an open page (`page_trigger`), by the same owner (`SharedViews::page_trigger_starts`).
     fn request_page_on_init(&mut self, object: usize, r: usize, inst: &Inst) -> Result<(), Signal> {
