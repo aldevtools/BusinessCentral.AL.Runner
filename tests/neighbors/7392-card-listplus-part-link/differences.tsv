@@ -19,3 +19,7 @@ NFL Served::InFactBoxesReadAsInteger	ASSUMED part-link-error-swallowed (corpus P
 NFL Served::TypeIntoLastRowBeside	ASSUMED part-link-error-swallowed (corpus PR 9999 Document_LinkedPartAfter_TypeNextOnLastRow)
 NFL Served::InFactBoxesLineStoredThenFiltered	ASSUMED part-link-error-swallowed (corpus PR 9999 Document_Factbox_LineStored_PartFilter)
 NFL Served::HostTypedThenCallOnPart	ASSUMED part-link-error-swallowed (corpus PR 9999 Card_HostTyped_PartLast)
+NFL Refused On Main::FactBoxPartSavesInNewRecord	REFUSED a part that saves its line in its own OnNewRecord
+NFL Refused On Main::FactBoxPartLineAddedMeanwhile	REFUSED TestPart.GoToKey on a part in the FactBoxes area after a row was stored for it
+NFL Refused On Main::FailedPartLineAddedThenHostTyped	REFUSED TestPart.Last on a part whose link value failed its validation as the host opened, after the test typed into the host
+NFL Refused On Main::HostTypedWithCodeOnModify	REFUSED TestPart.Last after the test typed into a host with a failed link value
