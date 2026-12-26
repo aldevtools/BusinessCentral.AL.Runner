@@ -20,6 +20,7 @@
 //! (`recmeta.rs`), CalcSums (`flowfields.rs`), page controls, TestFilter and the page view at open
 //! (`pages/`); `queries.rs` raises the measured Query.Open error.
 
+use super::assumed_value::assumed_value_database_read;
 use crate::platform::{cell, column};
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::filter::{FieldFilter, FilterExpr};
@@ -30,8 +31,6 @@ use std::cell::RefCell;
 use std::rc::{Rc, Weak};
 
 use crate::{Session, Signal};
-
-use super::assumed_value::assumed_value_database_read;
 
 type Rec = Rc<RefCell<RecordState>>;
 
@@ -441,7 +440,7 @@ impl Session {
 
     /// Reader `reader` reads the field at `pos` of `rec`'s current row, or every field (`None`): decided by
     /// [`relation_field_no_read`] when that reads the no-field RelationFieldNo 0 of the database Field table.
-    pub(crate) fn relation_field_no_row_read(
+    pub(super) fn relation_field_no_row_read(
         &self,
         rec: &Rec,
         pos: Option<usize>,
