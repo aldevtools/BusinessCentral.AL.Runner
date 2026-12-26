@@ -13,12 +13,12 @@ NFL Served::HostChangesLinkValue	ASSUMED part-link-error-swallowed (corpus PR 28
 NFL Refused::GetError	REFUSED a part's link value failed its validation as the host opened, with an error other than Error(...), or than FieldError on the only part
 NFL Refused::OpenNew	REFUSED a part's link value failed its validation as the host opened, on a host that shows no stored row
 NFL Refused::TriggerChecks	REFUSED a trigger of a part failed with an error other than Error(...)
-NFL Served::InFactBoxesNeitherProperty	ASSUMED part-link-error-swallowed (corpus PR 9999 Document_Factbox_PlainPart_Refused)
-NFL Served::InFactBoxesUpdatesItself	ASSUMED part-link-error-swallowed (corpus PR 9999 Document_Factbox_OnAfterGetCurrRecord_Update)
+NFL Served::InFactBoxesNeitherProperty	ASSUMED part-link-error-swallowed (corpus PR 2886 Document_Factbox_PlainPart_Refused)
+NFL Served::InFactBoxesUpdatesItself	ASSUMED part-link-error-swallowed (corpus PR 2886 Document_Factbox_OnAfterGetCurrRecord_Update)
 NFL Served::InFactBoxesReadAsInteger	ASSUMED part-link-error-swallowed (corpus PR 2844 Document_Factbox_Refused_ReadAsInteger)
-NFL Served::TypeIntoLastRowBeside	ASSUMED part-link-error-swallowed (corpus PR 9999 Document_LinkedPartAfter_TypeNextOnLastRow)
-NFL Served::InFactBoxesLineStoredThenFiltered	ASSUMED part-link-error-swallowed (corpus PR 9999 Document_Factbox_LineStored_PartFilter)
-NFL Served::HostTypedThenCallOnPart	ASSUMED part-link-error-swallowed (corpus PR 9999 Card_HostTyped_PartLast)
+NFL Served::TypeIntoLastRowBeside	ASSUMED part-link-error-swallowed (corpus PR 2886 Document_LinkedPartAfter_TypeNextOnLastRow)
+NFL Served::InFactBoxesLineStoredThenFiltered	ASSUMED part-link-error-swallowed (corpus PR 2886 Document_Factbox_LineStored_PartFilter)
+NFL Served::HostTypedThenCallOnPart	ASSUMED part-link-error-swallowed (corpus PR 2886 Card_HostTyped_PartLast)
 NFL Refused On Main::FactBoxPartSavesInNewRecord	REFUSED a part that saves its line in its own OnNewRecord
 NFL Refused On Main::FactBoxPartLineAddedMeanwhile	REFUSED TestPart.GoToKey on a part in the FactBoxes area after a row was stored for it
 NFL Refused On Main::FailedPartLineAddedThenHostTyped	REFUSED TestPart.Last on a part whose link value failed its validation as the host opened, after the test typed into the host
