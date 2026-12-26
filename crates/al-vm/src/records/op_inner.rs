@@ -208,6 +208,9 @@ impl Session {
         }
         self.table_op_checks(&t, rec, method, args)?;
         self.note_table(t.object, method.writes());
+        if (method.writes() || Self::is_read_call(method)) && !rec.borrow().temporary {
+            self.note_early_stored_access(t.object);
+        }
         self.bg_note_record_method(method, rec, &t);
         if !rec.borrow().temporary {
             self.note_watch_site(t.object);
@@ -728,7 +731,7 @@ impl Session {
                         if !self.ret_used
                             && !has_blob
                             && auto.is_none()
-                            && !self.tx.immediate_errors
+                            && !self.insert_error_at_once()
                             && !rec.borrow().temporary
                             && !rec.borrow().crm
                         {

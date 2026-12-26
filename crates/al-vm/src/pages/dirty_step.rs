@@ -29,6 +29,7 @@ impl Session {
         self.refuse_action_on_new_host_with_parts(st)?;
         let host = st.borrow().host.as_ref().and_then(|(h, _)| h.upgrade());
         if let Some(host) = host {
+            self.early_store_ends(&host);
             if host.borrow().open && host.borrow().dirty && !host.borrow().draft && host.borrow().cursor == Cursor::Row
             {
                 // A host whose save fails: the part action still runs (:1473 Doc_ModifyError_LineAction `pM boom/old;...;tM

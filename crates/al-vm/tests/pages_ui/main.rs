@@ -41,6 +41,7 @@ mod drilldown_marked_only_part;
 mod drilldown_marked_only_update;
 mod drilldown_marked_rec_left;
 mod drilldown_marked_refill_other_key;
+mod early_stored_host;
 mod empty_list_action;
 mod empty_to_empty_batch_switch;
 mod empty_tree_part_landing_shape;
@@ -135,6 +136,8 @@ mod pageext_event_sender;
 mod pageext_leads;
 mod pages;
 mod part_both_later_row;
+mod part_call_new_host;
+mod part_call_store_refusals;
 mod part_field_gate;
 mod part_find_record_both_later_row;
 mod part_host_move;
@@ -213,3 +216,31 @@ mod view_boolean_filter_text;
 mod view_filters_unprobed;
 mod widen_view_from_last;
 mod worksheet_save_before_validate;
+
+/// `src` with `ApplicationArea = All` on every field control without properties and on every part, as on the pages of corpus PR
+/// 2805's New_* cells (BC shows no control without it).
+fn with_control_application_area(src: &str) -> String {
+    let mut fields = src.split("; Rec.");
+    let mut out = fields.next().unwrap_or_default().to_string();
+    for field in fields {
+        out = out + "; Rec." + &field.replacen(") { }", ") { ApplicationArea = All; }", 1);
+    }
+    let mut parts = out.split("part(Lines; ");
+    let mut with = parts.next().unwrap_or_default().to_string();
+    for part in parts {
+        with = with + "part(Lines; " + &part.replacen('{', "{ ApplicationArea = All;", 1);
+    }
+    with
+}
+
+/// `src` with a page-level `ApplicationArea = All` on every page that has a source table, as the BC runs of these pages had
+/// it: BC does not show the controls of a page without one.
+fn with_application_area(src: &str) -> String {
+    let mut parts = src.split("SourceTable = \"");
+    let mut out = parts.next().unwrap_or_default().to_string();
+    for part in parts {
+        let (table, rest) = part.split_once(';').expect("a SourceTable ends with a semicolon");
+        out = out + "SourceTable = \"" + table + "; ApplicationArea = All;" + rest;
+    }
+    out
+}

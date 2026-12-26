@@ -220,6 +220,7 @@ mod background;
 mod builtin_mode_action;
 mod card_action_body;
 mod card_action_landing;
+mod early_stored_host;
 mod end_move_no_read;
 mod flowfield_hidden;
 pub(crate) use background::BgWorker;
@@ -349,7 +350,6 @@ mod held_page_part;
 mod host_follows;
 mod inserted_rows;
 mod leave_new_line;
-mod linked_part_saves_host_edit;
 mod list_factbox_new_line;
 mod list_refresh;
 mod list_view_switch;
@@ -412,8 +412,7 @@ mod page_var_modeless_temp;
 mod page_var_view;
 mod pageops;
 mod part_assist_edit;
-mod part_call_save_pins;
-mod part_call_saves_host_edit;
+mod part_call_stores_pending;
 mod part_caption;
 mod part_field_gate;
 mod part_filter_find;
@@ -455,19 +454,19 @@ mod temp_list_refill;
 mod test_end;
 pub(crate) mod tree_gap;
 mod typed_handler_temp;
-mod typed_new_host_part_visible;
 mod validate_left_row;
 mod validate_view_cells;
 mod validate_view_refresh;
 mod walk_parts;
 pub(crate) mod watched_calls;
 pub(crate) mod ws_trigger_order;
+pub(crate) use early_stored_host::EarlyStoredHost;
 pub(crate) use shown::ShownNote;
 pub(crate) use state::{
     ActionSaveCaptions, ById, CellRoute, ChainRefill, ClosedBy, ControlRef, ControlTarget, Cursor, HeldAbove,
-    LiteralClassesAtOpen, LookupKind, MainClose, ModalRun, OpenEditable, PageMode, PageState, PartSaveSwallowed,
-    ReadBackwards, ReadUpFromLast, ShownRow, SwallowedSave, UnreadEdges, WindowRow, control_of, into_st, page_value,
-    st_of, test_control, test_control_by_id,
+    LiteralClassesAtOpen, LookupKind, MainClose, ModalRun, OpenEditable, PageMode, PageState, ReadBackwards,
+    ReadUpFromLast, ShownRow, SwallowedSave, UnreadEdges, WindowRow, control_of, into_st, page_value, st_of,
+    test_control, test_control_by_id,
 };
 
 impl Session {

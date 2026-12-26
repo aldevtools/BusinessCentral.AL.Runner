@@ -9,6 +9,7 @@ codeunit 52827 "NRF Log"
     SingleInstance = true;
     var Entries: Text;
     procedure Add(Entry: Text) begin Entries += Entry + ';'; end;
+    procedure Take(): Text var R: Text; begin R := Entries; Entries := ''; exit(R); end;
 }
 table 52822 "NRF Host"
 {
@@ -77,11 +78,76 @@ page 52837 "NRF ListPlus Linked" { PageType = ListPlus; SourceTable = "NRF Host"
 page 52838 "NRF Card Unlinked" { PageType = Card; SourceTable = "NRF Host";
     layout { area(Content) { group(G) { field("No."; Rec."No.") { } field(Name; Rec.Name) { } field(Code2; Rec.Code2) { } }
         part(Lines; "NRF Lines") { } } } }
+table 52840 "NRF Qty Host"
+{
+    fields { field(1; "No."; Code[20]) { } field(2; Name; Text[30]) { } field(3; Qty; Integer) { } }
+    keys { key(PK; "No.") { Clustered = true; } }
+    trigger OnInsert() var Log: Codeunit "NRF Log"; begin Log.Add('H.OnInsert:' + Show()); end;
+    trigger OnModify() var Log: Codeunit "NRF Log"; begin Log.Add('H.OnModify:' + Show()); end;
+    trigger OnRename() var Log: Codeunit "NRF Log"; begin Log.Add('H.OnRename:' + xRec."No." + '>' + "No."); end;
+    procedure Show(): Text begin exit("No." + '/' + Name + '/' + Format(Qty)); end;
+}
+page 52840 "NRF Qty Card Lines" { PageType = Card; SourceTable = "NRF Qty Host";
+    layout { area(Content) { group(G) { field("No."; Rec."No.") { } field(Name; Rec.Name) { } field(Qty; Rec.Qty) { } }
+        part(Lines; "NRF Lines") { SubPageLink = "Doc No." = field("No."); } } } }
+page 52841 "NRF Card Two Parts" { PageType = Card; SourceTable = "NRF Host";
+    layout { area(Content) { group(G) { field("No."; Rec."No.") { } field(Name; Rec.Name) { } field(Code2; Rec.Code2) { } }
+        part(Lines; "NRF Lines") { SubPageLink = "Doc No." = field("No."); }
+        part(Free; "NRF Lines") { } } } }
 page 52839 "NRF Card FactBox Linked" { PageType = Card; SourceTable = "NRF Host";
     layout { area(Content) { group(G) { field("No."; Rec."No.") { } field(Name; Rec.Name) { } field(Code2; Rec.Code2) { } } }
         area(FactBoxes) { part(Lines; "NRF Lines") { SubPageLink = "Doc No." = field("No."); } } } }
 codeunit 52825 C
 {
+    procedure LogEnabledPartValue(): Text
+    var P: TestPage "NRF Card Lines"; Log: Codeunit "NRF Log"; R: Text;
+    begin
+        P.OpenNew(); P.New(); P.Name.SetValue('N1');
+        P.Code2.Enabled();
+        R := Log.Take() + ' call ' + P.Lines.Note.Value() + Log.Take();
+        P.Close();
+        exit(R + ' close ' + Log.Take());
+    end;
+    procedure LogCodeRestoredPartValue(): Text
+    var P: TestPage "NRF Card Lines"; Log: Codeunit "NRF Log"; R: Text;
+    begin
+        P.OpenNew(); P.New(); P.Code2.SetValue('C1'); P.Code2.SetValue(' ');
+        R := Log.Take() + ' call ' + P.Lines.Note.Value() + Log.Take();
+        P.Close();
+        exit(R + ' close ' + Log.Take());
+    end;
+    procedure LogSecondFieldRestoredPartValue(): Text
+    var P: TestPage "NRF Card Lines"; Log: Codeunit "NRF Log"; R: Text;
+    begin
+        P.OpenNew(); P.New(); P.Code2.SetValue('C1'); P.Name.SetValue('N1'); P.Code2.SetValue(' ');
+        R := Log.Take() + ' call ' + P.Lines.Note.Value() + Log.Take();
+        P.Close();
+        exit(R + ' close ' + Log.Take());
+    end;
+    procedure LogZeroRestoredPartValue(): Text
+    var P: TestPage "NRF Qty Card Lines"; Log: Codeunit "NRF Log"; R: Text;
+    begin
+        P.OpenNew(); P.New(); P.Qty.SetValue(5); P.Qty.SetValue(0);
+        R := Log.Take() + ' call ' + P.Lines.Note.Value() + Log.Take();
+        P.Close();
+        exit(R + ' close ' + Log.Take());
+    end;
+    procedure LogAsIntegerThenValue(): Text
+    var P: TestPage "NRF Card Unlinked"; Line: Record "NRF Line"; Log: Codeunit "NRF Log"; R: Text;
+    begin
+        Line."Doc No." := 'H1'; Line."Line No." := 10; Line.Note := 'a'; Line.Insert();
+        P.OpenNew(); P.New(); P.Name.SetValue('N1');
+        R := Log.Take() + ' integer ' + Format(P.Lines."Line No.".AsInteger()) + Log.Take();
+        R += ' call ' + P.Lines.Note.Value() + Log.Take();
+        P.Close();
+        exit(R + ' close ' + Log.Take());
+    end;
+    procedure TwoPartsSecondFieldRestored(): Text
+    var P: TestPage "NRF Card Two Parts";
+    begin
+        P.OpenNew(); P.New(); P.Code2.SetValue('C1'); P.Name.SetValue('N1'); P.Code2.SetValue(' ');
+        exit(P.Lines.Note.Value());
+    end;
     procedure PartReadAfterActivate(): Text
     var P: TestPage "NRF Card Lines"; H: Record "NRF Host"; s: Text;
     begin
@@ -825,14 +891,12 @@ fn a_part_write_after_a_second_field_is_not_refused() {
     al_testkit::run_in(SRC, "C", "PartNoteAfterSecondField").unwrap();
 }
 
-/// Once main has inserted the row, a restore does not stop main's own path at the part read: a Card refuses it there.
+/// The part read after a second field and a restored first one raises nothing (local BC of the 28 series, minor 5: this
+/// routine with a page-level `ApplicationArea = All`, and New_SecondFieldRestored_LinesValue with it on the controls, as here).
 #[test]
-fn a_restore_after_a_second_field_keeps_mains_refusal_at_the_part_read() {
-    let e = al_testkit::run_in(SRC, "C", "PartReadAfterSecondFieldAndRestore").unwrap_err();
-    assert!(
-        format!("{e:?}").contains("while its host holds an unsaved edit"),
-        "{e:?}"
-    );
+fn a_part_read_after_a_second_field_and_a_restore_runs() {
+    let src = crate::with_control_application_area(SRC);
+    al_testkit::run_in(&src, "C", "PartReadAfterSecondFieldAndRestore").unwrap();
 }
 
 /// A part write keeps main's answer for a new row with a field typed before its key.
@@ -857,11 +921,59 @@ fn a_write_after_a_dropped_edit_is_refused() {
     }
 }
 
-/// No cell reads a control's Enabled(): whether the part read saves then is not measured.
+/// The part read after an Enabled() runs and reads a blank note (measured as the restore above).
 #[test]
-fn an_unmeasured_call_before_the_part_read_is_refused() {
-    let e = al_testkit::run_in(SRC, "C", "PartReadAfterEnabled").unwrap_err();
-    assert!(format!("{e:?}").contains("no corpus cell"), "{e:?}");
+fn a_part_read_after_enabled_runs() {
+    assert_eq!(
+        al_testkit::text(al_testkit::run_in(
+            &crate::with_application_area(SRC),
+            "C",
+            "PartReadAfterEnabled"
+        )),
+        ""
+    );
+}
+
+/// The first call on a part stores the edit of the row the SetValue after New() inserted, whatever came between, and Close
+/// stores nothing (corpus PR 2805: New_Enabled_LinesValue, New_CodeRestored_LinesValue, New_SecondFieldRestored_LinesValue,
+/// New_IntegerRestored_LinesValue, New_FreeAsInteger_FreeValue).
+#[test]
+fn the_first_part_read_stores_the_typed_new_row_whatever_came_between() {
+    let src = crate::with_control_application_area(SRC);
+    for (routine, log) in [
+        ("LogEnabledPartValue", "H.OnInsert://; call H.OnModify:/N1/; close "),
+        ("LogCodeRestoredPartValue", "H.OnInsert://; call H.OnModify://; close "),
+        (
+            "LogSecondFieldRestoredPartValue",
+            "H.OnInsert://; call H.OnModify:/N1/; close ",
+        ),
+        (
+            "LogZeroRestoredPartValue",
+            "H.OnInsert://0; call H.OnModify://0; close ",
+        ),
+        (
+            "LogAsIntegerThenValue",
+            "H.OnInsert://; integer 10H.OnModify:/N1/; call a close ",
+        ),
+    ] {
+        assert_eq!(
+            al_testkit::text(al_testkit::run_in(&src, "C", routine)),
+            log,
+            "{routine}"
+        );
+    }
+}
+
+/// On a page of two parts the runner inserts the new row at the second SetValue only, BC at the first one
+/// (New_SecondFieldRestored_LinesValue): the part read is refused as before, no wrong pass.
+#[test]
+fn a_part_read_of_a_row_inserted_late_is_refused_as_before() {
+    let src = crate::with_application_area(SRC);
+    let e = al_testkit::run_in(&src, "C", "TwoPartsSecondFieldRestored").unwrap_err();
+    assert!(
+        format!("{e:?}").contains("a first field read on a part while its host"),
+        "{e:?}"
+    );
 }
 
 /// No cell calls the filter before New().
