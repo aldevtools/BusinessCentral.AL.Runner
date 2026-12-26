@@ -1,0 +1,51 @@
+# key	entry
+D CloseReads Tests::Plain_Close	ASSUMED list-header-filter-new-line (corpus PR 2865)
+D Desc Tests::Note_Action	ASSUMED list-header-filter-new-line (corpus PR 2865)
+D Desc Tests::Note_Close	ASSUMED list-header-filter-new-line (corpus PR 2865)
+D Desc Tests::Note_First	ASSUMED list-header-filter-new-line (corpus PR 2865)
+D Desc Tests::Note_UpdFalse	ASSUMED list-header-filter-new-line (corpus PR 2865)
+D Empty Tests::Note_Action	PINNED corpus:"LT AI List Paging Order"/QV_Edit_G2_RecNew_Four the pin covers the read of the line after the header filter step. The later steps are main's answer; a typed value takes no id of list-header-filter-new-line
+D Empty Tests::Note_Close	PINNED corpus:"LT AI List Paging Order"/QV_Edit_G2_RecNew_Four the pin covers the read of the line after the header filter step. The later steps are main's answer; a typed value takes no id of list-header-filter-new-line
+D Empty Tests::Note_First	PINNED corpus:"LT AI List Paging Order"/QV_Edit_G2_RecNew_Four the pin covers the read of the line after the header filter step. The later steps are main's answer; a typed value takes no id of list-header-filter-new-line
+D Empty Tests::Note_UpdFalse	PINNED corpus:"LT AI List Paging Order"/QV_Edit_G2_RecNew_Four the pin covers the read of the line after the header filter step. The later steps are main's answer; a typed value takes no id of list-header-filter-new-line
+D NbRow Tests::Note_Action	PINNED corpus:"LT AI List Paging Order"/QV_Edit_G2_RecNew_Four the pin covers the read of the line after the header filter step. The later steps are main's answer; a typed value takes no id of list-header-filter-new-line
+D NbRow Tests::Note_Close	PINNED corpus:"LT AI List Paging Order"/QV_Edit_G2_RecNew_Four the pin covers the read of the line after the header filter step. The later steps are main's answer; a typed value takes no id of list-header-filter-new-line
+D NbRow Tests::Note_First	PINNED corpus:"LT AI List Paging Order"/QV_Edit_G2_RecNew_Four the pin covers the read of the line after the header filter step. The later steps are main's answer; a typed value takes no id of list-header-filter-new-line
+D NbRow Tests::Note_NoUpdate	PINNED corpus:"LT AI List Paging Order"/QV_Edit_G2_RecNew_Four the pin covers the read of the line after the header filter step. The later steps are main's answer; a typed value takes no id of list-header-filter-new-line
+D NbRow Tests::Note_SaveRec	PINNED corpus:"LT AI List Paging Order"/QV_Edit_G2_RecNew_Four the pin covers the read of the line after the header filter step. The later steps are main's answer; a typed value takes no id of list-header-filter-new-line
+D NbRow Tests::Note_UpdFalse	PINNED corpus:"LT AI List Paging Order"/QV_Edit_G2_RecNew_Four the pin covers the read of the line after the header filter step. The later steps are main's answer; a typed value takes no id of list-header-filter-new-line
+D NbRow Tests::Note_UpdTrue	PINNED corpus:"LT AI List Paging Order"/QV_Edit_G2_RecNew_Four the pin covers the read of the line after the header filter step. The later steps are main's answer; a typed value takes no id of list-header-filter-new-line
+D Row Tests::Filter_Next	ASSUMED list-header-filter-new-line,ran-after-refused-step (corpus PR 2865)
+D Row Tests::FiltersOnly_Typed	ASSUMED ran-after-refused-step (corpus PR 2865): the difference is the read of the line after the header filter step (QV_Edit_G2_RecNew_Four); a typed value takes no id of list-header-filter-new-line
+D Row Tests::KeyNote_Action	ASSUMED testpage-stored-key-setvalue (corpus PR 2865): the difference is the read of the line after the header filter step (QV_Edit_G2_RecNew_Four); a typed value takes no id of list-header-filter-new-line
+D Row Tests::KeyNote_Close	ASSUMED testpage-stored-key-setvalue (corpus PR 2865): the difference is the read of the line after the header filter step (QV_Edit_G2_RecNew_Four); a typed value takes no id of list-header-filter-new-line
+D Row Tests::KeyNote_First	ASSUMED testpage-stored-key-setvalue (corpus PR 2865): the difference is the read of the line after the header filter step (QV_Edit_G2_RecNew_Four); a typed value takes no id of list-header-filter-new-line
+D Row Tests::KeyNote_NoUpdate	ASSUMED testpage-stored-key-setvalue (corpus PR 2865): the difference is the read of the line after the header filter step (QV_Edit_G2_RecNew_Four); a typed value takes no id of list-header-filter-new-line
+D Row Tests::KeyNote_SaveRec	ASSUMED testpage-stored-key-setvalue (corpus PR 2865): the difference is the read of the line after the header filter step (QV_Edit_G2_RecNew_Four); a typed value takes no id of list-header-filter-new-line
+D Row Tests::KeyNote_UpdFalse	ASSUMED testpage-stored-key-setvalue (corpus PR 2865): the difference is the read of the line after the header filter step (QV_Edit_G2_RecNew_Four); a typed value takes no id of list-header-filter-new-line
+D Row Tests::KeyNote_UpdTrue	ASSUMED testpage-stored-key-setvalue (corpus PR 2865): the difference is the read of the line after the header filter step (QV_Edit_G2_RecNew_Four); a typed value takes no id of list-header-filter-new-line
+D Row Tests::Key_Action	ASSUMED testpage-stored-key-setvalue (corpus PR 2865): the difference is the read of the line after the header filter step (QV_Edit_G2_RecNew_Four); a typed value takes no id of list-header-filter-new-line
+D Row Tests::Key_Close	ASSUMED testpage-stored-key-setvalue (corpus PR 2865): the difference is the read of the line after the header filter step (QV_Edit_G2_RecNew_Four); a typed value takes no id of list-header-filter-new-line
+D Row Tests::Key_First	ASSUMED testpage-stored-key-setvalue (corpus PR 2865): the difference is the read of the line after the header filter step (QV_Edit_G2_RecNew_Four); a typed value takes no id of list-header-filter-new-line
+D Row Tests::Key_NoUpdate	ASSUMED testpage-stored-key-setvalue (corpus PR 2865): the difference is the read of the line after the header filter step (QV_Edit_G2_RecNew_Four); a typed value takes no id of list-header-filter-new-line
+D Row Tests::Key_SaveRec	ASSUMED testpage-stored-key-setvalue (corpus PR 2865): the difference is the read of the line after the header filter step (QV_Edit_G2_RecNew_Four); a typed value takes no id of list-header-filter-new-line
+D Row Tests::Key_UpdFalse	ASSUMED testpage-stored-key-setvalue (corpus PR 2865): the difference is the read of the line after the header filter step (QV_Edit_G2_RecNew_Four); a typed value takes no id of list-header-filter-new-line
+D Row Tests::Key_UpdTrue	ASSUMED testpage-stored-key-setvalue (corpus PR 2865): the difference is the read of the line after the header filter step (QV_Edit_G2_RecNew_Four); a typed value takes no id of list-header-filter-new-line
+D Row Tests::NoRow_AddTwo_Typed	ASSUMED ran-after-refused-step (corpus PR 2865): the difference is the read of the line after the header filter step (QV_Edit_G2_RecNew_Four); a typed value takes no id of list-header-filter-new-line
+D Row Tests::Note_Action	PINNED corpus:"LT AI List Paging Order"/QV_Edit_G2_RecNew_Four the pin covers the read of the line after the header filter step. The later steps are main's answer; a typed value takes no id of list-header-filter-new-line
+D Row Tests::Note_Close	PINNED corpus:"LT AI List Paging Order"/QV_Edit_G2_RecNew_Four the pin covers the read of the line after the header filter step. The later steps are main's answer; a typed value takes no id of list-header-filter-new-line
+D Row Tests::Note_First	PINNED corpus:"LT AI List Paging Order"/QV_Edit_G2_RecNew_Four the pin covers the read of the line after the header filter step. The later steps are main's answer; a typed value takes no id of list-header-filter-new-line
+D Row Tests::Note_MoveFindLastSave	ASSUMED ran-after-refused-step (corpus PR 2865): xRec of the last current-record event differs from main after a typed value and a control that moves Rec; no BC cell measures it
+D Row Tests::Note_MoveFindLastUpdate	ASSUMED ran-after-refused-step (corpus PR 2865): xRec of the last current-record event differs from main after a typed value and a control that moves Rec; no BC cell measures it
+D Row Tests::Note_NoUpdate	PINNED corpus:"LT AI List Paging Order"/QV_Edit_G2_RecNew_Four the pin covers the read of the line after the header filter step. The later steps are main's answer; a typed value takes no id of list-header-filter-new-line
+D Row Tests::Note_OtherFilterDropsTheRow	PINNED corpus:"LT AI List Paging Order"/QV_Edit_G2_RecNew_Four the pin covers the read of the line after the header filter step. The later steps are main's answer; a typed value takes no id of list-header-filter-new-line
+D Row Tests::Note_SaveRec	PINNED corpus:"LT AI List Paging Order"/QV_Edit_G2_RecNew_Four the pin covers the read of the line after the header filter step. The later steps are main's answer; a typed value takes no id of list-header-filter-new-line
+D Row Tests::Note_UpdFalse	PINNED corpus:"LT AI List Paging Order"/QV_Edit_G2_RecNew_Four the pin covers the read of the line after the header filter step. The later steps are main's answer; a typed value takes no id of list-header-filter-new-line
+D Row Tests::Note_UpdTrue	PINNED corpus:"LT AI List Paging Order"/QV_Edit_G2_RecNew_Four the pin covers the read of the line after the header filter step. The later steps are main's answer; a typed value takes no id of list-header-filter-new-line
+D Row Tests::OtherFilterThenNote	ASSUMED list-header-filter-new-line (corpus PR 2865)
+D Row Tests::Plain_Close	ASSUMED ran-after-refused-step (corpus PR 2865): the difference is the read of the line after the header filter step (QV_Edit_G2_RecNew_Four); a typed value takes no id of list-header-filter-new-line
+D Row Tests::Plain_Next	ASSUMED list-header-filter-new-line,ran-after-refused-step (corpus PR 2865)
+D Row Tests::Plain_Read	ASSUMED list-header-filter-new-line,ran-after-refused-step (corpus PR 2865)
+D Row Tests::Plain_Typed	ASSUMED ran-after-refused-step (corpus PR 2865): the difference is the read of the line after the header filter step (QV_Edit_G2_RecNew_Four); a typed value takes no id of list-header-filter-new-line
+D Row Tests::ReadsRec_Typed	ASSUMED list-header-filter-new-line,ran-after-refused-step (corpus PR 2865)
+D Row Tests::SelectionFilter_Typed	ASSUMED list-header-filter-new-line,ran-after-refused-step (corpus PR 2865)
