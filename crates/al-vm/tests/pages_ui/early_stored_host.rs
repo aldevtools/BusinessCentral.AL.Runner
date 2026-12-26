@@ -353,7 +353,7 @@ fn a_save_that_does_more_than_store_the_row_takes_the_assumption_at_once() {
 }
 
 /// The row another part's first call stored is looked at by New() there, which asks for a row with the new row's key: only a
-/// stored row with that key answers it (corpus:"LT UJ Tests"/UJ_SubPageLink_ConstEnum_NewRow types line 9, asks for line 0).
+/// stored row with that key answers it (corpus:"LT UJ SubPageLink Tests"/UJ_SubPageLink_ConstEnum_NewRow types line 9, asks for line 0).
 #[test]
 fn a_part_row_stored_early_takes_the_assumption_only_when_it_can_be_seen() {
     let id = Assumption::FirstPartCallStoresPendingRow;
