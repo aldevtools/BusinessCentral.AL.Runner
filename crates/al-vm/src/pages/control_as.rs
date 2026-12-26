@@ -118,13 +118,18 @@ fn date_of(n: i64) -> Result<Value, Signal> {
 }
 
 /// AsDateTime of a Time: blank stays blank, any other is that time on 0001-01-02 in the session's time zone, which is
-/// always UTC here (corpus-pr2860:"LT ADS Time Tests", corpus-pr2502:"LT ASC Var Tests").
-fn date_time_of(t: i64) -> Value {
+/// always UTC here (corpus-pr2860:"LT ADS Time Tests", corpus-pr2502:"LT ASC Var Tests"). 000000T is refused: BC's
+/// DateTime for it formats as year 0 (same probe), which the runner's DateTime does not.
+fn date_time_of(t: i64) -> Result<Value, Signal> {
     const MILLISECONDS_PER_DAY: i64 = 86_400_000;
     measured();
     assume(Assumption::TestPageFieldAsDateTimeOfTime);
     // `Value::Time` and `Value::DateTime` both count from 1, and 0 is blank.
-    Value::DateTime(if t == 0 { 0 } else { MILLISECONDS_PER_DAY + t })
+    match t {
+        0 => Ok(Value::DateTime(0)),
+        1 => unsupported("AsDateTime of the Time 000000T (BC formats that DateTime as year 0, not implemented)"),
+        _ => Ok(Value::DateTime(MILLISECONDS_PER_DAY + t)),
+    }
 }
 
 /// AsTime of a date or a date time: blank stays blank, any other raises.
@@ -242,7 +247,7 @@ pub(super) fn control_value_as(v: Value, to: &RtType) -> Result<Value, Signal> {
         }
         (Held::Temporal(&Value::Date(t, _)), RtType::Time) => no_time(i64::from(t), to),
         (Held::Temporal(&Value::DateTime(t)), RtType::Time) => no_time(t, to),
-        (Held::Temporal(&Value::Time(t)), RtType::DateTime) => Ok(date_time_of(t)),
+        (Held::Temporal(&Value::Time(t)), RtType::DateTime) => date_time_of(t),
         (Held::Temporal(_), _) => ops::convert(v, to),
         (_, RtType::DateTime) => Err(uncatchable("AsDateTime")),
         (Held::Text(text), _) => {
