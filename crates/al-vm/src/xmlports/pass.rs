@@ -2,6 +2,7 @@
 
 use super::linked_rows::Taken;
 use super::*;
+use crate::group1_sessions::RowReader;
 use al_builtins::assumptions::{Assumption, assume};
 
 impl Session {
@@ -300,7 +301,7 @@ impl Session {
             // body made the first set: the row before was read without one, in primary key order.
             if n.max_unbounded != Some(false)
                 && let Some(key) = last.take()
-                && let Some(now) = self.xp_group1_now(&rec)
+                && let Some(now) = self.xp_group1_now(&rec)?
             {
                 let first =
                     |pk: Rc<[Value]>| (rec.borrow().key == 0).then(|| ([&pk[..], &pk[..]].concat(), String::new()));
@@ -324,7 +325,7 @@ impl Session {
                     None => break,
                 },
             };
-            if let Some(with) = self.xp_group1_now(&rec) {
+            if let Some(with) = self.xp_group1_now(&rec)? {
                 read = Some((self.xp_row_position(inst, n, &row)?, with));
             }
             self.load(&rec, row)?;
@@ -750,7 +751,7 @@ impl Session {
             self.xp_link_filter(inst, schema, node)?;
             None
         };
-        self.xp_group1_now(&rec);
+        self.xp_group1_now(&rec)?;
         let (key, asc) = {
             let r = rec.borrow();
             (r.key, r.ascending)
@@ -964,12 +965,12 @@ pub(super) fn export_triggers_below(schema: &Schema, node: usize) -> bool {
 impl Session {
     /// Before a read of the rows of table element `node`: its record gets the group 1 set of its table as it is now
     /// ([`Session::group1_view_now`]), and the filters it reads with are the answer. Nothing while no table has a set.
-    fn xp_group1_now(&self, rec: &Rec) -> Option<String> {
+    fn xp_group1_now(&self, rec: &Rec) -> Result<Option<String>, Signal> {
         if !self.global_group1.has_tables() {
-            return None;
+            return Ok(None);
         }
-        self.group1_view_now(rec);
-        Some(crate::group1_sessions::group1_signature(&rec.borrow()))
+        self.group1_view_now(rec, RowReader::ItemOrElement)?;
+        Ok(Some(crate::group1_sessions::group1_signature(&rec.borrow())))
     }
 
     /// One step of an export's table element after a record: the port calls Next() on its record as the triggers left it
@@ -977,7 +978,7 @@ impl Session {
     /// the body left it). The filters, key, direction, key values and Rename of the body are record states Next() serves through its
     /// own owner (`RecordOp::Next`), not a second copy here. Whether there was a record to step to.
     fn xp_step(&mut self, rec: &Rec) -> Result<bool, Signal> {
-        self.xp_group1_now(rec);
+        self.xp_group1_now(rec)?;
         let next = self.record_op(RecordOp::Next, rec, &mut [])?;
         Ok(!matches!(next, Value::Integer(0)))
     }

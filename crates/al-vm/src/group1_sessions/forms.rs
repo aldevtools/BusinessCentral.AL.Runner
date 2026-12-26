@@ -18,6 +18,40 @@ impl Session {
         e.temporary_not_at_clears.is_none() && e.filters.iter().all(|f| self.filter_field_measured(rec, f.field))
     }
 
+    /// The forms the set may have where another variable changes it and where a report's data item or an XmlPort's table
+    /// element reads it: those of [`Self::entry_forms_measured`], and the two the cells of the changing set add
+    /// ([`Self::value_filter_measured`]).
+    pub(super) fn changed_forms_measured(&self, rec: &Rec, e: &Entry) -> bool {
+        e.temporary_not_at_clears.is_none()
+            && (e.filters.iter())
+                .all(|f| self.filter_field_measured(rec, f.field) || self.value_filter_measured(rec, f.field, &f.expr))
+    }
+
+    /// SetRange of one value or of a range from one to another on a stored Decimal field, and of one text that is not empty on
+    /// a stored Text field, both outside the primary key (`SetRange(Dec, 3)`, `SetRange(Dec, 1, 3)`, `SetRange(Name, 'N3')`).
+    fn value_filter_measured(&self, rec: &Rec, field: usize, expr: &FilterExpr) -> bool {
+        let Ok(t) = self.table(rec) else {
+            return false;
+        };
+        let (from, to) = match expr {
+            FilterExpr::Eq(v) => (v, v),
+            FilterExpr::Range(Some(a), Some(b)) => (a, b),
+            _ => return false,
+        };
+        outside_key(&t, field)
+            && t.fields.get(field).is_some_and(|d| {
+                d.stored
+                    && match d.ty {
+                        RtType::Decimal => true,
+                        RtType::Text(_) => {
+                            let text = al_builtins::native::text_of(from);
+                            text.as_deref().is_some_and(|s| !s.is_empty()) && text == al_builtins::native::text_of(to)
+                        }
+                        _ => false,
+                    }
+            })
+    }
+
     /// A field the cells filter in group 1 (table 67487 of RECFG1OtherVariable.Codeunit.al and corpus PR 2583), stored or a
     /// FlowFilter: outside the primary key of type Integer, Boolean, Option, Enum, Code or Date; in it of type Integer,
     /// Option or Date (Integer, AllObj, Date; a Code key field is `key_entry`'s).
@@ -58,10 +92,24 @@ impl Session {
         // or any other temporary call it keeps its refusal.
         let temporary_not_at = rec.borrow().temporary
             && (args.get(1)).is_some_and(|v| al_builtins::native::text_of(v).as_deref() == Some("<>@"));
+        // The value filters a database variable sets while another holds the set.
+        let value_filter = || match args {
+            [_, value] => self.value_filter_measured(rec, field, &FilterExpr::Eq(value.clone())),
+            [_, from, to] => {
+                let range = FilterExpr::Range(Some(from.clone()), Some(to.clone()));
+                self.value_filter_measured(rec, field, &range)
+            }
+            _ => false,
+        };
+        let database_range = method == RecordOp::SetRange && !rec.borrow().temporary;
         let measured = self.global_group1.worker_parked.is_none()
             && !temporary_not_at
-            && entry.is_none_or(|e| self.entry_forms_measured(rec, e))
-            && (take_back && entry.is_some() || !take_back && self.filter_field_measured(rec, field));
+            && entry.is_none_or(|e| match database_range {
+                true => self.changed_forms_measured(rec, e),
+                false => self.entry_forms_measured(rec, e),
+            })
+            && (take_back && entry.is_some()
+                || !take_back && (self.filter_field_measured(rec, field) || database_range && value_filter()));
         measured.then_some(field)
     }
 
@@ -129,6 +177,6 @@ fn forms_call(op: Group1Op, temporary: bool, args: usize) -> Option<FormsCall> {
             ("Count" | "IsEmpty" | "FindFirst" | "FindSet" | "Next" | "DeleteAll" | "Reset" | "Close", 0) => Some(Rows),
             _ => None,
         },
-        Group1Op::Page => None,
+        Group1Op::Page | Group1Op::RowRead => None,
     }
 }

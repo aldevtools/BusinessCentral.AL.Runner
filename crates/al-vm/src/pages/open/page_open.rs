@@ -1182,7 +1182,7 @@ impl Session {
         }
         if st.borrow().host.is_none() {
             let rec = self.page_rec(st);
-            self.group1_view_now(&rec);
+            self.group1_view_now(&rec, crate::group1_sessions::RowReader::Page)?;
         }
         let row_before_open = self.card_opens_from_row_before_open(st, with_record)?;
         if with_record || row_before_open.is_some() {

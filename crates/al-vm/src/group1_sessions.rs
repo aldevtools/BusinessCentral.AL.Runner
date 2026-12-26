@@ -468,8 +468,18 @@ fn drop_old_group1(rec: &Rec) {
     let mut r = rec.borrow_mut();
     if r.filters.iter().any(|f| f.group == 1) {
         r.filters.retain(|f| f.group != 1);
+        r.filters.group1_from_set = false;
         al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::GroupOneFilterFormsOtherVariable);
     }
+}
+
+/// Who reads rows for the runtime itself ([`Session::group1_view_now`]): the two have cells for different forms of the set.
+#[derive(Clone, Copy)]
+pub(crate) enum RowReader {
+    /// A page as it opens.
+    Page,
+    /// A report's data item or an XmlPort's table element.
+    ItemOrElement,
 }
 
 /// The filters of a record in filter group 1, as text to compare.
@@ -496,6 +506,8 @@ pub(crate) enum Group1Op<'a> {
     RecordRef(&'a str),
     /// A page reading its rows.
     Page,
+    /// A row the runtime reads for a report's data item or an XmlPort's table element.
+    RowRead,
 }
 
 impl Group1Op<'_> {
@@ -504,6 +516,7 @@ impl Group1Op<'_> {
             Group1Op::Record(m) => m.name().to_string(),
             Group1Op::RecordRef(m) => format!("RecordRef.{m}"),
             Group1Op::Page => "A page reading its rows".to_string(),
+            Group1Op::RowRead => "A report or XmlPort reading its next row".to_string(),
         }
     }
 
@@ -705,37 +718,55 @@ impl Session {
     /// Before the runtime reads rows with `rec` itself (a report's data item, an XmlPort's table element, a page as it opens),
     /// which no call of [`Self::group1_use`] serves: the record's group 1 filters become what the table's set holds at this
     /// moment. BC holds one set per session and table and every single read asks it, also in a running loop and whichever
-    /// variable was handed over (assumption `group-one-filter-forms-other-variable`, the matrix of corpus PR 2583). A set in
-    /// another form than [`Self::entry_forms_measured`], a temporary record and a record in another order than its primary key
-    /// keep what they hold.
-    pub(crate) fn group1_view_now(&self, rec: &Rec) {
+    /// variable was handed over (assumption `group-one-filter-forms-other-variable`, the matrix of corpus PR 2583). A set in a
+    /// form `reader` has no cell for, a temporary record and a record in another order than its primary key keep what the
+    /// variable held; filters an earlier read took from the set are not the variable's, so that read is refused.
+    pub(crate) fn group1_view_now(&self, rec: &Rec, reader: RowReader) -> Result<(), Signal> {
         if !self.global_group1.has_tables() {
-            return;
+            return Ok(());
         }
         let table = rec.borrow().table;
         let Some(entry) = self.global_group1.filters.by_table.get(&table) else {
-            return;
+            return Ok(());
         };
         if entry.taken_back() {
-            return drop_old_group1(rec);
+            drop_old_group1(rec);
+            return Ok(());
         }
-        let changes = {
+        let (measured_view, from_set) = {
             let r = rec.borrow();
-            !r.temporary && primary_order(&r) && group1_signature(&r) != entry.signature
+            let own = group1_signature(&r);
+            if own == entry.signature {
+                return Ok(());
+            }
+            (
+                !r.temporary && primary_order(&r),
+                !own.is_empty() && r.filters.group1_from_set,
+            )
         };
-        if changes && self.entry_forms_measured(rec, entry) {
+        let measured_form = match reader {
+            RowReader::Page => self.entry_forms_measured(rec, entry),
+            RowReader::ItemOrElement => self.changed_forms_measured(rec, entry),
+        };
+        if measured_view && measured_form {
             let mut r = rec.borrow_mut();
             r.filters.retain(|f| f.group != 1);
             r.filters.extend(entry.filters.iter().cloned());
+            r.filters.group1_from_set = true;
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::GroupOneFilterFormsOtherVariable);
+            return Ok(());
         }
+        if from_set {
+            return self.group1_refusal(false, Group1Op::RowRead);
+        }
+        Ok(())
     }
 
     /// A row read (FindSet or Next) the runtime makes itself: whether there was a row. `measured`: the reader is one the
     /// cells measured, which asks for the set first ([`Self::group1_view_now`]).
     pub(crate) fn runtime_row_read(&mut self, method: RecordOp, rec: &Rec, measured: bool) -> Result<bool, Signal> {
         if measured {
-            self.group1_view_now(rec);
+            self.group1_view_now(rec, RowReader::ItemOrElement)?;
         }
         self.ret_used = true;
         let row = self.record_op(method, rec, &mut [])?;
