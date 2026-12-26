@@ -689,7 +689,9 @@ impl Session {
     }
 
     /// Reason 4: a part that asked its own `CurrPage.Update` in the validate (`part_updates`) reads its rows from the row it
-    /// stands on, under the filters its Rec holds; also a part that stays hidden. A part on no row is asked `=><`.
+    /// stands on, under the filters its Rec holds; also a part that stays hidden. A part on no row is asked `=><`. The argument
+    /// of Update and the number of calls change nothing: one read (corpus-pr2705:"LT PRW Update Calls Tests"/Calls_LfT_4RowsShown_W,
+    /// Calls_LfT_4RowsShown_UU, _WW, _UW, _WU, _WUW, Calls_LfP_4RowsShown_W, _UU).
     pub(super) fn read_parts_that_asked_update(
         &mut self,
         host: &St,
@@ -726,8 +728,9 @@ impl Session {
 
     /// The parts the cells of reasons 3 and 4 measure: an open ListPart over a stored table, with OnAfterGetRecord
     /// and both or none of OnFindRecord and OnNextRecord, with or without OnAfterGetCurrRecord, no part of its own, no Provider link, no extension,
-    /// no subscriber and no unsaved edit; its host is a top-level ListPlus, Card or Document in edit mode that stands on a stored
-    /// row. The part itself may stand on a row, on none, or on the untouched new line of an empty part (not under a modal host).
+    /// no subscriber and no unsaved edit; its host is a top-level ListPlus, Card or Document in edit mode that stands on a
+    /// row, of a stored or a temporary source table (corpus-pr2705:"LT PRW Host Table Tests"/Host_TmpLfT_4RowsHidden_V, Host_TmpCdT_4RowsShown_U,
+    /// Host_TmpDcT_4RowsShown_W). The part itself may stand on a row, on none, or on the untouched new line of an empty part (not under a modal host).
     /// `key` is the key the read uses: the client's at a turn (H4_LfP_4RowsHidden_KV, _K_V), Rec's at an Update; another key than the
     /// primary key needs OnFindRecord.
     fn reads_whole_view(&mut self, host: &St, control: usize, part: &St, key: usize) -> Result<bool, Signal> {
