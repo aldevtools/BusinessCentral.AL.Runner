@@ -18,7 +18,7 @@ use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::PageMethod;
 
-/// The triggers the cells of SelectionFilterLookupTriggers.al measure on the lookup host, each alone, the four together and the
+/// The triggers the cells of corpus-pr2922:"LT SLT P5850 Tests" and its sibling codeunits (SelectionFilterLookupTriggers.al) measure on the lookup host, each alone, the four together and the
 /// three of Base Application page 5850: each adds its own call and none changes the part's reads or the selection.
 const LOOKUP_HOST_TRIGGERS: [&str; 4] = ["oninit", "onopenpage", "onaftergetrecord", "onaftergetcurrrecord"];
 

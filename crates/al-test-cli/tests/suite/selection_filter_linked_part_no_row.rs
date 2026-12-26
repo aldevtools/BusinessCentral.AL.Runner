@@ -182,7 +182,7 @@ codeunit 50125 T
 }
 "#;
 
-/// "LT SLT P5850 Tests" Page_SetSelectionFilter_Trg_P5850_NoRow_OK, _NoRow_Cancel, _NoRow_End, _OneRow_OK.
+/// corpus-pr2922:"LT SLT P5850 Tests" Page_SetSelectionFilter_Trg_P5850_NoRow_OK, _NoRow_Cancel, _NoRow_End, _OneRow_OK.
 #[test]
 fn selection_of_a_filtered_part_of_a_closed_lookup_with_the_triggers_of_page_5850() {
     let mut got: Vec<_> = outcomes_in(LOOKUP_SRC, "T").into_iter().map(|(_, o)| o).collect();

@@ -116,7 +116,7 @@ impl Session {
     }
 
     /// Whether `st`, whose Rec is `src`, is a linked ListPart on no row of a ListPlus that ran modal as a lookup and closed as in
-    /// the cells. Asked by `SetSelectionFilter` above and by `Page.GetRecord`, which hands back Rec as it is ("LT SLT P5850 Tests"
+    /// the cells. Asked by `SetSelectionFilter` above and by `Page.GetRecord`, which hands back Rec as it is (corpus-pr2922:"LT SLT P5850 Tests"
     /// Page_SetSelectionFilter_Trg_P5850_NoRow_OK `getrecord 0/S9/0`: the filter's value, not the link's).
     pub(super) fn part_on_no_row_after_lookup(&self, st: &St, src: &Rec) -> bool {
         let host = st.borrow().host.as_ref().and_then(|(h, i)| Some((h.upgrade()?, *i)));
@@ -130,7 +130,7 @@ impl Session {
         })
     }
 
-    /// Whether the lookup `host` closed as in the cells of corpus-pr2906:"LT SFL Tests" and "LT SLT P5850 Tests": by
+    /// Whether the lookup `host` closed as in the cells of corpus-pr2906:"LT SFL Tests" and corpus-pr2922:"LT SLT P5850 Tests": by
     /// `OK().Invoke()`, by `Cancel().Invoke()` or as the handler ended, after the calls of `calls_of_lookup_cells`. Main's answer
     /// stays for a part with OnAfterGetCurrRecord, whose reads differ from BC's (runner issue 11574), for an action of the host
     /// before the close, after which BC reads the parts once, and for a filter on a part with OnFindRecord that landed in
