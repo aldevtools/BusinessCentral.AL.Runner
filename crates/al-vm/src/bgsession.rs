@@ -233,6 +233,7 @@ impl Session {
         let parked = self.park_session(Some(id));
         let starter_in_background = std::mem::replace(&mut self.background_session, true);
         let starter_from_open = self.started_open.from_open;
+        let starter_asks = self.started_open.asks;
         self.started_open.from_open += usize::from(from_open);
         // A session's run is no run of the test: no cell of `runner_rollback::statements_kept` starts a session.
         self.runner_log_other_step(crate::storage_checkpoint::NotKept::SessionStart);
@@ -279,6 +280,7 @@ impl Session {
         });
         self.background_session = starter_in_background;
         self.started_open.from_open = starter_from_open;
+        self.started_open.asks = starter_asks;
         let committed_row_version = self.tx.committed_row_version;
         self.singletons = parked.singletons;
         self.si_track = parked.si_track;

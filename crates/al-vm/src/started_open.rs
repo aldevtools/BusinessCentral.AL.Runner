@@ -46,6 +46,9 @@ pub struct StartedOpen {
     /// A subscriber started sessions without an end ([`MAX_FROM_OPEN`]): the session the test started, and every one below it,
     /// opens as if it had no subscriber.
     pub(crate) endless: bool,
+    /// What every answer the running session keeps of its asks rests on ([`Session::asked_of_open`]): the open itself, while it
+    /// runs, and what it left that nothing carries its marks for.
+    pub(crate) asks: HitBits,
 }
 
 /// The guard against a subscriber that starts a session each time, which never ends: with this many sessions open inside one
@@ -76,6 +79,7 @@ struct Before {
     slept_in_test: i64,
     work_date: Option<i32>,
     language: i32,
+    trigger_setups: crate::globaltriggers::Asked,
     /// What the test read so far: what an undone open read does not count.
     watch: al_data::memory::WatchSaved,
     storage_calls: crate::StorageCalls,
@@ -174,6 +178,7 @@ impl Session {
             slept_in_test: self.slept_in_test,
             work_date: self.work_date,
             language: self.global_language(),
+            trigger_setups: self.trigger_setups_asked(),
             watch: self.store.watch_save(),
             storage_calls,
         };
@@ -184,6 +189,8 @@ impl Session {
         let read_before = self.company_open_assumed.get();
         let left = self.left_stamp();
         self.opening_company = true;
+        let asks = self.started_open.asks;
+        self.started_open.asks = asks.with(Assumption::StartedSessionCompanyOpen);
         let mut opened = Opened::Ran;
         for step in plan.iter() {
             opened = match (self.started_open_step(step), step) {
@@ -203,6 +210,7 @@ impl Session {
             self.commit_before_completed_step();
         }
         self.opening_company = false;
+        self.started_open.asks = asks;
         // Media of a session that ends with an error, and media an undo would have to take back, are not measured.
         let media_made = self.media.objects.borrow().len() != before.media.len();
         if opened == Opened::NotRun || (opened == Opened::Failed && media_made) {
@@ -229,6 +237,7 @@ impl Session {
             || self.autoinc != before.autoinc
         {
             add_hit_bits(marks);
+            self.started_open.asks = asks | marks;
         }
         self.mark_tables_changed_since(counter, marks);
         if self.isolated_storage != before.isolated_storage {
@@ -251,6 +260,15 @@ impl Session {
         let unmarked = self.mark_singles_held(&[(marks, Some(&singles))]);
         self.global_group1.filters.mark(marks);
         !change.is_empty() || unmarked != HitBits::EMPTY || self.last_error != Default::default()
+    }
+
+    /// The marks of a company open in a started session that an answer the session keeps carries to who takes it later. `made`:
+    /// the marks its ask made.
+    pub(crate) fn asked_of_open(&self, made: HitBits) -> HitBits {
+        match made.has(Assumption::StartedSessionCompanyOpen) {
+            true => made | self.started_open.asks,
+            false => self.started_open.asks,
+        }
     }
 
     fn started_open_step(&mut self, step: &OpenStep) -> Result<(), Signal> {
@@ -289,6 +307,7 @@ impl Session {
         self.slept_in_test = before.slept_in_test;
         self.tx.committed_row_version = before.committed_row_version;
         self.work_date = before.work_date;
+        self.put_back_trigger_setups(before.trigger_setups);
         if self.global_language() != before.language {
             self.events.caption_context_revision += 1;
             self.set_language(before.language);

@@ -58,6 +58,12 @@ pub(crate) struct GlobalSetup {
     pub held: crate::held_login::AskReads,
 }
 
+/// The answers and the failed asks the session holds, per table (`EventState::global_setups`, `EventState::failed_asks`).
+pub(crate) type Asked = (
+    std::collections::HashMap<usize, GlobalSetup>,
+    std::collections::HashMap<usize, (crate::MarkedUses, crate::setup_ask_cells::AskFrame)>,
+);
+
 impl GlobalSetup {
     /// What the subscribers answered: the trigger bits, without what the ask read (`uses`, `held`).
     pub(crate) fn answer(&self) -> [bool; 6] {
@@ -127,6 +133,16 @@ impl Session {
         self.events.failed_asks.clear();
     }
 
+    /// The trigger setups the session asked for so far ([`Session::put_back_trigger_setups`]).
+    pub(crate) fn trigger_setups_asked(&self) -> Asked {
+        (self.events.global_setups.clone(), self.events.failed_asks.clone())
+    }
+
+    /// The asks made since [`Session::trigger_setups_asked`] gave `asked` are undone: the next write of such a table asks again.
+    pub(crate) fn put_back_trigger_setups(&mut self, asked: Asked) {
+        (self.events.global_setups, self.events.failed_asks) = asked;
+    }
+
     /// The setup of table `t`, asking the subscribers the first time (BC caches it per session), with the codeunits whose
     /// marked state the ask read or wrote.
     pub(crate) fn global_setup(&mut self, t: &TableDef) -> Result<GlobalSetup, Signal> {
@@ -137,10 +153,14 @@ impl Session {
         }
         // A subscriber that writes the table it is asked about sees the table as not enabled.
         self.events.global_setups.insert(table, GlobalSetup::default());
-        let ((asked, uses), held) = self.held_reads_in(|s| s.marked_uses_in(|s| s.ask_global_setup(t)));
+        let ((asked, mut uses), held) = self.held_reads_in(|s| s.marked_uses_in(|s| s.ask_global_setup(t)));
         match asked {
             Ok(setup) => {
                 self.carry_ask_marks(&held);
+                // The instances of a started session end with it, and `held` has their marks: a later take reads none of them.
+                if self.background_session {
+                    uses.read.clear();
+                }
                 let setup = GlobalSetup {
                     answered: true,
                     uses,

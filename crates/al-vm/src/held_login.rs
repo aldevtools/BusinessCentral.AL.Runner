@@ -284,8 +284,9 @@ pub const HELD_LOGIN_MARKS: [al_builtins::assumptions::Assumption; 2] = [
 ];
 
 /// What code whose answer the session keeps read of the held login ([`Session::held_reads_in`]): the marks of
-/// [`HELD_LOGIN_MARKS`] it carried (a held single instance's global, the session's identity) and the watched tables it
-/// read or wrote (al-data `MemStore::watch_record_begin`; the runner watches the tables the held login wrote). Code that
+/// [`HELD_LOGIN_MARKS`] it carried (a held single instance's global, the session's identity), those of the company open of a
+/// started session it rests on ([`Session::asked_of_open`]), and the watched tables it read or wrote (al-data
+/// `MemStore::watch_record_begin`; the runner watches the tables the held login wrote). Code that
 /// takes the answer again reads them again ([`AskReads::again`]).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct AskReads {
@@ -294,7 +295,7 @@ pub struct AskReads {
 }
 
 impl AskReads {
-    /// The marks of [`HELD_LOGIN_MARKS`] the ask carried.
+    /// The marks the answer carries.
     pub(crate) fn marks(&self) -> al_builtins::assumptions::HitBits {
         self.marks
     }
@@ -323,6 +324,7 @@ impl Session {
             .fold(HitBits::EMPTY, HitBits::with);
         // Every other mark the ask made stays this thread's; the held login's are the answer's.
         add_hit_bits(before | made.without(marks));
+        let marks = marks | self.asked_of_open(made);
         (r, AskReads { marks, tables })
     }
 }

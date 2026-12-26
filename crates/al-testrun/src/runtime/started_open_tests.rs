@@ -178,6 +178,61 @@ fn a_trigger_setup_asked_before_the_open_carries_no_mark_of_it() {
     assert!(!marked());
 }
 
+/// A session whose OnCompanyOpen subscriber does `open`, with a subscriber that enables OnDatabaseInsert of `Seen` when `enable`
+/// holds. That event writes a row into `Arm`. The test session holds an instance of `Memo` with a mark of its login.
+fn asking(open: &str, enable: &str) -> Session {
+    let code = format!("codeunit 50907 Memo {{ SingleInstance = true; var N: Integer; procedure Put() begin N := 7; end; procedure Get(): Integer begin exit(N); end; }}
+        codeunit 50908 Ask {{ [EventSubscriber(ObjectType::Codeunit, Codeunit::\"Global Triggers\", 'GetDatabaseTableTriggerSetup', '', false, false)]
+        local procedure S(TableId: Integer; var OnDatabaseInsert: Boolean; var OnDatabaseModify: Boolean; var OnDatabaseDelete: Boolean; var OnDatabaseRename: Boolean)
+        var M: Codeunit Memo; O: Record Other; begin if TableId = 50900 then OnDatabaseInsert := {enable}; end;
+        [EventSubscriber(ObjectType::Codeunit, Codeunit::\"Global Triggers\", 'OnDatabaseInsert', '', false, false)]
+        local procedure D(RecRef: RecordRef) var A: Record Arm; begin if A.IsEmpty() then A.Insert(); end; }}");
+    let open = sub(50920, "OnCompanyOpen", open).replace("I: Integer;", "I: Integer; M: Codeunit Memo;");
+    let base = BASE.replace(
+        "procedure ReadSeen()",
+        "procedure Touch(): Text var M: Codeunit Memo; begin exit(Format(M.Get())); end;
+        procedure ReadArm(): Text var A: Record Arm; begin exit(Format(A.Count())); end;
+        procedure Write(): Text var S: Record Seen; begin S.Insert(); end; procedure ReadSeen()",
+    );
+    let mut s = session(&[("A", &[], &format!("{base} {code} {open}"), true)]);
+    assert_eq!(call(&mut s, "Touch"), "0");
+    let login = al_builtins::assumptions::HitBits::EMPTY.with(Assumption::HubDisabledLoginOnce);
+    s.mark_singles_held(&[(login, None)]);
+    s
+}
+
+/// The session keeps the answer of a Global Triggers ask, and a later test takes it. An answer that rests on what the open left
+/// carries the marks of the open to that test, whoever asked: the started codeunit or a subscriber of the open. It carries no
+/// mark of the test session's instances: it read the started session's (corpus codeunit 67912, BR05 and BR06).
+#[test]
+fn a_kept_trigger_setup_carries_the_marks_of_the_open_it_rests_on() {
+    let mut found = Vec::new();
+    for (open, enable) in [
+        ("M.Put();", "TableId = 1"),
+        ("M.Put();", "M.Get() = 7"),
+        ("M.Put(); L.DeleteAll();", "M.Get() = 7"),
+        ("O.Insert();", "not O.IsEmpty()"),
+        ("WorkDate(20180202D);", "WorkDate() = 20180202D"),
+    ] {
+        let mut s = asking(open, enable);
+        call(&mut s, "Start");
+        take_hit_bits();
+        call(&mut s, "Write");
+        found.push((marked(), hit_bits().has(Assumption::HubDisabledLoginOnce)));
+    }
+    let marked = (true, false);
+    assert_eq!(found, [(false, false), marked, marked, marked, marked]);
+}
+
+/// The answers a subscriber of an undone open got are gone: the started codeunit asks as if no subscriber had run.
+#[test]
+fn an_undone_open_leaves_no_trigger_setup() {
+    let mut s = asking("M.Put(); L.Insert(); Sleep(2000);", "M.Get() = 7");
+    assert_eq!(call(&mut s, "Start"), "true:run;");
+    assert_eq!(call(&mut s, "ReadArm"), "0");
+    assert!(!marked());
+}
+
 /// A subscriber that starts a session: the company of that session opens too (corpus-pr2501:"LT COS Tests", the NONE.SESSION cells).
 #[test]
 fn a_session_a_subscriber_starts_opens_its_company_too() {

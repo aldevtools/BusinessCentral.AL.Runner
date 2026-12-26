@@ -124,8 +124,8 @@ impl Session {
     /// that ask read of the held login counts again, as the answer comes from it. Its reads of an instance with the mark
     /// [`SingleMark::Held`] now (the mark the instance carries in this codeunit, which an earlier codeunit's ask did not
     /// see), and the held login's marks and watched tables it read ([`crate::held_login::AskReads`]). The instances of a session
-    /// `StartSession` started are its own (`Session::park_session`): an answer from before it read none of them, and an ask it
-    /// made itself marked the test then.
+    /// `StartSession` started are its own (`Session::park_session`): an answer from before it read none of them, and the answer of
+    /// an ask it made itself carries their marks.
     pub(crate) fn reads_again(&mut self, uses: &MarkedUses, held: &crate::held_login::AskReads) {
         for o in uses.read.iter().filter(|_| !self.background_session) {
             if let Some(i) = self.singletons.get(o)
