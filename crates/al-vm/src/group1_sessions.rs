@@ -767,7 +767,11 @@ impl Session {
             return Ok(());
         }
         if from_set {
-            return self.group1_refusal(false, Group1Op::RowRead);
+            let op = match reader {
+                RowReader::Page => Group1Op::Page,
+                RowReader::ItemOrElement => Group1Op::RowRead,
+            };
+            return self.group1_refusal(false, op);
         }
         Ok(())
     }
@@ -777,7 +781,7 @@ impl Session {
     pub(crate) fn group1_refuse_field_written(&self, rec: &Rec) -> Result<(), Signal> {
         let table = rec.borrow().table;
         match self.global_group1.filters.by_table.get(&table) {
-            Some(e) if e.field_written => self.group1_refusal(e.taken_back(), Group1Op::RowRead),
+            Some(e) if e.field_written => self.group1_refusal(e.taken_back(), Group1Op::Page),
             _ => Ok(()),
         }
     }

@@ -79,7 +79,7 @@ fn an_on_find_record_page_opened_blank_over_another_variable_s_set_is_not_served
     for (name, outcome) in &outcomes {
         match name.as_str() {
             "BlankAfterAnotherVariableTookItBack" => assert!(
-                matches!(outcome, Outcome::NotRun(why) if why.contains("filter group 1")),
+                matches!(outcome, Outcome::NotRun(why) if why.contains("A page reading its rows") && why.contains("filter group 1")),
                 "{name}: {outcome:?}"
             ),
             _ => assert_eq!(outcome, &Outcome::Pass, "{name}"),
