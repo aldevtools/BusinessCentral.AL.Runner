@@ -1,0 +1,214 @@
+// Shapes beside the field writes. Every one keeps main's result.
+table 50110 "FW Other Row"
+{
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; Amount; Decimal) { }
+        field(3; Count; Integer) { }
+        field(4; Big; BigInteger) { }
+        field(5; Span; Duration) { }
+    }
+    keys { key(PK; Id) { Clustered = true; } }
+}
+
+codeunit 50111 "FW Kept Tests"
+{
+    Subtype = Test;
+
+    var
+        GlobalDecimal: Decimal;
+
+    local procedure SetTo(var X: Decimal; V: Decimal)
+    begin
+        X := V;
+    end;
+
+    local procedure SetInteger(var X: Integer; V: Integer)
+    begin
+        X := V;
+    end;
+
+    local procedure SetBig(var X: BigInteger; V: BigInteger)
+    begin
+        X := V;
+    end;
+
+    local procedure SetVariant(var X: Variant; V: Decimal)
+    begin
+        X := V;
+    end;
+
+    local procedure ForUpTo(var X: Decimal)
+    begin
+        for X := 999999999999999.0 to 1000000000000001.0 do;
+    end;
+
+    local procedure WriteTheField(var X: Decimal; var Row: Record "FW Other Row")
+    begin
+        Row.Amount := 4;
+        X := X + 1;
+    end;
+
+    local procedure ByValue(X: Decimal; V: Decimal): Boolean
+    begin
+        X := V;
+        exit(X = 10000000000000000.0);
+    end;
+
+    [Test]
+    procedure Local_VarArgument()
+    var
+        D: Decimal;
+    begin
+        SetTo(D, 10000000000000000.0);
+        if D <> 10000000000000000.0 then
+            Error('changed');
+    end;
+
+    [Test]
+    procedure Global_VarArgument()
+    begin
+        SetTo(GlobalDecimal, -10000000000000000.0);
+        if GlobalDecimal <> -10000000000000000.0 then
+            Error('changed');
+    end;
+
+    [Test]
+    procedure ArrayElement_VarArgument()
+    var
+        D: array[3] of Decimal;
+    begin
+        SetTo(D[2], 10000000000000000.0);
+        if D[2] <> 10000000000000000.0 then
+            Error('changed');
+    end;
+
+    [Test]
+    procedure Field_ByValueArgument()
+    var
+        Row: Record "FW Other Row";
+    begin
+        Row.Amount := 1;
+        if not ByValue(Row.Amount, 10000000000000000.0) or (Row.Amount <> 1) then
+            Error('changed');
+    end;
+
+    [Test]
+    procedure Field_InRange_BothLimits()
+    var
+        Row: Record "FW Other Row";
+    begin
+        SetTo(Row.Amount, 999999999999999.99);
+        SetTo(Row.Amount, -999999999999999.99);
+        if Row.Amount <> -999999999999999.99 then
+            Error('changed');
+    end;
+
+    [Test]
+    procedure IntegerAndBigIntegerField_VarArgument()
+    var
+        Row: Record "FW Other Row";
+    begin
+        SetInteger(Row.Count, 2147483647);
+        SetBig(Row.Big, 9223372036854775807L);
+        if (Row.Count <> 2147483647) or (Row.Big <> 9223372036854775807L) then
+            Error('changed');
+    end;
+
+    [Test]
+    procedure Variant_VarArgument()
+    var
+        A: Variant;
+        D: Decimal;
+    begin
+        SetVariant(A, 10000000000000000.0);
+        D := A;
+        if D <> 10000000000000000.0 then
+            Error('changed');
+    end;
+
+    [Test]
+    procedure List_Get_IntoLocal()
+    var
+        L: List of [Decimal];
+        D: Decimal;
+    begin
+        L.Add(10000000000000000.0);
+        if not L.Get(1, D) or (D <> 10000000000000000.0) then
+            Error('changed');
+    end;
+
+    [Test]
+    procedure For_StepPastTheRange()
+    var
+        Row: Record "FW Other Row";
+    begin
+        ForUpTo(Row.Amount);
+        Error('%1', Row.Amount > 999999999999999.99);
+    end;
+
+    [Test]
+    procedure RecordParameter_WritesTheBoundField()
+    var
+        Row: Record "FW Other Row";
+    begin
+        Row.Amount := 1;
+        WriteTheField(Row.Amount, Row);
+        Error('%1', Row.Amount);
+    end;
+
+    [Test]
+    procedure Local_Evaluate_InRange()
+    var
+        D: Decimal;
+    begin
+        if not Evaluate(D, '999999999999999.99', 9) then
+            Error('false');
+    end;
+
+    [Test]
+    procedure Local_Evaluate_MoreThan18Digits()
+    var
+        D: Decimal;
+    begin
+        Error('%1', Evaluate(D, '1000000000000000000000', 9));
+    end;
+
+    [Test]
+    procedure Local_Evaluate_DigitGroups()
+    var
+        D: Decimal;
+    begin
+        Error('%1', Evaluate(D, '10,000,000,000,000,000'));
+    end;
+
+    [Test]
+    procedure Format_FormatString()
+    var
+        D: Decimal;
+    begin
+        D := 999999999999999.991;
+        Error(Format(D, 0, '<Sign><Integer><Decimals>'));
+    end;
+
+    [Test]
+    procedure Json_AsDecimal_PastTheRange()
+    var
+        T: JsonToken;
+        D: Decimal;
+    begin
+        T.ReadFrom('999999999999999.991');
+        D := T.AsValue().AsDecimal();
+        Error('%1', D > 999999999999999.99);
+    end;
+
+    [Test]
+    procedure StrSubstNo_PastTheRange()
+    var
+        D: Decimal;
+    begin
+        D := 999999999999999.991;
+        Error(StrSubstNo('%1', D));
+    end;
+}

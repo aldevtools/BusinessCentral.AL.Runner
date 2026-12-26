@@ -234,87 +234,84 @@ mod tests {
         }
     }
 
+    const PLAIN: WrittenField = WrittenField {
+        record: FieldRecord::Normal,
+        property: FieldProperty::None,
+        route_pinned: true,
+    };
+
     #[test]
-    fn each_measured_writer_raises_and_the_value_is_tested_first() {
-        let normal = || Some(false);
-        let temp = || Some(true);
+    fn the_value_is_tested_before_the_field_is_asked_for() {
         assert!(field_write_range(d("1"), FieldWrite::Assign, || panic!("asked in range")).is_ok());
-        let shown = |r| range_text(r).expect("raises");
-        assert!(
-            shown(field_write_range(d("1e15"), FieldWrite::Validate, normal)).contains("is: 1,000,000,000,000,000.")
-        );
-        assert!(
-            shown(field_write_range(d("-999999999999999.995"), FieldWrite::Assign, normal))
-                .contains("is: -999,999,999,999,999.995.")
-        );
-        assert!(
-            shown(field_write_range(
-                d("1800000000000000"),
-                FieldWrite::Compound(Arith::Add),
-                temp
-            ))
-            .contains("is: 1,800,000,000,000,000.")
-        );
-        assert!(!shown(field_write_range(d("1e15"), FieldWrite::FieldRefValidate, normal)).is_empty());
     }
 
     #[test]
-    fn a_var_argument_raises_only_past_the_measured_values() {
-        let normal = || Some(false);
-        let temp = || Some(true);
-        let var = |d, s| field_write_range(d, FieldWrite::VarArgument(s), normal);
-        // 1669 `field_varset_1e16`, `field_varset_neg1e16`, `field_varset_995`.
-        assert!(range_text(var(d("1e16"), VarStore::Param)).is_some());
-        assert!(range_text(var(d("-1e16"), VarStore::Param)).is_some());
-        assert!(range_text(var(d("999999999999999.995"), VarStore::Param)).is_some());
-        // `field_plusassign_1e16`, `field_listget_1e16`: positive only.
-        assert!(range_text(var(d("1e16"), VarStore::Add)).is_some());
-        assert!(range_text(var(d("1e16"), VarStore::ListGet)).is_some());
-        // `temp_varset_1e16`: a temporary record, `X := V`, positive.
-        let temp_var = |d, s| field_write_range(d, FieldWrite::VarArgument(s), temp);
-        assert!(range_text(temp_var(d("1e16"), VarStore::Param)).is_some());
-        // No cell: a negative or .995 value of the other writes, a temporary record of the other writes or negative.
-        assert!(range_text(var(d("-1e16"), VarStore::Literal)).is_none());
-        assert!(range_text(var(d("999999999999999.995"), VarStore::Product)).is_none());
-        assert!(range_text(temp_var(d("-1e16"), VarStore::Param)).is_none());
-        assert!(range_text(temp_var(d("1e16"), VarStore::Literal)).is_none());
-        assert!(past_field_range(&d("999999999999999.991")) && !past_field_range(&d("-999999999999999.99")));
+    fn every_writer_raises_with_the_value_as_it_is() {
+        let every = [
+            FieldWrite::Assign,
+            FieldWrite::Compound(Arith::Div),
+            FieldWrite::Validate,
+            FieldWrite::FieldRefValue,
+            FieldWrite::FieldRefValidate,
+            FieldWrite::Get,
+            FieldWrite::VarArgument(VarStore::Other),
+        ];
+        for write in every {
+            for (v, shown) in [
+                ("1e15", "is: 1,000,000,000,000,000."),
+                ("-1e16", "is: -10,000,000,000,000,000."),
+                ("999999999999999.991", "is: 999,999,999,999,999.991."),
+                ("-999999999999999.995", "is: -999,999,999,999,999.995."),
+            ] {
+                let text = range_text(field_write_range(d(v), write, || PLAIN)).expect("raises");
+                assert!(text.contains(shown), "{write:?} {v}: {text}");
+            }
+        }
     }
 
     #[test]
-    fn unmeasured_writers_keep_main_store() {
-        let normal = || Some(false);
-        let temp = || Some(true);
-        // A temporary record at .995 negative, a temporary compound other than +=, FieldRef.Validate negative or at .995,
-        // a temporary FieldRef, a value just past the range other than .995, a field that is not stored.
-        assert!(range_text(field_write_range(d("-999999999999999.995"), FieldWrite::Assign, temp)).is_none());
-        assert!(
-            range_text(field_write_range(
-                d("1800000000000000"),
-                FieldWrite::Compound(Arith::Mul),
-                temp
-            ))
-            .is_none()
-        );
-        assert!(range_text(field_write_range(d("-1e15"), FieldWrite::FieldRefValidate, normal)).is_none());
-        assert!(
-            range_text(field_write_range(
-                d("999999999999999.995"),
-                FieldWrite::FieldRefValidate,
-                normal
-            ))
-            .is_none()
-        );
-        assert!(range_text(field_write_range(d("1e15"), FieldWrite::FieldRefValue, temp)).is_none());
-        assert!(range_text(field_write_range(d("999999999999999.996"), FieldWrite::Assign, normal)).is_none());
-        assert!(range_text(field_write_range(d("1e15"), FieldWrite::Assign, || None)).is_none());
-        assert!(
-            range_text(field_write_range(
-                d("-1800000000000000"),
-                FieldWrite::Compound(Arith::Add),
-                normal
-            ))
-            .is_none()
-        );
+    fn only_the_shapes_of_a_cell_are_pinned() {
+        let temp = WrittenField {
+            record: FieldRecord::TemporaryVariable,
+            ..PLAIN
+        };
+        let table = WrittenField {
+            record: FieldRecord::TemporaryTable,
+            ..PLAIN
+        };
+        let unmeasured_route = WrittenField {
+            route_pinned: false,
+            ..PLAIN
+        };
+        let with = |property| WrittenField { property, ..PLAIN };
+        let param = FieldWrite::VarArgument(VarStore::Param);
+        let add = FieldWrite::VarArgument(VarStore::Add);
+        for (write, field, value, expected) in [
+            // Values between the limit and 1e15 other than .995 have no cell.
+            (FieldWrite::Assign, PLAIN, "999999999999999.995", true),
+            (FieldWrite::Assign, PLAIN, "999999999999999.991", false),
+            // The sign, per writer and record.
+            (param, PLAIN, "-1e16", true),
+            (param, temp, "1e16", true),
+            (param, temp, "-1e16", false),
+            (add, PLAIN, "1e16", true),
+            (add, PLAIN, "-1e16", false),
+            (FieldWrite::Compound(Arith::Mul), temp, "1e16", false),
+            (FieldWrite::FieldRefValidate, PLAIN, "-1e15", false),
+            (FieldWrite::Get, PLAIN, "1e16", false),
+            // The record and the route.
+            (param, table, "-1e16", true),
+            (add, table, "1e16", false),
+            (param, unmeasured_route, "1e16", false),
+            // The property.
+            (param, with(FieldProperty::Caption), "1e16", true),
+            (FieldWrite::Assign, with(FieldProperty::Caption), "1e16", false),
+            (FieldWrite::Validate, with(FieldProperty::MinValueNeg100), "-1e16", true),
+            (param, with(FieldProperty::MinValueNeg100), "1e16", false),
+            (param, with(FieldProperty::DecimalPlaces), "-1e16", true),
+            (param, with(FieldProperty::Other), "1e16", false),
+        ] {
+            assert_eq!(pinned(write, field, d(value)), expected, "{write:?} {field:?} {value}");
+        }
     }
 }

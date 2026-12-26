@@ -145,12 +145,7 @@ impl Bound {
     }
 
     /// Binds parameter `slot` of `bound`; nothing without a record to mark and a Decimal field.
-    fn bind(
-        bound: &mut Option<Box<Bound>>,
-        slot: usize,
-        record: Option<BoundRecord>,
-        decimal: Option<WrittenField>,
-    ) {
+    fn bind(bound: &mut Option<Box<Bound>>, slot: usize, record: Option<BoundRecord>, decimal: Option<WrittenField>) {
         if record.is_some() || decimal.is_some() {
             bound.get_or_insert_with(Box::default).0.push(BoundParam {
                 slot,
@@ -410,7 +405,8 @@ impl Session {
         let program = &self.engine.program;
         let r = &program.objects[subscriber.0].routines[subscriber.1];
         let binds = self.engine.routine_facts(subscriber.0, subscriber.1).binds_fields;
-        let pinned = program.objects[subscriber.0].kind == ir::ObjKind::Codeunit && only_attribute(r, &["EventSubscriber"]);
+        let pinned =
+            program.objects[subscriber.0].kind == ir::ObjKind::Codeunit && only_attribute(r, &["EventSubscriber"]);
         let mut bound = None;
         for (i, m) in map.iter().enumerate() {
             if let Some(p) = m.and_then(|j| publisher.get(j))
@@ -530,5 +526,4 @@ impl Session {
         }
         Ok(args)
     }
-
 }

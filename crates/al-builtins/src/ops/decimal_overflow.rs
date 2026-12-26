@@ -16,8 +16,8 @@
 //! - `decimal-limit-rounds-down`: a value whose 18-digit round-up passes the largest .NET Decimal holds [`MAX18`] with
 //!   its sign: a literal, and the measured sums, products and quotients ([`measured_round_down`]). Every other result
 //!   there keeps main's value.
-//! - `decimal-field-assign-range`: a Decimal past the range of a record Decimal field raises the range error, for the
-//!   writers, record kinds and signs the cells measure (`field_range.rs`).
+//! - `decimal-field-write-range`: a Decimal past the range of a record Decimal field raises the range error at every
+//!   write; the writes the cells measure carry no mark (`field_range.rs`).
 //!
 //! Kept as main gives it: two Decimal literals in one binary expression, which BC folds at full precision before it
 //! keeps 18 digits, as main does (`79228162514264337593543950335.0 - 79228162514264337500000000000.0` is 93543950335 on

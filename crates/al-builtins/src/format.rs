@@ -1658,14 +1658,19 @@ mod tests {
         }
     }
 
-    /// A value above the range whose 18-digit form is below 1,000,000,000,000,000 is not pinned: every pin of the
-    /// range error's text has 16 or more integer digits (corpus:"LT PnB TextOrder Decimal"/Decimal_QuotientDigits; corpus:"LT DB Json Leads"/DecimalRange_SetValueAndAdd;
-    /// corpus:"LT Y8 BigInt Fraction Compare"/Y8_Decimal_Limit_16Digits). Such a value refuses; a pinned one keeps the error.
+    /// The range error shows the value as it is, also between the limit and 1,000,000,000,000,000 (assumption
+    /// `decimal-field-write-range`; the pinned `.995` cells: `below_first_pinned`).
     #[test]
-    fn a_range_error_below_sixteen_integer_digits_refuses() {
-        for s in ["999999999999999.991", "999999999999999.995", "-999999999999999.995"] {
+    fn a_range_error_below_sixteen_integer_digits_shows_the_value() {
+        for (s, shown) in [
+            ("999999999999999.991", ": 999,999,999,999,999.991."),
+            ("-999999999999999.995", ": -999,999,999,999,999.995."),
+        ] {
             let r = format_value(&dec(s), 0, 0, &Ctx);
-            assert!(matches!(r, Err(FormatFail::Unsupported(_))), "{s}: {r:?}");
+            assert!(
+                matches!(&r, Err(FormatFail::Error { message, .. }) if message.contains(shown)),
+                "{s}: {r:?}"
+            );
         }
         let r = format_value(&dec("1000000000000000.5"), 0, 9, &Ctx);
         assert!(

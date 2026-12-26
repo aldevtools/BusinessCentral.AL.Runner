@@ -1,0 +1,10 @@
+{
+  "id": "94140000-0000-4000-8000-000000009414",
+  "name": "9414 var decimal field range",
+  "publisher": "AL Runner",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "idRanges": [ { "from": 50100, "to": 50119 } ],
+  "dependencies": []
+}
