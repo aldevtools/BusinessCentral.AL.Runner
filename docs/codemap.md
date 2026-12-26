@@ -96,6 +96,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `closing_date_days.rs`: A closing date plus or minus a whole number. Entry: `closing_date_moved`.
 - `date_difference.rs`: Difference of two Dates or DateTimes…
 - `conv/`: Implicit conversions at run time from the run…
+- `conv/variant_raises.rs`: The TypeConversion of a Variant that holds no text. Entry: `raise`, `argument_conversion_error`.
 - `conv/variant_records.rs`: Variant holding a RecordId, Record or RecordRef. Entry: `record_slot_code`.
 - `conv/option_field_variant.rs`: a Variant holding an Option field with captions. Entry: `format`, `read`.
 - `conv/text_constant.rs`: TextConstant reads. Entry: `read`.
@@ -280,6 +281,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `permissions/` (4 files): Permission decisions. Entry: `decide`. `permission_probed/`: `inherent_letter.rs`, `reads.rs`, `runner_sets_insert.rs`, `extension_code.rs`, `bulk_by_row.rs` (row-by-row bulk writes)
 - `permission_trigger_setup.rs`: Trigger setup's read… Entry: `trigger_setup_read_unchecked`.
 - `permission_system_flowfield.rs`: Tenant Visible's read… Entry: `system_flowfield_reads_unchecked`.
+- `permission_temporary_flowfield.rs`: Temporary FlowFields… Entry: `temporary_holder_reads`.
 - `permission_system_table_reads.rs`: Denied system reads. Entry: `system_table_read_answer`.
 - `license_ceiling.rs`: License as a ceiling of the permission check. Entry: `license_verdict`.
 - `lock_table_wait.rs`: Errors LockTable raises before it locks. Entry: `lock_table_wait_check`.

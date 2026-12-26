@@ -203,7 +203,6 @@ fn every_registered_id_is_in_the_catalog() {
         "System.EvaluateNumber#1",
         "System.EvaluateOtherNumber#1",
         "System.FormatVariant#1",
-        "TextBuilder.AppendVariant#1",
         "RecordRef.GetTableVariant#1",
         "FieldRef.SetRangeTyped#1",
         "FieldRef.SetRangeVariant#1",
