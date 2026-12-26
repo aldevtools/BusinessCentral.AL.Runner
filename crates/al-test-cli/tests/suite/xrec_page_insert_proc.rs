@@ -67,6 +67,7 @@ tableextension 50614 "XPS Line Ext" extends "XPS Line"
 {
     procedure ExtProc(): Text begin exit(Format(xRec.Qty)); end;
     procedure Own(): Text begin exit(Rec.ExtProc()); end;
+    procedure Rewrite() begin xRec.Qty := 9; end;
     trigger OnBeforeModify() var Log: Codeunit "XPS Log"; begin Log.Add('BM ' + Format(xRec.Qty) + ' ' + Read()); end;
     trigger OnModify() var Log: Codeunit "XPS Log"; begin Log.Add('OM ' + Format(xRec.Qty) + ' ' + Read()); end;
     trigger OnAfterModify() var Log: Codeunit "XPS Log"; begin Log.Add('AM ' + Format(xRec.Qty) + ' ' + Read()); end;
@@ -75,6 +76,7 @@ tableextension 50614 "XPS Line Ext" extends "XPS Line"
     begin
         if Log.Asks('rec') then exit(Rec.ExtProc());
         if Log.Asks('own') then exit(Own());
+        if Log.Asks('rewrite') then begin Rec.Rewrite(); exit(Format(xRec.Qty)); end;
         exit('-');
     end;
 }
@@ -104,6 +106,7 @@ codeunit 50619 "XPS Tests"
     [Test] procedure CardOwn() begin Save('card', 'own', 'BM 5 5;OM 5 5;AM 5 5;'); end;
     [Test] procedure ListRec() begin Save('list', 'rec', 'BM 5 5;OM 5 5;AM 5 5;'); end;
     [Test] procedure PartRec() begin Save('part', 'rec', 'BM 5 5;OM 5 5;AM 5 5;'); end;
+    [Test] procedure CardRewrite() begin Save('card', 'rewrite', 'BM 5 5;OM 5 5;AM 5 5;'); end;
     [Test] procedure CardTriggerAlone() begin Save('card', '', 'BM 5 -;OM 5 -;AM 5 -;'); end;
     [Test] procedure ListTriggerAlone() begin Save('list', '', 'BM 5 -;OM 5 -;AM 5 -;'); end;
     [Test] procedure PartTriggerAlone() begin Save('part', '', 'BM 5 -;OM 5 -;AM 5 -;'); end;
@@ -112,13 +115,14 @@ codeunit 50619 "XPS Tests"
 
 /// `Rec.ExtProc()` in the modify triggers of an extension while a card, a list or a linked list part saves an edited row
 /// (assumption `xrec-ext-triggers-part-caller`, corpus PR 2803 `ModifyXRec_*`); the trigger's own read of xRec has no assumption.
+/// No cell writes to xRec there, so a write stays in the procedure (`CardRewrite`).
 #[test]
 fn an_extension_procedure_reads_the_xrec_of_a_page_save() {
     let o = al_testkit::outcomes_and_marks_in(SAVE, "XPS Tests");
-    assert_eq!(o.len(), 7, "{o:?}");
+    assert_eq!(o.len(), 8, "{o:?}");
     for (test, outcome, marks) in &o {
         assert!(matches!(outcome, Outcome::Pass), "{test}: {outcome:?}");
-        let calls = !test.ends_with("TriggerAlone");
+        let calls = !test.ends_with("TriggerAlone") && test != "CardRewrite";
         let want: &[Assumption] = if calls {
             &[Assumption::XRecExtTriggersPartCaller]
         } else {

@@ -814,8 +814,7 @@ impl Session {
                     let caller_xrec = match &proc_xrec {
                         crate::records::ProcXrec::Shared(x)
                         | crate::records::ProcXrec::SharedPinned(x)
-                        | crate::records::ProcXrec::SharedAssumed(x)
-                        | crate::records::ProcXrec::SharedUnder(x, _) => Some(x.clone()),
+                        | crate::records::ProcXrec::SharedAssumed(x) => Some(x.clone()),
                         _ => None,
                     };
                     let handle = Rc::as_ptr(&rc) as usize;
@@ -836,6 +835,11 @@ impl Session {
                         }
                         (crate::records::ProcXrec::PlainWith(fields), Some(Some(x))) => {
                             x.borrow_mut().fields.clone_from(fields);
+                        }
+                        (crate::records::ProcXrec::PlainMarked(fields, read_under), Some(Some(x))) => {
+                            let mut x = x.borrow_mut();
+                            x.fields.clone_from(fields);
+                            x.buffer_assumption = Some((*read_under).into());
                         }
                         (crate::records::ProcXrec::OfWriteCall(call, place), Some(Some(x))) => {
                             if let Some(rc) = &filled_from {

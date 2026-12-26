@@ -24,7 +24,7 @@ use super::Rec;
 use super::ext_trigger_xrec::ExtXrecMiss;
 use super::insert_delete_xrec::CallKind;
 use super::nested_validate::ProcXrec;
-use crate::Session;
+use crate::{Frame, Session};
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::value::{BufferAssumption, Value};
 use al_ir::ObjKind;
@@ -163,16 +163,17 @@ impl Session {
     }
 
     /// The xRec of a procedure of table extension `object` that the newest frame calls on `rc` while a trigger of that
-    /// extension runs in a measured page insert of `rc` or in a page's save of its changed row: the trigger's own xRec. In
-    /// an insert it is under the insert's mark, so its fields and `Format` read and every other use refuses. The calls with
-    /// a cell:
+    /// extension runs in a measured page insert of `rc` or in a page's save of its changed row, from the code running in
+    /// frame `f`. In an insert it is the trigger's own xRec under the insert's mark, so its fields and `Format` read and
+    /// every other use refuses. In a save it is a copy of the trigger's xRec: no cell writes to it there, so a write stays in
+    /// the procedure. The calls with a cell:
     /// - under a list part and in a page's save (`OpFacts::of_page_save`), `Rec.Proc()` from the trigger or from a
     ///   procedure that holds the trigger's xRec, in all three triggers (assumption `xrec-ext-triggers-part-caller`, corpus
     ///   PR 2803);
     /// - under a card, from a codeunit that OnAfterInsert handed Rec ([`Self::card_xrec_through_codeunits`]).
     ///
     /// `None` keeps what main does for a chain without a cell, `Rec.Proc()` in a card's insert trigger among them.
-    pub(super) fn page_write_proc_xrec(&self, object: usize, rc: &Rec) -> Option<ProcXrec> {
+    pub(super) fn page_write_proc_xrec(&self, object: usize, rc: &Rec, f: &Frame) -> Option<ProcXrec> {
         let (trigger, x, saves) = self.innermost_trigger_xrec(rc)?;
         let insert = self.page_insert_of(rc);
         if insert.is_none() && !saves {
@@ -188,8 +189,14 @@ impl Session {
         let same_instance = || std::ptr::eq(caller.instance, self.call_stack[trigger].instance);
         let Some(insert) = insert else {
             // The table's own OnModify is the one rule's (`xrec-innermost-operation`).
-            let extension = self.objects_extension_of(object, table) && same_instance();
-            return extension.then_some(ProcXrec::SharedUnder(x, Assumption::XRecExtTriggersPartCaller));
+            // A procedure called with `Rec.` holds a copy, so what it calls in turn is not this call.
+            let slot = self.engine.program.objects[object].xrec_slot?;
+            let holds_the_triggers =
+                matches!(&f.instance.borrow().globals[slot], Value::Record(h) if Rc::ptr_eq(&h.clone(), &x));
+            let copy = self.objects_extension_of(object, table) && same_instance() && holds_the_triggers;
+            let x = x.borrow();
+            return (copy && x.unpinned_buffer.is_none())
+                .then(|| ProcXrec::PlainMarked(x.fields.clone(), Assumption::XRecExtTriggersPartCaller));
         };
         let measured = match insert.mark {
             XREC_OF_PART_INSERT => x.borrow().unpinned_buffer == Some(XREC_OF_PART_INSERT) && same_instance(),

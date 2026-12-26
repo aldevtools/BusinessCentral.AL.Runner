@@ -42,9 +42,6 @@ pub(crate) enum ProcXrec {
     SharedPinned(Rec),
     /// The same, in every other step of the one rule (`innermost_operation.rs`): a read is flagged.
     SharedAssumed(Rec),
-    /// The same, its reads marked with this assumption for the length of the call (`page_insert_xrec.rs`
-    /// `page_write_proc_xrec`, the page's save).
-    SharedUnder(Rec, Assumption),
     /// The blank xRec of a plain call (`enter_record`).
     Plain,
     /// The xRec of a plain call holding a copy of the running write trigger's xRec values (`running_call_xrec.rs`
@@ -54,6 +51,9 @@ pub(crate) enum ProcXrec {
     /// The xRec of a plain call filled with the copy of a running call of `write_call_xrec.rs` (`WriteCall::fill`), by where
     /// the caller stands in the call.
     OfWriteCall(Rc<super::write_call_xrec::WriteCall>, super::write_call_xrec::CopyPlace),
+    /// The xRec of a plain call holding a copy of these values, its reads marked with this assumption; a write stays in
+    /// the procedure (`page_insert_xrec.rs` `page_write_proc_xrec`, the page's save).
+    PlainMarked(Fields, Assumption),
     /// The blank xRec of a plain call, marked with this `RecordState::unpinned_buffer` reason ([`XREC_OF_RUNNING_CALL`], or
     /// an `ext_trigger_xrec.rs` `ExtXrecMiss` mark).
     PlainUnpinned(&'static str),
@@ -530,7 +530,7 @@ impl Session {
             return ProcXrec::PlainUnpinned(XREC_OF_RUNNING_CALL);
         }
         // Before the one rule: a page's save answers it too, and the procedure there has its own assumption.
-        if let Some(x) = self.page_write_proc_xrec(object, rc) {
+        if let Some(x) = self.page_write_proc_xrec(object, rc, f) {
             return x;
         }
         if let Some(x) = self.innermost_operation_xrec(rc, pinned) {

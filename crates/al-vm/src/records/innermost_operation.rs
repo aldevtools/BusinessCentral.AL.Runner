@@ -104,7 +104,9 @@ impl Session {
     ///
     /// [`OpFacts::of_page_save`]: super::running_ops::OpFacts::of_page_save
     pub(super) fn innermost_trigger_xrec(&self, rc: &Rec) -> Option<(usize, Rec, bool)> {
-        self.operations_on(rc).pop().map(|op| (op.depth, op.xrec, op.of_page_save))
+        self.operations_on(rc)
+            .pop()
+            .map(|op| (op.depth, op.xrec, op.of_page_save))
     }
 
     /// Whether other code than that of `rc` itself runs in an operation on `rc` that does not answer ([`Self::answering_operation`])
@@ -188,7 +190,7 @@ impl Session {
             || self
                 .call_of_validate(rec)
                 .is_some_and(|(call, _)| call.xrec_holds(&x.borrow().fields));
-        self.enter_assumed_xrec(x, !known, None);
+        self.enter_assumed_xrec(x, !known);
         true
     }
 
@@ -545,15 +547,14 @@ impl Session {
     pub(crate) fn enter_shared_proc(&mut self, how: &ProcXrec) -> bool {
         let marked =
             |x: &Rec| x.borrow().unpinned_buffer == Some(XREC_OF_INSERT_DELETE_CALL) || self.card_trigger_xrec(x);
-        let (x, assumed, under) = match how {
-            ProcXrec::SharedAssumed(x) => (x, true, None),
-            ProcXrec::SharedPinned(x) if marked(x) => (x, false, None),
-            ProcXrec::SharedUnder(x, id) => (x, false, Some(*id)),
+        let (x, assumed) = match how {
+            ProcXrec::SharedAssumed(x) => (x, true),
+            ProcXrec::SharedPinned(x) if marked(x) => (x, false),
             _ => return false,
         };
         let blank = self.initial_fields(x.borrow().table as usize);
         let read = assumed && !Self::same_values(&x.borrow().fields, &blank);
-        self.enter_assumed_xrec(x, read, under);
+        self.enter_assumed_xrec(x, read);
         true
     }
 
@@ -567,20 +568,14 @@ impl Session {
     ///
     /// The mark of a card's insert stays on, also when a Validate holds that xRec: only its fields and `Format` have cells
     /// (`page_insert_xrec.rs`). The step's reads mark `xrec-ext-trigger-chain-page-caller`.
-    ///
-    /// `under`: the reads of this use mark that assumption instead; the trigger's own reads keep what they had.
-    fn enter_assumed_xrec(&mut self, x: &Rec, flag: bool, under: Option<Assumption>) {
+    fn enter_assumed_xrec(&mut self, x: &Rec, flag: bool) {
         let of_card = self.card_trigger_xrec(x);
         let mut xs = x.borrow_mut();
         let before = (!xs.innermost_xrec_assumed).then(|| xs.fields.clone());
         xs.innermost_xrec_assumed |= flag;
         let own = (xs.unpinned_buffer, xs.buffer_assumption.clone());
-        let replaced = of_card || under.is_some() || own.0 == Some(XREC_OF_INSERT_DELETE_CALL);
-        let trigger_mark = replaced.then_some(own);
-        if let Some(id) = under {
-            xs.unpinned_buffer = None;
-            xs.buffer_assumption = Some(id.into());
-        } else if of_card {
+        let trigger_mark = (of_card || own.0 == Some(XREC_OF_INSERT_DELETE_CALL)).then_some(own);
+        if of_card {
             xs.unpinned_buffer = Some(XREC_OF_PAGE_INSERT);
             xs.buffer_assumption = Some(Assumption::XRecExtTriggerChainPageCaller.into());
         } else if trigger_mark.is_some() {
