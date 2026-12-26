@@ -59,6 +59,18 @@ codeunit 77301 "Nb AmPm Log"
 
     var
         Line: Text;
+        Mode: Text;
+
+    procedure Start(NewMode: Text)
+    begin
+        Line := '';
+        Mode := NewMode;
+    end;
+
+    procedure Is(What: Text): Boolean
+    begin
+        exit(Mode = What);
+    end;
 
     procedure Add(S: Text)
     begin
@@ -70,6 +82,15 @@ codeunit 77301 "Nb AmPm Log"
         R := Line;
         Line := '';
     end;
+}
+
+table 77313 "Nb AmPm Blob"
+{
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; Content; Blob) { }
+    }
 }
 
 codeunit 77302 "Nb AmPm Run"
@@ -121,6 +142,190 @@ report 77304 "Nb AmPm Request"
     procedure Show(): Text
     begin
         exit(F.ThreePm());
+    end;
+
+    var
+        F: Codeunit "Nb AmPm Facts";
+        Log: Codeunit "Nb AmPm Log";
+}
+
+report 77305 "Nb AmPm Us"
+{
+    UseRequestPage = false;
+    FormatRegion = 'en-US';
+
+    dataset
+    {
+        dataitem(Row; Integer)
+        {
+            DataItemTableView = where(Number = const(1));
+            column(No; Number) { }
+
+            trigger OnAfterGetRecord()
+            begin
+                Log.Add(F.ThreePm());
+            end;
+        }
+    }
+
+    trigger OnPreReport()
+    begin
+        Log.Add(F.ThreePm());
+    end;
+
+    var
+        F: Codeunit "Nb AmPm Facts";
+        Log: Codeunit "Nb AmPm Log";
+}
+
+report 77307 "Nb AmPm Us Set"
+{
+    ProcessingOnly = true;
+    UseRequestPage = false;
+
+    dataset
+    {
+        dataitem(Row; Integer)
+        {
+            DataItemTableView = where(Number = const(1));
+
+            trigger OnAfterGetRecord()
+            begin
+                Log.Add(F.ThreePm());
+            end;
+        }
+    }
+
+    trigger OnPreReport()
+    begin
+        CurrReport.FormatRegion := 'en-US';
+        Log.Add(F.ThreePm());
+    end;
+
+    var
+        F: Codeunit "Nb AmPm Facts";
+        Log: Codeunit "Nb AmPm Log";
+}
+
+report 77308 "Nb AmPm De Us Set"
+{
+    ProcessingOnly = true;
+    UseRequestPage = false;
+    FormatRegion = 'de-DE';
+
+    dataset
+    {
+        dataitem(Row; Integer)
+        {
+            DataItemTableView = where(Number = const(1));
+
+            trigger OnAfterGetRecord()
+            begin
+                Log.Add(F.ThreePm());
+            end;
+        }
+    }
+
+    trigger OnPreReport()
+    begin
+        CurrReport.FormatRegion := 'en-US';
+        Log.Add(F.ThreePm());
+    end;
+
+    var
+        F: Codeunit "Nb AmPm Facts";
+        Log: Codeunit "Nb AmPm Log";
+}
+
+report 77309 "Nb AmPm Lang Set"
+{
+    ProcessingOnly = true;
+    UseRequestPage = false;
+
+    dataset
+    {
+        dataitem(Row; Integer)
+        {
+            DataItemTableView = where(Number = const(1));
+
+            trigger OnAfterGetRecord()
+            begin
+                Log.Add(F.ThreePm());
+            end;
+        }
+    }
+
+    trigger OnPreReport()
+    begin
+        CurrReport.Language := 1031;
+        Log.Add(F.ThreePm());
+    end;
+
+    var
+        F: Codeunit "Nb AmPm Facts";
+        Log: Codeunit "Nb AmPm Log";
+}
+
+// One report for the places before and around the triggers of a run; the log's mode says what it does.
+report 77314 "Nb AmPm Places"
+{
+    ProcessingOnly = true;
+
+    dataset
+    {
+        dataitem(Row; Integer)
+        {
+            DataItemTableView = where(Number = const(1));
+
+            trigger OnPreDataItem()
+            begin
+                if Log.Is('places') then
+                    Log.Add('preitem ' + F.ThreePm());
+            end;
+
+            trigger OnPostDataItem()
+            begin
+                if Log.Is('places') then
+                    Log.Add('postitem ' + F.ThreePm());
+            end;
+        }
+    }
+
+    requestpage
+    {
+        trigger OnOpenPage()
+        begin
+            if Log.Is('page region') then
+                CurrReport.FormatRegion := 'en-US';
+        end;
+    }
+
+    trigger OnInitReport()
+    begin
+        if Log.Is('places') then
+            Log.Add('init ' + F.ThreePm());
+        if Log.Is('init region') then begin
+            CurrReport.FormatRegion := 'en-US';
+            Log.Add(F.ThreePm());
+        end;
+        if Log.Is('init language') then
+            CurrReport.Language := 1031;
+    end;
+
+    trigger OnPreReport()
+    begin
+        if Log.Is('nested') then begin
+            CurrReport.Language := 1031;
+            Report.Run(Report::"Nb AmPm No Region", false);
+        end else
+            if not Log.Is('places') then
+                Log.Add(F.ThreePm());
+    end;
+
+    trigger OnPostReport()
+    begin
+        if Log.Is('places') then
+            Log.Add('post ' + F.ThreePm());
     end;
 
     var
@@ -180,29 +385,6 @@ codeunit 77310 "Nb AmPm Tests"
     end;
 
     [Test]
-    [HandlerFunctions('RequestOk')]
-    procedure RequestPage_ReportRun_ToString()
-    begin
-        Report.Run(Report::"Nb AmPm Request", true);
-        F.Want(Log.Take(), '1/15/2023 3:04:05 PM|3:04 PM;');
-    end;
-
-    [Test]
-    [HandlerFunctions('RequestOk')]
-    procedure RequestPage_RunRequestPage_ToString()
-    begin
-        if Report.RunRequestPage(Report::"Nb AmPm Request") = '' then
-            Error('no parameters');
-        F.Want(Log.Take(), '1/15/2023 3:04:05 PM|3:04 PM;');
-    end;
-
-    [RequestPageHandler]
-    procedure RequestOk(var P: TestRequestPage "Nb AmPm Request")
-    begin
-        P.OK().Invoke();
-    end;
-
-    [Test]
     procedure ReportVariable_Procedure_ToString()
     var
         R: Report "Nb AmPm Request";
@@ -221,6 +403,23 @@ codeunit 77310 "Nb AmPm Tests"
         R := F.ThreePm();
         GlobalLanguage(Saved);
         F.Want(R, '1/15/2023 3:04:05 PM|3:04 PM');
+    end;
+
+    [Test]
+    procedure Report_NoRegion_OtherTriggers()
+    begin
+        Log.Start('places');
+        Report.Run(Report::"Nb AmPm Places", false);
+        F.Want(Log.Take(), 'init 1/15/2023 3:04:05 PM|3:04 PM;preitem 1/15/2023 3:04:05 PM|3:04 PM;postitem 1/15/2023 3:04:05 PM|3:04 PM;post 1/15/2023 3:04:05 PM|3:04 PM;');
+    end;
+
+    // The session has its plain space again after a report whose own .NET texts are not measured.
+    [Test]
+    procedure AfterReportWithRegion_ToString()
+    begin
+        Report.Run(Report::"Nb AmPm Us Set", false);
+        Log.Take();
+        F.Want(F.ThreePm(), '1/15/2023 3:04:05 PM|3:04 PM');
     end;
 
     [Test]
@@ -399,5 +598,119 @@ codeunit 77311 "Nb AmPm Tests Refused"
     begin
         Dn := Dn.ParseExact('1/15/2023 3:04 PM', 'g', C.CurrentCulture);
         F.Want(Dn.ToString('HH:mm:ss'), '15:04:00');
+    end;
+}
+
+// No corpus test measures these places (al-runner pull request 12027, review round 1), so main's text with U+202F stays. The tests
+// expect what a local BC 29.0 gave and fail on main and here alike. Not measured: the text in OnInitReport itself after its setter.
+codeunit 77312 "Nb AmPm Kept"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        F: Codeunit "Nb AmPm Facts";
+        Log: Codeunit "Nb AmPm Log";
+
+    local procedure Runs(ReportId: Integer)
+    begin
+        Log.Take();
+        Report.Run(ReportId, false);
+        F.Want(Log.Take(), '1/15/2023 3:04:05 PM|3:04 PM;1/15/2023 3:04:05 PM|3:04 PM;');
+    end;
+
+    [Test]
+    procedure RegionUs_Property_SaveAsXml()
+    var
+        Tmp: Record "Nb AmPm Blob" temporary;
+        Os: OutStream;
+    begin
+        Log.Take();
+        Tmp.Content.CreateOutStream(Os);
+        Report.SaveAs(Report::"Nb AmPm Us", '', ReportFormat::Xml, Os);
+        F.Want(Log.Take(), '1/15/2023 3:04:05 PM|3:04 PM;1/15/2023 3:04:05 PM|3:04 PM;');
+    end;
+
+    [Test]
+    procedure RegionUs_Setter()
+    begin
+        Runs(Report::"Nb AmPm Us Set");
+    end;
+
+    [Test]
+    procedure RegionDe_SetterUs()
+    begin
+        Log.Take();
+        Report.Run(Report::"Nb AmPm De Us Set", false);
+        F.Want(Log.Take(), '1/15/2023 3:04:05 PM|3:04 PM;15.01.2023 15:04:05|15:04;');
+    end;
+
+    [Test]
+    procedure Language1031_InReport()
+    begin
+        Runs(Report::"Nb AmPm Lang Set");
+    end;
+
+    [Test]
+    procedure RegionUs_InOnInitReport()
+    begin
+        Log.Start('init region');
+        Report.Run(Report::"Nb AmPm Places", false);
+        F.Want(Log.Take(), '1/15/2023 3:04:05 PM|3:04 PM;1/15/2023 3:04:05 PM|3:04 PM;');
+    end;
+
+    [Test]
+    procedure Language1031_NestedReport()
+    begin
+        Log.Start('nested');
+        Report.Run(Report::"Nb AmPm Places", false);
+        F.Want(Log.Take(), '1/15/2023 3:04:05 PM|3:04 PM;');
+    end;
+
+    [Test]
+    [HandlerFunctions('PlacesOk')]
+    procedure RegionUs_OnRequestPage()
+    begin
+        Log.Start('page region');
+        Report.Run(Report::"Nb AmPm Places", true);
+        F.Want(Log.Take(), '1/15/2023 3:04:05 PM|3:04 PM;');
+    end;
+
+    [RequestPageHandler]
+    procedure PlacesOk(var P: TestRequestPage "Nb AmPm Places")
+    begin
+        P.OK().Invoke();
+    end;
+
+    [Test]
+    [HandlerFunctions('RequestOk')]
+    procedure RequestPage_ReportRun_ToString()
+    begin
+        Report.Run(Report::"Nb AmPm Request", true);
+        F.Want(Log.Take(), '1/15/2023 3:04:05 PM|3:04 PM;');
+    end;
+
+    [Test]
+    [HandlerFunctions('RequestOk')]
+    procedure RequestPage_RunRequestPage_ToString()
+    begin
+        if Report.RunRequestPage(Report::"Nb AmPm Request") = '' then
+            Error('no parameters');
+        F.Want(Log.Take(), '1/15/2023 3:04:05 PM|3:04 PM;');
+    end;
+
+    [RequestPageHandler]
+    procedure RequestOk(var P: TestRequestPage "Nb AmPm Request")
+    begin
+        P.OK().Invoke();
+    end;
+
+    // Last: on main and here the language stays set after the run, and the tests after it are refused.
+    [Test]
+    procedure Language1031_InOnInitReport()
+    begin
+        Log.Start('init language');
+        Report.Run(Report::"Nb AmPm Places", false);
+        F.Want(Log.Take(), '1/15/2023 3:04:05 PM|3:04 PM;');
     end;
 }

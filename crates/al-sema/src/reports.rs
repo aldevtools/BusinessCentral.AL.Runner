@@ -14,6 +14,7 @@ use al_ir as ir;
 use al_syntax::{SyntaxKind, ast};
 
 mod column_source;
+mod region_culture;
 use column_source::ColumnSource;
 
 /// AL0132 of report or reportextension `obj` (`column_source::unknown_field_members`), for `alcodes.rs`.
@@ -1688,6 +1689,7 @@ pub fn build(cx: &Context, obj: &ast::Object, mut reasons: Vec<String>) -> ir::R
             .collect(),
         request_page_assumes: cx.request_page_ext.iter().flat_map(|x| x.assumes.clone()).collect(),
         bare_processing_only: bare_processing_report(obj),
+        region_culture: region_culture::region_culture_report(obj),
         output: layout.output.clone(),
         unsupported: reasons,
         extension_order: cx.extension_reasons.first().cloned(),

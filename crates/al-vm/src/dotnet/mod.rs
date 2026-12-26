@@ -1605,14 +1605,9 @@ impl Session {
             self.dotnet.session = Some(engine.dotnet.host.open_session(&DotNetSessionConfig::default()));
         }
         self.dotnet.flush();
-        let region = self.dotnet_region()?;
+        let region = self.dotnet_region();
         if region != self.dotnet.host_region {
             let session = self.dotnet.session.as_mut().expect("opened above");
-            if self.dotnet.host_region.is_none() && !session.formatting_at_start() {
-                // A culture that AL code set before the report: the region replaces it and it comes back after the report
-                // (corpus-pr2908:"DOT ReportCulture Tests"/ReportCulture_CultureSetInTest).
-                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::DotNetReportRegionCulture);
-            }
             session
                 .set_region_culture(region)
                 .or_else(|why| unsupported(format!("DotNet {clr_type}: {why}")))?;

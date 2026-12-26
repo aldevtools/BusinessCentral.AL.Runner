@@ -811,6 +811,10 @@ pub struct Report {
     /// of the `--no-client` measurement (al-vm `clientless.rs`).
     #[serde(default)]
     pub bare_processing_only: bool,
+    /// Every line of the report's code stands in a place where the corpus measures the .NET culture of its format region
+    /// (al-sema `reports/region_culture.rs`; al-vm `reports/dotnet_culture.rs`).
+    #[serde(default)]
+    pub region_culture: bool,
     /// Why running the report would render output (it is not `ProcessingOnly`, or it declares a
     /// layout): the runtime renders nothing, so a run that gets that far is refused. Its request
     /// page still opens first.

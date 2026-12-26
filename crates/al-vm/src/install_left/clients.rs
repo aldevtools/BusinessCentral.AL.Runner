@@ -387,6 +387,9 @@ fn report_rest_as_new(r: &ReportState, weaks: Weaks) -> bool {
         rebind_after_run,
         curr_report_language,
         format_region,
+        dotnet_culture_unmeasured,
+        dotnet_region_run,
+        dotnet_culture_set_before_run,
         variable_culture,
         run_language,
         variable_region,
@@ -396,7 +399,6 @@ fn report_rest_as_new(r: &ReportState, weaks: Weaks) -> bool {
         report_quit,
         report_trigger,
         report_flow,
-        dotnet_culture,
         quit_at_pre_rendering,
         // Read only by the SaveAs whose run set it, which clears it before the run.
         failed_trigger: _,
@@ -446,6 +448,9 @@ fn report_rest_as_new(r: &ReportState, weaks: Weaks) -> bool {
     !rebind_after_run
         && curr_report_language.is_none()
         && format_region.is_none()
+        && !dotnet_culture_unmeasured
+        && dotnet_region_run.is_none()
+        && weaks.none(dotnet_culture_set_before_run, reads::lives)
         && weaks.none(variable_culture, |c| reads::lives(&c.inst))
         && run_language.is_none()
         && !variable_region
@@ -455,7 +460,6 @@ fn report_rest_as_new(r: &ReportState, weaks: Weaks) -> bool {
         && !report_quit
         && report_trigger.is_none()
         && report_flow.is_none()
-        && dotnet_culture.is_none()
         && quit_at_pre_rendering.as_ref().is_none_or(|i| !reads::lives(i))
         && flow_unwind.is_none()
         && request_handler.is_none()

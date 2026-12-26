@@ -70,6 +70,14 @@ codeunit 77320 "Nb Rc Facts"
         exit(Sb.ToString());
     end;
 
+    procedure ChangeDatePattern()
+    var
+        Ci: DotNet NbRcCi;
+    begin
+        Ci := Ci.CurrentCulture;
+        Ci.DateTimeFormat.ShortDatePattern := 'yyyy';
+    end;
+
     procedure SetCulture(Name: Text)
     var
         Ci: DotNet NbRcCi;
@@ -385,7 +393,233 @@ report 77322 "Nb Rc Inner"
         L: Codeunit "Nb Rc Log";
 }
 
-codeunit 77324 "Nb Rc Tests"
+// The reports of corpus:"LT DotNet DtAmPmSpace"/AmPm_ReportFormatRegion, with other .NET readers.
+report 77327 "Nb Rc Pin De"
+{
+    ProcessingOnly = true;
+    UseRequestPage = false;
+    FormatRegion = 'de-DE';
+
+    dataset
+    {
+        dataitem(Row; Integer)
+        {
+            DataItemTableView = where(Number = const(1));
+
+            trigger OnAfterGetRecord()
+            begin
+                if L.Is('roundtrip') then
+                    L.Add(F.Read(Written))
+                else
+                    L.Add(F.Here());
+            end;
+        }
+    }
+
+    trigger OnPreReport()
+    begin
+        case true of
+            L.Is('roundtrip'):
+                Written := F.Written();
+            L.Is('formatted'):
+                L.Add(F.Formatted());
+            L.Is('built'):
+                L.Add(F.Built());
+            L.Is('ui'):
+                L.Add(F.UiName());
+            L.Is('codeunit'):
+                Codeunit.Run(Codeunit::"Nb Rc Here");
+            L.Is('nested'):
+                begin
+                    Codeunit.Run(Codeunit::"Nb Rc Nested");
+                    L.Add(F.Here());
+                end;
+            L.Is('change'):
+                begin
+                    F.ChangeDatePattern();
+                    L.Add(F.Here());
+                end;
+            L.Is('alculture'):
+                F.SetCulture('ja-JP');
+            L.Is('error'):
+                begin
+                    L.Add(F.Here());
+                    Error('stop');
+                end;
+            L.Is('en-GB'):
+                begin
+                    L.Add(F.Here());
+                    CurrReport.FormatRegion := 'en-GB';
+                    L.Add(F.Here());
+                end;
+        end;
+    end;
+
+    var
+        F: Codeunit "Nb Rc Facts";
+        L: Codeunit "Nb Rc Log";
+        Written: Text;
+}
+
+report 77328 "Nb Rc Pin None"
+{
+    ProcessingOnly = true;
+    UseRequestPage = false;
+
+    dataset
+    {
+        dataitem(Row; Integer)
+        {
+            DataItemTableView = where(Number = const(1));
+
+            trigger OnAfterGetRecord()
+            begin
+                L.Add(F.Here());
+            end;
+        }
+    }
+
+    trigger OnPreReport()
+    begin
+        L.Add(F.Here());
+        CurrReport.FormatRegion := 'de-DE';
+        L.Add(F.Here());
+    end;
+
+    var
+        F: Codeunit "Nb Rc Facts";
+        L: Codeunit "Nb Rc Log";
+}
+
+codeunit 77329 "Nb Rc Nested"
+{
+    trigger OnRun()
+    begin
+        Report.Run(Report::"Nb Rc Inner", false);
+    end;
+}
+
+codeunit 77330 "Nb Rc Tests"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        F: Codeunit "Nb Rc Facts";
+        L: Codeunit "Nb Rc Log";
+        EnUsTok: Label 'en-US 1234.5 1/15/2023', Locked = true;
+        DeTok: Label 'de-DE 1234,5 15.01.2023', Locked = true;
+        GbTok: Label 'en-GB 1234.5 15/01/2023', Locked = true;
+
+    local procedure Runs(ReportId: Integer; Mode: Text; Expected: Text)
+    begin
+        L.Start(Mode);
+        Report.Run(ReportId, false);
+        F.Want(L.Take(), Expected);
+        F.Want(F.Here(), EnUsTok);
+    end;
+
+    [Test]
+    procedure Property_Row()
+    begin
+        Runs(Report::"Nb Rc Pin De", 'row', DeTok + '|');
+    end;
+
+    [Test]
+    procedure Property_SetterEnGb()
+    begin
+        Runs(Report::"Nb Rc Pin De", 'en-GB', DeTok + '|' + GbTok + '|' + DeTok + '|');
+    end;
+
+    [Test]
+    procedure NoProperty_SetterDeDe()
+    begin
+        Runs(Report::"Nb Rc Pin None", 'de-DE', EnUsTok + '|' + DeTok + '|' + EnUsTok + '|');
+    end;
+
+    [Test]
+    procedure Property_StringFormat()
+    begin
+        Runs(Report::"Nb Rc Pin De", 'formatted', 'Sonntag, 15. Januar 2023|' + DeTok + '|');
+    end;
+
+    [Test]
+    procedure Property_CodeunitRun()
+    begin
+        Runs(Report::"Nb Rc Pin De", 'codeunit', DeTok + '|' + DeTok + '|');
+    end;
+
+    [Test]
+    procedure Property_RoundTrip()
+    begin
+        Runs(Report::"Nb Rc Pin De", 'roundtrip', '1234.5|');
+    end;
+
+    [Test]
+    procedure Property_NestedReport()
+    begin
+        Runs(Report::"Nb Rc Pin De", 'nested', DeTok + '|' + DeTok + '|');
+    end;
+
+    [Test]
+    procedure Property_ChangedDatePattern()
+    begin
+        Runs(Report::"Nb Rc Pin De", 'change', 'de-DE 1234,5 2023|' + 'de-DE 1234,5 2023|');
+    end;
+
+    [Test]
+    procedure Property_Error()
+    begin
+        L.Start('error');
+        asserterror Report.Run(Report::"Nb Rc Pin De", false);
+        F.Want(L.Take(), DeTok + '|');
+        F.Want(F.Here(), EnUsTok);
+    end;
+}
+
+// The same report with another start, or with a culture that AL code set: main's answer stays (the expected values are BC's).
+codeunit 77331 "Nb Rc Other Starts"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        F: Codeunit "Nb Rc Facts";
+        L: Codeunit "Nb Rc Log";
+        DeTok: Label 'de-DE 1234,5 15.01.2023', Locked = true;
+
+    [Test]
+    procedure RunModal()
+    begin
+        L.Start('row');
+        Report.RunModal(Report::"Nb Rc Pin De", false);
+        F.Want(L.Take(), DeTok + '|');
+    end;
+
+    [Test]
+    procedure VariableRun()
+    var
+        R: Report "Nb Rc Pin De";
+    begin
+        L.Start('row');
+        R.Run();
+        F.Want(L.Take(), DeTok + '|');
+    end;
+
+    // On BC the culture ends with the procedure that set it.
+    [Test]
+    procedure AlCultureInTheReport()
+    begin
+        L.Start('alculture');
+        Report.Run(Report::"Nb Rc Pin De", false);
+        F.SetCulture('en-US');
+        F.Want(L.Take(), DeTok + '|');
+    end;
+}
+
+// Reports that have code in places the corpus does not measure, or another start: main's answer stays in all of it. The tests of the
+// next three codeunits expect what a local BC 29.0 gave, so those whose text depends on the region fail on main and here alike.
+codeunit 77324 "Nb Rc Other"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -503,7 +737,7 @@ codeunit 77324 "Nb Rc Tests"
 }
 
 // Measured on BC by the open probe of the assumption dotnet-report-region-culture.
-codeunit 77325 "Nb Rc Assumed"
+codeunit 77325 "Nb Rc Other Places"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -606,7 +840,6 @@ codeunit 77325 "Nb Rc Assumed"
     end;
 }
 
-// Nothing measures how the runner should treat these: main's answer stays.
 codeunit 77326 "Nb Rc Kept"
 {
     Subtype = Test;
@@ -636,8 +869,7 @@ codeunit 77326 "Nb Rc Kept"
         F.SetCulture('en-US');
     end;
 
-    // Written as 1234,5 and read in the same culture on BC; the runner refuses it, because en-US would stand in for pl-PL only.
-    // Last, because a test after a refused one is flagged.
+    // Written and read in the same culture, on BC as in the runner.
     [Test]
     procedure UnmeasuredRegionInAMeasuredReport()
     begin

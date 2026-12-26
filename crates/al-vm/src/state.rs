@@ -967,6 +967,12 @@ pub(crate) struct ReportState {
     pub(crate) curr_report_language: Option<i32>,
     /// `CurrReport.FormatRegion` of the report started by `Run` or `RunModal` (empty text until a trigger sets it).
     pub(crate) format_region: Option<String>,
+    /// .NET texts in this place of a report are not measured (`reports/dotnet_culture.rs`).
+    pub(crate) dotnet_culture_unmeasured: bool,
+    /// The running report runs .NET code in its region (`reports/dotnet_culture.rs`).
+    pub(crate) dotnet_region_run: Option<crate::reports::dotnet_culture::RegionRun>,
+    /// The report instances whose OnInitReport or request page set a region or a language: it counts for their run.
+    pub(crate) dotnet_culture_set_before_run: Vec<std::rc::Weak<RefCell<Instance>>>,
     /// `Language` and `FormatRegion` set on a report variable outside a run, by variable (`reports.rs` `variable_culture`):
     /// the language, the region, and whether a SaveAs already used them.
     pub(crate) variable_culture: Vec<VariableCulture>,
@@ -988,8 +994,6 @@ pub(crate) struct ReportState {
     /// (`CurrReport.Skip`, `Break`, `Quit`), and the request it made (al-vm reports.rs).
     pub(crate) report_trigger: Option<(usize, crate::reports::TrigKind)>,
     pub(crate) report_flow: Option<crate::reports::Flow>,
-    /// The .NET culture of the report being run (`reports/dotnet_culture.rs`).
-    pub(crate) dotnet_culture: Option<crate::reports::dotnet_culture::ReportCulture>,
     /// The report instance whose `OnPreRendering` last ran `CurrReport.Quit`.
     pub(crate) quit_at_pre_rendering: Option<std::rc::Weak<std::cell::RefCell<al_builtins::value::Instance>>>,
     /// The report trigger the error now unwinding first left, (object index, kind): what a SaveAs that failed reads to tell

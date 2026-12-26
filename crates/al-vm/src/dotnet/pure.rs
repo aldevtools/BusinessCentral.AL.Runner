@@ -13,8 +13,7 @@ pub(crate) const CONSTRUCT: &str = ".ctor";
 
 /// (type, members). What the install code of Microsoft's apps calls (Base Application's `GetUrl` helpers and XML
 /// building): text, URI and XML in memory. The sidecar runs with the culture en-US and the time zone UTC whatever the
-/// machine says (tools/dotnet-sidecar/Program.cs, al-testrun `dotnet.rs`; a report trigger with a format region has that region's
-/// culture, `reports/dotnet_culture.rs`, which no member here reads), and the .NET runtime is part of the key
+/// machine says (tools/dotnet-sidecar/Program.cs, al-testrun `dotnet.rs`), and the .NET runtime is part of the key
 /// (`DotNetHost::identity`). `XmlDocument.Load` (a path or a URL) is not here, nor any member that names a file.
 const PURE: &[(&str, &[&str])] = &[
     ("System.String", &["Length", "LastIndexOf"]),
