@@ -381,10 +381,15 @@ impl Scanner {
     }
 
     /// Whether a `?` or `:` with no blank after it stands in a flow form where no cell has it: neither first in a mapping
-    /// (`{?a: 1}`, `{:a: 1}`) nor as a value (`{a: ?b}`, `{a: :b}`). It is the mark of a key or a value there, as before
+    /// (`{?a: 1}`, `{:a: 1}`) nor as a value (`{a: ?b}`, `{a: :b}`, `{"a"::b}`). It is the mark of a key or a value there, as before
     /// `FlowPlain_FirstCharacter`.
     fn unmeasured_start(&self) -> bool {
-        self.flow > 0 && !self.blankz(1) && !matches!(self.toks.last(), Some(Tok::FlowMapStart | Tok::Value))
+        let measured = match self.toks.last() {
+            Some(Tok::FlowMapStart | Tok::Value) => true,
+            Some(Tok::Scalar(..)) => self.after.quoted && self.at(0) == ':' && self.at(1) == ':',
+            _ => false,
+        };
+        self.flow > 0 && !self.blankz(1) && !measured
     }
 
     /// Whether a `:` in a flow form ends a key: not where a node may start, and only before a blank or `,`, or right after a
