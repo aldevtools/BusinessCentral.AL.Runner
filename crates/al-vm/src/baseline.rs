@@ -477,10 +477,9 @@ impl Baseline {
         }
     }
 
-    /// Whether the rows of this baseline are those of `start` plus new rows in each table that differs (Inserts; a Modify, a
-    /// Delete or a new table is `false`).
-    pub fn only_adds_rows_to(&self, start: &Baseline) -> bool {
-        self.store.only_rows_added_from(&start.store) == Some(true)
+    /// The table objects of which a row of `start` holds other values here (a Modify). `None`: the stores do not compare.
+    pub fn tables_with_modified_rows(&self, start: &Baseline) -> Option<std::collections::BTreeSet<u32>> {
+        self.store.tables_with_modified_rows(&start.store)
     }
 
     /// The table objects that hold a row in the baseline.
@@ -531,7 +530,7 @@ impl Session {
             last_stamp: self.last_stamp,
             workspace_installs: None,
             company_built: self.company_built,
-            held_logins: self.held_logins.clone(),
+            held_logins: self.held_logins_left(),
             codeunit_left: self.in_test_codeunit || self.codeunit_left,
             later_codeunit_sequences: self.later_codeunit_sequences.clone(),
             sequences_from_tests: self.access_notes.from_tests.iter().cloned().collect(),

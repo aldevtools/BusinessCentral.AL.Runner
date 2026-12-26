@@ -3,7 +3,7 @@
 //! (`InstallFacts::assumed`, al-vm `Session::take_company_open_marks`); a mark that every test of the codeunit carried for it marked
 //! the whole run. What a test can see of the step is what the step wrote: the rows of a table it changed, the globals of a
 //! SingleInstance codeunit it changed. So a step that read a marked table gives its marks to the tests that see its writes
-//! ([`Followed::finish`]: `CompanyOpenWrites::company_open_marks`, carried like the held login's marks). One owner for the
+//! ([`Followed::finish`]: `CompanyOpenWrites::company_open_marks`, `CompanyOpenWrites::mark_step_state`). One owner for the
 //! state the step wrote: [`Followed`]. Entry points: [`Followed::begin`], [`Followed::end`], [`Followed::finish`].
 //!
 //! The install session runs the same subscribers of the other apps before an app's per-company install code, and what they
@@ -12,7 +12,7 @@
 //! the subscribers' code can write ([`OtherOpens::finish`]); where a subscriber did not run to its end, the code's tables
 //! mark, as before.
 
-use crate::install::{CompanyOpenWrites, HeldMarks};
+use crate::install::{CompanyOpenWrites, StepMarks};
 use crate::stability::MethodOrder;
 use al_builtins::assumptions::{HitBits, add_hit_bits};
 use al_sema::lower::Lowered;
@@ -80,11 +80,9 @@ impl Followed {
         if self.bindings {
             wrote.company_open_bindings = self.marks;
         }
-        wrote.company_open_marks = Some(HeldMarks {
+        wrote.company_open_marks.push(StepMarks {
             tables: self.tables,
-            session: false,
-            singles: Some(self.singles),
-            setups: BTreeSet::new(),
+            singles: self.singles,
             marks: self.marks,
         });
     }

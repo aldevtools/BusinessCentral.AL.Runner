@@ -83,56 +83,45 @@ impl Session {
         self.mark_single(object, SingleMark::AssumedInTest(a));
     }
 
-    /// Gives the single instances the session holds the mark [`SingleMark::Held`], per source `(marks, which)`: the instances
-    /// of the codeunits `which` selects (`None`: every one) carry `marks`, and the marks of every source that selects an
-    /// instance carry them together. A read of one of their globals marks those entries. Returned are the marks of the
-    /// sources that marked no instance, because one they select already carries another mark (its reads then do what that
-    /// mark says, so the caller keeps those marks for every test).
+    /// Gives the single instances the session holds of the codeunits `which` the mark [`SingleMark::Held`]: a read of one of
+    /// their globals marks the entries `marks`. Returned are the marks when no instance was marked, because one of them
+    /// already carries another mark (its reads then do what that mark says, so the caller keeps `marks` for every test).
     pub fn mark_singles_held(
         &mut self,
-        sources: &[(
-            al_builtins::assumptions::HitBits,
-            Option<&std::collections::BTreeSet<usize>>,
-        )],
+        marks: al_builtins::assumptions::HitBits,
+        which: &std::collections::BTreeSet<usize>,
     ) -> al_builtins::assumptions::HitBits {
-        use al_builtins::assumptions::HitBits;
-        let other = |i: &Rc<RefCell<Instance>>| !matches!(i.borrow().unmeasured, None | Some(SingleMark::Held(_)));
-        let mut refused = HitBits::EMPTY;
-        let mut marked: std::collections::BTreeMap<usize, HitBits> = Default::default();
-        for &(marks, which) in sources {
-            let chosen = || {
-                (self.singletons.iter())
-                    .filter(|(o, _)| which.is_none_or(|w| w.contains(o)))
-                    .map(|(o, i)| (*o, i))
-            };
-            if chosen().any(|(_, i)| other(i)) {
-                refused = refused | marks;
-                continue;
-            }
-            for (o, _) in chosen() {
-                let held = marked.entry(o).or_default();
-                *held = *held | marks;
-            }
+        let chosen = || {
+            self.singletons
+                .iter()
+                .filter(|(o, _)| which.contains(o))
+                .map(|(_, i)| i)
+        };
+        if chosen().any(|i| !matches!(i.borrow().unmeasured, None | Some(SingleMark::Held(_)))) {
+            return marks;
         }
-        for (o, marks) in marked {
-            self.singletons[&o].borrow_mut().unmeasured = Some(SingleMark::Held(marks));
+        for i in chosen() {
+            i.borrow_mut().unmeasured = Some(SingleMark::Held(marks));
         }
-        refused
+        al_builtins::assumptions::HitBits::EMPTY
     }
 
     /// A setup of `Global Triggers` the session asked before and now takes again (globaltriggers.rs `global_setup`): what
-    /// that ask read of the held login counts again, as the answer comes from it. Its reads of an instance with the mark
-    /// [`SingleMark::Held`] now (the mark the instance carries in this codeunit, which an earlier codeunit's ask did not
-    /// see), and the held login's marks and watched tables it read ([`crate::held_login::AskReads`]).
-    pub(crate) fn reads_again(&mut self, uses: &MarkedUses, held: &crate::held_login::AskReads) {
-        for o in &uses.read {
+    /// that ask read of the company-open step's writes counts again, as the answer comes from it. Its reads of an instance
+    /// with the mark [`SingleMark::Held`] now (the mark the instance carries in this codeunit, which an earlier codeunit's
+    /// ask did not see), the watched tables it read (al-data `MemStore::note_again`), and its read of the session's identity.
+    pub(crate) fn reads_again(&mut self, setup: &crate::globaltriggers::GlobalSetup) {
+        for o in &setup.uses.read {
             if let Some(i) = self.singletons.get(o)
                 && let Some(SingleMark::Held(marks)) = i.borrow().unmeasured
             {
                 al_builtins::assumptions::add_hit_bits(marks);
             }
         }
-        held.again(&mut self.store);
+        self.store.note_again(&setup.tables);
+        if setup.identity {
+            self.events.event_stats.note_identity_read();
+        }
     }
 
     /// Gives the live instance of `object` the mark `mark` unless it holds one already.
@@ -354,7 +343,7 @@ enum 50102 Shade
     type Call = Box<dyn Fn(&mut Session, &str, Vec<Value>) -> (Result<(Value, Vec<Value>), Signal>, bool)>;
 
     /// A session over [`SRC`] and a call of one of Memo's procedures on its single instance: the result and whether the
-    /// call marked `HubLoginLaterRunners`.
+    /// call marked the entry of [`held`].
     fn memo() -> (Session, Call) {
         let l = al_testkit::compile(SRC);
         let mut s = Session::new(Engine::new(l.program.clone(), al_testkit::blocked(&l)));
@@ -365,13 +354,13 @@ enum 50102 Shade
                 .expect("routine");
             a::clear_hits();
             let r = s.call(0, ri, inst.clone(), args);
-            (r, a::take_hit_bits().has(Assumption::HubLoginLaterRunners))
+            (r, a::take_hit_bits().has(Assumption::ALL[0]))
         };
         (s, Box::new(call))
     }
 
     fn held() -> HitBits {
-        HitBits::EMPTY.with(Assumption::HubLoginLaterRunners)
+        HitBits::EMPTY.with(Assumption::ALL[0])
     }
 
     // `List.Add` on a global of a marked single instance writes it and reads nothing it held: no mark, no refusal. A later
@@ -379,7 +368,7 @@ enum 50102 Shade
     #[test]
     fn list_add_on_a_marked_global_reads_nothing() {
         let (mut s, call) = memo();
-        assert_eq!(s.mark_singles_held(&[(held(), None)]), HitBits::EMPTY);
+        assert_eq!(s.mark_singles_held(held(), &[0].into()), HitBits::EMPTY);
         let (r, hit) = call(&mut s, "Add", vec![Integer(1)]);
         assert!(r.is_ok() && !hit, "List.Add marks: {r:?}");
         let (r, hit) = call(&mut s, "Count", vec![]);
@@ -397,7 +386,7 @@ enum 50102 Shade
     fn list_add_on_a_read_only_list_reads_it() {
         let (mut s, call) = memo();
         assert!(call(&mut s, "SetOrdinals", vec![]).0.is_ok());
-        assert_eq!(s.mark_singles_held(&[(held(), None)]), HitBits::EMPTY);
+        assert_eq!(s.mark_singles_held(held(), &[0].into()), HitBits::EMPTY);
         let (r, hit) = call(&mut s, "Add", vec![Integer(1)]);
         assert!(
             matches!(r, Err(Signal::Error(_))) && hit,

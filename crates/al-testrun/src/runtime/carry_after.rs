@@ -291,9 +291,15 @@ pub(super) fn widen_if_partial(partial: bool, set: al_vm::StorageSet) -> al_vm::
     }
 }
 
-/// The tables `carry` left rows in, for `Unit::leak`: a run notes in `leak_hits` the ones it reads.
+/// The tables `carry` left rows in, for `Unit::leak`: a run notes in `leak_hits` the ones it reads. Those whose rows an
+/// OnRun changed so that what a later codeunit reads rests on an assumption (al-vm `HeldLogins::onrun_changed`) count too,
+/// also where their rows were rolled back: a reader runs from the carry, where it gets the mark.
 pub(super) fn leak(carry: Option<&Carried>) -> Leak {
-    carry.map(|c| Arc::new(c.tables.clone()))
+    carry.map(|c| {
+        let mut tables = c.tables.clone();
+        tables.extend((c.baseline.iter()).flat_map(|b| b.held_logins.onrun_changed.iter().copied()));
+        Arc::new(tables)
+    })
 }
 
 /// Why a codeunit outside the chain with handlers is refused after a member on the TestRunnerHub

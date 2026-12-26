@@ -75,7 +75,7 @@ impl Session {
     }
 
     /// The session's `GlobalLanguage`.
-    pub(crate) fn global_language(&self) -> i32 {
+    pub fn global_language(&self) -> i32 {
         self.global_language.language
     }
 
@@ -85,6 +85,22 @@ impl Session {
         self.events.event_stats.language.set(language);
         al_builtins::ops::set_turkic_code(al_builtins::native::is_turkic_language(language));
         al_builtins::filter::set_filter_language(language);
+    }
+
+    /// Sets the language a session begins with (the host's).
+    pub fn set_start_language(&mut self) {
+        self.set_language(self.host.identity.global_language());
+    }
+
+    /// Sets the start language back where the login changed it: the session still had it before (`before_login`).
+    /// Whether it did.
+    pub fn set_back_login_language(&mut self, before_login: i32) -> bool {
+        let start = self.host.identity.global_language();
+        let back = before_login == start && self.global_language() != start;
+        if back {
+            self.set_start_language();
+        }
+        back
     }
 
     /// `GlobalLanguage(language)` in the running call.

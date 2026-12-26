@@ -710,27 +710,13 @@ impl Session {
     /// store inside the session, AL code never sees it, and al-testrun's watched and partner logins call `left_stamp`
     /// the same way.
     pub fn state_lines(&mut self) -> StateLines {
-        let mut out = self.left_lines(true);
+        let mut out = self.left_lines();
         self.counter_lines(&mut out);
         out
     }
 
-    /// What [`LeftStamp`] takes, without the SingleInstance codeunits' globals (al-testrun runtime/held_login.rs
-    /// `against_fresh` compares those apart, per codeunit, with `Session::single_states`), the last error and the session
-    /// fields the login image writes that AL code reads (`login_image/fields.rs` `Session::read_field_lines`: the
-    /// application areas, the table connections, the encryption state, ...), as [`Session::state_lines`] renders them: the
-    /// session state a test reads (GlobalLanguage, WorkDate, number sequences, isolated storage, the manual bindings,
-    /// `Random`, the group 1 filters, GetLastErrorText, ApplicationArea()). The manual bindings are numbered on their own.
-    pub fn left_lines_but_singles(&mut self) -> StateLines {
-        let mut out = self.left_lines(false);
-        out.lines.push(format!("last error {}", content(&self.last_error)));
-        out.lines.extend(self.read_field_lines());
-        out
-    }
-
-    /// The lines of [`Session::state_lines`] of what [`LeftStamp`] takes; the SingleInstance codeunits' globals only when
-    /// `singles`.
-    fn left_lines(&mut self, singles: bool) -> StateLines {
+    /// The lines of [`Session::state_lines`] of what [`LeftStamp`] takes.
+    fn left_lines(&mut self) -> StateLines {
         let stamp = self.left_stamp();
         let id = |o: usize| self.engine.program.objects[o].id.unwrap_or(0);
         let mut out = StateLines::default();
@@ -738,7 +724,7 @@ impl Session {
         // Temporary tables, codeunit instances and shared handles are numbered by first sight, in this fixed order of the
         // globals.
         let mut render = crate::state_render::Render::new(self);
-        for (&o, single) in stamp.singles.iter().filter(|_| singles) {
+        for (&o, single) in &stamp.singles {
             let inst = self.singletons.get(&o).map(|i| i.borrow());
             for (g, fp) in single.globals.iter().enumerate() {
                 let value = inst.as_ref().and_then(|i| i.globals.get(g));

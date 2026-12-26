@@ -53,13 +53,26 @@ pub(crate) struct GlobalSetup {
     /// The codeunits whose marked single instance (`single_unmeasured.rs`) had a global read or written while the
     /// subscribers were asked, in either raise or in code they ran (`Session::marked_uses_in`).
     pub uses: crate::MarkedUses,
-    /// What else of the held login the ask read: a code that takes the answer again reads it again
-    /// ([`Session::reads_again`]).
-    pub held: crate::held_login::AskReads,
+    /// The watched tables the ask read or wrote (al-data `MemStore::watch_record_begin`): code that takes the answer again
+    /// reads them again ([`Session::reads_again`]).
+    pub tables: std::collections::BTreeSet<u32>,
+    /// The ask read the session's identity ([`Session::identity_read_in`]).
+    pub identity: bool,
 }
 
 impl GlobalSetup {
-    /// What the subscribers answered: the trigger bits, without what the ask read (`uses`, `held`).
+    /// What a later codeunit of the BC session takes of this answer: without what is known in this session only (`uses`,
+    /// `tables`, `identity`).
+    pub(crate) fn for_later_codeunits(&self) -> GlobalSetup {
+        GlobalSetup {
+            uses: Default::default(),
+            tables: Default::default(),
+            identity: false,
+            ..self.clone()
+        }
+    }
+
+    /// What the subscribers answered: the trigger bits, without what the ask read (`uses`, `tables`, `identity`).
     pub(crate) fn answer(&self) -> [bool; 6] {
         [
             self.global_rename,
@@ -132,21 +145,25 @@ impl Session {
     pub(crate) fn global_setup(&mut self, t: &TableDef) -> Result<GlobalSetup, Signal> {
         let table = t.object as usize;
         if let Some(s) = self.events.global_setups.get(&table).cloned() {
-            self.reads_again(&s.uses, &s.held);
+            self.reads_again(&s);
             return Ok(s);
         }
+        let again = self.second_ask(table);
         // A subscriber that writes the table it is asked about sees the table as not enabled.
         self.events.global_setups.insert(table, GlobalSetup::default());
-        let ((asked, uses), held) = self.held_reads_in(|s| s.marked_uses_in(|s| s.ask_global_setup(t)));
+        self.store.watch_record_begin();
+        let ((asked, uses), identity) = self.identity_read_in(|s| s.marked_uses_in(|s| s.ask_global_setup(t)));
+        let tables = self.store.watch_record_end();
         match asked {
-            Ok(setup) => {
-                self.carry_ask_marks(&held);
-                let setup = GlobalSetup {
+            Ok(own) => {
+                let own = GlobalSetup {
                     answered: true,
                     uses,
-                    held,
-                    ..setup
+                    tables,
+                    identity,
+                    ..own
                 };
+                let setup = again.unwrap_or(own);
                 self.events.global_setups.insert(table, setup.clone());
                 Ok(setup)
             }
@@ -154,16 +171,6 @@ impl Session {
                 self.events.global_setups.remove(&table);
                 Err(e)
             }
-        }
-    }
-
-    /// What the ask read of the held login is the answer's: a take of it carries it ([`Session::reads_again`]). The runner's
-    /// own steps (a test codeunit's OnRun asks first) use the answer to run triggers no test reads (LgnDisabledLoginWrites.al,
-    /// the OnRun of TestArithmeticContracts.al: ALTFixtureCleanup deletes); where the asker is a test's own code, it takes the
-    /// answer and carries them.
-    pub(crate) fn carry_ask_marks(&self, held: &crate::held_login::AskReads) {
-        if self.runner_steps == 0 {
-            al_builtins::assumptions::add_hit_bits(held.marks());
         }
     }
 

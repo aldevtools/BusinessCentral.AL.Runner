@@ -1,0 +1,43 @@
+# key	entry
+NB A Holder::Holder_LoginLeftItsValue	PINNED corpus:"LGN HL Memo B"/HL_MemoB_AfterA1	28
+NB A Holder::Holder_LoginLeftItsValue	PINNED corpus:"LGN HL Memo B"/HL_MemoB_AfterA1	29
+NB Q Setup Codeunit::Setup_CountOfAnEarlierAsk	PINNED corpus:"LT Table Trigger Setup Calls"/Setup_AskedPerWrite one ask of a table per session; corpus PR 2755 measures the hub case, "LGH Read Codeunit" (85635) LGH_Codeunit_InsertAsked, not at the pin yet	28
+NB Q Setup Codeunit::Setup_CountOfAnEarlierAsk	PINNED corpus:"LT Table Trigger Setup Calls"/Setup_AskedPerWrite one ask of a table per session; corpus PR 2755 measures the hub case, "LGH Read Codeunit" (85635) LGH_Codeunit_InsertAsked, not at the pin yet	29
+NB P Setup Data::SetupData_SwitchesOn	PINNED corpus:"LGN DLW G1 B"/DLW_G1B_AfterDisabledA a later Disabled codeunit has no login of its own	28
+NB P Setup Data::SetupData_SwitchesOn	PINNED corpus:"LGN DLW G1 B"/DLW_G1B_AfterDisabledA a later Disabled codeunit has no login of its own	29
+NB P Setup Data::SetupData_AsksForAnotherTable	PINNED corpus:"LT Table Trigger Setup Calls"/Setup_AskedPerWrite the first ask of a table in the session	28
+NB P Setup Data::SetupData_AsksForAnotherTable	PINNED corpus:"LT Table Trigger Setup Calls"/Setup_AskedPerWrite the first ask of a table in the session	29
+NB R Setup Disabled::SetupDisabled_CountOfAnEarlierAsk	PINNED corpus:"LT Table Trigger Setup Calls"/Setup_AskedPerWrite one ask of a table per session; corpus PR 2755 measures the hub case, LGH_Disabled_InsertAsked, not at the pin yet	28
+NB R Setup Disabled::SetupDisabled_CountOfAnEarlierAsk	PINNED corpus:"LT Table Trigger Setup Calls"/Setup_AskedPerWrite one ask of a table per session; corpus PR 2755 measures the hub case, LGH_Disabled_InsertAsked, not at the pin yet	29
+NB S Rows Delete Rename::Rows_ItsOwnTestSeesDeleteAndRename	ASSUMED test-codeunit-onrun-rows	28
+NB S Rows Delete Rename::Rows_ItsOwnTestSeesDeleteAndRename	ASSUMED test-codeunit-onrun-rows	29
+NB T Rows After Delete::Rows_AfterDeleteAndRename	PINNED corpus:"LGN RF R After"/RF_ReadAfter_Rows a Delete and a Rename of login rows in OnRun are gone in the next codeunit	28
+NB T Rows After Delete::Rows_AfterDeleteAndRename	PINNED corpus:"LGN RF R After"/RF_ReadAfter_Rows a Delete and a Rename of login rows in OnRun are gone in the next codeunit	29
+NB U Rows Modify::Rows_ItsOwnTestSeesTheModify	ASSUMED test-codeunit-onrun-rows	28
+NB U Rows Modify::Rows_ItsOwnTestSeesTheModify	ASSUMED test-codeunit-onrun-rows	29
+NB V Rows After Modify::Rows_AfterModify	ASSUMED runner-onrun-login-rows (corpus PR 2801)	28
+NB V Rows After Modify::Rows_AfterModify	ASSUMED runner-onrun-login-rows (corpus PR 2801)	29
+NB V Rows After Modify::Rows_AfterModify_NoLoginTable	PINNED corpus:"LGN RF R After"/RF_ReadAfter_Rows a later runner 130450 codeunit of that session	28
+NB V Rows After Modify::Rows_AfterModify_NoLoginTable	PINNED corpus:"LGN RF R After"/RF_ReadAfter_Rows a later runner 130450 codeunit of that session	29
+NB W Rows Mixed::Rows_ItsOwnTestSeesBoth	ASSUMED runner-onrun-login-rows,test-codeunit-onrun-rows (corpus PR 2801)	28
+NB W Rows Mixed::Rows_ItsOwnTestSeesBoth	ASSUMED runner-onrun-login-rows,test-codeunit-onrun-rows (corpus PR 2801)	29
+NB X Rows After Mixed::Rows_AfterMixed	ASSUMED runner-onrun-login-rows (corpus PR 2801, HLSR_Tables_Next_Login)	28
+NB X Rows After Mixed::Rows_AfterMixed_OtherTable	ASSUMED runner-onrun-login-rows (corpus PR 2801, HLSR_Tables_Next_Other)	28
+NB X Rows After Mixed::Rows_AfterMixed	ASSUMED runner-onrun-login-rows (corpus PR 2801, HLSR_Tables_Next_Login)	29
+NB X Rows After Mixed::Rows_AfterMixed_OtherTable	ASSUMED runner-onrun-login-rows (corpus PR 2801, HLSR_Tables_Next_Other)	29
+NB Y Rows Kept::Kept_ItsOwnTestSeesTheRow	ASSUMED test-codeunit-onrun-rows	28
+NB Z Rows After Kept::Kept_RowsOfThisSession	ASSUMED hub-login-later-runners (corpus PR 2801, issue 11837)	28
+NB Z Rows After Kept::Kept_AllRows	PINNED corpus:"LGN RF R After"/RF_ReadAfter_Rows 'GLOB rows' 1 after an OnRun added a row	28
+NB Z Rows After Kept::Kept_SessionIdOnly	ASSUMED hub-login-later-runners (corpus PR 2801, issue 11837)	28
+NB ZA Rows After Kept OnRun::Kept_IdFromOnRun	ASSUMED hub-login-later-runners (corpus PR 2801, issue 11837)	28
+NB Y Rows Kept::Kept_ItsOwnTestSeesTheRow	ASSUMED test-codeunit-onrun-rows	29
+NB Z Rows After Kept::Kept_RowsOfThisSession	ASSUMED hub-login-later-runners (corpus PR 2801, issue 11837)	29
+NB Z Rows After Kept::Kept_AllRows	PINNED corpus:"LGN RF R After"/RF_ReadAfter_Rows 'GLOB rows' 1 after an OnRun added a row	29
+NB Z Rows After Kept::Kept_SessionIdOnly	ASSUMED hub-login-later-runners (corpus PR 2801, issue 11837)	29
+NB ZA Rows After Kept OnRun::Kept_IdFromOnRun	ASSUMED hub-login-later-runners (corpus PR 2801, issue 11837)	29
+NB ZB Rows Read In OnRun::Kept_RowFromOnRun	ASSUMED hub-login-later-runners (corpus PR 2801, issue 11837)	28
+NB ZB Rows Read In OnRun::Kept_RowFromOnRun	ASSUMED hub-login-later-runners (corpus PR 2801, issue 11837)	29
+NB ZC Row Read In Earlier Test::Kept_A_ReadsTheRow	PINNED corpus:"LGN RF R After"/RF_ReadAfter_Rows 'GLOB rows' 1 after an OnRun added a row	28
+NB ZC Row Read In Earlier Test::Kept_B_ComparesTheId	ASSUMED hub-login-later-runners (corpus PR 2801, issue 11837)	28
+NB ZC Row Read In Earlier Test::Kept_A_ReadsTheRow	PINNED corpus:"LGN RF R After"/RF_ReadAfter_Rows 'GLOB rows' 1 after an OnRun added a row	29
+NB ZC Row Read In Earlier Test::Kept_B_ComparesTheId	ASSUMED hub-login-later-runners (corpus PR 2801, issue 11837)	29
