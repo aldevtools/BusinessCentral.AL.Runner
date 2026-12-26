@@ -22,10 +22,11 @@
 //! (corpus-pr2470:"LT PRH Document One", "LT PRH Hidden Card" and its ListPlus, Worksheet and Document codeunits).
 use super::part_reload_reads::{PART_LOAD, PartRead};
 use super::parts::LINK_GROUP;
+use super::state::KeptPartView;
 use super::*;
 use crate::state::{TxWrite, TxWriteKind};
 use al_builtins::assumptions::{Assumption, assume};
-use al_builtins::filter::{FieldFilter, key_cmp};
+use al_builtins::filter::key_cmp;
 use al_builtins::value::WriteLogMark;
 
 const READ_ENTRY: Assumption = Assumption::HostValidatePartReads;
@@ -56,8 +57,12 @@ pub(super) struct ValidateStart {
     pub(super) mark: WriteLogMark,
     /// The fields of the record of the page whose control is set (empty without a source table).
     host_row: Vec<Value>,
-    /// The parts whose Visible expression reads false, each with the filters it holds (`held_part_view`).
-    hidden: Vec<(St, Option<Vec<FieldFilter>>)>,
+    /// The parts their own Visible expression hides, by control, each with the view its client reads with.
+    hidden: Vec<(usize, St, KeptPartView)>,
+    /// The open parts in the shape `reads_whole_view` admits, each with the row it stands on.
+    rows: Vec<(St, Vec<Value>)>,
+    /// The parts that read their rows again for this validate.
+    read_again: Vec<St>,
 }
 
 /// Why one part reads again after the validate.
@@ -253,14 +258,23 @@ impl Session {
             Vec::new()
         };
         let mut hidden = Vec::new();
-        for (_, part) in self.parts_shown_as(st, false)? {
-            let held = self.held_part_view(&part);
-            hidden.push((part, held));
+        for (control, part) in self.parts_own_visible_hides(st)? {
+            let held = part.borrow().part_kept_view.client().cloned();
+            hidden.extend(held.map(|view| (control, part, view)));
+        }
+        let mut rows = Vec::new();
+        for (control, part) in Self::shown_and_hidden_parts(st) {
+            if self.reads_whole_view(st, control, &part)? && part.borrow().cursor == Cursor::Row {
+                let row = self.page_rec(&part).borrow().fields.to_vec();
+                rows.push((part, row));
+            }
         }
         Ok(ValidateStart {
             mark: self.tx.write_log_mark(),
             host_row,
             hidden,
+            rows,
+            read_again: Vec::new(),
         })
     }
 
@@ -481,6 +495,10 @@ impl Session {
         // Every reading part is planned first: one whose read is not measured keeps main's path with its sibling.
         let mut reads = Vec::new();
         for (control, part) in std::iter::once(found.visible).chain(found.hidden) {
+            // One read serves the turn or the Update and the writes (corpus-pr2705:"LT PRW Part Reads Again Tests"/H5_LfP_4RowsHidden_mV).
+            if start.read_again.iter().any(|p| Rc::ptr_eq(p, &part)) {
+                continue;
+            }
             let table = self.table(&self.page_rec(&part))?.object;
             let why = self.part_why(host, control, part, table, &stmts, &start);
             let Some(read) = self.admit_part_read(found.shape, &why, asks)? else {
@@ -587,9 +605,10 @@ impl Session {
         h.parts.iter().chain(h.hidden_parts.iter()).cloned().collect()
     }
 
-    /// The open parts of `host`, in control order, that a Visible expression shows (`shown`) or hides now, in the shape
-    /// `reads_whole_view` admits.
-    fn parts_shown_as(&mut self, host: &St, shown: bool) -> Result<Vec<(usize, St)>, Signal> {
+    /// The parts of `host`, in control order, that their own Visible expression hides now, inside groups that are visible (a
+    /// group that turns visible makes its part read nothing: corpus-pr2705:"LT PRW Part Reads Again Tests"/H6_GrpT_4RowsHidden_V,
+    /// H6_GrpOwnT_4RowsHidden_V).
+    fn parts_own_visible_hides(&mut self, host: &St) -> Result<Vec<(usize, St)>, Signal> {
         let mut parts = Self::shown_and_hidden_parts(host);
         parts.sort_by_key(|(control, _)| *control);
         let mut out = Vec::new();
@@ -600,7 +619,8 @@ impl Session {
             );
             if by_expression
                 && self.reads_whole_view(host, control, &part)?
-                && self.control_visible(host, control)? == shown
+                && self.groups_visible(host, control)?
+                && !self.prop_bool_now(host, control, "visible", true)?
             {
                 out.push((control, part));
             }
@@ -608,25 +628,42 @@ impl Session {
         Ok(out)
     }
 
-    /// Reason 3: a part whose Visible expression the validate turned from false to true reads its rows from the row it stands
-    /// on, under the view it held before the validate: a filter the code set on Rec without an Update is gone
-    /// (corpus-pr2705:"LT PRV Part Reads Again Tests"/Full_4RowsHidden_VF, Full_4RowsHidden_X_V).
-    pub(super) fn read_parts_turned_visible(&mut self, host: &St, start: &ValidateStart) -> Result<(), Signal> {
-        if start.hidden.is_empty() {
-            return Ok(());
+    /// The validate's code moved Rec of a part of `host` off the row its client stands on: the part notes that row.
+    pub(super) fn note_parts_moved_by_code(&mut self, start: &ValidateStart) -> Result<(), Signal> {
+        for (part, row) in &start.rows {
+            let rec = self.page_rec(part);
+            let table = self.table(&rec)?;
+            if !Self::same_key(&table.primary_key(&rec.borrow().fields), &table.primary_key(row)) {
+                part.borrow_mut().part_kept_view.note_rec_moved(row.clone());
+            }
         }
-        for (control, part) in self.parts_shown_as(host, true)? {
-            let Some((_, held)) = start.hidden.iter().find(|(p, _)| Rc::ptr_eq(p, &part)) else {
+        Ok(())
+    }
+
+    /// Reason 3: a part whose own Visible expression the validate turned from false to true reads its rows from the row its
+    /// Rec stands on, under the view its client reads with (`PartKeptView::client`): a filter, a key or a direction the code
+    /// set on Rec without an Update is gone, a filter of the test and MarkedOnly stay
+    /// (corpus-pr2705:"LT PRV Part Reads Again Tests"/Full_4RowsHidden_VF, corpus-pr2705:"LT PRW Part Reads Again Tests"/H1_LfT_4RowsHidden_f_V,
+    /// H3_LfT_4RowsHidden_M_V, H4_LfT_4RowsHidden_A_V, H4_LfT_4RowsHidden_K_V, H4_LfT_4RowsHidden_O_V).
+    pub(super) fn read_parts_turned_visible(&mut self, host: &St, start: &mut ValidateStart) -> Result<(), Signal> {
+        for (control, part, held) in std::mem::take(&mut start.hidden) {
+            if !(self.reads_whole_view(host, control, &part)? && self.control_visible(host, control)?) {
                 continue;
-            };
+            }
             assume(READ_ENTRY);
-            let code_view = self.page_rec(&part).borrow().filters.clone();
-            self.part_view_as_held(host, control, &part, held.clone())?;
+            let rec = self.page_rec(&part);
+            let (filters, key, ascending) = {
+                let r = rec.borrow();
+                (r.filters.clone(), r.key, r.ascending)
+            };
+            self.part_view_as_held(host, control, &part, held)?;
             self.read_part_from_its_row(&part, "=><")?;
             // The part's own Update in the same validate reads the code's view after this read.
             if part.borrow().refresh.asked_by_update() {
-                self.page_rec(&part).borrow_mut().filters = code_view;
+                let mut r = rec.borrow_mut();
+                (r.filters, r.key, r.ascending) = (filters, key, ascending);
             }
+            start.read_again.push(part);
         }
         Ok(())
     }
@@ -637,6 +674,7 @@ impl Session {
         &mut self,
         host: &St,
         part_updates: &[(usize, bool)],
+        start: &mut ValidateStart,
     ) -> Result<(), Signal> {
         let mut asked: Vec<usize> = part_updates.iter().map(|(control, _)| *control).collect();
         asked.sort_unstable();
@@ -647,14 +685,15 @@ impl Session {
                 continue;
             };
             if part.borrow().refresh.asked_by_update() && self.reads_whole_view(host, control, &part)? {
-                let which = if part.borrow().cursor == Cursor::Row {
-                    "=>"
-                } else {
-                    "=><"
+                let which = match (part.borrow().cursor, self.page_rec(&part).borrow().ascending) {
+                    (Cursor::Row, true) => "=>",
+                    (Cursor::Row, false) => "=<",
+                    _ => "=><",
                 };
                 assume(READ_ENTRY);
                 part.borrow_mut().refresh.cancel();
-                self.read_part_from_its_row(&part, which)?;
+                self.read_part_from_client_row(&part, which)?;
+                start.read_again.push(part);
             }
         }
         Ok(())

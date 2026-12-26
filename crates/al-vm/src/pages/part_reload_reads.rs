@@ -249,6 +249,27 @@ impl Session {
         Ok(())
     }
 
+    /// The part's Update: part `child` reads from the row its client stands on. Code that moved Rec off that row
+    /// (`PartKeptView::note_rec_moved`) makes BC read the client's row once first. Without OnFindRecord a client row outside
+    /// the part's view is not read, and the rows come from Rec's row (corpus-pr2705:"LT PRW Part Reads Again Tests"/H3_LfT_4RowsShown_MX,
+    /// H3_LfP_4RowsShown_MU, H3_LfP_4RowsShown_MX, H3_LfP_4RowsShown_XM).
+    pub(super) fn read_part_from_client_row(&mut self, child: &St, which: &str) -> Result<(), Signal> {
+        let Some(row) = child.borrow_mut().part_kept_view.take_client_row() else {
+            return self.read_part_from_its_row(child, which);
+        };
+        let rec = self.page_rec(child);
+        let moved_to = std::mem::replace(&mut rec.borrow_mut().fields, row.into());
+        if !self.declares(child, "onfindrecord") && !self.nav_find(child, "=")? {
+            rec.borrow_mut().fields = moved_to;
+            return self.read_part_from_its_row(child, "=><");
+        }
+        // A view in another key reads its standing row in `read_part_from_its_row`.
+        if rec.borrow().key == 0 {
+            self.populate_current(child)?;
+        }
+        self.read_part_from_its_row(child, which)
+    }
+
     /// Part `child` reads its rows from the row its Rec stands on: OnFindRecord(`which`), the row found and the rows after it,
     /// the row found again, the rows before it (and the row found once more), OnFindRecord(`=`), the row found, then
     /// OnAfterGetCurrRecord; one load down and one load up (Full_25RowsHidden_V, _L_V). Nothing found: the part shows no row,
@@ -259,7 +280,9 @@ impl Session {
             let mut c = child.borrow_mut();
             c.window.clear();
             c.window.from_start = false;
+            c.window.whole = false;
             c.window.eof = false;
+            c.part_kept_view.take_client_row();
             c.pending = None;
             c.stale = false;
             c.draft = false;
@@ -269,12 +292,12 @@ impl Session {
         // A view in another key than the primary key reads the standing row before `=>` and the found row before `=` once more
         // (TwoParts_LinesShown_n_U; of link field, SaveValues, sorting and filter only the sorting does it).
         let other_key = rec.borrow().key != 0;
-        if other_key && which == "=>" {
+        if other_key && which != "=><" {
             self.populate_current(child)?;
         }
         let mut found = self.nav_find(child, which)?;
         let blank = self.initial_fields(rec.borrow().table as usize);
-        if !found && which == "=>" {
+        if !found && which != "=><" {
             // A view with no row from the standing one on is asked a second time, on a blank record (Full_1RowsShown_X).
             rec.borrow_mut().fields = blank.clone();
             found = self.nav_find(child, "=><")?;
@@ -323,12 +346,14 @@ impl Session {
         }
         self.populate_current(child)?;
         rows[0].shown = rec.borrow().fields.to_vec();
+        // A full load upward says nothing of the rows above it (H2_LfT_25RowsHidden_L_V_F, H2_LfT_21RowsHidden_L_V_F `N-1=0`).
+        let from_start = above.len() < load_size();
         above.reverse();
         above.append(&mut rows);
         {
             let mut c = child.borrow_mut();
             c.window.set_rows(above);
-            c.window.from_start = true;
+            c.window.from_start = from_start;
             c.window.eof = eof;
             c.window.read_to_end = eof;
         }

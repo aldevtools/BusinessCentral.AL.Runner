@@ -244,26 +244,39 @@ impl Session {
         (!Self::same_view_outside_link(&now, opened)).then(|| opened.filters.clone())
     }
 
-    /// The filters outside the link of the view part `child` reads with when its host shows it: the view its own Update kept
-    /// last, else the one it opened with.
-    pub(super) fn held_part_view(&self, child: &St) -> Option<Vec<FieldFilter>> {
-        let c = child.borrow();
-        let held = c.part_kept_view.kept().or(c.part_kept_view.opened())?;
-        Some(held.filters.clone())
+    /// The test filtered part `st` (`set_filter`) or sorted it: the client's view follows
+    /// (corpus-pr2705:"LT PRW Part Reads Again Tests"/H1_LfT_4RowsShown_X_f_H_V, H1_LfT_4RowsHidden_f_c_V).
+    pub(super) fn client_view_follows_test(&self, st: &St, set_filter: bool) {
+        if st.borrow().host.is_none() || !self.has_source(st) {
+            return;
+        }
+        let named = st.borrow().test_filter_named;
+        let Some(pos) = named.filter(|_| set_filter) else {
+            st.borrow_mut().part_kept_view.forget_client_view();
+            return;
+        };
+        let rec = self.page_rec(st);
+        let now = rec.borrow().filters.iter().find(|f| f.group == 0 && f.field == pos).cloned();
+        st.borrow_mut().part_kept_view.test_filtered(pos, now);
     }
 
-    /// Part `child` (control `control` of `host`) takes `held` (`held_part_view`) and the link of the host's row
-    /// (`part_reads_again.rs` `read_parts_turned_visible`).
+    /// Part `child` (control `control` of `host`) takes the filters, the key and the direction of `held`, the view its client
+    /// reads with, and the link of the host's row; MarkedOnly stays as code set it (`part_reads_again.rs`
+    /// `read_parts_turned_visible`).
     pub(super) fn part_view_as_held(
         &mut self,
         host: &St,
         control: usize,
         child: &St,
-        held: Option<Vec<FieldFilter>>,
+        held: KeptPartView,
     ) -> Result<(), Signal> {
-        if let Some(held) = held {
-            self.set_part_view(child, held);
+        {
+            let rec = self.page_rec(child);
+            let mut r = rec.borrow_mut();
+            r.key = held.key;
+            r.ascending = held.ascending;
         }
+        self.set_part_view(child, held.filters);
         let engine = self.engine();
         if let Some(link) = page_of(&engine, host).controls[control].part_link.as_ref() {
             let (fresh, fields) = self.link_filters(host, control, child, link)?;
@@ -329,6 +342,10 @@ impl Session {
             TestCall::Other(m) => m == PageMethod::GetFilter || Self::field_read(m),
             TestCall::Write(_) => false,
         };
+        if matches!(call, TestCall::Page(m) if m != PageMethod::Filter) || !keeps {
+            // The client lands on a row, or the test acts on the row it stands on.
+            st.borrow_mut().part_kept_view.take_client_row();
+        }
         if !keeps {
             let write = matches!(call, TestCall::Write(_));
             st.borrow_mut().part_kept_view.note_touched(write);
