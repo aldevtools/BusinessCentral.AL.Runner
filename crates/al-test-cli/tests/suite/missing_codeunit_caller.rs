@@ -9,7 +9,8 @@ codeunit 69995 "MC Helper"
 {
     procedure RunMissing(Id: Integer) begin Codeunit.Run(Id); end;
     procedure RunReport(Id: Integer) begin LocalReport(Id); end;
-    local procedure LocalReport(Id: Integer) begin Report.Run(Id); end;
+    local procedure LocalReport(Id: Integer) begin InnerReport(Id); end;
+    local procedure InnerReport(Id: Integer) begin Report.Run(Id); end;
 }
 codeunit 69996 "MC Tests"
 {
@@ -48,7 +49,7 @@ codeunit 69997 "MC Refused"
 "#;
 
 /// BC names the object of the frame below the calling one (corpus:"MOC Missing Caller Tests"/HelperLocal_Codeunit), not the
-/// test codeunit. No cell runs a report in that layout, so a read of the text refuses; the code is known.
+/// test codeunit. No cell runs a report two local procedures deep, so a read of the text refuses; the code is known.
 #[test]
 fn a_missing_report_below_a_helper_has_its_code_and_no_text() {
     let o = al_testkit::outcomes_in_with(SRC, "MC Refused", |e| {

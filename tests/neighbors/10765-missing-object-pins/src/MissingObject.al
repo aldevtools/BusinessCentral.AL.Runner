@@ -881,7 +881,7 @@ codeunit 50773 "MN N13"
         CardPage: TestPage "MN Get Page";
     begin
         asserterror CardPage.OpenView();
-        Check.Caller('MN Get Page');
+        Check.Named('MN Get Page');
     end;
 }
 
