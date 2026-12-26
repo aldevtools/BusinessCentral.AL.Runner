@@ -110,10 +110,16 @@ pub(crate) struct Notes {
     /// The sequences whose last Insert a Commit statement kept, with where both ran ([`Session::insert_committed`]).
     inserts_committed: HashMap<Key, SequenceSite>,
     /// Where the running code is ([`Session::at_sequence_site`]); `None`: in neither.
-    site: Option<SequenceSite>,
+    pub(crate) site: Option<SequenceSite>,
     /// The sequences the session's baseline holds as a test method of an earlier codeunit inserted them
     /// (`Baseline::sequences_from_tests`), by their loose key.
     pub(crate) from_tests: HashSet<Key>,
+    /// Per isolated storage slot changed since the last baseline: whether its one change was a plain `Set` in a test
+    /// method body (`isolated_carry.rs`).
+    pub(crate) isolated_only_set: HashMap<(String, String), bool>,
+    /// The isolated storage slots the session's baseline holds as tests of an earlier codeunit set them
+    /// (`Baseline::isolated_from_disabled`).
+    pub(crate) isolated_from_disabled: std::collections::BTreeSet<(String, String)>,
     /// What the next commit is the commit of ([`Session::commit_as`]).
     pub(crate) commit_by: Option<CommitBy>,
     /// The transaction ends and test method bodies since [`Session::note_tx_ends`]; `None` while not noted.

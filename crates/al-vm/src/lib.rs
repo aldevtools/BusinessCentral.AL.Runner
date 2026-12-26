@@ -146,6 +146,7 @@ pub use login_image::{
 };
 mod interfaces;
 mod isdirty;
+mod isolated_carry;
 mod license_ceiling;
 mod load_fields_request;
 mod media_orphans;

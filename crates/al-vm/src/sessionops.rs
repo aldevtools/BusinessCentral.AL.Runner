@@ -634,6 +634,7 @@ impl Session {
         // above read no slot.
         self.note_isolated_named(matches!(method, "Get" | "Set").then(|| crate::storage_kind::iso_slot(&scope, &key)));
         self.check_unmeasured_key(&scope, &key, method)?;
+        self.check_isolated_from_disabled(&(scope.clone(), key.clone()));
         // A key that matches a stored key only without their trailing spaces (isolated_storage_reads.rs `trailing_twin`).
         let slot = self.trailing_twin(method, scope, &key)?;
         let changes = matches!(method, "Set" | "SetEncrypted" | "Delete");
@@ -652,6 +653,9 @@ impl Session {
         self.runner_log_call(Kind::Storage, logged, &slot);
         if writes(Kind::Storage, logged) {
             self.note_hub_key_written(&slot);
+        }
+        if changes {
+            self.note_isolated_change(&slot, method);
         }
         let found = self.ret_used;
         match method {

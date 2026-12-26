@@ -292,5 +292,6 @@ pub(super) fn not_run_link(
         as_started: false,
         hub_disabled: false,
         followed: Default::default(),
+        followed_keys: Default::default(),
     }
 }

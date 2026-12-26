@@ -26,7 +26,7 @@ pub struct Baseline {
     next_row_version: i64,
     committed_row_version: i64,
     autoinc: std::collections::HashMap<(String, u32), i64>,
-    isolated_storage: std::collections::HashMap<(String, String), (String, bool, bool)>,
+    pub(crate) isolated_storage: std::collections::HashMap<(String, String), (String, bool, bool)>,
     sequences: std::collections::HashMap<(String, String), crate::sessionops::Sequence>,
     last_stamp: i64,
     /// The workspace app's own install codeunits ran once, before this capture (the runner does it once per run, as
@@ -67,6 +67,9 @@ pub struct Baseline {
     /// Compared by the loose name (`storage_checkpoint::loose`): a capture hands the names on in that form.
     /// Not part of the bytes (no such baseline goes through them); a frozen copy keeps it.
     pub sequences_from_tests: std::collections::BTreeSet<(String, String)>,
+    /// The isolated storage slots tests of an earlier codeunit under Disabled isolation set
+    /// (al-testrun `numbers_taken.rs` `disabled_unpinned`): every call that names one is flagged.
+    pub isolated_from_disabled: std::collections::BTreeSet<(String, String)>,
     /// Table object -> the marks of the assumed tables (`ir::Program::assumed_objects`) used by the code that wrote it
     /// (`crate::tables::RowMarks`): a test that touches the table carries them.
     marked_tables: crate::tables::RowMarks,
@@ -414,6 +417,7 @@ impl Baseline {
             codeunit_left: false,
             later_codeunit_sequences: Default::default(),
             sequences_from_tests: Default::default(),
+            isolated_from_disabled: Default::default(),
             company_unknown,
             full_copies,
             restamped_rows,
@@ -535,6 +539,7 @@ impl Session {
             codeunit_left: self.in_test_codeunit || self.codeunit_left,
             later_codeunit_sequences: self.later_codeunit_sequences.clone(),
             sequences_from_tests: self.access_notes.from_tests.iter().cloned().collect(),
+            isolated_from_disabled: self.access_notes.isolated_from_disabled.clone(),
             company_unknown: {
                 let mut v: Vec<(String, u32, String)> = self
                     .company_unknown
@@ -808,6 +813,8 @@ impl Session {
         self.sequences = b.sequences.clone();
         self.sequences_changed.clear();
         self.access_notes.only_restarted.clear();
+        self.access_notes.isolated_only_set.clear();
+        self.access_notes.isolated_from_disabled = b.isolated_from_disabled.clone();
         self.clear_tx_changes();
         self.clear_unmeasured();
         // The install ran on a clock that its own Sleep calls had moved forward (hours, in Business Central's install
@@ -919,6 +926,7 @@ mod tests {
             codeunit_left: false,
             later_codeunit_sequences: Default::default(),
             sequences_from_tests: Default::default(),
+            isolated_from_disabled: Default::default(),
             company_unknown: vec![("My Company".into(), 311, "why".into())],
             full_copies: vec!["Copy".into()],
             restamped_rows: vec![crate::state::RestampedRows {

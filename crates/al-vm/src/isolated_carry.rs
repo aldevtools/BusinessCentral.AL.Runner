@@ -1,0 +1,44 @@
+//! The isolated storage keys a test codeunit under Disabled isolation leaves to the next codeunit, followed by key: which
+//! keys its tests only set ([`Session::isolated_keys_only_set`], `al-testrun` `numbers_taken.rs` `disabled_unpinned`),
+//! and the flag of every later call that names one (`Baseline::isolated_from_disabled`).
+
+use crate::{Baseline, SequenceSite, Session};
+use al_builtins::assumptions::{assume, Assumption};
+use std::collections::BTreeSet;
+
+/// An isolated storage slot (scope, key) as `storage_kind.rs` `iso_slot` writes it.
+type Slot = (String, String);
+
+impl Session {
+    /// Notes a `Set`, `SetEncrypted` or `Delete` (`method`) of `slot`: the slot stays "only set" while its one change since
+    /// the baseline is a plain `Set` that ran in a test method body.
+    pub(crate) fn note_isolated_change(&mut self, slot: &Slot, method: &str) {
+        let notes = &mut self.access_notes;
+        let set_by_test = method == "Set" && notes.site == Some(SequenceSite::TestBody);
+        (notes.isolated_only_set.entry(crate::storage_kind::iso_slot(&slot.0, &slot.1)))
+            .and_modify(|only| *only = false)
+            .or_insert(set_by_test);
+    }
+
+    /// A call names `slot`, which an earlier codeunit under Disabled isolation set: what it finds there is assumed.
+    pub(crate) fn check_isolated_from_disabled(&self, slot: &Slot) {
+        let named = crate::storage_kind::iso_slot(&slot.0, &slot.1);
+        if self.access_notes.isolated_from_disabled.contains(&named) {
+            assume(Assumption::DisabledTestIsolatedKeyNextCodeunit);
+        }
+    }
+
+    /// The Module scope keys that `start` did not hold and whose one change since the baseline was a `Set` of a Text or
+    /// Guid value (not `SetEncrypted`, not a SecretText) in a test method body.
+    pub fn isolated_keys_only_set(&self, start: &Baseline) -> BTreeSet<Slot> {
+        let slot_of = |k: &Slot| crate::storage_kind::iso_slot(&k.0, &k.1);
+        let held: BTreeSet<Slot> = start.isolated_storage.keys().map(slot_of).collect();
+        (self.isolated_storage.iter())
+            .filter(|(_, (_, encrypted, secret))| !encrypted && !secret)
+            .map(|(k, _)| slot_of(k))
+            // The Module scope is the scope with the app alone (`sessionops.rs` `storage_scope`).
+            .filter(|slot| !slot.0.contains(':') && !held.contains(slot))
+            .filter(|slot| self.access_notes.isolated_only_set.get(slot) == Some(&true))
+            .collect()
+    }
+}

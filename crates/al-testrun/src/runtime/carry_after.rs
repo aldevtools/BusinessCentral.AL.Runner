@@ -266,12 +266,23 @@ pub(super) fn follow(left: &mut Carried, before: &Carried, known_run: bool, take
     } else {
         left.followed.extend(before.followed.iter().cloned());
     }
+    // A link that is not a known run may have changed a followed isolated storage key differently on BC: main's answer.
+    if !known_run && !before.followed_keys.is_empty() {
+        left.unpinned.merge(&al_vm::StorageSet::new(
+            al_vm::StorageKinds::only(al_vm::StorageKind::IsolatedStorage),
+            Default::default(),
+            al_vm::SeqScope::Keys(before.followed_keys.clone()),
+        ));
+    } else {
+        left.followed_keys.extend(before.followed_keys.iter().cloned());
+    }
     // After the merge: a partial link anywhere in the chain, the earlier one included, widens what the chain changed.
     let partial = left.unfinished.is_some() || left.after_refused.is_some();
     if partial && !left.storage.is_empty() {
         left.storage = al_vm::StorageSet::all();
         left.unpinned = al_vm::StorageSet::all();
         left.followed.clear();
+        left.followed_keys.clear();
     }
     left.storage_by_reach |= before.storage_by_reach;
     if left.baseline.is_none() {
