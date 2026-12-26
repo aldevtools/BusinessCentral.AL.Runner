@@ -54,6 +54,10 @@ pub struct FilterLine {
     /// Rec and its filters when the trigger of an action, or a SetValue on the line, began. A refresh without a rule
     /// takes it off.
     at_call: Option<CallStart>,
+    /// Rec's fields when a SetValue of a field control began on the line.
+    before_typing: Option<Box<[Value]>>,
+    /// The fields of Rec that such calls changed: what the test typed on the line.
+    typed: Vec<usize>,
 }
 
 impl FilterLine {
@@ -131,6 +135,9 @@ impl Session {
             return no_rule(&line);
         }
         let on_line = line.cursor.is_none();
+        let types_field = matches!(call, TestCall::Write(i)
+            if matches!(page_of(&self.engine(), st).controls[i].binding, ir::Binding::Field(_)));
+        line.before_typing = (on_line && types_field).then(|| self.page_rec(st).borrow().fields.to_vec().into());
         let property_read = on_line
             && matches!(call, TestCall::Other(Editable | Enabled | Visible))
             && matches!(control, Some(ControlTarget::Control(_)));
@@ -186,8 +193,15 @@ impl Session {
             no_rule(&line)?;
             line.left_rules = true;
         }
-        let typed = self.page_rec(st).borrow().fields.to_vec();
-        if line.left_rules && self.typed_line_differs(st, &line, &typed) {
+        let fields = self.page_rec(st).borrow().fields.to_vec();
+        if let Some(before) = line.before_typing.take() {
+            for at in 0..fields.len() {
+                if !Self::same_values(&before[at..=at], &fields[at..=at]) && !line.typed.contains(&at) {
+                    line.typed.push(at);
+                }
+            }
+        }
+        if line.left_rules && self.typed_line_differs(st, &line, &fields) {
             assume(Assumption::ListHeaderFilterNewLine);
         }
         line.writes = self.tx.write_log_mark();
@@ -196,15 +210,20 @@ impl Session {
     }
 
     /// Whether the call was a SetValue of a header control that asked for no refresh and changed neither Rec, its filters nor
-    /// the page's table: the page stands on the line as before it (`list-header-filter-new-line`, the `Plain` cells).
+    /// the page's table: the page stands on the line as before it (`list-header-filter-new-line`, the `Plain` cells). Below
+    /// rows the page stood on a row there before these rules, so the call carries the id.
     fn plain_set_value(&mut self, st: &St, line: &mut FilterLine) -> Result<bool, Signal> {
         let Some(start) = line.at_call.take() else {
             return Ok(false);
         };
         let table = self.table(&self.page_rec(st))?.object;
-        Ok(self.line_as_before_call(st, &start)
+        let served = self.line_as_before_call(st, &start)
             && !st.borrow().refresh.asked()
-            && self.other_table_writes_since(line.writes, table).is_some())
+            && self.other_table_writes_since(line.writes, table).is_some();
+        if served && line.bookmark.is_some() {
+            assume(Assumption::ListHeaderFilterNewLine);
+        }
+        Ok(served)
     }
 
     /// Whether the page stands untouched on the new-row line, with Rec and its filters as when the call began.
@@ -261,10 +280,8 @@ impl Session {
     ///   filled rows, one that removes all filters.
     ///
     /// On the line below the rows of an earlier such refresh, a refresh these rules do not serve goes on from the row the page
-    /// stood on before these rules (`stand_as_before`). It is refused on a page of `FilterLine::main_refuses` and on a line that
-    /// holds typed values that row does not have: the cell Both_Three_TypeY1_One_First of `list-header-filter-new-line`
-    /// shows that the page saves them as a new row. On the line of a view without rows the page stands as before these
-    /// rules and keeps that refresh.
+    /// stood on before these rules (`stand_as_before`). It is refused on a page of `FilterLine::main_refuses`. On the line of a
+    /// view without rows the page stands as before these rules and keeps that refresh.
     pub(super) fn filter_refresh_from_new_line(
         &mut self,
         st: &St,
@@ -288,17 +305,27 @@ impl Session {
     }
 
     /// Puts the page from the line onto the row it stood on before these rules (`FilterLine::bookmark`), with what the
-    /// OnValidate did to Rec. `false`: `typed_line_differs`, or a page of `FilterLine::main_refuses`.
+    /// OnValidate did to Rec. What the test typed on the line it had typed into that row before these rules, where a primary
+    /// key field takes no value (`testpage-stored-key-setvalue`). Business Central saves a typed line as a new row instead
+    /// (the cell Both_Three_TypeY1_Three_First_Last of `list-header-filter-new-line`): not served. `false`: a page of
+    /// `FilterLine::main_refuses`.
     fn stand_as_before(&mut self, st: &St, start: &ValidateStart) -> bool {
         let Some(line) = st.borrow_mut().filter_line.take() else {
             return false;
         };
         let row = Self::bookmarked(&st.borrow(), &line).map(|w| w.shown.to_vec());
-        let Some(mut fields) = row.filter(|_| !line.main_refuses && !self.typed_line_differs(st, &line, &start.fields))
-        else {
+        let Some(mut fields) = row.filter(|_| !line.main_refuses) else {
             return false;
         };
         let rec = self.page_rec(st);
+        let Ok(table) = self.table(&rec) else {
+            return false;
+        };
+        let mut typed = false;
+        for &at in line.typed.iter().filter(|at| !table.keys[0].contains(at)) {
+            typed |= !Self::same_values(&start.fields[at..=at], &fields[at..=at]);
+            fields[at] = start.fields[at].clone();
+        }
         if start.ran.as_ref().is_none_or(|r| r.positioned.is_none()) {
             let mut r = rec.borrow_mut();
             for (at, value) in r.fields.iter().enumerate() {
@@ -311,7 +338,7 @@ impl Session {
         let mut s = st.borrow_mut();
         s.cursor = Cursor::Row;
         s.draft = false;
-        s.dirty = false;
+        s.dirty = typed;
         s.placeholder_line = false;
         true
     }
@@ -402,6 +429,8 @@ impl Session {
             left_rules: false,
             writes: self.tx.write_log_mark(),
             at_call: None,
+            before_typing: None,
+            typed: Vec::new(),
         });
         let served = if stays {
             self.client_refresh(st, &mut line)

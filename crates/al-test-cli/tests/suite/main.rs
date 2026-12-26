@@ -139,6 +139,7 @@ mod language_catalog_current;
 mod last_error_ranges;
 mod legal_guard;
 mod list_factbox_new_line;
+mod list_header_filter_new_line;
 mod list_read_order;
 mod list_refused_validate_close;
 mod list_update_without_current;
