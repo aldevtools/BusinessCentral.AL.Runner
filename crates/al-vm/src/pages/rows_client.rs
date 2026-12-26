@@ -4,6 +4,7 @@
 
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
+use al_builtins::filter::FieldFilter;
 use al_builtins::page_op::PageMethod;
 use al_builtins::record_op::RecordOp;
 
@@ -286,7 +287,18 @@ impl Session {
             let s = st.borrow();
             s.errors.is_empty() && s.trigger_errors.is_empty()
         };
-        settled && Self::walked_call(st) && self.held_page_shape(st)
+        settled && Self::walked_call(st) && self.held_page_shape(st) && self.filters_are_the_tests(st)
+    }
+
+    /// Whether every filter of the source of `st` but the link of a part is one the test's `TestFilter.SetFilter` set
+    /// (`PageState::test_typed_filter`). A filter the page's AL set is not measured.
+    fn filters_are_the_tests(&self, st: &St) -> bool {
+        let rec = self.page_rec(st);
+        let rec = rec.borrow();
+        let s = st.borrow();
+        (rec.filters.iter())
+            .filter(|f| f.group != super::parts::LINK_GROUP)
+            .all(|f| s.test_typed_filter(&rec, f.field).is_some())
     }
 
     /// The pages the held-row moves and the landing of a test filter are measured on: a Worksheet or List of its own, or the only
@@ -670,26 +682,43 @@ impl Session {
         Ok(self.held_find_part(st) && self.view_rows(&rec, 2)?.len() == 1)
     }
 
+    /// The number of rows of the view of `rec`, up to one load: the one length condition of the stamp and the reads of a part
+    /// after a host move (assumption `page-moves-in-held-rows`). `None`: a longer view, which keeps main's answer (BC reads it
+    /// in blocks, not served).
+    fn held_part_rows(&mut self, rec: &Rec) -> Result<Option<usize>, Signal> {
+        let rows = self.view_rows(rec, load_size() + 1)?.len();
+        Ok((!exceeds_a_load(rows)).then_some(rows))
+    }
+
     /// The host moves off a row whose part shows no row and no blank line: Rec is the blank record with the link value of the
     /// host's old row on it, and OnFindRecord(`=><`) starts there. So the way from a host row without lines back to one before it
     /// lands on the last line (assumption `page-moves-in-held-rows`, step `14 HFirst` of the `_View_H` walks). `sync_part` asks
-    /// it before the new link filters are set. BC lands there at every number of lines (the `_H19`, `_H20` and `_H40` walks).
-    pub(super) fn held_part_leaves_empty_view(&mut self, st: &St) -> Result<(), Signal> {
+    /// it before the link filters `fields` become `fresh`; the view they give has at most one load (`held_part_rows`).
+    pub(super) fn held_part_leaves_empty_view(
+        &mut self,
+        st: &St,
+        fields: &[usize],
+        fresh: &[FieldFilter],
+    ) -> Result<(), Signal> {
         let no_row = {
             let s = st.borrow();
             s.cursor == Cursor::None && s.window.is_empty()
         };
         if no_row && self.held_find_part(st) {
-            assume(Assumption::PageMovesInHeldRows);
-            self.stamp_from_filters(st, false)?;
+            let view = Rc::new(RefCell::new(self.page_rec(st).borrow().clone()));
+            Self::set_link_filters(&mut view.borrow_mut(), fields, fresh.to_vec());
+            if self.held_part_rows(&view)?.is_some() {
+                assume(Assumption::PageMovesInHeldRows);
+                self.stamp_from_filters(st, false)?;
+            }
         }
         Ok(())
     }
 
     /// The read of a part that lands on the last row of its view (`landed`, the only row read down), as after a host move: it reads
     /// every row above, then the row it landed on again, and holds the whole view (assumption `page-moves-in-held-rows`, step
-    /// `14 HFirst` of the `_H` walks, `02 HFirst` of `_H20`). `false`: another part, a view of one row, or one of more rows than
-    /// a load (BC reads those above in blocks, with OpenView only the first: not served).
+    /// `14 HFirst` of the `_H` walks, `02 HFirst` of `_H20`). `false`: another part, a view of one row, or one longer than
+    /// `held_part_rows` answers.
     pub(super) fn held_part_reads_up(&mut self, st: &St, landed: &[WindowRow]) -> Result<bool, Signal> {
         let [last] = landed else {
             return Ok(false);
@@ -698,8 +727,7 @@ impl Session {
             return Ok(false);
         }
         let rec = self.page_rec(st);
-        let rows = self.view_rows(&rec, load_size() + 1)?.len();
-        if rows < 2 || exceeds_a_load(rows) {
+        if !self.held_part_rows(&rec)?.is_some_and(|rows| rows >= 2) {
             return Ok(false);
         }
         assume(Assumption::PageMovesInHeldRows);
