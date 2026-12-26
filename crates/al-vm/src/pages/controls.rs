@@ -38,9 +38,10 @@ impl Session {
         let expanded = st.borrow().expanded.clone();
         // A control write ends the shape `next_held_row_read` reads in (`set_value_reading_held_row` read before this).
         st.borrow_mut().next_held_row = None;
+        let row_before = self.has_source(st).then(|| self.page_rec(st).borrow().fields.to_vec());
+        let dirty_before = st.borrow().dirty;
         // The row a part held before this write (`part_refresh_find_forward.rs` compares it with the row after).
-        let held_row =
-            (st.borrow().host.is_some() && self.has_source(st)).then(|| self.page_rec(st).borrow().fields.to_vec());
+        let held_row = row_before.clone().filter(|_| st.borrow().host.is_some());
         st.borrow_mut().row_before_write = held_row;
         let writes_before = self.write_mark().0;
         let r = match (
@@ -50,6 +51,9 @@ impl Session {
             (Ok(_), Some(failed_insert)) => Err(failed_insert),
             (r, _) => r,
         };
+        if let Some(before) = row_before {
+            self.note_set_value(st, dirty_before, &before);
+        }
         if let (Ok(_), Some(held)) = (&r, refill_held) {
             if !st.borrow().refresh.asked()
                 && self.temp_refill_shape_or_tree(st)

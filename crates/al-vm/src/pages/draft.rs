@@ -674,7 +674,7 @@ impl Session {
     /// Closing a page whose row was changed while ModifyAllowed is false raises `Page cannot be saved.` with the
     /// code TestWrapped and leaves the stored row alone (corpus:"LT Z Page Ext Props Tests":
     /// ZModifyAllowed_1 and _4, a list page opened for edit with one changed field).
-    pub(super) fn close_denied_modify(&mut self, st: &St, test_close: bool) -> Result<(), Signal> {
+    pub(super) fn close_denied_modify(&mut self, st: &St) -> Result<(), Signal> {
         let (cursor, draft, dirty) = {
             let s = st.borrow();
             (s.cursor, s.draft, s.dirty)
@@ -691,7 +691,7 @@ impl Session {
         }
         // A Blob no stream wrote is no change here either, as in `save_row_outcome`: a SetValue on a page variable, then OK of a
         // ListPlus in lookup mode answers LookupOK (corpus-pr2906:"LT SFL Tests"/Page_SetSelectionFilter_BaseShape_Validate `result`).
-        if self.unwritten_blob_close_measured(st, test_close)
+        if self.unwritten_blob_close_measured(st)
             && Self::same_but_unwritten_blobs(&rec.borrow().fields, &self.page_xrec_fields(st))
         {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::PageUnwrittenBlobNoChangeOtherPage);
@@ -700,18 +700,26 @@ impl Session {
         Err(error_code("Page cannot be saved.", "TestWrapped"))
     }
 
-    /// The closes of page-unwritten-blob-no-change-other-page: OK, Cancel and no built-in action of a Card, List, ListPlus,
-    /// Worksheet or a ListPart under a host, and TestPage.Close of a modal Card or List. Every other close keeps the save
-    /// error (a TestPage.Close of a ListPlus is one: BC raises there that the page was already closed).
-    fn unwritten_blob_close_measured(&self, st: &St, test_close: bool) -> bool {
-        let s = st.borrow();
-        let page_type = self.engine.object_facts[s.object as usize].page_type.as_ref();
-        match (page_type.map(|t| t.lower()), test_close) {
-            (Some("card" | "list"), true) => s.modal,
-            (Some("card" | "list" | "listplus" | "worksheet"), false) => true,
-            (Some("listpart"), false) => s.host.is_some(),
+    /// The closes of page-unwritten-blob-no-change-other-page: these page types, while no SetValue changed a value of Rec (a
+    /// value set back to the stored one is a change, and the close keeps the save error).
+    fn unwritten_blob_close_measured(&self, st: &St) -> bool {
+        use al_ir::PageType::*;
+        let page_type = match self.page_type(st) {
+            Some(
+                Card | Document | List | ListPlus | Worksheet | NavigatePage | StandardDialog | ConfirmationDialog,
+            ) => true,
+            Some(Other(t)) => matches!(t.as_str(), "listpart" | "cardpart"),
             _ => false,
-        }
+        };
+        page_type && !st.borrow().set_value_changed_rec
+    }
+
+    /// A SetValue ended on the row that held `before`. The mark lives as long as `dirty`, which ends with the row (a read, a
+    /// save, a new line): the first SetValue on a clean row starts it again, so nothing else has to clear it.
+    pub(super) fn note_set_value(&self, st: &St, dirty_before: bool, before: &[Value]) {
+        let changed = !Self::same_but_unwritten_blobs(&self.page_rec(st).borrow().fields, before);
+        let mut s = st.borrow_mut();
+        s.set_value_changed_rec = changed || (dirty_before && s.set_value_changed_rec);
     }
 
     pub(super) fn save_row(&mut self, st: &St) -> Result<(), Signal> {

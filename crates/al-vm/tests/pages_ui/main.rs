@@ -83,6 +83,7 @@ mod list_caption_expression;
 mod list_caption_filter;
 mod list_caption_relation_where;
 mod list_mode_reopen;
+mod page_close_unwritten_blob;
 mod page_events_counter;
 mod part_find_again_at_open;
 mod relation_text_entry;
