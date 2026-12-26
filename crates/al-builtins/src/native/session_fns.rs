@@ -96,7 +96,7 @@ pub(super) fn start_session_timeout_first(
     _: Option<&mut Value>,
     args: &mut [Value],
 ) -> Result<Value, Signal> {
-    if !c.install_scope() && c.in_test_run() && c.hub_disabled() {
+    if !c.install_scope() && c.starts_sessions() {
         return unsupported(
             "StartSession with the Timeout before the Company under Disabled test isolation (not pinned)",
         );
@@ -118,7 +118,7 @@ pub(super) fn start_session_of(c: &mut dyn Ctx, args: &mut [Value], timeout: boo
     // TestIsolation = Disabled or none (corpus:"LT SD Isol StartSession"/S1_RemovesTheSessionRow,
     // corpus:"LT SD Isol StartSession"/S2_StartSessionInATest, corpus:"LT SD Isol StartSession"/S3_NextTestSeesTheSessionRow). The session runs to its end inside the call (`Ctx::start_background_session`, which refuses what no probe
     // measures). Under Function it fails as under Codeunit (corpus:"LT RQ Function A"/RQ_F03_StartSession; the file header of corpus:"LT SD Isol StartSession").
-    if c.in_test_run() && c.hub_disabled() {
+    if c.starts_sessions() {
         // SessionId, CodeunitId, [Company, [Record]] and the overloads with a Timeout after the Record. A session that
         // ends before its Timeout runs as one without; one that would still run at it is refused
         // (`Ctx::start_background_session_timeout`).

@@ -780,6 +780,9 @@ impl al_builtins::native::Ctx for Session {
     fn hub_disabled(&self) -> bool {
         self.hub_disabled
     }
+    fn starts_sessions(&self) -> bool {
+        self.background_session || self.in_test_codeunit && self.hub_disabled
+    }
     fn start_background_session(
         &mut self,
         codeunit: i32,

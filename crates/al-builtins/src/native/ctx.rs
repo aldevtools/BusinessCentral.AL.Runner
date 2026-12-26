@@ -645,6 +645,11 @@ pub trait Ctx: FormatCtx {
     fn hub_disabled(&self) -> bool {
         false
     }
+    /// Whether `StartSession` starts a session here: in a test codeunit under Disabled isolation, and in a session such a test
+    /// started (al-vm `bgsession.rs`).
+    fn starts_sessions(&self) -> bool {
+        self.in_test_run() && self.hub_disabled()
+    }
     /// `StartSession(var SessionId, CodeunitId [, Company [, var Record]])` under Disabled test isolation: runs the
     /// codeunit's OnRun in a new session to its end and commits what it wrote; the new session's id.
     fn start_background_session(
