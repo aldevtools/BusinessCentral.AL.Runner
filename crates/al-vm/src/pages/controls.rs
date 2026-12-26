@@ -781,7 +781,7 @@ impl Session {
         if self.blank_enum_new_line_unchanged(st, blank_list_rows, blank_enum.as_ref(), &current) {
             return Ok(Value::Null);
         }
-        let decimal = self.typed_decimal_entry((st, idx), (&ty, &arg), &fmt, from_variant, &refuse_bound, &caption)?;
+        let decimal = self.typed_number_entry((st, idx), (&ty, &arg), &fmt, from_variant, &refuse_bound, &caption)?;
         let parsed = decimal.unwrap_or_else(|| match blank_enum {
             Some(v) => Ok(v),
             None => {
@@ -816,25 +816,13 @@ impl Session {
                 // A Date adds how the client reads one (corpus:"W2 Value Tests"/Date_IsoSpellings and
                 // corpus:"W5 WorkDate Tests", BC 27.5 and 29.0); the text holds a CR, a backslash, a CR and
                 // a backslash where one would expect line breaks.
-                // An Integer variable adds why (corpus:"W2 Assign Tests"/ValueAssign_IntegerControl_TextAndNonNumber).
-                // A table field on a card does too (corpus:"LT AH Card Tests"/Close_AfterFailedIntegerConversion, corpus:"LT P82 TestField"/SetValue_Invalid).
-                // A table field on a list is not pinned.
+                // An Integer and a Decimal add why: `number_refusal_reason`.
                 let card_field = rec_bound && !no_row && !self.is_list(st);
-                if matches!(ty, RtType::Integer) {
-                    if rec_bound && !card_field {
-                        return unsupported(
-                            "SetValue of a text that is not a number on an Integer field of a list or of a page without a row (the text is not pinned)",
-                        );
-                    }
-                    msg.push_str(&format!(" The value \"{text}\" can't be evaluated into type Integer."));
-                }
-                // A Decimal says what was wrong (testpage/PnC07TestPage.al:ValueAssign_Number_FromText_And_Decimal, a list;
-                // corpus:"LT AH Card Tests"/Close_AfterFailedDecimalConversion and corpus:"LT P82 TestField"/SetValue_Invalid, a card).
-                if ((rec_bound && !no_row) || no_source_expr) && matches!(ty, RtType::Decimal) {
-                    msg.push_str(&format!(" {}", al_builtins::pagefmt::typed_decimal::refusal(&text)));
-                }
+                let reason =
+                    self.number_refusal_reason(st, (&ty, &text), (rec_bound, card_field), no_row, no_source_expr)?;
+                msg.push_str(&reason);
                 // The number conversion of a table field on a card is a TestValidation error (corpus:"LT AH Card Tests"/Close_AfterFailedIntegerConversion, corpus:"LT AH Card Tests"/Close_AfterFailedDecimalConversion).
-                if card_field && matches!(ty, RtType::Integer | RtType::Decimal) {
+                if card_field && !reason.is_empty() {
                     return Err(refuse_bound(msg));
                 }
                 if matches!(ty, RtType::Date) {

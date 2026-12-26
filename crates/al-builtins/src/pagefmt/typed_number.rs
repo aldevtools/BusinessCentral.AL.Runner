@@ -1,6 +1,6 @@
-//! A text typed into a Decimal control of a test page: the number it reads as, or why the client refuses it (al-runner issue
-//! 11889, assumption `testpage-typed-decimal-places`). Entry points: `read` (typed text), `read_in_variant` (a text that a
-//! Variant holds), `places_refusal`, `not_a_part`, `translated`, `not_evaluated`.
+//! A text typed into a Decimal or Integer control of a test page: the number it reads as, or why the client refuses it
+//! (al-runner issue 11889, assumption `testpage-typed-decimal-places`). Entry points: `read` (typed text), `read_integer`,
+//! `read_in_variant` (a text that a Variant holds), `places_refusal`, `not_a_part`, `translated`, `not_evaluated`.
 use rust_decimal::{Decimal, RoundingStrategy};
 
 /// From this many decimal places on a control has no limit: `DecimalPlaces = 0 : 18` takes 19 typed places and keeps the first 18
@@ -61,27 +61,37 @@ enum Fault {
     Part(String),
     /// A sentence of its own.
     Sentence(&'static str),
+    /// The text ends behind this character, where a value has to follow.
+    NoValueAfter(char),
     /// Not measured, or no single part to name: the whole text is quoted.
     Whole,
 }
 
 const MISSING: &str = "A character is missing at the end of the expression.";
 const NOT_OPENED: &str = "No opening parenthesis to match closing parenthesis.";
+const NO_VALUE_AFTER: &str = "Value is missing after ";
 const BY_ZERO: &str = "You cannot use an expression that divides by zero.";
 
 /// A calculation with `+ - * /` and parentheses, `*` and `/` first, from left to right (observed on a local BC, standalone app
-/// `Typed decimal rest`: Typed_Calc1, Typed_Calc2, Typed_Calc3, Typed_Form).
+/// `Typed decimal rest`: Typed_Calc1, Typed_Calc2, Typed_Calc3, Typed_Form, and `Typed decimal more`: Typed_Rest1, Typed_Rest2).
 struct Calculation<'a> {
     rest: &'a str,
+    /// The operator or opening parenthesis read last.
+    last: char,
 }
 
 impl<'a> Calculation<'a> {
     fn value(text: &'a str) -> Result<Decimal, Fault> {
-        let mut c = Calculation { rest: text };
+        let mut c = Calculation { rest: text, last: ' ' };
         let d = c.sum()?;
-        match c.rest.trim_matches(' ') {
-            "" => Ok(d),
-            r if r.starts_with(['(', ')']) => Err(Fault::Sentence(NOT_OPENED)),
+        // Behind an operand any character is taken as the operator: `(2)(3)` fails at its last `)`, `(2)3` and `(1)(` for the
+        // value behind it.
+        let mut rest = c.rest.trim_matches(' ').chars();
+        match (rest.next(), rest.as_str()) {
+            (None, _) => Ok(d),
+            (Some(')'), _) => Err(Fault::Sentence(NOT_OPENED)),
+            (Some('('), r) if r.ends_with(')') => Err(Fault::Sentence(NOT_OPENED)),
+            (Some(op), "") => Err(Fault::NoValueAfter(op)),
             _ => Err(Fault::Whole),
         }
     }
@@ -90,6 +100,7 @@ impl<'a> Calculation<'a> {
         let t = self.rest.trim_start_matches(' ');
         let op = t.chars().next().filter(|c| of.contains(c))?;
         self.rest = &t[1..];
+        self.last = op;
         Some(op)
     }
 
@@ -115,15 +126,19 @@ impl<'a> Calculation<'a> {
     }
 
     /// `(...)` or a number, each with one sign directly in front. The first character of a number is taken whatever it is, so
-    /// `*2`, `--5` and the `)` of `()` are the parts the refusal names.
+    /// `*2`, `--5` and the `)` of `()` are the parts the refusal names, with the blanks in front (` 3E2` of `1 + 3E2`).
     fn operand(&mut self) -> Result<Decimal, Fault> {
         let t = self.rest.trim_start_matches(' ');
         let body = t.strip_prefix(['-', '+']).unwrap_or(t);
         let Some(first) = body.chars().next() else {
-            return Err(if t.is_empty() { Fault::Whole } else { Fault::Sentence(MISSING) });
+            return Err(if t.is_empty() {
+                Fault::NoValueAfter(self.last)
+            } else {
+                Fault::Sentence(MISSING)
+            });
         };
         if first == '(' {
-            self.rest = &body[1..];
+            (self.rest, self.last) = (&body[1..], first);
             let d = self.sum()?;
             let after = self.rest.trim_start_matches(' ');
             self.rest = match after.strip_prefix(')') {
@@ -133,10 +148,12 @@ impl<'a> Calculation<'a> {
             };
             return Ok(if t.starts_with('-') { -d } else { d });
         }
-        let from = t.len() - body.len() + first.len_utf8();
-        let end = t[from..].find(['+', '-', '*', '/', ')']).map_or(t.len(), |i| from + i);
-        let part = &t[..end];
-        self.rest = &t[end..];
+        let from = self.rest.len() - body.len() + first.len_utf8();
+        let end = self.rest[from..]
+            .find(['+', '-', '*', '/', ')'])
+            .map_or(self.rest.len(), |i| from + i);
+        let (part, rest) = self.rest.split_at(end);
+        self.rest = rest;
         match number(part) {
             Some(n) => Ok(n.value),
             None if part.trim_end_matches(' ') == part => Err(Fault::Part(part.to_string())),
@@ -145,25 +162,23 @@ impl<'a> Calculation<'a> {
     }
 }
 
-/// The value of a typed calculation, or the sentence of its refusal. A sign at the end belongs to the whole text: `(1.234)-` is
-/// -1.234 and `1+` is 1.
+/// The value of a typed calculation, or the sentence of its refusal. A sign at the end belongs to the whole text: `1+2-` is -3 and
+/// `1+` is 1.
 fn calculation(text: &str) -> Result<Decimal, String> {
-    let t = text.trim_matches(' ');
-    let signless = t.strip_suffix(['-', '+']).filter(|r| !r.is_empty());
-    let value = Calculation::value(signless.unwrap_or(t)).map(|d| match signless {
-        Some(_) if t.ends_with('-') => -d,
-        _ => d,
-    });
-    // A sign at the end of a calculation with an operator of its own is not measured.
-    let value = match signless {
-        Some(r) if value.is_ok() && r[1..].contains(['+', '-', '*', '/']) => Err(Fault::Whole),
-        _ => value,
-    };
-    value.map_err(|f| match f {
-        Fault::Part(p) => not_a_part(&p),
-        Fault::Sentence(s) => s.to_string(),
-        Fault::Whole => not_a_part(text),
-    })
+    let t = text.trim_end_matches(' ');
+    let signless = t.strip_suffix(['-', '+']).filter(|r| !r.trim_matches(' ').is_empty());
+    let value = Calculation::value(signless.unwrap_or(text));
+    value
+        .map(|d| match signless {
+            Some(_) if t.ends_with('-') => -d,
+            _ => d,
+        })
+        .map_err(|f| match f {
+            Fault::Part(p) => not_a_part(&p),
+            Fault::Sentence(s) => s.to_string(),
+            Fault::NoValueAfter(c) => format!("{NO_VALUE_AFTER}{c}."),
+            Fault::Whole => not_a_part(text),
+        })
 }
 
 fn rounded(d: Decimal, max: u32) -> Decimal {
@@ -196,6 +211,19 @@ pub fn read(text: &str, max: u32) -> Typed {
     Typed::Number(n.value.round_dp_with_strategy(kept, RoundingStrategy::ToZero))
 }
 
+/// The typed text `text` in an Integer or BigInteger control: a number with a sign on either side or in parentheses, which make it
+/// negative; thousands separators stand anywhere behind the first digit, and only zeros behind the point. A calculation is none
+/// (observed on a local BC, standalone app `Typed decimal more`: Typed_Int1 to Typed_Int5).
+pub fn read_integer(text: &str) -> Option<Decimal> {
+    let t = text.trim_matches(' ');
+    let inner = t.strip_prefix('(').and_then(|r| r.strip_suffix(')'));
+    let n = number(inner.unwrap_or(t))?;
+    if n.places > 0 || (inner.is_some() && n.signed) {
+        return None;
+    }
+    Some(if inner.is_some() { -n.value } else { n.value })
+}
+
 /// The text a Variant holds, read as a number and rounded to `max` places. `None`: BC raises the error of `not_evaluated`, for the
 /// empty text, an exponent, parentheses and a calculation too (corpus-pr2842:"TP Typed Decimal Entries"/Variant_Exponent,
 /// Variant_LeadingZeroAndBlanks, Variant_NotANumber, Variant_Sign).
@@ -203,13 +231,13 @@ pub fn read_in_variant(text: &str, max: u32) -> Option<Decimal> {
     number(text).map(|n| rounded(n.value, max.min(NO_LIMIT)))
 }
 
-/// The error text of a Variant's text that is no number, in the languages measured
+/// The error text of a Variant's text that is no number of the type `ty`, in the languages measured
 /// (corpus-pr2842:"TP Typed Decimal Entries"/Language_1031_InVariant, Language_1043_InVariant).
-pub fn not_evaluated(text: &str, language: i32) -> Option<String> {
+pub fn not_evaluated(text: &str, ty: &str, language: i32) -> Option<String> {
     Some(match language {
-        1033 => format!("The value \"{text}\" can't be evaluated into type Decimal."),
-        1031 => format!("Der Wert „{text}“ kann nicht in Typ Decimal ausgewertet werden."),
-        1043 => format!("De waarde \"{text}\" kan niet worden geëvalueerd tot type Decimal."),
+        1033 => format!("The value \"{text}\" can't be evaluated into type {ty}."),
+        1031 => format!("Der Wert „{text}“ kann nicht in Typ {ty} ausgewertet werden."),
+        1043 => format!("De waarde \"{text}\" kan niet worden geëvalueerd tot type {ty}."),
         _ => return None,
     })
 }
@@ -245,6 +273,25 @@ pub fn not_a_part(part: &str) -> String {
     format!("'{part}{NOT_A_PART}")
 }
 
+/// The refusals of a calculation in English, German and Dutch (standalone app `Typed decimal more`: Typed_L1031, Typed_L1043).
+const CALCULATION: [[&str; 3]; 3] = [
+    [
+        BY_ZERO,
+        "Ein Ausdruck, der durch null geteilt wird, darf nicht verwendet werden.",
+        "U kunt geen expressie met deling door nul gebruiken.",
+    ],
+    [
+        MISSING,
+        "Am Ende des Ausdrucks fehlt ein Zeichen.",
+        "Er ontbreekt een teken aan het einde van de expressie.",
+    ],
+    [
+        NOT_OPENED,
+        "Der Klammerausdruck ist unvollständig (runde Klammer links fehlt).",
+        "Er is geen openingshaakje dat overeenkomt met het sluithaakje.",
+    ],
+];
+
 /// The German or Dutch text of a refusal of a Decimal entry; `hint` is the Refresh hint. The sentence in front stays English
 /// (corpus-pr2842:"TP Typed Decimal Entries"/Language_1031, Language_1043). `None`: not such a refusal.
 pub fn translated(language: i32, msg: &str, hint: &str) -> Option<String> {
@@ -258,6 +305,8 @@ pub fn translated(language: i32, msg: &str, hint: &str) -> Option<String> {
             true => format!("{head} Dieses Feld kann maximal {max} Dezimalstellen enthalten."),
             false => format!("{head} Het veld kan maximaal {max} decimale posities bevatten."),
         }
+    } else if let Some((head, [_, de, nl])) = CALCULATION.iter().find_map(|s| Some((msg.strip_suffix(s[0])?, s))) {
+        format!("{head}{}", if german { de } else { nl })
     } else {
         let (head, part) = msg.strip_suffix(NOT_A_PART)?.split_once("'. '")?;
         match german {
@@ -277,4 +326,129 @@ pub fn translated(language: i32, msg: &str, hint: &str) -> Option<String> {
 /// Whether the languages of the refusal texts are measured.
 pub fn language_measured(language: i32) -> bool {
     matches!(language, 1031 | 1033 | 1043)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn shown(text: &str, max: u32) -> String {
+        match read(text, max) {
+            Typed::Number(d) => d.normalize().to_string(),
+            Typed::TooManyPlaces(_) => "too many places".into(),
+            Typed::Refused(why) => why,
+        }
+    }
+
+    /// The numbers and calculations BC reads in a control with two places (`Typed decimal rest`: Typed_Calc*, Typed_Blank, Typed_Form).
+    #[test]
+    fn a_typed_calculation_is_read_and_rounded() {
+        for (text, value) in [
+            ("1+2*3", "7"),
+            ("9-2-3", "4"),
+            ("8/2/2", "2"),
+            ("1+ 2", "3"),
+            ("2*-3", "-6"),
+            ("-(1+2)", "-3"),
+            ("(1+2)*(3+4)", "21"),
+            ("((1.234))", "1.23"),
+            ("(1.234)-", "-1.23"),
+            ("1+", "1"),
+            ("3-1.", "2"),
+            ("1,000+1", "1001"),
+            (" -1.234", "-1.23"),
+            ("1.234 -", "-1.23"),
+            (" ", "0"),
+            (".5", "0.5"),
+            ("1,,2", "12"),
+            ("5,", "5"),
+            ("2--3", "5"),
+            ("1+2-", "-3"),
+            ("1*2-", "-2"),
+        ] {
+            assert_eq!(shown(text, 2), value, "{text}");
+        }
+    }
+
+    /// Which part of the text the refusal names (the same cells).
+    #[test]
+    fn a_refusal_names_the_part_that_is_no_number() {
+        for (text, part) in [
+            ("*2", "*2"),
+            ("()", ")"),
+            ("2(3)", "2(3"),
+            ("2^3", "2^3"),
+            ("--5", "--5"),
+            ("+ 1.234", "+ 1.234"),
+            ("1.23 4", "1.23 4"),
+            (".", "."),
+            (",5", ",5"),
+            ("1.2,3", "1.2,3"),
+            ("1.5E+1", "1.5E"),
+            ("5-3E2", "3E2"),
+            ("1 + 3E2", " 3E2"),
+            ("2 * 3 4", " 3 4"),
+        ] {
+            assert_eq!(shown(text, 2), not_a_part(part), "{text}");
+        }
+        for (text, why) in [
+            ("1/(1-1)", BY_ZERO),
+            ("(1+2", MISSING),
+            ("-", MISSING),
+            ("1+2)", NOT_OPENED),
+            ("(2)(3)", NOT_OPENED),
+            ("5*", "Value is missing after *."),
+            ("1+-", "Value is missing after +."),
+            ("3-(", "Value is missing after (."),
+            ("(1)(", "Value is missing after (."),
+            ("(2)3", "Value is missing after 3."),
+        ] {
+            assert_eq!(shown(text, 2), why, "{text}");
+        }
+    }
+
+    /// Only a plain number is held to the places; from 18 places on the first 18 digits are kept.
+    #[test]
+    fn a_plain_number_is_held_to_the_places() {
+        assert_eq!(shown("1.234", 2), "too many places");
+        assert_eq!(shown(" 1.234 ", 2), "too many places");
+        assert_eq!(shown("1.2300", 2), "1.23");
+        assert_eq!(shown("1.2345678901234567891", 18), "1.23456789012345678");
+        assert_eq!(read_in_variant("1.235", 2).map(|d| d.to_string()), Some("1.24".into()));
+        for text in ["(1)", "1+1", "1E2", "- 1", "-5-", "", " "] {
+            assert_eq!(read_in_variant(text, 2), None, "{text}");
+        }
+    }
+
+    #[test]
+    fn a_typed_integer_is_read() {
+        for (text, value) in [
+            ("12,34", 1234),
+            ("5,", 5),
+            ("5-", -5),
+            ("(5)", -5),
+            ("1.0", 1),
+            ("5.", 5),
+            ("-1,234", -1234),
+        ] {
+            assert_eq!(read_integer(text), Some(value.into()), "{text}");
+        }
+        for text in [",5", "1+1", "1.5", "1 234", "- 5"] {
+            assert_eq!(read_integer(text), None, "{text}");
+        }
+    }
+
+    /// The hint is translated with the refusal; a language without measured texts gives nothing.
+    #[test]
+    fn a_refusal_is_translated() {
+        let msg = places_refusal("1.2345678901234567890", "Amount", 2);
+        assert!(msg.starts_with("Your entry of '1.234567...34567890' is not"), "{msg}");
+        let german = translated(1031, &msg, " (Select Refresh to discard errors)").unwrap_or_default();
+        assert!(german.ends_with(
+            "maximal 2 Dezimalstellen enthalten. (Wählen Sie 'Aktualisieren' aus, um Fehler zu verwerfen.)"
+        ));
+        assert_eq!(translated(1036, &msg, ""), None);
+        assert_eq!(translated(1031, "Some other text.", ""), None);
+        assert_eq!(not_evaluated("x", "Decimal", 1036), None);
+    }
 }

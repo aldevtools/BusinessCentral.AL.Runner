@@ -65,7 +65,7 @@ pub(super) fn validation_signal(
     let integer_entry = msg.ends_with(" can't be evaluated into type Integer.");
     let suffix = if frame.draft_key && integer_entry { "" } else { suffix };
     let name = &page_of(engine, st).controls[idx].name;
-    let decimal = al_builtins::pagefmt::typed_decimal::translated(frame.language, &msg, suffix);
+    let decimal = al_builtins::pagefmt::typed_number::translated(frame.language, &msg, suffix);
     if decimal.is_some() {
         al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TestPageTypedDecimalPlaces);
     }

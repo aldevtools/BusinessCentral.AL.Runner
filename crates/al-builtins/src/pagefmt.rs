@@ -7,7 +7,7 @@
 
 mod other_datetime;
 mod typed_datetime;
-pub mod typed_decimal;
+pub mod typed_number;
 
 pub use typed_datetime::{german_refusal as german_datetime_refusal, refusal as datetime_refusal};
 

@@ -1,0 +1,162 @@
+//! `SetValue` of a text on a Decimal control: the VM side of `al_builtins::pagefmt::typed_number`, under the assumption
+//! `testpage-typed-decimal-places`. Entry point: `typed_number_entry`.
+use super::*;
+use al_builtins::assumptions::{Assumption, assume};
+use al_builtins::pagefmt::typed_number::{self, Typed};
+use al_builtins::pagefmt::{ControlFormat, ParseError};
+
+impl Session {
+    /// What the text `text`, handed to the Decimal control `idx` with format `fmt`, reads as. `None`: no text on a Decimal control,
+    /// or a language whose refusal texts are not measured; `parse_control_text` reads it then. A number with too many places is
+    /// refused with `refuse`, unless the page shows no row (corpus-pr2842:"TP Typed Decimal Routes"/Route_NoRow).
+    pub(super) fn typed_number_entry(
+        &self,
+        (st, idx): (&St, usize),
+        (ty, arg): (&RtType, &Value),
+        fmt: &ControlFormat,
+        from_variant: bool,
+        refuse: &dyn Fn(String) -> Signal,
+        caption: &str,
+    ) -> Result<Option<Result<Value, ParseError>>, Signal> {
+        let (Value::Text(text) | Value::Code(text)) = arg else {
+            return Ok(None);
+        };
+        let language = al_builtins::format::FormatCtx::language(self);
+        if matches!(ty, RtType::Integer | RtType::BigInteger) && language == 1033 {
+            return typed_integer(text, ty, fmt, from_variant);
+        }
+        if !matches!(ty, RtType::Decimal) {
+            return Ok(None);
+        }
+        if !typed_number::language_measured(language) {
+            return Ok(None);
+        }
+        let max = fmt.most_places();
+        // What the entry read as before; the assumption marks each entry that now reads differently.
+        let before = al_builtins::pagefmt::parse_control_text(text, ty, fmt, &|_, _| None).ok();
+        let number = |d: rust_decimal::Decimal| {
+            if !matches!(&before, Some(Value::Decimal(b)) if *b == d) {
+                assume(Assumption::TestPageTypedDecimalPlaces);
+            }
+            Ok(Some(Ok(Value::Decimal(d))))
+        };
+        if from_variant {
+            if let Some(d) = typed_number::read_in_variant(text, max) {
+                return number(d);
+            }
+            assume(Assumption::TestPageTypedDecimalPlaces);
+            let message = typed_number::not_evaluated(text, "Decimal", language).unwrap_or_default();
+            return Err(error_code(message, "Evaluate:Format"));
+        }
+        match typed_number::read(text, max) {
+            Typed::Number(d) => number(d),
+            Typed::TooManyPlaces(_) if !self.shows_no_row(st, idx) => {
+                assume(Assumption::TestPageTypedDecimalPlaces);
+                Err(refuse(typed_number::places_refusal(text, caption, max)))
+            }
+            Typed::TooManyPlaces(d) => number(d),
+            Typed::Refused(_) => {
+                if before.is_some() {
+                    assume(Assumption::TestPageTypedDecimalPlaces);
+                }
+                Ok(Some(Err(ParseError::Invalid)))
+            }
+        }
+    }
+
+    /// The sentence behind "Your entry of ..." that says why a number control refuses the typed text `text`, with a blank in front;
+    /// empty where BC gives none or none is measured. An Integer variable has it (corpus:"W2 Assign
+    /// Tests"/ValueAssign_IntegerControl_TextAndNonNumber), and a table field on a card (corpus:"LT AH Card
+    /// Tests"/Close_AfterFailedIntegerConversion, corpus:"LT P82 TestField"/SetValue_Invalid); a table field on a list is not pinned.
+    pub(super) fn number_refusal_reason(
+        &self,
+        st: &St,
+        (ty, text): (&RtType, &str),
+        (rec_bound, card_field): (bool, bool),
+        no_row: bool,
+        no_source_expr: bool,
+    ) -> Result<String, Signal> {
+        match ty {
+            RtType::Integer if rec_bound && !card_field => unsupported(
+                "SetValue of a text that is not a number on an Integer field of a list or of a page without a row (the text is not pinned)",
+            ),
+            RtType::Integer => Ok(format!(" The value \"{text}\" can't be evaluated into type Integer.")),
+            // Observed on a local BC, standalone app `Typed decimal more`: Typed_Int3.
+            RtType::BigInteger
+                if card_field && self.is_card(st) && al_builtins::format::FormatCtx::language(self) == 1033 =>
+            {
+                assume(Assumption::TestPageTypedDecimalPlaces);
+                Ok(format!(
+                    " The value \"{text}\" can't be evaluated into type BigInteger."
+                ))
+            }
+            RtType::Decimal => {
+                // A page variable on a card with a source table (the same app: Typed_Var).
+                let variable = !rec_bound && !no_source_expr && self.is_card(st) && self.has_source(st);
+                if variable {
+                    assume(Assumption::TestPageTypedDecimalPlaces);
+                }
+                // A list (testpage/PnC07TestPage.al:ValueAssign_Number_FromText_And_Decimal), a card (corpus:"LT AH Card
+                // Tests"/Close_AfterFailedDecimalConversion, corpus:"LT P82 TestField"/SetValue_Invalid).
+                match (rec_bound && !no_row) || no_source_expr || variable {
+                    true => Ok(format!(" {}", typed_number::refusal(text))),
+                    false => Ok(String::new()),
+                }
+            }
+            _ => Ok(String::new()),
+        }
+    }
+
+    /// How the refusal of a number outside MinValue / MaxValue names the Decimal `d`: a typed number with the places it was typed
+    /// with, any other with the places of the control; never with thousands separators (corpus-pr2842:"TP Typed Decimal
+    /// Entries"/Text_Bounds_1, Text_Bounds_2, Variant_Bounds; `*_Bound*` of the standalone app `Typed decimal rest`).
+    pub(super) fn decimal_beyond_bound(
+        &self,
+        d: rust_decimal::Decimal,
+        typed: bool,
+        places: Option<(u32, u32)>,
+    ) -> String {
+        let shown = match typed {
+            true => d.to_string(),
+            false => al_builtins::pagefmt::decimal_text(&d, places.unwrap_or((2, 2))).replace(',', ""),
+        };
+        if shown != format!("{d:.2}") {
+            assume(Assumption::TestPageTypedDecimalPlaces);
+        }
+        shown
+    }
+}
+
+/// The text `text` handed to an Integer or BigInteger control, where it reads otherwise than `parse_control_text` reads it: a typed
+/// one takes thousands separators, a sign at the end, parentheses and zeros behind the point; one in a Variant raises the Evaluate
+/// error (observed on a local BC, standalone app `Typed decimal more`: Typed_Int1 to Typed_Int5, Variant_Int).
+fn typed_integer(
+    text: &str,
+    ty: &RtType,
+    fmt: &ControlFormat,
+    from_variant: bool,
+) -> Result<Option<Result<Value, ParseError>>, Signal> {
+    if al_builtins::pagefmt::parse_control_text(text, ty, fmt, &|_, _| None).is_ok() {
+        return Ok(None);
+    }
+    if from_variant {
+        assume(Assumption::TestPageTypedDecimalPlaces);
+        let name = if matches!(ty, RtType::Integer) {
+            "Integer"
+        } else {
+            "BigInteger"
+        };
+        return Err(error_code(
+            typed_number::not_evaluated(text, name, 1033).unwrap_or_default(),
+            "Evaluate:Format",
+        ));
+    }
+    let value = typed_number::read_integer(text).and_then(|d| match ty {
+        RtType::Integer => i32::try_from(d).ok().map(Value::Integer),
+        _ => i64::try_from(d).ok().map(Value::BigInteger),
+    });
+    Ok(value.map(|v| {
+        assume(Assumption::TestPageTypedDecimalPlaces);
+        Ok(v)
+    }))
+}
