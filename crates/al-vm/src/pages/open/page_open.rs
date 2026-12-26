@@ -353,9 +353,10 @@ impl Session {
     fn on_open_page(&mut self, st: &St, linked: bool) -> Result<Option<Value>, Signal> {
         self.pages.run_page_link_opening += u32::from(linked);
         let before = self.rec_before_open(st)?;
+        self.note_set_record_filters(st);
         let filters_before = self.filters_before_open(st);
         let caption_before = st.borrow().caption.clone();
-        let opened = self.page_trigger(st, "onopenpage", vec![]);
+        let opened = self.on_open_page_noting_lookup(st);
         // A caption OnOpenPage replaces (set in OnInit, say) stays `Elsewhere`: only OnOpenPage's own is measured.
         if caption_before.is_none() && st.borrow().caption.is_some() {
             st.borrow_mut().caption_set.changed_by_on_open_page();
@@ -399,6 +400,23 @@ impl Session {
             Some(al_builtins::value::RtType::Record(t, _)) => Some(*t as usize),
             _ => None,
         })
+    }
+
+    /// OnOpenPage, noting the lookup mode the page was opened in where the trigger switched it (`opened_as_lookup`).
+    /// A TableRelation lookup runs the trigger before the open too (`lookup_pre_open`): the mode before that first run counts.
+    pub(in crate::pages) fn on_open_page_noting_lookup(&mut self, st: &St) -> Result<Option<Value>, Signal> {
+        let opened_in = {
+            let s = st.borrow();
+            if s.lookup_kind == LookupKind::Relation {
+                s.opened_as_lookup()
+            } else {
+                s.lookup
+            }
+        };
+        let opened = self.page_trigger(st, "onopenpage", vec![]);
+        let mut s = st.borrow_mut();
+        s.lookup_before_open_trigger = (s.lookup != opened_in).then_some(opened_in);
+        opened
     }
 
     /// OnInit of a page not constructed yet, the settings it leaves, and the parts' OnInit.
@@ -500,6 +518,8 @@ impl Session {
             s.caption_at_open(first_run);
             s.opening = true;
             s.set_record_after_close = false;
+            s.row_before_action = None;
+            s.left_row_unmeasured = false;
             s.ran_non_modal = false;
             s.or_group_dropped = false;
             s.unpinned_filter_fields = Vec::new();
@@ -554,7 +574,7 @@ impl Session {
         // writes, counts and steps to) is not pinned: refused (docs/probes-needed.md).
         // A record keyed on a row-dependent FlowField: refused (`page_record_refusal`).
         self.page_record_refusal(st, record.as_ref(), has_source)?;
-        let record = self.card_record_without_its_view(st, record);
+        let record = self.record_without_its_view(st, record)?;
         note_handed_primary(st, record.as_ref());
 
         if let (Some(r), true) = (&record, has_source) {
