@@ -197,9 +197,9 @@ pub struct RunOptions {
     /// The dependency apps the run skipped, as the log names them (`deps::Dependencies::skipped`): a lookup by id of an
     /// object no loaded app declares is then refused, as it may land in one of them (`al_vm::Engine::skipped_apps`).
     pub skipped_dependencies: Vec<String>,
-    /// The caller lists its dependency apps in the order its environment publishes them: partner apps with no
-    /// dependency path between them then install in that order, with the compile cache too (ADR-082 decision 1,
-    /// `cache::install_list`). Set by `al-test-cli`, whose expected values the corpus CI job recorded in that order.
+    /// The caller's list is its install order: partner dependency apps with no dependency path between them install in
+    /// that order, with the compile cache too (ADR-082 decision 1, `cache::install_list`). Set by `al-test-cli`, whose
+    /// list follows the corpus CI job's publish order except for some independent apps (ADR-082, "Corpus passes").
     /// Default `false`: the compile cache orders such apps by name.
     pub published_in_order: bool,
     /// Per dependency app (by app id), the reader of its package's layout files (`deps::Dependencies::layout_sources`): a
