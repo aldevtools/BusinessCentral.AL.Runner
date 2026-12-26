@@ -184,7 +184,12 @@ impl Session {
         };
         if !declares_only(host_object, &PAGE_PROPERTIES)
             || !declares_only(object, &[&PAGE_PROPERTIES[..], &["editable"]].concat())
-            || control.prop("updatepropagation").is_some()
+            // The part control as the cells have it: in no group, with `ApplicationArea` and `SubPageLink` alone.
+            || control.parent.is_some()
+            || !control.ext_modifies.is_empty()
+            || control.props.iter().any(|(n, _)| {
+                !["applicationarea", "subpagelink"].iter().any(|a| n.eq_ignore_ascii_case(a))
+            })
             || ![host, child].into_iter().all(|st| self.on_a_normal_table(st))
         {
             return None;

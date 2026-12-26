@@ -521,3 +521,47 @@ page 79904 "NGL Doc Refreshing"
         }
     }
 }
+
+page 79905 "NGL Doc Visible"
+{
+    PageType = Document;
+    SourceTable = "NGL Host";
+    ApplicationArea = All;
+    layout
+    {
+        area(Content)
+        {
+            field("No."; Rec."No.") { ApplicationArea = All; }
+            part(Lines; "NGL Lines")
+            {
+                ApplicationArea = All;
+                Visible = true;
+                SubPageLink = "Code" = field("Code");
+            }
+        }
+    }
+}
+
+
+page 79906 "NGL Doc Group"
+{
+    PageType = Document;
+    SourceTable = "NGL Host";
+    ApplicationArea = All;
+    layout
+    {
+        area(Content)
+        {
+            field("No."; Rec."No.") { ApplicationArea = All; }
+            group(Around)
+            {
+            part(Lines; "NGL Lines")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Code" = field("Code");
+            }
+            }
+        }
+    }
+}
+
