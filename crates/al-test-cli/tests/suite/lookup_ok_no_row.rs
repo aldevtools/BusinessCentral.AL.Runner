@@ -208,6 +208,11 @@ fn a_record_handed_back_by_a_cancelled_lookup_flags_at_its_read() {
              Cancelled(R);
              asserterror R.TestField(Grp, 'Y');
          end;
+         [Test] [HandlerFunctions('LeaveThenCancel')] procedure FieldRefOfChangedField() var R: Record \"LNR Row\"; RR: RecordRef; begin
+             Cancelled(R);
+             RR.GetTable(R);
+             if Format(RR.Field(1).Value()) <> '' then Error('no');
+         end;
          [ModalPageHandler] procedure LeaveThenCancel(var P: TestPage \"LNR Plain List\") var R: Record \"LNR Row\"; begin
              R.Get('A'); R.Grp := 'Y'; R.Modify(); P.Cancel().Invoke(); end; }}"
     );
@@ -226,6 +231,7 @@ fn a_record_handed_back_by_a_cancelled_lookup_flags_at_its_read() {
         ("ReadKeptField", false),
         ("TestFieldOfChangedField", true),
         ("FailedTestFieldOfKeptField", true),
+        ("FieldRefOfChangedField", true),
     ];
     assert_eq!(flagged, expected.map(|(n, f)| (n.to_string(), f)));
 }

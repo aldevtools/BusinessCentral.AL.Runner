@@ -106,6 +106,27 @@ codeunit 61006 "RAC Statement Runs"
             Error('OBS %1', Data.Show(R));
     end;
 
+    // corpus PR 2804, cell D_ST_SetV_Cancel: a value the handler typed is not written, the statement leaves Rec alone.
+    [Test]
+    [HandlerFunctions('TypesThenCancelsDialog')]
+    procedure Cancel_Dialog_TypedValue()
+    var
+        R: Record "RAC Row";
+    begin
+        Data.Rows(R, 'A');
+        R.Name := 'caller';
+        Page.RunModal(Page::"RAC Dialog", R);
+        if R.Name <> 'caller' then
+            Error('OBS %1', Data.Show(R));
+    end;
+
+    [ModalPageHandler]
+    procedure TypesThenCancelsDialog(var P: TestPage "RAC Dialog")
+    begin
+        P.Name.SetValue('typed');
+        P.Cancel().Invoke();
+    end;
+
     [ModalPageHandler]
     procedure CancelsDialog(var P: TestPage "RAC Dialog")
     begin
