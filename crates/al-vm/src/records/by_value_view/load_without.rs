@@ -107,20 +107,19 @@ pub(crate) fn note_values_taken(r: &RecordState, at: Option<&[usize]>) {
     }
 }
 
-/// The values of a record a record method takes out of the buffer itself, where no read of one field shows them.
-#[derive(Clone, Copy, PartialEq, Eq)]
+/// The values a record method takes out of the buffer as part of a row: the row itself, or the place of a find.
 enum Taken {
     Nothing,
-    /// The primary key.
-    Key,
     /// The primary key and the fields of the current key: the place the next row is looked for from.
     Place,
     /// Every field: the row it stores, compares or gives to triggers as xRec.
     Row,
 }
 
-/// What `method` with `args` takes. A find that asks for the first or last row, a filter and a key take nothing. TestField,
-/// FieldError, TransferFields and the conditions of CalcFields read through the read accessor.
+/// What `method` with `args` takes. A find that asks for the first or last row, a filter and a key take nothing. A method
+/// that takes single fields (TestField, TransferFields, a condition of CalcFields or Relation) reads them through the read
+/// accessor, and one that takes the primary key (RecordId, GetPosition, Mark, SetRecFilter, FieldError, LoadFields, a Blob
+/// of CalcFields; the link methods by their RecordId) notes it where it takes it: a RecordRef gets there without this list.
 fn taken(method: RecordOp, args: &[Value]) -> Taken {
     use RecordOp::*;
     match method {
@@ -130,18 +129,16 @@ fn taken(method: RecordOp, args: &[Value]) -> Taken {
             Some(Value::Text(w)) if matches!(w.trim(), "-" | "+") => Taken::Nothing,
             _ => Taken::Place,
         },
-        AddLink | CalcFields | CopyLinks | DeleteLink | DeleteLinks | FieldError | GetPosition | HasLinks
-        | LoadFields | Mark | RecordId | SetRecFilter => Taken::Key,
-        AddLoadFields | AreFieldsLoaded | Ascending | CalcSums | ChangeCompany | Clear | ClearMarks | Consistent
-        | Copy | CopyFilter | CopyFilters | Count | CountApprox | CurrentCompany | CurrentKey | DeleteAll
-        | FieldActive | FieldCaption | FieldName | FieldNo | FilterGroup | FindFirst | FindLast | FindSet | Get
-        | GetAscending | GetBySystemId | GetFilter | GetFilters | GetRangeMax | GetRangeMin | GetView | HasFilter
-        | Init | IsEmpty | IsTemporary | LockTable | MarkedOnly | ModifyAll | ReadConsistency | ReadIsolation
-        | ReadPermission | RecordLevelLocking | Relation | Reset | SecurityFiltering | SetAscending
-        | SetAutoCalcFields | SetBaseLoadFields | SetCurrentKey | SetFilter | SetLoadFields | SetPosition
-        | SetRange | SetView | TableCaption | TableName | TestField | TransferFields | Truncate | WritePermission => {
-            Taken::Nothing
-        }
+        AddLink | AddLoadFields | AreFieldsLoaded | Ascending | CalcFields | CalcSums | ChangeCompany | Clear
+        | ClearMarks | Consistent | Copy | CopyFilter | CopyFilters | CopyLinks | Count | CountApprox
+        | CurrentCompany | CurrentKey | DeleteAll | DeleteLink | DeleteLinks | FieldActive | FieldCaption
+        | FieldError | FieldName | FieldNo | FilterGroup | FindFirst | FindLast | FindSet | Get | GetAscending
+        | GetBySystemId | GetFilter | GetFilters | GetPosition | GetRangeMax | GetRangeMin | GetView | HasFilter
+        | HasLinks | Init | IsEmpty | IsTemporary | LoadFields | LockTable | Mark | MarkedOnly | ModifyAll
+        | ReadConsistency | ReadIsolation | ReadPermission | RecordId | RecordLevelLocking | Relation | Reset
+        | SecurityFiltering | SetAscending | SetAutoCalcFields | SetBaseLoadFields | SetCurrentKey | SetFilter
+        | SetLoadFields | SetPosition | SetRange | SetRecFilter | SetView | TableCaption | TableName | TestField
+        | TransferFields | Truncate | WritePermission => Taken::Nothing,
     }
 }
 
@@ -161,19 +158,13 @@ struct OtherLoad {
 impl Session {
     /// Record method `method` with `args` runs on `rec`: the values it takes out of the buffer ([`Taken`]).
     pub(crate) fn note_row_use(&self, method: RecordOp, rec: &Rec, args: &[Value]) -> Result<(), Signal> {
-        let source = match args.first() {
-            Some(Value::Record(source)) if method == RecordOp::CopyLinks => Some(source),
-            _ => None,
-        };
-        for r in std::iter::once(rec).chain(source) {
-            if r.borrow().fields.otherwise().is_none() {
-                continue;
-            }
-            match taken(method, args) {
-                Taken::Nothing => {}
-                Taken::Row => note_values_taken(&r.borrow(), None),
-                what => self.note_key_taken(r, what == Taken::Place)?,
-            }
+        if rec.borrow().fields.otherwise().is_none() {
+            return Ok(());
+        }
+        match taken(method, args) {
+            Taken::Nothing => {}
+            Taken::Place => self.note_key_taken(rec, true)?,
+            Taken::Row => note_values_taken(&rec.borrow(), None),
         }
         Ok(())
     }

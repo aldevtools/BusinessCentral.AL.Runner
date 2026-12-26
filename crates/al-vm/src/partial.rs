@@ -724,6 +724,7 @@ impl Session {
     /// when one of them was assigned or changed since the fetch, what BC keeps is not pinned: refused.
     pub(crate) fn load_fields_row(&mut self, rec: &Rec, t: &TableDef, args: &[Value]) -> Result<Value, Signal> {
         let wanted = positions(args)?;
+        self.note_key_taken(rec, false)?;
         let engine = self.engine.clone();
         let schema = engine.program.objects[t.object as usize].table.as_ref();
         // A FlowField or a FlowFilter field in the list (corpus:"LT R6795 LoadFields Flow", BC 28.5, every state

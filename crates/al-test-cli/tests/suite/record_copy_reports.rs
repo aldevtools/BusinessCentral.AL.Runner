@@ -20,6 +20,23 @@ pub(crate) fn run_with(
     codeunit: &str,
     setup: impl FnOnce(&mut al_vm::Engine),
 ) -> Vec<(String, String, bool)> {
+    run_ids(src, codeunit, setup)
+        .into_iter()
+        .map(|(name, outcome, ids)| (name, outcome, !ids.is_empty()))
+        .collect()
+}
+
+pub(crate) fn dump(set: &str, name: &str, outcome: &str, ids: &[Assumption]) {
+    let ids: std::collections::BTreeSet<_> = ids.iter().map(|a| format!("{a:?}")).collect();
+    eprintln!("CELL\t{set}\t{name}\t{outcome}\t{ids:?}");
+}
+
+/// [`run_with`], with the assumption ids of each test.
+pub(crate) fn run_ids(
+    src: &str,
+    codeunit: &str,
+    setup: impl FnOnce(&mut al_vm::Engine),
+) -> Vec<(String, String, Vec<Assumption>)> {
     let l = compile(src);
     let mut engine = al_vm::Engine::new(l.program.clone(), blocked(&l));
     setup(std::sync::Arc::get_mut(&mut engine).expect("a fresh engine"));
@@ -34,10 +51,11 @@ pub(crate) fn run_with(
     let o = al_testrun::runtime::run_codeunit_each_test_alone(&engine, &l, oi, TestIsolation::Function, &mut hits);
     o.into_iter()
         .map(|(name, outcome)| {
-            let flagged = hits
-                .iter()
-                .any(|(n, h): &(String, Vec<Assumption>)| *n == name && !h.is_empty());
-            (name, format!("{outcome:?}"), flagged)
+            let ids = (hits.iter())
+                .filter(|(n, _): &&(String, Vec<Assumption>)| *n == name)
+                .flat_map(|(_, h)| h.iter().copied())
+                .collect();
+            (name, format!("{outcome:?}"), ids)
         })
         .collect()
 }

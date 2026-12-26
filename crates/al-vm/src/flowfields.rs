@@ -441,8 +441,9 @@ impl Session {
                 });
             }
         }
-        self.load_blobs(rec, &blobs)?;
         if !blobs.is_empty() {
+            self.note_key_taken(rec, false)?;
+            self.load_blobs(rec, &blobs)?;
             self.note_blob_load_under_validate(rec);
         }
         let mut fresh = Vec::new();

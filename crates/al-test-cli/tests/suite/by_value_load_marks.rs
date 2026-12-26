@@ -2,7 +2,7 @@
 //! (`by-value-record-copy`): every route of a copy, times the state of the caller's record, times what the callee does.
 //! An id is due exactly where the answer is not the one the runner gives without the assumption ([`ANSWERS`]).
 
-use super::record_copy_reports::run;
+use super::record_copy_reports::{dump, run_ids};
 use std::collections::HashMap;
 use std::fmt::Write;
 
@@ -582,8 +582,11 @@ fn answer(outcome: &str) -> String {
 
 #[test]
 fn an_id_where_the_answer_is_another_one_than_without_the_assumption() {
-    let got: HashMap<_, _> = (run(&source(), "BLM Tests").into_iter())
-        .map(|(name, outcome, id)| (name, (answer(&outcome), id)))
+    let got: HashMap<_, _> = (run_ids(&source(), "BLM Tests", |_| {}).into_iter())
+        .map(|(name, outcome, ids)| {
+            dump("BLM", &name, &answer(&outcome), &ids);
+            (name, (answer(&outcome), !ids.is_empty()))
+        })
         .collect();
     let mut wrong = Vec::new();
     let mut cells = 0;

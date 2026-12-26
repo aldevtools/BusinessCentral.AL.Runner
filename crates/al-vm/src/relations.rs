@@ -122,7 +122,8 @@ impl Session {
                 if self.is_flow_filter(t.object, c.field) {
                     continue;
                 }
-                let ok = self.relation_cond_holds(t, &field.name, c, &r.fields[c.field])?;
+                let held = crate::platform::assumed_value::taken_value(&r.fields, c.field);
+                let ok = self.relation_cond_holds(t, &field.name, c, &held)?;
                 if !ok {
                     holds = false;
                     break;
