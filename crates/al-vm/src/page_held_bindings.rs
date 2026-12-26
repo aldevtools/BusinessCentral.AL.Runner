@@ -74,12 +74,29 @@ pub(crate) fn no_live_page_held(held: &[PageHeld]) -> bool {
     })
 }
 
-/// A page of `EventState::pages_with_instance` code can still run code of: open, or held by a variable (a page's own
-/// `CurrPage` globals keep it from being dropped and do not count, `page_outside_refs`). `drop_finished_pages` drops the
-/// others at any note, so no reader tells them from a list without them.
+/// Code can still run code of the page `st`: it is open, a variable holds it, or it is a part of a page that lives. A
+/// page's own `CurrPage` globals and its host's part lists keep it from being dropped and do not count: they stay after
+/// the close of a page nothing holds (al-runner issue 11042). `st` is the caller's one handle on the page.
+fn page_lives(st: &St) -> bool {
+    let (open, host) = {
+        let s = st.borrow();
+        (s.open, s.host.as_ref().and_then(|(h, _)| h.upgrade()))
+    };
+    if open {
+        return true;
+    }
+    let listed = host.as_ref().map_or(0, |h| {
+        let h = h.borrow();
+        let parts = h.parts.iter().chain(&h.closed_parts).chain(&h.hidden_parts);
+        parts.filter(|(_, part)| Rc::ptr_eq(part, st)).count()
+    });
+    page_outside_refs(st) > 1 + listed || host.is_some_and(|h| page_lives(&h))
+}
+
+/// A page of `EventState::pages_with_instance` or `PageClients::trap_adopted` that lives ([`page_lives`]).
+/// `drop_finished_pages` drops the others at any note, so no reader tells them from a list without them.
 fn page_with_instance_lives(p: &Weak<RefCell<PageState>>) -> bool {
-    p.upgrade()
-        .is_some_and(|st| st.borrow().open || page_outside_refs(&st) > 1)
+    p.upgrade().is_some_and(|st| page_lives(&st))
 }
 
 /// A page of `EventState::page_var_runs` a variable still holds; `drop_finished_pages` drops the others.
@@ -122,10 +139,22 @@ impl Session {
         self.events.pages_with_instance.push(Rc::downgrade(st));
     }
 
-    /// Drops the pages nothing can run code of any more (a closed page no variable holds) from the list.
+    /// A `Trap()` gave the TestPage variable `st` the instance of the page AL code ran.
+    pub(crate) fn note_trap_adopted(&mut self, st: &St) {
+        self.pages.trap_adopted.retain(|p| p.as_ptr() != Rc::as_ptr(st));
+        let n = self.pages.trap_adopted.len();
+        if n >= 64 && n.is_power_of_two() {
+            self.drop_finished_pages();
+        }
+        self.pages.trap_adopted.push(Rc::downgrade(st));
+    }
+
+    /// Drops the pages nothing can run code of any more (a closed page no variable holds, and its parts) from the lists
+    /// `Session::every_page_holding_rec` walks, so that a record call does not pay for the pages that are gone.
     fn drop_finished_pages(&mut self) {
         self.events.page_var_runs.retain(page_var_run_lives);
         self.events.pages_with_instance.retain(page_with_instance_lives);
+        self.pages.trap_adopted.retain(page_with_instance_lives);
     }
 
     /// Whether `st` is the only page of its page object that has an instance and still lives (open, or held by a variable). `run_by_currpage` tells
@@ -137,8 +166,8 @@ impl Session {
             .pages_with_instance
             .iter()
             .filter_map(Weak::upgrade)
-            // As `drop_finished_pages` counts: a closed page no variable holds any more is gone.
-            .filter(|p| p.try_borrow().map_or(true, |b| b.open) || page_outside_refs(p) > 1)
+            // As `drop_finished_pages` counts.
+            .filter(|p| p.try_borrow().is_err() || page_lives(p))
             .all(|p| Rc::ptr_eq(&p, st) || p.try_borrow().is_ok_and(|b| b.object != object))
     }
 
