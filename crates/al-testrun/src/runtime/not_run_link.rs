@@ -168,25 +168,56 @@ pub(super) fn writes_unbounded(engine: &Arc<al_vm::Engine>, lowered: &Lowered, o
 /// codeunit that is neither SingleInstance nor `EventSubscriberInstance = Manual`, and when it writes one it reads no
 /// global of a SingleInstance codeunit (which could hand it an instance that codeunit holds).
 fn own_reach_known(own: &ReachFacts, lowered: &Lowered) -> bool {
-    let facts = |o: usize| al_ir::ObjectFacts::of_properties(&lowered.program.objects[o].properties);
-    let held = |o: usize| {
-        let f = facts(o);
-        f.single_instance || f.manual_subscriber
-    };
-    let reads_single = own.globals_read.iter().any(|&(o, _)| facts(o).single_instance);
-    writes_bounded(own)
-        && own.globals_written.iter().all(|&(o, _)| !held(o))
-        && (own.globals_written.is_empty() || !reads_single)
-        && own.state_writes & !STORAGE == 0
+    own_reach_followed(own, lowered)
+        && held_globals(own, lowered).is_empty()
+        && own.state_writes & state::TRANSACTION_TYPE == 0
 }
 
-/// Asks scratch session `s` the `Global Triggers` setup of each of `tables`: `true` when every write of them raises no
-/// event (`write_raises_no_global_event`) and the asks changed no row, hit no assumption, made no NumberSequence or
-/// IsolatedStorage call, read or wrote none of `tables` and none of `watched` (the tables a test of the run session is
-/// watched for, `run.rs` `Start::scratch`), and took no answer again that was made from one of them.
-fn asks_all_off(s: &mut al_vm::Session, tables: &BTreeSet<u32>, watched: BTreeSet<u32>) -> bool {
+/// Whether an own reach (without the database events) is known up to the state [`asks_all_off`] sees the ask read: as
+/// [`own_reach_known`], but it may write SingleInstance globals ([`held_globals`]) and set the transaction type. A
+/// global of a codeunit with `EventSubscriberInstance = Manual` is not seen: its bound instance runs without a read of one.
+fn own_reach_followed(own: &ReachFacts, lowered: &Lowered) -> bool {
+    writes_bounded(own)
+        && (own.globals_written.iter()).all(|&(o, _)| !object_facts(lowered, o).manual_subscriber)
+        && own.state_writes & !(STORAGE | state::TRANSACTION_TYPE) == 0
+}
+
+/// Whether what reach `f` of a company-open subscriber of a started session leaves after that session is known: as
+/// [`own_reach_followed`], but the globals and the session state it changes end with the session (`state::OF_SESSION`).
+fn open_reach_followed(f: &ReachFacts) -> bool {
+    writes_bounded(f) && f.state_writes & !(STORAGE | state::OF_SESSION) == 0
+}
+
+fn object_facts(lowered: &Lowered, o: usize) -> al_ir::ObjectFacts {
+    al_ir::ObjectFacts::of_properties(&lowered.program.objects[o].properties)
+}
+
+/// The SingleInstance globals a setup subscriber has to read to see a global reach `own` wrote: those `own` writes, and
+/// when it writes a global of a codeunit that is not SingleInstance those it reads (one could hold that instance).
+fn held_globals(own: &ReachFacts, lowered: &Lowered) -> BTreeSet<al_vm::single_track::GlobalKey> {
+    let single = |g: &&(usize, usize)| object_facts(lowered, g.0).single_instance;
+    let mut held: BTreeSet<_> = own.globals_written.iter().filter(single).copied().collect();
+    if held.len() < own.globals_written.len() {
+        held.extend(own.globals_read.iter().filter(single));
+    }
+    held
+}
+
+/// Asks scratch session `s` the `Global Triggers` setup of each table that `own` writes: `true` when every write of them
+/// raises no event (`write_raises_no_global_event`) and the asks changed no row, hit no assumption, made no
+/// NumberSequence or IsolatedStorage call, neither read nor set the transaction type, read none of `held` before writing
+/// it ([`held_globals`]), read or wrote none of these tables and none of `watched` (the tables a test of the run session
+/// is watched for, `run.rs` `Start::scratch`), and took no answer again that was made from one of them.
+fn asks_all_off(
+    s: &mut al_vm::Session,
+    tables: &BTreeSet<u32>,
+    held: &BTreeSet<al_vm::single_track::GlobalKey>,
+    watched: BTreeSet<u32>,
+) -> bool {
     s.store_mut().watch(tables.union(&watched).copied().collect());
     s.start_counting_storage_calls();
+    s.track_single_instances();
+    s.transaction_type_used();
     let from = s.store_mut().change_counter();
     take_hit_bits();
     let off = tables.iter().all(|&t| s.write_raises_no_global_event(t));
@@ -194,16 +225,119 @@ fn asks_all_off(s: &mut al_vm::Session, tables: &BTreeSet<u32>, watched: BTreeSe
         && s.storage_calls().is_empty()
         && s.store_mut().watch_hits().is_empty()
         && s.store_mut().watch_again().is_empty()
+        && !s.transaction_type_used()
+        && (s.single_out()).is_some_and(|o| held.iter().all(|g| !o.observed.contains_key(g)))
         && take_hit_bits() == HitBits::EMPTY
 }
 
+/// The own reach (without the database events) of a codeunit that ran in `session` from `roots`, when that is all it can
+/// leave: `known` accepts the reach, the run changed no other table since `changes_from` than the Test Runner's tables
+/// al-runner writes for its runner codeunit `runner` (`suite_rows::tables_of_runner`), and a session from `scratch` (the
+/// codeunit's start state) answers that none of its writes raises a `Global Triggers` event ([`asks_all_off`]). Else
+/// `None`: the full reach counts. The codeunit's own code, OnRun included, may not touch the runner's tables
+/// (`al_runner.rs` `Steps::rows_touched`), and every codeunit gets its own rows.
+///
+/// A session the reach starts opens the company first: what the subscribers of that open can write counts too
+/// ([`StartedOpens`]).
+pub(super) fn own_reach_that_bounds(
+    session: &mut al_vm::Session,
+    (engine, lowered): (&Arc<al_vm::Engine>, &Lowered),
+    mut roots: Vec<(usize, usize)>,
+    known: fn(&ReachFacts, &Lowered) -> bool,
+    (changes_from, runner): (u64, Option<usize>),
+    scratch: impl FnOnce() -> Option<(al_vm::Session, BTreeSet<u32>)>,
+) -> Option<ReachFacts> {
+    let index = engine.derived(|| ReachIndex::new(&engine.events, lowered));
+    // `writes` holds the tables the reach can change (`ReachIndex::changed_tables`), a Rename's related tables included.
+    let reach = |roots: &[_]| {
+        let mut f = union_reach_facts_without_database_events(&engine.events, lowered, &index, roots, &[]);
+        f.writes = index.changed_tables(lowered, &f);
+        f
+    };
+    let changed = session.store_mut().tables_changed_since(changes_from);
+    let mut own = reach(&roots);
+    let mut opened = BTreeSet::new();
+    if own.starts_session {
+        let subscribers = crate::started_open::can_run(lowered, &engine.events);
+        let opens = engine.derived(|| StartedOpens(subscribers.into_iter().map(|s| (s, reach(&[s]))).collect()));
+        let ran = |s| session.started_open_ran(s);
+        let (more, written) = opens.left_by(&own.writes, &changed, lowered, &ran)?;
+        roots.extend(more);
+        opened = written;
+        own = reach(&roots);
+    }
+    let runner_rows = super::suite_rows::tables_of_runner(&engine.program, runner);
+    let counted = |t: &u32| own.writes.contains(t) || opened.contains(t) || runner_rows.contains(t);
+    if !known(&own, lowered) || !changed.iter().all(counted) {
+        return None;
+    }
+    let held = held_globals(&own, lowered);
+    let kept = take_hit_bits();
+    let quiet = scratch().is_some_and(|(mut s, watched)| asks_all_off(&mut s, &own.writes, &held, watched));
+    take_hit_bits();
+    add_hit_bits(kept);
+    own.writes.append(&mut opened);
+    quiet.then_some(own)
+}
+
+/// The own reach of each subscriber of the company open of a session `StartSession` starts (`started_open.rs` `can_run`),
+/// once per engine. Microsoft's do not count, as for the codeunit's own open (the module header): every later codeunit's
+/// session opens the company on its own.
+struct StartedOpens(Vec<((usize, usize), ReachFacts)>);
+
+/// What [`StartedOpens::left_by`] gives: the roots and the tables the others wrote.
+type OpensLeft = (Vec<(usize, usize)>, BTreeSet<u32>);
+
+impl StartedOpens {
+    /// What the open of a session that a codeunit started can leave when the codeunit writes `tables` and its run changed
+    /// `changed`: the subscribers that count as its roots, and the tables the others wrote. A subscriber that names none of
+    /// `tables` does there what it did when the codeunit's own session opened, but BC can have started another number of
+    /// sessions: the tables it writes count. Of one whose reach is not followed ([`open_reach_followed`]) only those that
+    /// changed count, when a session the run started ran it to its end (`ran`): the rest is the fan-out into Microsoft's
+    /// apps that does not count for a login either (the module header); a later reader of a table it names runs unmarked
+    /// (issue 12163). One that names one of `tables` can do more, which is known only when its reach is followed
+    /// ([`own_reach_followed`]: the setup ask sees it as a root). Else `None`.
+    fn left_by(
+        &self,
+        tables: &BTreeSet<u32>,
+        changed: &BTreeSet<u32>,
+        lowered: &Lowered,
+        ran: &dyn Fn((usize, usize)) -> bool,
+    ) -> Option<OpensLeft> {
+        let (mut roots, mut written) = (Vec::new(), BTreeSet::new());
+        for (subscriber, facts) in &self.0 {
+            match facts.touched.is_disjoint(tables) && facts.writes.is_disjoint(tables) {
+                true if open_reach_followed(facts) => written.extend(&facts.writes),
+                true if ran(*subscriber) => written.extend(facts.writes.intersection(changed)),
+                false if own_reach_followed(facts, lowered) => roots.push(*subscriber),
+                _ => return None,
+            }
+        }
+        Some((roots, written))
+    }
+}
+
+/// What a codeunit under Disabled isolation that ran in part can leave otherwise than BC's run of it did: its full static
+/// reach when that is bounded and followed, else what `own` measured of its own reach ([`own_reach_that_bounds`]), and
+/// `true` with it; without that the full reach.
+pub(super) fn partial_reach(
+    (engine, lowered): (&Arc<al_vm::Engine>, &Lowered),
+    oi: usize,
+    own: impl FnOnce(Vec<(usize, usize)>, fn(&ReachFacts, &Lowered) -> bool) -> Option<ReachFacts>,
+) -> (ReachFacts, bool) {
+    let full = super::discovery::unit_facts(engine, lowered, oi);
+    if writes_bounded(&full) && full.state_writes & state::MAY_LEAVE == 0 {
+        return (full, false);
+    }
+    match own(link_roots(lowered, oi, false), own_reach_followed) {
+        Some(own) => (own, true),
+        None => (full, false),
+    }
+}
+
 /// At the end of the run of chain codeunit `oi` that left nothing known (no [`Carried`]), while a chain walk asks
-/// ([`STOPPED`]): notes the writes of its own reach ([`link_roots`] of `onrun_only`) when that reach is known, the run
-/// changed no other table since `changes_from` than the Test Runner's tables al-runner writes for its runner codeunit
-/// `runner` (`suite_rows::tables_of_runner`), and a session from `scratch` (the codeunit's start state) answers that none
-/// of them raises a `Global Triggers` event ([`asks_all_off`]). Else notes nothing: the full reach counts. The codeunit's
-/// own code, OnRun included, may not touch the runner's tables (`al_runner.rs` `Steps::rows_touched`), and every
-/// codeunit gets its own rows.
+/// ([`STOPPED`]): notes the writes of its own reach ([`link_roots`] of `onrun_only`) when that is all it can leave
+/// ([`own_reach_that_bounds`]). Else notes nothing: the full reach counts.
 pub(crate) fn note_stopped(
     session: &mut al_vm::Session,
     engine: &Arc<al_vm::Engine>,
@@ -216,25 +350,13 @@ pub(crate) fn note_stopped(
     if !asked || super::run::CARRIED.with(|c| c.borrow().is_some()) {
         return;
     }
-    let index = engine.derived(|| ReachIndex::new(&engine.events, lowered));
     let roots = link_roots(lowered, oi, onrun_only);
-    let own = union_reach_facts_without_database_events(&engine.events, lowered, &index, &roots, &[]);
-    let changed = session.store_mut().tables_changed_since(changes_from);
-    let runner_rows = super::suite_rows::tables_of_runner(&engine.program, runner);
-    let writes = index.changed_tables(lowered, &own);
-    let other_changed = changed.difference(&runner_rows).any(|t| !writes.contains(t));
-    if !own_reach_known(&own, lowered) || other_changed {
-        return;
-    }
-    let kept = take_hit_bits();
-    let quiet = scratch().is_some_and(|(mut s, watched)| asks_all_off(&mut s, &writes, watched));
-    take_hit_bits();
-    add_hit_bits(kept);
-    if quiet {
+    let ran = (changes_from, runner);
+    if let Some(own) = own_reach_that_bounds(session, (engine, lowered), roots, own_reach_known, ran, scratch) {
         let stopped = StoppedSession {
             onrun_only,
             storage: storage_changed(&own),
-            writes,
+            writes: own.writes,
         };
         STOPPED.with(|s| *s.borrow_mut() = Some(Some(stopped)));
     }

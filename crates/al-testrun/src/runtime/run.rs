@@ -1603,10 +1603,14 @@ fn run_codeunit_inner(
     // What a test that did not pass leaves is not pinned there (the file header of corpus:"LT QU Codeunit A"). Under a runner's TestIsolation =
     // Disabled a failed test leaves what it committed and nothing else (corpus PR 735, the file header of corpus:"LT SD Isol Commit Reader",
     // IsolProbeReader.Codeunit.al:113-120 R3): only a test that was not run leaves something not known.
-    if let Some(start) = carried_from {
+    if let Some(from) = carried_from {
         carry_disabled(
             &mut session,
-            start,
+            (from, &|session: &mut Session, roots, known| {
+                let ran = (changes_from, al_runner_object);
+                let at_start = || start.scratch(scratch, &perturb);
+                super::not_run_link::own_reach_that_bounds(session, (engine, lowered), roots, known, ran, at_start)
+            }),
             runner_disabled.then_some(scratch.runner),
             &out,
             (engine, lowered),
@@ -1704,12 +1708,20 @@ fn not_run_after_panic(
     }
 }
 
+/// Measures the own reach of the codeunit that ran in a session (`not_run_link.rs` `own_reach_that_bounds`), from these
+/// roots, when that function accepts it.
+type OwnReach<'a> = &'a dyn Fn(
+    &mut Session,
+    Vec<(usize, usize)>,
+    fn(&super::written::ReachFacts, &Lowered) -> bool,
+) -> Option<super::written::ReachFacts>;
+
 /// What a codeunit under Disabled isolation left for the later codeunits ([`CARRIED`]), from `start` on. `runner`: the
 /// isolation is a test runner's TestIsolation = Disabled, with the runner codeunit when one is given (not al-runner's own).
 #[allow(clippy::too_many_arguments)]
 fn carry_disabled(
     session: &mut Session,
-    (start, rollbacks_at_start): (al_vm::Baseline, u64),
+    ((start, rollbacks_at_start), own_reach): ((al_vm::Baseline, u64), OwnReach),
     runner: Option<Option<usize>>,
     out: &[(String, Outcome)],
     (engine, lowered): (&Arc<Engine>, &Lowered),
@@ -1754,15 +1766,24 @@ fn carry_disabled(
     // that this reach does not name, so then every table the tests name counts, with those the triggers are known to change.
     let mut unbounded = false;
     let partial = unfinished.is_some() || after_refused.is_some();
-    let reach = partial.then(|| super::discovery::unit_facts(engine, lowered, object));
-    if let Some(reach) = &reach {
+    // A test runner's own triggers are not in the own reach: it keeps the full one.
+    let own = |roots, known: fn(&_, &_) -> bool| match runner_disabled {
+        true => None,
+        false => own_reach(session, roots, known),
+    };
+    let reach = partial.then(|| super::not_run_link::partial_reach((engine, lowered), object, own));
+    if let Some((reach, measured)) = &reach {
+        if *measured {
+            tables.extend(reach.writes.iter().copied());
+        }
         let changeable = (super::not_run_link::tables_changeable(engine, lowered, reach)).filter(|_| !runner_disabled);
         let triggers = (runner.flatten()).map(|r| super::not_run_link::runner_changes(engine, lowered, r));
         tables.extend(triggers.into_iter().flatten());
         for r in routines.clone() {
             let touched = tables_touched(lowered, object, r).into_iter();
             tables.extend(touched.filter(|t| changeable.as_ref().is_none_or(|c| c.contains(t))));
-            unbounded |= unfinished.is_some() && super::not_run_link::writes_unbounded(engine, lowered, object, r);
+            unbounded |=
+                !measured && unfinished.is_some() && super::not_run_link::writes_unbounded(engine, lowered, object, r);
         }
     }
     // Isolated storage and number sequences carry over as well; who reads them later is followed only for the
@@ -1772,7 +1793,7 @@ fn carry_disabled(
     let changeable = match &reach {
         None => al_vm::StorageKinds::NONE,
         Some(_) if runner_disabled => al_vm::StorageKinds::ALL,
-        Some(reach) => changed.kinds | super::not_run_link::storage_changeable(reach),
+        Some((reach, _)) => changed.kinds | super::not_run_link::storage_changeable(reach),
     };
     let storage = super::carry_after::widen_changed(changeable, changed);
     let followed = !partial && !runner_disabled && session.rollbacks_made() == rollbacks_at_start;

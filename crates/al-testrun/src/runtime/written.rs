@@ -67,6 +67,9 @@ pub(crate) mod state {
     pub const TRANSACTION_TYPE: u16 = 1 << 11;
     /// [`OTHER`] as every reader of it but the watched login takes it: with [`SERVER_ANSWER`].
     pub const MAY_LEAVE: u16 = OTHER | SERVER_ANSWER;
+    /// What ends with the session that changed it, and what a `DotNet` member only answers.
+    pub const OF_SESSION: u16 =
+        RANDOM | RANDOM_SEED | WORK_DATE | LANGUAGE | BINDING | TRANSACTION_TYPE | SERVER_ANSWER;
 }
 
 /// What [`Walk::entered`] notes besides the bits of [`ops`].
@@ -159,6 +162,8 @@ pub(crate) struct ReachFacts {
     pub unknown: Option<String>,
     /// The first report reached that the runtime refuses when it runs (also part of `unknown`, which keeps the first reason of any kind).
     pub report_cannot_run: Option<String>,
+    /// It holds a `StartSession`: the session opens the company before its codeunit, whose subscribers are not in this reach.
+    pub starts_session: bool,
 }
 
 impl ReachFacts {
@@ -180,6 +185,7 @@ impl ReachFacts {
         if self.unknown.is_none() {
             self.unknown.clone_from(&other.unknown);
         }
+        self.starts_session |= other.starts_session;
         if self.report_cannot_run.is_none() {
             self.report_cannot_run.clone_from(&other.report_cannot_run);
         }
@@ -1080,6 +1086,7 @@ impl<'a> Walk<'a> {
             self.out.state_reads |= s.state_reads;
             self.out.state_writes |= s.state_writes;
             self.out.reads_any |= s.reads_any;
+            self.out.starts_session |= s.starts_session;
         }
         for step in &s.steps {
             match step {
@@ -1119,6 +1126,7 @@ pub(crate) struct Summary {
     state_reads: u16,
     state_writes: u16,
     reads_any: bool,
+    starts_session: bool,
     steps: Vec<Step>,
     /// The routines [`Step::Push`] pushes, by range.
     pushes: Vec<(usize, usize)>,
@@ -1198,6 +1206,7 @@ impl Rec<'_> {
         summary.state_reads = out.state_reads;
         summary.state_writes = out.state_writes;
         summary.reads_any = out.reads_any;
+        summary.starts_session = out.starts_session;
         summary.steps.shrink_to_fit();
         summary.pushes.shrink_to_fit();
         summary
@@ -1867,12 +1876,18 @@ impl Rec<'_> {
             // Under Disabled isolation the session runs its codeunit to its end inside the call (al-vm bgsession.rs): what
             // that can change is what a run of the codeunit can (a superset: its own session state is not the caller's).
             // Elsewhere the call raises or is refused and changes nothing.
-            Class::StartSession => match const_arg(1) {
-                Some(n) => self.enter_by_id(ObjKind::Codeunit, n),
-                None => self.unknown(|| format!("{name} with a codeunit id known only at run time")),
-            },
+            Class::StartSession => {
+                self.out.starts_session = true;
+                match const_arg(1) {
+                    Some(n) => self.enter_by_id(ObjKind::Codeunit, n),
+                    None => self.unknown(|| format!("{name} with a codeunit id known only at run time")),
+                }
+            }
             Class::Task { write, insert } => {
-                self.out.state_writes |= OTHER;
+                // `CanCreateTask` and `TaskExists` leave nothing.
+                if write {
+                    self.out.state_writes |= OTHER;
+                }
                 match (self.platform_table(al_vm::SCHEDULED_TASK), write, insert) {
                     (Some(t), true, true) => self.note_table_insert(t),
                     (Some(t), true, false) => self.note_table_write(Some(t)),
@@ -2139,6 +2154,7 @@ pub(crate) mod tests {
             && a.inserts == b.inserts
             && a.writes_any == b.writes_any
             && a.reads_any == b.reads_any
+            && a.starts_session == b.starts_session
             && a.globals_read == b.globals_read
             && a.globals_written == b.globals_written
             && a.state_reads == b.state_reads

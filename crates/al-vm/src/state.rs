@@ -27,6 +27,8 @@ pub(crate) struct TxState {
     /// went through (a Commit kept it, al-runner issue 8605; a test method before left it, 8606). A set that takes effect
     /// clears it.
     pub(crate) type_origin: crate::transaction_type::TypeOrigin,
+    /// AL code read or set `transaction_type` (`Session::transaction_type_used`).
+    pub(crate) type_used: std::cell::Cell<bool>,
     /// A test method of this codeunit has ended (`Session::test_method_ended`): the next one starts with the type it left.
     pub(crate) test_ended: bool,
     /// The rollback of an asserterror in the code of the test ended the test runner's transaction in a codeunit's first test
@@ -598,6 +600,7 @@ impl TxState {
             phase: crate::transactions::TxPhase::Fresh,
             transaction_type: 0,
             type_origin: Default::default(),
+            type_used: Default::default(),
             test_ended: false,
             runner_tx_rolled_back: false,
             lock_timeout: true,
@@ -862,6 +865,8 @@ pub(crate) struct EventState {
     pub(crate) subscriber_stack: Vec<Option<(usize, usize, usize)>>,
     /// The isolated event subscribers that run, innermost last, with what an error of each puts back (`isolated_commit.rs`).
     pub(crate) isolated_subscribers: Vec<crate::isolated_commit::IsolatedFrame>,
+    /// How many isolated subscribers ended with an error so far.
+    pub(crate) isolated_failures: u64,
     /// Set by `finish_call` just before the call, taken by the callee's frame (`Frame::var_lens`).
     pub(crate) next_var_lens: Vec<Option<i32>>,
     /// Set by `finish_call` just before the call, taken by the callee's frame (`Frame::var_codeunits`).
