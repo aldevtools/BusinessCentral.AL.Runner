@@ -1,10 +1,10 @@
 //! What the client shows for a list row that a move saved, when a later move comes back to it.
 //!
-//! On a list or a list part with OnAfterGetRecord and without OnAfterGetCurrRecord the client keeps the rows it holds and runs no
-//! trigger when the cursor moves onto one (`read_client_row_from`). A row the test edited and left is held as the save stored
+//! On a list or a list part without OnAfterGetCurrRecord the client keeps the rows it holds and runs no trigger when the cursor
+//! moves onto one. A row the test edited and left is held as the save stored
 //! it, with the values OnModifyRecord and OnModify gave it and its FlowFields calculated after the save, not as it was read
 //! before the edit. Entry points: `note_row_saved_on_leave` (by `page_move` and GoToKey), `saved_row_shown` (by `read_client_row_from`) and
-//! `arrive_on_changed_row` (by `arrive`, the lists the client asks no trigger for).
+//! `arrive_on_saved_row` (by `arrive`). A refresh replaces the held rows, so the row then shows what the refresh read.
 
 use super::*;
 use crate::hostvalues::same_value;
@@ -23,7 +23,7 @@ impl Session {
     /// The move that is running saved the edited row Rec stands on: the client holds the saved row from here on. A row that
     /// OnModifyRecord answered false for without storing it stays as it was read.
     pub(super) fn note_row_saved_on_leave(&mut self, st: &St) -> Result<(), Signal> {
-        if !self.is_list(st) {
+        if !self.is_list(st) || self.declares(st, "onaftergetcurrrecord") {
             return Ok(());
         }
         let rec = self.page_rec(st);
@@ -41,13 +41,13 @@ impl Session {
         if !is_saved {
             return Ok(());
         }
-        st.borrow_mut().rows_saved_on_leave.push(key);
-        if self.declares(st, "onaftergetrecord") && !self.declares(st, "onaftergetcurrrecord") {
-            let saved = rec.borrow().fields.clone();
-            self.calc_row_flowfields(st)?;
-            let held = std::mem::replace(&mut rec.borrow_mut().fields, saved);
-            st.borrow_mut().window[at].shown = held.into_vec();
-        }
+        let saved = rec.borrow().fields.clone();
+        self.calc_row_flowfields(st)?;
+        let held = std::mem::replace(&mut rec.borrow_mut().fields, saved);
+        let mut s = st.borrow_mut();
+        s.window[at].shown = held.to_vec();
+        s.rows_saved_on_leave.retain(|(k, _)| !Self::same_key(k, &key));
+        s.rows_saved_on_leave.push((key, held.into_vec()));
         Ok(())
     }
 
@@ -59,23 +59,34 @@ impl Session {
         }
     }
 
+    /// Whether the window still holds row `key` as a move saved it. A read that shows other values ends that.
     fn was_saved_on_leave(st: &St, key: &[Value]) -> bool {
-        st.borrow().rows_saved_on_leave.iter().any(|k| Self::same_key(k, key))
+        let s = st.borrow();
+        let Some(at) = s.window.at(key) else {
+            return false;
+        };
+        let shown = &s.window[at].shown;
+        (s.rows_saved_on_leave.iter())
+            .any(|(k, held)| Self::same_key(k, key) && held.iter().zip(shown).all(|(x, y)| same_value(x, y)))
     }
 
-    /// The cursor arrives on a row stored with other values than the client read: it shows the stored row. The FlowFields of a
-    /// row a move saved are calculated; of a row only other code changed they stay as they are (not measured).
-    pub(super) fn arrive_on_changed_row(&mut self, st: &St) -> Result<(), Signal> {
-        let rec = self.page_rec(st);
-        let key = self.row_key(&rec)?;
-        if Self::was_saved_on_leave(st, &key) {
-            let before = rec.borrow().fields.clone();
-            self.calc_row_flowfields(st)?;
-            if !Self::same_values(&before, &rec.borrow().fields) {
-                assume(Assumption::ListRowSavedOnLeaveShown);
-            }
+    /// The cursor arrives on the row `key` by the way that reads the stored row (`arrive`): a row a move saved shows what the
+    /// client holds instead, also after other code changed the stored row. False for any other row.
+    pub(super) fn arrive_on_saved_row(&mut self, st: &St, key: &[Value]) -> bool {
+        if !Self::was_saved_on_leave(st, key) {
+            return false;
         }
+        let Some(held) = st
+            .borrow()
+            .window
+            .at(key)
+            .map(|at| st.borrow().window[at].shown.clone())
+        else {
+            return false;
+        };
+        assume(Assumption::ListRowSavedOnLeaveShown);
+        self.page_rec(st).borrow_mut().fields = held.into();
         self.set_xrec(st);
-        Ok(())
+        true
     }
 }

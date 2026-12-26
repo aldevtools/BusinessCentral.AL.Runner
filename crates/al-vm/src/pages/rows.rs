@@ -1188,7 +1188,7 @@ impl Session {
             let key = self.row_key(&self.page_rec(st))?;
             if !self.in_window(st, &key) {
                 self.populate_window(st)?;
-            } else {
+            } else if !self.arrive_on_saved_row(st, &key) {
                 // A row of the window shows the buffer OnAfterGetRecord left, as long as the stored
                 // row is still the one that buffer was made from.
                 let rec = self.page_rec(st);
@@ -1205,7 +1205,7 @@ impl Session {
                         rec.borrow_mut().fields = w.shown.into();
                         self.set_xrec_fields(st, w.stored);
                     }
-                    None => self.arrive_on_changed_row(st)?,
+                    None => self.set_xrec(st),
                 }
             }
         } else {
