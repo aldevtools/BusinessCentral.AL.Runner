@@ -210,6 +210,7 @@ closed_check! {
     validate_refresh_unheld: !*validate_refresh_unheld,
     action_refresh_unheld: !*action_refresh_unheld,
     server_lag: server_lag.is_none(),
+    rows_saved_on_leave: rows_saved_on_leave.is_empty(),
     next_held_row: next_held_row.is_none(),
     unseen_key_write: !*unseen_key_write,
     test_calls: test_calls.is_empty(),

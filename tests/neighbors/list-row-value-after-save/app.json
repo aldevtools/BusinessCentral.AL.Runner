@@ -1,0 +1,17 @@
+{
+  "id": "93c598bb-d976-5e84-8217-7850eb266fd5",
+  "name": "Neighbors list row value after save",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "application": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "Cloud",
+  "idRanges": [
+    {
+      "from": 70500,
+      "to": 70699
+    }
+  ],
+  "dependencies": []
+}

@@ -1,0 +1,11 @@
+ListRowSavedOnLeaveShown => {
+    id: "list-row-saved-on-leave-shown",
+    assumed: "A row of a list, worksheet or list part that the test edited and a TestPage move (Next, Previous, First, Last, GoToKey, GoToRecord) saved is shown as the save stored it when a later move comes back to it: the typed value, what OnModifyRecord and the table's OnModify wrote, and its FlowFields calculated after the save. With OnAfterGetRecord and without OnAfterGetCurrRecord no trigger runs when the cursor comes back (with OnFindRecord and OnNextRecord too). A row OnModifyRecord answered false for without storing it, and a row CurrPage.SaveRecord stored, keep the earlier answer.",
+    tests: "No Microsoft test. Found by a generated grid of 3,564 cases on a local BC (28 page kinds, moves, edits).",
+    probe: "corpus:\"SRS Tests\", 33 of its 37 tests: six page kinds by five ways off the row and back, two edited rows, a row test code changed after the save, and the first row left with Next. The other four measure what the runtime does not do yet: the OnAfterGetRecord call before the save, Previous and First on the first row saving nothing, and CurrPage.SaveRecord in OnValidate.",
+    awaiting: Awaiting {
+        issues: &[],
+        cases: &[r#"no-open-probe:TestSavedRowShown"#],
+        since: "2026-12-26",
+    },
+}
