@@ -1434,3 +1434,26 @@ Probe: corpus PR 2614 (`IsInstallOrderNames.al`, codeunit 61376 of `Y8XaInstallO
    (AL0155; AL1073 for a trigger and a procedure); the runner keeps refusing them.
 5. As for amendment 3, the order is the same for every app (`install.rs` `plan`), and the flags are worked out for the
    apps under test only (Step A as built, item 2).
+
+## Amendment 11 (2026-12-26): the time stamps of install rows (al-runner issue 11009)
+
+Status: Accepted (2026-12-26). It changes amendment 1, A2 item d, as amendments 3 and 10 kept it: a decision, not only a
+measurement.
+
+Corpus codeunit 75437 (`"LT ISO Install Stamp Tests"`, corpus PR 2697, merged inside corpus PR 2655, not in the pinned
+corpus yet) measures that Business Central sets `SystemCreatedAt` and `SystemModifiedAt` when the statement runs, not when
+it writes its insert buffer. The buffer sets `SystemRowVersion`.
+
+1. The two time stamps of an install row come from the install clock of ADR-045 (amendment of 2026-12-24): install code
+   logs in 1 hour before the session that runs the tests (test `install_clock.rs`, `ReadStampLead`).
+2. Tests can read them. The read is a flagged pass: `install-logs-in-before-tests`, and for rows of a table that two or
+   more install routines of one app and part write, or that `DataTransfer.CopyRows` filled, also
+   `install-stamps-at-the-statement`.
+3. Where the order of those routines rests on an assumption (amendments 3 and 10), the read carries that assumption too
+   (test `the_time_stamps_carry_the_assumption_the_order_of_two_routines_rests_on`). Before, it was refused.
+4. Two reads stay refused, where an app has two or more install routines in one part:
+   - `SystemRowVersion` of a row they wrote (test `the_row_version_of_an_install_row_stays_refused`).
+   - `SystemCreatedAt` and `SystemModifiedAt` of a row they wrote, where the order of two of them is not measured (test
+     `the_time_stamps_stay_refused_where_the_order_of_two_routines_is_not_measured`).
+5. `DataTransfer.CopyRows` stamps the rows it writes, one time for one call, in every session.
+6. Only the corpus bump that pins codeunit 75437 removes `install-stamps-at-the-statement`.

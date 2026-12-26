@@ -80,6 +80,17 @@ codeunit 50212 "IK Tests"
     end;
 
     [Test]
+    procedure ReadStampLead()
+    var Seen: Record "IK Seen"; ActiveSession: Record "Active Session"; Lead: Duration;
+    begin
+        Seen.Get(0);
+        ActiveSession.Get(ServiceInstanceId(), SessionId());
+        Lead := ActiveSession."Login Datetime" - Seen.SystemCreatedAt;
+        if (Lead < LEAST_LEAD) or (Lead > 60 * 60 * 1000) then
+            Error('the test session logged in %1 after the install row was written', Lead);
+    end;
+
+    [Test]
     procedure ReadNoLogin()
     var Seen: Record "IK Seen";
     begin
@@ -103,7 +114,11 @@ fn run(wait: i64) -> Vec<(String, Outcome, bool)> {
         dependencies: dependencies.iter().map(|d| d.to_string()).collect(),
         files,
     };
-    let own = vec![("main.al".into(), SRC.replace("WAIT", &wait.to_string()))];
+    // The first login of install code is 1 hour before the session of the tests was made. A longer install run moves that
+    // session by whole hours, so the lead is then what is left of the hour.
+    let least_lead = if wait < 60_000 { 59 * 60_000 } else { 1 };
+    let src = SRC.replace("WAIT", &wait.to_string());
+    let own = vec![("main.al".into(), src.replace("LEAST_LEAD", &least_lead.to_string()))];
     let apps = vec![
         app("main", "IK", &[platform], own),
         app(platform, "System", &[], system),
@@ -124,6 +139,7 @@ fn a_read_of_a_login_that_moved_and_of_an_install_stamp_carries_the_mark() {
             ("ReadSession", logins),
             ("ReadServerInstance", logins),
             ("ReadStampAfterAModify", true),
+            ("ReadStampLead", true),
             ("ReadNoLogin", false),
         ]
         .map(|(name, marked)| (name.to_string(), Outcome::Pass, marked))

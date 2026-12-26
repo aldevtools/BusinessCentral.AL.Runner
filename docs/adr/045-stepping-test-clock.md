@@ -236,9 +236,8 @@ install code keeps the clamp (the install's Sleep calls moved its clock ahead). 
    day of the run: a row in which install code stored `Today` holds that codeunit's `Today`, as in a run without an
    oracle. When an oracle run went over midnight, the codeunits of the second day read a later `Today` than the install
    code, as they did on Business Central.
-5. `SystemCreatedAt` and `SystemModifiedAt` of a row that install code wrote are refused only where the run order of the
-   install routines is not pinned (unknown, or resting on an assumption). `SystemRowVersion` keeps the earlier rule:
-   refused for every app with two or more install routines in one part.
+5. Which reads of `SystemCreatedAt`, `SystemModifiedAt` and `SystemRowVersion` of a row that install code wrote are
+   served, flagged or refused: ADR-046 amendment 11.
 6. This replaces one sentence of the amendment of 2026-12-11: a baseline that install code left keeps the clamp on its
    last stamp, but it now moves the start of the next session when the install code ran longer than the lead.
 

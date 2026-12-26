@@ -57,6 +57,7 @@ mod install_once;
 mod install_order_independent;
 mod install_partner_order;
 mod install_refused_package_data_rows;
+mod install_row_stamps;
 mod install_stopped_rows;
 mod install_stopped_session_state;
 mod install_subscriber_by_id;

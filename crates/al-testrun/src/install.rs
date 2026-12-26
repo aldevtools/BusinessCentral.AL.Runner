@@ -389,20 +389,14 @@ pub fn facts_of(
                                 map.unknown.entry(t as usize).or_insert(why);
                             }
                         };
-                        // The stamps of the rows follow the run order, so they are pinned only where the order is
-                        // (an install row's stamps are the clock of its insert, corpus:"Probe System Field Stamps").
-                        let stamps = match known {
-                            Order::Pinned => None,
-                            Order::Unknown => Some(order(i, j)),
-                            Order::Assumed(_) => Some(format!(
-                                "the order of {} and {} of {name} rests on an assumption, so the order of the stamps of their rows is not pinned (ADR-046 amendment 3)",
-                                label(lowered, routines[i].0, routines[i].1),
-                                label(lowered, routines[j].0, routines[j].1),
-                            )),
-                        };
-                        if let Some(why) = stamps {
-                            for &t in &c.written {
-                                add(&mut out.stamp_order, t, why.clone());
+                        // The stamps of the rows follow the run order (amendment 11).
+                        for &t in &c.written {
+                            match known {
+                                Order::Pinned => {}
+                                Order::Assumed(assumption) => {
+                                    out.stamp_assumed.entry(t as usize).or_default().insert(assumption);
+                                }
+                                Order::Unknown => add(&mut out.stamp_order, t, order(i, j)),
                             }
                         }
                         // A2 a: two routines write one table.

@@ -27,9 +27,12 @@ pub struct InstallFacts {
     /// routines in one part writes (A2 item d). A read of `SystemRowVersion` of a row install code wrote is refused.
     pub row_order: std::collections::HashMap<usize, String>,
     /// Table object -> why `SystemCreatedAt` and `SystemModifiedAt` of its install rows are not known: tables written by
-    /// an install routine whose order against another one of its app and part is not pinned. A read of one of them of a
+    /// an install routine whose order against another one of its app and part is not measured. A read of one of them of a
     /// row install code wrote is refused.
     pub stamp_order: std::collections::HashMap<usize, String>,
+    /// Table object -> the assumptions the order of those routines rests on, where it does. Only a read of one of the two
+    /// stamps carries them (`Session::mark_install_stamp`).
+    pub stamp_assumed: std::collections::HashMap<usize, std::collections::BTreeSet<Assumption>>,
     /// The tables an app with two or more install routines in one part writes, the dependency apps included: a stamp of
     /// their install rows also rests on the time of its statement (`Session::mark_install_stamp`). It refuses nothing.
     pub several_routines: std::collections::HashSet<usize>,
@@ -125,7 +128,8 @@ impl Session {
     }
 
     /// Marks a read of an install stamp of a row of table object `object`. Where install routines of one app and part
-    /// write the table, or `DataTransfer.CopyRows` did, the value also rests on the stamp being the time of its statement.
+    /// write the table, or `DataTransfer.CopyRows` did, the value also rests on the stamp being the time of its statement,
+    /// and on the assumption the order of those routines rests on.
     fn mark_install_stamp(&self, object: u32) {
         self.assume_of_install(Assumption::InstallLogsInBeforeTests);
         let Some(facts) = self.engine.install_facts.get() else {
@@ -134,6 +138,9 @@ impl Session {
         let several = facts.several_routines.contains(&(object as usize));
         if several || facts.copied_into.lock().expect("one thread").contains(&object) {
             self.assume_of_install(Assumption::InstallStampsAtTheStatement);
+        }
+        for &order in facts.stamp_assumed.get(&(object as usize)).into_iter().flatten() {
+            self.assume_of_install(order);
         }
     }
 
