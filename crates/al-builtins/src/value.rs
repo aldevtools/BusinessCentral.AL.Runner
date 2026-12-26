@@ -121,36 +121,12 @@ pub enum TextConstFrom {
     TextConst,
 }
 
-/// How a field named in the code came into the Variant (al-sema `lower/option_field_variant.rs` says it by [`Self::number`]).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum FieldInto {
-    /// `V := Row.Opt`.
-    Assigned,
-    /// Handed to a by-value Variant parameter of another codeunit.
-    CodeunitParameter,
-    /// Handed to a by-value Variant parameter of a local procedure of the same object.
-    LocalParameter,
-}
-
-impl FieldInto {
-    pub const ALL: [Self; 3] = [Self::Assigned, Self::CodeunitParameter, Self::LocalParameter];
-
-    /// The argument of `Variant.FromOptionField#1` that names it.
-    pub fn number(self) -> i32 {
-        self as i32
-    }
-
-    pub fn from_number(n: i32) -> Option<Self> {
-        Self::ALL.into_iter().find(|p| p.number() == n)
-    }
-}
-
 /// The read that put an Option field's value into a Variant (`CaptionedOption::source`): each has its own measured readers
 /// (`conv::option_field_variant`).
 #[derive(Debug, Clone, PartialEq)]
 pub enum OptionSource {
     /// The field named in the code.
-    Field(FieldInto),
+    Field(crate::conv::option_field_variant::FieldInto),
     /// `FieldRef.Value`, read while `language` was the language in force.
     FieldRef { language: i32 },
 }

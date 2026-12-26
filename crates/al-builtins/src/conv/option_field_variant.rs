@@ -24,7 +24,31 @@
 
 use crate::assumptions::{Assumption, assume};
 use crate::native::{AlError, Ctx, NativeFn, Signal, unsupported};
-use crate::value::{CaptionedOption, FieldInto, OptionSource, RtType, Value};
+use crate::value::{CaptionedOption, OptionSource, RtType, Value};
+
+/// How a field named in the code came into the Variant (al-sema `lower/option_field_variant.rs` says it by [`Self::number`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FieldInto {
+    /// `V := Row.Opt`.
+    Assigned,
+    /// Handed to a by-value Variant parameter of another codeunit.
+    CodeunitParameter,
+    /// Handed to a by-value Variant parameter of a local procedure of the same object.
+    LocalParameter,
+}
+
+impl FieldInto {
+    const ALL: [Self; 3] = [Self::Assigned, Self::CodeunitParameter, Self::LocalParameter];
+
+    /// The argument of `Variant.FromOptionField#1` that names it.
+    pub fn number(self) -> i32 {
+        self as i32
+    }
+
+    pub fn from_number(n: i32) -> Option<Self> {
+        Self::ALL.into_iter().find(|p| p.number() == n)
+    }
+}
 
 /// `Variant.FromOptionField#1`: the field's value with the member names, the numbers of the field's table and of the field,
 /// and how it came into the Variant (`FieldInto::number`).

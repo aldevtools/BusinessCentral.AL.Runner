@@ -5,7 +5,7 @@
 //! codeunit called through a codeunit variable or of a local procedure of the same object. Every other place keeps main's
 //! value. Entry point: `option_field_into_variant`.
 use super::*;
-use al_builtins::value::FieldInto;
+use al_builtins::conv::option_field_variant::FieldInto;
 
 /// Where a Variant gets the field's value, as far as the probe measured it.
 #[derive(Clone, Copy, PartialEq, Eq)]
