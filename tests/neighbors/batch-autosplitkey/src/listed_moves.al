@@ -76,6 +76,84 @@ codeunit 50112 "ASN Listed Moves"
 {
     Subtype = Test;
 
+    // First in the codeunit: main refuses other cells, and would flag every test after one (ran-after-refused-step).
+    [Test]
+    procedure List_Blank2_Last()
+    begin
+        CheckList('new new page:Last',
+            'found=No at=30/C then rows 10A 20B 30C 10030N ');
+    end;
+
+    [Test]
+    procedure List_Blank_Last()
+    begin
+        CheckList('new page:Last',
+            'found=No at=30/C then rows 10A 20B 30C 10030N ');
+    end;
+
+    [Test]
+    procedure List_Dirty_Next()
+    begin
+        CheckList('type page:Next',
+            'found=No at=20/B then rows 10A 20B 25N 30C 35X ');
+    end;
+
+    [Test]
+    procedure List_Dirty_SetCurrentKey()
+    begin
+        CheckList('type sck',
+            'found=No at=10/A then rows 10A 15N 20B 30C 35X ');
+    end;
+
+    [Test]
+    procedure List_Saved_SetCurrentKey()
+    begin
+        CheckList('type key:20 sck',
+            'found=No at=10/A then rows 10A 15N 20B 30C 35X ');
+    end;
+
+    [Test]
+    procedure Part_Blank2_Last()
+    begin
+        CheckPart('new new page:Last',
+            'found=No at=30/C then rows 10A 20B 30C 10030N ');
+    end;
+
+    [Test]
+    procedure Part_Blank_Last()
+    begin
+        CheckPart('new page:Last',
+            'found=No at=30/C then rows 10A 20B 30C 10030N ');
+    end;
+
+    [Test]
+    procedure Part_Ctl_GoToKey20()
+    begin
+        CheckPart('type key:20 key:20',
+            'found=No at=20/B then rows 10A 20B 25N 30C 35X ');
+    end;
+
+    [Test]
+    procedure Part_Dirty_Next()
+    begin
+        CheckPart('type page:Next',
+            'found=No at=20/B then rows 10A 20B 25N 30C 35X ');
+    end;
+
+    [Test]
+    procedure Part_Dirty_SetCurrentKey()
+    begin
+        CheckPart('type sck',
+            'found=No at=10/A then rows 10A 15N 20B 30C 35X ');
+    end;
+
+    [Test]
+    procedure Part_Saved_SetCurrentKey()
+    begin
+        CheckPart('type key:20 sck',
+            'found=No at=10/A then rows 10A 15N 20B 30C 35X ');
+    end;
+
     [Test]
     procedure List_Saved_FF_from20_X()
     begin
@@ -371,20 +449,6 @@ codeunit 50112 "ASN Listed Moves"
     end;
 
     [Test]
-    procedure List_Saved_SetCurrentKey()
-    begin
-        CheckList('type key:20 sck',
-            'found=No at=10/A then rows 10A 15N 20B 30C 35X ');
-    end;
-
-    [Test]
-    procedure List_Dirty_SetCurrentKey()
-    begin
-        CheckList('type sck',
-            'found=No at=10/A then rows 10A 15N 20B 30C 35X ');
-    end;
-
-    [Test]
     procedure List_Saved_Next()
     begin
         CheckList('type key:20 page:Next',
@@ -469,13 +533,6 @@ codeunit 50112 "ASN Listed Moves"
     end;
 
     [Test]
-    procedure List_Dirty_Next()
-    begin
-        CheckList('type page:Next',
-            'found=No at=20/B then rows 10A 20B 25N 30C 35X ');
-    end;
-
-    [Test]
     procedure List_Dirty_Previous()
     begin
         CheckList('type page:Previous',
@@ -490,24 +547,10 @@ codeunit 50112 "ASN Listed Moves"
     end;
 
     [Test]
-    procedure List_Blank_Last()
-    begin
-        CheckList('new page:Last',
-            'found=No at=30/C then rows 10A 20B 30C 10030N ');
-    end;
-
-    [Test]
     procedure List_Blank2_First()
     begin
         CheckList('new new page:First',
             'found=No at=10/A then rows 10A 12N 20B 30C ');
-    end;
-
-    [Test]
-    procedure List_Blank2_Last()
-    begin
-        CheckList('new new page:Last',
-            'found=No at=30/C then rows 10A 20B 30C 10030N ');
     end;
 
     [Test]
@@ -686,13 +729,6 @@ codeunit 50112 "ASN Listed Moves"
     end;
 
     [Test]
-    procedure Part_Ctl_GoToKey20()
-    begin
-        CheckPart('type key:20 key:20',
-            'found=No at=20/B then rows 10A 20B 25N 30C 35X ');
-    end;
-
-    [Test]
     procedure Part_Ctl_GoToKey30()
     begin
         CheckPart('type key:20 key:30',
@@ -854,20 +890,6 @@ codeunit 50112 "ASN Listed Moves"
     end;
 
     [Test]
-    procedure Part_Saved_SetCurrentKey()
-    begin
-        CheckPart('type key:20 sck',
-            'found=No at=10/A then rows 10A 15N 20B 30C 35X ');
-    end;
-
-    [Test]
-    procedure Part_Dirty_SetCurrentKey()
-    begin
-        CheckPart('type sck',
-            'found=No at=10/A then rows 10A 15N 20B 30C 35X ');
-    end;
-
-    [Test]
     procedure Part_Saved_Next()
     begin
         CheckPart('type key:20 page:Next',
@@ -952,13 +974,6 @@ codeunit 50112 "ASN Listed Moves"
     end;
 
     [Test]
-    procedure Part_Dirty_Next()
-    begin
-        CheckPart('type page:Next',
-            'found=No at=20/B then rows 10A 20B 25N 30C 35X ');
-    end;
-
-    [Test]
     procedure Part_Dirty_Previous()
     begin
         CheckPart('type page:Previous',
@@ -973,24 +988,10 @@ codeunit 50112 "ASN Listed Moves"
     end;
 
     [Test]
-    procedure Part_Blank_Last()
-    begin
-        CheckPart('new page:Last',
-            'found=No at=30/C then rows 10A 20B 30C 10030N ');
-    end;
-
-    [Test]
     procedure Part_Blank2_First()
     begin
         CheckPart('new new page:First',
             'found=No at=10/A then rows 10A 12N 20B 30C ');
-    end;
-
-    [Test]
-    procedure Part_Blank2_Last()
-    begin
-        CheckPart('new new page:Last',
-            'found=No at=30/C then rows 10A 20B 30C 10030N ');
     end;
 
     [Test]
