@@ -730,7 +730,7 @@ impl Session {
         // An action on a line that held no row left the page on that line (the `NoRow_Add*` cells).
         if !after_action || line.below_rows() {
             line.stood = stood
-                .and_then(|at| st.borrow().window.iter().nth(at).map(|w| Stood::Row(w.shown.clone())))
+                .and_then(|at| st.borrow().window.get(at).map(|w| Stood::Row(w.shown.clone())))
                 .unwrap_or(Stood::Refused);
         }
         self.client_line(st, line)?;
