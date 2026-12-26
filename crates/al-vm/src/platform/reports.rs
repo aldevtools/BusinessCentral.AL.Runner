@@ -14,6 +14,8 @@
 use super::mat::Entry;
 use super::objects::{Catalog, al_sema_platform_app_id, ident, prop, string_lit, truthy};
 use super::{Providers, blank, ids, option, pos, unknown};
+use crate::platform::{cell, column};
+use crate::platform::{columns, set};
 use al_builtins::describe::Describe;
 use al_builtins::value::{RtType, Value};
 use al_data::TableDef;
@@ -107,30 +109,30 @@ pub(super) fn layout_list_rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
             };
             let name: al_builtins::text::Txt = file.chars().take(250).collect::<String>().into();
             let mut r = blank(t);
-            r[pos(t, 1)] = Value::Integer(id as i32);
-            r[pos(t, 2)] = Value::Text(name.clone());
-            r[pos(t, 5)] = Value::Guid(pkg);
-            r[pos(t, 7)] = option(t, 7, format);
+            set!(r, t, 1, Value::Integer(id as i32));
+            set!(r, t, 2, Value::Text(name.clone()));
+            set!(r, t, 5, Value::Guid(pkg));
+            set!(r, t, 7, option(t, 7, format));
             let mut known = vec![1, 2, 5, 6, 7];
             if served {
-                r[pos(t, 3)] = Value::Text(name);
-                r[pos(t, 11)] = Value::Guid(c.owner(o));
-                if let RtType::Enum(e) = &t.fields[pos(t, 17)].ty {
-                    r[pos(t, 17)] = Value::Enum(*e, 0);
+                set!(r, t, 3, Value::Text(name));
+                set!(r, t, 11, Value::Guid(c.owner(o)));
+                if let Some(RtType::Enum(e)) = column(t, 17).map(|at| &t.fields[at].ty) {
+                    set!(r, t, 17, Value::Enum(*e, 0));
                 }
                 known.extend([3, 11, 17]);
             }
             let whose = format!("the layout of the {property} property of '{}'", o.name);
             for f in &t.fields {
                 if !known.contains(&f.id) {
-                    r[pos(t, f.id)] = unknown(t, f.id, &whose);
+                    set!(r, t, f.id, unknown(t, f.id, &whose));
                 }
             }
             let entry = Entry::ok(r);
             out.push(if served {
                 entry.assuming_in(
                     al_builtins::assumptions::Assumption::ReportLayoutListPropertyRows,
-                    vec![pos(t, 3), pos(t, 11), pos(t, 17)],
+                    columns(t, &[3, 11, 17]),
                 )
             } else {
                 entry
@@ -138,18 +140,18 @@ pub(super) fn layout_list_rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
         }
         for l in &o.layouts {
             let mut r = blank(t);
-            r[pos(t, 1)] = Value::Integer(id as i32);
-            r[pos(t, 2)] = Value::Text(l.name.chars().take(250).collect());
-            r[pos(t, 5)] = Value::Guid(pkg);
+            set!(r, t, 1, Value::Integer(id as i32));
+            set!(r, t, 2, Value::Text(l.name.chars().take(250).collect()));
+            set!(r, t, 5, Value::Guid(pkg));
             // The app that owns the report (the layout is published with it; probe batch 5).
-            r[pos(t, 11)] = Value::Guid(c.owner(o));
+            set!(r, t, 11, Value::Guid(c.owner(o)));
             match layout_row(&c, o, report, l, t, &mut r, p.language()) {
                 Ok(()) => out.push(Entry::ok(r)),
                 Err(why) => {
                     let mut k = blank(t);
-                    k[pos(t, 1)] = Value::Integer(id as i32);
-                    k[pos(t, 2)] = Value::Text(l.name.chars().take(250).collect());
-                    k[pos(t, 5)] = Value::Guid(pkg);
+                    set!(k, t, 1, Value::Integer(id as i32));
+                    set!(k, t, 2, Value::Text(l.name.chars().take(250).collect()));
+                    set!(k, t, 5, Value::Guid(pkg));
                     out.push(Entry::poisoned(k, why));
                 }
             }
@@ -168,7 +170,7 @@ pub(super) fn apply_layout_overrides(
     rows: &[al_data::Row],
     company: &str,
     entries: &mut [Entry],
-) {
+) -> Result<(), al_data::StoreError> {
     let at = |id: u32| over.fields.iter().position(|f| f.id == id);
     let same = |a: &Value, b: &Value| al_builtins::ops::compare(a, b).is_ok_and(|o| o.is_eq());
     let text = |v: &Value| match v {
@@ -176,13 +178,14 @@ pub(super) fn apply_layout_overrides(
         _ => String::new(),
     };
     let (Some(report), Some(name), Some(package), Some(company_col)) = (at(1), at(2), at(3), at(4)) else {
-        return;
+        return Ok(());
     };
+    let (report_at, name_at, package_at) = (pos(t, 1)?, pos(t, 2)?, pos(t, 5)?);
     for e in entries.iter_mut().filter(|e| e.poison.is_none()) {
         let joins = |r: &&al_data::Row| {
-            same(&r[report], &e.row[pos(t, 1)])
-                && same(&r[name], &e.row[pos(t, 2)])
-                && same(&r[package], &e.row[pos(t, 5)])
+            same(&r[report], &e.row[report_at])
+                && same(&r[name], &e.row[name_at])
+                && same(&r[package], &e.row[package_at])
         };
         let mut joined = rows.iter().filter(joins);
         let Some(row) = joined
@@ -197,15 +200,19 @@ pub(super) fn apply_layout_overrides(
             let (Some(v), Some(f)) = (at(value), at(flag)) else {
                 continue;
             };
-            if !matches!(row[f], Value::Boolean(true)) || !t.fields.iter().any(|x| x.id == target) {
+            let Some(to) = column(t, target) else {
+                continue;
+            };
+            if !matches!(row[f], Value::Boolean(true)) {
                 continue;
             }
-            e.row[pos(t, target)] = match (&row[v], &t.fields[pos(t, target)].ty) {
+            e.row[to] = match (&row[v], &t.fields[to].ty) {
                 (Value::Enum(_, ordinal), RtType::Enum(e)) => Value::Enum(*e, *ordinal),
                 (other, _) => other.clone(),
             };
         }
     }
+    Ok(())
 }
 
 /// The report with id `id`, when the program holds it.
@@ -251,7 +258,6 @@ pub(super) fn user_layout_rows(p: &Providers, t: &TableDef, tenant: &TableDef, s
     };
     let description_col = col("Description");
     let (app_col, layout_col) = (col("App ID"), col("Layout"));
-    let has = |id: u32| t.fields.iter().any(|f| f.id == id);
     stored
         .iter()
         .map(|row| {
@@ -264,12 +270,17 @@ pub(super) fn user_layout_rows(p: &Providers, t: &TableDef, tenant: &TableDef, s
                 Value::Integer(id) => id,
                 _ => 0,
             };
-            r[pos(t, 1)] = Value::Integer(report_id);
-            r[pos(t, 2)] = Value::Text(name.chars().take(250).collect());
-            r[pos(t, 5)] = match app_col.map(|a| &row[a]) {
-                Some(Value::Guid(g)) => Value::Guid(*g),
-                _ => Value::Guid([0; 16]),
-            };
+            set!(r, t, 1, Value::Integer(report_id));
+            set!(r, t, 2, Value::Text(name.chars().take(250).collect()));
+            set!(
+                r,
+                t,
+                5,
+                match app_col.map(|a| &row[a]) {
+                    Some(Value::Guid(g)) => Value::Guid(*g),
+                    _ => Value::Guid([0; 16]),
+                }
+            );
             let whose = format!("the user-defined layout '{name}' of report {report_id}");
             let report = report_of_id(&c, report_id as u32);
             let format = match row[format_col] {
@@ -279,32 +290,47 @@ pub(super) fn user_layout_rows(p: &Providers, t: &TableDef, tenant: &TableDef, s
             let Some((o, format)) = report.zip(format) else {
                 for f in &t.fields {
                     if ![1, 2, 5].contains(&f.id) {
-                        r[pos(t, f.id)] = unknown(
+                        set!(
+                            r,
                             t,
                             f.id,
-                            &format!("{whose}, not an RDLC, Word or Excel layout of a report of the program"),
+                            unknown(
+                                t,
+                                f.id,
+                                &format!("{whose}, not an RDLC, Word or Excel layout of a report of the program"),
+                            )
                         );
                     }
                 }
                 return Entry::ok(r);
             };
-            r[pos(t, 3)] = Value::Text(name.chars().take(250).collect());
-            r[pos(t, 6)] = match layout_col.map(|l| &row[l]) {
-                Some(v @ Value::Guid(_)) if format != 0 => v.clone(),
-                _ => unknown(t, 6, &whose),
-            };
-            r[pos(t, 7)] = option(t, 7, format);
-            r[pos(t, 10)] = match description_col.map(|d| &row[d]) {
-                Some(Value::Text(v) | Value::Code(v)) => Value::Text(v.chars().take(250).collect()),
-                _ => unknown(t, 10, &whose),
-            };
-            r[pos(t, 11)] = Value::Guid([0; 16]);
-            r[pos(t, 12)] = report_name(t, o, &whose);
-            r[pos(t, 14)] = Value::Boolean(true);
-            r[pos(t, 15)] = Value::Boolean(true);
+            set!(r, t, 3, Value::Text(name.chars().take(250).collect()));
+            set!(
+                r,
+                t,
+                6,
+                match layout_col.map(|l| &row[l]) {
+                    Some(v @ Value::Guid(_)) if format != 0 => v.clone(),
+                    _ => unknown(t, 6, &whose),
+                }
+            );
+            set!(r, t, 7, option(t, 7, format));
+            set!(
+                r,
+                t,
+                10,
+                match description_col.map(|d| &row[d]) {
+                    Some(Value::Text(v) | Value::Code(v)) => Value::Text(v.chars().take(250).collect()),
+                    _ => unknown(t, 10, &whose),
+                }
+            );
+            set!(r, t, 11, Value::Guid([0; 16]));
+            set!(r, t, 12, report_name(t, o, &whose));
+            set!(r, t, 14, Value::Boolean(true));
+            set!(r, t, 15, Value::Boolean(true));
             for (id, member) in [(18, 0), (19, 0)] {
-                if has(id) {
-                    r[pos(t, id)] = match &t.fields[pos(t, id)].ty {
+                if let Some(at) = column(t, id) {
+                    r[at] = match &t.fields[at].ty {
                         RtType::Enum(e) => Value::Enum(*e, member),
                         _ => unknown(t, id, &whose),
                     };
@@ -336,12 +362,17 @@ fn layout_row(
         'subtype: {
             let subtype = match lprop(l, "Subtype").map(ident) {
                 None => {
-                    r[pos(t, 19)] = match &t.fields[pos(t, 19)].ty {
-                        RtType::Enum(e) => Value::Enum(*e, 0),
-                        other => return Err(format!("field 19 is a {}, not an enum", other.describe())),
-                    };
+                    set!(
+                        r,
+                        t,
+                        19,
+                        match &t.fields[pos(t, 19)?].ty {
+                            RtType::Enum(e) => Value::Enum(*e, 0),
+                            other => return Err(format!("field 19 is a {}, not an enum", other.describe())),
+                        }
+                    );
                     for id in [20, 21] {
-                        r[pos(t, id)] = Value::default_for(&t.fields[pos(t, id)].ty);
+                        set!(r, t, id, Value::default_for(&t.fields[pos(t, id)?].ty));
                     }
                     break 'subtype;
                 }
@@ -350,13 +381,20 @@ fn layout_row(
                 Some(s) if s.eq_ignore_ascii_case("Body") => 3,
                 Some(s) => return Err(format!("{}: Subtype `{s}` is not pinned", what())),
             };
-            r[pos(t, 19)] = match &t.fields[pos(t, 19)].ty {
-                RtType::Enum(e) => Value::Enum(*e, subtype),
-                other => return Err(format!("field 19 is a {}, not an enum", other.describe())),
-            };
+            set!(
+                r,
+                t,
+                19,
+                match &t.fields[pos(t, 19)?].ty {
+                    RtType::Enum(e) => Value::Enum(*e, subtype),
+                    other => return Err(format!("field 19 is a {}, not an enum", other.describe())),
+                }
+            );
             for (id, name) in [(20, "HeaderFooterPart"), (21, "ThemePart")] {
                 // A part the layout does not declare is blank (corpus:"LT Y Report Parts Tests"/ReportParts_LayoutListRows).
-                r[pos(t, id)] = Value::default_for(&t.fields[pos(t, id)].ty);
+                // An undeclared part column is not checked either: AL cannot read it.
+                let Some(at) = column(t, id) else { continue };
+                r[at] = Value::default_for(&t.fields[at].ty);
                 let Some(v) = lprop(l, name) else { continue };
                 let part = ident(v);
                 // The value is the id of the declaring app, `::` and the layout's name; only a layout of the same object is pinned.
@@ -371,7 +409,7 @@ fn layout_row(
                     .get(o.app as usize)
                     .filter(|a| !a.id.eq_ignore_ascii_case(al_sema_platform_app_id()))
                     .ok_or_else(|| format!("{}: the app that declares it is not known", what()))?;
-                r[pos(t, id)] = Value::Text(format!("{}::{part}", app.id.to_ascii_lowercase()).into());
+                r[at] = Value::Text(format!("{}::{part}", app.id.to_ascii_lowercase()).into());
             }
         }
     }
@@ -380,43 +418,63 @@ fn layout_row(
         .iter()
         .position(|f| f.eq_ignore_ascii_case(&ident(format)))
         .ok_or_else(|| format!("{}: Type `{format}` is not pinned", what()))?;
-    r[pos(t, 7)] = option(t, 7, format as i32);
+    set!(r, t, 7, option(t, 7, format as i32));
     // The columns below are the same for a layout of the report and for one a reportextension declares, of every format
     // and for a layout part (corpus:"LT RLE Layout List Tests", reports/layouts-saveas/ReportExtLayoutListColumns.al;
     // RDLC, Word and Excel layouts of a report also UgReportLayoutList.al:94-150 and corpus:"LT AW Layout Tests").
     // "User Defined" (14) No, "Custom Type" (8) the null guid (ReportExtLayoutListColumns.al:252, :246).
-    r[pos(t, 14)] = Value::Boolean(false);
+    set!(r, t, 14, Value::Boolean(false));
     // "MIME Type" (9): blank for an RDLC, Word and Excel layout (:247), the MimeType of a Custom one (:383, :417).
     if FORMATS[format] == "Custom" {
-        r[pos(t, 9)] = match lprop(l, "MimeType").and_then(string_lit) {
+        set!(
+            r,
+            t,
+            9,
+            match lprop(l, "MimeType").and_then(string_lit) {
             Some(mime) => Value::Text(mime.chars().take(250).collect()),
             None => unknown(t, 9, &format!("{}, a Custom layout without a MimeType", what())),
-        };
+            }
+        );
     }
     // CaptionML (4): blank for a layout that declares none (:379, :413).
     if lprop(l, "CaptionML").is_some() {
-        r[pos(t, 4)] = unknown(t, 4, &format!("{}, which declares a CaptionML", what()));
+        set!(r, t, 4, unknown(t, 4, &format!("{}, which declares a CaptionML", what())));
     }
     // "Report Name" (12): the Caption, else the name, of the report, which for an extension's layout is the extended one
     // (:250, :454; corpus:"LT UG Report Layout List" Y17_ReportLayoutList_ReportName_WithCaption).
-    r[pos(t, 12)] = match report {
+    set!(
+        r,
+        t,
+        12,
+        match report {
         Some(report) => report_name(t, report, &what()),
         None => unknown(t, 12, &format!("{}, whose extended report is not known", what())),
-    };
+        }
+    );
     // "Layout Publisher" (13): the name, " by " and the publisher of the app that declares the layout, for an extension of
     // a Base Application report the extension's app (:251, :455).
-    r[pos(t, 13)] = match c.apps.get(o.app as usize) {
+    set!(
+        r,
+        t,
+        13,
+        match c.apps.get(o.app as usize) {
         Some(app) => Value::Text(format!("{} by {}", app.name, app.publisher).chars().take(250).collect()),
         None => unknown(t, 13, &format!("{}, whose app is not known", what())),
-    };
+        }
+    );
     // ReportIsInstalled (15): Yes (:253).
-    r[pos(t, 15)] = Value::Boolean(true);
+    set!(r, t, 15, Value::Boolean(true));
     // "Layout Status" (18, from the 28 series): Approved (:257, the Custom layout :393, the layout parts :533).
     if t.fields.iter().any(|f| f.id == 18) {
-        r[pos(t, 18)] = match &t.fields[pos(t, 18)].ty {
-            RtType::Enum(e) => Value::Enum(*e, 0),
-            other => return Err(format!("field 18 is a {}, not an enum", other.describe())),
-        };
+        set!(
+            r,
+            t,
+            18,
+            match &t.fields[pos(t, 18)?].ty {
+                RtType::Enum(e) => Value::Enum(*e, 0),
+                other => return Err(format!("field 18 is a {}, not an enum", other.describe())),
+            }
+        );
     }
     // Caption is the Caption literal, else the layout's name; Description the Summary literal, else the layout's name.
     let literal = |name: &str| -> Result<Option<String>, String> {
@@ -425,12 +483,17 @@ fn layout_row(
             .transpose()
     };
     // A layout without a Caption reads its name (corpus:"PW Platform Tables Probe"/ReportLayoutList_LayoutWithAndWithoutCaption).
-    r[pos(t, 3)] = Value::Text(
-        literal("Caption")?
-            .unwrap_or_else(|| l.name.clone())
-            .chars()
-            .take(250)
-            .collect(),
+    set!(
+        r,
+        t,
+        3,
+        Value::Text(
+            literal("Caption")?
+                .unwrap_or_else(|| l.name.clone())
+                .chars()
+                .take(250)
+                .collect(),
+        )
     );
     // `SummaryML`: the entry of the session's language, ENU when it has none (corpus:"LT Y Report Props Tests":
     // SummaryML_English, SummaryML_German, SummaryML_FrenchFallsBack); other languages are not pinned.
@@ -463,21 +526,31 @@ fn layout_row(
             }
         }
     };
-    r[pos(t, 10)] = Value::Text(
-        literal("Summary")?
-            .or(summary_ml)
-            .unwrap_or_else(|| l.name.clone())
-            .chars()
-            .take(250)
-            .collect(),
+    set!(
+        r,
+        t,
+        10,
+        Value::Text(
+            literal("Summary")?
+                .or(summary_ml)
+                .unwrap_or_else(|| l.name.clone())
+                .chars()
+                .take(250)
+                .collect(),
+        )
     );
     // Pending is obsolete (corpus:"Test Precompiled Rpt Layouts"/LayoutList_PrecompiledReport_ListsDeclaredWordLayout); Removed is not pinned.
-    r[pos(t, 16)] = Value::Boolean(match lprop(l, "ObsoleteState").map(ident) {
-        None => false,
-        Some(s) if s.eq_ignore_ascii_case("No") => false,
-        Some(s) if s.eq_ignore_ascii_case("Pending") => true,
-        Some(s) => return Err(format!("{}: ObsoleteState `{s}` is not pinned", what())),
-    });
+    set!(
+        r,
+        t,
+        16,
+        Value::Boolean(match lprop(l, "ObsoleteState").map(ident) {
+            None => false,
+            Some(s) if s.eq_ignore_ascii_case("No") => false,
+            Some(s) if s.eq_ignore_ascii_case("Pending") => true,
+            Some(s) => return Err(format!("{}: ObsoleteState `{s}` is not pinned", what())),
+        })
+    );
     // The enum "Excel Sheet Configuration": Default, Single Data sheet, Multiple data sheets.
     let sheets = match lprop(l, "ExcelLayoutMultipleDataSheets") {
         None => 0,
@@ -485,10 +558,15 @@ fn layout_row(
         Some(v) if v.eq_ignore_ascii_case("false") => 1,
         Some(v) => return Err(format!("{}: ExcelLayoutMultipleDataSheets `{v}`", what())),
     };
-    r[pos(t, 17)] = match &t.fields[pos(t, 17)].ty {
-        RtType::Enum(e) => Value::Enum(*e, sheets),
-        other => return Err(format!("field 17 is a {}, not an enum", other.describe())),
-    };
+    set!(
+        r,
+        t,
+        17,
+        match &t.fields[pos(t, 17)?].ty {
+            RtType::Enum(e) => Value::Enum(*e, sheets),
+            other => return Err(format!("field 17 is a {}, not an enum", other.describe())),
+        }
+    );
     Ok(())
 }
 
@@ -508,7 +586,7 @@ pub(super) fn report_metadata_rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
     {
         let Some(id) = o.id else { continue };
         let mut key = blank(t);
-        key[pos(t, 1)] = Value::Integer(id as i32);
+        set!(key, t, 1, Value::Integer(id as i32));
         let Some(rep) = &o.report else {
             out.push(Entry::poisoned(
                 key,
@@ -517,20 +595,25 @@ pub(super) fn report_metadata_rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
             continue;
         };
         let mut r = key.clone();
-        r[pos(t, 2)] = Value::Text(o.name.clone().into());
+        set!(r, t, 2, Value::Text(o.name.clone().into()));
         // Caption: the Caption literal, else the English CaptionML, else the name (metadata/platform-tables/
         // ReportMetadata.al:P175_Meta_Rdlc_Part1, _Multi_, _ProcessingOnly_ and _Word_).
         match super::objects::declared_caption(prop(o, "Caption"), prop(o, "CaptionML"), &o.name) {
-            Ok(c) => r[pos(t, 3)] = Value::Text(c.chars().take(250).collect()),
+            Ok(c) => set!(r, t, 3, Value::Text(c.chars().take(250).collect())),
             Err(why) => {
                 out.push(Entry::poisoned(key, format!("report '{}': {why}", o.name)));
                 continue;
             }
         }
         // UseRequestPage defaults to true, ProcessingOnly to false (corpus:"Test Report Metadata Columns"/Initialize, corpus:"Test Report Metadata Columns"/TestReportMetadata_ProcessingOnly_ReportsTheDeclaredValue, corpus:"Test Report Metadata Columns"/TestReportMetadata_WordMergeDataItem_ReportsTheDeclaredDataItemName).
-        r[pos(t, 4)] = Value::Boolean(prop(o, "UseRequestPage").is_none_or(truthy));
-        r[pos(t, 9)] = Value::Boolean(prop(o, "ProcessingOnly").is_some_and(truthy));
-        r[pos(t, 17)] = Value::Text(prop(o, "WordMergeDataItem").map(ident).unwrap_or_default().into());
+        set!(r, t, 4, Value::Boolean(prop(o, "UseRequestPage").is_none_or(truthy)));
+        set!(r, t, 9, Value::Boolean(prop(o, "ProcessingOnly").is_some_and(truthy)));
+        set!(
+            r,
+            t,
+            17,
+            Value::Text(prop(o, "WordMergeDataItem").map(ident).unwrap_or_default().into())
+        );
         // DefaultLayoutName: the layout `DefaultRenderingLayout` names, else the file the Word, RDLC or Excel layout property gives, as
         // written (corpus:"LT PM Values Tests"/ReportMetadata_DefaultLayoutName_OwnAndBase:
         // `RdlcFixture`, `StandardSalesInvoice.docx`, `./System/Notifications/NotificationEmail.docx`, blank for a report with neither).
@@ -567,8 +650,8 @@ pub(super) fn report_metadata_rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
         let mut unpinned = None;
         for (col, name) in [(6, "EnableExternalImages"), (25, "ExcelLayoutMultipleDataSheets")] {
             if t.fields.iter().any(|f| f.id == col) {
-                if let Value::Boolean(_) = r[pos(t, col)] {
-                    r[pos(t, col)] = Value::Boolean(prop(o, name).is_some_and(truthy));
+                if let Some(Value::Boolean(_)) = cell(t, &r, col) {
+                    set!(r, t, col, Value::Boolean(prop(o, name).is_some_and(truthy)));
                 }
             }
         }
@@ -591,10 +674,10 @@ pub(super) fn report_metadata_rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
                 }
             };
             if t.fields.iter().any(|f| f.id == col) {
-                match &r[pos(t, col)] {
-                    Value::Integer(_) => r[pos(t, col)] = Value::Integer(n),
-                    Value::Option(_, m) => r[pos(t, col)] = Value::Option(n, m.clone()),
-                    Value::Enum(e, _) => r[pos(t, col)] = Value::Enum(*e, n),
+                match cell(t, &r, col).unwrap_or(&Value::Null) {
+                    Value::Integer(_) => set!(r, t, col, Value::Integer(n)),
+                    Value::Option(_, m) => set!(r, t, col, Value::Option(n, m.clone())),
+                    Value::Enum(e, _) => set!(r, t, col, Value::Enum(*e, n)),
                     other => unpinned = Some(format!("report '{}': column {col} is a {}", o.name, other.describe())),
                 }
             }
@@ -602,7 +685,7 @@ pub(super) fn report_metadata_rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
         if t.fields.iter().any(|f| f.id == 24) {
             if let Some(v) = prop(o, "FormatRegion") {
                 match string_lit(v) {
-                    Some(region) => r[pos(t, 24)] = Value::Text(region.into()),
+                    Some(region) => set!(r, t, 24, Value::Text(region.into())),
                     None => unpinned = Some(format!("report '{}': FormatRegion = {v}", o.name)),
                 }
             }
@@ -702,7 +785,12 @@ pub(super) fn report_metadata_rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
         // (corpus:"LT Y Report Parts Tests"/ReportParts_MetadataRow); blank when the report declares none.
         for (col, name) in [(30, "DefaultHeaderFooterPart"), (31, "DefaultThemePart")] {
             if t.fields.iter().any(|f| f.id == col) {
-                r[pos(t, col)] = Value::Text(prop(o, name).map(ident).unwrap_or_default().into());
+                set!(
+                    r,
+                    t,
+                    col,
+                    Value::Text(prop(o, name).map(ident).unwrap_or_default().into())
+                );
             }
         }
         let first = rep
@@ -712,7 +800,7 @@ pub(super) fn report_metadata_rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
             .and_then(|i| i.table)
             .and_then(|t| c.objects[t].id);
         match first {
-            Some(tid) => r[pos(t, 18)] = Value::Integer(tid as i32),
+            Some(tid) => set!(r, t, 18, Value::Integer(tid as i32)),
             None if rep.items.is_empty() => {}
             None => {
                 out.push(Entry::poisoned(
@@ -812,7 +900,7 @@ pub(super) fn report_data_item_rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
         let Some(id) = o.id else { continue };
         let Some(rep) = &o.report else {
             let mut k = blank(t);
-            k[pos(t, 1)] = Value::Integer(id as i32);
+            set!(k, t, 1, Value::Integer(id as i32));
             out.push(Entry::poisoned_prefix(
                 k,
                 1,
@@ -823,7 +911,7 @@ pub(super) fn report_data_item_rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
         for (n, item) in rep.items.iter().enumerate() {
             let Some(item_id) = data_item_id(&item.name) else {
                 let mut k = blank(t);
-                k[pos(t, 1)] = Value::Integer(id as i32);
+                set!(k, t, 1, Value::Integer(id as i32));
                 out.push(Entry::poisoned_prefix(
                     k,
                     1,
@@ -832,8 +920,8 @@ pub(super) fn report_data_item_rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
                 continue;
             };
             let mut key = blank(t);
-            key[pos(t, 1)] = Value::Integer(id as i32);
-            key[pos(t, 2)] = Value::Integer(item_id);
+            set!(key, t, 1, Value::Integer(id as i32));
+            set!(key, t, 2, Value::Integer(item_id));
             let mut r = key.clone();
             // `modify(Item) { RequestFilterFields = ...; }` of a reportextension adds to the item's list
             // (corpus:"LT Y Report Ext Tests"/ReportExtension_ModifyRequestFilterFields_AddsTheFieldToTheDataItem). Two extensions that do so is not pinned.
@@ -903,21 +991,21 @@ fn data_item_row(
         .table
         .as_ref()
         .ok_or_else(|| format!("{}: its table was not compiled", what()))?;
-    r[pos(t, 3)] = Value::Text(item.name.clone().into());
-    r[pos(t, 5)] = Value::Integer(table_obj.id.unwrap_or(0) as i32);
+    set!(r, t, 3, Value::Text(item.name.clone().into()));
+    set!(r, t, 5, Value::Integer(table_obj.id.unwrap_or(0) as i32));
     let mut depth = 0;
     let mut at = item.parent;
     while let Some(parent) = at {
         depth += 1;
         at = rep.items[parent].parent;
     }
-    r[pos(t, 6)] = Value::Integer(depth);
+    set!(r, t, 6, Value::Integer(depth));
     // The field numbers of RequestFilterFields in declaration order ('2,5').
     let filter_fields = match &item.request_filter_fields {
         None => String::new(),
         Some(list) => join(&field_numbers(table, list).map_err(|e| format!("{}: RequestFilterFields {e}", what()))?),
     };
-    r[pos(t, 4)] = Value::Text(filter_fields.into());
+    set!(r, t, 4, Value::Text(filter_fields.into()));
     // The sorting key's field numbers in the key's own order ('5,2'), and the view BC formats from the
     // view: SORTING(FieldN,..) then ORDER(1) when descending, then WHERE for a single `field = const(v)`.
     let mut sorting = String::new();
@@ -953,8 +1041,8 @@ fn data_item_row(
             view.push(where_const(table, c.full, &w).map_err(|e| format!("{}: where({w}): {e}", what()))?);
         }
     }
-    r[pos(t, 7)] = Value::Text(sorting.into());
-    r[pos(t, 8)] = Value::Text(view.join(" ").into());
+    set!(r, t, 7, Value::Text(sorting.into()));
+    set!(r, t, 8, Value::Text(view.join(" ").into()));
     Ok(())
 }
 

@@ -64,13 +64,19 @@ codeunit 50202 C {
     procedure Xl14(): Text begin exit(Col(50200, 'Xl', 14) + '|' + Col(50200, 'Xl', 18) + '|' + Col(50200, 'Xl', 12)); end;
     procedure Ml4(): Text begin exit(Col(50200, 'Ml', 4)); end;
     procedure Part18(): Text begin exit(Col(50200, 'Part', 18)); end;
+    procedure Part19(): Text begin exit(Col(50200, 'Part', 19)); end;
+    procedure Part20(): Text begin exit(Col(50200, 'Part', 20)); end;
     procedure Captioned12(): Text begin exit(Col(50201, 'Word', 12)); end;
     procedure CaptionedMl12(): Text begin exit(Col(50203, 'Word', 12)); end;
 }
 "#;
 
 fn built() -> Built {
-    let mut l = al_testkit::compile(TABLE);
+    built_from(TABLE)
+}
+
+fn built_from(source: &str) -> Built {
+    let mut l = al_testkit::compile(source);
     let mut program = (*l.program).clone();
     for a in program.apps.iter_mut() {
         a.id = "5d86850b-0d76-4eca-bd7b-951ad998e997".into();
@@ -125,4 +131,41 @@ fn the_columns_no_pin_covers_stay_refused() {
     // corpus:"LT RLE Layout List Tests"/ReportLayoutList_ReportLayoutParts_AllColumns
     assert_eq!(text(call(&mut b, "Part18")), "Approved");
     refused(call(&mut b, "CaptionedMl12"), "Report Name");
+}
+
+// A build may declare Layout Subtype (19) without HeaderFooterPart (20) and ThemePart (21) (al-runner issue 11924):
+// the rows fill the columns the table declares.
+#[test]
+fn a_build_that_declares_no_part_columns_fills_the_others() {
+    let source = TABLE.replace(
+        "field(20; HeaderFooterPart; Text[300]) { } field(21; ThemePart; Text[300]) { } }",
+        "}",
+    );
+    assert_ne!(source, TABLE);
+    let mut b = built_from(
+        &source
+            .replace("Col(50200, 'Part', 20)", "Col(50200, 'Part', 19)")
+            .replace(" + '|' + Col(50200, 'Rdlc', 20) + '|' + Col(50200, 'Rdlc', 21)", ""),
+    );
+    assert_eq!(text(call(&mut b, "Rdlc19")), "Default");
+    assert_eq!(text(call(&mut b, "Part19")), "HeaderFooter");
+    assert_eq!(text(call(&mut b, "Rdlc12")), "RL Probe");
+}
+
+// Review of PR 11992: a part column the build does not declare is not checked either, since AL cannot read it.
+#[test]
+fn an_undeclared_part_column_does_not_refuse_the_row() {
+    let source = TABLE
+        .replace(
+            "field(20; HeaderFooterPart; Text[300]) { } field(21; ThemePart; Text[300]) { } }",
+            "}",
+        )
+        .replace("Col(50200, 'Part', 20)", "Col(50200, 'Part', 19)")
+        .replace(" + '|' + Col(50200, 'Rdlc', 20) + '|' + Col(50200, 'Rdlc', 21)", "")
+        .replace(
+            "Subtype = HeaderFooter; }",
+            "Subtype = Body; HeaderFooterPart = NoSuchPart; }",
+        );
+    let mut b = built_from(&source);
+    assert_eq!(text(call(&mut b, "Part19")), "Body");
 }
