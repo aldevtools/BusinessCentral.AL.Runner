@@ -1749,12 +1749,7 @@ impl Session {
     /// MarkedOnly. A filter answer that rests on the letters `Æ` or `É` is measured only for the rows of the database.
     pub(crate) fn row_passes(&mut self, rec: &Rec, t: &TableDef, row: &[Value]) -> Result<bool, Signal> {
         let (filters, flow_field_filters) = self.split_filters(rec)?;
-        let store = self.store_of(rec).0;
-        let normal_record = store.holds_normal_records();
-        // `@` alone as BC checks a row it found against the filters (al-data `MemStore::at_sign_alone_read`; Find('='),
-        // AtSignAloneReads.al:314, :698).
-        let filters = store.at_sign_alone_read(t, &filters, true);
-        if !al_builtins::filter::all_match_on(&filters, row, normal_record)? {
+        if !self.row_passes_stored(rec, t, &filters, row)? {
             return Ok(false);
         }
         if rec.borrow().marked_only && !Self::is_marked(rec, t, row)? {
@@ -1764,6 +1759,22 @@ impl Session {
             return Ok(true);
         }
         self.passes_flow_field_filters(rec, row, &flow_field_filters)
+    }
+
+    /// Whether `row` passes `filters`, those of `rec` on stored fields.
+    pub(crate) fn row_passes_stored(
+        &mut self,
+        rec: &Rec,
+        t: &TableDef,
+        filters: &[FieldFilter],
+        row: &[Value],
+    ) -> Result<bool, Signal> {
+        let store = self.store_of(rec).0;
+        let normal_record = store.holds_normal_records();
+        // `@` alone as BC checks a row it found against the filters (al-data `MemStore::at_sign_alone_read`; Find('='),
+        // AtSignAloneReads.al:314, :698).
+        let filters = store.at_sign_alone_read(t, filters, true);
+        al_builtins::filter::all_match_on(&filters, row, normal_record)
     }
 
     /// Whether the record last read the row with primary key `pk` (see `RecordState::position`).

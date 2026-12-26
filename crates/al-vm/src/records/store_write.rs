@@ -8,7 +8,7 @@
 
 use super::*;
 use crate::bgsession::BgWrite;
-use crate::pages::RowChange;
+use crate::pages::{RowChange, RowWrite};
 use al_data::memory::RowMark;
 use al_data::{AccessContext, StoreError};
 
@@ -28,7 +28,7 @@ impl Session {
         appends: bool,
     ) -> Result<(InsertOutcome, bool), Signal> {
         let after = self.cap_row_copy(&row);
-        let noted = self.split_rows_will_change(rec).then(|| row.clone());
+        let noted = (self.split_rows_will_change(rec, cx, t, RowWrite::Insert(&row))).then(|| row.clone());
         self.bg_store_write(BgWrite::Insert, rec, t);
         let store = self.store_for(rec)?;
         store.mark_next_write(mark);
@@ -82,7 +82,7 @@ impl Session {
             });
         }
         let (before, after) = (self.cap_row_before(rec, cx, t, old_pk), self.cap_row_copy(&row));
-        let noted = self.split_rows_will_change(rec).then(|| row.clone());
+        let noted = (self.split_rows_will_change(rec, cx, t, RowWrite::Rename(old_pk, &row))).then(|| row.clone());
         self.bg_store_write(BgWrite::Rename, rec, t);
         let store = self.store_for(rec)?;
         store.mark_next_write(mark);
@@ -107,7 +107,7 @@ impl Session {
         pk: &[Value],
     ) -> Result<WriteOutcome, Signal> {
         let before = self.cap_row_before(rec, cx, t, pk);
-        let noted = self.split_rows_will_change(rec);
+        let noted = self.split_rows_will_change(rec, cx, t, RowWrite::Delete(pk));
         self.bg_store_write(BgWrite::Delete, rec, t);
         let done = self.store_for(rec)?.delete(cx, t, pk).map_err(refused)?;
         self.bg_write_done();

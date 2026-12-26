@@ -45,6 +45,8 @@ codeunit 50100 Steps
     procedure InsertTemporary() var T: Record Line temporary; begin T.Doc := 'A'; T.No := 5; T.Insert(); T.DeleteAll(); end;
     procedure Delete() begin Line.Get('A', 30000); Line.Delete(); end;
     procedure Rename() begin Line.Get('A', 10000); Line.Rename('A', 15000); end;
+    procedure DeleteOther() begin Line.Get('B', 10000); Line.Delete(); end;
+    procedure RenameOther() begin Line.Get('B', 10000); Line.Rename('B', 15000); end;
     procedure RenameSame() begin Line.Get('A', 10000); Line.Rename('A', 10000); end;
     procedure Modify() begin Line.Get('A', 10000); Line.Text := 'x'; Line.Modify(); end;
     procedure DeleteAll() begin Line.Reset(); Line.SetRange(No, 30000); Line.DeleteAll(); end;
@@ -158,11 +160,18 @@ fn the_changes_stand_in_the_order_of_the_store_writes() {
 
 #[test]
 fn a_write_that_changes_no_listed_row_is_not_noted() {
-    for step in ["InsertOther", "InsertTwice"] {
-        assert_eq!(notes(&[step]), format!("{LIST} "), "{step}");
-    }
+    assert_eq!(notes(&["InsertTwice"]), format!("{LIST} "));
     for step in ["InsertTemporary", "RenameSame", "Modify"] {
         assert_eq!(notes(&[step]), "nothing", "{step}");
+    }
+}
+
+/// The page lists its rows only for a write that can change one of them: code may write many others while it is open.
+#[test]
+fn a_write_outside_the_view_lists_no_rows() {
+    for step in ["InsertOther", "DeleteOther", "RenameOther"] {
+        assert_eq!(notes(&[step]), "nothing", "{step}");
+        assert_eq!(notes(&["Insert", step]), format!("{LIST} +25000"), "Insert, {step}");
     }
 }
 

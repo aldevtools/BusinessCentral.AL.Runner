@@ -3,9 +3,9 @@
 //!
 //! A page registers when it opens (`split_page_opened`) if the cells measured one like it: its primary key ends in an Integer
 //! or a BigInteger, and it declares no trigger or property but theirs (`split_page_learns`). The store writes ask twice:
-//! `split_rows_will_change` before the write, so that a page without a list lists its rows as they were, and
-//! `split_rows_changed` or `split_row_inserted` after one that succeeded. A write no page listens to costs one look at an empty
-//! list.
+//! `split_rows_will_change` before the write, so that a page without a waiting change lists its rows as they were, and
+//! `split_rows_changed` after one that succeeded. A write no page listens to costs one look at an empty list, and one of a row
+//! outside the view of a page (`split_may_list`) one look at its filters.
 //!
 //! Not noted, as no cell measured them: what the page's own save writes (`split_own_save`), with the triggers it runs, the rows
 //! of another company, and a `Truncate`. A rollback takes the noted changes back with the rows (`split_changes_forgotten`).
@@ -28,6 +28,17 @@ pub(super) enum Notes {
     /// The list is none the cells measured, and stays so until the page reads its rows again. This also bounds the cost: code
     /// that writes many rows lists them once and notes less than a load of them.
     Never,
+}
+
+/// What code is about to do to the stored rows.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum RowWrite<'a> {
+    Insert(&'a [Value]),
+    /// The key of the row.
+    Delete(&'a [Value]),
+    /// The key of the row, and the row as it is stored then.
+    Rename(&'a [Value], &'a [Value]),
+    DeleteAll,
 }
 
 /// A page that shows rows of `table` for new AutoSplitKey lines.
@@ -139,9 +150,15 @@ impl Session {
         saved
     }
 
-    /// Code is about to write a row of the table of `rec`: every page without a waiting change lists its rows as they are now.
-    /// `false`: no page wants to know what was written.
-    pub(crate) fn split_rows_will_change(&mut self, rec: &Rec) -> bool {
+    /// Code is about to make `write` in the table `t` of `rec`: every page without a waiting change that may list the row lists
+    /// its rows as they are now. `false`: no page wants to know what was written.
+    pub(crate) fn split_rows_will_change(
+        &mut self,
+        rec: &Rec,
+        cx: &al_data::AccessContext,
+        t: &al_data::TableDef,
+        write: RowWrite,
+    ) -> bool {
         let mut noted = false;
         for st in self.pages.split_pages.that_learn(rec) {
             let (notes, waits) = {
@@ -152,6 +169,9 @@ impl Session {
                 continue;
             }
             if !waits {
+                if !self.split_may_list(&st, cx, t, write).unwrap_or(true) {
+                    continue;
+                }
                 // A list that cannot be read is no reason to fail the write: the page goes on without one.
                 let lines = self
                     .split_quiet_read(|s| s.split_list_before_change(&st))
@@ -171,6 +191,41 @@ impl Session {
             noted |= st.borrow().split.notes == Notes::On;
         }
         noted
+    }
+
+    /// `write` may change a row the client lists on page `st`: it lists the row already, or the filters of the page on stored
+    /// fields pass it before the write or after it.
+    fn split_may_list(
+        &mut self,
+        st: &St,
+        cx: &al_data::AccessContext,
+        t: &al_data::TableDef,
+        write: RowWrite,
+    ) -> Result<bool, Signal> {
+        let (key, new) = match write {
+            RowWrite::Insert(row) => (None, Some(row)),
+            RowWrite::Delete(key) => (Some(key), None),
+            RowWrite::Rename(key, row) => (Some(key), Some(row)),
+            RowWrite::DeleteAll => return Ok(true),
+        };
+        if key.is_some_and(|key| st.borrow().split.client_knows(key)) {
+            return Ok(true);
+        }
+        let rec = self.page_rec(st);
+        let old = match key {
+            Some(key) => self.store_for(&rec)?.read_silently(|s| s.get(cx, t, key)),
+            None => Ok(None),
+        };
+        let Ok(old) = old else {
+            return Ok(true);
+        };
+        let (filters, _) = self.split_filters(&rec)?;
+        for row in old.as_deref().into_iter().chain(new) {
+            if self.row_passes_stored(&rec, t, &filters, row)? {
+                return Ok(true);
+            }
+        }
+        Ok(false)
     }
 
     /// A read of the runner's own, which the client does not make: neither the call being served nor the SQL counters see it.

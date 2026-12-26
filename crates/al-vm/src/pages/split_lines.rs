@@ -31,7 +31,7 @@ mod changes;
 mod moves;
 mod waiting;
 
-pub(crate) use changes::SplitPages;
+pub(crate) use changes::{RowWrite, SplitPages};
 pub(in crate::pages) use moves::Found;
 pub(crate) use waiting::RowChange;
 use waiting::{Call, NewLine};
