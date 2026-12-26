@@ -69,7 +69,7 @@ pub(super) fn check_namespaced(value: &Txt, measured_call: bool) -> Result<(), S
 /// one of another form with such a text is refused where its text is read.
 pub(super) fn text_content(a: &[Value]) -> Result<Option<Handle>, Signal> {
     match a {
-        [_, Value::Text(ns), Value::Text(t)] if t.has_lone() && *ns == "" => {
+        [_, Value::Text(ns), Value::Text(t)] if t.has_lone() && ns.audited_str().is_empty() => {
             Ok(Some(new_node(XData::Text(value_arg(a, 2)?))))
         }
         _ => Ok(None),
