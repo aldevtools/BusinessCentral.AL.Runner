@@ -1064,6 +1064,7 @@ codeunit 50100 "NB FAR Tests"
 
     [Test]
     [HandlerFunctions('MessageHandler')]
+    // the refill adds a key, which may be a rename: the part keeps what the action leaves
     procedure Host_Refill()
     var
         P: TestPage "NB FAR Methods Host";
@@ -1340,6 +1341,81 @@ codeunit 50100 "NB FAR Tests"
         P.Reset.Invoke();
         if P.Lines.C.Value() <> '' then
             Error('seen %1', P.Lines.C.Value());
+    end;
+
+    // the place kept across actions is spent by the restore: a later action does not bring back the deleted row
+    [Test]
+    procedure Host_ThreeActions()
+    var
+        P: TestPage "NB FAR Methods Host";
+    begin
+        P.OpenEdit();
+        P.Lines.Filter.SetFilter("Code", 'R1..R3');
+        P.Lines.First();
+        P.Lines.Next();
+        P.DoGetFirst.Invoke();
+        P.DoDeleteSecondAside.Invoke();
+        P.DoInsertSecond.Invoke();
+        if P.Lines.C.Value() <> 'R1' then
+            Error('on %1', P.Lines.C.Value());
+    end;
+
+    // no cell for a rename: the part keeps what the action leaves
+    [Test]
+    procedure Host_RenameNoMatch()
+    var
+        P: TestPage "NB FAR Methods Host";
+        Seen: Text;
+    begin
+        P.OpenEdit();
+        P.Lines.Filter.SetFilter("Code", 'R2');
+        P.DoRenameOnly.Invoke();
+        if P.Lines.First() then
+            repeat
+                Seen += ' ' + P.Lines.C.Value();
+            until not P.Lines.Next();
+        if Seen <> ' R1 R3 R9' then
+            Error('seen %1', Seen);
+    end;
+
+    // no cell for a rename: the part keeps what the action leaves
+    [Test]
+    procedure Host_RenameAndDelete()
+    var
+        P: TestPage "NB FAR Methods Host";
+        Seen: Text;
+    begin
+        P.OpenEdit();
+        P.Lines.Filter.SetFilter("Code", 'R1..R3');
+        P.Lines.First();
+        P.Lines.Next();
+        P.DoRenameDelete.Invoke();
+        if P.Lines.First() then
+            repeat
+                Seen += ' ' + P.Lines.C.Value();
+            until not P.Lines.Next();
+        if Seen <> ' R1 R25' then
+            Error('seen %1', Seen);
+    end;
+
+    // no cell for a delete with an insert: the part keeps what the action leaves
+    [Test]
+    procedure Host_DeleteAndInsert()
+    var
+        P: TestPage "NB FAR Methods Host";
+        Seen: Text;
+    begin
+        P.OpenEdit();
+        P.Lines.Filter.SetFilter("Code", 'R1..R3');
+        P.Lines.First();
+        P.Lines.Next();
+        P.DoDeleteInsert.Invoke();
+        if P.Lines.First() then
+            repeat
+                Seen += ' ' + P.Lines.C.Value();
+            until not P.Lines.Next();
+        if Seen <> ' R1 R3 R9' then
+            Error('seen %1', Seen);
     end;
 
     [MessageHandler]

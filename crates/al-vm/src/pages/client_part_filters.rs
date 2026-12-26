@@ -33,8 +33,8 @@ pub(super) struct HeldPart {
     row: al_builtins::record_fields::Fields,
     /// The client is on the stored row `row`, not on the line past the last one.
     on_row: bool,
-    /// The rows of the part's table then, under no filter.
-    rows: i32,
+    /// The primary keys of the part's table then, under no filter.
+    keys: Vec<Vec<Value>>,
 }
 
 impl Session {
@@ -54,7 +54,14 @@ impl Session {
     /// does, and the part keeps what the action leaves.
     pub(super) fn hold_test_filtered_parts(&mut self, st: &St) -> Result<Vec<HeldPart>, Signal> {
         let engine = self.engine();
-        let parts = {
+        // Each action takes the places the one before it kept: one that is restored, or not held, leaves none behind.
+        let parts: Vec<(usize, St, Option<ClientPlace>)> = st
+            .borrow()
+            .parts
+            .iter()
+            .map(|(idx, part)| (*idx, part.clone(), part.borrow_mut().client_place.take()))
+            .collect();
+        {
             let host = st.borrow();
             if !(host.test_open_edit() || host.test_open_view())
                 || host.mode_switched_since_open
@@ -63,17 +70,22 @@ impl Session {
             {
                 return Ok(Vec::new());
             }
-            host.parts.clone()
-        };
+        }
         let mut held = Vec::new();
-        for (idx, part) in parts {
-            held.extend(self.hold_test_filtered_part(st, idx, &part)?);
+        for (idx, part, place) in parts {
+            held.extend(self.hold_test_filtered_part(st, idx, &part, place)?);
         }
         Ok(held)
     }
 
     /// The part `part` shown by control `idx` of the host `st`, when it is one of those above.
-    fn hold_test_filtered_part(&mut self, st: &St, idx: usize, part: &St) -> Result<Option<HeldPart>, Signal> {
+    fn hold_test_filtered_part(
+        &mut self,
+        st: &St,
+        idx: usize,
+        part: &St,
+        place: Option<ClientPlace>,
+    ) -> Result<Option<HeldPart>, Signal> {
         let engine = self.engine();
         let object = part.borrow().object as usize;
         let control = &page_of(&engine, st).controls[idx];
@@ -116,7 +128,7 @@ impl Session {
                 decimal_cut: r.decimal_cut_filters.clone(),
                 row: r.fields.clone(),
                 on_row: true,
-                rows: 0,
+                keys: Vec::new(),
             })
         };
         let Some(mut held) = held else {
@@ -131,9 +143,9 @@ impl Session {
         self.ret_used = used;
         let on_line = part.borrow().cursor == Cursor::NewLine;
         held.on_row = on_row? && !on_line;
-        let kept = part.borrow().client_place.as_ref().and_then(|c| {
+        let kept = place.and_then(|c| {
             let same = matches!((&c.moved_to, &rec.borrow().position), (Some(a), Some(b)) if Rc::ptr_eq(a, b));
-            same.then(|| (c.row.clone(), c.on_row))
+            same.then_some((c.row, c.on_row))
         });
         if let Some((row, on_row)) = kept.filter(|_| !on_line) {
             (held.row, held.on_row) = (row, on_row);
@@ -141,7 +153,7 @@ impl Session {
             // `Rec` outside the filters and not on the line: no cell says where the client is.
             return Ok(None);
         }
-        held.rows = self.table_rows(rec.borrow().clone())?;
+        held.keys = self.keys_of_table(rec.borrow().clone())?;
         Ok((!rows?.is_empty()).then_some(held))
     }
 
@@ -186,7 +198,7 @@ impl Session {
             let used = self.ret_used;
             self.ret_used = true;
             let row = if h.on_row {
-                self.client_row(shown, &h.row, h.rows)
+                self.client_row(shown, &h.row, &h.keys)
             } else {
                 Ok(Some(Some(h.row.clone())))
             };
@@ -211,12 +223,12 @@ impl Session {
     /// action left in its buffer ("LT FSR2 Test"/TempPart_BufferAssign_ThenQty, TempPart_OnSecond_FindLast_ThenNext), or,
     /// the action having deleted it, the row before it (TempPart_OnSecond_DeleteCurrent_ThenValue). `Some(None)` leaves
     /// `Rec` alone: the row is deleted and no row matches the filters. `None` is a state no cell measures: the held row
-    /// there but outside the filters, gone with the table as large as before (a rename), or deleted with only rows after it.
+    /// there but outside the filters, gone while the table holds a new key (a rename), or deleted with only rows after it.
     fn client_row(
         &mut self,
         mut shown: al_builtins::value::RecordState,
         held: &al_builtins::record_fields::Fields,
-        rows: i32,
+        keys: &[Vec<Value>],
     ) -> Result<Option<Option<al_builtins::record_fields::Fields>>, Signal> {
         // No row of its own: `Find('=')` through `Rec` itself finds that row also outside the filters.
         shown.position = None;
@@ -230,27 +242,28 @@ impl Session {
         if matches!(self.record_op(RecordOp::Get, &shown, &mut pk)?, Value::Boolean(true)) {
             return Ok(None);
         }
-        // Only a table one row smaller says the row was deleted: a renamed row is gone by key too, and no cell has it.
-        let deleted = self.table_rows(shown.borrow().clone())? + 1 == rows;
+        // A renamed row is gone by key too, and no cell has one: any key the table did not hold before may be it.
+        let now = self.keys_of_table(shown.borrow().clone())?;
+        if !now.iter().all(|k| keys.iter().any(|was| Self::same_key(was, k))) {
+            return Ok(None);
+        }
         shown.borrow_mut().fields = held.clone();
-        if deleted && self.found(&shown, "<")? {
+        if self.found(&shown, "<")? {
             return Ok(Some(Some(shown.borrow().fields.clone())));
         }
         let any = self.record_op(RecordOp::FindFirst, &shown, &mut [])?;
         Ok((!matches!(any, Value::Boolean(true))).then_some(None))
     }
 
-    fn table_rows(&mut self, mut r: al_builtins::value::RecordState) -> Result<i32, Signal> {
+    fn keys_of_table(&mut self, mut r: al_builtins::value::RecordState) -> Result<Vec<Vec<Value>>, Signal> {
         r.filters.retain(|_| false);
         r.marked_only = false;
+        let rec = Rc::new(RefCell::new(r));
+        let table = self.table(&rec)?;
         let used = self.ret_used;
-        self.ret_used = true;
-        let count = self.record_op(RecordOp::Count, &Rc::new(RefCell::new(r)), &mut []);
+        let rows = self.view_rows(&rec, usize::MAX);
         self.ret_used = used;
-        match count? {
-            Value::Integer(n) => Ok(n),
-            _ => Ok(0),
-        }
+        Ok(rows?.iter().map(|fields| table.primary_key(fields)).collect())
     }
 
     fn found(&mut self, rec: &Rec, which: &str) -> Result<bool, Signal> {

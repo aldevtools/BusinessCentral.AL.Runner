@@ -2588,6 +2588,59 @@ page 50151 "NB FAR Methods Part"
         if Rec.Get('R1') then;
     end;
 
+    procedure DoRenameOnly()
+    begin
+        Rec.Reset();
+        if Rec.Get('R2') then
+            Rec.Rename('R9');
+    end;
+
+    procedure DoRenameDelete()
+    begin
+        Rec.Reset();
+        if Rec.Get('R2') then
+            Rec.Rename('R25');
+        if Rec.Get('R3') then
+            Rec.Delete();
+    end;
+
+    procedure DoDeleteInsert()
+    begin
+        Rec.Reset();
+        if Rec.Get('R2') then
+            Rec.Delete();
+        Rec.Init();
+        Rec."Code" := 'R9';
+        Rec.Insert();
+    end;
+
+    // through a second variable, so `Rec` keeps its own place
+    procedure DoInsertSecond()
+    var
+        Row: Record "NB FAR Row" temporary;
+    begin
+        Rec.Reset();
+        Row.Copy(Rec, true);
+        Row.Init();
+        Row."Code" := 'R2';
+        Row.Insert();
+    end;
+
+    procedure DoDeleteSecondAside()
+    var
+        Row: Record "NB FAR Row" temporary;
+    begin
+        Rec.Reset();
+        Row.Copy(Rec, true);
+        if Row.Get('R2') then
+            Row.Delete();
+    end;
+
+    procedure DoResetOnly()
+    begin
+        Rec.Reset();
+    end;
+
     procedure DoAssign()
     begin
         Rec.Reset();
@@ -2665,6 +2718,12 @@ page 50152 "NB FAR Methods Host"
             action(DoGetOnly) { trigger OnAction() begin CurrPage.Lines.Page.DoGetOnly(); end; }
             action(DoAssign) { trigger OnAction() begin CurrPage.Lines.Page.DoAssign(); end; }
             action(DoGetFirst) { trigger OnAction() begin CurrPage.Lines.Page.DoGetFirst(); end; }
+            action(DoRenameOnly) { trigger OnAction() begin CurrPage.Lines.Page.DoRenameOnly(); end; }
+            action(DoRenameDelete) { trigger OnAction() begin CurrPage.Lines.Page.DoRenameDelete(); end; }
+            action(DoDeleteInsert) { trigger OnAction() begin CurrPage.Lines.Page.DoDeleteInsert(); end; }
+            action(DoInsertSecond) { trigger OnAction() begin CurrPage.Lines.Page.DoInsertSecond(); end; }
+            action(DoDeleteSecondAside) { trigger OnAction() begin CurrPage.Lines.Page.DoDeleteSecondAside(); end; }
+            action(DoResetOnly) { trigger OnAction() begin CurrPage.Lines.Page.DoResetOnly(); end; }
             action(Peek) { trigger OnAction() begin Message(CurrPage.Lines.Page.Shown()); end; }
         }
     }
