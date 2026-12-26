@@ -74,6 +74,13 @@ fn note_unaudited(at: &'static Location<'static>) {
     });
 }
 
+/// Records that the caller does something with a text holding half of a surrogate pair that is not known to match BC, where it
+/// has no result to refuse with: the VM refuses the builtin that is running.
+#[track_caller]
+pub(crate) fn refuse_half() {
+    note_unaudited(Location::caller());
+}
+
 /// The place of the first unaudited read of a text with a lone half on this thread since the last call, and clears it.
 pub fn take_unaudited_read() -> Option<&'static Location<'static>> {
     UNAUDITED.with(|c| c.take())
