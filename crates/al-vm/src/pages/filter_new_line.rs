@@ -6,12 +6,12 @@
 //!
 //! Pinned by the QV_Edit_* tests of codeunit 78862 (pages/list-order/AiListOrderTests.al:1885-2180, pages in
 //! QvUpdateEmptyValidate.al:27-416). Assumption `list-header-filter-new-line` (corpus pull requests 2830 and 2850)
-//! holds the new view without rows, a further SetValue of the control on that line, the action, the reads of
+//! holds the new view without rows, a further SetValue of the control on that line, values typed there, the action, the reads of
 //! First on a page with OnAfterGetRecord and OnAfterGetCurrRecord, `Close` on that line and the read `Close` makes after
 //! First. A step without a rule (`no_rule`) refuses on a page that refused the first filter before these rules
 //! (`FilterLine::main_refuses`); on the other pages it drops the state, and a later filter refresh on that line below
-//! rows refuses (`FilterLine::left_rules`). A row trigger of a page extension or a subscriber counts as the page's own
-//! (`runs_row_trigger`) and takes the assumption id. Entry points:
+//! rows goes on from the row the page stood on before these rules (`stand_as_before`). A row trigger of a page extension
+//! or a subscriber counts as the page's own (`runs_row_trigger`) and takes the assumption id. Entry points:
 //! `filter_refresh_from_new_line` (by `refresh_after_validate_filter`),
 //! `filter_line_call_begins`, `filter_line_call_ends` (by `dirty_step.rs`), `filter_line_before_action`,
 //! `filter_line_after_action` (by `actions.rs`), `first_off_filter_line` (by `page_move_inner`), `end_filter_line` (by
@@ -37,7 +37,7 @@ pub struct FilterLine {
     cursor: Option<Key>,
     /// The row the server read last.
     server: Option<Key>,
-    /// The row the last fill began with.
+    /// The row the last fill began with. Before these rules the page stood on it, not on the line.
     bookmark: Option<Key>,
     /// The page refused the first filter with rows before these rules (`UPDATE_ON_NO_ROW`), so a step without a rule
     /// refuses too. On the other pages such a step drops this state and goes on as on any page.
@@ -45,8 +45,8 @@ pub struct FilterLine {
     /// A SetValue or an action began and no rule served it yet.
     running: bool,
     /// A SetValue on the line ended without a rule on a page without `main_refuses`: the page goes on as any page on a
-    /// new-row line. Only the refresh of a header control's filter still reads this state, and refuses
-    /// below rows (`filter_refresh_from_new_line`).
+    /// new-row line. Only the refresh of a header control's filter (`filter_refresh_from_new_line`) and the id of a typed
+    /// line (`typed_line_differs`) still read this state.
     left_rules: bool,
     /// The write log when the last call ended.
     writes: WriteLogMark,
@@ -120,6 +120,10 @@ impl Session {
             return Ok(());
         }
         if line.left_rules {
+            // The page leaves a typed line, not the row it stood on before these rules.
+            if st.borrow().dirty {
+                assume(Assumption::ListHeaderFilterNewLine);
+            }
             return Ok(());
         }
         let on_line = line.cursor.is_none();
@@ -159,9 +163,30 @@ impl Session {
             no_rule(&line)?;
             (line.running, line.left_rules) = (false, true);
         }
+        let typed = self.page_rec(st).borrow().fields.to_vec();
+        if line.left_rules && self.typed_line_differs(st, &line, &typed) {
+            assume(Assumption::ListHeaderFilterNewLine);
+        }
         line.writes = self.tx.write_log_mark();
         st.borrow_mut().filter_line = Some(line);
         Ok(())
+    }
+
+    /// Whether the line, with Rec's fields `typed`, holds a value that is neither blank nor the one of the row the page stood on before these rules, which took
+    /// what the test typed (`list-header-filter-new-line`, the cells Both_Three_TypeB1 and Both_Three_TypeY1).
+    fn typed_line_differs(&mut self, st: &St, line: &FilterLine, typed: &[Value]) -> bool {
+        let table = self.page_rec(st).borrow().table as usize;
+        let blank = self.initial_fields(table);
+        let s = st.borrow();
+        let same = |a: &[Value], at: usize| Self::same_values(&a[at..=at], &typed[at..=at]);
+        s.dirty
+            && Self::bookmarked(&s, line)
+                .is_none_or(|w| !(0..typed.len()).all(|at| same(&w.shown, at) || same(&blank, at)))
+    }
+
+    fn bookmarked<'a>(s: &'a PageState, line: &FilterLine) -> Option<&'a WindowRow> {
+        let key = line.bookmark.as_ref()?;
+        s.window.iter().find(|w| Self::same_key(&w.key, key))
     }
 
     /// The page lands on a new-row line on another way than `client_line`, which takes the state off the page first.
@@ -185,10 +210,13 @@ impl Session {
     /// - its calls: `Update(false)` alone; or, on the pinned page (OnAfterGetRecord and OnNewRecord), SaveRecord then
     ///   `Update(false)`, or `Update(true)` alone, to a view with rows.
     ///
-    /// On the line below the rows of an earlier such refresh, a refresh these rules do not serve is refused: the page never
-    /// stood on that line before these rules (the cells BothByRank_Three_One_First, Both_Three_TypeB1_One_First and
-    /// Both_Three_TypeY1_One_First of `list-header-filter-new-line` show other steps than the refresh of any other new-row
-    /// line gives). On the line of a view without rows the page stands as before these rules and keeps that refresh.
+    /// - on the line of an earlier such refresh that filled rows, also an OnValidate that removes all filters.
+    ///
+    /// On the line below the rows of an earlier such refresh, a refresh these rules do not serve goes on from the row the page
+    /// stood on before these rules (`stand_as_before`). It is refused on a page of `FilterLine::main_refuses` and on a line that
+    /// holds typed values that row does not have: the cell Both_Three_TypeY1_One_First of `list-header-filter-new-line`
+    /// shows that the page saves them as a new row. On the line of a view without rows the page stands as before these
+    /// rules and keeps that refresh.
     pub(super) fn filter_refresh_from_new_line(
         &mut self,
         st: &St,
@@ -202,10 +230,39 @@ impl Session {
         if self.filter_line_refresh(st, start, without_curr)? {
             return Ok(true);
         }
-        if line_after_rows && start.ran.as_ref().is_some_and(|r| !r.saves.is_empty()) {
+        if line_after_rows && !self.stand_as_before(st, start) {
             return unsupported(UPDATE_ON_NO_ROW);
         }
         Ok(false)
+    }
+
+    /// Puts the page from the line onto the row it stood on before these rules (`FilterLine::bookmark`), with what the
+    /// OnValidate did to Rec. `false`: `typed_line_differs`, or a page of `FilterLine::main_refuses`.
+    fn stand_as_before(&mut self, st: &St, start: &ValidateStart) -> bool {
+        let Some(line) = st.borrow_mut().filter_line.take() else {
+            return false;
+        };
+        let row = Self::bookmarked(&st.borrow(), &line).map(|w| w.shown.to_vec());
+        let Some(mut fields) = row.filter(|_| !line.main_refuses && !self.typed_line_differs(st, &line, &start.fields))
+        else {
+            return false;
+        };
+        let rec = self.page_rec(st);
+        if start.ran.as_ref().is_none_or(|r| r.positioned.is_none()) {
+            let mut r = rec.borrow_mut();
+            for (at, value) in r.fields.iter().enumerate() {
+                if !Self::same_values(&start.fields[at..=at], &r.fields[at..=at]) {
+                    fields[at] = value.clone();
+                }
+            }
+            r.fields = fields.into();
+        }
+        let mut s = st.borrow_mut();
+        s.cursor = Cursor::Row;
+        s.draft = false;
+        s.dirty = false;
+        s.placeholder_line = false;
+        true
     }
 
     fn filter_line_refresh(&mut self, st: &St, start: &ValidateStart, without_curr: bool) -> Result<bool, Signal> {
@@ -261,8 +318,10 @@ impl Session {
             FilterExpr::Range(Some(a), Some(b)) => Self::same_values(std::slice::from_ref(a), std::slice::from_ref(b)),
             _ => false,
         };
-        let same_places = !now.is_empty()
-            && now.len() == start.filters.len()
+        // The Clear cells of `list-header-filter-new-line`.
+        let filled = st.borrow().filter_line.as_ref().is_some_and(|l| l.bookmark.is_some());
+        let same_places = (!now.is_empty() || (again && filled))
+            && (now.is_empty() || now.len() == start.filters.len())
             && now
                 .iter()
                 .all(|a| start.filters.iter().any(|b| (a.field, a.group) == (b.field, b.group)));

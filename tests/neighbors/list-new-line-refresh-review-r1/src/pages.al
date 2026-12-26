@@ -123,6 +123,32 @@ page 78740 "NLS Both"
                         Log.Add('v');
                     end;
                 }
+                field(NoteFilterCtl; BatchFilter)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnValidate()
+                    begin
+                        Log.Add('V');
+                        FilterRows();
+                        Rec.Note := 'n';
+                        CurrPage.Update(false);
+                        Log.Add('v');
+                    end;
+                }
+                field(FindFilterCtl; BatchFilter)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnValidate()
+                    begin
+                        Log.Add('V');
+                        FilterRows();
+                        if Rec.FindLast() then;
+                        CurrPage.Update(false);
+                        Log.Add('v');
+                    end;
+                }
                 field(PlainCtl; Plain) { ApplicationArea = All; }
             }
             repeater(Rows)
@@ -251,6 +277,20 @@ page 78741 "NLS RecNew"
                     begin
                         Log.Add('V');
                         FilterRows();
+                        CurrPage.Update(false);
+                        Log.Add('v');
+                    end;
+                }
+                field(ClearCtl; BatchFilter)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnValidate()
+                    begin
+                        Log.Add('V');
+                        Rec.FilterGroup(2);
+                        Rec.SetRange(Batch);
+                        Rec.FilterGroup(0);
                         CurrPage.Update(false);
                         Log.Add('v');
                     end;

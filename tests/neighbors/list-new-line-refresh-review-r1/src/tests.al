@@ -332,6 +332,50 @@ codeunit 78743 "NLS Steps"
         Check.Finish('open /0:O;W:0;C:;W:0;C:; | 3 /3:V;v;R:B1;R:B2;R:B3;R:B1;R:B1;C:B1;W:3;C:; | TypeY1 Y1/3: | Close  | stored A1=' +
             '1,B1=3,B2=3,B3=3,Y1=3,');
     end;
+
+    [Test]
+    procedure Both_Three_TypeB1_Next()
+    var
+        P: TestPage "NLS Both";
+        Moved: Boolean;
+    begin
+        Check.Start();
+        P.OpenEdit();
+        Check.Step('open', P.NoCtl.Value() + P.NoteCtl.Value() + '/' + P.RowBatchCtl.Value());
+        P.BatchCtl.SetValue(3);
+        Check.Step('3', P.NoCtl.Value() + P.NoteCtl.Value() + '/' + P.RowBatchCtl.Value());
+        P.NoCtl.SetValue('B1');
+        Check.Step('TypeB1', P.NoCtl.Value() + P.NoteCtl.Value() + '/' + P.RowBatchCtl.Value());
+        Moved := P.Next();
+        Check.Step('Next', Format(Moved, 0, 9) + ',' + P.NoCtl.Value() + P.NoteCtl.Value() + '/' + P.RowBatchCtl.Value());
+        P.Close();
+        Check.Finish('open /0:O;W:0;C:;W:0;C:; | 3 /3:V;v;R:B1;R:B2;R:B3;R:B1;R:B1;C:B1;W:3;C:; | TypeB1 B1/3: | Next false,B1/3: | ' +
+            'Close  | stored A1=1,B1=3,B2=3,B3=3,');
+    end;
+
+    [Test]
+    procedure Both_Three_Clear_First_Next()
+    var
+        P: TestPage "NLS Both";
+        Moved: Boolean;
+    begin
+        Check.Start();
+        Log.DeleteRows(20);
+        P.OpenEdit();
+        Check.Step('open', P.NoCtl.Value() + P.NoteCtl.Value() + '/' + P.RowBatchCtl.Value());
+        P.BatchCtl.SetValue(3);
+        Check.Step('3', P.NoCtl.Value() + P.NoteCtl.Value() + '/' + P.RowBatchCtl.Value());
+        P.ClearCtl.SetValue(0);
+        Check.Step('Clear', P.NoCtl.Value() + P.NoteCtl.Value() + '/' + P.RowBatchCtl.Value());
+        Moved := P.First();
+        Check.Step('First', Format(Moved, 0, 9) + ',' + P.NoCtl.Value() + P.NoteCtl.Value() + '/' + P.RowBatchCtl.Value());
+        Moved := P.Next();
+        Check.Step('Next', Format(Moved, 0, 9) + ',' + P.NoCtl.Value() + P.NoteCtl.Value() + '/' + P.RowBatchCtl.Value());
+        P.Close();
+        Check.Finish('open /0:O;W:0;C:;W:0;C:; | 3 /3:V;v;R:B1;R:B2;R:B3;R:B1;R:B1;C:B1;W:3;C:; | Clear /0:V;v;R:B1;R:B1;R:B2;R:B3;R' +
+            ':C1;R:C2;R:C3;R:B1;R:A1;R:B1;R:B1;C:B1;W:0;C:; | First true,A1/1:R:A1;R:A1;C:A1; | Next true,B1/3:R:B1;R:B1;C:' +
+            'B1; | Close  | stored A1=1,B1=3,B2=3,B3=3,');
+    end;
 }
 
 // Other sets of row triggers and other views. Answers of a Business Central container of the 28 series, minor 5.
@@ -466,6 +510,29 @@ codeunit 78744 "NLS Triggers"
         P.Close();
         Check.Finish('open /0:O;W:0;C:;W:0;C:; | 3 /3:V;v;R:B1;R:B2;R:B3;R:B1;R:B1;C:B1;W:3;C:; | 1 /1:V;v;R:A1;R:A1;C:A1;W:1;C:; | ' +
             'First true,A1/1:R:A1;R:A1;C:A1; | Close  | stored A1=1,B1=3,B2=3,B3=3,');
+    end;
+
+    [Test]
+    procedure RecNew_Three_Clear_First_Next()
+    var
+        P: TestPage "NLS RecNew";
+        Moved: Boolean;
+    begin
+        Check.Start();
+        Log.DeleteRows(20);
+        P.OpenEdit();
+        Check.Step('open', P.NoCtl.Value() + P.NoteCtl.Value() + '/' + P.RowBatchCtl.Value());
+        P.BatchCtl.SetValue(3);
+        Check.Step('3', P.NoCtl.Value() + P.NoteCtl.Value() + '/' + P.RowBatchCtl.Value());
+        P.ClearCtl.SetValue(0);
+        Check.Step('Clear', P.NoCtl.Value() + P.NoteCtl.Value() + '/' + P.RowBatchCtl.Value());
+        Moved := P.First();
+        Check.Step('First', Format(Moved, 0, 9) + ',' + P.NoCtl.Value() + P.NoteCtl.Value() + '/' + P.RowBatchCtl.Value());
+        Moved := P.Next();
+        Check.Step('Next', Format(Moved, 0, 9) + ',' + P.NoCtl.Value() + P.NoteCtl.Value() + '/' + P.RowBatchCtl.Value());
+        P.Close();
+        Check.Finish('open /0:O;W:0;W:0; | 3 /3:V;v;R:B1;R:B2;R:B3;R:B1;W:3; | Clear /0:V;v;R:B1;R:B1;R:B2;R:B3;R:C1;R:C2;R:C3;R:B1;' +
+            'R:A1;W:0; | First true,A1/1: | Next true,B1/3: | Close R:B1; | stored A1=1,B1=3,B2=3,B3=3,');
     end;
 }
 
@@ -709,10 +776,223 @@ codeunit 78746 "NLS Unmeasured"
         Check.Finish('open /0:O;W:0;C:;W:0;C:; | 3 /3:V;v;R:B1;R:B2;R:B3;R:B1;R:B1;C:B1;W:3;C:; | Plain /3: | First true,B1/3:C:B1; ' +
             '| 3 B1/3:V;v;R:B1;C:B1; | Close  | stored A1=1,B1=3,B2=3,B3=3,');
     end;
+
+    [Test]
+    procedure Both_Three_Three()
+    var
+        P: TestPage "NLS Both";
+    begin
+        Check.Start();
+        P.OpenEdit();
+        Check.Step('open', P.NoCtl.Value() + P.NoteCtl.Value() + '/' + P.RowBatchCtl.Value());
+        P.BatchCtl.SetValue(3);
+        Check.Step('3', P.NoCtl.Value() + P.NoteCtl.Value() + '/' + P.RowBatchCtl.Value());
+        P.BatchCtl.SetValue(3);
+        Check.Step('3', P.NoCtl.Value() + P.NoteCtl.Value() + '/' + P.RowBatchCtl.Value());
+        P.Close();
+        Check.Finish('open /0:O;W:0;C:;W:0;C:; | 3 /3:V;v;R:B1;R:B2;R:B3;R:B1;R:B1;C:B1;W:3;C:; | 3 B1/3:V;v;R:B1;C:B1; | Close  | s' +
+            'tored A1=1,B1=3,B2=3,B3=3,');
+    end;
+
+    [Test]
+    procedure Both_Three_Plain_Three()
+    var
+        P: TestPage "NLS Both";
+    begin
+        Check.Start();
+        P.OpenEdit();
+        Check.Step('open', P.NoCtl.Value() + P.NoteCtl.Value() + '/' + P.RowBatchCtl.Value());
+        P.BatchCtl.SetValue(3);
+        Check.Step('3', P.NoCtl.Value() + P.NoteCtl.Value() + '/' + P.RowBatchCtl.Value());
+        P.PlainCtl.SetValue(7);
+        Check.Step('Plain', P.NoCtl.Value() + P.NoteCtl.Value() + '/' + P.RowBatchCtl.Value());
+        P.BatchCtl.SetValue(3);
+        Check.Step('3', P.NoCtl.Value() + P.NoteCtl.Value() + '/' + P.RowBatchCtl.Value());
+        P.Close();
+        Check.Finish('open /0:O;W:0;C:;W:0;C:; | 3 /3:V;v;R:B1;R:B2;R:B3;R:B1;R:B1;C:B1;W:3;C:; | Plain /3: | 3 B1/3:V;v;R:B1;C:B1; ' +
+            '| Close  | stored A1=1,B1=3,B2=3,B3=3,');
+    end;
+}
+
+// The last steps alone. Answers of a Business Central container of the 28 series, minor 5.
+codeunit 78747 "NLS Last Steps"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Log: Codeunit "NLS Log";
+        Check: Codeunit "NLS Check";
+
+    [Test]
+    procedure Both_Three_Three_First_Last()
+    var
+        P: TestPage "NLS Both";
+        Moved: Boolean;
+    begin
+        Check.Start();
+        P.OpenEdit();
+        P.BatchCtl.SetValue(3);
+        Log.Take();
+        P.BatchCtl.SetValue(3);
+        Check.Step('3', P.NoCtl.Value() + P.NoteCtl.Value() + '/' + P.RowBatchCtl.Value());
+        Moved := P.First();
+        Check.Step('First', Format(Moved, 0, 9) + ',' + P.NoCtl.Value() + P.NoteCtl.Value() + '/' + P.RowBatchCtl.Value());
+        P.Close();
+        Check.Finish('3 B1/3:V;v;R:B1;C:B1; | First true,B1/3: | Close  | stored A1=1,B1=3,B2=3,B3=3,');
+    end;
+
+    [Test]
+    procedure Both_Three_Plain_Three_First_Last()
+    var
+        P: TestPage "NLS Both";
+        Moved: Boolean;
+    begin
+        Check.Start();
+        P.OpenEdit();
+        P.BatchCtl.SetValue(3);
+        P.PlainCtl.SetValue(7);
+        Log.Take();
+        P.BatchCtl.SetValue(3);
+        Check.Step('3', P.NoCtl.Value() + P.NoteCtl.Value() + '/' + P.RowBatchCtl.Value());
+        Moved := P.First();
+        Check.Step('First', Format(Moved, 0, 9) + ',' + P.NoCtl.Value() + P.NoteCtl.Value() + '/' + P.RowBatchCtl.Value());
+        P.Close();
+        Check.Finish('3 B1/3:V;v;R:B1;C:B1; | First true,B1/3: | Close  | stored A1=1,B1=3,B2=3,B3=3,');
+    end;
+
+    [Test]
+    procedure Both_Three_Note3_First_Last()
+    var
+        P: TestPage "NLS Both";
+        Moved: Boolean;
+    begin
+        Check.Start();
+        P.OpenEdit();
+        P.BatchCtl.SetValue(3);
+        Log.Take();
+        P.NoteFilterCtl.SetValue(3);
+        Check.Step('Note3', P.NoCtl.Value() + P.NoteCtl.Value() + '/' + P.RowBatchCtl.Value());
+        Moved := P.First();
+        Check.Step('First', Format(Moved, 0, 9) + ',' + P.NoCtl.Value() + P.NoteCtl.Value() + '/' + P.RowBatchCtl.Value());
+        P.Close();
+        Check.Finish('Note3 B1/3:V;v;R:B1;C:B1; | First true,B1/3: | Close  | stored A1=1,B1=3,B2=3,B3=3,');
+    end;
+
+    [Test]
+    procedure Both_Three_Find3_First_Last()
+    var
+        P: TestPage "NLS Both";
+        Moved: Boolean;
+    begin
+        Check.Start();
+        P.OpenEdit();
+        P.BatchCtl.SetValue(3);
+        Log.Take();
+        P.FindFilterCtl.SetValue(3);
+        Check.Step('Find3', P.NoCtl.Value() + P.NoteCtl.Value() + '/' + P.RowBatchCtl.Value());
+        Moved := P.First();
+        Check.Step('First', Format(Moved, 0, 9) + ',' + P.NoCtl.Value() + P.NoteCtl.Value() + '/' + P.RowBatchCtl.Value());
+        P.Close();
+        Check.Finish('Find3 B3/3:V;v;R:B3;C:B3; | First true,B1/3:R:B1;R:B1;C:B1; | Close  | stored A1=1,B1=3,B2=3,B3=3,');
+    end;
+
+    [Test]
+    procedure BothDesc_Three_Three_Next_Last()
+    var
+        P: TestPage "NLS BothDesc";
+        Moved: Boolean;
+    begin
+        Check.Start();
+        P.OpenEdit();
+        P.BatchCtl.SetValue(3);
+        Log.Take();
+        P.BatchCtl.SetValue(3);
+        Check.Step('3', P.NoCtl.Value() + P.NoteCtl.Value() + '/' + P.RowBatchCtl.Value());
+        Moved := P.Next();
+        Check.Step('Next', Format(Moved, 0, 9) + ',' + P.NoCtl.Value() + P.NoteCtl.Value() + '/' + P.RowBatchCtl.Value());
+        P.Close();
+        Check.Finish('3 B1/3:V;v;R:B1;C:B1; | Next true,/3:W:3;C:; | Close  | stored A1=1,B1=3,B2=3,B3=3,');
+    end;
+
+    [Test]
+    procedure Both_Three_DelFirst_Three_First_Last()
+    var
+        P: TestPage "NLS Both";
+        Moved: Boolean;
+    begin
+        Check.Start();
+        P.OpenEdit();
+        P.BatchCtl.SetValue(3);
+        P.DelFirst.Invoke();
+        Log.Take();
+        P.BatchCtl.SetValue(3);
+        Check.Step('3', P.NoCtl.Value() + P.NoteCtl.Value() + '/' + P.RowBatchCtl.Value());
+        Moved := P.First();
+        Check.Step('First', Format(Moved, 0, 9) + ',' + P.NoCtl.Value() + P.NoteCtl.Value() + '/' + P.RowBatchCtl.Value());
+        P.Close();
+        Check.Finish('3 B2/3:V;v;R:B2;C:B2; | First true,B2/3: | Close  | stored A1=1,B2=3,B3=3,');
+    end;
+
+    [Test]
+    procedure Both_Three_Clear_First_Last()
+    var
+        P: TestPage "NLS Both";
+        Moved: Boolean;
+    begin
+        Check.Start();
+        P.OpenEdit();
+        P.BatchCtl.SetValue(3);
+        Log.Take();
+        P.ClearCtl.SetValue(0);
+        Check.Step('Clear', P.NoCtl.Value() + P.NoteCtl.Value() + '/' + P.RowBatchCtl.Value());
+        Moved := P.First();
+        Check.Step('First', Format(Moved, 0, 9) + ',' + P.NoCtl.Value() + P.NoteCtl.Value() + '/' + P.RowBatchCtl.Value());
+        P.Close();
+        Check.Finish('Clear B1/3:V;v;R:B1;C:B1; | First true,B1/3: | Close  | stored A1=1,B1=3,B2=3,B3=3,');
+    end;
+
+    [Test]
+    procedure Both_Three_TypeB1_Three_First_Last()
+    var
+        P: TestPage "NLS Both";
+        Moved: Boolean;
+    begin
+        Check.Start();
+        P.OpenEdit();
+        P.BatchCtl.SetValue(3);
+        P.NoCtl.SetValue('B1');
+        Log.Take();
+        P.BatchCtl.SetValue(3);
+        Check.Step('3', P.NoCtl.Value() + P.NoteCtl.Value() + '/' + P.RowBatchCtl.Value());
+        Moved := P.First();
+        Check.Step('First', Format(Moved, 0, 9) + ',' + P.NoCtl.Value() + P.NoteCtl.Value() + '/' + P.RowBatchCtl.Value());
+        P.Close();
+        Check.Finish('3 B1/3:V;v;R:B1;C:B1; | First true,B1/3: | Close  | stored A1=1,B1=3,B2=3,B3=3,');
+    end;
+
+    [Test]
+    procedure Both_Three_TypeY1_Three_First_Last()
+    var
+        P: TestPage "NLS Both";
+        Moved: Boolean;
+    begin
+        Check.Start();
+        P.OpenEdit();
+        P.BatchCtl.SetValue(3);
+        P.NoCtl.SetValue('Y1');
+        Log.Take();
+        P.BatchCtl.SetValue(3);
+        Check.Step('3', P.NoCtl.Value() + P.NoteCtl.Value() + '/' + P.RowBatchCtl.Value());
+        Moved := P.First();
+        Check.Step('First', Format(Moved, 0, 9) + ',' + P.NoCtl.Value() + P.NoteCtl.Value() + '/' + P.RowBatchCtl.Value());
+        P.Close();
+        Check.Finish('3 B1/3:V;v;R:B1;C:B1; | First true,B1/3: | Close  | stored A1=1,B1=3,B2=3,B3=3,');
+    end;
 }
 
 // Steps no rule serves. The first six expect the answer of the container, the others what the main branch answers, or no text where it refuses.
-codeunit 78747 "NLS Refused"
+codeunit 78748 "NLS Refused"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -786,29 +1066,6 @@ codeunit 78747 "NLS Refused"
     end;
 
     [Test]
-    procedure Both_Three_Clear_First_Next()
-    var
-        P: TestPage "NLS Both";
-        Moved: Boolean;
-    begin
-        Check.Start();
-        P.OpenEdit();
-        Check.Step('open', P.NoCtl.Value() + P.NoteCtl.Value() + '/' + P.RowBatchCtl.Value());
-        P.BatchCtl.SetValue(3);
-        Check.Step('3', P.NoCtl.Value() + P.NoteCtl.Value() + '/' + P.RowBatchCtl.Value());
-        P.ClearCtl.SetValue(0);
-        Check.Step('Clear', P.NoCtl.Value() + P.NoteCtl.Value() + '/' + P.RowBatchCtl.Value());
-        Moved := P.First();
-        Check.Step('First', Format(Moved, 0, 9) + ',' + P.NoCtl.Value() + P.NoteCtl.Value() + '/' + P.RowBatchCtl.Value());
-        Moved := P.Next();
-        Check.Step('Next', Format(Moved, 0, 9) + ',' + P.NoCtl.Value() + P.NoteCtl.Value() + '/' + P.RowBatchCtl.Value());
-        P.Close();
-        Check.Finish('open /0:O;W:0;C:;W:0;C:; | 3 /3:V;v;R:B1;R:B2;R:B3;R:B1;R:B1;C:B1;W:3;C:; | Clear /0:V;v;R:B1;R:B1;R:B2;R:B3;R' +
-            ':C1;R:C2;R:C3;R:B1;R:A1;R:B1;R:B1;C:B1;W:0;C:; | First true,A1/1:R:A1;R:A1;C:A1; | Next true,B1/3:R:B1;R:B1;C:' +
-            'B1; | Close  | stored A1=1,B1=3,B2=3,B3=3,');
-    end;
-
-    [Test]
     procedure RecNew_Three_First_Next()
     var
         P: TestPage "NLS RecNew";
@@ -846,42 +1103,6 @@ codeunit 78747 "NLS Refused"
         P.Close();
         Check.Finish('open /0:O;W:0;xC:;W:0;xC:; | 3 /3:V;v;R:B1;R:B2;R:B3;R:B1;R:B1;xC:B1;W:3;xC:; | First true,B1/3:R:B1;R:B1;xC:B' +
             '1; | Next true,B2/3:R:B2;R:B2;xC:B2; | Close  | stored A1=1,B1=3,B2=3,B3=3,');
-    end;
-
-    [Test]
-    procedure Both_Three_Three()
-    var
-        P: TestPage "NLS Both";
-    begin
-        Check.Start();
-        P.OpenEdit();
-        Check.Step('open', P.NoCtl.Value() + P.NoteCtl.Value() + '/' + P.RowBatchCtl.Value());
-        P.BatchCtl.SetValue(3);
-        Check.Step('3', P.NoCtl.Value() + P.NoteCtl.Value() + '/' + P.RowBatchCtl.Value());
-        P.BatchCtl.SetValue(3);
-        Check.Step('3', P.NoCtl.Value() + P.NoteCtl.Value() + '/' + P.RowBatchCtl.Value());
-        P.Close();
-        Check.Finish('open /0:O;W:0;C:;W:0;C:; | 3 B1/3:V;v;R:B1;R:B2;R:B3;R:B1;R:B1;C:B1; | 3 B1/3:V;v;R:B1;C:B1; | Close  | stored' +
-            ' A1=1,B1=3,B2=3,B3=3,');
-    end;
-
-    [Test]
-    procedure Both_Three_Plain_Three()
-    var
-        P: TestPage "NLS Both";
-    begin
-        Check.Start();
-        P.OpenEdit();
-        Check.Step('open', P.NoCtl.Value() + P.NoteCtl.Value() + '/' + P.RowBatchCtl.Value());
-        P.BatchCtl.SetValue(3);
-        Check.Step('3', P.NoCtl.Value() + P.NoteCtl.Value() + '/' + P.RowBatchCtl.Value());
-        P.PlainCtl.SetValue(7);
-        Check.Step('Plain', P.NoCtl.Value() + P.NoteCtl.Value() + '/' + P.RowBatchCtl.Value());
-        P.BatchCtl.SetValue(3);
-        Check.Step('3', P.NoCtl.Value() + P.NoteCtl.Value() + '/' + P.RowBatchCtl.Value());
-        P.Close();
-        Check.Finish('open /0:O;W:0;C:;W:0;C:; | 3 B1/3:V;v;R:B1;R:B2;R:B3;R:B1;R:B1;C:B1; | Plain B1/3: | 3 B1/3:V;v;R:B1;C:B1; | C' +
-            'lose  | stored A1=1,B1=3,B2=3,B3=3,');
     end;
 
     [Test]
