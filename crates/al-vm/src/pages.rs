@@ -229,6 +229,7 @@ mod closed_on_no_row;
 mod document_handler_error;
 mod filter;
 mod filter_enum;
+mod filter_enum_text;
 mod filter_eq_text;
 mod filter_link_numbers;
 mod filter_option_ne;
