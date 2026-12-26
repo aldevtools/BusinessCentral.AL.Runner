@@ -615,6 +615,12 @@ impl Session {
                 && measured_call(at, &f.ty, state(), pair)
         };
         for v in values.iter_mut() {
+            // Its Evaluate error is not the one a local BC 28.5 raised (the Guid format error), and no pin has the cell.
+            if f.ty == RtType::Guid && matches!(v, Value::DateFormula(_)) && written != Some(Written::Variant) {
+                return Err(Signal::unsupported(
+                    "SetRange or SetFilter of a DateFormula into a Guid field (not pinned)",
+                ));
+            }
             // A Boolean in any other shape goes on below, as before.
             if let Some(converted) = self.typed_boolean_cell(v, &t, pos)
                 && measured(Pair::TypedBoolean)
@@ -637,7 +643,7 @@ impl Session {
             };
             match self.setrange_cell(v, &f.ty, at) {
                 Some(Cell::MainEveryShape) => {}
-                // A number into a number field that fits it: the filter converts it (corpus:"LT Y67 FV Tests").
+                // A number into a number field that fits it: the filter converts it, as before the table.
                 None if number_fits(v, &f.ty) => {}
                 None => {
                     if let Some(converted) = self.other_type_filter(rec, &t, pos, v, at, text) {
@@ -740,7 +746,8 @@ impl Session {
             && at.written == Some(Written::Typed)
             && at.values == 1
             && state == (false, 0)
-            && pinned_pair(v, ty);
+            && pinned_pair(v, ty)
+            && al_builtins::fieldref_convert::pinned(v, ty);
         self.other_type_value(t, pos, v, variant, pinned_call)
     }
 

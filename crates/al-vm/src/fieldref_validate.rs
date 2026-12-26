@@ -29,7 +29,7 @@ impl Session {
             .transpose()?;
         let mut a = match boolean {
             Some(v) => vec![Value::Integer(pos as i32), v],
-            None => self.variant_validate_args(t, pos, args, written)?,
+            None => self.variant_validate_args(rec, t, pos, args, written)?,
         };
         crate::blob_transfer::validated_through_fieldref(&mut rec.borrow_mut());
         // A Blob is validated as a copy (`blob_transfer::moved`).
@@ -64,13 +64,14 @@ impl Session {
         let t = self.engine.tables[table]
             .clone()
             .ok_or_else(|| Signal::Unsupported("Record.Validate of a table without a schema".into()))?;
-        let mut a = self.variant_validate_args(&t, pos, &args[1..], Some(WrittenArg::RecordVariant))?;
+        let mut a = self.variant_validate_args(rec, &t, pos, &args[1..], Some(WrittenArg::RecordVariant))?;
         self.validate_at(crate::records::ValidateSite::AlRecordValidateVariant, rec, &mut a)
     }
 
     /// The arguments of a record Validate (field position first) for `FieldRef.Validate(args)` of the field at `pos`.
     fn variant_validate_args(
         &mut self,
+        rec: &Rc<RefCell<RecordState>>,
         t: &TableDef,
         pos: usize,
         args: &[Value],
@@ -99,7 +100,7 @@ impl Session {
             }
         }
         if let Some(v) = args.first() {
-            if let Some(r) = self.variant_into_field_cells(t, pos, v, true, written)? {
+            if let Some(r) = self.variant_into_field_cells(rec, t, pos, v, true, written)? {
                 let mut a = vec![Value::Integer(pos as i32), r?];
                 a.extend(args.iter().skip(1).cloned());
                 return Ok(a);
@@ -115,6 +116,7 @@ impl Session {
     /// member (`fieldref_option_text`).
     pub(crate) fn variant_into_field_cells(
         &self,
+        rec: &Rc<RefCell<RecordState>>,
         t: &TableDef,
         pos: usize,
         v: &Value,
@@ -134,15 +136,17 @@ impl Session {
             let raises = matches!(ty, RtType::Option(_)) && !validate && !digits;
             if !raises && self.text_names_member(t, pos, s.as_str())?.unwrap_or(true) {
                 return Ok(match ty {
-                    RtType::Option(_) if digits => Some(Err(Signal::unsupported(format!(
-                        "FieldRef.Value or Validate of '{s}' on an Option field with a member of that name (not measured)"
+                    // `Validate` converts it by the name, as before (not measured).
+                    RtType::Option(_) if digits && !validate => Some(Err(Signal::unsupported(format!(
+                        "FieldRef.Value := '{s}' on an Option field with a member of that name (not measured)"
                     )))),
                     _ => None,
                 });
             }
         }
         let variant = matches!(written, Some(WrittenArg::FieldRefVariant | WrittenArg::RecordVariant));
-        let converted = self.other_type_value(t, pos, v, Some(variant), true);
+        let clean = self.write_is_pinned(rec, t, pos, v, validate, written);
+        let converted = self.other_type_value(t, pos, v, Some(variant), clean);
         if converted.is_none()
             && validate
             && *ty == RtType::Guid

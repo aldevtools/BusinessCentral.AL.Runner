@@ -205,6 +205,22 @@ codeunit 78803 "FC Place Tests"
     end;
 
     [Test]
+    procedure RecordId_IntoGuid()
+    var
+        Rec: RecordRef;
+        F: FieldRef;
+        Row: Record "FC Row";
+        Id: RecordId;
+    begin
+        Row.Id := 5;
+        Id := Row.RecordId;
+        Rec.Open(Database::"FC Row");
+        F := Rec.Field(12);
+        asserterror F.Value := Id;
+        Raised('The value "FC Row: 5" can''t be evaluated into type GUID. | Evaluate:Argument');
+    end;
+
+    [Test]
     procedure SetFilter_NotEqual_DateIntoInteger()
     var
         Rec: RecordRef;
@@ -724,19 +740,17 @@ codeunit 78803 "FC Place Tests"
     end;
 
     [Test]
-    procedure RecordId_IntoGuid()
+    procedure DateFormula_IntoGuid()
     var
         Rec: RecordRef;
         F: FieldRef;
-        Row: Record "FC Row";
-        Id: RecordId;
+        Formula: DateFormula;
     begin
-        Row.Id := 5;
-        Id := Row.RecordId;
+        Evaluate(Formula, '<1D>');
         Rec.Open(Database::"FC Row");
         F := Rec.Field(12);
-        asserterror F.Value := Id;
-        Raised('The value "FC Row: 5" can''t be evaluated into type GUID. | Evaluate:Argument');
+        asserterror F.Value := Formula;
+        Raised('Invalid format of GUID string. The correct format of the GUID string is: CDEF7890-ABCD-0123-1234-567890ABCDEF where 0-9, A-F symbolizes hexadecimal digits. | InvalidGuidFormat');
     end;
 
     [Test]

@@ -83,11 +83,12 @@ pub fn pinned(v: &Value, t: &RtType) -> bool {
     let temporal = matches!(t, RtType::Date | RtType::Time | RtType::DateTime);
     match (v, t) {
         _ if own_type(v, t) => true,
+        (Value::Byte(_) | Value::Char(_), _) => false,
+        _ if undefined(v) || matches!(v, Value::Date(_, true)) => false,
         (_, RtType::Text(_) | RtType::Code(_)) => true,
         // The text of a Guid in a Variant.
         (Value::Text(s) | Value::Code(s), RtType::Guid) => crate::ops::parse_guid(s.as_str()).is_none(),
         (_, RtType::Guid) => true,
-        (Value::Text(s) | Value::Code(s), RtType::Option(_)) => plain_text(s.as_str()) || !has_digit(s.as_str()),
         (Value::Text(s) | Value::Code(s), _) => {
             plain_text(s.as_str()) && !(temporal && s.as_str().parse::<i64>().is_ok_and(|n| n <= 31))
         }
@@ -98,12 +99,67 @@ pub fn pinned(v: &Value, t: &RtType) -> bool {
         (Value::Decimal(d), _) if temporal => !d.fract().is_zero() || !(Decimal::ZERO..=Decimal::from(31)).contains(d),
         // False is pinned in the fields corpus:"LT FRC Bool Date Tests" has.
         (Value::Boolean(false), RtType::Time | RtType::DateTime | RtType::Duration | RtType::Enum(_)) => false,
-        // An undefined date or time and a closing date.
-        (Value::Date(0, _) | Value::Date(_, true) | Value::Time(0) | Value::DateTime(0), _) => false,
-        (Value::Byte(_) | Value::Char(_), _) => false,
         (Value::Decimal(d), _) => !d.fract().is_zero() || d.to_i32().is_some(),
         _ => true,
     }
+}
+
+/// Whether a write (`FieldRef.Value`, `FieldRef.Validate`, `Record.Validate` of a Variant) of `v` into a field of type `t` counts as
+/// pinned in every state of the record and under every language. The pins (corpus:"LT Y67 FV Tests", corpus:"REC Validate Variant Tests")
+/// measure these kinds on a blank record; they ran unmarked in every state before the table did, and a mark on them now would
+/// only take the clean pass from tests whose answer did not change. No new cell comes here: it is [`pinned`] or assumed.
+pub fn pinned_in_every_state(v: &Value, t: &RtType, variant: bool, validate: bool) -> bool {
+    let small = |n: i64| (0..=31).contains(&n);
+    let digits = |s: &str| {
+        s.bytes()
+            .all(|b| b.is_ascii_digit())
+            .then(|| s.parse::<i64>().ok())
+            .flatten()
+    };
+    let letters = |s: &str| {
+        s.is_empty() || s.bytes().all(|b| b.is_ascii_alphanumeric()) && s.bytes().any(|b| b.is_ascii_alphabetic())
+    };
+    match (v, t) {
+        (_, RtType::Text(_) | RtType::Code(_)) => true,
+        (Value::Text(s) | Value::Code(s), RtType::Guid) => {
+            !variant && (!validate || crate::ops::parse_guid(s.as_str()).is_some())
+        }
+        (Value::Text(s) | Value::Code(s), RtType::Option(_)) if !validate && !has_digit(s.as_str()) => true,
+        (Value::Text(s) | Value::Code(s), _) => {
+            letters(s.as_str())
+                || digits(s.as_str()).is_some_and(|n| match t {
+                    RtType::Date | RtType::Time | RtType::DateTime => !small(n),
+                    RtType::Boolean => n != 0,
+                    _ => true,
+                })
+        }
+        (Value::Byte(_) | Value::Char(_), _) => {
+            matches!(
+                t,
+                RtType::Integer | RtType::BigInteger | RtType::Decimal | RtType::Duration | RtType::Option(_)
+            )
+        }
+        (Value::Date(_, true), _) => false,
+        _ if undefined(v) => {
+            matches!(
+                t,
+                RtType::Integer | RtType::BigInteger | RtType::Decimal | RtType::Duration
+            )
+        }
+        (Value::Boolean(b), _) => *b || matches!(t, RtType::Date | RtType::Time | RtType::DateTime | RtType::Guid),
+        (Value::Decimal(d), RtType::Date | RtType::Time | RtType::DateTime) => {
+            !d.fract().is_zero() || !d.to_i64().is_some_and(small)
+        }
+        (Value::Integer(n), RtType::Date | RtType::Time | RtType::DateTime) => !small(i64::from(*n)),
+        (Value::BigInteger(n), RtType::Date | RtType::Time | RtType::DateTime) => !small(*n),
+        (_, RtType::Boolean) => whole_of(v) != Some(0) && !matches!(v, Value::Decimal(d) if d.is_zero()),
+        _ => true,
+    }
+}
+
+/// An undefined Date, Time or DateTime.
+fn undefined(v: &Value) -> bool {
+    matches!(v, Value::Date(0, _) | Value::Time(0) | Value::DateTime(0))
 }
 
 /// A text of digits, of letters and digits, or an empty one, as the pinned cells have (`42`, `abc`, `C1`, ``).

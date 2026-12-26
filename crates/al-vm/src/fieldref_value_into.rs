@@ -5,6 +5,7 @@
 use crate::Session;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::fieldref_convert;
+use al_builtins::fieldref_variant_cells::WrittenArg;
 use al_builtins::native::Signal;
 use al_builtins::ops;
 use al_builtins::value::{RtType, Value};
@@ -15,11 +16,11 @@ const FIRST_SYSTEM_FIELD: u32 = 2_000_000_000;
 
 impl Session {
     /// What the value `v` gives in the field at `pos` of `t`: BC's conversion or its error. A cell or call without
-    /// a pin (`fieldref_convert::pinned`) runs through the assumption `fieldref-other-type-value`, in the scope its probe measures:
+    /// a pin (not `clean`) runs through the assumption `fieldref-other-type-value`, in the scope its probe measures:
     /// GlobalLanguage 1033 and a field that is no system field. The record's state (temporary, filter group, key field,
     /// FlowField, FlowFilter, field of a table extension, stored row) changes no cell (the probe's `State_*` tests).
     /// `variant`: whether the value is written as a Variant, `None` when the caller cannot tell; only a Guid field reads it.
-    /// `pinned_call`: the call is one the pins run on every value (a write, or the filter call of `Session::other_type_filter`).
+    /// `clean`: a pin measures this cell in this call and state ([`Session::write_is_pinned`], `Session::other_type_filter`).
     /// `None`: a cell nobody measured, and the caller goes on as before.
     pub(crate) fn other_type_value(
         &self,
@@ -27,10 +28,9 @@ impl Session {
         pos: usize,
         v: &Value,
         variant: Option<bool>,
-        pinned_call: bool,
+        clean: bool,
     ) -> Option<Result<Value, Signal>> {
         let f = t.fields.get(pos)?;
-        let en_us = self.global_language() == 1033;
         let from28 = self.has(al_version::Gate::FieldRefTextNumberEvaluateErrorFrom28);
         let read = f.ty == RtType::Guid && (matches!(v, Value::Text(_) | Value::Code(_)) || !from28);
         let variant = match variant {
@@ -38,20 +38,55 @@ impl Session {
             known => known.unwrap_or(true),
         };
         let converted = fieldref_convert::into_field(v, &f.ty, variant, from28, self)?;
-        // The errors follow the language. The pins of a number from 0 to 31 in a Date field and of a text read as a Guid hold for
-        // 1033 only.
-        let en_us_pin = match f.ty {
-            RtType::Date => matches!(v, Value::Integer(0..=31) | Value::BigInteger(0..=31)),
-            RtType::Guid => !variant && matches!(v, Value::Text(_) | Value::Code(_)),
-            _ => false,
-        };
-        if !(pinned_call && fieldref_convert::pinned(v, &f.ty) && (en_us || !en_us_pin)) {
-            if !en_us || f.id >= FIRST_SYSTEM_FIELD {
+        if !clean {
+            if self.global_language() != 1033 || f.id >= FIRST_SYSTEM_FIELD {
                 return None;
             }
             assume(Assumption::FieldRefOtherTypeValue);
         }
         Some(converted)
+    }
+
+    /// Whether a pin measures the write of `v` into the field at `pos` of `rec`, `validate` for `FieldRef.Validate` and
+    /// `Record.Validate`. The pins write through a FieldRef into a blank field the table itself declares, of a record that is
+    /// not temporary, in filter group 0, under GlobalLanguage 1033 (corpus:"LT FRC Number Tests", corpus:"LT Y67 FV Tests").
+    pub(crate) fn write_is_pinned(
+        &self,
+        rec: &crate::records::Rec,
+        t: &TableDef,
+        pos: usize,
+        v: &Value,
+        validate: bool,
+        written: Option<WrittenArg>,
+    ) -> bool {
+        let ty = &t.fields[pos].ty;
+        let variant = matches!(written, Some(WrittenArg::FieldRefVariant | WrittenArg::RecordVariant));
+        if fieldref_convert::pinned_in_every_state(v, ty, variant, validate) {
+            return true;
+        }
+        let schema = self.engine.program.objects[t.object as usize].table.as_ref();
+        let own = schema
+            .and_then(|s| s.fields.get(pos))
+            .is_some_and(|f| f.declared_in == Some(t.object));
+        let state = {
+            let r = rec.borrow();
+            let blank = crate::recmeta::is_blank(&r.fields[pos]).unwrap_or(false);
+            (r.temporary, r.filter_group, blank)
+        };
+        let measured = match (v, ty) {
+            // 0, 1 and 31 as a typed value of `FieldRef.Value` alone (corpus:"LT FVR Date Tests").
+            (Value::Integer(0 | 1 | 31), RtType::Date) => !validate && !variant,
+            // A text that is no Guid: `Validate` of a Variant alone (corpus:"LT Y67 FV Tests"/Validate_Into_G_B).
+            (Value::Text(_) | Value::Code(_), RtType::Guid) => variant,
+            _ => true,
+        };
+        measured
+            && written != Some(WrittenArg::RecordVariant)
+            && own
+            && t.fields[pos].stored
+            && state == (false, 0, true)
+            && self.global_language() == 1033
+            && fieldref_convert::pinned(v, ty)
     }
 
     /// The value `v` for the field at `pos` of type `ty`: a value of another type converts or raises as
@@ -63,12 +98,12 @@ impl Session {
         pos: usize,
         fty: &RtType,
         v: &Value,
-        written: Option<al_builtins::fieldref_variant_cells::WrittenArg>,
+        written: Option<WrittenArg>,
     ) -> Result<Value, Signal> {
         if let Some(r) = self.typed_boolean_write(rec, t, pos, v, written) {
             return r;
         }
-        match self.variant_into_field_cells(t, pos, v, false, written)? {
+        match self.variant_into_field_cells(rec, t, pos, v, false, written)? {
             Some(r) => r,
             None => ops::convert(v.clone(), fty),
         }

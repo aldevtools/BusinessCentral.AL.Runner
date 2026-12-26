@@ -1,9 +1,8 @@
 # The head serves the table of value and field type; the expected texts are asserted in each test and passed on a real BC 28.
-FC Place Tests::Guid_FromFieldRefValue	ASSUMED fieldref-other-type-value
-FC Place Tests::Guid_TextLiteral	ASSUMED fieldref-other-type-value
+FC Place Tests::DateFormula_IntoGuid	REFUSED conversion of DateFormula '<1D>' to Guid
 FC Place Tests::Guid_TextVariant	ASSUMED fieldref-other-type-value
 FC Place Tests::Record_SetFilter_VariantIntegerIntoDate	ASSUMED fieldref-other-type-value
-FC Place Tests::Record_Validate_VariantIntegerIntoDate	PINNED corpus:"LT FRC Number Tests"/Int5_D
+FC Place Tests::Record_Validate_VariantIntegerIntoDate	ASSUMED fieldref-other-type-value
 FC Place Tests::SetFilter_FilterGroup2	ASSUMED fieldref-other-type-value
 FC Place Tests::SetFilter_FilterGroup6	ASSUMED fieldref-other-type-value
 FC Place Tests::SetFilter_FlowFilter	ASSUMED fieldref-other-type-value
@@ -22,15 +21,15 @@ FC Place Tests::SetRange_FilterGroup6	ASSUMED fieldref-other-type-value
 FC Place Tests::SetRange_FlowFilter	ASSUMED fieldref-other-type-value
 FC Place Tests::SetRange_Temporary	ASSUMED fieldref-other-type-value
 FC Place Tests::SetRange_Two_DateIntoInteger	ASSUMED fieldref-other-type-value
-FC Place Tests::Validate_ExtensionField	PINNED corpus:"LT FRC Number Tests"/Int5_D
-FC Place Tests::Validate_FilterGroup2	PINNED corpus:"LT FRC Number Tests"/Int5_D
-FC Place Tests::Validate_FilterGroup6	PINNED corpus:"LT FRC Number Tests"/Int5_D
-FC Place Tests::Validate_Temporary	PINNED corpus:"LT FRC Number Tests"/Int5_D
-FC Place Tests::Value_ExtensionField	PINNED corpus:"LT FRC Number Tests"/Int5_D
-FC Place Tests::Value_FilterGroup2	PINNED corpus:"LT FRC Number Tests"/Int5_D
-FC Place Tests::Value_FilterGroup6	PINNED corpus:"LT FRC Number Tests"/Int5_D
-FC Place Tests::Value_KeepsTheOldValue	PINNED corpus:"LT FRC Number Tests"/Int5_D
-FC Place Tests::Value_Temporary	PINNED corpus:"LT FRC Number Tests"/Int5_D
+FC Place Tests::Validate_ExtensionField	ASSUMED fieldref-other-type-value
+FC Place Tests::Validate_FilterGroup2	ASSUMED fieldref-other-type-value
+FC Place Tests::Validate_FilterGroup6	ASSUMED fieldref-other-type-value
+FC Place Tests::Validate_Temporary	ASSUMED fieldref-other-type-value
+FC Place Tests::Value_ExtensionField	ASSUMED fieldref-other-type-value
+FC Place Tests::Value_FilterGroup2	ASSUMED fieldref-other-type-value
+FC Place Tests::Value_FilterGroup6	ASSUMED fieldref-other-type-value
+FC Place Tests::Value_KeepsTheOldValue	ASSUMED fieldref-other-type-value
+FC Place Tests::Value_Temporary	ASSUMED fieldref-other-type-value
 FC Table Tests::Big5000000000_IntoBoolean	ASSUMED fieldref-other-type-value
 FC Table Tests::Big5000000000_IntoCode	ASSUMED fieldref-other-type-value
 FC Table Tests::Big5000000000_IntoDuration	ASSUMED fieldref-other-type-value
@@ -70,11 +69,11 @@ FC Table Tests::ChrLetterA_IntoOption	ASSUMED fieldref-other-type-value
 FC Table Tests::ChrLetterA_IntoTime	ASSUMED fieldref-other-type-value
 FC Table Tests::CodABC_IntoDuration	ASSUMED fieldref-other-type-value
 FC Table Tests::CodABC_IntoEnum	ASSUMED fieldref-other-type-value
-FC Table Tests::CodABC_IntoGuid	ASSUMED setrange-other-type-convert
+FC Table Tests::CodABC_IntoGuid	ASSUMED fieldref-other-type-value,setrange-other-type-convert
 FC Table Tests::CodABC_IntoOption	ASSUMED fieldref-other-type-value
 FC Table Tests::CodDigits123_IntoDuration	ASSUMED fieldref-other-type-value
 FC Table Tests::CodDigits123_IntoEnum	ASSUMED fieldref-other-type-value
-FC Table Tests::CodDigits123_IntoGuid	ASSUMED setrange-other-type-convert
+FC Table Tests::CodDigits123_IntoGuid	ASSUMED fieldref-other-type-value,setrange-other-type-convert
 FC Table Tests::CodDigits123_IntoOption	ASSUMED fieldref-other-type-value
 FC Table Tests::DTNoon_IntoBigInteger	ASSUMED fieldref-other-type-value
 FC Table Tests::DTNoon_IntoBoolean	ASSUMED fieldref-other-type-value
@@ -150,9 +149,9 @@ FC Table Tests::TimNoon_IntoInteger	ASSUMED fieldref-other-type-value
 FC Table Tests::TimNoon_IntoOption	ASSUMED fieldref-other-type-value
 FC Table Tests::TxtDigits123_IntoDuration	ASSUMED fieldref-other-type-value
 FC Table Tests::TxtDigits123_IntoEnum	ASSUMED fieldref-other-type-value
-FC Table Tests::TxtDigits123_IntoGuid	ASSUMED setrange-other-type-convert
+FC Table Tests::TxtDigits123_IntoGuid	ASSUMED fieldref-other-type-value,setrange-other-type-convert
 FC Table Tests::TxtDigits123_IntoOption	ASSUMED fieldref-other-type-value
 FC Table Tests::TxtXY_IntoDuration	ASSUMED fieldref-other-type-value
 FC Table Tests::TxtXY_IntoEnum	ASSUMED fieldref-other-type-value
-FC Table Tests::TxtXY_IntoGuid	ASSUMED setrange-other-type-convert
+FC Table Tests::TxtXY_IntoGuid	ASSUMED fieldref-other-type-value,setrange-other-type-convert
 FC Table Tests::TxtXY_IntoOption	ASSUMED fieldref-other-type-value
