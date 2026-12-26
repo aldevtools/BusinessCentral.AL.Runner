@@ -240,5 +240,8 @@ fn a_host_action_the_test_does_not_call_marks_nothing() {
 
 #[test]
 fn a_walked_blank_line_fixes_its_number_at_the_first_value() {
-    assert_eq!(marks("T_WalkedBlankAfterATypedLine"), &[Assumption::AutoSplitKeyListedLines]);
+    assert_eq!(
+        marks("T_WalkedBlankAfterATypedLine"),
+        &[Assumption::AutoSplitKeyListedLines]
+    );
 }
