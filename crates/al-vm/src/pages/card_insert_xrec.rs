@@ -38,6 +38,10 @@ impl Session {
             (delayed.is_some_and(|(d, _)| self.insert_cause_measured(st, d)) && self.key_typed(rec))
                 .then(|| self.card_insert_caller(rec, self.page_xrec_fields(st)))
                 .flatten()
+                .or_else(|| {
+                    let part = self.linked_list_part(st);
+                    part.then(|| Self::part_insert_caller(rec, self.page_xrec_fields(st)))
+                })
         };
         let outer = std::mem::replace(&mut self.pages.card_insert, caller);
         let inserted = self.record_op(RecordOp::Insert, rec, &mut [Value::Boolean(true)]);

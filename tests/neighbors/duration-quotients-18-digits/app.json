@@ -1,0 +1,16 @@
+{
+  "id": "5c1d7a90-2b7e-4f55-9a37-11715d1f0001",
+  "name": "Neighbors: Duration quotients",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "OnPrem",
+  "idRanges": [
+    {
+      "from": 78710,
+      "to": 78719
+    }
+  ],
+  "dependencies": []
+}
