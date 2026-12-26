@@ -240,14 +240,13 @@ pub fn read_in_variant(text: &str, max: u32) -> Option<Decimal> {
 }
 
 /// The error text of a Variant's text that is no number of the type `ty`, in the languages measured
-/// (corpus-pr2842:"TP Typed Decimal Entries"/Language_1031_InVariant, Language_1043_InVariant).
+/// (corpus-pr2842:"TP Typed Number Shapes"/Words_1036, Words_1030, Words_1031, Words_1043).
 pub fn not_evaluated(text: &str, ty: &str, language: i32) -> Option<String> {
-    Some(match language {
-        1033 => format!("The value \"{text}\" can't be evaluated into type {ty}."),
-        1031 => format!("Der Wert „{text}“ kann nicht in Typ {ty} ausgewertet werden."),
-        1043 => format!("De waarde \"{text}\" kan niet worden geëvalueerd tot type {ty}."),
-        _ => return None,
-    })
+    let [before, between, after] = match language {
+        1033 => ["The value \"", "\" can't be evaluated into type ", "."],
+        _ => words(language)?.evaluated,
+    };
+    Some(format!("{before}{text}{between}{ty}{after}"))
 }
 
 const PLACES: (&str, &str) = (" The field can have a maximum of ", " decimal places.");
@@ -281,65 +280,112 @@ pub fn not_a_part(part: &str) -> String {
     format!("'{part}{NOT_A_PART}")
 }
 
-/// The refusals of a calculation in English, German and Dutch
-/// (corpus-pr2842:"TP Typed Number Forms"/Language_1031_Calculation, Language_1043_Calculation).
-const CALCULATION: [[&str; 3]; 3] = [
-    [
-        BY_ZERO,
-        "Ein Ausdruck, der durch null geteilt wird, darf nicht verwendet werden.",
-        "U kunt geen expressie met deling door nul gebruiken.",
-    ],
-    [
-        MISSING,
-        "Am Ende des Ausdrucks fehlt ein Zeichen.",
-        "Er ontbreekt een teken aan het einde van de expressie.",
-    ],
-    [
-        NOT_OPENED,
-        "Der Klammerausdruck ist unvollständig (runde Klammer links fehlt).",
-        "Er is geen openingshaakje dat overeenkomt met het sluithaakje.",
-    ],
+const BOUNDS: [&str; 2] = [
+    "The value must be greater than or equal to ",
+    "The value must be less than or equal to ",
+];
+const HINT: &str = " (Select Refresh to discard errors)";
+
+/// The platform's words of a refused number entry in one language. A pair or triple stands around the named parts.
+struct Words {
+    language: i32,
+    places: [&'static str; 2],
+    not_a_part: [&'static str; 2],
+    no_value: [&'static str; 2],
+    /// Around the value and the type of the Evaluate error.
+    evaluated: [&'static str; 3],
+    by_zero: &'static str,
+    missing: &'static str,
+    not_opened: &'static str,
+    hint: &'static str,
+}
+
+/// Measured languages other than 1033
+/// (corpus-pr2842:"TP Typed Number Shapes"/Words_1031, Words_1043, Words_1036, Words_1030).
+const WORDS: [Words; 4] = [
+    Words {
+        language: 1031,
+        places: ["Dieses Feld kann maximal ", " Dezimalstellen enthalten."],
+        not_a_part: ["'", "' ist kein Teil eines gültigen Dezimalausdrucks."],
+        no_value: ["Ein Wert fehlt nach '", "'."],
+        evaluated: ["Der Wert „", "“ kann nicht in Typ ", " ausgewertet werden."],
+        by_zero: "Ein Ausdruck, der durch null geteilt wird, darf nicht verwendet werden.",
+        missing: "Am Ende des Ausdrucks fehlt ein Zeichen.",
+        not_opened: "Der Klammerausdruck ist unvollständig (runde Klammer links fehlt).",
+        hint: " (Wählen Sie 'Aktualisieren' aus, um Fehler zu verwerfen.)",
+    },
+    Words {
+        language: 1043,
+        places: ["Het veld kan maximaal ", " decimale posities bevatten."],
+        not_a_part: ["", " maakt geen deel uit van een geldige decimale expressie."],
+        no_value: ["Waarde ontbreekt na ", "."],
+        evaluated: ["De waarde \"", "\" kan niet worden geëvalueerd tot type ", "."],
+        by_zero: "U kunt geen expressie met deling door nul gebruiken.",
+        missing: "Er ontbreekt een teken aan het einde van de expressie.",
+        not_opened: "Er is geen openingshaakje dat overeenkomt met het sluithaakje.",
+        hint: " (Selecteer Vernieuwen om fouten te verwijderen)",
+    },
+    Words {
+        language: 1036,
+        places: ["Le champ peut contenir au maximum ", " décimales."],
+        not_a_part: ["'", "' ne fait pas partie d'une expression décimale valide."],
+        no_value: ["La valeur est manquante après ", "."],
+        evaluated: ["La valeur «\u{a0}", "\u{a0}» ne peut pas être évaluée en type ", "."],
+        by_zero: "Vous ne pouvez pas utiliser une expression qui permet de diviser par zéro.",
+        missing: "Un caractère est manquant à la fin de l'expression.",
+        not_opened: "Aucune parenthèse ouvrante correspondant à la parenthèse fermante.",
+        hint: " (Sélectionnez Actualiser pour annuler les erreurs)",
+    },
+    Words {
+        language: 1030,
+        places: ["Feltet kan maksimalt have ", " decimaler."],
+        not_a_part: ["'", "' er ikke en del af et gyldigt decimaludtryk."],
+        no_value: ["Der mangler en værdi efter ", "."],
+        evaluated: ["Værdien \"", "\" kan ikke evalueres til typen ", "."],
+        by_zero: "Du kan ikke bruge et udtryk, hvor der divideres med nul.",
+        missing: "Der mangler et tegn til sidst i udtrykket.",
+        not_opened: "Der er ingen startparenteser, der matcher slutparenteserne.",
+        hint: " (Vælg Opdater for at afvise fejl)",
+    },
 ];
 
-/// The German or Dutch text of a refusal of a Decimal or Integer entry; `hint` is the Refresh hint. The sentence in front stays
-/// English (corpus-pr2842:"TP Typed Decimal Entries"/Language_1031, Language_1043; corpus-pr2842:"TP Typed Number Forms"/Language_1031_NoValue,
-/// Language_1043_NoValue, Language_1031_Integer, Language_1043_Integer). `None`: not such a refusal.
-pub fn translated(language: i32, msg: &str, hint: &str) -> Option<String> {
-    let german = match language {
-        1031 => true,
-        1043 => false,
-        _ => return None,
-    };
+fn words(language: i32) -> Option<&'static Words> {
+    WORDS.iter().find(|w| w.language == language)
+}
+
+/// The text of a refusal of a Decimal, Integer or BigInteger entry in a measured language other than 1033; `hint` is the Refresh
+/// hint. The sentence in front stays English, and so does a bound sentence, which `bound` admits for an Integer or Decimal control
+/// (corpus-pr2842:"TP Typed Number Shapes"/Words_1031, Words_1043, Words_1036, Words_1030). `None`: not such a refusal.
+pub fn translated(language: i32, msg: &str, hint: &str, bound: bool) -> Option<String> {
+    let w = words(language)?;
     let sentence = if let Some((head, max)) = msg.strip_suffix(PLACES.1).and_then(|m| m.rsplit_once(PLACES.0)) {
-        match german {
-            true => format!("{head} Dieses Feld kann maximal {max} Dezimalstellen enthalten."),
-            false => format!("{head} Het veld kan maximaal {max} decimale posities bevatten."),
-        }
+        let [before, after] = w.places;
+        format!("{head} {before}{max}{after}")
     } else if let Some((head, c)) = msg.strip_suffix('.').and_then(|m| m.rsplit_once(NO_VALUE_AFTER))
         && c.chars().count() == 1
     {
-        match german {
-            true => format!("{head}Ein Wert fehlt nach '{c}'."),
-            false => format!("{head}Waarde ontbreekt na {c}."),
-        }
-    } else if let Some((head, value)) = msg
-        .strip_suffix("\" can't be evaluated into type Integer.")
-        .and_then(|m| m.split_once("'. The value \""))
+        let [before, after] = w.no_value;
+        format!("{head}{before}{c}{after}")
+    } else if let Some((head, value, ty)) = ["Integer", "BigInteger"].into_iter().find_map(|ty| {
+        let m = msg.strip_suffix(&format!("\" can't be evaluated into type {ty}."))?;
+        m.split_once("'. The value \"").map(|(head, value)| (head, value, ty))
+    }) {
+        format!("{head}'. {}", not_evaluated(value, ty, language)?)
+    } else if let Some((head, sentence)) = [(BY_ZERO, w.by_zero), (MISSING, w.missing), (NOT_OPENED, w.not_opened)]
+        .into_iter()
+        .find_map(|(english, other)| Some((msg.strip_suffix(english)?, other)))
     {
-        format!("{head}'. {}", not_evaluated(value, "Integer", language)?)
-    } else if let Some((head, [_, de, nl])) = CALCULATION.iter().find_map(|s| Some((msg.strip_suffix(s[0])?, s))) {
-        format!("{head}{}", if german { de } else { nl })
+        format!("{head}{sentence}")
+    } else if bound && BOUNDS.iter().any(|b| msg.starts_with(b)) {
+        msg.to_string()
     } else {
         let (head, part) = msg.strip_suffix(NOT_A_PART)?.split_once("'. '")?;
-        match german {
-            true => format!("{head}'. '{part}' ist kein Teil eines gültigen Dezimalausdrucks."),
-            false => format!("{head}'. {part} maakt geen deel uit van een geldige decimale expressie."),
-        }
+        let [before, after] = w.not_a_part;
+        format!("{head}'. {before}{part}{after}")
     };
-    let hint = match (hint, german) {
-        ("", _) => "",
-        (" (Select Refresh to discard errors)", true) => " (Wählen Sie 'Aktualisieren' aus, um Fehler zu verwerfen.)",
-        (" (Select Refresh to discard errors)", false) => " (Selecteer Vernieuwen om fouten te verwijderen)",
+    let hint = match hint {
+        "" => "",
+        HINT => w.hint,
         _ => return None,
     };
     Some(format!("{sentence}{hint}"))
@@ -347,7 +393,7 @@ pub fn translated(language: i32, msg: &str, hint: &str) -> Option<String> {
 
 /// Whether the languages of the refusal texts are measured.
 pub fn language_measured(language: i32) -> bool {
-    matches!(language, 1031 | 1033 | 1043)
+    language == 1033 || words(language).is_some()
 }
 
 #[cfg(test)]
@@ -483,12 +529,12 @@ mod tests {
     fn a_refusal_is_translated() {
         let msg = places_refusal("1.2345678901234567890", "Amount", 2);
         assert!(msg.starts_with("Your entry of '1.234567...34567890' is not"), "{msg}");
-        let german = translated(1031, &msg, " (Select Refresh to discard errors)").unwrap_or_default();
+        let german = translated(1031, &msg, " (Select Refresh to discard errors)", false).unwrap_or_default();
         assert!(german.ends_with(
             "maximal 2 Dezimalstellen enthalten. (Wählen Sie 'Aktualisieren' aus, um Fehler zu verwerfen.)"
         ));
-        assert_eq!(translated(1036, &msg, ""), None);
-        assert_eq!(translated(1031, "Some other text.", ""), None);
-        assert_eq!(not_evaluated("x", "Decimal", 1036), None);
+        assert_eq!(translated(1040, &msg, "", false), None);
+        assert_eq!(translated(1031, "Some other text.", "", false), None);
+        assert_eq!(not_evaluated("x", "Decimal", 1040), None);
     }
 }

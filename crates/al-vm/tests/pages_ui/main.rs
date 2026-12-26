@@ -194,6 +194,7 @@ mod tree_var_indent;
 mod trigger_errors;
 mod trust_refusals;
 mod typed_decimal_marks;
+mod typed_decimal_words;
 mod typed_new_host_part_visible;
 mod unlinked_part_saves_host_edit;
 mod unopened_page_var;

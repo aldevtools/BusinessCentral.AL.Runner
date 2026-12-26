@@ -30,6 +30,8 @@ pub(super) struct EntryFacts {
 #[derive(Clone, Copy)]
 pub(super) enum ValidationErrorKind {
     Ordinary,
+    /// MinValue or MaxValue of an Integer or Decimal control.
+    NumberBound,
     Entry(EntryFacts),
 }
 
@@ -52,7 +54,8 @@ pub(super) struct ValidationFrame<'c> {
 /// corpus:"LPX Base Page Caption"/LPX_ExtendedPage_SetValueError_AddedControls_Dutch, a Boolean and an Enum table-field entry on a PageType List page, al-runner issue 7327). Those cases show no
 /// Refresh hint; any other text under 1043, or one with the hint, is not pinned and is refused.
 ///
-/// Under 1031 a refused DateTime entry is German (`german_datetime_refusal`); every other text stays English.
+/// Under 1031 a refused DateTime entry is German (`german_datetime_refusal`). A refused number under 1031, 1036 and 1030 has the
+/// frame and the words of `typed_number::translated`; every other text stays English.
 pub(super) fn validation_signal(
     engine: &Engine,
     st: &St,
@@ -66,7 +69,8 @@ pub(super) fn validation_signal(
     let suffix = if frame.draft_key && integer_entry { "" } else { suffix };
     let name = &page_of(engine, st).controls[idx].name;
     let number = || {
-        let stored = al_builtins::pagefmt::typed_number::translated(frame.language, &msg, suffix)?;
+        let bound = matches!(frame.error_kind, ValidationErrorKind::NumberBound);
+        let stored = al_builtins::pagefmt::typed_number::translated(frame.language, &msg, suffix, bound)?;
         al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TestPageTypedDecimalPlaces);
         Some(stored)
     };
@@ -82,6 +86,16 @@ pub(super) fn validation_signal(
         && let Some(stored) = al_builtins::pagefmt::german_datetime_refusal(&msg, suffix).or_else(number)
     {
         let text = format!("Überprüfungsfehler für das Feld '{name}'. Fehlermeldung: {stored}");
+        (stored, text)
+    } else if frame.language == 1036
+        && let Some(stored) = number()
+    {
+        let text = format!("Erreur de validation pour le champ\u{a0}: {name}, Message = «\u{a0}{stored}\u{a0}»");
+        (stored, text)
+    } else if frame.language == 1030
+        && let Some(stored) = number()
+    {
+        let text = format!("Valideringsfejl for felt: {name}, Meddelelse = '{stored}'");
         (stored, text)
     } else {
         let stored = format!("{msg}{suffix}");

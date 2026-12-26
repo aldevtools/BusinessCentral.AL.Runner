@@ -22,15 +22,13 @@ impl Session {
             return Ok(None);
         };
         let language = al_builtins::format::FormatCtx::language(self);
-        // A BigInteger is measured under 1033 only.
-        let integer = matches!(ty, RtType::Integer) && typed_number::language_measured(language);
-        if integer || (matches!(ty, RtType::BigInteger) && language == 1033) {
+        if !typed_number::language_measured(language) {
+            return Ok(None);
+        }
+        if matches!(ty, RtType::Integer | RtType::BigInteger) {
             return typed_integer(text, (ty, language), fmt, from_variant);
         }
         if !matches!(ty, RtType::Decimal) {
-            return Ok(None);
-        }
-        if !typed_number::language_measured(language) {
             return Ok(None);
         }
         let max = fmt.most_places();
@@ -84,9 +82,11 @@ impl Session {
                 "SetValue of a text that is not a number on an Integer field of a list or of a page without a row (the text is not pinned)",
             ),
             RtType::Integer => Ok(cant_evaluate(text, "Integer")),
-            // corpus-pr2842:"TP Typed Number Forms"/Typed_Integer3.
+            // corpus-pr2842:"TP Typed Number Forms"/Typed_Integer3; corpus-pr2842:"TP Typed Number Shapes"/Words_1036.
             RtType::BigInteger
-                if card_field && self.is_card(st) && al_builtins::format::FormatCtx::language(self) == 1033 =>
+                if card_field
+                    && self.is_card(st)
+                    && typed_number::language_measured(al_builtins::format::FormatCtx::language(self)) =>
             {
                 assume(Assumption::TestPageTypedDecimalPlaces);
                 Ok(cant_evaluate(text, "BigInteger"))
@@ -152,7 +152,10 @@ fn typed_integer(
     fmt: &ControlFormat,
     from_variant: bool,
 ) -> Result<Option<Result<Value, ParseError>>, Signal> {
-    if al_builtins::pagefmt::parse_control_text(text, ty, fmt, &|_, _| None).is_ok() {
+    // The empty text in a Variant is no number either (corpus-pr2842:"TP Typed Number Shapes"/NoRow_Variant).
+    if !(from_variant && text.is_empty())
+        && al_builtins::pagefmt::parse_control_text(text, ty, fmt, &|_, _| None).is_ok()
+    {
         return Ok(None);
     }
     if from_variant {
