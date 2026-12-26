@@ -330,6 +330,11 @@ impl Session {
             && (self.tx.used_tries.last()).is_some_and(|t| t.frame + 1 == self.frames.len() && top == Some(t.routine))
     }
 
+    /// Whether frame `d` runs `routine` as a TryFunction whose result its caller uses.
+    pub(crate) fn is_used_try_frame(&self, d: usize, routine: (usize, usize)) -> bool {
+        (self.tx.used_tries.iter()).any(|t| t.frame == d && t.routine == routine)
+    }
+
     /// Whether routine `r` of object `o` is a `[Test]` method of a test codeunit.
     pub(crate) fn is_test_method(&self, o: usize, r: usize) -> bool {
         self.declared_subtype(o).is_some_and(|s| s.eq_ignore_ascii_case("Test"))

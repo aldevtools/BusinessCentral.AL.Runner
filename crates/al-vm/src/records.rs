@@ -57,6 +57,7 @@ pub(crate) use insert_buffer::{DeferredInsert, FollowedRows, InsertKind, InsertQ
 use sql_range::InsertShape;
 pub(crate) mod discarded_xrec_read;
 pub(crate) mod ext_trigger_xrec;
+pub(crate) mod innermost_operation;
 pub(crate) mod insert_delete_cells;
 pub(crate) mod insert_delete_xrec;
 mod nested_validate;
@@ -70,7 +71,6 @@ pub(crate) mod transfer_removed;
 pub(crate) mod validate_event_xrec;
 pub(crate) mod write_call_xrec;
 pub(crate) mod xrec_operation;
-mod xrec_route_cells;
 mod xrec_view_to_rec;
 pub(crate) use xrec_view_to_rec::{SharedViews, View};
 mod xrec_written;
@@ -78,7 +78,7 @@ use ext_trigger_xrec::unmeasured_trigger_xrec;
 use insert_delete_xrec::{ByStatement, CallKind, RowOf, XREC_OF_INSERT_DELETE_CALL};
 pub(crate) use nested_validate::{BeforeImage, ProcXrec, ValidateRun, ValidateSite, WholeWriter, XREC_OF_RUNNING_CALL};
 use page_insert_xrec::served_page_xrec_read;
-pub(crate) use running_call_xrec::{WriteTriggerRun, XREC_CHANGED_UNDER_NESTED_VALIDATE, XrecView};
+pub(crate) use running_call_xrec::{WriteTriggerRun, XrecView};
 mod by_value_view;
 mod codeunit_read;
 pub(crate) mod row_source;
@@ -111,7 +111,6 @@ use blob_in_hand::InHand;
 mod uncreated_import;
 mod write_notes;
 pub(crate) use uncreated_import::{reads_imported_media, uncreated_import_end_for_operands};
-mod xrec_buffer_cells;
 
 pub(crate) type Rec = Rc<RefCell<RecordState>>;
 
@@ -831,6 +830,7 @@ impl Session {
         if self.package_load {
             return Ok(());
         }
+        self.note_operation_xrec(rec, xrec);
         self.note_event(t.object as usize, event, element);
         if !self.listened(t, event, element)? {
             return Ok(());
@@ -901,7 +901,7 @@ impl Session {
             }
             e
         };
-        if let Err(e) = self.validate_event(t, "onbeforevalidateevent", rec, xrec, field) {
+        if let Err(e) = self.table_event(t, "onbeforevalidateevent", rec, Some(xrec), false, Some(&field.name)) {
             return Err(restore(rec, e, snapshot));
         }
         // The triggers table extensions attach to the field bracket its own OnValidate
@@ -935,7 +935,7 @@ impl Session {
                 return Err(restore(rec, e, snapshot));
             }
         }
-        self.validate_event(t, "onaftervalidateevent", rec, xrec, field)
+        self.table_event(t, "onaftervalidateevent", rec, Some(xrec), false, Some(&field.name))
             .map_err(|e| restore(rec, e, snapshot))
     }
 
@@ -1101,6 +1101,7 @@ impl Session {
         set_rule: Option<&StatementMedia>,
     ) -> Result<Value, Signal> {
         let of_al = self.take_write_of_al(crate::state::WriteOfAl::Delete) || delete_all.is_some();
+        let _row = self.begin_delete_all_row(rec, run);
         let cx = self.cx_for(rec, t)?;
         // The row's key and stored version when the statement begins (`before_row_write`).
         let mut entry = (Vec::new(), None, self.store.change_counter());
@@ -1611,6 +1612,7 @@ impl Session {
     ) -> Result<(), Signal> {
         let entered = !self.dirty_frames.is_empty() && self.dirty_trigger_enter(rec, xrec);
         let stamped = self.write_trigger_starts(object, routine, rec);
+        self.note_operation_xrec(rec, xrec);
         let r = if self.is_crm_write_trigger(object, routine, rec) {
             self.run_crm_write_trigger(object, routine, rec)
         } else {
@@ -2432,7 +2434,7 @@ impl Session {
             write_call_xrec::note_buffer_read(rec, None);
         }
         if !self.validate_sites.is_empty() {
-            self.note_record_op_under_validate(method, rec, args);
+            self.note_record_op_under_validate(method, rec);
         }
         self.note_record_touch(Some(method), rec, args);
         self.note_write_call_touch(Some(method), rec);

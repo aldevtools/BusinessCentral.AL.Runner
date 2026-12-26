@@ -26,7 +26,8 @@ use al_builtins::record_op::RecordOp;
 /// The xRec the save of a page hands the table's triggers.
 pub(crate) struct SavedRowXRec {
     pub(crate) fields: Vec<Value>,
-    /// A procedure of a table extension that the extension's modify trigger calls on Rec reads it too.
+    /// A procedure of a table extension that the extension's modify trigger calls on Rec reads it under
+    /// `xrec-ext-triggers-part-caller` (`records/page_insert_xrec.rs` `page_write_proc_xrec`).
     pub(crate) read_on_rec: bool,
 }
 
@@ -52,10 +53,8 @@ impl Session {
             fields: self.page_xrec_fields(st),
             read_on_rec: own_page || self.linked_list_part(st),
         });
-        let outer = std::mem::take(&mut self.pages.saved_row_xrec);
         let modified = self.record_op(RecordOp::Modify, rec, &mut [Value::Boolean(true)]);
         self.pages.page_xrec = None;
-        self.pages.saved_row_xrec = outer;
         modified
     }
 

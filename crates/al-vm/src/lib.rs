@@ -1127,8 +1127,6 @@ pub struct Session {
     /// The records (by handle) whose `validating` entry a part's link stamp pushed (`stamp_from_filters_seen_as`): the platform validates the link value, so the entry holds whatever code runs at that moment.
     /// `true`: that xRec is assumed (`pages/part_held_row.rs` `stamp_xrec`).
     pub(crate) stamp_validating: Vec<(usize, bool)>,
-    /// The OnBeforeValidateEvent or OnAfterValidateEvent being raised now, innermost last (`records/validate_event_xrec.rs`).
-    pub(crate) validate_events: Vec<crate::records::validate_event_xrec::ValidateEvent>,
     /// The call site named for the Validate about to start, with its record's handle (`Session::validate_at`).
     pub(crate) validate_site: Option<(usize, crate::records::ValidateSite)>,
     /// The Validates running now, innermost last (`Session::while_validating`).
@@ -1163,9 +1161,8 @@ pub struct Session {
     pub(crate) modify_all_pk_xrec: bool,
     /// Per running row of a descending DeleteAll, whether its row code read a stored row or wrote a temporary table (`records/delete_all_order.rs`).
     pub(crate) row_code_unmeasured: crate::records::delete_all_order::RowCodeUnmeasured,
-    /// The xRecs of the table procedures that run on a record with an xRec they share with their caller or a running call
-    /// (`ProcXrec::Shared` and `ProcXrec::SharedReadOnly`), innermost last.
-    pub(crate) shared_proc_xrec: Vec<crate::records::Rec>,
+    /// The uses of an operation's xRec by running table procedures and nested Validates, innermost last.
+    pub(crate) shared_xrecs: Vec<crate::records::innermost_operation::SharedXrec>,
     /// The `call_stack` index of each frame an interface method call entered (`run_iface`), innermost last: the codeunit
     /// procedure is reached through an interface (records/running_call_xrec.rs tells the chains apart by it).
     pub(crate) iface_frames: Vec<usize>,
@@ -1629,7 +1626,6 @@ impl Session {
             truncate_undo: Default::default(),
             validating: Vec::new(),
             stamp_validating: Vec::new(),
-            validate_events: Vec::new(),
             validate_site: None,
             validate_sites: Vec::new(),
             shared_views: Default::default(),
@@ -1643,7 +1639,7 @@ impl Session {
             statement_table_triggers: Vec::new(),
             modify_all_pk_xrec: false,
             row_code_unmeasured: Default::default(),
-            shared_proc_xrec: Vec::new(),
+            shared_xrecs: Vec::new(),
             iface_frames: Vec::new(),
             run_callers: Vec::new(),
             walk_test_locals: Default::default(),

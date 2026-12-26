@@ -272,11 +272,15 @@ impl TxLocks {
 pub(crate) enum WriteOfAl {
     Insert,
     Modify,
-    /// The Modify statement of AL code on a RecordRef: the one statement of this list that is not on a Record variable.
+    /// The Modify statement of AL code on a RecordRef.
     RecordRefModify,
     ModifyAll,
     /// Taken by `Session::delete_row` (records.rs) for `records/insert_delete_xrec.rs`.
     Delete,
+    /// The Insert or Delete statement of AL code on a RecordRef. Taken by `Session::begin_operation_of` (records/running_ops.rs).
+    RecordRefWrite,
+    /// No statement: the save of an XmlPort import that inserts its row (`xmlports/import_record.rs`). Taken where `RecordRefWrite` is.
+    ImportInsert,
     /// Taken by `Session::delete_all` (records/delete_all.rs), which hands each row's `delete_row` the caller's record
     /// (`insert_delete_xrec.rs`).
     DeleteAll,
@@ -559,9 +563,6 @@ pub(crate) struct TxWrite {
     /// A single-row Insert or Modify, or a DeleteAll, of a Record: the variable that wrote and its RunTrigger argument. `None`
     /// for other writes.
     pub(crate) by: Option<WriteBy>,
-    /// A single-row Modify of a Record: the ids of the stored fields below the system range (2000000000) whose value it
-    /// changed (`Session::modified_fields`). Empty for other writes.
-    pub(crate) changed: Vec<u32>,
     /// A single-row Modify of a Record after a page-with-code save (`OpenTx::writers_kept`): the record variable that wrote
     /// (`Session::note_write`). `WriteBy::writer` is its address, which a later variable may take once it is gone; while this
     /// Weak lives the allocation stays, so `Weak::ptr_eq` of two entries tells two variables from one
@@ -711,9 +712,6 @@ pub(crate) struct PageClients {
     /// page saving a row passes its own xRec (corpus
     /// corpus:"TPARPR Tests"/HostSaveAfterTheTargetEditedTheRowCarriesXRec).
     pub(crate) page_xrec: Option<crate::pages::modify_record_xrec::SavedRowXRec>,
-    /// The xRec the triggers of a page's running save hold, when a procedure called on Rec in them reads it too
-    /// (`pages/modify_record_xrec.rs` `Session::modify_saved_row`).
-    pub(crate) saved_row_xrec: std::rc::Weak<RefCell<al_builtins::value::RecordState>>,
     /// The insert a top-level card makes now, when its extensions' insert triggers get the page's xRec
     /// (`pages/card_insert_xrec.rs`).
     pub(crate) card_insert: Option<crate::records::page_insert_xrec::CardInsert>,
@@ -1069,7 +1067,7 @@ pub(crate) struct ReportState {
     /// argument and not swapped by SubstituteReport (`run_started_as`): not on a report variable, not another overload.
     pub(crate) run_bare: bool,
     /// The report running now was started by `Run` or `RunModal` on a report variable (`reports.rs`), not by a static form
-    /// (`run_started_as`); read by `report_procedure_caller` (records/xrec_route_cells.rs).
+    /// (`run_started_as`).
     pub(crate) run_by_variable: bool,
     /// The report running now was started with SystemPrinter `true` (`Report.Run(Id, .., true)`): a run that renders would
     /// print (`report_placeholder::run`).

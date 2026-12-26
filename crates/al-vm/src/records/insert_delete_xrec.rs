@@ -369,6 +369,18 @@ fn subscriber_caller(c: &RecordState, t: &TableDef, header: bool) -> Option<Subs
 /// it is dropped.
 pub(crate) type InsertDeleteCalls = Rc<RefCell<Vec<Rc<LiveCall>>>>;
 
+/// Which `[TryFunction]` frames [`Session::frames_miss`] takes as plain ones.
+#[derive(Debug, Clone, Copy)]
+pub(super) enum TryFrames {
+    /// None.
+    Refused,
+    /// One whose result its caller uses. Called as a plain statement it stays an attribute frame: not measured.
+    Used,
+    /// Every one, for a row of a `DeleteAll(true)`: measured with the try call as a plain statement too (corpus PR 2671
+    /// XRecInsDelCallTests.Codeunit.al `TryAll_*`).
+    Every,
+}
+
 /// The statement a measured call runs.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum CallKind {
@@ -839,11 +851,17 @@ impl Session {
     ) -> InsertDeleteCall {
         let table = t.object as usize;
         let caller = delete_all.map_or(rec, RowOf::caller);
-        if let Err(miss) = self.write_call_miss(kind, (of_al, run_trigger), table, caller, delete_all.is_some()) {
-            return (Err(miss), None);
-        }
-        if delete_all.is_none() && kind == CallKind::Delete && self.fetched_row_changed(t, rec) {
+        let miss = self.write_call_miss(kind, (of_al, run_trigger), table, caller, delete_all.is_some());
+        // A fact of a Delete statement too, so it goes before the try function's mark.
+        if matches!(miss, Ok(()) | Err(ExtXrecMiss::InTryFunction))
+            && delete_all.is_none()
+            && kind == CallKind::Delete
+            && self.fetched_row_changed(t, rec)
+        {
             return (Err(ExtXrecMiss::LoadFields), None);
+        }
+        if let Err(miss) = miss {
+            return (Err(miss), None);
         }
         // Where no extension declares one of the six triggers, no extension trigger gets the served xRec: outside main's
         // placements the table's own trigger gets main's fields in its xRec and the subscribers main's answer (a table without
@@ -1028,6 +1046,13 @@ impl Session {
 
     /// [`Self::plain_frames_below`], with the first fact that does not hold: of the first frame from the test method up.
     pub(super) fn plain_frames_miss(&self, end: usize) -> Result<(), ExtXrecMiss> {
+        self.frames_miss(end, TryFrames::Refused)
+    }
+
+    /// [`Self::plain_frames_miss`]; a frame of a procedure that declares `[TryFunction]` alone is plain too where
+    /// `tries` admits it: that call is the try scope itself, which `write_call_xrec.rs` `Session::write_call_miss` asks
+    /// last.
+    pub(super) fn frames_miss(&self, end: usize, tries: TryFrames) -> Result<(), ExtXrecMiss> {
         let objects = &self.engine.program.objects;
         let test = self.test_method_below(end)?;
         (test..end).try_for_each(|i| {
@@ -1036,7 +1061,17 @@ impl Session {
             first_miss([
                 (!f.event, ExtXrecMiss::EventFrame),
                 (!routine.is_trigger, ExtXrecMiss::TriggerFrame),
-                (i == test || routine.attributes.is_empty(), ExtXrecMiss::AttributeFrame),
+                (
+                    i == test
+                        || routine.attributes.is_empty()
+                        || routine.attributes.len() == 1
+                            && match tries {
+                                TryFrames::Refused => false,
+                                TryFrames::Used => self.is_used_try_frame(i, (o, f.routine)),
+                                TryFrames::Every => Self::has_attribute(routine, "TryFunction"),
+                            },
+                    ExtXrecMiss::AttributeFrame,
+                ),
                 (
                     self.engine.events.subscriptions_of(o, f.routine).is_empty(),
                     ExtXrecMiss::EventFrame,
@@ -1070,16 +1105,16 @@ impl Session {
     ///
     /// That xRec is handed out by the `plain` call (`ByStatement::plain`) or by a call still in its measured shape, to the
     /// readers the call chose at its start (`WriteCall::hand_out_own_trigger`), so the OnValidate of a Validate the trigger
-    /// runs on Rec gets the copy of the call (corpus PR 1912 XRecRecMethodsSTests.al:20-21: "The OnValidate of a Validate
+    /// runs on Rec has the fields of the call's buffer (corpus PR 1912 XRecRecMethodsSTests.al:20-21: "The OnValidate of a Validate
     /// inside these triggers sees the same outer xRec"): the record at the call for a single statement, the row as read with
     /// the caller's filters for a row of a `DeleteAll` (`write_call_xrec.rs` `Session::write_call_validate_xrec`;
     /// XRecOwnValidateTests.al, runner issue 10402: pinned in a row in the cells' layouts, `WriteCall::validate_copy_pinned`,
     /// else under `xrec-copy-at-call`). On a Microsoft table, in a measured
     /// call and in a row of a `DeleteAll` of the `plain` call, it goes to that Validate only, and only in an
     /// [`OwnValidateCell`]: the trigger's xRec keeps main's view, and a procedure it calls on Rec and a `Modify` there keep
-    /// main's answer, which the probe does not read; outside the cells, and where the xRec's reads refuse
-    /// (`unpinned_buffer`: part (2) outside its measured shape), that Validate keeps main's answer, Rec just before the
-    /// Validate. A single statement of the `plain` call serves every reader on every table, as on main.
+    /// main's answer, which the probe does not read; where the xRec's reads refuse (`unpinned_buffer`: part
+    /// (2) outside its measured shape), that Validate still reads Rec at the statement, flagged
+    /// (`Session::note_operation_xrec`). A single statement of the `plain` call serves every reader on every table, as on main.
     fn insert_delete_table_xrec(
         &self,
         by: &ByStatement<'_>,

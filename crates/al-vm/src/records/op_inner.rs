@@ -1825,13 +1825,12 @@ impl Session {
                     flowfield_error = self.validate_flowfield(rec, &t, pos, value.as_ref())?;
                 }
                 // A Validate nested in an OnValidate of the same record gets the outer call's before-image as xRec
-                // (corpus record/TestXRecContracts.al:133): in the measured nest the outer Validate's own xRec handle
-                // (`nested_validate_xrec`), else a copy of it (`validate_xrec_handle`).
+                // (corpus record/TestXRecContracts.al:133): the xRec handle of the operation around it (`nested_validate_xrec`).
                 // `handle` is the address of `rec`, which this call borrows for as long as the entry exists, and the
                 // entry is popped below on every way out (the result is held, not `?`-ed, until then), so no other
                 // record can get the address while it is on the stack (tests/store/xrec.rs).
                 let handle = entry.0;
-                let outer = self.outer_validate_before(handle, entry.1, t.object as usize);
+                let outer = self.outer_validate_before(rec, entry.1);
                 let before = self.validate_before_image(handle, outer.clone(), rec, args.get(1).is_some())?;
                 let old_value = rec.borrow().fields[pos].clone();
                 let snapshot = rec.borrow().fields.to_vec();
@@ -1867,17 +1866,17 @@ impl Session {
                 if let Some(v) = new_value {
                     self.write_validated(rec, pos, v);
                 }
-                let xrec = self
-                    .nested_validate_xrec(handle, entry.1, args.get(1).is_some(), rec, &before)
-                    .or_else(|| self.write_call_validate_xrec(rec))
-                    .or_else(|| self.card_insert_validate_xrec(rec, entry.1, args.get(1).is_some(), field.on_validate))
-                    .unwrap_or_else(|| Self::validate_xrec_handle(rec, &before));
+                let (xrec, nest) =
+                    self.enter_validate_xrec(rec, entry.1, args.get(1).is_some(), field.on_validate, &before);
                 let outermost = outer.is_none().then_some(before);
                 // The value converted and went in; the xRec above was made before the mark (`load-fields-written`).
                 crate::partial::note_buffer_write(&mut rec.borrow_mut());
                 let validated = self.while_validating(entry, args.get(1).is_some(), rec, &xrec, outermost, |s| {
                     s.validate_hooks(&t, rec, &xrec, field, snapshot)
                 });
+                if nest {
+                    self.leave_shared_xrec();
+                }
                 self.validate_xrec_back(rec, &xrec);
                 validated?;
                 if sum_flowfield {

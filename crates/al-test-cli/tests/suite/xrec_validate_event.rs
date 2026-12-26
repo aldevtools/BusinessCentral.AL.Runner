@@ -8,8 +8,14 @@ use al_testrun::isolation::TestIsolation;
 /// Each test of codeunit `codeunit` in `src`, each run alone (`run_codeunit_each_test_alone`): its outcome (debug form) and the assumptions it ran
 /// through.
 pub(crate) fn run(src: &str, codeunit: &str) -> Vec<(String, String, Vec<Assumption>)> {
+    run_on(src, codeunit, None)
+}
+
+/// The same on the BC version `bc` (no target: `None`).
+pub(crate) fn run_on(src: &str, codeunit: &str, bc: Option<&str>) -> Vec<(String, String, Vec<Assumption>)> {
     let l = compile(src);
-    let engine = al_vm::Engine::new(l.program.clone(), blocked(&l));
+    let target = bc.map(|v| al_version::Target::for_bc(al_version::BcVersion::parse(v).unwrap()));
+    let engine = al_vm::Engine::with_target(l.program.clone(), blocked(&l), target);
     let oi = l
         .program
         .objects
@@ -327,9 +333,9 @@ codeunit 50404 "VE Subscriber"
         Rec.ExtRead('X');
     end;
 
-    // Parameters bind by name: CurrFieldNo by var in the second place, xRec third.
+    // Parameters bind by name: CurrFieldNo in the second place, xRec third.
     [EventSubscriber(ObjectType::Table, Database::"VE Line", 'OnAfterValidateEvent', 'Mode', false, false)]
-    local procedure OnAfterValidateModeFieldNoSecond(var Rec: Record "VE Line"; var CurrFieldNo: Integer; xRec: Record "VE Line")
+    local procedure OnAfterValidateModeFieldNoSecond(var Rec: Record "VE Line"; CurrFieldNo: Integer; xRec: Record "VE Line")
     var
         Log: Codeunit "VE Log";
     begin
@@ -483,42 +489,39 @@ codeunit 50407 "VE Tests"
     // answer may differ.
     [Test] procedure KeepsMain_OtherRecord() var L: Record "VE Line"; begin AfterInsert(L); ValidateMode(L, 'after-other', 'O=;'); end;
 
-    // Real BC hands the Validate's xRec (C=NEW, record/validate/XRecTableProcThroughSubscriber.al:1280); the runner refuses
-    // what it has not measured.
-    [Test] procedure Refused_DescendantThroughCodeunit() var L: Record "VE Line"; begin AfterInsert(L); ValidateMode(L, 'after-descendant', 'C=NEW;'); end;
-    [Test] procedure Refused_ThroughCodeunit() var L: Record "VE Line"; begin AfterInsert(L); ValidateMode(L, 'after-helper', 'C=NEW;'); end;
-    [Test] procedure Refused_XRecByValue() var L: Record "VE Line"; begin AfterInsert(L); ValidateMode(L, 'xrec-by-value', 'X=NEW;'); end;
-    [Test] procedure Refused_CurrFieldNoSecondXRecThird() var L: Record "VE Line"; begin AfterInsert(L); ValidateMode(L, 'fieldno-second', 'X=NEW;'); end;
-    [Test] procedure Refused_ManualSubscriber() var L: Record "VE Line"; M: Codeunit "VE Manual Subscriber"; begin AfterInsert(L); BindSubscription(M); ValidateMode(L, 'manual', 'X=NEW;'); end;
-    [Test] procedure Refused_ValidateFromOwnOnModify() var L: Record "VE Line"; begin AfterInsert(L); Log.Set('own-modify'); L.Modify(true); end;
-    [Test] procedure Refused_ValidateFromOwnOnInsert() var L: Record "VE Line"; begin Log.Set(''); L.DeleteAll(); L."Line No." := 1; L.Series := 'NEW'; Log.Set('own-insert'); L.Insert(true); end;
-    [Test] procedure Refused_NestedInTrigger() var L: Record "VE Line"; begin AfterInsert(L); Log.Set('rec-only'); L.Validate(Outer, 1); end;
-    // Shapes no cell measured (review of PR 8307, 2026-11-20): each refuses a read of xRec.
-    [Test] procedure Refused_SingleInstanceSubscriber() var L: Record "VE Line"; begin AfterInsert(L); ValidateMode(L, 'single', ''); end;
-    [Test] procedure Refused_ModifyBeforeCall() var L: Record "VE Line"; begin AfterInsert(L); ValidateMode(L, 'after-modify', ''); end;
-    [Test] procedure Refused_GetBeforeCall() var L: Record "VE Line"; begin AfterInsert(L); ValidateMode(L, 'after-get', ''); end;
-    [Test] procedure Refused_FieldWrittenBeforeCall() var L: Record "VE Line"; begin AfterInsert(L); ValidateMode(L, 'after-write', ''); end;
-    [Test] procedure Refused_FieldWithoutOnValidate() var L: Record "VE Line"; begin AfterInsert(L); Log.Set('no-trigger'); L.Validate(Series, 'NEW'); end;
-    [Test] procedure Refused_TableExtensionField() var L: Record "VE Line"; begin AfterInsert(L); Log.Set('ext-field'); L.Validate(ExtField, 1); end;
-    [Test] procedure Refused_ValidateFromCodeunitRun() var L: Record "VE Line"; begin AfterInsert(L); Log.Set('rec-only'); Codeunit.Run(Codeunit::"VE Runner", L); end;
-    [Test] procedure Refused_ValidateFromTryFunction() var L: Record "VE Line"; begin AfterInsert(L); Log.Set('rec-only'); if TryValidate(L) then; end;
+    // Real BC hands the Validate's xRec (C=NEW, record/validate/XRecTableProcThroughSubscriber.al:1280); BC 28.5 (standalone)
+    // gives the same in each shape below.
+    [Test] procedure Measured_DescendantThroughCodeunit() var L: Record "VE Line"; begin AfterInsert(L); ValidateMode(L, 'after-descendant', 'C=NEW;'); end;
+    [Test] procedure Measured_ThroughCodeunit() var L: Record "VE Line"; begin AfterInsert(L); ValidateMode(L, 'after-helper', 'C=NEW;'); end;
+    [Test] procedure Measured_XRecByValue() var L: Record "VE Line"; begin AfterInsert(L); ValidateMode(L, 'xrec-by-value', 'X=NEW;'); end;
+    [Test] procedure Measured_CurrFieldNoSecondXRecThird() var L: Record "VE Line"; begin AfterInsert(L); ValidateMode(L, 'fieldno-second', 'X=NEW;'); end;
+    [Test] procedure Assumed_ManualSubscriber() var L: Record "VE Line"; M: Codeunit "VE Manual Subscriber"; begin AfterInsert(L); BindSubscription(M); ValidateMode(L, 'manual', 'X=NEW;'); end;
+    [Test] procedure Assumed_ValidateFromOwnOnModify() var L: Record "VE Line"; begin AfterInsert(L); Log.Set('own-modify'); L.Modify(true); Check('X=NEW;'); end;
+    [Test] procedure Assumed_ValidateFromOwnOnInsert() var L: Record "VE Line"; begin Log.Set(''); L.DeleteAll(); L."Line No." := 1; L.Series := 'NEW'; Log.Set('own-insert'); L.Insert(true); Check('X=NEW;'); end;
+    [Test] procedure Measured_NestedInTrigger() var L: Record "VE Line"; begin AfterInsert(L); Log.Set('rec-only'); L.Validate(Outer, 1); Check('X=NEW;'); end;
+    // Shapes of the review of PR 8307: BC 28.5 (standalone) hands on the Validate's xRec.
+    [Test] procedure Assumed_SingleInstanceSubscriber() var L: Record "VE Line"; begin AfterInsert(L); ValidateMode(L, 'single', 'X=NEW;'); end;
+    [Test] procedure Assumed_ModifyBeforeCall() var L: Record "VE Line"; begin AfterInsert(L); ValidateMode(L, 'after-modify', 'X=NEW;'); end;
+    [Test] procedure Assumed_GetBeforeCall() var L: Record "VE Line"; begin AfterInsert(L); ValidateMode(L, 'after-get', 'X=NEW;'); end;
+    [Test] procedure Measured_FieldWrittenBeforeCall() var L: Record "VE Line"; begin AfterInsert(L); ValidateMode(L, 'after-write', 'X=NEW;'); end;
+    [Test] procedure Assumed_FieldWithoutOnValidate() var L: Record "VE Line"; begin AfterInsert(L); Log.Set('no-trigger'); L.Validate(Series, 'NEW'); Check('X=NEW;'); end;
+    [Test] procedure Assumed_TableExtensionField() var L: Record "VE Line"; begin AfterInsert(L); Log.Set('ext-field'); L.Validate(ExtField, 1); Check('X=NEW;'); end;
+    [Test] procedure Assumed_ValidateFromCodeunitRun() var L: Record "VE Line"; begin AfterInsert(L); Log.Set('rec-only'); Codeunit.Run(Codeunit::"VE Runner", L); Check('X=NEW;'); end;
+    [Test] procedure Assumed_ValidateFromTryFunction() var L: Record "VE Line"; begin AfterInsert(L); Log.Set('rec-only'); if TryValidate(L) then; Check('X=NEW;'); end;
     [TryFunction] local procedure TryValidate(var L: Record "VE Line") begin L.Validate(Mode, L.Mode::Production); end;
     // Rec.OtherProc() inside the procedure that shares the Validate's xRec: not measured; the unqualified call shares it.
-    [Test] procedure Refused_RecDotProcInSharedProc() var L: Record "VE Line"; begin AfterInsert(L); ValidateMode(L, 'after-rec-proc', ''); end;
+    [Test] procedure Measured_RecDotProcInSharedProc() var L: Record "VE Line"; begin AfterInsert(L); ValidateMode(L, 'after-rec-proc', 'R=NEW;'); end;
     [Test] procedure After_UnqualifiedProcInSharedProc() var L: Record "VE Line"; begin AfterInsert(L); ValidateMode(L, 'after-own-proc', 'U=NEW;'); end;
 }
 "##;
 
 #[test]
-fn validate_event_subscribers_share_the_validate_xrec_clean_and_their_neighbors_refuse() {
+fn validate_event_subscribers_share_the_validate_xrec() {
     let o = run(EVENTS, "VE Tests");
     let mut wrong = Vec::new();
     for (name, outcome, hits) in &o {
-        let ok = if name.starts_with("KeepsMain_") {
-            outcome == "Pass" && hits.is_empty()
-        } else if name.starts_with("Refused_") {
-            // The test's own refusal, not the distrust a refusal earlier in the codeunit puts on a later failure.
-            outcome.starts_with("NotRun(\"xRec in a table procedure called through other code")
+        let ok = if name.starts_with("Assumed_") {
+            outcome == "Pass" && hits.as_slice() == [Assumption::XrecInnermostOperation]
         } else {
             outcome == "Pass" && hits.is_empty()
         };

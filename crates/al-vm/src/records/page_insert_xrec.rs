@@ -10,7 +10,7 @@
 //! the table is Location (id 14) of Microsoft's Base Application with the table extensions of a measured layout
 //! (`insert_delete_xrec.rs` `Session::placement_pinned`), and the call stands in a [Test] method or a procedure it called
 //! (`Session::call_site_miss`) outside a TryFunction. Every other page caller (a list, a part, another cause of the insert), table or layout keeps
-//! the refusing xRec.
+//! the refusing xRec. The rule of `innermost_operation.rs` answers no page's insert (`running_ops.rs` `OpFacts::xrec_at_call`).
 //!
 //! The served xRec carries [`XREC_OF_PAGE_INSERT`]: its fields and `Format` read and flag the test, the table's metadata runs,
 //! a field write, a copy from it and every other method refuse (no cell reads more).
@@ -22,11 +22,13 @@
 
 use super::Rec;
 use super::ext_trigger_xrec::ExtXrecMiss;
-use super::insert_delete_xrec::CallKind;
-use super::nested_validate::ProcXrec;
+use super::insert_delete_xrec::{CallKind, TryFrames};
+use super::nested_validate::{ProcXrec, ValidateSite};
 use crate::{Frame, Session};
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::value::{BufferAssumption, Value};
+use al_ir::ObjKind;
+use std::rc::Rc;
 
 /// Location, table 14 of Microsoft's Base Application: the one table the probe measures.
 const LOCATION: u32 = 14;
@@ -76,7 +78,7 @@ impl Session {
         let table = t.object as usize;
         let measured = self.base_application_table_id(table) == Some(LOCATION)
             && self.tx.try_depth == 0
-            && self.call_site_miss(CallKind::Insert, table).is_ok()
+            && self.call_site_miss(CallKind::Insert, table, TryFrames::Refused).is_ok()
             && self.placement_pinned(&t);
         measured.then(|| CardInsert {
             rec: std::rc::Rc::as_ptr(rec) as usize,
@@ -106,24 +108,6 @@ impl Session {
     /// The measured insert of `rec` by a card or by a list part that runs now.
     fn page_insert_of(&self, rec: &Rec) -> Option<&CardInsert> {
         (self.pages.card_insert.as_ref()).filter(|c| c.rec == std::rc::Rc::as_ptr(rec) as usize)
-    }
-
-    /// The xRec of a procedure of table extension `object` that its own code in frame `f` calls on Rec (`Rec.Proc()`) while a
-    /// list part's insert of `rec` runs that extension's insert trigger, or a page's save of `rec` its modify trigger
-    /// (`pages/modify_record_xrec.rs` `modify_saved_row`): the values the unqualified call reads (measured with the two calls
-    /// side by side in each trigger, assumption `xrec-ext-triggers-part-caller`), under the trigger's own mark.
-    pub(super) fn page_write_proc_xrec(&self, object: usize, rec: &Rec, f: &Frame) -> Option<ProcXrec> {
-        let (caller, r, x) = self.instance_rec_xrec(f)?;
-        let saved = (self.pages.saved_row_xrec.upgrade()).is_some_and(|s| std::rc::Rc::ptr_eq(&s, &x));
-        let x = x.borrow();
-        let served = match x.unpinned_buffer {
-            Some(mark) => mark == XREC_OF_PART_INSERT,
-            None => saved,
-        };
-        let extension = self.engine.program.objects[object].kind == al_ir::ObjKind::TableExtension;
-        let same = caller == object && extension && std::rc::Rc::ptr_eq(&r, rec) && served;
-        let read_under = Assumption::XRecExtTriggersPartCaller;
-        same.then(|| ProcXrec::PlainMarked(x.fields.clone(), x.unpinned_buffer, read_under))
     }
 
     /// Whether `x` is the xRec of an extension's insert trigger that a Validate under the running card insert holds.
@@ -176,5 +160,121 @@ impl Session {
         let x = Self::xrec_handle(rec, insert.xrec.clone());
         x.borrow_mut().unpinned_buffer = Some(insert.mark);
         Some(x)
+    }
+
+    /// The xRec of a procedure of table extension `object` that the newest frame calls on `rc` while a trigger of that
+    /// extension runs in a measured page insert of `rc` or in a page's save of its changed row, from the code running in
+    /// frame `f`. In an insert it is the trigger's own xRec under the insert's mark, so its fields and `Format` read and
+    /// every other use refuses. In a save it is a copy of the trigger's xRec: no cell writes to it there, so a write stays in
+    /// the procedure. The calls with a cell:
+    /// - under a list part and in a page's save (`OpFacts::of_page_save`), `Rec.Proc()` from the trigger or from a
+    ///   procedure that holds the trigger's xRec, in all three triggers (assumption `xrec-ext-triggers-part-caller`, corpus
+    ///   PR 2803);
+    /// - under a card, from a codeunit that OnAfterInsert handed Rec ([`Self::card_xrec_through_codeunits`]).
+    ///
+    /// `None` keeps what main does for a chain without a cell, `Rec.Proc()` in a card's insert trigger among them.
+    pub(super) fn page_write_proc_xrec(&self, object: usize, rc: &Rec, f: &Frame) -> Option<ProcXrec> {
+        // While a list part inserts its row, a Validate on it is one that code nested in the insert: no cell, main's plain call.
+        let handle = std::rc::Rc::as_ptr(rc) as usize;
+        let validate_above = |depth| (self.validate_sites.iter()).any(|r| r.handle == handle && r.depth > depth);
+        if self.page_insert_of(rc).is_some_and(|i| i.mark == XREC_OF_PART_INSERT)
+            && self.objects_extension_of(object, rc.borrow().table as usize)
+            && validate_above(0)
+        {
+            return Some(ProcXrec::Plain);
+        }
+        let (trigger, x, saves) = self.innermost_trigger_xrec(rc)?;
+        let insert = self.page_insert_of(rc);
+        if insert.is_none() && !saves {
+            return None;
+        }
+        let caller = self.call_stack.last()?;
+        let table = rc.borrow().table as usize;
+        let mut running = self.running_xrecs(table, rc).into_iter();
+        let holds_it = running.any(|(o, held)| o == object && Rc::ptr_eq(&held, &x));
+        if self.frames.get(trigger) != Some(&object) || !holds_it {
+            return None;
+        }
+        let same_instance = || std::ptr::eq(caller.instance, self.call_stack[trigger].instance);
+        // A call from a Validate nested in the trigger of a page save has no cell and keeps main's plain call.
+        if insert.is_none() && self.objects_extension_of(object, table) && same_instance() && validate_above(trigger) {
+            return Some(ProcXrec::Plain);
+        }
+        let Some(insert) = insert else {
+            // The table's own OnModify is the one rule's (`xrec-innermost-operation`).
+            if !self.objects_extension_of(object, table) || !same_instance() {
+                return None;
+            }
+            // The caller runs on the trigger's instance, so its globals have the slot. A procedure called with `Rec.` holds a
+            // copy there, so what it calls in turn is not this call.
+            let slot = self.engine.program.objects[object].xrec_slot?;
+            let holds_the_triggers =
+                matches!(&f.instance.borrow().globals[slot], Value::Record(h) if Rc::ptr_eq(&h.clone(), &x));
+            let x = x.borrow();
+            return (holds_the_triggers && x.unpinned_buffer.is_none())
+                .then(|| ProcXrec::PlainMarked(x.fields.clone(), Assumption::XRecExtTriggersPartCaller));
+        };
+        let measured = match insert.mark {
+            XREC_OF_PART_INSERT => x.borrow().unpinned_buffer == Some(XREC_OF_PART_INSERT) && same_instance(),
+            _ => self.card_trigger_xrec(&x) && self.card_xrec_through_codeunits(trigger, rc, &x),
+        };
+        measured.then_some(ProcXrec::SharedPinned(x))
+    }
+
+    /// Whether the newest frames are codeunit procedures, any number of them, that passed on the Rec of the card insert's
+    /// OnAfterInsert in frame `trigger` (assumption `xrec-ext-trigger-chain-page-caller`, corpus PR 2485, the `XPR_` hop cells:
+    /// one, two and three procedures, a local one, an interface call). The first was called by the trigger, by a procedure the
+    /// trigger called unqualified, or by the OnValidate that holds the trigger's xRec `x` ([`Self::lend_card_xrec`]).
+    fn card_xrec_through_codeunits(&self, trigger: usize, rc: &Rec, x: &Rec) -> bool {
+        let top = self.frames.len();
+        let codeunits = (trigger + 1..top)
+            .rev()
+            .take_while(|d| self.plain_codeunit_frame(*d))
+            .count();
+        let caller = top - codeunits - 1;
+        let lent = self.card_xrec_lent(x);
+        // While a Validate holds xRec, the codeunits' caller is that Validate's OnValidate: a subscriber of one of the
+        // field's validate events stands in the same place and has no cell.
+        if lent && !self.card_field_validate_frame(caller, trigger, rc, x) {
+            return false;
+        }
+        let base = caller - usize::from(lent);
+        codeunits > 0
+            && self.caller_on_instance(base, trigger) == trigger
+            && (self.routine_at(trigger).1.name).eq_ignore_ascii_case("OnAfterInsert")
+    }
+
+    /// Whether frame `v` is the OnValidate of a field of the extension whose trigger runs in frame `trigger`, run by the one
+    /// Validate on `rc`: a `Validate` statement of AL code with a value, on the instance of the frame below, holding `x`.
+    fn card_field_validate_frame(&self, v: usize, trigger: usize, rc: &Rec, x: &Rec) -> bool {
+        let handle = std::rc::Rc::as_ptr(rc) as usize;
+        let mut runs = self.validate_sites.iter().filter(|r| r.handle == handle);
+        let (Some(run), None) = (runs.next(), runs.next()) else {
+            return false;
+        };
+        let (_, routine) = self.routine_at(v);
+        v > trigger
+            && routine.is_trigger
+            && routine.field.is_some()
+            && routine.name.eq_ignore_ascii_case("OnValidate")
+            && self.frames[v] == self.frames[trigger]
+            && std::ptr::eq(self.call_stack[v].instance, self.call_stack[v - 1].instance)
+            && run.depth == v
+            && run.site == Some(ValidateSite::AlRecordValidate)
+            && run.with_value
+            && std::rc::Rc::ptr_eq(&run.xrec, x)
+    }
+
+    /// Whether frame `d` runs a procedure of a codeunit: no trigger, no attribute, no subscription, not raised as an event.
+    fn plain_codeunit_frame(&self, d: usize) -> bool {
+        let (object, routine) = self.routine_at(d);
+        let frame = self.call_stack[d];
+        object.kind == ObjKind::Codeunit
+            && !frame.event
+            && !routine.is_trigger
+            && routine.attributes.is_empty()
+            && (self.engine.events)
+                .subscriptions_of(self.frames[d], frame.routine)
+                .is_empty()
     }
 }

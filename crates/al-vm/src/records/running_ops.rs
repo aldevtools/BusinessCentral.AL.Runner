@@ -36,6 +36,13 @@ pub(crate) struct OpFacts {
     /// A statement of AL code on a Record variable (`TxState::write_of_al`, `TxState::rename_from_al`), not a row of a
     /// `ModifyAll` or `DeleteAll`, not a call through a RecordRef or a page.
     pub(crate) of_al: bool,
+    /// An `Insert` or `Delete` statement of AL code on a RecordRef.
+    pub(crate) of_recordref: bool,
+    /// The `Insert` of a row by an XmlPort import (`WriteOfAl::ImportInsert`).
+    pub(crate) of_import: bool,
+    /// The `Modify` by which a page saves a changed row, on a page whose extension trigger cells name it
+    /// (`pages/modify_record_xrec.rs` `SavedRowXRec::read_on_rec`).
+    pub(crate) of_page_save: bool,
     /// The statement's return value is used (`if not R.Modify(true)`): no cell has an outer statement of that form.
     pub(crate) guarded: bool,
     /// The record is a normal one in the shape the cells run: no filter form, whole write, temporary or marked record
@@ -50,8 +57,24 @@ impl OpFacts {
     /// A statement of AL code on an ordinary record, `Insert`, `Modify`, `Delete` or `Rename`, whose result nobody reads, with
     /// either RunTrigger value: the nested statements of the key-first cells (corpus PR 2401, `EI_R1V_InsOther_NoTrig`).
     pub(crate) fn nested_shape(&self) -> bool {
+        self.record_ok && self.plain_statement()
+    }
+
+    /// A single `Insert(true)`, `Modify(true)`, `Delete(true)` or `Rename` statement of AL code, whatever ran on its record
+    /// before: the outer operations of `innermost_operation.rs` `Session::beside_operations`.
+    pub(crate) fn al_statement(&self) -> bool {
+        self.plain_statement() && self.run_trigger
+    }
+
+    /// Whether the operation's xRec is Rec at the call for the rule of `innermost_operation.rs`: an insert by a page, which no
+    /// statement of AL code makes, keeps the answers it has without the rule: BC gives it the page's own xRec (0 at a new record). An
+    /// XmlPort import gives Rec at the call (42 in the before and after events and in OnInsert; both standalone apps, BC 28.5).
+    pub(crate) fn xrec_at_call(&self) -> bool {
+        self.of_al || self.of_recordref || self.of_import || !matches!(self.method, RecordOp::Insert | RecordOp::Delete)
+    }
+
+    fn plain_statement(&self) -> bool {
         self.of_al
-            && self.record_ok
             && self.outside_try
             && !self.guarded
             && matches!(
@@ -105,11 +128,19 @@ pub(crate) struct RunningOp {
     /// triggers and subscribers runs deeper.
     pub(crate) depth: usize,
     pub(crate) facts: OpFacts,
+    /// The xRec its newest trigger or event got (`Session::note_operation_xrec`), before that the buffer at the call; `None` for
+    /// a `DeleteAll` and for a table whose code never names xRec. Read by `innermost_operation.rs`.
+    pub(crate) xrec: RefCell<Option<Rec>>,
     serving: Serving,
     produced: RefCell<Vec<Produced>>,
 }
 
 impl RunningOp {
+    /// Whether the operation keeps the xRec its triggers and events get; a `DeleteAll(false)` does not ([`Session::begin_delete_all_row`]).
+    pub(crate) fn xrec_measured(&self) -> bool {
+        self.facts.method != RecordOp::DeleteAll || self.facts.run_trigger
+    }
+
     /// The record handle the operation runs on, as `WriteCall::handle` names it.
     pub(crate) fn handle(&self) -> usize {
         self.rec.as_ptr() as usize
@@ -131,7 +162,7 @@ impl Drop for RunningOpGuard {
 impl Session {
     /// [`Self::begin_operation`] for `method`, which is one of the operations (`None` for any other method). The one call of
     /// `record_op_inner`, the entry every Insert, Modify, Rename, Delete and DeleteAll passes.
-    pub(crate) fn begin_operation_of(&self, method: RecordOp, rec: &Rec, args: &[Value]) -> Option<RunningOpGuard> {
+    pub(crate) fn begin_operation_of(&mut self, method: RecordOp, rec: &Rec, args: &[Value]) -> Option<RunningOpGuard> {
         matches!(
             method,
             RecordOp::Insert | RecordOp::Modify | RecordOp::Rename | RecordOp::Delete | RecordOp::DeleteAll
@@ -144,6 +175,8 @@ impl Session {
                 RecordOp::Rename => self.tx.rename_from_al,
                 _ => false,
             };
+            let of_recordref = self.take_write_of_al(WriteOfAl::RecordRefWrite);
+            let of_import = self.take_write_of_al(WriteOfAl::ImportInsert);
             let kind = match method {
                 RecordOp::Insert => CallKind::Insert,
                 RecordOp::Modify => CallKind::Modify,
@@ -158,12 +191,45 @@ impl Session {
                 method,
                 run_trigger,
                 of_al,
+                of_recordref,
+                of_import,
+                of_page_save: method == RecordOp::Modify
+                    && self.pages.page_xrec.as_ref().is_some_and(|saved| saved.read_on_rec),
                 guarded: self.ret_used,
                 record_ok: outer_record_miss(kind, &rec.borrow(), false, statement).is_ok(),
                 outside_try: self.tx.try_depth == 0,
             };
             self.begin_operation(rec, facts)
         })
+    }
+
+    /// A row of a `DeleteAll` starts on the record `rec` that holds it: an operation on that record for `innermost_operation.rs`,
+    /// with the row as read as its xRec, whatever the number of rows and also on a temporary record
+    /// (corpus-pr2671:"LT XMX Tests"/All_OD_CU_4_Temp). For every other rule it is a `DeleteAll`, as its statement. `None`: `rec` is
+    /// the record of a `Delete` statement, which is noted already, or RunTrigger is false: a table procedure that a subscriber of
+    /// the row's events calls keeps the blank xRec (corpus:"LT XRM Cust Tests"/Insert_False_Customer, whose setup runs one).
+    pub(crate) fn begin_delete_all_row(&self, rec: &Rec, run_trigger: bool) -> Option<RunningOpGuard> {
+        let (handle, depth) = (Rc::as_ptr(rec) as usize, self.frames.len());
+        let statement = (self.running_ops.borrow().iter())
+            .any(|o| o.handle() == handle && o.depth == depth && o.facts.method == RecordOp::Delete);
+        if !run_trigger || statement || !self.table_code_names_xrec(rec.borrow().table as usize) {
+            return None;
+        }
+        let facts = OpFacts {
+            method: RecordOp::DeleteAll,
+            run_trigger,
+            of_al: false,
+            of_recordref: false,
+            of_import: false,
+            of_page_save: false,
+            guarded: self.ret_used,
+            record_ok: false,
+            outside_try: self.tx.try_depth == 0,
+        };
+        let row = self.begin_operation(rec, facts);
+        let xrec = Self::xrec_handle(rec, rec.borrow().fields.to_vec());
+        *row.op.xrec.borrow_mut() = Some(xrec);
+        Some(row)
     }
 
     /// Records the operation that now runs on `rec`, once, at the entry every `Insert`, `Modify`, `Rename`, `Delete` and
@@ -181,11 +247,14 @@ impl Session {
         } else {
             Serving::default()
         };
+        let named = facts.method != RecordOp::DeleteAll && self.table_code_names_xrec(table as usize);
+        let xrec = named.then(|| Self::xrec_handle(rec, rec.borrow().fields.to_vec()));
         let op = Rc::new(RunningOp {
             table,
             rec: Rc::downgrade(rec),
             depth: self.frames.len(),
             facts,
+            xrec: RefCell::new(xrec),
             serving,
             produced: RefCell::default(),
         });
@@ -216,7 +285,7 @@ impl Session {
         };
         let miss = |touched_ok| {
             self.test_method_below(depth)
-                .and_then(|test| self.nested_statement_miss(test, table as usize, rec, touched_ok, false))
+                .and_then(|test| self.nested_statement_miss(test, table as usize, rec, touched_ok))
                 .is_ok()
         };
         let ext_host = self.extended_table_trigger_at(host);

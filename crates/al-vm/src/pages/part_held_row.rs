@@ -184,23 +184,14 @@ impl Session {
 
     /// `before` as the xRec of a Validate of `rec` from `site` while a link stamp validates the record at `handle`, when a field
     /// of it is assumed: a read of that field flags the test. Main gives an assumed stamp's own Validate the line as it is. One
-    /// the table's own code nests reads the xRec of the Validate around it, with its marks. One other code nests in a stamp that
+    /// the table's own code nests has the xRec of the Validate around it (`Session::nested_validate_xrec`). One other code nests in a stamp that
     /// is not assumed reads the record as it was; main gives it the row the stamp pushed.
-    pub(crate) fn stamp_xrec(
-        &self,
-        handle: usize,
-        site: Option<ValidateSite>,
-        rec: &Rec,
-        before: &BeforeImage,
-    ) -> Option<Rec> {
+    pub(crate) fn stamp_xrec(&self, site: Option<ValidateSite>, rec: &Rec, before: &BeforeImage) -> Option<Rec> {
+        let handle = Rc::as_ptr(rec) as usize;
         let assumed = self.link_stamp(handle)?;
-        let table = self.engine.tables[rec.borrow().table as usize].as_ref()?;
-        let stamp_or_own = self
-            .outer_validate_before(handle, site, table.object as usize)
-            .is_some();
         let around = self.validate_sites.iter().rev().find(|v| v.handle == handle);
         let fields = match around {
-            Some(around) if stamp_or_own => Self::assumed_fields(&around.xrec),
+            Some(around) if site == Some(ValidateSite::PartLink) => Self::assumed_fields(&around.xrec),
             None if assumed => Self::differing_fields(&before.0, &rec.borrow().fields),
             Some(_) if !assumed => {
                 // The first entry is the stamp's own: a Validate that other code nests pushes one more.
