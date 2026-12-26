@@ -1135,7 +1135,9 @@ codeunit 79549 "MRA RenameEarlierToBlank"
     begin
         Data.Seed();
         Related.Get('BOTH');
-        if Related.Rename('') then;
+        asserterror Related.Rename('');
+        if StrPos(GetLastErrorText(), 'cannot be renamed') = 0 then
+            Error(GetLastErrorText());
     end;
 }
 
