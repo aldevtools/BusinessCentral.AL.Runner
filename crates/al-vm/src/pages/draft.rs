@@ -706,7 +706,7 @@ impl Session {
     fn unwritten_blob_close_measured(&self, st: &St, test_close: bool) -> bool {
         let s = st.borrow();
         let page_type = self.engine.object_facts[s.object as usize].page_type.as_ref();
-        match (page_type.map(|t| t.lower()).as_deref(), test_close) {
+        match (page_type.map(|t| t.lower()), test_close) {
             (Some("card" | "list"), true) => s.modal,
             (Some("card" | "list" | "listplus" | "worksheet"), false) => true,
             (Some("listpart"), false) => s.host.is_some(),
