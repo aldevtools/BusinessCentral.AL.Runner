@@ -1289,13 +1289,12 @@ impl Session {
     }
 
     /// Whether the routines of an own-table call declare no attribute but the ones corpus PR 2875 measures
-    /// (corpus-pr2875:"BVO By Value Local Copy Tests", ByValueLocal_Table_ObsoleteCallee, _TryFunctionCallee, _TryFunctionCaller).
+    /// (corpus-pr2875:"BVO By Value Local Copy Tests", ByValueLocal_Table_ObsoleteCallee, _TryFunctionCallee, _TryFunctionCaller,
+    /// _ObsoleteCaller).
     fn own_table_routines_measured(&self, call: &ByValueCall) -> bool {
         let callee = &self.engine.program.objects[call.callee].routines[call.routine];
-        only_attributes(callee, &["Obsolete", "TryFunction"])
-            && self
-                .frame_back(0)
-                .is_some_and(|(_, r, _)| only_attributes(r, &["TryFunction"]))
+        let measured = |r| only_attributes(r, &["Obsolete", "TryFunction"]);
+        measured(callee) && self.frame_back(0).is_some_and(|(_, r, _)| measured(r))
     }
 
     /// Where the row of `source` comes from when it is handed by value to a Record parameter of a procedure of its own

@@ -28,3 +28,4 @@ BP N6::OtherTable_CallerTryUsed	ASSUMED by-value-table-routine-shapes
 BP N7::OtherTable_CallerTryStatement	ASSUMED by-value-table-routine-shapes
 BP N8::OtherTable_VirtualTable	ASSUMED by-value-table-routine-shapes
 BP N9::ThirdTable_OnRename	ASSUMED by-value-table-routine-shapes
+BP N16::OwnTable_CallerObsolete	ASSUMED by-value-table-routine-shapes

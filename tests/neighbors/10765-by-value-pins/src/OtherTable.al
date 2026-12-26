@@ -85,6 +85,15 @@ table 50700 "BP Entry"
         exit(OwnCallee(Entry));
     end;
 
+    [Obsolete('A neighbor: an attribute.', '1.0')]
+    procedure OwnObsoleteCaller(): Text
+    var
+        Entry: Record "BP Entry";
+    begin
+        Entry.SetRange(Kind, 'B');
+        exit(OwnCallee(Entry));
+    end;
+
     [TryFunction]
     procedure OwnTryCaller()
     var

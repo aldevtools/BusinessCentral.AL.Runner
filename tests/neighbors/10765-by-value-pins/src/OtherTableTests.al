@@ -402,3 +402,17 @@ codeunit 50724 "BP N14"
             Error(GetLastErrorText());
     end;
 }
+
+codeunit 50725 "BP N16"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure OwnTable_CallerObsolete()
+    var
+        Entry: Record "BP Entry";
+    begin
+        Entry.Seed();
+        Entry.Expect(Entry.OwnObsoleteCaller());
+    end;
+}
