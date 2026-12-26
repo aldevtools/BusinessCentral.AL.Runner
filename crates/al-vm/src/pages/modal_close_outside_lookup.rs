@@ -181,17 +181,12 @@ impl Session {
 
     /// The walk itself (the module header), `parts` in layout order and `action` the page's own close action. `false`: the
     /// page stays open (a refusal, or an error of query-close code).
-    pub(super) fn handler_error_walk(&mut self, st: &St, parts: &[St], action: i32) -> Result<bool, Signal> {
-        let members: std::sync::Arc<[String]> = al_builtins::value::ACTION_MEMBERS
-            .iter()
-            .map(|m| m.to_string())
-            .collect();
-        let none = members.iter().position(|m| m == "None").unwrap_or(0) as i32;
+    pub(super) fn handler_error_walk(&mut self, st: &St, parts: &[St], action: &str) -> Result<bool, Signal> {
         let pages: Vec<&St> = parts.iter().rev().chain(std::iter::once(st)).collect();
         let pending_before = self.deferred_insert_is_duplicate_key();
         for (i, page) in pages.iter().enumerate() {
             let is_host = i == parts.len();
-            let action = Value::Option(if is_host { action } else { none }, members.clone());
+            let action = crate::pages::platform_close::action_value(if is_host { action } else { "None" });
             match self.ask_one_page(page, action) {
                 Ok(true) => {}
                 Ok(false) if is_host => {
