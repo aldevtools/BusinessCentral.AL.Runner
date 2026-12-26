@@ -493,7 +493,7 @@ impl Session {
 
     /// The part reads the row it stands on when it read another one last (the read its open left for later), as at the
     /// close (`part_refill_from_host.rs` `read_refilled_parts_on_close`).
-    fn read_deferred_row(&mut self, part: &St) -> Result<(), Signal> {
+    pub(super) fn read_deferred_row(&mut self, part: &St) -> Result<(), Signal> {
         let stands_on = self.row_key(&self.page_rec(part))?;
         if part
             .borrow()

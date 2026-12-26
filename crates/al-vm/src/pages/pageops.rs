@@ -1124,6 +1124,9 @@ impl Session {
                     return unsupported("Page.SetSelectionFilter into a record of another table (not pinned)");
                 }
                 crate::records::write_call_xrec::note_buffer_read(&src, None);
+                if self.select_in_part_after_lookup(st, &src, dst)? {
+                    return Ok(Value::Null);
+                }
                 // A part on no row whose Rec holds the values its SubPageLink set selects that record: a filter on its key and a
                 // count of 0, whether the table has rows of other documents or none (corpus branch al-runtime-rs-staging-r6962,
                 // corpus:"LT SFL Tests" SetSelectionFilter_LinkedPartOnNoRow_TableHasOtherRows, _TableEmpty
@@ -1218,7 +1221,7 @@ impl Session {
                 // The primary key's fields alone get the filter, whatever the current key: a record with `SetCurrentKey(Grp, Name)` ends
                 // with `Id: 2` only and keeps its key (corpus:"LT P135 Sel Filter Tests":
                 // P135_SelFilter_FreshRecord_AndOtherFieldFilters `keyed`).
-                self.filter_on_primary_key(dst, dst)?;
+                self.filter_on_primary_key(dst, |p| dst.borrow().fields[p].clone())?;
                 // The selected row ends as the only marked row: a fresh record gets it marked
                 // (corpus:"LT CD TestPage Leads"/Item60_SelectionFilter_SourceTableViewDescending, corpus:"LT CD TestPage Leads"/Item60_SelectionFilter_AscendingFalseInOnOpenPage, Item60_SelectionFilter_*, `marked=2,`), and the marks of
                 // other rows are gone, with or without MarkedOnly (corpus:"LT AP TestPage Tests"/Ap15_SetSelectionFilter_IntoMarkedRecord,
@@ -1485,11 +1488,11 @@ impl Session {
         }
     }
 
-    /// Filters `dst` on each primary key field to the value `from` holds there, in `dst`'s filter group.
-    pub(super) fn filter_on_primary_key(&mut self, dst: &Rec, from: &Rec) -> Result<(), Signal> {
+    /// Filters `dst` on each primary key field to what `value` answers for it, in `dst`'s filter group.
+    pub(super) fn filter_on_primary_key(&mut self, dst: &Rec, value: impl Fn(usize) -> Value) -> Result<(), Signal> {
         let t = self.table(dst)?;
         for &p in &t.keys[0] {
-            let v = from.borrow().fields[p].clone();
+            let v = value(p);
             let expr = al_builtins::filter::FilterExpr::Range(Some(v.clone()), Some(v));
             let mut d = dst.borrow_mut();
             let group = d.filter_group;

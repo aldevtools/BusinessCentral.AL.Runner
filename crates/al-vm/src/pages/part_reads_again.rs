@@ -9,7 +9,7 @@
 //!
 //! Owner of: what a SetValue did to a part (`ValidateStart`, `part_statements`, `PartWhy`), the one admission of a read
 //! (`admit_part_read`; `None` is main's path), the host with one visible part (`reload_shape`), the order of the reads, and the
-//! question main's first-read refusal asks of a reloaded part (`first_read_follows_reload`). The reads themselves are
+//! questions main's first-read refusal asks of a part (`first_read_follows_reload`, `first_read_after_variable_edit`). The reads themselves are
 //! `part_reload_reads.rs`, the host with two parts `part_reload_two_parts.rs`.
 //!
 //! Not served, main's path stays: a RecordRef write on the part's table, Rename, Truncate, more than one statement on the
@@ -63,6 +63,20 @@ pub(super) struct ValidateStart {
     rows: Vec<(St, Vec<Value>)>,
     /// The parts that read their rows again for this validate.
     read_again: Vec<St>,
+    /// The control's own OnValidate asked no `CurrPage.Update`, of the page or of a part, and no part
+    /// was hidden by its Visible expression as it began (`mark_parts_left_alone`).
+    parts_not_asked: bool,
+}
+
+impl ValidateStart {
+    /// Sets `parts_not_asked` after the OnValidate of `host` returned; `host_not_asked`: the control's own OnValidate ran and
+    /// asked no `CurrPage.Update` of the page. Before `read_parts_turned_visible`, which takes `hidden`.
+    pub(super) fn note_parts_not_asked(&mut self, host: &St, host_not_asked: bool) {
+        let h = host.borrow();
+        let ran = h.filters_before_validate.as_ref().and_then(|v| v.ran.as_ref());
+        self.parts_not_asked =
+            host_not_asked && self.hidden.is_empty() && ran.is_some_and(|r| r.part_updates.is_empty());
+    }
 }
 
 /// Why one part reads again after the validate.
@@ -276,6 +290,7 @@ impl Session {
             hidden,
             rows,
             read_again: Vec::new(),
+            parts_not_asked: false,
         })
     }
 
@@ -320,12 +335,103 @@ impl Session {
         Ok(!fills_a_load(self.view_rows(&rec, load_size())?.len()))
     }
 
-    /// Forgets which parts of `host` a validate's writes reloaded (`PageState::host_write_served`).
+    /// The first field read on `child` while its `host` holds an edit of a page variable alone, not of Rec: BC saves nothing
+    /// and runs no trigger (corpus-pr2906:"LT SFL Tests" Page_SetSelectionFilter_NoCurr_Validate_Read_ShptRow_InvRow,
+    /// _PlainNoCurr_Validate_Read_ShptRow_InvRow, _BaseShape_Validate_Read_ShptRow_InvRow, `log RS` is empty). The facts of those
+    /// cells: a ListPlus on a stored row, with OnOpenPage as its only trigger or with none
+    /// (corpus-pr2922:"LT R1B VNoOpen Tests"/Page_NoRowR1_VNoOpen_Read), runs modal as a lookup (`edit_limits_measured`); the
+    /// test's only call on it but for value reads is one SetValue of a control bound to a page variable, which left Rec as it
+    /// was; its OnValidate read the part's rows again, or asked nothing of the part (`mark_parts_left_alone`); the parts are
+    /// linked by fields. Main's refusal stays for an OnValidate that asks a part for an Update or turns it visible without
+    /// that read, and for a part whose page AL code took (BC reads the part as the validate ends, which the runner does not), and for a part with
+    /// OnAfterGetCurrRecord (_SortKey_, the open log lacks two runs, issue 11574).
+    pub(super) fn first_read_after_variable_edit(&self, host: &St, child: &St) -> bool {
+        use super::pinned_shape::TestCall;
+        let engine = self.engine();
+        let page = page_of(&engine, host);
+        let h = host.borrow();
+        let mut calls = h.tree_calls.iter().filter(|c| c.call != TestCall::Read);
+        let variable_typed = match (calls.next(), calls.next()) {
+            (Some(c), None) => {
+                let bound_to_variable = |i: usize| matches!(page.controls[i].binding, al_ir::Binding::Var(_));
+                c.part.is_none() && !c.failed && matches!(c.call, TestCall::Write(i) if bound_to_variable(i))
+            }
+            _ => false,
+        };
+        let served = child.borrow().read_by_validate
+            && variable_typed
+            && h.cursor == Cursor::Row
+            && !h.draft
+            && !h.tree_calls_unknown
+            && !h.set_value_changed_rec
+            && h.modal
+            && h.lookup
+            && self.page_type(host) == Some(&al_ir::PageType::ListPlus)
+            && edit_limits_measured(&engine, h.object as usize)
+            && page.triggers.iter().all(|(n, _)| n == "onopenpage")
+            && self.unextended_unsubscribed(host)
+            && !self.any_part_declares(host, "onaftergetcurrrecord")
+            && child
+                .borrow()
+                .host
+                .as_ref()
+                .is_some_and(|&(_, i)| self.linked_by_fields_only(host, i));
+        if served {
+            assume(Assumption::HostVariableEditPartRead);
+        }
+        served
+    }
+
+    /// Whether the part control `control` of `host` has a SubPageLink, every entry of it `PartField = field(HostField)`.
+    pub(super) fn linked_by_fields_only(&self, host: &St, control: usize) -> bool {
+        let engine = self.engine();
+        let link = page_of(&engine, host).controls[control].part_link.as_ref();
+        link.is_some_and(|l| l.entries.iter().all(|e| matches!(e, al_ir::LinkEntry::Field(..))))
+    }
+
+    /// Whether the page of a part control of `host`, visible or not, declares trigger `name` (lower case). The part controls are
+    /// asked and not the open parts: a closed host holds none.
+    pub(super) fn any_part_declares(&self, host: &St, name: &str) -> bool {
+        let engine = self.engine();
+        let mut parts = page_of(&engine, host).controls.iter().filter_map(|c| c.part_page);
+        parts.any(|o| {
+            let page = engine.program.objects[o].page.as_ref();
+            page.is_some_and(|p| p.triggers.iter().any(|(n, _)| n == name))
+        })
+    }
+
+    /// Forgets which parts of `host` a validate's writes reloaded (`PageState::host_write_served`) and which it read again or left alone
+    /// (`PageState::read_by_validate`).
     pub(super) fn clear_write_marks(host: &St) {
         let h = host.borrow();
         for (_, c) in h.parts.iter().chain(h.hidden_parts.iter()) {
-            c.borrow_mut().host_write_served = false;
+            let mut c = c.borrow_mut();
+            c.host_write_served = false;
+            c.read_by_validate = false;
         }
+    }
+
+    /// Marks (`PageState::read_by_validate`) each part that a validate which asked nothing of the parts left alone: in a shape
+    /// `reads_whole_view` admits, on a row, whose page no code took since the host opened (`part_reached_by_code`), with no
+    /// extension or subscriber, and no statement wrote its table. BC runs no
+    /// trigger of it and its first read gives the row it stands on (corpus-pr2922:"LT R1B VIdle Tests"/Page_NoRowR1_VIdle_Read).
+    fn mark_parts_left_alone(&mut self, host: &St, stmts: &[PartStmt]) -> Result<(), Signal> {
+        for (control, part) in self.shown_and_hidden_parts(host) {
+            let (key, table) = {
+                let rec = self.page_rec(&part);
+                let r = rec.borrow();
+                (r.key, r.table)
+            };
+            if part.borrow().cursor == Cursor::Row
+                && !part.borrow().part_reached_by_code
+                && stmts.iter().all(|s| s.table != table)
+                && self.unextended_unsubscribed(&part)
+                && self.reads_whole_view(host, control, &part, key)?
+            {
+                part.borrow_mut().read_by_validate = true;
+            }
+        }
+        Ok(())
     }
 
     /// The statements since `mark` that change rows of a table, in order: every Record and RecordRef write, with the writes a ModifyAll or a
@@ -479,6 +585,9 @@ impl Session {
     ) -> Result<(), Signal> {
         // The mark of an earlier SetValue ends here: it holds only for the part reads that follow the SetValue that set it.
         Self::clear_write_marks(host);
+        for part in &start.read_again {
+            part.borrow_mut().read_by_validate = true;
+        }
         let asks = SetValueAsks {
             update: update_asked,
             saved_first: host.borrow().part_pass.saved_first,
@@ -486,6 +595,9 @@ impl Session {
         let Some(stmts) = self.part_statements(start.mark) else {
             return Ok(());
         };
+        if start.parts_not_asked {
+            self.mark_parts_left_alone(host, &stmts)?;
+        }
         if stmts.is_empty() || self.reload_two_parts(host, &stmts, &start, asks)? {
             return Ok(());
         }
@@ -772,4 +884,20 @@ impl Session {
             && self.declares(part, "onaftergetrecord")
             && self.declares(part, "onfindrecord") == self.declares(part, "onnextrecord"))
     }
+}
+
+/// Whether page `object` limits edits as the hosts of corpus-pr2906:"LT SFL Tests" do: InsertAllowed, ModifyAllowed and
+/// DeleteAllowed all `false` (the host of the _BaseShape_ cells) or none of them declared (the hosts of the other cells), next
+/// to the plain properties alone.
+fn edit_limits_measured(engine: &Engine, object: usize) -> bool {
+    const LIMITS: [&str; 3] = ["insertallowed", "modifyallowed", "deleteallowed"];
+    let properties = &engine.program.objects[object].properties;
+    let limits = || {
+        properties
+            .iter()
+            .filter(|(k, _)| LIMITS.contains(&k.to_ascii_lowercase().as_str()))
+    };
+    super::pinned_shape::properties_within(engine, object, &LIMITS)
+        && matches!(limits().count(), 0 | 3)
+        && limits().all(|(_, v)| v.eq_ignore_ascii_case("false"))
 }

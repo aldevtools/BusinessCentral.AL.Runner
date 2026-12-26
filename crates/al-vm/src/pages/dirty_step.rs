@@ -304,6 +304,7 @@ impl Session {
         self.end_test_filter_steps_elsewhere(st, method);
         let call = self.note_test_call(st, method, None, args.len());
         self.end_read_at_test_call(st, call);
+        self.read_rows_filter_left_before(st, call)?;
         self.served_part_read(st);
         Self::end_deferred_host_reread(st, call, method.method());
         self.refuse_after_pinned_end(st, call, None)?;
@@ -412,6 +413,7 @@ impl Session {
         let validated = self.moved_rec_write_before(st, method, &c.target, args.len());
         let call = self.note_test_call(st, method, Some(&c.target), args.len());
         self.end_read_at_test_call(st, call);
+        self.read_rows_filter_left_before(st, call)?;
         self.served_part_read(st);
         Self::end_deferred_host_reread(st, call, method.method());
         let scan = self.begin_saved_scan(st, call, method.method(), &c.target);

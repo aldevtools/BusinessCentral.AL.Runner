@@ -1,11 +1,13 @@
 //! A page variable's modal page that shows no row when it is closed: what OK of a worksheet in lookup mode and
-//! `SetSelectionFilter` on the variable after the run give. Entry points: `Session::worksheet_no_row_has_no_ok` (by
-//! `lookup_ok_pinned`) and `Session::select_after_close_on_no_row` (by `Page.SetSelectionFilter`).
+//! `SetSelectionFilter` on the variable or in its linked part after the run give. Entry points:
+//! `Session::worksheet_no_row_has_no_ok` (by `lookup_ok_pinned`), `Session::select_after_close_on_no_row` and
+//! `Session::select_in_part_after_lookup` (by `Page.SetSelectionFilter`).
 //!
 //! The cells (corpus PR 2677, "LT NR Lookup Tests", "LT NR Key Tests") are pages over tables with a one-field and a two-field key.
 
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
+use al_builtins::page_op::PageMethod;
 
 impl Session {
     /// Whether the open page `st`, run from its page variable after `LookupMode(true)`, is a measured worksheet on no
@@ -81,8 +83,136 @@ impl Session {
         };
         assume(Assumption::PageVariableClosedOnNoRow);
         dst.borrow_mut().clear_filters();
-        self.filter_on_primary_key(dst, &key_from)?;
+        self.filter_on_primary_key(dst, |p| key_from.borrow().fields[p].clone())?;
         Ok(true)
+    }
+
+    /// `CurrPage.SetSelectionFilter(dst)` in a procedure of the linked ListPart `st` on no row, called after its ListPlus host,
+    /// which ran modal as a lookup, closed. `false`: not a measured shape, nothing is written.
+    ///
+    /// `dst` ends with one filter for each primary key field and keeps its own field values. The filters' values are those of
+    /// `part_key_record_after_lookup`; a link field outside the primary key gets none
+    /// (corpus-pr2906:"LT SFL Tests" Page_SetSelectionFilter_NoCurr_Open_ShptNoRow_InvRow `Key1: 1, Key2: '', Key3: 0`,
+    /// _BaseShape_Open_ShptNoRow_InvRow `Doc: '', Line No.: 0`). A blank `dst` without filters takes the blank key from the
+    /// caller's path for a part whose Rec is the blank record, which gives the same.
+    pub(super) fn select_in_part_after_lookup(&mut self, st: &St, src: &Rec, dst: &Rec) -> Result<bool, Signal> {
+        let measured_dst = !Rc::ptr_eq(src, dst) && {
+            let (d, s) = (dst.borrow(), src.borrow());
+            !d.temporary
+                && d.marks.is_empty()
+                && !d.marked_only
+                && (d.filters.is_empty() || crate::records::same_filters(&d.filters, &s.filters))
+        };
+        if !measured_dst {
+            return Ok(false);
+        }
+        let Some(key) = self.part_key_record_after_lookup(st, src)? else {
+            return Ok(false);
+        };
+        let initial = self.initial_fields(src.borrow().table as usize);
+        let blank_into_blank = dst.borrow().filters.is_empty()
+            && self.is_blank_row(src)
+            && self.is_blank_row(dst)
+            && Self::same_values(&key, &initial);
+        if blank_into_blank {
+            return Ok(false);
+        }
+        assume(Assumption::PartSelectionAfterLookup);
+        dst.borrow_mut().clear_filters();
+        self.filter_on_primary_key(dst, |p| key[p].clone())?;
+        Ok(true)
+    }
+
+    /// The fields `Page.GetRecord` hands back for the part of `select_in_part_after_lookup`, or `None` when the part is no
+    /// measured shape: the same record its selection filters on (corpus-pr2922:"LT SLT P5850 Tests"
+    /// Page_SetSelectionFilter_Trg_P5850_NoRow_OK `getrecord 0/S9/0`: the filter's value, not the link's). Every cell links by a
+    /// field outside the primary key, so a link field in the key is no measured shape.
+    pub(super) fn part_get_record_after_lookup(&mut self, st: &St, src: &Rec) -> Result<Option<Vec<Value>>, Signal> {
+        let key = self.table(src)?.keys[0].clone();
+        let link_in_key = st.borrow().host.as_ref().is_some_and(|(host, control)| {
+            let engine = self.engine();
+            host.upgrade().is_some_and(|host| {
+                let link = page_of(&engine, &host).controls[*control].part_link.as_ref();
+                link.is_some_and(|l| {
+                    l.entries
+                        .iter()
+                        .any(|e| matches!(e, al_ir::LinkEntry::Field(p, _) if key.contains(p)))
+                })
+            })
+        });
+        if link_in_key {
+            return Ok(None);
+        }
+        self.part_key_record_after_lookup(st, src)
+    }
+
+    /// The record on which the linked ListPart `st` on no row stands after its lookup closed (`part_on_no_row_after_lookup`): the
+    /// blank record with the value of each primary key field whose filters, whatever set them, leave one value: a filter of the
+    /// test, a constant of the SourceTableView or SubPageView, a SetRange of one value in OnOpenPage. A range, a wildcard and two
+    /// filters with different values leave the field blank (corpus-pr2922:"LT R1B ViewDoc Tests"/Page_NoRowR1_ViewDoc_Sel,
+    /// corpus-pr2922:"LT R1B SubConst Tests"/Page_NoRowR1_SubConst_Sel, corpus-pr2922:"LT R1B FRange Tests"/Page_NoRowR1_FRange_Sel,
+    /// corpus-pr2922:"LT R1B ViewAndTest Tests"/Page_NoRowR1_ViewAndTest_Sel).
+    fn part_key_record_after_lookup(&mut self, st: &St, src: &Rec) -> Result<Option<Vec<Value>>, Signal> {
+        if !self.part_on_no_row_after_lookup(st, src) {
+            return Ok(None);
+        }
+        let key = self.table(src)?.keys[0].clone();
+        let mut fields = self.initial_fields(src.borrow().table as usize).into_vec();
+        for (field, value) in self.filter_stamps(st)?.1 {
+            if key.contains(&field) {
+                fields[field] = value;
+            }
+        }
+        Ok(Some(fields))
+    }
+
+    /// Whether `st`, whose Rec is `src`, is a linked ListPart on no row of a ListPlus that ran modal as a lookup and closed as in
+    /// the cells.
+    fn part_on_no_row_after_lookup(&self, st: &St, src: &Rec) -> bool {
+        let host = st.borrow().host.as_ref().and_then(|(h, i)| Some((h.upgrade()?, *i)));
+        host.is_some_and(|(host, control)| {
+            st.borrow().cursor == Cursor::None
+                && !src.borrow().temporary
+                && self.list_plus_lookup_closed_as_measured(&host, control)
+        })
+    }
+
+    /// Whether `host` is a ListPlus that ran modal as a lookup and closed as in the cells, and its part control `control` is
+    /// linked by fields only.
+    pub(super) fn list_plus_lookup_closed_as_measured(&self, host: &St, control: usize) -> bool {
+        !host.borrow().open
+            && self.page_type(host) == Some(&ir::PageType::ListPlus)
+            && self.linked_by_fields_only(host, control)
+            && self.lookup_closed_as_measured(host)
+    }
+
+    /// Whether the lookup `host` closed as in the cells of corpus-pr2906:"LT SFL Tests" and corpus-pr2922:"LT SLT P5850 Tests": by
+    /// `OK().Invoke()`, by `Cancel().Invoke()` or as the handler ended, after the calls of `calls_of_lookup_cells`. Main's answer
+    /// stays for a part with OnAfterGetCurrRecord, whose reads differ from BC's (runner issue 11574), for an action of the host
+    /// before the close, after which BC reads the parts once, and for a filter on a part with OnFindRecord that landed in
+    /// another shape (`part_filter_unmeasured`).
+    fn lookup_closed_as_measured(&self, host: &St) -> bool {
+        use super::pinned_shape::TestCall::{Other, Page};
+        let h = host.borrow();
+        let (before, answer) = match &h.tree_calls[..] {
+            [before @ .., button, invoke]
+                if invoke.call == Other(PageMethod::Invoke) && button.part.is_none() && invoke.part.is_none() =>
+            {
+                match button.call {
+                    Page(PageMethod::OK) => (before, "LookupOK"),
+                    Page(PageMethod::Cancel) => (before, "LookupCancel"),
+                    _ => return false,
+                }
+            }
+            calls => (calls, "LookupCancel"),
+        };
+        Self::calls_of_lookup_cells(page_of(&self.engine(), host), before)
+            && !h.tree_calls_unknown
+            && !h.part_filter_unmeasured
+            && h.last_run_modal == Some(true)
+            && h.result.as_deref() == Some(answer)
+            && matches!(h.closed_by, Some(ClosedBy::Action | ClosedBy::Platform))
+            && !self.any_part_declares(host, "onaftergetcurrrecord")
     }
 
     /// Whether the page's Rec holds a filter on a primary key field, from any source. BC keeps a single value of such a

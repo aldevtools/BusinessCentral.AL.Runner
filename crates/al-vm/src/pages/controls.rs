@@ -252,6 +252,7 @@ impl Session {
             self.defer_lookup_refresh(st);
         }
         let part_updates = Self::part_updates_in_validate(st);
+        start.note_parts_not_asked(st, own_onvalidate && !update_asked);
         if own_onvalidate {
             self.note_parts_moved_by_code(&start)?;
             self.read_parts_turned_visible(st, &mut start)?;

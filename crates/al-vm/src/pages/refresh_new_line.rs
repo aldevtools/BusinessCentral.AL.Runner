@@ -12,6 +12,7 @@
 use super::pinned_body::{Callees, Names, callees_are, page_is, table_is};
 use super::pinned_shape::TestCall;
 use super::*;
+use crate::effects::Lets;
 use crate::pages::state::RecCall;
 use al_builtins::record_op::RecordOp;
 use al_builtins::value::RtType;
@@ -618,8 +619,7 @@ impl Session {
 
     /// The page's OnAfterGetCurrRecord, which `show_new_line_of_empty_view` runs twice, is its own trigger alone (no page
     /// extension declares it, nothing subscribes to OnAfterGetCurrRecordEvent) and its code leaves nothing behind outside the
-    /// page (`Engine::lasting_effect` is `None` and no Record write is let through, `caption_checked_write`, no dialog,
-    /// `walked_dialog`).
+    /// page (`Engine::leaves_nothing`).
     fn curr_record_trigger_leaves_nothing(&self, st: &St) -> bool {
         let engine = self.engine();
         let object = st.borrow().object as usize;
@@ -634,9 +634,7 @@ impl Session {
         matches!(own.as_slice(), [routine]
             if !ext
                 && !engine.events.is_subscribed(object, "onaftergetcurrrecordevent")
-                && engine.lasting_effect(object, *routine).is_none()
-                && engine.caption_checked_write(object, *routine).is_none()
-                && engine.walked_dialog(object, *routine).is_none())
+                && engine.leaves_nothing(object, *routine, Lets::Nothing))
     }
 
     /// Every function control of the page (an expression control whose routine calls something, `call_free_routine`) is the

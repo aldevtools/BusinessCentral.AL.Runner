@@ -15,7 +15,9 @@
 //! transient instance, and a fresh instance of a codeunit an event subscriber runs on.
 
 use crate::Engine;
+use al_builtins::builtin_id::ids;
 use al_builtins::record_op::RecordOp;
+use al_builtins::value::RtType;
 use al_ir::{Arg, Expr, ObjKind, Place, SetElem, Stmt};
 use std::collections::HashSet;
 
@@ -149,9 +151,8 @@ struct Walk<'a> {
     /// The walk of [`Engine::caption_open_risk`]: what can raise an error counts too, and only locals may be written
     /// (`open_risk.rs`). False for [`Engine::lasting_effect`], whose walk it leaves as it is.
     strict: bool,
-    /// The reads of a List or a Dictionary (`Count`, `Get`, ...) leave nothing behind, whichever variable holds the
-    /// collection (`Engine::walk_reading_collections`). False for the CaptionClass walks.
-    reads_collections: bool,
+    /// What the caller lets through besides the plain builtins.
+    lets: Lets,
     /// The routines on the current call path, kept by the strict walk only (a call back into one of them is a recursion).
     path: Vec<(usize, usize)>,
     /// The routine the walk starts from (the CaptionClass expression's own routine).
@@ -165,6 +166,19 @@ struct Walk<'a> {
     checked_write: Option<String>,
     /// The first dialog (`dialog_checked_at_run_time`) the walk let through, as `calls <Dialog.Method>`.
     dialog: Option<String>,
+}
+
+/// What a walk lets through besides the plain builtins.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub(crate) enum Lets {
+    /// Nothing: the CaptionClass walks.
+    Nothing,
+    /// The reads of a List or a Dictionary (`Count`, `Get`, ...), whichever variable holds the collection
+    /// (`Engine::walk_reading_collections`).
+    CollectionReads,
+    /// `Insert()` and `DeleteAll()` of a temporary record the code holds in a variable: the rows die with the variable. A
+    /// subscriber of such a write is not read. For the triggers of a page, whose own variables do not count.
+    TemporaryWrites,
 }
 
 /// The instance code runs on, for what its writes to the instance's variables do.
@@ -223,37 +237,38 @@ impl Engine {
     /// What a run of routine `routine` of object `object` on a transient instance (the empty record of a page open) can
     /// leave behind that AL code may read later; `None` when it leaves nothing. Worked out once per routine.
     pub(crate) fn lasting_effect(&self, object: usize, routine: usize) -> Option<Effect> {
-        self.walked(object, routine, false).effect
+        self.walked(object, routine, Lets::Nothing).effect
     }
 
     /// The one collection-reading walk of the routine: effect, checked write and dialog from the same walk, so a read of a
     /// collection before a dialog hides none of them (`delete_all_media.rs` `on_delete_measured`).
     pub(crate) fn walk_reading_collections(&self, object: usize, routine: usize) -> Walked {
-        self.walked(object, routine, true)
+        self.walked(object, routine, Lets::CollectionReads)
     }
 
     /// The first Record write of the routine that [`Engine::lasting_effect`] let through because a run of it is checked
     /// (`calls Record.<Method>`), when the routine leaves nothing refused behind.
     pub(crate) fn caption_checked_write(&self, object: usize, routine: usize) -> Option<String> {
-        let walked = self.walked(object, routine, false);
+        let walked = self.walked(object, routine, Lets::Nothing);
         match walked.effect {
             Some(Effect::Refused(_)) => None,
             _ => walked.checked_write,
         }
     }
 
-    /// The first dialog (Message, Confirm, Error with a text) the walk of the routine and its callees, subscribers included,
-    /// let through because a run of it is checked on the CaptionClass path; `None` when it meets none.
-    pub(crate) fn walked_dialog(&self, object: usize, routine: usize) -> Option<String> {
-        self.walked(object, routine, false).dialog
+    /// Whether a run of the routine leaves nothing behind that AL code may read later: no lasting effect, no Record write and
+    /// no dialog that a run would have to be checked for.
+    pub(crate) fn leaves_nothing(&self, object: usize, routine: usize, lets: Lets) -> bool {
+        let walked = self.walked(object, routine, lets);
+        walked.effect.is_none() && walked.checked_write.is_none() && walked.dialog.is_none()
     }
 
-    fn walked(&self, object: usize, routine: usize, reads_collections: bool) -> Walked {
-        if let Some(known) =
-            self.lasting_effects
-                .lock()
-                .expect("lasting effects lock")
-                .get(&(object, routine, reads_collections))
+    fn walked(&self, object: usize, routine: usize, lets: Lets) -> Walked {
+        if let Some(known) = self
+            .lasting_effects
+            .lock()
+            .expect("lasting effects lock")
+            .get(&(object, routine, lets))
         {
             return known.clone();
         }
@@ -262,7 +277,7 @@ impl Engine {
             seen: HashSet::new(),
             kept: None,
             strict: false,
-            reads_collections,
+            lets,
             path: Vec::new(),
             top: self.caption_expression_body(object, routine),
             rec_guarded: 0,
@@ -281,7 +296,7 @@ impl Engine {
         self.lasting_effects
             .lock()
             .expect("lasting effects lock")
-            .insert((object, routine, reads_collections), found.clone());
+            .insert((object, routine, lets), found.clone());
         found
     }
 }
@@ -630,7 +645,8 @@ impl Walk<'_> {
                 }
                 if !plain_builtin(*id)
                     && !self.on_confined_collection(*id, receiver.as_deref(), at)
-                    && !(self.reads_collections && collection_read(*id))
+                    && !(self.lets == Lets::CollectionReads && collection_read(*id))
+                    && !(self.lets == Lets::TemporaryWrites && self.temporary_write(*id, receiver.as_deref(), at))
                     && !self.as_integer_in_table_or_codeunit(*id, at)
                     && !get_table_on_local(*id, receiver.as_deref())
                     && !dialog_checked_at_run_time(*id)
@@ -731,6 +747,24 @@ impl Walk<'_> {
                 .is_some_and(|o| matches!(o.kind, ObjKind::Table | ObjKind::Codeunit))
     }
 
+    /// `Insert()` or `DeleteAll()` (without a RunTrigger) of a temporary record held in a local or in a variable of the
+    /// object.
+    fn temporary_write(
+        &self,
+        id: al_builtins::builtin_id::BuiltinId,
+        receiver: Option<&Arg>,
+        at: (usize, usize),
+    ) -> bool {
+        let o = &self.engine.program.objects[at.0];
+        let slot = match receiver {
+            Some(Arg::Ref(Place::Local(n))) => o.routines.get(at.1).and_then(|r| r.locals.get(*n)),
+            Some(Arg::Ref(Place::Global(n))) => o.globals.get(*n),
+            _ => None,
+        };
+        [ids::RECORD_INSERT_1, ids::RECORD_DELETEALL_1].contains(&id)
+            && matches!(slot.map(|s| &s.ty), Some(RtType::Record(_, true)))
+    }
+
     /// A method of List or Dictionary called on a collection the routine `at` made itself and never shares: what it writes dies
     /// with the call (al-runner issue 6987: a CaptionClass expression that fills a local `List of [Text]` and hands it by `var`
     /// to an integration event no subscriber listens to). A List and a Dictionary are references, so a collection the routine
@@ -762,21 +796,12 @@ impl Walk<'_> {
         if !stmts_keep_local(r.body.stmts(), &is_slot) {
             return false;
         }
-        let silent_publisher = |object: usize, routine: usize| {
-            self.engine.events.publishers.get(&(object, routine)).is_some_and(|p| {
-                self.engine
-                    .events
-                    .subscribers
-                    .get(&(p.object, p.event.clone()))
-                    .is_none_or(|subs| subs.is_empty())
-            })
-        };
         let by_var = |args: &[Arg]| args.iter().any(|a| matches!(a, Arg::Ref(p) if is_slot(p)));
         let mut confined = true;
         al_ir::types::for_each_expr_post(r.body.stmts(), &mut |e| match e {
             Expr::Call {
                 object, routine, args, ..
-            } if by_var(args) && !silent_publisher(*object, *routine) => {
+            } if by_var(args) && !self.engine.events.silent_publisher(*object, *routine) => {
                 confined = false;
             }
             Expr::Builtin { args, .. } | Expr::InterfaceCall { args, .. } | Expr::DotNet { args, .. }
@@ -792,16 +817,20 @@ impl Walk<'_> {
 
 /// No statement of `body` assigns the place `is_slot` names or loops over it.
 pub(crate) fn stmts_keep_local(body: &[Stmt], is_slot: &dyn Fn(&Place) -> bool) -> bool {
+    every_write(body, &mut |p, _| !is_slot(p))
+}
+
+/// Whether `ok` holds for each place `body` writes by a statement, in textual order: with the value of an assignment, with
+/// none for a loop variable.
+pub(crate) fn every_write(body: &[Stmt], ok: &mut dyn FnMut(&Place, Option<&Expr>) -> bool) -> bool {
     body.iter().all(|s| match s {
-        Stmt::Assign(p, _) => !is_slot(p),
-        Stmt::For { var, body, .. } | Stmt::Foreach { var, body, .. } => {
-            !is_slot(var) && stmts_keep_local(body, is_slot)
-        }
-        Stmt::If(_, a, b) => stmts_keep_local(a, is_slot) && stmts_keep_local(b, is_slot),
-        Stmt::While(_, b) | Stmt::Repeat(b, _) | Stmt::AssertError(b) => stmts_keep_local(b, is_slot),
+        Stmt::Assign(p, value) => ok(p, Some(value)),
+        Stmt::For { var, body, .. } | Stmt::Foreach { var, body, .. } => ok(var, None) && every_write(body, ok),
+        Stmt::If(_, a, b) => every_write(a, ok) && every_write(b, ok),
+        Stmt::While(_, b) | Stmt::Repeat(b, _) | Stmt::AssertError(b) => every_write(b, ok),
         Stmt::Case {
             branches, otherwise, ..
-        } => branches.iter().all(|(_, b)| stmts_keep_local(b, is_slot)) && stmts_keep_local(otherwise, is_slot),
+        } => branches.iter().all(|(_, b)| every_write(b, ok)) && every_write(otherwise, ok),
         _ => true,
     })
 }
@@ -826,27 +855,33 @@ pub(crate) fn passes_by_var(body: &[Stmt], is_slot: &dyn Fn(&Place) -> bool) -> 
 /// that writes them or that can run code of the table, a procedure of the table on that record, or a call that gets the record
 /// by `var`. A method that only reads (`Rec.Mark()`, `Rec.MarkedOnly()`) does not count.
 pub(crate) fn call_may_change_view(body: &[Stmt], is_rec: &dyn Fn(&Place) -> bool) -> bool {
+    let mut found = false;
+    al_ir::types::for_each_expr_post(body, &mut |e| found |= expr_may_change_view(e, is_rec));
+    found
+}
+
+/// `call_may_change_view` for the one call `e`, its arguments not walked; false for every other expression.
+pub(crate) fn expr_may_change_view(e: &Expr, is_rec: &dyn Fn(&Place) -> bool) -> bool {
     let by_var = |a: &Arg| matches!(a, Arg::Ref(p) if is_rec(p));
     let on_rec = |a: &Arg| by_var(a) || matches!(a, Arg::Value(Expr::Load(p)) if is_rec(p));
-    let mut found = calls_clear_all(body);
-    al_ir::types::for_each_expr_post(body, &mut |e| {
-        found |= match e {
-            Expr::Builtin { id, receiver, args, .. } => {
-                let writes = || match RecordOp::from_name(id.method()) {
-                    Some(RecordOp::Mark | RecordOp::MarkedOnly) => !args.is_empty(),
-                    Some(RecordOp::ClearMarks | RecordOp::Validate) | None => true,
-                    Some(op) => op.writes_filters() || op.writes(),
-                };
-                receiver.as_deref().is_some_and(on_rec) && writes() || args.iter().any(by_var)
+    match e {
+        Expr::Builtin { id, receiver, args, .. } => {
+            if *id == al_builtins::builtin_id::ids::SYSTEM_CLEARALL_1 {
+                return true;
             }
-            Expr::Call { instance, args, .. } => {
-                matches!(instance.as_deref(), Some(Expr::Load(p)) if is_rec(p)) || args.iter().any(by_var)
-            }
-            Expr::InterfaceCall { args, .. } | Expr::DotNet { args, .. } => args.iter().any(by_var),
-            _ => false,
-        };
-    });
-    found
+            let writes = || match RecordOp::from_name(id.method()) {
+                Some(RecordOp::Mark | RecordOp::MarkedOnly) => !args.is_empty(),
+                Some(RecordOp::ClearMarks | RecordOp::Validate) | None => true,
+                Some(op) => op.writes_filters() || op.writes(),
+            };
+            receiver.as_deref().is_some_and(on_rec) && writes() || args.iter().any(by_var)
+        }
+        Expr::Call { instance, args, .. } => {
+            matches!(instance.as_deref(), Some(Expr::Load(p)) if is_rec(p)) || args.iter().any(by_var)
+        }
+        Expr::InterfaceCall { args, .. } | Expr::DotNet { args, .. } => args.iter().any(by_var),
+        _ => false,
+    }
 }
 
 /// Whether a call in `body` may write a global place `is_slot` names: it hands one on by `var`, or it is ClearAll,
