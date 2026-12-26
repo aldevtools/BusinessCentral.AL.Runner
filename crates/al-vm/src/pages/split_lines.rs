@@ -381,7 +381,7 @@ impl Session {
     /// An action ran: the client read the rows again. An untouched blank line is the one after the last of them.
     pub(in crate::pages) fn split_lines_after_action(&mut self, st: &St) -> Result<(), Signal> {
         SplitLines::rows_read_again(st);
-        let untouched = Self::on_untouched_blank_line(st) && !st.borrow().split.rows.is_empty();
+        let untouched = Self::on_shown_blank_line(st) && !st.borrow().split.rows.is_empty();
         if !untouched || !self.has_auto_split_key(st) || self.action_left_rec_on_row(st)? {
             return Ok(());
         }
@@ -397,7 +397,7 @@ impl Session {
     /// AutoSplitKey, on a page whose reads no trigger sees. The line goes below the blank one, which is below the stored rows.
     pub(in crate::pages) fn new_below_rows_behind_measured(&self, st: &St) -> bool {
         let page_type = self.engine.object_facts[st.borrow().object as usize].page_type.clone();
-        let measured = Self::on_untouched_blank_line(st)
+        let measured = Self::on_shown_blank_line(st)
             && page_type == Some(al_ir::PageType::Worksheet)
             && self.has_auto_split_key(st)
             && self.split_reads_unseen(st);
@@ -413,7 +413,7 @@ impl Session {
     }
 
     /// The page stands on the blank line it shows by itself, and nothing was typed into it.
-    fn on_untouched_blank_line(st: &St) -> bool {
+    fn on_shown_blank_line(st: &St) -> bool {
         let s = st.borrow();
         s.open && s.cursor == Cursor::NewLine && s.placeholder_line && !s.dirty
     }

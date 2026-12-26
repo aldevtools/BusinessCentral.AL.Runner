@@ -2,7 +2,7 @@
 //! page and its table can run, the properties the page declares, and the calls the test made on the page since it opened.
 //! Each predicate states the pinned value of every fact and requires equality (al-runner PR 7807 review, round 3: a rule that
 //! asks only "is not X" also runs on shapes no probe shows). The predicates are next to their rules: `long_view.rs`,
-//! `open/temp_ws_preloaded.rs`, `currpage_run_typed_key.rs`, and for a part on a host `split_part_second_control_xrec.rs`, `part_unsettled.rs`,
+//! `open/temp_ws_preloaded.rs`, `currpage_run_typed_key.rs`, and for a part on a host `split_key_view.rs`, `part_unsettled.rs`,
 //! `part_filter_find.rs` and `end_move_no_read.rs` (al-runner PR 7805 review, round 3), which compare the calls on the host and
 //! on the part in the order the test made them (`part_steps`) and the pages of the pin (`PinnedPart`). A rule pinned for an
 //! outside reporter's repro compares the objects line for line (`pinned_body.rs`). A rule pinned for one repro or one corpus
@@ -19,7 +19,7 @@
 //! ran, the only later calls the repro makes (`PinnedEnd`, `refuse_after_pinned_end`; the value reads
 //! it lets through, `Reads`: none, any, or `Value()` of controls bound to given fields of Rec). Used
 //! by the predicates of `long_view.rs`, `open/temp_ws_preloaded.rs`, `currpage_run_typed_key.rs`,
-//! `split_part_second_control_xrec.rs`, `part_unsettled.rs`, `part_filter_find.rs`, `part_refresh_find_forward.rs`,
+//! `split_key_view.rs`, `part_unsettled.rs`, `part_filter_find.rs`, `part_refresh_find_forward.rs`,
 //! `post_left_new_line.rs`, `end_move_no_read.rs`, `hidden_part_journal.rs` and
 //! `list_factbox_new_line.rs`.
 
