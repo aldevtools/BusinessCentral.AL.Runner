@@ -344,8 +344,8 @@ impl Scanner {
             '-' if self.blankz(1) => self.block_entry(),
             // `FlowDash_Alone`.
             '-' if self.flow > 0 && ",[]{}".contains(self.at(1)) => Err(Fail::Bad),
-            '?' if self.blankz(1) || self.key_mark == Some(self.i) => self.key(),
-            ':' if (self.flow == 0 && self.blankz(1)) || self.flow_value() => self.value(),
+            '?' if self.blankz(1) || self.key_mark == Some(self.i) || self.unmeasured_start() => self.key(),
+            ':' if (self.flow == 0 && self.blankz(1)) || self.flow_value() || self.unmeasured_start() => self.value(),
             '*' | '&' => self.anchor(c == '*'),
             '!' => self.tag(),
             '|' | '>' if self.flow == 0 => self.block_scalar(c == '>'),
@@ -378,6 +378,13 @@ impl Scanner {
                 self.plain_scalar()
             }
         }
+    }
+
+    /// Whether a `?` or `:` with no blank after it stands in a flow form where no cell has it: neither first in a mapping
+    /// (`{?a: 1}`, `{:a: 1}`) nor as a value (`{a: ?b}`, `{a: :b}`). It is the mark of a key or a value there, as before
+    /// `FlowPlain_FirstCharacter`.
+    fn unmeasured_start(&self) -> bool {
+        self.flow > 0 && !self.blankz(1) && !matches!(self.toks.last(), Some(Tok::FlowMapStart | Tok::Value))
     }
 
     /// Whether a `:` in a flow form ends a key: not where a node may start, and only before a blank or `,`, or right after a
@@ -806,13 +813,15 @@ impl Scanner {
             let star = self.at(0) == '*' && !required && !self.toks.last().is_some_and(Tok::decorates);
             while !self.blankz(0) {
                 let c = self.at(0);
-                let ends_key = c == ':' && !star && (self.blankz(1) || (self.flow > 0 && self.at(1) == ','));
+                // `{a:,b: 1}`: measured in a mapping, right after the word.
+                let joined = !leading && ws.is_empty() && self.flows.last() == Some(&'{');
+                let ends_key = c == ':' && !star && (self.blankz(1) || (joined && self.at(1) == ','));
                 if ends_key || (self.flow > 0 && ",[]{}".contains(c)) {
                     break;
                 }
                 if self.flow > 0 && c == '?' && !out.is_empty() {
-                    // Not measured after an anchor or a tag: the `?` still ends the scalar there.
-                    if self.toks.last().is_some_and(Tok::decorates) {
+                    // Not measured after an anchor, a tag or a blank: the `?` still ends the scalar there.
+                    if leading || !ws.is_empty() || self.toks.last().is_some_and(Tok::decorates) {
                         self.key_mark = Some(self.i);
                         break;
                     }

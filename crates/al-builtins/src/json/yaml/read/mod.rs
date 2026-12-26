@@ -531,17 +531,20 @@ impl Parser {
         Ok(items)
     }
 
-    /// The node of a key. A null word an alias brings from a value is no error there (not measured: the word is the key, as before
-    /// `NullWord_AsKey`).
-    fn key_node(&mut self, block: bool, indentless: bool) -> Res<Node> {
-        let alias = matches!(self.peek(), Tok::Alias(_));
+    /// The node of a key; `question` for one after a `?` in a flow form. A null word is no error (not measured: the word is the
+    /// key, as before `NullWord_AsKey`) where an anchor or an alias stands before it, or after such a `?` with no `:` after it.
+    fn key_node(&mut self, block: bool, indentless: bool, question: bool) -> Res<Node> {
+        let start = self.i;
         let mut node = self.node(block, indentless)?;
+        let marked = self.t[start..self.i]
+            .iter()
+            .any(|t| matches!(t, Tok::Anchor(_) | Tok::Alias(_)));
+        let unmeasured = marked || (question && *self.peek() != Tok::Value);
         if let Node::Scalar { v, key, .. } = &mut node
-            && alias
+            && unmeasured
             && !v.is_empty()
-            && tags::plain_null(v)
         {
-            *key = true;
+            *key |= tags::plain_null(v);
         }
         Ok(node)
     }
@@ -555,7 +558,7 @@ impl Parser {
                     let k = if matches!(self.peek(), Tok::Key | Tok::Value | Tok::BlockEnd) {
                         empty()
                     } else {
-                        self.key_node(true, true)?
+                        self.key_node(true, true, false)?
                     };
                     let v = if *self.peek() == Tok::Value {
                         self.i += 1;
@@ -601,7 +604,7 @@ impl Parser {
                 let k = if matches!(self.peek(), Tok::Value | Tok::FlowEntry | Tok::FlowSeqEnd) {
                     empty()
                 } else {
-                    self.key_node(false, false)?
+                    self.key_node(false, false, true)?
                 };
                 let v = if *self.peek() == Tok::Value {
                     self.i += 1;
@@ -649,6 +652,7 @@ impl Parser {
                 self.i += 1;
                 return Ok(pairs);
             }
+            let mut missing = false;
             if !first {
                 // After a flow collection, or a value with no `:` before it, a scalar may follow without a `,`
                 // (`FlowMapping_MissingComma`), but not after a pair that holds an anchor, a tag or an alias, or after a key with a `?` and no `:`
@@ -659,6 +663,7 @@ impl Parser {
                     return Err(Fail::Bad);
                 } else {
                     self.relaxed = true;
+                    missing = true;
                 }
                 if *self.peek() == Tok::FlowMapEnd {
                     self.i += 1;
@@ -675,10 +680,14 @@ impl Parser {
             let k = if explicit && matches!(self.peek(), Tok::Value | Tok::FlowEntry | Tok::FlowMapEnd) {
                 empty()
             } else {
-                self.key_node(false, false)?
+                self.key_node(false, false, explicit)?
             };
             // Nor is it after a pair that holds one.
             if colon_key(&k) && self.t[before..pair].iter().any(Tok::decorates) {
+                return Err(Fail::Bad);
+            }
+            // A whole pair after a missing `,` is not measured.
+            if missing && *self.peek() == Tok::Value {
                 return Err(Fail::Bad);
             }
             bare = explicit && *self.peek() != Tok::Value;
