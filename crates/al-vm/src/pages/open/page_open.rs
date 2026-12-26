@@ -739,6 +739,7 @@ impl Session {
             }
             st.borrow_mut().new_line = new_line;
             self.freeze_visible(st)?;
+            self.client_xor_open(st, mode, test_open)?;
             // The parts open right after the host's own OnOpenPage, before its first row is read
             // (corpus:"Test Page Part Agcr Tests"/PartFiresOnHostOpen_NoTouch).
             self.open_parts(st)?;
