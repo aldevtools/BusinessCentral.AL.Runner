@@ -181,6 +181,15 @@ impl Session {
         Ok(any)
     }
 
+    /// `hide_procedure_filters` for the starts its pins do not cover: a SaveAs without parameters and the page of a `RunRequestPage`.
+    /// The filters OnInitReport and OnInit of the request page set count too.
+    pub(super) fn hide_own_filters(&mut self, run: &Run) -> Result<(), Signal> {
+        if self.hide_procedure_filters(run)? {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ReportOwnFilterAtStart);
+        }
+        Ok(())
+    }
+
     /// The filters of data item `rec` without those of group 0 that no `SetTableView` gave it, and whether it held such ones.
     pub(crate) fn without_procedure_filters(&self, rec: &Rec) -> Result<(FilterSet, bool), Signal> {
         let from_view: Vec<crate::state::ViewFilterKey> = self.report.view_filters_of(rec).cloned().unwrap_or_default();

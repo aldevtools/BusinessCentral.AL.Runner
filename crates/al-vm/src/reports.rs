@@ -1562,7 +1562,10 @@ impl Session {
             // corpus:"LT Y86 Filter Tests" Y86_ProcedureFilter_NoRequestPage: UseRequestPage(false), RunModal, all rows), and so does a
             // SaveAs without parameters. The stored filters come after, as on the page (`show_request_page`).
             if !given {
-                self.hide_procedure_filters(&run)?;
+                match run.dataset {
+                    true => self.hide_own_filters(&run)?,
+                    false => self.hide_procedure_filters(&run).map(|_| ())?,
+                }
                 self.restore_values_unshown(inst, start, save_as.is_some())?;
             } else if start == UnshownStart::Stored {
                 self.items_before_parameters(inst)?;

@@ -535,8 +535,7 @@ fn a_nested_handler_writes_only_where_no_outer_run_shows_the_request_page() {
 /// (`Filters_Page_V_RunRequestPage_Execute`).
 #[test]
 fn a_filter_of_the_request_pages_on_init_is_gone_at_the_save_as() {
-    let got = outcomes(
-        r#"
+    let tests = r#"
         local procedure Save(var R: Report "RH Own Filter") var B: Record "RH Blob" temporary; O: OutStream;
         begin B.Data.CreateOutStream(O); R.SaveAs('', ReportFormat::Xml, O); end;
         [ReportHandler] procedure Saves(var R: Report "RH Own Filter") begin L.Add('handler'); Save(R); end;
@@ -548,10 +547,18 @@ fn a_filter_of_the_request_pages_on_init_is_gone_at_the_save_as() {
         [Test] [HandlerFunctions('Saves')] procedure Taken() var R: Report "RH Own Filter"; begin Seed(); R.RunModal(); Check('handler;row 1;row 2;', L.Take()); end;
         [Test] [HandlerFunctions('Saves')] procedure TakenWithRecord() var Row: Record "RH Row"; begin Seed(); Row.SetRange(Id, 1);
             Report.RunModal(Report::"RH Own Filter", true, false, Row); Check('handler;row 1;row 2;', L.Take()); end;
-        [Test] [HandlerFunctions('Page')] procedure RequestPage() var R: Report "RH Own Filter"; begin Seed(); R.RunRequestPage(); Check('page <>;', L.Take()); end;"#,
-    );
+        [Test] [HandlerFunctions('Page')] procedure RequestPage() var R: Report "RH Own Filter"; begin Seed(); R.RunRequestPage(); Check('page <>;', L.Take()); end;"#;
+    let got = outcomes(tests);
     assert_eq!(got.len(), 6);
     for (n, o) in &got {
         assert_eq!(o, &Outcome::Pass, "{n}");
+    }
+    // The SetTableView of `View` replaces the filter before the start: nothing is dropped there.
+    for ((n, _), m) in got.iter().zip(marks(tests)) {
+        assert_eq!(
+            m.contains(&Assumption::ReportOwnFilterAtStart),
+            !n.ends_with("View"),
+            "{n}"
+        );
     }
 }
