@@ -1,0 +1,1 @@
+performance change only: the install facts mark the same tables under the same ids (one walk of the union of the install routines instead of one per routine, none without a by-id codeunit subscriber); al-testrun suite install_subscriber_by_id covers the mark and perf_budget the cost
