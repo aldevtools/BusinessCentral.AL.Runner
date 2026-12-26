@@ -281,6 +281,12 @@ impl Session {
             .is_some_and(|s| !s.delete_mask && !s.raises(op))
     }
 
+    /// Whether the setup was asked for table `t` and does not leave `op` off (its opposite, with the setup not asked yet
+    /// on neither side, is [`Self::global_known_off`]).
+    pub(crate) fn global_asked_on(&self, t: &TableDef, op: GlobalOp) -> bool {
+        self.events.global_setups.contains_key(&(t.object as usize)) && !self.global_known_off(t, op)
+    }
+
     /// Whether the setup was asked for table `t` and turned `op` on.
     pub(crate) fn global_known_on(&self, t: &TableDef, op: GlobalOp) -> bool {
         (self.events.global_setups.get(&(t.object as usize))).is_some_and(|s| s.raises(op))

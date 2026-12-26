@@ -417,6 +417,9 @@ pub struct InstallFacts {
     /// The tables the install run followed `install-company-triggers-all-apps` to: set by the end of the install run.
     /// Until then, and where the run could not follow, `assumed` marks it (`InstallFacts::assumed_for`).
     pub company_triggers_marks: std::sync::OnceLock<std::collections::BTreeSet<u32>>,
+    /// The routines (object, routine) whose filter group 1 sets corpus:"LT G1S Install Session Tests" measured to end with
+    /// their install session: the install codeunits' per-company triggers and the OnAfterLogin subscribers.
+    pub pinned_group1_sets: std::collections::HashSet<(usize, usize)>,
 }
 
 /// The tables (object indexes) the Company Triggers subscribers of apps other than the installing one changed, per

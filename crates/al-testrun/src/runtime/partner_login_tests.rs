@@ -120,12 +120,14 @@ fn only_after_refused(hits: &[(String, Vec<&'static str>)]) -> bool {
 #[test]
 fn a_partner_login_subscribers_group1_filter_reaches_the_test_session() {
     let (o, hits) = run(SETS_FILTER);
-    assert!(not_run_for(&o[0].1, "filter group 1"), "{o:?}");
-    for k in 1..4 {
+    for k in 0..4 {
         assert_eq!(o[k].1, Outcome::Pass, "{o:?}");
     }
-    assert_eq!(hits.len(), 3, "{hits:?}");
-    assert!(only_after_refused(&hits), "{hits:?}");
+    // The count of another variable reads the set (al-runner 10646, corpus PR 2583).
+    assert!(
+        format!("{hits:?}").contains("group-one-filter-forms-other-variable"),
+        "{hits:?}"
+    );
 }
 
 // A neighbor that keeps main's result: the subscriber of a dependency app published by Microsoft is not run here (only the
@@ -626,7 +628,7 @@ fn a_partner_subscriber_error_in_an_isolated_event_is_rolled_back() {
 // A subscriber the runtime cannot run: the codeunit is not run.
 #[test]
 fn a_partner_subscriber_that_cannot_run_refuses_the_codeunit() {
-    let (o, _) = run("var G: Record Other temporary; begin G.FilterGroup(1); G.SetRange(Blocked, true); end;");
+    let (o, _) = run("var G: Record Other temporary; begin G.FilterGroup(1); G.SetRange(No, 'A'); end;");
     assert!(
         o.iter().all(|(_, x)| not_run_for(x, "partner dependency apps")),
         "{o:?}"
@@ -661,9 +663,9 @@ fn a_partner_login_subscriber_next_to_an_own_one() {
             [Test] procedure OwnRow() var M: Record Mine; begin M.Get('L'); end;
             [Test] procedure NoTable() begin end; }";
     let (o, _) = run_with("Probe", SETS_FILTER, tests, false, TestIsolation::Codeunit);
-    assert!(not_run_for(&o[0].1, "filter group 1"), "{o:?}");
-    assert_eq!(o[1].1, Outcome::Pass, "{o:?}");
-    assert_eq!(o[2].1, Outcome::Pass, "{o:?}");
+    for k in 0..3 {
+        assert_eq!(o[k].1, Outcome::Pass, "{o:?}");
+    }
 }
 
 /// A partner app `dep3` (on `dep2`) whose automatic subscriber to `Pub.OnAsk` sets `Cache`'s count to 5: an own subscriber

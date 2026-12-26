@@ -870,7 +870,15 @@ Corpus PRs 1493, 1515, 1519 and 1530 (all merged on corpus master 1a2c713e) meas
   wanted: each call with each setter and reader kind (Record, temporary Record, RecordRef); a reader with its own
   filter in group 0 or a SetCurrentKey; a reader in another current filter group; `Next(2)` and `FindSet(true)`;
   a write with `RunTrigger = true` and with a subscriber; a filter on a primary key field; a report data item that
-  reads the table.
+  reads the table. Measured since by corpus PR 2446 (merged, not pinned yet; assumption
+  `group-one-filter-forms-other-variable`, `group1_sessions/forms.rs`): 15 filter forms of a Record setter and 16
+  calls of another variable, a reader's own filter in group 0 included. Corpus PR 2583 (open) adds the reader's own
+  SetFilter and SetRange of one value, GetFilter in group 0, the take-back of a field without a filter, a temporary or
+  RecordRef reader, a setter after `ChangeCompany`, writes with `RunTrigger` and with a subscriber. Corpus PR 2655 (open) has the
+  install sets and the login subscriber's set, corpus PR 2583 `ModifyAll`, `Rename`, `Delete` and the stale copies
+  after a take-back. Still wanted from the list above: `Next(2)`, `FindSet(true)`, `Find`, a reader with another key or
+  in a further group, a filter on a `Code` key field or on a Decimal, Text or FlowField field, a page or report on the
+  table; the same calls on a stale copy, and a stale copy of a set of the test codeunit before.
 - **GetUrl with 5 arguments for an API page, a Card page and a closed RecordRef: REFUSED, probe wanted.** Pinned
   (corpus:page:"SS UrlSvc List", corpus:"SS UrlSvc Record Tests"/ClientCases; al-language-onprem
   corpus:"LT P109 GetUrl"/TryClosed, corpus:"LT P109 GetUrl"/P109_GetUrl_Overload3_ClosedRecordRef): a List page whose

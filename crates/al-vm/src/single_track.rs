@@ -571,6 +571,8 @@ pub struct MovedSingles {
     /// The marks of the moved log instances whose entries lack what BC read at an open that was not served
     /// (`PageClients::unlinked_part_unserved`): they last as long as the instances.
     unlinked_part_unserved: Vec<std::rc::Weak<RefCell<Instance>>>,
+    /// The filter group 1 sets, which BC's one session keeps for the next test codeunit (`group1_sessions.rs`).
+    group1: crate::group1_sessions::Filters,
     /// Per single instance: the marks of assumed tables of the tests that used it (`Session::marks_of_singles`).
     marks: std::collections::BTreeMap<usize, al_builtins::assumptions::HitBits>,
 }
@@ -631,6 +633,7 @@ impl Session {
             temp_release: self.temp_release.clone(),
             unclaimed: HashSet::new(),
             unlinked_part_unserved: std::mem::take(&mut self.pages.unlinked_part_unserved),
+            group1: std::mem::take(&mut self.global_group1.filters),
         }
     }
 
@@ -663,6 +666,7 @@ impl Session {
         self.marks.singles = moved.marks;
         self.singles_unclaimed.extend(moved.singletons.keys().copied());
         (self.pages.unlinked_part_unserved).extend(moved.unlinked_part_unserved);
+        self.global_group1.filters.continue_from(moved.group1);
         self.singletons.extend(moved.singletons);
         self.events.bindings.splice(0..0, moved.bindings);
         // The carried instances stand in the place of this session's own login ones (an `only_login_bindings` check

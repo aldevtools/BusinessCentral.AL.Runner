@@ -37,7 +37,6 @@ use al_builtins::native::Signal;
 use al_builtins::value::Value;
 use al_sema::lower::Lowered;
 use al_vm::app_graph::{AppGraph, View};
-use al_vm::group1_sessions::Group1InstallShape;
 use al_vm::{Engine, InstallFacts, Session};
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
@@ -563,6 +562,7 @@ fn refuse_company_open_elsewhere(
 pub(crate) fn ensure_facts<'a>(engine: &'a Engine, lowered: &Lowered, order: MethodOrder) -> &'a InstallFacts {
     engine.install_facts.get_or_init(|| {
         let mut f = facts(lowered, &engine.events, order);
+        f.pinned_group1_sets = pinned_group1_sets(lowered, &engine.events);
         assume_by_id_install_tables(engine, lowered, order, &mut f);
         assume_partner_dependency_company_triggers(lowered, &engine.events, order, None, &mut f);
         assume_implied_install_order(engine, lowered, order, &mut f);
@@ -574,6 +574,21 @@ pub(crate) fn ensure_facts<'a>(engine: &'a Engine, lowered: &Lowered, order: Met
         }
         f
     })
+}
+
+/// `InstallFacts::pinned_group1_sets`: every OnInstallAppPerCompany trigger (corpus:"LT G1S XA Install"/OnInstallAppPerCompany)
+/// and every OnAfterLogin subscriber (corpus:"LT G1S XA Log"/OnAfterLogin).
+fn pinned_group1_sets(
+    lowered: &Lowered,
+    events: &al_vm::events::Registry,
+) -> std::collections::HashSet<(usize, usize)> {
+    let objs = &lowered.program.objects;
+    let trigger = |oi: usize| crate::baseline::trigger(&objs[oi], Part::Company.event());
+    (objs.heads().iter().enumerate())
+        .filter(|(_, head)| is_install(head))
+        .filter_map(|(oi, _)| Some((oi, trigger(oi)?)))
+        .chain(crate::login::after_login_subscribers(lowered, events).iter().copied())
+        .collect()
 }
 
 /// The tables `install-company-triggers-all-apps` marks once the install run ended: where it followed the Company Triggers
@@ -734,7 +749,6 @@ fn install_app_under_test(
     session.set_install_session_id(Some(2 + k as i32));
     // The group 1 filters of the install session before it are gone (al-vm `group1_sessions.rs`).
     session.end_group1_install_session();
-    let login = crate::login::after_login_subscribers(lowered, &engine.events);
     // Why the session's state outside the database is not known since install code stopped (`stopped_state`) or ran on
     // rows that are not known ([`leaves_outside_rows`]): what the rest of the app's install code writes is watched
     // ([`run_watched`]).
@@ -762,14 +776,6 @@ fn install_app_under_test(
             // (ADR-046 amendment 9).
             let with_dependencies = in_company == company || engine.test_data.is_some();
             let at = (in_company.as_str(), company.as_str());
-            // The group 1 probe measured the per-company part in the session company (al-vm `group1_sessions.rs`): there the
-            // Company Triggers run in the `Login` shape. Off again before the next company or part.
-            let measured = part == Part::Company && in_company == company;
-            session.set_group1_install_shape(if measured {
-                Group1InstallShape::Login(login.clone())
-            } else {
-                Group1InstallShape::Off
-            });
             // The Company Triggers subscribers of the installed apps, for the refusals below (`company_open` runs them).
             let order = installed_open_order(lowered, session, with_dependencies);
             let events = if with_dependencies {
@@ -819,7 +825,6 @@ fn install_app_under_test(
             } else {
                 Ok(None)
             };
-            session.end_group1_install_routine(open.is_ok());
             // ADR-083 decision 2: the routines run after a Company Triggers subscriber that could not run too; what they
             // write is watched.
             let open_stopped = match open {
@@ -861,7 +866,6 @@ fn install_app_under_test(
                 }
             };
             for &(oi, ri) in routines {
-                session.set_group1_install_shape(group1_trigger_shape(lowered, measured, (oi, ri)));
                 let after = open_stopped.clone().or_else(|| unknown.clone());
                 let what = format!("install code {}", label(lowered, oi, ri));
                 match run_watched(
@@ -874,7 +878,6 @@ fn install_app_under_test(
                     |s| run_routine(lowered, s, oi, ri),
                 ) {
                     Err(stopped) => {
-                        session.end_group1_install_routine(false);
                         unknown = stopped
                             .roll_back(lowered, session, skipped, at, &[(oi, ri)])
                             .or(unknown);
@@ -886,7 +889,6 @@ fn install_app_under_test(
                         refuse(lowered, session, skipped, &in_company, &company, ((oi, ri), why));
                     }
                     Ok(left) => {
-                        session.end_group1_install_routine(true);
                         unknown = left.or(unknown);
                         // A routine that ran is durable before the next one starts: a later one that cannot run must
                         // not take its writes with it.
@@ -894,24 +896,8 @@ fn install_app_under_test(
                     }
                 }
             }
-            session.set_group1_install_shape(Group1InstallShape::Off);
         }
         session.set_company(&company);
-    }
-}
-
-/// The group 1 shape install routine `(oi, ri)` runs in (al-vm `group1_sessions.rs`): `InstallTrigger` of it for an install
-/// codeunit's OnInstallAppPerCompany trigger where the probe measured it (`measured`: the per-company part in the session
-/// company, corpus:"LT G1S XA Log"/OnAfterLogin); `Off` for every other routine (an "Extension Triggers" subscriber among them).
-pub(crate) fn group1_trigger_shape(lowered: &Lowered, measured: bool, (oi, ri): (usize, usize)) -> Group1InstallShape {
-    let objs = &lowered.program.objects;
-    if measured
-        && is_install(&objs.heads()[oi])
-        && crate::baseline::trigger(&objs[oi], Part::Company.event()) == Some(ri)
-    {
-        Group1InstallShape::InstallTrigger((oi, ri))
-    } else {
-        Group1InstallShape::Off
     }
 }
 

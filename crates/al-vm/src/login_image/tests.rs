@@ -809,15 +809,12 @@ fn a_group_1_filter_the_login_set_comes_back() {
     assert_eq!(outcome(&mut twin, f.keeper, "CountGroup1"), ours);
 }
 
-// What the image does not take of the group 1 state refuses it (an install shape here), and a session with a group 1
+// What the image does not take of the group 1 state refuses it (a worker's session here), and a session with a group 1
 // entry is no thaw target: the thaw writes the entries only.
 #[test]
 fn group_1_state_beyond_plain_entries_refuses_the_image_and_the_target() {
     let mut f = fx();
-    f.session
-        .set_group1_install_shape(crate::group1_sessions::Group1InstallShape::InstallTrigger((
-            f.keeper, 0,
-        )));
+    let _parked = f.session.global_group1.enter_worker();
     assert_eq!(refused(&mut f), NotImaged::Field("global_group1"));
     let mut g = fx();
     g.run("SetGroup1");

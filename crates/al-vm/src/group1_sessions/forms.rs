@@ -1,0 +1,134 @@
+//! Filter group 1 is one filter set per session and table (assumption `group-one-filter-forms-other-variable`; corpus PR
+//! 2446, merged, and PR 2583, neither in the pinned corpus yet). Every variable of the table reads and writes it: a
+//! database or temporary Record, a RecordRef, in any company.
+//!
+//! SetFilter and SetRange(value) replace one field's filter and keep the others, SetRange(Field) removes it, Reset, Clear
+//! and CopyFilters leave the set. A reader's own filters of the other groups apply next to it. Rows outside the set are
+//! written; DeleteAll and ModifyAll change only rows inside it; triggers and subscribers see it; Get ignores it; a reader
+//! that stands in group 1 shows it in GetFilters, GetFilter and HasFilter. The reader gets the set for the one call
+//! ([`Session::with_group1`]). A filter on a field, a reader's order and a call that no cell has keep main's answer.
+//! Entry: [`Session::forms_read`] (by `group1_use`) and [`Session::field_set_measured`] (by `group1_set`).
+
+use super::*;
+
+impl Session {
+    /// Each filter of the set is on a field of [`Self::filter_field_measured`]; the filter text is the filter engine's. Not
+    /// the `<>@` a temporary Record set (AtSignAloneMethods.al:507), whose calls are measured alone.
+    fn entry_forms_measured(&self, rec: &Rec, e: &Entry) -> bool {
+        e.temporary_not_at_clears.is_none() && e.filters.iter().all(|f| self.filter_field_measured(rec, f.field))
+    }
+
+    /// A field the cells filter in group 1 (table 67487 of RECFG1OtherVariable.Codeunit.al and corpus PR 2583), stored or a
+    /// FlowFilter: outside the primary key of type Integer, Boolean, Option, Enum, Code or Date; in it of type Integer,
+    /// Option or Date (Integer, AllObj, Date; a Code key field is `key_entry`'s).
+    fn filter_field_measured(&self, rec: &Rec, field: usize) -> bool {
+        let Ok(t) = self.table(rec) else {
+            return false;
+        };
+        let (Some(schema), Some(d)) = (
+            self.engine.program.objects[t.object as usize].table.as_ref(),
+            t.fields.get(field),
+        ) else {
+            return false;
+        };
+        let typed = match d.ty {
+            RtType::Integer | RtType::Option(_) | RtType::Date => true,
+            RtType::Boolean | RtType::Enum(_) | RtType::Code(_) => outside_key(&t, field),
+            _ => false,
+        };
+        typed && (d.stored || schema.fields.get(field).is_some_and(|s| s.flow_filter))
+    }
+
+    /// The field SetFilter or SetRange changes in the table's set, `entry`, from a variable that does not hold the set, or
+    /// where a temporary variable starts it: a filter value needs a measured field, SetRange(Field) takes any field's filter
+    /// back from a set that exists. Not where a page background task's worker runs.
+    pub(super) fn field_set_measured(
+        &self,
+        rec: &Rec,
+        method: RecordOp,
+        args: &[Value],
+        entry: Option<&Entry>,
+    ) -> Option<usize> {
+        let field = match args.first() {
+            Some(Value::Integer(p)) => usize::try_from(*p).ok()?,
+            _ => return None,
+        };
+        let take_back = method == RecordOp::SetRange && args.len() == 1;
+        // A temporary `<>@` is the sequence of AtSignAloneMethods.al:507 alone (`not_at_sign_set`): through a FieldRef
+        // or any other temporary call it keeps its refusal.
+        let temporary_not_at = rec.borrow().temporary
+            && (args.get(1)).is_some_and(|v| al_builtins::native::text_of(v).as_deref() == Some("<>@"));
+        let measured = self.global_group1.worker_parked.is_none()
+            && !temporary_not_at
+            && entry.is_none_or(|e| self.entry_forms_measured(rec, e))
+            && (take_back && entry.is_some() || !take_back && self.filter_field_measured(rec, field));
+        measured.then_some(field)
+    }
+
+    /// A call of the cells ([`forms_call`]) on a variable that does not hold the table's set: in primary key order without
+    /// marks, a row read with own filters in group 0 only (its group 1 filters are not read), a write with no database
+    /// trigger as far as the session knows: the session's first write of a table asks for the setup, in install code too
+    /// (corpus-pr2655:"LT G2 Install"/OnInstallAppPerCompany, the rows of the tables a login subscriber filtered).
+    pub(super) fn forms_read(&self, rec: &Rec, e: &Entry, op: Group1Op, args: &[Value]) -> bool {
+        let r = rec.borrow();
+        let call = match forms_call(op, r.temporary, args.len()) {
+            Some(FormsCall::NoRow) => true,
+            Some(FormsCall::Rows) => {
+                matches!(r.filter_group, 0 | 1) && r.filters.iter().all(|f| matches!(f.group, 0 | 1))
+            }
+            None => false,
+        };
+        call && primary_order(&r) && self.entry_forms_measured(rec, e) && !self.database_trigger_on(rec, op)
+    }
+
+    /// The write `op` runs a database trigger (global triggers are not measured over a group 1 set).
+    fn database_trigger_on(&self, rec: &Rec, op: Group1Op) -> bool {
+        Self::write_trigger(op).is_some_and(|global| self.table(rec).is_ok_and(|t| self.global_asked_on(&t, global)))
+    }
+
+    /// The global database trigger the write `op` can raise; `None` for a call that writes no row.
+    pub(super) fn write_trigger(op: Group1Op) -> Option<GlobalOp> {
+        Some(match op {
+            Group1Op::Record(RecordOp::Delete | RecordOp::DeleteAll) | Group1Op::RecordRef("DeleteAll") => {
+                GlobalOp::Delete
+            }
+            Group1Op::Record(RecordOp::Insert) => GlobalOp::Insert,
+            Group1Op::Record(RecordOp::Modify | RecordOp::ModifyAll) => GlobalOp::Modify,
+            Group1Op::Record(RecordOp::Rename) => GlobalOp::Rename,
+            _ => return None,
+        })
+    }
+}
+
+/// What a measured call does ([`forms_call`]).
+enum FormsCall {
+    /// It reads or changes the variable's filters only: measured in every filter group.
+    NoRow,
+    /// It reads or writes rows, or ends the variable's view: measured in groups 0 and 1.
+    Rows,
+}
+
+/// The calls the cells have over a set another variable holds (RECFG1OtherVariable.Codeunit.al `FormCell`, reads 1 to 16, and
+/// corpus PR 2583), with `args` arguments.
+fn forms_call(op: Group1Op, temporary: bool, args: usize) -> Option<FormsCall> {
+    use FormsCall::*;
+    use RecordOp::*;
+    match op {
+        Group1Op::Record(m) => match (m, args) {
+            (GetFilters | HasFilter, 0) | (CopyFilters, 1) | (SetRange, 1..=3) | (SetFilter, 2..) => Some(NoRow),
+            (Count | IsEmpty | FindFirst | FindSet | Next, 0) | (DeleteAll, 0..=1) | (Get, 1) => Some(Rows),
+            _ if temporary => None,
+            (Copy | GetFilter | ChangeCompany | Rename, 1) | (ChangeCompany | FindLast | Init | Clear | Reset, 0) => {
+                Some(Rows)
+            }
+            (Insert, 0..=2) | (Modify | Delete, 0..=1) | (ModifyAll, 2..=3) => Some(Rows),
+            _ => None,
+        },
+        Group1Op::RecordRef(m) => match (m, args) {
+            ("GetFilters" | "HasFilter", 0) | ("Field", 1) => Some(NoRow),
+            ("Count" | "IsEmpty" | "FindFirst" | "FindSet" | "Next" | "DeleteAll" | "Reset" | "Close", 0) => Some(Rows),
+            _ => None,
+        },
+        Group1Op::Page => None,
+    }
+}
