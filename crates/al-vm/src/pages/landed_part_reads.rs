@@ -107,6 +107,7 @@ impl Session {
         let stands_on = self.row_key(&rec)?;
         let mut p = part.borrow_mut();
         p.window.eof = !more;
+        p.window.whole = !more && (p.window.from_start || p.find_window_at_view_start);
         p.window.read_to_end = !more;
         p.agr_row = Some(stands_on);
         Ok(())
