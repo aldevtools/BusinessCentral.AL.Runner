@@ -12,7 +12,6 @@ use crate::Session;
 use crate::blob_transfer::{BlobMove, Holder};
 use crate::key_enabled::KeyUse;
 use crate::option_captions::CaptionRead;
-use crate::recordid_key_values::KeyReader;
 use crate::state::UnpinnedLock;
 use crate::unopened_refs::record_not_open;
 use crate::views::FiltersOf;
@@ -589,34 +588,21 @@ impl Session {
             _ => return unsupported("Evaluate into a RecordId of a table name that two tables share (not pinned)"),
         };
         if !from_number {
-            let reader = match into_variable {
-                true => KeyReader::VariableByName,
-                false => KeyReader::Place,
-            };
-            return self.record_id_of_table(object, key_text, number, reader);
+            return self.record_id_of_table(object, key_text, number, into_variable);
         }
-        // A table the number names: only a RecordId made is the assumption's; every other answer is main's, which found no
-        // table for the text: false, clean, with main's last error. That is `Ok(None)` (too many key values, :488), a
-        // `Signal::Error` (a key value the table rejects, EvaluateRecordIdTableNumber.al:140 `97413: abc`,
-        // EvaluateRecordIdTableNumberReaders.al:422-476) and a `Signal::Unsupported` (a quote not closed, :489, :518; a key
-        // shape `evaluate_record_key` refuses; a table of an app not compiled). Every other signal is raised.
-        // A key text `recordid_key_values` measures keeps the error of a value it rejects (format-evaluate/
-        // EvaluateRecordIdKeyErrors.al:71-535, corpus PR 1877); an error whose text is not measured is main's false. Main
-        // rejected it too (false, or raised as a statement), so only a reader of the error sees the new answer: the error
-        // carries the mark for its readers (`AlError::read_hits`).
+        // A table the number names. A key the table rejects is false
+        // (corpus:"SSX Evaluate RecordId"/RecordId_TableNumber_OneFieldKey `int key table number bad key`,
+        // corpus:"SSX Evaluate RecordId"/RecordId_TableNumber_Composite `number composite too many`,
+        // corpus:"SSX Evaluate RecordId Readers"/RecordId_ExistingTable_BadKeys_A, `_B`). A key text `recordid_key_values`
+        // reads keeps the error of a value it rejects (corpus:"ERK Key Errors"/RecordId_RejectedKey_1 to `_30`); an error whose
+        // text is not pinned is false alone. A key text the reader refuses is false too, where the table name refuses: a key layout
+        // no test pins, an empty value, an open quote or characters after a closing quote there or beside a value with blanks
+        // around it, a value the reader of its type refuses, and a table of an app that is not compiled. No test pins that false.
         let measured = self.measured_key_text_of(object, key_text, number);
-        match self.record_id_of_table(object, key_text, number, KeyReader::VariableByNumber) {
-            Ok(Some(id)) => {
-                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::EvaluateRecordIdTableNumber);
-                Ok(Some(id))
-            }
-            Err(Signal::Error(mut e)) if measured && !al_builtins::native::text_unpinned(&e) => {
-                e.read_hits = e
-                    .read_hits
-                    .with(al_builtins::assumptions::Assumption::EvaluateRecordIdTableNumber);
-                Err(Signal::Error(e))
-            }
-            Ok(None) | Err(Signal::Error(_) | Signal::Unsupported(..)) => Ok(None),
+        match self.record_id_of_table(object, key_text, number, into_variable) {
+            Ok(Some(id)) => Ok(Some(id)),
+            Err(Signal::Error(e)) if measured && !al_builtins::native::text_unpinned(&e) => Err(Signal::Error(e)),
+            Ok(None) | Err(Signal::Error(_) | Signal::Unsupported(_)) => Ok(None),
             Err(other) => Err(other),
         }
     }
@@ -637,13 +623,13 @@ impl Session {
     }
 
     /// The RecordId of the table with object index `object` and the key `key_text` reads, for `evaluate_record_id_text`;
-    /// `None` when the key is rejected. `reader`: see `evaluate_record_key`.
+    /// `None` when the key is rejected. `into_variable`: see `evaluate_record_key`.
     fn record_id_of_table(
         &mut self,
         object: usize,
         key_text: Option<&str>,
         number: i64,
-        reader: KeyReader,
+        into_variable: bool,
     ) -> Result<Option<LibraryValue>, Signal> {
         let o = &self.engine.program.objects[object];
         if o.uncompiled {
@@ -664,7 +650,7 @@ impl Session {
                 if k.is_empty() {
                     Vec::new()
                 } else {
-                    match self.evaluate_record_key(&t, k, number, reader)? {
+                    match self.evaluate_record_key(&t, k, number, into_variable)? {
                         Some(v) => v,
                         None => return Ok(None),
                     }
@@ -1775,6 +1761,7 @@ impl Session {
             if let Some(how) = BlobMove::set_table(args.len(), share) {
                 self.move_blobs(s.table as usize, &mut d.fields, Some(&before), how, self.holder(&s))?;
             }
+            Session::blobs_of_other_record(&d, &s.fields);
             d.probed_source = crate::blob_transfer::set_table_target(&d, share, self.commits);
             d.filters.assign(s.filters.clone());
             d.key = s.key;
