@@ -420,6 +420,19 @@ codeunit 50110 "ANS Tests"
         NoRoom();
     end;
 
+    /// <summary>Numbers 1 apart, one blank line: New() itself raises, as pinned.</summary>
+    [Test]
+    procedure List_NoRoom_OnlyNew()
+    var
+        P: TestPage "ANS List";
+    begin
+        Seed('+10000 +10001');
+        P.OpenEdit();
+        P.First();
+        asserterror P.New();
+        NoRoom();
+    end;
+
     [Test]
     procedure List_NoRoom_NewRaises()
     var
@@ -904,19 +917,6 @@ codeunit 50110 "ANS Tests"
         P.Name.SetValue('n');
         P.Close();
         Stored('10i 11h 12i 50000h 60000n');
-    end;
-
-    /// <summary>Numbers 1 apart, one blank line: New() itself raises, as pinned.</summary>
-    [Test]
-    procedure List_NoRoom_OnlyNew()
-    var
-        P: TestPage "ANS List";
-    begin
-        Seed('+10000 +10001');
-        P.OpenEdit();
-        P.First();
-        asserterror P.New();
-        NoRoom();
     end;
 
     /// <summary>Numbers 2 apart hold one line, not two.</summary>
