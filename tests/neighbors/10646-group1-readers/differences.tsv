@@ -66,3 +66,16 @@ G1R Reader Tests::NestedTableElement_Live	ASSUMED group-one-filter-forms-other-v
 G1R Reader Tests::NestedTableElement_Back	ASSUMED group-one-filter-forms-other-variable (main does not run the second variable's SetRange; BC 28.5: a nested item asks for the set as a top one does, 232 standalone cells, to be added to corpus PR 2583)
 G1R Reader Tests::NestedTableElement_New	ASSUMED group-one-filter-forms-other-variable (main does not run the second variable's SetRange; BC 28.5: a nested item asks for the set as a top one does, 232 standalone cells, to be added to corpus PR 2583)
 G1R Reader Tests::GetViewBoolean_Record	ASSUMED record-getview-boolean-number (corpus PR 2583, RECFG1StaleReaders.Codeunit.al: Group1_StaleReaders_GetViewBoolean_True)
+G1C 1::List_View_Live	ASSUMED group-one-filter-forms-other-variable (corpus PR 2583, RECFG1OtherVariable.Codeunit.al: list opened after SetTableView while the set is live)
+G1C 2::List_View_Back	ASSUMED group-one-filter-forms-other-variable (corpus PR 2583, RECFG1OtherVariable.Codeunit.al: list opened after SetTableView, set taken back before RunModal)
+G1C 3::Card_Set3_Live	ASSUMED group-one-filter-forms-other-variable (corpus PR 2583, RECFG1OtherVariable.Codeunit.al: card opened after SetRecord)
+G1C 4::List_Run3_Live	ASSUMED group-one-filter-forms-other-variable (corpus PR 2583, RECFG1OtherVariable.Codeunit.al: statement Page.RunModal of a list)
+G1C 5::PgRun_A_Live_None_Back	ASSUMED group-one-filter-forms-other-variable (corpus PR 2583, RECFG1OtherVariable.Codeunit.al: Page.Run of a list on a blank record)
+G1C 6::Rep_F_BtoD35	ASSUMED group-one-filter-forms-other-variable (corpus PR 2583, RECFG1OtherVariable.Codeunit.al: report, set changed to a Decimal range in the loop)
+G1C 7::Rep_OwnSetToDec3	ASSUMED group-one-filter-forms-other-variable (corpus PR 2583, RECFG1OtherVariable.Codeunit.al: report, the writing variable changes its own set in the loop)
+G1C 9::Port_F_BtoD35	ASSUMED group-one-filter-forms-other-variable (corpus PR 2583, RECFG1OtherVariable.Codeunit.al: XmlPort, set changed to a Decimal range in the loop)
+G1C 10::Xml_Once_F_Back	ASSUMED group-one-filter-forms-other-variable (corpus PR 2583, RECFG1OtherVariable.Codeunit.al: Xml export of MaxOccurs = Once, set taken back in the row)
+G1C 11::Text_Once_F_Back	ASSUMED group-one-filter-forms-other-variable,xmlport-text-once-element (corpus PR 2583, RECFG1OtherVariable.Codeunit.al: VariableText export of MaxOccurs = Once, set taken back in the row)
+G1F 3::StoredRowAfterAnotherVariableTookItBack	ASSUMED group-one-filter-forms-other-variable (corpus PR 2583, RECFG1OtherVariable.Codeunit.al: card with OnFindRecord on a stored row after the take-back)
+G1C 8::Rep_OwnSetToTime	REFUSED A report or XmlPort reading its next row on a record of a table with a filter in filter group 1
+G1F 1::BlankAfterAnotherVariableTookItBack	REFUSED A report or XmlPort reading its next row on a record that holds filters in filter group 1
