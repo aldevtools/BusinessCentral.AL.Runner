@@ -188,7 +188,13 @@ fn apps_whose_ids_ascend_with_their_codeunit_ids_move_nothing() {
 /// The apps of the measurement behind corpus-pr2935:"LT CO App Order Tests" (tag, the first characters of its app id,
 /// subscriber codeunit ids, dependencies), and the order BC 27.5, 28.5 and 29.0 gave.
 fn measured(tags: &[&str]) -> String {
-    const APPS: &[(&str, &str, &[(u32, &str)], &[&str])] = &[
+    type Measured = (
+        &'static str,
+        &'static str,
+        &'static [(u32, &'static str)],
+        &'static [&'static str],
+    );
+    const APPS: &[Measured] = &[
         ("SYS", al_ir::SYSTEM_APPLICATION_APP_ID, &[(50999, "SYS")], &[]),
         ("F", "00000001", &[(50131, "F")], &[]),
         ("H2", "c2000000", &[(50122, "H2")], &[]),
