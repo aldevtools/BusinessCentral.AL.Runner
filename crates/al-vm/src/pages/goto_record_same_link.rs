@@ -16,15 +16,12 @@ impl Session {
     /// are the ones it has, and it stands on a row or `keeps_link` says it keeps a blank one too.
     pub(super) fn part_keeps_same_link(
         &mut self,
-        host: &St,
-        control: usize,
         child: &St,
         fresh: &[FieldFilter],
         fields: &[usize],
     ) -> Result<bool, Signal> {
         let asked = self.part_sync_keeps_same_link.take();
-        let measured = asked.is_none() && self.goto_record_link_shape(host, control, child)?;
-        if (asked.is_none() && !measured) || child.borrow().dirty {
+        if asked.is_none() || child.borrow().dirty {
             return Ok(false);
         }
         let same = {
@@ -50,65 +47,111 @@ impl Session {
                 })
         };
         let keeps = same && (child.borrow().cursor == Cursor::Row || asked == Some(true));
-        if keeps && measured {
+        // `Some(false)` during a GoToRecord is `goto_record_link_shape`'s: the other callers ask on First, Last, Next and
+        // Previous (find-records parts) or with `Some(true)` (Provider).
+        if keeps && asked == Some(false) && self.goes_to_record() {
             assume(Assumption::GoToRecordUnchangedLinkPartKeeps);
         }
         Ok(keeps)
     }
 
-    /// Whether this is a part read of the cells: a Document host after OpenEdit, moving by GoToRecord, and its shown part as
-    /// they have it (corpus PR 2765, testpage/parts/NoSrcPartOwnUpdate.al, cells Lnk_IntS_, Lnk_CodeS_, Lnk_TextS_ and
-    /// Lnk_OptS_Action_Quiet: after GoToRecord only the host and the page extension log). A Boolean entry runs the part
-    /// after each host load there (cell Lnk_BoolS_Action_Quiet), so it is not this rule.
-    fn goto_record_link_shape(&self, host: &St, control: usize, child: &St) -> Result<bool, Signal> {
-        let goes_to_record = self
-            .host_move_running
-            .is_some_and(|m| m == HostMove::moved(PageMethod::GoToRecord));
-        if !goes_to_record || host.borrow().mode != PageMode::Edit {
+    fn goes_to_record(&self) -> bool {
+        self.host_move_running
+            .is_some_and(|m| m == HostMove::moved(PageMethod::GoToRecord))
+    }
+
+    /// Whether this is a part read of the cells, for a part of the host that moves: a Document the test opened with
+    /// OpenEdit, going by GoToRecord to another row without a walk, and its shown part as they have it, holding the one
+    /// stored row it read (corpus PR 2765, testpage/parts/NoSrcPartOwnUpdate.al, cells Lnk_IntS_, Lnk_CodeS_, Lnk_TextS_
+    /// and Lnk_OptS_Action_Quiet: after GoToRecord only the host and the page extension log). A Boolean entry runs the
+    /// part after each host load there (cell Lnk_BoolS_Action_Quiet), so it is not this rule.
+    pub(super) fn goto_record_link_shape(&mut self, host: &St, control: usize, child: &St) -> Result<bool, Signal> {
+        if !self.goes_to_record() {
             return Ok(false);
         }
-        let shown = host
-            .borrow()
-            .parts
-            .iter()
-            .any(|(i, c)| *i == control && Rc::ptr_eq(c, child));
+        {
+            let h = host.borrow();
+            if h.mode != PageMode::Edit
+                || !h.opened_by_test
+                || !h.still_as_opened()
+                || h.page_run.is_some()
+                || h.host.is_some()
+                || h.walk_synced_parts
+                || !h.parts.iter().any(|(i, c)| *i == control && Rc::ptr_eq(c, child))
+            {
+                return Ok(false);
+            }
+        }
+        let Some((part_field, host_field)) = self.measured_part_and_link(host, control, child) else {
+            return Ok(false);
+        };
+        let rec = self.page_rec(child);
+        let table = self.table(&self.page_rec(child))?;
+        if !matches!(
+            table.fields[part_field].ty,
+            RtType::Integer | RtType::Code(_) | RtType::Text(_) | RtType::Option(_)
+        ) {
+            return Ok(false);
+        }
+        let blank = match self.page_rec(host).borrow().fields.get(host_field) {
+            Some(Value::Integer(n)) => *n == 0,
+            Some(Value::Option(n, _)) => *n == 0,
+            Some(Value::Text(s) | Value::Code(s)) => s.is_empty(),
+            _ => true,
+        };
+        if blank {
+            return Ok(false);
+        }
+        let shown = {
+            let c = child.borrow();
+            (c.cursor == Cursor::Row && c.window.len() == 1 && c.test_filters.is_empty()).then(|| c.window[0].clone())
+        };
+        let Some(shown) = shown else {
+            return Ok(false);
+        };
+        // The row the part read is still the one row of its source.
+        let filters = rec.borrow().filters.iter().cloned().collect();
+        Ok(self.stored_rows_passing(&rec, filters)? == 1
+            && self
+                .stored_row(&rec)?
+                .is_some_and(|stored| Self::same_values(&stored, &shown.stored)))
+    }
+
+    /// The part and host fields of the one `field()` entry, when the part is as the cells have it: a ListPart,
+    /// `Editable = false`, without page extension or subscriber, with one row trigger (OnAfterGetRecord outside the
+    /// FactBoxes, OnAfterGetCurrRecord in them), and the host a Document.
+    fn measured_part_and_link(&self, host: &St, control: usize, child: &St) -> Option<(usize, usize)> {
         let engine = self.engine();
         let page = page_of(&engine, host);
         let control: &ir::Control = &page.controls[control];
         let object = child.borrow().object as usize;
-        let document = engine.object_facts[host.borrow().object as usize].page_type == Some(al_ir::PageType::Document);
-        let Some(link) = control.part_link.as_ref() else {
-            return Ok(false);
-        };
-        let [LinkEntry::Field(part_field, _)] = link.entries[..] else {
-            return Ok(false);
+        let link = control.part_link.as_ref()?;
+        let [LinkEntry::Field(part_field, host_field)] = link.entries[..] else {
+            return None;
         };
         let row_trigger = if control.factbox {
             "onaftergetcurrrecord"
         } else {
             "onaftergetrecord"
         };
-        let one_row = {
-            let c = child.borrow();
-            c.cursor == Cursor::Row && c.window.len() == 1
-        };
-        if !shown
-            || !document
-            || link.view.is_some()
-            || link.provider.is_some()
-            || !one_row
-            || engine.object_facts[object].page_type_lower() != "listpart"
-            || !self.declares(child, row_trigger)
-            || ["onfindrecord", "onnextrecord"]
-                .iter()
-                .any(|t| self.declares_or_ext_declares(child, t))
-        {
-            return Ok(false);
-        }
-        let table = self.table(&self.page_rec(child))?;
-        Ok(matches!(
-            table.fields[part_field].ty,
-            RtType::Integer | RtType::Code(_) | RtType::Text(_) | RtType::Option(_)
-        ))
+        let read_only = engine.program.objects[object]
+            .properties
+            .iter()
+            .any(|(n, v)| n.eq_ignore_ascii_case("editable") && v.trim().eq_ignore_ascii_case("false"));
+        let measured = engine.object_facts[host.borrow().object as usize].page_type == Some(al_ir::PageType::Document)
+            && link.view.is_none()
+            && link.provider.is_none()
+            && read_only
+            && engine.object_facts[object].page_type_lower() == "listpart"
+            && self.unextended_unsubscribed(child)
+            && [
+                "onaftergetcurrrecord",
+                "onaftergetrecord",
+                "onfindrecord",
+                "onnextrecord",
+            ]
+            .iter()
+            .all(|t| self.declares(child, t) == (*t == row_trigger));
+        measured.then_some((part_field, host_field))
     }
 }

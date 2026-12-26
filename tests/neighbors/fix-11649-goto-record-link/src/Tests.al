@@ -34,7 +34,7 @@ codeunit 79890 "NGL Tests"
         Row.Get(2);
         Host.GoToRecord(Row);
         Runs := Log.Take();
-        if Runs <> 'x' then
+        if Runs <> 'xx' then
             Error('part runs [%1]', Runs);
         Host.Close();
     end;
@@ -88,7 +88,7 @@ codeunit 79890 "NGL Tests"
         Row.Get(2);
         Host.GoToKey(2);
         Runs := Log.Take();
-        if Runs <> 'x' then
+        if Runs <> 'xx' then
             Error('part runs [%1]', Runs);
         Host.Close();
     end;
@@ -106,7 +106,7 @@ codeunit 79890 "NGL Tests"
         Row.Get(2);
         Host.Next();
         Runs := Log.Take();
-        if Runs <> 'x' then
+        if Runs <> 'xx' then
             Error('part runs [%1]', Runs);
         Host.Close();
     end;
@@ -124,7 +124,91 @@ codeunit 79890 "NGL Tests"
         Row.Get(2);
         Host.GoToRecord(Row);
         Runs := Log.Take();
+        if Runs <> 'xx' then
+            Error('part runs [%1]', Runs);
+        Host.Close();
+    end;
+
+    [Test]
+    procedure LineModified_SameCode()
+    var
+        Row: Record "NGL Host";
+        Line: Record "NGL Line";
+        Host: TestPage "NGL Doc Code";
+        Runs: Text;
+    begin
+        Seed('A');
+        Host.OpenEdit();
+        Line.Get(1);
+        Line.Name := 'new';
+        Line.Modify();
+        Log.Take();
+        Row.Get(2);
+        Host.GoToRecord(Row);
+        Runs := Log.Take();
+        if Runs <> 'xx' then
+            Error('part runs [%1]', Runs);
+        Host.Close();
+    end;
+
+    [Test]
+    procedure BlankCode()
+    var
+        Row: Record "NGL Host";
+        Line: Record "NGL Line";
+        Host: TestPage "NGL Doc Code";
+        Runs: Text;
+    begin
+        Seed('A');
+        Row.ModifyAll("Code", '');
+        Line.ModifyAll("Code", '');
+        Host.OpenEdit();
+        Log.Take();
+        Row.Get(2);
+        Host.GoToRecord(Row);
+        Runs := Log.Take();
+        if Runs <> 'xx' then
+            Error('part runs [%1]', Runs);
+        Host.Close();
+    end;
+
+    [Test]
+    procedure EditableSubform_SameCode()
+    var
+        Row: Record "NGL Host";
+        Line: Record "NGL Line";
+        Host: TestPage "NGL Doc Editable";
+        Runs: Text;
+    begin
+        Seed('A');
+        Host.OpenEdit();
+        Log.Take();
+        Row.Get(2);
+        Host.GoToRecord(Row);
+        Runs := Log.Take();
         if Runs <> 'x' then
+            Error('part runs [%1]', Runs);
+        Host.Close();
+    end;
+
+    [Test]
+    procedure ThreeRowsWalk_SameCode()
+    var
+        Row: Record "NGL Host";
+        Line: Record "NGL Line";
+        Host: TestPage "NGL Doc Code";
+        Runs: Text;
+    begin
+        Seed('A');
+        Row."No." := 3;
+        Row."Code" := 'A';
+        Row.Insert();
+        Host.OpenEdit();
+        Log.Take();
+        Row.Get(3);
+        Host.GoToRecord(Row);
+        Runs := Log.Take();
+        if Runs <> 'xxxx' then
             Error('part runs [%1]', Runs);
         Host.Close();
     end;

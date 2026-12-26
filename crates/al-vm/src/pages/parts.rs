@@ -648,8 +648,10 @@ impl Session {
                     // Such a part reads nothing on a host move that keeps its link values, forward or back (corpus:"LT PartReads Open"
                     // SH_FindRecordPart_HostNextLastPrevious `next x3 part log`: one read for three moves, two of them inside
                     // H1).
-                    self.part_sync_keeps_same_link = (matches!(how, Sync::Move { .. })
-                        && (self.declares(child, "onfindrecord") || self.declares(child, "onnextrecord")))
+                    let goto_record = how == Sync::HostRows && self.goto_record_link_shape(st, *i, child)?;
+                    self.part_sync_keeps_same_link = (goto_record
+                        || matches!(how, Sync::Move { .. })
+                            && (self.declares(child, "onfindrecord") || self.declares(child, "onnextrecord")))
                     .then_some(false)
                     // A part linked through a Provider whose row did not change keeps what it shows (see `keeps_provider_link`).
                     .or_else(|| (has_provider(*i) && self.link_by_fields_only(st, *i)).then_some(true));
@@ -1240,7 +1242,7 @@ impl Session {
         if let (Some(link), true) = (page.controls[control].part_link.as_ref(), self.has_source(child)) {
             let (fresh, fields) = self.link_filters(host, control, child, link)?;
             let rec = self.page_rec(child);
-            if self.part_keeps_same_link(host, control, child, &fresh, &fields)? {
+            if self.part_keeps_same_link(child, &fresh, &fields)? {
                 return Ok(());
             }
             let mut r = rec.borrow_mut();

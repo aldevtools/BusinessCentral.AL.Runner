@@ -66,6 +66,52 @@ page 79883 "NGL Lines"
         Log: Codeunit "NGL Log";
 }
 
+page 79887 "NGL Box"
+{
+    PageType = ListPart;
+    SourceTable = "NGL Line";
+    Editable = false;
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("No."; Rec."No.") { ApplicationArea = All; }
+            }
+        }
+    }
+    trigger OnAfterGetCurrRecord()
+    begin
+        Log.Add();
+    end;
+
+    var
+        Log: Codeunit "NGL Log";
+}
+page 79888 "NGL Editable Lines"
+{
+    PageType = ListPart;
+    SourceTable = "NGL Line";
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("No."; Rec."No.") { ApplicationArea = All; }
+            }
+        }
+    }
+    trigger OnAfterGetRecord()
+    begin
+        Log.Add();
+    end;
+
+    var
+        Log: Codeunit "NGL Log";
+}
+
 page 79884 "NGL Doc Code"
 {
     PageType = Document;
@@ -77,6 +123,14 @@ page 79884 "NGL Doc Code"
         {
             field("No."; Rec."No.") { ApplicationArea = All; }
             part(Lines; "NGL Lines")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Code" = field("Code");
+            }
+        }
+        area(FactBoxes)
+        {
+            part(Box; "NGL Box")
             {
                 ApplicationArea = All;
                 SubPageLink = "Code" = field("Code");
@@ -122,3 +176,23 @@ page 79886 "NGL Doc Two"
         }
     }
 }
+
+page 79889 "NGL Doc Editable"
+{
+    PageType = Document;
+    SourceTable = "NGL Host";
+    ApplicationArea = All;
+    layout
+    {
+        area(Content)
+        {
+            field("No."; Rec."No.") { ApplicationArea = All; }
+            part(Lines; "NGL Editable Lines")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Code" = field("Code");
+            }
+        }
+    }
+}
+
