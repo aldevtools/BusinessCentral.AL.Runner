@@ -6,12 +6,13 @@
 //! (recordref-fieldref/fieldref/SrcSetRangeConvert.al, SrcFilterConvertKinds.al, not yet pinned: assumption
 //! setrange-other-type-convert), and, for an Integer, BigInteger or Decimal into a Code or Text field, the further rows of
 //! corpus PR 1677 (SrcIntegerIntoCodeShapes.al, open, the same entry; `measured_call`). A value of a pair of types those cells
-//! measure is refused in a shape or of a size they do not measure; a cell that passes on the conversion `setrange_filter` and
+//! measure and [`Session::other_type_filter`] does not answer is refused in a shape or of a size they do not measure; a cell that passes on the conversion `setrange_filter` and
 //! the filter parser give keeps it in the measured shape only (through the same assumption), unless a pin or another
 //! assumption covers every shape (`Cell::MainEveryShape`). A Boolean into a Code or Text field has its own entry (al-runner
 //! issues 9026 and 9205, assumption setrange-bool-into-text), and a Text or Code into a Guid field in `Record.SetFilter`,
 //! `Record.SetRange` and `FieldRef.SetFilter('<>%1' | '>%1')`, from a Text, Code, Label or one `FieldRef.Value()`, has its own (al-runner issue 9656, assumption
-//! guid-field-text-filter, corpus PR 2022; `GUID_TEXT_ROWS`). A pair of types they do not measure keeps that conversion.
+//! guid-field-text-filter, corpus PR 2022; `GUID_TEXT_ROWS`). A pair of types without a cell here goes to the table of value and
+//! field type (al-builtins `fieldref_convert`), and where that has no answer keeps the conversion.
 //! One typed Boolean given to `FieldRef.SetRange(X)` or `FieldRef.SetFilter('%1', X)` is pinned for the six field types of
 //! `typed_boolean_into_field` (`typed_boolean_call`); a Boolean in any other shape keeps the answer it had.
 
@@ -636,7 +637,14 @@ impl Session {
                 _ => (Pair::Pr1552, None),
             };
             match self.setrange_cell(v, &f.ty, at) {
-                None | Some(Cell::MainEveryShape) => {}
+                Some(Cell::MainEveryShape) => {}
+                // A number into a number field that fits it: the filter converts it, as before the table.
+                None if number_fits(v, &f.ty) => {}
+                None => {
+                    if let Some(converted) = self.other_type_filter(rec, &t, pos, v, at, text) {
+                        *v = converted?;
+                    }
+                }
                 // Main's answer, measured by the open probe alone.
                 Some(Cell::Main(entry)) if measured(pair) => assume(entry),
                 Some(Cell::MainPinned) if measured(pair) => {}
@@ -661,6 +669,10 @@ impl Session {
                     | Cell::Unmeasured
                     | Cell::Refused(_)),
                 ) => {
+                    if let Some(converted) = self.other_type_filter(rec, &t, pos, v, at, text) {
+                        *v = converted?;
+                        continue;
+                    }
                     let entry = match cell {
                         Cell::Refused(entry) | Cell::Main(entry) | Cell::Raise(entry, _) => entry,
                         _ => ENTRY,
@@ -675,6 +687,82 @@ impl Session {
             }
         }
         Ok(())
+    }
+
+    /// The conversion of `v`, a value of the call `at`, by the table every FieldRef call shares
+    /// ([`Session::other_type_value`]), in the calls its probe measures: one or two values, a `FieldRef` call or a Record call
+    /// with Variants, a filter text of [`TABLE_FILTERS`]. `None`: the call is not measured, and the caller goes on as before.
+    fn other_type_filter(
+        &self,
+        rec: &Rc<RefCell<RecordState>>,
+        t: &al_data::TableDef,
+        pos: usize,
+        v: &Value,
+        at: CellAt,
+        text: Option<&Value>,
+    ) -> Option<Result<Value, Signal>> {
+        // The errors follow the language, and the pins are for 1033.
+        if self.global_language() != 1033 {
+            return None;
+        }
+        let ty = &t.fields[pos].ty;
+        let filter = || crate::filter_text_arg::filter_text(text);
+        let measured_text = || text.is_none() || TABLE_FILTERS.contains(&(at.values, filter().as_str()));
+        if al_builtins::fieldref_convert::own_type(v, ty) || !(1..=2).contains(&at.values) || !measured_text() {
+            return None;
+        }
+        let variant = match (at.call, at.written) {
+            (_, Some(Written::Variant)) => Some(true),
+            (Call::RecordSetRange | Call::RecordSetFilter, _) => return None,
+            (_, Some(Written::Typed | Written::FieldRefValue | Written::Label)) => Some(false),
+            _ => None,
+        };
+        // `Record.SetFilter` in the filter group of the FlowFilters of a SubPageView (6) is not measured.
+        if at.call == Call::RecordSetFilter && rec.borrow().filter_group == 6 {
+            return None;
+        }
+        // The filter text the runner writes for a DateTime of the year 1 is not BC's (`temporal_cell`, Time_DT).
+        // Midnight into a Date field is no error in BC, and no test of the table has it.
+        if matches!(
+            (v, ty),
+            (Value::Time(1..), RtType::DateTime) | (Value::Time(1), RtType::Date)
+        ) {
+            return None;
+        }
+        // The probe has no DateFormula and no RecordId.
+        if matches!(v, Value::DateFormula(_) | Value::Library(..)) {
+            return None;
+        }
+        // A text that names a member is an ordinal or raises (the probe's `TxtMember_`; no pin has it), but no cell has a member
+        // that is a number.
+        let mut member = false;
+        if let (RtType::Option(_) | RtType::Enum(_), Value::Text(s) | Value::Code(s)) = (ty, v) {
+            let named = self.text_names_member(t, pos, s.as_str()).ok()?;
+            if s.as_str().bytes().any(|b| b.is_ascii_digit()) && named? {
+                return None;
+            }
+            member = named.unwrap_or(true);
+        }
+        // The calls of corpus:"LT FRC Probe"/TryDate and its siblings: one typed value to `SetRange` or `SetFilter('%1')`.
+        let state = {
+            let r = rec.borrow();
+            (r.temporary, r.filter_group)
+        };
+        let pinned_call = matches!(at.call, Call::FieldRefSetRange | Call::FieldRefSetFilter)
+            && at.written == Some(Written::Typed)
+            && at.values == 1
+            && state == (false, 0)
+            && !member
+            && pinned_pair(v, ty)
+            && al_builtins::fieldref_convert::pinned(v, ty);
+        // Before the table a pair with a cell of its own was refused here, and SetFilter refused where the conversion raised.
+        let set_range = matches!(at.call, Call::FieldRefSetRange | Call::RecordSetRange);
+        let before = || match v {
+            _ if self.setrange_cell(v, ty, at).is_some() => None,
+            Value::Text(s) | Value::Code(s) if !set_range => number_in_filter_text(s.as_str(), ty).map(Ok),
+            _ => Some(al_builtins::ops::convert(v.clone(), ty)).filter(|r| r.is_ok() || set_range),
+        };
+        self.other_type_value(t, pos, v, variant, pinned_call, before)
     }
 
     /// The measured cell of the value `v` into a field of type `ty`, given to the call `at`; `None` for a pair of types the probe
@@ -733,7 +821,7 @@ impl Session {
     /// TxtXY_D).
     fn temporal_cell(&self, v: &Value, ty: &RtType, from28: bool) -> Option<Cell> {
         let formatted = || al_builtins::format::try_format(v, 0, 0, self).ok();
-        let variant_cell = || match al_builtins::fieldref_variant_cells::variant_into_field(v, ty, from28, self) {
+        let variant_cell = || match al_builtins::fieldref_convert::into_field(v, ty, true, from28, self) {
             Some(r) => Cell::Convert(r),
             None => Cell::Unmeasured,
         };
@@ -798,6 +886,59 @@ impl Session {
         }
     }
 }
+
+/// Whether corpus:"LT FRC Bool Date Tests", corpus:"LT FRC Number Tests", corpus:"LT FRC Text Tests" and corpus:"LT FRC More Tests"
+/// have a value of the kind of `v` in a field of type `ty`.
+fn pinned_pair(v: &Value, ty: &RtType) -> bool {
+    let number = matches!(
+        v,
+        Value::Boolean(_) | Value::Date(..) | Value::Integer(_) | Value::BigInteger(_) | Value::Decimal(_)
+    );
+    let text = matches!(v, Value::Text(_) | Value::Code(_));
+    match ty {
+        RtType::Integer | RtType::BigInteger | RtType::Decimal | RtType::Boolean | RtType::Guid => number,
+        RtType::Date | RtType::Option(_) => number || text,
+        _ => false,
+    }
+}
+
+/// What a text that `SetFilter` writes into the filter text as it is means there for a field of type `ty`: a number is the
+/// ordinal of a member, and `0` a Duration of nothing.
+fn number_in_filter_text(s: &str, ty: &RtType) -> Option<Value> {
+    let n = s.trim().parse::<i32>().ok()?;
+    match ty {
+        RtType::Option(m) if n >= 0 && s.trim() == s => Some(Value::Option(n, m.clone())),
+        RtType::Enum(id) => Some(Value::Enum(*id, n)),
+        RtType::Duration if n == 0 => Some(Value::Duration(0)),
+        _ => None,
+    }
+}
+
+/// Whether the value `v` is a number that a field of the number type `ty` holds unchanged.
+fn number_fits(v: &Value, ty: &RtType) -> bool {
+    let number = matches!(
+        v,
+        Value::Integer(_) | Value::BigInteger(_) | Value::Decimal(_) | Value::Option(..) | Value::Enum(..)
+    );
+    let field = matches!(ty, RtType::Integer | RtType::BigInteger | RtType::Decimal);
+    number && field && al_builtins::ops::convert(v.clone(), ty).is_ok()
+}
+
+/// The filter texts, by their number of values, with which the probe of the assumption `fieldref-other-type-value` gives a value of
+/// another type to `SetFilter`.
+const TABLE_FILTERS: &[(usize, &str)] = &[
+    (1, "%1"),
+    (1, "<>%1"),
+    (1, ">%1"),
+    (1, "<%1"),
+    (1, ">=%1"),
+    (1, "<=%1"),
+    (1, "%1.."),
+    (1, "..%1"),
+    (2, "%1|%2"),
+    (2, "%1..%2"),
+    (2, "<>%1&<>%2"),
+];
 
 /// The call a value is given to, how its values are written and how many there are.
 #[derive(Clone, Copy)]

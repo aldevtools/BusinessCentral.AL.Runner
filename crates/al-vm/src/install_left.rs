@@ -293,7 +293,6 @@ impl Session {
             variant_refs: _,
             set_value_from_variant: _,
             written_arg: _,
-            lone_assert: _,
             host_new_running: _,
             part_open_running: _,
             host_move_running: _,

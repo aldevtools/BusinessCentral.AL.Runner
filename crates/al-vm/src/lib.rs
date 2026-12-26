@@ -1344,9 +1344,6 @@ pub struct Session {
     pub(crate) set_value_from_variant: bool,
     /// Set while a call lowering picked by the written type of its argument runs (`Ctx::set_written_arg`).
     pub(crate) written_arg: Option<al_builtins::fieldref_variant_cells::WrittenArg>,
-    /// Set while the body of an `asserterror` that is one `FieldRef.Value` write runs (`fieldref_value_into::lone_write`): the
-    /// number of `asserterror` bodies running, that one included.
-    pub(crate) lone_assert: Option<usize>,
     /// Set while a host page's `TestPage.New()` runs: the parts it links afresh run no OnNewRecord.
     pub(crate) host_new_running: Option<bool>,
     /// Set while a host page's open links its parts (`sync_parts_at_open`).
@@ -1754,7 +1751,6 @@ impl Session {
             variant_refs: Default::default(),
             set_value_from_variant: false,
             written_arg: None,
-            lone_assert: None,
             host_new_running: None,
             part_open_running: false,
             host_move_running: None,

@@ -61,6 +61,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `evaluate/table_filter_names.rs`: `Evaluate` into a TableFilter: a condition's field.
 - `evaluate/table_filter_value.rs`: `Evaluate` into a TableFilter: a filter value.
 - `evaluate/translated_caption.rs`: `Evaluate` into an Option field with translated captions.
+- `fieldref_convert.rs`: a value of another type into a field through a FieldRef: one table. Entry: `into_field`.
 - `metadata_not_found.rs`: MetadataNotFound error text. Entry: `metadata_not_found_text`.
 - `file.rs`: `File` data type, on the host file system capability. Entry: `FileState`.
 - `filter.rs`: Record filters as data. Entry: `FilterExpr`.
@@ -299,6 +300,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `fieldref_media_filter.rs`: FieldRef filters on Media. Entry: `media_fieldref_filter_argument`.
 - `fieldref_media_text.rs`: GUID text into Media by FieldRef.
 - `fieldref_option_text.rs`: FieldRef.Validate member text of an Option/Enum field.
+- `fieldref_value_into.rs`: a value of another type into a field (table: al-builtins `fieldref_convert`). Entry: `other_type_value`.
 - `recordid_key_values.rs`: Key text of `Evaluate(RecordId, ...)`. Entry: `split_key_text`.
 - `recordid_table_name.rs`: Table a RecordId text names. Entry: `record_id_tables_bracketed`, `record_id_of_no_table`.
 - `relations.rs`: TableRelation: lookups, Validate checks… Entry: `field_relation`.
