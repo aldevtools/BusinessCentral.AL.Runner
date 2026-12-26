@@ -1,33 +1,17 @@
-//! The xRec of the running `OnAfterInsert` or `OnAfterDelete` trigger of a table extension, handed on along the chain that
-//! leaves the extension's instance and comes back: a codeunit procedure that got Rec as a `var` parameter calls a procedure
-//! of the extension on it. The procedure reads the xRec of the running trigger (corpus:"LT XSM Tests"/Location_Chain_OnAfterInsert_CodeunitProc,
-//! corpus:"LT XSM Tests"/Location_Chain_OnAfterDelete_CodeunitProc: `chain1 rp=` equals the trigger's `x=`), also when a
-//! Validate of a field of the extension stands between the trigger and the codeunit
-//! (corpus:"LT XSM Tests"/Location_Chain_OnAfterInsert_Validate, corpus:"LT XSM Tests"/Location_Chain_OnAfterDelete_Validate: `chain2 rp=`).
+//! The xRec of a card's insert in the `OnAfterInsert` trigger of a table extension, along the chain that leaves the
+//! extension's instance: a Validate of a field of the extension in that trigger, and a codeunit procedure that got Rec as a
+//! `var` parameter and calls a procedure of the extension on it (assumption `xrec-ext-trigger-chain-page-caller`, corpus
+//! PR 2459, the `XPH_` tests of "LT XSM Tests", not pinned).
 //!
-//! One rule: the owner of the running write call says what the trigger's xRec is ([`Session::trigger_of_call_at`],
-//! [`WriteCall::fill`]); the steps only pass it on. Each step is one predicate, every pinned fact by equality:
-//! - the codeunit step ([`Session::codeunit_step`], XRecMsTablesObjects.al:612-625 `FromTrigger`, `FromValidate`), and under
-//!   it any number of further codeunit procedures the `var` passed through ([`Session::plain_codeunit_frame`]): a `var`
-//!   pass changes neither the source nor the value, so the walk counts no steps;
-//! - the Validate step ([`Session::validate_step`], XRecMsTablesObjects.al:231 `Validate("LT XSM Chain", 1)`), whose
-//!   OnValidate already holds the call's copy ([`Session::write_call_validate_xrec`]);
-//! - the source ([`Session::after_trigger_of_statement`]): the extension's own `OnAfterInsert` or `OnAfterDelete` of a single
-//!   `Insert` or `Delete` statement in its measured shape, or a procedure that trigger called unqualified
-//!   (XRecMsTablesObjects.al:209-233 `ChainStep`).
-//!
-//! The same rule with a card as the caller of the insert (assumption `xrec-ext-trigger-chain-page-caller`, corpus PR 2459,
-//! the `XPH_` tests of "LT XSM Tests", not pinned): no write call of AL code runs, the trigger's xRec is the page's
-//! (`page_insert_xrec.rs`), and the source is [`Session::after_insert_of_card`]. There the Validate in the trigger hands its
+//! No write call of AL code runs, so the trigger's xRec is the page's (`page_insert_xrec.rs`). The Validate hands its
 //! OnValidate and its validate events that xRec itself, the same object ([`Session::card_insert_validate_xrec`]), not Rec
 //! before the Validate: a write to it there shows in the trigger and along the chain afterwards. What code did to Rec
 //! before the step does not change it. The test is flagged where the xRec is read, not where it is handed out. The cells for
 //! the OnValidate's uses, the validate events, the acts and the further codeunit procedures are the `XPR_` tests of
-//! "LT XPR Tests" (corpus PR 2485, not pinned).
+//! "LT XPR Tests" (corpus PR 2485, not pinned). The codeunit steps are `page_insert_xrec.rs`
+//! `card_xrec_through_codeunits`.
 //!
-//! With a statement as the caller the copy is the one a procedure called on Rec from the extension's procedure gets
-//! ([`CopyPlace::ExtProcedure`]), read under the same assumption as the trigger's own xRec. Every other chain keeps main's
-//! answer (`running_call_xrec.rs`).
+//! After an `Insert` or `Delete` statement of AL code the procedure reads by the one rule (`innermost_operation.rs`).
 
 use crate::Session;
 use crate::records::Rec;
