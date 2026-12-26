@@ -232,48 +232,6 @@ codeunit 50113 "HXR Refused Tests"
             Error('no filter, row 1, then all rows expected; was %1', Ids);
     end;
 
-    // A procedure raises the event; OnOpenPage and the OnValidate of a control call it.
-    [Test]
-    procedure EvValidate_EqZero()
-    var
-        P: TestPage "HXR EvValidate";
-        Ids: Text;
-    begin
-        P.OpenEdit();
-        P.Fill.Invoke();
-        P.GoToKey(3);
-        P.Filter.SetFilter(IsHist, '=0');
-        Ids := P.Filter.GetFilter(IsHist) + ':' + P.IdCtl.Value() + ':';
-        if P.First() then
-            repeat
-                Ids += P.IdCtl.Value();
-            until not P.Next();
-        P.Close();
-        if Ids <> ':1:123456' then
-            Error('no filter, row 1, then all rows expected; was %1', Ids);
-    end;
-
-    // A procedure raises the event; OnOpenPage and the OnValidate of a control call it.
-    [Test]
-    procedure EvValidate_EqOrder()
-    var
-        P: TestPage "HXR EvValidate";
-        Ids: Text;
-    begin
-        P.OpenEdit();
-        P.Fill.Invoke();
-        P.GoToKey(3);
-        P.Filter.SetFilter(DocType, '=Order');
-        Ids := P.Filter.GetFilter(DocType) + ':' + P.IdCtl.Value() + ':';
-        if P.First() then
-            repeat
-                Ids += P.IdCtl.Value();
-            until not P.Next();
-        P.Close();
-        if Ids <> ':1:123456' then
-            Error('no filter, row 1, then all rows expected; was %1', Ids);
-    end;
-
     // Another app subscribes to OnAfterGetRecordEvent of the page.
     [Test]
     procedure RowSub_NotOrder_HistFalse()
