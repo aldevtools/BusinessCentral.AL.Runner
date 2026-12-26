@@ -540,11 +540,6 @@ fn port_and_node_facts_beside_the_pinned_ones_run_in_the_assumed_order() {
             one,
         ),
         (
-            "AutoUpdate = true",
-            base.replace(id_attr, &format!("AutoUpdate = true; {id_attr}")),
-            one,
-        ),
-        (
             "MinOccurs = Zero",
             base.replace(id_attr, &format!("MinOccurs = Zero; {id_attr}")),
             one,
@@ -567,6 +562,17 @@ fn port_and_node_facts_beside_the_pinned_ones_run_in_the_assumed_order() {
         };
         assert_eq!(got, want, "{what}");
         assumed(what);
+    }
+}
+
+/// With AutoUpdate main's refusal stays: how an existing row takes what OnValidate sets is not measured.
+#[test]
+fn auto_update_keeps_mains_refusal() {
+    let id_attr = "fieldattribute(Id; Row.Id) { }";
+    let src = port(&db(true, "Rel Code", "")).replace(id_attr, &format!("AutoUpdate = true; {id_attr}"));
+    match doc(&src, 50711, r#"<Root><Row Id="1" RelCode="P1" /></Root>"#) {
+        Err(Signal::Unsupported(why)) => assert!(why.contains("which runs first is not pinned"), "{why}"),
+        other => panic!("{other:?}"),
     }
 }
 
