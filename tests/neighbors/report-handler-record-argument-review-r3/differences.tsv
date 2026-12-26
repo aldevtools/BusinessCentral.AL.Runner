@@ -315,7 +315,6 @@ RHX More Execute Tests::Window_Plain_xYu	ASSUMED report-handler-nested-run (corp
 RHX More Execute Tests::Window_QuSu	ASSUMED report-handler-nested-run,report-handler-record-argument (corpus PR 2707)
 RHX More Execute Tests::Window_RuSu	ASSUMED report-handler-nested-run,report-handler-record-argument (corpus PR 2707)
 RHX More Execute Tests::Window_SuQu	ASSUMED report-handler-nested-run,report-handler-record-argument (corpus PR 2707)
-RHX More Execute Tests::Window_SuXuSu	ASSUMED report-handler-nested-run,report-handler-record-argument (corpus PR 2707)
 RHX More Execute Tests::Window_SuYu	ASSUMED report-handler-nested-run,report-handler-record-argument (corpus PR 2707)
 RHX More Execute Tests::Window_UuSu	ASSUMED report-handler-nested-run,report-handler-record-argument (corpus PR 2707)
 RHX More Execute Tests::Window_UuXu	ASSUMED report-handler-nested-run,report-handler-record-argument (corpus PR 2707)
@@ -509,3 +508,4 @@ RHX Run Order Tests::Window_Plain_Run_RunModal	ASSUMED report-handler-nested-run
 RHX Run Order Tests::Window_Plain_SaveAs_RequestPage	ASSUMED report-handler-nested-run,report-handler-report-kinds (corpus PR 2707)
 RHX Run Order Tests::Window_Plain_SaveAs_Run	ASSUMED report-handler-nested-run (corpus PR 2707)
 RHX Run Order Tests::Window_Plain_UseNoPage_Run	ASSUMED report-handler-nested-run (corpus PR 2707)
+RHX More Execute Tests::Window_SuXuSu	ASSUMED report-handler-nested-run,report-handler-record-argument,report-variable-started-once (corpus PR 2707)
