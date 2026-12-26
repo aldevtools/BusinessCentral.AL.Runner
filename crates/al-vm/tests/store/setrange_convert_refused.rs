@@ -161,6 +161,15 @@ codeunit 50291 T
         exit(F.GetFilter());
     end;
 
+    procedure OtherLanguageValue(): Text
+    var R: RecordRef; F: FieldRef;
+    begin
+        GlobalLanguage(1031);
+        R.Open(Database::SRC); F := R.Field(4);
+        F.Value := 'ABC';
+        exit(Format(F.Value));
+    end;
+
     procedure RecordTwoVariants(): Text
     var Rec: Record SRC; V: Variant;
     begin
@@ -554,6 +563,13 @@ fn a_measured_pair_in_another_shape_is_refused() {
     ] {
         refused(routine);
     }
+}
+
+/// The errors of the table follow the language, also in a cell the corpus pins under 1033 (such as corpus:"LT FRC Text Tests"/CodeABC_Opt).
+#[test]
+fn a_pinned_cell_written_under_another_language_is_refused() {
+    let got = run_in(SRC, "T", "OtherLanguageValue");
+    assert!(matches!(got, Err(Signal::Unsupported(_))), "{got:?}");
 }
 
 /// What `routine` gives through the assumption `fieldref-other-type-value`: the filter, or the error's text and code.

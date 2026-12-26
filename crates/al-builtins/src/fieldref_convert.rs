@@ -8,8 +8,8 @@
 //!   corpus:"LT FRC Bool Date Tests"/Date_Big. A Boolean field takes any number but 0 as true: corpus:"LT FRC Number Tests"/Int5_Bool.
 //! - A Decimal that does not fit raises the conversion's overflow (corpus:"LT FRC Number Tests"/Dec15_Int), another number the
 //!   arithmetic overflow (corpus:"LT Y67 FV Tests").
-//! - A Text or Code is read as a number, never as a member name (corpus:"LT FRC Text Tests"/Code123_Opt, corpus:"LT FRC Text
-//!   Tests"/CodeABC_Opt), and never as a date (corpus:"LT FRC Text Tests"/Code123_D).
+//! - A Text or Code is read as a number, never as a member name (corpus:"LT FRC Text Tests"/Code123_Opt,
+//!   corpus:"LT FRC Text Tests"/CodeABC_Opt), and never as a date (corpus:"LT FRC Text Tests"/Code123_D).
 //! - What has no number there, and every value but another date or time into a Date, Time or DateTime field, raises the Evaluate
 //!   error of its Format text: corpus:"LT FRC Number Tests"/Int5_D. A Guid field raises for every value but a Guid
 //!   (corpus:"LT FRC Number Tests"/Int5_G) or, written as a Text, the text of one.
@@ -75,9 +75,9 @@ pub fn own_type(v: &Value, t: &RtType) -> bool {
     )
 }
 
-/// Whether a pinned test measures the cell of `v` in a field of type `t` (corpus:"LT Y67 FV Tests", corpus:"LT FRC Number
-/// Tests", corpus:"LT FRC Text Tests", corpus:"LT FRC More Tests", corpus:"LT FRC Bool Date Tests", corpus:"LT FVR Date Tests",
-/// corpus:"LT FVR Value Tests"); any other cell of [`into_field`] runs through an assumption.
+/// Whether a pinned test measures the cell of `v` in a field of type `t` (corpus:"LT Y67 FV Tests",
+/// corpus:"LT FRC Number Tests", corpus:"LT FRC Text Tests", corpus:"LT FRC More Tests", corpus:"LT FRC Bool Date Tests",
+/// corpus:"LT FVR Date Tests", corpus:"LT FVR Value Tests"); any other cell of [`into_field`] runs through an assumption.
 pub fn pinned(v: &Value, t: &RtType) -> bool {
     let temporal = matches!(t, RtType::Date | RtType::Time | RtType::DateTime);
     match (v, t) {
