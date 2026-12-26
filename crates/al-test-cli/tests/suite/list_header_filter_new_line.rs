@@ -382,6 +382,18 @@ codeunit 50100 "HF Tests"
     end;
 
     [Test]
+    procedure NextFromTheLineBelowRows()
+    var
+        P: TestPage "HF Rows";
+    begin
+        Rows();
+        P.OpenEdit();
+        P.BatchCtl.SetValue(3);
+        if P.Next() then
+            Error('moved');
+    end;
+
+    [Test]
     procedure PlainSetValueThenClose()
     var
         P: TestPage "HF Rows";
@@ -494,6 +506,7 @@ fn a_step_on_the_line_carries_the_id_where_something_sees_it() {
             ("PlainSetValueOnAViewWithoutRows", PASS, false),
             ("CodeReadsTheLineThenTypedField", PASS, true),
             ("PlainSetValueThenClose", PASS, false),
+            ("NextFromTheLineBelowRows", PASS, true),
         ],
     );
 }

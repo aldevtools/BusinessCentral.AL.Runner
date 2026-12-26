@@ -204,6 +204,8 @@ impl Session {
             && match call {
                 TestCall::Write(i) => self.validate_reads_row(st, i),
                 TestCall::Page(Close) => line.main_refused() || self.close_reads_row(st),
+                // Next answers from the line, where the page stood on a row before these rules.
+                TestCall::Page(Next) => true,
                 _ => line.owes_id && !change,
             };
         if differs {

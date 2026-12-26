@@ -256,6 +256,9 @@ codeunit 50150 "D Row Tests"
     [Test] procedure Plain_Close() var P: TestPage "D Rows"; T: Text; begin
         Rows(); P.OpenEdit(); P.BatchCtl.SetValue(3); T := V(P);
         P.PlainCtl.SetValue(7); P.Close(); T += Stored(); Error('%1', 'OBS ' + T); end;
+    [Test] procedure Filter_Next() var P: TestPage "D Rows"; T: Text; begin
+        Rows(); P.OpenEdit(); P.BatchCtl.SetValue(3); T := V(P);
+        T += Format(P.Next()) + ':'; T += V(P); P.Close(); T += Stored(); Error('%1', 'OBS ' + T); end;
     [Test] procedure Plain_Read() var P: TestPage "D Rows"; T: Text; begin
         Rows(); P.OpenEdit(); P.BatchCtl.SetValue(3); T := V(P);
         P.PlainCtl.SetValue(7); T += V(P); P.Close(); T += Stored(); Error('%1', 'OBS ' + T); end;
