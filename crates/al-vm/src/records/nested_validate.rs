@@ -58,10 +58,10 @@ pub(crate) enum ProcXrec {
     /// The xRec of a plain call filled with the copy of a running call of `write_call_xrec.rs` (`WriteCall::fill`), by where
     /// the caller stands in the call.
     OfWriteCall(Rc<super::write_call_xrec::WriteCall>, super::write_call_xrec::CopyPlace),
-    /// The xRec of a plain call holding a copy of these values under this `RecordState::unpinned_buffer` mark, a read of it
-    /// flagging the test under this assumption (`RecordState::buffer_assumption`): the xRec of the extension trigger a
-    /// card's insert runs (`write_call_xrec/ext_trigger_chain.rs`).
-    PlainMarked(Fields, &'static str, al_builtins::assumptions::Assumption),
+    /// The xRec of a plain call holding a copy of these values under this `RecordState::unpinned_buffer` mark (`None`: every use
+    /// runs), a read of it flagging the test under this assumption (`RecordState::buffer_assumption`): the xRec of the
+    /// extension trigger a page's write runs (`write_call_xrec/ext_trigger_chain.rs`, `page_insert_xrec.rs`).
+    PlainMarked(Fields, Option<&'static str>, al_builtins::assumptions::Assumption),
     /// The blank xRec of a plain call, marked with this `RecordState::unpinned_buffer` reason ([`XREC_OF_RUNNING_CALL`], or
     /// an `ext_trigger_xrec.rs` `ExtXrecMiss` mark).
     PlainUnpinned(&'static str),
@@ -723,17 +723,25 @@ impl Session {
     /// AfterValidateSubscriber_* `B(rec=BLUE,x=BLUE)`, corpus:"LT VS Validate In Subscriber"/OnValidate_CodeunitValidatesSameFieldAgain
     /// OnValidate_CodeunitValidatesSameFieldAgain `B(rec=INNER,x=BLUE)`; al-runner issue 6924 item 3.9).
     /// A part's link stamp is the platform's own Validate: it sees the blank line it pushed whatever code runs
-    /// (corpus:"LT QJ Part Propagation Tests"/QT_ValPartSplit_Empty_New_ThenType `T.Doc.V(H1 x= ln=0)`).
-    pub(crate) fn outer_validate_before(&self, handle: usize, table_object: usize) -> Option<BeforeImage> {
+    /// (corpus:"LT QJ Part Propagation Tests"/QT_ValPartSplit_Empty_New_ThenType `T.Doc.V(H1 x= ln=0)`). A Validate that other
+    /// code nests in the stamp sees the record as it is, as in any other Validate (corpus PR 2803, codeunit "TBL QXT Tests").
+    pub(crate) fn outer_validate_before(
+        &self,
+        handle: usize,
+        site: Option<ValidateSite>,
+        table_object: usize,
+    ) -> Option<BeforeImage> {
         let (_, before) = self.validating.iter().rev().find(|(h, _)| *h == handle)?;
         let own = self
             .frames
             .last()
             .is_some_and(|&o| self.table_or_its_extension(o, table_object));
-        (own || self.stamp_validating.contains(&handle)).then(|| before.clone())
+        let stamp = site == Some(ValidateSite::PartLink) && self.link_stamp(handle).is_some();
+        (own || stamp).then(|| before.clone())
     }
 
-    /// The xRec handle a Validate of `rec` (at `handle`, called from `site`, `with_value` whether it hands a new value) hands
+    /// The xRec handle a Validate of `rec` (at `handle`, called from `site`, `with_value` whether it hands a new value,
+    /// `before` its `validate_before_image`) hands
     /// its triggers and validate events when the table's own code nests it in a running Validate of the same record variable:
     /// the outer Validate's own handle, so the whole nest has one xRec and every writer (a trigger, a table extension validate
     /// trigger, a validate event subscriber, a table procedure) is seen by every later reader at every level. Pinned for one
@@ -749,14 +757,18 @@ impl Session {
         site: Option<ValidateSite>,
         with_value: bool,
         rec: &Rec,
+        before: &BeforeImage,
     ) -> Option<Rec> {
         let table = rec.borrow().table as usize;
         if let Some(mark @ crate::crm::XREC_OF_CRM_TRIGGER) = self.ext_trigger_xrec_running(table, rec) {
             let image = (rec.borrow().fields.to_vec(), Some(mark));
             return Some(Self::validate_xrec_handle(rec, &image));
         }
+        if self.link_stamp(handle).is_some() {
+            return self.stamp_xrec(handle, site, rec, before);
+        }
         let from_al = Some(ValidateSite::AlRecordValidate);
-        if site != from_al || !with_value || self.stamp_validating.contains(&handle) {
+        if site != from_al || !with_value {
             return None;
         }
         let runs: Vec<&ValidateRun> = self.validate_sites.iter().filter(|v| v.handle == handle).collect();

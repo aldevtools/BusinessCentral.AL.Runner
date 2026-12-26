@@ -53,7 +53,7 @@ impl Session {
             crate::records::handed_back::mark(&mut dst.borrow_mut());
             return Ok(Value::Null);
         }
-        crate::records::write_call_xrec::note_buffer_read(&src);
+        crate::records::write_call_xrec::note_buffer_read(&src, None);
         if st.borrow().cursor != Cursor::Row {
             // A page that ran over a table with no row at all hands back the blank record, whatever the record held
             // (corpus:"LT P129 Page Misc"/P129_GetRecord_AfterRunModalCancelledOnEmptyTable,

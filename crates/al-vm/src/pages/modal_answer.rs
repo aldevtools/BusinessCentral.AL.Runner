@@ -206,7 +206,9 @@ impl Session {
     /// corpus:"LT Y61 Stored Rec To Temp Card"/G617b_RecordFilteredToNoRow, corpus:"LT Y68 Pg Tests"/Q3_TestPageHandler_OK_NoRow_Card).
     /// The Worksheet of `worksheet_no_row_has_no_ok` has none on its own assumption.
     fn lookup_ok_pinned(&mut self, st: &St, page_type: &str) -> Result<Option<bool>, Signal> {
-        if page_type == "standarddialog" || self.page_view_has_rows(st) {
+        // The client still shows the marked row an OnValidate unmarked, so OK is there (`marked_only_action.rs`).
+        let shows_marked_row = Self::shows_marked_view(st) && st.borrow().cursor == Cursor::Row;
+        if shows_marked_row || page_type == "standarddialog" || self.page_view_has_rows(st) {
             return Ok(Some(true));
         }
         if st.borrow().empty_open_line_lookup && st.borrow().cursor == Cursor::NewLine {

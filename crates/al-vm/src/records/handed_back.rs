@@ -15,26 +15,30 @@ const HANDED_BACK: Assumption = Assumption::ModalBuiltinOkCancelShapes;
 
 /// `d` holds values a closed page handed back on the assumption.
 pub(crate) fn mark(d: &mut RecordState) {
-    d.buffer_assumption = Some(HANDED_BACK);
+    d.buffer_assumption = Some(HANDED_BACK.into());
+}
+
+fn is_marked(d: &RecordState) -> bool {
+    d.buffer_assumption.as_ref().is_some_and(|m| m.under == HANDED_BACK)
 }
 
 /// The buffer of `d` holds other values now. The mark of another assumption stays.
 pub(crate) fn end(d: &mut RecordState) {
-    if d.buffer_assumption == Some(HANDED_BACK) {
+    if is_marked(d) {
         d.buffer_assumption = None;
     }
 }
 
 /// A page takes the buffer of `rec`: it opens on its key.
 pub(crate) fn note_read(rec: &Rec) {
-    if rec.borrow().buffer_assumption == Some(HANDED_BACK) {
-        write_call_xrec::note_buffer_read(rec);
+    if is_marked(&rec.borrow()) {
+        write_call_xrec::note_buffer_read(rec, None);
     }
 }
 
 /// Whether `method` on `rec` leaves handed back values unread.
 pub(crate) fn op_leaves_unread(method: RecordOp, rec: &Rec, args: &[Value]) -> bool {
-    rec.borrow().buffer_assumption == Some(HANDED_BACK)
+    is_marked(&rec.borrow())
         && (matches!(method, RecordOp::Copy | RecordOp::Clear)
             || reads_a_row_into_the_buffer(method, args)
             || needs_no_buffer(method)
