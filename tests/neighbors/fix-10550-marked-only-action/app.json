@@ -1,0 +1,32 @@
+{
+  "id": "10550a41-6d2e-4c97-9a13-105500000001",
+  "name": "Neighbors 10550 marked only action",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "OnPrem",
+  "idRanges": [
+    {
+      "from": 75879,
+      "to": 76638
+    },
+    {
+      "from": 64656,
+      "to": 64661
+    },
+    {
+      "from": 64670,
+      "to": 64671
+    },
+    {
+      "from": 64700,
+      "to": 64799
+    },
+    {
+      "from": 69160,
+      "to": 69169
+    }
+  ],
+  "dependencies": []
+}

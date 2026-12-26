@@ -1,5 +1,6 @@
 //! The row window, navigation, `GoToKey`, `Find`, modal answers. Entry points: `populate_window`,
 //! `page_move`, `page_go_to_key`.
+use super::part_held_row::RowsPassed;
 use super::walk_parts::WalkParts;
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
@@ -1908,6 +1909,7 @@ impl Session {
     }
 
     pub(super) fn page_move_inner(&mut self, st: &St, how: PageMethod) -> Result<bool, Signal> {
+        self.marked_view_loads_for_move(st, how)?;
         self.refuse_descending_filtered_find_move(st)?;
         if how == PageMethod::Last && self.moved_rec_card_part_last_stays(st)? {
             return Ok(false);
@@ -2027,6 +2029,14 @@ impl Session {
         Ok(landed)
     }
 
+    /// What a GoToKey answers once the client has looked for the key: a miss raises where the result is not used.
+    fn go_to_key_answer(found: bool, result_used: bool) -> Result<Value, Signal> {
+        if !found && !result_used {
+            return Err(error_code("The row does not exist on the TestPage.", "TestRowNotFound"));
+        }
+        Ok(Value::Boolean(found))
+    }
+
     /// GoToKey / GoToRecord: a forward scan from the first row of the view, populating every row it
     /// passes, so a row whose population fails stops the search there (corpus
     /// corpus:"AFT Expression Timing Tests", RowFormat_GoToKeyPastTheFailingRow_ReadsAsTheTestPageNotOpen).
@@ -2055,6 +2065,9 @@ impl Session {
         }
         if self.provider_keeps_no_row(st, PageMethod::GoToKey)? {
             return self.go_to_key_miss(st, result_used);
+        }
+        if self.marked_view_go_to_shown(st, key)? {
+            return Ok(Value::Boolean(true));
         }
         let off_new_line = self.off_new_line_pinned(st, PageMethod::GoToKey)?;
         self.save_row(st)?;
@@ -2093,6 +2106,7 @@ impl Session {
             return Ok(Value::Boolean(found));
         }
         st.borrow_mut().go_to_want = Some(want.clone());
+        self.marked_view_loads_for_key(st, &want)?;
         self.note_go_to_target(st, &want)?;
         if st.borrow().marked_refill_in_key.is_some() {
             return self.go_to_record_after_marked_refill(st, &want);
@@ -2139,19 +2153,13 @@ impl Session {
             );
         }
         if let Some(found) = self.go_to_key_find_without_row_triggers(st, &want)? {
-            if !found && !result_used {
-                return Err(error_code("The row does not exist on the TestPage.", "TestRowNotFound"));
-            }
-            return Ok(Value::Boolean(found));
+            return Self::go_to_key_answer(found, result_used);
         }
         if let Some(found) = self.go_to_key_current_only(st, &want, result_used)? {
             return Ok(Value::Boolean(found));
         }
         if let Some(found) = self.go_to_key_in_client_rows(st, &want)? {
-            if !found && !result_used {
-                return Err(error_code("The row does not exist on the TestPage.", "TestRowNotFound"));
-            }
-            return Ok(Value::Boolean(found));
+            return Self::go_to_key_answer(found, result_used);
         }
         // A list that serves its rows from OnFindRecord and holds its whole view goes to a row it
         // holds as a move does (corpus:"PC Reads Probe"/FindList_OnFindRecordAndOnNextRecord
@@ -2213,8 +2221,8 @@ impl Session {
         // The parts read their rows for each host row the walk passes (`walk_parts.rs`).
         let walk = self.walk_reads_parts(st, &table.primary_key(&before_fields), &want)?;
         let mut read_first_twice = walk == Some(WalkParts::GoToRecordAgain);
-        let mut parts_show = (walk.is_some() && before_cursor == Cursor::Row && !before_draft)
-            .then(|| table.primary_key(&before_fields));
+        let stood_on = (before_cursor == Cursor::Row && !before_draft).then(|| table.primary_key(&before_fields));
+        let mut passed = RowsPassed::new(walk, stood_on);
         st.borrow_mut().walk_synced_parts = false;
         while at {
             st.borrow_mut().cursor = Cursor::Row;
@@ -2243,15 +2251,11 @@ impl Session {
                 found = true;
                 break;
             }
-            if let Some(shown) = &parts_show {
-                if !Self::same_key(shown, &here) {
-                    self.sync_parts_passed(st, walk)?;
-                    parts_show = Some(here.clone());
-                }
-            }
+            self.pass_host_row(st, &mut passed, &here)?;
             at = self.nav_next(st, 1)?;
         }
         if found {
+            self.hold_rows_passed(&mut passed)?;
             // A full block whose last row is the target: the read goes on. At the end of the view it reads
             // the last two rows once more (corpus:"Probe TestPage Contracts"/TestPage_List_Window_IsRepopulatedAroundAGoToKeyOutsideIt, row 60). Where more
             // rows follow, nothing pins what is read.
@@ -2615,19 +2619,18 @@ impl Session {
         // (corpus:"W2 Init Tests"/PageVariable_RunModalTwice). A run of the other kind than the one before, and a
         // second non-modal run of a page with variables of its own (whether they keep their values is not pinned), are refused.
         let last = st.borrow_mut().last_run_modal.replace(modal);
+        let row_handed = std::mem::take(&mut st.borrow_mut().row_handed);
+        self.begin_variable_run(&st, modal, trapped)?;
         if let (false, Some(last)) = (trapped, last) {
+            let kept_form = last && self.reopen_kept_form(&st, row_handed);
+            st.borrow_mut().variable_runs.run_shows_kept_form = kept_form && !modal;
             if last != modal {
-                return unsupported(
-                    "a Page variable run modal after a non-modal run, or the other way round (whether OnInit runs again is not pinned)",
-                );
-            }
-            if !modal {
-                let own_globals = self.engine.program.objects[object as usize].globals.iter().any(|g| {
-                    !["Rec", "xRec", "CurrPage"]
-                        .iter()
-                        .any(|n| g.name.eq_ignore_ascii_case(n))
-                });
-                if own_globals {
+                if !kept_form {
+                    return unsupported(crate::pages::platform_close::OTHER_KIND_RUN);
+                }
+                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::DialogCloseRefused);
+            } else if !modal {
+                if self.has_own_globals(&st) {
                     return unsupported(
                         "a second non-modal Run of a Page variable whose page has variables of its own (whether they keep their values is not pinned)",
                     );
@@ -2646,7 +2649,7 @@ impl Session {
         let Some(handler) = handler else {
             return Ok(Value::Null);
         };
-        let answer = match self.answer_page(&st, handler, modal) {
+        let answer = match self.answer_run(&st, handler, modal) {
             // OK on the lookup list of a static Page.RunModal(Id, Rec) that shows no row fails, and the record the call was given
             // comes back without its filters, its values kept (corpus PR 896, corpus:"LT Y9 Lookup No Row"
             // Y9_Lookup_RunModalIdRec_FilteredToNoRow_Ok `filters=`, _EmptyTable_PrefilledRec_Ok `id=5|grp=Q|qty=9`).
@@ -2686,10 +2689,14 @@ impl Session {
             );
         }
         self.hand_back_selection(&st, &handed, &answer);
-        // After a LookupOK the page variable holds the row the page closed on, and the next run of the variable opens on it;
-        // after OK it does not (corpus:"LT P106 Run Instance"/P106_Inst_RunModal_LookupMode,
-        // P106_Inst_RunModal_List).
-        if modal && matches!(&answer, Value::Option(o, m) if m.get(*o as usize).is_some_and(|n| n == "LookupOK")) {
+        // After a LookupOK the page variable holds the row the page closed on, and the next run of the variable opens on it
+        // (corpus:"LT P106 Run Instance"/P106_Inst_RunModal_LookupMode). Where the variable was given a record or a view,
+        // `reopen_kept_form` owns the row and the view stays.
+        let row_kept = st.borrow().set_record.is_some() && self.kept_row_measured(&st);
+        if modal
+            && !row_kept
+            && matches!(&answer, Value::Option(o, m) if m.get(*o as usize).is_some_and(|n| n == "LookupOK"))
+        {
             let instance = st.borrow().instance.clone();
             let slot = self.engine.program.objects[object as usize].rec_slot;
             if let (Some(inst), Some(slot)) = (instance, slot) {
@@ -2698,6 +2705,7 @@ impl Session {
                     let mut copy = src.borrow().clone();
                     copy.filters.clear();
                     st.borrow_mut().set_record = Some(Rc::new(RefCell::new(copy)));
+                    st.borrow_mut().variable_runs.record_of_lookup_ok = true;
                 }
             }
         }
@@ -2785,20 +2793,12 @@ impl Session {
             s.cursor = Cursor::Row;
         }
         let (hobject, hroutine, hinst) = handler;
-        let none = al_builtins::value::ACTION_MEMBERS
-            .iter()
-            .position(|m| *m == "None")
-            .unwrap_or(0) as i32;
-        let members: std::sync::Arc<[String]> = al_builtins::value::ACTION_MEMBERS
-            .iter()
-            .map(|m| m.to_string())
-            .collect();
         self.ui_state.page_handler_depth += 1;
         let handled = self.call(
             hobject,
             hroutine,
             hinst,
-            vec![page_value(st), Value::Option(none, members)],
+            vec![page_value(st), crate::pages::platform_close::action_value("None")],
         );
         self.ui_state.page_handler_depth -= 1;
         {
@@ -2836,7 +2836,7 @@ impl Session {
 
     /// Hands the open page `st` to its handler, closes it if the handler left it open, and for a
     /// modal page reports how it closed.
-    pub(super) fn answer_page(&mut self, st: &St, handler: Handler, modal: bool) -> Result<Value, Signal> {
+    pub(crate) fn answer_page(&mut self, st: &St, handler: Handler, modal: bool) -> Result<Value, Signal> {
         let (hobject, hroutine, hinst) = handler;
         let st = st.clone();
         st.borrow_mut().close.handler_started();
@@ -2856,71 +2856,12 @@ impl Session {
             self.mark_closed(&st);
             return Err(raised);
         }
-        if modal && st.borrow_mut().close.take_test_vetoed_in_handler() {
-            // A TestPage.Close() the page's OnQueryClosePage refused in the handler: RunModal raises, no OnClosePage runs
-            // (pages/triggers/PageModalQueryCloseVeto.al:167 Modal_HandlerClose_VetoAlways, :236
-            // Modal_HandlerOkThenClose_VetoAlways). Only a veto by the page's own trigger is pinned.
-            self.refuse_unpinned_modal_veto(&st)?;
-            st.borrow_mut().modal = false;
-            let id = crate::object_ids::declared_id(self.engine.program.objects[st.borrow().object as usize].id)?;
-            return Err(error_code(
-                format!("The RunModal procedure could not close the page {id} as it has already been closed."),
-                "TestCodeUnit",
-            ));
-        }
-        // A plain `TestPage.Close()` in the handler of a modal page: RunModal raises; the static RunModal of a Dialog page, with
-        // and without a record (corpus:"LT CB Handler Tests"/ModalHandler_CallsClose_RunModalOutcome), and a Page
-        // variable's RunModal of a Card given SetRecord, whose Rec is the blank record without filters afterwards
-        // (corpus:"LT BL Unopened CurrPage"/Update_Then_RunModal_Card_HandlerCloses `rec-after-close`), and a lookup List
-        // after an open over an empty view (`empty_open_test_close_measured`).
+        let vetoed_in_handler = st.borrow_mut().close.take_test_vetoed_in_handler();
         let closed_in_handler = st.borrow_mut().close.take_test_closed_in_handler();
-        if modal && closed_in_handler && !self.relation_closed_in_handler(&st) {
-            let page_type = self.engine.object_facts[st.borrow().object as usize]
-                .page_type_lower()
-                .to_string();
-            let pinned = matches!(
-                (page_type.as_str(), st.borrow().modal_run),
-                ("standarddialog", ModalRun::Static) | ("card", ModalRun::Variable)
-            ) || self.empty_open_test_close_measured(&st)?;
-            if !pinned {
-                return unsupported(
-                    "a TestPage.Close() in a ModalPageHandler of a page type or run other than a static RunModal of a StandardDialog or a Page variable's RunModal of a Card (not pinned)",
-                );
-            }
-            st.borrow_mut().modal = false;
-            self.blank_rec_after_close_in_handler(&st);
-            let id = crate::object_ids::declared_id(self.engine.program.objects[st.borrow().object as usize].id)?;
-            return Err(error_code(
-                format!("The RunModal procedure could not close the page {id} as it has already been closed."),
-                "TestCodeUnit",
-            ));
+        if modal && (vetoed_in_handler || closed_in_handler && !self.relation_closed_in_handler(&st)) {
+            return self.closed_in_modal_handler(&st, vetoed_in_handler);
         }
-        if st.borrow().open {
-            let a = self.unattended_action(&st);
-            // A save at close that raises: pages/modal_close_save_error.rs.
-            self.close_modal_left_open(&st, a)?;
-            if st.borrow().open {
-                // The platform closes the page the handler left open, and OnQueryClosePage
-                // raises again: a second message, a second refusal. The caller gets control back
-                // with the page gone and no action completed; the page's writes stay (corpus
-                // corpus:"QCM Query Close Msg Tests":
-                // ErrorInQueryClosePage_MessageConsumed_CallerRegainsControl, ..._SettlesThePagesUncommittedWrite).
-                // A refusal by a plain `false` of a modal page's own OnQueryClosePage: RunModal answers None without an error,
-                // the last error is the veto's, and OnClosePage does not run (pages/triggers/
-                // PageModalQueryCloseVeto.al:275 Modal_HandlerDoesNothing_VetoAlways; after a vetoed OK or Cancel in the
-                // handler the platform asks once more with its own action, :129, :148, :255; the next run is a clean one, :309).
-                let vetoed = st.borrow().close.vetoed();
-                if !(modal && (st.borrow().close.error() || vetoed)) {
-                    return unsupported("a page whose OnQueryClosePage refused the platform's close");
-                }
-                if vetoed {
-                    self.refuse_unpinned_modal_veto(&st)?;
-                    self.last_error = crate::pages::state::veto_error();
-                }
-                self.mark_closed(&st);
-                st.borrow_mut().result = Some("None".into());
-            }
-        }
+        self.close_page_left_open(&st, modal)?;
         // A handler that left its page torn down closed it without OK (corpus
         // testpage/lifecycle/TestPageTeardown.al:1930; the non-lookup reading is docs-only).
         if modal && !st.borrow().open && st.borrow().result.is_none() {
@@ -2933,15 +2874,7 @@ impl Session {
             return Ok(Value::Null);
         }
         let name = result.unwrap_or_else(|| "None".into());
-        let members: std::sync::Arc<[String]> = al_builtins::value::ACTION_MEMBERS
-            .iter()
-            .map(|m| m.to_string())
-            .collect();
-        let ordinal = al_builtins::value::ACTION_MEMBERS
-            .iter()
-            .position(|m| *m == name)
-            .unwrap_or(0) as i32;
-        Ok(Value::Option(ordinal, members))
+        Ok(crate::pages::platform_close::action_value(&name))
     }
 
     // ---- writing ------------------------------------------------------------------------
