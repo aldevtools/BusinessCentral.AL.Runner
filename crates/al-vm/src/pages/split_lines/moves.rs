@@ -252,6 +252,9 @@ impl Session {
                 st.borrow_mut().split = SplitLines {
                     cur: to,
                     pinned: false,
+                    // A blank line that is walked to has no value yet.
+                    first_value: false,
+                    number: None,
                     ..lines
                 };
                 landed?;

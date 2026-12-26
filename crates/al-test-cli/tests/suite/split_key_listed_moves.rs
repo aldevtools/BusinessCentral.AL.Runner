@@ -161,7 +161,7 @@ codeunit 70002 C
         P.ReadLine.Invoke();
     end;
 
-    // Any call on a control of the host, whatever it reads.
+    // A call that only reads a host control.
     [Test]
     procedure T_HostControlCalled()
     var P: TestPage "LM Action Card";
@@ -169,6 +169,31 @@ codeunit 70002 C
         ActionCardOnLast(P);
         if P.Code.Value = '' then Error('no head');
         P.Lines.Filter.SetFilter(Descr, 'x');
+    end;
+    // The number of the walked blank line is fixed at its first value: a row stored with it later collides.
+    [Test]
+    procedure T_WalkedBlankAfterATypedLine()
+    var
+        Line: Record "LM Line";
+        P: TestPage "LM List";
+        No: Integer;
+    begin
+        Line.DeleteAll();
+        for No := 1 to 3 do begin Line."Line No." := No * 10; Line.Insert(); end;
+        Commit();
+        P.OpenEdit();
+        P.First();
+        P.New();
+        P."Line No.".SetValue(35);
+        P.Descr.SetValue('x');
+        P.Last();
+        P.Next();
+        P.Descr.SetValue('y');
+        Line.Init();
+        Line."Line No." := 10030;
+        Line.Insert();
+        asserterror P.Close();
+        if StrPos(GetLastErrorText(), 'already exists') = 0 then Error('got <%1>', GetLastErrorText());
     end;
 }
 "#;
@@ -203,12 +228,17 @@ fn a_landing_beside_host_code_is_marked_at_once() {
 
 #[test]
 fn a_host_action_marks_the_parts_landing_when_the_test_calls_it() {
-    for name in ["T_HostActionReads", "T_HostControlCalled"] {
-        assert_eq!(marks(name), &[Assumption::AutoSplitKeyListedLines], "{name}");
-    }
+    assert_eq!(marks("T_HostActionReads"), &[Assumption::AutoSplitKeyListedLines]);
 }
 
 #[test]
 fn a_host_action_the_test_does_not_call_marks_nothing() {
     assert_eq!(marks("T_HostActionNotCalled"), &[]);
+    // A host control that is only read runs no code.
+    assert_eq!(marks("T_HostControlCalled"), &[]);
+}
+
+#[test]
+fn a_walked_blank_line_fixes_its_number_at_the_first_value() {
+    assert_eq!(marks("T_WalkedBlankAfterATypedLine"), &[Assumption::AutoSplitKeyListedLines]);
 }

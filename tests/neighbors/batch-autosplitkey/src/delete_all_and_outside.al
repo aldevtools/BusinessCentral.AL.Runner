@@ -115,6 +115,23 @@ codeunit 50118 "ASN Delete All"
         Error('OBS rows %1', Rows());
     end;
 
+    [Test]
+    procedure List_WalkedBlankAfterATypedLine_ValueThenStore()
+    var
+        P: TestPage "ASN Lm List";
+    begin
+        Start(P);
+        P.New();
+        P."Line No.".SetValue(35);
+        P.Tag.SetValue('X');
+        P.Last();
+        P.Next();
+        P.Tag.SetValue('y');
+        Put('', 10030, 'Q');
+        P.Close();
+        Error('OBS rows %1', Rows());
+    end;
+
     local procedure Start(var P: TestPage "ASN Lm List")
     begin
         Seed('');
