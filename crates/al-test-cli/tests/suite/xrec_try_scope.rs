@@ -101,12 +101,15 @@ codeunit 50204 "TS Tests"
 fn a_try_function_answers_no_fact_but_its_scope() {
     let l = compile(SRC);
     let mut engine = al_vm::Engine::new(l.program.clone(), blocked(&l));
-    std::sync::Arc::get_mut(&mut engine).expect("engine").write_in_try_allowed = true;
+    std::sync::Arc::get_mut(&mut engine)
+        .expect("engine")
+        .write_in_try_allowed = true;
     let codeunit = (l.program.objects.iter())
         .position(|o| o.name == "TS Tests")
         .expect("test codeunit");
     let mut hits = Vec::new();
-    let o = al_testrun::runtime::run_codeunit_each_test_alone(&engine, &l, codeunit, TestIsolation::Function, &mut hits);
+    let o =
+        al_testrun::runtime::run_codeunit_each_test_alone(&engine, &l, codeunit, TestIsolation::Function, &mut hits);
     let of = |name: &str| {
         let outcome = o.iter().find(|(n, _)| n == name).map(|(_, o)| format!("{o:?}"));
         outcome.expect("test")
