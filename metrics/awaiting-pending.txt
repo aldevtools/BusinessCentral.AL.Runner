@@ -88,6 +88,7 @@ guarded-run-consistent-two-key
 hub-disabled-login-once
 hub-login-later-runners
 install-company-triggers-all-apps
+install-platform-tables-as-session
 isolation-level-format-xml-names
 keyword-field-names
 keyword-member-names
