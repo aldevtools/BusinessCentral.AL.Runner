@@ -517,6 +517,51 @@ fn last_error_readers_mark_read_hits() {
     }
 }
 
+/// The marks of a text alone (`AlError::text_hits`) are set by the readers that show the text, not by the readers of the code and
+/// the call stack.
+#[test]
+fn only_text_readers_mark_text_hits() {
+    use crate::assumptions::{Assumption, HitBits, clear_hits, take_hit_bits};
+    let a = Assumption::HttpMockedStatusRefused;
+    let mut ctx = TestCtx::default();
+    for (reader, marks) in [
+        ("System.GetLastErrorText#1", true),
+        ("System.GetLastErrorText#2", true),
+        ("System.GetLastErrorCode#1", false),
+        ("System.GetLastErrorCallStack#1", false),
+        ("System.GetLastErrorObject#1", true),
+    ] {
+        clear_hits();
+        ctx.set_last_error(AlError {
+            message: "boom".into(),
+            code: "InvalidValue".into(),
+            text_hits: HitBits::EMPTY.with(a),
+            ..Default::default()
+        });
+        assert!(!take_hit_bits().has(a), "{reader}: set_last_error marked");
+        let _ = lookup(reader).unwrap()(&mut ctx, None, &mut [Value::Boolean(true)]);
+        assert_eq!(take_hit_bits().has(a), marks, "{reader}");
+    }
+}
+
+/// A place that hands the text to AL code asks `refuse_unpinned_text` and copies the message: the mark is set there.
+#[test]
+fn a_text_that_is_passed_on_marks_text_hits() {
+    use crate::assumptions::{Assumption, HitBits, clear_hits, take_hit_bits};
+    let a = Assumption::HttpMockedStatusRefused;
+    let e = AlError {
+        message: "boom".into(),
+        code: "InvalidValue".into(),
+        text_hits: HitBits::EMPTY.with(a),
+        ..Default::default()
+    };
+    clear_hits();
+    assert!(refuse_unpinned(&e, "the code").is_ok());
+    assert!(!take_hit_bits().has(a));
+    assert!(refuse_unpinned_text(&e, "a page's error list").is_ok());
+    assert!(take_hit_bits().has(a));
+}
+
 #[test]
 fn abs() {
     let r = call("System.Abs#1", vec![Value::Decimal((-2).into())]);

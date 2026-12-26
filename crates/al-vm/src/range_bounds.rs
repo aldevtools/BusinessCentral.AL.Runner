@@ -128,8 +128,8 @@ impl Session {
         }
     }
 
-    /// The filters of several groups on the field intersect; an empty intersection raises the error that corpus:"LT P168 GetRange
-    /// Groups" pins. A filter that is not a closed or half-open range is not modelled there.
+    /// The filters of several groups on the field intersect; an empty intersection raises the error of
+    /// corpus:"LT P168 GetRange Groups". A filter that is not a closed or half-open range is not modelled there.
     fn bound_of_groups(&self, t: &TableDef, found: &[FieldFilter], upper: bool) -> Result<Value, Signal> {
         let mut low: Option<Value> = None;
         let mut high: Option<Value> = None;
