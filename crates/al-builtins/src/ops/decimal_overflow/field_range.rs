@@ -112,7 +112,7 @@ pub fn past_field_range(d: &Decimal) -> bool {
 fn out_of_range(d: Decimal, write: FieldWrite, language: i32, field: WrittenField) -> Result<(), Signal> {
     match crate::format::decimal_range_error(&d, language) {
         Some(crate::format::FormatFail::Error { message, code }) => {
-            if !crate::format::range_error_language_pinned(language) || !pinned(write, field, d) {
+            if !crate::format::decimal_range::pinned(language) || !pinned(write, field, d) {
                 assume(Assumption::DecimalFieldWriteRange);
             }
             crate::native::raise(message, &code)

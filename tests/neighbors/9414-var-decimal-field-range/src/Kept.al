@@ -179,14 +179,14 @@ codeunit 50111 "FW Kept Tests"
     end;
 
     [Test]
-    procedure Format_French_PastTheRange()
+    procedure Format_UnmeasuredLanguage_PastTheRange()
     var
         D: Decimal;
         T: Text;
     begin
-        // BC gives the French text; main and the head give the English one.
+        // A language nobody measured keeps the English text.
         D := 10000000000000000.0;
-        GlobalLanguage(1036);
+        GlobalLanguage(1106);
         asserterror T := Format(D);
         T := GetLastErrorText();
         GlobalLanguage(1033);
