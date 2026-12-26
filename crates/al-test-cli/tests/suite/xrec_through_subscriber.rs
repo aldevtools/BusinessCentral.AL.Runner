@@ -1113,6 +1113,25 @@ fn a_subscriber_that_leaves_out_parameters_is_refused_on_the_27_series_and_flagg
     }
 }
 
+/// A subscriber that leaves out a parameter in the middle (parameters bind by name) refuses on every series: no cell has it.
+#[test]
+fn a_subscriber_that_leaves_out_a_middle_parameter_is_refused() {
+    let all = r#"local procedure One(var Row: Record "LD Row"; var IsHandled: Boolean)"#;
+    assert_eq!(LEAD.matches(all).count(), 1);
+    let src = LEAD.replace(
+        all,
+        r#"local procedure One(var Row: Record "LD Row"; FieldNo: Integer)"#,
+    );
+    for bc in ["27.5", "28.5", "29.0"] {
+        let o = run_on(&src, "LD Tests", Some(bc));
+        let (_, outcome, _) = o.iter().find(|(name, ..)| name == "Leads_One").unwrap();
+        assert!(
+            outcome.contains("xRec in a table procedure called through other code"),
+            "{bc}: {outcome}"
+        );
+    }
+}
+
 /// A Validate that OnDelete nests in a row of a `DeleteAll(true)` writes to xRec: every later reader of the row sees it
 /// (measured on BC 28.5, two rows, `Rec.Proc()` and a codeunit).
 #[test]

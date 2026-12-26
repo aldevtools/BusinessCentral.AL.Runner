@@ -143,6 +143,131 @@ fn a_procedure_reads_the_insert_xrec_where_the_ext_trigger_itself_refuses() {
     }
 }
 
+/// A table whose insert and delete triggers change Rec (42 at the call, 142 from then on) and read xRec in the way `Z Um Mode`
+/// names: `V` a Validate directly in the trigger, `VV` one whose OnValidate calls a table procedure that nests another, `P` `Rec.Proc()`.
+const UNMEASURED: &str = r#"
+table 50450 "Z Um Row"
+{
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; Serial; Integer) { }
+        field(3; Mirror; Integer) { trigger OnValidate() var Mode: Codeunit "Z Um Mode"; begin Mode.Note(xRec.Serial); end; }
+        field(4; Twice; Integer) { trigger OnValidate() begin Rec.Serial += 1000; Rec.ProcValidate(); end; }
+    }
+    keys { key(PK; Id) { Clustered = true; } }
+    procedure Proc() var Mode: Codeunit "Z Um Mode"; begin Mode.Note(xRec.Serial); end;
+    procedure ProcValidate() begin Rec.Validate(Mirror, 5); end;
+    trigger OnInsert() var Mode: Codeunit "Z Um Mode"; Via: Codeunit "Z Um Via";
+    begin
+        if not Mode.At('OI') then exit;
+        Rec.Serial += 100;
+        case Mode.How() of 'V': Rec.Validate(Mirror, 5); 'VV': Rec.Validate(Twice, 5); 'P': Rec.Proc(); 'CP': Via.Proc(Rec); end;
+    end;
+}
+tableextension 50451 "Z Um Row Ext" extends "Z Um Row"
+{
+    trigger OnBeforeInsert() var Mode: Codeunit "Z Um Mode"; begin if Mode.Touch() then if Rec.IsEmpty() then; end;
+    trigger OnBeforeDelete() var Mode: Codeunit "Z Um Mode";
+    begin
+        if Mode.Touch() then if Rec.IsEmpty() then;
+        if not Mode.At('BD') then exit;
+        Rec.Serial += 100;
+        Rec.Validate(Mirror, 5);
+    end;
+    trigger OnAfterInsert() var Mode: Codeunit "Z Um Mode";
+    begin
+        if not Mode.At('AI') then exit;
+        Rec.Serial += 100;
+        case Mode.How() of 'V': Rec.Validate(Mirror, 5); 'VV': Rec.Validate(Twice, 5); end;
+    end;
+}
+codeunit 50452 "Z Um Mode"
+{
+    SingleInstance = true;
+    var Where: Text; Reader: Text; Log: Text; Touched: Boolean;
+    procedure Start(var Row: Record "Z Um Row"; T: Text; R: Text; Touch: Boolean) var All: Record "Z Um Row";
+    begin All.DeleteAll(); Where := T; Reader := R; Touched := Touch; Log := ''; Row.Id := 1; Row.Serial := 42; end;
+    procedure At(T: Text): Boolean begin exit(Where = T); end;
+    procedure How(): Text begin exit(Reader); end;
+    procedure Touch(): Boolean begin exit(Touched); end;
+    procedure Note(V: Integer) begin Log += Format(V) + ';'; end;
+    procedure Check(Expected: Text) begin if Log <> Expected then Error('got ' + Log); end;
+}
+codeunit 50455 "Z Um Via" { procedure Proc(var Row: Record "Z Um Row") begin Row.Proc(); end; }
+codeunit 50456 "Z Um Refused"
+{
+    Subtype = Test;
+    var Mode: Codeunit "Z Um Mode";
+    [Test] procedure Touch_OI_CP() var Row: Record "Z Um Row"; begin Mode.Start(Row, 'OI', 'CP', true); Row.Insert(true); end;
+}
+codeunit 50453 "Z Um Without"
+{
+    Subtype = Test;
+    var Mode: Codeunit "Z Um Mode";
+    [Test] procedure Try_AI_V() var Row: Record "Z Um Row"; begin Mode.Start(Row, 'AI', 'V', false); TryInsert(Row); Mode.Check('142;'); end;
+    [Test] procedure Ref_AI_V() var Row: Record "Z Um Row"; Ref: RecordRef;
+    begin Mode.Start(Row, 'AI', 'V', false); Ref.GetTable(Row); Ref.Insert(true); Mode.Check('142;'); end;
+    [Test] procedure Touch_OI_V() var Row: Record "Z Um Row"; begin Mode.Start(Row, 'OI', 'V', true); Row.Insert(true); Mode.Check('142;'); end;
+    [Test] procedure Touch_OI_P() var Row: Record "Z Um Row"; begin Mode.Start(Row, 'OI', 'P', true); Row.Insert(true); Mode.Check('0;'); end;
+    [TryFunction] local procedure TryInsert(var R: Record "Z Um Row") begin R.Insert(true); end;
+}
+codeunit 50454 "Z Um With"
+{
+    Subtype = Test;
+    var Mode: Codeunit "Z Um Mode";
+    [Test] procedure Plain_OI_VV() var Row: Record "Z Um Row"; begin Mode.Start(Row, 'OI', 'VV', false); Row.Insert(true); Mode.Check('42;'); end;
+    [Test] procedure Plain_AI_VV() var Row: Record "Z Um Row"; begin Mode.Start(Row, 'AI', 'VV', false); Row.Insert(true); Mode.Check('42;'); end;
+    [Test] procedure Mark_OI_V() var Row: Record "Z Um Row"; begin Mode.Start(Row, 'OI', 'V', false); Row.Mark(true); Row.Insert(true); Mode.Check('42;'); end;
+    [Test] procedure Mark_OI_P() var Row: Record "Z Um Row"; begin Mode.Start(Row, 'OI', 'P', false); Row.Mark(true); Row.Insert(true); Mode.Check('42;'); end;
+    [Test] procedure Try_OI_V() var Row: Record "Z Um Row"; begin Mode.Start(Row, 'OI', 'V', false); TryInsert(Row); Mode.Check('42;'); end;
+    [Test] procedure Touch_BD_V() var Row: Record "Z Um Row";
+    begin Mode.Start(Row, 'BD', 'V', true); Row.Insert(); Row.Get(1); Row.Delete(true); Mode.Check('42;'); end;
+    [Test] procedure Temp_OI_P() var Row: Record "Z Um Row" temporary; begin Mode.Start(Row, 'OI', 'P', false); Row.Insert(true); Mode.Check('42;'); end;
+    [TryFunction] local procedure TryInsert(var R: Record "Z Um Row") begin R.Insert(true); end;
+}
+"#;
+
+/// Every test of `codeunit` passes, with the flag of the rule of the innermost operation on all of them or on none.
+fn assert_flagged_by_the_rule(codeunit: &str, tests: usize, flagged: bool) {
+    let o = al_testkit::outcomes_and_marks_in(UNMEASURED, codeunit);
+    assert_eq!(o.len(), tests, "{o:?}");
+    let wrong: Vec<_> = (o.iter())
+        .filter(|(_, outcome, marks)| {
+            !matches!(outcome, Outcome::Pass) || marks.contains(&Assumption::XrecInnermostOperation) != flagged
+        })
+        .collect();
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// A trigger whose own xRec is unmeasured (`unmeasured_trigger_xrec`: the call is in a TryFunction or on a RecordRef, or the
+/// extension's OnBefore trigger ran a record method on Rec): the rule of the innermost operation does not answer there. A Validate
+/// in the trigger gets a copy of Rec (142), and in the table's own OnInsert `Rec.Proc()` reads the blank xRec. These are the results
+/// the runner had before the rule, no BC measurement (al-runner issue 6924), and they do not carry the rule's flag.
+#[test]
+fn a_validate_in_a_trigger_with_an_unmeasured_xrec_keeps_its_own_copy() {
+    assert_flagged_by_the_rule("Z Um Without", 4, false);
+}
+
+/// In the same trigger a codeunit that calls the procedure refuses, as before the rule: the blank xRec would be a guess.
+#[test]
+fn a_codeunit_in_a_trigger_with_an_unmeasured_xrec_refuses() {
+    let o = al_testkit::outcomes_and_marks_in(UNMEASURED, "Z Um Refused");
+    assert!(
+        matches!(o.as_slice(), [(_, Outcome::NotRun(why), _)] if why.contains("called through other code")),
+        "{o:?}"
+    );
+}
+
+/// Where the trigger's xRec has no such mark the rule answers with the buffer at the call (42), and the test is flagged: also a
+/// Validate nested in a Validate of the trigger, through a table procedure (corpus-pr2671:"LT XMX Tests"/Nest_Ins_Val_Val_Own has it
+/// without the procedure), and the table's own
+/// trigger of a call that no cell has (a marked or a temporary record, a TryFunction, a record method on Rec in the same OnBeforeDelete).
+#[test]
+fn the_rule_flags_its_answer_in_a_trigger_whose_xrec_is_not_marked() {
+    assert_flagged_by_the_rule("Z Um With", 7, true);
+}
+
 /// The measured call (corpus PR 1794): a field read (:595), `Delete(true)` (:513), `Get` (:284) and `Count` (:262) of the extension
 /// trigger's xRec run; a table procedure called on Rec straight from the trigger runs with the call's copy (assumption
 /// `xrec-copy-at-call`, corpus PR 1912 XRecRecMethodsSTests.al:1162 `S_Ins_E1AI_TableProc`), and so does a Validate in it, whose

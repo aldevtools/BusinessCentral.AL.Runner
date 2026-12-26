@@ -4,7 +4,6 @@
 //! - what the insert, modify and delete triggers' code did to the record (`WriteTriggerRun`, pushed by `Session::run_trigger`,
 //!   noted by `Session::note_record_touch`);
 //! - which routine a frame runs, and whether it is a field OnValidate, test code or a measured event;
-//! - the xRec a nested field OnValidate trigger has after its own Rename (`Session::rename_in_nested_trigger`);
 //! - the view of an xRec (`XrecView`).
 
 use crate::Session;
@@ -162,6 +161,15 @@ impl Session {
     /// Whether subscriber `sub` declares every parameter of its event `publisher` with its `var` mark.
     pub(super) fn declares_all_params(sub: &Routine, publisher: &Routine) -> bool {
         sub.params == publisher.params && (0..publisher.params).all(|i| sub.by_var.get(i) == publisher.by_var.get(i))
+    }
+
+    /// Whether subscriber `sub` leaves out a parameter of its event `publisher` and declares a later one (they bind by name).
+    pub(super) fn leaves_out_middle_param(sub: &Routine, publisher: &Routine) -> bool {
+        let declared = |i: usize| {
+            (sub.locals.iter().take(sub.params)).any(|s| s.name.eq_ignore_ascii_case(&publisher.locals[i].name))
+        };
+        let leading = (0..publisher.params).take_while(|i| declared(*i)).count();
+        (leading..publisher.params).any(declared)
     }
 
     /// Whether `publisher` is marked exactly `[IntegrationEvent(false, false)]` (no sender, not global, not isolated): the

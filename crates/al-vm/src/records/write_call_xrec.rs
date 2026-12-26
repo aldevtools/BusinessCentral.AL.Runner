@@ -1824,17 +1824,21 @@ impl Session {
         }
     }
 
+    /// The call whose copy a Validate of `rec` that starts now gets ([`Self::write_call_validate_xrec`]), and the frame of its trigger.
+    pub(super) fn call_of_validate(&self, rec: &Rec) -> Option<(Rc<WriteCall>, usize)> {
+        let handle = Rc::as_ptr(rec) as usize;
+        let validates =
+            |call: &WriteCall| (self.validate_sites.iter()).any(|v| v.handle == handle && v.depth >= call.depth);
+        self.call_of_running_trigger(rec).filter(|(call, _)| !validates(call))
+    }
+
     /// The xRec of the OnValidate of a Validate on `rec` in a trigger of a call running on it, or in a procedure it called
     /// unqualified ([`Self::call_of_running_trigger`]), newer than every Validate running on it (`Session::validate_sites`): a copy of the
     /// call's xRec (XRecRecMethodsSTests.al header "The OnValidate of a Validate inside these triggers sees the same outer
     /// xRec"). A Validate in other code keeps main's answer, and so does one after code wrote Rec's view in a row of a
     /// `DeleteAll`, outside the act and the views of the TV cells ([`Self::row_view_served`]).
     pub(crate) fn write_call_validate_xrec(&mut self, rec: &Rec) -> Option<Rec> {
-        let (call, t) = self.call_of_running_trigger(rec)?;
-        let handle = Rc::as_ptr(rec) as usize;
-        if (self.validate_sites.iter()).any(|v| v.handle == handle && v.depth >= call.depth) {
-            return None;
-        }
+        let (call, t) = self.call_of_validate(rec)?;
         let d = self.frames.len().checked_sub(1)?;
         let place = self.copy_place(&call, rec, t, d);
         let served = self.row_view_served(&call, rec, place)?;

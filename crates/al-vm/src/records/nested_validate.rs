@@ -500,7 +500,7 @@ impl Session {
     ///   corpus:"LT XRP Tests" `proc xRec=2/22/two`).
     /// - An operation (Validate, Insert, Modify, Delete, Rename) runs on Rec: that operation's xRec, whatever code calls
     ///   ([`Session::innermost_operation_xrec`]; a running write call's copy where it has the call's view); behind a subscriber
-    ///   that leaves out parameters it refuses on the 27 series ([`Session::left_out_params_unmeasured`]).
+    ///   that leaves out parameters it refuses where no cell has them ([`Session::left_out_params_unmeasured`]).
     /// - The table's write triggers of a CRM table, and an extension's insert or delete trigger in a row no write call serves: a
     ///   blank xRec whose reads refuse.
     pub(crate) fn table_proc_xrec(&mut self, object: usize, rc: &Rec, f: &Frame) -> ProcXrec {
@@ -531,6 +531,9 @@ impl Session {
         // The insert or delete trigger of a table extension runs in a row no write call serves.
         if let Some(mark) = self.ext_trigger_xrec_running(table, rc) {
             return ProcXrec::PlainUnpinned(mark);
+        }
+        if self.other_code_in_unmeasured_operation(rc) {
+            return ProcXrec::PlainUnpinned(XREC_OF_RUNNING_CALL);
         }
         self.rename_rest_xrec(object, rc)
             .map_or(ProcXrec::Plain, ProcXrec::PlainWith)

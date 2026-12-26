@@ -73,6 +73,20 @@ impl Session {
         on
     }
 
+    /// The innermost operation on `rc`, when its xRec answers for the procedures and Validates it reaches. `None` also when that
+    /// xRec has the mark of a trigger whose own reads refuse ([`super::ext_trigger_xrec::unmeasured_trigger_xrec`]): no cell
+    /// has such a trigger, so the callers go on without the rule (a Validate gets a copy of Rec).
+    fn answering_operation(&self, rc: &Rec) -> Option<Operation> {
+        let op = self.operations_on(rc).pop()?;
+        let mark = op.xrec.borrow().unpinned_buffer;
+        (!mark.is_some_and(super::ext_trigger_xrec::unmeasured_trigger_xrec)).then_some(op)
+    }
+
+    /// Whether other code than that of `rc` itself runs in an operation on `rc` that does not answer ([`Self::answering_operation`]).
+    pub(super) fn other_code_in_unmeasured_operation(&self, rc: &Rec) -> bool {
+        !self.own_code_runs_on(rc) && !self.operations_on(rc).is_empty() && self.answering_operation(rc).is_none()
+    }
+
     /// The xRec handle a Validate of `rec` hands its triggers and events when the code that starts it runs on that same record
     /// variable ([`Self::runs_on_variable`]): the handle of the operation around it, a Validate (also of an extension's field),
     /// an Insert, a Modify or a Delete, so what any of them writes there every later reader sees. In a Validate of the table's
@@ -80,7 +94,7 @@ impl Session {
     /// corpus:"XRS Tests"/Subscriber_VarRec_NestedInnerAssignsXRecFirst, corpus:"XNV Tests"/Validate_TwoLevelInnerAssigns_OneXRec;
     /// in the others:
     /// corpus-pr2671:"LT XNO Tests"/NE_own, /NI_own, /NM_own, /ND_own, and in a Rename corpus-pr2671:"LT XMX Tests"/Nest_Ren_Val_Own.
-    /// A mark of that xRec goes with it. `None`: other code starts it, or no operation runs.
+    /// A mark of that xRec goes with it. `None`: other code starts it, or no operation answers ([`Self::answering_operation`]).
     /// In a row of a `DeleteAll(true)` it is a copy, the row as read with Rec's view at the Validate: the one of the row's write
     /// call where that answers (corpus:"LT XOV Tests"/T0_DeleteAll_Range, /TV_DeleteAll_SetRangeInTrigger,
     /// /T0_DeleteAll_Range_Temporary, /SalesHeader_DeleteAll_SubscriberAssigns), else flagged while it differs from `main`, the
@@ -91,7 +105,7 @@ impl Session {
             let image = (rec.borrow().fields.to_vec(), Some(mark));
             return Some(Self::validate_xrec_handle(rec, &image));
         }
-        let op = self.own_code_runs_on(rec).then(|| self.operations_on(rec).pop())??;
+        let op = self.own_code_runs_on(rec).then(|| self.answering_operation(rec))??;
         if op.method != RecordOp::DeleteAll {
             return Some(op.xrec);
         }
@@ -109,9 +123,9 @@ impl Session {
     /// A Validate of `rec` starts that hands `x` to its triggers; true when [`Self::leave_shared_xrec`] must end it: it is nested
     /// in the operation whose handle `x` is and a read can be flagged, or own code nests it in a row of a `DeleteAll(true)`. `main`: the values an xRec of its own has. In a pinned
     /// step of a Validate of the table's own field nothing is flagged; in the others the reads are while the values differ from
-    /// `main` and from the copy a running write call hands out, and after a write.
+    /// `main` and from the copy a running write call hands this Validate, and after a write.
     pub(crate) fn enter_nested_validate(&mut self, rec: &Rec, x: &Rec, main: &[Value]) -> bool {
-        let Some(op) = self.operations_on(rec).pop() else {
+        let Some(op) = self.answering_operation(rec) else {
             return false;
         };
         if !Rc::ptr_eq(&op.xrec, x) {
@@ -135,15 +149,16 @@ impl Session {
         let known = pinned
             || Self::same_values(&x.borrow().fields, main)
             || self
-                .live_write_call(rec)
-                .is_some_and(|c| c.xrec_holds(&x.borrow().fields));
+                .call_of_validate(rec)
+                .is_some_and(|(call, _)| call.xrec_holds(&x.borrow().fields));
         self.enter_assumed_xrec(x, !known);
         true
     }
 
-    /// The xRec a table procedure called on `rc` runs with while an operation runs on `rc` (module header); `None` when none does.
+    /// The xRec a table procedure called on `rc` runs with while an operation runs on `rc` (module header); `None` when none
+    /// answers ([`Self::answering_operation`]).
     pub(super) fn innermost_operation_xrec(&self, rc: &Rec, pinned: bool) -> Option<ProcXrec> {
-        let xrec = self.operations_on(rc).pop()?.xrec;
+        let xrec = self.answering_operation(rc)?.xrec;
         Some(if pinned {
             ProcXrec::SharedPinned(xrec)
         } else {
@@ -372,18 +387,21 @@ impl Session {
     }
 
     /// Whether a subscriber that leaves out parameters of its event ([`Self::leaves_out_params`]) stands between the innermost
-    /// operation on `rc` and the caller now, on a BC version for which its cells are not measured (`al_version::
+    /// operation on `rc` and the caller now, and no cell has it: a parameter that is not trailing
+    /// ([`Self::leaves_out_middle_param`]), or any on a BC version for which the cells are not measured (`al_version::
     /// xrec_leading_params_measured`: the 27 series refuses, owner decision 2026-12-11).
     pub(super) fn left_out_params_unmeasured(&self, rc: &Rec) -> bool {
-        if al_version::xrec_leading_params_measured(self.engine.target.as_ref()) {
-            return false;
-        }
+        let trailing = al_version::xrec_leading_params_measured(self.engine.target.as_ref());
+        let left_out = |d: usize| match d.checked_sub(1).filter(|p| trailing && self.call_stack[*p].event) {
+            Some(p) => Self::leaves_out_middle_param(self.routine_at(d).1, self.routine_at(p).1),
+            None => !trailing && self.leaves_out_params(d),
+        };
         let handle = Rc::as_ptr(rc) as usize;
         let writes = self.running_ops.borrow();
         let writes = (writes.iter()).filter(|o| o.handle() == handle && o.xrec.borrow().is_some());
         let validates = self.validate_sites.iter().filter(|v| v.handle == handle);
         let innermost = writes.map(|o| o.depth).chain(validates.map(|v| v.depth)).max();
-        innermost.is_some_and(|o| (o + 1..self.frames.len()).any(|d| self.leaves_out_params(d)))
+        innermost.is_some_and(|o| (o + 1..self.frames.len()).any(left_out))
     }
 
     /// Whether the xRec of the innermost operation on `rc` holds other fields than the buffer of `call`.

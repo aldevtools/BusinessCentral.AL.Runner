@@ -1070,16 +1070,15 @@ impl Session {
     ///
     /// That xRec is handed out by the `plain` call (`ByStatement::plain`) or by a call still in its measured shape, to the
     /// readers the call chose at its start (`WriteCall::hand_out_own_trigger`), so the OnValidate of a Validate the trigger
-    /// runs on Rec gets the copy of the call (corpus PR 1912 XRecRecMethodsSTests.al:20-21: "The OnValidate of a Validate
+    /// runs on Rec has the fields of the call's buffer (corpus PR 1912 XRecRecMethodsSTests.al:20-21: "The OnValidate of a Validate
     /// inside these triggers sees the same outer xRec"): the record at the call for a single statement, the row as read with
     /// the caller's filters for a row of a `DeleteAll` (`write_call_xrec.rs` `Session::write_call_validate_xrec`;
     /// XRecOwnValidateTests.al, runner issue 10402: pinned in a row in the cells' layouts, `WriteCall::validate_copy_pinned`,
     /// else under `xrec-copy-at-call`). On a Microsoft table, in a measured
     /// call and in a row of a `DeleteAll` of the `plain` call, it goes to that Validate only, and only in an
     /// [`OwnValidateCell`]: the trigger's xRec keeps main's view, and a procedure it calls on Rec and a `Modify` there keep
-    /// main's answer, which the probe does not read; outside the cells, and where the xRec's reads refuse
-    /// (`unpinned_buffer`: part (2) outside its measured shape), that Validate keeps main's answer, Rec just before the
-    /// Validate. A single statement of the `plain` call serves every reader on every table, as on main.
+    /// main's answer, which the probe does not read; where the xRec's reads refuse (`unpinned_buffer`: part
+    /// (2) outside its measured shape), that Validate gets a copy of Rec just before it (`Session::answering_operation`). A single statement of the `plain` call serves every reader on every table, as on main.
     fn insert_delete_table_xrec(
         &self,
         by: &ByStatement<'_>,
