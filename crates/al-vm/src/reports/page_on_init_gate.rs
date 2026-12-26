@@ -176,7 +176,7 @@ fn untraced(id: BuiltinId) -> bool {
 }
 
 impl Engine {
-    /// The facts of OnInit `routine` of report `object`, worked out once.
+    /// What the code `routine` of `object` reaches names (an OnInit, or code that starts after one), worked out once.
     fn on_init_body(&self, object: usize, routine: usize) -> OnInitBody {
         let at = (object, routine);
         let known = self
@@ -295,7 +295,7 @@ impl Session {
         if !early[at]
             .body
             .own
-            .is_disjoint(&self.engine.names_of(object, routine).own)
+            .is_disjoint(&self.engine.on_init_body(object, routine).own)
         {
             early.swap_remove(at);
             assume(Assumption::ReportPageOnInitPlace);

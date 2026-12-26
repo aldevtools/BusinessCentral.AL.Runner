@@ -367,7 +367,7 @@ pub struct Engine {
     pub(crate) lasting_effects: std::sync::Mutex<std::collections::HashMap<(usize, usize, bool), effects::Walked>>,
     /// What a run of a page's DataCaptionExpression can raise or leave behind (`effects/open_risk.rs`), per (object, routine).
     pub(crate) caption_open_risks: std::sync::Mutex<std::collections::HashMap<(usize, usize), Option<String>>>,
-    /// What the request page's OnInit of a report can do (`reports/page_on_init_gate.rs`), per (object, routine).
+    /// What the code of a routine reaches names, for the request page's OnInit (`reports/page_on_init_gate.rs`), per (object, routine).
     pub(crate) on_init_bodies: std::sync::Mutex<std::collections::HashMap<(usize, usize), reports::OnInitBody>>,
     /// Per object, per routine: what a call needs to know about the routine, found once (see [`RoutineFacts`]).
     facts: Arc<[std::sync::OnceLock<Box<[RoutineFacts]>>]>,
