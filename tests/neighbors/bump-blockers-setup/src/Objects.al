@@ -8,16 +8,6 @@ table 50100 "NB Setup"
     keys { key(PK; Id) { } }
 }
 
-table 50101 "NB Seen"
-{
-    fields
-    {
-        field(1; Id; Integer) { AutoIncrement = true; }
-        field(2; E; Text[100]) { }
-    }
-    keys { key(PK; Id) { } }
-}
-
 table 50102 "NB Other"
 {
     fields
@@ -80,7 +70,27 @@ codeunit 50103 "NB Child"
 xmlport 50100 "NB Import"
 {
     Direction = Import;
-    Format = VariableText;
+    UseRequestPage = false;
+
+    schema
+    {
+        textelement(Root)
+        {
+            tableelement(Other; "NB Other")
+            {
+                UseTemporary = true;
+                MinOccurs = Zero;
+                fieldelement(Id; Other.Id) { }
+                fieldelement(E; Other.E) { }
+            }
+        }
+    }
+}
+
+xmlport 50101 "NB Import Rows"
+{
+    Direction = Import;
+    UseRequestPage = false;
 
     schema
     {
@@ -96,6 +106,13 @@ xmlport 50100 "NB Import"
     }
 }
 
+codeunit 50104 "NB Empty"
+{
+    trigger OnRun()
+    begin
+    end;
+}
+
 codeunit 50110 "NB Open"
 {
     [EventSubscriber(ObjectType::Codeunit, Codeunit::"Company Triggers", 'OnCompanyOpen', '', false, false)]
@@ -108,6 +125,8 @@ codeunit 50110 "NB Open"
         case Note.Mode() of
             'open':
                 Note.Add('open');
+            'order':
+                Note.Add('app');
             'open-error':
                 begin
                     Note.Add('gone');
@@ -117,17 +136,19 @@ codeunit 50110 "NB Open"
                 StartSession(Id, Codeunit::"NB Child");
             'insert-session':
                 begin
+                    Done();
                     Other.Id := 1;
                     Other.Insert();
-                    if StartSession(Id, Codeunit::"NB Child") then
+                    if StartSession(Id, Codeunit::"NB Empty") then
                         Note.Add('after');
                 end;
             'modify-session':
                 begin
+                    Done();
                     Other.Get(9);
                     Other.E := 'changed';
                     Other.Modify();
-                    if StartSession(Id, Codeunit::"NB Child") then
+                    if StartSession(Id, Codeunit::"NB Empty") then
                         Note.Add('after');
                 end;
             'refused':
@@ -137,18 +158,27 @@ codeunit 50110 "NB Open"
                     WorkDate(ClosingDate(Today()));
                 end;
             'import':
-                if TryImport('') then
+                if TryImport(Xmlport::"NB Import", '<Root></Root>') then
                     Note.Add('imported');
             'import-row':
-                if TryImport('5,five') then
-                    Note.Add('imported')
+                if TryImport(Xmlport::"NB Import Rows", '<Root><Other><Id>5</Id><E>five</E></Other></Root>') then
+                    Note.Add(StrSubstNo('imported %1', Other.Count()))
                 else
                     Note.Add('not imported');
         end;
     end;
 
+    // The session this one starts opens its company too: it finds the mode taken and does nothing.
+    local procedure Done()
+    var
+        Setup: Record "NB Setup";
+    begin
+        Setup.DeleteAll();
+        Commit();
+    end;
+
     [TryFunction]
-    local procedure TryImport(Data: Text)
+    local procedure TryImport(Port: Integer; Data: Text)
     var
         Temp: Codeunit "Temp Blob";
         InS: InStream;
@@ -157,7 +187,8 @@ codeunit 50110 "NB Open"
         Temp.CreateOutStream(OutS);
         OutS.WriteText(Data);
         Temp.CreateInStream(InS);
-        Xmlport.Import(Xmlport::"NB Import", InS);
+        if not Xmlport.Import(Port, InS) then
+            Error('import failed');
     end;
 
     [EventSubscriber(ObjectType::Codeunit, Codeunit::"Company Triggers", 'OnCompanyOpenCompleted', '', false, false)]

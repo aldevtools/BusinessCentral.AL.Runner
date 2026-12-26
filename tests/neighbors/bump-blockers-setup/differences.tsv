@@ -1,1 +1,13 @@
 # key	entry
+NB Tests::Completed_Error_Ends_That_Subscriber_Only	ASSUMED company-open-completed-error-swallowed,company-open-pending-transaction,started-session-company-open (corpus PR 2501, 2655, 2924)
+NB Tests::Dependency_App_Subscriber_Runs_First	ASSUMED company-open-pending-transaction,started-session-company-open (corpus PR 2501, 2655, 2924)
+NB Tests::Host_Values_Of_A_Started_Session	ASSUMED started-session-company-open,started-session-host-values (corpus PR 2501, 2655, 2924)
+NB Tests::Import_In_TryFunction_That_Stores_No_Row	ASSUMED company-open-pending-transaction,started-session-company-open (corpus PR 2501, 2655, 2924)
+NB Tests::Import_That_Stores_A_Row_Keeps_Main	ASSUMED started-session-company-open (corpus PR 2501, 2655, 2924)
+NB Tests::Login_Subscriber_Runs	ASSUMED started-session-company-open (corpus PR 2501, 2655, 2924)
+NB Tests::Modify_Pending_And_Session_Keeps_Main	ASSUMED started-session-company-open (corpus PR 2501, 2655, 2924)
+NB Tests::Open_And_Completed_Run_Before_The_Codeunit	ASSUMED company-open-pending-transaction,started-session-company-open (corpus PR 2501, 2655, 2924)
+NB Tests::Open_Error_Makes_StartSession_False	ASSUMED started-session-company-open (corpus PR 2501, 2655, 2924)
+NB Tests::Refused_Subscriber_Keeps_Main	ASSUMED started-session-company-open (corpus PR 2501, 2655, 2924)
+NB Tests::Subscriber_Starts_A_Session	ASSUMED started-session-company-open (corpus PR 2501, 2655, 2924)
+NB Tests::Subscriber_Starts_A_Session_With_An_Insert_Pending	ASSUMED company-open-pending-transaction,started-session-company-open (corpus PR 2501, 2655, 2924)

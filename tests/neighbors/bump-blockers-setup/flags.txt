@@ -1,0 +1,3 @@
+# Disabled isolation where the test codeunit requires it: only there a session starts.
+--isolation
+required

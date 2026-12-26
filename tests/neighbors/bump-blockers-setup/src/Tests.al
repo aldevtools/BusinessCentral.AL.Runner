@@ -9,7 +9,13 @@ codeunit 50120 "NB Tests"
         Setup: Record "NB Setup";
         Seen: Record "NB Seen";
         Other: Record "NB Other";
+        BaseArm: Record "NB Base Arm";
     begin
+        BaseArm.DeleteAll();
+        if Mode = 'order' then begin
+            BaseArm.Id := 1;
+            BaseArm.Insert();
+        end;
         Seen.DeleteAll();
         Other.DeleteAll();
         Other.Id := 9;
@@ -53,6 +59,12 @@ codeunit 50120 "NB Tests"
     end;
 
     [Test]
+    procedure Dependency_App_Subscriber_Runs_First()
+    begin
+        Check('order', 'true:base;app;run;');
+    end;
+
+    [Test]
     procedure Open_Error_Makes_StartSession_False()
     begin
         Check('open-error', 'false:');
@@ -79,7 +91,7 @@ codeunit 50120 "NB Tests"
     [Test]
     procedure Subscriber_Starts_A_Session_With_An_Insert_Pending()
     begin
-        Check('insert-session', 'true:child;after;run;');
+        Check('insert-session', 'true:after;run;');
     end;
 
     [Test]
@@ -96,7 +108,7 @@ codeunit 50120 "NB Tests"
     begin
         Arm('');
         WorkDate(20200102D);
-        ApplicationArea('Basic');
+        ApplicationArea('#Basic');
         Expected := 'true:false Background [] 2020-01-02 ' + Format(GlobalLanguage()) + ';';
         Actual := Start(Codeunit::"NB Host Values");
         if Actual <> Expected then

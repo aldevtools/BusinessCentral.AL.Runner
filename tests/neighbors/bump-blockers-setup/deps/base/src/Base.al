@@ -1,10 +1,16 @@
-table 50150 "NB Log"
+table 50101 "NB Seen"
 {
     fields
     {
         field(1; Id; Integer) { AutoIncrement = true; }
-        field(2; E; Text[50]) { }
+        field(2; E; Text[100]) { }
     }
+    keys { key(PK; Id) { } }
+}
+
+table 50150 "NB Base Arm"
+{
+    fields { field(1; Id; Integer) { } }
     keys { key(PK; Id) { } }
 }
 
@@ -14,9 +20,12 @@ codeunit 50159 "NB Base Open"
     [EventSubscriber(ObjectType::Codeunit, Codeunit::"Company Triggers", 'OnCompanyOpen', '', false, false)]
     local procedure OnOpen()
     var
-        Log: Record "NB Log";
+        Arm: Record "NB Base Arm";
+        Seen: Record "NB Seen";
     begin
-        Log.E := 'base';
-        Log.Insert();
+        if Arm.Get(1) then begin
+            Seen.E := 'base';
+            Seen.Insert();
+        end;
     end;
 }
