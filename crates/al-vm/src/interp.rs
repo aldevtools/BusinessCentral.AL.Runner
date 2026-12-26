@@ -528,7 +528,7 @@ impl Session {
         match set {
             None => {
                 // A session StartSession started has none, whatever its starter set (corpus-pr2924:"LT SHV Tests"/StartedSession_VAR_RUN).
-                if self.background_session {
+                if self.background_session && self.started_with_client() {
                     al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::StartedSessionHostValues);
                 }
                 Ok(Value::Text(self.application_areas.clone().into()))

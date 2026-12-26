@@ -123,15 +123,56 @@ fn a_session_a_subscriber_starts_opens_its_company_too() {
     assert_eq!(started(&[open]), "true:open;open;run;run;");
 }
 
-/// A subscriber that starts a session every time ends: the session its session starts opens as if it had no subscriber.
+/// What `Starter.Start` answers when the OnCompanyOpen subscriber starts a session while `more` holds.
+fn started_nested(more: &str) -> String {
+    let body =
+        format!("if {more} then begin L.E := 'open'; L.Insert(); Commit(); StartSession(I, Codeunit::Started); end;");
+    started(&[sub(50920, "OnCompanyOpen", &body)])
+}
+
+/// A session a subscriber starts is a started session like any other, at every depth: it opens its company, and its subscribers
+/// may start one too (the steps of corpus-pr2501:"LT COS Tests", the NONE.SESSION cells, put together).
 #[test]
-fn a_subscriber_that_always_starts_a_session_ends() {
-    let open = sub(
-        50920,
-        "OnCompanyOpen",
-        "L.E := 'open'; L.Insert(); Commit(); StartSession(I, Codeunit::Started);",
+fn a_session_opens_its_company_at_every_depth() {
+    for depth in [1, 2, 5] {
+        let expected = format!("true:{}{}", "open;".repeat(depth), "run;".repeat(depth + 1));
+        assert_eq!(started_nested(&format!("L.Count() < {depth}")), expected);
+    }
+}
+
+/// A subscriber that starts a session every time never ends: the session the test started opens as if it had no subscriber, and
+/// nothing a subscriber committed on the way stays.
+#[test]
+fn a_subscriber_that_always_starts_a_session_leaves_mains_answer() {
+    assert_eq!(started_nested("true"), "true:run;");
+    assert!(!marked());
+}
+
+/// A subscriber that sleeps, in each of the events: not measured, so the session opens as if it had no subscriber.
+#[test]
+fn a_subscriber_that_sleeps_leaves_the_session_as_if_none_had_run() {
+    for event in ["OnCompanyOpen", "OnCompanyOpenCompleted"] {
+        assert_eq!(
+            started(&[sub(50920, event, "Sleep(2000); L.E := 'open'; L.Insert();")]),
+            "true:run;"
+        );
+        assert!(!marked(), "{event}");
+    }
+}
+
+/// A session started from a session without a client: no cell reads its ApplicationArea, so it answers main's value, the starter's.
+#[test]
+fn a_session_started_without_a_client_reads_its_starters_application_area() {
+    let base = BASE.replace(
+        "procedure Start(): Text",
+        "procedure Area(): Text var S: Record Seen; I: Integer; begin ApplicationArea('#Basic'); StartSession(I, Codeunit::Reads); S.FindLast(); exit(S.E); end; procedure Start(): Text",
     );
-    assert_eq!(started(&[open]), "true:open;run;run;");
+    let reads = "codeunit 50906 Reads { trigger OnRun() var S: Record Seen; begin S.E := '[' + ApplicationArea() + ']'; S.Insert(); end; }";
+    let src = format!("{base} {reads}");
+    let mut s = session(&[("A", &[], &src, true)]);
+    s.set_clientless_session(true);
+    assert_eq!(call(&mut s, "Area"), "[#Basic]");
+    assert!(!hit_bits().has(Assumption::StartedSessionHostValues));
 }
 
 /// `--affected`: a .NET call of a subscriber in a session a test starts is the test's (`Session::note_dotnet`). The call itself has

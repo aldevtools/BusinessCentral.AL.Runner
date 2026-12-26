@@ -32,10 +32,16 @@ pub struct StartedOpen {
     plan: std::rc::Rc<[OpenStep]>,
     /// The last session started did not open its company: an OnCompanyOpen subscriber raised an error.
     pub(crate) failed: bool,
-    /// The running session was started by a company-open subscriber of a started session. It starts no session itself: a
-    /// subscriber that starts one each time would never end.
-    pub(crate) from_open: bool,
+    /// How many of the sessions running now a company-open subscriber of a started session started.
+    pub(crate) from_open: usize,
+    /// A subscriber started sessions without an end ([`MAX_FROM_OPEN`]): the session the test started, and every one below it,
+    /// opens as if it had no subscriber.
+    pub(crate) endless: bool,
 }
+
+/// The guard against a subscriber that starts a session each time, which never ends: with this many sessions open inside one
+/// another the next start gives main's answer for all of them. Not a value of BC.
+pub(crate) const MAX_FROM_OPEN: usize = 16;
 
 /// How the open of a started session ended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -163,6 +169,10 @@ impl Session {
                 _ => Opened::NotRun,
             };
             break;
+        }
+        // A Sleep in a subscriber: neither the starter's time after it nor the Timeout of the call is measured.
+        if self.started_open.endless || self.slept_in_test != before.slept_in_test {
+            opened = Opened::NotRun;
         }
         if opened == Opened::Ran {
             self.commit_before_completed_step();
