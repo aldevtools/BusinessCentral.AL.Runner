@@ -6,12 +6,14 @@
 //! again, and a read starts at the beginning. The copy of what is left after a read (`ImageHandlerResourceStreams.al` :103-104 and
 //! its likes: `EOS` Yes) is not this rule: the stream is then not at its start and keeps the end-of-stream position of main.
 //!
-//! The pin names the stream's maker, its encoding argument, its position and its use; an image file as a resource is not measured
-//! ([`starts_as_image`]). A stream that does not match keeps main's result: the copy drains it.
+//! The pin names the stream's maker, its encoding argument, its position and its use. An image resource is not in it
+//! ([`starts_as_image`]): a PNG or JPEG resource, and an `HttpContent` stream of a PNG, a JPEG or bytes with the ZIP signature, at their start
+//! stay there under `Assumption::CopyStreamResourceContentStays` (corpus PR 2770). A stream that does not match keeps main's
+//! result: the copy drains it.
 //!
 //! Entry point: [`stays_after_whole_copy`] (`CopyStream` of two streams, `stream_copy`).
 
-use crate::assumptions::{Assumption, hit};
+use crate::assumptions::{Assumption, assume, hit};
 use crate::stream::{Encoding, InState, Made};
 
 /// The signatures of the image files the ImageHandler knows (PNG, JPEG, GIF, BMP, TIFF, ICO, WebP): a resource that starts so is
@@ -44,19 +46,32 @@ fn restart_measured(s: &InState) -> bool {
 /// A stream a `ResetPosition` or `Position := 1` brought back to its start is a fresh one (H1 cells: after a read of 2, a whole
 /// `ReadText`, a count copy, or no read at all), for the kinds of [`restart_measured`].
 pub(crate) fn stays_after_whole_copy(s: &InState) -> bool {
-    let maker = match s.made {
-        Made::Resource => s.enc == Encoding::MsDos && !s.with_data(starts_as_image),
-        Made::RdlcLayout | Made::WordLayout => true,
-        Made::Other | Made::HttpContent => false,
+    let assumption = match s.made {
+        Made::Resource if s.enc != Encoding::MsDos => return false,
+        Made::Resource if !s.with_data(starts_as_image) => Assumption::ImageHandlerMeasuredImages,
+        Made::Resource if s.with_data(starts_as_png_or_jpeg) => Assumption::CopyStreamResourceContentStays,
+        Made::HttpContent if s.with_data(|d| starts_as_png_or_jpeg(d) || d.starts_with(b"PK\x03\x04")) => {
+            Assumption::CopyStreamResourceContentStays
+        }
+        Made::RdlcLayout | Made::WordLayout => Assumption::ImageHandlerMeasuredImages,
+        Made::Resource | Made::HttpContent | Made::Other => return false,
     };
-    let stays = maker
-        && s.pos.get() == 0
+    let stays = s.pos.get() == 0
         && (!s.moved_by_call || restart_measured(s))
         && !(s.hit_end || s.shared_by_assign || s.marked_by_other_use());
     if stays {
-        hit(Assumption::ImageHandlerMeasuredImages);
+        match assumption {
+            Assumption::ImageHandlerMeasuredImages => {
+                hit(assumption);
+            }
+            _ => assume(assumption),
+        }
     }
     stays
+}
+
+fn starts_as_png_or_jpeg(b: &[u8]) -> bool {
+    b.starts_with(b"\x89PNG") || b.starts_with(&[0xFF, 0xD8])
 }
 
 #[cfg(test)]
@@ -82,7 +97,7 @@ mod tests {
     }
 
     #[test]
-    fn another_maker_another_encoding_or_an_image_keeps_main() {
+    fn another_maker_another_encoding_or_an_unmeasured_image_keeps_main() {
         assert!(!stays_after_whole_copy(&InState::snapshot(
             b"hello".to_vec(),
             Encoding::MsDos
@@ -93,7 +108,9 @@ mod tests {
         assert!(!stays_after_whole_copy(
             &InState::snapshot(b"hello".to_vec(), Encoding::Utf8).made_by(Made::Resource)
         ));
-        assert!(!stays_after_whole_copy(&resource(b"\x89PNG\r\n")));
+        assert!(!stays_after_whole_copy(&resource(b"GIF89a")));
+        // A PNG resource stays (corpus PR 2770 MediaImportStreamSources.al RES_PNG_NO_IMPORT).
+        assert!(stays_after_whole_copy(&resource(b"\x89PNG\r\n")));
     }
 
     #[test]
