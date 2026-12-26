@@ -170,8 +170,8 @@ impl Session {
     /// `IF- Yes 1/I2/1;IR 1/I2/1;IN1=1 1/I2/2;IR 1/I2/2;IN1=0 1/I2/2;`, *_Validate_FilterOther_ the same, *_FilterOwn_Validate_
     /// `log FS` `SF- off;` on a hidden part). The facts of the cells: the host is a ListPlus with triggers of
     /// `LOOKUP_HOST_TRIGGERS`, run modal as a lookup for edit; the part has a SubPageLink of field entries, `Editable = false`
-    /// or a row in the new view, and triggers of `LOOKUP_PART_TRIGGERS`, and shows its rows ascending; neither page has an
-    /// extension or a subscriber; the test's calls are those of `calls_of_lookup_cells`. The count of rows does not matter
+    /// or a row in the new view, and triggers of `LOOKUP_PART_TRIGGERS`, in any order of its rows; neither page has an
+    /// extension or a subscriber; the test's calls are those of the matrix (`ends_landing`). The count of rows does not matter
     /// (corpus-pr2922:"LT R1B CntFNA Tests", corpus-pr2922:"LT R1B CntA Tests"): the part reads one load. Every other landing keeps `=><`; on a part that declares OnFindRecord the host remembers it
     /// (`PageState::part_filter_unmeasured`). A part that cannot tell the two apart keeps `=><` as well (`landing_unseen`).
     pub(super) fn linked_part_lands_at_start(&mut self, st: &St) -> Result<bool, Signal> {
@@ -180,12 +180,7 @@ impl Session {
             return Ok(false);
         };
         let rec = self.page_rec(st);
-        let served = self.linked_part_of_lookup(&host, st, control)?
-            && rec.borrow().ascending
-            // A part that follows the rule of `landed_part_reads.rs` had measured calls only (QP3R/F_NEXT_F2_OK_3).
-            && (st.borrow().filter_landed
-                || Self::calls_of_lookup_cells(page_of(&self.engine(), &host), &host.borrow().tree_calls))
-            && !host.borrow().tree_calls_unknown
+        let served = self.lookup_part_reads(&host, st, control)?
             // An editable part is measured with rows only (ALook and AEdit cells of runner PR 12109, `AEdit_Zok`).
             && (flag_denied(&self.engine(), st.borrow().object as usize, "Editable")?
                 || self.first_view_row_key(st)?.is_some());

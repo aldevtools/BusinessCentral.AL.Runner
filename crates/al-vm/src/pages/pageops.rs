@@ -848,9 +848,10 @@ impl Session {
             PageMethod::Close if method.recv() != PageRecv::Page => self.page_close(st),
             m @ (PageMethod::First | PageMethod::Last | PageMethod::Next | PageMethod::Previous) => {
                 self.require_open(st)?;
+                let unread = m == PageMethod::Last && self.landed_part_before_last(st)?;
                 let moved = self.page_move(st, m)?;
-                if m == PageMethod::Last && matches!(moved, Value::Boolean(true)) {
-                    self.landed_part_after_last(st)?;
+                if unread && matches!(moved, Value::Boolean(true)) {
+                    st.borrow_mut().row_unread = true;
                 }
                 Ok(moved)
             }

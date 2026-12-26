@@ -1222,8 +1222,8 @@ impl Session {
             let rec = self.page_rec(child);
             let keeps_link = self.part_sync_keeps_same_link.take();
             let same = Self::same_link_filters(&rec, &fields, &fresh);
-            // A part a test filter landed reads again from its row, not from the open (`landed_part_reads.rs`).
-            if same && self.landed_part_keeps_link(host, child, control)? {
+            // A linked part of a lookup reads again from its row, not from the open (`landed_part_reads.rs`).
+            if same && self.landed_part_keeps_link(host, child)? {
                 return Ok(());
             }
             if same

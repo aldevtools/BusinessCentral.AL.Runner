@@ -2505,7 +2505,7 @@ impl Session {
             return Ok(());
         };
         // The own action of such a part reads after its body, with an Update or without (`landed_part_after_own_action`).
-        let own_action = st.borrow().filter_landed && st.borrow().running_action.is_some();
+        let own_action = st.borrow().running_action.is_some() && self.is_landed_part(st)?;
         self.landed_parts_asked_in_action(st)?;
         if own_action || (by_update && self.landed_part_reads_again(st)?) {
             return Ok(());

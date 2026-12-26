@@ -599,11 +599,10 @@ pub struct PageState {
     /// The landing read started with OnFindRecord(`-`) after a TestPart filter (`find_list_part`): the window starts
     /// at the first row of the view, so the open read's tail does not step back with OnNextRecord(-1).
     pub landed_from_view_start: bool,
-    /// The last landing of the part was a test filter's that found a row and read each row once (`linked_part_lands_at_start`):
-    /// one read of the row it stands on is pending (`landed_part_reads.rs`).
-    pub filter_landed: bool,
-    /// `Last()` left a read of the row such an editable part stands on pending, though OnAfterGetRecord ran for it last.
-    pub last_row_unread: bool,
+    /// The test made a call on this lookup host or a part of it that ends the rule of `landed_part_reads.rs`.
+    pub lookup_reads_ended: bool,
+    /// `Last()` left a read of the row such a part stands on pending, though OnAfterGetRecord ran for it last.
+    pub row_unread: bool,
     /// The read of the host's row between the save of its edit and the body of its action is running.
     pub action_saves_first: bool,
     /// The window the page holds starts at the first row of the view: such a landing read, or the open read of the same part

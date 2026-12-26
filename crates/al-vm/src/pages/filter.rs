@@ -380,7 +380,7 @@ impl Session {
             }
             drop(s);
             if linked {
-                self.mark_landed_parts(st)?;
+                self.landed_part_after_filter(st)?;
             }
             r
         } else {
