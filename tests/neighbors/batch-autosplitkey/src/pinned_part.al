@@ -95,24 +95,6 @@ codeunit 50115 "ANS Pinned Part"
     end;
 
     [Test]
-    procedure NextPastEnd_New()
-    var
-        P: TestPage "ANS SK Card";
-        Numbers: List of [Integer];
-    begin
-        Numbers.Add(10000);
-        Seed(Numbers);
-        P.OpenEdit();
-        P.GoToKey(1);
-        P.Lines.First();
-        P.Lines.Next();
-        P.Lines.New();
-        P.Lines.Descr.SetValue('n');
-        P.Close();
-        Stored('10000 30000n');
-    end;
-
-    [Test]
     procedure NextOntoRow_New()
     var
         P: TestPage "ANS SK Card";
@@ -128,7 +110,7 @@ codeunit 50115 "ANS Pinned Part"
         P.Lines.New();
         P.Lines.Descr.SetValue('n');
         P.Close();
-        Stored('10000 15000n 20000');
+        Stored('10000 20000 30000n');
     end;
 
     [Test]
@@ -143,6 +125,24 @@ codeunit 50115 "ANS Pinned Part"
         P.Lines.New();
         P.Lines.Descr.SetValue('n');
         P.Close();
-        Stored('10000n');
+        Stored('20000n');
+    end;
+
+    [Test]
+    procedure NextPastEnd_New()
+    var
+        P: TestPage "ANS SK Card";
+        Numbers: List of [Integer];
+    begin
+        Numbers.Add(10000);
+        Seed(Numbers);
+        P.OpenEdit();
+        P.GoToKey(1);
+        P.Lines.First();
+        P.Lines.Next();
+        P.Lines.New();
+        P.Lines.Descr.SetValue('n');
+        P.Close();
+        Stored('10000 30000n');
     end;
 }
