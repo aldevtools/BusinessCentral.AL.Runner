@@ -225,6 +225,12 @@ fn into(ctx: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Result<Val
             text_target == Some(true),
         ));
     }
+    // The probe does not have any other content that raises, a RecordRef for one: it stays refused.
+    if code & BUILTIN_ARGUMENT != 0 && matches!(result, Err(Signal::Error(_))) {
+        return Err(Signal::unsupported(
+            "a Variant holding this content as the Text argument of a builtin (not pinned: docs/probes-needed.md \"Variant\")",
+        ));
+    }
     super::option_field_variant::conversion_error(ctx.language(), held, text_target, code & PLACES != 0, result)
 }
 

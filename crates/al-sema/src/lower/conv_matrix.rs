@@ -260,17 +260,10 @@ impl super::Lowerer<'_> {
     }
 
     /// `value`, of type Variant, on its way into `target` at a place the probe of assumption `variant-no-text-into-text`
-    /// measured: into a Text or Code every content that is no text raises, when the source is measured too (a variable, an array
-    /// element, a call, a conditional expression). Anything else goes the way of [`Self::variant_into`].
+    /// measured: into a Text or Code every content that is no text raises, when the source is measured too
+    /// ([`measured_source`]). Anything else goes the way of [`Self::variant_into`].
     pub(super) fn variant_into_measured(&self, target: &Ty, value: al_ir::Expr, at: i32) -> super::L<al_ir::Expr> {
-        let source = matches!(
-            value,
-            al_ir::Expr::Load(_)
-                | al_ir::Expr::Call { .. }
-                | al_ir::Expr::InterfaceCall { .. }
-                | al_ir::Expr::Ternary(..)
-        );
-        if source && matches!(target, Ty::Text(_) | Ty::Code(_)) {
+        if measured_source(&value) && matches!(target, Ty::Text(_) | Ty::Code(_)) {
             self.variant_into_text(target, value, al_builtins::conv::MEASURED | at)
         } else if at == 0 {
             self.variant_into(target, value)
@@ -343,6 +336,16 @@ impl super::Lowerer<'_> {
     /// answers the Boolean for the values measured as a condition and refuses the others (`conv::variant`).
     pub(super) fn variant_condition(&self, value: al_ir::Expr) -> super::L<al_ir::Expr> {
         into_call(value, al_builtins::conv::AS_CONDITION)
+    }
+}
+
+/// Whether the probe of assumption `variant-no-text-into-text` has the source of the Variant `value`: a variable, an array element,
+/// a call, or a conditional expression of two such sources. `FieldRef.Value` is none: it converts.
+fn measured_source(value: &al_ir::Expr) -> bool {
+    match value {
+        al_ir::Expr::Load(_) | al_ir::Expr::Call { .. } | al_ir::Expr::InterfaceCall { .. } => true,
+        al_ir::Expr::Ternary(_, yes, no) => measured_source(yes) && measured_source(no),
+        _ => false,
     }
 }
 

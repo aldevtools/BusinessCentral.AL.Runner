@@ -4,6 +4,7 @@ table 50361 "VTP Row"
     {
         field(1; Id; Integer) { }
         field(2; Txt; Text[30]) { }
+        field(3; Flag; Boolean) { }
     }
 }
 
@@ -52,7 +53,9 @@ codeunit 50365 "VTP Places"
         Help: Codeunit "VTP Help";
         Taker: Interface "VTP Taker";
         FromRecord: RecordRef;
+        Field: FieldRef;
         Held: Variant;
+        Other: Variant;
         Several: array[2] of Variant;
         Texts: List of [Text];
         Codes: List of [Code[20]];
@@ -62,6 +65,7 @@ codeunit 50365 "VTP Places"
         Json: JsonObject;
     begin
         Held := V;
+        Row.Flag := true;
         case Place of
             // Places the probe of assumption variant-no-text-into-text measured.
             'variable into field':
@@ -105,6 +109,8 @@ codeunit 50365 "VTP Places"
                     Pairs.Add(Held, 'x');
                     AsText := Pairs.Keys.Get(1);
                 end;
+            'conditional':
+                AsText := Row.IsEmpty() ? Held : Other;
             'strlen':
                 AsText := Format(StrLen(Held));
             'text builder append':
@@ -113,6 +119,20 @@ codeunit 50365 "VTP Places"
                     AsText := Builder.ToText();
                 end;
             // Places and sources it did not measure: the result of main stays.
+            'conditional field ref first':
+                begin
+                    FromRecord.GetTable(Row);
+                    Field := FromRecord.Field(3);
+                    AsText := Row.IsEmpty() ? Field.Value() : Held;
+                end;
+            'conditional field ref second':
+                begin
+                    FromRecord.GetTable(Row);
+                    Field := FromRecord.Field(3);
+                    AsText := (not Row.IsEmpty()) ? Held : Field.Value();
+                end;
+            'conditional other type':
+                AsText := (not Row.IsEmpty()) ? Held : Row.Id;
             'var argument':
                 begin
                     ChangeText(Held);
@@ -508,9 +528,81 @@ codeunit 50366 "VTP Tests"
     end;
 
     [Test]
+    procedure Conditional_Integer()
+    begin
+        Show('conditional', 3);
+    end;
+
+    [Test]
+    procedure Conditional_Duration()
+    begin
+        Show('conditional', ADuration());
+    end;
+
+    [Test]
+    procedure Conditional_RecordId()
+    begin
+        Show('conditional', ARecordId());
+    end;
+
+    [Test]
+    procedure Conditional_Unassigned()
+    begin
+        Show('conditional', Nothing());
+    end;
+
+    [Test]
+    procedure Conditional_Record()
+    begin
+        Show('conditional', ARecord());
+    end;
+
+    [Test]
+    procedure Conditional_TransactionType()
+    begin
+        Show('conditional', TransactionType::Update);
+    end;
+
+    [Test]
     procedure TextBuilderAppend_Integer()
     begin
         Show('text builder append', 3);
+    end;
+
+    [Test]
+    procedure ConditionalFieldRefFirst_Integer()
+    begin
+        Show('conditional field ref first', 3);
+    end;
+
+    [Test]
+    procedure ConditionalFieldRefFirst_Duration()
+    begin
+        Show('conditional field ref first', ADuration());
+    end;
+
+    [Test]
+    procedure ConditionalFieldRefSecond_Integer()
+    begin
+        Show('conditional field ref second', 3);
+    end;
+
+    [Test]
+    procedure ConditionalFieldRefSecond_Duration()
+    begin
+        Show('conditional field ref second', ADuration());
+    end;
+
+    [Test]
+    procedure ConditionalOtherType_Integer()
+    begin
+        Show('conditional other type', 3);
+    end;
+
+    [Test]
+    procedure ConditionalOtherType_Duration()
+    begin
+        Show('conditional other type', ADuration());
     end;
 
     [Test]
@@ -781,6 +873,12 @@ codeunit 50366 "VTP Tests"
     procedure DictionaryKey_TransactionType()
     begin
         Show('dictionary key', TransactionType::Update);
+    end;
+
+    [Test]
+    procedure Conditional_DateFormula()
+    begin
+        Show('conditional', AFormula());
     end;
 
     [Test]
@@ -1060,6 +1158,18 @@ codeunit 50366 "VTP Tests"
     end;
 
     [Test]
+    procedure ListAdd_RecordRef()
+    begin
+        Show('list add', ARecordRef());
+    end;
+
+    [Test]
+    procedure Strlen_RecordRef()
+    begin
+        Show('strlen', ARecordRef());
+    end;
+
+    [Test]
     procedure SwedishText_Integer()
     begin
         Show('swedish text', 3);
@@ -1099,6 +1209,11 @@ codeunit 50366 "VTP Tests"
     local procedure ARecord() Row: Record "VTP Row"
     begin
         Row.Id := 7;
+    end;
+
+    local procedure ARecordRef() FromRecord: RecordRef
+    begin
+        FromRecord.Open(Database::"VTP Row");
     end;
 
     local procedure AFormula() Formula: DateFormula
