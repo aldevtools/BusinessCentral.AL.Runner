@@ -91,6 +91,8 @@ impl<'a> Calculation<'a> {
             (None, _) => Ok(d),
             (Some(')'), _) => Err(Fault::Sentence(NOT_OPENED)),
             (Some('('), r) if r.ends_with(')') => Err(Fault::Sentence(NOT_OPENED)),
+            // `(2)(3` is 2.
+            (Some('('), r) if number(r).is_some_and(|n| !n.signed) => Ok(d),
             (Some(op), "") => Err(Fault::NoValueAfter(op)),
             _ => Err(Fault::Whole),
         }
@@ -165,9 +167,9 @@ impl<'a> Calculation<'a> {
 /// The value of a typed calculation, or the sentence of its refusal. A sign at the end belongs to the whole text: `1+2-` is -3 and
 /// `1+` is 1.
 fn calculation(text: &str) -> Result<Decimal, String> {
-    let t = text.trim_end_matches(' ');
+    let t = text.trim_matches(' ');
     let signless = t.strip_suffix(['-', '+']).filter(|r| !r.trim_matches(' ').is_empty());
-    let value = Calculation::value(signless.unwrap_or(text));
+    let value = Calculation::value(signless.unwrap_or(t));
     value
         .map(|d| match signless {
             Some(_) if t.ends_with('-') => -d,
@@ -213,12 +215,16 @@ pub fn read(text: &str, max: u32) -> Typed {
 
 /// The typed text `text` in an Integer or BigInteger control: a number with a sign on either side or in parentheses, which make it
 /// negative; thousands separators stand anywhere behind the first digit, and only zeros behind the point. A calculation is none
-/// (observed on a local BC, standalone app `Typed decimal more`: Typed_Int1 to Typed_Int5).
-pub fn read_integer(text: &str) -> Option<Decimal> {
+/// (observed on a local BC, standalone app `Typed decimal more`: Typed_Int1 to Typed_Int5). A BigInteger also takes blanks behind a minus
+/// sign in front (`Typed number forms`: Typed_BigInteger2, Typed_IntegerForms).
+pub fn read_integer(text: &str, big: bool) -> Option<Decimal> {
     let t = text.trim_matches(' ');
+    if big && let Some(r) = t.strip_prefix('-').and_then(|r| r.strip_prefix(' ')) {
+        return number(r).filter(|n| !n.signed && n.places == 0).map(|n| -n.value);
+    }
     let inner = t.strip_prefix('(').and_then(|r| r.strip_suffix(')'));
     let n = number(inner.unwrap_or(t))?;
-    if n.places > 0 || (inner.is_some() && n.signed) {
+    if n.places > 0 || inner.is_some_and(|r| n.signed || r.contains(' ')) {
         return None;
     }
     Some(if inner.is_some() { -n.value } else { n.value })
@@ -292,7 +298,7 @@ const CALCULATION: [[&str; 3]; 3] = [
     ],
 ];
 
-/// The German or Dutch text of a refusal of a Decimal entry; `hint` is the Refresh hint. The sentence in front stays English
+/// The German or Dutch text of a refusal of a Decimal or Integer entry (`Typed number forms`: Language_*); `hint` is the Refresh hint. The sentence in front stays English
 /// (corpus-pr2842:"TP Typed Decimal Entries"/Language_1031, Language_1043). `None`: not such a refusal.
 pub fn translated(language: i32, msg: &str, hint: &str) -> Option<String> {
     let german = match language {
@@ -305,6 +311,18 @@ pub fn translated(language: i32, msg: &str, hint: &str) -> Option<String> {
             true => format!("{head} Dieses Feld kann maximal {max} Dezimalstellen enthalten."),
             false => format!("{head} Het veld kan maximaal {max} decimale posities bevatten."),
         }
+    } else if let Some((head, c)) = msg.strip_suffix('.').and_then(|m| m.rsplit_once(NO_VALUE_AFTER))
+        && c.chars().count() == 1
+    {
+        match german {
+            true => format!("{head}Ein Wert fehlt nach '{c}'."),
+            false => format!("{head}Waarde ontbreekt na {c}."),
+        }
+    } else if let Some((head, value)) = msg
+        .strip_suffix("\" can't be evaluated into type Integer.")
+        .and_then(|m| m.split_once("'. The value \""))
+    {
+        format!("{head}'. {}", not_evaluated(value, "Integer", language)?)
     } else if let Some((head, [_, de, nl])) = CALCULATION.iter().find_map(|s| Some((msg.strip_suffix(s[0])?, s))) {
         format!("{head}{}", if german { de } else { nl })
     } else {
@@ -387,6 +405,7 @@ mod tests {
             ("1.5E+1", "1.5E"),
             ("5-3E2", "3E2"),
             ("1 + 3E2", " 3E2"),
+            (" 1E2", "1E2"),
             ("2 * 3 4", " 3 4"),
         ] {
             assert_eq!(shown(text, 2), not_a_part(part), "{text}");
@@ -431,11 +450,12 @@ mod tests {
             ("5.", 5),
             ("-1,234", -1234),
         ] {
-            assert_eq!(read_integer(text), Some(value.into()), "{text}");
+            assert_eq!(read_integer(text, false), Some(value.into()), "{text}");
         }
-        for text in [",5", "1+1", "1.5", "1 234", "- 5"] {
-            assert_eq!(read_integer(text), None, "{text}");
+        for text in [",5", "1+1", "1.5", "1 234", "- 5", "( 5 )"] {
+            assert_eq!(read_integer(text, false), None, "{text}");
         }
+        assert_eq!(read_integer("- 5", true), Some((-5).into()));
     }
 
     /// The hint is translated with the refusal; a language without measured texts gives nothing.

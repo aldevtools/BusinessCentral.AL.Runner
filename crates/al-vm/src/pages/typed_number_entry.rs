@@ -22,8 +22,10 @@ impl Session {
             return Ok(None);
         };
         let language = al_builtins::format::FormatCtx::language(self);
-        if matches!(ty, RtType::Integer | RtType::BigInteger) && language == 1033 {
-            return typed_integer(text, ty, fmt, from_variant);
+        // A BigInteger is measured under 1033 only.
+        let integer = matches!(ty, RtType::Integer) && typed_number::language_measured(language);
+        if integer || (matches!(ty, RtType::BigInteger) && language == 1033) {
+            return typed_integer(text, (ty, language), fmt, from_variant);
         }
         if !matches!(ty, RtType::Decimal) {
             return Ok(None);
@@ -132,7 +134,7 @@ impl Session {
 /// error (observed on a local BC, standalone app `Typed decimal more`: Typed_Int1 to Typed_Int5, Variant_Int).
 fn typed_integer(
     text: &str,
-    ty: &RtType,
+    (ty, language): (&RtType, i32),
     fmt: &ControlFormat,
     from_variant: bool,
 ) -> Result<Option<Result<Value, ParseError>>, Signal> {
@@ -147,11 +149,11 @@ fn typed_integer(
             "BigInteger"
         };
         return Err(error_code(
-            typed_number::not_evaluated(text, name, 1033).unwrap_or_default(),
+            typed_number::not_evaluated(text, name, language).unwrap_or_default(),
             "Evaluate:Format",
         ));
     }
-    let value = typed_number::read_integer(text).and_then(|d| match ty {
+    let value = typed_number::read_integer(text, matches!(ty, RtType::BigInteger)).and_then(|d| match ty {
         RtType::Integer => i32::try_from(d).ok().map(Value::Integer),
         _ => i64::try_from(d).ok().map(Value::BigInteger),
     });
