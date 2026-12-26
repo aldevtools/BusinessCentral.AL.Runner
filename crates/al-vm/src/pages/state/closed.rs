@@ -411,6 +411,8 @@ closed_check! {
     open_end: open_end.is_none(),
     open_writes: open_writes.is_none(),
     updates_asked: *updates_asked == 0,
+    saves_asked: *saves_asked == 0,
+    client_place: client_place.is_none(),
     asked_before_first_read: !*asked_before_first_read,
     object_opened_before: !*object_opened_before,
     part_row_read_deferred: !*part_row_read_deferred,

@@ -1358,6 +1358,7 @@ impl Session {
         self.refuse_unpinned_control_state(c, method, !args.is_empty())?;
         let st = &c.page;
         let m = method.method();
+        self.drop_client_place(st, m, !args.is_empty());
         let field_read = m == PageMethod::Value && args.is_empty();
         self.first_part_access(st, m, Some(&c.target), field_read, args)?;
         self.guard_blank_part_host_control(c, m, field_read)?;

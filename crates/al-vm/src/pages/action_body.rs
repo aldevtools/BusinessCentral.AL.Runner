@@ -11,12 +11,32 @@ use super::*;
 type ExtTriggers<'a> = &'a [(usize, usize)];
 
 impl Session {
+    /// `run_action_triggers`, then, when it did not fail, the test's filters back on the parts whose `Rec` its code changed
+    /// (`client_part_filters.rs`).
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn run_action_body(
+        &mut self,
+        st: &St,
+        idx: usize,
+        r: usize,
+        element: &str,
+        before_ext: ExtTriggers,
+        after: ExtTriggers,
+        shown_outer: Option<Box<crate::pages::state::ShownRow>>,
+        no_edit: bool,
+    ) -> Result<Value, Signal> {
+        let held = self.hold_test_filtered_parts(st)?;
+        let v = self.run_action_triggers(st, idx, r, element, before_ext, after, shown_outer, no_edit)?;
+        self.restore_test_filtered_parts(held)?;
+        Ok(v)
+    }
+
     /// Runs OnBeforeActionEvent and the extensions' OnBeforeAction, OnAction (routine `r` of control `idx`), the extensions'
     /// OnAfterAction, puts `shown_outer` back as the row the action shows, then OnAfterActionEvent. Subscribers run before the
     /// trigger (what they write to Rec the trigger reads) and after it when it did not fail. `no_edit`: the page and its parts
     /// held no unsaved edit when the action was invoked.
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn run_action_body(
+    fn run_action_triggers(
         &mut self,
         st: &St,
         idx: usize,
