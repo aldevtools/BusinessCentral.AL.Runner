@@ -151,7 +151,6 @@ partner-login-setup-ask-cache
 partner-login-wrapper-empty-cache
 post-left-other-key-on-new-line
 read-from-yaml-final-shapes
-read-from-yaml-probed-shapes
 record-locktable-true-true
 record-relation-no-relationship
 recordref-get-record-id-no-table-error
