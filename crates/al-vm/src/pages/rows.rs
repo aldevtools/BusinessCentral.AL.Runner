@@ -989,6 +989,7 @@ impl Session {
         let shown = s.window[0].shown.clone();
         let stored = s.window[0].stored.clone();
         drop(s);
+        self.saved_row_shown(st, 0);
         rec.borrow_mut().fields = shown.into();
         self.set_xrec_fields(st, stored);
         Ok(true)

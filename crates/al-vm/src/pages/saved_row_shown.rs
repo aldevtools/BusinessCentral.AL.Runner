@@ -23,7 +23,8 @@ impl Session {
     /// The move that is running saved the edited row Rec stands on: the client holds the saved row from here on. A row that
     /// OnModifyRecord answered false for without storing it stays as it was read.
     pub(super) fn note_row_saved_on_leave(&mut self, st: &St) -> Result<(), Signal> {
-        if !self.is_list(st) || self.declares(st, "onaftergetcurrrecord") {
+        // A view of marked rows has its own rule (`marked_row_saved`).
+        if !self.is_list(st) || self.declares(st, "onaftergetcurrrecord") || Self::shows_marked_view(st) {
             return Ok(());
         }
         let rec = self.page_rec(st);
