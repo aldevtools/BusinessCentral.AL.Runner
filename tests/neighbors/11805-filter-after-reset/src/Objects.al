@@ -2636,6 +2636,20 @@ page 50151 "NB FAR Methods Part"
             Row.Delete();
     end;
 
+    procedure DoDeleteTwo()
+    begin
+        Rec.Reset();
+        if Rec.Get('R2') then
+            Rec.Delete();
+        if Rec.Get('R3') then
+            Rec.Delete();
+    end;
+
+    procedure DoFail()
+    begin
+        Error('no');
+    end;
+
     procedure DoResetOnly()
     begin
         Rec.Reset();
@@ -2723,6 +2737,8 @@ page 50152 "NB FAR Methods Host"
             action(DoDeleteInsert) { trigger OnAction() begin CurrPage.Lines.Page.DoDeleteInsert(); end; }
             action(DoInsertSecond) { trigger OnAction() begin CurrPage.Lines.Page.DoInsertSecond(); end; }
             action(DoDeleteSecondAside) { trigger OnAction() begin CurrPage.Lines.Page.DoDeleteSecondAside(); end; }
+            action(DoDeleteTwo) { trigger OnAction() begin CurrPage.Lines.Page.DoDeleteTwo(); end; }
+            action(DoFail) { trigger OnAction() begin CurrPage.Lines.Page.DoFail(); end; }
             action(DoResetOnly) { trigger OnAction() begin CurrPage.Lines.Page.DoResetOnly(); end; }
             action(Peek) { trigger OnAction() begin Message(CurrPage.Lines.Page.Shown()); end; }
         }

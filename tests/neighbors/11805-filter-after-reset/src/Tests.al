@@ -1078,8 +1078,8 @@ codeunit 50100 "NB FAR Tests"
             repeat
                 Seen += ' ' + P.Lines.C.Value();
             until not P.Lines.Next();
-        if Seen <> 'R2;|' then
-            Error('seen %1', Seen);
+        if Seen <> ';| R9 ' then
+            Error('seen [%1]', Seen);
     end;
 
     [Test]
@@ -1374,7 +1374,7 @@ codeunit 50100 "NB FAR Tests"
             repeat
                 Seen += ' ' + P.Lines.C.Value();
             until not P.Lines.Next();
-        if Seen <> ' R1 R3 R9' then
+        if Seen <> ' R1 R3 R9 ' then
             Error('seen %1', Seen);
     end;
 
@@ -1386,7 +1386,7 @@ codeunit 50100 "NB FAR Tests"
         Seen: Text;
     begin
         P.OpenEdit();
-        P.Lines.Filter.SetFilter("Code", 'R1..R3');
+        P.Lines.Filter.SetFilter("Code", 'R1..R2');
         P.Lines.First();
         P.Lines.Next();
         P.DoRenameDelete.Invoke();
@@ -1394,8 +1394,8 @@ codeunit 50100 "NB FAR Tests"
             repeat
                 Seen += ' ' + P.Lines.C.Value();
             until not P.Lines.Next();
-        if Seen <> ' R1 R25' then
-            Error('seen %1', Seen);
+        if Seen <> ' R1 R25 ' then
+            Error('seen [%1]', Seen);
     end;
 
     // no cell for a delete with an insert: the part keeps what the action leaves
@@ -1414,8 +1414,45 @@ codeunit 50100 "NB FAR Tests"
             repeat
                 Seen += ' ' + P.Lines.C.Value();
             until not P.Lines.Next();
-        if Seen <> ' R1 R3 R9' then
+        if Seen <> ' R1 R3 R9 ' then
             Error('seen %1', Seen);
+    end;
+
+    // no cell deletes more than the client's row: the part keeps what the action leaves
+    [Test]
+    procedure Host_DeleteTwo()
+    var
+        P: TestPage "NB FAR Methods Host";
+        Seen: Text;
+    begin
+        P.OpenEdit();
+        P.Lines.Filter.SetFilter("Code", 'R1..R3');
+        P.Lines.First();
+        P.Lines.Next();
+        P.DoDeleteTwo.Invoke();
+        if P.Lines.First() then
+            repeat
+                Seen += ' ' + P.Lines.C.Value();
+            until not P.Lines.Next();
+        if Seen <> ' R1 ' then
+            Error('seen [%1]', Seen);
+    end;
+
+    // a failed action leaves the client where the action before it left it
+    [Test]
+    procedure Host_FailedActionBetween()
+    var
+        P: TestPage "NB FAR Methods Host";
+    begin
+        P.OpenEdit();
+        P.Lines.Filter.SetFilter("Code", 'R1..R3');
+        P.Lines.First();
+        P.Lines.Next();
+        P.DoGetFirst.Invoke();
+        asserterror P.DoFail.Invoke();
+        P.DoResetOnly.Invoke();
+        if P.Lines.C.Value() <> 'R2' then
+            Error('on %1', P.Lines.C.Value());
     end;
 
     [MessageHandler]

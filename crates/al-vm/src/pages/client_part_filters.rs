@@ -5,6 +5,7 @@
 //! `Session::hold_test_filtered_parts` (before the action's body) and `Session::restore_test_filtered_parts` (after it).
 
 use super::*;
+use crate::pages::state::RowKeyed;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::filter::FieldFilter;
 use al_builtins::page_op::PageMethod;
@@ -15,6 +16,7 @@ use std::rc::Rc;
 /// Where the client stayed when a host action moved a part's `Rec` and replaced no filter: what `Rec` held then, for the next
 /// host action ("LT FSR2 Test"/TempPart_TwoActions_GetThenReset_ThenValue). The test's own moves and writes on the part drop it
 /// (`drop_client_place`), and so does any later read, which gives `Rec` a new position.
+#[derive(Clone)]
 pub struct ClientPlace {
     moved_to: Option<Rc<[Value]>>,
     row: al_builtins::record_fields::Fields,
@@ -54,12 +56,11 @@ impl Session {
     /// does, and the part keeps what the action leaves.
     pub(super) fn hold_test_filtered_parts(&mut self, st: &St) -> Result<Vec<HeldPart>, Signal> {
         let engine = self.engine();
-        // Each action takes the places the one before it kept: one that is restored, or not held, leaves none behind.
         let parts: Vec<(usize, St, Option<ClientPlace>)> = st
             .borrow()
             .parts
             .iter()
-            .map(|(idx, part)| (*idx, part.clone(), part.borrow_mut().client_place.take()))
+            .map(|(idx, part)| (*idx, part.clone(), part.borrow().client_place.clone()))
             .collect();
         {
             let host = st.borrow();
@@ -161,7 +162,12 @@ impl Session {
     /// change the test's filters: every group 0 filter the action left goes,
     /// also one on another field ("LT FSR Test"/TPart_Range_SetRangeQty_HostAction_ViewKept). The host's own Update changes
     /// nothing here (TPart_One_Reset_HostAction_HostUpdateTrue_ViewKept). `Rec` goes back to the row `client_row` names.
-    pub(super) fn restore_test_filtered_parts(&mut self, held: Vec<HeldPart>) -> Result<(), Signal> {
+    pub(super) fn restore_test_filtered_parts(&mut self, st: &St, held: Vec<HeldPart>) -> Result<(), Signal> {
+        // An action that ran to its end spends every kept place: a part that is restored, or was not held, keeps none. A
+        // failed action never gets here, and leaves the client where the action before it left it.
+        for (_, part) in &st.borrow().parts {
+            part.borrow_mut().client_place = None;
+        }
         for h in held {
             let rec = self.page_rec(&h.part);
             let mut shown = {
@@ -244,12 +250,15 @@ impl Session {
         }
         // A renamed row is gone by key too, and no cell has one: any key the table did not hold before may be it.
         let now = self.keys_of_table(shown.borrow().clone())?;
-        if !now.iter().all(|k| keys.iter().any(|was| Self::same_key(was, k))) {
+        let mut was = RowKeyed::default();
+        keys.iter().for_each(|k| was.insert(k.clone(), ()));
+        if !now.iter().all(|k| was.contains(k)) {
             return Ok(None);
         }
         shown.borrow_mut().fields = held.clone();
         if self.found(&shown, "<")? {
-            return Ok(Some(Some(shown.borrow().fields.clone())));
+            // The probes delete only the client's row: with others gone too, no cell says where the client is.
+            return Ok((now.len() + 1 == keys.len()).then(|| Some(shown.borrow().fields.clone())));
         }
         let any = self.record_op(RecordOp::FindFirst, &shown, &mut [])?;
         Ok((!matches!(any, Value::Boolean(true))).then_some(None))
