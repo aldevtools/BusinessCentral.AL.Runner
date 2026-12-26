@@ -15,17 +15,20 @@ impl Session {
     ///
     /// A read of Rec's view then marks the assumption (`RecordState::view_assumptions`; the reads outside record methods through
     /// [`Self::mark_handed_view_read`]), and so does a row the filters would hide ([`Self::mark_row_the_view_hid`]).
-    pub(super) fn card_record_without_its_view(&self, st: &St, record: Option<Rec>) -> Option<Rec> {
-        if !self.is_card(st) || !self.has_source(st) {
-            return record;
+    pub(super) fn record_without_its_view(&mut self, st: &St, record: Option<Rec>) -> Result<Option<Rec>, Signal> {
+        if !self.has_source(st) {
+            return Ok(record);
         }
-        let r = record?;
+        if !self.is_card(st) {
+            return record.map(|r| self.list_record_the_filters_hide(st, r)).transpose();
+        }
+        let Some(r) = record else { return Ok(None) };
         let by_set_record = Self::given_by_set_record(st).is_some_and(|given| Rc::ptr_eq(&given, &r));
         let rec = self.page_rec(st);
         let marks = &mut rec.borrow_mut().view_assumptions;
         if !by_set_record || Self::has_no_view(&r.borrow()) {
             marks.remove(&Assumption::CardOpensOnHandedRecord);
-            return Some(r);
+            return Ok(Some(r));
         }
         marks.insert(Assumption::CardOpensOnHandedRecord);
         let mut row = r.borrow().clone();
@@ -34,7 +37,32 @@ impl Session {
         row.adhoc = None;
         row.ascending = true;
         row.field_descending = 0;
-        Some(Rc::new(RefCell::new(row)))
+        Ok(Some(Rc::new(RefCell::new(row))))
+    }
+
+    /// The record `r` that SetRecord gave a modal List, Worksheet or StandardDialog: the page takes none of its filters either (cells
+    /// None_VR0 and None_VR1 of the matrix `record-after-close`, corpus PR 2804), so it shows the row where they hide it. Where they
+    /// do not, the page still keeps them here and shows no row beside the filtered ones, unlike BC.
+    fn list_record_the_filters_hide(&mut self, st: &St, r: Rec) -> Result<Rec, Signal> {
+        let measured = {
+            let s = st.borrow();
+            let page_type = self.engine.object_facts[s.object as usize].page_type_lower();
+            s.modal_run == ModalRun::Variable && matches!(page_type, "list" | "worksheet" | "standarddialog")
+        };
+        let given = Self::given_by_set_record(st).is_some_and(|given| Rc::ptr_eq(&given, &r));
+        if !measured || !given || r.borrow().filters.is_empty() {
+            return Ok(r);
+        }
+        let probe = Rc::new(RefCell::new(r.borrow().clone()));
+        self.ret_used = true;
+        let shown = self.record_op(RecordOp::Find, &probe, &mut [Value::Text("=".into())])?;
+        if matches!(shown, Value::Boolean(true)) || self.stored_row(&r)?.is_none() {
+            return Ok(r);
+        }
+        let mut row = r.borrow().clone();
+        row.filters.clear();
+        assume(Assumption::ModalBuiltinOkCancelShapes);
+        Ok(Rc::new(RefCell::new(row)))
     }
 
     /// The record SetRecord gave the Page variable that runs page `st`, also where a TestPage's Trap() took the page from the
@@ -50,6 +78,22 @@ impl Session {
         }
         let view_or_kept = s.set_view || s.variable_runs.record_of_lookup_ok;
         s.set_record.clone().filter(|_| !view_or_kept)
+    }
+
+    /// Before OnOpenPage: Rec notes the fields the record of SetRecord filters, for [`Self::set_record_filters_overwritten`].
+    pub(super) fn note_set_record_filters(&self, st: &St) {
+        if let Some(given) = Self::given_by_set_record(st).filter(|_| self.has_source(st)) {
+            let rec = self.page_rec(st);
+            let given = given.borrow().filters.clone();
+            rec.borrow_mut().filters.note_set_record(&given);
+        }
+    }
+
+    /// Whether code wrote a filter on a field the record of SetRecord filters since page `st` opened. No cell measures the
+    /// record such a page hands back: which filters came with the record cannot be told any more.
+    pub(in crate::pages) fn set_record_filters_overwritten(&self, st: &St) -> bool {
+        Self::given_by_set_record(st).is_some_and(|given| !given.borrow().filters.is_empty())
+            && !self.page_rec(st).borrow().filters.keeps_set_record_fields()
     }
 
     /// After OnOpenPage: a Card whose Rec took no filters of the record it was handed shows the row of that record although
@@ -78,7 +122,7 @@ impl Session {
     }
 
     /// Whether `rec`, the Rec of a page, did not take the whole view of the record it was handed
-    /// ([`Self::card_record_without_its_view`]).
+    /// ([`Self::record_without_its_view`]).
     pub(in crate::pages) fn took_no_view(rec: &Rec) -> bool {
         rec.borrow()
             .view_assumptions
@@ -87,7 +131,7 @@ impl Session {
 
     /// A TestPage's filter call and the filter values of a new row (`filter_stamps`) read Rec's filters without a record
     /// method: they mark a Card's Rec that did not take the whole view of the record it was handed
-    /// ([`Self::card_record_without_its_view`]).
+    /// ([`Self::record_without_its_view`]).
     pub(in crate::pages) fn mark_handed_view_read(rec: &Rec) {
         if Self::took_no_view(rec) {
             assume(Assumption::CardOpensOnHandedRecord);

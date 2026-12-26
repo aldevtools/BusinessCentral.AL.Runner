@@ -42,6 +42,7 @@ impl Session {
         let r = self.close_with(st, action, false, false)?;
         if !st.borrow().open {
             st.borrow_mut().closed_by = Some(ClosedBy::PageCode);
+            self.note_relation_close_by_page_code(st);
         }
         Ok(r)
     }

@@ -1,1 +1,0 @@
-{"id": "11111111-2222-3333-4444-555555555502", "name": "main", "publisher": "p", "version": "1.0.0.0", "platform": "27.0.0.0", "application": "27.0.0.0", "runtime": "16.0", "idRanges": [{"from": 1, "to": 99999}], "target": "Cloud", "dependencies": [{"id": "11111111-2222-3333-4444-555555555501", "name": "xa", "publisher": "p", "version": "1.0.0.0"}]}
