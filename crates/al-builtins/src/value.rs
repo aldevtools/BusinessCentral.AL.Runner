@@ -4,7 +4,8 @@
 //! `RtType`, `RecordState`, `Instance`, `DotNetObject`.
 
 pub use crate::buffer_assumption::BufferAssumption;
-pub use crate::page_handle::{ControlHandle, PageHandle};
+pub use crate::collections::ListVec;
+use crate::page_handle::{ControlHandle, PageHandle};
 use rust_decimal::Decimal;
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -69,47 +70,6 @@ pub enum RtType {
     /// A `DotNet` variable declared through the alias at this index of `Program::dotnet_types`
     /// (ADR-014). Unassigned, it holds `Value::Null`.
     DotNet(u32),
-}
-
-/// The items of a List: a `Vec<Value>` that counts the times it was borrowed mutably, so that a `foreach` over it notices
-/// a change (corpus:"LT ClT Ref Semantics"/Foreach_ListAddWhileIterating, ...).
-#[derive(Debug, Clone, Default)]
-pub struct ListVec {
-    items: Vec<Value>,
-    pub version: u64,
-    /// The list `Enum.Ordinals()` and `Enum.Names()` answer: every change raises NotSupportedOperation
-    /// (corpus:"LT CS Collections"/EnumOrdinals_Mutations, EnumNames_Mutations).
-    pub read_only: bool,
-}
-
-impl From<Vec<Value>> for ListVec {
-    fn from(items: Vec<Value>) -> Self {
-        ListVec {
-            items,
-            version: 0,
-            read_only: false,
-        }
-    }
-}
-
-impl FromIterator<Value> for ListVec {
-    fn from_iter<I: IntoIterator<Item = Value>>(iter: I) -> Self {
-        ListVec::from(iter.into_iter().collect::<Vec<_>>())
-    }
-}
-
-impl std::ops::Deref for ListVec {
-    type Target = Vec<Value>;
-    fn deref(&self) -> &Vec<Value> {
-        &self.items
-    }
-}
-
-impl std::ops::DerefMut for ListVec {
-    fn deref_mut(&mut self) -> &mut Vec<Value> {
-        self.version += 1;
-        &mut self.items
-    }
 }
 
 /// The declaration a TextConstant in a Variant came from (`Value::TextConst`): the readers outside the pinned ones treat
@@ -1919,6 +1879,8 @@ pub struct HeaderBag {
     /// A step ran on this collection that no test measures `HttpHeaders.Contains('')` after (`http::headers::Step`).
     /// Nothing clears it: a collection keeps it while it lives, and a copy of its content takes it along.
     pub contains_empty_unmeasured: bool,
+    /// No GetHeaders or Headers call filled the variable that holds it (`http::headers::with_bag`).
+    pub unfilled: bool,
 }
 
 impl Header {
