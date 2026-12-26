@@ -106,6 +106,7 @@ mod journal_batch_switch;
 mod listpart_table_validate_empty_error;
 mod load_lines_first_read;
 mod lookup_empty_error;
+mod marked_only_action_save;
 mod marked_view_changed_by_page_code;
 mod masked_short_text;
 mod modify_denied_code_modify;
