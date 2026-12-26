@@ -835,6 +835,40 @@ codeunit 73874 "LT PnF Find List Moves"
         WD_CloseRouteEnd('1', 'R1;C;');
     end;
 
+    [Test]
+    [HandlerFunctions('WD_DayCloseHostRouteHandler')]
+    procedure WD_DayCloseHost_RunModal_StepUpAfterReadOn_Ok()
+    begin
+        Initialize();
+        WD_CloseRouteFrom(30, PadStr('', 19, 'N') + PadStr('', 40, 'P'), false);
+        Page.RunModal(Page::"TP FL Wide Day Close Host", WD_CloseRouteHost());
+        WD_CloseRouteEnd('10', 'R10;HQ;HC;');
+    end;
+
+    [Test]
+    procedure WD_DayCloseList_OpenView_StepUpAfterReadOn_Ok()
+    var
+        P: TestPage "TP FL Wide Day Close List";
+    begin
+        Initialize();
+        WD_CloseRouteFrom(30, PadStr('', 19, 'N') + PadStr('', 40, 'P'), false);
+        P.OpenView();
+        WD_WalkDayCloseList(P);
+        WD_CloseRouteEnd('10', 'R10;Q;C;');
+    end;
+
+    [Test]
+    procedure WD_DayQueryList_OpenView_StepUpAfterReadOn_Close()
+    var
+        P: TestPage "TP FL Wide Day Query List";
+    begin
+        Initialize();
+        WD_CloseRouteFrom(30, PadStr('', 19, 'N') + PadStr('', 40, 'P'), true);
+        P.OpenView();
+        WD_WalkDayQueryList(P);
+        WD_CloseRouteEnd('10', 'R10;Q;');
+    end;
+
     local procedure WD_WalkDayCloseHost(var P: TestPage "TP FL Wide Day Close Host")
     var
         Log: Codeunit "LT PnF FL Log";

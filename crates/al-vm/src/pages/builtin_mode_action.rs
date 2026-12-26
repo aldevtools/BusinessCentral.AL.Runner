@@ -91,9 +91,10 @@ impl Session {
     /// mode, on the reopened page in edit or view mode standing on a row, raises 'Server page is not open.' and runs nothing
     /// (ViewEdit_Close_OpenEdit_SwitchAgain `view-2`, `edit-2`; ReadViewEnabled_Close_OpenEdit_View;
     /// ViewEdit_Close_OpenView_WalkThenEdit `edit-2`). The text is the platform's (corpus:"LT P105 RpClose Tests"/P105_RequestPage_Close); its
-    /// code is not pinned here. Three neighbors run under the assumption `mode-action-bound-other-open`: Enabled of an Edit from
+    /// code is not pinned here. Four neighbors run under the assumption `mode-action-bound-other-open`: Enabled of an Edit from
     /// an open that closed in view mode, on a page in view mode; Invoke of View on a page in view mode; either call with the page on
-    /// another row than its first. Every other shape refuses.
+    /// another row than its first; Enabled with the page on no stored row (the new line, an empty list), not opened with
+    /// OpenNew. Every other shape refuses.
     fn bound_mode_action(&mut self, st: &St, edit: bool, earlier: EarlierOpen, m: PageMethod) -> Result<Value, Signal> {
         let mode = earlier.mode;
         let measured = earlier.test_close
@@ -104,9 +105,11 @@ impl Session {
         if measured {
             let (now, cursor) = (st.borrow().mode, st.borrow().cursor);
             let other_row = cursor == Cursor::Row && !self.on_first_row_of_view(&self.page_rec(st))?;
+            // The pinned reads off a row are those of a page opened with OpenNew (Close_Reopen_Modes_PerOpenMode).
+            let no_stored_row = cursor != Cursor::Row && now != PageMode::New;
             match m {
                 PageMethod::Enabled => {
-                    if other_row || edit && mode == PageMode::View && now == PageMode::View {
+                    if other_row || no_stored_row || edit && mode == PageMode::View && now == PageMode::View {
                         assume(Assumption::ModeActionBoundOtherOpen);
                     }
                     return Ok(Value::Boolean(edit == (mode == PageMode::View)));

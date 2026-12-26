@@ -80,7 +80,9 @@ impl Session {
 
     /// Marks the close of `page`, which Previous on its top row held left in a tree with close code, where no pinned test has
     /// the place of that code together with the way the page closes (`by_close`: `TestPage.Close()`, else an invoked OK) and the
-    /// state Previous left (`reads_after_step_up`: the step-up ran and the cursor stands below the first row, so Close reads).
+    /// state Previous left (`reads_after_step_up`: the step-up ran with no read-on before it and the cursor stands below the first row,
+    /// so Close reads). A page whose rows its own OnFindRecord and OnNextRecord do not serve, or whose source is not temporary, has
+    /// no pinned close code at all.
     /// Pinned in corpus:"LT PnF Find List Moves":
     /// - the list: both triggers by Close in every state (`WD_DayCloseList_..._Close`), both by OK (`..._OkInvoke`) and one by
     ///   Close (`WD_DayQueryList_`, `WD_DayOnCloseList_`) with a read after the step-up;
@@ -105,7 +107,12 @@ impl Session {
             Some(h) if h.borrow().modal => !by_close && reads_after_step_up,
             Some(_) => by_close && reads_after_step_up && !one_own_trigger,
         };
-        if !pinned {
+        let pinned_rows = self.declares(page, "onfindrecord")
+            && self.declares(page, "onnextrecord")
+            && self.page_rec(page).borrow().temporary;
+        let pinned_type =
+            host.is_some() || self.engine.object_facts[page.borrow().object as usize].page_type_lower() == "list";
+        if !(pinned && pinned_rows && pinned_type) {
             assume(Assumption::CloseReadOtherRoutes);
         }
     }

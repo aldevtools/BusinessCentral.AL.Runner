@@ -102,7 +102,11 @@ impl Session {
                 rows: s.window.len(),
                 stopped: false,
                 top_read_last: true,
-                previous_on_top_row: Some(PreviousOnTopRow::SteppedUp { left_on, triggers_run }),
+                previous_on_top_row: Some(PreviousOnTopRow::SteppedUp {
+                    left_on,
+                    triggers_run,
+                    after_read_on: !held.top_read_last,
+                }),
                 ..held
             });
             (s.window[left_on].shown.clone(), s.window[left_on].stored.clone())
@@ -224,7 +228,13 @@ impl Session {
                 }
                 (_, Some(at)) => {
                     self.close_code_around_previous_on_top_row(&page)?;
-                    let stepped_up = matches!(previous, PreviousOnTopRow::SteppedUp { .. });
+                    let stepped_up = matches!(
+                        previous,
+                        PreviousOnTopRow::SteppedUp {
+                            after_read_on: false,
+                            ..
+                        }
+                    );
                     self.assume_close_route_not_pinned(&page, test_close, stepped_up);
                     self.read_held_row(&page, at)?;
                     continue;

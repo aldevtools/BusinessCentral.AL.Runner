@@ -106,8 +106,12 @@ pub struct HeldAbove {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PreviousOnTopRow {
     /// The step back stopped at a window of rows above: Previous stepped up over them and left the cursor on row `left_on` of the
-    /// rows now held (`Session::previous_on_top_row_held`).
-    SteppedUp { left_on: usize, triggers_run: u64 },
+    /// rows now held (`Session::previous_on_top_row_held`). `after_read_on`: a read-on of Next came before it.
+    SteppedUp {
+        left_on: usize,
+        triggers_run: u64,
+        after_read_on: bool,
+    },
     /// The step back reached the first row of the view and the page read another row last (a read-on of Next): Previous on the
     /// first row answered false (`Session::previous_on_the_first_row`).
     FirstRowAfterReadOn { triggers_run: u64 },

@@ -902,4 +902,136 @@ codeunit 75643 "RLS Reopen After Switch"
         Observer.Expect('log', '[close]');
         Observer.Verify();
     end;
+
+    // Enabled of View and Edit of an earlier open that closed in edit mode, on a page that stands on no stored row.
+    [Test]
+    procedure ClosedInEdit_Reopen_NewLine_Enabled()
+    var
+        P: TestPage "RLS Lines";
+        Line: Record "RLS Line";
+    begin
+        Initialize();
+        P.OpenEdit();
+        P.View().Invoke();
+        P.Edit().Invoke();
+        P.Close();
+        P.OpenEdit();
+        while P.Next() do;
+        Observer.Observe('edit', P.Edit().Enabled());
+        Observer.Observe('view', P.View().Enabled());
+        P.Close();
+        Observer.Expect('edit', 'No');
+        Observer.Expect('view', 'Yes');
+        Observer.Verify();
+    end;
+
+    // Enabled of View and Edit of an earlier open that closed in edit mode, on a page that stands on no stored row.
+    [Test]
+    procedure ClosedInEdit_Reopen_EmptyEdit_Enabled()
+    var
+        P: TestPage "RLS Lines";
+        Line: Record "RLS Line";
+    begin
+        Initialize();
+        P.OpenEdit();
+        P.View().Invoke();
+        P.Edit().Invoke();
+        P.Close();
+        Line.DeleteAll();
+        P.OpenEdit();
+        Observer.Observe('edit', P.Edit().Enabled());
+        Observer.Observe('view', P.View().Enabled());
+        P.Close();
+        Observer.Expect('edit', 'No');
+        Observer.Expect('view', 'Yes');
+        Observer.Verify();
+    end;
+
+    // Enabled of View and Edit of an earlier open that closed in edit mode, on a page that stands on no stored row.
+    [Test]
+    procedure ClosedInEdit_Reopen_EmptyView_Enabled()
+    var
+        P: TestPage "RLS Lines";
+        Line: Record "RLS Line";
+    begin
+        Initialize();
+        P.OpenEdit();
+        P.View().Invoke();
+        P.Edit().Invoke();
+        P.Close();
+        Line.DeleteAll();
+        P.OpenView();
+        Observer.Observe('edit', P.Edit().Enabled());
+        Observer.Observe('view', P.View().Enabled());
+        P.Close();
+        Observer.Expect('edit', 'No');
+        Observer.Expect('view', 'Yes');
+        Observer.Verify();
+    end;
+
+    // Enabled of View and Edit of an earlier open that closed in view mode, on a page that stands on no stored row.
+    [Test]
+    procedure ClosedInView_Reopen_NewLine_Enabled()
+    var
+        P: TestPage "RLS Lines";
+        Line: Record "RLS Line";
+    begin
+        Initialize();
+        P.OpenEdit();
+        P.Edit().Enabled();
+        P.View().Invoke();
+        P.Close();
+        P.OpenEdit();
+        while P.Next() do;
+        Observer.Observe('edit', P.Edit().Enabled());
+        Observer.Observe('view', P.View().Enabled());
+        P.Close();
+        Observer.Expect('edit', 'Yes');
+        Observer.Expect('view', 'No');
+        Observer.Verify();
+    end;
+
+    // Enabled of View and Edit of an earlier open that closed in view mode, on a page that stands on no stored row.
+    [Test]
+    procedure ClosedInView_Reopen_EmptyEdit_Enabled()
+    var
+        P: TestPage "RLS Lines";
+        Line: Record "RLS Line";
+    begin
+        Initialize();
+        P.OpenEdit();
+        P.Edit().Enabled();
+        P.View().Invoke();
+        P.Close();
+        Line.DeleteAll();
+        P.OpenEdit();
+        Observer.Observe('edit', P.Edit().Enabled());
+        Observer.Observe('view', P.View().Enabled());
+        P.Close();
+        Observer.Expect('edit', 'Yes');
+        Observer.Expect('view', 'No');
+        Observer.Verify();
+    end;
+
+    // Enabled of View and Edit of an earlier open that closed in view mode, on a page that stands on no stored row.
+    [Test]
+    procedure ClosedInView_Reopen_EmptyView_Enabled()
+    var
+        P: TestPage "RLS Lines";
+        Line: Record "RLS Line";
+    begin
+        Initialize();
+        P.OpenEdit();
+        P.Edit().Enabled();
+        P.View().Invoke();
+        P.Close();
+        Line.DeleteAll();
+        P.OpenView();
+        Observer.Observe('edit', P.Edit().Enabled());
+        Observer.Observe('view', P.View().Enabled());
+        P.Close();
+        Observer.Expect('edit', 'Yes');
+        Observer.Expect('view', 'No');
+        Observer.Verify();
+    end;
 }
