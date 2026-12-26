@@ -14,6 +14,9 @@ use super::*;
 /// The platform's fields start here; its user-name FlowFields are on every table, the cells' too.
 const FIRST_SYSTEM_FIELD: u32 = 2_000_000_000;
 
+/// The page properties of the cells' host and parts (a part also `Editable = false`).
+const PAGE_PROPERTIES: [&str; 5] = ["pagetype", "sourcetable", "applicationarea", "usagecategory", "caption"];
+
 impl Session {
     /// Whether `child`, about to be filtered by `fresh` on its link's `fields`, keeps its rows and runs nothing: the filters
     /// are the ones it has, and it stands on a row or `keeps_link` says it keeps a blank one too.
@@ -135,12 +138,18 @@ impl Session {
         let Some(shown) = shown else {
             return Ok(false);
         };
-        // The row the part read is still the one row of its source.
-        let filters = rec.borrow().filters.iter().cloned().collect();
-        Ok(self.stored_rows_passing(&rec, filters)? == 1
-            && self
-                .stored_row(&rec)?
-                .is_some_and(|stored| Self::same_values(&stored, &shown.stored)))
+        // The row the part read is still the one row of its source, read without counting a read: BC makes none here.
+        let (filters, pk) = {
+            let r = rec.borrow();
+            let filters: Vec<FieldFilter> = r.filters.iter().cloned().collect();
+            (filters, table.primary_key(&r.fields))
+        };
+        let cx = self.cx_for(&rec, &table)?;
+        let store = self.store_for(&rec)?;
+        Ok(store.read_silently(|s| {
+            matches!(s.count(&cx, &table, &filters), Ok(1))
+                && matches!(s.get(&cx, &table, &pk), Ok(Some(row)) if Self::same_values(&row, &shown.stored))
+        }))
     }
 
     /// The part and host fields of the one `field()` entry, when the part is as the cells have it: a ListPart,
@@ -160,6 +169,26 @@ impl Session {
         } else {
             "onaftergetrecord"
         };
+        // The pages declare what the cells' pages do and no more: a property such as SourceTableTemporary or
+        // RefreshOnActivate is another shape, and so is UpdatePropagation or a table that is not a normal one.
+        let host_object = host.borrow().object as usize;
+        let declares_only = |o: usize, allowed: &[&str]| {
+            let extensions = engine.program.objects[o]
+                .page
+                .iter()
+                .flat_map(|p| p.extensions.iter().copied());
+            std::iter::once(o)
+                .chain(extensions)
+                .flat_map(|o| engine.program.objects[o].properties.iter())
+                .all(|(n, _)| allowed.iter().any(|a| n.eq_ignore_ascii_case(a)))
+        };
+        if !declares_only(host_object, &PAGE_PROPERTIES)
+            || !declares_only(object, &[&PAGE_PROPERTIES[..], &["editable"]].concat())
+            || control.prop("updatepropagation").is_some()
+            || ![host, child].into_iter().all(|st| self.on_a_normal_table(st))
+        {
+            return None;
+        }
         let read_only = engine.program.objects[object]
             .properties
             .iter()
@@ -181,5 +210,13 @@ impl Session {
             .iter()
             .all(|t| self.declares(child, t) == (*t == row_trigger));
         measured.then_some((part_field, host_field))
+    }
+
+    /// Whether the page's records are of a table without a `TableType` other than `Normal`.
+    fn on_a_normal_table(&self, st: &St) -> bool {
+        let table = self.page_rec(st).borrow().table as usize;
+        let engine = self.engine();
+        let object = engine.tables[table].as_ref().map(|t| t.object as usize);
+        object.is_some_and(|o| matches!(engine.object_facts[o].table_type, None | Some(al_ir::TableType::Normal)))
     }
 }

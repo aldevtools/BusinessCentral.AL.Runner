@@ -429,3 +429,95 @@ page 79900 "NGL Doc Save AGR"
     end;
 }
 
+
+page 79901 "NGL Temp Lines"
+{
+    PageType = ListPart;
+    SourceTable = "NGL Line";
+    Editable = false;
+    SourceTableTemporary = true;
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("No."; Rec."No.") { ApplicationArea = All; }
+            }
+        }
+    }
+    trigger OnOpenPage()
+    begin
+        Rec."No." := 1;
+        Rec."Code" := 'A';
+        Rec.Insert();
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Log.Add();
+    end;
+
+    var
+        Log: Codeunit "NGL Log";
+}
+
+
+page 79902 "NGL Doc Temp Part"
+{
+    PageType = Document;
+    SourceTable = "NGL Host";
+    ApplicationArea = All;
+    layout
+    {
+        area(Content)
+        {
+            field("No."; Rec."No.") { ApplicationArea = All; }
+            part(Lines; "NGL Temp Lines")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Code" = field("Code");
+            }
+        }
+    }
+}
+
+page 79903 "NGL Doc Propagation"
+{
+    PageType = Document;
+    SourceTable = "NGL Host";
+    ApplicationArea = All;
+    layout
+    {
+        area(Content)
+        {
+            field("No."; Rec."No.") { ApplicationArea = All; }
+            part(Lines; "NGL Lines")
+            {
+                ApplicationArea = All;
+                UpdatePropagation = Both;
+                SubPageLink = "Code" = field("Code");
+            }
+        }
+    }
+}
+
+page 79904 "NGL Doc Refreshing"
+{
+    PageType = Document;
+    SourceTable = "NGL Host";
+    ApplicationArea = All;
+    RefreshOnActivate = true;
+    layout
+    {
+        area(Content)
+        {
+            field("No."; Rec."No.") { ApplicationArea = All; }
+            part(Lines; "NGL Lines")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Code" = field("Code");
+            }
+        }
+    }
+}
