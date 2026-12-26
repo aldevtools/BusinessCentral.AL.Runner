@@ -192,7 +192,10 @@ impl Session {
         if u.stored && !u.saves {
             return Ok(None);
         }
-        let row = u.outcome();
+        // A refused insert beside a second part without UpdatePropagation Both is not measured: where the dropped line of a
+        // one-row Card or Document view is pinned, it keeps that answer (below), elsewhere it is refused.
+        let refused_beside = u.outcome() == NewRow::Refused && !u.both && Self::has_second_part(host);
+        let row = if refused_beside { NewRow::Dropped } else { u.outcome() };
         let changed_line = st.borrow().new_record_changed_line;
         let list_host = self.list_host_view(host, st)?.filter(|_| !changed_line);
         let host_ok = !changed_line && (self.pinned_part_host(host) || list_host.is_some());
@@ -206,8 +209,17 @@ impl Session {
         let finds_rows = self.declares(st, "onfindrecord") || self.declares(st, "onnextrecord");
         let rec = self.page_rec(st);
         let rows = self.view_rows(&rec, load_size() + 1)?;
+        let page_type = self.engine.object_facts[host.borrow().object as usize]
+            .page_type
+            .clone();
+        // The dropped line of a one-row view as the pinned corpus answers it.
+        let pinned_drop = rows.len() == 1
+            && reads_current
+            && !observes_new
+            && (page_type == Some(PageType::Document) || page_type == Some(PageType::Card) && !u.host_changed);
         let at = self.row_after_update(st, row, &rows)?.filter(|_| {
             host_ok
+                && (!refused_beside || pinned_drop)
                 && self.is_list(st)
                 && rows.len() <= load_size()
                 && match row {
@@ -242,20 +254,11 @@ impl Session {
         // row, as for any stored part row (corpus:"LT QJ Part Propagation Tests"/QL_Default_PartUpdate_HostRowUnchanged,
         // corpus:"LT QJ Part Propagation Tests"/QL_Both_PartUpdate_HostRowUnchanged); the new row itself is measured by corpus PR
         // 2710, "NPR Tests" `NewPartRow_{Card,CardBoth,Document,ListPlus}_{Plain,New}_0Rows_UpdateTrue_*`.
-        let page_type = self.engine.object_facts[host.borrow().object as usize]
-            .page_type
-            .clone();
-        let pinned = rows.len() == 1
-            && match row {
-                NewRow::Stored => list_host.is_none() && (u.both || !u.host_changed),
-                NewRow::Dropped => {
-                    reads_current
-                        && !observes_new
-                        && (page_type == Some(PageType::Document)
-                            || page_type == Some(PageType::Card) && !u.host_changed)
-                }
-                NewRow::Refused | NewRow::Kept => false,
-            };
+        let pinned = match row {
+            NewRow::Stored => rows.len() == 1 && list_host.is_none() && (u.both || !u.host_changed),
+            NewRow::Dropped => pinned_drop,
+            NewRow::Refused | NewRow::Kept => false,
+        };
         if !pinned {
             assume(Assumption::NewPartRowUpdate);
         }
@@ -356,8 +359,6 @@ impl Session {
             self.land_on_new_line(st)?;
         } else if at > 0 && !self.declares(st, "onaftergetcurrrecord") {
             // It reads the row once more at the host's close (`CardNC_1Rows_VAL_UpdateTrue`, `CardNC_2Rows_VAL_UpdateTrue` `close log`).
-            // KNOWN DIFFERENCE: when the test typed a second value, `NPX R3 B NoAGCR Tests` `B_NoAGCR_*_UpdateTrue*` has this read before
-            // that value's OnValidate (`qty log`), not at the close; what decides the moment is not measured.
             st.borrow_mut().reread_at_close = true;
         }
         Ok(())
@@ -393,10 +394,22 @@ impl Session {
         Ok(Some(true))
     }
 
+    /// `host` has another part next to the updated one.
+    fn has_second_part(host: &St) -> bool {
+        host.borrow().parts.len() > 1
+    }
+
+    fn part_of_host_propagates_both(&self, host: &St, st: &St) -> bool {
+        let control = st.borrow().host.as_ref().map(|(_, c)| *c);
+        control.is_some_and(|c| self.part_propagates_both(host, c))
+    }
+
     /// The rows of `host`, a Worksheet or List page without OnFindRecord and OnNextRecord that stands on the first of 1 or 3 rows,
-    /// when `st` is a ListPart of it. Another number of rows is not measured.
+    /// when `st` is a ListPart of it. Another number of rows, and a second part when `st` has no UpdatePropagation Both, are not
+    /// measured.
     fn list_host_view(&mut self, host: &St, st: &St) -> Result<Option<Vec<Vec<Value>>>, Signal> {
         let shape = self.is_list(host)
+            && (!Self::has_second_part(host) || self.part_of_host_propagates_both(host, st))
             && (self.list_part_on_host(st, &PageType::Worksheet) || self.list_part_on_host(st, &PageType::List))
             && !self.declares(host, "onfindrecord")
             && !self.declares(host, "onnextrecord")
@@ -425,9 +438,9 @@ impl Session {
 
     /// A part without OnAfterGetCurrRecord after its control's `CurrPage.Update` on the new row (corpus pull request 2724, `NPX NoAGCR
     /// Tests`): it reads the rows as a part with the trigger, without the reads of the current row. The first of these comes at the
-    /// host's close when the update stored the row below another one (`CardNC_1Rows_VAL_UpdateTrue` `close log`). Both and a changed
-    /// host row change nothing for the part (corpus PR 2724, "NPX Two Parts Tests"
-    /// `NCBoth_1Rows_*`, `NC_1Rows_UpdateTrue_HostChanged`).
+    /// host's close when the update stored the row below another one (`CardNC_1Rows_VAL_UpdateTrue` `close log`). A changed host row changes
+    /// nothing for the part (corpus PR 2724, "NPX Two Parts Tests" `NC_1Rows_UpdateTrue_HostChanged`). With Both only
+    /// `Update(false)` is served.
     /// `false`: the caller goes on with main's rules (the part's first row, corpus:"PG NV New Row Page Variable"/Plain_NewRow_VariableWithUpdateFirst;
     /// the pinned pages of that codeunit).
     fn settles_without_current_read(
@@ -438,7 +451,10 @@ impl Session {
         at: usize,
         observes_new: bool,
     ) -> Result<bool, Signal> {
-        if Self::reads_in_view_order(&self.page_rec(st)) || !self.list_part(st) {
+        // With Both and `Update(true)` Business Central runs one of these reads before the next typed value's OnValidate
+        // (`NPX R3 B NoAGCR Tests` `B_NoAGCR_*_UT_{Ins,Deny}` `qty log`) or at the close (`NPX Two Parts Tests`
+        // `NCBoth_*_UpdateTrue_*`); what decides the moment is not measured: main's answer.
+        if u.saves && u.both || Self::reads_in_view_order(&self.page_rec(st)) || !self.list_part(st) {
             return Ok(false);
         }
         if !u.stored {
