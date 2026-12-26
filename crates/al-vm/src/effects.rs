@@ -176,8 +176,9 @@ pub(crate) enum Lets {
     /// The reads of a List or a Dictionary (`Count`, `Get`, ...), whichever variable holds the collection
     /// (`Engine::walk_reading_collections`).
     CollectionReads,
-    /// `Insert()` and `DeleteAll()` of a temporary record the code holds in a variable: the rows die with the variable. A
-    /// subscriber of such a write is not read. For the triggers of a page, whose own variables do not count.
+    /// `Insert()` and `DeleteAll()` of a temporary record that dies with the call. A subscriber of such a write is not read.
+    /// For the triggers of a page, where a variable of the page but Rec counts as outliving the call: a control, another
+    /// trigger or a procedure reads it.
     TemporaryWrites,
 }
 
@@ -399,7 +400,9 @@ impl Walk<'_> {
                 let o = &self.engine.program.objects[at.0];
                 let var = o.globals.get(*slot).map_or("?", |s| s.name.as_str());
                 let what = format!("writes the variable {var} of {}, which outlives the call", o.name);
+                let of_the_page = self.lets == Lets::TemporaryWrites && at.0 == self.top.0 && o.rec_slot != Some(*slot);
                 match inst {
+                    Inst::Transient if of_the_page => Err(what),
                     Inst::Transient => Ok(()),
                     Inst::Single => {
                         self.kept.get_or_insert(what);

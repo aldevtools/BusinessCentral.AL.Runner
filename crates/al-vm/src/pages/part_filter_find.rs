@@ -22,6 +22,7 @@ use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::builtin_id::ids;
 use al_builtins::page_op::PageMethod;
 use al_builtins::record_op::RecordOp;
+use std::collections::HashSet;
 
 /// The triggers the cells of corpus-pr2922:"LT SLT P5850 Tests" and its sibling codeunits (SelectionFilterLookupTriggers.al) measure on the lookup host, each alone, the four together and the
 /// three of Base Application page 5850: each adds its own call and none changes the part's reads or the selection.
@@ -80,6 +81,14 @@ pub(super) enum FindPartAt {
     HostGoToKey,
     /// The host's `Next` moved: the open read of the part starts at the view's start (`open_read_steps_back`).
     HostNext,
+}
+
+/// Whether the argument or receiver `a` is a place `is` names, or its value.
+fn holds(a: &ir::Arg, is: &dyn Fn(&ir::Place) -> bool) -> bool {
+    match a {
+        ir::Arg::Ref(p) => is(p),
+        ir::Arg::Value(e) => matches!(bare(e), ir::Expr::Load(p) if is(p)),
+    }
 }
 
 impl Session {
@@ -187,70 +196,85 @@ impl Session {
         Ok(served)
     }
 
-    /// Whether nothing shows that `st` lands with `=><` and a step back of OnNextRecord(-1) instead of from `-`: the two end on
-    /// the same row, OnFindRecord uses its Which for the find alone, and the OnNextRecord and the OnAfterGetRecord that run
-    /// once more or earlier leave nothing outside the page.
+    /// Whether nothing shows that `st` lands with `=><` and a step back of OnNextRecord(-1) instead of from `-`: OnFindRecord
+    /// uses its Which for the find alone and, unless the view is empty (no other trigger runs then), the two end on the same
+    /// row and the OnNextRecord and the OnAfterGetRecord that run once more or earlier leave nothing outside the call.
     fn landing_unseen(&mut self, st: &St, rec: &Rec) -> Result<bool, Signal> {
         let engine = self.engine();
         let object = st.borrow().object as usize;
-        let leaves_nothing = |name: &str| {
-            let mut own = page_of(&engine, st).triggers.iter().filter(|(n, _)| n == name);
-            own.all(|(_, routine)| engine.leaves_nothing(object, *routine, Lets::TemporaryWrites))
-        };
-        if !Self::which_only_finds(&engine, st)
-            || !leaves_nothing("onnextrecord")
-            || !leaves_nothing("onaftergetrecord")
-        {
+        if !Self::which_only_finds(&engine, st) {
             return Ok(false);
         }
         let probe = Rc::new(RefCell::new(rec.borrow().clone()));
         self.ret_used = true;
         let found = self.record_op(RecordOp::Find, &probe, &mut [Value::Text("=><".into())])?;
-        Ok(!matches!(found, Value::Boolean(true)) || self.on_first_row_of_view(&probe)?)
+        if !matches!(found, Value::Boolean(true)) {
+            return Ok(true);
+        }
+        let leaves_nothing = |name: &str| {
+            let mut own = page_of(&engine, st).triggers.iter().filter(|(n, _)| n == name);
+            own.all(|(_, routine)| engine.leaves_nothing(object, *routine, Lets::TemporaryWrites))
+        };
+        Ok(self.on_first_row_of_view(&probe)? && leaves_nothing("onnextrecord") && leaves_nothing("onaftergetrecord"))
     }
 
     /// Whether the part declares an OnFindRecord that hands its Which only to `Rec.Find` and to event publishers no one
-    /// subscribes to, never writes it, and calls nothing on Rec but Find and Next, which leave the view as it is (Base
-    /// Application page 5850's parts). What a procedure it calls does to the view is not read.
+    /// subscribes to, never writes it, and leaves the view of Rec as it is (`keeps_rec_view`; Base Application page 5850's
+    /// parts).
     fn which_only_finds(engine: &Engine, st: &St) -> bool {
-        let object = &engine.program.objects[st.borrow().object as usize];
+        let at = st.borrow().object as usize;
+        let object = &engine.program.objects[at];
         let mut own = page_of(engine, st).triggers.iter().filter(|(n, _)| n == "onfindrecord");
         let (Some((_, routine)), Some(rec_slot)) = (own.next(), object.rec_slot) else {
             return false;
         };
         let body = object.routines[*routine].body.stmts();
         let is_which = |p: &ir::Place| root_local(p) == Some(0);
-        let is_rec = |p: &ir::Place| *p == ir::Place::Global(rec_slot);
-        let holds = |a: &ir::Arg, is: &dyn Fn(&ir::Place) -> bool| match a {
-            ir::Arg::Ref(p) => is(p),
-            ir::Arg::Value(e) => matches!(bare(e), ir::Expr::Load(p) if is(p)),
-        };
         let which_among = |args: &[ir::Arg]| args.iter().filter(|a| holds(a, &is_which)).count();
-        let (mut uses, mut handed, mut view_kept) = (0, 0, true);
+        let (mut uses, mut handed) = (0, 0);
         al_ir::types::for_each_expr_post(body, &mut |e| {
             uses += usize::from(matches!(e, ir::Expr::Load(p) if is_which(p)));
             al_ir::types::expr_refs(e, &mut |p| uses += usize::from(is_which(p)));
             match e {
                 ir::Expr::Builtin {
-                    id,
                     receiver: Some(r),
                     args,
                     ..
-                } if holds(r, &is_rec) => {
-                    view_kept &= [ids::RECORD_FIND_1, ids::RECORD_NEXT_1].contains(id);
-                    handed += which_among(args);
-                }
+                } if holds(r, &|p: &ir::Place| *p == ir::Place::Global(rec_slot)) => handed += which_among(args),
                 ir::Expr::Call {
                     object, routine, args, ..
-                } => {
-                    let silent = engine.events.silent_publisher(*object, *routine);
-                    view_kept &= silent || !args.iter().any(|a| matches!(a, ir::Arg::Ref(p) if is_rec(p)));
-                    handed += if silent { which_among(args) } else { 0 };
-                }
+                } if engine.events.silent_publisher(*object, *routine) => handed += which_among(args),
                 _ => {}
             }
         });
-        uses == handed && view_kept && stmts_keep_local(body, &is_which)
+        uses == handed
+            && stmts_keep_local(body, &is_which)
+            && Self::keeps_rec_view(engine, (at, rec_slot), body, &mut HashSet::new())
+    }
+
+    /// Whether `body` of the page `at.0`, and each procedure of that page it calls, calls nothing on Rec (`at.1`) but Find and
+    /// Next, assigns it nothing and hands it by `var` to no one but an event publisher without a subscriber.
+    fn keeps_rec_view(engine: &Engine, at: (usize, usize), body: &[ir::Stmt], seen: &mut HashSet<usize>) -> bool {
+        let is_rec = |p: &ir::Place| *p == ir::Place::Global(at.1);
+        let (mut kept, mut called) = (stmts_keep_local(body, &is_rec), Vec::new());
+        al_ir::types::for_each_expr_post(body, &mut |e| match e {
+            ir::Expr::Builtin {
+                id, receiver: Some(r), ..
+            } if holds(r, &is_rec) => kept &= [ids::RECORD_FIND_1, ids::RECORD_NEXT_1].contains(id),
+            ir::Expr::Call {
+                object, routine, args, ..
+            } if !engine.events.silent_publisher(*object, *routine) => {
+                kept &= !args.iter().any(|a| matches!(a, ir::Arg::Ref(p) if is_rec(p)));
+                if *object == at.0 {
+                    called.push(*routine);
+                }
+            }
+            _ => {}
+        });
+        let routines = &engine.program.objects[at.0].routines;
+        kept && called
+            .into_iter()
+            .all(|r| !seen.insert(r) || Self::keeps_rec_view(engine, at, routines[r].body.stmts(), seen))
     }
 
     /// The parts of the page tree of `st` read the row they stand on that such a landing left for later
