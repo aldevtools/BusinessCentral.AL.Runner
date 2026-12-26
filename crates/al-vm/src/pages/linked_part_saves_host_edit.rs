@@ -1,6 +1,6 @@
 //! Whether the first call on a TestPage host's part linked by SubPageLink saves the host's unsaved edit (al-runner issue
 //! 10828). BC saves the edit at that call: the host table's OnModify runs there, the stored row holds the edit right after
-//! it, and Close saves nothing more (corpus PRs 2245, 2508 and 2723, pages/parts/LinkedPartCallSavesHostEdit.al, codeunit
+//! it, and Close saves nothing more (corpus PRs 2245, 2508, 2723 and 2858, pages/parts/LinkedPartCallSavesHostEdit.al, codeunit
 //! 62950 "LPS Tests", {ListPlus,Card,Document}_Linked_*: `read_log` = `[H.OnModify:/N1;]`, `[H.OnModify:H1/N1;]` after
 //! OpenEdit, and `close_log` = `[]`). It runs through assumption `linked-part-call-saves-host-edit` until a corpus bump pins
 //! the probes.
@@ -8,10 +8,10 @@
 //! The probe varies the host type (ListPlus, Card, Document), the first call (Visible(), Editable(), First(), Last(),
 //! New() of the part, Value() of a part field), the route (OpenNew then a SetValue that inserts the row; OpenNew + New()
 //! and the same SetValue; OpenEdit on the stored host and a SetValue) and the rows of the part table, and BC gives the same
-//! answer on each: the gate admits each measured value and does not tell them apart, but for one row state. Rows that match the link may be any number, with or
-//! without others (*_MatchRow_*, *_Match2_*, *_MatchMany_*, *_OtherAndMatchRow_*); without a matching row, the cells hold
-//! only rows sorting after the linked value (*_OtherRows_*), so a table whose rows all miss the link and include one sorting
-//! before it keeps main's path (`measured_rows`).
+//! answer on each: the gate admits each measured value and does not tell them apart, and it does not read the part's rows.
+//! The rows measured are none, matching rows with or without others, and rows of which none matches, sorting after the
+//! linked value (*_OtherRows_*), before it or on both sides (*_RowsBefore_*, *_RowsAround_*, corpus PR 2858, after OpenEdit;
+//! no Code sorts before the blank value of OpenNew).
 //!
 //! Not served, because the runner stops before the part call and so takes main's path there: OpenNew + New(), where main's
 //! SetValue inserts no row for a host table without the OnRename of the cells that measured that focus (`new_row_focus.rs`),
@@ -61,7 +61,7 @@ impl Session {
     ///   SubPageView and no Provider (`key_link`);
     /// - the part: a ListPart over a stored table, with no trigger, page extension or subscriber (`part_pages_are`), its page a
     ///   repeater with the one column "Line No." and nothing else (`part_layout_is`), no property but ApplicationArea on a control
-    ///   (`unlinked_controls_plain`); its rows as a row cell holds them (`measured_rows`).
+    ///   (`unlinked_controls_plain`); its rows, matching or not, do not matter (module header).
     ///
     /// Two facts have no neighbor test because no test can build them: a Provider on the part names a second part, which
     /// `part_pages_are` refuses, and marks on the host's Rec need a call a TestPage does not have, from a host page with no
@@ -162,28 +162,7 @@ impl Session {
         let linked = hrec.borrow().fields[host_key_field].clone();
         // OpenEdit opens the stored row H1; a stored row with a blank key is no cell. OpenNew inserts the blank key.
         let key_measured = mode == PageMode::New || matches!(&linked, Value::Code(k) if !k.is_empty());
-        if !key_measured || !self.source_table_holds(host, 1) {
-            return Ok(false);
-        }
-        self.measured_rows(child, doc_field, &linked)
-    }
-
-    /// Whether the rows of the part table (`doc_field` is its link field, `linked` the host's key value) are those of a cell
-    /// of corpus PRs 2245, 2508 and 2723: some row matches the link, or every row sorts after `linked` (none at all
-    /// included).
-    fn measured_rows(&mut self, child: &St, doc_field: usize, linked: &Value) -> Result<bool, Signal> {
-        let prec = self.page_rec(child);
-        let table = self.table(&prec)?.object;
-        let every_row = Rc::new(RefCell::new(self.fresh_record(table, false)));
-        let rows = self.gate_read(|s| s.view_rows(&every_row, usize::MAX))?;
-        let mut all_after = true;
-        for row in &rows {
-            if Self::same_values(std::slice::from_ref(&row[doc_field]), std::slice::from_ref(linked)) {
-                return Ok(true);
-            }
-            all_after &= ops::compare(&row[doc_field], linked)?.is_gt();
-        }
-        Ok(all_after)
+        Ok(key_measured && self.source_table_holds(host, 1))
     }
 
     /// Whether the test's calls on `host` and its part `child` since the host opened are those of a route corpus PRs 2245,
