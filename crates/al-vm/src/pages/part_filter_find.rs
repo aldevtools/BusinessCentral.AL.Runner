@@ -18,6 +18,14 @@ use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::PageMethod;
 
+/// The triggers the cells of SelectionFilterLookupTriggers.al measure on the lookup host, each alone, the four together and the
+/// three of Base Application page 5850: each adds its own call and none changes the part's reads or the selection.
+const LOOKUP_HOST_TRIGGERS: [&str; 4] = ["oninit", "onopenpage", "onaftergetrecord", "onaftergetcurrrecord"];
+
+/// The same for its linked part, with OnFindRecord and OnNextRecord as a pair. OnAfterGetCurrRecord is measured too, but BC then
+/// asks OnFindRecord(`=`) once more after the open and after the filter, which the runner does not (runner issue 11574).
+const LOOKUP_PART_TRIGGERS: [&str; 5] = ["onfindrecord", "onnextrecord", "oninit", "onopenpage", "onaftergetrecord"];
+
 /// The pages of the pin (PartFilterExpressionControl.al, host 62656 and parts 62653, 62655), see `part_pages_are`: a ListPlus
 /// host whose only trigger is OnAfterGetRecord (:278), with fields of Rec and several parts (:261..:270); a ListPart with
 /// `Editable = false` (:103) that declares OnFindRecord, OnNextRecord, OnAfterGetRecord, OnAfterGetCurrRecord and, one of
@@ -141,9 +149,9 @@ impl Session {
     /// Whether the filter the test set on the linked ListPart `st` lands on the first row of the view as in
     /// corpus-pr2906:"LT SFL Tests": each row is read once from the view's start, with no step back (*_Open_FilterOwn_ `log FI`
     /// `IF- Yes 1/I2/1;IR 1/I2/1;IN1=1 1/I2/2;IR 1/I2/2;IN1=0 1/I2/2;`, *_Validate_FilterOther_ the same, *_FilterOwn_Validate_
-    /// `log FS` `SF- off;` on a hidden part). The facts of the cells: the host is a ListPlus with OnOpenPage as its only
-    /// trigger, run modal as a lookup for edit; the part has a SubPageLink of field entries, `Editable = false` and
-    /// OnAfterGetRecord, alone or with OnFindRecord and OnNextRecord, and shows its rows ascending; neither page has an
+    /// `log FS` `SF- off;` on a hidden part). The facts of the cells: the host is a ListPlus with triggers of
+    /// `LOOKUP_HOST_TRIGGERS`, run modal as a lookup for edit; the part has a SubPageLink of field entries, `Editable = false`
+    /// and triggers of `LOOKUP_PART_TRIGGERS`, and shows its rows ascending; neither page has an
     /// extension or a subscriber; the test's calls are those of `calls_of_lookup_cells`. A view that fills the runner's window
     /// has no cell. Every other landing keeps `=><`; on a part that declares OnFindRecord the host remembers it
     /// (`PageState::part_filter_unmeasured`).
@@ -185,16 +193,15 @@ impl Session {
     /// The facts of the pages of `linked_part_lands_at_start`: part `st` is the part control `control` of `host`.
     fn linked_part_of_lookup(&self, host: &St, st: &St, control: usize) -> Result<bool, Signal> {
         let engine = self.engine();
-        let triggers_are = |p: &St, names: &[&str]| {
-            let triggers = &page_of(&engine, p).triggers;
-            triggers.len() == names.len() && names.iter().all(|n| self.declares(p, n))
-        };
+        let triggers_among =
+            |p: &St, names: &[&str]| page_of(&engine, p).triggers.iter().all(|(t, _)| names.contains(&t.as_str()));
         Ok(Self::part_host_opened(st) == Some((false, PageMode::Edit, true, true))
             && self.page_type(host) == Some(&ir::PageType::ListPlus)
             && self.page_type(st) == Some(&ir::PageType::Other("listpart".into()))
-            && triggers_are(host, &["onopenpage"])
-            && (triggers_are(st, &["onaftergetrecord"])
-                || triggers_are(st, &["onfindrecord", "onnextrecord", "onaftergetrecord"]))
+            && triggers_among(host, &LOOKUP_HOST_TRIGGERS)
+            && triggers_among(st, &LOOKUP_PART_TRIGGERS)
+            && self.declares(st, "onfindrecord") == self.declares(st, "onnextrecord")
+            && (self.declares(st, "onfindrecord") || self.declares(st, "onaftergetrecord"))
             && self.linked_by_fields_only(host, control)
             && flag_denied(&engine, st.borrow().object as usize, "Editable")?
             && self.unextended_unsubscribed(host)

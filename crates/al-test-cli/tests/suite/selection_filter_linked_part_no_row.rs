@@ -87,3 +87,110 @@ fn selection_of_a_linked_part_on_no_row_is_its_linked_record() {
         ]
     );
 }
+
+/// The triggers of Base Application page 5850 and its part 5852, as in the shape P5850 of SelectionFilterLookupTriggers.al: a ListPlus
+/// that runs modal as a lookup, OnInit, OnOpenPage and OnAfterGetRecord on it, a linked part with OnOpenPage next to OnFindRecord,
+/// OnNextRecord and OnAfterGetRecord.
+const LOOKUP_SRC: &str = r#"
+table 50120 "SP Head" { fields { field(1; Id; Integer) { } } keys { key(PK; Id) { Clustered = true; } } }
+table 50121 "SP Line"
+{
+    fields { field(1; Doc; Code[20]) { } field(2; "Line No."; Integer) { } field(3; Cust; Integer) { } }
+    keys { key(PK; Doc, "Line No.") { Clustered = true; } key(Link; Cust) { } }
+}
+codeunit 50124 "SP Log" { SingleInstance = true; var L: Text; procedure Add(E: Text) begin if L <> '' then L += ' | '; L += E; end;
+    procedure Take(): Text var R: Text; begin R := L; L := ''; exit(R); end; }
+page 50122 "SP Lines"
+{
+    PageType = ListPart; SourceTable = "SP Line"; Editable = false;
+    layout { area(Content) { repeater(Lines) { field(DocCtl; Rec.Doc) { } field(LineNoCtl; Rec."Line No.") { } } } }
+    trigger OnOpenPage() begin Log.Add('POpen'); end;
+    trigger OnFindRecord(Which: Text): Boolean var Found: Boolean; begin Found := Rec.Find(Which); Log.Add('PF' + Which); exit(Found); end;
+    trigger OnNextRecord(Steps: Integer): Integer var Moved: Integer; begin Moved := Rec.Next(Steps); Log.Add('PN' + Format(Steps) + '=' + Format(Moved)); exit(Moved); end;
+    trigger OnAfterGetRecord() begin Log.Add('PR ' + Rec.Doc + '/' + Format(Rec."Line No.")); end;
+    procedure Selected(): Text
+    var Sel: Record "SP Line"; Fresh: Record "SP Line";
+    begin
+        Sel.Copy(Rec);
+        CurrPage.SetSelectionFilter(Sel);
+        CurrPage.SetSelectionFilter(Fresh);
+        exit('copy ' + Describe(Sel) + ' fresh ' + Describe(Fresh));
+    end;
+    local procedure Describe(var Sel: Record "SP Line"): Text
+    begin
+        exit(Format(Sel.Cust) + '/' + Sel.Doc + '/' + Format(Sel."Line No.") + ' ' + Format(Sel.Count()) + ' ' + Sel.GetFilters());
+    end;
+    var Log: Codeunit "SP Log";
+}
+page 50123 "SP Lookup"
+{
+    PageType = ListPlus; SourceTable = "SP Head"; InsertAllowed = false; ModifyAllowed = false; DeleteAllowed = false;
+    layout
+    {
+        area(Content)
+        {
+            field(IdCtl; Rec.Id) { }
+            part(Lines; "SP Lines") { SubPageLink = Cust = field(Id); SubPageView = sorting(Cust); }
+        }
+    }
+    trigger OnInit() begin Log.Add('HInit'); end;
+    trigger OnOpenPage() begin Log.Add('HOpen'); Rec.SetRange(Id, Rec.Id); end;
+    trigger OnAfterGetRecord() begin Log.Add('HR'); end;
+    procedure Selected(): Text begin exit(CurrPage.Lines.Page.Selected()); end;
+    var Log: Codeunit "SP Log";
+}
+codeunit 50125 T
+{
+    Subtype = Test;
+    var DocFilter: Text; CloseBy: Text; Log: Codeunit "SP Log"; Steps: Text;
+    [ModalPageHandler] procedure Handler(var Lookup: TestPage "SP Lookup")
+    begin
+        Log.Take();
+        Lookup.Lines.Filter.SetFilter(Doc, DocFilter);
+        Steps := 'filter [' + Log.Take() + ']';
+        case CloseBy of
+            'OK': Lookup.OK().Invoke();
+            'Cancel': Lookup.Cancel().Invoke();
+        end;
+    end;
+    local procedure Run(NewFilter: Text; NewClose: Text)
+    var Head: Record "SP Head"; Lookup: Page "SP Lookup"; Result: Action;
+    begin
+        AddLine('S1', 1, 1); AddLine('S1', 2, 1); AddLine('S2', 1, 1); AddLine('S9', 1, 2);
+        Head.Id := 1; Head.Insert();
+        DocFilter := NewFilter; CloseBy := NewClose;
+        Lookup.SetRecord(Head);
+        Lookup.LookupMode(true);
+        Result := Lookup.RunModal();
+        Error('%1 close [%2] %3 %4', Steps, Log.Take(), Result, Lookup.Selected());
+    end;
+    local procedure AddLine(Doc: Code[20]; LineNo: Integer; Cust: Integer)
+    var Line: Record "SP Line";
+    begin
+        Line.Doc := Doc; Line."Line No." := LineNo; Line.Cust := Cust; Line.Insert();
+    end;
+    [Test] [HandlerFunctions('Handler')] procedure NoRowOk() begin Run('S9', 'OK'); end;
+    [Test] [HandlerFunctions('Handler')] procedure NoRowCancel() begin Run('S9', 'Cancel'); end;
+    [Test] [HandlerFunctions('Handler')] procedure NoRowHandlerEnd() begin Run('S9', ''); end;
+    [Test] [HandlerFunctions('Handler')] procedure OneRowOk() begin Run('S2', 'OK'); end;
+}
+"#;
+
+/// "LT SLT P5850 Tests" Page_SetSelectionFilter_Trg_P5850_NoRow_OK, _NoRow_Cancel, _NoRow_End, _OneRow_OK.
+#[test]
+fn selection_of_a_filtered_part_of_a_closed_lookup_with_the_triggers_of_page_5850() {
+    let got: Vec<_> = outcomes_in(LOOKUP_SRC, "T").into_iter().map(|(_, o)| o).collect();
+    let fail = |s: &str| Outcome::Fail(s.into());
+    let no_row = "copy 0/S9/0 0 Doc: S9, Line No.: 0 fresh 0//0 0 Doc: S9, Line No.: 0";
+    assert_eq!(
+        got,
+        vec![
+            fail(&format!("filter [PF-] close [] LookupOK {no_row}")),
+            fail(&format!("filter [PF-] close [HR] LookupCancel {no_row}")),
+            fail(&format!("filter [PF-] close [] LookupCancel {no_row}")),
+            fail(
+                "filter [PF- | PR S2/1 | PN1=0] close [] LookupOK copy 1/S2/1 1 Doc: S2, Line No.: 1 fresh 0//0 1 Doc: S2, Line No.: 1"
+            ),
+        ]
+    );
+}
