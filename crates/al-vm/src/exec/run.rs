@@ -5,9 +5,11 @@ use crate::interp::int;
 use crate::interp::literal_beside_literal as beside;
 use crate::temp_blob_share::SiteCheck;
 use crate::{Frame, Session};
+use al_builtins::conv::text_constant;
 use al_builtins::describe::Describe;
 use al_builtins::native::{ErrorOrigin, Signal};
 use al_builtins::ops;
+use al_builtins::sqlcount::Cmp;
 use al_builtins::value::{RtType, Value};
 
 /// The value in register `r`: a temporary is moved out (so it holds nothing alive afterwards), a local is cloned.
@@ -68,6 +70,27 @@ fn release(f: &mut Frame, r: u16, nl: u16) {
             *slot = Value::Null;
         }
     }
+}
+
+/// `test` of the value that `in` or `case` tests and one of its labels. A Label that a Variant holds is its text as a
+/// label. As the tested value it raises, a TextConst too (only `in` gets here: `case` on a Variant is refused at lowering):
+/// BC 28.5 run of corpus PR 2825, LabelInVariantReaders.al Read_VariantIn.
+#[inline(always)]
+fn label_test<T>(v: &Value, label: &Value, test: impl Fn(&Value, &Value) -> Result<T, Signal>) -> Result<T, Signal> {
+    if matches!(v, Value::TextConst(..)) {
+        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TextConstantLeftOfInRaises);
+        return crate::sessionops::error_code(
+            "Unable to compare operands of type NavVariant with NavVariant.".into(),
+            "InvalidComparison",
+        );
+    }
+    if matches!(label, Value::TextConst(..)) {
+        return test(
+            v,
+            &text_constant::read_text_constant(label.clone(), text_constant::Reader::CaseLabel)?,
+        );
+    }
+    test(v, label)
 }
 
 /// An operator's result on registers `$a` and `$b` in `run_range`. An error goes on, unless it is a comparison without an answer in
@@ -506,20 +529,20 @@ impl Session {
                 Op::AppendText { s, old, a } => self.op_append(&chunk.appends[s as usize], f, old, a, nl)?,
                 Op::JumpEq { a, b, t } => {
                     let (x, y) = (&f.locals[a as usize], &f.locals[b as usize]);
-                    if or_open!([self chunk f pc], ops::compare(x, y), a, b) == std::cmp::Ordering::Equal {
+                    if or_open!([self chunk f pc], label_test(x, y, ops::compare), a, b) == std::cmp::Ordering::Equal {
                         pc = t as usize;
                     }
                 }
                 // The ends of a range of `in [a .. z]` and of a `case`: see `ops::range_end`.
                 Op::JumpLt { a, b, t } => {
                     let (x, y) = (&f.locals[a as usize], &f.locals[b as usize]);
-                    if or_open!([self chunk f pc], ops::range_end(al_builtins::sqlcount::Cmp::Lt, x, y), a, b) {
+                    if or_open!([self chunk f pc], label_test(x, y, |x, y| ops::range_end(Cmp::Lt, x, y)), a, b) {
                         pc = t as usize;
                     }
                 }
                 Op::JumpGt { a, b, t } => {
                     let (x, y) = (&f.locals[a as usize], &f.locals[b as usize]);
-                    if or_open!([self chunk f pc], ops::range_end(al_builtins::sqlcount::Cmp::Gt, x, y), a, b) {
+                    if or_open!([self chunk f pc], label_test(x, y, |x, y| ops::range_end(Cmp::Gt, x, y)), a, b) {
                         pc = t as usize;
                     }
                 }
@@ -1169,6 +1192,10 @@ impl Session {
                 ir::Arg::Ref(p) => Some(p.clone()),
                 ir::Arg::Value(_) => None,
             });
+        }
+        for v in &mut values {
+            let held = std::mem::replace(v, Value::Null);
+            *v = text_constant::read_text_constant(held, text_constant::Reader::DotNet)?;
         }
         if al_builtins::placeholder_output::sizes_made() {
             al_builtins::placeholder_output::size_guard(self, "a DotNet member", None, &values)?;

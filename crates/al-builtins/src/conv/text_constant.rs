@@ -1,8 +1,6 @@
 //! A Label or TextConst that a Variant holds as a TextConstant (`Value::TextConst`, made by `Variant.FromTextConstant#1`):
-//! what a reader of the Variant gets. The one owner of that rule; its callers are the four places a Variant's value is
-//! read for something other than a Variant: `variant_into` (a typed variable, parameter or exit value), `ops::convert`
-//! (any other typed slot, a field among them), the arguments of a builtin (al-vm `exec/run.rs`) and the operands of an
-//! operator (al-vm `interp.rs` `binary_op`).
+//! what a reader of the Variant gets. The one owner of that rule; `Reader` lists the readers. A reader of a captioned
+//! Option field (`Value::CaptionedOption`) goes on to its own owner, `conv::option_field_variant`.
 //!
 //! - The kind tests read the receiver itself (`Value::is_kind`), and `Format(V)` reads the TextConstant
 //!   (corpus:"LT VaT TextConst"/TextConst_In_Variant `format`; corpus:"LT VaT TextConst"/PW_TextConst_In_Variant_OtherIsTests): this module leaves those alone.
@@ -15,12 +13,9 @@
 //! - Any other reader of a TextConst is refused: before the TextConstant existed a TextConst never went into a Variant,
 //!   and no case pins these readers (docs/probes-needed.md "Variant").
 //!
-//! A Variant's `Value::CaptionedOption` takes the same four places to its own owner, `conv::option_field_variant`.
+//! - `Record := V` does not read the text: its error names the TextConstant (`conv::variant_records`).
 //!
-//! What a reader gets from a Label or TextConst a Variant holds as a TextConstant (`Value::TextConst`
-//! with `TextConstFrom`): the one rule, called by `variant_into`, `ops::convert` and al-vm
-//! `exec/run.rs` (`text_constant_arguments`, the by-value arguments of every builtin). Entry points:
-//! `read`, `read_arguments`.
+//! Entry points: `read`, `read_text_constant`, `read_arguments`.
 
 use crate::describe::Describe;
 use crate::native::{Ctx, Signal, unsupported};
@@ -38,6 +33,14 @@ pub enum Reader<'a> {
     BuiltinByRef(&'a str),
     /// An operand of an operator (`=`, `<>`, `<`, `+`, ...).
     Operator,
+    /// An AL condition (`if V then`).
+    Condition,
+    /// A label of `in` or `case`. As the tested value of `in` a TextConstant raises instead (al-vm `exec/run.rs`).
+    CaseLabel,
+    /// An argument of a .NET member, or of `GetDotNetType`. Not measured on BC: a Label goes as its text, as before.
+    DotNet,
+    /// A page control whose source is the Variant. Not measured on BC: a Label shows its text, as before.
+    PageControl,
 }
 
 /// `v` as `reader` gets it: the value itself unless it is a TextConstant (see the module).
@@ -52,6 +55,11 @@ pub fn read(v: Value, reader: Reader<'_>) -> Result<Value, Signal> {
             matches!(reader, Reader::VariantInto(RtType::Variant)),
         ));
     }
+    read_text_constant(v, reader)
+}
+
+/// `read` for a caller that has its own rule for a captioned Option field: that value stays as it is.
+pub fn read_text_constant(v: Value, reader: Reader<'_>) -> Result<Value, Signal> {
     let Value::TextConst(text, from) = v else {
         return Ok(v);
     };
@@ -64,6 +72,10 @@ pub fn read(v: Value, reader: Reader<'_>) -> Result<Value, Signal> {
                 Reader::Builtin(name) => format!("handed to {name}"),
                 Reader::BuiltinByRef(name) => format!("handed by reference to {name}"),
                 Reader::Operator => "used as an operand of an operator".to_string(),
+                Reader::Condition => "used as a condition".to_string(),
+                Reader::CaseLabel => "compared by in or case".to_string(),
+                Reader::DotNet => "handed to .NET".to_string(),
+                Reader::PageControl => "shown by a page control".to_string(),
             };
             unsupported(format!(
                 "a TextConst in a Variant {by} (not pinned: docs/probes-needed.md \"Variant\")"

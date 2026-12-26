@@ -68,6 +68,8 @@ fn measured_page_value(v: &Value) -> bool {
     matches!(
         v,
         Value::Text(_)
+            // A Label in a Variant counts as its text, as before; not measured on BC.
+            | Value::TextConst(_, al_builtins::value::TextConstFrom::Label)
             | Value::Code(_)
             | Value::Integer(_)
             | Value::Decimal(_)

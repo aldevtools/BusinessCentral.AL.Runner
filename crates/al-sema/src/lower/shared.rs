@@ -218,10 +218,8 @@ pub(crate) fn make_lowerer<'a>(sh: &'a Shared<'a>, tl: &'a Local<'a>, seq: &'a S
         local_label_xliff: HashMap::default(),
         global_textconsts: Default::default(),
         local_textconsts: Default::default(),
-        global_plain_text_constants: Default::default(),
-        local_plain_text_constants: Default::default(),
-        global_empty_text_constants: Default::default(),
-        local_variant_vars: Default::default(),
+        global_text_constant_forms: HashMap::default(),
+        local_text_constant_forms: HashMap::default(),
         global_textconst_languages: HashMap::default(),
         local_textconst_languages: HashMap::default(),
         global_locked_labels: Default::default(),
@@ -295,11 +293,8 @@ fn note_global_label_facts(lw: &mut Lowerer<'_>, v: &ast::VarDecl, n: &str, labe
     if v.type_ref().as_ref().is_some_and(label_locked) {
         lw.global_locked_labels.insert(key.clone());
     }
-    if v.type_ref().as_ref().is_some_and(plain_text_constant) {
-        lw.global_plain_text_constants.insert(key.clone());
-    }
-    if v.type_ref().as_ref().is_some_and(empty_text_constant) {
-        lw.global_empty_text_constants.insert(key.clone());
+    if let Some(form) = v.type_ref().as_ref().and_then(text_constant_form) {
+        lw.global_text_constant_forms.insert(key.clone(), form);
     }
     if let Some(max) = v.type_ref().as_ref().and_then(label_maxlength) {
         lw.global_maxlength_labels.insert(key, max);
@@ -1273,46 +1268,27 @@ pub(crate) fn label_maxlength(t: &ast::TypeRef) -> Option<u32> {
         .and_then(|w| w[2].text().parse().ok())
 }
 
-/// Whether a declaration is a Label with a text that is not empty and no property (`Label 'text'`) or a TextConst with one
-/// such text, in ENU: the forms the corpus puts into a Variant as a TextConstant (`Lowerer::text_constant_into_variant`).
-pub(crate) fn plain_text_constant(t: &ast::TypeRef) -> bool {
-    let toks = type_tokens(t);
-    match toks.as_slice() {
-        [kw, text] => is_plain_label(kw, text),
-        [kw, lang, eq, text] => {
-            kw.text().eq_ignore_ascii_case("textconst")
-                && lang.text().eq_ignore_ascii_case("enu")
-                && eq.kind() == SyntaxKind::Eq
-                && text_not_empty(text)
-        }
-        _ => false,
+/// What a declaration is when its variable goes into a Variant (`Lowerer::text_constant_into_variant`): a Label with no
+/// `Locked` and no `Comment`, or a TextConst with one text, in ENU, empty or not
+/// (text/verbatim-literals/VerbatimLiteralDeclarations.al:160-165). `None` for every other declaration: a Label with one of
+/// those two properties stays a Text in a Variant (BC: a TextConstant, corpus PR 2825 LabelInVariantSources.al; #7987).
+pub(crate) fn text_constant_form(t: &ast::TypeRef) -> Option<TextConstFrom> {
+    let tokens = type_tokens(t);
+    if t.type_name().eq_ignore_ascii_case("label") {
+        let property = |w: &[al_syntax::SyntaxToken]| {
+            w[1].kind() == SyntaxKind::Eq
+                && ["locked", "comment"]
+                    .iter()
+                    .any(|p| w[0].text().eq_ignore_ascii_case(p))
+        };
+        return (!tokens.windows(2).any(property)).then_some(TextConstFrom::Label);
     }
-}
-
-/// Whether a declaration is an empty Label or TextConst of a form that goes into a Variant as a TextConstant
-/// (tests/al-language/text/verbatim-literals/VerbatimLiteralDeclarations.al:21-22 with :119-123, :32-33 with :160-163):
-/// `Label ''`, `Label @'', MaxLength = 5`, `TextConst ENU = ''` and `TextConst ENU = @''`, with either quote form of the
-/// empty text (`@''` reads as `''`).
-pub(crate) fn empty_text_constant(t: &ast::TypeRef) -> bool {
-    let empty = |text: &al_syntax::SyntaxToken| text.kind() == SyntaxKind::StringLit && !text_not_empty(text);
-    match type_tokens(t).as_slice() {
-        [kw, text] => kw.text().eq_ignore_ascii_case("label") && empty(text),
-        [kw, text, comma, max, eq, n] => {
-            kw.text().eq_ignore_ascii_case("label")
-                && empty(text)
-                && comma.kind() == SyntaxKind::Comma
-                && max.text().eq_ignore_ascii_case("maxlength")
-                && eq.kind() == SyntaxKind::Eq
-                && n.text() == "5"
-        }
-        [kw, lang, eq, text] => {
-            kw.text().eq_ignore_ascii_case("textconst")
-                && lang.text().eq_ignore_ascii_case("enu")
-                && eq.kind() == SyntaxKind::Eq
-                && empty(text)
-        }
-        _ => false,
-    }
+    matches!(tokens.as_slice(), [kw, lang, eq, text]
+        if kw.text().eq_ignore_ascii_case("textconst")
+            && lang.text().eq_ignore_ascii_case("enu")
+            && eq.kind() == SyntaxKind::Eq
+            && text.kind() == SyntaxKind::StringLit)
+    .then_some(TextConstFrom::TextConst)
 }
 
 /// Whether a declaration is `Label 'text'` with a text that is not empty and no property (no `Locked`, `Comment` or

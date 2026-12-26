@@ -4,6 +4,7 @@
 //! (corpus:"LT FRTF WrongType", corpus:"LT CX Scalars").
 
 use super::Kind;
+use super::text_constant::{Reader, read_text_constant};
 use crate::describe::Describe;
 use crate::native::{Ctx, NativeFn, Signal};
 
@@ -125,7 +126,7 @@ fn into_slot(v: Value, a: &[Value]) -> Result<Value, Signal> {
         _ => return Ok(v),
     };
     if code == AS_CONDITION {
-        return as_condition(v);
+        return as_condition(read_text_constant(v, Reader::Condition)?);
     }
     if code & AT_ASSIGNMENT != 0 {
         return assigned(v, code & !AT_ASSIGNMENT);
@@ -144,6 +145,7 @@ fn assigned(v: Value, code: i32) -> Result<Value, Signal> {
     let Some(t) = target_of(code) else {
         return super::variant_records::into_record_slot(v, code);
     };
+    let v = read_text_constant(v, Reader::VariantInto(&t))?;
     // A Variant holding a text into an Integer: GetLastErrorText(true) leaves the text, for a text of letters
     // (corpus:"ERR LastErr Codes Test"/Conversions_ExcludeFlag) and the empty text (DateAndConversionSites_ExcludeFlag
     // `variantempty_true`; corpus pull request 1327).
@@ -199,7 +201,7 @@ fn as_condition(v: Value) -> Result<Value, Signal> {
 /// a Variant is converted here (`variant_convert`) or raises its error (`variant_error`); anything else is handed back for the
 /// conversion that follows.
 pub fn variant_into(v: Value, t: &RtType) -> Result<Value, Signal> {
-    let v = super::text_constant::read(v, super::text_constant::Reader::VariantInto(t))?;
+    let v = super::text_constant::read(v, Reader::VariantInto(t))?;
     // A RecordId, Record or RecordRef into a Code, Text, Integer or Guid (`variant_records`).
     if let Some(r) = super::variant_records::record_into_scalar(&v, t) {
         return r;

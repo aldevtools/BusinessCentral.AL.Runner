@@ -57,6 +57,10 @@ pub(crate) fn subscriber_write_kept(v: &Value, had: &Value) -> bool {
             let same_type = std::mem::discriminant(v) == std::mem::discriminant(had);
             !(same_type && al_builtins::value_codec::same_stored(v, had))
         }
+        // Corpus pull request 2825, LabelInVariantReaders.al Subscriber_AssertError.
+        (Value::TextConst(text, from), _) => {
+            !matches!(had, Value::TextConst(had_text, had_from) if text == had_text && from == had_from)
+        }
         (Value::List(a), Value::List(b)) => !Rc::ptr_eq(a, b),
         (Value::Dictionary(a), Value::Dictionary(b)) => !Rc::ptr_eq(a, b),
         (Value::Codeunit(a), Value::Codeunit(b)) => !Rc::ptr_eq(a, b),

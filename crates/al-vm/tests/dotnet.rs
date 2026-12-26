@@ -5556,3 +5556,36 @@ fn image_handler_of_a_stream_never_created_raises_not_initialized() {
         other => panic!("{other:?}"),
     }
 }
+
+/// A Label in a Variant goes to a .NET member as its text (main's answer; not measured on BC), and `GetDotNetType` of the
+/// Variant is System.String.
+#[test]
+fn a_label_in_a_variant_goes_to_dotnet_as_its_text() {
+    let host = Fake::new(|r| match r {
+        Req::Construct(..) => reply(handle(7, "System.Text.StringBuilder")),
+        Req::Invoke(DotNetTarget::Instance(_), m, a) if m == "Append" => {
+            assert!(matches!(&a[0].value, DotNetValue::Str(s) if s == "abc"), "{a:?}");
+            reply(handle(7, "System.Text.StringBuilder"))
+        }
+        Req::Invoke(DotNetTarget::Static(t), m, a) if t.name == "System.Type" && m == "GetType" => {
+            assert!(
+                matches!(&a[0].value, DotNetValue::Str(s) if s == "System.String"),
+                "{a:?}"
+            );
+            reply(handle(8, "System.RuntimeType"))
+        }
+        other => panic!("unexpected request {other:?}"),
+    });
+    for body in ["SB := SB.StringBuilder(); SB.Append(V);", "T := GetDotNetType(V);"] {
+        al_builtins::assumptions::take_hits();
+        let r = run(
+            &host,
+            "SB: DotNet StringBuilder; T: DotNet ClrType; V: Variant; Lbl: Label 'abc';",
+            &format!("V := Lbl; {body} exit('ok');"),
+            ": Text",
+        );
+        assert_eq!(text(r), "ok", "{body}");
+        let hits = al_builtins::assumptions::take_hits();
+        assert!(hits.is_empty(), "{body}: {hits:?}");
+    }
+}

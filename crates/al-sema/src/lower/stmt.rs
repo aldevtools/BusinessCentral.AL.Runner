@@ -20,9 +20,9 @@ pub(crate) enum OptionCaptions {
 
 impl Lowerer<'_> {
     /// Records what a local variable `n` of `r`, declared by `v` with type `ty`, is for the reads and conversions that ask:
-    /// its Label text (`label`) and XLIFF id, whether it is a TextConst, its texts by language, Locked, MaxLength, the plain
-    /// text constant forms, and whether it is a Variant.
-    fn note_local_var_facts(&mut self, r: &ast::Routine, v: &ast::VarDecl, n: &str, label: Option<&String>, ty: &Ty) {
+    /// its Label text (`label`) and XLIFF id, whether it is a TextConst, its texts by language, Locked, MaxLength and
+    /// the TextConst form a Variant takes.
+    fn note_local_var_facts(&mut self, r: &ast::Routine, v: &ast::VarDecl, n: &str, label: Option<&String>) {
         let key = n.to_lowercase();
         let t = v.type_ref();
         if let Some(l) = label {
@@ -40,11 +40,8 @@ impl Lowerer<'_> {
         if t.as_ref().is_some_and(label_locked) {
             self.local_locked_labels.insert(key.clone());
         }
-        if t.as_ref().is_some_and(plain_text_constant) {
-            self.local_plain_text_constants.insert(key.clone());
-        }
-        if matches!(ty, Ty::Variant) {
-            self.local_variant_vars.insert(key.clone());
+        if let Some(form) = t.as_ref().and_then(text_constant_form) {
+            self.local_text_constant_forms.insert(key.clone(), form);
         }
         if let Some(max) = t.as_ref().and_then(label_maxlength) {
             self.local_maxlength_labels.insert(key, max);
@@ -75,8 +72,7 @@ impl Lowerer<'_> {
         self.local_labels.clear();
         self.local_label_xliff.clear();
         self.local_textconsts.clear();
-        self.local_plain_text_constants.clear();
-        self.local_variant_vars.clear();
+        self.local_text_constant_forms.clear();
         self.local_textconst_languages.clear();
         self.local_locked_labels.clear();
         self.local_maxlength_labels.clear();
@@ -149,7 +145,7 @@ impl Lowerer<'_> {
                 if let Some(Err(e)) = &declared {
                     self.reasons.push(format!("`{n}`: {e}"));
                 }
-                self.note_local_var_facts(r, &v, &n, label.as_ref(), &ty);
+                self.note_local_var_facts(r, &v, &n, label.as_ref());
                 if let Some(why) = refusal {
                     self.reasons.push(format!("`{n}`: {why}"));
                 }
@@ -1309,8 +1305,9 @@ impl Lowerer<'_> {
                 None => Ok(ir::Stmt::Exit(None)),
                 Some(e) => self.expr_into(&self.ret_decl.clone().unwrap_or(Ty::Boolean), e).and_then(|v| {
                     if let Some(decl) = self.ret_decl.clone() {
-                        self.refuse_session_ending_ternary(&decl, e)?;
-                        self.text_constant_into_variant(&decl, e, super::convert::TextConstantSite::Other)?;
+                        if let Some(from) = self.exit_as_text_constant(&decl, e)? {
+                            return Ok(ir::Stmt::Exit(Some(self.text_constant(v, from)?)));
+                        }
                     }
                     // A DotNet result must fit the return type exactly (ADR-014). An interface
                     // result takes what an interface variable takes: a codeunit that implements

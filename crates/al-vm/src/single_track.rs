@@ -172,6 +172,7 @@ fn same(a: &Value, b: &Value) -> bool {
         (Value::Integer(x), Value::Integer(y)) => x == y,
         (Value::BigInteger(x), Value::BigInteger(y)) => x == y,
         (Value::Text(x), Value::Text(y)) | (Value::Code(x), Value::Code(y)) => x == y,
+        (Value::TextConst(x, a), Value::TextConst(y, b)) => x == y && a == b,
         _ => {
             let (mut x, mut y) = (Vec::new(), Vec::new());
             al_builtins::value_codec::encode(a, &mut x) && al_builtins::value_codec::encode(b, &mut y) && x == y
@@ -189,6 +190,7 @@ fn plain(v: &Value) -> bool {
             | Value::BigInteger(_)
             | Value::Text(_)
             | Value::Code(_)
+            | Value::TextConst(..)
             | Value::Date(..)
             | Value::Time(_)
             | Value::DateTime(_)
@@ -208,6 +210,12 @@ fn put(v: &Value, depth: u8, out: &mut Vec<u8>, e: &crate::Engine) -> bool {
             put_u8(out, 200);
             put_u32(out, l.len() as u32);
             l.iter().all(|x| put(x, depth + 1, out, e))
+        }
+        Value::TextConst(text, from) => {
+            put_u8(out, 208);
+            put_u8(out, matches!(from, al_builtins::value::TextConstFrom::TextConst).into());
+            al_builtins::value_codec::put_str(out, text.as_str());
+            true
         }
         Value::Array(a) => {
             let Ok(a) = a.try_borrow() else { return false };
@@ -700,6 +708,29 @@ mod tests {
         let v = Fp::Val(vec![1u8].into());
         assert_eq!(v, v.clone());
         assert_ne!(v, o);
+    }
+
+    /// A Label in a Variant global of a SingleInstance codeunit: equal when text and declaration are, never equal to a Text.
+    #[test]
+    fn a_text_constant_has_a_fingerprint() {
+        use al_builtins::value::TextConstFrom::{Label, TextConst};
+        let engine = crate::Engine::new(al_ir::Program::default(), Vec::new());
+        let print = |v: &Value| {
+            let mut out = Vec::new();
+            assert!(put(v, 0, &mut out, &engine), "{v:?}");
+            out
+        };
+        let label = Value::TextConst("abc".into(), Label);
+        assert!(same(&label, &label.clone()) && plain(&label));
+        assert_eq!(print(&label), print(&label.clone()));
+        for other in [
+            Value::Text("abc".into()),
+            Value::TextConst("abd".into(), Label),
+            Value::TextConst("abc".into(), TextConst),
+        ] {
+            assert!(!same(&label, &other), "{other:?}");
+            assert_ne!(print(&label), print(&other), "{other:?}");
+        }
     }
 
     /// A session that takes over the single instances of an earlier one may hold records that session marked as Blob

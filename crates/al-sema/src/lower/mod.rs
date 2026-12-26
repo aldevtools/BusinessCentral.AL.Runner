@@ -12,7 +12,7 @@ use crate::members::MemberTable;
 use crate::types::Ty;
 use crate::workspace::{ObjKind, Resolution, Workspace};
 use al_builtins::refusal::Refusal;
-use al_builtins::value::RtType;
+use al_builtins::value::{RtType, TextConstFrom};
 use al_ir as ir;
 use al_syntax::{SyntaxKind, SyntaxNode, ast};
 
@@ -280,13 +280,9 @@ pub(crate) struct Lowerer<'a> {
     /// The Label-typed variables declared `TextConst`, by lowercase name (a Label and a TextConst share `Ty::Label`).
     global_textconsts: std::collections::HashSet<String>,
     local_textconsts: std::collections::HashSet<String>,
-    /// The Label and TextConst variables of the forms [`shared::plain_text_constant`] names, by lowercase name.
-    global_plain_text_constants: std::collections::HashSet<String>,
-    local_plain_text_constants: std::collections::HashSet<String>,
-    /// The global Label and TextConst variables of the empty forms [`shared::empty_text_constant`] names, by lowercase name.
-    global_empty_text_constants: std::collections::HashSet<String>,
-    /// The Variant variables of the routine's `var` section, by lowercase name (no parameter, no named return value).
-    local_variant_vars: std::collections::HashSet<String>,
+    /// The Label and TextConst variables that go into a Variant, by lowercase name ([`shared::text_constant_form`]).
+    global_text_constant_forms: HashMap<String, TextConstFrom>,
+    local_text_constant_forms: HashMap<String, TextConstFrom>,
     /// The TextConst variables whose text depends on the language in force, by lowercase name: their texts by language
     /// code ([`shared::textconst_languages`]).
     global_textconst_languages: HashMap<String, Vec<(String, String)>>,

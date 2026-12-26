@@ -19,6 +19,7 @@ use super::*;
 use crate::globaltriggers::GlobalOp;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::{PageMethod, PageOp, PageRecv};
+use al_builtins::value::TextConstFrom;
 
 /// Page triggers that make a part's refresh its own matter: no cell has one.
 const PART_ROW_TRIGGERS: [&str; 4] = [
@@ -114,7 +115,10 @@ impl Session {
             (PageMethod::AsInteger, Value::Integer(_))
                 | (PageMethod::AsBoolean, Value::Boolean(_))
                 | (PageMethod::AsDecimal, Value::Decimal(_))
-                | (PageMethod::AssertEquals, Value::Text(_))
+                | (
+                    PageMethod::AssertEquals,
+                    Value::Text(_) | Value::TextConst(_, TextConstFrom::Label)
+                )
         )
     }
 

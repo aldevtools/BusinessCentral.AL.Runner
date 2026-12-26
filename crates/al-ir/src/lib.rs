@@ -117,11 +117,9 @@ pub enum PlatformPublisher {
 /// (corpus:"LT Y71 Caption Class Events"/CaptionClassTranslate_Statement_AfterLanguageChange).
 pub const RAISED_CAPTION_CLASS_EVENTS: [&str; 2] = ["OnResolveCaptionClass", "OnAfterCaptionClassResolve"];
 
-/// Whether `event` (any case) is one of [`RAISED_CAPTION_CLASS_EVENTS`].
 /// An argument handed to a procedure called on the current instance (`same_instance`), of the object that calls it
 /// (`same_object`), declared `local` (`callee_local`) and without attributes (so no TryFunction and no publisher). The
-/// lowering (`TextConstantSite::ArgumentOfSameObjectProcedure`) and the VM compiler (the measured place of a
-/// `FieldRef.Value()` argument, FvcTemporalIntoNumberPlaces.al `argument`) both ask this.
+/// VM compiler asks this (the measured place of a `FieldRef.Value()` argument, FvcTemporalIntoNumberPlaces.al `argument`).
 pub fn is_same_object_procedure_argument(
     same_object: bool,
     same_instance: bool,
@@ -131,6 +129,7 @@ pub fn is_same_object_procedure_argument(
     same_object && same_instance && callee_local && !callee_has_attributes
 }
 
+/// Whether `event` (any case) is one of [`RAISED_CAPTION_CLASS_EVENTS`].
 pub fn is_raised_caption_class_event(event: &str) -> bool {
     RAISED_CAPTION_CLASS_EVENTS
         .iter()

@@ -354,7 +354,7 @@ impl Session {
             Value::Byte(b) => Rendered::Int(i64::from(*b)),
             Value::Char(c) => Rendered::Int(i64::from(*c)),
             Value::Decimal(d) => Rendered::Num(d.normalize().to_string()),
-            Value::Text(t) | Value::Code(t) => Rendered::Text(t.to_string()),
+            Value::Text(t) | Value::Code(t) | Value::TextConst(t, _) => Rendered::Text(t.to_string()),
             Value::Date(..) | Value::Time(_) | Value::DateTime(_) | Value::Duration(_) | Value::Guid(_) => text(v, 9),
             Value::DateFormula(s) => Rendered::Text(s.clone()),
             Value::Option(..) => text(v, 0),
