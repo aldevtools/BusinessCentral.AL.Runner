@@ -170,6 +170,29 @@ codeunit 70002 C
         if P.Code.Value = '' then Error('no head');
         P.Lines.Filter.SetFilter(Descr, 'x');
     end;
+
+    // The row the line was started below is deleted, and the value runs no code that brings the change to the client.
+    [Test]
+    procedure T_RowAboveDeletedPlainValue()
+    var P: TestPage "LM List"; Line: Record "LM Line";
+    begin
+        Seed('');
+        P.OpenEdit(); P.First(); P.New();
+        Line.Get('', 10); Line.Delete();
+        P.Descr.SetValue('x'); P.Close();
+        Line.FindFirst(); if Line."Line No." <> 15 then Error('%1', Line."Line No.");
+    end;
+
+    // The same line while the row above stays.
+    [Test]
+    procedure T_RowAboveStaysPlainValue()
+    var P: TestPage "LM List"; Line: Record "LM Line";
+    begin
+        Seed('');
+        P.OpenEdit(); P.First(); P.New(); P.Descr.SetValue('x'); P.Close();
+        if not Line.Get('', 15) then Error('no line');
+    end;
+
     // The number of the walked blank line is fixed at its first value: a row stored with it later collides.
     [Test]
     procedure T_WalkedBlankAfterATypedLine()
@@ -244,4 +267,14 @@ fn a_walked_blank_line_fixes_its_number_at_the_first_value() {
         marks("T_WalkedBlankAfterATypedLine"),
         &[Assumption::AutoSplitKeyListedLines]
     );
+}
+
+/// The pins start a line below a row that is still stored at the insert.
+#[test]
+fn a_line_below_a_row_code_deleted_is_marked() {
+    assert_eq!(
+        marks("T_RowAboveDeletedPlainValue"),
+        &[Assumption::AutoSplitKeyListedLines]
+    );
+    assert_eq!(marks("T_RowAboveStaysPlainValue"), &[]);
 }

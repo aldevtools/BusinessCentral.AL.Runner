@@ -802,11 +802,7 @@ impl Session {
         let rec = self.page_rec(part);
         let table = self.table(&rec)?;
         let table_object = table.object as usize;
-        let table_ok = engine.program.objects[table_object]
-            .table
-            .as_ref()
-            .is_some_and(|x| x.extensions.is_empty())
-            && !engine.events.any_subscriber_of(table_object);
+        let table_ok = self.table_runs_only_own_code(table_object);
         let sorts_only = |view: Option<&str>| view.is_none_or(|v| !v.to_ascii_lowercase().contains("where"));
         let link = host_page.controls[idx].part_link.as_ref();
         let link_fields: Option<Vec<usize>> = match link {
@@ -845,6 +841,13 @@ impl Session {
                     || (pin.user_filter && f.group == 0)
             });
         Ok(table_ok && link_ok && rec_ok)
+    }
+
+    /// Whether the table object `table` has no table extension and no event subscriber.
+    pub(super) fn table_runs_only_own_code(&self, table: usize) -> bool {
+        let engine = self.engine();
+        let declared = engine.program.objects[table].table.as_ref();
+        declared.is_some_and(|t| t.extensions.is_empty()) && !engine.events.any_subscriber_of(table)
     }
 
     /// The calls the test made on the page since it opened, the running one last; `None` when there were too many to keep.

@@ -596,13 +596,19 @@ impl Session {
                 let s = st.borrow();
                 (s.split.pinned, s.split.neighbors().0, s.split.place())
             };
-            let below = match lower {
+            // The row above the line, when code did not delete it, and the one below that.
+            let (above, below) = match lower {
                 Some(l) => {
-                    let after = FilterExpr::Gt(ops::convert(Value::Decimal(l), &ty)?);
-                    self.split_stored(rec, false, RecordOp::FindFirst, after)?
+                    let l = ops::convert(Value::Decimal(l), &ty)?;
+                    let same = FilterExpr::Range(Some(l.clone()), Some(l.clone()));
+                    (
+                        self.split_stored(rec, false, RecordOp::FindFirst, same)?,
+                        self.split_stored(rec, false, RecordOp::FindFirst, FilterExpr::Gt(l))?,
+                    )
                 }
-                None => None,
+                None => (None, None),
             };
+            let pinned = pinned && above == lower;
             let stored = split_formula(lower, below, place, &ty).and_then(|n| ops::convert(Value::Decimal(n), &ty));
             match (number, &stored) {
                 (Ok(a), Ok(b)) => pinned && key_number(a) == key_number(b),

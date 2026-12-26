@@ -27,6 +27,14 @@ pub(in crate::pages) const SPLIT_PAGES: PinnedPart = PinnedPart {
     part_temporary: false,
 };
 
+/// The Card and its part in the cells of "ASN Numbering Other Order" (corpus pull request 2824): no trigger and no property but
+/// AutoSplitKey.
+const MEASURED_PART: PinnedPart = PinnedPart {
+    part_triggers: &[],
+    part_properties: &["autosplitkey"],
+    ..SPLIT_PAGES
+};
+
 impl Session {
     /// The pinned scenario (corpus:"PG SK Split Key Other Order", pages 62613..62621 and codeunit 62622), every fact required; any
     /// other part read in another order is refused as before:
@@ -52,9 +60,9 @@ impl Session {
     }
 
     /// The pages read in another order whose numbers BC gave: `true` for the pinned scenario, `false` for the cells of corpus
-    /// branch probe-autosplitkey-numbering, "ASN Numbering Other Order": a List page or the part of a Card, the page the test
-    /// opened with OpenEdit, an Integer as the last key field, no filter but the link's, the host on one row. `None`, any other one: not measured
-    /// (issue 11998), so the insert refuses.
+    /// branch probe-autosplitkey-numbering, "ASN Numbering Other Order": a List page (`split_list_measured`) or the part of a
+    /// Card (`MEASURED_PART`), the page the test opened with OpenEdit, an Integer as the last key field, no filter but the
+    /// link's, the host on one row. `None`, any other one: not measured (issue 11998), so the insert refuses.
     pub(in crate::pages) fn split_order_known(&mut self, st: &St, rec: &Rec) -> Result<Option<bool>, Signal> {
         // The pinned `Next` moves to a row. One past the last row puts a second blank line below that row: measured
         // ("ASN Numbering Other Order", First Next New), not pinned. An empty part shows its blank line above the new one.
@@ -64,26 +72,36 @@ impl Session {
                 return Ok(Some(true));
             }
         }
-        let (host, part) = Self::tree_root(st);
-        let host_type = self.engine.object_facts[host.borrow().object as usize]
-            .page_type
-            .clone();
-        let measured_type = match part {
-            Some(_) => al_ir::PageType::Card,
-            None => al_ir::PageType::List,
+        let page_measured = match Self::tree_root(st).1 {
+            Some(_) => self.part_pages_are(st, &MEASURED_PART)? && Self::host_stays_under_part(st),
+            None => self.split_list_measured(st, rec)?,
         };
-        let measured = host_type == Some(measured_type)
+        let measured = page_measured
             && Self::part_host_opened(st) == Some((true, PageMode::Edit, false, false))
-            && matches!(self.split_key_type(rec)?, RtType::Integer)
-            && (part.is_none() || Self::host_stays_under_part(st));
-        let table = self.table(rec)?;
-        let leading = &table.keys[0][..table.keys[0].len() - 1];
-        let linked_only = rec
-            .borrow()
-            .filters
-            .iter()
-            .all(|f| f.group == super::parts::LINK_GROUP && leading.contains(&f.field));
-        Ok((measured && linked_only).then_some(false))
+            && matches!(self.split_key_type(rec)?, RtType::Integer);
+        Ok(measured.then_some(false))
+    }
+
+    /// The List pages of "ASN Numbering Other Order" (corpus pull request 2824): AutoSplitKey, a SourceTableView that only
+    /// sorts, fields of Rec without a trigger in a repeater, no other property, trigger, extension or subscriber, a stored
+    /// table and no filter.
+    fn split_list_measured(&mut self, st: &St, rec: &Rec) -> Result<bool, Signal> {
+        let engine = self.engine();
+        let page_type = &engine.object_facts[st.borrow().object as usize].page_type;
+        let controls_ok = page_of(&engine, st).controls.iter().all(|c| match c.kind {
+            ir::ControlKind::Repeater => true,
+            ir::ControlKind::Field => matches!(c.binding, ir::Binding::Field(_)) && c.triggers.is_empty(),
+            _ => false,
+        });
+        let table = self.table(rec)?.object as usize;
+        let r = rec.borrow();
+        Ok(*page_type == Some(ir::PageType::List)
+            && controls_ok
+            && self.page_declares_within(st, &[], &["autosplitkey", "sourcetableview"])
+            && self.table_runs_only_own_code(table)
+            && !r.temporary
+            && !r.marked_only
+            && r.filters.is_empty())
     }
 
     /// The test used only the part since it went to the host's row, and then closed the host.
