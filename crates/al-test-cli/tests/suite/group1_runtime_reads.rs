@@ -87,3 +87,320 @@ fn an_on_find_record_page_opened_blank_over_another_variable_s_set_is_not_served
     }
     assert_eq!(outcomes.len(), 3);
 }
+
+// Every expected value is a BC 28.5 cell of corpus PR 2583.
+const CELLS: &str = r#"
+table 60000 "G1C Row" { fields { field(1; Id; Integer) { } field(2; Flag; Boolean) { } field(3; Dec; Decimal) { } field(4; Tm; Time) { } } keys { key(PK; Id) { Clustered = true; } } }
+table 60001 "G1C Blob" { fields { field(1; Id; Integer) { } field(2; Data; Blob) { } } keys { key(PK; Id) { } } }
+
+codeunit 60001 "G1C Set"
+{
+    SingleInstance = true;
+    var Seen: Text; Calls: Integer; Holder: Record "G1C Row";
+
+    // The one variable that wrote the set changes it again.
+    procedure Hold(What: Text)
+    begin
+        Holder.FilterGroup(1);
+        case What of
+            'flag': Holder.SetRange(Flag, true);
+            'dec3': begin Holder.SetRange(Flag); Holder.SetRange(Dec, 3); end;
+            'time': begin Holder.SetRange(Flag); Holder.SetRange(Tm, 0T); end;
+        end;
+        Holder.FilterGroup(0);
+    end;
+
+    procedure Add(T: Text) begin Seen += T + ' '; end;
+    procedure First(): Boolean begin Calls += 1; exit(Calls = 1); end;
+    procedure Is(Expected: Text)
+    begin
+        if Seen <> Expected + ' ' then Error('saw "%1"', Seen);
+    end;
+
+    procedure Acts(List: Text)
+    var R: Record "G1C Row"; Part: Text;
+    begin
+        foreach Part in List.Split(',') do begin
+            R.FilterGroup(1);
+            case Part of
+                'flag': R.SetRange(Flag, true);
+                'unflag': R.SetRange(Flag);
+                'dec35': R.SetRange(Dec, 3, 5);
+            end;
+            R.FilterGroup(0);
+        end;
+    end;
+}
+
+page 60001 "G1C List"
+{
+    PageType = List;
+    SourceTable = "G1C Row";
+    layout { area(Content) { repeater(Rows) { field(Id; Rec.Id) { } } } }
+}
+
+page 60002 "G1C Card"
+{
+    PageType = Card;
+    SourceTable = "G1C Row";
+    layout { area(Content) { field(Id; Rec.Id) { } } }
+}
+
+report 60000 "G1C Rep"
+{
+    ProcessingOnly = true;
+    UseRequestPage = false;
+    dataset
+    {
+        dataitem(Rows; "G1C Row")
+        {
+            trigger OnAfterGetRecord()
+            var S: Codeunit "G1C Set";
+            begin
+                S.Add(Format(Rows.Id));
+                if S.First() then begin S.Acts(InRow); S.Hold(InRow); end;
+            end;
+        }
+    }
+
+    var InRow: Text;
+    procedure Change(List: Text) begin InRow := List; end;
+}
+
+xmlport 60000 "G1C Port"
+{
+    Direction = Export;
+    UseRequestPage = false;
+    schema
+    {
+        textelement(Root)
+        {
+            tableelement(Rows; "G1C Row")
+            {
+                fieldelement(Id; Rows.Id) { }
+                trigger OnAfterGetRecord()
+                var S: Codeunit "G1C Set";
+                begin
+                    S.Add(Format(Rows.Id));
+                    if S.First() then S.Acts('dec35,unflag');
+                end;
+            }
+        }
+    }
+}
+
+xmlport 60001 "G1C Xml Once"
+{
+    Direction = Export;
+    UseRequestPage = false;
+    schema
+    {
+        textelement(Root)
+        {
+            tableelement(Rows; "G1C Row")
+            {
+                MaxOccurs = Once;
+                fieldelement(Id; Rows.Id) { }
+                trigger OnAfterGetRecord()
+                var S: Codeunit "G1C Set";
+                begin
+                    S.Add('row' + Format(Rows.Id));
+                    if S.First() then S.Acts(InRow);
+                end;
+            }
+        }
+    }
+    trigger OnPostXmlPort()
+    var S: Codeunit "G1C Set";
+    begin
+        S.Add('post' + Format(Rows.Id));
+    end;
+
+    var InRow: Text;
+    procedure Change(List: Text) begin InRow := List; end;
+}
+
+xmlport 60002 "G1C Text Once"
+{
+    Direction = Export;
+    UseRequestPage = false;
+    Format = VariableText;
+    schema
+    {
+        textelement(Root)
+        {
+            tableelement(Rows; "G1C Row")
+            {
+                MaxOccurs = Once;
+                fieldelement(Id; Rows.Id) { }
+                trigger OnAfterGetRecord()
+                var S: Codeunit "G1C Set";
+                begin
+                    S.Add('row' + Format(Rows.Id));
+                    if S.First() then S.Acts(InRow);
+                end;
+            }
+        }
+    }
+    trigger OnPostXmlPort()
+    var S: Codeunit "G1C Set";
+    begin
+        S.Add('post' + Format(Rows.Id));
+    end;
+
+    var InRow: Text;
+    procedure Change(List: Text) begin InRow := List; end;
+}
+
+codeunit 60100 "G1C Cells"
+{
+    Subtype = Test;
+
+    local procedure Seed()
+    var R: Record "G1C Row"; I: Integer;
+    begin
+        for I := 1 to 5 do begin
+            R.Id := I; R.Flag := I mod 2 = 0; R.Dec := I; R.Insert();
+        end;
+        Commit();
+    end;
+
+    local procedure Start(Before: Text)
+    var S: Codeunit "G1C Set";
+    begin
+        Seed();
+        S.Acts(Before);
+    end;
+
+    local procedure Saw(Expected: Text)
+    var S: Codeunit "G1C Set";
+    begin
+        S.Is(Expected);
+    end;
+
+    [Test] [HandlerFunctions('ListH')]
+    procedure List_View_Live()
+    var V: Page "G1C List"; R: Record "G1C Row";
+    begin
+        Start('flag'); V.SetTableView(R); V.RunModal(); Saw('2');
+    end;
+
+    [Test] [HandlerFunctions('ListH')]
+    procedure List_View_Back()
+    var V: Page "G1C List"; R: Record "G1C Row"; S: Codeunit "G1C Set";
+    begin
+        Start('flag'); V.SetTableView(R); S.Acts('unflag'); V.RunModal(); Saw('1');
+    end;
+
+    [Test] [HandlerFunctions('CardH')]
+    procedure Card_Set3_Live()
+    var V: Page "G1C Card"; R: Record "G1C Row";
+    begin
+        Start('flag'); R.Get(3); V.SetRecord(R); V.RunModal(); Saw('4');
+    end;
+
+    [Test] [HandlerFunctions('ListH')]
+    procedure List_Run3_Live()
+    var R: Record "G1C Row";
+    begin
+        Start('flag'); R.Get(3); Page.RunModal(Page::"G1C List", R); Saw('4');
+    end;
+
+    [Test] [HandlerFunctions('WalkH')]
+    procedure PgRun_A_Live_None_Back()
+    var R: Record "G1C Row";
+    begin
+        Start('flag'); Page.Run(Page::"G1C List", R); Saw('2 4 0');
+    end;
+
+    [Test]
+    procedure Rep_F_BtoD35()
+    var V: Report "G1C Rep";
+    begin
+        Start('flag'); V.Change('dec35,unflag'); V.Run(); Saw('2 3 4 5');
+    end;
+
+    [Test]
+    procedure Rep_OwnSetToDec3()
+    var V: Report "G1C Rep"; S: Codeunit "G1C Set";
+    begin
+        Seed(); S.Hold('flag'); V.Change('dec3'); V.Run(); Saw('2 3');
+    end;
+
+    [Test]
+    procedure Rep_OwnSetToTime()
+    var V: Report "G1C Rep"; S: Codeunit "G1C Set";
+    begin
+        Seed(); S.Hold('flag'); V.Change('time'); V.Run();
+    end;
+
+    [Test]
+    procedure Port_F_BtoD35()
+    var V: XmlPort "G1C Port"; Blob: Record "G1C Blob" temporary; Os: OutStream;
+    begin
+        Start('flag'); Blob.Data.CreateOutStream(Os); V.SetDestination(Os); V.Export(); Saw('2 3 4 5');
+    end;
+
+    [Test]
+    procedure Xml_Once_F_Back()
+    var V: XmlPort "G1C Xml Once"; Blob: Record "G1C Blob" temporary; Os: OutStream; Is: InStream; Line, All: Text;
+    begin
+        Start('flag'); Blob.Data.CreateOutStream(Os); V.Change('unflag'); V.SetDestination(Os); V.Export();
+        Saw('row2 post3');
+        Blob.Data.CreateInStream(Is);
+        while not Is.EOS() do begin Is.ReadText(Line); All += Line; end;
+        if StrPos(All, '>2<') = 0 then Error('out %1', All);
+    end;
+
+    [Test]
+    procedure Text_Once_F_Back()
+    var V: XmlPort "G1C Text Once"; Blob: Record "G1C Blob" temporary; Os: OutStream; Is: InStream; Line: Text;
+    begin
+        Start('flag'); Blob.Data.CreateOutStream(Os); V.Change('unflag'); V.SetDestination(Os); V.Export();
+        Saw('row2 post3');
+        Blob.Data.CreateInStream(Is);
+        Is.ReadText(Line);
+        if Line <> '"2"' then Error('out %1', Line);
+    end;
+
+    [ModalPageHandler]
+    procedure ListH(var P: TestPage "G1C List")
+    var S: Codeunit "G1C Set";
+    begin
+        S.Add(Format(P.Id.AsInteger()));
+    end;
+
+    [ModalPageHandler]
+    procedure CardH(var P: TestPage "G1C Card")
+    var S: Codeunit "G1C Set";
+    begin
+        S.Add(Format(P.Id.AsInteger()));
+    end;
+
+    [PageHandler]
+    procedure WalkH(var P: TestPage "G1C List")
+    var S: Codeunit "G1C Set"; Rounds: Integer;
+    begin
+        if P.First() then
+            repeat
+                Rounds += 1;
+                S.Add(Format(P.Id.AsInteger()));
+            until not P.Next() or (Rounds > 9);
+    end;
+}
+"#;
+
+#[test]
+fn pages_reports_and_xml_ports_give_the_measured_cells_over_another_variable_s_set() {
+    let outcomes = outcomes_alone_in(CELLS, "G1C Cells");
+    let wrong: Vec<_> = outcomes
+        .iter()
+        .filter(|(name, outcome)| match name.as_str() {
+            // A form without a cell, over filters an earlier read took from the set: not read.
+            "Rep_OwnSetToTime" => !matches!(outcome, Outcome::NotRun(why) if why.contains("filter group 1")),
+            _ => *outcome != Outcome::Pass,
+        })
+        .collect();
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    assert_eq!(outcomes.len(), 11);
+}
