@@ -249,8 +249,7 @@ impl Session {
             TestCall::Page(Next | First) => {
                 on_line
                     || !line.main_refuses
-                    || ROW_TRIGGERS.map(|t| self.declares(st, t))
-                        == ROW_TRIGGERS.map(|t| self.runs_row_trigger(st, t))
+                    || ROW_TRIGGERS.map(|t| self.declares(st, t)) == ROW_TRIGGERS.map(|t| self.runs_row_trigger(st, t))
             }
             _ => on_line && change && !types_field && matches!(control, Some(ControlTarget::Control(_))),
         };
@@ -928,7 +927,10 @@ impl Session {
         let stored = self.record_op(Get, &probe, &mut key.clone())?;
         self.ret_used = true;
         let in_view = matches!(stored, Value::Boolean(true))
-            && matches!(self.record_op(Find, &probe, &mut [Value::Text("=".into())])?, Value::Boolean(true));
+            && matches!(
+                self.record_op(Find, &probe, &mut [Value::Text("=".into())])?,
+                Value::Boolean(true)
+            );
         Ok(in_view.then_some(probe))
     }
 
@@ -973,7 +975,10 @@ impl Session {
         }
         let stood = self.stood_in(&rec, line, after_action)?;
         let read = &view.keys[at.saturating_sub(2 * load_size())..];
-        if stood.as_ref().is_some_and(|k| !read.iter().any(|x| Self::same_key(x, k))) {
+        if stood
+            .as_ref()
+            .is_some_and(|k| !read.iter().any(|x| Self::same_key(x, k)))
+        {
             return Ok(false);
         }
         let later = line.bookmark.is_some() && !after_action;
@@ -1021,12 +1026,7 @@ impl Session {
 
     /// The key of the row of the new view the page stood on before these rules (`FilterLine::stood`);
     /// `None`: it refused.
-    fn stood_in(
-        &mut self,
-        rec: &Rec,
-        line: &FilterLine,
-        after_action: bool,
-    ) -> Result<Option<Key>, Signal> {
+    fn stood_in(&mut self, rec: &Rec, line: &FilterLine, after_action: bool) -> Result<Option<Key>, Signal> {
         let row = match &line.stood {
             Stood::Line => return self.nearest_row(rec)?.map(|row| self.row_key(&row)).transpose(),
             Stood::Refused => return Ok(None),
