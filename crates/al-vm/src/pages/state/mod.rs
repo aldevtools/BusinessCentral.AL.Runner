@@ -603,6 +603,8 @@ pub struct PageState {
     pub lookup_reads_ended: bool,
     /// `Last()` left a read of the row such a part stands on pending, though OnAfterGetRecord ran for it last.
     pub row_unread: bool,
+    /// The keys of the rows the test client holds selected on such a part (`selected_rows.rs`); empty where no cell says which.
+    pub selected_rows: Vec<Vec<Value>>,
     /// The read of the host's row between the save of its edit and the body of its action is running.
     pub action_saves_first: bool,
     /// The window the page holds starts at the first row of the view: such a landing read, or the open read of the same part

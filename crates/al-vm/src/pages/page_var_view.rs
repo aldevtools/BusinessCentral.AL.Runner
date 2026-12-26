@@ -401,21 +401,13 @@ impl Session {
         if !rec.borrow().marked_only || Rc::ptr_eq(&rec, dst) {
             return Ok(false);
         }
-        let plain = {
-            let d = dst.borrow();
-            d.filters.is_empty() && d.marks.is_empty() && !d.marked_only && d.table == rec.borrow().table
-        };
-        if !plain || result.as_deref() != Some("LookupOK") {
+        if !Self::takes_a_marked_set(&rec, dst) || result.as_deref() != Some("LookupOK") {
             return unsupported(
                 "Page.SetSelectionFilter of a page shown on MarkedOnly, into a record with filters or marks or after another action than LookupOK (not pinned)",
             );
         }
-        let r = rec.borrow();
-        let mut d = dst.borrow_mut();
-        d.filters.assign(r.filters.clone());
-        d.filter_generation.bump();
-        d.marks = r.marks.clone();
-        d.marked_only = true;
+        let marks = rec.borrow().marks.clone();
+        Self::hand_marked_set(&rec, dst, marks);
         Ok(true)
     }
 

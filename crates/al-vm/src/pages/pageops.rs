@@ -857,7 +857,7 @@ impl Session {
             }
             PageMethod::GoToKey => {
                 self.require_open(st)?;
-                self.page_go_to_key_captions(st, args)
+                self.go_to_key_selecting(st, args)
             }
             m @ (PageMethod::FindFirstField | PageMethod::FindNextField | PageMethod::FindPreviousField) => {
                 self.require_open(st)?;
@@ -1100,7 +1100,9 @@ impl Session {
             // record that already has filters, and a page on no row, are not pinned.
             PageMethod::SetSelectionFilter => {
                 if let Some(Value::Record(dst)) = args.first() {
-                    if self.selection_of_a_closed_marked_only_page(st, dst)? {
+                    if self.selection_of_a_closed_marked_only_page(st, dst)?
+                        || self.selection_of_selected_rows(st, dst)?
+                    {
                         return Ok(Value::Null);
                     }
                 }

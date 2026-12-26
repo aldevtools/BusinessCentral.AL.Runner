@@ -456,15 +456,19 @@ fn the_ok_of_a_lookup_reads_the_row_the_filter_left_pending() {
     }
 }
 
-/// corpus-pr2922:"LT R1B Call Tests" Call_Cancel `CA[R1 F=:11 R1]`: the pending read, then the row once more.
+/// corpus-pr2922:"LT R1B Call Tests" Call_Cancel `CA[R1 F=:11 R1]`: the pending read, then the row once more. A part in another key
+/// than the primary key reads its row once more before it asks: corpus-pr2922:"SFR4 Sorted Asc Part Tests", the cell SAP3R/F_Z_CA_2
+/// `CA[R2 R2 F=:12 R2]` of runner PR 12109.
 #[test]
 fn the_cancel_of_a_lookup_reads_the_pending_row_and_asks_for_it_again() {
-    for call in [call_after_filter, call_on_part_sorted_by_link] {
-        assert_eq!(
-            call("", "Cancel"),
-            format!("{TWO_ROWS} step [] close [PR S1/1 | PF= | PR S1/1]")
-        );
-    }
+    assert_eq!(
+        call_after_filter("", "Cancel"),
+        format!("{TWO_ROWS} step [] close [PR S1/1 | PF= | PR S1/1]")
+    );
+    assert_eq!(
+        call_on_part_sorted_by_link("", "Cancel"),
+        format!("{TWO_ROWS} step [] close [PR S1/1 | PR S1/1 | PF= | PR S1/1]")
+    );
 }
 
 /// An action runs the pending read first and then reads the part again, asked for with `=>`; an action of the part also reads
@@ -546,11 +550,10 @@ fn a_filter_after_a_move_lands_from_the_start_of_the_view() {
     );
 }
 
-/// A part sorted by the link field: the filter, the close and a quiet call read as in the primary key (the tests above). An action
-/// is not measured there. The runner reads the row the part stands on once before it asks `=>`, as such a part does at an action
-/// without a filter (`read_part_from_its_row`), in place of the reading before `=>` of the primary key.
+/// An action on a part in another key than the primary key: the reading of the primary key, with one more read of the row before
+/// `=>`. BC 28.5, round 4 of the matrix of runner PR 12109: SAP3R/F_HACT_OK_3, SAP3R/F_PACT_OK_3.
 #[test]
-fn an_action_on_a_part_sorted_by_the_link_field_is_not_measured() {
+fn an_action_on_a_part_in_another_key_reads_its_row_once_more_before_it_asks() {
     let call = call_on_part_sorted_by_link;
     assert_eq!(
         call("Lookup.HostAct.Invoke()", "OK"),
@@ -558,8 +561,82 @@ fn an_action_on_a_part_sorted_by_the_link_field_is_not_measured() {
     );
     assert_eq!(
         call("Lookup.Lines.PartAct.Invoke()", "OK"),
-        format!("{TWO_ROWS} step [PR S1/1 | PR S1/1 | pAct | PR S1/1 | {AGAIN}] close []")
+        format!("{TWO_ROWS} step [PR S1/1 | PR S1/1 | pAct | PR S1/1 | PR S1/1 | {AGAIN}] close []")
     );
+}
+
+/// What a part reads at a call right after the open, with no filter before: a Cancel asks for its row, an action of the host reads
+/// the rows again. A descending part has the read of its row pending from the open on. BC 28.5, round 4 of the matrix of
+/// runner PR 12109: NAP3R/CA_3, NAP3R/HACT_OK_3, NDP3R/OK_3.
+#[test]
+fn the_rule_holds_from_the_open_on() {
+    let unfiltered = |step: &str, close: &str, view: &str| {
+        let changes = &[
+            (" SubPageView = sorting(Cust);", view),
+            ("Lookup.Lines.Filter.SetFilter(Doc, DocFilter);", ""),
+        ];
+        calls_on_lookup(step, close, changes)
+    };
+    assert_eq!(unfiltered("", "Cancel", ""), "filter [] step [] close [PF= | PR S1/1]");
+    let again = "PF=> | PR S1/1 | PN1=1 | PR S1/2 | PN1=1 | PR S2/1 | PN1=0 | PR S1/1 | PN-1=0";
+    assert_eq!(
+        unfiltered("Lookup.HostAct.Invoke()", "OK", ""),
+        format!("filter [] step [hAct | {again}] close []")
+    );
+    let descending = " SubPageView = sorting(Doc, \"Line No.\") order(descending);";
+    assert_eq!(unfiltered("", "OK", descending), "filter [] step [] close [PR S1/1]");
+}
+
+/// `Last()` on a load of 20 rows reads the first row, the last row and the end, and goes to its last row without another
+/// OnFindRecord. BC 28.5, the matrix of runner PR 12109: P3R/F_LAST_OK_20 `LAST=1[R1 R20 N1=0:20]`.
+#[test]
+fn last_on_a_full_load_asks_for_the_end_once() {
+    let rows = &[
+        LINES_IN_PRIMARY_KEY,
+        (
+            "AddLine('S1', 2, 1);",
+            "for LineNo := 2 to 20 do AddLine('S1', LineNo, 1);",
+        ),
+        (
+            "var Head: Record \"SP Head\"; Lookup:",
+            "var LineNo: Integer; Head: Record \"SP Head\"; Lookup:",
+        ),
+    ];
+    let got = calls_on_lookup("Lookup.Lines.Last()", "OK", rows);
+    let (_, last) = got.split_once(" step ").expect(&got);
+    assert_eq!(last, "[PR S1/1 | PR S1/20 | PN1=0] close [PR S1/20]");
+}
+
+/// `GoToKey` off a row the test typed in adds its row to the selected one, which `Next()` and `Last()` leave where the filter or
+/// the last `GoToKey` put it. BC 28.5, round 4 of the matrix of runner PR 12109: BP3E/F_NEXT_PSET_GTK_OK_2, F_LAST_PSET_GTK_OK_2,
+/// F_GTK_PSET_GTK1_OK_2, F_NEXT_PSET_GTK1_OK_2, F_GTK_PSET_GTK_OK_2, F_GTK_PSET_FIRST_OK_2.
+#[test]
+fn a_go_to_key_off_a_typed_row_selects_two_rows() {
+    let selection = |before: &str, after: &str| {
+        let step = format!("Lookup.Lines.{before}; Lookup.Lines.QtyCtl.SetValue(5); Lookup.Lines.{after}");
+        let changes = &[
+            LINES_IN_PRIMARY_KEY,
+            ("\"SP Line\"; Editable = false;", "\"SP Line\";"),
+            (
+                "Error('%1 close [%2]', Steps, Log.Take());",
+                "Error(Lookup.Selected());",
+            ),
+            (
+                "exit('copy ' + Describe(Sel) + ' fresh ' + Describe(Fresh));",
+                "exit(Format(Fresh.Count()) + '~' + Fresh.GetFilters());",
+            ),
+        ];
+        calls_on_lookup(&step, "OK", changes)
+    };
+    let (first, last) = ("GoToKey('S1', 1)", "GoToKey('S1', 2)");
+    let both = "2~Marked: Yes, Doc: S1 got 1/S1/";
+    assert_eq!(selection("Next()", last), format!("{both}2"));
+    assert_eq!(selection("Last()", last), format!("{both}2"));
+    assert_eq!(selection(last, first), format!("{both}1"));
+    let one = |line: i32| format!("1~Doc: S1, Line No.: {line} got 1/S1/{line}");
+    assert_eq!(selection("Next()", first), one(1));
+    assert_eq!(selection(last, last), one(2));
+    assert_eq!(selection(last, "First()"), one(1));
 }
 
 /// `Last()` onto the row the triggers read last leaves a read pending on an editable part, and none on a read-only one. BC 28.5, the

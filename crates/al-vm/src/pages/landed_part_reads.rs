@@ -116,15 +116,19 @@ impl Session {
     /// A filter landed the part `st`. An editable part in a descending view of another key asks for the end of a full load at once
     /// (SDP3E/F_Z_OK_20 `F[F-:17 R7 ... >16 R7 R16 N1=0:16]`); a read-only part does not (SDP3R/F_Z_OK_20).
     pub(super) fn landed_part_after_filter(&mut self, st: &St) -> Result<(), Signal> {
+        if !self.is_landed_part(st)? {
+            return Ok(());
+        }
+        self.select_row_landed_on(st)?;
         let other_key_down = {
             let rec = self.page_rec(st);
             let r = rec.borrow();
             r.key != 0 && !r.ascending
         };
-        if other_key_down && self.is_landed_part(st)? && self.load_without_end(st) && self.editable_part(st)? {
-            self.read_end_of_load(st)?;
+        match other_key_down && self.load_without_end(st) && self.editable_part(st)? {
+            true => self.read_end_of_load(st),
+            false => Ok(()),
         }
-        Ok(())
     }
 
     /// `Last()` on the part `st` starts; whether the part follows the rule. A full load asks for its end first.
@@ -197,8 +201,8 @@ impl Session {
         // The close hands the server the row the part stands on, also when nothing is read there: the selection after a `Next` onto
         // the row read last names that row (P1R/F_NEXT_OK_2 `sel{Line No.: 2}`), not the one `server_row_lag.rs` keeps while the page is open.
         for part in self.landed_parts(st)? {
-            part.borrow_mut().server_lag = None;
-            part.borrow_mut().row_unread = false;
+            let mut p = part.borrow_mut();
+            (p.server_lag, p.row_unread) = (None, false);
         }
         Self::end_landings(st);
         Ok(())
@@ -212,6 +216,7 @@ impl Session {
     /// part its own alone (TP3R/F_G_PACT_OK_3).
     pub(super) fn landed_parts_before_call(&mut self, st: &St, call: Option<TestCall>) -> Result<(), Signal> {
         let Some(call) = call else { return Ok(()) };
+        Self::selection_before_call(st, call, Self::invokes_close(st));
         let landed = self.landed_parts(st)?;
         if landed.is_empty() {
             return Ok(());
@@ -260,18 +265,17 @@ impl Session {
             TestCall::Other(M::Caption) => full,
             TestCall::Other(m) => !Self::field_read(m),
             TestCall::Page(M::First | M::Previous) => !own,
-            TestCall::Page(M::Next) => !own || (full && self.on_last_row_held(st)?),
+            TestCall::Page(M::Next) => !own || (full && self.stands_on(st, st.borrow().window.last())?),
             TestCall::Page(M::GoToKey) => !own || full,
             TestCall::Page(M::Last) => !own || (full && self.view_row_count(st)? as usize != st.borrow().window.len()),
             TestCall::Page(_) => true,
         })
     }
 
-    /// Whether `st` stands on the last row of its window.
-    fn on_last_row_held(&mut self, st: &St) -> Result<bool, Signal> {
-        let last = st.borrow().window.last().map(|w| w.key.clone());
+    /// Whether `st` stands on `held`, a row of its window.
+    fn stands_on(&self, st: &St, held: Option<&WindowRow>) -> Result<bool, Signal> {
         let stands_on = self.row_key(&self.page_rec(st))?;
-        Ok(last.is_some_and(|k| Self::same_key(&k, &stands_on)))
+        Ok(held.is_some_and(|w| Self::same_key(&w.key, &stands_on)))
     }
 
     /// Whether the part `st` stands on the first row of its view: `Previous()` answers No there and asks
@@ -280,15 +284,8 @@ impl Session {
         if !self.is_landed_part(st)? {
             return Ok(false);
         }
-        let key = {
-            let s = st.borrow();
-            if !(s.find_window_at_view_start || s.window.from_start) {
-                return Ok(false);
-            }
-            s.window.first().map(|w| w.key.clone())
-        };
-        let stands_on = self.row_key(&self.page_rec(st))?;
-        let first = key.is_some_and(|k| Self::same_key(&k, &stands_on));
+        let s = st.borrow();
+        let first = (s.find_window_at_view_start || s.window.from_start) && self.stands_on(st, s.window.first())?;
         if first {
             assume(Assumption::LinkedPartFilterLanding);
         }
@@ -299,14 +296,7 @@ impl Session {
     /// from there on, then the rows above it, which leaves the read of its own row pending again (QP3R/F_NEXT_HACT_OK_3). After an
     /// action of the host and after an Update of the host or the part (UHP3R/F_M2_OK_3, ULP3R/F_M2_OK_3).
     pub(super) fn landed_part_reads_again(&mut self, part: &St) -> Result<bool, Signal> {
-        if !self.is_landed_part(part)? {
-            return Ok(false);
-        }
-        self.read_again_from_its_row(part)
-    }
-
-    fn read_again_from_its_row(&mut self, part: &St) -> Result<bool, Signal> {
-        if part.borrow().dirty {
+        if part.borrow().dirty || !self.is_landed_part(part)? {
             return Ok(false);
         }
         assume(Assumption::LinkedPartFilterLanding);
@@ -360,7 +350,7 @@ impl Session {
         }
         for part in self.landed_parts(st)? {
             if part.borrow().refresh.asked_by_update() {
-                self.read_again_from_its_row(&part)?;
+                self.landed_part_reads_again(&part)?;
             }
         }
         Ok(())
@@ -385,6 +375,6 @@ impl Session {
             Some(TestCall::Write(_)) => updated,
             _ => host.borrow().running_action.is_some() && !host.borrow().action_saves_first,
         };
-        Ok(!reads || self.read_again_from_its_row(part)?)
+        Ok(!reads || self.landed_part_reads_again(part)?)
     }
 }

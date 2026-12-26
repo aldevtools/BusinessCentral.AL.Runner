@@ -1597,10 +1597,11 @@ impl Session {
         // A descending find list without row triggers whose open read held its whole view (the step back answered 0) goes to
         // its last row in the client's rows, also with a full window (corpus:"LT PnF Find List Moves"
         // RK_DescKind_Find_20Rows, RK_DescKind_FindNext_20Rows `last = Yes|1|`).
-        // The same on an ascending one after Next read on from the last row of the window (RK_Asc_FindNext_20Rows `last = Yes|20|`).
+        // The same on an ascending one after Next read on from the last row of the window (RK_Asc_FindNext_20Rows `last = Yes|20|`),
+        // and on a linked part of a lookup whose `Last` read that end just before (`landed_part_reads.rs`).
         let whole_find_view = st.borrow().window.read_to_end
             && st.borrow().window.whole
-            && self.filtered_find_list_without_row_triggers(st);
+            && (self.filtered_find_list_without_row_triggers(st) || self.is_landed_part(st)?);
         if how == PageMethod::Last && grows {
             self.grow_block_last(st, by_last)?;
             return Ok(Some(true));

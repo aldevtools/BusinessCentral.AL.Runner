@@ -230,6 +230,7 @@ closed_check! {
     part_filter_unmeasured: !*part_filter_unmeasured,
     lookup_reads_ended: !*lookup_reads_ended,
     row_unread: !*row_unread,
+    selected_rows: selected_rows.is_empty(),
     action_saves_first: !*action_saves_first,
     tree_calls_unknown: !*tree_calls_unknown,
     tree_calls_mark: tree_calls_mark.is_none(),
