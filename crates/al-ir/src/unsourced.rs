@@ -5,6 +5,13 @@ use serde::{Deserialize, Serialize};
 
 use crate::ObjKind;
 
+/// Why a use of the object `id` of `kind`, which the packages `by` declare, cannot be answered.
+pub fn skipped_declares(kind: &str, id: i64, name: &str, by: &str) -> String {
+    format!(
+        "{kind} object {id} \"{name}\" is in no app that was loaded: the skipped dependency {by} declares it, and no package with its AL source was found"
+    )
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct UnsourcedObjects {
     pub packages: Vec<UnsourcedPackage>,
@@ -71,6 +78,12 @@ impl UnsourcedObjects {
             .map(|p| format!("`{}` by {}", p.name, p.publisher))
             .collect();
         (!names.is_empty()).then(|| names.join(" and "))
+    }
+
+    /// The name of the first object for which `wanted` holds.
+    pub fn name_of(&self, wanted: impl Fn(&UnsourcedObject) -> bool) -> Option<&str> {
+        let mut objects = self.packages.iter().flat_map(|p| &p.objects);
+        objects.find(|o| wanted(o)).map(|o| o.name.as_str())
     }
 
     /// Every object of `kind` that `parts` may mean.

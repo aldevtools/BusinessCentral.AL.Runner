@@ -62,6 +62,7 @@ pub(crate) mod seed;
 mod table_marks;
 mod tenant_compose;
 mod tenant_media_row;
+mod unsourced_reads;
 mod whole_type_grants;
 mod windows_language_rows;
 pub(crate) use company_row::CompanyRow;
@@ -1146,6 +1147,7 @@ impl VirtualTables for Providers {
     }
 
     fn get(&self, store: &MemStore, cx: &AccessContext, t: &TableDef, pk: &[Value]) -> Result<Option<Row>, StoreError> {
+        self.refuse_unsourced_key(t, pk)?;
         match self.kind(t) {
             Virtual::AggregatePermissionSet => self.aggregate(store, cx, t)?.get(t, pk),
             Virtual::MetadataPermission | Virtual::ExpandedPermission | Virtual::Permission => {
@@ -1192,6 +1194,7 @@ impl VirtualTables for Providers {
     }
 
     fn next(&self, store: &MemStore, cx: &AccessContext, t: &TableDef, scan: &Scan) -> Result<Option<Row>, StoreError> {
+        self.refuse_unsourced(t, scan.filters)?;
         if self.kind(t) == Virtual::TimeZone
             && let Some(m) = host_tables::time_zone_by_id(t, &self.ident, scan.filters)?
         {
@@ -1270,6 +1273,7 @@ impl VirtualTables for Providers {
         t: &TableDef,
         filters: &[FieldFilter],
     ) -> Result<usize, StoreError> {
+        self.refuse_unsourced(t, filters)?;
         if self.kind(t) == Virtual::TimeZone
             && let Some(m) = host_tables::time_zone_by_id(t, &self.ident, filters)?
         {
