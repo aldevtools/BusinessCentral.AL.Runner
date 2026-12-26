@@ -720,725 +720,733 @@ codeunit 50104 "FW Probe"
 
 codeunit 50105 "FW Tests"
 {
-    // One test per cell of the probe. Each ends in an error with its readings for 1E16, -1E16, +.991, -.995 and the limit.
+    // One test per cell of the probe, against the readings of BC 28.5 for 1E16, -1E16, +.991, -.995 and the limit.
     Subtype = Test;
 
     var
         Probe: Codeunit "FW Probe";
 
+    local procedure Check(Got: Text; Want: Text)
+    begin
+        if Got <> Want then
+            Error('%1', Got);
+    end;
+
     [Test]
     procedure DirectAssign()
     begin
-        Error(Probe.Cell('direct assign'));
+        Check(Probe.Cell('direct assign'), 'raises 10,000,000,000,000,000, 1 | raises -10,000,000,000,000,000, 1 | raises 999,999,999,999,999.991, 1 | raises -999,999,999,999,999.995, 1 | 999999999999999.99 | ');
     end;
 
     [Test]
     procedure DirectPlus()
     begin
-        Error(Probe.Cell('direct plus'));
+        Check(Probe.Cell('direct plus'), 'raises 10,000,000,000,000,001, 1 | raises -9,999,999,999,999,999, 1 | raises 1,000,000,000,000,000.99, 1 | -999999999999998.995 | raises 1,000,000,000,000,000.99, 1 | ');
     end;
 
     [Test]
     procedure DirectMinus()
     begin
-        Error(Probe.Cell('direct minus'));
+        Check(Probe.Cell('direct minus'), 'raises 10,000,000,000,000,001, 1 | raises -9,999,999,999,999,999, 1 | raises 1,000,000,000,000,000.99, 1 | -999999999999998.995 | raises 1,000,000,000,000,000.99, 1 | ');
     end;
 
     [Test]
     procedure DirectTimes()
     begin
-        Error(Probe.Cell('direct times'));
+        Check(Probe.Cell('direct times'), 'raises 10,000,000,000,000,000, 1 | raises -10,000,000,000,000,000, 1 | raises 999,999,999,999,999.991, 1 | raises -999,999,999,999,999.995, 1 | 999999999999999.99 | ');
     end;
 
     [Test]
     procedure DirectDivide()
     begin
-        Error(Probe.Cell('direct divide'));
+        Check(Probe.Cell('direct divide'), 'raises 10,000,000,000,000,000, 1 | raises -10,000,000,000,000,000, 1 | raises 1,000,000,000,000,000, 1 | raises -1,000,000,000,000,000, 1 | raises 1,000,000,000,000,000, 1 | ');
     end;
 
     [Test]
     procedure DirectPlusExplicit()
     begin
-        Error(Probe.Cell('direct plus explicit'));
+        Check(Probe.Cell('direct plus explicit'), 'raises 10,000,000,000,000,001, 1 | raises -9,999,999,999,999,999, 1 | raises 1,000,000,000,000,000.99, 1 | -999999999999998.995 | raises 1,000,000,000,000,000.99, 1 | ');
     end;
 
     [Test]
     procedure DirectMinusExplicit()
     begin
-        Error(Probe.Cell('direct minus explicit'));
+        Check(Probe.Cell('direct minus explicit'), 'raises 10,000,000,000,000,001, 1 | raises -9,999,999,999,999,999, 1 | raises 1,000,000,000,000,000.99, 1 | -999999999999998.995 | raises 1,000,000,000,000,000.99, 1 | ');
     end;
 
     [Test]
     procedure DirectValidate()
     begin
-        Error(Probe.Cell('direct validate'));
+        Check(Probe.Cell('direct validate'), 'raises 10,000,000,000,000,000, 1 | raises -10,000,000,000,000,000, 1 | raises 999,999,999,999,999.991, 1 | raises -999,999,999,999,999.995, 1 | 999999999999999.99 | ');
     end;
 
     [Test]
     procedure DirectFieldrefValue()
     begin
-        Error(Probe.Cell('direct fieldref value'));
+        Check(Probe.Cell('direct fieldref value'), 'raises 10,000,000,000,000,000, 1 | raises -10,000,000,000,000,000, 1 | raises 999,999,999,999,999.991, 1 | raises -999,999,999,999,999.995, 1 | 999999999999999.99 | ');
     end;
 
     [Test]
     procedure DirectFieldrefValidate()
     begin
-        Error(Probe.Cell('direct fieldref validate'));
+        Check(Probe.Cell('direct fieldref validate'), 'raises 10,000,000,000,000,000, 1 | raises -10,000,000,000,000,000, 1 | raises 999,999,999,999,999.991, 1 | raises -999,999,999,999,999.995, 1 | 999999999999999.99 | ');
     end;
 
     [Test]
     procedure DirectVariant()
     begin
-        Error(Probe.Cell('direct variant'));
+        Check(Probe.Cell('direct variant'), 'raises 10,000,000,000,000,000, 1 | raises -10,000,000,000,000,000, 1 | raises 999,999,999,999,999.991, 1 | raises -999,999,999,999,999.995, 1 | 999999999999999.99 | ');
     end;
 
     [Test]
     procedure DirectListGet()
     begin
-        Error(Probe.Cell('direct list get'));
+        Check(Probe.Cell('direct list get'), 'raises 10,000,000,000,000,000, 1 | raises -10,000,000,000,000,000, 1 | raises 999,999,999,999,999.991, 1 | raises -999,999,999,999,999.995, 1 | 999999999999999.99 | ');
     end;
 
     [Test]
     procedure DirectListGetUsed()
     begin
-        Error(Probe.Cell('direct list get used'));
+        Check(Probe.Cell('direct list get used'), '7 | 7 | 7 | 7 | 999999999999999.99 | ');
     end;
 
     [Test]
     procedure DirectDictionaryGet()
     begin
-        Error(Probe.Cell('direct dictionary get'));
+        Check(Probe.Cell('direct dictionary get'), 'raises 10,000,000,000,000,000, 1 | raises -10,000,000,000,000,000, 1 | raises 999,999,999,999,999.991, 1 | raises -999,999,999,999,999.995, 1 | 999999999999999.99 | ');
     end;
 
     [Test]
     procedure DirectDictionaryGetUsed()
     begin
-        Error(Probe.Cell('direct dictionary get used'));
+        Check(Probe.Cell('direct dictionary get used'), '7 | 7 | 7 | 7 | 999999999999999.99 | ');
     end;
 
     [Test]
     procedure VarParam()
     begin
-        Error(Probe.Cell('var param'));
+        Check(Probe.Cell('var param'), 'raises 10,000,000,000,000,000, 1 | raises -10,000,000,000,000,000, 1 | raises 999,999,999,999,999.991, 1 | raises -999,999,999,999,999.995, 1 | 999999999999999.99 | ');
     end;
 
     [Test]
     procedure VarLiteral()
     begin
-        Error(Probe.Cell('var literal'));
+        Check(Probe.Cell('var literal'), 'raises -10,000,000,000,000,000, 1 | raises -10,000,000,000,000,000, 1 | raises -10,000,000,000,000,000, 1 | raises -10,000,000,000,000,000, 1 | raises -10,000,000,000,000,000, 1 | ');
     end;
 
     [Test]
     procedure VarLocal()
     begin
-        Error(Probe.Cell('var local'));
+        Check(Probe.Cell('var local'), 'raises 10,000,000,000,000,000, 1 | raises -10,000,000,000,000,000, 1 | raises 999,999,999,999,999.991, 1 | raises -999,999,999,999,999.995, 1 | 999999999999999.99 | ');
     end;
 
     [Test]
     procedure VarExpression()
     begin
-        Error(Probe.Cell('var expression'));
+        Check(Probe.Cell('var expression'), 'raises 10,000,000,000,000,000, 1 | raises -10,000,000,000,000,000, 1 | raises 999,999,999,999,999.991, 1 | raises -999,999,999,999,999.995, 1 | 999999999999999.99 | ');
     end;
 
     [Test]
     procedure VarNegated()
     begin
-        Error(Probe.Cell('var negated'));
+        Check(Probe.Cell('var negated'), 'raises -10,000,000,000,000,000, 1 | raises 10,000,000,000,000,000, 1 | raises -999,999,999,999,999.991, 1 | raises 999,999,999,999,999.995, 1 | -999999999999999.99 | ');
     end;
 
     [Test]
     procedure VarFunctionResult()
     begin
-        Error(Probe.Cell('var function result'));
+        Check(Probe.Cell('var function result'), 'raises 10,000,000,000,000,000, 1 | raises -10,000,000,000,000,000, 1 | raises 999,999,999,999,999.991, 1 | raises -999,999,999,999,999.995, 1 | 999999999999999.99 | ');
     end;
 
     [Test]
     procedure VarVariant()
     begin
-        Error(Probe.Cell('var variant'));
+        Check(Probe.Cell('var variant'), 'raises 10,000,000,000,000,000, 1 | raises -10,000,000,000,000,000, 1 | raises 999,999,999,999,999.991, 1 | raises -999,999,999,999,999.995, 1 | 999999999999999.99 | ');
     end;
 
     [Test]
     procedure VarPlus()
     begin
-        Error(Probe.Cell('var plus'));
+        Check(Probe.Cell('var plus'), 'raises 10,000,000,000,000,001, 1 | raises -9,999,999,999,999,999, 1 | raises 1,000,000,000,000,000.99, 1 | -999999999999998.995 | raises 1,000,000,000,000,000.99, 1 | ');
     end;
 
     [Test]
     procedure VarMinus()
     begin
-        Error(Probe.Cell('var minus'));
+        Check(Probe.Cell('var minus'), 'raises 10,000,000,000,000,001, 1 | raises -9,999,999,999,999,999, 1 | raises 1,000,000,000,000,000.99, 1 | -999999999999998.995 | raises 1,000,000,000,000,000.99, 1 | ');
     end;
 
     [Test]
     procedure VarTimes()
     begin
-        Error(Probe.Cell('var times'));
+        Check(Probe.Cell('var times'), 'raises 10,000,000,000,000,000, 1 | raises -10,000,000,000,000,000, 1 | raises 999,999,999,999,999.991, 1 | raises -999,999,999,999,999.995, 1 | 999999999999999.99 | ');
     end;
 
     [Test]
     procedure VarDivide()
     begin
-        Error(Probe.Cell('var divide'));
+        Check(Probe.Cell('var divide'), 'raises 10,000,000,000,000,000, 1 | raises -10,000,000,000,000,000, 1 | raises 1,000,000,000,000,000, 1 | raises -1,000,000,000,000,000, 1 | raises 1,000,000,000,000,000, 1 | ');
     end;
 
     [Test]
     procedure VarPlusReversed()
     begin
-        Error(Probe.Cell('var plus reversed'));
+        Check(Probe.Cell('var plus reversed'), 'raises 10,000,000,000,000,001, 1 | raises -9,999,999,999,999,999, 1 | raises 1,000,000,000,000,000.99, 1 | -999999999999998.995 | raises 1,000,000,000,000,000.99, 1 | ');
     end;
 
     [Test]
     procedure VarListGet()
     begin
-        Error(Probe.Cell('var list get'));
+        Check(Probe.Cell('var list get'), 'raises 10,000,000,000,000,000, 1 | raises -10,000,000,000,000,000, 1 | raises 999,999,999,999,999.991, 1 | raises -999,999,999,999,999.995, 1 | 999999999999999.99 | ');
     end;
 
     [Test]
     procedure VarListGetSecond()
     begin
-        Error(Probe.Cell('var list get second'));
+        Check(Probe.Cell('var list get second'), 'raises 10,000,000,000,000,000, 1 | raises -10,000,000,000,000,000, 1 | raises 999,999,999,999,999.991, 1 | raises -999,999,999,999,999.995, 1 | 999999999999999.99 | ');
     end;
 
     [Test]
     procedure VarListGetUsed()
     begin
-        Error(Probe.Cell('var list get used'));
+        Check(Probe.Cell('var list get used'), '7 | 7 | 7 | 7 | 999999999999999.99 | ');
     end;
 
     [Test]
     procedure VarDictionaryGet()
     begin
-        Error(Probe.Cell('var dictionary get'));
+        Check(Probe.Cell('var dictionary get'), 'raises 10,000,000,000,000,000, 1 | raises -10,000,000,000,000,000, 1 | raises 999,999,999,999,999.991, 1 | raises -999,999,999,999,999.995, 1 | 999999999999999.99 | ');
     end;
 
     [Test]
     procedure VarDictionaryGetUsed()
     begin
-        Error(Probe.Cell('var dictionary get used'));
+        Check(Probe.Cell('var dictionary get used'), '7 | 7 | 7 | 7 | 999999999999999.99 | ');
     end;
 
     [Test]
     procedure VarForeach()
     begin
-        Error(Probe.Cell('var foreach'));
+        Check(Probe.Cell('var foreach'), 'raises 10,000,000,000,000,000, 1 | raises -10,000,000,000,000,000, 1 | raises 999,999,999,999,999.991, 1 | raises -999,999,999,999,999.995, 1 | 999999999999999.99 | ');
     end;
 
     [Test]
     procedure VarInRangeThenPast()
     begin
-        Error(Probe.Cell('var in range then past'));
+        Check(Probe.Cell('var in range then past'), 'raises 10,000,000,000,000,000, 5 | raises -10,000,000,000,000,000, 5 | raises 999,999,999,999,999.991, 5 | raises -999,999,999,999,999.995, 5 | 999999999999999.99 | ');
     end;
 
     [Test]
     procedure VarSameThenPast()
     begin
-        Error(Probe.Cell('var same then past'));
+        Check(Probe.Cell('var same then past'), 'raises 10,000,000,000,000,000, 1 | raises -10,000,000,000,000,000, 1 | raises 999,999,999,999,999.991, 1 | raises -999,999,999,999,999.995, 1 | 999999999999999.99 | ');
     end;
 
     [Test]
     procedure VarClearThenPast()
     begin
-        Error(Probe.Cell('var clear then past'));
+        Check(Probe.Cell('var clear then past'), 'raises 10,000,000,000,000,000, 0 | raises -10,000,000,000,000,000, 0 | raises 999,999,999,999,999.991, 0 | raises -999,999,999,999,999.995, 0 | 999999999999999.99 | ');
     end;
 
     [Test]
     procedure VarEvaluateThenPast()
     begin
-        Error(Probe.Cell('var evaluate then past'));
+        Check(Probe.Cell('var evaluate then past'), 'raises 10,000,000,000,000,000, 4 | raises -10,000,000,000,000,000, 4 | raises 999,999,999,999,999.991, 4 | raises -999,999,999,999,999.995, 4 | 999999999999999.99 | ');
     end;
 
     [Test]
     procedure VarLoopThenPast()
     begin
-        Error(Probe.Cell('var loop then past'));
+        Check(Probe.Cell('var loop then past'), 'raises 10,000,000,000,000,000, 3 | raises -10,000,000,000,000,000, 3 | raises 999,999,999,999,999.991, 3 | raises -999,999,999,999,999.995, 3 | 999999999999999.99 | ');
     end;
 
     [Test]
     procedure VarPastThenBack()
     begin
-        Error(Probe.Cell('var past then back'));
+        Check(Probe.Cell('var past then back'), 'raises 10,000,000,000,000,000, 1 | raises -10,000,000,000,000,000, 1 | raises 999,999,999,999,999.991, 1 | raises -999,999,999,999,999.995, 1 | 5 | ');
     end;
 
     [Test]
     procedure VarTrappedThenBack()
     begin
-        Error(Probe.Cell('var trapped then back'));
+        Check(Probe.Cell('var trapped then back'), '7 | 7 | 7 | 7 | raises 1,000,000,000,000,005.99, 999999999999999.99 | ');
     end;
 
     [Test]
     procedure VarPassedOn()
     begin
-        Error(Probe.Cell('var passed on'));
+        Check(Probe.Cell('var passed on'), 'raises 10,000,000,000,000,000, 1 | raises -10,000,000,000,000,000, 1 | raises 999,999,999,999,999.991, 1 | raises -999,999,999,999,999.995, 1 | 999999999999999.99 | ');
     end;
 
     [Test]
     procedure VarPassedOnTwice()
     begin
-        Error(Probe.Cell('var passed on twice'));
+        Check(Probe.Cell('var passed on twice'), 'raises 10,000,000,000,000,000, 5 | raises -10,000,000,000,000,000, 5 | raises 999,999,999,999,999.991, 5 | raises -999,999,999,999,999.995, 5 | 999999999999999.99 | ');
     end;
 
     [Test]
     procedure VarPassedOnThenPast()
     begin
-        Error(Probe.Cell('var passed on then past'));
+        Check(Probe.Cell('var passed on then past'), 'raises 10,000,000,000,000,000, 5 | raises -10,000,000,000,000,000, 5 | raises 999,999,999,999,999.991, 5 | raises -999,999,999,999,999.995, 5 | 999999999999999.99 | ');
     end;
 
     [Test]
     procedure PropertyCaptVar()
     begin
-        Error(Probe.Cell('property Capt var'));
+        Check(Probe.Cell('property Capt var'), 'raises 10,000,000,000,000,000, 1 | raises -10,000,000,000,000,000, 1 | raises 999,999,999,999,999.991, 1 | raises -999,999,999,999,999.995, 1 | 999999999999999.99 | ');
     end;
 
     [Test]
     procedure PropertyCaptAssign()
     begin
-        Error(Probe.Cell('property Capt assign'));
+        Check(Probe.Cell('property Capt assign'), 'raises 10,000,000,000,000,000, 1 | raises -10,000,000,000,000,000, 1 | raises 999,999,999,999,999.991, 1 | raises -999,999,999,999,999.995, 1 | 999999999999999.99 | ');
     end;
 
     [Test]
     procedure PropertyMax100Var()
     begin
-        Error(Probe.Cell('property Max100 var'));
+        Check(Probe.Cell('property Max100 var'), 'raises 10,000,000,000,000,000, 1 | raises -10,000,000,000,000,000, 1 | raises 999,999,999,999,999.991, 1 | raises -999,999,999,999,999.995, 1 | 999999999999999.99 | ');
     end;
 
     [Test]
     procedure PropertyMax100Assign()
     begin
-        Error(Probe.Cell('property Max100 assign'));
+        Check(Probe.Cell('property Max100 assign'), 'raises 10,000,000,000,000,000, 1 | raises -10,000,000,000,000,000, 1 | raises 999,999,999,999,999.991, 1 | raises -999,999,999,999,999.995, 1 | 999999999999999.99 | ');
     end;
 
     [Test]
     procedure PropertyMinM100Var()
     begin
-        Error(Probe.Cell('property MinM100 var'));
+        Check(Probe.Cell('property MinM100 var'), 'raises 10,000,000,000,000,000, 1 | raises -10,000,000,000,000,000, 1 | raises 999,999,999,999,999.991, 1 | raises -999,999,999,999,999.995, 1 | 999999999999999.99 | ');
     end;
 
     [Test]
     procedure PropertyMinM100Assign()
     begin
-        Error(Probe.Cell('property MinM100 assign'));
+        Check(Probe.Cell('property MinM100 assign'), 'raises 10,000,000,000,000,000, 1 | raises -10,000,000,000,000,000, 1 | raises 999,999,999,999,999.991, 1 | raises -999,999,999,999,999.995, 1 | 999999999999999.99 | ');
     end;
 
     [Test]
     procedure PropertyDp02Var()
     begin
-        Error(Probe.Cell('property Dp02 var'));
+        Check(Probe.Cell('property Dp02 var'), 'raises 10,000,000,000,000,000, 1 | raises -10,000,000,000,000,000, 1 | raises 999,999,999,999,999.991, 1 | raises -999,999,999,999,999.995, 1 | 999999999999999.99 | ');
     end;
 
     [Test]
     procedure PropertyDp02Assign()
     begin
-        Error(Probe.Cell('property Dp02 assign'));
+        Check(Probe.Cell('property Dp02 assign'), 'raises 10,000,000,000,000,000, 1 | raises -10,000,000,000,000,000, 1 | raises 999,999,999,999,999.991, 1 | raises -999,999,999,999,999.995, 1 | 999999999999999.99 | ');
     end;
 
     [Test]
     procedure PropertyDp00Var()
     begin
-        Error(Probe.Cell('property Dp00 var'));
+        Check(Probe.Cell('property Dp00 var'), 'raises 10,000,000,000,000,000, 1 | raises -10,000,000,000,000,000, 1 | raises 999,999,999,999,999.991, 1 | raises -999,999,999,999,999.995, 1 | 999999999999999.99 | ');
     end;
 
     [Test]
     procedure PropertyDp00Assign()
     begin
-        Error(Probe.Cell('property Dp00 assign'));
+        Check(Probe.Cell('property Dp00 assign'), 'raises 10,000,000,000,000,000, 1 | raises -10,000,000,000,000,000, 1 | raises 999,999,999,999,999.991, 1 | raises -999,999,999,999,999.995, 1 | 999999999999999.99 | ');
     end;
 
     [Test]
     procedure PropertyBlankVar()
     begin
-        Error(Probe.Cell('property Blank var'));
+        Check(Probe.Cell('property Blank var'), 'raises 10,000,000,000,000,000, 1 | raises -10,000,000,000,000,000, 1 | raises 999,999,999,999,999.991, 1 | raises -999,999,999,999,999.995, 1 | 999999999999999.99 | ');
     end;
 
     [Test]
     procedure PropertyBlankAssign()
     begin
-        Error(Probe.Cell('property Blank assign'));
+        Check(Probe.Cell('property Blank assign'), 'raises 10,000,000,000,000,000, 1 | raises -10,000,000,000,000,000, 1 | raises 999,999,999,999,999.991, 1 | raises -999,999,999,999,999.995, 1 | 999999999999999.99 | ');
     end;
 
     [Test]
     procedure PropertyInitVar()
     begin
-        Error(Probe.Cell('property Init var'));
+        Check(Probe.Cell('property Init var'), 'raises 10,000,000,000,000,000, 1 | raises -10,000,000,000,000,000, 1 | raises 999,999,999,999,999.991, 1 | raises -999,999,999,999,999.995, 1 | 999999999999999.99 | ');
     end;
 
     [Test]
     procedure PropertyInitAssign()
     begin
-        Error(Probe.Cell('property Init assign'));
+        Check(Probe.Cell('property Init assign'), 'raises 10,000,000,000,000,000, 1 | raises -10,000,000,000,000,000, 1 | raises 999,999,999,999,999.991, 1 | raises -999,999,999,999,999.995, 1 | 999999999999999.99 | ');
     end;
 
     [Test]
     procedure PropertyAutoFVar()
     begin
-        Error(Probe.Cell('property AutoF var'));
+        Check(Probe.Cell('property AutoF var'), 'raises 10,000,000,000,000,000, 1 | raises -10,000,000,000,000,000, 1 | raises 999,999,999,999,999.991, 1 | raises -999,999,999,999,999.995, 1 | 999999999999999.99 | ');
     end;
 
     [Test]
     procedure PropertyAutoFAssign()
     begin
-        Error(Probe.Cell('property AutoF assign'));
+        Check(Probe.Cell('property AutoF assign'), 'raises 10,000,000,000,000,000, 1 | raises -10,000,000,000,000,000, 1 | raises 999,999,999,999,999.991, 1 | raises -999,999,999,999,999.995, 1 | 999999999999999.99 | ');
     end;
 
     [Test]
     procedure PropertyNoEditVar()
     begin
-        Error(Probe.Cell('property NoEdit var'));
+        Check(Probe.Cell('property NoEdit var'), 'raises 10,000,000,000,000,000, 1 | raises -10,000,000,000,000,000, 1 | raises 999,999,999,999,999.991, 1 | raises -999,999,999,999,999.995, 1 | 999999999999999.99 | ');
     end;
 
     [Test]
     procedure PropertyNoEditAssign()
     begin
-        Error(Probe.Cell('property NoEdit assign'));
+        Check(Probe.Cell('property NoEdit assign'), 'raises 10,000,000,000,000,000, 1 | raises -10,000,000,000,000,000, 1 | raises 999,999,999,999,999.991, 1 | raises -999,999,999,999,999.995, 1 | 999999999999999.99 | ');
     end;
 
     [Test]
     procedure PropertyMinMaxVar()
     begin
-        Error(Probe.Cell('property MinMax var'));
+        Check(Probe.Cell('property MinMax var'), 'raises 10,000,000,000,000,000, 1 | raises -10,000,000,000,000,000, 1 | raises 999,999,999,999,999.991, 1 | raises -999,999,999,999,999.995, 1 | 999999999999999.99 | ');
     end;
 
     [Test]
     procedure PropertyMinMaxAssign()
     begin
-        Error(Probe.Cell('property MinMax assign'));
+        Check(Probe.Cell('property MinMax assign'), 'raises 10,000,000,000,000,000, 1 | raises -10,000,000,000,000,000, 1 | raises 999,999,999,999,999.991, 1 | raises -999,999,999,999,999.995, 1 | 999999999999999.99 | ');
     end;
 
     [Test]
     procedure PropertyCaptDpVar()
     begin
-        Error(Probe.Cell('property CaptDp var'));
+        Check(Probe.Cell('property CaptDp var'), 'raises 10,000,000,000,000,000, 1 | raises -10,000,000,000,000,000, 1 | raises 999,999,999,999,999.991, 1 | raises -999,999,999,999,999.995, 1 | 999999999999999.99 | ');
     end;
 
     [Test]
     procedure PropertyCaptDpAssign()
     begin
-        Error(Probe.Cell('property CaptDp assign'));
+        Check(Probe.Cell('property CaptDp assign'), 'raises 10,000,000,000,000,000, 1 | raises -10,000,000,000,000,000, 1 | raises 999,999,999,999,999.991, 1 | raises -999,999,999,999,999.995, 1 | 999999999999999.99 | ');
     end;
 
     [Test]
     procedure PropertyTrigVar()
     begin
-        Error(Probe.Cell('property Trig var'));
+        Check(Probe.Cell('property Trig var'), 'raises 10,000,000,000,000,000, 1 | raises -10,000,000,000,000,000, 1 | raises 999,999,999,999,999.991, 1 | raises -999,999,999,999,999.995, 1 | 999999999999999.99 | ');
     end;
 
     [Test]
     procedure PropertyTrigAssign()
     begin
-        Error(Probe.Cell('property Trig assign'));
+        Check(Probe.Cell('property Trig assign'), 'raises 10,000,000,000,000,000, 1 | raises -10,000,000,000,000,000, 1 | raises 999,999,999,999,999.991, 1 | raises -999,999,999,999,999.995, 1 | 999999999999999.99 | ');
     end;
 
     [Test]
     procedure PropertyTotalVar()
     begin
-        Error(Probe.Cell('property Total var'));
+        Check(Probe.Cell('property Total var'), 'raises 10,000,000,000,000,000, 1 | raises -10,000,000,000,000,000, 1 | raises 999,999,999,999,999.991, 1 | raises -999,999,999,999,999.995, 1 | 999999999999999.99 | ');
     end;
 
     [Test]
     procedure PropertyTotalAssign()
     begin
-        Error(Probe.Cell('property Total assign'));
+        Check(Probe.Cell('property Total assign'), 'raises 10,000,000,000,000,000, 1 | raises -10,000,000,000,000,000, 1 | raises 999,999,999,999,999.991, 1 | raises -999,999,999,999,999.995, 1 | 999999999999999.99 | ');
     end;
 
     [Test]
     procedure PropertyFltVar()
     begin
-        Error(Probe.Cell('property Flt var'));
+        Check(Probe.Cell('property Flt var'), 'raises 10,000,000,000,000,000, 1 | raises -10,000,000,000,000,000, 1 | raises 999,999,999,999,999.991, 1 | raises -999,999,999,999,999.995, 1 | 999999999999999.99 | ');
     end;
 
     [Test]
     procedure PropertyFltAssign()
     begin
-        Error(Probe.Cell('property Flt assign'));
+        Check(Probe.Cell('property Flt assign'), 'raises 10,000,000,000,000,000, 1 | raises -10,000,000,000,000,000, 1 | raises 999,999,999,999,999.991, 1 | raises -999,999,999,999,999.995, 1 | 999999999999999.99 | ');
     end;
 
     [Test]
     procedure PropertyExtAmountVar()
     begin
-        Error(Probe.Cell('property ExtAmount var'));
+        Check(Probe.Cell('property ExtAmount var'), 'raises 10,000,000,000,000,000, 1 | raises -10,000,000,000,000,000, 1 | raises 999,999,999,999,999.991, 1 | raises -999,999,999,999,999.995, 1 | 999999999999999.99 | ');
     end;
 
     [Test]
     procedure PropertyExtAmountAssign()
     begin
-        Error(Probe.Cell('property ExtAmount assign'));
+        Check(Probe.Cell('property ExtAmount assign'), 'raises 10,000,000,000,000,000, 1 | raises -10,000,000,000,000,000, 1 | raises 999,999,999,999,999.991, 1 | raises -999,999,999,999,999.995, 1 | 999999999999999.99 | ');
     end;
 
     [Test]
     procedure TemptableAmountVar()
     begin
-        Error(Probe.Cell('temptable Amount var'));
+        Check(Probe.Cell('temptable Amount var'), 'raises 10,000,000,000,000,000, 1 | raises -10,000,000,000,000,000, 1 | raises 999,999,999,999,999.991, 1 | raises -999,999,999,999,999.995, 1 | 999999999999999.99 | ');
     end;
 
     [Test]
     procedure TemptableAmountAssign()
     begin
-        Error(Probe.Cell('temptable Amount assign'));
+        Check(Probe.Cell('temptable Amount assign'), 'raises 10,000,000,000,000,000, 1 | raises -10,000,000,000,000,000, 1 | raises 999,999,999,999,999.991, 1 | raises -999,999,999,999,999.995, 1 | 999999999999999.99 | ');
     end;
 
     [Test]
     procedure TemptableAmountPlus()
     begin
-        Error(Probe.Cell('temptable Amount plus'));
+        Check(Probe.Cell('temptable Amount plus'), 'raises 10,000,000,000,000,001, 1 | raises -9,999,999,999,999,999, 1 | raises 1,000,000,000,000,000.99, 1 | -999999999999998.995 | raises 1,000,000,000,000,000.99, 1 | ');
     end;
 
     [Test]
     procedure TemptableDp02Var()
     begin
-        Error(Probe.Cell('temptable Dp02 var'));
+        Check(Probe.Cell('temptable Dp02 var'), 'raises 10,000,000,000,000,000, 1 | raises -10,000,000,000,000,000, 1 | raises 999,999,999,999,999.991, 1 | raises -999,999,999,999,999.995, 1 | 999999999999999.99 | ');
     end;
 
     [Test]
     procedure TemptableDp02Assign()
     begin
-        Error(Probe.Cell('temptable Dp02 assign'));
+        Check(Probe.Cell('temptable Dp02 assign'), 'raises 10,000,000,000,000,000, 1 | raises -10,000,000,000,000,000, 1 | raises 999,999,999,999,999.991, 1 | raises -999,999,999,999,999.995, 1 | 999999999999999.99 | ');
     end;
 
     [Test]
     procedure RouteCodeunit()
     begin
-        Error(Probe.Cell('route codeunit'));
+        Check(Probe.Cell('route codeunit'), 'raises 10,000,000,000,000,000, 1 | raises -10,000,000,000,000,000, 1 | raises 999,999,999,999,999.991, 1 | raises -999,999,999,999,999.995, 1 | 999999999999999.99 | ');
     end;
 
     [Test]
     procedure RouteInterface()
     begin
-        Error(Probe.Cell('route interface'));
+        Check(Probe.Cell('route interface'), 'raises 10,000,000,000,000,000, 1 | raises -10,000,000,000,000,000, 1 | raises 999,999,999,999,999.991, 1 | raises -999,999,999,999,999.995, 1 | 999999999999999.99 | ');
     end;
 
     [Test]
     procedure RouteTryStatement()
     begin
-        Error(Probe.Cell('route try statement'));
+        Check(Probe.Cell('route try statement'), 'raises 10,000,000,000,000,000, 1 | raises -10,000,000,000,000,000, 1 | raises 999,999,999,999,999.991, 1 | raises -999,999,999,999,999.995, 1 | 999999999999999.99 | ');
     end;
 
     [Test]
     procedure RouteTryUsed()
     begin
-        Error(Probe.Cell('route try used'));
+        Check(Probe.Cell('route try used'), '9 | 9 | 9 | 9 | 999999999999999.99 | ');
     end;
 
     [Test]
     procedure RouteNondebuggableCallee()
     begin
-        Error(Probe.Cell('route nondebuggable callee'));
+        Check(Probe.Cell('route nondebuggable callee'), 'raises 10,000,000,000,000,000, 1 | raises -10,000,000,000,000,000, 1 | raises 999,999,999,999,999.991, 1 | raises -999,999,999,999,999.995, 1 | 999999999999999.99 | ');
     end;
 
     [Test]
     procedure RouteNondebuggableCaller()
     begin
-        Error(Probe.Cell('route nondebuggable caller'));
+        Check(Probe.Cell('route nondebuggable caller'), 'raises 10,000,000,000,000,000, 1 | raises -10,000,000,000,000,000, 1 | raises 999,999,999,999,999.991, 1 | raises -999,999,999,999,999.995, 1 | 999999999999999.99 | ');
     end;
 
     [Test]
     procedure RouteReturning()
     begin
-        Error(Probe.Cell('route returning'));
+        Check(Probe.Cell('route returning'), 'raises 10,000,000,000,000,000, 1 | raises -10,000,000,000,000,000, 1 | raises 999,999,999,999,999.991, 1 | raises -999,999,999,999,999.995, 1 | 999999999999999.99 | ');
     end;
 
     [Test]
     procedure RouteSecondParameter()
     begin
-        Error(Probe.Cell('route second parameter'));
+        Check(Probe.Cell('route second parameter'), 'raises 10,000,000,000,000,000, 1 | raises -10,000,000,000,000,000, 1 | raises 999,999,999,999,999.991, 1 | raises -999,999,999,999,999.995, 1 | 999999999999999.99 | ');
     end;
 
     [Test]
     procedure RouteIntegrationEvent()
     begin
-        Error(Probe.Cell('route integration event'));
+        Check(Probe.Cell('route integration event'), 'raises 10,000,000,000,000,000, 1 | raises -10,000,000,000,000,000, 1 | raises 999,999,999,999,999.991, 1 | raises -999,999,999,999,999.995, 1 | 999999999999999.99 | ');
     end;
 
     [Test]
     procedure RouteEventWithSender()
     begin
-        Error(Probe.Cell('route event with sender'));
+        Check(Probe.Cell('route event with sender'), 'raises 10,000,000,000,000,000, 1 | raises -10,000,000,000,000,000, 1 | raises 999,999,999,999,999.991, 1 | raises -999,999,999,999,999.995, 1 | 999999999999999.99 | ');
     end;
 
     [Test]
     procedure RouteBusinessEvent()
     begin
-        Error(Probe.Cell('route business event'));
+        Check(Probe.Cell('route business event'), 'raises 10,000,000,000,000,000, 1 | raises -10,000,000,000,000,000, 1 | raises 999,999,999,999,999.991, 1 | raises -999,999,999,999,999.995, 1 | 999999999999999.99 | ');
     end;
 
     [Test]
     procedure RouteInternalEvent()
     begin
-        Error(Probe.Cell('route internal event'));
+        Check(Probe.Cell('route internal event'), 'raises 10,000,000,000,000,000, 1 | raises -10,000,000,000,000,000, 1 | raises 999,999,999,999,999.991, 1 | raises -999,999,999,999,999.995, 1 | 999999999999999.99 | ');
     end;
 
     [Test]
     procedure RouteTableCallee()
     begin
-        Error(Probe.Cell('route table callee'));
+        Check(Probe.Cell('route table callee'), 'raises 10,000,000,000,000,000, 1 | raises -10,000,000,000,000,000, 1 | raises 999,999,999,999,999.991, 1 | raises -999,999,999,999,999.995, 1 | 999999999999999.99 | ');
     end;
 
     [Test]
     procedure RouteTableOwnField()
     begin
-        Error(Probe.Cell('route table own field'));
+        Check(Probe.Cell('route table own field'), 'raises 10,000,000,000,000,000, 1 | raises -10,000,000,000,000,000, 1 | raises 999,999,999,999,999.991, 1 | raises -999,999,999,999,999.995, 1 | 999999999999999.99 | ');
     end;
 
     [Test]
     procedure RouteTableOwnRec()
     begin
-        Error(Probe.Cell('route table own rec'));
+        Check(Probe.Cell('route table own rec'), 'raises 10,000,000,000,000,000, 1 | raises -10,000,000,000,000,000, 1 | raises 999,999,999,999,999.991, 1 | raises -999,999,999,999,999.995, 1 | 999999999999999.99 | ');
     end;
 
     [Test]
     procedure RoutePageCallee()
     begin
-        Error(Probe.Cell('route page callee'));
+        Check(Probe.Cell('route page callee'), 'raises 10,000,000,000,000,000, 1 | raises -10,000,000,000,000,000, 1 | raises 999,999,999,999,999.991, 1 | raises -999,999,999,999,999.995, 1 | 999999999999999.99 | ');
     end;
 
     [Test]
     procedure RoutePageCaller()
     begin
-        Error(Probe.Cell('route page caller'));
+        Check(Probe.Cell('route page caller'), 'raises 10,000,000,000,000,000, 1 | raises -10,000,000,000,000,000, 1 | raises 999,999,999,999,999.991, 1 | raises -999,999,999,999,999.995, 1 | 999999999999999.99 | ');
     end;
 
     [Test]
     procedure RouteReportCallee()
     begin
-        Error(Probe.Cell('route report callee'));
+        Check(Probe.Cell('route report callee'), 'raises 10,000,000,000,000,000, 1 | raises -10,000,000,000,000,000, 1 | raises 999,999,999,999,999.991, 1 | raises -999,999,999,999,999.995, 1 | 999999999999999.99 | ');
     end;
 
     [Test]
     procedure RouteReportCaller()
     begin
-        Error(Probe.Cell('route report caller'));
+        Check(Probe.Cell('route report caller'), 'raises 10,000,000,000,000,000, 1 | raises -10,000,000,000,000,000, 1 | raises 999,999,999,999,999.991, 1 | raises -999,999,999,999,999.995, 1 | 999999999999999.99 | ');
     end;
 
     [Test]
     procedure RouteRecordByValue()
     begin
-        Error(Probe.Cell('route record by value'));
+        Check(Probe.Cell('route record by value'), '7 | 7 | 7 | 7 | 1 | ');
     end;
 
     [Test]
     procedure RouteRecordArray()
     begin
-        Error(Probe.Cell('route record array'));
+        Check(Probe.Cell('route record array'), '17 | 17 | 17 | 17 | 1 | ');
     end;
 
     [Test]
     procedure RouteGlobalRecord()
     begin
-        Error(Probe.Cell('route global record'));
+        Check(Probe.Cell('route global record'), '17 | 17 | 17 | 17 | 1 | ');
     end;
 
     [Test]
     procedure TextFormat()
     begin
-        Error(Probe.Cell('text format'));
+        Check(Probe.Cell('text format'), 'raises 10,000,000,000,000,000, 1 | raises -10,000,000,000,000,000, 1 | raises 999,999,999,999,999.991, 1 | raises -999,999,999,999,999.995, 1 | 1 | ');
     end;
 
     [Test]
     procedure TextFormat1()
     begin
-        Error(Probe.Cell('text format 1'));
+        Check(Probe.Cell('text format 1'), 'raises 10,000,000,000,000,000, 1 | raises -10,000,000,000,000,000, 1 | raises 999,999,999,999,999.991, 1 | raises -999,999,999,999,999.995, 1 | 1 | ');
     end;
 
     [Test]
     procedure TextFormat2()
     begin
-        Error(Probe.Cell('text format 2'));
+        Check(Probe.Cell('text format 2'), 'raises 10,000,000,000,000,000, 1 | raises -10,000,000,000,000,000, 1 | raises 999,999,999,999,999.991, 1 | raises -999,999,999,999,999.995, 1 | 1 | ');
     end;
 
     [Test]
     procedure TextFormat9()
     begin
-        Error(Probe.Cell('text format 9'));
+        Check(Probe.Cell('text format 9'), 'raises 10,000,000,000,000,000, 1 | raises -10,000,000,000,000,000, 1 | raises 999,999,999,999,999.991, 1 | raises -999,999,999,999,999.995, 1 | 1 | ');
     end;
 
     [Test]
     procedure TextFormatLength()
     begin
-        Error(Probe.Cell('text format length'));
+        Check(Probe.Cell('text format length'), 'raises 10,000,000,000,000,000, 1 | raises -10,000,000,000,000,000, 1 | raises 999,999,999,999,999.991, 1 | raises -999,999,999,999,999.995, 1 | 1 | ');
     end;
 
     [Test]
     procedure TextEvaluate()
     begin
-        Error(Probe.Cell('text evaluate'));
+        Check(Probe.Cell('text evaluate'), 'E: The value "10000000000000000" can''t be evaluated into type Decimal. [Evaluate], 1 | E: The value "-10000000000000000" can''t be evaluated into type Decimal. [Evaluate], 1 | E: The value "999999999999999.991" can''t be evaluated into type Decimal. [Evaluate], 1 | E: The value "-999999999999999.995" can''t be evaluated into type Decimal. [Evaluate], 1 | 1 | ');
     end;
 
     [Test]
     procedure TextEvaluate0()
     begin
-        Error(Probe.Cell('text evaluate 0'));
+        Check(Probe.Cell('text evaluate 0'), 'E: The value "10000000000000000" can''t be evaluated into type Decimal. [Evaluate], 1 | E: The value "-10000000000000000" can''t be evaluated into type Decimal. [Evaluate], 1 | E: The value "999999999999999.991" can''t be evaluated into type Decimal. [Evaluate], 1 | E: The value "-999999999999999.995" can''t be evaluated into type Decimal. [Evaluate], 1 | 1 | ');
     end;
 
     [Test]
     procedure TextEvaluateUsed()
     begin
-        Error(Probe.Cell('text evaluate used'));
+        Check(Probe.Cell('text evaluate used'), '6 | 6 | 6 | 6 | 1 | ');
     end;
 
     [Test]
     procedure TextEvaluateField()
     begin
-        Error(Probe.Cell('text evaluate field'));
+        Check(Probe.Cell('text evaluate field'), 'E: The value "10000000000000000" can''t be evaluated into type Decimal. [Evaluate], 1 | E: The value "-10000000000000000" can''t be evaluated into type Decimal. [Evaluate], 1 | E: The value "999999999999999.991" can''t be evaluated into type Decimal. [Evaluate], 1 | E: The value "-999999999999999.995" can''t be evaluated into type Decimal. [Evaluate], 1 | 999999999999999.99 | ');
     end;
 
     [Test]
     procedure TempDirectAssign()
     begin
-        Error(Probe.TempCell('direct assign'));
+        Check(Probe.TempCell('direct assign'), 'raises 10,000,000,000,000,000, 1 | raises -10,000,000,000,000,000, 1 | raises 999,999,999,999,999.991, 1 | raises -999,999,999,999,999.995, 1 | 999999999999999.99 | ');
     end;
 
     [Test]
     procedure TempDirectTimes()
     begin
-        Error(Probe.TempCell('direct times'));
+        Check(Probe.TempCell('direct times'), 'raises 10,000,000,000,000,000, 1 | raises -10,000,000,000,000,000, 1 | raises 999,999,999,999,999.991, 1 | raises -999,999,999,999,999.995, 1 | 999999999999999.99 | ');
     end;
 
     [Test]
     procedure TempDirectFieldrefValidate()
     begin
-        Error(Probe.TempCell('direct fieldref validate'));
+        Check(Probe.TempCell('direct fieldref validate'), 'raises 10,000,000,000,000,000, 1 | raises -10,000,000,000,000,000, 1 | raises 999,999,999,999,999.991, 1 | raises -999,999,999,999,999.995, 1 | 999999999999999.99 | ');
     end;
 
     [Test]
     procedure TempVarParam()
     begin
-        Error(Probe.TempCell('var param'));
+        Check(Probe.TempCell('var param'), 'raises 10,000,000,000,000,000, 1 | raises -10,000,000,000,000,000, 1 | raises 999,999,999,999,999.991, 1 | raises -999,999,999,999,999.995, 1 | 999999999999999.99 | ');
     end;
 
     [Test]
     procedure TempVarMinus()
     begin
-        Error(Probe.TempCell('var minus'));
+        Check(Probe.TempCell('var minus'), 'raises 10,000,000,000,000,001, 1 | raises -9,999,999,999,999,999, 1 | raises 1,000,000,000,000,000.99, 1 | -999999999999998.995 | raises 1,000,000,000,000,000.99, 1 | ');
     end;
 
     [Test]
     procedure TempVarListGet()
     begin
-        Error(Probe.TempCell('var list get'));
+        Check(Probe.TempCell('var list get'), 'raises 10,000,000,000,000,000, 1 | raises -10,000,000,000,000,000, 1 | raises 999,999,999,999,999.991, 1 | raises -999,999,999,999,999.995, 1 | 999999999999999.99 | ');
     end;
 
     [Test]
     procedure TempVarPassedOn()
     begin
-        Error(Probe.TempCell('var passed on'));
+        Check(Probe.TempCell('var passed on'), 'raises 10,000,000,000,000,000, 1 | raises -10,000,000,000,000,000, 1 | raises 999,999,999,999,999.991, 1 | raises -999,999,999,999,999.995, 1 | 999999999999999.99 | ');
     end;
 
     [Test]
     procedure TempRouteIntegrationEvent()
     begin
-        Error(Probe.TempCell('route integration event'));
+        Check(Probe.TempCell('route integration event'), 'raises 10,000,000,000,000,000, 1 | raises -10,000,000,000,000,000, 1 | raises 999,999,999,999,999.991, 1 | raises -999,999,999,999,999.995, 1 | 999999999999999.99 | ');
     end;
-}
 
-codeunit 50112 "FW For Tests"
-{
-    // Last, because main and the head refuse a for over a Decimal with a fraction.
-    Subtype = Test;
+    local procedure ForFrom(var X: Decimal; V: Decimal)
+    begin
+        for X := V to V do;
+    end;
 
     [Test]
-    procedure VarFor()
+    procedure VarFor_StartPastTheRange()
     var
-        Probe: Codeunit "FW Probe";
+        Row: Record "FW Row";
     begin
-        Error(Probe.Cell('var for'));
+        Row.Amount := 1;
+        asserterror ForFrom(Row.Amount, 10000000000000000.0);
+        if (GetLastErrorCode() <> 'OutsidePermittedRange') or (Row.Amount <> 1) then
+            Error('%1', Row.Amount);
     end;
 }
