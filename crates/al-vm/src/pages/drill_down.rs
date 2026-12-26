@@ -6,6 +6,7 @@
 
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
+use al_builtins::filter::FilterExpr;
 use al_builtins::record_op::RecordOp;
 
 /// The page of the program that a page property names, by name or by id.
@@ -14,6 +15,23 @@ fn page_named(engine: &Engine, name: &str) -> Option<usize> {
         o.is_kind(al_ir::ObjKind::Page)
             && (o.name.eq_ignore_ascii_case(name) || o.id.is_some_and(|i| i.to_string() == name))
     })
+}
+
+fn method_not_supported() -> Signal {
+    error_code("The NavDrilldownAction method is not supported.", "MethodNotSupported")
+}
+
+/// What [`Session::control_rule`] says of a control that names a `DrillDownPageId`.
+#[derive(Clone, Copy)]
+enum ControlRule {
+    /// Its page opens.
+    Opens,
+    /// "The NavDrilldownAction method is not supported."
+    Raises,
+    /// Nothing opens and nothing is raised.
+    Nothing,
+    /// No cell: the page opens where it shows one row at most.
+    Unmeasured,
 }
 
 impl Session {
@@ -34,6 +52,23 @@ impl Session {
         let engine = self.engine();
         let control = page_of(&engine, st).controls[idx].name.clone();
         let flow_field = self.control_field(st, idx).filter(|f| !f.stored);
+        let named_on_control = control_page.is_some();
+        // A FlowField does not follow this rule (cell `BareP`).
+        let rule = match &flow_field {
+            None if named_on_control => self.control_rule(st, idx),
+            _ => ControlRule::Unmeasured,
+        };
+        match rule {
+            ControlRule::Raises => {
+                assume(Assumption::DrillDownPageRowsAndMode);
+                return Err(method_not_supported());
+            }
+            ControlRule::Nothing => {
+                assume(Assumption::DrillDownPageRowsAndMode);
+                return Ok(Value::Null);
+            }
+            ControlRule::Opens | ControlRule::Unmeasured => {}
+        }
         // The CalcFormula table's page is the fallback (corpus:"LT PX Nav Tests"/PX_DrillDowns `DdFlow`).
         let table_page = match &flow_field {
             Some(f) => match &f.calc {
@@ -54,10 +89,7 @@ impl Session {
             if flow_field.is_some() {
                 assume(Assumption::DrillDownPageRowsAndMode);
             }
-            return Err(error_code(
-                "The NavDrilldownAction method is not supported.",
-                "MethodNotSupported",
-            ));
+            return Err(method_not_supported());
         };
         let Some(page_object) = page_named(&engine, &target) else {
             if names_uncompiled_page(&engine, &target) {
@@ -71,25 +103,86 @@ impl Session {
         };
         let related = Rc::new(RefCell::new(PageState::closed(page_object as u32)));
         self.page_instance(&related)?;
-        let rows = match &flow_field {
-            Some(_) => self.flow_field_rows(st, idx, &related)?,
-            None => None,
+        let many = self.has_source(&related) && self.has_rows_to_choose(&related)?;
+        // Where the control names the page and its table holds one row at most, that page opens unfiltered and for edit
+        // without any rule below. A field's TableRelation is not part of this.
+        let relation = page_of(&engine, st).controls[idx].prop("tablerelation").is_some()
+            || self.control_field(st, idx).is_some_and(|f| f.relation);
+        let plain_edit = named_on_control && !relation && !many;
+        // A field with a stored value keeps that answer: BC opens a List and a Card for view, which only the mode tells.
+        let serve = match (&flow_field, rule) {
+            (None, ControlRule::Opens) if !plain_edit && self.has_source(&related) => {
+                self.opens_for_view(&related).map(|view| Some((None, view)))
+            }
+            (Some(_), _) => self.flow_field_answer(st, idx, &related, plain_edit),
+            _ => Ok(None),
         };
-        let measured = rows.is_some() || (flow_field.is_none() && self.opens_on_every_row(st, idx));
-        // A page over one row at most opens as it always did, for edit; so does a page without a source table.
-        if rows.is_some() || (self.has_source(&related) && self.has_rows_to_choose(&related)?) {
-            if !measured {
+        let rows = match serve {
+            Ok(Some((rows, view))) => {
+                related.borrow_mut().opens_for_view = view;
+                assume(Assumption::DrillDownPageRowsAndMode);
+                rows
+            }
+            Ok(None) | Err(Signal::Unsupported(_) | Signal::Error(_)) if plain_edit => None,
+            Err(refusal) => return Err(refusal),
+            Ok(None) => {
                 return unsupported(format!(
-                    "DrillDown on control {control} onto a table with more than one row (which rows page {target} shows is not pinned)"
+                    "DrillDown on control {control}: which rows page {target} shows, and in which mode, is not pinned (a table with more than one row, or a TableRelation)"
                 ));
             }
-            self.opens_for_view(&related)?;
-            assume(Assumption::DrillDownPageRowsAndMode);
-        }
+        };
         st.borrow_mut().refresh.cancel();
         self.run_page_ui(&related, rows, false)?;
         self.run_refresh(st)?;
         Ok(Value::Null)
+    }
+
+    /// The rows and the mode of the page a FlowField's drill-down opens; `None` where the formula's filters have no page to
+    /// go to, or where rows and mode are those of `plain_edit`.
+    fn flow_field_answer(
+        &mut self,
+        st: &St,
+        idx: usize,
+        related: &St,
+        plain_edit: bool,
+    ) -> Result<Option<(Option<Rec>, bool)>, Signal> {
+        let Some(rows) = self.flow_field_rows(st, idx, related)? else {
+            return Ok(None);
+        };
+        let view = self.opens_for_view(related)?;
+        let same = plain_edit && !view && rows.borrow().filters.is_empty();
+        Ok((!same).then_some((Some(rows), view)))
+    }
+
+    /// Which controls of the page decide about a drill-down on the value of control `idx`, which names a page. BC asks the last
+    /// control over the same field or variable, in layout order, whether it names a `DrillDownPageId`, and opens the page of
+    /// the control the call is on; a control over a variable or an expression that is alone on it opens nothing and raises
+    /// nothing (drill-down cells `A1*` to `A7*`, `X1*` to `X3*`, `R1*` to `R5*`, `VarP`, `VarQ`, `ExpP`).
+    fn control_rule(&self, st: &St, idx: usize) -> ControlRule {
+        let engine = self.engine();
+        let controls = &page_of(&engine, st).controls;
+        let own = &controls[idx];
+        let stored = matches!(own.binding, ir::Binding::Field(_));
+        if !stored && !matches!(own.binding, ir::Binding::Var(_) | ir::Binding::Expr(_)) {
+            return ControlRule::Unmeasured;
+        }
+        // A variable and an expression belong to the object that declares the control.
+        let mut same = controls
+            .iter()
+            .filter(|c| c.binding == own.binding && (stored || c.owner == own.owner));
+        let count = same.clone().count();
+        if same
+            .next_back()
+            .is_some_and(|last| last.prop("drilldownpageid").is_none())
+        {
+            ControlRule::Raises
+        } else if stored {
+            ControlRule::Opens
+        } else if count == 1 {
+            ControlRule::Nothing
+        } else {
+            ControlRule::Unmeasured
+        }
     }
 
     /// A blank record of the source table of the page a FlowField's drill-down opens, with the conditions of the CalcFormula as
@@ -109,38 +202,54 @@ impl Session {
         if !self.has_source(related) || self.page_rec(related).borrow().table as usize != calc.table {
             return Ok(None);
         }
-        // BC reads the host's FlowField without calculating it where the page shows no control of it (cell `Fl_OnFlowField`: a
-        // blank value); with a control it is not measured.
-        let reads_flow_field = calc.conds.iter().any(|c| {
+        if calc.conds.iter().any(|c| {
             !fields(calc.table)[c.field].stored
-                || matches!(&c.value, ir::CalcValue::Field(q) | ir::CalcValue::FieldFilter(q)
-                    if !fields(table)[*q].stored && !fields(table)[*q].flow_filter)
-        });
-        if reads_flow_field || host.borrow().company.is_some() {
+                || matches!(&c.value, ir::CalcValue::FieldFilter(q) if !fields(table)[*q].stored && !fields(table)[*q].flow_filter)
+        }) || host.borrow().company.is_some()
+        {
             return unsupported(format!(
                 "TestField.DrillDown on FlowField control {} whose CalcFormula has a condition on a FlowField, or whose record is of another company (the rows its page shows are not pinned)",
                 page_of(&engine, st).controls[idx].name
             ));
         }
-        let filters = self.calc_filters(&host, calc, &mut Vec::new())?;
+        let mut filters = self.calc_filters(&host, calc, &mut Vec::new())?;
+        // A condition on a FlowField of the host takes what the host's Rec holds. A visible control of that field has
+        // calculated it, which `calc_filters` answers. Without any control it holds what page code calculated, else blank.
+        // Where every control of it is hidden BC holds blank, while this runtime has calculated it (cells `Fl_OnFlowField`,
+        // `OnG`, `OnL`, `OnO`, `OnK`, `OnH`, `OnM`, `OnN`).
+        for c in &calc.conds {
+            let ir::CalcValue::Field(q) = c.value else { continue };
+            if fields(table)[q].stored || fields(table)[q].flow_filter {
+                continue;
+            }
+            let held = match self.drill_field_shown(st, q)? {
+                Some(true) => continue,
+                Some(false) => self.fresh_record(table as u32, false).fields[q].clone(),
+                None => host.borrow().fields[q].clone(),
+            };
+            let held = ops::convert(held, &fields(calc.table)[c.field].ty)?;
+            for filter in filters.iter_mut().filter(|f| f.field == c.field) {
+                filter.expr = FilterExpr::Eq(held.clone());
+            }
+        }
         let mut rows = self.fresh_record(calc.table as u32, false);
         rows.filters = filters.into();
         Ok(Some(Rc::new(RefCell::new(rows))))
     }
 
-    /// Whether a drill-down on a field with a stored value shows every row of the page, whatever the field's type, value and
-    /// TableRelation (corpus:"LT PX Nav Tests"/PX_DrillDowns `DdNoRel`, `DdRel`; drill-down cells `Pl_*`, `Li_*`). Where another
-    /// control over the same field names no page BC raises instead (cells `Plain_*`, `Pl_Rel_*`): not measured in full.
-    fn opens_on_every_row(&self, st: &St, idx: usize) -> bool {
+    /// Whether a control of the page shows field `q` of Rec now; `None` when the page has no control of it.
+    fn drill_field_shown(&mut self, st: &St, q: usize) -> Result<Option<bool>, Signal> {
         let engine = self.engine();
-        let controls = &page_of(&engine, st).controls;
-        let ir::Binding::Field(pos) = controls[idx].binding else {
-            return false;
-        };
-        controls
-            .iter()
-            .filter(|c| matches!(c.binding, ir::Binding::Field(p) if p == pos))
-            .all(|c| c.prop("drilldownpageid").is_some())
+        let mut shown = None;
+        for (i, c) in page_of(&engine, st).controls.iter().enumerate() {
+            if matches!(c.binding, ir::Binding::Field(p) if p == q) {
+                if self.control_visible(st, i)? {
+                    return Ok(Some(true));
+                }
+                shown = Some(false);
+            }
+        }
+        Ok(shown)
     }
 
     /// Whether the table of `page` holds more than one row.
@@ -150,21 +259,17 @@ impl Session {
         Ok(!matches!(rows, Value::Integer(n) if n <= 1))
     }
 
-    /// A List, a ListPlus and a Card that a drill-down opens open for view, a Worksheet opens for edit: `CurrPage.Editable()`
-    /// and the TestPage's `Editable()` (drill-down cells `Cnt_Ctl`, `Cnt_LPlus`, `Cnt_Card`, `Cnt_WS`, `Pl_LPlus`, `Pl_Card`,
-    /// `Pl_WS`, `Cue_Trap`). Another page type is not measured.
-    fn opens_for_view(&self, related: &St) -> Result<(), Signal> {
+    /// Whether a page a drill-down opens opens for view, by its page type: `CurrPage.Editable()` and the TestPage's
+    /// `Editable()` (drill-down cells `Cnt_Ctl`, `Cnt_LPlus`, `Cnt_Card`, `Cnt_WS`, `Pl_LPlus`, `Pl_Card`, `Pl_WS`,
+    /// `Cue_Trap`, `Type_*`). Another page type is not measured.
+    fn opens_for_view(&self, related: &St) -> Result<bool, Signal> {
         let object = related.borrow().object as usize;
-        let for_view = match self.engine.object_facts[object].page_type_lower() {
-            "list" | "listplus" | "card" => true,
-            "worksheet" => false,
-            other => {
-                return unsupported(format!(
-                    "a drill-down that opens a {other} page (whether it opens for view is not pinned)"
-                ));
-            }
-        };
-        related.borrow_mut().opens_for_view = for_view;
-        Ok(())
+        match self.engine.object_facts[object].page_type_lower() {
+            "list" | "listplus" | "card" | "document" => Ok(true),
+            "worksheet" | "navigatepage" | "standarddialog" | "confirmationdialog" => Ok(false),
+            other => unsupported(format!(
+                "a drill-down that opens a {other} page (whether it opens for view is not pinned)"
+            )),
+        }
     }
 }
