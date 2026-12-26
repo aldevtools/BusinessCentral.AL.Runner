@@ -18,5 +18,6 @@ NBR RecordId Served::Number_EqualsRecordId	PINNED corpus:"SSX Evaluate RecordId"
 NBR RecordId Served::Number_BadKey_ErrorRead	PINNED corpus:"ERK Key Errors"/RecordId_RejectedKey_1
 NBR RecordId Served::Name_UnclosedQuote_ErrorRead	PINNED corpus:"ERK Key Errors"/RecordId_UnclosedQuote_Name_AssertError
 NBR RecordId Served::RecordOfDecimalKey	PINNED corpus:"ERK Value Forms"/RecordId_ValueForms_Decimal_One
-# the number names the table (pinned), and the key text reads as after the table name, clean on main
+# two pinned steps: a blank after the comma by number (the entry, `number composite blank after comma`), and blanks around a Code
+# value (corpus:"LT Y70 Probes"/EvaluateRecordId_BlanksAroundCodeKey)
 NBR RecordId Served::Number_BlanksAroundValues	PINNED corpus:"SSX Evaluate RecordId"/RecordId_TableNumber_Composite
