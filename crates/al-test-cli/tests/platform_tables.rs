@@ -6039,3 +6039,71 @@ table 60002 "Z" { fields { field(1; "No."; Integer) { } } keys { key(PK; "No.") 
     let why = not_run(&o, "UnknownKind");
     assert!(why.contains("the kind of event `OnThing` of codeunit `Y`"), "{why}");
 }
+
+/// Al-runner issue 12091: the page trigger, field validate and action event rows of a page only a package lists. Each
+/// column that is served is what the same subscriber gives for a loaded page; the control number in Published Function
+/// is not in a symbol file, so that column is refused.
+#[test]
+fn the_page_event_rows_of_a_package_page_match_a_loaded_page() {
+    let events: &[(&str, &str, &str)] = &[
+        ("Open", "OnOpenPageEvent", ""),
+        ("Validate", "OnAfterValidateEvent", "Name"),
+        ("Action", "OnAfterActionEvent", "Act"),
+    ];
+    let subscribers: String = events
+        .iter()
+        .flat_map(|(name, event, element)| {
+            [("Own", "Own Card"), ("Far", "Vendor Card")].map(|(side, page)| {
+                format!(
+                    r#"  [EventSubscriber(ObjectType::Page, Page::"{page}", '{event}', '{element}', false, false)] local procedure {name}{side}() begin end;
+"#
+                )
+            })
+        })
+        .collect();
+    let tests: String = events
+        .iter()
+        .map(|(name, _, _)| {
+            format!(
+                r#"[Test] procedure {name}Columns() var L, P: Record "Event Subscription"; begin
+  L.Get(50002, '{name}Own'); P.Get(50002, '{name}Far');
+  if P."Publisher Object ID" <> 50350 then Error('id %1', P."Publisher Object ID");
+  P.TestField("Publisher Object Type", L."Publisher Object Type"); P.TestField("Event Type", L."Event Type");
+  P.TestField(Active, L.Active); P.TestField("Error Information", L."Error Information");
+  P.TestField("Subscriber Instance", L."Subscriber Instance");
+  P.TestField("Originating App Name", L."Originating App Name");
+  P.TestField("Originating Package ID", L."Originating Package ID");
+  P.TestField("Number of Calls", L."Number of Calls");
+  P.TestField("Active Manual Instances", L."Active Manual Instances"); end;
+[Test] procedure {name}Function() var P: Record "Event Subscription"; T: Text; begin
+  P.Get(50002, '{name}Far'); T := P."Published Function"; Error('%1', T); end;
+"#
+            )
+        })
+        .collect();
+    let main_source = format!(
+        r#"table 50010 "Row" {{ fields {{ field(1; "Name"; Text[10]) {{ }} }} keys {{ key(PK; "Name") {{ }} }} }}
+page 50003 "Own Card" {{ PageType = Card; SourceTable = "Row";
+  layout {{ area(Content) {{ field(Name; Rec."Name") {{ }} }} }}
+  actions {{ area(Processing) {{ action(Act) {{ }} }} }} }}
+codeunit 50002 "Sub" {{
+{subscribers} }}
+codeunit 50000 "T" {{ Subtype = Test;
+{tests} }}"#
+    );
+    let objects: Listed = &[(al_ir::ObjKind::Page, "Vendor Card", 50350)];
+    let (engine, l) = engine_beside_packages(&main_source, &[("Vendor", objects)]);
+    let o = run_all(&engine, &l);
+    for (name, _, _) in events {
+        passes(&o, &format!("{name}Columns"));
+    }
+    let failed = |test: &str| match o.iter().find(|(n, _)| n == test) {
+        Some((_, Outcome::Fail(why))) => why.clone(),
+        other => panic!("{test}: {other:?}"),
+    };
+    assert!(failed("OpenFunction").starts_with("OnOpenPageEvent"), "{o:?}");
+    for test in ["ValidateFunction", "ActionFunction"] {
+        let why = not_run(&o, test);
+        assert!(why.contains("the number in `"), "{test}: {why}");
+    }
+}
