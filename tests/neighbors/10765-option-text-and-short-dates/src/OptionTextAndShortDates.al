@@ -31,6 +31,7 @@ table 50100 "NBR Option Row"
         {
             OptionMembers = Small,Medium,Large;
         }
+        field(8; Loose; Enum "NBR Option Loose") { }
     }
     keys
     {
@@ -42,6 +43,12 @@ enum 50101 "NBR Option Kind"
 {
     value(0; First) { Caption = 'First Cap'; }
     value(7; Seventh) { Caption = 'Seventh Cap'; }
+}
+
+enum 50106 "NBR Option Loose"
+{
+    value(0; " ") { Caption = ' '; }
+    value(1; Tight) { Caption = 'Tight Cap'; }
 }
 
 codeunit 50102 "NBR Option Helper"
@@ -923,6 +930,28 @@ codeunit 50104 "NBR Option Open"
         RR.Open(Database::"NBR Option Row");
         FR := RR.Field(7);
         asserterror FR.Validate('Small');
+    end;
+
+    [Test]
+    procedure Validate_EnumWithBlank_Name()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+    begin
+        RR.Open(Database::"NBR Option Row");
+        FR := RR.Field(8);
+        asserterror FR.Validate('Tight');
+    end;
+
+    [Test]
+    procedure Assign_EnumWithBlank_Caption()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+    begin
+        RR.Open(Database::"NBR Option Row");
+        FR := RR.Field(8);
+        asserterror FR.Value := 'Tight Cap';
     end;
 
     [Test]

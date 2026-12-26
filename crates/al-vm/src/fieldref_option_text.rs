@@ -61,7 +61,7 @@ impl Session {
 
     /// Whether the corpus pins the error of `s`, a text that names a member: on an Option field with captions and a blank first
     /// member in any case and also blank (corpus:"LT OT Validate Tests"/ValidateText_OptionField), on an Option field without captions and with a blank first
-    /// member and on an Enum field the name or caption as written, not blank (corpus:"LT OT Validate Tests"/ValidateText_OptionFieldNoCaption, corpus:"LT OT Validate Tests"/ValidateText_EnumField,
+    /// member and on an Enum field without a blank value the name or caption as written, not blank (corpus:"LT OT Validate Tests"/ValidateText_OptionFieldNoCaption, corpus:"LT OT Validate Tests"/ValidateText_EnumField,
     /// corpus:"LT OT Validate Tests"/AssignText_OptionAndEnumField).
     fn pinned(&self, t: &TableDef, pos: usize, s: &str) -> Result<bool, Signal> {
         if let RtType::Option(members) = &t.fields[pos].ty {
@@ -72,10 +72,14 @@ impl Session {
                 return Ok(false);
             }
         }
-        let as_written = self
-            .members_of_field(t, pos)?
-            .is_some_and(|(_, members)| members.iter().any(|(_, name, caption)| name == s || caption == s));
-        Ok(as_written && !s.trim().is_empty())
+        let Some((_, members)) = self.members_of_field(t, pos)? else {
+            return Ok(false);
+        };
+        let blank = |x: &str| x.trim().is_empty();
+        let enum_with_blank = matches!(t.fields[pos].ty, RtType::Enum(_))
+            && members.iter().any(|(_, name, caption)| blank(name) || blank(caption));
+        let as_written = members.iter().any(|(_, name, caption)| name == s || caption == s);
+        Ok(as_written && !blank(s) && !enum_with_blank)
     }
 
     /// Whether the field is the captioned one of the tests: an OptionCaption that differs from the members, and a blank first member.
