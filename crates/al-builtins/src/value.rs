@@ -2171,6 +2171,9 @@ pub struct ErrorInfoState {
 pub struct CollectedInternal {
     pub message: String,
     pub main_message: String,
+    /// The ErrorInfo had a DetailedMessage and no Message when it was first collected, a shape no pinned test covers
+    /// (assumption `errorinfo-internal-other-shapes`).
+    pub unpinned: bool,
 }
 
 /// How an `ErrorInfo` was built: `Create()` and nothing set after it, `Create('literal')` with one string literal and
