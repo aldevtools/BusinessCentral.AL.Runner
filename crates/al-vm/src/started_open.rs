@@ -209,10 +209,11 @@ impl Session {
         if !self.started_open.held.contains(&t.object) || rec.borrow().temporary {
             return Ok(None);
         }
-        let r = rec.borrow();
-        let view = crate::records::plain_view(&r) && r.filters.is_empty();
-        let isolation = r.read_isolation.assigned();
-        drop(r);
+        // The view without its isolation, which `plain_view` counts as one more setting.
+        let level = std::mem::take(&mut rec.borrow_mut().read_isolation);
+        let view = crate::records::plain_view(&rec.borrow()) && rec.borrow().filters.is_empty();
+        rec.borrow_mut().read_isolation = level;
+        let isolation = level.assigned();
         if !view || self.tx.transaction_type != crate::transaction_type::TRANSACTION_TYPE_UPDATE_NO_LOCKS {
             return Ok(None);
         }
