@@ -286,3 +286,36 @@ fn a_filter_of_a_dependency_setter_that_stops_ends_with_the_install_session() {
     let o = on_dependency_baseline(dep, main);
     assert_eq!(o, [(Outcome::Pass, false)]);
 }
+
+/// The test session's first write of a table is a second record's Insert under the set of the first; `setup` is the
+/// body of the `Global Triggers` subscriber that answers for that table.
+fn first_write_under_a_set(setup: &str) -> Outcome {
+    let a = format!(
+        "table 60950 Item {{ fields {{ field(1; No; Code[20]) {{ }} field(2; Tag; Integer) {{ }} }} keys {{ key(PK; No) {{ }} }} }}
+        codeunit 60953 Setup {{
+            [EventSubscriber(ObjectType::Codeunit, Codeunit::\"Global Triggers\", GetDatabaseTableTriggerSetup, '', false, false)]
+            local procedure S(TableId: Integer; var OnDatabaseInsert: Boolean) begin {setup} end; }}
+        codeunit 60962 T {{ Subtype = Test;
+            [Test] procedure Writes() var Holder: Record Item; Other: Record Item;
+            begin Holder.FilterGroup(1); Holder.SetRange(Tag, 1); Holder.FilterGroup(0);
+                Other.No := 'A'; Other.Tag := 1; Other.Insert(); if Other.Count() <> 1 then Error('%1', Other.Count()); end; }}"
+    );
+    outcomes_and_hits_of_apps(&[("a", &[], &a)], "T").0[0].1.clone()
+}
+
+// The write asks the setup itself, and an answer that leaves the trigger off serves it
+// (corpus-pr2655:"LT G2 Install"/OnInstallAppPerCompany).
+#[test]
+fn a_first_write_under_a_set_with_the_global_trigger_off_runs() {
+    assert_eq!(first_write_under_a_set(""), Outcome::Pass);
+}
+
+// The same write whose setup turns the trigger on keeps main's refusal: no cell has a global trigger over a set.
+#[test]
+fn a_first_write_under_a_set_with_the_global_trigger_on_is_not_run() {
+    let out = first_write_under_a_set("if TableId = Database::Item then OnDatabaseInsert := true;");
+    assert!(
+        matches!(&out, Outcome::NotRun(why) if why.contains("with its global database trigger on")),
+        "{out:?}"
+    );
+}
