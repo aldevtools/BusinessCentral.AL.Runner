@@ -5,13 +5,16 @@ use super::*;
 /// Whether `e` reads only variables, fields of a record variable, constants, `and`, `or`, `not` and comparisons. `xor` is not
 /// served: BC 27.5 does not compile it in a control expression (al-runner 12006). A call is not served:
 /// what BC does with one in `ShowMandatory` is not measured.
-fn served(e: &ir::Expr) -> bool {
+fn served(e: &ir::Expr, shown: &impl Fn(usize) -> bool) -> bool {
     use ir::BinOp::{And, Eq, Ge, Gt, Le, Lt, Ne, Or};
     match e {
         ir::Expr::Const(_) => true,
+        // A field the page does not show fails BC's client compile of a card's expression ("The identifier 'A' could not be
+        // found.", al-runner 12006), so only a shown field is served.
+        ir::Expr::Load(ir::Place::Field(record, field)) => shown(*field) && served_place(record),
         ir::Expr::Load(place) => served_place(place),
-        ir::Expr::Unary(_, a) | ir::Expr::Convert(_, a) => served(a),
-        ir::Expr::Binary(And | Or | Eq | Ne | Lt | Le | Gt | Ge, a, b) => served(a) && served(b),
+        ir::Expr::Unary(_, a) | ir::Expr::Convert(_, a) => served(a, shown),
+        ir::Expr::Binary(And | Or | Eq | Ne | Lt | Le | Gt | Ge, a, b) => served(a, shown) && served(b, shown),
         _ => false,
     }
 }
@@ -19,7 +22,6 @@ fn served(e: &ir::Expr) -> bool {
 fn served_place(p: &ir::Place) -> bool {
     match p {
         ir::Place::Local(_) | ir::Place::Global(_) => true,
-        ir::Place::Field(record, _) => served_place(record),
         _ => false,
     }
 }
@@ -99,7 +101,13 @@ impl Session {
         let [ir::Stmt::Exit(Some(e))] = body else {
             return unsupported("control property showmandatory: an expression the test client does not evaluate");
         };
-        if !served(e) {
+        let page = page_of(&engine, st);
+        let shown = |field: usize| {
+            page.controls
+                .iter()
+                .any(|c| matches!(c.binding, ir::Binding::Field(p) if p == field))
+        };
+        if !served(e, &shown) {
             return unsupported("control property showmandatory: an expression the test client does not evaluate");
         }
         // Fields are read from the row the page stands on. A variable on a repeater row follows `row_prop_bool`.
