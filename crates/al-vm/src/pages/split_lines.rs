@@ -11,12 +11,11 @@
 //! (`split_room_at_last`). A number a stored row has goes half way to the next stored one, or 10000 below the last one
 //! (`split_free_number`).
 //!
-//! A line the page saved stays where it was typed until the page reads its rows again: a move (not one along the blank lines,
-//! `split_line_beside`), `SetFilter`, a host that moved, an action (`SplitLines::read_again`). `GoToKey` and `GoToRecord` keep
-//! the list. A row one `Delete` removed leaves the list, a row of a `DeleteAll` stays in it (`split_row_deleted`).
+//! A line the page saved stays where it was typed until the page reads its rows again: `SetFilter`, a host that moved, an action
+//! (`SplitLines::read_again`). The moves of the page walk the list and keep it (`moves.rs`). A row one `Delete` removed leaves the list, a row of a `DeleteAll` stays in it (`split_row_deleted`).
 //!
 //! Entry points: `split_lines_at_landing`, `split_lines_at_new`, `split_lines_after_action`, `split_room_at_new`,
-//! `split_room_at_last`, `split_page_used`, `split_move_beside`, `fix_split_number`, `auto_split_key`, `split_row_deleted`.
+//! `split_room_at_last`, `split_page_used`, `fix_split_number`, `auto_split_key`, `split_row_deleted`.
 
 use super::state::row_block::load_size;
 use super::*;
@@ -26,6 +25,8 @@ use al_builtins::page_op::PageMethod;
 use al_builtins::record_op::RecordOp;
 use rust_decimal::Decimal as D;
 use rust_decimal::prelude::ToPrimitive;
+
+mod moves;
 
 /// The primary key of a listed row.
 type RowKey = Vec<Value>;
@@ -41,6 +42,8 @@ pub struct SplitLines {
     deleted: Vec<(RowKey, bool)>,
     /// The page read its rows again: the next `New()` on a row lists them anew.
     read_again: bool,
+    /// A line was saved at another place than its key has in primary key order.
+    out_of_order: bool,
     /// The corpus pins the number of a line started this way. Every other way runs under `Assumption::AutoSplitKeyListedLines`.
     pinned: bool,
     /// The line holds its first value: `number` is final (`None`: the numbering raised, and raises again at the insert).
@@ -153,81 +156,12 @@ impl SplitLines {
 }
 
 impl Session {
-    /// The test calls `method` on page `st`.
-    pub(in crate::pages) fn split_page_used(&mut self, st: &St, method: PageMethod) -> Result<(), Signal> {
-        let reads_again = match method {
-            PageMethod::First | PageMethod::Last => true,
-            PageMethod::Next | PageMethod::Previous => self.split_line_beside(st, method)?.is_none(),
-            _ => false,
-        };
+    /// The test uses page `st`.
+    pub(in crate::pages) fn split_page_used(st: &St) {
         let split = &mut st.borrow_mut().split;
         if std::mem::take(&mut split.no_room_at_new) {
             assume(Assumption::AutoSplitKeyListedLines);
         }
-        split.read_again |= reads_again;
-        Ok(())
-    }
-
-    /// The place of the line `Previous()` goes to from an untouched blank line, or of the blank line `Next()` goes to from the
-    /// row right above it (corpus branch probe-autosplitkey-numbering,
-    /// "ASN Numbering List"/NewTwiceThenPreviousValue_FirstBlankLineNumber, NewPreviousNextThenValue_NewLineNumber). Measured between two
-    /// listed rows, on a page whose reads no trigger sees; any other move reads the rows again.
-    fn split_line_beside(&mut self, st: &St, method: PageMethod) -> Result<Option<usize>, Signal> {
-        let from = {
-            let s = st.borrow();
-            let lines = &s.split;
-            if lines.read_again || !lines.rows.iter().any(Option::is_none) {
-                return Ok(None);
-            }
-            match (method, s.cursor) {
-                (PageMethod::Previous, Cursor::NewLine) if !s.dirty => Some(lines.cur),
-                (PageMethod::Next, Cursor::Row) if !s.draft => None,
-                _ => return Ok(None),
-            }
-        };
-        let (blank, to) = match from {
-            Some(blank) => (blank, blank.checked_sub(1)),
-            None => {
-                let key = self.row_key(&self.page_rec(st))?;
-                let Some(row) = st.borrow().split.position(&key) else {
-                    return Ok(None);
-                };
-                (row + 1, Some(row + 1))
-            }
-        };
-        let between = {
-            let s = st.borrow();
-            matches!(s.split.rows.get(blank), Some(None)) && matches!(s.split.neighbors_of(blank), (Some(_), Some(_)))
-        };
-        let quiet = between && self.split_reads_unseen(st);
-        Ok(to.filter(|_| quiet))
-    }
-
-    /// `Previous()` and `Next()` along the blank lines the list keeps (`split_line_beside`); `None`: another move.
-    pub(in crate::pages) fn split_move_beside(&mut self, st: &St, how: PageMethod) -> Result<Option<bool>, Signal> {
-        let Some(to) = self.split_line_beside(st, how)? else {
-            return Ok(None);
-        };
-        let mut lines = st.borrow().split.clone();
-        lines.cur = to;
-        match &lines.rows[to] {
-            Some(key) => {
-                let rec = self.page_rec(st);
-                let Some(row) = self.split_stored_row(&rec, key)? else {
-                    SplitLines::rows_read_again(st);
-                    return Ok(None);
-                };
-                rec.borrow_mut().fields = row.into();
-                st.borrow_mut().cursor = Cursor::Row;
-                self.arrive(st)?;
-            }
-            None => {
-                self.land_on_new_line(st)?;
-                lines.pinned = false;
-            }
-        }
-        st.borrow_mut().split = lines;
-        Ok(Some(true))
     }
 
     /// The page lands on its blank line, by a move past the last row or because it shows no row. A pinned blank line of an
@@ -557,11 +491,12 @@ impl Session {
             let last = *self.table(&rec)?.keys[0].last().expect("a primary key");
             rec.borrow_mut().fields[last] = number?;
         }
-        let key = self.row_key(&rec)?;
+        let (key, in_view) = (self.row_key(&rec)?, Self::reads_in_view_order(&rec));
         let split = &mut st.borrow_mut().split;
         let cur = split.cur;
         if let Some(line) = split.rows.get_mut(cur) {
             *line = Some(key);
+            split.out_of_order |= !in_view && !split.in_key_order();
         }
         Ok(())
     }

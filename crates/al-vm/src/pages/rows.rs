@@ -1306,8 +1306,9 @@ impl Session {
             return Ok(Value::Boolean(false));
         }
         // Last and First on a part whose whole view the client holds (`part_last_first`).
-        if st.borrow().after_new.is_none() {
+        if st.borrow().after_new.is_none() && !self.walks_split_list(st) {
             if let Some(r) = self.part_last_first(st, how)? {
+                super::split_lines::SplitLines::rows_read_again(st);
                 return Ok(Value::Boolean(r));
             }
         }
@@ -1341,6 +1342,9 @@ impl Session {
         }
         if let Left::Stay = left {
             return Ok(Value::Boolean(false));
+        }
+        if let Some(moved) = self.split_list_move(st, how, anchor.as_deref())? {
+            return Ok(Value::Boolean(moved));
         }
         // A new line saved in the middle of a list: Next() goes to the row below the one it was
         // started under, not to the row after its own key (corpus
@@ -1423,7 +1427,7 @@ impl Session {
     /// client keeps such a row where it was started (corpus:"LT P81 Page Temp Source"/RunModal_TempRecord_NewRow
     /// RunModal_TempRecord_NewRow: N1 started below T1 shows as row 2), so key order and the client's order differ. A page that
     /// serves its rows from OnFindRecord or OnNextRecord is not asked.
-    fn saved_row_out_of_key_order(&mut self, st: &St, anchor: Vec<Value>) -> Result<bool, Signal> {
+    pub(super) fn saved_row_out_of_key_order(&mut self, st: &St, anchor: Vec<Value>) -> Result<bool, Signal> {
         if self.declares(st, "onnextrecord") || self.declares(st, "onfindrecord") {
             return Ok(false);
         }
@@ -1911,9 +1915,6 @@ impl Session {
     pub(super) fn page_move_inner(&mut self, st: &St, how: PageMethod) -> Result<bool, Signal> {
         self.marked_view_loads_for_move(st, how)?;
         self.refuse_descending_filtered_find_move(st)?;
-        if let Some(moved) = self.split_move_beside(st, how)? {
-            return Ok(moved);
-        }
         if how == PageMethod::Last && self.moved_rec_card_part_last_stays(st)? {
             return Ok(false);
         }
@@ -2102,6 +2103,9 @@ impl Session {
             Err(Signal::Error(_)) => return self.go_to_key_miss(st, result_used),
             Err(e) => return Err(e),
         };
+        if self.split_key_behind_blank_line(st, &want) {
+            return self.go_to_key_miss(st, result_used);
+        }
         if let Some(found) = self.go_to_key_off_untouched_new_line(st, off_new_line, &want)? {
             return Ok(Value::Boolean(found));
         }
@@ -2349,6 +2353,7 @@ impl Session {
         let wanted = args.get(1).cloned().unwrap_or(Value::Null);
         let result_used = self.ret_used;
         let origin = self.row_key(&self.page_rec(st))?;
+        let listed_at = self.split_line_now(st)?;
         let (first_step, step) = match how {
             PageMethod::FindFirstField => (PageMethod::First, PageMethod::Next),
             PageMethod::FindNextField => (PageMethod::Next, PageMethod::Next),
@@ -2365,8 +2370,10 @@ impl Session {
             }
             at = self.page_move(st, step)?;
         }
-        let mut key = origin;
-        self.page_go_to_key(st, &mut key)?;
+        match listed_at.filter(|_| self.walks_split_list(st)) {
+            Some(line) => drop(self.split_land_on(st, line)?),
+            None => drop(self.page_go_to_key(st, &mut origin.clone())?),
+        }
         // A Find...Field whose result is not used raises when no row carries the value
         // (corpus:"Test Page Platform Src Tests"/MissingValueRaisesRowDoesNotExist, the whole message; pages/controls/W2FindFieldAssign.al:
         // FindNextField_MissWithResultUnused and FindPreviousField_MissWithResultUnused, BC 27.5 and 29.0).
