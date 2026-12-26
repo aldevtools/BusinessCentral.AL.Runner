@@ -256,7 +256,12 @@ impl Session {
             return;
         };
         let rec = self.page_rec(st);
-        let now = rec.borrow().filters.iter().find(|f| f.group == 0 && f.field == pos).cloned();
+        let now = rec
+            .borrow()
+            .filters
+            .iter()
+            .find(|f| f.group == 0 && f.field == pos)
+            .cloned();
         st.borrow_mut().part_kept_view.test_filtered(pos, now);
     }
 
