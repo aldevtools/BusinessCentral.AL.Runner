@@ -474,7 +474,7 @@ mod tests {
     /// The source kept is that of the unit that gives the text, not of an `<alt-trans>` or of a later unit with the same id.
     #[test]
     fn the_source_belongs_to_the_unit_that_gives_the_text() {
-        let file = r#"<xliff><file target-language="de-DE" original="App"><trans-unit id="a"><source>First</source><target>A</target><alt-trans><source>Alt</source><target>x</target></alt-trans></trans-unit><trans-unit id="a"><source>Second</source><target/></trans-unit></file></xliff>"#;
+        let file = r#"<xliff><file target-language="de-DE" original="App"><trans-unit id="a" translate="yes"><source>First</source><target>A</target><alt-trans><source>Alt</source><target>x</target></alt-trans></trans-unit><trans-unit id="a" translate="yes"><source>Second</source><target/></trans-unit></file></xliff>"#;
         let f = translation_file("f".into(), parse(file.as_bytes()));
         assert_eq!((f.target("a"), f.original.as_str()), (Some("A"), "App"));
         assert!(f.irregular && f.has_source("a", "First") && !f.has_source("a", "Second") && !f.has_source("a", "Alt"));
@@ -538,7 +538,7 @@ mod tests {
             "<trans-unit id=\"a\" translate=\"no\"><target>no</target></trans-unit>",
         ] {
             let file = format!(
-                r#"<xliff><file target-language="de-DE">{first}<trans-unit id="a"><target>second</target></trans-unit></file></xliff>"#
+                r#"<xliff><file target-language="de-DE">{first}<trans-unit id="a" translate="yes"><target>second</target></trans-unit></file></xliff>"#
             );
             let x = parse(file.as_bytes()).unwrap();
             assert_eq!(x.units, [("a".into(), "second".into())], "{first}");
@@ -601,7 +601,7 @@ mod tests {
         assert!(parse(b"<xliff><file></file></xliff>").is_err());
         let markup = r#"<xliff><file target-language="nl-BE"><trans-unit id="a"><target>x<b>y</b></target></trans-unit></file></xliff>"#;
         assert!(parse(markup.as_bytes()).unwrap_err().contains("markup"));
-        let twice = r#"<xliff><file target-language="nl-BE"><trans-unit id="a"><target>x</target></trans-unit><trans-unit id="a"><target>y</target></trans-unit></file></xliff>"#;
+        let twice = r#"<xliff><file target-language="nl-BE"><trans-unit id="a" translate="yes"><target>x</target></trans-unit><trans-unit id="a" translate="yes"><target>y</target></trans-unit></file></xliff>"#;
         assert_eq!(
             parse(twice.as_bytes()).unwrap().units,
             [("a".to_string(), "x".to_string())]

@@ -39,3 +39,8 @@ TIB Order Tests::SwissItalian_SecondField	ASSUMED xliff-irregular-body (corpus P
 TIB Order Tests::SwissItalian_SecondTable	ASSUMED xliff-irregular-body (corpus PR 2854)
 TIB Order Tests::Russian_RepeatedField	ASSUMED xliff-irregular-body (corpus PR 2854)
 TIB Order Tests::Russian_RepeatedColumn	ASSUMED xliff-irregular-body (corpus PR 2854)
+TIB Dropped Tests::Mexican_RegionField	ASSUMED xliff-irregular-body (corpus PR 2854)
+TIB Order Tests::French_EnglishOnly_Other	ASSUMED xliff-irregular-body (corpus PR 2854)
+TIB Order Tests::French_EnglishOnly_OtherOption	ASSUMED translated-option-fieldref-value-text,xliff-irregular-body (corpus PR 2854)
+TIB Order Tests::German_EnglishOnly_Other	ASSUMED xliff-irregular-body (corpus PR 2854)
+TIB Order Tests::German_EnglishOnly_OtherOption	ASSUMED translated-option-fieldref-value-text,xliff-irregular-body (corpus PR 2854)

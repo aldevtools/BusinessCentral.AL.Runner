@@ -161,6 +161,116 @@ codeunit 52186 "TIB Order Tests"
     end;
 
     [Test]
+    procedure German_EnglishOnly_Same()
+    var
+        R: Record "TDF Kept";
+        A: Text;
+    begin
+        GlobalLanguage(1031);
+        A := R.FieldCaption(Same);
+        Same('Same field', A);
+    end;
+
+    [Test]
+    procedure German_EnglishOnly_Other()
+    var
+        R: Record "TDF Kept";
+        A: Text;
+    begin
+        GlobalLanguage(1031);
+        A := R.FieldCaption(Other);
+        Same('Other field E', A);
+    end;
+
+    [Test]
+    procedure German_EnglishOnly_Bare()
+    var
+        R: Record "TDF Kept";
+        A: Text;
+    begin
+        GlobalLanguage(1031);
+        A := R.FieldCaption(Bare);
+        Same('Bare field', A);
+    end;
+
+    [Test]
+    procedure German_EnglishOnly_SameOption()
+    var
+        R: Record "TDF Kept";
+        A: Text;
+    begin
+        GlobalLanguage(1031);
+        A := Format(R."Same Option");
+        Same('One', A);
+    end;
+
+    [Test]
+    procedure German_EnglishOnly_OtherOption()
+    var
+        R: Record "TDF Kept";
+        A: Text;
+    begin
+        GlobalLanguage(1031);
+        A := Format(R."Other Option");
+        Same('One E', A);
+    end;
+
+    [Test]
+    procedure French_EnglishOnly_Same()
+    var
+        R: Record "TDF Kept";
+        A: Text;
+    begin
+        GlobalLanguage(1036);
+        A := R.FieldCaption(Same);
+        Same('Same field', A);
+    end;
+
+    [Test]
+    procedure French_EnglishOnly_Other()
+    var
+        R: Record "TDF Kept";
+        A: Text;
+    begin
+        GlobalLanguage(1036);
+        A := R.FieldCaption(Other);
+        Same('Other field E', A);
+    end;
+
+    [Test]
+    procedure French_EnglishOnly_Bare()
+    var
+        R: Record "TDF Kept";
+        A: Text;
+    begin
+        GlobalLanguage(1036);
+        A := R.FieldCaption(Bare);
+        Same('Bare field', A);
+    end;
+
+    [Test]
+    procedure French_EnglishOnly_SameOption()
+    var
+        R: Record "TDF Kept";
+        A: Text;
+    begin
+        GlobalLanguage(1036);
+        A := Format(R."Same Option");
+        Same('One', A);
+    end;
+
+    [Test]
+    procedure French_EnglishOnly_OtherOption()
+    var
+        R: Record "TDF Kept";
+        A: Text;
+    begin
+        GlobalLanguage(1036);
+        A := Format(R."Other Option");
+        Same('One E', A);
+    end;
+
+    [Test]
     procedure SwissItalian_SecondTable()
     var
         R: Record "TDF Second";

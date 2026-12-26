@@ -39,6 +39,26 @@
           <source>English field</source>
           <target>English field E</target>
         </trans-unit>
+        <trans-unit id="Table 1854799024 - Field 87576350 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>Same field</source>
+          <target>Same field</target>
+        </trans-unit>
+        <trans-unit id="Table 1854799024 - Field 3448339824 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>Other field</source>
+          <target>Other field E</target>
+        </trans-unit>
+        <trans-unit id="Table 1854799024 - Field 2518017600 - Property 2879900210" size-unit="char" xml:space="preserve">
+          <source>Bare field</source>
+          <target>Bare field E</target>
+        </trans-unit>
+        <trans-unit id="Table 1854799024 - Field 1658712587 - Property 62802879" size-unit="char" translate="yes" xml:space="preserve">
+          <source>One,Two</source>
+          <target>One,Two</target>
+        </trans-unit>
+        <trans-unit id="Table 1854799024 - Field 3297158417 - Property 62802879" size-unit="char" translate="yes" xml:space="preserve">
+          <source>One,Two</source>
+          <target>One E,Two E</target>
+        </trans-unit>
       </group>
     </body>
   </file>

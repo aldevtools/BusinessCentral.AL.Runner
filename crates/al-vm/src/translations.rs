@@ -82,10 +82,21 @@ fn may_have_unit(a: &al_ir::AppInfo, language: i32, xliff: &str, unread: UnreadB
     // Beside a file that BC drops the en-US file gives the text too (`Session::unit_beside_dropped_file`).
     if (0..heads.len()).any(|i| dropped_of_language(a, i, culture)) {
         return heads.iter().enumerate().any(|(i, f)| {
+            let of_the_language = family(&f.target_language) == family(culture);
             let english = language != 1033 && f.target_language.eq_ignore_ascii_case("en-US");
-            let file = a.translation_file(i);
-            (family(&f.target_language) == family(culture) || english)
-                && (f.error.is_some() || file.unit(xliff).is_some() || file.lost(xliff).is_some())
+            if f.error.is_some() {
+                return of_the_language || english || f.target_language.is_empty();
+            }
+            if !of_the_language {
+                return english && gives_another_text(a.translation_file(i), xliff, false);
+            }
+            let file = match unread {
+                UnreadBody::MayHaveIt => consulted_file(a, i, xliff),
+                UnreadBody::HasNone => a.translation_file(i),
+            };
+            (file.error.is_some() && matches!(unread, UnreadBody::MayHaveIt))
+                || file.unit(xliff).is_some()
+                || file.lost(xliff).is_some()
         });
     }
     heads.is_empty()
@@ -121,6 +132,14 @@ fn consulted_file<'a>(a: &'a al_ir::AppInfo, i: usize, xliff: &str) -> &'a al_ir
 /// Whether file `i` of app `a` is one of the language of `culture`, for any region, that BC drops.
 fn dropped_of_language(a: &al_ir::AppInfo, i: usize, culture: &str) -> bool {
     family(&a.translation_heads()[i].target_language) == family(culture) && a.translation_file(i).dropped.is_some()
+}
+
+/// Whether the regular en-US file `f` may give unit `xliff` another text than the source. When no file of the language has the
+/// unit (`passed_over` is false), a target that repeats the unit's source, and a unit without `translate`, which BC passes over,
+/// leave the source.
+fn gives_another_text(f: &al_ir::TranslationFile, xliff: &str, passed_over: bool) -> bool {
+    f.target(xliff)
+        .is_some_and(|text| passed_over || f.has_translate(xliff) && !f.has_source(xliff, text))
 }
 
 /// Whether `xliff` is the caption an extension gives something the extended object declares: a `modify`, or the page itself.
@@ -653,65 +672,65 @@ impl Session {
     /// The text of unit `xliff` in `culture` when BC drops a translation file of the language that app `app` ships: the unit of a
     /// second file of the culture, else of the primary language's file, else of the en-US file; `None` for the source text. A
     /// dropped file and one for another region give nothing (assumption `xliff-irregular-body` point 5; one order for every
-    /// reader, corpus-pr2854:"LOC XlfSrc Markup Tests"/TableCaption_XliffSource_FallbackOrder). Marked where the answer
-    /// depends on the dropped file. `Err`: a file that could not be read, two files with the unit, and the unit of an extension
-    /// that sets the caption of another object, beside whose own unit nobody measured it.
+    /// reader, corpus-pr2854:"LOC XlfSrc Markup Tests"/TableCaption_XliffSource_FallbackOrder). Marked unless the answer is the
+    /// one that a read beside no dropped file gives unmarked. `Err`: a file of the language that could not be read, two files with
+    /// the unit, and an en-US unit without `translate` or for the caption an extension sets, where nobody measured it.
     fn unit_beside_dropped_file(&self, app: usize, xliff: &str, culture: &str) -> Result<Option<String>, String> {
         let a = &self.engine.program.apps[app];
         let heads = a.translation_heads();
         let language = al_builtins::format::FormatCtx::language(self);
         let mark = || al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::XliffIrregularBody);
-        let of_language = || (0..heads.len()).filter(|&i| family(&heads[i].target_language) == family(culture));
-        let lost = of_language().any(|i| a.translation_file(i).lost(xliff).is_some());
-        let own_dropped = of_language()
-            .any(|i| heads[i].target_language.eq_ignore_ascii_case(culture) && dropped_of_language(a, i, culture));
+        let (mut lost, mut own_dropped, mut regular) = (false, false, Vec::new());
+        for i in 0..heads.len() {
+            let own = heads[i].target_language.eq_ignore_ascii_case(culture);
+            if dropped_of_language(a, i, culture) {
+                lost |= a.translation_file(i).lost(xliff).is_some();
+                own_dropped |= own;
+            } else if heads[i].error.is_some() || family(&heads[i].target_language) == family(culture) {
+                regular.push((heads[i].target_language.as_str(), readable_file(a, i, xliff)?));
+            }
+        }
+        let with_unit = regular.iter().filter(|(_, f)| f.unit(xliff).is_some()).count();
+        let own_file = regular.iter().any(|(c, _)| c.eq_ignore_ascii_case(culture));
         let primary = crate::platform::language_names(language)[1].map(|(_, primary)| primary);
         for of in [Some(culture), primary.filter(|p| !p.eq_ignore_ascii_case(culture))]
             .into_iter()
             .flatten()
         {
-            let mut found = None;
-            for i in files_of_culture(heads, of) {
-                if a.translation_file(i).dropped.is_some() {
-                    continue;
-                }
-                let file = readable_file(a, i, xliff)?;
-                // BC passes over a unit without a `translate` attribute.
-                let unit = file.unit(xliff).filter(|_| file.has_translate(xliff));
-                if unit.is_some() && found.replace(unit).is_some() {
-                    return Err(format!("the unit in two translation files for {of} (not pinned)"));
-                }
+            // BC passes over a unit without a `translate` attribute.
+            let mut units = (regular.iter())
+                .filter(|(c, f)| c.eq_ignore_ascii_case(of) && f.has_translate(xliff))
+                .filter_map(|(_, f)| f.unit(xliff));
+            let Some(unit) = units.next() else { continue };
+            if units.next().is_some() {
+                return Err(format!("the unit in two translation files for {of} (not pinned)"));
             }
-            if let Some(unit) = found {
-                // Without a file of the culture, a pinned fallback is what a read beside no dropped file gives too.
-                let as_before = of == culture
-                    || files_of_culture(heads, culture).is_empty()
-                        && PINNED_FALLBACKS.iter().any(|c| c.eq_ignore_ascii_case(of));
-                if own_dropped || lost || !as_before {
-                    mark();
-                }
-                return unit_text(unit);
+            let pinned = of == culture || !own_file && PINNED_FALLBACKS.iter().any(|c| c.eq_ignore_ascii_case(of));
+            if lost || own_dropped || with_unit > 1 || !pinned {
+                mark();
             }
+            return unit_text(Some(unit));
         }
-        let another_region = of_language().any(|i| a.translation_file(i).unit(xliff).is_some());
-        let of_1033 = |i: &usize| heads[*i].target_language.eq_ignore_ascii_case("en-US");
-        if (0..heads.len())
-            .filter(of_1033)
-            .any(|i| !a.translation_file(i).has_translate(xliff))
-        {
+        // Where the files of the language have no unit at all, an en-US unit that repeats the source changes nothing.
+        let passed_over = lost || with_unit > 0;
+        let mut english = (0..heads.len()).filter(|&i| heads[i].target_language.eq_ignore_ascii_case("en-US"));
+        if language == 1033 || !english.any(|i| gives_another_text(a.translation_file(i), xliff, passed_over)) {
+            if passed_over {
+                mark();
+            }
+            return Ok(None);
+        }
+        if (0..heads.len()).any(|i| {
+            heads[i].target_language.eq_ignore_ascii_case("en-US") && !a.translation_file(i).has_translate(xliff)
+        }) {
             return Err("a unit without a `translate` attribute in the en-US file (not pinned)".into());
         }
-        let english = match language {
-            1033 => None,
-            _ => self.enu_unit(app, xliff, ""),
-        };
-        if english.is_some() && changes_a_base_caption(xliff) {
+        let text = self.enu_unit(app, xliff, "");
+        if text.is_some() && changes_a_base_caption(xliff) {
             return Err("the en-US caption an extension sets, for a file that BC drops (not pinned)".into());
         }
-        if lost || another_region || english.is_some() {
-            mark();
-        }
-        Ok(english)
+        mark();
+        Ok(text)
     }
 
     /// Whether an extension of object `object` exists: the texts it adds or changes (`modify`) are the extension's units, or
