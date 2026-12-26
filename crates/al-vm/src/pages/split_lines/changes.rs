@@ -9,9 +9,8 @@
 //!
 //! Not noted, as no cell measured them: what the page's own save writes (`split_own_save`), with the triggers it runs, the rows
 //! of another company, and a `Truncate`. A rollback takes the noted changes back with the rows (`split_changes_forgotten`).
-//!
-//! No page reads the noted list yet (`SplitLines::noted`): its moves still follow `SplitLines::rows`.
 
+use super::waiting::Call;
 use super::*;
 
 /// The triggers and properties of the pages the cells measured (corpus pull request 2824); `onaftergetcurrrecord` is for
@@ -19,15 +18,23 @@ use super::*;
 const MEASURED_TRIGGERS: &[&str] = &["onaftergetrecord", "onnewrecord", "onopenpage", "onaftergetcurrrecord"];
 const MEASURED_PROPERTIES: &[&str] = &["autosplitkey", "delayedinsert"];
 
+/// Whether the changes code makes are noted in the list of a page.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(super) enum Notes {
+    /// The page has no list of its rows yet, or an old one.
+    #[default]
+    Off,
+    On,
+    /// The list is none the cells measured, and stays so until the page reads its rows again. This also bounds the cost: code
+    /// that writes many rows lists them once and notes less than a load of them.
+    Never,
+}
+
 /// A page that shows rows of `table` for new AutoSplitKey lines.
 #[derive(Debug)]
 struct SplitPage {
     table: usize,
     page: std::rc::Weak<RefCell<PageState>>,
-    /// It listed rows, so `Session::split_row_deleted` looks at it.
-    lists: bool,
-    /// The changes code makes are noted for it.
-    learns: bool,
 }
 
 /// The AutoSplitKey pages of the session.
@@ -44,38 +51,67 @@ impl SplitPages {
         !self.own_save && self.pages.iter().all(|p| p.page.strong_count() == 0)
     }
 
-    /// The pages on the stored table of `rec` that `wanted` picks.
-    fn on_table_of(&self, rec: &Rec, wanted: impl Fn(&SplitPage) -> bool) -> Vec<St> {
-        if self.pages.is_empty() || rec.borrow().temporary {
+    /// The pages a change of the row `rec` is noted for.
+    fn that_learn(&self, rec: &Rec) -> Vec<St> {
+        if self.pages.is_empty() || self.own_save {
             return Vec::new();
         }
-        let table = rec.borrow().table as usize;
+        let (table, elsewhere) = {
+            let r = rec.borrow();
+            (r.table as usize, r.temporary || r.company.is_some())
+        };
         (self.pages.iter())
-            .filter(|p| p.table == table && wanted(p))
+            .filter(|p| p.table == table && !elsewhere)
             .filter_map(|p| p.page.upgrade())
             .collect()
     }
+}
 
-    /// The pages that listed rows of the table of `rec`.
-    pub(super) fn that_list(&self, rec: &Rec) -> Vec<St> {
-        self.on_table_of(rec, |p| p.lists)
+impl SplitLines {
+    /// The client lists the row that is stored as `key` now, or learns of it with the waiting changes.
+    fn client_knows(&self, key: &[Value]) -> bool {
+        self.position(key).is_some()
+            || self
+                .waiting
+                .iter()
+                .any(|c| matches!(c, RowChange::Inserted(k) | RowChange::Renamed(_, k) if Session::same_key(k, key)))
     }
 
-    /// The pages a change of the row `rec` is noted for.
-    fn that_learn(&self, rec: &Rec) -> Vec<St> {
-        if self.pages.is_empty() || self.own_save || rec.borrow().company.is_some() {
-            return Vec::new();
+    fn note(&mut self, change: RowChange) {
+        if matches!(change, RowChange::Many) {
+            // The client reads the rows again, whatever changed before.
+            self.waiting.clear();
         }
-        self.on_table_of(rec, |p| p.learns)
+        self.waiting.push(change);
+        if self.rows.len() + self.waiting.len() >= load_size() {
+            self.forget_changes();
+        }
+    }
+
+    /// The changes come to a list no cell measured: the page reads its rows again, as without the notes.
+    fn forget_changes(&mut self) {
+        self.drop_list();
+        self.notes = Notes::Never;
     }
 }
 
 impl Session {
     /// Page `st` opens.
     pub(in crate::pages) fn split_page_opened(&mut self, st: &St) {
-        if self.split_page_learns(st) {
-            self.split_page_registered(st, false);
+        if !self.split_page_learns(st) {
+            return;
         }
+        let table = self.page_rec(st).borrow().table as usize;
+        let page = Rc::downgrade(st);
+        let pages = &mut self.pages.split_pages.pages;
+        pages.retain(|p| p.page.strong_count() > 0 && !p.page.ptr_eq(&page));
+        pages.push(SplitPage { table, page });
+    }
+
+    /// Changes are noted for page `st`.
+    pub(super) fn split_page_registered(&self, st: &St) -> bool {
+        let page = Rc::downgrade(st);
+        self.pages.split_pages.pages.iter().any(|p| p.page.ptr_eq(&page))
     }
 
     fn split_page_learns(&mut self, st: &St) -> bool {
@@ -88,31 +124,18 @@ impl Session {
             )
     }
 
-    /// `lists`: the page listed rows just now.
-    pub(super) fn split_page_registered(&mut self, st: &St, lists: bool) {
-        let page = Rc::downgrade(st);
-        let known = (self.pages.split_pages.pages.iter_mut()).find(|p| p.page.ptr_eq(&page));
-        if let Some(known) = known {
-            known.lists |= lists;
-            return;
-        }
-        let learns = self.split_page_learns(st);
-        let table = self.page_rec(st).borrow().table as usize;
-        let pages = &mut self.pages.split_pages.pages;
-        pages.retain(|p| p.page.strong_count() > 0);
-        pages.push(SplitPage {
-            table,
-            page,
-            lists,
-            learns,
-        });
-    }
-
-    /// Runs `save`, the write of the line page `st` leaves: the client knows its own line.
-    pub(in crate::pages) fn split_own_save<T>(&mut self, save: impl FnOnce(&mut Self) -> T) -> T {
+    /// Runs `save`, the write of the line page `st` leaves: the client knows its own line, and the changes that wait come back
+    /// with the answer (`split_saved_line`).
+    pub(in crate::pages) fn split_own_save<T>(
+        &mut self,
+        st: &St,
+        save: impl FnOnce(&mut Self) -> Result<T, Signal>,
+    ) -> Result<T, Signal> {
         let outer = std::mem::replace(&mut self.pages.split_pages.own_save, true);
         let saved = save(self);
         self.pages.split_pages.own_save = outer;
+        let split = &mut st.borrow_mut().split;
+        split.saved = saved.is_ok() && !split.waiting.is_empty();
         saved
     }
 
@@ -121,22 +144,48 @@ impl Session {
     pub(crate) fn split_rows_will_change(&mut self, rec: &Rec) -> bool {
         let mut noted = false;
         for st in self.pages.split_pages.that_learn(rec) {
-            let waits = |lines: &SplitLines| !lines.waiting.is_empty();
-            if !st.borrow().split.noted.as_deref().is_some_and(waits) {
-                st.borrow_mut().split.noted = None;
-                // A list that cannot be read is no reason to fail the write: the page goes on without one.
-                let lines = self.gate_read(|s| s.split_list_before_change(&st)).ok().flatten();
-                st.borrow_mut().split.noted = lines.map(Box::new);
+            let (notes, waits) = {
+                let split = &st.borrow().split;
+                (split.notes, !split.waiting.is_empty())
+            };
+            if notes == Notes::Never || !st.borrow().open {
+                continue;
             }
-            noted |= st.borrow().split.noted.is_some();
+            if !waits {
+                // A list that cannot be read is no reason to fail the write: the page goes on without one.
+                let lines = self
+                    .split_quiet_read(|s| s.split_list_before_change(&st))
+                    .ok()
+                    .flatten();
+                let split = &mut st.borrow_mut().split;
+                match lines {
+                    Some(lines) => {
+                        *split = SplitLines {
+                            notes: Notes::On,
+                            ..lines
+                        }
+                    }
+                    None => split.notes = Notes::Never,
+                }
+            }
+            noted |= st.borrow().split.notes == Notes::On;
         }
         noted
     }
 
-    /// The list the client has of page `st`, with the values of its rows. `None`: it has none.
+    /// A read of the runner's own, which the client does not make: neither the call being served nor the SQL counters see it.
+    fn split_quiet_read<T>(&mut self, read: impl FnOnce(&mut Self) -> Result<T, Signal>) -> Result<T, Signal> {
+        let counted = std::mem::replace(&mut self.sql.active, false);
+        let result = self.gate_read(read);
+        self.sql.active = counted;
+        result
+    }
+
+    /// The list the client has of page `st`, with the values of its rows. `None`: a list no cell measured, without a stored row
+    /// or of a full load, or none.
     fn split_list_before_change(&mut self, st: &St) -> Result<Option<SplitLines>, Signal> {
         let page_rec = self.page_rec(st);
-        if !st.borrow().open || Self::reads_in_view_order(&page_rec) {
+        if Self::reads_in_view_order(&page_rec) {
             return Ok(None);
         }
         let mut lines = st.borrow().split.clone();
@@ -144,13 +193,22 @@ impl Session {
             let key = self.row_key(&page_rec)?;
             match lines.place_of_row(&key) {
                 Some(place) => lines.cur = place,
-                None => lines = self.split_list(st, true)?,
+                None => {
+                    lines = SplitLines {
+                        no_room_at_new: lines.no_room_at_new,
+                        moved_unpinned: lines.moved_unpinned,
+                        ..self.split_list(st, true)?
+                    }
+                }
             }
             // Code that gave the page's own Rec another key left it on no row of the client's.
             if self.split_stored_row(&page_rec, &key)?.is_none() {
                 return Ok(None);
             }
-        } else if lines.rows.is_empty() {
+        } else if lines.read_again {
+            return Ok(None);
+        }
+        if lines.rows.iter().all(Option::is_none) || lines.rows.len() >= load_size() {
             return Ok(None);
         }
         for key in lines.rows.iter().flatten() {
@@ -161,31 +219,39 @@ impl Session {
         Ok(Some(lines))
     }
 
-    /// Code made `change` to the stored rows of the table of `rec`.
-    pub(crate) fn split_rows_changed(&mut self, rec: &Rec, change: RowChange) {
+    /// Code made `change` to the stored rows of the table of `rec`. `row`: the row an Insert or a Rename stored.
+    pub(crate) fn split_rows_changed(
+        &mut self,
+        rec: &Rec,
+        change: RowChange,
+        row: Option<(&al_data::TableDef, &[Value])>,
+    ) {
         for st in self.pages.split_pages.that_learn(rec) {
-            if let Some(lines) = &mut st.borrow_mut().split.noted {
-                if matches!(change, RowChange::Many) {
-                    // The client reads the rows again, whatever changed before.
-                    lines.waiting.clear();
-                }
-                lines.waiting.push(change.clone());
+            if st.borrow().split.notes != Notes::On {
+                continue;
             }
-        }
-    }
-
-    /// Code stored the new `row` in the table `t` of `rec`. A page whose filters do not pass it never shows it.
-    pub(crate) fn split_row_inserted(&mut self, rec: &Rec, t: &al_data::TableDef, row: &[Value]) {
-        for st in self.pages.split_pages.that_learn(rec) {
             let page_rec = self.page_rec(&st);
-            match self.row_passes(&page_rec, t, row) {
-                Ok(false) => {}
-                Ok(true) => {
-                    if let Some(lines) = &mut st.borrow_mut().split.noted {
-                        lines.waiting.push(RowChange::Inserted(t.primary_key(row)));
-                    }
+            // A page never shows a row its filters do not pass.
+            let shows = match row {
+                Some((t, row)) => self.row_passes(&page_rec, t, row).ok(),
+                None => Some(true),
+            };
+            let split = &mut st.borrow_mut().split;
+            let known = match &change {
+                RowChange::Renamed(key, _) | RowChange::Removed(key) => split.client_knows(key),
+                RowChange::Inserted(_) => false,
+                RowChange::Many => true,
+            };
+            match (&change, shows) {
+                (RowChange::Removed(_), _) if !known => {}
+                (RowChange::Inserted(_), Some(false)) => {}
+                (RowChange::Renamed(..), Some(false)) if !known => {}
+                (RowChange::Many | RowChange::Removed(_) | RowChange::Inserted(_), Some(true)) => {
+                    split.note(change.clone())
                 }
-                Err(_) => st.borrow_mut().split.noted = None,
+                (RowChange::Renamed(..), Some(true)) if known => split.note(change.clone()),
+                // No cell measured a row that a Rename takes into the view or out of it.
+                _ => split.forget_changes(),
             }
         }
     }
@@ -193,8 +259,106 @@ impl Session {
     /// The transaction rolled back: the noted changes are gone with the rows they stored.
     pub(crate) fn split_changes_forgotten(&mut self) {
         for st in self.pages.split_pages.pages.iter().filter_map(|p| p.page.upgrade()) {
-            st.borrow_mut().split.noted = None;
+            if !st.borrow().split.waiting.is_empty() {
+                SplitLines::rows_read_again(&st);
+            }
         }
+    }
+
+    /// Runs `call` on the list of page `st`: a call to the server that may bring the waiting changes.
+    pub(super) fn split_call<T>(
+        &mut self,
+        st: &St,
+        call: impl FnOnce(&mut SplitLines, &[RowKey]) -> T,
+    ) -> Result<T, Signal> {
+        let all = st.borrow().split.waits_for_all_rows();
+        let mut stored = Vec::new();
+        if all {
+            let rec = self.page_rec(st);
+            let t = self.table(&rec)?;
+            let rows = self.view_rows(&rec, load_size())?;
+            stored = rows.iter().map(|row| t.primary_key(row)).collect();
+        }
+        let split = &mut st.borrow_mut().split;
+        let result = call(split, &stored);
+        if split.waiting.is_empty() {
+            split.shown.clear();
+        }
+        Ok(result)
+    }
+
+    /// The page saved the line it leaves (`true`): the waiting changes come back with the answer.
+    pub(super) fn split_saved_line(&mut self, st: &St) -> Result<bool, Signal> {
+        let saved = std::mem::take(&mut st.borrow_mut().split.saved);
+        if saved {
+            self.split_changes_arrive(st, Call::Page)?;
+        }
+        Ok(saved)
+    }
+
+    pub(super) fn split_changes_arrive(&mut self, st: &St, at: Call) -> Result<(), Signal> {
+        self.split_call(st, |lines, stored| lines.arrive(at, stored)).map(drop)
+    }
+
+    /// The OnValidate of a field of page `host` ran: its parts learn of the changes, and one whose row is gone goes to the row
+    /// in its place.
+    pub(in crate::pages) fn split_parts_after_host_validate(&mut self, host: &St) -> Result<(), Signal> {
+        let parts = host.borrow().parts.clone();
+        for (_, part) in parts {
+            if part.borrow().split.waiting.is_empty() {
+                continue;
+            }
+            let Some(line) = self.split_line_now(&part)? else {
+                continue;
+            };
+            part.borrow_mut().split.cur = line;
+            self.split_changes_arrive(&part, Call::Page)?;
+            let (to, on_row) = (part.borrow().split.cur, Self::on_listed_row(&part));
+            if on_row && self.split_line_now(&part)? != Some(to) {
+                assume(Assumption::AutoSplitKeyListedLines);
+                self.split_land_on(&part, to)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// The value typed into control `idx` of page `st` was a call to the server that may bring the waiting changes; `first`: it
+    /// is the first one of a blank line. `true`: it was one.
+    pub(super) fn split_value_brings_changes(&mut self, st: &St, idx: usize, first: bool) -> Result<bool, Signal> {
+        if st.borrow().split.waiting.is_empty() || !self.split_value_runs_code(st, idx) {
+            return Ok(false);
+        }
+        if first {
+            self.split_changes_arrive(st, Call::FirstValue)?;
+        } else if let Some(line) = self.split_line_now(st)?.filter(|_| Self::on_listed_row(st)) {
+            st.borrow_mut().split.cur = line;
+            self.split_changes_arrive(st, Call::RowValue)?;
+        }
+        Ok(true)
+    }
+
+    /// The field of control `idx` or the control itself has an OnValidate, a subscriber to it or a TableRelation: the client
+    /// sends its value to the server at once.
+    fn split_value_runs_code(&mut self, st: &St, idx: usize) -> bool {
+        let engine = self.engine();
+        let control = &page_of(&engine, st).controls[idx];
+        let ir::Binding::Field(f) = control.binding else {
+            return control.trigger("onvalidate").is_some();
+        };
+        let Ok(t) = self.table(&self.page_rec(st)) else {
+            return true;
+        };
+        let subscribed = ["onbeforevalidateevent", "onaftervalidateevent"].iter().any(|event| {
+            let subscribers = engine.events.subscribers.get(&(t.object as usize, event.to_string()));
+            subscribers.is_some_and(|all| {
+                all.iter()
+                    .any(|s| s.element.is_empty() || s.element.eq_ignore_ascii_case(&t.fields[f].name))
+            })
+        });
+        control.trigger("onvalidate").is_some()
+            || subscribed
+            || super::super::code_inserted_coded::field_validates(&engine.program, &t, f)
+            || Self::coded_field_has_relation(&engine, control, &t)
     }
 }
 

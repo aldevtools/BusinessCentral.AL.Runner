@@ -12,10 +12,11 @@
 //! (`split_free_number`).
 //!
 //! A line the page saved stays where it was typed until the page reads its rows again: `SetFilter`, a host that moved, an action
-//! (`SplitLines::read_again`). The moves of the page walk the list and keep it (`moves.rs`). A row one `Delete` removed leaves the list, a row of a `DeleteAll` stays in it (`split_row_deleted`).
+//! (`SplitLines::read_again`). The moves of the page walk the list and keep it (`moves.rs`). The rows code
+//! stores or deletes meanwhile come to it later (`waiting.rs`, noted in `changes.rs`).
 //!
-//! Entry points: `split_lines_at_landing`, `split_lines_at_new`, `split_lines_after_action`, `split_room_at_new`,
-//! `split_room_at_last`, `split_value_used` (moves.rs), `fix_split_number`, `auto_split_key`, `split_row_deleted`.
+//! Entry points: `split_lines_at_landing`, `split_lines_at_new`, `split_lines_after_action`,
+//! `split_room_at_last`, `split_value_used` (moves.rs), `fix_split_number`, `auto_split_key`.
 
 use super::state::row_block::load_size;
 use super::*;
@@ -31,7 +32,9 @@ mod moves;
 mod waiting;
 
 pub(crate) use changes::SplitPages;
+pub(in crate::pages) use moves::Found;
 pub(crate) use waiting::RowChange;
+use waiting::{Call, NewLine};
 
 /// The primary key of a listed row.
 type RowKey = Vec<Value>;
@@ -43,14 +46,14 @@ pub struct SplitLines {
     rows: Vec<Option<RowKey>>,
     /// The place of the page's current line in `rows`.
     cur: usize,
-    /// Rows one `Delete` removed since the client last looked at the store; `true`: also when it stands above the line.
-    deleted: Vec<(RowKey, bool)>,
     /// The rows code changed that the client has not learned of (waiting.rs).
     waiting: Vec<RowChange>,
     /// The values the listed rows had before the first waiting change.
     shown: Vec<(RowKey, Vec<Value>)>,
-    /// The list with the changes code made since the page last looked (changes.rs). No page reads it yet.
-    noted: Option<Box<SplitLines>>,
+    /// Whether changes are noted in `waiting` (changes.rs).
+    notes: changes::Notes,
+    /// The page saved the line it leaves while changes waited (`Session::split_saved_line`).
+    saved: bool,
     /// The page read its rows again: the next `New()` on a row lists them anew.
     read_again: bool,
     /// A line was saved at another place than its key has in primary key order.
@@ -71,7 +74,11 @@ pub struct SplitLines {
 impl SplitLines {
     /// No new line was started (`PageState::is_closed`).
     pub(in crate::pages) fn is_unset(&self) -> bool {
-        self.rows.is_empty() && self.number.is_none() && !self.no_room_at_new && !self.moved_unpinned
+        self.rows.is_empty()
+            && self.waiting.is_empty()
+            && self.number.is_none()
+            && !self.no_room_at_new
+            && !self.moved_unpinned
     }
 
     /// The blank line an empty list shows; `pinned` where the corpus types into it (a part, a list with key filter values).
@@ -90,9 +97,20 @@ impl SplitLines {
 
     /// The page read its rows again (`SetFilter`, a host that moved).
     pub(in crate::pages) fn rows_read_again(st: &St) {
-        let split = &mut st.borrow_mut().split;
-        (split.read_again, split.moved_unpinned) = (true, false);
-        split.noted = None;
+        st.borrow_mut().split.drop_list();
+    }
+
+    fn drop_list(&mut self) {
+        (self.read_again, self.moved_unpinned, self.saved) = (true, false, false);
+        self.notes = changes::Notes::Off;
+        self.waiting.clear();
+        self.shown.clear();
+    }
+
+    /// The values the client shows of the row it lists under `key` when they are older than the first waiting change.
+    fn shown_row(&self, key: &[Value]) -> Option<Vec<Value>> {
+        let shown = self.shown.iter().find(|(k, _)| Session::same_key(k, key))?;
+        Some(shown.1.clone())
     }
 
     /// The numbers of the listed rows right above and right below the current line.
@@ -164,18 +182,6 @@ impl SplitLines {
         let inside = |i: usize| self.rows.len() < load_size() || (i > 0 && i + 1 < self.rows.len());
         self.position(key).filter(|&i| !self.read_again && inside(i))
     }
-
-    /// The client looks at the store: the rows one `Delete` removed leave the list.
-    fn drop_deleted(&mut self) {
-        for (key, above_too) in std::mem::take(&mut self.deleted) {
-            if let Some(i) = self.position(&key)
-                && (above_too || i > self.cur)
-            {
-                self.rows.remove(i);
-                self.cur -= usize::from(i < self.cur);
-            }
-        }
-    }
 }
 
 impl Session {
@@ -198,11 +204,14 @@ impl Session {
     /// (20000, corpus:"ASK Tests"), and so does a list `Next()` left for its blank line (30000 below 10000,
     /// corpus:"LT CD TestPage Leads"/Item59_EnumSubPageLink_NewLine).
     ///
-    /// `true`: the list was read for this `New()`.
+    /// `false`: the page goes to a row code inserted instead, and starts no line (waiting.rs).
     pub(in crate::pages) fn split_lines_at_new(&mut self, st: &St) -> Result<bool, Signal> {
         if !self.has_auto_split_key(st) {
             st.borrow_mut().split = SplitLines::default();
-            return Ok(false);
+            return Ok(true);
+        }
+        if let Some(started) = self.split_new_after_changes(st)? {
+            return Ok(started);
         }
         let (blank, placeholder) = {
             let s = st.borrow();
@@ -212,7 +221,6 @@ impl Session {
         let rec_on_row = blank && placeholder && self.action_left_rec_on_row(st)?;
         let key = self.row_key(&self.page_rec(st))?;
         let mut lines = std::mem::take(&mut st.borrow_mut().split);
-        lines.drop_deleted();
         let mut read = false;
         if on_row || rec_on_row {
             match lines.place_of_row(&key).filter(|_| on_row) {
@@ -233,7 +241,60 @@ impl Session {
         }
         (lines.read_again, lines.first_value, lines.number) = (false, false, None);
         st.borrow_mut().split = lines;
-        Ok(read)
+        self.split_room_at_new(st, read)?;
+        Ok(true)
+    }
+
+    /// `New()` while changes wait: they arrive, and the line starts in the list they leave (`SplitLines::new_line`). A page with
+    /// OnAfterGetCurrRecord learns of them only by the save of the line it leaves. `None`: no change waits any more.
+    fn split_new_after_changes(&mut self, st: &St) -> Result<Option<bool>, Signal> {
+        let reads_rows = self.declares(st, "onaftergetcurrrecord");
+        let saved = std::mem::take(&mut st.borrow_mut().split.saved);
+        if st.borrow().split.waiting.is_empty() {
+            return Ok(None);
+        }
+        let line = self.split_line_now(st)?;
+        let Some(line) = line.filter(|_| !st.borrow().split.next_to_negative()) else {
+            SplitLines::rows_read_again(st);
+            return Ok(None);
+        };
+        st.borrow_mut().split.cur = line;
+        if reads_rows {
+            if saved {
+                self.split_changes_arrive(st, Call::Page)?;
+            }
+            return Ok(None);
+        }
+        let on_row = Self::on_listed_row(st).then(|| st.borrow().split.rows[line].clone());
+        let started = self.split_call(st, SplitLines::new_line)?;
+        if started == NewLine::Inserted {
+            assume(Assumption::AutoSplitKeyListedLines);
+            let to = st.borrow().split.cur;
+            self.split_leaves_new_line(st);
+            self.split_land_on(st, to)?;
+            return Ok(Some(false));
+        }
+        let ty = self.split_key_type(&self.page_rec(st))?;
+        let split = &mut st.borrow_mut().split;
+        (split.first_value, split.number) = (false, None);
+        // The corpus starts a line right below the row the page stands on.
+        let above = split.cur.checked_sub(1).and_then(|i| split.rows[i].as_deref());
+        split.pinned = split.place() == (1, 1)
+            && on_row
+                .flatten()
+                .is_some_and(|key| above.is_some_and(|above| Self::same_key(above, &key)));
+        match split.formula(&ty) {
+            Err(Signal::Error(_)) if started == NewLine::Between => Err(no_key_in_call()),
+            _ => Ok(Some(true)),
+        }
+    }
+
+    /// The page stands on a stored row again and starts no line.
+    fn split_leaves_new_line(&mut self, st: &St) {
+        let mut s = st.borrow_mut();
+        s.take_after_new();
+        s.cursor = Cursor::Row;
+        (s.draft, s.dirty, s.stale, s.placeholder_line) = (false, false, false, false);
     }
 
     /// `New()` between two rows without a free number for the line raises before the line starts
@@ -241,7 +302,7 @@ impl Session {
     /// corpus:"Probe ASK More Shapes"/TestPage_New_BetweenAdjacentLines_ThrowsTheLineCannotBeSplit). The page then stands on the
     /// row below, without one on the line above. Measured on a page whose reads no trigger sees; another page in primary key
     /// order raises at the insert, one in another order stays where it is, and one `split_order_known` does not know refuses there.
-    pub(in crate::pages) fn split_room_at_new(&mut self, st: &St, read: bool) -> Result<(), Signal> {
+    fn split_room_at_new(&mut self, st: &St, read: bool) -> Result<(), Signal> {
         let rec = self.page_rec(st);
         let in_view = Self::reads_in_view_order(&rec);
         let quiet = match in_view {
@@ -284,12 +345,7 @@ impl Session {
         st.borrow_mut().split = lines;
         if let Some(below) = below {
             rec.borrow_mut().fields = below.into();
-            {
-                let mut s = st.borrow_mut();
-                s.take_after_new();
-                s.cursor = Cursor::Row;
-                (s.draft, s.dirty, s.stale, s.placeholder_line) = (false, false, false, false);
-            }
+            self.split_leaves_new_line(st);
             self.populate_current(st)?;
         }
         Err(no_room)
@@ -398,7 +454,6 @@ impl Session {
         if from_row {
             rows.extend(self.split_walk(&at, 1)?);
         }
-        self.split_page_registered(st, true);
         Ok(SplitLines {
             rows,
             cur,
@@ -420,27 +475,6 @@ impl Session {
         Ok(keys)
     }
 
-    /// One `Delete` removed the row `rec` holds. Measured (the reason is not known): on an
-    /// Integer key the client no longer lists the row, on a BigInteger key deleted through a RecordRef it does, as after every
-    /// `DeleteAll`. Not measured, main's answer: another key keeps the row above the line and loses the one below it.
-    pub(crate) fn split_row_deleted(&mut self, t: &al_data::TableDef, rec: &Rec) {
-        let pages = self.pages.split_pages.that_list(rec);
-        if pages.is_empty() {
-            return;
-        }
-        let ty = t.keys[0].last().map(|&f| &t.fields[f].ty);
-        if self.through_recordref && matches!(ty, Some(RtType::BigInteger)) {
-            return;
-        }
-        let key = t.primary_key(&rec.borrow().fields);
-        for st in pages {
-            let split = &mut st.borrow_mut().split;
-            if split.position(&key).is_some() {
-                split.deleted.push((key.clone(), matches!(ty, Some(RtType::Integer))));
-            }
-        }
-    }
-
     /// The fields of the stored row with the primary key `key`.
     fn split_stored_row(&mut self, rec: &Rec, key: &[Value]) -> Result<Option<Vec<Value>>, Signal> {
         let probe = Rc::new(RefCell::new(rec.borrow().clone()));
@@ -451,27 +485,33 @@ impl Session {
         self.stored_row(&probe)
     }
 
-    /// The line got its first value: its number is fixed now, before other code stores or deletes rows. An error stays for
-    /// the insert, where the pins have it (corpus:"Probe ASK More Shapes"/TestPage_New_BetweenAdjacentLines_ThrowsTheLineCannotBeSplit).
-    pub(in crate::pages) fn fix_split_number(&mut self, st: &St) -> Result<(), Signal> {
-        {
+    /// A value was typed into control `idx`. The first one of a line fixes its number, before other code stores or deletes rows.
+    /// An error stays for the insert, where the pins have it
+    /// (corpus:"Probe ASK More Shapes"/TestPage_New_BetweenAdjacentLines_ThrowsTheLineCannotBeSplit), but one in the call that
+    /// brought changes ends the test (`no_key_in_call`).
+    pub(in crate::pages) fn fix_split_number(&mut self, st: &St, idx: usize) -> Result<(), Signal> {
+        let first = {
             let mut s = st.borrow_mut();
-            if !(s.open && s.draft && s.dirty) || s.split.first_value || s.split.rows.is_empty() {
-                return Ok(());
-            }
-            let split = &mut s.split;
-            split.first_value = true;
-            let above = split.neighbors().0;
-            split.drop_deleted();
-            // The pins start a line below a row that is still stored; only the assumption's probe deletes that row.
-            split.pinned &= split.neighbors().0 == above;
+            let blank = s.open && s.draft && s.dirty && !s.split.rows.is_empty();
+            blank && !std::mem::replace(&mut s.split.first_value, true)
+        };
+        if !first {
+            return self.split_value_brings_changes(st, idx, false).map(drop);
         }
         let rec = self.page_rec(st);
         if !matches!(self.takes_split_number(&rec), Ok(true)) {
             return Ok(());
         }
+        let above = st.borrow().split.neighbors().0;
+        let brought = self.split_value_brings_changes(st, idx, true)?;
+        {
+            // The pins start a line below a row that is still stored; only the assumption's probe deletes that row.
+            let split = &mut st.borrow_mut().split;
+            split.pinned &= split.neighbors().0 == above;
+        }
         match self.listed_number(st, &rec) {
             Ok(number) => st.borrow_mut().split.number = Some(number),
+            Err(Signal::Error(_)) if brought => return Err(no_key_in_call()),
             Err(Signal::Error(_) | Signal::Unsupported(_)) => {}
             Err(other) => return Err(other),
         }
@@ -726,6 +766,18 @@ fn split_step(gap: D, blanks: u32, ty: &RtType) -> Result<D, Signal> {
 
 fn cannot_split() -> Signal {
     error_code("The line cannot be split.", "TestWrapped")
+}
+
+/// No number is free for the line in the call that brings waiting changes: the client raises, and `asserterror` does not catch it
+/// (corpus branch probe-autosplitkey-numbering).
+fn no_key_in_call() -> Signal {
+    assume(Assumption::AutoSplitKeyListedLines);
+    Signal::Uncatchable(Box::new(al_builtins::native::AlError {
+        message: "Unexpected CLR exception thrown.: Microsoft.Dynamics.Nav.Client.DataBinder.AutoKeyException: The line cannot \
+                  be split."
+            .into(),
+        ..Default::default()
+    }))
 }
 
 fn key_number(v: &Value) -> Option<D> {

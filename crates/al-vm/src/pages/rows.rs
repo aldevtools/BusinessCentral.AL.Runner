@@ -1,6 +1,7 @@
 //! The row window, navigation, `GoToKey`, `Find`, modal answers. Entry points: `populate_window`,
 //! `page_move`, `page_go_to_key`.
 use super::part_held_row::RowsPassed;
+use super::split_lines::Found;
 use super::walk_parts::WalkParts;
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
@@ -2075,8 +2076,10 @@ impl Session {
             Err(Signal::Error(_)) => return self.go_to_key_miss(st, result_used),
             Err(e) => return Err(e),
         };
-        if self.split_key_behind_blank_line(st, &want) {
-            return self.go_to_key_miss(st, result_used);
+        match self.split_go_to_key(st, &want)? {
+            Some(true) => return Ok(Value::Boolean(true)),
+            Some(false) => return self.go_to_key_miss(st, result_used),
+            None => {}
         }
         if let Some(found) = self.go_to_key_off_untouched_new_line(st, off_new_line, &want)? {
             return Ok(Value::Boolean(found));
@@ -2324,6 +2327,15 @@ impl Session {
         };
         let wanted = args.get(1).cloned().unwrap_or(Value::Null);
         let result_used = self.ret_used;
+        let miss = |searched: bool| match !result_used && searched {
+            true => Err(error_code("The row does not exist on the TestPage.", "TestRowNotFound")),
+            false => Ok(Value::Boolean(false)),
+        };
+        match self.split_find_field(st, how, idx, &wanted)? {
+            Some(Found::Yes) => return Ok(Value::Boolean(true)),
+            Some(Found::No { searched }) => return miss(searched),
+            None => {}
+        }
         let origin = self.row_key(&self.page_rec(st))?;
         let listed_at = self.split_line_now(st)?;
         let (first_step, step) = match how {
@@ -2352,10 +2364,7 @@ impl Session {
         // A Find...Field whose result is not used raises when no row carries the value
         // (corpus:"Test Page Platform Src Tests"/MissingValueRaisesRowDoesNotExist, the whole message; pages/controls/W2FindFieldAssign.al:
         // FindNextField_MissWithResultUnused and FindPreviousField_MissWithResultUnused, BC 27.5 and 29.0).
-        if !result_used && searched {
-            return Err(error_code("The row does not exist on the TestPage.", "TestRowNotFound"));
-        }
-        Ok(Value::Boolean(false))
+        miss(searched)
     }
 
     pub(super) fn variant_matches(here: &Value, wanted: &Value) -> bool {

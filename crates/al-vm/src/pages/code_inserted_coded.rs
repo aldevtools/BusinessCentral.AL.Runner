@@ -2194,7 +2194,7 @@ impl Session {
 
     /// Whether control `c` is bound to a field of `table` that declares a TableRelation of its own (the landing shape of
     /// ListNewLineExtraCodeCodedLandingFieldRelation.al, `coded_landing_field_relation`).
-    fn coded_field_has_relation(engine: &crate::Engine, c: &ir::Control, table: &al_data::TableDef) -> bool {
+    pub(super) fn coded_field_has_relation(engine: &crate::Engine, c: &ir::Control, table: &al_data::TableDef) -> bool {
         let ir::Binding::Field(f) = c.binding else {
             return false;
         };

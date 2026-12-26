@@ -37,7 +37,7 @@ impl Session {
         if matches!(done.0, InsertOutcome::Inserted) {
             self.cap_row_stored(t, None, after);
             if let Some(row) = noted {
-                self.split_row_inserted(rec, t, &row);
+                self.split_rows_changed(rec, RowChange::Inserted(t.primary_key(&row)), Some((t, &row)));
             }
         }
         Ok(done)
@@ -82,8 +82,7 @@ impl Session {
             });
         }
         let (before, after) = (self.cap_row_before(rec, cx, t, old_pk), self.cap_row_copy(&row));
-        let noted =
-            (self.split_rows_will_change(rec)).then(|| RowChange::Renamed(old_pk.to_vec(), t.primary_key(&row)));
+        let noted = self.split_rows_will_change(rec).then(|| row.clone());
         self.bg_store_write(BgWrite::Rename, rec, t);
         let store = self.store_for(rec)?;
         store.mark_next_write(mark);
@@ -91,8 +90,9 @@ impl Session {
         self.bg_write_done();
         if matches!(done, RenameOutcome::Renamed) {
             self.cap_row_stored(t, before, after);
-            if let Some(change) = noted {
-                self.split_rows_changed(rec, change);
+            if let Some(row) = noted {
+                let change = RowChange::Renamed(old_pk.to_vec(), t.primary_key(&row));
+                self.split_rows_changed(rec, change, Some((t, &row)));
             }
         }
         Ok(done)
@@ -114,7 +114,7 @@ impl Session {
         if matches!(done, WriteOutcome::Done) {
             self.cap_row_stored(t, before, None);
             if noted {
-                self.split_rows_changed(rec, RowChange::Removed(pk.to_vec()));
+                self.split_rows_changed(rec, RowChange::Removed(pk.to_vec()), None);
             }
         }
         Ok(done)

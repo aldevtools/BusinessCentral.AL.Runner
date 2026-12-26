@@ -188,7 +188,7 @@ impl SplitLines {
                     self.arrive(Call::Page, stored);
                 }
                 match how {
-                    PageMethod::First => self.cur = 0,
+                    PageMethod::First => self.cur = self.rows.iter().position(Option::is_some).unwrap_or(0),
                     _ if self.cur == 0 => return false,
                     _ => self.cur -= 1,
                 }
@@ -271,7 +271,7 @@ impl SplitLines {
     }
 
     /// The move `how` of a page with OnAfterGetCurrRecord. `stored`: whether a row is still stored. `false`: it stays.
-    pub(super) fn walk_reading_rows(&mut self, how: PageMethod, stored: impl Fn(&[Value]) -> bool) -> bool {
+    pub(super) fn walk_reading_rows(&mut self, how: PageMethod, mut stored: impl FnMut(&[Value]) -> bool) -> bool {
         let from = self.cur;
         let to = match how {
             PageMethod::First => 0,

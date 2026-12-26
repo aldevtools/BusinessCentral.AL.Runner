@@ -275,7 +275,10 @@ impl Session {
         let (rec_bound, own_onvalidate, empty_view) = flags;
         self.validated_row_typed(st, rec_bound, discard)?;
         if rec_bound {
-            self.fix_split_number(st)?;
+            self.fix_split_number(st, idx)?;
+        }
+        if own_onvalidate {
+            self.split_parts_after_host_validate(st)?;
         }
         clear_refused_entries(st, idx);
         self.refresh_after_validate(st, idx, rec_bound, own_onvalidate, empty_view, start)

@@ -8,17 +8,18 @@
 //! where only the test's calls can read the page (`split_read_by_test_only`), when its row is read (`split_move_read`).
 //!
 //! Entry points: `walks_split_list`, `split_list_move` (by `page_move`), `split_line_now`, `split_land_on` (by
-//! `page_find_field`), `split_key_behind_blank_line` (by `page_go_to_key`).
+//! `page_find_field`), `split_find_field`, `split_go_to_key` (by `page_go_to_key`).
 
 use super::*;
 use al_builtins::page_op::PageOp;
 
-/// Where a move leads in the list.
-enum Step {
-    Line(usize),
-    /// The blank line below the last listed row, which the list does not hold yet.
-    NewBlank,
-    Stay,
+/// What a search of the listed rows found.
+pub(in crate::pages) enum Found {
+    Yes,
+    /// `searched`: there was a row to look at.
+    No {
+        searched: bool,
+    },
 }
 
 impl SplitLines {
@@ -40,35 +41,29 @@ impl SplitLines {
             && below.iter().skip(1).flatten().next().is_none_or(|b| less(key, b))
     }
 
-    /// The line `how` goes to from line `from`. `None`: past the rows a list of a full load holds.
-    fn step(&self, how: PageMethod, from: usize) -> Option<Step> {
-        let last_row = self.rows.iter().rposition(Option::is_some)?;
-        let step = match how {
-            PageMethod::First => Step::Line(self.rows.iter().position(Option::is_some)?),
-            PageMethod::Last => Step::Line(last_row),
-            PageMethod::Previous => from.checked_sub(1).map_or(Step::Stay, Step::Line),
-            _ if self.rows.get(from)?.is_none() => Step::Stay,
-            _ if from + 1 < self.rows.len() => Step::Line(from + 1),
-            _ => Step::NewBlank,
+    /// The list tells where `how` goes from line `from`: it has a stored row, and a list of a full load is known only inside.
+    fn knows_move(&self, how: PageMethod, from: usize) -> bool {
+        let Some(last_row) = self.rows.iter().rposition(Option::is_some) else {
+            return false;
         };
-        let known = match step {
-            _ if self.rows.len() < load_size() => true,
-            Step::Line(to) => !matches!(how, PageMethod::First | PageMethod::Last) && to > 0 && to < last_row,
-            Step::NewBlank => false,
-            Step::Stay => from > 0,
-        };
-        known.then_some(step)
+        self.rows.len() < load_size()
+            || match how {
+                PageMethod::First | PageMethod::Last => false,
+                PageMethod::Previous => from > 1 && from <= last_row,
+                _ if self.rows.get(from).is_none_or(Option::is_none) => from > 0,
+                _ => from + 1 < last_row,
+            }
     }
 }
 
 impl Session {
     /// The moves of page `st` walk its list (see the module comment).
     pub(in crate::pages) fn walks_split_list(&self, st: &St) -> bool {
-        let own = {
+        let (waits, own) = {
             let split = &st.borrow().split;
-            !split.read_again && split.is_not_the_view()
+            (!split.waiting.is_empty(), !split.read_again && split.is_not_the_view())
         };
-        own && self.split_reads_unseen(st)
+        waits || own && (self.split_reads_unseen(st) || self.split_page_registered(st))
     }
 
     /// The place of the page's current line in the list; `None`: it is not listed.
@@ -79,8 +74,14 @@ impl Session {
         if !Self::on_listed_row(st) {
             return Ok(Some(st.borrow().split.cur));
         }
-        let key = self.row_key(&self.page_rec(st))?;
-        Ok(st.borrow().split.position(&key))
+        let rec = self.page_rec(st);
+        let key = self.row_key(&rec)?;
+        let listed = st.borrow().split.position(&key);
+        // A row that left the list with the changes that arrived: the page still stands at its place.
+        if listed.is_none() && self.split_page_registered(st) && self.split_stored_row(&rec, &key)?.is_none() {
+            return Ok(Some(st.borrow().split.cur));
+        }
+        Ok(listed)
     }
 
     /// The test calls `method` on a TestPage or on a control of one: the marks that wait for the row to be read are set now.
@@ -161,31 +162,41 @@ impl Session {
             true => self.split_line_now(st)?,
             false => None,
         };
-        let step = from.and_then(|from| st.borrow().split.step(how, from));
-        let Some(step) = step else {
+        let saved = std::mem::take(&mut st.borrow_mut().split.saved);
+        let Some(from) = from.filter(|&from| st.borrow().split.knows_move(how, from)) else {
             SplitLines::rows_read_again(st);
             return Ok(None);
         };
-        let offers_line = st.borrow().new_line && !self.part_control_read_only(st);
-        let to = match step {
-            Step::Line(to) => Some(to),
-            Step::NewBlank if offers_line => {
-                let rows = &mut st.borrow_mut().split.rows;
-                rows.push(None);
-                Some(rows.len() - 1)
-            }
-            _ => None,
-        };
-        let key = to.and_then(|to| st.borrow().split.rows[to].clone());
+        st.borrow_mut().split.cur = from;
         let view = self.split_view_target(st, how, anchor)?;
+        let mut moved = if self.declares(st, "onaftergetcurrrecord") {
+            if saved {
+                self.split_changes_arrive(st, Call::Page)?;
+            }
+            let rec = self.page_rec(st);
+            let mut lines = std::mem::take(&mut st.borrow_mut().split);
+            let moved = lines.walk_reading_rows(how, |key| !matches!(self.split_stored_row(&rec, key), Ok(None)));
+            st.borrow_mut().split = lines;
+            moved
+        } else {
+            self.split_call(st, |lines, stored| lines.walk(how, saved, stored))?
+        };
+        if !st.borrow().new_line || self.part_control_read_only(st) {
+            // The page offers no line below its last row.
+            let split = &mut st.borrow_mut().split;
+            if moved && split.rows.last().is_some_and(Option::is_none) && split.cur + 1 == split.rows.len() {
+                split.rows.pop();
+                (split.cur, moved) = (from, false);
+            }
+        }
+        let to = st.borrow().split.cur;
+        let key = st.borrow().split.rows.get(to).cloned().flatten().filter(|_| moved);
         let as_main = match (&view, &key) {
-            (Some(Some(view)), Some(key)) => Self::same_key(view, key),
+            (Some(Some(view)), Some(key)) => Self::same_key(view, key) && !self.split_shows_old_values(st, key)?,
             (Some(None), None) => true,
             _ => false,
         };
-        if let Some(to) = to
-            && !self.split_land_on(st, to)?
-        {
+        if moved && !self.split_land_on(st, to)? {
             return Ok(None);
         }
         if !as_main {
@@ -195,38 +206,61 @@ impl Session {
             } else {
                 assume(Assumption::AutoSplitKeyListedLines);
             }
-        } else if to.is_some_and(|to| to + 1 == st.borrow().split.rows.len()) {
+        } else if moved && to + 1 == st.borrow().split.rows.len() {
             // The blank line below the last row, reached as in "Test Page New Row Line Tests".
             let split = &mut st.borrow_mut().split;
             split.pinned = split.place() == (1, 1);
         }
-        Ok(Some(to.is_some()))
+        Ok(Some(moved))
+    }
+
+    /// The client shows other values of the row it lists under `key` than the stored ones.
+    fn split_shows_old_values(&mut self, st: &St, key: &[Value]) -> Result<bool, Signal> {
+        let Some(shown) = st.borrow().split.shown_row(key) else {
+            return Ok(false);
+        };
+        let stored = self.split_stored_row(&self.page_rec(st), key)?;
+        Ok(stored.is_none_or(|stored| !Self::same_values(&stored, &shown)))
     }
 
     /// The page goes to line `to` of its list, and keeps the list. `false`: the row is not stored any more, and the page
     /// reads its rows again.
     pub(in crate::pages) fn split_land_on(&mut self, st: &St, to: usize) -> Result<bool, Signal> {
-        let mut lines = st.borrow().split.clone();
-        lines.cur = to;
-        match &lines.rows[to] {
-            Some(key) => {
+        let line = st.borrow().split.rows.get(to).cloned();
+        match line {
+            Some(Some(key)) => {
                 let rec = self.page_rec(st);
-                let Some(row) = self.split_stored_row(&rec, key)? else {
-                    SplitLines::rows_read_again(st);
-                    return Ok(false);
+                let shown = st.borrow().split.shown_row(&key);
+                let row = match shown {
+                    Some(row) => Some(row),
+                    None => self.split_stored_row(&rec, &key)?,
                 };
-                rec.borrow_mut().fields = row.into();
-                st.borrow_mut().cursor = Cursor::Row;
-                let arrived = self.arrive(st);
-                self.torn_down_on_error(st, arrived)?;
+                if let Some(row) = row {
+                    rec.borrow_mut().fields = row.into();
+                    {
+                        let mut s = st.borrow_mut();
+                        (s.cursor, s.split.cur) = (Cursor::Row, to);
+                    }
+                    let arrived = self.arrive(st);
+                    self.torn_down_on_error(st, arrived)?;
+                    return Ok(true);
+                }
             }
-            None => {
-                self.land_on_new_line(st)?;
-                lines.pinned = false;
+            Some(None) => {
+                let lines = std::mem::take(&mut st.borrow_mut().split);
+                let landed = self.land_on_new_line(st);
+                st.borrow_mut().split = SplitLines {
+                    cur: to,
+                    pinned: false,
+                    ..lines
+                };
+                landed?;
+                return Ok(true);
             }
+            None => {}
         }
-        st.borrow_mut().split = lines;
-        Ok(true)
+        SplitLines::rows_read_again(st);
+        Ok(false)
     }
 
     /// The key of the row `rows.rs` goes to with `how`, in the order of the view (`Some(None)`: no row, so the blank line or the
@@ -264,17 +298,68 @@ impl Session {
         Ok(Some(if found { Some(self.row_key(&at)?) } else { None }))
     }
 
-    /// `GoToKey` looks for the key from the first line down and stops at a blank line: a row below one is not found.
-    pub(in crate::pages) fn split_key_behind_blank_line(&mut self, st: &St, want: &[Value]) -> bool {
-        let behind = self.walks_split_list(st) && {
+    /// `GoToKey` looks for the key from the first line down and stops at a blank line: a row below one is not found. While
+    /// changes wait it finds each listed row, also one that is gone. `None`: the search of `rows.rs` answers.
+    pub(in crate::pages) fn split_go_to_key(&mut self, st: &St, want: &[Value]) -> Result<Option<bool>, Signal> {
+        self.split_saved_line(st)?;
+        if !self.walks_split_list(st) {
+            return Ok(None);
+        }
+        let (blank, listed, waits) = {
             let split = &st.borrow().split;
             let blank = split.rows.iter().position(Option::is_none);
-            blank.is_some() && split.position(want) > blank
+            (blank, split.position(want), !split.waiting.is_empty())
         };
-        if behind {
+        if blank.is_some() && listed > blank {
+            assume(Assumption::AutoSplitKeyListedLines);
+            return Ok(Some(false));
+        }
+        let Some(to) = listed.filter(|_| waits) else {
+            return Ok(None);
+        };
+        if self.split_shows_old_values(st, want)? {
             assume(Assumption::AutoSplitKeyListedLines);
         }
-        behind
+        Ok(self.split_land_on(st, to)?.then_some(true))
+    }
+
+    /// `Find...Field` while changes wait: the client looks through the rows it lists and asks the server nothing. `None`: no
+    /// change waits, the search moves the page.
+    pub(in crate::pages) fn split_find_field(
+        &mut self,
+        st: &St,
+        how: PageMethod,
+        control: usize,
+        wanted: &Value,
+    ) -> Result<Option<Found>, Signal> {
+        if st.borrow().split.waiting.is_empty() {
+            return Ok(None);
+        }
+        self.save_row(st)?;
+        st.borrow_mut().take_after_new();
+        self.split_saved_line(st)?;
+        let Some(from) = self
+            .split_line_now(st)?
+            .filter(|_| !st.borrow().split.waiting.is_empty())
+        else {
+            return Ok(None);
+        };
+        assume(Assumption::AutoSplitKeyListedLines);
+        let rows: Vec<bool> = st.borrow().split.rows.iter().map(Option::is_some).collect();
+        let lines: Vec<usize> = match how {
+            PageMethod::FindFirstField => (0..rows.len()).collect(),
+            PageMethod::FindNextField => (from + 1..rows.len()).collect(),
+            _ => (0..from).rev().collect(),
+        };
+        let mut searched = false;
+        for to in lines.into_iter().filter(|&to| rows[to]) {
+            searched = true;
+            if self.split_land_on(st, to)? && Self::variant_matches(&self.control_value(st, control)?, wanted) {
+                return Ok(Some(Found::Yes));
+            }
+        }
+        self.split_land_on(st, from)?;
+        Ok(Some(Found::No { searched }))
     }
 
     /// Whether the row the page stands on was saved by New() below `anchor` and is not the row after `anchor` in key order. The

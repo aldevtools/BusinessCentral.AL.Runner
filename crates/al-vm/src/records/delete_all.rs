@@ -34,9 +34,6 @@ impl Session {
             self.tenant_set_cascade_apply(cx, t, c)?;
         }
         crate::version_entry::note_own_delete(rec);
-        if !matches!(deleted, Value::Boolean(false)) {
-            self.split_row_deleted(t, rec);
-        }
         Ok(deleted)
     }
 
@@ -60,7 +57,7 @@ impl Session {
         let noted = self.split_rows_will_change(rec);
         let deleted = self.delete_all_selected(t, rec, cx, run, rows_of_al)?;
         if noted {
-            self.split_rows_changed(rec, crate::pages::RowChange::Many);
+            self.split_rows_changed(rec, crate::pages::RowChange::Many, None);
         }
         self.saved_rows_deleted(t, rec)?;
         if let Some(c) = cascade {

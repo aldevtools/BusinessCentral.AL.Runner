@@ -544,8 +544,9 @@ impl Session {
             .then(|| s.window.last().map(|w| w.stored.clone()))
             .flatten()
         });
-        let read = self.split_lines_at_new(st)?;
-        self.split_room_at_new(st, read)?;
+        if !self.split_lines_at_new(st)? {
+            return Ok(());
+        }
         st.borrow_mut().placeholder_line = false;
         // A list line started below a stored row: remember the row (see `PageState::after_new`).
         let anchor = (keep_focus && st.borrow().cursor == Cursor::Row && !st.borrow().draft)
@@ -807,7 +808,7 @@ impl Session {
         // record/PWTableGlobals.al:408-431: OnModify reads Counter 0 though the action set 7).
         self.reset_table_globals(&rec)?;
         let changes_before = self.store.change_counter();
-        let modified = self.split_own_save(|s| s.modify_saved_row(st, &rec));
+        let modified = self.split_own_save(st, |s| s.modify_saved_row(st, &rec));
         // The page keeps the row it read; when code behind it has changed that row since, whether the client has read it again
         // first is not pinned (no corpus page test reaches DB:RecordChanged), so the page's own save refuses rather than fails.
         if let Err(Signal::Error(e)) = &modified {

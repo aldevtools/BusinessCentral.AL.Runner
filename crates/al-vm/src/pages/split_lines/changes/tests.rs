@@ -78,7 +78,11 @@ fn after(open: &str, steps: &[&str]) -> (Session, Option<St>) {
 }
 
 fn noted(page: &St) -> String {
-    page.borrow().split.noted.as_deref().map_or("nothing".into(), shown)
+    let split = &page.borrow().split;
+    match split.notes {
+        Notes::On => shown(split),
+        Notes::Off | Notes::Never => "nothing".into(),
+    }
 }
 
 fn notes(steps: &[&str]) -> String {
