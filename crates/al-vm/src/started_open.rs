@@ -37,6 +37,21 @@ pub struct UnknownState {
     pub storage: crate::StorageSet,
 }
 
+/// The tables (object index) the test codeunits of a run used, in run order: the data cache belongs to the server, not to the
+/// codeunit, so a table an earlier codeunit used may be in it. Shared by the sessions of a codeunit.
+#[derive(Debug, Clone, Default)]
+pub struct UsedTables {
+    earlier: std::rc::Rc<std::collections::BTreeSet<u32>>,
+    all: std::rc::Rc<std::cell::RefCell<std::collections::BTreeSet<u32>>>,
+}
+
+impl UsedTables {
+    /// The next codeunit of the run starts: what was used until now is an earlier codeunit's.
+    pub fn next_codeunit(&mut self) {
+        self.earlier = std::rc::Rc::new(self.all.borrow().clone());
+    }
+}
+
 /// What the sessions the running test codeunit starts open their company with.
 #[derive(Debug, Default)]
 pub struct StartedOpen {
@@ -52,6 +67,7 @@ pub struct StartedOpen {
     /// Per table (object index), the last of the reads of [`cache_rank`] the codeunit's sessions made: what the server's data
     /// cache answers from then on.
     cached: std::collections::HashMap<u32, u8>,
+    used: UsedTables,
     /// The tables the transaction of the starting session holds, while a session its open subscriber started runs.
     held: std::collections::BTreeSet<u32>,
     /// Whether the starting session holds locks only, so that a locking FindSet of a held table can wait for it.
@@ -157,6 +173,7 @@ impl Session {
         if self.started_open.plan.is_empty() && !self.opening_company {
             return false;
         }
+        self.started_open.used.all.borrow_mut().insert(t.object);
         // The cells' table was empty at the first IsEmpty, then took its row, and the first Count after that started.
         if method == RecordOp::Insert && self.started_open.cached.get(&t.object) == Some(&CACHED_EMPTY) {
             self.started_open.cached.remove(&t.object);
@@ -187,6 +204,7 @@ impl Session {
                 None => return false,
             },
         };
+        self.started_open.used.all.borrow_mut().insert(table);
         let cached = self.started_open.cached.entry(table).or_default();
         let before = std::mem::replace(cached, rank.max(*cached));
         let first = match (method, rank) {
@@ -194,7 +212,9 @@ impl Session {
             (_, CACHED_EMPTY | CACHED_ALL) => false,
             _ => before < rank,
         };
-        plain && first && self.background_session && self.opening_company
+        // What an earlier codeunit read may still be in the cache, so nobody knows whether this read goes past it: main's answer.
+        let earlier = self.started_open.used.earlier.contains(&table);
+        plain && first && !earlier && self.background_session && self.opening_company
     }
 
     /// A plain Count or FindSet of a session an open subscriber started, on a table the starting session's transaction holds, reads
@@ -327,8 +347,9 @@ impl Session {
     }
 
     /// The steps the sessions `StartSession` starts from now on open their company with (al-testrun `started_open::plan`).
-    pub fn set_started_open(&mut self, plan: Vec<OpenStep>) {
+    pub fn set_started_open(&mut self, plan: Vec<OpenStep>, used: UsedTables) {
         self.started_open.plan = plan.into();
+        self.started_open.used = used;
     }
 
     /// What the sessions `StartSession` starts from now on must not read when they open their company.

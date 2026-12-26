@@ -36,11 +36,16 @@ fn sub(id: u32, event: &str, body: &str) -> String {
 
 /// A session of `apps` as a test codeunit under Disabled isolation enters it.
 fn session(apps: &[App<'_>]) -> Session {
+    session_after(apps, Default::default())
+}
+
+/// [`session`] in a run whose earlier codeunits used the tables of `used`.
+fn session_after(apps: &[App<'_>], used: al_vm::started_open::UsedTables) -> Session {
     let (l, engine) = program(apps);
     let mut session = Session::new(engine);
     session.in_test_codeunit = true;
     session.hub_disabled = true;
-    session.set_started_open(crate::started_open::plan(&l, &session.engine.events));
+    session.set_started_open(crate::started_open::plan(&l, &session.engine.events), used);
     take_hit_bits();
     session
 }
@@ -537,4 +542,20 @@ fn a_session_started_in_an_open_transaction_keeps_mains_answer_where_no_cell_is(
         let (answer, other) = started_in_open_tx(act, runs, "");
         assert_eq!((answer.as_str(), other.as_str()), ("true:run;", "0"), "{act} {runs}");
     }
+}
+
+/// The first plain Count of a table by a started session goes past the server's data cache and starts the transaction, so a set
+/// to Update raises (corpus-pr2655:"LT CTX Tests"/Read_COUNT_U). A table an earlier codeunit of the run used may be in the cache:
+/// the Count starts nothing there, and the session opens. No corpus case shows it: the tables of the cells are theirs alone.
+#[test]
+fn a_table_an_earlier_codeunit_used_starts_no_transaction() {
+    let counts = "codeunit 50951 Counts { [EventSubscriber(ObjectType::Codeunit, Codeunit::\"Company Triggers\", 'OnCompanyOpen', '', false, false)] local procedure S() var A: Record Arm; begin if A.Count() = 1 then CurrentTransactionType(TransactionType::Update); end; }";
+    let src = format!("{BASE}{counts}");
+    let apps: [App<'_>; 1] = [("A", &[], &src, true)];
+    let mut used = al_vm::started_open::UsedTables::default();
+    let first = call(&mut session_after(&apps, used.clone()), "StartArmed");
+    used.next_codeunit();
+    let second = call(&mut session_after(&apps, used), "StartArmed");
+    assert!(first.starts_with("false:"), "{first}");
+    assert_eq!(second, "true:run;");
 }
