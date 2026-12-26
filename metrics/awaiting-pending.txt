@@ -206,7 +206,6 @@ xliff-evaluate-option-translated
 xliff-implicit-field-caption
 xliff-label-cut-to-maxlength
 xml-invalid-chars
-xml-read-invalid-chars
 xml-write-to-outstream-state
 xmlport-autoupdate-assign-triggers
 xmlport-linked-view-const

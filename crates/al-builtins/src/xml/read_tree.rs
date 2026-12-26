@@ -106,7 +106,7 @@ pub(crate) fn read_tree(
     prefixed_root: Option<(&str, &str)>,
 ) -> Result<crate::xmlport::Elem, crate::xmlport::ReadFailure> {
     use crate::xmlport::ReadFailure;
-    let doc = match parse_document_detail(text, false, false) {
+    let doc = match parse_document_detail(text, false, RawChars::Unmeasured) {
         Ok(Ok(d)) => d,
         Ok(Err(f)) => return Err(ReadFailure::Malformed(f.map(|f| f.message))),
         Err(Signal::Unsupported(why)) => return Err(ReadFailure::Unsupported(why.into_reason())),
@@ -207,7 +207,7 @@ fn measured_document(root: &Handle, decls: &[(String, String)]) -> bool {
 /// Whether the document `text` is one an import into a port whose `Namespaces` are `decls` and no element uses is measured for
 /// (`measured_document`). A document that does not parse is left to the reader.
 pub(crate) fn unused_prefix_document_measured(text: &str, decls: &[(String, String)]) -> bool {
-    let Ok(Ok(doc)) = parse_document_detail(text, false, false) else {
+    let Ok(Ok(doc)) = parse_document_detail(text, false, RawChars::Unmeasured) else {
         return true;
     };
     children_of(&doc)
@@ -298,7 +298,7 @@ pub(crate) fn read_tree_in(
         out.self_closed = closed_in_start_tag(h);
         Ok(out)
     }
-    let doc = match parse_document_detail(text, false, false) {
+    let doc = match parse_document_detail(text, false, RawChars::Unmeasured) {
         Ok(Ok(d)) => d,
         Ok(Err(f)) => return Ok(Err(f.map(|f| f.message))),
         Err(Signal::Unsupported(why)) => return Err(why.into_reason()),

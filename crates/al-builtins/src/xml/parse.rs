@@ -1,6 +1,7 @@
 //! Parsing XML text into a node tree.
 
 use super::*;
+use crate::assumptions::{Assumption, assume};
 use crate::xmlport::BreakKind;
 
 // ------------------------------------------------------------ parsing
@@ -26,13 +27,15 @@ pub(super) enum ParseError {
     Unsupported(&'static str),
 }
 
-/// Whether XML 1.0 does not allow `c` in a document. U+0000 is no Text character (corpus PR 1856, Nul_Is_Not_Held_By_Text).
+/// Whether XML 1.0 does not allow `c` in a document. U+0000 is no Text character (corpus:"LT Xml Invalid Chars"/Nul_Is_Not_Held_By_Text).
 pub(super) fn is_invalid_xml_char(c: char) -> bool {
     matches!(c, '\u{1}'..='\u{8}' | '\u{B}' | '\u{C}' | '\u{E}'..='\u{1F}' | '\u{FFFE}' | '\u{FFFF}')
 }
 
 /// The message of .NET for a character XML does not allow met in the text itself: the character is quoted as it is, its code in
-/// hexadecimal (assumed `xml-read-invalid-chars`, corpus PR 1856, XmlReadFromErrors.al:227-:448).
+/// hexadecimal (corpus:"LT Xml ReadFrom Errors"/Text_Statement_U0001_Positions, corpus:"LT Xml ReadFrom Errors"/Text_Statement_OtherCharacters). Every
+/// character of [`is_invalid_xml_char`] raises in a text and in an attribute value (corpus:"LT Xml Invalid Chars"/ReadFrom_Text_Content,
+/// corpus:"LT Xml Invalid Chars"/ReadFrom_Attribute_Value).
 fn raw_invalid_char_message(c: char) -> String {
     format!(
         "'{c}', hexadecimal value 0x{:02X}, is an invalid character.",
@@ -52,6 +55,17 @@ fn invalid_char_message(shown: u32) -> String {
     format!("'{text}', hexadecimal value 0x{shown:02X}, is an invalid character.")
 }
 
+/// The reads of a text for which a character XML 1.0 does not allow, met in the text itself, is measured.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum RawChars {
+    /// None: an XmlPort import, and a stream no cell read ([`super::read`]).
+    Unmeasured,
+    /// In a value and beside the root element, not after a name: `XmlDocument.ReadFrom` with options or of an InStream.
+    InValues,
+    /// After a name in a start tag too: `XmlDocument.ReadFrom(Text, Doc)`, its result `used` or not.
+    AfterNamesToo { used: bool },
+}
+
 pub(super) struct Parser<'a> {
     s: &'a str,
     i: usize,
@@ -62,9 +76,8 @@ pub(super) struct Parser<'a> {
     depth: usize,
     /// Parsing for `XmlDocument.ReadFrom`, whose errors are worded differently from an XmlPort import's.
     dom: bool,
-    /// Whether a character XML 1.0 does not allow, met in the text itself, raises: `XmlDocument.ReadFrom` of a text or of a
-    /// UTF-8 stream (the forms corpus PR 1856 measured). Otherwise it is read as main read it.
-    raw_chars: bool,
+    /// Which characters XML 1.0 does not allow raise where they stand in the text itself. The others are read as main read them.
+    raw_chars: RawChars,
     /// Where the root element starts.
     root_at: usize,
     /// What stopped the parse, when it is one of the ways `parse_broken` tells apart.
@@ -76,7 +89,7 @@ pub(super) struct Parser<'a> {
 pub(super) type PResult<T> = Result<T, ParseError>;
 
 impl<'a> Parser<'a> {
-    fn new(s: &'a str, dom: bool, raw_chars: bool) -> Parser<'a> {
+    fn new(s: &'a str, dom: bool, raw_chars: RawChars) -> Parser<'a> {
         Parser {
             s,
             i: 0,
@@ -84,7 +97,7 @@ impl<'a> Parser<'a> {
             scope: Vec::new(),
             depth: 0,
             dom,
-            raw_chars: dom && raw_chars,
+            raw_chars: if dom { raw_chars } else { RawChars::Unmeasured },
             root_at: 0,
             stop: None,
             partial: None,
@@ -98,9 +111,8 @@ impl<'a> Parser<'a> {
     fn fail_at<T>(&self, what: &str, at: usize) -> PResult<T> {
         self.failure(what, at, false)
     }
-    /// [`Self::fail_at`] for the character `c` XML does not allow, met in the text itself (assumed `xml-read-invalid-chars`).
+    /// [`Self::fail_at`] for the character `c` XML does not allow, met in the text itself.
     fn fail_invalid_char<T>(&self, c: char, at: usize) -> PResult<T> {
-        crate::assumptions::assume(crate::assumptions::Assumption::XmlReadInvalidChars);
         self.failure(&raw_invalid_char_message(c), at, true)
     }
     fn failure<T>(&self, what: &str, at: usize, invalid_char: bool) -> PResult<T> {
@@ -122,13 +134,43 @@ impl<'a> Parser<'a> {
         (line, pos)
     }
     /// A character XML 1.0 does not allow in the body of a comment, CDATA or processing instruction that starts at byte offset
-    /// `base` raises as one in text does, at its own place (assumed `xml-read-invalid-chars`, corpus PR 1856,
-    /// XmlReadFromErrors.al:355, :368, :381 and the stream forms :394-:420).
+    /// `base` raises as one in text does, at its own place (corpus:"LT Xml ReadFrom Errors"/Text_Comment_CData_ProcessingInstruction_U0001,
+    /// and with a stream corpus:"LT Xml ReadFrom Errors"/Stream_Comment_CData_ProcessingInstruction_U0001;
+    /// the same for U+000B and U+FFFE, every other character is assumed: `xml-read-invalid-chars`).
     fn invalid_char_in(&self, body: &str, base: usize) -> PResult<()> {
         match body.char_indices().find(|(_, c)| is_invalid_xml_char(*c)) {
-            Some((at, c)) if self.raw_chars => self.fail_invalid_char(c, base + at),
+            Some((at, c)) if self.raw_chars != RawChars::Unmeasured => {
+                if !matches!(c, '\u{1}' | '\u{B}' | '\u{FFFE}') {
+                    assume(Assumption::XmlReadInvalidChars);
+                }
+                self.fail_invalid_char(c, base + at)
+            }
             _ => Ok(()),
         }
+    }
+    /// The character `ReadFrom(Text, Doc)` meets right after the element name `name` in a start tag, when XML does not allow it: it
+    /// cannot be part of a name, whatever follows it (corpus:"LT Xml ReadFrom Errors"/Text_Names `element name`, `element name 65534`;
+    /// corpus:"Xml Invalid Chars Read"/ReadFrom_RawChar1_OtherPlaces `name_stmt`, `name_used`). Measured after a name without a
+    /// prefix: U+0001, and U+FFFE with the result unused. Everything else keeps the answer of any other text that is not XML.
+    fn char_after_element_name(&self, name: &str) -> PResult<()> {
+        let RawChars::AfterNamesToo { used } = self.raw_chars else {
+            return Ok(());
+        };
+        match self.peek() {
+            Some(c) if (c == '\u{1}' || c == '\u{FFFE}' && !used) && !name.contains(':') => {
+                self.fail_at(&create_names::not_in_a_name(c, u32::from(c)), self.i)
+            }
+            _ => Ok(()),
+        }
+    }
+    /// The same right after an attribute name, where .NET misses the `=` (corpus:"LT Xml ReadFrom Errors"/Text_Names
+    /// `attribute name`). Measured: U+0001 after a name without a prefix that declares no namespace, the result unused.
+    fn char_after_attribute_name(&self, name: &str) -> PResult<()> {
+        let measured = self.raw_chars == RawChars::AfterNamesToo { used: false };
+        if measured && self.starts("\u{1}") && !name.contains(':') && name != "xmlns" {
+            return self.fail_at("'\u{1}' is an unexpected token. The expected token is '='.", self.i);
+        }
+        Ok(())
     }
     fn starts(&self, p: &str) -> bool {
         self.rest().starts_with(p)
@@ -201,8 +243,8 @@ impl<'a> Parser<'a> {
                 '&' => i = self.reference(raw, i, base, &mut out)?,
                 '<' if attr => return Err(ParseError::Invalid),
                 // A character XML 1.0 does not allow in text or an attribute value raises at its own line and position
-                // (assumed `xml-read-invalid-chars`, corpus PR 1856, XmlReadFromErrors.al:227, :243, :265).
-                c if self.raw_chars && is_invalid_xml_char(c) => {
+                // (corpus:"LT Xml ReadFrom Errors"/Text_Statement_U0001_Positions, corpus:"LT Xml ReadFrom Errors"/Text_Statement_AttributeValue).
+                c if self.raw_chars != RawChars::Unmeasured && is_invalid_xml_char(c) => {
                     return self.fail_invalid_char(c, base + here);
                 }
                 '\r' => {
@@ -417,6 +459,7 @@ impl<'a> Parser<'a> {
         self.expect("<")?;
         let name_at = self.i;
         let qn = self.name()?;
+        self.char_after_element_name(&qn)?;
         self.open.push(qn.clone());
         let mut raw_attrs: Vec<(String, String, usize)> = Vec::new();
         let self_closed = loop {
@@ -439,6 +482,7 @@ impl<'a> Parser<'a> {
             }
             let an_at = self.i;
             let an = self.name()?;
+            self.char_after_attribute_name(&an)?;
             self.skip_ws();
             self.expect("=")?;
             self.skip_ws();
@@ -727,9 +771,16 @@ impl<'a> Parser<'a> {
                 self.root_at = self.i;
                 children.push(self.element()?);
                 root_seen = true;
-            } else if let Some(c) = self.peek().filter(|c| self.raw_chars && is_invalid_xml_char(*c)) {
-                // A character XML 1.0 does not allow before or after the root element (assumed `xml-read-invalid-chars`, corpus
-                // PR 1856, XmlReadFromErrors.al:433 `before root`, `after root`).
+            } else if let Some(c) = self
+                .peek()
+                .filter(|c| self.raw_chars != RawChars::Unmeasured && is_invalid_xml_char(*c))
+            {
+                // A character XML 1.0 does not allow before or after the root element
+                // (corpus:"LT Xml ReadFrom Errors"/Text_Names `before root`, `after root`: U+0001; every other
+                // character is assumed, `xml-read-invalid-chars`).
+                if c != '\u{1}' {
+                    assume(Assumption::XmlReadInvalidChars);
+                }
                 return self.fail_invalid_char(c, self.i);
             } else if !self.starts("<") && root_seen && self.peek() == Some('\0') {
                 // The zero byte `OutStream.Write(Text)` adds after the text, read back after the root element: .NET names the
@@ -769,7 +820,7 @@ pub(super) struct Failure {
 pub(super) fn parse_document_detail(
     text: &str,
     dom: bool,
-    raw_chars: bool,
+    raw_chars: RawChars,
 ) -> Result<Result<Handle, Option<Failure>>, Signal> {
     match Parser::new(text, dom, raw_chars).document() {
         Ok(d) => Ok(Ok(d)),
@@ -805,7 +856,7 @@ pub(super) struct Broken {
 /// Reads `text` as an XmlPort import does and returns what was read before the document stopped being well-formed, `None` for a
 /// well-formed document and for a failure that is no `BreakKind` or comes before the root's start tag is read.
 pub(super) fn parse_broken(text: &str) -> Option<Broken> {
-    let mut p = Parser::new(text, false, false);
+    let mut p = Parser::new(text, false, RawChars::Unmeasured);
     let failure = p.document().err()?;
     let kind = p.stop?;
     let message = match failure {

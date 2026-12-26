@@ -100,7 +100,7 @@ fn before_e9(c: &mut dyn Ctx, before: &str, last: bool) -> Option<Result<String,
         _ => before,
     };
     let (line, pos) = end_of(head);
-    match super::parse::parse_document_detail(head, false, false) {
+    match super::parse::parse_document_detail(head, false, RawChars::Unmeasured) {
         Ok(Ok(_)) if last => Some(Ok(before.to_string())),
         Ok(Ok(_)) if !last => failed_at_byte(c, before),
         Ok(Err(Some(f)))
