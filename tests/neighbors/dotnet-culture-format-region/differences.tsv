@@ -19,6 +19,8 @@ Nb Rc Assumed::NoProperty_SetterInProcedure	ASSUMED dotnet-report-region-culture
 Nb Rc Assumed::NoProperty_SetterInRow	ASSUMED dotnet-report-region-culture (corpus PR @@) the setter in OnAfterGetRecord
 Nb Rc Assumed::Property_NestedReport	ASSUMED dotnet-report-region-culture (corpus PR @@) a report without a region started from a trigger
 Nb Rc Assumed::Property_OtherTriggers	ASSUMED dotnet-report-region-culture (corpus PR @@) every trigger after OnInitReport
+Nb Rc Assumed::Property_RoundTrip	ASSUMED dotnet-report-region-culture (corpus PR @@) a number written in OnAfterGetRecord and read in OnPostReport
 Nb Rc Assumed::Property_SetterFrFr	ASSUMED dotnet-report-region-culture (corpus PR @@) the setter with another region
 Nb Rc Assumed::Property_SetterInProcedure	ASSUMED dotnet-report-region-culture (corpus PR @@) the setter counts until the procedure ends
 Nb Rc Assumed::Property_SetterInRow	ASSUMED dotnet-report-region-culture (corpus PR @@) the setter in OnAfterGetRecord
+Nb Rc Kept::UnmeasuredRegionInAMeasuredReport	REFUSED a DotNet call in a report run that mixes a format region

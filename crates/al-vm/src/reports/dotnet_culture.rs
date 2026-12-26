@@ -11,75 +11,108 @@
 //! report started by `Report.Run`, the regions de-DE and en-GB and the setter in OnPreReport itself. The rest runs through the
 //! assumption `dotnet-report-region-culture` (corpus-pr@@:"DOT ReportCulture Tests").
 //!
-//! Not measured, so the host keeps its own culture as before: another region, OnPreRendering, a run or a save that renders, a
-//! background session or page background task that a trigger starts.
+//! Not measured ([`Culture::Unknown`]), so the host keeps its own culture as before: another region, OnPreRendering, a run or a
+//! save that renders, a background session or page background task that a trigger starts. A text written there and read in a
+//! served region (or the other way round) would give a wrong value, so one run with .NET calls in both is refused.
 
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 
+/// The culture some code of a report runs in.
+#[derive(Clone, Copy, PartialEq)]
+enum Culture {
+    /// The host's own, en-US.
+    Host,
+    /// A measured region.
+    Region(&'static str),
+    /// Not measured: the host's own culture stands in for it.
+    Unknown,
+}
+
 /// What [`Session::dotnet_region`] reads while the triggers of a report run.
 pub(crate) struct ReportCulture {
-    /// The region of the triggers, `None` for the host's own culture.
-    region: Option<&'static str>,
-    /// A run of the pinned kind: its OnPreReport and OnAfterGetRecord are clean.
-    pinned: bool,
+    culture: Culture,
+    /// Started by `Report.Run`, without a report extension: the only run a pinned test measures.
+    plain: bool,
+    /// The report has a region of its own.
+    own: bool,
     /// What `CurrReport.FormatRegion :=` set, by the serial of the call that ran it.
     set: Vec<SetRegion>,
+    calls: DotNetCalls,
+}
+
+/// Where .NET code ran since the outermost report started: in a measured region, and where the culture is unknown.
+#[derive(Clone, Copy, Default)]
+struct DotNetCalls {
+    in_region: bool,
+    in_unknown: bool,
 }
 
 #[derive(Clone, Copy)]
 struct SetRegion {
     call: u64,
-    region: Option<&'static str>,
+    culture: Culture,
     pinned: bool,
 }
 
-/// The regions whose .NET texts are measured (corpus-pr@@:"DOT ReportCulture Tests"/ReportCulture_Regions), as the property or
-/// the setter spells them. `None` for en-US, which is the host's own culture, and for any other region.
-fn measured_region(region: &str) -> Option<&'static str> {
-    [
+/// The culture of a region as the property or the setter spells it. The measured ones:
+/// corpus-pr@@:"DOT ReportCulture Tests"/ReportCulture_Regions.
+fn culture_of(region: &str) -> Culture {
+    let measured = [
         "de-DE", "en-GB", "en-AU", "fr-FR", "de-CH", "de-AT", "ja-JP", "es-ES", "da-DK", "nl-NL", "it-IT", "sv-SE",
         "nb-NO", "pt-BR",
-    ]
-    .into_iter()
-    .find(|r| *r == region)
+    ];
+    match measured.into_iter().find(|r| *r == region) {
+        Some(region) => Culture::Region(region),
+        None if region == "en-US" => Culture::Host,
+        None => Culture::Unknown,
+    }
 }
 
-fn pinned_region(region: Option<&str>) -> bool {
-    matches!(region, None | Some("de-DE" | "en-GB"))
+fn pinned_culture(culture: Culture) -> bool {
+    matches!(culture, Culture::Host | Culture::Region("de-DE" | "en-GB"))
 }
 
 impl Session {
     /// The triggers and data items of a run (`report_triggers_and_items`) in the report's .NET culture.
     pub(crate) fn report_in_its_culture(&mut self, run: &Run, schema: &Schema) -> Result<bool, Signal> {
         let culture = self.report_dotnet_culture(run, schema);
-        let outer = std::mem::replace(&mut self.report.dotnet_culture, culture);
+        let outer = self.report.dotnet_culture.replace(culture);
         let done = self.report_triggers_and_items(run, schema);
-        self.report.dotnet_culture = outer;
+        let ended = std::mem::replace(&mut self.report.dotnet_culture, outer);
+        if let (Some(outer), Some(ended)) = (self.report.dotnet_culture.as_mut(), ended) {
+            outer.calls = ended.calls;
+        }
         done
     }
 
-    fn report_dotnet_culture(&self, run: &Run, schema: &Schema) -> Option<ReportCulture> {
+    fn report_dotnet_culture(&self, run: &Run, schema: &Schema) -> ReportCulture {
         let report = schema.report();
         let measured = match run.dataset {
             true => self.report.dataset.as_ref().is_some_and(|d| d.xml),
             false => report.output.is_empty(),
         };
-        if !measured {
-            return None;
-        }
         let of_variable = self.variable_culture_of(&run.base).and_then(|(_, _, region)| region);
         let own = of_variable.or_else(|| report.format_region.clone());
-        let region = match own.as_deref() {
-            Some(region) => measured_region(region),
-            None => self.current_dotnet_region().0,
+        let culture = match own.as_deref() {
+            Some(region) => culture_of(region),
+            None => self.current_dotnet_culture().0,
         };
         let by_run = self.report.report_preview_pinned.last() == Some(&ReportStart::Run);
-        Some(ReportCulture {
-            region,
-            pinned: by_run && !run.dataset && run.exts.is_empty() && own.is_some() && pinned_region(region),
+        ReportCulture {
+            culture: match culture {
+                Culture::Region(_) if !measured => Culture::Unknown,
+                culture => culture,
+            },
+            plain: by_run && !run.dataset && run.exts.is_empty(),
+            own: own.is_some(),
             set: Vec::new(),
-        })
+            calls: self
+                .report
+                .dotnet_culture
+                .as_ref()
+                .map_or_else(DotNetCalls::default, |c| c.calls),
+        }
     }
 
     /// `CurrReport.FormatRegion := region` ran: .NET code follows it until the running procedure or trigger ends.
@@ -92,49 +125,68 @@ impl Session {
             return;
         }
         let in_on_pre_report = self.report.report_trigger == Some((self.depth, TrigKind::Pre));
-        let by_run = self.report.report_preview_pinned.last() == Some(&ReportStart::Run);
-        let language_set = self.report.curr_report_language.is_some();
-        let region = measured_region(region);
-        let Some(culture) = self.report.dotnet_culture.as_mut() else {
+        let culture = culture_of(region);
+        let Some(report) = self.report.dotnet_culture.as_mut() else {
             return;
         };
-        culture.set.retain(|s| s.call != call);
-        culture.set.push(SetRegion {
+        report.set.retain(|s| s.call != call);
+        report.set.push(SetRegion {
             call,
-            region,
-            pinned: in_on_pre_report && by_run && !language_set && pinned_region(region),
+            culture,
+            pinned: in_on_pre_report && report.plain && pinned_culture(culture),
         });
     }
 
-    /// The region .NET code runs in now, and whether a pinned test measures it here.
-    fn current_dotnet_region(&self) -> (Option<&'static str>, bool) {
-        let Some(culture) = &self.report.dotnet_culture else {
-            return (None, false);
+    /// The culture .NET code runs in now, and whether a pinned test measures it here.
+    fn current_dotnet_culture(&self) -> (Culture, bool) {
+        let Some(report) = &self.report.dotnet_culture else {
+            return (Culture::Host, false);
         };
+        let set = self
+            .call_stack
+            .iter()
+            .rev()
+            .find_map(|f| report.set.iter().find(|s| s.call == f.serial));
         let trigger = self.report.report_trigger.map(|(_, kind)| kind);
-        // A background session or page background task is a session of its own.
-        if trigger == Some(TrigKind::PreRendering) || self.background_session || self.pages.bg_worker.is_some() {
-            return (None, false);
-        }
-        if !culture.set.is_empty() {
-            let calls = self.call_stack.iter().rev();
-            if let Some(s) = calls
-                .filter_map(|f| culture.set.iter().find(|s| s.call == f.serial))
-                .next()
-            {
-                return (s.region, s.pinned);
+        let (culture, pinned) = match set {
+            Some(s) => (s.culture, s.pinned),
+            None => {
+                let in_pinned_trigger = matches!(trigger, Some(TrigKind::Pre | TrigKind::Row));
+                (
+                    report.culture,
+                    report.plain && report.own && in_pinned_trigger && pinned_culture(report.culture),
+                )
             }
+        };
+        // A background session or page background task is a session of its own.
+        let unmeasured =
+            trigger == Some(TrigKind::PreRendering) || self.background_session || self.pages.bg_worker.is_some();
+        match culture {
+            Culture::Region(_) if unmeasured => (Culture::Unknown, false),
+            culture => (culture, pinned && self.report.curr_report_language.is_none()),
         }
-        let pinned = culture.pinned && matches!(trigger, Some(TrigKind::Pre | TrigKind::Row));
-        (culture.region, pinned)
     }
 
-    /// The region whose culture the next .NET call runs in, `None` for the host's own.
-    pub(crate) fn dotnet_region(&self) -> Option<&'static str> {
-        let (region, pinned) = self.current_dotnet_region();
-        if region.is_some() && !pinned {
+    /// The region whose culture the next .NET call runs in, `None` for the host's own. Refuses a report run with .NET calls in a
+    /// measured region and where the culture is unknown.
+    pub(crate) fn dotnet_region(&mut self) -> Result<Option<&'static str>, Signal> {
+        let (culture, pinned) = self.current_dotnet_culture();
+        let Some(report) = self.report.dotnet_culture.as_mut() else {
+            return Ok(None);
+        };
+        report.calls.in_region |= matches!(culture, Culture::Region(_));
+        report.calls.in_unknown |= culture == Culture::Unknown;
+        if report.calls.in_region && report.calls.in_unknown {
+            return unsupported(
+                "a DotNet call in a report run that mixes a format region with known .NET texts and one without",
+            );
+        }
+        let Culture::Region(region) = culture else {
+            return Ok(None);
+        };
+        if !pinned {
             assume(Assumption::DotNetReportRegionCulture);
         }
-        region
+        Ok(Some(region))
     }
 }

@@ -1605,7 +1605,7 @@ impl Session {
             self.dotnet.session = Some(engine.dotnet.host.open_session(&DotNetSessionConfig::default()));
         }
         self.dotnet.flush();
-        let region = self.dotnet_region();
+        let region = self.dotnet_region()?;
         if region != self.dotnet.host_region {
             let session = self.dotnet.session.as_mut().expect("opened above");
             if self.dotnet.host_region.is_none() && !session.formatting_at_start() {

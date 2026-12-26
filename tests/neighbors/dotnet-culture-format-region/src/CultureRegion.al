@@ -198,6 +198,11 @@ report 77320 "Nb Rc De"
                     CurrReport.FormatRegion := 'pl-PL';
                     L.Add(F.Here());
                 end;
+            L.Is('mixed'):
+                begin
+                    WriteInAnotherRegion();
+                    L.Add(F.Read(Written));
+                end;
             L.Is('procedure'):
                 begin
                     SetInProcedure();
@@ -235,6 +240,12 @@ report 77320 "Nb Rc De"
     begin
         CurrReport.FormatRegion := 'en-GB';
         L.Add(F.Here());
+    end;
+
+    local procedure WriteInAnotherRegion()
+    begin
+        CurrReport.FormatRegion := 'pl-PL';
+        Written := F.Written();
     end;
 
     var
@@ -623,5 +634,15 @@ codeunit 77326 "Nb Rc Kept"
         F.Want(L.Take(), JaTok + '|' + JaTok + '|' + JaTok + '|');
         F.Want(F.Here(), JaTok);
         F.SetCulture('en-US');
+    end;
+
+    // Written as 1234,5 and read in the same culture on BC; the runner refuses it, because en-US would stand in for pl-PL only.
+    // Last, because a test after a refused one is flagged.
+    [Test]
+    procedure UnmeasuredRegionInAMeasuredReport()
+    begin
+        L.Start('mixed');
+        Report.Run(Report::"Nb Rc De", false);
+        F.Want(CopyStr(L.Take(), 1, 7), '1234.5|');
     end;
 }
