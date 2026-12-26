@@ -5,9 +5,7 @@
 //! the neighbor app 8698-refresh-filter-update-false of runner PR 8714 holds them.
 
 use super::outside_fb_repros::assert_stub_outcomes as outcomes;
-use al_builtins::assumptions::Assumption::{
-    ListValidateViewRefresh, TestPageGetFieldControlId, ValidateUpdateFalseRereadsRow,
-};
+use al_builtins::assumptions::Assumption::{ListValidateViewRefresh, ValidateUpdateFalseRereadsRow};
 use al_test_cli::report::Outcome;
 
 const PROBE: &str = include_str!("../fixtures/8698-refresh-filter-update-false/Probe.al");
@@ -174,10 +172,6 @@ fn wide_page_reads_pass_where_measured() {
     assert_eq!(o.len(), 22);
     for (n, r, marks) in &o {
         match n.as_str() {
-            _ if n.starts_with("Lines_GetFieldById_") => assert!(
-                *r == Outcome::Pass && *marks == [ListValidateViewRefresh, TestPageGetFieldControlId],
-                "{n}: {r:?} {marks:?}"
-            ),
             "Lines_SetValueQtyNotANumber_ValidationError" | "Tree_SetValueQtyNotANumber_ValidationError" => {
                 assert!(*r == Outcome::Pass && marks.is_empty(), "{n}: {r:?} {marks:?}")
             }
@@ -188,12 +182,6 @@ fn wide_page_reads_pass_where_measured() {
                 )
             }
             // On the tree GetField finds the control too; the tree keeps main's path.
-            _ if n.starts_with("Tree_GetFieldById_") => {
-                assert!(
-                    *r != Outcome::Pass && *marks == [TestPageGetFieldControlId],
-                    "{n}: {r:?} {marks:?}"
-                )
-            }
             _ => assert!(*r != Outcome::Pass && marks.is_empty(), "{n}: {r:?} {marks:?}"),
         }
     }

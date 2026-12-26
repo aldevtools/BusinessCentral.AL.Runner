@@ -307,6 +307,7 @@ impl Session {
         self.save_row(st)?;
         {
             let mut s = st.borrow_mut();
+            s.filter_over_no_row = s.cursor == Cursor::None;
             s.cursor = Cursor::None;
             s.draft = false;
             s.dirty = false;

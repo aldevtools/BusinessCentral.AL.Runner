@@ -461,6 +461,7 @@ impl Session {
             s.forget_pinned_scenario();
             s.closed_by = None;
             s.never_stored = false;
+            s.filter_over_no_row = false;
             s.dirty = false;
             s.frozen_visible = Vec::new();
             s.visible_route_unmeasured = false;

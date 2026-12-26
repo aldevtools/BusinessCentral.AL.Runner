@@ -173,6 +173,9 @@ impl Session {
             if matches!(to, RtType::DateTime) && measured {
                 return Err(super::control_as::uncatchable("AsDateTime"));
             }
+            if let Some(held) = self.cue_held_without_row(st, idx)? {
+                return cue_typed::held_as(held, to);
+            }
             return Ok(Value::default_for(to));
         }
         if let Some(answer) = self.failed_step_as(st, idx, to) {
@@ -183,6 +186,9 @@ impl Session {
             _ => rfn::ControlRead::Other,
         };
         let v = self.control_value_read(st, idx, read)?;
+        if let Some(answer) = self.cue_typed_read(st, idx, &v, to) {
+            return answer;
+        }
         // No label control is measured: its caption converts as any Text does.
         let engine = self.engine();
         if matches!(page_of(&engine, st).controls[idx].binding, ir::Binding::Caption) {
@@ -994,7 +1000,10 @@ impl Session {
     pub(super) fn control_assert_equals(&mut self, st: &St, idx: usize, args: &mut [Value]) -> Result<Value, Signal> {
         let actual = self.control_value(st, idx)?;
         let no_row = self.shows_no_row(st, idx) && !self.emptied_list_shows_value(st, idx)?;
-        let actual_text = if no_row || self.failed_step_reads_blank(st, idx) {
+        let cue_text = self.cue_assert_text(st, idx, &actual)?;
+        let actual_text = if let Some(shown) = &cue_text {
+            shown.clone()
+        } else if no_row || self.failed_step_reads_blank(st, idx) {
             String::new()
         } else {
             self.control_text_for(st, idx, &actual, ControlRead::AssertEquals)?
@@ -1002,7 +1011,12 @@ impl Session {
         let expected = args.first().cloned().unwrap_or(Value::Null);
         // A text is compared as written; any other value is converted to the field's type and
         // spelled through the control (corpus:"TPF Tests").
+        let cue_expected = match (&cue_text, &expected) {
+            (None, _) | (_, Value::Text(_) | Value::Code(_)) => None,
+            _ => self.cue_expected_text(st, idx, &actual, &expected)?,
+        };
         let expected_text = match &expected {
+            _ if cue_expected.is_some() => cue_expected.unwrap_or_default().into(),
             Value::Text(t) | Value::Code(t) => t.clone(),
             other => {
                 let converted = match self.control_type(st, idx, &actual) {
