@@ -75,6 +75,7 @@ codeunit 60000 "NB Tests"
     begin
         Initialize();
         Want := 'lines(=><);';
+        Row.SetRecFilter();
         Page.RunModal(Page::"NB Host 2", Row, Row."No.");
         Check(Want);
     end;
@@ -131,6 +132,7 @@ codeunit 60000 "NB Tests"
     begin
         Initialize();
         Want := 'lines(=><);coded(=><);';
+        Row.SetRecFilter();
         Page.RunModal(Page::"NB Host 6", Row);
         Check(Want);
     end;
