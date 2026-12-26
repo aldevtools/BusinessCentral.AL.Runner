@@ -1332,7 +1332,12 @@ impl Session {
     /// The link filter of a `const(..)` or `filter(..)` entry on part field `field` of type `ty`.
     /// An empty term selects the rows whose field is blank (corpus:"LT AO TestPage Probes"/RunLinked, corpus:"LT AO TestPage Probes"/RunPageLink_ConstBlank, corpus:"LT AO TestPage Probes"/RunPageLink_FilterBlank, corpus:"LT AO TestPage Probes"/FindList_OpenNew_EmptyTable RunPageLink, corpus:"LT AO TestPage Probes"/SF_SubPageLink_ConstBlank, corpus:"LT AO TestPage Probes"/SF_SubPageLink_FilterBlank, corpus:"LT AO TestPage Probes"/SF_SubPageLink_ConstBlank_OpenEdit
     /// SubPageLink).
-    pub(in crate::pages) fn link_term_filter(&mut self, field: usize, text: &str, ty: &al_builtins::value::RtType) -> Result<FieldFilter, Signal> {
+    pub(in crate::pages) fn link_term_filter(
+        &mut self,
+        field: usize,
+        text: &str,
+        ty: &al_builtins::value::RtType,
+    ) -> Result<FieldFilter, Signal> {
         let expr = match blank_record_id_link(text, ty) {
             Some(expr) => expr,
             None => self
@@ -1412,7 +1417,10 @@ impl Session {
                         self.assumed_value_field(&self.page_rec(src_page), *hf)
                     };
                     let value = ops::convert(value, &ty)?;
-                    fresh.push(Self::link_filter(*pf, FilterExpr::Range(Some(value.clone()), Some(value))));
+                    fresh.push(Self::link_filter(
+                        *pf,
+                        FilterExpr::Range(Some(value.clone()), Some(value)),
+                    ));
                 }
                 ir::LinkEntry::FieldFilter(pf, hf) => {
                     fields.push(*pf);
