@@ -747,6 +747,8 @@ impl<'a> Walk<'a> {
             match cond.split_once('(') {
                 None if cond.is_empty() => return Receivers::DatabaseRecord,
                 None if quoted_or_range(cond) => return Receivers::Every,
+                // corpus:"LT SVR Multi Record"/SetView_NoKeywordLast, corpus:"LT SVR Multi RecordRef"/SetView_NoKeywordLast.
+                None if cond == "1" => return Receivers::Database,
                 Some(("FILTERS", "")) => return Receivers::Every,
                 Some(("FILTERS", value)) if plain_value(value) => return Receivers::DatabaseRecord,
                 Some(("NFILTER", value)) if plain_value(value) => return Receivers::AllButDatabaseRecord,
