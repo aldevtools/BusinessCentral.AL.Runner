@@ -2778,6 +2778,7 @@
 76820 SetAttribute_WriteTo_LoneHalves
 76820 Text_Create_LoneHalves
 76820 Text_Create_WriteTo_LoneHalves
+76823 Text_Names
 76824 AttributeName_WriteTo
 76824 ElementName_WriteTo
 76824 Names_Raise_At_Create_Or_WriteTo
