@@ -52,6 +52,16 @@ codeunit 50111 "FW Kept Tests"
     end;
 
     [Test]
+    procedure Json_AsDecimalOfATextThatRoundsPastTheRange()
+    var
+        Value: JsonValue;
+        D: Decimal;
+    begin
+        Value.SetValue('999999999999999.9996');
+        D := Value.AsDecimal();
+    end;
+
+    [Test]
     procedure Local_VarArgument()
     var
         D: Decimal;
@@ -211,5 +221,15 @@ codeunit 50111 "FW Kept Tests"
     begin
         D := 999999999999999.991;
         Error(StrSubstNo('%1', D));
+    end;
+
+    [Test]
+    procedure Json_AsDecimalOfATextJustPastTheRange()
+    var
+        Value: JsonValue;
+        D: Decimal;
+    begin
+        Value.SetValue('999999999999999.991');
+        D := Value.AsDecimal();
     end;
 }

@@ -111,30 +111,43 @@ fn bare(mut e: &ir::Expr) -> &ir::Expr {
     e
 }
 
-/// The parameters of a call bound to a record field (`Frame::bound_fields`).
-#[derive(Debug, Default)]
-pub(crate) struct Bound(Vec<BoundParam>);
+/// The parameters of a call bound to a record field (`Frame::bound_fields`): the first, and the others of a call that binds
+/// more than one.
+#[derive(Debug)]
+pub(crate) struct Bound(BoundParam, Vec<BoundParam>);
 
 #[derive(Debug)]
 struct BoundParam {
     /// The parameter's slot.
     slot: usize,
-    /// The record of the field, when it had no write mark at the call.
-    record: Option<BoundRecord>,
+    /// The record of the field.
+    record: BoundRecord,
+    /// The record had no write mark at the call: a write marks it.
+    unmarked: bool,
     /// The field, when it is a Decimal one.
-    decimal: Option<WrittenField>,
+    decimal: Option<BoundField>,
     /// The parameter was written, or handed on by `var`, after it was bound.
     written: Cell<bool>,
 }
 
+/// A Decimal field behind a parameter. What the range rule asks about it ([`Session::written_field`]) is looked up only for a
+/// value past the range.
+#[derive(Debug, Clone, Copy)]
+struct BoundField {
+    /// Its position in the record.
+    pos: usize,
+    /// `WrittenField::route_pinned`.
+    route: bool,
+}
+
 impl Bound {
     fn get(&self, slot: usize) -> Option<&BoundParam> {
-        self.0.iter().find(|p| p.slot == slot)
+        std::iter::once(&self.0).chain(&self.1).find(|p| p.slot == slot)
     }
 
-    /// The record behind parameter `slot`.
+    /// The record behind parameter `slot`, when a write has to mark it.
     fn record(&self, slot: usize) -> Option<&BoundRecord> {
-        self.get(slot)?.record.as_ref()
+        self.get(slot).filter(|p| p.unmarked).map(|p| &p.record)
     }
 
     /// Parameter `slot` was written.
@@ -144,25 +157,35 @@ impl Bound {
         }
     }
 
-    /// Binds parameter `slot` of `bound`; nothing without a record to mark and a Decimal field.
-    fn bind(bound: &mut Option<Box<Bound>>, slot: usize, record: Option<BoundRecord>, decimal: Option<WrittenField>) {
-        if record.is_some() || decimal.is_some() {
-            bound.get_or_insert_with(Box::default).0.push(BoundParam {
-                slot,
-                record,
-                decimal,
-                written: Cell::new(false),
-            });
+    /// Adds `param` to `bound`; nothing without a record to mark and a Decimal field.
+    fn bind(bound: &mut Option<Box<Bound>>, param: BoundParam) {
+        if !param.unmarked && param.decimal.is_none() {
+            return;
+        }
+        match bound {
+            Some(b) => b.1.push(param),
+            None => *bound = Some(Box::new(Bound(param, Vec::new()))),
         }
     }
 }
 
 impl BoundParam {
+    /// This parameter handed on to parameter `slot` of another routine; `decimal` as [`Self::field`] gives it.
+    fn handed_on(&self, slot: usize, decimal: Option<BoundField>) -> BoundParam {
+        BoundParam {
+            slot,
+            record: self.record.clone(),
+            unmarked: self.unmarked,
+            decimal,
+            written: Cell::new(false),
+        }
+    }
+
     /// The Decimal field behind the parameter, for the next write to it; `route` says whether a cell has what the
     /// parameter goes through next.
-    fn field(&self, route: bool) -> Option<WrittenField> {
-        self.decimal.map(|field| WrittenField {
-            route_pinned: field.route_pinned && !self.written.get() && route,
+    fn field(&self, route: bool) -> Option<BoundField> {
+        self.decimal.map(|field| BoundField {
+            route: field.route && !self.written.get() && route,
             ..field
         })
     }
@@ -241,14 +264,18 @@ pub(crate) fn field_receiver_before(receiver: Option<&ir::Arg>, recv: Option<&Va
 
 /// The property `name = value`, the only one of a Decimal field, as a cell of the pinned corpus has it (tables 73112 and 73117).
 fn one_property(name: &str, value: &str) -> FieldProperty {
-    let value: String = value.chars().filter(|c| !c.is_whitespace()).collect();
     let is = |n: &str| name.eq_ignore_ascii_case(n);
-    match value.as_str() {
-        _ if is("Caption") => FieldProperty::Caption,
-        "100" if is("MaxValue") => FieldProperty::MaxValue100,
-        "-100" if is("MinValue") => FieldProperty::MinValueNeg100,
-        "0:2" | "2:5" if is("DecimalPlaces") => FieldProperty::DecimalPlaces,
-        _ => FieldProperty::Other,
+    let has = |v: &str| value.chars().filter(|c| !c.is_whitespace()).eq(v.chars());
+    if is("Caption") {
+        FieldProperty::Caption
+    } else if is("MaxValue") && has("100") {
+        FieldProperty::MaxValue100
+    } else if is("MinValue") && has("-100") {
+        FieldProperty::MinValueNeg100
+    } else if is("DecimalPlaces") && (has("0:2") || has("2:5")) {
+        FieldProperty::DecimalPlaces
+    } else {
+        FieldProperty::Other
     }
 }
 
@@ -296,16 +323,21 @@ impl Session {
                     let Value::Record(rc) = self.read(base, f)? else {
                         continue;
                     };
-                    let field = decimal.then(|| WrittenField {
-                        route_pinned: route && self.record_variable(base, f),
-                        ..self.written_field(&rc.borrow(), *pos)
-                    });
-                    let record = (!rc.borrow().load.write_mark.written()).then(|| Rc::downgrade(&rc));
-                    Bound::bind(&mut bound, i, record, field);
+                    let param = BoundParam {
+                        slot: i,
+                        record: Rc::downgrade(&rc),
+                        unmarked: !rc.borrow().load.write_mark.written(),
+                        decimal: decimal.then(|| BoundField {
+                            pos: *pos,
+                            route: route && self.record_variable(base, f),
+                        }),
+                        written: Cell::new(false),
+                    };
+                    Bound::bind(&mut bound, param);
                 }
                 ir::Arg::Ref(ir::Place::Local(j)) => {
                     if let Some(p) = f.bound_fields.as_deref().and_then(|b| b.get(*j)) {
-                        Bound::bind(&mut bound, i, p.record.clone(), p.field(route).filter(|_| decimal));
+                        Bound::bind(&mut bound, p.handed_on(i, p.field(route).filter(|_| decimal)));
                     }
                 }
                 _ => {}
@@ -335,9 +367,9 @@ impl Session {
     }
 
     /// Whether a cell of the pinned corpus assigns to a field of the record `place` as the running routine does: a Record variable
-    /// of a codeunit procedure.
+    /// of a codeunit procedure, but no global one (the cells hand a global record's field on by `var` only).
     pub(crate) fn pinned_holder(&self, place: &ir::Place, f: &Frame) -> bool {
-        self.pinned_caller(f) && self.record_variable(place, f)
+        self.pinned_caller(f) && !matches!(place, ir::Place::Global(_)) && self.record_variable(place, f)
     }
 
     /// Whether `place` is a Record variable of the caller as the cells have it: of its `var` section, a global, or a `var`
@@ -394,7 +426,8 @@ impl Session {
             && !event.global_var_access
             && !event.isolated;
         let mut publisher = publisher?;
-        for p in &mut publisher.0 {
+        let Bound(first, more) = &mut *publisher;
+        for p in std::iter::once(first).chain(more) {
             p.decimal = p.field(pinned);
         }
         Some(publisher)
@@ -424,7 +457,7 @@ impl Session {
                 && r.by_var.get(i) == Some(&true)
             {
                 let decimal = p.field(pinned).filter(|_| matches!(r.locals[i].ty, RtType::Decimal));
-                Bound::bind(&mut bound, i, p.record.clone(), decimal);
+                Bound::bind(&mut bound, p.handed_on(i, decimal));
             }
         }
         for j in map.iter().flatten() {
@@ -438,13 +471,35 @@ impl Session {
     /// the parameter holds the value (`ops::field_write_range`, writer `FieldWrite::VarArgument`).
     pub(crate) fn var_param_store(&self, f: &Frame, i: u16, store: Option<VarStore>, v: &Value) -> Result<(), Signal> {
         let i = usize::from(i);
-        if let (Some(store), Value::Decimal(d)) = (store, v)
-            && let Some(field) = f.bound_fields.as_deref().and_then(|b| b.get(i)?.field(true))
-        {
-            ops::field_write_range(*d, FieldWrite::VarArgument(store), self.global_language(), || field)?;
+        if let (Some(store), Value::Decimal(d)) = (store, v) {
+            self.param_range(f, i, *d, store)?;
         }
         note_param_written(f, i);
         Ok(())
+    }
+
+    /// The range check of the write `store` putting `d` into parameter `slot` of frame `f`, when it is bound to a Decimal field.
+    fn param_range(&self, f: &Frame, slot: usize, d: rust_decimal::Decimal, store: VarStore) -> Result<(), Signal> {
+        let Some(param) = f.bound_fields.as_deref().and_then(|b| b.get(slot)) else {
+            return Ok(());
+        };
+        let Some(field) = param.field(true) else {
+            return Ok(());
+        };
+        ops::field_write_range(d, FieldWrite::VarArgument(store), self.global_language(), || {
+            match param.record.upgrade() {
+                Some(record) => WrittenField {
+                    route_pinned: field.route,
+                    ..self.written_field(&record.borrow(), field.pos)
+                },
+                // The record is gone: no cell has that.
+                None => WrittenField {
+                    record: FieldRecord::Normal,
+                    property: FieldProperty::Other,
+                    route_pinned: false,
+                },
+            }
+        })
     }
 
     /// The value `v` a loop is about to put into its variable `place`, the item of a `foreach` or the start value or a step of a
@@ -456,13 +511,7 @@ impl Session {
             return Ok(());
         }
         match place {
-            ir::Place::Local(i) => match f.bound_fields.as_deref().and_then(|b| b.get(*i)?.field(true)) {
-                Some(field) => {
-                    let write = FieldWrite::VarArgument(VarStore::Other);
-                    ops::field_write_range(*d, write, self.global_language(), || field)
-                }
-                None => Ok(()),
-            },
+            ir::Place::Local(i) => self.param_range(f, *i, *d, VarStore::Other),
             ir::Place::Field(base, pos) => match self.read(base, f)? {
                 Value::Record(rc) => self.decimal_field_range(&rc, *pos, *d, FieldWrite::Other, || false),
                 _ => Ok(()),
@@ -495,24 +544,19 @@ impl Session {
         if !ops::past_field_range(d) || matches!(ret, Value::Boolean(false)) {
             return Ok(ret);
         }
-        let (write, field) = match place {
+        let checked = match place {
             ir::Place::Field(base, pos) => match self.read(base, f)? {
-                Value::Record(rc) => (FieldWrite::Other, self.written_field(&rc.borrow(), *pos)),
+                Value::Record(rc) => self.decimal_field_range(&rc, *pos, *d, FieldWrite::Other, || false),
                 _ => return Ok(ret),
             },
-            ir::Place::Local(i) => match f.bound_fields.as_deref().and_then(|b| b.get(*i)?.field(true)) {
-                Some(field) => {
-                    // The site's value arguments are blanked (`BuiltinSite::args`): the index is the value the call read.
-                    let pinned =
-                        id == ids::LIST_GET_2 && !ret_used && matches!(values.first(), Some(Value::Integer(1)));
-                    let store = if pinned { VarStore::ListGet } else { VarStore::Other };
-                    (FieldWrite::VarArgument(store), field)
-                }
-                None => return Ok(ret),
-            },
+            ir::Place::Local(i) => {
+                // The site's value arguments are blanked (`BuiltinSite::args`): the index is the value the call read.
+                let pinned = id == ids::LIST_GET_2 && !ret_used && matches!(values.first(), Some(Value::Integer(1)));
+                self.param_range(f, *i, *d, if pinned { VarStore::ListGet } else { VarStore::Other })
+            }
             _ => return Ok(ret),
         };
-        match ops::field_write_range(*d, write, self.global_language(), || field) {
+        match checked {
             Err(Signal::Error(e)) if ret_used => {
                 self.set_last_error_of_builtin(*e);
                 Ok(Value::Boolean(false))

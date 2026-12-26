@@ -1,7 +1,8 @@
 //! The range of a record Decimal field. Entry point: `field_write_range`.
 //!
-//! BC checks a Decimal field's range, -999,999,999,999,999.99 to 999,999,999,999,999.99, at every write of AL code to the
-//! field, whatever the writer, the value's sign, the record's kind and the field's properties are, and raises the range error
+//! BC checks a Decimal field's range, -999,999,999,999,999.99 to 999,999,999,999,999.99, when AL code writes a value to the
+//! field ([`FieldWrite`]; a record copied whole and the sums of `CalcSums` and `CalcFields` are not checked), whatever the
+//! value's sign, the record's kind and the field's properties are, and raises the range error
 //! of `Format` (`format::decimal_range_error`; the value as it is kept to 18 digits, so a compound assignment shows the
 //! computed value) before the field changes. `pinned` names the writes a cell of the pinned corpus shows; every other write
 //! passes through assumption `decimal-field-write-range`. Cells, by name: corpus:"LT DOV Boundary Tests",
@@ -21,7 +22,7 @@ pub enum FieldWrite {
     Compound(Arith),
     /// Any other writer, always with the mark: `Rec.Validate`, `FieldRef.Value`, `FieldRef.Validate` (the pinned corpus has cells
     /// of them, `field_validate_1e15`, `fieldref_value_1e15`, but these writers do not know the record variable they write to),
-    /// `List.Get(I, Rec.Field)`, `Dictionary.Get(K, Rec.Field)` and the variable of a `for` (no cell).
+    /// `List.Get(I, Rec.Field)`, `Dictionary.Get(K, Rec.Field)`, `Rec.ModifyAll` and the variable of a `for` (no cell).
     Other,
     /// A write inside a callee to its `var` Decimal parameter bound to the field (al-vm `var_decimal_field.rs` owns the
     /// binding).

@@ -27,6 +27,7 @@ table 50100 "FW Row"
         }
         field(15; Total; Decimal) { FieldClass = FlowField; CalcFormula = sum("FW Row".Amount); }
         field(16; Flt; Decimal) { FieldClass = FlowFilter; }
+        field(18; Picture; Blob) { }
         field(17; Echo; Integer)
         {
             trigger OnValidate()
@@ -133,9 +134,10 @@ codeunit 50102 "FW Host" implements "FW Setter"
     end;
 
     [TryFunction]
-    procedure TryRowByValue(Row: Record "FW Row"; V: Decimal)
+    procedure TryRowByValue(Row: Record "FW Row"; V: Decimal; var After: Decimal)
     begin
         SetTo(Row.Amount, V);
+        After := Row.Amount;
     end;
 
     [IntegrationEvent(false, false)]
@@ -239,6 +241,7 @@ codeunit 50104 "FW Probe"
     var
         Host: Codeunit "FW Host";
         GRow: Record "FW Row";
+        CopyAmount: Decimal;
 
     procedure Cell(Name: Text): Text
     var
@@ -286,6 +289,8 @@ codeunit 50104 "FW Probe"
         Ok: Boolean;
     begin
         GRow.Amount := 1;
+        if Name.StartsWith('stored ') then
+            exit(Stored(Name, V));
         if Name.StartsWith('temptable ') then begin
             TT.Amount := 1;
             TT.Dp02 := 1;
@@ -342,6 +347,10 @@ codeunit 50104 "FW Probe"
         Behind := '. Der zulässige Bereich ist: -999,999,999,999,999.99 bis 999,999,999,999,999.99.';
         if (GetLastErrorCode() = 'OutsidePermittedRange') and T.StartsWith(Before) and T.EndsWith(Behind) then
             exit('raises in German ' + CopyStr(T, StrLen(Before) + 1, StrLen(T) - StrLen(Before) - StrLen(Behind)) + ', ' + Show(After));
+        Before := 'The value of Numeric parameter  is outside of the permitted range. The current value is: ';
+        Behind := '. The permitted range is: from -999,999,999,999,999.99 to 999,999,999,999,999.99.';
+        if (GetLastErrorCode() = 'OutsidePermittedRange') and T.StartsWith(Before) and T.EndsWith(Behind) then
+            exit('raises for a Numeric ' + CopyStr(T, StrLen(Before) + 1, StrLen(T) - StrLen(Before) - StrLen(Behind)) + ', ' + Show(After));
         exit('E: ' + T + ' [' + GetLastErrorCode() + '], ' + Show(After));
     end;
 
@@ -365,6 +374,8 @@ codeunit 50104 "FW Probe"
                 Route(Name, V, Row);
             'text':
                 Texts(Name, V, Row);
+            'other':
+                Others(Name, V, Row);
             'holder':
                 Holders(Name, V, Row);
             'loop':
@@ -701,18 +712,170 @@ codeunit 50104 "FW Probe"
             'route report caller':
                 SetterReport.CallHost(Row, V);
             'route record by value':
-                if not Host.TryRowByValue(Row, V) then
+                if Host.TryRowByValue(Row, V, D) then
+                    Row.Amount := D
+                else
                     Row.Amount := LastErrorMark();
             'route record array':
                 begin
                     Rows[2].Amount := 1;
-                    if not Host.TrySetTo(Rows[2].Amount, V) then
+                    if Host.TrySetTo(Rows[2].Amount, V) then
+                        Row.Amount := Rows[2].Amount
+                    else
                         Row.Amount := 10 * Rows[2].Amount + LastErrorMark();
                 end;
             'route global record':
-                if not Host.TrySetTo(GRow.Amount, V) then
+                if Host.TrySetTo(GRow.Amount, V) then
+                    Row.Amount := GRow.Amount
+                else
                     Row.Amount := 10 * GRow.Amount + LastErrorMark();
         end;
+    end;
+
+    // Writes into a field that no assignment does. A `var X: Variant` parameter takes no Decimal field: AL0133.
+    local procedure Others(Name: Text; V: Decimal; var Row: Record "FW Row")
+    var
+        TempBlobRow: Record "FW Row" temporary;
+        InStr: InStream;
+        OutStr: OutStream;
+        Sign: Text;
+    begin
+        if V < 0 then
+            Sign := '-';
+        case Name of
+            'other modifyall temporary':
+                begin
+                    TempBlobRow.Amount := 1;
+                    TempBlobRow.Insert();
+                    TempBlobRow.ModifyAll(Amount, V);
+                    TempBlobRow.FindFirst();
+                    Row.Amount := TempBlobRow.Amount;
+                end;
+            'other outstream write':
+                begin
+                    TempBlobRow.Picture.CreateOutStream(OutStr);
+                    OutStr.Write(V);
+                end;
+            'other instream read':
+                begin
+                    TempBlobRow.Picture.CreateOutStream(OutStr);
+                    OutStr.Write(V);
+                    TempBlobRow.Picture.CreateInStream(InStr);
+                    InStr.Read(Row.Amount);
+                end;
+            'other evaluate 22 digits':
+                Evaluate(Row.Amount, Sign + '1000000000000000000000', 9);
+            'other evaluate groups':
+                Evaluate(Row.Amount, Sign + '10,000,000,000,000,000');
+        end;
+    end;
+
+    // Cells with stored rows. The error at the end rolls the rows back.
+    local procedure Stored(Name: Text; V: Decimal): Text
+    var
+        After: Decimal;
+        Ok: Boolean;
+    begin
+        After := 1;
+        ClearLastError();
+        asserterror
+        begin
+            StoredCell(Name, V, After);
+            Ok := true;
+            Error('done');
+        end;
+        exit(Outcome(Ok, After));
+    end;
+
+    // Two rows with the largest value in range, of the sign of V, or with 1 when V is in range. After is 3 when a value past the
+    // range was read into the record and the next write starts.
+    local procedure StoredCell(Name: Text; V: Decimal; var After: Decimal)
+    var
+        Row: Record "FW Row";
+        Target: Record "FW Row";
+        TempRow: Record "FW Row" temporary;
+    begin
+        Row.Amount := 1;
+        if V > 999999999999999.99 then
+            Row.Amount := 999999999999999.99;
+        if V < 0 then
+            Row.Amount := -999999999999999.99;
+        Row.Id := 1;
+        Row.Insert();
+        Row.Id := 2;
+        Row.Insert();
+        case Name of
+            'stored modifyall',
+            'stored modifyall trigger',
+            'stored modifyall no row':
+                begin
+                    if Name = 'stored modifyall no row' then
+                        Row.SetRange(Id, 7);
+                    Row.ModifyAll(Amount, V, Name = 'stored modifyall trigger');
+                    Row.Reset();
+                    Row.FindFirst();
+                    After := Row.Amount;
+                    exit;
+                end;
+            'stored calcfields',
+            'stored calcfields assign':
+                begin
+                    Row.CalcFields(Total);
+                    After := Row.Total;
+                    if Name = 'stored calcfields assign' then begin
+                        After := 3;
+                        Target.Capt := Row.Total;
+                        After := Target.Capt;
+                    end;
+                    exit;
+                end;
+            'stored autocalcfields':
+                begin
+                    Row.SetAutoCalcFields(Total);
+                    Row.FindFirst();
+                    After := Row.Total;
+                    exit;
+                end;
+        end;
+        Row.CalcSums(Amount);
+        After := Row.Amount;
+        case Name of
+            'stored calcsums':
+                exit;
+        end;
+        After := 3;
+        case Name of
+            'stored calcsums assign':
+                Target.Amount := Row.Amount;
+            'stored calcsums transferfields':
+                Target.TransferFields(Row);
+            'stored calcsums record assign':
+                Target := Row;
+            'stored calcsums insert':
+                begin
+                    Row.Id := 3;
+                    Row.Insert();
+                    Target.Get(3);
+                end;
+            'stored calcsums modify':
+                begin
+                    Row.FindFirst();
+                    Target.Copy(Row);
+                    Target.CalcSums(Amount);
+                    Target.Modify();
+                    Target.Get(Row.Id);
+                end;
+            'stored calcsums insert temporary':
+                begin
+                    TempRow.TransferFields(Row);
+                    TempRow.Insert();
+                    Clear(TempRow);
+                    TempRow.FindFirst();
+                    Target.Amount := 5;
+                    Target.TransferFields(TempRow);
+                end;
+        end;
+        After := Target.Amount;
     end;
 
     local procedure Holders(Name: Text; V: Decimal; var Row: Record "FW Row")
@@ -721,6 +884,14 @@ codeunit 50104 "FW Probe"
     begin
         Rows[2].Amount := 1;
         case Name of
+            'holder global assign',
+            'holder global plus',
+            'holder global minus',
+            'holder global validate':
+                if TryGlobal(Name, V) then
+                    Row.Amount := GRow.Amount
+                else
+                    Row.Amount := 10 * GRow.Amount + LastErrorMark();
             'holder table procedure':
                 Row.AssignOwn(V);
             'holder table trigger':
@@ -729,11 +900,30 @@ codeunit 50104 "FW Probe"
             'holder by value plus',
             'holder by value validate',
             'holder by value fieldref':
-                if not TryByValue(Name, V, Row) then
+                if TryByValue(Name, V, Row) then
+                    Row.Amount := CopyAmount
+                else
                     Row.Amount := LastErrorMark();
             else
-                if not TryElement(Name, V, Rows) then
+                if TryElement(Name, V, Rows) then
+                    Row.Amount := Rows[2].Amount
+                else
                     Row.Amount := 10 * Rows[2].Amount + LastErrorMark();
+        end;
+    end;
+
+    [TryFunction]
+    local procedure TryGlobal(Name: Text; V: Decimal)
+    begin
+        case Name of
+            'holder global assign':
+                GRow.Amount := V;
+            'holder global plus':
+                GRow.Amount += V;
+            'holder global minus':
+                GRow.Amount -= -V;
+            'holder global validate':
+                GRow.Validate(Amount, V);
         end;
     end;
 
@@ -778,8 +968,10 @@ codeunit 50104 "FW Probe"
                     RR.GetTable(Row);
                     FR := RR.Field(2);
                     FR.Value := V;
+                    RR.SetTable(Row);
                 end;
         end;
+        CopyAmount := Row.Amount;
     end;
 
     local procedure Loops(Name: Text; V: Decimal; var Row: Record "FW Row")
@@ -863,7 +1055,10 @@ codeunit 50104 "FW Probe"
             'language list get':
                 L.Get(1, Row.Amount);
             'language format':
-                T := Format(V);
+                begin
+                    T := Format(V, 0, 9);
+                    Evaluate(Row.Amount, T, 9);
+                end;
         end;
     end;
 
@@ -874,21 +1069,44 @@ codeunit 50104 "FW Probe"
     begin
         case Name of
             'text format':
-                T := Format(V);
+                begin
+                    T := Format(V);
+                    Evaluate(Row.Amount, T.Trim());
+                end;
             'text format 1':
-                T := Format(V, 0, 1);
+                begin
+                    T := Format(V, 0, 1);
+                    Evaluate(Row.Amount, T.Trim());
+                end;
             'text format 2':
-                T := Format(V, 0, 2);
+                begin
+                    T := Format(V, 0, 2);
+                    Evaluate(Row.Amount, T.Trim());
+                end;
             'text format 9':
-                T := Format(V, 0, 9);
+                begin
+                    T := Format(V, 0, 9);
+                    Evaluate(Row.Amount, T, 9);
+                end;
             'text format length':
-                T := Format(V, 30);
+                begin
+                    T := Format(V, 30);
+                    Evaluate(Row.Amount, T.Trim());
+                end;
             'text evaluate':
-                Evaluate(D, Written(V), 9);
+                begin
+                    Evaluate(D, Written(V), 9);
+                    Row.Amount := D;
+                end;
             'text evaluate 0':
-                Evaluate(D, Written(V));
+                begin
+                    Evaluate(D, Written(V));
+                    Row.Amount := D;
+                end;
             'text evaluate used':
-                if not Evaluate(D, Written(V), 9) then
+                if Evaluate(D, Written(V), 9) then
+                    Row.Amount := D
+                else
                     Row.Amount := 6;
             'text evaluate field':
                 Evaluate(Row.Amount, Written(V), 9);
@@ -1523,19 +1741,151 @@ codeunit 50105 "FW Tests"
     [Test]
     procedure RouteRecordByValue()
     begin
-        Check(Probe.Cell('route record by value'), '7 | 7 | 7 | 7 | 1 | ');
+        Check(Probe.Cell('route record by value'), '7 | 7 | 7 | 7 | 999999999999999.99 | ');
     end;
 
     [Test]
     procedure RouteRecordArray()
     begin
-        Check(Probe.Cell('route record array'), '17 | 17 | 17 | 17 | 1 | ');
+        Check(Probe.Cell('route record array'), '17 | 17 | 17 | 17 | 999999999999999.99 | ');
     end;
 
     [Test]
     procedure RouteGlobalRecord()
     begin
-        Check(Probe.Cell('route global record'), '17 | 17 | 17 | 17 | 1 | ');
+        Check(Probe.Cell('route global record'), '17 | 17 | 17 | 17 | 999999999999999.99 | ');
+    end;
+
+    [Test]
+    procedure OtherModifyallTemporary()
+    begin
+        Check(Probe.Cell('other modifyall temporary'), 'raises 10,000,000,000,000,000, 1 | raises -10,000,000,000,000,000, 1 | raises 999,999,999,999,999.991, 1 | raises -999,999,999,999,999.995, 1 | 999999999999999.99 | ');
+    end;
+
+    [Test]
+    procedure OtherOutstreamWrite()
+    begin
+        Check(Probe.Cell('other outstream write'), 'raises for a Numeric 10,000,000,000,000,000, 1 | raises for a Numeric -10,000,000,000,000,000, 1 | raises for a Numeric 999,999,999,999,999.991, 1 | raises for a Numeric -999,999,999,999,999.995, 1 | 1 | ');
+    end;
+
+    [Test]
+    procedure OtherInstreamRead()
+    begin
+        Check(Probe.Cell('other instream read'), 'raises for a Numeric 10,000,000,000,000,000, 1 | raises for a Numeric -10,000,000,000,000,000, 1 | raises for a Numeric 999,999,999,999,999.991, 1 | raises for a Numeric -999,999,999,999,999.995, 1 | 999999999999999.99 | ');
+    end;
+
+    [Test]
+    procedure OtherEvaluate22Digits()
+    begin
+        Check(Probe.Cell('other evaluate 22 digits'), 'E: The value "1000000000000000000000" can''t be evaluated into type Decimal. [Evaluate], 1 | E: The value "-1000000000000000000000" can''t be evaluated into type Decimal. [Evaluate], 1 | E: The value "1000000000000000000000" can''t be evaluated into type Decimal. [Evaluate], 1 | E: The value "-1000000000000000000000" can''t be evaluated into type Decimal. [Evaluate], 1 | E: The value "1000000000000000000000" can''t be evaluated into type Decimal. [Evaluate], 1 | ');
+    end;
+
+    [Test]
+    procedure OtherEvaluateGroups()
+    begin
+        Check(Probe.Cell('other evaluate groups'), 'E: The value "10,000,000,000,000,000" can''t be evaluated into type Decimal. [Evaluate], 1 | E: The value "-10,000,000,000,000,000" can''t be evaluated into type Decimal. [Evaluate], 1 | E: The value "10,000,000,000,000,000" can''t be evaluated into type Decimal. [Evaluate], 1 | E: The value "-10,000,000,000,000,000" can''t be evaluated into type Decimal. [Evaluate], 1 | E: The value "10,000,000,000,000,000" can''t be evaluated into type Decimal. [Evaluate], 1 | ');
+    end;
+
+    [Test]
+    procedure StoredModifyall()
+    begin
+        Check(Probe.Cell('stored modifyall'), 'raises 10,000,000,000,000,000, 1 | raises -10,000,000,000,000,000, 1 | raises 999,999,999,999,999.991, 1 | raises -999,999,999,999,999.995, 1 | 999999999999999.99 | ');
+    end;
+
+    [Test]
+    procedure StoredModifyallTrigger()
+    begin
+        Check(Probe.Cell('stored modifyall trigger'), 'raises 10,000,000,000,000,000, 1 | raises -10,000,000,000,000,000, 1 | raises 999,999,999,999,999.991, 1 | raises -999,999,999,999,999.995, 1 | 999999999999999.99 | ');
+    end;
+
+    [Test]
+    procedure StoredModifyallNoRow()
+    begin
+        Check(Probe.Cell('stored modifyall no row'), '999999999999999.99 | -999999999999999.99 | 999999999999999.99 | -999999999999999.99 | 1 | ');
+    end;
+
+    [Test]
+    procedure StoredCalcfields()
+    begin
+        Check(Probe.Cell('stored calcfields'), 'big 1.99999999999999998 e15 | big -1.99999999999999998 e15 | big 1.99999999999999998 e15 | big -1.99999999999999998 e15 | 2 | ');
+    end;
+
+    [Test]
+    procedure StoredCalcfieldsAssign()
+    begin
+        Check(Probe.Cell('stored calcfields assign'), 'raises 1,999,999,999,999,999.98, 3 | raises -1,999,999,999,999,999.98, 3 | raises 1,999,999,999,999,999.98, 3 | raises -1,999,999,999,999,999.98, 3 | 2 | ');
+    end;
+
+    [Test]
+    procedure StoredAutocalcfields()
+    begin
+        Check(Probe.Cell('stored autocalcfields'), 'big 1.99999999999999998 e15 | big -1.99999999999999998 e15 | big 1.99999999999999998 e15 | big -1.99999999999999998 e15 | 2 | ');
+    end;
+
+    [Test]
+    procedure StoredCalcsums()
+    begin
+        Check(Probe.Cell('stored calcsums'), 'big 1.99999999999999998 e15 | big -1.99999999999999998 e15 | big 1.99999999999999998 e15 | big -1.99999999999999998 e15 | 2 | ');
+    end;
+
+    [Test]
+    procedure StoredCalcsumsAssign()
+    begin
+        Check(Probe.Cell('stored calcsums assign'), 'raises 1,999,999,999,999,999.98, 3 | raises -1,999,999,999,999,999.98, 3 | raises 1,999,999,999,999,999.98, 3 | raises -1,999,999,999,999,999.98, 3 | 2 | ');
+    end;
+
+    [Test]
+    procedure StoredCalcsumsTransferfields()
+    begin
+        Check(Probe.Cell('stored calcsums transferfields'), 'big 1.99999999999999998 e15 | big -1.99999999999999998 e15 | big 1.99999999999999998 e15 | big -1.99999999999999998 e15 | 2 | ');
+    end;
+
+    [Test]
+    procedure StoredCalcsumsRecordAssign()
+    begin
+        Check(Probe.Cell('stored calcsums record assign'), 'big 1.99999999999999998 e15 | big -1.99999999999999998 e15 | big 1.99999999999999998 e15 | big -1.99999999999999998 e15 | 2 | ');
+    end;
+
+    [Test]
+    procedure StoredCalcsumsInsert()
+    begin
+        Check(Probe.Cell('stored calcsums insert'), 'raises 1,999,999,999,999,999.98, 3 | raises -1,999,999,999,999,999.98, 3 | raises 1,999,999,999,999,999.98, 3 | raises -1,999,999,999,999,999.98, 3 | 2 | ');
+    end;
+
+    [Test]
+    procedure StoredCalcsumsModify()
+    begin
+        Check(Probe.Cell('stored calcsums modify'), 'raises 1,999,999,999,999,999.98, 3 | raises -1,999,999,999,999,999.98, 3 | raises 1,999,999,999,999,999.98, 3 | raises -1,999,999,999,999,999.98, 3 | 2 | ');
+    end;
+
+    [Test]
+    procedure StoredCalcsumsInsertTemporary()
+    begin
+        Check(Probe.Cell('stored calcsums insert temporary'), 'big 1.99999999999999998 e15 | big -1.99999999999999998 e15 | big 1.99999999999999998 e15 | big -1.99999999999999998 e15 | 2 | ');
+    end;
+
+    [Test]
+    procedure HolderGlobalAssign()
+    begin
+        Check(Probe.Cell('holder global assign'), '17 | 17 | 17 | 17 | 999999999999999.99 | ');
+    end;
+
+    [Test]
+    procedure HolderGlobalPlus()
+    begin
+        Check(Probe.Cell('holder global plus'), '17 | 17 | 17 | -999999999999998.995 | 17 | ');
+    end;
+
+    [Test]
+    procedure HolderGlobalMinus()
+    begin
+        Check(Probe.Cell('holder global minus'), '17 | 17 | 17 | -999999999999998.995 | 17 | ');
+    end;
+
+    [Test]
+    procedure HolderGlobalValidate()
+    begin
+        Check(Probe.Cell('holder global validate'), '17 | 17 | 17 | 17 | 999999999999999.99 | ');
     end;
 
     [Test]
@@ -1551,51 +1901,51 @@ codeunit 50105 "FW Tests"
     end;
 
     [Test]
-    procedure HolderByValueFieldref()
-    begin
-        Check(Probe.Cell('holder by value fieldref'), '7 | 7 | 7 | 7 | 1 | ');
-    end;
-
-    [Test]
-    procedure HolderElementAssign()
-    begin
-        Check(Probe.Cell('holder element assign'), '17 | 17 | 17 | 17 | 1 | ');
-    end;
-
-    [Test]
-    procedure HolderElementPlus()
-    begin
-        Check(Probe.Cell('holder element plus'), '17 | 17 | 17 | 1 | 17 | ');
-    end;
-
-    [Test]
-    procedure HolderElementValidate()
-    begin
-        Check(Probe.Cell('holder element validate'), '17 | 17 | 17 | 17 | 1 | ');
-    end;
-
-    [Test]
-    procedure HolderElementFieldref()
-    begin
-        Check(Probe.Cell('holder element fieldref'), '17 | 17 | 17 | 17 | 1 | ');
-    end;
-
-    [Test]
     procedure HolderByValueAssign()
     begin
-        Check(Probe.Cell('holder by value assign'), '7 | 7 | 7 | 7 | 1 | ');
+        Check(Probe.Cell('holder by value assign'), '7 | 7 | 7 | 7 | 999999999999999.99 | ');
     end;
 
     [Test]
     procedure HolderByValuePlus()
     begin
-        Check(Probe.Cell('holder by value plus'), '7 | 7 | 7 | 1 | 7 | ');
+        Check(Probe.Cell('holder by value plus'), '7 | 7 | 7 | -999999999999998.995 | 7 | ');
     end;
 
     [Test]
     procedure HolderByValueValidate()
     begin
-        Check(Probe.Cell('holder by value validate'), '7 | 7 | 7 | 7 | 1 | ');
+        Check(Probe.Cell('holder by value validate'), '7 | 7 | 7 | 7 | 999999999999999.99 | ');
+    end;
+
+    [Test]
+    procedure HolderByValueFieldref()
+    begin
+        Check(Probe.Cell('holder by value fieldref'), '7 | 7 | 7 | 7 | 999999999999999.99 | ');
+    end;
+
+    [Test]
+    procedure HolderElementAssign()
+    begin
+        Check(Probe.Cell('holder element assign'), '17 | 17 | 17 | 17 | 999999999999999.99 | ');
+    end;
+
+    [Test]
+    procedure HolderElementPlus()
+    begin
+        Check(Probe.Cell('holder element plus'), '17 | 17 | 17 | -999999999999998.995 | 17 | ');
+    end;
+
+    [Test]
+    procedure HolderElementValidate()
+    begin
+        Check(Probe.Cell('holder element validate'), '17 | 17 | 17 | 17 | 999999999999999.99 | ');
+    end;
+
+    [Test]
+    procedure HolderElementFieldref()
+    begin
+        Check(Probe.Cell('holder element fieldref'), '17 | 17 | 17 | 17 | 999999999999999.99 | ');
     end;
 
     [Test]
@@ -1697,55 +2047,55 @@ codeunit 50105 "FW Tests"
     [Test]
     procedure LanguageFormat()
     begin
-        Check(Probe.Cell('language format'), 'raises in German 10,000,000,000,000,000, 1 | raises in German -10,000,000,000,000,000, 1 | raises in German 999,999,999,999,999.991, 1 | raises in German -999,999,999,999,999.995, 1 | 1 | ');
+        Check(Probe.Cell('language format'), 'raises in German 10,000,000,000,000,000, 1 | raises in German -10,000,000,000,000,000, 1 | raises in German 999,999,999,999,999.991, 1 | raises in German -999,999,999,999,999.995, 1 | 999999999999999.99 | ');
     end;
 
     [Test]
     procedure TextFormat()
     begin
-        Check(Probe.Cell('text format'), 'raises 10,000,000,000,000,000, 1 | raises -10,000,000,000,000,000, 1 | raises 999,999,999,999,999.991, 1 | raises -999,999,999,999,999.995, 1 | 1 | ');
+        Check(Probe.Cell('text format'), 'raises 10,000,000,000,000,000, 1 | raises -10,000,000,000,000,000, 1 | raises 999,999,999,999,999.991, 1 | raises -999,999,999,999,999.995, 1 | 999999999999999.99 | ');
     end;
 
     [Test]
     procedure TextFormat1()
     begin
-        Check(Probe.Cell('text format 1'), 'raises 10,000,000,000,000,000, 1 | raises -10,000,000,000,000,000, 1 | raises 999,999,999,999,999.991, 1 | raises -999,999,999,999,999.995, 1 | 1 | ');
+        Check(Probe.Cell('text format 1'), 'raises 10,000,000,000,000,000, 1 | raises -10,000,000,000,000,000, 1 | raises 999,999,999,999,999.991, 1 | raises -999,999,999,999,999.995, 1 | 999999999999999.99 | ');
     end;
 
     [Test]
     procedure TextFormat2()
     begin
-        Check(Probe.Cell('text format 2'), 'raises 10,000,000,000,000,000, 1 | raises -10,000,000,000,000,000, 1 | raises 999,999,999,999,999.991, 1 | raises -999,999,999,999,999.995, 1 | 1 | ');
+        Check(Probe.Cell('text format 2'), 'raises 10,000,000,000,000,000, 1 | raises -10,000,000,000,000,000, 1 | raises 999,999,999,999,999.991, 1 | raises -999,999,999,999,999.995, 1 | 999999999999999.99 | ');
     end;
 
     [Test]
     procedure TextFormat9()
     begin
-        Check(Probe.Cell('text format 9'), 'raises 10,000,000,000,000,000, 1 | raises -10,000,000,000,000,000, 1 | raises 999,999,999,999,999.991, 1 | raises -999,999,999,999,999.995, 1 | 1 | ');
+        Check(Probe.Cell('text format 9'), 'raises 10,000,000,000,000,000, 1 | raises -10,000,000,000,000,000, 1 | raises 999,999,999,999,999.991, 1 | raises -999,999,999,999,999.995, 1 | 999999999999999.99 | ');
     end;
 
     [Test]
     procedure TextFormatLength()
     begin
-        Check(Probe.Cell('text format length'), 'raises 10,000,000,000,000,000, 1 | raises -10,000,000,000,000,000, 1 | raises 999,999,999,999,999.991, 1 | raises -999,999,999,999,999.995, 1 | 1 | ');
+        Check(Probe.Cell('text format length'), 'raises 10,000,000,000,000,000, 1 | raises -10,000,000,000,000,000, 1 | raises 999,999,999,999,999.991, 1 | raises -999,999,999,999,999.995, 1 | 999999999999999.99 | ');
     end;
 
     [Test]
     procedure TextEvaluate()
     begin
-        Check(Probe.Cell('text evaluate'), 'E: The value "10000000000000000" can''t be evaluated into type Decimal. [Evaluate], 1 | E: The value "-10000000000000000" can''t be evaluated into type Decimal. [Evaluate], 1 | E: The value "999999999999999.991" can''t be evaluated into type Decimal. [Evaluate], 1 | E: The value "-999999999999999.995" can''t be evaluated into type Decimal. [Evaluate], 1 | 1 | ');
+        Check(Probe.Cell('text evaluate'), 'E: The value "10000000000000000" can''t be evaluated into type Decimal. [Evaluate], 1 | E: The value "-10000000000000000" can''t be evaluated into type Decimal. [Evaluate], 1 | E: The value "999999999999999.991" can''t be evaluated into type Decimal. [Evaluate], 1 | E: The value "-999999999999999.995" can''t be evaluated into type Decimal. [Evaluate], 1 | 999999999999999.99 | ');
     end;
 
     [Test]
     procedure TextEvaluate0()
     begin
-        Check(Probe.Cell('text evaluate 0'), 'E: The value "10000000000000000" can''t be evaluated into type Decimal. [Evaluate], 1 | E: The value "-10000000000000000" can''t be evaluated into type Decimal. [Evaluate], 1 | E: The value "999999999999999.991" can''t be evaluated into type Decimal. [Evaluate], 1 | E: The value "-999999999999999.995" can''t be evaluated into type Decimal. [Evaluate], 1 | 1 | ');
+        Check(Probe.Cell('text evaluate 0'), 'E: The value "10000000000000000" can''t be evaluated into type Decimal. [Evaluate], 1 | E: The value "-10000000000000000" can''t be evaluated into type Decimal. [Evaluate], 1 | E: The value "999999999999999.991" can''t be evaluated into type Decimal. [Evaluate], 1 | E: The value "-999999999999999.995" can''t be evaluated into type Decimal. [Evaluate], 1 | 999999999999999.99 | ');
     end;
 
     [Test]
     procedure TextEvaluateUsed()
     begin
-        Check(Probe.Cell('text evaluate used'), '6 | 6 | 6 | 6 | 1 | ');
+        Check(Probe.Cell('text evaluate used'), '6 | 6 | 6 | 6 | 999999999999999.99 | ');
     end;
 
     [Test]

@@ -2,7 +2,7 @@
 //! (al-builtins `ops/decimal_overflow/field_range.rs`, al-vm `var_decimal_field.rs`). The values are corpus cells; the
 //! corpus cannot see the marks. A write a pinned cell shows raises without a mark, every other write raises with it:
 //! corpus:"LT DOX Var Tests" has `X := V` and `X += V` through a `var` argument, and no cell with `X -= V`, a callee with
-//! an attribute, a second write or `TempRow.Amount *= 2`.
+//! an attribute, a second write, `TempRow.Amount *= 2`, or `:=` or `+=` into a field of a global record.
 
 use al_builtins::assumptions::Assumption;
 use al_testrun::Outcome;
@@ -13,6 +13,9 @@ table 50100 "VD Row" { fields { field(1; Id; Integer) { } field(2; Amount; Decim
 codeunit 50103 "VD Tests"
 {
     Subtype = Test;
+
+    var
+        GRow: Record "VD Row";
 
     local procedure SetTo(var X: Decimal; V: Decimal) begin X := V; end;
     local procedure AddTo(var X: Decimal; V: Decimal) begin X += V; end;
@@ -36,6 +39,9 @@ codeunit 50103 "VD Tests"
     [Test] procedure NonDebuggableCallee() var Row: Record "VD Row"; begin Row.Amount := 1; asserterror SetToNonDebuggable(Row.Amount, 10000000000000000.0); Check(Row, 1); end;
     [Test] procedure ExplicitTimes() var TempRow: Record "VD Row" temporary; begin TempRow.Amount := 900000000000000.0; asserterror TempRow.Amount := TempRow.Amount * 2; Check(TempRow, 900000000000000.0); end;
     [Test] procedure CompoundTimes() var TempRow: Record "VD Row" temporary; begin TempRow.Amount := 900000000000000.0; asserterror TempRow.Amount *= 2; Check(TempRow, 900000000000000.0); end;
+    [Test] procedure GlobalAssign() begin GRow.Amount := 1; asserterror GRow.Amount := 10000000000000000.0; Check(GRow, 1); end;
+    [Test] procedure GlobalPlus() begin GRow.Amount := 1; asserterror GRow.Amount += 10000000000000000.0; Check(GRow, 1); end;
+    [Test] procedure GlobalVar() begin GRow.Amount := 1; asserterror SetTo(GRow.Amount, 10000000000000000.0); Check(GRow, 1); end;
 }
 "#;
 
@@ -47,10 +53,17 @@ fn only_a_write_without_a_pinned_cell_carries_the_mark() {
         assert_eq!(*outcome, Outcome::Pass, "{test}");
         marks.contains(&Assumption::DecimalFieldWriteRange)
     };
-    for test in ["Set", "Add", "ExplicitTimes"] {
+    for test in ["Set", "Add", "ExplicitTimes", "GlobalVar"] {
         assert!(!flagged(test), "{test}");
     }
-    for test in ["Sub", "Twice", "NonDebuggableCallee", "CompoundTimes"] {
+    for test in [
+        "Sub",
+        "Twice",
+        "NonDebuggableCallee",
+        "CompoundTimes",
+        "GlobalAssign",
+        "GlobalPlus",
+    ] {
         assert!(flagged(test), "{test}");
     }
 }

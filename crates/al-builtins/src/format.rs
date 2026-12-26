@@ -1012,10 +1012,7 @@ pub(crate) fn decimal_range_error(d: &rust_decimal::Decimal, language: i32) -> O
     // (corpus:"LT PnB TextOrder Decimal"/Decimal_QuotientDigits `af422`, corpus:"LT PnB TextOrder Decimal"/Decimal_QuotientDigits `af425`; corpus:"LT P163 Decimal Digits"/P163_Decimal_Multiplication_KeepsDigits `af76`;
     // a negative read from a JSON text, corpus:"LT DB Json Leads"/DecimalRange_SetValueAndAdd; one decimal,
     // corpus:"LT Y8 BigInt Fraction Compare"/Y8_Decimal_Limit_16Digits).
-    let kept = d
-        .round_sf_with_strategy(18, rust_decimal::RoundingStrategy::MidpointAwayFromZero)
-        .unwrap_or(*d)
-        .normalize();
+    let kept = kept_to_18(d);
     if kept.abs() <= limit {
         return Some(FormatFail::Unsupported(format!(
             "the range error of the Decimal {d}, inside the range when kept to 18 digits (not pinned)"
@@ -1024,10 +1021,17 @@ pub(crate) fn decimal_range_error(d: &rust_decimal::Decimal, language: i32) -> O
     Some(range_error_text(kept, language))
 }
 
-/// Whether `d` is past the range of a Decimal ([`decimal_range_error`]) but below 1,000,000,000,000,000, where the pinned
+/// `d` as a Decimal keeps it: 18 significant digits, rounded half away from zero, normalized.
+fn kept_to_18(d: &rust_decimal::Decimal) -> rust_decimal::Decimal {
+    d.round_sf_with_strategy(18, rust_decimal::RoundingStrategy::MidpointAwayFromZero)
+        .unwrap_or(*d)
+        .normalize()
+}
+
+/// Whether `d`, kept to 18 digits as the error text shows it, is past the range of a Decimal ([`decimal_range_error`]) but below 1,000,000,000,000,000, where the pinned
 /// corpus shows few cells.
 pub(crate) fn below_first_pinned(d: &rust_decimal::Decimal) -> bool {
-    d.abs() < rust_decimal::Decimal::from(1_000_000_000_000_000_i64)
+    kept_to_18(d).abs() < rust_decimal::Decimal::from(1_000_000_000_000_000_i64)
 }
 
 /// The range error text of `kept`, a Decimal of 18 significant digits or fewer, normalized.
