@@ -1,60 +1,63 @@
 //! `Format` of a JsonObject, JsonArray, JsonValue or JsonToken (moved out of `format::format_value`).
 //!
-//! Entry points: `format_json`.
+//! Entry points: `format_json` (a standard format number), `under_format_string`, `with_length`.
 
-use crate::format::FormatFail;
+use crate::assumptions::{Assumption, assume};
+use crate::format::{FormatCtx, FormatFail, no_such_format, region_in_force};
 use crate::json::{Handle, JsonNode, Scalar};
 use crate::value::{LibraryValue, Value};
 
-/// A JSON value formats as its compact text. Pinned: an empty JsonObject is `{}` and a null token `null`
-/// (corpus:"Probe Type Forms"/Clear_JsonTypes_GiveFreshUnassigned, BC 27.5); an object or array
-/// gives its compact text; any other value is not pinned.
-pub(crate) fn format_json(name: &str, l: &Handle, standard: i32) -> Result<String, FormatFail> {
+/// A JSON value formats as its compact text, the one `WriteTo` gives, in the standard formats 0, 1 and 2; no other number exists
+/// for a Json type. Pinned: an empty JsonObject is `{}` and a null token `null`
+/// (corpus:"Probe Type Forms"/Clear_JsonTypes_GiveFreshUnassigned, BC 27.5), an object or array gives its compact text, and the
+/// arms below. The rest of the rule runs through the assumption `format-json-any-content`.
+pub(crate) fn format_json(name: &str, l: &Handle, standard: i32, language: i32) -> Result<String, FormatFail> {
     let l = &crate::json::node_handle(l);
     if let LibraryValue::Json(c) = &*l.borrow() {
         if let Some(why) = c.unpinned {
             return Err(FormatFail::Unsupported(why.to_string()));
         }
     }
+    if !matches!(standard, 0 | 1 | 2 | 9) {
+        return Err(no_number(name, standard, language));
+    }
     let container = matches!(&*l.borrow(), LibraryValue::Json(c)
         if matches!(&c.node, JsonNode::Object(k) if !k.is_empty()) || matches!(&c.node, JsonNode::Array(_)));
-    if let Some(answer) = standard_1_2_or_9(name, l, standard, container) {
+    if let Some(answer) = standard_1_2_or_9(name, l, standard, container, language) {
         return answer;
     }
     if container {
         return write(l);
     }
+    // A JsonValue that holds a value (or was set to null) formats as its WriteTo text at standard formats 0, 1 and 2,
+    // for every kind of value: numbers, Char and Option as numbers, text quoted and escaped, dates and times as JSON
+    // strings; standard format 9 raises InvalidStandardFormat, also for null (json/json/
+    // corpus:"LT Y44 Format JsonValue" FormatJsonValue_Numbers corpus:"LT Y44 Format JsonValue"/FormatJsonValue_Numbers, _TextLike corpus:"LT Y44 Format JsonValue"/FormatJsonValue_TextLike, _DateTime corpus:"LT Y44 Format JsonValue"/FormatJsonValue_DateTime,
+    // _StandardFormats_Scalars corpus:"LT Y44 Format JsonValue"/FormatJsonValue_StandardFormats_Scalars, _StandardFormats_DatesAndNull corpus:"LT Y44 Format JsonValue"/FormatJsonValue_StandardFormats_DatesAndNull).
     if name == "JsonValue" && matches!(&*l.borrow(), LibraryValue::Json(c) if matches!(c.node, JsonNode::Scalar(_))) {
-        return json_value_scalar(l, standard);
+        return match standard {
+            9 => Err(no_such_format(9, name)),
+            _ => write(l),
+        };
     }
-    let out = match &*l.borrow() {
+    let held = l.borrow();
+    let out = match &*held {
         LibraryValue::Json(c) => match &c.node {
+            // A JsonToken over an empty object; the other types are answered above.
+            JsonNode::Object(k) if k.is_empty() && standard == 9 => return Err(no_number(name, standard, language)),
             JsonNode::Object(k) if k.is_empty() => "{}".to_string(),
             // {"a":1} formats as `{"a":1}` (corpus:"Probe Json Stream Bytes"/ReadFrom_InStream_WithBomAndWithout).
             JsonNode::Object(_) | JsonNode::Array(_) => String::new(),
             JsonNode::Scalar(Scalar::Null) => "null".to_string(),
-            // A JsonToken holding a whole number formats as its digits (corpus:"LT AY JsonToken SelectTokens":
-            // 64-66 `1@a[0].n`, corpus:"LT AY JsonToken SelectTokens"/SelectTokens_ArrayAndValueToken_2 `7@`).
-            JsonNode::Scalar(Scalar::Val(Value::Integer(n))) if name == "JsonToken" && standard == 0 => n.to_string(),
-            JsonNode::Scalar(Scalar::Val(Value::BigInteger(n))) if name == "JsonToken" && standard == 0 => {
-                n.to_string()
-            }
-            // A JsonToken holding a number with a fraction formats as its digits (json/AyJsonReadFromTolerant.al:163
-            // `neg_zero_one_point_five`, `Format(T)` of -1.5). A whole number read as a double (`1.0`) is not pinned.
-            JsonNode::Scalar(Scalar::Val(Value::Decimal(d)) | Scalar::Double(d))
-                if name == "JsonToken" && standard == 0 && !d.fract().is_zero() =>
-            {
-                d.normalize().to_string()
-            }
-            // A JsonToken holding an infinite number formats as its written text (json/AyJsonReadFromTolerant.al:137
-            // `arr_neg_infinity`, `Format(T)` of `[-Infinity]`).
-            JsonNode::Scalar(Scalar::Infinite { negative }) if name == "JsonToken" && standard == 0 => {
+            JsonNode::Scalar(_) if standard == 9 => return Err(no_number(name, standard, language)),
+            // An infinite number: its written text (json/AyJsonReadFromTolerant.al:137 `arr_neg_infinity`, `Format(T)` of `[-Infinity]`).
+            JsonNode::Scalar(Scalar::Infinite { negative }) if standard == 0 => {
                 crate::json::infinite_text(*negative).to_string()
             }
-            _ => {
-                return Err(
-                    format!("Format of {name} with content (standard format {standard}) is not pinned yet").into(),
-                );
+            JsonNode::Scalar(value) => {
+                let value = value.clone();
+                drop(held);
+                return token_text(l, &value, standard);
             }
         },
         LibraryValue::Empty if name == "JsonObject" => "{}".to_string(),
@@ -65,7 +68,7 @@ pub(crate) fn format_json(name: &str, l: &Handle, standard: i32) -> Result<Strin
         // Standard format 9 of a JsonArray nobody touched raises (corpus:"LT JsT WriteTo Streams" FormatOfEmptyJsonArrays
         // `untouched format 9`).
         LibraryValue::Empty if name == "JsonArray" && standard == 9 => {
-            return Err(crate::format::no_such_format(9, "JsonArray"));
+            return Err(no_such_format(9, "JsonArray"));
         }
         LibraryValue::Empty if matches!(name, "JsonValue" | "JsonToken") => "null".to_string(),
         _ => return Err(format!("Format of a {name} (standard format {standard}) is not pinned yet").into()),
@@ -78,7 +81,13 @@ pub(crate) fn format_json(name: &str, l: &Handle, standard: i32) -> Result<Strin
 /// type. Measured on: an object or an array with members, an empty JsonObject or JsonArray (BC has no separate never-touched
 /// state), a JsonToken holding an object, an array or a whole number, 9 of a JsonValue or JsonToken never used, and 9 of any other null
 /// JsonToken (corpus PR 2578, the Format cells). `None`: another shape, which keeps the arms of [`format_json`].
-fn standard_1_2_or_9(name: &str, l: &Handle, standard: i32, container: bool) -> Option<Result<String, FormatFail>> {
+fn standard_1_2_or_9(
+    name: &str,
+    l: &Handle,
+    standard: i32,
+    container: bool,
+    language: i32,
+) -> Option<Result<String, FormatFail>> {
     if !matches!(standard, 1 | 2 | 9) {
         return None;
     }
@@ -101,25 +110,85 @@ fn standard_1_2_or_9(name: &str, l: &Handle, standard: i32, container: bool) -> 
     if !measured {
         return None;
     }
-    crate::assumptions::assume(crate::assumptions::Assumption::FormatJsonStandardFormats);
+    assume(Assumption::FormatJsonStandardFormats);
     Some(if standard == 9 {
-        Err(crate::format::no_such_format(9, name))
+        Err(no_such_format(9, name))
     } else {
-        format_json(name, l, 0)
+        format_json(name, l, 0, language)
     })
 }
 
-/// A JsonValue that holds a value (or was set to null) formats as its WriteTo text at standard formats 0, 1 and 2,
-/// for every kind of value: numbers, Char and Option as numbers, text quoted and escaped, dates and times as JSON
-/// strings; standard format 9 raises InvalidStandardFormat, also for null (json/json/
-/// corpus:"LT Y44 Format JsonValue" FormatJsonValue_Numbers corpus:"LT Y44 Format JsonValue"/FormatJsonValue_Numbers, _TextLike corpus:"LT Y44 Format JsonValue"/FormatJsonValue_TextLike, _DateTime corpus:"LT Y44 Format JsonValue"/FormatJsonValue_DateTime,
-/// _StandardFormats_Scalars corpus:"LT Y44 Format JsonValue"/FormatJsonValue_StandardFormats_Scalars, _StandardFormats_DatesAndNull corpus:"LT Y44 Format JsonValue"/FormatJsonValue_StandardFormats_DatesAndNull). Formats 3 to 8 are not pinned.
-fn json_value_scalar(l: &Handle, standard: i32) -> Result<String, FormatFail> {
-    match standard {
-        0..=2 => write(l),
-        9 => Err(crate::format::no_such_format(9, "JsonValue")),
-        _ => Err(format!("Format of JsonValue with content (standard format {standard}) is not pinned yet").into()),
+/// The text of a JsonToken holding `value` (`l`), in a format that has one. Of a text only `"old"` is pinned
+/// (corpus:"LT AY JsonToken SelectTokens"/SelectTokens_InvalidPath_2), so every text stays marked.
+fn token_text(l: &Handle, value: &Scalar, standard: i32) -> Result<String, FormatFail> {
+    let text = write(l)?;
+    if standard != 0 || !token_text_pinned(value, &text) {
+        assume(Assumption::FormatJsonAnyContent);
     }
+    Ok(text)
+}
+
+/// Whether the text of a JsonToken holding `value` in format 0 is pinned: a whole number (corpus:"LT AY JsonToken SelectTokens":
+/// 64-66 `1@a[0].n`, corpus:"LT AY JsonToken SelectTokens"/SelectTokens_ArrayAndValueToken_2 `7@`) and a number with a fraction as its
+/// plain digits (json/AyJsonReadFromTolerant.al:163 `neg_zero_one_point_five`, `Format(T)` of -1.5).
+fn token_text_pinned(value: &Scalar, text: &str) -> bool {
+    match value {
+        Scalar::Val(Value::Integer(_) | Value::BigInteger(_)) => true,
+        Scalar::Val(Value::Decimal(d)) | Scalar::Double(d) => !d.fract().is_zero() && d.normalize().to_string() == text,
+        _ => false,
+    }
+}
+
+/// The error of a standard format number no Json type has. Its text is measured in English only.
+fn no_number(name: &str, standard: i32, language: i32) -> FormatFail {
+    assume(Assumption::FormatJsonAnyContent);
+    if language == 1033 {
+        no_such_format(standard, name)
+    } else {
+        let code = "InvalidStandardFormat";
+        let probe = "the error of a standard format number a Json type lacks, in a language other than English";
+        FormatFail::Error {
+            message: crate::native::unpinned_text_error(code, probe).message,
+            code: code.into(),
+        }
+    }
+}
+
+/// `Format(Json, Length, '<...>')`: BC reads neither the string, whatever it holds, nor the length, and gives the text of format
+/// 0. `None` for another value, under a format region (not measured), and for a lone `<Standard Format,N>` of an existing number
+/// without a length, which is `Format(Json, 0, N)`.
+pub(crate) fn under_format_string(
+    v: &Value,
+    length: i32,
+    template: &str,
+    ctx: &dyn FormatCtx,
+) -> Option<Result<String, FormatFail>> {
+    let Value::Library(name, l) = v else { return None };
+    let as_number = matches!(
+        template,
+        "<Standard Format,0>" | "<Standard Format,1>" | "<Standard Format,2>"
+    );
+    if !is_json(name.as_str())
+        || region_in_force(ctx).is_some()
+        || ctx.region_unpinned().is_some()
+        || (as_number && length == 0)
+    {
+        return None;
+    }
+    assume(Assumption::FormatJsonAnyContent);
+    Some(format_json(name.as_str(), l, 0, ctx.language()))
+}
+
+pub(crate) fn is_json(name: &str) -> bool {
+    matches!(name, "JsonObject" | "JsonArray" | "JsonValue" | "JsonToken")
+}
+
+/// `s`, the text of a Json value, in a length other than 0: cut to it, padded on the right in a positive one.
+pub(crate) fn with_length(s: &str, length: i32) -> String {
+    assume(Assumption::FormatJsonAnyContent);
+    let cut: String = s.chars().take(length.unsigned_abs() as usize).collect();
+    let pad = usize::try_from(length).map_or(0, |n| n.saturating_sub(cut.chars().count()));
+    format!("{cut}{}", " ".repeat(pad))
 }
 
 fn write(l: &Handle) -> Result<String, FormatFail> {
@@ -128,5 +197,26 @@ fn write(l: &Handle) -> Result<String, FormatFail> {
         Ok(()) => Ok(out),
         Err(crate::native::Signal::Unsupported(why)) => Err(FormatFail::Unsupported(why.into_reason())),
         Err(_) => Err("Format of a JSON value the writer refuses".to_string().into()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The error of a number no Json type has keeps its code in every language; its text is known in English only.
+    #[test]
+    fn the_text_of_a_missing_number_is_known_in_english_only() {
+        for (language, unpinned) in [(1033, false), (1031, true), (1036, true)] {
+            let FormatFail::Error { message, code } = no_number("JsonObject", 3, language) else {
+                panic!("no error");
+            };
+            assert_eq!(code, "InvalidStandardFormat");
+            let error = crate::native::AlError {
+                message,
+                ..Default::default()
+            };
+            assert_eq!(crate::native::text_unpinned(&error), unpinned, "{language}");
+        }
     }
 }

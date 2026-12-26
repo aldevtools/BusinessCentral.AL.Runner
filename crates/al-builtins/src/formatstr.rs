@@ -188,6 +188,9 @@ fn format_with_places(
     if template == "<Text>" && matches!(v, Value::Library(crate::library_kind::LibraryKind::TextBuilder, _)) {
         return format_value(v, length, 0, ctx).map_err(fail);
     }
+    if let Some(text) = crate::format_json::under_format_string(v, length, template, ctx) {
+        return text.map_err(fail);
+    }
     if let Some(out) = option_number_in_length(v, length, template) {
         return Ok(out);
     }
