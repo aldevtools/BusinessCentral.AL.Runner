@@ -326,17 +326,17 @@ fn the_first_use_after_a_clear_in_the_handler_runs_the_request_pages_on_init() {
 }
 
 /// A report with a SaveValues request page starts its page at a first use in any case; in a handler with a MarkedOnly record the
-/// same first use does not run the page's OnInit a second time.
+/// same first use does not run the page's OnInit a second time, and does not rest on `report-handler-record-argument`.
 #[test]
 fn a_first_use_in_the_handler_of_a_report_with_save_values_runs_the_request_pages_on_init_once() {
-    let got = outcomes(
+    let got = marks(
         r#"
         [ReportHandler] procedure KeptHandler(var R: Report "RH Kept") var V: Report "RH Kept";
         begin L.Take(); V.UseRequestPage(false); Check('OnInitReport;RP OnInit;', L.Take()); end;
         [Test] [HandlerFunctions('KeptHandler')] procedure Once() var Row: Record "RH Row";
         begin Seed(); Row.Get(2); Row.Mark(true); Row.MarkedOnly(true); Report.RunModal(Report::"RH Kept", true, false, Row); end;"#,
     );
-    assert!(got.iter().all(|(_, o)| *o == Outcome::Pass), "{got:?}");
+    assert_eq!(got, [Vec::<Assumption>::new()]);
 }
 
 /// The report the handler got runs once: a second SaveAs raises, wherever the first one was (cells Window_EuSu, Window_Shsp).

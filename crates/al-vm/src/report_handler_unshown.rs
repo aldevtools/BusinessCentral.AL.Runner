@@ -229,12 +229,12 @@ impl Session {
     pub(crate) fn handler_first_use(&mut self, inst: &Inst) -> Result<(), Signal> {
         let report = inst.borrow().object as usize;
         if self.handler_with_record(report).is_some() {
-            // It ran already where the report has a SaveValues request page (`used_first_without_start`).
+            // It ran already where the report has a SaveValues request page (`used_first_without_start`): no entry there.
             if !self.request_page_init_done(inst) {
                 self.request_page_init_at_first_use(inst)?;
-            }
-            if self.request_page_init_done(inst) {
-                assume(Assumption::ReportHandlerRecordArgument);
+                if self.request_page_init_done(inst) {
+                    assume(Assumption::ReportHandlerRecordArgument);
+                }
             }
         }
         Ok(())
