@@ -1,7 +1,6 @@
 //! A record handed by value from a Card to a procedure of its ListPart or of the Card itself (al-runner issue 9839):
-//! the copy has the view of a fresh record in the shapes corpus PR 1780 (record/filters/ByValuePagePartProcedureView.al,
-//! open) measures, flagged by `by-value-page-procedure`. The shapes it does not measure keep main's refusal. The AL is the
-//! neighbor app's (9839-byvalue-page-procedure of runner PR 9868), one copy.
+//! the copy has the view of a fresh record in the shapes corpus:"REC BVPP Tests" measures. The shapes it does
+//! not measure keep main's refusal. The AL is the neighbor app's (9839-byvalue-page-procedure of runner PR 9868), one copy.
 
 use crate::record_copy_reports::{PASS, VIEW_REFUSED, check, run};
 
@@ -10,7 +9,6 @@ const SRC: &str = include_str!("../fixtures/9839-byvalue-page-procedure/ByValueP
 #[test]
 fn a_record_handed_from_a_card_to_a_page_procedure_gets_a_fresh_view_in_the_measured_shapes() {
     let o = run(SRC, "BVPP N Probe Cells");
-    // No filter (nothing to drop) and the codeunit control (pinned by corpus:"BVV By Value View Tests") are not flagged.
     let want = [
         (
             "ByValue_HostRecToPartProc_FromOnAfterGetRecord_HostOpenedWithoutFilter",
@@ -20,122 +18,126 @@ fn a_record_handed_from_a_card_to_a_page_procedure_gets_a_fresh_view_in_the_meas
         (
             "ByValue_HostRecToPartProc_FromOnAfterGetRecord_HostOpenedWithRangeOnNo",
             PASS,
-            true,
+            false,
         ),
         (
             "ByValue_HostRecToPartProc_FromOnAfterGetRecord_FlowFilterSetInTrigger",
             PASS,
-            true,
+            false,
         ),
-        ("ByValue_HostRecToPartProc_FromOnAction", PASS, true),
-        ("ByValue_PageLocalRecToOwnProc", PASS, true),
-        ("ByValue_PageGlobalRecToOwnProc", PASS, true),
-        ("ByValue_PageLocalRecToPartProc", PASS, true),
+        ("ByValue_HostRecToPartProc_FromOnAction", PASS, false),
+        ("ByValue_PageLocalRecToOwnProc", PASS, false),
+        ("ByValue_PageGlobalRecToOwnProc", PASS, false),
+        ("ByValue_PageLocalRecToPartProc", PASS, false),
         ("ByValue_PageLocalRecToCodeunitProc_Control", PASS, false),
-        ("ByValue_HostRecToPartProc_FromOnOpenPage", PASS, true),
-        ("ByValue_PageLocalRecToOwnProc_FromOnOpenPage", PASS, true),
+        ("ByValue_HostRecToPartProc_FromOnOpenPage", PASS, false),
+        ("ByValue_PageLocalRecToOwnProc_FromOnOpenPage", PASS, false),
         (
             "ByValue_Route_OpenView_HostRecToPartProc_FromOnAfterGetRecord_FlowFilterSetInTrigger",
             PASS,
-            true,
+            false,
         ),
         (
             "ByValue_Route_OpenEdit_HostRecToPartProc_FromOnAfterGetRecord_FlowFilterSetInTrigger",
             PASS,
-            true,
+            false,
         ),
         (
             "ByValue_Route_RunModal_HostRecToPartProc_FromOnAfterGetRecord_FlowFilterSetInTrigger",
             PASS,
-            true,
+            false,
         ),
         (
             "ByValue_Route_RunPageHandler_HostRecToPartProc_FromOnAfterGetRecord_FlowFilterSetInTrigger",
             PASS,
-            true,
+            false,
         ),
         (
             "ByValue_Route_OpenView_PageLocalRecToOwnProc_FromOnOpenPage",
             PASS,
-            true,
+            false,
         ),
         (
             "ByValue_Route_OpenEdit_PageLocalRecToOwnProc_FromOnOpenPage",
             PASS,
-            true,
+            false,
         ),
         (
             "ByValue_Route_RunModal_PageLocalRecToOwnProc_FromOnOpenPage",
             PASS,
-            true,
+            false,
         ),
         (
             "ByValue_Route_RunPageHandler_PageLocalRecToOwnProc_FromOnOpenPage",
             PASS,
-            true,
+            false,
         ),
         ("ByValue_Route2_OpenView_HostRecToPartProc_FromOnAction", PASS, false),
         ("ByValue_Route2_OpenEdit_HostRecToPartProc_FromOnAction", PASS, false),
-        ("ByValue_Route2_RunModal_HostRecToPartProc_FromOnAction", PASS, true),
+        ("ByValue_Route2_RunModal_HostRecToPartProc_FromOnAction", PASS, false),
         (
             "ByValue_Route2_RunPageHandler_HostRecToPartProc_FromOnAction",
             PASS,
-            true,
+            false,
         ),
-        ("ByValue_Route2_OpenView_PageLocalRecToOwnProc", PASS, true),
-        ("ByValue_Route2_OpenEdit_PageLocalRecToOwnProc", PASS, true),
-        ("ByValue_Route2_RunModal_PageLocalRecToOwnProc", PASS, true),
-        ("ByValue_Route2_RunPageHandler_PageLocalRecToOwnProc", PASS, true),
-        ("ByValue_Route2_OpenView_PageGlobalRecToOwnProc", PASS, true),
-        ("ByValue_Route2_OpenEdit_PageGlobalRecToOwnProc", PASS, true),
-        ("ByValue_Route2_RunModal_PageGlobalRecToOwnProc", PASS, true),
-        ("ByValue_Route2_RunPageHandler_PageGlobalRecToOwnProc", PASS, true),
-        ("ByValue_Route2_OpenView_PageLocalRecToPartProc", PASS, true),
-        ("ByValue_Route2_OpenEdit_PageLocalRecToPartProc", PASS, true),
-        ("ByValue_Route2_RunModal_PageLocalRecToPartProc", PASS, true),
-        ("ByValue_Route2_RunPageHandler_PageLocalRecToPartProc", PASS, true),
+        ("ByValue_Route2_OpenView_PageLocalRecToOwnProc", PASS, false),
+        ("ByValue_Route2_OpenEdit_PageLocalRecToOwnProc", PASS, false),
+        ("ByValue_Route2_RunModal_PageLocalRecToOwnProc", PASS, false),
+        ("ByValue_Route2_RunPageHandler_PageLocalRecToOwnProc", PASS, false),
+        ("ByValue_Route2_OpenView_PageGlobalRecToOwnProc", PASS, false),
+        ("ByValue_Route2_OpenEdit_PageGlobalRecToOwnProc", PASS, false),
+        ("ByValue_Route2_RunModal_PageGlobalRecToOwnProc", PASS, false),
+        ("ByValue_Route2_RunPageHandler_PageGlobalRecToOwnProc", PASS, false),
+        ("ByValue_Route2_OpenView_PageLocalRecToPartProc", PASS, false),
+        ("ByValue_Route2_OpenEdit_PageLocalRecToPartProc", PASS, false),
+        ("ByValue_Route2_RunModal_PageLocalRecToPartProc", PASS, false),
+        ("ByValue_Route2_RunPageHandler_PageLocalRecToPartProc", PASS, false),
         ("ByValue_Route2_OpenView_HostRecToPartProc_FromOnOpenPage", PASS, false),
         ("ByValue_Route2_OpenEdit_HostRecToPartProc_FromOnOpenPage", PASS, false),
-        ("ByValue_Route2_RunModal_HostRecToPartProc_FromOnOpenPage", PASS, true),
+        ("ByValue_Route2_RunModal_HostRecToPartProc_FromOnOpenPage", PASS, false),
         (
             "ByValue_Route2_RunPageHandler_HostRecToPartProc_FromOnOpenPage",
             PASS,
-            true,
+            false,
         ),
         (
             "ByValue_Route2_OpenView_HostRecToPartProc_FromOnAfterGetRecord_AfterNext",
             PASS,
-            true,
+            false,
         ),
-        ("ByValue_Global_RunTrap_LocalToGlobalOwnProc_FromOnAction", PASS, true),
-        ("ByValue_Global_OpenView_LocalToGlobalOwnProc_FromOnAction", PASS, true),
-        ("ByValue_Global_OpenEdit_LocalToGlobalOwnProc_FromOnAction", PASS, true),
-        ("ByValue_Global_RunModal_LocalToGlobalOwnProc_FromOnAction", PASS, true),
+        ("ByValue_Global_RunTrap_LocalToGlobalOwnProc_FromOnAction", PASS, false),
+        ("ByValue_Global_OpenView_LocalToGlobalOwnProc_FromOnAction", PASS, false),
+        ("ByValue_Global_OpenEdit_LocalToGlobalOwnProc_FromOnAction", PASS, false),
+        ("ByValue_Global_RunModal_LocalToGlobalOwnProc_FromOnAction", PASS, false),
         (
             "ByValue_Global_RunPageHandler_LocalToGlobalOwnProc_FromOnAction",
             PASS,
-            true,
+            false,
         ),
-        ("ByValue_Global_RunTrap_LocalToGlobalOwnProc_FromOnOpenPage", PASS, true),
+        (
+            "ByValue_Global_RunTrap_LocalToGlobalOwnProc_FromOnOpenPage",
+            PASS,
+            false,
+        ),
         (
             "ByValue_Global_OpenView_LocalToGlobalOwnProc_FromOnOpenPage",
             PASS,
-            true,
+            false,
         ),
         (
             "ByValue_Global_OpenEdit_LocalToGlobalOwnProc_FromOnOpenPage",
             PASS,
-            true,
+            false,
         ),
         (
             "ByValue_Global_RunModal_LocalToGlobalOwnProc_FromOnOpenPage",
             PASS,
-            true,
+            false,
         ),
         (
             "ByValue_Global_RunPageHandler_LocalToGlobalOwnProc_FromOnOpenPage",
             PASS,
-            true,
+            false,
         ),
     ];
     check(&o, &want);

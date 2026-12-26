@@ -13,12 +13,8 @@ bg-task-worker-last-error
 blob-never-loaded-not-stored
 by-value-hand-on-view
 by-value-load-fields-after-read
-by-value-own-table-local-copy
-by-value-page-procedure
-by-value-page-rec
 by-value-record-no-auto-calc
 by-value-report-procedure
-by-value-table-proc-other-table
 by-value-temporary-adhoc-key
 clear-all-register-single-instance
 clear-all-register-tree
