@@ -1386,7 +1386,7 @@ fn rewrite_al_quotes(raw: &str) -> String {
 /// `(a(b)c)rest` → (`a(b)c`, `rest`). Parentheses inside a quoted value or name do not count: GetView quotes
 /// a value such as `Diana's (Meals` as `'Diana''s (Meals'` (apostrophes doubled, corpus:"Test Filter Quoted Literals"/SetFilter_QuotedDoubledSingleQuote_MatchesLiterally),
 /// and SetView must read it back. A view whose quotes do not pair is scanned as before, quotes ignored.
-fn balanced(s: &str) -> Option<(&str, &str)> {
+pub(crate) fn balanced(s: &str) -> Option<(&str, &str)> {
     balanced_with(s, true).or_else(|| balanced_with(s, false))
 }
 

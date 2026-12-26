@@ -14,7 +14,7 @@ use al_builtins::value::RtType;
 
 /// An empty `1()` or `FILTER()` value on a field of type `ty` sets the filter BC writes back as `==`, which keeps every row:
 /// on a Text, Date or Integer field (corpus:"LT Y51 SetView Shapes"/SetView_EmptyFilterValue).
-fn empty_filter_keeps_every_row(kind: &str, ty: &RtType) -> bool {
+pub(crate) fn empty_filter_keeps_every_row(kind: &str, ty: &RtType) -> bool {
     matches!(
         (kind, ty),
         ("1" | "FILTER", RtType::Text(_) | RtType::Date | RtType::Integer)
