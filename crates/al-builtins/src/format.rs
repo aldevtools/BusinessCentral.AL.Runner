@@ -63,6 +63,11 @@ pub trait FormatCtx {
     fn record_id_namespace(&self, table: u32) -> Option<Option<String>> {
         self.record_id_table(table).map(|(_, namespace)| namespace)
     }
+    /// Whether an Option field of a system table has these members (false where the context knows no program).
+    fn system_table_option(&self, members: &[String]) -> bool {
+        let _ = members;
+        false
+    }
     /// Whether the target BC version has the behavior of `gate` (false where the context knows no target).
     fn format_gate(&self, gate: al_version::Gate) -> bool {
         let _ = gate;
@@ -274,6 +279,18 @@ pub fn ml_entry_in_language(ml: &str, language: i32) -> Result<(Option<String>, 
             ));
         }
     };
+    let entries = ml_entries(ml)?;
+    let find = |c: &str| {
+        entries
+            .iter()
+            .find(|(k, _)| k.eq_ignore_ascii_case(c))
+            .map(|(_, t)| t.clone())
+    };
+    Ok((find(code).or_else(|| find("ENU")), code))
+}
+
+/// The entries (language code, text) of a multi-language property as written, `Err` for one that is not a list of literals.
+pub fn ml_entries(ml: &str) -> Result<Vec<(String, String)>, String> {
     let mut entries = Vec::new();
     let (mut start, mut quoted) = (0, false);
     let mut parts = Vec::new();
@@ -298,13 +315,7 @@ pub fn ml_entry_in_language(ml: &str, language: i32) -> Result<(Option<String>, 
         };
         entries.push((k.trim().to_string(), text.replace("''", "'")));
     }
-    let find = |c: &str| {
-        entries
-            .iter()
-            .find(|(k, _)| k.eq_ignore_ascii_case(c))
-            .map(|(_, t)| t.clone())
-    };
-    Ok((find(code).or_else(|| find("ENU")), code))
+    Ok(entries)
 }
 
 /// Why a format did not produce a text.
@@ -907,6 +918,7 @@ pub fn boolean_call_text(
 /// record shows the blank form).
 fn blob_text(b: &crate::stream::BlobRef, ctx: &dyn FormatCtx) -> String {
     let buf = b.borrow();
+    crate::stream_live_view::look_at_left(&buf);
     // ADR-040: the text shows whether the buffer holds data, which a pending buffer cannot say.
     match &buf.render_pending {
         // Content carried unread in the company build is never empty (a re-encoded picture, a re-zipped package):
@@ -1558,14 +1570,10 @@ fn recordid_key_text(k: &Value, key_standard: i32, ctx: &dyn FormatCtx) -> Resul
 }
 
 /// Whether the key value `k` of a RecordId is a Decimal whose text `t` holds a comma, which the RecordId's text quotes:
-/// `ERK Decimal: "1,000"` (corpus PR 1877, format-evaluate/EvaluateRecordIdValueForms.al:430 and the other `"1,000"` rows; assumption
-/// `evaluate-record-id-key-values`).
+/// `ERK Decimal: "1,000"` (corpus:"ERK Value Forms"/RecordId_ValueForms_Decimal_One, `_Decimal_Before`,
+/// `_Decimal_After`).
 fn decimal_with_comma(k: &Value, t: &str) -> bool {
-    let quoted = matches!(k, Value::Decimal(_)) && t.contains(',');
-    if quoted {
-        crate::assumptions::assume(crate::assumptions::Assumption::EvaluateRecordIdKeyValues);
-    }
-    quoted
+    matches!(k, Value::Decimal(_)) && t.contains(',')
 }
 
 #[cfg(test)]

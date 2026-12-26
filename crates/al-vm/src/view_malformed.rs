@@ -397,11 +397,18 @@ impl Session {
         let mut read = walk.parts();
         if let Ok((text, kept)) = &mut read {
             kept.rewritten |= (kept.dropped && walk.items.len() > 1) || !walk.as_the_reader();
-            if kept.rewritten && kept.unknown.is_none() {
+            if (kept.rewritten || kept.wrong_directions) && kept.unknown.is_none() {
                 // One quote in each of two values: the reader pairs them.
                 let split_alike = conditions_of_the_reader(text).is_some_and(|c| c.len() == kept.conditions.len());
                 let quotes = || format!("SetView with quotes in several values: `{view}`");
-                kept.unknown = kept.doubtful.take().or_else(|| (!split_alike).then(quotes));
+                let doubt = kept.doubtful.take().or_else(|| (!split_alike).then(quotes));
+                // A wrong number of directions raises in the reader too. Where nothing else needs another text, a doubt leaves
+                // that error and the key the record has: no cell has the key beside it.
+                if kept.rewritten {
+                    kept.unknown = doubt;
+                } else {
+                    kept.rewritten = doubt.is_none();
+                }
             }
         }
         let pinned = walk.steps.iter().all(|r| r.include(of, temporary));
@@ -651,6 +658,11 @@ impl<'a> Walk<'a> {
             self.step(rest.is_empty() || rest.len() + 1 == after.len(), Receivers::Every);
         }
         self.directions(&mut kept);
+        if !kept.wrong_directions && kept.sorting.iter().any(|&p| self.unsortable(p)) {
+            // BC raises, the reader sorts.
+            let why = "SetView with a SORTING of a FlowFilter, or of a FlowField on a temporary record";
+            kept.unknown.get_or_insert(why.to_string());
+        }
         Ok((kept.text(), kept))
     }
 
@@ -682,9 +694,27 @@ impl<'a> Walk<'a> {
         // The reader counts the fields of SORTING, raises before it sets the key, and does not sort by fields without a key in
         // several directions.
         let mixed = descending.contains(&true) && descending.contains(&false);
-        kept.rewritten |= kept.wrong_directions || (key != kept.sorting && count == key.len());
+        kept.rewritten |= key != kept.sorting && count == key.len();
         kept.rewritten |= of_table.is_none() && count == key.len() && mixed;
+        if kept.wrong_directions && of_table.is_none() && !key.iter().all(|&p| self.orders_rows(p)) {
+            let why = "SetView with a wrong number of directions for a SORTING of a Blob, a Media field, a FlowField or a FlowFilter";
+            kept.doubtful.get_or_insert(why.to_string());
+        }
         kept.sorting = key;
+    }
+
+    fn unsortable(&self, pos: usize) -> bool {
+        match self.session.engine.field_facts[self.t.object as usize][pos].class {
+            FieldClass::FlowFilter => true,
+            _ => self.temporary && !self.t.fields[pos].stored,
+        }
+    }
+
+    /// Whether field `pos` is one the table stores with a value that sorts, as every field in the cells about ORDER.
+    fn orders_rows(&self, pos: usize) -> bool {
+        use al_builtins::library_kind::LibraryKind::{Blob, Media, MediaSet};
+        let field = &self.t.fields[pos];
+        field.stored && !matches!(field.ty, RtType::Library(Blob | Media | MediaSet))
     }
 
     /// The fields of the SORTING of the names `inner`: the names of no field are dropped.
@@ -714,15 +744,6 @@ impl<'a> Walk<'a> {
                 // `named` keeps the reason, or stops.
                 Named::Timestamp | Named::Unread | Named::AsTheReader(_) => {}
             }
-        }
-        let unsortable = |p: usize| match self.session.engine.field_facts[self.t.object as usize][p].class {
-            FieldClass::FlowFilter => true,
-            _ => self.temporary && !self.t.fields[p].stored,
-        };
-        if fields.iter().any(|&p| unsortable(p)) {
-            // BC raises, the reader sorts.
-            let why = "SetView with a SORTING of a FlowFilter, or of a FlowField on a temporary record";
-            kept.unknown.get_or_insert(why.to_string());
         }
         if (1..fields.len()).any(|i| fields[..i].contains(&fields[i])) {
             // BC's database refuses the statement, the reader sorts.

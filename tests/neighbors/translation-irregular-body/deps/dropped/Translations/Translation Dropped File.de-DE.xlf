@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<xliff version="1.2" xmlns="urn:oasis:names:tc:xliff:document:1.2">
+  <file datatype="xml" source-language="en-US" target-language="de-DE" original="Translation Dropped File">
+    <body>
+      <group id="body">
+        <trans-unit id="Table 3117142888 - Field 1596556440 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>Lost field</source>
+          <target>Lost field de</target>
+        </trans-unit>
+        <trans-unit id="Enum 3674799623 - EnumValue 1596556440 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>Lost value</source>
+          <target>Lost value de</target>
+        </trans-unit>
+        <trans-unit id="Codeunit 1323192348 - NamedType 3620728498" size-unit="char" translate="yes" xml:space="preserve">
+          <source>Lost label</source>
+          <target>Lost label de</target>
+        </trans-unit>
+        <trans-unit id="Table 1 - Field 2 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>Press <g id="1">a</g> now</source>
+          <target>x</target>
+        </trans-unit>
+      </group>
+    </body>
+  </file>
+</xliff>

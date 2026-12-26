@@ -657,6 +657,9 @@ pub(crate) struct UiState {
 /// What the TestPage client keeps between calls.
 #[derive(Default)]
 pub(crate) struct PageClients {
+    /// Whether the AL code that made the running TestPage call uses its result. `page_op` sets it from `ret_used`, which
+    /// the page's own record operations and triggers overwrite; read this one inside a page call.
+    pub(crate) result_used: bool,
     /// What the action running now did (`pages/action_tally.rs`); armed only around an action of an empty List on its new-row line.
     pub(crate) action_tally: Option<crate::pages::action_tally::ActionTally>,
     /// The TestPage variables whose `Trap()` waits for the next plain `Page.Run` of their page (ADR-012). Several wait at
@@ -707,7 +710,10 @@ pub(crate) struct PageClients {
     /// The xRec fields the next `Modify` hands the table's triggers instead of the stored row: a
     /// page saving a row passes its own xRec (corpus
     /// corpus:"TPARPR Tests"/HostSaveAfterTheTargetEditedTheRowCarriesXRec).
-    pub(crate) page_xrec: Option<Vec<Value>>,
+    pub(crate) page_xrec: Option<crate::pages::modify_record_xrec::SavedRowXRec>,
+    /// The xRec the triggers of a page's running save hold, when a procedure called on Rec in them reads it too
+    /// (`pages/modify_record_xrec.rs` `Session::modify_saved_row`).
+    pub(crate) saved_row_xrec: std::rc::Weak<RefCell<al_builtins::value::RecordState>>,
     /// The insert a top-level card makes now, when its extensions' insert triggers get the page's xRec
     /// (`pages/card_insert_xrec.rs`).
     pub(crate) card_insert: Option<crate::records::page_insert_xrec::CardInsert>,

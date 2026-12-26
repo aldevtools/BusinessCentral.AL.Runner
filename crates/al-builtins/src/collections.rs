@@ -15,6 +15,69 @@ use std::cell::RefCell;
 use std::cmp::Ordering;
 use std::rc::Rc;
 
+/// The items of a List: a `Vec<Value>` that counts the times it was borrowed mutably, so that a `foreach` over it notices
+/// a change (corpus:"LT ClT Ref Semantics"/Foreach_ListAddWhileIterating, ...).
+#[derive(Debug, Clone, Default)]
+pub struct ListVec {
+    items: Vec<Value>,
+    pub version: u64,
+    /// The list `Enum.Ordinals()` and `Enum.Names()` answer: every change raises NotSupportedOperation
+    /// (corpus:"LT CS Collections"/EnumOrdinals_Mutations, EnumNames_Mutations).
+    pub read_only: bool,
+    /// The mutator calls that changed nothing and `collections::with_list_checked` counts, for [`ListVec::changed_since`].
+    pub unchanged_calls: u32,
+}
+
+impl ListVec {
+    /// What a `foreach` keeps of the list it walks.
+    pub fn stamp(&self) -> i64 {
+        (i64::from(self.unchanged_calls) << 32) | i64::from(self.version as u32)
+    }
+
+    /// Whether the items changed since `stamp`, which ends a `foreach`. A call that changed nothing (it raised, answered
+    /// false or had nothing to add or remove) does not count.
+    pub fn changed_since(&self, stamp: i64) -> bool {
+        if self.version as u32 != stamp as u32 {
+            return true;
+        }
+        if self.stamp() != stamp {
+            crate::assumptions::assume(crate::assumptions::Assumption::ListCallThatChangedNothing);
+        }
+        false
+    }
+}
+
+impl From<Vec<Value>> for ListVec {
+    fn from(items: Vec<Value>) -> Self {
+        ListVec {
+            items,
+            version: 0,
+            read_only: false,
+            unchanged_calls: 0,
+        }
+    }
+}
+
+impl FromIterator<Value> for ListVec {
+    fn from_iter<I: IntoIterator<Item = Value>>(iter: I) -> Self {
+        ListVec::from(iter.into_iter().collect::<Vec<_>>())
+    }
+}
+
+impl std::ops::Deref for ListVec {
+    type Target = Vec<Value>;
+    fn deref(&self) -> &Vec<Value> {
+        &self.items
+    }
+}
+
+impl std::ops::DerefMut for ListVec {
+    fn deref_mut(&mut self) -> &mut Vec<Value> {
+        self.version += 1;
+        &mut self.items
+    }
+}
+
 pub const REGISTRY: &[(&str, NativeFn)] = &[
     ("List.Add#1", |_, r, a| {
         with_list(r, |l| {
@@ -33,7 +96,9 @@ pub const REGISTRY: &[(&str, NativeFn)] = &[
         refuse_read_only(&r, "List.AddRange")?;
         let items = list_items(&a[0])?;
         with_list(r, |l| {
-            l.extend(items);
+            if !items.is_empty() {
+                l.extend(items);
+            }
             Ok(Value::Null)
         })
     }),
@@ -109,15 +174,18 @@ pub const REGISTRY: &[(&str, NativeFn)] = &[
             Ok(Value::Integer(at))
         })
     }),
-    ("List.Insert#1", |_, r, a| {
-        let i = index(&a[0])?;
-        with_list(r, |l| {
+    ("List.Insert#1", |c, r, a| {
+        let read_only = is_read_only(&r);
+        let fits = index(&a[0]).ok().map(|i| move |len| i <= len);
+        let done = with_list_checked(r, fits, read_only_error, |l| {
+            let i = index(&a[0])?;
             if i > l.len() {
                 return out_of_range();
             }
             l.insert(i, kept(&a[1]));
             Ok(Value::Boolean(true))
-        })
+        });
+        read_only_false_when_used(c, read_only, done)
     }),
     ("List.Remove#1", |c, r, a| {
         let dictionary = matches!(a[0], Value::Dictionary(_));
@@ -145,40 +213,37 @@ pub const REGISTRY: &[(&str, NativeFn)] = &[
     // With the result used a bad index or range answers false and removes nothing (corpus:"LT ClT List Int"/Int_Remove
     // `removeat 10 ret`, Int_RemoveRange `removerange 4,3`); the statement form raises.
     ("List.RemoveAt#1", |c, r, a| {
-        if c.ret_used() {
-            refuse_read_only(&r, "the result of a change")?;
-        }
-        let done = (|| {
+        let read_only = is_read_only(&r);
+        let fits = index(&a[0]).ok().map(|i| move |len| i < len);
+        let done = with_list_checked(r, fits, read_only_error, |l| {
             let i = index(&a[0])?;
-            with_list(r, |l| {
-                if i >= l.len() {
-                    // GetLastErrorText(true): the text for an error without a privacy classification
-                    // (corpus:"ERR LastErr Codes Test" ListSites_ExcludeFlag `listremoveat_true`; corpus pull
-                    // request 1327).
-                    return crate::native::with_origin(out_of_range(), not_classified());
-                }
-                l.remove(i);
-                Ok(Value::Boolean(true))
-            })
-        })();
-        false_when_used(c.ret_used(), done)
+            if i >= l.len() {
+                // GetLastErrorText(true): the text for an error without a privacy classification
+                // (corpus:"ERR LastErr Codes Test" ListSites_ExcludeFlag `listremoveat_true`; corpus pull
+                // request 1327).
+                return crate::native::with_origin(out_of_range(), not_classified());
+            }
+            l.remove(i);
+            Ok(Value::Boolean(true))
+        });
+        false_when_used(c.ret_used(), read_only_false_when_used(c, read_only, done))
     }),
     ("List.RemoveRange#1", |c, r, a| {
-        if c.ret_used() {
-            refuse_read_only(&r, "the result of a change")?;
-        }
-        let done = (|| {
+        let read_only = is_read_only(&r);
+        let range = index(&a[0]).ok().zip(count(&a[1]).ok());
+        let fits = range.map(|(i, n)| move |len| i + n <= len);
+        let done = with_list_checked(r, fits, read_only_error, |l| {
             let i = index(&a[0])?;
             let n = count(&a[1])?;
-            with_list(r, |l| {
-                if i + n > l.len() {
-                    return range_past_end();
-                }
+            if i + n > l.len() {
+                return range_past_end();
+            }
+            if n > 0 {
                 l.drain(i..i + n);
-                Ok(Value::Boolean(true))
-            })
-        })();
-        false_when_used(c.ret_used(), done)
+            }
+            Ok(Value::Boolean(true))
+        });
+        false_when_used(c.ret_used(), read_only_false_when_used(c, read_only, done))
     }),
     ("List.Reverse#1", |_, r, _| {
         with_list(r, |l| {
@@ -186,17 +251,20 @@ pub const REGISTRY: &[(&str, NativeFn)] = &[
             Ok(Value::Null)
         })
     }),
-    ("List.Set#1", |_, r, a| {
-        let i = index(&a[0])?;
-        with_list(r, |l| match l.get_mut(i) {
-            Some(slot) => {
-                *slot = kept(&a[1]);
-                Ok(Value::Boolean(true))
+    ("List.Set#1", |c, r, a| {
+        let read_only = is_read_only(&r);
+        let fits = index(&a[0]).ok().map(|i| move |len| i < len);
+        let done = with_list_checked(r, fits, read_only_error, |l| {
+            let i = index(&a[0])?;
+            if i >= l.len() {
+                // GetLastErrorText(true): the text for an error without a privacy classification
+                // (corpus:"ERR LastErr Codes Test" ListSites_ExcludeFlag `listset_true`; corpus pull request 1327).
+                return crate::native::with_origin(out_of_range(), not_classified());
             }
-            // GetLastErrorText(true): the text for an error without a privacy classification
-            // (corpus:"ERR LastErr Codes Test" ListSites_ExcludeFlag `listset_true`; corpus pull request 1327).
-            None => crate::native::with_origin(out_of_range(), not_classified()),
-        })
+            l[i] = kept(&a[1]);
+            Ok(Value::Boolean(true))
+        });
+        read_only_false_when_used(c, read_only, done)
     }),
     ("List.GetRange#1", |_, r, a| {
         let i = index(&a[0])?;
@@ -210,17 +278,30 @@ pub const REGISTRY: &[(&str, NativeFn)] = &[
     }),
     // `Set(Index, NewValue, var OldValue)`: the item is replaced and OldValue gets what it held; an index outside the list
     // raises ArgumentOutOfRange and leaves OldValue (corpus:"LT P107 Collections"/P107_ListSetOld,
-    // P107_ListSetOld; corpus:"LT P107 Collections"/P107_ListSetOldInteger, P107_ListSetOldInteger). The Boolean result is not pinned.
+    // P107_ListSetOld; corpus:"LT P107 Collections"/P107_ListSetOldInteger, P107_ListSetOldInteger). The Boolean result is
+    // pinned for no list; a read-only list answers false (`read_only_false_when_used`).
     ("List.Set#2", |c, r, a| {
-        refuse_result(c.ret_used(), "List.Set(Index, NewValue, var OldValue)")?;
-        let i = index(&a[0])?;
+        let read_only = is_read_only(&r);
+        if !read_only {
+            refuse_result(c.ret_used(), "List.Set(Index, NewValue, var OldValue)")?;
+        }
         let new = kept(&a[1]);
-        let old = with_list(r, |l| match l.get_mut(i) {
-            Some(slot) => Ok(std::mem::replace(slot, new)),
-            None => out_of_range(),
-        })?;
-        a[2] = old;
-        Ok(Value::Null)
+        let fits = index(&a[0]).ok().map(|i| move |len| i < len);
+        // A read-only list checks the index first here, unlike the other changes.
+        let done = with_list_checked(r, fits, out_of_range, |l| {
+            let i = index(&a[0])?;
+            if i >= l.len() {
+                return out_of_range();
+            }
+            Ok(std::mem::replace(&mut l[i], new))
+        });
+        match done {
+            Ok(old) => {
+                a[2] = old;
+                Ok(Value::Null)
+            }
+            Err(e) => read_only_false_when_used(c, read_only, Err(e)),
+        }
     }),
     // `GetRange(Index, Count, var Result)`: Result holds the items and nothing else, also when it is the list itself; the
     // errors are those of the other form, and an error leaves Result (corpus:"LT P107 Collections"/P107_ListGetRangeVar, P107_ListGetRangeVar; corpus:"LT P107 Collections"/P107_ListGetRangeVarSelf,
@@ -673,15 +754,82 @@ fn read_list<T>(r: Option<&mut Value>, f: impl FnOnce(&[Value]) -> Result<T, Sig
     }
 }
 
-fn with_list<T>(r: Option<&mut Value>, f: impl FnOnce(&mut Vec<Value>) -> Result<T, Signal>) -> Result<T, Signal> {
+/// The list a mutator changes. `ListVec` counts a change at each mutable borrow of its items, and a `foreach` over the list
+/// raises once the count moved: `f` borrows them mutably only for a call that changes them, so one that raises, answers
+/// false or has nothing to add or remove leaves the loop running (corpus PR 2491, merged, not pinned yet:
+/// ListSetForeachAssert.al; the other such calls: `Assumption::ListCallThatChangedNothing`).
+fn with_list<T>(r: Option<&mut Value>, f: impl FnOnce(&mut ListVec) -> Result<T, Signal>) -> Result<T, Signal> {
+    with_list_checked(r, Some(|_| true), read_only_error, f)
+}
+
+/// [`with_list`] for a call with an index or a count: `fits` says whether its arguments are inside a list of that
+/// length, and is `None` for an index below 1 or a negative count. A read-only list raises NotSupportedOperation; with
+/// arguments that do not fit it answers `unfit`. That answer is marked (`Assumption::ListReadOnlyChange`) only where it
+/// differs from the earlier one: ArgumentOutOfRange for an argument that is no index or count, else NotSupportedOperation.
+///
+/// A call counts in [`ListVec::unchanged_calls`] only if it would end a `foreach` had it been counted as a change. A
+/// read-only list, an index below 1 and a negative count never did.
+fn with_list_checked<T>(
+    r: Option<&mut Value>,
+    fits: Option<impl FnOnce(usize) -> bool>,
+    unfit: fn() -> Result<T, Signal>,
+    f: impl FnOnce(&mut ListVec) -> Result<T, Signal>,
+) -> Result<T, Signal> {
     match r {
         // corpus:"LT CS Collections"/EnumOrdinals_Mutations (Reverse, Add, RemoveAt, Insert, Set, Remove, RemoveRange), EnumNames_Mutations.
         Some(Value::List(l)) if l.borrow().read_only => {
-            error_code("The requested operation is not supported.", "NotSupportedOperation")
+            let converted = fits.is_some();
+            if fits.is_some_and(|fits| fits(l.borrow().len())) {
+                return read_only_error();
+            }
+            let done = unfit();
+            let earlier: Result<T, Signal> = if converted { read_only_error() } else { out_of_range() };
+            if error_code_of(&done) != error_code_of(&earlier) {
+                assume(Assumption::ListReadOnlyChange);
+            }
+            done
         }
-        Some(Value::List(l)) => f(&mut l.borrow_mut()),
+        Some(Value::List(l)) => {
+            let list = &mut *l.borrow_mut();
+            let before = list.version;
+            let done = f(list);
+            if list.version == before && fits.is_some() {
+                list.unchanged_calls = list.unchanged_calls.wrapping_add(1);
+            }
+            done
+        }
         other => Err(Signal::unsupported(format!("list method on {}", other.describe()))),
     }
+}
+
+fn is_read_only(r: &Option<&mut Value>) -> bool {
+    matches!(r, Some(Value::List(l)) if l.borrow().read_only)
+}
+
+/// With the result used, Insert, RemoveAt, RemoveRange and Set on a read-only list answer false and leave the error
+/// they would raise as the last error (`Assumption::ListReadOnlyChange`).
+fn read_only_false_when_used(c: &mut dyn Ctx, read_only: bool, done: Result<Value, Signal>) -> Result<Value, Signal> {
+    match done {
+        Err(Signal::Error(e)) if read_only && c.ret_used() => {
+            assume(Assumption::ListReadOnlyChange);
+            c.set_last_error(*e);
+            Ok(Value::Boolean(false))
+        }
+        other => other,
+    }
+}
+
+/// The error code of a call that raised.
+fn error_code_of<T>(done: &Result<T, Signal>) -> Option<&str> {
+    match done {
+        Err(Signal::Error(e)) => Some(&e.code),
+        _ => None,
+    }
+}
+
+/// A change of the read-only list of `Enum.Names()` or `Enum.Ordinals()` ([`ListVec::read_only`]).
+pub(crate) fn read_only_error<T>() -> Result<T, Signal> {
+    error_code("The requested operation is not supported.", "NotSupportedOperation")
 }
 
 /// A change to a read-only list that is not pinned is refused (`ListVec::read_only`).

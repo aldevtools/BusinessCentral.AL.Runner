@@ -350,6 +350,7 @@ macro_rules! session_fields {
             rest {
                 depth => |s: &Session| s.depth == 0,
                 xp_pass_views => |s: &Session| s.xp_pass_views.is_empty(),
+                xp_last_starts => |s: &Session| s.xp_last_starts.iter().all(|(w, _)| w.strong_count() == 0),
                 frames => |s: &Session| s.frames.is_empty(),
                 runner_steps => |s: &Session| s.runner_steps == 0,
                 // Set and cleared around one interface call (`run_iface`): false whenever no call runs.

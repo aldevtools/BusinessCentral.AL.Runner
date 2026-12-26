@@ -15,7 +15,8 @@
 use super::mat::Entry;
 use super::objects::{Catalog, prop};
 use super::permissions::name_list;
-use super::{Providers, blank, option, pos};
+use super::{Providers, blank, option};
+use crate::platform::set;
 use al_builtins::value::Value;
 use al_data::TableDef;
 use al_ir::{ObjKind, ObjectHead};
@@ -51,10 +52,10 @@ pub(super) fn metadata_permission_set_rel_rows(p: &Providers, t: &TableDef) -> V
         let app = app_of(o);
         let key = |related_app: [u8; 16], related: Value| {
             let mut r = blank(t);
-            r[pos(t, 1)] = Value::Guid(app);
-            r[pos(t, 2)] = role_id(&o.name);
-            r[pos(t, 3)] = Value::Guid(related_app);
-            r[pos(t, 4)] = related;
+            set!(r, t, 1, Value::Guid(app));
+            set!(r, t, 2, role_id(&o.name));
+            set!(r, t, 3, Value::Guid(related_app));
+            set!(r, t, 4, related);
             r
         };
         let mut includes = name_list(*o, "IncludedPermissionSets");
@@ -87,7 +88,7 @@ pub(super) fn metadata_permission_set_rel_rows(p: &Providers, t: &TableDef) -> V
                 match by_name.get(&n).map(Vec::as_slice) {
                     Some([target]) => {
                         let mut r = key(app_of(target), role_id(&target.name));
-                        r[pos(t, 5)] = option(t, 5, ty);
+                        set!(r, t, 5, option(t, 5, ty));
                         out.push(Entry::ok(r));
                     }
                     _ => out.push(Entry::poisoned(

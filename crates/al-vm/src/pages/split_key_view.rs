@@ -26,6 +26,25 @@ use rust_decimal::Decimal as D;
 /// "The line cannot be split." (code TestWrapped, corpus:"Probe ASK More Shapes"/TestPage_New_BetweenAdjacentLines_ThrowsTheLineCannotBeSplit).
 const CANNOT_SPLIT: &str = "The line cannot be split.";
 
+/// The pages of `auto_split_part_pinned`.
+pub(in crate::pages) const SPLIT_PAGES: PinnedPart = PinnedPart {
+    host_type: ir::PageType::Card,
+    host_triggers: &[],
+    part_triggers: &["onnewrecord", "oninsertrecord"],
+    part_properties: &["autosplitkey", "delayedinsert", "sourcetableview"],
+    part_variable_controls: false,
+    part_variable_validate: false,
+    part_field_validate_update: false,
+    part_expression_controls: false,
+    unlinked: false,
+    card_part: false,
+    view_filter: false,
+    sibling_parts: false,
+    user_filter: false,
+    host_temporary: false,
+    part_temporary: false,
+};
+
 impl Session {
     /// The part reads its rows in another order than the primary key ascending.
     pub(in crate::pages) fn reads_in_view_order(rec: &Rec) -> bool {
@@ -45,30 +64,13 @@ impl Session {
     /// - how the host opened: the test's OpenEdit, or the static `Page.RunModal` whose handler gets the page (:560);
     /// - the test's calls since then (`split_calls_pinned`).
     pub(in crate::pages) fn auto_split_part_pinned(&mut self, st: &St, _rec: &Rec) -> Result<bool, Signal> {
-        const PAGES: PinnedPart = PinnedPart {
-            host_type: ir::PageType::Card,
-            host_triggers: &[],
-            part_triggers: &["onnewrecord", "oninsertrecord"],
-            part_properties: &["autosplitkey", "delayedinsert", "sourcetableview"],
-            part_variable_controls: false,
-            part_variable_validate: false,
-            part_field_validate_update: false,
-            part_expression_controls: false,
-            unlinked: false,
-            card_part: false,
-            view_filter: false,
-            sibling_parts: false,
-            user_filter: false,
-            host_temporary: false,
-            part_temporary: false,
-        };
         let by_test = match Self::part_host_opened(st) {
             Some((true, PageMode::Edit, false, false)) => true,
             Some((false, PageMode::Edit, true, true)) => false,
             _ => return Ok(false),
         };
         Ok(self.has_auto_split_key(st)
-            && self.part_pages_are(st, &PAGES)?
+            && self.part_pages_are(st, &SPLIT_PAGES)?
             && self.part_key_is_link_then_integer(st)?
             && Self::split_calls_pinned(st, by_test))
     }
