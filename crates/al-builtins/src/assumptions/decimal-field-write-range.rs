@@ -1,0 +1,11 @@
+DecimalFieldWriteRange => {
+    id: "decimal-field-write-range",
+    assumed: "Every write of AL code to a Decimal field of a record checks the field's range, -999,999,999,999,999.99 to 999,999,999,999,999.99. A value past it raises 'The value of Decimal parameter  is outside of the permitted range. The current value is: <X>. The permitted range is: from -999,999,999,999,999.99 to 999,999,999,999,999.99.' (OutsidePermittedRange) before the field changes. The writers: `Rec.Field :=`, `+=`, `-=`, `*=`, `/=`, `Rec.Validate`, `FieldRef.Value :=`, `FieldRef.Validate`, `List.Get(I, Rec.Field)`, `Dictionary.Get(K, Rec.Field)`, and every write inside a procedure to a `var` Decimal parameter the field was passed to: any right side of `:=`, a compound assignment, `List.Get`, `Dictionary.Get`, the variable of a `foreach`, the start value of a `for`, also after earlier writes (the field then keeps the last value in range), and passed on to a further procedure or event. `List.Get` and `Dictionary.Get` with the result used raise nothing: the call answers false, the error is the last error, and the field keeps its value. The sign, the record (a variable, a temporary one, a table with TableType = Temporary, an array element, a parameter), the field's properties, a table extension's field, a FlowField, a FlowFilter, and the kind and attributes of the caller and the callee do not matter. The error text for a value above 999,999,999,999,999.99 and below 1,000,000,000,000,000 shows the value as it is, also where `Format` raises it, and `Evaluate` into a Decimal rejects such a text of up to 18 digits. The writes a cell of the pinned corpus shows carry no mark (al-builtins `ops/decimal_overflow/field_range.rs` `pinned`). Main's result stays for: a step of a `for` past its start value, a DotNet member's by-reference argument, TransferFields, an XMLport, a page control.",
+    tests: "No Microsoft test. Corpus pull request @PR@, tests/al-language/types/decimal-integer/DecimalFieldWriteRange.al.",
+    probe: "Pinned by the corpus bump that includes corpus pull request @PR@.",
+    awaiting: Awaiting {
+        issues: &[9414],
+        cases: &[r#"corpus-pr@PR@:"DEC FieldWrite Tests""#],
+        since: "2026-12-26",
+    },
+}

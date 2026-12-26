@@ -1,11 +1,11 @@
-//! The range of a record Decimal field: the writers, record kinds and signs whose range error a cell measures. Entry
-//! point: `field_write_range`.
+//! The range of a record Decimal field. Entry point: `field_write_range`.
 //!
-//! BC checks a Decimal field's range, -999,999,999,999,999.99 to 999,999,999,999,999.99, where a value is written, and
-//! raises the range error of `Format` (`format::decimal_range_error`; the value as it is kept to 18 digits, so a compound
-//! assignment shows the computed value) before the field changes. Cells: corpus pull request 1630 (merged,
-//! DecimalOverflowCells.al) and corpus pull request 1669 (merged as cd48874a, not yet in the pin,
-//! DecimalOverflowMore.al), by cell name.
+//! BC checks a Decimal field's range, -999,999,999,999,999.99 to 999,999,999,999,999.99, at every write of AL code to the
+//! field, whatever the writer, the value's sign, the record's kind and the field's properties are, and raises the range error
+//! of `Format` (`format::decimal_range_error`; the value as it is kept to 18 digits, so a compound assignment shows the
+//! computed value) before the field changes. `pinned` names the writes a cell of the pinned corpus shows; every other write
+//! passes through assumption `decimal-field-write-range`. Cells, by name: corpus:"LT DOV Boundary Tests",
+//! corpus:"LT DOX Overflow Tests", corpus:"LT DOX Var Tests" and corpus:"DEC FieldShapes Tests".
 
 use super::super::Arith;
 use crate::assumptions::{Assumption, assume};
@@ -25,13 +25,15 @@ pub enum FieldWrite {
     FieldRefValue,
     /// `FieldRef.Validate(X)`.
     FieldRefValidate,
-    /// A write inside a callee to its `var` Decimal parameter bound to the field, in the shapes of assumption
-    /// `decimal-var-field-range` (al-vm `var_decimal_field.rs` owns the binding; BC checks at the write, issue 9548).
+    /// `List.Get(I, Rec.Field)` or `Dictionary.Get(K, Rec.Field)`.
+    Get,
+    /// A write inside a callee to its `var` Decimal parameter bound to the field (al-vm `var_decimal_field.rs` owns the
+    /// binding).
     VarArgument(VarStore),
 }
 
-/// The write to a `var` Decimal parameter bound to a field (`FieldWrite::VarArgument`), as the cells of corpus pull
-/// request 1669 (DecimalOverflowMore.al, codeunit 73113) tell them apart.
+/// The write to a `var` Decimal parameter bound to a field (`FieldWrite::VarArgument`), as the cells of
+/// corpus:"LT DOX Var Tests" tell them apart.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum VarStore {
     /// `X := V`, `V` a by-value Decimal parameter (`SetTo`).
@@ -44,26 +46,58 @@ pub enum VarStore {
     Product,
     /// `L.Get(1, X)` as a statement, the index 1 (`ListGet`).
     ListGet,
+    /// Any other write: no cell of the pinned corpus has one.
+    Other,
+}
+
+/// The record a written field belongs to.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum FieldRecord {
+    Normal,
+    /// A record variable declared `temporary`.
+    TemporaryVariable,
+    /// A record of a table with `TableType = Temporary`.
+    TemporaryTable,
+}
+
+/// The one property of a written field, as far as a cell of the pinned corpus has it.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum FieldProperty {
+    None,
+    Caption,
+    /// `MaxValue = 100`.
+    MaxValue100,
+    /// `MinValue = -100`.
+    MinValueNeg100,
+    /// `DecimalPlaces = 0 : 2` or `2 : 5`.
+    DecimalPlaces,
+    /// Any other property or value, two properties, a field of a table extension, a FlowField or a FlowFilter.
+    Other,
+}
+
+/// The field a write goes to, as [`pinned`] tells fields apart.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct WrittenField {
+    pub record: FieldRecord,
+    pub property: FieldProperty,
+    /// A `var` parameter the field is bound to: the caller, the callee and the record variable are ones a cell has, and the
+    /// parameter was not written before. True for every other writer.
+    pub route_pinned: bool,
 }
 
 /// The largest Decimal a record field takes, 999,999,999,999,999.99.
 const FIELD_MAX: Decimal = Decimal::from_parts(0x5d89_ffff, 0x0163_4578, 0, false, 2);
 
-/// The value just past the range whose error text 1669 measures, 999,999,999,999,999.995 (`field_assign_995`).
-const PAST_995: Decimal = Decimal::from_parts(0xa763_fffb, 0x0de0_b6b3, 0, false, 3);
+/// The value just past the range whose error text a cell shows, 999,999,999,999,999.995 (`field_assign_995`).
+pub(crate) const PAST_995: Decimal = Decimal::from_parts(0xa763_fffb, 0x0de0_b6b3, 0, false, 3);
 
-/// The range check of writer `write` putting `d` into a record Decimal field. `temporary` gives `Some` with the
-/// record's kind for a stored field, `None` for every other field; it is asked only for a value past the range. A
-/// shape no cell measures keeps main's store.
-pub fn field_write_range(
-    d: Decimal,
-    write: FieldWrite,
-    temporary: impl FnOnce() -> Option<bool>,
-) -> Result<(), Signal> {
+/// The range check of writer `write` putting `d` into a record Decimal field. `field` says which field; it is asked only
+/// for a value past the range.
+pub fn field_write_range(d: Decimal, write: FieldWrite, field: impl FnOnce() -> WrittenField) -> Result<(), Signal> {
     if !past_field_range(&d) {
         return Ok(());
     }
-    out_of_range(d, write, temporary)
+    out_of_range(d, write, field())
 }
 
 /// Whether `d` is past the range of a record Decimal field, either sign.
@@ -74,36 +108,56 @@ pub fn past_field_range(d: &Decimal) -> bool {
 
 #[cold]
 #[inline(never)]
-fn out_of_range(d: Decimal, write: FieldWrite, temporary: impl FnOnce() -> Option<bool>) -> Result<(), Signal> {
-    let at_995 = d.abs() == PAST_995;
-    let text = if at_995 {
-        crate::format::range_error_at_995(&d)
-    } else {
-        crate::format::decimal_range_error(&d)
-    };
-    let Some(crate::format::FormatFail::Error { message, code }) = text else {
-        return Ok(());
-    };
-    let Some(temporary) = temporary() else {
-        return Ok(());
-    };
-    if !measured(write, temporary, d.is_sign_positive(), at_995) {
-        return Ok(());
+fn out_of_range(d: Decimal, write: FieldWrite, field: WrittenField) -> Result<(), Signal> {
+    match crate::format::decimal_range_error(&d) {
+        Some(crate::format::FormatFail::Error { message, code }) => {
+            if !pinned(write, field, d) {
+                assume(Assumption::DecimalFieldWriteRange);
+            }
+            crate::native::raise(message, &code)
+        }
+        Some(crate::format::FormatFail::Unsupported(why)) => Err(Signal::unsupported(why)),
+        None => Ok(()),
     }
-    assume(match write {
-        FieldWrite::VarArgument(_) => Assumption::DecimalVarFieldRange,
-        _ => Assumption::DecimalFieldAssignRange,
-    });
-    crate::native::raise(message, &code)
 }
 
-/// Whether a cell measures the range error of `write` into a field of a record that is `temporary` or not, for a
-/// positive or negative value, past 999,999,999,999,999.995 (`at_995` false: 1,000,000,000,000,000 and beyond) or at
-/// 999,999,999,999,999.995.
-fn measured(write: FieldWrite, temporary: bool, positive: bool, at_995: bool) -> bool {
+/// Whether a cell of the pinned corpus shows the range error of `write` putting `d` into `field`: a value of
+/// 1,000,000,000,000,000 and beyond, or exactly 999,999,999,999,999.995, of either sign.
+fn pinned(write: FieldWrite, field: WrittenField, d: Decimal) -> bool {
+    use FieldRecord as R;
     use FieldWrite as W;
+    let positive = d.is_sign_positive();
+    let at_995 = d.abs() == PAST_995;
+    if !field.route_pinned || (!at_995 && d.abs() < Decimal::from(1_000_000_000_000_000_i64)) {
+        return false;
+    }
+    let param = W::VarArgument(VarStore::Param);
+    match field.property {
+        FieldProperty::None => {}
+        // `prop_caption_1e16`.
+        FieldProperty::Caption => return write == param && field.record == R::Normal && positive && !at_995,
+        // MaxValue_Cells, MinValue_Cells.
+        FieldProperty::MaxValue100 | FieldProperty::MinValueNeg100 => {
+            let sign = positive == (field.property == FieldProperty::MaxValue100);
+            return (matches!(write, W::Assign | W::Validate) || write == param)
+                && field.record == R::Normal
+                && sign
+                && !at_995;
+        }
+        // DecimalPlaces_PastRange_Cells, DecimalPlaces25_PastRange_Cells.
+        FieldProperty::DecimalPlaces => {
+            return (write == W::Assign || write == param) && field.record == R::Normal && !at_995;
+        }
+        FieldProperty::Other => return false,
+    }
+    let temporary = match field.record {
+        R::Normal => false,
+        R::TemporaryVariable => true,
+        // TemporaryTable_Cells.
+        R::TemporaryTable => return (write == W::Assign || write == param) && !at_995,
+    };
     match (write, temporary, at_995) {
-        // 1630 `field_assign_max`, `field_assign_1e15`, `field_minusassign_negmax_max` (-MAX); 1669 `field_assign_995`,
+        // `field_assign_max`, `field_assign_1e15`, `field_minusassign_negmax_max` (-MAX), `field_assign_995`,
         // `field_assign_neg995`.
         (W::Assign, false, _) => true,
         // `temp_assign_1e15`, `temp_assign_neg1e15`.
@@ -126,7 +180,7 @@ fn measured(write: FieldWrite, temporary: bool, positive: bool, at_995: bool) ->
         (W::FieldRefValue, false, true) => positive,
         // `fieldref_validate_1e15`.
         (W::FieldRefValidate, false, false) => positive,
-        // 1669 `field_varset_1e16`, `field_varset_neg1e16`.
+        // `field_varset_1e16`, `field_varset_neg1e16`.
         (W::VarArgument(VarStore::Param), false, false) => true,
         // `temp_varset_1e16`.
         (W::VarArgument(VarStore::Param), true, false) => positive,

@@ -28,7 +28,10 @@ mod exact;
 mod field_range;
 mod triples;
 
-pub use field_range::{FieldWrite, VarStore, field_write_range, past_field_range};
+pub(crate) use field_range::PAST_995;
+pub use field_range::{
+    FieldProperty, FieldRecord, FieldWrite, VarStore, WrittenField, field_write_range, past_field_range,
+};
 
 use super::Arith;
 use crate::assumptions::{Assumption, assume};

@@ -121,6 +121,7 @@ impl Session {
             }
             r => r?,
         };
+        let ret = self.get_into_field(id, args, &values, ret, ret_used, f)?;
         let back = match (receiver, recv) {
             (Some(ir::Arg::Ref(p)), Some(v)) => {
                 let unchanged = before.is_some_and(|b| b.identical(&v));
@@ -153,9 +154,6 @@ impl Session {
         f: &mut Frame,
     ) -> Result<(), Signal> {
         al_builtins::text::check_unaudited()?;
-        if f.bound_fields.is_some() {
-            self.var_decimal_builtin_back(id, args, values, f)?;
-        }
         if let Some((p, v, unchanged)) = recv {
             let how = if unchanged {
                 Store::HandedBack
@@ -1813,9 +1811,8 @@ impl Session {
             _ => crate::consistent_marks::BufferWrite::Other,
         };
         self.note_write_after_consistent(rc, write);
-        // The range check of the measured writers (`ops::field_write_range`); a `var` argument's write-back
-        // (`Store::CallBack`; BC checks at the `:=` inside the callee, `FieldWrite::VarArgument` in
-        // `var_decimal_field.rs`) and a builtin's keep main's store.
+        // The range check of an assignment (`ops::field_write_range`). A `var` argument's write-back (`Store::CallBack`)
+        // was checked at the write inside the callee, a `Get` into the field before its write-back (`var_decimal_field.rs`).
         if let Value::Decimal(d) = &v {
             let write = match how {
                 Store::Assign => Some(ops::FieldWrite::Assign),
@@ -1881,8 +1878,7 @@ impl Session {
         Ok(value)
     }
 
-    /// The range check of `write` putting `d` into field `pos` of `rec` (`ops::field_write_range`): the value is tested
-    /// first, the field's kind (stored, and the record temporary or not) only for a value past the range.
+    /// The range check of `write` putting `d` into field `pos` of `rec` (`ops::field_write_range`).
     pub(crate) fn decimal_field_range(
         &self,
         rec: &Rc<RefCell<al_builtins::value::RecordState>>,
@@ -1890,15 +1886,7 @@ impl Session {
         d: rust_decimal::Decimal,
         write: ops::FieldWrite,
     ) -> Result<(), Signal> {
-        ops::field_write_range(d, write, || {
-            let r = rec.borrow();
-            let stored = self.engine.program.objects[r.table as usize]
-                .table
-                .as_ref()
-                .and_then(|s| s.fields.get(pos))
-                .is_some_and(|f| f.stored);
-            stored.then_some(r.temporary)
-        })
+        ops::field_write_range(d, write, || self.written_field(&rec.borrow(), pos))
     }
 
     pub(crate) fn write(&mut self, p: &ir::Place, v: Value, f: &mut Frame) -> Result<(), Signal> {

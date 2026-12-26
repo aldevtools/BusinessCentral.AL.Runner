@@ -998,33 +998,34 @@ pub(crate) fn pad(s: String, length: i32) -> String {
 
 /// The error of a Decimal outside +-999,999,999,999,999.99 (corpus:"LT SyT Format Basic"/Format_Decimal `af191`, `af193`;
 /// a Duration converted into a Decimal: corpus:"LT P85 Duration Convert"/Duration_To_Integer_BeyondRange `af126`).
-/// `Unsupported` for a value whose 18-digit form is below 1,000,000,000,000,000: no pin shows that text.
+/// Below 1,000,000,000,000,000 a cell shows the text of +-999,999,999,999,999.995 (corpus:"LT DOX Overflow Tests"/FieldRange_995a);
+/// the callers mark the rest ([`below_first_pinned`]).
 pub(crate) fn decimal_range_error(d: &rust_decimal::Decimal) -> Option<FormatFail> {
-    if d.abs() <= rust_decimal::Decimal::new(99_999_999_999_999_999, 2) {
+    let limit = rust_decimal::Decimal::new(99_999_999_999_999_999, 2);
+    if d.abs() <= limit {
         return None;
     }
     // The shown value keeps 18 significant digits: an integer (corpus:"LT ScT Dec Arith"/Decimal_Digits `af83`,
     // corpus:"LT ScT Round"/Power_Values `af205`) and a fraction, whose decimals inside the 18 digits stay
     // (corpus:"LT PnB TextOrder Decimal"/Decimal_QuotientDigits `af422`, corpus:"LT PnB TextOrder Decimal"/Decimal_QuotientDigits `af425`; corpus:"LT P163 Decimal Digits"/P163_Decimal_Multiplication_KeepsDigits `af76`;
     // a negative read from a JSON text, corpus:"LT DB Json Leads"/DecimalRange_SetValueAndAdd; one decimal,
-    // corpus:"LT Y8 BigInt Fraction Compare"/Y8_Decimal_Limit_16Digits). Every pin has 16 or more integer digits.
+    // corpus:"LT Y8 BigInt Fraction Compare"/Y8_Decimal_Limit_16Digits).
     let kept = d
         .round_sf_with_strategy(18, rust_decimal::RoundingStrategy::MidpointAwayFromZero)
         .unwrap_or(*d)
         .normalize();
-    if kept.abs() < rust_decimal::Decimal::from(1_000_000_000_000_000_i64) {
+    if kept.abs() <= limit {
         return Some(FormatFail::Unsupported(format!(
-            "the range error of the Decimal {kept}, below 1,000,000,000,000,000 when kept to 18 digits (not pinned)"
+            "the range error of the Decimal {d}, inside the range when kept to 18 digits (not pinned)"
         )));
     }
     Some(range_error_text(kept))
 }
 
-/// The range error of +-999,999,999,999,999.995, the one value below 1,000,000,000,000,000 whose text a cell shows, for
-/// the record field writers `ops/decimal_overflow/field_range.rs` admits (corpus pull request 1669 at c67f59c1,
-/// DecimalOverflowMore.al `field_assign_995`: `The current value is: 999,999,999,999,999.995.`). `None` for any other.
-pub(crate) fn range_error_at_995(d: &rust_decimal::Decimal) -> Option<FormatFail> {
-    (d.abs() == rust_decimal::Decimal::new(999_999_999_999_999_995, 3)).then(|| range_error_text(d.normalize()))
+/// Whether `d` is past the range of a Decimal ([`decimal_range_error`]) but below 1,000,000,000,000,000, where the pinned
+/// corpus shows few cells.
+pub(crate) fn below_first_pinned(d: &rust_decimal::Decimal) -> bool {
+    d.abs() < rust_decimal::Decimal::from(1_000_000_000_000_000_i64)
 }
 
 /// The range error text of `kept`, a Decimal of 18 significant digits or fewer, normalized.
@@ -1056,6 +1057,10 @@ fn range_error_text(kept: rust_decimal::Decimal) -> FormatFail {
 /// decimals are not printed. The other numbers are not pinned.
 fn format_decimal(d: &rust_decimal::Decimal, standard: i32) -> Result<String, FormatFail> {
     if let Some(e) = decimal_range_error(d) {
+        // `Format(D, 0, 9)` of 999,999,999,999,999.995: corpus:"LT DOX Overflow Tests"/FieldRange_995a `format_995`.
+        if below_first_pinned(d) && !(standard == 9 && *d == crate::ops::PAST_995) {
+            crate::assumptions::assume(crate::assumptions::Assumption::DecimalFieldWriteRange);
+        }
         return Err(e);
     }
     // A Decimal keeps 18 significant digits: 123456789012345.123456 shows as 123456789012345.123 (corpus:"LT ScT Fmt Decimal Nums":
