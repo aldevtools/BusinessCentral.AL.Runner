@@ -119,6 +119,10 @@ codeunit 50110 "NB Open"
     local procedure OnOpen()
     var
         Other: Record "NB Other";
+        Left: Record "NB Left";
+        Trig: Record "NB Trig";
+        Flag: Record "NB Flag";
+        Memo: Codeunit "NB Memo";
         Note: Codeunit "NB Note";
         Id: Integer;
     begin
@@ -133,7 +137,16 @@ codeunit 50110 "NB Open"
                     Error('boom');
                 end;
             'session':
-                StartSession(Id, Codeunit::"NB Child");
+                begin
+                    Done();
+                    StartSession(Id, Codeunit::"NB Child");
+                end;
+            'area':
+                begin
+                    Done();
+                    ApplicationArea('#Basic');
+                    StartSession(Id, Codeunit::"NB Area");
+                end;
             'insert-session':
                 begin
                     Done();
@@ -165,6 +178,52 @@ codeunit 50110 "NB Open"
                     Note.Add(StrSubstNo('imported %1', Other.Count()))
                 else
                     Note.Add('not imported');
+            'depth1':
+                Deeper(1);
+            'depth2':
+                Deeper(2);
+            'depth5':
+                Deeper(5);
+            'endless':
+                Deeper(1000000);
+            'sleep':
+                begin
+                    Sleep(2000);
+                    Note.Add('slept');
+                end;
+            'unknown-table':
+                if Left.IsEmpty() then
+                    Note.Add('empty')
+                else
+                    Note.Add('rows');
+            'unknown-storage':
+                if IsolatedStorage.Contains('nb', DataScope::Module) then
+                    Note.Add('stored')
+                else
+                    Note.Add('nothing stored');
+            'setup-in-open':
+                begin
+                    Memo.Put();
+                    Trig.DeleteAll();
+                end;
+            'setup-after-open':
+                begin
+                    Flag.Id := 1;
+                    Flag.Insert();
+                end;
+        end;
+    end;
+
+    local procedure Deeper(Sessions: Integer)
+    var
+        Seen: Record "NB Seen";
+        Note: Codeunit "NB Note";
+        Id: Integer;
+    begin
+        if Seen.Count() < Sessions then begin
+            Note.Add('open');
+            Commit();
+            StartSession(Id, Codeunit::"NB Started");
         end;
     end;
 
@@ -225,5 +284,99 @@ codeunit 50111 "NB Completed Error"
             Note.Add('gone');
             Error('boom');
         end;
+    end;
+}
+
+table 50103 "NB Left"
+{
+    fields { field(1; Id; Integer) { } }
+    keys { key(PK; Id) { } }
+}
+
+table 50104 "NB Trig"
+{
+    fields { field(1; Id; Integer) { AutoIncrement = true; } }
+    keys { key(PK; Id) { } }
+}
+
+table 50105 "NB Trig Later"
+{
+    fields { field(1; Id; Integer) { AutoIncrement = true; } }
+    keys { key(PK; Id) { } }
+}
+
+table 50106 "NB Trig Log"
+{
+    fields { field(1; Id; Integer) { AutoIncrement = true; } }
+    keys { key(PK; Id) { } }
+}
+
+table 50107 "NB Flag"
+{
+    fields { field(1; Id; Integer) { } }
+    keys { key(PK; Id) { } }
+}
+
+codeunit 50105 "NB Memo"
+{
+    SingleInstance = true;
+
+    var
+        N: Integer;
+
+    procedure Put()
+    begin
+        N := 7;
+    end;
+
+    procedure Get(): Integer
+    begin
+        exit(N);
+    end;
+}
+
+codeunit 50106 "NB Ask"
+{
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"Global Triggers", 'GetDatabaseTableTriggerSetup', '', false, false)]
+    local procedure OnSetup(TableId: Integer; var OnDatabaseInsert: Boolean; var OnDatabaseModify: Boolean; var OnDatabaseDelete: Boolean; var OnDatabaseRename: Boolean)
+    var
+        Flag: Record "NB Flag";
+        Memo: Codeunit "NB Memo";
+    begin
+        if TableId = Database::"NB Trig" then
+            OnDatabaseInsert := Memo.Get() = 7;
+        if TableId = Database::"NB Trig Later" then
+            OnDatabaseInsert := not Flag.IsEmpty();
+    end;
+
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"Global Triggers", 'OnDatabaseInsert', '', false, false)]
+    local procedure OnInsert(RecRef: RecordRef)
+    var
+        Log: Record "NB Trig Log";
+    begin
+        if (RecRef.Number = Database::"NB Trig") or (RecRef.Number = Database::"NB Trig Later") then
+            Log.Insert();
+    end;
+}
+
+codeunit 50107 "NB Insert Trig"
+{
+    trigger OnRun()
+    var
+        Trig: Record "NB Trig";
+        Note: Codeunit "NB Note";
+    begin
+        Trig.Insert();
+        Note.Add('run');
+    end;
+}
+
+codeunit 50109 "NB Area"
+{
+    trigger OnRun()
+    var
+        Note: Codeunit "NB Note";
+    begin
+        Note.Add('[' + ApplicationArea() + ']');
     end;
 }
