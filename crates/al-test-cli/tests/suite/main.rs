@@ -232,6 +232,7 @@ mod outside_sc_pins;
 mod outside_truncate_9097;
 mod own_area_caption_open;
 mod page_bare_run_modal;
+mod page_close_blob_outside_rule;
 mod page_global_binding;
 mod page_line_breaks;
 mod page_object_id;
