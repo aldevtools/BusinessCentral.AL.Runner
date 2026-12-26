@@ -1141,3 +1141,56 @@ fn a_write_in_a_validate_nested_in_a_delete_all_row_stays_in_the_row_xrec() {
     assert_eq!(o[0].1, "Pass", "{:?}", o[0]);
     assert!(o[0].2.contains(&Assumption::XrecInnermostOperation), "{:?}", o[0].2);
 }
+
+/// A table Validate event subscriber that declares `CurrFieldNo` and leaves out xRec: no pinned test has the shape, BC 28.5
+/// gives the Validate's xRec (assumption `xrec-innermost-operation`, corpus PR 2671), so the read is flagged. One that declares
+/// Rec alone is pinned (corpus:"XRS Tests"/BeforeValidateEvent_RecOnly) and stays clean.
+const EVENT_LEFT_OUT: &str = r##"
+table 50196 "EL Row"
+{
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; Serial; Integer) { }
+        field(3; Other; Integer) { }
+    }
+    keys { key(PK; Id) { } }
+    procedure Proc() begin if xRec.Serial <> 7 then Error('got %1', xRec.Serial); end;
+}
+codeunit 50197 "EL Before"
+{
+    [EventSubscriber(ObjectType::Table, Database::"EL Row", 'OnBeforeValidateEvent', 'Other', false, false)]
+    local procedure S(SIGNATURE)
+    begin
+        Rec.Serial += 1000;
+        Rec.Proc();
+    end;
+}
+codeunit 50198 "EL Tests"
+{
+    Subtype = Test;
+    [Test]
+    procedure Validates()
+    var R: Record "EL Row";
+    begin
+        R.Serial := 7;
+        R.Validate(Other, 5);
+    end;
+}
+"##;
+
+#[test]
+fn a_validate_event_subscriber_that_leaves_out_xrec_is_flagged() {
+    let rec = r#"var Rec: Record "EL Row""#;
+    let xrec = r#"var xRec: Record "EL Row""#;
+    for (signature, flagged) in [
+        (format!("{rec}; CurrFieldNo: Integer"), true),
+        (rec.to_string(), false),
+        (format!("{rec}; {xrec}; CurrFieldNo: Integer"), false),
+    ] {
+        let o = run(&EVENT_LEFT_OUT.replace("SIGNATURE", &signature), "EL Tests");
+        assert_eq!(o[0].1, "Pass", "{signature}: {:?}", o[0]);
+        let has = o[0].2.contains(&Assumption::XrecInnermostOperation);
+        assert_eq!(has, flagged, "{signature}: {:?}", o[0].2);
+    }
+}

@@ -420,3 +420,6 @@ XN Uc Tests::Try_BD_V	ASSUMED xrec-innermost-operation (corpus PR 2671)
 XN Uc Tests::Try_OD_CP	ASSUMED xrec-innermost-operation,xrec-insert-delete-call (corpus PR 2671)
 XN Uc Tests::Try_OI_P	ASSUMED xrec-innermost-operation,xrec-insert-delete-call (corpus PR 2671)
 XN Uc Tests::Try_OI_V	ASSUMED xrec-innermost-operation,xrec-insert-delete-call (corpus PR 2671)
+XN Left Tests::LeftOut_Procedure	ASSUMED xrec-innermost-operation (corpus PR 2671)
+XN Left Tests::LeftOut_Codeunit	ASSUMED xrec-innermost-operation (corpus PR 2671)
+XN Left Tests::RecAlone_Procedure	PINNED corpus:"XRS Tests"/BeforeValidateEvent_RecOnly

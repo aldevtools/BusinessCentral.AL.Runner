@@ -316,7 +316,10 @@ impl Session {
         match method {
             RecordOp::Validate if self.engine.program.objects[o].kind == ObjKind::Codeunit => {
                 let facts = &self.engine.object_facts[o];
-                !r.is_trigger && !facts.manual_subscriber && !facts.single_instance
+                !r.is_trigger
+                    && !facts.manual_subscriber
+                    && !facts.single_instance
+                    && !self.validate_event_leaves_out_xrec(d, table)
             }
             RecordOp::Validate => {
                 ((o == table || extension) && r.field.is_some() && named("OnValidate"))
@@ -327,6 +330,20 @@ impl Session {
             RecordOp::Delete => o == table && named("OnDelete"),
             _ => false,
         }
+    }
+
+    /// Whether frame `d` runs a subscriber of a Validate event of table `table` that declares `Rec` and `CurrFieldNo` alone,
+    /// so leaves out xRec. No pinned test has one: the step is assumed, and the value is the one BC 28.5 gives (assumption
+    /// `xrec-innermost-operation`, corpus PR 2671, the XRecInsDelCallSub cells).
+    fn validate_event_leaves_out_xrec(&self, d: usize, table: usize) -> bool {
+        let r = self.routine_at(d).1;
+        let declares = |name: &str| (r.locals.iter().take(r.params)).any(|p| p.name.eq_ignore_ascii_case(name));
+        let subscriptions = (self.engine.events).subscriptions_of(self.frames[d], self.call_stack[d].routine);
+        r.params == 2
+            && declares("Rec")
+            && declares("CurrFieldNo")
+            && (subscriptions.iter())
+                .any(|(t, event)| *t == table && matches!(&event[..], "onbeforevalidateevent" | "onaftervalidateevent"))
     }
 
     /// [`Self::pinned_host`] of a Validate in a nest: a subscriber there is one of the OnAfterValidateEvent alone. The pinned tests
