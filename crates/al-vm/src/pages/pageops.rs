@@ -1490,13 +1490,8 @@ impl Session {
         let Some((host, control)) = st.borrow().host.as_ref().and_then(|(h, i)| Some((h.upgrade()?, *i))) else {
             return false;
         };
-        let engine = self.engine();
-        let field_links = page_of(&engine, &host).controls[control]
-            .part_link
-            .as_ref()
-            .is_some_and(|l| l.entries.iter().all(|e| matches!(e, al_ir::LinkEntry::Field(..))));
         let (d, s) = (dst.borrow(), src.borrow());
-        field_links
+        self.linked_by_fields_only(&host, control)
             && !host.borrow().open
             && self.modal_run_measured_with_part_on_no_row(&host)
             && self.page_type(&host) == Some(&al_ir::PageType::ListPlus)
@@ -1521,11 +1516,11 @@ impl Session {
         !h.tree_calls_unknown
             && h.result.as_deref() == Some("LookupOK")
             && calls(PageMethod::Invoke).filter(|c| c.part.is_none()).count() == 1
+            && !self.any_part_declares(host, "onaftergetcurrrecord")
             && page_of(&engine, host).controls.iter().enumerate().all(|(i, control)| {
                 let part = control.part_page.and_then(|o| engine.program.objects[o].page.as_ref());
-                let declares = |name: &str| part.is_some_and(|p| p.triggers.iter().any(|(n, _)| n == name));
-                !declares("onaftergetcurrrecord")
-                    && (!declares("onfindrecord") || calls(PageMethod::SetFilter).all(|c| c.part != Some(i)))
+                let finds = part.is_some_and(|p| p.triggers.iter().any(|(n, _)| n == "onfindrecord"));
+                !finds || calls(PageMethod::SetFilter).all(|c| c.part != Some(i))
             })
     }
 

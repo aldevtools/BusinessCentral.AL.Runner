@@ -9,7 +9,7 @@
 //!
 //! Owner of: what a SetValue did to a part (`ValidateStart`, `part_statements`, `PartWhy`), the one admission of a read
 //! (`admit_part_read`; `None` is main's path), the host with one visible part (`reload_shape`), the order of the reads, and the
-//! question main's first-read refusal asks of a reloaded part (`first_read_follows_reload`). The reads themselves are
+//! questions main's first-read refusal asks of a part (`first_read_follows_reload`, `first_read_after_variable_edit`). The reads themselves are
 //! `part_reload_reads.rs`, the host with two parts `part_reload_two_parts.rs`.
 //!
 //! Not served, main's path stays: a RecordRef write on the part's table, Rename, Truncate, more than one statement on the
@@ -320,11 +320,75 @@ impl Session {
         Ok(!fills_a_load(self.view_rows(&rec, load_size())?.len()))
     }
 
-    /// Forgets which parts of `host` a validate's writes reloaded (`PageState::host_write_served`).
+    /// The first field read on `child` while its `host` holds an edit of a page variable alone, not of Rec: BC saves nothing
+    /// and runs no trigger (corpus-pr2906:"LT SFL Tests" Page_SetSelectionFilter_NoCurr_Validate_Read_ShptRow_InvRow,
+    /// _PlainNoCurr_Validate_Read_ShptRow_InvRow, `log RS` is empty). The facts of those two cells: a ListPlus with no page
+    /// property that limits edits and OnOpenPage as its only trigger runs modal as a lookup; the test's only call on it but
+    /// for value reads is one SetValue of a control bound to a page variable, which left Rec as it was; its OnValidate read the
+    /// part's rows again; the parts are linked by fields. Main's refusal stays for the other two variants: a part with
+    /// OnAfterGetCurrRecord (_SortKey_, the open log lacks two runs, issue 11574) and a host with InsertAllowed,
+    /// ModifyAllowed and DeleteAllowed off (_BaseShape_, its close answers LookupCancel).
+    pub(super) fn first_read_after_variable_edit(&self, host: &St, child: &St) -> bool {
+        use super::pinned_shape::{TestCall, properties_within};
+        let engine = self.engine();
+        let page = page_of(&engine, host);
+        let h = host.borrow();
+        let mut calls = h.tree_calls.iter().filter(|c| c.call != TestCall::Read);
+        let variable_typed = match (calls.next(), calls.next()) {
+            (Some(c), None) => {
+                let bound_to_variable = |i: usize| matches!(page.controls[i].binding, al_ir::Binding::Var(_));
+                c.part.is_none() && !c.failed && matches!(c.call, TestCall::Write(i) if bound_to_variable(i))
+            }
+            _ => false,
+        };
+        let served = child.borrow().read_by_validate
+            && variable_typed
+            && !h.tree_calls_unknown
+            && !h.set_value_changed_rec
+            && h.modal
+            && h.lookup
+            && self.page_type(host) == Some(&al_ir::PageType::ListPlus)
+            && properties_within(&engine, h.object as usize, &[])
+            && page.triggers.iter().map(|(n, _)| n.as_str()).eq(["onopenpage"])
+            && self.unextended_unsubscribed(host)
+            && !self.any_part_declares(host, "onaftergetcurrrecord")
+            && child
+                .borrow()
+                .host
+                .as_ref()
+                .is_some_and(|&(_, i)| self.linked_by_fields_only(host, i));
+        if served {
+            assume(Assumption::HostVariableEditPartRead);
+        }
+        served
+    }
+
+    /// Whether the part control `control` of `host` has a SubPageLink, every entry of it `PartField = field(HostField)`.
+    pub(super) fn linked_by_fields_only(&self, host: &St, control: usize) -> bool {
+        let engine = self.engine();
+        let link = page_of(&engine, host).controls[control].part_link.as_ref();
+        link.is_some_and(|l| l.entries.iter().all(|e| matches!(e, al_ir::LinkEntry::Field(..))))
+    }
+
+    /// Whether the page of a part control of `host`, visible or not, declares trigger `name` (lower case). The part controls are
+    /// asked and not the open parts: a closed host holds none.
+    pub(super) fn any_part_declares(&self, host: &St, name: &str) -> bool {
+        let engine = self.engine();
+        let mut parts = page_of(&engine, host).controls.iter().filter_map(|c| c.part_page);
+        parts.any(|o| {
+            let page = engine.program.objects[o].page.as_ref();
+            page.is_some_and(|p| p.triggers.iter().any(|(n, _)| n == name))
+        })
+    }
+
+    /// Forgets which parts of `host` a validate's writes reloaded (`PageState::host_write_served`) and which it read again
+    /// (`PageState::read_by_validate`).
     pub(super) fn clear_write_marks(host: &St) {
         let h = host.borrow();
         for (_, c) in h.parts.iter().chain(h.hidden_parts.iter()) {
-            c.borrow_mut().host_write_served = false;
+            let mut c = c.borrow_mut();
+            c.host_write_served = false;
+            c.read_by_validate = false;
         }
     }
 
@@ -479,6 +543,9 @@ impl Session {
     ) -> Result<(), Signal> {
         // The mark of an earlier SetValue ends here: it holds only for the part reads that follow the SetValue that set it.
         Self::clear_write_marks(host);
+        for part in &start.read_again {
+            part.borrow_mut().read_by_validate = true;
+        }
         let asks = SetValueAsks {
             update: update_asked,
             saved_first: host.borrow().part_pass.saved_first,

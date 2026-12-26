@@ -320,6 +320,7 @@ closed_check! {
     part_accessed: !*part_accessed,
     served_unsaved: !*served_unsaved,
     host_write_served: !*host_write_served,
+    read_by_validate: !*read_by_validate,
     part_pass: untouched(part_pass),
     new_host_part_rows: !*new_host_part_rows,
     trapped_empty_part_skipped: !*trapped_empty_part_skipped,
