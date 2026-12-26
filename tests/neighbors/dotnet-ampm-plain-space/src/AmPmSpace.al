@@ -414,6 +414,30 @@ report 77317 "Nb AmPm Unshown Data"
         Log: Codeunit "Nb AmPm Log";
 }
 
+// The same outside a started run, with a region.
+report 77318 "Nb AmPm De Page"
+{
+    ProcessingOnly = true;
+    FormatRegion = 'de-DE';
+
+    requestpage
+    {
+        trigger OnInit()
+        begin
+            Log.Add('rpinit ' + F.ThreePm());
+        end;
+    }
+
+    procedure Show()
+    begin
+        Log.Add('show ' + F.ThreePm());
+    end;
+
+    var
+        F: Codeunit "Nb AmPm Facts";
+        Log: Codeunit "Nb AmPm Log";
+}
+
 page 77306 "Nb AmPm Page"
 {
     trigger OnOpenPage()
@@ -466,14 +490,6 @@ codeunit 77310 "Nb AmPm Tests"
     end;
 
     [Test]
-    procedure ReportVariable_Procedure_ToString()
-    var
-        R: Report "Nb AmPm Request";
-    begin
-        F.Want(R.Show(), '1/15/2023 3:04:05 PM|3:04 PM');
-    end;
-
-    [Test]
     procedure Language1031_ToString()
     var
         Saved: Integer;
@@ -492,34 +508,6 @@ codeunit 77310 "Nb AmPm Tests"
         Log.Start('places');
         Report.Run(Report::"Nb AmPm Places", false);
         F.Want(Log.Take(), 'init 1/15/2023 3:04:05 PM|3:04 PM;preitem 1/15/2023 3:04:05 PM|3:04 PM;postitem 1/15/2023 3:04:05 PM|3:04 PM;post 1/15/2023 3:04:05 PM|3:04 PM;');
-    end;
-
-    // Report code outside a started run has the culture of the session, as a procedure of a report variable.
-    [Test]
-    procedure Unshown_SaveAsXmlProcessingOnly()
-    var
-        Tmp: Record "Nb AmPm Blob" temporary;
-        Os: OutStream;
-    begin
-        Log.Take();
-        Tmp.Content.CreateOutStream(Os);
-        if Report.SaveAs(Report::"Nb AmPm Unshown", '', ReportFormat::Xml, Os) then;
-        F.Want(Log.Take(), 'rpinit 1/15/2023 3:04:05 PM|3:04 PM;');
-    end;
-
-    [Test]
-    [HandlerFunctions('Handled')]
-    procedure ReportHandler_RunRequestPage()
-    begin
-        Log.Take();
-        if Report.RunRequestPage(Report::"Nb AmPm Unshown") = '' then;
-        F.Want(Log.Take(), 'rpinit 1/15/2023 3:04:05 PM|3:04 PM;handler 1/15/2023 3:04:05 PM|3:04 PM;');
-    end;
-
-    [ReportHandler]
-    procedure Handled(var R: Report "Nb AmPm Unshown")
-    begin
-        Log.Add('handler ' + F.ThreePm());
     end;
 
     // The session has its plain space again after a report whose own .NET texts are not measured.
@@ -883,10 +871,77 @@ codeunit 77312 "Nb AmPm Kept"
         F.Want(Log.Take(), 'rpinit 1/15/2023 3:04:05 PM|3:04 PM;handler 1/15/2023 3:04:05 PM|3:04 PM;');
     end;
 
+    [Test]
+    procedure Unshown_SaveAsXmlProcessingOnly()
+    var
+        Tmp: Record "Nb AmPm Blob" temporary;
+        Os: OutStream;
+    begin
+        Log.Take();
+        Tmp.Content.CreateOutStream(Os);
+        if Report.SaveAs(Report::"Nb AmPm Unshown", '', ReportFormat::Xml, Os) then;
+        F.Want(Log.Take(), 'rpinit 1/15/2023 3:04:05 PM|3:04 PM;');
+    end;
+
+    [Test]
+    [HandlerFunctions('Handled')]
+    procedure ReportHandler_RunRequestPage()
+    begin
+        Log.Take();
+        if Report.RunRequestPage(Report::"Nb AmPm Unshown") = '' then;
+        F.Want(Log.Take(), 'rpinit 1/15/2023 3:04:05 PM|3:04 PM;handler 1/15/2023 3:04:05 PM|3:04 PM;');
+    end;
+
+    [Test]
+    procedure ReportVariable_Procedure_ToString()
+    var
+        R: Report "Nb AmPm Request";
+    begin
+        F.Want(R.Show(), '1/15/2023 3:04:05 PM|3:04 PM');
+    end;
+
     [ReportHandler]
     procedure Handled(var R: Report "Nb AmPm Unshown")
     begin
         Log.Add('handler ' + F.ThreePm());
+    end;
+
+    [Test]
+    [HandlerFunctions('HandledDe')]
+    procedure RegionDe_ReportHandler_RunRequestPage()
+    begin
+        Log.Take();
+        if Report.RunRequestPage(Report::"Nb AmPm De Page") = '' then;
+        F.Want(Log.Take(), 'rpinit 1/15/2023 3:04:05 PM|3:04 PM;handler 1/15/2023 3:04:05 PM|3:04 PM;');
+    end;
+
+    [ReportHandler]
+    procedure HandledDe(var R: Report "Nb AmPm De Page")
+    begin
+        Log.Add('handler ' + F.ThreePm());
+    end;
+
+    [Test]
+    procedure RegionDe_SaveAsXmlProcessingOnly()
+    var
+        Tmp: Record "Nb AmPm Blob" temporary;
+        Os: OutStream;
+    begin
+        Log.Take();
+        Tmp.Content.CreateOutStream(Os);
+        if Report.SaveAs(Report::"Nb AmPm De Page", '', ReportFormat::Xml, Os) then;
+        F.Want(Log.Take(), 'rpinit 1/15/2023 3:04:05 PM|3:04 PM;');
+    end;
+
+    // The request page's OnInit runs at the first use of the variable.
+    [Test]
+    procedure RegionDe_ReportVariable_Procedure()
+    var
+        R: Report "Nb AmPm De Page";
+    begin
+        Log.Take();
+        R.Show();
+        F.Want(Log.Take(), 'rpinit 1/15/2023 3:04:05 PM|3:04 PM;show 1/15/2023 3:04:05 PM|3:04 PM;');
     end;
 
     // Last: on main and here the language stays set after the run, and the tests after it are refused.

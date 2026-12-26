@@ -102,7 +102,7 @@ impl Session {
         if self.request_page_init_done(inst) {
             return Ok(false);
         }
-        self.beside_report_in_its_culture(|s| s.request_page_on_init(schema.object, r, inst))
+        self.in_unmeasured_culture(true, |s| s.request_page_on_init(schema.object, r, inst))
             .map(|_| true)
     }
 
@@ -154,7 +154,7 @@ impl Session {
                     frame,
                 };
                 self.pages.trigger_kinds.push(trigger);
-                let called = self.beside_report_in_its_culture(|s| s.call(schema.object, r, inst.clone(), Vec::new()));
+                let called = self.in_unmeasured_culture(true, |s| s.call(schema.object, r, inst.clone(), Vec::new()));
                 self.pages.trigger_kinds.pop();
                 called?;
             }
