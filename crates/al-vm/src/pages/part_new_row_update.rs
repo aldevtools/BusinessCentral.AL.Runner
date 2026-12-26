@@ -32,6 +32,32 @@ pub(super) struct NewRowUpdate {
     pub host_changed: bool,
 }
 
+/// What the update makes of the typed new row (corpus pull request 2724, `NPX R3 A * Tests`: every host type, view and
+/// UpdatePropagation).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum NewRow {
+    /// `Update(true)` stored it: the part stands on it.
+    Stored,
+    /// OnInsertRecord answered false in `Update(true)`: it is gone, and the part stands on the row below the one `New()` was called
+    /// on, on the last row when the line stood below it, on a fresh blank line over an empty view.
+    Refused,
+    /// `Update(false)` with Both: it stays with its typed values, unread.
+    Kept,
+    /// `Update(false)` without Both: it is gone, and the part comes back to a fresh blank line below its last row.
+    Dropped,
+}
+
+impl NewRowUpdate {
+    fn outcome(&self) -> NewRow {
+        match (self.saves, self.stored, self.both) {
+            (_, true, _) => NewRow::Stored,
+            (true, false, _) => NewRow::Refused,
+            (false, false, true) => NewRow::Kept,
+            (false, false, false) => NewRow::Dropped,
+        }
+    }
+}
+
 impl Session {
     /// The new row the part `st` stands on, `None` for a stored row and for a page that is no part.
     pub(super) fn new_line_start(&self, st: &St) -> Option<NewLineStart> {
@@ -158,109 +184,138 @@ impl Session {
         ) && !self.is_list(host)
     }
 
-    /// The host reads its row before the part with Both, and after it without Both when its stored row changed. The part stays on a
-    /// row the update stored, keeps a typed row that is not stored with Both (it reads nothing), and drops it without Both: it reads
-    /// its rows from the row `New()` was called on and comes back to a blank line. A refused insert drops the row with Both too. The host page type (Card, Document, ListPlus) changes nothing.
-    /// `None`: not a shape of this rule, the caller goes on.
+    /// `CurrPage.Update` on a part's new row. With Both the host reads first, then its parts in their order; without Both the
+    /// updated part reads first and the host only when its stored row changed. The part's own triggers change nothing of what is
+    /// stored (`NPX R3 B * Tests`). `None`: not a shape of this rule, the caller goes on.
     pub(super) fn new_part_row_update(&mut self, st: &St, host: &St, u: NewRowUpdate) -> Result<Option<bool>, Signal> {
         // A row the part's code stored itself before `Update(false)`.
         if u.stored && !u.saves {
             return Ok(None);
         }
-        let page_type = self.engine.object_facts[host.borrow().object as usize]
-            .page_type
-            .clone();
-        let list_host = u.both && !u.stored && self.list_host_on_its_only_row(host, st)?;
-        if u.both && !u.stored && !u.saves {
-            return self.new_line_kept(st, host, u, list_host);
+        let row = u.outcome();
+        let changed_line = st.borrow().new_record_changed_line;
+        let list_host = self.list_host_view(host, st)?.filter(|_| !changed_line);
+        let host_ok = !changed_line && (self.pinned_part_host(host) || list_host.is_some());
+        if row == NewRow::Kept {
+            return self.new_line_kept(st, host, u, list_host, host_ok);
         }
-        // A part without OnAfterGetCurrRecord ends the walk before the reads of the current row (`read_part_rows_after_new_row`).
         let reads_current = self.declares(st, "onaftergetcurrrecord");
-        let rec = self.page_rec(st);
-        let rows = self.view_rows(&rec, load_size() + 1)?;
-        let part_ok = self.is_list(st)
-            && !self.declares(st, "onfindrecord")
-            && !self.declares(st, "onnextrecord")
-            && rows.len() <= load_size();
-        let table = self.table(&rec)?;
-        let place = |held: &[Value]| rows.iter().position(|r| Self::same_key(&table.primary_key(r), held));
-        // The row the part stands on: the stored one, or after a drop the row `New()` started the line below.
-        let above = st.borrow().after_new.as_ref().map(|r| table.primary_key(r));
-        let at = match (u.stored, above) {
-            (true, _) => place(&self.row_key(&rec)?),
-            (false, Some(above)) => place(&above),
-            (false, None) => (rows.len() <= 1).then_some(0),
-        };
         let object = st.borrow().object as usize;
         let observes_new =
             self.declares(st, "onnewrecord") || self.engine().events.is_subscribed(object, "onnewrecordevent");
-        let host_ok = self.pinned_part_host(host) || list_host;
-        // `Update(true)` that stored nothing (OnInsertRecord answered false) drops the line too: over an empty view the part lands
-        // on the blank line three times (`NPX R2 Empty Part Tests` `M1_*_UpdateTrueDenied_*` `item log`), else it goes to the row that
-        // takes the line's place, the one below the row `New()` was called on, and the next typed value modifies that row (`NPX R2 Host
-        // Type Tests` `H2_*_3Rows_UpdateTrueDenied_*` `item shown`, `close log`; with Both). No row below: not measured.
-        let below = if rows.is_empty() {
-            at
-        } else {
-            at.map(|at| at + 1).filter(|at| *at < rows.len())
+        let finds_rows = self.declares(st, "onfindrecord") || self.declares(st, "onnextrecord");
+        let rec = self.page_rec(st);
+        let rows = self.view_rows(&rec, load_size() + 1)?;
+        let at = self.row_after_update(st, row, &rows)?.filter(|_| {
+            host_ok
+                && self.is_list(st)
+                && rows.len() <= load_size()
+                && match row {
+                    NewRow::Stored => !finds_rows || rows.len() > 1,
+                    NewRow::Refused if rows.is_empty() => {
+                        self.list_part(st) && !finds_rows && !observes_new && reads_current
+                    }
+                    NewRow::Refused => self.list_part(st),
+                    NewRow::Kept | NewRow::Dropped => !finds_rows,
+                }
+        });
+        let settles = match at {
+            Some(at) if !reads_current => self.settles_without_current_read(st, &u, &rows, at, observes_new)?,
+            _ => true,
         };
-        let denied = u.saves
-            && !u.stored
-            && host_ok
-            && part_ok
-            && below.is_some()
-            && reads_current
-            && !observes_new
-            && self.list_part(st)
-            && (u.both || rows.is_empty());
-        if u.both && !u.stored && !denied {
-            return self.new_line_kept(st, host, u, false);
-        }
-        let at = if denied { below } else { at };
-        let Some(at) = at.filter(|_| host_ok && part_ok) else {
-            if u.stored {
-                return Ok(None);
-            }
-            return unsupported(
-                "a part's CurrPage.Update on a new part row, UpdatePropagation not Both, other than a list part without OnFindRecord on a Card, Document or ListPlus host (not pinned)",
-            );
+        let Some(at) = at.filter(|_| settles) else {
+            return match row {
+                NewRow::Stored => Ok(None),
+                NewRow::Refused if u.both => self.new_line_kept(st, host, u, None, false),
+                NewRow::Refused => unsupported(
+                    "a part's CurrPage.Update(true) on a new part row that stored no row, UpdatePropagation not Both (not pinned)",
+                ),
+                NewRow::Kept | NewRow::Dropped if !settles => unsupported(
+                    "a part's CurrPage.Update(false) on a new part row that is dropped, a part without OnAfterGetCurrRecord with OnNewRecord, or sorted by another key than the primary key (not pinned)",
+                ),
+                NewRow::Kept | NewRow::Dropped => unsupported(
+                    "a part's CurrPage.Update on a new part row, UpdatePropagation not Both, other than a list part without OnFindRecord on a Card, Document or ListPlus host (not pinned)",
+                ),
+            };
         };
-        if !reads_current && !self.settles_without_current_read(st, &u, &rows, at, observes_new)? {
-            if u.stored {
-                return Ok(None);
-            }
-            return unsupported(
-                "a part's CurrPage.Update(false) on a new part row that is dropped, a part without OnAfterGetCurrRecord with OnNewRecord, or sorted by another key than the primary key (not pinned)",
-            );
-        }
         // What the pinned corpus answers, and a stored first row (one row). There the host is read only with Both or a changed host
         // row, as for any stored part row (corpus:"LT QJ Part Propagation Tests"/QL_Default_PartUpdate_HostRowUnchanged,
         // corpus:"LT QJ Part Propagation Tests"/QL_Both_PartUpdate_HostRowUnchanged); the new row itself is measured by corpus PR
         // 2710, "NPR Tests" `NewPartRow_{Card,CardBoth,Document,ListPlus}_{Plain,New}_0Rows_UpdateTrue_*`.
-        let pinned = if u.stored {
-            at == 0 && rows.len() == 1 && (u.both || !u.host_changed)
-        } else {
-            !denied
-                && reads_current
-                && rows.len() == 1
-                && !observes_new
-                && (page_type == Some(PageType::Document) || page_type == Some(PageType::Card) && !u.host_changed)
-        };
+        let page_type = self.engine.object_facts[host.borrow().object as usize]
+            .page_type
+            .clone();
+        let pinned = rows.len() == 1
+            && match row {
+                NewRow::Stored => list_host.is_none() && (u.both || !u.host_changed),
+                NewRow::Dropped => {
+                    reads_current
+                        && !observes_new
+                        && (page_type == Some(PageType::Document)
+                            || page_type == Some(PageType::Card) && !u.host_changed)
+                }
+                NewRow::Refused | NewRow::Kept => false,
+            };
         if !pinned {
-            if u.saves && !u.stored && !denied {
-                return unsupported(
-                    "a part's CurrPage.Update(true) on a new part row that stored no row, UpdatePropagation not Both (not pinned)",
-                );
-            }
             assume(Assumption::NewPartRowUpdate);
         }
         st.borrow_mut().refresh.cancel();
         let (before, after) = Self::other_parts(host, st);
         if u.both {
-            self.host_reads_alone(host, u.start.host_read.clone(), list_host)?;
+            self.host_reads_with_both(host, &u, list_host.as_deref())?;
             self.parts_read_with_host(host, &before)?;
         }
-        if !u.stored {
+        self.part_reads_after_new_row(st, row, &rows, at, u.start.line)?;
+        if u.both {
+            self.parts_read_with_host(host, &after)?;
+            return Ok(Some(true));
+        }
+        let host_row = self.stored_row(&self.page_rec(host))?.filter(|_| u.host_changed);
+        let changed = ChangedRows {
+            part: u.stored.then(|| &rows[at][..]),
+            host: host_row.as_deref(),
+        };
+        let part_table = rec.borrow().table;
+        self.parts_read_changed_rows(host, &before, &changed, part_table)?;
+        self.parts_read_changed_rows(host, &after, &changed, part_table)?;
+        if u.host_changed {
+            // A Worksheet or List host sees a blank xRec here (`NPX R3 A List Tests` `A_List_*_Def_*_Chg` `item log` `H.AGCR(t=2 x.t=0)`).
+            if list_host.is_some() || u.stored && Self::first_update_in_modal_host(&host.borrow()) {
+                host.borrow_mut().agcr_xrec = None;
+            }
+            self.host_reads_alone(host, u.start.host_read)?;
+        }
+        Ok(Some(true))
+    }
+
+    /// The place in `rows` (the part's view from its start) of the row the part reads from after the update; 0 over an empty view.
+    fn row_after_update(&self, st: &St, row: NewRow, rows: &[Vec<Value>]) -> Result<Option<usize>, Signal> {
+        let rec = self.page_rec(st);
+        let table = self.table(&rec)?;
+        let place = |held: &[Value]| rows.iter().position(|r| Self::same_key(&table.primary_key(r), held));
+        if row == NewRow::Stored {
+            return Ok(place(&self.row_key(&rec)?));
+        }
+        // The row `New()` started the line below.
+        let above = st.borrow().after_new.as_ref().map(|r| table.primary_key(r));
+        Ok(match above {
+            Some(above) if row == NewRow::Refused => place(&above).map(|at| (at + 1).min(rows.len() - 1)),
+            Some(above) => place(&above),
+            None if row == NewRow::Refused => rows.is_empty().then_some(0),
+            None => (rows.len() <= 1).then_some(0),
+        })
+    }
+
+    /// The updated part reads its rows around row `at`; its OnAfterGetCurrRecord sees the line that is gone as xRec.
+    fn part_reads_after_new_row(
+        &mut self,
+        st: &St,
+        row: NewRow,
+        rows: &[Vec<Value>],
+        at: usize,
+        line: Vec<Value>,
+    ) -> Result<(), Signal> {
+        if row != NewRow::Stored {
             // The dropped line is gone with the row it was started below: the next one stands after the last row
             // (`NPR Tests` 2Rows_UpdateFalse `close stored = 10000 20000 30000`).
             // The focus stays on the control of the row that is gone, as after `New()` (`start_draft`): the first value typed in
@@ -272,109 +327,100 @@ impl Session {
             // Nothing is left to store at the close (`NPX Other Part Tests` Two_0Rows_UpdateFalse_HostChanged_None `close stored`).
             p.dirty = false;
         }
-        // The part comes back to a blank line below its rows, but not after a denied insert.
-        let blank_line = !u.stored && !denied;
         if rows.is_empty() {
             for _ in 0..3 {
                 self.land_on_new_line(st)?;
             }
-        } else {
-            {
-                let mut p = st.borrow_mut();
-                (p.draft, p.dirty, p.cursor) = (false, false, Cursor::Row);
-                p.agr_xrec = Some(u.start.line);
-                if denied {
-                    // The refused line (`H2_Card_3Rows_UpdateTrueDenied_HostSame` `item log` `L.AGCR(20000 R2 q=2 x=15000)`).
-                    (p.agcr_xrec, p.agcr_after_new) = (Some(rec.borrow().fields.to_vec()), false);
-                }
-            }
-            if blank_line {
-                self.read_refilled_row(st, &rec, &rows[at])?;
-            }
-            match (reads_current, u.stored) {
-                (true, _) => self.read_part_rows_around(st, &rows, at)?,
-                // The only row: nothing is left for the close (`NC_0Rows_UpdateTrue_HostChanged` `close log`).
-                (false, true) if at > 0 => self.read_part_rows_unsettled(st, &rows, at)?,
-                (false, _) => self.read_part_rows_after_new_row(st, &rows, at, "=>")?,
-            }
-            if blank_line {
-                // The blank line stands below the last row: AutoSplitKey numbers it after that row, and OnNewRecord sees the row
-                // as xRec, as after `New()`.
-                let last = rows[rows.len() - 1].clone();
-                rec.borrow_mut().fields = last.clone().into();
-                self.set_xrec_fields(st, last);
-                self.land_on_new_line(st)?;
+            return Ok(());
+        }
+        let rec = self.page_rec(st);
+        {
+            let mut p = st.borrow_mut();
+            (p.draft, p.dirty, p.cursor) = (false, false, Cursor::Row);
+            p.agr_xrec = Some(line);
+            if row == NewRow::Refused {
+                (p.agcr_xrec, p.agcr_after_new) = (Some(rec.borrow().fields.to_vec()), false);
             }
         }
-        if u.both {
-            self.parts_read_with_host(host, &after)?;
-        } else {
-            let host_row = self.stored_row(&self.page_rec(host))?.filter(|_| u.host_changed);
-            let changed = ChangedRows {
-                part: u.stored.then(|| &rows[at][..]),
-                host: host_row.as_deref(),
-            };
-            let part_table = rec.borrow().table;
-            self.parts_read_changed_rows(host, &before, &changed, part_table)?;
-            self.parts_read_changed_rows(host, &after, &changed, part_table)?;
+        if row == NewRow::Dropped {
+            self.read_refilled_row(st, &rec, &rows[at])?;
         }
-        if !u.both && u.host_changed {
-            if u.stored && Self::first_update_in_modal_host(&host.borrow()) {
-                host.borrow_mut().agcr_xrec = None;
-            }
-            self.host_reads_alone(host, u.start.host_read, false)?;
+        let which = if row == NewRow::Refused { "=><" } else { "=>" };
+        self.read_part_rows_after_new_row(st, rows, at, which)?;
+        if row == NewRow::Dropped {
+            // The blank line stands below the last row: AutoSplitKey numbers it after that row, and OnNewRecord sees the row
+            // as xRec, as after `New()`.
+            let last = rows[rows.len() - 1].clone();
+            rec.borrow_mut().fields = last.clone().into();
+            self.set_xrec_fields(st, last);
+            self.land_on_new_line(st)?;
+        } else if at > 0 && !self.declares(st, "onaftergetcurrrecord") {
+            // It reads the row once more at the host's close (`CardNC_1Rows_VAL_UpdateTrue`, `CardNC_2Rows_VAL_UpdateTrue` `close log`).
+            // KNOWN DIFFERENCE: when the test typed a second value, `NPX R3 B NoAGCR Tests` `B_NoAGCR_*_UpdateTrue*` has this read before
+            // that value's OnValidate (`qty log`), not at the close; what decides the moment is not measured.
+            st.borrow_mut().reread_at_close = true;
         }
-        Ok(Some(true))
+        Ok(())
     }
 
-    /// UpdatePropagation Both and a typed row that is not stored: the host and its other parts read, the part keeps its line.
-    /// `list_host`: [`Self::list_host_on_its_only_row`]. `None`: not a shape of this rule.
-    fn new_line_kept(&mut self, st: &St, host: &St, u: NewRowUpdate, list_host: bool) -> Result<Option<bool>, Signal> {
-        // On a Card, Worksheet or List host whose stored row did not change only `Update(false)` in a ListPart is measured
-        // (`NPR Tests` CardBoth_*_UpdateFalse, `NPX R2 Host Type Tests` `H2_{Worksheet,List}_*_UpdateFalse_HostSame`).
+    /// UpdatePropagation Both and a typed row that is not stored: the host and its other parts read, the part keeps its line. A host
+    /// or part of another shape keeps main's answer: only a host whose stored row changed, or a Document or ListPlus one, reads, and
+    /// its other parts do not. `None`: not a shape of this rule.
+    fn new_line_kept(
+        &mut self,
+        st: &St,
+        host: &St,
+        u: NewRowUpdate,
+        list_host: Option<Vec<Vec<Value>>>,
+        host_ok: bool,
+    ) -> Result<Option<bool>, Signal> {
         let on_card = self.engine.object_facts[host.borrow().object as usize].page_type == Some(PageType::Card);
-        let measured = list_host || on_card && !u.saves && self.list_part(st);
-        if !u.host_changed && !measured && (on_card || !self.pinned_part_host(host)) {
+        let measured = host_ok && !u.saves && self.list_part(st);
+        if !measured && !u.host_changed && (on_card || !self.pinned_part_host(host)) {
             return Ok(None);
         }
-        if list_host || on_card && !u.host_changed {
+        if measured && (list_host.is_some() || on_card && !u.host_changed) {
             assume(Assumption::NewPartRowUpdate);
-        }
-        if (list_host || on_card) && !u.host_changed {
-            st.borrow_mut().update_kept_line = true;
+            st.borrow_mut().update_kept_line = !u.host_changed;
         }
         st.borrow_mut().refresh.cancel();
-        self.host_reads_alone(host, u.start.host_read, list_host)?;
-        let (before, after) = Self::other_parts(host, st);
-        self.parts_read_with_host(host, &before)?;
-        self.parts_read_with_host(host, &after)?;
+        self.host_reads_with_both(host, &u, list_host.as_deref())?;
+        if measured {
+            let (before, after) = Self::other_parts(host, st);
+            self.parts_read_with_host(host, &before)?;
+            self.parts_read_with_host(host, &after)?;
+        }
         Ok(Some(true))
     }
 
-    /// `host` is a Worksheet or List page that shows one row and has no OnFindRecord or OnNextRecord, `st` a ListPart of it. With
-    /// UpdatePropagation Both such a host reads its row twice before OnAfterGetCurrRecord (`NPX R2 Host Type Tests`
-    /// `H2_{Worksheet,List}_*` `item log`). More than one row is not measured.
-    fn list_host_on_its_only_row(&mut self, host: &St, st: &St) -> Result<bool, Signal> {
-        Ok(self.is_list(host)
+    /// The rows of `host`, a Worksheet or List page without OnFindRecord and OnNextRecord that stands on the first of 1 or 3 rows,
+    /// when `st` is a ListPart of it. Another number of rows is not measured.
+    fn list_host_view(&mut self, host: &St, st: &St) -> Result<Option<Vec<Vec<Value>>>, Signal> {
+        let shape = self.is_list(host)
             && (self.list_part_on_host(st, &PageType::Worksheet) || self.list_part_on_host(st, &PageType::List))
             && !self.declares(host, "onfindrecord")
             && !self.declares(host, "onnextrecord")
-            && self.view_rows(&self.page_rec(host), 2)?.len() == 1)
+            && host.borrow().cursor == Cursor::Row;
+        if !shape {
+            return Ok(None);
+        }
+        let rec = self.page_rec(host);
+        let rows = self.view_rows(&rec, 4)?;
+        let (table, key) = (self.table(&rec)?, self.row_key(&rec)?);
+        let on_first = rows
+            .first()
+            .is_some_and(|r| Self::same_key(&table.primary_key(r), &key));
+        Ok(Some(rows).filter(|rows| on_first && matches!(rows.len(), 1 | 3)))
     }
 
-    /// After `New()` on a ListPart with UpdatePropagation Both, on a Worksheet or List page that shows one row, the part's triggers
-    /// see the blank new line as xRec, as on the other hosts (`NPX R2 Host Type Tests` `H2_{Worksheet,List}_3Rows_*` `new log`
-    /// `L.AGCR(0 q=0 x=0)`).
+    /// After `New()` on a ListPart of a Worksheet or List page the part's triggers see the blank new line as xRec, as on the other
+    /// hosts (`NPX R3 A List Tests` `new log` `L.AGCR(0 q=0 x=0)`).
     pub(super) fn blank_xrec_on_list_host(&mut self, st: &St) -> Result<bool, Signal> {
-        let host = st
-            .borrow()
-            .host
-            .as_ref()
-            .and_then(|(h, c)| h.upgrade().map(|h| (h, *c)));
-        let Some((host, c)) = host else {
+        let host = st.borrow().host.as_ref().and_then(|(h, _)| h.upgrade());
+        let Some(host) = host else {
             return Ok(false);
         };
-        Ok(self.part_propagates_both(&host, c) && self.list_host_on_its_only_row(&host, st)?)
+        Ok(self.list_host_view(&host, st)?.is_some())
     }
 
     /// A part without OnAfterGetCurrRecord after its control's `CurrPage.Update` on the new row (corpus pull request 2724, `NPX NoAGCR
@@ -396,7 +442,8 @@ impl Session {
             return Ok(false);
         }
         if !u.stored {
-            return Ok(!observes_new);
+            // A refused insert leaves no new line that OnNewRecord could see.
+            return Ok(u.saves || !observes_new);
         }
         // Without OnAfterGetRecord nothing sees the reads of a stored row: main's rules stay, unflagged
         // (corpus:"PAG XRec Part Tests"/Part_NewLine_FieldFirst_F1).
@@ -427,13 +474,26 @@ impl Session {
             )
     }
 
-    /// The host reads its row again without its parts, its triggers seeing the row read before (`read`) as xRec. With `twice` one
-    /// more OnAfterGetRecord runs first (`list_host_on_its_only_row`).
-    fn host_reads_alone(&mut self, host: &St, read: Vec<Value>, twice: bool) -> Result<(), Signal> {
-        let rec = self.page_rec(host);
-        if let Some(row) = self.stored_row(&rec)?.filter(|_| twice) {
-            self.read_refilled_row(host, &rec, &row)?;
+    /// With Both a Worksheet or List host (`list_host`, its rows) reads its view as a list does: every row, the first one twice more
+    /// (once more when it is the only row), OnAfterGetCurrRecord (`NPX R3 A List Tests` `A_List_H3_Both_*_Chg` `item log`
+    /// `H.AGR(t=2 x.t=1) H.AGR(t=1 x.t=2) H.AGR(t=1 x.t=1) H.AGR(t=2 x.t=1) H.AGR(t=2 x.t=2) H.AGCR(t=2 x.t=1)`). Another host reads its row.
+    fn host_reads_with_both(
+        &mut self,
+        host: &St,
+        u: &NewRowUpdate,
+        list_host: Option<&[Vec<Value>]>,
+    ) -> Result<(), Signal> {
+        match list_host {
+            Some(rows) => {
+                self.set_xrec_fields(host, u.start.host_read.clone());
+                self.read_part_rows_around(host, rows, 0)
+            }
+            None => self.host_reads_alone(host, u.start.host_read.clone()),
         }
+    }
+
+    /// The host reads its row again without its parts, its triggers seeing the row read before (`read`) as xRec.
+    fn host_reads_alone(&mut self, host: &St, read: Vec<Value>) -> Result<(), Signal> {
         self.set_xrec_fields(host, read);
         host.borrow_mut().refresh.ask_host_reread(true);
         let r = self.run_refresh(host);
