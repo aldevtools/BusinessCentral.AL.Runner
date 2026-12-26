@@ -58,18 +58,23 @@ fn program(apps: &[App<'_>]) -> (al_sema::lower::Lowered, std::sync::Arc<Engine>
 
 /// What the subscribers wrote to the log when the test session opened the company.
 fn opened(apps: &[App<'_>]) -> String {
+    try_opened(apps).expect("the step runs")
+}
+
+/// [`opened`], or why the company did not open.
+fn try_opened(apps: &[App<'_>]) -> Result<String, String> {
     let (l, engine) = program(apps);
     let mut session = Session::new(engine);
     // As a test codeunit under Disabled isolation enters it (`enter_test_codeunit`): StartSession starts a session there.
     session.in_test_codeunit = true;
     session.hub_disabled = true;
-    crate::install::test_session_company_open(&l, &mut session, true, &[], false).expect("the step runs");
+    crate::install::test_session_company_open(&l, &mut session, true, &[], false).map_err(|not| not.why)?;
     let reader = (l.program.objects.iter())
         .position(|o| o.name == "Reader")
         .expect("a Reader");
     let inst = session.instance(reader);
     match session.call(reader, 0, inst, Vec::new()) {
-        Ok((al_builtins::value::Value::Text(t), _)) => t.to_string(),
+        Ok((al_builtins::value::Value::Text(t), _)) => Ok(t.to_string()),
         other => panic!("{other:?}"),
     }
 }
@@ -430,4 +435,36 @@ fn an_on_company_open_completed_subscriber_meets_no_lock() {
         assert_eq!(after_lock(act, ev, XML), "true ", "{act}");
         assert_eq!(after_lock(act, ev, SESSION), "true", "{act}");
     }
+}
+
+/// The log after subscriber A of `event` wrote a row, committed, wrote a second row and raised, and B of the same event ran.
+fn after_error(event: &str) -> Result<String, String> {
+    let a = step(
+        50990,
+        "A",
+        "L: Record Seen;",
+        "L.Id := 1; L.E := 'A1'; L.Insert(); Commit(); L.Id := 2; L.E := 'A2'; L.Insert(); Error('boom');",
+    )
+    .replace("'OnCompanyOpen'", &format!("'{event}'"));
+    let b = step(50910, "B", "R: Record Seen;", "R.Id := 10; R.E := 'B ' + GetLastErrorText() + ' ' + Format(Database.IsInWriteTransaction(), 0, 9); R.Insert();")
+        .replace("'OnCompanyOpen'", &format!("'{event}'"));
+    try_opened(&[("A", &[], &format!("{LOG} {READER} {a}"), true), ("B", &[0], &b, true)])
+}
+
+/// An error of an OnCompanyOpenCompleted subscriber ends that subscriber only: its writes since its last Commit are gone, and the
+/// next subscriber runs (corpus-pr2655:"LT COS Tests"/CompanyOpenCompleted_SubscriberError).
+#[test]
+fn an_error_in_an_on_company_open_completed_subscriber_is_swallowed() {
+    assert_eq!(after_error("OnCompanyOpenCompleted").as_deref(), Ok("A1;B boom false;"));
+}
+
+/// An error of an OnCompanyOpen subscriber ends the company open (corpus-pr2655:"LT COS Tests"/CompanyOpen_SubscriberError): the
+/// codeunit is not run, as before.
+#[test]
+fn an_error_in_an_on_company_open_subscriber_still_ends_the_company_open() {
+    let why = after_error("OnCompanyOpen").expect_err("the company does not open");
+    assert!(
+        why.ends_with("failed before the first test (behaviour not pinned): boom"),
+        "{why}"
+    );
 }
