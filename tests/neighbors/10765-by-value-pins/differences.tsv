@@ -1,0 +1,31 @@
+# key	entry
+BP Page Tests::List_OwnLocalProcedure	PINNED corpus:"REC BVPage Tests"/ByValue_PageRec_Group0_OwnLocalProc
+BP Tests::OtherTable_Filter	PINNED corpus:"BVT By Value Table Proc Tests"/ByValueTableProc_OtherTable_Group0Filter
+BP Tests::OtherTable_FlowFilterGroup2	PINNED corpus:"BVT By Value Table Proc Tests"/ByValueTableProc_OtherTable_RichView
+BP Tests::OtherTable_KeyDescendingGroup2	PINNED corpus:"BVT By Value Table Proc Tests"/ByValueTableProc_OtherTable_RichView
+BP Tests::OtherTable_SecondParameter	ASSUMED by-value-table-later-parameter
+BP Tests::OwnTable_Filter	PINNED corpus:"BVO By Value Local Copy Tests"/ByValueLocal_Table_DateView_DateOp_CopyHasNoFilters
+BP Tests::OwnTable_FlowFilterGroup2	PINNED corpus:"BVF View Facts Tests"/Table_FilterGroup2
+BP Tests::OwnTable_KeyDescendingInGroup2	PINNED corpus:"BVF View Facts Tests"/Table_Combined
+BP Tests::OwnTable_SecondParameter	ASSUMED by-value-table-later-parameter
+BP Tests::ThirdTable_OnDelete	PINNED corpus:"BVT By Value Table Proc Tests"/ByValueTableProc_OtherTable_FromOtherTableOnDelete
+BP Tests::ThirdTable_OnInsert	PINNED corpus:"BVT By Value Table Proc Tests"/ByValueTableProc_OtherTable_FromTableTrigger
+BP Tests::ThirdTable_OnModify	PINNED corpus:"BVT By Value Table Proc Tests"/ByValueTableProc_OtherTable_FromOtherTableOnModify
+BP Tests::ThirdTable_OnValidate	PINNED corpus:"BVT By Value Table Proc Tests"/ByValueTableProc_OtherTable_FromOtherTableOnValidate
+BP Tests::ThirdTable_Procedure	PINNED corpus:"BVT By Value Table Proc Tests"/ByValueTableProc_OtherTable_FromTableProcedure
+BP Tests::OtherTable_ReadIsolationPrimaryKey	ASSUMED by-value-table-routine-shapes
+BP N10::ThirdTable_ProcedureObsolete	ASSUMED by-value-table-routine-shapes
+BP N12::OwnTable_CalleeObsolete	ASSUMED by-value-table-routine-shapes
+BP N13::OwnTable_CalleeTry	ASSUMED by-value-table-routine-shapes
+BP N14::OwnTable_CallerTry	ASSUMED by-value-table-routine-shapes
+BP N15::List_OwnLocalProcedureObsolete	ASSUMED by-value-table-routine-shapes
+BP N1::OtherTable_ReadIsolationFromTest	ASSUMED by-value-table-routine-shapes
+BP N2::OtherTable_ReadIsolationDeclaredKey	ASSUMED by-value-table-routine-shapes
+BP N3::OtherTable_CalleeObsolete	ASSUMED by-value-table-routine-shapes
+BP N4::OtherTable_CalleeTryUsed	ASSUMED by-value-table-routine-shapes
+BP N5::OtherTable_CalleeTryStatement	ASSUMED by-value-table-routine-shapes
+BP N6::OtherTable_CallerTryUsed	ASSUMED by-value-table-routine-shapes
+BP N7::OtherTable_CallerTryStatement	ASSUMED by-value-table-routine-shapes
+BP N8::OtherTable_VirtualTable	ASSUMED by-value-table-routine-shapes
+BP N9::ThirdTable_OnRename	ASSUMED by-value-table-routine-shapes
+BP N16::OwnTable_CallerObsolete	ASSUMED by-value-table-routine-shapes

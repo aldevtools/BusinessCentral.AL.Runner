@@ -823,9 +823,8 @@ pub struct RecordState {
     pub unpinned_buffer: Option<&'static str>,
     /// The media import from an InStream never created that marked the buffer (see [`crate::stream_cleared::UncreatedImport`]).
     pub uncreated_import: crate::stream_cleared::AfterUncreatedImport,
-    /// A by-value copy whose filters were dropped on an assumption (`by-value-table-proc-other-table`,
-    /// `by-value-report-procedure`, al-vm `records/by_value_view.rs`): a read of its view marks them. A set, since a copy
-    /// holds the id of every step of its chain. Clones of the state keep it; `Reset`, `SetView` and `Clear` end it.
+    /// A by-value copy whose filters were dropped on an assumption (`by-value-report-procedure`, al-vm
+    /// `records/by_value_view.rs`): a read of its view marks them. A set, since a copy holds the id of every step of its chain. Clones of the state keep it; `Reset`, `SetView` and `Clear` end it.
     pub view_assumptions: std::collections::BTreeSet<crate::assumptions::Assumption>,
     /// An xRec a test can read only on an assumption: `xrec-copy-at-call` (the copy of Rec at the call that al-vm
     /// `records/write_call_xrec.rs` hands a table procedure's or an OnValidate's xRec) or `same-app-table-ext-order-by-id`
