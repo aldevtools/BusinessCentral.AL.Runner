@@ -965,7 +965,7 @@ codeunit 50776 "MN N16"
         Row: Record "MN Row";
     begin
         asserterror Row.Insert();
-        Check.Caller('MN N16');
+        Check.Caller('MN Row');
     end;
 }
 
