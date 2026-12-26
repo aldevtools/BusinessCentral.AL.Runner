@@ -4109,16 +4109,6 @@
 78903 BeforeFill_Shown_OpenView
 78903 GoToKey_Act_OpenView
 78903 GoToKey_Shown_OpenView
-78903 HistCtls_EqText_OpenEdit
-78903 HistFullRo_EqText_OpenEdit
-78903 HistFullRo_EqText_OpenView
-78903 HistFull_EqText_OpenEdit
-78903 HistFull_EqText_OpenView
-78903 HistFull_TenEnum_OpenEdit
-78903 HistFull_TenEnum_OpenView
-78903 HistPlain_EqText_OpenEdit
-78903 HistPlain_TenEnum_OpenEdit
-78903 HistProps_EqText_OpenEdit
 78916 Miss_EmptyCode_Run
 78916 Miss_EmptyCode_RunModal
 78916 Miss_EmptyCode_Trap
