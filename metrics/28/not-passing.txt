@@ -2298,12 +2298,8 @@
 75791 Ops_fn_7
 75791 Ops_fn_8
 75791 Ops_fn_9
-75791 Ops_tb2_1
 75791 Ops_tb2_2
-75791 Ops_tb2_3
-75791 Ops_tb_1
 75791 Ops_tb_2
-75791 Ops_tb_3
 75791 Ops_tb_4
 75791 Source_CharVariable_SameAsCopyStr
 75791 Stream_WriteText_HalfHi
