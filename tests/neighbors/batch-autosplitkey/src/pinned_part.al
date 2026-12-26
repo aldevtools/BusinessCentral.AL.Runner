@@ -1,4 +1,4 @@
-table 50103 "ANS SK Line"
+table 50115 "ANS SK Line"
 {
     fields
     {
@@ -15,7 +15,7 @@ table 50103 "ANS SK Line"
     }
 }
 
-page 50112 "ANS SK Part"
+page 50115 "ANS SK Part"
 {
     PageType = ListPart;
     SourceTable = "ANS SK Line";
@@ -33,7 +33,7 @@ page 50112 "ANS SK Part"
     }
 }
 
-page 50113 "ANS SK Card"
+page 50116 "ANS SK Card"
 {
     PageType = Card;
     SourceTable = "ANS Head";
@@ -55,7 +55,7 @@ page 50113 "ANS SK Card"
 
 /// <summary>The pinned scenario of a part read in another order, and the two ways next to it: `Next` onto a row, `Next` past the
 /// last row (measured by the cells "ASN Numbering Other Order", not pinned), and an empty part.</summary>
-codeunit 50112 "ANS Pinned Part"
+codeunit 50115 "ANS Pinned Part"
 {
     Subtype = Test;
 
