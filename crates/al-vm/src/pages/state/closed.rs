@@ -321,6 +321,7 @@ closed_check! {
     host_write_served: !*host_write_served,
     part_pass: untouched(part_pass),
     new_host_part_rows: !*new_host_part_rows,
+    open_new_cells: !*open_new_cells,
     trapped_empty_part_skipped: !*trapped_empty_part_skipped,
     trapped_blank_part_edit: !*trapped_blank_part_edit,
     request_new_blank: !*request_new_blank,

@@ -1271,6 +1271,9 @@ pub struct PageState {
     /// and a read of a host field are pinned for it, and a part field read or First that inserts it (pages/
     /// corpus:"LT DL Tests" QH_BlankRows_*).
     pub new_host_part_rows: bool,
+    /// A host whose open runs through assumption `open-new-part-rows`: until it closes, only the calls the cells of that
+    /// entry make are served (`new_host_part_rows.rs`).
+    pub open_new_cells: bool,
     /// The measured New() skipped a linked ListPart's current-record callback. A second New() on that draft is unpinned.
     pub trapped_empty_part_skipped: bool,
     /// The measured SetValue of `trapped_card_blank_part.rs` ran on this host. The next save must assign a nonblank key.
