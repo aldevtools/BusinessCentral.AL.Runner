@@ -262,6 +262,7 @@ impl Session {
         m: PageMethod,
         target: Option<&ControlTarget>,
         field_read: bool,
+        args: &[Value],
     ) -> Result<(), Signal> {
         if (field_read || matches!(m, PageMethod::AsInteger | PageMethod::AssertEquals))
             && self.read_since_host_step(st, target)?
@@ -301,6 +302,9 @@ impl Session {
             st.borrow_mut().left_view_test_filter = next;
             return Ok(());
         }
+        if self.sourceless_key_right_after_action(st, m, args)? {
+            return Ok(());
+        }
         unsupported(format!(
             "{m}() on a part whose view no longer started with the rows it holds when its own CurrPage.Update was asked (which rows it shows then is not pinned)"
         ))
@@ -318,6 +322,9 @@ impl Session {
         let cell = if set_filter && waits {
             self.measured_reread(st)?
         } else {
+            if set_filter && let Some(host) = Self::refilled_after_empty_look(st) {
+                self.sourceless_host_filter(&host, st)?;
+            }
             None
         };
         st.borrow_mut().left_view_test_filter = match cell {
