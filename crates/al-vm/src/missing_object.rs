@@ -394,8 +394,9 @@ impl Session {
     /// (corpus:"MOC Missing Caller Tests"/Nested_All, corpus:"LT AZ Error Texts"/PYD_MissingCodeunit_TwoHelpersDeep).
     ///
     /// Assumption `missing-object-one-frame-caller` (corpus PR 2875): `Report.Run` in two plain frames of one codeunit
-    /// (HelperLocal_Report), and a procedure with `[Obsolete]` in the nested `Report.Run` (Nested_ReportObsolete) and at the
-    /// publisher (Subscriber_CodeunitObsolete).
+    /// (HelperLocal_Report), and a procedure with `[Obsolete]` that makes the nested `Report.Run` (Nested_ReportObsolete), that
+    /// makes the `Codeunit.Run` three codeunits deep (Deep_CodeunitObsolete), and at the publisher
+    /// (Subscriber_CodeunitObsolete).
     ///
     /// `Err`: a layout of corpus:"MOC Missing Caller Tests" in which a procedure has another attribute, or `[Obsolete]` in
     /// another layout. The other two pins' layouts are not asked for attributes.
@@ -440,10 +441,14 @@ impl Session {
         let local_report = run == ReportRun && calling == base + 2 && self.frames[calling] == self.frames[calling - 1];
         let obsolete = !any_attribute && !self.only_attributes(base + 1..=calling, &EVENT_ATTRIBUTES);
         if obsolete {
-            // The one frame a cell has the attribute at: the raising procedure, or the nested one that runs the report.
+            // The one frame a cell has the attribute at: the raising procedure, or the nested one that makes the run.
             let at = match publisher {
                 Some(_) => Some(base + 1),
-                None => (run == ReportRun && calling == base + 2 && !local_report).then_some(calling),
+                None => match (calling - base, run) {
+                    (2, ReportRun) if !local_report => Some(calling),
+                    (3, CodeunitRun { guarded: false }) => Some(calling),
+                    _ => None,
+                },
             };
             let measured = |at: usize| {
                 self.only_attributes(at..=at, &["Obsolete"])
