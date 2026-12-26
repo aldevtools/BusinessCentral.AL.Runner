@@ -313,6 +313,8 @@ impl Session {
         s.cursor = Cursor::Row;
         s.draft = false;
         s.placeholder_line = false;
+        // OnAfterGetCurrRecord ran last on the row, not on the line: the next one sees the row as xRec (`page_trigger`).
+        s.agcr_after_new = false;
         Ok(())
     }
 

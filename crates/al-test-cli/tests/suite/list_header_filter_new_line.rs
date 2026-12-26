@@ -217,6 +217,72 @@ page 50102 "HF Desc Rows"
         BatchFilter: Integer;
 }
 
+page 50103 "HF Seen Rows"
+{
+    PageType = List;
+    SourceTable = "HF Row";
+    DelayedInsert = true;
+
+    layout
+    {
+        area(Content)
+        {
+            field(BatchCtl; BatchFilter)
+            {
+                trigger OnValidate()
+                begin
+                    Rec.SetRange(Batch, BatchFilter);
+                    CurrPage.Update(false);
+                end;
+            }
+            field(MoveCtl; Plain)
+            {
+                trigger OnValidate()
+                begin
+                    Rec.FindLast();
+                end;
+            }
+            field(MoveUpdCtl; Plain)
+            {
+                trigger OnValidate()
+                begin
+                    Rec.FindLast();
+                    CurrPage.Update(false);
+                end;
+            }
+            field(SeenCtl; Seen) { }
+            repeater(Lines)
+            {
+                field(NoCtl; Rec."No.") { }
+                field(NoteCtl; Rec.Note) { }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Rec.SetRange(Batch, BatchFilter);
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    begin
+        Seen := Rec."No." + '/' + xRec."No.";
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+    end;
+
+    trigger OnNewRecord(BelowxRec: Boolean)
+    begin
+    end;
+
+    var
+        BatchFilter: Integer;
+        Plain: Integer;
+        Seen: Text;
+}
+
 codeunit 50100 "HF Tests"
 {
     Subtype = Test;
@@ -493,6 +559,34 @@ codeunit 50100 "HF Tests"
         P.Close();
         KeyRowStored();
     end;
+
+    // OnAfterGetCurrRecord takes the xRec of the row the page stood on, also after page code moved Rec off it.
+    [Test]
+    procedure TypedFieldThenCodeMovesRecAndUpdates()
+    var
+        P: TestPage "HF Seen Rows";
+    begin
+        Rows();
+        P.OpenEdit();
+        P.BatchCtl.SetValue(3);
+        P.NoteCtl.SetValue('zz');
+        P.MoveUpdCtl.SetValue(7);
+        Same('B2/B1', P.SeenCtl.Value());
+    end;
+
+    [Test]
+    procedure TypedFieldThenCodeMovesRecThenFirst()
+    var
+        P: TestPage "HF Seen Rows";
+    begin
+        Rows();
+        P.OpenEdit();
+        P.BatchCtl.SetValue(3);
+        P.NoteCtl.SetValue('zz');
+        P.MoveCtl.SetValue(7);
+        P.First();
+        Same('B1/B1', P.SeenCtl.Value());
+    end;
 }
 "#;
 
@@ -550,6 +644,18 @@ fn a_typed_line_of_a_not_blank_key_answers_as_on_the_row() {
             ("NotBlankKeyTypedFieldThenClose", PASS, false),
             ("NotBlankKeyTypedFieldThenFirst", PASS, false),
             ("NotBlankKeyTypedFieldThenAction", PASS, false),
+        ],
+    );
+}
+
+/// After the typed value the page is on the row it stood on in every way, so the xRec of the next OnAfterGetCurrRecord is too.
+#[test]
+fn page_code_that_moves_rec_after_a_typed_field_sees_the_xrec_of_the_row() {
+    check(
+        &run(SRC, "HF Tests"),
+        &[
+            ("TypedFieldThenCodeMovesRecAndUpdates", PASS, false),
+            ("TypedFieldThenCodeMovesRecThenFirst", PASS, false),
         ],
     );
 }
