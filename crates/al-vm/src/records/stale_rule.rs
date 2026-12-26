@@ -199,7 +199,8 @@ impl Session {
     /// (`run`) the OnDelete trigger. `one_commit`: the version field and the buffer's version of a
     /// `stale_delete_one_commit` Delete, which adds the database trigger and holds the hooks to what the cells measure,
     /// whether they return or raise. A trigger that raises is measured (StaleDeleteTriggers.al:221, :261); a
-    /// subscriber that raises has no cell. The older path (two or three Commits back, `one_commit` none) is unchanged.
+    /// subscriber that raises has no cell (corpus PR 2887, open, record/crud/StaleDeleteHooks.al asks for the refused
+    /// shapes; nothing is served on it). The older path (two or three Commits back, `one_commit` none) is unchanged.
     pub(super) fn stale_delete_hooks(
         &mut self,
         t: &TableDef,
