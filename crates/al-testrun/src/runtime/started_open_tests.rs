@@ -192,6 +192,7 @@ fn asking(open: &str, enable: &str) -> Session {
         "procedure ReadSeen()",
         "procedure Touch(): Text var M: Codeunit Memo; begin exit(Format(M.Get())); end;
         procedure ReadArm(): Text var A: Record Arm; begin exit(Format(A.Count())); end;
+        procedure ClearArm(): Text var A: Record Arm; begin A.DeleteAll(); end;
         procedure Write(): Text var S: Record Seen; begin S.Insert(); end; procedure ReadSeen()",
     );
     let mut s = session(&[("A", &[], &format!("{base} {code} {open}"), true)]);
@@ -224,16 +225,21 @@ fn a_kept_trigger_setup_carries_the_marks_of_the_open_it_rests_on() {
 }
 
 /// An answer a subscriber of the open got: the started codeunit's write takes it, which marks the test. It ends with the started
-/// session: the next write in the test session asks there, as if no subscriber had run, and carries no mark of the open.
+/// session: the next write in the test session asks there, where `Memo` holds 0, so OnDatabaseInsert is not raised and the test
+/// carries no mark of the open.
 #[test]
 fn a_trigger_setup_asked_in_the_open_ends_with_the_started_session() {
     let mut s = asking("M.Put(); L.DeleteAll();", "M.Get() = 7");
     assert_eq!(call(&mut s, "Start"), "true:run;");
     assert!(marked());
-    assert_eq!(call(&mut s, "ReadArm"), "1");
+    assert_eq!(
+        (call(&mut s, "ReadArm"), call(&mut s, "ClearArm")),
+        ("1".into(), String::new())
+    );
     take_hit_bits();
     assert_eq!(call(&mut s, "Write"), "");
     assert!(!marked() && hit_bits().has(Assumption::HubDisabledLoginOnce));
+    assert_eq!(call(&mut s, "ReadArm"), "0");
 }
 
 /// The answers a subscriber of an undone open got are gone: the started codeunit asks as if no subscriber had run.
