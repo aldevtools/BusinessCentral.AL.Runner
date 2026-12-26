@@ -490,8 +490,7 @@ codeunit 79891 "NR2 Blob Tests"
     [Test]
     [HandlerFunctions('HCard')]
     procedure M_Card_Close()
-    var P: Page "NR2 B Card";
-    var Res: Action;
+    var P: Page "NR2 B Card"; Res: Action;
     begin
         Init();
         Res := P.RunModal();
@@ -501,8 +500,7 @@ codeunit 79891 "NR2 Blob Tests"
     [Test]
     [HandlerFunctions('HDocument')]
     procedure M_Document_Close()
-    var P: Page "NR2 B Document";
-    var Res: Action;
+    var P: Page "NR2 B Document"; Res: Action;
     begin
         Init();
         Res := P.RunModal();
@@ -512,8 +510,7 @@ codeunit 79891 "NR2 Blob Tests"
     [Test]
     [HandlerFunctions('HList')]
     procedure M_List_Close()
-    var P: Page "NR2 B List";
-    var Res: Action;
+    var P: Page "NR2 B List"; Res: Action;
     begin
         Init();
         Res := P.RunModal();
@@ -523,8 +520,7 @@ codeunit 79891 "NR2 Blob Tests"
     [Test]
     [HandlerFunctions('HListPlus')]
     procedure M_ListPlus_Close()
-    var P: Page "NR2 B ListPlus";
-    var Res: Action;
+    var P: Page "NR2 B ListPlus"; Res: Action;
     begin
         Init();
         Res := P.RunModal();
@@ -534,8 +530,7 @@ codeunit 79891 "NR2 Blob Tests"
     [Test]
     [HandlerFunctions('HWorksheet')]
     procedure M_Worksheet_Close()
-    var P: Page "NR2 B Worksheet";
-    var Res: Action;
+    var P: Page "NR2 B Worksheet"; Res: Action;
     begin
         Init();
         Res := P.RunModal();
@@ -545,8 +540,7 @@ codeunit 79891 "NR2 Blob Tests"
     [Test]
     [HandlerFunctions('HNavigatePage')]
     procedure M_NavigatePage_Close()
-    var P: Page "NR2 B NavigatePage";
-    var Res: Action;
+    var P: Page "NR2 B NavigatePage"; Res: Action;
     begin
         Init();
         Res := P.RunModal();
@@ -556,8 +550,7 @@ codeunit 79891 "NR2 Blob Tests"
     [Test]
     [HandlerFunctions('HStdDlg')]
     procedure M_StdDlg_Close()
-    var P: Page "NR2 B StdDlg";
-    var Res: Action;
+    var P: Page "NR2 B StdDlg"; Res: Action;
     begin
         Init();
         Res := P.RunModal();
@@ -567,8 +560,7 @@ codeunit 79891 "NR2 Blob Tests"
     [Test]
     [HandlerFunctions('HConfirm')]
     procedure M_Confirm_Close()
-    var P: Page "NR2 B Confirm";
-    var Res: Action;
+    var P: Page "NR2 B Confirm"; Res: Action;
     begin
         Init();
         Res := P.RunModal();
@@ -598,8 +590,7 @@ codeunit 79891 "NR2 Blob Tests"
     [Test]
     [HandlerFunctions('HNavPart')]
     procedure M_NavPart_Close()
-    var P: Page "NR2 B Host Nav";
-    var Res: Action;
+    var P: Page "NR2 B Host Nav"; Res: Action;
     begin
         Init();
         Res := P.RunModal();
@@ -609,8 +600,7 @@ codeunit 79891 "NR2 Blob Tests"
     [Test]
     [HandlerFunctions('HDocPart')]
     procedure M_DocPart_Close()
-    var P: Page "NR2 B Host Lines";
-    var Res: Action;
+    var P: Page "NR2 B Host Lines"; Res: Action;
     begin
         Init();
         Res := P.RunModal();
@@ -628,21 +618,9 @@ codeunit 79891 "NR2 Blob Tests"
     end;
 
     [Test]
-    [HandlerFunctions('HExt')]
-    procedure M_Extended_Close()
-    var P: Page "NR2 B Extended";
-    var Res: Action;
-    begin
-        Init();
-        Res := P.RunModal();
-        Error('OBS:%1;%2', Format(Res), Stored());
-    end;
-
-    [Test]
     [HandlerFunctions('HPrompt')]
     procedure M_Prompt_Close()
-    var P: Page "NR2 B Prompt";
-    var Res: Action;
+    var P: Page "NR2 B Prompt"; Res: Action;
     begin
         Init();
         Res := P.RunModal();
@@ -652,8 +630,7 @@ codeunit 79891 "NR2 Blob Tests"
     [Test]
     [HandlerFunctions('HPromptOK')]
     procedure M_Prompt_OK()
-    var P: Page "NR2 B Prompt";
-    var Res: Action;
+    var P: Page "NR2 B Prompt"; Res: Action;
     begin
         Init();
         Res := P.RunModal();
@@ -731,13 +708,6 @@ codeunit 79891 "NR2 Blob Tests"
     end;
 
     [ModalPageHandler]
-    procedure HExt(var P: TestPage "NR2 B Extended")
-    begin
-        P.V.SetValue(1);
-        P.Close();
-    end;
-
-    [ModalPageHandler]
     procedure HPrompt(var P: TestPage "NR2 B Prompt")
     begin
         P.V.SetValue(1);
@@ -749,6 +719,45 @@ codeunit 79891 "NR2 Blob Tests"
     begin
         P.V.SetValue(1);
         P.OK().Invoke();
+    end;
+
+    local procedure Init()
+    var T: Record "NR2 T";
+    begin
+        T.DeleteAll();
+        T."No" := 1; T.D := 'a'; T.Insert();
+        T."No" := 2; T.Insert();
+        Commit();
+    end;
+
+    local procedure Stored(): Text
+    var T: Record "NR2 T";
+    begin
+        T.Get(1);
+        T.CalcFields(B);
+        exit(T.D + ';' + Format(T.B.HasValue()));
+    end;
+}
+
+codeunit 79892 "NR2 Blob Ext Tests"
+{
+    Subtype = Test;
+
+    [Test]
+    [HandlerFunctions('HExt')]
+    procedure M_Extended_Close()
+    var P: Page "NR2 B Extended"; Res: Action;
+    begin
+        Init();
+        Res := P.RunModal();
+        Error('OBS:%1;%2', Format(Res), Stored());
+    end;
+
+    [ModalPageHandler]
+    procedure HExt(var P: TestPage "NR2 B Extended")
+    begin
+        P.V.SetValue(1);
+        P.Close();
     end;
 
     local procedure Init()
