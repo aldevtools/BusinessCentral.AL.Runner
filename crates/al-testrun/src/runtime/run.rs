@@ -1357,9 +1357,7 @@ fn run_codeunit_inner(
                             }
                             Err(other) => Outcome::Fail(format!("unexpected signal {}", other.describe())),
                         };
-                        if isolation == TestIsolation::Codeunit && matches!(outcome, Outcome::Pass) {
-                            type_left = session.type_left_like_the_cells(model);
-                        }
+                        type_left = pinned_type_left(session, model, isolation, &outcome);
                         // The runner's step after the method. It only changes what later tests of the codeunit start
                         // from; if it cannot run, their failures are not trusted.
                         // A skipped method gets no OnAfterTestRun (corpus:"LT RP Reader"/P1_FalseFromOnBeforeTestRun P1).
@@ -2499,6 +2497,18 @@ fn step_of(name: &str, ended: Ended, why: &str) -> after_refused::Step {
         Ended::RefusedBeforeStart | Ended::RefusedMidRun => format!("refused test {name}"),
     };
     after_refused::Step::new(&what, why)
+}
+
+/// The transaction type a test method leaves when the cells read it after one like it (`Session::type_left_like_the_cells`):
+/// they ran under TestIsolation Codeunit, after a test that passed.
+fn pinned_type_left(
+    session: &Session,
+    model: al_vm::TxModel,
+    isolation: TestIsolation,
+    outcome: &Outcome,
+) -> Option<i32> {
+    let like = isolation == TestIsolation::Codeunit && matches!(outcome, Outcome::Pass);
+    like.then(|| session.type_left_like_the_cells(model)).flatten()
 }
 
 /// How a test that did not pass ended (`None`: it passed or was skipped).
