@@ -425,7 +425,8 @@ impl Session {
     /// - an extension of the page declares no trigger but OnOpenPage (corpus PR 2822 `CtlExt_*`; `TrigExt_*` also has
     ///   OnAfterGetRecord and OnAfterGetCurrRecord, whose number of runs after a filter is wrong here: al-runner issue 8230);
     /// - a FactBox declares no trigger outside `FACTBOX_TRIGGERS` (corpus PR 2669), an extension of it none but
-    ///   OnAfterGetCurrRecord (corpus PR 2822 `PartExt_*`) and OnOpenPage (corpus PR 2870 `PartOpen_*`);
+    ///   OnAfterGetCurrRecord (corpus PR 2822 `PartExt_*`) and OnOpenPage (corpus PR 2870 `PartOpen_*`; on a FactBox without a read
+    ///   trigger: corpus PR 2919 `Quiet_*`);
     /// - an event subscriber of the page listens to an event of `own_events_measured` (`SetFilter` raises none of them again:
     ///   corpus PR 2870 `SubEvent_*`); no event subscriber of a FactBox.
     pub(super) fn extended_reads_measured(&self, st: &St) -> bool {
@@ -698,8 +699,8 @@ fn shown_by_extension_variable(program: &ir::Program, c: &ir::Control, value: &i
 }
 
 /// The events that page `object` declares itself (lower case) as the measured ones: an `IntegrationEvent` without
-/// GlobalVarAccess that is not isolated (corpus PR 2870 `SubEvent_*` and, with IncludeSender, `SubSender_*`; raised in OnOpenPage
-/// and in an action).
+/// GlobalVarAccess that is not isolated, raised in OnOpenPage and in an action (corpus PR 2870 `SubEvent_*`; with
+/// IncludeSender and a subscriber: corpus PR 2919 `Sender*`).
 fn own_events_measured(engine: &Engine, object: usize) -> Vec<&str> {
     let routines = 0..engine.program.objects[object].routines.len();
     routines
