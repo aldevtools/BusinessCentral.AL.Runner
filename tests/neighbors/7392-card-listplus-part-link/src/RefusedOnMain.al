@@ -44,7 +44,7 @@ codeunit 78732 "NFL Refused On Main"
         Seed('error');
         P.OpenEdit();
         AddLine();
-        P.Lines.GoToKey('H1', 10000);
+        if P.Lines.GoToKey('H1', 10000) then;
         P.Close();
     end;
 

@@ -121,6 +121,10 @@ impl Session {
         if name == PageMethod::New {
             return self.new_on_factbox_part(st).map(Some);
         }
+        if name == PageMethod::Editable {
+            assume(Assumption::PartLinkErrorSwallowed);
+            return Ok(Some(Value::Boolean(false)));
+        }
         if matches!(name, PageMethod::Last | PageMethod::Next)
             && !st.borrow().dirty
             && self.on_last_row_of_view(&self.page_rec(st))?
@@ -186,7 +190,15 @@ pub(in crate::pages) fn on_factbox_line(st: &St) -> bool {
 /// The answer of the test call `name` on a control of part `page` while it stands on such a line; `None`: the call runs as usual.
 pub(super) fn control_call_on_factbox_line(page: &St, name: PageMethod, writes: bool) -> Result<Option<Value>, Signal> {
     if !on_factbox_line(page) {
-        if name == PageMethod::SetValue && page.borrow().factbox_open_line == FactboxOpenLine::Unvalidated {
+        if !opened_on_factbox_line(page) {
+            return Ok(None);
+        }
+        // The part shows a row that was stored for it since.
+        if name == PageMethod::Editable {
+            assume(Assumption::PartLinkErrorSwallowed);
+            return Ok(Some(Value::Boolean(false)));
+        }
+        if name == PageMethod::SetValue {
             // BC closes the page: "Server page is not open."
             return unsupported(
                 "TestField.SetValue on a row of a part in the FactBoxes area whose link value was not validated as the host opened (not pinned)",

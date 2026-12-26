@@ -395,7 +395,10 @@ impl Session {
         name: PageMethod,
     ) -> Result<Option<Value>, Signal> {
         match recv {
-            PageRecv::TestPart => self.call_on_part_beside_failed_link(st, name),
+            PageRecv::TestPart => {
+                self.save_host_beside_failed_link(st, name, false)?;
+                self.call_on_part_beside_failed_link(st, name)
+            }
             PageRecv::TestPage => refuse_unmeasured_beside_failed_link(st, name, false).map(|()| None),
             _ => Ok(None),
         }
@@ -435,9 +438,9 @@ impl Session {
         }
         if failed {
             if typed_beside_failed_link(st) && self.page_view_has_rows(st) {
-                // BC shows the row once the host row was changed.
+                // BC shows a row that was stored for the part.
                 return unsupported(format!(
-                    "TestPart.{name} on a part whose link value failed its validation as the host opened, after a row was stored for it and the test typed into the host (not pinned)"
+                    "TestPart.{name} on a part whose link value failed its validation as the host opened, after the test typed into the host (not pinned)"
                 ));
             }
             if name != PageMethod::Last {
@@ -481,11 +484,12 @@ impl Session {
     /// `type|text = The row does not exist on the TestPage.`, `type|code =
     /// TestRowNotFound`, nothing logged or stored); Editable answers No for every field of the host and its parts.
     pub(in crate::pages) fn control_call_beside_failed_link(
-        &self,
+        &mut self,
         page: &St,
         name: PageMethod,
         writes: bool,
     ) -> Result<Option<Value>, Signal> {
+        self.save_host_beside_failed_link(page, name, true)?;
         let failed = beside_failed_link(page);
         let own = page.borrow().failed_link.as_ref().map(|l| l.scope);
         if failed.is_none() && own.is_none_or(|s| s == FailedLinkScope::AsBefore) {
@@ -567,6 +571,55 @@ impl Session {
             link.typing = typing;
             link.typed = true;
         }
+    }
+
+    /// Stores what the test typed into the host of part `st`, one with a failed link value, at the test call `name` on the part
+    /// (`on_field`: on a field of it), whether or not the part's own link value failed: the `HostTyped_*` cells of
+    /// "PGF Failed Link Beside Tests", which call Last, First, Next and New of a part and Value, Editable and SetValue of a field.
+    fn save_host_beside_failed_link(&mut self, st: &St, name: PageMethod, on_field: bool) -> Result<(), Signal> {
+        let Some((host, _)) = part_host(st) else {
+            return Ok(());
+        };
+        let typed = {
+            let h = host.borrow();
+            let measured = |l: &FailedLink| l.typed && l.scope == FailedLinkScope::Measured;
+            h.dirty && h.failed_link.as_ref().is_some_and(measured)
+        };
+        if !typed {
+            return Ok(());
+        }
+        let measured = if on_field {
+            matches!(name, PageMethod::Value | PageMethod::Editable | PageMethod::SetValue)
+        } else {
+            matches!(
+                name,
+                PageMethod::Last | PageMethod::First | PageMethod::Next | PageMethod::New
+            )
+        };
+        if !measured || !shows_row(&host) || !self.stores_without_code(&host) {
+            return unsupported(format!(
+                "TestPart.{name} after the test typed into a host with a failed link value, whose row this call stores (not pinned)"
+            ));
+        }
+        assume(Assumption::PartLinkErrorSwallowed);
+        let used = self.ret_used;
+        host.borrow_mut().part_call_saving = true;
+        let saved = self.save_row(&host);
+        host.borrow_mut().part_call_saving = false;
+        self.ret_used = used;
+        saved
+    }
+
+    /// Whether no AL code runs as the row of page `st` is stored.
+    fn stores_without_code(&self, st: &St) -> bool {
+        let engine = self.engine();
+        let page = st.borrow().object as usize;
+        let table = self.page_rec(st).borrow().table as usize;
+        self.no_save_trigger(st)
+            && !self.declares(st, "onmodifyrecord")
+            && !engine.events.any_subscriber_of(page)
+            && !engine.events.any_subscriber_of(table)
+            && (engine.program.objects[table].table.as_ref()).is_some_and(|t| t.extensions.is_empty())
     }
 
     /// Whether the row of `host` changed in the field the test types into and in no other, outside the field's OnValidate.

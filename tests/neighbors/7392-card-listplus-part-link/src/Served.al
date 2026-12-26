@@ -258,6 +258,27 @@ codeunit 78730 "NFL Served"
     end;
 
     [Test]
+    procedure InFactBoxesLineStoredThenFiltered()
+    var
+        Line: Record "NFL Line";
+        P: TestPage "NFL Factbox";
+    begin
+        Seed('error');
+        P.OpenEdit();
+        Line."Head Code" := 'H1';
+        Line."Line No." := 10000;
+        Line.Descr := 'stored';
+        Line.Insert();
+        Log.Take();
+        Assert(Format(P.Lines.Last()), 'No');
+        P.Lines.Filter.SetFilter(Descr, 'stored');
+        Assert(Format(P.Lines.Last()), 'Yes');
+        Assert(P.Lines.Descr.Value(), 'stored');
+        Assert(Log.Take(), 'AGCR ');
+        P.Close();
+    end;
+
+    [Test]
     procedure InFactBoxesReadAsInteger()
     var
         P: TestPage "NFL Factbox";
