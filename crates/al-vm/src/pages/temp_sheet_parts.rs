@@ -1,7 +1,7 @@
 //! The FactBoxes of a Worksheet over a temporary table that the test opened with OpenEdit or OpenView, and when they read the
 //! row of the page: each time the row the page shows changes, and at no other time. One owner of that page shape
 //! (`temp_sheet`), asked by each site that decides whether such a FactBox reads; every other page keeps the general rules.
-//! Entry points: `sheet_stay_measured` (`filter_stayed` and `first_last_stayed`, `first_last_stays.rs`),
+//! Entry points: `sheet_opens_without_row` (`list_factbox_new_line.rs`), `sheet_stay_measured` (`filter_stayed` and `first_last_stayed`, `first_last_stays.rs`),
 //! `sheet_walk_measured` (`walk_parts.rs`).
 //! Assumption `filter-stay-parts`.
 
@@ -43,6 +43,21 @@ impl Session {
         };
         let shape = parts.iter().all(|(i, _)| linked(*i)) && parts.iter().any(|(_, c)| self.part_runs_code(c));
         Ok(shape.then_some(sheet))
+    }
+
+    /// The page `st` opens over an empty table with no row and no new line: each part runs OnAfterGetCurrRecord once on the
+    /// blank record (corpus PR 2870 `TestFilter_SetFilter_PartOpen*` `open` `P:0;`, corpus PR 2669 `Cc_*` `open` `C:;`). A part
+    /// that runs code on a new row is not measured.
+    pub(super) fn sheet_opens_without_row(&mut self, st: &St) -> Result<bool, Signal> {
+        if self.temp_sheet(st)? != Some(TempSheet::NoInsert)
+            || st.borrow().cursor != Cursor::None
+            || self.view_row_count(st)? != 0
+            || self.kept_parts(st).iter().any(|(_, c)| self.runs_new_record_code(c))
+        {
+            return Ok(false);
+        }
+        assume(Assumption::FilterStayParts);
+        Ok(true)
     }
 
     /// The page `st` with InsertAllowed = false stays on its unchanged row, and the test moved no part: BC runs no trigger of a

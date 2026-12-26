@@ -72,10 +72,7 @@ impl Session {
     /// (corpus:"LT HO Outside Chain"/Chain_FbHidden_OpenNewTypeKey#'keyed' `keyed` `fb-row()` after the key typed, a blank record again). The CardPart FactBox of a
     /// List host takes it too inside the steps `list_factbox_new_line.rs` admits (corpus:"LT FB Tests"/ListHostFactBox_EmptyView_PartRunsOnAfterGetCurrRecordOnTheBlankLine, corpus:"LT FB Tests"/ListHostFactBox_RowBefore_New_PartKeepsTheRowUntilTheNextSetValue).
     pub(super) fn card_part_blank_on_new_host(&mut self, st: &St) -> Result<(), Signal> {
-        let object = st.borrow().object as usize;
-        if self.declares_or_ext_declares(st, "onnewrecord")
-            || self.engine().events.is_subscribed(object, "onnewrecordevent")
-        {
+        if self.runs_new_record_code(st) {
             return unsupported(
                 "OnNewRecord of a part without a repeater that shows no row of a new host row (whether BC runs it is not pinned)",
             );
@@ -87,6 +84,13 @@ impl Session {
         self.page_trigger(st, "onaftergetcurrrecord", vec![])?;
         self.page_event(st, "onaftergetcurrrecordevent", None, None)?;
         Ok(())
+    }
+
+    /// Page `st`, an extension of it or a subscriber runs code on a new row.
+    pub(super) fn runs_new_record_code(&self, st: &St) -> bool {
+        let object = st.borrow().object as usize;
+        self.declares_or_ext_declares(st, "onnewrecord")
+            || self.engine().events.is_subscribed(object, "onnewrecordevent")
     }
 
     /// A new row on a page without a Provider link, with a part a Visible expression hid that declares OnAfterGetCurrRecord,
