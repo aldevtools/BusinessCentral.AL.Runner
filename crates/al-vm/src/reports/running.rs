@@ -16,6 +16,20 @@ pub(crate) enum Started {
 }
 
 impl Session {
+    /// What a call on an object variable runs and notes before the routine starts: its first use, then the report
+    /// marks that wait for a routine that names them.
+    pub(crate) fn variable_called(&mut self, inst: &Inst, object: usize, routine: usize) -> Result<(), Signal> {
+        self.first_use(inst)?;
+        if !self.report.dropped_views.is_empty() {
+            self.dropped_view_named(inst, object, routine);
+        }
+        if !self.report.early_on_init.is_empty() {
+            self.early_on_init_named(inst, object, routine);
+        }
+        self.note_taken_shown(inst, object, routine);
+        Ok(())
+    }
+
     /// `Print` of a report with a bound `[ReportHandler]`, with one text as parameters: the handler takes it, or a processing-only
     /// report runs as by an Execute (assumption `report-handler-nested-run`). Measured with an empty text of a variable, and in a
     /// handler of the report that takes it with any text and for the static call. Returns whether it was one of these.

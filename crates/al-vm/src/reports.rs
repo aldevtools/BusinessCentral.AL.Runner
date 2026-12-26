@@ -921,9 +921,8 @@ impl Session {
         self.report_init_by(inst, ReportStart::Init, FirstUse::Run)
     }
 
-    /// `report_init`; `start` is what `CurrReport.Preview()` sees in OnInitReport. The one place where an instance gets its two
-    /// OnInit triggers: OnInitReport, then at once the request page's OnInit (`request_page_on_init`), whatever used the
-    /// instance first, and never again for that instance.
+    /// `report_init` (`start`: what `CurrReport.Preview()` sees). The one place an instance gets its two OnInit triggers,
+    /// OnInitReport and at once the request page's (`request_page_on_init`): whatever used it first, and never again.
     fn report_init_by(&mut self, inst: &Inst, start: ReportStart, by: FirstUse) -> Result<bool, Signal> {
         let first = self.first_report_use(inst);
         if first {

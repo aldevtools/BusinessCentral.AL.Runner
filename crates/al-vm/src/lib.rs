@@ -2508,14 +2508,7 @@ impl Session {
         if self.coverage.cells.is_some() {
             self.tap_cells(object, routine, &instance);
         }
-        self.first_use(&instance)?;
-        if !self.report.dropped_views.is_empty() {
-            self.dropped_view_named(&instance, object, routine);
-        }
-        if !self.report.early_on_init.is_empty() {
-            self.early_on_init_named(&instance, object, routine);
-        }
-        self.note_taken_shown(&instance, object, routine);
+        self.variable_called(&instance, object, routine)?;
         let engine = self.engine.clone();
         let r = &engine.program.objects[object].routines[routine];
         // The bytecode, if the mode asks for it. Whether a capture watches the routine is only known once its frame is
