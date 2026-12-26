@@ -132,7 +132,7 @@ impl Session {
     }
 
     /// The page was run by the static `Page.RunModal` that hands the `Action` back to its caller.
-    fn static_run_modal(s: &PageState) -> bool {
+    pub(super) fn static_run_modal(s: &PageState) -> bool {
         s.modal_run == ModalRun::Static && s.lookup_kind == LookupKind::StaticRunModal
     }
 
@@ -350,7 +350,7 @@ impl Session {
     ///   (corpus:"LT Y68 Pg Tests"/Q6_LookupRunModal_RowChangedOutOfView, corpus:"LT Y68 Pg Tests"/Q6_LookupRunModal_RowDeleted), blank
     ///   for a line New() started or no row. A page that reads the record it was handed by its key hands back that stored row
     ///   where it shows none.
-    fn record_after_close(
+    pub(super) fn record_after_close(
         &mut self,
         st: &St,
         action: &str,
@@ -380,19 +380,17 @@ impl Session {
             return Ok((cancelled && (on_row || on_new)).then_some((row, assumed)));
         }
         let pinned = action == "LookupOK" || lookup_cancel;
+        let nothing_shown = !on_row && !on_new;
         if !measured || st.borrow().lookup_kind == LookupKind::Relation {
             return Ok((pinned && (on_row || on_new)).then_some((row, false)));
         }
-        // A List shows no line to type in while it is a lookup, whatever its repeater.
-        let typable = if page_type == "list" {
-            Some(false)
-        } else {
-            self.typable_repeater(st)?
-        };
+        if nothing_shown && st.borrow().empty_after_action && !self.has_row_trigger(st) {
+            return Ok(Some((row, true)));
+        }
+        let typable = self.line_to_type_in(st, page_type)?;
         let view = self.view_at_close(st, &rec);
         let has_rows = self.view_has_rows(&view);
         let cancelled = on_row && via_action && action == "LookupCancel";
-        let nothing_shown = !on_row && !on_new;
         // A page that shows one record and no line to type in reads the one it was handed by its key.
         let by_key = matches!(page_type, "" | "card" | "document" | "listplus")
             && typable == Some(false)
@@ -428,8 +426,10 @@ impl Session {
         if !nothing_shown {
             return Ok(used.then_some((row, !pinned)));
         }
-        // The new line under the rows the handler walked past, or a row that came in later: not measured.
-        if has_rows && (on_line || !self.declares(st, "onfindrecord")) {
+        // The new line under the rows the handler walked past is measured on a Worksheet (cells Nxt of the matrix); a row that came
+        // in later is not measured.
+        let walked = on_line && page_type == "worksheet";
+        if has_rows && !walked && (on_line || !self.declares(st, "onfindrecord")) {
             return Ok(None);
         }
         if by_key {
@@ -486,20 +486,33 @@ impl Session {
         if by_key && let Some(stored) = self.stored_row(rec)? {
             return Ok(Some(stored.into()));
         }
-        let mut blank = self.initial_fields(rec.borrow().table as usize);
+        Ok(Some(self.blank_in_view(view, typable)))
+    }
+
+    /// Whether page `st` has a line to type a new row in. A List has none while it is a lookup, whatever its repeater.
+    pub(super) fn line_to_type_in(&self, st: &St, page_type: &str) -> Result<Option<bool>, Signal> {
+        if page_type == "list" && self.lookup_modes(st).1 {
+            return Ok(Some(false));
+        }
+        self.typable_repeater(st)
+    }
+
+    /// A blank record of `view`, with the value of each field it filters to a single one where the page has no line to type in.
+    pub(super) fn blank_in_view(&mut self, view: &Rec, typable: bool) -> Fields {
+        let mut blank = self.initial_fields(view.borrow().table as usize);
         for pos in (0..blank.len()).filter(|_| !typable) {
             // Two filters on one field, in two filter groups, are not copied, not even equal ones.
             if let Some((value, false)) = Self::single_filter_value(view, pos) {
                 blank[pos] = value;
             }
         }
-        Ok(Some(blank))
+        blank
     }
 
     /// A copy of the view page `st` closes with, for the close to read in. It takes no mark of the view: no AL code reads it
     /// (tests/neighbors/fix-11518-record-after-cancel, "Card Variable" Clean_Set_Record). The filters that came with the record
     /// of `SetRecord` are not in it (cells VR1 of the matrix `record-after-close`, al-runner issue 12036).
-    fn view_at_close(&self, st: &St, rec: &Rec) -> Rec {
+    pub(super) fn view_at_close(&self, st: &St, rec: &Rec) -> Rec {
         let mut view = rec.borrow().clone();
         view.view_assumptions.clear();
         if let Some(given) = Self::given_by_set_record(st) {

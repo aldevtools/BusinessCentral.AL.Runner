@@ -1347,7 +1347,7 @@ impl Session {
                 let rec = self.page_rec(st);
                 self.stored_row(&rec)?.is_some()
             };
-            if settle {
+            if settle && (moved_other || !self.modal_page_left_its_row(st)?) {
                 self.settle_after_action(st)?;
             }
             // The client reads the current row again after every action, so OnAfterGetCurrRecord of
@@ -2819,24 +2819,7 @@ impl Session {
             return Ok(());
         }
         if !self.is_list(st) {
-            let parts: Vec<St> = st.borrow().parts.iter().map(|(_, c)| c.clone()).collect();
-            if parts
-                .iter()
-                .any(|c| self.declares(c, "onclosepage") || self.declares(c, "onqueryclosepage"))
-            {
-                return unsupported("a card closed by a deleted row whose parts declare close triggers (not pinned)");
-            }
-            self.card_query_close_before_forced_close(st)?;
-            self.page_trigger(st, "onclosepage", vec![])?;
-            self.mark_closed(st);
-            // The close is left as the last error, code PageCloseRequest with no text; Invoke itself returns (corpus master
-            // 97c29f86, corpus:"LT Y17 SR Tests"/PgSave_ActionDeletesEditedRow_Card `invoke|code`).
-            self.last_error = al_builtins::native::AlError {
-                message: String::new(),
-                code: "PageCloseRequest".into(),
-                ..Default::default()
-            };
-            return Ok(());
+            return self.card_closes_itself(st);
         }
         if self.declares(st, "onfindrecord") {
             return self.settle_gone_row_with_find(st, &rec);
