@@ -8,6 +8,51 @@
 //!
 //! Entry points: `members`, `option_members`.
 
+/// [`crate::value::ACTION_MEMBERS`] and the two actions only the CloseAction of a request page holds: the Print and the Preview button close
+/// it (corpus:"W3 ObjId Probe"/QV_Preview_Run_PreviewAction `rp close Preview`, corpus:"W3 ObjId Probe"/QV_Preview_Run_PrintAction
+/// `rp close Print`). AL has no name for them (`Action::Preview` does not compile), so they are not in [`crate::value::ACTION_MEMBERS`]. Their
+/// positions are BC's numbers, which a Variant or a FieldRef hands on (assumption `request-page-preview-print`); the two empty
+/// places are no member.
+pub const CLOSE_ACTION_MEMBERS: [&str; 13] = [
+    "None",
+    "OK",
+    "Cancel",
+    "LookupOK",
+    "LookupCancel",
+    "Yes",
+    "No",
+    "RunObject",
+    "RunSystem",
+    "",
+    "",
+    "Print",
+    "Preview",
+];
+
+/// Whether `members` is the list of an `Action` that names no member of [`crate::value::ACTION_MEMBERS`]: Print or Preview.
+pub fn is_close_action(members: &[String]) -> bool {
+    members.iter().eq(CLOSE_ACTION_MEMBERS.iter())
+}
+
+/// Whether a value with the members `from` is the CloseAction Print or Preview and `target`, the declared members of an
+/// `Action`, lacks both.
+pub fn holds_close_action(from: &[String], target: &[String]) -> bool {
+    is_close_action(from) && target.iter().eq(crate::value::ACTION_MEMBERS.iter())
+}
+
+/// The members an option value with the members `from` has after an assignment to a slot that declares `target`: the slot's.
+/// The Print or Preview a request page closed with keeps its name in an `Action` (assumption `request-page-preview-print`).
+pub fn members_after_assign(
+    from: std::sync::Arc<[String]>,
+    target: &std::sync::Arc<[String]>,
+) -> std::sync::Arc<[String]> {
+    if holds_close_action(&from, target) {
+        from
+    } else {
+        target.clone()
+    }
+}
+
 pub fn members(name: &str) -> Option<&'static [&'static str]> {
     match name.to_ascii_lowercase().as_str() {
         "fieldclass" => Some(&["Normal", "FlowField", "FlowFilter"]),
@@ -273,6 +318,7 @@ pub fn ordinals_hidden(members: &[String], standard: i32) -> bool {
     // lowering sends it to `System.FormatOptionColumn#1` (:3826, corpus:"LT R6890 System Field Class"/R6890_SystemFieldRows_CustomerContentTable).
     same(known)
         || same(&crate::value::ACTION_MEMBERS)
+        || same(&CLOSE_ACTION_MEMBERS)
         || (matches!(standard, 2 | 9) && same(members_static("fieldclass")))
 }
 
@@ -351,7 +397,7 @@ pub fn is_declared_isolation_level(members: &std::sync::Arc<[String]>) -> bool {
 /// not `IsOption`). The members decide, so a user option with exactly these members counts as the platform one.
 pub fn kind_of(members: &[String]) -> Option<&'static str> {
     let same = |known: &[&str]| members.len() == known.len() && members.iter().zip(known).all(|(a, b)| a == b);
-    if same(&crate::value::ACTION_MEMBERS) {
+    if same(&crate::value::ACTION_MEMBERS) || same(&CLOSE_ACTION_MEMBERS) {
         return Some("action");
     }
     if same(&crate::value::PROMPT_MODE_MEMBERS) {

@@ -68,57 +68,17 @@ impl Session {
     /// visible when the report has no layout and Print is (corpus:"W3 Order Probe"/Run_NonProcessingOnly_ActionsOfThePage
     /// Run_NonProcessingOnly_ActionsOfThePage); Preview of a report with a layout is not pinned and refused.
     pub(super) fn builtin_visible(&mut self, st: &St, name: &str) -> Result<Value, Signal> {
-        if name != "Preview" || !self.is_request_page(st) {
+        if !self.is_request_page(st) || !matches!(name, "Preview" | "Print") {
             return Ok(Value::Boolean(true));
         }
-        let object = st.borrow().object as usize;
-        let engine = self.engine();
-        let Some(report) = engine.program.objects[object].report.as_ref() else {
+        self.mark_preview_print(st);
+        if name == "Print" {
             return Ok(Value::Boolean(true));
-        };
-        let no_layout = report.layout == ir::ReportLayout::None
-            && !report.layout_file_missing
-            && !report.output.iter().any(|r| r.contains("(a layout)"));
-        if no_layout {
+        }
+        if self.request_without_layout(st) {
             return Ok(Value::Boolean(false));
         }
         unsupported("Visible of the Preview action on the request page of a report with a layout (not pinned)")
-    }
-
-    /// The Preview and Print actions are pinned on the request page of a report that renders, started by `Report.Run`
-    /// (reports/W3ReportObjectIdPreviewLanguage.al:717-752 QV_Preview_Run_PreviewAction, QV_Preview_Run_PrintAction; :484-511
-    /// Preview_RequestPagePreviewAction). On a processing-only report, on the page `RunRequestPage` opens, in a `RunModal` and
-    /// on a report with SaveValues they are not pinned and refused. The CloseAction they close with formats as their name
-    /// (:731 `rp close Preview`, :750 `rp close Print`), a member the Action type here does not have: a request page with an
-    /// OnQueryClosePage is refused.
-    pub(super) fn request_preview_print_pinned(&self, st: &St, which: &str) -> Result<(), Signal> {
-        let object = st.borrow().object as usize;
-        let o = &self.engine.program.objects[object];
-        let report = o.report.as_ref();
-        let why = if report.is_some_and(|r| r.processing_only) {
-            "the request page of a processing-only report"
-        } else if st.borrow().parameters_wanted {
-            "the page RunRequestPage opens"
-        } else if self.report.run_modal {
-            "the request page of a report started by RunModal"
-        } else if o
-            .properties
-            .iter()
-            .any(|(k, v)| k.eq_ignore_ascii_case("SaveValues") && v.trim().eq_ignore_ascii_case("true"))
-        {
-            "the request page of a report with SaveValues"
-        } else if self.declares(st, "onqueryclosepage")
-            || o.page
-                .as_ref()
-                .is_some_and(|p| p.ext_triggers.iter().any(|(n, _, _)| n == "onqueryclosepage"))
-        {
-            return unsupported(format!(
-                "the {which} action on a request page with OnQueryClosePage (its CloseAction {which} is not built)"
-            ));
-        } else {
-            return Ok(());
-        };
-        unsupported(format!("the {which} action on {why} (not pinned)"))
     }
 
     /// The moves and searches of a `TestRequestPage` whose request page has no SourceTable: it shows one set of

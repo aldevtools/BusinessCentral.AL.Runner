@@ -13,6 +13,7 @@ pub(super) fn reads(members: &[String]) -> bool {
         || crate::sysenum::is_security_filter(members)
         || crate::sysenum::is_client_type(members)
         || crate::sysenum::audit_option_listing(members).is_some()
+        || crate::sysenum::is_close_action(members)
 }
 
 /// `Evaluate` into AuditCategory and SecurityOperationResult (corpus:"LT AC Audit Category Eval",
@@ -93,6 +94,11 @@ pub(super) fn read(c: &mut dyn Ctx, members: &std::sync::Arc<[String]>, text: &s
                 None if c.ret_used() => Parsed::Rejected,
                 None => return crate::system_option_eval::rejected_error(&*c, members, text),
             }
+        }
+        () if crate::sysenum::is_close_action(members) => {
+            return unsupported(format!(
+                "Evaluate of `{text}` into an Action that holds the CloseAction Preview or Print (not pinned)"
+            ));
         }
         // Evaluate into PageBackgroundTaskErrorLevel is not pinned: corpus:"LT QB Eval PbtErrorLevel" is an observe-only probe, not a case.
         () if crate::sysenum::is_page_background_task_error_level(members) => {

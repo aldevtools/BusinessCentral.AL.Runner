@@ -274,7 +274,7 @@ pub fn convert(v: Value, t: &RtType) -> Result<Value, Signal> {
         // the file header of corpus:"PX Enum Probe", corpus:"PX Enum Probe"/EnumToEnum_TargetAllowsAssignment_Ordinals, corpus:"PX Enum Probe"/EnumToEnum_InFieldAssignmentAndKey, probed on BC 27.5). Whether
         // the assignment compiles (the target must state AssignmentCompatibility, AL0122) is the checker's.
         (Value::Enum(_, o), T::Enum(to)) => Value::Enum(*to, o),
-        (Value::Option(o, _), T::Option(m)) => Value::Option(o, m.clone()),
+        (Value::Option(o, from), T::Option(m)) => Value::Option(o, crate::sysenum::members_after_assign(from, m)),
         // An Enum value into an Option, an Integer or a Decimal is its ordinal; one beyond the members is kept
         // (corpus:"LT P85 Enum Option Var"/EnumVariant_DirectAssign_Option_Integer, EnumVariant_To_Integer).
         (Value::Enum(_, o), T::Option(m)) => Value::Option(o, m.clone()),
