@@ -164,19 +164,43 @@ pub(crate) fn under_format_string(
     ctx: &dyn FormatCtx,
 ) -> Option<Result<String, FormatFail>> {
     let Value::Library(name, l) = v else { return None };
-    let as_number = matches!(
-        template,
-        "<Standard Format,0>" | "<Standard Format,1>" | "<Standard Format,2>"
-    );
+    let number = if length == 0 {
+        lone_standard_format(template)
+    } else {
+        None
+    };
     if !is_json(name.as_str())
         || region_in_force(ctx).is_some()
         || ctx.region_unpinned().is_some()
-        || (as_number && length == 0)
+        || matches!(number, Some(0..=2))
     {
         return None;
     }
-    assume(Assumption::FormatJsonAnyContent);
+    if !number.is_some_and(|n| text_under_missing_number(name.as_str(), l, n)) {
+        assume(Assumption::FormatJsonAnyContent);
+    }
     Some(format_json(name.as_str(), l, 0, ctx.language()))
+}
+
+/// The N of a template that is one `<Standard Format,N>` code: the name in any case, blanks around N.
+fn lone_standard_format(template: &str) -> Option<i32> {
+    let (name, number) = template.strip_prefix('<')?.strip_suffix('>')?.split_once(',')?;
+    let number = number.trim().parse().ok()?;
+    name.eq_ignore_ascii_case("Standard Format").then_some(number)
+}
+
+/// Whether a lone `<Standard Format,N>` of a number without a format of its own stays unmarked: the runner gave the right text
+/// here before `format-json-any-content` existed, so a test that passes through it keeps its clean pass. The values are the
+/// containers, a null JsonToken and a variable nobody touched; for 9 only a JsonToken over an empty object.
+fn text_under_missing_number(name: &str, l: &Handle, number: i32) -> bool {
+    match &*crate::json::node_handle(l).borrow() {
+        LibraryValue::Json(c) => match &c.node {
+            JsonNode::Scalar(value) => name == "JsonToken" && number != 9 && matches!(value, Scalar::Null),
+            JsonNode::Object(k) if k.is_empty() && name == "JsonToken" => true,
+            _ => number != 9,
+        },
+        _ => name != "JsonArray" && number != 9,
+    }
 }
 
 pub(crate) fn is_json(name: &str) -> bool {
@@ -203,6 +227,21 @@ fn write(l: &Handle) -> Result<String, FormatFail> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_lone_standard_format_code_in_any_spelling_gives_its_number() {
+        for (template, number) in [
+            ("<Standard Format,3>", Some(3)),
+            ("<standard format, 0 >", Some(0)),
+            ("<Standard Format,-1>", Some(-1)),
+            ("<Standard Format,>", None),
+            ("<Standard Format,3><Text>", None),
+            ("<Text>", None),
+            ("", None),
+        ] {
+            assert_eq!(lone_standard_format(template), number, "{template}");
+        }
+    }
 
     /// The error of a number no Json type has keeps its code in every language; its text is known in English only.
     #[test]

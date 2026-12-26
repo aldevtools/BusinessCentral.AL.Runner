@@ -267,14 +267,6 @@ codeunit 79861 "NFJ Changes"
     end;
 
     [Test]
-    procedure Array_StandardFormat3String()
-    var
-        R: Text;
-    begin
-        Same(Format(ArrOf('[1]'), 0, '<Standard Format,3>'), '[1]');
-    end;
-
-    [Test]
     procedure Token_InvalidString()
     var
         R: Text;

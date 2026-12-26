@@ -13,6 +13,26 @@ codeunit 79860 "NFJ Stays"
     end;
 
     [Test]
+    procedure Array_StandardFormat3String()
+    var
+        R: Text;
+    begin
+        Same(Format(ArrOf('[1]'), 0, '<Standard Format,3>'), '[1]');
+    end;
+
+    [Test]
+    procedure Object_StandardFormat0String_LowerCase()
+    begin
+        Same(Format(ObjOf('{"a":1}'), 0, '<standard format, 0>'), '{"a":1}');
+    end;
+
+    [Test]
+    procedure Token_EmptyObject_StandardFormat9String()
+    begin
+        Same(Format(TokOf('{}'), 0, '<Standard Format,9>'), '{}');
+    end;
+
+    [Test]
     procedure Token_WholeNumber()
     var
         R: Text;
