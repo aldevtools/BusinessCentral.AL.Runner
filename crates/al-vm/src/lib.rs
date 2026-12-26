@@ -950,6 +950,10 @@ pub struct Session {
     /// The view each table element with LinkTable and no LinkFields below another table element had at its first pass of the running
     /// export, by (xmlport instance address, node): every later pass starts from it again (`xmlports.rs` `xp_pass_start`).
     pub(crate) xp_pass_views: Vec<(usize, usize, xmlports::PassView)>,
+    /// The view the last export started from for the record of each linked nested table element without a SourceTableView, gone with
+    /// a SetTableView: the next export compares with it (`xmlports/pass.rs` `xp_linked_views`). Held by a `Weak`, as
+    /// `ReportState::set_view_filters` is.
+    pub(crate) xp_last_starts: Vec<(std::rc::Weak<RefCell<RecordState>>, al_builtins::xport_view::ViewStart)>,
     /// The objects of the routines on the call stack, innermost last (builtins scoped to an app,
     /// `NavApp.GetCallerModuleInfo`).
     pub(crate) frames: Vec<usize>,
@@ -1121,7 +1125,8 @@ pub struct Session {
     /// Validates of the same record see as xRec (corpus record/TestXRecContracts.al:133), and the mark that xRec gets (`records::BeforeImage`).
     pub(crate) validating: Vec<(usize, crate::records::BeforeImage)>,
     /// The records (by handle) whose `validating` entry a part's link stamp pushed (`stamp_from_filters_seen_as`): the platform validates the link value, so the entry holds whatever code runs at that moment.
-    pub(crate) stamp_validating: Vec<usize>,
+    /// `true`: that xRec is assumed (`pages/part_held_row.rs` `stamp_xrec`).
+    pub(crate) stamp_validating: Vec<(usize, bool)>,
     /// The OnBeforeValidateEvent or OnAfterValidateEvent being raised now, innermost last (`records/validate_event_xrec.rs`).
     pub(crate) validate_events: Vec<crate::records::validate_event_xrec::ValidateEvent>,
     /// The call site named for the Validate about to start, with its record's handle (`Session::validate_at`).
@@ -1587,6 +1592,7 @@ impl Session {
             depth: 0,
             spare_vecs: Vec::new(),
             xp_pass_views: Vec::new(),
+            xp_last_starts: Vec::new(),
             numbers_unmeasured: None,
             singletons: Default::default(),
             si_track: None,
