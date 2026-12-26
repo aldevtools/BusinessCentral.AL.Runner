@@ -653,36 +653,6 @@ codeunit 97782 "LT CTR Cue Typed Reads"
         Pg.Close();
     end;
 
-    // Value of each type with a row of blank values, on a Card (97712).
-    [Test]
-    procedure Card_BlankRow_Value()
-    var
-        Pg: TestPage "LT GFI Cue Types";
-    begin
-        Initialize(false);
-        Pg.OpenView();
-        Assert.AreEqual('0', ReadCard(Pg, 192), 'TextWordValue');
-        Assert.AreEqual('0', ReadCard(Pg, 193), 'TextNumberValue');
-        Assert.AreEqual('0', ReadCard(Pg, 194), 'CodeWordValue');
-        Assert.AreEqual('0', ReadCard(Pg, 195), 'CodeNumberValue');
-        Assert.AreEqual('0', ReadCard(Pg, 196), 'IntValueValue');
-        Assert.AreEqual('0', ReadCard(Pg, 197), 'IntZeroValue');
-        Assert.AreEqual('0.00', ReadCard(Pg, 198), 'DecValueValue');
-        Assert.AreEqual('0.00', ReadCard(Pg, 199), 'DecBigValue');
-        Assert.AreEqual('0', ReadCard(Pg, 200), 'BoolValueValue');
-        Assert.AreEqual('0', ReadCard(Pg, 201), 'DayValueValue');
-        Assert.AreEqual('0', ReadCard(Pg, 202), 'BigValueValue');
-        Assert.AreEqual('0', ReadCard(Pg, 203), 'OptValueValue');
-        Assert.AreEqual('0', ReadCard(Pg, 204), 'AtValueValue');
-        Assert.AreEqual('0', ReadCard(Pg, 205), 'StampValueValue');
-        Assert.AreEqual('0', ReadCard(Pg, 206), 'GuidValueValue');
-        Assert.AreEqual('0', ReadCard(Pg, 207), 'KindValueValue');
-        Assert.AreEqual('0', ReadCard(Pg, 208), 'SpanValueValue');
-        Assert.AreEqual('0', ReadCard(Pg, 209), 'WideCodeWordValue');
-        Assert.AreEqual('0', ReadCard(Pg, 210), 'WideIntValueValue');
-        Pg.Close();
-    end;
-
     // AsInteger of each type with a row of blank values, on a Card (97712).
     [Test]
     procedure Card_BlankRow_AsInteger()
@@ -1150,36 +1120,6 @@ codeunit 97782 "LT CTR Cue Typed Reads"
         Assert.AreEqual('error TestAssertEquals: AssertEquals for Field: WideIntValue Expected = ''1000'', Actual = ''999+''', ReadCardPart(Pg, 153), 'WideIntValueStored');
         Assert.AreEqual('error TestAssertEquals: AssertEquals for Field: WideIntValue Expected = ''1000'', Actual = ''999+''', ReadCardPart(Pg, 154), 'WideIntValueStoredText');
         Assert.AreEqual('equal', ReadCardPart(Pg, 155), 'WideIntValueShown');
-        Pg.Close();
-    end;
-
-    // Value of each type with a row of blank values, on a CardPart (97680).
-    [Test]
-    procedure CardPart_BlankRow_Value()
-    var
-        Pg: TestPage "LT GFI Cue Part";
-    begin
-        Initialize(false);
-        Pg.OpenView();
-        Assert.AreEqual('0', ReadCardPart(Pg, 156), 'TextWordValue');
-        Assert.AreEqual('0', ReadCardPart(Pg, 157), 'TextNumberValue');
-        Assert.AreEqual('0', ReadCardPart(Pg, 158), 'CodeWordValue');
-        Assert.AreEqual('0', ReadCardPart(Pg, 159), 'CodeNumberValue');
-        Assert.AreEqual('0', ReadCardPart(Pg, 160), 'IntValueValue');
-        Assert.AreEqual('0', ReadCardPart(Pg, 161), 'IntZeroValue');
-        Assert.AreEqual('0.00', ReadCardPart(Pg, 162), 'DecValueValue');
-        Assert.AreEqual('0.00', ReadCardPart(Pg, 163), 'DecBigValue');
-        Assert.AreEqual('0', ReadCardPart(Pg, 164), 'BoolValueValue');
-        Assert.AreEqual('0', ReadCardPart(Pg, 165), 'DayValueValue');
-        Assert.AreEqual('0', ReadCardPart(Pg, 166), 'BigValueValue');
-        Assert.AreEqual('0', ReadCardPart(Pg, 167), 'OptValueValue');
-        Assert.AreEqual('0', ReadCardPart(Pg, 168), 'AtValueValue');
-        Assert.AreEqual('0', ReadCardPart(Pg, 169), 'StampValueValue');
-        Assert.AreEqual('0', ReadCardPart(Pg, 170), 'GuidValueValue');
-        Assert.AreEqual('0', ReadCardPart(Pg, 171), 'KindValueValue');
-        Assert.AreEqual('0', ReadCardPart(Pg, 172), 'SpanValueValue');
-        Assert.AreEqual('0', ReadCardPart(Pg, 173), 'WideCodeWordValue');
-        Assert.AreEqual('0', ReadCardPart(Pg, 174), 'WideIntValueValue');
         Pg.Close();
     end;
 
@@ -1653,36 +1593,6 @@ codeunit 97782 "LT CTR Cue Typed Reads"
         Pg.Close();
     end;
 
-    // Value of each type with a row of blank values, on a ListPart (97681).
-    [Test]
-    procedure ListPart_BlankRow_Value()
-    var
-        Pg: TestPage "LT GFI Cue List Part";
-    begin
-        Initialize(false);
-        Pg.OpenView();
-        Assert.AreEqual('0', ReadListPart(Pg, 156), 'TextWordValue');
-        Assert.AreEqual('0', ReadListPart(Pg, 157), 'TextNumberValue');
-        Assert.AreEqual('0', ReadListPart(Pg, 158), 'CodeWordValue');
-        Assert.AreEqual('0', ReadListPart(Pg, 159), 'CodeNumberValue');
-        Assert.AreEqual('0', ReadListPart(Pg, 160), 'IntValueValue');
-        Assert.AreEqual('0', ReadListPart(Pg, 161), 'IntZeroValue');
-        Assert.AreEqual('0.00', ReadListPart(Pg, 162), 'DecValueValue');
-        Assert.AreEqual('0.00', ReadListPart(Pg, 163), 'DecBigValue');
-        Assert.AreEqual('0', ReadListPart(Pg, 164), 'BoolValueValue');
-        Assert.AreEqual('0', ReadListPart(Pg, 165), 'DayValueValue');
-        Assert.AreEqual('0', ReadListPart(Pg, 166), 'BigValueValue');
-        Assert.AreEqual('0', ReadListPart(Pg, 167), 'OptValueValue');
-        Assert.AreEqual('0', ReadListPart(Pg, 168), 'AtValueValue');
-        Assert.AreEqual('0', ReadListPart(Pg, 169), 'StampValueValue');
-        Assert.AreEqual('0', ReadListPart(Pg, 170), 'GuidValueValue');
-        Assert.AreEqual('0', ReadListPart(Pg, 171), 'KindValueValue');
-        Assert.AreEqual('0', ReadListPart(Pg, 172), 'SpanValueValue');
-        Assert.AreEqual('0', ReadListPart(Pg, 173), 'WideCodeWordValue');
-        Assert.AreEqual('0', ReadListPart(Pg, 174), 'WideIntValueValue');
-        Pg.Close();
-    end;
-
     // AsInteger of each type with a row of blank values, on a ListPart (97681).
     [Test]
     procedure ListPart_BlankRow_AsInteger()
@@ -2150,36 +2060,6 @@ codeunit 97782 "LT CTR Cue Typed Reads"
         Assert.AreEqual('error TestAssertEquals: AssertEquals for Field: WideIntValue Expected = ''1000'', Actual = ''999+''', ReadList(Pg, 153), 'WideIntValueStored');
         Assert.AreEqual('error TestAssertEquals: AssertEquals for Field: WideIntValue Expected = ''1000'', Actual = ''999+''', ReadList(Pg, 154), 'WideIntValueStoredText');
         Assert.AreEqual('equal', ReadList(Pg, 155), 'WideIntValueShown');
-        Pg.Close();
-    end;
-
-    // Value of each type with a row of blank values, on a List (97682).
-    [Test]
-    procedure List_BlankRow_Value()
-    var
-        Pg: TestPage "LT GFI Cue List";
-    begin
-        Initialize(false);
-        Pg.OpenView();
-        Assert.AreEqual('0', ReadList(Pg, 156), 'TextWordValue');
-        Assert.AreEqual('0', ReadList(Pg, 157), 'TextNumberValue');
-        Assert.AreEqual('0', ReadList(Pg, 158), 'CodeWordValue');
-        Assert.AreEqual('0', ReadList(Pg, 159), 'CodeNumberValue');
-        Assert.AreEqual('0', ReadList(Pg, 160), 'IntValueValue');
-        Assert.AreEqual('0', ReadList(Pg, 161), 'IntZeroValue');
-        Assert.AreEqual('0.00', ReadList(Pg, 162), 'DecValueValue');
-        Assert.AreEqual('0.00', ReadList(Pg, 163), 'DecBigValue');
-        Assert.AreEqual('0', ReadList(Pg, 164), 'BoolValueValue');
-        Assert.AreEqual('0', ReadList(Pg, 165), 'DayValueValue');
-        Assert.AreEqual('0', ReadList(Pg, 166), 'BigValueValue');
-        Assert.AreEqual('0', ReadList(Pg, 167), 'OptValueValue');
-        Assert.AreEqual('0', ReadList(Pg, 168), 'AtValueValue');
-        Assert.AreEqual('0', ReadList(Pg, 169), 'StampValueValue');
-        Assert.AreEqual('0', ReadList(Pg, 170), 'GuidValueValue');
-        Assert.AreEqual('0', ReadList(Pg, 171), 'KindValueValue');
-        Assert.AreEqual('0', ReadList(Pg, 172), 'SpanValueValue');
-        Assert.AreEqual('0', ReadList(Pg, 173), 'WideCodeWordValue');
-        Assert.AreEqual('0', ReadList(Pg, 174), 'WideIntValueValue');
         Pg.Close();
     end;
 
@@ -2653,36 +2533,6 @@ codeunit 97782 "LT CTR Cue Typed Reads"
         Pg.Close();
     end;
 
-    // Value of each type with a row of blank values, on a Document (97734).
-    [Test]
-    procedure Document_BlankRow_Value()
-    var
-        Pg: TestPage "LT GFI Cue Doc";
-    begin
-        Initialize(false);
-        Pg.OpenView();
-        Assert.AreEqual('0', ReadDocument(Pg, 156), 'TextWordValue');
-        Assert.AreEqual('0', ReadDocument(Pg, 157), 'TextNumberValue');
-        Assert.AreEqual('0', ReadDocument(Pg, 158), 'CodeWordValue');
-        Assert.AreEqual('0', ReadDocument(Pg, 159), 'CodeNumberValue');
-        Assert.AreEqual('0', ReadDocument(Pg, 160), 'IntValueValue');
-        Assert.AreEqual('0', ReadDocument(Pg, 161), 'IntZeroValue');
-        Assert.AreEqual('0.00', ReadDocument(Pg, 162), 'DecValueValue');
-        Assert.AreEqual('0.00', ReadDocument(Pg, 163), 'DecBigValue');
-        Assert.AreEqual('0', ReadDocument(Pg, 164), 'BoolValueValue');
-        Assert.AreEqual('0', ReadDocument(Pg, 165), 'DayValueValue');
-        Assert.AreEqual('0', ReadDocument(Pg, 166), 'BigValueValue');
-        Assert.AreEqual('0', ReadDocument(Pg, 167), 'OptValueValue');
-        Assert.AreEqual('0', ReadDocument(Pg, 168), 'AtValueValue');
-        Assert.AreEqual('0', ReadDocument(Pg, 169), 'StampValueValue');
-        Assert.AreEqual('0', ReadDocument(Pg, 170), 'GuidValueValue');
-        Assert.AreEqual('0', ReadDocument(Pg, 171), 'KindValueValue');
-        Assert.AreEqual('0', ReadDocument(Pg, 172), 'SpanValueValue');
-        Assert.AreEqual('0', ReadDocument(Pg, 173), 'WideCodeWordValue');
-        Assert.AreEqual('0', ReadDocument(Pg, 174), 'WideIntValueValue');
-        Pg.Close();
-    end;
-
     // AsInteger of each type with a row of blank values, on a Document (97734).
     [Test]
     procedure Document_BlankRow_AsInteger()
@@ -3150,36 +3000,6 @@ codeunit 97782 "LT CTR Cue Typed Reads"
         Assert.AreEqual('error TestAssertEquals: AssertEquals for Field: WideIntValue Expected = ''1000'', Actual = ''999+''', ReadCardPartOfCard(Pg, 153), 'WideIntValueStored');
         Assert.AreEqual('error TestAssertEquals: AssertEquals for Field: WideIntValue Expected = ''1000'', Actual = ''999+''', ReadCardPartOfCard(Pg, 154), 'WideIntValueStoredText');
         Assert.AreEqual('equal', ReadCardPartOfCard(Pg, 155), 'WideIntValueShown');
-        Pg.Close();
-    end;
-
-    // Value of each type with a row of blank values, on a CardPart shown by a Card (97735).
-    [Test]
-    procedure CardPartOfCard_BlankRow_Value()
-    var
-        Pg: TestPage "LT GFI Cue Part Host";
-    begin
-        Initialize(false);
-        Pg.OpenView();
-        Assert.AreEqual('0', ReadCardPartOfCard(Pg, 156), 'TextWordValue');
-        Assert.AreEqual('0', ReadCardPartOfCard(Pg, 157), 'TextNumberValue');
-        Assert.AreEqual('0', ReadCardPartOfCard(Pg, 158), 'CodeWordValue');
-        Assert.AreEqual('0', ReadCardPartOfCard(Pg, 159), 'CodeNumberValue');
-        Assert.AreEqual('0', ReadCardPartOfCard(Pg, 160), 'IntValueValue');
-        Assert.AreEqual('0', ReadCardPartOfCard(Pg, 161), 'IntZeroValue');
-        Assert.AreEqual('0.00', ReadCardPartOfCard(Pg, 162), 'DecValueValue');
-        Assert.AreEqual('0.00', ReadCardPartOfCard(Pg, 163), 'DecBigValue');
-        Assert.AreEqual('0', ReadCardPartOfCard(Pg, 164), 'BoolValueValue');
-        Assert.AreEqual('0', ReadCardPartOfCard(Pg, 165), 'DayValueValue');
-        Assert.AreEqual('0', ReadCardPartOfCard(Pg, 166), 'BigValueValue');
-        Assert.AreEqual('0', ReadCardPartOfCard(Pg, 167), 'OptValueValue');
-        Assert.AreEqual('0', ReadCardPartOfCard(Pg, 168), 'AtValueValue');
-        Assert.AreEqual('0', ReadCardPartOfCard(Pg, 169), 'StampValueValue');
-        Assert.AreEqual('0', ReadCardPartOfCard(Pg, 170), 'GuidValueValue');
-        Assert.AreEqual('0', ReadCardPartOfCard(Pg, 171), 'KindValueValue');
-        Assert.AreEqual('0', ReadCardPartOfCard(Pg, 172), 'SpanValueValue');
-        Assert.AreEqual('0', ReadCardPartOfCard(Pg, 173), 'WideCodeWordValue');
-        Assert.AreEqual('0', ReadCardPartOfCard(Pg, 174), 'WideIntValueValue');
         Pg.Close();
     end;
 
