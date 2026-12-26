@@ -10,8 +10,8 @@
 //! (`read_deferred_row`) or `PageState::row_unread` says so. The state holds from the open of the host on, for every part with the page
 //! facts of `linked_part_of_lookup`, until the close or a call the matrix does not hold (`ends_landing`).
 //!
-//! - It comes from a landing that reads forward from `-` (P3R/F_Z_OK_3), from the open of a descending part with find triggers, which
-//!   steps back from the last row of its view (NDP3R/OK_3 `OK[2R1]`), from a move, and from `Last()` (`landed_part_after_last`).
+//! - It comes from a landing that reads forward from `-` (P3R/F_Z_OK_3), from a move, and from `Last()` (`row_unread`). BC also leaves
+//!   one from the open of a descending part that steps back over rows (NDP3R/OK_3 `OK[2R1]`): that open read is refused (`rows.rs`).
 //! - OK, Cancel, the end or the error of the handler, an action and an Update of the part run it. So does the call that leaves a row the
 //!   test typed in (`landed_part_saved`). A value read, a SetValue and `Previous()` on the first row leave it.
 //! - A Cancel asks for the row with `=`, an action and an Update with `=>`, in a descending view `=<` (DDP3R/M2_OK_3). A part sorted by

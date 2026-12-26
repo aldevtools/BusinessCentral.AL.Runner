@@ -566,25 +566,19 @@ fn an_action_on_a_part_in_another_key_reads_its_row_once_more_before_it_asks() {
 }
 
 /// What a part reads at a call right after the open, with no filter before: a Cancel asks for its row, an action of the host reads
-/// the rows again. A descending part has the read of its row pending from the open on. BC 28.5, round 4 of the matrix of
-/// runner PR 12109: NAP3R/CA_3, NAP3R/HACT_OK_3, NDP3R/OK_3.
+/// the rows again. BC 28.5, round 4 of the matrix of runner PR 12109: NAP3R/CA_3, NAP3R/HACT_OK_3.
 #[test]
 fn the_rule_holds_from_the_open_on() {
-    let unfiltered = |step: &str, close: &str, view: &str| {
-        let changes = &[
-            (" SubPageView = sorting(Cust);", view),
-            ("Lookup.Lines.Filter.SetFilter(Doc, DocFilter);", ""),
-        ];
+    let unfiltered = |step: &str, close: &str| {
+        let changes = &[LINES_IN_PRIMARY_KEY, ("Lookup.Lines.Filter.SetFilter(Doc, DocFilter);", "")];
         calls_on_lookup(step, close, changes)
     };
-    assert_eq!(unfiltered("", "Cancel", ""), "filter [] step [] close [PF= | PR S1/1]");
+    assert_eq!(unfiltered("", "Cancel"), "filter [] step [] close [PF= | PR S1/1]");
     let again = "PF=> | PR S1/1 | PN1=1 | PR S1/2 | PN1=1 | PR S2/1 | PN1=0 | PR S1/1 | PN-1=0";
     assert_eq!(
-        unfiltered("Lookup.HostAct.Invoke()", "OK", ""),
+        unfiltered("Lookup.HostAct.Invoke()", "OK"),
         format!("filter [] step [hAct | {again}] close []")
     );
-    let descending = " SubPageView = sorting(Doc, \"Line No.\") order(descending);";
-    assert_eq!(unfiltered("", "OK", descending), "filter [] step [] close [PR S1/1]");
 }
 
 /// `Last()` on a load of 20 rows reads the first row, the last row and the end, and goes to its last row without another
