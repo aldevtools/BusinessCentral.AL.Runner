@@ -62,7 +62,14 @@ impl Session {
             .iter()
             .enumerate()
             .filter(|(_, f)| f.target_language.eq_ignore_ascii_case("en-US"))
-            .map(|(i, _)| i);
+            .map(|(i, _)| i)
+            .filter(|&i| {
+                let lost = a.translation_file(i).lost(xliff);
+                if lost.is_some_and(|text| text != source) {
+                    assume(Assumption::XliffIrregularBody);
+                }
+                a.translation_file(i).dropped.is_none()
+            });
         let (Some(i), None) = (enu.next(), enu.next()) else {
             return None;
         };

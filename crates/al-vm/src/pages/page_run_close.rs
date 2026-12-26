@@ -442,7 +442,7 @@ impl Session {
                 && matches!((table.keys[0].as_slice(), r.filters.as_slice()), ([k], [f])
                     if f.group == 0 && f.field == *k && matches!(table.fields[*k].ty, RtType::Code(_)))
         };
-        // SetRecord hands the Card no view of its record (`card_record_without_its_view`): the filter is on the record as handed.
+        // SetRecord hands the Card no view of its record (`record_without_its_view`): the filter is on the record as handed.
         let given = st.borrow().set_record.clone();
         let view = match given.filter(|_| pinned == PinnedRun::CardVariable && Self::took_no_view(&rec)) {
             Some(given) => Self::has_no_view(&rec.borrow()) && one_key_filter(&given.borrow()),
