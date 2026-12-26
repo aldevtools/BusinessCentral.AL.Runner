@@ -16,15 +16,14 @@
 //! `Session::load_lines_first_read_forward`.
 
 use super::super::ext_validate_part_reads::{
-    PartShape, lines_extension_measured, load_lines_measured, part_declaration_measured, part_page_measured,
+    PartShape, chart_card_measured, lines_extension_measured, load_lines_measured, part_declaration_measured,
+    part_page_measured,
 };
 use super::first_row_which::Held;
 use super::*;
 
 /// The host extension's page triggers in both probes (OnClosePage runs after the open).
 const HOST_EXTENSION_TRIGGERS: [&str; 3] = ["onaftergetrecord", "onclosepage", "onopenpage"];
-/// The properties of the chart cards' actions.
-const CARD_ACTION_PROPERTIES: [&str; 3] = ["applicationarea", "caption", "image"];
 
 /// The later parts of a host, all of one probe.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -64,7 +63,8 @@ impl Session {
                 && r.marks.is_empty()
                 && !r.marked_only
         };
-        // The lines' OnOpenPage fills the temporary table and ends on FindFirst.
+        // The lines' OnOpenPage fills the temporary table and ends on FindFirst. The probes' views have two rows; FindFirst
+        // in a view of one row gets `=>` too (corpus:pages/onopenpage-moves-rec/OpenFirstRowWhich.al:969).
         let on_first_row = plain_view
             && self.rec_on_a_stored_row(st)?
             && matches!(self.rec_holds_its_stored_row(&rec, false)?, Some(Held::Exactly))
@@ -103,6 +103,13 @@ impl Session {
             || h.open_read_asks != state::OpenReadAsks::default()
             || engine.object_facts[object].page_type != Some(al_ir::PageType::ListPlus)
             || engine.events.any_subscriber_of(object)
+            || !host_properties_measured(&program.objects[object].properties)
+            || h.editability_set_by_code()
+            || page.dropped_parts != 0
+            || !Self::unfiltered_in_key_order(&self.page_rec(host))
+            // A database write of the host's code runs before the lines' first find; no cell has one.
+            || self.tx.write_counts.all != h.writes_before_open
+            || h.parts.iter().any(|(_, p)| p.borrow().updates_asked != 0 || p.borrow().editability_set_by_code())
             || program.objects[extension].app == program.objects[object].app
             || !page.triggers.is_empty()
             || triggers != HOST_EXTENSION_TRIGGERS
@@ -115,7 +122,7 @@ impl Session {
         let mut asked_measured = false;
         for (i, c) in page.controls.iter().enumerate() {
             let measured = match (&c.kind, c.owner) {
-                (al_ir::ControlKind::Group, None) => true,
+                (al_ir::ControlKind::Group, None) => c.props.is_empty(),
                 // The probes' two fields: a page variable, a Caption, and on one an Editable from the extension's modify().
                 (al_ir::ControlKind::Field, None) => {
                     matches!(c.binding, al_ir::Binding::Var(_))
@@ -130,7 +137,9 @@ impl Session {
                 (al_ir::ControlKind::Part, None) if lines.is_none() => {
                     lines = Some(i);
                     asked_measured |= i == control;
-                    c.props.iter().all(|(n, _)| n == "applicationarea")
+                    c.parent.is_none()
+                        && !c.factbox
+                        && c.props.iter().all(|(n, _)| n == "applicationarea")
                         && c.part_page.is_some_and(|p| self.own_lines_measured(p, object))
                         && part_declaration_measured(c)
                 }
@@ -142,7 +151,7 @@ impl Session {
                         && (kind != Some(LaterParts::Cards) || c.prop("visible").is_some());
                     later = kind;
                     asked_measured |= i == control && c.part_page.is_some_and(|p| load_lines_measured(&engine, p));
-                    as_the_others && part_declaration_measured(c)
+                    as_the_others && c.parent.is_none() && !c.factbox && part_declaration_measured(c)
                 }
                 _ => false,
             };
@@ -151,13 +160,13 @@ impl Session {
             }
         }
         asked_measured
+            && lines.is_some_and(|i| {
+                let part_page = page.controls[i].part_page;
+                part_page.is_some_and(|p| self.added_columns_formatted_as_measured(p, later))
+            })
             && h.still_as_opened()
             && match later {
-                Some(LaterParts::Cards) => {
-                    h.test_open_edit()
-                        || h.test_open_view()
-                        || h.modal && h.modal_run == ModalRun::Static && h.static_run_record
-                }
+                Some(LaterParts::Cards) => h.test_open_edit() || h.test_open_view() || h.static_run_modal_with_record(),
                 // 2039 opens its host with OpenEdit only.
                 Some(LaterParts::Lists) => h.test_open_edit(),
                 None => false,
@@ -177,6 +186,22 @@ impl Session {
             && !engine.events.any_subscriber_of(object)
     }
 
+    /// Whether the columns the extension adds to the lines page `object` declare AutoFormatType as the cells of `later`'s
+    /// probe do: 0 or 2 next to 2661's CardParts, none next to 2039's ListParts.
+    fn added_columns_formatted_as_measured(&self, object: usize, later: Option<LaterParts>) -> bool {
+        let engine = self.engine();
+        let Some(page) = engine.program.objects[object].page.as_ref() else {
+            return false;
+        };
+        page.controls
+            .iter()
+            .filter(|c| c.owner.is_some())
+            .filter_map(|c| c.prop("autoformattype"))
+            .all(|v| {
+                later == Some(LaterParts::Cards) && matches!(v, al_ir::PropVal::Lit(v) if matches!(v.trim(), "0" | "2"))
+            })
+    }
+
     /// The probe whose later parts page `object`, added by the host extension `extension`, is one of.
     fn load_later_part(&self, object: usize, extension: usize) -> Option<LaterParts> {
         let engine = self.engine();
@@ -189,34 +214,15 @@ impl Session {
         if part_page_measured(&engine, object, PartShape::OwnListPart) || load_lines_measured(&engine, object) {
             return Some(LaterParts::Lists);
         }
-        // A chart card: no page trigger, and no field that is shown (each is a hidden page variable; a control add-in is no
-        // control of the lowered page), so nothing of it runs or is read as the host opens. Its actions run on a test's
-        // call only.
-        let hidden_variable = |c: &al_ir::Control| {
-            matches!(c.binding, al_ir::Binding::Var(_))
-                && c.triggers.is_empty()
-                && matches!(c.prop("visible"), Some(al_ir::PropVal::Lit(v)) if v.eq_ignore_ascii_case("false"))
-        };
-        let plain_action = |c: &al_ir::Control| {
-            c.props
-                .iter()
-                .all(|(n, v)| CARD_ACTION_PROPERTIES.contains(&n.as_str()) && matches!(v, al_ir::PropVal::Lit(_)))
-        };
-        let properties = o.properties.iter().all(|(n, v)| match n.to_ascii_lowercase().as_str() {
-            "applicationarea" | "caption" | "pagetype" | "sourcetable" | "usagecategory" => true,
-            "editable" => v.trim().eq_ignore_ascii_case("false"),
-            "extensible" => v.trim().eq_ignore_ascii_case("true"),
-            _ => false,
-        });
-        let card = engine.object_facts[object].page_type == Some(al_ir::PageType::from_text("cardpart"))
-            && properties
-            && page.triggers.is_empty()
-            && page.ext_triggers.is_empty()
-            && page.controls.iter().all(|c| match c.kind {
-                al_ir::ControlKind::Field => hidden_variable(c),
-                al_ir::ControlKind::Action => plain_action(c),
-                _ => false,
-            });
-        card.then_some(LaterParts::Cards)
+        chart_card_measured(&engine, object).then_some(LaterParts::Cards)
     }
+}
+
+/// The probes' hosts declare no property but these.
+fn host_properties_measured(properties: &[(String, String)]) -> bool {
+    properties.iter().all(|(n, _)| {
+        ["applicationarea", "caption", "pagetype", "sourcetable", "usagecategory"]
+            .iter()
+            .any(|p| n.eq_ignore_ascii_case(p))
+    })
 }

@@ -1493,6 +1493,9 @@ pub struct Page {
     /// extensions). The page lists none of them as a control: the test client has no member for them.
     #[serde(default)]
     pub dropped_parts: usize,
+    /// How many of `dropped_parts` are `usercontrol`s.
+    #[serde(default)]
+    pub user_controls: usize,
 }
 
 /// An `area(Name)` of a page's `actions` section.

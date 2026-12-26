@@ -272,6 +272,74 @@ pub(in crate::pages) fn load_lines_measured(engine: &Engine, object: usize) -> b
         && columns_measured
 }
 
+/// Corpus PR 2661's chart CardParts (78839 to 78843, 78846 to 78851), which a page extension of the host adds: a CardPart over a normal table or
+/// one declared `TableType = Temporary`, with no property that changes its records but `Editable = false` (the copy without it
+/// answers `Visible()` the same), no page trigger or extension, hidden fields over page variables and usercontrols in any number (0, 1, 2, 5
+/// and 0, 1, 2, 3 measured, not both none) and no other
+/// layout member; its actions, if any, have an `OnAction` and no other trigger (the copy without actions answers `Visible()`
+/// the same; its `Editable()` is not measured). A read of it runs no
+/// trigger and no procedure.
+pub(in crate::pages) fn chart_card_measured(engine: &Engine, object: usize) -> bool {
+    let obj = &engine.program.objects[object];
+    let Some(page) = obj.page.as_ref() else {
+        return false;
+    };
+    let properties_measured = obj
+        .properties
+        .iter()
+        .all(|(n, v)| match n.to_ascii_lowercase().as_str() {
+            "applicationarea" | "caption" | "usagecategory" | "pagetype" | "sourcetable" => true,
+            "editable" => v.trim().eq_ignore_ascii_case("false"),
+            // The default.
+            "extensible" => v.trim().eq_ignore_ascii_case("true"),
+            _ => false,
+        });
+    let controls_measured = page.controls.iter().all(|c| match c.kind {
+        ir::ControlKind::Field => {
+            c.parent.is_none()
+                && matches!(c.binding, ir::Binding::Var(_))
+                && c.triggers.is_empty()
+                && c.props.iter().all(|(n, v)| match n.as_str() {
+                    "applicationarea" | "caption" => true,
+                    "style" => matches!(v, ir::PropVal::Lit(l) if l.eq_ignore_ascii_case("strongaccent")),
+                    "styleexpr" => matches!(v, ir::PropVal::Lit(l) if l.eq_ignore_ascii_case("true")),
+                    "visible" => matches!(v, ir::PropVal::Lit(l) if l.eq_ignore_ascii_case("false")),
+                    _ => false,
+                })
+                && ["visible", "style", "styleexpr"].iter().all(|n| c.prop(n).is_some())
+        }
+        ir::ControlKind::Action => {
+            !c.triggers.is_empty()
+                && c.triggers.iter().all(|(n, _)| n == "onaction")
+                && c.run_object.is_none()
+                && c.props
+                    .iter()
+                    .all(|(n, _)| matches!(n.as_str(), "applicationarea" | "caption" | "image"))
+        }
+        _ => false,
+    });
+    let table_measured = obj
+        .rec_slot
+        .and_then(|s| obj.globals.get(s))
+        .is_some_and(|g| match g.ty {
+            al_builtins::value::RtType::Record(t, _) => matches!(
+                engine.object_facts[t as usize].table_type,
+                None | Some(al_ir::TableType::Normal | al_ir::TableType::Temporary)
+            ),
+            _ => false,
+        });
+    engine.object_facts[object].page_type == Some(al_ir::PageType::from_text("cardpart"))
+        && properties_measured
+        && table_measured
+        && page.triggers.is_empty()
+        && page.ext_triggers.is_empty()
+        && page.extensions.is_empty()
+        && page.dropped_parts == page.user_controls
+        // A card with neither a field nor a usercontrol is not measured.
+        && (page.user_controls > 0 || page.controls.iter().any(|c| c.kind == ir::ControlKind::Field))
+        && controls_measured
+}
+
 /// The extensions of the load lines `object`: none, or one of another app than the lines' with exactly OnOpenPage and
 /// OnAfterGetRecord, which gives columns of the lines a `Visible` of its own (a property they did not declare) and adds fields
 /// to the repeater, each bound to a variable of the extension or to a field of Rec, with no trigger and no other property than

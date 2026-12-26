@@ -13,6 +13,8 @@ page 60300 "NB Card"
             {
                 ApplicationArea = All;
                 Visible = false;
+                Style = StrongAccent;
+                StyleExpr = true;
             }
 
         }
@@ -20,7 +22,7 @@ page 60300 "NB Card"
 
     actions
     {
-        area(Processing) { action(Refresh) { ApplicationArea = All; } }
+        area(Processing) { action(Refresh) { ApplicationArea = All; trigger OnAction() begin end; } }
     }
 
     var
@@ -31,6 +33,23 @@ page 60301 "NB Card Bare"
 {
     PageType = CardPart;
     SourceTable = "NB Line";
+
+    layout
+    {
+        area(Content)
+        {
+            field(Status; Status)
+            {
+                ApplicationArea = All;
+                Visible = false;
+                Style = StrongAccent;
+                StyleExpr = true;
+            }
+        }
+    }
+
+    var
+        Status: Text;
 }
 
 page 60302 "NB Card Shown"
@@ -47,6 +66,8 @@ page 60302 "NB Card Shown"
             {
                 ApplicationArea = All;
                 Visible = false;
+                Style = StrongAccent;
+                StyleExpr = true;
             }
             field(Shown; Status) { ApplicationArea = All; }
         }
@@ -70,6 +91,8 @@ page 60303 "NB Card Open"
             {
                 ApplicationArea = All;
                 Visible = false;
+                Style = StrongAccent;
+                StyleExpr = true;
             }
 
         }
@@ -161,6 +184,8 @@ page 60306 "NB Card Action Visible"
             {
                 ApplicationArea = All;
                 Visible = false;
+                Style = StrongAccent;
+                StyleExpr = true;
             }
 
         }
@@ -168,7 +193,7 @@ page 60306 "NB Card Action Visible"
 
     actions
     {
-        area(Processing) { action(Refresh) { ApplicationArea = All; Visible = false; } }
+        area(Processing) { action(Refresh) { ApplicationArea = All; Visible = false; trigger OnAction() begin end; } }
     }
 
     var
@@ -189,6 +214,8 @@ page 60307 "NB Card Extended"
             {
                 ApplicationArea = All;
                 Visible = false;
+                Style = StrongAccent;
+                StyleExpr = true;
             }
 
         }
@@ -216,6 +243,8 @@ page 60309 "NB Card Editable"
             {
                 ApplicationArea = All;
                 Visible = false;
+                Style = StrongAccent;
+                StyleExpr = true;
             }
 
         }
@@ -247,6 +276,8 @@ page 60311 "NB Card Subscribed"
             {
                 ApplicationArea = All;
                 Visible = false;
+                Style = StrongAccent;
+                StyleExpr = true;
             }
 
         }

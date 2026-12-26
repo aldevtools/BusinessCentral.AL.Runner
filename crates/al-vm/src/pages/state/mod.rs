@@ -718,6 +718,8 @@ pub struct PageState {
     /// number of database writes (`WriteCounts::all`) the part's own open made, so that fill can tell whether the part's
     /// own OnOpenPage wrote the database.
     pub part_first_fill: Option<u64>,
+    /// `WriteCounts::all` as this page's last open began (`load_lines_which.rs`).
+    pub writes_before_open: u64,
     /// The columns (control indices) that first OnAfterGetRecord turned from hidden to shown (`pages/ext_column_visible.rs`
     /// `ext_column_shown`); set anew by every open.
     pub ext_columns_shown: Vec<usize>,
@@ -1800,6 +1802,11 @@ impl PageState {
     /// A page that was never opened. Every field starts at its type's default except these (`mode` and `cursor`
     /// name their starting variant with `#[default]`). A new field needs no line here.
     /// The page opens: what the rules pinned for one scenario noted on its last run is gone (`pinned_shape.rs`).
+    /// Code called `CurrPage.Editable` since the page opened.
+    pub(crate) fn editability_set_by_code(&self) -> bool {
+        self.editable_off || self.editable_set_later.is_some() || self.editable_set_after_open
+    }
+
     pub(crate) fn forget_pinned_scenario(&mut self) {
         self.updates_asked = 0;
         self.asked_before_first_read = false;

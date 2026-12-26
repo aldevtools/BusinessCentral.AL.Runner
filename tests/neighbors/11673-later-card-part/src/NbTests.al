@@ -65,6 +65,18 @@ codeunit 60000 "NB Tests"
         Check(Want);
     end;
 
+    [Test]
+    [HandlerFunctions('Handler2')]
+    procedure Cards_RunModalWithField()
+    var
+        Want: Text;
+    begin
+        Initialize();
+        Want := 'lines(=><);';
+        Page.RunModal(Page::"NB Host 2", Row, Row."No.");
+        Check(Want);
+    end;
+
     [ModalPageHandler]
     procedure Handler2(var Host: TestPage "NB Host 2")
     begin
@@ -572,5 +584,135 @@ codeunit 60000 "NB Tests"
         Host.OpenEdit();
         Check(Want);
         Host.Close();
+    end;
+
+    [Test]
+    procedure Cards_InFactBoxes()
+    var
+        Host: TestPage "NB Host 41";
+        Want: Text;
+    begin
+        Initialize();
+        Want := 'lines(=><);';
+        Host.OpenEdit();
+        Check(Want);
+        Host.Close();
+    end;
+
+    [Test]
+    procedure Lists_InFactBoxes()
+    var
+        Host: TestPage "NB Host 42";
+        Want: Text;
+    begin
+        Initialize();
+        Want := 'lines(=><);';
+        Host.OpenEdit();
+        Check(Want);
+        Host.Close();
+    end;
+
+    [Test]
+    procedure HostNotEditable()
+    var
+        Host: TestPage "NB Host 43";
+        Want: Text;
+    begin
+        Initialize();
+        Want := 'lines(=><);';
+        Host.OpenEdit();
+        Check(Want);
+        Host.Close();
+    end;
+
+    [Test]
+    procedure HostNotEditableByCode()
+    var
+        Host: TestPage "NB Host 44";
+        Want: Text;
+    begin
+        Initialize();
+        Want := 'lines(=><);';
+        Host.OpenEdit();
+        Check(Want);
+        Host.Close();
+    end;
+
+    [Test]
+    procedure HostSourceTableView()
+    var
+        Host: TestPage "NB Host 45";
+        Want: Text;
+    begin
+        Initialize();
+        Want := 'lines(=><);';
+        Host.OpenEdit();
+        Check(Want);
+        Host.Close();
+    end;
+
+    [Test]
+    procedure HostFilteredByCode()
+    var
+        Host: TestPage "NB Host 46";
+        Want: Text;
+    begin
+        Initialize();
+        Want := 'lines(=><);';
+        Host.OpenEdit();
+        Check(Want);
+        Host.Close();
+    end;
+
+    [Test]
+    procedure HostSystemPart()
+    var
+        Host: TestPage "NB Host 47";
+        Want: Text;
+    begin
+        Initialize();
+        Want := 'lines(=><);';
+        Host.OpenEdit();
+        Check(Want);
+        Host.Close();
+    end;
+
+    [Test]
+    procedure LinesCodeUpdatesAtOpen()
+    var
+        Host: TestPage "NB Host 48";
+        Want: Text;
+    begin
+        Initialize();
+        Want := 'lines(=><);';
+        Host.OpenEdit();
+        Check(Want);
+        Host.Close();
+    end;
+
+    [Test]
+    procedure LinesExtensionUpdatesAtOpen()
+    var
+        Host: TestPage "NB Host 49";
+        Want: Text;
+    begin
+        Initialize();
+        Want := 'lines(=><);';
+        Host.OpenEdit();
+        Check(Want);
+        Host.Close();
+    end;
+
+    [Test]
+    [HandlerFunctions('Handler2')]
+    procedure Cards_RunModalFilteredRecord()
+    var
+        Want: Text;
+    begin
+        Initialize();
+        Want := 'lines(=><);';
+        Row.SetRange("No.", 'ROW');
+        Page.RunModal(Page::"NB Host 2", Row);
+        Check(Want);
     end;
 }

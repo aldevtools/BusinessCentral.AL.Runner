@@ -3206,3 +3206,700 @@ page 50340 "NB Host 40"
     var
         ViewBy: Integer;
 }
+
+page 50241 "NB Lines 41"
+{
+    PageType = ListPart;
+    SourceTable = "NB Line";
+    SourceTableTemporary = true;
+    Editable = false;
+    InsertAllowed = false;
+    DeleteAllowed = false;
+    LinksAllowed = false;
+    SaveValues = true;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                ShowCaption = false;
+                field("Line No."; Rec."Line No.") { ApplicationArea = All; }
+                field(Capacity; Rec.Capacity) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        Written: Record "NB Row";
+    begin
+        Rec.FillLines();
+        
+    end;
+
+    trigger OnFindRecord(Which: Text): Boolean
+    begin
+        Log.Add('lines(' + Which + ')');
+        exit(Rec.Find(Which));
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    begin
+        exit(Rec.Next(Steps));
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+    end;
+
+    procedure Touch()
+    begin
+    end;
+
+    var
+        Log: Codeunit "NB Log";
+}
+
+page 50341 "NB Host 41"
+{
+    PageType = ListPlus;
+    SourceTable = "NB Row";
+
+    layout
+    {
+        area(Content)
+        {
+            group(Options)
+            {
+                field(ViewBy; ViewBy) { ApplicationArea = All;  }
+                
+            }
+            part(Lines; "NB Lines 41") { ApplicationArea = All; }
+        }
+    }
+
+    var
+        ViewBy: Integer;
+}
+
+page 50242 "NB Lines 42"
+{
+    PageType = ListPart;
+    SourceTable = "NB Line";
+    SourceTableTemporary = true;
+    Editable = false;
+    InsertAllowed = false;
+    DeleteAllowed = false;
+    LinksAllowed = false;
+    SaveValues = true;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                ShowCaption = false;
+                field("Line No."; Rec."Line No.") { ApplicationArea = All; }
+                field(Capacity; Rec.Capacity) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        Written: Record "NB Row";
+    begin
+        Rec.FillLines();
+        
+    end;
+
+    trigger OnFindRecord(Which: Text): Boolean
+    begin
+        Log.Add('lines(' + Which + ')');
+        exit(Rec.Find(Which));
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    begin
+        exit(Rec.Next(Steps));
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+    end;
+
+    procedure Touch()
+    begin
+    end;
+
+    var
+        Log: Codeunit "NB Log";
+}
+
+page 50342 "NB Host 42"
+{
+    PageType = ListPlus;
+    SourceTable = "NB Row";
+
+    layout
+    {
+        area(Content)
+        {
+            group(Options)
+            {
+                field(ViewBy; ViewBy) { ApplicationArea = All;  }
+                
+            }
+            part(Lines; "NB Lines 42") { ApplicationArea = All; }
+        }
+    }
+
+    var
+        ViewBy: Integer;
+}
+
+page 50243 "NB Lines 43"
+{
+    PageType = ListPart;
+    SourceTable = "NB Line";
+    SourceTableTemporary = true;
+    Editable = false;
+    InsertAllowed = false;
+    DeleteAllowed = false;
+    LinksAllowed = false;
+    SaveValues = true;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                ShowCaption = false;
+                field("Line No."; Rec."Line No.") { ApplicationArea = All; }
+                field(Capacity; Rec.Capacity) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        Written: Record "NB Row";
+    begin
+        Rec.FillLines();
+        
+    end;
+
+    trigger OnFindRecord(Which: Text): Boolean
+    begin
+        Log.Add('lines(' + Which + ')');
+        exit(Rec.Find(Which));
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    begin
+        exit(Rec.Next(Steps));
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+    end;
+
+    procedure Touch()
+    begin
+    end;
+
+    var
+        Log: Codeunit "NB Log";
+}
+
+page 50343 "NB Host 43"
+{
+    PageType = ListPlus;
+    Editable = false;
+    SourceTable = "NB Row";
+
+    layout
+    {
+        area(Content)
+        {
+            group(Options)
+            {
+                field(ViewBy; ViewBy) { ApplicationArea = All;  }
+                
+            }
+            part(Lines; "NB Lines 43") { ApplicationArea = All; }
+        }
+    }
+
+    var
+        ViewBy: Integer;
+}
+
+page 50244 "NB Lines 44"
+{
+    PageType = ListPart;
+    SourceTable = "NB Line";
+    SourceTableTemporary = true;
+    Editable = false;
+    InsertAllowed = false;
+    DeleteAllowed = false;
+    LinksAllowed = false;
+    SaveValues = true;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                ShowCaption = false;
+                field("Line No."; Rec."Line No.") { ApplicationArea = All; }
+                field(Capacity; Rec.Capacity) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        Written: Record "NB Row";
+    begin
+        Rec.FillLines();
+        
+    end;
+
+    trigger OnFindRecord(Which: Text): Boolean
+    begin
+        Log.Add('lines(' + Which + ')');
+        exit(Rec.Find(Which));
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    begin
+        exit(Rec.Next(Steps));
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+    end;
+
+    procedure Touch()
+    begin
+    end;
+
+    var
+        Log: Codeunit "NB Log";
+}
+
+page 50344 "NB Host 44"
+{
+    PageType = ListPlus;
+    SourceTable = "NB Row";
+
+    layout
+    {
+        area(Content)
+        {
+            group(Options)
+            {
+                field(ViewBy; ViewBy) { ApplicationArea = All;  }
+                
+            }
+            part(Lines; "NB Lines 44") { ApplicationArea = All; }
+        }
+    }
+
+    var
+        ViewBy: Integer;
+}
+
+page 50245 "NB Lines 45"
+{
+    PageType = ListPart;
+    SourceTable = "NB Line";
+    SourceTableTemporary = true;
+    Editable = false;
+    InsertAllowed = false;
+    DeleteAllowed = false;
+    LinksAllowed = false;
+    SaveValues = true;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                ShowCaption = false;
+                field("Line No."; Rec."Line No.") { ApplicationArea = All; }
+                field(Capacity; Rec.Capacity) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        Written: Record "NB Row";
+    begin
+        Rec.FillLines();
+        
+    end;
+
+    trigger OnFindRecord(Which: Text): Boolean
+    begin
+        Log.Add('lines(' + Which + ')');
+        exit(Rec.Find(Which));
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    begin
+        exit(Rec.Next(Steps));
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+    end;
+
+    procedure Touch()
+    begin
+    end;
+
+    var
+        Log: Codeunit "NB Log";
+}
+
+page 50345 "NB Host 45"
+{
+    PageType = ListPlus;
+    SourceTableView = sorting("No.") order(descending);
+    SourceTable = "NB Row";
+
+    layout
+    {
+        area(Content)
+        {
+            group(Options)
+            {
+                field(ViewBy; ViewBy) { ApplicationArea = All;  }
+                
+            }
+            part(Lines; "NB Lines 45") { ApplicationArea = All; }
+        }
+    }
+
+    var
+        ViewBy: Integer;
+}
+
+page 50246 "NB Lines 46"
+{
+    PageType = ListPart;
+    SourceTable = "NB Line";
+    SourceTableTemporary = true;
+    Editable = false;
+    InsertAllowed = false;
+    DeleteAllowed = false;
+    LinksAllowed = false;
+    SaveValues = true;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                ShowCaption = false;
+                field("Line No."; Rec."Line No.") { ApplicationArea = All; }
+                field(Capacity; Rec.Capacity) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        Written: Record "NB Row";
+    begin
+        Rec.FillLines();
+        
+    end;
+
+    trigger OnFindRecord(Which: Text): Boolean
+    begin
+        Log.Add('lines(' + Which + ')');
+        exit(Rec.Find(Which));
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    begin
+        exit(Rec.Next(Steps));
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+    end;
+
+    procedure Touch()
+    begin
+    end;
+
+    var
+        Log: Codeunit "NB Log";
+}
+
+page 50346 "NB Host 46"
+{
+    PageType = ListPlus;
+    SourceTable = "NB Row";
+
+    layout
+    {
+        area(Content)
+        {
+            group(Options)
+            {
+                field(ViewBy; ViewBy) { ApplicationArea = All;  }
+                
+            }
+            part(Lines; "NB Lines 46") { ApplicationArea = All; }
+        }
+    }
+
+    var
+        ViewBy: Integer;
+}
+
+page 50247 "NB Lines 47"
+{
+    PageType = ListPart;
+    SourceTable = "NB Line";
+    SourceTableTemporary = true;
+    Editable = false;
+    InsertAllowed = false;
+    DeleteAllowed = false;
+    LinksAllowed = false;
+    SaveValues = true;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                ShowCaption = false;
+                field("Line No."; Rec."Line No.") { ApplicationArea = All; }
+                field(Capacity; Rec.Capacity) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        Written: Record "NB Row";
+    begin
+        Rec.FillLines();
+        
+    end;
+
+    trigger OnFindRecord(Which: Text): Boolean
+    begin
+        Log.Add('lines(' + Which + ')');
+        exit(Rec.Find(Which));
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    begin
+        exit(Rec.Next(Steps));
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+    end;
+
+    procedure Touch()
+    begin
+    end;
+
+    var
+        Log: Codeunit "NB Log";
+}
+
+page 50347 "NB Host 47"
+{
+    PageType = ListPlus;
+    SourceTable = "NB Row";
+
+    layout
+    {
+        area(Content)
+        {
+            group(Options)
+            {
+                field(ViewBy; ViewBy) { ApplicationArea = All;  }
+                
+            }
+            systempart(Notes; Notes) { }
+            part(Lines; "NB Lines 47") { ApplicationArea = All; }
+        }
+    }
+
+    var
+        ViewBy: Integer;
+}
+
+page 50248 "NB Lines 48"
+{
+    PageType = ListPart;
+    SourceTable = "NB Line";
+    SourceTableTemporary = true;
+    Editable = false;
+    InsertAllowed = false;
+    DeleteAllowed = false;
+    LinksAllowed = false;
+    SaveValues = true;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                ShowCaption = false;
+                field("Line No."; Rec."Line No.") { ApplicationArea = All; }
+                field(Capacity; Rec.Capacity) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        Written: Record "NB Row";
+    begin
+        Rec.FillLines();
+        CurrPage.Update(false);
+        
+    end;
+
+    trigger OnFindRecord(Which: Text): Boolean
+    begin
+        Log.Add('lines(' + Which + ')');
+        exit(Rec.Find(Which));
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    begin
+        exit(Rec.Next(Steps));
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+    end;
+
+    procedure Touch()
+    begin
+    end;
+
+    var
+        Log: Codeunit "NB Log";
+}
+
+page 50348 "NB Host 48"
+{
+    PageType = ListPlus;
+    SourceTable = "NB Row";
+
+    layout
+    {
+        area(Content)
+        {
+            group(Options)
+            {
+                field(ViewBy; ViewBy) { ApplicationArea = All;  }
+                
+            }
+            part(Lines; "NB Lines 48") { ApplicationArea = All; }
+        }
+    }
+
+    var
+        ViewBy: Integer;
+}
+
+page 50249 "NB Lines 49"
+{
+    PageType = ListPart;
+    SourceTable = "NB Line";
+    SourceTableTemporary = true;
+    Editable = false;
+    InsertAllowed = false;
+    DeleteAllowed = false;
+    LinksAllowed = false;
+    SaveValues = true;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                ShowCaption = false;
+                field("Line No."; Rec."Line No.") { ApplicationArea = All; }
+                field(Capacity; Rec.Capacity) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        Written: Record "NB Row";
+    begin
+        Rec.FillLines();
+        
+    end;
+
+    trigger OnFindRecord(Which: Text): Boolean
+    begin
+        Log.Add('lines(' + Which + ')');
+        exit(Rec.Find(Which));
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    begin
+        exit(Rec.Next(Steps));
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+    end;
+
+    procedure Touch()
+    begin
+    end;
+
+    var
+        Log: Codeunit "NB Log";
+}
+
+page 50349 "NB Host 49"
+{
+    PageType = ListPlus;
+    SourceTable = "NB Row";
+
+    layout
+    {
+        area(Content)
+        {
+            group(Options)
+            {
+                field(ViewBy; ViewBy) { ApplicationArea = All;  }
+                
+            }
+            part(Lines; "NB Lines 49") { ApplicationArea = All; }
+        }
+    }
+
+    var
+        ViewBy: Integer;
+}
