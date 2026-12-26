@@ -385,6 +385,18 @@ impl Session {
         self.read_refilled_rows_as(st, rows, at, Walk::Part)
     }
 
+    /// `read_part_rows_around` for another part of the updated part's host (`part_new_row_others.rs`): its OnNextRecord drives the
+    /// steps between the rows (corpus pull request 2724, `NPX R2 Other Trigger Tests` `H3_NextBoth_3Rows_OtherOn2_UpdateTrue` `item log`
+    /// `O.AGR(20000 ..) O.NEXT(1 1 30000) O.AGR(30000 ..) O.NEXT(1 0 30000) O.AGR(20000 ..) O.NEXT(-1 -1 15000)`).
+    pub(super) fn read_other_part_rows_around(
+        &mut self,
+        st: &St,
+        rows: &[Vec<Value>],
+        at: usize,
+    ) -> Result<(), Signal> {
+        self.read_refilled_rows_as(st, rows, at, Walk::OtherPart)
+    }
+
     /// A ListPart standing on a later row after its host's own `CurrPage.Update`: the part reads its row first, then the same
     /// walk without the two reads of the row at its end (see `part_host_update.rs`).
     pub(super) fn read_part_rows_after_host_update(
@@ -432,8 +444,15 @@ impl Session {
         if (at > 0 && !part) || by_order_key || walk == Walk::HostUpdate {
             self.read_refilled_row(st, &rec, &rows[at])?;
         }
-        for r in &rows[at..window_end] {
+        let steps = walk == Walk::OtherPart && self.declares(st, "onnextrecord");
+        for (n, r) in rows[at..window_end].iter().enumerate() {
+            if steps && n > 0 {
+                self.nav_next(st, 1)?;
+            }
             held.push(self.read_refilled_row(st, &rec, r)?);
+        }
+        if steps && window_end == rows.len() {
+            self.nav_next(st, 1)?;
         }
         if window_end > at + 1 && (at > 0 || by_order_key || walk == Walk::PartUnsettled) {
             self.read_refilled_row(st, &rec, &rows[at])?;
@@ -441,7 +460,13 @@ impl Session {
         if at > 0 || by_order_key {
             let mut above = Vec::new();
             for r in rows[..at].iter().rev() {
+                if steps {
+                    self.nav_next(st, -1)?;
+                }
                 above.push(self.read_refilled_row(st, &rec, r)?);
+            }
+            if steps {
+                self.nav_next(st, -1)?;
             }
             above.reverse();
             above.extend(held);
@@ -548,6 +573,8 @@ enum Walk {
     Plain,
     /// A part after its control's `CurrPage.Update` (`read_part_rows_around`).
     Part,
+    /// Another part of the host then (`read_other_part_rows_around`).
+    OtherPart,
     /// A part after its host's `CurrPage.Update` (`read_part_rows_after_host_update`).
     HostUpdate,
     /// `read_part_rows_unsettled`.

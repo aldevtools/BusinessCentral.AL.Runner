@@ -41,14 +41,17 @@ impl Session {
             if on_blank_line {
                 assume(Assumption::NewPartRowUpdate);
                 let rec = self.page_rec(part);
-                if self.view_rows(&rec, 1)?.is_empty() {
+                // Its OnFindRecord is asked first (`H3_FindBoth_0Rows_UpdateFalse` `O.FIND(=>< false 0) O.AGCR(0 ..)`).
+                if self.view_rows(&rec, 1)?.is_empty()
+                    && !(self.declares(part, "onfindrecord") && self.nav_find(part, "=><")?)
+                {
                     for _ in 0..3 {
                         self.land_on_new_line(part)?;
                     }
                     continue;
                 }
             }
-            if self.part_stays_on_later_row(part)? {
+            if self.part_reads_around_its_row(part)? {
                 continue;
             }
             self.sync_part(host, *control, part)?;
@@ -59,25 +62,34 @@ impl Session {
         Ok(())
     }
 
-    /// List part `part` on a later row than the first of its view reads its rows around it and stays there. `false`: it does not
-    /// stand on one, or its view does not end in one load.
-    fn part_stays_on_later_row(&mut self, part: &St) -> Result<bool, Signal> {
+    /// List part `part` reads its rows around the row it stands on and stays there: on a later row than the first of its view, and
+    /// on the first one when it has OnFindRecord (`H3_FindBoth_3Rows_*` `O.FIND(=> true 10000)`). A part without OnAfterGetCurrRecord
+    /// reads its row once more at the host's close instead of twice at the end of the walk (`H3_NoAGCRBoth_3Rows_OtherOn2_*`).
+    /// `false`: another place, or its view does not end in one load.
+    fn part_reads_around_its_row(&mut self, part: &St) -> Result<bool, Signal> {
         let stands = {
             let p = part.borrow();
             p.open && p.cursor == Cursor::Row && !p.draft && !p.dirty
         };
-        if !stands || !self.list_part(part) || !self.declares(part, "onaftergetcurrrecord") {
+        let finds = self.declares(part, "onfindrecord");
+        let reads_current = self.declares(part, "onaftergetcurrrecord");
+        if !stands || !self.list_part(part) || finds && !reads_current {
             return Ok(false);
         }
         let rec = self.page_rec(part);
         let (key, table) = (self.row_key(&rec)?, self.table(&rec)?);
         let rows = self.view_rows(&rec, load_size() + 1)?;
         let at = rows.iter().position(|r| Self::same_key(&table.primary_key(r), &key));
-        let Some(at) = at.filter(|at| *at > 0 && rows.len() <= load_size()) else {
+        let Some(at) = at.filter(|at| (*at > 0 || finds) && rows.len() <= load_size()) else {
             return Ok(false);
         };
         assume(Assumption::NewPartRowUpdate);
-        self.read_part_rows_around(part, &rows, at)?;
+        if reads_current {
+            self.read_other_part_rows_around(part, &rows, at)?;
+        } else {
+            self.read_part_rows_after_host_update(part, &rows, at)?;
+            part.borrow_mut().reread_at_close = true;
+        }
         Ok(true)
     }
 
@@ -91,9 +103,10 @@ impl Session {
     ) -> Result<(), Signal> {
         let host_table = self.page_rec(host).borrow().table;
         for (control, part) in parts {
-            if !part.borrow().open || !self.has_source(part) || !self.declares(part, "onaftergetcurrrecord") {
+            if !part.borrow().open || !self.has_source(part) {
                 continue;
             }
+            let reads_current = self.declares(part, "onaftergetcurrrecord");
             let rec = self.page_rec(part);
             let (table, temporary) = (rec.borrow().table, rec.borrow().temporary);
             if temporary {
@@ -103,8 +116,15 @@ impl Session {
                 (Some(row), _) if table == part_table && self.list_part(part) => {
                     self.part_reads_stored_row(host, *control, part, row)?;
                 }
+                // No row of its own changed: a part without OnAfterGetCurrRecord on a later row than its first still reads its row at
+                // the close (`H3_NoAGCR_3Rows_OtherOn2_UpdateFalse` `close log`).
+                (None, _) if table == part_table && self.list_part(part) && !reads_current => {
+                    let later = part.borrow().cursor == Cursor::Row && !self.on_first_row_of_view(&rec)?;
+                    part.borrow_mut().reread_at_close = later;
+                }
                 (_, Some(row))
                     if table == host_table
+                        && reads_current
                         && part.borrow().cursor == Cursor::Row
                         && Self::same_key(&self.row_key(&rec)?, &self.row_key(&self.page_rec(host))?) =>
                 {
@@ -138,7 +158,13 @@ impl Session {
                 (p.draft, p.cursor) = (false, Cursor::Row);
             }
             self.part_reads_row(host, control, part, PartRead::Replaced { row: row.clone() })?;
-            return self.part_reads_row(host, control, part, PartRead::Row { row, stands: true });
+            // The second read is the one of the current record: without OnAfterGetCurrRecord there is none
+            // (`H3_NoAGCR_0Rows_UpdateTrue` `item log`).
+            return if self.declares(part, "onaftergetcurrrecord") {
+                self.part_reads_row(host, control, part, PartRead::Row { row, stands: true })
+            } else {
+                Ok(())
+            };
         }
         self.part_reads_row(host, control, part, PartRead::Row { row, stands: false })?;
         part.borrow_mut().reread_at_close = true;
@@ -180,7 +206,8 @@ impl Session {
                 elsewhere.then(|| std::mem::take(&mut p.window)),
             )
         };
-        self.part_reads(host, control, part, read)?;
+        let finds = self.declares(part, "onfindrecord");
+        self.part_reads(host, control, part, read, finds)?;
         if let Some(held) = held {
             // The part's list does not hold the new row yet: `Next` goes to the row that stood below before
             // (Two_3Rows_UpdateTrue_HostSame_OtherNext `extra log` `O.AGR(20000`).
