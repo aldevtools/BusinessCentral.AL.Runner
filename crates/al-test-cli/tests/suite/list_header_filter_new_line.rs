@@ -4,6 +4,73 @@
 use crate::record_copy_reports::{PASS, check, run};
 
 const SRC: &str = r#"
+table 50101 "HF Key Row"
+{
+    fields
+    {
+        field(1; "No."; Code[20]) { NotBlank = true; }
+        field(2; Batch; Integer) { }
+        field(3; Note; Text[30]) { }
+    }
+    keys { key(PK; "No.") { Clustered = true; } }
+}
+
+page 50101 "HF Key Rows"
+{
+    PageType = List;
+    SourceTable = "HF Key Row";
+    DelayedInsert = true;
+
+    layout
+    {
+        area(Content)
+        {
+            field(BatchCtl; BatchFilter)
+            {
+                trigger OnValidate()
+                begin
+                    Rec.SetRange(Batch, BatchFilter);
+                    CurrPage.Update(false);
+                end;
+            }
+            repeater(Lines)
+            {
+                field(NoCtl; Rec."No.") { }
+                field(NoteCtl; Rec.Note) { }
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(Nothing)
+            {
+                trigger OnAction()
+                begin
+                end;
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Rec.SetRange(Batch, BatchFilter);
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    begin
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+    end;
+
+    var
+        BatchFilter: Integer;
+}
+
 table 50100 "HF Row"
 {
     fields
@@ -30,7 +97,11 @@ page 50100 "HF Rows"
                 trigger OnValidate()
                 begin
                     FilterRows();
-                    CurrPage.Update(false);
+                    if Plain = 3 then
+                        Rec.Note := 'code';
+                    if Plain in [1, 3] then
+                        CurrPage.SaveRecord();
+                    CurrPage.Update(Plain = 2);
                 end;
             }
             field(PlainCtl; Plain) { }
@@ -127,24 +198,9 @@ codeunit 50100 "HF Tests"
         Same('', P.NoCtl.Value());
     end;
 
-    // The typed key and the same filter again: the refresh from the typed line has no rule, so the page answers as
-    // without the assumption, on the row B1, which took no key.
-    [Test]
-    procedure TypedKeyThenTheSameFilter()
-    var
-        P: TestPage "HF Rows";
-    begin
-        Rows();
-        P.OpenEdit();
-        P.BatchCtl.SetValue(3);
-        P.NoCtl.SetValue('Y1');
-        P.BatchCtl.SetValue(3);
-        Same('B1', P.NoCtl.Value());
-    end;
-
-    // The same with a field outside the key: the row B1 shows what was typed, and nothing is stored.
-    [Test]
-    procedure TypedFieldThenTheSameFilter()
+    // A value typed on the line: from there on the page answers as without the assumption, on the row B1. A key typed into
+    // that row is not taken.
+    local procedure Typed(TypedKey: Text; Note: Text; Plain: Integer; Again: Integer; ExpectedNote: Text)
     var
         P: TestPage "HF Rows";
         Row: Record "HF Row";
@@ -152,14 +208,137 @@ codeunit 50100 "HF Tests"
         Rows();
         P.OpenEdit();
         P.BatchCtl.SetValue(3);
-        P.NoteCtl.SetValue('zz');
-        P.BatchCtl.SetValue(3);
+        if Plain <> 0 then
+            P.PlainCtl.SetValue(Plain);
+        if TypedKey <> '' then
+            P.NoCtl.SetValue(TypedKey);
+        if Note <> '' then
+            P.NoteCtl.SetValue(Note);
+        if Again <> 0 then
+            P.BatchCtl.SetValue(Again);
         Same('B1', P.NoCtl.Value());
-        Same('zz', P.NoteCtl.Value());
         P.Close();
         Row.Get('B1');
-        Same('', Row.Note);
+        Same(ExpectedNote, Row.Note);
         Same('2', Format(Row.Count()));
+    end;
+
+    [Test]
+    procedure TypedKeyThenTheSameFilter()
+    begin
+        Typed('Y1', '', 0, 3, '');
+    end;
+
+    [Test]
+    procedure TypedFieldThenTheSameFilter()
+    begin
+        Typed('', 'zz', 0, 3, '');
+    end;
+
+    [Test]
+    procedure TypedFieldThenClose()
+    begin
+        Typed('', 'zz', 0, 0, 'zz');
+    end;
+
+    [Test]
+    procedure TypedFieldThenSaveRecord()
+    begin
+        Typed('', 'zz', 1, 3, 'zz');
+    end;
+
+    [Test]
+    procedure TypedFieldThenUpdateTrue()
+    begin
+        Typed('', 'zz', 2, 3, 'zz');
+    end;
+
+    [Test]
+    procedure TypedKeyThenSaveRecord()
+    begin
+        Typed('Y1', '', 1, 3, '');
+    end;
+
+    [Test]
+    procedure TypedKeyThenUpdateTrue()
+    begin
+        Typed('Y1', '', 2, 3, '');
+    end;
+
+    [Test]
+    procedure FieldSetByCodeThenSaveRecord()
+    begin
+        Typed('', '', 3, 3, 'code');
+    end;
+
+    [Test]
+    procedure TypedLineOfAViewWithoutRows()
+    var
+        P: TestPage "HF Rows";
+        Row: Record "HF Row";
+    begin
+        Rows();
+        P.OpenEdit();
+        P.BatchCtl.SetValue(9);
+        P.NoCtl.SetValue('Y1');
+        P.NoteCtl.SetValue('zz');
+        P.Close();
+        Row.Get('Y1');
+        Same('zz', Row.Note);
+        Same('0', Format(Row.Batch));
+    end;
+
+    local procedure KeyRows(var P: TestPage "HF Key Rows")
+    var
+        Row: Record "HF Key Row";
+    begin
+        Row."No." := 'B1';
+        Row.Batch := 3;
+        Row.Insert();
+        P.OpenEdit();
+        P.BatchCtl.SetValue(3);
+        P.NoteCtl.SetValue('zz');
+    end;
+
+    local procedure KeyRowStored()
+    var
+        Row: Record "HF Key Row";
+    begin
+        Row.Get('B1');
+        Same('zz', Row.Note);
+        Same('1', Format(Row.Count()));
+    end;
+
+    [Test]
+    procedure NotBlankKeyTypedFieldThenClose()
+    var
+        P: TestPage "HF Key Rows";
+    begin
+        KeyRows(P);
+        P.Close();
+        KeyRowStored();
+    end;
+
+    [Test]
+    procedure NotBlankKeyTypedFieldThenFirst()
+    var
+        P: TestPage "HF Key Rows";
+    begin
+        KeyRows(P);
+        P.First();
+        KeyRowStored();
+    end;
+
+    [Test]
+    procedure NotBlankKeyTypedFieldThenAction()
+    var
+        P: TestPage "HF Key Rows";
+    begin
+        KeyRows(P);
+        P.Nothing.Invoke();
+        Same('B1', P.NoCtl.Value());
+        P.Close();
+        KeyRowStored();
     end;
 }
 "#;
@@ -176,13 +355,35 @@ fn a_set_value_without_a_refresh_below_rows_carries_the_id() {
     );
 }
 
+/// The page answers as before the assumption, and takes no id for it: only a typed key carries the one of a key typed into a
+/// stored row (`testpage-stored-key-setvalue`).
 #[test]
-fn a_typed_line_and_a_filter_again_answer_as_on_the_row() {
+fn a_typed_line_answers_as_on_the_row_and_takes_no_id() {
     check(
         &run(SRC, "HF Tests"),
         &[
             ("TypedKeyThenTheSameFilter", PASS, true),
-            ("TypedFieldThenTheSameFilter", PASS, true),
+            ("TypedFieldThenTheSameFilter", PASS, false),
+            ("TypedFieldThenClose", PASS, false),
+            ("TypedFieldThenSaveRecord", PASS, false),
+            ("TypedFieldThenUpdateTrue", PASS, false),
+            ("TypedKeyThenSaveRecord", PASS, true),
+            ("TypedKeyThenUpdateTrue", PASS, true),
+            ("FieldSetByCodeThenSaveRecord", PASS, false),
+            ("TypedLineOfAViewWithoutRows", PASS, false),
+        ],
+    );
+}
+
+/// The insert of a typed line with a blank NotBlank key is refused; the row before the assumption takes the value instead.
+#[test]
+fn a_typed_line_of_a_not_blank_key_answers_as_on_the_row() {
+    check(
+        &run(SRC, "HF Tests"),
+        &[
+            ("NotBlankKeyTypedFieldThenClose", PASS, false),
+            ("NotBlankKeyTypedFieldThenFirst", PASS, false),
+            ("NotBlankKeyTypedFieldThenAction", PASS, false),
         ],
     );
 }
