@@ -23,7 +23,7 @@
 use super::Rec;
 use super::ext_trigger_xrec::ExtXrecMiss;
 use super::insert_delete_xrec::CallKind;
-use super::nested_validate::ProcXrec;
+use super::nested_validate::{ProcXrec, ValidateSite};
 use crate::{Frame, Session};
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::value::{BufferAssumption, Value};
@@ -203,7 +203,7 @@ impl Session {
         };
         let measured = match insert.mark {
             XREC_OF_PART_INSERT => x.borrow().unpinned_buffer == Some(XREC_OF_PART_INSERT) && same_instance(),
-            _ => self.card_trigger_xrec(&x) && self.card_xrec_through_codeunits(trigger, &x),
+            _ => self.card_trigger_xrec(&x) && self.card_xrec_through_codeunits(trigger, rc, &x),
         };
         measured.then_some(ProcXrec::SharedPinned(x))
     }
@@ -212,17 +212,44 @@ impl Session {
     /// OnAfterInsert in frame `trigger` (assumption `xrec-ext-trigger-chain-page-caller`, corpus PR 2485, the `XPR_` hop cells:
     /// one, two and three procedures, a local one, an interface call). The first was called by the trigger, by a procedure the
     /// trigger called unqualified, or by the OnValidate that holds the trigger's xRec `x` ([`Self::lend_card_xrec`]).
-    fn card_xrec_through_codeunits(&self, trigger: usize, x: &Rec) -> bool {
+    fn card_xrec_through_codeunits(&self, trigger: usize, rc: &Rec, x: &Rec) -> bool {
         let top = self.frames.len();
         let codeunits = (trigger + 1..top)
             .rev()
             .take_while(|d| self.plain_codeunit_frame(*d))
             .count();
         let caller = top - codeunits - 1;
-        let base = caller - usize::from(self.card_xrec_lent(x) && caller > trigger);
+        let lent = self.card_xrec_lent(x);
+        // While a Validate holds xRec, the codeunits' caller is that Validate's OnValidate: a subscriber of one of the
+        // field's validate events stands in the same place and has no cell.
+        if lent && !self.card_field_validate_frame(caller, trigger, rc, x) {
+            return false;
+        }
+        let base = caller - usize::from(lent);
         codeunits > 0
             && self.caller_on_instance(base, trigger) == trigger
             && (self.routine_at(trigger).1.name).eq_ignore_ascii_case("OnAfterInsert")
+    }
+
+    /// Whether frame `v` is the OnValidate of a field of the extension whose trigger runs in frame `trigger`, run by the one
+    /// Validate on `rc`: a `Validate` statement of AL code with a value, on the instance of the frame below, holding `x`.
+    fn card_field_validate_frame(&self, v: usize, trigger: usize, rc: &Rec, x: &Rec) -> bool {
+        let handle = std::rc::Rc::as_ptr(rc) as usize;
+        let mut runs = self.validate_sites.iter().filter(|r| r.handle == handle);
+        let (Some(run), None) = (runs.next(), runs.next()) else {
+            return false;
+        };
+        let (_, routine) = self.routine_at(v);
+        v > trigger
+            && routine.is_trigger
+            && routine.field.is_some()
+            && routine.name.eq_ignore_ascii_case("OnValidate")
+            && self.frames[v] == self.frames[trigger]
+            && std::ptr::eq(self.call_stack[v].instance, self.call_stack[v - 1].instance)
+            && run.depth == v
+            && run.site == Some(ValidateSite::AlRecordValidate)
+            && run.with_value
+            && std::rc::Rc::ptr_eq(&run.xrec, x)
     }
 
     /// Whether frame `d` runs a procedure of a codeunit: no trigger, no attribute, no subscription, not raised as an event.

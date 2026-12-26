@@ -12,7 +12,7 @@ codeunit 50601 "XPC Reader" implements "XPC IReader"
 }
 tableextension 50602 "XPC Location Ext" extends Location
 {
-    fields { field(50600; "XPC Check"; Integer) { trigger OnValidate() var Mode: Codeunit "XPC Mode"; Reader: Codeunit "XPC Reader"; begin case Mode.Get() of 'inside': Reader.Read(Rec); 'insideview': Reader.View(Rec); 'insidewrite': Reader.Write(Rec); end; end; } }
+    fields { field(50600; "XPC Check"; Integer) { trigger OnValidate() var Mode: Codeunit "XPC Mode"; Reader: Codeunit "XPC Reader"; begin case Mode.Get() of 'inside': Reader.Read(Rec); 'insideview': Reader.View(Rec); 'insidewrite': Reader.Write(Rec); 'nested': Rec.Validate("XPC Other", 1); end; end; } field(50601; "XPC Other"; Integer) { trigger OnValidate() var Reader: Codeunit "XPC Reader"; begin Reader.Read(Rec); end; } }
     procedure ExtProc(): Text begin exit(xRec.Name); end;
     procedure ExtView(): Text begin exit('<' + xRec.GetFilters() + '> ' + xRec.GetPosition(false) + ' ' + xRec.CurrentKey()); end;
     procedure ExtWrite() begin xRec.Name := 'W'; end;
@@ -32,7 +32,29 @@ tableextension 50602 "XPC Location Ext" extends Location
             'view': Reader.View(Rec);
             'filteredview': begin Rec.SetRange(Name, 'DEF'); Reader.View(Rec); end;
             'write': Reader.Write(Rec);
+            'nested', 'subbefore', 'subafter', 'subbefore2', 'subafter2': Rec.Validate("XPC Check", 1);
             'direct': Mode.Add('p ' + Rec.ExtProc());
+        end;
+    end;
+}
+codeunit 50605 "XPC Subscribers"
+{
+    [EventSubscriber(ObjectType::Table, Database::Location, 'OnBeforeValidateEvent', 'XPC Check', false, false)]
+    local procedure BeforeCheck(var Rec: Record Location)
+    var Mode: Codeunit "XPC Mode"; Reader: Codeunit "XPC Reader";
+    begin
+        case Mode.Get() of
+            'subbefore': Reader.Read(Rec);
+            'subbefore2': Reader.Two(Rec);
+        end;
+    end;
+    [EventSubscriber(ObjectType::Table, Database::Location, 'OnAfterValidateEvent', 'XPC Check', false, false)]
+    local procedure AfterCheck(var Rec: Record Location)
+    var Mode: Codeunit "XPC Mode"; Reader: Codeunit "XPC Reader";
+    begin
+        case Mode.Get() of
+            'subafter': Reader.Read(Rec);
+            'subafter2': Reader.Two(Rec);
         end;
     end;
 }
@@ -59,6 +81,11 @@ codeunit 50604 "XPC Tests"
     [Test] procedure ThroughInterface() begin Insert('interface'); end;
     [Test] procedure AfterAValidate() begin Insert('validate'); end;
     [Test] procedure InsideAValidate() begin Insert('inside'); end;
+    [Test] procedure InsideANestedValidate() begin Insert('nested'); end;
+    [Test] procedure SubscriberBeforeValidate() begin Insert('subbefore'); end;
+    [Test] procedure SubscriberAfterValidate() begin Insert('subafter'); end;
+    [Test] procedure SubscriberBeforeValidateTwo() begin Insert('subbefore2'); end;
+    [Test] procedure SubscriberAfterValidateTwo() begin Insert('subafter2'); end;
     [Test] procedure View() begin Insert('view', 'x DEF;v <> Field1=0() Code;'); end;
     [Test] procedure ViewInsideAValidate() begin Insert('insideview', 'x DEF;v <> Field1=0() Code;'); end;
     [Test] procedure ViewOfAFilteredRec() begin Insert('filteredview', 'x DEF;v <Name: DEF> Field1=0() Code;'); end;
