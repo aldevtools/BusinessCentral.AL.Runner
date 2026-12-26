@@ -121,7 +121,7 @@ impl Session {
         Ok(())
     }
 
-    fn init_one_part(&mut self, child: &St) -> Result<(), Signal> {
+    pub(super) fn init_one_part(&mut self, child: &St) -> Result<(), Signal> {
         if !std::mem::replace(&mut child.borrow_mut().inited, true) {
             self.page_oninit(child)?;
         }
@@ -396,22 +396,12 @@ impl Session {
         // `CurrPage.IncomingDocAttachFactBox.Page.LoadDataFromRecord(Rec)` in OnAfterGetCurrRecord. It is created on the first such reach, not opened, and kept out of the tree (corpus:"LT HP Editable Tests": Editable_LiteralInvisible_OpenEdit, Editable_ExprInvisible_OpenEdit).
         let found = match found {
             None if runtime => {
-                let engine = self.engine();
-                let part_page = page_of(&engine, st).controls[control].part_page;
-                match part_page {
-                    Some(pp) => {
-                        let child = Rc::new(RefCell::new(PageState::closed(pp as u32)));
-                        child.borrow_mut().host = Some((Rc::downgrade(st), control));
-                        self.page_instance(&child)?;
-                        st.borrow_mut().hidden_parts.push((control, child.clone()));
-                        self.init_one_part(&child)?;
-                        // It is not opened: its OnOpenPage and OnAfterGetRecord do not run, only the call that reached it
-                        // (corpus:"LT P99 InvisiblePart"/P99_StaticInvisible, the log is
-                        // `host-OnAfterGetCurrRecord | part-Ping | host-after-Ping`).
-                        Some(child)
-                    }
-                    None => None,
+                let created = self.create_part(st, control)?;
+                if let Some(child) = &created {
+                    st.borrow_mut().hidden_parts.push((control, child.clone()));
+                    self.init_one_part(child)?;
                 }
+                created
             }
             other => other,
         };

@@ -104,7 +104,36 @@ impl Session {
             Some(ClosedBy::PageCode) => shown,
             _ => None,
         };
+        // A linked part that a literal `Visible = false` leaves off a lookup is created at the first call after the close, as while
+        // the page is open: its OnInit runs inside that call and not again in the next one
+        // (corpus-pr2922:"LT R1B HPInit Tests"/Page_NoRowR1_HPInit_Hidden `sellog[pinit]`). `closed_parts` keeps it.
+        let left_off = self.part_eliminated(st, control) && !self.off_page(st, control);
+        if left_off && self.list_plus_lookup_closed_as_measured(st, control) {
+            assume(Assumption::PartSelectionAfterLookup);
+            if found.is_none() && own_part(&st.borrow().hidden_parts, control).is_none() {
+                let part = self.create_part(st, control)?;
+                let part = part.map_or_else(|| unsupported(REFUSED), Ok)?;
+                st.borrow_mut().closed_parts.push((control, part.clone()));
+                self.init_one_part(&part)?;
+                return Ok(part);
+            }
+        }
         found.map_or_else(|| unsupported(REFUSED), Ok)
+    }
+
+    /// The page of part control `control` of `st`, which no part list of `st` holds, for the code of `st` that reaches it. The
+    /// caller keeps it in a part list and runs its OnInit (`init_one_part`). It is not opened: its OnOpenPage and OnAfterGetRecord
+    /// do not run (corpus:"LT P99 InvisiblePart"/P99_StaticInvisible, the log is
+    /// `host-OnAfterGetCurrRecord | part-Ping | host-after-Ping`). `None`: the control shows no page.
+    pub(super) fn create_part(&mut self, st: &St, control: usize) -> Result<Option<St>, Signal> {
+        let engine = self.engine();
+        let Some(page) = page_of(&engine, st).controls[control].part_page else {
+            return Ok(None);
+        };
+        let child = Rc::new(RefCell::new(PageState::closed(page as u32)));
+        child.borrow_mut().host = Some((Rc::downgrade(st), control));
+        self.page_instance(&child)?;
+        Ok(Some(child))
     }
 
     /// The part's Rec answers its fields and `Count()` only (`records::HELD_PART_REC`); its xRec answers nothing

@@ -209,6 +209,7 @@ impl Session {
         Self::calls_of_lookup_cells(page_of(&self.engine(), host), before)
             && !h.tree_calls_unknown
             && !h.part_filter_unmeasured
+            && h.last_run_modal == Some(true)
             && h.result.as_deref() == Some(answer)
             && matches!(h.closed_by, Some(ClosedBy::Action | ClosedBy::Platform))
             && !self.any_part_declares(host, "onaftergetcurrrecord")
