@@ -7,6 +7,7 @@
 use super::state::row_block::load_size;
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
+use al_builtins::page_op::PageMethod;
 
 const ENTRY: Assumption = Assumption::HostValidateWritesPartRows;
 
@@ -251,7 +252,7 @@ impl Session {
 
     /// The part's Update: part `child` reads from the row its client stands on. Code that moved Rec off that row
     /// (`PartKeptView::note_rec_moved`) makes BC read the client's row once first. Without OnFindRecord a client row outside
-    /// the part's view is not read, and the rows come from Rec's row (corpus-pr2705:"LT PRW Part Reads Again Tests"/H3_LfT_4RowsShown_MX,
+    /// the part's view is not read, and the rows come from Rec's row (corpus-pr2705:"LT PRV Part Reads Cells Tests"/H3_LfT_4RowsShown_MX,
     /// H3_LfP_4RowsShown_MU, H3_LfP_4RowsShown_MX, H3_LfP_4RowsShown_XM).
     pub(super) fn read_part_from_client_row(&mut self, child: &St, which: &str) -> Result<(), Signal> {
         let Some(row) = child.borrow_mut().part_kept_view.take_client_row() else {
@@ -338,25 +339,48 @@ impl Session {
             self.populate_current(child)?;
         }
         rec.borrow_mut().fields = found.into();
-        if other_key {
+        // The read of the current record: a part without OnAfterGetCurrRecord makes none
+        // (corpus-pr2906:"LT SFL Tests"/Page_SetSelectionFilter_NoCurr_Validate, _PlainNoCurr_Validate, _BaseShape_Validate).
+        if self.declares(child, "onaftergetcurrrecord") {
+            if other_key {
+                self.populate_current(child)?;
+            }
+            if self.declares(child, "onfindrecord") {
+                self.nav_find(child, "=")?;
+            }
             self.populate_current(child)?;
+            rows[0].shown = rec.borrow().fields.to_vec();
         }
-        if self.declares(child, "onfindrecord") {
-            self.nav_find(child, "=")?;
-        }
-        self.populate_current(child)?;
-        rows[0].shown = rec.borrow().fields.to_vec();
         // A full load upward says nothing of the rows above it (H2_LfT_25RowsHidden_L_V_F, H2_LfT_21RowsHidden_L_V_F `N-1=0`).
-        let from_start = above.len() < load_size();
+        let above_unread = above.len() == load_size();
         above.reverse();
         above.append(&mut rows);
         {
             let mut c = child.borrow_mut();
             c.window.set_rows(above);
-            c.window.from_start = from_start;
+            c.window.from_start = !above_unread;
+            c.window.above_unread = above_unread;
             c.window.eof = eof;
             c.window.read_to_end = eof;
         }
         self.part_current_record_triggers(child)
+    }
+
+    /// Whether `how` is served from the rows part `st` read when the rows above them are unread: Next and Previous onto a row
+    /// held, Next on the last row of the view, and First, which reads on upward (`first_above_the_window`).
+    pub(super) fn moves_in_rows_read_up(&mut self, st: &St, how: PageMethod) -> Result<bool, Signal> {
+        if !st.borrow().window.above_unread {
+            return Ok(false);
+        }
+        let rec = self.page_rec(st);
+        let key = self.row_key(&rec)?;
+        let s = st.borrow();
+        let at = |row: Option<&crate::pages::WindowRow>| row.is_some_and(|w| Self::same_key(&w.key, &key));
+        Ok(match how {
+            PageMethod::First => true,
+            PageMethod::Next => s.window.eof || !at(s.window.last()),
+            PageMethod::Previous => !at(s.window.first()),
+            _ => false,
+        })
     }
 }

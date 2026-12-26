@@ -245,7 +245,7 @@ impl Session {
     }
 
     /// The test filtered part `st` (`set_filter`) or sorted it: the client's view follows
-    /// (corpus-pr2705:"LT PRW Part Reads Again Tests"/H1_LfT_4RowsShown_X_f_H_V, H1_LfT_4RowsHidden_f_c_V).
+    /// (corpus-pr2705:"LT PRV Part Reads Cells Tests"/H1_LfT_4RowsShown_X_f_H_V, H1_LfT_4RowsHidden_f_c_V).
     pub(super) fn client_view_follows_test(&self, st: &St, set_filter: bool) {
         if st.borrow().host.is_none() || !self.has_source(st) {
             return;
