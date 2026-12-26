@@ -190,9 +190,7 @@ impl Session {
             },
             _ => return None,
         };
-        if let Err(e) =
-            self.relation_field_no_row_read(&rec, only, crate::platform::relation_field_no_readers::Reader::Format)
-        {
+        if let Err(e) = self.row_value_read(&rec, only, crate::platform::relation_field_no_readers::Reader::Format) {
             return Some(Err(e));
         }
         Some(self.format_record_fields(&rec, only))
@@ -210,7 +208,7 @@ impl Session {
             }
             _ => return Ok(()),
         };
-        self.relation_field_no_row_read(
+        self.row_value_read(
             &rec,
             Some(pos),
             crate::platform::relation_field_no_readers::Reader::Format,
@@ -1161,7 +1159,7 @@ impl Session {
         args: &[Value],
     ) -> Result<Value, Signal> {
         use crate::platform::relation_field_no_readers::Reader;
-        self.relation_field_no_row_read(rec, Some(arg_pos(args, 0)?), Reader::TestFieldOrFieldError)?;
+        self.row_value_read(rec, Some(arg_pos(args, 0)?), Reader::TestFieldOrFieldError)?;
         if method == RecordOp::TestField {
             self.test_field(rec, t, args)
         } else {
@@ -1602,6 +1600,7 @@ impl Session {
                 // (`assumed_value::transferred`, below).
                 if src_table != t.object as usize {
                     crate::platform::assumed_value::assumed_value_read(&src_fields, sp);
+                    crate::platform::value_read::column_read(&self.engine, src_table, sp);
                 }
                 updates.push((dp, v));
             }
@@ -1646,14 +1645,7 @@ impl Session {
             r.take_buffer_marks(&src.borrow());
             r.row_id = row_id;
         }
-        crate::platform::assumed_value::transferred(
-            &engine,
-            t.object as usize,
-            &mut r.fields,
-            &updates,
-            &src_fields,
-            same_table,
-        );
+        crate::platform::assumed_value::transferred(&mut r.fields, &updates, &src_fields, same_table);
         for (dp, v) in updates {
             self.cut_temp_blobs_by_key(&mut r, dp, &v);
             r.fields[dp] = v;

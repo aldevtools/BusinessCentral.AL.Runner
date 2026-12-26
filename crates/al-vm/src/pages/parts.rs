@@ -70,6 +70,7 @@ impl Session {
         st.borrow_mut().onopenpage_left_a_row = false;
         st.borrow_mut().onopenpage_asked_one_update = false;
         st.borrow_mut().part_first_fill = None;
+        st.borrow_mut().part_reached_by_code = false;
         st.borrow_mut().open_read_asks.clear();
         st.borrow_mut().test_writes = Vec::new();
         st.borrow_mut().take_after_new();
