@@ -106,6 +106,8 @@ pub struct PinnedEnd {
     /// `P.Filter.GetFilter` and the page's `First`, `Next` and `GoToKey` are let through, any number of times (the walks of a
     /// scenario that reads the rows back).
     pub walk: bool,
+    /// `P.Filter.SetFilter` is let through.
+    pub set_filter: bool,
     /// The test's calls on a part of the page are let through while those since the page opened, past the calls that only
     /// read (`part_steps_past_reads`), are the start of one of these lists; a call on the page itself that only reads
     /// (`call_only_reads`) is let through. Empty: none is, and the other fields decide.
@@ -133,6 +135,7 @@ impl PinnedEnd {
             close: false,
             ok: false,
             walk: false,
+            set_filter: false,
             part_steps: &[],
             reopen: false,
             steps_assumption: None,
@@ -353,6 +356,7 @@ impl Session {
                 part.is_none()
             }
             Some(TestCall::Other(PageMethod::GetFilter)) if end.walk => part.is_none(),
+            Some(TestCall::Other(PageMethod::SetFilter)) if end.set_filter => part.is_none(),
             Some(TestCall::Page(PageMethod::Caption)) => end.caption && part.is_none(),
             Some(TestCall::Page(PageMethod::Visible)) => end.part_visible && part.is_some(),
             Some(TestCall::Read) => self.read_let_through(st, end.reads, control) || (end.part_reads && part.is_some()),

@@ -96,6 +96,8 @@ closed_check! {
     gone_row_settled: !*gone_row_settled,
     part_on_host_row: !*part_on_host_row,
     onopenpage_kept_rec: !*onopenpage_kept_rec,
+    onopenpage_left_a_row: !*onopenpage_left_a_row,
+    onopenpage_asked_one_update: !*onopenpage_asked_one_update,
     rec_before_onopenpage: rec_before_onopenpage.is_none(),
     rec_moved_from_before_onopenpage: !*rec_moved_from_before_onopenpage,
     data_caption_value: data_caption_value.is_none(),

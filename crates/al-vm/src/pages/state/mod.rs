@@ -652,6 +652,12 @@ pub struct PageState {
     /// The page's source is temporary and its OnOpenPage left Rec as it stood before (key, order, filters and row): the row
     /// was set before the open, for example by a procedure of the page variable (see `rec_moved_by_onopenpage`).
     pub onopenpage_kept_rec: bool,
+    /// The page is a part over a temporary source with OnOpenPage and OnFindRecord whose Rec named a stored row when its
+    /// OnOpenPage ended (`part_open_pins.rs` `open_cell_first_read_forward`).
+    pub onopenpage_left_a_row: bool,
+    /// Such a part whose OnOpenPage asked its own `CurrPage.Update(false)` once (`part_refill_at_open.rs`
+    /// `refill_part_asked_at_open`).
+    pub onopenpage_asked_one_update: bool,
     /// Until the page has its first row, a Card's Rec as it stood when OnOpenPage started; and whether OnOpenPage left Rec on
     /// another primary key (`handed_moved.rs`).
     pub rec_before_onopenpage: Option<Rc<RefCell<RecordState>>>,
@@ -1781,11 +1787,16 @@ impl PageState {
     }
 
     /// The test's `TestFilter.SetFilter` set `expr` on field `field` with `text` (`None`: it took the field's filter off).
-    pub(crate) fn note_test_filter(&mut self, field: usize, typed: Option<(String, al_builtins::filter::FilterExpr)>) {
+    pub(crate) fn note_test_filter(&mut self, field: usize, typed: Option<TypedFilter>) {
         self.test_filter_named = Some(field);
         self.test_filters.retain(|t| t.field != field);
-        if let Some((text, expr)) = typed {
-            self.test_filters.push(TestTypedFilter { field, text, expr });
+        if let Some((text, shown, expr)) = typed {
+            self.test_filters.push(TestTypedFilter {
+                field,
+                text,
+                shown,
+                expr,
+            });
         }
     }
 
@@ -1955,12 +1966,17 @@ impl OpenEditable {
     }
 }
 
+/// The text the test typed, what GetFilter reads instead of it, and the filter it set (`TestTypedFilter`).
+type TypedFilter = (String, Option<String>, al_builtins::filter::FilterExpr);
+
 /// A filter the test's `TestFilter.SetFilter` put on a field (`PageState::test_filters`).
 #[derive(Debug, Clone)]
 pub struct TestTypedFilter {
     pub field: usize,
     /// The text the test typed.
     pub text: String,
+    /// What GetFilter reads instead of the filter's own text (`EnumText::Replace`).
+    pub shown: Option<String>,
     /// The filter that text set (filter group 0).
     pub expr: al_builtins::filter::FilterExpr,
 }
