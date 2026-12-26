@@ -67,7 +67,7 @@ impl Session {
         {
             return Err(error);
         }
-        if args.first().is_some() {
+        if !args.is_empty() {
             self.report_region_set();
         }
         match args.first() {
