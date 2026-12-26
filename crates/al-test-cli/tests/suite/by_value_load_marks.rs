@@ -250,6 +250,13 @@ codeunit 50100 "BLM Log"
                     Ref.GetTable(Got);
                     Answer := Format(Ref.IsDirty());
                 end;
+            'LoadAssigned':
+                begin
+                    Got.Get(1);
+                    Got.Qty := 5;
+                    Answer := Format(Got.LoadFields(Qty));
+                    Answer += Format(Got.Qty);
+                end;
         end;
     end;
 
@@ -408,7 +415,7 @@ codeunit 50102 "BLM Sub"
 "##;
 
 /// What the callee does with its copy (`BLM Log`.Use), in the order of the cells of [`ANSWERS`].
-const ACTS: [&str; 31] = [
+const ACTS: [&str; 32] = [
     "Ask",
     "Read",
     "GetReset",
@@ -440,6 +447,7 @@ const ACTS: [&str; 31] = [
     "Gone",
     "RenameGone",
     "RefDirtySame",
+    "LoadAssigned",
 ];
 
 /// Name, the call that hands `Row` over, what the first subscriber does, the subscriber that uses its copy.
@@ -487,17 +495,17 @@ const ANSWERS: [(&str, &str); 11] = [
         "Codeunit_None Interface_None Page_None Report_None XmlPort_None Query_None CodeunitEvent1_None \
          CodeunitEvent2_None CodeunitEvent2Read_None Event1_None Event2_None Event2Read_None Event3Full_None \
          CopyEvent1_None CopyEvent2Read_None CopyEvent2NoArgs_None CopyEvent3Full_None",
-        "YYY YYY YYY YYY YYY YYY YYY YYY NNY YYY YYY YYY YYY YYY YYY YYY YYY YYY YYY Y Y N N N 0 0 x 0 0 renamed N",
+        "YYY YYY YYY YYY YYY YYY YYY YYY NNY YYY YYY YYY YYY YYY YYY YYY YYY YYY YYY Y Y N N N 0 0 x 0 0 renamed N Y5",
     ),
     (
         "Codeunit_Pending",
-        "NNN NNN YYY YYY NNN YYY YYY YYY NNY YYY YYY YYY YYY YYY YYY YYY YYY YYY YYY Y Y N N N 0 0 x 0 0 renamed N",
+        "NNN NNN YYY YYY NNN YYY YYY YYY NNY YYY YYY YYY YYY YYY YYY YYY YYY YYY YYY Y Y N N N 0 0 x 0 0 renamed N Y5",
     ),
     (
         "Codeunit_Load Codeunit_LoadFilter Interface_LoadFilter CodeunitEvent1_Load CodeunitEvent1_LoadFilter \
          CodeunitEvent1_LoadGroup4 CodeunitEvent2_Load CodeunitEvent2_LoadFilter CodeunitEvent2_LoadGroup4",
         "YNN* YYY* YYY YYY YNN* YYY* YYY* YYY* NNY* YYY YYY YYY* YYY* YYY* YYY* YYY* YYY* YYY* YYY* Y Y N N N* 0 0 \
-         x 0 0 renamed N*",
+         x 0 0 renamed N* Y5*",
     ),
     (
         "Codeunit_LoadGroup4 Interface_LoadGroup4 Page_LoadFilter Page_LoadGroup4 Report_LoadFilter \
@@ -506,45 +514,45 @@ const ANSWERS: [(&str, &str); 11] = [
          CopyEvent1_LoadFilter CopyEvent1_LoadGroup4 CopyEvent2NoArgs_Load CopyEvent2NoArgs_LoadFilter \
          CopyEvent2NoArgs_LoadGroup4",
         "->YNN ->YYY YNN>YYY YYY ->YNN ->YYY ->YYY ->YYY ->NNY ->YYY YNN>YYY ->YYY ->YYY ->YYY ->YYY ->YYY ->YYY \
-         ->YYY ->YYY N>Y Y N Y>N ->N 9>0 9>0 x 0 !>0 !>renamed ->N",
+         ->YYY ->YYY N>Y Y N Y>N ->N 9>0 9>0 x 0 !>0 !>renamed ->N ->Y5",
     ),
     (
         "Interface_Pending Page_Pending XmlPort_Pending Query_Pending",
         "NNN NNN YNN>YYY YYY NNN YYY YNN>YYY YNY>YYY NNY NNY>YYY YNN>YYY YYY YNN>YYY YNN>YYY YNN*>YYY YYY YNN>YYY \
-         YNN>YYY YNN*>YYY N>Y Y N Y>N ->N 9>0 9>0 x 0 !>0 !>renamed Y>N",
+         YNN>YYY YNN*>YYY N>Y Y N Y>N ->N 9>0 9>0 x 0 !>0 !>renamed Y>N ->Y5",
     ),
     (
         "Interface_Load Page_Load Report_Load XmlPort_Load Query_Load",
         "YNN YYY YNN>YYY YYY YNN YYY YNN>YYY YNY>YYY NNY NNY>YYY YNN>YYY YYY YNN>YYY YNN>YYY YNN*>YYY YYY* YNN>YYY \
-         YNN>YYY YNN*>YYY N>Y Y N Y>N ->N 9>0 9>0 x 0 !>0 !>renamed Y>N",
+         YNN>YYY YNN*>YYY N>Y Y N Y>N ->N 9>0 9>0 x 0 !>0 !>renamed Y>N ->Y5",
     ),
     (
         "Report_Pending CodeunitEvent1_Pending CodeunitEvent2_Pending CodeunitEvent2Read_Pending",
         "NNN* NNN* YYY YYY NNN* YYY* YYY* YYY* NNY* YYY YYY YYY* YYY* YYY* YYY* YYY* YYY* YYY* YYY* Y Y N N N* 0 0 \
-         x 0 0 renamed N*",
+         x 0 0 renamed N* Y5*",
     ),
     (
         "CodeunitEvent2Read_Load CodeunitEvent2Read_LoadFilter CodeunitEvent2Read_LoadGroup4",
         "YNN*>YYY YYY* YYY YYY YNN*>YYY YYY* YYY* YYY* NNY* YYY YYY YYY* YYY* YYY* YYY* YYY* YYY* YYY* YYY* Y Y N \
-         N N* 0 0 x 0 0 renamed N*",
+         N N* 0 0 x 0 0 renamed N* Y5*",
     ),
     (
         "Event1_Pending Event2_Pending Event2Read_Pending CopyEvent1_Pending CopyEvent2Read_Pending \
          CopyEvent2NoArgs_Pending",
         "->NNN ->NNN YNN>YYY YYY ->NNN ->YYY ->YYY ->YYY ->NNY ->YYY YNN>YYY ->YYY ->YYY ->YYY ->YYY ->YYY ->YYY \
-         ->YYY ->YYY N>Y Y N Y>N ->N 9>0 9>0 x 0 !>0 !>renamed ->N",
+         ->YYY ->YYY N>Y Y N Y>N ->N 9>0 9>0 x 0 !>0 !>renamed ->N ->Y5",
     ),
     (
         "Event2Read_Load Event2Read_LoadFilter Event2Read_LoadGroup4 Event3Full_Load Event3Full_LoadFilter \
          Event3Full_LoadGroup4 CopyEvent2Read_Load CopyEvent2Read_LoadFilter CopyEvent2Read_LoadGroup4 \
          CopyEvent3Full_Load CopyEvent3Full_LoadFilter CopyEvent3Full_LoadGroup4",
         "->YYY ->YYY YNN>YYY YYY ->YYY ->YYY ->YYY ->YYY ->NNY ->YYY YNN>YYY ->YYY ->YYY ->YYY ->YYY ->YYY ->YYY \
-         ->YYY ->YYY N>Y Y N Y>N ->N 9>0 9>0 x 0 !>0 !>renamed ->N",
+         ->YYY ->YYY N>Y Y N Y>N ->N 9>0 9>0 x 0 !>0 !>renamed ->N ->Y5",
     ),
     (
         "Event3Full_Pending CopyEvent3Full_Pending",
         "->YYY ->YYY YYY* YYY ->YYY ->YYY ->YYY ->YYY ->NNY ->YYY YNN>YYY ->YYY ->YYY ->YYY ->YYY ->YYY ->YYY \
-         ->YYY ->YYY N>Y Y N Y>N ->N 9>0 9>0 x 0 !>0 !>renamed ->N",
+         ->YYY ->YYY N>Y Y N Y>N ->N 9>0 9>0 x 0 !>0 !>renamed ->N ->Y5",
     ),
 ];
 
