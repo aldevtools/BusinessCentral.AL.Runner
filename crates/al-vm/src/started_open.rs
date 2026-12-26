@@ -116,6 +116,10 @@ impl Session {
             add_hit_bits(hits);
             return Opened::NotRun;
         }
+        // Before the marks: a row the error takes back is no reader's.
+        if opened == Opened::Failed && self.store.has_uncommitted() {
+            self.rollback_failed_run();
+        }
         add_hit_bits(hits);
         if !starter_opens {
             // The starting test sees what the subscribers read and wrote: it carries the marks of the rows they read.

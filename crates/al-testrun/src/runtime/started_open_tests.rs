@@ -198,6 +198,27 @@ fn a_session_without_subscribers_is_not_marked() {
     assert!(!marked());
 }
 
+/// A failed open rolled its rows back: a later read of their table is main's answer and is not marked. A row a subscriber committed
+/// before the error stays and is marked.
+#[test]
+fn a_failed_open_marks_only_the_tables_it_leaves_changed() {
+    let read_after = |commit: &str| {
+        let open = sub(
+            50920,
+            "OnCompanyOpen",
+            &format!("L.E := 'open'; L.Insert(); {commit} Error('boom');"),
+        );
+        let src = format!("{BASE} {open}");
+        let mut s = session(&[("A", &[], &src, true)]);
+        call(&mut s, "Start");
+        assert!(marked());
+        take_hit_bits();
+        (call(&mut s, "ReadSeen"), marked())
+    };
+    assert_eq!(read_after(""), ("0".to_string(), false));
+    assert_eq!(read_after("Commit();"), ("1".to_string(), true));
+}
+
 /// After the test that started the session, only a read of a table a subscriber wrote carries the assumption.
 #[test]
 fn a_later_test_carries_the_assumption_only_for_a_table_a_subscriber_wrote() {
