@@ -52,6 +52,17 @@ codeunit 50120 "NB Tests"
     end;
 
     // Served.
+    // Starts no session, so it passes on every BC version: on the 27 series no other test of this app can.
+    [Test]
+    procedure Control_That_Starts_No_Session()
+    var
+        Seen: Record "NB Seen";
+    begin
+        Arm('control');
+        if not Seen.IsEmpty() then
+            Error('%1 rows', Seen.Count());
+    end;
+
     [Test]
     procedure Open_And_Completed_Run_Before_The_Codeunit()
     begin
