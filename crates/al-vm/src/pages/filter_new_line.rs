@@ -61,9 +61,6 @@ pub struct FilterLine {
     /// a SetValue without a refresh (`plain_set_value`), or a refresh of `id_or_owed`. The next call that sees the line takes
     /// the id; a step without a rule leaves the line and takes none.
     owes_id: bool,
-    /// The test typed into a field on the line, which is an ordinary new row from then on: a value read, a further typed
-    /// value, Next and Close go on as there (the `_TypeB1`, `_TypeY1` and `_Next` cells). Every other step has no rule.
-    typed: bool,
     /// The write log when the last call ended.
     writes: WriteLogMark,
     /// Rec and its filters when the trigger of an action, or a SetValue on the line, began.
@@ -221,10 +218,9 @@ impl Session {
     ///   request 2830, the F, L, A, N, M and E cells);
     /// - Last, wherever `filter_line_move_rule` has one, Previous on the line where it has one, and `New()` on a line below rows.
     ///
-    /// A SetValue of a field's control on a line below rows starts an ordinary new row (`FilterLine::typed`).
-    ///
-    /// Every other call has no rule (`leave_filter_line`). So has a move or a Close after a write to the page's table on a page
-    /// of `FilterLine::main_refuses`.
+    /// Every other call has no rule (`leave_filter_line`), a SetValue of a field's control among them: the value goes into the
+    /// row the page stood on before these rules. So has a move or a Close after a write to the page's table on a page of
+    /// `FilterLine::main_refuses`.
     pub(super) fn filter_line_call_begins(
         &mut self,
         st: &St,
@@ -256,31 +252,6 @@ impl Session {
                 assume(Assumption::ListHeaderFilterNewLine);
             }
             return Ok(());
-        }
-        if on_line && types_field && !matches!(line.stood, Stood::Line) {
-            assume(Assumption::ListHeaderFilterNewLine);
-            if let Some(line) = &mut st.borrow_mut().filter_line {
-                line.typed = true;
-            }
-            return Ok(());
-        }
-        if line.typed {
-            return match call {
-                TestCall::Page(Next) => Ok(()),
-                // The refresh it asks for decides (`leave_filter_line`).
-                TestCall::Write(_) => {
-                    let start = CallStart::of(&self.page_rec(st));
-                    if let Some(line) = &mut st.borrow_mut().filter_line {
-                        (line.running, line.at_call) = (true, Some(start));
-                    }
-                    Ok(())
-                }
-                TestCall::Page(Close) => {
-                    st.borrow_mut().filter_line = None;
-                    Ok(())
-                }
-                _ => self.leave_filter_line(st),
-            };
         }
         let change = matches!(call, TestCall::Write(_) | TestCall::Other(Invoke));
         let ruled = match call {
@@ -385,7 +356,7 @@ impl Session {
             s.control_onvalidate.is_some()
                 && s.filter_line
                     .as_ref()
-                    .is_some_and(|l| l.running && !l.typed && !l.main_refuses && l.below_rows())
+                    .is_some_and(|l| l.running && !l.main_refuses && l.below_rows())
         };
         if leaves { self.leave_filter_line(st) } else { Ok(()) }
     }
@@ -401,31 +372,15 @@ impl Session {
         no_rule(&line)?;
         let row = match line.stood {
             _ if line.cursor.is_some() => return Ok(()),
-            Stood::Refused => return unsupported(UPDATE_ON_NO_ROW),
-            Stood::Row(row) if line.typed => return self.typed_line_keeps_its_view(st, &row, line.at_call),
             Stood::Line => return Ok(()),
-            Stood::Started if line.typed => return Ok(()),
             Stood::Started => {
                 st.borrow_mut().placeholder_line = false;
                 return Ok(());
             }
+            Stood::Refused => return unsupported(UPDATE_ON_NO_ROW),
             Stood::Row(row) => row,
         };
         self.put_back(st, &row, line.at_call)
-    }
-
-    /// A typed line on a page that stood on `row` before these rules, when the SetValue that began at `call` took that row out of
-    /// the view and asked for a refresh: refused, as before these rules (the cells Both_Three_TypeB1_One_First and _TypeY1_, whose
-    /// save of the new row before the refresh is not built).
-    fn typed_line_keeps_its_view(&mut self, st: &St, row: &RowStand, call: Option<CallStart>) -> Result<(), Signal> {
-        let refreshes = call.is_some_and(|c| c.saves.iter().any(|s| matches!(s, CurrPageSave::Update(_))));
-        if refreshes {
-            let key = self.row_key(&row.rec)?;
-            if self.row_in_view(&self.page_rec(st), &key)?.is_none() {
-                return unsupported(super::list_refresh::FILTERS_LEFT_THE_ROW);
-            }
-        }
-        Ok(())
     }
 
     /// The page as it stood on `row`, before it went to the line. Rec keeps the view that page code gave it on the line, and
@@ -512,11 +467,7 @@ impl Session {
     }
 
     /// The page lands on a new-row line on another way than `client_line`, which takes the state off the page first.
-    /// A typed line keeps it: the row Next saved there is followed by another new-row line.
     pub(super) fn end_filter_line(&self, st: &St) -> Result<(), Signal> {
-        if st.borrow().filter_line.as_ref().is_some_and(|line| line.typed) {
-            return Ok(());
-        }
         match st.borrow_mut().filter_line.take() {
             Some(line) => no_rule(&line),
             None => Ok(()),
@@ -564,7 +515,6 @@ impl Session {
                 && s.placeholder_line
                 && s.new_line
                 && !s.dirty
-                && !s.filter_line.as_ref().is_some_and(|line| line.typed)
                 && (s.window.is_empty() || s.filter_line.is_some())
                 && s.parts.is_empty()
                 && s.hidden_parts.is_empty()
@@ -641,7 +591,6 @@ impl Session {
             main_refuses: false,
             running: false,
             owes_id: false,
-            typed: false,
             writes: self.tx.write_log_mark(),
             at_call: None,
         });

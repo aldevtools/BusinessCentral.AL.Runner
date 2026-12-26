@@ -1208,42 +1208,6 @@ codeunit 50100 "HF Tests"
         Same('B1SB1', P.NoCtl.Value() + P.ShownCtl.Value());
         P.Close();
     end;
-
-    [Test]
-    procedure TypedValueStartsANewRow()
-    var
-        P: TestPage "HF Shown Rows";
-        Row: Record "HF Row";
-    begin
-        Rows();
-        P.OpenEdit();
-        P.BatchCtl.SetValue(3);
-        P.NoCtl.SetValue('Y1');
-        P.NoteCtl.SetValue('n');
-        Same('Y1', P.NoCtl.Value());
-        P.Close();
-        Row.Get('Y1');
-        Same('n', Row.Note);
-        Row.Get('B1');
-        Same('', Row.Note);
-    end;
-
-    [Test]
-    procedure TypedKeyThenAFilterWithoutTheRow()
-    var
-        P: TestPage "HF Rows";
-        Row: Record "HF Row";
-    begin
-        Rows();
-        Row."No." := 'A1';
-        Row.Batch := 1;
-        Row.Insert();
-        P.OpenEdit();
-        P.BatchCtl.SetValue(3);
-        P.NoCtl.SetValue('Y1');
-        P.BatchCtl.SetValue(1);
-        P.First();
-    end;
 }
 "#;
 
@@ -1363,8 +1327,7 @@ fn moves_and_new_from_the_line_go_to_the_rows_of_the_view() {
     );
 }
 
-/// BC 28.5: Plain_3_First `B1/B/SB1` and Plain_3_FirstNext `B2/B/SB2`; NewKey_3_First `GB2;GB3;GB2;GB1;N;`, then `B1/B/SB1`;
-/// Plain_3_TypeNo, which stores `Y1/B/n` beside the untouched B1.
+/// BC 28.5: Plain_3_First `B1/B/SB1` and Plain_3_FirstNext `B2/B/SB2`; NewKey_3_First `GB2;GB3;GB2;GB1;N;`, then `B1/B/SB1`.
 #[test]
 fn the_rows_a_fill_read_keep_what_the_page_variables_held() {
     check(
@@ -1372,8 +1335,6 @@ fn the_rows_a_fill_read_keep_what_the_page_variables_held() {
         &[
             ("PageVariableAfterFirst", PASS, true),
             ("FillFromTheMiddle", PASS, true),
-            ("TypedValueStartsANewRow", PASS, true),
-            ("TypedKeyThenAFilterWithoutTheRow", "filters left the row it stands on", true),
         ],
     );
 }

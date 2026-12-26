@@ -1308,6 +1308,95 @@ page 78753 "NLS BothSubAll"
     end;
 }
 
+page 78754 "NLS BothExtAll"
+{
+    PageType = List;
+    SourceTable = "NLS Row";
+    DelayedInsert = true;
+
+    layout
+    {
+        area(Content)
+        {
+            group(Header)
+            {
+                field(BatchCtl; BatchFilter)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnValidate()
+                    begin
+                        Log.Add('V');
+                        FilterRows();
+                        CurrPage.Update(false);
+                        Log.Add('v');
+                    end;
+                }
+            }
+            repeater(Rows)
+            {
+                field(NoCtl; Rec."No.") { ApplicationArea = All; }
+                field(RowBatchCtl; Rec.Batch) { ApplicationArea = All; }
+                field(NoteCtl; Rec.Note) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Log.Add('O');
+        FilterRows();
+    end;
+
+    trigger OnNewRecord(BelowxRec: Boolean)
+    begin
+        Rec.Batch := BatchFilter;
+        Log.Add('W:' + Format(BatchFilter));
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Log.Add('R:' + Rec."No." + Rec.Note);
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    begin
+        Log.Add('C:' + Rec."No." + Rec.Note);
+    end;
+
+    var
+        Log: Codeunit "NLS Log";
+        BatchFilter: Integer;
+
+    local procedure FilterRows()
+    begin
+        Rec.FilterGroup(2);
+        Rec.SetRange(Batch, BatchFilter);
+        Rec.FilterGroup(0);
+    end;
+}
+
+pageextension 78745 "NLS BothExtAll x" extends "NLS BothExtAll"
+{
+    trigger OnNewRecord(BelowxRec: Boolean)
+    begin
+        Log.Add('xW:' + Rec."No." + Rec.Note);
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Log.Add('xR:' + Rec."No." + Rec.Note);
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    begin
+        Log.Add('xC:' + Rec."No." + Rec.Note);
+    end;
+
+    var
+        Log: Codeunit "NLS Log";
+}
+
 codeunit 78741 "NLS Subscribers"
 {
     var

@@ -7,9 +7,6 @@ use super::*;
 use crate::pages::state::ValidateStart;
 use std::ops::ControlFlow;
 
-/// The refusal of `settle_list_off_its_row`, which a typed line of a header filter shares (`typed_line_keeps_its_view`).
-pub(super) const FILTERS_LEFT_THE_ROW: &str = "CurrPage.Update on a list whose filters left the row it stands on, outside an action (which row it shows then is not pinned)";
-
 impl Session {
     /// Reads the row Rec stands on: its key, its fields as stored and as the page shows them after OnAfterGetRecord.
     pub(super) fn read_row_held(&mut self, st: &St, rec: &Rec) -> Result<WindowRow, Signal> {
@@ -108,7 +105,11 @@ impl Session {
     ) -> Result<ControlFlow<(), Option<bool>>, Signal> {
         let mut left_row_window_first = None;
         if by_update && self.is_list(st) && !st.borrow().dirty {
-            let refused = || unsupported(FILTERS_LEFT_THE_ROW);
+            let refused = || {
+                unsupported(
+                    "CurrPage.Update on a list whose filters left the row it stands on, outside an action (which row it shows then is not pinned)",
+                )
+            };
             let settled = match self.settled_row(rec)? {
                 SettledRow::InView => None,
                 SettledRow::Moved(fields) => {

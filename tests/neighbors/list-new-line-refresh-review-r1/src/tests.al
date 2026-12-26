@@ -672,6 +672,37 @@ codeunit 78745 "NLS Extensions"
             '1;sC:B1;W:3;sW:;C:;sC:; | First true,B1/3:R:B1;sR:B1;R:B1;sR:B1;C:B1;sC:B1; | Close  | stored A1=1,B1=3,B2=3,B' +
             '3=3,');
     end;
+
+    // The refresh alone: the page declares all three triggers itself, the subscriber or the extension adds a second body to each.
+    [Test]
+    procedure BothSubAll_Three()
+    var
+        P: TestPage "NLS BothSubAll";
+    begin
+        Check.Start();
+        P.OpenEdit();
+        Check.Step('open', P.NoCtl.Value() + P.NoteCtl.Value() + '/' + P.RowBatchCtl.Value());
+        P.BatchCtl.SetValue(3);
+        Check.Step('3', P.NoCtl.Value() + P.NoteCtl.Value() + '/' + P.RowBatchCtl.Value());
+        P.Close();
+        Check.Finish('open /0:O;W:0;sW:;C:;sC:;W:0;sW:;C:;sC:; | 3 /3:V;v;R:B1;sR:B1;R:B2;sR:B2;R:B3;sR:B3;R:B1;sR:B1;R:B1;sR:B1;C:B' +
+            '1;sC:B1;W:3;sW:;C:;sC:; | Close  | stored A1=1,B1=3,B2=3,B3=3,');
+    end;
+
+    [Test]
+    procedure BothExtAll_Three()
+    var
+        P: TestPage "NLS BothExtAll";
+    begin
+        Check.Start();
+        P.OpenEdit();
+        Check.Step('open', P.NoCtl.Value() + P.NoteCtl.Value() + '/' + P.RowBatchCtl.Value());
+        P.BatchCtl.SetValue(3);
+        Check.Step('3', P.NoCtl.Value() + P.NoteCtl.Value() + '/' + P.RowBatchCtl.Value());
+        P.Close();
+        Check.Finish('open /0:O;W:0;xW:;C:;xC:;W:0;xW:;C:;xC:; | 3 /3:V;v;R:B1;xR:B1;R:B2;xR:B2;R:B3;xR:B3;R:B1;xR:B1;R:B1;xR:B1;C:B' +
+            '1;xC:B1;W:3;xW:;C:;xC:; | Close  | stored A1=1,B1=3,B2=3,B3=3,');
+    end;
 }
 
 // The same filter again and a SetValue without a refresh.
