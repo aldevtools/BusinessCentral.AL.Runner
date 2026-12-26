@@ -163,8 +163,8 @@ impl Session {
     /// `log FS` `SF- off;` on a hidden part). The facts of the cells: the host is a ListPlus with triggers of
     /// `LOOKUP_HOST_TRIGGERS`, run modal as a lookup for edit; the part has a SubPageLink of field entries, `Editable = false`
     /// and triggers of `LOOKUP_PART_TRIGGERS`, and shows its rows ascending; neither page has an
-    /// extension or a subscriber; the test's calls are those of `calls_of_lookup_cells`. A view that fills the runner's window
-    /// has no cell. Every other landing keeps `=><`; on a part that declares OnFindRecord the host remembers it
+    /// extension or a subscriber; the test's calls are those of `calls_of_lookup_cells`. The count of rows does not matter
+    /// (corpus-pr2922:"LT R1B CntFNA Tests", corpus-pr2922:"LT R1B CntA Tests"): the part reads one load. Every other landing keeps `=><`; on a part that declares OnFindRecord the host remembers it
     /// (`PageState::part_filter_unmeasured`). A part that cannot tell the two apart keeps `=><` as well (`landing_unseen`).
     pub(super) fn linked_part_lands_at_start(&mut self, st: &St) -> Result<bool, Signal> {
         let (host, control) = Self::tree_root(st);
@@ -175,8 +175,7 @@ impl Session {
         let served = self.linked_part_of_lookup(&host, st, control)?
             && rec.borrow().ascending
             && Self::calls_of_lookup_cells(page_of(&self.engine(), &host), &host.borrow().tree_calls)
-            && !host.borrow().tree_calls_unknown
-            && !fills_a_load(self.view_rows(&rec, load_size())?.len());
+            && !host.borrow().tree_calls_unknown;
         if served && self.landing_unseen(st, &rec)? {
             return Ok(false);
         }
@@ -255,11 +254,10 @@ impl Session {
     }
 
     /// The parts of the page tree of `st` read the row they stand on that such a landing left for later
-    /// (`PageState::filter_row_unread`): after two rows the part stands on the first one and OnAfterGetRecord ran for the
-    /// second one last. BC reads it at the OK (corpus-pr2906:"LT SFL Tests" *_Open_FilterOwn_, *_Validate_FilterOther_ `log OK`
-    /// `IR 1/I2/1;`). Asked as the test's next call on the page starts, whatever call it is, and at a close without one: only
-    /// the OK is measured, and with any other call the rows read are as many as before.
-    pub(super) fn read_rows_filter_left(&mut self, st: &St) -> Result<(), Signal> {
+    /// (`PageState::filter_row_unread`): after two rows or more the part stands on the first one and OnAfterGetRecord ran for
+    /// the last one of the load. BC reads the first one as the page closes, by OK, Cancel, the end of the handler or its error
+    /// (corpus-pr2922:"LT R1B Call Tests" Call_Ok, Call_Cancel, Call_End, Call_Err). Answers the parts that had it left.
+    pub(super) fn read_rows_filter_left(&mut self, st: &St) -> Result<Vec<St>, Signal> {
         let (host, _) = Self::tree_root(st);
         let unread: Vec<St> = {
             let h = host.borrow();
@@ -267,7 +265,44 @@ impl Session {
             let unread = parts.filter(|(_, p)| std::mem::take(&mut p.borrow_mut().filter_row_unread));
             unread.map(|(_, p)| p.clone()).collect()
         };
-        unread.iter().try_for_each(|part| self.read_deferred_row(part))
+        unread.iter().try_for_each(|part| self.read_deferred_row(part))?;
+        Ok(unread)
+    }
+
+    /// `read_rows_filter_left` as the page closes with `action`. Cancel of a part with OnFindRecord then asks it for the row it
+    /// stands on and reads that row again (corpus-pr2922:"LT R1B Call Tests" Call_Cancel `CA[R1 F=:11 R1]`).
+    pub(super) fn read_rows_filter_left_at_close(&mut self, st: &St, action: &str) -> Result<(), Signal> {
+        for part in self.read_rows_filter_left(st)? {
+            if action == "Cancel" && self.declares(&part, "onfindrecord") && self.nav_find(&part, "=")? {
+                self.page_trigger(&part, "onaftergetrecord", vec![])?;
+            }
+        }
+        Ok(())
+    }
+
+    /// `read_rows_filter_left` as the test's call `call` on the page of `st` starts. A value read, another filter and the call
+    /// that closes the page leave the row unread (corpus-pr2922:"LT R1B Call Tests" Call_Value, Call_ValueTwice,
+    /// Call_HostValue, Call_Filter2). Before every other call the row is read, so the count of reads stays the one of a landing
+    /// from `=><`: no cell measures it.
+    pub(super) fn read_rows_filter_left_before(&mut self, st: &St, call: Option<TestCall>) -> Result<(), Signal> {
+        let leaves_unread = match call {
+            None | Some(TestCall::Read | TestCall::Page(PageMethod::Filter | PageMethod::OK | PageMethod::Cancel)) => {
+                true
+            }
+            Some(TestCall::Other(PageMethod::SetFilter)) => true,
+            Some(TestCall::Other(PageMethod::Invoke)) => {
+                let (host, _) = Self::tree_root(st);
+                let h = host.borrow();
+                matches!(&h.tree_calls[..], [.., button, invoke]
+                    if invoke.part.is_none() && matches!(button.call, TestCall::Page(PageMethod::OK | PageMethod::Cancel)))
+            }
+            Some(TestCall::Other(m)) => Self::field_read(m),
+            Some(_) => false,
+        };
+        if !leaves_unread {
+            self.read_rows_filter_left(st)?;
+        }
+        Ok(())
     }
 
     /// The facts of the pages of `linked_part_lands_at_start`: part `st` is the part control `control` of `host`.

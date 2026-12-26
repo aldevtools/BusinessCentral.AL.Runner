@@ -216,7 +216,7 @@ impl Session {
             self.refuse_no_source_close_outside_walk(st)?;
         }
         self.rows_held_above_read_at_close(st, action, test_close || via_action)?;
-        self.read_rows_filter_left(st)?;
+        self.read_rows_filter_left_at_close(st, action)?;
         // After the read above a refilled part stands on the row it read last: it reads nothing more.
         self.read_refilled_parts_on_close(st)?;
         self.unlinked_parts_read_at_close(st, action)?;
