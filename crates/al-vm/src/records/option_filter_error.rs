@@ -6,6 +6,7 @@
 //! Both are called by `non_member_filter.rs`, which refuses then.
 
 use super::non_member_filter::{Form, NonMemberCall, plain};
+use super::option_caption_filter::BlankMember;
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 
@@ -26,7 +27,7 @@ impl Session {
     /// (corpus:"LT OT Filter Tests"/FilterRecord_OptionBlankFirstMember) and without one, where it may be words of letters
     /// (corpus:"LT OT Filter Tests"/FilterRecord_OptionNoOptionCaptionAndEnum), and through FieldRef.SetFilter without a placeholder
     /// argument on such a field with an OptionCaption (corpus:"LT OT Filter Tests"/FilterFieldRef_OptionAndEnum). FieldRef.SetFilter on
-    /// the other fields rests on assumption `option-caption-filter`.
+    /// the other fields, and a blank member at another place than the first, rest on assumption `option-caption-filter`.
     pub(super) fn option_non_member_error(
         &self,
         call: &NonMemberCall,
@@ -42,15 +43,15 @@ impl Session {
         // `words`: the word may be words of letters with one blank between them, as `Closed Cap` on the field without
         // OptionCaption whose first member is blank; elsewhere letters.
         let (shown, blank, words) = if no_caption && members.iter().all(|m| !m.trim().is_empty()) {
-            (members.to_vec(), false, false)
-        } else if no_caption && blank_first_member(members) {
-            (members.to_vec(), true, true)
+            (members.to_vec(), BlankMember::None, false)
+        } else if no_caption && BlankMember::of(members) == BlankMember::First {
+            (members.to_vec(), BlankMember::First, true)
         } else {
             let (captions, blank) = self.measured_option_captions(t, pos)?;
             (captions.to_vec(), blank, false)
         };
         // Such a field and FieldRef.SetFilter are measured with the word alone.
-        let only_alone = blank || !call.record;
+        let only_alone = blank != BlankMember::None || !call.record;
         let member = |x: &str| {
             members
                 .iter()
@@ -78,7 +79,7 @@ impl Session {
         if !form_measured || !word_measured || super::non_member_filter::starts_a_member(word, members, &shown) {
             return None;
         }
-        if !call.record && (no_caption || !blank) {
+        if blank == BlankMember::Elsewhere || !call.record && (no_caption || blank == BlankMember::None) {
             assume(Assumption::OptionCaptionFilter);
         }
         self.not_an_option_error(t, pos, call.text, word, &shown)
@@ -108,11 +109,4 @@ impl Session {
             .then(|| self.not_an_option_error(t, pos, "-1", "-1", members))
             .flatten()
     }
-}
-
-/// Whether `members` is a blank first member and members that are not blank.
-fn blank_first_member(members: &[String]) -> bool {
-    members
-        .split_first()
-        .is_some_and(|(first, rest)| first.trim().is_empty() && rest.iter().all(|m| !m.trim().is_empty()))
 }

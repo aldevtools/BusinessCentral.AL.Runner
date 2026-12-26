@@ -44,7 +44,7 @@ mod followed_target;
 mod insert_buffer;
 mod measured_setfilter;
 mod non_member_filter;
-mod option_caption_filter;
+pub(crate) mod option_caption_filter;
 mod option_filter_error;
 mod placeholder_wildcard_edge;
 mod setfilter_empty_or_side;
