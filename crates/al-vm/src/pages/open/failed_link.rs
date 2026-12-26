@@ -4,8 +4,10 @@
 //! goes on; from then on the host and all its parts take no new line and say Editable No, and a part that showed no row shows none
 //! (`Assumption::PartLinkErrorSwallowed`). Entry points: `part_open_link_validate_failed` (part_links.rs, the validation of a blank
 //! line), `blank_line_beside_failed_link` (the parts that open after it), `call_beside_failed_link` and
-//! `control_call_beside_failed_link` (test calls), `read_part_after_failed_link` (every later read of a part).
+//! `control_call_beside_failed_link` (test calls), `read_part_after_failed_link` (every later read of a part). What the test typed
+//! into the host before a call on a part: `host_typed.rs`.
 
+use super::host_typed::note_part_reached;
 use super::*;
 use crate::pages::state::{FactboxOpenLine, FailedLink, FailedLinkScope, LinkReopen};
 use al_builtins::assumptions::{Assumption, assume};
@@ -111,6 +113,7 @@ impl Session {
             open_pinned,
             typing: None,
             typed: false,
+            stored_by_action: false,
         });
         link.parts.push(control);
         link.rows_at_open.push((control, rows));
@@ -410,8 +413,10 @@ impl Session {
     ) -> Result<Option<Value>, Signal> {
         match recv {
             PageRecv::TestPart => {
-                self.save_host_beside_failed_link(st, name, false)?;
-                self.call_on_part_beside_failed_link(st, name)
+                self.save_typed_host_at_part_call(st, name, false, false)?;
+                let answer = self.call_on_part_beside_failed_link(st, name);
+                note_part_reached(st, &answer);
+                answer
             }
             PageRecv::TestPage => refuse_unmeasured_beside_failed_link(st, name, false).map(|()| None),
             _ => Ok(None),
@@ -503,7 +508,18 @@ impl Session {
         name: PageMethod,
         writes: bool,
     ) -> Result<Option<Value>, Signal> {
-        self.save_host_beside_failed_link(page, name, true)?;
+        self.save_typed_host_at_part_call(page, name, true, writes)?;
+        let answer = self.answer_control_beside_failed_link(page, name, writes);
+        note_part_reached(page, &answer);
+        answer
+    }
+
+    fn answer_control_beside_failed_link(
+        &mut self,
+        page: &St,
+        name: PageMethod,
+        writes: bool,
+    ) -> Result<Option<Value>, Signal> {
         let failed = beside_failed_link(page);
         let own = page.borrow().failed_link.as_ref().map(|l| l.scope);
         if failed.is_none() && own.is_none_or(|s| s == FailedLinkScope::AsBefore) {
@@ -562,7 +578,7 @@ impl Session {
         }
     }
 
-    fn in_factboxes(&self, st: &St) -> bool {
+    pub(super) fn in_factboxes(&self, st: &St) -> bool {
         part_host(st).is_some_and(|(h, i)| page_of(&self.engine(), &h).controls[i].factbox)
     }
 
@@ -585,55 +601,6 @@ impl Session {
             link.typing = typing;
             link.typed = true;
         }
-    }
-
-    /// Stores what the test typed into the host of part `st`, one with a failed link value, at the test call `name` on the part
-    /// (`on_field`: on a field of it), whether or not the part's own link value failed: the `HostTyped_*` cells of
-    /// "PGF Failed Link Beside Tests", which call Last, First, Next and New of a part and Value, Editable and SetValue of a field.
-    fn save_host_beside_failed_link(&mut self, st: &St, name: PageMethod, on_field: bool) -> Result<(), Signal> {
-        let Some((host, _)) = part_host(st) else {
-            return Ok(());
-        };
-        let typed = {
-            let h = host.borrow();
-            let measured = |l: &FailedLink| l.typed && l.scope == FailedLinkScope::Measured;
-            h.dirty && h.failed_link.as_ref().is_some_and(measured)
-        };
-        if !typed {
-            return Ok(());
-        }
-        let measured = if on_field {
-            matches!(name, PageMethod::Value | PageMethod::Editable | PageMethod::SetValue)
-        } else {
-            matches!(
-                name,
-                PageMethod::Last | PageMethod::First | PageMethod::Next | PageMethod::New
-            )
-        };
-        if !measured || !shows_row(&host) || !self.stores_without_code(&host) {
-            return unsupported(format!(
-                "TestPart.{name} after the test typed into a host with a failed link value, whose row this call stores (not pinned)"
-            ));
-        }
-        assume(Assumption::PartLinkErrorSwallowed);
-        let used = self.ret_used;
-        host.borrow_mut().part_call_saving = true;
-        let saved = self.save_row(&host);
-        host.borrow_mut().part_call_saving = false;
-        self.ret_used = used;
-        saved
-    }
-
-    /// Whether no AL code runs as the row of page `st` is stored.
-    fn stores_without_code(&self, st: &St) -> bool {
-        let engine = self.engine();
-        let page = st.borrow().object as usize;
-        let table = self.page_rec(st).borrow().table as usize;
-        self.no_save_trigger(st)
-            && !self.declares(st, "onmodifyrecord")
-            && !engine.events.any_subscriber_of(page)
-            && !engine.events.any_subscriber_of(table)
-            && (engine.program.objects[table].table.as_ref()).is_some_and(|t| t.extensions.is_empty())
     }
 
     /// Whether the row of `host` changed in the field the test types into and in no other, outside the field's OnValidate.
@@ -755,6 +722,12 @@ impl Session {
     /// is not modelled. Neither is the refresh after another link value was accepted.
     pub(in crate::pages) fn refuse_save_beside_failed_link(&mut self, st: &St) -> Result<(), Signal> {
         let reopened = |(_, part): &(usize, St)| part.borrow().link_reopen == LinkReopen::Done;
+        let stored_by_action = |st: &St| st.borrow().failed_link.as_ref().is_some_and(|l| l.stored_by_action);
+        if stored_by_action(st) || part_host(st).is_some_and(|(host, _)| stored_by_action(&host)) {
+            return unsupported(
+                "an update by an action after the test typed into a host with a failed link value (BC does not store the row then, not implemented)",
+            );
+        }
         if st.borrow().failed_link.is_none() {
             return if st.borrow().parts.iter().any(reopened) {
                 unsupported(
@@ -846,7 +819,7 @@ fn scope_of_host(st: &St) -> Option<FailedLinkScope> {
 }
 
 /// Whether the merged tests pin the open of `st`, a host with a failed link value or a part of one.
-fn open_pinned(st: &St) -> bool {
+pub(super) fn open_pinned(st: &St) -> bool {
     let of = |h: &St| h.borrow().failed_link.as_ref().is_some_and(|l| l.open_pinned);
     of(st) || part_host(st).is_some_and(|(h, _)| of(&h))
 }

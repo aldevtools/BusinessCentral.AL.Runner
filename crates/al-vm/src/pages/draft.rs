@@ -820,6 +820,7 @@ impl Session {
         self.reset_table_globals(&rec)?;
         let changes_before = self.store.change_counter();
         let modified = self.modify_saved_row(st, &rec);
+        Self::refuse_failed_save_beside_failed_link(st, &modified)?;
         // The page keeps the row it read; when code behind it has changed that row since, whether the client has read it again
         // first is not pinned (no corpus page test reaches DB:RecordChanged), so the page's own save refuses rather than fails.
         if let Err(Signal::Error(e)) = &modified {

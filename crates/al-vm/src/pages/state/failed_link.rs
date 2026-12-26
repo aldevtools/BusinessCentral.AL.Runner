@@ -20,6 +20,8 @@ pub struct FailedLink {
     pub typing: Option<(usize, Vec<Value>)>,
     /// The test typed into a field of the host since.
     pub typed: bool,
+    /// An action stored what the test typed, which BC does not.
+    pub stored_by_action: bool,
 }
 
 /// How far the cells of `Assumption::PartLinkErrorSwallowed` reach on a host with a failed link value.
