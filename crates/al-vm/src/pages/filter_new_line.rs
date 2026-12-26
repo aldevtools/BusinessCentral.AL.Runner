@@ -122,6 +122,11 @@ impl FilterLine {
         matches!(self.stood, Stood::Row(_) | Stood::Refused)
     }
 
+    /// The page went from the line to a row.
+    pub(super) fn on_row(&self) -> bool {
+        self.cursor.is_some()
+    }
+
     /// Before these rules the page refused an earlier step.
     fn main_refused(&self) -> bool {
         self.main_refuses || matches!(self.stood, Stood::Refused)
@@ -262,6 +267,14 @@ impl Session {
         if line.typed {
             return match call {
                 TestCall::Page(Next) => Ok(()),
+                // The refresh it asks for decides (`leave_filter_line`).
+                TestCall::Write(_) => {
+                    let start = CallStart::of(&self.page_rec(st));
+                    if let Some(line) = &mut st.borrow_mut().filter_line {
+                        (line.running, line.at_call) = (true, Some(start));
+                    }
+                    Ok(())
+                }
                 TestCall::Page(Close) => {
                     st.borrow_mut().filter_line = None;
                     Ok(())
@@ -372,7 +385,7 @@ impl Session {
             s.control_onvalidate.is_some()
                 && s.filter_line
                     .as_ref()
-                    .is_some_and(|l| l.running && !l.main_refuses && l.below_rows())
+                    .is_some_and(|l| l.running && !l.typed && !l.main_refuses && l.below_rows())
         };
         if leaves { self.leave_filter_line(st) } else { Ok(()) }
     }
@@ -387,16 +400,32 @@ impl Session {
         };
         no_rule(&line)?;
         let row = match line.stood {
-            _ if line.cursor.is_some() || line.typed => return Ok(()),
+            _ if line.cursor.is_some() => return Ok(()),
+            Stood::Refused => return unsupported(UPDATE_ON_NO_ROW),
+            Stood::Row(row) if line.typed => return self.typed_line_keeps_its_view(st, &row, line.at_call),
             Stood::Line => return Ok(()),
+            Stood::Started if line.typed => return Ok(()),
             Stood::Started => {
                 st.borrow_mut().placeholder_line = false;
                 return Ok(());
             }
-            Stood::Refused => return unsupported(UPDATE_ON_NO_ROW),
             Stood::Row(row) => row,
         };
         self.put_back(st, &row, line.at_call)
+    }
+
+    /// A typed line on a page that stood on `row` before these rules, when the SetValue that began at `call` took that row out of
+    /// the view and asked for a refresh: refused, as before these rules (the cells Both_Three_TypeB1_One_First and _TypeY1_, whose
+    /// save of the new row before the refresh is not built).
+    fn typed_line_keeps_its_view(&mut self, st: &St, row: &RowStand, call: Option<CallStart>) -> Result<(), Signal> {
+        let refreshes = call.is_some_and(|c| c.saves.iter().any(|s| matches!(s, CurrPageSave::Update(_))));
+        if refreshes {
+            let key = self.row_key(&row.rec)?;
+            if self.row_in_view(&self.page_rec(st), &key)?.is_none() {
+                return unsupported(super::list_refresh::FILTERS_LEFT_THE_ROW);
+            }
+        }
+        Ok(())
     }
 
     /// The page as it stood on `row`, before it went to the line. Rec keeps the view that page code gave it on the line, and
@@ -535,6 +564,7 @@ impl Session {
                 && s.placeholder_line
                 && s.new_line
                 && !s.dirty
+                && !s.filter_line.as_ref().is_some_and(|line| line.typed)
                 && (s.window.is_empty() || s.filter_line.is_some())
                 && s.parts.is_empty()
                 && s.hidden_parts.is_empty()
@@ -785,10 +815,21 @@ impl Session {
         })
     }
 
-    /// OnAfterGetRecord for one stored row: the server stands on it.
+    /// OnAfterGetRecord for one stored row: the server stands on it. The page shows its line until the fill is done, so it is
+    /// put on the row for the read: what its page variables hold then is noted for that row (`note_row_vars`).
     fn client_read(&mut self, st: &St, line: &mut FilterLine, row: &[Value]) -> Result<WindowRow, Signal> {
         let rec = self.page_rec(st);
-        let read = self.read_refilled_row(st, &rec, row)?;
+        let on_row = |cursor, draft| {
+            let mut s = st.borrow_mut();
+            (
+                std::mem::replace(&mut s.cursor, cursor),
+                std::mem::replace(&mut s.draft, draft),
+            )
+        };
+        let (cursor, draft) = on_row(Cursor::Row, false);
+        let read = self.read_refilled_row(st, &rec, row);
+        on_row(cursor, draft);
+        let read = read?;
         line.server = Some(read.key.clone());
         Ok(read)
     }
