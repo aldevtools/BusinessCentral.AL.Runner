@@ -4,12 +4,12 @@ codeunit 50606 "MIL Refused 5"
     Subtype = Test;
 
     [Test]
-    procedure NullId_PrivacyStatement()
+    procedure NullId_ContextSensitiveHelpUrl()
     var
         Info: ModuleInfo;
     begin
         NavApp.GetModuleInfo('00000000-0000-0000-0000-000000000000', Info);
-        Eq('?', Info.PrivacyStatement());
+        Eq('?', Info.ContextSensitiveHelpUrl());
     end;
 
     local procedure Eq(Expected: Text; Actual: Text)

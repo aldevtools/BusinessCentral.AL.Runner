@@ -1,9 +1,9 @@
 //! The four links of an app's manifest that `ModuleInfo` answers from BC 29 (runtime 18.0): `ContextSensitiveHelpUrl`, `EULA`,
 //! `Help` and `PrivacyStatement`, read by al-deps and answered here only for the states corpus:"LT AC ModuleInfo Help" measures.
 //!
-//! `EULA`, `Help` and `PrivacyStatement` answer the manifest's text, cut after `LINK_LENGTH` characters. `ContextSensitiveHelpUrl`
-//! does not: System Application states one and BC answers the empty text. For an app other than the two whose links the pinned tests
-//! read, a stated link carries the assumption `module-info-stated-links`.
+//! `EULA`, `Help` and `PrivacyStatement` answer the first `LINK_LENGTH` characters of the manifest's text. `ContextSensitiveHelpUrl`
+//! does not: System Application states one and BC answers the empty text. A link the pinned tests read (`PINNED`) is a clean answer,
+//! another one of a measured form carries the assumption `module-info-stated-links`, and any other text is refused.
 //!
 //! Entry point: `native_for`.
 
@@ -11,13 +11,54 @@ use crate::assumptions::{Assumption, assume};
 use crate::native::{NativeFn, Signal, unsupported};
 use crate::value::{ModuleInfoState, Value};
 
-/// System Application and Base Application: the apps whose stated links the pinned tests read
-/// (corpus:"LT AC ModuleInfo Help"/AC_ModuleInfo_HelpTexts_SysApp, corpus:"LT AC ModuleInfo Help"/AC_ModuleInfo_HelpTexts_BaseApp).
 const SYSTEM_APPLICATION: &str = "63ca2fa4-4f03-4f2b-a480-172fef340d3f";
 const BASE_APPLICATION: &str = "437dbf0e-84ff-417a-965d-ed2bb9650972";
 
-/// BC answers this many characters of a longer link (`module-info-stated-links`: 249, 250, 251 and 1000 measured).
+/// The stated links the pinned tests read, by app, member and text (corpus:"LT AC ModuleInfo Help"/AC_ModuleInfo_HelpTexts_SysApp,
+/// corpus:"LT AC ModuleInfo Help"/AC_ModuleInfo_HelpTexts_BaseApp). The app alone tells nothing: its manifest may state another link.
+const PINNED: [(&str, &str, &str); 7] = [
+    (
+        SYSTEM_APPLICATION,
+        "ContextSensitiveHelpUrl",
+        "https://learn.microsoft.com/dynamics365/business-central/",
+    ),
+    (
+        SYSTEM_APPLICATION,
+        "EULA",
+        "https://go.microsoft.com/fwlink/?linkid=2009120",
+    ),
+    (
+        SYSTEM_APPLICATION,
+        "Help",
+        "https://go.microsoft.com/fwlink/?linkid=2103698",
+    ),
+    (
+        SYSTEM_APPLICATION,
+        "PrivacyStatement",
+        "https://go.microsoft.com/fwlink/?linkid=724009",
+    ),
+    (
+        BASE_APPLICATION,
+        "EULA",
+        "https://go.microsoft.com/fwlink/?linkid=2009120",
+    ),
+    (
+        BASE_APPLICATION,
+        "Help",
+        "https://go.microsoft.com/fwlink/?linkid=2104024",
+    ),
+    (
+        BASE_APPLICATION,
+        "PrivacyStatement",
+        "https://go.microsoft.com/fwlink/?LinkId=724009",
+    ),
+];
+
+/// BC answers this many characters of a longer link (`module-info-stated-links`).
 const LINK_LENGTH: usize = 250;
+
+/// The longest link measured (`module-info-stated-links`).
+const LONGEST_MEASURED: usize = 2048;
 
 /// The links as the manifest states them (`app.json`, or the `App` element of a package's `NavxManifest.xml`); empty for one
 /// it does not state, as the AL compiler writes it into the package.
@@ -55,54 +96,52 @@ fn links<'a>(m: &'a ModuleInfoState, member: &str) -> Result<&'a ManifestLinks, 
     }
 }
 
-fn is_app(m: &ModuleInfoState, id: &str) -> bool {
-    crate::ops::parse_guid(id) == Some(m.id)
-}
-
-/// `EULA`, `Help` and `PrivacyStatement`: the empty text where the manifest states none (corpus:"LT AC ModuleInfo Help"/AC_ModuleInfo_HelpTexts_CurrentApp,
-/// corpus:"LT AC ModuleInfo Help"/AC_ModuleInfo_HelpTexts_Fixture), the manifest's text for System Application and Base
-/// Application, and for another app or another form of a link the same under `module-info-stated-links`.
-fn stated(m: &ModuleInfoState, member: &str, of: fn(&ManifestLinks) -> &String) -> Result<Value, Signal> {
-    let text = of(links(m, member)?);
-    if text.is_empty() {
-        return Ok(Value::Text("".into()));
+/// The link `of` the manifest of `m` that `member` reads, where its answer is known: none stated
+/// (corpus:"LT AC ModuleInfo Help"/AC_ModuleInfo_HelpTexts_CurrentApp, corpus:"LT AC ModuleInfo Help"/AC_ModuleInfo_HelpTexts_Fixture),
+/// a pinned one, or one of a form `module-info-stated-links` covers.
+fn measured_link<'a>(
+    m: &'a ModuleInfoState,
+    member: &str,
+    of: fn(&ManifestLinks) -> &String,
+) -> Result<&'a str, Signal> {
+    let text = of(links(m, member)?).as_str();
+    let pinned = PINNED
+        .iter()
+        .any(|(id, of_member, link)| *of_member == member && *link == text && crate::ops::parse_guid(id) == Some(m.id));
+    if text.is_empty() || pinned {
+        return Ok(text);
     }
-    let pinned_app = is_app(m, SYSTEM_APPLICATION) || is_app(m, BASE_APPLICATION);
-    if !(pinned_app && text.starts_with("https://") && is_short_ascii_link(text)) {
-        if !is_measured_form(text) {
-            return unsupported(format!(
-                "ModuleInfo.{member} of app '{}': a link that is not http or https, holds a control character, or is longer than {LINK_LENGTH} bytes and holds a blank or a non-ASCII character is not measured",
-                m.name
-            ));
-        }
-        assume(Assumption::ModuleInfoStatedLinks);
+    if !is_measured_form(text) {
+        return unsupported(format!(
+            "ModuleInfo.{member} of app '{}': its link is not http or https, is longer than {LONGEST_MEASURED} characters, or holds a control character other than a tab or, beyond {LINK_LENGTH} characters, one outside the basic plane: not measured",
+            m.name
+        ));
     }
-    Ok(Value::Text(text.chars().take(LINK_LENGTH).collect::<String>().into()))
+    assume(Assumption::ModuleInfoStatedLinks);
+    Ok(text)
 }
 
-/// The form of the links the pinned tests read.
-fn is_short_ascii_link(text: &str) -> bool {
-    text.len() < LINK_LENGTH && text.bytes().all(|b| b.is_ascii_graphic())
-}
-
-/// The forms `module-info-stated-links` covers. The AL compiler refuses a link that is not http or https (AL1150).
+/// The forms `module-info-stated-links` covers, the same for all four members. The AL compiler refuses a link that is not http or
+/// https (AL1150), so also a value that is no text.
 fn is_measured_form(text: &str) -> bool {
     let link = text.trim_matches(' ').to_ascii_lowercase();
+    let length = text.encode_utf16().count();
     (link.starts_with("https://") || link.starts_with("http://"))
-        && !text.chars().any(|c| c.is_control() || c > '\u{ffff}')
-        && (text.len() <= LINK_LENGTH || text.bytes().all(|b| b.is_ascii_graphic()))
+        && length <= LONGEST_MEASURED
+        && !text.chars().any(|c| c.is_control() && c != '\t')
+        && (length <= LINK_LENGTH || text.chars().all(|c| c <= '\u{ffff}'))
 }
 
-/// `ContextSensitiveHelpUrl` is the empty text for an app whose manifest states none (corpus:"LT AC ModuleInfo Help"/AC_ModuleInfo_HelpTexts_CurrentApp,
-/// corpus:"LT AC ModuleInfo Help"/AC_ModuleInfo_HelpTexts_BaseApp) and for System Application, whose manifest states one
-/// (corpus:"LT AC ModuleInfo Help"/AC_ModuleInfo_HelpTexts_SysApp). Another app that states one: `module-info-stated-links`.
+/// `EULA`, `Help` and `PrivacyStatement`: the first `LINK_LENGTH` characters of the link.
+fn stated(m: &ModuleInfoState, member: &str, of: fn(&ManifestLinks) -> &String) -> Result<Value, Signal> {
+    let link = measured_link(m, member, of)?;
+    Ok(Value::Text(link.chars().take(LINK_LENGTH).collect::<String>().into()))
+}
+
+/// `ContextSensitiveHelpUrl` is the empty text whether the manifest states one or not (corpus:"LT AC ModuleInfo Help"/AC_ModuleInfo_HelpTexts_SysApp,
+/// corpus:"LT AC ModuleInfo Help"/AC_ModuleInfo_HelpTexts_BaseApp).
 fn context_sensitive_help_url(m: &ModuleInfoState) -> Result<Value, Signal> {
-    let states_one = !links(m, "ContextSensitiveHelpUrl")?
-        .context_sensitive_help_url
-        .is_empty();
-    if states_one && !is_app(m, SYSTEM_APPLICATION) {
-        assume(Assumption::ModuleInfoStatedLinks);
-    }
+    measured_link(m, "ContextSensitiveHelpUrl", |l| &l.context_sensitive_help_url)?;
     Ok(Value::Text("".into()))
 }
 
@@ -125,80 +164,97 @@ mod tests {
 
     const OTHER: &str = "11111111-1111-1111-1111-111111111111";
 
-    /// The answer of `help` and whether it carries the assumption; `None` when it is refused.
-    fn answer(id: &str, text: &str) -> Option<(String, bool)> {
-        let links = ManifestLinks {
-            help: text.into(),
-            ..Default::default()
-        };
-        let m = module(id, Some(links));
-        let (got, marks) = crate::assumptions::with_marks_apart(|| stated(&m, "Help", |l| &l.help));
+    const MEMBERS: [&str; 4] = ["ContextSensitiveHelpUrl", "EULA", "Help", "PrivacyStatement"];
+
+    /// What `member` answers for an app that states `text` for all four, and whether the answer carries the assumption; `None`
+    /// when it is refused.
+    fn answer(id: &str, member: &str, text: &str) -> Option<(String, bool)> {
+        let m = module(
+            id,
+            Some(ManifestLinks {
+                context_sensitive_help_url: text.into(),
+                eula: text.into(),
+                help: text.into(),
+                privacy_statement: text.into(),
+            }),
+        );
+        let (got, marks) = crate::assumptions::with_marks_apart(|| match member {
+            "ContextSensitiveHelpUrl" => context_sensitive_help_url(&m),
+            "EULA" => stated(&m, member, |l| &l.eula),
+            "Help" => stated(&m, member, |l| &l.help),
+            _ => stated(&m, member, |l| &l.privacy_statement),
+        });
         match got {
             Ok(Value::Text(t)) => Some((t.to_string(), marks.has(Assumption::ModuleInfoStatedLinks))),
             Err(Signal::Unsupported(_)) => None,
-            _ => panic!("{text}"),
+            _ => panic!("{member} {text}"),
+        }
+    }
+
+    /// The text `member` answers when BC keeps `kept` of the link.
+    fn kept(member: &str, kept: &str) -> String {
+        if member == "ContextSensitiveHelpUrl" { "" } else { kept }.to_string()
+    }
+
+    #[test]
+    fn only_a_pinned_link_is_clean() {
+        for (id, member, link) in PINNED {
+            assert_eq!(
+                answer(id, member, link),
+                Some((kept(member, link), false)),
+                "{id} {member}"
+            );
+            // The same app with another link, and another app with the same link.
+            let other = format!("{link}1");
+            assert_eq!(
+                answer(id, member, &other),
+                Some((kept(member, &other), true)),
+                "{id} {member}"
+            );
+            assert_eq!(
+                answer(OTHER, member, link),
+                Some((kept(member, link), true)),
+                "{member}"
+            );
+        }
+        for member in MEMBERS {
+            assert_eq!(answer(OTHER, member, ""), Some((String::new(), false)));
         }
     }
 
     #[test]
-    fn only_a_plain_link_of_a_pinned_app_is_clean() {
-        let link = "https://example.com/?a=1&b=2";
-        for (id, text, marked) in [
-            (OTHER, "", false),
-            (SYSTEM_APPLICATION, link, false),
-            (BASE_APPLICATION, link, false),
-            (OTHER, link, true),
-            (SYSTEM_APPLICATION, "http://example.com", true),
-            (OTHER, "HTTPS://Example.com/P", true),
-            (OTHER, " https://example.com/a b ", true),
-            (OTHER, "https://example.com/h\u{e9}lp", true),
+    fn a_link_keeps_its_first_250_characters() {
+        for start in [
+            "https://example.com/",
+            "HTTPS://EXAMPLE.COM/",
+            "http://example.com/",
+            "HTTP://EXAMPLE.COM/",
+            " https://example.com/a b\u{e9}\t",
         ] {
-            assert_eq!(answer(id, text), Some((text.to_string(), marked)), "{id} {text}");
+            let link = |n: usize| format!("{start}{}", "a".repeat(n - start.chars().count()));
+            for member in MEMBERS {
+                for n in [249, 250, 251, 1001, 2048] {
+                    let cut = kept(member, &link(n.min(250)));
+                    assert_eq!(
+                        answer(OTHER, member, &link(n)),
+                        Some((cut, true)),
+                        "{member} {start} {n}"
+                    );
+                }
+                assert_eq!(answer(OTHER, member, &link(2049)), None, "{member} {start}");
+            }
         }
-    }
-
-    #[test]
-    fn a_long_link_is_cut_after_250_characters() {
-        let link = |n: usize| format!("https://example.com/{}", "a".repeat(n - 20));
-        for (n, got) in [(249, 249), (250, 250), (251, 250), (1000, 250)] {
-            assert_eq!(answer(OTHER, &link(n)), Some((link(got), true)), "{n}");
-        }
+        let short = "https://example.com/\u{1f600}";
+        assert_eq!(answer(OTHER, "Help", short), Some((short.into(), true)));
     }
 
     #[test]
     fn an_unmeasured_form_is_refused() {
-        // 250 characters, 251 bytes; and 251 characters with a blank.
-        let accented = format!("https://example.com/\u{e9}{}", "a".repeat(229));
-        let blank = format!("https://example.com/ {}", "a".repeat(230));
-        for text in [
-            " ",
-            "5",
-            "ftp://example.com",
-            "https://a\nb",
-            "https://\u{1f600}",
-            &accented,
-            &blank,
-        ] {
-            assert_eq!(answer(OTHER, text), None, "{text}");
-        }
-    }
-
-    #[test]
-    fn a_context_help_url_is_never_answered() {
-        let url = || {
-            Some(ManifestLinks {
-                context_sensitive_help_url: "https://example.com".into(),
-                ..Default::default()
-            })
-        };
-        for (m, marked) in [
-            (module(SYSTEM_APPLICATION, url()), false),
-            (module(OTHER, Some(Default::default())), false),
-            (module(OTHER, url()), true),
-        ] {
-            let (got, marks) = crate::assumptions::with_marks_apart(|| context_sensitive_help_url(&m));
-            assert!(matches!(got, Ok(Value::Text(t)) if t.is_empty()));
-            assert_eq!(marks.has(Assumption::ModuleInfoStatedLinks), marked);
+        let split = format!("https://example.com/{}\u{1f600}", "a".repeat(229));
+        for text in [" ", "5", "ftp://example.com", "https://a\nb", "https://a\u{7f}", &split] {
+            for member in MEMBERS {
+                assert_eq!(answer(OTHER, member, text), None, "{member} {text}");
+            }
         }
     }
 

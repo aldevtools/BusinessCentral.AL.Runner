@@ -1,3 +1,3 @@
-codeunit 50630 "MIL Odd Reader"
+codeunit 50630 "MIL Reader 50630"
 {
 }

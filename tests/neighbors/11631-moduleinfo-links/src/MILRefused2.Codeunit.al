@@ -4,12 +4,12 @@ codeunit 50603 "MIL Refused 2"
     Subtype = Test;
 
     [Test]
-    procedure NullId_ContextSensitiveHelpUrl()
+    procedure Edge_2049_Help()
     var
         Info: ModuleInfo;
     begin
-        NavApp.GetModuleInfo('00000000-0000-0000-0000-000000000000', Info);
-        Eq('?', Info.ContextSensitiveHelpUrl());
+        NavApp.GetModuleInfo('7c1f0e52-3a4b-4d6c-8e9f-116310000004', Info);
+        Eq('?', Info.Help());
     end;
 
     local procedure Eq(Expected: Text; Actual: Text)

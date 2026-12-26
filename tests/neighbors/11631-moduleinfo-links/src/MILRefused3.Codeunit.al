@@ -4,12 +4,12 @@ codeunit 50604 "MIL Refused 3"
     Subtype = Test;
 
     [Test]
-    procedure NullId_EULA()
+    procedure Edge_SplitSurrogate_PrivacyStatement()
     var
         Info: ModuleInfo;
     begin
-        NavApp.GetModuleInfo('00000000-0000-0000-0000-000000000000', Info);
-        Eq('?', Info.EULA());
+        NavApp.GetModuleInfo('7c1f0e52-3a4b-4d6c-8e9f-116310000004', Info);
+        Eq('?', Info.PrivacyStatement());
     end;
 
     local procedure Eq(Expected: Text; Actual: Text)

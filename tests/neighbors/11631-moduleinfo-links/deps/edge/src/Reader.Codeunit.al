@@ -1,3 +1,3 @@
-codeunit 50640 "MIL Edge Reader"
+codeunit 50650 "MIL Reader 50650"
 {
 }

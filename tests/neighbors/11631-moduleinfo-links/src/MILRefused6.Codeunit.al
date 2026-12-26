@@ -4,12 +4,12 @@ codeunit 50607 "MIL Refused 6"
     Subtype = Test;
 
     [Test]
-    procedure FailedLookup_Help()
+    procedure NullId_EULA()
     var
         Info: ModuleInfo;
     begin
-        if NavApp.GetModuleInfo('0D6F1E2A-0000-4000-8000-0000000000AB', Info) then;
-        Eq('?', Info.Help());
+        NavApp.GetModuleInfo('00000000-0000-0000-0000-000000000000', Info);
+        Eq('?', Info.EULA());
     end;
 
     local procedure Eq(Expected: Text; Actual: Text)

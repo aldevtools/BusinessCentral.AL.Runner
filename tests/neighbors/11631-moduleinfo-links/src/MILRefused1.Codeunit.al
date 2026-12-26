@@ -4,12 +4,12 @@ codeunit 50602 "MIL Refused 1"
     Subtype = Test;
 
     [Test]
-    procedure Edge_LongNonAsciiHelp()
+    procedure Edge_Newline_EULA()
     var
         Info: ModuleInfo;
     begin
         NavApp.GetModuleInfo('7c1f0e52-3a4b-4d6c-8e9f-116310000004', Info);
-        Eq('?', Info.Help());
+        Eq('?', Info.EULA());
     end;
 
     local procedure Eq(Expected: Text; Actual: Text)

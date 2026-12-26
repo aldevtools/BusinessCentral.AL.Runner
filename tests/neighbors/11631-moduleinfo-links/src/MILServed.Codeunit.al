@@ -487,21 +487,255 @@ codeunit 50601 "MIL Served"
     end;
 
     [Test]
-    procedure Edge_250Eula()
+    procedure Form_Https249_EULA()
     var
         Info: ModuleInfo;
     begin
-        NavApp.GetModuleInfo('7c1f0e52-3a4b-4d6c-8e9f-116310000004', Info);
-        Eq('https://example.com/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee', Info.EULA());
+        NavApp.GetModuleInfo('7c1f0e52-3a4b-4d6c-8e9f-116310000010', Info);
+        Eq('https://example.com/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', Info.EULA());
     end;
 
     [Test]
-    procedure Edge_BlanksPrivacy()
+    procedure Form_HttpsUpper251_Help()
     var
         Info: ModuleInfo;
     begin
-        NavApp.GetModuleInfo('7c1f0e52-3a4b-4d6c-8e9f-116310000004', Info);
-        Eq(' HTTPS://example.com/a b ', Info.PrivacyStatement());
+        NavApp.GetModuleInfo('7c1f0e52-3a4b-4d6c-8e9f-116310000010', Info);
+        Eq('HTTPS://EXAMPLE.COM/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', Info.Help());
+    end;
+
+    [Test]
+    procedure Form_Mixed2048_PrivacyStatement()
+    var
+        Info: ModuleInfo;
+    begin
+        NavApp.GetModuleInfo('7c1f0e52-3a4b-4d6c-8e9f-116310000010', Info);
+        Eq('HTTPS://EXAMPLE.COM/é baaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', Info.PrivacyStatement());
+    end;
+
+    [Test]
+    procedure Form_Https1001_ContextSensitiveHelpUrl()
+    var
+        Info: ModuleInfo;
+    begin
+        NavApp.GetModuleInfo('7c1f0e52-3a4b-4d6c-8e9f-116310000010', Info);
+        Eq('', Info.ContextSensitiveHelpUrl());
+    end;
+
+    [Test]
+    procedure Form_Https250_EULA()
+    var
+        Info: ModuleInfo;
+    begin
+        NavApp.GetModuleInfo('7c1f0e52-3a4b-4d6c-8e9f-116310000011', Info);
+        Eq('https://example.com/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', Info.EULA());
+    end;
+
+    [Test]
+    procedure Form_Http249_Help()
+    var
+        Info: ModuleInfo;
+    begin
+        NavApp.GetModuleInfo('7c1f0e52-3a4b-4d6c-8e9f-116310000011', Info);
+        Eq('http://example.com/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', Info.Help());
+    end;
+
+    [Test]
+    procedure Form_Blank250_PrivacyStatement()
+    var
+        Info: ModuleInfo;
+    begin
+        NavApp.GetModuleInfo('7c1f0e52-3a4b-4d6c-8e9f-116310000011', Info);
+        Eq('https://example.com/b aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', Info.PrivacyStatement());
+    end;
+
+    [Test]
+    procedure Form_Https2048_ContextSensitiveHelpUrl()
+    var
+        Info: ModuleInfo;
+    begin
+        NavApp.GetModuleInfo('7c1f0e52-3a4b-4d6c-8e9f-116310000011', Info);
+        Eq('', Info.ContextSensitiveHelpUrl());
+    end;
+
+    [Test]
+    procedure Form_Https251_EULA()
+    var
+        Info: ModuleInfo;
+    begin
+        NavApp.GetModuleInfo('7c1f0e52-3a4b-4d6c-8e9f-116310000012', Info);
+        Eq('https://example.com/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', Info.EULA());
+    end;
+
+    [Test]
+    procedure Form_Http250_Help()
+    var
+        Info: ModuleInfo;
+    begin
+        NavApp.GetModuleInfo('7c1f0e52-3a4b-4d6c-8e9f-116310000012', Info);
+        Eq('http://example.com/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', Info.Help());
+    end;
+
+    [Test]
+    procedure Form_NonAscii250_PrivacyStatement()
+    var
+        Info: ModuleInfo;
+    begin
+        NavApp.GetModuleInfo('7c1f0e52-3a4b-4d6c-8e9f-116310000012', Info);
+        Eq('https://example.com/éaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', Info.PrivacyStatement());
+    end;
+
+    [Test]
+    procedure Form_HttpsUpper249_ContextSensitiveHelpUrl()
+    var
+        Info: ModuleInfo;
+    begin
+        NavApp.GetModuleInfo('7c1f0e52-3a4b-4d6c-8e9f-116310000012', Info);
+        Eq('', Info.ContextSensitiveHelpUrl());
+    end;
+
+    [Test]
+    procedure Form_Https1001_EULA()
+    var
+        Info: ModuleInfo;
+    begin
+        NavApp.GetModuleInfo('7c1f0e52-3a4b-4d6c-8e9f-116310000013', Info);
+        Eq('https://example.com/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', Info.EULA());
+    end;
+
+    [Test]
+    procedure Form_Http251_Help()
+    var
+        Info: ModuleInfo;
+    begin
+        NavApp.GetModuleInfo('7c1f0e52-3a4b-4d6c-8e9f-116310000013', Info);
+        Eq('http://example.com/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', Info.Help());
+    end;
+
+    [Test]
+    procedure Form_Blank251_PrivacyStatement()
+    var
+        Info: ModuleInfo;
+    begin
+        NavApp.GetModuleInfo('7c1f0e52-3a4b-4d6c-8e9f-116310000013', Info);
+        Eq('https://example.com/b aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', Info.PrivacyStatement());
+    end;
+
+    [Test]
+    procedure Form_HttpsUpper250_ContextSensitiveHelpUrl()
+    var
+        Info: ModuleInfo;
+    begin
+        NavApp.GetModuleInfo('7c1f0e52-3a4b-4d6c-8e9f-116310000013', Info);
+        Eq('', Info.ContextSensitiveHelpUrl());
+    end;
+
+    [Test]
+    procedure Form_Https2048_EULA()
+    var
+        Info: ModuleInfo;
+    begin
+        NavApp.GetModuleInfo('7c1f0e52-3a4b-4d6c-8e9f-116310000014', Info);
+        Eq('https://example.com/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', Info.EULA());
+    end;
+
+    [Test]
+    procedure Form_HttpUpper249_Help()
+    var
+        Info: ModuleInfo;
+    begin
+        NavApp.GetModuleInfo('7c1f0e52-3a4b-4d6c-8e9f-116310000014', Info);
+        Eq('HTTP://EXAMPLE.COM/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', Info.Help());
+    end;
+
+    [Test]
+    procedure Form_NonAscii251_PrivacyStatement()
+    var
+        Info: ModuleInfo;
+    begin
+        NavApp.GetModuleInfo('7c1f0e52-3a4b-4d6c-8e9f-116310000014', Info);
+        Eq('https://example.com/éaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', Info.PrivacyStatement());
+    end;
+
+    [Test]
+    procedure Form_HttpsUpper251_ContextSensitiveHelpUrl()
+    var
+        Info: ModuleInfo;
+    begin
+        NavApp.GetModuleInfo('7c1f0e52-3a4b-4d6c-8e9f-116310000014', Info);
+        Eq('', Info.ContextSensitiveHelpUrl());
+    end;
+
+    [Test]
+    procedure Form_HttpsUpper249_EULA()
+    var
+        Info: ModuleInfo;
+    begin
+        NavApp.GetModuleInfo('7c1f0e52-3a4b-4d6c-8e9f-116310000015', Info);
+        Eq('HTTPS://EXAMPLE.COM/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', Info.EULA());
+    end;
+
+    [Test]
+    procedure Form_HttpUpper250_Help()
+    var
+        Info: ModuleInfo;
+    begin
+        NavApp.GetModuleInfo('7c1f0e52-3a4b-4d6c-8e9f-116310000015', Info);
+        Eq('HTTP://EXAMPLE.COM/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', Info.Help());
+    end;
+
+    [Test]
+    procedure Form_Tab_PrivacyStatement()
+    var
+        Info: ModuleInfo;
+    begin
+        NavApp.GetModuleInfo('7c1f0e52-3a4b-4d6c-8e9f-116310000015', Info);
+        Eq('https://example.com/a' + Tab() + 'b', Info.PrivacyStatement());
+    end;
+
+    [Test]
+    procedure Form_Http249_ContextSensitiveHelpUrl()
+    var
+        Info: ModuleInfo;
+    begin
+        NavApp.GetModuleInfo('7c1f0e52-3a4b-4d6c-8e9f-116310000015', Info);
+        Eq('', Info.ContextSensitiveHelpUrl());
+    end;
+
+    [Test]
+    procedure Form_HttpsUpper250_EULA()
+    var
+        Info: ModuleInfo;
+    begin
+        NavApp.GetModuleInfo('7c1f0e52-3a4b-4d6c-8e9f-116310000016', Info);
+        Eq('HTTPS://EXAMPLE.COM/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', Info.EULA());
+    end;
+
+    [Test]
+    procedure Form_HttpUpper251_Help()
+    var
+        Info: ModuleInfo;
+    begin
+        NavApp.GetModuleInfo('7c1f0e52-3a4b-4d6c-8e9f-116310000016', Info);
+        Eq('HTTP://EXAMPLE.COM/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', Info.Help());
+    end;
+
+    [Test]
+    procedure Form_Supplementary_PrivacyStatement()
+    var
+        Info: ModuleInfo;
+    begin
+        NavApp.GetModuleInfo('7c1f0e52-3a4b-4d6c-8e9f-116310000016', Info);
+        Eq('https://example.com/😀', Info.PrivacyStatement());
+    end;
+
+    [Test]
+    procedure Form_Http250_ContextSensitiveHelpUrl()
+    var
+        Info: ModuleInfo;
+    begin
+        NavApp.GetModuleInfo('7c1f0e52-3a4b-4d6c-8e9f-116310000016', Info);
+        Eq('', Info.ContextSensitiveHelpUrl());
     end;
 
     local procedure Eq(Expected: Text; Actual: Text)
@@ -509,6 +743,14 @@ codeunit 50601 "MIL Served"
         if Expected <> Actual then
             Error('V:[%1]', Actual);
     end;
+    local procedure Tab(): Text
+    var
+        Character: Char;
+    begin
+        Character := 9;
+        exit(Format(Character));
+    end;
+
     local procedure Unassigned() Result: ModuleInfo
     begin
     end;
