@@ -9,8 +9,10 @@
 //! holds the new view without rows, a further SetValue of the control on that line (the same filter too), a SetValue without
 //! a refresh there (`plain_set_value`), the action, the reads of
 //! First on a page with OnAfterGetRecord and OnAfterGetCurrRecord, `Close` on that line and the read `Close` makes after
-//! First. A step on the line without a rule, a value typed there above all, starts on the row the page stood on before these
-//! rules and takes no id (`leave_filter_line`); it refuses on a page that refused the first filter before these rules
+//! First. On a line below rows the id is taken where code or an answer can see the line: `code_reads_row` for a header
+//! SetValue and for `Close`, else owed to the next call that sees it (`FilterLine::owes_id`). A step on the line without a
+//! rule, a value typed there above all, starts on the row the page stood on before these rules and takes no id
+//! (`leave_filter_line`); it refuses on a page that refused the first filter before these rules
 //! (`FilterLine::main_refuses`). A row trigger of a page extension
 //! or a subscriber counts as the page's own (`runs_row_trigger`) and takes the assumption id. Entry points:
 //! `filter_refresh_from_new_line` (by `refresh_after_validate_filter`),
@@ -64,9 +66,8 @@ pub struct FilterLine {
 enum Stood {
     /// On its new-row line too: no view had a row yet.
     Line,
-    /// On this row, with the values it showed: the first row of the first view with rows (`refresh_after_validate_filter`,
-    /// `Find('-')` from a blank row), then the row it settled on after an action (`settled_row`). Not always `bookmark`, the
-    /// row nearest the blank Rec, which is the last one of a descending view.
+    /// On this row, with the values it showed: in the first view with rows the row nearest the blank Rec (`nearest_row`,
+    /// the last one of a descending view), then the row it settled on after an action (`settled_row`).
     Row(Vec<Value>),
     /// Nowhere: a later filter took that row out of the view, which a page with both read triggers refused
     /// (`settle_list_off_its_row`).
@@ -707,20 +708,10 @@ impl Session {
         let at = match marked {
             Some(at) => at,
             None if line.bookmark.is_some() && rec.borrow().key != 0 => return Ok(false),
-            None => {
-                let probe = Rc::new(RefCell::new(rec.borrow().clone()));
-                self.ret_used = true;
-                let found = self.record_op(
-                    al_builtins::record_op::RecordOp::Find,
-                    &probe,
-                    &mut [Value::Text("=><".into())],
-                )?;
-                let nearest = self.row_key(&probe)?;
-                match position(&nearest).filter(|_| matches!(found, Value::Boolean(true))) {
-                    Some(at) if at == 0 || at + 1 == rows.len() => at,
-                    _ => return Ok(false),
-                }
-            }
+            None => match self.nearest_row(&rec, &keys)? {
+                Some(at) if at == 0 || at + 1 == rows.len() => at,
+                _ => return Ok(false),
+            },
         };
         if !Self::fill_measured(rows.len(), at) {
             return Ok(false);
@@ -743,6 +734,20 @@ impl Session {
         Ok(true)
     }
 
+    /// Which of `keys` is the row nearest the blank Rec `rec`, in the order of the view: `Find('=><')`.
+    fn nearest_row(&mut self, rec: &Rec, keys: &[Key]) -> Result<Option<usize>, Signal> {
+        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        self.ret_used = true;
+        let found = self.record_op(
+            al_builtins::record_op::RecordOp::Find,
+            &probe,
+            &mut [Value::Text("=><".into())],
+        )?;
+        let nearest = self.row_key(&probe)?;
+        let found = matches!(found, Value::Boolean(true));
+        Ok(keys.iter().position(|k| Self::same_key(k, &nearest)).filter(|_| found))
+    }
+
     /// Which row of the new view, whose rows have the keys `keys`, the page stood on before these rules (`FilterLine::stood`);
     /// `None`: it refused.
     fn stood_in(
@@ -753,7 +758,7 @@ impl Session {
         after_action: bool,
     ) -> Result<Option<usize>, Signal> {
         let row = match &line.stood {
-            Stood::Line => return Ok(Some(0)),
+            Stood::Line => return self.nearest_row(rec, keys),
             Stood::Refused => return Ok(None),
             Stood::Row(row) => row.clone(),
         };

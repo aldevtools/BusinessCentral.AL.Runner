@@ -169,6 +169,54 @@ page 50100 "HF Rows"
     end;
 }
 
+page 50102 "HF Desc Rows"
+{
+    PageType = List;
+    SourceTable = "HF Row";
+    SourceTableView = sorting("No.") order(descending);
+    DelayedInsert = true;
+
+    layout
+    {
+        area(Content)
+        {
+            field(BatchCtl; BatchFilter)
+            {
+                trigger OnValidate()
+                begin
+                    Rec.SetRange(Batch, BatchFilter);
+                    CurrPage.Update(false);
+                end;
+            }
+            repeater(Lines)
+            {
+                field(NoCtl; Rec."No.") { }
+                field(NoteCtl; Rec.Note) { }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Rec.SetRange(Batch, BatchFilter);
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    begin
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+    end;
+
+    trigger OnNewRecord(BelowxRec: Boolean)
+    begin
+    end;
+
+    var
+        BatchFilter: Integer;
+}
+
 codeunit 50100 "HF Tests"
 {
     Subtype = Test;
@@ -345,6 +393,24 @@ codeunit 50100 "HF Tests"
         P.Close();
     end;
 
+    // In a descending view the page stood on B1, the row nearest the blank Rec, not on the first row B2.
+    [Test]
+    procedure TypedFieldOfADescendingViewThenClose()
+    var
+        P: TestPage "HF Desc Rows";
+        Row: Record "HF Row";
+    begin
+        Rows();
+        P.OpenEdit();
+        P.BatchCtl.SetValue(3);
+        P.NoteCtl.SetValue('zz');
+        P.Close();
+        Row.Get('B1');
+        Same('zz', Row.Note);
+        Row.Get('B2');
+        Same('', Row.Note);
+    end;
+
     // An action that adds rows to a view without rows left the page on its new-row line, and a typed line is a new row there.
     [Test]
     procedure TypedLineAfterAnActionThatAddsRows()
@@ -450,6 +516,15 @@ fn a_typed_line_answers_as_on_the_row_and_takes_no_id() {
             ("TypedLineOfAViewWithoutRows", PASS, false),
             ("TypedLineAfterAnActionThatAddsRows", PASS, false),
         ],
+    );
+}
+
+/// The triggers of the page run nothing, so no call here sees the line and the typed value takes no id.
+#[test]
+fn a_typed_line_of_a_descending_view_goes_to_the_row_the_page_stood_on() {
+    check(
+        &run(SRC, "HF Tests"),
+        &[("TypedFieldOfADescendingViewThenClose", PASS, false)],
     );
 }
 
