@@ -291,6 +291,7 @@ mod rendered_text_controls;
 mod report_global_blob_column;
 mod report_handler;
 mod report_object_options_rows;
+mod report_page_on_init;
 mod report_render;
 mod report_request_page_save_as_pdf;
 mod report_run_after_write;
