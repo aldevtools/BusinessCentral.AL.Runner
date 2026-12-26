@@ -707,6 +707,23 @@ fn covers_primary_key(related: &TableDef, rel_pos: usize, wheres: &[ir::Relation
     wheres.iter().all(|w| pk.contains(&on(w))) && pk.iter().all(|k| *k == rel_pos || wheres.iter().any(|w| on(w) == *k))
 }
 
+/// One condition of a TableRelation's where() as a filter on the related field `field`, in filter group 0: the check of a
+/// value and the lookup list build it here.
+pub(crate) fn where_filter(field: usize, expr: FilterExpr) -> FieldFilter {
+    FieldFilter {
+        equal_ends: None,
+        lang: al_builtins::filter::filter_language(),
+        field,
+        expr,
+        group: 0,
+    }
+}
+
+/// The expression of a `field()` condition: the related field, of type `ty`, equals `value`.
+pub(crate) fn where_field_expr(value: Value, ty: &al_builtins::value::RtType) -> Result<FilterExpr, Signal> {
+    Ok(FilterExpr::Eq(ops::convert(value, ty)?))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -731,21 +748,4 @@ mod tests {
         assert!(const_cond_holds(&Value::Enum(7, 1), &c, String::new).unwrap());
         assert!(!const_cond_holds(&Value::Enum(7, 2), &c, String::new).unwrap());
     }
-}
-
-/// One condition of a TableRelation's where() as a filter on the related field `field`, in filter group 0: the check of a
-/// value and the lookup list build it here.
-pub(crate) fn where_filter(field: usize, expr: FilterExpr) -> FieldFilter {
-    FieldFilter {
-        equal_ends: None,
-        lang: al_builtins::filter::filter_language(),
-        field,
-        expr,
-        group: 0,
-    }
-}
-
-/// The expression of a `field()` condition: the related field, of type `ty`, equals `value`.
-pub(crate) fn where_field_expr(value: Value, ty: &al_builtins::value::RtType) -> Result<FilterExpr, Signal> {
-    Ok(FilterExpr::Eq(ops::convert(value, ty)?))
 }
