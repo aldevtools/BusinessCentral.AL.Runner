@@ -2,15 +2,16 @@
 //! `test_control_show_mandatory`. Corpus: "PGC ShowMand Tests" for an expression.
 use super::*;
 
-/// Whether `e` reads only variables, fields of a record variable, constants and non-arithmetic operators. A call is not served:
+/// Whether `e` reads only variables, fields of a record variable, constants, `and`, `or`, `not` and comparisons. `xor` is not
+/// served: BC does not compile it in a control expression (corpus:"PGC ShowMand Tests" observe run). A call is not served:
 /// what BC does with one in `ShowMandatory` is not measured.
 fn served(e: &ir::Expr) -> bool {
-    use ir::BinOp::{And, Eq, Ge, Gt, Le, Lt, Ne, Or, Xor};
+    use ir::BinOp::{And, Eq, Ge, Gt, Le, Lt, Ne, Or};
     match e {
         ir::Expr::Const(_) => true,
         ir::Expr::Load(place) => served_place(place),
         ir::Expr::Unary(_, a) | ir::Expr::Convert(_, a) => served(a),
-        ir::Expr::Binary(And | Or | Xor | Eq | Ne | Lt | Le | Gt | Ge, a, b) => served(a) && served(b),
+        ir::Expr::Binary(And | Or | Eq | Ne | Lt | Le | Gt | Ge, a, b) => served(a) && served(b),
         _ => false,
     }
 }
