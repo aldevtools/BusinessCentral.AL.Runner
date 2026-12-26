@@ -1,4 +1,7 @@
-//! `Page.GetRecord`, and the case of it after a TestPage handler cancelled a lookup list that showed no row of a table that has rows: the record
+//! `Page.GetRecord`. After a cancelled lookup whose row had left the view it hands back the noted record, under the mark of
+//! `records/handed_back.rs` (`modal_answer.rs` `note_left_record`).
+//!
+//! The case after a TestPage handler cancelled a lookup list that showed no row of a table that has rows: the record
 //! holds the values the page's view filters its primary key fields to (corpus:"LT Y68 Pg Tests"/Q3_TestPageHandler_Cancel_NoRow_NonEditableList
 //! Q3_TestPageHandler_Cancel_NoRow_NonEditableList: `SetRange("No.", 'ZZ')` gives `no=[ZZ] name=[] rank=0`, corpus master
 //! 0d01b0cc). A filter on another field is not carried (corpus:"LT P129 Page Misc"/TV_GetRecord_AfterLookupCancel_FilteredToNoRow
@@ -17,7 +20,12 @@ impl Session {
         // (corpus:"LT P129 Page Misc"/P129_GetRecord_AfterRunModalCancelledOnEmptyTable, corpus:"GRL PageVar Close Tests"/PageVar_Hidden_NonKey_New_TpOK);
         // otherwise it is the assumption.
         // So does the first GetRecord after a run released the form (R3_row_*_setrec_then_getrec).
-        self.note_unpinned_next_use(st);
+        // The mark of a noted record says itself which fields another rule answered.
+        if st.borrow().selection_assumed.is_some() {
+            self.note_released_use(st);
+        } else {
+            self.note_unpinned_next_use(st);
+        }
         if self.is_released(st) {
             self.construct_page(st)?;
         }
@@ -39,6 +47,17 @@ impl Session {
         };
         if src.borrow().table != dst.borrow().table {
             return unsupported("Page.GetRecord into a record of another table (not pinned)");
+        }
+        // A lookup the test cancelled after its row had left the view (`note_left_record`).
+        let left = {
+            let s = st.borrow();
+            s.selection.clone().zip(s.selection_assumed.clone())
+        };
+        if let Some((fields, earlier)) = left {
+            let mut written = dst.borrow_mut();
+            self.replace_record_fields(dst, &mut written, fields.clone().into(), WholeWriter::Page);
+            crate::records::handed_back::mark_differing(&mut written, &fields, &earlier);
+            return Ok(Value::Null);
         }
         crate::records::write_call_xrec::note_buffer_read(&src, None);
         if st.borrow().cursor != Cursor::Row {
@@ -91,9 +110,13 @@ impl Session {
                 return Ok(Value::Null);
             }
             if !blank {
-                return unsupported(
-                    "Page.GetRecord of a page that closed on no row of a table that has rows (not pinned)",
-                );
+                // `modal_record_rule` needs a page run modal itself, so it never covers the part above.
+                if !self.modal_record_rule(st) || self.unmeasured_set_record(st) {
+                    return unsupported(
+                        "Page.GetRecord of a page that closed on no row of a table that has rows (not pinned)",
+                    );
+                }
+                assume(Assumption::ModalBuiltinOkCancelShapes);
             }
             self.replace_record_fields(dst, &mut dst.borrow_mut(), initial, WholeWriter::Page);
             return Ok(Value::Null);

@@ -329,7 +329,7 @@ impl Session {
                 Self::note_page_code_call(&st, method);
                 let step = self.begin_hand_on_step(&st, method.method(), None, args);
                 self.refuse_held_part_page_method(&st, method)?;
-                self.pending_add_in_reread(&st, method.method())?;
+                self.client_call_after_action(&st, method.method(), None)?;
                 self.factbox_line_call(method, &st, None, args)?;
                 if method.method() != PageMethod::New {
                     st.borrow_mut().saved_by_update = false;
@@ -353,7 +353,7 @@ impl Session {
                 let c = control_of(c).clone();
                 let page = c.page.clone();
                 let step = self.begin_hand_on_step(&page, method.method(), Some(&c.target), args);
-                self.pending_add_in_reread(&page, method.method())?;
+                self.client_call_after_action(&page, method.method(), Some(&c.target))?;
                 self.factbox_line_call(method, &page, Some(&c.target), args)?;
                 page.borrow_mut().saved_by_update = false;
                 self.lookup_refresh_deferred_call(method, &page, Some(&c.target))?;
@@ -901,17 +901,9 @@ impl Session {
                 if matches!(m, PageMethod::Preview | PageMethod::Print) {
                     self.request_preview_print_pinned(st, m.name())?;
                 }
-                if m == PageMethod::OK && self.lookup_ok_on_no_row(st)? {
-                    // A list page variable in lookup mode whose view shows no row has no OK action
-                    // (corpus:"LT P129 Page Misc"/TV_GetRecord_AfterLookupOk_FilteredToNoRow, corpus:"LT P129 Page Misc"/TV_GetRecord_AfterSetRecordAndLookupOk_FilteredToNoRow
-                    // TV_GetRecord_AfterSetRecordAndLookupOk_FilteredToNoRow).
-                    return Err(error_code(
-                        "The built-in action = OK is not found on the page.".to_string(),
-                        "TestActionNotFound",
-                    ));
-                }
-                if !self.builtin_offered(st, m.name()) {
-                    // Code TestActionNotFound (corpus:"LT P106 Run Instance"/P106_Inst_RunModal_List `af100`).
+                if !self.modal_builtin_found(st, m.name())? {
+                    // Code TestActionNotFound (corpus:"LT P106 Run Instance"/P106_Inst_RunModal_List `af100`; a list lookup that shows no
+                    // row: corpus:"LT P129 Page Misc"/TV_GetRecord_AfterLookupOk_FilteredToNoRow).
                     return Err(error_code(
                         format!("The built-in action = {m} is not found on the page."),
                         "TestActionNotFound",
@@ -1290,8 +1282,13 @@ impl Session {
                 // Under Page.RunModal the record variable gets the shown row the call read back, although the page closes with
                 // LookupCancel (corpus:"LT PnG Refresh"/QN_CloseQ_Sheet_RunModal_OtherChanged_CloseInAction
                 // `run-modal-result = LookupCancel`, `row-after = A,orig A`; corpus:"LT PnG Refresh"/QN_CloseQ_List_RunModal_OtherChanged_CloseInAction the List page). Pinned for that read back only.
-                if let Some(fields) = fields.filter(|_| a == "LookupCancel" && st.borrow().selection.is_none()) {
-                    st.borrow_mut().selection = Some(fields.into_vec());
+                if let Some(fields) = fields.filter(|_| a == "LookupCancel") {
+                    let mut s = st.borrow_mut();
+                    // Pinned, so it goes before a row noted on the assumption (`modal_answer.rs` `note_left_record`).
+                    if s.selection.is_none() || s.selection_assumed.is_some() {
+                        s.selection = Some(fields.into_vec());
+                        s.selection_assumed = None;
+                    }
                 }
                 Ok(r)
             }
@@ -1423,6 +1420,7 @@ impl Session {
                     return unsupported("GoToRecord without a record");
                 };
                 let table = self.table(r)?;
+                crate::records::handed_back::note_read(r);
                 let mut key: Vec<Value> = table.primary_key(&r.borrow().fields);
                 self.page_go_to_record(st, &mut key)
             }

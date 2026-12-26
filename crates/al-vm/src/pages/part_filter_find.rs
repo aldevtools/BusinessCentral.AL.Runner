@@ -276,9 +276,7 @@ impl Session {
     /// Whether each write of Rec in `body` is `Rec := v` after `v := Rec`, with `v` written by nothing else there and handed
     /// to no call by `var`: the trigger puts back the row it stood on (Base Application page 5850's parts).
     fn restores_only(body: &[ir::Stmt], is_rec: &dyn Fn(&ir::Place) -> bool) -> bool {
-        let loads = |value: Option<&ir::Expr>, is: &dyn Fn(&ir::Place) -> bool| {
-            matches!(value.map(bare), Some(ir::Expr::Load(p)) if is(p))
-        };
+        let loads = |value: Option<&ir::Expr>, is: &dyn Fn(&ir::Place) -> bool| matches!(value.map(bare), Some(ir::Expr::Load(p)) if is(p));
         let mut copies: Vec<ir::Place> = Vec::new();
         every_write(body, &mut |p, value| {
             let saves = loads(value, is_rec);

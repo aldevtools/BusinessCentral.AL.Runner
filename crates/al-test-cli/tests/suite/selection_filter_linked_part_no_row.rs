@@ -320,7 +320,11 @@ fn a_filtered_part_whose_triggers_show_the_landing_carries_the_assumption() {
         assert_assumed_by(&o, &tests, Assumption::LinkedPartFilterLanding);
     }
     // These need a row: with none OnNextRecord and OnAfterGetRecord do not run.
-    for (next, after_get) in [(write_next.as_str(), ""), (plain_next, write_get.as_str()), (log_next, "")] {
+    for (next, after_get) in [
+        (write_next.as_str(), ""),
+        (plain_next, write_get.as_str()),
+        (log_next, ""),
+    ] {
         let o = landing_with(plain_find, next, after_get);
         assert_assumed_by(&o, &tests[3..], Assumption::LinkedPartFilterLanding);
         assert_clean_pass(&o, &tests[..3]);

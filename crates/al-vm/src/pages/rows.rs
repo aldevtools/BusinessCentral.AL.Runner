@@ -2485,6 +2485,7 @@ impl Session {
         // A new run forgets what an earlier Page-typed handler set (`handler_set_record`).
         st.borrow_mut().handler_set_record = false;
         let handed = record.clone();
+        handed.iter().for_each(crate::records::handed_back::note_read);
         let object = st.borrow().object;
         self.clientless_page_ui_guard()?;
         if let Some(refused) = self.install_page_run(object as usize, modal) {
@@ -2649,21 +2650,8 @@ impl Session {
         // (corpus:"LT P106 Run Instance"/P106_Inst_RunModal_LookupMode). Where the variable was given a record or a view,
         // `reopen_kept_form` owns the row and the view stays.
         let row_kept = st.borrow().set_record.is_some() && self.kept_row_measured(&st);
-        if modal
-            && !row_kept
-            && matches!(&answer, Value::Option(o, m) if m.get(*o as usize).is_some_and(|n| n == "LookupOK"))
-        {
-            let instance = st.borrow().instance.clone();
-            let slot = self.engine.program.objects[object as usize].rec_slot;
-            if let (Some(inst), Some(slot)) = (instance, slot) {
-                let global = inst.borrow().globals[slot].clone();
-                if let Value::Record(src) = global {
-                    let mut copy = src.borrow().clone();
-                    copy.filters.clear();
-                    st.borrow_mut().set_record = Some(Rc::new(RefCell::new(copy)));
-                    st.borrow_mut().variable_runs.record_of_lookup_ok = true;
-                }
-            }
+        if modal && !row_kept && Self::action_is(&answer, "LookupOK") {
+            self.hold_row_after_lookup_ok(&st);
         }
         Ok(answer)
     }
