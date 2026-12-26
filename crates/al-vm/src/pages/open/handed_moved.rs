@@ -15,7 +15,7 @@ impl Session {
     ///
     /// A read of Rec's view then marks the assumption (`RecordState::view_assumptions`; the reads outside record methods through
     /// [`Self::mark_handed_view_read`]), and so does a row the filters would hide ([`Self::mark_row_the_view_hid`]).
-    pub(super) fn card_record_without_its_view(&mut self, st: &St, record: Option<Rec>) -> Result<Option<Rec>, Signal> {
+    pub(super) fn record_without_its_view(&mut self, st: &St, record: Option<Rec>) -> Result<Option<Rec>, Signal> {
         if !self.has_source(st) {
             return Ok(record);
         }
@@ -106,7 +106,7 @@ impl Session {
     }
 
     /// Whether `rec`, the Rec of a page, did not take the whole view of the record it was handed
-    /// ([`Self::card_record_without_its_view`]).
+    /// ([`Self::record_without_its_view`]).
     pub(in crate::pages) fn took_no_view(rec: &Rec) -> bool {
         rec.borrow()
             .view_assumptions
@@ -115,7 +115,7 @@ impl Session {
 
     /// A TestPage's filter call and the filter values of a new row (`filter_stamps`) read Rec's filters without a record
     /// method: they mark a Card's Rec that did not take the whole view of the record it was handed
-    /// ([`Self::card_record_without_its_view`]).
+    /// ([`Self::record_without_its_view`]).
     pub(in crate::pages) fn mark_handed_view_read(rec: &Rec) {
         if Self::took_no_view(rec) {
             assume(Assumption::CardOpensOnHandedRecord);

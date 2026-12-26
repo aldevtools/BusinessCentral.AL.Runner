@@ -2690,10 +2690,7 @@ impl Session {
         // (corpus:"LT P106 Run Instance"/P106_Inst_RunModal_LookupMode). Where the variable was given a record or a view,
         // `reopen_kept_form` owns the row and the view stays.
         let row_kept = st.borrow().set_record.is_some() && self.kept_row_measured(&st);
-        if modal
-            && !row_kept
-            && matches!(&answer, Value::Option(o, m) if m.get(*o as usize).is_some_and(|n| n == "LookupOK"))
-        {
+        if modal && !row_kept && Self::action_is(&answer, "LookupOK") {
             self.hold_row_after_lookup_ok(&st);
         }
         Ok(answer)

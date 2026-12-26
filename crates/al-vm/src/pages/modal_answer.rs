@@ -632,7 +632,7 @@ impl Session {
     }
 
     /// The `Action` a page answered is `name`.
-    fn action_is(answer: &Value, name: &str) -> bool {
+    pub(super) fn action_is(answer: &Value, name: &str) -> bool {
         matches!(answer, Value::Option(n, members) if members.get(*n as usize).is_some_and(|m| m == name))
     }
 
