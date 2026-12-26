@@ -293,8 +293,11 @@ impl Session {
         self.parts_read_changed_rows(host, &before, &changed, part_table)?;
         self.parts_read_changed_rows(host, &after, &changed, part_table)?;
         if u.host_changed {
-            // A Worksheet or List host sees a blank xRec here (`NPX R3 A List Tests` `A_List_*_Def_*_Chg` `item log` `H.AGCR(t=2 x.t=0)`).
-            if list_host.is_some() || u.stored && Self::first_update_in_modal_host(&host.borrow()) {
+            // A Worksheet or List host on its first row sees a blank xRec here (`NPX R3 A List Tests` `A_List_*_Def_*_Chg` `item log`
+            // `H.AGCR(t=2 x.t=0)`), on a later row the row read before (`A_Worksheet_R3of4_Def_*_Chg` `H.AGCR(t=2 x.t=1)`).
+            if list_host.as_ref().is_some_and(|view| view.at == 0)
+                || u.stored && Self::first_update_in_modal_host(&host.borrow())
+            {
                 host.borrow_mut().agcr_xrec = None;
             }
             self.host_reads_alone(host, u.start.host_read)?;

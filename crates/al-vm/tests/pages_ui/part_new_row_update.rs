@@ -472,3 +472,19 @@ fn a_refused_insert_beside_a_second_part_without_both_moves_to_the_row_below() {
         )
     );
 }
+
+/// `A_Worksheet_R3of4_Def_Row1_UT_Ins_Chg`: on a later row the host's OnAfterGetCurrRecord sees the row read before as xRec, not
+/// the blank one it sees on its first row.
+#[test]
+fn a_list_host_on_a_later_row_keeps_its_xrec_without_both() {
+    let got = log(Cell {
+        host: "Worksheet",
+        host_before: 2,
+        host_rows: 2,
+        both: false,
+        flags: "ITEM HOST",
+        ..CARD_BOTH
+    });
+    let item = got.split('|').nth(1).unwrap_or_default();
+    assert!(item.ends_with("H.AGR(t=2 x.t=1) H.AGCR(t=2 x.t=1)"), "{got}");
+}
