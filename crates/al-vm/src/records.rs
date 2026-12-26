@@ -2049,7 +2049,7 @@ impl Session {
             b.written = false;
             b.written_base = None;
             b.assigned_unsaved = false;
-            b.replaced = if temporary { Replaced::Own } else { Replaced::No };
+            b.replaced = Replaced::Own;
             b.assigned_write = AssignedWrite::No;
             b.fetched = true;
             // ADR-040: the stored row carries the mark of an output that was never produced.

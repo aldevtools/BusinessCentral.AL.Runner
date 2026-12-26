@@ -245,6 +245,7 @@ impl Session {
         let mut d = dst.borrow_mut();
         let fields = crate::platform::assumed_value::copied(fields, &src.borrow(), &d);
         self.replace_record_fields(dst, &mut d, fields, records::WholeWriter::Assignment);
+        Session::blobs_of_other_record(&d);
         d.row_origin = row_origin;
         // The row's source comes over with the row (`records/row_source.rs`).
         d.row_source = row_source;

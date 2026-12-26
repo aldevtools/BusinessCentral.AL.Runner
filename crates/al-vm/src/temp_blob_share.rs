@@ -241,7 +241,11 @@ impl Session {
                     let second_row = b.borrow().bytes.is_empty() && self.last_row_holds(rec, t, pos, b);
                     let mut b = b.borrow_mut();
                     b.temp_inserted = !b.bytes.is_empty();
-                    b.replaced = if second_row { Replaced::Unserved } else { Replaced::No };
+                    b.replaced = match (second_row, b.temp_inserted) {
+                        (true, _) => Replaced::Unserved,
+                        (false, true) => Replaced::Saved,
+                        (false, false) => Replaced::No,
+                    };
                     empty |= !b.temp_inserted;
                 }
             }
@@ -271,6 +275,22 @@ impl Session {
             for v in r.fields.iter() {
                 if let Value::Blob(b) = v {
                     b.borrow_mut().replaced.cut();
+                }
+            }
+        }
+    }
+
+    /// The fields of another record went into `r`. In a database record each Blob is then a value nobody saved there (assumption
+    /// `blob-calcfields-by-stored-row`), but for one the source's own Insert or Modify stored (`Replaced::Saved`).
+    /// `Replaced::Assigned` stays: it is unsaved too, and a copy back into the temporary record still shares its row.
+    pub(crate) fn blobs_of_other_record(r: &RecordState) {
+        if !r.temporary {
+            for v in r.fields.iter() {
+                if let Value::Blob(b) = v {
+                    let mut b = b.borrow_mut();
+                    if !matches!(b.replaced, Replaced::Saved | Replaced::Assigned { .. }) {
+                        b.replaced = Replaced::Yes;
+                    }
                 }
             }
         }

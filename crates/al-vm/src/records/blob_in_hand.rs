@@ -63,9 +63,8 @@ pub(super) fn by_its_marks(
 ///
 /// The answer of the marks stays where the rule is not served:
 /// - a buffer in the mark of another rule (a report not rendered, a `File`, .NET, a Blob an Insert did not store);
-/// - a Blob the variable's own Insert or Modify saved, while another variable emptied the row. BC keeps it as well, but its
-///   next Modify does not store it, and the runtime's would;
-/// - a temporary row another variable saved since: the stored buffer is a new one;
+/// - a Blob the variable's own Insert or Modify saved, while another variable emptied the row, or that another record
+///   took over from it. BC keeps it as well, but the next Modify does not store it, and the runtime's would;
 /// - a value assigned to a temporary record over an earlier one its row holds, or after a second row (`Replaced::Unserved`).
 pub(super) fn by_stored_row(
     r: &RecordState,
@@ -113,7 +112,8 @@ fn row_says(r: &RecordState, buf: &BlobBuf, row: Option<&Value>) -> Option<InHan
         return None;
     }
     // A temporary row inserted with an empty Blob and the record share one buffer, and a value assigned to the record goes into
-    // it: the row holds the value in hand as long as it holds the buffer the assignment replaced.
+    // it: the row holds the value in hand as long as it holds the buffer the assignment replaced. A row that another variable
+    // saved since has a new buffer and is read, as before the rule, although BC keeps the value.
     if r.temporary {
         return match &buf.replaced {
             Replaced::Unserved => None,
@@ -127,6 +127,10 @@ fn row_says(r: &RecordState, buf: &BlobBuf, row: Option<&Value>) -> Option<InHan
         return Some(InHand::ReadsRow);
     }
     // A Blob never loaded, the record's own or a source's, holds no value, whatever its bytes say.
-    let in_hand = buf.db_row || matches!(buf.replaced, Replaced::Yes | Replaced::Assigned { .. });
+    let unsaved = matches!(
+        buf.replaced,
+        Replaced::Yes | Replaced::Assigned { .. } | Replaced::Unserved
+    );
+    let in_hand = buf.db_row || unsaved;
     (buf.written || (buf.loaded && in_hand)).then_some(InHand::Keeps)
 }

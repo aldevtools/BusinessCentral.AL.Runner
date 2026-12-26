@@ -772,7 +772,7 @@ fn note_replaced(cur: Option<&Value>, new: &Value, how: BlobMove) {
         match &o.replaced {
             Replaced::Assigned { cut: false, .. } if assigned => o.replaced.clone(),
             Replaced::Assigned { .. } | Replaced::Unserved => Replaced::Unserved,
-            Replaced::No if assigned && !o.temp_inserted => Replaced::Assigned {
+            Replaced::No if assigned => Replaced::Assigned {
                 row: std::sync::Arc::downgrade(old),
                 cut: false,
             },

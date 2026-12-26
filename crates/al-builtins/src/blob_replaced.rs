@@ -9,9 +9,12 @@ use crate::stream::BlobCell;
 pub enum Replaced {
     #[default]
     No,
-    /// A temporary record holds it apart from the row under its key (`CalcFields` loaded it, or [`Replaced::cut`]): a value
-    /// assigned after it does not reach the row.
+    /// The record holds it apart from the row under its key: `CalcFields` loaded it, or a temporary record went apart from its row
+    /// ([`Replaced::cut`]). A value assigned after it does not reach the row.
     Own,
+    /// The record's own Insert or Modify stored its content. In BC a record that takes it over keeps the value at `CalcFields`, but
+    /// its Modify does not store it (corpus PR 2866, `InsertedTemporaryRecord_*`): not served, also not after a move.
+    Saved,
     /// A move put it there.
     Yes,
     /// `Target.Field := Source` of a temporary record put it there, in place of the buffer `row` (the first one of a chain),
@@ -28,16 +31,17 @@ impl Replaced {
         match self {
             Replaced::No => *self = Replaced::Own,
             Replaced::Assigned { cut, .. } => *cut = true,
-            Replaced::Own | Replaced::Yes | Replaced::Unserved => {}
+            Replaced::Own | Replaced::Saved | Replaced::Yes | Replaced::Unserved => {}
         }
     }
 
-    /// `Modify` of a temporary record stored the buffer. An empty one stays shared, content is copied to the row.
+    /// A save stored the buffer. A temporary record and its row still share an empty one, content is copied to the row.
     pub fn saved(&mut self, empty: bool) {
         *self = match self {
             Replaced::No if empty => Replaced::No,
             Replaced::Assigned { .. } | Replaced::Unserved if empty => Replaced::Unserved,
-            _ => Replaced::Own,
+            _ if empty => Replaced::Own,
+            _ => Replaced::Saved,
         };
     }
 }

@@ -1353,6 +1353,110 @@ codeunit 50114 "NCB Cell Tests"
     end;
 
     [Test]
+    procedure Cell_InsertedTemporaryRecord_Assigned()
+    begin
+        Seen := '';
+        RecordMoveCells('temporary inserted', 'assign');
+        Check('empty=new; empty saved=-; empty then assigned=stored; empty then assigned saved=stored; filled=old; filled saved=old; filled then assigned=old; filled then assigned saved=old; none=-; none then assigned=-');
+    end;
+
+    [Test]
+    procedure Cell_InsertedTemporaryRecord_SetTable()
+    begin
+        Seen := '';
+        RecordMoveCells('temporary inserted', 'settable');
+        Check('empty=new; empty saved=-; empty then assigned=stored; empty then assigned saved=stored; filled=old; filled saved=old; filled then assigned=old; filled then assigned saved=old; none=-; none then assigned=-');
+    end;
+
+    [Test]
+    procedure Cell_InsertedTemporaryRecord_Copied()
+    begin
+        Seen := '';
+        RecordMoveCells('temporary inserted', 'copy');
+        Check('empty=new; empty saved=-; empty then assigned=stored; empty then assigned saved=stored; filled=old; filled saved=old; filled then assigned=old; filled then assigned saved=old; none=-; none then assigned=-');
+    end;
+
+    [Test]
+    procedure Cell_InsertedTemporaryRecord_TransferFields()
+    begin
+        Seen := '';
+        RecordMoveCells('temporary inserted', 'transferfields');
+        Check('empty=new; empty saved=new; empty then assigned=stored; empty then assigned saved=stored; filled=old; filled saved=old; filled then assigned=old; filled then assigned saved=old; none=-; none then assigned=-');
+    end;
+
+    [Test]
+    procedure Cell_CalculatedTemporaryRecord_Assigned()
+    begin
+        Seen := '';
+        RecordMoveCells('temporary calculated', 'assign');
+        Check('empty=new; empty saved=new; empty then assigned=stored; empty then assigned saved=stored; filled=old; filled saved=old; filled then assigned=old; filled then assigned saved=old; none=-; none then assigned=-');
+    end;
+
+    [Test]
+    procedure Cell_CalculatedTemporaryRecord_SetTable()
+    begin
+        Seen := '';
+        RecordMoveCells('temporary calculated', 'settable');
+        Check('empty=new; empty saved=new; empty then assigned=stored; empty then assigned saved=stored; filled=old; filled saved=old; filled then assigned=old; filled then assigned saved=old; none=-; none then assigned=-');
+    end;
+
+    [Test]
+    procedure Cell_CalculatedTemporaryRecord_Copied()
+    begin
+        Seen := '';
+        RecordMoveCells('temporary calculated', 'copy');
+        Check('empty=new; empty saved=new; empty then assigned=stored; empty then assigned saved=stored; filled=old; filled saved=old; filled then assigned=old; filled then assigned saved=old; none=-; none then assigned=-');
+    end;
+
+    [Test]
+    procedure Cell_CalculatedTemporaryRecord_TransferFields()
+    begin
+        Seen := '';
+        RecordMoveCells('temporary calculated', 'transferfields');
+        Check('empty=new; empty saved=new; empty then assigned=stored; empty then assigned saved=stored; filled=old; filled saved=old; filled then assigned=old; filled then assigned saved=old; none=-; none then assigned=-');
+    end;
+
+    [Test]
+    procedure Cell_UnsavedTemporaryRecord_Assigned()
+    begin
+        Seen := '';
+        RecordMoveCells('temporary unsaved', 'assign');
+        Check('empty=new; empty saved=new; empty then assigned=stored; empty then assigned saved=stored; filled=old; filled saved=old; filled then assigned=old; filled then assigned saved=old; none=-; none then assigned=-');
+    end;
+
+    [Test]
+    procedure Cell_CalculatedStoredRecord_Assigned()
+    begin
+        Seen := '';
+        RecordMoveCells('stored calculated', 'assign');
+        Check('empty=new; empty saved=new; empty then assigned=stored; empty then assigned saved=stored; filled=old; filled saved=old; filled then assigned=old; filled then assigned saved=old; none=-; none then assigned=-');
+    end;
+
+    [Test]
+    procedure Cell_CalculatedStoredRecord_SetTable()
+    begin
+        Seen := '';
+        RecordMoveCells('stored calculated', 'settable');
+        Check('empty=new; empty saved=new; empty then assigned=stored; empty then assigned saved=stored; filled=old; filled saved=old; filled then assigned=old; filled then assigned saved=old; none=-; none then assigned=-');
+    end;
+
+    [Test]
+    procedure Cell_CalculatedStoredRecord_Copied()
+    begin
+        Seen := '';
+        RecordMoveCells('stored calculated', 'copy');
+        Check('empty=new; empty saved=new; empty then assigned=stored; empty then assigned saved=stored; filled=old; filled saved=old; filled then assigned=old; filled then assigned saved=old; none=-; none then assigned=-');
+    end;
+
+    [Test]
+    procedure Cell_CalculatedStoredRecord_TransferFields()
+    begin
+        Seen := '';
+        RecordMoveCells('stored calculated', 'transferfields');
+        Check('empty=new; empty saved=new; empty then assigned=stored; empty then assigned saved=stored; filled=old; filled saved=old; filled then assigned=old; filled then assigned saved=old; none=-; none then assigned=-');
+    end;
+
+    [Test]
     procedure Cell_SavedInsertedThenOtherEmpties()
     begin
         Seen := '';
@@ -1446,6 +1550,30 @@ codeunit 50114 "NCB Cell Tests"
         Seen := '';
         SavedCells('loaded', 'key none');
         Check('after=-');
+    end;
+
+    [Test]
+    procedure Cell_UnsavedTemporaryRecord_SetTable()
+    begin
+        Seen := '';
+        RecordMoveCells('temporary unsaved', 'settable');
+        Check('empty=new; empty saved=new; empty then assigned=stored; empty then assigned saved=stored; filled=old; filled saved=old; filled then assigned=old; filled then assigned saved=old; none=-; none then assigned=-');
+    end;
+
+    [Test]
+    procedure Cell_UnsavedTemporaryRecord_Copied()
+    begin
+        Seen := '';
+        RecordMoveCells('temporary unsaved', 'copy');
+        Check('empty=new; empty saved=new; empty then assigned=stored; empty then assigned saved=stored; filled=old; filled saved=old; filled then assigned=old; filled then assigned saved=old; none=-; none then assigned=-');
+    end;
+
+    [Test]
+    procedure Cell_UnsavedTemporaryRecord_TransferFields()
+    begin
+        Seen := '';
+        RecordMoveCells('temporary unsaved', 'transferfields');
+        Check('empty=new; empty saved=new; empty then assigned=stored; empty then assigned saved=stored; filled=old; filled saved=old; filled then assigned=old; filled then assigned saved=old; none=-; none then assigned=-');
     end;
 
     [Test]
@@ -2163,6 +2291,88 @@ codeunit 50114 "NCB Cell Tests"
         Row.Content.CreateInStream(IS);
         IS.ReadText(T);
         exit(HasValueText(HV) + T);
+    end;
+
+    // A record that holds 'new' is moved into a stored record: its row is empty, holds 'old' or does not exist. 'then assigned': the
+    // Blob gets 'stored' after the move.
+    local procedure RecordMoveCells(SourceState: Text; Way: Text)
+    var
+        RowState: Text;
+    begin
+        foreach RowState in 'empty,filled,none'.Split(',') do begin
+            RecordMoveCell(SourceState, Way, RowState, false);
+            RecordMoveCell(SourceState, Way, RowState, true);
+        end;
+    end;
+
+    local procedure RecordMoveCell(SourceState: Text; Way: Text; RowState: Text; ThenAssign: Boolean)
+    var
+        Row: Record "NCB Cells Row";
+        StoredSource: Record "NCB Cells Row";
+        TemporarySource: Record "NCB Cells Row" temporary;
+        Name: Text;
+    begin
+        Row.DeleteAll();
+        Name := RowState;
+        if ThenAssign then
+            Name += ' then assigned';
+        case RowState of
+            'empty':
+                StoreRow(1, '');
+            'filled':
+                StoreRow(1, 'old');
+        end;
+        if SourceState = 'stored calculated' then begin
+            StoreRow(3, 'new');
+            StoredSource.Get(3);
+            StoredSource.CalcFields(Content);
+            StoredSource.Key1 := 1;
+            MoveRecord(Row, StoredSource, Way);
+        end else begin
+            TemporarySource.Key1 := 1;
+            if SourceState <> 'temporary unsaved' then
+                WriteContent(TemporarySource, 'new');
+            TemporarySource.Insert();
+            case SourceState of
+                'temporary calculated':
+                    begin
+                        TemporarySource.Get(1);
+                        TemporarySource.CalcFields(Content);
+                    end;
+                'temporary unsaved':
+                    FillContent(TemporarySource, 'assign');
+            end;
+            MoveRecord(Row, TemporarySource, Way);
+        end;
+        if ThenAssign then
+            FillContent(Row, 'assign stored');
+        Row.CalcFields(Content);
+        Observe(Name, ReadContent(Row));
+        if not Row.Modify() then
+            exit;
+        Clear(StoredSource);
+        StoredSource.Get(1);
+        StoredSource.CalcFields(Content);
+        Observe(Name + ' saved', ReadContent(StoredSource));
+    end;
+
+    local procedure MoveRecord(var Row: Record "NCB Cells Row"; var Source: Record "NCB Cells Row"; Way: Text)
+    var
+        SourceRef: RecordRef;
+    begin
+        case Way of
+            'assign':
+                Row := Source;
+            'settable':
+                begin
+                    SourceRef.GetTable(Source);
+                    SourceRef.SetTable(Row);
+                end;
+            'copy':
+                Row.Copy(Source);
+            'transferfields':
+                Row.TransferFields(Source);
+        end;
     end;
 
     local procedure TemporaryTableCells()

@@ -1168,6 +1168,7 @@ impl Session {
             target_temporary: d.temporary,
         };
         self.move_blobs(table, &mut d.fields, None, how, holder)?;
+        Session::blobs_of_other_record(&d);
         d.filters = s.filters;
         // The page's view mark comes over with Record.Copy (`R.Copy(PageRec)`, corpus PR 1622 ConsistentGuardedRunPageConst.al
         // :945-:1020), not with RecordRef.Copy; `s` is a clone, which never carries it (`PageViewMark`).
@@ -1737,6 +1738,7 @@ impl Session {
             same_table,
         );
         for (dp, v) in updates {
+            self.cut_temp_blobs_by_key(&r, dp, &v);
             r.fields[dp] = v;
         }
         // Another record's fields went into the buffer, which keeps its row version (but below).
