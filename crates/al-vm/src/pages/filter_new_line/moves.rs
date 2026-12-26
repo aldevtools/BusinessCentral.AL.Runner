@@ -1,5 +1,5 @@
 //! Moves and `New()` on the page of `FilterLine` (`list-header-filter-new-line`; the E cells and the `_Last`, `_Previous` and
-//! `_New` cells of corpus pull request 2830): Last, Previous and `New()` from the new-row line, and the moves between the rows
+//! `_New` cells of corpus pull request 2914): Last, Previous and `New()` from the new-row line, and the moves between the rows
 //! held of a page that does not know both ends of its view. Every other move goes on in `page_move_inner`. Entry
 //! points: `filter_line_move_rule` (by `filter_line_call_begins`), `filter_line_move` (by `page_move_inner`) and
 //! `filter_line_new` (by `test_page_op`).
