@@ -19,7 +19,8 @@
 //! `filter_line_call_begins`, `filter_line_call_ends` (by `dirty_step.rs`), `filter_line_before_save` (by `save_record_now`),
 //! `filter_line_before_action`,
 //! `filter_line_after_action` (by `actions.rs`), `first_off_filter_line` (by `page_move_inner`), `end_filter_line` (by
-//! `land_on_new_line_staged`), `filter_line_row_read_at_test_close` (by `close_with`).
+//! `land_on_new_line_staged`), `filter_line_row_read_at_test_close` (by `close_with`). Last, Previous, `New()` and the
+//! moves between held rows are in `moves.rs`.
 
 use super::empty_after_action::SettledRow;
 use super::pinned_shape::TestCall;
@@ -278,6 +279,8 @@ impl Session {
                 TestCall::Page(Close) => line.main_refused() || self.close_reads_row(st),
                 // Next answers from the line, where the page stood on a row before these rules.
                 TestCall::Page(Next) => true,
+                // `filter_line_move` takes it, where the row of the move can be seen to differ.
+                TestCall::Page(Last) => false,
                 _ => line.owes_id && !change,
             };
         if differs {
@@ -655,20 +658,25 @@ impl Session {
     /// A refresh no pin shows takes the id, except where nothing saw a difference yet: the page did not refuse before these
     /// rules, no row trigger has a statement, and nothing subscribes to one. The next call that sees the line takes it then.
     fn id_or_owed(&self, st: &St, line: &mut FilterLine) {
+        if self.line_unseen(st, line) {
+            line.owes_id = line.below_rows();
+        } else {
+            assume(Assumption::ListHeaderFilterNewLine);
+        }
+    }
+
+    /// Whether no code of the page can see a step of these rules: it did not refuse before them, every row trigger has an
+    /// empty body or is missing, and nothing subscribes to one.
+    fn line_unseen(&self, st: &St, line: &FilterLine) -> bool {
         let engine = self.engine();
         let object = st.borrow().object as usize;
         let empty = |&(o, r): &(usize, usize)| {
             let body = engine.program.objects[o].routines[r].body.stmts();
             body.iter().all(|s| matches!(s, ir::Stmt::Pos(..)))
         };
-        let unseen = !line.main_refused()
+        !line.main_refused()
             && self.page_code(st, &ROW_TRIGGERS).iter().all(empty)
-            && !Self::row_triggers_subscribed(&engine, object);
-        if unseen {
-            line.owes_id = line.below_rows();
-        } else {
-            assume(Assumption::ListHeaderFilterNewLine);
-        }
+            && !Self::row_triggers_subscribed(&engine, object)
     }
 
     /// The triggers `names` (lower case) of the page and its extensions, as (object, routine).

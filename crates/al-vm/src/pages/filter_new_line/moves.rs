@@ -84,7 +84,10 @@ impl Session {
         let Some(rule) = self.filter_line_move_rule(st, &line, how)? else {
             return Ok(false);
         };
-        assume(Assumption::ListHeaderFilterNewLine);
+        // Where no code can see the step, main reaches the same row too, except by Previous from the line.
+        if (how == PageMethod::Previous && line.cursor.is_none()) || !self.line_unseen(st, &line) {
+            assume(Assumption::ListHeaderFilterNewLine);
+        }
         st.borrow_mut().filter_line = None;
         let moved = self.client_move(st, &mut line, rule);
         self.torn_down_on_error(st, moved)?;

@@ -218,6 +218,52 @@ page 50102 "HF Desc Rows"
         BatchFilter: Integer;
 }
 
+page 50109 "HF Quiet Rows"
+{
+    PageType = List;
+    SourceTable = "HF Row";
+    DelayedInsert = true;
+
+    layout
+    {
+        area(Content)
+        {
+            field(BatchCtl; BatchFilter)
+            {
+                trigger OnValidate()
+                begin
+                    Rec.SetRange(Batch, BatchFilter);
+                    CurrPage.Update(false);
+                end;
+            }
+            repeater(Lines)
+            {
+                field(NoCtl; Rec."No.") { }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Rec.SetRange(Batch, BatchFilter);
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    begin
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+    end;
+
+    trigger OnNewRecord(BelowxRec: Boolean)
+    begin
+    end;
+
+    var
+        BatchFilter: Integer;
+}
+
 page 50103 "HF Seen Rows"
 {
     PageType = List;
@@ -278,6 +324,19 @@ page 50103 "HF Seen Rows"
             {
                 field(NoCtl; Rec."No.") { }
                 field(NoteCtl; Rec.Note) { }
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(Nothing)
+            {
+                trigger OnAction()
+                begin
+                end;
             }
         }
     }
@@ -921,6 +980,91 @@ codeunit 50100 "HF Tests"
         Same('No', P.AnswerCtl.Value());
     end;
 
+    local procedure Filtered(var P: TestPage "HF Seen Rows")
+    begin
+        Rows();
+        P.OpenEdit();
+        P.BatchCtl.SetValue(3);
+    end;
+
+    [Test]
+    procedure PreviousFromTheLine()
+    var
+        P: TestPage "HF Seen Rows";
+    begin
+        Filtered(P);
+        P.Previous();
+        Same('B2', P.NoCtl.Value());
+    end;
+
+    [Test]
+    procedure LastFromTheLineThenPrevious()
+    var
+        P: TestPage "HF Seen Rows";
+    begin
+        Filtered(P);
+        P.Last();
+        Same('B2', P.NoCtl.Value());
+        P.Previous();
+        Same('B1', P.NoCtl.Value());
+    end;
+
+    [Test]
+    procedure NewThenAction()
+    var
+        P: TestPage "HF Seen Rows";
+    begin
+        Filtered(P);
+        P.New();
+        P.Nothing.Invoke();
+        Same('', P.NoCtl.Value());
+        P.First();
+        Same('B1', P.NoCtl.Value());
+    end;
+
+    [Test]
+    procedure NewThenTypedValue()
+    var
+        P: TestPage "HF Seen Rows";
+        Row: Record "HF Row";
+        Stored: Text;
+    begin
+        Filtered(P);
+        P.New();
+        P.NoteCtl.SetValue('zz');
+        P.Close();
+        if Row.FindSet() then
+            repeat
+                Stored += Row."No." + '=' + Row.Note + ';';
+            until Row.Next() = 0;
+        Same('=zz;B1=;B2=;', Stored);
+    end;
+
+    // No code of this page sees the step, and the row is the one without these rules.
+    [Test]
+    procedure LastOfAQuietPage()
+    var
+        P: TestPage "HF Quiet Rows";
+    begin
+        Rows();
+        P.OpenEdit();
+        P.BatchCtl.SetValue(3);
+        P.Last();
+        Same('B2', P.NoCtl.Value());
+    end;
+
+    [Test]
+    procedure PreviousOfAQuietPage()
+    var
+        P: TestPage "HF Quiet Rows";
+    begin
+        Rows();
+        P.OpenEdit();
+        P.BatchCtl.SetValue(3);
+        P.Previous();
+        Same('B2', P.NoCtl.Value());
+    end;
+
     // The refresh alone, nothing after it: the page's own three triggers, then a subscriber or a page extension next to them.
     [Test]
     procedure RefreshOfOwnTriggers()
@@ -1061,6 +1205,23 @@ fn a_foreign_body_on_a_row_trigger_the_page_declares_takes_the_id() {
             ("RefreshOfOwnTriggers", PASS, false),
             ("RefreshWithASubscriber", PASS, true),
             ("RefreshWithAnExtensionBody", PASS, true),
+        ],
+    );
+}
+
+/// Previous and Last from the line, and an action on the line New() started; a value typed on that line has no rule and
+/// answers as before these rules. A page no code of which sees the step takes the id only where its row differs.
+#[test]
+fn moves_and_new_from_the_line_go_to_the_rows_of_the_view() {
+    check(
+        &run(SRC, "HF Tests"),
+        &[
+            ("PreviousFromTheLine", PASS, true),
+            ("LastFromTheLineThenPrevious", PASS, true),
+            ("NewThenAction", PASS, true),
+            ("NewThenTypedValue", PASS, false),
+            ("LastOfAQuietPage", PASS, false),
+            ("PreviousOfAQuietPage", PASS, true),
         ],
     );
 }
