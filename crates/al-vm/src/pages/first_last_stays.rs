@@ -455,7 +455,7 @@ impl Session {
     }
 
     /// After a `Filter.SetFilter` of the test on `st`, which stood on the row `before`: whether the page still shows that row in
-    /// a measured shape (`sheet_stay_measured`). No part reads then, whether the text set a filter (corpus PR 2870 `PartOpen_*`
+    /// a measured shape (`sheet_stay_measured`). No part reads then, whether the text set a filter (corpus PR 2870 `TestFilter_SetFilter_PartOpen*`
     /// `set3`) or none (`set2`; corpus PR 2669 `*_S1_Bool0`, `*_S1_EqOrder` `set`).
     pub(super) fn filter_stayed(&mut self, st: &St, before: &RowBefore) -> Result<bool, Signal> {
         let Some(stay) = &before.stay else {
@@ -470,8 +470,9 @@ impl Session {
     /// `st` is a Worksheet with InsertAllowed = false over a temporary table that the test opened with OpenEdit or OpenView, its row unchanged, and each
     /// part a CardPart or ListPart linked by a field that the test did not move: BC runs no trigger of a part when such a page
     /// stays on its row after a filter (corpus PR 2669 "WGP Tests" `*_S1_*` `set`: OnAfterGetCurrRecord, OnFindRecord,
-    /// OnAfterGetRecord and a page background task; corpus PR 2870 `PartOpen_*`, `All_*` and corpus PR 2822 `PartExt_*`: a part
-    /// that another app extends). Only a part that runs code shows it: another one reads its rows as main did.
+    /// OnAfterGetRecord and a page background task; corpus PR 2870 `TestFilter_SetFilter_PartOpen*`, `TestFilter_SetFilter_All*` and corpus PR 2822 `PartExt_*`: a part
+    /// that another app extends). No code runs when the host reads a row (`host_code_reads_rows`). Only a part that runs code
+    /// shows it: another one reads its rows as main did.
     fn sheet_stay_measured(&mut self, st: &St, before: &StayBefore) -> Result<bool, Signal> {
         let opened = Self::opened_by_test_for_edit_or_view(&st.borrow());
         let sheet = matches!(self.stay_host(st)?, Some(StayHost::WorksheetNoInsert));
@@ -481,6 +482,7 @@ impl Session {
             || before.change != RowChange::Unchanged
             || self.stay_unmeasured(st, before, &[], true)
             || self.parts_moved(st)? != PartMoves::None
+            || self.host_code_reads_rows(st)
         {
             return Ok(false);
         }
@@ -496,6 +498,19 @@ impl Session {
         }
         assume(Assumption::FilterStayParts);
         Ok(true)
+    }
+
+    /// Code runs when page `st` itself reads a row: OnAfterGetRecord or OnAfterGetCurrRecord of the page or of an extension of it,
+    /// or a subscriber of one of their events. No host of the measured cells of `sheet_stay_measured` has any.
+    fn host_code_reads_rows(&self, st: &St) -> bool {
+        const ROW_TRIGGERS: [&str; 2] = ["onaftergetrecord", "onaftergetcurrrecord"];
+        let engine = self.engine();
+        let object = st.borrow().object as usize;
+        ROW_TRIGGERS.iter().any(|name| {
+            self.declares(st, name)
+                || page_of(&engine, st).ext_triggers.iter().any(|(n, ..)| n == name)
+                || engine.events.is_subscribed(object, &format!("{name}event"))
+        })
     }
 
     /// What a stay of a First or Last on the row `key` of `st` is measured on.
