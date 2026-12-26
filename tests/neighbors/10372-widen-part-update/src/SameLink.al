@@ -166,6 +166,15 @@ page 79955 "NSP Cust Doc"
     {
         area(Processing)
         {
+            action(MoveRec)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                    Rec.Next();
+                end;
+            }
             action(Noop)
             {
                 ApplicationArea = All;
@@ -350,6 +359,21 @@ codeunit 79959 "NSP Cust Triggers"
         Doc.Filter.SetFilter("No.", 'R2');
         Check.Expect(Log.Take(), 'L;B;');
         Doc.Noop.Invoke();
+        Check.Expect(Doc.Added.MessageText.Value(), 'Hello from R2');
+        Doc.Close();
+    end;
+
+    [Test]
+    procedure SameCustomer_ActionMovesRec()
+    var
+        Check: Codeunit "NSP Check";
+        Log: Codeunit "NSP Log";
+        Doc: TestPage "NSP Cust Doc";
+    begin
+        Seed();
+        Doc.OpenEdit();
+        Log.Take();
+        Doc.MoveRec.Invoke();
         Check.Expect(Doc.Added.MessageText.Value(), 'Hello from R2');
         Doc.Close();
     end;

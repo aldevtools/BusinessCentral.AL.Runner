@@ -183,6 +183,7 @@ impl Session {
                 .as_ref()
                 .is_some_and(|l| self.measured_link(sibling, l))
             || declares_property(&engine, object, &SIBLING_PROPERTIES)
+            || self.will_reread_unchanged_link(host, index, sibling).unwrap_or(true)
             || sibling.borrow().window.len() != 1
             || self.source_rows(host, index, control, sibling) != Some(1)
         {

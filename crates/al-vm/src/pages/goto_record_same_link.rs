@@ -42,28 +42,7 @@ impl Session {
         if (asked.is_none() && !moved) || child.borrow().dirty {
             return Ok(false);
         }
-        let same = {
-            let rec = self.page_rec(child);
-            let r = rec.borrow();
-            let old: Vec<&FieldFilter> = r
-                .filters
-                .iter()
-                .filter(|f| f.group == LINK_GROUP && fields.contains(&f.field))
-                .collect();
-            old.len() == fresh.len()
-                && old.iter().zip(fresh).all(|(a, b)| {
-                    a.field == b.field
-                        && match (&a.expr, &b.expr) {
-                            (FilterExpr::Range(Some(x1), Some(y1)), FilterExpr::Range(Some(x2), Some(y2))) => {
-                                Self::same_values(std::slice::from_ref(x1), std::slice::from_ref(x2))
-                                    && Self::same_values(std::slice::from_ref(y1), std::slice::from_ref(y2))
-                            }
-                            // Both name no row: the Provider still passes none.
-                            (FilterExpr::Or(x), FilterExpr::Or(y)) => x.is_empty() && y.is_empty(),
-                            _ => false,
-                        }
-                })
-        };
+        let same = self.same_link_filters(child, fresh, fields);
         let keeps = asked.is_some() && same && (child.borrow().cursor == Cursor::Row || asked == Some(true));
         // Read here for another host row at a link that stayed: BC may not have read it, so a gate that counts its triggers must know
         // (`no_source_part_row_triggers.rs`).
@@ -82,6 +61,51 @@ impl Session {
             assume(Assumption::GoToRecordUnchangedLinkPartKeeps);
         }
         Ok(keeps)
+    }
+
+    /// Whether the link filters `child` has are `fresh`, on the link's `fields`.
+    fn same_link_filters(&mut self, child: &St, fresh: &[FieldFilter], fields: &[usize]) -> bool {
+        let rec = self.page_rec(child);
+        let r = rec.borrow();
+        let old: Vec<&FieldFilter> = r
+            .filters
+            .iter()
+            .filter(|f| f.group == LINK_GROUP && fields.contains(&f.field))
+            .collect();
+        old.len() == fresh.len()
+            && old.iter().zip(fresh).all(|(a, b)| {
+                a.field == b.field
+                    && match (&a.expr, &b.expr) {
+                        (FilterExpr::Range(Some(x1), Some(y1)), FilterExpr::Range(Some(x2), Some(y2))) => {
+                            Self::same_values(std::slice::from_ref(x1), std::slice::from_ref(x2))
+                                && Self::same_values(std::slice::from_ref(y1), std::slice::from_ref(y2))
+                        }
+                        // Both name no row: the Provider still passes none.
+                        (FilterExpr::Or(x), FilterExpr::Or(y)) => x.is_empty() && y.is_empty(),
+                        _ => false,
+                    }
+            })
+    }
+
+    /// Whether `child`, the linked part at `control`, still has to read for the row its host stands on, at the link it
+    /// has, outside the shape that leaves it alone: it would then run triggers BC may not.
+    pub(super) fn will_reread_unchanged_link(&mut self, host: &St, control: usize, child: &St) -> Result<bool, Signal> {
+        let read = child.borrow().host_key_read.clone();
+        let Some(read) = read else {
+            return Ok(false);
+        };
+        let rec = self.page_rec(host);
+        let table = self.table(&rec)?;
+        let host_key = table.primary_key(&rec.borrow().fields);
+        if Self::same_values(&read, &host_key) {
+            return Ok(false);
+        }
+        let engine = self.engine();
+        let Some(link) = page_of(&engine, host).controls[control].part_link.as_ref() else {
+            return Ok(false);
+        };
+        let (fresh, fields) = self.link_filters(host, control, child, link)?;
+        Ok(self.same_link_filters(child, &fresh, &fields) && !self.goto_record_link_shape(host, control, child)?)
     }
 
     fn goes_to_record(&self) -> bool {
