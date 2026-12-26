@@ -1839,3 +1839,35 @@ codeunit 50297 "SVM Order_WithoutAKey_Dropped"
         H.CheckDigits('SORTING(Name,NoSuch,Amount) ORDER(Descending,Ascending)', 'VERSION(1) SORTING(Name,Amount) ORDER(Descending,Ascending) |  | BECDAF');
     end;
 }
+
+codeunit 50298 "SVM Same_ConstThenEmptySorting"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Test()
+    var
+        H: Codeunit "SVM Rule Helper";
+    begin
+        // As on main, without the mark of the assumption.
+        H.Start(0);
+        H.CheckKinds('WHERE(Amount=CONST(5)) SORTING()', 'DB:Ok: Invalid expression of type: table view.\<view> | VERSION(1) SORTING(Code) WHERE(Customer No.=FILTER(C2)) | Customer No.: C2 | 1B');
+    end;
+}
+
+codeunit 50299 "SVM Same_VersionThenEmptySort"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Test()
+    var
+        H: Codeunit "SVM Rule Helper";
+    begin
+        // As on main, without the mark of the assumption.
+        H.Start(0);
+        H.CheckKinds('VERSION(2) SORTING()', 'DB:Ok: Invalid expression of type: table view.\<view> | VERSION(1) SORTING(Code) WHERE(Customer No.=FILTER(C2)) | Customer No.: C2 | 1B');
+    end;
+}

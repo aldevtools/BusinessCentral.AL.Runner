@@ -133,8 +133,10 @@ impl Session {
             // called: the reader's answer stays.
             Reading::Raises { .. } if self.used_try_set_aside() => self.set_view(rec, t, view),
             Reading::Raises { pinned } => {
-                flag(pinned);
-                Err(self.invalid_view_in_language(view))
+                let of_the_reader = (!pinned).then(|| self.readers_answer(rec, t, view)).flatten();
+                let e = self.invalid_view_in_language(view);
+                flag(pinned || (of_the_reader.is_some() && of_the_reader == raised(&e).map(Err)));
+                Err(e)
             }
             Reading::Unknown(why) => unsupported(why),
             Reading::As {
@@ -145,13 +147,13 @@ impl Session {
                 pinned,
             } => {
                 let before = rec.borrow().clone();
-                let of_the_reader = (!pinned).then(|| self.readers_view(rec, t, view)).flatten();
+                let of_the_reader = (!pinned).then(|| self.readers_answer(rec, t, view)).flatten();
                 if let Err(e) = self.set_view(rec, t, &text) {
-                    if matches!(e, Signal::Error(_)) {
-                        flag(pinned);
-                    }
                     // A view BC refuses leaves the record as it was.
                     *rec.borrow_mut() = before;
+                    if let Some(raised) = raised(&e) {
+                        flag(pinned || of_the_reader == Some(Err(raised)));
+                    }
                     return Err(e);
                 }
                 let mut r = rec.borrow_mut();
@@ -178,19 +180,22 @@ impl Session {
                     expr: FilterExpr::EmptyViewValue,
                     group,
                 }));
-                // Where the reader sets the same view from the text as written, the answer does not rest on the assumption.
-                flag(pinned || of_the_reader.is_some_and(|v| v == view_set(&r)));
+                // Where the reader sets the same view (above: raises the same error) from the text as written, the answer does not rest on the assumption.
+                flag(pinned || of_the_reader == Some(Ok(view_set(&r))));
                 Ok(())
             }
         }
     }
 
-    /// What the reader sets on `rec` from `view` as written, or `None` where it raises or refuses. `rec` stays as it is.
-    fn readers_view(&mut self, rec: &Rc<RefCell<RecordState>>, t: &TableDef, view: &str) -> Option<String> {
+    /// What the reader sets on `rec` from `view` as written, or the error it raises; `None` where it refuses. `rec` stays as it is.
+    fn readers_answer(&mut self, rec: &Rc<RefCell<RecordState>>, t: &TableDef, view: &str) -> Option<Answer> {
         let before = rec.borrow().clone();
         let (set, _) = with_marks_apart(|| self.set_view(rec, t, view));
         let after = rec.replace(before);
-        set.is_ok().then(|| view_set(&after))
+        match set {
+            Ok(()) => Some(Ok(view_set(&after))),
+            Err(e) => raised(&e).map(Err),
+        }
     }
 
     /// BC writes the sentence in the language of the running call. The pinned cells have the English one, the cells of
@@ -215,7 +220,18 @@ impl Session {
     }
 }
 
-/// The parts of a record a view sets, to compare two readings.
+/// The outcome of a view, to compare two readings: [`view_set`], or [`raised`].
+type Answer = Result<String, (String, String)>;
+
+/// The code and the text of an error AL code can catch.
+fn raised(e: &Signal) -> Option<(String, String)> {
+    match e {
+        Signal::Error(e) => Some((e.code.to_string(), e.message.to_string())),
+        _ => None,
+    }
+}
+
+/// The parts of a record a view sets.
 fn view_set(r: &RecordState) -> String {
     format!("{:?}", (r.key, &r.adhoc, r.ascending, r.field_descending, &r.filters))
 }
