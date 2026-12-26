@@ -188,6 +188,67 @@ codeunit 50111 "NFF Same"
         Assert('H3,H2,H1,H2,', T);
     end;
 
+    [Test]
+    procedure Lookup_KeyLoopReadsTheRowAgain()
+    var
+        H: Record "NFF Head";
+        L: Record "NFF Line";
+    begin
+        Seed(H);
+        H.SetCurrentKey(Look);
+        H.FindSet();
+        H.Next();
+        L.Get(3);
+        L.Amt := 12;
+        L.Modify();
+        H.SetCurrentKey("Code");
+        H.Get('H2');
+        H.CalcFields(Look);
+        H.SetCurrentKey(Look);
+        Assert('0', Format(H.Next()));
+    end;
+
+    [Test]
+    procedure Lookup_KeyLoopReadsTheRowAgainWithNext()
+    var
+        H: Record "NFF Head";
+        L: Record "NFF Line";
+    begin
+        Seed(H);
+        H.SetCurrentKey(Look);
+        H.FindSet();
+        H.Next();
+        L.Get(3);
+        L.Amt := 12;
+        L.Modify();
+        H.SetCurrentKey("Code");
+        H.Next(-1);
+        H.Next();
+        H.CalcFields(Look);
+        H.SetCurrentKey(Look);
+        Assert('0', Format(H.Next()));
+    end;
+
+    [Test]
+    procedure Lookup_KeyLoopReadsTheRowAgainBySystemId()
+    var
+        H: Record "NFF Head";
+        L: Record "NFF Line";
+    begin
+        Seed(H);
+        H.SetCurrentKey(Look);
+        H.FindSet();
+        H.Next();
+        L.Get(3);
+        L.Amt := 12;
+        L.Modify();
+        H.SetCurrentKey("Code");
+        H.GetBySystemId(H.SystemId);
+        H.CalcFields(Look);
+        H.SetCurrentKey(Look);
+        Assert('0', Format(H.Next()));
+    end;
+
     local procedure Seed(var H: Record "NFF Head")
     var
         L: Record "NFF Line";

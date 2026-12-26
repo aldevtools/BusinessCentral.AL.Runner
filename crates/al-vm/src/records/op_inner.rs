@@ -17,11 +17,7 @@ impl Session {
         if method.writes_order(args.len()) {
             rec.borrow_mut().filter_generation.bump_order();
         }
-        use RecordOp::{Find, FindFirst, FindLast, FindSet, Init};
-        // The buffer no longer holds the row a loop read in the order of a FlowField (`flowfield_place.rs`).
-        if matches!(method, Init | Find | FindFirst | FindLast | FindSet) {
-            rec.borrow_mut().flow_key_read = None;
-        }
+        Self::drop_key_read(method, rec);
         if let (RecordOp::CopyFilter, Some(Value::Record(target))) = (method, args.get(1)) {
             target.borrow_mut().filter_generation.bump();
         }

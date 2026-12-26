@@ -37,4 +37,6 @@ pub struct FlowKeyRead {
     pub changes: u64,
     /// How often the session had called `SelectLatestVersion` at the read, without and with a table.
     pub selects: (u64, u64),
+    /// How many rollbacks the session had at the read.
+    pub rollbacks: u64,
 }

@@ -935,11 +935,19 @@ impl MemStore {
     /// The table objects (in any company) that a write after the change counter was `counter` changed, and that neither a
     /// commit kept nor a rollback undid: the tables whose rows of those writes a rollback now takes back.
     pub fn tables_rolled_back_since(&self, counter: u64) -> std::collections::BTreeSet<u32> {
+        self.last_uncommitted_writes()
+            .filter(|(_, at)| *at > counter)
+            .map(|(object, _)| object)
+            .collect()
+    }
+
+    /// The table objects (in any company) with a write that neither a commit kept nor a rollback undid, each with the
+    /// change counter of its last such write.
+    pub fn last_uncommitted_writes(&self) -> impl Iterator<Item = (u32, u64)> + '_ {
         self.versions
             .iter()
-            .filter(|(slot, v)| **v > counter && self.committed_versions.get(slot) != Some(*v))
-            .map(|((_, object), _)| *object)
-            .collect()
+            .filter(|(slot, v)| self.committed_versions.get(slot) != Some(*v))
+            .map(|((_, object), v)| (*object, *v))
     }
 
     /// Whether any write since the last commit or rollback is pending.

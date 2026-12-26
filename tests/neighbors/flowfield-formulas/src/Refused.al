@@ -248,6 +248,26 @@ codeunit 50112 "NFF Refused"
         Assert('0', Format(H.Next()));
     end;
 
+    [Test]
+    procedure SignedLookup_KeyLoopReadsTheRowAgain()
+    var
+        H: Record "NFF Head";
+        L: Record "NFF Line";
+    begin
+        Seed(H);
+        H.SetCurrentKey(NLook);
+        H.FindSet();
+        H.Next();
+        L.Get(3);
+        L.Amt := 12;
+        L.Modify();
+        H.SetCurrentKey("Code");
+        H.Get('H2');
+        H.CalcFields(NLook);
+        H.SetCurrentKey(NLook);
+        Assert('0', Format(H.Next()));
+    end;
+
     local procedure Seed(var H: Record "NFF Head")
     var
         L: Record "NFF Line";

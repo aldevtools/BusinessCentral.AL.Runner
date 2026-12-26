@@ -1,6 +1,6 @@
 //! The place `Next` goes on from under a key that starts with a `lookup` FlowField of a Decimal, with or without a sign, when
 //! the rows change inside the loop. BC goes on from the values the row was read with while its set of rows is open, also after
-//! `CalcFields` changed the buffer; a write to the record's own table (also one a rollback takes back), a new filter, a value assigned to the FlowField
+//! `CalcFields` changed the buffer; a write to the record's own table after the read (also one a rollback takes back), a new filter, a value assigned to the FlowField
 //! and `SelectLatestVersion` close the set, and then the FlowField's value in the buffer counts (assumption
 //! `flowfield-key-place-of-read`). A loop that changes nothing is pinned: corpus:"FFM Ops Tests"/FlowFieldSort_SetCurrentKeyFlowField_RowOrder,
 //! corpus:"FFM Ops Tests"/FlowFieldSort_FlowFieldFirstThenStoredField_RowOrder. Entry points: `place_of_read`, `note_key_read`.
@@ -19,8 +19,8 @@ pub(crate) struct SetClosers {
     /// Whether the session noted a read in the order of a `lookup` ([`Session::note_key_read`]): without one no rollback
     /// is looked at.
     noted: bool,
-    /// The store's change counter at the last rollback that took back a write of the table: such a write closes the set
-    /// too, though the store no longer shows it.
+    /// The change counter of the last write of the table that a rollback took back. Such a write closes the set too, though
+    /// the store no longer shows it, when it was made after the read; one from before the read does not.
     taken_back: std::collections::BTreeMap<u32, u64>,
 }
 
@@ -28,9 +28,10 @@ impl Session {
     /// Before a rollback: the tables whose writes it takes back.
     pub(crate) fn note_rollback_for_key_reads(&mut self) {
         if self.set_closers.noted {
-            let at = self.store.change_counter();
-            let undone = self.store.tables_rolled_back_since(0);
-            self.set_closers.taken_back.extend(undone.into_iter().map(|t| (t, at)));
+            for (table, at) in self.store.last_uncommitted_writes() {
+                let last = self.set_closers.taken_back.entry(table).or_default();
+                *last = at.max(*last);
+            }
         }
     }
 
@@ -87,7 +88,7 @@ impl Session {
             .is_some_and(|v| same_values(std::slice::from_ref(v), &after[..1]));
         let from_read = untouched || (read.in_set && same_view && calculated);
         let as_pinned = match signed {
-            true => untouched && same_view && !of_source,
+            true => untouched && same_view && !of_source && read.rollbacks == self.rollbacks,
             false => untouched || !from_read,
         };
         if !as_pinned {
@@ -117,7 +118,24 @@ impl Session {
             order: KeyOrder::of(&r),
             changes: self.store.change_counter(),
             selects: self.set_closers.selects,
+            rollbacks: self.rollbacks,
         });
+    }
+
+    /// Before the record method `method`: one that can load a row by anything but the scan of the FlowField's key ends what
+    /// the variable remembers of that scan, so a loop that goes on afterwards keeps the buffer's place, or refuses.
+    pub(super) fn drop_key_read(method: RecordOp, rec: &Rec) {
+        use RecordOp::{ChangeCompany, Find, FindFirst, FindLast, FindSet, Get, GetBySystemId, Init, Next};
+        let mut r = rec.borrow_mut();
+        let Some(read) = &r.flow_key_read else { return };
+        let drop = match method {
+            Init | Get | GetBySystemId | Find | FindFirst | FindLast | FindSet | ChangeCompany => true,
+            Next => read.order != KeyOrder::of(&r),
+            _ => false,
+        };
+        if drop {
+            r.flow_key_read = None;
+        }
     }
 
     fn schema_calc_table(&self, t: &TableDef, ff: usize) -> u32 {
