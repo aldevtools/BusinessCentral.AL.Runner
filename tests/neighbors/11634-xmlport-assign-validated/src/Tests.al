@@ -43,6 +43,12 @@ codeunit 50111 "NB Kept Tests"
     end;
 
     [Test]
+    procedure Break_OuterFieldInNestedRow_ThenField()
+    begin
+        Shape.Check(Shape.Import(50147, '<Root><Row><Id>1</Id><Inner><Code>I1</Code><Own>o</Own><Cnt>3</Cnt></Inner></Row></Root>', '', 0), 'A.Own o, ## 1//0///o; I1');
+    end;
+
+    [Test]
     procedure VariableText_BlankTime()
     begin
         Shape.Check(Shape.Import(50129, '"1",""', '', 0), 'Pln , ## 1//0///; ');
@@ -334,5 +340,47 @@ codeunit 50114 "NB Refused Tests"
     procedure Validated_AttributeBelowField()
     begin
         Shape.Check(Shape.Import(50140, '<Root><Row><Id>1</Id><Txt Unit="u">a</Txt></Row></Root>', '', 0), '');
+    end;
+
+    [Test]
+    procedure ValidatedBreak_ThenTextElement()
+    begin
+        Shape.Check(Shape.Import(50141, '<Root><Row><Id>1</Id><Txt>a</Txt><Tail>t</Tail></Row></Root>', '', 0), '');
+    end;
+
+    [Test]
+    procedure ValidatedBreak_ThenTextElementAroundField()
+    begin
+        Shape.Check(Shape.Import(50142, '<Root><Row><Id>1</Id><Txt>a</Txt><Wrap><Cnt>3</Cnt></Wrap></Row></Root>', '', 0), '');
+    end;
+
+    [Test]
+    procedure ValidatedBreak_ThenTextElementAroundTable()
+    begin
+        Shape.Check(Shape.Import(50143, '<Root><Row><Id>1</Id><Txt>a</Txt><Wrap><Inner><Code>I1</Code></Inner></Wrap></Row></Root>', '', 0), '');
+    end;
+
+    [Test]
+    procedure ValidatedBreak_ThenTextAttribute()
+    begin
+        Shape.Check(Shape.Import(50144, '<Root><Row Id="1" Txt="a" Tail="t" /></Root>', '', 0), '');
+    end;
+
+    [Test]
+    procedure InitSkip_UsedBeforeLinkedRows_ThenValidated()
+    begin
+        Shape.Check(Shape.Import(50145, '<Root><Row><Inner></Inner><Txt>a</Txt></Row></Root>', '', 0), '');
+    end;
+
+    [Test]
+    procedure TextElementSkip_UsedBeforeLinkedRows_ThenValidated()
+    begin
+        Shape.Check(Shape.Import(50146, '<Root><Row><Head>h</Head><Inner></Inner><Txt>a</Txt></Row></Root>', '', 0), '');
+    end;
+
+    [Test]
+    procedure ValidatedBreakInAttribute_ThenTextElement()
+    begin
+        Shape.Check(Shape.Import(50148, '<Root><Row Id="1" Txt="a"><Tail>t</Tail></Row></Root>', '', 0), '');
     end;
 }

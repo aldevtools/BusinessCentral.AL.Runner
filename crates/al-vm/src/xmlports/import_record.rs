@@ -121,7 +121,7 @@ impl Session {
             let Some(child) = seq.accept(schema, ce)? else {
                 continue;
             };
-            after_assign::refuse_after_break(schema, broken, child)?;
+            after_assign::refuse_after_break(inst, schema, broken, child)?;
             match schema.node(child).kind {
                 ir::XmlNodeKind::Field => {
                     prefixed_import::check_field_content(schema, child, ce)?;

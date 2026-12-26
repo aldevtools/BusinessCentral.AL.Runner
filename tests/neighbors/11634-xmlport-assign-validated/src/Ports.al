@@ -668,3 +668,186 @@ xmlport 50140 "NB Checked Unit"
     var
         Log: Codeunit "NB Log";
 }
+
+xmlport 50141 "NB Checked Tail"
+{
+    // Break in a validated field element, then a text element.
+    Format = Xml; FormatEvaluate = Xml;
+    UseRequestPage = false;
+    schema
+    {
+        textelement(Root)
+        {
+            tableelement(Row; "NB Row")
+            {
+                fieldelement(Id; Row.Id) { }
+                fieldelement(Txt; Row.Txt) { trigger OnAfterAssignField() begin Log.Assigned('Txt', Format(Row.Txt, 0, 9)); currXMLport.Break(); end; }
+                textelement(Tail) { trigger OnAfterAssignVariable() begin Log.Add('A.Tail'); end; }
+            }
+        }
+    }
+    var
+        Log: Codeunit "NB Log";
+}
+
+xmlport 50142 "NB Checked Wrap"
+{
+    // Break in a validated field element, then a text element around a field.
+    Format = Xml; FormatEvaluate = Xml;
+    UseRequestPage = false;
+    schema
+    {
+        textelement(Root)
+        {
+            tableelement(Row; "NB Row")
+            {
+                fieldelement(Id; Row.Id) { }
+                fieldelement(Txt; Row.Txt) { trigger OnAfterAssignField() begin Log.Assigned('Txt', Format(Row.Txt, 0, 9)); currXMLport.Break(); end; }
+                textelement(Wrap) { fieldelement(Cnt; Row.Cnt) { } }
+            }
+        }
+    }
+    var
+        Log: Codeunit "NB Log";
+}
+
+xmlport 50143 "NB Checked Wrap Table"
+{
+    // Break in a validated field element, then a text element around a table element.
+    Format = Xml; FormatEvaluate = Xml;
+    UseRequestPage = false;
+    schema
+    {
+        textelement(Root)
+        {
+            tableelement(Row; "NB Row")
+            {
+                fieldelement(Id; Row.Id) { }
+                fieldelement(Txt; Row.Txt) { trigger OnAfterAssignField() begin Log.Assigned('Txt', Format(Row.Txt, 0, 9)); currXMLport.Break(); end; }
+                textelement(Wrap) { tableelement(Inner; "NB Rel") { MinOccurs = Zero; fieldelement(Code; Inner.Code) { } } }
+            }
+        }
+    }
+    var
+        Log: Codeunit "NB Log";
+}
+
+xmlport 50144 "NB Checked Text Attr"
+{
+    // Break in a validated field attribute, then a text attribute.
+    Format = Xml; FormatEvaluate = Xml;
+    UseRequestPage = false;
+    schema
+    {
+        textelement(Root)
+        {
+            tableelement(Row; "NB Row")
+            {
+                fieldattribute(Id; Row.Id) { }
+                fieldattribute(Txt; Row.Txt) { trigger OnAfterAssignField() begin Log.Assigned('Txt', Format(Row.Txt, 0, 9)); currXMLport.Break(); end; }
+                textattribute(Tail) { trigger OnAfterAssignVariable() begin Log.Add('A.Tail'); end; }
+            }
+        }
+    }
+    var
+        Log: Codeunit "NB Log";
+}
+
+xmlport 50145 "NB Skip Used"
+{
+    // Skip in OnAfterInitRecord, used by the save before the linked rows, then a validated field.
+    Format = Xml; FormatEvaluate = Xml;
+    UseRequestPage = false;
+    schema
+    {
+        textelement(Root)
+        {
+            tableelement(Row; "NB Row")
+            {
+                tableelement(Inner; "NB Rel")
+                {
+                    LinkTable = Row; LinkFields = Code = field(Rel);
+                    MinOccurs = Zero;
+                    textelement(Note) { MinOccurs = Zero; }
+                }
+                fieldelement(Txt; Row.Txt) { trigger OnAfterAssignField() begin Log.Assigned('Txt', Format(Row.Txt, 0, 9)); end; }
+                trigger OnAfterInitRecord() begin currXMLport.Skip(); end;
+            }
+        }
+    }
+    var
+        Log: Codeunit "NB Log";
+}
+
+xmlport 50146 "NB Text Skip Used"
+{
+    // Skip in a text element, used by the save before the linked rows, then a validated field.
+    Format = Xml; FormatEvaluate = Xml;
+    UseRequestPage = false;
+    schema
+    {
+        textelement(Root)
+        {
+            tableelement(Row; "NB Row")
+            {
+                textelement(Head) { trigger OnAfterAssignVariable() begin currXMLport.Skip(); end; }
+                tableelement(Inner; "NB Rel")
+                {
+                    LinkTable = Row; LinkFields = Code = field(Rel);
+                    MinOccurs = Zero;
+                    textelement(Note) { MinOccurs = Zero; }
+                }
+                fieldelement(Txt; Row.Txt) { trigger OnAfterAssignField() begin Log.Assigned('Txt', Format(Row.Txt, 0, 9)); end; }
+            }
+        }
+    }
+    var
+        Log: Codeunit "NB Log";
+}
+
+xmlport 50147 "NB Outer Break"
+{
+    // Break in a field element of the outer record inside the nested table element, then another field.
+    Format = Xml; FormatEvaluate = Xml;
+    UseRequestPage = false;
+    schema
+    {
+        textelement(Root)
+        {
+            tableelement(Row; "NB Row")
+            {
+                fieldelement(Id; Row.Id) { }
+                tableelement(Inner; "NB Rel")
+                {
+                    MinOccurs = Zero;
+                    fieldelement(Code; Inner.Code) { }
+                    fieldelement(Own; Row.Own) { trigger OnAfterAssignField() begin Log.Assigned('Own', Format(Row.Own, 0, 9)); currXMLport.Break(); end; }
+                    fieldelement(Cnt; Row.Cnt) { }
+                }
+            }
+        }
+    }
+    var
+        Log: Codeunit "NB Log";
+}
+
+xmlport 50148 "NB Checked Attr Tail"
+{
+    // Break in a validated field attribute, then a text element.
+    Format = Xml; FormatEvaluate = Xml;
+    UseRequestPage = false;
+    schema
+    {
+        textelement(Root)
+        {
+            tableelement(Row; "NB Row")
+            {
+                fieldattribute(Id; Row.Id) { }
+                fieldattribute(Txt; Row.Txt) { trigger OnAfterAssignField() begin Log.Assigned('Txt', Format(Row.Txt, 0, 9)); currXMLport.Break(); end; }
+                textelement(Tail) { trigger OnAfterAssignVariable() begin Log.Add('A.Tail'); end; }
+            }
+        }
+    }
+    var
+        Log: Codeunit "NB Log";
+}

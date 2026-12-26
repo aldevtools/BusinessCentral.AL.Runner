@@ -627,6 +627,7 @@ impl Session {
                 };
                 self.report.flow_unwind = None;
                 inst.borrow_mut().xp_text.retain(|(k, _)| *k != 7 && *k != 9);
+                after_assign::note_trigger(inst, name);
                 result
             }
             None => Ok(()),
@@ -928,7 +929,7 @@ impl Session {
                     "XmlPort import of an attribute {name} the schema does not have (error not pinned)"
                 ));
             };
-            after_assign::refuse_after_break(schema, broken, a)?;
+            after_assign::refuse_after_break(inst, schema, broken, a)?;
             match schema.node(a).kind {
                 // A text attribute is trimmed without PreserveWhiteSpace (`" "` is empty, `"  p  "` is `p`: xmlport/
                 // corpus:"LT Y91 Empty Forms Tests"/Y91_Empty_Default_2 `att_space`, `att_padded`) and kept with it (corpus:"LT Y91 Empty Forms Tests"/Y91_Empty_Preserve_2).

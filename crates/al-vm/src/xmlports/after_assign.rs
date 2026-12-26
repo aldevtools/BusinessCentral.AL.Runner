@@ -137,6 +137,9 @@ impl Session {
         let mut flow = None;
         if steps.trigger {
             flow = self.xp_site(inst, schema, node, "onafterassignfield")?;
+            if flow == Some(Flow::Break) {
+                inst.borrow_mut().xp_text.push((BROKEN, node.to_string()));
+            }
         }
         if steps.validate {
             let value = rec.borrow().fields[pos].clone();
@@ -351,15 +354,27 @@ impl Session {
 }
 
 /// The mark in `Instance::xp_text` of a row in which a trigger other than a measured field node's asked for Skip, Break or
-/// BreakUnbound (`asked_before`). A later field trigger takes the request itself, so it is kept apart.
+/// BreakUnbound, or in which a field node inside another element got its value (`asked_before`). A later trigger or save takes
+/// the request itself, so it is kept apart.
 const ASKED: u8 = 20;
+
+/// The mark in `Instance::xp_text` of a row with a Break in a field trigger that `xp_run_import_steps` ran, and the field node.
+const BROKEN: u8 = 21;
 
 /// Starts a row: a row inside no other table element forgets what was asked in the rows before it.
 pub(super) fn row_starts(inst: &Inst, schema: &Schema, node: usize) {
     let above = |c: usize| schema.node(c).parent;
     let inner = std::iter::successors(above(node), |&p| above(p)).any(|p| schema.node(p).kind == Node::Table);
     if !inner {
-        inst.borrow_mut().xp_text.retain(|(k, _)| *k != ASKED);
+        inst.borrow_mut().xp_text.retain(|(k, _)| *k != ASKED && *k != BROKEN);
+    }
+}
+
+/// After trigger `name` ran: marks the row when a trigger other than a field node's asked for something, before the save of the
+/// row uses the request up.
+pub(super) fn note_trigger(inst: &Inst, name: &str) {
+    if name != "onafterassignfield" && Session::xp_flow(inst).is_some() {
+        mark_asked(inst);
     }
 }
 
@@ -367,8 +382,13 @@ pub(super) fn row_starts(inst: &Inst, schema: &Schema, node: usize) {
 /// element or another field element, whose requests are not measured.
 pub(super) fn note_request(inst: &Inst, schema: &Schema, node: usize) {
     let n = schema.node(node);
-    let open = Session::xp_flow(inst).is_some();
-    if (open || n.parent != n.table_node) && !asked_before(inst) {
+    if Session::xp_flow(inst).is_some() || n.parent != n.table_node {
+        mark_asked(inst);
+    }
+}
+
+fn mark_asked(inst: &Inst) {
+    if !asked_before(inst) {
         inst.borrow_mut().xp_text.push((ASKED, String::new()));
     }
 }
@@ -392,14 +412,28 @@ pub(super) fn own_break(inst: &Inst, schema: &Schema, row: usize, node: usize, f
 /// out the rest of the row's fields and the table elements below it (a Break in an attribute: the rest of the attributes) and
 /// saves the row (corpus-pr2909:"XP AAV Row Tests"/XmlPort_AfterAssignValidated_ENo_TwoRows_TextBreak); the import does not do that
 /// yet, so it refuses there (al-runner issue 10969). A Break in the last node changes nothing.
-/// `next` is a field node or a table element; a text element there is not measured.
-pub(super) fn refuse_after_break(schema: &Schema, broken: Option<usize>, next: usize) -> Result<(), Signal> {
-    let Some(node) = broken.filter(|_| matches!(schema.node(next).kind, Node::Field | Node::FieldAttr | Node::Table))
-    else {
+/// A text element or text attribute as `next` is not measured: it refuses anywhere in the row after such a Break in a field that
+/// `xp_run_import_steps` served (`BROKEN`), and keeps main's answer after a field without a visible validation, where main runs it.
+pub(super) fn refuse_after_break(
+    inst: &Inst,
+    schema: &Schema,
+    broken: Option<usize>,
+    next: usize,
+) -> Result<(), Signal> {
+    let node = match schema.node(next).kind {
+        Node::Field | Node::FieldAttr | Node::Table => broken,
+        _ => inst
+            .borrow()
+            .xp_text
+            .iter()
+            .find(|(k, _)| *k == BROKEN)
+            .and_then(|(_, n)| n.parse().ok()),
+    };
+    let Some(node) = node else {
         return Ok(());
     };
     unsupported(format!(
-        "XmlPort import of a row whose OnAfterAssignField of {} asked for Break before its last field (the rest of the row is left out)",
+        "XmlPort import of a row whose OnAfterAssignField of {} asked for Break before its last node (the rest of the row is left out)",
         schema.node(node).name
     ))
 }

@@ -19,7 +19,12 @@ NB Tests::Nested_BreakWithoutNested	ASSUMED xmlport-assign-trigger-then-validate
 NB Tests::Elem_Value_TryFunction	ASSUMED xmlport-assign-trigger-then-validate
 NB Tests::Issue11623_EmptyAttribute_PlainField	ASSUMED xmlport-assign-trigger-then-validate
 NB Tests::Issue11623_TemporaryElement_FieldValidateYes	ASSUMED xmlport-assign-trigger-then-validate
-NB Refused Tests::Elem_BreakMidRow	REFUSED XmlPort import of a row whose OnAfterAssignField of Txt asked for Break before its last field
-NB Refused Tests::Attr_BreakMidAttributes	REFUSED XmlPort import of a row whose OnAfterAssignField of Txt asked for Break before its last field
-NB Refused Tests::Nested_BreakBefore	REFUSED XmlPort import of a row whose OnAfterAssignField of Txt asked for Break before its last field
-NB Refused Tests::NotValidated_BreakMidRow	REFUSED XmlPort import of a row whose OnAfterAssignField of Txt asked for Break before its last field
+NB Refused Tests::Elem_BreakMidRow	REFUSED XmlPort import of a row whose OnAfterAssignField of Txt asked for Break before its last node
+NB Refused Tests::Attr_BreakMidAttributes	REFUSED XmlPort import of a row whose OnAfterAssignField of Txt asked for Break before its last node
+NB Refused Tests::Nested_BreakBefore	REFUSED XmlPort import of a row whose OnAfterAssignField of Txt asked for Break before its last node
+NB Refused Tests::NotValidated_BreakMidRow	REFUSED XmlPort import of a row whose OnAfterAssignField of Txt asked for Break before its last node
+NB Refused Tests::ValidatedBreak_ThenTextElement	REFUSED XmlPort import of a row whose OnAfterAssignField of Txt asked for Break before its last node
+NB Refused Tests::ValidatedBreak_ThenTextElementAroundField	REFUSED XmlPort import of a row whose OnAfterAssignField of Txt asked for Break before its last node
+NB Refused Tests::ValidatedBreak_ThenTextElementAroundTable	REFUSED XmlPort import of a row whose OnAfterAssignField of Txt asked for Break before its last node
+NB Refused Tests::ValidatedBreak_ThenTextAttribute	REFUSED XmlPort import of a row whose OnAfterAssignField of Txt asked for Break before its last node
+NB Refused Tests::ValidatedBreakInAttribute_ThenTextElement	REFUSED XmlPort import of a row whose OnAfterAssignField of Txt asked for Break before its last node
