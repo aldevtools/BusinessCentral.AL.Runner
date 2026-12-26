@@ -1,0 +1,19 @@
+# main refuses these calls; head answers as the corpus measured
+XFN Served::Name_ElementCreate	PINNED corpus:"Xml Invalid Chars Location"/ElemName_Disallowed_DocWriteToText
+XFN Served::Name_ElementCreate_AtTheEnd	PINNED corpus:"Xml Invalid Chars Location"/ElemName_Disallowed_DocWriteToText
+XFN Served::Name_ElementCreate_LineFeed	PINNED corpus:"Xml Invalid Chars Location"/ElemName_Allowed_DocWriteToText
+XFN Served::Name_ElementCreate_HighHalf	PINNED corpus:"Xml Invalid Chars Location"/ElemName_Disallowed_DocWriteToText
+XFN Served::Name_ElementCreate_LowHalf	PINNED corpus:"Xml Invalid Chars Location"/ElemName_Disallowed_DocWriteToText
+XFN Served::Name_SetAttribute	PINNED corpus:"Xml Invalid Chars Location"/SetAttrName_Disallowed_DocWriteToText
+XFN Served::Name_SetAttribute_HighHalf	PINNED corpus:"Xml Invalid Chars Location"/SetAttrName_Disallowed_DocWriteToText
+XFN Served::Name_AttributeCreate	PINNED corpus:"Xml Invalid Chars Location"/AttrName_Disallowed_DocWriteToText
+XFN Served::Name_ProcessingInstruction	PINNED corpus:"Xml Invalid Chars Location"/PITarget_Allowed_DocWriteToText
+XFN Served::Half_Element_WriteToText	PINNED corpus:"LT Xml Invalid Chars"/Element_Create_WriteTo_Text_LoneHalves
+XFN Served::Half_Document_WriteToText	PINNED corpus:"LT Xml Invalid Chars"/Document_WriteTo_Text_LoneHalves
+XFN Served::Half_Document_WriteToStream	PINNED corpus:"LT Xml Invalid Chars"/Document_WriteTo_OutStream_LoneHalves
+XFN Served::Half_Text_WriteToText	PINNED corpus:"LT Xml Invalid Chars"/Text_Create_WriteTo_LoneHalves
+XFN Served::Half_AddedComment_WriteToText	PINNED corpus:"LT Xml Invalid Chars"/Comment_Add_WriteTo_LoneHalves
+XFN Served::Half_SetAttributeNamespace_WriteToText	PINNED corpus:"LT Xml Invalid Chars"/SetAttribute_Namespace_WriteTo_LoneHalves
+XFN Read::Half_ElementInnerText	ASSUMED text-surrogate-half-readers corpus:"LT Xml Invalid Chars"/Element_Create_LoneHalves
+XFN Read::Half_TextValue	ASSUMED text-surrogate-half-readers corpus:"LT Xml Invalid Chars"/Text_Create_LoneHalves
+XFN Read::Half_ProcessingInstructionData	ASSUMED text-surrogate-half-readers corpus:"LT Xml Invalid Chars"/ProcessingInstruction_Create_LoneHalves

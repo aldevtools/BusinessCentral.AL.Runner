@@ -158,7 +158,7 @@ fn list_with(items: Vec<Handle>, origin: ListOrigin) -> Value {
 }
 
 pub(super) fn arg_text(a: &[Value], i: usize) -> Result<String, Signal> {
-    arg_txt(a, i).map(String::from)
+    arg_txt(a, i).map(Txt::into_string)
 }
 
 /// [`arg_text`] with the halves of surrogate pairs it holds: only for a caller that decides what becomes of them.
