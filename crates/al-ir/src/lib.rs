@@ -33,7 +33,7 @@ pub use relation::{MetaRelationArm, RelationArm, RelationCond, RelationSetBy, Re
 pub use translation_files::{
     TranslationFile, TranslationSource, TranslationSourceRef, UnitState, xliff_hash, xliff_object_kind, xliff_part,
 };
-pub use unsourced::{UnsourcedObject, UnsourcedObjects, UnsourcedPackage};
+pub use unsourced::{UnsourcedObject, UnsourcedObjects, UnsourcedPackage, skipped_declares};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct Program {

@@ -427,9 +427,7 @@ impl Session {
             .unsourced_objects
             .declarers(|o| o.kind.label().eq_ignore_ascii_case(kind) && i64::from(o.id) == id);
         if let Some(by) = declared {
-            return Some(format!(
-                "{kind} object {id} is in no app that was loaded: the skipped dependency {by} declares it, and no package with its AL source was found"
-            ));
+            return Some(al_ir::skipped_declares(kind, id, &by));
         }
         ((1..2_000_000_000).contains(&id) && !skipped.is_empty()).then(|| {
             format!(

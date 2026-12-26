@@ -5,6 +5,13 @@ use serde::{Deserialize, Serialize};
 
 use crate::ObjKind;
 
+/// Why a use of the object `id` of `kind`, which the packages `by` declare, cannot be answered.
+pub fn skipped_declares(kind: &str, id: i64, by: &str) -> String {
+    format!(
+        "{kind} object {id} is in no app that was loaded: the skipped dependency {by} declares it, and no package with its AL source was found"
+    )
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct UnsourcedObjects {
     pub packages: Vec<UnsourcedPackage>,
