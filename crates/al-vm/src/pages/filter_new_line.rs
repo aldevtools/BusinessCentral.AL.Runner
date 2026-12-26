@@ -216,11 +216,13 @@ impl Session {
     /// codeunit 83939 "HFP Tests"). The calls with a rule:
     /// - Close, wherever the page stands (Close on the line runs no trigger, corpus pull request 2850,
     ///   RecNew_ThreeRows_Close);
+    /// - OK, which closes the page the same way (corpus pull request 2914, the `_OK` cells);
     /// - on the line: Next, First, and a SetValue or an action, which `filter_line_call_ends` takes as without a rule when
     ///   nothing served it; on the line `New()` started no SetValue;
     /// - on a row of such a page: Next, First and Previous (QV_Edit_G2_RecNew_Save_Four, _UpdateTrue_Four, and corpus pull
     ///   request 2914, the F, L, A, N, M and E cells);
-    /// - Last, wherever `filter_line_move_rule` has one, Previous on the line where it has one, and `New()` on a line below rows.
+    /// - Last, wherever `filter_line_move_rule` has one, Previous on the line where it has one, and `New()` on a line below
+    ///   rows, and on a row of a page of `FilterLine::main_refuses` (`filter_line_new`).
     ///
     /// Every other call has no rule (`leave_filter_line`), a SetValue of a field's control among them: the value goes into the
     /// row the page stood on before these rules. So has a move or a Close after a write to the page's table on a page of
@@ -231,7 +233,7 @@ impl Session {
         call: Option<TestCall>,
         control: Option<&ControlTarget>,
     ) -> Result<(), Signal> {
-        use PageMethod::{Close, Editable, Enabled, First, Invoke, Last, New, Next, Previous, Visible};
+        use PageMethod::{Close, Editable, Enabled, First, Invoke, Last, New, Next, OK, Previous, Visible};
         if !st.borrow().open {
             st.borrow_mut().filter_line = None;
         }
@@ -240,7 +242,6 @@ impl Session {
         };
         let call = match (call, control) {
             (None, _) => return Ok(()),
-            // OK closes the page as `Close()` does (corpus pull request 2914, the `_OK` cells).
             (Some(TestCall::Other(Invoke)), Some(ControlTarget::BuiltIn(name))) if name.eq_ignore_ascii_case("ok") => {
                 TestCall::Page(Close)
             }
@@ -248,6 +249,10 @@ impl Session {
         };
         if line.running {
             return self.leave_filter_line(st);
+        }
+        // `P.OK()` only gives the handle whose `Invoke()` closes the page.
+        if call == TestCall::Page(OK) {
+            return Ok(());
         }
         let on_line = line.cursor.is_none();
         let types_field = matches!(call, TestCall::Write(i)
