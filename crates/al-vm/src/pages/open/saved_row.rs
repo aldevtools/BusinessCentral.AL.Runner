@@ -1,7 +1,8 @@
 //! The Object Options row a report request page with SaveValues keeps what an OK confirmed in (al-runner issue 8250), and
 //! the values the next run of the report reads from it. Pinned by corpus tests/al-language/reports/
 //! corpus:"OBO Object Options Tests" in the shapes it measures (`measured_save`); every other save keeps its values outside
-//! the rows, as before, and a later change to the rows refuses its next read. The values themselves stay in
+//! the rows, as before, a DeleteAll over its row takes its values
+//! (`saved_rows_deleted`), and a row AL writes under its key refuses its next read. The values themselves stay in
 //! `PageClients::saved_values` (`values.rs`); the row decides whether and which of them a run shows.
 //!
 //! The Object Options row of a report request page with SaveValues (al-runner issue 8250, pinned by
@@ -14,8 +15,8 @@
 //! that does not commit, rows AL changed since the OK, or a row under the key other than the
 //! runtime's own written row of the report (`SavedRow::is_written_row`, also used by the read) keep
 //! the values outside the rows. The next run reads the row through `saved_through_row` (called by
-//! `restore_page_values`): no change by AL to the rows since keeps the stored values; the row as
-//! written gives them too; no row gives blank on the measured read; the rest refuses. State:
+//! the readers in `values.rs`): no change by AL to the rows since keeps the stored values; the row as
+//! written gives them too; no row gives blank on the measured read and without the page; the rest refuses. State:
 //! `PageClients::saved_rows` and `saved_row_pending`.
 
 use super::*;
@@ -40,9 +41,6 @@ const UNREAD_STAMPS: [u32; 4] = [2_000_000_001, 2_000_000_002, 2_000_000_003, 2_
 
 /// The declared globals of the probe report, one Text (:37-38), under any name (`pinned_body.rs`).
 const PROBE_GLOBALS: &[&str] = &["var «V»: Text"];
-
-/// What a SaveValues page stored (`PageClients::saved_values`): (owner, global slot, value).
-type Stored = Vec<(Option<usize>, usize, Value)>;
 
 /// Whether the values a report's request page stored stand in an Object Options row.
 #[derive(Clone, Debug)]
@@ -137,13 +135,7 @@ impl Session {
                 return Ok(());
             }
         };
-        // The written row (:178-214): its key, Created By, Public Visible and Temporary No (the blank row's), Option Data.
-        let mut row = blank(&t);
-        let key = self.saved_row_key(&t, object as usize);
-        for (id, v) in &key {
-            row[pos(&t, *id)] = v.clone();
-        }
-        row[pos(&t, F_CREATED_BY)] = key[3].1.clone();
+        let mut row = self.saved_row_columns(&t, object as usize);
         // Only that Option Data holds the value as UTF-8 text is pinned (:197), not the text: every look at it refuses.
         let mark: Arc<str> = Arc::from(al_builtins::stream::SAVED_OPTION_DATA);
         let blob = al_builtins::stream::new_blob();
@@ -157,7 +149,7 @@ impl Session {
             .map(|(p, _)| (p, row[p].clone()))
             .collect();
         let cx = self.cx.clone();
-        let pk: Vec<Value> = key.iter().map(|(_, v)| v.clone()).collect();
+        let pk = self.saved_row_key(&t, object as usize).map(|(_, v)| v);
         // Every probe test deletes the rows first (:232 writes after a delete), so an OK over a standing row is not measured.
         // The runtime's own written row of this report is written over; any other row under the key (AL's, or the
         // runtime's after AL edited it) stays as it is and the values are kept outside the rows: main's result.
@@ -266,14 +258,60 @@ impl Session {
         ]
     }
 
-    /// Before a request page shows what `saved` holds (`restore_page_values`): what the Object Options row of the save leaves of
+    /// The written row of report `object` (:178-214) without its Option Data and system fields: its key, Created By, Public Visible
+    /// and Temporary No (the blank row's).
+    fn saved_row_columns(&self, t: &al_data::TableDef, object: usize) -> al_data::Row {
+        let mut row = blank(t);
+        let key = self.saved_row_key(t, object);
+        row[pos(t, F_CREATED_BY)] = key[3].1.clone();
+        for (id, v) in key {
+            row[pos(t, id)] = v;
+        }
+        row
+    }
+
+    /// After a `DeleteAll` of `rec` on table `t`. BC deletes the Object Options row of every report whose key and columns pass the
+    /// filters, and the next run of such a report starts blank, with or without its request page, static, of a variable or an
+    /// Execute, whatever run stored the values (corpus:"OBV Var Run Tests"/NoRequestPage_DeleteRows_RunsBlankAndWritesNoRow,
+    /// VarExecute_DeleteRows_RunsBlank, StaticRunModal_DeleteRows_VarRunShowsBlank, VarRun_DeleteRows_NextRunShowsBlank). A row the
+    /// runtime keeps outside the table is no row the statement found, so its values go here. A filter on a system field of that
+    /// row, marks, and a delete while the report runs (its row is written when the run ends) keep the values: not measured.
+    pub(crate) fn saved_rows_deleted(&mut self, t: &al_data::TableDef, rec: &Rec) -> Result<(), Signal> {
+        let options = self.engine.program.objects[t.object as usize].id == Some(OBJECT_OPTIONS);
+        if !options || rec.borrow().temporary || rec.borrow().marked_only {
+            return Ok(());
+        }
+        let (filters, flow_filters) = self.split_filters(rec)?;
+        let unknown =
+            |id: u32| id == crate::hostvalues::SYSTEM_ID || id == F_OPTION_DATA || UNREAD_STAMPS.contains(&id);
+        if !flow_filters.is_empty() || filters.iter().any(|f| unknown(t.fields[f.field].id)) {
+            return Ok(());
+        }
+        let running = |object: u32| {
+            (self.report.report_running.iter()).any(|r| r.inst.upgrade().is_some_and(|i| i.borrow().object == object))
+        };
+        let kept: Vec<u32> = (self.pages.saved_values.keys().copied())
+            .filter(|o| self.engine.program.objects[*o as usize].report.is_some() && !running(*o))
+            .filter(|o| self.pages.saved_rows.get(o).is_none_or(|e| e.written.is_none()))
+            .collect();
+        for object in kept {
+            let row = self.saved_row_columns(t, object as usize);
+            if al_builtins::filter::row_passes(&row, &filters)? {
+                self.pages.saved_values.remove(&object);
+                self.pages.saved_rows.remove(&object);
+            }
+        }
+        Ok(())
+    }
+
+    /// Before a report takes what `saved` holds, or its request page shows it (`shown`), for every reader in `values.rs`: what the Object Options row of the save leaves of
     /// it. `None`: nothing is restored.
     pub(in crate::pages) fn saved_through_row(
         &mut self,
-        st: &St,
-        saved: Option<Stored>,
-    ) -> Result<Option<Stored>, Signal> {
-        let object = st.borrow().object;
+        object: u32,
+        saved: Option<Saved>,
+        shown: bool,
+    ) -> Result<Option<Saved>, Signal> {
         let (Some(entry), Some(t)) = (
             self.pages.saved_rows.get(&object).cloned(),
             self.table_def(OBJECT_OPTIONS),
@@ -292,21 +330,25 @@ impl Session {
         if !entry.al_changed && !self.store.tables_changed_since(entry.since).contains(&t.object) {
             return Ok(saved);
         }
-        if entry.written.is_none() {
-            return refuse("a change to the rows that follows a save the runtime keeps outside them");
-        }
-        let key = self.saved_row_key(&t, object as usize);
         let cx = self.cx.clone();
-        let pk: Vec<Value> = key.iter().map(|(_, v)| v.clone()).collect();
-        let row = self.store.get(&cx, &t, &pk)?;
-        match row {
+        let pk = self.saved_row_key(&t, object as usize).map(|(_, v)| v);
+        match self.store.get(&cx, &t, &pk)? {
+            // The values are kept outside the rows and only rows of other keys changed: a run without the page takes them (:259
+            // another report's row is deleted). A DeleteAll over this report's own row took them (`saved_rows_deleted`).
+            None if entry.written.is_none() && !shown => Ok(saved),
+            _ if entry.written.is_none() => {
+                refuse("a change to the rows that follows a save the runtime keeps outside them")
+            }
             // The row the runtime wrote, with every column as written, also after it was deleted and inserted again: what
             // was stored (:218, :277).
             Some(r) if entry.is_written_row(&t, &r) => Ok(saved),
             // No row under this session's key, read by the static RunModal with no write transaction open (:114-121
             // `RunRead`): the page's own values (:232 delete, :259 another report keeps its row, :321 another User Name, :339
-            // another Company Name, :357 another Parameter Name, :374 after a Cancel).
-            None if self.static_run_modal_read() && matches!(self.in_write_transaction(), Ok(false)) => Ok(None),
+            // another Company Name, :357 another Parameter Name, :374 after a Cancel). A run without the page starts blank too
+            // (corpus:"OBV Var Run Tests"/NoRequestPage_DeleteRows_RunsBlankAndWritesNoRow).
+            None if !shown || (self.static_run_modal_read() && matches!(self.in_write_transaction(), Ok(false))) => {
+                Ok(None)
+            }
             None => {
                 refuse("a deleted or moved row, read by a run other than the static RunModal or in a write transaction")
             }
