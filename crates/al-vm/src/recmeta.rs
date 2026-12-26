@@ -1168,7 +1168,7 @@ impl Session {
             target_temporary: d.temporary,
         };
         self.move_blobs(table, &mut d.fields, None, how, holder)?;
-        Session::blobs_of_other_record(&d);
+        Session::blobs_of_other_record(&d, &src.borrow().fields);
         d.filters = s.filters;
         // The page's view mark comes over with Record.Copy (`R.Copy(PageRec)`, corpus PR 1622 ConsistentGuardedRunPageConst.al
         // :945-:1020), not with RecordRef.Copy; `s` is a clone, which never carries it (`PageViewMark`).

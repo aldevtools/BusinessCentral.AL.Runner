@@ -1765,7 +1765,6 @@ impl Session {
             d.read_isolation = s.read_isolation;
             let before =
                 self.replace_record_fields(dst, &mut d, s.fields.clone(), crate::records::WholeWriter::SetTable);
-            Session::blobs_of_other_record(&d);
             // The row version comes over with the fields, and the read that gave it or write that gave it (FB5, GB5 and FB5t of corpus PR
             // 2325, open, record/crud/FailedInsertEdgeShapes.al: Get and FindSet; W5 and R1 of corpus PR 2327, open: a RecordRef).
             let entry = s.version_entry.carried(VersionVia::SetTable);
@@ -1776,6 +1775,7 @@ impl Session {
             if let Some(how) = BlobMove::set_table(args.len(), share) {
                 self.move_blobs(s.table as usize, &mut d.fields, Some(&before), how, self.holder(&s))?;
             }
+            Session::blobs_of_other_record(&d, &s.fields);
             d.probed_source = crate::blob_transfer::set_table_target(&d, share, self.commits);
             d.filters = s.filters.clone();
             d.key = s.key;

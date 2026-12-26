@@ -394,6 +394,7 @@ codeunit 50101 "NCB Tests"
     var
         Row: Record "NCB Row";
         Src: Record "NCB Row";
+        Other: Record "NCB Row";
     begin
         Reset();
         Row.Key1 := 1;
@@ -410,6 +411,7 @@ codeunit 50101 "NCB Tests"
     var
         Row: Record "NCB Row";
         Src: Record "NCB Row";
+        Other: Record "NCB Row";
         OutS: OutStream;
     begin
         Reset();
@@ -658,6 +660,7 @@ codeunit 50101 "NCB Tests"
     var
         Row: Record "NCB Row";
         Src: Record "NCB Row";
+        Other: Record "NCB Row";
     begin
         Reset();
         Row.Key1 := 1;
@@ -1534,6 +1537,7 @@ codeunit 50101 "NCB Tests"
     var
         Row: Record "NCB Row" temporary;
         Src: Record "NCB Row";
+        Other: Record "NCB Row";
     begin
         Reset();
         Row.Key1 := 1;
@@ -2603,6 +2607,62 @@ codeunit 50101 "NCB Tests"
         Row.Key1 := 5;
         Row.Key1 := 1;
         W(Row, 'four');
+        Row.CalcFields(Content);
+        Expect(Row, 'hello');
+    end;
+
+    // The record set into a stored record by RecordRef.GetTable and SetTable, before.
+    [Test]
+    procedure Temp_SetTableIntoStored_Calc()
+    var
+        Row: Record "NCB Row" temporary;
+        Src: Record "NCB Row";
+        Other: Record "NCB Row";
+        RR: RecordRef;
+    begin
+        Reset();
+        Row.Key1 := 1;
+        Row.Insert();
+        RR.GetTable(Row);
+        RR.SetTable(Other);
+        PrepStored(Src);
+        Row.Content := Src.Content;
+        Row.CalcFields(Content);
+        Expect(Row, 'hello');
+    end;
+
+    // The record assigned to a stored record, before.
+    [Test]
+    procedure Temp_AssignedIntoStored_Calc()
+    var
+        Row: Record "NCB Row" temporary;
+        Src: Record "NCB Row";
+        Other: Record "NCB Row";
+    begin
+        Reset();
+        Row.Key1 := 1;
+        Row.Insert();
+        Other := Row;
+        PrepStored(Src);
+        Row.Content := Src.Content;
+        Row.CalcFields(Content);
+        Expect(Row, 'hello');
+    end;
+
+    // The record copied into a stored record, before.
+    [Test]
+    procedure Temp_CopiedIntoStored_Calc()
+    var
+        Row: Record "NCB Row" temporary;
+        Src: Record "NCB Row";
+        Other: Record "NCB Row";
+    begin
+        Reset();
+        Row.Key1 := 1;
+        Row.Insert();
+        Other.Copy(Row);
+        PrepStored(Src);
+        Row.Content := Src.Content;
         Row.CalcFields(Content);
         Expect(Row, 'hello');
     end;

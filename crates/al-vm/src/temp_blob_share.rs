@@ -280,13 +280,17 @@ impl Session {
         }
     }
 
-    /// The fields of another record went into `r`. In a database record each Blob is then a value nobody saved there (assumption
+    /// The fields of another record, `source`, went into `r`. In a database record each Blob is then a value nobody saved there (assumption
     /// `blob-calcfields-by-stored-row`), but for one the source's own Insert or Modify stored (`Replaced::Saved`).
     /// `Replaced::Assigned` stays: it is unsaved too, and a copy back into the temporary record still shares its row.
-    pub(crate) fn blobs_of_other_record(r: &RecordState) {
+    /// A buffer the source still holds keeps its state: that is the source's, whose row it may share.
+    pub(crate) fn blobs_of_other_record(r: &RecordState, source: &[Value]) {
         if !r.temporary {
-            for v in r.fields.iter() {
+            for (v, from) in r.fields.iter().zip(source) {
                 if let Value::Blob(b) = v {
+                    if matches!(from, Value::Blob(s) if std::sync::Arc::ptr_eq(b, s)) {
+                        continue;
+                    }
                     let mut b = b.borrow_mut();
                     if !matches!(b.replaced, Replaced::Saved | Replaced::Assigned { .. }) {
                         b.replaced = Replaced::Yes;
