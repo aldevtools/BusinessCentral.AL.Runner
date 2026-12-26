@@ -568,14 +568,14 @@ codeunit 50122 "Refused Tests"
 }
 
 /// The line beside the corpus pin says what the server answered that the corpus was measured on. It is for
-/// `al-test-cli` alone: `al-runner` answers for the environment it was asked for (al-runner issue 12168).
+/// `al-test-cli` alone: `al-runner` answers 'NAV' (al-runner issue 12168).
 #[test]
 fn the_measured_server_line_of_a_checkout_changes_nothing_for_al_runner() {
     let d = tempfile::tempdir().unwrap();
     std::fs::create_dir(d.path().join("metrics")).unwrap();
     std::fs::write(
         d.path().join("metrics/measured-server.txt"),
-        "600cb7324e0473968dfc2b2ebc419cfde9fd4bcf XYZ\n",
+        "600cb7324e0473968dfc2b2ebc419cfde9fd4bcf FIN\n",
     )
     .unwrap();
     let app = one_file_app(
@@ -591,7 +591,7 @@ fn the_measured_server_line_of_a_checkout_changes_nothing_for_al_runner() {
     [Test]
     procedure Sandbox()
     begin
-        if Session.ApplicationIdentifier() <> 'FIN' then
+        if Session.ApplicationIdentifier() <> 'NAV' then
             Error('sandbox: %1', Session.ApplicationIdentifier());
     end;
 }

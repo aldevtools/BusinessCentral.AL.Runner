@@ -631,10 +631,10 @@ pub trait Ctx: FormatCtx {
     fn install_without_client(&self) -> bool {
         false
     }
-    /// The application identifier the run's server is known to answer: 'NAV' on an on-prem server, else what a
-    /// measured sandbox server answered. `None`: the default sandbox (`Session.ApplicationIdentifier`, registry.rs).
-    fn server_application_identifier(&self) -> Option<String> {
-        None
+    /// What `Session.ApplicationIdentifier()` answers: 'NAV', except in a run compared with a sandbox server that
+    /// measured another value (registry.rs).
+    fn application_identifier(&self) -> String {
+        "NAV".to_string()
     }
     /// Whether a test codeunit is being run by the test runner (under TestIsolation = Codeunit).
     fn in_test_run(&self) -> bool {

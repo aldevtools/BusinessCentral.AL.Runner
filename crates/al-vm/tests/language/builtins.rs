@@ -1782,46 +1782,13 @@ fn task_scheduler_can_create_task_is_false() {
     assert!(matches!(run(src, "F"), Ok(Value::Boolean(false))));
 }
 
-/// `Session.ApplicationIdentifier()` on `host`, and whether the call set the assumption mark.
-fn application_identifier_on(host: al_host::Host) -> (String, bool) {
-    use al_builtins::assumptions::{Assumption, clear_hits, marked};
+/// Red first: `Session.ApplicationIdentifier` was refused as not implemented, which stopped
+/// Base App's `Environment Information Impl.` and so every `Environment Information` call.
+/// Measured on real BC: 'NAV' (session-system/TestEnvironmentUserTenantContracts.al:238).
+#[test]
+fn session_application_identifier_is_nav() {
     let src = "codeunit 50100 C { procedure F(): Text begin exit(Session.ApplicationIdentifier()); end; }";
-    let lowered = al_testkit::compile(src);
-    let engine = Engine::new(lowered.program.clone(), al_testkit::blocked(&lowered));
-    let mut built = al_testkit::Built {
-        session: Session::with_host(engine, host),
-        lowered,
-    };
-    let (object, routine) = built.routine_in("C", "F");
-    clear_hits();
-    match built.call(object, routine, vec![]) {
-        Ok((Value::Text(t), _)) => (t.to_string(), marked(Assumption::ApplicationIdentifierSandboxFin)),
-        other => panic!("{other:?}"),
-    }
-}
-
-/// The application identifier belongs to the kind of server (al-runner issue 12168): a sandbox tier answers 'FIN'
-/// (corpus-pr2655:"PV Environment Testability"), an on-prem server 'NAV'.
-#[test]
-fn session_application_identifier_follows_the_environment() {
-    use al_host::{Environment, Host};
-    assert_eq!(
-        application_identifier_on(Host::deterministic()),
-        ("FIN".to_string(), true)
-    );
-    let onprem = Host::deterministic().in_environment(Environment::OnPrem);
-    assert_eq!(application_identifier_on(onprem), ("NAV".to_string(), false));
-}
-
-/// A host told what its measured server answers gives that, with no assumption mark; the on-prem setting is 'NAV'
-/// whatever the measured sandbox server says.
-#[test]
-fn session_application_identifier_of_a_measured_server() {
-    use al_host::{Environment, Host};
-    let measured = |v: &str| Host::deterministic().with_measured_application_identifier(Some(v.to_string()));
-    assert_eq!(application_identifier_on(measured("NAV")), ("NAV".to_string(), false));
-    let onprem = measured("FIN").in_environment(Environment::OnPrem);
-    assert_eq!(application_identifier_on(onprem), ("NAV".to_string(), false));
+    assert!(matches!(run(src, "F"), Ok(Value::Text(t)) if t == "NAV"));
 }
 
 /// Red first: `ProductName.Full()`, `Short()` and `Marketing()` were refused as not implemented.

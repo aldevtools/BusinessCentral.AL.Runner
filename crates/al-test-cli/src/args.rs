@@ -436,7 +436,12 @@ INPUT
   --no-download               never fetch a dependency app from the artifact feed
   --environment ENV           the server Environment Information describes: saas (default, a sandbox) or
                               onprem (IsSaaS and IsSandbox No until a test library changes them;
-                              an unprobed assumption Microsoft's suites need)
+                              an unprobed assumption Microsoft's suites need). On saas, IsOnPrem and
+                              ApplicationIdentifier follow metrics/measured-server.txt; al-runner answers
+                              Yes and 'NAV'. After the next corpus update the two answer differently
+                              until issue 12168 is closed: on the measured container the tenant id is
+                              'common', so code that expects a Guid there fails when IsOnPrem is No;
+                              an online sandbox is not measured
   --companies NAMES|all       the companies of the database, session company first, comma separated (or `all`):
                               per-company install code of the apps under test runs once in each (ADR-046).
                               Default: `companies` in oracle.toml, else one company

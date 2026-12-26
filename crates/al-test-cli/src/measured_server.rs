@@ -1,6 +1,6 @@
 //! `metrics/measured-server.txt`: what the server that the pinned corpus was measured on answers to
-//! `Session.ApplicationIdentifier()`, so a corpus run is compared with that server and not with the newer one
-//! al-runner follows (al-runner issue 12168; deleted by issue 12171).
+//! `Session.ApplicationIdentifier()`, so a corpus run is compared with that server. al-runner does not read it and
+//! answers 'NAV' (al-runner issue 12168; deleted with it, issue 12171).
 
 use std::path::Path;
 

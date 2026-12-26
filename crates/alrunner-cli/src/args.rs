@@ -1253,11 +1253,16 @@ OTHER
                          with dynamicsnav://. They need an http address; with https only Web, Current,
                          Background, Management and NAS answer, the other forms are refused.
     --environment ENV    The server Environment Information describes: `saas` (default; a sandbox:
-                         IsSaaS and IsSandbox Yes, IsOnPrem No, ApplicationIdentifier 'FIN') or
-                         `onprem` (IsOnPrem Yes, ApplicationIdentifier 'NAV', IsSaaS and IsSandbox
-                         No until a test library's SetTestability* calls change them; Microsoft's own test suites expect this,
+                         IsSaaS, IsSandbox and IsOnPrem all Yes) or
+                         `onprem` (IsSaaS and IsSandbox No until a test library's
+                         SetTestability* calls change them; Microsoft's own test suites expect this,
                          for example codeunit 134614). The on-prem values are an unprobed assumption
                          (docs/probes-needed.md). Business Central online is not measured.
+                         After the next corpus update, corpus runs (the runner's own tests against
+                         real BC) and user runs answer IsOnPrem differently on `saas` until issue
+                         12168 is closed: a newer sandbox container answers No. al-runner keeps Yes,
+                         because on that container the tenant id is 'common' and code that expects a
+                         Guid there fails when IsOnPrem is No; an online sandbox is not measured.
     --companies NAMES    The companies of the database, comma separated, the session company first, or
                          `all` (every company of the restored test data, the session company first). The
                          per-company install code of the apps under test runs once in each company, then

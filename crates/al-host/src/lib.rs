@@ -103,9 +103,11 @@ pub fn check_server_url(url: &str) -> Result<String, String> {
 /// (`--environment`, ADR-014 amendment 2026-10-15).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Environment {
-    /// The probed oracle tier: a SaaS-like sandbox (`IsSaaS` and `IsSandbox` Yes, `IsProduction` No).
-    /// `Session.ApplicationIdentifier()` is 'FIN' there, so System Application's `IsOnPrem` is No
-    /// (al-builtins `native/registry.rs`).
+    /// The probed oracle tier: a SaaS-like sandbox (`IsSaaS` and `IsSandbox` Yes, `IsProduction` No). `IsOnPrem` reads
+    /// `Session.ApplicationIdentifier()`, not this setting: 'NAV' and Yes, except in a corpus run whose measured server
+    /// answered otherwise. After the next corpus update corpus runs and user runs answer it differently until al-runner
+    /// issue 12168 is closed: on the measured container the tenant id is 'common', so code that expects a Guid there
+    /// fails when `IsOnPrem` is No; an online sandbox is not measured (al-builtins `native/registry.rs`).
     #[default]
     Saas,
     /// An on-prem server, which Microsoft's own test suites run on: `IsSaaS`, `IsSandbox` No until
@@ -930,7 +932,7 @@ pub struct Host {
     /// `SuiteEntry::server_settings`). `None`: the tier sets none and [`Identity::server_base_url`] answers.
     pub public_base_urls: Option<PublicBaseUrls>,
     /// What `Session.ApplicationIdentifier()` answered on the sandbox server a run is compared with
-    /// (`al-test-cli`'s line beside the corpus pin). `None`: no server named it.
+    /// (`al-test-cli`'s line beside the corpus pin). `None`: none named, so 'NAV'.
     pub measured_application_identifier: Option<String>,
 }
 

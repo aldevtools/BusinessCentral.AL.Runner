@@ -771,10 +771,13 @@ impl al_builtins::native::Ctx for Session {
     fn install_without_client(&self) -> bool {
         self.install_without_client
     }
-    fn server_application_identifier(&self) -> Option<String> {
-        match self.host.identity.environment() {
-            al_host::Environment::OnPrem => Some("NAV".to_string()),
-            al_host::Environment::Saas => self.host.measured_application_identifier.clone(),
+    fn application_identifier(&self) -> String {
+        match (
+            self.host.identity.environment(),
+            &self.host.measured_application_identifier,
+        ) {
+            (al_host::Environment::Saas, Some(measured)) => measured.clone(),
+            _ => "NAV".to_string(),
         }
     }
     fn in_test_run(&self) -> bool {

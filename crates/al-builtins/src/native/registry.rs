@@ -257,15 +257,14 @@ pub(super) const REGISTRY: &[(&str, NativeFn)] = &[
             .into();
         Ok(Value::Option(0, members))
     }),
-    // It belongs to the kind of server: 'FIN' on a sandbox tier, so System Application's IsOnPrem() is No there
-    // (corpus-pr2655:"PV Environment Testability"), 'NAV' with `--environment onprem`. A run compared with a
-    // measured server answers what that server answered (`Ctx::server_application_identifier`).
+    // The pinned corpus measured 'NAV' on its sandbox server (corpus:"Probe Environment Contracts"/SystemFunctions_Answers,
+    // corpus:"Probe Environment Contracts"/EnvironmentInformation_Answers); a newer server measured 'FIN', not yet in the
+    // pin (corpus-pr2655:"PV Environment Testability"). `Ctx::application_identifier` says which one a run gives. After
+    // the next corpus update, corpus runs and user runs answer System Application's IsOnPrem() differently until
+    // al-runner issue 12168 is closed: on the measured container the tenant id is 'common', so code that expects a Guid
+    // there fails when IsOnPrem is No; an online sandbox is not measured.
     ("Session.ApplicationIdentifier#1", |c, _, _| {
-        let identifier = c.server_application_identifier().unwrap_or_else(|| {
-            crate::assumptions::assume(crate::assumptions::Assumption::ApplicationIdentifierSandboxFin);
-            "FIN".to_string()
-        });
-        Ok(Value::Text(identifier.into()))
+        Ok(Value::Text(c.application_identifier().into()))
     }),
     ("ProductName.Full#1", |_, _, _| {
         Ok(Value::Text("Dynamics 365 Business Central".into()))
