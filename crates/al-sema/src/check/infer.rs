@@ -488,14 +488,22 @@ impl<'a> Checker<'a> {
         }
         let name = name_of(&callee);
         let own = self.members[sc.self_obj].procedures_named(&name);
-        // A TryFunction returns a Boolean without declaring one (corpus:"LT ErT Try Basics"/TryReturnValues).
-        let try_function = self
+        if own.is_empty() || own.iter().any(|p| p.ret.is_some()) || sc_has_var(sc, &name.to_lowercase()) {
+            return;
+        }
+        // A TryFunction returns a Boolean without declaring one (corpus:"LT ErT Try Basics"/TryReturnValues). The routine
+        // the call binds answers it: in a table extension `self_obj` is the extended table, which does not declare it.
+        if let Some(&Res::Proc { object, offset }) = self.res_at(sc, rhs)
+            && self.is_try_function(object, offset)
+        {
+            return self.al_try_result_into_other_type(sc, rhs, target);
+        }
+        let has_try_overload = self
             .ws
             .object_ast(sc.self_obj)
             .routines()
             .any(|r| r.name().eq_ignore_ascii_case(&name) && r.is_try_function());
-        if try_function || own.is_empty() || own.iter().any(|p| p.ret.is_some()) || sc_has_var(sc, &name.to_lowercase())
-        {
+        if has_try_overload {
             return;
         }
         self.diag(
@@ -504,6 +512,27 @@ impl<'a> Checker<'a> {
             "AL0122",
             format!("Cannot implicitly convert type 'None' to '{target}'"),
         );
+    }
+
+    /// Whether the routine of `object` at `offset` carries `[TryFunction]`.
+    fn is_try_function(&self, object: usize, offset: usize) -> bool {
+        self.ws
+            .object_ast(object)
+            .routines()
+            .any(|r| usize::from(r.syntax().text_range().start()) == offset && r.is_try_function())
+    }
+
+    /// AL0122 (corpus-pr99999 must-not-compile 6223): the result of a TryFunction is a Boolean, and a scalar target of
+    /// another type does not take it.
+    fn al_try_result_into_other_type(&mut self, sc: &Scope, rhs: &SyntaxNode, target: &Ty) {
+        if *target != Ty::Boolean {
+            self.diag(
+                sc,
+                rhs,
+                "AL0122",
+                format!("Cannot implicitly convert type 'Boolean' to '{target}'"),
+            );
+        }
     }
 
     /// AL0122 (corpus must-not-compile 3215): `P.M()` on a local Page variable names a procedure of the page that

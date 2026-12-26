@@ -2187,6 +2187,53 @@ fn al0122_exit_value_and_a_procedure_without_a_result() {
     assert!(codes(&[try_fn]).is_empty(), "{:?}", messages(try_fn));
 }
 
+/// al-runner issue 11244 (corpus-pr99999:"ERR TryExt Tests", corpus-pr99999:must-not-compile:6223-tryfunction-result-assigned-to-other-type):
+/// a TryFunction of a table extension gives a Boolean, also to a sibling extension, and no other type; a procedure of the
+/// extension without a result stays AL0122 from None, also beside a sibling's local TryFunction of the same name.
+#[test]
+fn al0122_result_of_a_try_function_of_a_table_extension() {
+    let table = "table 50000 T { fields { field(1; K; Integer) { } } }";
+    let extension = |id: u32, body: &str| format!("tableextension {id} \"E{id}\" extends T {{ {body} }}");
+    let own = |target: &str| {
+        let run = format!("procedure Run1() var V: {target}; begin V := TryIt(); end;");
+        extension(
+            50001,
+            &format!("[TryFunction] local procedure TryIt() begin end; {run}"),
+        )
+    };
+    let of = |sources: &[&str]| messages(&[&[table], sources].concat().join(" "));
+    assert!(of(&[&own("Boolean")]).is_empty());
+    for target in [
+        "Integer",
+        "BigInteger",
+        "Decimal",
+        "Text",
+        "Code[20]",
+        "Date",
+        "Time",
+        "DateTime",
+        "Guid",
+    ] {
+        let want = format!("AL0122 Cannot implicitly convert type 'Boolean' to '{target}'");
+        assert_eq!(of(&[&own(target)]), vec![want.clone()]);
+        let codeunit = format!(
+            "codeunit 50003 C {{ [TryFunction] local procedure TryIt() begin end; procedure Run1() var V: {target}; begin V := TryIt(); end; }}"
+        );
+        assert_eq!(messages(&codeunit), vec![want]);
+    }
+    let public = extension(50001, "[TryFunction] procedure TryIt() begin end;");
+    let caller = extension(50002, "procedure Run2() var Ok: Boolean; begin Ok := TryIt(); end;");
+    assert!(of(&[&public, &caller]).is_empty());
+    let none = extension(
+        50002,
+        "local procedure TryIt() begin end; procedure Run2() var Ok: Boolean; begin Ok := TryIt(); end;",
+    );
+    let none_message = vec!["AL0122 Cannot implicitly convert type 'None' to 'Boolean'"];
+    assert_eq!(of(&[&none]), none_message);
+    let local = extension(50001, "[TryFunction] local procedure TryIt() begin end;");
+    assert_eq!(of(&[&local, &none]), none_message);
+}
+
 // TestType on a Test codeunit compiles on BC (corpus:"LT X Iso None",
 // codeunits 75020-75023, every value of the enum: UnitTest, IntegrationTest, Uncategorized, AITest).
 #[test]

@@ -1,0 +1,9 @@
+# key	entry
+TFE Tests::LocalVariable	ASSUMED table-extension-try-result-assigned (corpus PR 99999)
+TFE Tests::Overload	ASSUMED table-extension-try-result-assigned (corpus PR 99999)
+TFE Tests::ArrayElement	ASSUMED table-extension-try-result-assigned (corpus PR 99999)
+TFE Tests::OtherExtension	ASSUMED table-extension-try-result-assigned (corpus PR 99999)
+TFE Tests::FieldTrigger	ASSUMED table-extension-try-result-assigned (corpus PR 99999)
+TFE Tests::InsertTrigger	ASSUMED table-extension-try-result-assigned (corpus PR 99999)
+TFE Tests::WriteToXRec	ASSUMED table-extension-try-result-assigned (corpus PR 99999)
+TFE Tests::StatementStillThrows	ASSUMED table-extension-try-result-assigned (corpus PR 99999)
