@@ -307,6 +307,7 @@ mod own_area_caption;
 mod triggerless_action;
 pub(crate) use code_close_veto::{CodeCloseVeto, PageTrigger, TriggerKind};
 mod client_arithmetic;
+mod control_places;
 mod controls;
 mod cue_part_visible;
 mod cue_value;

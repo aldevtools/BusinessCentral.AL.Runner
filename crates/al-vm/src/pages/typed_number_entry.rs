@@ -124,16 +124,14 @@ impl Session {
         d: rust_decimal::Decimal,
         typed: bool,
         on_the_page: bool,
-        places: Option<(u32, u32)>,
+        fmt: &ControlFormat,
     ) -> String {
-        let control = al_builtins::pagefmt::decimal_text(&d, places.unwrap_or((2, 2)));
-        let shown = match typed {
-            true => d.to_string(),
-            false => control.replace(',', ""),
-        };
-        // A bound of the page field shows the control's text (corpus:"LT P119 PgProps Tests"/P119_PageMinMax).
-        let pinned = if on_the_page { control } else { format!("{d:.2}") };
-        if shown != pinned {
+        let (control, before) = fmt.decimal_texts(&d);
+        let shown = if typed { d.to_string() } else { control.replace(',', "") };
+        // Without the assumption a number with more than two places was refused, and a bound of the page field showed the control's
+        // text (corpus:"LT P119 PgProps Tests"/P119_PageMinMax).
+        let pinned = if on_the_page { before } else { format!("{d:.2}") };
+        if shown != pinned || d.normalize().scale() > 2 {
             assume(Assumption::TestPageTypedDecimalPlaces);
         }
         shown

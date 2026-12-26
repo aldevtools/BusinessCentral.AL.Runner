@@ -958,10 +958,7 @@ impl Session {
                 Value::BigInteger(i) => Some((rust_decimal::Decimal::from(*i), i.to_string())),
                 Value::Decimal(d) if under || over => {
                     let typed = !from_variant && matches!(arg, Value::Text(_) | Value::Code(_));
-                    Some((
-                        *d,
-                        self.decimal_beyond_bound(*d, typed, on_the_page, fmt.decimal_places),
-                    ))
+                    Some((*d, self.decimal_beyond_bound(*d, typed, on_the_page, &fmt)))
                 }
                 _ => None,
             };
