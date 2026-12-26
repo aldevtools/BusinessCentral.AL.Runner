@@ -8,7 +8,7 @@ use al_builtins::value::Value;
 
 const BASE: &str = r#"
 table 50900 Seen { fields { field(1; Id; Integer) { AutoIncrement = true; } field(2; E; Text[80]) { } } keys { key(PK; Id) { } } }
-table 50901 Other { fields { field(1; Id; Integer) { } } keys { key(PK; Id) { } } }
+table 50901 Other { fields { field(1; Id; Integer) { } field(2; N; Integer) { } } keys { key(PK; Id) { } } }
 table 50942 Arm { fields { field(1; Id; Integer) { } } keys { key(PK; Id) { } } }
 codeunit 50945 Nothing { trigger OnRun() begin end; }
 codeunit 50946 ReadsOther { trigger OnRun() var O: Record Other; begin if O.FindFirst() then; end; }
@@ -128,6 +128,31 @@ fn the_open_marks_the_tests_that_see_what_it_left() {
         "true:run;"
     );
     assert!(marked());
+}
+
+/// What the open left in the started session only, a SingleInstance codeunit's global and a filter in filter group 1, marks the test
+/// whose started codeunit reads it, not one that starts a session which does not (corpus codeunit 88510, RQ_D03_StartSession).
+#[test]
+fn the_open_marks_a_test_whose_session_reads_what_it_left_there() {
+    let memo = "codeunit 50907 Memo { SingleInstance = true; var N: Integer; procedure Put() begin N := 7; end; procedure Get(): Integer begin exit(N); end; }";
+    let single = sub(50920, "OnCompanyOpen", "M.Put();").replace("I: Integer;", "I: Integer; M: Codeunit Memo;");
+    let filter = sub(50920, "OnCompanyOpen", "O.FilterGroup(1); O.SetRange(N, 1);");
+    let reads_memo = "S.E := Format(M.Get()); S.Insert();";
+    let reads_table = "S.E := Format(O.Count()); S.Insert();";
+    for (open, body, expected) in [(&single, reads_memo, "true:7;"), (&filter, reads_table, "true:0;")] {
+        assert_eq!(started(&[memo.to_string(), open.clone()]), "true:run;");
+        assert!(!marked(), "{open}");
+        let base = BASE.replace(
+            "S: Record Seen; begin S.E := 'run'; S.Insert();",
+            &format!("S: Record Seen; O: Record Other; M: Codeunit Memo; begin {body}"),
+        );
+        let mut s = session(&[("A", &[], &format!("{base} {memo} {open}"), true)]);
+        assert_eq!(call(&mut s, "Start"), expected);
+        assert!(marked(), "{open}");
+        take_hit_bits();
+        assert_eq!(call(&mut s, "ReadOther"), "0");
+        assert!(!marked(), "{open}");
+    }
 }
 
 /// A subscriber that starts a session: the company of that session opens too (corpus-pr2501:"LT COS Tests", the NONE.SESSION cells).

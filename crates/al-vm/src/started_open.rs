@@ -7,7 +7,7 @@
 //! Entry points: [`Session::set_started_open`], [`Session::set_started_open_unknown`], `Session::run_started_open` (called by `bgsession.rs`).
 
 use crate::Session;
-use al_builtins::assumptions::{Assumption, add_hit_bits, assume, take_hit_bits};
+use al_builtins::assumptions::{Assumption, HitBits, add_hit_bits, assume, take_hit_bits};
 use al_builtins::native::Signal;
 use al_data::SnapshotStore;
 use al_data::memory::KeptState;
@@ -218,11 +218,16 @@ impl Session {
         if opened == Opened::Failed && self.store.has_uncommitted() {
             self.rollback_failed_run();
         }
-        // A test sees of the open what it left: the rows carry its marks to their readers, everything else marks the test.
+        // A test sees of the open what it left: the rows, the globals of the SingleInstance codeunits and the filters in filter
+        // group 1 carry its marks to their readers, everything else marks the test.
         let read = self.company_open_assumed.replace(read_before);
         let marks = (take_hit_bits() | read).with(Assumption::StartedSessionCompanyOpen);
         add_hit_bits(hits);
-        if opened == Opened::Failed || media_made || self.autoinc != before.autoinc || self.left_in_session(&left) {
+        if self.left_in_session(&left, marks)
+            || opened == Opened::Failed
+            || media_made
+            || self.autoinc != before.autoinc
+        {
             add_hit_bits(marks);
         }
         self.mark_tables_changed_since(counter, marks);
@@ -238,12 +243,14 @@ impl Session {
         opened
     }
 
-    /// Whether the open left something besides rows that the started codeunit or the test can read.
-    fn left_in_session(&mut self, before: &crate::LeftStamp) -> bool {
-        let now = self.left_stamp();
-        !before.changed(&now).is_empty()
-            || !before.group1_changed(&now).is_empty()
-            || self.last_error != Default::default()
+    /// Whether the open left something besides rows that nothing carries `marks` for. The SingleInstance codeunits and the filters
+    /// in filter group 1 do: they are the started session's own, none is there when it opens, and they end with it.
+    fn left_in_session(&mut self, before: &crate::LeftStamp, marks: HitBits) -> bool {
+        let mut change = before.changed(&self.left_stamp());
+        let singles = std::mem::take(&mut change.singles).into_keys().collect();
+        let unmarked = self.mark_singles_held(&[(marks, Some(&singles))]);
+        self.global_group1.filters.mark(marks);
+        !change.is_empty() || unmarked != HitBits::EMPTY || self.last_error != Default::default()
     }
 
     fn started_open_step(&mut self, step: &OpenStep) -> Result<(), Signal> {

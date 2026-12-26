@@ -81,7 +81,7 @@ impl Session {
     /// row to hide (1873 :1650-:1820, the pages opened after RunModal0_Empty_PkFg1 over `Start(false)`). The page does not
     /// stamp the entry's value: :1789 RunModal0_Empty_PkSetFilterEqualRange shows a blank new line.
     pub(crate) fn key_entry_page_over_empty(&mut self, rec: &Rec, table: u32) -> bool {
-        let holds_entry = match self.global_group1.filters.by_table.get(&table) {
+        let holds_entry = match self.global_group1.filters.read(table) {
             Some(e) => {
                 !e.signature.is_empty() && group1_signature(&rec.borrow()).is_empty() && self.key_entry_form(rec, e)
             }
