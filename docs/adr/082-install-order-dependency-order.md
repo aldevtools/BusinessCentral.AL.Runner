@@ -73,6 +73,10 @@ stays (application apps, test-toolkit apps, partner apps, apps under test); with
 Owner: `al-testrun/src/install.rs`, `InstallView` (the sort and what each install sees) and `plan` (the routines in
 that order).
 
+Corpus passes (December 26, 2026): `al-test-cli` gives the list in the order the corpus CI job publishes the apps,
+because the expected values were recorded with that order (`RunOptions::published_in_order`, `cache::install_list`):
+the partner dependency apps keep this order with the compile cache too.
+
 ### 2. Independent apps: one fixed order, each install once
 
 Two apps with no dependency path between them install in the order the sort gives (list order). Each app's install
