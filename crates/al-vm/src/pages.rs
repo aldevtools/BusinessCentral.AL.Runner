@@ -233,6 +233,7 @@ mod filter_eq_text;
 mod filter_link_numbers;
 mod filter_option_ne;
 mod filter_reading;
+mod find_field;
 mod first_last_stays;
 mod first_stay_cells;
 mod hand_on_cells;
@@ -482,10 +483,11 @@ impl Session {
                     page_of(&engine, &p).controls[control].kind == ir::ControlKind::Part
                 };
                 if is_part {
-                    if runtime && let Some(running) = p.borrow_mut().control_onvalidate.as_mut() {
-                        running.reaches_part = true;
+                    let part = self.part_page(&p, control, runtime)?;
+                    if runtime {
+                        part.borrow_mut().part_reached_by_code = true;
                     }
-                    return self.part_page(&p, control, runtime).map(|part| page_value(&part));
+                    return Ok(page_value(&part));
                 }
                 Ok(test_control(p, ControlTarget::Control(control)))
             }

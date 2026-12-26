@@ -63,7 +63,7 @@ pub(super) struct ValidateStart {
     rows: Vec<(St, Vec<Value>)>,
     /// The parts that read their rows again for this validate.
     read_again: Vec<St>,
-    /// The control's own OnValidate asked no `CurrPage.Update`, of the page or of a part, reached no part's page, and no part
+    /// The control's own OnValidate asked no `CurrPage.Update`, of the page or of a part, and no part
     /// was hidden by its Visible expression as it began (`mark_parts_left_alone`).
     parts_not_asked: bool,
 }
@@ -74,9 +74,8 @@ impl ValidateStart {
     pub(super) fn note_parts_not_asked(&mut self, host: &St, host_not_asked: bool) {
         let h = host.borrow();
         let ran = h.filters_before_validate.as_ref().and_then(|v| v.ran.as_ref());
-        self.parts_not_asked = host_not_asked
-            && self.hidden.is_empty()
-            && ran.is_some_and(|r| r.part_updates.is_empty() && !r.reaches_part);
+        self.parts_not_asked =
+            host_not_asked && self.hidden.is_empty() && ran.is_some_and(|r| r.part_updates.is_empty());
     }
 }
 
@@ -343,8 +342,8 @@ impl Session {
     /// (corpus-pr2922:"LT R1B VNoOpen Tests"/Page_NoRowR1_VNoOpen_Read), runs modal as a lookup (`edit_limits_measured`); the
     /// test's only call on it but for value reads is one SetValue of a control bound to a page variable, which left Rec as it
     /// was; its OnValidate read the part's rows again, or asked nothing of the part (`mark_parts_left_alone`); the parts are
-    /// linked by fields. Main's refusal stays for an OnValidate that asks a part for an Update, reaches its page or turns it
-    /// visible without that read (BC reads the part as the validate ends, which the runner does not), and for a part with
+    /// linked by fields. Main's refusal stays for an OnValidate that asks a part for an Update or turns it visible without
+    /// that read, and for a part whose page AL code took (BC reads the part as the validate ends, which the runner does not), and for a part with
     /// OnAfterGetCurrRecord (_SortKey_, the open log lacks two runs, issue 11574).
     pub(super) fn first_read_after_variable_edit(&self, host: &St, child: &St) -> bool {
         use super::pinned_shape::TestCall;
@@ -413,7 +412,8 @@ impl Session {
     }
 
     /// Marks (`PageState::read_by_validate`) each part that a validate which asked nothing of the parts left alone: in a shape
-    /// `reads_whole_view` admits, on a row, with no extension or subscriber, and no statement wrote its table. BC runs no
+    /// `reads_whole_view` admits, on a row, whose page no code took since the host opened (`part_reached_by_code`), with no
+    /// extension or subscriber, and no statement wrote its table. BC runs no
     /// trigger of it and its first read gives the row it stands on (corpus-pr2922:"LT R1B VIdle Tests"/Page_NoRowR1_VIdle_Read).
     fn mark_parts_left_alone(&mut self, host: &St, stmts: &[PartStmt]) -> Result<(), Signal> {
         for (control, part) in self.shown_and_hidden_parts(host) {
@@ -423,6 +423,7 @@ impl Session {
                 (r.key, r.table)
             };
             if part.borrow().cursor == Cursor::Row
+                && !part.borrow().part_reached_by_code
                 && stmts.iter().all(|s| s.table != table)
                 && self.unextended_unsubscribed(&part)
                 && self.reads_whole_view(host, control, &part, key)?

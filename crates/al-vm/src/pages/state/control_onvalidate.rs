@@ -37,8 +37,6 @@ pub struct ControlOnValidate {
     /// The `CurrPage.Update(save)` calls of the page's parts' code since it began, in order: the part's control index on the
     /// page and `save` (`part_refill_from_host.rs`).
     pub part_updates: Vec<(usize, bool)>,
-    /// Page code reached the page of a part since it began (`CurrPage.<part>.Page`).
-    pub reaches_part: bool,
 }
 
 /// A record call on the page's Rec: the method and, for `Find`, its argument (`None` for `Find()`).
@@ -60,7 +58,6 @@ impl ControlOnValidate {
             positioned: None,
             row_version: None,
             part_updates: Vec::new(),
-            reaches_part: false,
         }
     }
 }
