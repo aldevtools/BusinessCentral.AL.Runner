@@ -9,9 +9,13 @@
 //! controls at its first repeated read (`part_window_read_starts`). Only on the pinned pages
 //! (`FIND_PAGES`, `find_list_part`) after the pinned calls of each rule (`find_part_calls`). Entry
 //! points: `find_list_part`, `find_part_calls`, `part_window_read_starts`, `open_read_steps_back`.
+//!
+//! A linked ListPart without OnAfterGetCurrRecord on a ListPlus that runs modal as a lookup lands from `-` too
+//! (`linked_part_lands_at_start`; corpus PR 2906, runner issues 12054 and 12055).
 
-use super::pinned_shape::{PartStep, PinnedPart, TestCall};
+use super::pinned_shape::{PartStep, PinnedPart, TestCall, TreeCall};
 use super::*;
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::PageMethod;
 
 /// The pages of the pin (PartFilterExpressionControl.al, host 62656 and parts 62653, 62655), see `part_pages_are`: a ListPlus
@@ -134,6 +138,84 @@ impl Session {
         }
     }
 
+    /// Whether the filter the test set on the linked ListPart `st` lands on the first row of the view as in
+    /// corpus-pr2906:"LT SFL Tests": each row is read once from the view's start, with no step back (*_Open_FilterOwn_ `log FI`
+    /// `IF- Yes 1/I2/1;IR 1/I2/1;IN1=1 1/I2/2;IR 1/I2/2;IN1=0 1/I2/2;`, *_Validate_FilterOther_ the same, *_FilterOwn_Validate_
+    /// `log FS` `SF- off;` on a hidden part). The facts of the cells: the host is a ListPlus with OnOpenPage as its only
+    /// trigger, run modal as a lookup for edit; the part has a SubPageLink of field entries, `Editable = false` and
+    /// OnAfterGetRecord, alone or with OnFindRecord and OnNextRecord, and shows its rows ascending; neither page has an
+    /// extension or a subscriber; the test's calls are those of `calls_of_lookup_cells`. A view that fills the runner's window
+    /// has no cell. Every other landing keeps `=><`; on a part that declares OnFindRecord the host remembers it
+    /// (`PageState::part_filter_unmeasured`).
+    pub(super) fn linked_part_lands_at_start(&mut self, st: &St) -> Result<bool, Signal> {
+        let (host, control) = Self::tree_root(st);
+        let Some(control) = control else {
+            return Ok(false);
+        };
+        let rec = self.page_rec(st);
+        let served = self.linked_part_of_lookup(&host, st, control)?
+            && rec.borrow().ascending
+            && Self::calls_of_lookup_cells(page_of(&self.engine(), &host), &host.borrow().tree_calls)
+            && !host.borrow().tree_calls_unknown
+            && !fills_a_load(self.view_rows(&rec, load_size())?.len());
+        if served {
+            assume(Assumption::LinkedPartFilterLanding);
+        } else if self.declares(st, "onfindrecord") {
+            host.borrow_mut().part_filter_unmeasured = true;
+        }
+        Ok(served)
+    }
+
+    /// The parts of the page tree of `st` read the row they stand on that such a landing left for later
+    /// (`PageState::filter_row_unread`): after two rows the part stands on the first one and OnAfterGetRecord ran for the
+    /// second one last. BC reads it at the OK (corpus-pr2906:"LT SFL Tests" *_Open_FilterOwn_, *_Validate_FilterOther_ `log OK`
+    /// `IR 1/I2/1;`). Asked as the test's next call on the page starts, whatever call it is, and at a close without one: only
+    /// the OK is measured, and with any other call the rows read are as many as before.
+    pub(super) fn read_rows_filter_left(&mut self, st: &St) -> Result<(), Signal> {
+        let (host, _) = Self::tree_root(st);
+        let unread: Vec<St> = {
+            let h = host.borrow();
+            let parts = h.parts.iter().chain(h.hidden_parts.iter());
+            let unread = parts.filter(|(_, p)| std::mem::take(&mut p.borrow_mut().filter_row_unread));
+            unread.map(|(_, p)| p.clone()).collect()
+        };
+        unread.iter().try_for_each(|part| self.read_deferred_row(part))
+    }
+
+    /// The facts of the pages of `linked_part_lands_at_start`: part `st` is the part control `control` of `host`.
+    fn linked_part_of_lookup(&self, host: &St, st: &St, control: usize) -> Result<bool, Signal> {
+        let engine = self.engine();
+        let triggers_are = |p: &St, names: &[&str]| {
+            let triggers = &page_of(&engine, p).triggers;
+            triggers.len() == names.len() && names.iter().all(|n| self.declares(p, n))
+        };
+        Ok(Self::part_host_opened(st) == Some((false, PageMode::Edit, true, true))
+            && self.page_type(host) == Some(&ir::PageType::ListPlus)
+            && self.page_type(st) == Some(&ir::PageType::Other("listpart".into()))
+            && triggers_are(host, &["onopenpage"])
+            && (triggers_are(st, &["onaftergetrecord"])
+                || triggers_are(st, &["onfindrecord", "onnextrecord", "onaftergetrecord"]))
+            && self.linked_by_fields_only(host, control)
+            && flag_denied(&engine, st.borrow().object as usize, "Editable")?
+            && self.unextended_unsubscribed(host)
+            && self.unextended_unsubscribed(st))
+    }
+
+    /// Whether `calls`, the test's calls on the ListPlus `page` and its parts, are calls the cells of corpus-pr2906:"LT SFL
+    /// Tests" make before the OK: a value read, a filter set on a part, and a SetValue of a control of the host that is bound to
+    /// a page variable. A move, an action or a SetValue of a field has no cell.
+    pub(super) fn calls_of_lookup_cells(page: &ir::Page, calls: &[TreeCall]) -> bool {
+        calls.iter().all(|c| match c.call {
+            TestCall::Read => true,
+            TestCall::Page(PageMethod::Filter) | TestCall::Other(PageMethod::SetFilter) => c.part.is_some(),
+            TestCall::Write(i) => {
+                c.part.is_none() && !c.failed && matches!(page.controls[i].binding, ir::Binding::Var(_))
+            }
+            TestCall::Other(m) => Self::field_read(m),
+            TestCall::Page(_) => false,
+        })
+    }
+
     /// A ListPart on a ListPlus host opened for view, neither page with a page extension or an event subscriber (the host and the
     /// parts of corpus:page:"TP PF Host").
     fn part_on_list_plus_view_host(&self, st: &St) -> bool {
@@ -188,7 +270,15 @@ impl Session {
     /// measured unlinked part without that trigger is not (`unlinked_part.rs`, corpus PR 2107 NoRowHostNeighbors.al:569,
     /// :666 `F:-=Yes;R:R2;N:1=1;R:R3;N:1=0;`): only those two paths land from the view's start.
     pub(super) fn open_read_reads_first_again(&self, st: &St, rows: usize) -> bool {
-        rows > 1 && !(st.borrow().landed_from_view_start && !self.declares(st, "onaftergetcurrrecord"))
+        rows > 1 && !self.landing_reads_rows_once(st)
+    }
+
+    /// Whether the landing that runs now reads each row of the view once and not the first one again: it started at the
+    /// view's start, in a part without OnAfterGetCurrRecord (`open_read_reads_first_again`; a part without OnFindRecord too,
+    /// corpus-pr2906:"LT SFL Tests" Page_SetSelectionFilter_PlainNoCurr_Open_FilterOwn_ShptRow_InvRow `log FI`
+    /// `IR 1/I2/1;IR 1/I2/2;`).
+    pub(super) fn landing_reads_rows_once(&self, st: &St) -> bool {
+        st.borrow().landed_from_view_start && !self.declares(st, "onaftergetcurrrecord")
     }
 
     /// The step back of the open read of a list that serves its rows from OnNextRecord: OnNextRecord(-1) after the first row

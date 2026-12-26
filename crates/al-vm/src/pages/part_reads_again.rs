@@ -845,7 +845,11 @@ impl Session {
 fn edit_limits_measured(engine: &Engine, object: usize) -> bool {
     const LIMITS: [&str; 3] = ["insertallowed", "modifyallowed", "deleteallowed"];
     let properties = &engine.program.objects[object].properties;
-    let limits = || properties.iter().filter(|(k, _)| LIMITS.contains(&k.to_ascii_lowercase().as_str()));
+    let limits = || {
+        properties
+            .iter()
+            .filter(|(k, _)| LIMITS.contains(&k.to_ascii_lowercase().as_str()))
+    };
     super::pinned_shape::properties_within(engine, object, &LIMITS)
         && matches!(limits().count(), 0 | 3)
         && limits().all(|(_, v)| v.eq_ignore_ascii_case("false"))

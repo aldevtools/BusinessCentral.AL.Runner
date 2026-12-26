@@ -720,7 +720,8 @@ impl Session {
         // corpus:"LT AI List Navigation Order"/Next_OneRow_Plain#'open' Next_OneRow_Plain `open` = `R:R1001`; corpus:"LT PartView Filter"/OpenView_GreaterThanTenView_ReadsAtOpen,
         // corpus:"LT PartView Filter"/OpenEdit_GreaterThanTenView_ReadsAtOpen#'open-ConstTen' `open-ConstTen` = `AGR(H1/10)` once).
         let one_row_read_once = walked == 0 && !agcr && end_reached;
-        if (walked > 0 || self.reads_as_part(st)) && !single && !one_row_read_once {
+        if (walked > 0 || self.reads_as_part(st)) && !single && !one_row_read_once && !self.landing_reads_rows_once(st)
+        {
             self.page_trigger(st, "onaftergetrecord", vec![])?;
         }
         if std::mem::take(&mut st.borrow_mut().open_reads_above) {

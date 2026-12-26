@@ -77,6 +77,7 @@ impl Session {
         self.refuse_no_source_close_outside_walk(st)?;
         let asks = self.declares(st, "onqueryclosepage") || parts.iter().any(|p| self.declares(p, "onqueryclosepage"));
         if !asks || parts.is_empty() {
+            self.read_rows_filter_left(st)?;
             // A part the host refilled after CurrPage.Update reads the row it stands on first (part_refill_from_host.rs).
             return self.read_refilled_parts_after_handler_error(st).map(|()| None);
         }

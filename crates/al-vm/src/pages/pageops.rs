@@ -1502,26 +1502,29 @@ impl Session {
             && crate::records::same_filters(&d.filters, &s.filters)
     }
 
-    /// Whether the runner answers the run of `host` with a part on no row as BC does: it closed with LookupOK, as every cell of
-    /// corpus-pr2906:"LT SFL Tests" does. Main's refusal stays for the cells whose trigger log differs from BC's:
+    /// Whether the runner answers the run of `host` with a part on no row as BC does: it closed with LookupOK through
+    /// `OK().Invoke()` after the calls of `calls_of_lookup_cells`, as every cell of corpus-pr2906:"LT SFL Tests" does. Main's
+    /// refusal stays for the cells whose trigger log differs from BC's:
     /// - a part with OnAfterGetCurrRecord, which BC runs twice on no row at the open (*_SortKey_*; issue 11574);
-    /// - a filter of the test on a part with OnFindRecord, which BC asks `-` without a step back (*_NoCurr_* and *_BaseShape_*
-    ///   with a Filter);
-    /// - an action of the host before the OK, after which BC reads the parts once (*_Capture_*).
+    /// - an action of the host before the OK, after which BC reads the parts once (*_Capture_*);
+    /// and for a filter on a part with OnFindRecord that landed in another shape (`part_filter_unmeasured`).
     fn modal_run_measured_with_part_on_no_row(&self, host: &St) -> bool {
-        use super::pinned_shape::TestCall::Other;
+        use super::pinned_shape::TestCall::{Other, Page};
         let engine = self.engine();
         let h = host.borrow();
-        let calls = |m: PageMethod| h.tree_calls.iter().filter(move |c| c.call == Other(m));
+        let calls_measured = match &h.tree_calls[..] {
+            [before @ .., ok, invoke] => {
+                let closes = [(ok, Page(PageMethod::OK)), (invoke, Other(PageMethod::Invoke))];
+                closes.iter().all(|(c, call)| c.part.is_none() && c.call == *call)
+                    && Self::calls_of_lookup_cells(page_of(&engine, host), before)
+            }
+            _ => false,
+        };
         !h.tree_calls_unknown
+            && calls_measured
+            && !h.part_filter_unmeasured
             && h.result.as_deref() == Some("LookupOK")
-            && calls(PageMethod::Invoke).filter(|c| c.part.is_none()).count() == 1
             && !self.any_part_declares(host, "onaftergetcurrrecord")
-            && page_of(&engine, host).controls.iter().enumerate().all(|(i, control)| {
-                let part = control.part_page.and_then(|o| engine.program.objects[o].page.as_ref());
-                let finds = part.is_some_and(|p| p.triggers.iter().any(|(n, _)| n == "onfindrecord"));
-                !finds || calls(PageMethod::SetFilter).all(|c| c.part != Some(i))
-            })
     }
 
     /// Filters `dst` on each primary key field to the value `from` holds there, in `dst`'s filter group.

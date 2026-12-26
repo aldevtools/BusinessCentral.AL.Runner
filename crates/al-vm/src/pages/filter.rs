@@ -356,15 +356,17 @@ impl Session {
         // A card with OnFindRecord asks `-` after a TestPage filter, not `=><` as it opens (corpus:"LT DCE Tests"/DCE_TestPage_OpenEdit_Rows
         // DCE_TestPage_OpenView_Rows `OnFindRecord(-)`, DCE_TestPage_OpenEdit_Rows, DCE_TestPage_OpenView_Empty), and so does the
         // Worksheet of `find_worksheet_lands_at_start`. Every other list keeps `=><` (no cell of the pin sees its `Which`),
-        // but for the pinned list parts that read the new view from `-` with no step back (`find_list_part` after a filter, and
+        // but for the pinned list parts that read the new view from `-` with no step back (`find_list_part` and `linked_part_lands_at_start` after a filter, and
         // the measured unlinked parts of `unlinked_part.rs` after a filter, a key or an order).
         let find_worksheet = set_filter && self.find_worksheet_lands_at_start(st);
         if find_worksheet {
             assume(Assumption::TestfilterFindWorksheetLandsAtStart);
         }
+        let linked = set_filter && self.linked_part_lands_at_start(st)?;
         let r = if !self.is_list(st) && self.declares(st, "onfindrecord") {
             self.page_first_row_from(st, "-", false, crate::pages::open::Forward::No)
         } else if find_worksheet
+            || linked
             || (set_filter && Self::find_part_calls(st, FindPartAt::FilterLanding) && self.find_list_part(st)?)
             || self.unlinked_part_view_lands_at_start(st)?
         {
@@ -372,6 +374,7 @@ impl Session {
             let r = self.page_first_row_from(st, "-", false, crate::pages::open::Forward::No);
             let mut s = st.borrow_mut();
             s.landed_from_view_start = false;
+            s.filter_row_unread = linked && s.cursor == Cursor::Row;
             // A landing that found no row holds an empty window from the view's start (`end_move_without_read`).
             if s.cursor != Cursor::Row {
                 s.find_window_at_view_start = true;

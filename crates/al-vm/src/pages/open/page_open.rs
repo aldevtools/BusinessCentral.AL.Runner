@@ -1856,6 +1856,8 @@ fn reset_host_row_flags(s: &mut crate::pages::PageState) {
     s.served_unsaved = false;
     s.host_write_served = false;
     s.read_by_validate = false;
+    s.part_filter_unmeasured = false;
+    s.filter_row_unread = false;
     s.part_pass = Default::default();
     s.new_host_part_rows = false;
     s.trapped_blank_part_edit = false;
