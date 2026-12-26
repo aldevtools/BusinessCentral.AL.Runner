@@ -292,21 +292,20 @@ fn subscription_row(
     known.push(4);
     let parts = crate::events::publisher_parts(args[1].rsplit("::").next().unwrap_or(""));
     let target = parts.last().cloned().unwrap_or_default();
-    // A publisher that no loaded app holds may be listed by a dependency package without AL source (ADR-013, amendment
-    // 2026-12-26; al-runner issue 12091). With no such package, or two that declare the name, its id is not known, but
-    // it is the id of no loaded object of its type: the row is left out only of a read it cannot match.
-    let publisher_id = match c.id_of(kind, &target) {
+    // The publisher as `<Kind>::"Name"` in the subscriber's file names it: a loaded object its app sees, else the object a
+    // dependency package without AL source lists (ADR-013, amendment 2026-12-26; al-runner issue 12091). The compile
+    // already searched the loaded half (`NotVisible`: it found none). With neither, the name is looked up in every loaded
+    // app. With no id, or two that declare the name, it is not known, but it is the id of no loaded object of its type:
+    // the row is left out only of a read it cannot match.
+    let listed = matches!(a.publisher, al_ir::PublisherRef::NotVisible)
+        .then(|| c.unsourced_id(o.app, kind, &parts))
+        .flatten();
+    let publisher_id = match listed.map_or_else(|| c.id_of_from(kind, &target, Some(o.app)), Ok) {
         Ok(id) => id,
         Err(e) => {
-            let unloaded = c.names_no(kind, &target);
-            match unloaded.then(|| c.unsourced_id(o.app, kind, &parts)).flatten() {
-                Some(id) => id,
-                None => {
-                    let mut unworked = Unworked::new(format!("{}: publisher {e}", what()), known);
-                    unworked.unknown_publisher = unloaded.then_some(kind);
-                    return Err(unworked);
-                }
-            }
+            let mut unworked = Unworked::new(format!("{}: publisher {e}", what()), known);
+            unworked.unknown_publisher = c.names_no(kind, &target).then_some(kind);
+            return Err(unworked);
         }
     };
     set!(r, t, 5, Value::Integer(publisher_id as i32));

@@ -5839,20 +5839,22 @@ type Listed<'a> = &'a [(al_ir::ObjKind, &'a str, i32)];
 
 /// A run whose app under test depends on the packages without AL source `packages` (name, their objects).
 fn engine_beside_packages(
-    main: &str,
+    main_source: &str,
     packages: &[(&str, Listed)],
 ) -> (std::sync::Arc<Engine>, al_sema::lower::Lowered) {
-    let (mut engine, l) = engine_over("main", main, None, al_sema::check::Roots::default(), "27.5.0.0");
-    let e = std::sync::Arc::get_mut(&mut engine).expect("a new engine");
-    let program = std::sync::Arc::make_mut(&mut e.program);
-    let app = program
-        .apps
-        .iter_mut()
-        .find(|a| a.id == "main")
-        .expect("the app under test");
+    engine_beside_packages_and(main_source, packages, None)
+}
+
+/// [`engine_beside_packages`] with `other`, a loaded app that the app under test does not depend on. The compile knows
+/// the packages, as the compile of a run does (`Workspace::set_unsourced`).
+fn engine_beside_packages_and(
+    main_source: &str,
+    packages: &[(&str, Listed)],
+    other: Option<&str>,
+) -> (std::sync::Arc<Engine>, al_sema::lower::Lowered) {
+    use al_sema::workspace::{AppKind, AppSource, Workspace};
     let mut unsourced = al_ir::UnsourcedObjects::default();
     for (name, objects) in packages {
-        app.dependencies.push((*name).into());
         unsourced.packages.push(al_ir::UnsourcedPackage {
             app_id: (*name).into(),
             name: (*name).into(),
@@ -5868,7 +5870,33 @@ fn engine_beside_packages(
                 .collect(),
         });
     }
-    e.unsourced_objects = std::sync::Arc::new(unsourced);
+    let app = |id: &str, deps: Vec<String>, files: Vec<(String, String)>| AppSource {
+        id: id.into(),
+        name: id.into(),
+        dependencies: deps,
+        files,
+    };
+    let depends = packages.iter().map(|(name, _)| (*name).to_string()).collect();
+    let mut apps = vec![
+        app("main", depends, vec![("main.al".into(), main_source.into())]),
+        app(al_sema::workspace::PLATFORM_APP_ID, Vec::new(), system_app_files()),
+    ];
+    let mut kinds = vec![AppKind::Workspace, AppKind::Dependency];
+    if let Some(other) = other {
+        apps.push(app("other", Vec::new(), vec![("other.al".into(), other.into())]));
+        kinds.push(AppKind::Dependency);
+    }
+    let unsourced = std::sync::Arc::new(unsourced);
+    let mut ws = Workspace::load_apps(apps, kinds, &symbols());
+    ws.set_unsourced(unsourced.clone());
+    let target = al_version::Target::for_bc(al_version::BcVersion::parse("27.5.0.0").unwrap());
+    let catalog = al_builtins::catalog::Catalog::for_target(&target);
+    let (_, l) = al_sema::lower::compile_loaded(ws, Default::default(), &catalog, Default::default());
+    let blocked = engine_blocked(&l);
+    let mut engine = Engine::with_target(l.program.clone(), blocked, Some(target));
+    std::sync::Arc::get_mut(&mut engine)
+        .expect("a new engine")
+        .unsourced_objects = unsourced;
     (engine, l)
 }
 
@@ -5971,4 +5999,43 @@ codeunit 50000 "T" {{ Subtype = Test;
             );
         }
     }
+}
+
+/// Al-runner issue 12091: the row and `Codeunit::"X"` name one publisher. A loaded app that the subscriber's app does not
+/// depend on declares a codeunit of the same name as the package the app depends on: the app's code, and so BC's binding,
+/// sees only the package's (ADR-013, amendment 2026-12-26).
+#[test]
+fn an_event_subscription_row_names_the_publisher_the_subscribers_app_sees() {
+    let tests = r#"codeunit 50002 "Sub" {
+  [EventSubscriber(ObjectType::Table, Database::"X", 'OnAfterInsertEvent', '', false, false)] local procedure Row() begin end; }
+codeunit 50004 "Own Events Sub" {
+  [EventSubscriber(ObjectType::Codeunit, Codeunit::"Y", 'OnThing', '', false, false)] local procedure Far() begin end; }
+table 50005 "Z" { fields { field(1; "No."; Integer) { } } keys { key(PK; "No.") { } } }
+codeunit 50006 "Own Sub" {
+  [EventSubscriber(ObjectType::Table, Database::"Z", 'OnAfterInsertEvent', '', false, false)] local procedure Own() begin end; }
+codeunit 50000 "T" { Subtype = Test;
+  [Test] procedure OwnBesideNamesake() var E: Record "Event Subscription"; begin
+    E.Get(50006, 'Own'); if E."Publisher Object ID" <> Database::"Z" then Error('id %1', E."Publisher Object ID"); end;
+  [Test] procedure Literal() var Id: Integer; begin
+    Id := Database::"X"; if Id <> 50341 then Error('id %1', Id); end;
+  [Test] procedure Row() var E: Record "Event Subscription"; begin
+    E.Get(50002, 'Row'); if E."Publisher Object ID" <> Database::"X" then Error('id %1', E."Publisher Object ID"); end;
+  [Test] procedure ByLiteral() var E: Record "Event Subscription"; begin
+    E.SetRange("Publisher Object ID", Database::"X"); if E.Count() <> 1 then Error('count %1', E.Count()); end;
+  [Test] procedure UnknownKind() var E: Record "Event Subscription"; begin E.Get(50004, 'Far'); end; }"#;
+    let objects: Listed = &[
+        (al_ir::ObjKind::Table, "X", 50341),
+        (al_ir::ObjKind::Codeunit, "Y", 50340),
+    ];
+    let other = r#"table 60000 "X" { fields { field(1; "No."; Integer) { } } keys { key(PK; "No.") { } } }
+codeunit 60001 "Y" { [IntegrationEvent(false, false)] procedure OnThing() begin end; }
+table 60002 "Z" { fields { field(1; "No."; Integer) { } } keys { key(PK; "No.") { } } }"#;
+    let (engine, l) = engine_beside_packages_and(tests, &[("Vendor", objects)], Some(other));
+    let o = run_all(&engine, &l);
+    for t in ["Literal", "Row", "ByLiteral", "OwnBesideNamesake"] {
+        passes(&o, t);
+    }
+    // The row is the package's codeunit's, so the loaded namesake's event attribute does not answer for it.
+    let why = not_run(&o, "UnknownKind");
+    assert!(why.contains("the kind of event `OnThing` of codeunit `Y`"), "{why}");
 }
