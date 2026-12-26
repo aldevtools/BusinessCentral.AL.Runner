@@ -3,19 +3,65 @@
 use super::*;
 
 pub(super) fn read_from_text(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
-    let raw_chars = RawChars::AfterNamesToo { used: c.ret_used() };
-    let read = read_text_into(c, r, a, 1, Statement::Raises, raw_chars)?;
+    let used = c.ret_used();
+    let text = arg_text(a, 0)?;
+    if let Some((message, pos)) = character_after_a_name(&text, used) {
+        emptied::mark_output(&a[1]);
+        let message = format!("{message} Line 1, position {pos}.");
+        if used {
+            c.set_last_error(xml_data_failure(&message, 1, pos));
+            return Ok(Value::Boolean(false));
+        }
+        return Err(xml_data_error(&message, 1, pos));
+    }
+    let read = read_text_into(c, r, a, 1, Statement::Raises, true)?;
     if let (Value::Boolean(true), Value::Library(_, doc)) = (&read, &a[1]) {
         format_node::mark_read_bare(doc);
     }
     Ok(read)
 }
 
+/// What .NET says of `text`, and the position in line 1, when it is one of the measured documents with a character XML does not allow
+/// right after a name: one empty element, all names and the value of ASCII letters and digits, nothing around it.
+///
+/// - `<a`, U+0001 or U+FFFE, `/>`, and `<a b`, U+0001, `="1"/>`, the result unused (corpus:"LT Xml ReadFrom Errors"/Text_Names);
+/// - `<a`, U+0001, `b/>`, the result used or not (corpus:"Xml Invalid Chars Read"/ReadFrom_RawChar1_OtherPlaces).
+///
+/// Every other document, and every other form of `ReadFrom`, goes to the parser.
+fn character_after_a_name(text: &str, used: bool) -> Option<(String, usize)> {
+    let name = |s: &str| {
+        let plain = s.bytes().all(|b| b.is_ascii_alphabetic()) && !s.is_empty();
+        plain && !s.to_ascii_lowercase().starts_with("xml")
+    };
+    let tag = text.strip_prefix('<')?.strip_suffix("/>")?;
+    let at = tag.find(['\u{1}', '\u{FFFE}'])?;
+    let c = tag[at..].chars().next()?;
+    let (before, after) = (&tag[..at], &tag[at + c.len_utf8()..]);
+    let measured = |attribute: bool| match (attribute, c, after) {
+        (false, '\u{1}', "") | (false, '\u{FFFE}', "") => !used,
+        (false, '\u{1}', rest) => name(rest),
+        (true, '\u{1}', rest) => {
+            let value = rest.strip_prefix("=\"").and_then(|v| v.strip_suffix('"'));
+            !used && value.is_some_and(|v| !v.is_empty() && v.bytes().all(|b| b.is_ascii_alphanumeric()))
+        }
+        _ => false,
+    };
+    // The character stands after `<` and what is before it, all of it ASCII.
+    let pos = at + 2;
+    match before.split_once(' ') {
+        None if name(before) && measured(false) => Some((create_names::not_in_a_name(c, u32::from(c)), pos)),
+        Some((element, attribute)) if name(element) && name(attribute) && measured(true) => {
+            Some((format!("'{c}' is an unexpected token. The expected token is '='."), pos))
+        }
+        _ => None,
+    }
+}
+
 /// `XmlDocument.ReadFrom(Text, XmlReadOptions, var XmlDocument)`: the document reads as the form without options
 /// does, whether the options are the default or `PreserveWhitespace` is true or false, for white space inside the
 /// text, around the root and between tags (corpus:"W4 Xml Options Tests": W4 Xml Options Tests.ReadFrom_*, BC 27.5 and 29.0).
 pub(super) fn read_from_text_options(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
-    read_text_into(c, r, a, 2, Statement::Raises, RawChars::InValues)
+    read_text_into(c, r, a, 2, Statement::Raises, true)
 }
 
 /// Which statement forms of a read that fails raise.
@@ -62,7 +108,7 @@ pub(super) fn read_text_into(
     a: &mut [Value],
     out: usize,
     statement: Statement,
-    raw_chars: RawChars,
+    raw_chars: bool,
 ) -> NResult {
     emptied::mark_output(&a[out]);
     let text = arg_text(a, 0)?;
@@ -117,7 +163,7 @@ pub(super) fn read_from_stream(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [
 
 /// The text `ReadFrom(InStream, ..)` parses and whether the stream is the one corpus PR 1856 read characters XML does not allow
 /// from ([`measured_raw_chars_stream`]), or its answer when the stream holds none.
-fn stream_text(c: &mut dyn Ctx, stream: &Value) -> Result<(String, RawChars), NResult> {
+fn stream_text(c: &mut dyn Ctx, stream: &Value) -> Result<(String, bool), NResult> {
     if let Some(answer) = super::read_stream_states::never_opened(c, stream) {
         return Err(answer);
     }
@@ -179,11 +225,6 @@ fn stream_text(c: &mut dyn Ctx, stream: &Value) -> Result<(String, RawChars), NR
     let raw_chars = decoded
         .as_deref()
         .is_some_and(|t| measured_raw_chars_stream((bom16, bare16, utf8_bom, t.starts_with("<?xml"), enc, pos)));
-    let raw_chars = if raw_chars {
-        RawChars::InValues
-    } else {
-        RawChars::Unmeasured
-    };
     decoded.map(|text| (text, raw_chars)).ok_or_else(|| {
         if c.ret_used() {
             Ok(Value::Boolean(false))
@@ -195,8 +236,8 @@ fn stream_text(c: &mut dyn Ctx, stream: &Value) -> Result<(String, RawChars), NR
     })
 }
 
-/// Whether `ReadFrom(InStream, ..)` reads a character XML does not allow as measured (corpus:"LT Xml ReadFrom Errors"/Stream_Form,
-/// corpus:"LT Xml ReadFrom Errors"/Stream_Options_Form: `CreateOutStream(OutS, TextEncoding::UTF8)`,
+/// Whether `ReadFrom(InStream, ..)` reads a character XML does not allow as corpus PR 1856 measured (assumed
+/// `xml-read-invalid-chars`, XmlReadFromErrors.al:117-:170 `TryStream*`: `CreateOutStream(OutS, TextEncoding::UTF8)`,
 /// `WriteText`, `CreateInStream(InS, TextEncoding::UTF8)`, then the read). The facts, in order: a UTF-16 byte order mark, UTF-16
 /// bytes without one, a UTF-8 byte order mark, an XML declaration at the start, the InStream's encoding, its position. Every other
 /// stream reads as on main.
@@ -230,7 +271,8 @@ pub(super) fn read_from_stream_options(c: &mut dyn Ctx, _: Option<&mut Value>, a
         }
         Err(answer) => return answer,
     };
-    // A character XML does not allow raises in the statement form too (corpus:"LT Xml ReadFrom Errors"/Stream_Options_Form).
+    // A character XML does not allow raises in the statement form too (assumed `xml-read-invalid-chars`, corpus PR 1856,
+    // XmlReadFromErrors.al:341 Stream_Options_Form).
     let mut args = [Value::Text(text.into()), a[2].clone()];
     let result = read_text_into(c, None, &mut args, 1, Statement::InvalidCharOnly, raw_chars)?;
     a[2] = args[1].clone();

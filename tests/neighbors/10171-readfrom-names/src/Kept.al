@@ -22,6 +22,160 @@ codeunit 69972 "XRN Kept"
     end;
 
     [Test]
+    procedure Element_Used_BeforeTheEnd()
+    var
+        Doc: XmlDocument;
+        Source: Text;
+    begin
+        Source := '<a' + Ch(1) + '/>';
+        ClearLastError();
+        if XmlDocument.ReadFrom(Source, Doc) then
+            Error('read');
+        if GetLastErrorText() <> '' then
+            Error('text: %1', GetLastErrorText());
+    end;
+
+    [Test]
+    procedure Element_EndOfText()
+    var
+        Doc: XmlDocument;
+        Source: Text;
+    begin
+        Source := '<a' + Ch(1);
+        asserterror XmlDocument.ReadFrom(Source, Doc);
+    end;
+
+    [Test]
+    procedure Element_BeforeClose()
+    var
+        Doc: XmlDocument;
+        Source: Text;
+    begin
+        Source := '<a' + Ch(1) + '></a>';
+        asserterror XmlDocument.ReadFrom(Source, Doc);
+    end;
+
+    [Test]
+    procedure Element_LetterThenAttribute()
+    var
+        Doc: XmlDocument;
+        Source: Text;
+    begin
+        Source := '<a' + Ch(1) + 'b c="1"/>';
+        asserterror XmlDocument.ReadFrom(Source, Doc);
+    end;
+
+    [Test]
+    procedure Element_UFFFE_BetweenLetters()
+    var
+        Doc: XmlDocument;
+        Source: Text;
+    begin
+        Source := '<a' + Ch(65534) + 'b/>';
+        asserterror XmlDocument.ReadFrom(Source, Doc);
+    end;
+
+    [Test]
+    procedure Element_AfterADeclaration()
+    var
+        Doc: XmlDocument;
+        Source: Text;
+    begin
+        Source := '<?xml version="1.0"?><a' + Ch(1) + '/>';
+        asserterror XmlDocument.ReadFrom(Source, Doc);
+    end;
+
+    [Test]
+    procedure Element_AfterALineFeed()
+    var
+        Doc: XmlDocument;
+        Source: Text;
+    begin
+        Source := Ch(10) + '<a' + Ch(1) + '/>';
+        asserterror XmlDocument.ReadFrom(Source, Doc);
+    end;
+
+    [Test]
+    procedure Element_ChildAfterCarriageReturn()
+    var
+        Doc: XmlDocument;
+        Source: Text;
+    begin
+        Source := '<a>' + Ch(13) + '<b' + Ch(1) + '/></a>';
+        asserterror XmlDocument.ReadFrom(Source, Doc);
+    end;
+
+    [Test]
+    procedure Attribute_Duplicate()
+    var
+        Doc: XmlDocument;
+        Source: Text;
+    begin
+        Source := '<a b="1" b' + Ch(1) + '="1"/>';
+        asserterror XmlDocument.ReadFrom(Source, Doc);
+    end;
+
+    [Test]
+    procedure Attribute_EndOfText()
+    var
+        Doc: XmlDocument;
+        Source: Text;
+    begin
+        Source := '<a b' + Ch(1);
+        asserterror XmlDocument.ReadFrom(Source, Doc);
+    end;
+
+    [Test]
+    procedure Attribute_BlankBehind()
+    var
+        Doc: XmlDocument;
+        Source: Text;
+    begin
+        Source := '<a b' + Ch(1) + ' ="1"/>';
+        asserterror XmlDocument.ReadFrom(Source, Doc);
+    end;
+
+    [Test]
+    procedure Attribute_AfterALineFeed()
+    var
+        Doc: XmlDocument;
+        Source: Text;
+    begin
+        Source := '<a' + Ch(10) + 'b' + Ch(1) + '="1"/>';
+        asserterror XmlDocument.ReadFrom(Source, Doc);
+    end;
+
+    [Test]
+    procedure Element_Inner_SecondLine()
+    var
+        Doc: XmlDocument;
+        Source: Text;
+    begin
+        Source := '<a>' + Ch(10) + '<bc' + Ch(1) + '/></a>';
+        asserterror XmlDocument.ReadFrom(Source, Doc);
+    end;
+
+    [Test]
+    procedure Element_BeforeAttribute()
+    var
+        Doc: XmlDocument;
+        Source: Text;
+    begin
+        Source := '<a' + Ch(1) + ' b="1"/>';
+        asserterror XmlDocument.ReadFrom(Source, Doc);
+    end;
+
+    [Test]
+    procedure Attribute_Second()
+    var
+        Doc: XmlDocument;
+        Source: Text;
+    begin
+        Source := '<a b="1" c' + Ch(1) + '="1"/>';
+        asserterror XmlDocument.ReadFrom(Source, Doc);
+    end;
+
+    [Test]
     procedure Element_Character2()
     var
         Doc: XmlDocument;

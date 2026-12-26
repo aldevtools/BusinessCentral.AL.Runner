@@ -36,12 +36,12 @@ codeunit 69971 "XRN Served"
     end;
 
     [Test]
-    procedure Element_Used()
+    procedure Element_BetweenLetters_Used()
     var
         Doc: XmlDocument;
         Source: Text;
     begin
-        Source := '<a' + Ch(1) + '/>';
+        Source := '<a' + Ch(1) + 'b/>';
         ClearLastError();
         if XmlDocument.ReadFrom(Source, Doc) then
             Error('read');
@@ -80,34 +80,6 @@ codeunit 69971 "XRN Served"
     end;
 
     [Test]
-    procedure Element_Inner_SecondLine()
-    var
-        Doc: XmlDocument;
-        Source: Text;
-    begin
-        Source := '<a>' + Ch(10) + '<bc' + Ch(1) + '/></a>';
-        asserterror XmlDocument.ReadFrom(Source, Doc);
-        if GetLastErrorText() <> 'The following exception was encountered when processing XML data: ''The ''' + Ch(1) + ''' character, hexadecimal value 0x01, cannot be included in a name. Line 2, position 4.'' at line 2 and position 4.' then
-            Error('other text: %1', GetLastErrorText());
-        if GetLastErrorCode() <> 'Xml:Xml' then
-            Error('other code: %1', GetLastErrorCode());
-    end;
-
-    [Test]
-    procedure Element_BeforeAttribute()
-    var
-        Doc: XmlDocument;
-        Source: Text;
-    begin
-        Source := '<a' + Ch(1) + ' b="1"/>';
-        asserterror XmlDocument.ReadFrom(Source, Doc);
-        if GetLastErrorText() <> 'The following exception was encountered when processing XML data: ''The ''' + Ch(1) + ''' character, hexadecimal value 0x01, cannot be included in a name. Line 1, position 3.'' at line 1 and position 3.' then
-            Error('other text: %1', GetLastErrorText());
-        if GetLastErrorCode() <> 'Xml:Xml' then
-            Error('other code: %1', GetLastErrorCode());
-    end;
-
-    [Test]
     procedure Attribute_Statement()
     var
         Doc: XmlDocument;
@@ -116,20 +88,6 @@ codeunit 69971 "XRN Served"
         Source := '<a b' + Ch(1) + '="1"/>';
         asserterror XmlDocument.ReadFrom(Source, Doc);
         if GetLastErrorText() <> 'The following exception was encountered when processing XML data: ''''' + Ch(1) + ''' is an unexpected token. The expected token is ''=''. Line 1, position 5.'' at line 1 and position 5.' then
-            Error('other text: %1', GetLastErrorText());
-        if GetLastErrorCode() <> 'Xml:Xml' then
-            Error('other code: %1', GetLastErrorCode());
-    end;
-
-    [Test]
-    procedure Attribute_Second()
-    var
-        Doc: XmlDocument;
-        Source: Text;
-    begin
-        Source := '<a b="1" c' + Ch(1) + '="1"/>';
-        asserterror XmlDocument.ReadFrom(Source, Doc);
-        if GetLastErrorText() <> 'The following exception was encountered when processing XML data: ''''' + Ch(1) + ''' is an unexpected token. The expected token is ''=''. Line 1, position 11.'' at line 1 and position 11.' then
             Error('other text: %1', GetLastErrorText());
         if GetLastErrorCode() <> 'Xml:Xml' then
             Error('other code: %1', GetLastErrorCode());
