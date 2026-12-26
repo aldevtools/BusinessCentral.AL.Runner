@@ -372,18 +372,30 @@ fn write_decimal(d: Decimal, out: &mut String) {
 
 /// Compact JSON (no whitespace); the corpus only pins `{}`, `[]` and that keys appear quoted
 /// (corpus:"Test Json Xml Deep Contracts", corpus:"Test JsonObject" JsonObject_WriteTo_SerializesJSON). An undefined value and an
-/// infinite number are refused: only `WriteTo(Text)` was measured with them (`write_to_text`).
+/// infinite number are refused: only `WriteTo(Text)` (`write_to_text`) and `Format` (`write_text`) were measured with them.
 fn write(h: &Handle, out: &mut String) -> Result<(), Signal> {
     write_by(h, out, Writer::Other)
 }
 
-/// Who writes a JSON text: an undefined value and an infinite number were measured in `WriteTo(Text)` only.
+/// Who writes a JSON text: an undefined value and an infinite number were measured in `WriteTo(Text)` and `Format` only.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Writer {
     /// `WriteTo(Text)` of a JsonObject, JsonArray, JsonValue or JsonToken.
     WriteToText,
-    /// Every other writer: `WriteTo(OutStream)`, `Format`, `GetText` of a container, `WriteToYaml`, `WriteWithSecretsTo`.
+    /// `Format` writes both alike (assumption `format-json-any-content`).
+    Format,
+    /// Every other writer: `WriteTo(OutStream)`, `GetText` of a container, `WriteToYaml`, `WriteWithSecretsTo`.
     Other,
+}
+
+impl Writer {
+    /// Whether the text of an undefined value and of an infinite number is known for this writer.
+    fn writes_undefined_and_infinite(self) -> bool {
+        if self == Writer::Format {
+            crate::assumptions::assume(crate::assumptions::Assumption::FormatJsonAnyContent);
+        }
+        self != Writer::Other
+    }
 }
 
 /// The written text of an infinite number: .NET writes the double as a string.
@@ -427,10 +439,10 @@ fn write_by(h: &Handle, out: &mut String, writer: Writer) -> Result<(), Signal> 
         }
         Step::Scalar(Scalar::Null) => out.push_str("null"),
         // `undefined`, alone and inside an object or an array (corpus:"LT JsT Value Setters"/NullAndUndefined, corpus:"LT JsT Value Setters"/UndefinedInContainers; corpus:"LT JsT ReadFrom"/ArrayReadFrom).
-        Step::Scalar(Scalar::Undefined) if writer == Writer::WriteToText => out.push_str("undefined"),
+        Step::Scalar(Scalar::Undefined) if writer.writes_undefined_and_infinite() => out.push_str("undefined"),
         Step::Scalar(Scalar::Undefined) => return unsupported("serialising an undefined JsonValue"),
         // corpus:"LT JsT ReadFrom"/NumberTextsRoundtrip, corpus:"LT AY Json ReadFrom Tolerant"/ReadFrom_EmptyElementsAndSpecialNumbers_1, corpus:"LT AY Json ReadFrom Tolerant"/ReadFrom_EmptyElementsAndSpecialNumbers_2.
-        Step::Scalar(Scalar::Infinite { negative }) if writer == Writer::WriteToText => {
+        Step::Scalar(Scalar::Infinite { negative }) if writer.writes_undefined_and_infinite() => {
             out.push_str(infinite_text(negative))
         }
         Step::Scalar(Scalar::Infinite { .. }) => {
@@ -2295,7 +2307,7 @@ pub fn native_for(sig: &Signature) -> Option<NativeFn> {
 
 /// The compact text of a JSON value, as `WriteTo(Text)` gives it (for `Format`).
 pub fn write_text(h: &Handle, out: &mut String) -> Result<(), Signal> {
-    write(h, out)
+    write_by(h, out, Writer::Format)
 }
 
 #[cfg(test)]
@@ -2335,14 +2347,17 @@ mod tests {
         assert!(parse("{\"a\":\"\\ud83d\\ude00\"}").is_ok());
     }
 
-    /// An undefined value and an infinite number are written only by `WriteTo(Text)` (corpus:"LT JsT Value Setters"/NullAndUndefined,
-    /// corpus:"LT JsT ReadFrom"/NumberTextsRoundtrip); every other writer (`WriteTo(OutStream)`, Format, WriteToYaml) refuses.
+    /// An undefined value and an infinite number are written by `WriteTo(Text)` (corpus:"LT JsT Value Setters"/NullAndUndefined,
+    /// corpus:"LT JsT ReadFrom"/NumberTextsRoundtrip) and by `Format`; every other writer (`WriteTo(OutStream)`, WriteToYaml) refuses.
     #[test]
-    fn undefined_and_infinite_are_written_only_by_write_to_text() {
+    fn undefined_and_infinite_are_written_only_by_write_to_text_and_format() {
         for node in [Scalar::Undefined, Scalar::Infinite { negative: true }] {
             let arr = new_handle(JsonNode::Array(vec![new_handle(JsonNode::Scalar(node))]));
             let mut text = String::new();
             assert!(write_by(&arr, &mut text, Writer::WriteToText).is_ok());
+            let mut formatted = String::new();
+            assert!(write_text(&arr, &mut formatted).is_ok());
+            assert_eq!(formatted, text);
             assert!(text == "[undefined]" || text == "[\"-Infinity\"]", "{text}");
             let r = write(&arr, &mut String::new());
             assert!(matches!(&r, Err(Signal::Unsupported(_))), "{r:?}");
