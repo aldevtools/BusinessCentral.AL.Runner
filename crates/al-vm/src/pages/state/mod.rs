@@ -852,6 +852,8 @@ pub struct PageState {
     pub deferred_part_drilldown_refresh: Option<crate::pages::part_host_update::DeferredReread>,
     /// `CurrPage.SaveRecord` ran in the action being invoked.
     pub save_record_called: bool,
+    /// A part's: the host value its one `field()` link entry was last built from (`goto_record_same_link.rs`).
+    pub link_host_value: Option<Value>,
     /// A SetValue on a control of this page is running its validation (CurrPage.SaveRecord inside it keeps xRec).
     pub validating_control: bool,
     /// The row CurrPage.SaveRecord stored inside a control's validation: it becomes xRec once the SetValue returns.

@@ -67,6 +67,15 @@ impl Session {
         Ok(keeps)
     }
 
+    /// Keeps the host value that `child`'s one `field()` entry is built from, for `goto_record_link_shape`.
+    pub(super) fn note_link_host_value(&self, host: &St, link: &ir::PartLink, child: &St) {
+        let [LinkEntry::Field(_, host_field)] = link.entries[..] else {
+            return;
+        };
+        let value = self.page_rec(host).borrow().fields.get(host_field).cloned();
+        child.borrow_mut().link_host_value = value;
+    }
+
     fn goes_to_record(&self) -> bool {
         self.host_move_running
             .is_some_and(|m| m == HostMove::moved(PageMethod::GoToRecord))
@@ -120,19 +129,28 @@ impl Session {
         {
             return Ok(false);
         }
+        // The measured pairs of part and host field types: the same type, or Code and Text either way round (cells
+        // Lnk_CodeName_ and Lnk_NameCode_Action_Quiet).
+        let host_rec = self.page_rec(host);
+        let host_table = self.table(&host_rec)?;
         if !matches!(
-            table.fields[part_field].ty,
-            RtType::Integer | RtType::Code(_) | RtType::Text(_) | RtType::Option(_)
+            (&table.fields[part_field].ty, &host_table.fields[host_field].ty),
+            (RtType::Integer, RtType::Integer)
+                | (RtType::Option(_), RtType::Option(_))
+                | (RtType::Code(_) | RtType::Text(_), RtType::Code(_) | RtType::Text(_))
         ) {
             return Ok(false);
         }
-        let blank = match self.page_rec(host).borrow().fields.get(host_field) {
-            Some(Value::Integer(n)) => *n == 0,
-            Some(Value::Option(n, _)) => *n == 0,
-            Some(Value::Text(s) | Value::Code(s)) => s.is_empty(),
-            _ => true,
+        // The host value is the one the link was built from, character for character, and not blank: values that differ
+        // in case only give the same filter, and BC reads the part again for them (cell Lnk_CodeNameCase_Action_Quiet).
+        let before = child.borrow().link_host_value.clone();
+        let unchanged = match (before, host_rec.borrow().fields.get(host_field)) {
+            (Some(Value::Integer(a)), Some(Value::Integer(b))) => a == *b && a != 0,
+            (Some(Value::Option(a, _)), Some(Value::Option(b, _))) => a == *b && a != 0,
+            (Some(Value::Text(a) | Value::Code(a)), Some(Value::Text(b) | Value::Code(b))) => a == *b && !a.is_empty(),
+            _ => false,
         };
-        if blank {
+        if !unchanged {
             return Ok(false);
         }
         let shown = {

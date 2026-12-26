@@ -172,6 +172,7 @@ closed_check! {
     saved_scan: saved_scan.is_none(),
     deferred_part_drilldown_refresh: deferred_part_drilldown_refresh.is_none(),
     save_record_called: !*save_record_called,
+    link_host_value: link_host_value.is_none(),
     validating_control: !*validating_control,
     xrec_after_validate: xrec_after_validate.is_none(),
     validate_step: validate_step.is_none(),

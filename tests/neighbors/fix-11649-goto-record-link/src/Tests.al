@@ -529,6 +529,170 @@ codeunit 79890 "NGL Tests"
         Host.Close();
     end;
 
+    [Test]
+    procedure Served_GoToRecord_CodePartTextHost()
+    var
+        Row: Record "NGL Host";
+        Host: TestPage "NGL Doc Code Name";
+        Runs: Text;
+    begin
+        Seed('A');
+        Row.Get(1);
+        Row.Name := 'A';
+        Row.Modify();
+        Row.Get(2);
+        Row.Name := 'A';
+        Row.Modify();
+        Host.OpenEdit();
+        Log.Take();
+        Row.Get(2);
+        Host.GoToRecord(Row);
+        Runs := Log.Take();
+        if Runs <> '' then
+            Error('part runs [%1]', Runs);
+        Host.Close();
+    end;
+
+    [Test]
+    procedure GoToRecord_HostCaseOnly()
+    var
+        Row: Record "NGL Host";
+        Host: TestPage "NGL Doc Code Name";
+        Runs: Text;
+    begin
+        Seed('A');
+        Row.Get(1);
+        Row.Name := 'a';
+        Row.Modify();
+        Row.Get(2);
+        Row.Name := 'A';
+        Row.Modify();
+        Host.OpenEdit();
+        Log.Take();
+        Row.Get(2);
+        Host.GoToRecord(Row);
+        Runs := Log.Take();
+        if Runs <> 'xx' then
+            Error('part runs [%1]', Runs);
+        Host.Close();
+    end;
+
+    [Test]
+    procedure Served_GoToRecord_TextPartCodeHost()
+    var
+        Row: Record "NGL Host";
+        Host: TestPage "NGL Doc Name Code";
+        Runs: Text;
+    begin
+        Seed('A');
+        NameLines('A');
+        Host.OpenEdit();
+        Log.Take();
+        Row.Get(2);
+        Host.GoToRecord(Row);
+        Runs := Log.Take();
+        if Runs <> '' then
+            Error('part runs [%1]', Runs);
+        Host.Close();
+    end;
+
+    [Test]
+    procedure Served_GoToRecord_Back()
+    var
+        Row: Record "NGL Host";
+        Host: TestPage "NGL Doc Code";
+        Runs: Text;
+    begin
+        Seed('A');
+        Host.OpenEdit();
+        Log.Take();
+        Row.Get(2);
+        Host.GoToRecord(Row);
+        Row.Get(1);
+        Host.GoToRecord(Row);
+        Runs := Log.Take();
+        if Runs <> '' then
+            Error('part runs [%1]', Runs);
+        Host.Close();
+    end;
+
+    [Test]
+    procedure GoToRecord_SameRow()
+    var
+        Row: Record "NGL Host";
+        Host: TestPage "NGL Doc Code";
+        Runs: Text;
+    begin
+        Seed('A');
+        Host.OpenEdit();
+        Log.Take();
+        Row.Get(1);
+        Host.GoToRecord(Row);
+        Runs := Log.Take();
+        if Runs <> '' then
+            Error('part runs [%1]', Runs);
+        Host.Close();
+    end;
+
+    [Test]
+    procedure Served_GoToRecord_AfterHostWrite()
+    var
+        Row: Record "NGL Host";
+        Host: TestPage "NGL Doc Writes";
+        Runs: Text;
+    begin
+        Seed('A');
+        Host.OpenEdit();
+        Host.HostName.SetValue('new');
+        Log.Take();
+        Row.Get(2);
+        Host.GoToRecord(Row);
+        Runs := Log.Take();
+        if Runs <> '' then
+            Error('part runs [%1]', Runs);
+        Host.Close();
+    end;
+
+    [Test]
+    procedure Served_GoToRecord_AfterLinkWrite()
+    var
+        Row: Record "NGL Host";
+        Host: TestPage "NGL Doc Writes";
+        Runs: Text;
+    begin
+        Seed('A');
+        Row.Get(2);
+        Row."Code" := 'B';
+        Row.Modify();
+        AddLine(2, 'B');
+        Host.OpenEdit();
+        Host.HostCode.SetValue('B');
+        Log.Take();
+        Row.Get(2);
+        Host.GoToRecord(Row);
+        Runs := Log.Take();
+        if Runs <> '' then
+            Error('part runs [%1]', Runs);
+        Host.Close();
+    end;
+
+    local procedure NameLines(Value: Text)
+    var
+        Line: Record "NGL Line";
+    begin
+        Line.ModifyAll(Name, Value);
+    end;
+
+    local procedure AddLine(No: Integer; Value: Code[20])
+    var
+        Line: Record "NGL Line";
+    begin
+        Line.Init();
+        Line."No." := No;
+        Line."Code" := Value;
+        Line.Insert();
+    end;
+
     local procedure Seed(SecondCode: Code[20])
     var
         Row: Record "NGL Host";
