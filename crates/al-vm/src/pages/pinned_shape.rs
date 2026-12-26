@@ -25,6 +25,7 @@
 
 use super::part_refill_at_open::{Served, WriteCode};
 use super::pinned_body::table_lines;
+use super::sourceless_host_filter::{ProbeCalls, Round};
 use super::*;
 use crate::pages::state::{AfterOpenCall, PreviousOnTopRow};
 use al_builtins::builtin_id::ids;
@@ -175,6 +176,16 @@ pub(super) fn test_calls_but_reads(s: &PageState) -> Option<Vec<TestCall>> {
     (!s.test_calls_overflow).then(|| s.test_calls.iter().copied().filter(|c| *c != TestCall::Read).collect())
 }
 
+/// Whether object `object` declares no property but PageType, SourceTable, ApplicationArea, UsageCategory and Caption (which
+/// run nothing and change no read) and those of `extra` (lower case).
+pub(super) fn properties_within(engine: &Engine, object: usize, extra: &[&str]) -> bool {
+    const PLAIN: [&str; 5] = ["pagetype", "sourcetable", "applicationarea", "usagecategory", "caption"];
+    engine.program.objects[object].properties.iter().all(|(k, _)| {
+        let k = k.to_ascii_lowercase();
+        PLAIN.contains(&k.as_str()) || extra.contains(&k.as_str())
+    })
+}
+
 /// Whether every property of `props` is one of `allowed` (by name): the allow-list a pinned shape checks the controls, tables
 /// or fields it covers with.
 pub(in crate::pages) fn props_in<V>(props: &[(String, V)], allowed: &[&str]) -> bool {
@@ -273,6 +284,14 @@ impl Session {
         // for a Close or OK that reads the part, refused there (`unlinked_parts_read_at_end`).
         if part.is_some() && call.is_some_and(|c| !Self::call_only_reads(c)) {
             self.refuse_marked_since_open(&root)?;
+        }
+        if self.writes_sourceless_view_blank_line(st, call) {
+            super::sourceless_host_filter::refuse_sourceless_host_filter()?;
+        }
+        // A closed host opens again: the open starts the progress over.
+        let served = root.borrow().open && root.borrow().sourceless_filter_served;
+        if served && let Some(call) = call {
+            self.refuse_after_sourceless_host_filter(st, call, control)?;
         }
         let Some(end) = root.borrow().pinned_end else {
             return Ok(());
@@ -416,7 +435,7 @@ impl Session {
     }
 
     /// Whether test call `call` reads a value of the row a control shows (`Value()`, `AssertEquals`, the `As*` methods).
-    fn call_reads_row(call: TestCall) -> bool {
+    pub(super) fn call_reads_row(call: TestCall) -> bool {
         match call {
             TestCall::Read => true,
             TestCall::Page(m) | TestCall::Other(m) => m == PageMethod::AssertEquals || Self::field_read(m),
@@ -452,6 +471,7 @@ impl Session {
         if m == PageMethod::Ascending && args == 0 && Self::after_served_open(&Self::tree_root(st).0) {
             return None;
         }
+        Self::see_unseen_key_write(st, m);
         let call = match (control, m) {
             (None, _) => TestCall::Page(m),
             (Some(_), PageMethod::Value) if args == 0 => TestCall::Read,
@@ -463,6 +483,10 @@ impl Session {
             _ => None,
         };
         self.note_tree_call(st, call, on);
+        if let Some(log) = self.pages.lookup_calls.borrow_mut().as_mut() {
+            log.push((Rc::downgrade(st), call));
+        }
+        self.note_shown_vars(st, method, call, control);
         let mut s = st.borrow_mut();
         listpart_own_caption::note_new_line_call(&mut s, call);
         if s.test_calls.len() < KEPT_CALLS {
@@ -506,6 +530,8 @@ impl Session {
             (TestCall::Page(PageMethod::Cancel), None) if self.moved_rec_cancel_no_op(st) => Served::NoOp,
             _ => Served::No,
         };
+        let typed_over =
+            (part.is_none() && plain_write).then(|| self.page_rec(&root).borrow().fields.clone().into_vec());
         let mark = self.write_mark();
         let page = self.gap_page_view(&root);
         let stepped_up = Self::stepped_up(st);
@@ -540,7 +566,21 @@ impl Session {
         if kind == AfterOpenCall::PartStep && !Self::moved_rec_part_step_measured(&r.parts, part, call) {
             r.calls_after_open.leave_steps();
         }
+        // The cells' second refill starts with `Rec.Reset()`: no filter is left on the part's Rec when the test filters.
+        if part.is_some()
+            && call == TestCall::Other(PageMethod::SetFilter)
+            && r.probe_calls == ProbeCalls::Acted(Round::Second)
+            && !self.page_rec(st).borrow().filters.is_empty()
+        {
+            r.probe_calls = ProbeCalls::Broken;
+        }
+        // A call that starts while another one still runs (a handler reads the part): no probe has one.
+        if r.probe_call.is_some() {
+            r.probe_calls = ProbeCalls::Broken;
+        }
+        r.probe_call = Some((part.is_some(), call));
         r.calls_after_open.started(kind, stepped_up);
+        r.fields_typed_over = typed_over;
         r.tree_call_running = r.tree_calls.len() < KEPT_TREE_CALLS;
         if r.tree_calls.len() < KEPT_TREE_CALLS {
             r.tree_calls.push(TreeCall {
@@ -562,11 +602,31 @@ impl Session {
         }
         let (root, _) = Self::tree_root(st);
         let stepped_up = Self::stepped_up(st);
+        let typed_over = root.borrow_mut().fields_typed_over.take();
+        let value_changed = typed_over.is_some_and(|before| {
+            let after = self.page_rec(&root).borrow().fields.clone().into_vec();
+            !before.iter().zip(&after).all(|(b, a)| b.identical(a))
+        });
+        let no = matches!(result, Ok(Value::Boolean(false)));
+        let pending = root.borrow_mut().probe_call.take();
+        let progress = pending.map(|(on_part, call)| {
+            let next = root.borrow().probe_calls.after(on_part, call, no);
+            match next {
+                _ if result.is_err() => ProbeCalls::Broken,
+                ProbeCalls::Filtered(Round::First) if !self.filtered_the_shown_column(st) => ProbeCalls::Broken,
+                next => next,
+            }
+        });
         let mut r = root.borrow_mut();
+        if value_changed {
+            r.calls_after_open.mark_host_value_changed();
+        }
         r.tree_calls_mark = Some(self.write_mark());
         r.tree_call_end = Some(self.call_end());
         r.tree_call_running = false;
-        let no = matches!(result, Ok(Value::Boolean(false)));
+        if let Some(progress) = progress {
+            r.probe_calls = progress;
+        }
         (r.calls_after_open).ended(no, result.is_err(), stepped_up);
         r.tree_call_set.ended(method.method(), no || result.is_err());
         if result.is_err() || no {
@@ -579,6 +639,11 @@ impl Session {
         }
         if no && let Some(last) = r.tree_calls.last_mut() {
             last.no = true;
+        }
+        drop(r);
+        match result {
+            Ok(_) => self.shown_vars_refreshed(st, method),
+            Err(_) => self.shown_vars_unmeasured(st),
         }
     }
 
@@ -837,7 +902,6 @@ impl Session {
 
     /// The page half of `page_code_is`: its first two points, the source table not read (`pin.table_triggers` unused).
     pub(super) fn page_own_code_is(&self, st: &St, pin: &PinnedCode) -> bool {
-        const PLAIN: [&str; 5] = ["pagetype", "sourcetable", "applicationarea", "usagecategory", "caption"];
         let engine = self.engine();
         let object = st.borrow().object as usize;
         let page = page_of(&engine, st);
@@ -852,10 +916,7 @@ impl Session {
             && page.extensions.is_empty()
             && page.ext_triggers.is_empty()
             && !engine.events.any_subscriber_of(object);
-        let properties = engine.program.objects[object].properties.iter().all(|(k, _)| {
-            let k = k.to_ascii_lowercase();
-            PLAIN.contains(&k.as_str()) || pin.properties.contains(&k.as_str())
-        });
+        let properties = properties_within(&engine, object, pin.properties);
         let controls = page.controls.iter().all(|c| {
             let kind = match c.kind {
                 ir::ControlKind::Repeater | ir::ControlKind::Group => c.binding == ir::Binding::None,
@@ -890,10 +951,15 @@ impl Session {
 
     /// Whether page `st` declares property `name` once, as `true`.
     pub(super) fn page_property_true(&self, st: &St, name: &str) -> bool {
+        self.page_property_is(st, name, "true")
+    }
+
+    /// Whether page `st` declares property `name` once, as `value`.
+    pub(super) fn page_property_is(&self, st: &St, name: &str, value: &str) -> bool {
         let engine = self.engine();
         let props = &engine.program.objects[st.borrow().object as usize].properties;
         let mut found = props.iter().filter(|(k, _)| k.eq_ignore_ascii_case(name));
-        matches!((found.next(), found.next()), (Some((_, v)), None) if v.trim().eq_ignore_ascii_case("true"))
+        matches!((found.next(), found.next()), (Some((_, v)), None) if v.trim().eq_ignore_ascii_case(value))
     }
 
     /// Whether a write to field `field` of table object `table` and the insert or modify of its row run no code: the table has
@@ -1193,6 +1259,34 @@ pub(super) fn log_call(
     formatted: &dyn Fn(&ir::Expr) -> bool,
     leaf: &dyn Fn(&ir::Expr) -> bool,
 ) -> bool {
+    log_call_to(routine, s, formatted, leaf, &|callee, r| {
+        text_log_routine(program, callee, r)
+    })
+}
+
+/// As `log_call`, and the procedure may also be the shared trace's Add (`trace_log_routine`): the next corpus pin's trigger
+/// code of the parts of corpus:"PG SR Split Key RunModal" calls it (tests/al-language/objects/page/properties/autosplitkey/
+/// PGSRLog.Codeunit.al:42 at corpus ae228e042).
+pub(super) fn log_or_trace_call(
+    engine: &crate::Engine,
+    page_tables: &[usize],
+    routine: &ir::Routine,
+    s: &ir::Stmt,
+    formatted: &dyn Fn(&ir::Expr) -> bool,
+    leaf: &dyn Fn(&ir::Expr) -> bool,
+) -> bool {
+    log_call_to(routine, s, formatted, leaf, &|callee, r| {
+        text_log_routine(&engine.program, callee, r) || trace_log_routine(engine, callee, r, page_tables)
+    })
+}
+
+fn log_call_to(
+    routine: &ir::Routine,
+    s: &ir::Stmt,
+    formatted: &dyn Fn(&ir::Expr) -> bool,
+    leaf: &dyn Fn(&ir::Expr) -> bool,
+    callee_ok: &dyn Fn(usize, usize) -> bool,
+) -> bool {
     let ir::Stmt::Expr(ir::Expr::Call {
         object,
         routine: callee,
@@ -1205,7 +1299,7 @@ pub(super) fn log_call(
     };
     matches!(&**instance, ir::Expr::Load(ir::Place::Local(l))
         if routine.locals.get(*l).is_some_and(|s| s.ty == RtType::Codeunit(*object as u32)))
-        && text_log_routine(program, *object, *callee)
+        && callee_ok(*object, *callee)
         && matches!(args.as_slice(), [ir::Arg::Value(v)] if log_text(v, formatted, leaf))
 }
 
@@ -1229,8 +1323,9 @@ const TRACE_ENTRY_TABLE: &[&str] = &[
 
 /// Routine `routine` of `callee` is the Add of the shared trace codeunit, as the corpus declares it (SHTrace.Codeunit.al:
 /// codeunit "SH Trace" and its Add, :48-56, at corpus b9d177abd), compared by structure and not by id or name: a SingleInstance
-/// codeunit with a compiled Add of one Text value parameter, one local record variable, no return value, no attribute,
-/// exactly two statements: `<List of [Text] global>.Add(<parameter>)`, then
+/// codeunit with a compiled Add of one Text value parameter with no bound, one local record variable, no return value, no attribute,
+/// exactly two statements: `<List of [Text] global, elements with no bound>.Add(<parameter>)` (a bounded one raises on a
+/// longer line, which the trace never does; the trace's declarations at :13 and :48 at corpus ae228e042), then
 /// `if <Boolean global> then begin <local>.<field> := CopyStr(<parameter>, 1, <length of the field>); <local>.Insert(); end;`.
 /// The local's table is declared as the trace's entry table (`TRACE_ENTRY_TABLE`: key, AutoIncrement, the assigned field and
 /// its length), is none of `page_tables` (the tables the rule's pages read: source, part, header, lookup) and neither it nor the
@@ -1256,7 +1351,7 @@ pub(crate) fn trace_log_routine(engine: &crate::Engine, callee: usize, routine: 
         && r.params == 1
         && r.by_var == [false]
         && r.locals.len() == 2
-        && matches!(r.locals[0].ty, RtType::Text(_));
+        && matches!(r.locals[0].ty, RtType::Text(None));
     let Some(RtType::Record(table, false)) = r.locals.get(1).map(|l| &l.ty) else {
         return false;
     };
@@ -1297,7 +1392,7 @@ pub(crate) fn trace_log_routine(engine: &crate::Engine, callee: usize, routine: 
     };
     plain
         && *add == ids::LIST_ADD_1
-        && matches!(&**list, ir::Arg::Ref(ir::Place::Global(g)) if global(*g, |t| matches!(t, RtType::List(i) if matches!(**i, RtType::Text(_)))))
+        && matches!(&**list, ir::Arg::Ref(ir::Place::Global(g)) if global(*g, |t| matches!(t, RtType::List(i) if matches!(**i, RtType::Text(None)))))
         && matches!(add_args.as_slice(), [ir::Arg::Value(e)] if param(e))
         && global(*on, |t| matches!(t, RtType::Boolean))
         && otherwise.is_empty()

@@ -1113,6 +1113,30 @@ codeunit 50000 "T" { Subtype = Test;
     passes(&o, "Columns");
 }
 
+/// A reportextension's RDLCLayout, WordLayout or ExcelLayout property is a row of the report it extends: the file as written,
+/// the format, and the sheet configuration Default (corpus:"LT Y Report Ext Tests"/ReportExtension_RDLCLayout_IsSelectedAndUsed,
+/// corpus:"LT Y Report Ext Tests"/ReportExtension_WordLayout_IsSelectedAndUsed, corpus:"LT Y Report Ext Tests"/ReportExtension_ExcelLayout_IsSelectedAndUsed, `multi=0`). The extension's layout is no row of
+/// the extension's own id.
+#[test]
+fn report_layout_list_row_of_a_reportextension_layout_property() {
+    let o = outcomes_app(
+        "ms-ext-prop",
+        r#"report 50002 "R" { UseRequestPage = false; dataset { dataitem(I; Integer) { } } }
+reportextension 50003 "RX" extends "R" { RDLCLayout = './x.rdlc'; }
+codeunit 50000 "T" { Subtype = Test;
+  [Test] procedure Row() var L: Record "Report Layout List"; begin L.SetRange("Report ID", 50002);
+    if L.Count() <> 1 then Error('count %1', L.Count());
+    L.FindFirst();
+    if L.Name <> './x.rdlc' then Error('name %1', L.Name);
+    if L."Layout Format" <> L."Layout Format"::RDLC then Error('format');
+    if L.ExcelLayoutMultipleDataSheets <> L.ExcelLayoutMultipleDataSheets::Default then Error('sheets');
+    L.SetRange("Report ID", 50003);
+    if not L.IsEmpty() then Error('own id'); end; }"#,
+        al_sema::check::Roots::default(),
+    );
+    passes(&o, "Row");
+}
+
 /// Report Layout List, Report Metadata and Report Data Items (corpus:"Test Source Rpt Layout Flags",
 /// corpus:"Test Precompiled Rpt Layouts", corpus:"Test Report Metadata Columns").
 #[test]
@@ -2285,23 +2309,27 @@ fn published_application_description_is_the_manifest_text() {
     passes(&o, "OtherName");
 }
 
-/// AllObjWithCaption: a table whose TableType the runtime has no pinned Object Subtype for (CDS) still lists its
-/// other columns, so a count over them is answered (corpus:"LT CM Install"/CountOwnObjects counts
-/// the app's objects, record/table-properties/UTableCdsOrdinals.al:9 declares a CDS table); a read of the
-/// Object Subtype itself is refused. The name matches the Table row and its TableData row
-/// (corpus:"LT P163 AllObj Namespace"/PwTableData, corpus:"LT P163 AllObj Namespace"/PW_AllObj_RowsOfTheNamespace, corpus:"LT P163 AllObj Namespace"/PW_AllObj_TableDataRowPerTableKind).
+/// AllObjWithCaption: the Object Subtype of a CDS table is `CRM` (assumption `cds-table-object-subtype`, corpus PR 2743).
+/// A read of its row or a filter on the column is flagged; a count of the rows is not
+/// (corpus:"LT CM Install"/CountOwnObjects counts the app's objects,
+/// record/table-properties/UTableCdsOrdinals.al:9 declares a CDS table).
 #[test]
-fn an_object_subtype_nothing_pins_is_refused_and_the_other_columns_of_the_row_read() {
-    let o = outcomes(
+fn a_cds_tables_object_subtype_is_crm_and_reading_its_row_is_flagged() {
+    let o = hits_as(
         r#"table 50001 "Cds Thing" { TableType = CDS; ExternalName = 'cdsthing'; fields { field(1; Id; Guid) { ExternalName = 'cdsthingid'; } }
   keys { key(PK; Id) { Clustered = true; } } }
 codeunit 50000 "T" { Subtype = Test;
   [Test] procedure CountByName() var A: Record AllObjWithCaption; begin A.SetRange("Object ID", 50001); A.SetRange("Object Name", 'Cds Thing'); if A.Count() <> 2 then Error('count %1', A.Count()); end;
-  [Test] procedure ReadSubtype() var A: Record AllObjWithCaption; begin A.Get(A."Object Type"::Table, 50001); if A."Object Subtype" = '' then; end; }"#,
+  [Test] procedure ReadSubtype() var A: Record AllObjWithCaption; begin A.Get(A."Object Type"::Table, 50001); if A."Object Subtype" <> 'CRM' then Error('%1', A."Object Subtype"); end;
+  [Test] procedure FilterSubtype() var A: Record AllObjWithCaption; begin A.SetRange("Object ID", 50001); A.SetRange("Object Subtype", 'CRM'); if A.Count() <> 2 then Error('count %1', A.Count()); end; }"#,
+        None,
+        "27.5.0.0",
     );
-    passes(&o, "CountByName");
-    let why = not_run(&o, "ReadSubtype");
-    assert!(why.contains("TableType `CDS`"), "{why}");
+    for (name, outcome, hits) in &o {
+        assert!(matches!(outcome, Outcome::Pass), "{name}: {outcome:?}");
+        let flagged = hits.contains(&"cds-table-object-subtype");
+        assert_eq!(flagged, name != "CountByName", "{name}: {hits:?}");
+    }
 }
 
 /// An install codeunit that cannot run (here: Confirm, which raises CallbackNotAllowed in install code) is a refused step

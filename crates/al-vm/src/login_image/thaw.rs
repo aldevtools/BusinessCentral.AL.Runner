@@ -155,10 +155,18 @@ impl Maker<'_> {
     /// not a library cell of a JSON kind, or where the image fills that cell from a payload that is not a JSON one: the
     /// JSON writer visits every child as JSON (reviewer bot, PR 9497, round 3).
     pub(crate) fn json_handle(&self, id: NodeId) -> Rc<RefCell<LibraryValue>> {
-        let filled_as_json = matches!(
-            self.arena.nodes.get(id.0 as usize),
-            Some(Node::Library(_, super::library::LibraryNode::Json(_)))
-        );
+        self.json_cell(id, |n| matches!(n, super::library::LibraryNode::Json(_)))
+    }
+
+    /// The node of a Json variable object: a JSON cell, or one without content yet (a never-used element an array copy
+    /// gave a second object).
+    pub(crate) fn json_var_node(&self, id: NodeId) -> Rc<RefCell<LibraryValue>> {
+        use super::library::LibraryNode as N;
+        self.json_cell(id, |n| matches!(n, N::Json(_) | N::Empty(_)))
+    }
+
+    fn json_cell(&self, id: NodeId, filled: fn(&super::library::LibraryNode) -> bool) -> Rc<RefCell<LibraryValue>> {
+        let filled_as_json = matches!(self.arena.nodes.get(id.0 as usize), Some(Node::Library(_, n)) if filled(n));
         match self.made(id) {
             Some(Made::Library(kind, r)) if filled_as_json && super::json::is_json(kind) => r.clone(),
             _ => {
@@ -506,8 +514,9 @@ fn fill(m: &mut Maker<'_>) {
                 s.run = None;
                 s.instance = q.instance.map(|i| m.instance(i));
                 s.in_before_open = q.in_before_open;
+                s.changed_while_open = q.changed_while_open;
                 s.closed = q.closed;
-                s.reopen = q.reopen.clone();
+                s.plain_variable = q.plain_variable;
             }
             (Node::DotNet(super::arena::DotNetNode::Internal { state, .. }), Made::DotNet(d)) => {
                 if let al_builtins::value::DotNetKind::Internal { state: cell, .. } = &d.kind {

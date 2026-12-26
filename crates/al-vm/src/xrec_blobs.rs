@@ -19,9 +19,14 @@ impl Session {
     /// Records that `x` is given to AL code as an xRec (a trigger or a table event). Dead handles are dropped here.
     pub(crate) fn note_xrec(&mut self, x: &Rec) {
         self.live_xrecs.retain(|w| w.strong_count() > 0);
-        if !self.live_xrecs.iter().any(|w| w.as_ptr() == Rc::as_ptr(x)) {
+        if !self.is_live_xrec(x) {
             self.live_xrecs.push(Rc::downgrade(x));
         }
+    }
+
+    /// Whether AL code was given `rec` as an xRec.
+    pub(crate) fn is_live_xrec(&self, rec: &Rec) -> bool {
+        self.live_xrecs.iter().any(|w| w.as_ptr() == Rc::as_ptr(rec))
     }
 
     /// Whether a live xRec handle holds `b` as one of its fields.
@@ -54,8 +59,7 @@ impl Session {
         let Value::Record(rc) = self.read(base, f)? else {
             return Ok(());
         };
-        let is_xrec = (self.live_xrecs.iter()).any(|w| w.strong_count() > 0 && w.as_ptr() == Rc::as_ptr(&rc));
-        if is_xrec {
+        if self.is_live_xrec(&rc) {
             return Err(Signal::Unsupported(
                 "a stream write to a Blob field of xRec, whose buffer another holder shares: on BC the write does not show in Rec \
                  (streams/BlobCopyStates.al:2419-2453); the runtime shares the buffer"

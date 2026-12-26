@@ -12,6 +12,7 @@
 
 use crate::Session;
 use crate::blob_transfer::BlobMove;
+use crate::option_captions::CaptionRead;
 use crate::permission_bulk_no_match::RecordCaller;
 use crate::recordid_key_values::{KeyReader, KeyText, split_key_text};
 use crate::records::same_dep_cell::{BulkRow, BulkServe};
@@ -171,7 +172,7 @@ impl Session {
     pub(crate) fn format_composite_value(&mut self, v: &Value) -> Option<Result<String, Signal>> {
         let (rec, only) = match v {
             // Format(Rec) reads every field of the buffer: refused on the marks a field read refuses.
-            Value::Record(r) => match crate::records::buffer_read_refused(r) {
+            Value::Record(r) => match crate::records::buffer_read_refused(r, None) {
                 Some(why) => return Some(Err(Signal::unsupported(format!("Format of a record: {why}")))),
                 None => (r.clone(), None),
             },
@@ -450,12 +451,12 @@ impl Session {
             .unwrap_or_else(|| t.fields[pos].name.clone())
     }
 
-    /// The name a TestField or FieldError text gives field `pos`: `timestamp` for the SystemRowVersion field, the caption for
+    /// The name a TestField, FieldError or lone range error (`lone_range_filter.rs`) gives field `pos`: `timestamp` for the SystemRowVersion field, the caption for
     /// every other. Pinned for a temporary and for a database record: corpus:"TRV Reader Tests"/TestField_Fresh (`timestamp must
     /// have a value in TRV Row: Id=A. It cannot be zero or empty.`), corpus:"TRV Shown Tests"/TestField_WithValue (`timestamp
     /// must be equal to '<db>'  in TRV Row: ...`), corpus:"TRV Shown Tests"/FieldError_DbCopy (`timestamp must not be <db> in
     /// TRV Row Id='D1'.`, `timestamp is wrong in ...`), corpus:"TRV Shown Tests"/DbRecord_TestField_FromTemp.
-    fn error_field_name(&self, t: &TableDef, pos: usize) -> String {
+    pub(crate) fn error_field_name(&self, t: &TableDef, pos: usize) -> String {
         if t.fields[pos].id == crate::hostvalues::SYSTEM_ROW_VERSION {
             "timestamp".into()
         } else {
@@ -854,9 +855,15 @@ impl Session {
             }
             RecordOp::SetPosition => {
                 let text = al_builtins::native::text_of(args.first().unwrap_or(&Value::Null)).unwrap_or_default();
-                self.set_position(rec, t, &text).map(|()| Value::Null)
+                self.set_position(rec, t, &text)?;
+                crate::partial::note_buffer_write(&mut rec.borrow_mut());
+                Ok(Value::Null)
             }
-            RecordOp::TransferFields => self.transfer_fields(rec, t, args),
+            RecordOp::TransferFields => {
+                let done = self.transfer_fields(rec, t, args)?;
+                crate::partial::note_buffer_write(&mut rec.borrow_mut());
+                Ok(done)
+            }
             RecordOp::GetBySystemId => self.get_by_system_id(rec, t, args, RecordCaller::Record),
             RecordOp::ModifyAll => self.modify_all(rec, t, args),
             // Doc (Record.Ascending): with an argument sets the sort direction of the current key,
@@ -890,93 +897,7 @@ impl Session {
             // The companies are the session company and the rows of the Company table; a record in
             // another company reads and writes that company's rows (record/TestRecordChangeCompanyRows.al).
             RecordOp::ChangeCompany => self.change_company(rec, args),
-            RecordOp::SetAscending | RecordOp::GetAscending => {
-                let pos = arg_pos(args, 0)?;
-                let key = rec.borrow().key;
-                let Some(bit) = t.keys[key].iter().chain(&t.keys[0]).position(|&p| p == pos) else {
-                    let name = if method == RecordOp::GetAscending {
-                        "GetAscending"
-                    } else {
-                        "SetAscending"
-                    };
-                    // The field's name, not its caption (corpus:"LT SA Edges":
-                    // SetAscending_FieldOutsideTheKey_ErrorText, `Qty` for the field captioned 'LT Quantity').
-                    return Err(crate::transactions::al_error_code(
-                        &format!(
-                            "Cannot call {name} on field {} because it is not part of the current sorting.",
-                            t.fields[pos].name
-                        ),
-                        "DB:Ok",
-                    ));
-                };
-                // A primary key field that only follows the current key can be read but not set
-                // (corpus:"LT SA Edges"/SetAscending_PrimaryKeyFieldFollowingTheKey; record/keys-sorting/
-                // corpus:"LT AD SetAscending Ties"/Ties_AscendingFalseThenSetAscending, corpus:"LT AD SetAscending Ties"/Ties_ExplicitPrimaryKeyInKey). Asking it for the direction it already runs in after a per-field
-                // SetAscending(KeyField, false) is accepted and changes nothing (corpus:"LT AD SetAscending Ties"/Ties_AscendingFalseThenSetAscending#'grp_desc_id_asc' `grp_desc_id_asc`).
-                // The other requests for the direction it already has are not pinned.
-                if method == RecordOp::SetAscending && bit >= t.keys[key].len() {
-                    let wanted = match args.get(1) {
-                        Some(v) => ops::truthy(v)?,
-                        None => return unsupported("SetAscending without a direction"),
-                    };
-                    let (ascending, descending) = {
-                        let r = rec.borrow();
-                        (r.ascending, r.field_descending)
-                    };
-                    if ascending && descending != 0 && wanted {
-                        return Ok(Value::Null);
-                    }
-                    if !((ascending && descending == 0 && !wanted) || (!ascending && wanted)) {
-                        return unsupported(format!(
-                            "SetAscending({}, {wanted}) on a primary key field that follows the key: the outcome is not pinned",
-                            t.fields[pos].name
-                        ));
-                    }
-                    return Err(crate::transactions::al_error_code(
-                        &format!(
-                            "The specified sorting could not be set on field '{}' with the key consisting of '{}'.",
-                            t.fields[pos].name,
-                            t.keys[key]
-                                .iter()
-                                .map(|&p| t.fields[p].name.as_str())
-                                .collect::<Vec<_>>()
-                                .join(",")
-                        ),
-                        "InvalidSortingFields",
-                    ));
-                }
-                if bit >= 32 {
-                    return unsupported(format!("{method} on the {bit}th field of a sorting"));
-                }
-                if method == RecordOp::GetAscending {
-                    let r = rec.borrow();
-                    return Ok(Value::Boolean(r.ascending && r.field_descending & (1 << bit) == 0));
-                }
-                let ascending = match args.get(1) {
-                    Some(v) => ops::truthy(v)?,
-                    None => return unsupported("SetAscending without a direction"),
-                };
-                // The direction holds for this record until a page hands its view back and forth
-                // (corpus:"SPR Tests"/Action_SetAscending_ReadInTheSameTrigger_IsDescending
-                // against ..._ReadByALaterAction); `Ascending` keeps its own, view-borne flag.
-                let mut r = rec.borrow_mut();
-                if !r.ascending {
-                    // After Ascending(false) every field of the key reads as descending, and the one field changes
-                    // (corpus:"LT SA Edges"/SetAscending_AfterAscendingFalse, `then_grp_true_view`). The primary key
-                    // fields that follow the key run descending too, so rows with equal key values stay in descending
-                    // order (corpus:"LT P161 Sort Views"/P161_SetAscending_Single_AscendingMethodAndTies
-                    // `back.walk`).
-                    r.ascending = true;
-                    let fields = t.keys[key].len() + t.keys[0].iter().filter(|p| !t.keys[key].contains(p)).count();
-                    r.field_descending = if fields >= 32 { u32::MAX } else { (1u32 << fields) - 1 };
-                }
-                if ascending {
-                    r.field_descending &= !(1 << bit);
-                } else {
-                    r.field_descending |= 1 << bit;
-                }
-                Ok(Value::Null)
-            }
+            RecordOp::SetAscending | RecordOp::GetAscending => self.field_direction(method, rec, t, args),
             // The key's field names (corpus:"ALT Copy Onto Temporary Tests"/CopyOntoTemporary_CarriesFiltersKeyAndDirection_AndKeepsItsOwnRows `'No.'`,
             // corpus:"Test BC Metadata Contracts"/Record_GetPosition_SetPosition_CrossVariable contains the names).
             RecordOp::CurrentKey => {
@@ -999,9 +920,11 @@ impl Session {
                 ))
             }
             RecordOp::HasFilter => Ok(Value::Boolean(Self::has_filter(rec))),
-            RecordOp::GetFilters => self.get_filters(rec, t, true).map(|s| Value::Text(s.into())),
+            RecordOp::GetFilters => self
+                .get_filters(rec, t, crate::views::FiltersOf::Record)
+                .map(|s| Value::Text(s.into())),
             RecordOp::GetFilter => self
-                .field_filter_text(rec, arg_pos(args, 0)?)
+                .record_filter_text(rec, arg_pos(args, 0)?)
                 .map(|s| Value::Text(s.into())),
             RecordOp::GetView => {
                 let use_names = match args.first() {
@@ -1028,7 +951,7 @@ impl Session {
                 for &p in pk {
                     let v = r.fields[p].clone();
                     r.filters.push(al_builtins::filter::FieldFilter {
-                        typed_equal_ends: false,
+                        equal_ends: None,
                         lang: al_builtins::filter::filter_language(),
                         field: p,
                         expr: al_builtins::filter::FilterExpr::Range(Some(v.clone()), Some(v)),
@@ -1069,6 +992,7 @@ impl Session {
                     }
                     return unsupported("CopyFilter between fields of different types (not pinned)");
                 }
+                al_builtins::xport_view::filters_read(&rec.borrow(), Some(from), false);
                 // The filters of the source's current group go to the target's current group; a field the source
                 // does not filter in that group clears the target's (same file, :386-393).
                 let (to_group, copied): (i32, Vec<_>) = {
@@ -1096,6 +1020,7 @@ impl Session {
 
     /// The checks every record meta method makes first (`record_meta_op`, `record_ref_copy`).
     fn meta_op_checks(&mut self, method: RecordOp, rec: &Rec, t: &TableDef, args: &[Value]) -> Result<(), Signal> {
+        Self::note_view_read(method, rec, args);
         self.method_connection_check(rec, method)?;
         self.other_record_connection_check(method, args)?;
         self.crm_method_check(t, rec, method, args)
@@ -1195,6 +1120,7 @@ impl Session {
         d.load.list = s.load.list;
         d.load.buffer = s.load.buffer;
         d.load.partial = s.load.partial;
+        d.load.write_mark = s.load.write_mark;
         if share && s.temporary {
             d.temp_id = s.temp_id.clone();
             if let Some(id) = d.temp_id.as_ref().filter(|_| by_record) {
@@ -1598,7 +1524,7 @@ impl Session {
         }
         let mut r = rec.borrow_mut();
         for (pos, v) in values {
-            crate::platform::relation_field_no_readers::al_write(&mut r.fields, pos, v);
+            crate::platform::assumed_value::al_write(&mut r.fields, pos, v);
         }
         Ok(())
     }
@@ -1670,9 +1596,9 @@ impl Session {
             };
             if let Some(v) = self.transfer_field(&cx, (dp, sp), &updates)? {
                 // Into another table the value leaves the Field table: it is read here. Into a Field record it keeps its mark
-                // (`relation_field_no_readers::transferred`, below).
+                // (`assumed_value::transferred`, below).
                 if src_table != t.object as usize {
-                    crate::platform::relation_field_no_readers::relation_field_no_value_read(&src_fields, sp);
+                    crate::platform::assumed_value::assumed_value_read(&src_fields, sp);
                 }
                 updates.push((dp, v));
             }
@@ -1717,7 +1643,7 @@ impl Session {
             r.take_buffer_marks(&src.borrow());
             r.row_id = row_id;
         }
-        crate::platform::relation_field_no_readers::transferred(
+        crate::platform::assumed_value::transferred(
             &engine,
             t.object as usize,
             &mut r.fields,
@@ -2037,127 +1963,6 @@ impl Session {
         objects[declared].app
     }
 
-    fn transfer_type_mismatch(
-        &mut self,
-        rec: &Rec,
-        t: &TableDef,
-        from: &TableDef,
-        (dp, sp): (usize, usize),
-        updates: &[(usize, Value)],
-    ) -> Option<Signal> {
-        let objects = &self.engine.program.objects;
-        if objects[t.object as usize].app != objects[from.object as usize].app {
-            return None;
-        }
-        let name = |ty: &RtType| match ty {
-            RtType::Integer => Some("Integer"),
-            RtType::Decimal => Some("Decimal"),
-            RtType::BigInteger => Some("BigInteger"),
-            RtType::Code(_) => Some("Code"),
-            RtType::Text(_) => Some("Text"),
-            RtType::Boolean => Some("Boolean"),
-            RtType::Option(_) => Some("Option"),
-            RtType::Date => Some("Date"),
-            RtType::DateTime => Some("DateTime"),
-            _ => None,
-        };
-        let (to_ty, from_ty) = (name(&t.fields[dp].ty)?, name(&from.fields[sp].ty)?);
-        // Text and Boolean either way: corpus:"LT PnF Transfer Enum Opt"/Transfer_BooleanAndText.
-        // Boolean or Integer into Decimal, Option into Integer, Date into DateTime, Decimal into Boolean:
-        // corpus:"LT Y38 TF XApp Tests"/SA_TF_BoolToDecimal S1, corpus:"LT Y38 TF XApp Tests"/SA_TF_Pairs_NoSkip, corpus:"LT Y38 TF XApp Tests"/SA_TF_Pairs_NoSkip_2 p33, p40, p42, p44, p45.
-        if !matches!(
-            (to_ty, from_ty),
-            ("Integer" | "BigInteger", "Decimal")
-                | ("Code", "Integer")
-                | ("Text", "Boolean")
-                | ("Boolean", "Text")
-                | ("Decimal", "Boolean" | "Integer")
-                | ("Integer", "Option")
-                | ("DateTime", "Date")
-                | ("Boolean", "Decimal")
-                // Two extension fields of one app: corpus:"REC TFX Field Apps Tests"/TransferFields_TwoFieldsOfOneExtensionApp (corpus master 3eb812ed).
-                | ("Code", "Boolean")
-        ) {
-            return None;
-        }
-        let caption_is_name = |o: usize| {
-            let obj = &objects[o];
-            obj.properties
-                .iter()
-                .find(|(k, _)| k.eq_ignore_ascii_case("Caption"))
-                .is_none_or(|(_, v)| v.trim().trim_matches('\'') == obj.name)
-        };
-        if self.field_caption(t, dp) != t.fields[dp].name
-            || self.field_caption(from, sp) != from.fields[sp].name
-            || !caption_is_name(t.object as usize)
-            || !caption_is_name(from.object as usize)
-        {
-            return None;
-        }
-        let mut r = rec.borrow_mut();
-        for (p, v) in updates {
-            crate::platform::relation_field_no_readers::al_write(&mut r.fields, *p, v.clone());
-        }
-        let (to, src) = (&t.fields[dp].name, &from.fields[sp].name);
-        Some(crate::transactions::al_error_code(
-            &format!(
-                "The following fields must have the same type:\\\\Field: {to} <-- {src}\\Table: {} <-- {}\\Type: {to_ty} <-- {from_ty}",
-                t.name, from.name
-            ),
-            "DB:TypeMisMatch",
-        ))
-    }
-
-    /// A Text or Code value longer than the target Text field: DB:TypeMisMatch with the size text, the target field keeps its value,
-    /// and the fields copied before it stay copied (record/crud/P130TransferTypes.al:424-480
-    /// RN_Transfer_Text100ToText10_ByValueLength, al-runner issue 5773; :366 for the text; record/transferfields-cross-app/
-    /// corpus:"LT Y38 TF XApp Tests"/SA_TF_Pairs_NoSkip_2 p41_long, where CustNo stays copied). The text names fields and tables by name; a field or table
-    /// whose caption differs is not pinned.
-    fn transfer_too_small(
-        &mut self,
-        rec: &Rec,
-        t: &TableDef,
-        from: &TableDef,
-        (dp, sp): (usize, usize),
-        updates: Vec<(usize, Value)>,
-    ) -> Signal {
-        let caption_is_name = |o: usize| {
-            let obj = &self.engine.program.objects[o];
-            obj.properties
-                .iter()
-                .find(|(k, _)| k.eq_ignore_ascii_case("Caption"))
-                .is_none_or(|(_, v)| v.trim().trim_matches('\'') == obj.name)
-        };
-        if self.field_caption(t, dp) != t.fields[dp].name
-            || self.field_caption(from, sp) != from.fields[sp].name
-            || !caption_is_name(t.object as usize)
-            || !caption_is_name(from.object as usize)
-        {
-            return Signal::Unsupported(
-                "the TransferFields size error of a field or table whose caption is not its name (not pinned)".into(),
-            );
-        }
-        let mut r = rec.borrow_mut();
-        for (p, v) in updates {
-            crate::platform::relation_field_no_readers::al_write(&mut r.fields, p, v);
-        }
-        let (to, src) = (&t.fields[dp].name, &from.fields[sp].name);
-        // `Type: Text5 <-- Code10` for a Code source (corpus:"LT Y38 TF XApp Tests"/SA_TF_Pairs_NoSkip_2 p41_long).
-        let kind = |ty: &RtType| match ty {
-            RtType::Text(Some(n)) => format!("Text{n}"),
-            RtType::Code(Some(n)) => format!("Code{n}"),
-            _ => "Text0".into(),
-        };
-        let (from_len, to_len) = (kind(&from.fields[sp].ty), kind(&t.fields[dp].ty));
-        crate::transactions::al_error_code(
-            &format!(
-                "The contents of the {src} field cannot be copied to the {to} field because the size of the {to} field is too small.\\\\Type: {to_len} <-- {from_len}\\Field: {to} <-- {src}\\Table: {} <-- {}",
-                t.name, from.name
-            ),
-            "DB:TypeMisMatch",
-        )
-    }
-
     /// `GetBySystemId(Guid)`: loads the row holding that SystemId, whatever the filters; a miss is
     /// `false` and leaves the buffer. A miss with the result unused raises, for a Record
     /// (corpus:"LT PnD GetBySystemId"/Record_Miss_ResultUnused, corpus:"LT PnD GetBySystemId"/Record_NullGuid the null Guid) and a RecordRef
@@ -2291,7 +2096,7 @@ impl Session {
         expr: al_builtins::filter::FilterExpr,
     ) -> Result<Option<al_data::Row>, Signal> {
         let filters = [al_builtins::filter::FieldFilter {
-            typed_equal_ends: false,
+            equal_ends: None,
             lang: al_builtins::filter::filter_language(),
             field,
             expr,
@@ -2380,12 +2185,9 @@ impl Session {
         // OnBeforeModifyEvent or OnAfterModifyEvent subscriber, bound or not, makes it write row by row: a row that has the value
         // keeps SystemModifiedAt and SystemRowVersion (record/crud/ModifyWithoutChange.al:318-365, a manual
         // subscriber not bound in QD_ModifyAll_SameValue_NoSubscriber, bound in the After and Before cases).
-        let declared = |ev: &str| self.engine.events.is_subscribed(t.object as usize, ev);
         let bulk = !run_trigger
             && !rec.borrow().temporary
-            && !declared("onbeforemodifyevent")
-            && !declared("onaftermodifyevent")
-            && !self.global_enabled(t, crate::globaltriggers::GlobalOp::Modify)?;
+            && !self.bulk_goes_by_row(rec, al_builtins::record_op::RecordOp::ModifyAll, args)?;
         self.modify_all_sql_range(rec, t, pos, &value, (of_al, bulk, rows.is_empty()))?;
         if !bulk && !rec.borrow().temporary && !self.through_recordref {
             crate::version_entry::note_modify_all_by_row(&mut self.tx.write_counts);
@@ -2697,7 +2499,9 @@ impl Session {
         p: usize,
         session_language: bool,
     ) -> Option<std::sync::Arc<[String]>> {
-        let (_, list) = self.members_of_field_in(t, p, session_language).ok()??;
+        let (_, list) = self
+            .members_of_field_in(t, p, session_language.then_some(CaptionRead::All))
+            .ok()??;
         list.iter()
             .any(|(_, name, caption)| name != caption)
             .then(|| list.into_iter().map(|(_, _, caption)| caption).collect())
@@ -2744,7 +2548,7 @@ impl Session {
                 t.name
             ))
         };
-        let captions: Vec<String> = match self.members_of_field_in(t, p, measured)? {
+        let captions: Vec<String> = match self.members_of_field_in(t, p, measured.then_some(CaptionRead::All))? {
             Some((_, list)) if list.len() == members.len() => list.into_iter().map(|(_, _, caption)| caption).collect(),
             Some(_) => return refuse("captions of another number than the members"),
             None => members.to_vec(),
