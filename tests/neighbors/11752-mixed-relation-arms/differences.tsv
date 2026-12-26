@@ -1,0 +1,19 @@
+# key	entry
+# The refused shapes of the app end alike on main and head, so they have no row.
+MRA Served::CondPlain_X	PINNED corpus:"Test TableExt Field Relation"/PYD_ModifyTableRelation_BaseConditional_ExtUnconditional_XY
+MRA Served::CondPlain_Z	PINNED corpus:"Test TableExt Field Relation"/PYD_ModifyTableRelation_BaseConditional_ExtUnconditional_Z
+MRA Served::CondPlainPlain_X	PINNED corpus:"Test TableExt Field Relation"/PYD_ModifyTableRelation_TwoExtensions_Unconditional_XY
+MRA Served::CondPlainPlain_Z	PINNED corpus:"Test TableExt Field Relation"/PYD_ModifyTableRelation_TwoExtensions_Unconditional_Z
+MRA Served::ElseCond_X	PINNED corpus:"Test TableExt Field Relation"/PYD_ModifyTableRelation_BaseElseArm_ExtConditional_XY
+MRA Served::ElseCond_Z	PINNED corpus:"Test TableExt Field Relation"/PYD_ModifyTableRelation_BaseElseArm_ExtConditional_Z
+MRA Served::PlainElse_X	PINNED corpus:"Test TableExt Field Relation"/PYD_ModifyTableRelation_BaseUnconditional_ExtElseArm_XY
+MRA Served::PlainElse_Y	PINNED corpus:"Test TableExt Field Relation"/PYD_ModifyTableRelation_BaseUnconditional_ExtElseArm_XY
+MRA Served::CondPlain_FieldRef	PINNED corpus:"Test TableExt Field Relation"/PYD_ModifyTableRelation_BaseConditional_ExtUnconditional_XY
+MRA Served::CondPlain_VariantValue	PINNED corpus:"Test TableExt Field Relation"/PYD_ModifyTableRelation_BaseConditional_ExtUnconditional_XY
+MRA Served::CondPlain_WithoutValue	PINNED corpus:"Test TableExt Field Relation"/PYD_ModifyTableRelation_BaseConditional_ExtUnconditional_XY
+MRA Served::CondPlain_Temporary	PINNED corpus:"Test TableExt Field Relation"/PYD_ModifyTableRelation_BaseConditional_ExtUnconditional_XY
+MRA Served::CondPlain_StoredRow	PINNED corpus:"Test TableExt Field Relation"/PYD_ModifyTableRelation_BaseConditional_ExtUnconditional_XY
+MRA Served::CondPlain_Blank	PINNED corpus:"LT SC Enum Const Relation"/Validate_NoBranchApplies
+MRA RenameEarlierText::RenameEarlierText	REFUSED Rename of MRA A: MRA Line.CondPlain relates to it through a TableRelation shape
+MRA RenameLastText::RenameLastText	REFUSED Rename of MRA B: MRA Line.CondPlain relates to it through a TableRelation shape
+MRA RenameEarlierAssigned::RenameEarlierAssigned	REFUSED Rename of MRA A: MRA Rename.Ref relates to it through a TableRelation shape
