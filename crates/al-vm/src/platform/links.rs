@@ -10,6 +10,7 @@
 //! keeps `Type`, `User ID`, `To User ID`, `Notify`, `Created`, `Company` and the note).
 
 use crate::Session;
+use crate::platform::{column, set};
 use crate::records::Rec;
 use al_builtins::describe::Describe;
 use al_builtins::native::{Signal, unsupported};
@@ -37,13 +38,7 @@ impl Session {
         let link_def = self.engine.tables[link_obj]
             .clone()
             .expect("a compiled table has a schema");
-        let pos = |id: u32| {
-            link_def
-                .fields
-                .iter()
-                .position(|f| f.id == id)
-                .expect("Record Link field")
-        };
+        let pos = |id: u32| crate::platform::pos(&link_def, id).or_else(unsupported);
         let old = std::rc::Rc::new(std::cell::RefCell::new(rec.borrow().clone()));
         old.borrow_mut().fields = old_fields.to_vec().into();
         let old_rid = self.record_op(RecordOp::RecordId, &old, &mut [])?;
@@ -51,13 +46,17 @@ impl Session {
         let Value::Record(link) = self.default_value(&RtType::Record(link_obj as u32, false)) else {
             unreachable!("a record type makes a record")
         };
-        self.record_op(RecordOp::SetRange, &link, &mut [Value::Integer(pos(2) as i32), old_rid])?;
+        self.record_op(
+            RecordOp::SetRange,
+            &link,
+            &mut [Value::Integer(pos(2)? as i32), old_rid],
+        )?;
         if t.per_company {
             let company = Value::Text(self.cx.company.clone().into());
             self.record_op(
                 RecordOp::SetRange,
                 &link,
-                &mut [Value::Integer(pos(12) as i32), company],
+                &mut [Value::Integer(pos(12)? as i32), company],
             )?;
         }
         if !al_builtins::ops::truthy(&self.record_op(RecordOp::IsEmpty, &link, &mut [])?)? {
@@ -67,7 +66,7 @@ impl Session {
             self.record_op(
                 RecordOp::ModifyAll,
                 &link,
-                &mut [Value::Integer(pos(2) as i32), new_rid, Value::Boolean(false)],
+                &mut [Value::Integer(pos(2)? as i32), new_rid, Value::Boolean(false)],
             )?;
         }
         Ok(())
@@ -114,13 +113,7 @@ impl Session {
         let link_def = self.engine.tables[link_obj]
             .clone()
             .expect("a compiled table has a schema");
-        let pos = |id: u32| {
-            link_def
-                .fields
-                .iter()
-                .position(|f| f.id == id)
-                .expect("Record Link field")
-        };
+        let pos = |id: u32| crate::platform::pos(&link_def, id).or_else(unsupported);
         let rid = self.record_op(RecordOp::RecordId, rec, &mut [])?;
         // A fresh Record Link record, filtered to the links of record `of`, and to `company` when
         // one is given.
@@ -131,13 +124,13 @@ impl Session {
             s.record_op(
                 RecordOp::SetRange,
                 &link,
-                &mut [Value::Integer(pos(2) as i32), of.clone()],
+                &mut [Value::Integer(pos(2)? as i32), of.clone()],
             )?;
             if let Some(c) = company {
                 s.record_op(
                     RecordOp::SetRange,
                     &link,
-                    &mut [Value::Integer(pos(12) as i32), Value::Text(c.to_string().into())],
+                    &mut [Value::Integer(pos(12)? as i32), Value::Text(c.to_string().into())],
                 )?;
             }
             Ok(link)
@@ -162,7 +155,7 @@ impl Session {
             RecordOp::DeleteLink => {
                 let id = args.first().cloned().unwrap_or(Value::Null);
                 let link = linked(self, &rid, Some(&*own_company))?;
-                self.record_op(RecordOp::SetRange, &link, &mut [Value::Integer(pos(1) as i32), id])?;
+                self.record_op(RecordOp::SetRange, &link, &mut [Value::Integer(pos(1)? as i32), id])?;
                 self.record_op(RecordOp::DeleteAll, &link, &mut [Value::Boolean(false)])?;
                 Ok(Value::Null)
             }
@@ -183,19 +176,24 @@ impl Session {
                 };
                 {
                     let mut l = link.borrow_mut();
-                    l.fields[pos(2)] = rid;
-                    l.fields[pos(3)] = Value::Text(url.into());
-                    l.fields[pos(7)] = Value::Text(description.into());
-                    l.fields[pos(10)] = created;
-                    l.fields[pos(11)] = Value::Text(user.into());
-                    l.fields[pos(12)] = Value::Text(if t.per_company {
-                        own_company.clone().into()
-                    } else {
-                        String::new().into()
-                    });
+                    set!(l.fields, &link_def, 2, rid);
+                    set!(l.fields, &link_def, 3, Value::Text(url.into()));
+                    set!(l.fields, &link_def, 7, Value::Text(description.into()));
+                    set!(l.fields, &link_def, 10, created);
+                    set!(l.fields, &link_def, 11, Value::Text(user.into()));
+                    set!(
+                        l.fields,
+                        &link_def,
+                        12,
+                        Value::Text(if t.per_company {
+                            own_company.clone().into()
+                        } else {
+                            String::new().into()
+                        })
+                    );
                 }
                 self.record_op(RecordOp::Insert, &link, &mut [Value::Boolean(false)])?;
-                let id = link.borrow().fields[pos(1)].clone();
+                let id = link.borrow().fields[pos(1)?].clone();
                 Ok(id)
             }
             RecordOp::CopyLinks => {
@@ -221,12 +219,12 @@ impl Session {
                     return Ok(Value::Null);
                 }
                 let source = linked(self, &from_rid, from_scope)?;
-                self.record_op(RecordOp::SetCurrentKey, &source, &mut [Value::Integer(pos(1) as i32)])?;
+                self.record_op(RecordOp::SetCurrentKey, &source, &mut [Value::Integer(pos(1)? as i32)])?;
                 // Read the rows first, then write: the copies must not join the scan.
                 let mut rows = Vec::new();
                 if al_builtins::ops::truthy(&self.record_op(RecordOp::FindSet, &source, &mut [])?)? {
                     loop {
-                        self.record_op(RecordOp::CalcFields, &source, &mut [Value::Integer(pos(9) as i32)])?;
+                        self.record_op(RecordOp::CalcFields, &source, &mut [Value::Integer(pos(9)? as i32)])?;
                         rows.push(source.borrow().fields.clone());
                         if !matches!(self.record_op(RecordOp::Next, &source, &mut [])?, Value::Integer(n) if n != 0) {
                             break;
@@ -240,16 +238,23 @@ impl Session {
                     {
                         let mut l = link.borrow_mut();
                         for id in [3, 7, 8, 9, 10, 11, 13, 14] {
-                            l.fields[pos(id)] = fields[pos(id)].clone();
+                            if let Some(at) = column(&link_def, id) {
+                                l.fields[at] = fields[at].clone();
+                            }
                         }
-                        l.fields[pos(2)] = rid.clone();
+                        set!(l.fields, &link_def, 2, rid.clone());
                         // The copy belongs to the company of the target (same file,
                         // `CopyLinks_OntoAPerCompanyTable_WritesTheCompany`, `..._LeavesCompanyEmpty`).
-                        l.fields[pos(12)] = Value::Text(if t.per_company {
-                            own_company.clone().into()
-                        } else {
-                            String::new().into()
-                        });
+                        set!(
+                            l.fields,
+                            &link_def,
+                            12,
+                            Value::Text(if t.per_company {
+                                own_company.clone().into()
+                            } else {
+                                String::new().into()
+                            })
+                        );
                     }
                     self.record_op(RecordOp::Insert, &link, &mut [Value::Boolean(false)])?;
                 }

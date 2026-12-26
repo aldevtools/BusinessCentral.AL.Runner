@@ -31,6 +31,16 @@ table 50992 "Tbs Code Row"
     fields { field(1; Key1; Code[10]) { } field(2; Data; Blob) { } }
     keys { key(PK; Key1) { } }
 }
+table 50996 "Tbs Text Row"
+{
+    fields { field(1; Key1; Text[10]) { } field(2; Data; Blob) { } }
+    keys { key(PK; Key1) { } }
+}
+table 50997 "Tbs Code Int Row"
+{
+    fields { field(1; Key1; Code[10]) { } field(2; Data; Blob) { } field(3; Key2; Integer) { } }
+    keys { key(PK; Key1, Key2) { } }
+}
 table 50995 "Tbs Two Blobs"
 {
     fields { field(1; Key1; Integer) { } field(2; Data; Blob) { } field(3; Other; Blob) { } }
@@ -58,9 +68,13 @@ codeunit 50993 Lib
         exit(Result);
     end;
     procedure Content(var R: Record "Tbs Row" temporary): Text
-    var I: InStream; T: Text;
     begin
         R.CalcFields(Data);
+        exit(InHand(R));
+    end;
+    procedure InHand(var R: Record "Tbs Row" temporary): Text
+    var I: InStream; T: Text;
+    begin
         if not R.Data.HasValue() then exit('nohv');
         R.Data.CreateInStream(I, TextEncoding::UTF8);
         I.ReadText(T);
@@ -303,13 +317,31 @@ codeunit 50994 C
         exit(Lib.ReadGet(R, 1));
     end;
 
-    // Not measured: a Code key (the probe measured Integer keys).
+    // A primary key of one Code field.
     procedure CodeKeyChangeWrite(): Text
     var R: Record "Tbs Code Row" temporary; O: OutStream;
     begin
         R.Key1 := 'A'; R.Insert();
-        R.Key1 := 'B'; R.Data.CreateOutStream(O); O.WriteText('X'); R.Insert();
+        R.Key1 := 'B'; Clear(R.Data); R.Data.CreateOutStream(O); O.WriteText('X'); R.Insert();
         R.Get('A'); R.CalcFields(Data);
+        exit(Format(R.Data.HasValue()));
+    end;
+
+    // Not measured: a primary key of a Text field, and one of a Code and an Integer field.
+    procedure TextKeyChangeWrite(): Text
+    var R: Record "Tbs Text Row" temporary; O: OutStream;
+    begin
+        R.Key1 := 'A'; R.Insert();
+        R.Key1 := 'B'; Clear(R.Data); R.Data.CreateOutStream(O); O.WriteText('X'); R.Insert();
+        R.Get('A'); R.CalcFields(Data);
+        exit(Format(R.Data.HasValue()));
+    end;
+    procedure CodeAndIntegerKeyChangeWrite(): Text
+    var R: Record "Tbs Code Int Row" temporary; O: OutStream;
+    begin
+        R.Key1 := 'A'; R.Insert();
+        R.Key1 := 'B'; Clear(R.Data); R.Data.CreateOutStream(O); O.WriteText('X'); R.Insert();
+        R.Get('A', 0); R.CalcFields(Data);
         exit(Format(R.Data.HasValue()));
     end;
 
@@ -598,8 +630,7 @@ codeunit 50994 C
         exit(Lib.ReadGet(R, 1));
     end;
 
-    // Not measured: three empty rows hold the buffer (the probe measured one row, and two in :283) (main: rows 1-3 read the
-    // write).
+    // Three empty rows hold the buffer.
     procedure ThreeEmptyRowsWrite(): Text
     var R: Record "Tbs Row" temporary;
     begin
@@ -611,7 +642,7 @@ codeunit 50994 C
         exit(Lib.ReadGet(R, 1));
     end;
 
-    // Not measured: the same while a second variable shares the table.
+    // The same while a second variable shares the table.
     procedure ThreeEmptyRowsSharedWrite(): Text
     var R: Record "Tbs Row" temporary; R2: Record "Tbs Row" temporary;
     begin
@@ -623,7 +654,7 @@ codeunit 50994 C
         exit(Lib.ReadGet(R2, 1));
     end;
 
-    // Not measured: two other variables share the table (the probe measured at most one, :426, :527).
+    // Two other variables share the table.
     procedure TwoSharersWrite(): Text
     var R: Record "Tbs Row" temporary; R2: Record "Tbs Row" temporary; R3: Record "Tbs Row" temporary;
     begin
@@ -655,6 +686,84 @@ codeunit 50994 C
         R.Key1 := 4; Clear(R.Data); Lib.Write(R, 'X'); R.Insert();
         exit(Lib.ReadGet(R, 5) + '|' + Lib.ReadGet(R, 4));
     end;
+
+    // A stream opened under the old key stays open over the write; Others record variables share the table.
+    local procedure OpenStream(Rows: Integer; Others: Integer; ForWriting: Boolean): Text
+    var R: Record "Tbs Row" temporary; Other: array[3] of Record "Tbs Row" temporary; I: InStream; Old: OutStream; T: Text; K: Integer;
+    begin
+        for K := 1 to Others do Other[K].Copy(R, true);
+        for K := 1 to Rows do begin R.Key1 := K; R.Insert(); end;
+        if ForWriting then R.Data.CreateOutStream(Old, TextEncoding::UTF8)
+        else R.Data.CreateInStream(I, TextEncoding::UTF8);
+        R.Key1 := Rows + 1; Lib.Write(R, 'X');
+        if not ForWriting then I.ReadText(T);
+        R.Insert();
+        T += '|';
+        for K := 1 to Rows + 1 do T += Lib.ReadGet(R, K) + '|';
+        exit(T);
+    end;
+    procedure InStream1Row(): Text begin exit(OpenStream(1, 0, false)); end;
+    procedure InStream1RowOneOther(): Text begin exit(OpenStream(1, 1, false)); end;
+    procedure InStream1RowTwoOthers(): Text begin exit(OpenStream(1, 2, false)); end;
+    procedure InStream1RowThreeOthers(): Text begin exit(OpenStream(1, 3, false)); end;
+    procedure InStream3Rows(): Text begin exit(OpenStream(3, 0, false)); end;
+    procedure OutStream1Row(): Text begin exit(OpenStream(1, 0, true)); end;
+    procedure OutStream1RowOneOther(): Text begin exit(OpenStream(1, 1, true)); end;
+    procedure OutStream1RowTwoOthers(): Text begin exit(OpenStream(1, 2, true)); end;
+    procedure OutStream1RowThreeOthers(): Text begin exit(OpenStream(1, 3, true)); end;
+    procedure OutStream3Rows(): Text begin exit(OpenStream(3, 0, true)); end;
+
+    // Not served: the stream opened under the old key is written after the variable got a Blob of its own.
+    procedure OldOutStreamWrittenAfterTheWrite(): Text
+    var R: Record "Tbs Row" temporary; Old: OutStream;
+    begin
+        R.Key1 := 1; R.Insert();
+        R.Data.CreateOutStream(Old, TextEncoding::UTF8);
+        R.Key1 := 2; Lib.Write(R, 'X');
+        Old.WriteText('P');
+        R.Insert();
+        exit(Lib.ReadGet(R, 1));
+    end;
+
+    // Opened while the variable is still on the key of the last of three empty rows, and written there.
+    procedure OutStreamAtKeyWritten3Rows(): Text
+    var R: Record "Tbs Row" temporary; O: OutStream; K: Integer;
+    begin
+        for K := 1 to 3 do begin R.Key1 := K; R.Insert(); end;
+        R.Data.CreateOutStream(O, TextEncoding::UTF8);
+        O.WriteText('X');
+        exit(Lib.ReadGet(R, 1));
+    end;
+
+    // The record's fields moved by TransferFields keep the Blob in hand.
+    procedure TransferredRecordHolds(): Text
+    var R: Record "Tbs Row" temporary; Held: Record "Tbs Row" temporary; Hand: Boolean;
+    begin
+        R.Key1 := 1; R.Insert();
+        Held.TransferFields(R);
+        R.Key1 := 2; Lib.Write(R, 'X'); R.Insert();
+        Hand := Held.Data.HasValue();
+        exit(Format(Hand) + '|' + Lib.ReadGet(R, 1) + '|' + Lib.ReadGet(R, 2));
+    end;
+
+    // A RecordRef is open on the table; the rows are read through the variable, then through the RecordRef.
+    local procedure OpenRecordRef(Rows: Integer) Result: Text
+    var R: Record "Tbs Row" temporary; Seen: Record "Tbs Row" temporary; RecRef: RecordRef; Blob: FieldRef; K: Integer;
+    begin
+        for K := 1 to Rows do begin R.Key1 := K; R.Insert(); end;
+        RecRef.GetTable(R);
+        R.Key1 := Rows + 1; Lib.Write(R, 'X'); R.Insert();
+        for K := 1 to Rows + 1 do Result += Lib.ReadGet(R, K) + '|';
+        RecRef.FindSet();
+        repeat
+            Blob := RecRef.Field(2);
+            Blob.CalcField();
+            RecRef.SetTable(Seen);
+            Result += Lib.InHand(Seen) + '|';
+        until RecRef.Next() = 0;
+    end;
+    procedure RecordRef1Row(): Text begin exit(OpenRecordRef(1)); end;
+    procedure RecordRef3Rows(): Text begin exit(OpenRecordRef(3)); end;
 
 }
 "#;
@@ -730,7 +839,9 @@ fn a_write_into_content_shared_with_a_row_under_another_key_refuses() {
 #[test]
 fn a_key_of_another_type_refuses() {
     // Main read Yes: row 'A' shared the write made under 'B'.
-    assert!(refused("CodeKeyChangeWrite").starts_with(REFUSED));
+    for p in ["TextKeyChangeWrite", "CodeAndIntegerKeyChangeWrite"] {
+        assert!(refused(p).starts_with(REFUSED), "{p}");
+    }
 }
 
 #[test]
@@ -818,15 +929,77 @@ fn streams_without_a_row_under_another_key_keep_mains_result() {
     assert_eq!(run("SameKeyStreamWrittenTwice"), "hv:XY");
 }
 
+/// The cells of corpus PR 2847 (open) in codeunits "LT TBS Sequence" and "LT TBS Variants": more than two empty rows, two other
+/// variables on the table, a Code primary key. The pinned cells of the first test reach no assumption.
 #[test]
-fn more_rows_than_the_probe_measured_refuse() {
-    // Main read 'hv:X' in row 1 in each.
-    for p in ["ThreeEmptyRowsWrite", "ThreeEmptyRowsSharedWrite", "TwoSharersWrite"] {
-        assert!(refused(p).starts_with(REFUSED), "{p}");
+fn the_earlier_rows_stay_empty_whatever_their_number() {
+    use al_builtins::assumptions::{Assumption, take_hits};
+    take_hits();
+    for (name, want) in [
+        ("ThreeEmptyRowsWrite", "nohv"),
+        ("ThreeEmptyRowsSharedWrite", "nohv"),
+        ("TwoSharersWrite", "nohv"),
+        ("CodeKeyChangeWrite", "No"),
+    ] {
+        assert_eq!(run(name), want, "{name}");
+        assert_eq!(take_hits(), [Assumption::TempBlobManyEmptyRows], "{name}");
+    }
+    for name in ["TwoEmptyRowsThirdWritten", "SharedCopyInsert", "TempTableClear"] {
+        run(name);
+        assert_eq!(take_hits(), [], "{name}");
     }
 }
 
 #[test]
 fn a_key_change_between_the_detached_open_and_the_write_refuses() {
     assert!(refused("KeyMovesAgainAfterDetachedOpen").starts_with(REFUSED));
+}
+
+/// A holder of the Blob besides the rows keeps the old, empty one: the write under the new key gives the variable a Blob of
+/// its own. One other variable on the table is main's result and reaches no assumption.
+#[test]
+fn an_open_stream_or_another_holder_keeps_the_empty_blob() {
+    use al_builtins::assumptions::{Assumption, take_hits};
+    take_hits();
+    let served = [Assumption::TempBlobManyEmptyRows];
+    let cells: &[(&str, &str, &[Assumption])] = &[
+        ("InStream1Row", "|nohv|hv:X|", &served),
+        ("InStream1RowOneOther", "|nohv|hv:X|", &[]),
+        ("InStream1RowTwoOthers", "|nohv|hv:X|", &served),
+        ("InStream1RowThreeOthers", "|nohv|hv:X|", &served),
+        ("InStream3Rows", "|nohv|nohv|nohv|hv:X|", &served),
+        ("OutStream1Row", "|nohv|hv:X|", &served),
+        ("OutStream1RowOneOther", "|nohv|hv:X|", &[]),
+        ("OutStream1RowTwoOthers", "|nohv|hv:X|", &served),
+        ("OutStream1RowThreeOthers", "|nohv|hv:X|", &served),
+        ("OutStream3Rows", "|nohv|nohv|nohv|hv:X|", &served),
+        ("TransferredRecordHolds", "No|nohv|hv:X", &served),
+        ("RecordRef1Row", "nohv|hv:X|nohv|hv:X|", &[]),
+        ("RecordRef3Rows", "nohv|nohv|nohv|hv:X|nohv|nohv|nohv|hv:X|", &served),
+    ];
+    let mut wrong = Vec::new();
+    for (name, want, hits) in cells {
+        let got = al_testkit::run_in(SRC, "C", name);
+        let text = match &got {
+            Ok(al_builtins::value::Value::Text(s)) => s.to_string(),
+            other => format!("{other:?}"),
+        };
+        let reached = take_hits();
+        if text != *want || reached != *hits {
+            wrong.push(format!("{name}: got {text} {reached:?}, want {want} {hits:?}"));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+#[test]
+fn a_write_through_a_stream_opened_beside_other_rows_refuses() {
+    // The open is served and changes nothing; main refused this procedure at the open.
+    assert!(refused("OutStreamAtKeyWritten3Rows").starts_with(REFUSED));
+}
+
+#[test]
+fn a_write_through_the_old_stream_after_the_served_one_refuses() {
+    // BC: the text lands in the row inserted last under the old key only. Main refused at the write under the new key.
+    assert!(refused("OldOutStreamWrittenAfterTheWrite").starts_with(REFUSED));
 }
