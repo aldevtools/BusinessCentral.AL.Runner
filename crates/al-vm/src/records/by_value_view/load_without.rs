@@ -4,10 +4,14 @@
 //! not the first copy's. Without the assumption the fields left out are read from the row when AL reads them, so the answer
 //! is another one where the row changed or is gone since the fetch (al-test-cli suite `by_value_load_marks`, acts `Stale*`,
 //! `Gone`, `RenameGone`, `RefDirtySame`).
+//!
+//! It also owns the field values such a later copy holds that are other ones than the first copy's (`Fields::otherwise`):
+//! which positions they are, and which uses of them record the assumption.
 
 use super::Rec;
 use crate::Session;
 use crate::partial::{blob_or_media, in_hand, note_full_fetch, partial_buffer, row_id};
+use crate::partial_gone::FIRST_SYSTEM_FIELD;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::native::Signal;
 use al_builtins::record_op::RecordOp;
@@ -15,8 +19,6 @@ use al_builtins::value::{Buffer, FetchedRow, FieldSet, LoadState, LoadedWithout,
 use al_data::{Store, TableDef};
 use std::cell::RefCell;
 use std::rc::Rc;
-
-const FIRST_SYSTEM_FIELD: u32 = 2_000_000_000;
 
 /// The buffer of `load` with the loaded fields it would have without the assumption.
 pub(crate) fn buffer_without(load: &LoadState) -> Option<Buffer> {
@@ -33,13 +35,19 @@ pub(super) fn keep_loaded_without(first: &LoadState, now: &mut RecordState) {
         have: buffer_without(first).map_or(FieldSet::Of(Vec::new()), |b| b.have),
         assigned: Vec::new(),
     };
-    let fields = now.fields.len();
-    now.load.set_loaded_without(Some(without), fields);
-    if now.load.loaded_without.is_some()
-        && let Some(b) = &mut now.load.buffer
+    let count = now.fields.len();
+    set_without(&mut now.load, Some(without), count, &now.fields);
+}
+
+/// Keeps `without` for `load`, the buffer of a record of `count` fields. Its loads then compare with the row the buffer was filled from, which is `row` where no
+/// fetch noted one.
+fn set_without(load: &mut LoadState, without: Option<LoadedWithout>, count: usize, row: &[Value]) {
+    load.set_loaded_without(without, count);
+    if load.loaded_without.is_some()
+        && let Some(b) = &mut load.buffer
         && b.fetched.0.is_none()
     {
-        b.fetched = FetchedRow(Some(Rc::new(now.fields.to_vec())));
+        b.fetched = FetchedRow(Some(Rc::new(row.to_vec())));
     }
 }
 
@@ -198,12 +206,7 @@ impl Session {
             }
         });
         note_full_fetch(&mut r);
-        r.load.set_loaded_without(without, t.fields.len());
-        if r.load.loaded_without.is_some()
-            && let Some(b) = &mut r.load.buffer
-        {
-            b.fetched = FetchedRow(Some(Rc::new(row.to_vec())));
-        }
+        set_without(&mut r.load, without, t.fields.len(), row);
     }
 
     /// The load of a read of field `read`, or of every missing field, where `rec` has other loaded fields without the

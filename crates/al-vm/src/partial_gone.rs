@@ -8,7 +8,7 @@ use al_builtins::native::Signal;
 use al_builtins::value::{FieldSet, Value};
 use al_data::{Store, TableDef};
 
-const FIRST_SYSTEM_FIELD: u32 = 2_000_000_000;
+pub(crate) const FIRST_SYSTEM_FIELD: u32 = 2_000_000_000;
 const SYSTEM_ID: u32 = 2_000_000_000;
 
 /// The table, the buffer's fields and the loaded set of a partial record.

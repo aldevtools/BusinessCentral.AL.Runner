@@ -80,19 +80,24 @@ fn only_blob_flags(fresh: &Value, now: &Value) -> bool {
     })
 }
 
-/// A whole row was read into `r` (no load list, or a temporary record): every field is loaded.
-pub(crate) fn note_full_fetch(r: &mut al_builtins::value::RecordState) {
-    r.load.buffer = Some(Buffer {
-        have: FieldSet::All,
-        unsure: FieldSet::Of(Vec::new()),
-        row: None,
+/// A buffer of the row `row` that carries nothing over from a fetch before it.
+fn fresh_buffer(have: FieldSet, unsure: FieldSet, row: Option<String>) -> Buffer {
+    Buffer {
+        have,
+        unsure,
+        row,
         cleared: false,
         assigned: Vec::new(),
         missing_loaded: false,
         fetched: Default::default(),
         init: false,
         row_cache: Default::default(),
-    });
+    }
+}
+
+/// A whole row was read into `r` (no load list, or a temporary record): every field is loaded.
+pub(crate) fn note_full_fetch(r: &mut al_builtins::value::RecordState) {
+    r.load.buffer = Some(fresh_buffer(FieldSet::All, FieldSet::Of(Vec::new()), None));
     r.load.partial = false;
     r.load.loaded_without = None;
     r.fields.set_otherwise(None);
@@ -195,33 +200,13 @@ pub(crate) fn partial_buffer(
         unsure.extend(t.keys[0].iter().copied().filter(|p| !have.contains(p)));
     }
     match old {
-        None => Buffer {
-            have: FieldSet::Of(have),
-            unsure: FieldSet::Of(unsure),
-            row: Some(new_row.to_string()),
-            cleared: false,
-            assigned: Vec::new(),
-            missing_loaded: false,
-            fetched: Default::default(),
-            init: false,
-            row_cache: Default::default(),
-        },
+        None => fresh_buffer(FieldSet::Of(have), FieldSet::Of(unsure), Some(new_row.to_string())),
         // After a Clear only a whole fetched row stays in hand for a Get of the same row (session/
         // corpus:"PA Misc Contracts"/PartialRecords_AreFieldsLoaded). A partial buffer does not: after FindSet and
         // Next under SetLoadFields(Qty), Clear, SetLoadFields(Name) and Get of the row Next fetched, Qty is not loaded
         // (corpus:"LT AFL Are Fields Loaded"/AreFieldsLoaded_SetLoadFieldsThenFetch, corpus:"LT AFL Are Fields Loaded"/AreFieldsLoaded_CopyOfPartialRecord, get_qty).
         Some(old) if old.cleared && (old.row.as_deref() != Some(new_row) || !matches!(old.have, FieldSet::All)) => {
-            Buffer {
-                have: FieldSet::Of(have),
-                unsure: FieldSet::Of(unsure),
-                row: Some(new_row.to_string()),
-                cleared: false,
-                assigned: Vec::new(),
-                missing_loaded: false,
-                fetched: Default::default(),
-                init: false,
-                row_cache: Default::default(),
-            }
+            fresh_buffer(FieldSet::Of(have), FieldSet::Of(unsure), Some(new_row.to_string()))
         }
         Some(old) => {
             let old_row = old.row.clone().unwrap_or_else(|| row_id(t, &r.fields));
