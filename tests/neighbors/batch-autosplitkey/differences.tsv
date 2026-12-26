@@ -49,7 +49,6 @@ ANS Other Order::CardPart_NewNew	ASSUMED auto-split-key-listed-lines (corpus PR 
 ANS Tests::List_NoRoom_OnlyNew	PINNED corpus:"Probe ASK More Shapes"/TestPage_New_BetweenAdjacentLines_ThrowsTheLineCannotBeSplit (main carries ran-after-refused-step)
 ANS Pinned Part::NextPastEnd_New	ASSUMED auto-split-key-listed-lines (corpus PR 2824)
 ANS Host Action::HostActionReadsTheLanding	ASSUMED auto-split-key-listed-lines (corpus PR 2824)
-ANS Host Action::HostControlCalled	ASSUMED auto-split-key-listed-lines (corpus PR 2824)
 ASN Listed Moves::List_Blank2_FF_C	ASSUMED auto-split-key-listed-lines (corpus PR 2824)
 ASN Listed Moves::List_Blank2_FP_A	ASSUMED auto-split-key-listed-lines (corpus PR 2824)
 ASN Listed Moves::List_Blank2_FP_B	ASSUMED auto-split-key-listed-lines (corpus PR 2824)
