@@ -32,6 +32,8 @@ use al_builtins::filter::{FieldFilter, FilterExpr};
 use al_builtins::page_op::PageMethod;
 use al_builtins::value::{OwnRead, RecordState, RolledRead, VersionEntry};
 
+mod moves;
+
 type Key = Vec<Value>;
 
 /// The client of the page after a header control's filter that `filter_refresh_from_new_line` served
@@ -69,6 +71,8 @@ pub struct FilterLine {
 enum Stood {
     /// On its new-row line too: no view had a row yet.
     Line,
+    /// On its new-row line too, which `New()` started (`filter_line_new`).
+    Started,
     /// On this row: in the first view with rows the row nearest the blank Rec (`nearest_row`, the last one of a descending
     /// view), then the row it settled on after an action (`settled_row`).
     Row(Rc<RowStand>),
@@ -111,7 +115,7 @@ impl RowStand {
 impl FilterLine {
     /// Before these rules the page did not stand on the line here: it stood on a row, or it had refused.
     fn below_rows(&self) -> bool {
-        !matches!(self.stood, Stood::Line)
+        matches!(self.stood, Stood::Row(_) | Stood::Refused)
     }
 
     /// Before these rules the page refused an earlier step.
@@ -203,9 +207,10 @@ impl Session {
     /// - Close, wherever the page stands (Close on the line runs no trigger, corpus pull request 2850,
     ///   RecNew_ThreeRows_Close);
     /// - on the line: Next, First, and a SetValue or an action, which `filter_line_call_ends` takes as without a rule when
-    ///   nothing served it;
-    /// - on a row of such a page: Next and First (QV_Edit_G2_RecNew_Save_Four, _UpdateTrue_Four, and corpus pull request
-    ///   2830, the F, L, A, N and M cells).
+    ///   nothing served it; on the line `New()` started no SetValue;
+    /// - on a row of such a page: Next, First and Previous (QV_Edit_G2_RecNew_Save_Four, _UpdateTrue_Four, and corpus pull
+    ///   request 2830, the F, L, A, N, M and E cells);
+    /// - Last, wherever `filter_line_move_rule` has one, Previous on the line where it has one, and `New()` on a line below rows.
     ///
     /// Every other call has no rule (`leave_filter_line`), a SetValue of a field's control among them: the value goes into the
     /// row the page stood on before these rules. So has a move or a Close after a write to the page's table on a page of
@@ -216,7 +221,7 @@ impl Session {
         call: Option<TestCall>,
         control: Option<&ControlTarget>,
     ) -> Result<(), Signal> {
-        use PageMethod::{Close, Editable, Enabled, First, Invoke, Next, Visible};
+        use PageMethod::{Close, Editable, Enabled, First, Invoke, Last, New, Next, Previous, Visible};
         if !st.borrow().open {
             st.borrow_mut().filter_line = None;
         }
@@ -245,12 +250,17 @@ impl Session {
         let change = matches!(call, TestCall::Write(_) | TestCall::Other(Invoke));
         let ruled = match call {
             TestCall::Page(Close) => true,
+            TestCall::Page(New) => on_line && matches!(line.stood, Stood::Row(_)),
+            TestCall::Page(how) if how == Last || (how == Previous && on_line) => {
+                self.filter_line_move_rule(st, &line, how)?.is_some()
+            }
             // On a row: the pinned page declares its triggers itself (QvUpdateEmptyValidate.al:27-416).
-            TestCall::Page(Next | First) => {
+            TestCall::Page(Next | First | Previous) => {
                 on_line
                     || !line.main_refuses
                     || ROW_TRIGGERS.map(|t| self.declares(st, t)) == ROW_TRIGGERS.map(|t| self.runs_row_trigger(st, t))
             }
+            TestCall::Write(_) if matches!(line.stood, Stood::Started) => false,
             _ => on_line && change && !types_field && matches!(control, Some(ControlTarget::Control(_))),
         };
         let rec = self.page_rec(st);
@@ -355,15 +365,14 @@ impl Session {
         let row = match line.stood {
             _ if line.cursor.is_some() => return Ok(()),
             Stood::Line => return Ok(()),
+            Stood::Started => {
+                st.borrow_mut().placeholder_line = false;
+                return Ok(());
+            }
             Stood::Refused => return unsupported(UPDATE_ON_NO_ROW),
             Stood::Row(row) => row,
         };
-        self.put_back(st, &row, line.at_call)?;
-        let mut s = st.borrow_mut();
-        s.cursor = Cursor::Row;
-        s.draft = false;
-        s.placeholder_line = false;
-        Ok(())
+        self.put_back(st, &row, line.at_call)
     }
 
     /// The page as it stood on `row`, before it went to the line. Rec keeps the view that page code gave it on the line, and
@@ -400,6 +409,9 @@ impl Session {
         let mut s = st.borrow_mut();
         s.agcr_xrec = row.agcr_xrec.clone();
         s.agcr_after_new = row.agcr_after_new;
+        s.cursor = Cursor::Row;
+        s.draft = false;
+        s.placeholder_line = false;
         Ok(())
     }
 
@@ -935,8 +947,12 @@ impl Session {
     }
 
     fn off_the_line(st: &St) {
+        Self::leaves_line(st);
+        st.borrow_mut().window.clear();
+    }
+
+    fn leaves_line(st: &St) {
         let mut s = st.borrow_mut();
-        s.window.clear();
         s.draft = false;
         s.dirty = false;
         s.placeholder_line = false;
@@ -1028,7 +1044,7 @@ impl Session {
     /// `None`: it refused.
     fn stood_in(&mut self, rec: &Rec, line: &FilterLine, after_action: bool) -> Result<Option<Key>, Signal> {
         let row = match &line.stood {
-            Stood::Line => return self.nearest_row(rec)?.map(|row| self.row_key(&row)).transpose(),
+            Stood::Line | Stood::Started => return self.nearest_row(rec)?.map(|row| self.row_key(&row)).transpose(),
             Stood::Refused => return Ok(None),
             Stood::Row(row) => row.rec.borrow().fields.clone(),
         };
@@ -1108,7 +1124,7 @@ impl Session {
 
     /// First on the row the last fill began with, which is the first of the view: nothing runs (corpus pull request 2830,
     /// Both_F40, Both_L40 and Both_M40Top `true,K001:`).
-    pub(super) fn first_on_filled_row(&mut self, st: &St) -> Result<bool, Signal> {
+    fn first_on_filled_row(&mut self, st: &St) -> Result<bool, Signal> {
         let start = match &st.borrow().filter_line {
             Some(line) if line.cursor.is_some() => line.bookmark.clone(),
             _ => None,
