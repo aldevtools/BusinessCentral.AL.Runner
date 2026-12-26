@@ -15,4 +15,10 @@ SDN Tests::DatabaseTriggersAllOnDeleteFalse	ASSUMED stale-delete-triggers-one-co
 SDN Tests::DatabaseTriggersOthersOnly	ASSUMED stale-delete-triggers-one-commit,ran-after-refused-step (corpus PR 2626)
 SDN Tests::DatabaseSubscriberRaises	REFUSED a Delete through a stale SDN Db Raises buffer, with triggers or events
 SDN Tests::TriggerRaises	ASSUMED stale-delete-triggers-one-commit,ran-after-refused-step (corpus PR 2626)
-SDN Tests::OtherModifiesTwice	ASSUMED stale-delete-triggers-one-commit (corpus PR 2626)
+SDN Tests::OtherModifiesTwice	ASSUMED stale-delete-triggers-one-commit,ran-after-refused-step (corpus PR 2626)
+SDN Tests::BeforeSubscriberRaises	REFUSED a Delete through a stale SDN Sub Raise buffer, with triggers or events
+SDN Tests::BeforeSubscriberCommitsThenRaises	REFUSED a Delete through a stale SDN Sub Commit Raise buffer, with triggers or events
+SDN Tests::TriggerCommitsThenRaises	REFUSED a Delete through a stale SDN Commit Raise buffer, with triggers or events
+SDN Tests::TriggerWritesCommitsThenRaises	REFUSED a Delete through a stale SDN Write Commit Raise buffer, with triggers or events
+SDN Tests::TriggerLocksThenRaises	REFUSED a Delete through a stale SDN Lock Raise buffer, with triggers or events
+SDN Tests::TriggerWritesTheTableThenRaises	REFUSED a Delete through a stale SDN Own Raise buffer, with triggers or events
