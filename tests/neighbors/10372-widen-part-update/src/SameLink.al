@@ -320,6 +320,40 @@ codeunit 79959 "NSP Cust Triggers"
         Doc.Close();
     end;
 
+    [Test]
+    procedure SameCustomer_HostLast()
+    var
+        Check: Codeunit "NSP Check";
+        Log: Codeunit "NSP Log";
+        Doc: TestPage "NSP Cust Doc";
+    begin
+        Seed();
+        Doc.OpenEdit();
+        Log.Take();
+        Doc.Last();
+        Check.Expect(Log.Take(), 'L;B;');
+        Doc.Noop.Invoke();
+        Check.Expect(Doc.Added.MessageText.Value(), 'Hello from R2');
+        Doc.Close();
+    end;
+
+    [Test]
+    procedure SameCustomer_HostFilter()
+    var
+        Check: Codeunit "NSP Check";
+        Log: Codeunit "NSP Log";
+        Doc: TestPage "NSP Cust Doc";
+    begin
+        Seed();
+        Doc.OpenEdit();
+        Log.Take();
+        Doc.Filter.SetFilter("No.", 'R2');
+        Check.Expect(Log.Take(), 'L;B;');
+        Doc.Noop.Invoke();
+        Check.Expect(Doc.Added.MessageText.Value(), 'Hello from R2');
+        Doc.Close();
+    end;
+
     // Two rows of one customer, which has one line.
     local procedure Seed()
     var

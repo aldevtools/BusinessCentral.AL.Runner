@@ -19,13 +19,25 @@ impl Session {
     /// are the ones it has, and it stands on a row or `keeps_link` says it keeps a blank one too.
     pub(super) fn part_keeps_same_link(
         &mut self,
+        host: &St,
         child: &St,
         fresh: &[FieldFilter],
         fields: &[usize],
     ) -> Result<bool, Signal> {
         let asked = self.part_sync_keeps_same_link.take();
-        let moving = self.host_move_running.is_some();
-        if (asked.is_none() && !moving) || child.borrow().dirty {
+        // Whether the host stands on another row than at the part's last read, however it got there (a move, a walk, a
+        // filter, an action that moved `Rec`).
+        let host_key = {
+            let rec = self.page_rec(host);
+            let table = self.table(&rec)?;
+            table.primary_key(&rec.borrow().fields)
+        };
+        let moved = child
+            .borrow_mut()
+            .host_key_read
+            .replace(host_key.clone())
+            .is_some_and(|read| !Self::same_values(&read, &host_key));
+        if (asked.is_none() && !moved) || child.borrow().dirty {
             return Ok(false);
         }
         let same = {
@@ -51,9 +63,9 @@ impl Session {
                 })
         };
         let keeps = asked.is_some() && same && (child.borrow().cursor == Cursor::Row || asked == Some(true));
-        // Read here at a link a host move left alone: BC may not have read it, so a gate that counts its triggers must know
+        // Read here for another host row at a link that stayed: BC may not have read it, so a gate that counts its triggers must know
         // (`no_source_part_row_triggers.rs`).
-        if !keeps && same && moving && child.borrow().cursor == Cursor::Row {
+        if !keeps && same && moved && child.borrow().cursor == Cursor::Row {
             child.borrow_mut().read_at_unchanged_link = true;
         }
         // `Some(false)` during a GoToRecord is `goto_record_link_shape`'s: the other callers ask on First, Last, Next and

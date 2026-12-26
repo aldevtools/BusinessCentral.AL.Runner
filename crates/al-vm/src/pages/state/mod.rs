@@ -562,6 +562,8 @@ pub struct PageState {
     pub shown_since_open: bool,
     /// This part read its rows at a host move that left its link as it was (`goto_record_same_link.rs`).
     pub read_at_unchanged_link: bool,
+    /// The host's key when this part last read by its link.
+    pub host_key_read: Option<Vec<Value>>,
     /// Such a part was visible at its host's last refill (`provider_hidden.rs`).
     pub visible_at_sync: bool,
     /// The body of the action running on the host turned this part of the journal shape visible: the database store's change

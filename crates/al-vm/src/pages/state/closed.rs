@@ -71,6 +71,10 @@ closed_check! {
     seen_visible: !*seen_visible,
     shown_since_open: !*shown_since_open,
     read_at_unchanged_link: !*read_at_unchanged_link,
+    host_key_read: {
+        let _ = host_key_read; // bookkeeping, not state a test can observe
+        true
+    },
     visible_at_sync: !*visible_at_sync,
     journal_turned: journal_turned.is_none(),
     journal_stayed: !*journal_stayed,
