@@ -1978,6 +1978,8 @@ impl Session {
                 }
                 found
             }
+            // Returns here: the cursor the step set stays.
+            PageMethod::Next if let Some(moved) = self.next_after_blank_insert(st)? => return Ok(moved),
             PageMethod::Next => match cursor {
                 Cursor::Row => {
                     if self.nav_next(st, 1)? {
