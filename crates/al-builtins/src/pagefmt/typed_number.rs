@@ -3,9 +3,9 @@
 //! `read_in_variant` (a text that a Variant holds), `places_refusal`, `not_a_part`, `translated`, `not_evaluated`.
 use rust_decimal::{Decimal, RoundingStrategy};
 
-/// From this many decimal places on a control has no limit: `DecimalPlaces = 0 : 18` takes 19 typed places and keeps the first 18
-/// digits (corpus-pr2842:"TP Typed Decimal Entries"/Text_LongEntry_2).
-const NO_LIMIT: u32 = 18;
+/// A typed number has at most this many digits, zeros in front not counted: `DecimalPlaces = 0 : 18` takes `1.2345678901234567891`
+/// and keeps the first 18 digits (corpus-pr2842:"TP Typed Decimal Entries"/Text_LongEntry_2).
+const DIGITS: u32 = 18;
 
 /// How a typed text reads.
 #[derive(Debug, PartialEq, Eq)]
@@ -24,8 +24,6 @@ struct Number {
     signed: bool,
     /// The decimal places without the zeros at the end.
     places: usize,
-    /// The digits before the point without the zeros in front.
-    whole: usize,
 }
 
 fn number(text: &str) -> Option<Number> {
@@ -51,7 +49,6 @@ fn number(text: &str) -> Option<Number> {
         value: if negative { -value } else { value },
         signed: body.len() < t.len(),
         places: fraction.trim_end_matches('0').len(),
-        whole: plain.trim_start_matches('0').len(),
     })
 }
 
@@ -187,30 +184,35 @@ fn rounded(d: Decimal, max: u32) -> Decimal {
     d.round_dp_with_strategy(max, RoundingStrategy::MidpointAwayFromZero)
 }
 
+/// `d` with its first `DIGITS` digits; the digits before the point are all kept.
+fn cut(d: Decimal) -> Decimal {
+    let digits = d.mantissa().unsigned_abs().checked_ilog10().map_or(1, |n| n + 1);
+    let places = d.scale().saturating_sub(digits.saturating_sub(DIGITS));
+    d.round_dp_with_strategy(places, RoundingStrategy::ToZero).normalize()
+}
+
 /// The typed text `text` in a control that shows at most `max` decimal places. Only a plain number is held to the places, blanks
 /// around it or not: one with a sign and a calculation are rounded (corpus-pr2842:"TP Typed Decimal Entries"/Text_Negative_1).
+/// A plain number is cut to its digits before its places count, the others after they are rounded.
 pub fn read(text: &str, max: u32) -> Typed {
     if text.trim().is_empty() {
         return Typed::Number(Decimal::ZERO);
     }
     let Some(n) = number(text) else {
         return match calculation(text) {
-            Ok(d) => Typed::Number(rounded(d, max)),
+            Ok(d) => Typed::Number(cut(rounded(d, max))),
             Err(why) => Typed::Refused(why),
         };
     };
     if n.signed {
-        return Typed::Number(rounded(n.value, max));
+        return Typed::Number(cut(rounded(n.value, max)));
     }
-    if max < NO_LIMIT {
-        return if n.places > max as usize {
-            Typed::TooManyPlaces(n.value)
-        } else {
-            Typed::Number(n.value)
-        };
+    let d = cut(n.value);
+    if d.scale() > max {
+        Typed::TooManyPlaces(n.value)
+    } else {
+        Typed::Number(d)
     }
-    let kept = (NO_LIMIT as usize).saturating_sub(n.whole) as u32;
-    Typed::Number(n.value.round_dp_with_strategy(kept, RoundingStrategy::ToZero))
 }
 
 /// The typed text `text` in an Integer or BigInteger control: a number with a sign on either side or in parentheses, which make it
@@ -234,7 +236,7 @@ pub fn read_integer(text: &str, big: bool) -> Option<Decimal> {
 /// empty text, an exponent, parentheses and a calculation too (corpus-pr2842:"TP Typed Decimal Entries"/Variant_Exponent,
 /// Variant_LeadingZeroAndBlanks, Variant_NotANumber, Variant_Sign).
 pub fn read_in_variant(text: &str, max: u32) -> Option<Decimal> {
-    number(text).map(|n| rounded(n.value, max.min(NO_LIMIT)))
+    number(text).map(|n| rounded(n.value, max.min(DIGITS)))
 }
 
 /// The error text of a Variant's text that is no number of the type `ty`, in the languages measured
@@ -268,7 +270,7 @@ pub fn places_refusal(text: &str, caption: &str, max: u32) -> String {
 
 /// The sentence that says why the client refuses the typed text `text`.
 pub fn refusal(text: &str) -> String {
-    match read(text, NO_LIMIT) {
+    match read(text, DIGITS) {
         Typed::Refused(why) => why,
         _ => not_a_part(text),
     }
@@ -436,6 +438,21 @@ mod tests {
         assert_eq!(shown(" 1.234 ", 2), "too many places");
         assert_eq!(shown("1.2300", 2), "1.23");
         assert_eq!(shown("1.2345678901234567891", 18), "1.23456789012345678");
+        for (text, max, value) in [
+            ("-1.1234567890123456789", 18, "-1.12345678901234567"),
+            ("1.1234567890123456789-", 18, "-1.12345678901234567"),
+            ("(1.1234567890123456789)", 18, "1.12345678901234567"),
+            ("-1.1234567890123456789", 17, "-1.12345678901234568"),
+            ("0.1234567890123456789", 18, "0.123456789012345678"),
+            ("-0.1234567890123456789", 18, "-0.123456789012345679"),
+            ("12.1234567890123456789", 18, "12.1234567890123456"),
+            ("1.123456789012345678", 17, "1.12345678901234567"),
+            ("0.0000000000000000019", 18, "too many places"),
+            ("2/3", 18, "0.666666666666666667"),
+            ("100/3", 18, "33.3333333333333333"),
+        ] {
+            assert_eq!(shown(text, max), value, "{text}");
+        }
         assert_eq!(read_in_variant("1.235", 2).map(|d| d.to_string()), Some("1.24".into()));
         for text in ["(1)", "1+1", "1E2", "- 1", "-5-", "", " "] {
             assert_eq!(read_in_variant(text, 2), None, "{text}");

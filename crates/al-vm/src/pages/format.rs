@@ -277,7 +277,7 @@ impl Session {
             }
         }
         // The field whose DecimalPlaces and AutoFormat the control takes, and the record its AutoFormatExpression reads.
-        // On a card or dialog without a source table the field of a record variable gives no places
+        // On a page or request page without a source table, whatever its type, the field of a record variable gives no places
         // (corpus-pr2842:"TP Typed Decimal Routes"/Route_NoSource, Route_Dialog; assumption `testpage-typed-decimal-places`).
         let format_field = field
             .clone()
@@ -2033,7 +2033,7 @@ fn own_places(control: Option<&str>, field: Option<&str>) -> Option<(u32, u32)> 
 }
 
 impl Session {
-    /// AutoFormatType 1, 2, 10 and 11 beat the DecimalPlaces of the control and of the field, type 0 does not
+    /// AutoFormatType 1, 2, 4, 5, 10 and 11 beat the DecimalPlaces of the control and of the field, type 0 does not
     /// (corpus-pr2842:"TP Typed Decimal Limit"/A1Dp, PA1OverDp, PA10OverDp, PA10WideOverDp, PDpOverA1, PDpAndA1; types
     /// 0, 2 and 11: corpus-pr2842:"TP Typed Number Forms"/Kind_A2Dp, Kind_A11Dp, Kind_PA0AndDp). Type 10 without a precision keeps them, and so do
     /// the types that are not measured.
@@ -2044,16 +2044,13 @@ impl Session {
     ) -> bool {
         control("autoformattype")
             .or_else(|| field("autoformattype"))
-            .is_some_and(|k| matches!(k.trim(), "1" | "2" | "10" | "11"))
+            .is_some_and(|k| matches!(k.trim(), "1" | "2" | "4" | "5" | "10" | "11"))
     }
 
-    /// Whether the page is a Card or StandardDialog without a source table, where `f`, the field of a record variable, does not
+    /// Whether the page or request page has no source table, where `f`, the field of a record variable, does not
     /// give its DecimalPlaces and AutoFormat to the control.
     fn field_places_dropped(&self, st: &St, f: &ir::Field) -> bool {
-        let page_type = self.engine.object_facts[st.borrow().object as usize].page_type.clone();
-        let dropped = matches!(page_type, Some(ir::PageType::Card | ir::PageType::StandardDialog))
-            && !self.has_source(st)
-            && !self.is_request_page(st)
+        let dropped = !self.has_source(st)
             && f.properties.iter().any(|(k, _)| {
                 ["decimalplaces", "autoformattype", "autoformatexpression"]
                     .iter()
