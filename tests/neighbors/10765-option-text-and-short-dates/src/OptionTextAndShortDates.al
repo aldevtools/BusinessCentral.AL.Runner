@@ -1201,3 +1201,129 @@ codeunit 50105 "NBR Option Refused"
         GlobalLanguage(1033);
     end;
 }
+
+codeunit 50107 "NBR Option Rejected"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Date_Used_Day32()
+    var
+        D: Date;
+    begin
+        if Evaluate(D, '01/32/25') then
+            Error('evaluated');
+    end;
+
+    [Test]
+    procedure Date_Used_Day00()
+    var
+        D: Date;
+    begin
+        if Evaluate(D, '01/00/25') then
+            Error('evaluated');
+    end;
+
+    [Test]
+    procedure Date_Used_Month13_H2500()
+    var
+        D: Date;
+    begin
+        if Evaluate(D, '13/04/25 25:00') then
+            Error('evaluated');
+    end;
+
+    [Test]
+    procedure DateTime_Used_Day32()
+    var
+        D: DateTime;
+    begin
+        if Evaluate(D, '01/32/25') then
+            Error('evaluated');
+    end;
+
+    [Test]
+    procedure DateTime_Used_Month13_Noon()
+    var
+        D: DateTime;
+    begin
+        if Evaluate(D, '13/04/25 noon') then
+            Error('evaluated');
+    end;
+
+    [Test]
+    procedure DateTime_Used_Day32_Pm1200()
+    var
+        D: DateTime;
+    begin
+        if Evaluate(D, '01/32/25 12:00 PM') then
+            Error('evaluated');
+    end;
+
+    [Test]
+    procedure DateTime_Used_OneDigit_H2500()
+    var
+        D: DateTime;
+    begin
+        if Evaluate(D, '1/4/25 25:00') then
+            Error('evaluated');
+    end;
+
+    [Test]
+    procedure DateTime_Used_OneDigit_Pm1300()
+    var
+        D: DateTime;
+    begin
+        if Evaluate(D, '1/4/25 13:00 PM') then
+            Error('evaluated');
+    end;
+
+    [Test]
+    procedure DateTime_Used_FourDigitYear_H2500()
+    var
+        D: DateTime;
+    begin
+        if Evaluate(D, '01/04/2025 25:00') then
+            Error('evaluated');
+    end;
+
+    [Test]
+    procedure Date_Statement_Month13_H2500()
+    var
+        D: Date;
+    begin
+        asserterror Evaluate(D, '13/04/25 25:00');
+        if StrPos(GetLastErrorText(), 'The format of the Date ') <> 1 then
+            Error('got [%1]', GetLastErrorText());
+    end;
+
+    [Test]
+    procedure DateTime_Statement_Month13_Noon()
+    var
+        D: DateTime;
+    begin
+        asserterror Evaluate(D, '13/04/25 noon');
+        if StrPos(GetLastErrorText(), 'The value "') <> 1 then
+            Error('got [%1]', GetLastErrorText());
+    end;
+
+    [Test]
+    procedure DateTime_Statement_OneDigit_H2500()
+    var
+        D: DateTime;
+    begin
+        asserterror Evaluate(D, '1/4/25 25:00');
+        if StrPos(GetLastErrorText(), 'The value "') <> 1 then
+            Error('got [%1]', GetLastErrorText());
+    end;
+
+    [Test]
+    procedure DateTime_Statement_FourDigitYear_H2500()
+    var
+        D: DateTime;
+    begin
+        asserterror Evaluate(D, '01/04/2025 25:00');
+        if StrPos(GetLastErrorText(), 'The value "') <> 1 then
+            Error('got [%1]', GetLastErrorText());
+    end;
+}
