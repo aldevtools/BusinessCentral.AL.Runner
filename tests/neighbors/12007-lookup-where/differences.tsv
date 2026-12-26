@@ -7,3 +7,7 @@ LV Tests::OnAfterLookupError	REFUSED TestField.Lookup on a control that is not b
 LV Tests::ValueTooLong	REFUSED TestField.Lookup on a control that is not bound to a table field: a picked value the variable does not take
 LV Tests::InAGroup	ASSUMED lookup-variable-control
 LV Tests::GoToKeyInTheHandler	REFUSED TestField.Lookup on a control that is not bound to a table field: what the handler did on the lookup page
+LV Tests::HeldOnPairKey	REFUSED TestField.Lookup on a control that is not bound to a table field: a held value on this table or lookup page
+LV Tests::SamePickWithTriggers	REFUSED TestField.Lookup on a control that is not bound to a table field: a pick of the held value on a control with triggers
+LV Tests::EmptyListHeldValue	REFUSED TestField.Lookup on a control that is not bound to a table field: a lookup page with no row to pick
+LV Tests::ListSetsLookupMode	REFUSED LookupMode set on a variable control's lookup page

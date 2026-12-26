@@ -101,6 +101,20 @@ impl Session {
         }
         let picked = self.page_rec(&related);
         let value = self.assumed_value_field(&picked, pos);
+        // A list with no row picks a blank: measured only where the variable is blank and nothing runs on the write
+        // (TestField_Lookup_CardNoRows_OffersNoOk). Every cell with triggers picks another value than the held one.
+        let triggers = !page_of(&engine, st).controls[idx].triggers.is_empty();
+        let text = |v: &Value| match v {
+            Value::Code(t) | Value::Text(t) => Some(t.to_string()),
+            _ => None,
+        };
+        let nothing = text(&value).is_some_and(|t| t.is_empty());
+        if nothing && (!blank || triggers) {
+            return Err(refused("a lookup page with no row to pick"));
+        }
+        if triggers && text(&value) == text(&current) {
+            return Err(refused("a pick of the held value on a control with triggers"));
+        }
         st.borrow_mut().refresh.cancel();
         if let Err(e) = self.run_after_lookup(st, idx, &picked) {
             return Err(match e {

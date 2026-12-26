@@ -76,6 +76,41 @@ page 69865 "LV Repeated"
     layout { area(Content) { repeater(R) { field(Plain; Plain) { TableRelation = "LV Shade"."Code"; } } } }
     var Plain: Code[10];
 }
+page 69869 "LV Modes"
+{
+    PageType = List; SourceTable = "LV Mode";
+    layout { area(Content) { repeater(R) { field("Code"; Rec.Code) { } } } }
+    trigger OnOpenPage() begin CurrPage.LookupMode(true); end;
+}
+table 69863 "LV Mode" { LookupPageId = "LV Modes"; fields { field(1; "Code"; Code[10]) { } } keys { key(PK; "Code") { } } }
+table 69864 "LV Pair" { LookupPageId = "LV Pairs"; fields { field(1; A; Code[10]) { } field(2; B; Code[10]) { } } keys { key(PK; A, B) { } } }
+page 69870 "LV Pairs"
+{
+    PageType = List; SourceTable = "LV Pair";
+    layout { area(Content) { repeater(R) { field(A; Rec.A) { } } } }
+}
+page 69871 "LV More"
+{
+    PageType = Card;
+    layout
+    {
+        area(Content)
+        {
+            field(Mode; Mode) { TableRelation = "LV Mode"; }
+            field(Pair; Pair) { TableRelation = "LV Pair".B; }
+            field(Same; Same) { TableRelation = "LV Shade"."Code"; trigger OnValidate() begin end; }
+            field(Gone; Gone) { TableRelation = "LV Mode2"; }
+        }
+    }
+    trigger OnOpenPage() begin Pair := 'X'; Same := 'BLUE'; Gone := 'X'; end;
+    var Mode: Code[10]; Pair: Code[10]; Same: Code[10]; Gone: Code[10];
+}
+table 69865 "LV Mode2" { LookupPageId = "LV Modes2"; fields { field(1; "Code"; Code[10]) { } } keys { key(PK; "Code") { } } }
+page 69872 "LV Modes2"
+{
+    PageType = List; SourceTable = "LV Mode2";
+    layout { area(Content) { repeater(R) { field("Code"; Rec.Code) { } } } }
+}
 codeunit 69866 "LV Tests"
 {
     Subtype = Test;
@@ -104,6 +139,21 @@ codeunit 69866 "LV Tests"
     procedure First(var L: TestPage "LV Shades")
     begin
         L.First(); L.OK().Invoke();
+    end;
+
+    [ModalPageHandler]
+    procedure Modes(var L: TestPage "LV Modes")
+    begin
+    end;
+
+    [ModalPageHandler]
+    procedure Pairs(var L: TestPage "LV Pairs")
+    begin
+    end;
+
+    [ModalPageHandler]
+    procedure Modes2(var L: TestPage "LV Modes2")
+    begin
     end;
 
     [ModalPageHandler]
@@ -324,5 +374,45 @@ codeunit 69866 "LV Tests"
         Seed();
         P.OpenEdit();
         P.Plain.Lookup();
+    end;
+
+    [Test]
+    [HandlerFunctions('Modes')]
+    procedure ListSetsLookupMode()
+    var P: TestPage "LV More";
+    begin
+        Seed();
+        P.OpenEdit();
+        P.Mode.Lookup();
+    end;
+
+    [Test]
+    [HandlerFunctions('Pairs')]
+    procedure HeldOnPairKey()
+    var P: TestPage "LV More";
+    begin
+        Seed();
+        P.OpenEdit();
+        P.Pair.Lookup();
+    end;
+
+    [Test]
+    [HandlerFunctions('First')]
+    procedure SamePickWithTriggers()
+    var P: TestPage "LV More";
+    begin
+        Seed();
+        P.OpenEdit();
+        P.Same.Lookup();
+    end;
+
+    [Test]
+    [HandlerFunctions('Modes2')]
+    procedure EmptyListHeldValue()
+    var P: TestPage "LV More";
+    begin
+        Seed();
+        P.OpenEdit();
+        P.Gone.Lookup();
     end;
 }
