@@ -702,12 +702,19 @@ impl Session {
         Ok(r)
     }
 
-    /// Which change [`Self::set_global_group_filter`] makes, or the refusal of a shape no test measured.
-    fn group1_set(&self, rec: &Rec, table: u32, method: RecordOp, args: &[Value]) -> Result<Group1Set, Signal> {
-        let entry = self.global_group1.filters.by_table.get(&table);
-        if entry.is_some_and(Entry::taken_back) {
+    /// [`drop_old_group1`] when the set of the record's table was taken back: for a setter, and for a report's table view, which
+    /// takes the record's filters without a call of [`Self::group1_use`].
+    pub(crate) fn drop_taken_back_group1(&self, rec: &Rec) {
+        let table = rec.borrow().table;
+        if (self.global_group1.filters.by_table.get(&table)).is_some_and(Entry::taken_back) {
             drop_old_group1(rec);
         }
+    }
+
+    /// Which change [`Self::set_global_group_filter`] makes, or the refusal of a shape no test measured.
+    fn group1_set(&self, rec: &Rec, table: u32, method: RecordOp, args: &[Value]) -> Result<Group1Set, Signal> {
+        self.drop_taken_back_group1(rec);
+        let entry = self.global_group1.filters.by_table.get(&table);
         let (temporary, own) = {
             let r = rec.borrow();
             (r.temporary, group1_signature(&r))

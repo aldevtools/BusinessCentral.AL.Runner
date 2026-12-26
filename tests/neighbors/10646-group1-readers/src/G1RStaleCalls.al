@@ -1,5 +1,7 @@
 // A copy that still holds the old filter of group 1 (rows 2 and 4 of 1 to 5) after the filter was taken back: it has no group 1
 // filter in any call, so a loop visits every row (corpus PR 2583, RECFG1StaleLoop.Codeunit.al; review round 4 of runner PR 11262).
+// The copy is made with SetTable, GetTable or a by-value parameter: ":=" copies no filter, and Copy and CopyFilters under the live
+// set leave the runner's copy without it.
 codeunit 97968 "G1R Stale Calls"
 {
     Subtype = Test;
@@ -28,9 +30,17 @@ codeunit 97968 "G1R Stale Calls"
         Setter: Record "G1R Row";
     begin
         Seed(Setter);
-        Copy := Setter;
+        CopyWithFilters(Copy, Setter);
         Setter.SetRange(Flag);
         Copy.FilterGroup(0);
+    end;
+
+    local procedure CopyWithFilters(var Copy: Record "G1R Row"; var From: Record "G1R Row")
+    var
+        Ref: RecordRef;
+    begin
+        Ref.GetTable(From);
+        Ref.SetTable(Copy);
     end;
 
     local procedure StaleAfterSecondVariable(var Copy: Record "G1R Row")
@@ -41,7 +51,7 @@ codeunit 97968 "G1R Stale Calls"
         Second.FilterGroup(1);
         Second.SetRange(Tag, 1, 4);
         Second.SetRange(Tag);
-        Copy := Setter;
+        CopyWithFilters(Copy, Setter);
         Second.SetRange(Flag);
         Copy.FilterGroup(0);
     end;
@@ -284,6 +294,82 @@ codeunit 97968 "G1R Stale Calls"
             repeat
                 Seen += Format(Ref.Field(1).Value()) + ' ';
             until Ref.Next() = 0;
+        Check(Seen, '1 2 3 4 5 ');
+    end;
+
+    [Test]
+    procedure Stale_ByValue_FindSetForUpdate_ModifyInLoop()
+    var
+        Setter: Record "G1R Row";
+    begin
+        Seed(Setter);
+        Setter.FilterGroup(0);
+        Check(LoopByValue(Setter, Setter, true), '1 2 3 4 5 ');
+    end;
+
+    [Test]
+    procedure Stale_ByValue_FindMinus()
+    var
+        Setter: Record "G1R Row";
+    begin
+        Seed(Setter);
+        Setter.FilterGroup(0);
+        Check(LoopByValue(Setter, Setter, false), '1 2 3 4 5 ');
+    end;
+
+    local procedure LoopByValue(Own: Record "G1R Row"; var Setter: Record "G1R Row"; Write: Boolean) Seen: Text
+    var
+        Found: Boolean;
+    begin
+        Setter.FilterGroup(1);
+        Setter.SetRange(Flag);
+        if Write then
+            Found := Own.FindSet(true)
+        else
+            Found := Own.Find('-');
+        if Found then
+            repeat
+                Seen += Format(Own.Id) + ' ';
+                if Write then begin
+                    Own.Name := 'M';
+                    Own.Modify();
+                end;
+            until Own.Next() = 0;
+    end;
+
+    [Test]
+    procedure Stale_RecordRefMadeBefore_FindSetForUpdate()
+    var
+        Setter: Record "G1R Row";
+        Ref: RecordRef;
+        Seen: Text;
+    begin
+        Seed(Setter);
+        Ref.GetTable(Setter);
+        Setter.SetRange(Flag);
+        Ref.FilterGroup(0);
+        if Ref.FindSet(true) then
+            repeat
+                Seen += Format(Ref.Field(1).Value()) + ' ';
+            until Ref.Next() = 0;
+        Check(Seen, '1 2 3 4 5 ');
+    end;
+
+    [Test]
+    procedure Stale_SameFilterOnSecondVariable_FindMinus()
+    var
+        Setter, Second : Record "G1R Row";
+        Seen: Text;
+    begin
+        Seed(Setter);
+        Second.FilterGroup(1);
+        Second.SetRange(Flag, true);
+        Second.FilterGroup(0);
+        Setter.SetRange(Flag);
+        if Second.Find('-') then
+            repeat
+                Seen += Format(Second.Id) + ' ';
+            until Second.Next() = 0;
         Check(Seen, '1 2 3 4 5 ');
     end;
 }
