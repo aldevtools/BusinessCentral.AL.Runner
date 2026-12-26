@@ -58,13 +58,18 @@ impl Session {
             let st = st_of(st).clone();
             self.flush_data_caption(&st)?;
         }
-        let last = match recv.as_deref() {
-            Some(Value::TestPage(st)) if method.method() == PageMethod::Last => Some(st_of(st).clone()),
+        let page = match recv.as_deref() {
+            Some(Value::TestPage(st)) => Some(st_of(st).clone()),
             _ => None,
         };
-        let r = self.outside_used_tries(|s| s.page_op_outer(method, recv, args));
+        let r = self.outside_used_tries(|s| match &page {
+            Some(st) => {
+                s.split_moves_from_action_row(st, method.method(), args, |s, args| s.page_op_outer(method, recv, args))
+            }
+            None => s.page_op_outer(method, recv, args),
+        });
         let r = self.save_abort_swallowed(method, r)?;
-        if let Some(st) = last {
+        if let Some(st) = page.filter(|_| method.method() == PageMethod::Last) {
             self.split_room_at_last(&st)?;
         }
         Ok(r)

@@ -78,6 +78,82 @@ impl Session {
         waits || own && (self.split_reads_unseen(st) || self.split_page_registered(st))
     }
 
+    /// The test's call `how` on page `st`, run by `go`: every move after an action that left Rec on a stored row starts from that
+    /// row (`split_stands_on_action_row`; BC 28.5, 540 cells on a List and two kinds of part). First, Last, GoToKey, GoToRecord
+    /// and FindFirstField start nowhere: only their miss leaves the page where it stood. A search that ends as it does from the
+    /// blank line is no assumption.
+    pub(in crate::pages) fn split_moves_from_action_row(
+        &mut self,
+        st: &St,
+        how: PageMethod,
+        args: &mut [Value],
+        go: impl FnOnce(&mut Self, &mut [Value]) -> Result<Value, Signal>,
+    ) -> Result<Value, Signal> {
+        if !st.borrow().split.action_row {
+            return go(self, args);
+        }
+        match how {
+            PageMethod::Next | PageMethod::Previous => {
+                self.split_stands_on_action_row(st)?;
+                go(self, args)
+            }
+            PageMethod::FindNextField | PageMethod::FindPreviousField => {
+                let result_used = self.pages.result_used;
+                let stands = self.split_leaves_line_for_action_row(st)?;
+                let up = how == PageMethod::FindPreviousField;
+                let passed = stands && up && self.split_search_passes(st, args, result_used)?;
+                let found = go(self, args);
+                // From the blank line FindNextField has no row to look at and answers No.
+                if passed || stands && !up && !matches!(found, Ok(Value::Boolean(false))) {
+                    assume(Assumption::AutoSplitKeyListedLines);
+                }
+                found
+            }
+            PageMethod::First
+            | PageMethod::Last
+            | PageMethod::GoToKey
+            | PageMethod::GoToRecord
+            | PageMethod::FindFirstField => {
+                let r = go(self, args);
+                if Self::on_line_without_value(st) {
+                    st.borrow_mut().split.action_row = true;
+                }
+                r
+            }
+            _ => go(self, args),
+        }
+    }
+
+    /// FindPreviousField from the row the page stands on ends elsewhere than from the blank line below the last row: that row or
+    /// one below it shows the value too, or no row is above it and the miss raises nothing.
+    fn split_search_passes(&mut self, st: &St, args: &[Value], result_used: bool) -> Result<bool, Signal> {
+        let [Value::TestControl(c), wanted, ..] = args else {
+            return Ok(true);
+        };
+        let field = match control_of(c).target {
+            ControlTarget::Control(idx) => match page_of(&self.engine(), st).controls[idx].binding {
+                ir::Binding::Field(f) => Some(f),
+                _ => None,
+            },
+            _ => None,
+        };
+        let Some(field) = field else { return Ok(true) };
+        let rec = self.page_rec(st);
+        if !result_used && self.split_walk(&rec, -1)?.is_empty() {
+            return Ok(true);
+        }
+        let mut rows = self.split_walk(&rec, 1)?;
+        rows.push(Some(self.row_key(&rec)?));
+        for key in rows.iter().flatten() {
+            if let Some(row) = self.split_stored_row(&rec, key)?
+                && Self::variant_matches(&row[field], wanted)
+            {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
     /// The place of the page's current line in the list; `None`: it is not listed.
     pub(in crate::pages) fn split_line_now(&mut self, st: &St) -> Result<Option<usize>, Signal> {
         if st.borrow().split.rows.is_empty() {

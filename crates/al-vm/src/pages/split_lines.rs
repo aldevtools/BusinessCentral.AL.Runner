@@ -437,20 +437,12 @@ impl Session {
     /// (`split_stands_on_action_row`).
     pub(in crate::pages) fn split_lines_after_action(&mut self, st: &St) -> Result<(), Signal> {
         SplitLines::rows_read_again(st);
-        let untouched = {
-            let s = st.borrow();
-            // `New()` and an action that calls `CurrPage.Update` without moving Rec: not measured.
-            let measured = s.placeholder_line || !s.refresh.asked_by_update();
-            (Self::on_line_without_value(st) && !s.split.rows.is_empty()).then_some(measured)
-        };
-        let Some(measured) = untouched.filter(|_| self.has_auto_split_key(st)) else {
-            return Ok(());
-        };
-        if self.action_left_rec_on_row(st)? {
-            st.borrow_mut().split.action_row = true;
+        let untouched = Self::on_line_without_value(st) && !st.borrow().split.rows.is_empty();
+        if !untouched || !self.has_auto_split_key(st) {
             return Ok(());
         }
-        if !measured {
+        if self.action_left_rec_on_row(st)? {
+            st.borrow_mut().split.action_row = true;
             return Ok(());
         }
         let mut lines = self.split_list(st, false)?;
@@ -482,16 +474,24 @@ impl Session {
         self.page_declares_within(st, &[], &["autosplitkey", "delayedinsert"])
     }
 
-    /// The page is about to start a line or to take a value: it stands on the row the last action left Rec on, no longer on its
-    /// untouched blank line. What the page shows until then is Rec, the same on both.
+    /// The page is about to start a line, to take a value or to go to a neighbor: it stands on the row the last action left Rec
+    /// on, no longer on its untouched blank line. What the page shows until then is Rec, the same on both.
     pub(in crate::pages) fn split_stands_on_action_row(&mut self, st: &St) -> Result<(), Signal> {
-        let action_row = std::mem::take(&mut st.borrow_mut().split.action_row);
-        if action_row && Self::on_line_without_value(st) && self.action_left_rec_on_row(st)? {
+        if self.split_leaves_line_for_action_row(st)? {
             assume(Assumption::AutoSplitKeyListedLines);
-            self.split_leaves_new_line(st);
-            self.set_xrec(st);
         }
         Ok(())
+    }
+
+    /// The page stands on the row the last action left Rec on; `false`: there is none, and it stays where it is.
+    fn split_leaves_line_for_action_row(&mut self, st: &St) -> Result<bool, Signal> {
+        let action_row = std::mem::take(&mut st.borrow_mut().split.action_row);
+        if !action_row || !Self::on_line_without_value(st) || !self.action_left_rec_on_row(st)? {
+            return Ok(false);
+        }
+        self.split_leaves_new_line(st);
+        self.set_xrec(st);
+        Ok(true)
     }
 
     /// The page stands on a blank line nothing was typed into.
