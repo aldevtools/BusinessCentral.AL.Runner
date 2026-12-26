@@ -1084,6 +1084,8 @@ pub struct PageState {
     pub updates_asked: u32,
     /// Each `CurrPage.SaveRecord` its code asked (`client_part_filters.rs`).
     pub saves_asked: u32,
+    /// The client's place on this part after a host action moved `Rec` and replaced no filter (`client_part_filters.rs`).
+    pub client_place: Option<crate::pages::client_part_filters::ClientPlace>,
     /// The part had exactly one `Update(false)` asked, before its first read at its host's open.
     pub asked_before_first_read: bool,
     /// The session opened this page's object before this open, noted as its parts are about to read.

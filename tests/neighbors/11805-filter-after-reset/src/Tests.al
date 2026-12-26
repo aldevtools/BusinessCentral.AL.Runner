@@ -1278,6 +1278,37 @@ codeunit 50100 "NB FAR Tests"
             Error('seen %1', Seen);
     end;
 
+    // no cell for an action that replaces no filter: the part keeps what it leaves
+    [Test]
+    procedure Host_GetOnly()
+    var
+        P: TestPage "NB FAR Methods Host";
+    begin
+        P.OpenEdit();
+        P.Lines.Filter.SetFilter("Code", 'R1..R3');
+        P.Lines.First();
+        P.Lines.Next();
+        P.DoGetOnly.Invoke();
+        if P.Lines.C.Value() <> 'R3' then
+            Error('seen %1', P.Lines.C.Value());
+    end;
+
+    // no cell for an action started with Rec outside the filters: the part keeps what it leaves
+    [Test]
+    procedure Host_ResetAfterRowLeftFilter()
+    var
+        P: TestPage "NB FAR Methods Host";
+    begin
+        P.OpenEdit();
+        P.Lines.Filter.SetFilter(Qty, '1..2');
+        P.Lines.First();
+        P.Lines.Next();
+        P.DoQtyOut.Invoke();
+        P.Reset.Invoke();
+        if P.Lines.C.Value() <> 'R2' then
+            Error('seen %1', P.Lines.C.Value());
+    end;
+
     [MessageHandler]
     procedure MessageHandler(Message: Text[1024])
     begin

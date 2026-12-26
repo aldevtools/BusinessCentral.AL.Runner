@@ -224,7 +224,7 @@ mod end_move_no_read;
 mod flowfield_hidden;
 pub(crate) use background::BgWorker;
 mod choice_entry;
-mod client_part_filters;
+pub(crate) mod client_part_filters;
 mod closed_on_no_row;
 mod document_handler_error;
 mod filter;

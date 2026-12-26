@@ -11,6 +11,15 @@ use al_builtins::record_op::RecordOp;
 use std::cell::RefCell;
 use std::rc::Rc;
 
+/// Where the client stayed when a host action moved a part's `Rec` and replaced no filter: what `Rec` held then, for the next
+/// host action ("LT FSR2 Test"/TempPart_TwoActions_GetThenReset_ThenValue). Any later read gives `Rec` a new position, which
+/// drops it.
+pub struct ClientPlace {
+    moved_to: Option<Rc<[Value]>>,
+    row: al_builtins::record_fields::Fields,
+    on_row: bool,
+}
+
 /// The part whose `Rec` held exactly the test's filters when a host action started.
 pub(super) struct HeldPart {
     part: St,
@@ -21,7 +30,7 @@ pub(super) struct HeldPart {
     decimal_cut: Vec<FieldFilter>,
     /// `Rec` then: the client stays there, wherever the action leaves `Rec`.
     row: al_builtins::record_fields::Fields,
-    /// `row` is a stored row under the filters, not the line past the last one.
+    /// The client is on the stored row `row`, not on the line past the last one.
     on_row: bool,
     /// The rows of the part's table then, under no filter.
     rows: i32,
@@ -112,7 +121,18 @@ impl Session {
         self.ret_used = true;
         let on_row = self.found(&copy, "=");
         self.ret_used = used;
-        held.on_row = on_row?;
+        let on_line = part.borrow().cursor == Cursor::NewLine;
+        held.on_row = on_row? && !on_line;
+        let kept = part.borrow().client_place.as_ref().and_then(|c| {
+            let same = matches!((&c.moved_to, &rec.borrow().position), (Some(a), Some(b)) if Rc::ptr_eq(a, b));
+            same.then(|| (c.row.clone(), c.on_row))
+        });
+        if let Some((row, on_row)) = kept {
+            (held.row, held.on_row) = (row, on_row);
+        } else if !held.on_row && !on_line {
+            // `Rec` outside the filters and not on the line: no cell says where the client is.
+            return Ok(None);
+        }
         held.rows = self.table_rows(rec.borrow().clone())?;
         Ok((!rows?.is_empty()).then_some(held))
     }
@@ -139,8 +159,17 @@ impl Session {
                     && left
                         .zip(&h.filters)
                         .all(|(a, b)| a.field == b.field && crate::records::same_expr(&a.expr, &b.expr))
-                    && Self::same_values(&h.row, &r.fields)
                 {
+                    // No filter replaced: `Rec` stays as the action left it, and the client's place is kept for the next one.
+                    let moved = !Self::same_values(&h.row, &r.fields);
+                    let place = moved.then(|| ClientPlace {
+                        moved_to: r.position.clone(),
+                        row: h.row.clone(),
+                        on_row: h.on_row,
+                    });
+                    drop(r);
+                    drop(p);
+                    h.part.borrow_mut().client_place = place;
                     continue;
                 }
                 r.clone()
