@@ -1,4 +1,5 @@
 table 79900 "PN Head" { fields { field(1; Id; Integer) { } } keys { key(PK; Id) { Clustered = true; } } }
+table 79903 "PN Note Head" { fields { field(1; Id; Integer) { } field(2; Note; Blob) { } } keys { key(PK; Id) { Clustered = true; } } }
 table 79901 "PN Line"
 {
     fields { field(1; Doc; Code[20]) { } field(2; "Line No."; Integer) { } field(3; Cust; Integer) { } }

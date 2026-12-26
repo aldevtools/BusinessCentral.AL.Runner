@@ -1,8 +1,9 @@
+// The host table holds a Blob: on main a page variable SetValue there counts as an unsaved edit of the host.
 codeunit 79903 "PN Validate Tests"
 {
     Subtype = Test;
     var Log: Codeunit "PN Log";
-    local procedure Setup(var Head: Record "PN Head")
+    local procedure Setup(var Head: Record "PN Note Head")
     var Line: Record "PN Line"; I: Integer;
     begin
         for I := 1 to 2 do begin Line.Init(); Line.Doc := 'S1'; Line."Line No." := I; Line.Cust := 1; Line.Insert(); end;
@@ -12,13 +13,12 @@ codeunit 79903 "PN Validate Tests"
     var Value: Text;
     begin
         Log.Take();
-        Lookup.Lines.Filter.SetFilter(Doc, 'S1');
         Lookup.MenuCtl.SetValue(1);
         Value := Lookup.Lines.DocCtl.Value;
         Error('%1 [%2]', Value, Log.Take());
     end;
     [Test] [HandlerFunctions('H_Idle')] procedure Idle_Validate_Read()
-    var Head: Record "PN Head"; Lookup: Page "PN Host Idle";
+    var Head: Record "PN Note Head"; Lookup: Page "PN Host Idle";
     begin
         Setup(Head);
         Lookup.SetRecord(Head);
@@ -29,13 +29,12 @@ codeunit 79903 "PN Validate Tests"
     var Value: Text;
     begin
         Log.Take();
-        Lookup.Lines.Filter.SetFilter(Doc, 'S1');
         Lookup.MenuCtl.SetValue(1);
         Value := Lookup.Lines.DocCtl.Value;
         Error('%1 [%2]', Value, Log.Take());
     end;
     [Test] [HandlerFunctions('H_Asks')] procedure Asks_Validate_Read()
-    var Head: Record "PN Head"; Lookup: Page "PN Host Asks";
+    var Head: Record "PN Note Head"; Lookup: Page "PN Host Asks";
     begin
         Setup(Head);
         Lookup.SetRecord(Head);

@@ -244,6 +244,7 @@ const FIND_5850: &str = r#"
     trigger OnFindRecord(Which: Text): Boolean
     begin
         OnBeforeFind(Rec, Which);
+        if Rec.IsEmpty() then;
         if Rec.Find(Which) then begin
             Kept := Rec;
             while true do begin
@@ -279,7 +280,8 @@ const AFTER_GET_5850: &str = r#"
     end;"#;
 
 /// The part's triggers cannot tell `-` from the runner's `=><`, nor see its extra OnNextRecord(-1): the landing is the one
-/// that needs no assumption, but for a filter that leaves the part on a row that is not the first.
+/// that needs no assumption, but for a filter that leaves the part on a row that is not the first. A write to a variable of the
+/// page, a restored copy of Rec and a method that only reads Rec do not show it.
 #[test]
 fn a_filtered_part_whose_triggers_cannot_see_the_landing_carries_no_assumption() {
     let o = landing_with(FIND_5850, NEXT_5850, AFTER_GET_5850);
@@ -288,7 +290,7 @@ fn a_filtered_part_whose_triggers_cannot_see_the_landing_carries_no_assumption()
 }
 
 /// A trigger that shows the landing outside the page keeps the measured one (corpus-pr2922:"LT SLT P5850 Tests"): OnFindRecord
-/// uses its Which for more than its find, or OnNextRecord or OnAfterGetRecord writes a table or shows a message.
+/// uses its Which for more than its find, changes the view of Rec or assigns it another record, or OnNextRecord or OnAfterGetRecord writes a table or shows a message.
 #[test]
 fn a_filtered_part_whose_triggers_show_the_landing_carries_the_assumption() {
     let log_which = "trigger OnFindRecord(Which: Text): Boolean begin Log.Add(Which); exit(Rec.Find(Which)); end;";
@@ -300,6 +302,10 @@ fn a_filtered_part_whose_triggers_show_the_landing_carries_the_assumption() {
     let log_next = "trigger OnNextRecord(Steps: Integer): Integer begin Log.Add('N'); exit(Rec.Next(Steps)); end;";
     let two_finds =
         "trigger OnFindRecord(Which: Text): Boolean begin Rec.SetRange(\"Line No.\", 1); exit(Rec.Find(Which)); end;";
+    let proc_view = "trigger OnFindRecord(Which: Text): Boolean begin Narrow(); exit(Rec.Find(Which)); end;
+        local procedure Narrow() begin Rec.SetRange(\"Line No.\", 1); end;";
+    let other_rec = "trigger OnFindRecord(Which: Text): Boolean var Other: Record \"SP Line\"; begin
+        if Rec.Find(Which) then Rec := Other; exit(Rec.Find(Which)); end;";
     let tests = [
         "NoRowOk",
         "NoRowCancel",
@@ -308,15 +314,16 @@ fn a_filtered_part_whose_triggers_show_the_landing_carries_the_assumption() {
         "TwoRows",
         "LaterRow",
     ];
-    for (find, next, after_get) in [
-        (log_which, plain_next, ""),
-        (plain_find, &write_next, ""),
-        (plain_find, plain_next, &write_get),
-        (plain_find, log_next, ""),
-        (two_finds, plain_next, ""),
-    ] {
-        let o = landing_with(find, next, after_get);
+    // The find itself shows these, so a view with no row shows them too.
+    for find in [log_which, two_finds, proc_view, other_rec] {
+        let o = landing_with(find, plain_next, "");
         assert_assumed_by(&o, &tests, Assumption::LinkedPartFilterLanding);
+    }
+    // These need a row: with none OnNextRecord and OnAfterGetRecord do not run.
+    for (next, after_get) in [(write_next.as_str(), ""), (plain_next, write_get.as_str()), (log_next, "")] {
+        let o = landing_with(plain_find, next, after_get);
+        assert_assumed_by(&o, &tests[3..], Assumption::LinkedPartFilterLanding);
+        assert_clean_pass(&o, &tests[..3]);
     }
     let o = landing_with(plain_find, plain_next, "");
     assert_clean_pass(&o, &tests[..5]);

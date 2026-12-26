@@ -588,7 +588,7 @@ page 79940 "PN Lines Idle"
 }
 page 79941 "PN Host Idle"
 {
-    PageType = ListPlus; SourceTable = "PN Head"; InsertAllowed = false; ModifyAllowed = false; DeleteAllowed = false;
+    PageType = ListPlus; SourceTable = "PN Note Head"; InsertAllowed = false; ModifyAllowed = false; DeleteAllowed = false;
     layout
     {
         area(Content)
@@ -598,7 +598,7 @@ page 79941 "PN Host Idle"
             part(Lines; "PN Lines Idle") { SubPageLink = Cust = field(Id); SubPageView = sorting(Cust); }
         }
     }
-    trigger OnOpenPage() begin Log.Add('HOpen'); Rec.SetRange(Id, Rec.Id); end;
+    trigger OnOpenPage() begin Log.Add('HOpen'); end;
     var Log: Codeunit "PN Log"; Menu: Integer;
 }
 page 79942 "PN Lines Asks"
@@ -613,7 +613,7 @@ page 79942 "PN Lines Asks"
 }
 page 79943 "PN Host Asks"
 {
-    PageType = ListPlus; SourceTable = "PN Head"; InsertAllowed = false; ModifyAllowed = false; DeleteAllowed = false;
+    PageType = ListPlus; SourceTable = "PN Note Head"; InsertAllowed = false; ModifyAllowed = false; DeleteAllowed = false;
     layout
     {
         area(Content)
@@ -623,6 +623,6 @@ page 79943 "PN Host Asks"
             part(Lines; "PN Lines Asks") { SubPageLink = Cust = field(Id); SubPageView = sorting(Cust); }
         }
     }
-    trigger OnOpenPage() begin Log.Add('HOpen'); Rec.SetRange(Id, Rec.Id); end;
+    trigger OnOpenPage() begin Log.Add('HOpen'); end;
     var Log: Codeunit "PN Log"; Menu: Integer;
 }
