@@ -10,7 +10,8 @@ impl Session {
     /// what used the instance first acts (`report_init_by`), whether the run shows the page or not and also when no run follows
     /// (corpus:"LT Y2 RP OnInit First Use"/RequestPage_OnInit_ProcedureThenRunWithoutPage, corpus:"LT Y2 RP OnInit First Use"/RequestPage_OnInit_ProcedureThenRunWithPage, corpus:"LT Y2 RP OnInit First Use"/RequestPage_OnInit_NoProcedureRunWithoutPage, corpus:"LT Y2 RP OnInit First Use"/RequestPage_OnInit_NoProcedureRunWithPage, corpus:"LT Y2 RP OnInit First Use"/RequestPage_OnInit_TwoProceduresThenRun, corpus:"LT PnB SaveAs Xml"/TriggerOrder,
     /// corpus:"LT AE Report Handler"/Run_UseRequestPageFalse, corpus:"LT AE Report Handler"/Execute_WithReportHandler).
-    /// A reportextension cannot add this trigger (AL0162).
+    /// A reportextension cannot add this trigger: the compiler of BC answers AL0162. This compiler does not, so a report with one is
+    /// refused at its first use.
     pub(super) fn request_page_on_init(
         &mut self,
         inst: &Inst,
@@ -19,7 +20,14 @@ impl Session {
         quit: bool,
     ) -> Result<(), Signal> {
         let engine = self.engine.clone();
-        let page = engine.program.objects[object].page.as_ref();
+        let o = &engine.program.objects[object];
+        let page = o.page.as_ref();
+        if page.is_some_and(|p| p.ext_triggers.iter().any(|(n, _, _)| n == "oninit")) {
+            return unsupported(format!(
+                "the OnInit a reportextension adds to the request page of report \"{}\", when something first uses the report (AL0162)",
+                o.name
+            ));
+        }
         let Some(r) = page.and_then(|p| p.triggers.iter().find(|(n, _)| n == "oninit").map(|(_, r)| *r)) else {
             return Ok(());
         };
