@@ -491,6 +491,11 @@ impl<'a> Checker<'a> {
         if own.is_empty() || own.iter().any(|p| p.ret.is_some()) || sc_has_var(sc, &name.to_lowercase()) {
             return;
         }
+        let has_try_overload = self
+            .ws
+            .object_ast(sc.self_obj)
+            .routines()
+            .any(|r| r.name().eq_ignore_ascii_case(&name) && r.is_try_function());
         // A TryFunction returns a Boolean without declaring one (corpus:"LT ErT Try Basics"/TryReturnValues). The routine
         // the call binds answers it: in a table extension `self_obj` is the extended table, which does not declare it.
         if let Some(&Res::Proc { object, offset }) = self.res_at(sc, rhs)
@@ -499,17 +504,13 @@ impl<'a> Checker<'a> {
             if *target != Ty::Boolean {
                 return self.al_try_result_into_other_type(sc, rhs, target);
             }
-            // Assumed until corpus-pr99999:"ERR TryExt Tests" is in the pin.
-            if self.ws.objects[object].kind == ObjKind::TableExtension {
+            // Assumed until corpus-pr99999:"ERR TryExt Tests" is in the pin. Beside a TryFunction of the same name in the
+            // table itself the call compiled before and carries no mark.
+            if !has_try_overload && self.ws.objects[object].kind == ObjKind::TableExtension {
                 self.assume_try_result(sc, rhs);
             }
             return;
         }
-        let has_try_overload = self
-            .ws
-            .object_ast(sc.self_obj)
-            .routines()
-            .any(|r| r.name().eq_ignore_ascii_case(&name) && r.is_try_function());
         if has_try_overload {
             return;
         }
