@@ -10,7 +10,7 @@
 //! the table is Location (id 14) of Microsoft's Base Application with the table extensions of a measured layout
 //! (`insert_delete_xrec.rs` `Session::placement_pinned`), and the call stands in a [Test] method or a procedure it called
 //! (`Session::call_site_miss`) outside a TryFunction. Every other page caller (a list, a part, another cause of the insert), table or layout keeps
-//! the refusing xRec.
+//! the refusing xRec. The rule of `innermost_operation.rs` answers no page's insert (`running_ops.rs` `OpFacts::xrec_at_call`).
 //!
 //! The served xRec carries [`XREC_OF_PAGE_INSERT`]: its fields and `Format` read and flag the test, the table's metadata runs,
 //! a field write, a copy from it and every other method refuse (no cell reads more).

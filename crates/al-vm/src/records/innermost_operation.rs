@@ -12,7 +12,9 @@
 //! `DeleteAll(true)` is a Delete on the row's record ([`Session::begin_delete_all_row`]). The cells: corpus-pr2671:"LT XMX Tests" (`Nest_*`, `Ext_*`, `All_*`, `Hop_*`).
 //!
 //! The operations are the two lists that exist: `Session::validate_sites` and `Session::running_ops`. A write operation's xRec
-//! is the handle its newest trigger or event got ([`Session::note_operation_xrec`]), the buffer at the call before that.
+//! is the handle its newest trigger or event got ([`Session::note_operation_xrec`]), the buffer at the call before that, and
+//! that buffer stays, flagged, where the trigger's own reads refuse for a fact that is none of this rule. An insert or delete
+//! that no statement of AL code makes is not answered (`running_ops.rs` `OpFacts::xrec_at_call`).
 //! Entry points: [`Session::innermost_operation_xrec`] (by `table_proc_xrec`), `nested_validate_xrec` and
 //! `enter_nested_validate` (by the Validate in `op_inner.rs`), `enter_shared_proc` and `leave_shared_xrec` (by `call_site` in `interp.rs`).
 
@@ -464,7 +466,7 @@ impl Session {
 
     /// A trigger or an event of the write operation that runs on `rec` at this depth gets `xrec`: it is the operation's xRec from
     /// now on. Called for every trigger and table event (`run_trigger`, `table_event`); those of a Validate have their own.
-    /// An extension's trigger whose own reads refuse for a fact that is none of this rule ([`ExtXrecMiss::operation_measured`])
+    /// A trigger whose own reads refuse for a fact that is none of this rule ([`ExtXrecMiss::operation_measured`])
     /// leaves the operation its xRec, flagged.
     #[inline]
     pub(crate) fn note_operation_xrec(&self, rec: &Rec, xrec: Option<&Rec>) {

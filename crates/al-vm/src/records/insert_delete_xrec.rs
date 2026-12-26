@@ -1078,7 +1078,8 @@ impl Session {
     /// call and in a row of a `DeleteAll` of the `plain` call, it goes to that Validate only, and only in an
     /// [`OwnValidateCell`]: the trigger's xRec keeps main's view, and a procedure it calls on Rec and a `Modify` there keep
     /// main's answer, which the probe does not read; where the xRec's reads refuse (`unpinned_buffer`: part
-    /// (2) outside its measured shape), that Validate gets a copy of Rec just before it (`Session::answering_operation`). A single statement of the `plain` call serves every reader on every table, as on main.
+    /// (2) outside its measured shape), that Validate still reads Rec at the statement, flagged
+    /// (`Session::note_operation_xrec`). A single statement of the `plain` call serves every reader on every table, as on main.
     fn insert_delete_table_xrec(
         &self,
         by: &ByStatement<'_>,
