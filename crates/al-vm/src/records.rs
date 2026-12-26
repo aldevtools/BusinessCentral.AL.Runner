@@ -2011,7 +2011,7 @@ impl Session {
             let (buf, seat) = match in_hand {
                 InHand::Keeps => continue,
                 InHand::Parts => {
-                    if let Some(own) = al_builtins::stream::part(&buf) {
+                    if let Some(own) = al_builtins::stream::part(&buf, 2) {
                         rec.borrow_mut().fields[pos] = Value::Blob(own);
                     }
                     continue;

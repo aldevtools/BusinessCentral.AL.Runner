@@ -33,8 +33,9 @@ pub enum Replaced {
 }
 
 /// The record whose field holds `b` goes apart from its temporary row. An assigned value stays in `b`, for the row and the streams
-/// opened before, and the field gets the copy returned here.
-pub fn part(b: &BlobRef) -> Option<BlobRef> {
+/// opened before, and the field gets the copy returned here. `known`: how many references to `b` the caller holds, the field's
+/// one included.
+pub fn part(b: &BlobRef, known: usize) -> Option<BlobRef> {
     let row = match &b.borrow().replaced {
         Replaced::Assigned { row, kept: None } => Some(row.clone()),
         _ => None,
@@ -46,8 +47,8 @@ pub fn part(b: &BlobRef) -> Option<BlobRef> {
         }
         return None;
     };
-    // A stream or another record holds the buffer: it no longer sees what goes into the field.
-    if std::sync::Arc::strong_count(b) > 1 {
+    // Both buffers have the same content now, so only a stream opened before can tell them apart.
+    if std::sync::Arc::strong_count(b) > known && b.borrow().line_breaks.stream_opened() {
         assume(Assumption::BlobCalcFieldsByStoredRow);
     }
     let mut copy = b.borrow().clone();

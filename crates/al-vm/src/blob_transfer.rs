@@ -737,7 +737,8 @@ pub(crate) fn moved(
             // `SetTable` back into the record parts it from its temporary row.
             if set_table
                 && matches!(cur, Some(Value::Blob(c)) if std::sync::Arc::ptr_eq(c, b))
-                && let Some(own) = al_builtins::stream::part(b)
+                // The field, `cur`, `v` and the RecordRef.
+                && let Some(own) = al_builtins::stream::part(b, 4)
             {
                 return Ok(Value::Blob(own));
             }

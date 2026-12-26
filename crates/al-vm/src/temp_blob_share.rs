@@ -274,7 +274,7 @@ impl Session {
         if r.temporary {
             for v in r.fields.iter_mut() {
                 if let Value::Blob(b) = v
-                    && let Some(own) = al_builtins::stream::part(b)
+                    && let Some(own) = al_builtins::stream::part(b, 1)
                 {
                     *v = Value::Blob(own);
                 }

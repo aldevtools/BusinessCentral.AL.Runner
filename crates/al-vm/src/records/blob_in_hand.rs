@@ -79,8 +79,7 @@ pub(super) fn by_stored_row(
 ) -> Result<InHand, Signal> {
     let buf = &*cell.borrow();
     // The field and the caller hold it. Another holder can tell whether it was emptied when it has content or a stream was opened.
-    let opened = buf.line_breaks.out_opens() + buf.line_breaks.in_creates > 0;
-    let shared = std::sync::Arc::strong_count(cell) > 2 && (opened || !buf.bytes.is_empty());
+    let shared = std::sync::Arc::strong_count(cell) > 2 && (buf.line_breaks.stream_opened() || !buf.bytes.is_empty());
     let rule = if other_rule(buf) { None } else { row_says(r, buf, row) };
     // Either answer leaves the same Blob, and the same one to a stream opened before.
     let same = match (rule, row) {
