@@ -102,6 +102,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `page_handle.rs`: Opaque handles `Value::TestPage`…
 - `pagebuiltins.rs`: `TestPage`, `TestPart`, `TestField`.
 - `pagefmt.rs`: Text a page control shows for a value, en-US. Entry: `Blank`.
+- `pagefmt/typed_number.rs`: The number a text typed into a test page control reads as, or why it is refused. Entry: `read`.
 - `platform.rs`: Native platform tables. Entry: `Provider`.
 - `query_column_filter.rs`: Filter state of a query column. Entry: `ColumnFilterState`.
 - `query_run.rs`: Open query state. Entry: `QueryRun::opened`.
@@ -220,6 +221,8 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `ext_validate_order.rs`: Order of table extension triggers. Entry: `Session::ext_lists`.
 - `pages/` (190 files): Test client for pages (ADR-012), page state. Entry: `page_call`.
 - `pages/closed_on_no_row.rs`: Modal page closed on no row. Entry: `select_after_close_on_no_row`.
+- `pages/typed_number_entry.rs`: `SetValue` of a text on a number control: places, refusal reason, bound text. Entry: `typed_number_entry`.
+- `pages/control_places.rs`: the decimal places of a control: DecimalPlaces and AutoFormat of the control and its field. Entry: `control_places`.
 - `page_held_bindings.rs`: Manual bindings a page's globals hold (issue 6924). Entry: `note_page_instance`.
 - `dotnet/` (36 files): `DotNet` calls (ADR-014): router and marshalling. Entry: `DotNetConfig`.
 - `errorcollect.rs`: ErrorBehavior::Collect scopes. Entry: `declares_collect`.

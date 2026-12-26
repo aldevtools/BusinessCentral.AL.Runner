@@ -781,12 +781,13 @@ impl Session {
         if self.blank_enum_new_line_unchanged(st, blank_list_rows, blank_enum.as_ref(), &current) {
             return Ok(Value::Null);
         }
-        let parsed = match blank_enum {
+        let decimal = self.typed_number_entry((st, idx), (&ty, &arg), &fmt, from_variant, &refuse_bound, &caption)?;
+        let parsed = decimal.unwrap_or_else(|| match blank_enum {
             Some(v) => Ok(v),
             None => {
                 al_builtins::pagefmt::parse_control_text(&self.time_entry(st, idx, &ty, &text), &ty, &fmt, &by_text)
             }
-        };
+        });
         let parsed = match parsed {
             Ok(v) => v,
             Err(al_builtins::pagefmt::ParseError::Invalid) => {
@@ -815,25 +816,13 @@ impl Session {
                 // A Date adds how the client reads one (corpus:"W2 Value Tests"/Date_IsoSpellings and
                 // corpus:"W5 WorkDate Tests", BC 27.5 and 29.0); the text holds a CR, a backslash, a CR and
                 // a backslash where one would expect line breaks.
-                // An Integer variable adds why (corpus:"W2 Assign Tests"/ValueAssign_IntegerControl_TextAndNonNumber).
-                // A table field on a card does too (corpus:"LT AH Card Tests"/Close_AfterFailedIntegerConversion, corpus:"LT P82 TestField"/SetValue_Invalid).
-                // A table field on a list is not pinned.
+                // An Integer and a Decimal add why: `number_refusal_reason`.
                 let card_field = rec_bound && !no_row && !self.is_list(st);
-                if matches!(ty, RtType::Integer) {
-                    if rec_bound && !card_field {
-                        return unsupported(
-                            "SetValue of a text that is not a number on an Integer field of a list or of a page without a row (the text is not pinned)",
-                        );
-                    }
-                    msg.push_str(&format!(" The value \"{text}\" can't be evaluated into type Integer."));
-                }
-                // A Decimal says what was wrong (testpage/PnC07TestPage.al:ValueAssign_Number_FromText_And_Decimal, a list;
-                // corpus:"LT AH Card Tests"/Close_AfterFailedDecimalConversion and corpus:"LT P82 TestField"/SetValue_Invalid, a card).
-                if ((rec_bound && !no_row) || no_source_expr) && matches!(ty, RtType::Decimal) {
-                    msg.push_str(&format!(" '{text}' is not a part of a valid decimal expression."));
-                }
+                let reason =
+                    self.number_refusal_reason(st, (&ty, &text), (rec_bound, card_field), no_row, no_source_expr)?;
+                msg.push_str(&reason);
                 // The number conversion of a table field on a card is a TestValidation error (corpus:"LT AH Card Tests"/Close_AfterFailedIntegerConversion, corpus:"LT AH Card Tests"/Close_AfterFailedDecimalConversion).
-                if card_field && matches!(ty, RtType::Integer | RtType::Decimal) {
+                if card_field && !reason.is_empty() {
                     return Err(refuse_bound(msg));
                 }
                 if matches!(ty, RtType::Date) {
@@ -922,7 +911,7 @@ impl Session {
         // corpus:"Test Page Field MinMaxValue"/Seed, corpus:"Test Page Field MinMaxValue"/SetValue_BelowMinDecimal_Refuses, corpus:"Test Page Field MinMaxValue"/SetValue_AboveMaxDecimal_Refuses, corpus:"Test Page Field MinMaxValue"/SetValue_BelowMinInteger_Refuses, corpus:"Test Page Field MinMaxValue"/SetValue_AboveMaxInteger_Refuses, corpus:"Test Page Field MinMaxValue"/SetValue_WithinBounds_Succeeds). A control bound to a variable has
         // its own bounds, with the same texts; a table field's adds the "Select Refresh" suffix
         // (errors/TestPageVariableMinMaxContracts.al:60-130). The value shows as typed for an
-        // integer and with two decimals for a decimal (2.60, 0.40; more decimals are not pinned).
+        // integer; a decimal: `decimal_beyond_bound`.
         {
             // The page field's own MinValue / MaxValue count on a control bound to a table field too (pages/
             // corpus:"LT P119 PgProps Tests"/P119_PageMinMax); then the value shows as the control shows it.
@@ -947,13 +936,6 @@ impl Session {
                     .map(|(_, v)| v.trim().to_string()),
                 (None, None) => page_bound(n),
             };
-            let num = match &parsed {
-                Value::Integer(i) => Some((rust_decimal::Decimal::from(*i), i.to_string())),
-                Value::BigInteger(i) => Some((rust_decimal::Decimal::from(*i), i.to_string())),
-                Value::Decimal(d) if d.normalize().scale() <= 2 => Some((*d, format!("{:.2}", d))),
-                _ => None,
-            };
-            let beyond_pinned = matches!(&parsed, Value::Decimal(d) if d.normalize().scale() > 2);
             let min = bound("minvalue");
             let max = bound("maxvalue");
             let breaks = |b: &Option<String>, below: bool| match (b, &parsed) {
@@ -971,26 +953,42 @@ impl Session {
                 _ => false,
             };
             let (under, over) = (breaks(&min, true), breaks(&max, false));
-            if (under || over) && beyond_pinned {
-                return unsupported(
-                    "SetValue outside MinValue/MaxValue with more than two decimals (how BC shows the value is not pinned)",
-                );
-            }
+            let num = match &parsed {
+                Value::Integer(i) => Some((rust_decimal::Decimal::from(*i), i.to_string())),
+                Value::BigInteger(i) => Some((rust_decimal::Decimal::from(*i), i.to_string())),
+                Value::Decimal(d) if under || over => {
+                    let typed = !from_variant && matches!(arg, Value::Text(_) | Value::Code(_));
+                    Some((*d, self.decimal_beyond_bound(*d, typed, on_the_page, &fmt)?))
+                }
+                _ => None,
+            };
             if let Some((_, shown)) = num {
-                let shown = if on_the_page && (under || over) {
-                    self.control_text(st, idx, &parsed)?.to_string()
-                } else {
-                    shown
+                // A BigInteger's bounds are not measured in another language.
+                let refuse_number_bound = |msg: String| -> Signal {
+                    if matches!(parsed, Value::BigInteger(_)) {
+                        return refuse_bound(msg);
+                    }
+                    let mut bound_frame = frame;
+                    bound_frame.error_kind = super::validation_text::ValidationErrorKind::NumberBound;
+                    super::validation_text::validation_signal(
+                        &engine,
+                        st,
+                        idx,
+                        msg,
+                        suffix,
+                        "TestValidation",
+                        bound_frame,
+                    )
                 };
                 if under {
                     let min = min.unwrap_or_default();
-                    return Err(refuse_bound(format!(
+                    return Err(refuse_number_bound(format!(
                         "The value must be greater than or equal to {min}. Value: {shown}."
                     )));
                 }
                 if over {
                     let max = max.unwrap_or_default();
-                    return Err(refuse_bound(format!(
+                    return Err(refuse_number_bound(format!(
                         "The value must be less than or equal to {max}. Value: {shown}."
                     )));
                 }

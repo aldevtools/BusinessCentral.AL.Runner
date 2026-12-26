@@ -7,9 +7,11 @@
 
 mod other_datetime;
 mod typed_datetime;
+pub mod typed_number;
 
 pub use typed_datetime::{german_refusal as german_datetime_refusal, refusal as datetime_refusal};
 
+use crate::assumptions::{Assumption, assume};
 use crate::describe::Describe;
 use crate::value::Value;
 use rust_decimal::{Decimal, RoundingStrategy};
@@ -45,6 +47,8 @@ impl Blank {
 pub struct ControlFormat {
     /// `DecimalPlaces = min : max` (or the precision of an auto-format expression).
     pub decimal_places: Option<(u32, u32)>,
+    /// The places without the assumption `testpage-typed-decimal-places`, where they are others.
+    pub places_before: Option<(u32, u32)>,
     pub blank_zero: bool,
     pub blank: Blank,
     /// `OptionCaption` of the control, else of the source field.
@@ -65,6 +69,18 @@ pub struct ControlFormat {
 }
 
 impl ControlFormat {
+    /// The most decimal places a Decimal control shows: 2 without a property.
+    pub fn most_places(&self) -> u32 {
+        self.decimal_places.map_or(2, |(_, max)| max)
+    }
+
+    /// The text of `d` with the places of the control, and the one without the assumption `testpage-typed-decimal-places`.
+    pub fn decimal_texts(&self, d: &Decimal) -> (String, String) {
+        let shown = decimal_text(d, self.decimal_places.unwrap_or((2, 2)));
+        let before = self.places_before.map(|places| decimal_text(d, places));
+        (shown.clone(), before.unwrap_or(shown))
+    }
+
     /// Whether the probe of the assumption `testpage-typed-date-text` has cells for the language.
     fn typed_date_language_measured(&self) -> bool {
         matches!(self.language, None | Some(1033 | 1031))
@@ -272,7 +288,11 @@ pub fn control_text(v: &Value, f: &ControlFormat, enum_caption: &dyn Fn(u32, i32
             if blanked(f, sign) {
                 String::new()
             } else {
-                decimal_text(d, f.decimal_places.unwrap_or((2, 2)))
+                let (shown, before) = f.decimal_texts(d);
+                if shown != before {
+                    assume(Assumption::TestPageTypedDecimalPlaces);
+                }
+                shown
             }
         }
         Value::Text(t) | Value::Code(t) => t.to_string(),

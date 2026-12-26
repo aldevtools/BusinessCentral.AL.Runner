@@ -472,12 +472,13 @@ fn dutch_boolean_entry_on_a_worksheet_keeps_main_refusal() {
     );
 }
 
-/// corpus:"LT R7187 Page Caption"/R7187_SetValueError_OwnControl_Dutch, corpus:"LT R7187 Page Caption"/R7187_SetValueError_OwnControl_English, corpus:"LT R7187 Page Caption"/R7187_SetValueError_FieldControlCode_Dutch pin the Dutch Integer entry text without a Refresh hint (a draft row); a card
-/// with a stored row adds the hint, which is not pinned under 1043.
+/// corpus-pr2842:"TP Typed Number Forms"/Language_1043_Integer: the Dutch text with the Refresh hint, under the assumption
+/// `testpage-typed-decimal-places`.
 #[test]
-fn dutch_integer_entry_with_a_refresh_hint_is_refused() {
-    refused(
-        al_testkit::run_in(DUTCH_VALIDATION, "C", "CardIntegerField"),
-        "can't be evaluated into type Integer",
-    );
+fn dutch_integer_entry_with_a_refresh_hint_has_the_measured_text() {
+    let want = "Validatiefout voor veld: Qty, bericht = 'Your entry of 'abc' is not an acceptable value for 'Qty'. De waarde \"abc\" kan niet worden ge\u{eb}valueerd tot type Integer. (Selecteer Vernieuwen om fouten te verwijderen)'";
+    match al_testkit::run_in(DUTCH_VALIDATION, "C", "CardIntegerField") {
+        Err(Signal::Error(e)) => assert_eq!(e.message, want),
+        other => panic!("expected the Dutch validation error, got {other:?}"),
+    }
 }

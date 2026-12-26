@@ -275,8 +275,7 @@ impl Session {
                 }
             }
         }
-        // The field whose DecimalPlaces and AutoFormat the control takes, and the record its AutoFormatExpression reads.
-        let format_field = field.clone().or_else(|| var_field.clone());
+        // The record the AutoFormatExpression of the field of a record variable reads.
         let format_rec = if field.is_none() && var_field.is_some() {
             let Some(slot) = ctl.var_slot else {
                 return unsupported(
@@ -298,127 +297,17 @@ impl Session {
                     .map(|(_, v)| v.clone())
             })
         };
-        let from_format_field = |n: &str| {
-            format_field.as_ref().and_then(|f| {
-                f.properties
-                    .iter()
-                    .find(|(k, _)| k.eq_ignore_ascii_case(n))
-                    .map(|(_, v)| v.clone())
-            })
-        };
         let lit = |n: &str| match ctl.prop(n) {
             Some(ir::PropVal::Lit(v)) => Some(v.clone()),
             _ => None,
         };
-        // The control's AutoFormatType, else its field's: a type the runtime does not model, or one a subscriber could resolve, is
-        // refused before any expression runs.
-        if let Some(kind) = lit("autoformattype").or_else(|| from_format_field("autoformattype")) {
-            if let Some(why) = pagefmt::unmodelled_auto_format_type(&kind) {
-                return unsupported(why);
-            }
-            self.refuse_auto_format_writer_on_control(st, idx, &kind, read)?;
-        }
-        // A table field's AutoFormatExpression that is an expression, read through a control that names no expression of its
-        // own: a field of the row is evaluated with the control's row (corpus:"LT QI Table Field AutoFormat";
-        // control expressions: corpus:page:"PW AutoFormat Card", corpus:page:"ALT AutoFormat Card"; literal field expressions:
-        // corpus:"LT P113 AutoFormat"). A procedure call takes what the page's fetch gave (`format_procedure.rs`); any other
-        // expression is refused. `field_expression` is its text.
-        let mut field_expression = None;
-        if ctl.prop("autoformatexpression").is_none() {
-            if let Some(f) = format_field.as_ref() {
-                let text = from_format_field("autoformatexpression");
-                if text.as_deref().is_some_and(|e| !is_text_literal(e)) {
-                    // BC runs an expression that calls a procedure when the page fetches the row (open, Next,
-                    // GoToRecord), not when the text is read (corpus:"LT QI Table Field AutoFormat"/QI_Type10Procedure_Card_Calls
-                    // QI_Type10Procedure_Card_Calls `after-open` fmt();fmt(A);, `after-t10-read` empty). Evaluated on read,
-                    // its side effects and errors would come at the wrong time: the read takes what the fetch kept, and refuses
-                    // when no pinned fetch ran it (`format_procedure.rs`, the file header of corpus:"PG6 AF Procedure Control").
-                    if text.as_deref().is_some_and(super::format_procedure::calls_procedure) {
-                        field_expression = Some(self.format_procedure_text(st, idx, &f.name)?);
-                    } else {
-                        if let Some(why) = f.auto_format_refusal.clone() {
-                            return unsupported(why);
-                        }
-                        let Some((object, routine)) = f.auto_format_expression else {
-                            return unsupported(
-                                "a control over a table field whose AutoFormatExpression is an expression that did not compile",
-                            );
-                        };
-                        // A field of the row (`Rec."Currency Code"`, `"Currency Code"`) is pinned on a Card and a List, read on every
-                        // row it moves to (corpus:"LT QI Table Field AutoFormat"/QI_TableFieldExpression_Card_ShowCurrencyNever, corpus:"LT QI Table Field AutoFormat"/QI_TableFieldExpression_List_ShowCurrencyNever
-                        // QI_TableFieldExpression_List_ShowCurrencyNever: First, Next, Previous). Any other expression is not.
-                        if !is_field_reference(text.as_deref().unwrap_or_default()) {
-                            return unsupported(format!(
-                                "a control over table field {} whose AutoFormatExpression is neither a field of the row nor a text (not pinned)",
-                                f.name
-                            ));
-                        }
-                        let rec = format_rec.clone().unwrap_or_else(|| self.page_rec(st));
-                        field_expression = match self.call_on_record(object, routine, rec, None, Vec::new())?.0 {
-                            Value::Text(t) | Value::Code(t) => Some(t.into_string()),
-                            other => {
-                                return unsupported(format!(
-                                    "the AutoFormatExpression of field {} gave a {}",
-                                    f.name,
-                                    other.describe()
-                                ));
-                            }
-                        };
-                    }
-                }
-            }
-        }
-        // The field's AutoFormatExpression: what its expression gave, else its literal text.
-        let field_afe = field_expression.or_else(|| from_format_field("autoformatexpression").map(|e| unquote(&e)));
-        // The precision of the table field's AutoFormatExpression beats the control's DecimalPlaces when the control names no
-        // expression of its own (corpus:"LT P113 AutoFormat": PDec `DecimalPlaces = 1 : 1` over a field
-        // with `<Precision,3:3>` shows three places).
-        let field_precision = if ctl.prop("autoformatexpression").is_none() {
-            field_afe.as_deref().and_then(pagefmt::parse_precision)
-        } else {
-            None
-        };
+        let places = self.control_places((st, idx), read, (field.as_ref(), var_field.as_ref()), format_rec)?;
         let mut f = ControlFormat {
-            decimal_places: field_precision.or_else(|| {
-                lit("decimalplaces")
-                    .or_else(|| from_format_field("decimalplaces"))
-                    .and_then(|p| pagefmt::parse_decimal_places(&p))
-            }),
+            decimal_places: places.now,
+            places_before: places.before,
             shown_in_control: true,
             ..Default::default()
         };
-        // An auto-format expression carries a precision: `<Precision,4:4><Standard Format,0>`
-        // (corpus:"ALT AutoFormat Tests", corpus:"AFT Expression Timing Tests").
-        if f.decimal_places.is_none() {
-            let expr = match ctl.prop("autoformatexpression") {
-                Some(ir::PropVal::Lit(v)) => Some(unquote(v)),
-                Some(routine) => match self.prop_routine_value(st, idx, routine)? {
-                    Some(Value::Text(t) | Value::Code(t)) => Some(t.into_string()),
-                    _ => None,
-                },
-                None => None,
-            };
-            f.decimal_places = expr.as_deref().and_then(pagefmt::parse_precision);
-            // The table field's own expression applies when the control has none (pages/run-modal/
-            // corpus:"LT P113 AutoFormat": T10 `<Precision,3:3>` shows 1,234.500, PovT0 with type 0 keeps the field's 3 places).
-            if f.decimal_places.is_none() && expr.is_none() {
-                f.decimal_places = field_afe.as_deref().and_then(pagefmt::parse_precision);
-            }
-            // AutoFormatType 1, 2, 4 and 5 (on the control, else on the table field): the places of an
-            // amount or a unit amount, from the currency the expression names
-            // (corpus:"PW AutoFormat Probe", see `auto_format_places`).
-            if f.decimal_places.is_none() {
-                let kind = lit("autoformattype").or_else(|| from_format_field("autoformattype"));
-                if let Some(kind) = kind
-                    .as_deref()
-                    .map(str::trim)
-                    .filter(|k| matches!(*k, "1" | "2" | "4" | "5"))
-                {
-                    let expr = expr.or_else(|| field_afe.clone()).unwrap_or_default();
-                    f.decimal_places = Some(self.auto_format_places(kind, &expr)?);
-                }
-            }
-        }
         // ClosingDates on the control (corpus:"LT P119 RepFields Tests"/P119_ReportClosingDate,
         // pages/extensions/ZModifyControls.al:290) or on the source field (record/table-properties/
         // corpus:"LT X Table Props Tests"/TableExt_ModifyClosingDates_FormatAndValidate). A control that turns it off over a field that turns it on is not pinned.
@@ -1979,7 +1868,7 @@ pub(super) fn raises_resolve(text: &str) -> bool {
 }
 
 /// Whether an AutoFormatExpression is a plain field of the row: `Rec."Currency Code"`, `"Currency Code"`, `Rec.Code`, `Code`.
-fn is_field_reference(text: &str) -> bool {
+pub(super) fn is_field_reference(text: &str) -> bool {
     let t = text.trim();
     let t = match t.get(..4) {
         Some(p) if p.eq_ignore_ascii_case("rec.") => &t[4..],
