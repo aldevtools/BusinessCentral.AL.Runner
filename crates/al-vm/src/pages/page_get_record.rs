@@ -7,6 +7,7 @@
 
 use super::*;
 use crate::records::WholeWriter;
+use al_builtins::assumptions::{Assumption, assume};
 
 impl Session {
     /// `Page.GetRecord(Rec)`: the page's Rec, or for a page that closed on no row the record the cases below pin.
@@ -78,6 +79,11 @@ impl Session {
             }
             if let Some(fields) = self.cancelled_lookup_key_fields(st, &src)? {
                 self.replace_record_fields(dst, &mut dst.borrow_mut(), fields.into(), WholeWriter::Page);
+                return Ok(Value::Null);
+            }
+            if self.part_on_no_row_after_lookup(st, &src) {
+                assume(Assumption::PartSelectionAfterLookup);
+                self.replace_page_record(dst, &src);
                 return Ok(Value::Null);
             }
             let pinned_no_row = st.borrow().cursor == Cursor::None && self.plain_list_with_rows(st);

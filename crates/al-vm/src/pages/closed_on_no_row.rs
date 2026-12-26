@@ -87,54 +87,47 @@ impl Session {
         Ok(true)
     }
 
-    /// `CurrPage.SetSelectionFilter(dst)` in a procedure of the linked ListPart `st`, called after its ListPlus host, which ran
-    /// modal as a lookup, closed. `false`: not a measured shape, nothing is written.
+    /// `CurrPage.SetSelectionFilter(dst)` in a procedure of the linked ListPart `st` on no row, called after its ListPlus host,
+    /// which ran modal as a lookup, closed. `false`: not a measured shape, nothing is written.
     ///
-    /// `dst` ends with one filter for each primary key field and keeps its own field values. On no row the filter's value is the
-    /// one the SubPageLink or a filter of the test sets, else what Rec holds; a link field outside the primary key gets none
+    /// `dst` ends with one filter for each primary key field and keeps its own field values. The filter's value is the one the
+    /// SubPageLink or a filter of the test sets, else what Rec holds; a link field outside the primary key gets none
     /// (corpus-pr2906:"LT SFL Tests" Page_SetSelectionFilter_NoCurr_Open_ShptNoRow_InvRow `Key1: 1, Key2: '', Key3: 0`,
-    /// _BaseShape_Open_ShptNoRow_InvRow `Doc: '', Line No.: 0`). A record without filters keeps its blank fields on a row too
-    /// ("LT SLT P5850 Tests" Page_SetSelectionFilter_Trg_P5850_OneRow_OK `selection 0//0|1|Doc: S2, Line No.: 1`).
+    /// _BaseShape_Open_ShptNoRow_InvRow `Doc: '', Line No.: 0`).
     pub(super) fn select_in_part_after_lookup(&mut self, st: &St, src: &Rec, dst: &Rec) -> Result<bool, Signal> {
-        let on_row = match st.borrow().cursor {
-            Cursor::Row => true,
-            Cursor::None => false,
-            _ => return Ok(false),
-        };
-        let host = st.borrow().host.as_ref().and_then(|(h, i)| Some((h.upgrade()?, *i)));
-        let Some((host, control)) = host.filter(|_| !Rc::ptr_eq(src, dst)) else {
-            return Ok(false);
-        };
-        let measured_dst = {
+        let measured_dst = !Rc::ptr_eq(src, dst) && {
             let (d, s) = (dst.borrow(), src.borrow());
-            let fresh = d.filters.is_empty();
-            let copy_of_rec = || crate::records::same_filters(&d.filters, &s.filters);
-            !s.temporary
-                && !d.temporary
+            !d.temporary
                 && d.marks.is_empty()
                 && !d.marked_only
-                && (fresh || (!on_row && copy_of_rec()))
+                && (d.filters.is_empty() || crate::records::same_filters(&d.filters, &s.filters))
         };
-        if !(measured_dst
-            && !host.borrow().open
-            && self.page_type(&host) == Some(&ir::PageType::ListPlus)
-            && self.linked_by_fields_only(&host, control)
-            && self.lookup_closed_as_measured(&host))
-        {
+        if !measured_dst || !self.part_on_no_row_after_lookup(st, src) {
             return Ok(false);
         }
         assume(Assumption::PartSelectionAfterLookup);
-        let set = if on_row { Vec::new() } else { self.filter_stamps(st)?.1 };
+        let set = self.filter_stamps(st)?.1;
         dst.borrow_mut().clear_filters();
         self.filter_on_primary_key(dst, |p| {
             let set = set.iter().find(|(field, _)| *field == p);
             set.map_or_else(|| src.borrow().fields[p].clone(), |(_, value)| value.clone())
         })?;
-        if on_row {
-            let selected = self.table(dst)?.primary_key(&src.borrow().fields);
-            dst.borrow_mut().marks = vec![selected];
-        }
         Ok(true)
+    }
+
+    /// Whether `st`, whose Rec is `src`, is a linked ListPart on no row of a ListPlus that ran modal as a lookup and closed as in
+    /// the cells. Asked by `SetSelectionFilter` above and by `Page.GetRecord`, which hands back Rec as it is ("LT SLT P5850 Tests"
+    /// Page_SetSelectionFilter_Trg_P5850_NoRow_OK `getrecord 0/S9/0`: the filter's value, not the link's).
+    pub(super) fn part_on_no_row_after_lookup(&self, st: &St, src: &Rec) -> bool {
+        let host = st.borrow().host.as_ref().and_then(|(h, i)| Some((h.upgrade()?, *i)));
+        host.is_some_and(|(host, control)| {
+            st.borrow().cursor == Cursor::None
+                && !src.borrow().temporary
+                && !host.borrow().open
+                && self.page_type(&host) == Some(&ir::PageType::ListPlus)
+                && self.linked_by_fields_only(&host, control)
+                && self.lookup_closed_as_measured(&host)
+        })
     }
 
     /// Whether the lookup `host` closed as in the cells of corpus-pr2906:"LT SFL Tests" and "LT SLT P5850 Tests": by
