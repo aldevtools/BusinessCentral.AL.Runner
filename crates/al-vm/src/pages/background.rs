@@ -239,7 +239,10 @@ impl Session {
         self.events.bindings = parked.bindings;
         self.session_id_override = parked.session_id_override;
         self.global_group1.leave_worker(parked.group1);
-        self.language_leave_worker(parked.language);
+        self.language_leave_worker(
+            parked.language,
+            al_builtins::assumptions::Assumption::HttpMockedStatusRefused,
+        );
         self.error_scopes = parked.error_scopes;
         // A handler's close compares the count from before the handler ran (`caught_errors.rs`); where the worker caught an
         // error, it takes the cell of a handler that caught none, where the shared count took another path.
