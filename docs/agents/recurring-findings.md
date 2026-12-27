@@ -15,7 +15,7 @@ or more pull requests gets an item here and there, in the change that fixes it.
 7a. **A value stamped at a measured landing outlives the landing.** Keep it off the record except while the measured read runs.
 8. **Citations** (6). `file:line` in the pinned corpus, same move and kinds. An unpinned probe is an assumption entry. A citation placer or checker that accepts a member only because it is named near the span: take only a member that covers the span in some revision of the corpus file; a name near the span only chooses among those.
 9. **Caps, budgets and ratchets** (5). Never raise one. Measure a hot-path cost before and after.
-10. **Checks run on one major only, or on an old binary** (4). `--baseline-diff` on BC 27, 28 and 29 with the head binary.
+10. **Checks run on an old binary, or not on the version a rule names** (4). `--baseline-diff` with the head binary on BC 29 and on every version the changed rule names.
 11. **The answer says more than the pin** (4). No exact value where only the sign is pinned. No composed error text.
 12. **Unknown reach counted as safe** (3). Unknown entries in a reach analysis fail a "nothing else sees this" check.
 13. **Microsoft text in fixtures.** Write stand-ins from the pinned behavior. Only signatures may match the source.
@@ -30,7 +30,7 @@ or more pull requests gets an item here and there, in the change that fixes it.
 22. **Code moved to a session of its own.** One predicate names every `Session` field (no `..`). Probe each.
 23. **A workflow or action change without the Rust tests that read workflow text.** Grep `crates/al-test-cli/tests/suite/ci_*.rs` for the changed step text; run `cargo test -p al-test-cli --test suite ci_`.
 24. **A corpus bump deletes an assumption entry, and its unmeasured shapes keep running.** Every shape the entry listed as assumed beyond or still to measure refuses after the bump, unless the new pin measures it.
-25. **A gate compares names, not bodies.** A trigger, procedure, subscriber, codeunit or extension name says nothing about what runs. A gate that compares names also compares the bodies line for line with the pin (`pinned_body.rs`), callees included, or it refuses.
+25. **A gate compares names, not bodies.** A trigger, procedure, subscriber, codeunit or extension name says nothing about what runs. Where the runner runs the body itself, gate on state, not on source text, and check the outcome at run time: a text comparison serves only the probe objects. Where the runner does not run the body, compare the bodies line for line with the pin (`pinned_body.rs`), callees included, or refuse.
 26. **A value kind a new lowering builds reaches every reader of the old kind.** Run it through the readers main used (field, Text[n], Code[n], list, filter, FieldRef, Evaluate, StrSubstNo) against a main binary. A new mid-run refusal is a regression.
 27. **A gate reads a state field as "the start of the test".** A field that only some events change also reads "at start" after other events (a commit, a rollback, a set back to the start value). Gate on the pinned moment itself, and name every event that ends it.
 28. **A tooling gate that reads a command's empty output as "nothing changed".** Require that the command exits 0 (and that its path is inside the repository) before an empty output relaxes a check. Example: `neighbor-diff.sh` stale-entry note.

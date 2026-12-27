@@ -4,7 +4,7 @@
 //! JSON is ever in memory at once. The node ids are depth-first, as BC numbers them, so a node's children's ids come
 //! from the sizes of the subtrees before them, computed first ([`Tree::sizes`]).
 
-use super::alcpuprofile::{UrlOf, db_label, frame_id, node_json, preview_url, runner_block, threads};
+use super::alcpuprofile::{UrlOf, db_label, frame_id, node_json, preview_url, runner_head, threads};
 use super::{CodeunitProfile, Collected, Node, Options, UNIX_EPOCH_FROM_YEAR_1_US};
 use serde_json::{Value, json};
 use std::io::{self, Write};
@@ -225,7 +225,8 @@ fn document(
     start_unix_us: u64,
     wall_us: u64,
     activity: &str,
-    runner: &Value,
+    options: &Options,
+    ps: &[CodeunitProfile],
     url_of: UrlOf,
     stop: &dyn Fn() -> bool,
 ) -> io::Result<()> {
@@ -270,9 +271,21 @@ fn document(
     write!(o.w, ",\"activityDescription\":")?;
     serde_json::to_writer(&mut *o.w, activity).map_err(io::Error::other)?;
     write!(o.w, ",\"alRunner\":")?;
-    serde_json::to_writer(&mut *o.w, runner).map_err(io::Error::other)?;
+    write_runner(options, ps, &mut o)?;
     o.w.write_all(b"}")?;
     o.w.flush()
+}
+
+/// Writes the `alRunner` block, its `recordOperations` one entry at a time.
+fn write_runner(options: &Options, ps: &[CodeunitProfile], o: &mut Out) -> io::Result<()> {
+    let head = serde_json::to_vec(&runner_head(options, ps)).map_err(io::Error::other)?;
+    // The block without its closing brace: the list is its last member.
+    o.w.write_all(&head[..head.len() - 1])?;
+    o.open("recordOperations")?;
+    for entry in super::record_ops::entries(ps) {
+        o.item(&entry)?;
+    }
+    o.w.write_all(b"]}")
 }
 
 /// Writes the file of one test codeunit.
@@ -294,7 +307,6 @@ pub fn write_codeunit(
     t.sizes();
     let root = (!p.nodes.is_empty()).then_some(At::Of(0, 0));
     let activity = format!("al-runner: codeunit {} \"{}\"", p.codeunit, p.name);
-    let runner = runner_block(options, std::slice::from_ref(p));
     document(
         w,
         &t,
@@ -303,7 +315,8 @@ pub fn write_codeunit(
         p.start_unix_us,
         p.wall_ns / 1000,
         &activity,
-        &runner,
+        options,
+        std::slice::from_ref(p),
         url_of,
         stop,
     )
@@ -394,7 +407,6 @@ pub fn write_merged(w: &mut dyn Write, c: &Collected, url_of: UrlOf, stop: &dyn 
         c.codeunits.len(),
         threads.len()
     );
-    let runner = runner_block(&c.options, &c.codeunits);
     document(
         w,
         &t,
@@ -403,7 +415,8 @@ pub fn write_merged(w: &mut dyn Write, c: &Collected, url_of: UrlOf, stop: &dyn 
         start,
         end - start,
         &activity,
-        &runner,
+        &c.options,
+        &c.codeunits,
         url_of,
         stop,
     )

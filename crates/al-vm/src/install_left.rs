@@ -21,6 +21,7 @@ pub(crate) mod clients;
 pub(crate) mod reads;
 
 use crate::login_image::fields::Canon;
+use crate::state::ImmediateErrors;
 
 /// The state besides the data that a session starting from the install code's session takes over
 /// ([`Session::install_left`], [`Session::restore_install_left`]).
@@ -28,6 +29,10 @@ use crate::login_image::fields::Canon;
 pub struct InstallLeft {
     /// GlobalLanguage and WorkDate.
     carried: crate::CarriedState,
+    /// The last error install code caught (`GetLastErrorText`, the error codeunits read it in a test's first call) and the
+    /// object that raised it (`Session::error_raised_in`, which a failed save of a page close reads): AL code reads both.
+    last_error: al_builtins::native::AlError,
+    error_raised_in: Option<usize>,
     /// How far the install code moved the session's clock (`Sleep`, clock readings, stamps: `waited_ms`), and how many
     /// stamp draws it made (`clock_draws`).
     clock_ms: i64,
@@ -65,20 +70,24 @@ impl Session {
     ///   table, `session_fields.rs`) or [`Session::not_as_new_why`] (what a test reads, and the owners' sub-states)
     ///   require a new session's value.
     ///
-    /// The terms, in the order they are tried: [`Session::at_rest_why`], `error_raised_in`,
-    /// [`Session::not_as_new_why`], then `sql` (`SqlCounters::left_inactive`).
+    /// The terms, in the order they are tried: [`Session::at_rest_why`], [`Session::not_as_new_why`], then `sql` (`SqlCounters::left_inactive`).
     pub fn install_left(&self) -> Result<InstallLeft, &'static str> {
         let Session {
             // Same engine: the caller keys what it keeps by `Engine::uid`.
             engine: _,
+            // Carried in InstallLeft.
             last_error: _,
             // Counts read only as a difference around one call (pages/modal_handler_error.rs).
             caught_errors: _,
             depth: _,
             // Spare allocations, no AL value.
             spare_vecs: _,
+            // Scratch of one StartSession call.
+            background_measured_at: _,
+            background_notes: _,
             xrec_operation: _,
             xp_pass_views: _,
+            xp_last_starts: _,
             frames: _,
             runner_steps: _,
             next_interface_call: _,
@@ -86,7 +95,10 @@ impl Session {
             xp_unlinked_passes: _,
             xp_link_hidden: _,
             call_stack: _,
+            // Carried in InstallLeft, with `last_error`.
             error_raised_in: _,
+            // Only read by a routine the runner stops, which notes it at its start (`faultsite.rs`).
+            raised_before: _,
             runner_frames: _,
             // Diagnostics of the run (`--explain`), set from the caller before any code runs.
             fault_trace: _,
@@ -118,6 +130,8 @@ impl Session {
             held_logins: _,
             // Carried: `Baseline::codeunit_left`.
             codeunit_left: _,
+            // Carried: `Baseline::later_codeunit_sequences`.
+            later_codeunit_sequences: _,
             demo_written: _,
             gl_setup_written: _,
             setup_caption_read_early: _,
@@ -178,9 +192,9 @@ impl Session {
             truncate_undo: _,
             validating: _,
             stamp_validating: _,
-            validate_events: _,
             validate_site: _,
             validate_sites: _,
+            shared_views: _,
             write_trigger_runs: _,
             plain_proc_xrec: _,
             ext_xrec_triggers: _,
@@ -191,10 +205,11 @@ impl Session {
             statement_table_triggers: _,
             modify_all_pk_xrec: _,
             row_code_unmeasured: _,
-            shared_proc_xrec: _,
+            shared_xrecs: _,
             iface_frames: _,
             run_callers: _,
             walk_test_locals: _,
+            array_origins: _,
             cx: _,
             // Carried: `Baseline::install_rows` (the session has no baseline, so it is empty).
             baseline_rows: _,
@@ -202,6 +217,7 @@ impl Session {
             seed_refusal: _,
             // Set before each builtin call and each routine return that reads it.
             ret_used: _,
+            receiver: _,
             exited_with_value: _,
             field_error_form: _,
             error_finals: _,
@@ -210,9 +226,11 @@ impl Session {
             in_test_codeunit: _,
             isolation_from_hub: _,
             hub_disabled: _,
+            started_open: _,
             blob_saves: _,
             iso_min: _,
             runner_permission_step: _,
+            test_method_permissions: _,
             runner_host: _,
             // Set from the run's session flags before any code runs.
             ignore_permission_mock: _,
@@ -236,8 +254,7 @@ impl Session {
             report_refusal_after_denial: _,
             permission_caller: _,
             permission_run_object: _,
-            query_receiver: _,
-            keyref_receiver_local: _,
+            ref_receiver_local: _,
             test_object: _,
             http_policy: _,
             scratch_messages: _,
@@ -253,7 +270,7 @@ impl Session {
             // The stop flag of the session's own time limit, set from another thread.
             stop: _,
             // Compared only with a count noted earlier in the same session, by code that runs then: a record's row origin
-            // (stale_buffer_origin.rs:55, assigned_audit.rs:327), a blob (blob_transfer.rs:977), a query (query_reopen.rs:43),
+            // (stale_buffer_origin.rs:55, assigned_audit.rs:327), a blob (blob_transfer.rs:977),
             // a page run (pages/page_run_close.rs:631), the SQL counters (sqlcount.rs:886, reset by `left_inactive`).
             commits: _,
             // Says only whether a live record of the session may carry a Blob-source mark. The codeunit's session starts
@@ -261,6 +278,9 @@ impl Session {
             // and the test session does not see the install run's SingleInstance state (al-testrun `install.rs`). So the
             // new session's `Sources::default()` is exact after any install code (issue 9227).
             blob_sources: _,
+            // Install code gives its marks to the tables it wrote (`Session::mark_tables_written_by`); the rows carry them:
+            // `Baseline::marked_tables`.
+            marks: _,
             // Checked (`not_as_new_why`).
             error_scopes: _,
             // Checked too (the `refuse` class, `session_fields.rs`).
@@ -325,7 +345,7 @@ impl Session {
             find_through_recordref: _,
             through_recordref: _,
             relation_field_no_refs: _,
-            relation_field_no_stored: _,
+            assumed_values_stored: _,
             tx: _,
             ui_state: _,
             pages: _,
@@ -333,12 +353,7 @@ impl Session {
             coverage: _,
             report: _,
         } = self;
-        // The object that raised the last error is a `plain` field of the table (it goes with `last_error`); install code
-        // may not leave one.
-        if let Some(why) = (self.at_rest_why())
-            .or_else(|| self.error_raised_in.is_some().then_some("error_raised_in"))
-            .or_else(|| self.not_as_new_why())
-        {
+        if let Some(why) = (self.at_rest_why()).or_else(|| self.not_as_new_why()) {
             return Err(why);
         }
         Ok(InstallLeft {
@@ -346,6 +361,8 @@ impl Session {
                 language: self.global_language(),
                 work_date: self.work_date,
             },
+            last_error: self.last_error.clone(),
+            error_raised_in: self.error_raised_in,
             clock_ms: self.waited_ms,
             clock_draws: self.clock_draws,
             isolated_written: self.isolated_written_in_codeunit.clone(),
@@ -403,6 +420,8 @@ impl Session {
         self.restore_baseline(data);
         self.baseline_origin = None;
         self.restore_carried(left.carried);
+        self.last_error = left.last_error.clone();
+        self.error_raised_in = left.error_raised_in;
         self.clock_draws = left.clock_draws;
         self.isolated_written_in_codeunit = left.isolated_written.clone();
         self.tx.last_commit_wrote = left.last_commit_wrote;
@@ -500,7 +519,7 @@ fn tx_rows(tx: &crate::state::TxState) -> Vec<reads::Read> {
             "tx.deferred_raised",
             "a counter read only as a difference around one TestPage action (pages/actions.rs)",
         ),
-        reads::as_new(!immediate_errors, "tx.immediate_errors"),
+        reads::as_new(*immediate_errors == ImmediateErrors::No, "tx.immediate_errors"),
         reads::as_new(*try_depth == 0, "tx.try_depth"),
         reads::as_new(assert_frames.is_empty(), "tx.assert_frames"),
         reads::as_new(used_tries.is_empty(), "tx.used_tries"),

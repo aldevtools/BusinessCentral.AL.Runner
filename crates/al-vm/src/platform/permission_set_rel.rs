@@ -23,7 +23,8 @@
 use super::mat::Entry;
 use super::objects::{Catalog, prop};
 use super::permissions::name_list;
-use super::{Providers, blank, option, pos};
+use super::{Providers, blank, option};
+use crate::platform::set;
 use al_builtins::value::Value;
 use al_data::TableDef;
 use al_ir::{ObjKind, ObjectHead};
@@ -110,26 +111,20 @@ pub(crate) fn metadata_relations(engine: &crate::Engine, extensions: Extensions)
         // merges by the measured rule (local on-prem probe cells X_*: zero to five extensions across one to three apps,
         // own-app and other-app extensions alike; corpus-pr2029:"LT PS Other App Extensions"); counts and app lists are
         // not shapes (review round 3, HIGH 2).
-        let exts: Vec<&ObjectHead> = c
-            .objects
-            .iter()
-            .filter(|e| {
-                e.kind == ObjKind::PermissionSetExtension && e.extends_id == o.id && e.extends_app == Some(o.app)
-            })
-            .collect();
-        for e in &exts {
-            if prop(*e, "ExcludedPermissionSets").is_some() {
+        let same_id = c.full.extensions(ObjKind::PermissionSet, o.id).iter();
+        for e in (same_id.map(|&i| &c.objects[i])).filter(|e| e.extends_app == Some(o.app)) {
+            if prop(e, "ExcludedPermissionSets").is_some() {
                 unpinned = Some(format!(
                     "Metadata Permission Set Rel.: permission set '{}' has an extension that excludes sets (not pinned)",
                     o.name
                 ));
-            } else if extensions == Extensions::SameApp && c.owner(*e) != c.owner(*o) {
+            } else if extensions == Extensions::SameApp && c.owner(e) != c.owner(o) {
                 unpinned = Some(format!(
                     "Metadata Permission Set Rel.: permission set '{}' has an extension in another app (not pinned)",
                     o.name
                 ));
             }
-            let added = name_list(*e, "IncludedPermissionSets");
+            let added = name_list(e, "IncludedPermissionSets");
             if extensions == Extensions::OtherApps && repeats(&added) {
                 unpinned = Some(not_compilable(&o.name));
             }
@@ -195,14 +190,14 @@ pub(crate) fn metadata_rel_entries(engine: &crate::Engine, t: &TableDef, extensi
         .into_iter()
         .map(|r| {
             let mut row = blank(t);
-            row[pos(t, 1)] = Value::Guid(r.app);
-            row[pos(t, 2)] = Value::Code(r.role.into());
-            row[pos(t, 3)] = Value::Guid(r.related_app);
-            row[pos(t, 4)] = Value::Code(r.related_role.into());
+            set!(row, t, 1, Value::Guid(r.app));
+            set!(row, t, 2, Value::Code(r.role.into()));
+            set!(row, t, 3, Value::Guid(r.related_app));
+            set!(row, t, 4, Value::Code(r.related_role.into()));
             match r.unserved {
                 Some(why) => Entry::poisoned(row, why),
                 None => {
-                    row[pos(t, 5)] = option(t, 5, r.kind);
+                    set!(row, t, 5, option(t, 5, r.kind));
                     Entry::ok(row)
                 }
             }

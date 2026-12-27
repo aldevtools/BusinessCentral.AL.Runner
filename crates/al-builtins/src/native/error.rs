@@ -12,6 +12,9 @@ pub struct AlError {
     pub exception: ExceptionKind,
     /// The Message of the exception `GetLastErrorObject` answers, where it is not `message`; `None`: it is `message`.
     pub exception_message: Option<String>,
+    /// The text of the error where it holds half of a surrogate pair, which `message` cannot: only `GetLastErrorText` reads
+    /// it. `message` is then one whose text is not pinned ([`unpinned_text_error`]), so every other reader refuses.
+    pub exact_text: Option<crate::text::Txt>,
     /// The text main gave for the error where `message` is a measured text that a reader the probes did not measure must
     /// not see: the failure text a TestRunner's OnAfterTestRun reads (`read_after_test_run`; assumption
     /// `errorinfo-internal-text`). `None`: it is `message`.
@@ -26,9 +29,14 @@ pub struct AlError {
     pub stackless: bool,
     /// The assumptions whose answer is the text, code or frames of this error where the rest of the call kept main's answer:
     /// each reader of the last error marks them (`AlError::mark_read`), so a test that reads only the call's result stays
-    /// clean. Set only for a key value Evaluate into a RecordId rejects where main rejected the text too (al-vm
-    /// `recordid_key_values.rs` `measured_key_values`, `refs.rs` `evaluate_record_id_text` on the number path).
+    /// clean. Set only for the error an empty-stream `ImportStream` with its result used leaves (`media.rs` `empty_import`),
+    /// and for the last error a used result of false leaves after a pinned filter text into a number
+    /// (`evaluate/filter_text.rs`).
     pub read_hits: crate::assumptions::HitBits,
+    /// Like `read_hits`, for an error whose raise and code are pinned and whose text alone is the assumption's answer:
+    /// `GetLastErrorCode` and `GetLastErrorCallStack` do not mark them, every other reader does (`http/messages.rs`
+    /// `status_refusal`).
+    pub text_hits: crate::assumptions::HitBits,
     /// The assumption whose answer is the code of this error where its text is pinned: `GetLastErrorCode` marks it, the
     /// readers of the text do not. Set only for the Commit that AutoRollback refuses (al-vm `transactions.rs`
     /// `commit_builtin`, assumption `autorollback-commit-error-code`).
@@ -41,6 +49,9 @@ pub struct AlError {
     /// Raised by `Error(<global Text or Code variable>)`: at a boundary no probe measured the error takes main's origin
     /// (`AlError::at_unmeasured_boundary`).
     pub global_text: bool,
+    /// Raised by `Error` with a string literal as its only argument (not a Label, a variable, a call or arguments to
+    /// substitute), and its text was not empty where it was raised. Read by al-vm `bgsession.rs` `failed_session_served`.
+    pub bare_literal: bool,
     /// Where each line of `call_stack` stood, in the same order: al-vm `callstack.rs` pushes a frame where it pushes a
     /// line ([`AlError::push_frame`]). AL code cannot read it; tools get each frame's file, line and column from it
     /// (issue 9985).
@@ -62,6 +73,21 @@ pub struct RaisedBy {
     pub record: Option<RaisedOnRecord>,
     /// The shape of the TableRelation whose check raised it (al-vm `relations.rs`).
     pub relation: Option<RelationShape>,
+    /// How the error relates to the error collection (al-vm `errorcollect.rs`).
+    pub collection: Collection,
+    /// Whether the error left a handler function, or is the conversion of a value to a handler's parameter (al-vm
+    /// `callstack.rs` `add_leaving_frame`, `ui.rs`). Noted on the way out, not only while the error has no frame.
+    pub handler: bool,
+}
+
+/// [`RaisedBy::collection`].
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Collection {
+    /// Neither of the others.
+    #[default]
+    None,
+    /// Left a procedure with `[ErrorBehavior(ErrorBehavior::Collect)]`, or was rethrown by the end of its scope.
+    Scope,
 }
 
 /// The state of the record a record method that raised an error ran on ([`RaisedBy::record`]).
@@ -100,6 +126,8 @@ impl std::fmt::Debug for RaisedBy {
             .field("call", &call)
             .field("record", &self.record)
             .field("relation", &self.relation)
+            .field("collection", &self.collection)
+            .field("handler", &self.handler)
             .finish()
     }
 }
@@ -172,9 +200,30 @@ impl AlError {
         }
     }
 
-    /// Marks the assumptions of `read_hits`: every reader of the last error (`GetLastErrorText`, `GetLastErrorCode`,
-    /// `GetLastErrorCallStack`, `GetLastErrorObject`) calls it.
+    /// The error with the assumption marks of `inner` added, for a fresh error that stands for it (`read_hits`, `text_hits`,
+    /// `code_read_hit`, `text_read_hit`): a reader of the new error marks what a reader of `inner` would.
+    pub fn with_marks_of(mut self, inner: &AlError) -> AlError {
+        self.read_hits = self.read_hits | inner.read_hits;
+        self.text_hits = self.text_hits | inner.text_hits;
+        self.code_read_hit = self.code_read_hit.or(inner.code_read_hit);
+        self.text_read_hit = self.text_read_hit.or(inner.text_read_hit);
+        self
+    }
+
+    /// Marks the assumptions of `read_hits` and `text_hits`: each reader of the last error that shows its text
+    /// (`GetLastErrorText`, `GetLastErrorObject`) calls it.
     pub fn mark_read(&self) {
+        crate::assumptions::add_hit_bits(self.read_hits | self.text_hits);
+    }
+
+    /// Marks the assumptions of `text_hits` alone: a place that passes the text on to AL code without reading the last error.
+    pub fn mark_text(&self) {
+        crate::assumptions::add_hit_bits(self.text_hits);
+    }
+
+    /// Marks the assumptions of `read_hits` alone: the readers that show no text (`GetLastErrorCode`,
+    /// `GetLastErrorCallStack`) call it.
+    pub fn mark_read_beside_text(&self) {
         crate::assumptions::add_hit_bits(self.read_hits);
     }
 
@@ -310,6 +359,22 @@ pub fn with_origin<T>(r: Result<T, Signal>, origin: ErrorOrigin) -> Result<T, Si
     })
 }
 
+/// `s` as the error of a raise site whose `GetLastErrorText(true)` text corpus PR 2462 measured: the flag answers `origin`
+/// through assumption `last-error-flag-runtime-errors`. Only that reader marks it. Each caller cites its cell; a signal
+/// that is no AL error is unchanged.
+pub fn flag_measured(mut s: Signal, origin: ErrorOrigin) -> Signal {
+    if let Signal::Error(e) = &mut s {
+        e.origin = origin;
+        e.text_read_hit = Some(crate::assumptions::Assumption::LastErrorFlagRuntimeErrors);
+    }
+    s
+}
+
+/// [`flag_measured`] where the flag leaves the text as it is.
+pub fn flag_same_text(s: Signal) -> Signal {
+    flag_measured(s, ErrorOrigin::SameText)
+}
+
 /// Refuses what the runtime does not implement (ADR-071 decision 4: the one helper; do not add a private copy). Takes
 /// free text (key `legacy`) or a keyed refusal: `unsupported(refuse!(keys::NAME, "text {}", value))`.
 pub fn unsupported<T>(what: impl Into<Refusal>) -> Result<T, Signal> {
@@ -355,6 +420,15 @@ pub fn raise<T>(message: impl Into<String>, code: &str) -> Result<T, Signal> {
     })))
 }
 
+/// Marks the error of `r` as raised from the error collection ([`RaisedBy::collection`] is `how`).
+pub fn mark_collection<T>(r: Result<T, Signal>, how: Collection) -> Result<T, Signal> {
+    if let Err(Signal::Error(mut e)) = r {
+        e.raised_by.collection = how;
+        return Err(Signal::Error(e));
+    }
+    r
+}
+
 /// Non-local control flow (ADR-002, ADR-011).
 #[derive(Debug, Clone)]
 pub enum Signal {
@@ -367,9 +441,22 @@ pub enum Signal {
     /// case no corpus test pins). The runner reports the test as not run.
     /// ADR-071: the refusal carries a key (`legacy` for free text) and the text.
     Unsupported(Refusal),
+    /// An error BC raises that no AL code catches (a .NET exception): it passes `asserterror`, a TryFunction,
+    /// `Codeunit.Run`, a page background task and an isolated event, which match [`Signal::Error`] only, and the test
+    /// fails with its message. A reader that asks whether the code raised at all uses [`Signal::raised`].
+    Uncatchable(Box<AlError>),
 }
 
 impl Signal {
+    /// The error BC raised in the code that ran, catchable ([`Signal::Error`]) or not ([`Signal::Uncatchable`]);
+    /// `None` for control flow and a refusal.
+    pub fn raised(&self) -> Option<&AlError> {
+        match self {
+            Signal::Error(e) | Signal::Uncatchable(e) => Some(e),
+            _ => None,
+        }
+    }
+
     /// A refusal from free text (ADR-071 decision 5: the key `legacy`) or a keyed `Refusal`.
     #[cold]
     #[inline(never)]
@@ -419,6 +506,22 @@ pub fn leave_builtin<T>(id: crate::builtin_id::BuiltinId, r: Result<T, Signal>) 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A fresh error that stands for another one (a report column's wrapped error) carries its assumption marks.
+    #[test]
+    fn an_error_standing_for_another_keeps_its_marks() {
+        use crate::assumptions::Assumption;
+        let inner = AlError {
+            read_hits: crate::assumptions::HitBits::EMPTY.with(Assumption::MediaImportEmptyStream),
+            code_read_hit: Some(Assumption::AutorollbackCommitErrorCode),
+            text_read_hit: Some(Assumption::ErrorGlobalTextForms),
+            ..Default::default()
+        };
+        let e = AlError::default().with_marks_of(&inner);
+        assert!(e.read_hits.has(Assumption::MediaImportEmptyStream));
+        assert_eq!(e.code_read_hit, Some(Assumption::AutorollbackCommitErrorCode));
+        assert_eq!(e.text_read_hit, Some(Assumption::ErrorGlobalTextForms));
+    }
 
     /// Issue 9985: an error's frames cost one pointer and no allocation until it unwinds, and `Signal` (what moves through
     /// every `Result` of the VM) does not grow with `AlError`, which it boxes. Measured on 64-bit: `AlError` 176 bytes

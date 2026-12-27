@@ -11,13 +11,16 @@
 //! `AL_FRESH_PASS_COMPILE=1` turns it off). Entry points: `main`, `run`, `run_version_passes`,
 //! `run_version`, `find_explained`, `drift_summary`.
 
+mod job_order;
+
 use al_host::dotnet::DotNetHost;
 use al_test_cli::args::{self, Args, Parsed};
 use al_test_cli::dotnet::{SidecarConfig, SidecarHost};
 use al_test_cli::pass::{Pass, passes};
 use al_test_cli::{
     awaiting_pending, awaiting_pending_removal, awaiting_remove, cell_report, config, corpus, deps, drift, explain,
-    insight, not_passing, oracle, output, pass_loss, pin, report, runner::Runner, runtime, select, target, work,
+    insight, main_apps::MainApps, not_passing, oracle, output, pass_loss, pin, report, runner::Runner, runtime, select,
+    target, work,
 };
 use al_testrun::report_render::RenderHost;
 use std::collections::BTreeSet;
@@ -132,6 +135,10 @@ fn run() -> Result<ExitCode, String> {
         al_test_cli::host::set_files_dir(dir.clone());
     }
     let root = args.root.clone().unwrap_or_else(|| PathBuf::from("."));
+    // A corpus run answers what the server that measured the pinned corpus answers (measured_server.rs).
+    if let Some(identifier) = al_test_cli::measured_server::identifier(&root)? {
+        al_test_cli::host::set_measured_application_identifier(identifier);
+    }
     if args.check_citations || args.rewrite_citations.is_some() {
         return citations(&root, args.rewrite_citations.as_deref());
     }
@@ -896,8 +903,8 @@ fn run_version_passes(
     // The report renderer's warning is said once for the version, by the first pass whose renderer was unavailable.
     let mut render_note = not_passing::RenderNote::default();
     let share = multi && !runtime::fresh_pass_compile();
-    // The test codeunits of the main app: the same for every pass.
-    let index = corpus::discover(&root.join(&cfg.corpus_app)).map_err(|e| format!("corpus: {e}"))?;
+    // The test codeunits of the main apps: the same for every pass.
+    let index = MainApps::of(root, cfg).discover().map_err(|e| format!("corpus: {e}"))?;
     for (i, (view, pass)) in all.iter().enumerate() {
         let grow = PassCompile {
             keep: share && i < last,
@@ -952,6 +959,14 @@ fn run_version_passes(
         }
         return Err(unmatched.into_iter().next().unwrap_or_default());
     };
+    if let Some(rep) = joined.rep.as_mut() {
+        rep.measured_server = al_test_cli::measured_server::identifier(root)?
+            .as_deref()
+            .and_then(al_test_cli::measured_server::report_line);
+        if let Some(line) = &rep.measured_server {
+            println!("BC {}: {line}", version.bc_version);
+        }
+    }
     if let Some(rep) = &joined.rep {
         joined.code = joined.code.max(work_ratchet(args, root, version, rep)?);
         let all = args.all_versions;
@@ -1095,6 +1110,8 @@ fn run_version(
     render_note: &mut not_passing::RenderNote,
 ) -> Result<(VersionRun, Option<runtime::KeptCompile>), String> {
     let mut kept_out = None;
+    // The pass's job sets the public base addresses (or none): the passes run one after the other on this thread.
+    al_test_cli::host::set_public_base_urls(pass.settings.public_base_urls.clone());
     let r = run_version_inner(
         args,
         root,
@@ -1191,14 +1208,18 @@ fn fetch_deps_done(
     Ok(VersionRun::empty(0))
 }
 
-/// The app folders of a pass: the corpus apps published before the main app, all folders in load order, and for each test
-/// app of the version where its folder is in that list (`app_index`, where the runtime finds its objects).
-///
-/// The corpus apps CI publishes before the main app are the internals fixture and the cross-app fixtures, including
-/// fixture D, which the main app does not depend on, in CI's order, then the main app (corpus `.github/workflows/ci.yml`,
-/// `app_dirs`; `deps::corpus_publish_dirs`). A pass of `alone` suites publishes their apps only (corpus PR 2034,
-/// `SuiteEntry::alone`). The other test apps of the version follow the main app (before any dependency app), each once
-/// however many runs use it.
+/// The app whose CI job a pass takes its publish order from: the main app's, or the pass's first suite's.
+fn tested_app<'a>(cfg: &'a config::OracleFile, version: &'a config::VersionEntry, pass: &Pass) -> &'a str {
+    match version.suites.first() {
+        Some(s) if !pass.main => &s.app,
+        _ => &cfg.main_apps()[0],
+    }
+}
+
+/// The app folders of a pass in load order, and for each test app of the version where its folder is in that list
+/// (`app_index`, where the runtime finds its objects): the corpus apps CI publishes before the main app (corpus
+/// `.github/workflows/ci.yml`, `app_dirs`; `deps::corpus_publish_dirs`), the main app, then each test app once. A pass
+/// of `alone` suites publishes their apps only (corpus PR 2034, `SuiteEntry::alone`).
 #[allow(clippy::type_complexity)]
 fn pass_app_dirs<'a>(
     root: &Path,
@@ -1209,11 +1230,11 @@ fn pass_app_dirs<'a>(
     let corpus_deps = if pass.alone {
         Vec::new()
     } else {
-        publish_dirs(root, cfg, &version.suites)?
+        publish_dirs(root, cfg, &version.suites, tested_app(cfg, version, pass))?
     };
     let mut app_dirs = corpus_deps.clone();
     if !pass.alone {
-        app_dirs.push(root.join(&cfg.corpus_app));
+        app_dirs.extend_from_slice(MainApps::of(root, cfg).dirs());
     }
     let mut app_index: Vec<(&str, usize)> = Vec::new();
     for suite in &version.suites {
@@ -1225,11 +1246,30 @@ fn pass_app_dirs<'a>(
     Ok((corpus_deps, app_dirs, app_index))
 }
 
-/// The app whose dependencies a pass loads: the main app, or for a pass of `alone` suites the probe app the job published.
-fn published_app(root: &Path, cfg: &config::OracleFile, version: &config::VersionEntry, pass: &Pass) -> PathBuf {
+/// The test codeunits a selection compiles from: the main apps' (`main`) and each suite's, in app and id order.
+fn compile_roots(
+    main: impl Iterator<Item = (usize, u32)>,
+    version: &config::VersionEntry,
+    app_index: &[(&str, usize)],
+    suite_cases: &[Vec<oracle::OracleCase>],
+) -> Vec<(usize, u32)> {
+    let mut v: Vec<(usize, u32)> = main.collect();
+    for (suite, cases) in version.suites.iter().zip(suite_cases) {
+        if let Some((_, app)) = app_index.iter().find(|(a, _)| *a == suite.app) {
+            v.extend(cases.iter().map(|c| (*app, c.id.codeunit)));
+        }
+    }
+    v.sort_unstable();
+    v.dedup();
+    v
+}
+
+/// The apps whose dependencies a pass loads: the main apps, or for a pass of `alone` suites the probe app the job
+/// published.
+fn published_apps(root: &Path, cfg: &config::OracleFile, version: &config::VersionEntry, pass: &Pass) -> MainApps {
     match version.suites.first() {
-        Some(s) if pass.alone => root.join(&s.app),
-        _ => root.join(&cfg.corpus_app),
+        Some(s) if pass.alone => MainApps::only(root.join(&s.app)),
+        _ => MainApps::of(root, cfg),
     }
 }
 
@@ -1240,25 +1280,31 @@ fn published_app(root: &Path, cfg: &config::OracleFile, version: &config::Versio
 /// CI publishes a suite's app in the job of that suite only (corpus `.github/workflows/ci.yml`, job `test-trywrite-allowed`), so its install code never runs in
 /// the main job (corpus tests/al-language-trywrite-allowed/TryWriteInstall.al header: "This app runs only in the CI job
 /// BC TryWrites"). The folders some suite lists in `extra_dirs` are left out too (CI publishes them in that suite's job
-/// only); `own` is the pass's own list, which follows the internals fixture in its order.
-fn publish_dirs(root: &Path, cfg: &config::OracleFile, suites: &[config::SuiteEntry]) -> Result<Vec<PathBuf>, String> {
+/// only); `own` is the pass's own list.
+///
+/// The list then takes the order of the CI job that tests `tested` (`job_order::apply`). Without such a job it keeps
+/// `deps::corpus_publish_dirs`'s order, with `own` after the shared apps.
+fn publish_dirs(
+    root: &Path,
+    cfg: &config::OracleFile,
+    suites: &[config::SuiteEntry],
+    tested: &str,
+) -> Result<Vec<PathBuf>, String> {
     let all_suites = cfg.versions.iter().flat_map(|v| &v.suites);
     let mut skip: Vec<PathBuf> = all_suites.map(|s| root.join(&s.app)).collect();
     let all_extra = cfg.versions.iter().flat_map(|v| &v.suites).flat_map(|s| &s.extra_dirs);
     skip.extend(all_extra.map(|d| root.join(d)));
-    let mut dirs = deps::corpus_publish_dirs_without(&root.join(&cfg.corpus_app), &skip)?;
+    let mut dirs = MainApps::of(root, cfg).publish_dirs(&skip)?;
     let own: Vec<PathBuf> = suites
         .first()
         .map(|s| s.extra_dirs.iter().map(|d| root.join(d)).collect())
         .unwrap_or_default();
-    // CI's `app_dirs` lists the internals fixture first, then these apps, then the cross-app fixtures.
-    let at = dirs
-        .iter()
-        .position(|d| d.ends_with("al-language-internals-fixture"))
-        .map_or(0, |i| i + 1);
-    for (n, d) in own.into_iter().enumerate() {
-        dirs.insert(at + n, d);
-    }
+    dirs.extend(own);
+    let folder = tested
+        .strip_prefix(&cfg.corpus_repo)
+        .unwrap_or(tested)
+        .trim_start_matches('/');
+    job_order::apply(&root.join(&cfg.corpus_repo), folder, &mut dirs);
     Ok(dirs)
 }
 
@@ -1277,7 +1323,7 @@ impl StrictOrder {
     fn of(
         root: &Path,
         index: &corpus::CorpusIndex,
-        main_app: usize,
+        first_main: usize,
         cases: &[oracle::OracleCase],
         version: &config::VersionEntry,
         app_index: &[(&str, usize)],
@@ -1289,16 +1335,17 @@ impl StrictOrder {
             only: Vec::new(),
             listed: Default::default(),
         };
-        let mut add = |run: &str, app: usize, ix: &corpus::CorpusIndex, cases: &[oracle::OracleCase]| {
-            for id in al_test_cli::strict_order::codeunits(&names, ix, cases.iter().map(|c| c.id.codeunit)) {
-                s.only.push((app, id));
-                s.listed.insert((run.to_string(), id));
-            }
-        };
-        add("", main_app, index, cases);
+        let mut add =
+            |run: &str, app: &dyn Fn(u32) -> usize, ix: &corpus::CorpusIndex, cases: &[oracle::OracleCase]| {
+                for id in al_test_cli::strict_order::codeunits(&names, ix, cases.iter().map(|c| c.id.codeunit)) {
+                    s.only.push((app(id), id));
+                    s.listed.insert((run.to_string(), id));
+                }
+            };
+        add("", &|id| first_main + index.app_of(id), index, cases);
         for ((suite, (_, ix)), cases) in version.suites.iter().zip(suite_data).zip(suite_cases) {
             if let Some((_, app)) = app_index.iter().find(|(a, _)| *a == suite.app) {
-                add(&suite.name, *app, ix, cases);
+                add(&suite.name, &|_| *app, ix, cases);
             }
         }
         s.only.sort_unstable();
@@ -1446,29 +1493,6 @@ fn slowest_tests(results: &[al_testrun::runtime::TestResult]) -> Vec<report::Slo
         .collect()
 }
 
-/// The suite's oracle is described by its own app: changes elsewhere in the corpus do not matter.
-fn check_suite_pin(
-    root: &Path,
-    cfg: &config::OracleFile,
-    version: &config::VersionEntry,
-    suite: &config::SuiteEntry,
-) -> Result<(), String> {
-    let scope = match suite.app.strip_prefix(cfg.corpus_repo.as_str()) {
-        Some(rest) if rest.starts_with('/') => format!("{}/", rest.trim_start_matches('/').trim_end_matches('/')),
-        _ => "tests/".to_string(),
-    };
-    pin::check_in(
-        &root.join(&cfg.corpus_repo),
-        suite
-            .corpus_commit
-            .as_deref()
-            .unwrap_or_else(|| version.oracle_commit(&cfg.corpus_commit)),
-        &cfg.corpus_commit,
-        &scope,
-    )
-    .map_err(|e| format!("BC {} {}: {e}", version.bc_version, suite.name))
-}
-
 /// The cases of the suite's files that only read (`SuiteEntry::readings_only_files`) are left out.
 fn without_readings_only(
     suite: &config::SuiteEntry,
@@ -1555,13 +1579,13 @@ fn run_version_inner(
     if !pass.main {
         all_cases.clear();
     }
-    // When real BC ran each test codeunit: the run clock of a codeunit starts there, so what the oracle recorded from
+    // When real BC ran each test codeunit: the run clock of a codeunit starts on that day, so what the oracle recorded from
     // `Today` is what the run sees.
     let mut clocks = oracle::parse_clocks(&junit_text).map_err(|e| format!("{}: {e}", junit_path.display()))?;
     // The other test apps: each against its own oracle, pinned like the main one (ADR-007).
     let mut suite_data = Vec::new();
     for suite in &version.suites {
-        check_suite_pin(root, cfg, version, suite)?;
+        pin::check_suite(root, cfg, version, suite)?;
         let path = oracle_path.parent().unwrap_or(Path::new(".")).join(&suite.oracle);
         let text = read(&path)?;
         if suite.format == config::OracleFormat::Junit {
@@ -1662,7 +1686,7 @@ fn run_version_inner(
             leg.build = asked.build;
         }
     }
-    let app_versions = version.app_versions_for_leg(target::read_app_versions(&root.join(&cfg.corpus_app))?)?;
+    let app_versions = version.app_versions_for_leg(MainApps::of(root, cfg).app_versions()?)?;
     let mut chosen = al_version::choose_target(Some(&leg), &app_versions, &leg).map_err(|e| e.to_string())?;
     println!("target: BC {}, runtime {}", chosen.target.bc, chosen.target.runtime);
     // Which build ran: two runs compared as "the same build" must show the same line.
@@ -1675,7 +1699,9 @@ fn run_version_inner(
     let symbols = al_version::corpus_symbols(&chosen.target.bc, &cfg.released());
     let (corpus_deps, app_dirs, app_index) = pass_app_dirs(root, cfg, version, pass)?;
     // The apps install in that order where they do not depend on each other (`install::InstallView`, ADR-082 decision 2).
-    let main_app = corpus_deps.len();
+    // The main apps follow the corpus dependencies; a codeunit's is `first_main + index.app_of(id)`.
+    let first_main = corpus_deps.len();
+    let main_apps = if pass.alone { 0 } else { cfg.main_apps().len() };
     let mut apps = app_dirs
         .iter()
         .map(|d| runtime::load_app(d))
@@ -1704,8 +1730,7 @@ fn run_version_inner(
     let deps = if args.no_deps {
         deps::load_platform(Some(&provision))?
     } else {
-        let deps = deps::load_corpus(
-            &published_app(root, cfg, version, pass),
+        let deps = published_apps(root, cfg, version, pass).load_dependencies(
             &corpus_deps,
             &args.deps,
             Some(&provision),
@@ -1733,11 +1758,11 @@ fn run_version_inner(
         }
         None => println!("bc build: none needed (every dependency came from --deps)"),
     }
-    kinds.extend(deps.apps.iter().map(|_| al_sema::AppKind::Dependency));
     let layout_sources = deps.layout_sources();
-    manifests.extend(deps.manifests);
+    deps.extend_run(&mut kinds, &mut manifests);
     let dependency_summary = deps.summary;
     let skipped_dependencies = deps.skipped;
+    let unsourced_objects = deps.unsourced;
     apps.extend(deps.apps);
     println!("{}", license.line());
     if args.fetch_deps {
@@ -1804,12 +1829,12 @@ fn run_version_inner(
     let (dotnet, renderer) = dotnet_config(host, args, root, version.major, bc_build.as_deref());
     let mut runs = vec![runtime::SuiteRun {
         name: String::new(),
-        app: None,
+        apps: None,
         runner: None,
         driver: None,
     }];
-    // The main run takes the corpus app's test codeunits only, as before; another pass does not run them.
-    runs[0].app = Some(main_app);
+    // The main run takes the main apps' test codeunits only, as before; another pass does not run them.
+    runs[0].apps = Some((first_main..first_main + main_apps).collect());
     if !pass.main {
         runs.clear();
     }
@@ -1817,7 +1842,7 @@ fn run_version_inner(
         let app = app_index.iter().find(|(a, _)| *a == suite.app).map(|(_, i)| *i);
         runs.push(runtime::SuiteRun {
             name: suite.name.clone(),
-            app,
+            apps: app.map(|a| vec![a]),
             runner: suite.runner,
             // ADR-074: the driver the suite's oracle was recorded with (its format says which).
             driver: Some(suite.format.driver()),
@@ -1826,15 +1851,10 @@ fn run_version_inner(
     // A selection roots the compile at the selected test codeunits (app index, object id); so does a pass without the
     // main app's tests, at its suites' codeunits.
     let only = (selecting || !pass.main).then(|| {
-        let mut v: Vec<(usize, u32)> = cases.iter().map(|c| (main_app, c.id.codeunit)).collect();
-        for (suite, cases) in version.suites.iter().zip(&suite_cases_all) {
-            if let Some((_, app)) = app_index.iter().find(|(a, _)| *a == suite.app) {
-                v.extend(cases.iter().map(|c| (*app, c.id.codeunit)));
-            }
-        }
-        v.sort_unstable();
-        v.dedup();
-        v
+        let main = cases
+            .iter()
+            .map(|c| (first_main + index.app_of(c.id.codeunit), c.id.codeunit));
+        compile_roots(main, version, &app_index, &suite_cases_all)
     });
     let mut opts = runtime::RunOptions {
         // ADR-061 section 5: the fixed run seed 1 keeps the ratchet repeatable; `--seed N` is for local checks.
@@ -1879,6 +1899,7 @@ fn run_version_inner(
         run_only: None,
         entries: Vec::new(),
         skipped_dependencies,
+        unsourced_objects,
         layout_sources,
         process_ends_after,
         // The corpus checks permissions where it pins them: a test that lowers its own is never run without them.
@@ -1906,7 +1927,7 @@ fn run_version_inner(
     let strict = StrictOrder::of(
         root,
         index,
-        main_app,
+        first_main,
         &cases,
         version,
         &app_index,
@@ -2821,60 +2842,12 @@ fn slowest_and_chain_lines(p: &al_testrun::runtime::Phases) -> Vec<String> {
 }
 
 #[cfg(test)]
+mod pass_tests;
+#[cfg(test)]
 mod publish_dirs_tests;
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    // Corpus PR 2034: two `alone` suites form one pass that is not main, with no extra apps; a suite without the key
-    // stays in the main pass.
-    #[test]
-    fn alone_suites_share_one_pass_of_their_own() {
-        let suite = |name: &str, alone: bool| -> config::SuiteEntry {
-            let t = format!(
-                "[[version.suite]]\nname = \"{name}\"\napp = \"corpus/tests/x\"\noracle = \"o.xml\"\nbaseline = \"b.txt\"\nalone = {alone}\n"
-            );
-            toml::from_str::<toml::Value>(&t).unwrap()["version"]["suite"][0]
-                .clone()
-                .try_into()
-                .unwrap()
-        };
-        let mut version: config::VersionEntry =
-            toml::from_str("major = 28\nbc_version = \"28.4\"\njunit = \"j.xml\"\nbaseline = \"b.txt\"").unwrap();
-        version.suites = vec![suite("a", true), suite("plain", false), suite("b", true)];
-        let passes = passes(&version);
-        let shape: Vec<(bool, bool, Vec<&str>)> = passes
-            .iter()
-            .map(|(v, p)| (p.main, p.alone, v.suites.iter().map(|s| s.name.as_str()).collect()))
-            .collect();
-        assert_eq!(shape, [(true, false, vec!["plain"]), (false, true, vec!["a", "b"])]);
-    }
-
-    // The install-session suite's app subscribes to Company Triggers OnCompanyOpen of every session of its environment
-    // (corpus tests/al-language-install-session/IsInstallSession.al:82); the corpus CI installs it in the job
-    // "BC Install Session" only (corpus ci.yml, job test-install-session). A suite that says `own_environment` runs in a
-    // pass of its own, so its subscribers do not reach the main app's tests.
-    #[test]
-    fn an_own_environment_suite_runs_in_a_pass_of_its_own() {
-        let suite = |name: &str, own: bool| -> config::SuiteEntry {
-            let t = format!(
-                "[[version.suite]]\nname = \"{name}\"\napp = \"corpus/tests/x\"\noracle = \"o.xml\"\nbaseline = \"b.txt\"\nown_environment = {own}\n"
-            );
-            toml::from_str::<toml::Value>(&t).unwrap()["version"]["suite"][0]
-                .clone()
-                .try_into()
-                .unwrap()
-        };
-        let mut version: config::VersionEntry =
-            toml::from_str("major = 28\nbc_version = \"28.4\"\njunit = \"j.xml\"\nbaseline = \"b.txt\"").unwrap();
-        version.suites = vec![suite("install", true), suite("plain", false)];
-        let all = passes(&version);
-        let shape: Vec<(bool, Vec<&str>)> = all
-            .iter()
-            .map(|(v, p)| (p.main, v.suites.iter().map(|s| s.name.as_str()).collect()))
-            .collect();
-        assert_eq!(shape, [(true, vec!["plain"]), (false, vec!["install"])]);
-    }
 
     /// ADR-065 amendment 1, item 2: a passing case of a suite's base list that the rename map sends to no oracle makes
     /// that suite's target red; the main app's target reports only its own.

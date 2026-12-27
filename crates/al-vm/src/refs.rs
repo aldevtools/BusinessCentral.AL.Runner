@@ -10,18 +10,24 @@
 
 use crate::Session;
 use crate::blob_transfer::{BlobMove, Holder};
-use crate::permission_bulk_no_match::RecordCaller;
-use crate::recordid_key_values::KeyReader;
+use crate::key_enabled::KeyUse;
+use crate::option_captions::CaptionRead;
+use crate::permission_temporary_flowfield::temporary_field_ref_asked;
 use crate::state::UnpinnedLock;
+use crate::table_keys::TableKeys;
 use crate::unopened_refs::record_not_open;
+use crate::views::FiltersOf;
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::catalog::Catalog;
+use al_builtins::conv::option_field_variant;
 use al_builtins::describe::Describe;
+use al_builtins::fieldref_variant_cells::WrittenArg;
 use al_builtins::filter::FilterExpr;
 use al_builtins::native::{AlError, Signal, unsupported};
 use al_builtins::ops;
 use al_builtins::record_op::RecordOp;
-use al_builtins::recordref_closed::not_open;
-use al_builtins::value::{LibraryValue, RecordState, RtType, Value, VersionVia};
+use al_builtins::recordref_closed::{fieldref_unassigned, not_open};
+use al_builtins::value::{CaptionedOption, LibraryValue, OptionSource, RecordState, RtType, Value, VersionVia};
 use al_data::{Store, TableDef};
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -29,6 +35,7 @@ use std::sync::OnceLock;
 
 type Rec = Rc<RefCell<RecordState>>;
 mod fieldref_arg;
+mod key_index;
 mod open_target;
 
 type Lib = Rc<RefCell<LibraryValue>>;
@@ -69,7 +76,8 @@ fn handle(name: &str, v: LibraryValue) -> Value {
 
 /// A `RecordRef` handle on a copy of the record `rec` (what an event hands its subscriber).
 pub(crate) fn record_ref_value(rec: &crate::records::Rec) -> Value {
-    let copy = rec.borrow().clone();
+    let mut copy = rec.borrow().clone();
+    copy.crm_opened.into_new_record();
     handle("RecordRef", LibraryValue::RecordRef(Rc::new(RefCell::new(copy))))
 }
 
@@ -94,20 +102,6 @@ fn int_arg(args: &[Value], i: usize) -> Result<i64, Signal> {
         Some(Value::BigInteger(n)) => Ok(*n),
         other => unsupported(format!("integer argument {i}: {}", other.describe())),
     }
-}
-
-/// The fields of key `k` of a RecordRef: a declared key, or the implicit key on `SystemId` that
-/// follows them (corpus:"Probe RecordRef Contracts"/KeyRefAndFieldRef_Active_AreTrue_KeyCount
-/// pins two keys for a table that declares only its primary key; tableextension/
-/// corpus:"TableExt Keys And InitValue" names it the implicit SystemId key).
-fn key_fields(t: &TableDef, k: usize) -> Option<Vec<usize>> {
-    if let Some(f) = t.keys.get(k) {
-        return Some(f.clone());
-    }
-    if k == t.keys.len() {
-        return t.fields.iter().position(|f| f.id == SYSTEM_FIELD_BASE).map(|p| vec![p]);
-    }
-    None
 }
 
 /// GetTable's argument is a Record, not a Variant: the shared-buffer cells hand GetTable such a Record
@@ -146,10 +140,7 @@ impl Session {
             LibraryValue::RecordRef(r) => r.clone(),
             // A RecordRef that is not open (:163-185 WC_SetTable_VariantHoldsClosedRecordRef): it stays not open.
             l if not_open(l) => {
-                return Err(crate::transactions::al_error_code(
-                    "Unable to convert from Microsoft.Dynamics.Nav.Runtime.NavRecordRef to Microsoft.Dynamics.Nav.Runtime.INavRecordHandle.",
-                    "Conversion",
-                ));
+                return Err(crate::unopened_refs::not_open_into_record());
             }
             _ => return unsupported("RecordRef.SetTable into a RecordRef opened on a system table (not pinned)"),
         };
@@ -174,7 +165,11 @@ impl Session {
                 );
             }
         }
+        self.open_crm_record(rec)?;
+        self.open_crm_record(&dst)?;
         let mut copy = rec.borrow().clone();
+        // The target keeps its own connection (RecordRef_SetTable_ToVariantOfRefA of corpus PR 2598).
+        copy.crm_opened = dst.borrow().crm_opened.clone();
         own_unloaded_blobs(&mut copy);
         // Written into the buffer itself: the RecordRef the Variant was assigned from holds that buffer too and shows the
         // new filters and row (:118-133 `target after`, :128-138 `variant after target reset`).
@@ -191,7 +186,7 @@ impl Session {
     ) -> Result<Value, Signal> {
         let (temporary, read_isolation) = {
             let r = rec.borrow();
-            (r.temporary, r.read_isolation)
+            (r.temporary, r.read_isolation.assigned())
         };
         let via = crate::lock_table_wait::LockVia::RecordRef { read_isolation };
         self.lock_table_wait_check(t, temporary, args, via)?;
@@ -243,57 +238,136 @@ impl Session {
             .clone()
             .expect("a record's table has a schema")
     }
+
+    pub(crate) fn table_keys<'a>(&'a self, t: &'a TableDef) -> TableKeys<'a> {
+        TableKeys::of(&self.engine, t)
+    }
 }
 
-fn key_count(t: &TableDef) -> usize {
-    t.keys.len() + usize::from(key_fields(t, t.keys.len()).is_some())
+/// The fields of a table that a caller can enumerate (`FieldCount`, `FieldIndex`), system fields left out.
+#[derive(Debug)]
+pub(crate) struct FieldOrder {
+    /// Field positions, in the order of `FieldIndex`.
+    fields: Box<[usize]>,
+    /// Per place in `fields`, whether the order by number that the pinned corpus has gives another field there:
+    /// `Assumption::RecordRefFieldIndexOrder`. Empty: at no place.
+    assumed: Box<[bool]>,
 }
 
-/// A table's fields a caller can enumerate (`FieldCount`, `FieldIndex`): in
-/// field-number order, system fields left out. Worked out once per table: the order depends on the program alone, and
-/// working it out on every call cost a `FieldIndex` loop on a table with FlowFields 20 to 40 times BC's time (al-runner
-/// issue 5911).
-fn enumerable_fields<'a>(s: &'a Session, t: &TableDef) -> &'a [usize] {
-    s.engine.enumerable_fields[t.object as usize].get_or_init(|| enumerable_fields_of(s, t).into())
+impl FieldOrder {
+    /// The position of the field of `t` at `index` (1 is the first). Past the count the index reaches the system fields in number order:
+    /// $systemId, SystemCreatedAt, SystemCreatedBy, SystemModifiedAt, SystemModifiedBy (corpus
+    /// recordref-fieldref/recordref/TestRecordRefRuntimeContracts.al:RecordRef_FieldCount_ExcludesSystemFields_...); what follows them is
+    /// not pinned.
+    fn at(&self, t: &TableDef, index: i64) -> Option<usize> {
+        let place = usize::try_from(index - 1).ok()?;
+        if self.assumed.get(place) == Some(&true) {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::RecordRefFieldIndexOrder);
+        }
+        if let Some(&position) = self.fields.get(place) {
+            return Some(position);
+        }
+        let id = SYSTEM_FIELD_BASE + (place - self.fields.len()) as u32;
+        let system = id <= SYSTEM_FIELD_BASE + 4;
+        (t.fields.iter().position(|f| f.id == id)).filter(|_| system)
+    }
 }
 
-fn enumerable_fields_of(s: &Session, t: &TableDef) -> Vec<usize> {
-    let mut v: Vec<usize> = (0..t.fields.len())
+/// [`FieldOrder`] of `t`. Worked out once per table: the order depends on the program alone, and working it out on every call cost a
+/// `FieldIndex` loop on a table with FlowFields 20 to 40 times BC's time (al-runner issue 5911).
+fn enumerable_fields<'a>(s: &'a Session, t: &TableDef) -> &'a FieldOrder {
+    s.engine.enumerable_fields[t.object as usize].get_or_init(|| field_order(s, t))
+}
+
+/// The fields of the primary key come first, in the order of the key: Active Session is `2, 3, 1, 4, ...` and Time Zone `3, 1, 2`
+/// (session-system/W6SessionTimeZone.al:ColumnNames_*, BC 27.5 and 29.0); for a table of an app corpus PR 2321 (merged, not yet pinned),
+/// recordref-fieldref/recordref/FieldIndexKeyOrder.al:Order_KeyLast, Order_TwoKeys and Order_ClusteredSecond.
+///
+/// Then the normal fields, the FlowFilters and the FlowFields (corpus:"LT CRL Columns"/Columns_Schema and, in the same file,
+/// PW_FieldIndex_FlowFilterAmongNormalFields: `1, 3, 5, 7, 20`, then `2, 6`, then `4, 8`; Order_FlowFields of corpus PR 2321).
+///
+/// In a table of an app each of these groups keeps the order its fields are declared in (Order_DeclaredOrder and Order_FlowDeclared of
+/// corpus PR 2321), and the fields of its table extension follow those of the table (Order_ExtensionDeclared), also when the extension is
+/// of another app or adds Flow fields (Order_ExtensionOfOtherApp and Order_ExtensionFlow). Several extensions of one app go by their file
+/// and then by their place in it (Order_ThreeExtensions and Order_ThreeFiles; Order_Folders and Order_FileCase of corpus PR 2336):
+/// `Program::table_extension_order`. Where no cell measures the shape of the extensions (several apps, a table of another app, a path
+/// with another character) all stay by number, as on main.
+fn field_order(s: &Session, t: &TableDef) -> FieldOrder {
+    let mut fields: Vec<usize> = (0..t.fields.len())
         .filter(|&i| t.fields[i].id < SYSTEM_FIELD_BASE && s.field_enabled(t, i) && !s.field_removed(t, i))
         .collect();
-    v.sort_by_key(|&i| t.fields[i].id);
-    // A platform table lists its primary key fields first: Active Session is `2, 3, 1, 4, ...` and Time Zone
-    // `3, 1, 2` (session-system/W6SessionTimeZone.al:ColumnNames_*, BC 27.5 and 29.0). The order of a table of an app
-    // is by number, as before.
-    // The FlowFields come after the other fields: Custom Report Layout lists 1, 2, 4, ..., 15 and then its FlowField 3
-    // (corpus:"LT CRL Columns"/Columns_Schema). The FlowFilters come between the normal
-    // fields and the FlowFields (the same file, PW_FieldIndex_FlowFilterAmongNormalFields: `1, 3, 5, 7, 20`, then `2, 6`, then `4, 8`).
     let class = |i: usize| match s.field_property(t, i, "FieldClass") {
         Some(c) if c.trim().eq_ignore_ascii_case("FlowField") => 2,
         Some(c) if c.trim().eq_ignore_ascii_case("FlowFilter") => 1,
         _ => 0,
     };
-    // The FlowFields of a platform table come last there too: Permission lists 1, 3, 4, 6-11, then its FlowFields 2, 5, 12;
-    // Metadata Permission 1, 2, 4, 5, 7-12, 14, then 3, 6, 13, 15 (permissions/W6PermissionColumns.al:180-181).
-    if t.fields.first().is_some_and(|_| {
-        s.engine.program.objects[t.object as usize]
-            .id
-            .is_some_and(|id| id >= SYSTEM_FIELD_BASE)
-    }) {
-        let key = &t.keys[0];
-        v.sort_by_key(|&i| {
-            (
-                key.iter().position(|&k| k == i).unwrap_or(usize::MAX),
-                class(i) == 2,
-                t.fields[i].id,
-            )
-        });
-        return v;
+    let table = &s.engine.program.objects[t.object as usize];
+    let key = t.keys.first();
+    let in_key = |i: usize| key.and_then(|k| k.iter().position(|&f| f == i)).unwrap_or(usize::MAX);
+    if table.id.is_some_and(|id| id >= SYSTEM_FIELD_BASE) {
+        // The FlowFields of a platform table come last there too: Permission lists 1, 3, 4, 6-11, then its FlowFields 2, 5, 12;
+        // Metadata Permission 1, 2, 4, 5, 7-12, 14, then 3, 6, 13, 15 (permissions/W6PermissionColumns.al:180-181).
+        fields.sort_by_key(|&i| (in_key(i), class(i) == 2, t.fields[i].id));
+        return FieldOrder {
+            fields: fields.into(),
+            assumed: Box::default(),
+        };
     }
-    if v.iter().any(|&i| class(i) > 0) {
-        v.sort_by_key(|&i| (class(i), t.fields[i].id));
+    let schema = table.table.as_ref();
+    // The table extension that declares a field.
+    let extension = |i: usize| {
+        let owner = schema.and_then(|s| s.fields.get(i)).and_then(|f| f.declared_in);
+        owner.filter(|&o| o != t.object)
+    };
+    fields.sort_by_key(|&i| (class(i), t.fields[i].id));
+    let Some(by_file) = extension_places(s, t.object, fields.iter().filter_map(|&i| extension(i))) else {
+        return FieldOrder {
+            fields: fields.into(),
+            assumed: Box::default(),
+        };
+    };
+    let place = |i: usize| extension(i).map(|e| place_in(by_file, e));
+    let by_number = fields.clone();
+    fields.sort_by_key(|&i| (in_key(i), class(i), place(i), i));
+    FieldOrder {
+        assumed: fields.iter().zip(&by_number).map(|(f, n)| f != n).collect(),
+        fields: fields.into(),
     }
-    v
+}
+
+/// The table extensions of `table` by file and then by place in the file (`Program::table_extension_order`), or empty when at most one of
+/// them declares a field (`declaring`: the extension of each such field). `None` keeps the order by number: no cell measures the shape of
+/// two or more, or the program has no entry for them (a dependency's table that the compile did not reach). Of the other TableTypes that
+/// are not refused before, Temporary and CRM, the cells read a table without an extension (Order_TableTypeTemporary and
+/// Order_TableTypeCRM of corpus PR 2415) and with one that adds no field (Order_ProcedureExtensionTemporary_KeyFirst, Order_KeyExtensionTemporary_KeyFirst
+/// and Order_ProcedureExtensionCRM_KeyFirst of corpus PR 2479), so a field of an extension of such a table, also a disabled or a removed one,
+/// keeps the order by number.
+fn extension_places(s: &Session, table: u32, declaring: impl Iterator<Item = u32>) -> Option<&[u32]> {
+    use al_ir::TableType::{Crm, Normal, Temporary};
+    let mut declaring: Vec<u32> = declaring.collect();
+    declaring.sort_unstable();
+    declaring.dedup();
+    let field_added = || {
+        let t = s.engine.program.objects[table as usize].table.as_ref();
+        t.is_some_and(|t| t.fields.iter().any(|f| f.declared_in.is_some_and(|o| o != table)))
+    };
+    match &s.engine.object_facts[table as usize].table_type {
+        None | Some(Normal) => {}
+        Some(Temporary | Crm) if !field_added() => {}
+        Some(_) => return None,
+    }
+    if declaring.len() < 2 {
+        return Some(&[]);
+    }
+    let orders = &s.engine.program.table_extension_order;
+    let at = orders.binary_search_by_key(&table, |(t, _)| *t).ok()?;
+    let by_file = orders[at].1.as_deref()?;
+    declaring.iter().all(|e| by_file.contains(e)).then_some(by_file)
+}
+
+/// The place of table extension `ext` in `by_file` ([`extension_places`]); 0 for the one extension of a table.
+fn place_in(by_file: &[u32], ext: u32) -> usize {
+    by_file.iter().position(|&x| x == ext).unwrap_or(0)
 }
 
 impl Session {
@@ -340,11 +414,24 @@ impl Session {
                 }
             }
             "FieldRef" => {
+                if let Some(e) = self.fieldref_never_assigned_filter(&sig.name, &lib.borrow(), args, setrange) {
+                    return Err(e);
+                }
                 self.fieldref_arg_values(&sig.name, &lib, args)?;
+                if let (LibraryValue::FieldRef(rec, pos), true) = (&*lib.borrow(), reads_for_field(&sig.name)) {
+                    self.held_options_into_field(rec, *pos, sig.name == "SetRange", args)?;
+                }
                 if matches!(sig.name.as_str(), "SetRange" | "SetFilter") {
                     self.fieldref_setrange_convert(&sig.name, &lib, args, setrange)?;
                 }
-                self.fieldref_op(&sig.name, &lib, args)
+                let written = self.fieldref_op(&sig.name, &lib, args);
+                // A filter written through a FieldRef is a write of the record behind it (the page's filter reading counts writes).
+                if let (true, LibraryValue::FieldRef(rec, _)) =
+                    (matches!(sig.name.as_str(), "SetRange" | "SetFilter"), &*lib.borrow())
+                {
+                    rec.borrow_mut().filter_generation.bump();
+                }
+                written
             }
             "KeyRef" => self.keyref_op(&sig.name, &lib, args),
             "DataTransfer" => self.datatransfer_op(&sig.name, &lib, args),
@@ -489,34 +576,21 @@ impl Session {
             _ => return unsupported("Evaluate into a RecordId of a table name that two tables share (not pinned)"),
         };
         if !from_number {
-            let reader = match into_variable {
-                true => KeyReader::VariableByName,
-                false => KeyReader::Place,
-            };
-            return self.record_id_of_table(object, key_text, number, reader);
+            return self.record_id_of_table(object, key_text, number, into_variable);
         }
-        // A table the number names: only a RecordId made is the assumption's; every other answer is main's, which found no
-        // table for the text: false, clean, with main's last error. That is `Ok(None)` (too many key values, :488), a
-        // `Signal::Error` (a key value the table rejects, EvaluateRecordIdTableNumber.al:140 `97413: abc`,
-        // EvaluateRecordIdTableNumberReaders.al:422-476) and a `Signal::Unsupported` (a quote not closed, :489, :518; a key
-        // shape `evaluate_record_key` refuses; a table of an app not compiled). Every other signal is raised.
-        // A key text `recordid_key_values` measures keeps the error of a value it rejects (format-evaluate/
-        // EvaluateRecordIdKeyErrors.al:71-535, corpus PR 1877); an error whose text is not measured is main's false. Main
-        // rejected it too (false, or raised as a statement), so only a reader of the error sees the new answer: the error
-        // carries the mark for its readers (`AlError::read_hits`).
+        // A table the number names. A key the table rejects is false
+        // (corpus:"SSX Evaluate RecordId"/RecordId_TableNumber_OneFieldKey `int key table number bad key`,
+        // corpus:"SSX Evaluate RecordId"/RecordId_TableNumber_Composite `number composite too many`,
+        // corpus:"SSX Evaluate RecordId Readers"/RecordId_ExistingTable_BadKeys_A, `_B`). A key text `recordid_key_values`
+        // reads keeps the error of a value it rejects (corpus:"ERK Key Errors"/RecordId_RejectedKey_1 to `_30`); an error whose
+        // text is not pinned is false alone. A key text the reader refuses is false too, where the table name refuses: a key layout
+        // no test pins, an empty value, an open quote or characters after a closing quote there or beside a value with blanks
+        // around it, a value the reader of its type refuses, and a table of an app that is not compiled. No test pins that false.
         let measured = self.measured_key_text_of(object, key_text, number);
-        match self.record_id_of_table(object, key_text, number, KeyReader::VariableByNumber) {
-            Ok(Some(id)) => {
-                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::EvaluateRecordIdTableNumber);
-                Ok(Some(id))
-            }
-            Err(Signal::Error(mut e)) if measured && !al_builtins::native::text_unpinned(&e) => {
-                e.read_hits = e
-                    .read_hits
-                    .with(al_builtins::assumptions::Assumption::EvaluateRecordIdTableNumber);
-                Err(Signal::Error(e))
-            }
-            Ok(None) | Err(Signal::Error(_) | Signal::Unsupported(..)) => Ok(None),
+        match self.record_id_of_table(object, key_text, number, into_variable) {
+            Ok(Some(id)) => Ok(Some(id)),
+            Err(Signal::Error(e)) if measured && !al_builtins::native::text_unpinned(&e) => Err(Signal::Error(e)),
+            Ok(None) | Err(Signal::Error(_) | Signal::Unsupported(_)) => Ok(None),
             Err(other) => Err(other),
         }
     }
@@ -537,13 +611,13 @@ impl Session {
     }
 
     /// The RecordId of the table with object index `object` and the key `key_text` reads, for `evaluate_record_id_text`;
-    /// `None` when the key is rejected. `reader`: see `evaluate_record_key`.
+    /// `None` when the key is rejected. `into_variable`: see `evaluate_record_key`.
     fn record_id_of_table(
         &mut self,
         object: usize,
         key_text: Option<&str>,
         number: i64,
-        reader: KeyReader,
+        into_variable: bool,
     ) -> Result<Option<LibraryValue>, Signal> {
         let o = &self.engine.program.objects[object];
         if o.uncompiled {
@@ -564,7 +638,7 @@ impl Session {
                 if k.is_empty() {
                     Vec::new()
                 } else {
-                    match self.evaluate_record_key(&t, k, number, reader)? {
+                    match self.evaluate_record_key(&t, k, number, into_variable)? {
                         Some(v) => v,
                         None => return Ok(None),
                     }
@@ -838,7 +912,6 @@ impl Session {
     /// al-language-onprem-dotnet/dotnet/dotnet-interop/RecordRefGetCallerName.al); its `GetLastErrorObject` is a NavALException
     /// whose Message is the text, on every version (RecordRefGetCallerName.al:160-161, :2150-2151).
     fn rr_get_record_id_no_table(&mut self, lib: &Lib, n: u32) -> Result<Option<Value>, Signal> {
-        use al_builtins::assumptions::{Assumption, assume};
         use al_builtins::native::ExceptionKind;
         assume(Assumption::EvaluateRecordIdUnknownTableNumber);
         assume(Assumption::RecordRefGetRecordIdNoTableError);
@@ -1056,6 +1129,18 @@ impl Session {
         Ok(Value::Boolean(false))
     }
 
+    /// [`Self::field_not_found`] for `RecordRef.Field(no)`. Below the system fields and not 0 the flag leaves the text
+    /// (corpus PR 2462, LTExRaiseSitesExcludeFlag.al `RecRefFieldNotFound_AssertError`: 999, -1 and 999 on a temporary
+    /// record).
+    fn field_number_not_found(&self, t: &TableDef, no: i64) -> Signal {
+        let e = self.field_not_found(t, &no.to_string());
+        if no < i64::from(SYSTEM_FIELD_BASE) && no != 0 {
+            al_builtins::native::flag_same_text(e)
+        } else {
+            e
+        }
+    }
+
     /// `The supplied field number '<supplied>' cannot be found in the '<table caption>' table.`, code FieldNotFound
     /// (corpus:"LT RfT Meta"/Field_Invalid_Numbers names the table by its caption; corpus:"LT P107 RecRef Names"/P107_FieldByName by a name given as text).
     pub(crate) fn field_not_found(&self, t: &TableDef, supplied: &str) -> Signal {
@@ -1094,7 +1179,18 @@ impl Session {
     }
 
     pub(crate) fn recordref_op(&mut self, method: &str, lib: &Lib, args: &mut [Value]) -> Result<Value, Signal> {
+        // An operation a RecordRef method starts shares no view (`records/xrec_view_to_rec.rs`).
+        self.shared_views.ref_op_starts();
+        let r = self.recordref_op_gated(method, lib, args);
+        self.shared_views.ref_op_ends();
+        r
+    }
+
+    fn recordref_op_gated(&mut self, method: &str, lib: &Lib, args: &mut [Value]) -> Result<Value, Signal> {
         self.appended_key_ref_gate("RecordRef", method, lib)?;
+        if let LibraryValue::RecordRef(rec) = &*lib.borrow() {
+            self.mark_key_order(rec.borrow().table, method == "CurrentKeyIndex");
+        }
         // A RecordRef on a table whose filter group 1 holds an entry (`group1_sessions.rs`).
         let mut group1 = None;
         if self.global_group1.has_tables()
@@ -1107,15 +1203,15 @@ impl Session {
                 group1 = Some((rec.clone(), use_));
             }
         }
-        let new_ref_tried = crate::unopened_refs::open_attempt_on_new_ref(method, &lib.borrow());
+        let unopened_tried = crate::unopened_refs::open_attempt_on_unopened_ref(method, &lib.borrow());
         let trace = self.relation_field_no_trace_step(method, &lib.borrow(), args);
         let r = match group1 {
             Some((rec, use_)) => self.with_group1(&rec, use_, |s| s.recordref_op_inner(method, lib, args)),
             None => self.recordref_op_inner(method, lib, args),
         };
         self.relation_field_no_after_recordref_op(trace, method, &lib.borrow(), &r);
-        if new_ref_tried {
-            crate::unopened_refs::after_open_attempt(method, lib, &r);
+        if unopened_tried {
+            crate::unopened_refs::after_open_attempt(method, lib, args, &r);
         }
         // What the ref read or wrote is what IsDirty compares with. A read that found nothing leaves the buffer alone.
         let snapshot = match (&r, method) {
@@ -1137,6 +1233,17 @@ impl Session {
         r
     }
 
+    /// What `RecordRef.GetTable` refuses or raises for its source record before it looks at the ref.
+    fn get_table_source_check(&self, src: &Rec) -> Result<(), Signal> {
+        if crate::records::media_key_marked(src) {
+            return Err(Signal::unsupported(format!(
+                "RecordRef.GetTable of a record {}",
+                crate::records::MEDIA_KEY
+            )));
+        }
+        self.copied_crm_record_check(src)
+    }
+
     fn recordref_op_inner(&mut self, method: &str, lib: &Lib, args: &mut [Value]) -> Result<Value, Signal> {
         match method {
             "Open" => return self.rr_open(lib, args),
@@ -1148,7 +1255,7 @@ impl Session {
             // Close and Clear leave the ref unusable; closing an unopened ref is harmless. A closed ref is kept apart from one
             // never opened (`unopened_refs.rs`).
             "Close" => {
-                *lib.borrow_mut() = LibraryValue::ClosedRecordRef;
+                crate::unopened_refs::close(lib);
                 return Ok(Value::Null);
             }
             // Doc (RecordRef.GetTable): the ref takes the record variable's table, buffer and
@@ -1157,8 +1264,8 @@ impl Session {
             // A ref that was never opened takes its table from the record (Assert.RecordIsEmpty does this).
             "GetTable" => {
                 let from_variant = std::mem::take(&mut self.variant_refs.get_table);
-                if matches!(args.first(), Some(Value::Record(src)) if crate::records::media_key_marked(src)) {
-                    return unsupported(format!("RecordRef.GetTable of a record {}", crate::records::MEDIA_KEY));
+                if let Some(Value::Record(src)) = args.first() {
+                    self.get_table_source_check(src)?;
                 }
                 let src = match args.first() {
                     // Through a Variant the record keeps its filters and loses its ChangeCompany
@@ -1274,7 +1381,7 @@ impl Session {
                 self.engine.program.objects[t.object as usize].id,
             )? as i32)),
             "Name" => Ok(Value::Text(t.name.clone().into())),
-            "Caption" => self.caption_checked(&t).map(|c| Value::Text(c.into())),
+            "Caption" => self.recordref_caption(&t),
             // corpus:"Test RecordRef GetSet"/RecordRef_CurrentCompany_ReturnsNonEmpty, corpus:"Test RecordRef GetSet"/RecordRef_RecordId_InsertedRecord_NonEmpty pins only that it is not empty.
             "CurrentCompany" => Ok(Value::Text(self.current_company_of(&rec).into())),
             "ChangeCompany" => self.change_company(&rec, args),
@@ -1289,7 +1396,7 @@ impl Session {
                 // corpus:"PW FilterGroup Or Probe"/OrGroup_RecordRef).
                 Self::filter_group(&rec, args)
             }
-            "GetFilters" => self.get_filters(&rec, &t, false).map(|s| Value::Text(s.into())),
+            "GetFilters" => Ok(Value::Text(self.get_filters(&rec, &t, FiltersOf::RecordRef)?.into())),
             "GetView" => {
                 let use_names = match args.first() {
                     Some(v) => ops::truthy(v)?,
@@ -1330,23 +1437,12 @@ impl Session {
             // exist" naming the Guid (corpus:"PX Enum Probe"/RecordRef_GetBySystemId_FoundAndNotFound, corpus:"PX Enum Probe"/RecordRef_GetBySystemId_ResultUnused, corpus:"PX Enum Probe"/RecordRef_GetBySystemId_WithFilters_AndClosedRef).
             "GetBySystemId" => {
                 // The same read as Record.GetBySystemId (corpus:"LT AE Dependency Reads" `Customer_getbysystemid_*`).
-                if self.permission_checks() {
-                    self.permission_gate_record(RecordOp::GetBySystemId, &rec, args, RecordCaller::RecordRef)?;
-                }
-                self.get_by_system_id(&rec, &t, args, RecordCaller::RecordRef)
+                self.recordref_get_by_system_id(&rec, &t, args)
             }
             "AddLink" | "DeleteLink" | "DeleteLinks" | "HasLinks" | "CopyLinks" => {
                 self.record_links(record_method(method), &rec, &t, args)
             }
-            "Duplicate" => {
-                // A duplicate of a temporary RecordRef is temporary and sees the same rows (record/
-                // corpus:"PA RecordRef Contracts"/Duplicate_OfTemporaryRef: `istemporary=Yes count=1`).
-                let copy = rec.borrow().clone();
-                Ok(handle(
-                    "RecordRef",
-                    LibraryValue::RecordRef(Rc::new(RefCell::new(copy))),
-                ))
-            }
+            "Duplicate" => self.rr_duplicate(&rec),
             "SystemIdNo" | "SystemCreatedAtNo" | "SystemCreatedByNo" | "SystemModifiedAtNo" | "SystemModifiedByNo" => {
                 let field = method.trim_end_matches("No").replace("SystemIdNo", "SystemId");
                 match t.fields.iter().find(|f| f.name == field) {
@@ -1374,7 +1470,10 @@ impl Session {
             // As Record.Truncate: every row the filters select goes, with or without the argument
             // (corpus:"LT P92 Counts"/Truncate_Unfiltered, corpus:"LT P92 Counts"/Truncate_WithFilter, corpus:"LT P92 Counts"/Truncate_WithoutTriggerArgument, Truncate_Unfiltered, Truncate_WithFilter,
             // Truncate_WithoutTriggerArgument).
-            "Truncate" => self.recordref_record_op(method, &rec, args),
+            "Truncate" => {
+                self.recordref_permission_call();
+                self.recordref_record_op(method, &rec, args)
+            }
             // Field(FieldName): the name is matched case-insensitively and as given, never trimmed, and a caption is not a
             // name; an unknown name raises FieldNotFound with the supplied text
             // (corpus:"LT P107 RecRef Names"/P107_FieldByName).
@@ -1423,7 +1522,7 @@ impl Session {
                     // A number no field has: -1, a gap, 99999, the largest Integer and 10000 raise FieldNotFound
                     // (corpus:"LT RfT Meta"/Field_Invalid_Numbers). The rest of the system range is not pinned.
                     None if no < i64::from(SYSTEM_FIELD_BASE) || no == i64::from(i32::MAX) => {
-                        Err(self.field_not_found(&t, &no.to_string()))
+                        Err(self.field_number_not_found(&t, no))
                     }
                     None => unsupported(format!(
                         "RecordRef.Field({no}) on a field {} does not have (error text not pinned yet)",
@@ -1450,13 +1549,9 @@ impl Session {
                         && !self.field_removed(&t, i)
                 })))
             }
-            "FieldCount" => Ok(Value::Integer(enumerable_fields(self, &t).len() as i32)),
+            "FieldCount" => Ok(Value::Integer(enumerable_fields(self, &t).fields.len() as i32)),
             "FieldIndex" => {
                 let i = int_arg(args, 0)?;
-                // Past the count the index reaches the system fields in number order: $systemId,
-                // SystemCreatedAt, SystemCreatedBy, SystemModifiedAt, SystemModifiedBy (corpus
-                // recordref-fieldref/recordref/TestRecordRefRuntimeContracts.al:RecordRef_FieldCount_ExcludesSystemFields_...);
-                // what follows them is not pinned.
                 // Index 0 is the timestamp field, number 0, on every major (misc/lt-probes-needed-4/
                 // corpus:"LT PnD Removed Field Ref"/FieldByIndex `index0`).
                 if i == 0 {
@@ -1464,82 +1559,61 @@ impl Session {
                         return Ok(handle("FieldRef", LibraryValue::FieldRef(rec, pos)));
                     }
                 }
-                let normal = enumerable_fields(self, &t);
-                let reached = usize::try_from(i - 1).ok().and_then(|i| match normal.get(i) {
-                    Some(&p) => Some(p),
-                    None => {
-                        let id = SYSTEM_FIELD_BASE + (i - normal.len()) as u32;
-                        (id <= SYSTEM_FIELD_BASE + 4)
-                            .then(|| t.fields.iter().position(|f| f.id == id))
-                            .flatten()
-                    }
-                });
-                match reached {
+                match enumerable_fields(self, &t).at(&t, i) {
                     Some(pos) => Ok(handle("FieldRef", LibraryValue::FieldRef(rec, pos))),
                     // corpus:"Probe RowVer FieldActive"/FieldActive_FalseForADisabledField_TrueForPendingObsolete.
-                    None => Err(Signal::Error(Box::new(al_builtins::native::AlError {
-                        message: "Index out of bounds.".into(),
-                        code: "IndexOutOfBounds".into(),
-                        call_stack: String::new(),
-                        ..Default::default()
-                    }))),
+                    None => {
+                        let e = index_out_of_bounds();
+                        // The flag: corpus PR 2462, LTExRaiseSitesExcludeFlag.al `RecRefFieldNotFound_AssertError`
+                        // `fieldindex_999`; a negative index through assumption `last-error-flag-runtime-errors`.
+                        Err(if i != 0 {
+                            al_builtins::native::flag_same_text(e)
+                        } else {
+                            e
+                        })
+                    }
                 }
             }
-            "KeyCount" => Ok(Value::Integer(key_count(&self.base_table(&t)) as i32)),
+            "KeyCount" => {
+                let bt = self.base_table(&t);
+                Ok(Value::Integer(self.table_keys(&bt).count() as i32))
+            }
             "CurrentKey" => self.record_meta_op(RecordOp::CurrentKey, &rec, &t, args),
             // corpus:"Probe RecordRef Key Index"/CurrentKeyIndex_NumbersTheKeysAndTheHiddenSystemIdKey, corpus:"Probe RecordRef Key Index"/CurrentKeyIndex_OutsideTheKeys_RaisesKeyNotFound, corpus:"Probe RecordRef Key Index"/CurrentKeyIndex_KeepsTheDirection_AndResetGoesBackToTheFirstKey, corpus:"Probe RecordRef Key Index"/CurrentKeyIndex_AfterGetTable_FollowsTheRecordsCurrentKey, corpus:"Probe RecordRef Key Index"/SeedComposite. Keys number from 1 in
             // declaration order and the hidden SystemId key is last; an index outside them raises
             // DB:KeyNotFound; a current key of fields no declared key starts with reports -1.
-            "CurrentKeyIndex" => {
-                let bt = self.base_table(&t);
-                let base = bt.keys.len();
-                if let Some(v) = args.first() {
-                    let i = int_arg(std::slice::from_ref(v), 0)?;
-                    let count = key_count(&bt) as i64;
-                    if i < 1 || i > count {
-                        return Err(Signal::Error(Box::new(AlError {
-                            message: format!("The {} table does not have an active key at index {i}.", t.name),
-                            code: "DB:KeyNotFound".into(),
-                            call_stack: String::new(),
-                            ..Default::default()
-                        })));
-                    }
-                    let mut r = rec.borrow_mut();
-                    if (i as usize) <= base {
-                        r.key = i as usize - 1;
-                        r.adhoc = None;
-                    } else {
-                        let fields = key_fields(&bt, base).expect("a counted key");
-                        r.key = base;
-                        r.adhoc = Some((base, fields));
-                    }
-                    return Ok(Value::Integer(i as i32));
-                }
-                let r = rec.borrow();
-                Ok(Value::Integer(match &r.adhoc {
-                    _ if r.key < base => r.key as i32 + 1,
-                    Some((_, f)) if r.key == base && key_fields(&bt, base).as_ref() == Some(f) => base as i32 + 1,
-                    _ => -1,
-                }))
-            }
-            "KeyIndex" => {
-                let i = int_arg(args, 0)?;
-                match usize::try_from(i - 1)
-                    .ok()
-                    .filter(|k| *k < key_count(&self.base_table(&t)))
-                {
-                    Some(k) => Ok(handle("KeyRef", LibraryValue::KeyRef(rec, k))),
-                    None => unsupported(format!(
-                        "RecordRef.KeyIndex({i}) out of range (error text not pinned yet)"
-                    )),
-                }
-            }
+            "CurrentKeyIndex" => self.recordref_current_key_index(rec, &t, args),
+            "KeyIndex" => self.recordref_key_index(rec, &t, args),
             // Doc (RecordRef.SetTable): the record variable takes the ref's buffer and
             // filters. The corpus pins that the Record's old buffer does not flow into the
             // ref (corpus:"Test RecordRef GetSetTable"/RecordRef_SetTable_FieldRef_ReturnsDefault_WithoutFind, corpus:"Test RecordRef GetSetTable"/RecordRef_SetTable_SetRangeFindFirst_LoadsData).
-            "SetTable" => self.rr_set_table(&rec, lib, args),
+            "SetTable" => self.rr_set_table_counted(&rec, lib, args),
             other => unsupported(format!("RecordRef.{other}")),
         }
+    }
+
+    /// `RecordRef.Duplicate`. A duplicate of a temporary RecordRef is temporary and sees the same rows (record/
+    /// corpus:"PA RecordRef Contracts"/Duplicate_OfTemporaryRef: `istemporary=Yes count=1`).
+    fn rr_duplicate(&self, rec: &Rec) -> Result<Value, Signal> {
+        self.copied_crm_record_check(rec)?;
+        let mut copy = rec.borrow().clone();
+        copy.crm_opened.into_new_record();
+        Ok(handle(
+            "RecordRef",
+            LibraryValue::RecordRef(Rc::new(RefCell::new(copy))),
+        ))
+    }
+
+    /// `RecordRef.SetTable`: the record variable took the ref's filters and order, a write of both (the page's filter
+    /// reading and the part's order reset count writes, `filter_generation`).
+    fn rr_set_table_counted(&mut self, rec: &Rec, lib: &Lib, args: &[Value]) -> Result<Value, Signal> {
+        let set = self.rr_set_table(rec, lib, args);
+        if let Some(Value::Record(dst)) = args.first() {
+            let mut d = dst.borrow_mut();
+            d.filter_generation.bump();
+            d.filter_generation.bump_order();
+        }
+        set
     }
 
     /// `RecordRef.SetTable(Rec [, ShareTable])` and `RecordRef.SetTable(Variant)`; after it, whatever it gave, the record of the
@@ -1552,7 +1626,7 @@ impl Session {
         }
         let done = self.rr_set_table_into(rec, lib, args);
         crate::blob_transfer::recordref_set_table_ran(rec);
-        // A key moved this way is no cell of TempBlobEmptyInsertShare.al (`temp_blob_share::measured_detach`).
+        // A key moved this way is no cell of TempBlobEmptyInsertShare.al (`temp_blob_share::measured_open`).
         if let Some(Value::Record(dst)) = args.first()
             && let Some(id) = &dst.borrow().temp_id
         {
@@ -1630,6 +1704,7 @@ impl Session {
         // SetTable_TempIntoPermanent_State, _Insert, _ModifyDelete, _FilteredSource, SetTable_PermanentIntoTemporary_State).
         // The record keeps its own SecurityFiltering, also one a SecurityFiltering(x) call set (al-language/reports/runtime/
         // SFSecurityFilteringFlow.al:236-250, :261-265); ReadIsolation passes, below.
+        self.open_crm_record(dst)?;
         if !Rc::ptr_eq(rec, dst) {
             let s = rec.borrow();
             // SetTable does not move the target either (:123-127); GetTable takes the company.
@@ -1649,14 +1724,17 @@ impl Session {
             if let Some(how) = BlobMove::set_table(args.len(), share) {
                 self.move_blobs(s.table as usize, &mut d.fields, Some(&before), how, self.holder(&s))?;
             }
+            Session::blobs_of_other_record(&d, &s.fields);
             d.probed_source = crate::blob_transfer::set_table_target(&d, share, self.commits);
-            d.filters = s.filters.clone();
+            d.filters.assign(s.filters.clone());
             d.key = s.key;
             d.adhoc = s.adhoc.clone();
             d.ascending = s.ascending;
             d.position = s.position.clone();
+            d.take_buffer_marks(&s);
             d.load.buffer = s.load.buffer.clone();
             d.load.partial = s.load.partial;
+            d.load.write_mark = s.load.write_mark;
             Self::set_table_load_list(&s, &mut d, share);
             // Record.IsDirty of the record compares with what the RecordRef last read or wrote
             // (corpus:"LT Y8 Record Is Dirty Shapes"/Y8_IsDirty_Copies `settable_read_row` No, `settable_changed_row` Yes).
@@ -1690,16 +1768,22 @@ impl Session {
         };
         let t = self.table(&rec)?;
         match method {
-            // Every key a table declares is enabled: the lowerer does not read key
-            // properties, and no corpus key sets Enabled = false.
-            "Active" => Ok(Value::Boolean(true)),
-            "FieldCount" => Ok(Value::Integer(key_fields(&t, k).map_or(0, |f| f.len()) as i32)),
+            // A key with Enabled = false is not active (`key_enabled.rs`); every other key is.
+            "Active" => Ok(Value::Boolean(self.key_enabled(
+                &t,
+                k,
+                rec.borrow().temporary,
+                &KeyUse::Active,
+            ))),
+            "FieldCount" => Ok(Value::Integer(
+                self.table_keys(&t).fields(k).map_or(0, |f| f.len()) as i32
+            )),
             "Record" => Ok(handle("RecordRef", LibraryValue::RecordRef(rec))),
             "FieldIndex" => {
                 let i = int_arg(args, 0)?;
                 match usize::try_from(i - 1)
                     .ok()
-                    .and_then(|i| key_fields(&t, k).and_then(|f| f.get(i).copied()))
+                    .and_then(|i| self.table_keys(&t).fields(k).and_then(|f| f.get(i).copied()))
                 {
                     Some(pos) => Ok(handle("FieldRef", LibraryValue::KeyFieldRef(rec, pos))),
                     // corpus:"Test Type System Contracts"/Boolean_AND_FalseLeftOperand_RightOperandThatRaises_StillRaises pins the fragment "Index out of bounds"
@@ -1733,6 +1817,7 @@ impl Session {
         if let Value::Unknown(why) = &v {
             return unsupported(why.to_string());
         }
+        crate::platform::value_read::column_read(&self.engine, t.object as usize, pos);
         self.relation_field_no_fieldref_value(rec, pos)?;
         self.note_fieldref_read_of_queue(rec, t, pos);
         // A coverage Test ID read by number: no pinned shape (platform::coverage_test_id_refusal).
@@ -1769,27 +1854,76 @@ impl Session {
         if rec.borrow().load.partial {
             rec.borrow_mut().load.touch(pos);
         }
-        if let (Value::Option(o, _), Ok(Some((false, members)))) = (&v, self.members_of_field(t, pos)) {
-            let captions: std::sync::Arc<[String]> = members.iter().map(|m| m.2.clone()).collect::<Vec<_>>().into();
-            return Ok(Value::Option(*o, captions));
+        let v = match (v, self.members_of_field(t, pos)) {
+            (Value::Option(o, _), Ok(Some((false, members)))) => Value::Option(o, member_captions(&members)),
+            (v, _) => v,
+        };
+        Ok(self.fieldref_option_value(v, t, pos))
+    }
+
+    /// `v`, what `FieldRef.Value` reads from the field at `pos` of `t`: the value of an Option field without OptionCaptionML
+    /// carries its field, so that a reader shows the caption in the language in force at the read
+    /// (`al_builtins::conv::option_field_variant`).
+    fn fieldref_option_value(&self, v: Value, t: &al_data::TableDef, pos: usize) -> Value {
+        let table = self.engine.program.objects[t.object as usize].id;
+        let numbers = table.and_then(|n| Some((i32::try_from(n).ok()?, i32::try_from(t.fields[pos].id).ok()?)));
+        match (v, numbers) {
+            (Value::Option(ordinal, members), Some((table, field)))
+                if matches!(t.fields[pos].ty, RtType::Option(_))
+                    && self.field_property(t, pos, "OptionCaptionML").is_none() =>
+            {
+                Value::CaptionedOption(Box::new(CaptionedOption {
+                    ordinal,
+                    members,
+                    table,
+                    field,
+                    source: OptionSource::FieldRef {
+                        language: al_builtins::format::FormatCtx::language(self),
+                    },
+                }))
+            }
+            (v, _) => v,
         }
-        Ok(v)
     }
 
     fn fieldref_op(&mut self, method: &str, lib: &Lib, args: &mut [Value]) -> Result<Value, Signal> {
+        // How this call's value was written. Taken here, before any trigger runs, so that a write a trigger makes does not
+        // read it.
+        let written = self.written_arg.take();
+        if !matches!(
+            &*lib.borrow(),
+            LibraryValue::FieldRef(..) | LibraryValue::KeyFieldRef(..)
+        ) {
+            for a in args.iter_mut() {
+                *a = option_field_variant::read(std::mem::replace(a, Value::Null), false);
+            }
+        }
         if matches!(&*lib.borrow(), LibraryValue::UserNameFieldRef { .. }) {
             return self.user_name_fieldref_op(method, lib, args);
         }
-        let (rec, pos) = match &*lib.borrow() {
-            LibraryValue::FieldRef(r, p) | LibraryValue::KeyFieldRef(r, p) => (r.clone(), *p),
+        let (rec, pos, written) = match &*lib.borrow() {
+            LibraryValue::FieldRef(r, p) => (r.clone(), *p, written),
+            // A FieldRef of `KeyRef.FieldIndex` given a typed Boolean is not measured: written as any other value.
+            LibraryValue::KeyFieldRef(r, p) => (
+                r.clone(),
+                *p,
+                written.filter(|w| !matches!(w, WrittenArg::FieldRefBoolean)),
+            ),
             // Name, Number, Value(), Type, Length and Record raise on a FieldRef that was never assigned
             // (corpus:"PS FieldRef Probe" UnassignedFieldRef_Members).
             _ if matches!(method, "Name" | "Number" | "Type" | "Length" | "Record")
                 || (method == "Value" && args.is_empty()) =>
             {
-                return Err(fieldref_not_initialized());
+                let e = fieldref_not_initialized();
+                // The flag: corpus PR 2462, LTExRaiseSitesExcludeFlag.al `FieldRefUninit_AssertError`.
+                let measured = fieldref_unassigned(&lib.borrow()) && matches!(method, "Name" | "Value");
+                return Err(if measured {
+                    al_builtins::native::flag_same_text(e)
+                } else {
+                    e
+                });
             }
-            LibraryValue::Empty if unassigned_member_with_args_measured(method, args) => {
+            l if fieldref_unassigned(l) && unassigned_member_with_args_measured(method, args) => {
                 return Err(fieldref_not_initialized());
             }
             _ => {
@@ -1812,6 +1946,11 @@ impl Session {
                 // `after_opt` = Erste, recordref/lt-refs/RfTValue*.al:Value_Get_Defaults).
                 None => self.fieldref_value_get(&rec, &t, pos),
                 Some(v) => {
+                    // A Text or Code field takes the caption of a held Option, any other field its ordinal.
+                    let v = &match &field.ty {
+                        RtType::Text(_) | RtType::Code(_) => option_field_variant::read_text(self, v.clone()),
+                        _ => option_field_variant::read(v.clone(), false),
+                    };
                     // Assigning Value does not run OnValidate (that is `Validate`). An Enum value goes into a Text or Code field as its caption
                     // (Code in upper case): corpus:"LT Enum To Text FieldRef"/FieldRefValue_EnumToTextField_PerMember,
                     // FieldRefValue_EnumToCodeField. A number goes in as its Format text; one longer than the field raises and leaves
@@ -1850,9 +1989,9 @@ impl Session {
                     {
                         crate::recmeta::tdd_fits(f, v)?;
                     }
-                    let v = self.fieldref_value_into(&rec, &t, pos, &field.ty, v)?;
+                    let v = self.fieldref_value_into(&rec, &t, pos, &field.ty, v, written)?;
                     if let Value::Decimal(d) = &v {
-                        self.decimal_field_range(&rec, pos, *d, ops::FieldWrite::FieldRefValue)?;
+                        self.decimal_field_range(&rec, pos, *d, ops::FieldWrite::Other, || false)?;
                     }
                     let mut r = rec.borrow_mut();
                     let kind = || self.blob_field_kind(t.object as usize, pos);
@@ -1863,7 +2002,8 @@ impl Session {
                         Holder::Other,
                         kind,
                     )?;
-                    crate::platform::relation_field_no_readers::al_write(&mut r.fields, pos, v);
+                    crate::platform::assumed_value::al_write(&mut r.fields, pos, v);
+                    crate::partial::note_buffer_write(&mut r);
                     if r.load.partial {
                         r.load.written(pos);
                     }
@@ -1928,15 +2068,19 @@ impl Session {
                         .as_ref()
                         .is_some_and(|s| s.fields[pos].stored || s.fields[pos].flow_filter);
                 if stored {
-                    return unsupported("FieldRef.CalcField of a field that is not a FlowField (not pinned)");
+                    if !self.field_ref_calc_field_of_normal_measured(t.object as usize, pos) {
+                        return unsupported("FieldRef.CalcField of a field that is not a FlowField (not pinned)");
+                    }
+                    assume(Assumption::LastErrorFlagRuntimeErrors);
                 }
+                self.field_ref_calc_with_no_company(&rec, &t, pos)?;
                 // A page background task's repeated FieldRef.CalcField answers from the query cache as Record.CalcFields does.
                 let read = self.mark_al_record_read(RecordOp::CalcFields, true);
                 let r = self.flow_op_asked(
                     RecordOp::CalcFields,
                     &rec,
                     &[Value::Integer(pos as i32)],
-                    crate::flowfields::Asked::Other,
+                    temporary_field_ref_asked(&rec),
                 );
                 self.unmark_al_record_read(read);
                 r
@@ -1991,10 +2135,12 @@ impl Session {
                 {
                     return unsupported("FieldRef.CalcSum on a field of another type (not pinned)");
                 }
+                self.permission_gate_fieldref_calc_sum(&rec)?;
                 self.calc_sums(&rec, &[pos])?;
+                crate::partial::note_buffer_write(&mut rec.borrow_mut());
                 Ok(Value::Boolean(true))
             }
-            "Validate" => self.fieldref_validate(&rec, &t, pos, args),
+            "Validate" => self.fieldref_validate(&rec, &t, pos, args, written),
             "TestField" | "FieldError" => {
                 let mut a = vec![Value::Integer(pos as i32)];
                 a.extend(args.iter().cloned());
@@ -2030,6 +2176,20 @@ impl Session {
     }
 }
 
+/// The captions of `members`, in their order, as an Option value holds them.
+pub(crate) fn member_captions(members: &[(i32, String, String)]) -> std::sync::Arc<[String]> {
+    members.iter().map(|m| m.2.clone()).collect::<Vec<_>>().into()
+}
+
+/// Whether `FieldRef.<method>` turns its value into one of the field's type.
+fn reads_for_field(method: &str) -> bool {
+    matches!(method, "SetRange" | "SetFilter" | "Validate")
+}
+
+fn index_out_of_bounds() -> Signal {
+    crate::transactions::al_error_code("Index out of bounds.", "IndexOutOfBounds")
+}
+
 /// The error of a member called on a FieldRef that holds no field (corpus:"PS FieldRef Probe" UnassignedFieldRef_Members).
 pub(crate) fn fieldref_not_initialized() -> Signal {
     Signal::Error(Box::new(AlError {
@@ -2040,13 +2200,13 @@ pub(crate) fn fieldref_not_initialized() -> Signal {
     }))
 }
 
-/// The members with arguments measured on a FieldRef that holds no field, both never assigned and after `Clear`, which the
-/// runtime cannot tell apart. The error names the FieldRef handle the call goes through, so the value of an argument is not part
-/// of the shape; the argument types are.
+/// The members with arguments measured on a FieldRef that holds no field, both never assigned and after `Clear`. The error names
+/// the FieldRef handle the call goes through, so the value of an argument is not part of the shape; the argument types are.
 /// - The filter members (corpus:"LT FrU Unassigned Filters"/Unassigned_SetRange_Forms,
 ///   corpus:"LT FrU Unassigned Filters"/Unassigned_SetFilter_GetFilter_Range, corpus:"LT FrU Unassigned Filters"/Cleared_Filter_Members): SetRange with no argument or one Text, SetFilter with
 ///   one Text and no placeholder value, GetFilter and GetRangeMin. SetRange with an Integer or two values, SetFilter(''),
-///   GetRangeMax were measured only never assigned (corpus:"LT FrU Unassigned Filters"/Unassigned_SetRange_Forms, corpus:"LT FrU Unassigned Filters"/Unassigned_SetFilter_GetFilter_Range) and keep the refusal.
+///   SetFilter with an Integer value and GetRangeMax were measured only never assigned: `unopened_refs.rs`
+///   `fieldref_never_assigned_filter`.
 /// - The setter Value(x) and `Value := x`: see [`unassigned_setter_measured`].
 fn unassigned_member_with_args_measured(method: &str, args: &[Value]) -> bool {
     match (method, args) {
@@ -2054,6 +2214,14 @@ fn unassigned_member_with_args_measured(method: &str, args: &[Value]) -> bool {
         ("SetRange", [Value::Text(t)]) | ("SetFilter", [Value::Text(t)]) => !t.is_empty(),
         ("Value", [v]) => unassigned_setter_measured(v),
         _ => false,
+    }
+}
+
+impl Session {
+    /// RecordRef.Caption: the measured own-app extension readers.
+    fn recordref_caption(&self, t: &TableDef) -> Result<Value, Signal> {
+        self.caption_checked(t, crate::translations::CaptionReader::RecordRefCaption)
+            .map(|c| Value::Text(c.into()))
     }
 }
 
@@ -2265,7 +2433,7 @@ impl Session {
 
     /// The members of an Option or Enum field as (ordinal, name, caption), in declared order.
     pub(crate) fn members_of_field(&self, t: &TableDef, pos: usize) -> Result<Option<FieldMembers>, Signal> {
-        self.members_of_field_in(t, pos, false)
+        self.members_of_field_in(t, pos, None)
     }
 
     /// [`Self::members_of_field`]; with `session_language`, a field with OptionCaptionML takes the captions of the session
@@ -2275,8 +2443,9 @@ impl Session {
         &self,
         t: &TableDef,
         pos: usize,
-        session_language: bool,
+        read: Option<CaptionRead>,
     ) -> Result<Option<FieldMembers>, Signal> {
+        let session_language = read.is_some();
         match &t.fields[pos].ty {
             RtType::Enum(id) => {
                 self.note_enum(*id);
@@ -2302,6 +2471,13 @@ impl Session {
                 Ok(Some((true, members)))
             }
             RtType::Option(names) => {
+                // `FieldRef.OptionCaption` of a plain OptionCaption is the captions in force (assumption
+                // `translated-option-fieldref-value-text`, corpus PR 2594 TranslatedOptionCaptionValuesDa.al).
+                if let Some(read) = read
+                    && let Some(members) = self.captions_in_force_members(t, pos, names, read)
+                {
+                    return Ok(Some((false, members)));
+                }
                 // A table field's OptionCaptionML gives the captions of the session language (record/table-properties/
                 // corpus:"LT X Table Props Tests"/OptionCaptionML_Field_CaptionPerLanguage).
                 let ml = self.field_property(t, pos, "OptionCaptionML");
@@ -2309,9 +2485,7 @@ impl Session {
                 // OptionCaption reads the file's unit (step 2, `option_caption_translation`).
                 let mut translated = None;
                 if ml.is_some() || self.field_property(t, pos, "OptionCaption").is_some() {
-                    if let Some(why) = self.translated_read_refusal(t.object as usize, || {
-                        format!("the OptionCaption of field {} of table {}", t.fields[pos].name, t.name)
-                    }) {
+                    if let Some(why) = self.option_caption_refusal(t, pos) {
                         if !session_language {
                             return unsupported(why);
                         }
@@ -2367,8 +2541,13 @@ impl Session {
     fn enum_metadata(&self, method: &str, t: &TableDef, pos: usize, args: &[Value]) -> Result<Value, Signal> {
         // OptionCaption and OptionMembers of a field with OptionCaptionML are pinned (corpus:"LT X Table Props Tests"/OptionCaptionML_Field_CaptionPerLanguage); the other methods
         // are not.
-        let session_language = matches!(method, "OptionCaption" | "OptionMembers");
-        // The translated captions of an Enum field under a da-DK file (`enum_field_captions_translated`, its three readers).
+        let session_language = match method {
+            "OptionCaption" => Some(CaptionRead::All),
+            "OptionMembers" => Some(CaptionRead::Names),
+            _ => None,
+        };
+        // The translated captions of an Enum field under a da-DK or de-DE file (`enum_field_captions_translated`, its three
+        // readers).
         let translated = matches!(
             method,
             "OptionCaption" | "GetEnumValueCaption" | "GetEnumValueCaptionFromOrdinalValue"

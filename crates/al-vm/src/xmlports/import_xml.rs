@@ -62,12 +62,13 @@ impl Session {
                 if self.tx_model == TxModel::AutoRollback {
                     return unsupported("guarded XmlPort.Import with a pending write under AutoRollback (not pinned)");
                 }
-                return Err(crate::transactions::transaction_stopped());
+                return Err(self.transaction_stopped());
             }
-            if self.tx.try_depth > 0 {
+            if self.tx.try_depth > 0 && !(static_form && self.import_in_try_measured()) {
                 return unsupported("guarded XmlPort.Import inside a TryFunction (not pinned)");
             }
         }
+        let writes = self.store.writes();
         // Import begins a transaction of its own, so a write is allowed inside it even under
         // TransactionModel::None, and the transaction ends with the import
         // (codeunits/TestWriteTxTestBoundary.al:WriteTx_Test12_AnXmlPortImportMayWriteUnderNone).
@@ -86,6 +87,15 @@ impl Session {
             Err(Signal::Exit(None)) if Self::xp_flow(inst) == Some(Flow::Quit) => Ok(()),
             other => other,
         };
+        // Measured in a TryFunction: an import that succeeds and stores nothing (`import_in_try_measured`).
+        if guarded
+            && self.tx.try_depth > 0
+            && (self.store.writes() != writes || matches!(result, Err(Signal::Error(_))))
+        {
+            return unsupported(
+                "guarded XmlPort.Import inside a TryFunction, one that writes rows or fails (not pinned)",
+            );
+        }
         match result {
             Ok(()) if guarded => {
                 // The import's own transaction ends with it, so a second guarded import is not
@@ -126,7 +136,15 @@ impl Session {
             return unsupported("guarded XmlPort.Import with a pending write under AutoRollback (not pinned)");
         }
         // Whether the trapped refusal becomes the last error, and with what text, is not pinned: reading it is refused.
+        // While the company opens it is the stopped transaction's error (corpus-pr2655:"LT COS Tests", assumption
+        // `company-open-pending-transaction`).
         self.last_error = al_builtins::native::unpinned_error();
+        if self.opening_company {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::CompanyOpenPendingTransaction);
+            if let Signal::Error(e) = self.transaction_stopped() {
+                self.last_error = *e;
+            }
+        }
         Ok(true)
     }
 
@@ -148,10 +166,7 @@ impl Session {
         inst.borrow_mut().xp_text.push((XP_IMPORTED, String::new()));
         // corpus:"Probe XmlPort Contracts"/XmlPortImport_MalformedXml_Throws
         if text.is_empty() {
-            return Err(xerr(
-                "Cannot import the specified XML document because the file is empty.",
-                "XmlPortData",
-            ));
+            return Err(empty_source_error());
         }
         let tops: Vec<usize> = (0..xp.nodes.len()).filter(|&i| xp.nodes[i].parent.is_none()).collect();
         let [top] = tops[..] else {
@@ -230,6 +245,11 @@ impl Session {
         // PreserveWhiteSpace with a default namespace imports as without one (corpus PR 896, corpus:"LT NP4 XmlPort Tests"
         // Y9_XmlPort_Import_PreserveWhiteSpace_WithNamespace).
         let parsed = match &xp.default_ns {
+            None if unused_prefix_port(xp)
+                && !al_builtins::xmlport::unused_prefix_document_measured(&text, &xp.namespaces) =>
+            {
+                return unsupported(al_builtins::xmlport::UNUSED_PREFIX_DOCUMENT_OTHER);
+            }
             None => al_builtins::xmlport::parse(&text),
             Some(ns) => self.xp_parse_in_namespace(schema, top, table_root, &text, ns)?,
         };
@@ -244,7 +264,7 @@ impl Session {
                 if prefixed_import::empty_prefix_port(xp, top) {
                     return Err(prefixed_import::empty_prefix_error());
                 }
-                if let Some(e) = prefixed_import::fields_only_root(xp, top, &local, &ns) {
+                if let Some(e) = prefixed_import::fields_only_root(xp, top, &prefix, &local, &ns) {
                     return Err(e);
                 }
                 // Named prefixes on field elements do not change it (corpus:"LT Y83 Namespace Tests"/Ns_DnNsprefix,
@@ -346,6 +366,12 @@ impl Session {
                     "XmlPort import of a document that uses the prefix {prefix} without declaring it on the root (not pinned)"
                 ));
             }
+        }
+        // A root of another name in the port's namespace is not measured for such a port (corpus PR 2280 cells W1 to W3).
+        if unused_prefix_port(xp) && root.name != xp.nodes[top].xml_name {
+            return unsupported(
+                "XmlPort import of a root element of another name, for a port whose Namespaces no element uses (not pinned)",
+            );
         }
         if root.name != xp.nodes[top].xml_name {
             return Err(schema_error(format!("The '{}' element is not declared.", root.name)));
@@ -458,22 +484,19 @@ impl Session {
         };
         al_builtins::stream_live_view::follow_for_read(st)?;
         // An XML import reads the whole stream, also one read to its end before SetSource, and leaves its read position where it
-        // was (corpus:"LT QR XP Container Tests" TT_Import_SourceReadBefore, TT_ImportTwice_SameSource `source at end` No, on corpus writer TT's
-        // branch al-runtime-rs-staging-tt; former assumption `xmlport-import-whole-source` (pinned on corpus master since bump 1030)). From a position inside the stream it is not
-        // pinned. A text-format import takes the bytes from the read position on (as before those pins).
+        // was (corpus:"LT QR XP Container Tests" TT_Import_SourceReadBefore, TT_ImportTwice_SameSource `source at end` No; former
+        // assumption `xmlport-import-whole-source`, pinned on corpus master since bump 1030). From a position inside the stream:
+        // `Assumption::XmlPortXmlImportInsideSource`. A text-format import takes the bytes from the read position on.
         let bytes = if xp.format == ir::XmlFormat::Xml {
-            let (pos, len) = (st.pos, st.len());
-            if pos != 0 && pos < len {
-                return unsupported("XmlPort import of a source stream read partly before (not pinned)");
+            let pos = st.pos.get();
+            if pos != 0 && pos < st.len() {
+                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::XmlPortXmlImportInsideSource);
             }
-            // Pinned by corpus:"LT QR XP Container Tests" TT_Import_SourceReadBefore, TT_ImportTwice_SameSource (was assumption `xmlport-import-whole-source`).
-            st.pos = 0;
-            let all = st.rest();
-            st.pos = pos;
-            all
+            st.with_data(<[u8]>::to_vec)
         } else {
             st.drain()
         };
+        al_builtins::stream_borrowed::left_in(st);
         Ok(bytes)
     }
 
@@ -602,7 +625,12 @@ impl Session {
                     s.xp_text.retain(|(k, _)| *k != 9);
                     s.xp_text.push((9, self.depth.to_string()));
                 }
-                let result = self.call(schema.object, r, inst.clone(), Vec::new()).map(|_| ());
+                let run = |me: &mut Self| me.call(schema.object, r, inst.clone(), Vec::new()).map(|_| ());
+                let result = if exporting && name == "onaftergetrecord" {
+                    self.xp_run_lines_trigger(inst, schema, node, run)
+                } else {
+                    run(self)
+                };
                 self.report.flow_unwind = None;
                 inst.borrow_mut().xp_text.retain(|(k, _)| *k != 7 && *k != 9);
                 result
@@ -781,6 +809,7 @@ impl Session {
                 _ => return unsupported("XmlPort import of a field element outside a table element"),
             }
         }
+        broken_document::broken_end(elem)?;
         seq.finish(schema)
     }
 
@@ -1297,7 +1326,7 @@ impl Session {
                 other => other?,
             }
         };
-        crate::platform::relation_field_no_readers::al_write(&mut rec.borrow_mut().fields, pos, value.clone());
+        crate::platform::assumed_value::al_write(&mut rec.borrow_mut().fields, pos, value.clone());
         // One blank names member 0 of an Enum or Option as the empty text does (corpus:"LT Y72 XP TextType Enum"/BlankAttribute_Import_Literal `one blank attributes`).
         let blank = text.is_empty() || (matches!(ty, RtType::Enum(_) | RtType::Option(_)) && text.trim().is_empty());
         if let Some(shape) = self.xp_after_assign_shape(schema, node, &rec, pos)? {
@@ -1463,6 +1492,14 @@ pub(super) fn element_not_found(name: &str) -> Signal {
     )
 }
 
+/// The error of an import whose source holds nothing (corpus:"Probe XmlPort Contracts"/XmlPortImport_MalformedXml_Throws).
+pub(super) fn empty_source_error() -> Signal {
+    xerr(
+        "Cannot import the specified XML document because the file is empty.",
+        "XmlPortData",
+    )
+}
+
 /// The signal of a document the import cannot read: the .NET message of a malformed one
 /// (corpus:"Probe XmlPort Contracts"/XmlPortImport_MalformedXml_Throws), else a refusal.
 pub(super) fn read_failure(failure: ReadFailure) -> Signal {
@@ -1530,8 +1567,8 @@ fn declares_latin1(bytes: &[u8]) -> bool {
             .is_some_and(|(decl, _)| decl.contains("encoding=\"iso-8859-1\"") || decl.contains("encoding='iso-8859-1'"))
 }
 
-/// A port whose Namespaces no element uses, in a layout corpus PR 1663 measures (al-sema xmlports/measured_shapes.rs
-/// `unused_prefixes`, which gives the port this assumption): its import reads only the documents
+/// A port whose Namespaces no element uses, in a layout the assumption `xmlport-unused-namespace-prefix` measures (corpus PR 1663 and
+/// 2280; al-sema xmlports/namespaces.rs gives the port this assumption): its import reads only the documents
 /// XpUnusedNsPrefix.al XUP_Both_ExportImport :486 measures (`xml::read_tree_in`) and refuses every error after the root.
 fn unused_prefix_port(xp: &ir::XmlPort) -> bool {
     xp.assumes

@@ -1215,6 +1215,24 @@ pub fn getfield_finds_extension_fields(bc_major: u16) -> Resolved<bool> {
     resolve(TABLE, Key::new(bc_major, 0, 0))
 }
 
+/// Whether an error that an operator raises while an argument of a report column's source call is evaluated (an Integer div 0 in
+/// `Setup.Title(Row.Id div Row.Mode)`) leaves the report run wrapped as "The SourceExpr for report control '<column>' is not
+/// valid. The following error occurred: <message>" (code ReportSourceExpression) on `bc_major`: BC 28 and 29 wrap it, BC 27 leaves
+/// it unwrapped (text "Attempted to divide by zero.", code AL:DivideByZero) and `Ok := Report.SaveAs(..)` raises it too. The error
+/// of a procedure the column calls is wrapped on all three. A major that was not measured inherits the nearest one below it. Corpus
+/// pull request 2460 (assumption `report-column-source-error`),
+/// tests/al-language/reports/dataset/ColumnSourceErrorsArgs.al `Arg_Report_Op` (guarded `#if BC28PLUS`), `Arg_Cu_Op` and
+/// `Arg_Rec_Op`, on BC 27.5, 28.5 and 29.0. Not a [`Gate`] yet: a gate's evidence is a file of the pinned corpus. Consumed by
+/// `al-vm` reports/column_source_error.rs.
+pub fn report_column_operator_error_wrapped(bc_major: u16) -> Resolved<bool> {
+    const TABLE: &[(Span, bool)] = &[
+        (Span::major(27), false),
+        (Span::major(28), true),
+        (Span::major(29), true),
+    ];
+    resolve(TABLE, Key::new(bc_major, 0, 0))
+}
+
 /// Whether a host move of the test after its part's second read at the open refills the part when the host's
 /// OnAfterGetRecord asked no `Update` of it but emptied the part's temporary table (`DeleteAll`), on `bc_major`: BC 29 reads
 /// the part's row, asks OnFindRecord('=>') and reads its window, as one `Update(false)` makes it do; BC 27 and 28 read nothing
@@ -1520,6 +1538,15 @@ mod tests {
         );
         assert!(!at(26).value);
         assert!(at(26).source.is_inherited());
+    }
+
+    /// The probe cells `Arg_*_Op`: BC 27 leaves the operator error of a column's argument unwrapped, BC 28 and 29 wrap it.
+    #[test]
+    fn a_column_operator_error_is_wrapped_from_28() {
+        assert!(!report_column_operator_error_wrapped(27).value);
+        assert!(report_column_operator_error_wrapped(28).value);
+        let r = report_column_operator_error_wrapped(30);
+        assert_eq!((r.value, r.source.is_inherited()), (true, true));
     }
 
     #[test]

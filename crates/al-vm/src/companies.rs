@@ -67,14 +67,7 @@ const EMPTY_IN_CORPUS_OTHER_COMPANY: [(&str, u32); 7] = [
 impl Session {
     /// The Company table, if the program compiled it.
     pub(crate) fn company_table(&self) -> Option<std::sync::Arc<TableDef>> {
-        let oi = self
-            .engine
-            .program
-            .objects
-            .heads()
-            .iter()
-            .position(|o| o.id == Some(COMPANY_TABLE) && o.table.is_some())?;
-        self.engine.tables[oi].clone()
+        self.engine.tables[self.engine.program.objects.table(COMPANY_TABLE)?].clone()
     }
 
     /// CompanyProperty.DisplayName: non-empty (corpus:"Test BC Platform Contracts"/CompanyProperty_DisplayName_NonEmpty).
@@ -171,6 +164,13 @@ impl Session {
             .and_then(|r| al_builtins::native::text_of(&r[0]))
             .map(String::from)
             .filter(|stored| stored == name))
+    }
+
+    /// Whether the company `name` exists: `find_company`, or the corpus database's second company `My Company`, which
+    /// the Company table lacks unless `--companies` declares it (corpus PR 2323, the case "GU7586 Service Clients":
+    /// `GetUrl(ClientType::Api, 'My Company')` names an existing company, `'MY COMPANY'` does not).
+    pub(crate) fn company_exists(&self, name: &str) -> Result<bool, Signal> {
+        Ok(name == CORPUS_OTHER_COMPANY || self.find_company(name)?.is_some())
     }
 
     /// The error of a company that does not exist, for `ChangeCompany` with the answer dropped and

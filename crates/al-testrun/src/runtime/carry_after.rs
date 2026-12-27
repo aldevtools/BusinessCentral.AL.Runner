@@ -22,8 +22,16 @@ use super::run::Carried;
 use super::*;
 use std::collections::BTreeSet;
 
-/// The tables a carry left rows in, for `Unit::leak`.
-pub(super) type Leak = Option<Arc<BTreeSet<u32>>>;
+/// What a carry left, for `Unit::leak`.
+#[derive(Debug, Default)]
+pub(super) struct Left {
+    /// The tables it left rows in: a run notes in `leak_hits` the ones it reads.
+    pub(super) tables: BTreeSet<u32>,
+    /// What of it is not known: a test that reads it is refused ([`After::refused`]).
+    pub(super) unknown: al_vm::started_open::UnknownState,
+}
+
+pub(super) type Leak = Option<Arc<Left>>;
 
 /// What of a run after a carry is refused ([`After::refused`]).
 pub(super) enum Refused<'a> {
@@ -94,7 +102,7 @@ impl<'c> After<'c> {
             storage: carry.storage.clone(),
             unpinned: carry.unpinned.clone(),
             storage_by_reach: carry.storage_by_reach && super::discovery::reach_reads_storage(engine, lowered, oi),
-            unknown: if carry.unbounded { &carry.tables } else { &carry.unknown },
+            unknown: unknown_tables(carry),
             storage_why: carry.storage_why.clone(),
             unfinished: carry.unfinished.clone(),
             after_refused: carry.after_refused.clone(),
@@ -229,7 +237,7 @@ impl<'c> After<'c> {
 /// after links whose rows are not known (`Carried::unfinished`) is not known either, unless it is a known run; what the
 /// links before them left stays known (`Carried::unknown`). An unbounded carry stays unbounded (`Carried::unbounded`):
 /// every table it names counts as not known ([`After::new`]).
-pub(super) fn follow(left: &mut Carried, before: &Carried, known_run: bool) {
+pub(super) fn follow(left: &mut Carried, before: &Carried, known_run: bool, takes_numbers: bool) {
     if before.unfinished.is_some() && !known_run {
         left.unknown.extend(left.tables.iter().copied());
     }
@@ -241,21 +249,37 @@ pub(super) fn follow(left: &mut Carried, before: &Carried, known_run: bool) {
     left.storage_why = left.storage_why.take().or_else(|| before.storage_why.clone());
     left.storage.merge(&before.storage);
     left.unpinned.merge(&before.unpinned);
-    // A run that was refused for reading one of the sequences `before` did not follow (or that did not end) took its
-    // numbers from a state BC may not have had, so what it leaves of any sequence is not known either (main refused every
-    // later reader of any sequence there: `numbers_taken.rs` named all of them).
-    if !known_run && before.unpinned.kinds.contains(al_vm::StorageKind::Sequences) {
-        left.unpinned.merge(&al_vm::StorageSet::new(
+    // A link that is not a known run took its numbers from a state BC may not have had. What it leaves of any sequence is
+    // not known when a link before it changed one that is not followed by name (main's rule: it refused every later
+    // reader of any sequence there, `numbers_taken.rs` named all of them).
+    let sequences = |seq| {
+        al_vm::StorageSet::new(
             al_vm::StorageKinds::only(al_vm::StorageKind::Sequences),
-            al_vm::SeqScope::Any,
+            seq,
             Default::default(),
-        ));
+        )
+    };
+    if !known_run && before.unpinned.kinds.contains(al_vm::StorageKind::Sequences) {
+        left.unpinned.merge(&sequences(al_vm::SeqScope::Any));
+        left.followed.clear();
+    } else if !known_run && takes_numbers && !before.followed.is_empty() {
+        // The sequences an earlier link inserted and `unpinned` leaves out (`Carried::followed`): BC's run of this link
+        // started from another state and may have taken another branch, and with it a number of one of them
+        // (`takes_numbers`: `not_run_link::can_change_sequences`). They are unpinned again, as on main, and no other:
+        // with none followed, main's rule above stands alone.
+        // A link that cannot take one leaves them as they were: corpus:"LT RQ Handlers Function A" is refused as a whole in
+        // BC's order and reaches no NumberSequence call, and the sequence tests after it hold (corpus:"LT Y56 D1 Deletes"/D1_Report).
+        left.unpinned
+            .merge(&sequences(al_vm::SeqScope::Keys(before.followed.clone())));
+    } else {
+        left.followed.extend(before.followed.iter().cloned());
     }
     // After the merge: a partial link anywhere in the chain, the earlier one included, widens what the chain changed.
     let partial = left.unfinished.is_some() || left.after_refused.is_some();
     if partial && !left.storage.is_empty() {
         left.storage = al_vm::StorageSet::all();
         left.unpinned = al_vm::StorageSet::all();
+        left.followed.clear();
     }
     left.storage_by_reach |= before.storage_by_reach;
     if left.baseline.is_none() {
@@ -275,14 +299,42 @@ pub(super) fn widen_if_partial(partial: bool, set: al_vm::StorageSet) -> al_vm::
     }
 }
 
-/// The tables `carry` left rows in, for `Unit::leak`: a run notes in `leak_hits` the ones it reads.
-pub(super) fn leak(carry: Option<&Carried>) -> Leak {
-    carry.map(|c| Arc::new(c.tables.clone()))
+/// The tables of `carry` whose rows are not known.
+fn unknown_tables(carry: &Carried) -> &BTreeSet<u32> {
+    if carry.unbounded { &carry.tables } else { &carry.unknown }
 }
 
-/// Why a codeunit outside the chain with handlers is refused after a member on the TestRunnerHub (`leg` 0): BC's CI
-/// runs a codeunit with handlers through another runner than the TestRunnerHub (the file header of corpus:"LT QU Codeunit A"), so whether
-/// it runs before or after the member is not pinned.
+/// What `carry` left, for `Unit::leak`.
+pub(super) fn leak(carry: Option<&Carried>) -> Leak {
+    carry.map(|c| {
+        let unknown = al_vm::started_open::UnknownState {
+            tables: unknown_tables(c).clone(),
+            storage: c.unpinned.clone(),
+        };
+        Arc::new(Left {
+            tables: c.tables.clone(),
+            unknown,
+        })
+    })
+}
+
+/// The tables of `left` the run of a codeunit watches. The sessions its tests start must not read, when they open their company,
+/// what refuses a test: what is not known of `left`, and what the code that opened the test session's company wrote
+/// ([`crate::install::CompanyOpenWrites::refusing`]).
+pub(super) fn watch_left(
+    session: &mut Session,
+    left: &Leak,
+    open: &crate::install::CompanyOpenWrites,
+) -> BTreeSet<u32> {
+    let mut unknown = left.as_ref().map(|l| l.unknown.clone()).unwrap_or_default();
+    unknown.tables.extend(open.refusing());
+    session.set_started_open_unknown(unknown);
+    left.as_ref().map(|l| l.tables.clone()).unwrap_or_default()
+}
+
+/// Why a codeunit outside the chain with handlers is refused after a member on the TestRunnerHub
+/// (`leg` 0): the CI runs it through another runner than the TestRunnerHub (the file header of corpus:"LT QU Codeunit A"), so
+/// whether it runs before or after the member is not pinned.
 fn handlers_unpinned(lowered: &Lowered, oi: usize, leg: u8) -> Option<String> {
     (leg == 0 && has_handlers(lowered, oi)).then(|| HANDLERS_UNPINNED.to_string())
 }
@@ -453,7 +505,7 @@ mod tests {
         let table = oi(&l, "T") as u32;
         let mut left = Carried::nothing();
         left.tables.insert(table);
-        follow(&mut left, &super::super::discovery::not_known("a panic"), true);
+        follow(&mut left, &super::super::discovery::not_known("a panic"), true, false);
         let reader = oi(&l, "ReadsATable");
         let after = After::new(&engine, &l, &left, reader, 1);
         assert!(after.refusal(&run(reader, StorageKinds::NONE, Some(table))).is_some());
@@ -688,7 +740,7 @@ mod tests {
         };
         setup.unpinned = setup.storage.clone();
         setup.storage_why = Some("why".into());
-        follow(&mut setup, &onrun, true);
+        follow(&mut setup, &onrun, true, false);
         let after = After::new(&engine, &l, &setup, o, 1);
         assert!(
             after
@@ -717,10 +769,25 @@ mod tests {
             )
         };
         let (mut refused, mut known) = (Carried::nothing(), Carried::nothing());
-        follow(&mut refused, &before, false);
-        follow(&mut known, &before, true);
+        follow(&mut refused, &before, false, false);
+        follow(&mut known, &before, true, false);
         assert!(reads(&refused, "S3") && reads(&refused, "S1"));
         assert!(reads(&known, "S1") && !reads(&known, "S3"));
+        // After links that left a sequence followed by name (`Carried::followed`), only a link that can take a number itself
+        // makes it unknown (review round 3, HIGH 2), and no other sequence; one that cannot hands the name on.
+        let mut inserted = Carried::nothing();
+        inserted.followed = [key("S1")].into();
+        let (mut takes, mut cannot, mut known) = (Carried::nothing(), Carried::nothing(), Carried::nothing());
+        follow(&mut takes, &inserted, false, true);
+        follow(&mut cannot, &inserted, false, false);
+        follow(&mut known, &inserted, true, true);
+        assert!(reads(&takes, "S1") && !reads(&takes, "S3") && takes.followed.is_empty());
+        assert!(!reads(&cannot, "S1") && cannot.followed == inserted.followed);
+        assert!(!reads(&known, "S1") && known.followed == inserted.followed);
+        // With no sequence followed, a link that can take a number changes nothing (review round 4, HIGH 1): main's answer.
+        let mut none = Carried::nothing();
+        follow(&mut none, &Carried::nothing(), false, true);
+        assert!(!reads(&none, "S1") && none.unpinned.is_empty());
     }
 
     /// `follow` keeps the kinds of the links before: two links that changed one store each carry both.
@@ -730,16 +797,16 @@ mod tests {
         left.storage.kinds = StorageKinds::only(StorageKind::Sequences);
         let mut before = Carried::nothing();
         before.storage.kinds = StorageKinds::only(StorageKind::IsolatedStorage);
-        follow(&mut left, &before, true);
+        follow(&mut left, &before, true, false);
         assert_eq!(left.storage.kinds, StorageKinds::ALL);
         // Named sequences join; an unknown scope absorbs.
         let key = |n: &str| (String::new(), n.to_string());
         left.storage.seq = al_vm::SeqScope::Keys([key("A")].into());
         before.storage.seq = al_vm::SeqScope::Keys([key("B")].into());
-        follow(&mut left, &before, true);
+        follow(&mut left, &before, true, false);
         assert_eq!(left.storage.seq, al_vm::SeqScope::Keys([key("A"), key("B")].into()));
         before.storage.seq = al_vm::SeqScope::Any;
-        follow(&mut left, &before, true);
+        follow(&mut left, &before, true, false);
         assert_eq!(left.storage.seq, al_vm::SeqScope::Any);
     }
 
@@ -760,20 +827,20 @@ mod tests {
         before.storage = only_seq.clone();
         let mut stopped = Carried::nothing();
         stopped.unfinished = Some("stopped".into());
-        follow(&mut stopped, &before, false);
+        follow(&mut stopped, &before, false, false);
         assert_eq!(stopped.storage, all);
         let mut after_refused = Carried::nothing();
         after_refused.after_refused = Some(super::super::after_refused::Step::new("refused install code", "why"));
         before.storage = only_iso.clone();
-        follow(&mut after_refused, &before, true);
+        follow(&mut after_refused, &before, true, false);
         assert_eq!(after_refused.storage, all);
         // A clean link after a clean link keeps the united kinds; a partial link with nothing before it changed nothing.
         let mut clean = Carried::nothing();
-        follow(&mut clean, &before, true);
+        follow(&mut clean, &before, true, false);
         assert_eq!(clean.storage, only_iso);
         let mut empty = Carried::nothing();
         empty.unfinished = Some("stopped".into());
-        follow(&mut empty, &Carried::nothing(), false);
+        follow(&mut empty, &Carried::nothing(), false, false);
         assert_eq!(empty.storage, none);
         // The partial link first, a clean link after it (round 2 HIGH 1): the first link's diff is empty, the second changes
         // one store, a later reader of the other store may not be served.
@@ -781,13 +848,13 @@ mod tests {
         stopped_first.unfinished = Some("stopped".into());
         let mut clean_after = Carried::nothing();
         clean_after.storage = only_seq.clone();
-        follow(&mut clean_after, &stopped_first, true);
+        follow(&mut clean_after, &stopped_first, true, false);
         assert_eq!(clean_after.storage, all);
         let mut refused_first = Carried::nothing();
         refused_first.after_refused = Some(super::super::after_refused::Step::new("refused install code", "why"));
         let mut clean_after = Carried::nothing();
         clean_after.storage = only_iso.clone();
-        follow(&mut clean_after, &refused_first, true);
+        follow(&mut clean_after, &refused_first, true, false);
         assert_eq!(clean_after.storage, all);
     }
 }

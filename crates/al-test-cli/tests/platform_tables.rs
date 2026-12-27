@@ -187,11 +187,7 @@ fn engine_on_platform(
         kinds.push(AppKind::Dependency);
     }
     let (_, l) = al_sema::lower::compile_apps_with(apps, kinds, &symbols(), None, roots);
-    let blocked = l
-        .unsupported
-        .iter()
-        .map(|o| o.iter().map(|r| r.first().map(|r| r.to_string())).collect())
-        .collect();
+    let blocked = engine_blocked(&l);
     // The two sources above carry no manifest, so no version; the app tables list an app only with one.
     let mut program = (*l.program).clone();
     for a in program.apps.iter_mut().filter(|a| a.version.is_empty()) {
@@ -220,6 +216,14 @@ fn engine_on_platform(
         Some(al_version::Target::for_bc(al_version::BcVersion::parse(bc).unwrap())),
     );
     (engine, l)
+}
+
+/// The routines of `l` that are not run, as the engine takes them.
+fn engine_blocked(l: &al_sema::lower::Lowered) -> Vec<Vec<Option<String>>> {
+    l.unsupported
+        .iter()
+        .map(|o| o.iter().map(|r| r.first().map(|r| r.to_string())).collect())
+        .collect()
 }
 
 /// [`engine_over`] (BC 27.5, no dependency) with the manifest description of the app under test.
@@ -1113,6 +1117,30 @@ codeunit 50000 "T" { Subtype = Test;
     passes(&o, "Columns");
 }
 
+/// A reportextension's RDLCLayout, WordLayout or ExcelLayout property is a row of the report it extends: the file as written,
+/// the format, and the sheet configuration Default (corpus:"LT Y Report Ext Tests"/ReportExtension_RDLCLayout_IsSelectedAndUsed,
+/// corpus:"LT Y Report Ext Tests"/ReportExtension_WordLayout_IsSelectedAndUsed, corpus:"LT Y Report Ext Tests"/ReportExtension_ExcelLayout_IsSelectedAndUsed, `multi=0`). The extension's layout is no row of
+/// the extension's own id.
+#[test]
+fn report_layout_list_row_of_a_reportextension_layout_property() {
+    let o = outcomes_app(
+        "ms-ext-prop",
+        r#"report 50002 "R" { UseRequestPage = false; dataset { dataitem(I; Integer) { } } }
+reportextension 50003 "RX" extends "R" { RDLCLayout = './x.rdlc'; }
+codeunit 50000 "T" { Subtype = Test;
+  [Test] procedure Row() var L: Record "Report Layout List"; begin L.SetRange("Report ID", 50002);
+    if L.Count() <> 1 then Error('count %1', L.Count());
+    L.FindFirst();
+    if L.Name <> './x.rdlc' then Error('name %1', L.Name);
+    if L."Layout Format" <> L."Layout Format"::RDLC then Error('format');
+    if L.ExcelLayoutMultipleDataSheets <> L.ExcelLayoutMultipleDataSheets::Default then Error('sheets');
+    L.SetRange("Report ID", 50003);
+    if not L.IsEmpty() then Error('own id'); end; }"#,
+        al_sema::check::Roots::default(),
+    );
+    passes(&o, "Row");
+}
+
 /// Report Layout List, Report Metadata and Report Data Items (corpus:"Test Source Rpt Layout Flags",
 /// corpus:"Test Precompiled Rpt Layouts", corpus:"Test Report Metadata Columns").
 #[test]
@@ -1480,8 +1508,7 @@ codeunit 50000 "T" { Subtype = Test;
 /// condition that is a `filter(...)`, which the runtime's own relation check does not understand.
 #[test]
 fn table_relations_are_rows_per_arm_and_condition() {
-    let o = outcomes(
-        r#"table 50001 "Parent" { fields { field(1; Code; Code[20]) { } } keys { key(PK; Code) { Clustered = true; } } }
+    let src = r#"table 50001 "Parent" { fields { field(1; Code; Code[20]) { } } keys { key(PK; Code) { Clustered = true; } } }
 table 50002 "Parent B" { fields { field(1; Code; Code[20]) { } } keys { key(PK; Code) { Clustered = true; } } }
 table 50003 "Child" { fields { field(1; "Entry No."; Integer) { } field(2; Kind; Option) { OptionMembers = A,B; } field(3; Doc; Option) { OptionMembers = X,Y; }
     field(4; Plain; Code[20]) { TableRelation = Parent.Code; } field(5; Soft; Code[20]) { }
@@ -1494,18 +1521,18 @@ codeunit 50000 "T" { Subtype = Test;
     R.SetRange("Field No.", 5); if not R.IsEmpty() then Error('soft');
     R.SetRange("Field No.", 6); if R.Count() <> 2 then Error('cond'); R.FindSet(); if R."Relation No." <> 1 then Error('first'); if R."Condition Field No." <> 2 then Error('cond field'); R.Next(); if R."Related Table ID" <> 50002 then Error('else');
     R.SetRange("Field No.", 7); if R.Count() <> 2 then Error('two conditions %1', R.Count()); R.FindFirst(); if R."Condition Field No." <> 2 then Error('first condition'); R.Next(); if R."Condition Field No." <> 3 then Error('second condition'); end;
-  [Test] procedure FieldRelation() var F: Record "Field"; begin F.Get(50003, 7); if F.RelationTableNo <> 50001 then Error('filtered relation %1', F.RelationTableNo); end;
-  [Test] procedure FieldRelationFieldNo() var F: Record "Field"; begin F.Get(50003, 7); if F.RelationFieldNo = 0 then; end;
-  [Test] procedure ConditionalRelation() var F: Record "Field"; begin F.Get(50003, 6); if (F.RelationTableNo <> 0) or (F.RelationFieldNo <> 0) then Error('conditional relation reads 0/0'); end; }"#,
-    );
-    passes(&o, "FieldRelation");
-    // A relation without a field that the runtime keeps only as Table Relations Metadata: metadata/platform-tables/
-    // corpus:"RFN Relation Field No Tests" does not measure its RelationFieldNo, so a read refuses.
-    assert!(
-        not_run(&o, "FieldRelationFieldNo").contains("RelationFieldNo"),
-        "{:?}",
-        not_run(&o, "FieldRelationFieldNo")
-    );
+  [Test] procedure FieldRelation() var F: Record "Field"; begin F.Get(50003, 7); if F.RelationTableNo <> 0 then Error('filtered relation %1', F.RelationTableNo); end;
+  [Test] procedure FieldRelationFieldNo() var F: Record "Field"; begin F.Get(50003, 7); if F.RelationFieldNo <> 0 then Error('filtered relation field %1', F.RelationFieldNo); end;
+  [Test] procedure ConditionalRelation() var F: Record "Field"; begin F.Get(50003, 6); if (F.RelationTableNo <> 0) or (F.RelationFieldNo <> 0) then Error('conditional relation reads 0/0'); end; }"#;
+    let o = outcomes(src);
+    // One `if` branch with a const and a filter condition reads 0 and 0 as every conditional relation does, through assumption
+    // `relation-columns-filter-branch` (corpus PR 2287: FieldRelationFieldNoMoreShapes.al, FieldTable_Conditional_ConstFilterOneBranch).
+    let hits = ext_event_hits(src, None);
+    for name in ["FieldRelation", "FieldRelationFieldNo"] {
+        let (_, o, ids) = hits.iter().find(|(n, _, _)| n == name).expect(name);
+        assert_eq!(*o, Outcome::Pass, "{name}: {o:?}");
+        assert_eq!(*ids, ["relation-columns-filter-branch"], "{name}");
+    }
     // corpus:"Probe Metadata Declaration"/Field_RelationTableAndField_PlainAndConditional, corpus:"Probe Metadata Declaration"/Key_MaintainSIFTIndexAndObsoleteState_FromTheDeclaration.
     passes(&o, "ConditionalRelation");
     passes(&o, "Rows");
@@ -1549,7 +1576,8 @@ codeunit 50000 "T" { Subtype = Test;
 /// row keeps main's refusal (owner's decision on PR 10861, 2026-12-18).
 /// A conditional base relation reads 0 (corpus:"Test TableExt Field Relation"/PYD_ModifyTableRelation_BaseConditional_ExtUnconditional_XY, corpus:"Test TableExt Field Relation"/PYD_ModifyTableRelation_BaseElseArm_ExtConditional_XY, corpus:"Test TableExt Field Relation"/PYD_ModifyTableRelation_TwoExtensions_Conditional_XY, corpus:"Test TableExt Field Relation"/PYD_ModifyTableRelation_TwoExtensions_Unconditional_XY).
 /// A base relation that names a field, its table's key field or another, and an extension relation that ends in a condition:
-/// no cell (FieldTable_Modify_VendorThenConditional names no field), so the row is refused, as main does.
+/// no cell (FieldTable_Modify_VendorThenConditional names no field), so both relation columns are refused. The row's
+/// other columns read.
 #[test]
 fn field_row_of_an_unconditional_base_relation_modified_by_an_extension() {
     let src = r#"table 50001 "A" { fields { field(1; Code; Code[20]) { } field(2; Name; Code[20]) { } } keys { key(PK; Code) { Clustered = true; } } }
@@ -1568,6 +1596,7 @@ codeunit 50000 "T" { Subtype = Test;
   [Test] procedure ElseArm() var F: Record "Field"; begin F.Get(50003, 4); if F.RelationTableNo <> 50001 then Error('else %1', F.RelationTableNo); end;
   [Test] procedure NoElse() var F: Record "Field"; begin F.Get(50003, 5); if F.RelationTableNo <> 50001 then Error('noelse %1', F.RelationTableNo); end;
   [Test] procedure CondBase() var F: Record "Field"; begin F.Get(50003, 6); if (F.RelationTableNo <> 0) or (F.RelationFieldNo <> 0) then Error('condbase %1', F.RelationTableNo); end;
+  [Test] procedure OtherColumn() var F: Record "Field"; begin F.Get(50003, 5); if F.FieldName <> 'NoElse' then Error('name %1', F.FieldName); end;
   [Test] procedure KeyFieldNoElse() var F: Record "Field"; begin F.Get(50003, 7); if F.RelationFieldNo = 0 then; end;
   [Test] procedure OtherFieldNoElse() var F: Record "Field"; begin F.Get(50003, 8); if F.RelationFieldNo = 0 then; end; }"#;
     let o = outcomes(src);
@@ -1582,9 +1611,35 @@ codeunit 50000 "T" { Subtype = Test;
     assert_eq!(*ids, ["relation-field-no-without-field"], "UncondFieldNo");
     // A conditional base relation reads 0 whatever the extension adds (:368, :409, :450, :491).
     passes(&o, "CondBase");
+    passes(&o, "OtherColumn");
     for name in ["NoElse", "KeyFieldNoElse", "OtherFieldNoElse"] {
         let why = not_run(&o, name);
         assert!(why.contains("ends in a condition"), "{name}: {why}");
+    }
+}
+
+/// A relation the runner cannot read, or whose table is not in the program, leaves the two relation columns of the Field row
+/// unknown: a read of one is refused, the row's other columns read. The compiler checks both relations, so no corpus case can hold them.
+#[test]
+fn field_row_of_a_relation_the_runner_cannot_read_reads_its_other_columns() {
+    let src = r#"table 50001 "H" { fields { field(1; Id; Integer) { } field(2; NoTable; Code[20]) { TableRelation = "Not There"; }
+  field(3; NoField; Code[20]) { TableRelation = if (Nope = const(1)) "H"; } } keys { key(PK; Id) { Clustered = true; } } }
+codeunit 50000 "T" { Subtype = Test;
+  [Test] procedure Names() var F: Record "Field"; begin F.Get(50001, 2); F.TestField(FieldName, 'NoTable'); F.Get(50001, 3); F.TestField(FieldName, 'NoField'); end;
+  [Test] procedure NoTableTable() var F: Record "Field"; begin F.Get(50001, 2); if F.RelationTableNo = 0 then; end;
+  [Test] procedure NoTableField() var F: Record "Field"; begin F.Get(50001, 2); if F.RelationFieldNo = 0 then; end;
+  [Test] procedure NoFieldTable() var F: Record "Field"; begin F.Get(50001, 3); if F.RelationTableNo = 0 then; end;
+  [Test] procedure NoFieldField() var F: Record "Field"; begin F.SetRange(TableNo, 50001); F.SetRange("No.", 3); F.SetRange(RelationFieldNo, 0); if F.FindFirst() then; end; }"#;
+    let o = outcomes(src);
+    passes(&o, "Names");
+    for (name, text) in [
+        ("NoTableTable", "`Not There` is not compiled"),
+        ("NoTableField", "`Not There` is not compiled"),
+        ("NoFieldTable", "whose TableRelation is not understood"),
+        ("NoFieldField", "whose TableRelation is not understood"),
+    ] {
+        let why = not_run(&o, name);
+        assert!(why.contains(text), "{name}: {why}");
     }
 }
 
@@ -2258,23 +2313,27 @@ fn published_application_description_is_the_manifest_text() {
     passes(&o, "OtherName");
 }
 
-/// AllObjWithCaption: a table whose TableType the runtime has no pinned Object Subtype for (CDS) still lists its
-/// other columns, so a count over them is answered (corpus:"LT CM Install"/CountOwnObjects counts
-/// the app's objects, record/table-properties/UTableCdsOrdinals.al:9 declares a CDS table); a read of the
-/// Object Subtype itself is refused. The name matches the Table row and its TableData row
-/// (corpus:"LT P163 AllObj Namespace"/PwTableData, corpus:"LT P163 AllObj Namespace"/PW_AllObj_RowsOfTheNamespace, corpus:"LT P163 AllObj Namespace"/PW_AllObj_TableDataRowPerTableKind).
+/// AllObjWithCaption: the Object Subtype of a CDS table is `CRM` (assumption `cds-table-object-subtype`, corpus PR 2743).
+/// A read of its row or a filter on the column is flagged; a count of the rows is not
+/// (corpus:"LT CM Install"/CountOwnObjects counts the app's objects,
+/// record/table-properties/UTableCdsOrdinals.al:9 declares a CDS table).
 #[test]
-fn an_object_subtype_nothing_pins_is_refused_and_the_other_columns_of_the_row_read() {
-    let o = outcomes(
+fn a_cds_tables_object_subtype_is_crm_and_reading_its_row_is_flagged() {
+    let o = hits_as(
         r#"table 50001 "Cds Thing" { TableType = CDS; ExternalName = 'cdsthing'; fields { field(1; Id; Guid) { ExternalName = 'cdsthingid'; } }
   keys { key(PK; Id) { Clustered = true; } } }
 codeunit 50000 "T" { Subtype = Test;
   [Test] procedure CountByName() var A: Record AllObjWithCaption; begin A.SetRange("Object ID", 50001); A.SetRange("Object Name", 'Cds Thing'); if A.Count() <> 2 then Error('count %1', A.Count()); end;
-  [Test] procedure ReadSubtype() var A: Record AllObjWithCaption; begin A.Get(A."Object Type"::Table, 50001); if A."Object Subtype" = '' then; end; }"#,
+  [Test] procedure ReadSubtype() var A: Record AllObjWithCaption; begin A.Get(A."Object Type"::Table, 50001); if A."Object Subtype" <> 'CRM' then Error('%1', A."Object Subtype"); end;
+  [Test] procedure FilterSubtype() var A: Record AllObjWithCaption; begin A.SetRange("Object ID", 50001); A.SetRange("Object Subtype", 'CRM'); if A.Count() <> 2 then Error('count %1', A.Count()); end; }"#,
+        None,
+        "27.5.0.0",
     );
-    passes(&o, "CountByName");
-    let why = not_run(&o, "ReadSubtype");
-    assert!(why.contains("TableType `CDS`"), "{why}");
+    for (name, outcome, hits) in &o {
+        assert!(matches!(outcome, Outcome::Pass), "{name}: {outcome:?}");
+        let flagged = hits.contains(&"cds-table-object-subtype");
+        assert_eq!(flagged, name != "CountByName", "{name}: {hits:?}");
+    }
 }
 
 /// An install codeunit that cannot run (here: Confirm, which raises CallbackNotAllowed in install code) is a refused step
@@ -2282,6 +2341,48 @@ codeunit 50000 "T" { Subtype = Test;
 /// AllObj and AllObjWithCaption are listed from the compiled objects only, so an install that reads them changes nothing
 /// a test reads there: a test that reads them runs unflagged (corpus:"LT CM Install"/CountOwnObjects reads AllObjWithCaption
 /// and then calls Confirm).
+/// No reader of AllObjWithCaption is flagged, whoever lists it first: not a reader of a Codeunit row, and not one of the
+/// app and namespace columns of a TableData row, which are pinned
+/// (corpus:"LT P163 AllObj Namespace"/Y79_AllObjWithCaption_TableDataRow_AppColumns; al-runner issues 11152, 9953).
+#[test]
+fn every_reader_of_all_obj_with_caption_is_a_clean_pass() {
+    let o = hits_as(
+        r#"codeunit 50000 "T" { Subtype = Test;
+  [Test] procedure FirstReader() var A: Record AllObjWithCaption; begin A.Get(A."Object Type"::Codeunit, 50000); end;
+  [Test] procedure SecondReader() var A: Record AllObjWithCaption; begin A.Get(A."Object Type"::Codeunit, 50000); end;
+  [Test] procedure ColumnReader() var A: Record AllObjWithCaption; G: Guid; begin A.Get(A."Object Type"::TableData, 2000000006); G := A."App Package ID"; end; }"#,
+        None,
+        "27.5.0.0",
+    );
+    for (name, outcome, hits) in &o {
+        assert!(
+            matches!(outcome, Outcome::Pass) && hits.is_empty(),
+            "{name}: {outcome:?} {hits:?}"
+        );
+    }
+    assert_eq!(o.len(), 3);
+}
+
+/// A mark made while a kept listing is built (here the order of a capital `Æ` in a layout name) is every reader's, the one
+/// that built it included (al-runner issue 11152).
+#[test]
+fn every_reader_of_a_kept_listing_takes_the_marks_of_its_build() {
+    let o = hits_as(
+        r#"codeunit 50000 "T" { Subtype = Test;
+  [Test] procedure FirstReader() var L: Record "Report Layout List"; begin L.SetRange("Report ID", 50001); L.FindFirst(); end;
+  [Test] procedure SecondReader() var L: Record "Report Layout List"; begin L.SetRange("Report ID", 50001); L.FindFirst(); end; }
+report 50001 "R" { DefaultRenderingLayout = "Alpha"; dataset { dataitem(I; Integer) { } }
+  rendering { layout("Alpha") { Type = RDLC; LayoutFile = './a.rdlc'; } layout("Ærø") { Type = RDLC; LayoutFile = './b.rdlc'; } } }"#,
+        None,
+        "27.5.0.0",
+    );
+    for (name, outcome, hits) in &o {
+        assert!(matches!(outcome, Outcome::Pass), "{name}: {outcome:?}");
+        assert!(hits.contains(&"text-key-ae-sorts-as-ae"), "{name}: {hits:?}");
+    }
+    assert_eq!(o.len(), 2);
+}
+
 #[test]
 fn an_install_that_cannot_run_flags_the_tests_after_it_and_not_the_object_listings() {
     let o = hits_as(
@@ -6338,5 +6439,357 @@ codeunit 50000 "T" { Subtype = Test; TestPermissions = Disabled;
         "RecordRefGetOfUnknownId",
     ] {
         passes(&o, t);
+    }
+}
+
+/// The objects a package without AL source lists: kind, name (`Namespace.Name` for one in a namespace), id.
+type Listed<'a> = &'a [(al_ir::ObjKind, &'a str, i32)];
+
+/// A run whose app under test depends on the packages without AL source `packages` (name, their objects).
+fn engine_beside_packages(
+    main_source: &str,
+    packages: &[(&str, Listed)],
+) -> (std::sync::Arc<Engine>, al_sema::lower::Lowered) {
+    engine_beside_packages_and(main_source, packages, &[])
+}
+
+/// [`engine_beside_packages`] with the loaded apps `loaded` (app id, source, whether the app under test depends on it).
+/// The compile knows
+/// the packages, as the compile of a run does (`Workspace::set_unsourced`).
+fn engine_beside_packages_and(
+    main_source: &str,
+    packages: &[(&str, Listed)],
+    loaded: &[(&str, &str, bool)],
+) -> (std::sync::Arc<Engine>, al_sema::lower::Lowered) {
+    use al_sema::workspace::{AppKind, AppSource, Workspace};
+    let mut unsourced = al_ir::UnsourcedObjects::default();
+    for (name, objects) in packages {
+        unsourced.packages.push(al_ir::UnsourcedPackage {
+            app_id: (*name).into(),
+            name: (*name).into(),
+            publisher: "Vendor".into(),
+            objects: objects
+                .iter()
+                .map(|&(kind, full, id)| {
+                    let (namespace, name) = full.rsplit_once('.').unwrap_or(("", full));
+                    al_ir::UnsourcedObject {
+                        kind,
+                        namespace: namespace.into(),
+                        name: name.into(),
+                        id,
+                    }
+                })
+                .collect(),
+        });
+    }
+    let app = |id: &str, deps: Vec<String>, files: Vec<(String, String)>| AppSource {
+        id: id.into(),
+        name: id.into(),
+        dependencies: deps,
+        files,
+    };
+    let depends = packages
+        .iter()
+        .map(|(name, _)| (*name).to_string())
+        .chain(loaded.iter().filter(|l| l.2).map(|l| l.0.to_string()))
+        .collect();
+    let mut apps = vec![
+        app("main", depends, vec![("main.al".into(), main_source.into())]),
+        app(al_sema::workspace::PLATFORM_APP_ID, Vec::new(), system_app_files()),
+    ];
+    let mut kinds = vec![AppKind::Workspace, AppKind::Dependency];
+    for (id, source, _) in loaded {
+        apps.push(app(id, Vec::new(), vec![(format!("{id}.al"), (*source).into())]));
+        kinds.push(AppKind::Dependency);
+    }
+    let unsourced = std::sync::Arc::new(unsourced);
+    let mut ws = Workspace::load_apps(apps, kinds, &symbols());
+    ws.set_unsourced(unsourced.clone());
+    let target = al_version::Target::for_bc(al_version::BcVersion::parse("27.5.0.0").unwrap());
+    let catalog = al_builtins::catalog::Catalog::for_target(&target);
+    let (_, l) = al_sema::lower::compile_loaded(ws, Default::default(), &catalog, Default::default());
+    let blocked = engine_blocked(&l);
+    let mut engine = Engine::with_target(l.program.clone(), blocked, Some(target));
+    std::sync::Arc::get_mut(&mut engine)
+        .expect("a new engine")
+        .unsourced_objects = unsourced;
+    (engine, l)
+}
+
+/// Subscribers to a publisher of the run (`Own`), to a codeunit and a table no loaded app has (`Far`, `Row`).
+const BESIDE_A_PACKAGE: &str = r#"codeunit 50001 "Pub" { [IntegrationEvent(false, false)] procedure OnThing() begin end; }
+page 50003 "Own Page" { PageType = Card; }
+codeunit 50002 "Sub" {
+  [EventSubscriber(ObjectType::Codeunit, Codeunit::"Pub", 'OnThing', '', false, false)] local procedure Own() begin end;
+  [EventSubscriber(ObjectType::Codeunit, Codeunit::"Vendor Events", 'OnThing', '', false, false)] local procedure Far() begin end; }
+"#;
+
+/// Al-runner issue 12091 (ADR-013, amendment 2026-12-26): the publisher's ID comes from the package's symbol file.
+#[test]
+fn an_event_subscription_row_has_the_publisher_id_of_a_package_without_source() {
+    let main = format!(
+        r#"{BESIDE_A_PACKAGE}
+codeunit 50004 "Sub Rows" {{
+  [EventSubscriber(ObjectType::Table, Database::"Vendor Rows", 'OnAfterInsertEvent', '', false, false)] local procedure Row() begin end; }}
+codeunit 50000 "T" {{ Subtype = Test;
+  [Test] procedure Trigger() var E: Record "Event Subscription"; begin
+    E.Get(50004, 'Row'); if E."Publisher Object ID" <> 50341 then Error('id %1', E."Publisher Object ID"); end;
+  [Test] procedure ByOwnId() var E: Record "Event Subscription"; begin
+    E.SetRange("Publisher Object ID", Codeunit::"Pub"); if E.Count() <> 1 then Error('count %1', E.Count()); end;
+  [Test] procedure ByItsId() var E: Record "Event Subscription"; begin
+    E.SetRange("Publisher Object ID", 50340); if E.FindFirst() then; end; }}"#
+    );
+    let objects: Listed = &[
+        (al_ir::ObjKind::Codeunit, "Vendor Events", 50340),
+        (al_ir::ObjKind::Table, "Vendor Rows", 50341),
+    ];
+    let (engine, l) = engine_beside_packages(&main, &[("Vendor", objects)]);
+    let o = run_all(&engine, &l);
+    passes(&o, "Trigger");
+    passes(&o, "ByOwnId");
+    assert!(not_run(&o, "ByItsId").contains("Vendor Events"), "{o:?}");
+
+    // The same program in a run with no package: the listing of the run before is not this run's.
+    let e = Engine::with_target(engine.program.clone(), engine_blocked(&l), engine.target.clone());
+    let o = run_all(&e, &l);
+    assert!(not_run(&o, "Trigger").contains("Vendor Rows"), "{o:?}");
+}
+
+/// Al-runner issue 12091: a publisher no package declares, or that two declare, has no known ID. An equality on the ID
+/// of an object the run holds cannot match its row; every other read that reaches the row is refused.
+#[test]
+fn a_filter_on_a_loaded_object_leaves_out_the_row_of_an_unknown_publisher() {
+    let filters: &[(&str, &str)] = &[
+        ("Own", r#"E.SetRange("Publisher Object ID", Codeunit::"Pub");"#),
+        (
+            "Typed",
+            r#"E.SetRange("Publisher Object Type", E."Publisher Object Type"::Codeunit); E.SetRange("Publisher Object ID", 50001);"#,
+        ),
+        ("Text", r#"E.SetFilter("Publisher Object ID", '50001');"#),
+    ];
+    let refused: &[(&str, &str)] = &[
+        ("All", ""),
+        (
+            "TypeOnly",
+            r#"E.SetRange("Publisher Object Type", E."Publisher Object Type"::Codeunit);"#,
+        ),
+        ("NotLoaded", r#"E.SetRange("Publisher Object ID", 50999);"#),
+        ("PageId", r#"E.SetRange("Publisher Object ID", Page::"Own Page");"#),
+        ("Either", r#"E.SetFilter("Publisher Object ID", '50001|50999');"#),
+        ("Range", r#"E.SetRange("Publisher Object ID", 50000, 50001);"#),
+        ("Not", r#"E.SetFilter("Publisher Object ID", '<>50340');"#),
+    ];
+    let tests: String = filters
+        .iter()
+        .map(|(name, f)| {
+            format!(
+                r#"[Test] procedure {name}() var E: Record "Event Subscription"; begin {f}
+  if E.Count() <> 1 then Error('count %1', E.Count()); if not E.FindSet() then Error('none'); E.TestField("Subscriber Function", 'Own'); if E.Next() <> 0 then Error('next'); end;
+"#
+            )
+        })
+        .chain(refused.iter().map(|(name, f)| {
+            format!(r#"[Test] procedure {name}() var E: Record "Event Subscription"; begin {f} if E.Count() = 0 then; end;
+"#)
+        }))
+        .collect();
+    let main = format!(
+        r#"{BESIDE_A_PACKAGE}
+codeunit 50000 "T" {{ Subtype = Test;
+  [Test] procedure ByKey() var E: Record "Event Subscription"; begin E.Get(50002, 'Far'); end;
+{tests} }}"#
+    );
+    let twice: Listed = &[(al_ir::ObjKind::Codeunit, "Vendor Events", 50340)];
+    let again: Listed = &[(al_ir::ObjKind::Codeunit, "Vendor Events", 50343)];
+    for packages in [&[][..], &[("One", twice), ("Two", again)][..]] {
+        let (engine, l) = engine_beside_packages(&main, packages);
+        let o = run_all(&engine, &l);
+        for (name, _) in filters {
+            passes(&o, name);
+        }
+        for name in refused.iter().map(|r| r.0).chain(["ByKey"]) {
+            let why = not_run(&o, name);
+            assert!(
+                why.contains("publisher no codeunit named `Vendor Events`"),
+                "{name}: {why}"
+            );
+        }
+    }
+}
+
+/// Al-runner issue 12091: the row and `Codeunit::"X"` name one publisher. A loaded app that the subscriber's app does not
+/// depend on declares a codeunit of the same name as the package the app depends on: the app's code, and so BC's binding,
+/// sees only the package's (ADR-013, amendment 2026-12-26).
+#[test]
+fn an_event_subscription_row_names_the_publisher_the_subscribers_app_sees() {
+    let tests = r#"codeunit 50002 "Sub" {
+  [EventSubscriber(ObjectType::Table, Database::"X", 'OnAfterInsertEvent', '', false, false)] local procedure Row() begin end; }
+codeunit 50004 "Own Events Sub" {
+  [EventSubscriber(ObjectType::Codeunit, Codeunit::"Y", 'OnThing', '', false, false)] local procedure Far() begin end; }
+table 50005 "Z" { fields { field(1; "No."; Integer) { } } keys { key(PK; "No.") { } } }
+codeunit 50006 "Own Sub" {
+  [EventSubscriber(ObjectType::Table, Database::"Z", 'OnAfterInsertEvent', '', false, false)] local procedure Own() begin end; }
+codeunit 50000 "T" { Subtype = Test;
+  [Test] procedure OwnBesideNamesake() var E: Record "Event Subscription"; begin
+    E.Get(50006, 'Own'); if E."Publisher Object ID" <> Database::"Z" then Error('id %1', E."Publisher Object ID"); end;
+  [Test] procedure Literal() var Id: Integer; begin
+    Id := Database::"X"; if Id <> 50341 then Error('id %1', Id); end;
+  [Test] procedure Row() var E: Record "Event Subscription"; begin
+    E.Get(50002, 'Row'); if E."Publisher Object ID" <> Database::"X" then Error('id %1', E."Publisher Object ID"); end;
+  [Test] procedure ByLiteral() var E: Record "Event Subscription"; begin
+    E.SetRange("Publisher Object ID", Database::"X"); if E.Count() <> 1 then Error('count %1', E.Count()); end;
+  [Test] procedure UnknownKind() var E: Record "Event Subscription"; begin E.Get(50004, 'Far'); end; }"#;
+    let objects: Listed = &[
+        (al_ir::ObjKind::Table, "X", 50341),
+        (al_ir::ObjKind::Codeunit, "Y", 50340),
+    ];
+    let other = r#"table 60000 "X" { fields { field(1; "No."; Integer) { } } keys { key(PK; "No.") { } } }
+codeunit 60001 "Y" { [IntegrationEvent(false, false)] procedure OnThing() begin end; }
+table 60002 "Z" { fields { field(1; "No."; Integer) { } } keys { key(PK; "No.") { } } }"#;
+    let (engine, l) = engine_beside_packages_and(tests, &[("Vendor", objects)], &[("other", other, false)]);
+    let o = run_all(&engine, &l);
+    for t in ["Literal", "Row", "ByLiteral", "OwnBesideNamesake"] {
+        passes(&o, t);
+    }
+    // The row is the package's codeunit's, so the loaded namesake's event attribute does not answer for it.
+    let why = not_run(&o, "UnknownKind");
+    assert!(why.contains("the kind of event `OnThing` of codeunit `Y`"), "{why}");
+}
+
+/// A loaded app with a table and a codeunit whose names a subscriber writes in another namespace.
+const NAMESAKES: &str = r#"namespace Other;
+table 60000 "X" { fields { field(1; "No."; Integer) { } } keys { key(PK; "No.") { } } }
+codeunit 60001 "Y" { [IntegrationEvent(false, false)] procedure OnThing() begin end; }"#;
+
+/// Subscribers to `Vendor.X` and `Vendor.Y`, the second `manual` or not, which write what they were raised by.
+fn subscribers_to_vendor(manual: &str) -> String {
+    format!(
+        r#"table 50008 "Log" {{ fields {{ field(1; "No."; Integer) {{ }} }} keys {{ key(PK; "No.") {{ }} }} }}
+codeunit 50002 "Sub" {{ {manual}
+  [EventSubscriber(ObjectType::Table, Database::Vendor.X, 'OnAfterInsertEvent', '', false, false)] local procedure Row() var L: Record "Log"; begin L."No." := 1; L.Insert(); end;
+  [EventSubscriber(ObjectType::Codeunit, Codeunit::Vendor.Y, 'OnThing', '', false, false)] local procedure Far() var L: Record "Log"; begin L."No." := 2; L.Insert(); end; }}"#
+    )
+}
+
+/// Al-runner issue 12091: a written namespace names the publisher, as it does in `Database::Vendor.X`. A loaded object of
+/// the same name in another namespace is not the package's: its events do not reach the subscriber, and the row has the
+/// package's ID (ADR-013, amendment 2026-12-26).
+#[test]
+fn a_qualified_publisher_of_a_package_is_not_a_loaded_namesake() {
+    let main = format!(
+        r#"{}
+codeunit 50000 "T" {{ Subtype = Test;
+  [Test] procedure Row() var E: Record "Event Subscription"; begin
+    E.Get(50002, 'Row'); if E."Publisher Object ID" <> 50341 then Error('id %1', E."Publisher Object ID"); end;
+  [Test] procedure ByLiteral() var E: Record "Event Subscription"; begin
+    E.SetRange("Publisher Object ID", Database::Vendor.X); if E.Count() <> 1 then Error('count %1', E.Count()); end;
+  [Test] procedure CodeunitRow() var E: Record "Event Subscription"; begin E.Get(50002, 'Far'); end;
+  [Test] procedure NotRun() var R: Record Other.X; C: Codeunit Other.Y; L: Record "Log"; begin
+    R.Insert(true); C.OnThing(); if not L.IsEmpty() then Error('ran'); end; }}"#,
+        subscribers_to_vendor("")
+    );
+    let objects: Listed = &[
+        (al_ir::ObjKind::Table, "Vendor.X", 50341),
+        (al_ir::ObjKind::Codeunit, "Vendor.Y", 50340),
+    ];
+    let (engine, l) = engine_beside_packages_and(&main, &[("Vendor", objects)], &[("other", NAMESAKES, true)]);
+    let o = run_all(&engine, &l);
+    for t in ["Row", "ByLiteral", "NotRun"] {
+        passes(&o, t);
+    }
+    // The package's codeunit is the publisher, so the kind of its event is not known.
+    let why = not_run(&o, "CodeunitRow");
+    assert!(why.contains("the kind of event `OnThing` of codeunit `Y`"), "{why}");
+}
+
+/// The same program with `Vendor` loaded from source: the written namespace picks among the two objects of each name
+/// (corpus:"LT SN Using Tests"/SubscriberViaUsing_PingAlpha, qualified names of codeunits; a table's pick is the
+/// assumption the twin cells run through).
+#[test]
+fn a_qualified_publisher_loaded_from_source_is_not_run_by_its_namesake() {
+    let vendor = r#"namespace Vendor;
+table 50341 "X" { fields { field(1; "No."; Integer) { } } keys { key(PK; "No.") { } } }
+codeunit 50340 "Y" { [IntegrationEvent(false, false)] procedure OnThing() begin end; }"#;
+    let main = format!(
+        r#"{}
+codeunit 50000 "T" {{ Subtype = Test;
+  [Test] procedure NotRun() var S: Codeunit "Sub"; R: Record Other.X; C: Codeunit Other.Y; L: Record "Log"; begin
+    BindSubscription(S); R.Insert(true); C.OnThing(); if not L.IsEmpty() then Error('ran'); end;
+  [Test] procedure Runs() var S: Codeunit "Sub"; R: Record Vendor.X; C: Codeunit Vendor.Y; L: Record "Log"; begin
+    BindSubscription(S); R.Insert(true); C.OnThing(); if L.Count() <> 2 then Error('ran %1', L.Count()); end; }}"#,
+        subscribers_to_vendor("EventSubscriberInstance = Manual;")
+    );
+    let loaded = &[("vendor", vendor, true), ("other", NAMESAKES, true)];
+    let (engine, l) = engine_beside_packages_and(&main, &[], loaded);
+    let o = run_all(&engine, &l);
+    passes(&o, "NotRun");
+    passes(&o, "Runs");
+}
+
+/// Al-runner issue 12091: the page trigger, field validate and action event rows of a page only a package lists. Each
+/// column that is served is what the same subscriber gives for a loaded page; the control number in Published Function
+/// is not in a symbol file, so that column is refused.
+#[test]
+fn the_page_event_rows_of_a_package_page_match_a_loaded_page() {
+    let events: &[(&str, &str, &str)] = &[
+        ("Open", "OnOpenPageEvent", ""),
+        ("Validate", "OnAfterValidateEvent", "Name"),
+        ("Action", "OnAfterActionEvent", "Act"),
+    ];
+    let subscribers: String = events
+        .iter()
+        .flat_map(|(name, event, element)| {
+            [("Own", "Own Card"), ("Far", "Vendor Card")].map(|(side, page)| {
+                format!(
+                    r#"  [EventSubscriber(ObjectType::Page, Page::"{page}", '{event}', '{element}', false, false)] local procedure {name}{side}() begin end;
+"#
+                )
+            })
+        })
+        .collect();
+    let tests: String = events
+        .iter()
+        .map(|(name, _, _)| {
+            format!(
+                r#"[Test] procedure {name}Columns() var L, P: Record "Event Subscription"; begin
+  L.Get(50002, '{name}Own'); P.Get(50002, '{name}Far');
+  if P."Publisher Object ID" <> 50350 then Error('id %1', P."Publisher Object ID");
+  P.TestField("Publisher Object Type", L."Publisher Object Type"); P.TestField("Event Type", L."Event Type");
+  P.TestField(Active, L.Active); P.TestField("Error Information", L."Error Information");
+  P.TestField("Subscriber Instance", L."Subscriber Instance");
+  P.TestField("Originating App Name", L."Originating App Name");
+  P.TestField("Originating Package ID", L."Originating Package ID");
+  P.TestField("Number of Calls", L."Number of Calls");
+  P.TestField("Active Manual Instances", L."Active Manual Instances"); end;
+[Test] procedure {name}Function() var P: Record "Event Subscription"; T: Text; begin
+  P.Get(50002, '{name}Far'); T := P."Published Function"; Error('%1', T); end;
+"#
+            )
+        })
+        .collect();
+    let main_source = format!(
+        r#"table 50010 "Row" {{ fields {{ field(1; "Name"; Text[10]) {{ }} }} keys {{ key(PK; "Name") {{ }} }} }}
+page 50003 "Own Card" {{ PageType = Card; SourceTable = "Row";
+  layout {{ area(Content) {{ field(Name; Rec."Name") {{ }} }} }}
+  actions {{ area(Processing) {{ action(Act) {{ }} }} }} }}
+codeunit 50002 "Sub" {{
+{subscribers} }}
+codeunit 50000 "T" {{ Subtype = Test;
+{tests} }}"#
+    );
+    let objects: Listed = &[(al_ir::ObjKind::Page, "Vendor Card", 50350)];
+    let (engine, l) = engine_beside_packages(&main_source, &[("Vendor", objects)]);
+    let o = run_all(&engine, &l);
+    for (name, _, _) in events {
+        passes(&o, &format!("{name}Columns"));
+    }
+    let failed = |test: &str| match o.iter().find(|(n, _)| n == test) {
+        Some((_, Outcome::Fail(why))) => why.clone(),
+        other => panic!("{test}: {other:?}"),
+    };
+    assert!(failed("OpenFunction").starts_with("OnOpenPageEvent"), "{o:?}");
+    for test in ["ValidateFunction", "ActionFunction"] {
+        let why = not_run(&o, test);
+        assert!(why.contains("the number in `"), "{test}: {why}");
     }
 }

@@ -10,14 +10,14 @@
 //! the store (`tally_stored`) or through the condition FlowFields of source rows
 //! (`tally_source_rows`), then one `aggregate` and `finish_value` (the pinned value exceptions).
 
-use crate::platform::relation_field_no_readers::relation_field_no_database_row_read;
+use crate::platform::value_read::database_row_value_read;
 use crate::{Engine, Session};
 use al_builtins::describe::Describe;
 use al_builtins::filter::{
     FieldFilter, FilterExpr, OtherSourceAtSign, OtherSourceAtSignMethod, calc_formula_at_sign_other_source,
     parse_filter_both_at_signs_measured,
 };
-use al_builtins::native::{AlError, Signal, text_of, unsupported};
+use al_builtins::native::{AlError, ErrorOrigin, NOT_CLASSIFIED, Signal, text_of, unsupported};
 use al_builtins::ops;
 use al_builtins::record_op::RecordOp;
 use al_builtins::value::{RecordState, RtType, Value};
@@ -51,6 +51,10 @@ pub(crate) enum Asked {
     /// A filter on the FlowField that a row is checked against (`Session::passes_flow_field_filters`: the scan of a read,
     /// `CalcSums`, a table relation).
     RecordFilter,
+    /// A measured route on a temporary record, which reads without permission (permission_temporary_flowfield.rs).
+    TemporaryHolder,
+    /// As [`Asked::TemporaryHolder`], by the AL call `Record.CalcFields` itself.
+    TemporaryCall,
     /// Any other caller: a query, a page, a field(..) condition, a FlowField key.
     Other,
 }
@@ -73,7 +77,7 @@ impl Tally {
         use ir::CalcMethod as M;
         self.n += 1;
         if let Some(at) = calc.field {
-            relation_field_no_database_row_read(engine, calc.table, row, at);
+            database_row_value_read(engine, calc.table, row, at);
             al_builtins::placeholder_output::size_read(&row[at], "a FlowField over a record field holding the value")?;
         }
         match calc.method {
@@ -233,6 +237,20 @@ impl Session {
     /// Whether this run has the newer behaviour of `gate` (ADR-015 3.4).
     pub(crate) fn has(&self, gate: al_version::Gate) -> bool {
         al_version::gate_on(self.engine.target.as_ref(), gate)
+    }
+
+    /// Whether `FieldRef.CalcField` of a normal field has a pinned error: Integer
+    /// (corpus:"LT RfT Field Filters"/CalcField_Errors_NonFlowField) or Decimal (corpus-pr2462:"LT EXS Raise Sites"
+    /// CalcFieldsNormal_AssertError `fieldref_calcfield`).
+    pub(crate) fn field_ref_calc_field_of_normal_measured(&self, table: usize, pos: usize) -> bool {
+        let f = &self.engine.program.objects[table].table.as_ref().expect("table").fields[pos];
+        f.stored && !f.flow_filter && matches!(f.ty, RtType::Decimal | RtType::Integer)
+    }
+
+    /// Whether `CalcFields` of the field is the call corpus PR 2462 measured: a normal Decimal, Integer or Text field.
+    pub(crate) fn calc_field_of_normal_measured(&self, table: usize, pos: usize) -> bool {
+        let f = &self.engine.program.objects[table].table.as_ref().expect("table").fields[pos];
+        f.stored && !f.flow_filter && matches!(f.ty, RtType::Decimal | RtType::Integer | RtType::Text(_))
     }
 
     /// Why a field cannot be handed to `CalcFields`, or `Ok` when it is a
@@ -417,12 +435,21 @@ impl Session {
         let (blobs, positions): (Vec<usize>, Vec<usize>) = all.iter().partition(|p| is_blob(**p));
         let positions = &positions[..];
         for &p in positions {
-            self.check_calc_field(table, p)?;
+            // The flag answers the not-classified text for a normal field (corpus PR 2462,
+            // LTExRaiseSitesExcludeFlag.al `CalcFieldsNormal_AssertError`).
+            if let Err(e) = self.check_calc_field(table, p) {
+                return Err(if self.calc_field_of_normal_measured(table, p) {
+                    al_builtins::native::flag_measured(e, ErrorOrigin::Redacted(NOT_CLASSIFIED.into()))
+                } else {
+                    e
+                });
+            }
         }
         self.load_blobs(rec, &blobs)?;
         if !blobs.is_empty() {
             self.note_blob_load_under_validate(rec);
         }
+        let asked = self.temporary_call_asked(rec, asked);
         let mut fresh = Vec::new();
         for &p in positions {
             fresh.push(self.calc_value_in(rec, p, &mut Vec::new(), asked)?);
@@ -759,6 +786,8 @@ impl Session {
         self.crm_source_refused(&src_t, "a FlowField")?;
         // The source table is read even when the record holding the FlowField is temporary.
         self.note_indirect_read(src_t.object);
+        // `unseeded_read` leaves out a temporary holder, whose FlowField reads the stored rows all the same.
+        self.note_early_stored_access(src_t.object);
         self.unseeded_read(&src_t, rec.borrow().temporary, "a FlowField")?;
         // A CalcFields of the source table's own record raised a deferred Insert error before this (`record_op_inner`).
         self.refuse_read_while_deferred(calc.table, "a FlowField read")?;
@@ -1253,7 +1282,7 @@ impl Session {
             .into_iter()
             .filter(|(field, _, is_override)| *is_override || !overridden.contains(field))
             .map(|(field, expr, _)| FieldFilter {
-                typed_equal_ends: false,
+                equal_ends: None,
                 lang: al_builtins::filter::filter_language(),
                 field,
                 expr,
@@ -1333,7 +1362,7 @@ impl Session {
         let mut sums = vec![Decimal::ZERO; positions.len()];
         let cx = self.cx_for(rec, &t)?;
         // A database Field table's CalcSums of RelationFieldNo is refused above (`relation_field_no_calc_sum`).
-        let stored = self.relation_field_no_stored_rows(rec);
+        let stored = self.assumed_value_stored_rows(rec);
         let mut add = |row: &[Value]| -> Result<(), Signal> {
             for (s, &p) in sums.iter_mut().zip(positions) {
                 al_builtins::placeholder_output::size_read(&row[p], "CalcSums of a record field holding the value")?;
@@ -1367,7 +1396,7 @@ impl Session {
         let out = self.cached_calc_sums(rec, &cx, &t, positions, fresh)?;
         let mut r = rec.borrow_mut();
         for (&p, v) in positions.iter().zip(out) {
-            crate::platform::relation_field_no_readers::al_write(&mut r.fields, p, v);
+            crate::platform::assumed_value::al_write(&mut r.fields, p, v);
         }
         Ok(())
     }
@@ -1388,6 +1417,7 @@ impl Session {
         count_by_al: bool,
     ) -> Result<(Vec<FieldFilter>, Vec<FieldFilter>), Signal> {
         let r = rec.borrow();
+        al_builtins::xport_view::rows_read(&r);
         let fields = &self.engine.program.objects[r.table as usize]
             .table
             .as_ref()
@@ -1458,9 +1488,10 @@ impl Session {
             p.auto_calc.clear();
             Rc::new(RefCell::new(p))
         };
+        let asked = self.temporary_filter_asked(rec);
         for f in filters.iter() {
             self.check_calc_field(table, f.field)?;
-            let v = self.calc_value_in(&probe, f.field, &mut Vec::new(), Asked::RecordFilter)?;
+            let v = self.calc_value_in(&probe, f.field, &mut Vec::new(), asked)?;
             if !f.expr.matches(&v)? {
                 return Ok(false);
             }
@@ -1486,9 +1517,11 @@ impl Session {
         match method {
             RecordOp::CalcFields => {
                 self.calc_fields_asked(rec, &positions, asked)?;
+                crate::partial::note_buffer_write(&mut rec.borrow_mut());
             }
             RecordOp::CalcSums => {
                 self.calc_sums(rec, &positions)?;
+                crate::partial::note_buffer_write(&mut rec.borrow_mut());
             }
             RecordOp::SetAutoCalcFields => {
                 let table = rec.borrow().table as usize;
@@ -1594,7 +1627,7 @@ mod tests {
 
     fn eq(field: usize, v: i32) -> FieldFilter {
         FieldFilter {
-            typed_equal_ends: false,
+            equal_ends: None,
             lang: al_builtins::filter::filter_language(),
             field,
             expr: FilterExpr::Eq(Value::Integer(v)),
@@ -1604,7 +1637,7 @@ mod tests {
 
     fn range(field: usize) -> FieldFilter {
         FieldFilter {
-            typed_equal_ends: false,
+            equal_ends: None,
             lang: al_builtins::filter::filter_language(),
             field,
             expr: FilterExpr::Range(Some(Value::Integer(1)), None),

@@ -2,6 +2,7 @@
 //!
 //! Entry points: `infer`, `al_unresolved_name`, `name`.
 use super::*;
+use crate::workspace::Naming;
 use al_syntax::ast::NodeText;
 
 impl<'a> Checker<'a> {
@@ -875,6 +876,12 @@ impl<'a> Checker<'a> {
     ) -> Ty {
         let e = self.infer(sc, target);
         if let E::Callable(c) = &e {
+            if plain && self.measured_assign_call(sc, target, rhs, c) {
+                let r = target.text_range();
+                self.types
+                    .insert((sc.file, r.start().into(), r.end().into()), Ty::Unknown);
+                return Ty::Unknown;
+            }
             let visible: Vec<&Cand> = c.iter().filter(|c| c.hidden.is_none()).collect();
             // A bare name is an assignment call only for a global builtin whose assignment form is the call (`Sleep := 1`,
             // corpus:"Probe Property Assign Forms"/Y29_Collections_Text_Sleep_AssignForms); a bare procedure name keeps its own resolution (lowering).
@@ -1857,13 +1864,13 @@ impl<'a> Checker<'a> {
                             E::TypeName(Ty::Enum(qualified.into()))
                         }
                         Resolution::Found(i) => {
-                            self.use_named_object(sc, node, k, parts.last().map_or("", String::as_str), i);
+                            self.use_named_object(sc, node, k, &parts, i);
                             let id = self.ws.objects[i].id.unwrap_or(0) as i32;
                             self.record(sc, node, Res::ObjectId(id));
                             E::Val(Ty::Integer)
                         }
-                        _ => match (k, self.ws.unprovided_platform_table_id(sc.file, &parts)) {
-                            (ObjKind::Table, Some(id)) => {
+                        _ => match self.ws.id_of_unloaded_object(sc.file, k, &parts) {
+                            Some(id) => {
                                 self.record(sc, node, Res::ObjectId(id));
                                 E::Val(Ty::Integer)
                             }
@@ -1958,14 +1965,13 @@ impl<'a> Checker<'a> {
                     E::ObjKeyword(k) => match self.resolve_quiet(sc.file, k, &rhs) {
                         Some(i) => {
                             // `Database::"X"`, `Page::"X"`: the object's id. A codeunit named so can run.
-                            self.use_named_object(sc, node, k, &rhs, i);
+                            self.use_named_object(sc, node, k, std::slice::from_ref(&rhs), i);
                             let id = self.ws.objects[i].id.unwrap_or(0) as i32;
                             self.record(sc, node, Res::ObjectId(id));
                             E::Val(Ty::Integer)
                         }
-                        None => match (k, self.ws.unprovided_platform_table_id(sc.file, &split_qualified(&rhs))) {
-                            // A platform table nothing provides: its id is still a constant.
-                            (ObjKind::Table, Some(id)) => {
+                        None => match self.ws.id_of_unloaded_object(sc.file, k, &split_qualified(&rhs)) {
+                            Some(id) => {
                                 self.record(sc, node, Res::ObjectId(id));
                                 E::Val(Ty::Integer)
                             }
@@ -2122,12 +2128,12 @@ impl<'a> Checker<'a> {
             Ty::Enum(name) => {
                 let reading = left.and_then(|l| self.field_enum_reading(sc, l));
                 let enum_index = match &reading {
-                    Some(super::field_enum::FieldEnumReading::Field(own)) => {
+                    Some(super::field_enum::FieldEnumReading::Field { own, .. }) => {
                         self.touch(*own);
                         Some(*own)
                     }
-                    // A shape no probe measured: `field_member_type` noted AR1010 on the field, which refuses the routine.
-                    Some(super::field_enum::FieldEnumReading::Unmeasured(_)) => return,
+                    // `field_member_type` noted AR1010 on the field, which refuses the routine.
+                    Some(super::field_enum::FieldEnumReading::Unnameable(_)) => return,
                     None => self.resolve(sc, ObjKind::Enum, name),
                 };
                 let assumed = reading.is_some();
@@ -2142,6 +2148,12 @@ impl<'a> Checker<'a> {
                         self.record(sc, node, Self::assumed_if(assumed, res));
                     } else if self.tdd_enum_value(sc, node, ei, rhs) {
                         // `--tdd` (ADR-051 decision 10): the next compile declares the value.
+                    } else if let Some(super::field_enum::FieldEnumReading::Field { rejects: false, .. }) = reading {
+                        let why = format!(
+                            "the field's enum has no value `{rhs}`, and that this does not compile is not measured here \
+                             (assumption enum-member-of-field-type)"
+                        );
+                        self.diag(sc, node, "AR1010", why);
                     } else if !self.ws.is_dependency(sc.oi) && !self.ws.is_dependency(ei) {
                         // AL0132 (corpus must-not-compile 0204): a value the enum, with the values of its
                         // extensions, does not have. Only an enum of the workspace is judged.
@@ -2198,16 +2210,18 @@ impl<'a> Checker<'a> {
         }
     }
 
-    /// `Database::"X"`, `Database::Ns."X"`, `Page::"X"`: [`Self::reach_named_object`], and for a table named by name that
-    /// is a Moved stub named from an app that does not see the live table's app, AL0797 (must-not-compile 4121, 4130 and
-    /// 4131 of corpus PR 1939, `Workspace::moved_stub_named_alone`). `Database::<id>` is a syntax error on
-    /// BC (must-not-compile 4146 and 4147 of corpus PR 1939), which the runner does not report (al-runner issue
-    /// 10318): no AL0797.
-    fn use_named_object(&mut self, sc: &Scope, node: &SyntaxNode, k: ObjKind, name: &str, i: usize) {
+    /// `Database::"X"`, `Database::Ns."X"`, `Page::"X"`: [`Self::reach_named_object`], and for a table named by name,
+    /// AL0797 when `Workspace::moved_table_named` says so: a Moved stub named from an app that does not see the live
+    /// table's app (must-not-compile 4121, 4130 and 4131 of corpus PR 1939), or a Moved table with no table of that name in
+    /// view (assumption `moved-table-without-live-app`; a namespace-qualified name gives AL0797 here, as nowhere else).
+    /// `Database::<id>` is a syntax error on BC (must-not-compile 4146 and 4147 of corpus PR 1939), which the runner does
+    /// not report (al-runner issue 10318): no AL0797.
+    fn use_named_object(&mut self, sc: &Scope, node: &SyntaxNode, k: ObjKind, parts: &[String], i: usize) {
         self.reach_named_object(sc, node, k, i);
+        let naming = Naming::of_parts(parts).after_database().held_at(node);
         if k == ObjKind::Table
-            && name.parse::<u32>().is_err()
-            && let Some(message) = self.ws.moved_stub_named_alone(sc.file, i)
+            && !naming.by_id
+            && let Some(message) = self.ws.moved_table_named(sc.oi, i, &naming)
         {
             self.diag(sc, node, "AL0797", message);
         }
@@ -2385,7 +2399,7 @@ fn alc_param_type(t: &Ty) -> Option<String> {
 }
 
 /// Whether `recv` is the bare name `CurrPage` and no variable of that name hides it.
-fn is_currpage(sc: &Scope, recv: &SyntaxNode) -> bool {
+pub(super) fn is_currpage(sc: &Scope, recv: &SyntaxNode) -> bool {
     recv.kind() == SyntaxKind::NameRef
         && name_of(recv).eq_ignore_ascii_case("CurrPage")
         && !sc.vars.iter().any(|frame| frame.contains_key("currpage"))

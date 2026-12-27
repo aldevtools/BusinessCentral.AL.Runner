@@ -42,7 +42,7 @@
 //! and a cursor row in no row held.
 
 use super::pinned_body::{
-    Names, callee_declarations_are, callees_with_calls_are, declaration_lines, page_is, routine_text, table_is,
+    Names, callee_declarations_are, callees_with_calls_or_trace_are, declaration_lines, page_is, routine_text, table_is,
 };
 use super::pinned_shape::TestCall;
 use super::*;
@@ -305,7 +305,7 @@ impl Session {
             && held.top_read_last
             && held.rows == s.window.len()
             && !s.stale
-            && s.window_from_start
+            && s.window.from_start
             && s.cursor == Cursor::Row
             && !s.draft
             && !s.dirty
@@ -345,8 +345,16 @@ impl Session {
             page_is(&engine, object, want, &mut Vec::new(), &mut names)
                 && globals.as_deref().is_some_and(|g| names.lines_are(g, want_globals))
                 && callees_of(&mut names).is_some_and(|callees| {
-                    callees_with_calls_are(&engine, &callees, code.callees, &mut names)
-                        && callee_declarations_are(&engine, object, &callees, code.signatures, code.objects, &mut names)
+                    callees_with_calls_or_trace_are(&engine, &[table], &callees, code.callees, &mut names)
+                        && callee_declarations_are(
+                            &engine,
+                            object,
+                            Some(&[table]),
+                            &callees,
+                            code.signatures,
+                            code.objects,
+                            &mut names,
+                        )
                         && (!code.arming || self.error_unarmed(WIDE_TRIGGER))
                 })
         }))

@@ -16,11 +16,16 @@ pub struct Pass {
     pub settings: config::ServerSettings,
     /// The pass loads its suites' apps only: no main app, no other corpus app (`SuiteEntry::alone`).
     pub alone: bool,
+    /// The suite that has this pass to itself (`SuiteEntry::own_environment`); it names the pass in `work.json`.
+    pub own_suite: Option<String>,
 }
 
 impl Pass {
     /// The pass's name in `metrics/<major>/work.json` (`work::pass_name`).
     pub fn work_name(&self) -> String {
+        if let Some(suite) = &self.own_suite {
+            return work::suite_pass_name(suite);
+        }
         let extra_names: Vec<String> = self.extra_apps.iter().map(|(_, name)| name.clone()).collect();
         work::pass_name(self.main, &extra_names, &self.extra_dirs, &self.server_settings)
     }
@@ -31,18 +36,18 @@ pub fn passes(version: &config::VersionEntry) -> Vec<(config::VersionEntry, Pass
     let mut groups: Vec<(Vec<config::ExtraApp>, Vec<config::SuiteEntry>)> = vec![(Vec::new(), Vec::new())];
     for suite in &version.suites {
         // One pass per environment: the same extra apps, the same extra corpus folders and the same server settings.
+        // A suite with `own_environment` shares its pass with no suite, not even another such one: the corpus CI runs
+        // each in a job of its own.
         let same_env = |(extra, suites): &&mut (Vec<config::ExtraApp>, Vec<config::SuiteEntry>)| {
-            *extra == suite.extra_apps
+            !suite.own_environment
+                && *extra == suite.extra_apps
                 && suites.first().map_or(
-                    suite.extra_dirs.is_empty()
-                        && suite.server_settings.is_empty()
-                        && !suite.alone
-                        && !suite.own_environment,
+                    suite.extra_dirs.is_empty() && suite.server_settings.is_empty() && !suite.alone,
                     |s| {
-                        s.extra_dirs == suite.extra_dirs
+                        !s.own_environment
+                            && s.extra_dirs == suite.extra_dirs
                             && s.server_settings == suite.server_settings
                             && s.alone == suite.alone
-                            && s.own_environment == suite.own_environment
                     },
                 )
         };
@@ -59,6 +64,7 @@ pub fn passes(version: &config::VersionEntry) -> Vec<(config::VersionEntry, Pass
             let extra_dirs = suites.first().map(|s| s.extra_dirs.clone()).unwrap_or_default();
             // `OracleFile::parse` checked every suite's settings.
             let settings = suites.first().and_then(|s| s.settings().ok()).unwrap_or_default();
+            let own_suite = suites.first().filter(|s| s.own_environment).map(|s| s.name.clone());
             let mut view = version.clone();
             view.suites = suites;
             let pass = Pass {
@@ -68,6 +74,7 @@ pub fn passes(version: &config::VersionEntry) -> Vec<(config::VersionEntry, Pass
                 server_settings,
                 settings,
                 alone: view.suites.first().is_some_and(|s| s.alone),
+                own_suite,
             };
             (view, pass)
         })

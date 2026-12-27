@@ -46,7 +46,7 @@ pub(super) fn check(ws: &Workspace, oi: usize, obj: &ast::Object, unread: &Unrea
 }
 
 /// The entries of a property value, split at the commas outside quoted names.
-fn entries(value: &str) -> Vec<&str> {
+pub(super) fn entries(value: &str) -> Vec<&str> {
     let mut out = Vec::new();
     let (mut start, mut quoted) = (0, false);
     for (i, c) in value.char_indices() {

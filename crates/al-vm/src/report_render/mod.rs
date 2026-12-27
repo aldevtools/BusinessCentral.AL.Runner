@@ -68,7 +68,9 @@ impl Session {
         };
         // A Caption a translation file could change in the call's language 1033 is not the measured title
         // (corpus:"RX Html Widen Tests"/Caption_RxCap_PlainBoundLayout, measured in an app that ships no file of that language).
-        let translated = title.caption && self.app_translates_into(schema.object(), call::MEASURED_CALL.language);
+        let caption = al_ir::xliff_part("Property", "Caption");
+        let translated =
+            title.caption && self.text_may_have_unit(schema.object(), &caption, call::MEASURED_CALL.language);
         if !shape::shape_is_measured(shape::SHAPES, &save) || translated {
             return Ok(None);
         }

@@ -126,6 +126,8 @@ impl Session {
     /// The state of a fresh record variable of `table`; `temporary` as the variable's type has it, with the table's own
     /// `TableType = Temporary` already applied (`Session::default_value`).
     pub(crate) fn fresh_record(&mut self, table: u32, temporary: bool) -> RecordState {
+        // The state is made without the table's definition, and a field of it can be set and read without it too.
+        self.mark_record_of(table);
         let temp_id = temporary.then(|| self.new_temp_id());
         RecordState {
             table,
@@ -133,14 +135,17 @@ impl Session {
             temp_id,
             company: None,
             change_company_called: false,
+            moved_to_session_company: false,
             crm: self.engine.object_facts[table as usize].crm(),
+            crm_opened: Default::default(),
             fields: self.initial_fields(table as usize),
             filters: Default::default(),
             decimal_cut_filters: Vec::new(),
+            filter_generation: Default::default(),
             filter_group: 0,
             marks: Vec::new(),
             marked_only: false,
-            read_isolation: 0,
+            read_isolation: Default::default(),
             // A record in a test run is Validated (corpus record/TestSecurityFilteringContracts.al:161-175).
             security_filtering: 0,
             declared_security_filtering: 0,
@@ -157,6 +162,8 @@ impl Session {
             touched: false,
             assigned: false,
             inserted: false,
+            holds_own_insert: false,
+            row_id: None,
             fields_from_other: false,
             copied_in: false,
             array_element: false,
@@ -172,8 +179,10 @@ impl Session {
             by_value_ref_source: Default::default(),
             globals: Default::default(),
             unpinned_buffer: None,
-            view_assumption: None,
+            uncreated_import: Default::default(),
+            view_assumptions: Default::default(),
             buffer_assumption: None,
+            innermost_xrec_assumed: false,
             failed_insert_id: false,
             auto_calc_dropped: false,
             run_page_link: None,
@@ -232,7 +241,7 @@ pub(crate) fn declared_view(rec: &RecordState) -> bool {
         && rec.company.is_none()
         && rec.unpinned_buffer.is_none()
         && rec.run_page_link.is_none()
-        && rec.read_isolation == 0
+        && rec.read_isolation.assigned() == 0
         && rec.load.list.request().is_none()
         && !rec.load.partial
         && rec.auto_calc.is_empty()

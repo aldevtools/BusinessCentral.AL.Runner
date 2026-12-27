@@ -2,6 +2,7 @@
 //! page alone (`report_request_only`), whose OK answers the parameters.
 
 use super::*;
+use crate::state::RequestPagePhase;
 
 impl Session {
     /// `Rep.RunRequestPage` (`REPORT_RUNREQUESTPAGE_1`) and `Report.RunRequestPage` (`REPORT_RUNREQUESTPAGE_2`).
@@ -19,9 +20,7 @@ impl Session {
             if quit {
                 return self.request_page_after_quit(&self.report_schema(&inst)?, false, args);
             }
-            // After a RunModal of the variable: the error, and no page opens
-            // (corpus:"LT RpT Request Page"/UseRequestPageFalse_RunModalAndRunRequestPage).
-            if self.report_run_modal_done_on(&inst) {
+            if self.report_started_before(&inst, Started::RequestPage) {
                 return Err(running::already_run());
             }
             let schema = self.report_schema(&inst)?;
@@ -81,8 +80,28 @@ impl Session {
             },
             printers_error,
         };
+        self.runner_log_other_step(crate::storage_checkpoint::NotKept::ReportPage);
         self.report_in_world(enters, |s| s.report_request_only(&inst, &schema, call))
             .map(|s| Value::Text(s.into()))
+    }
+
+    /// Shows the request page of a Run or RunModal and says how it closed.
+    pub(super) fn show_request_page(
+        &mut self,
+        inst: &Inst,
+        schema: &Schema,
+        run: &Run,
+    ) -> Result<RequestClosed, Signal> {
+        self.hide_procedure_filters(run)?;
+        let ext: Vec<(usize, Inst)> = run.exts.iter().map(|(i, e)| (*e, i.clone())).collect();
+        let outer = self.request_page_phase(RequestPagePhase::Page);
+        let closed = self.run_request_page(inst, schema.object, None, ext, false);
+        self.request_page_phase(outer);
+        let closed = closed?.0;
+        if closed == RequestClosed::Ok {
+            self.commit_snapshot_page()?;
+        }
+        Ok(closed)
     }
 
     /// `RunRequestPage`: the request page and nothing else. A cancelled page returns no parameters
@@ -95,6 +114,7 @@ impl Session {
         if self.request_page_only_starts(inst, schema, &call)? {
             return Ok(String::new());
         }
+        self.parameters_page_starts(inst, matches!(call.form, PageForm::Variable));
         let run = self.report_prepare(inst, schema, false)?;
         let before = self.pages.saved_values.get(&(schema.object as u32)).cloned();
         let ext: Vec<(usize, Inst)> = run.exts.iter().map(|(i, e)| (*e, i.clone())).collect();
@@ -111,7 +131,9 @@ impl Session {
                 self.pages.saved_values.remove(&(schema.object as u32));
             }
         }
-        match self.request_page_closed(inst, schema, closed, &mut call)? {
+        let closed = self.request_page_closed(inst, schema, closed, &mut call)?;
+        self.report_mark_started(inst, Started::RequestPage);
+        match closed {
             (RequestClosed::Cancel, _) => Ok(String::new()),
             (RequestClosed::Ok, parameters) => Ok(parameters.expect("parameters were asked for")),
             (RequestClosed::SavedAsXml, _) => {

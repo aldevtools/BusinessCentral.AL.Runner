@@ -28,7 +28,7 @@ pub(super) type Callees = Vec<(usize, usize)>;
 /// The lines of page `object`: its properties as written (`PageType = Worksheet`; SourceTable as the name of the table it
 /// resolves to, in quotes), then each control
 /// (`field Quantity in Rows = Quantity {applicationarea=All}` and a line per trigger; a part in the FactBoxes area is a
-/// `factbox part`), then each page trigger
+/// `factbox part`; a part's SubPageLink and SubPageView among its properties), then each page trigger
 /// (`trigger OnOpenPage: begin ... end`). `None` for a page with an extension, an extension trigger, a refusal, a control
 /// declared by an extension, or anything else the renderer does not write.
 pub(super) fn page_lines(program: &ir::Program, object: usize, callees: &mut Callees) -> Option<Vec<String>> {
@@ -149,7 +149,7 @@ pub(super) fn page_lines_with_field(
                                 _ => None,
                             })
                     };
-                    if l.view.is_some() || l.provider.is_some() || !l.enum_values.is_empty() {
+                    if l.provider.is_some() || !l.enum_values.is_empty() {
                         return None;
                     }
                     for (at, e) in l.entries.iter().enumerate() {
@@ -205,6 +205,11 @@ pub(super) fn page_lines_with_field(
         lines.push(format!("extension trigger {name}: {body}"));
     }
     Some(lines)
+}
+
+/// The object of kind `kind` named `name`, as a name slot bound it.
+pub(super) fn object_named(program: &ir::Program, name: &str, kind: ir::ObjKind) -> Option<usize> {
+    program.objects.iter().position(|o| o.kind == kind && o.name == name)
 }
 
 /// The table page `object` shows (the type of its Rec), if any.
@@ -315,18 +320,26 @@ pub(super) fn object_code_lines(program: &ir::Program, object: usize, callees: &
         if routine.name.starts_with("__") || (routine.is_trigger && !codeunit) || o.table.is_some() {
             continue;
         }
-        let kind = match (routine.is_trigger, routine.local) {
-            (true, _) => "trigger",
-            (false, true) => "local procedure",
-            (false, false) => "procedure",
-        };
-        lines.push(format!(
-            "{kind} {}: {}",
-            signature_text(program, object, r)?,
-            routine_text(program, object, r, callees)?
-        ));
+        lines.push(procedure_line(program, object, r, callees)?);
     }
     Some(lines)
+}
+
+/// Routine `r` of `object` with its signature, as `object_code_lines` writes it: `local procedure Insert(var Row: Record
+/// "Row"; No: Code[10]): begin ... end`, `procedure Find(var Row: Record "Row"; Which: Text): Boolean: begin ... end`, or
+/// `trigger OnRun(): ...`. The procedures it calls are added to `callees`.
+pub(super) fn procedure_line(program: &ir::Program, object: usize, r: usize, callees: &mut Callees) -> Option<String> {
+    let routine = program.objects[object].routines.get(r)?;
+    let kind = match (routine.is_trigger, routine.local) {
+        (true, _) => "trigger",
+        (false, true) => "local procedure",
+        (false, false) => "procedure",
+    };
+    Some(format!(
+        "{kind} {}: {}",
+        signature_text(program, object, r)?,
+        routine_text(program, object, r, callees)?
+    ))
 }
 
 /// The lines `object_code_lines` writes before the procedures of `object`: for a codeunit its properties
@@ -631,6 +644,37 @@ pub(super) fn callees_are(engine: &crate::Engine, callees: &Callees, want: &[&st
     })
 }
 
+/// As `callees_are`, each procedure written with its signature, `"<object>".<signature>: <body>` (`signature_text`), and its
+/// object declaring each global the matched `want` lists with it, written `var <name>: <type>` (as `declaration_lines`): the
+/// types of a procedure's parameters and of the globals it reads decide what its body does (a Code flag upper-cases the
+/// letters a Text one keeps; review of al-runner PR 10506, round 13).
+pub(super) fn declared_callees_are(
+    engine: &crate::Engine,
+    callees: &Callees,
+    want: &[(&str, &[&str])],
+    names: &mut Names,
+) -> bool {
+    let program = &engine.program;
+    callees.iter().all(|&(o, r)| {
+        let mut inner = Vec::new();
+        let (Some(body), Some(signature)) = (routine_text(program, o, r, &mut inner), signature_text(program, o, r))
+        else {
+            return false;
+        };
+        let text = format!("\"{}\".{signature}: {body}", program.objects[o].name);
+        let declares = |line: &str| {
+            program.objects[o].globals.iter().any(|g| {
+                type_text(program, &g.ty).is_some_and(|t| format!("var {}: {t}", g.name).eq_ignore_ascii_case(line))
+            })
+        };
+        inner.is_empty()
+            && !engine.events.any_subscriber_of(o)
+            && want
+                .iter()
+                .any(|(w, globals)| globals.iter().all(|g| declares(g)) && names.line_is(&text, w))
+    })
+}
+
 /// As `callees_are`, and a procedure may call others that read as one of `want` and call nothing themselves (the page's
 /// ChangeView of pages/currpage/ListValidateFilterRefresh.al calls the log codeunit's FilterStep and UpdateStep).
 pub(super) fn callees_with_calls_are(
@@ -639,40 +683,59 @@ pub(super) fn callees_with_calls_are(
     want: &[&str],
     names: &mut Names,
 ) -> bool {
+    with_calls(engine, None, callees, want, names)
+}
+
+/// `callees_with_calls_are`; with `trace` (the tables the rule's pages read) a callee of either level may also be the shared
+/// trace's Add.
+fn with_calls(
+    engine: &crate::Engine,
+    trace: Option<&[usize]>,
+    callees: &Callees,
+    want: &[&str],
+    names: &mut Names,
+) -> bool {
     callees.iter().all(|&(o, r)| {
+        if is_trace(engine, o, r, trace) {
+            return true;
+        }
         let mut inner = Vec::new();
         callee_text(engine, o, r, &mut inner)
             .is_some_and(|text| !engine.events.any_subscriber_of(o) && want.iter().any(|w| names.line_is(&text, w)))
-            && callees_are(engine, &inner, want, names)
+            && inner
+                .iter()
+                .all(|&(o, r)| is_trace(engine, o, r, trace) || callees_are(engine, &vec![(o, r)], want, names))
     })
+}
+
+fn is_trace(engine: &crate::Engine, object: usize, routine: usize, trace: Option<&[usize]>) -> bool {
+    trace.is_some_and(|tables| trace_log_routine(engine, object, routine, tables))
 }
 
 /// As `callees_are`, and a callee may also be the shared trace's Add (`trace_log_routine`; `page_tables` are the tables the
 /// rule's pages read).
 pub(super) fn callees_are_or_trace(
-    sess: &crate::Session,
+    engine: &crate::Engine,
     page_tables: &[usize],
     callees: &Callees,
     want: &[&str],
     names: &mut Names,
 ) -> bool {
-    callees.iter().all(|c| {
-        trace_log_routine(&sess.engine, c.0, c.1, page_tables) || callees_are(&sess.engine, &vec![*c], want, names)
-    })
+    callees
+        .iter()
+        .all(|c| trace_log_routine(engine, c.0, c.1, page_tables) || callees_are(engine, &vec![*c], want, names))
 }
 
-/// As `callees_with_calls_are`, and a callee may also be the shared trace's Add (`trace_log_routine`; `page_tables` as there).
+/// As `callees_with_calls_are`, and a callee of either level may also be the shared trace's Add (`trace_log_routine`;
+/// `page_tables` as there).
 pub(super) fn callees_with_calls_or_trace_are(
-    sess: &crate::Session,
+    engine: &crate::Engine,
     page_tables: &[usize],
     callees: &Callees,
     want: &[&str],
     names: &mut Names,
 ) -> bool {
-    callees.iter().all(|c| {
-        trace_log_routine(&sess.engine, c.0, c.1, page_tables)
-            || callees_with_calls_are(&sess.engine, &vec![*c], want, names)
-    })
+    with_calls(engine, Some(page_tables), callees, want, names)
 }
 
 /// As `callees_are`, and the procedures they call, at any depth, each once: every one reads as one of `want` and its object
@@ -701,10 +764,13 @@ pub(super) fn callees_deep_are(engine: &crate::Engine, callees: &Callees, want: 
 /// one of `objects` (`declaration_lines`). The body alone does not tell what a procedure does: the types of its parameters
 /// and of the globals it reads decide it too (a `Text[1024]` log raises where a `Text` one appends; review of al-runner PR
 /// 10507, round 3). The lines name objects by name alone, so each name must stand for one object among `caller`, those
-/// procedures' objects and every object their declarations name (`one_object_per_name`).
+/// procedures' objects and every object their declarations name (`one_object_per_name`). With `trace`
+/// (`callees_with_calls_or_trace_are`) the shared trace's Add needs no line here: `trace_log_routine` compares its
+/// declarations itself.
 pub(super) fn callee_declarations_are(
     engine: &crate::Engine,
     caller: usize,
+    trace: Option<&[usize]>,
     callees: &Callees,
     signatures: &[&str],
     objects: &[&[&str]],
@@ -725,11 +791,12 @@ pub(super) fn callee_declarations_are(
     };
     callees.iter().all(|&(o, r)| {
         let mut inner = Vec::new();
-        declared(o, r, &mut inner, &mut named)
-            && inner.iter().all(|&(o, r)| {
-                let mut deeper = Vec::new();
-                declared(o, r, &mut deeper, &mut named) && deeper.is_empty()
-            })
+        is_trace(engine, o, r, trace)
+            || declared(o, r, &mut inner, &mut named)
+                && inner.iter().all(|&(o, r)| {
+                    let mut deeper = Vec::new();
+                    is_trace(engine, o, r, trace) || declared(o, r, &mut deeper, &mut named) && deeper.is_empty()
+                })
     }) && one_object_per_name(program, &named)
 }
 
@@ -789,6 +856,7 @@ fn type_text(program: &ir::Program, ty: &RtType) -> Option<String> {
         RtType::Date => "Date".into(),
         RtType::Time => "Time".into(),
         RtType::DateTime => "DateTime".into(),
+        RtType::Guid => "Guid".into(),
         RtType::Option(members) => format!("Option {}", members.join(",")),
         RtType::Dictionary(k, v) => format!("Dictionary of [{}, {}]", type_text(program, k)?, type_text(program, v)?),
         RtType::Record(t, false) => format!("Record \"{}\"", program.objects.get(*t as usize)?.name),

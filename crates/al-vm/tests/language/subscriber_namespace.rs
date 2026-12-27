@@ -229,27 +229,32 @@ fn a_twin_without_a_namespace_is_not_picked() {
     assert!(why.contains("Shared Name"), "{why}");
 }
 
-/// Table and page twins are not measured: a subscriber to a table or page name two namespaces have is bound to neither, also
-/// through a `using` of one of them, and the event of each twin refuses.
-#[test]
-fn table_and_page_twins_are_not_picked() {
+/// The three apps of [`repro`] with a table or page "Shared Name" in place of the codeunits, and a subscriber in a file with
+/// `using Repro.Copy;` to that name's insert (table) or open (page) event; `Raise` raises the event of the twin of `raised`.
+fn twin_kind(kind: &str, raised: &str, table_event: &str) -> Vec<AppSource> {
     let object = |kind: &str, ns: &str, id: u32| match kind {
         "table" => format!(
-            "namespace {ns};\ntable {id} \"Shared Name\" {{ fields {{ field(1; K; Integer) {{ }} }} keys {{ key(PK; K) {{ }} }} }}\n"
+            "namespace {ns};\ntable {id} \"Shared Name\" {{ fields {{ field(1; K; Integer) {{ }} }} keys {{ key(PK; K) {{ }} }} \
+             procedure Ping() begin OnPing(); end; [IntegrationEvent(false, false)] local procedure OnPing() begin end; }}\n"
         ),
         _ => format!("namespace {ns};\npage {id} \"Shared Name\" {{ layout {{ area(Content) {{ }} }} }}\n"),
     };
     let tests = |kind: &str| {
         let (sub, raise, var) = match kind {
             "table" => (
-                "ObjectType::Table, Database::\"Shared Name\", 'OnAfterInsertEvent'",
-                "T.K := 1; T.Insert();",
-                "T: Record Repro.Copy.\"Shared Name\"",
+                format!("ObjectType::Table, Database::\"Shared Name\", '{table_event}'"),
+                if table_event == "OnPing" {
+                    "T.Ping();"
+                } else {
+                    "T.K := 1; T.Insert(true); T.Modify(true);"
+                }
+                .to_string(),
+                format!("T: Record {raised}.\"Shared Name\""),
             ),
             _ => (
-                "ObjectType::Page, Page::\"Shared Name\", 'OnOpenPageEvent'",
-                "T.OpenView(); T.Close();",
-                "T: TestPage Repro.Copy.\"Shared Name\"",
+                "ObjectType::Page, Page::\"Shared Name\", 'OnOpenPageEvent'".to_string(),
+                "T.OpenView(); T.Close();".to_string(),
+                format!("T: TestPage {raised}.\"Shared Name\""),
             ),
         };
         format!(
@@ -258,13 +263,128 @@ fn table_and_page_twins_are_not_picked() {
              [EventSubscriber({sub}, '', false, false)]\n    local procedure H() begin Ran := true; end;\n}}\n"
         )
     };
-    for kind in ["table", "page"] {
-        let apps = vec![
-            app("base", &[], &object(kind, "Repro.Base", 51650)),
-            app("copy", &["base"], &object(kind, "Repro.Copy", 51655)),
-            app("tests", &["base", "copy"], &tests(kind)),
-        ];
-        let why = refused(run(apps, "Raise").0);
-        assert!(why.contains("Shared Name"), "{kind}: {why}");
-    }
+    vec![
+        app("base", &[], &object(kind, "Repro.Base", 51650)),
+        app("copy", &["base"], &object(kind, "Repro.Copy", 51655)),
+        app("tests", &["base", "copy"], &tests(kind)),
+    ]
+}
+
+/// Table twins are picked as codeunit twins are (al-runner issue 9893, corpus:"LT SN Using Tests" and corpus:"LT SN Own Ns Tests",
+/// TableSubscriber tests): the subscriber runs on the event of the
+/// twin its `using` names, not on the other twin's.
+#[test]
+fn table_twins_are_picked_as_codeunit_twins_are() {
+    let (r, hits) = run(twin_kind("table", "Repro.Copy", "OnPing"), "Raise");
+    assert!(al_testkit::boolean(r), "the subscriber runs on the event of 51655");
+    assert!(hits.is_empty(), "{hits:?}");
+    let (r, hits) = run(twin_kind("table", "Repro.Base", "OnPing"), "Raise");
+    assert!(
+        !al_testkit::boolean(r),
+        "the event of 51650 does not reach a subscriber of 51655"
+    );
+    assert!(hits.is_empty(), "{hits:?}");
+}
+
+/// The system event `OnAfterInsertEvent` of table twins is picked like a custom event, through the assumption (twin-table cells,
+/// corpus PR 2378, `TwTable*Tests.al`: OnAfterInsertEvent of `Insert(true)`); the twin of the other namespace does not reach it.
+#[test]
+fn the_insert_event_of_table_twins_is_picked_through_the_assumption() {
+    let (r, hits) = run(twin_kind("table", "Repro.Copy", "OnAfterInsertEvent"), "Raise");
+    assert!(al_testkit::boolean(r), "the subscriber runs on the insert of 51655");
+    assert_eq!(hits, vec![assumptions::Assumption::SubscriberPublisherTableTwins]);
+    let (r, hits) = run(twin_kind("table", "Repro.Base", "OnAfterInsertEvent"), "Raise");
+    assert!(
+        !al_testkit::boolean(r),
+        "the insert of 51650 does not reach a subscriber of 51655"
+    );
+    // That no subscriber runs on the other twin depends on the assumption too.
+    assert_eq!(hits, vec![assumptions::Assumption::SubscriberPublisherTableTwins]);
+}
+
+/// A system event other than OnAfterInsertEvent is not measured for table twins: the subscriber is bound to neither twin and the
+/// modify refuses.
+#[test]
+fn another_database_event_of_table_twins_is_not_picked() {
+    let why = refused(run(twin_kind("table", "Repro.Copy", "OnAfterModifyEvent"), "Raise").0);
+    assert!(why.contains("Shared Name"), "{why}");
+}
+
+/// Page twins are not measured: a subscriber to a page name two namespaces have is bound to neither, also through a `using` of one
+/// of them, and the event of each twin refuses.
+#[test]
+fn page_twins_are_not_picked() {
+    let why = refused(run(twin_kind("page", "Repro.Copy", ""), "Raise").0);
+    assert!(why.contains("Shared Name"), "{why}");
+}
+
+/// A public twin in Repro.Base and an `Access = Internal` one in Repro.Copy, each raised by a public codeunit of its app, and a
+/// subscriber in namespace Repro.Copy with a `using` of Repro.Base (twin access cells, corpus PR 2560, not pinned yet).
+fn access_twins() -> Vec<AppSource> {
+    let twin = |namespace: &str, id: u32, access: &str| {
+        format!(
+            "namespace {namespace};\n\
+             codeunit {id} \"Shared Name\"\n\
+             {{\n\
+                 {access}\n\
+                 procedure Ping() begin OnPing(); end;\n\
+                 [IntegrationEvent(false, false)]\n\
+                 local procedure OnPing() begin end;\n\
+             }}\n"
+        )
+    };
+    let copy = format!(
+        "{}\ncodeunit 51656 \"Raise Copy\"\n{{\n    procedure Ping() var S: Codeunit Repro.Copy.\"Shared Name\"; begin S.Ping(); end;\n}}\n",
+        twin("Repro.Copy", 51655, "Access = Internal;")
+    );
+    let tests = "namespace Repro.Copy;\nusing Repro.Base;\n\
+        codeunit 51660 \"Ns Tests\"\n\
+        {\n\
+            EventSubscriberInstance = Manual;\n\
+            var Ran: Boolean;\n\
+            procedure PingCopy(): Boolean var R: Codeunit \"Raise Copy\"; begin BindSubscription(this); R.Ping(); UnbindSubscription(this); exit(Ran); end;\n\
+            procedure PingBase(): Boolean var S: Codeunit Repro.Base.\"Shared Name\"; begin BindSubscription(this); S.Ping(); UnbindSubscription(this); exit(Ran); end;\n\
+            [EventSubscriber(ObjectType::Codeunit, Codeunit::\"Shared Name\", 'OnPing', '', false, false)]\n\
+            local procedure H() begin Ran := true; end;\n\
+        }\n";
+    vec![
+        app("base", &[], &twin("Repro.Base", 51650, "")),
+        app("copy", &["base"], &copy),
+        app("tests", &["base", "copy"], tests),
+    ]
+}
+
+/// Whether the subscriber of [`access_twins`] runs on `routine`, with the internals grants `grants`.
+fn runs_with_grants(routine: &str, grants: &[(&str, &str)]) -> (bool, Vec<assumptions::Assumption>) {
+    let mut ws = al_sema::workspace::Workspace::load(access_twins(), &Default::default());
+    ws.set_internals_granted(grants.iter().map(|(a, b)| (a.to_string(), b.to_string())).collect());
+    let catalog = al_builtins::catalog::Catalog::load();
+    let (ws, lowered) = al_sema::lower::compile_loaded(ws, Default::default(), &catalog, Default::default());
+    assert!(ws.diagnostics.is_empty(), "{:?}", ws.diagnostics);
+    let mut b = al_testkit::Built::new(lowered);
+    assumptions::clear_hits();
+    let ran = al_testkit::boolean(b.run_in("Ns Tests", routine));
+    (ran, assumptions::take_hits())
+}
+
+#[test]
+fn an_internal_twin_without_the_grant_is_no_publisher_candidate() {
+    let marked = vec![assumptions::Assumption::SubscriberPublisherTableTwins];
+    assert_eq!(
+        runs_with_grants("PingBase", &[]),
+        (true, marked.clone()),
+        "the public twin is bound"
+    );
+    assert_eq!(
+        runs_with_grants("PingCopy", &[]),
+        (false, marked),
+        "that the left-out twin reaches no subscriber is assumed too"
+    );
+}
+
+#[test]
+fn a_granted_internal_twin_of_the_own_namespace_is_bound() {
+    let grant = [("copy", "tests")];
+    assert_eq!(runs_with_grants("PingCopy", &grant), (true, vec![]));
+    assert!(!runs_with_grants("PingBase", &grant).0);
 }

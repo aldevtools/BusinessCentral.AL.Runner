@@ -91,6 +91,9 @@ pub(crate) enum PageRunCall {
     /// `SetTableView(Row)`, `SetRecord(Row)`, then `Run()`, and no other call on the Page variable (the reporter's repro of
     /// al-runner issue 10025, ReproPartNoRowLinkTest.Codeunit.al:57-60; `no_row_part_served.rs`).
     VariableAfterSetTableViewAndSetRecord,
+    /// `SetTableView(Row)` once, then `Run()`, and no other call on the Page variable (HandedFilterSources.al:920 of
+    /// corpus PR 2058, `filter_reading.rs`; see `set_table_view_then`).
+    VariableAfterSetTableView,
     /// Any other run.
     Other,
 }
@@ -114,12 +117,25 @@ impl PageRunCall {
             [PageMethod::SetTableView, PageMethod::SetRecord, PageMethod::Run] => {
                 Self::VariableAfterSetTableViewAndSetRecord
             }
+            calls if Self::set_table_view_then(calls, PageMethod::Run) => Self::VariableAfterSetTableView,
             _ => Self::Other,
         }
+    }
+
+    /// `calls` are exactly one `SetTableView`, then `last`, and nothing else: the one call the cells measure
+    /// (HandedFilterSources.al:920, HandedFilterPageFacts.al:2568). Two calls before one run have no cell and keep main's
+    /// answer.
+    pub(crate) fn set_table_view_then(calls: &[PageMethod], last: PageMethod) -> bool {
+        matches!(calls, [PageMethod::SetTableView, l] if *l == last)
     }
 }
 
 impl PageRun {
+    /// How AL code ran the page.
+    pub(crate) fn call(&self) -> PageRunCall {
+        self.call
+    }
+
     /// The run is AL code's static `Page.Run(Id, Rec)` ([`PageRunCall::StaticWithRecord`]).
     pub(crate) fn is_static_with_record(&self) -> bool {
         self.call == PageRunCall::StaticWithRecord
@@ -129,14 +145,17 @@ impl PageRun {
     /// and `trapped_run` keeps how AL code ran it.
     pub(crate) fn catch_by_trap(trap: &St, from: &St) {
         let run = from.borrow().page_run.as_ref().map(|r| r.call);
+        let alone = Session::given_by_set_record(from).is_some();
+        let given = from.borrow().set_record.clone().map(|record| (record, alone));
         let mut t = trap.borrow_mut();
         t.caught_by_trap = true;
         t.trapped_run = run;
+        t.trapped_set_record = given;
     }
 }
 
 /// More calls than this are not kept in `PageState::code_calls`: a longer list is no pinned run.
-const KEPT_CODE_CALLS: usize = 3;
+pub(super) const KEPT_CODE_CALLS: usize = 3;
 
 /// Where the run of a `PageRun` page is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -323,7 +342,12 @@ impl Session {
     /// (`KEPT_CODE_CALLS`, `PageRunCall::of_variable`).
     pub(super) fn note_page_code_call(st: &St, method: PageOp) {
         let mut s = st.borrow_mut();
-        if method.recv() == PageRecv::Page && s.code_calls.len() < KEPT_CODE_CALLS {
+        s.set_table_view_called |= method.recv() == PageRecv::Page && method.method() == PageMethod::SetTableView;
+        if method.recv() != PageRecv::Page {
+            return;
+        }
+        s.code_called_but_caption |= method.method() != PageMethod::Caption;
+        if s.code_calls.len() < KEPT_CODE_CALLS {
             s.code_calls.push(method.method());
         }
     }
@@ -409,8 +433,7 @@ impl Session {
         let table = self.table(&rec)?;
         // The record of every pinned run: sorted by a primary key of one Code field, with one filter, on that field
         // (corpus:table:"CEM Row"; corpus:"CEM Page Handler Tests"/CardStaticRun_HandlerReturns_NoError `Row.Get('R1'); Row.SetRange("Code", 'R1')`).
-        let view = {
-            let r = rec.borrow();
+        let one_key_filter = |r: &RecordState| {
             r.key == 0
                 && r.adhoc.is_none()
                 && r.ascending
@@ -418,6 +441,12 @@ impl Session {
                 && !r.marked_only
                 && matches!((table.keys[0].as_slice(), r.filters.as_slice()), ([k], [f])
                     if f.group == 0 && f.field == *k && matches!(table.fields[*k].ty, RtType::Code(_)))
+        };
+        // SetRecord hands the Card no view of its record (`record_without_its_view`): the filter is on the record as handed.
+        let given = st.borrow().set_record.clone();
+        let view = match given.filter(|_| pinned == PinnedRun::CardVariable && Self::took_no_view(&rec)) {
+            Some(given) => Self::has_no_view(&rec.borrow()) && one_key_filter(&given.borrow()),
+            None => one_key_filter(&rec.borrow()),
         };
         if !view {
             return Ok(None);
@@ -836,14 +865,14 @@ impl Session {
         e: &Signal,
         modal: bool,
         caught_before: u64,
-    ) -> Result<(), Signal> {
+    ) -> Result<Option<AlError>, Signal> {
         if modal {
             return self.close_modal_after_handler_error(st, e, caught_before);
         }
         let end = match e {
             Signal::Error(e) if error_with_text(e) => HandlerEnd::Error,
             Signal::Error(e) if e.code == "TestActionNotFound" => HandlerEnd::Cancel,
-            _ => return Ok(()),
+            _ => return Ok(None),
         };
         if let Some(run) = st.borrow_mut().page_run.as_mut() {
             run.phase = PageRunPhase::HandlerFailed(end);
@@ -851,10 +880,10 @@ impl Session {
         let a = self.unattended_action(st);
         let c = self.page_run_close(st, a, false, false)?;
         if self.page_run_cell(st, c, None).is_none() {
-            return Ok(());
+            return Ok(None);
         }
         match self.close_with(st, a, false, false) {
-            Ok(_) if !st.borrow().open && self.page_run_cell(st, c, None).is_some() => Ok(()),
+            Ok(_) if !st.borrow().open && self.page_run_cell(st, c, None).is_some() => Ok(None),
             Ok(_) | Err(Signal::Error(_)) => unsupported(HANDLER_ERROR_CLOSE),
             Err(other) => Err(other),
         }

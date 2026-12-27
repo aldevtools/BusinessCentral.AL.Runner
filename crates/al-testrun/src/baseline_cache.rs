@@ -208,6 +208,7 @@ pub fn decode(bytes: &[u8]) -> Option<(BaselineRun, i64)> {
             total,
             restored,
             trace: None,
+            entered: Vec::new(),
             login,
             company_triggers_marks,
             read_resources,
@@ -402,6 +403,7 @@ mod tests {
             total: 18,
             restored: Vec::new(),
             trace: None,
+            entered: Vec::new(),
             login: vec![crate::baseline::LoginRecord {
                 company: "CRONUS".into(),
                 work_date: 739_000,

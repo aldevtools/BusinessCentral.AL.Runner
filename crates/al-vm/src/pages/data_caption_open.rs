@@ -34,12 +34,15 @@ const OPENED_END: PinnedEnd = PinnedEnd {
     one_action: false,
     first_ends: false,
     part_visible: false,
-    part_moves: false,
     no_writes: false,
     next: NextEnd::Refused,
     close: true,
     ok: false,
     walk: false,
+    set_filter: false,
+    part_steps: &[],
+    reopen: false,
+    steps_assumption: None,
 };
 
 /// The page of a measured cell (`corpus:"DCW Tests"`).

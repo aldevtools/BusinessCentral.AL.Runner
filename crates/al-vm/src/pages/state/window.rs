@@ -7,7 +7,7 @@
 //! index finds the row a search over every row by `same_key` finds.
 //!
 //! `Window` reads as a slice. Every way to change the rows is a method here, so the compiler finds each writer: `push` and
-//! `replace` keep the index; a change through the slice (`DerefMut`), `take`, `clear`, `remove`, `extend` and `append`
+//! `replace` keep the index; a change through the slice (`DerefMut`), `take`, `clear`, `remove`, `pop`, `extend` and `append`
 //! drop it, and the next lookup builds it again. Internal (ADR-009): nothing AL code can see changes.
 
 use super::{RowKeyed, WindowRow, same_key};
@@ -110,6 +110,11 @@ impl Window {
     pub fn remove(&mut self, at: usize) -> WindowRow {
         *self.index.get_mut() = None;
         self.rows.remove(at)
+    }
+
+    pub fn pop(&mut self) {
+        *self.index.get_mut() = None;
+        self.rows.pop();
     }
 
     pub fn extend(&mut self, rows: impl IntoIterator<Item = WindowRow>) {

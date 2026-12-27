@@ -51,6 +51,9 @@ pub fn load_app(dir: &std::path::Path) -> Result<al_sema::workspace::AppSource, 
 /// What only an app's manifest says that `ModuleInfo` reports (publisher and version).
 #[derive(Debug, Clone, Default)]
 pub struct Manifest {
+    /// What the run's packages without AL source list (`deps::Dependencies::extend_run`): the same on every app of the
+    /// run, so that a run with no dependency app has it too.
+    pub unsourced: std::sync::Arc<al_ir::UnsourcedObjects>,
     pub publisher: String,
     pub version: String,
     /// The files under the manifest's `resourceFolders`, named relative to their folder.
@@ -89,9 +92,8 @@ pub struct Manifest {
     /// The top-level keys of the app's own app.json; empty for a package. With `target` and `runtime`, what the AL
     /// compiler's checks of the app's context need (`al_sema::alcodes::AppContext`).
     pub app_json_keys: Vec<String>,
-    /// For the platform package, the modules its manifest's `InternalsVisibleTo` names
-    /// (`al_deps::load::DependencyApp::platform_internals_visible_to`); empty for every other app.
-    pub platform_internals_visible_to: Vec<al_deps::package::InternalsGrant>,
+    /// The modules the app's `internalsVisibleTo` names (`al_deps::package::Manifest::internals_visible_to`).
+    pub internals_visible_to: Vec<al_deps::package::InternalsGrant>,
     /// The app's `WebServices.xml` (`al_deps::load::web_services_xml`).
     pub web_services: al_ir::WebServicesXml,
     /// The dependency ids the caller added to the app's `dependencies` for its floors (al-testrun
@@ -236,6 +238,7 @@ pub fn load_manifest_reading(dir: &std::path::Path) -> Result<(Manifest, Vec<std
         outside.push(logo);
     }
     let manifest = Manifest {
+        unsourced: Default::default(),
         publisher: s("publisher"),
         version: s("version"),
         resources,
@@ -279,8 +282,7 @@ pub fn load_manifest_reading(dir: &std::path::Path) -> Result<(Manifest, Vec<std
             .as_object()
             .map(|o| o.keys().cloned().collect())
             .unwrap_or_default(),
-        // An app folder is never the platform package here: its `internalsVisibleTo` is not read.
-        platform_internals_visible_to: Vec::new(),
+        internals_visible_to: al_deps::load::app_json_internals_visible_to(&text),
     };
     Ok((manifest, outside))
 }
@@ -760,8 +762,6 @@ pub(crate) struct Unit {
     hooks: crate::events::Hooks,
     /// See `Scratch::clock`.
     clock: crate::host::RunClock,
-    /// See `Scratch::clock_set`.
-    clock_set: bool,
     /// Note what each test raised and touched (`RunOptions::impact_trace`).
     impact: bool,
     /// The test methods that run (`compiled::RunOnly`).
@@ -773,7 +773,7 @@ pub(crate) struct Unit {
     /// Why runner 130450 carries what it leaves to the later codeunits (`chain::carry_why`); see `Scratch::onrun_carry`.
     carry: Option<chain::ChainWhy>,
     /// See `Scratch::leak`.
-    leak: Option<Arc<std::collections::BTreeSet<u32>>>,
+    leak: carry_after::Leak,
     /// See `RunOptions::on_run_rows`.
     on_run_rows: OnRunRows,
     /// See `session_flags.rs`.
@@ -821,9 +821,6 @@ pub(crate) struct Scratch {
     /// The clock of the codeunit's sessions: the run's (`RunOptions::run_clock`), or where `RunOptions::clock_starts`
     /// starts this codeunit.
     clock: crate::host::RunClock,
-    /// `RunOptions::clock_starts` set `clock` for this codeunit: the login replay never takes or records a start then
-    /// (`login_start::RunFacts::perturbed`).
-    clock_set: bool,
     /// Note what each test raised and touched (`RunOptions::impact_trace`).
     trace: bool,
     /// What each test raised and touched, as keys (`impact_trace::keys`).
@@ -850,7 +847,7 @@ pub(crate) struct Scratch {
     /// See `Unit::hub_leg`. Not set (a run outside the corpus routing): runner 130450, as before the hub leg existed.
     hub_leg: bool,
     /// The tables an earlier codeunit with RequiredTestIsolation = Disabled left rows in; reading one notes it in `leak_hits`.
-    leak: Option<Arc<std::collections::BTreeSet<u32>>>,
+    leak: carry_after::Leak,
     /// The tables of `leak` a test or the `OnRun` trigger read or wrote.
     leak_hits: std::collections::BTreeSet<u32>,
     /// The tables the run's one held login wrote, when this codeunit's session holds it (`held_login.rs` `login_tables`):
@@ -956,7 +953,6 @@ impl Scratch {
     pub(crate) fn new(clock: crate::host::RunClock) -> Scratch {
         Scratch {
             clock,
-            clock_set: false,
             capture: Default::default(),
             order: Default::default(),
             messages: Default::default(),
@@ -1130,7 +1126,6 @@ fn run_unit(
             singles_past_stop: u.singles_past_stop,
             numbers_unmeasured: u.numbers_unmeasured.clone(),
             installs: u.installs.clone(),
-            clock_set: u.clock_set,
             ..Scratch::new(clock)
         };
         if u.coverage {
@@ -1229,7 +1224,6 @@ fn scratch_unit(
         order: order.clone(),
         hooks: hooks.clone(),
         clock,
-        clock_set: false,
         impact: opts.impact_trace,
         run_only: Default::default(),
         hub: false,
@@ -1256,7 +1250,7 @@ fn scratch_unit(
 /// The codeunit a scratch run executes in the app `app` (the program's numbering; `None`: any app that is not a
 /// dependency): of the codeunits with an `OnRun` trigger the one with the lowest id, a codeunit that declares no test
 /// before one that does.
-fn on_run_target(lowered: &Lowered, app: Option<usize>) -> Option<usize> {
+fn on_run_target(lowered: &Lowered, apps: Option<&[usize]>) -> Option<usize> {
     lowered
         .program
         .objects
@@ -1266,7 +1260,7 @@ fn on_run_target(lowered: &Lowered, app: Option<usize>) -> Option<usize> {
             o.is_kind(al_ir::ObjKind::Codeunit)
                 && o.id.is_some()
                 && !lowered.dependency[*oi]
-                && app.is_none_or(|a| o.app as usize == a)
+                && apps.is_none_or(|apps| apps.contains(&(o.app as usize)))
                 && o.routines
                     .iter()
                     .any(|r| r.is_trigger && r.name.eq_ignore_ascii_case("OnRun"))
@@ -1286,7 +1280,7 @@ fn is_selected_test(lowered: &Lowered, oi: usize, suite: &SuiteRun, only: &Optio
     let o = &lowered.program.objects.heads()[oi];
     o.is_kind(al_ir::ObjKind::Codeunit)
         && !lowered.dependency[oi]
-        && suite.app.is_none_or(|a| o.app as usize == a)
+        && suite.apps.as_ref().is_none_or(|apps| apps.contains(&(o.app as usize)))
         && only
             .as_ref()
             .is_none_or(|only| o.id.is_some_and(|id| only.contains(&(o.app as usize, id))))
@@ -1312,7 +1306,8 @@ fn test_workers() -> usize {
         .clamp(1, 64)
 }
 
-/// Stack of a test thread: the VM recurses on the native stack per AL call (`MAX_CALL_DEPTH`).
+/// Stack of a test thread: the VM recurses on the native stack per AL call, up to `MAX_CALL_DEPTH` in one session and up to
+/// `MAX_OPEN_CALLS` in all sessions of a chain of started sessions.
 pub(crate) const TEST_STACK: usize = 256 << 20;
 
 /// Drops `value` on another thread. The process does not wait for it when it ends.
@@ -1386,6 +1381,8 @@ mod company_data_tests;
 #[cfg(test)]
 mod company_open_marks_tests;
 #[cfg(test)]
+mod company_open_order_tests;
+#[cfg(test)]
 mod company_open_task_tests;
 mod compile_halt;
 mod compiled;
@@ -1406,6 +1403,8 @@ mod held_login;
 mod held_login_tests;
 #[cfg(test)]
 mod hub_sequence_tests;
+#[cfg(test)]
+mod impact_dotnet_tests;
 mod install_once;
 #[cfg(test)]
 mod install_reads_tests;
@@ -1439,6 +1438,8 @@ mod min_row_version_tests;
 #[cfg(test)]
 mod missing_object_caller_tests;
 pub(crate) mod narrowing;
+#[cfg(test)]
+mod no_company_tests;
 mod not_run_link;
 mod numbers_taken;
 mod order_hint;
@@ -1458,6 +1459,8 @@ mod runner_reset;
 pub(crate) mod session_flags;
 mod single_fresh;
 mod single_lane;
+#[cfg(test)]
+mod started_open_tests;
 mod stop;
 mod strict_walk;
 mod suite_rows;

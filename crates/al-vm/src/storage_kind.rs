@@ -43,6 +43,11 @@ impl StorageKinds {
         StorageKinds(self.0 | Self::bit(kind))
     }
 
+    /// `self` with `kind` removed.
+    pub fn without(self, kind: StorageKind) -> StorageKinds {
+        StorageKinds(self.0 & !Self::bit(kind))
+    }
+
     /// No kind in the set.
     pub const fn is_empty(self) -> bool {
         self.0 == 0

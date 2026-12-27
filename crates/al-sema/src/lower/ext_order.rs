@@ -26,8 +26,9 @@
 //! object id within an app, dependency order along a path, app id for two independent apps
 //! (assumption `report-ext-independent-app-order`); and `page_extension_key`, the order page
 //! extensions apply in (the merge in `build_shared` and the join order of the linked page); and
+//! `table_extension_order`, the order in which BC compiles the files of table extensions; and
 //! `enum_value_order`, the order AL sees the values of an extended enum in. Entry points:
-//! `report_extension_order`, `page_extension_key`, `enum_value_order`.
+//! `report_extension_order`, `page_extension_key`, `table_extension_order`, `enum_value_order`.
 
 use crate::workspace::Workspace;
 use al_builtins::assumptions::Assumption;
@@ -87,6 +88,19 @@ pub(crate) fn report_extension_order(ws: &Workspace, base: usize, exts: &[usize]
     if along_path {
         return Ok(pinned(by_id));
     }
+    // Extensions that change the run with OnPreRendering alone: a dependency before its dependent, whatever their ids
+    // (assumption `report-rendering-payload`; the VM marks it where two or more of those triggers run).
+    if by_id.iter().all(|&a| {
+        by_id
+            .iter()
+            .all(|&b| ws.app_sees(app(a), app(b)) || ws.app_sees(app(b), app(a)))
+    }) && by_id
+        .iter()
+        .all(|&e| crate::reports::changes_only_pre_rendering(&ws.object_ast(e)))
+    {
+        by_id.sort_by_key(|&e| (ws.app_depth(app(e)), ws.objects[e].id, e));
+        return Ok(pinned(by_id));
+    }
     if let [consumer, owner] = by_id[..]
         && app(consumer) != app(owner)
         && crate::reports::direct_report_dependency(ws, consumer, owner)
@@ -126,10 +140,15 @@ pub(crate) fn report_extension_order(ws: &Workspace, base: usize, exts: &[usize]
         (holder != Some(a), id, ws.objects[e].id, e)
     };
     if let Some(p) = holder {
-        // The holder's extensions apply first; ids against that path are not measured.
-        let top_holder = by_id.iter().filter(|&&e| app(e) == p).map(|&e| ws.objects[e].id).max();
-        let low_other = by_id.iter().filter(|&&e| app(e) != p).map(|&e| ws.objects[e].id).min();
-        if top_holder > low_other {
+        // The holder's extensions apply first. An extension of another app with a lower object id than one of the holder's is
+        // measured only where the order of the two cannot be seen (corpus pull request 2717: 99000858 and 99000965 of Base
+        // Application against 68753 to 68755).
+        let inverted = |h: usize, o: usize| app(h) == p && app(o) != p && ws.objects[h].id > ws.objects[o].id;
+        if by_id.iter().any(|&h| {
+            by_id
+                .iter()
+                .any(|&o| inverted(h, o) && crate::reports::extensions_meet(ws, h, o))
+        }) {
             return Err(refused());
         }
     }
@@ -152,8 +171,8 @@ pub(crate) fn report_extension_order(ws: &Workspace, base: usize, exts: &[usize]
 /// corpus:"RPT Dependency Tests"/Report_SaveAs_DependencyExtension_UsesOwnedDataItem, corpus:"RPT Dependency Tests"/AssertDependencyDataset (consumer 61124 in
 /// corpus:reportextension:"RPT Dependency Uses Added Rows", owner 61144 in corpus:reportextension:"RPT Dependency Adds Rows").
 fn modifies_dependency_item(ws: &Workspace, base: usize, consumer: usize, owner: usize) -> bool {
-    // `dependency_dataset_items` gives the owner's items only when the consumer modifies one as pinned.
-    crate::reports::dependency_dataset_items(ws, consumer, base)
+    // Only the pinned addlast items: a pair around an item beside a base item goes on to `extensions_meet`.
+    crate::reports::addlast_dependency_items(ws, consumer, base)
         .iter()
         .any(|(source, _, _)| *source == owner)
 }
@@ -167,6 +186,51 @@ pub(crate) fn page_extension_key(ws: &Workspace, e: usize) -> (u32, u32, u32) {
     let o = &ws.objects[e];
     let id = o.id.map_or(0, |x| x.saturating_add(1));
     (ws.app_depth(o.app) as u32, id, o.offset as u32)
+}
+
+/// The key BC orders the files of an app by: the path inside the app as one string, its letters as capitals, by the codes of its
+/// characters. Corpus PR 2336, recordref-fieldref/recordref/FieldIndexFolders.al: Order_Folders (a/Ext3.al, a/sub/Ext2.al, aa.al,
+/// b/Ext1.al), Order_FileCase (alpha.al, Beta.al, gamma.al), Order_Characters (N-a.al, N.a.al, N.al, N1.al, Na.al, N_a.al; small letters
+/// put N_a before Na) and Order_PathParts (a-b/X.al, a.al, a/X.al, a1/X.al). The workspace holds its files by the bytes of their paths,
+/// where Beta.al comes first. The corpus compiles on Linux, so `/` stands between the folders here whatever the host writes.
+fn file_key(path: &str) -> String {
+    path.replace('\\', "/").to_uppercase()
+}
+
+/// Whether every character of `path` is one the cells of corpus PR 2336 order (Order_Characters, Order_PathParts): a letter or digit of
+/// ASCII, `-`, `.`, `_` and the folder separator. Any other (a space, a letter with an accent, ß) no cell orders.
+fn measured_path(path: &str) -> bool {
+    path.chars()
+        .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '.' | '_' | '/' | '\\'))
+}
+
+/// Every table with two or more table extensions, with them by file ([`file_key`]) and then by place in the file (corpus PR 2321,
+/// recordref-fieldref/recordref/FieldIndexKeyOrder.al: Order_ThreeExtensions, Order_ThreeFiles) where the cells measure the shape: the
+/// table and all its extensions in one app, every path of [`measured_path`]. Any other shape (a table of another app, extensions of two
+/// apps, also one that adds no field, another character) has `None`: main's order, without a mark, the owner's decision for
+/// unmeasured shapes (al-runner pull request 10899, review round 1, HIGH 1, HIGH 2 and MED 1).
+pub(crate) fn table_extension_order(ws: &Workspace) -> Vec<(u32, Option<Vec<u32>>)> {
+    let order = |t: usize| {
+        let mut exts: Vec<usize> = ws.extensions_of(t).iter().copied().filter(|&e| ws.usable(e)).collect();
+        if exts.len() < 2 {
+            return None;
+        }
+        let path = |e: usize| ws.files[ws.objects[e].file].path.as_str();
+        let measured = exts
+            .iter()
+            .all(|&e| ws.objects[e].app == ws.objects[t].app && measured_path(path(e)));
+        let by_file = measured.then(|| {
+            exts.sort_by_cached_key(|&e| (file_key(path(e)), ws.objects[e].offset));
+            exts.iter().map(|&e| e as u32).collect()
+        });
+        Some((t as u32, by_file))
+    };
+    // Only the tables that take part in the compile: a dependency's table the workspace does not reach keeps its files unread
+    // (al-sema tests/lazy_load.rs, a_workspace_that_reaches_nothing_in_the_dependency_reads_none_of_its_files).
+    (0..ws.objects.len())
+        .filter(|&t| ws.objects[t].kind == al_ir::ObjKind::Table && ws.in_compile(t))
+        .filter_map(order)
+        .collect()
 }
 
 /// The ordinals of each enum whose values BC lists in another order than that of the program (`Members::enum_values`), in BC's order: the

@@ -90,6 +90,7 @@ impl Session {
                     "Record.LockTable(true, true) on a table corpus PR 1858 does not measure (a TableType other than Temporary, or a platform table other than Integer, Date and Company)",
                 ),
             },
+            [] if !temp => self.request_handler_lock_check(),
             _ => Ok(()),
         }
     }
