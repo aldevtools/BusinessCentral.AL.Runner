@@ -14,7 +14,6 @@
 mod comma_point;
 mod second_dec;
 mod separators;
-mod std_comma;
 mod text_codes;
 use crate::describe::Describe;
 use crate::format::{FormatCtx, civil_from_day, date_names, format_value};

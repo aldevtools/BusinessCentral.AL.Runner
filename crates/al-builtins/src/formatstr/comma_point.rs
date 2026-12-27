@@ -367,9 +367,11 @@ fn pinned_cell(v: &Value, k: Kind, template: &str, plain_call: bool, ctx: &dyn F
 /// DateTime_Format_SecondDecComma): no element is directly after `<Second dec>` or `<Second dec.>`, or only one is, and it
 /// ends the string.
 fn pinned_time(k: Kind, stripped: &str, elements: &[Element]) -> bool {
-    let mut after = elements
-        .iter()
-        .filter(|(_, at)| ["<Second dec>", "<Second dec.>"].iter().any(|d| stripped[..*at].ends_with(d)));
+    let mut after = elements.iter().filter(|(_, at)| {
+        ["<Second dec>", "<Second dec.>"]
+            .iter()
+            .any(|d| stripped[..*at].ends_with(d))
+    });
     matches!(k, Kind::Time | Kind::DateTime)
         && after.next().is_none_or(|(_, at)| *at == stripped.len())
         && after.next().is_none()
@@ -399,7 +401,9 @@ fn negative_zero(v: &Value, stripped: &str) -> Option<Decimal> {
         .strip_prefix("<Precision,1:1><Standard Format,")?
         .strip_suffix('>')?;
     match v {
-        Value::Decimal(d) if matches!(std, "0" | "1" | "2" | "3" | "4") && negative_to_zero(v, stripped) => Some(d.abs()),
+        Value::Decimal(d) if matches!(std, "0" | "1" | "2" | "3" | "4") && negative_to_zero(v, stripped) => {
+            Some(d.abs())
+        }
         _ => None,
     }
 }
@@ -407,9 +411,11 @@ fn negative_zero(v: &Value, stripped: &str) -> Option<Decimal> {
 /// A code that only a number takes.
 fn has_number_code(stripped: &str) -> bool {
     ["<Sign", "<Integer", "<Decimals"].iter().any(|c| {
-        stripped
-            .match_indices(c)
-            .any(|(at, c)| [">", ",", " Thousand"].iter().any(|end| stripped[at + c.len()..].starts_with(end)))
+        stripped.match_indices(c).any(|(at, c)| {
+            [">", ",", " Thousand"]
+                .iter()
+                .any(|end| stripped[at + c.len()..].starts_with(end))
+        })
     })
 }
 
@@ -537,6 +543,9 @@ fn with_elements(
 }
 
 #[cfg(test)]
+mod standard_format_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::assumptions::{clear_hits, take_hits};
@@ -600,9 +609,16 @@ mod tests {
                 "<Sign><Integer Thousand><Decimals><Comma,,><1000Character,.>",
                 "1,234,5",
             ),
-            ("<Sign><Integer Thousand><1000Character,.><Decimals><Comma,,>", "1.234,5"),
+            (
+                "<Sign><Integer Thousand><1000Character,.><Decimals><Comma,,>",
+                "1.234,5",
+            ),
         ] {
-            assert_eq!(assumed(&dec("1234.5"), template, &en), Some(Ok(want.into())), "{template}");
+            assert_eq!(
+                assumed(&dec("1234.5"), template, &en),
+                Some(Ok(want.into())),
+                "{template}"
+            );
         }
         // The point of a code further back, and a character that is not one: refused, and the error.
         let gap = "<Precision,2:2><Integer><Decimals><Sign><Comma,,>";
@@ -622,7 +638,10 @@ mod tests {
         let day = crate::format::day_from_civil(2026, 6, 15);
         let stamp = Value::DateTime((i64::from(day) - 1) * 86_400_000 + 13 * 3_600_000 + 1);
         for (v, template) in [
-            (Value::BigInteger(1234567890123), "<Integer Thousand><Comma,.><Decimals>"),
+            (
+                Value::BigInteger(1234567890123),
+                "<Integer Thousand><Comma,.><Decimals>",
+            ),
             (Value::Duration(3_723_000), "<Integer Thousand><Comma,.><Decimals>"),
             (Value::Duration(3_723_000), "<Integer><Comma,,><Decimals>"),
             (stamp.clone(), "<Integer Thousand><Comma,.><Decimals>"),
