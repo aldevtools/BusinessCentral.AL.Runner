@@ -25,13 +25,13 @@ N10580 Bad Close Refusals::ExtOnQueryClosePage_TestFieldAtHandlerOk	REFUSED a re
 N10580 Query Code Cells::Plain_Error_LeftOpen_Msg	ASSUMED rpext-request-page-steps the error decides by the code OnQueryClosePage raised (corpus PR 2966 `*QueryCloseError*`)
 N10580 Query Code Cells::Plain_Error_LeftOpen_Clear	ASSUMED rpext-request-page-steps the error decides by the code OnQueryClosePage raised (corpus PR 2966 `*QueryCloseError*`)
 N10580 Query Code Cells::Plain_Error_LeftOpen_Caught	ASSUMED rpext-request-page-steps the error decides by the code OnQueryClosePage raised (corpus PR 2966 `*QueryCloseError*`)
-N10580 Query Code Cells::Plain_Error_Ok_Msg	ASSUMED rpext-request-page-steps the error decides by the code OnQueryClosePage raised (corpus PR 2966 `*QueryCloseError*`)
-N10580 Query Code Cells::Ext_Error_LeftOpen_Msg	ASSUMED rpext-request-page-steps the same with close triggers on the extension (corpus PR 2966 `ExtQuery_ExtQueryCloseError_*`)
-N10580 Query Code Cells::Ext_Error_LeftOpen_Clear	ASSUMED rpext-request-page-steps the same with close triggers on the extension (corpus PR 2966 `ExtQuery_ExtQueryCloseError_*`)
-N10580 Query Code Cells::Ext_Error_LeftOpen_Caught	ASSUMED rpext-request-page-steps the same with close triggers on the extension (corpus PR 2966 `ExtQuery_ExtQueryCloseError_*`)
-N10580 Query Code Cells::Ext_Error_Ok_Msg	ASSUMED rpext-request-page-steps the same with close triggers on the extension (corpus PR 2966 `ExtQuery_ExtQueryCloseError_*`)
-N10580 Query Code Cells::Ext_Error_Ok_NoMsg	ASSUMED rpext-request-page-steps corpus PR 2391 N1_Err_Ext1_ErrorQuery_OK and _Cancel
-N10580 Query Code Cells::Ext_Error_Cancel_NoMsg	ASSUMED rpext-request-page-steps corpus PR 2391 N1_Err_Ext1_ErrorQuery_OK and _Cancel
+N10580 Query Code Cells::Plain_Error_Ok_Msg	ASSUMED ran-after-refused-step,rpext-request-page-steps the error decides by the code OnQueryClosePage raised (corpus PR 2966 `*QueryCloseError*`)
+N10580 Query Code Cells::Ext_Error_LeftOpen_Msg	ASSUMED ran-after-refused-step,rpext-request-page-steps the same with close triggers on the extension (corpus PR 2966 `ExtQuery_ExtQueryCloseError_*`)
+N10580 Query Code Cells::Ext_Error_LeftOpen_Clear	ASSUMED ran-after-refused-step,rpext-request-page-steps the same with close triggers on the extension (corpus PR 2966 `ExtQuery_ExtQueryCloseError_*`)
+N10580 Query Code Cells::Ext_Error_LeftOpen_Caught	ASSUMED ran-after-refused-step,rpext-request-page-steps the same with close triggers on the extension (corpus PR 2966 `ExtQuery_ExtQueryCloseError_*`)
+N10580 Query Code Cells::Ext_Error_Ok_Msg	ASSUMED ran-after-refused-step,rpext-request-page-steps the same with close triggers on the extension (corpus PR 2966 `ExtQuery_ExtQueryCloseError_*`)
+N10580 Query Code Cells::Ext_Error_Ok_NoMsg	ASSUMED ran-after-refused-step,rpext-request-page-steps corpus PR 2391 N1_Err_Ext1_ErrorQuery_OK and _Cancel
+N10580 Query Code Cells::Ext_Error_Cancel_NoMsg	ASSUMED ran-after-refused-step,rpext-request-page-steps corpus PR 2391 N1_Err_Ext1_ErrorQuery_OK and _Cancel
 N10580 Query Code Cells::Ext_TestField_LeftOpen_Caught	REFUSED a request page handler that left the page open, with an OnQueryClosePage that raises
 N10580 Query Code Cells::Ext_TestField_Ok_Msg	REFUSED a request page handler that left the page open, with an OnQueryClosePage that raises
 N10580 Query Code Cells::Ext_Error_Ok_Msg_ThenError	REFUSED a request page handler error with an error in OnQueryClosePage
