@@ -69,6 +69,11 @@ impl Tasks {
         crate::state_render::content(&(now, committed, restored))
     }
 
+    /// How many tasks the running transaction sees.
+    pub(crate) fn count(&self) -> usize {
+        self.now.len()
+    }
+
     pub(crate) fn commit(&mut self) {
         self.committed.clone_from(&self.now);
     }
@@ -103,6 +108,7 @@ impl Session {
             ids::TASKSCHEDULER_CANCELTASK_1 => self.task_id(args, "CancelTask").and_then(|t| {
                 let removed = self.task_exists(t);
                 if removed {
+                    self.started_open.unmeasured_changes += 1;
                     self.tasks.now.remove(&t);
                     self.remove_task_row(t)?;
                 }
@@ -156,6 +162,7 @@ impl Session {
             }
             return Ok(Value::Null);
         }
+        self.started_open.unmeasured_changes += 1;
         if let Some(def) = self.table_def(SCHEDULED_TASK) {
             let cx = self.cx.clone();
             let found = al_data::Store::get(&self.store, &cx, &def, &[Value::Guid(t)])?;

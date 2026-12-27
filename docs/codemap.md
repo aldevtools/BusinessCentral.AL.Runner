@@ -70,6 +70,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `filter_collation.rs`: Filters on unmeasured letters. Entry: `collation_refusal`.
 - `format.rs`: `Format(Value [, Length] [, FormatNumber])`. Entry: `FormatCtx`.
 - `format/date_names.rs`: Month and weekday names per language. Entries: `standard_month`, `code_name`.
+- `format/decimal_range.rs`: Range error text of a Decimal per language. Entry: `range_error_message`.
 - `format/length.rs`: What a length does in `Format`.
 - `format_json.rs`: `Format` of a JsonObject, JsonArray, JsonValue or JsonToken. Entry: `format_json`.
 - `formatstr.rs`: `Format(Value, Length, FormatString)`. Entry: `format_with_string`.
@@ -96,6 +97,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `closing_date_days.rs`: A closing date plus or minus a whole number. Entry: `closing_date_moved`.
 - `date_difference.rs`: Difference of two Dates or DateTimes…
 - `conv/`: Implicit conversions at run time from the run…
+- `conv/variant_raises.rs`: The TypeConversion of a Variant that holds no text. Entry: `raise`, `argument_conversion_error`.
 - `conv/variant_records.rs`: Variant holding a RecordId, Record or RecordRef. Entry: `record_slot_code`.
 - `conv/option_field_variant.rs`: a Variant holding an Option field with captions. Entry: `format`, `read`.
 - `conv/text_constant.rs`: TextConstant reads. Entry: `read`.
@@ -176,7 +178,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `impact_static.rs`: Static selection: routine and object graph. Entry: `Graph`.
 - `login.rs`: The test session's login. Entry: `decide`.
 - `company_open_marks.rs`: Install marks of the company-open step. Entry: `Followed::finish`.
-- `open_order_apps.rs`: App order of Company Triggers subscribers. Entry: `by_dependencies`.
+- `open_order_apps.rs`: App order of Company Triggers subscribers. Entry: `by_apps`.
 - `login_replay.rs`: Checks that replaying the raised login would… Entry: `Key::of`, `StartKey`.
 - `login_replay/` (3 files): Login replay report. Entry: `differences`, `KeyParts::of`. Files: `difference.rs`, `key_parts.rs`, `rows_digest.rs`
 - `login_start.rs`: Replaying the raised login from a kept start (opt-in). Entry: `replay`.
@@ -192,6 +194,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `reach.rs`: The reach report. Entry: `report`.
 - `refusals.rs`: Ranks not-run reasons, names and numbers folded. Entry: `normalise_reason`.
 - `stability.rs`: Stability mode: the config (`parse_config`. Entry: `parse_config`.
+- `started_open.rs`: Company-open subscribers of a `StartSession` session. Entry: `plan`.
 - `stopped_state.rs`: State a stopped run leaves. Entry: `roll_back_refused_test`.
 - `test_suites.rs`: `--test-suites` file.
 - `runtime/` (30 files): Runs test codeunits the way BC's test runner does. Entry: `CorpusRuntime`.
@@ -255,7 +258,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `table_keys.rs`: which keys a table has, and their numbers. Entry: `TableKeys::of`.
 - `tables.rs`: Table definitions by object index, with the mark of an assumed table. Entry: `Tables`.
 - `table_filter_captions.rs`: CaptionML captions `Evaluate` into a TableFilter reads. Entries: `table`, `field`.
-- `isolated_commit.rs`: What an isolated subscriber's error undoes. Entry: `isolated_subscriber_restore`.
+- `isolated_commit.rs`: What an isolated subscriber's error undoes. Entry: `isolated_subscriber_failed`.
 - `isolated_storage_reads.rs`: What an `IsolatedStorage` read answers beyond…
 - `bg_readisolation_lock.rs`: A page background task's record read under… Entry: `Session::row_locks_read`.
 - `by_value.rs`: By-value copies of records and arrays (ADR-010)… Entry: `Session::record_by_value`.
@@ -279,6 +282,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `permissions/` (4 files): Permission decisions. Entry: `decide`. `permission_probed/`: `inherent_letter.rs`, `reads.rs`, `runner_sets_insert.rs`, `extension_code.rs`, `bulk_by_row.rs` (row-by-row bulk writes)
 - `permission_trigger_setup.rs`: Trigger setup's read… Entry: `trigger_setup_read_unchecked`.
 - `permission_system_flowfield.rs`: Tenant Visible's read… Entry: `system_flowfield_reads_unchecked`.
+- `permission_temporary_flowfield.rs`: Temporary FlowFields… Entry: `temporary_holder_reads`.
 - `permission_system_table_reads.rs`: Denied system reads. Entry: `system_table_read_answer`.
 - `license_ceiling.rs`: License as a ceiling of the permission check. Entry: `license_verdict`.
 - `lock_table_wait.rs`: Errors LockTable raises before it locks. Entry: `lock_table_wait_check`.
@@ -286,7 +290,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `query_cache.rs`: Background task query cache. Entry: `cached_get`.
 - `query_captions.rs`: Captions of query columns. Entry: `column_caption`.
 - `query_group_key.rs`: Whole group key of an aggregated query, compared at the scan. Entry: `ScanKeys::of`.
-- `platform/` (35 files): Platform system table rows. Entry: `Providers`.
+- `platform/` (36 files): Platform system table rows. Entry: `Providers`.
 - `queries.rs`: Query objects. Entry: `query_op`.
 - `query_getter_pins.rs`: Pinned query getter states. Entry: `read_after`.
 - `query_save_as.rs`: Bytes Query.SaveAsXml and SaveAsJson write. Entry: `render`.
@@ -337,6 +341,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `login_image/json.rs`: JSON tree in the login image, node by node. Entry: `Walker::json`, `Maker::json`.
 - `resource_reads.rs`: Resource files a session read; changed texts. Entry: `resource_reads`, `TextsRead`.
 - `test_object.rs`: Session's test codeunit; one noting accessor.
+- `started_open.rs`: Runs the company open of a `StartSession` session. Entry: `run_started_open`.
 - `sqlcount.rs`: Model behind `SqlStatementsExecuted` /… Entry: `SqlCounters::read`.
 - `tasks.rs`: `TaskScheduler.CreateTask`, `TaskExists`, `CancelTask`. Entry: `task_scheduler_op`.
 - `temp_blob_impl_field.rs`: Blob fields of a temp record streamed. Entry: `note_temp_blob_impl_field`.

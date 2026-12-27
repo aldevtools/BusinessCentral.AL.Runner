@@ -28,13 +28,22 @@ use crate::tasks::TaskIds;
 use al_builtins::assumptions::{Assumption, assume};
 use al_data::memory::MemStore;
 
-/// The store, the demo writes and the tasks an isolated subscriber's error puts back.
-pub(crate) type Saved = (MemStore, DemoWritten, TaskIds);
+/// Isolated storage by (app, key with scope), as `Session::isolated_storage` holds it.
+type IsolatedStore = std::collections::HashMap<(String, String), (String, bool, bool)>;
+
+/// The store, the demo writes and the tasks an isolated subscriber's error puts back; in the company open of a started
+/// session also isolated storage (corpus-pr2924:"LT SIE Tests" states that uncommitted writes go back; al-runner pull
+/// request 12131 measured isolated storage on BC 28.5 for subscribers of the company-open events, assumption
+/// `started-session-company-open`). A failing subscriber of another isolated event raised during the open that changed
+/// isolated storage leaves the open not served. Elsewhere isolated storage is not measured and stays.
+pub(crate) type Saved = (MemStore, DemoWritten, TaskIds, Option<IsolatedStore>);
 
 /// One isolated subscriber invocation that runs (`EventState::isolated_subscribers`).
 pub(crate) struct IsolatedFrame {
     /// The save from its start: what its error puts back when no Commit ran while it ran.
     start: Saved,
+    /// `TxState::phase` at its start.
+    phase: crate::transactions::TxPhase,
     /// The save at the last Commit that ran while it ran.
     committed: Option<Box<Saved>>,
     /// `DemoWritten::notes` at its start: a later count is a demo write during the invocation.
@@ -45,18 +54,28 @@ pub(crate) struct IsolatedFrame {
     /// The subscriber runs in a transaction world of its own: `began_tx_at`, or the own code of a request page handler raised
     /// the event, which has no transaction either.
     own_world: bool,
+    /// The event is none of the company-open ones.
+    other_event: bool,
 }
 
 impl Session {
     /// What an isolated subscriber's error puts back, taken now.
     pub(crate) fn isolated_subscriber_save(&self) -> Saved {
-        (self.store.clone(), self.demo_written.clone(), self.tasks.save())
+        let isolated = (self.opening_company && self.background_session).then(|| self.isolated_storage.clone());
+        (
+            self.store.clone(),
+            self.demo_written.clone(),
+            self.tasks.save(),
+            isolated,
+        )
     }
 
     /// An isolated subscriber is about to be called, with the save `raise_to_subscribers` took when it isolated it
-    /// (`None`: the event is not isolated for it, and nothing is pushed).
-    pub(crate) fn isolated_subscriber_enter(&mut self, start: Option<Saved>) {
+    /// (`None`: the event is not isolated for it, and nothing is pushed). `raised`: the publisher object and event of a raise;
+    /// `None`: the OnCompanyOpenCompleted the company open runs itself.
+    pub(crate) fn isolated_subscriber_enter(&mut self, start: Option<Saved>, raised: Option<(usize, &str)>) {
         if let Some(start) = start {
+            let other_event = raised.is_some_and(|(object, event)| !self.raises_open_login(object, event));
             let demo_notes = self.demo_written.notes();
             // Raised in a TryFunction whose result is used, the subscriber writes in the try, which refuses it (corpus PR 2514, T5
             // and, under TransactionModel::None, T6). Where writes in a TryFunction are allowed the try changes nothing: the
@@ -68,10 +87,12 @@ impl Session {
             self.tx.tx_world += usize::from(own_world);
             self.events.isolated_subscribers.push(IsolatedFrame {
                 start,
+                phase: self.tx.phase,
                 committed: None,
                 demo_notes,
                 began_tx_at,
                 own_world,
+                other_event,
             });
         }
     }
@@ -110,14 +131,26 @@ impl Session {
     /// What the error of the subscriber of `frame` puts back: the save of the last Commit that ran while it ran (corpus
     /// PR 2405, the H cells), else the save from its start. A demo table write during the invocation keeps the save from
     /// its start, as before (no cell).
-    pub(crate) fn isolated_subscriber_restore(&self, frame: IsolatedFrame) -> Saved {
+    fn isolated_subscriber_restore(&self, frame: IsolatedFrame) -> (Saved, crate::transactions::TxPhase) {
+        let phase = frame.phase;
         match frame.committed {
             Some(committed) if self.demo_written.notes() == frame.demo_notes => {
                 assume(Assumption::IsolatedSubscriberCommitKept);
-                *committed
+                (*committed, phase)
             }
-            _ => frame.start,
+            _ => (frame.start, phase),
         }
+    }
+
+    /// The subscriber of `frame` raised an error: its writes since its last Commit are gone, and the transaction is as at its
+    /// start.
+    pub(crate) fn isolated_subscriber_failed(&mut self, frame: IsolatedFrame) {
+        // `start` holds isolated storage in the company open of a started session only.
+        if frame.other_event && (frame.start.3.as_ref()).is_some_and(|then| *then != self.isolated_storage) {
+            self.started_open.unmeasured_changes += 1;
+        }
+        let (restored, phase) = self.isolated_subscriber_restore(frame);
+        self.undo_isolated_subscriber(restored, phase);
     }
 
     /// A transaction ended (`Session::note_tx_end`, after the store committed or rolled back); `commit`: by a commit. A

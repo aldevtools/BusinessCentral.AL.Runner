@@ -436,7 +436,8 @@ impl Session {
 
     pub(super) fn test_page_op(&mut self, method: PageOp, st: &St, args: &mut [Value]) -> Result<Value, Signal> {
         let name = self.refuse_after_request_new(st, method.method())?;
-        if let Some(v) = self.host_move_after_swallowed_part_save(st, name) {
+        self.drop_client_place(st, name, !args.is_empty());
+        if let Some(v) = self.answer_after_swallowed_part_save(st, name, None, args)? {
             return Ok(v);
         }
         if method.recv() == PageRecv::TestPart && st.borrow().link_validate_failed {
@@ -592,19 +593,16 @@ impl Session {
                 PageMethod::Invoke => keep(st, left),
                 // corpus:"LT QG GoToKey Next Call"/Plain_LookupHandler_GoToKey_ThenOK, corpus:"LT QG GoToKey Next Call"/Plain_LookupHandler_GoToKey_ValueRead_ThenOK _ValueRead_ThenOK (lookup-mode modal only).
                 PageMethod::OK if st.borrow().lookup => keep(st, left),
+                // The Invoke of the OK action reads the row (`get_record_only_read_row`).
+                PageMethod::OK if self.get_record_only_cell(st)? => {}
                 PageMethod::Previous => keep(st, left.after_previous()),
                 PageMethod::Close if left.prev() => {
                     return unsupported(
                         "TestPage.Close right after a Previous that followed a GoToKey on a list without OnAfterGetCurrRecord (what it reads is not pinned)",
                     );
                 }
-                PageMethod::Close
-                    if left.quiet() && !left.set() && method.recv() != PageRecv::Page && st.borrow().open =>
-                {
-                    let rec = self.page_rec(st);
-                    if self.stored_row(&rec)?.is_some() {
-                        self.populate_current(st)?;
-                    }
+                PageMethod::Close if !left.set() && method.recv() != PageRecv::Page && st.borrow().open => {
+                    self.read_at_close_after_goto(st, left.quiet())?;
                 }
                 PageMethod::Next | PageMethod::GoToKey | PageMethod::Last | PageMethod::First | PageMethod::Close => {}
                 // A read of the page itself is a field call as in `controls.rs` (kept for baseline case 68164
@@ -731,7 +729,7 @@ impl Session {
                 self.refresh_parts_unfollow(st, &waiting, name == PageMethod::Next, skipped_unlinked)?;
             }
         }
-        Self::refuse_missed_forward_move(st, name, &r)?;
+        self.refuse_missed_forward_move(st, name, &r)?;
         Self::end_host_move_refills(st);
         Ok(r)
     }
@@ -756,8 +754,10 @@ impl Session {
     }
 
     fn save_from_update(&mut self, method: PageOp, st: &St) -> Result<Value, Signal> {
+        self.save_blank_line_update_true(st, method);
         if method == PageOp::PageSaveRecord {
             st.borrow_mut().save_record_called = true;
+            st.borrow_mut().saves_asked += 1;
             self.save_record_on_code_inserted_line(st)?;
         }
         // CurrPage.SaveRecord() in the OnValidate of a part's control changes neither Rec nor xRec of the stored row; a new
