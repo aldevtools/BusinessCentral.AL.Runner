@@ -6,6 +6,7 @@ codeunit 78640 "OK Install"
     begin
         IsolatedStorage.Set('OK-GONE', 'before', DataScope::Module);
         IsolatedStorage.Set('OK-HELD', 'before', DataScope::Module);
+        IsolatedStorage.Set('OK-HELD-TOGGLE', 'v', DataScope::Module);
     end;
 }
 
