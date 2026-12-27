@@ -1,6 +1,6 @@
 //! Table element passes of an export: the row loop, key snapshots, link filters.
 
-use super::held_row::{self, OncePass};
+use super::held_row::OncePass;
 use super::linked_rows::Taken;
 use super::*;
 use crate::records::XP_ROW_AFTER_BREAK;
@@ -63,15 +63,13 @@ impl Session {
                 if rec.borrow().filters.iter().any(|f| f.group != XP_VIEW_GROUP) {
                     return refuse("filters");
                 }
-                let mut now = now;
-                now.view_start = n.source_view.is_some().then(|| ViewStart::of(&rec.borrow()));
                 self.xp_unlinked_passes.push((addr, node, now));
             }
             Some((_, _, last)) => {
                 if last.filters != now.filters {
                     return refuse("filters set between two passes");
                 }
-                if let Some(start) = last.view_start.clone() {
+                if n.source_view.is_some() {
                     // With a SourceTableView every pass starts from the view alone, as the first pass did: its filters, its key,
                     // ascending, whatever OnPreXmlItem of an earlier pass set: a filter at every pass or at the first only, a
                     // SetCurrentKey, Ascending(false) or a Reset (corpus branch al-runtime-rs-staging-r6924x, corpus PR 1144,
@@ -89,11 +87,20 @@ impl Session {
                     if last.end_key.as_ref() != Some(&now.first_key) {
                         return refuse("a key or direction set between two passes");
                     }
-                    start.restore(&mut rec.borrow_mut());
+                    last.start.clone().restore(&mut rec.borrow_mut());
                     return Ok(());
                 }
                 if last.first_key != now.first_key {
-                    return refuse("a key or direction other than at the first pass");
+                    // The primary key, ascending, comes back when a trigger of the pass before changed it after the rows were read
+                    // (corpus-pr2583:"REC FG1 R8 Held Row Tests"). Changed in OnPreXmlItem or between two passes it is not
+                    // measured.
+                    let in_the_rows = last.rows_key.as_ref() == Some(&last.first_key);
+                    if !in_the_rows || last.end_key.as_ref() != Some(&now.first_key) || !last.start.primary_ascending()
+                    {
+                        return refuse("a key or direction other than at the first pass");
+                    }
+                    assume(Assumption::GroupOneFilterFormsOtherVariable);
+                    last.start.clone().restore(&mut rec.borrow_mut());
                 }
                 // Pinned by corpus:"LT QR XP Container Tests" TU_NestedReal_ItemFilterFirstPass, TU_NestedReal_SlotNoFilter, TU_NestedTemp_TwoTwoNoneFiltered (was assumption `xmlport-nested-unlinked`).
                 if n.source_view.is_some() || rec.borrow().filters.iter().any(|f| f.group == XP_VIEW_GROUP) {
@@ -103,6 +110,15 @@ impl Session {
             }
         }
         Ok(())
+    }
+
+    /// The rows of a pass of table element `node` are read (`xp_unlinked_pass_start`).
+    fn xp_unlinked_rows_read(&mut self, inst: &Inst, node: usize, rec: &Rec) {
+        let addr = Rc::as_ptr(inst) as usize;
+        let mut passes = self.xp_unlinked_passes.iter_mut();
+        if let Some((_, _, pass)) = passes.find(|(a, i, _)| *a == addr && *i == node) {
+            pass.rows_key = Some(UnlinkedPass::of(&rec.borrow()).first_key);
+        }
     }
 
     /// The end of a pass of table element `node` (`xp_unlinked_pass_start`).
@@ -176,22 +192,15 @@ impl Session {
                 n.name
             ));
         }
-        let mut more = if lazy {
-            rows.first().map(|r| self.xp_row_position(inst, n, r)).transpose()?
-        } else {
-            None
-        };
         // MaxOccurs = Once writes the first row only (xmlports/shapes-properties/SgXmlPortOccurs.al:259 SG_OnceTemp_Export_TwoRowsEach,
         // :390 SG_OnceReal_Export `two`), with one OnAfterGetRecord (corpus:"LT QR XP Container Tests" TR_Booking_TwoReplyRows,
         // TS_Again_TrMember, TT_Confirm_Export_NoPreFilter), and reads the row after it (`held_row`).
         let rows_read = rows.len();
-        let once = OncePass::of(schema, node, &mut rows);
+        let once = OncePass::of(schema, node, rows_read);
         let once_zero_root = once_zero_root(schema, node);
         root_lines::assume_min_once_line_source(schema, node)?;
         let mut flowed = false;
         let rec = self.xp_record(inst, n)?;
-        // The group 1 set the rows were read with.
-        let mut set = self.xp_group1_now(&rec)?;
         if rows.is_empty() && !n.min_zero {
             if rec.borrow().unpinned_buffer == Some(XP_ROW_AFTER_BREAK) {
                 return unsupported(format!(
@@ -234,24 +243,10 @@ impl Session {
                 );
             }
         }
-        let mut rows = rows.into_iter();
-        loop {
-            let row = match rows.next() {
-                Some(row) => row,
-                None => match more.take() {
-                    Some(after) => match self.xp_next_row(inst, n, after)? {
-                        Some(row) => {
-                            more = Some(self.xp_row_position(inst, n, &row)?);
-                            row
-                        }
-                        None => break,
-                    },
-                    None => break,
-                },
-            };
-            self.load(&rec, row)?;
-            held_row::row_loaded(&rec);
-            Self::mark_pass_read(&rec);
+        self.xp_unlinked_rows_read(inst, node, &rec);
+        let mut walk = self.xp_walk(&rec, rows, lazy)?;
+        while let Some(rows) = &mut walk {
+            self.xp_walk_at(&rec, rows)?;
             self.xp_calc_listed_fields(schema, node, &rec)?;
             // Skip leaves the row out, Break ends the rows; BreakUnbound ends the trigger and the row goes on (P112_Export_Skip,
             // _Break, _BreakUnbound at getRec2).
@@ -295,19 +290,12 @@ impl Session {
                 if once_zero_root {
                     self.xp_step(&rec)?;
                 } else {
-                    self.xp_read_ahead(&rec, pass, skipped)?;
+                    self.xp_read_ahead(&rec, rows, pass, skipped)?;
                 }
                 break;
             }
-            // Another set of group 1 than the rows were read with: the next row is the one after the position the record holds now,
-            // in the set as it is now.
-            let now = self.xp_group1_now(&rec)?;
-            if now != set {
-                let t = self.table(&rec)?;
-                let r = rec.borrow();
-                rows = Vec::new().into_iter();
-                more = Some(position(&t, r.key, &r.fields));
-                set = now;
+            if !self.xp_walk_on(&rec, rows)? {
+                break;
             }
         }
         if once_zero_root {
@@ -627,31 +615,6 @@ impl Session {
         Ok(self.engine.program.objects[table].id == Some(2_000_000_026))
     }
 
-    /// The position (key values) of `row` in the record of table element `n`, where the next row is read from.
-    fn xp_row_position(&mut self, inst: &Inst, n: &ir::XmlNode, row: &[Value]) -> Result<Vec<Value>, Signal> {
-        let rec = self.xp_record(inst, n)?;
-        let t = self.table(&rec)?;
-        let key = rec.borrow().key;
-        Ok(position(&t, key, row))
-    }
-
-    /// The row after position `after` of the record of table element `n` (the Integer table reads on from the last row).
-    fn xp_next_row(&mut self, inst: &Inst, n: &ir::XmlNode, after: Vec<Value>) -> Result<Option<Vec<Value>>, Signal> {
-        let rec = self.xp_record(inst, n)?;
-        let t = self.table(&rec)?;
-        let asc = rec.borrow().ascending;
-        let taken = Taken::Rows {
-            after: Some(after.clone()),
-            forward: true,
-            upto: 1,
-        };
-        self.xp_rows_read(&rec, taken);
-        let note = Some(std::mem::take(&mut rec.borrow_mut().filters.xport));
-        let row = self.scan(&rec, &t, asc, Some(after));
-        Self::xp_noted_read_end(&rec, note);
-        row
-    }
-
     /// The rows of table element `node` in export order, at most `cap` of them.
     pub(super) fn xp_rows_upto(
         &mut self,
@@ -705,8 +668,10 @@ pub(crate) struct UnlinkedPass {
     pub(super) filter_group: i32,
     /// The key and direction at the start of the first pass.
     pub(super) first_key: String,
-    /// With a SourceTableView: the record's filters, key and direction at the start of the first pass (the view alone).
-    pub(super) view_start: Option<ViewStart>,
+    /// The record's filters, key and direction at the start of the first pass; with a SourceTableView the view alone.
+    pub(super) start: ViewStart,
+    /// The key and direction the rows of the last pass were read with.
+    rows_key: Option<String>,
     /// The key and direction at the end of the last pass.
     pub(super) end_key: Option<String>,
 }
@@ -721,7 +686,8 @@ impl UnlinkedPass {
             },
             filter_group: r.filter_group,
             first_key: format!("{:?}", (r.key, &r.adhoc, r.ascending, r.field_descending)),
-            view_start: None,
+            start: ViewStart::of(r),
+            rows_key: None,
             end_key: None,
         }
     }
