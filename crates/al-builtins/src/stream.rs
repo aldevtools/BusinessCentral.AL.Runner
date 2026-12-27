@@ -597,21 +597,22 @@ pub fn note_write(buf: &mut BlobBuf) {
 /// append into a buffer a marked text was written to leaves bytes that no longer stand for what BC holds: the buffer's mark
 /// becomes `rendered_text::WRITTEN_OVER_KIND` (ADR-040 amendment 2026-11-12, A4).
 pub(crate) fn write_bytes_at(b: &BlobRef, bytes: &[u8]) -> bool {
-    let at = b.borrow().write_pos;
-    write_bytes_at_pos(b, at, bytes).0
+    write_chunk(b, None, bytes, None).0
 }
 
 /// Writes `bytes` at byte `at` (over what is there, then past the end), moves the buffer's write position to the end, and
 /// answers whether the write started at the end of what the buffer held and the position it ended at. `at` is clamped to the
 /// length; a buffer whose first write replaces an unloaded row's content writes from 0.
 pub(crate) fn write_bytes_at_pos(b: &BlobRef, at: usize, bytes: &[u8]) -> (bool, usize) {
-    write_chunk(b, at, bytes, None)
+    write_chunk(b, Some(at), bytes, None)
 }
 
 /// [`write_bytes_at_pos`], with the Text the bytes were encoded from, if any (`stream_call_stack::write_over`).
-fn write_chunk(b: &BlobRef, mut at: usize, bytes: &[u8], text: Option<&str>) -> (bool, usize) {
+/// `at` of `None` is the buffer's write position, read under the lock the write takes.
+fn write_chunk(b: &BlobRef, at: Option<usize>, bytes: &[u8], text: Option<&str>) -> (bool, usize) {
     let mut buf = b.borrow_mut();
-    at = crate::stream_after_stop::write_start(&mut buf, at, bytes.len());
+    let at = at.unwrap_or(buf.write_pos);
+    let mut at = crate::stream_after_stop::write_start(&mut buf, at, bytes.len());
     buf.unicode_read = None;
     buf.assigned_unsaved = false;
     buf.assigned_write = AssignedWrite::No;
@@ -741,6 +742,8 @@ impl Encoding {
         match self {
             Encoding::Utf8 => s.as_bytes().to_vec(),
             Encoding::Utf16 => s.encode_utf16().flat_map(u16::to_le_bytes).collect(),
+            // ASCII is itself, without the allocation per character below.
+            Encoding::MsDos if s.is_ascii() => s.as_bytes().to_vec(),
             Encoding::MsDos => s
                 .chars()
                 .flat_map(|c| match c {
@@ -2452,8 +2455,7 @@ fn write_serialised_at_start(b: &BlobRef, text: &str) -> Result<(), Signal> {
 /// Writes the bytes of `text` to `b`: a text that holds rendered content marks the buffer (ADR-040 amendment 2026-11-12, P7 and
 /// A4; `rendered_text::mark_written`).
 pub(crate) fn write_text_bytes(b: &BlobRef, bytes: &[u8], text: &str) {
-    let at = b.borrow().write_pos;
-    let (appended, _) = write_chunk(b, at, bytes, Some(text));
+    let (appended, _) = write_chunk(b, None, bytes, Some(text));
     if crate::rendered_text::holds(text) {
         crate::rendered_text::mark_written(&mut b.borrow_mut(), crate::rendered_text::written_mark(text), appended);
     }
