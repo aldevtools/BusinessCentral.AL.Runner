@@ -1,8 +1,7 @@
 //! The first call on a part linked to the host's key by SubPageLink saves the host's unsaved edit (al-runner issue 10828;
-//! corpus PR 2245, through assumption `linked-part-call-saves-host-edit`, al-vm pages/linked_part_saves_host_edit.rs).
-//! Here: the save at the part's first Visible() after OpenEdit, the same part in the FactBoxes (saved at Close, main's
-//! path), and shapes no cell measures, which keep main's path: OpenEdit + New(), a failing OnModify, an OnModify that
-//! writes a field, a part table with a trigger.
+//! corpus PR 2245, through assumption `linked-part-call-saves-host-edit`, al-vm pages/part_call_stores_pending.rs).
+//! Here: the save at the part's first Visible() after OpenEdit, also with a failing OnModify, an OnModify that writes a field
+//! and a part table with a trigger; the same part in the FactBoxes (saved at Close); and OpenEdit + New().
 
 use al_builtins::assumptions::{self, Assumption};
 use al_builtins::native::Signal;
@@ -231,6 +230,31 @@ codeunit 50878 C
         exit(R + ' close ' + Log.Take() + Rows());
     end;
 
+    procedure SameNamePartVisible(): Text
+    var P: TestPage "LKS Card"; R: Text;
+    begin
+        AddHost();
+        P.OpenEdit();
+        P.Name.SetValue('Stored');
+        P.Lines.Visible();
+        R := 'read ' + Log.Take() + Rows();
+        P.Close();
+        exit(R + ' close ' + Log.Take() + Rows());
+    end;
+
+    procedure NameSetBackPartVisible(): Text
+    var P: TestPage "LKS Card"; R: Text;
+    begin
+        AddHost();
+        P.OpenEdit();
+        P.Name.SetValue('N1');
+        P.Name.SetValue('Stored');
+        P.Lines.Visible();
+        R := 'read ' + Log.Take() + Rows();
+        P.Close();
+        exit(R + ' close ' + Log.Take() + Rows());
+    end;
+
     procedure FactBoxPartVisible(): Text
     var P: TestPage "LKS FactBox Card"; R: Text;
     begin
@@ -320,6 +344,26 @@ fn the_first_visible_of_a_key_linked_part_saves_the_edit() {
     assert!(hits.contains(&Assumption::LinkedPartCallSavesHostEdit), "{hits:?}");
 }
 
+/// A SetValue of the stored value, once, leaves nothing for the part call or for Close to store, and no assumption is taken (corpus
+/// PR 2805, PendingRowsPartShapes.al Same_Document_Once_LinesVisible, Same_Card_Once_LinesValue).
+#[test]
+fn the_stored_value_typed_once_stores_nothing() {
+    let (out, hits) = run("SameNamePartVisible");
+    assert_eq!(out.expect("runs"), "read []1|H1/Stored close []1|H1/Stored");
+    assert_eq!(hits, []);
+}
+
+/// A value that was changed and set back is stored at the part call (the same file, Same_Document_SetBack_LinesValue).
+#[test]
+fn a_value_changed_and_set_back_is_stored_at_the_part_call() {
+    let (out, hits) = run("NameSetBackPartVisible");
+    assert_eq!(
+        out.expect("runs"),
+        "read [H.OnModify:H1/Stored;]1|H1/Stored close []1|H1/Stored"
+    );
+    assert!(hits.contains(&Assumption::LinkedPartCallSavesHostEdit), "{hits:?}");
+}
+
 /// LinkedPartCallSavesHostEdit.al Card_FactBoxLinked_OpenEdit_HostRow_PartVisible: in the FactBoxes the part's Visible()
 /// saves nothing and Close saves the edit, main's path, outside the assumption.
 #[test]
@@ -341,27 +385,33 @@ fn open_edit_then_new_keeps_mains_path() {
     assert!(!hits.contains(&Assumption::LinkedPartCallSavesHostEdit), "{hits:?}");
 }
 
-/// A failing OnModify is no cell of corpus PR 2245: the host table is not the probe's, so the part's Visible() keeps main's
-/// path, saves nothing, and Close raises the error.
+/// The part's Visible() runs the failing OnModify and swallows its error, so Close raises nothing and the asserterror around it
+/// fails (this routine on a local BC of the 28 series, minor 5).
 #[test]
-fn a_failing_host_table_keeps_mains_path() {
+fn a_failing_save_at_the_part_call_leaves_nothing_for_close_to_raise() {
     let (out, hits) = run("FailingCardPartVisible");
-    assert_eq!(out.expect("runs"), "read [] close LKS modify failed");
-    assert!(!hits.contains(&Assumption::LinkedPartCallSavesHostEdit), "{hits:?}");
+    assert!(
+        matches!(&out, Err(Signal::Error(e)) if e.message == "An error was expected inside an ASSERTERROR statement."),
+        "{out:?}"
+    );
+    assert!(
+        hits.contains(&Assumption::UnlinkedPartCallSaveFailureSwallowed),
+        "{hits:?}"
+    );
 }
 
-/// An OnModify that also writes a field of the row is no cell: main's path, the save at Close.
+/// An OnModify that also writes a field of the row runs at the part call too (this routine on the same BC).
 #[test]
-fn a_host_trigger_that_writes_keeps_mains_path() {
+fn a_host_trigger_that_writes_runs_at_the_part_call() {
     let (out, hits) = run("WritingCardPartVisible");
-    assert_eq!(out.expect("runs"), "read [] close [H.OnModify:H1/N1;]");
-    assert!(!hits.contains(&Assumption::LinkedPartCallSavesHostEdit), "{hits:?}");
+    assert_eq!(out.expect("runs"), "read [H.OnModify:H1/N1;] close []");
+    assert!(hits.contains(&Assumption::LinkedPartCallSavesHostEdit), "{hits:?}");
 }
 
-/// A part table with a trigger is no cell: main's path, the save at Close.
+/// A trigger of the part's table changes nothing (this routine on the same BC).
 #[test]
-fn a_part_table_with_a_trigger_keeps_mains_path() {
+fn a_part_over_a_table_with_a_trigger_saves_the_edit_too() {
     let (out, hits) = run("TrigPartVisible");
-    assert_eq!(out.expect("runs"), "read [] close [H.OnModify:H1/N1;]1|H1/N1");
-    assert!(!hits.contains(&Assumption::LinkedPartCallSavesHostEdit), "{hits:?}");
+    assert_eq!(out.expect("runs"), "read [H.OnModify:H1/N1;] close []1|H1/N1");
+    assert!(hits.contains(&Assumption::LinkedPartCallSavesHostEdit), "{hits:?}");
 }

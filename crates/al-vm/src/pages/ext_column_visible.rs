@@ -167,8 +167,9 @@ fn measured_extension(engine: &Engine, object: usize, page: &ir::Page) -> Option
     set.sort_unstable();
     set.dedup();
     let triggers: Vec<usize> = page.ext_triggers.iter().map(|&(_, _, r)| r).collect();
-    let only_measured_code =
-        (0..ext_object.routines.len()).all(|r| triggers.contains(&r) || returned_global(ext_object, r).is_some());
+    let only_measured_code = (0..ext_object.routines.len()).all(|r| {
+        ext_object.routines[r].is_show_mandatory() || triggers.contains(&r) || returned_global(ext_object, r).is_some()
+    });
     (set.len() == EXT_TRIGGERS.len() && only_measured_code).then_some(ext)
 }
 
