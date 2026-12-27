@@ -95,7 +95,7 @@ impl Session {
     /// `TestFilter_SetFilter_PartOpen*` `open` `P:1;P:1;`, corpus PR 2669 `Cc_*_S1_*` `open` `C:R1;C:R1;`). Another row in Rec or no
     /// Update is not measured.
     /// When the table of a part lacks the row of one of the rows stored, BC reads once (`PlainIns_*`), and also when the action
-    /// stored no row of the part (corpus PR 2919 "XA HXG Tests" `F_NONE_ALL`): not served.
+    /// stored no row of the part (corpus PR 2919 "XA HXO Tests" `F_NONE_ALL`): not served.
     pub(super) fn sheet_filled_by_action(&mut self, st: &St) -> Result<bool, Signal> {
         let update_false = {
             let s = st.borrow();
@@ -295,7 +295,7 @@ impl Session {
     }
 
     /// Code of part `part` set a filter of filter group 0 on a primary key field after the open, and the part's table has a row
-    /// for it. BC removes such a filter when the part showed a row (corpus PR 2919 "XA HXG Tests" `X_NONE_B_AFTER`) and keeps it
+    /// for it. BC removes such a filter when the part showed a row (corpus PR 2919 "XA HXO Tests" `X_NONE_B_AFTER`) and keeps it
     /// when it showed none (`X_NONE_B_BEFORE`). Neither is built: the part reads as on every page.
     fn late_key_filter_has_a_row(&mut self, part: &St) -> Result<bool, Signal> {
         let group_0 = |filters: &[FieldFilter]| -> Vec<FieldFilter> {
@@ -325,9 +325,9 @@ impl Session {
     /// The fields that part `st` of a temporary Worksheet fills on the blank record it reads without a row, with their values;
     /// every other field stays as initialized. A field of the primary key, or any field when the part sets PopulateAllFields,
     /// takes the one value that the filters of every filter group name together (`filter_stamps`); in group 0 these are the
-    /// filters that code set after the open (`sheet_drop_open_filters`). The SubPageLink replaces the other filters of its
+    /// filters that `sheet_drop_open_filters` left. The SubPageLink replaces the other filters of its
     /// group on its own fields: SubPageView and a filter set by code in group 4. While the host shows no row the link names
-    /// nothing, and those fields have no filter of that group at all (corpus PR 2919 "XA HXB Tests", "XA HXG Tests").
+    /// nothing, and those fields have no filter of that group at all (corpus PR 2919 "XA HXB Tests", "XA HXO Tests").
     pub(super) fn sheet_blank_stamps(&mut self, st: &St) -> Result<Vec<(usize, Value)>, Signal> {
         let Some((host, control)) = Self::host_and_control(st) else {
             return Ok(Vec::new());
@@ -351,7 +351,7 @@ impl Session {
 
     /// The parts of `host` just ran their OnOpenPage and read nothing yet. On a temporary Worksheet that opens without a row a
     /// FactBox of the measured shape loses the filters this left in filter group 0, whatever rows they match: from here on it
-    /// is the same page without them (corpus PR 2919 "XA HXG Tests" `F_*`, `P_*`, `T_*`). On a host that stored its rows in its
+    /// is the same page without them (corpus PR 2919 "XA HXO Tests" `F_*`, `P_*`, `T_*`). On a host that stored its rows in its
     /// own OnOpenPage the part keeps them (`H_*`, `HP_*`, `V_*`).
     pub(super) fn sheet_drop_open_filters(&mut self, host: &St) -> Result<(), Signal> {
         let filtered: Vec<St> = self

@@ -198,7 +198,7 @@ fn a_group_0_filter_of_onopenpage_that_no_row_matches_is_dropped() {
 }
 
 /// Which row the filter matches makes no difference: no row, another row or the row under the link, the part runs as without
-/// a filter ("XA HXG Tests" `F_NOKEY`, `F_OTHKEY` and `F_MATKEY` beside `F_NONE`).
+/// a filter ("XA HXO Tests" `F_NOKEY`, `F_OTHKEY` and `F_MATKEY` beside `F_NONE`).
 #[test]
 fn a_group_0_filter_of_onopenpage_is_dropped_whatever_row_it_matches() {
     let unfiltered = steps(&[]);
@@ -209,7 +209,7 @@ fn a_group_0_filter_of_onopenpage_is_dropped_whatever_row_it_matches() {
 }
 
 /// A host that stored its rows in its own OnOpenPage shows a row as it opens: there the part keeps the filter of its OnOpenPage
-/// ("XA HXG Rows Tests" `H_NOKEY`, `H_OTHKEY`).
+/// ("XA HXO Tests" `H_NOKEY`, `H_OTHKEY`).
 #[test]
 fn a_group_0_filter_of_onopenpage_stays_on_a_host_that_opens_with_rows() {
     let fill = "for I := 1 to 3 do begin Rec.Id := I; Rec.Insert(); end;\n                    Rec.FindFirst();\n                    CurrPage.Update(false);";
