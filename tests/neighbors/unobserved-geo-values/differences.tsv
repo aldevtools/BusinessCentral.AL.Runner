@@ -1,2 +1,0 @@
-# No differences expected. al-runner never stands for the measured server (only al-test-cli sets its identifier),
-# so both binaries refuse all four members. The measured run is covered by crates/al-vm/tests/dotnet.rs (copilot_geo_*).
