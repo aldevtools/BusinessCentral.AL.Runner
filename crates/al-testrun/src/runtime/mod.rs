@@ -1302,7 +1302,8 @@ fn test_workers() -> usize {
         .clamp(1, 64)
 }
 
-/// Stack of a test thread: the VM recurses on the native stack per AL call (`MAX_CALL_DEPTH`).
+/// Stack of a test thread: the VM recurses on the native stack per AL call, up to `MAX_CALL_DEPTH` in the test session and in each
+/// of the 13 sessions a chain of started sessions may have (`started_open_tests.rs` the_stack_of_a_test_holds_the_deepest_chain).
 pub(crate) const TEST_STACK: usize = 256 << 20;
 
 /// Drops `value` on another thread. The process does not wait for it when it ends.

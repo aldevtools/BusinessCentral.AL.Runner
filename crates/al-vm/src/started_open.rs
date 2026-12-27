@@ -45,7 +45,10 @@ pub struct UnknownState {
 pub struct StartedOpen {
     plan: std::rc::Rc<[OpenStep]>,
     unknown: std::rc::Rc<UnknownState>,
-    /// The last session started did not open its company: an OnAfterInitialization or OnCompanyOpen subscriber raised an error.
+    /// Where the running session is in the chain of sessions that started each other.
+    pub(crate) chain: crate::bgsession::Chain,
+    /// The last session started did not open its company: an OnAfterInitialization or OnCompanyOpen subscriber raised an error,
+    /// or the chain of sessions was too deep for it.
     pub(crate) failed: bool,
     /// What every answer the running session keeps of its asks rests on ([`Session::asked_of_open`]): the open itself, while it
     /// runs, and what it left that nothing carries its marks for.
@@ -157,9 +160,10 @@ impl Session {
         self.started_open.unknown = unknown.into();
     }
 
-    /// Opens the company in the session just started. `value_used`: the caller uses what `StartSession` returns (a failed open
-    /// of a call that does not is not measured).
-    pub(crate) fn run_started_open(&mut self, value_used: bool) -> Opened {
+    /// Opens the company in the session just started. `value_used`: the caller uses what `StartSession` returns. A failed open of
+    /// a call that does not is measured for the end of a chain only, in a company-open subscriber (`from_open`): the failure goes
+    /// up the chain (corpus-pr2924:"LT SCH Tests"/StartSession_StatementOnOpen_Thirteen).
+    pub(crate) fn run_started_open(&mut self, value_used: bool, from_open: bool) -> Opened {
         let plan = self.started_open.plan.clone();
         if plan.is_empty() {
             return Opened::NotRun;
@@ -195,7 +199,9 @@ impl Session {
         for step in plan.iter() {
             opened = match (self.started_open_step(step), step) {
                 (Ok(()), _) => continue,
-                (Err(Signal::Error(_)), OpenStep::Open(..) | OpenStep::Initialization { .. }) if value_used => {
+                (Err(Signal::Error(e)), OpenStep::Open(..) | OpenStep::Initialization { .. })
+                    if value_used || (from_open && crate::bgsession::ends_chain(&e)) =>
+                {
                     Opened::Failed
                 }
                 _ => Opened::NotRun,

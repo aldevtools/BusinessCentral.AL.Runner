@@ -10,9 +10,12 @@
 //! while the starting session holds an uncommitted write or a lock (whether the new session waits, and what it sees), a
 //! start into another company, a record with filters of another filter group or another key or order, a session that
 //! waits with Sleep or still runs at its Timeout, an error in the new session other than the one `Session::failed_session_served`
-//! lists, and a session started from it (except from a company-open subscriber). Its UI calls are refused as UI outside a
+//! lists, and a session its codeunit starts that fails or gets a record or a Timeout. Its UI calls are refused as UI outside a
 //! test method. What it reads of WorkDate, GlobalLanguage, GuiAllowed, CurrentClientType and ApplicationArea:
 //! assumption `started-session-host-values`.
+//!
+//! A started session may start one too, from a company-open subscriber or from its codeunit, up to BC's limit of 13 sessions below
+//! the test session (`MAX_SESSION_DEPTH`, assumption `started-session-chain`). Each has a call depth of its own (`Chain`).
 //!
 //! A session that fails with an `Error` keeps what it committed and loses its writes since its last Commit
 //! (`Session::failed_session_served`).
@@ -21,7 +24,9 @@
 //! al-runtime-rs-probe-y30-session, session/lt-y30-startsession-isol-disabled/Y30StartSessionIsolDisabled.al).
 
 use super::*;
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::builtin_id::ids;
+use al_builtins::native::unpinned_error_for;
 use al_builtins::record_op::RecordOp;
 
 /// A kind of write in a session `StartSession` started.
@@ -84,6 +89,33 @@ impl BgWrite {
             ) => false,
         }
     }
+}
+
+/// How deep a chain of sessions that start each other gets below the test session, through company-open subscribers and through
+/// the codeunits of the sessions, also when a starter has ended (corpus-pr2924:"LT SCH Tests"/StartSession_ChainOfThirteen_LastAnswersFalse,
+/// corpus-pr2924:"LT SCH Tests"/StartSession_ChainOfOnRun_Thirty, corpus-pr2924:"LT SCH Tests"/StartSession_StarterEnded_StillCounts).
+const MAX_SESSION_DEPTH: u32 = 13;
+
+/// The code of the error of a StartSession call past [`MAX_SESSION_DEPTH`] (corpus-pr2924:"LT SCH Tests"/StartSession_ChainOfThirteen_LastAnswersFalse).
+const TOO_DEEP_CODE: &str = "19@1439";
+
+/// The error of a StartSession statement whose session did not open its company because a chain got too deep: that it raises is
+/// measured, its text is not (corpus-pr2924:"LT SCH Tests"/StartSession_StatementOnOpen_Thirteen).
+const DID_NOT_OPEN: &str = "started-session-statement-did-not-open";
+
+/// Whether `e` is the end of a chain that got too deep, as a StartSession statement raises it in each session of the chain.
+pub(crate) fn ends_chain(e: &AlError) -> bool {
+    e.code == TOO_DEEP_CODE || e.message == unpinned_error_for(DID_NOT_OPEN).message
+}
+
+/// Where the running session is in the chain of sessions that started each other.
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct Chain {
+    /// The test session is 0, a session it starts 1, and so on.
+    depth: u32,
+    /// The AL calls its starters have open (`Session::depth` at its start): a session has the call depth `MAX_CALL_DEPTH` of its
+    /// own (corpus-pr2924:"LT SCH Tests"/StartSession_SessionTwelve_Recurses900).
+    pub(crate) calls_before: usize,
 }
 
 /// What the starting session keeps aside while the new one runs ([`Session::park_session`]).
@@ -157,19 +189,35 @@ impl Session {
         };
         let value_used = self.ret_used;
         // A company-open subscriber of a started session starts one: LT COS Tests, cells NONE.SESSION (`started_open.rs`).
-        // A chain of them has no bound of its own: each start is at least one call level, so it ends at `MAX_CALL_DEPTH` as any
-        // recursion does, long before the stack of a test thread (under 100 KB a start in a debug build).
         let from_open = self.background_session && self.opening_company;
-        if (self.background_session && !from_open) || self.pages.bg_worker.is_some() {
-            return refuse("a session started from a background session or task");
+        // Its codeunit does: corpus-pr2924:"LT SCH Tests", the ChainOfOnRun cells.
+        let from_codeunit = self.background_session && !self.opening_company;
+        if self.pages.bg_worker.is_some() {
+            return refuse("a session started from a background task");
+        }
+        let plain_call = record.is_none() && timeout_ms.is_none();
+        if from_codeunit && !plain_call {
+            return refuse("a record or a Timeout handed over by the codeunit of a started session");
         }
         if company.as_deref().is_some_and(|c| c != &*self.cx.company) {
             return refuse("a session in another company");
         }
         const HELD: &str = "a start while the starting session holds an uncommitted write or a lock";
         let mut held = None;
-        if self.in_write_transaction()? || !self.tx.open.locked_tables.is_empty() {
-            if from_open && value_used && record.is_none() && timeout_ms.is_none() {
+        let pending = self.in_write_transaction()? || !self.tx.open.locked_tables.is_empty();
+        if self.started_open.chain.depth == MAX_SESSION_DEPTH {
+            return match plain_call && !pending {
+                true => self.refuse_deeper_session(value_used),
+                false => {
+                    refuse("a start past the depth of a chain with a record, a Timeout, an uncommitted write or a lock")
+                }
+            };
+        }
+        if from_codeunit {
+            assume(Assumption::StartedSessionChain);
+        }
+        if pending {
+            if from_open && value_used && plain_call {
                 held = self.hold_open_tx();
             }
             if held.is_none() {
@@ -229,11 +277,17 @@ impl Session {
         let starter_step_open = self.sequence_step_open();
         let parked = self.park_session(Some(id));
         let starter_in_background = std::mem::replace(&mut self.background_session, true);
+        let starter_chain = self.started_open.chain;
+        self.started_open.chain = Chain {
+            depth: starter_chain.depth + 1,
+            calls_before: self.depth,
+        };
+        let starter_notes = std::mem::take(&mut self.background_notes);
         let starter_asks = self.started_open.asks;
         let starter_asked = std::mem::take(&mut self.started_open.asked);
         // A session's run is no run of the test: no cell of `runner_rollback::statements_kept` starts a session.
         self.runner_log_other_step(crate::storage_checkpoint::NotKept::SessionStart);
-        let opened = self.run_started_open(value_used);
+        let opened = self.run_started_open(value_used, from_open);
         self.started_open.failed = opened == crate::started_open::Opened::Failed;
         // What decides the end of the codeunit starts after the open: a subscriber's write or Sleep is not the codeunit's.
         self.background_measured_at = self.store.mutations();
@@ -273,6 +327,14 @@ impl Session {
                 && matches!(ran, Ok(Value::Boolean(true)))
         });
         self.background_session = starter_in_background;
+        self.started_open.chain = starter_chain;
+        // Its codeunit may have started one that did not open.
+        self.started_open.failed = opened == crate::started_open::Opened::Failed;
+        // How a session that started one ends when it fails is not measured.
+        self.background_notes = BgNotes {
+            unmeasured: starter_notes.unmeasured || from_codeunit,
+            ..starter_notes
+        };
         self.started_open.asks = starter_asks;
         self.drop_open_asks(starter_asked);
         let committed_row_version = self.tx.committed_row_version;
@@ -311,8 +373,14 @@ impl Session {
         if !held_measured && !matches!(ran, Err(Signal::Unsupported(_))) {
             return refuse(HELD);
         }
+        if from_codeunit && !matches!(ran, Ok(Value::Boolean(true)) | Err(Signal::Unsupported(_))) {
+            return refuse("a session that the codeunit of a started session starts and that fails");
+        }
         if self.started_open.failed {
-            return Ok(id);
+            return match value_used {
+                true => Ok(id),
+                false => Err(Signal::Error(Box::new(unpinned_error_for(DID_NOT_OPEN)))),
+            };
         }
         // BC stops a session at its Timeout while the starting session runs on, and `IsSessionActive` answers true until
         // then (Y30StartSessionIsolDisabled.al Y30_StartSession_Timeout): a session that runs alongside the starting one
@@ -346,6 +414,28 @@ impl Session {
             Err(e) if e.raised().is_some() => refuse("an error in the new session"),
             Err(other) => Err(other),
         }
+    }
+
+    /// The StartSession call of a session as deep in the chain as BC allows ([`MAX_SESSION_DEPTH`]): no session starts. The function
+    /// form answers false with BC's error as the last error, the statement form raises it. Which sessions the two ids of the text
+    /// name is not measured: the cells drop the digits.
+    fn refuse_deeper_session(&mut self, value_used: bool) -> Result<i32, Signal> {
+        assume(Assumption::StartedSessionChain);
+        let id = self.session_id();
+        let first = self.host.identity.session_id();
+        let e = AlError {
+            message: format!(
+                "Excessive recursive session creation detected, original session ID: {first}, current session ID: {id}.\r\n\r\nThis can occur, for example, if a session creates a new session inside the 'OnBeforeCompanyOpen' trigger."
+            ),
+            code: TOO_DEEP_CODE.into(),
+            ..Default::default()
+        };
+        if !value_used {
+            return Err(Signal::Error(Box::new(e)));
+        }
+        self.set_last_error_of_builtin(e);
+        self.started_open.failed = true;
+        Ok(id)
     }
 
     /// Sets aside what the running session holds of its own and leaves what a new session `id` starts with. The company open of a

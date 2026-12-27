@@ -15,13 +15,16 @@ codeunit 50946 ReadsOther { trigger OnRun() var O: Record Other; begin if O.Find
 codeunit 50904 Started { trigger OnRun() var S: Record Seen; begin S.E := 'run'; S.Insert(); end; }
 codeunit 50903 Starter
 {
-    procedure Start(): Text
+    procedure Start(): Text begin exit(StartOf(Codeunit::Started)); end;
+    procedure StartNext(): Text begin exit(StartOf(50908)); end;
+    local procedure StartOf(C: Integer): Text
     var S: Record Seen; Id: Integer; T: Text;
     begin
-        T := Format(StartSession(Id, Codeunit::Started), 0, 9) + ':';
+        T := Format(StartSession(Id, C), 0, 9) + ':';
         if S.FindSet() then repeat T += S.E + ';'; until S.Next() = 0;
         exit(T + GetLastErrorText());
     end;
+    procedure StartAgain(): Text var S: Record Seen; begin S.DeleteAll(); Commit(); exit(Start()); end;
     procedure StartArmed(): Text var A: Record Arm; begin A.Insert(); Commit(); exit(Start()); end;
     procedure ReadOther(): Text var O: Record Other; begin exit(Format(O.Count())); end;
     procedure ReadSeen(): Text var S: Record Seen; begin exit(Format(S.Count())); end;
@@ -49,6 +52,13 @@ fn session_of((l, engine): (al_sema::lower::Lowered, std::sync::Arc<Engine>)) ->
 }
 
 fn call(session: &mut Session, routine: &str) -> String {
+    match call_starter(session, routine) {
+        Ok(Value::Text(t)) => t.to_string(),
+        other => panic!("{other:?}"),
+    }
+}
+
+fn call_starter(session: &mut Session, routine: &str) -> Result<Value, Signal> {
     let objects = &session.engine.program.objects;
     let o = objects.iter().position(|o| o.name == "Starter").expect("a Starter");
     let r = objects[o]
@@ -57,10 +67,7 @@ fn call(session: &mut Session, routine: &str) -> String {
         .position(|r| r.name == routine)
         .expect("the routine");
     let inst = session.instance(o);
-    match session.call(o, r, inst, Vec::new()) {
-        Ok((Value::Text(t), _)) => t.to_string(),
-        other => panic!("{other:?}"),
-    }
+    session.call(o, r, inst, Vec::new()).map(|(v, _)| v)
 }
 
 /// What `Starter.Start` answers in one app under test with `subs`.
@@ -316,34 +323,196 @@ fn an_error_in_an_on_after_initialization_subscriber_makes_start_session_return_
     assert_eq!(started_after_microsoft(&subs), "false:");
 }
 
-/// A session a subscriber starts is a started session like any other, at every depth: it opens its company, and its subscribers
+/// A session a subscriber starts is a started session like any other: it opens its company, and its subscribers
 /// may start one too (the steps of corpus-pr2655:"LT COS Tests", the NONE.SESSION cells, put together).
 #[test]
-fn a_session_opens_its_company_at_every_depth() {
+fn each_session_of_a_short_chain_opens_its_company() {
     for depth in [1, 2, 5] {
         let expected = format!("true:{}{}", "open;".repeat(depth), "run;".repeat(depth + 1));
         assert_eq!(started_nested(&format!("L.Count() < {depth}")), expected);
     }
 }
 
-/// No bound of its own limits a chain of sessions that company-open subscribers start: one that ends by itself gives the rows
-/// of every session, and one without an end stops at the call depth of any recursion (`MAX_CALL_DEPTH`), on the stack of a test
-/// thread, and is no clean pass where the test reads what the open left.
-#[test]
-fn a_chain_of_sessions_is_bounded_by_the_call_depth_only() {
-    let run = || {
-        for depth in [17, 50] {
-            let expected = format!("true:{}{}", "open;".repeat(depth), "run;".repeat(depth + 1));
-            assert_eq!(started_nested(&format!("L.Count() < {depth}")), expected);
-        }
-        take_hit_bits();
-        let out = started_nested("true");
-        let opens = out.matches("open;").count();
-        assert!(opens > 900 && opens < al_vm::MAX_CALL_DEPTH, "{opens}");
-        assert!(marked());
-    };
-    let thread = std::thread::Builder::new().stack_size(TEST_STACK).spawn(run);
+/// The error of the StartSession call of a session at BC's limit, without its digits.
+const TOO_DEEP: &str = "@|Excessive recursive session creation detected, original session ID: , current session ID: .\r\n\r\nThis can occur, for example, if a session creates a new session inside the 'OnBeforeCompanyOpen' trigger.;";
+
+/// Runs `f` on a thread with the stack of a test thread.
+fn on_test_stack(f: impl FnOnce() + Send + 'static) {
+    let thread = std::thread::Builder::new().stack_size(TEST_STACK).spawn(f);
     thread.expect("a thread").join().expect("the chains");
+}
+
+/// A subscriber of `event` that notes `open`, starts the next session with `start` while the chain is to have more than its
+/// sessions so far, and notes the answer: `yes;`, or the error without its digits.
+fn chain(event: &str, length: usize, start: &str) -> String {
+    let body = format!(
+        "if L.Count() < {length} then begin L.E := 'open'; L.Insert(); Commit(); ClearLastError(); {start} L.Id := 0; L.Insert(); Commit(); end;"
+    );
+    let own = "[TryFunction] local procedure TryStart() var I: Integer; begin StartSession(I, Codeunit::Started); end;";
+    let sub = sub(50920, event, &body);
+    format!("{} {own} }}", sub.trim_end().trim_end_matches('}'))
+}
+
+const ERROR: &str = "L.E := DelChr(GetLastErrorCode() + '|' + GetLastErrorText(), '=', '0123456789')";
+
+/// The StartSession call in the function form.
+fn asked() -> String {
+    format!("if StartSession(I, Codeunit::Started) then L.E := 'yes' else {ERROR};")
+}
+
+const STATEMENT: &str = "StartSession(I, Codeunit::Started); L.E := 'yes';";
+
+/// What a chain of `length` calls leaves, `last` being what the last session notes of its own call.
+fn chain_rows(length: usize, last: &str) -> String {
+    let back = if last.is_empty() { length } else { length - 1 };
+    format!("true:{}{last}run;{}", "open;".repeat(length), "yes;run;".repeat(back))
+}
+
+/// A chain of started sessions is at most 13 sessions deep: the StartSession call of the 13th answers false with BC's error, and
+/// every session of the chain runs its codeunit (corpus-pr2924:"LT SCH Tests", StartSession_ChainOfTwelve_AllAnswerTrue,
+/// StartSession_ChainOfThirteen_LastAnswersFalse, StartSession_ChainOfSeventeen_EndsAtThirteen and the chains of the other events).
+#[test]
+fn a_chain_of_sessions_ends_at_the_thirteenth() {
+    on_test_stack(|| {
+        for event in ["OnCompanyOpen", "OnCompanyOpenCompleted"] {
+            assert_eq!(started(&[chain(event, 12, &asked())]), chain_rows(12, ""), "{event}");
+            for length in [13, 17, 1_000_000] {
+                take_hit_bits();
+                let out = started(&[chain(event, length, &asked())]);
+                assert_eq!(out, chain_rows(13, TOO_DEEP), "{event} {length}");
+                assert!(marked() && hit_bits().has(Assumption::StartedSessionChain));
+            }
+        }
+    });
+}
+
+/// The statement form raises that error. In OnCompanyOpen the failure goes up the whole chain: the test's own StartSession answers
+/// false, its last error stays empty and no codeunit runs. In OnCompanyOpenCompleted it ends that subscriber only. In a TryFunction
+/// it is the error the function catches (corpus-pr2924:"LT SCH Tests", StartSession_StatementOnOpen_Twelve,
+/// StartSession_StatementOnOpen_Thirteen, StartSession_StatementOnCompleted_Runs, StartSession_StatementInTryFunction_Error).
+#[test]
+fn the_statement_form_at_the_end_of_a_chain_raises() {
+    on_test_stack(|| {
+        assert_eq!(started(&[chain("OnCompanyOpen", 12, STATEMENT)]), chain_rows(12, ""));
+        for length in [13, 17] {
+            let out = started(&[chain("OnCompanyOpen", length, STATEMENT)]);
+            assert_eq!(out, format!("false:{}", "open;".repeat(13)), "{length}");
+        }
+        let completed = started(&[chain("OnCompanyOpenCompleted", 13, STATEMENT)]);
+        assert_eq!(
+            completed,
+            format!("true:{}run;{}", "open;".repeat(13), "yes;run;".repeat(12))
+        );
+        let tried = format!("if TryStart() then L.E := 'yes' else {ERROR};");
+        assert_eq!(started(&[chain("OnCompanyOpen", 13, &tried)]), chain_rows(13, TOO_DEEP));
+    });
+}
+
+/// The depth counts, not the number of sessions, and it starts at the test session: a second chain of the test is as long as the
+/// first, and 15 sessions on 4 levels all start (corpus-pr2924:"LT SCH Tests", StartSession_TwoPerLevelDepthFive_AllStart,
+/// StartSession_TwentyFromOneSession_AllStart).
+#[test]
+fn the_depth_of_a_session_counts_and_not_the_number_of_sessions() {
+    on_test_stack(|| {
+        let src = format!("{BASE} {}", chain("OnCompanyOpen", 17, &asked()));
+        let mut s = session(&[("A", &[], &src, true)]);
+        assert_eq!(call(&mut s, "Start"), chain_rows(13, TOO_DEEP));
+        assert_eq!(call(&mut s, "StartAgain"), chain_rows(13, TOO_DEEP));
+        for (levels, each, sessions) in [(4, 2, 15), (2, 20, 21)] {
+            let tree = format!(
+                "codeunit 50920 Tree {{ [EventSubscriber(ObjectType::Codeunit, Codeunit::\"Company Triggers\", 'OnCompanyOpen', '', false, false)] local procedure S() var O: Record Other; I: Integer; K: Integer; D: Integer; begin if not O.Get(1) then begin O.Id := 1; O.N := 1; O.Insert(); end; D := O.N; if D < {levels} then for K := 1 to {each} do begin O.Get(1); O.N := D + 1; O.Modify(); Commit(); if not StartSession(I, Codeunit::Started) then Error('no'); end; end; }}"
+            );
+            assert_eq!(started(&[tree]), format!("true:{}", "run;".repeat(sessions)));
+        }
+    });
+}
+
+/// The codeunit of a started session may start one too, and the depth counts the same way. At the limit the codeunit of the 13th
+/// session gets the same answer, also at the end of a chain of company opens (corpus-pr2924:"LT SCH Tests",
+/// StartSession_ChainOfOnRun_Thirteen, StartSession_ChainOfOnRun_Thirty, StartSession_FromOnRunAtTheEnd_AnswersFalse).
+#[test]
+fn the_codeunit_of_a_started_session_starts_the_next_one() {
+    on_test_stack(|| {
+        let next = |length: usize| {
+            let start = asked().replace("Codeunit::Started", "Codeunit::Next");
+            format!(
+                "codeunit 50908 Next {{ trigger OnRun() var L: Record Seen; I: Integer; begin L.E := 'on'; L.Insert(); Commit(); if L.Count() >= {length} then exit; ClearLastError(); {start} L.Id := 0; L.Insert(); end; }}"
+            )
+        };
+        let first = |length: usize| {
+            let src = format!("{BASE} {}", next(length));
+            let out = call(&mut session(&[("A", &[], &src, true)]), "StartNext");
+            assert!(hit_bits().has(Assumption::StartedSessionChain));
+            out
+        };
+        assert_eq!(first(13), format!("true:{}{}", "on;".repeat(13), "yes;".repeat(12)));
+        for length in [14, 30] {
+            assert_eq!(
+                first(length),
+                format!("true:{}{TOO_DEEP}{}", "on;".repeat(13), "yes;".repeat(12)),
+                "{length}"
+            );
+        }
+    });
+}
+
+/// What the codeunit of a started session starts is served where a cell measured it: a session that opens, runs and ends. A record
+/// or a Timeout handed over, and a session that fails, are not.
+#[test]
+fn an_unmeasured_start_in_the_codeunit_of_a_started_session_is_refused() {
+    let fails = "codeunit 50909 Fails { trigger OnRun() begin Error('no'); end; }";
+    for start in [
+        "StartSession(I, Codeunit::Started, CompanyName(), S)",
+        "StartSession(I, Codeunit::Started, CompanyName(), S, 60000)",
+        "StartSession(I, Codeunit::Fails)",
+    ] {
+        let next = format!(
+            "codeunit 50908 Next {{ trigger OnRun() var S: Record Seen; I: Integer; begin if {start} then; end; }}"
+        );
+        let src = format!("{BASE} {fails} {next}");
+        let end = call_starter(&mut session(&[("A", &[], &src, true)]), "StartNext");
+        assert!(matches!(end, Err(Signal::Unsupported(_))), "{start}: {end:?}");
+    }
+}
+
+/// Each session of a chain has the call depth of any session (`MAX_CALL_DEPTH`), whatever its starters have open: 900 calls in
+/// the codeunit of the 13th (corpus-pr2924:"LT SCH Tests"/StartSession_SessionTwelve_Recurses900), and no more than that.
+#[test]
+fn a_session_deep_in_a_chain_has_its_own_call_depth() {
+    on_test_stack(|| {
+        let deep = "codeunit 50907 Deep { trigger OnRun() var L: Record Seen; begin L.E := Format(Down(900)); L.Insert(); if not TryDown() then begin L.Id := 0; L.E := GetLastErrorCode(); L.Insert(); end; end; [TryFunction] local procedure TryDown() begin Down(5000); end; local procedure Down(N: Integer): Integer begin if N <= 1 then exit(1); exit(1 + Down(N - 1)); end; }";
+        for length in [11, 12] {
+            let last = format!(
+                "if L.Count() = {length} then StartSession(I, Codeunit::Deep) else StartSession(I, Codeunit::Started);"
+            );
+            let body = format!("if L.Count() < {length} then begin L.E := 'open'; L.Insert(); Commit(); {last} end;");
+            let out = started(&[deep.into(), sub(50920, "OnCompanyOpen", &body)]);
+            assert_eq!(
+                out,
+                format!(
+                    "true:{}900;StackOverflow;{}",
+                    "open;".repeat(length),
+                    "run;".repeat(length)
+                )
+            );
+        }
+    });
+}
+
+/// The stack of a test thread holds the deepest chain BC allows, with each of its 13 sessions as deep in calls as one session may
+/// be (`MAX_CALL_DEPTH`), and leaves the test above them the share of one more session. The calls are nested insert triggers.
+#[test]
+fn the_stack_of_a_test_holds_the_deepest_chain() {
+    let thread = std::thread::Builder::new()
+        .stack_size(std::env::var("CHAIN_MB").map_or(TEST_STACK / 14 * 13, |m| m.parse::<usize>().unwrap() << 20));
+    let run = thread.spawn(|| {
+        let deep = "table 50943 Deep { fields { field(1; Id; Integer) { } field(2; Left; Integer) { } } keys { key(PK; Id) { } } trigger OnInsert() var D: Record Deep temporary; L: Record Seen; I: Integer; begin if Left > 0 then begin D.Left := Left - 1; D.Insert(true); exit; end; if L.Count() > 12 then exit; L.E := 'open'; L.Insert(); Commit(); if StartSession(I, Codeunit::Started) then; end; }";
+        let body = "D.Left := 985; D.Insert(true);";
+        let open = sub(50920, "OnCompanyOpen", body).replace("I: Integer;", "D: Record Deep temporary;");
+        let out = started(&[deep.into(), open]);
+        assert_eq!(out, format!("true:{}{}", "open;".repeat(13), "run;".repeat(13)));
+    });
+    run.expect("a thread").join().expect("the chain");
 }
 
 /// A session that a company-open subscriber of a started session starts answers its host values as the first one does, with

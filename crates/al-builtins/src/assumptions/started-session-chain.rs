@@ -1,0 +1,11 @@
+StartedSessionChain => {
+    id: "started-session-chain",
+    assumed: "Under Disabled test isolation every session knows its depth in the chain of sessions that start each other: the test session is 0, a session it starts is 1, and so on, through company-open subscribers and through the codeunits of the sessions. The depth counts, not the number of sessions, and a later chain of the test starts at zero again. The StartSession call of a session at depth 13 starts nothing: the function form returns false with the error 19@1439, and the code goes on; the statement form raises that error, also inside a TryFunction. An error raised that way in an OnAfterInitialization or OnCompanyOpen subscriber keeps that session from starting, so the StartSession statement that started it raises too, up the chain, and the function form that started it returns false with the last error as it was. In an OnAfterLogin or OnCompanyOpenCompleted subscriber it ends that subscriber only. The codeunit of a started session may call StartSession without a Record and without a Timeout for a session that opens its company, runs and ends without an error. Refused: such a call with a Record or a Timeout, or one whose session fails; any StartSession at depth 13 with a Record, a Timeout, an uncommitted write or a lock; reading the text or the code of the error a StartSession statement raises because its session did not open. Every session of a chain has the call depth of any session.",
+    tests: "None known: no Microsoft test starts a session from a started session.",
+    probe: "Open corpus PR 2924, tests/al-language/session/started-session-chain/StartedSessionChainTests.al, codeunit \"LT SCH Tests\", measured on the 28 series, minor 5 (two equal runs) and the 29 series, minor 0. The 27 series cannot be measured, its test runner refuses StartSession in a test: it takes these values. Still to measure: which sessions the two ids in the error text name (the cells drop the digits; served as the test session and the calling session), and a StartSession statement of the test itself whose session does not open because of the chain (as before, its codeunit runs as if no subscriber had run).",
+    awaiting: Awaiting {
+        issues: &[11570],
+        cases: &[r#"corpus-pr2924:"LT SCH Tests""#],
+        since: "2026-12-27",
+    },
+}
