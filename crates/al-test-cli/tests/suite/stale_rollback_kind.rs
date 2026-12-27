@@ -6,7 +6,7 @@
 //! (corpus:"REC StaleMx Ops"/Step Rollback); after a failed guarded `Codeunit.Run` whose body is the pinned one (Rec.Modify(), Commit(),
 //! Error('literal') on the record passed to the static call), the buffer's Modify() after nothing or after one Get of the row (corpus:"CRT Codeunit Run Tests"/Guarded_ModifyCommitError_ThenHandler, corpus:"CRT Codeunit Run Tests"/Guarded_ModifyCommitError_ThenModify).
 //! Measured with a locking read: it changes nothing, for the measured kinds of read in al-vm `records/locking_reads.rs`
-//! (corpus:"CRT Stale ReadIsolation Tests", corpus:"CRT Stale Other Row Tests", corpus-pr2938: RECStaleMxOps.Codeunit.al
+//! (corpus:"CRT Stale ReadIsolation Tests", corpus:"CRT Stale Other Row Tests", corpus PR 2938 RECStaleMxOps.Codeunit.al
 //! `StaleMx_LockingRead_*`), and the four-Commit case of corpus:"LT WB P4 Stale Buffer"/UpdLockReadOfAnotherTableFourCommitsLaterRecordChanged
 //! (`stale_updlock_read.rs`).
 //!
@@ -467,7 +467,7 @@ fn only_measured_locking_read_steps_run() {
             "refused",
         ),
         // Two locking reads.
-        // corpus-pr2938: RECStaleMxOps.Codeunit.al cells rs and kr, one Commit.
+        // corpus PR 2938, RECStaleMxOps.Codeunit.al cells rs and kr, one Commit.
         (
             "UpdLockGetOwnPlusFindFirstOtherTable",
             "H.MakeStaleOne(Row); R.ReadIsolation := IsolationLevel::UpdLock; R.Get('A'); S.ReadIsolation := IsolationLevel::UpdLock; if S.FindFirst() then; H.FinishTrue(Row, 'DB:RecordChanged');",
@@ -485,26 +485,26 @@ fn only_measured_locking_read_steps_run() {
             "refused",
         ),
         // A Delete(false) through the stale buffer.
-        // corpus-pr2938: RECStaleMxOps.Codeunit.al Delete(false) cell ro.
+        // corpus PR 2938, RECStaleMxOps.Codeunit.al Delete(false) cell ro.
         (
             "UpdLockGetOtherRowThenDelete",
             "R.ReadIsolation := IsolationLevel::UpdLock; R.Get('B'); H.FinishDelete(Row, 'DB:RecordChanged');",
             "pass",
         ),
-        // corpus-pr2938: RECStaleMxOps.Codeunit.al Delete(false) cell om_ro, the other order ro_om.
+        // corpus PR 2938, RECStaleMxOps.Codeunit.al Delete(false) cell om_ro, the other order ro_om.
         (
             "UpdLockModifyOtherRowThenDelete",
             "R.ReadIsolation := IsolationLevel::UpdLock; R.Get('B'); R.Qty := 4; R.Modify(); H.FinishDelete(Row, 'DELETED');",
             "pass",
         ),
         // The other Modify form, the other Commit count, the other isolation level or read of a cell.
-        // corpus-pr2938: RECStaleMxOps.Codeunit.al cell ro, two Commits.
+        // corpus PR 2938, RECStaleMxOps.Codeunit.al cell ro, two Commits.
         (
             "TwoCommitsModifyTrue",
             "R.ReadIsolation := IsolationLevel::UpdLock; R.Get('B'); H.FinishTrue(Row, 'DB:RecordChanged');",
             "pass",
         ),
-        // corpus-pr2938: RECStaleMxOps.Codeunit.al cell rs, and Modify(false) cell ro.
+        // corpus PR 2938, RECStaleMxOps.Codeunit.al cell rs, and Modify(false) cell ro.
         (
             "TwoCommitsUpdLockGetOwnRow",
             "R.ReadIsolation := IsolationLevel::UpdLock; R.Get('A'); H.Finish(Row, 'DB:RecordChanged');",
@@ -515,13 +515,13 @@ fn only_measured_locking_read_steps_run() {
             "R.ReadIsolation := IsolationLevel::RepeatableRead; R.SetRange(\"No.\", 'B'); R.FindSet(); H.Finish(Row, 'DB:RecordChanged');",
             "refused",
         ),
-        // corpus-pr2938: RECStaleMxOps.Codeunit.al cell kr, and Modify(false) cell kn.
+        // corpus PR 2938, RECStaleMxOps.Codeunit.al cell kr, and Modify(false) cell kn.
         (
             "TwoCommitsUpdLockFindFirstOtherTable",
             "S.ReadIsolation := IsolationLevel::UpdLock; if S.FindFirst() then; H.Finish(Row, 'DB:RecordChanged');",
             "pass",
         ),
-        // corpus-pr2938: RECStaleMxOps.Codeunit.al cell rs at one Commit, and Modify(false) cell ro.
+        // corpus PR 2938, RECStaleMxOps.Codeunit.al cell rs at one Commit, and Modify(false) cell ro.
         (
             "OneCommitModifyFalse",
             "H.MakeStaleOne(Row); R.ReadIsolation := IsolationLevel::UpdLock; R.Get('A'); H.Finish(Row, 'DB:RecordChanged');",
@@ -540,7 +540,7 @@ fn only_measured_locking_read_steps_run() {
             "R.ReadIsolation := IsolationLevel::UpdLock; R.Get('B'); S.FindSet(true); H.Finish(Row, 'DB:RecordChanged');",
             "refused",
         ),
-        // corpus-pr2938: RECStaleMxOps.Codeunit.al cell ro; a plain Get is no contact ("REC StaleMx Probe" NoContact_*).
+        // corpus PR 2938, RECStaleMxOps.Codeunit.al cell ro; a plain Get is no contact ("REC StaleMx Probe" NoContact_*).
         (
             "PlainGetPlusUpdLockGet",
             "Check.Get('B'); R.ReadIsolation := IsolationLevel::UpdLock; R.Get('B'); H.Finish(Row, 'DB:RecordChanged');",
@@ -552,25 +552,25 @@ fn only_measured_locking_read_steps_run() {
             "refused",
         ),
         // Other writes beside it than the Insert and Modify of one other row, before the read.
-        // corpus-pr2938: RECStaleMxOps.Codeunit.al cell om_rs, one Commit.
+        // corpus PR 2938, RECStaleMxOps.Codeunit.al cell om_rs, one Commit.
         (
             "ModifyOtherRowThenUpdLockGetOwn",
             "H.MakeStaleOne(Row); Check.Get('B'); Check.Qty := 3; Check.Modify(); R.ReadIsolation := IsolationLevel::UpdLock; R.Get('A'); H.FinishTrue(Row, 'WRITTEN');",
             "pass",
         ),
-        // corpus-pr2938: RECStaleMxOps.Codeunit.al cells ro_om, and om_ro with Modify(false).
+        // corpus PR 2938, RECStaleMxOps.Codeunit.al cells ro_om, and om_ro with Modify(false).
         (
             "UpdLockGetThenModifyOtherRow",
             "R.ReadIsolation := IsolationLevel::UpdLock; R.Get('B'); R.Qty := 4; R.Modify(); H.Finish(Row, 'WRITTEN');",
             "pass",
         ),
-        // corpus-pr2938: RECStaleMxOps.Codeunit.al cell rs_om, one Commit.
+        // corpus PR 2938, RECStaleMxOps.Codeunit.al cell rs_om, one Commit.
         (
             "UpdLockGetThenOtherRow",
             "H.MakeStaleOne(Row); R.ReadIsolation := IsolationLevel::UpdLock; R.Get('A'); H.OtherRow(); H.FinishTrue(Row, 'WRITTEN');",
             "pass",
         ),
-        // corpus-pr2938: RECStaleMxOps.Codeunit.al cell om_ro (Get of a row written in the transaction), one Commit.
+        // corpus PR 2938, RECStaleMxOps.Codeunit.al cell om_ro (Get of a row written in the transaction), one Commit.
         (
             "UpdLockGetOfTheInsertedRow",
             "H.MakeStaleOne(Row); H.OtherRow(); R.ReadIsolation := IsolationLevel::UpdLock; R.Get('C'); H.FinishTrue(Row, 'WRITTEN');",
@@ -592,25 +592,25 @@ fn only_measured_locking_read_steps_run() {
             "R.ReadIsolation := IsolationLevel::RepeatableRead; R.FindLast(); H.Finish(Row, 'DB:RecordChanged');",
             "refused",
         ),
-        // corpus-pr2938: RECStaleMxOps.Codeunit.al cells kg and kr_km, and Modify(false) cell kn.
+        // corpus PR 2938, RECStaleMxOps.Codeunit.al cells kg and kr_km, and Modify(false) cell kn.
         (
             "UpdLockOtherTableWritten",
             "S.ReadIsolation := IsolationLevel::UpdLock; S.Get('S'); S.Qty := 4; S.Modify(); H.Finish(Row, 'DB:RecordChanged');",
             "pass",
         ),
-        // corpus-pr2938: RECStaleMxOps.Codeunit.al cell rs; the LockTable of another table is in NumbersAndLocksOfOtherTables_4C_Refused.
+        // corpus PR 2938, RECStaleMxOps.Codeunit.al cell rs; the LockTable of another table is in NumbersAndLocksOfOtherTables_4C_Refused.
         (
             "LockTableOtherThenUpdLock",
             "S.LockTable(); R.ReadIsolation := IsolationLevel::UpdLock; R.Get('A'); H.Finish(Row, 'DB:RecordChanged');",
             "pass",
         ),
-        // corpus-pr2938: RECStaleMxOps.Codeunit.al cells lk_kr and rs.
+        // corpus PR 2938, RECStaleMxOps.Codeunit.al cells lk_kr and rs.
         (
             "UpdLockThenLockTableOwn",
             "R.ReadIsolation := IsolationLevel::UpdLock; R.Get('A'); R.LockTable(); H.Finish(Row, 'WRITTEN');",
             "pass",
         ),
-        // corpus-pr2938: RECStaleMxOps.Codeunit.al cell rs_rm.
+        // corpus PR 2938, RECStaleMxOps.Codeunit.al cell rs_rm.
         (
             "UpdLockThenRowModified",
             "R.ReadIsolation := IsolationLevel::UpdLock; R.Get('A'); R.Qty := 8; R.Modify(); H.Finish(Row, 'WRITTEN');",

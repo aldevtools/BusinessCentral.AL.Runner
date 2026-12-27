@@ -2,7 +2,7 @@
 //! decided beside them (al-runner issues 7795 and 12180).
 //!
 //! A locking read changes nothing: steps 3 to 5 of `stale_rule.rs` decide as without it (measured on BC 27.5, 28.5 and 29.0,
-//! corpus-pr2938: RECStaleMxOps.Codeunit.al `StaleMx_LockingRead_*`; corpus-pr2864: StaleOtherRowLocksElsewhere.al). Only
+//! corpus PR 2938 RECStaleMxOps.Codeunit.al `StaleMx_LockingRead_*`; corpus PR 2864 StaleOtherRowLocksElsewhere.al). Only
 //! the measured kinds of read run (`measured_step`). Entry points: `note_locking_read` (after each record operation,
 //! `records.rs`), `locking_reads_change_nothing` and `assume_measured_locking_reads` (by `stale_verdict`).
 
