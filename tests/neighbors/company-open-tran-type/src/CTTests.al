@@ -314,11 +314,12 @@ codeunit 50233 "CT Tests"
         Check('set', Start('virtual'));
     end;
 
-    // Corpus Table_USER, OWN_USER_CN and OWN_USER_CN_AGAIN.
+    // Main's answer: the first filtered Count of User is not known to be the first on the server. BC raises on it when it
+    // is (corpus Table_USER, OWN_USER_CN; issue 12221). The same Count again is OWN_USER_CN_AGAIN.
     [Test]
-    procedure A_Count_Of_User_With_A_Filter_Of_Its_Own_Raises_Once()
+    procedure A_First_Count_Of_User_With_A_Filter_Keeps_The_Set()
     begin
-        Check('raised set', Start('user') + ' ' + Start('user'));
+        Check('set set', Start('user') + ' ' + Start('user'));
     end;
 
     // Corpus Table_SESSION.
