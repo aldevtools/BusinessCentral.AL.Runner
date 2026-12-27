@@ -41,6 +41,7 @@ mod worker;
 use super::*;
 use crate::globaltriggers::GlobalOp;
 use crate::records::Rec;
+use al_builtins::assumptions::{HitBits, add_hit_bits};
 use al_builtins::filter::{FieldFilter, FilterExpr};
 use al_builtins::native::unsupported;
 use al_builtins::record_op::RecordOp;
@@ -95,6 +96,8 @@ struct Entry {
     temporary_not_at_clears: Option<(Weak<RefCell<RecordState>>, u8)>,
     /// What a page background task's worker may do on the table while it runs without this entry.
     worker: WorkerReads,
+    /// What a call that reads the entry marks ([`Filters::mark`]).
+    marks: HitBits,
 }
 
 /// The group 1 entries a session image of the login carries (`login_image/session_parts.rs`, [`Group1Filters::image`]),
@@ -162,6 +165,22 @@ impl VarKind {
 #[derive(Default)]
 pub(crate) struct Filters {
     by_table: HashMap<u32, Entry>,
+}
+
+impl Filters {
+    /// Every call that reads an entry held now carries `marks`: the company open of a started session set it (`started_open.rs`).
+    pub(crate) fn mark(&mut self, marks: HitBits) {
+        for e in self.by_table.values_mut() {
+            e.marks = marks;
+        }
+    }
+
+    /// The entry of `table`, for a call that reads it: the call carries the entry's marks.
+    fn read(&self, table: u32) -> Option<&Entry> {
+        let entry = self.by_table.get(&table)?;
+        add_hit_bits(entry.marks);
+        Some(entry)
+    }
 }
 
 /// The session's group 1 filters (`Session::global_group1`) and the install shape they are set in.
@@ -236,8 +255,9 @@ impl Group1Filters {
             return None;
         }
         let entry = |(&t, e): (&u32, &Entry)| {
-            let unread =
-                e.find_set_readers.iter().all(|w| w.strong_count() == 0) && e.temporary_not_at_clears.is_none();
+            let unread = e.find_set_readers.iter().all(|w| w.strong_count() == 0)
+                && e.temporary_not_at_clears.is_none()
+                && e.marks == HitBits::EMPTY;
             unread.then(|| {
                 let (signature, filters) = (e.signature.clone(), e.filters.clone());
                 (
@@ -272,6 +292,7 @@ impl Group1Filters {
                     find_set_readers: Vec::new(),
                     temporary_not_at_clears: None,
                     worker: e.worker,
+                    marks: HitBits::EMPTY,
                 };
                 (*t, entry)
             })
@@ -393,6 +414,7 @@ impl Session {
             setter,
             find_set_readers: Vec::new(),
             temporary_not_at_clears,
+            marks: HitBits::EMPTY,
         };
         self.global_group1.filters.by_table.insert(table, entry);
     }
@@ -657,7 +679,7 @@ impl Session {
 
     /// Which change [`Self::set_global_group_filter`] makes, or the refusal of a shape no test measured.
     fn group1_set(&self, rec: &Rec, table: u32, method: RecordOp, args: &[Value]) -> Result<Group1Set, Signal> {
-        let entry = self.global_group1.filters.by_table.get(&table);
+        let entry = self.global_group1.filters.read(table);
         let (temporary, own) = {
             let r = rec.borrow();
             (r.temporary, group1_signature(&r))
@@ -828,12 +850,12 @@ impl Session {
         if !op.is_filter_group() {
             self.global_group1.note_worker_session(table);
         }
-        let Some(entry) = self.global_group1.filters.by_table.get(&table) else {
-            return Ok(Group1Use::Own);
-        };
         if op.is_filter_group() {
             return Ok(Group1Use::Own);
         }
+        let Some(entry) = self.global_group1.filters.read(table) else {
+            return Ok(Group1Use::Own);
+        };
         let (temporary, own, group, view_measured) = {
             let r = rec.borrow();
             (
