@@ -159,10 +159,13 @@ impl Session {
     /// The write of `global` runs a trigger of `Global Triggers` in a shape no cell has. The cells write database rows
     /// with the database events alone on: each event's RecordRef holds the set next to the writer's own filters, and the
     /// write does to the table what it does with the events off (corpus-pr2953:"LT G1T Writes Tests"). Not held: a
-    /// temporary variable, and a global table trigger of the mask.
+    /// temporary variable, a global table trigger of the mask, and a set of two or more filters.
     pub(crate) fn database_trigger_unmeasured(&self, rec: &Rec, global: GlobalOp) -> bool {
         self.table(rec).is_ok_and(|t| {
-            self.global_asked_on(&t, global) && (rec.borrow().temporary || self.global_table_trigger_on(&t, global))
+            self.global_asked_on(&t, global)
+                && (rec.borrow().temporary
+                    || self.global_table_trigger_on(&t, global)
+                    || !self.event_set_measured(t.object))
         })
     }
 

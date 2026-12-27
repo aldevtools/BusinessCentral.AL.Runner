@@ -7,7 +7,8 @@
 //!   decides the rows after the current one (`SetReplaced_*`, `SetTakenBack*`, `*_ReadsSetPerRow`).
 //! - The RecordRef shows the view of the statement's variable: its filters of every group, its marks, and for `DeleteAll` its
 //!   key (`OwnGroupsKeyMarks_DeleteAll`, `DeleteAll_RecordRefOnWritersKey`), for `ModifyAll` the first key
-//!   (`ModifyAll_RecordRefOnFirstKey`). A write of another variable inside the event shows its own view (`NestedDelete_*`).
+//!   (`OwnGroupsMarks_ModifyAll`, `ModifyAll_RecordRefOnFirstKey`). A write of another variable inside the event shows its own
+//!   view (`NestedDelete_DeleteAll`, `NestedDeleteOwnFilter_DeleteAll`; al-runner issue 12201).
 //!
 //! Not measured, so the statement goes on with the rows of its start and the event shows the row's record as it is: a
 //! temporary variable, a global table trigger of the mask, and a set of two or more filters, also one that a subscriber

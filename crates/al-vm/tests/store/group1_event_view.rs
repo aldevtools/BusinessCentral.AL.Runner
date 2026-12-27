@@ -1,29 +1,30 @@
 //! The RecordRef a database event of `Global Triggers` gets while filter group 1 of the table holds a set, and the rows a
-//! DeleteAll or ModifyAll goes on with when a subscriber changes the set (corpus PR 2953, "LT G1T Writes Tests"; BC 27.5,
-//! 28.5 and 29.0 give the same text). A line of the log is one event: the row, the filters per group and Count().
+//! DeleteAll or ModifyAll goes on with when a subscriber changes the set (corpus-pr2953:"LT G1M Event Set Tests",
+//! tests/al-language/datatypes/record/filtergroup/G1mDatabaseEventSet.al; BC 27.5, 28.5 and 29.0 give the same text). A line
+//! of the log is one event: the row, the filters per group and Count().
 
 use al_testkit::text;
 
 const SRC: &str = r#"
 table 50100 "G1V Item"
 {
-    fields { field(1; "No."; Code[20]) { } field(2; Qty; Integer) { } field(3; Note; Integer) { } }
+    fields
+    {
+        field(1; "No."; Code[20]) { }
+        field(2; Qty; Integer) { }
+        field(3; Note; Integer) { }
+        field(4; Twins; Integer) { FieldClass = FlowField; CalcFormula = count("G1V Item" where(Qty = field(Qty))); }
+    }
     keys { key(PK; "No.") { Clustered = true; } }
 }
 codeunit 50101 "G1V Log"
 {
     SingleInstance = true;
-    var Text: Text; Replace: Boolean; Nest: Boolean;
+    var Text: Text; Act: Text;
     procedure Add(Line: Text) begin Text += Line + '|'; end;
     procedure Take() Result: Text begin Result := Text; Text := ''; end;
-    procedure Arm(NewReplace: Boolean; NewNest: Boolean) begin Replace := NewReplace; Nest := NewNest; end;
-    procedure First(): Text
-    begin
-        case true of
-            Replace: begin Replace := false; exit('replace'); end;
-            Nest: begin Nest := false; exit('nest'); end;
-        end;
-    end;
+    procedure Arm(NewAct: Text) begin Act := NewAct; end;
+    procedure First() Result: Text begin Result := Act; Act := ''; end;
 }
 codeunit 50102 "G1V Subs"
 {
@@ -65,6 +66,12 @@ codeunit 50102 "G1V Subs"
                     O.SetRange(Qty, 4, 9);
                     See('post ', RecRef);
                 end;
+            'second':
+                begin
+                    O.FilterGroup(1);
+                    O.SetRange(Note, 0);
+                    See('post ', RecRef);
+                end;
             'nest':
                 begin
                     N.Get('9');
@@ -84,7 +91,7 @@ codeunit 50103 C
         Seed();
         S.FilterGroup(1);
         S.SetFilter(Qty, '2..6');
-        Log.Arm(true, false);
+        Log.Arm('replace');
         W.DeleteAll();
         exit(Result());
     end;
@@ -95,7 +102,7 @@ codeunit 50103 C
         Seed();
         S.FilterGroup(1);
         S.SetFilter(Qty, '2..6');
-        Log.Arm(true, false);
+        Log.Arm('replace');
         W.ModifyAll(Note, 5);
         exit(Result());
     end;
@@ -105,7 +112,40 @@ codeunit 50103 C
     begin
         Seed();
         W.SetFilter(Qty, '<=5');
-        Log.Arm(false, true);
+        Log.Arm('nest');
+        W.DeleteAll();
+        exit(Result());
+    end;
+
+    procedure DeleteAllSecondFilter(): Text
+    var S: Record "G1V Item";
+    begin
+        Seed();
+        S.FilterGroup(1);
+        S.SetFilter(Qty, '2..6');
+        Log.Arm('second');
+        S.DeleteAll();
+        exit(Result());
+    end;
+
+    procedure DeleteAllOverTwoFilters(): Text
+    var S: Record "G1V Item"; W: Record "G1V Item";
+    begin
+        Seed();
+        S.FilterGroup(1);
+        S.SetFilter(Qty, '2..6');
+        S.SetRange(Note, 0);
+        W.DeleteAll();
+        exit(Result());
+    end;
+
+    procedure DeleteAllFlowFieldFilter(): Text
+    var S: Record "G1V Item"; W: Record "G1V Item";
+    begin
+        Seed();
+        S.FilterGroup(1);
+        S.SetFilter(Qty, '2..6');
+        W.SetRange(Twins, 1);
         W.DeleteAll();
         exit(Result());
     end;
@@ -131,6 +171,7 @@ codeunit 50103 C
         X := Log.Take() + ' rows=';
         R.FilterGroup(1);
         R.SetRange(Qty);
+        R.SetRange(Note);
         R.FilterGroup(0);
         if R.FindSet() then
             repeat
@@ -173,4 +214,29 @@ fn delete_all_without_a_set_shows_its_own_filter_and_a_nested_delete_none() {
         "d1 0[Qty: <=5] n5|d9 n7|post 1 0[Qty: <=5] n5|d2 0[Qty: <=5] n4|d3 0[Qty: <=5] n3|d4 0[Qty: <=5] n2|\
          d5 0[Qty: <=5] n1| rows=6:0 "
     );
+}
+
+/// Not measured: a subscriber adds a second filter to the set. The statement goes on with the rows of its start.
+#[test]
+fn delete_all_keeps_its_rows_when_a_subscriber_adds_a_second_filter() {
+    assert_eq!(
+        run("DeleteAllSecondFilter"),
+        "d2 1[Qty: 2..6] n5|post 2 1[Qty: 2..6, Note: 0] n5|d3 1[Qty: 2..6, Note: 0] n4|d4 1[Qty: 2..6, Note: 0] n3|\
+         d5 1[Qty: 2..6, Note: 0] n2|d6 1[Qty: 2..6, Note: 0] n1| rows=1:0 9:0 "
+    );
+}
+
+/// Not measured: a set of two filters at the start of the statement of another variable.
+#[test]
+fn delete_all_of_another_variable_over_a_set_of_two_filters_is_refused() {
+    let why = al_testkit::refusal(al_testkit::run_in(SRC, "C", "DeleteAllOverTwoFilters"));
+    assert!(why.contains("filter group 1 (the global group)"), "{why}");
+}
+
+/// Not measured: `DeleteAll` with a filter on a FlowField has a route of its own (`records/delete_all_flow.rs`), which refuses
+/// with a database trigger on.
+#[test]
+fn delete_all_with_a_flowfield_filter_and_a_database_event_is_refused() {
+    let why = al_testkit::refusal(al_testkit::run_in(SRC, "C", "DeleteAllFlowFieldFilter"));
+    assert!(why.contains("DeleteAll with a filter on a FlowField"), "{why}");
 }
