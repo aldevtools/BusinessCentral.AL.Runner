@@ -173,7 +173,7 @@ pub(crate) struct Group1Filters {
     sharing: bool,
     /// While a `DeleteAll` runs over a table with a set: the table and the statement's filters
     /// (`Session::in_delete_all_view`).
-    delete_all_view: Option<(u32, Vec<FieldFilter>)>,
+    delete_all_view: Option<(u32, al_builtins::filter_set::FilterSet)>,
 }
 
 impl Entry {
@@ -206,8 +206,10 @@ impl Group1Filters {
             worker_ended,
             worker_parked,
             sharing,
+            delete_all_view,
         } = self;
-        filters.by_table.is_empty()
+        delete_all_view.is_none()
+            && filters.by_table.is_empty()
             && worker_kept_aside.is_empty()
             && worker_filtered.is_empty()
             && worker_ended.is_empty()
@@ -226,12 +228,14 @@ impl Group1Filters {
             worker_ended,
             worker_parked,
             sharing,
+            delete_all_view,
         } = self;
         let alone = worker_kept_aside.is_empty()
             && worker_filtered.is_empty()
             && worker_ended.is_empty()
             && worker_parked.is_none()
-            && !sharing;
+            && !sharing
+            && delete_all_view.is_none();
         if !alone {
             return None;
         }
