@@ -1,5 +1,8 @@
 //! Installed apps (ADR-076) against the feed in miniature: the name rule of section 4, with a cold and with a warm cache.
 
+// Test code: the source scans cannot see that its declaration stands inside `artifact.rs`'s test module.
+#![cfg(test)]
+
 use super::*;
 
 const BUILD: &str = "27.5.46862.56249";
