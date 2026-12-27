@@ -75,15 +75,15 @@ impl Session {
         let held_first = self.stands_on_first_held_row(st)?;
         let later_unread = !held_first && step == Step::UnreadNext;
         let plain = self.plain_refill_page(st)?;
-        // The corpus pins open with `Page.Run` and call `First` (RmTempRefill.al `TdRunNoCur`); corpus PR 2947's and 2971's cells open from the test, hold two or three rows and never call `First`.
-        let (by_test, short) = {
+        // The corpus pins open with `Page.Run` and call `First` (RmTempRefill.al `TdRunNoCur`); corpus PR 2947's and 2971's cells open from the test, hold two rows or more and never call `First`.
+        let (by_test, several) = {
             let s = st.borrow();
-            (s.opened_by_test, (2..=3).contains(&s.window.len()))
+            (s.opened_by_test, s.window.len() >= 2)
         };
         let route = match step {
             Step::First if plain && !by_test && held_first => RowRoute::Pinned,
-            Step::None if plain && by_test && short && held_first => RowRoute::Assumed,
-            Step::UnreadNext if plain && by_test && short && later_unread => RowRoute::Assumed,
+            Step::None if plain && by_test && several && held_first => RowRoute::Assumed,
+            Step::UnreadNext if plain && by_test && several && later_unread => RowRoute::Assumed,
             Step::None | Step::First | Step::UnreadNext | Step::SetFromOpen | Step::Other => RowRoute::Unbuilt,
         };
         let read = reads_rows
@@ -93,12 +93,18 @@ impl Session {
             && self.is_worksheet(st)
             && self.declares(st, "onaftergetrecord")
             && !self.declares(st, "onaftergetcurrrecord");
+        // Whether the view is longer than a load decides how a refill to two rows is read; counted before the action.
+        let long_view = route == RowRoute::Assumed && {
+            let rec = self.page_rec(st);
+            exceeds_a_load(self.view_rows(&rec, load_size() + 1)?.len())
+        };
         {
             let mut s = st.borrow_mut();
             s.client_arrival = ClientArrival {
                 step: Step::Other,
                 action_route: route,
                 read_unread_row: read,
+                long_view,
                 ..s.client_arrival
             };
         }

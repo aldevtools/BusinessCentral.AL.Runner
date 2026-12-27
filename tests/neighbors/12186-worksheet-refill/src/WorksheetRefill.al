@@ -638,6 +638,52 @@ codeunit 50110 "WRN Tests"
     end;
 
     [Test]
+    procedure Empty_Header_FourRows()
+    var
+        Ws: TestPage "WRN Sheet";
+    begin
+        Cfg.Setup(0, 4);
+        Ws.OpenEdit();
+        Cfg.Take();
+        Ws.Zone.SetValue('X');
+        Ws.First();
+        Ws.RowKey.AssertEquals(101);
+        Ws.Close();
+    end;
+
+    [Test]
+    procedure Gone_Action_HeldFourRows()
+    var
+        Ws: TestPage "WRN Sheet";
+    begin
+        Cfg.Setup(4, 2);
+        Ws.OpenEdit();
+        Ws.First();
+        Ws.Next();
+        Cfg.Take();
+        Ws.Fill.Invoke();
+        Ws.First();
+        Ws.RowKey.AssertEquals(101);
+        Ws.Close();
+    end;
+
+    [Test]
+    procedure Gone_Action_LongViewToTwo()
+    var
+        Ws: TestPage "WRN Sheet";
+    begin
+        Cfg.Setup(21, 2);
+        Ws.OpenEdit();
+        Ws.First();
+        Ws.Next();
+        Cfg.Take();
+        Ws.Fill.Invoke();
+        Ws.First();
+        Ws.RowKey.AssertEquals(101);
+        Ws.Close();
+    end;
+
+    [Test]
     procedure Kept_Action_FromSecondRow()
     var
         Ws: TestPage "WRN Sheet";
@@ -910,22 +956,6 @@ codeunit 50110 "WRN Tests"
     end;
 
     [Test]
-    procedure Gone_Action_HeldFourRows()
-    var
-        Ws: TestPage "WRN Sheet";
-    begin
-        Cfg.Setup(4, 2);
-        Ws.OpenEdit();
-        Ws.First();
-        Ws.Next();
-        Cfg.Take();
-        Ws.Fill.Invoke();
-        Ws.First();
-        Ws.RowKey.AssertEquals(101);
-        Ws.Close();
-    end;
-
-    [Test]
     procedure Gone_Action_PageRunNoMove()
     var
         Ws: TestPage "WRN Sheet";
@@ -973,20 +1003,6 @@ codeunit 50110 "WRN Tests"
     end;
 
     [Test]
-    procedure Empty_Header_FourRows()
-    var
-        Ws: TestPage "WRN Sheet";
-    begin
-        Cfg.Setup(0, 4);
-        Ws.OpenEdit();
-        Cfg.Take();
-        Ws.Zone.SetValue('X');
-        Ws.First();
-        Ws.RowKey.AssertEquals(101);
-        Ws.Close();
-    end;
-
-    [Test]
     procedure Gone_Action_PageRunNewKeys()
     var
         Ws: TestPage "WRN Sheet";
@@ -996,6 +1012,52 @@ codeunit 50110 "WRN Tests"
         Ws.Trap();
         Sheet.Run();
         Ws.First();
+        Cfg.Take();
+        Ws.Fill.Invoke();
+        Ws.First();
+        Ws.RowKey.AssertEquals(101);
+        Ws.Close();
+    end;
+
+    [Test]
+    procedure Empty_Header_TwentyOneRows()
+    var
+        Ws: TestPage "WRN Sheet";
+    begin
+        Cfg.Setup(0, 21);
+        Ws.OpenEdit();
+        Cfg.Take();
+        Ws.Zone.SetValue('X');
+        Ws.First();
+        Ws.RowKey.AssertEquals(101);
+        Ws.Close();
+    end;
+
+    [Test]
+    procedure Gone_Action_LongViewToThree()
+    var
+        Ws: TestPage "WRN Sheet";
+    begin
+        Cfg.Setup(21, 3);
+        Ws.OpenEdit();
+        Ws.First();
+        Ws.Next();
+        Cfg.Take();
+        Ws.Fill.Invoke();
+        Ws.First();
+        Ws.RowKey.AssertEquals(101);
+        Ws.Close();
+    end;
+
+    [Test]
+    procedure Gone_Action_ToTwentyOneRows()
+    var
+        Ws: TestPage "WRN Sheet";
+    begin
+        Cfg.Setup(2, 21);
+        Ws.OpenEdit();
+        Ws.First();
+        Ws.Next();
         Cfg.Take();
         Ws.Fill.Invoke();
         Ws.First();

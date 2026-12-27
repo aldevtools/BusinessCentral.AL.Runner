@@ -36,8 +36,9 @@ impl Session {
         let Some(at) = rows.iter().position(|r| Self::same_key(&table.primary_key(r), &now)) else {
             return Ok(false);
         };
-        // Served for one to three rows; the 45-row cells are longer than a load.
-        if rows.len() > 3 {
+        // Past a load the walk after the open reads rows again that the runner does not
+        // (corpus-pr2971:"PGWR Action Reads Tests" W_ZoneFill_Edit_H0_S1_None_N21).
+        if exceeds_a_load(rows.len()) {
             return Ok(false);
         }
         al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TempWorksheetRefillReadOrder);

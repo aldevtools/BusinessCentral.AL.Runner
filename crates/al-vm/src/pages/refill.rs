@@ -319,11 +319,13 @@ impl Session {
         // (corpus:"LT RM Refill Tests"/TD_RefillFewer_NoCurrRecord_3To2 `R:R1;R:R1;R:R1;R:R2;R:R1;`, the first of them before
         // the action; corpus:"LT RM Refill Tests"/TD_RefillFewer_NoCurrRecord_25To3). The read before the action, and whether
         // the client's route to its row is one that is pinned, are `note_client_row_at_action`'s.
+        let (route, long_view) = {
+            let s = st.borrow();
+            (s.client_arrival.action_route, s.client_arrival.long_view)
+        };
         if rows.len() > 1 {
-            let route = st.borrow().client_arrival.action_route;
-            // Two and three rows are measured (TD_RefillFewer_NoCurrRecord_25To3); the walk after 22 rows differs from BC's
-            // (TD_RefillMany_NoCurrRecord_25To22).
-            // The pins shrink the view and keep its first rows.
+            // Page.Run: the pins shrink the view to two or three rows and keep its first ones; the walk after 22 rows differs
+            // from BC's (RmTempRefill.al TD_RefillMany_NoCurrRecord_25To22).
             let kept_first = {
                 let s = st.borrow();
                 rows.len() < s.window.len()
@@ -332,22 +334,43 @@ impl Session {
                         .zip(&rows)
                         .all(|(w, r)| Self::same_key(&table.primary_key(r), &w.key))
             };
-            if list || route == RowRoute::Unbuilt || rows.len() > 3 || (route == RowRoute::Pinned && !kept_first) {
+            let pinned_shape = rows.len() <= 3 && kept_first;
+            if list || route == RowRoute::Unbuilt || (route == RowRoute::Pinned && !pinned_shape) {
                 return unsupported(
                     "an action on a temporary Worksheet without OnAfterGetCurrRecord that refilled it to two rows or more, a row the client held being gone (its reads are not built)",
                 );
             }
-            if route == RowRoute::Assumed {
-                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TempWorksheetRefillReadOrder);
-            }
         }
-        self.read_rows_from_first_again(st, &rec, &rows)?;
+        if route == RowRoute::Assumed {
+            // From a view longer than a load only two new rows are measured.
+            if long_view && rows.len() != 2 {
+                return unsupported(
+                    "an action on a temporary Worksheet without OnAfterGetCurrRecord that refilled it to two rows or more, a row the client held being gone (its reads are not built)",
+                );
+            }
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TempWorksheetRefillReadOrder);
+        }
+        self.read_rows_from_first_again(st, &rec, &rows, true)?;
+        // From a view longer than a load the client reads the two rows, and the first, once more
+        // (corpus-pr2971:"PGWR Action Reads Tests" W_Fill_Edit_H31_S2_None `R101;R101;R102;R101;R101;R102;R101;`).
+        if route == RowRoute::Assumed && long_view {
+            for r in &rows {
+                self.read_refilled_row(st, &rec, r)?;
+            }
+            self.read_refilled_row(st, &rec, &rows[0])?;
+        }
         Ok(true)
     }
 
     /// Without OnAfterGetCurrRecord: with two rows or more the first, then each row once and the first once more (with one
     /// row: `R:R1;R:R1;`). The client then holds those rows.
-    fn read_rows_from_first_again(&mut self, st: &St, rec: &Rec, rows: &[Vec<Value>]) -> Result<(), Signal> {
+    fn read_rows_from_first_again(
+        &mut self,
+        st: &St,
+        rec: &Rec,
+        rows: &[Vec<Value>],
+        whole: bool,
+    ) -> Result<(), Signal> {
         if rows.len() > 1 {
             self.read_refilled_row(st, rec, &rows[0])?;
         }
@@ -361,8 +384,8 @@ impl Session {
             held[0].shown = first.shown;
             s.window.set_rows(held);
             s.window.from_start = true;
-            s.window.eof = true;
-            s.window.whole = true;
+            s.window.eof = whole;
+            s.window.whole = whole;
             s.window.read_to_end = false;
             s.window_read_up = false;
             s.window_top_unread = false;
@@ -377,14 +400,17 @@ impl Session {
 
     /// After an action that read a later row once more first (`note_client_row_at_action`) and kept the rows: with Rec on the
     /// first of them the client reads that row, each row, and the first once more, as when the held row is gone (corpus PR
-    /// 2971, W_Keep_Edit_H3_S2 and W_MoveFirst_Edit_H2_S2 `R:R10;R:R10;R:R20;R:R10;`). With Rec left on the row it was on,
+    /// 2971, W_MoveFirst_Edit_H2_S2 `R:R10;R:R10;R:R20;R:R10;`, W_Keep_Edit_H3_S2
+    /// `R:R10;R:R10;R:R20;R:R30;R:R10;`, with or without `CurrPage.Update`, W_KeepNoUpd and W_MoveFirstUpd). With Rec left on the row it was on,
     /// the refresh main runs gives BC's reads (W_Nothing_Edit_H3_S2).
     fn reread_kept_rows_after_unread_row(&mut self, st: &St) -> Result<bool, Signal> {
         if !st.borrow().client_arrival.read_unread_row {
             return Ok(false);
         }
         let rec = self.page_rec(st);
-        let rows = self.view_rows(&rec, load_size() + 1)?;
+        let mut rows = self.view_rows(&rec, load_size() + 1)?;
+        let longer = exceeds_a_load(rows.len());
+        rows.truncate(load_size());
         let table = self.table(&rec)?;
         let now = self.row_key(&rec)?;
         let same = {
@@ -402,7 +428,8 @@ impl Session {
         {
             return Ok(false);
         }
-        self.read_rows_from_first_again(st, &rec, &rows)?;
+        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TempWorksheetRefillReadOrder);
+        self.read_rows_from_first_again(st, &rec, &rows, !longer)?;
         Ok(true)
     }
 

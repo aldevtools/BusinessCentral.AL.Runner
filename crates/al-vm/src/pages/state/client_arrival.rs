@@ -39,4 +39,6 @@ pub struct ClientArrival {
     pub action_route: RowRoute,
     /// The running action read a later row once more before its trigger.
     pub read_unread_row: bool,
+    /// The view was longer than a load when the running action started.
+    pub long_view: bool,
 }

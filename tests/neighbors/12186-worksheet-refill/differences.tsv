@@ -3,3 +3,8 @@ WRN Tests::Gone_Action_FromSecondRow	ASSUMED temp-worksheet-refill-read-order (i
 WRN Tests::Gone_Action_FromFirstRow	ASSUMED temp-worksheet-refill-read-order (issue 12187, corpus PR 2947: no move before the action)
 WRN Tests::Gone_Action_AfterAssertEquals	ASSUMED temp-worksheet-refill-read-order (issue 12187, corpus PR 2971: AssertEquals before the action)
 WRN Tests::Kept_Action_FromSecondRow	ASSUMED temp-worksheet-refill-read-order (issue 12187, corpus PR 2971: the second read before the action and the reads after it)
+WRN Tests::Empty_Header_FourRows	ASSUMED temp-worksheet-refill-read-order (issue 12186, corpus PR 2971: four rows filled from empty)
+WRN Tests::Gone_Action_HeldFourRows	ASSUMED temp-worksheet-refill-read-order (issue 12187, corpus PR 2971: four rows held)
+WRN Tests::Gone_Action_LongViewToTwo	ASSUMED temp-worksheet-refill-read-order (issue 12187, corpus PR 2971: 21 rows held, two new)
+WRN Tests::Gone_Action_LongViewToThree	ASSUMED temp-worksheet-refill-read-order (corpus PR 2971 measures the read before the action; the refill stays refused)
+WRN Tests::Gone_Action_ToTwentyOneRows	ASSUMED temp-worksheet-refill-read-order (corpus PR 2971 measures the read before the action; the refill stays refused)
