@@ -2043,6 +2043,19 @@ impl Session {
         Ok(landed)
     }
 
+    /// Raises the error of a GoToKey with `given` values where the primary key has another number of fields.
+    fn go_to_key_value_count(&mut self, st: &St, given: usize) -> Result<(), Signal> {
+        let rec = self.page_rec(st);
+        let wanted = self.table(&rec)?.keys[0].len();
+        if given != wanted && (st.borrow().host.is_some() || given > wanted) {
+            return Err(error_code(
+                "The number of arguments does not match the number of primary key fields.",
+                "TestInvalidNumberOfKeyFieldValues",
+            ));
+        }
+        Ok(())
+    }
+
     /// What a GoToKey answers once the client has looked for the key: a miss raises where the result is not used.
     fn go_to_key_answer(found: bool, result_used: bool) -> Result<Value, Signal> {
         if !found && !result_used {
@@ -2068,16 +2081,7 @@ impl Session {
         // Texts and codes: corpus:"Probe TestPage Contracts"/TestPart_GoToKey_Arity_AndMissingKey (TestPart_GoToKey_Arity_AndMissingKey).
         // A page too raises for more values than the key has fields (corpus:"LT P82 TestPage"/Navigation_GoToKey
         // `too-many-key-values`); fewer is pinned for a part only.
-        {
-            let rec = self.page_rec(st);
-            let wanted = self.table(&rec)?.keys[0].len();
-            if key.len() != wanted && (st.borrow().host.is_some() || key.len() > wanted) {
-                return Err(error_code(
-                    "The number of arguments does not match the number of primary key fields.",
-                    "TestInvalidNumberOfKeyFieldValues",
-                ));
-            }
-        }
+        self.go_to_key_value_count(st, key.len())?;
         if self.provider_keeps_no_row(st, PageMethod::GoToKey)? {
             return self.go_to_key_miss(st, &from, None, result_used);
         }
@@ -2114,6 +2118,13 @@ impl Session {
             Err(Signal::Error(_)) => return self.go_to_key_miss(st, &from, None, result_used),
             Err(e) => return Err(e),
         };
+        if let Some(shown) = self.shown_row_after_swallowed_part_save(st, &want)? {
+            return if shown {
+                Ok(Value::Boolean(true))
+            } else {
+                self.go_to_key_miss_in_place(st, &from, result_used)
+            };
+        }
         if let Some(found) = self.go_to_key_off_untouched_new_line(st, off_new_line, &want)? {
             return Ok(Value::Boolean(found));
         }

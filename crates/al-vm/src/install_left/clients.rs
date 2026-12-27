@@ -80,6 +80,8 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         own_exited,
         named_false_insert,
         insert_keeps_parts,
+        parts_read_past_insert,
+        early_stored_hosts,
         test_open,
         run_page_link_open_moved,
         run_page_link_opening,
@@ -133,6 +135,8 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         && !own_exited
         && !named_false_insert
         && !insert_keeps_parts
+        && parts_read_past_insert.is_none()
+        && early_stored_hosts.is_empty()
         && !test_open
         && !run_page_link_open_moved
         && *run_page_link_opening == 0
