@@ -158,6 +158,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `cache_gc.rs`: Cleanup of the compile cache folder. Entry: `prune`.
 - `workspace_cache.rs`: Compile cache's workspace layer. Entry: `WorkspaceKey`.
 - `crash.rs`: Names the test a crashed process was running. Entry: `install`.
+- `effect_check.rs`: Effect log check. Entry: `checked`.
 - `deps.rs`: Dependency apps for a corpus run (ADR-013). Entry: `Dependencies`.
 - `discover.rs`: Finds test codeunits. Entry: `test_codeunits`.
 - `discover/objects.rs`: Objects of an AL text, members.
@@ -215,6 +216,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `callstack.rs`: AL call stacks: an error's and the live one. Entry: `add_frame`.
 - `caption_in_force.rs`: The caption every reader gets under GlobalLanguage 1031.
 - `caught_errors.rs`: Count of errors AL code caught: asserterror. Entry: `catch_error`.
+- `effect_log.rs`: Effect log (ADR-087). Entry: `EffectLog`.
 - `clear_shared_codeunit.rs`: Clear/ClearAll of a shared codeunit variable.
 - `clear_shared_codeunit/` (5 files): by what the variable holds. Files: `uncalled_tree.rs`, `self_tree.rs`, `temp_rows.rs`, `tableno_temp_store.rs`, `walk.rs`
 - `crm.rs`: `TableType = CRM` table through the `@@test@@`… Entry: `connection_check`.
@@ -334,6 +336,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `state_stamp.rs`: Session language, WorkDate.
 - `state_render.rs`: One owner of how a value reads… Entry: `Render::new`.
 - `state_facts.rs`: Login replay session facts. Entry: `Session::fact_lines`.
+- `sleep_budget.rs`: Time the `Sleep` calls of one test asked for, and its limit. Entry: `Session::start_sleep_budget`.
 - `slot_default.rs`: A variable's start value. Entry: `slot_default`.
 - `install_left.rs`: `reads.rs`: later reads. Entry: `Session::install_left`.
 - `session_fields.rs`: Each `Session` field's class, one table. Entry: `Session::at_rest_why`.
