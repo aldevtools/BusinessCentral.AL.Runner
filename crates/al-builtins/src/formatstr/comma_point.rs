@@ -355,7 +355,9 @@ impl Points {
                 }
                 // A code in between: only the element directly after the decimals is measured.
                 Some(false) => {
-                    let earlier = codes[..n].iter().any(|(c, _)| writes_point(k, c, any_case) != Some(false));
+                    let earlier = codes[..n]
+                        .iter()
+                        .any(|(c, _)| writes_point(k, c, any_case) != Some(false));
                     read.unmeasured |= x != '.' && earlier;
                 }
                 None => read.unmeasured = true,
@@ -892,7 +894,11 @@ mod tests {
             (Session(1033, None), "<second dec.><Comma,.>"),
             (Session(1033, Some("de-DE")), "<second dec.><Comma,,>"),
         ] {
-            assert_eq!(run(&time, 0, template, (0, false), &ctx), Some(Ok(".789".into())), "{template}");
+            assert_eq!(
+                run(&time, 0, template, (0, false), &ctx),
+                Some(Ok(".789".into())),
+                "{template}"
+            );
         }
     }
 
@@ -904,7 +910,11 @@ mod tests {
             ("<Comma,,><Integer><1000Character,.><Decimals>", "1.234.5"),
             ("<Sign><Comma,,><Integer><1000Character,.><Decimals>", "-1.234.5"),
         ] {
-            assert_eq!(run(&dec("-1234.5"), 0, template, (0, false), &en), Some(Ok(shown.into())), "{template}");
+            assert_eq!(
+                run(&dec("-1234.5"), 0, template, (0, false), &en),
+                Some(Ok(shown.into())),
+                "{template}"
+            );
         }
         // With `<Integer Thousand>` the string is one that only the assumption covers.
         let template = "<Sign><Comma,,><Integer Thousand><1000Character,.><Decimals>";
