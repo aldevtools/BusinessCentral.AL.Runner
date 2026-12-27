@@ -349,8 +349,12 @@ fn chain(event: &str, length: usize, start: &str) -> String {
         "if L.Count() < {length} then begin L.E := 'open'; L.Insert(); Commit(); ClearLastError(); {start} L.Id := 0; L.Insert(); Commit(); end;"
     );
     let own = "[TryFunction] local procedure TryStart() var I: Integer; begin StartSession(I, Codeunit::Started); end;";
-    let sub = sub(50920, event, &body);
-    format!("{} {own} }}", sub.trim_end().trim_end_matches('}'))
+    with_procedure(&sub(50920, event, &body), own)
+}
+
+/// The codeunit `source` with `procedure` as a further member.
+fn with_procedure(source: &str, procedure: &str) -> String {
+    format!("{} {procedure} }}", source.trim_end().trim_end_matches('}'))
 }
 
 const ERROR: &str = "L.E := DelChr(GetLastErrorCode() + '|' + GetLastErrorText(), '=', '0123456789')";
@@ -481,38 +485,67 @@ fn an_unmeasured_start_in_the_codeunit_of_a_started_session_is_refused() {
 fn a_session_deep_in_a_chain_has_its_own_call_depth() {
     on_test_stack(|| {
         let deep = "codeunit 50907 Deep { trigger OnRun() var L: Record Seen; begin L.E := Format(Down(900)); L.Insert(); if not TryDown() then begin L.Id := 0; L.E := GetLastErrorCode(); L.Insert(); end; end; [TryFunction] local procedure TryDown() begin Down(5000); end; local procedure Down(N: Integer): Integer begin if N <= 1 then exit(1); exit(1 + Down(N - 1)); end; }";
+        let own = "local procedure Start(N: Integer; C: Integer) var I: Integer; begin if N > 1 then Start(N - 1, C) else StartSession(I, C); end;";
         for length in [11, 12] {
-            let last = format!(
-                "if L.Count() = {length} then StartSession(I, Codeunit::Deep) else StartSession(I, Codeunit::Started);"
-            );
+            let last =
+                format!("if L.Count() = {length} then Start(10, Codeunit::Deep) else Start(10, Codeunit::Started);");
             let body = format!("if L.Count() < {length} then begin L.E := 'open'; L.Insert(); Commit(); {last} end;");
-            let out = started(&[deep.into(), sub(50920, "OnCompanyOpen", &body)]);
-            assert_eq!(
-                out,
-                format!(
-                    "true:{}900;StackOverflow;{}",
-                    "open;".repeat(length),
-                    "run;".repeat(length)
-                )
-            );
+            let out = started(&[deep.into(), with_procedure(&sub(50920, "OnCompanyOpen", &body), own)]);
+            let opens = "open;".repeat(length);
+            assert_eq!(out, format!("true:{opens}900;StackOverflow;{}", "run;".repeat(length)));
         }
     });
 }
 
-/// The stack of a test thread holds the deepest chain BC allows, with each of its 13 sessions as deep in calls as one session may
-/// be (`MAX_CALL_DEPTH`), and leaves the test above them the share of one more session. The calls are nested insert triggers.
+/// A table whose insert subscriber inserts again, `Left` times: the calls with the largest stack frames. The last one runs `last`.
+fn nested_inserts(last: &str) -> String {
+    format!(
+        "table 50943 Deep {{ fields {{ field(1; Id; Integer) {{ }} field(2; Left; Integer) {{ }} }} keys {{ key(PK; Id) {{ }} }} }} codeunit 50944 DeepSub {{ [EventSubscriber(ObjectType::Table, Database::Deep, 'OnAfterInsertEvent', '', false, false)] local procedure S(var Rec: Record Deep) var D: Record Deep temporary; L: Record Seen; I: Integer; begin if Rec.Left > 0 then begin D.Left := Rec.Left - 1; D.Insert(); exit; end; {last} end; }}"
+    )
+}
+
+/// The sessions of a chain share the stack of one test thread: with more than `MAX_OPEN_CALLS` calls open in total the codeunit
+/// that starts the chain is not run, and the process goes on. The stack holds that many calls with the largest frames, with an
+/// eighth of it to spare.
 #[test]
-fn the_stack_of_a_test_holds_the_deepest_chain() {
+fn the_stack_of_a_test_holds_the_calls_of_a_chain() {
+    let run = |inserts: usize| {
+        let next = format!(
+            "codeunit 50908 Next {{ trigger OnRun() var D: Record Deep temporary; L: Record Seen; begin L.E := 'on'; L.Insert(); Commit(); D.Left := {inserts}; D.Insert(); end; }}"
+        );
+        let deep = nested_inserts("if L.Count() < 13 then StartSession(I, 50908);");
+        call_starter(
+            &mut session(&[("A", &[], &format!("{BASE} {deep} {next}"), true)]),
+            "StartNext",
+        )
+    };
     let thread = std::thread::Builder::new()
-        .stack_size(std::env::var("CHAIN_MB").map_or(TEST_STACK / 14 * 13, |m| m.parse::<usize>().unwrap() << 20));
-    let run = thread.spawn(|| {
-        let deep = "table 50943 Deep { fields { field(1; Id; Integer) { } field(2; Left; Integer) { } } keys { key(PK; Id) { } } trigger OnInsert() var D: Record Deep temporary; L: Record Seen; I: Integer; begin if Left > 0 then begin D.Left := Left - 1; D.Insert(true); exit; end; if L.Count() > 12 then exit; L.E := 'open'; L.Insert(); Commit(); if StartSession(I, Codeunit::Started) then; end; }";
-        let body = "D.Left := 985; D.Insert(true);";
-        let open = sub(50920, "OnCompanyOpen", body).replace("I: Integer;", "D: Record Deep temporary;");
-        let out = started(&[deep.into(), open]);
-        assert_eq!(out, format!("true:{}{}", "open;".repeat(13), "run;".repeat(13)));
+        .stack_size(TEST_STACK / 8 * 7)
+        .spawn(move || {
+            match run(95) {
+                Ok(Value::Text(t)) => assert_eq!(t.to_string(), format!("true:{}", "on;".repeat(13))),
+                other => panic!("{other:?}"),
+            }
+            match run(105) {
+                Err(Signal::Unsupported(why)) => {
+                    assert!(why.contains(&al_vm::MAX_OPEN_CALLS.to_string()), "{why}");
+                }
+                other => panic!("{other:?}"),
+            }
+        });
+    thread.expect("a thread").join().expect("the chains");
+}
+
+/// In a company-open subscriber that limit ends the open it is reached in, which counts as not run, and the chain goes on.
+#[test]
+fn a_company_open_past_the_calls_of_a_chain_is_not_run() {
+    on_test_stack(|| {
+        let deep = nested_inserts("L.E := 'open'; L.Insert(); Commit(); if StartSession(I, Codeunit::Started) then;");
+        let open = sub(50920, "OnCompanyOpen", "D.Left := 800; D.Insert();");
+        let out = started(&[deep, open.replace("I: Integer;", "D: Record Deep temporary;")]);
+        assert_eq!(out, "true:open;run;run;");
+        assert!(marked());
     });
-    run.expect("a thread").join().expect("the chain");
 }
 
 /// A session that a company-open subscriber of a started session starts answers its host values as the first one does, with
