@@ -856,7 +856,12 @@ table 50002 "Line" { fields { field(1; Ref; Code[10]) { TableRelation = "Shared"
 table 50003 "Host" { fields { field(1; "No."; Code[10]) { } } keys { key(PK; "No.") { Clustered = true; } } }
 table 50004 "Sub" { fields { field(1; Ref; Code[10]) { TableRelation = "Host"; } field(2; "No."; Integer) { } } keys { key(PK; Ref, "No.") { Clustered = true; } } }
 table 50005 "SharedSub" { DataPerCompany = false; fields { field(1; Ref; Code[10]) { TableRelation = "Host"; } field(2; "No."; Integer) { } } keys { key(PK; Ref, "No.") { Clustered = true; } } }
+table 50006 "Wide" { DataPerCompany = false; fields { field(1; "No."; Code[10]) { } } keys { key(PK; "No.") { Clustered = true; } } }
+table 50007 "Narrow" { fields { field(1; E; Integer) { } field(2; Ref; Code[2]) { TableRelation = "Wide"; } } keys { key(PK; E) { Clustered = true; } } }
 codeunit 50000 "T" { Subtype = Test;
+  [Test] procedure KeyDoesNotConvert() var W: Record "Wide"; N: Record "Narrow"; C: Record Company; begin
+    if not C.Get('OTHER CO') then begin C.Name := 'OTHER CO'; C.Insert(); end;
+    W.DeleteAll(); W."No." := 'A'; W.Insert(); N.ChangeCompany('OTHER CO'); N.DeleteAll(); N.E := 1; N.Ref := 'A'; N.Insert(); W.Rename('LONGKEY'); end;
   local procedure Company() var C: Record Company; L: Record "Record Link"; P: Record "Shared"; N: Record "Line"; H: Record "Host"; S: Record "Sub"; X: Record "SharedSub"; begin
     if not C.Get('OTHER CO') then begin C.Name := 'OTHER CO'; C.Insert(); end;
     L.DeleteAll(); P.DeleteAll(); N.DeleteAll(); H.DeleteAll(); S.DeleteAll(); X.DeleteAll();
@@ -910,6 +915,11 @@ codeunit 50000 "T" { Subtype = Test;
         assert_eq!(o, Outcome::Pass, "{t}");
         assert_eq!((ids.contains(&WALK), ids.contains(&LINKS)), (walk, links), "{t}");
     }
+    let (_, o, _) = get("KeyDoesNotConvert");
+    assert!(
+        matches!(&o, Outcome::NotRun(why) if why.contains("holds rows in another company")),
+        "{o:?}"
+    );
 }
 
 #[test]

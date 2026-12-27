@@ -266,7 +266,7 @@ impl Session {
             ));
         }
         Ok(AccessContext {
-            company: company.clone().into(),
+            company: company.into(),
             user: self.cx.user.clone(),
         })
     }

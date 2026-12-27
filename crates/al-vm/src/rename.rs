@@ -401,7 +401,9 @@ impl Session {
                 others.sort();
             }
             if !others.is_empty() {
-                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::RenameSharedRowWalksEveryCompany);
+                al_builtins::assumptions::assume(
+                    al_builtins::assumptions::Assumption::RenameSharedRowWalksEveryCompany,
+                );
             }
             if !self.engine.field_facts[r.table][r.pos].validate_relation {
                 continue;
@@ -421,7 +423,7 @@ impl Session {
                     // What the other companies' rows do with a key that does not convert is not measured.
                     if !others.is_empty() {
                         return unsupported(format!(
-                            "Rename of {}: {} holds rows in another company and the key does not convert to it (not pinned)",
+                            "Rename of {}: {} holds rows in another company, which the rename must also walk (not modelled)",
                             t.name, child.name
                         ));
                     }
@@ -462,59 +464,59 @@ impl Session {
         // The company of a row as a record variable holds it: none for the session's.
         let company = (cx.company != self.cx.company).then(|| cx.company.to_string());
         for row in self.rows_that_follow(cx, t, child, r, old_value, new)? {
-                let old_pk = child.primary_key(&row);
-                let mut changed = row.clone();
-                changed[r.pos] = new_value.clone();
-                let mut mark = None;
-                if let Some(i) = child.fields.iter().position(|f| f.id == 2_000_000_005) {
-                    self.next_row_version += 1;
-                    mark = Some(self.writes.write());
-                    // A row version of the database the open transaction's Inserts and Modifies do not account for
-                    // (`Session::last_used_row_version`).
-                    self.tx.open.row_versions.handed_out += 1;
-                    self.tx.open.row_versions.last = self.next_row_version;
-                    if let Value::BigInteger(stored) = row[i] {
-                        self.note_followed_row_kept(child.object, &company, (stored, self.next_row_version));
-                    }
-                    changed[i] = Value::BigInteger(self.next_row_version);
+            let old_pk = child.primary_key(&row);
+            let mut changed = row.clone();
+            changed[r.pos] = new_value.clone();
+            let mut mark = None;
+            if let Some(i) = child.fields.iter().position(|f| f.id == 2_000_000_005) {
+                self.next_row_version += 1;
+                mark = Some(self.writes.write());
+                // A row version of the database the open transaction's Inserts and Modifies do not account for
+                // (`Session::last_used_row_version`).
+                self.tx.open.row_versions.handed_out += 1;
+                self.tx.open.row_versions.last = self.next_row_version;
+                if let Value::BigInteger(stored) = row[i] {
+                    self.note_followed_row_kept(child.object, &company, (stored, self.next_row_version));
                 }
-                self.stamp_row_modified(child, &mut changed);
-                let changed = self.stored_view(child, &changed);
-                // The write gives the related row the stamp's write mark (`row_writes.rs`).
-                self.store.mark_next_write(mark);
-                let in_key = child.keys[0].contains(&r.pos);
-                let after = self.cap_row_copy(&changed);
-                let moved = in_key.then(|| changed.clone());
-                let done = if in_key {
-                    match self
-                        .store
-                        .rename(cx, child, &old_pk, changed)
-                        .map_err(|e| Signal::unsupported(format!("{e}")))?
-                    {
-                        RenameOutcome::Renamed => true,
-                        RenameOutcome::NotFound => true,
-                        RenameOutcome::AlreadyExists => false,
-                    }
-                } else {
-                    matches!(
-                        self.store
-                            .modify(cx, child, changed)
-                            .map_err(|e| Signal::unsupported(format!("{e}")))?,
-                        WriteOutcome::Done | WriteOutcome::NotFound
-                    )
-                };
-                if !done {
-                    return unsupported(format!(
-                        "Rename of {}: re-keying a related row of {} collides with an existing row (not pinned)",
-                        t.name, child.name
-                    ));
-                }
-                self.cap_related_row(child, &row, after, in_key);
-                if let Some(moved) = moved {
-                    let of = child.per_company.then(|| cx.company.to_string());
-                    self.move_followed_row_links(child, r.table, (&row, &moved), of)?;
-                }
+                changed[i] = Value::BigInteger(self.next_row_version);
             }
+            self.stamp_row_modified(child, &mut changed);
+            let changed = self.stored_view(child, &changed);
+            // The write gives the related row the stamp's write mark (`row_writes.rs`).
+            self.store.mark_next_write(mark);
+            let in_key = child.keys[0].contains(&r.pos);
+            let after = self.cap_row_copy(&changed);
+            let moved = in_key.then(|| changed.clone());
+            let done = if in_key {
+                match self
+                    .store
+                    .rename(cx, child, &old_pk, changed)
+                    .map_err(|e| Signal::unsupported(format!("{e}")))?
+                {
+                    RenameOutcome::Renamed => true,
+                    RenameOutcome::NotFound => true,
+                    RenameOutcome::AlreadyExists => false,
+                }
+            } else {
+                matches!(
+                    self.store
+                        .modify(cx, child, changed)
+                        .map_err(|e| Signal::unsupported(format!("{e}")))?,
+                    WriteOutcome::Done | WriteOutcome::NotFound
+                )
+            };
+            if !done {
+                return unsupported(format!(
+                    "Rename of {}: re-keying a related row of {} collides with an existing row (not pinned)",
+                    t.name, child.name
+                ));
+            }
+            self.cap_related_row(child, &row, after, in_key);
+            if let Some(moved) = moved {
+                let of = child.per_company.then(|| cx.company.to_string());
+                self.move_followed_row_links(child, r.table, (&row, &moved), of)?;
+            }
+        }
         Ok(())
     }
 }
