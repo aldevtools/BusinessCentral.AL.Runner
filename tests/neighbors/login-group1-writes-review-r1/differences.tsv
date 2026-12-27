@@ -8,3 +8,6 @@ LGR Holder Delete Tests::HolderGroup2_Delete	ASSUMED group-one-filter-forms-othe
 LGR Holder Rename Tests::HolderGroup2_Rename	ASSUMED group-one-filter-forms-other-variable (corpus PR 2953, Group2AddedOnHolder_Rename)
 LGR Renamed Mark Tests::RenamedMarkedRow	ASSUMED group-one-filter-forms-other-variable (corpus PR 2953, Rename_MarkedRowKeepsItsMark)
 LGR Renamed Mark Tests::RenamedRow_MarkRead	ASSUMED group-one-filter-forms-other-variable (corpus PR 2953, Rename_MarkedRowKeepsItsMark)
+LGR Holder DeleteAll Tests::Holder_DeleteAll	ASSUMED group-one-filter-forms-other-variable (corpus PR 2953, OwnGroupsKeyMarks_DeleteAll, cells ABC_DeleteAll_Rec_holder_*_nothing)
+LGR Holder DeleteAll Tests::Holder_DeleteAll_OwnFilter	ASSUMED group-one-filter-forms-other-variable (corpus PR 2953, OwnGroupsKeyMarks_DeleteAll, cells ABC_DeleteAll_Rec_holder_*_nothing)
+LGR Holder DeleteAll Tests::Holder_DeleteAll_FurtherGroup	ASSUMED group-one-filter-forms-other-variable (corpus PR 2953, OwnGroupsKeyMarks_DeleteAll, cells ABC_DeleteAll_Rec_holder_*_nothing)

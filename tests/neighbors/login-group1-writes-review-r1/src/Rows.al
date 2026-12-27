@@ -393,6 +393,60 @@ codeunit 50115 "LGR Renamed Mark Tests"
     end;
 }
 
+// DeleteAll by the variable that holds the set, without an own filter, with one, and with one in a further group
+// (cells ABC_DeleteAll_Rec_holder_{plain,f0,f02}_nothing).
+codeunit 50117 "LGR Holder DeleteAll Tests"
+{
+    Subtype = Test;
+
+    var
+        Rows: Codeunit "LGR Rows";
+
+    [Test]
+    procedure Holder_DeleteAll()
+    var
+        S: Record "LGR Row";
+    begin
+        Rows.Seed();
+        S.FilterGroup(1);
+        S.SetFilter(Qty, '2..6');
+        S.FilterGroup(0);
+        S.DeleteAll();
+        Rows.Same('d2 1[Qty: 2..6] n5|d3 1[Qty: 2..6] n4|d4 1[Qty: 2..6] n3|d5 1[Qty: 2..6] n2|d6 1[Qty: 2..6] n1| rows=1:0 9:0 ', Rows.Result());
+    end;
+
+    [Test]
+    procedure Holder_DeleteAll_OwnFilter()
+    var
+        S: Record "LGR Row";
+    begin
+        Rows.Seed();
+        S.FilterGroup(1);
+        S.SetFilter(Qty, '2..6');
+        S.FilterGroup(0);
+        S.SetFilter(Qty, '<=5');
+        S.DeleteAll();
+        Rows.Same('d2 0[Qty: <=5] 1[Qty: 2..6] n4|d3 0[Qty: <=5] 1[Qty: 2..6] n3|d4 0[Qty: <=5] 1[Qty: 2..6] n2|d5 0[Qty: <=5] 1[Qty: 2..6] n1| rows=1:0 6:0 9:0 ', Rows.Result());
+    end;
+
+    [Test]
+    procedure Holder_DeleteAll_FurtherGroup()
+    var
+        S: Record "LGR Row";
+    begin
+        Rows.Seed();
+        S.FilterGroup(1);
+        S.SetFilter(Qty, '2..6');
+        S.FilterGroup(0);
+        S.SetFilter(Qty, '<=5');
+        S.FilterGroup(2);
+        S.SetFilter("No.", '<>5');
+        S.FilterGroup(0);
+        S.DeleteAll();
+        Rows.Same('d2 0[Qty: <=5] 1[Qty: 2..6] 2[No.: <>5] n3|d3 0[Qty: <=5] 1[Qty: 2..6] 2[No.: <>5] n2|d4 0[Qty: <=5] 1[Qty: 2..6] 2[No.: <>5] n1| rows=1:0 5:0 6:0 9:0 ', Rows.Result());
+    end;
+}
+
 // The session's first write of a table by a RecordRef, over another variable's set: stays refused, as on main.
 codeunit 50116 "LGR Ref First Write Tests"
 {
