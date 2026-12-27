@@ -63,14 +63,6 @@ codeunit 79700 "NB HV Tests"
 
     [Test]
     [HandlerFunctions('HCard')]
-    procedure GoToKeyAfterMove()
-    begin
-        RunCard('gotokey');
-        Show();
-    end;
-
-    [Test]
-    [HandlerFunctions('HCard')]
     procedure AssertEqualsAfterNext()
     begin
         RunCard('assertequals');
@@ -214,6 +206,15 @@ codeunit 79700 "NB HV Tests"
         Show();
     end;
 
+    // Last: OK right after GoToKey is refused on main, and every later test then carries a flag.
+    [Test]
+    [HandlerFunctions('HCard')]
+    procedure GoToKeyAfterMove()
+    begin
+        RunCard('gotokey');
+        Show();
+    end;
+
     local procedure RunCard(Which: Text)
     var
         P: Record "NB HV Row" temporary;
@@ -267,8 +268,6 @@ codeunit 79700 "NB HV Tests"
                     P.Next();
                     P.GoToKey(20);
                     Note(P.HV.Value());
-                    // OK right after GoToKey is refused on main: move once before the page closes.
-                    P.Previous();
                 end;
             'assertequals':
                 begin
