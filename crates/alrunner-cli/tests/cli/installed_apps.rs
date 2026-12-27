@@ -168,6 +168,40 @@ fn an_installed_app_that_the_artifact_does_not_have_stops_the_run() {
 }
 
 #[test]
+fn the_run_names_each_installed_app_and_each_name_that_added_nothing() {
+    let o = run_with(&[
+        "--installed-app",
+        NAME,
+        "--installed-app",
+        "fake installed",
+        "--verbose",
+    ]);
+    let out = text(&o);
+    assert_eq!(code(&o), 0, "{out}");
+    let line = out.lines().find(|l| l.starts_with("installed app: "));
+    let line = line.unwrap_or_else(|| panic!("no installed app line: {out}"));
+    assert!(line.contains(&format!("{NAME} {BUILD} from ")), "{line}");
+    assert!(line.ends_with("Fake Installed.Source.zip"), "{line}");
+    assert!(out.contains("--installed-app fake installed: named twice"), "{out}");
+}
+
+#[test]
+fn the_json_report_lists_the_installed_apps() {
+    let o = run_with(&["--installed-app", NAME, "--output-json"]);
+    assert_eq!(code(&o), 0, "{}", text(&o));
+    let doc: serde_json::Value = serde_json::from_slice(&o.stdout).unwrap();
+    let apps = doc["installedApps"].as_array().unwrap_or_else(|| panic!("{doc}"));
+    assert_eq!(apps.len(), 1, "{doc}");
+    assert_eq!(apps[0]["id"], "22222222-0000-0000-0000-000000000031");
+    assert_eq!(apps[0]["name"], NAME);
+    assert_eq!(apps[0]["publisher"], "Microsoft");
+    assert_eq!(apps[0]["version"], BUILD);
+    let origin = apps[0]["origin"].as_str().unwrap();
+    assert!(origin.ends_with("Fake Installed.Source.zip"), "{doc}");
+    assert!(apps[0].get("pulledInBy").is_none(), "{doc}");
+}
+
+#[test]
 fn an_id_or_a_path_stops_the_run() {
     for v in ["22222222-0000-0000-0000-000000000031", "libs/Fake Installed.app"] {
         let o = run_with(&["--installed-app", v]);

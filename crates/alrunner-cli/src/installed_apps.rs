@@ -94,9 +94,81 @@ pub(crate) fn declarations(names: &[String]) -> Vec<DepDecl> {
         .collect()
 }
 
+/// The start of a run names every app outside the closure (ADR-076 section 9), one line each.
+pub(crate) fn start_lines(dependencies: &Dependencies) -> impl Iterator<Item = String> + '_ {
+    dependencies.outside.iter().map(start_line)
+}
+
+fn start_line(o: &OutsideApp) -> String {
+    let by = match &o.pulled_in_by {
+        Some(root) => format!(", pulled in by {root}"),
+        None => String::new(),
+    };
+    format!("installed app: {} {} from {}{by}", o.name, o.version, o.path.display())
+}
+
+/// The `--verbose` lines for the values of the option that added nothing (ADR-076 section 7): a name given twice, and
+/// an app that is in the closure of the run or is one of the apps under test.
+pub(crate) fn noop_lines(names: &[String], dependencies: &Dependencies) -> Vec<String> {
+    let mut lines = Vec::new();
+    for (i, name) in names.iter().enumerate() {
+        let why = if names[..i].iter().any(|n| n.eq_ignore_ascii_case(name)) {
+            "named twice"
+        } else if !dependencies
+            .outside
+            .iter()
+            .any(|o| o.pulled_in_by.is_none() && o.name.eq_ignore_ascii_case(name))
+        {
+            "the run has the app without the option; nothing added"
+        } else {
+            continue;
+        };
+        lines.push(format!("--installed-app {name}: {why}"));
+    }
+    lines
+}
+
+/// `installedApps` of the JSON outputs: every app outside the closure (empty: none).
+pub(crate) fn json(dependencies: &Dependencies) -> serde_json::Value {
+    dependencies.outside.iter().map(json_of).collect()
+}
+
+fn json_of(o: &OutsideApp) -> serde_json::Value {
+    let mut app = serde_json::json!({
+        "id": o.id,
+        "name": o.name,
+        "publisher": o.publisher,
+        "version": o.version.to_string(),
+        "origin": o.path.display().to_string(),
+    });
+    if let Some(root) = &o.pulled_in_by {
+        app["pulledInBy"] = root.as_str().into();
+    }
+    app
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_pulled_in_app_says_which_app_pulled_it_in() {
+        let o = OutsideApp {
+            id: "22222222-0000-0000-0000-000000000031".into(),
+            name: "Any".into(),
+            publisher: "Microsoft".into(),
+            version: "28.5.1.2".parse().unwrap(),
+            path: "Any.Source.zip".into(),
+            pulled_in_by: Some("Tests-TestLibraries".into()),
+            from_artifact: true,
+            also_at: Vec::new(),
+        };
+        assert_eq!(
+            start_line(&o),
+            "installed app: Any 28.5.1.2 from Any.Source.zip, pulled in by Tests-TestLibraries"
+        );
+        assert_eq!(json_of(&o)["pulledInBy"], "Tests-TestLibraries");
+    }
 
     #[test]
     fn a_value_is_the_name_of_an_app() {

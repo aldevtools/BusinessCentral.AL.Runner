@@ -554,11 +554,40 @@ fn after_dependencies_load(
     Ok(())
 }
 
-/// The `--output-json` document with its `skippedDependencies` list (issue 7139).
-fn with_skipped_dependencies(doc: String, dependencies: &al_testrun::deps::Dependencies) -> Result<String, String> {
+/// Prints the notes of the dependency load: all with `verbose`, else the first problems. The resolver repeats a note on
+/// each round of the artifact feed; each is said once.
+fn print_dependency_log(log: &[String], verbose: bool) {
+    let mut seen = BTreeSet::new();
+    let mut hidden = 0;
+    for line in log {
+        let is_problem = output::dependency_line_is_problem(line);
+        if (verbose || is_problem) && seen.insert(line.as_str()) {
+            if verbose || seen.len() <= 12 {
+                // A missing-dependency line repeats the whole search list; the start says it all.
+                eprintln!(
+                    "{}",
+                    if verbose {
+                        line.clone()
+                    } else {
+                        al_testrun::refusals::clip(line, 400)
+                    }
+                );
+            } else {
+                hidden += 1;
+            }
+        }
+    }
+    if hidden > 0 {
+        eprintln!("... {hidden} more dependency notes (--verbose lists them)");
+    }
+}
+
+/// The `--output-json` document with its `skippedDependencies` (issue 7139) and `installedApps` (ADR-076) lists.
+fn with_dependency_lists(doc: String, dependencies: &al_testrun::deps::Dependencies) -> Result<String, String> {
     match serde_json::from_str::<serde_json::Value>(&doc) {
         Ok(mut d) if d.is_object() => {
             d["skippedDependencies"] = skipped_json(dependencies);
+            d["installedApps"] = crate::installed_apps::json(dependencies);
             serde_json::to_string_pretty(&d).map_err(|e| e.to_string())
         }
         _ => Ok(doc),
@@ -1482,30 +1511,7 @@ fn test_inner(
     let license = run_license(a, warm.as_deref_mut(), &dependencies, &chosen, floor_versions, &country)?;
     let emit_version = run_emit_version(a, warm.as_deref_mut(), &dependencies);
     laps.lap(Part::License);
-    // The resolver repeats a note on each round of the artifact feed; say each once.
-    let mut seen = BTreeSet::new();
-    let mut hidden = 0;
-    for line in &dependencies.log {
-        let is_problem = output::dependency_line_is_problem(line);
-        if (a.verbose || is_problem) && seen.insert(line.as_str()) {
-            if a.verbose || seen.len() <= 12 {
-                // A missing-dependency line repeats the whole search list; the start says it all.
-                eprintln!(
-                    "{}",
-                    if a.verbose {
-                        line.clone()
-                    } else {
-                        al_testrun::refusals::clip(line, 400)
-                    }
-                );
-            } else {
-                hidden += 1;
-            }
-        }
-    }
-    if hidden > 0 {
-        eprintln!("... {hidden} more dependency notes (--verbose lists them)");
-    }
+    print_dependency_log(&dependencies.log, a.verbose);
     for note in &data_notes {
         eprintln!("note: {note}");
     }
@@ -1540,9 +1546,13 @@ fn test_inner(
         // ADR-061 section 3: the seed before the first test, so a run that never ends still shows it.
         say!("{}", crate::seed::line(run_seed));
         say!("{}", order_mode.line());
+        crate::installed_apps::start_lines(&dependencies).for_each(|l| say!("{l}"));
     }
     // Setup details: --verbose only (see HELP, "Output").
     if a.verbose {
+        for line in crate::installed_apps::noop_lines(&a.installed_apps, &dependencies) {
+            say!("{line}");
+        }
         if a.country.is_some() {
             say!("country: {country}");
         }
@@ -2509,7 +2519,7 @@ fn test_inner(
             }
             None => doc,
         };
-        let doc = with_skipped_dependencies(doc, &dependencies)?;
+        let doc = with_dependency_lists(doc, &dependencies)?;
         match target {
             Some(path) => write_file(path, &doc)?,
             None => println!("{doc}"),
