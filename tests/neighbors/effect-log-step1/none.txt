@@ -1,0 +1,1 @@
+Adds the effect log (ADR-087 step 1) and its recording; nothing reads the log, so no AL code sees a difference.
