@@ -318,14 +318,14 @@ codeunit 75992 "LKN Tests"
     end;
 
     [Test]
-    procedure CodeLookup_DeleteOnTheKey_StaysNotRun()
+    procedure CodeLookup_DeleteWithTriggerOnTheKey_StaysNotRun()
     var
         L: Record "LKN Line";
     begin
         Initialize();
         L.SetCurrentKey(Name);
         L.FindFirst();
-        L.Delete();
+        L.Delete(true);
     end;
 
     [Test]

@@ -10,6 +10,8 @@
 //   Then the loop with a write, per read method (FindSet, FindSet(true), FindFirst, Find('-')), and the same key and filter on a copy and on a RecordRef.
 //   Seed: ten lines with the values 10, 9, G10, G2 and blank. Two lines are blank: one source row has a blank value, one line has no source row. The ids run against
 //   the value order. As Code text 10 comes before 9 and G10 before G2.
+//   Record methods on the looping record (SetCurrentKey_CodeLookup_RecordMethods_*), al-runner issue 6924: the OnValidate of a standard table calls FieldCaption and TestField
+//   on such a record. The corpus CI measured these six tests on 27.5, 28.5 and 29.0 too (same values).
 // Existing pins: KeyLookupFlowFieldFirst.al has a filter on a Boolean lookup in the key; KeyLookupFlowFieldMixed.al has Integer and DateTime lookups with filters on other fields.
 // Not measured: a loop that changes the looked up value of a row (it then moves or leaves the filter), a temporary record, a lookup of a Code field in a table extension.
 // BC versions: measured by the corpus CI on 27.5, 28.5 and 29.0 (same values on all three)
@@ -41,6 +43,17 @@ table 71583 "REC CKF Line"
         field(4; "Source Line No."; Integer) { }
         field(5; Seq; Integer) { }
         field(6; Written; Integer) { }
+        field(7; Qty; Integer)
+        {
+            trigger OnValidate()
+            begin
+                Note := FieldCaption(Qty) + '/' + Rec.FieldCaption("Group Code") + '/' + TableCaption();
+                TestField(Seq);
+                Rec.TestField("Group Code", 'G2');
+                Written := Qty;
+            end;
+        }
+        field(8; Note; Text[100]) { }
         field(10; "Group Code"; Code[20])
         {
             FieldClass = FlowField;
@@ -670,6 +683,229 @@ codeunit 71584 "REC CKF Tests"
         Observer.Expect('RecordRef, a wildcard', 'n=5 5 9 1 3 7 ');
         Observer.Expect('Copy, no match', 'n=0 ');
         Observer.Expect('RecordRef, no match', 'n=0 ');
+        Observer.Verify();
+    end;
+
+    local procedure ReadG2(var L: Record "REC CKF Line")
+    begin
+        L.SetCurrentKey("Group Code");
+        L.SetRange("Group Code", 'G2');
+        L.FindSet();
+    end;
+
+    local procedure IdsFrom(var L: Record "REC CKF Line") Result: Text
+    var
+        Steps: Integer;
+    begin
+        repeat
+            Steps += 1;
+            Result += RowText(L) + ' ';
+        until (L.Next() = 0) or (Steps > 20);
+    end;
+
+    local procedure AllRows() Result: Text
+    var
+        L: Record "REC CKF Line";
+    begin
+        L.SetAutoCalcFields("Group Code");
+        if L.FindSet() then
+            repeat
+                Result += RowText(L) + '/' + Format(L.Written) + ' ';
+            until L.Next() = 0;
+    end;
+
+    [TryFunction]
+    local procedure TryTestField(var L: Record "REC CKF Line"; CaseNo: Integer)
+    begin
+        case CaseNo of
+            1:
+                L.TestField(Written);
+            2:
+                L.TestField(Seq, 99);
+            3:
+                L.TestField("Group Code");
+            4:
+                L.TestField("Group Code", '10');
+        end;
+    end;
+
+    local procedure TestFieldAnswer(var L: Record "REC CKF Line"; CaseNo: Integer): Text
+    begin
+        ClearLastError();
+        if TryTestField(L, CaseNo) then
+            exit('passes');
+        exit(GetLastErrorText());
+    end;
+
+    [Test]
+    procedure SetCurrentKey_CodeLookup_RecordMethods_Names_LoopGoesOn()
+    // CLAIM: FieldCaption, FieldName, FieldNo, TableCaption and TableName answer in a loop over a key with a Code lookup, for a stored field and for the lookup, and the loop still reads every row.
+    var
+        L: Record "REC CKF Line";
+        Observer: Codeunit "Probe Observer";
+        Names: Text;
+        Read: Text;
+    begin
+        Initialize();
+        ReadG2(L);
+        repeat
+            Read += RowText(L) + ' ';
+            Names := L.FieldCaption(Seq) + '|' + L.FieldName(Seq) + '|' + Format(L.FieldNo(Seq)) + '|' + L.FieldCaption("Group Code") + '|' + L.FieldName("Group Code") + '|' + Format(L.FieldNo("Group Code")) + '|' + L.TableCaption() + '|' + L.TableName();
+        until L.Next() = 0;
+        Observer.Observe('read', Read);
+        Observer.Observe('names', Names);
+        Observer.Expect('read', '1:G2 3:G2 7:G2 ');
+        Observer.Expect('names', 'Seq|Seq|5|Group Code|Group Code|10|REC CKF Line|REC CKF Line');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure SetCurrentKey_CodeLookup_RecordMethods_TestField_ReadsTheRowInTheVariable()
+    // CLAIM: TestField on a record with a Code lookup in its key reads the row in the variable: a stored field and the lookup itself (without CalcFields) pass or raise the usual error, and Next goes on.
+    var
+        L: Record "REC CKF Line";
+        Observer: Codeunit "Probe Observer";
+        Read: Text;
+    begin
+        Initialize();
+        ReadG2(L);
+        L.TestField(Seq);
+        L.TestField(Seq, 5);
+        Observer.Observe('stored field without a value', TestFieldAnswer(L, 1));
+        Observer.Observe('stored field, other value', TestFieldAnswer(L, 2));
+        Observer.Observe('lookup with a value', TestFieldAnswer(L, 3));
+        Observer.Observe('lookup, other value', TestFieldAnswer(L, 4));
+        Read := IdsFrom(L);
+        Observer.Observe('read', Read);
+        L.SetRange("Group Code", '');
+        L.FindFirst();
+        Observer.Observe('lookup without a value', TestFieldAnswer(L, 3));
+        Observer.Expect('stored field without a value', 'Written must have a value in REC CKF Line: Id=1. It cannot be zero or empty.');
+        Observer.Expect('stored field, other value', 'Seq must be equal to ''99''  in REC CKF Line: Id=1. Current value is ''5''.');
+        Observer.Expect('lookup with a value', 'passes');
+        Observer.Expect('lookup, other value', 'Group Code must be equal to ''10''  in REC CKF Line: Id=1. Current value is ''G2''.');
+        Observer.Expect('read', '1:G2 3:G2 7:G2 ');
+        Observer.Expect('lookup without a value', 'Group Code must have a value in REC CKF Line: Id=4. It cannot be zero or empty.');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure SetCurrentKey_CodeLookup_RecordMethods_OnValidateReadsNamesAndTestField_ReadsEveryRowOnce()
+    // CLAIM: an OnValidate that calls FieldCaption, TableCaption and TestField on Rec runs in a loop over a key with a Code lookup; after Modify(true) every row is read once and written.
+    var
+        L: Record "REC CKF Line";
+        Observer: Codeunit "Probe Observer";
+        Read: Text;
+    begin
+        Initialize();
+        ReadG2(L);
+        repeat
+            Read += RowText(L) + ' ';
+            L.Validate(Qty, 4);
+            L.Modify(true);
+        until L.Next() = 0;
+        L.FindFirst();
+        Observer.Observe('read', Read);
+        Observer.Observe('note', L.Note);
+        Observer.Observe('again', RowText(L));
+        Observer.Observe('table', AllRows());
+        Observer.Expect('read', '1:G2 3:G2 7:G2 ');
+        Observer.Expect('note', 'Qty/Group Code/REC CKF Line');
+        Observer.Expect('again', '1:G2');
+        Observer.Expect('table', '1:G2/4 2:10/0 3:G2/4 4:/0 5:G10/0 6:9/0 7:G2/4 8:/0 9:G10/0 10:10/0 ');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure SetCurrentKey_CodeLookup_RecordMethods_ViewAndPosition_AnswerFilterAndPrimaryKey()
+    // CLAIM: GetRangeMin, GetRangeMax and FilterGroup answer the filter on the lookup, and GetPosition and RecordId name only the primary key field.
+    var
+        L: Record "REC CKF Line";
+        Observer: Codeunit "Probe Observer";
+    begin
+        Initialize();
+        ReadG2(L);
+        Observer.Observe('range', L.GetRangeMin("Group Code") + '..' + L.GetRangeMax("Group Code") + ' group ' + Format(L.FilterGroup()));
+        Observer.Observe('position', L.GetPosition() + '|' + L.GetPosition(false) + '|' + Format(L.RecordId()));
+        Observer.Observe('read', IdsFrom(L));
+        Observer.Expect('range', 'G2..G2 group 0');
+        Observer.Expect('position', 'Id=CONST(1)|Field1=0(1)|REC CKF Line: 1');
+        Observer.Expect('read', '1:G2 3:G2 7:G2 ');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure SetCurrentKey_CodeLookup_RecordMethods_RowReads()
+    // CLAIM: under a key with a Code lookup Get, GetBySystemId and Find('=') read the row and Next goes on from it in the order of the key; Get reads a row outside the filter too, and Find with '=>', '>' and '<' answers inside the filter.
+    var
+        L: Record "REC CKF Line";
+        Other: Record "REC CKF Line";
+        Observer: Codeunit "Probe Observer";
+    begin
+        Initialize();
+        ReadG2(L);
+        Observer.Observe('Get inside the filter', Format(L.Get(3), 0, 9) + ' ' + IdsFrom(L));
+        Observer.Observe('Get outside the filter', Format(L.Get(5), 0, 9) + ' ' + IdsFrom(L));
+        Other.Get(3);
+        Observer.Observe('GetBySystemId', Format(L.GetBySystemId(Other.SystemId), 0, 9) + ' ' + IdsFrom(L));
+        L.Get(3);
+        Observer.Observe('Find =', Format(L.Find(), 0, 9) + ' ' + IdsFrom(L));
+        L.Get(5);
+        Observer.Observe('Find => from a row before the filter', Format(L.Find('=>'), 0, 9) + ' ' + RowText(L));
+        L.Get(3);
+        Observer.Observe('Find >', Format(L.Find('>'), 0, 9) + ' ' + RowText(L));
+        Observer.Observe('Find <', Format(L.Find('<'), 0, 9) + ' ' + RowText(L));
+        L.SetPosition('Id=CONST(3)');
+        Observer.Observe('SetPosition and Find =', Format(L.Find('='), 0, 9) + ' ' + IdsFrom(L));
+        Observer.Expect('Get inside the filter', 'true 3:G2 7:G2 ');
+        Observer.Expect('Get outside the filter', 'true 5:G10 1:G2 3:G2 7:G2 ');
+        Observer.Expect('GetBySystemId', 'true 3:G2 7:G2 ');
+        Observer.Expect('Find =', 'true 3:G2 7:G2 ');
+        Observer.Expect('Find => from a row before the filter', 'true 1:G2');
+        Observer.Expect('Find >', 'true 7:G2');
+        Observer.Expect('Find <', 'true 3:G2');
+        Observer.Expect('SetPosition and Find =', 'true 3:G2 7:G2 ');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure SetCurrentKey_CodeLookup_RecordMethods_Writes()
+    // CLAIM: under a key with a Code lookup and a filter on it CalcSums, MarkedOnly, ModifyAll and DeleteAll use the rows inside the filter, TransferFields blanks the lookup, a renamed row takes its new place in the key, and Next goes on after Delete.
+    var
+        L: Record "REC CKF Line";
+        Source: Record "REC CKF Line";
+        Observer: Codeunit "Probe Observer";
+    begin
+        Initialize();
+        ReadG2(L);
+        L.CalcSums(Seq);
+        Observer.Observe('CalcSums', Format(L.Seq));
+        L.FindLast();
+        L.Mark(true);
+        L.MarkedOnly(true);
+        Observer.Observe('MarkedOnly', Format(L.Count()) + ' ' + Format(L.FindFirst(), 0, 9) + ' ' + RowText(L));
+        L.MarkedOnly(false);
+        L.FindFirst();
+        Source.Get(5);
+        L.TransferFields(Source, false);
+        Observer.Observe('TransferFields', RowText(L) + ' ' + Format(L.Seq));
+        L.FindFirst();
+        L.Rename(11);
+        Observer.Observe('Rename', IdsFrom(L));
+        L.ModifyAll(Written, 2);
+        Observer.Observe('ModifyAll', AllRows());
+        L.FindSet();
+        L.Delete();
+        Observer.Observe('Delete in the loop', IdsFrom(L) + '| ' + AllRows());
+        L.DeleteAll();
+        Observer.Observe('DeleteAll', Format(L.Count()) + ' | ' + AllRows());
+        Observer.Expect('CalcSums', '9');
+        Observer.Expect('MarkedOnly', '1 true 7:G2');
+        Observer.Expect('TransferFields', '1: 4');
+        Observer.Expect('Rename', '11:G2 ');
+        Observer.Expect('ModifyAll', '2:10/0 3:G2/2 4:/0 5:G10/0 6:9/0 7:G2/2 8:/0 9:G10/0 10:10/0 11:G2/2 ');
+        Observer.Expect('Delete in the loop', '3:G2 7:G2 11:G2 | 2:10/0 4:/0 5:G10/0 6:9/0 7:G2/2 8:/0 9:G10/0 10:10/0 11:G2/2 ');
+        Observer.Expect('DeleteAll', '0 | 2:10/0 4:/0 5:G10/0 6:9/0 8:/0 9:G10/0 10:10/0 ');
         Observer.Verify();
     end;
 }

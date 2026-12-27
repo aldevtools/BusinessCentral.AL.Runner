@@ -62,8 +62,8 @@ impl Session {
     /// fields carry their values (corpus:"REC LkKey Tests"/SetCurrentKey_BooleanLookupFirst_FilterOnTheFlowField, a Boolean
     /// lookup first; other places and types, assumption `flowfield-lookup-key-order`). Under a key that starts with another
     /// FlowField kind (sum, count, ...) it is not pinned and refuses.
-    pub(super) fn auto_calc_on_lookup_key(&self, method: RecordOp, rec: &Rec, why: &str) -> bool {
-        if why != FLOWFIELD_KEY || method != RecordOp::SetAutoCalcFields {
+    fn auto_calc_on_lookup_key(&self, method: RecordOp, rec: &Rec) -> bool {
+        if method != RecordOp::SetAutoCalcFields {
             return false;
         }
         let Ok(t) = self.table(rec) else {
@@ -211,10 +211,79 @@ impl Session {
         Ok(Some(FLOWFIELD_KEY))
     }
 
-    /// Whether `method` is the `Delete` that a trigger calls on `rec` while its `Validate` or `Modify` on a lookup key
-    /// runs (assumption `flowfield-lookup-key-order`). Outside a trigger it is refused.
-    pub(super) fn delete_in_lookup_write(&self, method: RecordOp, rec: &Rec) -> bool {
-        method == RecordOp::Delete && self.lookup_write.as_ref().is_some_and(|w| Rc::ptr_eq(w, rec))
+    /// Whether `method` runs on a record marked with `why` besides [`runs`], because its key is a lookup key: the
+    /// `Delete` that a trigger calls while its `Validate` or `Modify` runs, `SetAutoCalcFields` and, under Code lookups,
+    /// the methods of [`Session::runs_on_code_lookup_key`] (assumption `flowfield-lookup-key-order`).
+    pub(super) fn runs_on_lookup_key(
+        &mut self,
+        method: RecordOp,
+        rec: &Rec,
+        why: &str,
+        args: &[Value],
+    ) -> Result<bool, Signal> {
+        if why != FLOWFIELD_KEY {
+            return Ok(false);
+        }
+        let in_write = method == RecordOp::Delete && self.lookup_write.as_ref().is_some_and(|w| Rc::ptr_eq(w, rec));
+        Ok(in_write || self.auto_calc_on_lookup_key(method, rec) || self.runs_on_code_lookup_key(method, rec, args)?)
+    }
+
+    /// The methods that run on a record whose lookup key holds Code lookups and stored fields, each in the form measured
+    /// with a filter on the lookup: they read the variable, or read or write rows, and the key stays
+    /// (corpus-pr2988:"REC CKF Tests"/SetCurrentKey_CodeLookup_RecordMethods_Writes and its five siblings).
+    fn runs_on_code_lookup_key(&mut self, method: RecordOp, rec: &Rec, args: &[Value]) -> Result<bool, Signal> {
+        let measured = match method {
+            RecordOp::FieldCaption
+            | RecordOp::FieldName
+            | RecordOp::TestField
+            | RecordOp::GetRangeMin
+            | RecordOp::GetRangeMax
+            | RecordOp::GetPosition
+            | RecordOp::SetPosition
+            | RecordOp::RecordId
+            | RecordOp::Get
+            | RecordOp::GetBySystemId
+            | RecordOp::CalcSums
+            | RecordOp::Mark
+            | RecordOp::MarkedOnly
+            | RecordOp::Rename => true,
+            RecordOp::FilterGroup => args.is_empty(),
+            RecordOp::Find => match args {
+                [] => true,
+                [Value::Text(which)] => matches!(which.as_str(), "=" | "=>" | ">" | "<"),
+                _ => false,
+            },
+            // Without the trigger and without new primary key fields.
+            RecordOp::Delete | RecordOp::DeleteAll => matches!(args, [] | [Value::Boolean(false)]),
+            RecordOp::ModifyAll => matches!(args, [_, _] | [_, _, Value::Boolean(false)]),
+            RecordOp::TransferFields => matches!(args, [_, Value::Boolean(false)]),
+            _ => false,
+        };
+        if !measured {
+            return Ok(false);
+        }
+        let t = self.table(rec)?;
+        if !self.measured_lookup_key(rec, &t) {
+            return Ok(false);
+        }
+        let calc = self.calc_of(&t);
+        let key = rec.borrow().key;
+        let code_lookups = t.keys[key]
+            .iter()
+            .all(|&p| calc(p).is_none() || matches!(t.fields[p].ty, RtType::Code(_)));
+        drop(calc);
+        if !code_lookups {
+            return Ok(false);
+        }
+        // These select rows by the filters, where the key's own walk refuses the same range.
+        if matches!(
+            method,
+            RecordOp::CalcSums | RecordOp::ModifyAll | RecordOp::DeleteAll | RecordOp::Find
+        ) {
+            self.refuse_range_beyond_ascii(rec, &t)?;
+        }
+        assume(Assumption::FlowfieldLookupKeyOrder);
+        Ok(true)
     }
 
     /// `Validate` and `Modify` on a record with a measured lookup key, and `Copy` from such a record onto a record with a

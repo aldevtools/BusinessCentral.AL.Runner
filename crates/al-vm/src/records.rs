@@ -2422,10 +2422,8 @@ impl Session {
         if let Some(value) = self.write_on_lookup_key(method, rec, why, args)? {
             return Ok(value);
         }
-        let runs = rekeys
-            || flowfield_key::runs(method, why, args)
-            || self.auto_calc_on_lookup_key(method, rec, why)
-            || (why == FLOWFIELD_KEY && self.delete_in_lookup_write(method, rec));
+        let runs =
+            rekeys || flowfield_key::runs(method, why, args) || self.runs_on_lookup_key(method, rec, why, args)?;
         if !runs {
             return unsupported(format!("Record.{}(): {why}", method.name()));
         }

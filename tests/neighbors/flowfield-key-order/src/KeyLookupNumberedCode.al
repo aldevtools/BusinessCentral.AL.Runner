@@ -117,7 +117,7 @@ codeunit 75995 "LKN Num Tests"
         Ref.GetTable(L);
         Ref.SetTable(L2);
         L2.FindFirst();
-        L2.Delete();
+        L2.Delete(true);
     end;
 
     [Test]
