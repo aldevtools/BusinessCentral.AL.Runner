@@ -331,6 +331,7 @@ impl Session {
             // At a type that does not write (Snapshot, Browse, Report) the write raises.
             self.gate_read_only_type(method, &t, rec, args, &cx)?;
             self.gate_write(method)?;
+            self.api_web_service_unmeasured_write(&cx, &t, rec, method, args)?;
             // Modify and Delete ask further down, after they looked for the row.
             if !matches!(method, RecordOp::Modify | RecordOp::Delete)
                 && let Some(e) = self.read_only_platform_table(&t, rec, method)

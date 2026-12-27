@@ -164,6 +164,114 @@ codeunit 50110 "NB AWS Tests"
         Check(GetLastErrorText(), 'The Api Web Service table is read-only.');
     end;
 
+    // Not measured: a Modify and a Delete with RunTrigger = true of a listed row.
+    [Test]
+    procedure Write_ModifyWithTrigger()
+    var
+        ApiWebService: Record "Api Web Service";
+    begin
+        ApiWebService.SetRange("Object ID", Page::"NB AWS One");
+        ApiWebService.FindFirst();
+        asserterror ApiWebService.Modify(true);
+        Check(GetLastErrorText(), 'The Api Web Service table is read-only.');
+    end;
+
+    [Test]
+    procedure Write_DeleteWithTrigger()
+    var
+        ApiWebService: Record "Api Web Service";
+    begin
+        ApiWebService.SetRange("Object ID", Page::"NB AWS One");
+        ApiWebService.FindFirst();
+        asserterror ApiWebService.Delete(true);
+        Check(GetLastErrorText(), 'The Api Web Service table is read-only.');
+    end;
+
+    // Not measured: an Insert of a row that is listed.
+    [Test]
+    procedure Write_InsertListedRow()
+    var
+        ApiWebService: Record "Api Web Service";
+    begin
+        ApiWebService.SetRange("Object ID", Page::"NB AWS One");
+        ApiWebService.FindFirst();
+        asserterror ApiWebService.Insert();
+        Check(GetLastErrorText(), 'The Api Web Service table is read-only.');
+    end;
+
+    // Not measured: a Rename of a row that does not exist.
+    [Test]
+    procedure Write_RenameMissingRow()
+    var
+        ApiWebService: Record "Api Web Service";
+    begin
+        ApiWebService."Object ID" := Page::"NB AWS Card";
+        asserterror ApiWebService.Rename(ApiWebService."Object Type", ApiWebService."Object ID", 'nbOther', '', '', '', ApiWebService."Package ID");
+        Check(GetLastErrorText(), 'The Api Web Service table is read-only.');
+    end;
+
+    // Not measured: a ModifyAll and a DeleteAll that find no row, and a Truncate.
+    [Test]
+    procedure Write_ModifyAllNoRow()
+    var
+        ApiWebService: Record "Api Web Service";
+    begin
+        ApiWebService.SetRange("Object ID", Page::"NB AWS Card");
+        asserterror ApiWebService.ModifyAll(Published, false);
+        Check(GetLastErrorText(), 'The Api Web Service table is read-only.');
+    end;
+
+    [Test]
+    procedure Write_DeleteAllNoRow()
+    var
+        ApiWebService: Record "Api Web Service";
+    begin
+        ApiWebService.SetRange("Object ID", Page::"NB AWS Card");
+        asserterror ApiWebService.DeleteAll();
+        Check(GetLastErrorText(), 'The Api Web Service table is read-only.');
+    end;
+
+    [Test]
+    procedure Write_DeleteAllWithTrigger()
+    var
+        ApiWebService: Record "Api Web Service";
+    begin
+        ApiWebService.SetRange("Object ID", Page::"NB AWS One");
+        asserterror ApiWebService.DeleteAll(true);
+        Check(GetLastErrorText(), 'The Api Web Service table is read-only.');
+    end;
+
+    [Test]
+    procedure Write_Truncate()
+    var
+        ApiWebService: Record "Api Web Service";
+    begin
+        ApiWebService.SetRange("Object ID", Page::"NB AWS One");
+        ApiWebService.Truncate();
+        Check(Format(ApiWebService.Count()), '1');
+    end;
+
+    // The same write path through a RecordRef.
+    [Test]
+    procedure RecordRef_Insert()
+    var
+        Ref: RecordRef;
+    begin
+        Ref.Open(Database::"Api Web Service");
+        asserterror Ref.Insert();
+        Check(GetLastErrorText(), 'The Api Web Service table is read-only.');
+    end;
+
+    [Test]
+    procedure RecordRef_InsertWithTrigger()
+    var
+        Ref: RecordRef;
+    begin
+        Ref.Open(Database::"Api Web Service");
+        asserterror Ref.Insert(true);
+        Check(GetLastErrorText(), 'The Api Web Service table is read-only.');
+    end;
+
     [Test]
     procedure Temporary_OwnRowOnly()
     var
