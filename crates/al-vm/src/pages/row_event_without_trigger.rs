@@ -1,8 +1,9 @@
 //! A subscriber of OnAfterGetRecordEvent on a page that does not declare OnAfterGetRecord.
 //!
 //! The page reads its rows as if it declared an empty OnAfterGetRecord, and the event follows each such read, after the
-//! OnAfterGetRecord of a page extension. `Session::declares` asks this module, so every reader of the row triggers treats
-//! such a page as its twin with the empty trigger.
+//! OnAfterGetRecord of a page extension. `Session::declares` asks this module, so every reader that goes through it treats
+//! such a page as its twin with the empty trigger. The gates of `ext_column_visible`, `ext_validate_part_reads` and
+//! `code_inserted_coded` read the page's trigger list themselves and do not: no measured cell reaches them with such a page.
 //!
 //! Evidence: corpus PR 2848, `GetRecordEvent{List,Card,OtherTypes,Parts}Tests.al`. The tests `_GNone_` (no trigger) and
 //! `_GEmpty_` (empty trigger) of one name assert the same calls in the same order, the same shown values and the same
