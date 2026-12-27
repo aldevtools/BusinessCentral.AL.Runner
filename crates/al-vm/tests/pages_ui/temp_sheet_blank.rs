@@ -328,6 +328,30 @@ fn an_action_that_inserts_not_all_the_rows_the_part_shows_keeps_its_one_read() {
     }
 }
 
+/// The part's rows were there before the action, which deletes and inserts them again: one read, as main (no cell). A
+/// DeleteAll that removes nothing before the inserts is measured: two reads (corpus PR 2669, `SixRows` of "WGP Tests").
+#[test]
+fn an_action_that_deletes_and_inserts_a_shown_row_again_keeps_its_one_read() {
+    let again = "Line.\"Entry No.\" := I; Line.Grp := I; Line.V := 7; Line.Other := 'row'; Line.Insert();";
+    for (name, before, delete, reads) in [
+        ("Delete", "if true then", "if Line.Get(I, 7) then Line.Delete();", "fill=1,7,r;"),
+        ("DeleteAll", "if true then", "Line.SetRange(Grp, I); Line.DeleteAll(); Line.Reset();", "fill=1,7,r;"),
+        ("DeleteAll of nothing", "if false then", "Line.SetRange(Grp, I); Line.DeleteAll(); Line.Reset();", "fill=1,7,r;1,7,r;"),
+    ] {
+        let stores = format!("begin Rec.Id := I; Rec.Insert(); {delete} {again} end;");
+        let ran = steps(&[
+            ("if I <> 2 then", before),
+            (
+                "var I: Integer;\n                begin",
+                "var I: Integer; Line: Record \"BS Line\";\n                begin",
+            ),
+            ("begin Rec.Id := I; Rec.Insert(); end;", &stores),
+            TAKE_FILL,
+        ]);
+        assert_eq!(ran.split('/').nth(1), Some(reads), "{name}: {ran}");
+    }
+}
+
 /// A part over a temporary table shows its own rows: database rows the action inserts with the same keys are not those rows.
 #[test]
 fn an_action_that_inserts_database_rows_under_the_keys_of_a_temporary_part_keeps_its_one_read() {

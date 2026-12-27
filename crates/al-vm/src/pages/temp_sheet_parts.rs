@@ -13,10 +13,32 @@ use super::first_last_stays::{PartMoves, RowChange, StayBefore, StayHost};
 use super::parts::LINK_GROUP;
 use super::*;
 use crate::records::{same_filters, same_key};
-use crate::state::TxWriteKind;
+use crate::state::{TxWrite, TxWriteKind};
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::filter::{FieldFilter, FilterExpr};
 use al_builtins::page_op::PageMethod;
+
+/// Whether `writes` inserted the row of `key` in `table` and `company` as a row that was not there before them: no earlier
+/// write of them removed it. A DeleteAll that wrote nothing removes no row; one that wrote, and a write whose rows are not
+/// told apart, may have removed this one.
+fn inserted_anew(writes: &[TxWrite], table: usize, company: &Option<String>, key: &[Value]) -> bool {
+    let of_table = writes
+        .iter()
+        .filter(|w| w.table as usize == table && w.company == *company);
+    for w in of_table {
+        match w.kind {
+            TxWriteKind::Insert if same_key(&w.pk, key) => return true,
+            TxWriteKind::Delete | TxWriteKind::Rename if same_key(&w.pk, key) => return false,
+            TxWriteKind::DeleteAll | TxWriteKind::Truncate | TxWriteKind::Other
+                if w.bulk.is_none_or(|b| b.counter != w.before) =>
+            {
+                return false;
+            }
+            _ => {}
+        }
+    }
+    false
+}
 
 impl Session {
     /// `st` is a Worksheet with InsertAllowed = false over a temporary table that the test opened with OpenEdit or OpenView, one
@@ -123,11 +145,7 @@ impl Session {
         let Some(writes) = mark.and_then(|m| self.tx.writes_since(m)) else {
             return Ok(false);
         };
-        let inserted: Vec<(u32, Option<String>, Vec<Value>)> = writes
-            .iter()
-            .filter(|w| w.kind == TxWriteKind::Insert)
-            .map(|w| (w.table, w.company.clone(), w.pk.clone()))
-            .collect();
+        let writes = writes.to_vec();
         let rec = self.page_rec(st);
         for host_row in self.view_rows(&rec, usize::MAX)? {
             for (i, c) in self.kept_parts(st) {
@@ -140,9 +158,7 @@ impl Session {
                 let shown = self.part_rows(st, i, &host_row, usize::MAX)?;
                 let new = |row: &Vec<Value>| {
                     let key: Vec<Value> = table.keys[0].iter().map(|&f| row[f].clone()).collect();
-                    inserted
-                        .iter()
-                        .any(|(t, c, pk)| *t as usize == id as usize && *c == company && same_key(pk, &key))
+                    inserted_anew(&writes, id as usize, &company, &key)
                 };
                 // The write log holds database rows alone: a temporary part's own rows are never in it.
                 if temporary || shown.is_empty() || !shown.iter().all(new) {
