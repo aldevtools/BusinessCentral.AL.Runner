@@ -4,7 +4,13 @@ table 70113 "Watched TableExtension"
     keys { key(PK; Code) { } }
 }
 
-tableextension 70180 "Ext TableExtension" extends "Watched TableExtension"
+table 70183 "Kind TableExtension"
+{
+    fields { field(1; Code; Code[20]) { } }
+    keys { key(PK; Code) { } }
+}
+
+tableextension 70180 "Ext TableExtension" extends "Kind TableExtension"
 {
     fields { field(70100; Extra; Code[10]) { } }
 }
@@ -43,9 +49,13 @@ codeunit 70173 "Inst TableExtension"
 
     local procedure After()
     var
+        Watched: Record "Watched TableExtension";
         Ref: RecordRef;
+        No: Integer;
     begin
-        Ref.Open(Database::"Watched TableExtension");
+        if Watched.IsEmpty() then;
+        No := Database::"Kind TableExtension";
+        Ref.Open(No);
         if Ref.FindFirst() then;
     end;
 }

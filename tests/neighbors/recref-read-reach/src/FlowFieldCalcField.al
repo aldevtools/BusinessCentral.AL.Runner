@@ -1,5 +1,11 @@
 table 70115 "Watched FlowFieldCalcField"
 {
+    fields { field(1; Code; Code[20]) { } }
+    keys { key(PK; Code) { } }
+}
+
+table 70185 "Kind FlowFieldCalcField"
+{
     fields
     {
         field(1; Code; Code[20]) { }
@@ -46,10 +52,14 @@ codeunit 70175 "Inst FlowFieldCalcField"
 
     local procedure After()
     var
+        Watched: Record "Watched FlowFieldCalcField";
         Ref: RecordRef;
         Fld: FieldRef;
+        No: Integer;
     begin
-        Ref.Open(Database::"Watched FlowFieldCalcField");
+        if Watched.IsEmpty() then;
+        No := Database::"Kind FlowFieldCalcField";
+        Ref.Open(No);
         if Ref.FindFirst() then;
         Fld := Ref.Field(2);
         Fld.CalcField();

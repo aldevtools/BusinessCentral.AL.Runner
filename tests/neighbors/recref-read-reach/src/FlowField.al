@@ -1,5 +1,11 @@
 table 70114 "Watched FlowField"
 {
+    fields { field(1; Code; Code[20]) { } }
+    keys { key(PK; Code) { } }
+}
+
+table 70184 "Kind FlowField"
+{
     fields
     {
         field(1; Code; Code[20]) { }
@@ -46,9 +52,13 @@ codeunit 70174 "Inst FlowField"
 
     local procedure After()
     var
+        Watched: Record "Watched FlowField";
         Ref: RecordRef;
+        No: Integer;
     begin
-        Ref.Open(Database::"Watched FlowField");
+        if Watched.IsEmpty() then;
+        No := Database::"Kind FlowField";
+        Ref.Open(No);
         if Ref.FindFirst() then;
     end;
 }

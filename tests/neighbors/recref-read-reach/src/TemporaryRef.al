@@ -38,9 +38,13 @@ codeunit 70176 "Inst TemporaryRef"
 
     local procedure After()
     var
+        Watched: Record "Watched TemporaryRef";
         Ref: RecordRef;
+        No: Integer;
     begin
-        Ref.Open(Database::"Watched TemporaryRef", true, CompanyName());
+        if Watched.IsEmpty() then;
+        No := Database::"Watched TemporaryRef";
+        Ref.Open(No, true, CompanyName());
         if Ref.FindFirst() then;
     end;
 }

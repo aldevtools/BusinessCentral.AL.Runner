@@ -2,6 +2,12 @@ table 70112 "Watched OwnTriggers"
 {
     fields { field(1; Code; Code[20]) { } }
     keys { key(PK; Code) { } }
+}
+
+table 70182 "Kind OwnTriggers"
+{
+    fields { field(1; Code; Code[20]) { } }
+    keys { key(PK; Code) { } }
 
     trigger OnInsert()
     begin
@@ -54,9 +60,13 @@ codeunit 70172 "Inst OwnTriggers"
 
     local procedure After()
     var
+        Watched: Record "Watched OwnTriggers";
         Ref: RecordRef;
+        No: Integer;
     begin
-        Ref.Open(Database::"Watched OwnTriggers");
+        if Watched.IsEmpty() then;
+        No := Database::"Kind OwnTriggers";
+        Ref.Open(No);
         if Ref.FindFirst() then;
     end;
 }

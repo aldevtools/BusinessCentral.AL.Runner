@@ -38,9 +38,13 @@ codeunit 70177 "Inst TemporaryRefTwoArgs"
 
     local procedure After()
     var
+        Watched: Record "Watched TemporaryRefTwoArgs";
         Ref: RecordRef;
+        No: Integer;
     begin
-        Ref.Open(Database::"Watched TemporaryRefTwoArgs", true);
+        if Watched.IsEmpty() then;
+        No := Database::"Watched TemporaryRefTwoArgs";
+        Ref.Open(No, true);
         if Ref.FindFirst() then;
     end;
 }
