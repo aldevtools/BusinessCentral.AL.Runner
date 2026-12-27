@@ -14,7 +14,8 @@
 //! - the part's own action: downward as many loads as the part held, upward every load to the first row of the view
 //!   (FDP2E/PACT2_OK_45).
 //!
-//! A part that is not editable reads its first load alone after a filter and after its action (FDP2R/G_PACT2_OK_45, FDP2R/PACT2_OK_45).
+//! A part that is not editable reads its first load alone after a filter, after its action (FDP2R/G_PACT2_OK_45, FDP2R/PACT2_OK_45) and
+//! after an action of the host (HOQAP1R, HOQDP1R, HOKAP1R and HOKDP1R/LAST_HACT_SEL_OK_21 and _45).
 
 use super::state::row_block::{LoadRows, fills_a_load, load_size};
 use super::*;
@@ -135,7 +136,7 @@ impl Session {
         (p.window.len() + usize::from(p.window.eof)).div_ceil(load_size())
     }
 
-    /// After the part's own action read the first load again: the other loads.
+    /// After an action or an Update read the first load again: the other loads of an editable part.
     pub(super) fn landed_part_reads_held_loads(&mut self, st: &St, loads: usize) -> Result<(), Signal> {
         for _ in 1..loads {
             if self.next_load_due(st, true)? {

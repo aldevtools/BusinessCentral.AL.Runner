@@ -434,7 +434,7 @@ impl Session {
 
     /// Whether the part `part` follows the rule and read again from the row it stands on: the pending read, OnFindRecord(`=>`, in a
     /// descending view `=<`), the rows from there on, then the rows above it, which leaves the read of its own row pending again
-    /// (QP3R/F_NEXT_HACT_OK_3), and the other loads it held (OQAP1E/O3_SLNK_HACT_SEL_OK_21 `HACT[... R70 R51 R70 R71]`). After an
+    /// (QP3R/F_NEXT_HACT_OK_3), and on an editable part the other loads it held (OQAP1E/O3_SLNK_HACT_SEL_OK_21 `HACT[... R70 R51 R70 R71]`). After an
     /// action of the host or the part and after an Update of the host or the part (UHP3R/F_M2_OK_3, ULP3R/F_M2_OK_3).
     pub(super) fn landed_part_reads_again(&mut self, part: &St) -> Result<bool, Signal> {
         if part.borrow().dirty || !self.is_landed_part(part) {
