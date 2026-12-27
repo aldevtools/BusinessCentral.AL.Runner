@@ -982,3 +982,6 @@ fn a_session_started_in_an_open_transaction_keeps_mains_answer_where_no_cell_is(
         assert_eq!((answer.as_str(), other.as_str()), ("true:run;", "0"), "{act} {runs}");
     }
 }
+
+#[path = "started_open_rule_tests.rs"]
+mod rules;
