@@ -109,7 +109,7 @@ fn an_unmeasured_use_of_the_table_keeps_the_full_reach() {
 }
 
 // al-runner corpus bump, codeunit 75438 "LT NCI Subs": the stopped routine reads through a RecordRef on a table number
-// known only at run time, and reads Company (corpus-pr2956: LTTICompanyReadEvents). The table only Company's
+// known only at run time, and reads Company (corpus-pr2956:"LT TI Company Read Events"). The table only Company's
 // OnAfterInsert subscriber writes stays known apart from the assumption: its test runs marked, not after the refused step.
 #[test]
 fn a_recordref_read_on_a_run_time_table_leaves_what_a_subscriber_writes_assumed_only() {

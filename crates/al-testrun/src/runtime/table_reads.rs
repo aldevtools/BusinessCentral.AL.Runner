@@ -80,9 +80,9 @@ const COMPANY_READS: [(&str, Args); 9] = [
 ];
 
 /// The calls a `RecordRef` or `FieldRef` may take in a routine that only reads through them, with their argument forms:
-/// none of them raises a table event (corpus-pr2956: TiReadEventTests, the `RecordRef*_ReadsRaiseNoTableEvent` tests, on
-/// an app table with a row and without, opened by number, in the current or another company; LTTICompanyReadEvents, the
-/// `Company_RecordRef*` tests). Calls the probe made that no measured install code needs stay out (`GetTable`,
+/// none of them raises a table event (the `RecordRef*_ReadsRaiseNoTableEvent` tests of
+/// corpus-pr2956:"LT TI Read Events"; on an app table with a row and without, opened by number, in the current or another company; the `Company_RecordRef*` tests of
+/// corpus-pr2956:"LT TI Company Read Events"). Calls the probe made that no measured install code needs stay out (`GetTable`,
 /// `Open` with two arguments, among others).
 const REF_READS: [(&str, Args); 31] = [
     ("RecordRef.Open", Count(1)),

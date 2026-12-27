@@ -263,7 +263,7 @@ fn what_a_routine_keeps_of_the_tables_it_reaches() {
             "",
             "procedure P() var RecRef: RecordRef; begin RecRef.Open(Database::Co); end;"
         ),
-        // corpus-pr2956: TiReadEventTests.RecordRefOpenConstant_OneRow_ReadsRaiseNoTableEvent
+        // corpus-pr2956:"LT TI Read Events" RecordRefOpenConstant_OneRow_ReadsRaiseNoTableEvent
         Some(false)
     );
     assert_eq!(
@@ -281,7 +281,7 @@ fn what_a_routine_keeps_of_the_tables_it_reaches() {
             "",
             "procedure P() var RecRef: RecordRef; Id: Integer; begin RecRef.Open(Id); end;"
         ),
-        // corpus-pr2956: TiReadEventTests.RecordRefOpenVariable_OneRow_ReadsRaiseNoTableEvent
+        // corpus-pr2956:"LT TI Read Events" RecordRefOpenVariable_OneRow_ReadsRaiseNoTableEvent
         Some(false)
     );
     assert_eq!(kept_co("", "procedure P(RecRef: RecordRef) begin end;"), None);
