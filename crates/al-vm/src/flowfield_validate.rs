@@ -121,12 +121,11 @@ impl Session {
                 "FlowFieldValidation",
             )));
         }
-        let refuse = |why: &str| unsupported(format!("Validate on the Sum FlowField {}: {why} (not pinned)", f.name));
         if rec.borrow().company.is_some() {
-            return refuse("another company");
+            return refuse(f, "another company");
         }
         if f.relation {
-            return refuse("a FlowField with a relation");
+            return refuse(f, "a FlowField with a relation");
         }
         Ok(None)
     }
@@ -185,7 +184,6 @@ impl Session {
         let table = t.object as usize;
         let f = &engine.program.objects[table].table.as_ref().expect("table").fields[pos];
         let calc = f.calc.as_ref().expect("checked by validate_flowfield");
-        let refuse = |why: &str| unsupported(format!("Validate on the Sum FlowField {}: {why} (not pinned)", f.name));
         let src_t = self.engine.tables[calc.table].clone().expect("table");
         let temporary = rec.borrow().temporary;
         let key_field = match src_t.keys[0].as_slice() {
@@ -201,7 +199,7 @@ impl Session {
             self.calc_value(rec, pos)?
         };
         let (Value::Decimal(cur), Value::Decimal(new)) = (&current, &target) else {
-            return refuse("a sum that is not a Decimal");
+            return refuse(f, "a sum that is not a Decimal");
         };
         // A negated sum holds the value too: the new row takes the difference with the sign turned, so `-sum` is the value
         // afterwards (corpus:"FFM Ops Tests"/FlowFieldValidate_ValueAndTrigger_Group1 NSumF: Validate with 5.5, CalcFields gives 5.5;
@@ -213,7 +211,7 @@ impl Session {
         // No row when the value is the sum already (corpus:"LT DI FW Write Tests"/DI_ValidateSumFlowFieldSourceRow `p1 same src`).
         if !diff.is_zero() {
             let Some(at) = calc.field else {
-                return refuse("a sum without a field");
+                return refuse(f, "a sum without a field");
             };
             let sets = self.condition_values(rec, t, pos)?;
             let Some(key) = key_field else {
@@ -248,22 +246,21 @@ impl Session {
         let schema = engine.program.objects[t.object as usize].table.as_ref().expect("table");
         let f = &schema.fields[pos];
         let calc = f.calc.as_ref().expect("checked by validate_flowfield");
-        let refuse = |why: &str| unsupported(format!("Validate on the Sum FlowField {}: {why} (not pinned)", f.name));
         let src = &engine.program.objects[calc.table].table.as_ref().expect("table").fields;
         let is_field = |c: &ir::CalcCond| matches!(c.value, ir::CalcValue::Field(_));
         let twice = |c: &ir::CalcCond| calc.conds.iter().filter(|d| d.field == c.field).count() > 1;
         for c in &calc.conds {
             match c.value {
                 ir::CalcValue::UpperLimit(_) | ir::CalcValue::FieldFilter(_) => {
-                    return refuse("a field(upperlimit()) or field(filter()) condition");
+                    return refuse(f, "a field(upperlimit()) or field(filter()) condition");
                 }
                 ir::CalcValue::Field(q) if !schema.fields[q].flow_filter && !schema.fields[q].stored => {
-                    return refuse("a where-condition on a FlowField");
+                    return refuse(f, "a where-condition on a FlowField");
                 }
                 _ => {}
             }
             if !is_field(c) && twice(c) {
-                return refuse("two conditions on one field");
+                return refuse(f, "two conditions on one field");
             }
         }
         // `const()` and `filter()` are read as CalcFields reads them.
@@ -285,11 +282,11 @@ impl Session {
                         sets.values.push((c.field, v));
                         continue;
                     }
-                    _ => return refuse("a const() condition on a field that is no Code or Boolean"),
+                    _ => return refuse(f, "a const() condition on a field that is no Code or Boolean"),
                 },
                 ir::CalcValue::Filter(_) => match parsed() {
                     Some(e) => (e, false),
-                    None => return refuse("a filter() condition that keeps every row"),
+                    None => return refuse(f, "a filter() condition that keeps every row"),
                 },
                 ir::CalcValue::Field(q) if schema.fields[*q].flow_filter => {
                     let set: Vec<FilterExpr> = rec
@@ -302,7 +299,7 @@ impl Session {
                     match set.as_slice() {
                         [] => continue,
                         [e] => (e.clone(), true),
-                        _ => return refuse("a FlowFilter with filters in two filter groups"),
+                        _ => return refuse(f, "a FlowFilter with filters in two filter groups"),
                     }
                 }
                 ir::CalcValue::Field(q) => {
@@ -330,7 +327,7 @@ impl Session {
             match permitted {
                 Permitted::Value(v) => sets.values.push((c.field, ops::convert(v, sty)?)),
                 Permitted::Error => errors.push(expr),
-                Permitted::Unmeasured => return refuse("a filter whose value for the new row is not measured"),
+                Permitted::Unmeasured => return refuse(f, "a filter whose value for the new row is not measured"),
             }
         }
         match errors.as_slice() {
@@ -346,7 +343,7 @@ impl Session {
                 ),
                 "DB:Ok",
             )),
-            _ => refuse("two conditions that each raise"),
+            _ => refuse(f, "two conditions that each raise"),
         }
     }
 
@@ -413,6 +410,11 @@ impl Session {
         drop(r);
         Ok(row)
     }
+}
+
+/// The refusal of a shape of `Validate` on the Sum FlowField `f` that BC was not measured on.
+fn refuse<T>(f: &ir::Field, why: &str) -> Result<T, Signal> {
+    unsupported(format!("Validate on the Sum FlowField {}: {why} (not pinned)", f.name))
 }
 
 /// The value BC gives the new row for a `filter()` or a FlowFilter on a Code or Integer field: the lower bound of the
