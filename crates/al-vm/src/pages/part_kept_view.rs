@@ -68,6 +68,7 @@ use super::walk_parts::WalkParts;
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::filter::FieldFilter;
+use al_builtins::filter_set::FilterSet;
 use al_builtins::page_op::PageMethod;
 
 /// The refusal of a GoToRecord onto the row the host stands on, in a measured cell: BC shows no row
@@ -197,7 +198,7 @@ impl Session {
             CellMove::Refused => return unsupported(REFUSAL),
             CellMove::Unmeasured => return Ok(false),
         }
-        Self::set_view_outside_link(&mut rec.borrow_mut(), view);
+        Self::set_view_outside_link(&mut rec.borrow_mut(), &view);
         Ok(true)
     }
 
@@ -237,7 +238,7 @@ impl Session {
     }
 
     /// The filters of the view part `child` opened with, when its view outside the link now differs from it.
-    fn opened_view_if_changed(&self, child: &St) -> Option<Vec<FieldFilter>> {
+    fn opened_view_if_changed(&self, child: &St) -> Option<FilterSet> {
         let c = child.borrow();
         let opened = c.part_kept_view.opened()?;
         let now = Self::view_outside_link(&self.page_rec(child).borrow());
@@ -301,14 +302,14 @@ impl Session {
     }
 
     /// Part `child`'s filters outside the link become `filters`.
-    fn set_part_view(&self, child: &St, filters: Vec<FieldFilter>) {
-        Self::set_view_outside_link(&mut self.page_rec(child).borrow_mut(), filters);
+    fn set_part_view(&self, child: &St, filters: FilterSet) {
+        Self::set_view_outside_link(&mut self.page_rec(child).borrow_mut(), &filters);
     }
 
     /// `rec` keeps its link filters and takes `filters` for every other filter group.
-    fn set_view_outside_link(rec: &mut al_builtins::value::RecordState, filters: Vec<FieldFilter>) {
+    fn set_view_outside_link(rec: &mut al_builtins::value::RecordState, filters: &FilterSet) {
         rec.filters.retain(|f| f.group == LINK_GROUP);
-        rec.filters.extend(filters);
+        rec.filters.put_back(filters, |_| true);
     }
 
     /// After the part follows the new link, its link filters come before the kept ones: the part's `Filter.GetFilter` on the
@@ -316,11 +317,9 @@ impl Session {
     pub(super) fn kept_view_link_first(&self, child: &St) {
         let rec = self.page_rec(child);
         let mut r = rec.borrow_mut();
-        let (mut link, rest): (Vec<FieldFilter>, Vec<FieldFilter>) = std::mem::take(&mut r.filters)
-            .into_iter()
-            .partition(|f| f.group == LINK_GROUP);
-        link.extend(rest);
-        r.filters = link.into();
+        let held = std::mem::take(&mut r.filters);
+        r.filters.put_back(&held, |f| f.group == LINK_GROUP);
+        r.filters.put_back(&held, |f| f.group != LINK_GROUP);
     }
 
     /// A test call `call` on page `st`: a call that types into a part, filters it or runs one of its actions ends what the
@@ -519,8 +518,10 @@ impl Session {
 
     /// The view of `rec` outside the link's filter group.
     fn view_outside_link(rec: &al_builtins::value::RecordState) -> KeptPartView {
+        let mut filters = FilterSet::default();
+        filters.put_back(&rec.filters, |f| f.group != LINK_GROUP);
         KeptPartView {
-            filters: rec.filters.iter().filter(|f| f.group != LINK_GROUP).cloned().collect(),
+            filters,
             key: rec.key,
             ascending: rec.ascending,
             marked_only: rec.marked_only,

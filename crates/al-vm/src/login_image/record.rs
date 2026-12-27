@@ -26,6 +26,10 @@ pub(crate) struct RecordNode {
     moved_to_session_company: bool,
     fields: Vec<Frozen>,
     filters: Vec<PlainFilter>,
+    /// The filters a `DataItemTableView` gave (`FilterSet::note_item_view`).
+    item_view: Vec<(usize, i32)>,
+    /// `FilterSet::holds_unpinned_item_view`.
+    item_view_unpinned: bool,
     decimal_cut_filters: Vec<PlainFilter>,
     filter_generation: al_builtins::value::FilterGeneration,
     filter_group: i32,
@@ -89,6 +93,7 @@ impl RecordNode {
             });
         all(&self.fields)
             + self.filters.len() * size_of::<PlainFilter>()
+            + self.item_view.len() * size_of::<(usize, i32)>()
             + self
                 .marks
                 .iter()
@@ -356,6 +361,10 @@ impl Walker<'_> {
             moved_to_session_company: *moved_to_session_company,
             fields: self.field_values(fields, path)?,
             filters: plain_filters,
+            item_view: (filters.iter().filter(|f| filters.is_item_view(f)))
+                .map(|f| (f.field, f.group))
+                .collect(),
+            item_view_unpinned: filters.holds_unpinned_item_view(),
             decimal_cut_filters: plain_cut_filters,
             filter_generation: *filter_generation,
             filter_group: *filter_group,
@@ -556,6 +565,8 @@ impl Maker<'_> {
             moved_to_session_company,
             fields,
             filters,
+            item_view,
+            item_view_unpinned,
             decimal_cut_filters,
             filter_generation,
             filter_group,
@@ -612,7 +623,14 @@ impl Maker<'_> {
             crm_opened: Default::default(),
             // A buffer that shared a table's initial values is copied on its first write: an owned one reads the same.
             fields: self.field_values(fields).into(),
-            filters: filters.iter().map(PlainFilter::filter).collect(),
+            filters: {
+                let mut set: al_builtins::filter_set::FilterSet = filters.iter().map(PlainFilter::filter).collect();
+                set.note_item_view(|f| item_view.contains(&(f.field, f.group)));
+                if *item_view_unpinned {
+                    set.note_unpinned_item_view();
+                }
+                set
+            },
             decimal_cut_filters: decimal_cut_filters.iter().map(PlainFilter::filter).collect(),
             filter_generation: *filter_generation,
             filter_group: *filter_group,

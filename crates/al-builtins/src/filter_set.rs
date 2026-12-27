@@ -23,6 +23,11 @@ pub struct FilterSet {
     items: Vec<FieldFilter>,
     /// The (field, group) of every item, while no `&mut` access to `items` happened since it was built.
     keys: Option<HashSet<(usize, i32)>>,
+    /// The (field, group) of the filters a report's `DataItemTableView` put there ([`FilterSet::note_item_view`]). A copy of
+    /// the set carries it.
+    item_view: Vec<(usize, i32)>,
+    /// One of those filters is under [`FilterSet::note_unpinned_item_view`]. A copy of the set carries it.
+    item_view_unpinned: bool,
     /// What an XmlPort export notes about the view it gave the record; no state AL can see. A copy of the set carries it.
     pub xport: crate::xport_view::XportNote,
     /// The fields the record of `SetRecord` filters, on the Rec of the page that opened with it, until code writes a filter on one
@@ -59,6 +64,7 @@ impl FilterSet {
 
     /// Removes the filters of `field` in `group` and keeps the order of the others: `retain` with that predicate.
     pub fn remove_key(&mut self, field: usize, group: i32) {
+        self.item_view.retain(|k| *k != (field, group));
         self.xport.written(|f, g| (f, g) == (field, group));
         self.set_record_fields.take_if(|fields| fields.contains(&field));
         if self.items.len() > INDEX_FROM {
@@ -75,6 +81,16 @@ impl FilterSet {
         self.items.retain(|f| !(f.field == field && f.group == group));
     }
 
+    /// `Vec::retain`, and ends the item view note of a filter it removes: a filter put in its place, by SetView or SetRecFilter,
+    /// is one that code set, also when it says the same.
+    pub fn retain(&mut self, keep: impl FnMut(&FieldFilter) -> bool) {
+        self.keys = None;
+        self.items.retain(keep);
+        let items = &self.items;
+        self.item_view
+            .retain(|&(field, group)| items.iter().any(|f| f.field == field && f.group == group));
+    }
+
     /// Removes the filters of `group` and keeps the order of the others.
     pub fn remove_group(&mut self, group: i32) {
         self.xport.written(|_, g| g == group);
@@ -87,8 +103,8 @@ impl FilterSet {
         self.xport.written(|_, g| covers(g));
         self.set_record_fields = None;
         self.items.retain(|f| !covers(f.group));
-        self.items
-            .extend(from.items.iter().filter(|f| covers(f.group)).cloned());
+        self.item_view.retain(|k| !covers(k.1));
+        self.put_back(from, |f| covers(f.group));
         self.keys = None;
     }
 
@@ -96,8 +112,49 @@ impl FilterSet {
     pub fn clear(&mut self) {
         self.items.clear();
         self.keys = None;
+        self.item_view.clear();
+        self.item_view_unpinned = false;
         self.xport = Default::default();
         self.set_record_fields = None;
+    }
+
+    /// Notes that a report's `DataItemTableView` gave the filters `which` names (al-vm `reports/item_view.rs`). Whatever takes
+    /// the filter off ends the note ([`FilterSet::remove_key`], [`FilterSet::retain`], [`FilterSet::clear`]). Runtime bookkeeping AL cannot see.
+    pub fn note_item_view(&mut self, which: impl Fn(&FieldFilter) -> bool) {
+        for f in self.items.iter().filter(|f| which(f)) {
+            if !self.item_view.contains(&(f.field, f.group)) {
+                self.item_view.push((f.field, f.group));
+            }
+        }
+    }
+
+    /// Puts the filters of `from` that `which` names at the end, each with its item view note: for a caller that takes filters
+    /// off a record and gives the same ones back.
+    pub fn put_back(&mut self, from: &FilterSet, which: impl Fn(&FieldFilter) -> bool) {
+        self.extend(from.iter().filter(|f| which(f)).cloned());
+        self.note_item_view_of(from, which);
+    }
+
+    /// Notes the filters `which` names that are under a note in `from`, with what `from` notes about them.
+    pub fn note_item_view_of(&mut self, from: &FilterSet, which: impl Fn(&FieldFilter) -> bool) {
+        self.note_item_view(|f| from.is_item_view(f) && which(f));
+        self.item_view_unpinned |= from.item_view_unpinned;
+    }
+
+    /// Notes that no corpus test pins the filter group of the noted filters for this kind of data item, so that a read of that
+    /// group rests on an assumption (al-vm `reports/item_view.rs` `mark_item_view_read`).
+    pub fn note_unpinned_item_view(&mut self) {
+        self.item_view_unpinned = true;
+    }
+
+    /// Whether the set holds a filter under [`FilterSet::note_unpinned_item_view`].
+    pub fn holds_unpinned_item_view(&self) -> bool {
+        self.item_view_unpinned && !self.item_view.is_empty()
+    }
+
+    /// Whether `filter`, one of this set, is under a note of [`FilterSet::note_item_view`].
+    pub fn is_item_view(&self, filter: &FieldFilter) -> bool {
+        self.item_view.contains(&(filter.field, filter.group))
     }
 }
 
@@ -118,6 +175,8 @@ impl Clone for FilterSet {
         FilterSet {
             items: self.items.clone(),
             keys: None,
+            item_view: self.item_view.clone(),
+            item_view_unpinned: self.item_view_unpinned,
             xport: self.xport.clone(),
             set_record_fields: self.set_record_fields.clone(),
         }
@@ -129,6 +188,8 @@ impl From<Vec<FieldFilter>> for FilterSet {
         FilterSet {
             items,
             keys: None,
+            item_view: Vec::new(),
+            item_view_unpinned: false,
             xport: Default::default(),
             set_record_fields: None,
         }
@@ -255,5 +316,71 @@ mod tests {
         assert_eq!(set.len(), 98);
         set.remove_key(0, 0);
         assert_eq!(set.len(), 98);
+    }
+
+    #[test]
+    fn an_item_view_filter_is_noted_in_copies_until_it_is_replaced() {
+        let mut set = FilterSet::default();
+        set.push(filter(1, 2));
+        set.push(filter(2, 2));
+        set.note_item_view(|_| true);
+        let mut copy = set.clone();
+        copy.remove_key(1, 2);
+        copy.push(filter(1, 2));
+        assert_eq!(
+            copy.iter().map(|f| copy.is_item_view(f)).collect::<Vec<_>>(),
+            [true, false]
+        );
+        assert!(set.iter().all(|f| set.is_item_view(f)));
+        // A filter that `retain` takes off is no view filter when it is put back, and the others stay noted.
+        let mut rewritten = set.clone();
+        rewritten.retain(|f| f.field != 1);
+        rewritten.push(filter(1, 2));
+        assert_eq!(
+            rewritten.iter().map(|f| rewritten.is_item_view(f)).collect::<Vec<_>>(),
+            [true, false]
+        );
+        // `put_back` gives the same filters back with their notes, and only the named ones.
+        let mut back = FilterSet::default();
+        back.put_back(&rewritten, |f| f.group == 2);
+        back.put_back(&rewritten, |f| f.field == 9);
+        assert_eq!(
+            back.iter().map(|f| (f.field, back.is_item_view(f))).collect::<Vec<_>>(),
+            [(2, true), (1, false)]
+        );
+        // Replacing a whole group takes the notes of the filters it takes over, and ends those of the ones it replaces.
+        let mut replaced = set.clone();
+        replaced.replace_groups(&rewritten, |g| g == 2);
+        assert_eq!(
+            replaced
+                .iter()
+                .map(|f| (f.field, replaced.is_item_view(f)))
+                .collect::<Vec<_>>(),
+            [(2, true), (1, false)]
+        );
+        set.clear();
+        set.push(filter(1, 2));
+        assert!(!set.is_item_view(&set[0]));
+    }
+
+    #[test]
+    fn an_unpinned_item_view_note_travels_with_the_filter_and_ends_with_it() {
+        let mut set = FilterSet::default();
+        set.push(filter(1, 2));
+        set.note_item_view(|_| true);
+        assert!(!set.holds_unpinned_item_view());
+        set.note_unpinned_item_view();
+        let mut copy = FilterSet::default();
+        copy.assign(set.clone());
+        assert!(copy.holds_unpinned_item_view());
+        let mut back = FilterSet::default();
+        back.put_back(&set, |_| true);
+        assert!(back.holds_unpinned_item_view());
+        copy.remove_key(1, 2);
+        assert!(!copy.holds_unpinned_item_view());
+        back.clear();
+        back.push(filter(1, 2));
+        back.note_item_view(|_| true);
+        assert!(!back.holds_unpinned_item_view());
     }
 }

@@ -3,6 +3,7 @@
 //! `pages/part_kept_view.rs`. Entry points: `PartKeptView`, field `PageState::part_kept_view` (on the part).
 
 use al_builtins::filter::FieldFilter;
+use al_builtins::filter_set::FilterSet;
 use al_builtins::value::Value;
 
 /// What a part kept, and whether the test left the part as the keep found it.
@@ -41,7 +42,7 @@ enum SinceOpen {
 /// A part's view outside its link: the filters of every other filter group, its key, its direction and MarkedOnly.
 #[derive(Debug, Clone)]
 pub struct KeptPartView {
-    pub filters: Vec<FieldFilter>,
+    pub filters: FilterSet,
     pub key: usize,
     pub ascending: bool,
     pub marked_only: bool,

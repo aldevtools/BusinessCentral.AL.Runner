@@ -86,6 +86,7 @@ mod codeunit_read;
 pub(crate) mod row_source;
 pub(crate) use by_value_view::{
     ByValueCall, EventArg, NextCall, RaiseArgs, RefStep, by_value_mark, default_read_isolation, primary_view,
+    reads_no_view,
 };
 pub(crate) mod appended_key;
 mod no_company;
@@ -2346,7 +2347,7 @@ impl Session {
         let view_and_link = method == RecordOp::GetFilters
             && args.is_empty()
             && self.xp_link_hidden.contains(&(Rc::as_ptr(rec) as usize))
-            && xport_view::all_in_without_link_group(&rec.borrow(), crate::reports::ITEM_VIEW_GROUP);
+            && xport_view::all_in_without_link_group(&rec.borrow(), crate::xmlports::XP_VIEW_GROUP);
         if view_and_link && rec.borrow().filter_group != xport_view::LINK_GROUP {
             return Ok(Value::Text("".into()));
         }

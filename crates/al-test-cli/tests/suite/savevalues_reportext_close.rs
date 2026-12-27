@@ -181,7 +181,7 @@ fn a_data_item_order_is_flagged_where_the_run_shows_it() {
 fn a_data_item_starts_from_oninitreport_and_the_stored_view() {
     let src = include_str!("../fixtures/savevalues-item-start.al");
     let outcomes = run_isolated(&[(APP_ID, AppKind::Workspace, src)], TestIsolation::Codeunit, false);
-    assert_eq!(outcomes.len(), 41, "{outcomes:?}");
+    assert_eq!(outcomes.len(), 43, "{outcomes:?}");
     let refused = [
         "OnPreReport_SetAscending_OverAStoredDescending",
         "SetAscending_OnInitReportDescending_StoredDescending",
@@ -218,6 +218,9 @@ fn a_data_item_starts_from_oninitreport_and_the_stored_view() {
             | "SaveAsXml_BodyFiltersInGroup2_NextPageRunStartsInGroup0"
             | "SaveAsXml_BodyLeavesGroup2_NextPageRunStartsInGroup0" => {
                 assert_eq!(ids, &[Assumption::ReportExtSaveValues], "{name}")
+            }
+            "OnInitReport_Group2OnTheViewsField_Page" | "OnInitReport_Group2OnTheViewsField_NoPage" => {
+                assert!(ids.contains(&Assumption::ReportItemViewFilters), "{name}: {ids:?}")
             }
             "Procedure_SetAscending_OverAStoredDescending_Page"
             | "Procedure_FilterOverAStoredDescending_Page"

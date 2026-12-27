@@ -21,6 +21,7 @@
 //! releases its items at once; the store's bulk delete releases nothing).
 
 use super::*;
+use crate::reports::item_view::item_view_apart;
 use al_builtins::assumptions::{Assumption, assume};
 use std::cell::{Cell, RefCell};
 
@@ -151,7 +152,10 @@ impl Session {
     /// empty OnDelete, no load list, unfiltered, ascending primary key; a statement that is not that cell (known at its
     /// end, or that a holder changed) notes the assumption.
     pub(super) fn set_rule(&self, t: &TableDef, rec: &Rec, facts: &StatementFacts) -> Option<StatementMedia> {
-        let r = rec.borrow();
+        // The `View_*` cells hold a filter that code set in group 2, not one of a DataItemTableView.
+        let held = rec.borrow();
+        let apart = item_view_apart(&held);
+        let r = apart.as_ref().unwrap_or(&held);
         let (media, sets) = media_fields(t);
         let object = &self.engine.program.objects[t.object as usize];
         let table_of_an_app = object.id.is_some_and(|id| id < 2_000_000_000);
