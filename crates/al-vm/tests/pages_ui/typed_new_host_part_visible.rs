@@ -1,7 +1,7 @@
 //! The first `Visible()` of a part without a link saves the typed edit of a host the test opened with OpenNew (al-runner
 //! issue 10511; corpus:"LT HPS Tests", pages/parts/TypedHostPartReadSaves.al:195,
-//! al-vm pages/typed_new_host_part_visible.rs). Here: the served shape, a Card
-//! host, which keeps main's behavior (the edit is saved at Close), and a save at the part call that fails, which is refused.
+//! al-vm pages/part_call_stores_pending.rs). Here: a Document and a Card host, and a save at the part call that fails. Each
+//! routine answers what BC 28.5 answers for the same routine (local run of these objects).
 
 use al_builtins::native::Signal;
 use al_testkit::text;
@@ -167,21 +167,15 @@ fn the_first_visible_of_an_unlinked_part_saves_the_typed_edit() {
     assert_eq!(out.expect("runs"), "[I:/;]1|/ read [M:/N1;]1|/N1 close []1|/N1");
 }
 
-/// A Card host is not measured (issue 10511, "Not measured"): main's behavior, the edit saved at Close.
+/// A Card host stores the edit at the part call too.
 #[test]
-fn a_card_host_keeps_the_save_at_close() {
+fn a_card_host_saves_the_edit_at_the_part_call() {
     let out = run("CardPartVisible");
-    assert_eq!(out.expect("runs"), "[I:/;]1|/ read []1|/ close [M:/N1;]1|/N1");
+    assert_eq!(out.expect("runs"), "[I:/;]1|/ read [M:/N1;]1|/N1 close []1|/N1");
 }
 
-/// A save at the part call that fails is not measured: refused.
+/// NewHostTypedPartCallShapes.al Fail_Document_PartVisible_LastError (corpus PR 2213): the failing save is swallowed.
 #[test]
-fn a_failing_save_at_the_part_call_is_refused() {
-    match run("FailingDocumentPartVisible") {
-        Err(Signal::Unsupported(why)) => assert!(
-            why.contains("a failed save of a typed new host at the first Visible() of a part without a link"),
-            "{why}"
-        ),
-        other => panic!("expected a refusal, got {other:?}"),
-    }
+fn a_failing_save_at_the_part_call_raises_nothing() {
+    assert_eq!(run("FailingDocumentPartVisible").expect("runs"), "no error");
 }

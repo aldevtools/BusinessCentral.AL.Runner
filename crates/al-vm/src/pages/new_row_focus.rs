@@ -61,7 +61,8 @@ pub(crate) enum BeforeNew {
 }
 
 /// The row the SetValue after `New()` inserted, which main has not stored: what a first field read on a part may do with
-/// its edit (`parts.rs` `first_part_access`).
+/// its edit, where the first call on the part did not store it already (`part_call_stores_pending.rs`, any state but
+/// `Dropped`; `parts.rs` `first_part_access`).
 #[derive(Clone, Copy, Default, PartialEq, Debug)]
 pub(crate) enum TypedRow {
     /// No such row, or a later call inserts it on main too.
@@ -71,15 +72,15 @@ pub(crate) enum TypedRow {
     Typed,
     /// Also the calls the cells put before the part read since that SetValue (corpus PRs 2584 and 2610).
     Measured,
-    /// A part write, a blank to the typed Code control, a zero to the typed Integer control or the served part read
-    /// followed: in no cell, and a later part read keeps main's answer: nothing is saved or refused while main has not
-    /// inserted the row, main's own path afterwards. Stays until the row is left.
+    /// A part write, a blank to the typed Code control, a zero to the typed Integer control or a stored first part call
+    /// followed: a later part read keeps main's answer, nothing is saved or refused while main has not inserted the row, main's
+    /// own path afterwards. The first call on a part stores the edit after a blank or a zero too
+    /// (New_CodeRestored_LinesValue, New_IntegerRestored_LinesValue). Stays until the row is left.
     AsMain,
-    /// The part read is saving the row.
-    Saving,
     /// A write dropped the pending edit (corpus PR 2610): the cells then read a part and close, and nothing else.
     Dropped,
-    /// Another call that inserts nothing on main followed: in no cell, so the read is refused.
+    /// Another call that inserts nothing on main followed. The first call on a part stores the edit as after no call
+    /// (New_Enabled_LinesValue); a read that comes to `first_part_access` with it is in no cell and is refused.
     Unmeasured,
 }
 
