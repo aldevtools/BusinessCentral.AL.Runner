@@ -1,10 +1,20 @@
 # One row per test whose outcome differs between main and this branch. Sources are BC cells:
-# "LT FKO Tests" (corpus PR 2491), "REC CKF Tests" (corpus PR 2957, open). The LKN rows are the shapes next to them.
+# "LT FKO Tests" (corpus PR 2491), "REC CKF Tests" (corpus PR 2957), the order and write cells of corpus PR 2964. The LKN
+# rows are the shapes next to them.
 LKN Tests::CodeLookup_DeleteOnTheKey_StaysNotRun	REFUSED Record.Delete(): after SetCurrentKey on a FlowField
-LKN Tests::CodeLookup_LettersAndDigits_Runs	ASSUMED flowfield-lookup-key-order corpus PR 2957 (open): Code lookup rows, values that sort alike as a Code key and as plain text
-LKN Tests::CodeLookup_ModifyOfLinkField_NotRun	REFUSED a Modify that changes a field a lookup in the key reads
-LKN Tests::CodeLookup_PunctuationOrdersDiffer_NotRun	REFUSED the order of the rows by the Code FlowField Name
-LKN Tests::CodeLookup_RecordRef_ReadsTheSameRows	ASSUMED flowfield-lookup-key-order corpus PR 2957 (open): Code lookup rows, values that sort alike as a Code key and as plain text
+LKN Tests::CodeLookup_DeleteAllInOnModify_NotRun	REFUSED Record.DeleteAll(): after SetCurrentKey on a FlowField
+LKN Tests::CodeLookup_LettersAndDigits_Runs	ASSUMED flowfield-lookup-key-order corpus PR 2957: Code lookup rows
+LKN Tests::CodeLookup_RecordRef_ReadsTheSameRows	ASSUMED flowfield-lookup-key-order corpus PR 2957: Code lookup rows read through a RecordRef
+LKN Tests::CodeLookup_RecordRefCopy_KeepsTheKey	ASSUMED flowfield-lookup-key-order corpus PR 2964 (open): RecordRef.Copy keeps the key
+LKN Tests::CodeLookup_Punctuation_CodeKeyOrder	ASSUMED flowfield-lookup-key-order corpus PR 2964 (open): a Code lookup orders like a stored Code key
+LKN Tests::TextLookupFirst_Punctuation_CodeKeyOrder	ASSUMED flowfield-lookup-key-order corpus PR 2964 (open): a Text lookup first orders like a stored key, not like plain text
+LKN Tests::StoredCodeBeforeLookup_Punctuation	ASSUMED flowfield-lookup-key-order corpus PR 2964 (open): a stored Code field in the key orders like a stored key
+LKN Tests::CodeLookup_SetAscendingFalse	ASSUMED flowfield-lookup-key-order corpus PR 2964 (open): SetAscending reverses the lookup
+LKN Tests::CodeLookup_OneValueFilter_Runs	ASSUMED flowfield-lookup-key-order corpus PR 2964 (open): a filter on one value is not a range
+LKN Tests::CodeLookup_ModifyOfLinkField_KeepsTheValueRead	ASSUMED flowfield-lookup-key-order corpus PR 2964 (open): Modify of the linked field runs
+LKN Tests::CodeLookup_DeleteInOnModify_Errors	ASSUMED flowfield-lookup-key-order corpus PR 2964 (open): a trigger deletes and Modify errors
+LKN Tests::CodeLookup_ResetInOnModify_Runs	ASSUMED flowfield-lookup-key-order corpus PR 2964 (open): a trigger resets and the key is gone
+LKN Tests::DateTimeLookup_ValidateOfTheLookup_Errors	ASSUMED flowfield-lookup-key-order corpus PR 2964 (open): Validate of the lookup errors
 LT FKO Order::Reset_AfterSetCurrentKey_DateTimeLookup	PINNED corpus:"REC LkKey Tests"/SetCurrentKey_DateLookupFirst_RowOrder same pass as main; main was flagged only for a test refused earlier in its codeunit
 LT FKO Order::SetAutoCalcFields_BeforeSetCurrentKey_DateTimeLookup	ASSUMED flowfield-lookup-key-order corpus PR 2491 (merged, newer than the pin), "LT FKO Tests", SetAutoCalcFields_BeforeSetCurrentKey_DateTimeLookup
 LT FKO Order::SetCurrentKey_DateTimeLookup_DueGrp_Ascending	ASSUMED flowfield-lookup-key-order corpus PR 2491 (merged, newer than the pin), "LT FKO Tests", SetCurrentKey_DateTimeLookup_DueGrp_Ascending
