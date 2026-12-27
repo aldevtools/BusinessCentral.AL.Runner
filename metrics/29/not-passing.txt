@@ -1441,7 +1441,6 @@
 71139 PageAction_Rows
 71177 PartPage_ControlNamedPage
 71203 AssertEquals_Failing_Texts
-71203 Properties_DynamicVisible_And_ShowMandatory
 71203 Properties_HideValue_Dynamic
 71203 SetValue_Invalid
 71204 Filter_SetFilter_Fields

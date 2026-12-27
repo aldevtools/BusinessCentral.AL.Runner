@@ -454,7 +454,7 @@ fn page_code_plain(engine: &crate::Engine, object: usize, o: &ir::Object, page: 
     o.properties
         .iter()
         .all(|(k, _)| PAGE_PROPERTIES.iter().any(|p| k.eq_ignore_ascii_case(p)))
-        && o.routines.is_empty()
+        && o.written_routines().next().is_none()
         && page.triggers.is_empty()
         && page.ext_triggers.is_empty()
         && page.extensions.is_empty()

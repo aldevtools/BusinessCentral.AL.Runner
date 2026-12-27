@@ -360,6 +360,7 @@ mod long_view;
 mod lookup_editable;
 mod new_document_insert;
 mod rendered_field;
+mod show_mandatory;
 mod stored_key_write;
 use lookup_editable::LookupLock;
 mod lookup_next;
@@ -814,19 +815,21 @@ impl Session {
 
     /// The global slots the property `name` (an Editable or Enabled expression) of control `idx` reads, when the control is the
     /// page's own and the expression is made of the page's variables, constants and operators only (`Editable =
-    /// SequenceEditable`, `Enabled = not Locked`); `None` for any other expression.
+    /// SequenceEditable`, `Enabled = not Locked`); `None` for any other expression. A `ShowMandatory` expression may also
+    /// read fields of the record, which holds the row asked about (corpus-pr2872:"PGC ShowMand Tests" Worksheet operators).
     pub(crate) fn prop_global_slots(&self, st: &St, idx: usize, name: &str) -> Option<Vec<usize>> {
-        fn slots(e: &ir::Expr, out: &mut Vec<usize>) -> bool {
+        fn slots(e: &ir::Expr, fields: bool, out: &mut Vec<usize>) -> bool {
             match e {
                 ir::Expr::Const(_) => true,
+                ir::Expr::Load(ir::Place::Field(..)) => fields,
                 ir::Expr::Load(ir::Place::Global(n)) => {
                     if !out.contains(n) {
                         out.push(*n);
                     }
                     true
                 }
-                ir::Expr::Unary(_, a) | ir::Expr::Convert(_, a) => slots(a, out),
-                ir::Expr::Binary(_, a, b) => slots(a, out) && slots(b, out),
+                ir::Expr::Unary(_, a) | ir::Expr::Convert(_, a) => slots(a, fields, out),
+                ir::Expr::Binary(_, a, b) => slots(a, fields, out) && slots(b, fields, out),
                 _ => false,
             }
         }
@@ -836,16 +839,16 @@ impl Session {
         if c.owner.is_some() {
             return None;
         }
-        let Some(ir::PropVal::Routine(r)) = c.prop(name) else {
+        let Some(ir::PropVal::Routine(r)) = self.control_expression_prop(st, idx, name) else {
             return None;
         };
         let object = st.borrow().object as usize;
-        let body: &[ir::Stmt] = &engine.program.objects[object].routines[*r].body;
+        let body: &[ir::Stmt] = &engine.program.objects[object].routines[r].body;
         let [ir::Stmt::Exit(Some(e))] = body else {
             return None;
         };
         let mut out = Vec::new();
-        slots(e, &mut out).then_some(out)
+        slots(e, name == "showmandatory", &mut out).then_some(out)
     }
 
     /// Notes, for the row the page's record holds, the page variables the Editable and Enabled expressions of the repeater's
@@ -858,8 +861,8 @@ impl Session {
         let n = page_of(&engine, st).controls.len();
         let mut wanted: Vec<usize> = Vec::new();
         for i in 0..n {
-            for name in ["editable", "enabled"] {
-                if matches!(page_of(&engine, st).controls[i].prop(name), Some(p) if !matches!(p, ir::PropVal::Lit(_)))
+            for name in ["editable", "enabled", "showmandatory"] {
+                if matches!(self.control_expression_prop(st, i, name), Some(p) if !matches!(p, ir::PropVal::Lit(_)))
                     && self.in_repeater(st, i)
                 {
                     for slot in self.prop_global_slots(st, i, name).unwrap_or_default() {
