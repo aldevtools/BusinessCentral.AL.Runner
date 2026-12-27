@@ -1125,6 +1125,13 @@ impl Session {
             return Ok(false);
         }
         let later = line.bookmark.is_some() && !after_action;
+        // Before these rules the page refused a Rec that left the view, settling on its first row with a full load from
+        // there (`refresh_after_validate_filter`): its later steps stay refused.
+        let first = self.row_key(&nearest)?;
+        line.main_refuses |= fills_a_load(view.rows.len())
+            && view.from_start
+            && Self::same_key(&first, &view.keys[0])
+            && !matches!(self.settled_row(&rec)?, SettledRow::InView);
         Self::off_the_line(st);
         if marked.is_some() {
             self.client_stand(st, line, &mut view, at)?;
