@@ -21,6 +21,12 @@ impl Session {
         // A control with a TableRelation takes the related row's key, raises the related table's error or refuses
         // (`relation_text_entry.rs`).
         self.relation_text_entry(st, idx, args)?;
+        self.control_write_value(st, idx, args)
+    }
+
+    /// The write of `control_set_value` after the typed text is read: also the write of a variable control lookup's pick,
+    /// which is a stored key, not typed text (`relation_lookup_variable.rs`).
+    pub(super) fn control_write_value(&mut self, st: &St, idx: usize, args: &mut [Value]) -> Result<Value, Signal> {
         if st.borrow().lookup_setting_value {
             st.borrow_mut().lookup_left.value_written();
         }

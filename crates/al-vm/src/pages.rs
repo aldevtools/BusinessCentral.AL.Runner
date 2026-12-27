@@ -648,7 +648,7 @@ impl Session {
             st.borrow_mut().lookup_left.curr_record_raised();
         }
         // Asked before the trigger's own error goes out: an `asserterror` can go on with the filter the trigger left.
-        self.refuse_filtered_variable_lookup(st)?;
+        self.refuse_filtered_variable_lookup(st, name)?;
         let r = r?;
         self.data_caption_after_trigger(st, name);
         self.ws_caption_after_trigger(st, name)?;

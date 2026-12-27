@@ -114,6 +114,7 @@ closed_check! {
     data_caption_kept_modal: untouched(data_caption_kept_modal),
     ws_trigger_order: ws_trigger_order.is_none(),
     lookup_held_row: !*lookup_held_row,
+    lookup_filters: lookup_filters.is_none(),
     open_rec_unpinned: open_rec_unpinned.is_none(),
     run_page_link_opened: !*run_page_link_opened,
     run_page_link_open_moved: !*run_page_link_open_moved,

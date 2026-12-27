@@ -150,6 +150,30 @@ page 69880 "LV Vetoes"
     layout { area(Content) { repeater(R) { field("Code"; Rec.Code) { } } } }
     trigger OnQueryClosePage(CloseAction: Action): Boolean begin Rec.SetRange(Code, 'GREEN'); exit(true); end;
 }
+page 69881 "LV FindLasts"
+{
+    PageType = List; SourceTable = "LV Mid";
+    layout { area(Content) { repeater(R) { field("Code"; Rec.Code) { } } } }
+    trigger OnOpenPage() begin Rec.SetFilter(Code, '<>RED'); Rec.FindLast(); end;
+}
+page 69882 "LV Grouped"
+{
+    PageType = List; SourceTable = "LV Mid";
+    layout { area(Content) { repeater(R) { field("Code"; Rec.Code) { } } } }
+    trigger OnOpenPage() begin Rec.FilterGroup(2); Rec.SetFilter(Code, '<>RED'); Rec.FilterGroup(0); end;
+}
+page 69883 "LV Inits"
+{
+    PageType = List; SourceTable = "LV Mid";
+    layout { area(Content) { repeater(R) { field("Code"; Rec.Code) { } } } }
+    trigger OnInit() begin end; trigger OnOpenPage() begin Rec.SetFilter(Code, '<>RED'); end;
+}
+page 69884 "LV Marks"
+{
+    PageType = List; SourceTable = "LV Mid";
+    layout { area(Content) { repeater(R) { field("Code"; Rec.Code) { } } } }
+    trigger OnOpenPage() begin Rec.FindFirst(); Rec.Mark(true); Rec.MarkedOnly(true); end;
+}
 page 69874 "LV Trees"
 {
     PageType = List; SourceTable = "LV Tree";
@@ -172,13 +196,17 @@ page 69876 "LV Openers"
             field(Tree; Tree) { TableRelation = "LV Tree"; }
             field(Row; Row) { TableRelation = "LV Mid"; LookupPageId = "LV Rows"; }
             field(Veto; Veto) { TableRelation = "LV Mid"; LookupPageId = "LV Vetoes"; }
+            field(Last; Last) { TableRelation = "LV Mid"; LookupPageId = "LV FindLasts"; }
+            field(Grouped; Grouped) { TableRelation = "LV Mid"; LookupPageId = "LV Grouped"; }
+            field(Inited; Inited) { TableRelation = "LV Mid"; LookupPageId = "LV Inits"; }
+            field(Marked; Marked) { TableRelation = "LV Mid"; LookupPageId = "LV Marks"; }
             field(Mid; Mid) { TableRelation = "LV Mid"; }
             field(Late; Late) { TableRelation = "LV Mid"; LookupPageId = "LV Lates"; }
             field(Kept; Kept) { TableRelation = "LV Mid"; LookupPageId = "LV Kepts"; }
         }
     }
-    var Cut: Code[10]; Tree: Code[10]; Mid: Code[10]; Late: Code[10]; Kept: Code[10]; Row: Code[10]; Veto: Code[10];
-    trigger OnOpenPage() begin Mid := 'GREEN'; Late := 'GREEN'; Kept := 'GREEN'; end;
+    var Cut: Code[10]; Tree: Code[10]; Mid: Code[10]; Late: Code[10]; Kept: Code[10]; Row: Code[10]; Veto: Code[10]; Last: Code[10]; Grouped: Code[10]; Inited: Code[10]; Marked: Code[10];
+    trigger OnOpenPage() begin Mid := 'GREEN'; Last := 'GREEN'; Grouped := 'GREEN'; Inited := 'GREEN'; Marked := 'GREEN'; Late := 'GREEN'; Kept := 'GREEN'; end;
 }
 codeunit 69866 "LV Tests"
 {
@@ -264,6 +292,26 @@ codeunit 69866 "LV Tests"
 
     [ModalPageHandler]
     procedure Vetoes(var L: TestPage "LV Vetoes")
+    begin
+    end;
+
+    [ModalPageHandler]
+    procedure FindLasts(var L: TestPage "LV FindLasts")
+    begin
+    end;
+
+    [ModalPageHandler]
+    procedure Grouped(var L: TestPage "LV Grouped")
+    begin
+    end;
+
+    [ModalPageHandler]
+    procedure Inits(var L: TestPage "LV Inits")
+    begin
+    end;
+
+    [ModalPageHandler]
+    procedure Marks(var L: TestPage "LV Marks")
     begin
     end;
 
@@ -612,5 +660,45 @@ codeunit 69866 "LV Tests"
         SeedMid();
         P.OpenEdit();
         P.Veto.Lookup();
+    end;
+
+    [Test]
+    [HandlerFunctions('FindLasts')]
+    procedure FilterFindLasts()
+    var P: TestPage "LV Openers";
+    begin
+        SeedMid();
+        P.OpenEdit();
+        P.Last.Lookup();
+    end;
+
+    [Test]
+    [HandlerFunctions('Grouped')]
+    procedure FilterGrouped()
+    var P: TestPage "LV Openers";
+    begin
+        SeedMid();
+        P.OpenEdit();
+        P.Grouped.Lookup();
+    end;
+
+    [Test]
+    [HandlerFunctions('Inits')]
+    procedure FilterInits()
+    var P: TestPage "LV Openers";
+    begin
+        SeedMid();
+        P.OpenEdit();
+        P.Inited.Lookup();
+    end;
+
+    [Test]
+    [HandlerFunctions('Marks')]
+    procedure FilterMarks()
+    var P: TestPage "LV Openers";
+    begin
+        SeedMid();
+        P.OpenEdit();
+        P.Marked.Lookup();
     end;
 }
