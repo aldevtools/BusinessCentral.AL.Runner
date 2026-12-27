@@ -799,8 +799,7 @@ fn run_codeunit_inner(
         },
         baseline,
         after_refusal: Default::default(),
-        moved: (!moved.as_ref().is_some_and(|m| m.has_bindings()))
-            .then(|| moved.iter().flat_map(|m| m.objects()).collect()),
+        moved: moved_objects(moved.as_ref()),
     };
     let mut opened = start.open(&mut session, scratch, &perturb, false);
     // Microsoft's login code refused where only System Application's login memos made it decide (`login::decide`): the
@@ -843,8 +842,7 @@ fn run_codeunit_inner(
     // Under runner 130450 what the OnRun trigger writes reaches the later codeunits (`Scratch::onrun_carry`).
     let onrun_from = (scratch.onrun_carry && !execute).then(|| session.capture_baseline());
     let mut onrun_left: Option<Carried> = None;
-    // The tables an earlier Disabled codeunit left rows in (`Scratch::leak`): a read of one is noted, and the codeunit
-    // then runs again from what that codeunit left (`corpus.rs`).
+    // The tables an earlier Disabled codeunit left rows in (`Scratch::leak`): a read of one is noted in `leak_hits`.
     let leak: BTreeSet<u32> = super::carry_after::watch_left(&mut session, &scratch.leak, &company_open);
     scratch.login_tables = super::held_login::login_tables(session.login_held().as_deref());
     // The reach facts of a routine of this codeunit and the handler functions it names, for the writes of the Company
@@ -1583,7 +1581,6 @@ fn run_codeunit_inner(
     };
     // What BC's AL test runner does around the codeunit and each test method: al-runner's own steps (runner_reset.rs), or
     // the triggers of the test runner codeunit whose OnRun runs this codeunit (al_runner.rs). A scratch run has no runner.
-    let refuse = |why| all(Outcome::NotRun(why));
     let ran = run_unit(
         &mut session,
         engine,
@@ -1591,12 +1588,11 @@ fn run_codeunit_inner(
         object,
         al_runner_object,
         &tests,
-        &refuse,
+        &|why| all(Outcome::NotRun(why)),
         &mut inner,
     );
     scratch.note_ended(ends.get());
     scratch.singles_out = ended(&mut session, lowered, object, times, execute, scratch);
-    super::not_run_link::note_opened(&session);
     let out = match ran {
         Ok(out) => out,
         Err(early) => return early,
@@ -1840,7 +1836,7 @@ fn carry_disabled(
 }
 
 /// The codeunit's tests are done: its profile (if any) is kept (`profiling::end`), and the single instances it leaves
-/// are returned (`singles_out`).
+/// are returned (`singles_out`). What the opens of its started sessions changed is noted (`not_run_link::note_opened`).
 fn ended(
     session: &mut Session,
     lowered: &Lowered,
@@ -1850,6 +1846,7 @@ fn ended(
     scratch: &mut Scratch,
 ) -> Option<al_vm::single_track::SingleOut> {
     crate::profiling::end(session, &lowered.program, object, times);
+    super::not_run_link::note_opened(session);
     if scratch.driver.watches_reads() {
         scratch.note_reads(session.take_impact_trace());
     }
@@ -1980,6 +1977,14 @@ struct Start<'a> {
     after_refusal: std::cell::Cell<bool>,
     /// The SingleInstance codeunits whose instances an earlier codeunit handed on; `None`: a manual binding with them.
     moved: Option<BTreeSet<usize>>,
+}
+
+/// [`Start::moved`] of the single instances `moved`.
+fn moved_objects(moved: Option<&al_vm::single_track::MovedSingles>) -> Option<BTreeSet<usize>> {
+    match moved {
+        Some(m) if m.has_bindings() => None,
+        m => Some(m.into_iter().flat_map(|m| m.objects()).collect()),
+    }
 }
 
 /// The steps that make a test codeunit's session and bring it to its login, besides the restore of the install
