@@ -9,17 +9,20 @@
 //! No new row leaves no read pending (KAP3E/SLNK_OK_20 `R70 N1=0:70] OK[]`). Who asks for it:
 //! - the SetValue on a linking field: one more load;
 //! - the test filter of a descending part with OnFindRecord: one more (FDP2E/G_PACT2_OK_45);
-//! - `Last()`: every row to the end (BAP1E/LAST2_SEL2_OK_45 `LAST2=1[2R20 ... 2R45]`);
+//! - `Last()`: every row to the end (BAP1E/LAST2_SEL2_OK_45 `LAST2=1[2R20 ... 2R45]`), also on a part that is not editable
+//!   (BAP1R/G_LAST2_SEL2_OK_21 `LAST2=1[2R1 2R20 2R21]`);
 //! - the part's own action: downward as many loads as the part held, upward every load to the first row of the view
-//!   (FDP2E/PACT2_OK_45). A part that is not editable reads its first load alone (BDP1R/LAST2_SEL2_OK_45, FDP2R/PACT2_OK_45).
+//!   (FDP2E/PACT2_OK_45).
+//!
+//! A part that is not editable reads its first load alone after a filter and after its action (FDP2R/G_PACT2_OK_45, FDP2R/PACT2_OK_45).
 
 use super::state::row_block::{LoadRows, fills_a_load, load_size};
 use super::*;
 
 impl Session {
-    /// Whether the view of the editable part `st` may hold rows past the full load it read last, below it or above it. Without
-    /// OnFindRecord the client knows the end of the view (KAP1E/SLNK_OK_20 reads 20 rows and nothing more).
-    pub(super) fn next_load_due(&mut self, st: &St, down: bool) -> Result<bool, Signal> {
+    /// Whether the view of the part `st` may hold rows past the full load it read last, below it or above it. Without OnFindRecord
+    /// the client knows the end of the view (KAP1E/SLNK_OK_20 reads 20 rows and nothing more).
+    pub(super) fn rows_past_load(&mut self, st: &St, down: bool) -> Result<bool, Signal> {
         let above = self.rows_held_above(st)?;
         let (held, full) = {
             let p = st.borrow();
@@ -29,10 +32,12 @@ impl Session {
             };
             (p.window.len(), full)
         };
-        if !full || !self.editable_part(st)? {
-            return Ok(false);
-        }
-        Ok(self.declares(st, "onfindrecord") || self.view_row_count(st)? as usize > held)
+        Ok(full && (self.declares(st, "onfindrecord") || self.view_row_count(st)? as usize > held))
+    }
+
+    /// `rows_past_load` for a load that only an editable part reads.
+    pub(super) fn next_load_due(&mut self, st: &St, down: bool) -> Result<bool, Signal> {
+        Ok(self.editable_part(st)? && self.rows_past_load(st, down)?)
     }
 
     /// How many rows the part `st` holds above the row it stands on.

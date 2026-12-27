@@ -116,16 +116,16 @@ impl Session {
         Ok(())
     }
 
-    /// `Last()` on the part `st` starts; whether the part follows the rule. A full load asks for its end first.
+    /// `Last()` on the part `st` starts: a full load asks for its end first. Whether the row it goes to stays unread: on an editable
+    /// part (BAP1E/LAST2_SEL2_OK_21 `SEL2[2R21 2R21 2sel`, not editable BAP1R/LAST2_SEL2_OK_21 `SEL2[2R21 2sel`).
     pub(super) fn landed_part_before_last(&mut self, st: &St) -> Result<bool, Signal> {
         if !self.is_landed_part(st) {
             return Ok(false);
         }
-        let asks = self.load_without_end(st) || self.next_load_due(st, true)?;
-        if asks {
+        if self.load_without_end(st) || self.rows_past_load(st, true)? {
             self.read_next_load(st, true, LoadRows::ToEnd)?;
         }
-        Ok(asks || self.editable_part(st)?)
+        self.editable_part(st)
     }
 
     /// The part `st` saved the row the test typed in: a call that goes to a row runs its pending read with the save
@@ -205,26 +205,23 @@ impl Session {
             && h.parts.iter().any(|(_, p)| Rc::ptr_eq(p, part))
     }
 
-    /// Whether the SetValue that runs on a linking field of `host` lands `part` on the lowest row of its new view, at any row count:
-    /// a descending part without OnFindRecord in its primary key or in a key that starts with a link field (QDP1E/SLNK_OK_45,
-    /// KDP1E/G_SLNK_OK_19, without a row trigger QDP0E/SLNK_SEL2_OK_2), and after a test filter a part sorted by a key the link does
-    /// not bind (UAP3E/G_SLNK_OK_3). One row lands the same without it.
-    pub(super) fn link_lands_part_from_blank(&mut self, host: &St, part: &St) -> Result<bool, Signal> {
+    /// The SetValue that runs on a linking field of `host` changes the view of `part`: the row its client read last, from which it
+    /// finds its row in the new view (`landed_part_from_row`). A client that reads no more from there than the row it stands on
+    /// has no read pending. None: the part does not follow the rule.
+    pub(super) fn link_finds_part_from(&mut self, host: &St, part: &St) -> Result<Option<Vec<Value>>, Signal> {
         let control = Self::tree_root(part).1;
         let follows = host.borrow().lookup_reads == LookupReads::Followed && !host.borrow().tree_calls_unknown;
         if !Self::host_field_written(host, part)
             || !Self::on_stored_row(part)
             || !(follows && control.is_some_and(|c| self.linked_lookup_page_facts(host, part, c)))
+            || self.view_row_count(part)? == 0
         {
-            return Ok(false);
+            return Ok(None);
         }
-        let rec = self.page_rec(part);
-        let bound = rec.borrow().key == 0 || self.sorted_by_link_field(host, part)?;
-        let lands = match bound {
-            true => !rec.borrow().ascending && !self.declares(part, "onfindrecord"),
-            false => !part.borrow().test_filters.is_empty() && self.is_landed_part(part),
-        };
-        Ok(lands && self.view_row_count(part)? >= 2)
+        let stands_on = self.page_rec(part).borrow().fields.to_vec();
+        let p = part.borrow();
+        let read_last = p.agr_row.as_ref().and_then(|k| p.window.iter().find(|w| Self::same_key(&w.key, k)));
+        Ok(Some(read_last.map_or(stands_on, |row| row.stored.clone())))
     }
 
     /// Whether the key `part` is sorted by starts with a field its SubPageLink sets.
@@ -244,15 +241,11 @@ impl Session {
         }))
     }
 
-    /// The part `part` lands on the row of its new view with the lowest primary key and reads up; the read of that row stays
-    /// pending (NDPP1E/SLNK_OK_3 `SLNK[... 2R51 2R52 2R100] OK[2R51]`).
-    pub(super) fn landed_part_from_blank(&mut self, part: &St) -> Result<(), Signal> {
+    /// The part `part` finds its row in its new view with `=><` from `row` and reads the rows around it; the read of the row it stands
+    /// on stays pending after a read upward (NDPP1E/SLNK_OK_3 `SLNK[... 2R51 2R52 2R100] OK[2R51]`).
+    pub(super) fn landed_part_from_row(&mut self, part: &St, row: Vec<Value>) -> Result<(), Signal> {
         assume(Assumption::LinkedPartFilterLanding);
-        let rec = self.page_rec(part);
-        let lowest = Rc::new(RefCell::new(rec.borrow().clone()));
-        (lowest.borrow_mut().key, lowest.borrow_mut().ascending) = (0, true);
-        self.record_op(al_builtins::record_op::RecordOp::FindFirst, &lowest, &mut [])?;
-        rec.borrow_mut().fields = lowest.borrow().fields.clone();
+        self.page_rec(part).borrow_mut().fields = row.into();
         self.read_part_from_its_row(part, "=><")
     }
 
