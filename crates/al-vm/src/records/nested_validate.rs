@@ -270,10 +270,10 @@ impl Session {
     /// ByValueHandOnEdgeCells.al :1379-1402), a table (a procedure, OnInsert, OnModify, OnDelete, OnRename, a field's
     /// OnValidate: :2489-2564, :1425-1494), the OnAction of a page action (:2421-2466) and the procedures of that page it calls,
     /// or a report (a procedure or a trigger, whatever the dataset: corpus PRs 2268 and 2962, objects/report/general/
-    /// ByValueReportCaller.al and ByValueValidateReportShapes.al). The frames of the test runner below the test method are not
-    /// read. The answer does not depend on how many calls lie between a trigger and the statement. Kept as main answers:
-    /// a reportextension's own code, a query, an XmlPort, and a page's OnAfterGetRecord (:1553-1573: the page whose Rec it is
-    /// has no route to read while it opens, and its cells have no filter a copy could lose).
+    /// ByValueReportCaller.al :6312-6417, ByValueValidateReportShapes.al :61-213). The frames of the test runner below the
+    /// test method are not read. The answer does not depend on how many calls lie between a trigger and the statement. Kept
+    /// as main answers: a reportextension's own code, a query, an XmlPort, and a page's OnAfterGetRecord (:1553-1573: the
+    /// page whose Rec it is has no route to read while it opens, and its cells have no filter a copy could lose).
     fn validate_statement_has_cells(&self, depth: usize) -> bool {
         let routine_at = |i: usize| self.frames.get(i).zip(self.call_stack.get(i));
         let is_test_method = |i: usize| {
