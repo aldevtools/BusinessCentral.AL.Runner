@@ -28,20 +28,37 @@ pub(crate) fn plain_secondary_key(t: &TableDef, schema: &al_ir::Table, k: usize)
         && schema.key_props.get(k).is_some_and(Vec::is_empty)
 }
 
-/// Whether field `i` is alone in exactly one key, a secondary key the table declares whose one property is `Unique = true`
-/// (corpus:table:"REC Decimal Unique" `key(UniqueAmount; Amount) { Unique = true; }`): the shape the temporary-table lookup is pinned for.
-fn unique_alone(t: &TableDef, schema: &al_ir::Table, i: usize) -> bool {
+/// The properties of the one key that holds the Decimal column `i` of table `t`, when that is a secondary key of `i` alone and the table
+/// itself declares both the field and the key.
+fn alone_in_one_key<'a>(t: &TableDef, schema: &'a al_ir::Table, i: usize) -> Option<&'a [(String, String)]> {
     let mut holding = schema.keys.iter().enumerate().filter(|(_, key)| key.contains(&i));
     let (Some((key, fields)), None) = (holding.next(), holding.next()) else {
-        return false;
+        return None;
     };
-    key != 0
+    let declared = key != 0
         && column(t, i)
         && fields.as_slice() == [i]
         && schema.fields.get(i).is_some_and(|s| s.declared_in == Some(t.object))
-        && schema.key_declared_in.get(key) == Some(&Some(t.object))
-        && matches!(schema.key_props.get(key).map(Vec::as_slice),
-            Some([(n, v)]) if n.eq_ignore_ascii_case("Unique") && v.trim().eq_ignore_ascii_case("true"))
+        && schema.key_declared_in.get(key) == Some(&Some(t.object));
+    schema.key_props.get(key).filter(|_| declared).map(Vec::as_slice)
+}
+
+/// Whether field `i` is alone in exactly one key, a secondary key the table declares whose one property is `Unique = true`
+/// (corpus:table:"REC Decimal Unique" `key(UniqueAmount; Amount) { Unique = true; }`): the shape the temporary-table lookup is pinned for.
+fn unique_alone(t: &TableDef, schema: &al_ir::Table, i: usize) -> bool {
+    matches!(alone_in_one_key(t, schema, i),
+        Some([(n, v)]) if n.eq_ignore_ascii_case("Unique") && v.trim().eq_ignore_ascii_case("true"))
+}
+
+/// The refusal of a DataTransfer source or destination filter that no corpus case measures: a value of more than 20 decimals on a field
+/// alone in one key without properties. On every other field the filter is compared with the stored rows as any database filter.
+pub(crate) fn transfer_filter_refused(t: &TableDef, schema: &al_ir::Table, filters: &FilterSet) -> Option<String> {
+    let f = (filters.iter())
+        .find(|f| long_filter(t, f) && alone_in_one_key(t, schema, f.field).is_some_and(<[_]>::is_empty))?;
+    Some(format!(
+        "DataTransfer with a filter on field {} of table {} by a Decimal value of more than 20 decimals (how the column compares it is not measured)",
+        t.fields[f.field].name, t.name
+    ))
 }
 
 /// The primary key `pk` of a stored table as the column holds it: `Get`, `Find('=')`, `Modify`, `Rename` and `Delete` look for the cut value
@@ -120,8 +137,8 @@ fn whole_key_value(t: &TableDef, f: &FieldFilter) -> bool {
 /// The filters of a read that fetches rows of the database (the Find methods, `Next`, a report, an XmlPort, a Lookup FlowField): a one-value
 /// filter with more than 20 decimals on the field that is the whole primary key finds no row (corpus-pr2547:"Dec Key PK Tests"/Read_SetRange_28Decimals,
 /// corpus-pr2655:"DKR FlowField Tests"/FlowFieldLookup_WholePrimaryKeyFindsNothing). A read of the rows as a set finds the row by the cut value.
-/// Report, request page and XmlPort fetches, and query, TableRelation, CalcFormula, CalcSum, CountApprox, Truncate and DataTransfer set
-/// reads have no merged corpus case: all but DataTransfer are in open corpus PR 2981; the assumption entry names them.
+/// Report, request page and XmlPort fetches, and query, TableRelation, CalcFormula, CalcSum, CountApprox and Truncate set reads are in open
+/// corpus PR 2981; the assumption entry names them. DataTransfer is not measured by a corpus case ([`transfer_filter_refused`]).
 pub(crate) fn fetch_filters(t: &TableDef, filters: &mut [FieldFilter]) {
     for f in filters.iter_mut().filter(|f| whole_key_value(t, f)) {
         assume(Assumption::DecimalColumnCutsTwentyPlaces);
@@ -161,16 +178,16 @@ impl crate::Session {
         Ok((stored, flow_fields))
     }
 
-    /// The filters of `given` as a page takes them from the record it is handed: each value of a Decimal column rounded to 18 decimals
-    /// (corpus-pr2655:"DKR Nested Page Tests"/PageFilter_OnValidate_TinyValuePassedAsTextWithEighteenDecimals,
-    /// corpus-pr2655:"DKR Nested Page Tests"/PageFilter_OnValidate_ValueNearTwoRoundedToEighteenDecimalsIsTwo). No case measures an exact
-    /// half at 18 decimals: such a value stays as given. A temporary record keeps them.
-    pub(crate) fn page_filters(&self, given: &RecordState) -> FilterSet {
+    /// The filters of `given` as a page with source record `own` takes them from the record it is handed: each value of a Decimal column
+    /// rounded to 18 decimals (corpus-pr2981:"DKV Page Report Tests"/Page_FilteredRecord_FirstOfTwoKeyFields). No case measures an exact
+    /// half at 18 decimals: such a value stays as given. The rows of a temporary record, handed or the page's own (SourceTableTemporary),
+    /// keep every decimal, and so do the filters over them.
+    pub(crate) fn page_filters(&self, given: &RecordState, own: &RecordState) -> FilterSet {
         let mut filters = given.filters.clone();
         let Some(t) = self.engine.tables[given.table as usize].as_ref() else {
             return filters;
         };
-        if given.temporary || !filters.iter().any(|f| column(t, f.field)) {
+        if given.temporary || own.temporary || !filters.iter().any(|f| column(t, f.field)) {
             return filters;
         }
         for f in filters.iter_mut().filter(|f| column(t, f.field)) {
@@ -186,9 +203,10 @@ impl crate::Session {
         filters
     }
 
-    /// Whether bulk write `method` on `rec` finds nothing: the exception of [`fetch_filters`] for a ModifyAll or DeleteAll that must go row
-    /// by row ([`Session::bulk_goes_by_row`]: a trigger of the table or of an extension with RunTrigger, a subscriber, a database trigger;
-    /// corpus-pr2655:"DKR ModifyAll Tests", corpus-pr2655:"DKR DeleteAll Tests").
+    /// Whether bulk write `method` on `rec` finds nothing: the exception of [`fetch_filters`] for a ModifyAll or DeleteAll that runs code
+    /// for each row ([`Session::bulk_runs_row_code`]: a trigger of the table or of an extension with RunTrigger, a subscriber, a database
+    /// trigger; corpus-pr2655:"DKR ModifyAll Tests", corpus-pr2655:"DKR DeleteAll Tests"). A DeleteAll that goes row by row for a Media
+    /// field alone has no measurement: it finds the row, as before.
     pub(crate) fn decimal_fetch_finds_nothing(
         &mut self,
         rec: &Rec,
@@ -200,10 +218,10 @@ impl crate::Session {
             let r = rec.borrow();
             !r.temporary && r.filters.iter().any(|f| whole_key_value(t, f))
         };
-        let found = whole && self.bulk_goes_by_row(rec, method, args)?;
-        if found {
+        let nothing = whole && self.bulk_runs_row_code(rec, method, args)?;
+        if nothing {
             assume(Assumption::DecimalColumnCutsTwentyPlaces);
         }
-        Ok(found)
+        Ok(nothing)
     }
 }

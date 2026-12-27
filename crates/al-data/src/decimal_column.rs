@@ -36,23 +36,37 @@ pub fn column(t: &TableDef, i: usize) -> bool {
 }
 
 /// The value the column holds for the value `v` of field `field`, when the column changes it.
-pub fn column_value(t: &TableDef, field: usize, v: &Value) -> Option<Value> {
+fn held(t: &TableDef, field: usize, v: &Value) -> Option<Value> {
     let Value::Decimal(d) = v else { return None };
     let c = cut(d)?;
-    column(t, field).then(|| {
-        assume(Assumption::DecimalColumnCutsTwentyPlaces);
-        Value::Decimal(c)
-    })
+    column(t, field).then_some(Value::Decimal(c))
+}
+
+/// [`held`] for a value a statement compares or looks for.
+pub fn column_value(t: &TableDef, field: usize, v: &Value) -> Option<Value> {
+    held(t, field, v).inspect(|_| assume(Assumption::DecimalColumnCutsTwentyPlaces))
 }
 
 /// `row` (a database table's) with its Decimal fields as the columns hold them.
 pub fn store(t: &TableDef, row: &mut [Value]) {
     for i in 0..t.fields.len().min(row.len()) {
-        if let Some(c) = column_value(t, i, &row[i]) {
+        if let Some(c) = held(t, i, &row[i]) {
+            if write_assumed(t, i) {
+                assume(Assumption::DecimalColumnCutsTwentyPlaces);
+            }
             row[i] = c;
         }
     }
 }
+
+/// Whether the cut of a value written into field `i` rests on the assumption: a field a key holds, and until the pinned corpus has
+/// corpus-pr2655:"DKR Stored Value Tests"/Insert_EveryColumnKeyOrNotHoldsTwentyDecimals (`NoKey`) also a field in no key.
+fn write_assumed(t: &TableDef, i: usize) -> bool {
+    NO_KEY_WRITE_ASSUMED || t.keys.iter().any(|k| k.contains(&i))
+}
+
+/// The one switch for the write into a field in no key: the corpus update that pins the test above deletes this constant and its use.
+const NO_KEY_WRITE_ASSUMED: bool = true;
 
 /// `filters` as the columns of database table `t` compare them: every value of a filter on a Decimal field cut, for every filter form and
 /// filter group.

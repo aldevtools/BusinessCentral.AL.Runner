@@ -79,10 +79,11 @@ impl Session {
         }
         // A row that is not stored (:2229, :2242) and a new key that is stored (:2178, :2191) get their own errors first.
         let store_err = |e: al_data::StoreError| Signal::unsupported(format!("{e}"));
-        let Some(stored) = self.store.get(cx, t, &t.primary_key(old)).map_err(store_err)? else {
+        let key = |row: &[Value]| crate::decimal_column::stored_key(t, t.primary_key(row));
+        let Some(stored) = self.store.get(cx, t, &key(old)).map_err(store_err)? else {
             return Ok(None);
         };
-        if self.store.get(cx, t, &t.primary_key(new)).map_err(store_err)?.is_some() {
+        if self.store.get(cx, t, &key(new)).map_err(store_err)?.is_some() {
             return Ok(None);
         }
         let texts = |k: usize| -> Result<[String; 2], Signal> {
