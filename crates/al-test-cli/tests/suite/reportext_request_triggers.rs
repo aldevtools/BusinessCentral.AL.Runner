@@ -6,6 +6,8 @@
 //! its own control. Also the extension control on a base variable that no base control shows
 //! (corpus:"LT W9 RpExt Controls"/Run_NoBaseControl_ReachesTheRun).
 
+use crate::reportext_xapp_order::run_marked;
+use al_builtins::assumptions::Assumption;
 use al_test_cli::report::Outcome;
 
 fn outcomes(src: &str) -> Vec<(String, Outcome)> {
@@ -381,4 +383,41 @@ fn a_write_to_the_shared_traces_table_while_the_page_is_open_runs() {
 fn another_add_body_runs() {
     let other = TRACE_ADD.replace("Lines.Add(Line);", "Lines.Add(Line); Count += 1;");
     passes(&trace_outcome(&other, &static_run(PINNED_LOG)), "counting Add");
+}
+
+/// Lookup, AssistEdit and DrillDown of a field the extension adds are corpus PR 2391 `N1_Kind_*`, not pinned: a run of a page
+/// that declares one is a flagged pass, and so is an AssistEdit of a base field, which runs OnAfterGetCurrRecord once more.
+#[test]
+fn an_unpinned_field_trigger_of_the_extension_flags_the_run() {
+    let flagged = |rp: &str, handler: &str| {
+        let src = format!(
+            "{COMMON}{}{}{}",
+            // The base field F1 gets an OnAssistEdit, for the handler to invoke.
+            report(VALIDATE, "").replace(
+                "trigger OnValidate()",
+                "trigger OnAssistEdit() begin end; trigger OnValidate()"
+            ),
+            extension(rp),
+            tests_handled("Report.RunModal(Report::\"R\", true);", handler)
+        );
+        let (o, hits) = run_marked(&[(&src, &[])], &["app".to_string()]);
+        let [(_, outcome)] = &o[..] else { panic!("{o:?}") };
+        passes(outcome, rp);
+        let hits: Vec<Assumption> = hits.into_iter().flat_map(|(_, h)| h).collect();
+        assert!(hits.contains(&Assumption::RpextRequestPageSteps), "{rp}: {hits:?}");
+    };
+    for trigger in [
+        "OnLookup(var T: Text): Boolean begin exit(false); end;",
+        "OnAssistEdit() begin end;",
+        "OnDrillDown() begin end;",
+    ] {
+        let rp = format!(
+            "layout {{ addlast(Content) {{ field(X; Note) {{ ApplicationArea = All; trigger {trigger} }} }} }}"
+        );
+        flagged(&rp, "RP.OK().Invoke();");
+    }
+    flagged(
+        "trigger OnOpenPage() begin end;",
+        "RP.F1.AssistEdit(); RP.OK().Invoke();",
+    );
 }

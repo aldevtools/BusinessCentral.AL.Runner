@@ -326,7 +326,8 @@ pub(crate) fn request_page_triggers_run(exts: &[(usize, ast::Object)], changing:
 /// The assumptions the triggers on the request pages of `exts` rest on, marked when the page opens: the order of the
 /// extensions (`ext_order::order_assumption`), and `RpextRequestPageSteps` when an extension is of another app than the
 /// report (corpus PR 1960 cell 19, corpus PR 2391 `XApp_*`) or the report's page `rp` and an extension's both declare
-/// OnQueryClosePage (corpus PR 2391 `N1_Query_*`, `N2_Query_*`).
+/// OnQueryClosePage (corpus PR 2391 `N1_Query_*`, `N2_Query_*`), or an extension's declares OnLookup, OnAssistEdit or
+/// OnDrillDown (corpus PR 2391 `N1_Kind_*`).
 pub(crate) fn request_trigger_assumes(
     ws: &Workspace,
     (oi, rp): (usize, Option<&ast::Section>),
@@ -343,10 +344,20 @@ pub(crate) fn request_trigger_assumes(
             .flat_map(|(_, x)| x.sections())
             .any(|s| s.name().eq_ignore_ascii_case("requestpage") && query_close(&s));
     let other_app = exts.iter().any(|(e, _)| ws.objects[*e].app != ws.objects[oi].app);
+    fn field_kind(s: &ast::Section) -> bool {
+        const KINDS: [&str; 3] = ["OnLookup", "OnAssistEdit", "OnDrillDown"];
+        s.triggers()
+            .any(|t| t.is_trigger() && KINDS.iter().any(|k| t.name().eq_ignore_ascii_case(k)))
+            || s.sections().any(|c| field_kind(&c))
+    }
+    let unpinned_kind = exts
+        .iter()
+        .flat_map(|(_, x)| x.sections())
+        .any(|s| s.name().eq_ignore_ascii_case("requestpage") && field_kind(&s));
     Vec::from_iter(
         super::ext_order::order_assumption(ws, exts)
             .into_iter()
-            .chain((other_app || both_query_close).then_some(Assumption::RpextRequestPageSteps)),
+            .chain((other_app || both_query_close || unpinned_kind).then_some(Assumption::RpextRequestPageSteps)),
     )
 }
 

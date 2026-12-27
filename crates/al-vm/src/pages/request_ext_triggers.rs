@@ -156,6 +156,7 @@ impl Session {
             && !self.has_source(st)
             && self.request_ext_triggers(st.borrow().object as usize)
         {
+            assume(Assumption::RpextRequestPageSteps);
             self.page_trigger(st, "onaftergetcurrrecord", vec![])?;
         }
         Ok(())
