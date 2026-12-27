@@ -30,28 +30,29 @@ const TYPES: [&str; 10] = [
     "cardpart",
 ];
 
-impl Session {
-    /// Whether the page declares no OnAfterGetRecord of its own and reads its rows as if it declared an empty one, because
-    /// a subscriber listens to its OnAfterGetRecordEvent.
-    pub(in crate::pages) fn row_event_without_trigger(&self, st: &St) -> bool {
-        let engine = self.engine();
-        let object = st.borrow().object as usize;
-        engine.program.objects[object].is_kind(al_ir::ObjKind::Page)
-            && engine
-                .events
-                .only_automatic_subscribers(object, "onaftergetrecordevent")
-            && !page_of(&engine, st)
-                .triggers
-                .iter()
-                .any(|(n, _)| n == "onaftergetrecord")
-            && self.has_source(st)
-            && TYPES.contains(&engine.object_facts[object].page_type_lower())
-    }
+/// Whether page `object` declares no OnAfterGetRecord of its own and reads its rows as if it declared an empty one, because
+/// a subscriber listens to its OnAfterGetRecordEvent.
+pub(in crate::pages) fn applies(engine: &Engine, object: usize) -> bool {
+    let o = &engine.program.objects[object];
+    let undeclared = |page: &ir::Page| !page.triggers.iter().any(|(n, _)| n == "onaftergetrecord");
+    o.is_kind(al_ir::ObjKind::Page)
+        && o.rec_slot.is_some()
+        && o.page.as_ref().is_some_and(undeclared)
+        && TYPES.contains(&engine.object_facts[object].page_type_lower())
+        && engine
+            .events
+            .only_automatic_subscribers(object, "onaftergetrecordevent")
+}
 
-    /// Marks the assumption when such a page opens.
-    pub(in crate::pages) fn mark_row_event_without_trigger(&self, st: &St) {
-        if self.row_event_without_trigger(st) {
-            assume(Assumption::RowEventWithoutTrigger);
-        }
+/// Whether page `object` has no trigger of its own, the empty OnAfterGetRecord it reads its rows as if it declared included.
+pub(in crate::pages) fn no_own_trigger(engine: &Engine, object: usize) -> bool {
+    let page = engine.program.objects[object].page.as_ref();
+    page.is_some_and(|p| p.triggers.is_empty()) && !applies(engine, object)
+}
+
+/// Marks the assumption when such a page opens.
+pub(in crate::pages) fn mark(engine: &Engine, object: usize) {
+    if applies(engine, object) {
+        assume(Assumption::RowEventWithoutTrigger);
     }
 }

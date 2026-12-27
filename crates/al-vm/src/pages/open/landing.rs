@@ -130,7 +130,8 @@ impl Session {
     pub(in crate::pages) fn declares(&self, st: &St, name: &str) -> bool {
         let engine = self.engine();
         page_of(&engine, st).triggers.iter().any(|(n, _)| n == name)
-            || (name == "onaftergetrecord" && self.row_event_without_trigger(st))
+            || (name == "onaftergetrecord"
+                && crate::pages::row_event_without_trigger::applies(&engine, st.borrow().object as usize))
     }
 
     /// FindFirst (`which` "-") or FindLast ("+") of the page's rowset. A page that declares

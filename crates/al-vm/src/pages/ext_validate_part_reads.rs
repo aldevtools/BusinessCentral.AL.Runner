@@ -282,7 +282,7 @@ pub(in crate::pages) fn chart_card_measured(engine: &Engine, object: usize) -> b
     engine.object_facts[object].page_type == Some(al_ir::PageType::from_text("cardpart"))
         && properties_measured
         && table_measured
-        && page.triggers.is_empty()
+        && row_event_without_trigger::no_own_trigger(engine, object)
         && page.ext_triggers.is_empty()
         && page.extensions.is_empty()
         && page.dropped_parts == page.user_controls
@@ -503,7 +503,7 @@ pub(in crate::pages) fn part_page_measured(engine: &Engine, object: usize, shape
         && normal_table
         && properties == expected
         && (temporary == Some(true)) == (shape == PartShape::ExtensionCardPart)
-        && page.triggers.is_empty()
+        && row_event_without_trigger::no_own_trigger(engine, object)
         && page.ext_triggers.is_empty()
         && page.extensions.is_empty()
         && page.action_areas.is_empty()

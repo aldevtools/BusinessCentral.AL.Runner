@@ -81,7 +81,8 @@ impl Session {
         };
         // No page trigger of its own or of an extension, and a stored source table.
         let quiet = |p: &ir::Page, o: usize| -> Result<bool, Signal> {
-            Ok(p.triggers.is_empty() && p.ext_triggers.is_empty() && !on(o, "SourceTableTemporary")?)
+            let silent = row_event_without_trigger::no_own_trigger(&engine, o) && p.ext_triggers.is_empty();
+            Ok(silent && !on(o, "SourceTableTemporary")?)
         };
         let page = page_of(&engine, st);
         // A ListPart of a Document whose page triggers are exactly OnAfterGetRecord, OnNewRecord and OnAfterGetCurrRecord

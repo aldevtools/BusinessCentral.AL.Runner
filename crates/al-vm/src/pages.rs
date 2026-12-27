@@ -1281,7 +1281,7 @@ impl Session {
                 );
             }
             if ev == "onaftergetrecordevent" {
-                self.mark_row_event_without_trigger(st);
+                row_event_without_trigger::mark(&engine, object);
             }
             if *o == object
                 && ev.starts_with("on")
