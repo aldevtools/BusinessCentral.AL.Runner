@@ -925,7 +925,7 @@ codeunit 50000 "T" { Subtype = Test;
 /// Corpus PR 2687, codeunit "WB7 Rename Cascade Tests" (Triggers_*): a table extension's `OnAfterRename` runs while the
 /// related rows still hold the old value; then each related row raises `OnAfterModifyEvent` (xRec with the new value) or,
 /// when its key changes, `OnAfterRenameEvent` (xRec with the old key), RunTrigger false; then the renamed table's
-/// `OnAfterRenameEvent`. The Before events of related rows are not measured: none is raised, and the pass is flagged.
+/// `OnAfterRenameEvent`. The Before events of related rows are not measured: none is raised, and only a subscriber of one flags the pass.
 #[test]
 fn a_rename_raises_the_related_rows_events_after_the_extensions_on_after_rename() {
     let src = r#"table 50001 "Host" { fields { field(1; "No."; Code[10]) { } } keys { key(PK; "No.") { Clustered = true; } } }
@@ -936,6 +936,8 @@ table 50005 "Quiet" { fields { field(1; "No."; Code[10]) { } } keys { key(PK; "N
 table 50006 "QuietSub" { fields { field(1; "No."; Integer) { } field(2; Ref; Code[10]) { TableRelation = "Quiet"; } } keys { key(PK; "No.") { Clustered = true; } } }
 table 50007 "Early" { fields { field(1; "No."; Code[10]) { } } keys { key(PK; "No.") { Clustered = true; } } }
 table 50008 "EarlySub" { fields { field(1; "No."; Integer) { } field(2; Ref; Code[10]) { TableRelation = "Early"; } } keys { key(PK; "No.") { Clustered = true; } } }
+table 50009 "Both" { fields { field(1; "No."; Code[10]) { } } keys { key(PK; "No.") { Clustered = true; } } }
+table 50010 "BothLine" { fields { field(1; Ref; Code[10]) { TableRelation = "Both"; } } keys { key(PK; Ref) { Clustered = true; } } }
 tableextension 50000 "Host Ext" extends "Host" {
   trigger OnAfterRename() var S: Record "Sub"; L: Codeunit "Logs"; begin S.ChangeCompany(Rec.CurrentCompany()); if S.FindFirst() then L.Add('ext ' + S.Ref) else L.Add('ext'); end; }
 codeunit 50001 "Logs" {
@@ -947,7 +949,11 @@ codeunit 50001 "Logs" {
   [EventSubscriber(ObjectType::Table, Database::"Host", OnAfterRenameEvent, '', false, false)] local procedure Hosted(var Rec: Record "Host"; var xRec: Record "Host")
   begin Add('after ' + xRec."No." + '>' + Rec."No."); end;
   [EventSubscriber(ObjectType::Table, Database::"EarlySub", OnBeforeModifyEvent, '', false, false)] local procedure Before(var Rec: Record "EarlySub")
-  begin Add('before'); end; }
+  begin Add('before'); end;
+  [EventSubscriber(ObjectType::Table, Database::"BothLine", OnBeforeRenameEvent, '', false, false)] local procedure BeforeKey(var Rec: Record "BothLine")
+  begin Add('before'); end;
+  [EventSubscriber(ObjectType::Table, Database::"BothLine", OnAfterRenameEvent, '', false, false)] local procedure AfterKey(var Rec: Record "BothLine"; var xRec: Record "BothLine")
+  begin Add('rename ' + xRec.Ref + '>' + Rec.Ref); end; }
 codeunit 50000 "T" { Subtype = Test;
   local procedure Log() T: Text var L: Record "Log"; begin if L.FindSet() then repeat T += L.T + ';'; until L.Next() = 0; L.DeleteAll(); end;
   local procedure Company() var C: Record Company; L: Record "Log"; begin
@@ -962,6 +968,8 @@ codeunit 50000 "T" { Subtype = Test;
   [Test] procedure NoRows() begin Run(false, false, 'ext;after A>B;'); end;
   [Test] procedure NoListeners() var H: Record "Quiet"; S: Record "QuietSub"; begin
     H."No." := 'A'; H.Insert(); S."No." := 1; S.Ref := 'A'; S.Insert(); H.Rename('B'); S.Get(1); if S.Ref <> 'B' then Error('not followed'); end;
+  [Test] procedure BeforeAndAfter() var H: Record "Both"; N: Record "BothLine"; Got: Text; begin
+    Company(); H."No." := 'A'; H.Insert(); N.Ref := 'A'; N.Insert(); H.Rename('B'); Got := Log(); if Got <> 'rename A>B;' then Error('%1', Got); end;
   [Test] procedure OnlyBefore() var H: Record "Early"; S: Record "EarlySub"; begin
     Company(); H."No." := 'A'; H.Insert(); S."No." := 1; S.Ref := 'A'; S.Insert(); H.Rename('B'); if Log() <> '' then Error('raised'); end; }"#;
     let out = ext_event_hits(src, None);
@@ -969,11 +977,12 @@ codeunit 50000 "T" { Subtype = Test;
     const EVENTS: &str = "rename-raises-related-row-events";
     const ORDER: &str = "rename-ext-after-runs-before-related-rows";
     for (t, events, order) in [
-        ("Own", true, true),
-        ("Switched", true, true),
+        ("Own", false, true),
+        ("Switched", false, true),
         ("NoRows", false, false),
         ("NoListeners", false, false),
         ("OnlyBefore", true, false),
+        ("BeforeAndAfter", true, false),
     ] {
         let (_, o, ids) = get(t);
         assert_eq!(o, Outcome::Pass, "{t}");

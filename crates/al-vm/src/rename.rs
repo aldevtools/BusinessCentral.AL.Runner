@@ -503,8 +503,9 @@ impl Session {
             ("onbeforemodifyevent", "onaftermodifyevent")
         };
         let raises = self.listened(child, after_event, None)?;
-        // The Before events are not measured and are not raised; the pass is flagged for them too.
-        let flagged = raises || self.listened(child, before, None)?;
+        // The Before events are not measured and are not raised: a subscriber of one flags the pass. The order and the
+        // After events are measured (corpus PR 2687), so they alone flag nothing.
+        let flagged = self.listened(child, before, None)?;
         let mut followed = false;
         for mut row in self.rows_that_follow(cx, t, child, r, old_value.clone(), new)? {
             // A subscriber of an earlier row may have written or removed this one.
