@@ -95,6 +95,22 @@ codeunit 59176 "NB Selected Layout Tests"
     end;
 
     [Test]
+    procedure UnknownNameHtml()
+    begin
+        Selection.SetSelectedLayout('NoSuchLayout', AppId());
+        asserterror Save(Report::"NB Two Layouts", ReportFormat::Html);
+        Code('ReportNoLayout');
+        Used();
+    end;
+
+    [Test]
+    procedure UnknownNameWithColumnCall()
+    begin
+        Selection.SetSelectedLayout('NoSuchLayout', AppId());
+        asserterror Save(Report::"NB Column Call", ReportFormat::Pdf);
+    end;
+
+    [Test]
     procedure SelectedWordLayout()
     begin
         Selection.SetSelectedLayout('WordLayoutNb', AppId());
@@ -133,6 +149,17 @@ codeunit 59176 "NB Selected Layout Tests"
         Events: Codeunit "NB Layout Events";
     begin
         BindSubscription(Events);
+        Selection.SetSelectedLayout('SecondLayout', AppId());
+        Save(Report::"NB Two Layouts", ReportFormat::Pdf);
+    end;
+
+    // Last: the binder is SingleInstance, so the subscriber stays bound.
+    [Test]
+    procedure SelectedWithHiddenLayoutCodeSubscriber()
+    var
+        Binder: Codeunit "NB Binder";
+    begin
+        Binder.Bind();
         Selection.SetSelectedLayout('SecondLayout', AppId());
         Save(Report::"NB Two Layouts", ReportFormat::Pdf);
     end;

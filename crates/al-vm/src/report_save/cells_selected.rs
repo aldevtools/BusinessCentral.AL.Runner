@@ -11,10 +11,14 @@ use super::facts::*;
 use al_builtins::assumptions::Assumption;
 
 const FILE: &str = "reports/layouts-saveas/ReportSelectedLayoutTests.Codeunit.al";
-/// `TwoWorking_SelectSecond`, `Extension_SelectWorking`.
-const SELECTED: &[Pin] = &[pin(FILE, 46), pin(FILE, 355)];
+/// `TwoWorking_SelectSecond`.
+const SELECTED: &[Pin] = &[pin(FILE, 46)];
 /// `SelectWorking_OtherAppId`, `SelectUnknownName`, `ReturnValue_SelectUnknownName`.
 const NO_LAYOUT: &[Pin] = &[pin(FILE, 169), pin(FILE, 200), pin(FILE, 397)];
+/// Html (codeunit 79507), as a statement: `SelectWorking`, `SelectBroken`.
+const HTML_SELECTED: &[Pin] = &[pin(FILE, 731), pin(FILE, 743)];
+/// Html (codeunit 79507), as a statement: `SelectUnknownName` fails with ReportNoLayout, not with the format.
+const HTML_NO_LAYOUT: &[Pin] = &[pin(FILE, 755)];
 
 /// Under a selection BC raises no SelectedBuiltinLayoutType (`TwoWorking_SelectSecond` `first events`).
 const SELECTED_EVENTS: &[&str] = &["selectedbuiltinlayouttype"];
@@ -39,16 +43,20 @@ pub(super) fn held_layout_rows(t: &mut Vec<Cell>) {
                 selection: Is(selection),
                 ..Key::ANY
             };
-            // An RDLC layout gives no Html, selected or not; a name without a layout answers the same there.
+            // An RDLC layout gives no Html, selected or not. A name without a layout fails as for every format.
             if format == Format::Html {
-                for selection in [Selection::TempDeclared, Selection::TempNoLayout] {
-                    t.push(cell(
-                        key(selection),
-                        Answer::False(ErrorId::UnsupportedFormat),
-                        Events::NotRaised(super::cells::UNSUPPORTED_EVENTS),
-                        marks(SELECTED),
-                    ));
-                }
+                t.push(cell(
+                    key(Selection::TempDeclared),
+                    Answer::False(ErrorId::UnsupportedFormat),
+                    Events::NotRaised(super::cells::UNSUPPORTED_EVENTS),
+                    marks(HTML_SELECTED),
+                ));
+                t.push(cell(
+                    key(Selection::TempNoLayout),
+                    Answer::False(ErrorId::NoLayout),
+                    Events::NotRaised(NO_LAYOUT_EVENTS),
+                    marks(HTML_NO_LAYOUT),
+                ));
                 continue;
             }
             t.push(cell(

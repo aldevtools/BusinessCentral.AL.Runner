@@ -330,7 +330,7 @@ impl Session {
 
     /// The one subscriber the registry holds for `event` of Reporting Triggers in `al_ir::REPORT_MANAGEMENT_LAYOUT_EVENTS`
     /// (it registers Base Application's ReportManagement only, `events::Registry::build`).
-    fn report_management_subscriber(&self, event: &str) -> Option<(usize, usize)> {
+    pub(super) fn report_management_subscriber(&self, event: &str) -> Option<(usize, usize)> {
         let subs = self
             .engine
             .events

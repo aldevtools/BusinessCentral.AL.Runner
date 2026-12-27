@@ -76,6 +76,49 @@ reportextension 59174 "NB Extended Ext" extends "NB Extended"
     }
 }
 
+report 59177 "NB Column Call"
+{
+    DefaultRenderingLayout = FirstLayout;
+    dataset
+    {
+        dataitem(Int; Integer)
+        {
+            column(Doubled; Double(Number)) { }
+        }
+    }
+    rendering
+    {
+        layout(FirstLayout) { Type = RDLC; LayoutFile = './src/First.rdlc'; }
+    }
+    local procedure Double(Value: Integer): Integer
+    begin
+        exit(Value * 2);
+    end;
+}
+
+codeunit 59178 "NB Layout Code Sub"
+{
+    EventSubscriberInstance = Manual;
+
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"Reporting Triggers", 'SelectReportLayoutCode', '', false, false)]
+    local procedure LayoutCode()
+    begin
+    end;
+}
+
+codeunit 59179 "NB Binder"
+{
+    SingleInstance = true;
+
+    var
+        Sub: Codeunit "NB Layout Code Sub";
+
+    procedure Bind()
+    begin
+        BindSubscription(Sub);
+    end;
+}
+
 codeunit 59175 "NB Layout Events"
 {
     EventSubscriberInstance = Manual;
