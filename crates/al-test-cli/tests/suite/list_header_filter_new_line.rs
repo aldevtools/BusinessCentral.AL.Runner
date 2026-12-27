@@ -1677,13 +1677,17 @@ codeunit 50100 "HF Tests"
     procedure SaveThenAssignAgain()
     var
         P: TestPage "HF Assign Rows";
+        Row: Record "HF Row";
     begin
         Rows();
+        Row."No." := 'B3';
+        Row.Batch := 3;
+        Row.Insert();
         P.OpenEdit();
         P.BatchCtl.SetValue(3);
         P.SaveThenSet.Invoke();
         P.Close();
-        Same('?', Notes());
+        Same('=0x;B1=3;B2=3;B3=3;', Notes());
     end;
 
     [Test]
@@ -1944,7 +1948,7 @@ fn the_rows_a_fill_read_keep_what_the_page_variables_held() {
 
 /// An assignment that leaves the key blank stores the line as a new row on the measured pages only. A row the view holds,
 /// OnNewRecord and OnInsertRecord keep the answer from before these rules: the value goes to the row the page stood on. A
-/// second assignment after the row is stored has no rule. (A line with a key: the cells below.)
+/// value assigned after `SaveRecord` stored the row is lost (the x_Set_3_Read cell). (A line with a key: the cells below.)
 #[test]
 fn an_assignment_on_the_line_stores_a_row_on_the_measured_pages_only() {
     check(
@@ -1955,11 +1959,7 @@ fn an_assignment_on_the_line_stores_a_row_on_the_measured_pages_only() {
             ("AssignWithOnNewRecord", PASS, true),
             ("AssignWithOnInsertRecord", PASS, true),
             ("SaveThenUpdateStoresARow", PASS, true),
-            (
-                "SaveThenAssignAgain",
-                "CurrPage.Update on a page that shows no row",
-                true,
-            ),
+            ("SaveThenAssignAgain", PASS, true),
         ],
     );
 }
@@ -2383,13 +2383,15 @@ fn a_close_after_the_store_puts_the_line_back() {
             ("b_UClose", PLAIN, "UpdateClose", &[line, ("db", "K001A/0/x/0")]),
             ("b_NSClose", NEW_RECORD, "SaveClose", &[new, ("db", "K001A/1/x/4")]),
             ("b_NUClose", NEW_RECORD, "UpdateClose", &[new, ("db", "K001A/1/x/4")]),
+            // A value assigned between the store and the close is lost.
+            ("b_oSAC", PLAIN, "SaveSetClose", &[line, ("db", "K001A/0/x/0")]),
         ],
         None,
     );
 }
 
-/// No cell shows these: a move, other than the Next above, onto a row held that left the view; an assignment between the store
-/// and the close; and a store whose table code empties the view.
+/// No rule for all versions: Previous onto a row held that a filter of the action took out of the view, which has no cell, and a
+/// store whose table code empties the view (the v_SM_3_3 cells; issue 12195).
 #[test]
 fn a_step_after_the_store_without_a_cell_is_refused() {
     let act = ("Act", "/:R;A;a1A/x;R2;R1A/x;");
@@ -2401,7 +2403,6 @@ fn a_step_after_the_store_without_a_cell_is_refused() {
                 "SaveRank",
                 &[act, ("First", "K002/:R1;R2;R2;C2;"), ("Previous", "")],
             ),
-            ("AssignThenClose", PLAIN, "SaveSetClose", &[("Act", "")]),
             ("StoreEmptiesTheView", MOVED, "Empty", &[("Act", "")]),
         ],
         Some("CurrPage.Update on a page that shows no row"),

@@ -8,8 +8,9 @@
 //! - `CurrPage.Close` after the store: the page drops the values, and nothing is read (`filter_line_close`);
 //! - `Update(false)` alone: the page drops the values, stores nothing and refreshes as after an action that assigned nothing.
 //!
-//! The cells of these rules give the line a key. A line whose key stays blank is measured on a page without OnNewRecord whose view
-//! does not have the row, for one store and no other step after it (`line_outside_view`, `blank_key_row_left_alone`).
+//! A line whose key stays blank follows them when the code asks for the store (the x_Set, x_NSet and x_NSetUF cells; `Update(true)`
+//! there is that store and the read of x_NSetUF, a Close is the one of b_NoSKC). Without such a call it is measured on a page
+//! without OnNewRecord whose view does not have the row (`line_outside_view`).
 //!
 //! `filter_line_store` (by `save_record_now`) stores the row where the code asks for the save; `assigned_line_after_action`
 //! (by `filter_line_after_action`) does the rest.

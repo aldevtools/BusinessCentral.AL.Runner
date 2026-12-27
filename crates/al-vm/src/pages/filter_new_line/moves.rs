@@ -177,7 +177,8 @@ impl Session {
     }
 
     /// Next and Previous from the row the action stored, which the list shows where the line was: after the last row held (the
-    /// x_NSet_*_Next cells). On a line of `New()` it stands elsewhere, with no cell for a move from it.
+    /// x_NSet_*_Next cells for a blank key, v_NSM_3_3S for a key; v_NTM_3_1SPrev and v_NTD_3_2SPrev for Previous: the same on every
+    /// version). On a line of `New()` it stands elsewhere, and the versions differ there (v_NTM_45_1SPrev).
     fn move_off_stored_row(&mut self, st: &St, line: &mut FilterLine, how: PageMethod) -> Result<bool, Signal> {
         let last = st.borrow().window.last().map(|w| w.key.clone());
         let (Some(last), true, false) = (last, st.borrow().window.eof, matches!(line.stood, Stood::Started)) else {
