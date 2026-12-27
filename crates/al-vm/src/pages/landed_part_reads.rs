@@ -402,9 +402,10 @@ impl Session {
     }
 
     /// An Update in the OnValidate of a page variable of the host reached the part `part`. It reads again on a part sorted by its primary
-    /// key, and on another one that stands on the first row it holds of an ascending view (UHP3R/F_M2_OK_3, OKAP1E/O3_SLNK_M2_SEL_OK_2).
-    /// From any other row of such a part BC leaves out the pending read at some row counts (OKAP3E/LAST_M2_SEL_OK_2 `M2[hVal R2 F=>:12
-    /// ...]`, OKDP1E/O3_SLNK_M2_SEL_OK_21): the rule ends there.
+    /// key (UHP3R/F_M2_OK_3), and on another one that holds one load of an ascending view and stands on its first row
+    /// (OKAP1E/O3_SLNK_M2_SEL_OK_2) or is not editable and holds more loads (OKAP1R/LAST_M2_SEL_OK_21). In the other states of such a
+    /// part BC leaves out the pending read at some row counts (OKAP3E/LAST_M2_SEL_OK_2 `M2[hVal R2 F=>:12 ...]`,
+    /// OKDP1E/O3_SLNK_M2_SEL_OK_21): the rule ends there.
     fn landed_part_after_update(&mut self, part: &St) -> Result<bool, Signal> {
         if !self.is_landed_part(part) {
             return Ok(false);
@@ -414,7 +415,12 @@ impl Session {
             let r = rec.borrow();
             (r.key == 0, r.ascending)
         };
-        if !primary && !(ascending && self.stands_on(part, part.borrow().window.first())?) {
+        let measured = primary
+            || match Self::loads_held(part) {
+                1 => ascending && self.stands_on(part, part.borrow().window.first())?,
+                _ => !self.editable_part(part)?,
+            };
+        if !measured {
             Self::end_landings(part);
             return Ok(false);
         }
