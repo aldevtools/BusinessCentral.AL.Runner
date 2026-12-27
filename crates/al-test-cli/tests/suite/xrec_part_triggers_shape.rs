@@ -1,7 +1,6 @@
-//! A ListPart with page triggers inside a Document, whose page extension's OnAfterValidate reads xRec: the base trigger's xRec
-//! is pinned only for a part whose page triggers are exactly OnAfterGetRecord, OnNewRecord and OnAfterGetCurrRecord
-//! (corpus:"PXT Part Triggers Save Tests"). A part with only some of them is not measured and stays refused,
-//! as before that pin (review of runner PR 7800).
+//! A ListPart with page triggers inside a Document, whose page extension's OnAfterValidate reads xRec: pinned for the
+//! three triggers of the first probe (corpus:"PXT Part Triggers Save Tests"); other measured triggers run through the
+//! assumption `xrec-triggered-part-ext-after` (corpus PR 2931); every other shape stays refused.
 
 use al_testkit::outcomes_in;
 use al_testrun::Outcome;
@@ -54,13 +53,38 @@ const AGR: &str = "trigger OnAfterGetRecord() begin Log.Add('agr'); end;";
 const NEW: &str = "trigger OnNewRecord(BelowxRec: Boolean) begin Log.Add('new'); end;";
 const AGCR: &str = "trigger OnAfterGetCurrRecord() begin Log.Add('agcr'); end;";
 
+fn assert_refused(source: &str) {
+    let o = outcomes_in(source, "VX Tests");
+    assert!(matches!(o.as_slice(), [(_, Outcome::NotRun(_))]), "{source}: {o:?}");
+}
+
 #[test]
-fn a_part_with_only_some_of_the_three_triggers_is_refused() {
-    for triggers in [AGR.to_string(), format!("{AGR} {AGCR}"), format!("{NEW} {AGCR}")] {
+fn a_part_whose_triggers_are_all_measured_runs() {
+    let modify = "trigger OnModifyRecord(): Boolean begin Log.Add('mod'); end;";
+    for triggers in [
+        AGR.to_string(),
+        format!("{NEW} {AGCR}"),
+        format!("{AGR} {NEW} {AGCR}"),
+        format!("{AGR} {modify}"),
+    ] {
         let o = outcomes_in(&src(&triggers), "VX Tests");
-        assert!(matches!(o.as_slice(), [(_, Outcome::NotRun(_))]), "{triggers}: {o:?}");
+        assert!(matches!(o.as_slice(), [(_, Outcome::Pass)]), "{triggers}: {o:?}");
     }
-    // All three: the measured shape runs.
-    let o = outcomes_in(&src(&format!("{AGR} {NEW} {AGCR}")), "VX Tests");
-    assert!(matches!(o.as_slice(), [(_, Outcome::Pass)]), "{o:?}");
+}
+
+#[test]
+fn a_shape_the_cells_do_not_have_stays_refused() {
+    // A trigger measured on the Document only.
+    assert_refused(&src("trigger OnQueryClosePage(A: Action): Boolean begin end;"));
+    // RefreshOnActivate, UpdatePropagation = Both and a Card host.
+    let measured = src(AGR);
+    for (from, to) in [
+        ("PageType = Document;", "PageType = Document; RefreshOnActivate = true;"),
+        ("SubPageLink = ", "UpdatePropagation = Both; SubPageLink = "),
+        ("PageType = Document;", "PageType = Card;"),
+    ] {
+        assert_refused(&measured.replace(from, to));
+    }
+    // CurrPage.Update(false) before the save.
+    assert_refused(&measured.replace("CurrPage.SaveRecord();", "CurrPage.Update(false); CurrPage.SaveRecord();"));
 }
