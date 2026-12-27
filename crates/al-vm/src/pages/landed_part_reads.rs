@@ -408,7 +408,9 @@ impl Session {
 
     /// An Update in the OnValidate of a page variable of the host reached the part `part`: it reads again, or the rule ends.
     fn landed_part_after_update(&mut self, part: &St) -> Result<bool, Signal> {
-        Ok(self.is_landed_part(part) && !self.update_ends_landing(part, false)? && self.landed_part_reads_again(part)?)
+        Ok(self.is_landed_part(part)
+            && !self.update_ends_landing(part, false)?
+            && self.landed_part_reads_again(part)?)
     }
 
     /// Ends the rule where the part `part`, which follows it, is in a state no Update is measured in; true then. The rule goes on on a

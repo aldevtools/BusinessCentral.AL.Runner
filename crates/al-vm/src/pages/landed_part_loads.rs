@@ -67,7 +67,8 @@ impl Session {
         let link = control.and_then(|c| page_of(&engine, &host).controls[c].part_link.as_ref());
         let rec = self.page_rec(st);
         let key = &self.table(&rec)?.keys[rec.borrow().key];
-        Ok(link.is_some_and(|l| matches!(l.entries.as_slice(), [ir::LinkEntry::Field(bound, _)] if key[..] == [*bound])))
+        Ok(link
+            .is_some_and(|l| matches!(l.entries.as_slice(), [ir::LinkEntry::Field(bound, _)] if key[..] == [*bound])))
     }
 
     /// How many rows the part `st` holds above the row it stands on.
