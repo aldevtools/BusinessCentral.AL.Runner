@@ -10,7 +10,7 @@ NB AWS Tests::Write_Insert	ASSUMED api-web-service-rows (corpus PR 2965)
 NB AWS Tests::Write_ModifyAll	ASSUMED api-web-service-rows (corpus PR 2965)
 NB AWS Tests::Write_Rename	ASSUMED api-web-service-rows (corpus PR 2965)
 NB AWS Tool Card Tests::CreateAPITool_CardPage	ASSUMED api-web-service-rows (corpus PR 2965)	29
-NB AWS Tool Page Tests::CreateAPITool_ApiPage	REFUSED the value of field 'AL Namespace' of platform table 'Api Web Service' is not known	29
+NB AWS Tool Page Tests::CreateAPITool_ApiPage	ASSUMED api-web-service-rows (corpus PR 2974)	29
 NB AWS Unmeasured Tests::Unmeasured_NoFilter	REFUSED Api Web Service: the rows of API page
 NB AWS Unmeasured Tests::Unmeasured_NoGroup	REFUSED Api Web Service: the rows of API page
 NB AWS Unmeasured Tests::Unmeasured_NoVersion	REFUSED Api Web Service: the rows of API page
