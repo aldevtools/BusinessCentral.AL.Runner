@@ -2,16 +2,19 @@
 //!
 //! Every read rests on assumption `api-web-service-rows` (corpus PR 2965). A Card page, a Normal query and a codeunit have
 //! no row. An API object whose rows nobody measured (one of Microsoft's apps, or one that declares no publisher, group or
-//! version) is one row that refuses each read its known columns do not exclude.
+//! version) is one row that refuses each read its known columns do not exclude, and so is each page and query of a package
+//! without AL source (it can be an API object). Install code is not served: there the table has no provider.
 //!
-//! Entry point: `rows`.
+//! Entry points: `rows`, `as_served`.
 
 use super::mat::Entry;
 use super::objects::{Catalog, api_versions, ident, package_ids, prop, string_lit};
+use super::unsourced_reads::declared_in;
 use super::{Blank, Providers, column, columns, option, set, unknown_unmeasured};
+use al_builtins::platform::Virtual;
 use al_builtins::value::{RtType, Value};
 use al_data::{Row, TableDef};
-use al_ir::{ObjKind, ObjectHead};
+use al_ir::{ObjKind, ObjectHead, UnsourcedObjects};
 
 const OBJECT_TYPE: u32 = 3;
 const OBJECT_ID: u32 = 6;
@@ -33,6 +36,15 @@ const MEASURED: &[u32] = &[
     VERSION,
     PACKAGE_ID,
 ];
+
+/// The provider of a table of `kind` in a session that runs install code or not. Only the test session was measured
+/// (assumption `api-web-service-rows`), so install code keeps the refusal of a table that nothing provides.
+pub(super) fn as_served(kind: Virtual, install_code: bool) -> Virtual {
+    match kind {
+        Virtual::ApiWebService if install_code => Virtual::Unprovided,
+        kind => kind,
+    }
+}
 
 /// The value of "Object Type" for an API page or an API query; `None` for every other object.
 fn api_type(o: &ObjectHead) -> Option<i32> {
@@ -114,6 +126,29 @@ pub(super) fn rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
         set!(row, t, PUBLISHED, Value::Boolean(true));
         set!(row, t, PACKAGE_ID, Value::Guid(package_ids(&c, o).0));
         out.extend(rows_of(&c, t, o, row));
+    }
+    out.extend(unsourced_rows(&engine.unsourced_objects, t, &blank));
+    out
+}
+
+/// One row per page and query of a package without AL source, which refuses each read that can reach it: the package's
+/// symbol file is not read for PageType or QueryType (ADR-013, amendment 2026-12-26), so any of them can be an API object.
+fn unsourced_rows(unsourced: &UnsourcedObjects, t: &TableDef, blank: &Blank) -> Vec<Entry> {
+    let mut out = Vec::new();
+    for package in &unsourced.packages {
+        for o in &package.objects {
+            let object_type = match o.kind {
+                ObjKind::Page => 8,
+                ObjKind::Query => 9,
+                _ => continue,
+            };
+            let mut row = blank.row();
+            set!(row, t, OBJECT_TYPE, option(t, OBJECT_TYPE, object_type));
+            set!(row, t, OBJECT_ID, Value::Integer(o.id));
+            let why = format!("its rows are not measured: {}", declared_in(package, o));
+            let known = columns(t, &[OBJECT_TYPE, OBJECT_ID]);
+            out.push(Entry::poisoned_prefix(row, 2, why).with_known_cols(known));
+        }
     }
     out
 }

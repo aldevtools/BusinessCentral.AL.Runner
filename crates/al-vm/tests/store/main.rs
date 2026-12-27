@@ -2,6 +2,7 @@
 
 mod adhoc_keys_shared_slot;
 mod allobj_in_install;
+mod api_web_service_gates;
 mod assigned_audit_fields;
 mod autoinc_non_key;
 mod blob_assign_in_memory_calcfields;

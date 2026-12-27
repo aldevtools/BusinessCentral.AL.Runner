@@ -10,7 +10,9 @@ impl Session {
     /// The error of a write `method` that a read-only platform table raises.
     pub(super) fn read_only_platform_table(&self, t: &TableDef, rec: &Rec, method: RecordOp) -> Option<AlError> {
         let id = self.engine.program.objects[t.object as usize].id?;
-        if rec.borrow().temporary || !crate::read_only_tables::raises(id, method) {
+        // Install code keeps the store's refusal for Api Web Service (`platform::api_web_service::as_served`).
+        let install_web_service = id == API_WEB_SERVICE && self.install_scope;
+        if rec.borrow().temporary || install_web_service || !crate::read_only_tables::raises(id, method) {
             return None;
         }
         if id == API_WEB_SERVICE {
@@ -35,7 +37,8 @@ impl Session {
         method: RecordOp,
         args: &[Value],
     ) -> Result<(), Signal> {
-        if rec.borrow().temporary || self.engine.program.objects[t.object as usize].id != Some(API_WEB_SERVICE) {
+        let id = self.engine.program.objects[t.object as usize].id;
+        if rec.borrow().temporary || self.install_scope || id != Some(API_WEB_SERVICE) {
             return Ok(());
         }
         let trigger_at = match method {

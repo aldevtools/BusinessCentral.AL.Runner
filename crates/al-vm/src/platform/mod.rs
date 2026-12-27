@@ -117,6 +117,8 @@ pub(crate) struct EventStats {
     pub identity_marks: std::cell::Cell<al_builtins::assumptions::HitBits>,
     /// The marks a read of the manual event bindings adds (`Session::mark_binding_reads`, its one writer; held_login.rs).
     pub binding_marks: std::cell::Cell<al_builtins::assumptions::HitBits>,
+    /// Whether install code runs (`Session::set_install_scope`, its one writer).
+    pub install_scope: std::cell::Cell<bool>,
 }
 
 /// The apps an install has not reached, and the app whose install runs: the "NAV App Installed App" list leaves them out
@@ -528,7 +530,8 @@ impl Providers {
     }
 
     fn kind(&self, t: &TableDef) -> Virtual {
-        self.served[t.object as usize].expect("serves() was true")
+        let kind = self.served[t.object as usize].expect("serves() was true");
+        api_web_service::as_served(kind, self.events.install_scope.get())
     }
 
     /// One `Tenant Media` row per imported media object, in id order: ID, Description, Content, Mime
@@ -1137,7 +1140,7 @@ impl VirtualTables for Providers {
     }
 
     fn write_refusal(&self, t: &TableDef) -> Option<String> {
-        (self.served.get(t.object as usize) == Some(&Some(Virtual::Unprovided))).then(|| {
+        (self.serves(t) && self.kind(t) == Virtual::Unprovided).then(|| {
             format!(
                 "platform table '{}' ({}) has no provider",
                 t.name,
