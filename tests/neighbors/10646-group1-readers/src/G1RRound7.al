@@ -301,3 +301,91 @@ codeunit 98008 "G1C 24"
         Blob.Data.CreateOutStream(Os); V.SetDestination(Os); V.Export(); Saw('post2');
     end;
 }
+
+// corpus-pr2583:"REC FG1 R8 Held Row Tests" EmptyParent_TabL: a parent without a row leaves the record as it is.
+xmlport 98009 "G1C Held Once"
+{
+    Direction = Export;
+    UseRequestPage = false;
+    schema
+    {
+        textelement(Root)
+        {
+            tableelement(Par; "G1C Par")
+            {
+                fieldelement(P; Par.Id) { }
+                tableelement(Rows; "G1C Row")
+                {
+                    LinkTable = Par;
+                    LinkFields = Flag = field(Flag);
+                    MinOccurs = Once;
+                    MaxOccurs = Once;
+                    fieldelement(Id; Rows.Id) { }
+                    trigger OnAfterGetRecord()
+                    var S: Codeunit "G1C Set";
+                    begin
+                        S.Add('row' + Format(Rows.Id));
+                    end;
+                }
+            }
+        }
+    }
+}
+
+codeunit 98010 "G1C 25"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Xml_Linked_Once_HeldInEmptyPass()
+    var V: XmlPort "G1C Held Once"; P: Record "G1C Par"; R: Record "G1C Row"; Blob: Record "G1C Blob" temporary; Os: OutStream; Is: InStream; S: Codeunit "G1C Set"; Line, All: Text; I: Integer;
+    begin
+        for I := 1 to 3 do begin R.Id := I; R.Flag := I mod 2 = 0; R.Dec := I; R.Insert(); end;
+        R.Get(2); R.Delete();
+        P.Id := 1; P.Insert(); P.Id := 2; P.Flag := true; P.Insert();
+        Commit();
+        Blob.Data.CreateOutStream(Os); V.SetDestination(Os); V.Export(); S.Is('row1');
+        Blob.Data.CreateInStream(Is);
+        while not Is.EOS() do begin Is.ReadText(Line); All += Line; end;
+        if StrPos(All, '<P>2</P>') = 0 then Error('out %1', All);
+        if StrPos(CopyStr(All, StrPos(All, '<P>2</P>')), '<Id>3</Id>') = 0 then Error('out %1', All);
+    end;
+}
+
+// corpus-pr2583:"REC FG1 R7 Page View Tests" PageView_L_Oth: a SourceTableView on another field, beside another variable's set.
+page 98011 "G1C PV Oth"
+{
+    PageType = List;
+    SourceTable = "G1C Row";
+    SourceTableView = sorting(Id) where(Dec = filter(2 .. 4));
+    layout { area(Content) { repeater(Rows) { field(Id; Rec.Id) { ApplicationArea = All; } } } }
+    trigger OnOpenPage()
+    var S: Codeunit "G1C Set";
+    begin
+        S.Add('open:' + Format(Rec.Id));
+    end;
+}
+
+codeunit 98012 "G1C 26"
+{
+    Subtype = Test;
+
+    [Test]
+    [HandlerFunctions('PvH')]
+    procedure PageView_List_OtherField()
+    var R: Record "G1C Row"; S: Codeunit "G1C Set"; V: Page "G1C PV Oth"; I: Integer;
+    begin
+        for I := 1 to 5 do begin R.Id := I; R.Flag := I mod 2 = 0; R.Dec := I; R.Insert(); end;
+        Commit();
+        S.Acts('flag');
+        V.RunModal();
+        S.Is('open:0 2');
+    end;
+
+    [ModalPageHandler]
+    procedure PvH(var P: TestPage "G1C PV Oth")
+    var S: Codeunit "G1C Set";
+    begin
+        S.Add(Format(P.Id.AsInteger()));
+    end;
+}
