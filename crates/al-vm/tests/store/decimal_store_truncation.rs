@@ -1,8 +1,8 @@
 //! The SQL `decimal(38,20)` column behind a Decimal field of a database table cuts a value toward zero after 20 decimals,
-//! while the record that was written keeps its own value. Assumption `decimal-column-cuts-twenty-places` (open corpus pull request
-//! 1427, RcAGetFind.al:749-842 there, measured not pinned): every Decimal field a key of the table holds, for every writer and every filter
+//! while the record that was written keeps its own value. Assumption `decimal-column-cuts-twenty-places` (corpus pull request
+//! 1427, RcAGetFind.al:749-842 there, not in the pinned corpus): every stored Decimal field, for every writer and every filter
 //! read of AL code (the cells named at each test are those of the standalone app the corpus probe is generated from; `Nk` is the shape of
-//! "DS Row", `Pk` that of "DS Decimal Key"). A field no key holds keeps its values.
+//! "DS Row", `Pk` that of "DS Decimal Key"). "DS Plain" holds its Decimal field in no key.
 
 use al_builtins::assumptions::{Assumption, clear_hits, take_hits};
 use al_builtins::native::Signal;
@@ -108,12 +108,12 @@ codeunit 69962 C
         exit(Format(R.FindFirst()));
     end;
 
-    procedure PlainFieldKeepsValue(): Text
+    procedure NoKeyFieldHoldsTwenty(): Text
     var R: Record "DS Plain"; G: Record "DS Plain";
     begin
-        R.Id := 1; R.Amount := 1000 / 3600000; R.Insert();
+        R.Id := 1; R.Amount := 0.0000000000123456789199999999; R.Insert();
         G.Get(1);
-        exit(Format(G.Amount = 1000 / 3600000));
+        exit(Format(G.Amount = 0.00000000001234567891));
     end;
 
     procedure DecimalKeyKeepsValue(): Text
@@ -179,12 +179,13 @@ fn find_first_compares_filter_values_cut() {
     assert!(take_hits().contains(&Assumption::DecimalColumnCutsTwentyPlaces));
 }
 
-// Another field shape keeps the value as main did: a field without a key.
+// corpus-pr2655:DecimalKeyCutStoredValue.al:39-66 (`Insert_EveryColumnKeyOrNotHoldsTwentyDecimals`, column `NoKey`): the inserted
+// 0.0000000000123456789199999999 reads back as 0.00000000001234567891 from a field no key holds.
 #[test]
-fn other_field_shapes_keep_the_value() {
+fn a_field_no_key_holds_is_cut_too() {
     clear_hits();
-    assert_eq!(text(run("PlainFieldKeepsValue")), "Yes");
-    assert!(!take_hits().contains(&Assumption::DecimalColumnCutsTwentyPlaces));
+    assert_eq!(text(run("NoKeyFieldHoldsTwenty")), "Yes");
+    assert!(take_hits().contains(&Assumption::DecimalColumnCutsTwentyPlaces));
 }
 
 // RcAGetFind.al Record_Get_HighScaleDecimalKey_UsesStoredPrecision: a Decimal primary key is stored cut and looked up cut.

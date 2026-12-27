@@ -1,6 +1,6 @@
 //! What the SQL `decimal(38,20)` column behind a Decimal field of a database table does to its values: it holds 20
 //! decimals and cuts the rest toward zero. Not pinned by the corpus submodule yet: every cut runs through the assumption entry
-//! `decimal-column-cuts-twenty-places` (corpus PR 2547 DecimalKeyCutPk.al, corpus PR 2655 DecimalKeyCutStoredValue.al). One rule for every
+//! `decimal-column-cuts-twenty-places` (corpus-pr2547:DecimalKeyCutShapeTables.al, corpus-pr2655:DecimalKeyCutStoredValue.al). One rule for every
 //! stored Decimal field ([`column`]): what every writer stores and what every lookup, scan position and filter compares. A temporary table
 //! keeps the values as they are.
 
@@ -11,7 +11,7 @@ use al_builtins::value::{RtType, Value};
 use al_data::TableDef;
 use rust_decimal::{Decimal, RoundingStrategy};
 
-/// `d` as the column holds it, when that differs from `d`: cut toward zero after the 20th decimal (RcAGetFind.al:749-778 in open corpus PR 1427,
+/// `d` as the column holds it, when that differs from `d`: cut toward zero after the 20th decimal (corpus-pr1427:RcAGetFind.al:749-778,
 /// 1000 / 3600000 reads back as 0.00027777777777777777, 0.000000000000000000019 as 0.00000000000000000001). A value with at
 /// most 20 decimals costs one compare.
 fn cut(d: &Decimal) -> Option<Decimal> {
@@ -28,8 +28,8 @@ fn cuts(v: &Value) -> bool {
 }
 
 /// Whether field `i` of database table `t` is a Decimal column: a stored Decimal field, whether a key holds it or not and whether the table
-/// or a table extension declares it (corpus:"DKR StoredValue Tests"/Insert_EveryColumnKeyOrNotHoldsTwentyDecimals,
-/// Insert_TableExtensionFieldHoldsTwentyDecimals in corpus PR 2655).
+/// or a table extension declares it (corpus-pr2655:"DKR Stored Value Tests"/Insert_EveryColumnKeyOrNotHoldsTwentyDecimals,
+/// corpus-pr2655:"DKR Stored Value Tests"/Insert_TableExtensionFieldHoldsTwentyDecimals).
 fn column(t: &TableDef, i: usize) -> bool {
     let f = &t.fields[i];
     f.ty == RtType::Decimal && f.stored && f.id < 2_000_000_000
@@ -290,7 +290,7 @@ impl crate::Session {
 
     /// Whether bulk write `method` on `rec` finds nothing: the exception of [`read_filters`] for a ModifyAll or DeleteAll that must go row
     /// by row ([`Session::bulk_goes_by_row`]: a trigger of the table or of an extension with RunTrigger, a subscriber, a database trigger;
-    /// corpus:"DKR ModifyAll Tests", corpus:"DKR DeleteAll Tests" in corpus PR 2655).
+    /// corpus-pr2655:"DKR ModifyAll Tests", corpus-pr2655:"DKR DeleteAll Tests").
     pub(crate) fn decimal_fetch_finds_nothing(
         &mut self,
         rec: &crate::records::Rec,
