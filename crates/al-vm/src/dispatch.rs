@@ -504,7 +504,7 @@ impl Session {
             self.events.subscriber_stack.push(recursion_text);
             self.raise_watch_subscriber(Some((s.object, s.routine)));
             self.runner_log_subscriber(isolate, true);
-            self.isolated_subscriber_enter(before);
+            self.isolated_subscriber_enter(before, Some((object, event)));
             // A call that fails before its frame is made leaves none: what an earlier error left is not this subscriber's.
             self.error_finals = None;
             let json_bound = self.receiver.bound.len();

@@ -62,6 +62,10 @@ pub struct StartedOpen {
     /// The tables (object index) whose trigger setup the open of the running session asked for: the answers end with the session
     /// ([`Session::drop_open_asks`]).
     pub(crate) asked: Vec<usize>,
+    /// Counts up at each change no cell of the open measured: a task cancelled or made ready, and isolated storage changed
+    /// by a failing subscriber of an isolated event other than the company-open ones. An open during which it moved is not
+    /// served.
+    pub(crate) unmeasured_changes: u64,
 }
 
 /// How the open of a started session ended.
@@ -94,6 +98,8 @@ struct Before {
     /// What the test read so far: what an undone open read does not count.
     watch: al_data::memory::WatchSaved,
     storage_calls: crate::StorageCalls,
+    /// Whole, not the save's ids: an undone cancellation leaves no restored task (`task-cancel-rolled-back`).
+    tasks: crate::tasks::Tasks,
 }
 
 /// What the open transaction of a company-open subscriber holds, set aside while the session it starts runs
@@ -112,6 +118,15 @@ impl Session {
     /// `started-session-company-open`).
     pub(crate) fn import_in_try_measured(&self) -> bool {
         self.background_session && self.opening_company && self.used_try_in_this_world()
+    }
+
+    /// Whether `event` of `object` is OnAfterLogin, the isolated company-open event a raise reaches
+    /// (OnCompanyOpenCompleted is run by [`Session::call_completed_subscriber`], the two others are not isolated).
+    pub(crate) fn raises_open_login(&self, object: usize, event: &str) -> bool {
+        self.started_open.plan.iter().any(|step| {
+            matches!(step, OpenStep::Login { publisher: (o, r), .. }
+                if *o == object && self.engine.program.objects[*o].routines[*r].name.eq_ignore_ascii_case(event))
+        })
     }
 
     /// The tables the open transaction inserted rows into or locked. `None`: nothing is held, or a write other than an Insert.
@@ -194,6 +209,7 @@ impl Session {
             trigger_setups: self.trigger_setups_asked(),
             watch: self.store.watch_save(),
             storage_calls,
+            tasks: self.tasks.clone(),
         };
         let unknown = self.started_open.unknown.clone();
         self.store.watch_window(unknown.tables.clone());
@@ -206,6 +222,7 @@ impl Session {
         self.started_open.asks = asks.with(Assumption::StartedSessionCompanyOpen);
         let mut opened = Opened::Ran;
         let tasks = self.tasks.count();
+        let unmeasured = self.started_open.unmeasured_changes;
         // The tasks there were when the OnCompanyOpen transaction ended; inside `None`: it is not served.
         let mut ended = None;
         for step in plan.iter() {
@@ -230,7 +247,10 @@ impl Session {
         let storage_calls = self.take_storage_calls();
         let read_unknown = self.store.watch_window_end().is_some() || storage_calls.read(&unknown.storage);
         // A Sleep in a subscriber: neither the starter's time after it nor the Timeout of the call is measured.
-        if read_unknown || self.slept_in_test != before.slept_in_test {
+        if read_unknown
+            || self.slept_in_test != before.slept_in_test
+            || self.started_open.unmeasured_changes != unmeasured
+        {
             opened = Opened::NotServed;
         }
         if opened == Opened::Ran {
@@ -343,12 +363,12 @@ impl Session {
     /// The session as it was before the open: its data, also what a subscriber committed, and the state a new session starts with
     /// ([`Session::park_session`]).
     fn undo_started_open(&mut self, before: Before) {
-        let (store, demo_written, tasks, _) = before.saved;
+        let (store, demo_written, ..) = before.saved;
         self.store.restore(store);
         self.store.watch_put_back(before.watch);
         self.add_storage_calls(&before.storage_calls);
         self.demo_written.put_back(demo_written);
-        self.tasks.put_back(tasks);
+        self.tasks = before.tasks;
         self.media
             .objects
             .borrow_mut()

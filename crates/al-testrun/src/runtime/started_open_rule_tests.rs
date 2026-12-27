@@ -271,3 +271,94 @@ fn a_task_of_the_open_is_committed_only_where_measured() {
         assert_eq!(tasks_after(event, task), "true:run;0", "{event}");
     }
 }
+
+/// What `StartSession` leaves when the starter committed one task before it: the answer, the rows, the tasks; then the
+/// starter cancels its task, which no session may have touched.
+fn changed_tasks_after(event: &str, body: &str) -> String {
+    let starter = "codeunit 50949 Changes {
+        procedure Start(): Text var Id: Integer; A: Boolean; H: Record Held; T: Record \"Scheduled Task\"; L: Record Seen; S: Text; begin
+            H.G := TaskScheduler.CreateTask(0, 0); H.Insert(); Commit();
+            A := StartSession(Id, Codeunit::Started);
+            if L.FindSet() then repeat S += L.E + ';'; until L.Next() = 0;
+            S := Format(A, 0, 9) + ':' + S + Format(T.Count());
+            exit(S + ':' + Format(TaskScheduler.CancelTask(H.G), 0, 9));
+        end;
+    }
+    table 50950 Held { fields { field(1; Id; Integer) { } field(2; G; Guid) { } } keys { key(PK; Id) { } } }";
+    let table = "table 2000000175 \"Scheduled Task\" { fields { field(1; ID; Guid) { } field(2; \"User ID\"; Guid) { } } keys { key(PK; ID) { } } }";
+    let subscriber = on(50961, event, body).replace("I: Integer;", "I: Integer; H: Record Held; G: Guid;");
+    let src = format!("{BASE} {table} {starter} {subscriber}");
+    let apps: [App<'_>; 2] = [("S", &[], SYSTEM_INITIALIZATION, false), ("A", &[0], &src, true)];
+    let ids = [al_ir::SYSTEM_APPLICATION_APP_ID.to_string(), "app1".to_string()];
+    let mut s = session_of(program_with_ids(&ids, &apps));
+    let left = call_of(&mut s, "Changes", "Start");
+    let restored = hit_bits().has(Assumption::TaskCancelRolledBack);
+    assert!(!restored, "{event} {body}: the undone open left a cancellation behind");
+    left
+}
+
+/// Only a task the open creates is measured. A subscriber that cancels a task or makes one ready, also beside a task it
+/// creates, has no reading in any of the four events, with or without an error: the session runs as if no subscriber had.
+#[test]
+fn another_change_of_the_tasks_in_the_open_keeps_mains_answer() {
+    let cancel = "H.Get(0); TaskScheduler.CancelTask(H.G);";
+    let create = "G := TaskScheduler.CreateTask(0, 0);";
+    for body in [
+        cancel.to_string(),
+        "H.Get(0); TaskScheduler.SetTaskReady(H.G);".to_string(),
+        format!("{cancel} {create}"),
+        format!("{create} TaskScheduler.CancelTask(G);"),
+    ] {
+        for event in EVENTS {
+            for end in ["", " Error('no');"] {
+                let body = format!("{body}{end}");
+                assert_eq!(changed_tasks_after(event, &body), "true:run;1:true", "{event} {body}");
+            }
+        }
+    }
+}
+
+/// What a session leaves when the subscriber of `event` raises an isolated event of its own app, whose subscriber's body
+/// is `body`: the answer of `StartSession`, the rows, whether key `k` is there and what key `old` holds.
+fn own_event_after(event: &str, body: &str) -> String {
+    let starter = "codeunit 50949 Own {
+        procedure Start(): Text var Id: Integer; A: Boolean; L: Record Seen; S: Text; V: Text; begin
+            IsolatedStorage.Set('old', 'old'); Commit();
+            A := StartSession(Id, Codeunit::Started);
+            if L.FindSet() then repeat S += L.E + ';'; until L.Next() = 0;
+            if not IsolatedStorage.Get('old', V) then V := 'gone';
+            exit(Format(A, 0, 9) + ':' + S + Format(IsolatedStorage.Contains('k'), 0, 9) + ':' + V);
+        end;
+        procedure Raise() begin OnOwn(); end;
+        [IntegrationEvent(false, false, true)] local procedure OnOwn() begin end;
+    }";
+    let listener = format!(
+        "codeunit 50951 Listens {{ [EventSubscriber(ObjectType::Codeunit, Codeunit::Own, 'OnOwn', '', false, false)] local procedure S() begin {body} end; }}"
+    );
+    let raises = format!("Own.Raise(); {}", note("after"));
+    let subscriber = on(50961, event, &raises).replace("I: Integer;", "I: Integer; Own: Codeunit Own;");
+    let src = format!("{BASE} {starter} {listener} {subscriber}");
+    let apps: [App<'_>; 2] = [("S", &[], SYSTEM_INITIALIZATION, false), ("A", &[0], &src, true)];
+    let ids = [al_ir::SYSTEM_APPLICATION_APP_ID.to_string(), "app1".to_string()];
+    call_of(&mut session_of(program_with_ids(&ids, &apps)), "Own", "Start")
+}
+
+/// An isolated event a company-open subscriber raises itself: what its failing subscriber did to isolated storage is not
+/// measured, so the session runs as if no subscriber had. Without such a change, or without an error, it is served.
+#[test]
+fn an_own_isolated_event_in_the_open_takes_no_isolated_storage_back() {
+    for event in EVENTS {
+        for change in [
+            "IsolatedStorage.Set('k', 'v');",
+            "IsolatedStorage.Delete('old');",
+            "IsolatedStorage.Set('old', 'new');",
+            "IsolatedStorage.Set('k', 'v'); Commit();",
+        ] {
+            let body = format!("{change} Error('no');");
+            assert_eq!(own_event_after(event, &body), "true:run;false:old", "{event} {body}");
+        }
+        assert_eq!(own_event_after(event, "Error('no');"), "true:after;run;false:old", "{event}");
+        let stays = "IsolatedStorage.Set('k', 'v');";
+        assert_eq!(own_event_after(event, stays), "true:after;run;true:old", "{event}");
+    }
+}

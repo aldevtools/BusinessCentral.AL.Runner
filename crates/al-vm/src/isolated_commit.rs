@@ -33,8 +33,9 @@ type IsolatedStore = std::collections::HashMap<(String, String), (String, bool, 
 
 /// The store, the demo writes and the tasks an isolated subscriber's error puts back; in the company open of a started
 /// session also isolated storage (corpus-pr2924:"LT SIE Tests" states that uncommitted writes go back; al-runner pull
-/// request 12131 measured isolated storage on BC 28.5, assumption `started-session-company-open`). Elsewhere isolated storage
-/// is not measured and stays.
+/// request 12131 measured isolated storage on BC 28.5 for subscribers of the company-open events, assumption
+/// `started-session-company-open`). A failing subscriber of another isolated event raised during the open that changed
+/// isolated storage leaves the open not served. Elsewhere isolated storage is not measured and stays.
 pub(crate) type Saved = (MemStore, DemoWritten, TaskIds, Option<IsolatedStore>);
 
 /// One isolated subscriber invocation that runs (`EventState::isolated_subscribers`).
@@ -53,6 +54,8 @@ pub(crate) struct IsolatedFrame {
     /// The subscriber runs in a transaction world of its own: `began_tx_at`, or the own code of a request page handler raised
     /// the event, which has no transaction either.
     own_world: bool,
+    /// The event is none of the company-open ones.
+    other_event: bool,
 }
 
 impl Session {
@@ -68,9 +71,11 @@ impl Session {
     }
 
     /// An isolated subscriber is about to be called, with the save `raise_to_subscribers` took when it isolated it
-    /// (`None`: the event is not isolated for it, and nothing is pushed).
-    pub(crate) fn isolated_subscriber_enter(&mut self, start: Option<Saved>) {
+    /// (`None`: the event is not isolated for it, and nothing is pushed). `raised`: the publisher object and event of a raise;
+    /// `None`: the OnCompanyOpenCompleted the company open runs itself.
+    pub(crate) fn isolated_subscriber_enter(&mut self, start: Option<Saved>, raised: Option<(usize, &str)>) {
         if let Some(start) = start {
+            let other_event = raised.is_some_and(|(object, event)| !self.raises_open_login(object, event));
             let demo_notes = self.demo_written.notes();
             // Raised in a TryFunction whose result is used, the subscriber writes in the try, which refuses it (corpus PR 2514, T5
             // and, under TransactionModel::None, T6). Where writes in a TryFunction are allowed the try changes nothing: the
@@ -87,6 +92,7 @@ impl Session {
                 demo_notes,
                 began_tx_at,
                 own_world,
+                other_event,
             });
         }
     }
@@ -139,6 +145,10 @@ impl Session {
     /// The subscriber of `frame` raised an error: its writes since its last Commit are gone, and the transaction is as at its
     /// start.
     pub(crate) fn isolated_subscriber_failed(&mut self, frame: IsolatedFrame) {
+        // `start` holds isolated storage in the company open of a started session only.
+        if frame.other_event && (frame.start.3.as_ref()).is_some_and(|then| *then != self.isolated_storage) {
+            self.started_open.unmeasured_changes += 1;
+        }
         let (restored, phase) = self.isolated_subscriber_restore(frame);
         self.undo_isolated_subscriber(restored, phase);
     }
