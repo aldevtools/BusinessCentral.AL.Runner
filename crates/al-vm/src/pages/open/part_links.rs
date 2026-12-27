@@ -291,7 +291,10 @@ impl Session {
         groups: Option<&[i32]>,
     ) -> Option<(Value, bool)> {
         let rec = rec.borrow();
-        let filters = rec.filters.iter().filter(|f| f.field == pos && groups.is_none_or(|g| g.contains(&f.group)));
+        let filters = rec
+            .filters
+            .iter()
+            .filter(|f| f.field == pos && groups.is_none_or(|g| g.contains(&f.group)));
         let mut values = filters.map(|f| match &f.expr {
             al_builtins::filter::FilterExpr::Eq(v) => Some(v),
             al_builtins::filter::FilterExpr::Range(Some(a), Some(b)) if ops::compare(a, b).is_ok_and(|o| o.is_eq()) => {
