@@ -15,7 +15,7 @@ use al_builtins::filter::{FieldFilter, FilterExpr, key_cmp};
 use al_builtins::native::{AlError, Signal, unsupported};
 use al_builtins::ops;
 use al_builtins::record_op::RecordOp;
-use al_builtins::stream::AssignedWrite;
+use al_builtins::stream::{AssignedWrite, Replaced};
 use al_builtins::value::{Instance, RecordState, RtType, Value};
 use al_builtins::xport_view;
 use al_data::{InsertOutcome, RenameOutcome, Scan, Store, TableDef, WriteOutcome, memory::MemStore, position};
@@ -45,7 +45,7 @@ mod followed_target;
 mod insert_buffer;
 mod measured_setfilter;
 mod non_member_filter;
-mod option_caption_filter;
+pub(crate) mod option_caption_filter;
 mod option_filter_error;
 mod placeholder_wildcard_edge;
 mod setfilter_empty_or_side;
@@ -57,6 +57,8 @@ pub(crate) use insert_buffer::{DeferredInsert, FollowedRows, InsertKind, InsertQ
 use sql_range::InsertShape;
 pub(crate) mod discarded_xrec_read;
 pub(crate) mod ext_trigger_xrec;
+pub(crate) mod handed_back;
+pub(crate) mod innermost_operation;
 pub(crate) mod insert_delete_cells;
 pub(crate) mod insert_delete_xrec;
 mod nested_validate;
@@ -70,7 +72,6 @@ pub(crate) mod transfer_removed;
 pub(crate) mod validate_event_xrec;
 pub(crate) mod write_call_xrec;
 pub(crate) mod xrec_operation;
-mod xrec_route_cells;
 mod xrec_view_to_rec;
 pub(crate) use xrec_view_to_rec::{SharedViews, View};
 mod xrec_written;
@@ -78,7 +79,7 @@ use ext_trigger_xrec::unmeasured_trigger_xrec;
 use insert_delete_xrec::{ByStatement, CallKind, RowOf, XREC_OF_INSERT_DELETE_CALL};
 pub(crate) use nested_validate::{BeforeImage, ProcXrec, ValidateRun, ValidateSite, WholeWriter, XREC_OF_RUNNING_CALL};
 use page_insert_xrec::served_page_xrec_read;
-pub(crate) use running_call_xrec::{WriteTriggerRun, XREC_CHANGED_UNDER_NESTED_VALIDATE, XrecView};
+pub(crate) use running_call_xrec::{WriteTriggerRun, XrecView};
 mod by_value_view;
 mod codeunit_read;
 pub(crate) mod row_source;
@@ -106,10 +107,11 @@ pub(crate) use initial::{InitialFields, declared_view, state_with_fields};
 mod locking_read_cells;
 mod lone_range_filter;
 pub(crate) use locking_read_cells::{LockingReadNote, StaleWrite};
+mod blob_in_hand;
+use blob_in_hand::InHand;
 mod uncreated_import;
 mod write_notes;
 pub(crate) use uncreated_import::{reads_imported_media, uncreated_import_end_for_operands};
-mod xrec_buffer_cells;
 
 pub(crate) type Rec = Rc<RefCell<RecordState>>;
 
@@ -169,6 +171,61 @@ fn reads_table_metadata(method: RecordOp) -> bool {
     matches!(
         method,
         RecordOp::TableName | RecordOp::TableCaption | RecordOp::FieldNo | RecordOp::FieldCaption
+    )
+}
+
+/// Whether `method` reads a row into the buffer without reading what the buffer holds, when it answers true.
+fn reads_a_row_into_the_buffer(method: RecordOp, args: &[Value]) -> bool {
+    match method {
+        RecordOp::Get | RecordOp::FindFirst | RecordOp::FindLast | RecordOp::FindSet => true,
+        RecordOp::Find => matches!(args.first(), Some(Value::Text(w)) if w.as_str() == "-" || w.as_str() == "+"),
+        _ => false,
+    }
+}
+
+/// Whether `method` neither reads nor fills the buffer: it sets the view, or works on the rows of the view or the table.
+fn needs_no_buffer(method: RecordOp) -> bool {
+    matches!(
+        method,
+        RecordOp::Reset
+            | RecordOp::SetCurrentKey
+            | RecordOp::SetAscending
+            | RecordOp::Ascending
+            | RecordOp::SetRange
+            | RecordOp::SetFilter
+            | RecordOp::FilterGroup
+            | RecordOp::FieldNo
+            | RecordOp::SetLoadFields
+            | RecordOp::AddLoadFields
+            | RecordOp::SetAutoCalcFields
+            | RecordOp::MarkedOnly
+            | RecordOp::ClearMarks
+            | RecordOp::Count
+            | RecordOp::CountApprox
+            | RecordOp::IsEmpty
+            | RecordOp::DeleteAll
+            | RecordOp::ModifyAll
+            | RecordOp::IsTemporary
+            | RecordOp::TableName
+            | RecordOp::TableCaption
+            | RecordOp::LockTable
+            | RecordOp::ReadIsolation
+            | RecordOp::SecurityFiltering
+    )
+}
+
+/// Whether `method` reads or sets the record's view and nothing of its buffer.
+fn reads_own_view(method: RecordOp) -> bool {
+    matches!(
+        method,
+        RecordOp::CurrentKey
+            | RecordOp::GetFilter
+            | RecordOp::GetFilters
+            | RecordOp::GetRangeMin
+            | RecordOp::GetRangeMax
+            | RecordOp::GetView
+            | RecordOp::HasFilter
+            | RecordOp::SetView
     )
 }
 
@@ -829,6 +886,7 @@ impl Session {
         if self.package_load {
             return Ok(());
         }
+        self.note_operation_xrec(rec, xrec);
         self.note_event(t.object as usize, event, element);
         if !self.listened(t, event, element)? {
             return Ok(());
@@ -899,7 +957,7 @@ impl Session {
             }
             e
         };
-        if let Err(e) = self.validate_event(t, "onbeforevalidateevent", rec, xrec, field) {
+        if let Err(e) = self.table_event(t, "onbeforevalidateevent", rec, Some(xrec), false, Some(&field.name)) {
             return Err(restore(rec, e, snapshot));
         }
         // The triggers table extensions attach to the field bracket its own OnValidate
@@ -933,7 +991,7 @@ impl Session {
                 return Err(restore(rec, e, snapshot));
             }
         }
-        self.validate_event(t, "onaftervalidateevent", rec, xrec, field)
+        self.table_event(t, "onaftervalidateevent", rec, Some(xrec), false, Some(&field.name))
             .map_err(|e| restore(rec, e, snapshot))
     }
 
@@ -1099,6 +1157,7 @@ impl Session {
         set_rule: Option<&StatementMedia>,
     ) -> Result<Value, Signal> {
         let of_al = self.take_write_of_al(crate::state::WriteOfAl::Delete) || delete_all.is_some();
+        let _row = self.begin_delete_all_row(rec, run);
         let cx = self.cx_for(rec, t)?;
         // The row's key and stored version when the statement begins (`before_row_write`).
         let mut entry = (Vec::new(), None, self.store.change_counter());
@@ -1609,6 +1668,7 @@ impl Session {
     ) -> Result<(), Signal> {
         let entered = !self.dirty_frames.is_empty() && self.dirty_trigger_enter(rec, xrec);
         let stamped = self.write_trigger_starts(object, routine, rec);
+        self.note_operation_xrec(rec, xrec);
         let r = if self.is_crm_write_trigger(object, routine, rec) {
             self.run_crm_write_trigger(object, routine, rec)
         } else {
@@ -2003,40 +2063,30 @@ impl Session {
                     }
                     _ => false,
                 };
-            // An assigned Blob that nothing saved or wrote since is kept, as an unsaved stream write is, when the stored row's
-            // Blob is empty (al-runner issue 7961; corpus:"LT BACF Matrix"/Assign_Ins_FromTmpIns (Assign_Ins_FromTmpIns)).
-            let stored_empty =
-                matches!(stored.as_ref().map(|row| &row[pos]), Some(Value::Blob(src)) if src.borrow().bytes.is_empty());
-            if keeps_content && stored_empty && buf.borrow().assigned_unsaved {
-                continue;
-            }
-            if stale {
-                // Pinned: corpus:"LT Blob CalcFields Stale" (empty, loaded-earlier and unsaved-write buffers).
-            } else if copied_write {
-                if keeps_content && stored.is_some() {
-                    // Pinned: corpus:"LT Blob Write Then Copy" (Stored_*), the unsaved write survives the copy.
+            let row_blob = stored.as_ref().map(|row| &row[pos]);
+            let marks = blob_in_hand::by_its_marks(&rec.borrow(), &buf.borrow(), row_blob, keeps_content, stale);
+            let in_hand = blob_in_hand::by_stored_row(&rec.borrow(), pos, &buf, row_blob, marks)?;
+            let (buf, seat) = match in_hand {
+                InHand::Keeps => continue,
+                InHand::Parts => {
+                    if let Some(own) = al_builtins::stream::part(&buf) {
+                        rec.borrow_mut().fields[pos] = Value::Blob(own);
+                    }
                     continue;
                 }
-            } else if keeps_content && (stored.is_some() || !rec.borrow().inserted) {
-                // An assigned copy of an in-memory write in a record never inserted and without filters reads empty
-                // (streams/BlobCopyNeighbors.al:3102-3134, :3311-3316, `AssignedNeverInserted`; no cell sets a filter).
-                let never_inserted = stored.is_none() && !rec.borrow().inserted;
-                let unfiltered = rec.borrow().filters.is_empty();
-                match buf.borrow().assigned_write {
-                    AssignedWrite::NeverInsertedEmpties if never_inserted && unfiltered => {}
-                    AssignedWrite::NeverInsertedEmpties | AssignedWrite::Unmeasured if never_inserted => {
-                        return unsupported(
-                            "CalcFields of a Blob assigned from an in-memory write, in a record never inserted, outside the measured shape (not pinned)",
-                        );
-                    }
-                    _ => continue,
+                InHand::ReadsRow | InHand::ReadsKept => (buf, seat),
+                InHand::NewEmpty => {
+                    let new = blob_in_hand::new_empty(&mut rec.borrow_mut(), pos, &buf);
+                    let seat = al_builtins::stream_self_copy::seat(&new);
+                    (new, seat)
                 }
-            }
+            };
             // A row that is not stored (a copy of a record never inserted) leaves the Blob empty: the buffer
             // showed `*` after `Copy1 := Row`, and CalcFields reads nothing back
             // (corpus:"Probe Type Forms"/FormatRecord_AssignmentCopiesBlobBytes, BC 27.5).
             let (bytes, pending, saved, (inserted, call_stack_text)) = match stored.as_ref().map(|row| row[pos].clone())
             {
+                _ if in_hand == InHand::ReadsKept => (blob_in_hand::kept(&buf.borrow()), None, None, (false, false)),
                 // A row whose Blob is still the one an Insert or a Rename stored from a Blob never loaded
                 // (`records/blob_saves.rs`) loads empty: a temporary row keeps the record's buffer (T12, T13, I1, T1,
                 // T2) or the renamed copy (`renamed_row_blob`); a database row holds an empty Blob with the mark. Each
@@ -2064,6 +2114,9 @@ impl Session {
             b.written = false;
             b.written_base = None;
             b.assigned_unsaved = false;
+            if in_hand != InHand::ReadsKept {
+                b.replaced = Replaced::Own;
+            }
             b.assigned_write = AssignedWrite::No;
             b.fetched = true;
             // ADR-040: the stored row carries the mark of an output that was never produced.
@@ -2081,10 +2134,14 @@ impl Session {
     fn clear_blob_written(rec: &Rec) {
         for v in &rec.borrow().fields {
             if let Value::Blob(b) = v {
+                al_builtins::stream_live_view::look_at_left(&b.borrow());
                 let mut b = b.borrow_mut();
                 b.written = false;
                 b.written_base = None;
                 b.assigned_unsaved = false;
+                // An Insert shares the empty buffer again (`temp_insert_blobs`).
+                let empty = b.bytes.is_empty();
+                b.replaced.saved(empty);
                 b.assigned_write = AssignedWrite::No;
                 // A Blob the record read without CalcFields stays as stored by the save (record/load-fields/
                 // corpus:"LT P81 LoadFields"/Modify_AfterPartialLoad_KeepsUnloadedFields) and stays unloaded: a later CalcFields fetches it (corpus:"Test Blob"
@@ -2250,52 +2307,11 @@ impl Session {
         if why == MEDIA_KEY || why == FLOWFIELD_KEY {
             return self.media_key_op(method, rec, args, why);
         }
-        let refill = match method {
-            RecordOp::Get | RecordOp::FindFirst | RecordOp::FindLast | RecordOp::FindSet => true,
-            RecordOp::Find => matches!(args.first(), Some(Value::Text(w)) if w.as_str() == "-" || w.as_str() == "+"),
-            _ => false,
-        };
-        let independent = matches!(
-            method,
-            RecordOp::Reset
-                | RecordOp::SetCurrentKey
-                | RecordOp::SetAscending
-                | RecordOp::Ascending
-                | RecordOp::SetRange
-                | RecordOp::SetFilter
-                | RecordOp::FilterGroup
-                | RecordOp::FieldNo
-                | RecordOp::SetLoadFields
-                | RecordOp::AddLoadFields
-                | RecordOp::SetAutoCalcFields
-                | RecordOp::MarkedOnly
-                | RecordOp::ClearMarks
-                | RecordOp::Count
-                | RecordOp::CountApprox
-                | RecordOp::IsEmpty
-                | RecordOp::DeleteAll
-                | RecordOp::ModifyAll
-                | RecordOp::IsTemporary
-                | RecordOp::TableName
-                | RecordOp::TableCaption
-                | RecordOp::LockTable
-                | RecordOp::ReadIsolation
-                | RecordOp::SecurityFiltering
-        );
+        let refill = reads_a_row_into_the_buffer(method, args);
+        let independent = needs_no_buffer(method);
         // After Reset or SetView the view of a table element record is the code's own again; only its buffer is unpinned
         // ([`XP_BUFFER_AFTER_EXPORT`]).
-        let own_view = (why == XP_BUFFER_AFTER_EXPORT || why == XP_NESTED_ROW_AFTER_ONCE)
-            && matches!(
-                method,
-                RecordOp::CurrentKey
-                    | RecordOp::GetFilter
-                    | RecordOp::GetFilters
-                    | RecordOp::GetRangeMin
-                    | RecordOp::GetRangeMax
-                    | RecordOp::GetView
-                    | RecordOp::HasFilter
-                    | RecordOp::SetView
-            );
+        let own_view = (why == XP_BUFFER_AFTER_EXPORT || why == XP_NESTED_ROW_AFTER_ONCE) && reads_own_view(method);
         if !refill && !independent && !own_view {
             return unsupported(why);
         }
@@ -2429,11 +2445,11 @@ impl Session {
         self.mark_key_order(rec.borrow().table, false);
         Self::note_filter_write(method, rec, args);
         let stored = self.assumed_value_before_op(method, rec, args)?;
-        if !reads_table_metadata(method) {
+        if !reads_table_metadata(method) && !handed_back::op_leaves_unread(method, rec, args) {
             write_call_xrec::note_buffer_read(rec, None);
         }
         if !self.validate_sites.is_empty() {
-            self.note_record_op_under_validate(method, rec, args);
+            self.note_record_op_under_validate(method, rec);
         }
         self.note_record_touch(Some(method), rec, args);
         self.note_write_call_touch(Some(method), rec);
@@ -2465,6 +2481,7 @@ impl Session {
         }
         self.assumed_value_after_op(stored, rec, &r);
         self.show_queued_to_test_session(hidden);
+        handed_back::after_op(method, rec, args, &r);
         if r.is_ok() {
             al_builtins::xport_view::part_written(&mut rec.borrow_mut(), method, args.len());
             self.shared_view_after(method, rec, args, partners);

@@ -3,6 +3,9 @@ use super::*;
 pub(super) fn get_last_error_text(ctx: &mut dyn Ctx, _: Option<&mut Value>, _: &mut [Value]) -> Result<Value, Signal> {
     let e = ctx.last_error();
     e.mark_read();
+    if let Some(text) = e.exact_text {
+        return Ok(Value::Text(text));
+    }
     refuse_unpinned_text(&e, "GetLastErrorText")?;
     Ok(Value::Text(e.message.into()))
 }

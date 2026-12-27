@@ -1,21 +1,20 @@
 //! An Option field put into a Variant keeps its captions, as `Format` of the field shows them: a Variant then formats as
-//! the caption in formats 0 and 1 (corpus PR 1861, format-evaluate/OptionEnumTextConversion.al:147-205, assumption
-//! `variant-of-option-field-caption`). The Variant holds the value with its field (`Variant.FromOptionField#1`); the run
+//! the caption in formats 0 and 1 (corpus:"LT OT Format Tests"/VariantOfOptionField_Closed). The Variant holds the value with its field (`Variant.FromOptionField#1`); the run
 //! marks an assumption only where a reader reads a caption (al-builtins `conv::option_field_variant`). Only the places a
 //! probe measured carry the captions: a declared local Variant, and a by-value Variant parameter of a procedure of a
 //! codeunit called through a codeunit variable or of a local procedure of the same object. Every other place keeps main's
 //! value. Entry point: `option_field_into_variant`.
 use super::*;
+use al_builtins::conv::option_field_variant::FieldInto;
 
 /// Where a Variant gets the field's value, as far as the probe measured it.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum VariantPlace {
-    /// A variable of the routine's `var` section, assigned (`V := Row.Opt`, OptionEnumTextConversion.al:164, :199).
-    DeclaredLocal,
-    /// A by-value Variant parameter of a procedure without attributes: of another codeunit, called through a codeunit variable
-    /// (`Helper.FormatsOf(Observer, 'param', Row.Opt)`, :165 with :53), or a local procedure of the caller's object (measured
-    /// on a local BC, assumption `variant-of-option-field-caption`).
-    Parameter,
+    /// A variable of the routine's `var` section, assigned (`V := Row.Opt`,
+    /// corpus:"LT OT Format Tests"/VariantOfOptionField_Closed `variant_f0`), or a by-value Variant parameter of a procedure without
+    /// attributes: of another codeunit, called through a codeunit variable (`Helper.FormatsOf(Observer, 'param', Row.Opt)`, the
+    /// same test), or a local procedure of the caller's object (assumption `variant-of-option-field-caption`).
+    Measured(FieldInto),
     /// Any other place: main's value.
     Other,
 }
@@ -25,14 +24,13 @@ impl Lowerer<'_> {
     /// variable the call goes through.
     pub(crate) fn argument_place(&self, receiver: Option<ObjKind>, object: usize, routine: usize) -> VariantPlace {
         let (local, attributes) = self.callee_shape(object, routine);
-        let measured = match object == self.oi {
-            true => receiver.is_none() && local,
-            false => receiver == Some(ObjKind::Codeunit),
+        let place = match object == self.oi {
+            true => (receiver.is_none() && local).then_some(FieldInto::LocalParameter),
+            false => (receiver == Some(ObjKind::Codeunit)).then_some(FieldInto::CodeunitParameter),
         };
-        match measured && !attributes {
-            true => VariantPlace::Parameter,
-            false => VariantPlace::Other,
-        }
+        place
+            .filter(|_| !attributes)
+            .map_or(VariantPlace::Other, VariantPlace::Measured)
     }
 
     /// `value`, the lowered `node`, for a slot of type `target` at `place`: an Option field named directly (not one of its
@@ -47,8 +45,10 @@ impl Lowerer<'_> {
         node: &SyntaxNode,
         value: ir::Expr,
     ) -> L<ir::Expr> {
-        let measured_place = matches!(place, VariantPlace::DeclaredLocal | VariantPlace::Parameter);
-        if !(measured_place && matches!(target, Ty::Variant) && node.kind() != SyntaxKind::ScopeExpr) {
+        let VariantPlace::Measured(place) = place else {
+            return Ok(value);
+        };
+        if !matches!(target, Ty::Variant) || node.kind() == SyntaxKind::ScopeExpr {
             return Ok(value);
         }
         let Some((table, field)) = self.captioned_field(node) else {
@@ -61,9 +61,7 @@ impl Lowerer<'_> {
                 ir::Arg::Value(value),
                 ir::Arg::Value(ir::Expr::Const(ir::Const::Integer(table))),
                 ir::Arg::Value(ir::Expr::Const(ir::Const::Integer(field))),
-                ir::Arg::Value(ir::Expr::Const(ir::Const::Boolean(
-                    place == VariantPlace::DeclaredLocal,
-                ))),
+                ir::Arg::Value(ir::Expr::Const(ir::Const::Integer(place.number()))),
             ],
             ret_used: true,
         })
@@ -111,7 +109,7 @@ impl Lowerer<'_> {
         value: ir::Expr,
     ) -> L<ir::Expr> {
         let place = match assigned {
-            ir::Place::Local(s) if self.is_var_section_slot(*s) => VariantPlace::DeclaredLocal,
+            ir::Place::Local(s) if self.is_var_section_slot(*s) => VariantPlace::Measured(FieldInto::Assigned),
             _ => VariantPlace::Other,
         };
         let value = self.option_field_into_variant(place, target, node, value)?;

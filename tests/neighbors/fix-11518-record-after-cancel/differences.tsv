@@ -1,0 +1,79 @@
+# key	entry
+RAC Mark Readers::Read_Field	ASSUMED modal-builtin-ok-cancel-shapes
+RAC Mark Readers::Read_RecordPassedByVar	ASSUMED modal-builtin-ok-cancel-shapes
+RAC Mark Readers::Read_RecordPassedByValue	ASSUMED modal-builtin-ok-cancel-shapes
+RAC Mark Readers::Read_Format	ASSUMED modal-builtin-ok-cancel-shapes
+RAC Mark Readers::Read_RecordRefGetTable	ASSUMED modal-builtin-ok-cancel-shapes
+RAC Mark Readers::Read_Assignment	ASSUMED modal-builtin-ok-cancel-shapes
+RAC Mark Readers::Read_CopyInto	ASSUMED modal-builtin-ok-cancel-shapes
+RAC Mark Readers::Read_TransferFields	ASSUMED modal-builtin-ok-cancel-shapes
+RAC Mark Readers::Read_Variant	ASSUMED modal-builtin-ok-cancel-shapes
+RAC Mark Readers::Read_GetPosition	ASSUMED modal-builtin-ok-cancel-shapes
+RAC Mark Readers::Read_RecordId	ASSUMED modal-builtin-ok-cancel-shapes
+RAC Mark Readers::Read_TestFieldOfChangedField	ASSUMED modal-builtin-ok-cancel-shapes
+RAC Mark Readers::Read_FailedTestField	ASSUMED modal-builtin-ok-cancel-shapes
+RAC Mark Readers::Read_FindSameKey	ASSUMED modal-builtin-ok-cancel-shapes
+RAC Mark Readers::Read_Next	ASSUMED modal-builtin-ok-cancel-shapes
+RAC Mark Readers::Read_SetRecFilter	ASSUMED modal-builtin-ok-cancel-shapes
+RAC Mark Readers::Read_Insert	ASSUMED modal-builtin-ok-cancel-shapes
+RAC Mark Readers::Read_Modify	ASSUMED modal-builtin-ok-cancel-shapes
+RAC Mark Readers::Read_Delete	ASSUMED modal-builtin-ok-cancel-shapes
+RAC Mark Readers::Read_AfterOneFieldAssigned	ASSUMED modal-builtin-ok-cancel-shapes
+RAC Mark Readers::Read_AfterInit	ASSUMED modal-builtin-ok-cancel-shapes
+RAC Mark Readers::Read_SetRecordOfAPage	ASSUMED modal-builtin-ok-cancel-shapes
+RAC Mark Readers::Read_SecondRunModal	ASSUMED modal-builtin-ok-cancel-shapes
+RAC Mark Readers::Read_GoToRecord	ASSUMED modal-builtin-ok-cancel-shapes
+RAC Mark Readers::Kept_FailedGetLeavesTheMark	ASSUMED modal-builtin-ok-cancel-shapes
+RAC Mark Readers::Kept_FailedFindFirstLeavesTheMark	ASSUMED modal-builtin-ok-cancel-shapes
+RAC List Variable::Set_View	ASSUMED modal-builtin-ok-cancel-shapes
+RAC List Variable::Set_RecordThenView	ASSUMED modal-builtin-ok-cancel-shapes
+RAC List Variable::Set_ViewThenRecord	ASSUMED modal-builtin-ok-cancel-shapes
+RAC List Variable::Between_SetRecord	ASSUMED modal-builtin-ok-cancel-shapes
+RAC List Variable::Between_SetView	ASSUMED modal-builtin-ok-cancel-shapes
+RAC List Variable::Between_SetRecordAndView	ASSUMED modal-builtin-ok-cancel-shapes
+RAC List Variable::Between_SetRecordTwice	ASSUMED modal-builtin-ok-cancel-shapes
+RAC List Variable::Second_AfterOk_View	ASSUMED modal-builtin-ok-cancel-shapes
+RAC List Variable::Second_AfterOk_ViewSetAgain	ASSUMED modal-builtin-ok-cancel-shapes
+RAC List Variable::Second_AfterOk_RecordSetAgain	ASSUMED modal-builtin-ok-cancel-shapes
+RAC List Variable::Second_AfterCancel_View	ASSUMED modal-builtin-ok-cancel-shapes
+RAC List Variable::Second_AfterLeft_View	ASSUMED modal-builtin-ok-cancel-shapes
+RAC Card Variable::Set_View	ASSUMED modal-builtin-ok-cancel-shapes
+RAC Card Variable::Set_RecordThenView	ASSUMED modal-builtin-ok-cancel-shapes
+RAC Card Variable::Set_ViewThenRecord	ASSUMED modal-builtin-ok-cancel-shapes
+RAC Card Variable::Between_SetRecord	ASSUMED modal-builtin-ok-cancel-shapes
+RAC Card Variable::Between_SetView	ASSUMED modal-builtin-ok-cancel-shapes
+RAC Card Variable::Between_SetRecordAndView	ASSUMED modal-builtin-ok-cancel-shapes
+RAC Card Variable::Between_SetRecordTwice	ASSUMED modal-builtin-ok-cancel-shapes
+RAC Card Variable::Second_AfterOk_View	ASSUMED modal-builtin-ok-cancel-shapes
+RAC Card Variable::Second_AfterOk_ViewSetAgain	ASSUMED modal-builtin-ok-cancel-shapes
+RAC Card Variable::Second_AfterOk_RecordSetAgain	ASSUMED modal-builtin-ok-cancel-shapes
+RAC Card Variable::Second_AfterCancel_View	ASSUMED modal-builtin-ok-cancel-shapes
+RAC Card Variable::Second_AfterLeft_View	ASSUMED modal-builtin-ok-cancel-shapes
+RAC Close Trigger::SetRecordInOnClosePage	ASSUMED modal-builtin-ok-cancel-shapes
+RAC Statement Runs::Cancel_Dialog_UnstoredValue	ASSUMED modal-builtin-ok-cancel-shapes
+RAC Statement Runs::Cancel_Dialog_CopyReadsMark	ASSUMED modal-builtin-ok-cancel-shapes
+RAC Statement Runs::Cancel_Dialog_SameValues	ASSUMED modal-builtin-ok-cancel-shapes
+RAC Action Left Row::Card_CloseTriggersSeeStoredRow	ASSUMED modal-builtin-ok-cancel-shapes
+RAC Action Left Row::Card_DeletedRow_Result	ASSUMED modal-builtin-ok-cancel-shapes
+RAC Action Left Row::Card_FlowFieldOfRowReadByKey	ASSUMED modal-builtin-ok-cancel-shapes
+RAC Action Left Row::CloseTrigger_OnMovedPage	ASSUMED modal-builtin-ok-cancel-shapes
+RAC Action Left Row::List_NextCall	ASSUMED modal-builtin-ok-cancel-shapes
+RAC Action Left Row::List_RecordAfterOk	ASSUMED modal-builtin-ok-cancel-shapes
+RAC Action Left Row::RelationLookupPage	ASSUMED modal-builtin-ok-cancel-shapes
+RAC Action Left Row::Variable_ProcedureAfterRun	ASSUMED modal-builtin-ok-cancel-shapes
+RAC Action Left Row::Variable_SecondRun	ASSUMED modal-builtin-ok-cancel-shapes
+RAC Card Variable::Second_AfterCancel_NoView	ASSUMED modal-builtin-ok-cancel-shapes
+RAC Card Variable::Second_AfterOk_NoView	ASSUMED modal-builtin-ok-cancel-shapes
+RAC Card Variable::Set_Nothing	ASSUMED modal-builtin-ok-cancel-shapes
+RAC Card Variable::Set_Record	ASSUMED modal-builtin-ok-cancel-shapes
+RAC List Variable::Neighbor_FirstOfTwoLeft	ASSUMED modal-builtin-ok-cancel-shapes
+RAC List Variable::Neighbor_SecondOfThreeLeft	ASSUMED modal-builtin-ok-cancel-shapes
+RAC List Variable::Second_AfterCancel_NoView	ASSUMED modal-builtin-ok-cancel-shapes
+RAC List Variable::Second_AfterOk_NoView	ASSUMED modal-builtin-ok-cancel-shapes
+RAC List Variable::Set_Nothing	ASSUMED modal-builtin-ok-cancel-shapes
+RAC List Variable::Set_Record	ASSUMED modal-builtin-ok-cancel-shapes
+RAC Deleted Row::List_AnswersWhereItWasRefused	ASSUMED modal-builtin-ok-cancel-shapes
+RAC Deleted Row::Card_TakesTheFilterValue	ASSUMED modal-builtin-ok-cancel-shapes
+RAC Mark Readers::Read_FieldThatKeepsItsBlank	ASSUMED modal-builtin-ok-cancel-shapes
+RAC Statement Runs::Cancel_Dialog_TypedValue	ASSUMED modal-builtin-ok-cancel-shapes,ran-after-refused-step
+RAC Earlier Rule Gates::Gate_LookupClosedByCloseOnlyAction	ASSUMED modal-builtin-ok-cancel-shapes

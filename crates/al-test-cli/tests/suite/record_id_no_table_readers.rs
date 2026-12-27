@@ -1,7 +1,6 @@
 //! The RecordId `Evaluate` makes from `99999: E1` into a RecordId variable when no table has number 99999 (corpus PR 1863,
 //! assumption `evaluate-record-id-unknown-table-number`): the readers it serves are flagged passes, every other reader is
-//! refused (still flagged: the `Evaluate` passed the assumption before the reader refuses), and a table number whose key the table rejects or whose quote is not closed keeps main's clean false (assumption
-//! `evaluate-record-id-table-number` flags only a RecordId it made).
+//! refused (still flagged: the `Evaluate` passed the assumption before the reader refuses), and a table number whose key the table rejects or whose quote is not closed is false, unmarked.
 
 use crate::record_copy_reports::{PASS, check, run};
 
