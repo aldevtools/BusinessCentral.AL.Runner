@@ -1,0 +1,11 @@
+# key	entry
+HR Tests::FirstAfterAHeldRowLeft	REFUSED CurrPage.Update on a page that shows no row
+HR Tests::OneSave_PageExtensionOnModifyRecord	ASSUMED list-header-filter-new-line (corpus PR 2937) one store inserts the row; no modify runs
+HR Tests::OneSave_SubscriberOnModifyRecordEvent	ASSUMED list-header-filter-new-line (corpus PR 2937) one store inserts the row; no modify runs
+HR Tests::SaveAfterBlankKey	ASSUMED list-header-filter-new-line (corpus PR 2937) the b_NoSKS cell
+HR Tests::SaveAfterClose	ASSUMED list-header-filter-new-line (corpus PR 2937) the b_NoSCS cell
+HR Tests::SecondSave_ModifiesWithoutAChange	ASSUMED list-header-filter-new-line (corpus PR 2937) the s_NModLog_SS cell
+HR Tests::SecondSave_PageExtensionOnModifyRecord	REFUSED CurrPage.SaveRecord() on the new-row line after page code moved Rec onto a stored row
+HR Tests::SecondSave_SubscriberOnModifyRecordEvent	REFUSED CurrPage.SaveRecord() on the new-row line after page code moved Rec onto a stored row
+HR Tests::ThirdSave_XRecIsTheLineBeforeTheFirstStore	ASSUMED list-header-filter-new-line (corpus PR 2937) the s_NModLog_SASAS cell
+HR Tests::UpdateAfterClose	REFUSED Update called by the code of a page that is not open

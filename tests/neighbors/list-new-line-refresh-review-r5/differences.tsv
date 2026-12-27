@@ -24,13 +24,13 @@ NLM d Tests::d_PN_1_Note_Read	ASSUMED list-header-filter-new-line (corpus PR 293
 NLM d Tests::d_PN_3_BothUF_Read	ASSUMED list-header-filter-new-line (corpus PR 2937) cells of this kind observed on BC 28.5, a selection of them in the cited corpus pull request
 NLM e Tests::e_EB_1_New	ASSUMED list-header-filter-new-line (corpus PR 2937) cells of this kind observed on BC 28.5, a selection of them in the cited corpus pull request
 NLM e Tests::e_EC_3_Last	ASSUMED list-header-filter-new-line (corpus PR 2937) cells of this kind observed on BC 28.5, a selection of them in the cited corpus pull request
-NLM x Tests::x_InView_Read	ASSUMED list-header-filter-new-line,ran-after-refused-step (corpus PR 2830) no assignment rule here: the value goes to the row the page stood on as on main; the action sees the blank line
-NLM x Tests::x_OnInsertRecord_Note	ASSUMED list-header-filter-new-line,ran-after-refused-step (corpus PR 2830) no assignment rule here: the value goes to the row the page stood on as on main; the action sees the blank line
-NLM x Tests::x_OnInsertRecord_NoteSR	ASSUMED list-header-filter-new-line,ran-after-refused-step (corpus PR 2830) no assignment rule here: the value goes to the row the page stood on as on main; the action sees the blank line
-NLM x Tests::x_OnNewRecord_Note	ASSUMED list-header-filter-new-line,ran-after-refused-step (corpus PR 2830) no assignment rule here: the value goes to the row the page stood on as on main; the action sees the blank line
-NLM x Tests::x_OnNewRecord_NoteSR	ASSUMED list-header-filter-new-line,ran-after-refused-step (corpus PR 2830) no assignment rule here: the value goes to the row the page stood on as on main; the action sees the blank line
-NLM x Tests::x_SaveSetUF_Read	REFUSED CurrPage.Update on a page that shows no row
-NLM x Tests::x_SaveSet_New	REFUSED CurrPage.Update on a page that shows no row
-NLM x Tests::x_SaveSet_Next	REFUSED CurrPage.Update on a page that shows no row
-NLM x Tests::x_SaveSet_Read	REFUSED CurrPage.Update on a page that shows no row
-NLM x Tests::x_SaveUF_Read	ASSUMED list-header-filter-new-line,ran-after-refused-step (corpus PR 2937) cells of this kind observed on BC 28.5, a selection of them in the cited corpus pull request
+NLM x Tests::x_InView_Read	ASSUMED list-header-filter-new-line (corpus PR 2830) no assignment rule here: the value goes to the row the page stood on as on main; the action sees the blank line
+NLM x Tests::x_OnInsertRecord_Note	ASSUMED list-header-filter-new-line (corpus PR 2830) no assignment rule here: the value goes to the row the page stood on as on main; the action sees the blank line
+NLM x Tests::x_OnInsertRecord_NoteSR	ASSUMED list-header-filter-new-line (corpus PR 2830) no assignment rule here: the value goes to the row the page stood on as on main; the action sees the blank line
+NLM x Tests::x_OnNewRecord_Note	ASSUMED list-header-filter-new-line (corpus PR 2830) no assignment rule here: the value goes to the row the page stood on as on main; the action sees the blank line
+NLM x Tests::x_OnNewRecord_NoteSR	ASSUMED list-header-filter-new-line (corpus PR 2830) no assignment rule here: the value goes to the row the page stood on as on main; the action sees the blank line
+NLM x Tests::x_SaveSetUF_Read	ASSUMED list-header-filter-new-line (corpus PR 2937) a later save of the same action; the x_Set cells
+NLM x Tests::x_SaveSet_New	ASSUMED list-header-filter-new-line (corpus PR 2937) a later save of the same action; the x_Set cells
+NLM x Tests::x_SaveSet_Next	ASSUMED list-header-filter-new-line (corpus PR 2937) a later save of the same action; the x_Set cells
+NLM x Tests::x_SaveSet_Read	ASSUMED list-header-filter-new-line (corpus PR 2937) a later save of the same action; the x_Set cells
+NLM x Tests::x_SaveUF_Read	ASSUMED list-header-filter-new-line (corpus PR 2937) cells of this kind observed on BC 28.5, a selection of them in the cited corpus pull request
