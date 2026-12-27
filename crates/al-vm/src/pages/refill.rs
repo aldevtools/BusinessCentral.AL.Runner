@@ -341,6 +341,7 @@ impl Session {
                 );
             }
         }
+        // Up to a load of new rows is measured (W_FillMany_Edit_H2_S2_None_N19 and _N20, _S1_None_N20).
         if route == RowRoute::Assumed {
             // From a view longer than a load two new rows are measured (W_Fill_Edit_H31_S1_None, _H100_S2_None) and one is
             // read as main reads it; more are refused.
