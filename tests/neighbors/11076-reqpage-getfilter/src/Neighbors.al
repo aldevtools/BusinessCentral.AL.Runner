@@ -89,6 +89,49 @@ report 79942 "NB OnOpen"
     }
 }
 
+report 79943 "NB Proc"
+{
+    ProcessingOnly = true;
+    UsageCategory = None;
+
+    dataset
+    {
+        dataitem(Row; "NB Row")
+        {
+            RequestFilterFields = Id, Flag;
+        }
+    }
+
+    procedure Narrow()
+    begin
+        Row.SetRange(Flag, false);
+    end;
+}
+
+report 79944 "NB Proc Saved"
+{
+    ProcessingOnly = true;
+    UsageCategory = None;
+
+    dataset
+    {
+        dataitem(Row; "NB Row")
+        {
+            RequestFilterFields = Id, Flag;
+        }
+    }
+
+    requestpage
+    {
+        SaveValues = true;
+    }
+
+    procedure Narrow()
+    begin
+        Row.SetRange(Flag, false);
+    end;
+}
+
 codeunit 79940 "NB Tests"
 {
     Subtype = Test;
@@ -182,7 +225,51 @@ codeunit 79940 "NB Tests"
         Rpt.SetTableView(Row);
         Seen := '';
         Rpt.RunModal();
+        Row.SetRange(Flag, true);
         Report1(Row);
+    end;
+
+    // A procedure writes over the SetTableView filter before RunRequestPage: main's text.
+    [Test]
+    [HandlerFunctions('ReadProc')]
+    procedure ProcedureOverViewRunRequestPage()
+    var
+        Row: Record "NB Row";
+        Rpt: Report "NB Proc";
+    begin
+        Seen := '';
+        Row.SetRange(Flag, true);
+        Rpt.SetTableView(Row);
+        Rpt.Narrow();
+        Rpt.RunRequestPage();
+        Error('read %1', Seen);
+    end;
+
+    // A report that saves values keeps its procedure's filter on RunRequestPage as before.
+    [Test]
+    [HandlerFunctions('ReadSaved')]
+    procedure SavingReportProcedureRunRequestPage()
+    var
+        Rpt: Report "NB Proc Saved";
+    begin
+        Seen := '';
+        Rpt.Narrow();
+        Rpt.RunRequestPage();
+        Error('read %1', Seen);
+    end;
+
+    [RequestPageHandler]
+    procedure ReadProc(var Rpt: TestRequestPage "NB Proc")
+    begin
+        Seen += '[' + Rpt.Row.GetFilter(Flag) + ']';
+        Rpt.OK().Invoke();
+    end;
+
+    [RequestPageHandler]
+    procedure ReadSaved(var Rpt: TestRequestPage "NB Proc Saved")
+    begin
+        Seen += '[' + Rpt.Row.GetFilter(Flag) + ']';
+        Rpt.OK().Invoke();
     end;
 
     [Test]
