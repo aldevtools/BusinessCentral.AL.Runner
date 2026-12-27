@@ -36,7 +36,7 @@ impl Session {
         let Some(at) = rows.iter().position(|r| Self::same_key(&table.primary_key(r), &now)) else {
             return Ok(false);
         };
-        // The cells fill one to three rows.
+        // Served for one to three rows; the 45-row cells are longer than a load.
         if rows.len() > 3 {
             return Ok(false);
         }

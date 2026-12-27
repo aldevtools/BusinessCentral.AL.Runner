@@ -2,7 +2,7 @@
 //! Worksheet need that the row itself does not tell. Entry points: `ClientArrival`; written by `pages/client_row.rs` and `pages/pageops.rs`.
 #![deny(clippy::wildcard_enum_match_arm)]
 
-/// The test client's calls on a page since it opened. A field's `Value` read and an action's `Invoke` do not count.
+/// The test client's calls on a page since it opened. A field's `Value`, `AssertEquals`, `Caption` or `Visible` read and an action's `Invoke` do not count.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum Step {
     /// None.
