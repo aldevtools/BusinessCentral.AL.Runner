@@ -24,14 +24,14 @@ N10580 Close Neighbors::ExtLeavesRequestPage_AssistEdit_ReportTrigger	ASSUMED rp
 N10580 Bad Close Refusals::ExtOnClosePage_TestField	REFUSED a request page handler error with an error in OnClosePage (close not pinned)
 N10580 Bad Close Refusals::HandlerTestField_ExtOnClosePageError	REFUSED a request page handler error with an error in OnClosePage (close not pinned)
 N10580 Bad Close Refusals::ExtOnQueryClosePage_TestFieldAtHandlerOk	REFUSED a request page handler that left the page open, with an OnQueryClosePage that raises, on a page an extension adds close triggers to (not pinned)
-N10580 Caught Query Refusals::OkCaught_ThenSameMessage	REFUSED a request page handler error with an error in OnQueryClosePage (the handler caught the query's own error; no BC cell)
-N10580 Caught Query Refusals::OkCaught_ThenOtherMessage	REFUSED a request page handler error with an error in OnQueryClosePage (the handler caught the query's own error; no BC cell)
-N10580 Caught Query Refusals::CancelCaught_ThenSameMessage	REFUSED a request page handler error with an error in OnQueryClosePage (the handler caught the query's own error; no BC cell)
-N10580 Caught Query Refusals::CancelCaught_ThenOtherMessage	REFUSED a request page handler error with an error in OnQueryClosePage (the handler caught the query's own error; no BC cell)
-N10580 Caught Query Refusals::OkCaughtByTryFunction_ThenSameMessage	REFUSED a request page handler error with an error in OnQueryClosePage (the handler caught the query's own error; no BC cell)
-N10580 Caught Query Refusals::OkCaught_ThenSecondOk	REFUSED a request page handler error with an error in OnQueryClosePage (a second close after the handler caught the first one's error; no BC cell)
-N10580 Caught Query Refusals::OkCaught_ThenHandlerReturns	REFUSED a request page handler that left the page open, with an OnQueryClosePage that raises, on a page an extension adds close triggers to (no BC cell)
-N10580 Caught Query Refusals::Ok_MessageHandlerRunsAnUnhandledPage	REFUSED a request page handler error with an error in OnQueryClosePage (the error is the MessageHandler's own; no BC cell)
+N10580 Caught Query Refusals::OkCaught_ThenSameMessage	REFUSED a request page handler error with an error in OnQueryClosePage
+N10580 Caught Query Refusals::OkCaught_ThenOtherMessage	REFUSED a request page handler error with an error in OnQueryClosePage
+N10580 Caught Query Refusals::CancelCaught_ThenSameMessage	REFUSED a request page handler error with an error in OnQueryClosePage
+N10580 Caught Query Refusals::CancelCaught_ThenOtherMessage	REFUSED a request page handler error with an error in OnQueryClosePage
+N10580 Caught Query Refusals::OkCaughtByTryFunction_ThenSameMessage	REFUSED a request page handler error with an error in OnQueryClosePage
+N10580 Caught Query Refusals::OkCaught_ThenSecondOk	REFUSED a request page handler error with an error in OnQueryClosePage
+N10580 Caught Query Refusals::OkCaught_ThenHandlerReturns	REFUSED a request page handler that left the page open, with an OnQueryClosePage that raises, on a page an extension adds close triggers to
+N10580 Caught Query Refusals::Ok_MessageHandlerRunsAnUnhandledPage	REFUSED a request page handler error with an error in OnQueryClosePage
 N10580 Query Code Cells::Plain_Error_LeftOpen_Msg	ASSUMED rpext-request-page-steps the error decides by the code OnQueryClosePage raised (corpus PR 2966 `*QueryCloseError*`)
 N10580 Query Code Cells::Plain_Error_LeftOpen_Clear	ASSUMED rpext-request-page-steps the error decides by the code OnQueryClosePage raised (corpus PR 2966 `*QueryCloseError*`)
 N10580 Query Code Cells::Plain_Error_LeftOpen_Caught	ASSUMED rpext-request-page-steps the error decides by the code OnQueryClosePage raised (corpus PR 2966 `*QueryCloseError*`)
