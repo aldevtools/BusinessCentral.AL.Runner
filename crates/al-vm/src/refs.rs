@@ -1731,6 +1731,8 @@ impl Session {
             d.adhoc = s.adhoc.clone();
             d.ascending = s.ascending;
             d.position = s.position.clone();
+            // A lookup key brings its mark (corpus PR 2964, "REC KLW Transfer Tests": SetTable keeps the key).
+            d.unpinned_buffer = d.unpinned_buffer.or(self.lookup_key_copy_mark(rec)?);
             d.take_buffer_marks(&s);
             d.load.buffer = s.load.buffer.clone();
             d.load.partial = s.load.partial;

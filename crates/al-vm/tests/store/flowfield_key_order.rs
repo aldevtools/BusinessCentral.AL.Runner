@@ -446,3 +446,149 @@ fn a_call_by_a_trigger_inside_a_modify_on_a_lookup_key_meets_the_mark() {
     let r = al_testkit::run_in(SRC, "FK Probe", "DeleteAllInOnModify");
     assert!(matches!(r, Err(al_builtins::native::Signal::Unsupported(_))), "{r:?}");
 }
+
+/// Code fields stored as numbers in the primary key, before a lookup and behind one.
+const NUMBERED: &str = r#"
+table 69963 "NK Setup"
+{
+    fields
+    {
+        field(1; "Code"; Code[10]) { }
+        field(2; Stamp; DateTime) { }
+        field(3; AsVariant; Code[20]) { SqlDataType = Variant; }
+        field(4; AsInteger; Code[20]) { SqlDataType = Integer; }
+        field(5; Amount; Integer) { }
+    }
+    keys { key(PK; "Code") { } }
+}
+table 69964 "NK Line"
+{
+    fields
+    {
+        field(1; "No."; Code[20]) { SqlDataType = Variant; }
+        field(2; "Setup Code"; Code[10]) { }
+        field(3; Num; Code[20]) { SqlDataType = Integer; }
+        field(4; Due; DateTime) { FieldClass = FlowField; CalcFormula = lookup("NK Setup".Stamp where("Code" = field("Setup Code"))); }
+        field(5; FromVariant; Code[20]) { FieldClass = FlowField; CalcFormula = lookup("NK Setup".AsVariant where("Code" = field("Setup Code"))); }
+        field(6; FromInteger; Code[20]) { FieldClass = FlowField; CalcFormula = lookup("NK Setup".AsInteger where("Code" = field("Setup Code"))); }
+        field(7; Total; Integer) { FieldClass = FlowField; CalcFormula = sum("NK Setup".Amount where("Code" = field("Setup Code"))); }
+    }
+    keys { key(PK; "No.") { } }
+}
+codeunit 69965 "NK Probe"
+{
+    local procedure Seed(No1: Code[20]; No2: Code[20]; Num1: Code[20]; Num2: Code[20])
+    var R: Record "NK Line";
+    begin
+        R."No." := No1; R.Num := Num1; R.Insert();
+        R."No." := No2; R.Num := Num2; R.Insert();
+    end;
+
+    local procedure Walk(var R: Record "NK Line") T: Text
+    begin
+        if R.FindSet() then
+            repeat
+                T += R."No." + ' ';
+            until R.Next() = 0;
+    end;
+
+    procedure VariantPrimaryKeyBehindALookup(): Text
+    var R: Record "NK Line";
+    begin
+        Seed('10', '9', '1', '2');
+        R.SetCurrentKey(Due);
+        exit(Walk(R));
+    end;
+
+    procedure IntegerFieldBeforeALookup(): Text
+    var R: Record "NK Line";
+    begin
+        Seed('A', 'B', '10', '9');
+        R.SetCurrentKey(Num, Due);
+        exit(Walk(R));
+    end;
+
+    procedure LookupOfAVariantCode(): Boolean
+    var R: Record "NK Line";
+    begin
+        Seed('A', 'B', '1', '2');
+        R.SetCurrentKey(FromVariant);
+        exit(R.FindFirst());
+    end;
+
+    procedure LookupOfAnIntegerCodeLater(): Boolean
+    var R: Record "NK Line";
+    begin
+        Seed('A', 'B', '1', '2');
+        R.SetCurrentKey(Due, FromInteger);
+        exit(R.FindFirst());
+    end;
+
+    // A sum key is not in the lookup assumption: its stored places keep the plain order they had.
+    procedure SumKeyTies(): Text
+    var R: Record "NK Line";
+    begin
+        Seed('A_1', 'AB', '1', '2');
+        R.SetCurrentKey(Total);
+        exit(Walk(R));
+    end;
+
+    local procedure ThroughSetTable(var R2: Record "NK Line")
+    var R: Record "NK Line"; Ref: RecordRef;
+    begin
+        Seed('10', '9', '1', '2');
+        R.SetCurrentKey(Due);
+        Ref.GetTable(R);
+        Ref.SetTable(R2);
+    end;
+
+    procedure WalkAfterSetTable(): Text
+    var R2: Record "NK Line";
+    begin
+        ThroughSetTable(R2);
+        exit(Walk(R2));
+    end;
+
+    procedure DeleteAfterSetTable()
+    var R2: Record "NK Line";
+    begin
+        ThroughSetTable(R2);
+        R2.FindFirst();
+        R2.Delete();
+    end;
+}
+"#;
+
+fn numbered(routine: &str) -> Result<al_builtins::value::Value, al_builtins::native::Signal> {
+    al_testkit::run_in(NUMBERED, "NK Probe", routine)
+}
+
+#[test]
+fn a_number_stored_code_field_orders_like_a_stored_key_in_every_place() {
+    // corpus:"LT Y82 Pk Tests": the stored key orders by number.
+    assert_eq!(text(numbered("VariantPrimaryKeyBehindALookup")), "9 10 ");
+    assert_eq!(text(numbered("IntegerFieldBeforeALookup")), "B A ");
+}
+
+#[test]
+fn a_lookup_of_a_number_stored_code_field_stays_refused() {
+    for routine in ["LookupOfAVariantCode", "LookupOfAnIntegerCodeLater"] {
+        let r = numbered(routine);
+        assert!(
+            matches!(r, Err(al_builtins::native::Signal::Unsupported(_))),
+            "{routine}: {r:?}"
+        );
+    }
+}
+
+#[test]
+fn a_sum_key_keeps_the_plain_order_of_its_stored_places() {
+    assert_eq!(text(numbered("SumKeyTies")), "AB A_1 ");
+}
+
+#[test]
+fn set_table_carries_the_lookup_key_mark() {
+    assert_eq!(text(numbered("WalkAfterSetTable")), "9 10 ");
+    let r = numbered("DeleteAfterSetTable");
+    assert!(matches!(r, Err(al_builtins::native::Signal::Unsupported(_))), "{r:?}");
+}

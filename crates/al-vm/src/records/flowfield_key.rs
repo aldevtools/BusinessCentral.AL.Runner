@@ -15,6 +15,7 @@
 
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
+use al_data::CodeStorage;
 
 /// The methods that run on a record marked with `why` ([`super::MEDIA_KEY`] or [`super::FLOWFIELD_KEY`]) besides the ones
 /// that give it a key of its own again: those that do not depend on the key or the order of the rows, and on a FlowField
@@ -91,17 +92,15 @@ impl Session {
         move |p| schema.and_then(|s| s.fields.get(p)).and_then(|f| f.calc.as_ref())
     }
 
-    /// Whether the field that `c` reads is a stored field.
-    fn source_is_stored(&self, c: &al_ir::CalcFormula) -> bool {
-        c.field.is_some_and(|at| {
-            self.engine.tables[c.table]
-                .as_ref()
-                .is_some_and(|s| s.fields[at].stored)
-        })
+    /// The field that `c` reads.
+    fn source_field(&self, c: &al_ir::CalcFormula) -> Option<&al_data::FieldDef> {
+        c.field
+            .and_then(|at| self.engine.tables[c.table].as_ref().map(|s| &s.fields[at]))
     }
 
     /// Whether the key of `rec` holds Lookup FlowFields of a measured type, and otherwise stored fields only, on a record
-    /// that is not temporary: the keys whose rows `order_lookup_key` measures.
+    /// that is not temporary: the keys whose rows `order_lookup_key` measures. No lookup of a Code field stored as a
+    /// number (`SQLDataType`) is measured (issue ISSUE).
     pub(crate) fn measured_lookup_key(&self, rec: &Rec, t: &TableDef) -> bool {
         let r = rec.borrow();
         if r.temporary {
@@ -116,7 +115,8 @@ impl Session {
                 None => t.fields[p].stored,
                 Some(c) => {
                     c.method == al_ir::CalcMethod::Lookup
-                        && self.source_is_stored(c)
+                        && self.source_field(c).is_some_and(|f| f.stored && f.code_storage == CodeStorage::Text)
+                        && t.fields[p].code_storage == CodeStorage::Text
                         && matches!(
                             t.fields[p].ty,
                             RtType::Decimal
@@ -146,7 +146,8 @@ impl Session {
         // Not these: a lookup of a FlowField is no key at all (SetCurrentKey answers false, record/keys-sorting/
         // corpus:"LT P166 Key Flow Order"/SetCurrentKey_ReturnValue_On_Unsortable_Fields_BQ, corpus:"LT P166 Key Flow Order"/BqTryTempStep `nestedFlowField`), and on a temporary record SetCurrentKey with a
         // lookup FlowField first does not take the key (`temporary_lookup_key`); both stay refused here.
-        let plain_source = |c: &al_ir::CalcFormula| !rec.borrow().temporary && self.source_is_stored(c);
+        let plain_source =
+            |c: &al_ir::CalcFormula| !rec.borrow().temporary && self.source_field(c).is_some_and(|f| f.stored);
         calc(first).is_some_and(|c| {
             use al_ir::CalcMethod as M;
             match c.method {
@@ -378,18 +379,26 @@ impl Session {
             rows.push((position(t, key, &row), row));
         }
         let mask = rec.borrow().field_descending;
-        // Every column, a lookup value too, takes the order of a stored key (record/keys-sorting/
-        // KeyPunctuationOrder.al:194-251; lookup values: corpus PR 2964). Where that order
-        // differs from plain text order for a FlowField's values, only the corpus PR measures it, also for a key that
-        // is pinned otherwise.
-        for (i, _) in t.keys[key].iter().enumerate().filter(|(_, p)| ffs.contains(p)) {
-            if !key_order_is_plain(rows.iter().filter_map(|(p, _)| p.get(i)).collect()) {
-                assume(Assumption::FlowfieldLookupKeyOrder);
+        // Under a measured lookup key every place, a lookup value too, takes the order of a stored key
+        // (corpus:"LT Y82 Pk Tests", record/keys-sorting/KeyPunctuationOrder.al:194-251; lookup values: corpus PR 2964).
+        // Where that differs from the plain order, only the corpus PR measures it, also for a key that is pinned
+        // otherwise. Any other FlowField key keeps the plain order.
+        let measured = self.measured_lookup_key(rec, t);
+        let places = Session::position_fields(t, key);
+        if measured {
+            for (i, &field) in places.iter().enumerate() {
+                if !key_order_is_plain(t, field, rows.iter().filter_map(|(p, _)| p.get(i)).collect()) {
+                    assume(Assumption::FlowfieldLookupKeyOrder);
+                }
             }
         }
         let order = |a: &[Value], b: &[Value]| -> Ordering {
             for (i, (x, y)) in a.iter().zip(b).enumerate() {
-                let o = ops::compare_key_value(x, y).unwrap_or(Ordering::Equal);
+                let o = if measured {
+                    t.cmp_key_field(places[i], x, y)
+                } else {
+                    ops::compare(x, y).unwrap_or(Ordering::Equal)
+                };
                 let o = if i < 32 && mask & (1 << i) != 0 { o.reverse() } else { o };
                 if o != Ordering::Equal {
                     return o;
@@ -422,10 +431,10 @@ fn selects_by_order(e: &FilterExpr) -> bool {
     }
 }
 
-/// Whether the order of a stored key and plain text order put `values` in the same order.
-fn key_order_is_plain(mut values: Vec<&Value>) -> bool {
+/// Whether the order of a stored key of `field` and the plain order put `values` in the same order.
+fn key_order_is_plain(t: &TableDef, field: usize, mut values: Vec<&Value>) -> bool {
     use std::cmp::Ordering;
-    values.sort_by(|a, b| ops::compare_key_value(a, b).unwrap_or(Ordering::Equal));
+    values.sort_by(|a, b| t.cmp_key_field(field, a, b));
     values
         .windows(2)
         .all(|w| ops::compare(w[0], w[1]).is_ok_and(|o| o != Ordering::Greater))
