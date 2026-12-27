@@ -659,7 +659,7 @@ codeunit 50912 "T"
         State.SetCode('Leave2', '');
         Saved.UseRequestPage(false);
         Saved.RunModal();
-        if State.Seen() <> '2[]/2[]' then
+        if State.Seen() <> '2[]/2[No.: <>5]' then
             Error('the data items start with %1', State.Seen());
     end;
 
@@ -689,7 +689,7 @@ codeunit 50912 "T"
         State.SetOpenPageCode('Leave2');
         Saved.UseRequestPage(true);
         Saved.RunModal();
-        if State.Seen() <> '2[]/2[]' then
+        if State.Seen() <> '2[]/2[No.: <>5]' then
             Error('the data items start with %1', State.Seen());
     end;
 
