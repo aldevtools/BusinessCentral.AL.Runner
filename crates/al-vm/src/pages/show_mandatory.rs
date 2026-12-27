@@ -139,12 +139,12 @@ impl Session {
 
     /// Control `idx` on table field `pos` states no ShowMandatory: Yes when another control of that field has
     /// `ShowMandatory = true`. A computed one there is refused, except in the measured shape: on a Card, outside a
-    /// repeater, the page's own control, coming first, naming a Boolean variable of the page, and no control has `true`
+    /// repeater, one such control, the page's own, coming first, naming a Boolean variable of the page, and no control has `true`
     /// (corpus-pr2872:"PGC ShowMand Tests" `SibCtl` No after `VarCtl`, with `VarCtl` both Yes and No).
     fn unmarked_shows_mandatory(&self, st: &St, idx: usize, pos: usize) -> Result<bool, Signal> {
         let engine = self.engine();
         let page = page_of(&engine, st);
-        let (mut any, mut computed, mut unmeasured) = (false, false, false);
+        let (mut any, mut computed, mut unmeasured) = (false, 0, false);
         for (i, c) in page.controls.iter().enumerate() {
             if !matches!(c.binding, ir::Binding::Field(p) if p == pos) {
                 continue;
@@ -154,16 +154,16 @@ impl Session {
                 Some(v) => match boolean_literal(v) {
                     Some(b) => any |= b,
                     None => {
-                        computed = true;
+                        computed += 1;
                         unmeasured |= i > idx || !self.names_a_boolean_variable(st, i) || self.in_repeater(st, i);
                     }
                 },
             }
         }
-        if computed {
+        if computed > 0 {
             let own = page.controls[idx].owner.is_none() && !self.in_repeater(st, idx);
             let card = self.show_mandatory_kind(st, false) == Some(Kind::Card) && !self.card_does_not_open(st);
-            if any || unmeasured || !own || !card {
+            if computed > 1 || any || unmeasured || !own || !card {
                 return unsupported(NEXT_TO_COMPUTED);
             }
             assume(Assumption::ComputedShowMandatory);
