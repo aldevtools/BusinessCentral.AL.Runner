@@ -131,9 +131,11 @@ app of the port	no-shape	BC does not tell the app of a port apart (CLAUDE.md rul
 
 - `rule`: the gate serves every value of the axis (it does not read the fact, or it computes the answer from it).
   The probe measured at least two values, and lists none as not measured.
-- An open axis is a count, position, window, length or size (by its name), or any axis with a number as a value. Two
+- An open axis is a count, position, window, length or size (by a word of its name: `RowCount`, `element_position`,
+  `counts`), or any axis with a number as a value. Two
   values do not measure it. A `rule` on it names in the third column the measured ends and one value inside
-  (`1|2|20`), each with a measured cell. Without that, serve `cells`. The check cannot tell another open set (types,
+  (`1|2|20`), each with a measured cell. For numbers the check compares the smallest and largest measured one; for
+  other values the reviewer checks that the ends are named. Without that, serve `cells`. The check cannot tell another open set (types,
   names) apart from a closed one: the reviewer reads each such `rule`.
 - `cells`: the gate compares the fact by equality with exactly these values (`a|b`). Each has a measured cell.
   Every other value keeps main's result.
@@ -147,7 +149,7 @@ Pull requests that were open when the check landed (2026-12-15) need no table: t
 The check reads a cell for its form only. It does not look the citation up in the corpus (issue 12250).
 
 The check fails on: a `rule` over a fact held constant or over a value listed as not measured; a served value without
-a cell; a `rule` on an open axis that names fewer than three values; a probe fact without a row; a served axis that `probe-facts.tsv` does not have; one file without the other;
+a cell; a `rule` on an open axis that names fewer than three values or lacks the smallest or largest measured number; a probe fact without a row; a served axis that `probe-facts.tsv` does not have; one file without the other;
 a malformed row. The gate in the code is this table: one allowlist lookup in one owner module, each `cells` value by
 equality with its citation. The reviewer reads the gate against `axes.tsv`, row by row.
 

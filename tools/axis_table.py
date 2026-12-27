@@ -10,8 +10,9 @@ Two files in one of the folders:
                     A fact with one measured value was held constant.
   axes.tsv          axis, kind, values or reason: what the gate serves on that axis. `rule`: every value; `cells`:
                     exactly the values named (`a|b`); `no-shape`: the gate does not read the fact, with the reason.
-An open axis (a count, position, window, length or size by its name, or a number by its values) served as `rule`
-names in the third column the measured ends and one value inside.
+An open axis (a count, position, window, length or size by a word of its name, or a number by its values) served as
+`rule` names in the third column the measured ends and one value inside. For numbers the check compares the smallest
+and largest measured one; for other values the reviewer checks that the ends are named.
 It fails when a folder's differences.tsv has a PINNED or ASSUMED row (the head newly serves a shape) and the folder
 does not hold the two files (a `<topic>-review-r<N>` folder may use the table of `<topic>`), and for each table: a rule
 over fewer than two measured values or over a value listed as not measured, a rule on an open axis that names fewer
@@ -28,7 +29,8 @@ import sys
 CELL = re.compile(r"corpus(-pr\d+)?:\S")
 NOT_MEASURED = "NOT MEASURED"
 SERVING = re.compile(r"(SKIPPED )?(PINNED|ASSUMED) ")
-OPEN_NAME = re.compile(r"\b(count|position|window|length|size)\b", re.IGNORECASE)
+WORD = re.compile(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+")
+OPEN_WORDS = {w for one in ("count", "position", "window", "length", "size") for w in (one, one + "s")}
 NUMBER = re.compile(r"-?\d+(\.\d+)?")
 REVIEW_ROUND = re.compile(r"-review-r\d+$")
 
@@ -51,11 +53,10 @@ def read_facts(text, errs):
     """axis -> (measured values, values listed as not measured), in file order."""
     facts = {}
     for n, (axis, value, cell) in rows(text, "probe-facts.tsv", (3,), errs):
-        measured, unmeasured = facts.setdefault(axis, ([], []))
         if cell.startswith(NOT_MEASURED):
-            unmeasured.append(value)
+            facts.setdefault(axis, ([], []))[1].append(value)
         elif CELL.match(cell):
-            measured.append(value)
+            facts.setdefault(axis, ([], []))[0].append(value)
         else:
             errs.append(f"probe-facts.tsv line {n}: '{cell}' is no probe citation (corpus:... or corpus-pr<N>:...) and no '{NOT_MEASURED} reason'")
     return facts
@@ -63,7 +64,15 @@ def read_facts(text, errs):
 
 def open_axis(axis, values):
     """Whether two values cannot stand for the rest of the axis: a count, position, window, length, size or number."""
-    return bool(OPEN_NAME.search(axis)) or any(NUMBER.fullmatch(v) for v in values)
+    named = any(word.lower() in OPEN_WORDS for word in WORD.findall(axis))
+    return named or any(NUMBER.fullmatch(v) for v in values)
+
+
+def missing_ends(arg, measured):
+    """The smallest and largest measured number that `arg` (`a|b`) does not name."""
+    numbers = sorted((v for v in measured if NUMBER.fullmatch(v)), key=float)
+    named = {v.strip() for v in arg.split("|")}
+    return [end for end in dict.fromkeys(numbers[:1] + numbers[-1:]) if end not in named]
 
 
 def unserved(axis, arg, measured, unmeasured):
@@ -108,6 +117,7 @@ def check(facts_text, axes_text):
                     errs.append(f"{axis}: served as a rule on an open axis; name in the third column the measured ends and one value inside (a|b|c), or serve cells")
                 else:
                     errs += unserved(axis, arg, measured, unmeasured)
+                    errs += [f"{axis}: served as a rule, but the third column lacks the measured end '{end}'" for end in missing_ends(arg, measured)]
         elif not arg:
             errs.append(f"{axis}: cells needs its values in the third column")
         else:

@@ -59,6 +59,39 @@ class T(unittest.TestCase):
             facts = FACTS + "".join(f'{axis}\t{v}\tcorpus-pr1650:"XPL Tests"/T\n' for v in (a, b))
             self.assertIn(f"{axis}: served as a rule on an open axis", errors(facts, AXES + f"{axis}\trule\n")[0])
 
+    def test_an_open_name_is_read_word_by_word_and_in_the_plural(self):
+        for axis in ("RowCount", "element_count", "ElementPosition", "counts", "RowPosition", "ROWLength", "page-sizes", "Windows"):
+            facts = FACTS + "".join(f'{axis}\t{v}\tcorpus-pr1650:"XPL Tests"/T\n' for v in ("first", "last"))
+            e = errors(facts, AXES + f"{axis}\trule\n")
+            self.assertEqual(len(e), 1, (axis, e))
+            self.assertIn(f"{axis}: served as a rule on an open axis", e[0])
+        # A word that only holds the letters is not open.
+        for axis in ("Account", "Discounted", "Resize"):
+            facts = FACTS + "".join(f'{axis}\t{v}\tcorpus-pr1650:"XPL Tests"/T\n' for v in ("yes", "no"))
+            self.assertEqual(errors(facts, AXES + f"{axis}\trule\n"), [], axis)
+
+    def test_the_named_numbers_include_the_smallest_and_largest_measured(self):
+        def cells(*values):
+            return FACTS.replace('element count\t2\t', 'element count\t1\t') + "".join(f'element count\t{v}\tcorpus-pr1650:"XPL Tests"/T\n' for v in values)
+
+        def rule(named):
+            return AXES.replace("element count\tcells\t2", f"element count\trule\t{named}")
+
+        # By number, not by text: "20" is the largest of 1, 3, 20.
+        facts = cells("2", "3", "20")
+        for named in ("1|2|3", "2|3|20"):
+            e = errors(facts, rule(named))
+            self.assertEqual(len(e), 1, (named, e))
+            self.assertIn("element count: served as a rule, but the third column lacks the measured end", e[0])
+        self.assertEqual(errors(facts, rule("20|1|3")), [])
+        # A word beside the numbers does not lift the check of the numbers.
+        e = errors(cells("2", "20", "none"), rule("1|2|none"))
+        self.assertIn("lacks the measured end '20'", e[0])
+
+    def test_an_axis_with_only_a_bad_citation_prints_it(self):
+        e = errors(facts=FACTS + "Format\tXml\tprobably the same\n", axes=AXES + "Format\trule\n")
+        self.assertIn("'probably the same' is no probe citation", e[0])
+
     def test_a_rule_may_not_cover_a_value_listed_as_not_measured(self):
         facts = FACTS + 'MinOccurs\tUnbounded\tcorpus-pr1650:"XPL Tests"/Unbounded\n'
         e = errors(facts, AXES.replace("MinOccurs\tcells\tOnce", "MinOccurs\trule"))
