@@ -337,7 +337,7 @@ fn a_started_session_raises_on_after_initialization_first() {
 }
 
 /// An error of an OnAfterInitialization subscriber is one of Microsoft's OnCompanyOpen subscriber, which raises the event without
-/// isolation: StartSession answers false (corpus-pr2655:"LT COS Tests"/CompanyOpen_SubscriberError).
+/// isolation: StartSession answers false (corpus-pr2924:"LT SIE Tests"/OnAfterInitialization_Error_Function).
 #[test]
 fn an_error_in_an_on_after_initialization_subscriber_makes_start_session_return_false() {
     let subs = [initialization_sub(

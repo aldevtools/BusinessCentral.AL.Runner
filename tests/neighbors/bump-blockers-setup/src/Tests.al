@@ -417,4 +417,25 @@ codeunit 50120 "NB Tests"
         if Log.Count() <> 1 then
             Error('%1 rows', Log.Count());
     end;
+
+    // corpus PR 2924, "LT SIE Tests": OnAfterInitialization_ErrorAfterCommit_Function.
+    [Test]
+    procedure On_After_Initialization_Error_Keeps_Committed_Rows()
+    begin
+        Check('init-rollback', 'false:committed;');
+    end;
+
+    // corpus PR 2924, "LT SIE Tests": OnAfterLogin_ErrorAfterCommit_Function; OnCompanyOpenCompleted is the test above.
+    [Test]
+    procedure Login_Error_Ends_That_Subscriber_Only()
+    begin
+        Check('login-error', 'true:kept;run;');
+    end;
+
+    // corpus PR 2924, "LT SIE Tests": OnCompanyOpen_CaughtByAssertError_Function.
+    [Test]
+    procedure Asserterror_In_A_Subscriber_Takes_Back_Uncommitted_Rows()
+    begin
+        Check('open-asserterror', 'true:run;');
+    end;
 }

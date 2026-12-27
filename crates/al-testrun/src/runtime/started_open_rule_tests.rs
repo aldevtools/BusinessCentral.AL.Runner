@@ -1,6 +1,6 @@
 //! The measured rules of an error in a company-open subscriber of a started session, one test per rule or rule pair
-//! (standalone app, BC 28.5 and 29.0, 409 cells each; the rule numbers are those of the cells file of al-runner pull request
-//! 12131, corpus pull request 2924). The statement form of a failed open (rules 4 to 6) is al-runner issue 12200.
+//! (BC 28.5 and 29.0; corpus-pr2924:"LT SIE Tests", codeunit 96157). The rule numbers count the measured rules of al-runner
+//! pull request 12131. The statement form of a failed open (rules 4 to 6) is al-runner issue 12200.
 use super::*;
 
 const EVENTS: [&str; 4] = [
@@ -37,7 +37,8 @@ fn four(event: &str, body: &str) -> Vec<String> {
 }
 
 /// Rules 2 and 3 for OnAfterInitialization: the open fails, no later step and no OnRun happen, committed rows stay, every
-/// uncommitted write of the started session goes back.
+/// uncommitted write of the started session goes back
+/// (corpus-pr2924:"LT SIE Tests"/OnAfterInitialization_ErrorAfterCommit_Function, OnAfterInitialization_Error_Function).
 #[test]
 fn an_on_after_initialization_error_keeps_committed_rows_only() {
     let body = format!(
@@ -52,7 +53,9 @@ fn an_on_after_initialization_error_keeps_committed_rows_only() {
 }
 
 /// Rules 7 and 8 for OnAfterInitialization and OnCompanyOpen: the function form, also inside a TryFunction, keeps the earlier
-/// last error; the SessionId variable takes the failed session's own id, old value 0 or -5.
+/// last error; the SessionId variable takes the failed session's own id, old value 0 or -5
+/// (corpus-pr2924:"LT SIE Tests"/OnAfterInitialization_Error_FunctionInTry, OnCompanyOpen_Error_FunctionInTry,
+/// OnAfterInitialization_Error_Function_IdWasZero, OnCompanyOpen_Error_Function_IdWasZero).
 #[test]
 fn a_failed_open_keeps_the_last_error_and_gives_its_id() {
     let starter = "codeunit 50949 Kept {
@@ -93,7 +96,8 @@ fn a_failed_open_keeps_the_last_error_and_gives_its_id() {
 }
 
 /// Rules 9 and 10: an error of an OnAfterLogin or OnCompanyOpenCompleted subscriber is swallowed; only its uncommitted writes
-/// go back, its committed row stays, the other steps and OnRun happen.
+/// go back, its committed row stays, the other steps and OnRun happen
+/// (corpus-pr2924:"LT SIE Tests"/OnAfterLogin_ErrorAfterCommit_Function, OnCompanyOpenCompleted_ErrorAfterCommit_Function).
 #[test]
 fn an_error_after_the_open_ends_its_subscriber_only() {
     let body = format!("{} Commit(); {} Error('no');", note("kept"), note("gone"));
@@ -109,7 +113,8 @@ fn an_error_after_the_open_ends_its_subscriber_only() {
     }
 }
 
-/// Rule 9, the other forms: nothing is raised, so the statement returns and `asserterror` finds nothing to catch.
+/// Rule 9, the other forms: nothing is raised, so the statement returns and `asserterror` finds nothing to catch
+/// (corpus-pr2924:"LT SIE Tests"/OnAfterLogin_Error_Statement, OnCompanyOpenCompleted_Error_Statement).
 #[test]
 fn a_swallowed_error_leaves_asserterror_nothing_to_catch() {
     for event in ["OnAfterLogin", "OnCompanyOpenCompleted"] {
@@ -135,7 +140,8 @@ fn a_swallowed_error_leaves_asserterror_nothing_to_catch() {
 }
 
 /// Rule 12: `asserterror` in a subscriber leaves the open going and takes back every uncommitted write of the started session
-/// so far: in OnCompanyOpen also the one of OnAfterInitialization, which shares its transaction.
+/// so far: in OnCompanyOpen also the one of OnAfterInitialization, which shares its transaction
+/// (corpus-pr2924:"LT SIE Tests"/OnAfterInitialization_CaughtByAssertError_Function and the same case of the three other events).
 #[test]
 fn asserterror_in_a_subscriber_rolls_back_what_the_session_has_not_committed() {
     let body = format!("{} asserterror Error('no');", note("gone"));
@@ -154,7 +160,8 @@ fn asserterror_in_a_subscriber_rolls_back_what_the_session_has_not_committed() {
 }
 
 /// Rule 13: two subscribers of OnAfterInitialization or OnCompanyOpen: an error of the first stops the second, whose
-/// committed row would otherwise stay; an error of the second takes the first's write back.
+/// committed row would otherwise stay; an error of the second takes the first's write back
+/// (corpus-pr2924:"LT SIE Tests"/OnAfterInitialization_TwoSubscribers_Sub1Raises and Sub2Raises, the same of OnCompanyOpen).
 #[test]
 fn two_subscribers_of_the_open_fail_together() {
     let stays = format!("{} Commit();", note("second"));
@@ -169,7 +176,8 @@ fn two_subscribers_of_the_open_fail_together() {
     }
 }
 
-/// Rule 14: two subscribers of OnAfterLogin or OnCompanyOpenCompleted: whichever raises, the other runs and keeps its write.
+/// Rule 14: two subscribers of OnAfterLogin or OnCompanyOpenCompleted: whichever raises, the other runs and keeps its write
+/// (corpus-pr2924:"LT SIE Tests"/OnAfterLogin_TwoSubscribers_Sub1Raises and Sub2Raises, the same of OnCompanyOpenCompleted).
 #[test]
 fn two_subscribers_after_the_open_fail_alone() {
     let raises = format!("{} Error('no');", note("gone"));
@@ -185,7 +193,8 @@ fn two_subscribers_after_the_open_fail_alone() {
 }
 
 /// Rules 15 and 16: every new session has a larger id than every earlier one, also a session started by a subscriber of any
-/// of the four events or by OnRun; a start that fails uses up its id.
+/// of the four events or by OnRun; a start that fails uses up its id
+/// (corpus-pr2924:"LT SIE Tests", the SessionIds_ cases).
 #[test]
 fn each_new_session_has_a_larger_id() {
     let code = "codeunit 50947 Noted { trigger OnRun() begin end; }
