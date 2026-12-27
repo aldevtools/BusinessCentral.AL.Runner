@@ -124,7 +124,7 @@ page 69873 "LV Cuts"
     trigger OnOpenPage() begin Rec.SetFilter(Code, '<>X'); end;
 }
 table 69874 "LV Tree" { LookupPageId = "LV Trees"; fields { field(1; "Code"; Code[10]) { } field(2; Indent; Integer) { } } keys { key(PK; "Code") { } } }
-table 69875 "LV Mid" { LookupPageId = "LV Mids"; fields { field(1; "Code"; Code[10]) { } } keys { key(PK; "Code") { } } }
+table 69875 "LV Mid" { LookupPageId = "LV Mids"; fields { field(1; "Code"; Code[10]) { } field(2; HideA; Boolean) { } field(3; HideB; Boolean) { } field(4; HideC; Boolean) { } } keys { key(PK; "Code") { } } }
 page 69877 "LV Mids"
 {
     PageType = List; SourceTable = "LV Mid";
@@ -183,19 +183,49 @@ page 69885 "LV Shown"
 {
     PageType = List; SourceTable = "LV Mid";
     layout { area(Content) { repeater(R) { field("Code"; Rec.Code) { } } } }
-    trigger OnOpenPage() begin Rec.SetFilter(Code, '<>RED'); end;
+    trigger OnOpenPage() begin Rec.SetRange(HideA, false); end;
 }
 page 69886 "LV Hidden"
 {
     PageType = List; SourceTable = "LV Mid";
     layout { area(Content) { repeater(R) { field("Code"; Rec.Code) { } } } }
-    trigger OnOpenPage() begin Rec.SetFilter(Code, '<>GREEN'); end;
+    trigger OnOpenPage() begin Rec.SetRange(HideB, false); end;
 }
 table 69887 "LV Fold" { LookupPageId = "LV Folds"; fields { field(1; "Code"; Code[10]) { } field(2; Indent; Integer) { } } keys { key(PK; "Code") { } } }
 page 69887 "LV Folds"
 {
     PageType = List; SourceTable = "LV Fold";
     layout { area(Content) { repeater(R) { IndentationColumn = Rec.Indent; ShowAsTree = true; TreeInitialState = CollapseAll; field("Code"; Rec.Code) { } } } }
+}
+page 69888 "LV Moves"
+{
+    PageType = List; SourceTable = "LV Mid";
+    layout { area(Content) { repeater(R) { field("Code"; Rec.Code) { } } } }
+    trigger OnOpenPage() begin Rec.SetRange(HideA, false); if Rec.Code <> '' then Rec.FindFirst(); end;
+}
+page 69889 "LV ByKey"
+{
+    PageType = List; SourceTable = "LV Mid";
+    layout { area(Content) { repeater(R) { field("Code"; Rec.Code) { } } } }
+    trigger OnOpenPage() begin Rec.SetFilter(Code, '<>RED'); end;
+}
+page 69890 "LV NoneShown"
+{
+    PageType = List; SourceTable = "LV Mid";
+    layout { area(Content) { repeater(R) { field("Code"; Rec.Code) { } } } }
+    trigger OnOpenPage() begin Rec.SetRange(HideC, false); end;
+}
+table 69891 "LV Pair Fold" { LookupPageId = "LV Pair Folds"; fields { field(1; "Code"; Code[10]) { } field(2; Indent; Integer) { } } keys { key(PK; "Code", Indent) { } } }
+page 69891 "LV Pair Folds"
+{
+    PageType = List; SourceTable = "LV Pair Fold";
+    layout { area(Content) { repeater(R) { IndentationColumn = Rec.Indent; ShowAsTree = true; TreeInitialState = CollapseAll; field("Code"; Rec.Code) { } } } }
+}
+page 69892 "LV Empty Sourced"
+{
+    PageType = Card; SourceTable = "LV Fold";
+    layout { area(Content) { field(Named; Named) { TableRelation = "LV Shade"."Code"; } } }
+    var Named: Text[10];
 }
 page 69874 "LV Trees"
 {
@@ -226,13 +256,18 @@ page 69876 "LV Openers"
             field(Shown; Shown) { TableRelation = "LV Mid"; LookupPageId = "LV Shown"; }
             field(Hidden; Hidden) { TableRelation = "LV Mid"; LookupPageId = "LV Hidden"; }
             field(Fold; Fold) { TableRelation = "LV Fold"; }
+            field(Moves; Moves) { TableRelation = "LV Mid"; LookupPageId = "LV Moves"; }
+            field(ByKey; ByKey) { TableRelation = "LV Mid"; LookupPageId = "LV ByKey"; }
+            field(NoneShown; NoneShown) { TableRelation = "LV Mid"; LookupPageId = "LV NoneShown"; }
+            field(Missing; Missing) { TableRelation = "LV Mid"; LookupPageId = "LV Shown"; }
+            field(PairFold; PairFold) { TableRelation = "LV Pair Fold"."Code"; }
             field(Mid; Mid) { TableRelation = "LV Mid"; }
             field(Late; Late) { TableRelation = "LV Mid"; LookupPageId = "LV Lates"; }
             field(Kept; Kept) { TableRelation = "LV Mid"; LookupPageId = "LV Kepts"; }
         }
     }
-    var Cut: Code[10]; Tree: Code[10]; Mid: Code[10]; Late: Code[10]; Kept: Code[10]; Row: Code[10]; Veto: Code[10]; Shown: Code[10]; Hidden: Code[10]; Fold: Code[10]; Last: Code[10]; Grouped: Code[10]; Inited: Code[10]; Marked: Code[10];
-    trigger OnOpenPage() begin Mid := 'GREEN'; Shown := 'GREEN'; Hidden := 'GREEN'; Fold := 'B1'; Last := 'GREEN'; Grouped := 'GREEN'; Inited := 'GREEN'; Marked := 'GREEN'; Late := 'GREEN'; Kept := 'GREEN'; end;
+    var Cut: Code[10]; Tree: Code[10]; Mid: Code[10]; Late: Code[10]; Kept: Code[10]; Row: Code[10]; Veto: Code[10]; Shown: Code[10]; Hidden: Code[10]; Fold: Code[10]; Moves: Code[10]; ByKey: Code[10]; NoneShown: Code[10]; Missing: Code[10]; PairFold: Code[10]; Last: Code[10]; Grouped: Code[10]; Inited: Code[10]; Marked: Code[10];
+    trigger OnOpenPage() begin Mid := 'GREEN'; Shown := 'GREEN'; Hidden := 'GREEN'; Fold := 'B1'; Moves := 'GREEN'; ByKey := 'GREEN'; NoneShown := 'GREEN'; Missing := 'NONE'; Last := 'GREEN'; Grouped := 'GREEN'; Inited := 'GREEN'; Marked := 'GREEN'; Late := 'GREEN'; Kept := 'GREEN'; end;
 }
 codeunit 69866 "LV Tests"
 {
@@ -288,9 +323,10 @@ codeunit 69866 "LV Tests"
     var M: Record "LV Mid";
     begin
         M.DeleteAll();
+        M.HideC := true;
         M.Code := 'BLUE'; M.Insert();
-        M.Code := 'GREEN'; M.Insert();
-        M.Code := 'RED'; M.Insert();
+        M.Code := 'GREEN'; M.HideB := true; M.Insert();
+        M.Code := 'RED'; M.HideB := false; M.HideA := true; M.Insert();
     end;
 
     [ModalPageHandler]
@@ -368,6 +404,26 @@ codeunit 69866 "LV Tests"
         F.DeleteAll();
         F.Code := 'A'; F.Insert();
         F.Code := 'B1'; F.Indent := 1; F.Insert();
+    end;
+
+    [ModalPageHandler]
+    procedure Moves(var L: TestPage "LV Moves")
+    begin
+    end;
+
+    [ModalPageHandler]
+    procedure ByKey(var L: TestPage "LV ByKey")
+    begin
+    end;
+
+    [ModalPageHandler]
+    procedure NoneShown(var L: TestPage "LV NoneShown")
+    begin
+    end;
+
+    [ModalPageHandler]
+    procedure PairFolds(var L: TestPage "LV Pair Folds")
+    begin
     end;
 
     [ModalPageHandler]
@@ -802,6 +858,84 @@ codeunit 69866 "LV Tests"
         P.OpenEdit();
         P.Marked.Lookup();
     end;
+
+    [Test]
+    [HandlerFunctions('Moves')]
+    procedure FilterSecondMoves()
+    var P: TestPage "LV Openers";
+    begin
+        SeedMid();
+        P.OpenEdit();
+        P.Moves.Lookup();
+    end;
+
+    [Test]
+    [HandlerFunctions('ByKey')]
+    procedure FilterOnKey()
+    var P: TestPage "LV Openers";
+    begin
+        SeedMid();
+        P.OpenEdit();
+        P.ByKey.Lookup();
+    end;
+
+    [Test]
+    [HandlerFunctions('NoneShown')]
+    procedure FilterShowsNoRow()
+    var P: TestPage "LV Openers";
+    begin
+        SeedMid();
+        P.OpenEdit();
+        P.NoneShown.Lookup();
+    end;
+
+    [Test]
+    [HandlerFunctions('Shown')]
+    procedure FilterHeldNoRow()
+    var P: TestPage "LV Openers";
+    begin
+        SeedMid();
+        P.OpenEdit();
+        P.Missing.Lookup();
+    end;
+
+    [Test]
+    [HandlerFunctions('PairFolds')]
+    procedure TreeTwoKeys()
+    var P: TestPage "LV Openers";
+    begin
+        SeedMid();
+        P.OpenEdit();
+        P.PairFold.Lookup();
+    end;
+
+    [Test]
+    [HandlerFunctions('Folds')]
+    procedure TreeFirstRowIndented()
+    var P: TestPage "LV Openers";
+    begin
+        SeedIndented();
+        P.OpenEdit();
+        P.Fold.Lookup();
+    end;
+
+    [Test]
+    [HandlerFunctions('Walk')]
+    procedure TextOnEmptySourceCard()
+    var P: TestPage "LV Empty Sourced"; F: Record "LV Fold";
+    begin
+        Seed();
+        F.DeleteAll();
+        P.OpenEdit();
+        P.Named.Lookup();
+    end;
+
+    local procedure SeedIndented()
+    var F: Record "LV Fold";
+    begin
+        F.DeleteAll();
+        F.Code := 'B1'; F.Indent := 1; F.Insert();
+    end;
 }
 "#;
 
@@ -853,6 +987,13 @@ fn a_variable_control_lookup_is_served_only_in_the_measured_shape() {
             "a lookup page that filters its rows as it opens",
         ),
         ("TreeList", "the lookup page"),
+        ("FilterSecondMoves", "a lookup page that filters its rows as it opens"),
+        ("FilterOnKey", "a lookup page that filters its rows as it opens"),
+        ("FilterShowsNoRow", "a lookup page that filters its rows as it opens"),
+        ("FilterHeldNoRow", "a lookup page that filters its rows as it opens"),
+        ("TreeTwoKeys", "a tree on this table or lookup page"),
+        ("TreeFirstRowIndented", "a tree on this table or lookup page"),
+        ("TextOnEmptySourceCard", "the variable's type or held value"),
         ("LongTextOnSourceCard", "a picked value the variable does not take"),
         ("FilterFindLasts", "a lookup page that filters its rows as it opens"),
         ("FilterGrouped", "a lookup page that filters its rows as it opens"),

@@ -701,7 +701,7 @@ pub struct PageState {
     /// (`lookup_start.rs`).
     pub lookup_held_row: bool,
     /// The filters a variable control's lookup page has to hold after each of its triggers (`relation_lookup_variable.rs`).
-    pub lookup_filters: Option<String>,
+    pub lookup_filters: Option<(String, Option<String>)>,
     /// Set by the opener for the page's next open: while OnOpenPage runs, Rec's buffer is not pinned and a use that reads it
     /// refuses with this reason (`RecordState::unpinned_buffer`; a page an action opens through `RunPageLink`).
     pub open_rec_unpinned: Option<&'static str>,

@@ -16,8 +16,8 @@ use std::path::{Path, PathBuf};
 const KEPT: &[(&str, &str, &str)] = &[
     (
         "al-vm/src/pages/relation_lookup_variable.rs",
-        r#"format!("{filters:?}")"#,
-        "the filters two instances of a lookup page are compared by, not a message",
+        r#"format!("{view:?}")"#,
+        "the filters and record two instances of a lookup page are compared by, not a message",
     ),
     (
         "al-vm/src/platform/objects.rs",
