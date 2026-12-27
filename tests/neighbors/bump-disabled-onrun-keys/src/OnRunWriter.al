@@ -54,8 +54,8 @@ codeunit 78650 "OK W Hub Toggle Behind"
     end;
 }
 
-// A writer outside the chain (no RequiredTestIsolation). Not measured on BC: not run on main; head runs it, its test has
-// the result of the second OnRun and is flagged.
+// A writer outside the chain (no RequiredTestIsolation). Not measured on BC: it gets no second run of OnRun, so it is
+// not run on main and head alike; head flags it with one more id.
 codeunit 78651 "OK W Outside Toggle"
 {
     Subtype = Test;

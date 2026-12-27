@@ -1,0 +1,16 @@
+{
+  "id": "0b8f5a41-6d2e-4c97-9a13-78640fe5e004",
+  "name": "Neighbors: isolated storage a data source changes, and a writer without Disabled isolation",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "29.0.0.0",
+  "runtime": "18.0",
+  "target": "OnPrem",
+  "idRanges": [
+    {
+      "from": 78640,
+      "to": 78679
+    }
+  ],
+  "dependencies": []
+}
