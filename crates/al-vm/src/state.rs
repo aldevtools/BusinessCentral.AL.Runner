@@ -59,8 +59,6 @@ pub(crate) struct TxState {
     /// How many open transactions have ended, at a Commit or a rollback (`Session::end_open_transaction`): a position in
     /// `open.writes` holds only while this is unchanged (`WriteLogMark`).
     pub(crate) ended: u64,
-    /// The writes to the tables a page took a mark on, across Commits.
-    pub(crate) kept_writes: crate::kept_writes::KeptWrites,
     /// A rollback ran since the last Commit.
     pub(crate) rolled_back: bool,
     /// Why a rollback since the last Commit is not one the stale-buffer rule knows (`Session::note_rollback_for_stale_rule`);
@@ -600,9 +598,6 @@ pub(crate) struct BulkShape {
     pub(crate) marked_only: bool,
     /// The Truncate call had an argument, true or false (`Session::note_truncate_write`); the cells call `Truncate()` alone.
     pub(crate) argument: bool,
-    /// The rows a `DeleteAll` removed from the store in one step, without a note per row (`Session::store_delete_all`);
-    /// 0 for every other write.
-    pub(crate) one_step_rows: usize,
 }
 
 impl TxState {
@@ -623,7 +618,6 @@ impl TxState {
             write_counts: WriteCounts::default(),
             followed: Default::default(),
             ended: 0,
-            kept_writes: Default::default(),
             rolled_back: false,
             rollback_unpinned: None,
             rollback_kind: None,

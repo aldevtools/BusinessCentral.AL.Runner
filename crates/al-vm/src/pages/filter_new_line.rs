@@ -281,7 +281,8 @@ impl Session {
             }
             return Ok(());
         }
-        if call != TestCall::Page(Close) {
+        let list_move = line.list.is_some() && matches!(call, TestCall::Page(First | Last | Next | Previous));
+        if call != TestCall::Page(Close) && !list_move {
             self.refuse_left_rows(st, &line)?;
         }
         let change = matches!(call, TestCall::Write(_) | TestCall::Other(Invoke));
@@ -292,7 +293,7 @@ impl Session {
             TestCall::Page(New) => line.main_refuses,
             // A move the list does not serve has no other answer: before these rules the action was refused in most shapes.
             TestCall::Page(how @ (First | Last | Next | Previous)) if line.list.is_some() => {
-                if !self.list_serves(st, &line, how)? {
+                if !Self::list_serves(st, &line, how) {
                     return unsupported(UPDATE_ON_NO_ROW);
                 }
                 true
@@ -319,13 +320,11 @@ impl Session {
         }
         let rec = self.page_rec(st);
         let table = self.table(&rec)?.object;
+        // The list of `client_list.rs` stays as it is after any write.
         let written = line.main_refuses
             && !change
-            && self.other_table_writes_since(line.writes, table).is_none()
-            && match &line.stored_at {
-                Some(at) if line.list.is_some() => !self.only_measured_writes_since(at.writes, None),
-                _ => true,
-            };
+            && line.list.is_none()
+            && self.other_table_writes_since(line.writes, table).is_none();
         // On the line of a list a step without a rule has no row to go back to: before these rules the action was refused, or it
         // changed the row the page stood on. `New()` right after the action is measured from the line and from the stored row (the
         // x_ cells with a New), not on a page of `main_refuses`.

@@ -3,8 +3,9 @@
 //! their order. At the place of the line stands the stored row when the view has it, else the line. With the stored row in
 //! the list and the end of the view known, the line is behind the last row.
 //!
-//! A move lands on one place of the list (`list_move` has the table). A row there that a filter of the action took out of the
-//! view is read once and dropped, then the row before it is tried, else the row after it (`land`). Entry points:
+//! No later write, Commit or rollback changes the list: a move lands on one place of it (`list_move` has the table) and reads
+//! the row there then. A row outside the view is read once and dropped. For a row that is gone the page reads the row it
+//! stands on again and drops the place. Then the row before it is tried, else the row after it (`land`). Entry points:
 //! `client_list` (by `client_keeps_rows`), `list_serves` (by `filter_line_call_begins`) and `list_move` (by
 //! `filter_line_move`).
 
@@ -58,21 +59,13 @@ fn rows_above(st: &St, line: &FilterLine) -> bool {
 
 impl Session {
     /// Whether the list serves the move `how` of the test. No cell has rows of the view above the first row held, so a
-    /// First, and a Previous from the first place, are not served there. The writes after the store that a cell has are a
-    /// Modify or Delete of a row of the list, a `DeleteAll` of the stored row, or a bulk write that matched no row, so no
-    /// move is served after another one. `filter_line_call_begins` refuses a move that is not served.
-    pub(super) fn list_serves(&mut self, st: &St, line: &FilterLine, how: PageMethod) -> Result<bool, Signal> {
-        let (Some(list), Some(stored_at)) = (&line.list, &line.stored_at) else {
-            return Ok(false);
-        };
-        let rec = self.page_rec(st);
-        let at_top = how == PageMethod::First || how == PageMethod::Previous && list.at == 0;
-        // A row a move dropped from the list is still one the page holds.
-        let held = held_keys(st);
-        let keys: Vec<&Key> = list.row_keys(0).chain(&held).chain([&stored_at.own]).collect();
-        let stored_gone = self.row_by_key(&rec, &stored_at.own)?.is_none();
-        let writes = self.only_measured_writes_since(stored_at.writes, Some((&keys, stored_gone)));
-        Ok(!(at_top && rows_above(st, line)) && writes)
+    /// First, and a Previous from the first place, are not served there. `filter_line_call_begins` refuses a move that is
+    /// not served. What was written after the store does not matter: the page does not read its list again (the K3_I*, K3_R*
+    /// and KO3_* cells).
+    pub(super) fn list_serves(st: &St, line: &FilterLine, how: PageMethod) -> bool {
+        let at_first = line.list.as_ref().is_some_and(|list| list.at == 0);
+        let at_top = how == PageMethod::First || how == PageMethod::Previous && at_first;
+        !(at_top && rows_above(st, line))
     }
 
     /// The list after the store: `stored` is the stored row as the page read it when the view has it. A line a filter landed on
@@ -83,6 +76,17 @@ impl Session {
         st.borrow_mut().take_after_new();
         let held = held_keys(st);
         let eof = st.borrow().window.eof;
+        // The same row stored once more leaves the list as it is (the K3_2 cells). Another store on a line that has a list
+        // has no cell.
+        if let Some(list) = &line.list {
+            let same = matches!((&list.stored, &stored), (Some(old), Some(new)) if Self::same_key(&old.key, &new.key));
+            let mut list = list.clone();
+            if !same {
+                list.forget_place();
+            }
+            list.stored = stored;
+            return list;
+        }
         let place = match &line.stood {
             Stood::Started(Some(from)) if !eof => {
                 let first = held.first().is_some_and(|key| Self::same_key(key, from));
@@ -91,8 +95,7 @@ impl Session {
             Stood::Started(_) => None,
             _ => eof.then_some(held.len()),
         };
-        // A line that has a list already: a second store there has no cell.
-        let Some(at) = place.filter(|_| line.list.is_none()) else {
+        let Some(at) = place else {
             return ClientList {
                 items: Vec::new(),
                 at: 0,
@@ -121,7 +124,7 @@ impl Session {
     /// |---|---|---|
     /// | Next | the line | false, nothing runs |
     /// | Next | a row | lands on the next place; the line shows once |
-    /// | Previous | the first place | false, nothing runs; refused after a move dropped a row |
+    /// | Previous | the first place | false, nothing runs, also after a drop (the K3_MO_PPPP and K3_D_PPPP cells) |
     /// | Previous | another place | lands on the one before; the line shows twice |
     /// | First | the first place | nothing runs; true on a row |
     /// | First | another place | lands on the first; the line shows twice, then the answer is false; a drop may refuse it (`land`) |
@@ -142,8 +145,7 @@ impl Session {
         let (to, shows) = match how {
             Next if on_line => return Ok(false),
             Next => (list.at + 1, 1),
-            Previous if list.at == 0 && !list.dropped => return Ok(false),
-            Previous if list.at == 0 => return unsupported(UPDATE_ON_NO_ROW),
+            Previous if list.at == 0 => return Ok(false),
             Previous => (list.at - 1, 2),
             First if list.at == 0 => return Ok(!on_line),
             First => (0, 2),
@@ -219,20 +221,33 @@ impl Session {
                     .as_ref()
                     .filter(|own| shows_held && Self::same_key(&own.key, &key));
                 let row = held.map_or_else(|| row.borrow().fields.to_vec(), |own| own.shown.clone());
+                // The line showed the key of this row, so the page reads the row once (the K3_0_LPP and K3_0_NP cells).
+                if line.cursor.is_none() && Self::same_key(&self.row_key(&rec)?, &key) {
+                    line.server = Some(key);
+                }
                 self.client_current(st, line, &row)?;
                 list.at = to;
                 return Ok(());
             }
-            // The view had the stored row, so a later write took it out: not a row a filter of the action took out.
-            let own = list.stored.as_ref().is_some_and(|own| Self::same_key(&own.key, &key));
-            let Some(left) = self.row_by_key(&rec, &key)?.filter(|_| !own) else {
-                return unsupported(UPDATE_ON_NO_ROW);
-            };
             // The row before the first one held is not in the list (`list_serves`).
             if to == 0 && how == PageMethod::Previous && rows_above(st, line) {
                 return unsupported(UPDATE_ON_NO_ROW);
             }
             if shows_held && self.runs_row_trigger(st, "onaftergetrecord") {
+                return unsupported(UPDATE_ON_NO_ROW);
+            }
+            let Some(left) = self.row_by_key(&rec, &key)? else {
+                if list.items.len() < len {
+                    return unsupported(UPDATE_ON_NO_ROW);
+                }
+                self.read_current_again(st, line)?;
+                list.items.remove(to);
+                list.dropped = true;
+                to = to.saturating_sub(1);
+                continue;
+            };
+            // The view had the stored row, so a later write moved it out: no cell steps onto it.
+            if list.stored.as_ref().is_some_and(|own| Self::same_key(&own.key, &key)) {
                 return unsupported(UPDATE_ON_NO_ROW);
             }
             if self.stays_on_left_row() || how == PageMethod::First {
@@ -251,6 +266,20 @@ impl Session {
                 return unsupported(UPDATE_ON_NO_ROW);
             }
         }
+    }
+
+    /// A move found the row of its place deleted or renamed: the page reads the row it stands on again (the K3_D*, K3_RN* and
+    /// Z3_D* cells). On the line it reads nothing (the KS3_E_LPP and KS3_E_NP cells). No cell stands on a row that is gone too.
+    fn read_current_again(&mut self, st: &St, line: &mut FilterLine) -> Result<(), Signal> {
+        let Some(current) = line.cursor.clone() else {
+            return Ok(());
+        };
+        let rec = self.page_rec(st);
+        let Some(row) = self.row_in_view(&rec, &current)? else {
+            return unsupported(UPDATE_ON_NO_ROW);
+        };
+        let row = row.borrow().fields.to_vec();
+        self.client_current(st, line, &row)
     }
 
     /// Whether the row of place `at` is the only row of the list that the view has, with the end of the view known. A First

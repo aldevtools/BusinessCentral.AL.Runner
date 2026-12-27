@@ -386,7 +386,6 @@ impl Session {
                 filtered: !r.filters.is_empty(),
                 marked_only: r.marked_only,
                 argument,
-                one_step_rows: 0,
             }
         };
         self.push_write(t, company, kind, &[], now, (bulk_shape, by, Vec::new()));
