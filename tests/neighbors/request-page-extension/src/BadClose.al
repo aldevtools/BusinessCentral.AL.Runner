@@ -288,6 +288,13 @@ codeunit 72255 "N10580 Query Code Cells"
     end;
 
     [Test]
+    [HandlerFunctions('PlainHandler')]
+    procedure Plain_Error_LeftOpen_NoMsg()
+    begin
+        Run(Report::"N10580 Bad Close", 'error', 'leave');
+    end;
+
+    [Test]
     [HandlerFunctions('PlainHandler,MessageHandler')]
     procedure Plain_Error_LeftOpen_Msg()
     begin
@@ -327,13 +334,6 @@ codeunit 72255 "N10580 Query Code Cells"
     procedure Plain_TestField_LeftOpen_Caught()
     begin
         Run(Report::"N10580 Bad Close", 'testfield', 'leave');
-    end;
-
-    [Test]
-    [HandlerFunctions('PlainHandler')]
-    procedure Plain_Error_LeftOpen_NoMsg()
-    begin
-        Run(Report::"N10580 Bad Close", 'error', 'leave');
     end;
 
     [Test]
