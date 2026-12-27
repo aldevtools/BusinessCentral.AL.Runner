@@ -105,6 +105,8 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         trap_adopted,
         test_methods_started,
         onvalidate_pages,
+        // An id count of TestPage.Close() calls, which install code never makes; only compared.
+        query_message_deliveries: _,
     } = p;
     action_tally.is_none()
         && lookup_calls.borrow().is_none()

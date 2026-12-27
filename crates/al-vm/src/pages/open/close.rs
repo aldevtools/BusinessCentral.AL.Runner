@@ -459,7 +459,9 @@ impl Session {
                 let shown = self.ui_message(e.message);
                 let mut shown = self.request_ext_query_error_shown(st, shown);
                 if let Err(Signal::Error(delivery)) = &mut shown {
-                    st.borrow_mut().close.query_message_failed(delivery);
+                    st.borrow_mut()
+                        .close
+                        .query_message_failed(delivery, &mut self.pages.query_message_deliveries);
                 }
                 shown?;
                 // With a MessageHandler, Close() returns and the variable is not open (corpus:"QCV Close Veto Tests"/ErrorConsumedByMessageHandler_SecondCloseRaisesNotOpen

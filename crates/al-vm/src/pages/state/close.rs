@@ -6,7 +6,6 @@
 #![deny(clippy::wildcard_enum_match_arm)]
 
 use std::num::NonZeroU64;
-use std::sync::atomic::{AtomicU64, Ordering};
 
 /// The last error a close that OnQueryClosePage refused with false leaves (`FormCloseNotAllowed`; texts and citations at the
 /// callers in `pages/open/close.rs`, `pages/rows.rs` and `pages/request_query_close.rs`).
@@ -81,9 +80,6 @@ struct FailedQuery {
     /// not measured.
     after_caught: bool,
 }
-
-/// The id of the next `FailedQuery::unhandled`: only compared, never shown, so it may run on over sessions.
-static NEXT_DELIVERY: AtomicU64 = AtomicU64::new(1);
 
 /// What the last close of a page left. Every field starts false (`Default`).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -167,12 +163,14 @@ impl CloseOutcome {
 
     /// Delivering the message of the failed query raised `delivery`, which leaves the close. Where no handler took the message,
     /// both get the id of this delivery. An error that left a MessageHandler is not the message's own.
-    pub fn query_message_failed(&mut self, delivery: &mut al_builtins::native::AlError) {
+    /// `deliveries` is the session's count (`PageClients::query_message_deliveries`).
+    pub fn query_message_failed(&mut self, delivery: &mut al_builtins::native::AlError, deliveries: &mut u64) {
         if let Some(q) = &mut self.failed_query
             && delivery.code.ends_with("MissingUIHandler")
             && !delivery.raised_by.handler
         {
-            q.unhandled = NonZeroU64::new(NEXT_DELIVERY.fetch_add(1, Ordering::Relaxed));
+            *deliveries += 1;
+            q.unhandled = NonZeroU64::new(*deliveries);
             delivery.raised_by.query_message = q.unhandled;
         }
     }
@@ -358,14 +356,15 @@ mod tests {
     fn only_the_error_of_the_querys_own_message_is_that_message() {
         let mut c = CloseOutcome::default();
         c.refused_by_error("Dialog");
+        let mut deliveries = 0;
         let mut own = unhandled();
-        c.query_message_failed(&mut own);
+        c.query_message_failed(&mut own, &mut deliveries);
         assert!(c.query_message_raised(&own));
         assert!(!c.query_message_raised(&unhandled()), "the same text, raised later");
 
         let mut other_page = CloseOutcome::default();
         other_page.refused_by_error("Dialog");
-        other_page.query_message_failed(&mut unhandled());
+        other_page.query_message_failed(&mut unhandled(), &mut deliveries);
         assert!(!other_page.query_message_raised(&own), "the query of another page");
     }
 
@@ -375,13 +374,14 @@ mod tests {
         c.refused_by_error("Dialog");
         let mut from_handler = unhandled();
         from_handler.raised_by.handler = true;
-        c.query_message_failed(&mut from_handler);
+        let mut deliveries = 0;
+        c.query_message_failed(&mut from_handler, &mut deliveries);
         assert!(!c.query_message_raised(&from_handler));
 
-        c.query_message_failed(&mut unhandled());
+        c.query_message_failed(&mut unhandled(), &mut deliveries);
         c.refused_by_error("Dialog");
         let mut second = unhandled();
-        c.query_message_failed(&mut second);
+        c.query_message_failed(&mut second, &mut deliveries);
         assert!(!c.query_message_raised(&second));
     }
 
