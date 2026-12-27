@@ -103,7 +103,8 @@ impl<'a> TableKeys<'a> {
 
     /// What `RecordRef.CurrentKeyIndex()` reads for the declared key at place `k` where that is not its place: its `No.`,
     /// when a Removed key follows it or no key at all follows it (corpus PR 2486, KeyRefActiveDisabledKeyNumbers.al; corpus
-    /// PR 2551, RecordRefCurrentKeyIndexRemovedNeighbors.al; assumption removed-key-current-key-index).
+    /// PR 2551, RecordRefCurrentKeyIndexRemovedNeighbors.al; corpus PR 2972, "LT CKR Next Key Row"; assumption
+    /// removed-key-current-key-index).
     pub(crate) fn read_apart(&self, k: usize) -> Option<i32> {
         let last_of_all = k + 1 == self.declared.len() && !self.system_key;
         if !self.read_measured || !(self.removed_next(k) || last_of_all) {
