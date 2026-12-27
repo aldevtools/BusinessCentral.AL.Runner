@@ -1,0 +1,13 @@
+# key	entry
+NRL Tests::PerCompany_Switched_HomeLinksOnly	ASSUMED rename-other-company-moves-links (corpus PR 2687)
+NRL Tests::PerCompany_Switched_LinksOfEveryCompany	ASSUMED rename-other-company-moves-links (corpus PR 2687)
+NRL Tests::PerCompany_Switched_NoLinks	ASSUMED rename-other-company-moves-links (corpus PR 2687)
+NRL Tests::PerCompany_Switched_OtherLinksOnly	ASSUMED rename-other-company-moves-links (corpus PR 2687)
+NRL Tests::PerCompany_Switched_RenamedTwice	ASSUMED rename-other-company-moves-links (corpus PR 2687)
+NRL Tests::RecordRef_ChangeCompany	ASSUMED rename-other-company-moves-links (corpus PR 2687)
+NRL Tests::RecordRef_OpenWithCompany	ASSUMED rename-other-company-moves-links (corpus PR 2687)
+NRL Tests::Shared_Switched_LinksOfEveryCompany	ASSUMED rename-other-company-moves-links (corpus PR 2687)
+NRL Tests::Shared_Switched_NoLinks	ASSUMED rename-other-company-moves-links (corpus PR 2687)
+NRL Tests::TemporaryTableType_Switched_WithLinks	REFUSED Rename of a temporary record in another company with record links (not pinned)
+NRL Tests::Temporary_Switched_NoLinks	ASSUMED rename-other-company-moves-links (corpus PR 2687)
+NRL Tests::Temporary_Switched_WithLinks	REFUSED Rename of a temporary record in another company with record links (not pinned)
