@@ -205,7 +205,7 @@ pub(crate) struct TxLocks {
     /// The tables (object index, company) a locking ReadIsolation locked since the last Commit: UpdLock set on a database
     /// table, or a read under RepeatableRead or UpdLock.
     pub(crate) isolation_lock_tables: Vec<(u32, Option<String>)>,
-    /// The database reads under a locking ReadIsolation since the last Commit or rollback (`Session::locking_read_cell`).
+    /// The database reads under a locking ReadIsolation since the last Commit or rollback (`records/locking_reads.rs`).
     pub(crate) locking_reads: Vec<crate::records::LockingReadNote>,
     /// How many database reads (record methods that read a table that is not temporary) ran since the last Commit or rollback.
     pub(crate) db_reads: u32,

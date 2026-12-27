@@ -1,0 +1,273 @@
+//! Reads under a locking ReadIsolation in the open transaction, and whether a write through a stale own-write buffer may be
+//! decided beside them (al-runner issues 7795 and 12180).
+//!
+//! A locking read changes nothing: steps 3 to 5 of `stale_rule.rs` decide as without it (measured on BC 27.5, 28.5 and 29.0,
+//! corpus-pr2938: RECStaleMxOps.Codeunit.al `StaleMx_LockingRead_*`; corpus-pr2864: StaleOtherRowLocksElsewhere.al). Only
+//! the measured kinds of read run (`measured_step`). Entry points: `note_locking_read` (after each record operation,
+//! `records.rs`), `locking_reads_change_nothing` and `locking_reads_measured` (by `stale_verdict`).
+
+use super::*;
+use crate::recmeta::{ISOLATION_REPEATABLE_READ, ISOLATION_UPDLOCK};
+use crate::state::TxWriteKind;
+use al_builtins::assumptions::{Assumption, assume};
+use al_builtins::filter::FilterExpr;
+use al_builtins::value::RowOrigin;
+
+/// The write through a stale buffer that asks for a verdict (`Session::stale_verdict`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum StaleWrite {
+    /// `Modify(RunTrigger)`.
+    Modify {
+        run_trigger: bool,
+    },
+    Delete,
+}
+
+/// The form of a database read under a locking ReadIsolation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum LockingRead {
+    Get,
+    /// `Find()` or `Find('=')`.
+    Find,
+    FindSet,
+    FindFirst,
+    FindLast,
+    /// Any other read: another Find, Next, Count, IsEmpty, CalcFields, CalcSums, GetBySystemId.
+    Other,
+}
+
+/// One database read under RepeatableRead or UpdLock since the last Commit or rollback (`TxLocks::locking_reads`).
+#[derive(Debug, Clone)]
+pub(crate) struct LockingReadNote {
+    table: u32,
+    company: Option<String>,
+    /// `ISOLATION_REPEATABLE_READ` or `ISOLATION_UPDLOCK`.
+    level: i32,
+    form: LockingRead,
+    /// The one row the read names: the key a Get was given, or the value of a FindSet or FindFirst whose only filter is a
+    /// `SetRange(Field, Value)` on the table's one primary key field.
+    key: Option<Vec<Value>>,
+    /// The record had no filter and no MarkedOnly.
+    unfiltered: bool,
+    marked_only: bool,
+    /// The read found a row.
+    found: bool,
+    /// The store's change counter after the read: no write of the open transaction followed it while it still holds.
+    counter: u64,
+    /// The write transaction was open: the isolation was not set only in an earlier transaction.
+    in_write_tx: bool,
+}
+
+impl Session {
+    /// Notes the database read `method` of `rec` that just ended with `result`, when the record reads under RepeatableRead or
+    /// UpdLock (`record_op_unprofiled` calls this after every record method).
+    #[inline]
+    pub(crate) fn note_locking_read(
+        &mut self,
+        method: RecordOp,
+        rec: &Rec,
+        args: &[Value],
+        result: &Result<Value, Signal>,
+    ) {
+        if matches!(
+            rec.borrow().read_isolation.assigned(),
+            ISOLATION_REPEATABLE_READ | ISOLATION_UPDLOCK
+        ) {
+            self.note_locking_read_cold(method, rec, args, result);
+        }
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn note_locking_read_cold(&mut self, method: RecordOp, rec: &Rec, args: &[Value], result: &Result<Value, Signal>) {
+        let form = match method {
+            RecordOp::Get => LockingRead::Get,
+            RecordOp::Find if matches!(args.first(), Some(Value::Text(w)) if w.as_str() != "=") => LockingRead::Other,
+            RecordOp::Find => LockingRead::Find,
+            RecordOp::FindLast => LockingRead::FindLast,
+            RecordOp::FindSet => LockingRead::FindSet,
+            RecordOp::FindFirst => LockingRead::FindFirst,
+            RecordOp::GetBySystemId
+            | RecordOp::Next
+            | RecordOp::Count
+            | RecordOp::IsEmpty
+            | RecordOp::CalcFields
+            | RecordOp::CalcSums => LockingRead::Other,
+            _ => return,
+        };
+        let r = rec.borrow();
+        if r.temporary {
+            return;
+        }
+        let pk_field = self.engine.tables[r.table as usize]
+            .as_ref()
+            .and_then(|t| match t.keys[0].as_slice() {
+                [one] => Some(*one),
+                _ => None,
+            });
+        let key = match (form, r.filters.as_slice()) {
+            (LockingRead::Get, _) => Some(args.to_vec()),
+            (LockingRead::FindSet | LockingRead::FindFirst, [f]) if Some(f.field) == pk_field && !r.marked_only => {
+                match &f.expr {
+                    FilterExpr::Range(Some(a), Some(b))
+                        if same_key(std::slice::from_ref(a), std::slice::from_ref(b)) =>
+                    {
+                        Some(vec![a.clone()])
+                    }
+                    _ => None,
+                }
+            }
+            _ => None,
+        };
+        let note = LockingReadNote {
+            table: r.table,
+            company: r.company.clone(),
+            level: r.read_isolation.assigned(),
+            form,
+            key,
+            unfiltered: r.filters.is_empty() && !r.marked_only,
+            marked_only: r.marked_only,
+            found: !matches!(result, Err(_) | Ok(Value::Boolean(false))),
+            counter: self.store.change_counter(),
+            in_write_tx: self.tx.open.locks.lock_tx,
+        };
+        drop(r);
+        self.tx.open.locks.locking_reads.push(note);
+    }
+
+    /// Whether the locking reads of the open transaction change nothing for a `write` through the stale own-write buffer of
+    /// origin `o` on the row `pk` of `t`, which has no row contact. A shape the pinned corpus has (`pinned_shape`) passes
+    /// clean; any other made of measured reads runs under `stale-buffer-beside-locking-reads`.
+    pub(super) fn locking_reads_change_nothing(
+        &self,
+        t: &TableDef,
+        company: &Option<String>,
+        pk: &[Value],
+        o: RowOrigin,
+        write: StaleWrite,
+    ) -> bool {
+        if self.pinned_shape(t, company, pk, o, write) {
+            return true;
+        }
+        let measured = self.locking_reads_measured(t, company, pk);
+        if measured {
+            assume(Assumption::StaleBufferBesideLockingReads);
+        }
+        measured
+    }
+
+    /// Whether every locking ReadIsolation since the last Commit, on a buffer of `company` on the row `pk` of `t`, is a
+    /// read of a measured kind: every table so locked was read, no RecordRef lock beside them.
+    pub(super) fn locking_reads_measured(&self, t: &TableDef, company: &Option<String>, pk: &[Value]) -> bool {
+        let locks = &self.tx.open.locks;
+        !locks.locking_reads.is_empty()
+            && locks.recordref_locks.is_empty()
+            && locks
+                .isolation_lock_tables
+                .iter()
+                .all(|(ob, c)| (locks.locking_reads.iter()).any(|r| r.table == *ob && r.company == *c))
+            && (locks.locking_reads.iter())
+                .all(|r| r.company == *company && r.in_write_tx && measured_step(r, r.table == t.object, pk))
+    }
+
+    /// The shapes the pinned corpus has (record/crud/CodeunitRunTableNoWrites.al, "CRT Stale ReadIsolation Tests" and "CRT
+    /// Stale Other Row Tests"): one database read, the locking one, after every write; no LockTable; `Modify()` two Commits
+    /// after the buffer's write with no write before the read, or `Modify(true)` one Commit after it, with or without the
+    /// Insert and Modify of one other row before the read. The result is the rule's.
+    fn pinned_shape(
+        &self,
+        t: &TableDef,
+        company: &Option<String>,
+        pk: &[Value],
+        o: RowOrigin,
+        write: StaleWrite,
+    ) -> bool {
+        let tx = &self.tx;
+        let [read] = tx.open.locks.locking_reads.as_slice() else {
+            return false;
+        };
+        let lock_of_the_read = matches!(tx.open.locks.isolation_lock_tables.as_slice(), [(ob, c)] if *ob == read.table && *c == read.company);
+        if tx.open.locks.db_reads != 1
+            || !read.found
+            || read.counter != self.store.change_counter()
+            || !lock_of_the_read
+            || !tx.open.locked_tables.is_empty()
+        {
+            return false;
+        }
+        let mine = |table: u32, c: &Option<String>| table == t.object && c == company;
+        let other_row = match tx.open.writes.as_slice() {
+            [] => None,
+            [i, m]
+                if i.kind == TxWriteKind::Insert
+                    && m.kind == TxWriteKind::Modify
+                    && mine(i.table, &i.company)
+                    && mine(m.table, &m.company)
+                    && same_key(&i.pk, &m.pk)
+                    && !same_key(&i.pk, pk) =>
+            {
+                Some(&i.pk)
+            }
+            _ => return false,
+        };
+        let another_row = |k: &[Value]| !same_key(k, pk) && other_row.is_none_or(|w| !same_key(k, w));
+        let own_table = mine(read.table, &read.company);
+        let read_of = match (read.form, &read.key) {
+            (LockingRead::Get, Some(k)) if own_table && same_key(k, pk) => PinnedRead::GetOwnRow,
+            (LockingRead::Get, Some(k)) if own_table && another_row(k) => PinnedRead::GetOtherRow,
+            (LockingRead::FindSet, Some(k)) if own_table && another_row(k) => PinnedRead::FindSetOtherRow,
+            (LockingRead::FindFirst, None) if !own_table && read.unfiltered => PinnedRead::FindFirstOtherTable,
+            _ => return false,
+        };
+        let Some(commits) = self.commits.checked_sub(o.commits) else {
+            return false;
+        };
+        let updlock = read.level == ISOLATION_UPDLOCK;
+        match (write, commits, other_row.is_some()) {
+            (StaleWrite::Modify { run_trigger: false }, 2, false) => match read_of {
+                PinnedRead::GetOtherRow => true,
+                PinnedRead::FindSetOtherRow => updlock,
+                _ => false,
+            },
+            (StaleWrite::Modify { run_trigger: true }, 1, written) => match read_of {
+                PinnedRead::FindFirstOtherTable | PinnedRead::GetOtherRow => updlock,
+                PinnedRead::GetOwnRow => updlock || written,
+                _ => false,
+            },
+            _ => false,
+        }
+    }
+}
+
+/// The reads of [`Session::pinned_shape`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum PinnedRead {
+    /// `Get` of the buffer's row.
+    GetOwnRow,
+    /// `Get` of another row of the buffer's table that the open transaction did not write.
+    GetOtherRow,
+    /// `FindSet` with `SetRange` on the primary key to such another row.
+    FindSetOtherRow,
+    /// `FindFirst` of another table, without a filter.
+    FindFirstOtherTable,
+}
+
+/// Whether a locking read is of a kind BC was measured with, `own` being a read of the buffer's table: it found a row,
+/// without MarkedOnly.
+fn measured_step(r: &LockingReadNote, own: bool, pk: &[Value]) -> bool {
+    if !r.found || r.marked_only {
+        return false;
+    }
+    let updlock = r.level == ISOLATION_UPDLOCK;
+    match (r.form, own) {
+        // UpdLock: `ro`, `rs`, `kg` and "CRT Stale Lock Elsewhere Tests" GetByKey. RepeatableRead: the own table only.
+        (LockingRead::Get, own) => own || updlock,
+        // `kr`, FilteredFind, `kp`: the other table, at both levels.
+        (LockingRead::FindFirst, false) => true,
+        // `kn`, and corpus:"LT WB P4 Stale Buffer" for Find.
+        (LockingRead::FindLast | LockingRead::Find, false) => updlock,
+        // The pinned cell: the own table, filtered to another row by its key.
+        (LockingRead::FindSet, true) => updlock && r.key.as_deref().is_some_and(|k| !same_key(k, pk)),
+        _ => false,
+    }
+}

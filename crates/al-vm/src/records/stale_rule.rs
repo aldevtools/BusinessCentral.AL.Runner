@@ -19,8 +19,8 @@
 //!    (`Session::stale_own_insert_modify_refused`).
 //!
 //! Every input the measured cells did not cover is refused (`OpenTxShape::unknown`), never decided by the rule.
-//! After a locking ReadIsolation read in the open transaction the rule decides one shape only (`read_of_others_only`); the other
-//! measured shapes are single cells (`locking_read_cells.rs`).
+//! A locking ReadIsolation read in the open transaction changes nothing for the measured reads (`locking_reads.rs`) and in one
+//! shape of reads of other tables (`read_of_others_only`).
 //!
 //! the one rule for a write through a stale buffer (al-runner issue 7657;
 //! corpus:"REC StaleMx Probe"): committed-read refused, row contact or table contact written,
@@ -220,21 +220,25 @@ impl Session {
             .any(|(ob, c)| *ob == t.object && c == company);
         // Rule step 3, beside any other write or LockTable, also beside a ReadIsolation UpdLock read of another table
         // (corpus:"REC StaleMx Probe" RowContact_*, Beside_InsertModify_*, Beside_InsertOnly_* (rm_kr), RowReadUnderLock lg_*;
-        // corpus:"REC Stale2C Probe"/Stale2C_Full_Plain, corpus:"REC Stale2C Probe"/Stale2C_InlineCommitB_Plain, corpus:"REC Stale2C Probe"/Stale2C_FinalModifyFalse_Plain; corpus:"LT Y27 Stale Other Var" Y27_2C_*, Y27_3C_*). Row contact beside a locking
-        // ReadIsolation read of its own table is not measured.
+        // corpus:"REC Stale2C Probe"/Stale2C_Full_Plain, corpus:"REC Stale2C Probe"/Stale2C_InlineCommitB_Plain, corpus:"REC Stale2C Probe"/Stale2C_FinalModifyFalse_Plain; corpus:"LT Y27 Stale Other Var" Y27_2C_*, Y27_3C_*). Beside a locking
+        // ReadIsolation of its own table, only with the measured reads (`locking_reads.rs`).
         if row_touched {
             if read_lock_on_table {
-                return Err("after a ReadIsolation read that locks its table, with contact with its row");
+                if !self.locking_reads_measured(t, company, pk) {
+                    return Err("after a ReadIsolation read that locks its table, with contact with its row");
+                }
+                assume(Assumption::StaleBufferBesideLockingReads);
             }
             return Ok(Contact::Row);
         }
-        // Without row contact a locking read is measured four Commits after the buffer's own write, as a read of another table
-        // beside writes of other tables: it changes nothing and steps 4 and 5 decide (corpus:"LT WB P4 Stale Buffer"/UpdLockReadOfAnotherTableFourCommitsLaterRecordChanged, al-runner
-        // issue 6287). Else only the single cells of `locking_read_cells.rs`, each with its own result.
-        if read_lock && (read_lock_on_table || !self.read_of_others_only(t, o)) {
-            return self
-                .locking_read_cell(t, company, pk, o, write)
-                .ok_or("after a ReadIsolation read that locks, beside a read, write or lock no measured cell covers");
+        // A locking read changes nothing, and steps 4 and 5 decide, for the measured reads (`locking_reads.rs`) and, whatever
+        // the read, four Commits after the buffer's own write with only other tables read, locked and written
+        // (corpus:"LT WB P4 Stale Buffer"/UpdLockReadOfAnotherTableFourCommitsLaterRecordChanged, al-runner issue 6287).
+        if read_lock
+            && (read_lock_on_table || !self.read_of_others_only(t, o))
+            && !self.locking_reads_change_nothing(t, company, pk, o, write)
+        {
+            return Err("after a ReadIsolation read that locks, beside a read, write or lock no measured cell covers");
         }
         // Rule step 4 (corpus:"REC StaleMx Probe" TableContact_*, BulkSameTable_*, RowReadUnderLock lf_2c; corpus:"LT SB Stale Own Modify" TE_*,
         // TH_*, Y2_*; corpus:"LT Y76 Stale Buffers" Y76_Part2_*; Y89StaleFind.al Y89_Part2_*).
