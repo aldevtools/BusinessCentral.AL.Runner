@@ -3313,11 +3313,8 @@ impl Session {
         let engine = self.engine.clone();
         // The Labels block: the caption labels of the base report's IncludeCaption columns, data items in declaration order
         // (nested ones where they stand), then the labels it declares, then for an extension the caption labels of its columns in
-        // the order of its `add` blocks and then its labels; independent apps' extensions that each declare one label and no caption
-        // label: corpus:"RPT Order Rule Tests"/OrderRule_Labels (corpus:"LT P144 Report Labels Caption"/Sq_TwoDataItems_Labels_Order,
+        // the order of its `add` blocks and then its labels (several extensions: `label_order`; corpus:"LT P144 Report Labels Caption"/Sq_TwoDataItems_Labels_Order,
         // /Sq_TwoDataItems_ExtensionLabels_Order; corpus:"LT SM RptMrg Labels"; corpus:"PZ Report Labels": Labels_AreWrittenIntoTheDataset).
-        // Other apps of `several_extension_labels`, one label and no caption label in each extension: the same order (assumption
-        // `report-ext-independent-app-order`). Any other two that add captions or labels are refused when the dataset is written.
         // (label, is a caption label): a caption label is written once, a declared one as often as it is declared.
         let mut labels: Vec<((String, String), bool)> = Vec::new();
         let push = |label: (String, String), labels: &mut Vec<((String, String), bool)>| {
@@ -3347,16 +3344,9 @@ impl Session {
             labels.extend(x.labels.iter().cloned().map(|l| (l, false)));
         }
         let ds = self.report.dataset.as_mut().expect("a SaveAs run has a dataset");
-        if contributing > 1 && !(one_label_each && schema.report().independent_extension_apps) {
-            if one_label_each && schema.report().several_extension_labels {
-                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ReportExtIndependentAppOrder);
-            } else {
-                // Observable only in the written dataset (`Dataset::finish`).
-                ds.labels_unpinned = Some(
-                    "a report with two extensions that add caption labels or labels (their order is not pinned)"
-                        .to_string(),
-                );
-            }
+        // Observable only in the written dataset (`Dataset::finish`).
+        if let Some(why) = label_order::unpinned(schema.report(), contributing, one_label_each) {
+            ds.labels_unpinned = Some(why);
         }
         for (label, caption) in labels {
             if !caption || !ds.labels.contains(&label) {
@@ -3641,6 +3631,7 @@ pub(crate) mod format_region;
 mod header_tests;
 mod html_record;
 pub(crate) mod item_view;
+mod label_order;
 mod permission_gates;
 mod pre_rendering;
 mod property_gates;
