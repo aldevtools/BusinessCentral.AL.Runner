@@ -238,9 +238,7 @@ impl Session {
             && !st.borrow().draft
             && !self.declares(st, "onfindrecord")
             && !self.declares(st, "onnextrecord")
-            && (self.declares(st, "onaftergetrecord")
-                || self.declares(st, "onaftergetcurrrecord")
-                || self.request_ext_refreshes(st))
+            && (self.declares(st, "onaftergetrecord") || self.declares(st, "onaftergetcurrrecord"))
         {
             // On a List page whose row holds no edit of the client the refresh reads the row as on a card
             // (corpus:"LT SN AE Tests"/AssistEdit_List_Refresh in edit mode, corpus:"LT SN AE Tests"/AssistEdit_List_ViewMode_Refresh in view mode). After the client edited the row BC logs no

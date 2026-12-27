@@ -14,6 +14,13 @@ use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::PageMethod;
 
+/// An error an AL `Error` raised (code Dialog). The corpus measured the request page's close errors with `Error` alone, so an
+/// error with another code, of a close trigger or of the handler, is not served (corpus PR 2966 `*QueryCloseError*`,
+/// `*OnClosePageError*`, `*HandlerRaises`).
+pub(super) fn raised_by_error(code: &str) -> bool {
+    code == "Dialog"
+}
+
 impl Session {
     /// Whether report `object`'s request page is the one `ir::Report::request_page_ext_triggers` marks.
     pub(crate) fn request_ext_triggers(&self, object: usize) -> bool {
@@ -149,7 +156,7 @@ impl Session {
             s.open && s.close.error() && !s.close.vetoed()
         };
         if !(raised
-            && self.last_error.code == "Dialog"
+            && raised_by_error(&self.last_error.code)
             && self.request_close_error_measured(st)
             && self.report.report_preview_pinned.last() != Some(&crate::state::ReportStart::RequestOnly)
             && self.handler_calls_measured(st))
@@ -177,7 +184,7 @@ impl Session {
         let Err(Signal::Error(e)) = r else {
             return None;
         };
-        if e.code != "Dialog" || !self.is_request_page(st) || self.has_source(st) || !st.borrow().parts.is_empty() {
+        if !raised_by_error(&e.code) || !self.is_request_page(st) || self.has_source(st) || !st.borrow().parts.is_empty() {
             return None;
         }
         let ext_triggers = self.request_ext_triggers(st.borrow().object as usize);
@@ -187,6 +194,7 @@ impl Session {
             && at_close
             && !st.borrow().close.left_open()
             && self.report.run_bare
+            && !self.save_values(st)
             && page_of(&self.engine(), st).extensions.is_empty();
         if !pinned {
             if !(ext_triggers || at_close && self.request_close_error_measured(st)) {
@@ -201,7 +209,7 @@ impl Session {
     /// A TestRequestPage AssistEdit runs OnAfterGetCurrRecord once more after the trigger, the report's and then the extensions';
     /// Lookup, DrillDown and SetValue do not (corpus PR 2391 N1_Kind_AssistEdit, N1_Kind_Lookup_AnswersTrue,
     /// N1_Kind_DrillDown; corpus PR 2966 `AssistEdit_*`, also without an extension). With a source table the page's refresh
-    /// after AssistEdit runs it (`actions.rs`, `request_ext_refreshes`).
+    /// after AssistEdit runs it (`actions.rs`); al-sema refuses such a page where the extension alone declares the trigger.
     pub(super) fn request_ext_assist_edit_done(&mut self, st: &St, method: PageMethod) -> Result<(), Signal> {
         if method != PageMethod::AssistEdit || !self.is_request_page(st) || self.has_source(st) {
             return Ok(());
@@ -214,13 +222,5 @@ impl Session {
             self.page_trigger(st, "onaftergetcurrrecord", vec![])?;
         }
         Ok(())
-    }
-
-    /// Whether the refresh after an AssistEdit runs on request page `st` for an extension alone: one with a source table and
-    /// an extension's OnAfterGetCurrRecord (corpus PR 2966 `AssistEdit_ExtTriggerOnly_SourceTable`).
-    pub(super) fn request_ext_refreshes(&self, st: &St) -> bool {
-        self.is_request_page(st)
-            && self.request_ext_triggers(st.borrow().object as usize)
-            && self.declares_or_ext_declares(st, "onaftergetcurrrecord")
     }
 }

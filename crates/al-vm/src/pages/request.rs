@@ -19,6 +19,7 @@ use al_builtins::page_op::PageOp;
 type Inst = Rc<RefCell<al_builtins::value::Instance>>;
 
 pub(crate) use super::request_options::ParamsCall;
+use super::request_ext_triggers::raised_by_error;
 use super::request_options::{PARAMETERS_DECLARATION, UnknownField};
 
 /// How the request page closed.
@@ -550,12 +551,15 @@ impl Session {
         // The error of OnQueryClosePage at the handler's own OK or Cancel is the one that leaves the handler: the platform asks no
         // second time and runs no OnClosePage (corpus PR 2391 N1_Err_Ext1_ErrorQuery_OK, _Cancel).
         if ext_closes && st.borrow().close.error() {
-            return Ok(());
+            return match raised_by_error(&err.code) {
+                true => Ok(()),
+                false => refuse("an error in OnQueryClosePage"),
+            };
         }
-        // Without close triggers of an extension, an error of a close trigger at this close is measured for a handler error with
-        // code Dialog at a page no earlier close failed (corpus PR 2966 `*HandlerRaises`).
-        let errors_measured =
-            ext_closes || (err.code == "Dialog" && !st.borrow().close.error() && self.request_close_error_measured(st));
+        // An error of a close trigger at this close is measured with code Dialog on both sides, the handler's and the trigger's
+        // (corpus PR 2966 `*HandlerRaises`); without close triggers of an extension also only at a page no earlier close failed.
+        let errors_measured = raised_by_error(&err.code)
+            && (ext_closes || (!st.borrow().close.error() && self.request_close_error_measured(st)));
         match self.query_close_answer(st, vec![crate::pages::platform_close::action_value("Cancel")]) {
             // OnClosePage does not run (assumption `request-page-query-close-false-handler`).
             Ok(Some(false)) if self.handler_error_veto(st, err) => return Ok(()),
@@ -563,7 +567,7 @@ impl Session {
             Ok(_) => {}
             // The handler's error stays the one raised, and no OnClosePage runs (corpus PR 2391 N1_End_HandlerRaises_Ext1QueryRaises).
             // The error of OnQueryClosePage is shown as a message (corpus PR 2966 `*QueryCloseError_HandlerRaises`).
-            Err(Signal::Error(e)) if errors_measured => {
+            Err(Signal::Error(e)) if errors_measured && raised_by_error(&e.code) => {
                 assume(Assumption::RpextRequestPageSteps);
                 al_builtins::native::refuse_unpinned_text(&e, "The message shown for an error of OnQueryClosePage")?;
                 return match self.ui_message(e.message) {
@@ -577,7 +581,7 @@ impl Session {
         match self.page_trigger(st, "onclosepage", vec![]) {
             Ok(_) => Ok(()),
             // The handler's error stays the one raised (corpus PR 2391 N1_End_HandlerRaises_Ext1CloseRaises).
-            Err(Signal::Error(_)) if errors_measured => {
+            Err(Signal::Error(e)) if errors_measured && raised_by_error(&e.code) => {
                 assume(Assumption::RpextRequestPageSteps);
                 Ok(())
             }

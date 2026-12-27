@@ -216,7 +216,7 @@ codeunit 72246 "N10580 Close Neighbors"
         Seed();
         Report.RunModal(Report::"N10580 Assist Src", true);
         Seen := L.Take();
-        // The 27 series never runs the extension's trigger when the report declares none.
+        // Refused: a source-table page where the extension alone declares the trigger. BC on the 27 series never runs it.
         if (Seen <> 'ext cur;assist;ext cur;') and (Seen <> 'assist;') then
             Error('unexpected log: %1', Seen);
     end;
@@ -298,5 +298,18 @@ codeunit 72247 "N10580 Close Refusals"
     [RequestPageHandler]
     procedure SavedCloseHandler(var RP: TestRequestPage "N10580 Close Err Saved")
     begin
+    end;
+
+    [Test]
+    [HandlerFunctions('SavedOkHandler')]
+    procedure NoExt_OnClosePageError_Ok_SaveValues()
+    begin
+        asserterror Report.RunModal(Report::"N10580 Close Err Saved");
+    end;
+
+    [RequestPageHandler]
+    procedure SavedOkHandler(var RP: TestRequestPage "N10580 Close Err Saved")
+    begin
+        RP.OK().Invoke();
     end;
 }

@@ -482,8 +482,8 @@ fn a_query_close_error_shows_a_message_and_the_report_runs() {
 }
 
 /// An AssistEdit runs the report's OnAfterGetCurrRecord and then the extension's, with and without a source table, and the
-/// report's alone without an extension (corpus PR 2966 `AssistEdit_BothTriggers*`, `AssistEdit_ExtTriggerOnly_SourceTable`,
-/// `AssistEdit_ReportTrigger_NoExt`).
+/// report's alone without an extension (corpus PR 2966 `AssistEdit_BothTriggers*`, `AssistEdit_ReportTrigger_NoExt`). A
+/// source-table page where the extension alone declares the trigger is refused.
 #[test]
 fn an_assist_edit_reruns_after_get_current_record_in_each_declaration() {
     let own = "trigger OnAfterGetCurrRecord() begin L.Add('bag'); end; ";
@@ -512,7 +512,14 @@ fn an_assist_edit_reruns_after_get_current_record_in_each_declaration() {
         let ext = ext.map_or(String::new(), |t| {
             extension(t).replace("var EL:", "var E: Codeunit \"Log\"; EL:")
         });
-        flagged_pass(&format!("{COMMON}{base}{ext}{test}"), log);
+        let src = format!("{COMMON}{base}{ext}{test}");
+        if source.is_empty() || !own.is_empty() {
+            flagged_pass(&src, log);
+        } else {
+            let o = outcomes(&src);
+            let [(_, outcome)] = &o[..] else { panic!("{o:?}") };
+            refused(outcome, "OnAfterGetCurrRecord on the extension's request page");
+        }
     }
 }
 

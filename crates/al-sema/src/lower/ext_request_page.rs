@@ -393,6 +393,8 @@ const CURRENT_RECORD: &str = "onaftergetcurrrecord";
 /// the page is refused, else `None`:
 /// - the report declares no request page, or an extension of the request page does not change the run (state before the run
 ///   is measured only for run-changing extensions);
+/// - the report's request page has a source table and the extension declares OnAfterGetCurrRecord there without the report
+///   declaring it: which client steps run such a trigger is measured for open and AssistEdit alone, so the page stays refused;
 /// - any other trigger kind on the extension's request page (OnAfterGetRecord, ...: not measured). OnLookup, OnAssistEdit and
 ///   OnDrillDown of a field the extension adds are corpus PR 2391 `N1_Kind_*`. OnAction is served because no test reaches it:
 ///   the report's TestRequestPage has no member for an action of an extension (`N1_Kind_DeclaredNotInvoked`).
@@ -409,7 +411,16 @@ fn unmeasured_trigger_step(
         return Some("an extension of the request page does not change the run".to_string());
     }
     let base_fields = base_field_names(rp);
+    let current_record = |s: &ast::Section| {
+        s.triggers()
+            .any(|t| t.is_trigger() && t.name().eq_ignore_ascii_case(CURRENT_RECORD))
+    };
+    let extension_alone =
+        rp.properties().any(|p| p.name().eq_ignore_ascii_case("SourceTable")) && !current_record(rp);
     for page in ext.sections().filter(|s| s.name().eq_ignore_ascii_case("requestpage")) {
+        if extension_alone && current_record(&page) {
+            return Some("trigger OnAfterGetCurrRecord on the extension's request page".to_string());
+        }
         if let Some(t) = unmeasured_kind(&page, "requestpage", &base_fields) {
             return Some(format!("trigger {t} on the extension's request page"));
         }
