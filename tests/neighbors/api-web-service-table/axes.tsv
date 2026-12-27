@@ -1,6 +1,6 @@
 # gate: al-vm/src/platform/api_web_service.rs, api_type, rows_of, as_served and unsourced_rows
-object	cells	API page	API query	Card page	Normal query	codeunit
-app of the object	cells	own app	other app
+object	cells	API page|API query|Card page|Normal query|codeunit
+app of the object	cells	own app|other app
 APIVersion values	rule	1|2|3
 namespace	rule
 InsertAllowed	rule
