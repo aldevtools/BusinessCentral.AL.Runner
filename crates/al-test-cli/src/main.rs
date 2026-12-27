@@ -11,11 +11,10 @@
 //! `AL_FRESH_PASS_COMPILE=1` turns it off). Entry points: `main`, `run`, `run_version_passes`,
 //! `run_version`, `find_explained`, `drift_summary`.
 
-mod job_order;
-
 use al_host::dotnet::DotNetHost;
 use al_test_cli::args::{self, Args, Parsed};
 use al_test_cli::dotnet::{SidecarConfig, SidecarHost};
+use al_test_cli::job_order::{self, publish_dirs};
 use al_test_cli::pass::{Pass, passes};
 use al_test_cli::{
     awaiting_pending, awaiting_pending_removal, awaiting_remove, cell_report, config, corpus, deps, drift, explain,
@@ -1209,7 +1208,9 @@ fn fetch_deps_done(
 }
 
 /// The apps whose CI jobs say what a pass publishes: the main apps in the main pass, else the pass's suites. A suite that
-/// shares the main pass adds nothing: its job's own apps are not installed for a main test (corpus `ci.yml`, job `test`).
+/// shares the main pass adds nothing: its job's own apps are not installed for a main test (corpus `ci.yml`, job `test`),
+/// so it runs with the main job's apps, and `pass_app_dirs` stops when it depends on a corpus app they do not hold
+/// (`job_order::require_suite_dependencies`).
 fn tested_apps<'a>(cfg: &'a config::OracleFile, version: &'a config::VersionEntry, pass: &Pass) -> Vec<&'a str> {
     let apps: Vec<&String> = match pass.main {
         true => cfg.main_apps().iter().collect(),
@@ -1245,6 +1246,9 @@ fn pass_app_dirs<'a>(
             app_dirs.push(root.join(&suite.app));
         }
     }
+    if pass.main {
+        job_order::require_suite_dependencies(root, &version.suites, &app_dirs)?;
+    }
     Ok((corpus_deps, app_dirs, app_index))
 }
 
@@ -1273,58 +1277,6 @@ fn published_apps(root: &Path, cfg: &config::OracleFile, version: &config::Versi
         Some(s) if pass.alone => MainApps::only(root.join(&s.app)),
         _ => MainApps::of(root, cfg),
     }
-}
-
-/// The corpus apps published before the main app: those of the CI job of each app of `tested`, in the job's order, each app
-/// once (`job_order::published`). `pass_app_dirs` adds the main apps and the apps of `suites`, so they are not listed here.
-/// An app without a job publishes what [`discovered_dirs`] finds.
-fn publish_dirs(
-    root: &Path,
-    cfg: &config::OracleFile,
-    suites: &[config::SuiteEntry],
-    tested: &[&str],
-) -> Result<Vec<PathBuf>, String> {
-    let corpus = root.join(&cfg.corpus_repo);
-    let added = |dir: &PathBuf| {
-        cfg.main_apps()
-            .iter()
-            .chain(suites.iter().map(|s| &s.app))
-            .any(|a| root.join(a) == *dir)
-    };
-    let mut dirs: Vec<PathBuf> = Vec::new();
-    for app in tested {
-        let folder = app
-            .strip_prefix(&cfg.corpus_repo)
-            .unwrap_or(app)
-            .trim_start_matches('/');
-        let listed = match job_order::published(&corpus, folder) {
-            Some(listed) => listed,
-            None => discovered_dirs(root, cfg, suites)?,
-        };
-        for dir in listed {
-            if !dirs.contains(&dir) && !added(&dir) {
-                dirs.push(dir);
-            }
-        }
-    }
-    Ok(dirs)
-}
-
-/// The corpus apps the main app's folder and the ones next to it say are published before it (`deps::corpus_publish_dirs`),
-/// for a corpus without a CI job of the tested app: without the app and the `extra_dirs` of every suite of every pass, which
-/// CI publishes in the job of that suite only, then the `extra_dirs` of this pass's first suite.
-fn discovered_dirs(
-    root: &Path,
-    cfg: &config::OracleFile,
-    suites: &[config::SuiteEntry],
-) -> Result<Vec<PathBuf>, String> {
-    let all_suites = || cfg.versions.iter().flat_map(|v| &v.suites);
-    let mut skip: Vec<PathBuf> = all_suites().map(|s| root.join(&s.app)).collect();
-    skip.extend(all_suites().flat_map(|s| &s.extra_dirs).map(|d| root.join(d)));
-    let mut dirs = MainApps::of(root, cfg).publish_dirs(&skip)?;
-    let own = suites.first().map_or(&[][..], |s| &s.extra_dirs);
-    dirs.extend(own.iter().map(|d| root.join(d)));
-    Ok(dirs)
 }
 
 /// The test codeunits of a pass that run once more with `--strict-order` (ADR-066 amendment 12, owner decision of

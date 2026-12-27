@@ -74,11 +74,12 @@ Owner: `al-testrun/src/install.rs`, `InstallView` (the sort and what each instal
 that order).
 
 Corpus passes (December 27, 2026): the corpus apps are workspace apps, so they install in the order `al-test-cli` lists
-them, with and without the compile cache. The expected values were recorded in the order the corpus CI job publishes
-the apps, so `al-test-cli` reads that order from the job's `app_dirs` in the corpus `.github/workflows/ci.yml`: the job
-that tests the main app, or the pass's first suite app. Apps the job does not list go last. Without such a job the shared
-apps stand in the runner's own rule order (`deps::corpus_publish_dirs`), the suite's extra apps last, and one line on
-stderr says so.
+them, with and without the compile cache. The expected values were recorded with the apps of the corpus CI job, so
+`al-test-cli` publishes what the `app_dirs` in the corpus `.github/workflows/ci.yml` of the jobs of every tested app list,
+in their order: the jobs of the main apps in the main pass, of each suite app in another pass (`job_order::publish_dirs`).
+An app no such job lists is not published. A suite of the main pass adds no app; the run stops when it depends on a corpus
+app the main list does not hold. A tested app without a job takes the runner's own rule order
+(`deps::corpus_publish_dirs`), the suite's extra apps last, and one line on stderr says so.
 
 ### 2. Independent apps: one fixed order, each install once
 

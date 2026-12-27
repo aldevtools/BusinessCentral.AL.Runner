@@ -4,7 +4,8 @@ use crate::{config, work};
 
 /// One compile and run of a version. The main pass runs the main app and the suites that need no app beyond the
 /// corpus CI's main environment; each other pass runs the suites whose CI job installs the same extra apps
-/// (`SuiteEntry::extra_apps`), in an environment of their own, without the main app's tests.
+/// (`SuiteEntry::extra_apps`), in an environment of their own, without the main app's tests. The suites of the main pass
+/// have no publish list there: it is the main job's (`job_order`).
 pub struct Pass {
     pub main: bool,
     /// (id, name) of the apps this pass loads beyond the declared dependencies.

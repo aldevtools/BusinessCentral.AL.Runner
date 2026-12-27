@@ -318,3 +318,73 @@ extra_dirs = ["corpus/tests/extra"]
         .collect();
     assert_eq!(tested, [vec!["corpus/tests/main"], vec!["corpus/tests/login"]]);
 }
+
+// A suite that shares the main pass has no publish list of its own there, so a corpus app only its job lists is not
+// installed: the run stops and names it, instead of running the suite without it.
+#[test]
+fn a_suite_of_the_main_pass_that_needs_an_unlisted_app_stops_the_run() {
+    let d = tempfile::tempdir().unwrap();
+    let tests = d.path().join("corpus/tests");
+    for (dir, deps) in [
+        ("main", r#"{"id":"support","name":"s","publisher":"X","version":"1"}"#),
+        ("support", ""),
+        ("of-onprem", ""),
+        (
+            "onprem",
+            r#"{"id":"main","name":"m","publisher":"X","version":"1"},{"id":"of-onprem","name":"o","publisher":"X","version":"1"}"#,
+        ),
+    ] {
+        std::fs::create_dir_all(tests.join(dir)).unwrap();
+        let json = format!(r#"{{"id":"{dir}","name":"{dir}","publisher":"X","version":"1","dependencies":[{deps}]}}"#);
+        std::fs::write(tests.join(dir).join("app.json"), json).unwrap();
+    }
+    let ci = d.path().join("corpus/.github/workflows");
+    std::fs::create_dir_all(&ci).unwrap();
+    let write = |main_job: &str| {
+        let yml = format!(
+            "jobs:\n  test:\n    with:\n      app_dirs: |\n{main_job}      test_app_dirs: \"tests/main\"\n  \
+             test-onprem:\n    with:\n      app_dirs: |\n        tests/support\n        tests/of-onprem\n        \
+             tests/main\n      test_app_dirs: \"tests/onprem\"\n"
+        );
+        std::fs::write(ci.join("ci.yml"), yml).unwrap();
+    };
+    let oracle = r#"
+corpus_repo = "corpus"
+corpus_app = "corpus/tests/main"
+corpus_commit = "x"
+[[version]]
+major = 29
+app_runtime = "18.0"
+bc_version = "29.0"
+bc_build = "29.0.1.1"
+workflow_run = 1
+artifact_id = 1
+junit = "j.xml"
+baseline = "b.txt"
+[[version.suite]]
+name = "onprem"
+app = "corpus/tests/onprem"
+oracle = "o.xml"
+baseline = "n.txt"
+"#;
+    let cfg = config::OracleFile::parse(oracle).unwrap();
+    let (view, pass) = passes(&cfg.versions[0]).remove(0);
+    write("        tests/support\n");
+    let why = pass_app_dirs(d.path(), &cfg, &view, &pass).unwrap_err();
+    assert!(why.contains("onprem") && why.contains("of-onprem"), "{why}");
+    write("        tests/support\n        tests/of-onprem\n");
+    pass_app_dirs(d.path(), &cfg, &view, &pass).unwrap();
+}
+
+// Today's suites of the main pass need nothing the main job does not list, in every version's pass.
+#[test]
+fn every_pass_of_the_pinned_corpus_holds_its_suites_dependencies() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let toml = std::fs::read_to_string(root.join("oracle/oracle.toml")).unwrap();
+    let cfg = config::OracleFile::parse(&toml).unwrap();
+    for version in &cfg.versions {
+        for (view, pass) in passes(version) {
+            pass_app_dirs(&root, &cfg, &view, &pass).unwrap();
+        }
+    }
+}

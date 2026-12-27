@@ -127,7 +127,7 @@ fn dump_with_deps(
 ) {
     let mut kinds = vec![al_sema::AppKind::Workspace; apps.len()];
     let deps =
-        al_test_cli::coverage::corpus_dependencies(root, &MainApps::pinned(root).unwrap().publish_dirs(&[]).unwrap())
+        al_test_cli::coverage::corpus_dependencies(root, &MainApps::pinned(root).unwrap().publish_dirs().unwrap())
             .unwrap();
     kinds.extend(deps.apps.iter().map(|_| al_sema::AppKind::Dependency));
     apps.extend(deps.apps);
