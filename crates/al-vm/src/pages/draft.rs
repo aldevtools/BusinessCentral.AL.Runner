@@ -591,6 +591,9 @@ impl Session {
             s.new_by_call = true;
             s.new_line_entry = NewLineEntry::Started;
             s.dirty = false;
+            s.new_record_changed_line = false;
+            s.blank_line_update_true = false;
+            s.update_kept_line = false;
             s.refused = false;
             if !keep_focus {
                 s.focus = first;
@@ -613,8 +616,10 @@ impl Session {
             self.held_into_xrec(st, &seen);
         }
         st.borrow_mut().new_row_inserted_by_trigger = false;
+        let stamped = rec.borrow().fields.clone();
         self.page_trigger(st, "onnewrecord", vec![Value::Boolean(true)])?;
         self.page_event(st, "onnewrecordevent", None, Some(true))?;
+        st.borrow_mut().new_record_changed_line = !Self::same_values(&rec.borrow().fields, &stamped);
         st.borrow_mut().draft_start = Some(rec.borrow().fields.to_vec());
         st.borrow_mut().new_line_writes = Some(self.write_mark());
         st.borrow_mut().new_line_record_writes = Some(self.tx.write_log_mark());
@@ -652,6 +657,11 @@ impl Session {
             // The same for a ListPart in a Document page: OnNewRecord sees the last row as xRec, OnAfterGetCurrRecord the blank new
             // row (pages/parts/QjPartPropagation.al:763 QJ_SubformSaveRecord_NewRow
             // `S.NEW(x=1 x.ln=10000) S.AGCR(0 r=0 x=0)`).
+            self.set_xrec(st);
+        } else if self.blank_xrec_on_list_host(st)? {
+            if !Self::same_values(&rec.borrow().fields, &self.page_xrec_fields(st)) {
+                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::NewPartRowUpdate);
+            }
             self.set_xrec(st);
         }
         // A new row nobody has saved raises OnAfterGetCurrRecord but no OnAfterGetRecord (corpus
@@ -896,11 +906,15 @@ impl Session {
             // In the save at the first call on a part, a row still stored means a trigger raised it (a Get of
             // another row): it is the save's own error (corpus PR 2213 NewHostTypedPartCallShapes.al Fail_*_NotFound). The same
             // holds at a TestPage.Close() (assumption `close-save-error-page-types`, GE_GetMissing_*).
-            let saving = {
+            // The line `save_part_line_at_close` modifies was never stored.
+            let (saving, never_stored) = {
                 let st = st.borrow();
-                st.part_call_saving || st.close.saving
+                (
+                    st.part_call_saving || st.close.saving,
+                    st.close.saving && st.blank_line_update_true,
+                )
             };
-            let from_trigger = saving && self.stored_row(&rec)?.is_some();
+            let from_trigger = never_stored || saving && self.stored_row(&rec)?.is_some();
             if e.code == "DB:RecordNotFound" && !vetoed && !from_trigger && self.refill_drops_renamed_row(st)? {
                 st.borrow_mut().dirty = false;
                 return Ok(None);

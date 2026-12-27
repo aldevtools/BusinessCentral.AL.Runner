@@ -6,6 +6,15 @@
 use crate::types::Ty;
 use al_builtins::conv::{Family, Kind, verdict};
 
+/// The builtins whose text argument the probe of assumption `variant-no-text-into-text` measured from a Variant variable.
+const TEXT_ARGUMENT: [&str; 5] = [
+    "TextBuilder.Append#1",
+    "Text.StrLen#1",
+    "Text.UpperCase#1",
+    "Text.CopyStr#1",
+    "Text.StrPos#1",
+];
+
 /// The kind of the matrix a type is, `None` for a type the matrix does not try.
 pub(super) fn kind(ty: &Ty) -> Option<Kind> {
     Some(match ty {
@@ -241,6 +250,89 @@ impl super::Lowerer<'_> {
         }
     }
 
+    /// `value`, of type Variant, on its way into the Text or Code `target` at a place whose rules `at` names
+    /// (`conv::FROM_VARIABLE`, `INTO_FIELD`, `AT_ASSIGNMENT`, `BY_VALUE_ARGUMENT`).
+    pub(super) fn variant_into_text(&self, target: &Ty, value: al_ir::Expr, at: i32) -> super::L<al_ir::Expr> {
+        match kind(target).and_then(al_builtins::conv::kind_code) {
+            Some(code) => into_call(value, code | at),
+            None => Ok(value),
+        }
+    }
+
+    /// `value`, of type Variant, on its way into `target` at a place the probe of assumption `variant-no-text-into-text`
+    /// measured: into a Text or Code every content that is no text raises, when the source is measured too
+    /// ([`measured_source`]). Anything else goes the way of [`Self::variant_into`].
+    pub(super) fn variant_into_measured(&self, target: &Ty, value: al_ir::Expr, at: i32) -> super::L<al_ir::Expr> {
+        if measured_source(&value) && matches!(target, Ty::Text(_) | Ty::Code(_)) {
+            self.variant_into_text(target, value, al_builtins::conv::MEASURED | at)
+        } else if at == 0 {
+            self.variant_into(target, value)
+        } else {
+            Ok(value)
+        }
+    }
+
+    /// The slot of the Variant variable `a` as the first argument (`param` Text) of a builtin of [`TEXT_ARGUMENT`].
+    pub(super) fn text_argument_slot(&self, id: &str, param: &str, a: &al_syntax::SyntaxNode) -> Option<Ty> {
+        let variable = matches!(self.res(a), Some(super::Res::Local(_) | super::Res::Global(_)));
+        (param == "Text" && TEXT_ARGUMENT.contains(&id) && variable && matches!(self.ty_ref(a), Ty::Variant))
+            .then_some(Ty::Text(None))
+    }
+
+    /// The argument `a` of a List or Dictionary method (`id`) for a slot of the element, key or value type `slot`, or of a builtin
+    /// of [`TEXT_ARGUMENT`]. A Variant into a Text raises as at `:=` for the methods the probe of `variant-no-text-into-text` has;
+    /// others convert as before.
+    pub(super) fn slot_arg(&mut self, id: &str, slot: &Ty, a: &al_syntax::SyntaxNode) -> super::L<al_ir::Expr> {
+        let mut value = self.expr(a)?;
+        let measured = matches!(
+            id,
+            "List.Add#1"
+                | "List.Set#1"
+                | "List.Insert#1"
+                | "List.Contains#1"
+                | "List.IndexOf#1"
+                | "List.Remove#1"
+                | "Dictionary.Add#1"
+                | "Dictionary.Set#1"
+                | "Dictionary.ContainsKey#1"
+        ) || TEXT_ARGUMENT.contains(&id);
+        if measured && matches!(slot, Ty::Text(None)) && matches!(self.ty_ref(a), Ty::Variant) {
+            let at = match id {
+                "TextBuilder.Append#1" => al_builtins::conv::BUILTIN_ARGUMENT | al_builtins::conv::BUILDER_APPEND,
+                _ if TEXT_ARGUMENT.contains(&id) => al_builtins::conv::BUILTIN_ARGUMENT,
+                _ => al_builtins::conv::BUILTIN_ARGUMENT | al_builtins::conv::COLLECTION_ARGUMENT,
+            };
+            value = self.variant_into_measured(slot, value, at)?;
+        }
+        Ok(al_ir::Expr::Convert(self.rt(slot)?, Box::new(value)))
+    }
+
+    /// `value`, of type Variant, handed to the by-value Text or Code parameter `param` of `callee` (object, routine). It goes in
+    /// as it is: the callee's binding converts it, and raises TypeConversion for every content that is no text
+    /// (corpus:"LT VarNum Text Param"; the text follows the session language, corpus:"LT P147 Date To Text"). The cells the
+    /// matrix pins for a Variant apply first (`Variant.Into#1`: a Byte is its character). An event has no binding of its own:
+    /// it raises at the call. That an Option, a Duration, a RecordId or a Record raises inside the try of a TryFunction callee
+    /// (`try_result`: one whose result is used) is assumption `variant-no-text-into-text`.
+    pub(super) fn variant_into_text_param(
+        &self,
+        param: &Ty,
+        value: al_ir::Expr,
+        callee: (usize, usize),
+        try_result: bool,
+    ) -> super::L<al_ir::Arg> {
+        let value = if self.is_event_publisher(callee.0, callee.1) {
+            self.variant_into_measured(param, value, 0)?
+        } else {
+            let try_flag = if try_result { al_builtins::conv::TRY_CALL } else { 0 };
+            self.variant_into_text(
+                param,
+                value,
+                al_builtins::conv::BY_VALUE_ARGUMENT | al_builtins::conv::MEASURED | try_flag,
+            )?
+        };
+        Ok(al_ir::Arg::Value(value))
+    }
+
     /// `value`, of type Variant, used as an AL condition (`if`, `while`, `until`, `not`): `Variant.Into#1` with `AS_CONDITION`
     /// answers the Boolean for the values measured as a condition and refuses the others (`conv::variant`).
     pub(super) fn variant_condition(&self, value: al_ir::Expr) -> super::L<al_ir::Expr> {
@@ -248,10 +340,14 @@ impl super::Lowerer<'_> {
     }
 }
 
-/// The raise of the guard that found a Variant's content (`source`) not going into a Text or (`code`) a Code place:
-/// `Variant.Into#1`, which knows a held Option field and the session language.
-pub(super) fn variant_raises(source: al_ir::Place, code: bool) -> super::L<al_ir::Expr> {
-    into_call(al_ir::Expr::Load(source), al_builtins::conv::raising_code(code))
+/// Whether the probe of assumption `variant-no-text-into-text` has the source of the Variant `value`: a variable, an array element,
+/// a call, or a conditional expression of two such sources. `FieldRef.Value` is none: it converts.
+fn measured_source(value: &al_ir::Expr) -> bool {
+    match value {
+        al_ir::Expr::Load(_) | al_ir::Expr::Call { .. } | al_ir::Expr::InterfaceCall { .. } => true,
+        al_ir::Expr::Ternary(_, yes, no) => measured_source(yes) && measured_source(no),
+        _ => false,
+    }
 }
 
 fn into_call(value: al_ir::Expr, code: i32) -> super::L<al_ir::Expr> {

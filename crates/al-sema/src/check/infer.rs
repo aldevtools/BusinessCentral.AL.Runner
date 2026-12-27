@@ -1869,8 +1869,8 @@ impl<'a> Checker<'a> {
                             self.record(sc, node, Res::ObjectId(id));
                             E::Val(Ty::Integer)
                         }
-                        _ => match (k, self.ws.unprovided_platform_table_id(sc.file, &parts)) {
-                            (ObjKind::Table, Some(id)) => {
+                        _ => match self.ws.id_of_unloaded_object(sc.file, k, &parts) {
+                            Some(id) => {
                                 self.record(sc, node, Res::ObjectId(id));
                                 E::Val(Ty::Integer)
                             }
@@ -1970,9 +1970,8 @@ impl<'a> Checker<'a> {
                             self.record(sc, node, Res::ObjectId(id));
                             E::Val(Ty::Integer)
                         }
-                        None => match (k, self.ws.unprovided_platform_table_id(sc.file, &split_qualified(&rhs))) {
-                            // A platform table nothing provides: its id is still a constant.
-                            (ObjKind::Table, Some(id)) => {
+                        None => match self.ws.id_of_unloaded_object(sc.file, k, &split_qualified(&rhs)) {
+                            Some(id) => {
                                 self.record(sc, node, Res::ObjectId(id));
                                 E::Val(Ty::Integer)
                             }
