@@ -44,8 +44,11 @@ pub struct ServerCall {
 #[derive(Debug)]
 pub enum Reached {
     Read(Read<Vec<Value>>),
-    /// The `Next` of a plain FindSet, and whether no row was left.
-    Next(bool),
+    /// The `Next` of a FindSet ([`Read::filters`]), and whether no row was left.
+    Next {
+        filters: String,
+        end: bool,
+    },
     /// A write of one row.
     Write(Write<Vec<Value>>),
     OtherRead,
@@ -134,7 +137,7 @@ impl MemStore {
         });
         let key = |pk| Key::of(t, pk);
         let write = matches!(was, Reached::Write(_) | Reached::OtherWrite);
-        let read_of_pending = table.pending && matches!(was, Reached::Read(_) | Reached::Next(_));
+        let read_of_pending = table.pending && matches!(was, Reached::Read(_) | Reached::Next { .. });
         table.pending |= write;
         if ended.nested || read_of_pending || matches!(was, Reached::OtherWrite) {
             table.cached.unexplained();
@@ -151,8 +154,8 @@ impl MemStore {
                 table.cached.other_read();
                 Answer::NotMeasured
             }
-            Reached::Next(end) => {
-                table.cached.next(end);
+            Reached::Next { filters, end } => {
+                table.cached.next(&filters, end);
                 Answer::Known(true)
             }
             Reached::Write(write) => {

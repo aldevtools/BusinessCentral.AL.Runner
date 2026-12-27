@@ -19,7 +19,7 @@ use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::rc::{Rc, Weak};
 
-/// Per table (object index) the record variable whose plain FindSet returned a row last: its `Next` calls read on.
+/// Per table (object index) the record variable whose FindSet returned a row last: its `Next` calls read on.
 #[derive(Debug, Default)]
 pub(crate) struct OpenSets(BTreeMap<u32, Weak<RefCell<RecordState>>>);
 
@@ -112,19 +112,33 @@ impl Session {
         };
         if view == View::Locking {
             // What it read is of no use for a later read, whichever method it was.
-            let (kind, key, found) = (Kind::Count, None, true);
-            return Reached::Read(Read { kind, view, key, found });
+            let (kind, filters, key, found) = (Kind::Count, String::new(), None, true);
+            return Reached::Read(Read {
+                kind,
+                view,
+                filters,
+                key,
+                found,
+            });
         }
+        let by_query = matches!(view, View::Plain | View::Filter);
+        let filters = match view {
+            View::Filter => format!("{:?}", rec.borrow().filters),
+            _ => String::new(),
+        };
         if method == RecordOp::Next {
             return match value {
-                Value::Integer(steps) if set && view == View::Plain && args.is_empty() => Reached::Next(*steps == 0),
+                Value::Integer(steps) if set && by_query && args.is_empty() => {
+                    let end = *steps == 0;
+                    Reached::Next { filters, end }
+                }
                 _ => Reached::OtherRead,
             };
         }
         let Some((kind, found)) = kind_of(method, args, value) else {
             return Reached::OtherRead;
         };
-        if kind == Kind::Set && found && view == View::Plain {
+        if kind == Kind::Set && found && by_query {
             self.started_open.sets.0.insert(t.object, Rc::downgrade(rec));
         }
         let key = match kind {
@@ -134,7 +148,13 @@ impl Session {
             Kind::FindFirst | Kind::FindLast if view == View::Filter => row_of_filter(t, &rec.borrow()),
             _ => None,
         };
-        Reached::Read(Read { kind, view, key, found })
+        Reached::Read(Read {
+            kind,
+            view,
+            filters,
+            key,
+            found,
+        })
     }
 
     /// Whether `t` is an app's table that no other app extends. The server computes the rows of a virtual table, every session reads
