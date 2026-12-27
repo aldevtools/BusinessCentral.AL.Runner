@@ -21,6 +21,7 @@ N10580 Close Neighbors::NoExt_QueryCloseError_LeftOpen	ASSUMED rpext-request-pag
 N10580 Close Neighbors::NoExt_AssistEdit_ReportTrigger	ASSUMED rpext-request-page-steps clause 10: AssistEdit reruns the report OnAfterGetCurrRecord on a page without extensions (corpus PR 2966 AssistEdit_ReportTrigger_NoExt)
 N10580 Close Neighbors::ExtAddsControl_AssistEdit_ReportTrigger	ASSUMED rpext-request-page-steps clause 10: the same rerun under an extension that only adds a control (corpus PR 2966 AssistEdit_ReportTrigger_ExtAddsControlOnly)
 N10580 Close Neighbors::ExtLeavesRequestPage_AssistEdit_ReportTrigger	ASSUMED rpext-request-page-steps clause 10: the same rerun under an extension without a request page (corpus PR 2966 AssistEdit_ReportTrigger_ExtLeavesRequestPage)
+N10580 Close Neighbors::ExtFieldTrigger_AssistEdit_Unmeasured	ASSUMED ran-after-refused-step the same result and no rerun on both; only main carries the mark of a refused test before it
 N10580 Bad Close Refusals::ExtOnClosePage_TestField	REFUSED a request page handler error with an error in OnClosePage (close not pinned)
 N10580 Bad Close Refusals::HandlerTestField_ExtOnClosePageError	REFUSED a request page handler error with an error in OnClosePage (close not pinned)
 N10580 Bad Close Refusals::ExtOnQueryClosePage_TestFieldAtHandlerOk	REFUSED a request page handler that left the page open, with an OnQueryClosePage that raises, on a page an extension adds close triggers to (not pinned)
