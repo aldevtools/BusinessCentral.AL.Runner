@@ -119,12 +119,7 @@ fn rows_of(c: &Catalog, t: &TableDef, o: &ObjectHead, mut row: Row) -> Vec<Entry
     }
     for (id, property) in WRITE_ALLOWED {
         let denied = prop(o, property).is_some_and(|v| ident(v).eq_ignore_ascii_case("false"));
-        set!(
-            row,
-            t,
-            id,
-            Value::Boolean(o.kind == ObjKind::Page && !denied)
-        );
+        set!(row, t, id, Value::Boolean(o.kind == ObjKind::Page && !denied));
         known.push(id);
     }
     let versions = prop(o, "APIVersion").and_then(|_| api_versions(o));
