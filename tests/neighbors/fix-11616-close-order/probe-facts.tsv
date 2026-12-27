@@ -43,3 +43,4 @@ subscriber after a refusing trigger	raises or asks a dialog	NOT MEASURED no prob
 part with parts of its own	no	corpus-pr2985:"LT MXR Close Routes"/Card_OpenEdit_Close
 hidden part	no	corpus-pr2985:"LT MXR Close Routes"/Card_OpenEdit_Close
 host is itself a part or a request page	no	corpus-pr2985:"LT MXR Close Routes"/Card_OpenEdit_Close
+close call	left open at test end	corpus-pr2985:"LT MXR Close Routes"/LeftCard_2_Read

@@ -1,5 +1,5 @@
 # gate: al-vm/src/pages/part_close_order.rs, close_route and ask_parts_at_close
-close call	cells	handler OK|platform close after refused OK|TestPage.Close|TestPage OK|PageHandler OK|PageHandler Close|PageHandler returns
+close call	cells	handler OK|platform close after refused OK|TestPage.Close|TestPage OK|PageHandler OK|PageHandler Close|PageHandler returns|left open at test end
 host page type	cells	Card|List|Document|ListPlus|Worksheet
 test open mode	cells	OpenEdit|OpenView|OpenNew
 host source table	cells	yes|no
