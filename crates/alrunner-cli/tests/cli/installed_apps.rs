@@ -102,9 +102,11 @@ fn assert_not_admitted(machine: &Machine, says: &[&str]) {
     let out = text(&o).replace('\\', "/");
     assert_eq!(code(&o), 2, "{out}");
     assert!(!out.contains("1 passed"), "{out}");
-    for part in [NAME, "step 2 of ADR-076"].iter().chain(says) {
+    let supported = "only Microsoft's apps from the artifact of the run's build are supported so far";
+    for part in [NAME, supported].iter().chain(says) {
         assert!(out.contains(part), "no `{part}` in: {out}");
     }
+    assert!(!out.contains("ADR-"), "{out}");
 }
 
 #[test]
@@ -158,7 +160,7 @@ fn a_name_in_the_artifact_and_in_a_search_folder_stops_and_names_both_places() {
             &[
                 folders[0].0,
                 "Fake Installed.Source.zip",
-                "does not choose between them",
+                "the run does not choose between them",
             ],
         );
     }

@@ -8,6 +8,9 @@ use al_deps::load::OutsideApp;
 use al_deps::select::DepDecl;
 use al_testrun::deps::Dependencies;
 
+/// What the option admits, for the messages that stop a run (a message names no decision record).
+const SUPPORTED: &str = "only Microsoft's apps from the artifact of the run's build are supported so far";
+
 /// The admission gate of ADR-076 section 7: an app outside the closure runs only as a package of the artifact of the
 /// run's build, of that build's major and minor, and with its name in no search folder. Every app that does not meet
 /// this stops the run.
@@ -17,11 +20,7 @@ pub(crate) fn admit(dependencies: &Dependencies) -> Result<(), String> {
     if refused.is_empty() {
         return Ok(());
     }
-    Err(format!(
-        "--installed-app: only Microsoft's apps from the artifact of the run's build can be installed so far; other \
-         apps and places are step 2 of ADR-076.\n{}",
-        refused.join("\n")
-    ))
+    Err(format!("--installed-app: {SUPPORTED}.\n{}", refused.join("\n")))
 }
 
 /// Why `o` is not admitted in a run of the build of major and minor `build`, or `None` when it is.
@@ -29,7 +28,7 @@ fn why_not(o: &OutsideApp, build: Option<(u32, u32)>) -> Option<String> {
     let path = o.path.display();
     let why = if !o.also_at.is_empty() {
         format!(
-            "the name is found in the artifact and in a search folder ({}), and step 1 does not choose between them",
+            "the name is found in the artifact and in a search folder ({}), and the run does not choose between them",
             o.also_at.join("; ")
         )
     } else if !o.from_artifact {
@@ -66,7 +65,7 @@ pub(crate) fn name_of(v: &str) -> Result<String, String> {
     }
     if name.contains(['/', '\\']) || lower.ends_with(".app") || lower.ends_with(".zip") {
         return Err(format!(
-            "--installed-app {name}: a path is not supported yet (step 2 of ADR-076); pass the name of one of Microsoft's apps"
+            "--installed-app {name}: a path is not supported yet: {SUPPORTED}; pass the app's name"
         ));
     }
     Ok(name.to_string())
@@ -190,10 +189,10 @@ mod tests {
     }
 
     #[test]
-    fn a_path_is_refused_and_names_step_2() {
+    fn a_path_is_refused_and_says_what_is_supported() {
         for path in ["libs/My App", "C:\\apps\\My App", "My App.app", "My App.Source.ZIP"] {
             let e = name_of(path).unwrap_err();
-            assert!(e.contains(path) && e.contains("step 2"), "{e}");
+            assert!(e.contains(path) && e.contains(SUPPORTED) && !e.contains("ADR-"), "{e}");
         }
     }
 }
