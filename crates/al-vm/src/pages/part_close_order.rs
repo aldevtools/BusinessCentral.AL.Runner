@@ -97,7 +97,7 @@ impl Session {
                 }
                 other => other? == Some(false),
             };
-            // The subscribers of a part that refused itself run too (corpus-pr2401: ModalCloseEventsParts.al, the header);
+            // The subscribers of a part that refused itself run too (corpus PR 2401, ModalCloseEventsParts.al, the header);
             // an unmeasured close ends before them.
             if refused && measured && self.query_close_subscribed(part) {
                 assume(Assumption::PartCloseOrderLastFirst);
