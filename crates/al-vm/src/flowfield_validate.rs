@@ -272,6 +272,10 @@ impl Session {
                 .iter()
                 .find(|x| x.field == q)
                 .is_none_or(|x| matches!(x.expr, FilterExpr::Eq(_) | FilterExpr::Range(Some(_), Some(_))));
+            // Only a Date upperlimit() was measured with another filter; this runs before the sum raises its error.
+            if matches!(c.value, ir::CalcValue::UpperLimit(_)) && !one_range && other.ty != RtType::Date {
+                return refuse(f, "a field(upperlimit()) of a filter that is not one value or a range");
+            }
             plain &= is_field && !flow_field && (!other.flow_filter || one_range);
         }
         Ok(plain)
@@ -339,11 +343,13 @@ impl Session {
                 }
                 ir::CalcValue::UpperLimit(q) if *sty == RtType::Date => match flow_filter(*q) {
                     None => continue,
-                    Some(FilterExpr::Eq(v) | FilterExpr::Range(Some(_), Some(v))) => {
+                    // `..D` and `<=D` as well (corpus PR 2715, codeunit SVO Upper). A filter with no upper bound raised
+                    // when the sum was read.
+                    Some(FilterExpr::Eq(v) | FilterExpr::Le(v) | FilterExpr::Range(_, Some(v))) => {
                         sets.values.push((c.field, ops::convert(v, sty)?));
                         continue;
                     }
-                    Some(_) => return refuse(f, "a field(upperlimit()) of a filter that is not one value or a range"),
+                    Some(_) => return refuse(f, "a field(upperlimit()) of a filter with no measured upper bound"),
                 },
                 ir::CalcValue::UpperLimit(_) | ir::CalcValue::FieldFilter(_) => {
                     return refuse(

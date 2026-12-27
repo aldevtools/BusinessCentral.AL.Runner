@@ -189,6 +189,12 @@ table 50104 "NVS Parent"
             FieldClass = FlowField;
             CalcFormula = sum("NVS Text Src".Amount where("Parent No." = field("No.")));
         }
+        field(29; LinkAndFilter; Decimal)
+        {
+            FieldClass = FlowField;
+            CalcFormula = sum("NVS Src".Amount where("Parent No." = field("No."), Kind = field("Kind Text 10"), Kind = field(filter("Kind Text"))));
+        }
+        field(5; "Kind Text 10"; Code[10]) { }
     }
     keys { key(PK; "No.") { } }
 }
@@ -525,6 +531,65 @@ codeunit 50100 "NVS Tests"
         Clean();
         P."No." := 1;
         P.Validate(TwoConds, 25);
+    end;
+
+    [Test]
+    procedure TwoConditionsOneFieldSameValueStaysRefused()
+    var
+        P: Record "NVS Parent";
+    begin
+        Clean();
+        P."No." := 1;
+        P.Validate(TwoConds, 0);
+    end;
+
+    // field() and field(filter()) on one field are the two conditions that lower.
+    [Test]
+    procedure LinkAndFieldFilterSameValue()
+    var
+        P: Record "NVS Parent";
+        S: Record "NVS Src";
+    begin
+        Clean();
+        P."No." := 1;
+        P.Validate(LinkAndFilter, 0);
+        Check(S.IsEmpty() and (P.LinkAndFilter = 0));
+    end;
+
+    [Test]
+    procedure LinkAndFieldFilterStaysRefused()
+    var
+        P: Record "NVS Parent";
+    begin
+        Clean();
+        P."No." := 1;
+        P.Validate(LinkAndFilter, 25);
+    end;
+
+    [Test]
+    procedure UpperLimitOpenStart()
+    var
+        P: Record "NVS Parent";
+        S: Record "NVS Src";
+    begin
+        Clean();
+        P."No." := 1;
+        P.SetFilter("Date Filter", '..%1', DMY2Date(31, 1, 2026));
+        P.Validate(ByUpper, 25);
+        S.FindLast();
+        Check(S."Posting Date" = DMY2Date(31, 1, 2026));
+    end;
+
+    [Test]
+    procedure UpperLimitNoUpperBound()
+    var
+        P: Record "NVS Parent";
+    begin
+        Clean();
+        P."No." := 1;
+        P.SetFilter("Date Filter", '>%1', DMY2Date(31, 1, 2026));
+        asserterror P.Validate(ByUpper, 0);
+        Check(GetLastErrorCode() = 'DB:NotIntervalFilter');
     end;
 
     [Test]
