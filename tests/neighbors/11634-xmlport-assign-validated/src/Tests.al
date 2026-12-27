@@ -236,6 +236,35 @@ codeunit 50112 "NB Tests"
     begin
         Shape.Check(Shape.Import(50128, '<Root><Row Id="1" Rel="MISS"/></Root>', '', 0), 'row MISS, ## ');
     end;
+
+    [Test]
+    procedure LastNodeBreak_ThenTextAttributeAfterTheRows()
+    begin
+        Shape.Check(Shape.Import(50149, '<Root><Row><Id>1</Id><Txt>a</Txt></Row><Foot Note="n"/></Root>', '', 0), 'A.Txt a, V.Txt a, A.Note, ## 1/a/0///own; ');
+    end;
+
+    [Test]
+    procedure NestedLastNodeBreak_ThenTextElementOfTheNextRow()
+    begin
+        Shape.Check(Shape.Import(50150, '<Root><Outer><Code>O1</Code><Row><Head>h</Head><Id>1</Id><Txt>a</Txt></Row><Row><Head>i</Head><Id>2</Id><Txt>b</Txt></Row></Outer></Root>', '', 0), 'A.Head, A.Txt a, V.Txt a, A.Head, A.Txt b, V.Txt b, ## 1/a/0///own; 2/b/0///own; ');
+    end;
+
+    [Test]
+    procedure NestedLastNodeBreak_ThenTextElementOfTheOuterRow()
+    begin
+        Shape.Check(Shape.Import(50150, '<Root><Outer><Code>O1</Code><Row><Head>h</Head><Id>1</Id><Txt>a</Txt></Row><Tail>t</Tail></Outer></Root>', '', 0), 'A.Head, A.Txt a, V.Txt a, A.Tail, ## 1/a/0///own; ');
+    end;
+
+    [Test]
+    procedure LastNodeBreak_ThenSecondImportOfTheVariable()
+    var
+        Docs: List of [Text];
+    begin
+        // A second Import of a port with a table element reads nothing (`xp_import`), so no mark of the first run reaches a node.
+        Docs.Add('<Root><Pre Note="p"/><Row><Id>1</Id><Txt>a</Txt></Row></Root>');
+        Docs.Add('<Root><Pre Note="q"/><Row><Id>2</Id><Txt>b</Txt></Row></Root>');
+        Shape.Check(Shape.ImportAgain(Docs), 'A.Note, A.Txt a, V.Txt a, ## 1/a; ');
+    end;
 }
 
 codeunit 50114 "NB Refused Tests"
@@ -250,6 +279,12 @@ codeunit 50114 "NB Refused Tests"
     procedure Elem_BreakMidRow()
     begin
         Shape.Check(Shape.Import(50110, '<Root><Row><Id>1</Id><Txt>a</Txt><Num>2</Num></Row></Root>', 'Txt', 2), 'refused');
+    end;
+
+    [Test]
+    procedure ValidatedBreakInAttribute_ThenNestedRow_ThenTextElement()
+    begin
+        Shape.Check(Shape.Import(50152, '<Root><Row Id="1" Txt="a"><Inner><Code>I1</Code></Inner><Tail>t</Tail></Row></Root>', '', 0), 'refused');
     end;
 
     [Test]

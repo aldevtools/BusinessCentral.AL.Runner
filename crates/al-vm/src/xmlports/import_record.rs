@@ -32,7 +32,7 @@ impl Session {
         }
         // A linked element whose SourceTableView filters: only the measured `const` shape runs (`linked_view`).
         let view_const = self.xp_linked_view_entry(inst, schema, node, first_of_node)?;
-        after_assign::row_starts(inst, schema, node);
+        let _row = after_assign::row_starts(inst, schema, node);
         if !first_of_node {
             self.xp_after_assign_second_row(inst, schema, node, elem)?;
         }

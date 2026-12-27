@@ -851,3 +851,102 @@ xmlport 50148 "NB Checked Attr Tail"
     var
         Log: Codeunit "NB Log";
 }
+
+xmlport 50149 "NB Last Break Foot"
+{
+    // Break in the last node of a row, then a text attribute outside every row.
+    Format = Xml; FormatEvaluate = Xml;
+    UseRequestPage = false;
+    schema
+    {
+        textelement(Root)
+        {
+            tableelement(Row; "NB Row")
+            {
+                fieldelement(Id; Row.Id) { }
+                fieldelement(Txt; Row.Txt) { trigger OnAfterAssignField() begin Log.Assigned('Txt', Format(Row.Txt, 0, 9)); currXMLport.Break(); end; }
+            }
+            textelement(Foot)
+            {
+                textattribute(Note) { trigger OnAfterAssignVariable() begin Log.Add('A.Note'); end; }
+            }
+        }
+    }
+    var
+        Log: Codeunit "NB Log";
+}
+
+xmlport 50150 "NB Nested Last Break"
+{
+    // Break in the last node of a nested row, then a text element of the next nested row or of the outer row.
+    Format = Xml; FormatEvaluate = Xml;
+    UseRequestPage = false;
+    schema
+    {
+        textelement(Root)
+        {
+            tableelement(Outer; "NB Rel")
+            {
+                fieldelement(Code; Outer.Code) { }
+                tableelement(Row; "NB Row")
+                {
+                    textelement(Head) { trigger OnAfterAssignVariable() begin Log.Add('A.Head'); end; }
+                    fieldelement(Id; Row.Id) { }
+                    fieldelement(Txt; Row.Txt) { trigger OnAfterAssignField() begin Log.Assigned('Txt', Format(Row.Txt, 0, 9)); currXMLport.Break(); end; }
+                }
+                textelement(Tail) { MinOccurs = Zero; trigger OnAfterAssignVariable() begin Log.Add('A.Tail'); end; }
+            }
+        }
+    }
+    var
+        Log: Codeunit "NB Log";
+}
+
+xmlport 50151 "NB Break Again"
+{
+    // A text attribute before the rows and a Break in the last node of a row, for more than one import of one variable.
+    Format = Xml; FormatEvaluate = Xml;
+    UseRequestPage = false;
+    schema
+    {
+        textelement(Root)
+        {
+            textelement(Pre)
+            {
+                textattribute(Note) { trigger OnAfterAssignVariable() begin Log.Add('A.Note'); end; }
+            }
+            tableelement(Row; "NB Row")
+            {
+                fieldelement(Id; Row.Id) { }
+                fieldelement(Txt; Row.Txt) { trigger OnAfterAssignField() begin Log.Assigned('Txt', Format(Row.Txt, 0, 9)); currXMLport.Break(); end; }
+            }
+        }
+    }
+    var
+        Log: Codeunit "NB Log";
+}
+
+xmlport 50152 "NB Break Around Nested"
+{
+    // Break in a validated attribute of the outer row, then a nested row, then a text element of the outer row.
+    Format = Xml; FormatEvaluate = Xml;
+    UseRequestPage = false;
+    schema
+    {
+        textelement(Root)
+        {
+            tableelement(Row; "NB Row")
+            {
+                fieldattribute(Id; Row.Id) { }
+                fieldattribute(Txt; Row.Txt) { trigger OnAfterAssignField() begin Log.Assigned('Txt', Format(Row.Txt, 0, 9)); currXMLport.Break(); end; }
+                tableelement(Inner; "NB Rel")
+                {
+                    fieldelement(Code; Inner.Code) { }
+                }
+                textelement(Tail) { trigger OnAfterAssignVariable() begin Log.Add('A.Tail'); end; }
+            }
+        }
+    }
+    var
+        Log: Codeunit "NB Log";
+}

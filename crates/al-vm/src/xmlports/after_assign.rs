@@ -361,13 +361,34 @@ const ASKED: u8 = 20;
 /// The mark in `Instance::xp_text` of a row with a Break in a field trigger that `xp_run_import_steps` ran, and the field node.
 const BROKEN: u8 = 21;
 
-/// Starts a row: a row inside no other table element forgets what was asked in the rows before it.
-pub(super) fn row_starts(inst: &Inst, schema: &Schema, node: usize) {
+/// The `BROKEN` mark is a row's own. A row that starts sets the mark of the row around it aside, and dropping this puts it
+/// back and forgets the mark of the row that ends, on every way out of the row.
+#[must_use]
+pub(super) struct RowBreak<'a> {
+    inst: &'a Inst,
+    around: Vec<(u8, String)>,
+}
+
+impl Drop for RowBreak<'_> {
+    fn drop(&mut self) {
+        let marks = &mut self.inst.borrow_mut().xp_text;
+        marks.retain(|(k, _)| *k != BROKEN);
+        marks.append(&mut self.around);
+    }
+}
+
+/// Starts a row, which lasts as long as the result: a row inside no other table element forgets what was asked in the rows
+/// before it.
+pub(super) fn row_starts<'a>(inst: &'a Inst, schema: &Schema, node: usize) -> RowBreak<'a> {
     let above = |c: usize| schema.node(c).parent;
     let inner = std::iter::successors(above(node), |&p| above(p)).any(|p| schema.node(p).kind == Node::Table);
+    let marks = &mut inst.borrow_mut().xp_text;
     if !inner {
-        inst.borrow_mut().xp_text.retain(|(k, _)| *k != ASKED && *k != BROKEN);
+        marks.retain(|(k, _)| *k != ASKED);
     }
+    let (around, rest) = std::mem::take(marks).into_iter().partition(|(k, _)| *k == BROKEN);
+    *marks = rest;
+    RowBreak { inst, around }
 }
 
 /// After trigger `name` ran: marks the row when a trigger other than a field node's asked for something, before the save of the

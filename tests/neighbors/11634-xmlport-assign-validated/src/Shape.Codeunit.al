@@ -45,6 +45,36 @@ codeunit 50113 "NB Shape"
         exit(Result);
     end;
 
+    // The documents, one after the other, into one variable of "NB Break Again".
+    procedure ImportAgain(Docs: List of [Text]): Text
+    var
+        Row: Record "NB Row";
+        TempDoc: Record "NB Doc";
+        Log: Codeunit "NB Log";
+        Port: XmlPort "NB Break Again";
+        OutS: OutStream;
+        InS: InStream;
+        Doc: Text;
+        Result: Text;
+    begin
+        Row.DeleteAll();
+        Log.Reset('', 0);
+        foreach Doc in Docs do begin
+            Clear(TempDoc.Data);
+            TempDoc.Data.CreateOutStream(OutS, TextEncoding::UTF8);
+            OutS.WriteText(Doc);
+            TempDoc.Data.CreateInStream(InS, TextEncoding::UTF8);
+            Port.SetSource(InS);
+            Port.Import();
+        end;
+        Result := Log.Get() + '## ';
+        if Row.FindSet() then
+            repeat
+                Result += Format(Row.Id) + '/' + Row.Txt + '; ';
+            until Row.Next() = 0;
+        exit(Result);
+    end;
+
     [TryFunction]
     local procedure TryImport(Port: Integer; var InS: InStream)
     begin
