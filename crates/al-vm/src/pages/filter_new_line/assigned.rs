@@ -134,12 +134,22 @@ impl Session {
             && !events.iter().any(|e| self.engine().events.is_subscribed(object, e))
             && self.stores_from_line(st)
             && crate::records::same_filters(&start.filters, &rec.borrow().filters)
-            && self.stored_as(&rec, stored)?.is_some_and(|row| Self::same_values(&row, stored));
+            && self
+                .stored_as(&rec, stored)?
+                .is_some_and(|row| Self::same_values(&row, stored));
         if !measured {
             return unsupported(UPDATE_ON_NO_ROW);
         }
         self.blank_line(st, start);
         Ok(())
+    }
+
+    /// The running action stored the line and closed the page (`filter_line_close`): a save or an Update after that does nothing (the
+    /// b_ cells with a C before another call).
+    pub(in crate::pages) fn closed_after_store(st: &St) -> bool {
+        let s = st.borrow();
+        let call = s.filter_line.as_ref().and_then(|line| line.at_call.as_ref());
+        !s.open && call.is_some_and(|call| call.stored.is_some())
     }
 
     /// What a save after the first one of the action does to the row the page stored as `stored`: it modifies that row, also when
@@ -282,7 +292,10 @@ impl Session {
     /// Whether a page extension of the page has one of the triggers `names`.
     fn ext_declares(&self, st: &St, names: &[&str]) -> bool {
         let engine = self.engine();
-        page_of(&engine, st).ext_triggers.iter().any(|(n, _, _)| names.contains(&n.as_str()))
+        page_of(&engine, st)
+            .ext_triggers
+            .iter()
+            .any(|(n, _, _)| names.contains(&n.as_str()))
     }
 
     /// Rec holds the values the line had when the action began.

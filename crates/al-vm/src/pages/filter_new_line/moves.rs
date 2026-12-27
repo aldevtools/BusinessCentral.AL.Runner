@@ -142,6 +142,9 @@ impl Session {
             return Ok(false);
         };
         let at = held.iter().position(|k| Self::same_key(k, &cursor));
+        if at.is_none() && matches!(how, PageMethod::Next | PageMethod::Previous) {
+            return self.move_off_stored_row(st, line, how);
+        }
         let to = match how {
             PageMethod::Next => at.map(|i| i + 1),
             PageMethod::Previous => at.and_then(|i| i.checked_sub(1)),
@@ -171,6 +174,23 @@ impl Session {
         self.client_read(st, line, &left)?;
         self.client_read(st, line, &here)?;
         self.client_current(st, line, &here).map(|()| true)
+    }
+
+    /// Next and Previous from the row the action stored, which the list shows where the line was: after the last row held (the
+    /// x_NSet_*_Next cells). On a line of `New()` it stands elsewhere, with no cell for a move from it.
+    fn move_off_stored_row(&mut self, st: &St, line: &mut FilterLine, how: PageMethod) -> Result<bool, Signal> {
+        let last = st.borrow().window.last().map(|w| w.key.clone());
+        let (Some(last), true, false) = (last, st.borrow().window.eof, matches!(line.stood, Stood::Started)) else {
+            return unsupported(UPDATE_ON_NO_ROW);
+        };
+        if how == PageMethod::Next {
+            return self.client_line(st, line).map(|()| true);
+        }
+        let rec = self.page_rec(st);
+        let Some(row) = self.row_in_view(&rec, &last)? else {
+            return unsupported(UPDATE_ON_NO_ROW);
+        };
+        self.client_move(st, line, ClientMove::ToRow(row, 0)).map(|()| true)
     }
 
     fn client_move(&mut self, st: &St, line: &mut FilterLine, rule: ClientMove) -> Result<(), Signal> {

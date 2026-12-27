@@ -240,6 +240,9 @@ impl Session {
         control: Option<&ControlTarget>,
     ) -> Result<(), Signal> {
         use PageMethod::{Close, Editable, Enabled, First, Invoke, Last, New, Next, OK, Previous, Visible};
+        if call.is_none() && Self::closed_after_store(st) {
+            return Ok(());
+        }
         if !st.borrow().open {
             st.borrow_mut().filter_line = None;
         }

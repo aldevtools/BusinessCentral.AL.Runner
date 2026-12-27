@@ -640,7 +640,9 @@ impl Session {
                     && method.recv() == PageRecv::Page
                     && !matches!(name, PageMethod::Run | PageMethod::RunModal) =>
             {
-                if matches!(name, PageMethod::Update | PageMethod::SaveRecord) && self.closed_after_modal_ok(st) {
+                if matches!(name, PageMethod::Update | PageMethod::SaveRecord)
+                    && (self.closed_after_modal_ok(st) || Self::closed_after_store(st))
+                {
                     return Ok(Value::Null);
                 }
                 return unsupported(format!(
