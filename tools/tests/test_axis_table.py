@@ -42,6 +42,23 @@ class T(unittest.TestCase):
         self.assertEqual(len(e), 1, e)
         self.assertIn("element count: served as a rule, but the probe held it constant at '2'", e[0])
 
+    def test_an_open_axis_served_as_a_rule_needs_two_ends_and_a_value_inside(self):
+        rule = AXES.replace("element count\tcells\t2", "element count\trule")
+        two = FACTS + 'element count\t1\tcorpus-pr1650:"XPL Tests"/One\n'
+        e = errors(two, rule)
+        self.assertEqual(len(e), 1, e)
+        self.assertIn("element count: served as a rule on an open axis", e[0])
+        three = two + 'element count\t20\tcorpus-pr1650:"XPL Tests"/Many\n'
+        self.assertIn("served as a rule on an open axis", errors(three, rule)[0])
+        self.assertIn("served as a rule on an open axis", errors(three, rule.replace("count\trule", "count\trule\t1|20"))[0])
+        self.assertEqual(errors(three, rule.replace("count\trule", "count\trule\t1|2|20")), [])
+        e = errors(three, rule.replace("count\trule", "count\trule\t1|2|19"))
+        self.assertIn("element count: serves '19', which no probe cell measures", e[0])
+        # A window is open by its name, a number by its values.
+        for axis, a, b in (("window", "empty", "one write"), ("Rows", "1", "2")):
+            facts = FACTS + "".join(f'{axis}\t{v}\tcorpus-pr1650:"XPL Tests"/T\n' for v in (a, b))
+            self.assertIn(f"{axis}: served as a rule on an open axis", errors(facts, AXES + f"{axis}\trule\n")[0])
+
     def test_a_rule_may_not_cover_a_value_listed_as_not_measured(self):
         facts = FACTS + 'MinOccurs\tUnbounded\tcorpus-pr1650:"XPL Tests"/Unbounded\n'
         e = errors(facts, AXES.replace("MinOccurs\tcells\tOnce", "MinOccurs\trule"))
@@ -92,9 +109,18 @@ class T(unittest.TestCase):
             self.assertEqual(len(e), 1, e)
             self.assertIn("b/differences.tsv has a PINNED or ASSUMED row", e[0])
             self.assertIn("axes.tsv", e[0])
-            # One table per pull request: a table in any folder of the pull request answers the rule.
+            # A table in another folder of the pull request does not answer for this one.
             table = self.folder(d, "c", {"axes.tsv": AXES, "probe-facts.tsv": FACTS})
-            self.assertEqual(at.check_folders([refused, serving, table])[0], [])
+            e = at.check_folders([refused, serving, table])[0]
+            self.assertEqual(len(e), 1, e)
+            self.assertIn("b/differences.tsv", e[0])
+            row = {"differences.tsv": "T::A\tPINNED corpus:x\n"}
+            own = self.folder(d, "g", dict(row, **{"axes.tsv": AXES, "probe-facts.tsv": FACTS}))
+            self.assertEqual(at.check_folders([own, table])[0], [])
+            # A review round of a topic is the same gate: the topic's table answers for it.
+            again = self.folder(d, "g-review-r2", row)
+            self.assertEqual(at.check_folders([own, again])[0], [])
+            self.assertIn("g-review-r2/differences.tsv", at.check_folders([table, again])[0][0])
             half = self.folder(d, "e", {"axes.tsv": AXES})
             self.assertIn("holds axes.tsv without probe-facts.tsv", at.check_folders([half])[0][0])
             bad = self.folder(d, "f", {"axes.tsv": AXES + "sibling state\trule\n", "probe-facts.tsv": FACTS})

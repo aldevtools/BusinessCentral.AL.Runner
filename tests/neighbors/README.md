@@ -93,12 +93,13 @@ became flagged), or another failure message. Another refusal text is not a diffe
 ## Axis table
 
 A pull request whose head newly serves a shape (a `PINNED` or `ASSUMED` row in a `differences.tsv`) ships one axis
-table in one of its neighbor folders: two files, `probe-facts.tsv` and `axes.tsv`. An axis is one fact of the probe
+table in each neighbor folder that has such a row: two files, `probe-facts.tsv` and `axes.tsv`. An axis is one fact of the probe
 fixture that BC could see: a property, a count, a position, a sibling's state, a trigger, an open mode, the kind of
 app. The table says, per axis, what the probe measured and what the gate serves. `tools/axis_table.py` compares
 the two (`tools/neighbor-diff.sh --plan` and `--changed` run it, so does the CI job `neighbor check`). A value the
-gate serves without a probe cell fails before review. A pull request with several gates uses one folder per gate, or
-puts the gate's name in front of each axis name.
+gate serves without a probe cell fails before review. A pull request with several gates uses one folder per gate. A
+folder that holds several gates puts the gate's name in front of each axis name. A review-round folder
+(`<topic>-review-r<N>`) may use the table of `<topic>`.
 
 `probe-facts.tsv` comes from the probe writer's hand-over, unchanged. One row per value: axis, value, cell.
 
@@ -130,6 +131,10 @@ app of the port	no-shape	BC does not tell the app of a port apart (CLAUDE.md rul
 
 - `rule`: the gate serves every value of the axis (it does not read the fact, or it computes the answer from it).
   The probe measured at least two values, and lists none as not measured.
+- An open axis is a count, position, window, length or size (by its name), or any axis with a number as a value. Two
+  values do not measure it. A `rule` on it names in the third column the measured ends and one value inside
+  (`1|2|20`), each with a measured cell. Without that, serve `cells`. The check cannot tell another open set (types,
+  names) apart from a closed one: the reviewer reads each such `rule`.
 - `cells`: the gate compares the fact by equality with exactly these values (`a|b`). Each has a measured cell.
   Every other value keeps main's result.
 - `no-shape`: the gate does not read the fact, and the fact is no shape: depth, hop count, the app of a
@@ -139,8 +144,10 @@ app of the port	no-shape	BC does not tell the app of a port apart (CLAUDE.md rul
 Pull requests that were open when the check landed (2026-12-15) need no table: their folders are listed in
 `tools/axis-table-exempt.txt`, and a folder named `<line>-...` (a review round) counts too. The list only shrinks.
 
+The check reads a cell for its form only. It does not look the citation up in the corpus (issue 12250).
+
 The check fails on: a `rule` over a fact held constant or over a value listed as not measured; a served value without
-a cell; a probe fact without a row; a served axis that `probe-facts.tsv` does not have; one file without the other;
+a cell; a `rule` on an open axis that names fewer than three values; a probe fact without a row; a served axis that `probe-facts.tsv` does not have; one file without the other;
 a malformed row. The gate in the code is this table: one allowlist lookup in one owner module, each `cells` value by
 equality with its citation. The reviewer reads the gate against `axes.tsv`, row by row.
 
