@@ -86,14 +86,15 @@ codeunit 97986 "NB DKY Own Read Tests"
         TP.Close();
     end;
 
-    // A Decimal field and its key that a table extension declares: the row keeps the 28 decimals, as on main.
+    // A Decimal field and its key that a table extension declares: the row holds 20 decimals, as on any field
+    // (corpus PR 2655 DecimalKeyCutStoredValue.al, Insert_TableExtensionFieldHoldsTwentyDecimals).
     [Test]
-    procedure Extension_KeyField_Insert_L28_KeepsValue()
+    procedure Extension_KeyField_Insert_L28_HoldsTwentyDecimals()
     var R: Record "NB DKY Base"; G: Record "NB DKY Base";
     begin
         R.DeleteAll();
         R.Id := 1; R."NB Dc" := 0.0000000000123456789199999999; R.Insert();
         G.Get(1);
-        if G."NB Dc" <> 0.0000000000123456789199999999 then Error('the row holds %1', G."NB Dc");
+        if G."NB Dc" <> 0.00000000001234567891 then Error('the row holds %1', G."NB Dc");
     end;
 }
