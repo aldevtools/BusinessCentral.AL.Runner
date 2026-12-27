@@ -421,3 +421,22 @@ fn an_unpinned_field_trigger_of_the_extension_flags_the_run() {
         "RP.F1.AssistEdit(); RP.OK().Invoke();",
     );
 }
+
+/// Without an extension the pinned OnClosePage error is the handler's own OK or Cancel: a page the handler leaves open keeps the
+/// refusal until the close is measured there.
+#[test]
+fn a_left_open_page_without_extension_keeps_the_refusal_of_an_on_close_page_error() {
+    let src = format!(
+        r#"{COMMON}{}
+codeunit 50104 "T" {{ Subtype = Test;
+  [Test] [HandlerFunctions('H')] procedure Run() begin asserterror Report.RunModal(Report::"R"); end;
+  [RequestPageHandler] procedure H(var RP: TestRequestPage "R") begin end; }}"#,
+        report("", "").replace(
+            "trigger OnOpenPage() begin L.Add('base open'); end;",
+            "trigger OnClosePage() begin Error('boom'); end;",
+        )
+    );
+    let o = outcomes(&src);
+    let [(_, outcome)] = &o[..] else { panic!("{o:?}") };
+    refused(outcome, "an error in OnClosePage");
+}

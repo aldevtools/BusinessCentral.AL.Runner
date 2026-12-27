@@ -129,7 +129,12 @@ impl Session {
     /// `closing_error` is raised (corpus:"LT CH Report Leads"/CloseError_RunModal_Ok, corpus:"LT CH Report Leads"/CloseError_RunModal_Cancel,
     /// corpus:"LT CH Report Leads"/CloseError_Run_Ok). With triggers of an extension it is a step of the assumption (corpus PR 2391
     /// `N1_Err_*ErrorClose*`, `N1_End_HandlerLeaves_Ext1CloseRaises`). `None`: no such error.
-    pub(super) fn request_close_page_error(&mut self, st: &St, r: &Result<Option<Value>, Signal>) -> Option<Signal> {
+    pub(super) fn request_close_page_error(
+        &mut self,
+        st: &St,
+        r: &Result<Option<Value>, Signal>,
+        by_action: Option<&str>,
+    ) -> Option<Signal> {
         let Err(Signal::Error(e)) = r else {
             return None;
         };
@@ -137,8 +142,9 @@ impl Session {
             return None;
         }
         let ext_triggers = self.request_ext_triggers(st.borrow().object as usize);
-        // The pins of a page without them: closed by the handler's own OK or Cancel.
-        if !ext_triggers && !(page_of(&self.engine(), st).extensions.is_empty() && self.report.run_bare) {
+        // The pins of a page without them: closed by the handler's own OK or Cancel, not by the platform after it returned.
+        let own_close = matches!(by_action, Some("OK" | "Cancel")) && !st.borrow().close.left_open();
+        if !ext_triggers && !(own_close && page_of(&self.engine(), st).extensions.is_empty() && self.report.run_bare) {
             return None;
         }
         if ext_triggers {

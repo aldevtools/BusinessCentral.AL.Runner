@@ -70,6 +70,8 @@ impl ShownRow {
 /// What the last close of a page left. Every field starts false (`Default`).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct CloseOutcome {
+    /// A request page's handler returned without closing it (`handler_left_it_open`).
+    left_open: bool,
     /// The last close was refused because OnQueryClosePage raised an error (shown as a message).
     error: bool,
     /// The last close was refused because the page's own OnQueryClosePage (or a part's, of a modal page) answered false.
@@ -100,6 +102,16 @@ pub struct CloseOutcome {
 }
 
 impl CloseOutcome {
+    /// The platform closes a request page whose handler left it open: not the handler's own OK or Cancel.
+    pub fn handler_left_it_open(&mut self) {
+        self.left_open = true;
+    }
+
+    /// Whether `handler_left_it_open` was called: the page is never opened again.
+    pub fn left_open(&self) -> bool {
+        self.left_open
+    }
+
     /// A close starts: an earlier veto no longer counts; an earlier error stays until the query is asked again.
     pub fn close_started(&mut self) {
         self.vetoed = false;

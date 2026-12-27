@@ -510,7 +510,7 @@ impl Session {
             return Err(e);
         } else if let Some(e) = self.document_close_page_error(st, &r)? {
             return Err(e);
-        } else if let Some(e) = self.request_close_page_error(st, &r) {
+        } else if let Some(e) = self.request_close_page_error(st, &r, via_action.then_some(action)) {
             return Err(e);
         } else if let Some(closed) = self.page_run_close_page_error(page_run, st, &r) {
             closed?;
