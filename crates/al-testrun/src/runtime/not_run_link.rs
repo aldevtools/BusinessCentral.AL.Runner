@@ -39,8 +39,12 @@
 //! `write_raises_no_global_event`, which accepts the SingleInstance caches the ask fills in the dropped session) and
 //! made no NumberSequence or IsolatedStorage call; the own reach is known ([`own_reach_known`]: it writes no table not
 //! known statically, no global the ask can read and no session state other than number sequences and isolated
-//! storage); the run changed no table outside it but the Test Runner's rows al-runner writes for its runner. Any other
-//! shape, and a codeunit refused before it started (no session), keeps the full reach.
+//! storage); the run changed no table outside it but the Test Runner's rows al-runner writes for its runner and the
+//! tables the company opens of its started sessions changed. Any other shape, and a codeunit refused before it started
+//! (no session), keeps the full reach.
+//! A SingleInstance instance an earlier codeunit handed on is not in the scratch session, so an ask that reads a global
+//! of one does not count ([`AtStart::moved`]).
+//! What the company opens of the started sessions changed counts by name, however far the codeunit ran ([`note_opened`]).
 //!
 //! A link whose reach may write a table it does not name leaves a carry those tables do not bound
 //! ([`writes_unbounded`], `Carried::unbounded`).
@@ -49,7 +53,7 @@
 //! its OnRun's writes, under Disabled its tests' writes, under runner 130450 the numbers its tests
 //! took through their own calls (tests and their handler functions, `handlers::unit_roots`), not what
 //! its session wrote when it opened the company (the login); a codeunit that can leave none of these
-//! leaves the state it was given. Entry points: `not_run_link`, `note_stopped`.
+//! leaves the state it was given. Entry points: `not_run_link`, `note_stopped`, `note_opened`.
 
 use super::blocked::tables_touched;
 use super::run::Carried;
@@ -288,7 +292,7 @@ pub(super) fn own_reach_that_bounds(
 }
 
 /// What a codeunit under Disabled isolation that ran in part can leave otherwise than BC's run of it did: its full static
-/// reach when that is bounded and followed, else what `own` measured of its own reach ([`own_reach_that_bounds`]), and
+/// reach when that is bounded and changes no other state, else what `own` measured of its own reach ([`own_reach_that_bounds`]), and
 /// `true` with it; without that the full reach.
 pub(super) fn partial_reach(
     (engine, lowered): (&Arc<al_vm::Engine>, &Lowered),

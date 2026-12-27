@@ -1,2 +1,0 @@
-# key	entry
-PF Opened Row Reader::ReaderOfTheOpenTable	REFUSED an earlier codeunit under RequiredTestIsolation = Disabled, PF Partial Writer, wrote a table this test reads

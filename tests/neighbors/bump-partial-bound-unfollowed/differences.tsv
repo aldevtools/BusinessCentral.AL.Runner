@@ -1,2 +1,0 @@
-# key	entry
-PU Whole Row Reader::ReaderOfALaterWholeCodeunitsTable	REFUSED an earlier codeunit under RequiredTestIsolation = Disabled, PU Partial Writer, wrote a table this test reads

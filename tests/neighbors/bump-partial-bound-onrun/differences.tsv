@@ -1,4 +1,0 @@
-# key	entry
-PO Opened Row Reader::ReaderOfTheOpenTable	REFUSED an earlier codeunit with RequiredTestIsolation = Disabled, PO Failed OnRun, can write a table this test reads
-PO Sequence Reader::ReaderOfTheOpenSequence	REFUSED an earlier codeunit with RequiredTestIsolation = Disabled, PO Failed OnRun, can write a table this test reads
-PO Key Reader::ReaderOfTheOpenKey	REFUSED an earlier codeunit with RequiredTestIsolation = Disabled, PO Failed OnRun, can write a table this test reads

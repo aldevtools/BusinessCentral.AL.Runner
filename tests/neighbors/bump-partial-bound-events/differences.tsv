@@ -1,2 +1,0 @@
-# key	entry
-PE Event Row Reader::ReaderOfWhatTheDatabaseEventOfTheOpenWrites	REFUSED an earlier codeunit under RequiredTestIsolation = Disabled, PE Partial Writer, wrote a table this test reads
