@@ -81,9 +81,7 @@ impl Session {
         t.fields
             .iter()
             .zip(old.iter().zip(new))
-            .filter(|(f, (a, b))| {
-                f.stored && f.id < 2_000_000_000 && !al_builtins::ops::compare(a, b).is_ok_and(|o| o.is_eq())
-            })
+            .filter(|(f, (a, b))| f.stored && f.id < 2_000_000_000 && !crate::hostvalues::same_value(a, b))
             .map(|(f, _)| f.id)
             .collect()
     }

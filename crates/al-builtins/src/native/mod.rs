@@ -25,7 +25,7 @@ mod enum_fns;
 mod error;
 mod error_fns;
 mod format_field_codes;
-mod format_fns;
+pub(crate) mod format_fns;
 mod messages;
 mod registry;
 mod session_fns;

@@ -25,11 +25,12 @@ impl Session {
             RtType::Array(dims, el) => {
                 let n = dims.iter().map(|d| *d as usize).product();
                 // An element that is a plain value (no shared state behind it) is built once and copied.
-                let cells: Vec<Value> = if plain_default(el) {
+                let mut cells: Vec<Value> = if plain_default(el) {
                     vec![Value::default_for(el); n]
                 } else {
                     (0..n).map(|_| self.default_value(el)).collect()
                 };
+                al_builtins::xml::share_array_elements(&mut cells);
                 for c in &cells {
                     if let Value::Record(rc) = c {
                         rc.borrow_mut().array_element = true;
@@ -62,6 +63,9 @@ impl Session {
     /// (corpus:"LT SF Flow"/SF_ObjectGlobals).
     pub fn slot_default(&mut self, s: &al_ir::Slot) -> Value {
         let v = self.default_value(&s.ty);
+        if let Value::Query(q) = &v {
+            q.borrow_mut().plain_variable = !s.security_filtering_not_kept;
+        }
         if s.security_filtering_not_kept {
             for_each_record(&v, |r| r.security_filtering_not_measured());
             return v;

@@ -347,7 +347,9 @@ none of them yet (a later change raises them in the pinned order).
   unbounded `Text` (`ops::convert`) and to `Session.LogMessage` (`placeholder_output::size_guard`); every other use is refused,
   with SQL counters active or not: a comparison (also with `''`), a concatenation, a `Message`, `Error` or `Confirm` value, any other builtin or .NET member, a `Text[n]`, a
   `Code`, a Variant and a record field (`write_as_general`). Microsoft's Email code does this to log an attachment's size
-  (`EmailDispatcher.LogAttachments`). `Format` of the size stays refused.
+  (`EmailDispatcher.LogAttachments`). Since al-runner issue 11423, `Format` of the size gives the same size text, a `+`
+  join keeps it one, and arithmetic on the size gives an unknown number (`unknown_number`, which owns the list): the run
+  refuses where a test or a trigger sees the value, not where it is computed.
 - A run that would print (SystemPrinter `true`, or a report that declares `UseSystemPrinter = true`) is refused, as "What stays
   refused" says. An Excel layout run checks the layout event subscribers and the layout selections before it raises its pinned
   error, as the RDLC and Word runs do.
@@ -505,7 +507,7 @@ right on BC whatever the rendering holds.
 |---|---|---|---|
 | P1 | Assignment to a `Text` without a length, a `Variant`, a `var` or by-value parameter, a return value, an event argument | the same text | A copy of a text is the text. |
 | P2 | `A + B`, `+=`, `TextBuilder.Append`, `AppendLine`, `BigText.AddText` (at the end) | the parts in order, marks kept | Joining does not look at the characters. |
-| P3 | `TextBuilder.ToText()`, `Format(TextBuilder)`, `Format(Text)` and `Format(Variant holding it)` with no length and no format number, `BigText.GetSubText(T, 1)` without a length and with its return value unused (the return value is a length) | the same text | Each is the identity on a Text (the corpus pins this for known text; the citing line goes into the code comment). |
+| P3 | `TextBuilder.ToText()`, `Format(TextBuilder)`, `Format(Text)` and `Format(Variant holding it)` with no length and no format number (amended 2026-12-24, assumption `report-html-rendered-text`: also the length 0 with format number 0, 1, 2 or 9), `BigText.GetSubText(T, 1)` without a length and with its return value unused (the return value is a length) | the same text | Each is the identity on a Text (the corpus pins this for known text; the citing line goes into the code comment). |
 | P4 | `StrSubstNo(Known, .., T, ..)` with the marked text as a value, never as the template, and only where the template uses that value as `%n`. A `#n` field pads or cuts to a width and shows `*` on overflow, which depends on the length: refused. | the filled template with the mark | The value is put in through `Format` (corpus:"LT P86 StrSubstNo" Sub_Percent), as for a SQL counter text (al-runner issue 7129). |
 | P5 | `T = ''`, `T <> ''`, and `''` on the left | false, true | Rendered content is not empty (A2); known text joined to it cannot make it empty. Already the rule for a call stack text (`ops::compare`). |
 | P6 | `T = Known` or `T <> Known` (these two operators only) where the known characters before the first mark of `T` already differ from `Known` | the exact answer, always "not equal" | The known characters are BC's, and text equality on BC is ordinal and case-sensitive (the `Operators_TextComparison_IsCultureOrderAndCaseSensitiveEquality` case). Existing rule (`ops::known_prefix_order`), used for equality only. |
@@ -513,7 +515,7 @@ right on BC whatever the rendering holds.
 | P8 | `List.Add`/`Set`/`Insert`/`Get`, `Dictionary.Add`/`Set`/`Get` with the text as a **value** | stored and returned unchanged | As for a SQL counter value (`sqlcount::guard`). |
 | P9 | `Variant.IsText`, `IsCode` and the other `Is*` | the pinned answer for a Text | The type is known. |
 | P10 | `Session.LogMessage` with the text as message or dimension value | nothing AL can read | Telemetry is not readable by the test (corpus:"LT BL Sql Counters"/P6924_Counters_FormattedInTelemetryDimension_NoError P6924_Counters_FormattedInTelemetryDimension_NoError). |
-| P11 | A page field whose source is a Text variable or an unbounded expression, read by `TestField.Value()` when the control shows a Text unchanged (no `OptionCaption`, no format property, not `ExtendedDatatype = RichContent` until measured) | the same text | The control shows the text as it is. |
+| P11 | A page field whose source is a Text variable or an unbounded expression, read by `TestField.Value()` when the control has only properties that are measured with a rendered body (the lists of al-vm `pages/rendered_field.rs`; no `OptionCaption`, no format property) | what the control shows for any text: the same text, the empty text under `HideValue`, ten bullets under `ExtendedDatatype = Masked` | The control shows the text as it is. |
 | P12 | `DotNet` `Regex.Replace(T, Pattern, Replacement)`, static, only with the exact pattern and replacement of `Email Message Impl.`.`ReplaceRgbaColorsWithRgb` (System Application) | the sidecar's result on the known parts; every mark in the result gets the **changed** form | `Email Message`.`Create` calls it on every body. The replacement text is never empty, so a not-empty text stays not empty. See A5. Narrowed 2026-11-13 to what corpus pull request 1371 measured (`corpus:"RX Email Body Tests"`, `corpus:"RX Tenant Layout Body Tests"`): only a body that holds one render, saved with no stored selection row of the report and with no `rgba(` in its dataset, in one of five forms (`rendered_text::RGBA_REPLACE_MEASURED`): the Html of the Word layout `DefaultRenderingLayout` names, of a report with one data item and no report extension, with no temporary selection; or that with exactly one fact changed: `DefaultLayout = Word` (corpus:"RX Tenant Layout Body Tests"/LegacyDefaultLayoutWord_EmailBody), a data item inside the data item (corpus:"RX Tenant Layout Body Tests"/ParentChildDataItems_EmailBody), one report extension that only adds columns (corpus:"RX Tenant Layout Body Tests"/ReportExtensionColumn_EmailBody), the user-defined Word layout a temporary selection named (A7; corpus:"RX Tenant Layout Body Tests"/TenantGuid_WordAlpha_EmailBody, corpus:"RX Tenant Layout Body Tests"/TenantGuid_WordRgba_EmailBody, corpus:"RX Tenant Layout Body Tests"/TenantPlainName_WordRgba_EmailBody). Each other shape refuses with its own reason until a probe measures it: two of the changed facts together, other data item trees or extensions, a stored selection row of the report, a body that joins two renders. A layout whose static text holds `rgba(r,g,b,1)` is changed by `Create` (corpus pull request 1362, `HtStaticTextTests.al`:522); the changed form covers it. |
 
 `Email Message`.`Create`, `GetBody`, `Email Item`.`SetBody`, `GetBodyText` and the editor page are AL compiled from
@@ -972,6 +974,8 @@ test that never reads the field again is not run.
   `TransferFields` already has for them decides before any value is read (a refusal, or the type error).
 - Already refused before this amendment, kept: `TestField`, `FieldError`, `Format` of the field and of `FieldRef.Value`, a
   report column, an XmlPort field, `JsonObject.Add`, `IsDirty`, `TransferFields` into a field of another type.
+- Since al-runner issue 11423 AL's `Format` of the field or of `FieldRef.Value` gives the size text; every other `Format`
+  of the list above still refuses.
 
 ## Amendment 2026-11-13: the save answer as a table of measured cells, and merged Word text (Accepted, owner 2026-11-13)
 
@@ -1343,8 +1347,12 @@ every other writer that puts a mark on the buffer drops it too (`Media.ExportStr
 assignment, `Insert` and `CalcFields`) keep it. A stream remembers the content it was made on, and answers only for that one
 while nothing writes to the buffer.
 
-The runner has no byte count of BC's output, so only the question "is it zero or not" is answered. The length as a number stays
-refused: a comparison with any other number or with `Blob.Length`, arithmetic, `Format` and a text made of it (neighbor app
+The runner has no byte count of BC's output, so only the question "is it zero or not" is answered. The length of a stream is a whole
+number, so a comparison that the range "at least 1" decides is answered (accepted 2026-12-24, issue 6924: `ToBase64(InStream, Boolean)`
+of codeunit "Base64 Convert" asks `InStream.Length < 1`): `< 1`, `<= 0`, `>= 1`, `> 0`, `= 0` and `<> 0` have an answer, `< 2`, `> 1`
+and `= 1` have none, and no number is known to be greater than the length. The length as a number stays
+refused: a comparison that this range does not decide or with another size (a copy of the length itself: amendment of 2026-12-24),
+arithmetic, `Format` and a text made of it (neighbor app
 `report-output-instream-length`, codeunit "NB SL Refused Tests"; `StreamLengthAsANumber` and `StreamLengthOverAThousand` in
 `report_pdf_placeholder.rs`).
 
@@ -1357,7 +1365,45 @@ gone. After `Clear` of a `Temp Blob` the stream reads the empty content, and its
 A `CopyStream` from a source that shows nothing from its position on (at its end, not read with CalcFields, cleared) copies
 nothing and leaves no mark on the target, so the target's `Blob.Length` is 0 and `HasValue` is No; before this amendment the
 empty target carried the mark and its `Blob.Length` answered greater than 0 (corpus:"LT StT CopyStream"/CopyFromMidPosition,
-corpus:"Test Blob"/Blob_CopyStream_WithoutCalcFields_DestinationIsEmpty). A stream `Media.ImportStream` took to its end is
-not such a source: where BC leaves it is not measured, and the copy carries the mark as before.
+corpus:"Test Blob"/Blob_CopyStream_WithoutCalcFields_DestinationIsEmpty). `Media.ImportStream` leaves the stream's
+position where it was (assumption `media-import-keeps-position`), so a `CopyStream` after it takes the content and its mark.
 
 Every read of the bytes stays refused. It runs through assumption `report-output-stream-length` (corpus PR 2600).
+
+## Amendment 2026-12-24: the size of a placeholder output is carried on as unknown (Accepted 2026-12-24)
+
+Al-runner issue 11423. This replaces "answers only a comparison with 0" wherever this ADR says it of the size.
+
+"The size is carried on as unknown: assigned, passed, returned, held in a variable, calculated with, formatted. A test or a trigger never sees a value the runner made up: every place where it would see one refuses. A comparison that the known range does not decide refuses, with one exception: an `if` or `case` in which EVERY branch does nothing but assign plain variables, with expressions that have no effect and cannot raise an error for any value in the known range. Then all branches run and each variable that one of them assigns is unknown afterwards. Nested `if` and `case` qualify only if every inner branch meets the same rule. A table field keeps the size as the amendment of 2026-11 says, and every read of it that can be seen refuses. Every other store (Blob, stream, isolated storage, Text[n], Variant) refuses at the store."
+
+How the code reads it:
+
+- A size compared with a copy of itself is equal; every other comparison of two unknown sizes refuses. A copy is the same unknown
+  value carried by assignment, known by its origin (the call that read it, `unknown_number::same_number`), never by the text of the
+  expression: a second `Length()` call on the same stream is another unknown and refuses, also when nothing wrote to the stream in
+  between. All six operators follow from "equal": `=`, `<=` and `>=` give true, `<>`, `<` and `>` give false.
+- "Cannot raise": the positive list in al-vm `exec/open_branch.rs`. A division, `div` or `mod` qualifies only by a constant 1 or a constant with an absolute value of 2 or more.
+- A computed number that may have a fraction refuses a conversion to Integer or BigInteger.
+- A Variant still holds the size itself, as before this amendment (Library Assert asks its type); it refuses a computed number and a text made of the size (accepted 2026-12-24).
+- The length of a stream (`InStream.Length`) is not carried on: for it the amendment of 2026-12-23 holds, so arithmetic, `Format` and an `if` or `case` it does not decide refuse; the text `StrSubstNo` makes of it is a size text like any other.
+
+## Amendment 2026-12-25: the stored size of a Blob where the server decides it (Accepted 2026-12-25)
+
+Al-runner issue 11854. This uses the unknown size of the amendment of 2026-12-24 for a second source.
+
+"The unknown size also stands for the stored size of a Blob field with `Compressed = true` (the default) on BC 27 and 28, when content was written and no corpus test pins its size: BC compresses the content, and the result can depend on the operating system of the server (14 of the 46 measured contents). Its range starts at 7, the smallest measured size (one byte, corpus-pr2813:"LT PnA Blob Length"/Blob_LengthBeforeCalcFields_Bytes1_IsDeflatePlus4#'size'). An empty Blob has the size 0, a field with `Compressed = false` its exact size, and BC 29 its measured rule."
+
+7 is also a floor, not only the smallest sample: a deflate stream with content is at least 3 bytes (3 bits of block header, 8 of one byte, 7 of the end-of-block code), and 4 bytes come before it. The run on Windows that was made for corpus codeunit 95042 (27 and 28 series) gave 7 for one byte too. Corpus pull request 2813 was merged on 2026-12-25 and the runner's corpus pin does not contain it yet.
+
+- "14 of the 46 measured contents" corrects a fact (review of 2026-12-25): the accepted text said that the result depends on the operating
+  system. Corpus pull request 2813 asserts 32 of its 46 contents on every version. 4 of the other 14 were measured on Windows (5 and
+  1000 times `x`, two XML texts); for the other 10 the difference is calculated with classic zlib.
+- A content in which no three bytes occur twice is not unknown: no library finds anything to shorten, so it has the number of the rule
+  on BC 27 and 28 too (assumption `blob-stored-size-rule`). Four equal bytes are 10 there as well. These are 23 of the 32 contents. The other 9 stay
+  unknown, although both systems store them alike.
+- The accepted text had 5 as the start of the range, on the condition that 5 is the smallest measured size. The smallest measured size
+  is 7, so the range starts at 7.
+- Empty (never written, or cleared) is 0: corpus:"LT BSS Probe"/StoredSize_EmptyAndCleared_Result. The exact size with
+  `Compressed = false` on BC 27, 28 and 29: the `U-` observations of the same codeunit, for example
+  corpus:"LT BSS Probe"/StoredSize_SmallText_Result#'U-text5'.
+- The rule of BC 29 (assumption `blob-stored-size-rule`): 4 bytes plus the length of the content as a raw deflate stream.

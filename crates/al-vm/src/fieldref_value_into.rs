@@ -21,6 +21,9 @@ impl Session {
         v: &Value,
         written: Option<al_builtins::fieldref_variant_cells::WrittenArg>,
     ) -> Result<Value, Signal> {
+        if let Some(r) = self.typed_boolean_write(rec, t, pos, v, written) {
+            return r;
+        }
         let from28 = self.has(al_version::Gate::FieldRefTextNumberEvaluateErrorFrom28);
         // The facts are read only for the one pair `integer_into_date_field` answers.
         if let (Value::Integer(_), RtType::Date) = (v, fty) {
@@ -150,7 +153,7 @@ impl Session {
     /// aside (`tx.set_aside_tries`), no other TryFunction on the call stack, and no `Codeunit.Run` whose result is used
     /// (`tx.guarded_runs`). Every cell has exactly one trap
     /// (FvcIntegerIntoDateRecordStates.al:39-47, FvcTemporalIntoNumberPlaces.al:787-815).
-    fn own_used_try_alone(&self) -> bool {
+    pub(crate) fn own_used_try_alone(&self) -> bool {
         (
             self.in_own_used_try(),
             self.tx.used_tries.len(),

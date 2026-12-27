@@ -8,7 +8,7 @@
 //!   (OnNewRecord raised `Dialog`, the open returned ok, the error is the last error).
 //! - `facts`, `LANDINGS`: how often BC runs the landing for a page; `main_runs`: what main ran, so a shape no cell measured
 //!   keeps main's count (`measured`).
-use super::open::{Landing, RepeaterLine};
+use super::open::{Landing, RepeaterLine, StampXRec};
 use super::*;
 
 /// What a page shows when its view holds no row.
@@ -267,7 +267,7 @@ impl Session {
     /// facts are measured); every other error keeps main's refusal.
     fn land_blank_record(&mut self, st: &St, cause: Cause, serve: bool) -> Result<bool, Signal> {
         self.pages.failed_trigger = None;
-        match self.land_on_new_line_staged(st, false) {
+        match self.land_on_new_line_staged(st, StampXRec::OfPage) {
             Ok(Landing::Done) => Ok(false),
             Ok(Landing::NewRecordFailed(e)) => self.hold_or_abort(st, cause, serve, e),
             Ok(Landing::NewRecordEventFailed(e) | Landing::StampFailed(e)) => {
@@ -280,7 +280,7 @@ impl Session {
     /// The one landing of a dialog's blank record; `dialog_open.rs` owns what an error does.
     fn land_blank_dialog_record(&mut self, st: &St) -> Result<bool, Signal> {
         self.pages.failed_trigger = None;
-        match self.land_on_new_line_staged(st, false) {
+        match self.land_on_new_line_staged(st, StampXRec::OfPage) {
             Ok(landing) => self.dialog_landing_error(st, landing),
             Err(e) => Self::refuse_empty_view_landing_error(Err(e)).map(|()| false),
         }

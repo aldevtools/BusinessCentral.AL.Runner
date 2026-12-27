@@ -28,6 +28,34 @@ pub struct Elem {
     /// import with PreserveWhiteSpace tells them apart: a CDATA section of white space only is kept, plain white space is not
     /// (corpus:"LT Y91 Empty Forms Tests"/Y91_Empty_Preserve_1#'cdata_space' `cdata_space`, corpus:"LT Y91 Empty Forms Tests"/Y91_Empty_Preserve_3#'n_cdata_space' `n_cdata_space`).
     pub text_source: TextSource,
+    /// The document stops being well-formed inside this element: the reader's error, which an import raises when it has read
+    /// what the element holds (`parse_broken`). `None` for every element of a well-formed document.
+    pub broken: Option<String>,
+}
+
+/// How a document stops being well-formed inside its root element, for `parse_broken`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BreakKind {
+    /// The text ends between two nodes of an open element.
+    EndOfFile,
+    /// The text ends right after the prefixed name of a start tag.
+    EndOfFileInName,
+    /// An end tag has another name than the open element.
+    EndTag,
+    /// The name of a start tag has a prefix the document does not declare.
+    UndeclaredPrefix,
+}
+
+/// What `parse_broken` reads of a document that is not well-formed.
+#[derive(Debug, Clone, PartialEq)]
+pub struct BrokenTree {
+    /// The root element with everything before the failure; the innermost open element carries the error (`Elem::broken`).
+    pub root: Elem,
+    /// How many elements were open, the root included.
+    pub open: usize,
+    pub kind: BreakKind,
+    /// The error text with its place.
+    pub message: String,
 }
 
 impl TextSource {
@@ -70,6 +98,7 @@ impl Elem {
             children: Vec::new(),
             self_closed: false,
             text_source: TextSource::None,
+            broken: None,
         }
     }
 
@@ -122,6 +151,12 @@ pub fn parse(text: &str) -> Result<Elem, ReadFailure> {
 /// keeps the prefix (`p:Items`) and its declaration of the prefix stays an attribute (al-vm xmlports/prefixed_import.rs).
 pub fn parse_prefixed_root(text: &str, prefix: &str, uri: &str) -> Result<Elem, ReadFailure> {
     crate::xml::read_tree(text.strip_prefix('\u{feff}').unwrap_or(text), Some((prefix, uri)))
+}
+
+/// What an import reads of a document that stops being well-formed inside its root, a root written with `prefix` in namespace
+/// `uri`; `None` for every other document.
+pub fn parse_broken(text: &str, prefix: &str, uri: &str) -> Option<BrokenTree> {
+    crate::xml::read_broken_tree(text.strip_prefix('\u{feff}').unwrap_or(text), prefix, uri)
 }
 
 /// What an import into a port whose elements are all in one namespace (`UseDefaultNamespace = true`) finds in a document.

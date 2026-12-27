@@ -70,7 +70,7 @@ fn run_apps(apps: Vec<AppSource>, kinds: Vec<AppKind>, execute: bool, capture: C
         Default::default(),
         &[SuiteRun {
             name: String::new(),
-            app: Some(0),
+            apps: Some(vec![0]),
             runner: None,
             driver: None,
         }],

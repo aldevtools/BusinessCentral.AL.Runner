@@ -20,7 +20,7 @@
 //!   Enabled expression, the literal `Editable = false`, `Editable = true` or `Enabled = false`; `Enabled()` of an action of
 //!   the part. The facts of the host's state that the probes flip, where they flip them, are `flips_measured`.
 //! - **The host's state first and last** (`part_host_state`): a group of the host that says false, a CardPart that shows no
-//!   row, and a host without a source table that the test opened with OpenView answer there, before and after the part
+//!   row, and a host without a source table that the test opened with OpenView, or whose page says `Editable = false`, answer there, before and after the part
 //!   control (al-runner issue 10745).
 //! - **Refused**, where BC's answer is measured and the runner's own answer differs, on the hosts, parts and areas
 //!   `part_host_state` does not serve (its header lists them; a part in the FactBoxes area among them): a field under a group of the host that says the literal false for the
@@ -460,7 +460,7 @@ impl Session {
 }
 
 /// Whether `p` is the literal false.
-fn literal_false(p: Option<&ir::PropVal>) -> bool {
+pub(super) fn literal_false(p: Option<&ir::PropVal>) -> bool {
     matches!(p, Some(ir::PropVal::Lit(v)) if !is_true(v))
 }
 

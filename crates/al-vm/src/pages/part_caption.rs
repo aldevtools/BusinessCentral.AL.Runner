@@ -34,7 +34,8 @@
 //!   OpenEdit, with an empty value, or read after any call of the test but a value read and a caption read (the cell reads
 //!   it right after the open).
 //!
-//! A caption a translation file could change (`translated_read_refusal`) keeps main's path too. So do a part on no row and a
+//! A caption a translation file could change (`translated_read_refusal`) keeps main's path too, but for the declared caption
+//! in force under 1031 (`page_caption_in_force`). So do a part on no row and a
 //! ListPart or List without its own DataCaptionFields: main reads their caption alone as well (on no row the caption stands
 //! alone, corpus:"Test Page Caption Tests"; a ListPart, corpus:"LT Y37 Cap Tests"/LT_C313_Part_LinkOnPK), so this entry
 //! does not flag them.
@@ -52,14 +53,23 @@ impl Session {
             return Ok(None);
         };
         let object = st.borrow().object as usize;
-        if self
-            .translated_read_refusal(object, || "the caption of a part".to_string())
-            .is_some()
+        let declared = matches!(own, PartCaption::Declared)
+            .then(|| self.page_caption_in_force(object))
+            .flatten();
+        if declared.is_none()
+            && self
+                .translated_read_refusal(object, || "the caption of a part".to_string())
+                .is_some()
         {
             return Ok(None);
         }
         let caption = match own {
-            PartCaption::Declared => self.declared_page_caption(object),
+            PartCaption::Declared => {
+                let plain = self.declared_page_caption(object);
+                self.extension_caption_shown(object, &plain)
+                    .or(declared)
+                    .unwrap_or(plain)
+            }
             PartCaption::Expression(Some(kept)) => kept,
             PartCaption::Expression(None) => {
                 let value = self.data_caption_expression_value(st)?;
@@ -74,6 +84,11 @@ impl Session {
         };
         assume(Assumption::PartCaptionAlone);
         Ok(Some(caption))
+    }
+
+    /// Whether part `st` is on a measured shape that shows its declared caption.
+    pub(super) fn part_shows_declared_caption(&self, st: &St) -> bool {
+        matches!(self.part_caption_source(st), Ok(Some(PartCaption::Declared)))
     }
 
     /// What a part on a measured shape shows: its declared caption, or the value of its DataCaptionExpression; `None` when

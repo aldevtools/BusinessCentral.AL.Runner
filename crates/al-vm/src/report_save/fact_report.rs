@@ -18,6 +18,8 @@ pub(crate) struct ReportFacts {
     pub own_layout: bool,
     pub sole_layout: bool,
     pub init_triggers: bool,
+    /// `stated_tree`, with no request page code but `OnOpenPage`.
+    pub stated_tree: bool,
     /// Exactly one reportextension, which adds layouts and nothing else (`adds_nothing_to_the_run`).
     pub layouts_only_extension: bool,
     /// The data items of a run that writes no dataset row, when the tree has an item below a top-level one and every top-level
@@ -85,11 +87,11 @@ pub(crate) fn report_facts(program: &al_ir::Program, schema: &Schema) -> ReportF
     // A request page trigger counts also when a reportextension adds it (`ir::Page::ext_triggers`), and any extension of
     // the request page counts, since none is measured (the runtime refuses an extension's OnInit where the page's runs,
     // `reports/request_unshown.rs`).
-    let init_triggers = report.on_init.is_some()
-        || program.objects[schema.object]
-            .page
-            .as_ref()
-            .is_some_and(|p| !p.triggers.is_empty() || !p.ext_triggers.is_empty() || !p.extensions.is_empty());
+    let page = program.objects[schema.object].page.as_ref();
+    let request_page_code =
+        page.is_some_and(|p| !p.triggers.is_empty() || !p.ext_triggers.is_empty() || !p.extensions.is_empty());
+    let request_triggers_measured = page.is_none_or(measured_request_triggers);
+    let init_triggers = report.on_init.is_some() || request_page_code;
     ReportFacts {
         kind,
         layout: if report.layout == al_ir::ReportLayout::Rdlc {
@@ -120,9 +122,25 @@ pub(crate) fn report_facts(program: &al_ir::Program, schema: &Schema) -> ReportF
         own_layout,
         sole_layout,
         init_triggers,
+        stated_tree: request_triggers_measured && stated_tree(program, report),
         layouts_only_extension: matches!(report.extensions.as_slice(), [e] if adds_nothing_to_the_run(program, *e)),
         empty_tree,
     }
+}
+
+/// The request page triggers the trees of `stated_tree` are measured with: the page trigger `OnOpenPage` (corpus pull request
+/// 2616, "RX Rvw Stated Tests"), and on its controls and actions `OnValidate`, `OnLookup`, `OnAssistEdit`, `OnDrillDown` and
+/// `OnAction` (corpus pull request 2616, "RX Rvw Request Tests", reports 97263-97267). A save shows no request page, and BC
+/// replaces the body of each. A trigger a report extension adds, and an extension of the request page, are not measured.
+fn measured_request_triggers(page: &al_ir::Page) -> bool {
+    const CONTROL: &[&str] = &["onvalidate", "onlookup", "onassistedit", "ondrilldown", "onaction"];
+    page.ext_triggers.is_empty()
+        && page.extensions.is_empty()
+        && page.triggers.iter().all(|(name, _)| name == "onopenpage")
+        && page
+            .controls
+            .iter()
+            .all(|c| c.ext_triggers.is_empty() && c.triggers.iter().all(|(name, _)| CONTROL.contains(&name.as_str())))
 }
 
 /// `DataItemTableView` of the items on Integer below the top-level item of the reports of corpus pull request 1952
@@ -177,6 +195,81 @@ fn one_top_tree(program: &al_ir::Program, report: &al_ir::Report) -> bool {
         && report.labels.is_empty()
         && report.use_request_page == Some(false)
         && !report.has_request_page
+}
+
+/// One top-level item with one or more items below it whose items, columns and report state properties corpus pull requests 2653
+/// (reports/html-email-body/RxRvwShapeFixtures.al, reports 84843-84872), 2663 (RxRvwFormatFixtures.al, reports 80382-80392) and
+/// 2616 (RxRvwFilledFixtures.al, reports 97250-97256) measure. Each property is one step; the depth, the number of items and which
+/// properties stand together are no facts (reports 84870-84872 and 80392 state them together):
+/// - the top-level item reads a table of the app that states no TableType and may state `DataItemTableView` (84843, 84844),
+///   `RequestFilterFields` and `RequestFilterHeading` (84860), `PrintOnlyIfDetail` or `CalcFields` (corpus pull request 2616);
+/// - an item below it on such a table may state `DataItemLink`, with or without `DataItemLinkReference` (84845-84847, 97256 states
+///   no property at all), `DataItemTableView` (80390) and `UseTemporary` (80388, 80389, 80391, 97253-97255);
+/// - an item below it on a table of the app with `TableType = Temporary` may state `DataItemLink`, `DataItemTableView` and
+///   `UseTemporary`, or no property (corpus pull request 2722, reports 80336-80343; no report there states
+///   `DataItemLinkReference` on such a table, and a top-level item on one is not measured);
+/// - an item below it on Integer states `DataItemTableView`, and may state `DataItemLinkReference` (84848-84855, 84871);
+/// - a column may state `IncludeCaption` (84863), `DecimalPlaces` (80387), `AutoFormatType` (80382; 1 and 2, and in 97250 0, 10
+///   and 11) and `AutoFormatExpression`, blank (80383-80386) or filled by a constant, a field or a function (97250-97252);
+/// - the report may declare OnInitReport (84866) and, as corpus pull request 2616 measures, OnPreReport; no other report
+///   trigger. An OnInitReport or an OnPreReport that inserts a row is measured there too;
+/// - the request page declares no other trigger than `measured_request_triggers` names; `SourceTable` is not read (reports 97268, 97269).
+///
+/// Not read, because the reports differ in it and BC replaces the body of each: the text of a view (the run applies it, and the dataset
+/// is read after the run), labels (84861, 84862), `UseRequestPage` and a request page (84856-84859), `Caption`, `PreviewMode`,
+/// `EnableHyperlinks` (84865), the values of the column properties and `WordMergeDataItem` (84864: the answer-used form holds the layout once per merge row, the statement
+/// once; that is text of the render, which no AL code reads here). The bodies of item triggers are not read either (`one_top_tree`).
+fn stated_tree(program: &al_ir::Program, report: &al_ir::Report) -> bool {
+    const TOP: &[&str] = &[
+        "dataitemtableview",
+        "requestfilterfields",
+        "requestfilterheading",
+        "printonlyifdetail",
+        "calcfields",
+    ];
+    const TABLE: &[&str] = &[
+        "dataitemlink",
+        "dataitemlinkreference",
+        "dataitemtableview",
+        "usetemporary",
+    ];
+    const TEMPORARY_TABLE: &[&str] = &["dataitemlink", "dataitemtableview", "usetemporary"];
+    const INTEGER: &[&str] = &["dataitemlinkreference", "dataitemtableview"];
+    const COLUMN: &[&str] = &[
+        "includecaption",
+        "autoformattype",
+        "autoformatexpression",
+        "decimalplaces",
+    ];
+    let only = |stated: &[String], measured: &[&str]| stated.iter().all(|p| measured.contains(&p.as_str()));
+    let states = |i: &al_ir::ReportItem, name: &str| i.stated_properties.iter().any(|p| p == name);
+    let below = |i: &al_ir::ReportItem| {
+        let integer = item_source(program, i, i.view.as_deref())
+            && states(i, "dataitemtableview")
+            && only(&i.stated_properties, INTEGER);
+        // A `DataItemLinkReference` without a `DataItemLink` is measured on Integer only.
+        let table = match app_table_type(program, i) {
+            Some(None) => {
+                (states(i, "dataitemlink") || !states(i, "dataitemlinkreference")) && only(&i.stated_properties, TABLE)
+            }
+            Some(Some(al_ir::TableType::Temporary)) => only(&i.stated_properties, TEMPORARY_TABLE),
+            _ => false,
+        };
+        i.parent.is_some() && (integer || table)
+    };
+    let [top, rest @ ..] = report.items.as_slice() else {
+        return false;
+    };
+    let mut columns = report.items.iter().flat_map(|i| &i.columns);
+    !rest.is_empty()
+        && top.parent.is_none()
+        && app_table_without_type(program, top)
+        && only(&top.stated_properties, TOP)
+        && rest.iter().all(below)
+        && columns
+            .all(|c| only(&c.stated_properties, COLUMN) && c.unsupported.is_none() && c.value_unsupported.is_none())
+        && report.on_post.is_none()
+        && report.on_pre_rendering.is_none()
 }
 
 /// How the top-level item yields no row (`top_empty_way`).
@@ -273,13 +366,19 @@ fn item_source(program: &al_ir::Program, item: &al_ir::ReportItem, view: Option<
         && item.view.as_deref() == view
 }
 
-/// Whether the data item's table is one of the app's ids (below the platform's 2000000000) that states no TableType, as table
-/// 91820 (WrSaveAsNestedNoRows.al:338-351).
-fn app_table_without_type(program: &al_ir::Program, item: &al_ir::ReportItem) -> bool {
+/// The `TableType` the data item's table states, when that table is one of the app's ids (below the platform's 2000000000):
+/// `Some(None)` for a table that states none, `None` for any other source.
+fn app_table_type(program: &al_ir::Program, item: &al_ir::ReportItem) -> Option<Option<al_ir::TableType>> {
     const PLATFORM_IDS: u32 = 2_000_000_000;
-    item.table
-        .map(|t| &program.objects[t])
-        .is_some_and(|o| o.id.is_some_and(|id| id < PLATFORM_IDS) && al_ir::ObjectFacts::of(o).table_type.is_none())
+    let table = &program.objects[item.table?];
+    table.id.filter(|id| *id < PLATFORM_IDS)?;
+    Some(al_ir::ObjectFacts::of(table).table_type)
+}
+
+/// Whether the data item's table is one of the app's ids that states no TableType, as table 91820
+/// (WrSaveAsNestedNoRows.al:338-351).
+fn app_table_without_type(program: &al_ir::Program, item: &al_ir::ReportItem) -> bool {
+    app_table_type(program, item) == Some(None)
 }
 
 /// Whether the reportextension (object index) only adds columns to the report's data items.
@@ -287,7 +386,7 @@ fn adds_columns_only(program: &al_ir::Program, ext: usize) -> bool {
     extension_shape(program, ext, false, |x| !x.adds.is_empty())
 }
 
-/// Whether the reportextension adds columns and an OnPreReport, and no OnPostReport, data item, label or `modify`.
+/// Whether the reportextension adds columns and an OnPreReport, and no OnPostReport, OnPreRendering, data item, label or `modify`.
 fn adds_columns_and_on_pre_report(program: &al_ir::Program, ext: usize) -> bool {
     extension_shape(program, ext, true, |x| !x.adds.is_empty())
 }
@@ -297,7 +396,7 @@ fn adds_nothing_to_the_run(program: &al_ir::Program, ext: usize) -> bool {
     extension_shape(program, ext, false, |x| x.adds.is_empty())
 }
 
-/// The reportextension has an OnPreReport exactly when `on_pre`, no OnPostReport, data item, label or `modify`, and `adds`
+/// The reportextension has an OnPreReport exactly when `on_pre`, no OnPostReport, OnPreRendering, data item, label or `modify`, and `adds`
 /// holds for its `add(Item)` blocks.
 fn extension_shape(
     program: &al_ir::Program,
@@ -308,6 +407,7 @@ fn extension_shape(
     program.objects[ext].report_ext.as_ref().is_some_and(|x| {
         x.on_pre.is_some() == on_pre
             && x.on_post.is_none()
+            && x.on_pre_rendering.is_none()
             && x.modifies.is_empty()
             && x.added.is_empty()
             && x.labels.is_empty()
@@ -318,10 +418,7 @@ fn extension_shape(
 /// Whether every data item is as the false answers measured it (corpus:report:"RXD Decl Word"): it declares
 /// no OnPreDataItem, OnAfterGetRecord or OnPostDataItem, and every column's source is a stored field of the item's own table
 /// (`column(RowId; Id)`, `column(RowTxt; Txt)`), so a run before the false answer runs no AL code.
-pub(super) fn data_items_as_measured_for_false(
-    schema: &Schema,
-    tables: &[Option<std::sync::Arc<al_data::TableDef>>],
-) -> bool {
+pub(super) fn data_items_as_measured_for_false(schema: &Schema, tables: &crate::tables::Tables) -> bool {
     schema.report().items.iter().all(|i| {
         let table = i.table.and_then(|t| tables.get(t)?.as_deref());
         i.on_pre.is_none()

@@ -217,7 +217,7 @@ fn a_routine_that_only_reads_reaches_no_table_event_subscriber() {
         let o = objs.heads().iter().position(|o| o.name == object).unwrap();
         (o, objs[o].routines.iter().position(|r| r.name == routine).unwrap())
     };
-    let narrowed = |root| super::super::blocked::subscribers_reached_reading(&engine, &l, &[root]);
+    let narrowed = |root| super::super::blocked::SubscriberWalk::new(&engine, &l, true).grow(&[root]);
     let reads = narrowed(at("C", "Reads"));
     assert!(!reads.contains(&at("Subs", "Deleted")), "{reads:?}");
     assert!(reads.contains(&at("Subs", "Own")), "{reads:?}");
@@ -312,7 +312,7 @@ fn a_later_routine_that_keeps_the_table_brings_its_subscribers_back() {
         let o = objs.heads().iter().position(|o| o.name == object).unwrap();
         (o, objs[o].routines.iter().position(|r| r.name == routine).unwrap())
     };
-    let reach = super::super::blocked::subscribers_reached_reading(&engine, &l, &[at("C", "Reads")]);
+    let reach = super::super::blocked::SubscriberWalk::new(&engine, &l, true).grow(&[at("C", "Reads")]);
     assert!(reach.contains(&at("Subs", "Deleted")), "{reach:?}");
 }
 

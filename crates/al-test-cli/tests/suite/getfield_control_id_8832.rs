@@ -27,8 +27,8 @@ fn issue_8832_repro_passes() {
 }
 
 /// Every cell of the probe passes under the entry where GetField found a control, and without it where every id is one main
-/// already did not find (:484 a name of no control; :589 a page extension's field, from BC 28). Caption of what a part control's
-/// id gives (:692) refuses.
+/// already did not find (:484 a name of no control; :589 a page extension's field, from BC 28). Caption and Visible of what a
+/// part control's id gives (:692) read the part page's name and Yes (al-runner issue 10807).
 #[test]
 fn probe_cells_pass_where_measured() {
     let o = outcomes(PROBE, "LT GFI Tests");
@@ -42,9 +42,8 @@ fn probe_cells_pass_where_measured() {
             "List_IdsOfNoField" | "Card_HiddenControls" => *r != Outcome::Pass || !marks.is_empty(),
             // Compiled without a BC version symbol, the cell expects BC 27's answer (`#else` of BC28PLUS), and the runtime
             // answers as BC 29 does without a target; the neighbor check runs it on each major.
-            "Card_ExtensionControl" => !matches!(r, Outcome::Fail(m) if m.contains("Expected:<x1>")) || !marks.is_empty(),
-            "Card_PartIdCaptionAndVisible" => {
-                !matches!(r, Outcome::NotRun(why) if why.starts_with("TestField.Caption on what TestPage.GetField found"))
+            "Card_ExtensionControl" => {
+                !matches!(r, Outcome::Fail(m) if m.contains("Expected:<x1>")) || !marks.is_empty()
             }
             _ => *r != Outcome::Pass || *marks != [TestPageGetFieldControlId],
         })
@@ -52,8 +51,8 @@ fn probe_cells_pass_where_measured() {
     assert!(bad.is_empty(), "{bad:#?}");
 }
 
-/// The neighbors past the cells: Activate on what GetField found, which no cell calls, refuses, and so does Caption of what the
-/// Card's part control id gives. GetField by a control's own id on a Worksheet, a ListPlus and a CardPart behind a TestPart reads
+/// The neighbors past the cells: Activate on what GetField found, which no cell calls, refuses; Caption of what the Card's part
+/// control id gives reads the part page's name (:692). GetField by a control's own id on a Worksheet, a ListPlus and a CardPart behind a TestPart reads
 /// the field's Value, as the cells of :2676-:2702 measure.
 #[test]
 fn neighbors_past_the_cells() {
@@ -61,7 +60,7 @@ fn neighbors_past_the_cells() {
     let bad: Vec<_> = o
         .iter()
         .filter(|(n, r, marks)| match n.as_str() {
-            "WorksheetGetField" | "ListPlusOwnId" | "CardPartOwnId" => {
+            "WorksheetGetField" | "ListPlusOwnId" | "CardPartOwnId" | "PartIdCaption" => {
                 *r != Outcome::Pass || *marks != [TestPageGetFieldControlId]
             }
             _ => !matches!(r, Outcome::NotRun(why) if why.contains("on what TestPage.GetField found by a control id")),
@@ -104,18 +103,16 @@ fn review_shapes() {
 /// How the refusal of an id a page extension's control has, on the page, the host or a part's page, starts.
 const EXT_ID: &str = "TestPage.GetField with the id of a page extension's control";
 
-/// The review of the 8902 pull request at 22:31Z (:3015-:3051): on a Worksheet an extension's actionref by the extension's id
-/// (BC finds it, an empty field), a field the host's extension adds read through the CardPart and a field a part page's
-/// extension adds read on the RoleCenter (BC: not found) refuse, as the entry says; the previous head of this pull request
-/// answered "not found" for the first and the third, and main refuses both.
+/// Al-runner issue 10807 (:3015-:3051): on a Worksheet an actionref by the id of the object that declares it is an empty field;
+/// an extension's actionref by the page's id, an extension's action, a field the host's extension adds read through the CardPart
+/// and a field a part page's extension adds read on the RoleCenter are not found. Main refused them. Pinned, so no flag.
 #[test]
-fn extension_control_ids_refuse() {
+fn extension_control_ids_answer_as_pinned() {
     let o = outcomes(PROBE, "LT GFI Owner Tests");
-    let bad: Vec<_> = o
-        .iter()
-        .filter(|(_, r, _)| !matches!(r, Outcome::NotRun(why) if why.starts_with(EXT_ID)))
-        .collect();
-    assert!(o.len() == 3 && bad.is_empty(), "{o:#?}");
+    assert!(
+        o.len() == 3 && o.iter().all(|(_, r, marks)| *r == Outcome::Pass && marks.is_empty()),
+        "{o:#?}"
+    );
 }
 
 /// Al-runner issue 8887: an id no control has is not found on every page kind the cells open, a Worksheet, a ListPlus, a

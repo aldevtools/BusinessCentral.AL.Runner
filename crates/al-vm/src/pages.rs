@@ -18,7 +18,7 @@ use al_builtins::value::{RecordState, RtType, Value};
 use al_data::Store as _;
 use al_ir as ir;
 use rust_decimal::prelude::ToPrimitive;
-use state::row_block::{LoadRows, exceeds_a_load, fills_a_load, is_a_load, load_size};
+use state::row_block::{LoadRows, exceeds_a_load, fills_a_load, is_a_load, load_size, step_back_fills_a_load};
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -234,7 +234,7 @@ fn lit_bool(name: &str, s: &str) -> Result<bool, Signal> {
     }
 }
 
-type Handler = (usize, usize, Rc<RefCell<al_builtins::value::Instance>>);
+pub(crate) type Handler = (usize, usize, Rc<RefCell<al_builtins::value::Instance>>);
 
 mod action_enabled_row;
 mod areas;
@@ -245,26 +245,33 @@ mod background;
 mod builtin_mode_action;
 mod card_action_body;
 mod card_action_landing;
+mod early_stored_host;
 mod end_move_no_read;
 mod flowfield_hidden;
 pub(crate) use background::BgWorker;
 mod choice_entry;
+pub(crate) mod client_part_filters;
+mod closed_on_no_row;
 mod document_handler_error;
 mod filter;
 mod filter_enum;
+mod filter_enum_text;
 mod filter_eq_text;
 mod filter_link_numbers;
 mod filter_option_ne;
 mod filter_reading;
+mod find_field;
 mod first_last_stays;
 mod first_stay_cells;
 mod hand_on_cells;
 mod hand_on_page_shape;
 mod hand_on_route;
 mod host_moves_quiet_parts;
+mod line_breaks;
 mod modal_close_outside_lookup;
 mod modal_handler_error;
 mod page_run_close;
+mod typed_date_entry;
 pub(crate) use page_run_close::PageRunCall;
 pub(crate) mod action_tally;
 mod blank_enum_rows;
@@ -278,15 +285,17 @@ mod part_tree_typed;
 mod part_unsettled;
 mod part_view_host_new;
 mod parts;
+mod platform_close;
 mod qualified_name;
 mod read_backwards;
 mod read_only_host_part;
 mod relation_lookup;
 pub(crate) mod relation_lookup_close;
+mod relation_lookup_close_only;
+pub(crate) use relation_lookup_close_only::LookupCall;
 mod relation_text_entry;
 mod row_var_outside_call;
 mod split_key_view;
-mod split_part_second_control_xrec;
 mod text_control_value;
 use text_control_value::TextConv;
 pub(crate) mod request;
@@ -305,6 +314,8 @@ mod caption_expr_list;
 mod caption_relation;
 mod caption_runs;
 mod card_insert_xrec;
+mod part_held_row;
+mod part_insert_xrec;
 pub(crate) use caption_runs::{CaptionDialogs, CaptionWriteGuard};
 mod caption_translation;
 mod clear_test_page;
@@ -319,10 +330,12 @@ mod code_inserted_literal_slots;
 mod code_inserted_new_line;
 mod code_inserted_pinned;
 mod modal_close_save_error;
+mod oninit_view;
 mod own_area_caption;
 mod triggerless_action;
 pub(crate) use code_close_veto::{CodeCloseVeto, PageTrigger, TriggerKind};
 mod client_arithmetic;
+mod client_xor;
 mod controls;
 mod cue_part_visible;
 mod cue_value;
@@ -340,11 +353,13 @@ mod draft;
 mod open_mode;
 use open_mode::{OpenOn, OpenRoute};
 mod empty_after_action;
+mod empty_table_error;
 mod empty_view_update;
 mod report_preview_open;
 use empty_view_update::EmptyViewMove;
 mod blank_record;
 mod blank_record_held;
+mod close_in_action;
 mod control_as;
 mod ext_column_visible;
 mod ext_validate_part_reads;
@@ -355,10 +370,14 @@ mod format;
 mod format_procedure;
 mod format_type11;
 mod get_field;
+mod get_field_cells;
+mod get_record_only_list;
+mod get_record_only_walk;
 mod gone_after_action;
 mod gone_new_line;
 mod gone_read_only_list;
 mod gotokey_find;
+pub(crate) mod handler_statements;
 mod held_page_part;
 mod host_follows;
 mod inserted_rows;
@@ -371,12 +390,16 @@ mod long_view;
 mod lookup_editable;
 mod new_document_insert;
 mod rendered_field;
+mod show_mandatory;
+mod stored_key_write;
 use lookup_editable::LookupLock;
 mod lookup_next;
 mod lookup_refresh;
 mod lookup_start;
 mod lookup_trigger;
+mod marked_only_action;
 mod marked_refill_goto;
+mod modal_after_action;
 mod modal_answer;
 mod modify_denied;
 pub(crate) mod modify_record_xrec;
@@ -395,8 +418,8 @@ mod ui_caption_translate;
 mod update_refresh_card;
 pub(crate) mod validate_xrec;
 mod validation_text;
+pub(crate) use open::{ExtClose, Saved, SavedRow, Taken, TestEndValues, written_by_routine};
 pub use open::{FunctionRunner, PageValuesCheckpoint};
-pub(crate) use open::{SavedRow, TestEndValues, written_by_routine};
 mod action_body;
 mod card_part_new_host;
 mod empty_part_rec;
@@ -413,6 +436,7 @@ mod moved_rec_parts;
 mod moved_rec_walk;
 mod new_host_part_access;
 mod new_host_part_bodies;
+mod new_row_focus;
 mod no_row_part_cells;
 mod no_row_part_served;
 mod no_source_part_pins;
@@ -422,7 +446,7 @@ mod page_var_modeless_temp;
 mod page_var_view;
 mod pageops;
 mod part_assist_edit;
-mod part_call_save_pins;
+mod part_call_stores_pending;
 mod part_caption;
 mod part_field_gate;
 mod part_filter_find;
@@ -432,6 +456,8 @@ mod part_host_state;
 mod part_host_update;
 mod part_kept_view;
 mod part_kept_view_pins;
+mod part_new_row_others;
+mod part_new_row_update;
 mod part_open_pins;
 mod part_reads_again;
 mod part_refill_at_open;
@@ -441,12 +467,13 @@ mod part_refresh_find_forward;
 mod part_reload_reads;
 mod part_reload_two_parts;
 mod part_save_swallowed;
+pub(crate) mod part_shown_vars;
 mod part_update_left_view;
 mod part_visible_gate;
 pub(crate) mod pinned_body;
 mod post_left_new_line;
 mod provider_hidden;
-mod provider_no_row;
+mod read_page_again;
 mod record_trigger_answer;
 mod refill;
 mod refresh_new_line;
@@ -456,6 +483,7 @@ mod rows_client;
 mod runobject;
 mod server_row_lag;
 mod shown;
+mod sourceless_host_filter;
 pub(crate) mod state;
 mod table_values_allowed;
 mod temp_list_gone_row;
@@ -463,20 +491,19 @@ mod temp_list_refill;
 mod test_end;
 pub(crate) mod tree_gap;
 mod typed_handler_temp;
-mod typed_new_host_part_visible;
-mod unlinked_part_saves_host_edit;
 mod validate_left_row;
 mod validate_view_cells;
 mod validate_view_refresh;
 mod walk_parts;
 pub(crate) mod watched_calls;
 pub(crate) mod ws_trigger_order;
+pub(crate) use early_stored_host::EarlyStoredHost;
 pub(crate) use shown::ShownNote;
 pub(crate) use state::{
-    ActionSaveCaptions, ById, CellRoute, ChainRefill, ClosedBy, ControlRef, ControlTarget, Cursor, HeldAbove,
-    LiteralClassesAtOpen, LookupKind, ModalRun, OpenEditable, PageMode, PageState, PartSaveSwallowed, ReadBackwards,
-    ReadUpFromLast, SwallowedSave, UnreadEdges, WindowRow, control_of, into_st, page_value, st_of, test_control,
-    test_control_by_id,
+    ActionSaveCaptions, ById, CellRoute, ChainRefill, ClosedBy, ControlRef, ControlTarget, Cursor, EarlierRecord,
+    HeldAbove, LiteralClassesAtOpen, LookupKind, MainClose, ModalRun, OpenEditable, OwnSetRecord, PageMode, PageState,
+    ReadBackwards, ReadUpFromLast, ShownRow, SwallowedSave, UnreadEdges, WindowRow, control_of, into_st, page_value,
+    st_of, test_control, test_control_by_id,
 };
 
 impl Session {
@@ -492,7 +519,11 @@ impl Session {
                     page_of(&engine, &p).controls[control].kind == ir::ControlKind::Part
                 };
                 if is_part {
-                    return self.part_page(&p, control, runtime).map(|part| page_value(&part));
+                    let part = self.part_page(&p, control, runtime)?;
+                    if runtime {
+                        part.borrow_mut().part_reached_by_code = true;
+                    }
+                    return Ok(page_value(&part));
                 }
                 Ok(test_control(p, ControlTarget::Control(control)))
             }
@@ -624,6 +655,9 @@ impl Session {
     /// declare one trigger and extension triggers that answer a Boolean. The answer returned
     /// is the page's own.
     fn page_trigger(&mut self, st: &St, name: &str, args: Vec<Value>) -> Result<Option<Value>, Signal> {
+        if name == "onaftergetrecord" {
+            self.note_row_read(st)?;
+        }
         self.data_caption_before_trigger(st, name)?;
         self.ws_caption_before_trigger(st, name)?;
         let part_marks = match name {
@@ -714,7 +748,9 @@ impl Session {
         };
         if declared && name == "onaftergetcurrrecord" && stored_row && self.has_source(st) {
             let started = self.page_rec(st).borrow().fields.clone();
-            st.borrow_mut().agcr_started = Some(started.into_vec());
+            let mut s = st.borrow_mut();
+            s.agcr_started = Some(started.into_vec());
+            s.agcr_saw_xrec = s.agcr_xrec.clone();
         }
         let apart = self.shared_views.page_trigger_starts(name, &self.page_records(st));
         // OnAfterGetCurrRecord changes what the current row shows only for the variables it sets.
@@ -809,19 +845,21 @@ impl Session {
 
     /// The global slots the property `name` (an Editable or Enabled expression) of control `idx` reads, when the control is the
     /// page's own and the expression is made of the page's variables, constants and operators only (`Editable =
-    /// SequenceEditable`, `Enabled = not Locked`); `None` for any other expression.
+    /// SequenceEditable`, `Enabled = not Locked`); `None` for any other expression. A `ShowMandatory` expression may also
+    /// read fields of the record, which holds the row asked about (corpus-pr2872:"PGC ShowMand Tests" Worksheet operators).
     pub(crate) fn prop_global_slots(&self, st: &St, idx: usize, name: &str) -> Option<Vec<usize>> {
-        fn slots(e: &ir::Expr, out: &mut Vec<usize>) -> bool {
+        fn slots(e: &ir::Expr, fields: bool, out: &mut Vec<usize>) -> bool {
             match e {
                 ir::Expr::Const(_) => true,
+                ir::Expr::Load(ir::Place::Field(..)) => fields,
                 ir::Expr::Load(ir::Place::Global(n)) => {
                     if !out.contains(n) {
                         out.push(*n);
                     }
                     true
                 }
-                ir::Expr::Unary(_, a) | ir::Expr::Convert(_, a) => slots(a, out),
-                ir::Expr::Binary(_, a, b) => slots(a, out) && slots(b, out),
+                ir::Expr::Unary(_, a) | ir::Expr::Convert(_, a) => slots(a, fields, out),
+                ir::Expr::Binary(_, a, b) => slots(a, fields, out) && slots(b, fields, out),
                 _ => false,
             }
         }
@@ -831,16 +869,16 @@ impl Session {
         if c.owner.is_some() {
             return None;
         }
-        let Some(ir::PropVal::Routine(r)) = c.prop(name) else {
+        let Some(ir::PropVal::Routine(r)) = self.control_expression_prop(st, idx, name) else {
             return None;
         };
         let object = st.borrow().object as usize;
-        let body: &[ir::Stmt] = &engine.program.objects[object].routines[*r].body;
+        let body: &[ir::Stmt] = &engine.program.objects[object].routines[r].body;
         let [ir::Stmt::Exit(Some(e))] = body else {
             return None;
         };
         let mut out = Vec::new();
-        slots(e, &mut out).then_some(out)
+        slots(e, name == "showmandatory", &mut out).then_some(out)
     }
 
     /// Notes, for the row the page's record holds, the page variables the Editable and Enabled expressions of the repeater's
@@ -853,8 +891,8 @@ impl Session {
         let n = page_of(&engine, st).controls.len();
         let mut wanted: Vec<usize> = Vec::new();
         for i in 0..n {
-            for name in ["editable", "enabled"] {
-                if matches!(page_of(&engine, st).controls[i].prop(name), Some(p) if !matches!(p, ir::PropVal::Lit(_)))
+            for name in ["editable", "enabled", "showmandatory"] {
+                if matches!(self.control_expression_prop(st, i, name), Some(p) if !matches!(p, ir::PropVal::Lit(_)))
                     && self.in_repeater(st, i)
                 {
                     for slot in self.prop_global_slots(st, i, name).unwrap_or_default() {
@@ -1135,7 +1173,7 @@ impl Session {
             names: &names,
             sender: None,
         };
-        self.raise_page_event(&call, &mut args)?;
+        self.raise_page_event(st, &call, &mut args)?;
         Ok(match (allow, args.last()) {
             (Some(_), Some(Value::Boolean(b))) => *b,
             _ => true,
@@ -1151,9 +1189,14 @@ impl Session {
     /// Raises a platform event of a page whose subscribers get the page's Rec: the one place that says a page event runs
     /// (`PageClients::page_events_running`). No cell validates from a subscriber, which has no page frame below it
     /// (`Session::validate_rec_measured`).
-    fn raise_page_event(&mut self, call: &crate::dispatch::EventCall, args: &mut [Value]) -> Result<(), Signal> {
+    fn raise_page_event(
+        &mut self,
+        st: &St,
+        call: &crate::dispatch::EventCall,
+        args: &mut [Value],
+    ) -> Result<(), Signal> {
         self.pages.page_events_running += 1;
-        let raised = self.raise(call, args);
+        let raised = self.with_released_row(st, |s| s.raise(call, args));
         self.pages.page_events_running -= 1;
         raised
     }
@@ -1187,7 +1230,7 @@ impl Session {
             names: &names,
             sender: None,
         };
-        self.raise_page_event(&call, &mut args)
+        self.raise_page_event(st, &call, &mut args)
     }
 
     /// `OnBeforeActionEvent` / `OnAfterActionEvent` of the action `element` of the page: raised by `TestAction.Invoke` before
@@ -1223,7 +1266,7 @@ impl Session {
         // An error a subscriber raises stops the action (before) or comes after its OnAction (after) and reaches Invoke
         // with its own text (corpus:"LT Page Action Sub Errors": Act_BeforeSubscriberRaises,
         // Act_AfterSubscriberRaises, Act_BothSubscribersRaise).
-        self.raise_page_event(&call, &mut args)
+        self.raise_page_event(st, &call, &mut args)
     }
 
     /// Refuses a page some subscriber listens to for an event the client does not raise yet.
@@ -1309,12 +1352,12 @@ impl Session {
         // A routine the page runs reads its row from the server again (`server_row_lag`).
         st.borrow_mut().server_lag = None;
         let records = self.page_records(st);
-        self.relation_field_no_put_back(&records);
+        self.assumed_value_put_back(&records);
         // Page code has one view for its Rec and xRec (`xrec-rec-one-view`).
         if let [rec, x] = records.as_slice() {
             self.share_view_now(rec, x);
         }
-        let result = self.call(object, r, inst, args);
+        let result = self.with_released_row(st, |s| s.call(object, r, inst, args));
         if let Some(saved) = hidden
             && st.borrow().instance.is_some()
         {
