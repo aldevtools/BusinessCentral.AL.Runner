@@ -613,11 +613,10 @@ fn set_after_read(before: &str, read: &str) -> String {
     call(&mut s, "StartArmed")
 }
 
-/// The first plain Count, FindFirst or FindLast of a table by a started session goes past the server's data cache and starts the
-/// transaction, so a set to Update raises (corpus-pr2655:"LT CTX Tests"/Read_COUNT_U, Read_FINDFIRST_U, Read_FINDLAST_U); the same
-/// read again does not (ReadSame_COUNT_U). The runner knows a read as the first only of a table that took its first row in the
-/// running codeunit. Everywhere else the set takes effect, main's answer: the table held a row before, something no cell made
-/// reached it, or the read is one whose table is empty in the cells (Read_CALC_U, Read_FEFINDSET_U: they fail here).
+/// A first plain Count, FindFirst or FindLast of a table by a started session goes past the server's data cache and starts the
+/// transaction, so a set to Update raises (corpus-pr2939:"LT CTX First Read Tests"; assumption `company-open-pending-transaction`).
+/// An insert and a delete are no read: the Count of the table they leave empty is still the first one. The set takes effect,
+/// main's answer, where no cell covers the read: CalcFields, and a table never written.
 #[test]
 fn a_set_raises_only_after_a_read_known_to_be_the_first() {
     let opens = "true:run;";
@@ -626,7 +625,7 @@ fn a_set_raises_only_after_a_read_known_to_be_the_first() {
         ("", "if A.FindFirst() then;", "false:"),
         ("", "if A.FindLast() then;", "false:"),
         ("if A.IsEmpty() then;", "if A.Count() = 1 then;", "false:"),
-        ("A.Insert(); A.Delete(); Commit();", "if A.Count() = 1 then;", opens),
+        ("A.Insert(); A.Delete(); Commit();", "if A.Count() = 1 then;", "false:"),
         ("", "C.CalcFields(Arms);", opens),
         ("", "C.CalcFields(HasArm); if A.Count() = 1 then;", opens),
         ("", "if O.FindSet() then;", opens),

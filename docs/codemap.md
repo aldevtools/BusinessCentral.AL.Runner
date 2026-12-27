@@ -340,6 +340,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `login_image/json.rs`: JSON tree in the login image, node by node. Entry: `Walker::json`, `Maker::json`.
 - `resource_reads.rs`: Resource files a session read; changed texts. Entry: `resource_reads`, `TextsRead`.
 - `test_object.rs`: Session's test codeunit; one noting accessor.
+- `server_reads.rs`: Which read of a company-open subscriber starts its transaction. Entry: `server_read_starts`.
 - `started_open.rs`: Runs the company open of a `StartSession` session. Entry: `run_started_open`.
 - `sqlcount.rs`: Model behind `SqlStatementsExecuted` /… Entry: `SqlCounters::read`.
 - `tasks.rs`: `TaskScheduler.CreateTask`, `TaskExists`, `CancelTask`. Entry: `task_scheduler_op`.
