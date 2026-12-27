@@ -65,13 +65,13 @@ impl Session {
         let Ok(t) = self.table(rec) else {
             return false;
         };
-        let schema = self.engine.program.objects[t.object as usize].table.as_ref();
+        let calc = self.calc_of(&t);
         let first_lookup = rec
             .borrow()
             .adhoc
             .as_ref()
             .and_then(|(_, wanted)| wanted.first())
-            .and_then(|&p| schema.and_then(|s| s.fields.get(p)).and_then(|f| f.calc.as_ref()))
+            .and_then(|&p| calc(p))
             .is_some_and(|c| c.method == al_ir::CalcMethod::Lookup);
         if first_lookup {
             return true;
@@ -81,6 +81,12 @@ impl Session {
             assume(Assumption::FlowfieldLookupKeyOrder);
         }
         measured
+    }
+
+    /// The CalcFormula of the field at a position of `t`, `None` for a stored field.
+    fn calc_of<'a>(&'a self, t: &TableDef) -> impl Fn(usize) -> Option<&'a al_ir::CalcFormula> + use<'a> {
+        let schema = self.engine.program.objects[t.object as usize].table.as_ref();
+        move |p| schema.and_then(|s| s.fields.get(p)).and_then(|f| f.calc.as_ref())
     }
 
     /// Whether the key of `rec` holds Lookup FlowFields of a measured type, and otherwise stored fields only, on a record
@@ -93,15 +99,16 @@ impl Session {
         let Some(fields) = t.keys.get(r.key) else {
             return false;
         };
-        let schema = self.engine.program.objects[t.object as usize].table.as_ref();
-        let calc = |p: usize| schema.and_then(|s| s.fields.get(p)).and_then(|f| f.calc.as_ref());
+        let calc = self.calc_of(t);
         fields.iter().any(|&p| calc(p).is_some())
             && fields.iter().all(|&p| match calc(p) {
                 None => t.fields[p].stored,
                 Some(c) => {
                     c.method == al_ir::CalcMethod::Lookup
                         && c.field.is_some_and(|at| {
-                            self.engine.tables[c.table].as_ref().is_some_and(|s| s.fields[at].stored)
+                            self.engine.tables[c.table]
+                                .as_ref()
+                                .is_some_and(|s| s.fields[at].stored)
                         })
                         && matches!(
                             t.fields[p].ty,
@@ -120,8 +127,7 @@ impl Session {
     /// The order main served before `flowfield-lookup-key-order`: one FlowField, first in the key, then stored fields; a
     /// sum, count or exist, a Decimal average, min or max, or a lookup of a Decimal, Text, Boolean, Integer or Date field.
     fn pinned_first_flowfield(&self, rec: &Rec, t: &TableDef, fields: &[usize]) -> bool {
-        let schema = self.engine.program.objects[t.object as usize].table.as_ref();
-        let calc = |p: usize| schema.and_then(|s| s.fields.get(p)).and_then(|f| f.calc.as_ref());
+        let calc = self.calc_of(t);
         let first = fields[0];
         // An average, a min and a max of a Decimal field, and a lookup of a Text or a Decimal field (negated or not),
         // order by their value like a sum: corpus:"FFM Ops Tests"/FlowFieldSort_SetCurrentKeyFlowField_RowOrder, corpus:"FFM Ops Tests"/FlowFieldSort_FlowFieldFirstThenStoredField_RowOrder (SetCurrentKey(FlowField)) and
@@ -164,12 +170,8 @@ impl Session {
         let Some(fields) = t.keys.get(key) else {
             return Ok(Vec::new());
         };
-        let schema = self.engine.program.objects[t.object as usize].table.as_ref();
-        let calcs: Vec<usize> = fields
-            .iter()
-            .copied()
-            .filter(|&p| schema.and_then(|s| s.fields.get(p)).is_some_and(|f| f.calc.is_some()))
-            .collect();
+        let calc = self.calc_of(t);
+        let calcs: Vec<usize> = fields.iter().copied().filter(|&p| calc(p).is_some()).collect();
         let Some(&at) = calcs.first() else {
             return Ok(calcs);
         };
@@ -207,12 +209,14 @@ impl Session {
 
     /// The values of the stored fields that the lookups in the key of `rec` read, in the stored row of its primary key.
     fn lookup_key_links(&mut self, rec: &Rec, t: &TableDef) -> Result<Vec<Value>, Signal> {
-        let schema = self.engine.program.objects[t.object as usize].table.as_ref();
         let mut links: Vec<usize> = Vec::new();
-        if let (Some(s), Some(fields)) = (schema, t.keys.get(rec.borrow().key)) {
-            for c in fields.iter().filter_map(|&p| s.fields[p].calc.as_ref()) {
+        if let Some(fields) = t.keys.get(rec.borrow().key) {
+            let calc = self.calc_of(t);
+            for c in fields.iter().filter_map(|&p| calc(p)) {
                 links.extend(c.conds.iter().filter_map(|k| match k.value {
-                    al_ir::CalcValue::Field(p) | al_ir::CalcValue::UpperLimit(p) | al_ir::CalcValue::FieldFilter(p) => Some(p),
+                    al_ir::CalcValue::Field(p) | al_ir::CalcValue::UpperLimit(p) | al_ir::CalcValue::FieldFilter(p) => {
+                        Some(p)
+                    }
                     al_ir::CalcValue::Const(_) | al_ir::CalcValue::Filter(_) => None,
                 }));
             }
@@ -253,17 +257,22 @@ impl Session {
         }
         assume(Assumption::FlowfieldLookupKeyOrder);
         let modify = method == RecordOp::Modify;
-        let before = if modify { self.lookup_key_links(rec, &t)? } else { Vec::new() };
+        let before = if modify {
+            self.lookup_key_links(rec, &t)?
+        } else {
+            Vec::new()
+        };
         let flag = rec.borrow_mut().unpinned_buffer.take();
-        let ret_used = self.ret_used;
         let r = self.record_op_inner(method, rec, args);
         rec.borrow_mut().unpinned_buffer = flag;
         let r = r?;
-        self.ret_used = ret_used;
         if modify {
             let after = self.lookup_key_links(rec, &t)?;
             if after.len() != before.len()
-                || !before.iter().zip(&after).all(|(a, b)| ops::compare(a, b).is_ok_and(|o| o.is_eq()))
+                || !before
+                    .iter()
+                    .zip(&after)
+                    .all(|(a, b)| ops::compare(a, b).is_ok_and(|o| o.is_eq()))
             {
                 return unsupported(
                     "a Modify that changes a field a lookup in the key reads: where the row then stands in the order of the lookup values is not pinned",
@@ -287,8 +296,7 @@ impl Session {
         if !rec.borrow().temporary {
             return Ok(None);
         }
-        let schema = self.engine.program.objects[t.object as usize].table.as_ref();
-        let calc = |p: usize| schema.and_then(|s| s.fields.get(p)).and_then(|f| f.calc.as_ref());
+        let calc = self.calc_of(t);
         let lookup_first = wanted
             .first()
             .and_then(|&p| calc(p))
@@ -358,12 +366,27 @@ impl Session {
         }
         let mask = rec.borrow().field_descending;
         // A Code lookup value takes the order of a stored Code key (record/keys-sorting/KeyPunctuationOrder.al:194-251).
+        // The measured lookup cells agree with that order and with plain text order, so values on which the two differ
+        // are refused, as every Code lookup key was before.
         let code: Vec<bool> = t.keys.get(key).map_or_else(Vec::new, |fields| {
             fields
                 .iter()
                 .map(|&p| ffs.contains(&p) && matches!(t.fields[p].ty, RtType::Code(_)))
                 .collect()
         });
+        for (i, _) in code.iter().enumerate().filter(|(_, is_code)| **is_code) {
+            let values = rows
+                .iter()
+                .map(|(p, _)| p)
+                .chain(after.as_ref())
+                .filter_map(|p| p.get(i));
+            if !code_orders_agree(values.collect()) {
+                return unsupported(format!(
+                    "the order of the rows by the Code FlowField {}: its values sort differently as a Code key and as plain text, and which of the two orders a lookup FlowField takes is not pinned",
+                    t.keys[key].get(i).map_or("", |&p| t.fields[p].name.as_str())
+                ));
+            }
+        }
         let order = |a: &[Value], b: &[Value]| -> Ordering {
             for (i, (x, y)) in a.iter().zip(b).enumerate() {
                 let o = if code.get(i) == Some(&true) {
@@ -390,4 +413,13 @@ impl Session {
         };
         Ok(Some(hit.map(|(_, row)| row)))
     }
+}
+
+/// Whether the order of a stored Code key and plain text order put `values` in the same order.
+fn code_orders_agree(mut values: Vec<&Value>) -> bool {
+    use std::cmp::Ordering;
+    values.sort_by(|a, b| ops::compare_key_value(a, b).unwrap_or(Ordering::Equal));
+    values
+        .windows(2)
+        .all(|w| ops::compare(w[0], w[1]).is_ok_and(|o| o != Ordering::Greater))
 }

@@ -197,11 +197,23 @@ codeunit 69962 "FK Probe"
         exit(R.FindFirst());
     end;
 
-    // A lookup of a Code field is not pinned.
+    // A lookup of a Code field whose values sort alike as a Code key and as plain text
+    // (assumption `flowfield-lookup-key-order`).
     procedure CodeLookupKey(): Boolean
     var R: Record "FK Header";
     begin
         Seed();
+        R.SetCurrentKey(FirstDocNo);
+        exit(R.FindFirst());
+    end;
+
+    // 'A_1' is before 'AB' as a Code key and after it as plain text.
+    procedure PunctuatedCodeLookupKey(): Boolean
+    var R: Record "FK Header"; T: Option Quote,"Order";
+    begin
+        Seed();
+        H(T::Order, 'A_1', 20240115D); H(T::Order, 'AB', 20240115D);
+        L(8, T::Order, 'A_1', 1); L(9, T::Order, 'AB', 1);
         R.SetCurrentKey(FirstDocNo);
         exit(R.FindFirst());
     end;
@@ -257,14 +269,15 @@ fn a_lookup_min_max_and_average_flowfield_key() {
 #[test]
 fn a_lookup_of_another_type_stays_refused() {
     // An Integer lookup is pinned since corpus:"REC LkKey Tests"/SetCurrentKey_IntegerLookupFirst_RowOrder (al-runner issue 7427).
-    assert!(
-        matches!(
-            al_testkit::run_in(SRC, "FK Probe", "IntegerLookupKey"),
-            Ok(al_builtins::value::Value::Boolean(true))
-        ),
-        "IntegerLookupKey"
-    );
-    for routine in ["CodeLookupKey", "SignedLookupKey"] {
+    // A Code lookup is measured (corpus PR 2957).
+    for routine in ["IntegerLookupKey", "CodeLookupKey"] {
+        let r = al_testkit::run_in(SRC, "FK Probe", routine);
+        assert!(
+            matches!(r, Ok(al_builtins::value::Value::Boolean(true))),
+            "{routine}: {r:?}"
+        );
+    }
+    for routine in ["PunctuatedCodeLookupKey", "SignedLookupKey"] {
         let r = al_testkit::run_in(SRC, "FK Probe", routine);
         assert!(
             matches!(r, Err(al_builtins::native::Signal::Unsupported(_))),
