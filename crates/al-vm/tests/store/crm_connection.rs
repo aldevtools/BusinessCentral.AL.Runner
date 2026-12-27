@@ -232,13 +232,9 @@ codeunit 50100 C {
         Clear(E); Clear(E); Clear(A); Clear(A[1]); Clear(G[1]); Clear(G[1, 1]); Clear(G);
         RegisterTableConnection(TableConnectionType::CRM, 'TEST', '@@test@@');
         Clear(E);
-        Reg2(); Cleanup();
+        SetDefaultTableConnection(TableConnectionType::CRM, 'TEST'); Cleanup();
         Clear(E);
         exit('ran');
-    end;
-    local procedure Reg2()
-    begin
-        SetDefaultTableConnection(TableConnectionType::CRM, 'TEST');
     end;
     [TryFunction] local procedure TryInit(var E: Record \"ALT CRM Entity\") begin E.Init(); end;
     [TryFunction] local procedure TryRead(var E: Record \"ALT CRM Entity\") begin if E.Name = '' then; end;
