@@ -783,6 +783,22 @@ codeunit 50110 "WRN Tests"
     end;
 
     [Test]
+    procedure Gone_Action_AfterFirst()
+    var
+        Ws: TestPage "WRN Sheet";
+    begin
+        Cfg.Setup(2, 2);
+        Ws.OpenEdit();
+        Ws.First();
+        Cfg.Take();
+        Ws.Fill.Invoke();
+        Expect(Cfg.Take(), 'R10;T;R101;R101;R102;R101;');
+        Ws.First();
+        Ws.RowKey.AssertEquals(101);
+        Ws.Close();
+    end;
+
+    [Test]
     procedure Gone_Action_RecOnLastRow()
     var
         Ws: TestPage "WRN Sheet";

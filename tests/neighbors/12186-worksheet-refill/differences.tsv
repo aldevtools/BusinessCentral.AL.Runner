@@ -2,3 +2,4 @@ WRN Tests::Empty_Header_Served	ASSUMED temp-worksheet-refill-read-order (issue 1
 WRN Tests::Gone_Action_FromSecondRow	ASSUMED temp-worksheet-refill-read-order (issue 12187, corpus PR 2947)
 WRN Tests::Gone_Action_FromFirstRow	ASSUMED temp-worksheet-refill-read-order (issue 12187, corpus PR 2947: no move before the action)
 WRN Tests::Kept_Action_FromSecondRow	ASSUMED temp-worksheet-refill-read-order (corpus PR 2947: the second read before the action; the reads after it stay wrong, as on main)
+WRN Tests::Gone_Action_AfterFirst	ASSUMED temp-worksheet-refill-read-order (issue 12187, corpus PR 2947: after First, the first row gone)

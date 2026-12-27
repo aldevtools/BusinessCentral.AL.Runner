@@ -321,12 +321,20 @@ impl Session {
         // the client's route to its row is one that is pinned, are `note_client_row_at_action`'s.
         if rows.len() > 1 {
             let route = st.borrow().client_arrival.action_route;
-            if list || route == RowRoute::Unbuilt || !self.declares(st, "onaftergetrecord") {
+            if list || route == RowRoute::Unbuilt {
                 return unsupported(
                     "an action on a temporary Worksheet without OnAfterGetCurrRecord that refilled it to two rows or more, a row the client held being gone (its reads are not built)",
                 );
             }
-            if route == RowRoute::Assumed {
+            // The pins shrink the view and keep its first held row.
+            let kept_first = {
+                let s = st.borrow();
+                rows.len() < s.window.len()
+                    && s.window
+                        .first()
+                        .is_some_and(|w| Self::same_key(&table.primary_key(&rows[0]), &w.key))
+            };
+            if route == RowRoute::Assumed || !kept_first {
                 al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TempWorksheetRefillReadOrder);
             }
             self.read_refilled_row(st, &rec, &rows[0])?;
