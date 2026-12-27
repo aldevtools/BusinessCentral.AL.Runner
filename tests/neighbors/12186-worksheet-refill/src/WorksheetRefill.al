@@ -799,6 +799,21 @@ codeunit 50110 "WRN Tests"
     end;
 
     [Test]
+    procedure Gone_Action_ToFourRows()
+    var
+        Ws: TestPage "WRN Sheet";
+    begin
+        Cfg.Setup(2, 4);
+        Ws.OpenEdit();
+        Ws.First();
+        Cfg.Take();
+        Ws.Fill.Invoke();
+        Ws.First();
+        Ws.RowKey.AssertEquals(101);
+        Ws.Close();
+    end;
+
+    [Test]
     procedure Gone_Action_RecOnLastRow()
     var
         Ws: TestPage "WRN Sheet";

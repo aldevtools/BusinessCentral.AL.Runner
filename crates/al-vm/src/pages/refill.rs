@@ -321,7 +321,9 @@ impl Session {
         // the client's route to its row is one that is pinned, are `note_client_row_at_action`'s.
         if rows.len() > 1 {
             let route = st.borrow().client_arrival.action_route;
-            if list || route == RowRoute::Unbuilt {
+            // Two and three rows are measured (TD_RefillFewer_NoCurrRecord_25To3); the walk after 22 rows differs from BC's
+            // (TD_RefillMany_NoCurrRecord_25To22).
+            if list || route == RowRoute::Unbuilt || rows.len() > 3 {
                 return unsupported(
                     "an action on a temporary Worksheet without OnAfterGetCurrRecord that refilled it to two rows or more, a row the client held being gone (its reads are not built)",
                 );
