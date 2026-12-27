@@ -2733,9 +2733,9 @@ fn blank_record_id_link(text: &str, ty: &al_builtins::value::RtType) -> Option<F
     Some(FilterExpr::Range(Some(blank.clone()), Some(blank)))
 }
 
-/// A date, or a range between two dates, none of them blank.
+/// A date, or a range between two dates, none of them blank or a closing date.
 fn filters_on_dates(expr: &FilterExpr) -> bool {
-    let dated = |v: &Value| matches!(v, Value::Date(d) if *d != 0);
+    let dated = |v: &Value| matches!(v, Value::Date(d, false) if *d != 0);
     match expr {
         FilterExpr::Eq(v) => dated(v),
         FilterExpr::Range(Some(a), Some(b)) => dated(a) && dated(b),
