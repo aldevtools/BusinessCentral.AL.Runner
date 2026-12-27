@@ -18,10 +18,10 @@ enum Kind {
 }
 
 /// Whether `e` has only constants, the loads `load` accepts and the operators a cell has on that kind of page: `not`
-/// everywhere; `and` and `>` on a Card; `or`, `=`, `<>` and the orderings on a Worksheet. `=` and `<>` compare Integers
-/// and Texts. An ordering stands against an
-/// Integer constant (the order of texts is not measured). `xor` is not served: BC does not compile it in a control
-/// expression (al-runner 12096). A call is not served: what BC does with one in `ShowMandatory` is not measured.
+/// everywhere; `and` and `>` on a Card and a Worksheet; `or`, `=`, `<>` and the other orderings on a Worksheet. `=` and
+/// `<>` compare Integers and Texts. An ordering stands against an Integer constant (the order of texts is not measured).
+/// `xor` is not served: BC does not compile it in a control expression (al-runner 12096). A call is not served: what BC
+/// does with one in `ShowMandatory` is not measured.
 fn served(e: &ir::Expr, kind: Kind, load: &impl Fn(&ir::Place) -> Option<RtType>) -> bool {
     use ir::BinOp::{And, Eq, Ge, Gt, Le, Lt, Ne, Or};
     let integer = |e: &ir::Expr| matches!(e, ir::Expr::Const(ir::Const::Integer(_)));
@@ -32,7 +32,7 @@ fn served(e: &ir::Expr, kind: Kind, load: &impl Fn(&ir::Place) -> Option<RtType>
         ir::Expr::Binary(op, a, b) => {
             let compared = |e: &ir::Expr| compares_integer_or_text(e, load);
             let measured = match op {
-                And => kind == Kind::Card,
+                And => kind != Kind::List,
                 Gt => kind != Kind::List && integer(b),
                 Or => kind == Kind::Worksheet,
                 Eq | Ne => kind == Kind::Worksheet && compared(a) && compared(b),
