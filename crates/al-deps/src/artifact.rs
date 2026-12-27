@@ -328,6 +328,50 @@ fn entry_is(bytes: &[u8], name: &str, dep: &DepDecl, build: &BuildId, log: &mut 
     }
 }
 
+/// The first of `candidates` (entry name and where it is) that holds `dep`, with its bytes: the one way an entry of
+/// an artifact is picked, from the local artifacts and from the feed.
+fn entry_for<'n, T>(
+    candidates: impl IntoIterator<Item = (&'n str, T)>,
+    read: impl Fn(&T) -> Result<Vec<u8>, String>,
+    dep: &DepDecl,
+    build: &BuildId,
+    log: &mut Vec<String>,
+) -> Result<Option<(T, Vec<u8>)>, String> {
+    for (name, at) in candidates {
+        let bytes = read(&at)?;
+        if entry_is(&bytes, name, dep, build, log) {
+            return Ok(Some((at, bytes)));
+        }
+    }
+    Ok(None)
+}
+
+/// Fetches the entry of `zip` that holds `dep` into the cache folder `into`. Returns its name, or `None` when none of
+/// `entries` holds the app.
+fn fetch_entry<'e, S: RangeSource>(
+    (zip, url): (&RemoteZip<S>, &str),
+    entries: impl IntoIterator<Item = &'e Entry>,
+    into: &BuildDir,
+    (dep, build): (&DepDecl, &BuildId),
+    scans: &mut ScanCache,
+    log: &mut Vec<String>,
+) -> Result<Option<String>, String> {
+    let read = |e: &&Entry| zip.read(e).map_err(|err| format!("{url}: entry `{}`: {err}", e.name));
+    let candidates = entries.into_iter().map(|e| (e.name.as_str(), e));
+    let Some((entry, bytes)) = entry_for(candidates, read, dep, build, log)? else {
+        return Ok(None);
+    };
+    into.put_entry(&entry.name, url, &bytes)?;
+    // The directory has a file more than the last look found.
+    scans.remove(&into.apps_dir());
+    log.push(format!(
+        "artifact: fetched {} ({} bytes) from {url}",
+        entry.name,
+        bytes.len()
+    ));
+    Ok(Some(entry.name.clone()))
+}
+
 /// A build of the local artifacts that the query names, with its files.
 struct LocalPlatform {
     files: Vec<(String, PathBuf)>,
@@ -708,23 +752,18 @@ pub fn load_with_artifacts<C: Cdn>(req: &Request<'_>, fetch: &Fetch, cdn: &C) ->
             let mut progress = false;
             for dep in &todo {
                 tried.insert(dep_key(dep));
-                let mut found = false;
                 // The country's `Extensions/` last: only for an app no other file holds.
                 let candidates = rank_by_name(&l.files, |f| f.0.as_str(), dep)
                     .into_iter()
-                    .chain(rank_extensions(&l.extensions, |f| f.0.as_str(), dep));
-                for (name, path) in candidates {
-                    let bytes = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
-                    if !entry_is(&bytes, name, dep, &sel.build, &mut log) {
-                        continue;
-                    }
+                    .chain(rank_extensions(&l.extensions, |f| f.0.as_str(), dep))
+                    .map(|file| (file.0.as_str(), file));
+                let read = |file: &&(String, PathBuf)| {
+                    std::fs::read(&file.1).map_err(|e| format!("{}: {e}", file.1.display()))
+                };
+                if let Some(((name, path), _)) = entry_for(candidates, read, dep, &sel.build, &mut log)? {
                     log.push(format!("artifact: using {name} from {}", path.display()));
                     fetched.push(name.clone());
                     local_files.push(path.clone());
-                    found = true;
-                    break;
-                }
-                if found {
                     progress = true;
                 } else {
                     log.push(format!(
@@ -748,26 +787,12 @@ pub fn load_with_artifacts<C: Cdn>(req: &Request<'_>, fetch: &Fetch, cdn: &C) ->
         if let Some(cz) = &country_remote {
             let cbd = store.country_build(&sel.build, &fetch.country);
             for dep in &todo {
-                for entry in find_entries(&cz.entries, dep) {
-                    let bytes = cz
-                        .zip
-                        .read(entry)
-                        .map_err(|e| format!("{}: entry `{}`: {e}", cz.url, entry.name))?;
-                    if !entry_is(&bytes, &entry.name, dep, &sel.build, &mut log) {
-                        continue;
-                    }
-                    cbd.put_entry(&entry.name, &cz.url, &bytes)?;
-                    scans.remove(&cbd.apps_dir());
-                    log.push(format!(
-                        "artifact: fetched {} ({} bytes) from {}",
-                        entry.name,
-                        bytes.len(),
-                        cz.url
-                    ));
-                    fetched.push(entry.name.clone());
+                let entries = find_entries(&cz.entries, dep);
+                let source = (&cz.zip, cz.url.as_str());
+                if let Some(name) = fetch_entry(source, entries, &cbd, (dep, &sel.build), &mut scans, &mut log)? {
+                    fetched.push(name);
                     tried.insert(dep_key(dep));
                     from_country.insert(dep_key(dep));
-                    break;
                 }
             }
         }
@@ -795,52 +820,21 @@ pub fn load_with_artifacts<C: Cdn>(req: &Request<'_>, fetch: &Fetch, cdn: &C) ->
         let mut progress = !from_country.is_empty();
         for dep in &todo {
             tried.insert(dep_key(dep));
-            let mut stored = false;
-            for entry in find_entries(&zip.entries, dep) {
-                let bytes = zip
-                    .read(entry)
-                    .map_err(|e| format!("{url}: entry `{}`: {e}", entry.name))?;
-                if !entry_is(&bytes, &entry.name, dep, &sel.build, &mut log) {
-                    continue;
-                }
-                bd.put_entry(&entry.name, url, &bytes)?;
-                // The directory has a file more than the last look found.
-                scans.remove(&bd.apps_dir());
-                log.push(format!(
-                    "artifact: fetched {} ({} bytes) from {url}",
-                    entry.name,
-                    bytes.len()
-                ));
-                fetched.push(entry.name.clone());
-                stored = true;
-                break;
-            }
+            let entries = find_entries(&zip.entries, dep);
+            let source = (zip, url.as_str());
+            let mut stored = fetch_entry(source, entries, bd, (dep, &sel.build), &mut scans, &mut log)?;
             // An app neither the country's `Applications.<COUNTRY>/` nor the platform has: the country's compiled
             // package under `Extensions/` (al-runner issue 6167).
-            if !stored && let Some(cz) = &country_remote {
+            if stored.is_none()
+                && let Some(cz) = &country_remote
+            {
                 let cbd = store.country_build(&sel.build, &fetch.country);
-                for entry in rank_extensions(&cz.extensions, |e| e.name.as_str(), dep) {
-                    let bytes = cz
-                        .zip
-                        .read(entry)
-                        .map_err(|e| format!("{}: entry `{}`: {e}", cz.url, entry.name))?;
-                    if !entry_is(&bytes, &entry.name, dep, &sel.build, &mut log) {
-                        continue;
-                    }
-                    cbd.put_entry(&entry.name, &cz.url, &bytes)?;
-                    scans.remove(&cbd.apps_dir());
-                    log.push(format!(
-                        "artifact: fetched {} ({} bytes) from {}",
-                        entry.name,
-                        bytes.len(),
-                        cz.url
-                    ));
-                    fetched.push(entry.name.clone());
-                    stored = true;
-                    break;
-                }
+                let entries = rank_extensions(&cz.extensions, |e| e.name.as_str(), dep);
+                let source = (&cz.zip, cz.url.as_str());
+                stored = fetch_entry(source, entries, &cbd, (dep, &sel.build), &mut scans, &mut log)?;
             }
-            if stored {
+            if let Some(name) = stored {
+                fetched.push(name);
                 progress = true;
             } else {
                 log.push(format!(
