@@ -256,7 +256,7 @@ impl Session {
             self.note_parts_moved_by_code(&start)?;
             self.read_parts_turned_visible(st, &mut start)?;
         }
-        self.refresh_after_control_validate(st, idx, empty_view, update_asked)?;
+        self.refresh_after_control_validate(st, idx, empty_view, update_asked, start.new_line.take())?;
         if own_onvalidate {
             self.relink_parts_after_validate(st)?;
             self.refill_parts_after_host_validate(st, idx, &part_updates, update_asked || saved)?;
@@ -1379,6 +1379,7 @@ impl Session {
         self.refuse_unpinned_control_state(c, method, !args.is_empty())?;
         let st = &c.page;
         let m = method.method();
+        self.drop_client_place(st, m, !args.is_empty());
         let field_read = m == PageMethod::Value && args.is_empty();
         self.first_part_access(st, m, Some(&c.target), field_read, args)?;
         self.guard_blank_part_host_control(c, m, field_read)?;
