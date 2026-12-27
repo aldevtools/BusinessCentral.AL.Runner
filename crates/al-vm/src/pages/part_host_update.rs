@@ -398,10 +398,24 @@ impl Session {
         {
             return false;
         }
+        // A part that is not shown stands among `parts` too: no part, and no group around one, sets Visible.
+        let always_shown = |mut i: usize| loop {
+            let c = &page.controls[i];
+            if !matches!(c.prop("visible"), None | Some(ir::PropVal::Lit(v)) if v.eq_ignore_ascii_case("true")) {
+                break false;
+            }
+            let Some(parent) = c.parent else { break true };
+            i = parent;
+        };
         let parts = host.borrow().parts.clone();
         parts.iter().filter(|(i, _)| *i != link).all(|(i, child)| {
+            let linked = page.controls[*i]
+                .part_link
+                .as_ref()
+                .is_some_and(|l| !l.entries.is_empty() && l.provider.is_none());
             self.is_list(child)
-                && page.controls[*i].part_link.is_some()
+                && linked
+                && always_shown(*i)
                 && !self.declares_or_ext_declares(child, "onaftergetrecord")
                 && !self.declares_or_ext_declares(child, "onaftergetcurrrecord")
                 && !engine.events.any_subscriber_of(child.borrow().object as usize)
