@@ -249,7 +249,8 @@ fn format_pieces(
         ));
     }
     if template.contains("<1000Character,") {
-        if let Some(r) = separators::format(v, template, template, &[], ctx) {
+        let plain = comma_point::plain_call(length, (min_decimals, negative_zero), ctx);
+        if let Some(r) = separators::format(v, template, template, &[], plain, ctx) {
             return r;
         }
     }

@@ -77,6 +77,7 @@ pub(super) fn format(
     template: &str,
     stripped: &str,
     elements: &[Element],
+    covered: bool,
     ctx: &dyn FormatCtx,
 ) -> Option<Result<String, String>> {
     let (value, whole_number_type) = match v {
@@ -104,7 +105,8 @@ pub(super) fn format(
     let after_integer = template.contains(THOUSAND_THEN_CHARACTER);
     let thousand = thousand.filter(|_| !both || after_integer);
     if both && template != THOUSAND_AND_CHARACTER {
-        if (elements.is_empty() && template != THOUSAND_CHARACTER_DECIMALS)
+        if !covered
+            || (elements.is_empty() && template != THOUSAND_CHARACTER_DECIMALS)
             || (!after_integer && stripped.contains(THOUSAND_THEN_CHARACTER))
         {
             return None;

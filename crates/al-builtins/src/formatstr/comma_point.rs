@@ -216,6 +216,21 @@ const KEEPS_ITS_POINT: [&str; 2] = [
 /// Measured on a Date, a Time and a DateTime: the invalid-format error (corpus PR 2963, FormatCommaElementTypes.al `plain`).
 const NUMBER_STRING: &str = "<Sign><Integer Thousand><Decimals>";
 
+/// The strings measured on 0D, 0T and 0DT (corpus PR 2963, FormatCommaElementTypes.al, the Date, Time and DateTime tests).
+const MEASURED_UNDEFINED: [&str; 11] = [
+    NUMBER_STRING,
+    "<Sign><Integer Thousand><Decimals><Comma,,>",
+    "<Sign><Integer Thousand><Comma,,><Decimals>",
+    "<Comma,,>",
+    "<Integer><Comma,,>",
+    "<Integer Thousand><Comma,,>",
+    "<Sign><Integer Thousand><1000Character,.><Decimals><Comma,,>",
+    "<Decimals><Comma,,>",
+    "<Standard Format,0><Comma,,>",
+    "<Integer><Comma,z>",
+    "<Sign><Integer Thousand><Decimals><Comma>",
+];
+
 /// A `<Comma,x>` element: x, and the length of the text before it in the string without the elements.
 pub(super) type Element = (char, usize);
 
@@ -350,8 +365,15 @@ impl Points {
 }
 
 /// Length 0, no field places and the session's own region.
-fn plain_call(length: i32, places: (u32, bool), ctx: &dyn FormatCtx) -> bool {
+pub(super) fn plain_call(length: i32, places: (u32, bool), ctx: &dyn FormatCtx) -> bool {
     length == 0 && places == (0, false) && ctx.region().is_none() && ctx.region_unpinned().is_none()
+}
+
+/// What the entry of the assumption covers: a string that is not pinned, on a plain call, on no closing date. 0D, 0T and 0DT
+/// take only the strings that have a cell for them.
+fn covered(v: &Value, k: Kind, template: &str, plain_call: bool) -> bool {
+    let undefined = matches!(v, Value::Date(0, _) | Value::Time(0) | Value::DateTime(0));
+    plain_call && k != Kind::ClosingDate && (!undefined || MEASURED_UNDEFINED.contains(&template))
 }
 
 /// Whether [`CELLS`] has the string for this value and call.
@@ -380,7 +402,10 @@ fn pinned_time(k: Kind, stripped: &str, elements: &[Element]) -> bool {
 /// A negative Decimal that `<Precision,A:B>` rounds to zero: no cell has one (the measured negatives are -0.5 and -1234.5678).
 fn negative_to_zero(v: &Value, template: &str) -> bool {
     let Value::Decimal(d) = v else { return false };
-    let Some(max) = template
+    let spelled = super::canonical_template(template, true);
+    let Some(max) = spelled
+        .as_deref()
+        .unwrap_or(template)
         .split_once("<Precision,")
         .and_then(|(_, r)| r.split_once('>'))
         .and_then(|(p, _)| p.split_once(':'))
@@ -432,7 +457,10 @@ pub(super) fn serve(
         return Some(with_elements(v, length, template, places, ctx).map(|out| pad(out, length)));
     }
     let k = kind(v)?;
-    if template == NUMBER_STRING && length == 0 && matches!(k, Kind::Date | Kind::Time | Kind::DateTime) {
+    if template == NUMBER_STRING
+        && plain_call(length, places, ctx)
+        && matches!(k, Kind::Date | Kind::Time | Kind::DateTime)
+    {
         assume(Assumption::FormatCommaElement);
         return Some(Err(format!("{INVALID_FORMAT_MARK}{template}")));
     }
@@ -463,8 +491,14 @@ fn with_elements(
     let Some(k) = kind(v) else { return refuse() };
     let plain_call = plain_call(length, places, ctx);
     let mut pinned = pinned_cell(v, k, template, plain_call, ctx);
-    // What the entry of the assumption covers: a string that is not pinned, called without a length and without field places.
-    let covered = length == 0 && places == (0, false) && k != Kind::ClosingDate;
+    let covered = covered(v, k, template, plain_call);
+    // The error of a number code names the string as given (FormatCommaMore.al:118-123). A Time, and a DateTime without a
+    // cell, keep the text without the elements: no cell shows the other one.
+    let names_elements = match k {
+        Kind::Time => false,
+        Kind::DateTime => pinned,
+        _ => true,
+    };
     let (stripped, elements) = match split(template) {
         Ok(read) => read,
         Err(Broken::Unread) => return refuse(),
@@ -484,7 +518,7 @@ fn with_elements(
         }
     };
     let keeps_point = k == Kind::Decimal && KEEPS_ITS_POINT.contains(&template);
-    if !keeps_point && let Some(read) = separators::format(v, template, &stripped, &elements, ctx) {
+    if !keeps_point && let Some(read) = separators::format(v, template, &stripped, &elements, covered, ctx) {
         return read;
     }
     if let [(x, at)] = elements[..] {
@@ -493,6 +527,10 @@ fn with_elements(
             && PINNED_END.iter().any(|(p, xs)| *p == stripped && xs.contains(&x));
     }
     pinned |= keeps_point;
+    // A number string with a thousands character that `separators` declines is not read without its elements.
+    if !pinned && NUMBERS.contains(&k) && stripped.contains("<1000Character,") {
+        return refuse();
+    }
     let zero = negative_zero(v, &stripped);
     let mut points = Points::read(k, &stripped, &elements);
     if !pinned && !pinned_time(k, &stripped, &elements) {
@@ -514,20 +552,25 @@ fn with_elements(
             if NUMBERS.contains(&k) || !has_number_code(&stripped) {
                 return Err(e);
             }
-            invalid()
+            if names_elements {
+                invalid()
+            } else {
+                Err(format!("{INVALID_FORMAT_MARK}{stripped}"))
+            }
         }
         out => {
             pinned |= pinned_time(k, &stripped, &elements);
-            // The error names the string as given (FormatCommaMore.al:118-123); no cell has its text on a Time.
             match out {
-                Err(e) if e.starts_with(INVALID_FORMAT_MARK) && k != Kind::Time => invalid(),
+                Err(e) if e.starts_with(INVALID_FORMAT_MARK) && names_elements => invalid(),
                 out => out,
             }
         }
     };
     if !pinned {
         // A Date or a Duration whose standard format writes a point: whether the element names it is not measured.
-        let std_point = matches!(k, Kind::Date | Kind::Duration) && stripped.contains("<Standard Format");
+        let spelled = super::canonical_template(&stripped, false);
+        let std_point = matches!(k, Kind::Date | Kind::Duration)
+            && spelled.as_deref().unwrap_or(&stripped).contains("<Standard Format");
         if std_point && elements.iter().any(|(x, _)| *x != '.') && out.as_ref().is_ok_and(|o| o.contains('.')) {
             return refuse();
         }
@@ -724,5 +767,138 @@ mod tests {
             Some(Ok("2024-03-05".into()))
         );
         assert!(refused(run(&Value::Date(day, true), 0, dated, (0, false), &en)));
+    }
+
+    /// A session whose report format region is not known.
+    struct Unpinned;
+    impl FormatCtx for Unpinned {
+        fn enum_name(&self, _: u32, _: i32) -> String {
+            String::new()
+        }
+        fn language(&self) -> i32 {
+            1033
+        }
+        fn region_unpinned(&self) -> Option<String> {
+            Some("not known".into())
+        }
+    }
+
+    /// The rows of the entry were measured with no report format region: under one, every new string keeps main's refusal.
+    #[test]
+    fn a_report_region_keeps_every_new_string() {
+        let de = Session(1033, Some("de-DE"));
+        let day = Value::Date(crate::format::day_from_civil(2026, 6, 15), false);
+        for (v, template) in [
+            (dec("1234.5"), "<Sign><Integer Thousand><Decimals> EUR<Comma,,>"),
+            (dec("12.25"), "<Precision,2:3><Sign><Integer><Decimals><Comma,.>"),
+            (dec("1234.5"), "<Comma,,><Sign><Integer><Decimals>X"),
+            (dec("1234.5"), "<Sign><Integer><Decimals><Comma,<>"),
+            (
+                dec("1234.5"),
+                "<Sign><Integer Thousand><1000Character,.><Decimals><Comma,,>",
+            ),
+            (day.clone(), "<Year4><Comma,;>"),
+            (day.clone(), NUMBER_STRING),
+        ] {
+            // Without an element, the thousands character string is measured on a plain call alone.
+            let without = "<Sign><Integer Thousand><1000Character,.><Decimals>";
+            assert!(crate::formatstr::format_with_string(&dec("1234.5"), 0, without, &de).is_err());
+            assert!(crate::formatstr::format_with_string(&dec("1234.5"), 10, without, &Session(1033, None)).is_err());
+            for r in [
+                serve(&v, 0, template, (0, false), &de),
+                serve(&v, 0, template, (0, false), &Unpinned),
+            ] {
+                assert!(
+                    r.as_ref().is_none_or(is_refused),
+                    "{template} on {}: {r:?}",
+                    v.describe()
+                );
+            }
+        }
+    }
+
+    /// A DateTime outside [`CELLS`] and a Time name the string without its elements, as before this path; no cell shows
+    /// the full string for them.
+    #[test]
+    fn a_time_and_an_unpinned_datetime_error_names_the_string_without_elements() {
+        let en = Session(1033, None);
+        let stamp = Value::DateTime(63_915_000_000_001);
+        let time = Value::Time(52_259_124);
+        for (v, template, named) in [
+            (&stamp, "<Text><Comma,.>", "<Text>"),
+            (&time, "<Sign><Comma,.>", "<Sign>"),
+            (&time, "<Integer><Comma,.>", "<Integer>"),
+        ] {
+            clear_hits();
+            let r = serve(v, 0, template, (0, false), &en);
+            let hits: Vec<_> = take_hits().into_iter().collect();
+            assert!(hits.is_empty(), "{template}: {r:?} {hits:?}");
+            assert_eq!(
+                r,
+                Some(Err(format!("{INVALID_FORMAT_MARK}{named}"))),
+                "{template} on {}",
+                v.describe()
+            );
+        }
+        // A string that only the assumption covers: the same text, marked.
+        let number = "<Hours24,2><Integer>";
+        assert_eq!(
+            assumed(&stamp, "<Hours24,2><Integer><Comma,.>", &en),
+            Some(Err(format!("{INVALID_FORMAT_MARK}{number}")))
+        );
+    }
+
+    /// The formatter reads a code in any case, so the refusals do too.
+    #[test]
+    fn a_refusal_reads_a_code_in_any_case() {
+        let de = Session(1031, None);
+        let day = Value::Date(crate::format::day_from_civil(2026, 6, 15), false);
+        let en = Session(1033, None);
+        for (v, template, ctx) in [
+            (&day, "<standard format,0><Comma,,>", &de),
+            (
+                &dec("-0.0004"),
+                "<precision,2:3><Sign><Integer><Decimals><Comma,.>",
+                &en,
+            ),
+        ] {
+            let r = serve(v, 0, template, (0, false), ctx);
+            assert!(r.as_ref().is_some_and(is_refused), "{template}: {r:?}");
+        }
+    }
+
+    /// Corpus PR 2963 measures 0D, 0T and 0DT on the strings of FormatCommaElementTypes.al alone.
+    #[test]
+    fn an_undefined_value_takes_only_its_measured_strings() {
+        let en = Session(1033, None);
+        // A new string on a Date; on a Time and a DateTime the same element is one main reads (`pinned_time`).
+        let new = serve(&Value::Date(0, false), 0, "<Integer><Comma,;>", (0, false), &en);
+        assert!(new.as_ref().is_some_and(is_refused), "{new:?}");
+        let measured = "<Integer><Comma,z>";
+        assert_eq!(
+            assumed(&Value::Date(0, false), measured, &en),
+            Some(Err(format!("{INVALID_FORMAT_MARK}{measured}")))
+        );
+        for v in [Value::Date(0, false), Value::Time(0), Value::DateTime(0)] {
+            assert_eq!(
+                assumed(&v, NUMBER_STRING, &en),
+                Some(Err(format!("{INVALID_FORMAT_MARK}{NUMBER_STRING}"))),
+                "{}",
+                v.describe()
+            );
+        }
+    }
+
+    /// Two elements beside a thousands character are not measured: the string is not read without them.
+    #[test]
+    fn a_declined_thousands_character_string_is_not_read_without_its_elements() {
+        let en = Session(1033, None);
+        for template in [
+            "<Sign><Integer Thousand><1000Character,.><Decimals><Comma,,><Comma,;>",
+            "<Sign><Integer Thousand><Comma,,><1000Character,.><Decimals>",
+        ] {
+            let r = run(&dec("1234.5"), 0, template, (0, false), &en);
+            assert!(r.as_ref().is_some_and(is_refused), "{template}: {r:?}");
+        }
     }
 }
