@@ -2047,6 +2047,7 @@ mod tests {
             i64::MIN,
             i64::MIN + 1,
             1 << 62,
+            i64::from(i32::MIN),
         ];
         let mut cases: Vec<(i64, i64)> = edges.iter().flat_map(|a| edges.iter().map(|b| (*a, *b))).collect();
         cases.extend((0..5_000).map(|_| (i64::from(rng.i32()) << (rng.next() % 33), i64::from(rng.i32()))));
@@ -2057,6 +2058,8 @@ mod tests {
                     pairs.push((Value::BigInteger(a), Value::Integer(small)));
                     pairs.push((Value::Integer(small), Value::BigInteger(a)));
                 }
+                pairs.push((Value::BigInteger(a), Value::Decimal(Decimal::from(b))));
+                pairs.push((Value::Decimal(Decimal::from(b)), Value::BigInteger(a)));
                 for (l, r) in pairs {
                     let shown = |res: Result<Value, Signal>| match res {
                         Ok(v) => format!("{v:?}"),
