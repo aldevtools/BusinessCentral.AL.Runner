@@ -8,7 +8,7 @@ use al_builtins::native::Signal;
 use al_testkit::{int, text};
 
 const TRANSFER: &str = r#"
-table 69964 "DS Source" { fields { field(1; Id; Integer) { } } keys { key(PK; Id) { } } }
+table 69964 "DS Source" { fields { field(1; Id; Integer) { } field(2; Amt; Decimal) { } } keys { key(PK; Id) { } key(ByAmt; Amt) { } } }
 table 69965 "DS Target"
 {
     fields { field(1; Dc; Decimal) { } field(2; Id; Integer) { } field(3; Nk; Decimal) { } }
@@ -24,6 +24,15 @@ codeunit 69966 T
         DT.AddFieldValue(S.FieldNo(Id), D.FieldNo(Id));
         DT.AddConstantValue(0.0000000000123456789199999999, D.FieldNo(Dc));
         DT.AddConstantValue(0.0000000000123456789199999999, D.FieldNo(Nk));
+        DT.CopyRows();
+    end;
+
+    procedure CopyFiltered()
+    var S: Record "DS Source"; D: Record "DS Target"; DT: DataTransfer;
+    begin
+        DT.SetTables(Database::"DS Source", Database::"DS Target");
+        DT.AddFieldValue(S.FieldNo(Id), D.FieldNo(Id));
+        DT.AddSourceFilter(S.FieldNo(Amt), '=%1', 0.0000000000123456789199999999);
         DT.CopyRows();
     end;
 
@@ -235,6 +244,18 @@ fn a_walk_over_rows_data_transfer_wrote_ends() {
     b.run_in("T", "Copy").unwrap();
     b.session.set_install_scope(false);
     assert_eq!(int(b.run_in("T", "Walk")), 1);
+}
+
+// No corpus case measures a DataTransfer filter of more than 20 decimals: on a field alone in one plain key it stays refused.
+#[test]
+fn a_long_data_transfer_filter_on_a_plain_key_field_is_refused() {
+    let mut b = al_testkit::Built::from_source(TRANSFER);
+    b.session.set_install_scope(true);
+    let refused = b.run_in("T", "CopyFiltered");
+    assert!(
+        matches!(&refused, Err(Signal::Unsupported(why)) if why.contains("filter on field Amt")),
+        "{refused:?}"
+    );
 }
 
 // RcAGetFind.al Record_SetFilter_HighScaleDecimal_UsesStoredPrecision: FindFirst reads the filter value cut as Count does.
