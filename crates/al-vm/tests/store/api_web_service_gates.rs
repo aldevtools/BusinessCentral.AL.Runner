@@ -167,7 +167,6 @@ fn a_read_that_can_reach_a_page_or_query_of_a_package_without_source_is_refused(
     for cell in [
         "Count_",
         "Empty",
-        "First",
         "ByPublisher",
         "ByServiceName",
         "PackagePage",
@@ -181,6 +180,16 @@ fn a_read_that_can_reach_a_page_or_query_of_a_package_without_source_is_refused(
             "{cell}: {why}"
         );
     }
+}
+
+/// FindFirst reads the first row in key order: it is refused only when the package's object sorts before every listed one.
+#[test]
+fn find_first_is_refused_only_when_the_package_object_sorts_first() {
+    let mut b = built(&[(ObjKind::Page, 50300)]);
+    assert_eq!(text(b.run_in("C", "First")), "Yes");
+    let mut b = built(&[(ObjKind::Page, 50000)]);
+    let why = refusal(b.run_in("C", "First"));
+    assert!(why.contains("page object 50000 \"Sym 50000\""), "{why}");
 }
 
 #[test]
