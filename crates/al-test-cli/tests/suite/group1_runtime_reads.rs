@@ -546,7 +546,9 @@ fn pages_reports_and_xml_ports_give_the_measured_cells_over_another_variable_s_s
         .filter(|(name, outcome)| match name.as_str() {
             // A form without a cell, over filters an earlier read took from the set: not read.
             "Rep_OwnSetToTime" => !matches!(outcome, Outcome::NotRun(why) if why.contains("filter group 1")),
-            "Xml_Linked_Once_Changed" => !matches!(outcome, Outcome::NotRun(why) if why.contains("LinkTable after a change")),
+            "Xml_Linked_Once_Changed" => {
+                !matches!(outcome, Outcome::NotRun(why) if why.contains("LinkTable after a change"))
+            }
             _ => *outcome != Outcome::Pass,
         })
         .collect();
