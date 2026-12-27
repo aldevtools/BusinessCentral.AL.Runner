@@ -60,7 +60,8 @@ pub(crate) struct LockingReadNote {
 
 impl Session {
     /// Notes the database read `method` of `rec` that just ended with `result`, when the record reads under RepeatableRead or
-    /// UpdLock (`record_op_unprofiled` calls this after every record method).
+    /// UpdLock (`record_op_unprofiled` calls this after every record method). A `FindSet(true)` without such a level locks
+    /// too, but no cell has it beside a locking read: it is only flagged (`TxLocks::find_for_update`).
     #[inline]
     pub(crate) fn note_locking_read(
         &mut self,
@@ -74,6 +75,11 @@ impl Session {
             ISOLATION_REPEATABLE_READ | ISOLATION_UPDLOCK
         ) {
             self.note_locking_read_cold(method, rec, args, result);
+        } else if method == RecordOp::FindSet
+            && matches!(args.first(), Some(Value::Boolean(true)))
+            && !rec.borrow().temporary
+        {
+            self.tx.open.locks.find_for_update = true;
         }
     }
 
@@ -157,11 +163,12 @@ impl Session {
     }
 
     /// Whether every locking ReadIsolation since the last Commit, on a buffer of `company` on the row `pk` of `t`, is a
-    /// read of a measured kind: every table so locked was read, no RecordRef lock beside them.
+    /// read of a measured kind: every table so locked was read, no RecordRef lock and no `FindSet(true)` beside them.
     pub(super) fn locking_reads_measured(&self, t: &TableDef, company: &Option<String>, pk: &[Value]) -> bool {
         let locks = &self.tx.open.locks;
         !locks.locking_reads.is_empty()
             && locks.recordref_locks.is_empty()
+            && !locks.find_for_update
             && locks
                 .isolation_lock_tables
                 .iter()
@@ -259,15 +266,19 @@ fn measured_step(r: &LockingReadNote, own: bool, pk: &[Value]) -> bool {
         return false;
     }
     let updlock = r.level == ISOLATION_UPDLOCK;
+    let other_row = r.key.as_deref().is_some_and(|k| !same_key(k, pk));
     match (r.form, own) {
-        // UpdLock: `ro`, `rs`, `kg` and "CRT Stale Lock Elsewhere Tests" GetByKey. RepeatableRead: the own table only.
-        (LockingRead::Get, own) => own || updlock,
+        // UpdLock: `ro`, `rs`, `kg` and "CRT Stale Lock Elsewhere Tests" GetByKey. RepeatableRead: another row of the own
+        // table only ("CRT Stale ReadIsolation Tests" OwnModify_RepeatableRead_GetOtherRow); whether such a Get of the
+        // buffer's own row is row contact is not measured.
+        (LockingRead::Get, true) => updlock || other_row,
+        (LockingRead::Get, false) => updlock,
         // `kr`, FilteredFind, `kp`: the other table, at both levels.
         (LockingRead::FindFirst, false) => true,
         // `kn`, and corpus:"LT WB P4 Stale Buffer" for Find.
         (LockingRead::FindLast | LockingRead::Find, false) => updlock,
         // The pinned cell: the own table, filtered to another row by its key.
-        (LockingRead::FindSet, true) => updlock && r.key.as_deref().is_some_and(|k| !same_key(k, pk)),
+        (LockingRead::FindSet, true) => updlock && other_row,
         _ => false,
     }
 }
