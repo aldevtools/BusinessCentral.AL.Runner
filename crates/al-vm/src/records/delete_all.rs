@@ -78,7 +78,11 @@ impl Session {
     ) -> Result<Value, Signal> {
         self.tenant_set_truncate(cx, t, rec)?;
         self.note_truncate_write(rec, t, argument);
-        self.truncate(t, rec, reset)
+        let out = self.truncate(t, rec, reset);
+        let counter = self.store.change_counter();
+        self.effect_log
+            .bulk_ended(t.object, crate::state::TxWriteKind::Truncate, counter);
+        out
     }
 
     /// The rows of `delete_all_selected` one by one, each a `Delete` of `run` with its triggers and events, on one fresh set of

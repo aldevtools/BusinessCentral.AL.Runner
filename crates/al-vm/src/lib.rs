@@ -108,7 +108,11 @@ mod delete_mask;
 mod dev_endpoint_ui;
 mod dispatch;
 pub mod dotnet;
+mod effect_log;
 mod effects;
+pub use effect_log::{
+    Check as EffectCheck, Checked as EffectChecked, Mark as EffectMark, Role as EffectRole, Window as EffectWindow,
+};
 pub mod emit_version;
 mod enum_caption_ml;
 mod enum_list_order;
@@ -214,6 +218,7 @@ mod run_page_link_open;
 mod session_fields;
 mod sessionops;
 mod setrange_convert;
+mod sleep_budget;
 mod slot_default;
 mod sqlcount;
 mod sqltime;
@@ -1117,6 +1122,8 @@ pub struct Session {
     pub(crate) writes: al_data::memory::WriteClock,
     /// How many times the store rolled back (`rollback_transaction`): a rollback takes rows back and moves neither count above.
     pub(crate) rollbacks: u64,
+    /// What the session did between two points, in order (ADR-087, `effect_log.rs`).
+    pub(crate) effect_log: effect_log::EffectLog,
     /// The highest SystemRowVersion install code gave a row (`Session::mark_install_end`): a row at or below it was
     /// written by install code (ADR-046 amendment 1, A2 item d).
     pub(crate) install_row_version: i64,
@@ -1637,6 +1644,7 @@ impl Session {
             next_row_version: restored_row_version,
             writes: al_data::memory::WriteClock::default(),
             rollbacks: 0,
+            effect_log: Default::default(),
             install_row_version: restored_row_version,
             restored_row_version,
             session_id_override: None,
@@ -1884,7 +1892,9 @@ impl Session {
         self.note_row_locks_rollback();
         self.note_rollback_for_stale_rule();
         self.split_changes_forgotten();
+        let before = self.store.change_counter();
         al_data::Store::rollback(&mut self.store);
+        self.effect_log.tx_end(false, before, self.store.change_counter());
         (self.tx.followed).rolled_back(self.tx.committed_row_version);
         self.rollbacks += 1;
         self.crm_rolled_back();
@@ -2339,6 +2349,32 @@ impl Session {
     /// Calls routine `routine` of `object` on `instance`. Returns the return
     /// value and the final values of all parameters (for `var` write-back).
     pub fn call(
+        &mut self,
+        object: usize,
+        routine: usize,
+        instance: Rc<RefCell<Instance>>,
+        args: Vec<Value>,
+    ) -> Result<(Value, Vec<Value>), Signal> {
+        self.call_as(EffectRole::Unnamed, object, routine, instance, args)
+    }
+
+    /// [`Session::call`] by a caller that names what starts the run (ADR-087, `effect_log.rs`): the effect log notes the
+    /// run's begin and end with `role`.
+    pub fn call_as(
+        &mut self,
+        role: EffectRole,
+        object: usize,
+        routine: usize,
+        instance: Rc<RefCell<Instance>>,
+        args: Vec<Value>,
+    ) -> Result<(Value, Vec<Value>), Signal> {
+        self.effect_log.run_begin(role, object, routine);
+        let r = self.call_from_outside(object, routine, instance, args);
+        self.effect_log.run_end(role, || effect_log::ended(&r));
+        r
+    }
+
+    fn call_from_outside(
         &mut self,
         object: usize,
         routine: usize,
@@ -2846,29 +2882,6 @@ impl Session {
             .collect();
         out.sort_unstable();
         out
-    }
-
-    /// Starts the count of the time `Sleep` asks for in one test (al-runner issue 5605): `Sleep` does not wait, but when
-    /// the sum of what it asked for in the test goes past `limit`, the test is stopped as the CPU limit stops it. `None`:
-    /// no limit; the count still runs, for [`Session::slept_in_test_ms`].
-    pub fn start_sleep_budget(&mut self, limit: Option<std::time::Duration>) {
-        self.sleep_budget = limit.map(|l| i64::try_from(l.as_millis()).unwrap_or(i64::MAX));
-        self.slept_in_test = 0;
-    }
-
-    /// The time `Sleep` has asked for since [`Session::start_sleep_budget`], in milliseconds.
-    pub fn slept_in_test_ms(&self) -> i64 {
-        self.slept_in_test
-    }
-
-    /// Whether the `Sleep` calls of the test went past its limit (the test was stopped for it).
-    pub fn sleep_budget_passed(&self) -> bool {
-        self.sleep_budget.is_some_and(|l| self.slept_in_test > l)
-    }
-
-    /// Ends the count of [`Session::start_sleep_budget`]: `Sleep` outside a test counts toward no limit.
-    pub fn end_sleep_budget(&mut self) {
-        self.sleep_budget = None;
     }
 
     /// Rearms the stop flag for the next test.
