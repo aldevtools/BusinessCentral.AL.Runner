@@ -74,7 +74,8 @@ impl Session {
         };
         if matches!(current, Value::Text(_)) && self.has_source(st) {
             let host = self.page_rec(st);
-            if st.borrow().cursor != Cursor::Row || self.stored_row(&host)?.is_none() {
+            let on_row = st.borrow().cursor == Cursor::Row;
+            if !on_row || self.stored_row(&host)?.is_none() {
                 return Err(refused("the variable's type or held value"));
             }
         }
