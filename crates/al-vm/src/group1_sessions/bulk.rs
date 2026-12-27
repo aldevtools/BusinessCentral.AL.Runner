@@ -66,6 +66,29 @@ fn show_view(row: &mut RecordState, view: &RecordState, key: usize) {
     }
 }
 
+/// A RecordRef or FieldRef member that reads the view [`show_view`] gave `rec` counts as assumed. A member that runs as a
+/// record method (`Count`, `FindSet`) is noted there (`Session::by_value_view_marks`).
+pub(crate) fn note_shown_view_read(member: &str, rec: &Rec) {
+    let reads = matches!(
+        member,
+        "GetFilters"
+            | "HasFilter"
+            | "GetView"
+            | "CurrentKey"
+            | "CurrentKeyIndex"
+            | "Ascending"
+            | "Mark"
+            | "MarkedOnly"
+            | "GetFilter"
+            | "GetRangeMin"
+            | "GetRangeMax"
+    );
+    const SHOWN: Assumption = Assumption::GroupOneFilterFormsOtherVariable;
+    if reads && rec.borrow().view_assumptions.contains(&SHOWN) {
+        assume(SHOWN);
+    }
+}
+
 impl Session {
     /// `rows`, the rows a statement of `op` on `rec` found, to run one by one. The rows of a `ModifyAll` come in ascending order
     /// and run in the order of `rec`; the caller of a `DeleteAll` did this already (`delete_all_in_scan_order`).

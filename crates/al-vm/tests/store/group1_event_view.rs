@@ -3,6 +3,7 @@
 //! tests/al-language/datatypes/record/filtergroup/G1mDatabaseEventSet.al; BC 27.5, 28.5 and 29.0 give the same text). A line
 //! of the log is one event: the row, the filters per group and Count().
 
+use al_builtins::assumptions::Assumption;
 use al_testkit::text;
 
 const SRC: &str = r#"
@@ -20,7 +21,9 @@ table 50100 "G1V Item"
 codeunit 50101 "G1V Log"
 {
     SingleInstance = true;
-    var Text: Text; Act: Text;
+    var Text: Text; Act: Text; OneRead: Text;
+    procedure ReadOnly(NewRead: Text) begin OneRead := NewRead; end;
+    procedure Only(): Text begin exit(OneRead); end;
     procedure Add(Line: Text) begin Text += Line + '|'; end;
     procedure Take() Result: Text begin Result := Text; Text := ''; end;
     procedure Arm(NewAct: Text) begin Act := NewAct; end;
@@ -42,7 +45,16 @@ codeunit 50102 "G1V Subs"
     local procedure OnMod(RecRef: RecordRef) begin See('m', RecRef); First(RecRef); end;
 
     [EventSubscriber(ObjectType::Codeunit, Codeunit::"Global Triggers", 'OnDatabaseDelete', '', false, false)]
-    local procedure OnDel(RecRef: RecordRef) begin See('d', RecRef); First(RecRef); end;
+    local procedure OnDel(RecRef: RecordRef)
+    begin
+        case Log.Only() of
+            '': begin See('d', RecRef); First(RecRef); end;
+            'GetFilters': Log.Add(RecRef.GetFilters());
+            'GetView': Log.Add(RecRef.GetView(false));
+            'GetFilter': Log.Add(RecRef.Field(2).GetFilter());
+            'Value': Log.Add(Format(RecRef.Field(1).Value));
+        end;
+    end;
 
     local procedure See(Ev: Text; var RecRef: RecordRef)
     var G: Integer; Line: Text;
@@ -115,6 +127,21 @@ codeunit 50103 C
         Log.Arm('nest');
         W.DeleteAll();
         exit(Result());
+    end;
+
+    procedure EventReadsGetFilters(): Text begin exit(OneRead('GetFilters')); end;
+    procedure EventReadsGetView(): Text begin exit(OneRead('GetView')); end;
+    procedure EventReadsGetFilter(): Text begin exit(OneRead('GetFilter')); end;
+    procedure EventReadsValue(): Text begin exit(OneRead('Value')); end;
+
+    local procedure OneRead(What: Text): Text
+    var W: Record "G1V Item";
+    begin
+        Seed();
+        Log.ReadOnly(What);
+        W.SetFilter(Qty, '<=1');
+        W.DeleteAll();
+        exit(Log.Take());
     end;
 
     procedure DeleteAllSecondFilter(): Text
@@ -239,4 +266,21 @@ fn delete_all_of_another_variable_over_a_set_of_two_filters_is_refused() {
 fn delete_all_with_a_flowfield_filter_and_a_database_event_is_refused() {
     let why = al_testkit::refusal(al_testkit::run_in(SRC, "C", "DeleteAllFlowFieldFilter"));
     assert!(why.contains("DeleteAll with a filter on a FlowField"), "{why}");
+}
+
+/// An event that reads the statement's view through its RecordRef makes a flagged pass, one that reads a field does not.
+#[test]
+fn a_read_of_the_view_of_a_delete_all_event_counts_as_assumed() {
+    let marked = |procedure: &str| {
+        al_builtins::assumptions::take_hits();
+        let text = run(procedure);
+        (
+            text,
+            al_builtins::assumptions::take_hits().contains(&Assumption::GroupOneFilterFormsOtherVariable),
+        )
+    };
+    assert_eq!(marked("EventReadsGetFilters"), ("Qty: <=1|".into(), true));
+    assert!(marked("EventReadsGetView").1);
+    assert_eq!(marked("EventReadsGetFilter"), ("<=1|".into(), true));
+    assert_eq!(marked("EventReadsValue"), ("1|".into(), false));
 }
