@@ -985,7 +985,10 @@ impl Session {
                                 } else {
                                     Self::parse_filter_text
                                 };
+                                // SetView reads back a caption GetView wrote (corpus-pr2963:FilterTextEnumReads.al).
+                                let written = runtime && kind == "FILTER";
                                 al_builtins::filter::with_date_context(date_ctx, || parse(self, value, &ty))
+                                    .or_else(|e| self.written_member_or(e, written, t, pos, value))
                                     .map_err(|e| Signal::unsupported(format!("SetView: {e}")))?
                             }
                         };

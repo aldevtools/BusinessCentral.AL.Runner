@@ -51,6 +51,20 @@ fn leading_term<'t>(written: &[String], text: &'t str) -> Option<(usize, &'t str
 }
 
 impl Session {
+    /// What a filter text the parser answers with `error` gives: the members it names where the call is `measured`
+    /// (`Record.SetFilter` from AL without placeholder arguments, SetView from AL with `FILTER()`), else `error`.
+    pub(crate) fn written_member_or(
+        &self,
+        error: String,
+        measured: bool,
+        t: &TableDef,
+        pos: usize,
+        text: &str,
+    ) -> Result<FilterExpr, String> {
+        let read = measured.then(|| self.read_written_member_filter(t, pos, text));
+        read.flatten().ok_or(error)
+    }
+
     /// The filter of a text that names members of the Enum or Option field at `pos` as a filter text writes them: one member,
     /// a list of them with `|`, or `<>` before one. `None` for every other text, field and language.
     pub(crate) fn read_written_member_filter(&self, t: &TableDef, pos: usize, text: &str) -> Option<FilterExpr> {
