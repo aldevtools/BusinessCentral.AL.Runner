@@ -80,7 +80,12 @@ pub(super) fn key_order(r: &al_builtins::value::RecordState) -> KeyOrder {
 /// direction the view or the decision left on it.
 pub(super) fn order_gave_key(inst: &Inst, node: usize, r: &al_builtins::value::RecordState) -> bool {
     let node = node.to_string();
-    r.company.is_none() && inst.borrow().xp_text.iter().any(|(k, v)| *k == XP_ORDER_KEY && *v == node)
+    r.company.is_none()
+        && inst
+            .borrow()
+            .xp_text
+            .iter()
+            .any(|(k, v)| *k == XP_ORDER_KEY && *v == node)
 }
 
 /// Whether the SourceTableView of table element `node`, just applied to its record `r`, has an ORDER without a sorting that gives
@@ -109,11 +114,7 @@ pub(super) fn order_gives_key(
         return false;
     }
     let (key, adhoc, ascending, field_descending) = left;
-    let cell_record = adhoc.is_none()
-        && *field_descending == 0
-        && unfiltered
-        && !r.marked_only
-        && r.company.is_none();
+    let cell_record = adhoc.is_none() && *field_descending == 0 && unfiltered && !r.marked_only && r.company.is_none();
     if !cell_record {
         return false;
     }
