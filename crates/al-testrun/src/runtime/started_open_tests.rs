@@ -10,6 +10,7 @@ const BASE: &str = r#"
 table 50900 Seen { fields { field(1; Id; Integer) { AutoIncrement = true; } field(2; E; Text[250]) { } } keys { key(PK; Id) { } } }
 table 50901 Other { fields { field(1; Id; Integer) { } field(2; N; Integer) { } } keys { key(PK; Id) { } } }
 table 50942 Arm { fields { field(1; Id; Integer) { } } keys { key(PK; Id) { } } }
+table 2000000026 Integer { fields { field(1; Number; Integer) { } } keys { key(PK; Number) { } } }
 codeunit 50945 Nothing { trigger OnRun() begin end; }
 codeunit 50946 ReadsOther { trigger OnRun() var O: Record Other; begin if O.FindFirst() then; end; }
 codeunit 50904 Started { trigger OnRun() var S: Record Seen; begin S.E := 'run'; S.Insert(); end; }
@@ -301,10 +302,14 @@ const SYSTEM_INITIALIZATION: &str = "codeunit 150 \"System Initialization\" { [I
 
 /// What `Starter.Start` answers in an app under test with `subs`, which depends on System Application.
 fn started_after_microsoft(subs: &[String]) -> String {
-    let src = format!("{BASE} {}", subs.concat());
+    call(&mut session_after_microsoft(BASE, subs), "Start")
+}
+
+fn session_after_microsoft(base: &str, subs: &[String]) -> Session {
+    let src = format!("{base} {}", subs.concat());
     let apps: [App<'_>; 2] = [("S", &[], SYSTEM_INITIALIZATION, false), ("A", &[0], &src, true)];
     let ids = [al_ir::SYSTEM_APPLICATION_APP_ID.to_string(), "app1".to_string()];
-    call(&mut session_of(program_with_ids(&ids, &apps)), "Start")
+    session_of(program_with_ids(&ids, &apps))
 }
 
 fn initialization_sub(event: &str, body: &str) -> String {
@@ -973,17 +978,27 @@ fn set_after_read(before: &str, read: &str) -> String {
 
 /// What `Starter.StartArmed` answers when an OnCompanyOpen subscriber of the session it starts runs `body`.
 fn subscriber_after(before: &str, body: &str) -> String {
-    let base = BASE.replace(
+    subscriber_after_with(before, body, "")
+}
+
+/// The base objects, whose Starter has a `Prepare` that runs `before`.
+fn base_with_prepare(before: &str) -> String {
+    BASE.replace(
         "procedure ReadSeen()",
-        &format!("procedure Prepare(): Text var A: Record Arm; begin {before} end; procedure ReadSeen()"),
-    );
+        &format!("procedure Prepare(): Text var A: Record Arm; O: Record Other; N: Record Integer; I: Integer; begin {before} end; procedure ReadSeen()"),
+    )
+}
+
+/// [`subscriber_after`] with the objects `other` in an app that depends on the one under test.
+fn subscriber_after_with(before: &str, body: &str, other: &str) -> String {
+    let base = base_with_prepare(before);
     let src = format!(
         "{base} table 50952 Counts {{ fields {{ field(1; Id; Integer) {{ }} field(2; Arms; Integer) {{ FieldClass = FlowField; CalcFormula = count(Arm); }}
         field(3; HasArm; Boolean) {{ FieldClass = FlowField; CalcFormula = exist(Arm); }} }} keys {{ key(PK; Id) {{ }} }} }}
         codeunit 50951 Sets {{ [EventSubscriber(ObjectType::Codeunit, Codeunit::\"Company Triggers\", 'OnCompanyOpen', '', false, false)]
-        local procedure S() var A: Record Arm; O: Record Other; C: Record Counts; L: Record Seen; begin {body} end; }}"
+        local procedure S() var A: Record Arm; O: Record Other; C: Record Counts; L: Record Seen; N: Record Integer; begin {body} end; }}"
     );
-    let mut s = session(&[("A", &[], &src, true)]);
+    let mut s = session(&[("A", &[], &src, true), ("X", &[0], other, false)]);
     call(&mut s, "Prepare");
     call(&mut s, "StartArmed")
 }
@@ -1025,5 +1040,83 @@ fn a_set_after_a_read_no_cell_measured_takes_effect() {
         );
         let got = subscriber_after("", &read);
         assert_eq!(got, "true:open;run;", "{read}");
+    }
+}
+
+/// `n` rows of `Other`, committed, and then `read`.
+fn rows_and(n: u32, read: &str) -> String {
+    format!("for I := 1 to {n} do begin O.Id := I; O.Insert(); end; Commit(); {read}")
+}
+
+/// A read the test session made decides what a later one of the same table does, by the view of the later one and by the rows a
+/// FindSet read (corpus PR 2939, assumption `company-open-pending-transaction`: Mixed_*, FindSetToEnd_5000Rows, FindSetHalf_1000Rows).
+/// Where no cell is, the set takes effect.
+#[test]
+fn a_set_after_a_read_in_another_view_or_of_many_rows() {
+    let opens = "true:run;";
+    let to_end = "if O.FindSet() then repeat until O.Next() = 0;";
+    let one = "O.SetRange(Id, 1);";
+    for (n, before, read, answer) in [
+        (1, "if O.Count() = 1 then;", "if O.IsEmpty() then;", "false:"),
+        (1, "if O.Get(1) then;", "if O.Count() = 1 then;", "false:"),
+        (1, "if O.Get(1) then;", "if O.FindFirst() then;", opens),
+        (2, "if O.Get(2) then;", "if O.FindFirst() then;", opens),
+        (3, to_end, "O.Reset(); if O.FindFirst() then;", opens),
+        (
+            3,
+            "O.FindSet(); O.Next();",
+            "O.Reset(); if O.FindFirst() then;",
+            "false:",
+        ),
+        (1001, to_end, "O.Reset(); if O.FindFirst() then;", opens),
+        (5000, to_end, "O.Reset(); if O.FindFirst() then;", "false:"),
+        (5000, to_end, "O.Reset(); if O.Count() = 5000 then;", opens),
+    ] {
+        let got = set_after_read(&rows_and(n, before), &format!("{one} {read}"));
+        assert!(got.starts_with(answer), "{n} rows, {before} | {read}: {got}");
+    }
+}
+
+/// No read of a platform table is judged by the cells of the app tables (corpus PR 2939, Table_INT and Table_USER): the server
+/// computes the rows of a virtual table, and others use the system tables too. Nor is one of a table that another app extends.
+#[test]
+fn a_set_after_a_read_of_another_kind_of_table() {
+    let virtual_table = ["Count() = 1", "FindFirst()", "IsEmpty()", "Get(5)"];
+    for read in virtual_table {
+        let before = "if N.FindFirst() then; if N.IsEmpty() then; if N.Get(5) then;";
+        let got = set_after_read(before, &format!("N.SetRange(Number, 5); if N.{read} then;"));
+        assert_eq!(got, "true:run;", "{read}");
+    }
+    let extension = "tableextension 50990 OtherExt extends Other { fields { field(50990; X; Integer) { } } }";
+    let set = "if O.Count() = 1 then; CurrentTransactionType(TransactionType::Update);";
+    let own_app = subscriber_after(&rows_and(1, ""), set);
+    let other_app = subscriber_after_with(&rows_and(1, ""), set, extension);
+    assert_eq!((&own_app[..6], other_app.as_str()), ("false:", "true:run;"));
+}
+
+/// A read in OnAfterInitialization of System Application starts the transaction as one in OnCompanyOpen does (corpus PR 2939,
+/// AfterInit_SAMEEVENT and AfterInit_COMPANYOPEN).
+#[test]
+fn a_set_after_a_read_in_on_after_initialization() {
+    let set = "CurrentTransactionType(TransactionType::Update);";
+    let read = "if O.Count() = 1 then;";
+    for (before, first, later, opens) in [
+        ("", format!("{read} {set}"), "", false),
+        ("", read.to_string(), set, false),
+        ("", String::new(), set, true),
+        (read, read.to_string(), set, true),
+        (read, format!("{read} {set}"), "", true),
+    ] {
+        let subs = [
+            initialization_sub("OnAfterInitialization", &first),
+            sub(50920, "OnCompanyOpen", later),
+        ];
+        let mut s = session_after_microsoft(&base_with_prepare(&rows_and(1, before)), &subs);
+        call(&mut s, "Prepare");
+        assert_eq!(
+            call(&mut s, "Start").starts_with("true:"),
+            opens,
+            "{before} | {first} | {later}"
+        );
     }
 }

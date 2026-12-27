@@ -178,7 +178,7 @@ impl Session {
             return None;
         }
         match (isolation, at) {
-            (ISOLATION_READ_UNCOMMITTED, _) => Some(View::Other),
+            (ISOLATION_READ_UNCOMMITTED, _) => Some(View::Mark),
             (1.., _) => None,
             (_, BROWSE) => Some(View::Browse),
             (_, SNAPSHOT) => Some(View::Snapshot),
@@ -188,10 +188,11 @@ impl Session {
             }
             _ if other_key => match method {
                 RecordOp::Count => Some(View::Plain),
-                RecordOp::FindFirst | RecordOp::FindLast => Some(View::Other),
+                RecordOp::FindFirst | RecordOp::FindLast => Some(View::Key),
                 _ => None,
             },
-            _ if r.marked_only || !r.filters.is_empty() => Some(View::Other),
+            _ if r.marked_only => Some(View::Mark),
+            _ if !r.filters.is_empty() => Some(View::Filter),
             _ if own_view => Some(View::RecordRef),
             _ => Some(View::Plain),
         }

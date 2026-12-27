@@ -27,8 +27,12 @@ pub enum View {
     Plain,
     Browse,
     Snapshot,
-    /// Filtered, marked, ReadUncommitted, or a FindFirst or FindLast in another key.
-    Other,
+    /// Filtered, by a filter group or a FlowFilter too.
+    Filter,
+    /// Marked, or under ReadIsolation ReadUncommitted: the same cells.
+    Mark,
+    /// In another key. A Count in another key is [`View::Plain`].
+    Key,
     /// Under ReadIsolation UpdLock or RepeatableRead.
     Locking,
     /// An IsEmpty or a FindSet through a RecordRef. A Count, FindFirst, FindLast or Get through one is [`View::Plain`].
@@ -79,7 +83,7 @@ pub struct Cached<K> {
     /// The plain reads that returned a row, and those that did not.
     found: Kinds,
     empty: Kinds,
-    /// The reads with [`View::Other`], and whether one was [`View::Locking`].
+    /// The reads with [`View::Filter`], [`View::Mark`] or [`View::Key`], and whether one was [`View::Locking`].
     other: Kinds,
     locking: bool,
     /// The keys a Get asked for. `false`: a write since then that no cell has.
@@ -217,7 +221,11 @@ impl<K: Ord> Cached<K> {
             // after the FINDSET cells of the same codeunit).
             View::RecordRef if read.kind == Set && !read.found && self.empty.has(Set) => Answer::Known(true),
             View::Snapshot if (three && same) || (read.kind == Count && self.is_untouched()) => Answer::Known(false),
-            View::Other if three && same && self.other == Kinds::default() && !self.locking => Answer::Known(false),
+            View::Filter | View::Mark | View::Key
+                if three && same && self.other == Kinds::default() && !self.locking =>
+            {
+                Answer::Known(false)
+            }
             _ => Answer::NotMeasured,
         }
     }
@@ -267,9 +275,9 @@ impl<K: Ord> Cached<K> {
         }
         match read.view {
             View::Locking => self.locking = true,
-            View::Other if three => self.other.add(read.kind),
+            View::Filter | View::Mark | View::Key if three => self.other.add(read.kind),
             View::RecordRef if self.answers(&read) == Answer::Known(true) => (),
-            View::Other | View::RecordRef => self.other_read(),
+            View::Filter | View::Mark | View::Key | View::RecordRef => self.other_read(),
             View::Plain | View::Browse | View::Snapshot => match (read.kind, read.key) {
                 // The Get cells at Browse and Snapshot of "LT CTX Tests" ran before Read_GET_U, whose Get was answered.
                 (Get, Some(key)) => _ = self.gets.insert(key, true),
@@ -361,9 +369,9 @@ mod tests {
             let earlier = |v| after(&[read(kind, v)]).answers(&read(kind, View::Plain));
             let later = |v| after(&[read(kind, View::Plain)]).answers(&read(kind, v));
             assert_eq!([View::Browse, View::Snapshot].map(earlier), [yes, yes], "{kind:?}");
-            assert_eq!([View::Other, View::Locking].map(earlier), [no, no], "{kind:?}");
+            assert_eq!([View::Filter, View::Locking].map(earlier), [no, no], "{kind:?}");
             assert_eq!(
-                [View::Browse, View::Snapshot, View::Other].map(later),
+                [View::Browse, View::Snapshot, View::Filter].map(later),
                 [yes, no, no],
                 "{kind:?}"
             );
@@ -372,8 +380,8 @@ mod tests {
             let snapshot = after(&[]).answers(&read(kind, View::Snapshot));
             let count = kind == Count;
             assert_eq!(snapshot, if count { no } else { Answer::NotMeasured }, "{kind:?}");
-            let twice = after(&[read(kind, View::Other)]).answers(&read(kind, View::Other));
-            let mixed = after(&[read(kind, View::Other)]).answers(&read(IsEmpty, View::Plain));
+            let twice = after(&[read(kind, View::Filter)]).answers(&read(kind, View::Filter));
+            let mixed = after(&[read(kind, View::Filter)]).answers(&read(IsEmpty, View::Plain));
             assert_eq!([twice, mixed], [Answer::NotMeasured; 2], "{kind:?}");
         }
     }
@@ -441,7 +449,7 @@ mod tests {
         c.subscriber_starts();
         assert_eq!(c.answers(&plain(Set)), no);
         c.next(false);
-        assert_eq!([Set, IsEmpty].map(|k| c.answers(&plain(k))), [Answer::NotMeasured, yes]);
+        assert_eq!([Set, IsEmpty].map(|k| c.answers(&plain(k))), [no, yes]);
         let mut left = c.clone();
         c.next(true);
         assert_eq!([Set, FindLast].map(|k| c.answers(&plain(k))), [yes, no]);
@@ -458,6 +466,149 @@ mod tests {
             c.written(&Write::Insert(2));
             assert_eq!(c.answers(&plain(kind)), no);
         }
+    }
+
+    /// The state after the earlier plain read `name` of the tables below; `n1000`: a FindSet of 1000 rows read to its end, `half`: one left
+    /// after its second row.
+    fn earlier(name: &str) -> Cached<i32> {
+        let plain = |k| read(k, View::Plain);
+        let set = |rows: u32, end: bool| {
+            let mut c = after(&[plain(Set)]);
+            (1..rows).for_each(|_| c.next(false));
+            end.then(|| c.next(true));
+            c
+        };
+        let mut c = match name {
+            "none" => after(&[]),
+            "CN" => after(&[plain(Count)]),
+            "IE" => after(&[plain(IsEmpty)]),
+            "GT" => after(&[plain(Get)]),
+            "GM" => after(&[missing()]),
+            "FF" => after(&[plain(FindFirst)]),
+            "FL" => after(&[plain(FindLast)]),
+            "FD" => after(&[plain(Find)]),
+            "FS" => set(1, false),
+            "half" => set(2, false),
+            rows => set(rows[1..].parse().unwrap(), true),
+        };
+        c.subscriber_starts();
+        c
+    }
+
+    /// Checks the lines `earlier cell..` for the later reads in `view`; `~`: answered for the key the earlier Get asked for only.
+    fn check(view: View, lines: &str) {
+        for line in lines.lines().filter(|l| !l.trim().is_empty()) {
+            let mut words = line.split_whitespace();
+            let cache = earlier(words.next().unwrap());
+            let kinds = [Count, IsEmpty, Get, FindFirst, FindLast, Find, Set];
+            for (kind, cell) in kinds.into_iter().zip(words) {
+                let ask = |key| {
+                    cache.answers(&Read {
+                        key,
+                        ..read(kind, view)
+                    })
+                };
+                let want = match cell {
+                    "+" | "~" => Answer::Known(true),
+                    "-" => Answer::Known(false),
+                    _ => Answer::NotMeasured,
+                };
+                let own = (cell == "~" || kind == Get).then_some(1);
+                assert_eq!(ask(own), want, "{view:?} {line} / {kind:?}");
+                if cell == "~" {
+                    let other = (kind == Get).then_some(2);
+                    assert_eq!(
+                        ask(other),
+                        Answer::NotMeasured,
+                        "{view:?} {line} / {kind:?} of another row"
+                    );
+                }
+            }
+        }
+    }
+
+    /// FindSetToEnd_50/100/1000/5000Rows and FindSetHalf_1000Rows (corpus PR 2939): CN IE GT FF FL FD FS. Get and FindLast have no
+    /// cell there, and no count of rows between 1000 and 5000 has one.
+    #[test]
+    fn a_find_set_of_many_rows() {
+        check(
+            View::Plain,
+            "
+            n1    +  +  -  +  -  +  +
+            n1000 +  +  -  +  -  +  +
+            n1001 ?  ?  ?  ?  ?  ?  ?
+            n4999 ?  ?  ?  ?  ?  ?  ?
+            n5000 +  +  ?  -  ?  -  -
+            half  -  +  ?  -  ?  -  -",
+        );
+    }
+
+    /// Mixed_AfterCN/FF/FL/GT/FN_1/_2 and the FILT cells of Table_* and Kind_* (corpus PR 2939): a plain read, then one in another view.
+    #[test]
+    fn a_plain_read_and_one_in_another_view() {
+        check(
+            View::Filter,
+            "
+            none  ?  ?  ?  ?  ?  ?  ?
+            CN    -  -  -  -  -  ?  ?
+            IE    ?  -  ?  ?  ?  ?  ?
+            GT    -  -  ~  ~  ~  ?  ?
+            GM    ?  ?  ?  ?  ?  ?  ?
+            FF    -  -  -  -  -  ?  ?
+            FL    -  -  -  -  -  ?  ?
+            FD    ?  ?  ?  ?  ?  ?  ?
+            FS    ?  ?  ?  ?  ?  ?  ?
+            n1    -  -  -  -  -  ?  ?
+            half  ?  ?  ?  ?  ?  ?  ?",
+        );
+        check(
+            View::Mark,
+            "
+            none  ?  ?  ?  ?  ?  ?  ?
+            CN    -  -  -  -  -  ?  ?
+            IE    ?  ?  ?  ?  ?  ?  ?
+            GT    -  -  ~  -  -  ?  ?
+            FF    -  -  -  -  -  ?  ?
+            FL    -  -  -  -  -  ?  ?
+            FS    ?  ?  ?  ?  ?  ?  ?
+            n1    -  -  -  -  -  ?  ?",
+        );
+        // The caller calls a Count in another key plain.
+        check(
+            View::Key,
+            "
+            none  ?  ?  ?  ?  ?  ?  ?
+            CN    ?  +  -  -  -  ?  ?
+            IE    ?  ?  ?  ?  ?  ?  ?
+            GT    ?  -  ~  -  -  ?  ?
+            FF    ?  +  -  -  -  ?  ?
+            FL    ?  +  -  -  -  ?  ?
+            n1    ?  +  -  -  -  ?  ?",
+        );
+    }
+
+    /// A read that no answer explains needs a table whose every access is known, and the pairs of two methods a view that keeps the row.
+    #[test]
+    fn a_read_that_starts_needs_every_access() {
+        let rows_before = || {
+            let mut c = Cached::new(false);
+            c.note(read(Count, View::Plain));
+            c
+        };
+        for view in [View::Filter, View::Mark, View::Key, View::Snapshot] {
+            assert_eq!(
+                rows_before().answers(&read(Count, view)),
+                Answer::NotMeasured,
+                "{view:?}"
+            );
+        }
+        assert_eq!(rows_before().answers(&read(IsEmpty, View::Key)), Answer::Known(true));
+        let none = |kind| Read {
+            found: false,
+            ..read(kind, View::Filter)
+        };
+        let asked = [Count, FindFirst].map(|k| after(&[read(Count, View::Plain)]).answers(&none(k)));
+        assert_eq!(asked, [Answer::Known(false), Answer::NotMeasured]);
     }
 
     /// Read_FISEMPTY_U and ReadSame_FISEMPTY_U of "LT CTX Tests": the record's IsEmpty answers the one of a RecordRef, which leaves the cache
