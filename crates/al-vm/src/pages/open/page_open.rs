@@ -1,4 +1,5 @@
 use super::super::platform_close::Evidence;
+use super::super::request_filters::OpenTrigger;
 use super::*;
 use al_builtins::record_op::RecordOp;
 
@@ -353,7 +354,9 @@ impl Session {
         self.note_set_record_filters(st);
         let filters_before = self.filters_before_open(st);
         let caption_before = st.borrow().caption.clone();
+        let item_filters = self.request_item_filters(st);
         let opened = self.on_open_page_noting_lookup(st);
+        self.request_filters_wrote_since(st, OpenTrigger::OnOpenPage, &item_filters)?;
         // A caption OnOpenPage replaces (set in OnInit, say) stays `Elsewhere`: only OnOpenPage's own is measured.
         if caption_before.is_none() && st.borrow().caption.is_some() {
             st.borrow_mut().caption_set.changed_by_on_open_page();
@@ -423,7 +426,9 @@ impl Session {
         // A second run of the same variable does not run OnInit again (corpus:"W2 Init Tests":
         // PageVariable_RunModalTwice, BC 27.5 and 29.0); a reopened TestPage is a fresh page (`page_open`).
         if !std::mem::replace(&mut st.borrow_mut().inited, true) {
+            let item_filters = self.request_item_filters(st);
             self.run_oninit(st)?;
+            self.request_filters_wrote_since(st, OpenTrigger::OnInit, &item_filters)?;
         }
         // `Editable(false)` on the variable before it runs applies after OnInit: OnInit still
         // reads Yes (corpus pages/PWPageVariableEditable.al:221-240).

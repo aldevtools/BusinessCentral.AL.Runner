@@ -798,7 +798,7 @@ impl Session {
     }
 
     /// The name of the member an Option or Enum value holds.
-    fn member_name(&self, v: &Value) -> Option<String> {
+    pub(crate) fn member_name(&self, v: &Value) -> Option<String> {
         match v {
             Value::Option(o, names) => usize::try_from(*o).ok().and_then(|i| names.get(i)).cloned(),
             Value::Enum(id, o) => self.engine.program.objects.get(*id as usize).and_then(|obj| {

@@ -277,6 +277,7 @@ use text_control_value::TextConv;
 pub(crate) mod request;
 mod request_expr_params;
 mod request_ext_triggers;
+pub(crate) mod request_filters;
 mod request_ok_only;
 pub(crate) mod request_options;
 mod request_query_close;

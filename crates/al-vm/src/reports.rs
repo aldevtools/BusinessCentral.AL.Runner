@@ -1571,7 +1571,7 @@ impl Session {
             // apply parameters of their own and are left as they were. The stored filters come after, as on the page
             // (`show_request_page`).
             if save_as.is_none() && execute_parameters.is_none() {
-                self.hide_procedure_filters(&run)?;
+                self.hide_procedure_filters(&run, false)?;
             }
             if !given {
                 self.restore_values_unshown(inst, start, save_as.is_some())?;

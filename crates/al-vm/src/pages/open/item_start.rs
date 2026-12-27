@@ -393,7 +393,7 @@ impl Session {
                 start,
                 ItemStart::Unshown { hides: false } | ItemStart::First { hides: false }
             ) {
-                pinned.filters = self.without_procedure_filters(&rec)?.0;
+                pinned.filters = self.without_procedure_filters(&rec, false)?.0;
             }
             if page && !(by_caller && !rec.borrow().filters.is_empty()) {
                 if let Some(s) = &stored_now {

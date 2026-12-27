@@ -121,7 +121,7 @@ fn number(v: &Value) -> Option<i64> {
 }
 
 /// The number text of one token: `1`, `0..1`, `<>10` (HFS:988-:1311, HPF:1179, :2736).
-fn number_text(expr: &FilterExpr) -> Option<String> {
+pub(super) fn number_text(expr: &FilterExpr) -> Option<String> {
     match expr {
         FilterExpr::Eq(v) => number(v).map(|n| n.to_string()),
         FilterExpr::Range(Some(a), Some(b)) => match (number(a)?, number(b)?) {
@@ -148,7 +148,7 @@ fn filter_number_text(f: &FieldFilter) -> Option<String> {
 
 /// The field classes of the probes' tables (HFS:39-:73, HPF:52-:78).
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Kind {
+pub(super) enum Kind {
     Boolean,
     Option,
     Enum,
@@ -162,7 +162,7 @@ enum Kind {
 impl Session {
     /// The class of field `pos` of `table`; an Option with OptionCaptionML, an Enum with captions and a field the table does
     /// not store are `Other`.
-    fn reading_kind(&self, table: &TableDef, pos: usize) -> Kind {
+    pub(super) fn reading_kind(&self, table: &TableDef, pos: usize) -> Kind {
         let field = &table.fields[pos];
         if !field.stored {
             return Kind::Other;
@@ -407,7 +407,7 @@ impl Session {
     }
 
     /// The text of `f` with the captions of its Option field; `None` for a field without a measured OptionCaption.
-    fn caption_text(&self, table: &TableDef, f: &FieldFilter) -> Option<String> {
+    pub(super) fn caption_text(&self, table: &TableDef, f: &FieldFilter) -> Option<String> {
         self.measured_option_captions(table, f.field)?;
         self.filter_text(&self.with_option_captions(table, f.field, &f.expr))
             .ok()
