@@ -190,8 +190,6 @@ pub(crate) fn events_not_as_new(e: &EventState) -> Option<&'static str> {
 /// bookkeeping ([`BOOKKEEPING`]).
 fn events_not_as_new_rows(e: &EventState) -> Vec<Read> {
     let EventState {
-        // Compared within one company open only.
-        isolated_failures: _,
         bindings: _,
         caption_context_revision: _,
         binding_revision: _,

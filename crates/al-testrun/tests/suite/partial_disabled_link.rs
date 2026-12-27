@@ -186,9 +186,9 @@ fn assert_later(o: &[(String, Outcome)], known: bool) {
     not_run(o, "ReadsThePartialRow");
 }
 
-/// The session a partial codeunit starts opens the company first: what its subscribers can write is not known either.
+/// The session a partial codeunit starts opens the company first: what its subscribers wrote is not known either.
 #[test]
-fn a_started_session_of_a_partial_disabled_codeunit_leaves_what_its_company_open_can_write_unknown() {
+fn a_started_session_of_a_partial_disabled_codeunit_leaves_what_its_company_open_wrote_unknown() {
     let started = "StartSession(Id, Codeunit::\"Quiet Session\");";
     let o = outcomes_of("Partial Row", started, "", OPENED);
     assert_later(&o, true);
@@ -226,7 +226,7 @@ fn a_trigger_setup_a_partial_disabled_codeunit_bound_keeps_the_full_reach() {
     assert_later(&outcomes_of("Partial Row", "BindSubscription(Bound);", "", ""), false);
 }
 
-/// Two rows only a company-open subscriber names, a table for its log, and a reader of each. `{open}` is the body of the
+/// Two tables, two sequences and two keys that only a company-open subscriber names, and a reader of each. `{open}` is the body of the
 /// subscriber, which runs in a started session only.
 const NAMED: &str = r#"
 table 51803 "Opened Row" { fields { field(1; K; Code[20]) { } } keys { key(PK; K) { Clustered = true; } } }
@@ -255,127 +255,109 @@ codeunit 51844 "Named Row Reader"
     RequiredTestIsolation = Function;
     [Test] procedure ReadsTheNamedRow() var R: Record "Named Row"; begin if R.IsEmpty() then; end;
 }
+codeunit 51845 "OpenedSequence Reader"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    RequiredTestIsolation = Function;
+    [Test] procedure ReadsTheOpenedSequence() begin if NumberSequence.Exists('PDL_OPENED') then; end;
+}
+codeunit 51846 "OpenedKey Reader"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    RequiredTestIsolation = Function;
+    [Test] procedure ReadsTheOpenedKey() begin if IsolatedStorage.Contains('PDL_OPENED') then; end;
+}
+codeunit 51847 "NamedSequence Reader"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    RequiredTestIsolation = Function;
+    [Test] procedure ReadsTheNamedSequence() begin if NumberSequence.Exists('PDL_NAMED') then; end;
+}
+codeunit 51848 "NamedKey Reader"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    RequiredTestIsolation = Function;
+    [Test] procedure ReadsTheNamedKey() begin if IsolatedStorage.Contains('PDL_NAMED') then; end;
+}
 "#;
 
-/// The guard of the subscriber of [`NAMED`].
-const BACKGROUND_ONLY: &str = "if CurrentClientType() <> ClientType::Background then exit;";
 const START: &str = "StartSession(Id, Codeunit::\"Quiet Session\");";
-/// A run by an id known only at run time: the reach of a routine that holds it is not followed.
-const NOT_FOLLOWED: &str = "if N <> 0 then Codeunit.Run(N);";
-
-/// [`outcomes_of`] with the statements `before` in the partial codeunit and `open` in the company-open subscriber, which
-/// declares a record of the partial codeunit's table when `open` uses it (a declared record is in the reach).
-fn opened_by(before: &str, open: &str) -> Vec<(String, Outcome)> {
-    outcomes_of("Partial Row", before, "", &named_by(open))
+/// What the subscriber names behind a condition that does not hold, and what it changes.
+const NAMES: &str = "if N <> 0 then begin Named.Insert(); NumberSequence.Insert('PDL_NAMED'); IsolatedStorage.Set('PDL_NAMED', 'O'); end;";
+const CHANGES: &str =
+    "R.K := 'O'; R.Insert(); NumberSequence.Insert('PDL_OPENED'); IsolatedStorage.Set('PDL_OPENED', 'O');";
+/// The readers of what [`NAMES`] and [`CHANGES`] hold.
+const NAMED_READERS: [&str; 3] = ["ReadsTheNamedRow", "ReadsTheNamedSequence", "ReadsTheNamedKey"];
+const CHANGED_READERS: [&str; 3] = ["ReadsTheOpenedRow", "ReadsTheOpenedSequence", "ReadsTheOpenedKey"];
+/// A codeunit before the partial one in the chain, which leaves a row and is run as a whole.
+const FIRST: &str = r#"
+codeunit 51809 "First Writer"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    RequiredTestIsolation = Disabled;
+    [Test] procedure FirstWrites() var R: Record "Enabled Row"; begin if R.IsEmpty() then; end;
 }
+"#;
 
-/// The objects of [`opened_by`]: the company-open subscriber with the body `open`.
-fn named_by(open: &str) -> String {
+/// The outcomes with the statements `before` in the partial codeunit, `open` in the company-open subscriber and the
+/// objects `more`.
+fn opened_by(before: &str, open: &str, more: &str) -> Vec<(String, Outcome)> {
     let own = if open.contains("Own.") {
         "Own: Record \"Partial Row\";"
     } else {
         ""
     };
-    NAMED.replace("{own}", own).replace("{open}", open)
+    let objects = NAMED.replace("{own}", own).replace("{open}", open);
+    outcomes_of("Partial Row", before, "", &format!("{objects}{more}"))
 }
 
-/// A subscriber whose reach does not name what it writes (a run by an id, a RecordRef) counts by what it changed in this run
-/// only: later readers of other tables and sequences run, whether a session the codeunit started ran it or not (issue 12163).
+/// What a company-open subscriber of a started session names and did not change refuses no later reader (issue 12163),
+/// whether a session ran it or not, and whatever else its reach holds: a run by an id known only at run time, a table of
+/// the partial codeunit, session state that ends with the session.
 #[test]
-fn an_open_subscriber_that_does_not_name_what_it_writes_refuses_no_reader_of_another_table() {
-    let writes = format!("{NOT_FOLLOWED} R.K := 'O'; R.Insert(); if N <> 0 then Named.Insert();");
-    let o = opened_by(START, &writes);
-    assert_later(&o, true);
-    not_run(&o, "ReadsTheOpenedRow");
-    assert_eq!(outcome(&o, "ReadsTheNamedRow"), &Outcome::Pass, "{o:?}");
-    // The codeunit can start a session and did not.
-    let o = opened_by(&format!("if Id <> 0 then {START}"), &writes);
-    assert_later(&o, true);
-    assert_eq!(outcome(&o, "ReadsTheOpenedRow"), &Outcome::Pass, "{o:?}");
-    // The table it changed is named nowhere.
-    let unnamed = "Ref.Open(51803); Ref.Field(1).Value := 'O'; Ref.Insert(); if N <> 0 then Ref.Open(N);";
-    let o = opened_by(START, unnamed);
-    assert_later(&o, true);
-    not_run(&o, "ReadsTheOpenedRow");
-}
-
-/// A subscriber that names a table the partial codeunit writes counts by its reach when that is followed, else by what it
-/// changed.
-#[test]
-fn an_open_subscriber_that_names_a_table_of_the_partial_codeunit_counts_by_its_reach() {
-    let names = "if not Own.IsEmpty() then if Named.Insert() then;";
-    let o = opened_by(START, names);
-    assert_later(&o, true);
-    not_run(&o, "ReadsTheNamedRow");
-    assert_eq!(outcome(&o, "ReadsTheOpenedRow"), &Outcome::Pass, "{o:?}");
-    assert_later(&opened_by(START, &format!("{names} {NOT_FOLLOWED}")), true);
-}
-
-/// What ends with the started session (a bound subscriber, the work date) does not keep a subscriber from being followed:
-/// every table it names counts, changed or not.
-#[test]
-fn an_open_subscriber_that_changes_only_its_own_session_is_followed() {
-    let o = opened_by(
-        START,
-        "BindSubscription(Bound); WorkDate(20260101D); if N <> 0 then Named.Insert();",
-    );
-    assert_later(&o, true);
-    not_run(&o, "ReadsTheNamedRow");
-    assert_eq!(outcome(&o, "ReadsTheOpenedRow"), &Outcome::Pass, "{o:?}");
-}
-
-/// A started session's execution context is Normal: a subscriber that leaves at once in every context but Install or
-/// Upgrade names nothing. One that leaves in the Normal context only, or after another statement, is judged by its reach.
-#[test]
-fn an_open_subscriber_that_leaves_at_once_outside_install_names_nothing() {
-    let later = |guard: &str, names_nothing: bool| {
-        let objects = named_by("if N <> 0 then Named.Insert();").replace(BACKGROUND_ONLY, guard);
-        let o = outcomes_of("Partial Row", START, "", &objects);
+fn what_an_open_subscriber_names_but_does_not_change_refuses_no_later_reader() {
+    let not_reached = format!("if Id <> 0 then {START}");
+    for (before, open) in [
+        (START, NAMES.to_string()),
+        (&not_reached, format!("{NAMES} {CHANGES}")),
+        (START, format!("if N <> 0 then Codeunit.Run(N); {NAMES}")),
+        (START, format!("if not Own.IsEmpty() then {NAMES}")),
+        (START, format!("BindSubscription(Bound); WorkDate(20260101D); {NAMES}")),
+    ] {
+        let o = opened_by(before, &open, "");
         assert_later(&o, true);
-        match names_nothing {
-            true => assert_eq!(outcome(&o, "ReadsTheNamedRow"), &Outcome::Pass, "{guard}: {o:?}"),
-            false => not_run(&o, "ReadsTheNamedRow"),
+        for test in NAMED_READERS.iter().chain(&CHANGED_READERS) {
+            assert_eq!(outcome(&o, test), &Outcome::Pass, "{open}: {test}: {o:?}");
         }
-    };
-    for context in ["Install", "Upgrade"] {
-        let guard = format!("if Session.GetExecutionContext() <> ExecutionContext::{context} then exit;");
-        later(&guard, true);
-        later(&format!("N := 0; {guard}"), false);
     }
-    later(
-        "if Session.GetExecutionContext() <> ExecutionContext::Normal then exit;",
-        false,
-    );
 }
 
-/// A company-open subscriber of a started session renames: the tables a Rename rewrites count as written too, so a
-/// reader of a related table stays not known although the run changed no row of it.
+/// What it changed counts, table by table, sequence by sequence and key by key, wherever the partial codeunit is in the
+/// chain.
 #[test]
-fn a_rename_of_an_open_subscriber_leaves_the_related_tables_unknown() {
-    let o = outcomes_of("Partial Row", START, "", RENAMING);
-    assert_later(&o, true);
-    not_run(&o, "ReadsTheRelatedRow");
+fn what_an_open_subscriber_changed_refuses_its_later_readers_only() {
+    for more in ["", FIRST] {
+        let o = opened_by(START, &format!("{CHANGES} {NAMES}"), more);
+        assert_later(&o, true);
+        for test in CHANGED_READERS {
+            not_run(&o, test);
+        }
+        for test in NAMED_READERS {
+            assert_eq!(outcome(&o, test), &Outcome::Pass, "{test}: {o:?}");
+        }
+    }
 }
 
-/// A subscriber that renames a row of "Renamed Row" when a started session opens the company, and a reader of the table
-/// that relates to it.
-const RENAMING: &str = r#"
-table 51804 "Renamed Row" { fields { field(1; K; Code[20]) { } } keys { key(PK; K) { Clustered = true; } } }
-table 51805 "Related Row"
-{
-    fields { field(1; K; Code[20]) { } field(2; Head; Code[20]) { TableRelation = "Renamed Row"; } }
-    keys { key(PK; K) { Clustered = true; } }
+/// A table its reach does not name counts too when it changed it.
+#[test]
+fn a_table_an_open_subscriber_changed_without_naming_it_refuses_its_later_reader() {
+    let unnamed = "Ref.Open(51803); Ref.Field(1).Value := 'O'; Ref.Insert(); if N <> 0 then Ref.Open(N);";
+    let o = opened_by(START, unnamed, "");
+    assert_later(&o, true);
+    not_run(&o, "ReadsTheOpenedRow");
 }
-codeunit 51805 "Renaming Subscriber"
-{
-    [EventSubscriber(ObjectType::Codeunit, Codeunit::"Company Triggers", 'OnCompanyOpenCompleted', '', false, false)]
-    local procedure Opened() var R: Record "Renamed Row"; begin if R.Get('A') then R.Rename('B'); end;
-}
-codeunit 51844 "Related Row Reader"
-{
-    Subtype = Test;
-    TestPermissions = Disabled;
-    RequiredTestIsolation = Function;
-    [Test] procedure ReadsTheRelatedRow() var R: Record "Related Row"; begin if R.IsEmpty() then; end;
-}
-"#;

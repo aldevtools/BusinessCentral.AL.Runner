@@ -127,7 +127,6 @@ impl Session {
     /// The subscriber of `frame` raised an error: its writes since its last Commit are gone, and the transaction is as at its
     /// start.
     pub(crate) fn isolated_subscriber_failed(&mut self, frame: IsolatedFrame) {
-        self.events.isolated_failures += 1;
         let (restored, phase) = self.isolated_subscriber_restore(frame);
         self.undo_isolated_subscriber(restored, phase);
     }

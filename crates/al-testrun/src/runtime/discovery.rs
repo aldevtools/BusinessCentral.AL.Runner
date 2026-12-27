@@ -509,9 +509,7 @@ pub(super) fn run_pass(
             Some(why) => {
                 session.rollback_transaction();
                 touched.extend(tables_touched(lowered, oi, r));
-                let left = super::not_run_link::left_by_routine(engine, lowered, oi, r);
-                touched.extend(&left.opens.writes);
-                unbounded |= left.tables().is_none();
+                unbounded |= super::not_run_link::writes_unbounded(engine, lowered, oi, r);
                 unfinished.get_or_insert_with(|| {
                     format!(
                         "BcContainerHelper's discovery pass runs the OnRun trigger of {name}, and {why}: what the pass left for the tests is not known"

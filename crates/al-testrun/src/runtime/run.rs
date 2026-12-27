@@ -1770,35 +1770,30 @@ fn carry_disabled(
             at_start,
         ),
     };
-    let left = partial.then(|| super::not_run_link::partial_reach((engine, lowered), object, own));
-    if let Some((left, measured)) = &left {
-        // The company open of a session it can start names tables that its own routines do not.
-        tables.extend(if *measured {
-            &left.reach.writes
-        } else {
-            &left.opens.writes
-        });
-        let changeable = left.tables().filter(|_| !runner_disabled);
+    let reach = partial.then(|| super::not_run_link::partial_reach((engine, lowered), object, own));
+    if let Some((reach, measured)) = &reach {
+        if *measured {
+            tables.extend(&reach.writes);
+        }
+        let changeable = (super::not_run_link::tables_changeable(engine, lowered, reach)).filter(|_| !runner_disabled);
         let triggers = (runner.flatten()).map(|r| super::not_run_link::runner_changes(engine, lowered, r));
         tables.extend(triggers.into_iter().flatten());
         for r in routines.clone() {
             let touched = tables_touched(lowered, object, r).into_iter();
-            tables.extend(touched.filter(|t| changeable.is_none_or(|c| c.contains(t))));
-            unbounded |= !measured
-                && unfinished.is_some()
-                && super::not_run_link::left_by_routine(engine, lowered, object, r)
-                    .tables()
-                    .is_none();
+            tables.extend(touched.filter(|t| changeable.as_ref().is_none_or(|c| c.contains(t))));
+            unbounded |=
+                !measured && unfinished.is_some() && super::not_run_link::writes_unbounded(engine, lowered, object, r);
         }
     }
     // Isolated storage and number sequences carry over as well; who reads them later is followed only for the
     // sequences of `disabled_unpinned`.
     let changed = session.storage_set_differ(&start);
-    // A test runner codeunit (`runner_disabled`) can change either store in its own triggers.
-    let changeable = match &left {
+    // A test runner codeunit (`runner_disabled`) can change either store in its own triggers. What the company open of a
+    // started session changed is in `changed` by name, and widens nothing (issue 12163).
+    let changeable = match &reach {
         None => al_vm::StorageKinds::NONE,
         Some(_) if runner_disabled => al_vm::StorageKinds::ALL,
-        Some((left, _)) => changed.kinds | super::not_run_link::storage_changeable(&left.reach),
+        Some((reach, _)) => super::not_run_link::storage_changeable(reach),
     };
     let storage = super::carry_after::widen_changed(changeable, changed);
     let followed = !partial && !runner_disabled && session.rollbacks_made() == rollbacks_at_start;
@@ -2199,7 +2194,7 @@ pub(crate) struct Carried {
     /// (`chain_walk.rs` `known_run`). The tables earlier links left stay known: a later link writes only its own
     /// `tables`.
     pub unknown: BTreeSet<u32>,
-    /// `tables` do not bound what a link that did not run to its end left (`not_run_link::LeftBehind::tables`: a part of
+    /// `tables` do not bound what a link that did not run to its end left (`not_run_link::writes_unbounded`: a part of
     /// its reach is not known or writes a table not known statically, such as through a RecordRef), or a discovery pass
     /// that did not run to its end left it. Every table of `tables` counts as not known (`carry_after.rs` `After::new`),
     /// those later links add included (`carry_after.rs` `follow`): main's answer.

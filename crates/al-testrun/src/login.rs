@@ -268,21 +268,6 @@ pub(crate) fn after_login_subscribers(lowered: &Lowered, events: &Registry) -> s
     automatic_subscribers(lowered, events, event).collect()
 }
 
-/// The automatic subscribers whose object `keep` selects to the events System Application's Company Triggers subscribers
-/// raise themselves, for every client type: those of "System Initialization" (the other [`LOGIN_EVENTS`] are the
-/// checklist's, the module header).
-pub(crate) fn system_initialization_subscribers(
-    lowered: &Lowered,
-    events: &Registry,
-    keep: impl Fn(usize) -> bool,
-) -> Vec<(usize, usize)> {
-    (LOGIN_EVENTS.iter())
-        .filter(|(_, codeunit, _)| *codeunit == "System Initialization")
-        .flat_map(|&event| automatic_subscribers(lowered, events, event))
-        .filter(|&(o, _)| keep(o))
-        .collect()
-}
-
 /// The automatic subscribers of any dependency app to the events System Application's Company Triggers subscribers
 /// raise in an install session ([`LOGIN_EVENTS`]; corpus:"LT IS9 Install Session Tests"/InstallSession_LogSequence_EventsAndInstallCode):
 /// they do not run in a company where the dependency apps' Company Triggers subscribers do not.

@@ -865,8 +865,6 @@ pub(crate) struct EventState {
     pub(crate) subscriber_stack: Vec<Option<(usize, usize, usize)>>,
     /// The isolated event subscribers that run, innermost last, with what an error of each puts back (`isolated_commit.rs`).
     pub(crate) isolated_subscribers: Vec<crate::isolated_commit::IsolatedFrame>,
-    /// How many isolated subscribers ended with an error so far.
-    pub(crate) isolated_failures: u64,
     /// Set by `finish_call` just before the call, taken by the callee's frame (`Frame::var_lens`).
     pub(crate) next_var_lens: Vec<Option<i32>>,
     /// Set by `finish_call` just before the call, taken by the callee's frame (`Frame::var_codeunits`).
