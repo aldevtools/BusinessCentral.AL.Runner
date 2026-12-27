@@ -1,6 +1,6 @@
 //! Api Web Service (2000000193): one row per value of APIVersion of each API page and API query.
 //!
-//! Every read rests on assumption `api-web-service-rows` (corpus PR 2965). A Card page, a Normal query and a codeunit have
+//! Every read rests on assumption `api-web-service-rows` (corpus PRs 2965 and 2974). A Card page, a Normal query and a codeunit have
 //! no row. An API object whose rows nobody measured (one of Microsoft's apps, or one that declares no publisher, group or
 //! version) is one row that refuses each read its known columns do not exclude, and so is each page and query of a package
 //! without AL source (it can be an API object). Install code is not served: there the table has no provider.
@@ -24,9 +24,20 @@ const PUBLISHER: u32 = 14;
 const GROUP: u32 = 15;
 const VERSION: u32 = 18;
 const PACKAGE_ID: u32 = 21;
+// Declared by newer builds only; on an older one `set!` and `columns` skip them.
+const OBJECT_NAME: u32 = 22;
+const AL_NAMESPACE: u32 = 23;
+const INSERT_ALLOWED: u32 = 24;
+const MODIFY_ALLOWED: u32 = 25;
+const DELETE_ALLOWED: u32 = 26;
 
-/// The columns the probe measured. A build that declares more (BC 29) reads them as unknown.
+/// The columns the probes measured. A column a build declares beyond these reads as unknown.
 const MEASURED: &[u32] = &[
+    OBJECT_NAME,
+    AL_NAMESPACE,
+    INSERT_ALLOWED,
+    MODIFY_ALLOWED,
+    DELETE_ALLOWED,
     OBJECT_TYPE,
     OBJECT_ID,
     SERVICE_NAME,
@@ -64,6 +75,14 @@ const FROM_PROPERTY: [(u32, &str); 3] = [
     (GROUP, "APIGroup"),
 ];
 
+/// The write columns, with the page property each follows (true when the page does not declare it). A query has all
+/// three false; `Editable` changes none (corpus PR 2974, "TBL AWF Tests").
+const WRITE_ALLOWED: [(u32, &str); 3] = [
+    (INSERT_ALLOWED, "InsertAllowed"),
+    (MODIFY_ALLOWED, "ModifyAllowed"),
+    (DELETE_ALLOWED, "DeleteAllowed"),
+];
+
 /// Writes `text` into column `id`; answers false when it is longer than the column (what BC holds then is not measured).
 fn put_text(t: &TableDef, r: &mut Row, id: u32, text: &str) -> bool {
     let fits = match column(t, id).map(|at| &t.fields[at].ty) {
@@ -85,6 +104,28 @@ fn rows_of(c: &Catalog, t: &TableDef, o: &ObjectHead, mut row: Row) -> Vec<Entry
             Some(text) if put_text(t, &mut row, id, &text) => known.push(id),
             _ => missing = Some(property),
         }
+    }
+    // Facts of the object, the same in each of its rows: its name without the namespace, its full namespace (blank
+    // without one) and the write columns (corpus PR 2974, "TBL AWF Tests").
+    let namespace = o.namespace.as_deref().unwrap_or_default();
+    for (id, column, text) in [
+        (OBJECT_NAME, "Object Name", o.name.as_str()),
+        (AL_NAMESPACE, "AL Namespace", namespace),
+    ] {
+        match put_text(t, &mut row, id, text) {
+            true => known.push(id),
+            false => missing = Some(column),
+        }
+    }
+    for (id, property) in WRITE_ALLOWED {
+        let denied = prop(o, property).is_some_and(|v| ident(v).eq_ignore_ascii_case("false"));
+        set!(
+            row,
+            t,
+            id,
+            Value::Boolean(o.kind == ObjKind::Page && !denied)
+        );
+        known.push(id);
     }
     let versions = prop(o, "APIVersion").and_then(|_| api_versions(o));
     let microsoft = (c.apps.get(o.app as usize)).is_some_and(|a| a.publisher.eq_ignore_ascii_case("Microsoft"));
