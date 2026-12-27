@@ -1,7 +1,8 @@
 //! The company open of a session `StartSession` starts: before its codeunit runs, the session raises Company Triggers
 //! OnCompanyOpen (OnAfterInitialization before it), the login's OnAfterLogin and OnCompanyOpenCompleted to the subscribers of the plan the runner made
 //! (al-testrun `started_open.rs`), as the test session does (corpus-pr2655:"LT COS Tests", assumption
-//! `started-session-company-open`). An error of an OnAfterInitialization or OnCompanyOpen subscriber makes `StartSession` return false. A subscriber the
+//! `started-session-company-open`). An error of an OnAfterInitialization or OnCompanyOpen subscriber makes `StartSession` return false; one of an
+//! OnAfterLogin or OnCompanyOpenCompleted subscriber ends that subscriber only (corpus-pr2924:"LT SIE Tests"). A subscriber the
 //! runner refuses, and every shape no cell measured, leaves the session the test starts as if no subscriber had run. In a session
 //! further inside a chain it refuses the start (`bgsession.rs`), which gives the open of the session the test starts back too.
 //!
@@ -273,8 +274,9 @@ impl Session {
     }
 
     /// Opens the company in the session just started. `value_used`: the caller uses what `StartSession` returns. A failed open of
-    /// a call that does not is measured for the end of a chain only, and only for the callers `chain_end_measured` names
-    /// (corpus-pr2924:"LT SCH Tests"/StartSession_StatementOnOpen_Thirteen). `timeout`: the call has a Timeout.
+    /// a call that does not raises in BC (corpus-pr2924:"LT SIE Tests"/OnCompanyOpen_Error_AssertError); it is served for the
+    /// end of a chain only, and only for the callers `chain_end_measured` names
+    /// (corpus-pr2924:"LT SCH Tests"/StartSession_StatementOnOpen_Thirteen), else it is main's answer (issue 12200). `timeout`: the call has a Timeout.
     pub(crate) fn run_started_open(&mut self, value_used: bool, chain_end_measured: bool, timeout: bool) -> Opened {
         let plan = self.started_open.plan.clone();
         if plan.is_empty() {

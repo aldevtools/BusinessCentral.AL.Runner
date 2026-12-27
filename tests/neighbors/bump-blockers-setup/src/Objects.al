@@ -167,6 +167,11 @@ codeunit 50110 "NB Open"
                     if StartSession(Id, Codeunit::"NB Empty") then
                         Note.Add('after');
                 end;
+            'open-asserterror':
+                begin
+                    Note.Add('gone');
+                    asserterror Error('boom');
+                end;
             'refused':
                 begin
                     Note.Add('gone');
@@ -181,6 +186,11 @@ codeunit 50110 "NB Open"
                     Note.Add(StrSubstNo('imported %1', Other.Count()))
                 else
                     Note.Add('not imported');
+            'ids-open':
+                begin
+                    Done();
+                    Chain.NotedStart(Codeunit::"NB Noted");
+                end;
             'depth1':
                 Chain.Statement(1);
             'depth2':
@@ -271,6 +281,15 @@ codeunit 50110 "NB Open"
                 Note.Add('init');
             'init-error':
                 Error('boom');
+            'init-rollback':
+                begin
+                    Note.Add('committed');
+                    Commit();
+                    Note.Add('gone');
+                    Error('boom');
+                end;
+            'open-asserterror':
+                Note.Add('init');
         end;
     end;
 
@@ -279,8 +298,17 @@ codeunit 50110 "NB Open"
     var
         Note: Codeunit "NB Note";
     begin
-        if Note.Mode() = 'login' then
-            Note.Add('login');
+        case Note.Mode() of
+            'login':
+                Note.Add('login');
+            'login-error':
+                begin
+                    Note.Add('kept');
+                    Commit();
+                    Note.Add('gone');
+                    Error('boom');
+                end;
+        end;
     end;
 }
 

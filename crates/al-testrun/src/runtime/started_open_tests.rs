@@ -69,15 +69,23 @@ fn session_of((l, engine): (al_sema::lower::Lowered, std::sync::Arc<Engine>)) ->
 }
 
 fn call(session: &mut Session, routine: &str) -> String {
-    match call_starter(session, routine) {
+    call_of(session, "Starter", routine)
+}
+
+fn call_of(session: &mut Session, object: &str, routine: &str) -> String {
+    match call_routine(session, object, routine) {
         Ok(Value::Text(t)) => t.to_string(),
         other => panic!("{other:?}"),
     }
 }
 
 fn call_starter(session: &mut Session, routine: &str) -> Result<Value, Signal> {
+    call_routine(session, "Starter", routine)
+}
+
+fn call_routine(session: &mut Session, object: &str, routine: &str) -> Result<Value, Signal> {
     let objects = &session.engine.program.objects;
-    let o = objects.iter().position(|o| o.name == "Starter").expect("a Starter");
+    let o = objects.iter().position(|o| o.name == object).expect("the codeunit");
     let r = objects[o]
         .routines
         .iter()
@@ -335,7 +343,7 @@ fn a_started_session_raises_on_after_initialization_first() {
 }
 
 /// An error of an OnAfterInitialization subscriber is one of Microsoft's OnCompanyOpen subscriber, which raises the event without
-/// isolation: StartSession answers false (corpus-pr2655:"LT COS Tests"/CompanyOpen_SubscriberError).
+/// isolation: StartSession answers false (corpus-pr2924:"LT SIE Tests"/OnAfterInitialization_Error_Function).
 #[test]
 fn an_error_in_an_on_after_initialization_subscriber_makes_start_session_return_false() {
     let subs = [initialization_sub(
@@ -508,6 +516,46 @@ fn the_error_at_the_limit_names_the_test_session_and_the_session_that_does_not_s
         assert_eq!(after("original session ID: "), test, "{text}");
         assert!(after("current session ID: ") > caller, "{out}");
     });
+}
+
+/// Every session of the test has an id of its own, also one the test starts after a session that started one: `SessionId()` in the
+/// session is what the call that started it returned (corpus:"LT RQ Probe"/ObserveStartSession: the ids of the starter and of the
+/// session it starts differ). `nested`: who starts the inner session.
+#[test]
+fn no_two_sessions_of_a_test_share_an_id() {
+    let noted = "codeunit 50947 Noted { trigger OnRun() var L: Record Seen; begin L.E := 'in' + Format(SessionId()); L.Insert(); end; }";
+    let nest = "Commit(); if StartSession(I, Codeunit::Noted) then L.E := 'out' + Format(I); L.Id := 0; L.Insert();";
+    let nests = |body: &str| {
+        format!(
+            "codeunit 50908 Nests {{ trigger OnRun() var L: Record Seen; I: Integer; begin L.E := 'in' + Format(SessionId()); L.Insert(); {body} end; }}"
+        )
+    };
+    let twice = "codeunit 50948 Twice { procedure Start(): Text var S: Record Seen; A: Integer; B: Integer; T: Text; begin if StartSession(A, Codeunit::Nests) and StartSession(B, Codeunit::Noted) then T := StrSubstNo('out%1;out%2;', Format(A, 0, 9), Format(B, 0, 9)); if S.FindSet() then repeat T += S.E + ';'; until S.Next() = 0; exit(T); end; }";
+    let first_open = format!("if L.IsEmpty() then begin L.E := 'open'; L.Insert(); {nest} end;");
+    let mut shared = Vec::new();
+    for (nested, sessions, extra) in [
+        ("nobody", 2, nests("")),
+        ("OnRun", 3, nests(nest)),
+        (
+            "the company open",
+            3,
+            format!("{} {}", nests(""), sub(50920, "OnCompanyOpen", &first_open)),
+        ),
+    ] {
+        let src = format!("{BASE} {noted} {twice} {extra}");
+        let mut s = session(&[("A", &[], &src, true)]);
+        let test = s.session_id();
+        let out = call_of(&mut s, "Twice", "Start");
+        let ids = |kind: &str| -> std::collections::BTreeSet<i32> {
+            (out.split(';').filter_map(|row| row.strip_prefix(kind)))
+                .map(|id| id.parse().expect("an id"))
+                .collect()
+        };
+        if ids("out").len() != sessions || ids("out") != ids("in") || ids("in").contains(&test) {
+            shared.push(format!("{nested}: {out}"));
+        }
+    }
+    assert_eq!(shared, Vec::<String>::new());
 }
 
 /// The depth counts, not the number of sessions, and it starts at the test session: a second chain of the test is as long as the
@@ -1126,3 +1174,6 @@ fn a_set_after_a_read_in_on_after_initialization() {
         );
     }
 }
+
+#[path = "started_open_rule_tests.rs"]
+mod rules;

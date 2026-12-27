@@ -11,6 +11,8 @@
 //! `AL_FRESH_PASS_COMPILE=1` turns it off). Entry points: `main`, `run`, `run_version_passes`,
 //! `run_version`, `find_explained`, `drift_summary`.
 
+mod job_order;
+
 use al_host::dotnet::DotNetHost;
 use al_test_cli::args::{self, Args, Parsed};
 use al_test_cli::dotnet::{SidecarConfig, SidecarHost};
@@ -1206,9 +1208,19 @@ fn fetch_deps_done(
     Ok(VersionRun::empty(0))
 }
 
+/// The apps whose CI jobs say what a pass publishes: the main apps in the main pass, else the pass's suites. A suite that
+/// shares the main pass adds nothing: its job's own apps are not installed for a main test (corpus `ci.yml`, job `test`).
+fn tested_apps<'a>(cfg: &'a config::OracleFile, version: &'a config::VersionEntry, pass: &Pass) -> Vec<&'a str> {
+    let apps: Vec<&String> = match pass.main {
+        true => cfg.main_apps().iter().collect(),
+        false => version.suites.iter().map(|s| &s.app).collect(),
+    };
+    apps.into_iter().map(String::as_str).collect()
+}
+
 /// The app folders of a pass in load order, and for each test app of the version where its folder is in that list
 /// (`app_index`, where the runtime finds its objects): the corpus apps CI publishes before the main app (corpus
-/// `.github/workflows/ci.yml`, `app_dirs`; `deps::corpus_publish_dirs`), the main app, then each test app once. A pass
+/// `.github/workflows/ci.yml`, `app_dirs`; `publish_dirs`), the main app, then each test app once. A pass
 /// of `alone` suites publishes their apps only (corpus PR 2034, `SuiteEntry::alone`).
 #[allow(clippy::type_complexity)]
 fn pass_app_dirs<'a>(
@@ -1220,7 +1232,7 @@ fn pass_app_dirs<'a>(
     let corpus_deps = if pass.alone {
         Vec::new()
     } else {
-        publish_dirs(root, cfg, &version.suites)?
+        publish_dirs(root, cfg, &version.suites, &tested_apps(cfg, version, pass))?
     };
     let mut app_dirs = corpus_deps.clone();
     if !pass.alone {
@@ -1263,32 +1275,55 @@ fn published_apps(root: &Path, cfg: &config::OracleFile, version: &config::Versi
     }
 }
 
-/// The corpus apps published before the main app (`deps::corpus_publish_dirs`), without the apps that run as suites.
-///
-/// The app of every suite of every pass is left out of the automatic neighbor discovery, not only those of this pass. A
-/// suite app that the main app declares as a direct or transitive dependency still loads (`deps.rs:215`).
-/// CI publishes a suite's app in the job of that suite only (corpus `.github/workflows/ci.yml`, job `test-trywrite-allowed`), so its install code never runs in
-/// the main job (corpus tests/al-language-trywrite-allowed/TryWriteInstall.al header: "This app runs only in the CI job
-/// BC TryWrites"). The folders some suite lists in `extra_dirs` are left out too (CI publishes them in that suite's job
-/// only); `own` is the pass's own list, which follows the internals fixture in its order.
-fn publish_dirs(root: &Path, cfg: &config::OracleFile, suites: &[config::SuiteEntry]) -> Result<Vec<PathBuf>, String> {
-    let all_suites = cfg.versions.iter().flat_map(|v| &v.suites);
-    let mut skip: Vec<PathBuf> = all_suites.map(|s| root.join(&s.app)).collect();
-    let all_extra = cfg.versions.iter().flat_map(|v| &v.suites).flat_map(|s| &s.extra_dirs);
-    skip.extend(all_extra.map(|d| root.join(d)));
-    let mut dirs = MainApps::of(root, cfg).publish_dirs(&skip)?;
-    let own: Vec<PathBuf> = suites
-        .first()
-        .map(|s| s.extra_dirs.iter().map(|d| root.join(d)).collect())
-        .unwrap_or_default();
-    // CI's `app_dirs` lists the internals fixture first, then these apps, then the cross-app fixtures.
-    let at = dirs
-        .iter()
-        .position(|d| d.ends_with("al-language-internals-fixture"))
-        .map_or(0, |i| i + 1);
-    for (n, d) in own.into_iter().enumerate() {
-        dirs.insert(at + n, d);
+/// The corpus apps published before the main app: those of the CI job of each app of `tested`, in the job's order, each app
+/// once (`job_order::published`). `pass_app_dirs` adds the main apps and the apps of `suites`, so they are not listed here.
+/// An app without a job publishes what [`discovered_dirs`] finds.
+fn publish_dirs(
+    root: &Path,
+    cfg: &config::OracleFile,
+    suites: &[config::SuiteEntry],
+    tested: &[&str],
+) -> Result<Vec<PathBuf>, String> {
+    let corpus = root.join(&cfg.corpus_repo);
+    let added = |dir: &PathBuf| {
+        cfg.main_apps()
+            .iter()
+            .chain(suites.iter().map(|s| &s.app))
+            .any(|a| root.join(a) == *dir)
+    };
+    let mut dirs: Vec<PathBuf> = Vec::new();
+    for app in tested {
+        let folder = app
+            .strip_prefix(&cfg.corpus_repo)
+            .unwrap_or(app)
+            .trim_start_matches('/');
+        let listed = match job_order::published(&corpus, folder) {
+            Some(listed) => listed,
+            None => discovered_dirs(root, cfg, suites)?,
+        };
+        for dir in listed {
+            if !dirs.contains(&dir) && !added(&dir) {
+                dirs.push(dir);
+            }
+        }
     }
+    Ok(dirs)
+}
+
+/// The corpus apps the main app's folder and the ones next to it say are published before it (`deps::corpus_publish_dirs`),
+/// for a corpus without a CI job of the tested app: without the app and the `extra_dirs` of every suite of every pass, which
+/// CI publishes in the job of that suite only, then the `extra_dirs` of this pass's first suite.
+fn discovered_dirs(
+    root: &Path,
+    cfg: &config::OracleFile,
+    suites: &[config::SuiteEntry],
+) -> Result<Vec<PathBuf>, String> {
+    let all_suites = || cfg.versions.iter().flat_map(|v| &v.suites);
+    let mut skip: Vec<PathBuf> = all_suites().map(|s| root.join(&s.app)).collect();
+    skip.extend(all_suites().flat_map(|s| &s.extra_dirs).map(|d| root.join(d)));
+    let mut dirs = MainApps::of(root, cfg).publish_dirs(&skip)?;
+    let own = suites.first().map_or(&[][..], |s| &s.extra_dirs);
+    dirs.extend(own.iter().map(|d| root.join(d)));
     Ok(dirs)
 }
 
