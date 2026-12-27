@@ -31,6 +31,8 @@ pub enum View {
     Other,
     /// Under ReadIsolation UpdLock or RepeatableRead.
     Locking,
+    /// An IsEmpty through a RecordRef. A Count, FindFirst, FindLast or Get through one is [`View::Plain`].
+    RecordRef,
 }
 
 /// One read. `key`: what a Get asked for. `found`: it returned a row, or a Count above 0, or an IsEmpty false.
@@ -210,6 +212,7 @@ impl<K: Ord> Cached<K> {
         match read.view {
             View::Plain => self.answers_plain(read),
             View::Browse if three && same => Answer::Known(true),
+            View::RecordRef if same => Answer::Known(true),
             View::Snapshot if (three && same) || (read.kind == Count && self.is_untouched()) => Answer::Known(false),
             View::Other if three && same && self.other == Kinds::default() && !self.locking => Answer::Known(false),
             _ => Answer::NotMeasured,
@@ -262,7 +265,8 @@ impl<K: Ord> Cached<K> {
         match read.view {
             View::Locking => self.locking = true,
             View::Other if three => self.other.add(read.kind),
-            View::Other => self.other_read(),
+            View::RecordRef if self.found.has(read.kind) => (),
+            View::Other | View::RecordRef => self.other_read(),
             View::Plain | View::Browse | View::Snapshot => match (read.kind, read.key) {
                 // The Get cells at Browse and Snapshot of "LT CTX Tests" ran before Read_GET_U, whose Get was answered.
                 (Get, Some(key)) => _ = self.gets.insert(key, true),
@@ -451,6 +455,20 @@ mod tests {
             c.written(&Write::Insert(2));
             assert_eq!(c.answers(&plain(kind)), no);
         }
+    }
+
+    /// Read_FISEMPTY_U and ReadSame_FISEMPTY_U of "LT CTX Tests": the record's IsEmpty answers the one of a RecordRef, which leaves the cache
+    /// as it was. Without an IsEmpty before it, and as the read before a plain one, it has no cell.
+    #[test]
+    fn an_is_empty_through_a_record_ref() {
+        let (plain, by_ref) = (read(IsEmpty, View::Plain), read(IsEmpty, View::RecordRef));
+        let count = read(Count, View::Plain);
+        let mut c = after(std::slice::from_ref(&plain));
+        assert_eq!(c.answers(&by_ref), Answer::Known(true));
+        c.note(by_ref.clone());
+        assert_eq!(c.answers(&count), Answer::Known(false));
+        assert_eq!(after(&[]).answers(&by_ref), Answer::NotMeasured);
+        assert_eq!(after(&[by_ref]).answers(&plain), Answer::NotMeasured);
     }
 
     /// The same read of an empty table again, and a table the runner does not know everything of.

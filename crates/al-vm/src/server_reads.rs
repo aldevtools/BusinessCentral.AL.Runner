@@ -178,8 +178,14 @@ impl Session {
             return Some(View::Locking);
         }
         // Measured with a Count, FindFirst and FindLast only (B_LOADF, B_RREF, B_CHCO, B_LOCKT and the C_ cells).
-        let by_the_way = r.load.list.request().is_some() || self.through_recordref || r.change_company_called || locked;
-        if !crate::records::plain_but_a_server_view(r) || (by_the_way && !is_count_or_end(method)) {
+        let by_the_way = r.load.list.request().is_some() || r.change_company_called || locked;
+        let through_ref = self.through_recordref && !is_count_or_end(method);
+        // Read_FISEMPTY_U and ReadSame_FISEMPTY_U of "LT CTX Tests".
+        let empty_by_ref = through_ref && !by_the_way && method == RecordOp::IsEmpty;
+        if !crate::records::plain_but_a_server_view(r)
+            || (by_the_way && !is_count_or_end(method))
+            || (through_ref && !empty_by_ref)
+        {
             return None;
         }
         let steps = [
@@ -207,6 +213,7 @@ impl Session {
                 _ => None,
             },
             _ if r.marked_only || !r.filters.is_empty() => Some(View::Other),
+            _ if empty_by_ref => Some(View::RecordRef),
             _ => Some(View::Plain),
         }
     }
