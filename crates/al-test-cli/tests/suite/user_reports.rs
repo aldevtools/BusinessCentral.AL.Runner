@@ -3870,15 +3870,12 @@ page 50925 "Action Link Part"
     layout { area(Content) { repeater(Rows) { field(Code; Rec.Code) { } } } }
 }
 "#;
-    let run = |changed: &str| {
-        outcome_named(
-            &run_with_deps(&[], changed),
-            "CalculatedFieldDoesNotSaveStaleDocument",
-        )
-    };
+    let run = |changed: &str| outcome_named(&run_with_deps(&[], changed), "CalculatedFieldDoesNotSaveStaleDocument");
     assert_eq!(
         run(&view_action),
-        Outcome::NotRun("Modify(true) of a stale committed-read Action Header Row buffer from a Find (not pinned)".into()),
+        Outcome::NotRun(
+            "Modify(true) of a stale committed-read Action Header Row buffer from a Find (not pinned)".into()
+        ),
     );
     // A list part is measured (corpus-pr2303:"PAG DocumentFlowField Tests"/Document_Action_NoCardParts_KeepsCommittedWrite).
     assert_eq!(run(&with_part), Outcome::Pass);
