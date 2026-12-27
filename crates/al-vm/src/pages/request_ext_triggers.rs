@@ -154,8 +154,9 @@ impl Session {
         Some(super::relation_lookup_close::closing_error(&e.message))
     }
 
-    /// A TestRequestPage AssistEdit runs the OnAfterGetCurrRecord of the extensions once more after the trigger; Lookup, DrillDown
-    /// and SetValue do not (corpus PR 2391 N1_Kind_AssistEdit, N1_Kind_Lookup_AnswersTrue, N1_Kind_DrillDown).
+    /// A TestRequestPage AssistEdit runs OnAfterGetCurrRecord once more after the trigger, the report's and then the extensions';
+    /// Lookup, DrillDown and SetValue do not (corpus PR 2391 N1_Kind_AssistEdit, N1_Kind_Lookup_AnswersTrue,
+    /// N1_Kind_DrillDown). The report's own trigger running again was measured on a standalone app on BC 27.5 and 28.5.
     pub(super) fn request_ext_assist_edit_done(&mut self, st: &St, method: PageMethod) -> Result<(), Signal> {
         if method == PageMethod::AssistEdit
             && self.is_request_page(st)

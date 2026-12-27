@@ -440,3 +440,49 @@ codeunit 50104 "T" {{ Subtype = Test;
     let [(_, outcome)] = &o[..] else { panic!("{o:?}") };
     refused(outcome, "an error in OnClosePage");
 }
+
+/// BC 27.5 and 28.5, standalone app: an AssistEdit also reruns the report's own OnAfterGetCurrRecord.
+#[test]
+fn an_assist_edit_reruns_the_reports_own_after_get_current_record() {
+    let src = format!(
+        r#"{COMMON}{}{}{}"#,
+        report("", "").replace(
+            "trigger OnValidate() begin  end;",
+            "trigger OnAssistEdit() begin end;",
+        )
+        .replace(
+            "trigger OnOpenPage()",
+            "trigger OnAfterGetCurrRecord() begin L.Add('bag'); end; trigger OnOpenPage()",
+        ),
+        extension("trigger OnOpenPage() begin end;"),
+        tests_handled(
+            "Report.RunModal(Report::\"R\"); Got := L.Take(); if Got <> 'base open;bag;bag;base pre;ext pre note=;' then Error('log %1', Got);",
+            "RP.F1.AssistEdit(); RP.OK().Invoke();",
+        )
+    );
+    let o = outcomes(&src);
+    let [(_, outcome)] = &o[..] else { panic!("{o:?}") };
+    passes(outcome, "assist edit");
+}
+
+/// BC 27.5 and 28.5, standalone app: the handler's error stays, and the OnQueryClosePage error of the platform's close is a message.
+#[test]
+fn a_query_close_error_after_a_handler_error_is_shown_as_a_message() {
+    let test = tests_handled(
+        "asserterror Report.RunModal(Report::\"R\"); if GetLastErrorText() <> 'handler boom' then Error(GetLastErrorText()); Got := L.Take(); if Got <> 'base open;msg:q boom;' then Error('log %1', Got);",
+        "Error('handler boom');",
+    )
+    .replace("HandlerFunctions('H')", "HandlerFunctions('H,M')")
+    .replace(
+        "  [RequestPageHandler]",
+        "  [MessageHandler] procedure M(Msg: Text[1024]) begin L.Add('msg:' + Msg); end;\n  [RequestPageHandler]",
+    );
+    let src = format!(
+        "{COMMON}{}{}{test}",
+        report("", ""),
+        extension("trigger OnQueryClosePage(A: Action): Boolean begin Error('q boom'); end;")
+    );
+    let o = outcomes(&src);
+    let [(_, outcome)] = &o[..] else { panic!("{o:?}") };
+    passes(outcome, "query close message");
+}

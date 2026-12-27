@@ -552,7 +552,15 @@ impl Session {
             Ok(Some(false)) => return refuse("an OnQueryClosePage that answers false"),
             Ok(_) => {}
             // The handler's error stays the one raised, and no OnClosePage runs (corpus PR 2391 N1_End_HandlerRaises_Ext1QueryRaises).
-            Err(Signal::Error(_)) if ext_closes => return Ok(()),
+            // The error of OnQueryClosePage is shown as a message (measured on a standalone app on BC 27.5 and 28.5 for the
+            // report's and the extension's trigger; no corpus case yet: assumption `rpext-request-page-steps`).
+            Err(Signal::Error(e)) if ext_closes => {
+                al_builtins::native::refuse_unpinned_text(&e, "The message shown for an error of OnQueryClosePage")?;
+                return match self.ui_message(e.message) {
+                    Ok(()) | Err(Signal::Error(_)) => Ok(()),
+                    Err(other) => Err(other),
+                };
+            }
             Err(Signal::Error(_)) => return refuse("an error in OnQueryClosePage"),
             Err(other) => return Err(other),
         }
