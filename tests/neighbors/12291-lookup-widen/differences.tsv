@@ -7,3 +7,4 @@ LV Tests::LongTextOnSourceCard	REFUSED TestField.Lookup on a control that is not
 LV Tests::HeldMiddleKey	ASSUMED lookup-variable-control
 LV Tests::TreeFirstRowIndented	REFUSED TestField.Lookup on a control that is not bound to a table field: a tree on this table or lookup page
 LV Tests::TreeTwoKeys	REFUSED TestField.Lookup on a control that is not bound to a table field: a tree on this table or lookup page
+LV Tests::FilteredByTwoFields	ASSUMED lookup-variable-control

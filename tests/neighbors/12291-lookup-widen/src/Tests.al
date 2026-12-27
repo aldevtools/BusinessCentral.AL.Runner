@@ -119,7 +119,7 @@ page 69873 "LV Cuts"
     trigger OnOpenPage() begin Rec.SetFilter(Code, '<>X'); end;
 }
 table 69874 "LV Tree" { LookupPageId = "LV Trees"; fields { field(1; "Code"; Code[10]) { } field(2; Indent; Integer) { } } keys { key(PK; "Code") { } } }
-table 69875 "LV Mid" { LookupPageId = "LV Mids"; fields { field(1; "Code"; Code[10]) { } field(2; HideA; Boolean) { } field(3; HideB; Boolean) { } field(4; HideC; Boolean) { } } keys { key(PK; "Code") { } } }
+table 69875 "LV Mid" { LookupPageId = "LV Mids"; fields { field(1; "Code"; Code[10]) { } field(2; HideA; Boolean) { } field(3; HideB; Boolean) { } field(4; HideC; Boolean) { } field(5; Calc; Boolean) { FieldClass = FlowField; CalcFormula = exist("LV Mid" where(Code = field(Code))); } } keys { key(PK; "Code") { } } }
 page 69877 "LV Mids"
 {
     PageType = List; SourceTable = "LV Mid";
@@ -222,6 +222,18 @@ page 69892 "LV Empty Sourced"
     layout { area(Content) { field(Named; Named) { TableRelation = "LV Shade"."Code"; } } }
     var Named: Text[10];
 }
+page 69893 "LV TwoRanges"
+{
+    PageType = List; SourceTable = "LV Mid";
+    layout { area(Content) { repeater(R) { field("Code"; Rec.Code) { } } } }
+    trigger OnOpenPage() begin Rec.SetRange(HideA, false); Rec.SetRange(HideB, false); end;
+}
+page 69894 "LV ByFlow"
+{
+    PageType = List; SourceTable = "LV Mid";
+    layout { area(Content) { repeater(R) { field("Code"; Rec.Code) { } } } }
+    trigger OnOpenPage() begin Rec.SetRange(Calc, true); end;
+}
 page 69874 "LV Trees"
 {
     PageType = List; SourceTable = "LV Tree";
@@ -256,13 +268,15 @@ page 69876 "LV Openers"
             field(NoneShown; NoneShown) { TableRelation = "LV Mid"; LookupPageId = "LV NoneShown"; }
             field(Missing; Missing) { TableRelation = "LV Mid"; LookupPageId = "LV Shown"; }
             field(PairFold; PairFold) { TableRelation = "LV Pair Fold"."Code"; }
+            field(Two; Two) { TableRelation = "LV Mid"; LookupPageId = "LV TwoRanges"; }
+            field(Flow; Flow) { TableRelation = "LV Mid"; LookupPageId = "LV ByFlow"; }
             field(Mid; Mid) { TableRelation = "LV Mid"; }
             field(Late; Late) { TableRelation = "LV Mid"; LookupPageId = "LV Lates"; }
             field(Kept; Kept) { TableRelation = "LV Mid"; LookupPageId = "LV Kepts"; }
         }
     }
-    var Cut: Code[10]; Tree: Code[10]; Mid: Code[10]; Late: Code[10]; Kept: Code[10]; Row: Code[10]; Veto: Code[10]; Shown: Code[10]; Hidden: Code[10]; Fold: Code[10]; Moves: Code[10]; ByKey: Code[10]; NoneShown: Code[10]; Missing: Code[10]; PairFold: Code[10]; Last: Code[10]; Grouped: Code[10]; Inited: Code[10]; Marked: Code[10];
-    trigger OnOpenPage() begin Mid := 'GREEN'; Shown := 'GREEN'; Hidden := 'GREEN'; Fold := 'B1'; Moves := 'GREEN'; ByKey := 'GREEN'; NoneShown := 'GREEN'; Missing := 'NONE'; Last := 'GREEN'; Grouped := 'GREEN'; Inited := 'GREEN'; Marked := 'GREEN'; Late := 'GREEN'; Kept := 'GREEN'; end;
+    var Cut: Code[10]; Tree: Code[10]; Mid: Code[10]; Late: Code[10]; Kept: Code[10]; Row: Code[10]; Veto: Code[10]; Shown: Code[10]; Hidden: Code[10]; Fold: Code[10]; Moves: Code[10]; ByKey: Code[10]; NoneShown: Code[10]; Missing: Code[10]; PairFold: Code[10]; Two: Code[10]; Flow: Code[10]; Last: Code[10]; Grouped: Code[10]; Inited: Code[10]; Marked: Code[10];
+    trigger OnOpenPage() begin Mid := 'GREEN'; Shown := 'GREEN'; Hidden := 'GREEN'; Fold := 'B1'; Moves := 'GREEN'; ByKey := 'GREEN'; NoneShown := 'GREEN'; Missing := 'NONE'; Two := 'GREEN'; Flow := 'GREEN'; Last := 'GREEN'; Grouped := 'GREEN'; Inited := 'GREEN'; Marked := 'GREEN'; Late := 'GREEN'; Kept := 'GREEN'; end;
 }
 codeunit 69866 "LV Tests"
 {
@@ -422,6 +436,18 @@ codeunit 69866 "LV Tests"
     end;
 
     [ModalPageHandler]
+    procedure TwoRanges(var L: TestPage "LV TwoRanges")
+    begin
+        if L.Code.Value <> 'BLUE' then
+            Error('opened on %1', L.Code.Value);
+    end;
+
+    [ModalPageHandler]
+    procedure ByFlow(var L: TestPage "LV ByFlow")
+    begin
+    end;
+
+    [ModalPageHandler]
     procedure Trees(var L: TestPage "LV Trees")
     begin
     end;
@@ -474,6 +500,18 @@ codeunit 69866 "LV Tests"
         Seed();
         P.OpenEdit();
         P.Named.Lookup();
+    end;
+
+    [Test]
+    [HandlerFunctions('TwoRanges')]
+    procedure FilteredByTwoFields()
+    var P: TestPage "LV Openers";
+    begin
+        SeedMid();
+        P.OpenEdit();
+        P.Two.Lookup();
+        if P.Two.Value <> 'BLUE' then
+            Error('got %1', P.Two.Value);
     end;
 
     [Test]
@@ -930,5 +968,15 @@ codeunit 69866 "LV Tests"
     begin
         F.DeleteAll();
         F.Code := 'B1'; F.Indent := 1; F.Insert();
+    end;
+
+    [Test]
+    [HandlerFunctions('ByFlow')]
+    procedure FilterOnFlowField()
+    var P: TestPage "LV Openers";
+    begin
+        SeedMid();
+        P.OpenEdit();
+        P.Flow.Lookup();
     end;
 }
