@@ -92,7 +92,7 @@ impl Session {
                 }
                 if last.first_key != now.first_key {
                     // The primary key, ascending, comes back when a trigger of the pass before changed it after the rows were read
-                    // (corpus-pr2583:"REC FG1 R8 Held Row Tests"). Changed in OnPreXmlItem or between two passes it is not
+                    // (corpus-pr2583:"REC FG1 R9 Moved Row Tests" SecondPass_*). Changed in OnPreXmlItem or between two passes it is not
                     // measured.
                     let in_the_rows = last.rows_key.as_ref() == Some(&last.first_key);
                     if !in_the_rows || last.end_key.as_ref() != Some(&now.first_key) || !last.start.primary_ascending()

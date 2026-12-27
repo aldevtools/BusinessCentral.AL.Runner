@@ -1,6 +1,6 @@
 //! The rows an export writes of a table element whose OnAfterGetRecord moves its own record, or changes its filters, key or
 //! direction: BC reads each next row from the record as the triggers left it. Values: the cells of
-//! corpus-pr2583:"REC FG1 R8 Held Row Tests" and of the matrix of its round 9, measured on BC 28.5 and 29.0.
+//! corpus-pr2583:"REC FG1 R9 Moved Row Tests", measured on BC 28.5 and 29.0.
 
 use al_builtins::assumptions::{Assumption, clear_hits, take_hits};
 use al_testkit::{refusal, run, text};

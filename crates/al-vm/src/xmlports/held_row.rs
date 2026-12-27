@@ -2,7 +2,8 @@
 //! holds after its one row is written.
 //!
 //! BC reads on after each row, also after a Skip: the next row from the position the record holds then, in the filters, the key,
-//! the direction, the group 1 set and the link as they stand then. The record holds that row, or keeps its own when there is none.
+//! the direction, the group 1 set and the link as they stand then (corpus-pr2583:"REC FG1 R9 Moved Row Tests" Moved_*, FewRows_*,
+//! SetChange_*, LinkDropped_*). The record holds that row, or keeps its own when there is none.
 //! A later pass without rows leaves the record as it is, and with `MinOccurs = Once` writes one element from it
 //! (corpus-pr2583:"REC FG1 R8 Held Row Tests").
 //!
