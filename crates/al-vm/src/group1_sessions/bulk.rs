@@ -20,6 +20,7 @@ use al_builtins::assumptions::{Assumption, assume};
 
 /// The rows of one statement still to run ([`Session::bulk_rows`]).
 pub(crate) struct BulkRows {
+    op: GlobalOp,
     rows: std::vec::IntoIter<Vec<Value>>,
     /// The statement's variable as it was at the start, with the table's set of now; `None` in a shape not measured.
     view: Option<Rec>,
@@ -102,6 +103,7 @@ impl Session {
             rows.reverse();
         }
         BulkRows {
+            op,
             rows: rows.into_iter(),
             view: measured.then(|| Rc::new(RefCell::new(rec.borrow().clone()))),
             signature: self.set_signature(t.object).to_string(),
@@ -109,7 +111,9 @@ impl Session {
         }
     }
 
-    /// The next row of `b`. Once a subscriber changed the table's set, the rows after the current one are read again.
+    /// The next row of `b`. Once a subscriber changed the table's set, the rows after the current one are read again. A
+    /// `ModifyAll` passes over a row that an earlier row's event deleted (`NestedDelete_ModifyAll`); the caller of a
+    /// `DeleteAll` does this itself.
     pub(crate) fn next_bulk_row(&mut self, t: &TableDef, b: &mut BulkRows) -> Result<Option<Vec<Value>>, Signal> {
         if b.view.is_some() && self.set_signature(t.object) != b.signature {
             if self.event_set_measured(t.object) {
@@ -118,11 +122,18 @@ impl Session {
                 b.view = None;
             }
         }
-        let next = b.rows.next();
-        if let (Some(view), Some(row)) = (&b.view, &next) {
+        loop {
+            let next = b.rows.next();
+            let (Some(view), Some(row)) = (b.view.clone(), &next) else {
+                return Ok(next);
+            };
             b.at = Some(al_data::position(t, view.borrow().key, row));
+            let cx = self.cx_for(&view, t)?;
+            if b.op == GlobalOp::Delete || self.row_stored(&view, t, &cx, row)? {
+                return Ok(next);
+            }
+            assume(Assumption::GroupOneFilterFormsOtherVariable);
         }
-        Ok(next)
     }
 
     fn read_bulk_rows_again(&mut self, t: &TableDef, b: &mut BulkRows) -> Result<(), Signal> {

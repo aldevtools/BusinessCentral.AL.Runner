@@ -129,6 +129,15 @@ codeunit 50103 C
         exit(Result());
     end;
 
+    procedure ModifyAllNestedNoSet(): Text
+    var W: Record "G1V Item";
+    begin
+        Seed();
+        Log.Arm('nest');
+        W.ModifyAll(Note, 5);
+        exit(Result());
+    end;
+
     procedure EventReadsGetFilters(): Text begin exit(OneRead('GetFilters')); end;
     procedure EventReadsGetView(): Text begin exit(OneRead('GetView')); end;
     procedure EventReadsGetFilter(): Text begin exit(OneRead('GetFilter')); end;
@@ -240,6 +249,15 @@ fn delete_all_without_a_set_shows_its_own_filter_and_a_nested_delete_none() {
         run("DeleteAllNestedNoSet"),
         "d1 0[Qty: <=5] n5|d9 n7|post 1 0[Qty: <=5] n5|d2 0[Qty: <=5] n4|d3 0[Qty: <=5] n3|d4 0[Qty: <=5] n2|\
          d5 0[Qty: <=5] n1| rows=6:0 "
+    );
+}
+
+/// Cell ABD_ModifyAll_Rec_none_plain_nest: the statement passes over a row that its first event deleted.
+#[test]
+fn modify_all_passes_over_a_row_its_first_event_deleted() {
+    assert_eq!(
+        run("ModifyAllNestedNoSet"),
+        "m1 n7|d9 n7|post 1 n6|m2 n6|m3 n6|m4 n6|m5 n6|m6 n6| rows=1:5 2:5 3:5 4:5 5:5 6:5 "
     );
 }
 

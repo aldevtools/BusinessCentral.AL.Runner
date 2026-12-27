@@ -150,7 +150,7 @@ impl Session {
     }
 
     /// Whether the table of `rec` (`t`, read through `cx`) still holds a row with the primary key of `row`.
-    pub(super) fn row_stored(
+    pub(crate) fn row_stored(
         &mut self,
         rec: &Rec,
         t: &TableDef,
