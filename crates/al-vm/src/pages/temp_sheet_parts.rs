@@ -5,7 +5,8 @@
 //! `sheet_filled_by_action` (`actions.rs` `show_row_page_code_positioned`), `sheet_stay_measured` (`filter_stayed` and `first_last_stayed`, `first_last_stays.rs`),
 //! `sheet_walk_measured` (`walk_parts.rs`), `sheet_step_read` (First: `pageops.rs`, Next: `list_factbox_new_line.rs`), and for the
 //! blank record of a part without a row `sheet_reads_blank` (`list_factbox_new_line.rs`) and `sheet_blank_stamps`
-//! (`card_part_new_host.rs`).
+//! (`card_part_new_host.rs`); `note_part_open_filters` and `sheet_drop_open_filters` (`parts.rs`) for the filter group 0
+//! filters of a FactBox's OnOpenPage.
 //! Assumption `filter-stay-parts`.
 
 use super::first_last_stays::{PartMoves, RowChange, StayBefore, StayHost};
@@ -142,7 +143,12 @@ impl Session {
         let rec = self.page_rec(&child);
         let table = self.table(&rec)?;
         let probe = Rc::new(RefCell::new(rec.borrow().clone()));
-        probe.borrow_mut().filters.retain(|f| f.group != LINK_GROUP);
+        // The link replaces the filters of its group on its own fields alone: a SubPageView on another field stays.
+        let linked = self.link_fields(st, i);
+        probe
+            .borrow_mut()
+            .filters
+            .retain(|f| !(f.group == LINK_GROUP && linked.contains(&f.field)));
         for entry in &link.entries {
             let filter = match entry {
                 ir::LinkEntry::Field(pf, hf) => {
@@ -260,9 +266,7 @@ impl Session {
             return false;
         };
         let (sheet, no_row) = (host.borrow().sheet_walk, host.borrow().cursor == Cursor::None);
-        !sheet
-            || no_row
-            || (self.blank_read_measured(&host, control, st) && self.provider_shows_a_row(&host, control))
+        !sheet || no_row || (self.blank_read_measured(&host, control, st) && self.provider_shows_a_row(&host, control))
     }
 
     /// The fields that part `st` of a temporary Worksheet fills on the blank record it reads without a row, with their values;
@@ -290,6 +294,53 @@ impl Session {
             .filters
             .retain(|f| f.group != 0 && !(f.group == LINK_GROUP && unlinked.contains(&f.field)));
         Ok(self.filter_stamps_on(st, &counted)?.1)
+    }
+
+    /// Part `child` ran its OnOpenPage as its host opened: it keeps what that left in filter group 0.
+    pub(super) fn note_part_open_filters(&self, child: &St) {
+        if child.borrow().open && self.has_source(child) {
+            let left = Self::group_0_filters(&self.page_rec(child));
+            child.borrow_mut().part_open_filters = left;
+        }
+    }
+
+    /// The filters of filter group 0 of `rec` as one text, to tell whether they are still the ones noted.
+    fn group_0_filters(rec: &Rec) -> String {
+        rec.borrow()
+            .filters
+            .iter()
+            .filter(|f| f.group == 0)
+            .map(|f| format!("{}:{:?};", f.field, f.expr))
+            .collect()
+    }
+
+    /// Part `child` (control `control` of `host`) just took the link of the host's row. On a temporary Worksheet a FactBox
+    /// loses the filters its OnOpenPage set in filter group 0, when they match no row of its table: it shows the row under
+    /// its link (corpus PR 2919 `Blank_*`: a BC of the 28 series, minor 5 shows that row at the fill and at First). Served
+    /// without a Provider and over a table that is not temporary; filters that match a row, or that changed since, stay.
+    pub(super) fn sheet_drop_open_filters(&mut self, host: &St, control: usize, child: &St) -> Result<(), Signal> {
+        let noted = child.borrow().part_open_filters.clone();
+        let rec = self.page_rec(child);
+        if noted.is_empty()
+            || rec.borrow().temporary
+            || Self::group_0_filters(&rec) != noted
+            || self.link_provider(host, control).is_some()
+            || !self.blank_read_measured(host, control, child)
+            || !self.temp_sheet(host)?
+        {
+            return Ok(());
+        }
+        let alone = Rc::new(RefCell::new(rec.borrow().clone()));
+        alone.borrow_mut().filters.retain(|f| f.group == 0);
+        let others = Rc::new(RefCell::new(rec.borrow().clone()));
+        others.borrow_mut().filters.retain(|f| f.group != 0);
+        if !self.view_rows(&alone, 1)?.is_empty() || self.view_rows(&others, 1)?.is_empty() {
+            return Ok(());
+        }
+        assume(Assumption::FilterStayParts);
+        rec.borrow_mut().filters.retain(|f| f.group != 0);
+        child.borrow_mut().part_open_filters.clear();
+        Ok(())
     }
 
     /// The host of part `st` and the part's control on it.

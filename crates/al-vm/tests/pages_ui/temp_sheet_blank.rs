@@ -178,3 +178,48 @@ fn a_part_of_the_content_area_without_a_row_runs_nothing() {
     let ran = steps(&content);
     assert!(!ran.contains(",i;"), "{ran}");
 }
+
+/// A filter of the part's OnOpenPage in group 0 that no row of its table matches is gone when the page shows a row.
+#[test]
+fn a_group_0_filter_of_onopenpage_that_no_row_matches_is_dropped() {
+    let none = (CODE, code(0, 5));
+    assert_eq!(
+        steps(&[(VIEW, VIEW_7), (none.0, &none.1)]),
+        blank(7, 7),
+        "FB_K_VC_OTHER_0"
+    );
+    assert_eq!(
+        steps(&[(LINK, ", V = const(7)"), (none.0, &none.1)]),
+        blank(0, 7),
+        "FB_K_LC_OTHER_0"
+    );
+    let other_row = "Rec.SetRange(Grp, 2);";
+    assert_eq!(steps(&[(CODE, other_row)]), blank(0, 0), "FB_K_LF_SAMEF_0");
+}
+
+/// A filter that a row of the part's table matches stays: no cell has one that hides the row under the link.
+#[test]
+fn a_group_0_filter_that_another_row_matches_stays() {
+    let ran = steps(&[(CODE, "Rec.SetRange(\"Entry No.\", 3);")]);
+    assert_eq!(ran.split('/').nth(2), Some("0,0,i;"), "{ran}");
+}
+
+/// A SubPageView on a field the link does not name hides the part's row of the second row the action stores: that row has no
+/// part row, so the action keeps the one read it had.
+#[test]
+fn a_subpageview_that_hides_the_part_row_of_a_stored_row_keeps_the_reads_of_the_action() {
+    let changes = [
+        ("if I <> 2 then", "if true then"),
+        (
+            "Line.Other := 'row';",
+            "if I = 2 then Line.Other := 'x' else Line.Other := 'row';",
+        ),
+        (LINK, "; SubPageView = where(Other = const('row'))"),
+        (
+            "P.Fill.Invoke();\n        L.Take();",
+            "P.Fill.Invoke();\n        T += '/fill=' + L.Take();",
+        ),
+    ];
+    let ran = steps(&changes);
+    assert_eq!(ran.split('/').nth(1), Some("fill=1,7,r;"), "{ran}");
+}
