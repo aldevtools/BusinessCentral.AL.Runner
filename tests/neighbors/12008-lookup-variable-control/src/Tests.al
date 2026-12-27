@@ -301,6 +301,18 @@ codeunit 69866 "LV Tests"
     end;
 
     [Test]
+    [HandlerFunctions('Mids')]
+    procedure HeldMiddleKey()
+    var P: TestPage "LV Openers";
+    begin
+        SeedMid();
+        P.OpenEdit();
+        P.Mid.Lookup();
+        if P.Mid.Value <> 'GREEN' then
+            Error('got %1', P.Mid.Value);
+    end;
+
+    [Test]
     [HandlerFunctions('Walk')]
     procedure HostPageType()
     var P: TestPage "LV Plus";
@@ -548,18 +560,6 @@ codeunit 69866 "LV Tests"
         Seed();
         P.OpenEdit();
         P.Named.Lookup();
-    end;
-
-    [Test]
-    [HandlerFunctions('Mids')]
-    procedure HeldMiddleKey()
-    var P: TestPage "LV Openers";
-    begin
-        SeedMid();
-        P.OpenEdit();
-        P.Mid.Lookup();
-        if P.Mid.Value <> 'GREEN' then
-            Error('got %1', P.Mid.Value);
     end;
 
     [Test]

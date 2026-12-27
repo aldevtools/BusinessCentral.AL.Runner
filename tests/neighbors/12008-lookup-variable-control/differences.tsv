@@ -12,3 +12,7 @@ LV Tests::SamePickWithTriggers	REFUSED TestField.Lookup on a control that is not
 LV Tests::EmptyListHeldValue	REFUSED TestField.Lookup on a control that is not bound to a table field: a lookup page with no row to pick
 LV Tests::ListSetsLookupMode	REFUSED LookupMode set on a variable control's lookup page
 LV Tests::ListFiltersInOpen	REFUSED TestField.Lookup on a control that is not bound to a table field: a lookup page that filters its rows as it opens
+LV Tests::FilterClearedAtClose	REFUSED TestField.Lookup on a control that is not bound to a table field: a lookup page that filters its rows as it opens
+LV Tests::FilterFromARowTrigger	REFUSED TestField.Lookup on a control that is not bound to a table field: a lookup page that filters its rows as it opens
+LV Tests::FilterOnSecondOpen	REFUSED TestField.Lookup on a control that is not bound to a table field: a lookup page that filters its rows as it opens
+LV Tests::HeldMiddleKey	ASSUMED lookup-variable-control
