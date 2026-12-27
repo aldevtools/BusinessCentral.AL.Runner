@@ -2,6 +2,7 @@
 //! shape of page 5530 "Item Availability by Event" (corpus:"LT RM Refill Tests", al-runner issues 5779
 //! and 5780): what the client reads afterwards and which row it shows.
 
+use super::state::client_arrival::RowRoute;
 use super::*;
 use crate::pages::WindowRow;
 use al_builtins::record_op::RecordOp;
@@ -319,10 +320,14 @@ impl Session {
         // the action; corpus:"LT RM Refill Tests"/TD_RefillFewer_NoCurrRecord_25To3). The read before the action, and whether
         // the client's route to its row is one that is pinned, are `note_client_row_at_action`'s.
         if rows.len() > 1 {
-            if list || !st.borrow().client_arrival.action_row_pinned {
+            let route = st.borrow().client_arrival.action_route;
+            if list || route == RowRoute::Unbuilt || !self.declares(st, "onaftergetrecord") {
                 return unsupported(
                     "an action on a temporary Worksheet without OnAfterGetCurrRecord that refilled it to two rows or more, a row the client held being gone (its reads are not built)",
                 );
+            }
+            if route == RowRoute::Assumed {
+                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TempWorksheetRefillReadOrder);
             }
             self.read_refilled_row(st, &rec, &rows[0])?;
         }

@@ -10,7 +10,7 @@ impl Session {
     /// (corpus-pr2947:"PGWR Empty BOTH Tests" E_Fld_Edit_BOTH_N2_First_UpdF `R101;R102;R101;R101;C101;`,
     /// E_Fld_Edit_BOTH_N3_Get102_UpdF; corpus-pr2947:"PGWR Empty AGR Tests" E_Fld_Edit_AGR_N2_Last_UpdF `R102;R101;`;
     /// the same for OpenView, `Update(true)` and one row).
-    /// Pinned with no filter on Rec, in its primary key, on a page without parts, extensions or subscribers that is not modal, by the first call after the open. The later moves
+    /// Pinned with no filter on Rec, in its primary key, on a page `plain_refill_page` accepts, by the first call after the open. The later moves
     /// of a view longer than a window are not built. Returns whether it
     /// handled the refresh.
     pub(super) fn reread_refill_of_page_empty_at_open(&mut self, st: &St) -> Result<bool, Signal> {
@@ -26,7 +26,7 @@ impl Session {
                 return Ok(false);
             }
         }
-        if !self.plain_refill_page(st) || !self.is_worksheet(st) || !self.temp_refill_source(st) {
+        if !self.plain_refill_page(st)? || !self.is_worksheet(st) || !self.temp_refill_source(st) {
             return Ok(false);
         }
         let rec = self.page_rec(st);

@@ -1,5 +1,5 @@
 //! How the test client came to the row it stands on (`PageState::client_arrival`): the facts the refills of a temporary
-//! Worksheet need that the row itself does not tell. Entry points: `ClientArrival`; written by `pages/client_row.rs`.
+//! Worksheet need that the row itself does not tell. Entry points: `ClientArrival`; written by `pages/client_row.rs` and `pages/pageops.rs`.
 #![deny(clippy::wildcard_enum_match_arm)]
 
 /// The test client's calls on a page since it opened. A field's `Value` read and an action's `Invoke` do not count.
@@ -18,12 +18,23 @@ pub enum Step {
     Other,
 }
 
+/// What the reads after a refill are known for, by the row an action started on and the calls that led there.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum RowRoute {
+    /// Not built.
+    #[default]
+    Unbuilt,
+    /// The first row after `First` (RmTempRefill.al `TdRunNoCur`).
+    Pinned,
+    /// The first row with no move, or a later row by `Next`: assumption `temp-worksheet-refill-read-order`.
+    Assumed,
+}
+
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct ClientArrival {
     pub step: Step,
     /// The open ended on no row and the source had none, with no filter on it.
     pub opened_without_rows: bool,
-    /// The running action started from a row and a page whose reads after a refill are pinned
-    /// (`Session::note_client_row_at_action`).
-    pub action_row_pinned: bool,
+    /// The running action's route to its row (`Session::note_client_row_at_action`).
+    pub action_route: RowRoute,
 }
