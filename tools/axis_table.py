@@ -17,7 +17,7 @@ It fails when a folder's differences.tsv has a PINNED or ASSUMED row (the head n
 does not hold the two files (a `<topic>-review-r<N>` folder may use the table of `<topic>`), and for each table: a rule
 over fewer than two measured values or over a value listed as not measured, a rule on an open axis that names fewer
 than three values, a served value without a cell, a probe fact without a row, a row without a probe fact, a malformed row.
-A folder named in tools/axis-table-exempt.txt (pull requests open when the check landed), or named `<line>-...`,
+A folder named in tools/axis-table-exempt.txt (folders that existed when the check landed), or named `<line>-...`,
 needs no table; a table it holds is still checked.
 The cells are not resolved against the corpus: a citation is checked for its form only (issue 12250).
 Exit 0: no error. 1: errors, one per line. Test: python3 tools/tests/test_axis_table.py

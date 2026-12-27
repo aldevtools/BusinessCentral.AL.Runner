@@ -143,7 +143,8 @@ app of the port	no-shape	BC does not tell the app of a port apart (CLAUDE.md rul
   pass-through hop (`CLAUDE.md`, rule 3), or a fact BC cannot see. The reason is required, the check prints it, and
   the reviewer judges it.
 
-Pull requests that were open when the check landed (2026-12-15) need no table: their folders are listed in
+The folders that served a shape without a table when the check landed (2026-12-27) need none: those on `main`, in
+pull requests then open and in local branches without one. They are listed in
 `tools/axis-table-exempt.txt`, and a folder named `<line>-...` (a review round) counts too. The list only shrinks.
 
 The check reads a cell for its form only. It does not look the citation up in the corpus (issue 12250).
