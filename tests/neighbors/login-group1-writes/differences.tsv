@@ -9,4 +9,4 @@ LGW Tests::Record_InsertModifyRenameDelete	ASSUMED group-one-filter-forms-other-
 LGW Tests::Record_ModifyAll_OwnFilter	ASSUMED group-one-filter-forms-other-variable (corpus PR 2953)
 LGW Tests::Record_WriterHoldsTheSetItself	ASSUMED group-one-filter-forms-other-variable (corpus PR 2953)
 LGW Tests::MaskRename_Rename	REFUSED Rename on a record of a table with a filter in filter group 1
-LGW Tests::DeleteAll_SubscriberDeletesAnotherRow	ASSUMED group-one-filter-forms-other-variable (corpus PR 2953)
+LGW Tests::DeleteAll_SubscriberDeletesAnotherRow	ASSUMED group-one-filter-forms-other-variable,ran-after-refused-step (corpus PR 2953)
