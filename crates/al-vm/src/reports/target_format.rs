@@ -1,11 +1,12 @@
 //! `CurrReport.TargetFormat()`: the output format of the running report. Each run that a start method opens
 //! pushes its value here and pops it when it ends, so a nested run has its own value and the outer one is back
-//! afterwards. Only the start paths and triggers that a corpus test or an assumption covers answer; everything else
-//! is refused.
+//! afterwards. Only the start paths and triggers that a corpus test or the `report-target-format` assumption covers
+//! answer; everything else is refused.
 
 use std::cell::RefCell;
 use std::rc::{Rc, Weak};
 
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::value::{Instance, Value};
 
 use super::{Entry, SaveTarget, Session, Signal, TrigKind, unsupported};
@@ -19,6 +20,12 @@ pub(crate) struct RunFormat {
     inst: Weak<RefCell<Instance>>,
     /// The `ReportFormat` ordinal, `None` for a start path that nothing measured.
     format: Option<i32>,
+    /// A `SaveAs` of a report variable: measured under `report-target-format` only.
+    instance_save: bool,
+    /// The call depth at the start of the run: a trigger of this run is deeper.
+    depth: usize,
+    /// An extension's `OnPostReport` is running. It has no `TrigKind`: the other report builtins keep what they had there.
+    ext_post: bool,
 }
 
 impl Session {
@@ -27,24 +34,28 @@ impl Session {
     /// corpus:"LT PnH CurrRpt Tests"/Members_Execute, corpus:"LT PnH CurrRpt Tests"/Members_VariableRun).
     pub(super) fn push_run_format(&mut self, inst: &Inst, entry: &Entry, shows_page: bool) {
         let measured = matches!(entry, Entry::Run | Entry::Execute(_)) && !shows_page;
-        self.push_format(inst, measured.then_some(NONE));
+        self.push_format(inst, measured.then_some(NONE), false);
     }
 
-    /// A save. Measured for the static `Report.SaveAs` to a stream: the value is its format
+    /// A save to a stream: the value is its format. Measured for the static `Report.SaveAs`
     /// (corpus:"LT CI Report Run Leads"/TargetFormat_PageNo_WordDefaultLayout, corpus:"LT CI Report Run Leads"/TargetFormat_PageNo_NoLayout,
-    /// corpus:"LT CI Report Run Leads"/SaveAs_RdlcOnly_WordExcel, corpus:"LT CI Report Run Leads"/ExcelOnly_Run_RunModal_Execute_Print_SaveAs).
+    /// corpus:"LT CI Report Run Leads"/SaveAs_RdlcOnly_WordExcel, corpus:"LT CI Report Run Leads"/ExcelOnly_Run_RunModal_Execute_Print_SaveAs),
+    /// and for a report variable's `SaveAs` with Pdf (`report-target-format`).
     pub(super) fn push_save_format(&mut self, inst: &Inst, format: &str, target: &SaveTarget, is_static: bool) {
-        let measured = is_static && matches!(target, SaveTarget::Stream(_));
+        let measured = matches!(target, SaveTarget::Stream(_)) && (is_static || format == "Pdf");
         let ordinal = al_builtins::sysenum::members("reportformat")
             .and_then(|m| m.iter().position(|m| *m == format))
             .and_then(|p| i32::try_from(p).ok());
-        self.push_format(inst, ordinal.filter(|_| measured));
+        self.push_format(inst, ordinal.filter(|_| measured), !is_static);
     }
 
-    fn push_format(&mut self, inst: &Inst, format: Option<i32>) {
+    fn push_format(&mut self, inst: &Inst, format: Option<i32>, instance_save: bool) {
         self.report.target_formats.push(RunFormat {
             inst: Rc::downgrade(inst),
             format,
+            instance_save,
+            depth: self.depth,
+            ext_post: false,
         });
     }
 
@@ -52,26 +63,58 @@ impl Session {
         self.report.target_formats.pop();
     }
 
+    /// An extension's `OnPostReport`, marked so that `TargetFormat` answers in it.
+    pub(super) fn call_ext_post_report(&mut self, object: usize, routine: usize, inst: Inst) -> Result<(), Signal> {
+        self.mark_ext_post(true);
+        let r = self.call(object, routine, inst, Vec::new());
+        self.mark_ext_post(false);
+        r.map(drop)
+    }
+
+    fn mark_ext_post(&mut self, on: bool) {
+        if let Some(run) = self.report.target_formats.last_mut() {
+            run.ext_post = on;
+        }
+    }
+
     /// `CurrReport.TargetFormat()` in `running`, the code of a report or of a reportextension.
     pub(super) fn report_target_format(&mut self, running: &Inst) -> Result<Value, Signal> {
-        let kind = match self.report.report_trigger {
-            Some((depth, kind)) if self.depth >= depth => Some(kind),
-            _ => None,
+        let base = running.borrow().base.clone();
+        let extension = base.is_some();
+        let report = match base {
+            Some(base) => base.upgrade(),
+            None => Some(running.clone()),
         };
-        // `OnPreReport` of the report itself (the corpus cases above read it there).
-        let own_report = running.borrow().base.is_none();
-        let format = self
+        let run = self
             .report
             .target_formats
             .last()
-            .filter(|run| run.inst.upgrade().is_some_and(|i| Rc::ptr_eq(&i, running)))
-            .and_then(|run| run.format)
-            .filter(|_| own_report && kind == Some(TrigKind::Pre));
+            .filter(|run| run.inst.upgrade().zip(report).is_some_and(|(a, b)| Rc::ptr_eq(&a, &b)));
+        // Only a trigger entered inside this run: an outer report's trigger says nothing about this one.
+        let kind = self
+            .report
+            .report_trigger
+            .filter(|(depth, _)| self.depth >= *depth && run.is_some_and(|run| *depth > run.depth))
+            .map(|(_, kind)| kind);
+        // The triggers the corpus reads it in: the report's four, and a reportextension's three report triggers.
+        let measured = match kind {
+            Some(TrigKind::Pre | TrigKind::PreRendering) => true,
+            Some(TrigKind::Row | TrigKind::PostReport) => !extension,
+            _ => extension && run.is_some_and(|run| run.ext_post),
+        };
+        // Pinned in the merged corpus: `OnPreReport` of the report itself, not under a variable's `SaveAs`.
+        let pinned = !extension && kind == Some(TrigKind::Pre) && run.is_some_and(|run| !run.instance_save);
+        let format = run.and_then(|run| run.format).filter(|_| measured);
         let (Some(format), Some(members)) = (format, al_builtins::sysenum::members("reportformat")) else {
             return unsupported(
-                "CurrReport.TargetFormat() here (measured: in OnPreReport of the report, under Report.SaveAs to a stream and under Run, RunModal and Execute without a request page)",
+                "CurrReport.TargetFormat() here (measured: in OnPreReport, OnAfterGetRecord, OnPreRendering and OnPostReport of the \
+                 report and in OnPreReport, OnPreRendering and OnPostReport of a reportextension, under Report.SaveAs to a stream \
+                 and under Run, RunModal and Execute without a request page)",
             );
         };
+        if !pinned {
+            assume(Assumption::ReportTargetFormat);
+        }
         let members: std::sync::Arc<[String]> = members.iter().map(|m| m.to_string()).collect();
         Ok(Value::Option(format, members))
     }

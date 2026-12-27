@@ -1729,7 +1729,7 @@ impl Session {
         for k in 0..run.exts.len() {
             let (ext_inst, e) = &run.exts[k];
             if let Some(r) = run.ext_ir(k).and_then(|x| x.on_post) {
-                self.call(*e, r, ext_inst.clone(), Vec::new())?;
+                self.call_ext_post_report(*e, r, ext_inst.clone())?;
             }
         }
         Ok(true)
