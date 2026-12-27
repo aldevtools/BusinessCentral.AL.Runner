@@ -135,7 +135,11 @@ impl<S: RangeSource> BuildPackages<'_, S> {
         }
         // Every package outside the build, and the first of the build's: it can have the app as source and as package.
         let places = if outside_the_build > 0 && found.len() > outside_the_build {
-            found.iter().take(outside_the_build + 1).map(|a| a.origin.clone()).collect()
+            found
+                .iter()
+                .take(outside_the_build + 1)
+                .map(|a| a.origin.clone())
+                .collect()
         } else {
             Vec::new()
         };
