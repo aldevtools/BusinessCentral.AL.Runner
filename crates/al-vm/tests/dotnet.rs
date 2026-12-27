@@ -1966,6 +1966,72 @@ fn copilot_platform_authorization_is_not_configured_for_a_partner_caller() {
     assert_eq!(host.log(), vec![]);
 }
 
+/// The try function of System Application's Copilot code: two service settings into two `var` Booleans.
+const COPILOT_ASK: &str = "[TryFunction] local procedure Ask(var A: Boolean; var B: Boolean) var F: DotNet ALCopilotFunctions; \
+    begin A := F.IsWithinGeo(); B := F.IsWithinEUDB(); end;";
+const COPILOT_VARS: &str =
+    "A: Boolean; B: Boolean; D: Dictionary of [Text, Text]; T: Text; V: List of [Text]; N: Integer;";
+
+/// Runs `body` after `COPILOT_ASK` on a host that is compared with the measured server (`measured`: the identifier
+/// al-test-cli sets) in `environment`.
+fn run_copilot(measured: Option<&str>, environment: al_host::Environment, body: &str) -> Ran {
+    let body = format!("Ask(A, B); {body}");
+    let (program, blocked, oi, ri) = compile_extra(COPILOT_VARS, &body, ": Text", COPILOT_ASK);
+    let engine = Engine::with_dotnet(program, blocked, cfg(&no_host()));
+    let host = al_host::Host::default()
+        .with_measured_application_identifier(measured.map(str::to_string))
+        .in_environment(environment);
+    let mut s = Session::with_host(engine, host);
+    let inst = s.instance(oi);
+    let result = s.call(oi, ri, inst, vec![]).map(|(v, _)| v);
+    Ran {
+        result,
+        session: Some(s),
+    }
+}
+
+/// A run that stands for the measured server answers False for both settings (assumption
+/// `copilot-geo-measured-server`), whichever identifier that server has: ordinary Booleans, on every call.
+#[test]
+fn copilot_geo_values_are_false_on_the_measured_server() {
+    for (body, expected) in [
+        ("if A then N := 1; exit(Format(N));", "0"),
+        ("if not A then N := 1; exit(Format(N));", "1"),
+        ("if B then N := 1; exit(Format(N));", "0"),
+        ("if A or B then N := 1; exit(Format(N));", "0"),
+        ("Ask(A, B); exit(Format(A) + Format(B));", "NoNo"),
+        ("D.Add('g', Format(A)); exit(D.Get('g'));", "No"),
+        (
+            "D.Add('g', Format(A)); Session.LogMessage('X1', 'm', Verbosity::Normal, \
+             DataClassification::SystemMetadata, TelemetryScope::All, D); exit('on');",
+            "on",
+        ),
+    ] {
+        for identifier in ["FIN", "NAV"] {
+            let r = run_copilot(Some(identifier), al_host::Environment::Saas, body);
+            assert_eq!(text(r), expected, "{identifier}: {body}");
+        }
+    }
+}
+
+/// Every other environment has no measured value and refuses the call.
+#[test]
+fn copilot_geo_values_refuse_outside_the_measured_server() {
+    for (measured, environment) in [
+        (None, al_host::Environment::Saas),
+        (None, al_host::Environment::OnPrem),
+        (Some("FIN"), al_host::Environment::OnPrem),
+    ] {
+        let r = run_copilot(measured, environment, "exit('');");
+        assert_eq!(
+            unsupported(&r),
+            "DotNet Microsoft.Dynamics.Nav.Service.CopilotApi.AL.ALCopilotFunctions.IsWithinGeo: a member the \
+             runtime does not implement for a registry type (never forwarded to .NET, ADR-014 section 1)",
+            "{measured:?} {environment:?}"
+        );
+    }
+}
+
 /// A SUPER session on table data: the four data rights, no Execute (corpus
 /// `corpus:"Test Session Comp Info Close"`); a codeunit gives Execute only (corpus
 /// `session/TestSessionEffectivePermission.al` EffectivePermission_Codeunit_Page_Report). Another user is refused.
@@ -2135,7 +2201,8 @@ fn the_declared_result_types_match_the_registry() {
                 matches!(&m.pin, Pin::AlRunner(s) if s.starts_with("AL Runner v2 ") && s.contains("AlRunner/"))
                     || matches!(&m.pin, Pin::Probe(s) if s.contains("probe tests/al-language") && s.contains(".al"))
                     || matches!(&m.pin, Pin::Corpus(s) if s.contains(".al:"))
-                    || matches!(&m.pin, Pin::Microsoft(s) if s.contains("O365BrandColorTests.Codeunit.al:")),
+                    || matches!(&m.pin, Pin::Microsoft(s) if s.contains("O365BrandColorTests.Codeunit.al:"))
+                    || matches!(&m.pin, Pin::MeasuredServer(s) if s.starts_with("registered assumption ") || s.contains(".al:")),
                 "{}.{}: {:?}",
                 t.clr_name,
                 m.name,

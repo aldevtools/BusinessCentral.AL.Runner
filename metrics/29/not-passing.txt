@@ -1441,7 +1441,6 @@
 71139 PageAction_Rows
 71177 PartPage_ControlNamedPage
 71203 AssertEquals_Failing_Texts
-71203 Properties_DynamicVisible_And_ShowMandatory
 71203 Properties_HideValue_Dynamic
 71203 SetValue_Invalid
 71204 Filter_SetFilter_Fields
@@ -1450,7 +1449,6 @@
 71205 Lookup_TableRelation_WithoutHandler
 71205 WrongKindOfCall_OnTriggerLessFields
 71254 P174_OpenNew_KeyWithGroup_ThenWritePartG
-71254 PYB_OnePart_KeyTyped
 71254 PYB_TwoParts_KeyNotInGroupTable
 71254 PYB_TwoParts_KeyTyped_WhatIsShownAndStored
 71367 SaveRecord_LiteralInvisible_OpenEdit
@@ -1854,8 +1852,6 @@
 74134 P134_TestFilter_Date_InvalidTexts
 74134 P134_TestFilter_Date_Ranges
 74134 P134_TestFilter_Date_RegionAndIsoSpellings
-74141 PYB_OpenNew_NoThenType_Steps
-74141 PYB_OpenNew_TypeA_ThenNo_Steps
 74200 ReadWriteSizes
 74200 WriteReadTypes
 74201 PositionPerEncoding
