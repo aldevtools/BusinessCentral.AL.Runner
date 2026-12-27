@@ -10,10 +10,12 @@
 //! triggers 5505, 5506, 5508, 5509; interface 1776. Which names beyond those cases are accepted or rejected, and the
 //! cases the pinned corpus does not hold yet: assumption `trigger-names-per-place`.
 
-use super::{member_order, offset_of, push};
+use super::member_order::Unread;
+use super::push;
 use crate::workspace::{Diagnostic, Workspace};
 use al_builtins::assumptions::Assumption;
 use al_syntax::{SyntaxKind, ast};
+use std::collections::HashSet;
 
 const PAGE: &[&str] = &[
     "OnAfterGetCurrRecord",
@@ -130,47 +132,59 @@ fn request_page_list(kind: &str) -> Option<&'static [&'static str]> {
     }
 }
 
-/// Kinds that have no triggers at all: the compiler's parser stops at one.
-const NO_TRIGGERS: &[&str] = &["enum", "enumextension", "permissionset", "permissionsetextension"];
+/// Kinds that have no triggers at all: the compiler stops reading the object at one, in the walk of [`member_order`].
+///
+/// [`member_order`]: super::member_order
+pub(super) const NO_TRIGGERS: &[&str] = &["enum", "enumextension", "permissionset", "permissionsetextension"];
 
-pub(super) fn check(ws: &Workspace, oi: usize, obj: &ast::Object, out: &mut Vec<Diagnostic>) {
+/// AL0612 at the name of each trigger of an interface that has a body (1776). The compiler gives it after its first
+/// stage, so not in an app with an error of that stage (`syntax_errors`). A trigger with an attribute or a var
+/// section, an event handler, and an interface whose procedure has a body give other errors too: not judged.
+pub(super) fn check_interfaces(
+    ws: &Workspace,
+    objects: impl Iterator<Item = usize>,
+    syntax_errors: &HashSet<usize>,
+    out: &mut Vec<Diagnostic>,
+) {
+    for oi in objects.filter(|&oi| !syntax_errors.contains(&ws.objects[oi].app)) {
+        let obj = ws.object_ast(oi);
+        if obj.kind() != "interface" || obj.routines().any(|r| r.body().is_some()) {
+            continue;
+        }
+        for t in obj.triggers() {
+            let plain = t.body().is_some()
+                && !t.is_event_handler()
+                && t.attributes().next().is_none()
+                && !t.syntax().children().any(|n| n.kind() == SyntaxKind::VarSection);
+            if let Some(name) = t.written_name().filter(|_| plain) {
+                let text = "An interface member must be a 'procedure'.";
+                push(out, ws, ws.objects[oi].file, name.start, "AL0612", text.into());
+            }
+        }
+    }
+}
+
+/// AL0162 at the name of each trigger that its place does not accept, up to where the compiler stops reading.
+pub(super) fn check(ws: &Workspace, oi: usize, obj: &ast::Object, unread: &Unread, out: &mut Vec<Diagnostic>) {
     let _rests_on = Assumption::TriggerNamesPerPlace;
     let kind = obj.kind();
     let file = ws.objects[oi].file;
-    let at = |t: &ast::Routine| t.keyword_offset().unwrap_or_else(|| offset_of(t.syntax()));
-    if NO_TRIGGERS.contains(&kind.as_str()) {
-        // Once: the compiler skips the rest of the object (5505, 5506, 5508, 5509).
-        if let Some(t) = obj.triggers().next() {
-            push(out, ws, file, at(&t), "AL0104", "Syntax error, '}' expected".into());
-            push(out, ws, file, at(&t), "AL0198", member_order::AL0198.into());
-        }
-        return;
-    }
-    if kind == "interface" {
-        for t in obj.triggers() {
-            push(
-                out,
-                ws,
-                file,
-                at(&t),
-                "AL0612",
-                "An interface member must be a 'procedure'.".into(),
-            );
-        }
-        return;
-    }
     let mut judge = |list: &[&str], triggers: &mut dyn Iterator<Item = ast::Routine>| {
         // A section's members of routine shape hold its procedures too.
         for t in triggers.filter(|t| t.syntax().kind() == SyntaxKind::Trigger) {
-            let name = t.name();
             // `trigger Variable::Event(..)` handles an event of a control add-in or .NET variable, not a trigger name.
-            if name.contains("::") || list.iter().any(|l| l.eq_ignore_ascii_case(&name)) {
+            let Some(name) = t.written_name().filter(|_| !t.is_event_handler()) else {
+                continue;
+            };
+            // The name with its quotes: `"OnRun"` is no trigger name.
+            if list.iter().any(|l| l.eq_ignore_ascii_case(name.text)) || unread.stops_before(t.syntax()) {
                 continue;
             }
             let text = format!(
-                "'{name}' is not a valid trigger for this object type. Check the object documentation for supported triggers."
+                "'{}' is not a valid trigger for this object type. Check the object documentation for supported triggers.",
+                name.text
             );
-            push(out, ws, file, at(&t), "AL0162", text);
+            push(out, ws, file, name.start, "AL0162", text);
         }
     };
     if let Some(list) = object_list(&kind) {

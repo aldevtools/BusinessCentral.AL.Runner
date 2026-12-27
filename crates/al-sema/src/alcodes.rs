@@ -662,6 +662,8 @@ pub fn check_workspace_parts(ws: &Workspace, first: usize) -> (Vec<Diagnostic>, 
     let mut unreads = std::collections::HashMap::new();
     // The apps in which member order finds an error, for the page member rules below.
     let mut misordered = std::collections::HashSet::new();
+    // The apps with an error of alc's first stage, its parser and the member syntax, for AL0612 below.
+    let mut syntax_errors = std::collections::HashSet::new();
     for oi in first..ws.objects.len() {
         let o = &ws.objects[oi];
         if ws.kinds[o.app] == AppKind::Dependency {
@@ -691,8 +693,6 @@ pub fn check_workspace_parts(ws: &Workspace, first: usize) -> (Vec<Diagnostic>, 
         let unread = member_order::check(ws, oi, &obj, &mut order);
         object_properties(ws, oi, &obj, &unread, &mut out);
         permissions_property::check(ws, oi, &obj, &unread, &mut out);
-        trigger_names::check(ws, oi, &obj, &mut out);
-        object_id::check(ws, oi, &obj, &mut out);
         label_trailing_commas(ws, o.file, &types, &mut out);
         let parsed = !unparsed.contains(&(ws.files[o.file].app, ws.files[o.file].path.as_str()));
         if parsed && !whole.contains(&o.file) {
@@ -701,6 +701,15 @@ pub fn check_workspace_parts(ws: &Workspace, first: usize) -> (Vec<Diagnostic>, 
         keyword_section_names::check(ws, oi, &obj, &mut out);
         if !order.is_empty() {
             misordered.insert(o.app);
+        }
+        if parsed {
+            let mut members = Vec::new();
+            object_id::check(ws, oi, &obj, &unread, &mut members);
+            trigger_names::check(ws, oi, &obj, &unread, &mut members);
+            member_order::merge(&mut order, members);
+        }
+        if !parsed || !order.is_empty() {
+            syntax_errors.insert(o.app);
         }
         out.append(&mut order);
         if parsed {
@@ -768,6 +777,7 @@ pub fn check_workspace_parts(ws: &Workspace, first: usize) -> (Vec<Diagnostic>, 
     }
     let judged = |oi: &usize| ws.kinds[ws.objects[*oi].app] != AppKind::Dependency;
     let judged = (first..ws.objects.len()).filter(judged);
+    trigger_names::check_interfaces(ws, judged.clone(), &syntax_errors, &mut out);
     table_extension_properties::check(ws, judged, &misordered, &unreads, &mut out);
     // AL0169: a property value that is none of the property's values.
     let mut after = Vec::new();

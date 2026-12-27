@@ -624,21 +624,32 @@ impl Object {
             .map(|t| t.text().to_ascii_lowercase())
             .unwrap_or_default()
     }
+    /// The number in the id slot, right after the kind keyword. The number of a target (`extends 50100`) is no id.
     pub fn id(&self) -> Option<u32> {
-        self.header()
+        let header = self.header();
+        let slot = header.get(1).filter(|t| t.kind() == SyntaxKind::Integer)?;
+        slot.text().parse().ok()
+    }
+    /// Where the name starts when it stands in the id slot: `table X`, `enumextension "X" extends 50100`. `None` with
+    /// anything else in the slot (a number of any size, another literal, the clause of an object without a name), and
+    /// for a name that is not followed by a clause or the body.
+    pub fn name_in_id_slot(&self) -> Option<usize> {
+        let header = self.header();
+        let name = header.get(1)?;
+        let is_name = matches!(name.kind(), SyntaxKind::Ident | SyntaxKind::QuotedIdent) && !Self::is_clause(name);
+        (is_name && header.get(2).is_none_or(Self::is_clause)).then_some(name.start)
+    }
+    /// Whether a header word starts a clause: `extends`, `implements`, `customizes`.
+    fn is_clause(t: &GreenTok) -> bool {
+        ["extends", "implements", "customizes"]
             .iter()
-            .find(|t| t.kind() == SyntaxKind::Integer)
-            .and_then(|t| t.text().parse().ok())
+            .any(|k| t.text().eq_ignore_ascii_case(k))
     }
     /// Header words after the name: (`extends`|`implements`|`customizes`, names as parts).
     fn clause_parts(&self) -> Vec<(String, Vec<Vec<String>>)> {
         let toks = self.header();
         let mut out = Vec::new();
-        let is_clause = |t: &GreenTok| {
-            ["extends", "implements", "customizes"]
-                .iter()
-                .any(|k| t.text().eq_ignore_ascii_case(k))
-        };
+        let is_clause = Self::is_clause;
         let mut i = toks.iter().position(is_clause).unwrap_or(toks.len());
         while i < toks.len() && is_clause(&toks[i]) {
             let kw = toks[i].text().to_ascii_lowercase();
@@ -1091,9 +1102,26 @@ impl Routine {
     fn is_routine_keyword(t: &GreenTok) -> bool {
         t.text.eq_ignore_ascii_case("procedure") || t.text.eq_ignore_ascii_case("trigger")
     }
+    /// The tokens from the name on: the name, then `::` and the event's name of a `trigger Variable::Event(...)`.
+    fn name_tokens(&self) -> impl Iterator<Item = GreenTok<'_>> {
+        significant_green_tokens(&self.0)
+            .skip_while(|t| !Self::is_routine_keyword(t))
+            .skip(1)
+    }
+    /// The name as the source writes it: a quoted name keeps its quotes.
+    pub fn written_name(&self) -> Option<GreenTok<'_>> {
+        self.name_tokens().next()
+    }
+    /// Whether the routine handles a variable's event: `trigger Variable::Event(...)`. The quoted name `"A::B"` is one
+    /// name and does not.
+    pub fn is_event_handler(&self) -> bool {
+        self.name_tokens()
+            .nth(1)
+            .is_some_and(|t| t.kind == SyntaxKind::ColonColon)
+    }
     pub fn name(&self) -> String {
-        let mut toks = significant_green_tokens(&self.0).skip_while(|t| !Self::is_routine_keyword(t));
-        let Some(first) = toks.nth(1) else {
+        let mut toks = self.name_tokens();
+        let Some(first) = toks.next() else {
             return String::new();
         };
         let mut name = unquote_ident(first.text);
