@@ -117,8 +117,9 @@ impl CloseOutcome {
         self.measured_ok = true;
     }
 
-    /// AL code closes the page: its close is no answer to a refused OK of the handler.
-    pub fn page_code_closes(&mut self) {
+    /// AL code closes the page, or its handler raised an error: the close that follows is no measured answer to a refused
+    /// OK of the handler.
+    pub fn forget_measured_ok(&mut self) {
         self.measured_ok = false;
     }
 

@@ -116,9 +116,9 @@ impl Session {
             && std::iter::once(st).chain(parts).any(|page| self.runs_close_code(page))
     }
 
-    /// Whether the earlier path closes `parts` in another order than last first: two or more of them run close code and
-    /// `no_source_host_part_close_order` leaves them declared first or refuses.
-    pub(super) fn main_close_order_not_last_first(&self, st: &St, parts: &[St]) -> bool {
+    /// Whether the earlier path closes `parts` in another order than `ordered`, their measured order: two or more of them
+    /// run close code and `no_source_host_part_close_order` refuses or orders them otherwise.
+    pub(super) fn main_close_order_differs(&self, st: &St, parts: &[St], ordered: &[St]) -> bool {
         if parts.iter().filter(|p| self.runs_close_code(p)).count() < 2 {
             return false;
         }
@@ -126,7 +126,7 @@ impl Session {
         self.no_source_host_part_close_order(st, &mut main).is_err()
             || !main
                 .iter()
-                .zip(parts.iter().rev())
+                .zip(ordered)
                 .all(|(a, b)| std::rc::Rc::ptr_eq(a, b))
     }
 
@@ -149,7 +149,10 @@ impl Session {
             || !std::iter::once(st)
                 .chain(parts)
                 .any(|page| self.declares(page, "onqueryclosepage"))
-            || self.main_close_order_not_last_first(st, parts);
+            || {
+                let last_first: Vec<St> = parts.iter().rev().cloned().collect();
+                self.main_close_order_differs(st, parts, &last_first)
+            };
         let assume_pinned = || {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ModalHandlerErrorCloseOutsideLookup)
         };

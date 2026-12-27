@@ -1,18 +1,18 @@
 //! The order in which a close asks and closes the open parts of a page (al-runner issue 11616), and what a refusal of a part
-//! does to that close. Entry points: `ask_parts_at_close`, called by `close_with`, and `modal_ok_close_measured`, the one
-//! condition of the measured order.
+//! does to that close. Entry points: `ask_parts_at_close`, called by `close_with`, and `measured_route`, the one condition
+//! of the measured order.
 //!
-//! - Measured, assumption `part-close-order-last-first`: a page run modally that its ModalPageHandler answers with OK. The
-//!   parts are asked last declared first, then the page, and closed in the same order. Per part: its trigger, its page
-//!   extensions' triggers, its subscribers. A refusal of any of them ends the walk after that part. The close the platform
-//!   asks after the refusal is the same walk.
+//! - Measured, assumption `part-close-order-last-first`: BC walks the layout from its end. The parts of the FactBoxes area
+//!   are asked before those of the content area, each area last declared first, then the page, and closed in the same order.
+//!   Per part: its trigger, its page extensions' triggers, its subscribers. A refusal ends the walk after that part.
 //! - Every other close keeps the declared order, except the Card over no table (`no_source_host_part_close_order`).
 //!
 //! The close after an error of the ModalPageHandler is another walk, in `modal_close_outside_lookup.rs`.
 
 use super::modal_close_outside_lookup::run_form_measured;
+use super::page_run_close::PageRunPhase;
 use super::platform_close::action_value;
-use super::state::ModalRun;
+use super::state::{ModalRun, PageMode};
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 
@@ -26,7 +26,7 @@ pub(in crate::pages) struct CloseAsked<'a> {
 }
 
 impl CloseAsked<'_> {
-    /// The handler's `OK().Invoke()`, which a lookup answers with LookupOK (corpus-pr2401:"LT MX Close Events A"/HTNN_LTNN_LTNN_Ok_VarAct, corpus-pr2401:"LT MX Close Events A"/HTNN_LTNN_LTNN_Ok_VarLookupAct).
+    /// An `OK().Invoke()` of the test or its handler, which a lookup answers with LookupOK (corpus-pr2401:"LT MX Close Events A"/HTNN_LTNN_LTNN_Ok_VarAct, corpus-pr2401:"LT MX Close Events A"/HTNN_LTNN_LTNN_Ok_VarLookupAct).
     fn by_ok(&self) -> bool {
         self.via_action && !self.test_close && matches!(self.action, "OK" | "LookupOK")
     }
@@ -35,36 +35,84 @@ impl CloseAsked<'_> {
     fn by_platform_after_refused_ok(&self) -> bool {
         self.after_refused_ok && !self.via_action && !self.test_close && matches!(self.action, "OK" | "LookupCancel")
     }
+
+    /// `TestPage.Close()`.
+    fn by_test_close(&self) -> bool {
+        self.test_close && !self.via_action
+    }
+}
+
+/// The measured close routes. The cells are in corpus PR 2985, codeunit "LT MXR Close Routes", and for `ModalOk` also in
+/// corpus PR 2401.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Route {
+    /// A page run modally that its ModalPageHandler answers with OK.
+    ModalOk,
+    /// A page the test opened itself: `Close()` or `OK().Invoke()`.
+    TestOpened,
+    /// A Page.Run page with a PageHandler: it invokes OK, calls Close(), or returns.
+    PageRun,
 }
 
 impl Session {
-    /// Whether this close of `st` is one whose part order is measured; `parts` are its open parts. The host is a Card over no
-    /// table or a List over one, as in the cells. Any other host, run form or part keeps the earlier order.
-    fn modal_ok_close_measured(&self, st: &St, parts: &[St], asked: &CloseAsked) -> bool {
+    /// The measured route of this close of `st`, `parts` its open parts; `None` for every other host, run form, action or
+    /// part, which keep the earlier order.
+    fn measured_route(&self, st: &St, parts: &[St], asked: &CloseAsked) -> Option<Route> {
         let engine = self.engine();
-        let page_type = |page: &St| engine.object_facts[page.borrow().object as usize].page_type_lower();
-        let host = st.borrow();
-        // `TestField.Lookup()` over a TableRelation (corpus-pr2401:"LT MX Close Events B"/LH2_Field_Ok_RPage).
-        let field_lookup =
-            (host.modal_run, host.lookup, host.lookup_kind) == (ModalRun::Other, true, LookupKind::Relation);
-        let run_measured = match (page_type(st), self.has_source(st)) {
-            ("card", false) => run_form_measured(&host),
-            ("list", true) => run_form_measured(&host) || field_lookup,
-            _ => false,
+        // A page that declares no PageType is a Card.
+        let page_type = |page: &St| match engine.object_facts[page.borrow().object as usize].page_type_lower() {
+            "" => "card",
+            other => other,
         };
-        (asked.by_ok() || asked.by_platform_after_refused_ok())
-            && host.modal
-            && run_measured
-            && host.host.is_none()
-            && host.hidden_parts.is_empty()
-            && !self.is_request_page(st)
-            && host
-                .parts
-                .iter()
-                .all(|(idx, _)| !page_of(&engine, st).controls[*idx].factbox)
-            && parts
-                .iter()
-                .all(|part| matches!(page_type(part), "listpart" | "cardpart") && part.borrow().parts.is_empty())
+        let part_kinds_measured = parts
+            .iter()
+            .all(|part| matches!(page_type(part), "listpart" | "cardpart") && part.borrow().parts.is_empty());
+        let has_source = self.has_source(st);
+        let host = st.borrow();
+        if !part_kinds_measured || host.host.is_some() || !host.hidden_parts.is_empty() || self.is_request_page(st) {
+            return None;
+        }
+        if host.modal {
+            // `TestField.Lookup()` over a TableRelation (corpus-pr2401:"LT MX Close Events B"/LH2_Field_Ok_RPage).
+            let field_lookup =
+                (host.modal_run, host.lookup, host.lookup_kind) == (ModalRun::Other, true, LookupKind::Relation);
+            let run_measured = match (page_type(st), has_source) {
+                ("card", _) => run_form_measured(&host),
+                ("list", true) => run_form_measured(&host) || field_lookup,
+                _ => false,
+            };
+            let by_ok = asked.by_ok() || asked.by_platform_after_refused_ok();
+            return (by_ok && run_measured).then_some(Route::ModalOk);
+        }
+        if !has_source {
+            return None;
+        }
+        let test_ok = asked.by_ok() && asked.action == "OK";
+        if let Some(run) = host.page_run {
+            // corpus PR 2985: Card_PageRun_Ok, _Close, _HandlerReturns and the same three of the List.
+            let by_handler = run.phase == PageRunPhase::Open && (test_ok || asked.by_test_close());
+            let returned = run.phase == PageRunPhase::Returned && !asked.via_action && !asked.test_close;
+            return (matches!(page_type(st), "card" | "list") && (by_handler || returned)).then_some(Route::PageRun);
+        }
+        // corpus PR 2985: <Type>_OpenEdit_Close, _OpenView_Close, _OpenNew_Close and <Type>_Open{Edit,View}_Ok.
+        let close = asked.by_test_close()
+            && matches!(
+                (page_type(st), host.mode),
+                ("card", PageMode::Edit | PageMode::View | PageMode::New)
+                    | ("list", PageMode::Edit | PageMode::View)
+                    | ("document" | "listplus" | "worksheet", PageMode::Edit)
+            );
+        let ok = test_ok && matches!(page_type(st), "card" | "list") && matches!(host.mode, PageMode::Edit | PageMode::View);
+        (host.opened_by_test && (close || ok)).then_some(Route::TestOpened)
+    }
+
+    /// Whether `part` of `st` is declared in the layout's `area(FactBoxes)`.
+    fn part_in_factboxes(&self, st: &St, part: &St) -> bool {
+        let host = st.borrow();
+        let engine = self.engine();
+        host.parts
+            .iter()
+            .any(|(idx, p)| std::rc::Rc::ptr_eq(p, part) && page_of(&engine, st).controls[*idx].factbox)
     }
 
     /// Puts the open `parts` of `st` into the order the close asks and closes them, and asks each one with the action None.
@@ -75,15 +123,26 @@ impl Session {
         parts: &mut [St],
         asked: &CloseAsked,
     ) -> Result<bool, Signal> {
-        let measured = self.modal_ok_close_measured(st, parts, asked);
-        if measured && asked.by_ok() {
+        let route = self.measured_route(st, parts, asked);
+        if route == Some(Route::ModalOk) && asked.by_ok() {
             st.borrow_mut().close.measured_ok_asks();
         }
-        if measured {
-            if self.main_close_order_not_last_first(st, parts) {
+        if route.is_some() {
+            // The walk goes from the end of the layout: the content area comes before the FactBoxes area, whatever the source
+            // declares first (corpus PR 2985: FactBoxFirst_ModalOk, FactBoxFirst_OpenEdit_Close).
+            let mut ordered = parts.to_vec();
+            ordered.sort_by_key(|part| self.part_in_factboxes(st, part));
+            ordered.reverse();
+            // Parts that are all one page at a test-opened close stay clean: the pinned case of that shape runs with either
+            // order (corpus:"Probe Part Close Link").
+            let one_page = route == Some(Route::TestOpened)
+                && parts
+                    .iter()
+                    .all(|part| part.borrow().object == parts[0].borrow().object);
+            if !one_page && self.main_close_order_differs(st, parts, &ordered) {
                 assume(Assumption::PartCloseOrderLastFirst);
             }
-            parts.reverse();
+            parts.clone_from_slice(&ordered);
         } else {
             self.no_source_host_part_close_order(st, parts)?;
         }
@@ -97,20 +156,29 @@ impl Session {
                 }
                 other => other? == Some(false),
             };
+            // A refusal is measured for a modal OK (parts of the content area, corpus PR 2401) and for a test-opened page with
+            // ListParts in the content area (corpus PR 2985: RefuseTrigger1_Close, VetoSubscriber1_Ok and their neighbors).
+            let list_part = self.engine().object_facts[part.borrow().object as usize].page_type_lower() == "listpart";
+            let mut refusal_measured = match route {
+                Some(Route::ModalOk) => !self.part_in_factboxes(st, part),
+                Some(Route::TestOpened) => list_part && !self.part_in_factboxes(st, part),
+                Some(Route::PageRun) | None => false,
+            };
             // The subscribers of a part that refused itself run too (corpus PR 2401, ModalCloseEventsParts.al, the header);
             // an unmeasured close ends before them.
-            if refused && measured && self.query_close_subscribed(part) {
+            if refused && refusal_measured && self.query_close_subscribed(part) {
                 assume(Assumption::PartCloseOrderLastFirst);
+                refusal_measured = self.subscribers_after_refusal(part)?;
             }
-            let subscribers_allow =
-                (!refused || measured) && self.page_event(part, "onqueryclosepageevent", Some(true), None)?;
+            let subscribers_allow = !refused && self.page_event(part, "onqueryclosepageevent", Some(true), None)?;
             if !refused && subscribers_allow {
                 continue;
             }
             // A modal page whose part's own OnQueryClosePage answers false is refused like the host's own veto, and the host
             // is not asked (pages/triggers/PageModalQueryCloseVeto.al:530 RP_ListWithFactBox_PartVetoes_HostAllows:
-            // `part_noinvoke_hostcount` 0, None, FormCloseNotAllowed). A part's veto of a page not run modally is not pinned.
-            if refused && st.borrow().modal || measured {
+            // `part_noinvoke_hostcount` 0, None, FormCloseNotAllowed).
+            let modal = st.borrow().modal;
+            if modal && (refused || refusal_measured) {
                 if !refused {
                     // corpus-pr2401:"LT MX Close Events A"/HTNN_LTBN_LTBN_Ok_VarAct_V2LTBN
                     assume(Assumption::PartCloseOrderLastFirst);
@@ -119,9 +187,33 @@ impl Session {
                 st.borrow_mut().close.vetoed_by_part();
                 return Ok(false);
             }
+            // `TestPage.Close()` and `OK().Invoke()` raise nothing and the walk ends here (corpus PR 2985: RefuseTrigger2_Close,
+            // VetoSubscriber1_Close, RefuseTrigger1_Ok). The last error it leaves is not measured.
+            if refusal_measured {
+                assume(Assumption::PartCloseOrderLastFirst);
+                self.refuse_veto_after_previous_on_top_row(st)?;
+                self.refuse_relation_close_veto(st)?;
+                st.borrow_mut().close.vetoed_by_part();
+                self.last_error = al_builtins::native::unpinned_error();
+                return Ok(false);
+            }
             return unsupported("a part's OnQueryClosePage that refuses the close (not pinned)");
         }
         Ok(true)
+    }
+
+    /// Runs the subscribers of a `part` whose trigger refused, as the measured cells have them: they only log and answer.
+    /// `false`: one raised an error or asked for a dialog, which no handler sees; the close then keeps the answer it has
+    /// without them.
+    fn subscribers_after_refusal(&mut self, part: &St) -> Result<bool, Signal> {
+        let before = std::mem::replace(&mut self.ui_state.dialogs_blocked, true);
+        let answer = self.page_event(part, "onqueryclosepageevent", Some(true), None);
+        self.ui_state.dialogs_blocked = before;
+        match answer {
+            Ok(_) => Ok(true),
+            Err(Signal::Error(_) | Signal::Unsupported(_) | Signal::Uncatchable(_)) => Ok(false),
+            Err(other) => Err(other),
+        }
     }
 
     /// A subscriber listens to the OnQueryClosePageEvent of page `st`.

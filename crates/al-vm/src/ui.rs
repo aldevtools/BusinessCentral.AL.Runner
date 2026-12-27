@@ -408,6 +408,9 @@ impl Session {
         shown: &str,
         args: Vec<Value>,
     ) -> Result<(Value, Vec<Value>), Signal> {
+        if self.ui_state.dialogs_blocked {
+            return Err(Signal::unsupported("a dialog of an unmeasured subscriber run"));
+        }
         self.note_dialog_call(kind);
         // A dialog of a CaptionClass run is measured only where `CaptionDialogs` lets it run (record/captions/
         // corpus:"CCF State Free Tests"/StateFree_BranchTaken_Card_RowTakesMessageBranch, al-runner issue 7391).
