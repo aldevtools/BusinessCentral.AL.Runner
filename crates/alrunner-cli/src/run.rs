@@ -1407,15 +1407,13 @@ fn test_inner(
     let dependencies: Arc<deps::Dependencies> = match kept_deps {
         Some(d) => d,
         None => {
-            let d = Arc::new(deps::load_project_with(
-                &project,
-                &workspace,
-                &search,
-                Some(&provision),
-                a.bc_version.as_deref(),
-                true,
+            let req = al_deps::load::Request {
+                source_build: a.bc_version.as_deref(),
+                application_implies_dependencies: true,
                 lazy_sources,
-            )?);
+                ..deps::project_request(&project, &workspace, &search)
+            };
+            let d = Arc::new(deps::load_project_with(&req, Some(&provision))?);
             if let (Some(w), Some(key)) = (warm.as_deref_mut(), deps_key) {
                 w.dependencies = Some(KeptDependencies {
                     key,
