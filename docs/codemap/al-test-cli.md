@@ -31,6 +31,7 @@ Line format and rules: the head of `docs/codemap.md`.
 - `oracle.rs`: Oracle: JUnit and xUnit cases of real BC, identified by. Entry: `CaseId`.
 - `output.rs`: Renders a report as Markdown and the runtime's… Entry: `markdown`.
 - `pass.rs`: Passes of a version's corpus run. Entry: `passes`.
+- `measured_server.rs`: What the server the pinned corpus was measured on answers to ApplicationIdentifier. Entry: `identifier`.
 - `pin.rs`: Per-version corpus pin check. Entry: `check`.
 - `report.rs`: Pass-rate report. Entry: `Outcome`.
 - `runner.rs`: Seam between the harness and the runtime.

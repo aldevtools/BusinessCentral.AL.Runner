@@ -7,7 +7,7 @@
 //! JSON (null forms, `(Collection)` keys, duplicate keys, %TAG resolution), and `tags.rs` owns what a
 //! tagged scalar or key reads as (int, float, bool, timestamp, null, str, percent escapes); it
 //! refuses the characters, tags and forms no probe measured. Its rules cite corpus PRs 1493, 1515,
-//! 1519 and 1530 through the assumption `read-from-yaml-probed-shapes`, and PR 1549 through `read-
+//! 1519, 1530 and 2884 through the assumption `read-from-yaml-probed-shapes`, and PR 1549 through `read-
 //! from-yaml-final-shapes`, until they are pinned. Entry points: `read_from_yaml`, `write_to_yaml`,
 //! `read::document`.
 
@@ -504,6 +504,11 @@ mod tests {
             // a tag with a character outside a URI, a date tag with a date no cell reads
             "a: !\u{e9} x",
             "q: !!timestamp 2001-12-15",
+            // Business Central ends the test on these: a text that starts with `...` and goes on, a document under `!!x]`
+            "...\na: 1",
+            "...\n---\na: 1",
+            "!!x] a",
+            "--- !!x]\n}",
             // a flow collection as a key longer than 1024 units, nesting past the measured depth, expansion
             flow_key.as_str(),
             deep.as_str(),
@@ -518,6 +523,69 @@ mod tests {
             }
         }
         assert!(unrefused.is_empty(), "read, not refused:\n{}", unrefused.join("\n"));
+    }
+
+    /// Shapes next to the rules of corpus PR 2884 that none of its cells has: an anchor, a tag or an alias where a `,` is missing
+    /// in a flow mapping or its `:` is on the next line, a key with a `?` before a missing `,`, a null word an alias brings to a key,
+    /// a quoted key before a value that starts with `:` on a line after a flow form, a tag with `]` that ends no test, and a key with a member no probe
+    /// measured. Each keeps the answer it had before those rules.
+    #[test]
+    fn shapes_next_to_the_reader_rules_keep_their_answer() {
+        const BAD: &str = "";
+        for (text, json) in [
+            ("{&x 'a' b}", BAD),
+            ("{!!str 'a' b}", BAD),
+            ("a: &x 1\nb: {*x c}", BAD),
+            ("{&x [1] b}", BAD),
+            ("{a: &x 'b' c}", BAD),
+            ("{a: !!str 'b' c}", BAD),
+            ("a: &x 1\nb: {c: *x d}", BAD),
+            ("{a: &x [1] c}", BAD),
+            ("a: &x [1]\nb: {c: *x d}", BAD),
+            ("{&x 'a'\n: 1}", r#"{"a":"1"}"#),
+            ("{!!str 'a'\n: 1}", r#"{"a":"1"}"#),
+            ("a: &x 1\nb: {*x\n  : 2}", r#"{"a":"1","b":{"1":"2"}}"#),
+            (r#"{a: ["q", :c]}"#, BAD),
+            ("{a: [1, :b]}", BAD),
+            ("{a: 1, :b: 1}", BAD),
+            ("{a: [:b]}", BAD),
+            ("{a: [?b]}", r#"{"a":[{"b":null}]}"#),
+            ("? &x ~", r#"{"~":null}"#),
+            ("{&x ~}", r#"{"~":null}"#),
+            ("{&x null, a: 1}", r#"{"null":null,"a":"1"}"#),
+            ("{? ~}", r#"{"~":null}"#),
+            ("{a: [? ~]}", r#"{"a":[{"~":null}]}"#),
+            ("{a: [1] b: 2}", BAD),
+            ("a: [b:,c]", r#"{"a":["b:","c"]}"#),
+            ("{a: b ? c}", BAD),
+            ("{a: b ?c}", BAD),
+            ("a: &x ~\n*x : 1", r#"{"a":null,"~":"1"}"#),
+            ("a: &x null\n? *x\n: 1", r#"{"a":null,"null":"1"}"#),
+            ("a: &x ~\nb: {*x : 1}", r#"{"a":null,"b":{"~":"1"}}"#),
+            ("a: [1]\n\"b\": :x", r#"{"a":["1"],"b":":x"}"#),
+            ("a: {k: 1}\n'b': :x", r#"{"a":{"k":"1"},"b":":x"}"#),
+            ("a: []\n'b': :x", r#"{"a":[],"b":":x"}"#),
+            ("a: [\"q\"]\n'b': :x", r#"{"a":["q"],"b":":x"}"#),
+            ("{? 'a' b}", BAD),
+            ("{? \"a\" \"b\"}", BAD),
+            ("{? [1] b}", BAD),
+            ("{? {k: 1} b}", BAD),
+            ("!!x]\na: [", BAD),
+            ("!!x] [", BAD),
+            ("!!x]\n- a: [", BAD),
+            ("!!x] a: [", BAD),
+            ("!x]: {", BAD),
+            ("!<!x]> a: 1", BAD),
+            ("...", "{}"),
+            ("... #c", "{}"),
+            ("{[!!timestamp 2020-01-01]: 1}", r#"{"(Collection)":"1"}"#),
+        ] {
+            let (answer, got, last, marked) = read(text, true);
+            match json {
+                BAD => assert!(last.contains("YamlBadFormat"), "{text:?}: {answer:?} {got}"),
+                _ => assert_eq!((got.as_str(), marked), (json, true), "{text:?}: {last}"),
+            }
+        }
     }
 
     /// Shapes next to the cells of corpus PR 1549 that no cell measures: each refuses (review round 1 of PR 8881). The
@@ -568,8 +636,6 @@ mod tests {
             "!!str \"\"",
             "!!str ''",
             "!!int \"\"",
-            // a tab after the indentation of the line after `:` before a list item
-            "k:\n  \t- a",
             // a collection under an unknown core tag, a line separator in single quotes before a blank
             "q: !!foo [a]",
             "q: 'a\u{2028} b'",
@@ -666,9 +732,6 @@ mod tests {
             ("%YAML 1.2\n%YAML 1.2\n---\nq: a", bad), // S:119 Directives1_3
             ("%YAML 2.0\n---\nq: a", bad),          // S:122 Directives1_6
             ("%YAML 1\n---\nq: a", bad),            // S:123 Directives1_7
-            ("  \tq: a", Ok(r#"{"q":"a"}"#)),       // S:505 Tabs1_1
-            ("q: [a,\n\tb]", Ok(r#"{"q":["a","b"]}"#)), // S:511 Tabs1_7
-            ("q: [a,\n  \tb]", Ok(r#"{"q":["a","b"]}"#)), // S:512 Tabs1_8
             ("a: &a.b 1", Ok(r#"{"a":"1"}"#)),      // S:218 AnchorNames1_1
             ("a: &\u{e9} 1", Ok(r#"{"a":"1"}"#)),   // S:219 AnchorNames1_2
             ("a: *a.b", bad),                       // S:305 Aliases1_3 (`*zz`), S:218

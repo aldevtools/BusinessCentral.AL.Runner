@@ -260,7 +260,7 @@ impl Session {
             self.note_parts_moved_by_code(&start)?;
             self.read_parts_turned_visible(st, &mut start)?;
         }
-        self.refresh_after_control_validate(st, idx, empty_view, update_asked)?;
+        self.refresh_after_control_validate(st, idx, empty_view, update_asked, start.new_line.take())?;
         if own_onvalidate {
             self.relink_parts_after_validate(st)?;
             self.refill_parts_after_host_validate(st, idx, &part_updates, update_asked || saved)?;
@@ -1341,6 +1341,27 @@ impl Session {
         Ok(r)
     }
 
+    /// OK of a lookup-mode page after a GoToKey that moved it (a list without OnAfterGetCurrRecord) reads the row once,
+    /// also after a Value read between them (corpus:"LT QG GoToKey Next Call"/Plain_LookupHandler_GoToKey_ThenOK
+    /// Plain_LookupHandler_GoToKey_ThenOK `H:goto;R:R1003;H:ok`, corpus:"LT QG GoToKey Next Call"/Plain_LookupHandler_GoToKey_ValueRead_ThenOK, corpus:"LT QG GoToKey Next Call"/Nav_LookupHandler_GoToKey_ThenOK).
+    /// Other built-in actions after it are not pinned.
+    fn reread_after_goto(&mut self, st: &St, name: &str) -> Result<(), Signal> {
+        let taken = st.borrow_mut().after_goto.take();
+        if let Some(left) = taken {
+            let doubt = left.doubt();
+            if name != "OK" || !st.borrow().lookup || doubt {
+                return unsupported(format!(
+                    "TestAction {name} after a GoToKey moved a list without OnAfterGetCurrRecord (whether the row is read again is not pinned)"
+                ));
+            }
+            let rec = self.page_rec(st);
+            if self.stored_row(&rec)?.is_some() {
+                self.populate_current(st)?;
+            }
+        }
+        Ok(())
+    }
+
     pub(super) fn test_control_op(
         &mut self,
         method: PageOp,
@@ -1362,6 +1383,7 @@ impl Session {
         self.refuse_unpinned_control_state(c, method, !args.is_empty())?;
         let st = &c.page;
         let m = method.method();
+        self.drop_client_place(st, m, !args.is_empty());
         if let Some(v) = self.answer_after_swallowed_part_save(st, m, Some(&c.target), args)? {
             return Ok(v);
         }
@@ -1455,23 +1477,7 @@ impl Session {
                 return self.test_filter_op(m, st, args);
             }
             ControlTarget::BuiltIn(name) if m == PageMethod::Invoke => {
-                // OK of a lookup-mode page after a GoToKey that moved it (a list without OnAfterGetCurrRecord) reads the row once,
-                // also after a Value read between them (corpus:"LT QG GoToKey Next Call"/Plain_LookupHandler_GoToKey_ThenOK
-                // Plain_LookupHandler_GoToKey_ThenOK `H:goto;R:R1003;H:ok`, corpus:"LT QG GoToKey Next Call"/Plain_LookupHandler_GoToKey_ValueRead_ThenOK, corpus:"LT QG GoToKey Next Call"/Nav_LookupHandler_GoToKey_ThenOK).
-                // Other built-in actions after it are not pinned.
-                let taken = st.borrow_mut().after_goto.take();
-                if let Some(left) = taken {
-                    let doubt = left.doubt();
-                    if name != "OK" || !st.borrow().lookup || doubt {
-                        return unsupported(format!(
-                            "TestAction {name} after a GoToKey moved a list without OnAfterGetCurrRecord (whether the row is read again is not pinned)"
-                        ));
-                    }
-                    let rec = self.page_rec(st);
-                    if self.stored_row(&rec)?.is_some() {
-                        self.populate_current(st)?;
-                    }
-                }
+                self.reread_after_goto(st, name)?;
                 self.sync_marked_row(st)?;
                 // OK and Yes confirm, Cancel and No cancel; a refused save keeps the page open
                 // (corpus:"TPC Closing Action Tests").
@@ -1495,6 +1501,7 @@ impl Session {
             }
             // The built-in OK and Cancel are visible (corpus:"PA Report Contracts"/RequestPage_InvokeActionNotFound).
             ControlTarget::BuiltIn(name) if m == PageMethod::Visible => return self.builtin_visible(st, name),
+            ControlTarget::BuiltIn(name) if m == PageMethod::Enabled => return self.builtin_enabled(st, name),
             _ => return unsupported(format!("{method} on a built-in control")),
         };
         // The data items and actions of a report's request page.
