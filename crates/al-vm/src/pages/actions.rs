@@ -1021,7 +1021,7 @@ impl Session {
         // it (`pageops.rs`). A RunObject action reads nothing (corpus:"LT QG GoToKey Next Call"/Plain_GoToKey_ThenClose `runobject_log` `T:open;H:target`). After a call that is not
         // pinned (a property read) between them the action is refused.
         let read_after_goto = Self::read_after_goto_at_action(st)?;
-        let read_unread_row = self.note_client_row_at_action(st)?;
+        let read_unread_row = self.note_client_row_at_action(st, reads_rows)?;
         if reads_rows {
             let rec = self.page_rec(st);
             if self.stored_row(&rec)?.is_some() {

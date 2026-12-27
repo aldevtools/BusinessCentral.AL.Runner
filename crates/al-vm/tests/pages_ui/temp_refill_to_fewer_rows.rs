@@ -1,8 +1,8 @@
 //! An action refills a temporary Worksheet of 3 or 25 rows with two rows and leaves Rec on the first (al-runner issue 6029, the
 //! reporter's repro green on real BC: a First/Next walk lists only `R1 R2`). With OnAfterGetCurrRecord the reads are pinned
 //! (corpus testpage/RmTempRefill.al:616 TD_RefillFewer_WithCurrRecord_3To2): Rec's row, each row of the view
-//! once, then the first row twice and OnAfterGetCurrRecord. Without that trigger (the stood-on row is read once more when it
-//! is not the first, :772), Rec left on another row, and a refill to more rows than a window, are refused.
+//! once, then the first row twice and OnAfterGetCurrRecord. Without that trigger the client ends with the first row again
+//! (:707). Rec left on another row, and a refill to more rows than a window, are refused.
 
 const PAGE: &str = r#"
 page 51495 "TF Ws"
@@ -92,12 +92,12 @@ fn with_on_after_get_curr_record_the_client_lists_only_the_two_rows() {
 }
 
 #[test]
-fn without_it_the_refill_to_two_rows_is_refused() {
+fn without_it_the_client_reads_rec_row_each_row_and_rec_row_again() {
+    // corpus testpage/RmTempRefill.al:707 TD_RefillFewer_NoCurrRecord_3To2, after `First`.
     for routine in ["Three", "TwentyFive"] {
-        let r = run(false, routine);
-        assert!(
-            matches!(r, Err(al_builtins::native::Signal::Unsupported(_))),
-            "{routine}: {r:?}"
+        assert_eq!(
+            al_testkit::text(run(false, routine)),
+            "R:R1;R:R1;R:R1;R:R2;R:R1;|R1|R1 R2 "
         );
     }
 }

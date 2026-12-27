@@ -1,14 +1,15 @@
 //! The row the test client stands on when an action starts, on a temporary Worksheet: how it got there
-//! (`PageState::client_arrival`) and whether the server reads it once more before the action. Entry points: `note_client_step`,
-//! `note_client_row_at_action`.
+//! (`PageState::client_arrival`) and whether the server reads it once more before the action. Entry points: `note_client_move`,
+//! `note_client_control_call`, `note_open_without_rows`, `note_client_row_at_action`.
 
 use super::state::client_arrival::{ClientArrival, Step};
 use super::*;
 use al_builtins::page_op::PageMethod;
 
 impl Session {
-    /// Notes the test's page call `method`; `triggers_before` is the trigger count before it ran and `moved` its answer.
-    pub(super) fn note_client_step(st: &St, method: PageMethod, triggers_before: u64, moved: bool) {
+    /// Notes the test's `First` or `Next`; `triggers_before` is the trigger count before it ran and `moved` its answer. Every
+    /// other page call sets `Step::Other` where the call is dispatched.
+    pub(super) fn note_client_move(st: &St, method: PageMethod, triggers_before: u64, moved: bool) {
         let mut s = st.borrow_mut();
         let quiet = s.triggers_run == triggers_before;
         s.client_arrival.step = match (method, s.client_arrival.step) {
@@ -18,20 +19,63 @@ impl Session {
         };
     }
 
+    /// Notes a test call on a control of `st`: a field's `Value` read changes nothing, and an action's `Invoke` is taken by
+    /// `note_client_row_at_action`.
+    pub(super) fn note_client_control_call(st: &St, method: PageMethod, field_read: bool, action: bool) {
+        if field_read || (action && method == PageMethod::Invoke) {
+            return;
+        }
+        let mut s = st.borrow_mut();
+        s.client_arrival.step = if method == PageMethod::SetValue && s.client_arrival.step == Step::None {
+            Step::SetFromOpen
+        } else {
+            Step::Other
+        };
+    }
+
+    /// After a page opened: whether it shows no row because its source has none.
+    pub(super) fn note_open_without_rows(&mut self, st: &St) -> Result<(), Signal> {
+        let none = st.borrow().cursor == Cursor::None
+            && self.has_source(st)
+            && self.page_rec(st).borrow().filters.is_empty()
+            && self.view_row_count(st)? == 0;
+        st.borrow_mut().client_arrival.opened_without_rows = none;
+        Ok(())
+    }
+
+    /// Whether the page is one the refills are measured on: opened by the test or `Page.Run`, not modally, without parts,
+    /// page extensions or subscribers.
+    pub(super) fn plain_refill_page(&mut self, st: &St) -> bool {
+        let plain = {
+            let s = st.borrow();
+            !s.modal && s.parts.is_empty()
+        };
+        plain && self.unextended_unsubscribed(st)
+    }
+
     /// An action starts. A client that reached a later row of a temporary Worksheet by `Next` alone, with no trigger, has the
-    /// server read that row once more first, on a page with OnAfterGetRecord and no OnAfterGetCurrRecord (corpus:"LT RM Refill
-    /// Tests"/TD_RefillFewer_NoCurrRecord_25To2_FromRow23 `R:R23;R:R23;...`, an action that removes the row; with the rows kept
-    /// it is assumption `temp-worksheet-refill-read-order`, corpus pull request 2947 G_Act_Edit_AGR_H2_S2_Kept_First_UpdF). Also notes whether this row and route are pinned for the reads
-    /// after a refill: the first row with no move or only `First`, or a later row by `Next`. Returns whether to read it now.
-    pub(super) fn note_client_row_at_action(&mut self, st: &St) -> Result<bool, Signal> {
+    /// server read that row once more first, on a page with OnAfterGetRecord and no OnAfterGetCurrRecord
+    /// (corpus:"LT RM Refill Tests"/TD_RefillFewer_NoCurrRecord_3To2_FromRow3 `R:R3;R:R3;...`, an action that removes the row; with the rows kept
+    /// it is assumption `temp-worksheet-refill-read-order`, corpus-pr2947:"PGWR Gone AGR Tests" G_Act_Edit_AGR_H2_S2_Kept_First_UpdF).
+    /// Also notes whether this row and route are pinned for the reads after a refill: the first row with no move or only
+    /// `First`, or a later row by `Next`. `reads_rows`: the action reads its row first. Returns whether to read it once more.
+    pub(super) fn note_client_row_at_action(&mut self, st: &St, reads_rows: bool) -> Result<bool, Signal> {
         let step = st.borrow().client_arrival.step;
         let held_first = self.stands_on_first_held_row(st)?;
         let later_unread = !held_first && step == Step::UnreadNext;
-        st.borrow_mut().client_arrival = ClientArrival {
-            step: Step::Other,
-            action_row_pinned: later_unread || held_first && matches!(step, Step::None | Step::First),
-        };
-        let read = later_unread
+        let plain = self.plain_refill_page(st);
+        let pinned = plain && (later_unread || held_first && matches!(step, Step::None | Step::First));
+        {
+            let mut s = st.borrow_mut();
+            s.client_arrival = ClientArrival {
+                step: Step::Other,
+                action_row_pinned: pinned,
+                ..s.client_arrival
+            };
+        }
+        let read = reads_rows
+            && plain
+            && later_unread
             && self.temp_refill_source(st)
             && self.is_worksheet(st)
             && self.declares(st, "onaftergetrecord")

@@ -440,6 +440,10 @@ impl Session {
         if let Some(v) = self.host_move_after_swallowed_part_save(st, name) {
             return Ok(v);
         }
+        // The page's own calls (`CurrPage.Update`) come through here too and are not the client's.
+        if method.recv() != PageRecv::Page && !matches!(name, PageMethod::First | PageMethod::Next) {
+            st.borrow_mut().client_arrival.step = super::state::client_arrival::Step::Other;
+        }
         if method.recv() == PageRecv::TestPart && st.borrow().link_validate_failed {
             return super::open::part_call_after_link_validate_failed(name);
         }
@@ -853,17 +857,15 @@ impl Session {
                 self.require_open(st)?;
                 let before = st.borrow().triggers_run;
                 let r = self.page_move(st, m)?;
-                Self::note_client_step(st, m, before, matches!(r, Value::Boolean(true)));
+                Self::note_client_move(st, m, before, matches!(r, Value::Boolean(true)));
                 Ok(r)
             }
             PageMethod::GoToKey => {
                 self.require_open(st)?;
-                Self::note_client_step(st, PageMethod::GoToKey, 0, false);
                 self.page_go_to_key_captions(st, args)
             }
             m @ (PageMethod::FindFirstField | PageMethod::FindNextField | PageMethod::FindPreviousField) => {
                 self.require_open(st)?;
-                Self::note_client_step(st, m, 0, false);
                 self.page_find_field(st, m, args)
             }
             // A page that is not a tree has nothing to expand (docs only; the corpus calls them,
