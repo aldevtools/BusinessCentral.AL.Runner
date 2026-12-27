@@ -65,8 +65,12 @@ impl Session {
 
     /// Where the pinned rule starts the line that `New()` (`by_new`) or a landing starts after a line that started at `before`;
     /// the page is still what it was. The line counts from the row the page stands on. `New()` on the blank line a move showed
-    /// counts that one too, from the same row (corpus:"LT CD TestPage Leads"/Item59_EnumSubPageLink_NewLine). The blank line of
-    /// an empty top-level list that took filter values keeps its start, and any other line starts as on an empty list.
+    /// counts that one too, from the same row (corpus:"LT CD TestPage Leads"/Item59_EnumSubPageLink_NewLine).
+    ///
+    /// An empty list whose blank line starts low (`SplitLines::blank_of_empty_list`), 10000: a move that finds it still empty
+    /// goes back to that line (corpus:"LT QJ Part Propagation Tests"/QT_ValPartSplit_Empty_Last_ThenType). `New()` on a part
+    /// starts the second line, 20000 (corpus:"LT QJ Part Propagation Tests"/QT_ValPartSplit_Empty_New_ThenType); a top-level
+    /// list keeps the start. Any other line starts as on an empty list.
     pub(super) fn split_pinned_start(
         &mut self,
         st: &St,
@@ -84,8 +88,9 @@ impl Session {
         let on_shown_line = s.cursor == Cursor::NewLine && s.placeholder_line && !s.dirty;
         Ok(before.and_then(|start| match start.above {
             Some(_) if by_new && on_shown_line => Some(PinnedStart { place: (2, 2), ..start }),
-            None if s.host.is_none() => Some(start),
-            _ => None,
+            Some(_) => None,
+            None if by_new && s.host.is_some() => Some(START_OF_EMPTY_LIST),
+            None => Some(PinnedStart { place: (1, 1), ..start }),
         }))
     }
 
