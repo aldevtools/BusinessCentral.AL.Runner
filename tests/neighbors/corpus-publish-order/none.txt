@@ -1,0 +1,1 @@
+Corpus tooling only: the order in which al-test-cli lists the corpus apps. al-runner keeps name order, so no app run by it sees a change.
