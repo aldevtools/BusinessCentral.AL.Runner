@@ -221,7 +221,11 @@ fn a_search_folder_with_another_app_of_the_name_counts() {
 
 #[test]
 fn a_search_folder_with_the_app_of_the_build_is_listed_beside_the_artifact() {
-    let run = Run::new(&[(TOOL_ENTRY, app(TOOL, "Test Tool"))]);
+    // The build has the app twice, as its source archive and as its package: one place.
+    let run = Run::new(&[
+        (TOOL_ENTRY, app(TOOL, "Test Tool")),
+        ("Applications/Tools/Microsoft_Test Tool.app", app(TOOL, "Test Tool")),
+    ]);
     let folder = run.dir.path().join(".alpackages");
     std::fs::write(folder.join("Mine.Source.zip"), app(TOOL, "Test Tool")).unwrap();
     let p = run.install(&[named("Test Tool")]).unwrap();

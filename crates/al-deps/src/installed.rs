@@ -102,8 +102,8 @@ pub(crate) enum BuildPackages<'a, S> {
 impl<S: RangeSource> BuildPackages<'_, S> {
     /// `dep`, an installed app named without an id, with the id and the name of the one app it means. `elsewhere` are
     /// the apps of that name outside the build: in the search folders and among the apps under test. When the name is
-    /// there and in the build, the second value lists every place it was found (the front end does not choose between
-    /// them, ADR-076 section 7); otherwise it is empty.
+    /// there and in the build, the second value lists every place outside the build and one of the build (the front end
+    /// does not choose between them, ADR-076 section 7); otherwise it is empty.
     pub(crate) fn identify(
         &self,
         dep: &DepDecl,
@@ -133,8 +133,9 @@ impl<S: RangeSource> BuildPackages<'_, S> {
                 without_source.push(entry);
             }
         }
+        // Every package outside the build, and the first of the build's: it can have the app as source and as package.
         let places = if outside_the_build > 0 && found.len() > outside_the_build {
-            found.iter().map(|a| a.origin.clone()).collect()
+            found.iter().take(outside_the_build + 1).map(|a| a.origin.clone()).collect()
         } else {
             Vec::new()
         };
