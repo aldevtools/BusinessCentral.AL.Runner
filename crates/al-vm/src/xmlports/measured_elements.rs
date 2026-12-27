@@ -75,19 +75,29 @@ pub(super) fn key_order(r: &al_builtins::value::RecordState) -> KeyOrder {
     (r.key, r.adhoc.clone(), r.ascending, r.field_descending)
 }
 
+/// Whether the export's [`order_gives_key`] said yes for table element `node` of `inst`, and its record `r` is still of the
+/// company of the cells. A later pass asks this and decides nothing again: by then the record holds the view's filters and the
+/// direction the view or the decision left on it.
+pub(super) fn order_gave_key(inst: &Inst, node: usize, r: &al_builtins::value::RecordState) -> bool {
+    let node = node.to_string();
+    r.company.is_none() && inst.borrow().xp_text.iter().any(|(k, v)| *k == XP_ORDER_KEY && *v == node)
+}
+
 /// Whether the SourceTableView of table element `node`, just applied to its record `r`, has an ORDER without a sorting that gives
 /// the record its key: the primary key in that direction, at every pass. `left` is the key and direction the record had before
-/// the view (a later pass gives those of the pass's start).
+/// the view, `unfiltered` whether it held no filter then, in any filter group (`SetTableView` copies the caller's filters with
+/// their groups, the view's number among them). Asked once per export, where the view is applied ([`order_gave_key`]).
 ///
 /// The V cells ran with no SetTableView and with one that left the primary key or a declared key, in either direction, so those
 /// are replaced. Linked_DescV_None calls no SetTableView: its element keeps main's answer unless `left` is the record's own
-/// order, the primary key ascending. No cell has a SetCurrentKey on fields of no key, a SetAscending on a field, a filter beside
-/// the view's, MarkedOnly or another company.
+/// order, the primary key ascending. No cell has a SetCurrentKey on fields of no key, a SetAscending on a field, a filter before
+/// the view, MarkedOnly or another company.
 pub(super) fn order_gives_key(
     schema: &Schema,
     node: usize,
     r: &al_builtins::value::RecordState,
     left: &KeyOrder,
+    unfiltered: bool,
 ) -> bool {
     let n = schema.node(node);
     let view = crate::views::property_view(n.source_view.as_deref().unwrap_or(""));
@@ -101,7 +111,7 @@ pub(super) fn order_gives_key(
     let (key, adhoc, ascending, field_descending) = left;
     let cell_record = adhoc.is_none()
         && *field_descending == 0
-        && r.filters.iter().all(|f| f.group == XP_VIEW_GROUP)
+        && unfiltered
         && !r.marked_only
         && r.company.is_none();
     if !cell_record {

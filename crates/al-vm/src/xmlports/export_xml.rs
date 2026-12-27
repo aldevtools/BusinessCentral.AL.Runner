@@ -23,7 +23,7 @@ impl Session {
         self.xp_unlinked_passes.retain(|(a, _, _)| *a != addr);
         inst.borrow_mut()
             .xp_text
-            .retain(|(k, _)| *k != 6 && *k != 7 && *k != XP_EXPORTED);
+            .retain(|(k, _)| !matches!(*k, 6 | 7 | XP_EXPORTED | XP_ORDER_KEY));
         inst.borrow_mut().xp_text.push((XP_EXPORTED, String::new()));
         // A table element record after an export under SourceTableView: what corpus writer TS pinned of it runs, the rest
         // refuses (records.rs `XP_VIEW_AFTER_EXPORT`, former assumption `xmlport-export-again` (pinned on corpus master since bump 1030)).
@@ -366,7 +366,8 @@ impl Session {
         self.set_view_in(&rec, &t, &view, Some(XP_VIEW_GROUP), false, false, false)?;
         let mut r = rec.borrow_mut();
         let key = clauses.sorting.then(|| (r.key, r.adhoc.clone()));
-        if order_gives_key(schema, node, &r, &kept_order) {
+        if order_gives_key(schema, node, &r, &kept_order, kept.is_empty()) {
+            inst.borrow_mut().xp_text.push((XP_ORDER_KEY, node.to_string()));
             (r.key, r.adhoc) = (0, None);
             if (0, None, r.ascending, r.field_descending) != kept_order {
                 assume(Assumption::GroupOneFilterFormsOtherVariable);

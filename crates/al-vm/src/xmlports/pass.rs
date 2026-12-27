@@ -97,7 +97,7 @@ impl Session {
                     // With an ORDER instead of a sorting it is measured for passes that change nothing on the record.
                     let ordered = {
                         let r = rec.borrow();
-                        last.start.reads_as(&r) && order_gives_key(schema, node, &r, &key_order(&r))
+                        last.start.reads_as(&r) && order_gave_key(inst, node, &r)
                     };
                     if ordered {
                         assume(Assumption::GroupOneFilterFormsOtherVariable);
@@ -370,7 +370,7 @@ impl Session {
                     .iter()
                     .any(|(i, (k, a))| *i == node && *k == r.key && *a == r.adhoc);
             let primary = !view.sorting && r.key == 0 && r.adhoc.is_none() && ascending;
-            let ordered = order_gives_key(schema, node, &r, &key_order(&r));
+            let ordered = order_gave_key(inst, node, &r);
             if ordered {
                 assume(Assumption::GroupOneFilterFormsOtherVariable);
             }

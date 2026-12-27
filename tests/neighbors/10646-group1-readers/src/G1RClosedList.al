@@ -174,6 +174,65 @@ codeunit 98019 "G1L Tests"
     end;
 
     [Test]
+    procedure KeptAsMain_OrderCallerFilterGroup5()
+    var
+        V: Record "G1W Row";
+        Blob: Record "G1C Blob" temporary;
+        S: Codeunit "G1E Set";
+        X: XmlPort "G1E Top Desc";
+        OutS: OutStream;
+    begin
+        S.Fill(2);
+        Blob.Data.CreateOutStream(OutS, TextEncoding::UTF8);
+        X.SetDestination(OutS);
+        // The number of the view's own filter group, used by the caller.
+        V.FilterGroup(5);
+        V.SetRange(Id, 11, 12);
+        V.FilterGroup(0);
+        X.SetTableView(V);
+        X.Export();
+        Saw(S.Finish(Blob), 'pre(Id Yes) #<R><C><I>11</I></C><C><I>12</I></C></R>');
+    end;
+
+    [Test]
+    procedure KeptAsMain_OrderLinkedOnceCallerFilterGroup5()
+    var
+        V: Record "G1W Row";
+        Blob: Record "G1C Blob" temporary;
+        S: Codeunit "G1E Set";
+        X: XmlPort "G1L Linked Once";
+        OutS: OutStream;
+    begin
+        S.Fill(2);
+        Blob.Data.CreateOutStream(OutS, TextEncoding::UTF8);
+        X.SetDestination(OutS);
+        V.FilterGroup(5);
+        V.SetRange(Id, 11, 22);
+        V.FilterGroup(0);
+        X.SetTableView(V);
+        X.Export();
+        Saw(S.Finish(Blob), 'row11 A row21 A #<R><P><K>1</K><C><I>11</I></C><A>a</A></P><P><K>2</K><C><I>21</I></C><A>a</A></P></R>');
+    end;
+
+    [Test]
+    procedure KeptAsMain_OrderAscNestedCallerDesc()
+    var
+        V: Record "G1W Row";
+        Blob: Record "G1C Blob" temporary;
+        S: Codeunit "G1E Set";
+        X: XmlPort "G1L Nested Asc";
+        OutS: OutStream;
+    begin
+        S.Fill(2);
+        Blob.Data.CreateOutStream(OutS, TextEncoding::UTF8);
+        X.SetDestination(OutS);
+        V.Ascending(false);
+        X.SetTableView(V);
+        X.Export();
+        Saw(S.Finish(Blob), 'none: an order(ascending) below a table element was not measured');
+    end;
+
+    [Test]
     procedure KeptAsMain_OrderMarkedOnlyInPreXmlPort()
     var
         Blob: Record "G1C Blob" temporary;
@@ -538,6 +597,36 @@ xmlport 98028 "G1L Linked Unbounded"
                     begin
                         S.Add('A');
                         A := 'a';
+                    end;
+                }
+            }
+        }
+    }
+
+    var
+        S: Codeunit "G1E Set";
+}
+
+xmlport 98030 "G1L Nested Asc"
+{
+    Direction = Export;
+    UseRequestPage = false;
+    Encoding = UTF8;
+    schema
+    {
+        textelement(R)
+        {
+            tableelement(P; "G1W Par")
+            {
+                fieldelement(K; P.Id) { }
+                tableelement(C; "G1W Row")
+                {
+                    SourceTableView = order(ascending);
+                    fieldelement(I; C.Id) { }
+
+                    trigger OnPreXmlItem()
+                    begin
+                        S.Add('pre(' + C.CurrentKey() + ' ' + Format(C.Ascending()) + ')');
                     end;
                 }
             }

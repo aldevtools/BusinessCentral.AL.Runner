@@ -708,6 +708,10 @@ const XP_LINK_GROUP: i32 = al_builtins::xport_view::LINK_GROUP;
 /// The `Instance::xp_text` kind that says an export ran on the instance (its SourceTableView keys are not set again).
 const XP_EXPORTED: u8 = 14;
 
+/// The `Instance::xp_text` kind that names a table element whose ORDER gave its record the key in the running export
+/// (`measured_elements::order_gives_key`).
+const XP_ORDER_KEY: u8 = 20;
+
 /// The `Instance::xp_text` kind that says an Import read the source of the instance.
 const XP_IMPORTED: u8 = 15;
 
