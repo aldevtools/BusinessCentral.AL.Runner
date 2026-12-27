@@ -223,11 +223,8 @@ impl Session {
         // corpus:"REC Stale2C Probe"/Stale2C_Full_Plain, corpus:"REC Stale2C Probe"/Stale2C_InlineCommitB_Plain, corpus:"REC Stale2C Probe"/Stale2C_FinalModifyFalse_Plain; corpus:"LT Y27 Stale Other Var" Y27_2C_*, Y27_3C_*). Beside a locking
         // ReadIsolation of its own table, only with the measured reads (`locking_reads.rs`).
         if row_touched {
-            if read_lock_on_table {
-                if !self.locking_reads_measured(t, company, pk) {
-                    return Err("after a ReadIsolation read that locks its table, with contact with its row");
-                }
-                assume(Assumption::StaleBufferBesideLockingReads);
+            if read_lock_on_table && !self.assume_measured_locking_reads(t, company, pk) {
+                return Err("after a ReadIsolation read that locks its table, with contact with its row");
             }
             return Ok(Contact::Row);
         }

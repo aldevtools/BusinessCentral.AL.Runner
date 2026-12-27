@@ -145,6 +145,29 @@ codeunit 60106 "NB Company"
         if S.FindFirst() then;
         H.Finish(Row, 'DB:RecordChanged');
     end;
+
+    [Test]
+    procedure LockTableInAnotherCompany()
+    var
+        Row: Record "NB Row";
+        Other: Record "NB Side";
+        Own: Record "NB Side";
+        C: Record Company;
+        H: Codeunit "NB Help";
+    begin
+        C.Name := 'NBOTHER';
+        if C.Insert() then;
+        Own.DeleteAll();
+        Own."No." := 'S';
+        Own.Insert();
+        Commit();
+        H.MakeStale(Row);
+        Other.ChangeCompany('NBOTHER');
+        Other.LockTable();
+        Own.ReadIsolation := IsolationLevel::UpdLock;
+        if Own.FindFirst() then;
+        H.Finish(Row, 'DB:RecordChanged');
+    end;
 }
 
 codeunit 60107 "NB RecordRef Lock"

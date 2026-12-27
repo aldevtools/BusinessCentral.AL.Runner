@@ -4,7 +4,7 @@
 //! A locking read changes nothing: steps 3 to 5 of `stale_rule.rs` decide as without it (measured on BC 27.5, 28.5 and 29.0,
 //! corpus-pr2938: RECStaleMxOps.Codeunit.al `StaleMx_LockingRead_*`; corpus-pr2864: StaleOtherRowLocksElsewhere.al). Only
 //! the measured kinds of read run (`measured_step`). Entry points: `note_locking_read` (after each record operation,
-//! `records.rs`), `locking_reads_change_nothing` and `locking_reads_measured` (by `stale_verdict`).
+//! `records.rs`), `locking_reads_change_nothing` and `assume_measured_locking_reads` (by `stale_verdict`).
 
 use super::*;
 use crate::recmeta::{ISOLATION_REPEATABLE_READ, ISOLATION_UPDLOCK};
@@ -152,29 +152,28 @@ impl Session {
         o: RowOrigin,
         write: StaleWrite,
     ) -> bool {
-        if self.pinned_shape(t, company, pk, o, write) {
-            return true;
-        }
-        let measured = self.locking_reads_measured(t, company, pk);
-        if measured {
-            assume(Assumption::StaleBufferBesideLockingReads);
-        }
-        measured
+        self.pinned_shape(t, company, pk, o, write) || self.assume_measured_locking_reads(t, company, pk)
     }
 
     /// Whether every locking ReadIsolation since the last Commit, on a buffer of `company` on the row `pk` of `t`, is a
-    /// read of a measured kind: every table so locked was read, no RecordRef lock and no `FindSet(true)` beside them.
-    pub(super) fn locking_reads_measured(&self, t: &TableDef, company: &Option<String>, pk: &[Value]) -> bool {
+    /// read of a measured kind: every table so locked was read, no RecordRef lock, no `FindSet(true)` and no LockTable in
+    /// another company beside them. When it is, the path runs under `stale-buffer-beside-locking-reads`.
+    pub(super) fn assume_measured_locking_reads(&self, t: &TableDef, company: &Option<String>, pk: &[Value]) -> bool {
         let locks = &self.tx.open.locks;
-        !locks.locking_reads.is_empty()
+        let measured = !locks.locking_reads.is_empty()
             && locks.recordref_locks.is_empty()
             && !locks.find_for_update
+            && self.tx.open.locked_tables.iter().all(|l| l.company == *company)
             && locks
                 .isolation_lock_tables
                 .iter()
                 .all(|(ob, c)| (locks.locking_reads.iter()).any(|r| r.table == *ob && r.company == *c))
             && (locks.locking_reads.iter())
-                .all(|r| r.company == *company && r.in_write_tx && measured_step(r, r.table == t.object, pk))
+                .all(|r| r.company == *company && r.in_write_tx && measured_step(r, r.table == t.object, pk));
+        if measured {
+            assume(Assumption::StaleBufferBesideLockingReads);
+        }
+        measured
     }
 
     /// The shapes the pinned corpus has (record/crud/CodeunitRunTableNoWrites.al, "CRT Stale ReadIsolation Tests" and "CRT
