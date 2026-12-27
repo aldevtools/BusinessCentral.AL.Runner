@@ -1544,6 +1544,22 @@ codeunit 50100 "NB FAR Tests"
             Error('zero');
     end;
 
+    // the row the restore gives Rec is loaded as a read loads it: its Blob is not the stored one
+    [Test]
+    [HandlerFunctions('MessageHandler')]
+    procedure Stored_BlobNotShared()
+    var
+        P: TestPage "NB FAR Stored Host";
+    begin
+        Seen := '';
+        P.OpenEdit();
+        P.Lines.Filter.SetFilter("Code", 'R2');
+        P.Reset.Invoke();
+        P.PeekNote.Invoke();
+        if Seen <> 'note|' then
+            Error('seen [%1]', Seen);
+    end;
+
     [MessageHandler]
     procedure MessageHandler(Message: Text[1024])
     begin

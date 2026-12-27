@@ -5,6 +5,7 @@ table 50100 "NB FAR Row"
         field(1; "Code"; Code[10]) { }
         field(2; Qty; Integer) { }
         field(3; "Head Code"; Code[10]) { }
+        field(4; Note; Blob) { }
     }
     keys { key(PK; "Code") { } }
 }
@@ -2072,6 +2073,7 @@ page 50142 "NB FAR Stored Part"
     trigger OnOpenPage()
     var
         i: Integer;
+        Out: OutStream;
     begin
         Rec.DeleteAll();
         foreach i in Numbers do begin
@@ -2079,6 +2081,9 @@ page 50142 "NB FAR Stored Part"
             Rec."Code" := 'R' + Format(i);
             Rec.Qty := i;
             Rec."Head Code" := 'H';
+            Clear(Rec.Note);
+            Rec.Note.CreateOutStream(Out);
+            Out.WriteText('note');
             Rec.Insert();
         end;
         if Rec.FindFirst() then;
@@ -2114,6 +2119,23 @@ page 50142 "NB FAR Stored Part"
     procedure DoQty()
     begin
         Rec.SetRange(Qty, 2, 3);
+    end;
+
+    // what the table holds after a stream write on Rec with no Modify
+    procedure NoteAfterWrite(): Text
+    var
+        Row: Record "NB FAR Row";
+        Out: OutStream;
+        InS: InStream;
+        T: Text;
+    begin
+        Rec.Note.CreateOutStream(Out);
+        Out.WriteText('over');
+        Row.Get(Rec."Code");
+        Row.CalcFields(Note);
+        Row.Note.CreateInStream(InS);
+        InS.ReadText(T);
+        exit(T);
     end;
 
     procedure DoNothing()
@@ -2159,6 +2181,7 @@ page 50143 "NB FAR Stored Host"
             action(Qty) { trigger OnAction() begin CurrPage.Lines.Page.DoQty(); end; }
             action(DoNothing) { trigger OnAction() begin CurrPage.Lines.Page.DoNothing(); end; }
             action(DoRenameFreed) { trigger OnAction() begin CurrPage.Lines.Page.DoRenameFreed(); end; }
+            action(PeekNote) { trigger OnAction() begin Message(CurrPage.Lines.Page.NoteAfterWrite()); end; }
             action(Peek) { trigger OnAction() begin Message(CurrPage.Lines.Page.Shown()); end; }
         }
     }

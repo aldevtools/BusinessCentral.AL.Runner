@@ -135,7 +135,9 @@ impl Session {
             return Ok(None);
         };
         // Read from the store: an AL read here counts for Database.LastUsedRowVersion() (al-runner 11805).
-        let shown = self.rows_in_store(rec.borrow().clone())?;
+        let Ok(shown) = self.rows_in_store(rec.borrow().clone()) else {
+            return Ok(None);
+        };
         let table = self.table(&rec)?;
         let key = table.primary_key(&held.row);
         let on_row = shown.iter().any(|r| Self::same_key(&table.primary_key(r), &key));
@@ -151,9 +153,16 @@ impl Session {
             // `Rec` outside the filters and not on the line: no cell says where the client is.
             return Ok(None);
         }
-        held.before = self.rows_in_store(unfiltered(&rec))?;
         // Every cell's filter shows a row when the action starts.
-        Ok((!shown.is_empty()).then_some(held))
+        if shown.is_empty() {
+            return Ok(None);
+        }
+        // A row outside the filters the scan refuses is one main never reads: the part keeps what the action leaves.
+        let Ok(before) = self.rows_in_store(unfiltered(&rec)) else {
+            return Ok(None);
+        };
+        held.before = before;
+        Ok(Some(held))
     }
 
     /// Puts the test's filters back on each held part whose code asked no Update or SaveRecord, left the sorting and did not
@@ -241,9 +250,11 @@ impl Session {
                 .cloned()
         };
         if let Some(row) = find(&matching, &key) {
-            return Ok(Some(Some(row.into())));
+            return Ok(Some(Some(self.loaded_row(&rec, row)?)));
         }
-        let now = self.rows_in_store(unfiltered(&rec))?;
+        let Ok(now) = self.rows_in_store(unfiltered(&rec)) else {
+            return Ok(None);
+        };
         if find(&now, &key).is_some() {
             return Ok(None);
         }
@@ -268,8 +279,19 @@ impl Session {
                 .iter()
                 .chain(&before[at + 1..])
                 .zip(&now)
-                .all(|(a, b)| Self::same_values(a, b));
-        Ok(only_delete.then(|| Some(previous.clone().into())))
+                .all(|(a, b)| a.len() == b.len() && a.iter().zip(b).all(|(x, y)| x.identical(y)));
+        if !only_delete {
+            return Ok(None);
+        }
+        Ok(Some(Some(self.loaded_row(&rec, previous.clone())?)))
+    }
+
+    /// Stored `row` as a read of it into `rec` leaves it: a database Blob not loaded, a Time past the day as BC reads it.
+    fn loaded_row(&mut self, rec: &Rec, row: Vec<Value>) -> Result<al_builtins::record_fields::Fields, Signal> {
+        let copy = Rc::new(RefCell::new(rec.borrow().clone()));
+        self.load(&copy, row)?;
+        let fields = copy.borrow().fields.clone();
+        Ok(fields)
     }
 
     /// The rows `r` shows, in primary key order, read from the store alone: no AL read, so nothing AL can observe changes.
