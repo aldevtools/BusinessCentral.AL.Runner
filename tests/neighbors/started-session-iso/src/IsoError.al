@@ -68,6 +68,13 @@ codeunit 50130 "NB Iso Subs"
                     Id := TaskScheduler.CreateTask(Codeunit::"NB Empty", 0, false);
                     exit;
                 end;
+            'TASKROW':
+                begin
+                    Id := TaskScheduler.CreateTask(Codeunit::"NB Empty", 0, false);
+                    Other.Id := 77;
+                    Other.Insert();
+                    exit;
+                end;
         end;
         Error('boom');
     end;
@@ -298,5 +305,24 @@ codeunit 50131 "NB Iso Tests"
     procedure Completed_Task()
     begin
         Check('iso-DONE-TASK', 'true k=absent k2=absent rows=0 seq=0 tasks=0');
+    end;
+
+    // No BC reading for the next three: the expected value is main's answer, a session without its subscribers.
+    [Test]
+    procedure Open_Task_Beside_A_Row()
+    begin
+        Check('iso-OPEN-TASKROW', 'true k=absent k2=absent rows=0 seq=0 tasks=0');
+    end;
+
+    [Test]
+    procedure Login_Task_Without_Error()
+    begin
+        Check('iso-LOGIN-TASKOK', 'true k=absent k2=absent rows=0 seq=0 tasks=0');
+    end;
+
+    [Test]
+    procedure Completed_Task_Without_Error()
+    begin
+        Check('iso-DONE-TASKOK', 'true k=absent k2=absent rows=0 seq=0 tasks=0');
     end;
 }

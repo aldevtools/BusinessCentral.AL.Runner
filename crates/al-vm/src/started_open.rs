@@ -205,7 +205,13 @@ impl Session {
         let asks = self.started_open.asks;
         self.started_open.asks = asks.with(Assumption::StartedSessionCompanyOpen);
         let mut opened = Opened::Ran;
+        let tasks = self.tasks.count();
+        // The tasks there were when the OnCompanyOpen transaction ended; inside `None`: it is not served.
+        let mut ended = None;
         for step in plan.iter() {
+            if matches!(step, OpenStep::Login { .. } | OpenStep::Completed(..)) && ended.is_none() {
+                ended = Some(self.end_open_task_tx(tasks));
+            }
             opened = match (self.started_open_step(step), step) {
                 (Ok(()), _) => continue,
                 (Err(Signal::Error(e)), OpenStep::Open(..) | OpenStep::Initialization { .. })
@@ -216,6 +222,10 @@ impl Session {
                 _ => Opened::NotServed,
             };
             break;
+        }
+        // A task of an isolated subscriber that ends without an error is not measured.
+        if opened == Opened::Ran && ended.unwrap_or_else(|| self.end_open_task_tx(tasks)) != Some(self.tasks.count()) {
+            opened = Opened::NotServed;
         }
         let storage_calls = self.take_storage_calls();
         let read_unknown = self.store.watch_window_end().is_some() || storage_calls.read(&unknown.storage);
@@ -298,6 +308,20 @@ impl Session {
             true => made | self.started_open.asks,
             false => self.started_open.asks,
         }
+    }
+
+    /// Commits a task the OnCompanyOpen transaction created: its row is written without opening the write phase, so
+    /// nothing else commits it (BC 28.5, al-runner pull request 12131, assumption `started-session-company-open`: one task
+    /// is scheduled). The tasks there are now, or `None` for a task beside another write, which has no reading.
+    fn end_open_task_tx(&mut self, before: usize) -> Option<usize> {
+        let now = self.tasks.count();
+        if now > before && self.writes_pending() {
+            if self.tx.phase == crate::transactions::TxPhase::Write {
+                return None;
+            }
+            self.commit_transaction();
+        }
+        Some(now)
     }
 
     fn started_open_step(&mut self, step: &OpenStep) -> Result<(), Signal> {

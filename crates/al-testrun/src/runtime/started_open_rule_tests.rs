@@ -238,3 +238,36 @@ fn a_subscriber_error_takes_back_isolated_storage_without_a_row() {
         }
     }
 }
+
+/// What a session with `body` as the only subscriber of `event` leaves: the answer of `StartSession`, the rows, the tasks.
+fn tasks_after(event: &str, body: &str) -> String {
+    let starter = "codeunit 50949 Counts {
+        procedure Start(): Text var Id: Integer; A: Boolean; T: Record \"Scheduled Task\"; L: Record Seen; S: Text; begin
+            A := StartSession(Id, Codeunit::Started);
+            if L.FindSet() then repeat S += L.E + ';'; until L.Next() = 0;
+            exit(Format(A, 0, 9) + ':' + S + Format(T.Count()));
+        end;
+    }";
+    // Stands for the platform table, which this harness does not load.
+    let table = "table 2000000175 \"Scheduled Task\" { fields { field(1; ID; Guid) { } field(2; \"User ID\"; Guid) { } } keys { key(PK; ID) { } } }";
+    let src = format!("{BASE} {table} {starter} {}", on(50961, event, body));
+    let apps: [App<'_>; 2] = [("S", &[], SYSTEM_INITIALIZATION, false), ("A", &[0], &src, true)];
+    let ids = [al_ir::SYSTEM_APPLICATION_APP_ID.to_string(), "app1".to_string()];
+    call_of(&mut session_of(program_with_ids(&ids, &apps)), "Counts", "Start")
+}
+
+/// A task of an OnAfterInitialization or OnCompanyOpen subscriber that ends without an error is committed with the open
+/// (BC 28.5, al-runner pull request 12131, assumption `started-session-company-open`). Beside another write, and in an
+/// isolated subscriber, it has no reading: the session runs as if no subscriber had.
+#[test]
+fn a_task_of_the_open_is_committed_only_where_measured() {
+    let task = "TaskScheduler.CreateTask(0, 0);";
+    for event in ["OnAfterInitialization", "OnCompanyOpen"] {
+        assert_eq!(tasks_after(event, task), "true:run;1", "{event}");
+        let beside = format!("{task} {}", note("row"));
+        assert_eq!(tasks_after(event, &beside), "true:run;0", "{event} beside a row");
+    }
+    for event in ["OnAfterLogin", "OnCompanyOpenCompleted"] {
+        assert_eq!(tasks_after(event, task), "true:run;0", "{event}");
+    }
+}

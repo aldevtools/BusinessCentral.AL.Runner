@@ -69,6 +69,11 @@ impl Tasks {
         crate::state_render::content(&(now, committed, restored))
     }
 
+    /// How many tasks the running transaction sees.
+    pub(crate) fn count(&self) -> usize {
+        self.now.len()
+    }
+
     pub(crate) fn commit(&mut self) {
         self.committed.clone_from(&self.now);
     }
