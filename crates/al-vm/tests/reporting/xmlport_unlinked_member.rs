@@ -224,12 +224,9 @@ fn a_later_export_with_three_cards_writes_the_first() {
     );
 }
 
-// Which card the record holds after an export of three cards is not pinned: reading it refuses.
+// corpus:"LT QR XP Container Tests" TU_NestedReal_SlotNoFilter: a MaxOccurs = Once element without LinkTable below a table
+// element, with export triggers and more than two rows, holds the second row after the export (`pre slot f= at=102`).
 #[test]
-fn the_card_after_an_export_of_three_cards_is_refused() {
-    let r = al_testkit::run_in(SRC, "C", "ThreeCardsThenRead");
-    assert!(
-        matches!(&r, Err(al_builtins::native::Signal::Unsupported(m)) if m.contains("three or more rows")),
-        "{r:?}"
-    );
+fn the_card_after_an_export_of_three_cards_is_the_second() {
+    assert_eq!(run("ThreeCardsThenRead"), "CARD-2");
 }
