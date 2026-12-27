@@ -89,7 +89,7 @@ impl Session {
             // TestPage_Members_ShowMandatoryHideValue_Defaults `name_showmandatory` Yes next to `ShowMandatoryField`). For a
             // control bound to something else than a table field the answer is not pinned.
             None => match control.binding {
-                ir::Binding::Field(pos) => self.unmarked_shows_mandatory(st, idx, pos),
+                ir::Binding::Field(pos) => self.unmarked_shows_mandatory(st, pos),
                 _ => {
                     unsupported("ShowMandatory of a control that is no table field, without the property (not pinned)")
                 }
@@ -138,14 +138,11 @@ impl Session {
     }
 
     /// Control `idx` on table field `pos` states no ShowMandatory: Yes when another control of that field has
-    /// `ShowMandatory = true`. A computed one there is refused, except in the measured shape: on a Card, outside a
-    /// repeater, one such control, the page's own, coming first, naming a Boolean variable of the page, and no control has `true`
-    /// (corpus-pr2872:"PGC ShowMand Tests" `SibCtl` No after `VarCtl`, with `VarCtl` both Yes and No).
-    fn unmarked_shows_mandatory(&self, st: &St, idx: usize, pos: usize) -> Result<bool, Signal> {
+    /// `ShowMandatory = true`. A computed one on that field is refused.
+    fn unmarked_shows_mandatory(&self, st: &St, pos: usize) -> Result<bool, Signal> {
         let engine = self.engine();
-        let page = page_of(&engine, st);
-        let (mut any, mut computed, mut unmeasured) = (false, 0, false);
-        for (i, c) in page.controls.iter().enumerate() {
+        let mut any = false;
+        for c in page_of(&engine, st).controls.iter() {
             if !matches!(c.binding, ir::Binding::Field(p) if p == pos) {
                 continue;
             }
@@ -153,37 +150,11 @@ impl Session {
                 None => {}
                 Some(v) => match boolean_literal(v) {
                     Some(b) => any |= b,
-                    None => {
-                        computed += 1;
-                        unmeasured |= i > idx || !self.names_a_boolean_variable(st, i) || self.in_repeater(st, i);
-                    }
+                    None => return unsupported(NEXT_TO_COMPUTED),
                 },
             }
         }
-        if computed > 0 {
-            let own = page.controls[idx].owner.is_none() && !self.in_repeater(st, idx);
-            let card = self.show_mandatory_kind(st, false) == Some(Kind::Card) && !self.card_does_not_open(st);
-            if computed > 1 || any || unmeasured || !own || !card {
-                return unsupported(NEXT_TO_COMPUTED);
-            }
-            assume(Assumption::ComputedShowMandatory);
-        }
         Ok(any)
-    }
-
-    /// Whether the `ShowMandatory` of control `idx` is the page's own and only names a Boolean variable of the page.
-    fn names_a_boolean_variable(&self, st: &St, idx: usize) -> bool {
-        let engine = self.engine();
-        let page_object = st.borrow().object as usize;
-        let Some((object, routine)) = self.show_mandatory_routine(st, idx) else {
-            return false;
-        };
-        let o = &engine.program.objects[object];
-        page_of(&engine, st).controls[idx].owner.is_none()
-            && object == page_object
-            && matches!(&o.routines[routine].body[..],
-                [ir::Stmt::Exit(Some(ir::Expr::Load(ir::Place::Global(g))))]
-                    if o.globals.get(*g).is_some_and(|s| s.ty == RtType::Boolean))
     }
 
     /// The routine of the `ShowMandatory` expression of control `idx`, with the object it belongs to: the object that

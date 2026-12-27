@@ -173,8 +173,18 @@ page 69988 "SS Two"
     } }
     var Mand: Boolean;
 }
+page 69989 "SS One"
+{
+    PageType = Card; SourceTable = "SS Row"; ApplicationArea = All; UsageCategory = None;
+    layout { area(Content) {
+        field(One; Rec.A) { ShowMandatory = Mand; }
+        field(Last; Rec.A) { }
+    } }
+    var Mand: Boolean;
+}
 codeunit 69987 C
 {
+    procedure OneBefore() var P: TestPage "SS One"; begin Row(); P.OpenView(); if P.Last.ShowMandatory() then; end;
     procedure TwoBefore() var P: TestPage "SS Two"; begin Row(); P.OpenView(); if P.Last.ShowMandatory() then; end;
     procedure Empty() var P: TestPage "SS List"; begin P.OpenView(); if P.Needs.ShowMandatory() then; end;
     procedure Sibling() var P: TestPage "SS Card"; begin Row(); P.OpenView(); if P.Second.ShowMandatory() then; end;
@@ -182,7 +192,7 @@ codeunit 69987 C
     local procedure Row() var R: Record "SS Row"; begin R.Id := 1; R.Insert(); end;
 }
 "#;
-    for procedure in ["Empty", "Sibling", "TwoBefore"] {
+    for procedure in ["Empty", "Sibling", "OneBefore", "TwoBefore"] {
         let message = al_testkit::refusal(al_testkit::run_in(src, "C", procedure));
         assert!(
             message.contains("ShowMandatory") || message.contains("showmandatory"),

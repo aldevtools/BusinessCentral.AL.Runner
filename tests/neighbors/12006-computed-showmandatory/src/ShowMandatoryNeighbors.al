@@ -261,6 +261,24 @@ page 60212 "SN CardCalls"
     end;
 }
 
+page 60213 "SN CardSibling"
+{
+    PageType = Card;
+    SourceTable = "SN Row";
+
+    layout
+    {
+        area(Content)
+        {
+            field(Ctl; Rec.A) { ApplicationArea = All; ShowMandatory = VarA; }
+            field(Plain; Rec.A) { ApplicationArea = All; }
+        }
+    }
+
+    var
+        VarA: Boolean;
+}
+
 codeunit 60220 "SN Tests"
 {
     Subtype = Test;
@@ -458,6 +476,18 @@ codeunit 60220 "SN Tests"
         Row.Insert();
         P.OpenView();
         P.NoFld.AssertEquals('A');
+        P.Close();
+    end;
+
+    // A control without the property next to a computed one stays refused, as on main.
+    [Test]
+    procedure CardSibling_Refused()
+    var
+        P: TestPage "SN CardSibling";
+    begin
+        P.OpenView();
+        if P.Plain.ShowMandatory() then
+            Error('Yes');
         P.Close();
     end;
 }
