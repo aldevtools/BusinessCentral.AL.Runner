@@ -18,8 +18,8 @@ use al_builtins::page_op::PageOp;
 
 type Inst = Rc<RefCell<al_builtins::value::Instance>>;
 
-pub(crate) use super::request_options::ParamsCall;
 use super::request_ext_triggers::raised_by_error;
+pub(crate) use super::request_options::ParamsCall;
 use super::request_options::{PARAMETERS_DECLARATION, UnknownField};
 
 /// How the request page closed.

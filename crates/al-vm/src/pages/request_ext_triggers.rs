@@ -184,7 +184,11 @@ impl Session {
         let Err(Signal::Error(e)) = r else {
             return None;
         };
-        if !raised_by_error(&e.code) || !self.is_request_page(st) || self.has_source(st) || !st.borrow().parts.is_empty() {
+        if !raised_by_error(&e.code)
+            || !self.is_request_page(st)
+            || self.has_source(st)
+            || !st.borrow().parts.is_empty()
+        {
             return None;
         }
         let ext_triggers = self.request_ext_triggers(st.borrow().object as usize);

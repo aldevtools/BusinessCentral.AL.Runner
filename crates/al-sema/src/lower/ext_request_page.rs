@@ -415,8 +415,7 @@ fn unmeasured_trigger_step(
         s.triggers()
             .any(|t| t.is_trigger() && t.name().eq_ignore_ascii_case(CURRENT_RECORD))
     };
-    let extension_alone =
-        rp.properties().any(|p| p.name().eq_ignore_ascii_case("SourceTable")) && !current_record(rp);
+    let extension_alone = rp.properties().any(|p| p.name().eq_ignore_ascii_case("SourceTable")) && !current_record(rp);
     for page in ext.sections().filter(|s| s.name().eq_ignore_ascii_case("requestpage")) {
         if extension_alone && current_record(&page) {
             return Some("trigger OnAfterGetCurrRecord on the extension's request page".to_string());
