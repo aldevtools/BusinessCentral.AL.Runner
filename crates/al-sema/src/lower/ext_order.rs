@@ -40,8 +40,6 @@ pub(crate) struct ExtOrder {
     /// At least two extensions, one in each of as many apps with no dependency path between any two of them, ordered by app
     /// id: the shape of corpus:"RPT Order Rule Tests" (apps B, D, E, F) and corpus:"RPT Indep Ext Tests" (B, D).
     pub(crate) independent_apps: bool,
-    /// The apps are of a shape whose label order the probe cells show (`ir::Report::several_extension_labels`).
-    pub(crate) several_labels: bool,
     /// The unprobed assumptions the order rests on.
     pub(crate) assumes: Vec<Assumption>,
 }
@@ -60,7 +58,6 @@ pub(crate) fn report_extension_order_or_sorted(
             let order = ExtOrder {
                 exts,
                 independent_apps: false,
-                several_labels: false,
                 assumes: Vec::new(),
             };
             (order, vec![why])
@@ -73,7 +70,6 @@ pub(crate) fn report_extension_order(ws: &Workspace, base: usize, exts: &[usize]
     let pinned = |exts| ExtOrder {
         exts,
         independent_apps: false,
-        several_labels: false,
         assumes: Vec::new(),
     };
     let mut by_id = exts.to_vec();
@@ -109,8 +105,6 @@ pub(crate) fn report_extension_order(ws: &Workspace, base: usize, exts: &[usize]
         return Ok(ExtOrder {
             exts,
             independent_apps: false,
-            // Two apps are the holder shape of `DependencyPath_A2B1_Labels`; no cell has three apps on one path.
-            several_labels: apps.len() == 2,
             assumes: if pinned_order {
                 Vec::new()
             } else {
@@ -150,9 +144,8 @@ pub(crate) fn report_extension_order(ws: &Workspace, base: usize, exts: &[usize]
     by_id.sort_by_key(|&e| rank(e));
     Ok(ExtOrder {
         // Only the one-extension-per-app shape of the pinned cells; a holder app or several extensions of one app rest on the
-        // assumption and keep the label writer and the request page gate at main's answer.
+        // assumption and keep the request page gate at main's answer.
         independent_apps: one_each,
-        several_labels: true,
         assumes: if one_each {
             Vec::new()
         } else {

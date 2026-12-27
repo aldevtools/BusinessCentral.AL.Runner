@@ -664,9 +664,6 @@ pub struct Report {
     /// (al-sema `lower/ext_order.rs`): the one order of extensions whose labels the corpus pins (al-vm `reports.rs`).
     #[serde(default)]
     pub independent_extension_apps: bool,
-    /// The extensions are of apps whose label order the probe cells show (al-sema `lower/ext_order.rs`).
-    #[serde(default)]
-    pub several_extension_labels: bool,
     /// A reportextension of the run names a data item that another of its extensions adds (ADR-075). al-vm
     /// `reports/dependency_items.rs` decides which starts run such a report.
     #[serde(default)]

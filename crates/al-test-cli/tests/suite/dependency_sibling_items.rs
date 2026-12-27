@@ -2,7 +2,9 @@
 //! `report-dependency-sibling-items`). The fixtures copy the shape of corpus pull request 2717 on reports 302 and 35. One test per
 //! cell with the name of the cell, then the starts `al-vm reports/dependency_items.rs` serves and refuses.
 
+use super::reportext_xapp_order::run_marked;
 use super::user_reports::{all_pass, run_with_deps};
+use al_builtins::assumptions::Assumption;
 use al_test_cli::report::Outcome;
 
 const SOL: &str = "lo.sol.BeforePre|hi.sol.BeforePre|lo.sol.AfterPre|hi.sol.AfterPre|lo.sol.BeforeAGR|hi.sol.BeforeAGR|lo.sol.AfterAGR|hi.sol.AfterAGR|lo.sol.BeforePost|hi.sol.BeforePost|lo.sol.AfterPost|hi.sol.AfterPost";
@@ -260,7 +262,7 @@ fn run_request_page_and_word_xml_part_refuse() {
 
 /// A report whose extension in the depended-on app has the higher object id, saved to XML. The consumer modifies the item that
 /// extension adds; `owner` and `consumer` are (dataset part, other part) of the two extensions.
-fn lower_id_in_the_consumer(owner: (&str, &str), consumer: (&str, &str)) -> Outcome {
+fn lower_id_in_the_consumer(owner: (&str, &str), consumer: (&str, &str)) -> (Outcome, Vec<Assumption>) {
     let base = "table 50850 R { fields { field(1; K; Integer) { } field(2; Data; Blob) { } } keys { key(PK; K) { } } }
         report 50850 Rep { dataset { dataitem(Root; R) { column(K; K) { } dataitem(Nested; R) { column(N; K) { } } } }
             requestpage { layout { area(Content) { } } } }";
@@ -276,15 +278,18 @@ fn lower_id_in_the_consumer(owner: (&str, &str), consumer: (&str, &str)) -> Outc
         var Buffer: Record R temporary; Output: OutStream; begin
             Buffer.Data.CreateOutStream(Output); Report.SaveAs(Report::Rep, '', ReportFormat::Xml, Output);
         end; }";
-    run_with_deps(&[base, &owner, &consumer], test).remove(0).1
+    let names: Vec<String> = (0..4).map(|i| format!("app{i}")).collect();
+    let apps: [(&str, &[usize]); 4] = [(base, &[]), (&owner, &[0]), (&consumer, &[0, 1]), (test, &[0, 1, 2])];
+    let (mut outcomes, mut hits) = run_marked(&apps, &names);
+    (outcomes.remove(0).1, hits.pop().map_or_else(Vec::new, |(_, ids)| ids))
 }
 
 // The extensions of the depended-on app apply first (corpus pull request 2717: 99000858 and 99000965 of Base Application against
 // 68753 to 68755).
 #[test]
 fn lower_id_in_the_consumer_runs_where_the_order_cannot_be_seen() {
-    let outcome = lower_id_in_the_consumer(("", ""), ("", ""));
-    assert!(matches!(outcome, Outcome::Pass), "{outcome:?}");
+    let marked = (Outcome::Pass, vec![Assumption::ReportDependencySiblingItems, Assumption::ReportExtIndependentAppOrder]);
+    assert_eq!(lower_id_in_the_consumer(("", ""), ("", "")), marked);
 }
 
 // Where the order can be seen it is the same one (assumption `report-ext-independent-app-order`, corpus pull request 2134,
@@ -312,7 +317,9 @@ fn lower_id_in_the_consumer_runs_in_dependency_order_where_the_order_can_be_seen
         ("request page triggers", ("", page_trigger), ("", page_trigger)),
         ("request page fields", ("", &field_a), ("", &field_b)),
     ] {
-        let outcome = lower_id_in_the_consumer(owner, consumer);
-        assert!(matches!(outcome, Outcome::Pass), "{what}: {outcome:?}");
+        // Flagged with the ids of both rules: the modified item of another extension and the order. Where two apps add at one
+        // anchor, the insert rule itself is pinned.
+        let marked = (Outcome::Pass, vec![Assumption::ReportDependencySiblingItems, Assumption::ReportExtIndependentAppOrder]);
+        assert_eq!(lower_id_in_the_consumer(owner, consumer), marked, "{what}");
     }
 }

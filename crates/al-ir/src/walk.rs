@@ -1260,7 +1260,6 @@ fn walk_report<V: RefVisitor>(r: &mut Report, v: &mut V) {
         extensions,
         assumes: _,
         independent_extension_apps: _,
-        several_extension_labels: _,
         dependency_items: _,
         request_flag_slot: _,
         request_rec_routines: _,

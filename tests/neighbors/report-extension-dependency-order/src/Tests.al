@@ -84,12 +84,22 @@ codeunit 61860 "NB Order Tests"
     end;
 
     [Test]
-    procedure LabelsOfThreeAppsOnAPathStayRefused()
+    procedure LabelsOfThreeAppsOnAPath()
     var
         Xml: Text;
     begin
         Xml := Log.Save(Report::"NB Chain Labels");
         Before(Xml, 'LibLabel', 'DepLabel');
+        Before(Xml, 'DepLabel', 'TopLabel');
+    end;
+
+    [Test]
+    procedure LabelsOfTwoExtensionsOfOneApp()
+    var
+        Xml: Text;
+    begin
+        Xml := Log.Save(Report::"NB One App Labels");
+        Before(Xml, 'FirstLabel', 'SecondLabel');
     end;
 
     [Test]

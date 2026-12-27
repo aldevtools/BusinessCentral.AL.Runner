@@ -65,3 +65,15 @@ reportextension 61828 "NB Lib Holder" extends "NB Holder"
 {
     dataset { add(Head) { column(LibCol; 'Lib') { } } }
 }
+
+reportextension 61829 "NB Lib One App Second" extends "NB One App Labels"
+{
+    dataset { add(Head) { column(SecondCol; 'Second') { } } }
+    labels { SecondLabel = 'Second'; }
+}
+
+reportextension 61820 "NB Lib One App First" extends "NB One App Labels"
+{
+    dataset { add(Head) { column(FirstCol; 'First') { } } }
+    labels { FirstLabel = 'First'; }
+}

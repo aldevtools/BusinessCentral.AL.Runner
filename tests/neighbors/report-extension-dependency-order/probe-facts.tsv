@@ -9,5 +9,4 @@ extensions per app	2	corpus-pr2134:"RPT SV Order Tests"/DependencyPath_A2B2D1_Da
 extensions per app	3	corpus-pr2134:"RPT SV Order Tests"/ThreeApps_M3B1F1_DatasetAndTriggers
 paths between the apps that add labels	none	corpus-pr2134:"RPT SV Order Tests"/TwoApps_M2B1_Labels
 paths between the apps that add labels	one holder, the others depend on it	corpus-pr2134:"RPT SV Order Tests"/DependencyPath_A2B2D1_Labels
-paths between the apps that add labels	three or more on one path	NOT MEASURED no cell has a chain of three apps
 labels per extension	1	corpus-pr2134:"RPT SV Order Tests"/DependencyPath_A2B2D1_Labels

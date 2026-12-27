@@ -1066,8 +1066,6 @@ pub struct Context<'a> {
     pub extension_reasons: Vec<String>,
     /// [`Context::extensions`] are of independent apps, ordered by app id (`ir::Report::independent_extension_apps`).
     pub extensions_independent: bool,
-    /// `ir::Report::several_extension_labels`.
-    pub extension_labels: bool,
     /// The unprobed assumptions the order of [`Context::extensions`] rests on.
     pub extension_assumes: Vec<al_builtins::assumptions::Assumption>,
     /// The reportextensions (object indices) that change what a run does, in object id order.
@@ -1678,7 +1676,6 @@ pub fn build(cx: &Context, obj: &ast::Object, mut reasons: Vec<String>) -> ir::R
         extensions: cx.extensions.clone(),
         assumes: cx.extension_assumes.clone(),
         independent_extension_apps: cx.extensions_independent,
-        several_extension_labels: cx.extension_labels,
         dependency_items: false,
         request_flag_slot: cx.request_flag_slot,
         request_rec_routines: request_rec_routines(&o, obj),

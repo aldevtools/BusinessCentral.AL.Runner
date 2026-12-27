@@ -1,4 +1,4 @@
-# gate: al-sema/src/lower/ext_order.rs, report_extension_order; al-vm/src/reports.rs, the label writer
+# gate: al-sema/src/lower/ext_order.rs, report_extension_order; al-vm/src/reports/label_order.rs, unpinned
 paths between the apps	cells	none|one holder, the others depend on it
 ids along a path	rule
 extensions per app	rule	1|2|3

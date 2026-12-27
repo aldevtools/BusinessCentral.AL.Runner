@@ -555,3 +555,62 @@ fn only_one_extension_per_independent_app_carries_the_independent_apps_bit() {
         (TEST, &[0])
     ]));
 }
+
+const LABEL_REPORT: &str = r#"
+table 62980 "XL Row" { fields { field(1; Id; Integer) { } field(2; Data; Blob) { } } keys { key(PK; Id) { } } }
+report 62981 "XL Report" { dataset { dataitem(Row; "XL Row") { column(Id; Id) { } } } }
+"#;
+
+fn labelled(id: u32, tag: &str) -> String {
+    format!(
+        "reportextension {id} \"XL Ext {tag}\" extends \"XL Report\" {{ labels {{ {tag}Label = '{tag}'; }} }}\n"
+    )
+}
+
+/// Saves "XL Report" as XML and errors unless the labels of `tags` come in that order.
+fn label_test(tags: &[&str]) -> String {
+    let checks: String = tags
+        .windows(2)
+        .map(|w| {
+            format!(
+                "if (StrPos(Xml, '{0}Label') = 0) or (StrPos(Xml, '{1}Label') <= StrPos(Xml, '{0}Label')) then Error(Xml);\n",
+                w[0], w[1]
+            )
+        })
+        .collect();
+    format!(
+        "codeunit 62982 T {{ Subtype = Test; [Test] procedure Run()
+    var Buffer: Record \"XL Row\" temporary; Output: OutStream; Input: InStream; Line: Text; Xml: Text;
+    begin
+        Buffer.Data.CreateOutStream(Output);
+        Report.SaveAs(Report::\"XL Report\", '', ReportFormat::Xml, Output);
+        Buffer.Data.CreateInStream(Input);
+        while not Input.EOS do begin Input.ReadText(Line); Xml += Line; end;
+        {checks}
+    end; }}"
+    )
+}
+
+/// Labels follow the order of the extensions, however many apps a path holds (corpus pull request 2134,
+/// DependencyPath_A2B2D1_Labels: two labels of one app in object id order, then the apps that depend on it).
+#[test]
+fn labels_follow_the_order_of_the_extensions_for_any_number_of_apps_on_a_path() {
+    let marked = vec![("Run".to_string(), vec![Assumption::ReportExtIndependentAppOrder])];
+    let pass = vec![("Run".to_string(), Outcome::Pass)];
+    let names: Vec<String> = ["app0", "app1", "app2"].iter().map(|n| n.to_string()).collect();
+    // One app, two extensions.
+    let one = format!(
+        "{LABEL_REPORT}{}{}{}",
+        labelled(62984, "Second"),
+        labelled(62983, "First"),
+        label_test(&["First", "Second"])
+    );
+    let (o, hits) = run_marked(&[(&one, &[])], &names[..1]);
+    assert_eq!((o, hits), (pass.clone(), marked.clone()));
+    // Three apps on one path, ids falling along it.
+    let a = format!("{LABEL_REPORT}{}", labelled(62985, "A"));
+    let b = labelled(62984, "B");
+    let c = format!("{}{}", labelled(62983, "C"), label_test(&["A", "B", "C"]));
+    let (o, hits) = run_marked(&[(&a, &[]), (&b, &[0]), (&c, &[0, 1])], &names);
+    assert_eq!((o, hits), (pass, marked));
+}

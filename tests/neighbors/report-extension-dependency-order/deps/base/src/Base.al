@@ -94,3 +94,9 @@ report 61808 "NB Holder"
     UsageCategory = None;
     dataset { dataitem(Head; Integer) { DataItemTableView = where(Number = const(1)); column(HeadNo; Number) { } } }
 }
+
+report 61809 "NB One App Labels"
+{
+    UsageCategory = None;
+    dataset { dataitem(Head; Integer) { DataItemTableView = where(Number = const(1)); column(HeadNo; Number) { } } }
+}
