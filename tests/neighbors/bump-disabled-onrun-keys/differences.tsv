@@ -1,0 +1,3 @@
+# key	entry
+OK Reads::SetKey_IsFound	ASSUMED disabled-test-isolated-key-next-codeunit (corpus PR 2941)
+OK Reads::DeletedKey_IsGone	ASSUMED disabled-test-isolated-key-next-codeunit (corpus PR 2941)

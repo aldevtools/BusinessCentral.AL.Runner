@@ -1057,13 +1057,12 @@ fn under_runner_130450_a_restart_a_test_made_is_rolled_back_for_the_later_codeun
     assert!(not_run(outcome(&o, "RR1"), "Restarts"), "{o:?}");
 }
 
-// What OnRun of a hub codeunit under Disabled isolation sets in Module or Company scope, and a Module key it deletes, the
-// next codeunit finds, flagged (corpus-pr2941:"LT ISC Hub Reader"). The other shapes stay refused.
+// A key that OnRun of a hub codeunit under Disabled isolation sets (Module or Company scope, absent before) or deletes
+// (Module scope, present before) the next codeunit finds so, flagged (corpus-pr2941:"LT ISC Hub Reader"). The other shapes stay refused.
 const ONRUN_KEYS_FOLLOWED: &str = r#"
 codeunit 50700 "Keys Install" { Subtype = Install;
     trigger OnInstallAppPerCompany() begin
         IsolatedStorage.Set('GONE', 'before', DataScope::Module);
-        IsolatedStorage.Set('HELD', 'before', DataScope::Module);
     end;
 }
 codeunit 50701 "Keys Helper"
@@ -1084,7 +1083,6 @@ codeunit 50702 "Keys Writer"
         IsolatedStorage.Set('NEW', 'onrun', DataScope::Module);
         Commit();
         IsolatedStorage.Set('COMP', 'onrun', DataScope::Company);
-        IsolatedStorage.Set('HELD', 'onrun', DataScope::Module);
         IsolatedStorage.Delete('GONE', DataScope::Module);
         Helper.Write();
     end;
@@ -1096,16 +1094,15 @@ codeunit 50703 "Keys Reader"
     TestPermissions = Disabled;
     [Test] procedure R1_New() var V: Text; begin if not IsolatedStorage.Get('NEW', DataScope::Module, V) then Error('no'); if V <> 'onrun' then Error(V); end;
     [Test] procedure R2_Company() begin if not IsolatedStorage.Contains('COMP', DataScope::Company) then Error('no'); end;
-    [Test] procedure R3_Held() var V: Text; begin IsolatedStorage.Get('HELD', DataScope::Module, V); if V <> 'onrun' then Error(V); end;
-    [Test] procedure R4_Gone() begin if IsolatedStorage.Contains('GONE', DataScope::Module) then Error('there'); end;
-    [Test] procedure R5_Helped() begin if not IsolatedStorage.Contains('HELPED', DataScope::Module) then Error('no'); end;
+    [Test] procedure R3_Gone() begin if IsolatedStorage.Contains('GONE', DataScope::Module) then Error('there'); end;
+    [Test] procedure R4_Helped() begin if not IsolatedStorage.Contains('HELPED', DataScope::Module) then Error('no'); end;
 }
 "#;
 
 #[test]
 fn what_onrun_of_a_disabled_hub_codeunit_set_or_deleted_reaches_the_later_codeunits() {
     let o = run(ONRUN_KEYS_FOLLOWED, true);
-    for t in ["R1_New", "R2_Company", "R3_Held", "R4_Gone", "R5_Helped"] {
+    for t in ["R1_New", "R2_Company", "R3_Gone", "R4_Helped"] {
         assert_eq!(outcome(&o, t), &Outcome::Pass, "{t}: {o:?}");
         assert_eq!(
             assumptions_of(ONRUN_KEYS_FOLLOWED, true, t),
@@ -1125,12 +1122,17 @@ fn an_onrun_change_of_another_shape_still_stops_the_later_readers() {
         ("IsolatedStorage.SetEncrypted('K', 'a', DataScope::Module);", "Module"),
         ("IsolatedStorage.Set('K', 'a', DataScope::User);", "User"),
         ("IsolatedStorage.Delete('CHELD', DataScope::Company);", "Company"),
+        ("IsolatedStorage.Set('MHELD', 'b', DataScope::Module);", "Module"),
+        ("IsolatedStorage.Set('CHELD', 'b', DataScope::Company);", "Company"),
     ] {
-        let key = if body.contains("CHELD") { "CHELD" } else { "K" };
+        let key = ["CHELD", "MHELD"].into_iter().find(|k| body.contains(k)).unwrap_or("K");
         let src = format!(
             r#"
 codeunit 50709 "Install" {{ Subtype = Install;
-    trigger OnInstallAppPerCompany() begin IsolatedStorage.Set('CHELD', 'a', DataScope::Company); end;
+    trigger OnInstallAppPerCompany() begin
+        IsolatedStorage.Set('CHELD', 'a', DataScope::Company);
+        IsolatedStorage.Set('MHELD', 'a', DataScope::Module);
+    end;
 }}
 codeunit 50710 "Writer"
 {{

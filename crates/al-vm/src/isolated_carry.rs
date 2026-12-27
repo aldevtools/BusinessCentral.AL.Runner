@@ -56,8 +56,7 @@ impl Session {
 
     /// The keys followed by key, each with one change since the baseline that `start` was taken at:
     /// - set in a test method body: Module scope, absent at `start` (corpus-pr2934:"SVT Reader");
-    /// - set in the OnRun trigger: Module or Company scope, absent or present at `start`
-    ///   (corpus-pr2941:"LT ISC Hub Reader");
+    /// - set in the OnRun trigger: Module or Company scope, absent at `start` (corpus-pr2941:"LT ISC Hub Reader");
     /// - deleted in the OnRun trigger: Module scope, present at `start` (the same codeunit).
     ///
     /// A set counts as a `Set` (not `SetEncrypted`) of a value that is not a SecretText. BC keeps the key for every value
@@ -76,7 +75,7 @@ impl Session {
                 let plain = now.get(*slot) == Some(&true);
                 match change {
                     Some(OneChange::TestSet) => plain && module(slot) && !held.contains(*slot),
-                    Some(OneChange::OnRunSet) => plain && !user(slot),
+                    Some(OneChange::OnRunSet) => plain && !user(slot) && !held.contains(*slot),
                     Some(OneChange::OnRunDelete) => !now.contains_key(*slot) && module(slot) && held.contains(*slot),
                     None => false,
                 }
