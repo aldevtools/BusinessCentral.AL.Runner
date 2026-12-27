@@ -621,6 +621,7 @@ impl Session {
             if no_row_triggers
                 && view_ended_at_open
                 && walked == 0
+                && !(from_start && self.follows_lookup_rule(st))
                 && !rec.borrow().ascending
                 && self.filtered_find_list_without_row_triggers(st)
             {

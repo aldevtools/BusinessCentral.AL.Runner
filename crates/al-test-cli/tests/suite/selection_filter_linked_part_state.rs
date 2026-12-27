@@ -268,6 +268,10 @@ fn a_descending_part_without_row_triggers_steps_back_at_the_open() {
     assert!(three.contains("PF=>< | PN1=0 | PN-1=-1 | PN-1=-1 | PN-1=0]"), "{three}");
     let one = opened(&[("AddLine('S1', 2, 1); AddLine('S2', 1, 1); ", "")]);
     assert!(one.contains("PF=>< | PN1=0 | PN-1=0]"), "{one}");
+    // A filter lands from the first row of the view: no step back (KDPP2E/G_SEL2_OK_1 `G[2F-:11 2N1=0:1]`).
+    let one_row = ("AddLine('S1', 2, 1); AddLine('S2', 1, 1); ", "");
+    let filtered = calls_on_lookup("", "OK", &[&descending[..], &[one_row]].concat());
+    assert!(filtered.contains("filter [PF- | PN1=0]"), "{filtered}");
     let moves = "Lookup.Lines.GoToKey('S2', 1); Lookup.Lines.Last(); Lookup.Lines.First()";
     let moved = calls_on_lookup(moves, "OK", &[&descending[..], &[UNFILTERED]].concat());
     assert!(moved.contains("step [] "), "{moved}");
@@ -296,32 +300,93 @@ fn a_part_reads_the_row_the_close_saved_in_the_part_after_it() {
     );
 }
 
-/// A SetValue of the linking field lands a descending part without OnFindRecord on the last row of its view, and it reads up from
-/// there. BC 28.5, the matrix of runner PR 12109: NDPP1E/SLNK_OK_3 `SLNK[... 2R51 2R52 2R100] OK[2R51]`.
+/// The part that the test filtered and typed in runs its own pending read first, and a part with OnFindRecord asks for the other row
+/// between its two reads. BC 28.5, the matrix of runner PR 12109: KDPP1E/G_PSET2_CA_3 `CA[2R3 R3 R3 R1 R1 2R3 2R3]`,
+/// KDPP3E/G_PSET2_OK_3 `OK[2R3 R3 F=:13 R3 R1]`.
 #[test]
-fn a_new_link_value_lands_a_descending_part_on_its_last_row() {
+fn the_typed_part_reads_its_pending_row_before_the_part_before_it() {
+    let typed = "Lookup.Lines2.Filter.SetFilter(Doc, 'S2'); Log.Take(); Lookup.Lines2.QtyCtl.SetValue(5)";
+    let second_row = ("AddLine('S2', 1, 1);", "AddLine('S2', 1, 1); AddLine('S2', 2, 1);");
+    let parts = [LINES_IN_PRIMARY_KEY, UNFILTERED, EDITABLE, SECOND_PART, second_row];
+    let got = calls_on_lookup(typed, "OK", &parts);
+    let other = "PR S2/1 | PR S2/1 | PF= | PR S2/1 | PR S1/1";
+    assert!(got.ends_with(&format!("step [] close [{other}]")), "{got}");
+    let got = calls_on_lookup(typed, "Cancel", &[&parts[..], &[AGR_ONLY.0, AGR_ONLY.1]].concat());
+    let reads = "PR S2/1 | PR S2/1 | PR S2/1 | PR S1/1 | PR S1/1 | PR S2/1";
+    assert!(got.ends_with(&format!("close [{reads}]")), "{got}");
+}
+
+/// `Last()` on 20 rows straight after the open: no read is pending, so only the last row and the end are read. BC 28.5, the matrix
+/// of runner PR 12109: KAPP3E/LAST2_SEL2_OK_20 `LAST2=1[2R20 2N1=0:20]`, next to P3R/F_LAST_OK_20 `LAST=1[R1 R20 N1=0:20]`.
+#[test]
+fn last_after_the_open_reads_the_end_of_a_full_load_only() {
+    let rows = (
+        "AddLine('S1', 2, 1); AddLine('S2', 1, 1); ",
+        "for LineNo := 2 to 20 do AddLine('S1', LineNo, 1); ",
+    );
+    let counter = ("Head: Record", "LineNo: Integer; Head: Record");
+    let got = calls_on_lookup("Lookup.Lines.Last()", "OK", &[UNFILTERED, rows, counter]);
+    assert!(got.contains("step [PR S1/20 | PN1=0]"), "{got}");
+}
+
+/// The action of a part on its new line has no rule: the Cancel after it reads nothing, as on main. BC 28.5, the matrix of runner
+/// PR 12109, not followed: NAPP1E/NEXT2_SEL2_CA_1.
+#[test]
+fn an_action_on_the_new_line_ends_the_rule() {
+    let one_row = ("AddLine('S1', 2, 1); AddLine('S2', 1, 1); ", "");
     let changes = [
-        (
-            "field(2; Name; Text[20]) { }",
-            "field(2; Name; Text[20]) { } field(3; LinkNo; Integer) { }",
-        ),
-        (
-            "field(NameCtl; Rec.Name) { }",
-            "field(NameCtl; Rec.Name) { } field(LinkCtl; Rec.LinkNo) { }",
-        ),
-        ("Head.Id := 1;", "Head.Id := 1; Head.LinkNo := 1;"),
-        (
-            "SubPageLink = Cust = field(Id); SubPageView = sorting(Cust);",
-            "SubPageLink = Cust = field(LinkNo); SubPageView = sorting(Doc, \"Line No.\") order(descending);",
-        ),
-        (
-            "AddLine('S9', 1, 2);",
-            "AddLine('S9', 1, 2); AddLine('S9', 2, 2); AddLine('S9', 3, 2);",
-        ),
+        LINES_IN_PRIMARY_KEY,
         UNFILTERED,
+        EDITABLE,
+        SECOND_PART,
+        one_row,
         AGR_ONLY.0,
         AGR_ONLY.1,
     ];
-    let got = calls_on_lookup("Lookup.LinkCtl.SetValue(2)", "OK", &changes);
-    assert!(got.contains("PR S9/1 | PR S9/2 | PR S9/3] close [PR S9/1]"), "{got}");
+    let step = "Lookup.Lines2.Next(); Lookup.Lines2.PartAct.Invoke()";
+    let got = calls_on_lookup(step, "Cancel", &changes);
+    assert!(got.contains("pAct") && got.ends_with("close [HR]"), "{got}");
+}
+
+/// A SetValue of the linking field lands a descending part without OnFindRecord on the last row of its view, and it reads up from
+/// there, in the primary key and in a key that starts with the link field, there also with a filter of the test. BC 28.5, the matrix
+/// of runner PR 12109: NDPP1E/SLNK_OK_3 and KDPP1E/SLNK_OK_3 `SLNK[... 2R51 2R52 2R100] OK[2R51]`, KDPP1E/G_SLNK_OK_3
+/// `SLNK[... 2R51 2R52] OK[2R51]`.
+#[test]
+fn a_new_link_value_lands_a_descending_part_on_its_last_row() {
+    let view =
+        |key: &str| format!("SubPageLink = Cust = field(LinkNo); SubPageView = sorting({key}) order(descending);");
+    let after = |key: &str, step: &str| {
+        let changes = [
+            (
+                "field(2; Name; Text[20]) { }",
+                "field(2; Name; Text[20]) { } field(3; LinkNo; Integer) { }",
+            ),
+            (
+                "field(NameCtl; Rec.Name) { }",
+                "field(NameCtl; Rec.Name) { } field(LinkCtl; Rec.LinkNo) { }",
+            ),
+            ("Head.Id := 1;", "Head.Id := 1; Head.LinkNo := 1;"),
+            (
+                "SubPageLink = Cust = field(Id); SubPageView = sorting(Cust);",
+                &view(key),
+            ),
+            (
+                "AddLine('S9', 1, 2);",
+                "AddLine('S9', 1, 2); AddLine('S9', 2, 2); AddLine('S9', 3, 2);",
+            ),
+            UNFILTERED,
+            AGR_ONLY.0,
+            AGR_ONLY.1,
+        ];
+        calls_on_lookup(&format!("{step}Lookup.LinkCtl.SetValue(2)"), "OK", &changes)
+    };
+    let filter = "Lookup.Lines.Filter.SetFilter(Doc, 'S*'); Log.Take(); ";
+    for (key, step) in [("Doc, \"Line No.\"", ""), ("Cust", ""), ("Cust", filter)] {
+        let got = after(key, step);
+        assert!(
+            got.contains("PR S9/1 | PR S9/2 | PR S9/3] close [PR S9/1]"),
+            "{key} {step}: {got}"
+        );
+    }
 }

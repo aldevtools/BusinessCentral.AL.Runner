@@ -103,16 +103,15 @@ impl Session {
         full && self.declares(part, "onfindrecord")
     }
 
-    /// A part whose load holds the whole view asks for its end: the first row and the last row held are read, then OnNextRecord(1)
-    /// answers No (P3R/F_LAST_OK_20 `LAST=1[R1 R20 N1=0:20]`). No read of the row it stands on is pending then.
+    /// A part whose load holds the whole view asks for its end: the pending read, the read of the last row held, then
+    /// OnNextRecord(1) answers No (P3R/F_LAST_OK_20 `LAST=1[R1 R20 N1=0:20]`, straight after the open KAPP3E/LAST2_SEL2_OK_20
+    /// `LAST2=1[2R20 2N1=0:20]`). No read of the row it stands on is pending then.
     fn read_end_of_load(&mut self, part: &St) -> Result<(), Signal> {
+        self.read_pending_row(part)?;
         let rec = self.page_rec(part);
         let stood_on = rec.borrow().fields.clone();
-        let ends = {
-            let p = part.borrow();
-            [p.window.first(), p.window.last()].map(|w| w.map(|w| w.stored.clone()))
-        };
-        for row in ends.into_iter().flatten() {
+        let last = part.borrow().window.last().map(|w| w.stored.clone());
+        if let Some(row) = last {
             rec.borrow_mut().fields = row.into();
             self.read_row(part)?;
         }
@@ -173,9 +172,10 @@ impl Session {
         }
     }
 
-    /// The test's OK or Cancel saved the row it typed in the part `saved`: each part before it over the same table that holds the
-    /// row reads it, its own row once, asked for with `=` (NAPP3E/PSET2_OK_3 `OK[F=:11 R1]`), another row twice and then its own
-    /// (NDPP1E/PSET2_OK_3 `OK[R3 R3 R1]`). No cell has another row on a part with OnFindRecord: it reads nothing, as on main.
+    /// The test's OK or Cancel saved the row it typed in the part `saved`, whose pending read runs with the save. Then each part before
+    /// it over the same table that holds the row reads it, its own row once, asked for with `=` (NAPP3E/PSET2_OK_3 `OK[F=:11 R1]`),
+    /// another row once more before it asks, and then its own (NDPP1E/PSET2_OK_3 `OK[R3 R3 R1]`, KDPP3E/G_PSET2_OK_3
+    /// `OK[2R3 R3 F=:13 R3 R1]`).
     fn parts_before_read_saved_row(&mut self, host: &St, saved: &St) -> Result<(), Signal> {
         let parts = host.borrow().parts.clone();
         let Some(at) = parts.iter().position(|(_, p)| Rc::ptr_eq(p, saved)) else {
@@ -184,6 +184,7 @@ impl Session {
         if !self.linked_part_of_lookup(host, saved, parts[at].0) {
             return Ok(());
         }
+        self.read_pending_row(saved)?;
         let saved = self.page_rec(saved);
         let (row, key) = (saved.borrow().fields.clone(), self.row_key(&saved)?);
         for (control, part) in &parts[..at] {
@@ -208,20 +209,17 @@ impl Session {
                 self.read_row_asked_for(part)?;
                 continue;
             }
-            if !self.declares(part, "onfindrecord") {
-                self.read_row(part)?;
-                self.read_row(part)?;
-                rec.borrow_mut().fields = own;
-                self.read_row(part)?;
-            } else {
-                rec.borrow_mut().fields = own;
-            }
+            self.read_row(part)?;
+            self.read_row_asked_for(part)?;
+            rec.borrow_mut().fields = own;
+            self.read_row(part)?;
         }
         Ok(())
     }
 
     /// Whether the SetValue that runs on a linking field of `host` lands `part` from a blank record: a visible part without
-    /// OnFindRecord, descending in the primary key, that no test filter landed, with two rows up to less than a load.
+    /// OnFindRecord with two rows up to less than a load, descending in the primary key when no test filter landed it, or in a key
+    /// that starts with a link field, there also after a test filter (KDPP1E/G_SLNK_OK_3).
     pub(super) fn link_lands_part_from_blank(&mut self, host: &St, part: &St) -> Result<bool, Signal> {
         let written = matches!(host.borrow().tree_calls.last(), Some(c) if c.part.is_none() && matches!(c.call, TestCall::Write(_)));
         let visible = host.borrow().parts.iter().any(|(_, p)| Rc::ptr_eq(p, part));
@@ -229,9 +227,27 @@ impl Session {
             return Ok(false);
         }
         let rec = self.page_rec(part);
-        let descending = !rec.borrow().ascending && rec.borrow().key == 0 && part.borrow().test_filters.is_empty();
-        let rows = if descending { self.view_row_count(part)? } else { 0 };
+        let in_primary_key = rec.borrow().key == 0 && part.borrow().test_filters.is_empty();
+        let lands = !rec.borrow().ascending && (in_primary_key || self.sorted_by_link_field(host, part)?);
+        let rows = if lands { self.view_row_count(part)? } else { 0 };
         Ok(rows >= 2 && !fills_a_load(rows as usize))
+    }
+
+    /// Whether the key `part` is sorted by starts with a field its SubPageLink sets.
+    fn sorted_by_link_field(&self, host: &St, part: &St) -> Result<bool, Signal> {
+        let engine = self.engine();
+        let link = Self::tree_root(part)
+            .1
+            .and_then(|c| page_of(&engine, host).controls[c].part_link.as_ref());
+        let rec = self.page_rec(part);
+        let key = rec.borrow().key;
+        let table = self.table(&rec)?;
+        let first = table.keys[key].first();
+        Ok(link.is_some_and(|l| {
+            l.entries
+                .iter()
+                .any(|e| matches!(e, ir::LinkEntry::Field(f, _) if Some(f) == first))
+        }))
     }
 
     /// The part `part` lands from a blank record, on the last row of its descending view, and reads up; the read of that row stays
@@ -316,7 +332,9 @@ impl Session {
         if landed.is_empty() {
             return Ok(());
         }
-        if call == TestCall::Other(PageMethod::Invoke) {
+        // An action of a part on its new line has no rule (NAPP1E/NEXT2_SEL2_CA_1 `SEL2[2R0 2sel ... 2R1 2R1]`): it ends the landing.
+        let on_new_line = self.follows_lookup_rule(st) && !Self::on_stored_row(st);
+        if call == TestCall::Other(PageMethod::Invoke) && !on_new_line {
             let own = self.is_landed_part(st);
             let due = landed.iter().filter(|p| !own || Rc::ptr_eq(p, st));
             return match Self::invokes_close(st) {
