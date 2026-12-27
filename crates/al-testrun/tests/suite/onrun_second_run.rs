@@ -748,6 +748,27 @@ fn a_key_a_data_source_changes_keeps_mains_answer() {
     passes_by_one_run(&o, "LaterReads");
 }
 
+/// A data source's set is no test's set, also for a writer on the TestRunnerHub whose keys are followed one by one, with or
+/// without OnRun: main's answer.
+#[test]
+fn a_key_get_test_case_sets_on_the_hub_is_not_followed() {
+    let properties = format!("{HUB}\n    {RUN}");
+    let objects = source("", "IsolatedStorage.Set('G', 'g', DataScope::Module);");
+    for on_run in [SETS_ON, ""] {
+        let o = Case {
+            properties: &properties,
+            on_run,
+            members: DATA,
+            later: &expect("G", "g"),
+            objects: &objects,
+            ..Default::default()
+        }
+        .run();
+        assert_eq!(outcome(&o, "Rows[one]"), &Outcome::Pass, "{o:?}");
+        assert!(later_not_run(&o), "{on_run}: {o:?}");
+    }
+}
+
 /// A writer that does not declare RequiredTestIsolation = Disabled has no measured second run (corpus PR 2941,
 /// OnRunIsoRerunCarry.al, codeunits 90964 to 90967 all declare it): main's answer.
 #[test]

@@ -56,13 +56,15 @@ impl Session {
     }
 
     /// Notes a `Set`, `SetEncrypted` or `Delete` (`method`) of `slot`: the slot keeps a [`OneChange`] while its one change
-    /// since the baseline is one that is followed.
+    /// since the baseline is one that is followed. A change in a data source method is made at no site: it is no followed
+    /// kind, on any route.
     pub(crate) fn note_isolated_change(&mut self, slot: &Slot, method: &str) {
         let notes = &mut self.access_notes;
-        if notes.site != Some(SequenceSite::TestBody) || notes.in_data_source {
+        let site = notes.site.filter(|_| !notes.in_data_source);
+        if site != Some(SequenceSite::TestBody) {
             notes.isolated_outside_tests += 1;
         }
-        let change = match (method, notes.site) {
+        let change = match (method, site) {
             ("Set", Some(SequenceSite::TestBody)) => Some(OneChange::TestSet),
             ("Set", Some(SequenceSite::OnRun)) => Some(OneChange::OnRunSet),
             ("Delete", Some(SequenceSite::OnRun)) => Some(OneChange::OnRunDelete),

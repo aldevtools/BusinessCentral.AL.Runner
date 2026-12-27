@@ -297,3 +297,105 @@ codeunit 78659 "SK R Undeclared Toggle"
         Probe.Expect('SK-OUTSIDE', 'v');
     end;
 }
+
+// The writers on the TestRunnerHub, whose keys are followed one by one: a key that GetTestCase sets is not one of them,
+// with or without OnRun.
+
+codeunit 78660 "SK Get Hub OnRun Sets" implements ITestDataSource
+{
+    procedure ListTestCases(DataSetIdentifier: Text; context: DataSourceContext): List of [Text]
+    var
+        Cases: List of [Text];
+    begin
+        Cases.Add('one');
+        exit(Cases);
+    end;
+
+    procedure GetTestCase(DataSetIdentifier: Text; TestCaseIndex: Integer; TestCaseIdentifier: Text; context: DataSourceContext): Interface ITestContext
+    var
+        TestCase: Codeunit "SK Case";
+    begin
+        IsolatedStorage.Set('SK-HUB1', 'g', DataScope::Module);
+        exit(TestCase);
+    end;
+}
+
+codeunit 78661 "SK Get Hub Plain Sets" implements ITestDataSource
+{
+    procedure ListTestCases(DataSetIdentifier: Text; context: DataSourceContext): List of [Text]
+    var
+        Cases: List of [Text];
+    begin
+        Cases.Add('one');
+        exit(Cases);
+    end;
+
+    procedure GetTestCase(DataSetIdentifier: Text; TestCaseIndex: Integer; TestCaseIdentifier: Text; context: DataSourceContext): Interface ITestContext
+    var
+        TestCase: Codeunit "SK Case";
+    begin
+        IsolatedStorage.Set('SK-HUB2', 'g', DataScope::Module);
+        exit(TestCase);
+    end;
+}
+
+codeunit 78662 "SK W Hub OnRun"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    RequiredTestIsolation = Disabled;
+
+    trigger OnRun()
+    begin
+        IsolatedStorage.Set('SK-ON5', 'onrun', DataScope::Module);
+    end;
+
+    [TestDataSource(78660, 'Set')]
+    procedure Rows(Context: Interface ITestContext)
+    begin
+    end;
+}
+
+codeunit 78663 "SK R Hub OnRun"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    RequiredTestIsolation = Disabled;
+
+    var
+        Probe: Codeunit "SK Probe";
+
+    [Test]
+    procedure Got()
+    begin
+        Probe.Expect('SK-HUB1', 'g');
+    end;
+}
+
+codeunit 78664 "SK W Hub Plain"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    RequiredTestIsolation = Disabled;
+
+    [TestDataSource(78661, 'Set')]
+    procedure Rows(Context: Interface ITestContext)
+    begin
+    end;
+}
+
+codeunit 78665 "SK R Hub Plain"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    RequiredTestIsolation = Disabled;
+
+    var
+        Probe: Codeunit "SK Probe";
+
+    [Test]
+    procedure Got()
+    begin
+        Probe.Expect('SK-HUB2', 'g');
+    end;
+}
