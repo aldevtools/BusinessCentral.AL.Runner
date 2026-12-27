@@ -57,7 +57,7 @@ impl Session {
                 RecordOp::ModifyAll | RecordOp::DeleteAll if self.scan(rec, t, true, None)?.is_none() => {
                     "that finds no row"
                 }
-                RecordOp::Truncate => "",
+                RecordOp::Truncate => "of the rows",
                 _ => return Ok(()),
             }
         };
