@@ -291,6 +291,7 @@ impl Session {
             media_removed: _,
             bulk_modify: _,
             bulk_row: _,
+            handed_ref: _,
             variant_refs: _,
             set_value_from_variant: _,
             written_arg: _,

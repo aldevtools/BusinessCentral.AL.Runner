@@ -21,7 +21,11 @@ table 50100 "G1V Item"
 codeunit 50101 "G1V Log"
 {
     SingleInstance = true;
-    var Text: Text; Act: Text; OneRead: Text;
+    var Text: Text; Act: Text; OneRead: Text; Holder: Record "G1V Item";
+    procedure Hold() begin Holder.FilterGroup(1); Holder.SetFilter(Qty, '2..6'); Holder.FilterGroup(0); end;
+    procedure AddGroup2() begin Holder.FilterGroup(2); Holder.SetRange(Note, 0); Holder.FilterGroup(0); end;
+    procedure DeleteHeld(No: Code[20]) begin Holder.Get(No); Holder.Delete(); end;
+    procedure RenameHeld(No: Code[20]; NewNo: Code[20]) begin Holder.Get(No); Holder.Rename(NewNo); end;
     procedure ReadOnly(NewRead: Text) begin OneRead := NewRead; end;
     procedure Only(): Text begin exit(OneRead); end;
     procedure Add(Line: Text) begin Text += Line + '|'; end;
@@ -39,7 +43,11 @@ codeunit 50102 "G1V Subs"
         if TableId <> Database::"G1V Item" then exit;
         OnDatabaseModify := true;
         OnDatabaseDelete := true;
+        OnDatabaseRename := true;
     end;
+
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"Global Triggers", 'OnDatabaseRename', '', false, false)]
+    local procedure OnRen(RecRef: RecordRef; xRecRef: RecordRef) begin See('r', RecRef); First(RecRef); end;
 
     [EventSubscriber(ObjectType::Codeunit, Codeunit::"Global Triggers", 'OnDatabaseModify', '', false, false)]
     local procedure OnMod(RecRef: RecordRef) begin See('m', RecRef); First(RecRef); end;
@@ -60,7 +68,7 @@ codeunit 50102 "G1V Subs"
     var G: Integer; Line: Text;
     begin
         Line := Ev + Format(RecRef.Field(1).Value);
-        for G := 0 to 1 do begin
+        for G := 0 to 2 do begin
             RecRef.FilterGroup(G);
             if RecRef.GetFilters() <> '' then Line += ' ' + Format(G) + '[' + RecRef.GetFilters() + ']';
         end;
@@ -82,6 +90,11 @@ codeunit 50102 "G1V Subs"
                 begin
                     O.FilterGroup(1);
                     O.SetRange(Note, 0);
+                    See('post ', RecRef);
+                end;
+            'group2':
+                begin
+                    Log.AddGroup2();
                     See('post ', RecRef);
                 end;
             'nest':
@@ -136,6 +149,42 @@ codeunit 50103 C
         Log.Arm('nest');
         W.ModifyAll(Note, 5);
         exit(Result());
+    end;
+
+    procedure DeleteHolderGroup2(): Text
+    begin
+        Seed();
+        Log.Hold();
+        Log.Arm('group2');
+        Log.DeleteHeld('2');
+        Log.DeleteHeld('3');
+        exit(Log.Take());
+    end;
+
+    procedure RenameHolderGroup2(): Text
+    begin
+        Seed();
+        Log.Hold();
+        Log.Arm('group2');
+        Log.RenameHeld('2', '12');
+        Log.RenameHeld('3', '13');
+        exit(Log.Take());
+    end;
+
+    procedure RenameMarked(): Text
+    var W: Record "G1V Item"; I: Integer;
+    begin
+        Seed();
+        for I := 2 to 5 do begin
+            W.Get(Format(I));
+            W.Mark(true);
+        end;
+        W.MarkedOnly(true);
+        W.Get('2');
+        W.Rename('12');
+        W.Get('3');
+        W.Rename('13');
+        exit(Log.Take());
     end;
 
     procedure EventReadsGetFilters(): Text begin exit(OneRead('GetFilters')); end;
@@ -258,6 +307,33 @@ fn modify_all_passes_over_a_row_its_first_event_deleted() {
     assert_eq!(
         run("ModifyAllNestedNoSet"),
         "m1 n7|d9 n7|post 1 n6|m2 n6|m3 n6|m4 n6|m5 n6|m6 n6| rows=1:5 2:5 3:5 4:5 5:5 6:5 "
+    );
+}
+
+/// Cell ABD_Delete_Rec_holder_plain_group2: the RecordRef shows a group 2 filter that its subscriber gave the writing variable.
+#[test]
+fn a_delete_event_shows_the_group_2_filter_its_subscriber_gave_the_writer() {
+    assert_eq!(
+        run("DeleteHolderGroup2"),
+        "d2 1[Qty: 2..6] n5|post 2 1[Qty: 2..6] 2[Note: 0] n5|d3 1[Qty: 2..6] 2[Note: 0] n4|"
+    );
+}
+
+/// Cell ABD_Rename_Rec_holder_plain_group2: as for Delete, and after the Rename the writer has its filters from before.
+#[test]
+fn a_rename_event_shows_the_group_2_filter_its_subscriber_gave_the_writer() {
+    assert_eq!(
+        run("RenameHolderGroup2"),
+        "r12 1[Qty: 2..6] n5|post 12 1[Qty: 2..6] 2[Note: 0] n5|r13 1[Qty: 2..6] n5|"
+    );
+}
+
+/// Cell ABC_Rename_Rec_none_mark_nothing: a renamed row keeps its mark.
+#[test]
+fn a_renamed_row_keeps_its_mark() {
+    assert_eq!(
+        run("RenameMarked"),
+        "r12 0[Marked: Yes] 1[Marked: Yes] 2[Marked: Yes] n4|r13 0[Marked: Yes] 1[Marked: Yes] 2[Marked: Yes] n4|"
     );
 }
 

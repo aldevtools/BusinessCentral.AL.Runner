@@ -2120,6 +2120,7 @@ impl Session {
                             moved?;
                         }
                         self.rename_view_back(rec, &xrec, view);
+                        self.mark_follows_rename(&t, rec, &old_pk)?;
                         self.run_ext_trigger(&t, "OnAfterRename", rec, Some(&xrec))?;
                         self.table_event(&t, "onafterrenameevent", rec, Some(&xrec), true, None)?;
                         self.renamed(rec, &xrec, t.object as usize, from_al)

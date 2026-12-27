@@ -1351,6 +1351,8 @@ pub struct Session {
     /// The row of a `DeleteAll` or `ModifyAll` whose write runs, while a database event shows the statement's view
     /// (`group1_sessions/bulk.rs`).
     pub(crate) bulk_row: Option<group1_sessions::EventRow>,
+    /// The RecordRef of the `Delete` or `Rename` event that runs (`group1_sessions/bulk.rs`).
+    pub(crate) handed_ref: Option<group1_sessions::HandedRef>,
     pub(crate) appended_key_marked: bool,
     /// The RecordRefs that Variants hold, and whether the `RecordRef.GetTable` that runs was given a Variant
     /// (`recordref_variant.rs`).
@@ -1766,6 +1768,7 @@ impl Session {
             media_removed: Default::default(),
             bulk_modify: false,
             bulk_row: None,
+            handed_ref: None,
             appended_key_marked: false,
             variant_refs: Default::default(),
             set_value_from_variant: false,

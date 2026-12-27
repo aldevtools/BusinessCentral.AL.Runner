@@ -41,7 +41,7 @@ use al_builtins::native::unsupported;
 use al_builtins::record_op::RecordOp;
 use al_data::TableDef;
 use bulk::put_group1;
-pub(crate) use bulk::{EventRow, note_shown_view_read};
+pub(crate) use bulk::{EventRow, HandedRef, note_shown_view_read};
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Weak;
@@ -986,6 +986,7 @@ impl Session {
         if entry.by_rule {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::GroupOneFilterFormsOtherVariable);
         }
+        self.show_group2_of_writer(rec);
         let (temporary, own, group, view_measured) = {
             let r = rec.borrow();
             (

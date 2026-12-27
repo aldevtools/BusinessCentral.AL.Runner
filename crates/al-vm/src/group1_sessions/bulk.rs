@@ -10,6 +10,12 @@
 //!   (`OwnGroupsMarks_ModifyAll`, `ModifyAll_RecordRefOnFirstKey`). A write of another variable inside the event shows its own
 //!   view (`NestedDelete_DeleteAll`, `NestedDeleteOwnFilter_DeleteAll`; al-runner issue 12201).
 //!
+//! Two more rules of the same events, for the write of one row:
+//! - The RecordRef of `Delete` and `Rename`, a copy, shows a group 2 filter that a subscriber gives the writing variable, the
+//!   setter of the set (`Group2AddedOnHolder_ModifyDelete`, `Group2AddedOnHolder_Rename`); `Insert` and `Modify` hand over the
+//!   variable itself.
+//! - A renamed row keeps its mark (`Rename_MarkedRowKeepsItsMark`).
+//!
 //! Not measured, so the statement goes on with the rows of its start and the event shows the row's record as it is: a
 //! temporary variable, a global table trigger of the mask, and a set of two or more filters, also one that a subscriber
 //! makes during the statement.
@@ -17,6 +23,7 @@
 
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
+use al_builtins::value::LibraryValue;
 
 /// The rows of one statement still to run ([`Session::bulk_rows`]).
 pub(crate) struct BulkRows {
@@ -36,6 +43,32 @@ pub(crate) struct EventRow {
     view: Rec,
 }
 
+/// The copy that the RecordRef of a `Delete` or `Rename` event holds, the variable that writes, and the group 2 filters
+/// ([`signature_of`]) both had when they were last the same. Weak: `GetTable` counts the handles of a record.
+pub(crate) struct HandedRef {
+    copy: Weak<RefCell<RecordState>>,
+    writer: Weak<RefCell<RecordState>>,
+    group2: RefCell<String>,
+}
+
+impl HandedRef {
+    /// `handed`, the RecordRef value of the event of the `Delete` or `Rename` of `rec`.
+    pub(crate) fn new(rec: &Rec, handed: &Value) -> HandedRef {
+        let copy = match handed {
+            Value::Library(_, lib) => match &*lib.borrow() {
+                LibraryValue::RecordRef(copy) => Rc::downgrade(copy),
+                _ => Weak::new(),
+            },
+            _ => Weak::new(),
+        };
+        HandedRef {
+            copy,
+            writer: Rc::downgrade(rec),
+            group2: RefCell::new(signature_of(&rec.borrow().filters, 2)),
+        }
+    }
+}
+
 impl BulkRows {
     /// The filters each row's record of a `ModifyAll` on `rec` holds.
     pub(crate) fn filters(&self, rec: &Rec) -> al_builtins::filter_set::FilterSet {
@@ -52,8 +85,11 @@ pub(super) fn put_group1(r: &mut RecordState, filters: impl IntoIterator<Item = 
 /// Makes `row` show `view` in the order of `key`. A read of the shown view then counts as assumed where it is not what the
 /// row's record held.
 fn show_view(row: &mut RecordState, view: &RecordState, key: usize) {
-    let shape = |r: &RecordState| (r.filters.len(), r.key, r.marks.len(), r.marked_only);
-    let held = shape(row);
+    let same = crate::records::same_filters(&row.filters, &view.filters)
+        && row.key == key
+        && row.ascending == view.ascending
+        && row.field_descending == view.field_descending
+        && (row.marks.len(), row.marked_only) == (view.marks.len(), view.marked_only);
     row.filters = view.filters.clone();
     row.key = key;
     row.adhoc = view.adhoc.clone().filter(|_| key == view.key);
@@ -61,7 +97,7 @@ fn show_view(row: &mut RecordState, view: &RecordState, key: usize) {
     row.field_descending = view.field_descending;
     row.marks = view.marks.clone();
     row.marked_only = view.marked_only;
-    if shape(row) != held {
+    if !same {
         row.view_assumptions
             .insert(Assumption::GroupOneFilterFormsOtherVariable);
     }
@@ -94,10 +130,7 @@ impl Session {
     /// `rows`, the rows a statement of `op` on `rec` found, to run one by one. The rows of a `ModifyAll` come in ascending order
     /// and run in the order of `rec`; the caller of a `DeleteAll` did this already (`delete_all_in_scan_order`).
     pub(crate) fn bulk_rows(&self, t: &TableDef, rec: &Rec, op: GlobalOp, mut rows: Vec<Vec<Value>>) -> BulkRows {
-        let measured = !rec.borrow().temporary
-            && self.global_asked_on(t, op)
-            && !self.global_table_trigger_on(t, op)
-            && self.event_set_measured(t.object);
+        let measured = self.database_event_alone(t, rec, op) && self.event_set_measured(t.object);
         if measured && op == GlobalOp::Modify && !rec.borrow().ascending && rows.len() >= 2 {
             assume(Assumption::GroupOneFilterFormsOtherVariable);
             rows.reverse();
@@ -199,6 +232,56 @@ impl Session {
         (r.key, r.adhoc, r.marks, r.marked_only, r.view_assumptions) = held;
         drop(r);
         result
+    }
+
+    /// Runs `raise`, the event that got the RecordRef `handed`.
+    pub(crate) fn with_handed_ref<T>(&mut self, handed: HandedRef, raise: impl FnOnce(&mut Self) -> T) -> T {
+        let outer = self.handed_ref.replace(handed);
+        let r = raise(self);
+        self.handed_ref = outer;
+        r
+    }
+
+    /// Gives `rec`, the record of an event's RecordRef, the group 2 filters its writer got since the event began.
+    pub(super) fn show_group2_of_writer(&self, rec: &Rec) {
+        let Some(h) = &self.handed_ref else {
+            return;
+        };
+        let Some(writer) = h.writer.upgrade().filter(|_| h.copy.as_ptr() == Rc::as_ptr(rec)) else {
+            return;
+        };
+        let now = signature_of(&writer.borrow().filters, 2);
+        let unchanged = now == *h.group2.borrow();
+        if unchanged || signature_of(&rec.borrow().filters, 2) != *h.group2.borrow() {
+            return;
+        }
+        assume(Assumption::GroupOneFilterFormsOtherVariable);
+        let mut r = rec.borrow_mut();
+        r.filters.retain(|f| f.group != 2);
+        r.filters
+            .extend(writer.borrow().filters.iter().filter(|f| f.group == 2).cloned());
+        *h.group2.borrow_mut() = now;
+    }
+
+    /// The row of `rec` with the primary key `old` was renamed: with its database event on, the mark on the row stays.
+    pub(crate) fn mark_follows_rename(&self, t: &TableDef, rec: &Rec, old: &[Value]) -> Result<(), Signal> {
+        if rec.borrow().marks.is_empty() || !self.database_event_alone(t, rec, GlobalOp::Rename) {
+            return Ok(());
+        }
+        let mut r = rec.borrow_mut();
+        let new = t.primary_key(&r.fields);
+        for i in 0..r.marks.len() {
+            if ops::compare_keys(&r.marks[i], old)? && !ops::compare_keys(&new, old)? {
+                r.marks[i] = new.clone();
+                r.view_assumptions.insert(Assumption::GroupOneFilterFormsOtherVariable);
+            }
+        }
+        Ok(())
+    }
+
+    /// The database event of `op` runs for a write of `rec`, a database record, with no global table trigger of the mask.
+    fn database_event_alone(&self, t: &TableDef, rec: &Rec, op: GlobalOp) -> bool {
+        !rec.borrow().temporary && self.global_asked_on(t, op) && !self.global_table_trigger_on(t, op)
     }
 
     /// The set of `table` is of a size the cells have: no filter, or one.

@@ -28,6 +28,7 @@
 
 use crate::Session;
 use crate::dispatch::EventCall;
+use crate::group1_sessions::HandedRef;
 use crate::records::Rec;
 use crate::records::delete_all_order::RowPlace;
 use al_builtins::describe::Describe;
@@ -436,11 +437,14 @@ impl Session {
             // A table without a declared id is refused before its events are raised (`object_ids::declared_id`).
             crate::object_ids::declared_id(self.engine.program.objects[t.object as usize].id)?;
             match op {
-                GlobalOp::Delete => {
-                    self.in_row_place(RowPlace::DatabaseDelete, |s| s.raise_global(&call, &mut args))?
-                }
+                GlobalOp::Delete => self.with_handed_ref(HandedRef::new(rec, &args[0]), |s| {
+                    s.in_row_place(RowPlace::DatabaseDelete, |s| s.raise_global(&call, &mut args))
+                })?,
                 GlobalOp::Modify => self.in_bulk_view(rec, |s| s.raise_global(&call, &mut args))?,
-                _ => self.raise_global(&call, &mut args)?,
+                GlobalOp::Rename => {
+                    self.with_handed_ref(HandedRef::new(rec, &args[0]), |s| s.raise_global(&call, &mut args))?
+                }
+                GlobalOp::Insert => self.raise_global(&call, &mut args)?,
             }
         }
         Ok(())
