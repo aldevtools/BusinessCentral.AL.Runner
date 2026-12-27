@@ -67,14 +67,7 @@ const EMPTY_IN_CORPUS_OTHER_COMPANY: [(&str, u32); 7] = [
 impl Session {
     /// The Company table, if the program compiled it.
     pub(crate) fn company_table(&self) -> Option<std::sync::Arc<TableDef>> {
-        let oi = self
-            .engine
-            .program
-            .objects
-            .heads()
-            .iter()
-            .position(|o| o.id == Some(COMPANY_TABLE) && o.table.is_some())?;
-        self.engine.tables[oi].clone()
+        self.engine.tables[self.engine.program.objects.table(COMPANY_TABLE)?].clone()
     }
 
     /// CompanyProperty.DisplayName: non-empty (corpus:"Test BC Platform Contracts"/CompanyProperty_DisplayName_NonEmpty).

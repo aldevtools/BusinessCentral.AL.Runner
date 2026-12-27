@@ -566,3 +566,41 @@ codeunit 50122 "Refused Tests"
     assert!(t.contains("1 failed, 1 not run"), "{t}");
     assert!(!t.contains("Top refusals"), "{t}");
 }
+
+/// The line beside the corpus pin says what the server answered that the corpus was measured on. It is for
+/// `al-test-cli` alone: `al-runner` answers 'NAV' (al-runner issue 12168).
+#[test]
+fn the_measured_server_line_of_a_checkout_changes_nothing_for_al_runner() {
+    let d = tempfile::tempdir().unwrap();
+    std::fs::create_dir(d.path().join("metrics")).unwrap();
+    std::fs::write(
+        d.path().join("metrics/measured-server.txt"),
+        "600cb7324e0473968dfc2b2ebc419cfde9fd4bcf FIN\n",
+    )
+    .unwrap();
+    let app = one_file_app(
+        d.path(),
+        "identifier",
+        "11111111-0000-0000-0000-000000012168",
+        "Identifier",
+        "src/Tests.al",
+        r#"codeunit 50100 "Identifier Tests"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Sandbox()
+    begin
+        if Session.ApplicationIdentifier() <> 'NAV' then
+            Error('sandbox: %1', Session.ApplicationIdentifier());
+    end;
+}
+"#,
+    );
+    let o = Command::new(env!("CARGO_BIN_EXE_al-runner"))
+        .current_dir(d.path())
+        .args(["test", app.to_str().unwrap(), "--no-download"])
+        .output()
+        .unwrap();
+    assert_eq!(code(&o), 0, "{}", text(&o));
+}

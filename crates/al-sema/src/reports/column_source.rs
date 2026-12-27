@@ -135,7 +135,7 @@ fn field_prop(f: &FieldInfo, name: &str) -> Option<String> {
 fn plain_own_field(f: &FieldInfo, t: usize) -> bool {
     f.class == crate::members::FieldClass::Normal
         && f.declared_in == Some(t)
-        && !f.caption_modified
+        && f.caption_set_by.is_empty()
         && field_prop(f, "CaptionML").is_none()
 }
 

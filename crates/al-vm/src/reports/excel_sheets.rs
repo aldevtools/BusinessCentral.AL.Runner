@@ -246,7 +246,7 @@ fn only_column_routines(objects: &al_ir::Objects, object: usize, r: &al_ir::Repo
     let columns: Vec<usize> = (r.items.iter())
         .flat_map(|i| i.columns.iter().filter_map(|c| c.routine))
         .collect();
-    (0..objects[object].routines.len()).all(|i| columns.contains(&i))
+    (objects[object].routines.iter().enumerate()).all(|(i, rt)| rt.is_show_mandatory() || columns.contains(&i))
 }
 
 /// The dataset of the probe's reports (corpus:report:"LT XMS Multi"): one top-level data item or more, each
