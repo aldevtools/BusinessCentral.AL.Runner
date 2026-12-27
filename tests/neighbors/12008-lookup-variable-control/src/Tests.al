@@ -144,6 +144,12 @@ page 69866 "LV Rows"
     layout { area(Content) { repeater(R) { field("Code"; Rec.Code) { } } } }
     trigger OnAfterGetCurrRecord() begin if Rec.Code = 'BLUE' then Rec.SetFilter(Code, '<>GREEN') else Rec.SetRange(Code); end;
 }
+page 69880 "LV Vetoes"
+{
+    PageType = List; SourceTable = "LV Mid";
+    layout { area(Content) { repeater(R) { field("Code"; Rec.Code) { } } } }
+    trigger OnQueryClosePage(CloseAction: Action): Boolean begin Rec.SetRange(Code, 'GREEN'); exit(true); end;
+}
 page 69874 "LV Trees"
 {
     PageType = List; SourceTable = "LV Tree";
@@ -165,12 +171,13 @@ page 69876 "LV Openers"
             field(Cut; Cut) { TableRelation = "LV Cut"; }
             field(Tree; Tree) { TableRelation = "LV Tree"; }
             field(Row; Row) { TableRelation = "LV Mid"; LookupPageId = "LV Rows"; }
+            field(Veto; Veto) { TableRelation = "LV Mid"; LookupPageId = "LV Vetoes"; }
             field(Mid; Mid) { TableRelation = "LV Mid"; }
             field(Late; Late) { TableRelation = "LV Mid"; LookupPageId = "LV Lates"; }
             field(Kept; Kept) { TableRelation = "LV Mid"; LookupPageId = "LV Kepts"; }
         }
     }
-    var Cut: Code[10]; Tree: Code[10]; Mid: Code[10]; Late: Code[10]; Kept: Code[10]; Row: Code[10];
+    var Cut: Code[10]; Tree: Code[10]; Mid: Code[10]; Late: Code[10]; Kept: Code[10]; Row: Code[10]; Veto: Code[10];
     trigger OnOpenPage() begin Mid := 'GREEN'; Late := 'GREEN'; Kept := 'GREEN'; end;
 }
 codeunit 69866 "LV Tests"
@@ -253,6 +260,11 @@ codeunit 69866 "LV Tests"
     procedure Rows(var L: TestPage "LV Rows")
     begin
         L.First(); L.Next(); L.OK().Invoke();
+    end;
+
+    [ModalPageHandler]
+    procedure Vetoes(var L: TestPage "LV Vetoes")
+    begin
     end;
 
     [ModalPageHandler]
@@ -590,5 +602,15 @@ codeunit 69866 "LV Tests"
         SeedMid();
         P.OpenEdit();
         P.Row.Lookup();
+    end;
+
+    [Test]
+    [HandlerFunctions('Vetoes')]
+    procedure FilterFromQueryClose()
+    var P: TestPage "LV Openers";
+    begin
+        SeedMid();
+        P.OpenEdit();
+        P.Veto.Lookup();
     end;
 }

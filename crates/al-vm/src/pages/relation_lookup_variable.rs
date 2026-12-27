@@ -155,6 +155,8 @@ impl Session {
     /// Refuses a lookup list that holds a filter or shows marked rows only. Asked after every page trigger of the list
     /// (`page_trigger`): the second instance can filter where the first did not (an OnOpenPage that reads the held row, a
     /// row trigger) and clear it again later (another row, OnClosePage).
+    /// OnQueryClosePage does not run through `page_trigger`: the OnClosePage step after it, declared or not, asks
+    /// (`LV Tests::FilterFromQueryClose`).
     pub(super) fn refuse_filtered_variable_lookup(&mut self, st: &St) -> Result<(), Signal> {
         if st.borrow().relation_origin != Some(RelationOrigin::Variable) {
             return Ok(());

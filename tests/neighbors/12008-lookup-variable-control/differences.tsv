@@ -16,3 +16,4 @@ LV Tests::FilterClearedAtClose	REFUSED TestField.Lookup on a control that is not
 LV Tests::FilterFromARowTrigger	REFUSED TestField.Lookup on a control that is not bound to a table field: a lookup page that filters its rows as it opens
 LV Tests::FilterOnSecondOpen	REFUSED TestField.Lookup on a control that is not bound to a table field: a lookup page that filters its rows as it opens
 LV Tests::HeldMiddleKey	ASSUMED lookup-variable-control
+LV Tests::FilterFromQueryClose	REFUSED TestField.Lookup on a control that is not bound to a table field: a lookup page that filters its rows as it opens
