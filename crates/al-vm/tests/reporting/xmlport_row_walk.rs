@@ -1,0 +1,217 @@
+//! The rows an export writes of a table element whose OnAfterGetRecord moves its own record, or changes its filters, key or
+//! direction: BC reads each next row from the record as the triggers left it. Values: the cells of
+//! corpus-pr2583:"REC FG1 R8 Held Row Tests" and of the matrix of its round 9, measured on BC 28.5 and 29.0.
+
+use al_builtins::assumptions::{Assumption, clear_hits, take_hits};
+use al_testkit::{refusal, run, text};
+
+const SRC: &str = r#"
+table 60100 "RW Blob" { fields { field(1; Id; Integer) { } field(2; Data; Blob) { } } keys { key(PK; Id) { } } }
+table 60101 "RW Row"
+{
+    fields { field(1; Id; Integer) { } field(2; ParentId; Integer) { } field(3; Val; Integer) { } }
+    keys { key(PK; Id) { } key(K2; Val) { } }
+}
+table 60102 "RW Par" { fields { field(1; Id; Integer) { } } keys { key(PK; Id) { } } }
+xmlport 60103 "RW Port"
+{
+    Direction = Export; UseRequestPage = false; Encoding = UTF8;
+    schema { textelement(R) { @SCHEMA@ } }
+    var Calls: Integer; Seen: Text;
+
+    procedure Result(): Text begin exit(Seen); end;
+
+    local procedure Ins(NewId: Integer)
+    var N: Record "RW Row";
+    begin N.Id := NewId; N.ParentId := 1; N.Val := 9; N.Insert(); end;
+
+    local procedure Move()
+    begin
+        Seen += 'row' + Format(C.Id) + ' ';
+        Calls += 1;
+        if Calls > 20 then Error('loop %1', Seen);
+        if Calls = 1 then begin @BODY@ end;
+    end;
+}
+codeunit 60104 C
+{
+    local procedure Row(Id: Integer; ParentId: Integer; Val: Integer)
+    var N: Record "RW Row";
+    begin N.Id := Id; N.ParentId := ParentId; N.Val := Val; N.Insert(); end;
+
+    procedure Export(): Text
+    var B: Record "RW Blob" temporary; P: Record "RW Par"; Port: Xmlport "RW Port"; OutS: OutStream; I: Integer; Vals: List of [Integer];
+    begin
+        Vals.Add(2); Vals.Add(4); Vals.Add(1); Vals.Add(3);
+        for I := 1 to @ROWS@ do begin
+            Row(I * 10, 1, Vals.Get(I));
+            if @LINKED@ then Row(100 + I * 10, 2, Vals.Get(I));
+        end;
+        for I := 1 to @PARENTS@ do begin P.Id := I; P.Insert(); end;
+        B.Data.CreateOutStream(OutS);
+        Port.SetDestination(OutS);
+        Port.Export();
+        exit(Port.Result());
+    end;
+}
+"#;
+
+/// The position of the element in the schema.
+#[derive(Clone, Copy, PartialEq)]
+enum At {
+    /// Below a text element.
+    Text,
+    /// Below a table element, without LinkTable.
+    Unlinked,
+    /// Below a table element, linked to it.
+    Linked,
+}
+
+fn source(at: At, max: &str, rows: u32, parents: u32, body: &str) -> String {
+    let link = if at == At::Linked {
+        "LinkTable = P; LinkFields = ParentId = field(Id);"
+    } else {
+        ""
+    };
+    let child = format!(
+        r#"tableelement(C; "RW Row") {{ MinOccurs = Once; MaxOccurs = {max}; {link} fieldelement(I; C.Id) {{ }}
+            trigger OnAfterGetRecord() begin Move(); end; }}
+        textelement(A) {{ trigger OnBeforePassVariable() begin
+            Seen += 'after' + Format(C.Id) + '(' + C.GetFilters() + '|' + C.CurrentKey() + '|' + Format(C.Ascending()) + ') '; end; }}"#
+    );
+    let schema = match at {
+        At::Text => child,
+        _ => format!(r#"tableelement(P; "RW Par") {{ fieldelement(K; P.Id) {{ }} {child} }}"#),
+    };
+    SRC.replace("@SCHEMA@", &schema)
+        .replace("@BODY@", body)
+        .replace("@ROWS@", &rows.to_string())
+        .replace("@PARENTS@", &parents.to_string())
+        .replace(
+            "@LINKED@",
+            if at == At::Linked && parents == 2 {
+                "true"
+            } else {
+                "false"
+            },
+        )
+}
+
+/// What the triggers of an export saw, and whether it ran through the assumption.
+fn export(at: At, max: &str, rows: u32, parents: u32, body: &str) -> (String, bool) {
+    clear_hits();
+    let seen = text(run(&source(at, max, rows, parents, body), "Export"));
+    let assumed = take_hits().contains(&Assumption::GroupOneFilterFormsOtherVariable);
+    (seen.trim_end().to_string(), assumed)
+}
+
+#[test]
+fn an_unbounded_element_reads_on_from_the_record_as_the_trigger_left_it() {
+    let cells = [
+        ("if C.Next() = 0 then;", "row10 row30 row40 after40(|Id|Yes)"),
+        ("if C.Get(30) then;", "row10 row40 after40(|Id|Yes)"),
+        ("Ins(5); C.Get(5);", "row10 row10 row20 row30 row40 after40(|Id|Yes)"),
+        ("C.Id := 25;", "row10 row30 row40 after40(|Id|Yes)"),
+        ("C.Id := 5;", "row10 row10 row20 row30 row40 after40(|Id|Yes)"),
+        (
+            "C.SetRange(Id, 25, 99);",
+            "row10 row30 row40 after40(Id: 25..99|Id|Yes)",
+        ),
+        ("C.SetRange(Id, C.Id);", "row10 after10(Id: 10|Id|Yes)"),
+        ("C.SetCurrentKey(Val);", "row10 row40 row20 after20(|Val|Yes)"),
+        ("C.Ascending(false);", "row10 after10(|Id|No)"),
+    ];
+    for at in [At::Text, At::Unlinked, At::Linked] {
+        for (body, seen) in cells {
+            // The cells of a linked element list its link filter in none of these: it is not in group 0.
+            assert_eq!(export(at, "Unbounded", 4, 1, body), (seen.to_string(), true), "{body}");
+        }
+    }
+}
+
+#[test]
+fn a_trigger_that_leaves_the_next_row_the_same_runs_through_no_assumption() {
+    let rest = "row10 row20 row30 after30(|Id|Yes)".to_string();
+    for body in [
+        "",
+        "C.Val := 7;",
+        "C.Val := 7; C.Modify();",
+        "Ins(5);",
+        "C.SetRange(Id, 0, 99); C.SetRange(Id);",
+    ] {
+        assert_eq!(
+            export(At::Text, "Unbounded", 3, 1, body),
+            (rest.clone(), false),
+            "{body}"
+        );
+    }
+}
+
+#[test]
+fn the_next_parents_pass_of_an_unlinked_element_starts_with_the_first_key_and_direction() {
+    let cells = [
+        (
+            "Once",
+            "C.SetCurrentKey(Val);",
+            "row10 after20(|Val|Yes) row10 after20(|Id|Yes)",
+        ),
+        (
+            "Once",
+            "C.Ascending(false);",
+            "row10 after10(|Id|No) row10 after20(|Id|Yes)",
+        ),
+        (
+            "Once",
+            "Ins(5); C.Ascending(false);",
+            "row10 after5(|Id|No) row5 after10(|Id|Yes)",
+        ),
+        (
+            "Unbounded",
+            "C.SetCurrentKey(Val);",
+            "row10 row20 after20(|Val|Yes) row10 row20 row30 after30(|Id|Yes)",
+        ),
+        (
+            "Unbounded",
+            "C.Ascending(false);",
+            "row10 after10(|Id|No) row10 row20 row30 after30(|Id|Yes)",
+        ),
+        (
+            "Unbounded",
+            "Ins(5); C.Ascending(false);",
+            "row10 row5 after5(|Id|No) row5 row10 row20 row30 after30(|Id|Yes)",
+        ),
+    ];
+    for (max, body, seen) in cells {
+        assert_eq!(
+            export(At::Unlinked, max, 3, 2, body),
+            (seen.to_string(), true),
+            "{max} {body}"
+        );
+    }
+}
+
+/// No cell sets the key of the first pass in OnPreXmlItem, so the start of the next pass stays refused.
+#[test]
+fn a_key_set_before_the_rows_are_read_is_not_measured_at_the_next_pass() {
+    let src = source(At::Unlinked, "Unbounded", 3, 2, "").replace(
+        "trigger OnAfterGetRecord() begin Move();",
+        "trigger OnPreXmlItem() begin C.SetCurrentKey(Val); end; trigger OnAfterGetRecord() begin Move();",
+    );
+    let why = refusal(run(&src, "Export"));
+    assert!(why.contains("a key or direction other than at the first pass"), "{why}");
+}
+
+#[test]
+fn a_reset_or_clear_in_a_linked_element_drops_the_link_for_the_rest_of_the_pass() {
+    let last = "after130(|Id|Yes) row110 row120 row130 after130(|Id|Yes)";
+    for (body, first) in [
+        ("C.Reset();", "row10 row20 row30 row110 row120 row130"),
+        ("Clear(C);", "row10 row10 row20 row30 row110 row120 row130"),
+    ] {
+        assert_eq!(
+            export(At::Linked, "Unbounded", 3, 2, body),
+            (format!("{first} {last}"), true),
+            "{body}"
+        );
+    }
+}
