@@ -190,8 +190,15 @@ codeunit 50111 "LGW Subscribers"
 
     [EventSubscriber(ObjectType::Codeunit, Codeunit::"Global Triggers", 'OnDatabaseDelete', '', false, false)]
     local procedure OnDel(RecRef: RecordRef)
+    var
+        Other: Record "LGW Ask";
     begin
         See('del', RecRef);
+        // A delete of another row of the same table, through a variable with no filter, inside a DeleteAll.
+        if RecRef.Number = Database::"LGW Ask" then
+            if Format(RecRef.Field(1).Value) = 'E3' then
+                if Other.Get('Z9') then
+                    Other.Delete();
     end;
 
     [EventSubscriber(ObjectType::Codeunit, Codeunit::"Global Triggers", 'OnDatabaseRename', '', false, false)]
@@ -470,6 +477,24 @@ codeunit 50114 "LGW Tests"
         R."No." := 'K1';
         R.Delete();
         Helper.Same(Format(false), Format(R.Get('K1')));
+    end;
+
+    // The inner delete's RecordRef has the set and no filter of the outer statement.
+    [Test]
+    procedure DeleteAll_SubscriberDeletesAnotherRow()
+    var
+        R: Record "LGW Ask";
+    begin
+        R."No." := 'E3';
+        R.Qty := 3;
+        R.Insert();
+        R."No." := 'Z9';
+        R.Qty := 9;
+        R.Insert();
+        L.Take();
+        R.SetFilter("No.", 'E*');
+        R.DeleteAll();
+        Helper.Same('del E3 [No.: E*][Qty: >=3] 1|del Z9 [][Qty: >=3] 2|', L.Take());
     end;
 
     // Without a set the event's RecordRef of a DeleteAll row keeps what main gives it: none of the caller's filters.
