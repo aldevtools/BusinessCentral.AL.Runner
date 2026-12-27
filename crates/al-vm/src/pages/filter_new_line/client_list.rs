@@ -179,6 +179,10 @@ impl Session {
                 if how == PageMethod::Next && dropped_before && !self.stays_on_left_row() {
                     return unsupported(UPDATE_ON_NO_ROW);
                 }
+                let first_drops = how == PageMethod::First && list.items.len() < len;
+                if first_drops && !self.stays_on_left_row() && !self.only_row_of_the_view(st, list, to)? {
+                    return unsupported(UPDATE_ON_NO_ROW);
+                }
                 Self::leaves_line(st);
                 let held = list
                     .stored
@@ -213,6 +217,20 @@ impl Session {
                 return unsupported(UPDATE_ON_NO_ROW);
             }
         }
+    }
+
+    /// Whether the row of place `at` is the only row of the list that the view has, with the end of the view known. A First
+    /// that drops its way to a row reads the same on every measured version only then (the q_*R2*_FNN cells); with a second
+    /// such row the 29 series reads more rows or lands on another one (the q_*R23*_FNN and q_NRC_3_R0B_FNN cells).
+    fn only_row_of_the_view(&mut self, st: &St, list: &ClientList, at: usize) -> Result<bool, Signal> {
+        let rec = self.page_rec(st);
+        for (place, item) in list.items.iter().enumerate() {
+            match item {
+                Item::Row(key) if place != at && self.row_in_view(&rec, key)?.is_some() => return Ok(false),
+                _ => {}
+            }
+        }
+        Ok(st.borrow().window.eof)
     }
 
     fn stays_on_left_row(&self) -> bool {

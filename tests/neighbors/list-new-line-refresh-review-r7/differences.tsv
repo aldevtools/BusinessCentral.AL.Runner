@@ -9,3 +9,9 @@ HR Tests::SecondSave_PageExtensionOnModifyRecord	REFUSED CurrPage.SaveRecord() o
 HR Tests::SecondSave_SubscriberOnModifyRecordEvent	REFUSED CurrPage.SaveRecord() on the new-row line after page code moved Rec onto a stored row
 HR Tests::ThirdSave_XRecIsTheLineBeforeTheFirstStore	ASSUMED list-header-filter-new-line (corpus PR 2937) the s_NModLog_SASAS cell
 HR Tests::UpdateAfterClose	REFUSED Update called by the code of a page that is not open
+HR Move Tests::TypedValueAfterNew_ARowTriggerNamesXRec	ASSUMED list-header-filter-new-line (corpus PR 2937) a row trigger names xRec, so the typed value takes the owed id
+HR Move Tests::PreviousAtTheTopAfterADrop	REFUSED CurrPage.Update on a page that shows no row
+HR Tests::NewNewAfterAFullLoadRefresh	REFUSED CurrPage.Update on a page that shows no row
+HR Tests::TypedValueAfterAFullLoadRefresh	REFUSED CurrPage.Update on a page that shows no row
+HR Move Tests::FirstDropsToARow_TheNextRowStays	ASSUMED list-header-filter-new-line (corpus PR 2937) served on the 28 series (cell q_RC_3_R23N_FNN of the standalone run), refused where Next does not stay on the left row
+HR Move Tests::NextOntoARowAfterADrop	ASSUMED list-header-filter-new-line (corpus PR 2937) served on the 28 series (cell q_RC_3_R23N_FNN of the standalone run), refused where Next does not stay on the left row
