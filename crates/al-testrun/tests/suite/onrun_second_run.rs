@@ -56,7 +56,7 @@ codeunit 50901 "OS Deletes"
     RequiredTestIsolation = Disabled;
     trigger OnRun()
     begin
-        IsolatedStorage.Delete('J', DataScope::Module);
+        if IsolatedStorage.Delete('J', DataScope::Module) then;
     end;
     [Test] procedure Deletes() begin end;
 }

@@ -1629,8 +1629,8 @@ impl CorpusRuntime {
                 let at = carried.iter().rposition(|c| sees(c.0, c.1, c.2, &units[k]));
                 let before = at.map(|i| &carried[i]);
                 let after = before.map(|(_, _, leg, c)| (After::new(&engine, lowered, c, units[k].oi, *leg), c));
-                if let Some((after, c)) = after.filter(|(a, _)| a.read(&r)) {
-                    let storage = after.read_storage(&r);
+                if let Some((after, c)) = after.filter(|(a, _)| a.read(&r) || a.one_run(&r).is_some()) {
+                    let storage = after.read_storage(&r) || after.one_run(&r).is_some();
                     // A refusal of every test ends the run; else the codeunit runs again from what the carry left, and the
                     // tests a refusal of some tests names are judged again on that run.
                     if let Some(all @ super::carry_after::Refused::All(_)) = after.outside_refusal(&r) {
@@ -1644,8 +1644,20 @@ impl CorpusRuntime {
                             details.insert((si, id, name.to_lowercase()), observed_detail(lowered, seen));
                         };
                         let trace: Option<&mut Observer> = opts.trace.then_some(&mut observe);
-                        r = run_unit(&engine, lowered, c.baseline.as_ref(), &units[k], trace, limit);
-                        if let (Some(refused), Ok(done)) = (after.refused(&r), &mut r.result) {
+                        let mut unit = units[k].clone();
+                        unit.onrun_pass = super::onrun::pass(&unit, Some(&after), false);
+                        r = run_unit(&engine, lowered, c.baseline.as_ref(), &unit, trace, limit);
+                        let rerun = super::onrun::Rerun {
+                            engine: &engine,
+                            lowered,
+                            unit: &unit,
+                            limit,
+                            trace: opts.trace,
+                            details: &mut details,
+                        };
+                        let left = super::onrun::take_left();
+                        let served = super::onrun::serve(&after, &mut r, left, &|_| false, rerun);
+                        if let (Some(refused), Ok(done)) = (served.refused, &mut r.result) {
                             refused.apply(&mut done.0);
                         }
                         after.mark_read(&mut r);
