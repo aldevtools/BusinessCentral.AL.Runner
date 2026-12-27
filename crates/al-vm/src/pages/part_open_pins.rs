@@ -19,7 +19,8 @@
 //! (pages/parts/PartOpenReadsTwiceAfterMisses.al, merged, not yet in the pin).
 //!
 //! Entry points: `open_cell` (by `part_refill_at_open.rs` `refill_part_asked_at_open`), `open_cell_first_read_forward`
-//! (by `open/first_row_which.rs`, before the part's open read).
+//! (by `open/first_row_which.rs`, before the part's open read), `note_part_left_a_row` (at the part's open),
+//! `note_part_read_without_ask` (by `refill_part_asked_at_open`, for the host's Close).
 
 use super::pinned_body::{Callees, Names, callees_deep_are, page_is, page_lines, table_is};
 use super::*;
