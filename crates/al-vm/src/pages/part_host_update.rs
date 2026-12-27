@@ -401,7 +401,10 @@ impl Session {
         // A part that is not shown stands among `parts` too: no part, and no group around one, sets Visible.
         let always_shown = |mut i: usize| loop {
             let c = &page.controls[i];
-            if !matches!(c.prop("visible"), None | Some(ir::PropVal::Lit(v)) if v.eq_ignore_ascii_case("true")) {
+            let shown = c
+                .prop("visible")
+                .is_none_or(|v| matches!(v, ir::PropVal::Lit(t) if t.eq_ignore_ascii_case("true")));
+            if !shown {
                 break false;
             }
             let Some(parent) = c.parent else { break true };
