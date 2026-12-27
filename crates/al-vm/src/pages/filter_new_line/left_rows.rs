@@ -23,6 +23,11 @@ impl FilterLine {
     pub(super) fn stored_own_key(&self) -> bool {
         self.stored_at.as_ref().is_some_and(|at| at.kept_key)
     }
+
+    /// Whether a filter of the action that stored the line took a held row out of the view (`StoredAt::outside`).
+    pub(super) fn filtered_a_row(&self) -> bool {
+        self.stored_at.as_ref().is_some_and(|at| !at.outside.is_empty())
+    }
 }
 
 impl Session {

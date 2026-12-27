@@ -77,12 +77,16 @@ impl Session {
     /// First, and a Previous from the first place, are not served there, and no move of a list without a place.
     /// `filter_line_call_begins` refuses a move that is not served. What was written after the store does not matter: the page
     /// does not read its list again (the K3_I*, K3_R* and KO3_* cells).
+    ///
+    /// Nor is a Previous served from the first place when a filter of the action took a held row out of the view: no cell
+    /// has that.
     pub(super) fn list_serves(st: &St, line: &FilterLine, how: PageMethod) -> bool {
         let Some(list) = line.list.as_ref().filter(|list| !list.items.is_empty()) else {
             return false;
         };
-        let at_top = how == PageMethod::First || how == PageMethod::Previous && list.at == 0;
-        !(at_top && rows_above(st, line))
+        let from_top = how == PageMethod::Previous && list.at == 0;
+        let at_top = how == PageMethod::First || from_top;
+        !(at_top && rows_above(st, line) || from_top && line.filtered_a_row())
     }
 
     /// Whether the move goes, after a store of the line with its own key, onto a row that a write took out of the view and for
@@ -112,8 +116,8 @@ impl Session {
         st.borrow_mut().take_after_new();
         let held = held_keys(st);
         let eof = st.borrow().window.eof;
-        // The same row stored once more leaves the list as it is (the K3_2 cells). Another store on a line that has a list
-        // has no cell.
+        // A store on a line that has a list: the same row stored once more leaves the list as it is, and another row
+        // forgets the list's place, because no cell has that shape.
         if let Some(list) = &line.list {
             let same = matches!((&list.stored, &stored), (Some(old), Some(new)) if Self::same_key(&old.key, &new.key));
             let mut list = list.clone();
