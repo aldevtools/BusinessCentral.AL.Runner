@@ -118,8 +118,7 @@ pub fn write_over(buf: &mut BlobBuf, at: usize, chunk: &[u8], text: Option<&str>
 }
 
 fn holds_utf8_mark(b: &[u8]) -> bool {
-    b.windows(CALL_STACK_MARK_BYTES.len())
-        .any(|w| w[0] == CALL_STACK_MARK_BYTES[0] && w == CALL_STACK_MARK_BYTES)
+    holds(b, CALL_STACK_MARK_BYTES, true)
 }
 
 impl InState {
