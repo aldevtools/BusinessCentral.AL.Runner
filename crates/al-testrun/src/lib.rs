@@ -45,6 +45,7 @@ mod login_enum_list_cache;
 mod login_memo;
 mod login_replay;
 mod login_start;
+mod login_value_types;
 mod login_wrapper_cache;
 pub mod observe;
 mod open_order_apps;
