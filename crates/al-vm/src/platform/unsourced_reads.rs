@@ -42,6 +42,7 @@ fn columns(table: Virtual) -> Option<Columns> {
     match table {
         // Object Name, and the Name column a later build declares.
         Virtual::AllObj | Virtual::AllObjWithCaption => typed(1, 3, &[4, 5]),
+        Virtual::ApiWebService => typed(3, 6, &[]),
         Virtual::ApplicationObjectMetadata => typed(3, 4, &[]),
         Virtual::CodeunitMetadata => of(ObjKind::Codeunit, &[2]),
         Virtual::TableMetadata => of(ObjKind::Table, &[2]),

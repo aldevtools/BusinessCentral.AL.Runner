@@ -1,0 +1,122 @@
+//! Api Web Service (2000000193): one row per value of APIVersion of each API page and API query.
+//!
+//! Every read rests on assumption `api-web-service-rows` (corpus PR 2965). A Card page, a Normal query and a codeunit have
+//! no row. An API object whose rows nobody measured (one of Microsoft's apps, or one that declares no publisher, group or
+//! version) is one row that refuses each read its known columns do not exclude.
+//!
+//! Entry point: `rows`.
+
+use super::mat::Entry;
+use super::objects::{Catalog, api_versions, ident, package_ids, prop, string_lit};
+use super::{Blank, Providers, column, columns, option, set, unknown_unmeasured};
+use al_builtins::value::{RtType, Value};
+use al_data::{Row, TableDef};
+use al_ir::{ObjKind, ObjectHead};
+
+const OBJECT_TYPE: u32 = 3;
+const OBJECT_ID: u32 = 6;
+const SERVICE_NAME: u32 = 9;
+const PUBLISHED: u32 = 12;
+const PUBLISHER: u32 = 14;
+const GROUP: u32 = 15;
+const VERSION: u32 = 18;
+const PACKAGE_ID: u32 = 21;
+
+/// The columns the probe measured. A build that declares more (BC 29) reads them as unknown.
+const MEASURED: &[u32] = &[
+    OBJECT_TYPE,
+    OBJECT_ID,
+    SERVICE_NAME,
+    PUBLISHED,
+    PUBLISHER,
+    GROUP,
+    VERSION,
+    PACKAGE_ID,
+];
+
+/// The value of "Object Type" for an API page or an API query; `None` for every other object.
+fn api_type(o: &ObjectHead) -> Option<i32> {
+    let (property, number) = match o.kind {
+        ObjKind::Page => ("PageType", 8),
+        ObjKind::Query => ("QueryType", 9),
+        _ => return None,
+    };
+    let api = prop(o, property).is_some_and(|v| ident(v).eq_ignore_ascii_case("API"));
+    api.then_some(number)
+}
+
+/// The text columns that come from a property of the object, with that property.
+const FROM_PROPERTY: [(u32, &str); 3] = [
+    (SERVICE_NAME, "EntitySetName"),
+    (PUBLISHER, "APIPublisher"),
+    (GROUP, "APIGroup"),
+];
+
+/// Writes `text` into column `id`; answers false when it is longer than the column (what BC holds then is not measured).
+fn put_text(t: &TableDef, r: &mut Row, id: u32, text: String) -> bool {
+    let fits = match column(t, id).map(|at| &t.fields[at].ty) {
+        Some(RtType::Text(Some(max))) => text.chars().count() <= *max as usize,
+        _ => true,
+    };
+    if fits {
+        set!(r, t, id, Value::Text(text.into()));
+    }
+    fits
+}
+
+/// The rows of API object `o`, or the one row that stands for its unmeasured ones.
+fn rows_of(c: &Catalog, t: &TableDef, o: &ObjectHead, mut row: Row) -> Vec<Entry> {
+    let mut known = vec![OBJECT_TYPE, OBJECT_ID, PACKAGE_ID];
+    let mut missing = None;
+    for (id, property) in FROM_PROPERTY {
+        match prop(o, property).and_then(string_lit).filter(|v| !v.is_empty()) {
+            Some(text) if put_text(t, &mut row, id, text) => known.push(id),
+            _ => missing = Some(property),
+        }
+    }
+    let versions = prop(o, "APIVersion").and_then(|_| api_versions(o));
+    let microsoft = (c.apps.get(o.app as usize)).is_some_and(|a| a.publisher.eq_ignore_ascii_case("Microsoft"));
+    let why = match (microsoft, missing, &versions) {
+        (true, ..) => "it belongs to an app of Microsoft".to_string(),
+        (_, Some(property), _) => format!("its {property} is not declared, or is longer than the column"),
+        (_, _, None) => "its APIVersion is not declared".to_string(),
+        (false, None, Some(versions)) => {
+            let rows: Option<Vec<Entry>> = (versions.iter())
+                .map(|version| {
+                    let mut r = row.clone();
+                    put_text(t, &mut r, VERSION, version.clone()).then(|| Entry::ok(r))
+                })
+                .collect();
+            match rows {
+                Some(rows) => return rows,
+                None => "a value of its APIVersion is longer than the column".to_string(),
+            }
+        }
+    };
+    let why = format!(
+        "Api Web Service: the rows of API {:?} '{}' are not measured: {why}",
+        o.kind, o.name
+    );
+    vec![Entry::poisoned_prefix(row, 2, why).with_known_cols(columns(t, &known))]
+}
+
+/// The rows of table `t`, in no order (the listing sorts them by the primary key).
+pub(super) fn rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
+    let engine = p.engine();
+    let c = Catalog::new(&engine);
+    let blank = Blank::new(t);
+    let mut out = Vec::new();
+    for o in c.objects {
+        let (Some(id), Some(object_type)) = (o.id, api_type(o)) else {
+            continue;
+        };
+        let mut row = blank.row();
+        unknown_unmeasured(t, &mut row, MEASURED, "an API page or an API query");
+        set!(row, t, OBJECT_TYPE, option(t, OBJECT_TYPE, object_type));
+        set!(row, t, OBJECT_ID, Value::Integer(id as i32));
+        set!(row, t, PUBLISHED, Value::Boolean(true));
+        set!(row, t, PACKAGE_ID, Value::Guid(package_ids(&c, o).0));
+        out.extend(rows_of(&c, t, o, row));
+    }
+    out
+}

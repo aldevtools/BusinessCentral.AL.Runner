@@ -467,6 +467,9 @@ impl Session {
         if rec.borrow().temporary || !crate::read_only_tables::raises(id, method) {
             return None;
         }
+        if id == crate::read_only_tables::API_WEB_SERVICE {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ApiWebServiceRows);
+        }
         Some(AlError {
             message: format!("The {} table is read-only.", t.name),
             code: "DB:Ok".into(),

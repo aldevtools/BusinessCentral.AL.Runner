@@ -16,6 +16,7 @@
 //!
 //! Entry points: `Ident`, `Providers`, `pos`, `blank`.
 
+mod api_web_service;
 mod application_row;
 mod apps;
 pub(crate) mod assumed_value;
@@ -771,6 +772,10 @@ impl Providers {
     /// The rows of a table that is listed in full, as the test session sees them.
     fn listed_all(&self, t: &TableDef, kind: Virtual) -> Result<Listed, StoreError> {
         self.session_table_read(kind)?;
+        // Also a read that finds no row rests on it.
+        if kind == Virtual::ApiWebService {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ApiWebServiceRows);
+        }
         // In another language than 1033 the layouts' descriptions are that language's: listed per read, not kept.
         if kind == Virtual::ReportLayoutList && self.language() != 1033 {
             return Ok(Listed::Own(Rc::new(self.mat(t, reports::layout_list_rows(self, t)))));
@@ -897,6 +902,7 @@ impl Providers {
             Virtual::TableRelations => metadata::table_relations_rows(self, t),
             Virtual::ApplicationObjectMetadata => objects::application_object_metadata_rows(self, t),
             Virtual::QueryMetadata => metadata::query_metadata_rows(self, t),
+            Virtual::ApiWebService => api_web_service::rows(self, t),
             Virtual::ReportLayoutList => reports::layout_list_rows(self, t),
             Virtual::ReportMetadata => reports::report_metadata_rows(self, t),
             Virtual::ReportDataItems => reports::report_data_item_rows(self, t),
