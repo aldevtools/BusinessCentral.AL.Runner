@@ -83,13 +83,7 @@ fn is_guid(s: &str) -> bool {
 pub(crate) fn declarations(names: &[String]) -> Vec<DepDecl> {
     names
         .iter()
-        .map(|name| DepDecl {
-            id: String::new(),
-            name: name.clone(),
-            publisher: "Microsoft".into(),
-            min: Default::default(),
-            optional: false,
-        })
+        .map(|name| al_testrun::deps::microsoft_app("", name))
         .collect()
 }
 

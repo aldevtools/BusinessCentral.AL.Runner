@@ -440,16 +440,7 @@ fn load_app_dir(
             .dependencies
             .push(system_dependency(project.platform.unwrap_or_default()));
     }
-    let installed: Vec<al_deps::select::DepDecl> = extra
-        .iter()
-        .map(|(id, name)| al_deps::select::DepDecl {
-            id: id.clone(),
-            name: name.clone(),
-            publisher: "Microsoft".into(),
-            min: Default::default(),
-            optional: false,
-        })
-        .collect();
+    let installed: Vec<_> = extra.iter().map(|(id, name)| microsoft_app(id, name)).collect();
     let mut workspace_apps = Vec::new();
     for d in source_dirs {
         workspace_apps.push(WorkspaceApp {
@@ -504,14 +495,22 @@ fn with_test_environment(project: &AppJson, workspace_apps: &[WorkspaceApp]) -> 
         || workspace_apps.iter().any(|w| known(&w.json.id));
     if !declared {
         project.dependencies.push(al_deps::select::DepDecl {
-            id: TEST_RUNNER_APP_ID.into(),
-            name: "Test Runner".into(),
-            publisher: "Microsoft".into(),
-            min: Default::default(),
             optional: true,
+            ..microsoft_app(TEST_RUNNER_APP_ID, "Test Runner")
         });
     }
     project
+}
+
+/// A required app of Microsoft's at any version. An empty `id` is an app named only (`al_deps::installed`).
+pub fn microsoft_app(id: &str, name: &str) -> al_deps::select::DepDecl {
+    al_deps::select::DepDecl {
+        id: id.into(),
+        name: name.into(),
+        publisher: "Microsoft".into(),
+        min: Default::default(),
+        optional: false,
+    }
 }
 
 /// Resolves and reads the dependencies of `project`. `workspace_apps` are built from source by the
