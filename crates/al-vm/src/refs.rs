@@ -1235,7 +1235,7 @@ impl Session {
 
     /// What `RecordRef.GetTable` refuses or raises for its source record before it looks at the ref.
     fn get_table_source_check(&self, src: &Rec) -> Result<(), Signal> {
-        if crate::records::media_key_marked(src) {
+        if self.lookup_key_copy_mark(src)?.is_none() && crate::records::media_key_marked(src) {
             return Err(Signal::unsupported(format!(
                 "RecordRef.GetTable of a record {}",
                 crate::records::MEDIA_KEY

@@ -8,10 +8,11 @@
 //! and max and a lookup of a Text or Decimal field by corpus:"FFM Ops Tests"/FlowFieldSort_SetCurrentKeyFlowField_RowOrder, corpus:"FFM Ops Tests"/FlowFieldSort_FlowFieldFirstThenStoredField_RowOrder. Other FlowField kinds, a
 //! FlowField after another key field and a second FlowField in the key are refused.
 //!
-//! the rows of a record keyed on a row-dependent sum or count FlowField, sorted by its value. Entry
-//! points: `runs`, `scan_flowfield_key`.
+//! the rows of a record keyed on a row-dependent FlowField, sorted by its value. Entry
+//! points: `runs`, `scan_flowfield_key`, `measured_lookup_key`, `write_on_lookup_key`.
 
 use super::*;
+use al_builtins::assumptions::{Assumption, assume};
 
 /// The methods that run on a record marked with `why` ([`super::MEDIA_KEY`] or [`super::FLOWFIELD_KEY`]) besides the ones
 /// that give it a key of its own again: those that do not depend on the key or the order of the rows, and on a FlowField
@@ -53,9 +54,10 @@ pub(super) fn runs(method: RecordOp, why: &str, args: &[Value]) -> bool {
 }
 
 impl Session {
-    /// `SetAutoCalcFields` on a record whose key starts with a Lookup FlowField: the rows keep the FlowField's order and the
-    /// auto-calculated fields carry their values (corpus:"REC LkKey Tests"/SetCurrentKey_BooleanLookupFirst_FilterOnTheFlowField, a Boolean lookup first).
-    /// Under a key that starts with another FlowField kind (sum, count, ...) it is not pinned and refuses.
+    /// `SetAutoCalcFields` on a record whose key holds a Lookup FlowField: the rows keep the order and the auto-calculated
+    /// fields carry their values (corpus:"REC LkKey Tests"/SetCurrentKey_BooleanLookupFirst_FilterOnTheFlowField, a Boolean
+    /// lookup first; other places and types, assumption `flowfield-lookup-key-order`). Under a key that starts with another
+    /// FlowField kind (sum, count, ...) it is not pinned and refuses.
     pub(super) fn auto_calc_on_lookup_key(&self, method: RecordOp, rec: &Rec, why: &str) -> bool {
         if why != FLOWFIELD_KEY || method != RecordOp::SetAutoCalcFields {
             return false;
@@ -64,72 +66,211 @@ impl Session {
             return false;
         };
         let schema = self.engine.program.objects[t.object as usize].table.as_ref();
-        let r = rec.borrow();
-        r.adhoc
+        let first_lookup = rec
+            .borrow()
+            .adhoc
             .as_ref()
             .and_then(|(_, wanted)| wanted.first())
             .and_then(|&p| schema.and_then(|s| s.fields.get(p)).and_then(|f| f.calc.as_ref()))
-            .is_some_and(|c| c.method == al_ir::CalcMethod::Lookup)
+            .is_some_and(|c| c.method == al_ir::CalcMethod::Lookup);
+        if first_lookup {
+            return true;
+        }
+        let measured = self.measured_lookup_key(rec, &t);
+        if measured {
+            assume(Assumption::FlowfieldLookupKeyOrder);
+        }
+        measured
     }
 
-    /// The FlowField a scan of `rec` orders by, when its key starts with a row-dependent FlowField. Refused for a shape no
-    /// test pins.
-    fn flowfield_key_field(&self, rec: &Rec, t: &TableDef) -> Result<Option<usize>, Signal> {
-        let key = rec.borrow().key;
-        let Some(fields) = t.keys.get(key) else {
-            return Ok(None);
+    /// Whether the key of `rec` holds Lookup FlowFields of a measured type, and otherwise stored fields only, on a record
+    /// that is not temporary: the keys whose rows `order_lookup_key` measures.
+    pub(crate) fn measured_lookup_key(&self, rec: &Rec, t: &TableDef) -> bool {
+        let r = rec.borrow();
+        if r.temporary {
+            return false;
+        }
+        let Some(fields) = t.keys.get(r.key) else {
+            return false;
         };
         let schema = self.engine.program.objects[t.object as usize].table.as_ref();
         let calc = |p: usize| schema.and_then(|s| s.fields.get(p)).and_then(|f| f.calc.as_ref());
-        let Some(at) = fields.iter().position(|&p| calc(p).is_some()) else {
-            return Ok(None);
-        };
-        let first = fields[0];
-        let pinned = at == 0
-            && calc(first).is_some_and(|c| {
-                use al_ir::CalcMethod as M;
-                // An average, a min and a max of a Decimal field, and a lookup of a Text or a Decimal field (negated or not),
-                // order by their value like a sum: corpus:"FFM Ops Tests"/FlowFieldSort_SetCurrentKeyFlowField_RowOrder, corpus:"FFM Ops Tests"/FlowFieldSort_FlowFieldFirstThenStoredField_RowOrder (SetCurrentKey(FlowField)) and
-                // corpus:"FFM Ops Tests"/FlowFieldSort_FlowFieldFirstThenStoredField_RowOrder (FlowField, then a stored field, with a filter on it, ascending and descending); al-runner issue
-                // 7427. A lookup of a Boolean, an Integer or a Date field orders the same way, alone, before stored fields and
-                // before the primary key field, with a filter on the stored fields and on the FlowField, a setup row missing
-                // (the type's blank value) and after the looked-up rows changed (corpus:"REC LkKey Tests":
-                // 205-213, corpus:"REC LkKey Tests"/SetCurrentKey_IntegerLookupFirst_RowOrder, corpus:"REC LkKey Tests"/SetCurrentKey_TextLookupFirst_RowOrder, corpus:"REC LkKey Tests"/SetCurrentKey_DateLookupFirst_RowOrder, corpus:"REC LkKey Tests"/KeyPrefixes_BooleanAndIntegerLookup_RowOrder, corpus:"REC LkKey Tests"/SetCurrentKey_BooleanLookupFirst_LoopRecordValues, corpus:"REC LkKey Tests"/SetCurrentKey_BooleanLookupFirst_FilterOnTheFlowField, corpus:"REC LkKey Tests"/SetCurrentKey_BooleanLookupFirst_AfterSetupChange). A lookup of another type (Code, Option,
-                // ...) is not pinned.
-                // Not these: a lookup of a FlowField is no key at all (SetCurrentKey answers false, record/keys-sorting/
-                // corpus:"LT P166 Key Flow Order"/SetCurrentKey_ReturnValue_On_Unsortable_Fields_BQ, corpus:"LT P166 Key Flow Order"/BqTryTempStep `nestedFlowField`), and on a temporary record SetCurrentKey with a
-                // lookup FlowField first does not take the key (`temporary_lookup_key`); both stay refused here.
-                let plain_source = !rec.borrow().temporary
-                    && c.field.is_some_and(|at| {
-                        self.engine.tables[c.table]
-                            .as_ref()
-                            .is_some_and(|s| s.fields[at].stored)
-                    });
-                match c.method {
-                    M::Sum | M::Count | M::Exist => true,
-                    M::Average | M::Min | M::Max => plain_source && t.fields[first].ty == RtType::Decimal,
-                    M::Lookup => {
-                        plain_source
-                            && matches!(
-                                t.fields[first].ty,
-                                RtType::Decimal | RtType::Text(_) | RtType::Boolean | RtType::Integer | RtType::Date
-                            )
-                    }
+        fields.iter().any(|&p| calc(p).is_some())
+            && fields.iter().all(|&p| match calc(p) {
+                None => t.fields[p].stored,
+                Some(c) => {
+                    c.method == al_ir::CalcMethod::Lookup
+                        && c.field.is_some_and(|at| {
+                            self.engine.tables[c.table].as_ref().is_some_and(|s| s.fields[at].stored)
+                        })
+                        && matches!(
+                            t.fields[p].ty,
+                            RtType::Decimal
+                                | RtType::Text(_)
+                                | RtType::Code(_)
+                                | RtType::Boolean
+                                | RtType::Integer
+                                | RtType::Date
+                                | RtType::DateTime
+                        )
                 }
             })
-            && fields[1..].iter().all(|&p| calc(p).is_none() && t.fields[p].stored);
-        if !pinned {
-            return unsupported(format!(
-                "the order of the rows by the FlowField {} of key {}: only a sum, count, exist, Decimal average, min or max, or a lookup of a Text, Decimal, Boolean, Integer or Date field first, then stored fields, is pinned",
-                t.fields[fields[at]].name,
-                fields
-                    .iter()
-                    .map(|&p| t.fields[p].name.as_str())
-                    .collect::<Vec<_>>()
-                    .join(",")
-            ));
+    }
+
+    /// The order main served before `flowfield-lookup-key-order`: one FlowField, first in the key, then stored fields; a
+    /// sum, count or exist, a Decimal average, min or max, or a lookup of a Decimal, Text, Boolean, Integer or Date field.
+    fn pinned_first_flowfield(&self, rec: &Rec, t: &TableDef, fields: &[usize]) -> bool {
+        let schema = self.engine.program.objects[t.object as usize].table.as_ref();
+        let calc = |p: usize| schema.and_then(|s| s.fields.get(p)).and_then(|f| f.calc.as_ref());
+        let first = fields[0];
+        // An average, a min and a max of a Decimal field, and a lookup of a Text or a Decimal field (negated or not),
+        // order by their value like a sum: corpus:"FFM Ops Tests"/FlowFieldSort_SetCurrentKeyFlowField_RowOrder, corpus:"FFM Ops Tests"/FlowFieldSort_FlowFieldFirstThenStoredField_RowOrder (SetCurrentKey(FlowField)) and
+        // corpus:"FFM Ops Tests"/FlowFieldSort_FlowFieldFirstThenStoredField_RowOrder (FlowField, then a stored field, with a filter on it, ascending and descending); al-runner issue
+        // 7427. A lookup of a Boolean, an Integer or a Date field orders the same way, alone, before stored fields and
+        // before the primary key field, with a filter on the stored fields and on the FlowField, a setup row missing
+        // (the type's blank value) and after the looked-up rows changed (corpus:"REC LkKey Tests":
+        // 205-213, corpus:"REC LkKey Tests"/SetCurrentKey_IntegerLookupFirst_RowOrder, corpus:"REC LkKey Tests"/SetCurrentKey_TextLookupFirst_RowOrder, corpus:"REC LkKey Tests"/SetCurrentKey_DateLookupFirst_RowOrder, corpus:"REC LkKey Tests"/KeyPrefixes_BooleanAndIntegerLookup_RowOrder, corpus:"REC LkKey Tests"/SetCurrentKey_BooleanLookupFirst_LoopRecordValues, corpus:"REC LkKey Tests"/SetCurrentKey_BooleanLookupFirst_FilterOnTheFlowField, corpus:"REC LkKey Tests"/SetCurrentKey_BooleanLookupFirst_AfterSetupChange).
+        // Not these: a lookup of a FlowField is no key at all (SetCurrentKey answers false, record/keys-sorting/
+        // corpus:"LT P166 Key Flow Order"/SetCurrentKey_ReturnValue_On_Unsortable_Fields_BQ, corpus:"LT P166 Key Flow Order"/BqTryTempStep `nestedFlowField`), and on a temporary record SetCurrentKey with a
+        // lookup FlowField first does not take the key (`temporary_lookup_key`); both stay refused here.
+        let plain_source = |c: &al_ir::CalcFormula| {
+            !rec.borrow().temporary
+                && c.field.is_some_and(|at| {
+                    self.engine.tables[c.table]
+                        .as_ref()
+                        .is_some_and(|s| s.fields[at].stored)
+                })
+        };
+        calc(first).is_some_and(|c| {
+            use al_ir::CalcMethod as M;
+            match c.method {
+                M::Sum | M::Count | M::Exist => true,
+                M::Average | M::Min | M::Max => plain_source(c) && t.fields[first].ty == RtType::Decimal,
+                M::Lookup => {
+                    plain_source(c)
+                        && matches!(
+                            t.fields[first].ty,
+                            RtType::Decimal | RtType::Text(_) | RtType::Boolean | RtType::Integer | RtType::Date
+                        )
+                }
+            }
+        }) && fields[1..].iter().all(|&p| calc(p).is_none() && t.fields[p].stored)
+    }
+
+    /// The FlowFields a scan of `rec` calculates and orders by, empty when its key has none. Refused for a shape no test
+    /// pins. A measured lookup key that the pinned corpus does not cover runs under `flowfield-lookup-key-order`.
+    fn order_lookup_key(&self, rec: &Rec, t: &TableDef) -> Result<Vec<usize>, Signal> {
+        let key = rec.borrow().key;
+        let Some(fields) = t.keys.get(key) else {
+            return Ok(Vec::new());
+        };
+        let schema = self.engine.program.objects[t.object as usize].table.as_ref();
+        let calcs: Vec<usize> = fields
+            .iter()
+            .copied()
+            .filter(|&p| schema.and_then(|s| s.fields.get(p)).is_some_and(|f| f.calc.is_some()))
+            .collect();
+        let Some(&at) = calcs.first() else {
+            return Ok(calcs);
+        };
+        if self.pinned_first_flowfield(rec, t, fields) {
+            return Ok(calcs);
         }
-        Ok(Some(first))
+        if self.measured_lookup_key(rec, t) {
+            assume(Assumption::FlowfieldLookupKeyOrder);
+            return Ok(calcs);
+        }
+        unsupported(format!(
+            "the order of the rows by the FlowField {} of key {}: only a sum, count, exist, Decimal average, min or max first, then stored fields, or a lookup of a Text, Code, Decimal, Boolean, Integer, Date or DateTime field with stored fields, is pinned",
+            t.fields[at].name,
+            fields
+                .iter()
+                .map(|&p| t.fields[p].name.as_str())
+                .collect::<Vec<_>>()
+                .join(",")
+        ))
+    }
+
+    /// The mark a `Copy` or a `RecordRef.GetTable` of `src` carries over when its key is a measured lookup key
+    /// (assumption `flowfield-lookup-key-order`), `None` for any other record.
+    pub(crate) fn lookup_key_copy_mark(&self, src: &Rec) -> Result<Option<&'static str>, Signal> {
+        if src.borrow().unpinned_buffer != Some(FLOWFIELD_KEY) {
+            return Ok(None);
+        }
+        let t = self.table(src)?;
+        if !self.measured_lookup_key(src, &t) {
+            return Ok(None);
+        }
+        assume(Assumption::FlowfieldLookupKeyOrder);
+        Ok(Some(FLOWFIELD_KEY))
+    }
+
+    /// The values of the stored fields that the lookups in the key of `rec` read, in the stored row of its primary key.
+    fn lookup_key_links(&mut self, rec: &Rec, t: &TableDef) -> Result<Vec<Value>, Signal> {
+        let schema = self.engine.program.objects[t.object as usize].table.as_ref();
+        let mut links: Vec<usize> = Vec::new();
+        if let (Some(s), Some(fields)) = (schema, t.keys.get(rec.borrow().key)) {
+            for c in fields.iter().filter_map(|&p| s.fields[p].calc.as_ref()) {
+                links.extend(c.conds.iter().filter_map(|k| match k.value {
+                    al_ir::CalcValue::Field(p) | al_ir::CalcValue::UpperLimit(p) | al_ir::CalcValue::FieldFilter(p) => Some(p),
+                    al_ir::CalcValue::Const(_) | al_ir::CalcValue::Filter(_) => None,
+                }));
+            }
+        }
+        let cx = self.cx_for(rec, t)?;
+        let pk = Self::sql_key(rec, t, &rec.borrow().fields);
+        let stored = self
+            .store_for(rec)?
+            .get(&cx, t, &pk)
+            .map_err(|e| Signal::unsupported(format!("{e}")))?;
+        Ok(stored.map_or_else(Vec::new, |row| links.iter().map(|&p| row[p].clone()).collect()))
+    }
+
+    /// `Validate` and `Modify` on a record with a measured lookup key, and `Copy` from such a record onto a record with a
+    /// FlowField key, `None` for any other record or method. A `Modify`
+    /// that changes a field the lookups read is refused: where the row then stands in the loop is not measured.
+    pub(super) fn write_on_lookup_key(
+        &mut self,
+        method: RecordOp,
+        rec: &Rec,
+        why: &str,
+        args: &mut [Value],
+    ) -> Result<Option<Value>, Signal> {
+        if why != FLOWFIELD_KEY || !matches!(method, RecordOp::Validate | RecordOp::Modify | RecordOp::Copy) {
+            return Ok(None);
+        }
+        let t = self.table(rec)?;
+        if method == RecordOp::Copy {
+            // A Copy onto a record that has such a key already: the source decides.
+            let Some(Value::Record(src)) = args.first() else {
+                return Ok(None);
+            };
+            if self.lookup_key_copy_mark(src)?.is_none() {
+                return Ok(None);
+            }
+        } else if !self.measured_lookup_key(rec, &t) {
+            return Ok(None);
+        }
+        assume(Assumption::FlowfieldLookupKeyOrder);
+        let modify = method == RecordOp::Modify;
+        let before = if modify { self.lookup_key_links(rec, &t)? } else { Vec::new() };
+        let flag = rec.borrow_mut().unpinned_buffer.take();
+        let ret_used = self.ret_used;
+        let r = self.record_op_inner(method, rec, args);
+        rec.borrow_mut().unpinned_buffer = flag;
+        let r = r?;
+        self.ret_used = ret_used;
+        if modify {
+            let after = self.lookup_key_links(rec, &t)?;
+            if after.len() != before.len()
+                || !before.iter().zip(&after).all(|(a, b)| ops::compare(a, b).is_ok_and(|o| o.is_eq()))
+            {
+                return unsupported(
+                    "a Modify that changes a field a lookup in the key reads: where the row then stands in the order of the lookup values is not pinned",
+                );
+            }
+        }
+        Ok(Some(r))
     }
 
     /// `SetCurrentKey` on a temporary record with a Lookup FlowField first: BC cannot sort by it. With the answer used it answers
@@ -192,9 +333,10 @@ impl Session {
         after: &Option<Vec<Value>>,
     ) -> Result<Option<Option<Vec<Value>>>, Signal> {
         use std::cmp::Ordering;
-        let Some(ff) = self.flowfield_key_field(rec, t)? else {
+        let ffs = self.order_lookup_key(rec, t)?;
+        if ffs.is_empty() {
             return Ok(None);
-        };
+        }
         let key = rec.borrow().key;
         let mut rows: Vec<(Vec<Value>, Vec<Value>)> = Vec::new();
         let mut cursor = None;
@@ -208,14 +350,28 @@ impl Session {
                 Rc::new(RefCell::new(p))
             };
             let table = rec.borrow().table as usize;
-            self.check_calc_field(table, ff)?;
-            row[ff] = self.calc_value(&probe, ff)?;
+            for &ff in &ffs {
+                self.check_calc_field(table, ff)?;
+                row[ff] = self.calc_value(&probe, ff)?;
+            }
             rows.push((position(t, key, &row), row));
         }
         let mask = rec.borrow().field_descending;
+        // A Code lookup value takes the order of a stored Code key (record/keys-sorting/KeyPunctuationOrder.al:194-251).
+        let code: Vec<bool> = t.keys.get(key).map_or_else(Vec::new, |fields| {
+            fields
+                .iter()
+                .map(|&p| ffs.contains(&p) && matches!(t.fields[p].ty, RtType::Code(_)))
+                .collect()
+        });
         let order = |a: &[Value], b: &[Value]| -> Ordering {
             for (i, (x, y)) in a.iter().zip(b).enumerate() {
-                let o = ops::compare(x, y).unwrap_or(Ordering::Equal);
+                let o = if code.get(i) == Some(&true) {
+                    ops::compare_key_value(x, y)
+                } else {
+                    ops::compare(x, y)
+                }
+                .unwrap_or(Ordering::Equal);
                 let o = if i < 32 && mask & (1 << i) != 0 { o.reverse() } else { o };
                 if o != Ordering::Equal {
                     return o;
