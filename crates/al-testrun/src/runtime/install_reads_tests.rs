@@ -108,6 +108,23 @@ fn an_unmeasured_use_of_the_table_keeps_the_full_reach() {
     }
 }
 
+// al-runner corpus bump, codeunit 75438 "LT NCI Subs": the stopped routine reads through a RecordRef on a table number
+// known only at run time, and reads Company (corpus-pr2956:"LT TI Company Read Events"). The table only Company's
+// OnAfterInsert subscriber writes stays known apart from the assumption: its test runs marked, not after the refused step.
+#[test]
+fn a_recordref_read_on_a_run_time_table_leaves_what_a_subscriber_writes_assumed_only() {
+    let vars = "Company: Record Company; Ref: RecordRef; F: FieldRef; No: Integer;";
+    let body = "Company.FindLast(); No := 2000000006; Ref.Open(No, false, Company.Name); Ref.ChangeCompany(Company.Name); \
+        F := Ref.Field(1); F.SetFilter('<>%1', 'A'); if Ref.IsEmpty() then exit;";
+    let a = app_vars(vars, body, "").replace("OnAfterDeleteEvent", "OnAfterInsertEvent");
+    let r = run(&a);
+    assert_eq!(r.outcome("ReadsOpenRow"), &Outcome::Pass, "{:?}", r.o);
+    assert!(r.marked("ReadsOpenRow"), "{:?}", r.h);
+    assert!(!r.after_install("ReadsOpenRow"), "{:?}", r.h);
+    let written = run(&a.replace("then exit;", "then Ref.Insert();"));
+    assert!(written.after_install("ReadsOpenRow"), "{:?}", written.o);
+}
+
 // The test codeunit's OnRun counts toward no test: its read of a table only the left-out subscriber writes refuses OnRun,
 // as on main, and the tests run after it, marked (ADR-083 decision 2).
 #[test]

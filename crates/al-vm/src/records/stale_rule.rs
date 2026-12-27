@@ -663,6 +663,7 @@ impl Session {
     /// (`OpenReads::outside_record_methods`).
     pub(crate) fn note_table_read(&self, table: u32) {
         self.note_indirect_read(table);
+        self.note_early_stored_access(table);
         let reads = &self.tx.open.reads;
         if reads.in_read_method == 0 {
             reads.outside_record_methods.set(true);
