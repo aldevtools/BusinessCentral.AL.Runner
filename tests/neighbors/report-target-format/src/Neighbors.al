@@ -277,12 +277,6 @@ codeunit 50378 "TFN Tests"
         SaveBaseProc(8);
     end;
 
-    [Test]
-    procedure BaseProcedureFromExtensionModifyTrigger()
-    begin
-        SaveBaseProc(9);
-    end;
-
     local procedure SaveOuter(Mode: Integer)
     var
         Row: Record "TFN Row" temporary;
@@ -364,5 +358,12 @@ codeunit 50378 "TFN Tests"
     procedure PageHandler(var RequestPage: TestRequestPage "TFN Page")
     begin
         RequestPage.OK().Invoke();
+    end;
+
+    // Last: it stays refused, and every test after a refused one is flagged for that.
+    [Test]
+    procedure BaseProcedureFromExtensionModifyTrigger()
+    begin
+        SaveBaseProc(9);
     end;
 }
