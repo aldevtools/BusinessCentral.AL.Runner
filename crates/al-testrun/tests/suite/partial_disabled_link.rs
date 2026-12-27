@@ -250,7 +250,7 @@ codeunit 51804 "Open Subscriber"
 {
     [EventSubscriber(ObjectType::Codeunit, Codeunit::"Company Triggers", 'OnCompanyOpenCompleted', '', false, false)]
     local procedure Opened()
-    var R: Record "Opened Row"; Named: Record "Named Row"; {own} Bound: Codeunit "Bound Setup"; Ref: RecordRef; N: Integer;
+    var R: Record "Opened Row"; Named: Record "Named Row"; {own} Bound: Codeunit "Bound Setup"; Ref: RecordRef; N, Chain: Integer;
     begin
         if CurrentClientType() <> ClientType::Background then exit;
         {open}
@@ -328,6 +328,8 @@ fn opened_by(before: &str, open: &str, more: &str) -> Vec<(String, Outcome)> {
 fn opened_app(before: &str, open: &str, more: &str) -> String {
     let own = if open.contains("Own.") {
         "Own: Record \"Partial Row\";"
+    } else if open.contains("Step.") {
+        "Step: Record \"Step Row\";"
     } else {
         ""
     };
@@ -417,11 +419,8 @@ fn a_trigger_setup_that_reads_an_unknown_row_keeps_the_full_reach() {
     );
 }
 
-/// A codeunit that stops before its tests, after the company open of the session it started changed something: the same
-/// rule as for a partial one.
-#[test]
-fn what_an_open_subscriber_changed_for_a_codeunit_that_stopped_refuses_its_later_readers_only() {
-    let stops = r#"
+/// A codeunit that starts a session and stops before its tests.
+const STOPS: &str = r#"
 codeunit 51807 "Stopped Starter"
 {
     Subtype = Test;
@@ -431,12 +430,77 @@ codeunit 51807 "Stopped Starter"
     [Test] procedure NeverRuns() begin end;
 }
 "#;
-    let o = opened_by("", &format!("{CHANGES} {NAMES}"), stops);
+
+/// A codeunit that stops before its tests, after the company open of the session it started changed something: the same
+/// rule as for a partial one.
+#[test]
+fn what_an_open_subscriber_changed_for_a_codeunit_that_stopped_refuses_its_later_readers_only() {
+    let o = opened_by("", &format!("{CHANGES} {NAMES}"), STOPS);
     assert!(matches!(outcome(&o, "NeverRuns"), Outcome::NotRun(_)), "{o:?}");
     for test in CHANGED_READERS {
         not_run(&o, test);
     }
     for test in NAMED_READERS {
+        assert_eq!(outcome(&o, test), &Outcome::Pass, "{test}: {o:?}");
+    }
+}
+
+/// The outcomes with a company-open subscriber that takes one branch per session, counted in rows of a table of its own: the
+/// first session runs `first`, the next one starts two sessions, the first of these runs [`CHANGES`] and the second `sibling`.
+/// Those two starts leave the session id in the variable `id`.
+fn chained(id: &str, before: &str, first: Option<&str>, sibling: &str, more: &str) -> Vec<(String, Outcome)> {
+    let start = format!("if StartSession({id}, Codeunit::\"Quiet Session\") then;");
+    let chain = format!("{start} {start}");
+    let branches = first.into_iter().chain([&*chain, CHANGES, sibling]);
+    let branches: Vec<String> = (branches.enumerate())
+        .map(|(i, b)| format!("{i}: begin Step.K := '{i}'; Step.Insert(); Commit(); {b} end;"))
+        .collect();
+    let open = format!("case Step.Count() of {} end; {NAMES}", branches.join(" "));
+    let step =
+        r#"table 51806 "Step Row" { fields { field(1; K; Code[20]) { } } keys { key(PK; K) { Clustered = true; } } }"#;
+    opened_by(before, &open, &format!("{step}{more}"))
+}
+
+/// The runner does not serve a company open that sleeps, and undoes the open that started its session.
+const NOT_SERVED: &str = "Sleep(1);";
+
+/// What an inner session's company open changed counts only while the open around it stands: an open that is undone gives
+/// the rows, the numbers and the keys back, so it refuses no later reader, of a partial codeunit or of a stopped one.
+#[test]
+fn what_an_undone_open_changed_through_an_inner_session_refuses_no_later_reader() {
+    for (before, more) in [("", STOPS), (START, "")] {
+        let undone = chained("N", before, None, NOT_SERVED, more);
+        let refused: Vec<&str> = (CHANGED_READERS.into_iter().chain(NAMED_READERS))
+            .filter(|test| outcome(&undone, test) != &Outcome::Pass)
+            .collect();
+        assert!(refused.is_empty(), "{more}: {refused:?}: {undone:?}");
+        // [`NAMES`] is behind `if N <> 0`. With the session id in `N`, the statements `StartSession(N, ...); ... if N <> 0 then
+        // begin Named.Insert(); ...` of the open that stands change what it names, too. With the id in `Chain` it names only.
+        for (id, named_changed) in [("N", true), ("Chain", false)] {
+            let stands = chained(id, before, None, "", more);
+            for test in CHANGED_READERS {
+                not_run(&stands, test);
+            }
+            for test in NAMED_READERS {
+                if named_changed {
+                    not_run(&stands, test);
+                } else {
+                    assert_eq!(outcome(&stands, test), &Outcome::Pass, "{more}: {test}: {stands:?}");
+                }
+            }
+        }
+    }
+}
+
+/// The undo of one open leaves what the open of an earlier start changed: that session ended before.
+#[test]
+fn what_an_earlier_open_changed_counts_after_the_undo_of_a_later_one() {
+    let first = CHANGES.replace("R.", "Named.").replace("PDL_OPENED", "PDL_NAMED");
+    let o = chained("N", &format!("{START} {START}"), Some(&first), NOT_SERVED, "");
+    for test in NAMED_READERS {
+        not_run(&o, test);
+    }
+    for test in CHANGED_READERS {
         assert_eq!(outcome(&o, test), &Outcome::Pass, "{test}: {o:?}");
     }
 }

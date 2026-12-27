@@ -95,6 +95,8 @@ struct Before {
     /// What the test read so far: what an undone open read does not count.
     watch: al_data::memory::WatchSaved,
     storage_calls: crate::StorageCalls,
+    /// What earlier opens changed: a session inside this open adds what its own open changed, and an undo takes that back.
+    changed: UnknownState,
 }
 
 /// What the open transaction of a company-open subscriber holds, set aside while the session it starts runs
@@ -201,6 +203,7 @@ impl Session {
             trigger_setups: self.trigger_setups_asked(),
             watch: self.store.watch_save(),
             storage_calls,
+            changed: self.started_open.changed.clone(),
         };
         let unknown = self.started_open.unknown.clone();
         self.store.watch_window(unknown.tables.clone());
@@ -334,6 +337,7 @@ impl Session {
         self.store.restore(store);
         self.store.watch_put_back(before.watch);
         self.add_storage_calls(&before.storage_calls);
+        self.started_open.changed = before.changed;
         self.demo_written.put_back(demo_written);
         self.tasks.put_back(tasks);
         self.media

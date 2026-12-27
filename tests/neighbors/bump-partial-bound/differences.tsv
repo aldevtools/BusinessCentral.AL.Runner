@@ -2,3 +2,6 @@
 PB Whole Row Reader::ReaderOfALaterWholeCodeunitsTable	PINNED corpus:"LT SD Isol Commit Reader"/R1_NextCodeunitSeesRowsOfCommitError
 PB Sequence Reader::ReaderOfALaterWholeCodeunitsSequence	ASSUMED disabled-test-sequence-next-codeunit
 PB Opened Row Reader::ReaderOfTheStartedSessionsOpenTable	REFUSED an earlier codeunit under RequiredTestIsolation = Disabled, PB Partial Writer, wrote a table this test reads
+# The undone open left no key. Main counts the full reach of "PB Stopped Chain", which holds the key store. The sequence reader
+# keeps main's answer (not run): that reach also holds the sequence calls of the OnDatabaseInsert subscriber.
+PB Undone Key Reader::ReaderOfAKeyAnUndoneOpenSet	PINNED corpus:"Test Isolated Storage"/IsolatedStorage_Get_MissingKey_ReturnsFalse

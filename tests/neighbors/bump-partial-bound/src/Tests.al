@@ -145,3 +145,69 @@ codeunit 78723 "PB Opened Row Reader"
         if R.IsEmpty() then;
     end;
 }
+
+// It stops before its tests, so what its opens changed counts by name. It runs after every other codeunit that starts a session,
+// whose open would read a step that is not known, and after the readers of what those left.
+codeunit 78730 "PB Stopped Chain"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    RequiredTestIsolation = Disabled;
+
+    trigger OnRun()
+    var
+        Step: Record "PB Chain Step";
+        Id: Integer;
+    begin
+        Step.K := 1;
+        Step.Insert();
+        Commit();
+        StartSession(Id, Codeunit::"PB Quiet Session");
+        Error('stopped');
+    end;
+
+    [Test]
+    procedure NeverRuns()
+    begin
+    end;
+}
+
+codeunit 78731 "PB Undone Row Reader"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    RequiredTestIsolation = Function;
+
+    [Test]
+    procedure ReaderOfATableAnUndoneOpenWrote()
+    var
+        R: Record "PB Undone Row";
+    begin
+        if R.IsEmpty() then;
+    end;
+}
+
+codeunit 78732 "PB Undone Sequence Reader"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    RequiredTestIsolation = Function;
+
+    [Test]
+    procedure ReaderOfASequenceAnUndoneOpenMade()    begin
+        if NumberSequence.Exists('PB_UNDONE') then;
+    end;
+}
+
+codeunit 78733 "PB Undone Key Reader"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    RequiredTestIsolation = Function;
+
+    [Test]
+    procedure ReaderOfAKeyAnUndoneOpenSet()
+    begin
+        if IsolatedStorage.Contains('PB_UNDONE') then;
+    end;
+}
