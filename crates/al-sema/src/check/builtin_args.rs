@@ -7,12 +7,11 @@
 //!   procedure results only from a procedure of a codeunit with no `with` around. Any other argument (a local Label, a
 //!   text literal, a builtin's result, a procedure result of another type, receiver or call site, another operator)
 //!   compiles as before.
-//! - `XmlDocument.ReadFrom` with an OutStream as its first argument: AL0133 (the assumption
-//!   `xmldocument-readfrom-outstream`, al-runner issue 9586): two arguments, a local OutStream and a local XmlDocument,
+//! - `XmlDocument.ReadFrom` with an OutStream as its first argument: AL0133 (must-not-compile
+//!   3878-xmldocument-readfrom-outstream.al:1): two arguments, a local OutStream and a local XmlDocument,
 //!   the result assigned. The forms with XmlReadOptions and other argument types compile as before.
 use super::fold_overflow::literal_text;
 use super::*;
-use al_builtins::assumptions::Assumption;
 
 impl Checker<'_> {
     /// The argument checks of the builtin call `node`, resolved to `id`, with argument types `args`.
@@ -124,7 +123,6 @@ impl Checker<'_> {
             && is_local_var_ref(first)
             && is_local_var_ref(second)
         {
-            let _rests_on = Assumption::XmldocumentReadfromOutstream;
             self.diag(
                 sc,
                 first,

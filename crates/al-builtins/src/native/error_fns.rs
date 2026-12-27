@@ -3,6 +3,9 @@ use super::*;
 pub(super) fn get_last_error_text(ctx: &mut dyn Ctx, _: Option<&mut Value>, _: &mut [Value]) -> Result<Value, Signal> {
     let e = ctx.last_error();
     e.mark_read();
+    if let Some(text) = e.exact_text {
+        return Ok(Value::Text(text));
+    }
     refuse_unpinned_text(&e, "GetLastErrorText")?;
     Ok(Value::Text(e.message.into()))
 }
@@ -29,6 +32,9 @@ pub(super) fn get_last_error_text_without_customer_content(
     if e.message.is_empty() {
         return Ok(Value::Text(String::new().into()));
     }
+    if let Some(a) = e.text_read_hit {
+        crate::assumptions::assume(a);
+    }
     match e.origin {
         ErrorOrigin::SameText => Ok(Value::Text(e.message.into())),
         ErrorOrigin::Redacted(t) => Ok(Value::Text(t.into())),
@@ -41,7 +47,7 @@ pub(super) fn get_last_error_text_without_customer_content(
 
 pub(super) fn get_last_error_code(ctx: &mut dyn Ctx, _: Option<&mut Value>, _: &mut [Value]) -> Result<Value, Signal> {
     let e = ctx.last_error();
-    e.mark_read();
+    e.mark_read_beside_text();
     if let Some(a) = e.code_read_hit {
         crate::assumptions::assume(a);
     }
@@ -135,7 +141,7 @@ pub(super) fn get_last_error_call_stack(
     _: &mut [Value],
 ) -> Result<Value, Signal> {
     let e = ctx.last_error();
-    e.mark_read();
+    e.mark_read_beside_text();
     if e.stackless {
         crate::assumptions::assume(crate::assumptions::Assumption::RecordRefGetRecordIdNoTableError);
         return Ok(Value::Text(String::new().into()));
@@ -190,8 +196,8 @@ pub(super) fn error_text(ctx: &mut dyn Ctx, _: Option<&mut Value>, args: &mut [V
     error_text_with(ctx, args, ErrorTextForm::Literal)
 }
 
-/// `Error(Text, ...)` with a text written in a form whose flag text the corpus does not pin (a global Text variable, a
-/// field, a procedure's result, a local Label).
+/// `Error(Text, ...)` with a text written in a form whose flag text the corpus does not pin (a field, a global variable
+/// of a shape `lower/error_global_text.rs` does not measure, a local Label).
 pub(super) fn error_text_not_literal(
     ctx: &mut dyn Ctx,
     _: Option<&mut Value>,
@@ -211,8 +217,28 @@ pub(super) fn error_text_constant(
     error_text_with(ctx, args, ErrorTextForm::Constant)
 }
 
-/// `Error(Text, ...)` of a local Text or Code variable, a concatenation or a `StrSubstNo` call: the flag answers what it
-/// answers for a literal (corpus:"LT LET TextVar"/ErrorTextVariable_TryFunction_ExcludeFlag, corpus:"LT LET TextVar"/ErrorTextVariable_Asserterror_ExcludeFlag; corpus:"LT Err Text Exclude Label"/ExcludeFlag_LabelWithArgs).
+/// `Error(<global Text or Code variable>)` of a shape al-sema `lower/error_global_text.rs` measures: the answers of the
+/// computed form, the true reader marks assumption `error-global-text-forms`.
+pub(super) fn error_text_global_text(
+    ctx: &mut dyn Ctx,
+    _: Option<&mut Value>,
+    args: &mut [Value],
+) -> Result<Value, Signal> {
+    error_text_with_hit(ctx, args, GlobalTextHit::Always)
+}
+
+/// `Error(<global Text variable>)` of the shape the corpus pins: as `error_text_global_text`, and the true reader marks nothing
+/// when a TryFunction whose result is used caught the error it raised (corpus:"LT SN LET More Forms"/ErrorOfGlobalFieldCallAndLocalLabel_ExcludeFlag).
+pub(super) fn error_text_global_text_pinned(
+    ctx: &mut dyn Ctx,
+    _: Option<&mut Value>,
+    args: &mut [Value],
+) -> Result<Value, Signal> {
+    error_text_with_hit(ctx, args, GlobalTextHit::UnlessCaughtByOwnTry)
+}
+
+/// `Error(Text, ...)` of a local Text or Code variable, a concatenation or a `StrSubstNo` call: the flag
+/// answers what it answers for a literal (corpus:"LT LET TextVar"/ErrorTextVariable_TryFunction_ExcludeFlag, corpus:"LT LET TextVar"/ErrorTextVariable_Asserterror_ExcludeFlag; corpus:"LT Err Text Exclude Label"/ExcludeFlag_LabelWithArgs).
 pub(super) fn error_text_computed(
     ctx: &mut dyn Ctx,
     _: Option<&mut Value>,
@@ -230,6 +256,15 @@ pub(super) fn field_error_constant(
     ctx.field_error_with_form(r, args, ErrorTextForm::Constant)
 }
 
+/// `FieldRef.FieldError(Text)` of a string literal.
+pub(super) fn field_error_literal(
+    ctx: &mut dyn Ctx,
+    r: Option<&mut Value>,
+    args: &mut [Value],
+) -> Result<Value, Signal> {
+    ctx.field_error_with_form(r, args, ErrorTextForm::Literal)
+}
+
 /// `Record.FieldError(Field, Text)` of a local Text or Code variable, a concatenation or a literal
 /// (`ErrorTextForm::Computed`; a literal answers the same, corpus:"LT P86 Last Error"/FieldError_Exclude).
 pub(super) fn field_error_computed(
@@ -240,7 +275,30 @@ pub(super) fn field_error_computed(
     ctx.field_error_with_form(r, args, ErrorTextForm::Computed)
 }
 
+/// Whether the true reader of an `Error(<global variable>)` marks assumption `error-global-text-forms`.
+#[derive(Clone, Copy)]
+enum GlobalTextHit {
+    /// A form that is not a global variable's.
+    No,
+    Always,
+    /// The pinned shape: not when a TryFunction whose result is used caught the error it raised.
+    UnlessCaughtByOwnTry,
+}
+
 pub(super) fn error_text_with(ctx: &mut dyn Ctx, args: &mut [Value], form: ErrorTextForm) -> Result<Value, Signal> {
+    raise_error_text(ctx, args, form, GlobalTextHit::No)
+}
+
+fn error_text_with_hit(ctx: &mut dyn Ctx, args: &mut [Value], hit: GlobalTextHit) -> Result<Value, Signal> {
+    raise_error_text(ctx, args, ErrorTextForm::Computed, hit)
+}
+
+fn raise_error_text(
+    ctx: &mut dyn Ctx,
+    args: &mut [Value],
+    form: ErrorTextForm,
+    hit: GlobalTextHit,
+) -> Result<Value, Signal> {
     ctx.error_text_raise()?;
     let template = text_arg(args, 0)?;
     let values = super::messages::composite_args(ctx, &args[1..])?;
@@ -273,11 +331,23 @@ pub(super) fn error_text_with(ctx: &mut dyn Ctx, args: &mut [Value], form: Error
         ),
         ErrorTextForm::Constant | ErrorTextForm::Other => (ErrorOrigin::Unknown, ExceptionKind::DialogComputed),
     };
+    let text_read_hit = match hit {
+        GlobalTextHit::Always => Some(crate::assumptions::Assumption::ErrorGlobalTextForms),
+        GlobalTextHit::UnlessCaughtByOwnTry if !ctx.raised_in_own_used_try() => {
+            Some(crate::assumptions::Assumption::ErrorGlobalTextForms)
+        }
+        GlobalTextHit::UnlessCaughtByOwnTry | GlobalTextHit::No => None,
+    };
+    // Decided here, not from the text later: a trigger boundary may rewrite the text of an `Error('')`.
+    let bare_literal = matches!(form, ErrorTextForm::Literal) && args.len() == 1 && !message.is_empty();
     Err(Signal::Error(Box::new(AlError {
         message,
         code: "Dialog".into(),
         origin,
         exception,
+        text_read_hit,
+        global_text: !matches!(hit, GlobalTextHit::No),
+        bare_literal,
         ..Default::default()
     })))
 }

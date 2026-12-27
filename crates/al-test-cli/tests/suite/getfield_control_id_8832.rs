@@ -1,14 +1,14 @@
 //! Al-runner issue 8832: `TestPage.GetField` and `TestPart.GetField` take the id the compiler gives a page control (al-vm
 //! pages/get_field.rs, assumption testpage-getfield-control-id). The reporter's repro, the cells of corpus pull request 1538
-//! (testpage/GetFieldByControlId.al) and the neighbors past them, as the neighbor app tests/neighbors/8832-getfield-control-id
+//! (testpage/GetFieldByControlId.al) and the neighbors past them, as the neighbor app 8832-getfield-control-id of runner PR 8837
 //! holds them.
 
 use super::outside_fb_repros::assert_stub_outcomes as outcomes;
 use al_builtins::assumptions::Assumption::TestPageGetFieldControlId;
 use al_test_cli::report::Outcome;
 
-const PROBE: &str = include_str!("../../../../tests/neighbors/8832-getfield-control-id/src/Probe.al");
-const NEIGHBORS: &str = include_str!("../../../../tests/neighbors/8832-getfield-control-id/src/Neighbors.al");
+const PROBE: &str = include_str!("../fixtures/8832-getfield-control-id/Probe.al");
+const NEIGHBORS: &str = include_str!("../fixtures/8832-getfield-control-id/Neighbors.al");
 
 /// The reporter's test passes: GetField with the Name control's id reads the row's name. Main answered "The field with ID =
 /// 356257777 is not found on the page."
@@ -16,8 +16,8 @@ const NEIGHBORS: &str = include_str!("../../../../tests/neighbors/8832-getfield-
 fn issue_8832_repro_passes() {
     let src = format!(
         "{}\n{}",
-        include_str!("../../../../tests/neighbors/8832-getfield-control-id/src/Repro.al"),
-        include_str!("../../../../tests/neighbors/8832-getfield-control-id/src/ReproTests.al")
+        include_str!("../fixtures/8832-getfield-control-id/Repro.al"),
+        include_str!("../fixtures/8832-getfield-control-id/ReproTests.al")
     );
     let o = outcomes(&src, "Repro GetField Tests");
     assert!(
@@ -27,8 +27,8 @@ fn issue_8832_repro_passes() {
 }
 
 /// Every cell of the probe passes under the entry where GetField found a control, and without it where every id is one main
-/// already did not find (:484 a name of no control; :589 a page extension's field, from BC 28). Caption of what a part control's
-/// id gives (:692) refuses.
+/// already did not find (:484 a name of no control; :589 a page extension's field, from BC 28). Caption and Visible of what a
+/// part control's id gives (:692) read the part page's name and Yes (al-runner issue 10807).
 #[test]
 fn probe_cells_pass_where_measured() {
     let o = outcomes(PROBE, "LT GFI Tests");
@@ -42,9 +42,8 @@ fn probe_cells_pass_where_measured() {
             "List_IdsOfNoField" | "Card_HiddenControls" => *r != Outcome::Pass || !marks.is_empty(),
             // Compiled without a BC version symbol, the cell expects BC 27's answer (`#else` of BC28PLUS), and the runtime
             // answers as BC 29 does without a target; the neighbor check runs it on each major.
-            "Card_ExtensionControl" => !matches!(r, Outcome::Fail(m) if m.contains("Expected:<x1>")) || !marks.is_empty(),
-            "Card_PartIdCaptionAndVisible" => {
-                !matches!(r, Outcome::NotRun(why) if why.starts_with("TestField.Caption on what TestPage.GetField found"))
+            "Card_ExtensionControl" => {
+                !matches!(r, Outcome::Fail(m) if m.contains("Expected:<x1>")) || !marks.is_empty()
             }
             _ => *r != Outcome::Pass || *marks != [TestPageGetFieldControlId],
         })
@@ -52,8 +51,8 @@ fn probe_cells_pass_where_measured() {
     assert!(bad.is_empty(), "{bad:#?}");
 }
 
-/// The neighbors past the cells: Activate on what GetField found, which no cell calls, refuses, and so does Caption of what the
-/// Card's part control id gives. GetField by a control's own id on a Worksheet, a ListPlus and a CardPart behind a TestPart reads
+/// The neighbors past the cells: Activate on what GetField found, which no cell calls, refuses; Caption of what the Card's part
+/// control id gives reads the part page's name (:692). GetField by a control's own id on a Worksheet, a ListPlus and a CardPart behind a TestPart reads
 /// the field's Value, as the cells of :2676-:2702 measure.
 #[test]
 fn neighbors_past_the_cells() {
@@ -61,7 +60,7 @@ fn neighbors_past_the_cells() {
     let bad: Vec<_> = o
         .iter()
         .filter(|(n, r, marks)| match n.as_str() {
-            "WorksheetGetField" | "ListPlusOwnId" | "CardPartOwnId" => {
+            "WorksheetGetField" | "ListPlusOwnId" | "CardPartOwnId" | "PartIdCaption" => {
                 *r != Outcome::Pass || *marks != [TestPageGetFieldControlId]
             }
             _ => !matches!(r, Outcome::NotRun(why) if why.contains("on what TestPage.GetField found by a control id")),
@@ -104,18 +103,16 @@ fn review_shapes() {
 /// How the refusal of an id a page extension's control has, on the page, the host or a part's page, starts.
 const EXT_ID: &str = "TestPage.GetField with the id of a page extension's control";
 
-/// The review of the 8902 pull request at 22:31Z (:3015-:3051): on a Worksheet an extension's actionref by the extension's id
-/// (BC finds it, an empty field), a field the host's extension adds read through the CardPart and a field a part page's
-/// extension adds read on the RoleCenter (BC: not found) refuse, as the entry says; the previous head of this pull request
-/// answered "not found" for the first and the third, and main refuses both.
+/// Al-runner issue 10807 (:3015-:3051): on a Worksheet an actionref by the id of the object that declares it is an empty field;
+/// an extension's actionref by the page's id, an extension's action, a field the host's extension adds read through the CardPart
+/// and a field a part page's extension adds read on the RoleCenter are not found. Main refused them. Pinned, so no flag.
 #[test]
-fn extension_control_ids_refuse() {
+fn extension_control_ids_answer_as_pinned() {
     let o = outcomes(PROBE, "LT GFI Owner Tests");
-    let bad: Vec<_> = o
-        .iter()
-        .filter(|(_, r, _)| !matches!(r, Outcome::NotRun(why) if why.starts_with(EXT_ID)))
-        .collect();
-    assert!(o.len() == 3 && bad.is_empty(), "{o:#?}");
+    assert!(
+        o.len() == 3 && o.iter().all(|(_, r, marks)| *r == Outcome::Pass && marks.is_empty()),
+        "{o:#?}"
+    );
 }
 
 /// Al-runner issue 8887: an id no control has is not found on every page kind the cells open, a Worksheet, a ListPlus, a
@@ -142,8 +139,8 @@ fn an_id_no_control_has_is_not_found_on_every_page_kind_measured() {
 fn an_extension_field_with_an_area_is_found_by_the_extensions_id() {
     let repro = format!(
         "{}\n{}",
-        include_str!("../../../../tests/neighbors/8944-getfield-extension-field/src/Repro.al"),
-        include_str!("../../../../tests/neighbors/8944-getfield-extension-field/src/ReproTests.al")
+        include_str!("../fixtures/8944-getfield-extension-field/Repro.al"),
+        include_str!("../fixtures/8944-getfield-extension-field/ReproTests.al")
     );
     let o = outcomes(&repro, "Repro ExtField Tests");
     assert!(
@@ -177,9 +174,9 @@ const EXT_OTHER_AREA: &str =
 fn extension_field_neighbors_refuse() {
     let src = format!(
         "{}\n{}\n{}",
-        include_str!("../../../../tests/neighbors/8944-getfield-extension-field/src/Repro.al"),
-        include_str!("../../../../tests/neighbors/8944-getfield-extension-field/src/Neighbors.al"),
-        include_str!("../../../../tests/neighbors/8944-getfield-extension-field/src/AreaNeighbors.al")
+        include_str!("../fixtures/8944-getfield-extension-field/Repro.al"),
+        include_str!("../fixtures/8944-getfield-extension-field/Neighbors.al"),
+        include_str!("../fixtures/8944-getfield-extension-field/AreaNeighbors.al")
     );
     let mut o = outcomes(&src, "Repro ExtField Neighbors");
     o.extend(outcomes(&src, "Repro ExtField Area Neighbors"));
@@ -203,8 +200,8 @@ fn extension_field_neighbors_refuse() {
 fn an_extension_field_with_an_area_takes_the_nearest_measured_answer_on_an_unmeasured_version() {
     let src = format!(
         "{}\n{}",
-        include_str!("../../../../tests/neighbors/8944-getfield-extension-field/src/Repro.al"),
-        include_str!("../../../../tests/neighbors/8944-getfield-extension-field/src/ReproTests.al")
+        include_str!("../fixtures/8944-getfield-extension-field/Repro.al"),
+        include_str!("../fixtures/8944-getfield-extension-field/ReproTests.al")
     );
     let target = al_version::Target::for_bc(al_version::BcVersion::parse("30.0").unwrap());
     let o = al_testkit::outcomes_in_with(&src, "Repro ExtField Tests", |e| e.target = Some(target));

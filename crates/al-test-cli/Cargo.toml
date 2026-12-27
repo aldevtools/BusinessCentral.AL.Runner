@@ -27,7 +27,7 @@ required-features = ["cli-e2e"]
 name = "dev_tooling"
 required-features = ["cli-e2e"]
 
-# The check over the real registry and pin: minutes per BC version at a corpus bump, so release only (the `corpus` job).
+# The check over the real registry and pin: minutes per BC version at a corpus bump, so release only (the `cli-end-to-end` job).
 [[test]]
 name = "awaiting_registry"
 required-features = ["cli-e2e"]

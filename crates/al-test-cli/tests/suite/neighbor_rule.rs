@@ -154,6 +154,21 @@ fn a_neighbor_app_is_listed_and_a_folder_without_app_or_reason_fails() {
     );
 }
 
+/// git quotes a path with non-ASCII characters unless `core.quotepath` is off.
+#[test]
+fn a_neighbor_app_with_a_non_ascii_file_name_is_listed_once() {
+    let (d, _) = repo();
+    write(d.path(), "tests/neighbors/topic/app.json", "{}");
+    write(d.path(), "tests/neighbors/topic/src/a.al", "1\n");
+    write(d.path(), "tests/neighbors/topic/src/\u{e4}.al", "1\n");
+    let base = commit(d.path(), "app");
+    write(d.path(), "tests/neighbors/topic/src/\u{e4}.al", "2\n");
+    write(d.path(), "tests/neighbors/topic/src/\u{f6}.al", "1\n");
+    let (code, out) = plan(d.path(), &base);
+    assert_eq!(code, 0, "{out}");
+    assert!(out.contains("neighbor apps: 1"), "{out}");
+}
+
 #[test]
 fn a_pure_rename_or_a_test_change_needs_no_neighbor_folder() {
     let (d, base) = repo();

@@ -3,7 +3,7 @@
 //! after its linked child rows (`xmlport-stored-again-assign-triggers`) and the AutoUpdate save whose triggers assign fields
 //! (`xmlport-autoupdate-assign-triggers`). The measured view shape runs, flagged; each neighbor below is refused with its own
 //! text. The skipped suite that is not stored again (issue 6924) and its neighbors run in the neighbor app
-//! `tests/neighbors/6924-xmlport-skipped-suite`.
+//! `6924-xmlport-skipped-suite` of runner PR 9845.
 
 use al_builtins::assumptions::Assumption;
 use al_testrun::Outcome;

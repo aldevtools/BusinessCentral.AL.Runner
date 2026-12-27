@@ -12,6 +12,7 @@ pub mod option_field_variant;
 mod rows;
 pub mod text_constant;
 mod variant;
+mod variant_raises;
 mod variant_records;
 pub(crate) mod variant_scalars;
 
@@ -19,8 +20,12 @@ pub use arith::arith_cell;
 pub(crate) use arith::datetime_fraction_error;
 pub use compare::compare_cell;
 pub use engine::{convert_cell, variant_convert, variant_error};
-pub use variant::{AS_CONDITION, AT_ASSIGNMENT, REGISTRY, kind_code, variant_into};
-pub use variant_records::{assigned_record_slot, record_slot_code};
+pub use variant::{
+    AS_CONDITION, AT_ASSIGNMENT, BUILDER_APPEND, BUILTIN_ARGUMENT, BY_VALUE_ARGUMENT, COLLECTION_ARGUMENT,
+    FROM_VARIABLE, INTO_FIELD, MEASURED, REGISTRY, TRY_CALL, kind_code, no_text, raises_unread, variant_into,
+};
+pub use variant_raises::argument_conversion_error;
+pub use variant_records::record_slot_code;
 
 /// A type of the matrix. Text[N] and Text are one kind, as are the Code lengths and an Enum with or without an interface.
 /// `Variant` stays the last kind: it sizes the table of [`verdict`].

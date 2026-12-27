@@ -130,7 +130,10 @@ impl Session {
             other => return unsupported(format!("{id} with the stream {}", other.describe())),
         }
         if dir == Dir::Export {
-            root_lines::refuse_unmeasured_run_form(&schema, args.get(2))?;
+            let form = args
+                .get(2)
+                .map_or(root_lines::RunForm::StaticNoRecord, root_lines::RunForm::StaticRecord);
+            root_lines::refuse_unmeasured_run_form(&schema, form)?;
         }
         // The record only seeds the table view
         // (corpus:"Test XmlPort Object"/XmlPort_Import_StaticWithRecord_GivenVariableUnchangedWithoutExplicitGet,

@@ -1,15 +1,15 @@
 //! The corpus probe of al-runner issue 8491 (corpus pull request 1459, merged, not pinned yet, and the cells from :548 on in
 //! corpus pull request 1489, open: tests/al-language/pages/background-tasks/BgTaskInsertQueue.al, measured on BC 29.1, 34 of
-//! 34 green), the reporter's repro and the neighbors, read from the neighbor app tests/neighbors/8491-bg-insert-queue, run
+//! 34 green), the reporter's repro and the neighbors, read from the neighbor app 8491-bg-insert-queue of runner PR 8498, run
 //! here until a bump pins the probe: a page background task's worker does not see the rows the test session's insert queue
 //! holds (`al-vm` records/insert_buffer.rs, `hide_queued_from_worker`). Delete this file when the pin is in the corpus.
 
 use al_builtins::assumptions::Assumption::{self, BgTaskInsertQueue};
 use al_test_cli::report::Outcome;
 
-const PROBE: &str = include_str!("../../../../tests/neighbors/8491-bg-insert-queue/src/Probe.al");
-const REPRO: &str = include_str!("../../../../tests/neighbors/8491-bg-insert-queue/src/Repro.al");
-const NEIGHBORS: &str = include_str!("../../../../tests/neighbors/8491-bg-insert-queue/src/Neighbors.al");
+const PROBE: &str = include_str!("../fixtures/8491-bg-insert-queue/Probe.al");
+const REPRO: &str = include_str!("../fixtures/8491-bg-insert-queue/Repro.al");
+const NEIGHBORS: &str = include_str!("../fixtures/8491-bg-insert-queue/Neighbors.al");
 
 fn outcomes(src: &str, codeunit: &str) -> Vec<(String, Outcome, Vec<Assumption>)> {
     let src = format!("{src}\n{}", include_str!("../fixtures/outside-sc/Assert.al"));

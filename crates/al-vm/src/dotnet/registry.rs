@@ -40,12 +40,17 @@ pub enum Pin {
     /// exception of 2026-10-15), as `file:line`. The member is also registered as an assumption in
     /// `al_builtins::assumptions`, and a probe row waits in `docs/probes-needed.md`.
     Microsoft(String),
+    /// A value of the server that the pinned corpus is measured on, not of every server. The member is served only
+    /// where the run stands for that server (`Session::measured_server`); elsewhere it is not implemented.
+    MeasuredServer(String),
 }
 
 impl Pin {
     fn is_empty(&self) -> bool {
         match self {
-            Pin::Corpus(s) | Pin::Probe(s) | Pin::AlRunner(s) | Pin::Microsoft(s) => s.trim().is_empty(),
+            Pin::Corpus(s) | Pin::Probe(s) | Pin::AlRunner(s) | Pin::Microsoft(s) | Pin::MeasuredServer(s) => {
+                s.trim().is_empty()
+            }
         }
     }
 }

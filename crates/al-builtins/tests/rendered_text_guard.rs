@@ -27,6 +27,7 @@ const ALLOWED_AT_ARG0: &[&str] = &[
     "BigText.AddText#1",
     "BigText.AddText#2",
     "System.Format#1",
+    "System.FormatVariant#1",
     "List.Add#1",
     "Session.LogMessage#1",
     "Session.LogMessage#2",
@@ -313,4 +314,45 @@ fn the_guard_looks_into_an_array_and_allows_only_the_array_builtins_of_the_table
     assert!(rendered_text::guard("System.Format#1", None, std::slice::from_ref(&marked_arr), true).is_err());
     assert!(rendered_text::guard("Text.StrLen#1", None, std::slice::from_ref(&marked_arr), true).is_err());
     assert!(rendered_text::guard("Text.StrLen#1", None, std::slice::from_ref(&known), true).is_ok());
+}
+
+/// The guard runs before every builtin call once one session of the process read rendered content. It scanned the whole text of a
+/// TextBuilder or BigText each time, so in a full corpus run 4 million `Append` calls of corpus:"LT BSS Probe"/StoredSize_OneMegabyte_Result
+/// took 81 s, and 3 s in a run without such a session.
+#[test]
+fn the_guard_does_not_scan_the_text_of_a_builder_at_every_append() {
+    use al_builtins::value::LibraryValue;
+    for with_capacity in [false, true] {
+        let builder = big_text("");
+        let Value::Library(_, h) = &builder else { unreachable!() };
+        if with_capacity {
+            *h.borrow_mut() = LibraryValue::TextCap("".into(), 5000);
+        }
+        let before = al_builtins::text::marker_scans();
+        for _ in 0..3000 {
+            let letter = Value::Text("a".into());
+            rendered_text::guard("TextBuilder.Append#1", Some(&builder), &[letter], false).expect("a known text");
+            match &mut *h.borrow_mut() {
+                LibraryValue::Text(t) | LibraryValue::TextCap(t, _) => t.push_str("a"),
+                _ => unreachable!(),
+            }
+        }
+        let scans = al_builtins::text::marker_scans() - before;
+        // One for each new letter, and one for the builder's first text.
+        assert!(
+            scans <= 3001,
+            "{scans} scans for 3000 appends, capacity {with_capacity}"
+        );
+    }
+}
+
+/// What a TextBuilder with half of a surrogate pair answers does not depend on a render another session of the process read: the
+/// guard only looks for the mark, and the member that reads the text decides about the half (ADR-068 item 3).
+#[test]
+fn the_guard_leaves_half_of_a_surrogate_pair_to_the_reader() {
+    let builder = big_text("");
+    let Value::Library(_, h) = &builder else { unreachable!() };
+    *h.borrow_mut() = al_builtins::value::LibraryValue::Text(al_builtins::text::Txt::from_unit(0xD83D));
+    rendered_text::guard("TextBuilder.ToText#1", Some(&builder), &[], true).expect("no rendered content");
+    assert_eq!(al_builtins::text::take_unaudited_read(), None);
 }

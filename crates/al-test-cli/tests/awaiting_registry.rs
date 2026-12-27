@@ -2,7 +2,7 @@
 //! `al-test-cli --awaiting-assumptions` over every configured BC version, against the pinned corpus and oracle. Its cost
 //! is the landed entries' test codeunits per version (about 2.5 minutes per version in the release binary at a
 //! corpus bump, hours in the debug one), so this file is gated behind `cli-e2e` like `dev_tooling` and runs in the
-//! `corpus` job of `ci.yml` with the release binary. The mechanics of the check (waiting, partly landed, pending, a
+//! `cli-end-to-end` job of `ci.yml` with the release binary. The mechanics of the check (waiting, partly landed, pending, a
 //! pin outliving its entry) are `tests/suite/awaiting_assumptions.rs`, on injected entries, fast at any pin.
 //! `AL_AWAITING_ROOT` points the run at another checkout (the root of `--root`), for example a corpus bump's.
 

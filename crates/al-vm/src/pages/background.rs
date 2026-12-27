@@ -47,6 +47,7 @@ struct ChildParked {
     caught_errors: u64,
     /// The test session's group 1 filters, kept aside while the worker runs (`Group1Filters::enter_worker`).
     group1: crate::group1_sessions::Filters,
+    language: crate::session_language::ParkedLanguage,
 }
 
 /// A new dictionary with the entries of `v` (the worker gets its own copy of the parameters).
@@ -183,6 +184,8 @@ impl Session {
         self.bg_leave_child_session(parked);
         let worker = self.pages.bg_worker.take().expect("the worker is still set");
         self.sync_no_client_test_session();
+        // A `Signal::Uncatchable` is no error of the task: no OnPageBackgroundTaskError, the caller gets it, through a
+        // TryFunction too (assumption `module-info-read-after-failed-lookup`).
         match ran {
             Ok(_) => Ok(Ok(worker.result.unwrap_or_else(|| V::Dictionary(Default::default())))),
             Err(Signal::Error(e)) => Ok(Err(*e)),
@@ -223,6 +226,7 @@ impl Session {
             error_scopes: std::mem::take(&mut self.error_scopes),
             caught_errors: std::mem::take(&mut self.caught_errors),
             group1: self.global_group1.enter_worker(),
+            language: self.language_enter_worker(),
         }
     }
 
@@ -235,6 +239,7 @@ impl Session {
         self.events.bindings = parked.bindings;
         self.session_id_override = parked.session_id_override;
         self.global_group1.leave_worker(parked.group1);
+        self.language_leave_worker(parked.language);
         self.error_scopes = parked.error_scopes;
         // A handler's close compares the count from before the handler ran (`caught_errors.rs`); where the worker caught an
         // error, it takes the cell of a handler that caught none, where the shared count took another path.
@@ -290,7 +295,7 @@ impl Session {
 
     /// An error left a routine: a failing worker's error that `RunPageBackgroundTask` raised is the test session's last error
     /// from here on, as any error is when caught (BgTaskWorkerLastError.al:347, an asserterror around a procedure of the test;
-    /// :551-:611 by kind; a TryFunction around the call, tests/neighbors/8697-bg-worker-last-error).
+    /// :551-:611 by kind; a TryFunction around the call, 8697-bg-worker-last-error of runner PR 8705).
     pub(crate) fn bg_error_left_routine(&mut self) {
         self.pages.bg_task_error_unrecorded = false;
     }
@@ -611,6 +616,8 @@ impl Session {
         }
         // Pinned by corpus:"LT UJ Page Ext Bg Tests" (was assumption `pageext-background-task-triggers`).
         al_builtins::native::refuse_unpinned(e, "OnPageBackgroundTaskError")?;
+        // The trigger may read the code alone, so a text that is not pinned is marked here, never refused.
+        e.mark_text();
         let mut handled = false;
         for (obj, routine, ext) in routines {
             let inst = match ext {

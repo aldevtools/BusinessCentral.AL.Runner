@@ -1,14 +1,14 @@
 //! Al-runner issue 8882: a control's OnValidate that calls CurrPage.Update(false) on a tree page (ShowAsTree), over rows and
 //! with calls the cells of corpus pull request 1539 do not hold (al-vm pages/validate_view_refresh.rs, assumption
 //! tree-validate-view-refresh). The cells of corpus pull request 1554 (pages/currpage/TreeValidateFilterShapes.al) and the
-//! neighbors past them, as the neighbor app tests/neighbors/8882-tree-shapes holds them.
+//! neighbors past them, as the neighbor app 8882-tree-shapes of runner PR 8905 holds them.
 
 use super::outside_fb_repros::assert_stub_outcomes as outcomes;
 use al_builtins::assumptions::Assumption::TreeValidateViewRefresh;
 use al_test_cli::report::Outcome;
 
-const PROBE: &str = include_str!("../../../../tests/neighbors/8882-tree-shapes/src/Probe.al");
-const NEIGHBORS: &str = include_str!("../../../../tests/neighbors/8882-tree-shapes/src/Neighbors.al");
+const PROBE: &str = include_str!("../fixtures/8882-tree-shapes/Probe.al");
+const NEIGHBORS: &str = include_str!("../fixtures/8882-tree-shapes/Neighbors.al");
 
 /// Every cell passes under the entry: the rows of the tree in other groups, indentations and numbers, Expand(false) after Last
 /// and Expand(true) on the first row; the first row dropped on the four trees of 1539 and on page 97714 of 1539 with CollapseAll

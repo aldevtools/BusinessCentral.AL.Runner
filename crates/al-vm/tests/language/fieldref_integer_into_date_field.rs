@@ -1,8 +1,8 @@
 //! `FieldRef.Value(X)` and `FieldRef.Value := X` with `X` an Integer on a Date field (issue 9264, assumption
 //! `fieldref-value-integer-into-date`), served by the facts at the write: `X` a local variable or by-value parameter of
-//! static type Integer or Variant holding the Integer 0, 1 or 31, a Normal Date field outside the primary key of a
-//! non-temporary record of the session's company, the write run directly in a used TryFunction or as the one statement of
-//! an `asserterror`, from BC 28 in an en-US session. Corpus PR 1979 (FvcIntegerIntoDateRecordStates.al:152-374) measured
+//! static type Integer or Variant holding the Integer 0, 1 or 31, a Normal Date field (in the primary key: the measured shapes),
+//! of a non-temporary record of the session's company, the write run directly in a used TryFunction or
+//! as the one statement of an `asserterror`, from BC 28 in an en-US session. Corpus PR 1979 (FvcIntegerIntoDateRecordStates.al:152-374) measured
 //! the Integer 1 in nine record states and corpus PR 2084 six RecordRef states in a used TryFunction, corpus PR 1629
 //! (FvcTemporalIntoNumberPlaces.al:832-938)
 //! 0, 1 and 31, typed and in a Variant, in a used TryFunction, and corpus PR 1984 (FvcIntegerIntoDateAssertError.al:68-293)
@@ -41,7 +41,7 @@ table 50721 IntoDateTextRow
 table 50719 DateKeyRow
 {
     fields { field(1; D; Date) { } field(2; N; Integer) { } }
-    keys { key(PK; D) { } }
+    keys { key(PK; D) { Clustered = true; } }
 }
 table 50720 TriggerRow
 {
@@ -354,7 +354,71 @@ codeunit 50773 AssertT
         exit(GetLastErrorText());
     end;
 }
+// One Date field per key position. Corpus PR 2219 measured `Alone` (FvcIntegerIntoSecondaryKeyDate.al:40-56), corpus PR 2220
+// the other fields (FvcIntegerIntoDateKeyPositions.al:161-2246, FvcIntegerIntoDateKeyShapes.al:286-3763) and the primary keys of
+// DateKeyRow, DateSecondInKeyRow, DateFirstInKeyRow, DateInBothRow and UnclusteredRow (FvcIntegerIntoPrimaryKeyDate.al:163-904,
+// FvcIntegerIntoDateKeyShapes.al:3766-4879).
+table 50731 KeyPositionRow
+{
+    fields
+    {
+        field(1; K; Integer) { } field(2; Alone; Date) { } field(3; None; Date) { } field(4; N; Integer) { }
+        field(5; First; Date) { } field(6; Second; Date) { } field(7; Both; Date) { } field(8; Off; Date) { }
+        field(9; Sums; Date) { } field(10; InExtKey; Date) { } field(11; First3; Date) { } field(12; Second3; Date) { }
+        field(13; Third3; Date) { } field(14; Uni; Date) { } field(15; Inc; Date) { } field(16; NoSql; Date) { }
+        field(17; NoSift; Date) { } field(18; Pend; Date) { } field(19; SumSift; Date) { }
+        field(20; SqlIdx; Date) { }
+    }
+    keys
+    {
+        key(PK; K) { } key(S; Alone) { } key(A; First, N) { } key(B; N, Second) { } key(C; Both) { } key(D; Both, N) { }
+        key(E; Off) { Enabled = false; } key(F; Sums) { SumIndexFields = N; } key(H; First3, N, K) { }
+        key(I; N, Second3, K) { } key(J; N, K, Third3) { } key(L; Uni) { Unique = true; }
+        key(M; Inc) { IncludedFields = N; } key(O; NoSql) { MaintainSqlIndex = false; }
+        key(P; NoSift) { MaintainSiftIndex = false; } key(Q; Pend) { ObsoleteState = Pending; }
+        key(R; SumSift) { SumIndexFields = N; MaintainSiftIndex = false; } key(T; SqlIdx) { SqlIndex = SqlIdx; }
+    }
+}
+tableextension 50732 KeyPositionExt extends KeyPositionRow
+{
+    keys { key(G; InExtKey) { } }
+}
+table 50733 DateSecondInKeyRow
+{
+    fields { field(1; K; Integer) { } field(2; D; Date) { } }
+    keys { key(PK; K, D) { Clustered = true; } }
+}
+table 50734 DateFirstInKeyRow
+{
+    fields { field(1; D; Date) { } field(2; K; Integer) { } }
+    keys { key(PK; D, K) { Clustered = true; } }
+}
+table 50735 UnclusteredRow
+{
+    fields { field(1; D; Date) { } field(2; K; Integer) { } }
+    keys { key(PK; D) { Clustered = false; } key(S; K) { Clustered = true; } }
+}
 codeunit 50770 C {
+    // The typed Integer 1 into the Date field `FieldNo` of `TableNo`, reached by `Route`, with current key `Key` (0: as the
+    // Open left it).
+    procedure KeyPosition(TableNo: Integer; Route: Text; FieldNo: Integer; Key: Integer): Text
+    var RR: RecordRef; FR: FieldRef; KR: KeyRef;
+    begin
+        RR.Open(TableNo);
+        if Key <> 0 then
+            RR.CurrentKeyIndex(Key);
+        case Route of
+            'field': FR := RR.Field(FieldNo);
+            'keyindex': FR := RR.KeyIndex(2).FieldIndex(1);
+            'keyref':
+                begin
+                    KR := RR.KeyIndex(2);
+                    FR := KR.FieldIndex(1);
+                end;
+        end;
+        ClearLastError();
+        exit(Outcome(TryInt(FR, 'assign', 1)));
+    end;
     var GRow: Record IntoDateRow; GFR: FieldRef; GSrc: FieldRef; GSrcRR: RecordRef; GV: Variant; GI: Integer; GRR: RecordRef;
     local procedure Outcome(Ok: Boolean): Text
     begin
@@ -1347,13 +1411,13 @@ const MEASURED_STATES: [&str; 15] = [
 ];
 
 /// Record kinds and fields the gate reads: a temporary record (corpus PR 2084 measured a temporary RecordRef by
-/// `Open(Table, true)`, but the write cannot tell it from a temporary Record handed to GetTable, which no cell measured), a
-/// Date field in the primary key. Each keeps main's refusal.
-const REFUSED_STATES: [&str; 3] = ["temporary", "gettable_temporary", "date_key"];
+/// `Open(Table, true)`, but the write cannot tell it from a temporary Record handed to GetTable, which no cell measured).
+/// Each keeps main's refusal.
+const REFUSED_STATES: [&str; 2] = ["temporary", "gettable_temporary"];
 
-/// Record states and steps no cell measured, on a non-temporary record of the session's company with the Date field outside
-/// the key: the gate reads none of them, so each is served by the facts at the write (the entry's list of them).
-const SERVED_STATES: [&str; 41] = [
+/// Record states and steps no cell measured, on a non-temporary record of the session's company: the gate reads none of them, so each is served by the facts at the write (the entry's list of them).
+const SERVED_STATES: [&str; 42] = [
+    "date_key",
     "open_company",
     "reopen_otherfield",
     "first_variable",
@@ -1396,6 +1460,227 @@ const SERVED_STATES: [&str; 41] = [
     "fieldref_copy",
     "fieldref_in_variant",
 ];
+
+fn key_position(table: i32, route: &str, field: i32, current: i32) -> Result<Value, al_builtins::native::Signal> {
+    let args = vec![
+        Value::Integer(table),
+        Value::Text(route.into()),
+        Value::Integer(field),
+        Value::Integer(current),
+    ];
+    al_testkit::run_with(SRC, "C", "KeyPosition", args).map(|r| r.0)
+}
+
+/// Outside the primary key no key is a fact of the rule: main serves them all. In the primary key the shapes corpus PR 2220
+/// measured are served ([`PRIMARY_KEYS`] has those of corpus PRs 2259 and 2273, `fieldref_integer_into_primary_key_date.rs` the record states and routes).
+#[test]
+fn a_date_field_is_served_in_every_measured_key_position_and_with_every_current_key() {
+    const ROW: i32 = 50731;
+    let mut wrong = Vec::new();
+    for (table, route, field, current) in [
+        // No key; alone in a plain secondary key, by the three routes (2219).
+        (ROW, "field", 3, 0),
+        (ROW, "field", 2, 0),
+        (ROW, "keyindex", 2, 0),
+        (ROW, "keyref", 2, 0),
+        // First and second of two, in two keys, Enabled = false, SumIndexFields, an extension's key; its own key current (2220).
+        (ROW, "field", 5, 0),
+        (ROW, "field", 6, 0),
+        (ROW, "field", 7, 0),
+        (ROW, "field", 8, 0),
+        (ROW, "field", 9, 0),
+        (ROW, "field", 10, 0),
+        (ROW, "field", 2, 2),
+        // The primary key, alone and second of two (2220).
+        (50719, "field", 1, 0),
+        (50733, "field", 2, 0),
+        // First, second and third of three; Unique, IncludedFields, MaintainSqlIndex, MaintainSiftIndex, ObsoleteState =
+        // Pending, SumIndexFields with MaintainSiftIndex, SqlIndex; first in a primary key of two, alone in a primary key that is not clustered (2220).
+        (ROW, "field", 11, 0),
+        (ROW, "field", 12, 0),
+        (ROW, "field", 13, 0),
+        (ROW, "field", 14, 0),
+        (ROW, "field", 15, 0),
+        (ROW, "field", 16, 0),
+        (ROW, "field", 17, 0),
+        (ROW, "field", 18, 0),
+        (ROW, "field", 19, 0),
+        (ROW, "field", 20, 0),
+        (50734, "field", 1, 0),
+        (50735, "field", 1, 0),
+        // No cell, served as on main: a current key without the field for a field in a secondary key, and in no key.
+        (ROW, "field", 2, 3),
+        (ROW, "field", 3, 2),
+    ] {
+        wrong.extend(
+            served_1(|| key_position(table, route, field, current))
+                .map(|w| format!("{table} {route} {field} {current}: {w}")),
+        );
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// Runs `KeyPosition` on a table of its own: the Date field `D` (number 1) in the keys `keys`.
+fn date_keys(keys: &str) -> Result<Value, al_builtins::native::Signal> {
+    let table = format!(
+        "table 50737 KeyRow {{ fields {{ field(1; D; Date) {{ }} field(2; A; Integer) {{ }} field(3; B; Integer) {{ }} \
+         field(4; C; Integer) {{ }} field(5; E; Integer) {{ }} field(6; F; Decimal) {{ }} field(7; G; BigInteger) {{ }} \
+         field(8; H; Code[20]) {{ }} field(9; I; Decimal) {{ }} field(10; J; Duration) {{ }} }} keys {{ {keys} }} }}"
+    );
+    let args = vec![
+        Value::Integer(50737),
+        Value::Text("field".into()),
+        Value::Integer(1),
+        Value::Integer(0),
+    ];
+    al_testkit::run_with(&format!("{SRC}\n{table}"), "C", "KeyPosition", args).map(|r| r.0)
+}
+
+/// The primary keys of corpus PR 2259 (FvcIntegerIntoDateMoreKeyShapes.al, the tables :108-277 at 902c51a2, and the one of
+/// FvcIntegerIntoPrimaryKeyDateRoutes.al with two secondary keys) and of corpus PR 2273 (FvcIntegerIntoPkDateKeyProperties.al, the
+/// tables :69-257 at 46a8f720, and the one of FvcIntegerIntoPkDateStoredRows.al beside a key).
+const PRIMARY_KEYS: [&str; 22] = [
+    "key(PK; D) { Clustered = true; } key(S; A) { }",
+    "key(PK; A, D) { Clustered = true; } key(S; D) { } key(T; B) { }",
+    "key(PK; D, A, B) { Clustered = true; }",
+    "key(PK; A, D, B) { Clustered = true; }",
+    "key(PK; A, B, D) { Clustered = true; }",
+    "key(PK; A, B, D, C) { Clustered = true; }",
+    "key(PK; D, A) { Clustered = true; } key(S; D) { }",
+    "key(PK; D, A) { Clustered = true; } key(S; B, D) { }",
+    "key(PK; A, D) { Clustered = false; } key(S; B) { Clustered = true; }",
+    "key(PK; D) { Clustered = true; SumIndexFields = F; }",
+    "key(PK; D) { Clustered = true; MaintainSiftIndex = false; }",
+    "key(PK; D) { }",
+    "key(PK; A, D) { }",
+    "key(PK; D) { Clustered = false; } key(S; B, C) { Clustered = true; }",
+    "key(PK; A, D) { Clustered = false; } key(S; B, C) { Clustered = true; }",
+    "key(PK; D) { Clustered = false; } key(S; B) { Clustered = true; SumIndexFields = F; }",
+    "key(PK; A, D) { Clustered = false; } key(S; B) { Clustered = true; SumIndexFields = F; }",
+    "key(PK; D) { Clustered = true; SumIndexFields = A; }",
+    "key(PK; D) { Clustered = true; SumIndexFields = A, B; }",
+    "key(PK; D) { Clustered = true; SumIndexFields = A, B, C; }",
+    "key(PK; D) { Clustered = true; SumIndexFields = G; }",
+    "key(PK; D) { Clustered = true; SumIndexFields = J; }",
+];
+
+/// Primary keys no cell has: each keeps main's refusal.
+const UNMEASURED_PRIMARY_KEYS: [&str; 53] = [
+    // Another place or length.
+    "key(PK; D, A, B, C) { Clustered = true; }",
+    "key(PK; A, D, B, C) { Clustered = true; }",
+    "key(PK; A, B, C, D) { Clustered = true; }",
+    "key(PK; A, B, D, C, E) { Clustered = true; }",
+    // Other secondary keys that hold the field.
+    "key(PK; D) { Clustered = true; } key(S; D) { }",
+    "key(PK; D, A) { Clustered = true; } key(S; D, B) { }",
+    "key(PK; D, A) { Clustered = true; } key(S; B, D, C) { }",
+    "key(PK; A, D) { Clustered = true; } key(S; B, D) { }",
+    "key(PK; D, A) { Clustered = true; } key(S; D) { } key(T; B, D) { }",
+    "key(PK; D, A) { Clustered = true; } key(S; D) { Enabled = false; }",
+    "key(PK; D, A, B) { Clustered = true; } key(S; D) { }",
+    "key(PK; D, A) { Clustered = true; } key(S; A, D) { }",
+    // Properties of the primary key: none written, another one, two, one on a key of two fields, not clustered otherwise.
+    "key(PK; D) { Clustered = true; Unique = true; }",
+    "key(PK; D) { Clustered = true; MaintainSqlIndex = false; }",
+    "key(PK; D) { Clustered = true; MaintainSiftIndex = true; }",
+    "key(PK; D) { Clustered = true; SumIndexFields = F; MaintainSiftIndex = false; }",
+    "key(PK; D, A) { Clustered = true; SumIndexFields = F; }",
+    "key(PK; D, A) { Clustered = true; MaintainSiftIndex = false; }",
+    "key(PK; D) { Clustered = false; }",
+    "key(PK; D, A) { Clustered = false; } key(S; B) { Clustered = true; }",
+    "key(PK; D) { Clustered = false; SumIndexFields = F; } key(S; B) { Clustered = true; }",
+    "key(PK; A, D) { Clustered = false; } key(S; D) { Clustered = true; }",
+    // Not clustered, the clustered key another one than the cells' or beside a third key.
+    "key(PK; D) { Clustered = false; } key(S; B) { Clustered = true; Unique = true; }",
+    "key(PK; D) { Clustered = false; } key(S; F) { Clustered = true; }",
+    "key(PK; D) { Clustered = false; } key(S; G) { Clustered = true; }",
+    "key(PK; A, D) { Clustered = false; } key(S; A) { Clustered = true; }",
+    "key(PK; D) { Clustered = false; } key(S; B) { Clustered = true; } key(T; C) { }",
+    "key(PK; A, D) { Clustered = false; } key(S; B, C, E) { Clustered = true; }",
+    "key(PK; A, D) { Clustered = false; } key(S; B, C) { Clustered = true; SumIndexFields = F; }",
+    "key(PK; A, D) { Clustered = false; } key(S; B) { Clustered = true; SumIndexFields = C; }",
+    "key(PK; D) { Clustered = false; } key(S; B) { Clustered = true; SumIndexFields = F, I; }",
+    "key(PK; D) { Clustered = false; } key(S; B, F) { Clustered = true; }",
+    // No property written, in another place or beside a secondary key.
+    "key(PK; D, A) { }",
+    "key(PK; A, D, B) { }",
+    "key(PK; D) { } key(S; A) { }",
+    "key(PK; D) { } key(S; A) { Clustered = true; }",
+    // SumIndexFields of two fields that are no Integers, of mixed types, of four fields.
+    "key(PK; D) { Clustered = true; SumIndexFields = A, F; }",
+    "key(PK; D) { Clustered = true; SumIndexFields = G, A; }",
+    "key(PK; D) { Clustered = true; SumIndexFields = A, B, C, E; }",
+    "key(PK; D) { Clustered = true; SumIndexFields = F, I; }",
+    "key(PK; D) { Clustered = true; SumIndexFields = F, I, A; }",
+    // Another field of the primary key, or of the secondary key that holds the Date, than an Integer.
+    "key(PK; H, D) { Clustered = true; }",
+    "key(PK; D, F) { Clustered = true; }",
+    "key(PK; A, H, D) { Clustered = true; }",
+    "key(PK; D, A) { Clustered = true; } key(S; H, D) { }",
+    "key(PK; H, D) { Clustered = false; } key(S; A) { Clustered = true; }",
+    // A secondary key that does not hold the Date, where the cells have none, or another one than the cells'.
+    "key(PK; D, A) { Clustered = true; } key(S; D) { } key(T; B) { }",
+    "key(PK; D) { Clustered = true; SumIndexFields = F; } key(S; A) { }",
+    "key(PK; A, D) { Clustered = true; } key(T; B) { }",
+    "key(PK; A, D) { Clustered = true; } key(S; D) { } key(T; B, C) { }",
+    "key(PK; A, D) { Clustered = true; } key(S; D) { } key(T; H) { }",
+    "key(PK; A, D) { Clustered = true; } key(S; D) { } key(T; B) { Unique = true; }",
+    "key(PK; A, D) { Clustered = true; } key(S; D) { } key(T; B) { } key(U; C) { }",
+];
+
+#[test]
+fn a_date_field_of_the_primary_key_is_served_in_the_measured_shapes_only() {
+    let mut wrong = Vec::new();
+    for keys in PRIMARY_KEYS {
+        wrong.extend(served_1(|| date_keys(keys)).map(|w| format!("served: {keys}: {w}")));
+    }
+    for keys in UNMEASURED_PRIMARY_KEYS {
+        wrong.extend(refused(|| date_keys(keys)).map(|w| format!("refused: {keys}: {w}")));
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// A field of secondary keys only is served as on main, also in the shapes no cell has (a clustered key of two fields, two
+/// properties, the third of four).
+#[test]
+fn a_date_field_of_secondary_keys_keeps_mains_answer() {
+    for keys in [
+        "key(PK; A) { Clustered = false; } key(S; D) { Clustered = true; }",
+        "key(PK; A) { Clustered = false; } key(S; D, B) { Clustered = true; }",
+        "key(PK; A) { Clustered = true; } key(S; D) { Unique = true; IncludedFields = B; }",
+        "key(PK; A) { Clustered = true; } key(S; B, C, D, E) { }",
+        "key(PK; A) { } key(S; D) { } key(T; B, D) { Enabled = false; }",
+    ] {
+        assert_eq!(served_1(|| date_keys(keys)), None, "{keys}");
+    }
+}
+
+/// An extension's key on a field of the primary key, which no cell has, and the primary key the compiler adds to a table without a
+/// keys section: main's refusal.
+#[test]
+fn a_date_field_of_the_primary_key_with_a_key_of_an_extension_or_without_a_keys_section_is_refused() {
+    let row = "table 50737 KeyRow { fields { field(1; D; Date) { } field(2; A; Integer) { } }";
+    for table in [
+        format!(
+            "{row} keys {{ key(PK; D, A) {{ Clustered = true; }} }} }} tableextension 50738 KeyExt extends KeyRow {{ keys {{ key(S; D) {{ }} }} }}"
+        ),
+        // The clustered key beside a primary key that is not clustered, in an extension.
+        format!(
+            "{row} keys {{ key(PK; D) {{ Clustered = false; }} }} }} tableextension 50738 KeyExt extends KeyRow {{ keys {{ key(S; A) {{ Clustered = true; }} }} }}"
+        ),
+        format!("{row} }}"),
+    ] {
+        let args = vec![
+            Value::Integer(50737),
+            Value::Text("field".into()),
+            Value::Integer(1),
+            Value::Integer(0),
+        ];
+        let run = || al_testkit::run_with(&format!("{SRC}\n{table}"), "C", "KeyPosition", args).map(|r| r.0);
+        assert_eq!(refused(run), None, "{table}");
+    }
+}
 
 /// The steps between the Open and the write that corpus PR 2021 measures (FvcIntegerIntoDateSteps.al:65-430 at
 /// 9cc33b52, run 47785122705): a Commit, a Close and an Open again, a second RecordRef opened on the same table, the

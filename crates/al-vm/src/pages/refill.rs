@@ -64,7 +64,7 @@ impl Session {
     /// (a DeleteAll and an Insert of the same row: al-vm `tree_refill_by_validate` tests; `row_writes.rs`).
     pub(super) fn held_rows_changed(&mut self, st: &St, since: i64) -> Result<bool, Signal> {
         let rec = self.page_rec(st);
-        let held: Vec<WindowRow> = st.borrow().window.clone();
+        let held: Vec<WindowRow> = st.borrow().window.to_vec();
         for w in &held {
             let probe = Rc::new(RefCell::new(rec.borrow().clone()));
             probe.borrow_mut().filters.clear();
@@ -175,7 +175,7 @@ impl Session {
     /// `reread_after_refill_by_validate` over the rows of Rec's view.
     fn reread_view_after_refill_by_validate(&mut self, st: &St, held: &[Value]) -> Result<(), Signal> {
         let rec = self.page_rec(st);
-        let rows = self.view_rows(&rec, Self::WINDOW + 1)?;
+        let rows = self.view_rows(&rec, load_size() + 1)?;
         let table = self.table(&rec)?;
         let at_key = |k: &[Value]| rows.iter().position(|r| Self::same_key(&table.primary_key(r), k));
         let at = match at_key(held) {
@@ -192,7 +192,7 @@ impl Session {
                 }
             }
         };
-        if at > 0 && rows.len() > Self::WINDOW {
+        if at > 0 && exceeds_a_load(rows.len()) {
             return unsupported(
                 "a refill of a temporary Worksheet by a field's OnValidate that keeps the client on a later row of a view longer than a window (not pinned)",
             );
@@ -208,7 +208,7 @@ impl Session {
     /// has, are not pinned.
     pub(super) fn reread_after_refill_by_action(&mut self, st: &St, held: &[Value]) -> Result<(), Signal> {
         let rec = self.page_rec(st);
-        let rows = self.view_rows(&rec, Self::WINDOW + 1)?;
+        let rows = self.view_rows(&rec, load_size() + 1)?;
         let table = self.table(&rec)?;
         let now = self.row_key(&rec)?;
         if rows
@@ -222,7 +222,7 @@ impl Session {
         // A view longer than a window refilled while the client stood on its first row: the reads of a later walk differ from
         // the ones built (RmTempRefill.al:798 TD_RefillMany_WithCurrRecord_3To25 `walk log length` 444, :812 _25To22 372);
         // from another row they match (:826 _30To21_FromRow25).
-        if rows.len() > Self::WINDOW
+        if exceeds_a_load(rows.len())
             && self.declares(st, "onaftergetcurrrecord")
             && Self::same_key(&table.primary_key(&rows[0]), held)
         {
@@ -267,7 +267,7 @@ impl Session {
             return Ok(false);
         }
         let rec = self.page_rec(st);
-        let rows = self.view_rows(&rec, Self::WINDOW + 1)?;
+        let rows = self.view_rows(&rec, load_size() + 1)?;
         if rows.is_empty() {
             return Ok(false);
         }
@@ -278,7 +278,7 @@ impl Session {
         // on, the rows before it, then the row twice and OnAfterGetCurrRecord, and shows it (corpus:"LT UJ Temp List Tests" UJ_Temp_List_ThreeNewRows
         // `no find` `invoke;R:1;R:23;R:23;R:22;R:21;R:23;R:23;C:23;`, cur 23).
         let at = rows.iter().position(|r| Self::same_key(&table.primary_key(r), &now));
-        if list && rows.len() <= Self::WINDOW && self.declares(st, "onaftergetcurrrecord") {
+        if list && !exceeds_a_load(rows.len()) && self.declares(st, "onaftergetcurrrecord") {
             if let Some(at) = at.filter(|a| *a > 0) {
                 self.read_refilled_rows(st, &rows, at)?;
                 return Ok(true);
@@ -289,7 +289,7 @@ impl Session {
                 "an action on a temporary Worksheet that refilled it, a row the client held being gone, and left Rec on a row other than the first of its view (not pinned)",
             );
         }
-        if rows.len() > Self::WINDOW {
+        if exceeds_a_load(rows.len()) {
             return unsupported(
                 "an action on a temporary Worksheet that refilled it with more rows than the client reads at once, a row the client held being gone (not pinned)",
             );
@@ -322,11 +322,11 @@ impl Session {
         {
             let mut s = st.borrow_mut();
             held[0].shown = first.shown;
-            s.window = held;
-            s.window_from_start = true;
-            s.window_eof = true;
-            s.window_whole = true;
-            s.view_read_to_end = false;
+            s.window.set_rows(held);
+            s.window.from_start = true;
+            s.window.eof = true;
+            s.window.whole = true;
+            s.window.read_to_end = false;
             s.window_read_up = false;
             s.window_top_unread = false;
             s.read_up_from_last = ReadUpFromLast::Off;
@@ -356,7 +356,7 @@ impl Session {
     /// Whether a row the client holds is no longer in the table.
     fn held_row_gone(&mut self, st: &St) -> Result<bool, Signal> {
         let rec = self.page_rec(st);
-        let held: Vec<WindowRow> = st.borrow().window.clone();
+        let held: Vec<WindowRow> = st.borrow().window.to_vec();
         for w in &held {
             let probe = Rc::new(RefCell::new(rec.borrow().clone()));
             probe.borrow_mut().filters.clear();
@@ -385,96 +385,119 @@ impl Session {
         self.read_refilled_rows_as(st, rows, at, Walk::Part)
     }
 
-    /// A ListPart standing on a later row after its host's own `CurrPage.Update`: the part reads its row first, then the same
-    /// walk without the two reads of the row at its end (see `part_host_update.rs`).
-    pub(super) fn read_part_rows_after_host_update(
+    /// A ListPart after `CurrPage.Update` of its control on its new row, standing on row `at` (`part_new_row_update.rs`): the walk of
+    /// `read_part_rows_around`, its OnFindRecord asked with `which` and its OnNextRecord called for each step. Without
+    /// OnAfterGetCurrRecord the walk ends before the reads of the current row (corpus pull request 2724, `NPX R3 B * Tests` `item log`;
+    /// corpus:"PG NV New Row Page Variable"/Split_NewRow_RecordFieldsThenVariableWithUpdate `... AGR 20000 | AGR 10000`).
+    pub(super) fn read_part_rows_after_new_row(
         &mut self,
         st: &St,
         rows: &[Vec<Value>],
         at: usize,
+        which: &'static str,
     ) -> Result<(), Signal> {
-        self.read_refilled_rows_as(st, rows, at, Walk::HostUpdate)
+        self.read_refilled_rows_as(st, rows, at, Walk::NewRow(which))
     }
 
-    /// A ListPart without OnAfterGetCurrRecord on the last row of a view of two, after its control's OnValidate ran
-    /// `CurrPage.Update()` on a Document host whose row did not change: it reads the row and the row before it, nothing more; it
-    /// reads its row once more when the host closes, before it saves (`part_unsettled.rs`; corpus:"PG NV New Row Page Variable"/Split_NewRow_RecordFieldsThenVariableWithUpdate
-    /// Split_NewRow_RecordFieldsThenVariableWithUpdate `... AGR 20000 | AGR 10000`, `closed` `[AGR 20000]`; corpus:"PG NV New Row Page Variable"/Split_NewRow_VariableWithUpdateFirst the line inserted
-    /// by the update, `closed` `[AGR 20000 | MOD 20000 1 | T-M 20000 1]`; corpus:"PG NV New Row Page Variable"/DelayedSplit_NewRow_RecordFieldsThenVariableWithUpdate, corpus:"PG NV New Row Page Variable"/DelayedSplit_NewRow_VariableWithUpdateFirst, corpus:"PG NV New Row Page Variable"/DelayedSplitPop_NewRow_RecordFieldsThenVariableWithUpdate, corpus:"PG NV New Row Page Variable"/DelayedSplitPop_NewRow_VariableWithUpdateFirst with DelayedInsert).
-    pub(super) fn read_part_rows_unsettled_walk(
+    /// A part whose host reads its row again, by its own `CurrPage.Update` (`part_host_update.rs`) or by the one of another part
+    /// (`part_new_row_others.rs`): the walk of `read_part_rows_after_new_row`. Without OnAfterGetCurrRecord a part on a later row
+    /// reads that row once more first (corpus pull request 2724, `NPX R3 C * Tests` `C_NoAgcr*R2_*` `item log`
+    /// `O.AGR(20000 ..) O.FIND(=> true 20000) O.AGR(20000 ..)`).
+    pub(super) fn read_other_part_rows_around(
         &mut self,
         st: &St,
         rows: &[Vec<Value>],
         at: usize,
     ) -> Result<(), Signal> {
-        self.read_refilled_rows_as(st, rows, at, Walk::PartUnsettled)
+        self.read_refilled_rows_as(st, rows, at, Walk::OtherPart)
     }
 
     fn read_refilled_rows_as(&mut self, st: &St, rows: &[Vec<Value>], at: usize, walk: Walk) -> Result<(), Signal> {
         let part = walk != Walk::Plain;
-        // Both end without the two reads of the row; Rec is put back on it unread.
-        let host_update = matches!(walk, Walk::HostUpdate | Walk::PartUnsettled);
+        // `drives`: the walk in which OnNextRecord steps, and which without OnAfterGetCurrRecord ends before the two reads of the
+        // row; Rec is put back on it unread.
+        let (which, drives) = match walk {
+            Walk::Plain | Walk::Part => ("=>", false),
+            Walk::NewRow(which) => (which, true),
+            Walk::OtherPart => ("=>", true),
+        };
+        let steps = drives && self.declares(st, "onnextrecord");
+        let ends_unread = drives && !self.declares(st, "onaftergetcurrrecord");
         st.borrow_mut().reread_at_close = false;
         let rec = self.page_rec(st);
         let before = self.xrec_before_move(st);
-        let window_end = rows.len().min(at + Self::WINDOW);
+        let window_end = rows.len().min(at + load_size());
         // A part with OnFindRecord runs it with '=>' before its first read and with '=' before its last (corpus:"PG R7099 Probe"
         // PG7099_Doc_Line2_Note `F(=>);R2;R3;R2;R1;R2;F(=);R2;C2`, _Line3_ `F(=>);R3;R2;R1;R3;F(=);R3;C3`, on Document, Card and
         // ListPlus hosts; `both_later_row` and the exact issue 7820 later-cursor cell call it with such a part).
         let find = part && self.declares(st, "onfindrecord");
+        if walk == Walk::OtherPart && ends_unread && at > 0 {
+            self.read_refilled_row(st, &rec, &rows[at])?;
+        }
         if find {
-            self.part_find_on_row(st, &rec, &rows[at], "=>")?;
+            self.part_find_on_row(st, &rec, &rows[at], which)?;
         }
         // A part whose view is sorted by a key other than the primary key reads the row once more at the start, once more after the
         // rows below it (also on its first row) and once more before the last pair (pinned for the two shapes below).
         let by_order_key = part && self.part_reads_once_more_at(st, &rec, rows.len(), at);
         let mut held = Vec::new();
-        if (at > 0 && !part) || by_order_key || walk == Walk::HostUpdate {
+        if (at > 0 && !part) || by_order_key {
             self.read_refilled_row(st, &rec, &rows[at])?;
         }
-        for r in &rows[at..window_end] {
+        for (n, r) in rows[at..window_end].iter().enumerate() {
+            if steps && n > 0 {
+                self.nav_next(st, 1)?;
+            }
             held.push(self.read_refilled_row(st, &rec, r)?);
         }
-        if at > 0 || by_order_key {
-            if window_end > at + 1 {
-                self.read_refilled_row(st, &rec, &rows[at])?;
-            }
+        if steps && window_end == rows.len() {
+            self.nav_next(st, 1)?;
+        }
+        if window_end > at + 1 && (at > 0 || by_order_key || ends_unread) {
+            self.read_refilled_row(st, &rec, &rows[at])?;
+        }
+        if at > 0 || by_order_key || ends_unread {
             let mut above = Vec::new();
             for r in rows[..at].iter().rev() {
+                if steps {
+                    self.nav_next(st, -1)?;
+                }
                 above.push(self.read_refilled_row(st, &rec, r)?);
+            }
+            if steps {
+                self.nav_next(st, -1)?;
             }
             above.reverse();
             above.extend(held);
             held = above;
         }
-        if !(part && at == 0 && window_end == 1) && !host_update {
+        if !(part && at == 0 && window_end == 1) && !ends_unread {
             self.read_refilled_row(st, &rec, &rows[at])?;
         }
         if by_order_key {
             self.read_refilled_row(st, &rec, &rows[at])?;
         }
-        if find {
+        if find && !ends_unread {
             self.part_find_on_row(st, &rec, &rows[at], "=")?;
         }
-        // After a host's Update the walk ends without the two reads of the row; Rec is put back on it unread.
-        let current = if host_update {
+        let current = if ends_unread {
             let shown = held[at].shown.clone();
             rec.borrow_mut().fields = shown.into();
             held[at].clone()
         } else {
             self.read_refilled_row(st, &rec, &rows[at])?
         };
-        let whole = rows.len() <= Self::WINDOW && held.len() == rows.len();
+        let whole = !exceeds_a_load(rows.len()) && held.len() == rows.len();
         {
             let mut s = st.borrow_mut();
             if let Some(w) = held.get_mut(at) {
                 w.shown = current.shown;
             }
-            s.window = held;
-            s.window_from_start = true;
-            s.window_eof = whole;
-            s.window_whole = whole;
-            s.view_read_to_end = false;
+            s.window.set_rows(held);
+            s.window.from_start = true;
+            s.window.eof = whole;
+            s.window.whole = whole;
+            s.window.read_to_end = false;
             s.window_read_up = false;
             s.window_top_unread = false;
             s.read_up_from_last = ReadUpFromLast::Off;
@@ -511,14 +534,14 @@ impl Session {
         if st.borrow().host.is_none() || rec.borrow().key == 0 && rec.borrow().adhoc.is_none() {
             return Ok(false);
         }
-        let rows = self.view_rows(rec, Self::WINDOW + 1)?;
+        let rows = self.view_rows(rec, load_size() + 1)?;
         let table = self.table(rec)?;
         let at = rows.iter().position(|r| Self::same_key(&table.primary_key(r), key));
         let once_more = at.is_some_and(|at| self.part_reads_once_more_at(st, rec, rows.len(), at));
         // A tree part in another key whose action leaves it on another place of its view (or on none: corpus:"PG R6889 RS Probe"/RunStep4
         // RunStep4 starts on an empty part and the reads of corpus:"PG R6889 RS Probe"/PG6889RS_Step4_EmptyPartFilteredHostTypeResetsFields `R20;R20;R20;R10;R20;R20;R20;C20;R10;R10;R10;C10` are a different
         // walk) is not pinned.
-        if !once_more && at.is_some() && self.part_is_tree(st) {
+        if !once_more && at.is_some() && self.has_tree_repeater(st) {
             return unsupported(
                 "an action of a tree part sorted by another key than the primary key, other than on the second of three rows or the first of two (the reads are not pinned)",
             );
@@ -548,8 +571,9 @@ enum Walk {
     Plain,
     /// A part after its control's `CurrPage.Update` (`read_part_rows_around`).
     Part,
-    /// A part after its host's `CurrPage.Update` (`read_part_rows_after_host_update`).
-    HostUpdate,
-    /// `read_part_rows_unsettled`.
-    PartUnsettled,
+    /// A part after its control's `CurrPage.Update` on its new row (`read_part_rows_after_new_row`), with the Which its
+    /// OnFindRecord gets first.
+    NewRow(&'static str),
+    /// A part whose host reads again (`read_other_part_rows_around`).
+    OtherPart,
 }

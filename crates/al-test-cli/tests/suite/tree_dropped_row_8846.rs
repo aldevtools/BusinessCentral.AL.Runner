@@ -2,13 +2,13 @@
 //! tree page (ShowAsTree) and on the List of the same code (al-vm pages/validate_view_refresh.rs, assumption
 //! tree-validate-view-refresh). The reporter's repro, the drop cells of corpus pull request 1539
 //! (pages/currpage/TreeValidateFilterRefresh.al) and the neighbors past them, as the neighbor apps
-//! tests/neighbors/8846-tree-dropped-row and 8833-tree-update-false-refresh hold them.
+//! 8846-tree-dropped-row of runner PR 8859 and 8833-tree-update-false-refresh hold them.
 
 use super::outside_fb_repros::assert_stub_outcomes as outcomes;
 use al_builtins::assumptions::Assumption::TreeValidateViewRefresh;
 use al_test_cli::report::Outcome;
 
-const PROBE: &str = include_str!("../../../../tests/neighbors/8833-tree-update-false-refresh/src/Probe.al");
+const PROBE: &str = include_str!("../fixtures/8833-tree-update-false-refresh/Probe.al");
 
 /// The probe's tests of a filter that leaves the row out (:1146, :1246-:1324, :1347-:1390, :1424-:1484).
 pub(super) const DROP_CELLS: [&str; 16] = [
@@ -36,8 +36,8 @@ pub(super) const DROP_CELLS: [&str; 16] = [
 fn issue_8846_repro_passes() {
     let src = format!(
         "{}\n{}",
-        include_str!("../../../../tests/neighbors/8846-tree-dropped-row/src/Repro.al"),
-        include_str!("../../../../tests/neighbors/8846-tree-dropped-row/src/ReproTests.al")
+        include_str!("../fixtures/8846-tree-dropped-row/Repro.al"),
+        include_str!("../fixtures/8846-tree-dropped-row/ReproTests.al")
     );
     let o = outcomes(&src, "Repro Tree Drop Tests");
     assert!(
@@ -67,8 +67,8 @@ fn drop_cells_pass() {
 fn neighbors_past_the_cells() {
     let src = format!(
         "{}\n{}",
-        include_str!("../../../../tests/neighbors/8846-tree-dropped-row/src/Repro.al"),
-        include_str!("../../../../tests/neighbors/8846-tree-dropped-row/src/Neighbors.al")
+        include_str!("../fixtures/8846-tree-dropped-row/Repro.al"),
+        include_str!("../fixtures/8846-tree-dropped-row/Neighbors.al")
     );
     let o = outcomes(&src, "LT TDN Tests");
     let bad: Vec<_> = o
@@ -96,7 +96,7 @@ fn neighbors_past_the_cells() {
 /// the failed SetValue refuses (BC shows the row the view settled on, then Close reads nothing).
 #[test]
 fn shape_neighbors() {
-    let src = include_str!("../../../../tests/neighbors/8846-tree-dropped-row/src/ShapeNeighbors.al");
+    let src = include_str!("../fixtures/8846-tree-dropped-row/ShapeNeighbors.al");
     let shapes = outcomes(src, "LT TDN Shape Tests");
     assert!(
         shapes.len() == 6
@@ -127,7 +127,7 @@ fn shape_neighbors() {
 /// measures, keeps main's path (no error, no entry), where G5 runs under the entry.
 #[test]
 fn rows_in_groups_no_cell_holds_keep_mains_path() {
-    let src = include_str!("../../../../tests/neighbors/8846-tree-dropped-row/src/ShapeNeighbors.al");
+    let src = include_str!("../fixtures/8846-tree-dropped-row/ShapeNeighbors.al");
     let other = src.replace(
         "Initialize('G5', 'G1', 'G0', 0, 0, 0);",
         "Initialize('G7', 'G1', 'G0', 0, 0, 0);",

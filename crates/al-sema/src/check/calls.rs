@@ -385,7 +385,7 @@ impl<'a> Checker<'a> {
         // A bare call in a table that declares a procedure of a built-in Record method's name is the built-in on Rec when it does
         // not fit the procedure, as `Rec.` is (`member`): bare `Insert()` and `Get(1)` next to own Insert(Integer; Text; Boolean)
         // and Get(Record; Record) (corpus:table:"LT Y36 SameArity"/Delete, corpus:table:"LT Y36 SameArity"/Validate, corpus:table:"LT Y36 SameArity"/BareInsertAndGet, corpus:"LT Y36 SameArity"/Y36_SameArity_Insert_InsideTable), bare `Init()`
-        // next to Init(A; B) (corpus:"LT RcB Init"/QZ_TableInitOverload_NextToBuiltin, corpus:"LT RcB Init"/QZ_TableInitSameSignature_HidesBuiltin, fixtures QzInitOverload.al). The procedures come
+        // next to Init(A; B) (corpus:"LT RcB Init"/QZ_TableInitOverload_NextToBuiltin, corpus:"LT RcB Init"/QZ_TableInitSameSignature_HidesBuiltin, fixtures corpus:table:"LT QZ Init Row", corpus:table:"LT QZ Init Hide"). The procedures come
         // first, so they win a call both fit. Table extension code is not pinned.
         if !c.is_empty()
             && sc.rec_unqualified
@@ -658,7 +658,7 @@ impl<'a> Checker<'a> {
             }
             return Some(e);
         }
-        // `this.Id` in a query's own code: the running query's column (corpus queries/PRQueryOpenColumn.al `PeekThis`).
+        // `this.Id` in a query's own code: the running query's column (corpus:"PR Query Probe" `PeekThis`).
         if let Some(rec) = sc.rec.clone() {
             if matches!(rec, Ty::Object(ObjKind::Query, _)) && sc.self_obj == sc.oi {
                 if let Some(r) = self.field_res(sc, &rec, &n) {
@@ -865,7 +865,7 @@ impl<'a> Checker<'a> {
             return Some(E::Callable(base));
         }
         // A bare `Run()` / `Run(Rec)` in a codeunit's own code is `this.Run()`: the instance method on the running
-        // codeunit (corpus:"LT AJ This Run"/QZ_BareRun_WithOnRunCode, corpus:"LT AJ This Run"/QZ_BareRun_OnRunRaisesError, corpus:"LT AJ This Run"/QZ_BareRunRec_IfNotRun, fixtures QzBareRun.al). An own procedure
+        // codeunit (corpus:"LT AJ This Run"/QZ_BareRun_WithOnRunCode, corpus:"LT AJ This Run"/QZ_BareRun_OnRunRaisesError, corpus:"LT AJ This Run"/QZ_BareRunRec_IfNotRun, fixtures corpus:"LT QZ Bare Run", corpus:"LT QZ Bare Run Rec", corpus:"LT QZ Bare Run Error"). An own procedure
         // or variable named Run resolved above.
         if key == "run" && self.ws.objects[sc.oi].kind == ObjKind::Codeunit && sc.self_obj == sc.oi {
             let me = Ty::Object(ObjKind::Codeunit, self.ws.objects[sc.oi].name.as_str().into());

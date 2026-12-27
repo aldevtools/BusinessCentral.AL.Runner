@@ -8,11 +8,14 @@
 //! a trigger body of the report's or an extension's request page, or a procedure it calls (a codeunit procedure too), that
 //! writes a variable other than the log of the pins, raises, or calls anything but the pinned kinds keeps the refusal, and so do a call on
 //! a report variable and an error raised while the page is open (al-vm `pages/request_ext_triggers.rs`, marked by
-//! `ir::Report::request_page_ext_triggers`). Entry point: `admitted`.
+//! `ir::Report::request_page_ext_triggers`). The log the pins append to is the private `G += text` log (`text_append`) or the
+//! `Add` of the corpus's shared trace (`shared_trace_add`, corpus PR 2278), whose table write the VM refuses.
+//! Entry point: `admitted`.
 
-use crate::workspace::Workspace;
+use crate::workspace::{ObjKind, Resolution, Workspace};
 use al_syntax::ast;
 use al_syntax::{SyntaxKind, SyntaxNode};
+use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 
 /// Whether the triggers on the request pages of report `oi` (`base`, its `requestpage` section `request_section`) and of its
@@ -26,35 +29,32 @@ use std::collections::{HashMap, HashSet};
 /// - each extension's request page declares no variable; its triggers are OnOpenPage and OnClosePage of the page
 ///   (corpus:reportextension:"LT Y64 LP Report 2 Ext"; corpus:reportextension:"W3 RpExt Ext1", corpus:reportextension:"W3 RpExt Ext2") and OnAfterValidate in a `modify` of a field of
 ///   the report's request page (corpus:reportextension:"LT Y64 LP Report 2 Ext"); the bodies are of the pinned kinds (`pinned_body`).
+///
+/// `unpinned`: `ext_request_page::pinned_request_page` did not take the report. `Some` when admitted.
 pub(crate) fn admitted(
     ws: &Workspace,
-    oi: usize,
-    base: &ast::Object,
-    request_section: Option<&ast::Section>,
-    exts: &[(usize, ast::Object)],
-    changing: &[usize],
-) -> bool {
-    let Some(rp) = request_section else {
-        return false;
-    };
+    (oi, base, request_section): (usize, &ast::Object, Option<&ast::Section>),
+    (exts, changing): (&[(usize, ast::Object)], &[usize]),
+    unpinned: bool,
+) -> Option<Admitted> {
+    let rp = request_section.filter(|_| unpinned)?;
     let mut ids: Vec<usize> = exts.iter().map(|(e, _)| *e).collect();
     let mut runs: Vec<usize> = changing.to_vec();
     ids.sort_unstable();
     runs.sort_unstable();
     if ids.is_empty() || ids != runs || !exts.iter().all(|(e, _)| ws.objects[*e].app == ws.objects[oi].app) {
-        return false;
+        return None;
     }
     if super::ext_request_page::save_values(Some(rp)) || rp.var_decls().next().is_some() {
-        return false;
+        return None;
     }
-    let Some(base_triggers) = base_triggers(rp) else {
-        return false;
-    };
+    let base_triggers = base_triggers(rp)?;
     let base_globals: HashSet<String> = base
         .var_decls()
         .flat_map(|v| v.names())
         .map(|n| n.to_lowercase())
         .collect();
+    let traces = RefCell::new(Vec::new());
     let cx = Body {
         ws,
         e: oi,
@@ -65,10 +65,11 @@ pub(crate) fn admitted(
             .chain(base.routines())
             .collect(),
         globals: &base_globals,
+        traces: &traces,
     };
     let mut seen = HashSet::new();
     if !base_triggers.iter().all(|t| cx.routine(t, &mut seen)) {
-        return false;
+        return None;
     }
     let base_fields = field_names(rp);
     let globals: HashSet<String> = base
@@ -80,24 +81,33 @@ pub(crate) fn admitted(
     let mut any = false;
     for (e, ext) in exts {
         for page in ext.sections().filter(|s| s.name().eq_ignore_ascii_case("requestpage")) {
-            let Some(triggers) = extension_triggers(&page, &base_fields) else {
-                return false;
-            };
+            let triggers = extension_triggers(&page, &base_fields)?;
             let cx = Body {
                 ws,
                 e: *e,
                 owner: ext,
                 procs: page.triggers().filter(|r| !r.is_trigger()).collect(),
                 globals: &globals,
+                traces: &traces,
             };
             let mut seen = HashSet::new();
             if page.var_decls().next().is_some() || !triggers.iter().all(|t| cx.routine(t, &mut seen)) {
-                return false;
+                return None;
             }
             any |= !triggers.is_empty();
         }
     }
-    any
+    any.then(|| Admitted {
+        trace_tables: traces.into_inner(),
+        assumes: Vec::from_iter(order_assumption(ws, exts)),
+    })
+}
+
+/// What `admitted` found: the tables (object indices, `ir::Report::request_page_trace_tables`) that the `Add` of the shared trace
+/// writes (`shared_trace_add`), and the unprobed assumptions the triggers rest on (`order_assumption`).
+pub(crate) struct Admitted {
+    pub(crate) trace_tables: Vec<u32>,
+    pub(crate) assumes: Vec<al_builtins::assumptions::Assumption>,
 }
 
 /// The triggers of the report's request page `rp` when each is OnOpenPage or OnClosePage of the page or OnValidate of a field;
@@ -225,6 +235,8 @@ struct Body<'a> {
     owner: &'a ast::Object,
     procs: Vec<ast::Routine>,
     globals: &'a HashSet<String>,
+    /// The tables the shared trace `Add` calls seen write (`shared_trace_add`).
+    traces: &'a RefCell<Vec<u32>>,
 }
 
 impl Body<'_> {
@@ -298,7 +310,7 @@ impl Body<'_> {
                         .then(|| self.codeunit_global(&receiver))
                         .flatten()
                 });
-                codeunit.is_some_and(|cu| log_append(self.ws, cu, &member, args.len()))
+                codeunit.is_some_and(|cu| log_append(self.ws, cu, &member, args.len(), self.traces))
                     && args.iter().all(|a| self.expr(a, params, locals, false, seen))
             }
             _ => false,
@@ -340,11 +352,61 @@ impl Body<'_> {
     }
 }
 
+/// Procedure `name` of codeunit `cu`, called with `arity` arguments, is a log append the corpus pins: `text_append`, or
+/// `shared_trace_add`, whose table goes into `traces`.
+fn log_append(ws: &Workspace, cu: usize, name: &str, arity: usize, traces: &RefCell<Vec<u32>>) -> bool {
+    if text_append(ws, cu, name, arity) {
+        return true;
+    }
+    shared_trace_add(ws, cu, name, arity).is_some_and(|table| {
+        traces.borrow_mut().push(table);
+        true
+    })
+}
+
+/// The tokens of `n` (trivia left out), lower case, joined by one space.
+fn token_text(n: &SyntaxNode) -> String {
+    n.descendants_with_tokens()
+        .filter_map(|t| t.into_token())
+        .filter(|t| !t.kind().is_trivia())
+        .map(|t| t.text().to_lowercase())
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// The table (object index) that procedure `name` of codeunit `cu`, called with `arity` arguments, writes when it is the `Add` of
+/// the shared trace "SH Trace" (corpus a75932351e tests/al-language-support/_fixtures/SHTrace.Codeunit.al:10 (`SingleInstance`), :13 and :15 (`Lines`, `AlsoToTable`), :48-58 (`Add`), the log of the request page
+/// tests of corpus:"RXO Order Probe", corpus:"W3 RpExt Probe" and corpus:"LT Y64 LP Tests" since corpus PR 2278): the one procedure
+/// of that name, called with one argument, whose tokens equal those of the fixture's, in a codeunit whose globals `Lines` and
+/// `AlsoToTable` are those of the fixture. The tests run it with `AlsoToTable` false (each calls `Reset` first, none calls
+/// `WriteTable`); the `Insert` of the other state is not measured, so the VM refuses a write to the table while the page is
+/// open (al-vm `pages/request_ext_triggers.rs`).
+fn shared_trace_add(ws: &Workspace, cu: usize, name: &str, arity: usize) -> Option<u32> {
+    const ADD: &str = "procedure add ( line : text ) var entry : record \"sh trace entry\" ; begin lines . add ( line ) ; \
+         if alsototable then begin entry . line := copystr ( line , 1 , maxstrlen ( entry . line ) ) ; entry . insert ( ) ; end ; end ;";
+    let codeunit = ws.object_ast(cu);
+    let global_is = |g: &str, decl: &str| global(&codeunit, g).is_some_and(|v| token_text(v.syntax()) == decl);
+    let mut named = codeunit.routines().filter(|r| r.name().eq_ignore_ascii_case(name));
+    let (Some(p), None) = (named.next(), named.next()) else {
+        return None;
+    };
+    let entry = p.local_var_decls().next()?.type_ref()?;
+    (arity == 1
+        && token_text(p.syntax()) == ADD
+        && global_is("Lines", "lines : list of [ text ] ;")
+        && global_is("AlsoToTable", "alsototable : boolean ;"))
+    .then_some(())?;
+    match ws.resolve_ref(ws.objects[cu].file, ObjKind::Table, &entry.object_name_parts()) {
+        Resolution::Found(t) => u32::try_from(t).ok(),
+        _ => None,
+    }
+}
+
 /// Procedure `name` of codeunit `cu`, called with `arity` arguments, is the log append of corpus:"W3 RpExt Log"/Add and
 /// corpus:"LT Y64 LP Log"/Add, corpus:"LT Y64 LP Log"/Take: the one procedure of that name, with the default access, no attribute, no return value, no
 /// local variable, `arity` by-value `Text` parameters, and a body of statements `G += ` a text literal, a parameter or `+`
 /// of those, where `G` is a `Text` global of the codeunit.
-fn log_append(ws: &Workspace, cu: usize, name: &str, arity: usize) -> bool {
+fn text_append(ws: &Workspace, cu: usize, name: &str, arity: usize) -> bool {
     let codeunit = ws.object_ast(cu);
     let mut named = codeunit.routines().filter(|r| r.name().eq_ignore_ascii_case(name));
     let (Some(p), None) = (named.next(), named.next()) else {

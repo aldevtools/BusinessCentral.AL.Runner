@@ -50,12 +50,44 @@ pub(super) fn canonical_name(name: &str) -> Option<&'static str> {
     KNOWN_NAMES.iter().copied().find(|k| k.eq_ignore_ascii_case(name))
 }
 
+/// The canonical names .NET has for response headers only. A response header first added under one of them in another case is
+/// listed canonically (corpus PR 2528 follow-up, http-secret-header-names). They are no `KNOWN_NAMES`: no other rule reads them.
+const RESPONSE_NAMES: &[&str] = &[
+    "Accept-Ranges",
+    "Age",
+    "ETag",
+    "Location",
+    "Proxy-Authenticate",
+    "Retry-After",
+    "Server",
+    "Vary",
+    "WWW-Authenticate",
+];
+
+/// The same for every header collection, text and SecretText (corpus PR 2558, http-secret-header-names).
+const COOKIE_NAMES: &[&str] = &["Cookie", "Set-Cookie"];
+
 /// The name a header is stored under. A known header written in another case than .NET's canonical form is stored canonically, in
 /// all 39 known names and on request, content and response headers (corpus:"LT Hdr198 Name Request",
 /// corpus:"LT Hdr198 Name Content", corpus:"LT Hdr198 Name Response": `keys=1:Accept-Charset`); a custom name keeps its first case (corpus:"LT Hdr198 Custom Names").
-pub(super) fn stored_name(items: &[(String, Vec<String>)], name: &str) -> Result<String, Signal> {
-    if let Some((n, _)) = find(items, name) {
-        return Ok(n.clone());
+pub(super) fn stored_name(items: &[Header], name: &str, kind: HeaderKind) -> Result<String, Signal> {
+    if let Some(h) = find(items, name) {
+        return Ok(h.name.clone());
+    }
+    let response: &[&str] = if matches!(kind, HeaderKind::Response) {
+        RESPONSE_NAMES
+    } else {
+        &[]
+    };
+    if let Some(known) = COOKIE_NAMES
+        .iter()
+        .chain(response)
+        .find(|k| k.eq_ignore_ascii_case(name))
+    {
+        if *known != name {
+            assume(crate::assumptions::Assumption::HttpSecretHeaderNames);
+        }
+        return Ok(known.to_string());
     }
     Ok(canonical_name(name).map_or_else(|| name.to_string(), str::to_string))
 }
@@ -328,16 +360,16 @@ pub(super) fn typed_add(bag: &HeaderBag, name: &str, value: &str) -> Result<Opti
             }
         }
         "cache-control" => {
-            let old: Vec<String> = existing.map(|(_, v)| v.clone()).unwrap_or_default();
+            let old: Vec<String> = existing.map(|h| h.values.clone()).unwrap_or_default();
             match cache_control(&old, value)? {
-                Some(merged) if merged.is_empty() => Ok(Some(Typed {
-                    values: Vec::new(),
-                    replace: true,
-                })),
-                Some(merged) => Ok(Some(Typed {
-                    values: vec![merged],
-                    replace: true,
-                })),
+                Some(merged) => {
+                    // A first value without a directive, which only `TryAddWithoutValidation` stores, stays in front of
+                    // the merged ones (assumption http-secret-header-names).
+                    let mut values: Vec<String> =
+                        old.into_iter().take(1).filter(|v| split_list(v).is_empty()).collect();
+                    values.extend(Some(merged).filter(|m| !m.is_empty()));
+                    Ok(Some(Typed { values, replace: true }))
+                }
                 None => fail(),
             }
         }

@@ -139,8 +139,9 @@ pub struct Args {
     pub awaiting_assumptions: bool,
     /// `--summary` (with `--awaiting-assumptions`): one line, the oldest entry first.
     pub summary: bool,
-    /// `--update-awaiting-pending` (with `--awaiting-assumptions`): rewrite `metrics/awaiting-pending.txt`; it adds an
-    /// id only at a new corpus pin (ADR-081, `awaiting_pending.rs`).
+    /// `--update-awaiting-pending` (with `--awaiting-assumptions`): rewrite `metrics/awaiting-pending.txt` (the serving
+    /// ids and the pending-removal rows) by one rename; it adds an id or row only at a new corpus pin (ADR-081,
+    /// `awaiting_pending.rs`).
     pub update_awaiting_pending: bool,
     /// `--apply-removals` (with `--awaiting-assumptions`): remove each landed entry whose removal plan is automatic
     /// (ADR-081 decision 3, `awaiting_remove::plan`).
@@ -433,9 +434,14 @@ INPUT
   --test-runner R             builtin (default), microsoft (runner 130450 run as BcContainerHelper runs it;
                               not on the TestRunnerHub path of the newer majors) or a runner codeunit id (ADR-066)
   --no-download               never fetch a dependency app from the artifact feed
-  --environment ENV           the server Environment Information describes: saas (default, as probed) or
+  --environment ENV           the server Environment Information describes: saas (default, a sandbox) or
                               onprem (IsSaaS and IsSandbox No until a test library changes them;
-                              an unprobed assumption Microsoft's suites need)
+                              an unprobed assumption Microsoft's suites need). On saas, IsOnPrem and
+                              ApplicationIdentifier follow metrics/measured-server.txt; al-runner answers
+                              Yes and 'NAV'. After the next corpus update the two answer differently
+                              until issue 12168 is closed: on the measured container the tenant id is
+                              'common', so code that expects a Guid there fails when IsOnPrem is No;
+                              an online sandbox is not measured
   --companies NAMES|all       the companies of the database, session company first, comma separated (or `all`):
                               per-company install code of the apps under test runs once in each (ADR-046).
                               Default: `companies` in oracle.toml, else one company

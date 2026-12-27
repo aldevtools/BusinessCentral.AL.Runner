@@ -72,7 +72,7 @@ pub(super) fn declared_rec_refusal(
 impl Lowerer<'_> {
     /// `Rec` in a codeunit without Subtype that declares main's global `Rec` (`declared_rec_refusal`). In a plain global
     /// procedure it is the declared variable; in OnRun it is the record given to Codeunit.Run (the implicit slot, main's
-    /// result). corpus:"TNBSF Tests"/GlobalRecVariable_BareNames_Source GlobalRecVariable_BareNames_Source:
+    /// result). corpus:"TNBSF Tests"/GlobalRecVariable_BareNames_Source:
     /// `Proc.RecUserId` = the global, `OnRun.RecUserId` = the run record. Every other routine refuses: main's one slot reads the run record there
     /// after Codeunit.Run, and BC's value is not measured. A codeunit with a Subtype records no declared slot and keeps
     /// main's one slot.

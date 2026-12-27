@@ -311,8 +311,10 @@ fn walk_routine<V: RefVisitor>(r: &mut Routine, v: &mut V) {
         container: _,
         expr_tys: _,
         reads_var_max_len: _,
+        has_with: _,
         local: _,
         internal: _,
+        signature: _,
     } = r;
     field_opt(v, field, TableOf::Trigger);
     for a in attributes {
@@ -328,7 +330,7 @@ fn walk_routine<V: RefVisitor>(r: &mut Routine, v: &mut V) {
         match publisher {
             PublisherRef::NotSubscriber | PublisherRef::Unread | PublisherRef::NotVisible => {}
             PublisherRef::Only(o) => object32(v, o),
-            PublisherRef::Picked { object, twins } => {
+            PublisherRef::Picked { object, twins } | PublisherRef::PickedAssumed { object, twins } => {
                 object32(v, object);
                 twins.iter_mut().for_each(|t| object32(v, t));
             }
@@ -593,6 +595,10 @@ fn walk_expr<V: RefVisitor>(e: &mut Expr, v: &mut V) {
             walk_expr(a, v);
             walk_expr(b, v);
         }
+        Expr::IndexOf(a, _, idx) => {
+            walk_expr(a, v);
+            idx.iter_mut().for_each(|x| walk_expr(x, v));
+        }
         Expr::DotNetOperand(x, _) => walk_expr(x, v),
         Expr::Builtin {
             id: _,
@@ -631,8 +637,10 @@ pub fn walk_table_contribution<V: RefVisitor>(c: &mut crate::sym::TableContribut
     let crate::sym::TableContribution {
         fields,
         keys,
+        file_order: _,
         modifies,
         properties: _,
+        declares_removed_key: _,
     } = c;
     for f in fields {
         walk_field(f, v);
@@ -667,6 +675,10 @@ fn walk_table<V: RefVisitor>(t: &mut Table, v: &mut V) {
         unique_keys: _,
         key_props: _,
         key_declared_in,
+        removed_key_declared_in,
+        removed_keys,
+        key_order_assumed: _,
+        removed_row_order_assumed: _,
         per_company: _,
         extensions,
         unsupported: _,
@@ -674,7 +686,10 @@ fn walk_table<V: RefVisitor>(t: &mut Table, v: &mut V) {
     for d in key_declared_in.iter_mut().flatten() {
         object32(v, d);
     }
-    for k in keys {
+    for d in removed_key_declared_in {
+        object32(v, d);
+    }
+    for k in keys.iter_mut().chain(removed_keys.iter_mut().map(|r| &mut r.fields)) {
         for f in k {
             fld(v, f, TableOf::Own);
         }
@@ -705,14 +720,18 @@ fn walk_field<V: RefVisitor>(f: &mut Field, v: &mut V) {
         on_lookup,
         caption_class,
         caption_class_refusal: _,
-        caption_modified: _,
+        caption_set_by: _,
+        option_caption_modified_by: _,
         auto_format_expression,
         auto_format_refusal: _,
         properties: _,
         relation_arms,
         relation_meta,
         relation_runtime,
+        relation_mixed,
+        relation_by_text,
         relation_texts: _,
+        relation_set_by: _,
         flow_filter: _,
         tdd_length_unknown: _,
         calc,
@@ -741,7 +760,12 @@ fn walk_field<V: RefVisitor>(f: &mut Field, v: &mut V) {
     if let Some(p) = auto_format_expression {
         pair(v, p);
     }
-    for a in relation_arms.iter_mut().chain(relation_runtime.iter_mut()) {
+    for a in relation_arms
+        .iter_mut()
+        .chain(relation_runtime.iter_mut())
+        .chain(relation_mixed.iter_mut())
+        .chain(relation_by_text.iter_mut())
+    {
         let RelationArm {
             conditions,
             table,
@@ -780,6 +804,7 @@ fn walk_field<V: RefVisitor>(f: &mut Field, v: &mut V) {
             conditions,
             filters: _,
             values: _,
+            blank_member: _,
             table,
             field,
         } = m;
@@ -838,6 +863,8 @@ fn walk_page<V: RefVisitor>(p: &mut Page, v: &mut V) {
         action_areas: _,
         big_integer_expressions: _,
         restricted_refusals: _,
+        dropped_parts: _,
+        user_controls: _,
     } = p;
     // The page each part shows, before the walk renumbers it (a `Provider` link reads the row of
     // another part).
@@ -924,6 +951,7 @@ fn walk_control<V: RefVisitor>(
         ext_triggers,
         caption_modifies,
         ext_replaced: _,
+        ext_modifies,
         run_object,
         action_ref: _,
         prop_texts: _,
@@ -994,6 +1022,9 @@ fn walk_control<V: RefVisitor>(
     for (ext, _) in caption_modifies {
         obj(v, ext);
     }
+    for ext in ext_modifies {
+        obj(v, ext);
+    }
     if let Some(r) = run_object {
         let RunObject {
             kind: _,
@@ -1028,6 +1059,7 @@ fn walk_query<V: RefVisitor>(q: &mut Query, v: &mut V) {
             table,
             parent: _,
             left_outer: _,
+            inner_by_column_filter: _,
             right_outer: _,
             link,
             link_items,
@@ -1084,6 +1116,7 @@ fn walk_xmlport<V: RefVisitor>(x: &mut XmlPort, v: &mut V) {
         xml_utf8: _,
         namespaces: _,
         default_ns: _,
+        default_ns_declared: _,
         udn_root_prefix: _,
         inline_schema: _,
         use_lax: _,
@@ -1198,7 +1231,9 @@ fn walk_report_column<V: RefVisitor>(c: &mut ReportColumn, table: TableOf, v: &m
         option_caption_ml: _,
         auto_format_type: _,
         auto_format_expression: _,
+        format_routine: _,
         source_syntax: _,
+        source_calls_procedure: _,
         places_table,
         places_field,
         measured_field: _,
@@ -1224,11 +1259,13 @@ fn walk_report<V: RefVisitor>(r: &mut Report, v: &mut V) {
         on_pre_rendering: _,
         extensions,
         assumes: _,
+        independent_extension_apps: _,
         dependency_items: _,
         request_flag_slot: _,
         request_rec_routines: _,
         request_page_ok_only: _,
         request_page_ext_triggers: _,
+        request_page_trace_tables,
         request_page_assumes: _,
         bare_processing_only: _,
         output: _,
@@ -1238,6 +1275,7 @@ fn walk_report<V: RefVisitor>(r: &mut Report, v: &mut V) {
         caption_attributes: _,
         format_region: _,
         excel_multiple_data_sheets: _,
+        dataset_limit: _,
         declares_globals: _,
         about_title: _,
         about_text: _,
@@ -1261,6 +1299,9 @@ fn walk_report<V: RefVisitor>(r: &mut Report, v: &mut V) {
     for e in extensions {
         obj(v, e);
     }
+    for t in request_page_trace_tables {
+        object32(v, t);
+    }
 }
 
 fn walk_report_ext<V: RefVisitor>(e: &mut ReportExt, v: &mut V) {
@@ -1268,6 +1309,7 @@ fn walk_report_ext<V: RefVisitor>(e: &mut ReportExt, v: &mut V) {
         base,
         on_pre: _,
         on_post: _,
+        on_pre_rendering: _,
         aliases,
         modifies,
         added,

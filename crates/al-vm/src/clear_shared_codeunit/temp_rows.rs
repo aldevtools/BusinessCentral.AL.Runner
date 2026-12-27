@@ -40,11 +40,17 @@ impl Session {
                 // a Codeunit global; an Interface global keeps main's answer (neighbor TableNoOwner_BoundStoreInInterface).
                 !keep.contains(i)
                     && self.codeunit_global(owner, *i)
-                    && matches!(v, Value::Codeunit(rc) if self.plain_codeunit(rc.borrow().object as usize)
-                        && Rc::strong_count(rc) == 2)
+                    && matches!(v, Value::Codeunit(rc) if self.plain_codeunit(rc.borrow().object as usize))
                     && self.holds_bound_codeunit(v)
                     && self.temp_hold(v) == TempHold::Rows
-                    && self.measured_cell(owner, v, Holding::Written, TempHold::Rows, site)
+                    && match v {
+                        Value::Codeunit(rc) if Rc::strong_count(rc) == 2 => {
+                            self.measured_cell(owner, v, Holding::Written, TempHold::Rows, site)
+                                || self.tableno_in_store(site, owner)
+                        }
+                        Value::Codeunit(rc) => self.tableno_owner_alias(site, owner, *i, rc),
+                        _ => false,
+                    }
             })
             .map(|(i, _)| i)
             .collect()

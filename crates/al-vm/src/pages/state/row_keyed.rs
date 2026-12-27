@@ -17,10 +17,24 @@ use std::mem::Discriminant;
 
 /// Whether two row keys name one row: as many values, each equal to the other's by `ops::compare`.
 pub fn same_key(a: &[Value], b: &[Value]) -> bool {
+    #[cfg(test)]
+    COMPARED.with(|c| c.set(c.get() + 1));
     a.len() == b.len()
         && a.iter()
             .zip(b)
             .all(|(a, b)| al_builtins::ops::compare(a, b).is_ok_and(|o| o.is_eq()))
+}
+
+#[cfg(test)]
+thread_local! {
+    /// The pairs of keys `same_key` compared on this thread.
+    static COMPARED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// The pairs of keys `same_key` compared on this thread so far.
+#[cfg(test)]
+pub(super) fn compared() -> usize {
+    COMPARED.with(std::cell::Cell::get)
 }
 
 /// A value per row key, in the order the rows were first noted. A key that names the row of an entry (`same_key`) finds that
@@ -76,11 +90,7 @@ impl<T> RowKeyed<T> {
     /// The first entry noted whose key names the row `key` names. Two keys of one shape that compare equal hash alike, so an
     /// entry that matches a hashed key is in its bucket or apart.
     fn find(&self, key: &[Value]) -> Option<usize> {
-        let matches = |i: &usize| {
-            #[cfg(test)]
-            tests::COMPARED.with(|c| c.set(c.get() + 1));
-            same_key(&self.entries[*i].0, key)
-        };
+        let matches = |i: &usize| same_key(&self.entries[*i].0, key);
         match self.shape.as_deref().and_then(|shape| Self::hash_of(key, shape)) {
             Some(h) => {
                 let hashed = self.hashed.get(&h).and_then(|b| b.iter().find(|i| matches(i)));
@@ -142,11 +152,6 @@ impl<T> RowKeyed<T> {
 mod tests {
     use super::*;
 
-    thread_local! {
-        /// The keys `find` compared with on this thread.
-        pub(super) static COMPARED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
-    }
-
     /// A lookup by a key of the noted shape compares it with the entries of its bucket only, not with every entry: 10,000
     /// rows of one shape are all hashed, and finding each compares a few keys (a search over every entry compares 5,000 on
     /// average). Guards the index without timing.
@@ -158,9 +163,9 @@ mod tests {
         }
         assert!(rows.apart.is_empty());
         assert!(rows.hashed.values().all(|b| b.len() <= 2));
-        COMPARED.with(|c| c.set(0));
+        let before = compared();
         assert!((0..10_000).all(|n| rows.contains(&key(n))));
-        let compared = COMPARED.with(std::cell::Cell::get);
+        let compared = compared() - before;
         assert!(compared <= 20_000, "10,000 lookups compared {compared} keys");
     }
 

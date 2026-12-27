@@ -13,6 +13,7 @@ mod baseline_roots;
 pub mod cache_gc;
 pub mod capture;
 pub mod company_data;
+mod company_open_marks;
 pub mod compile_cache;
 pub mod coverage;
 mod cpuclock;
@@ -46,6 +47,7 @@ mod login_replay;
 mod login_start;
 mod login_wrapper_cache;
 pub mod observe;
+mod open_order_apps;
 mod partner_login;
 pub mod profiling;
 pub mod reach;
@@ -60,6 +62,7 @@ pub mod switches;
 pub mod target;
 pub mod test_suites;
 pub mod workspace_cache;
+mod write_reach;
 
 /// Stack of the thread a front end runs the whole run on (`al-runner`, `al-test-cli`), and of every thread of the
 /// compile's own rayon pool (`runtime::compile_halt`): the checker and the lowerer recurse once per level of the code's
