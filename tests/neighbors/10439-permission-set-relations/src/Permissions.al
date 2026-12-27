@@ -31,7 +31,7 @@ permissionset 54441 "NB39 P METAINDIRECT"
     Assignable = true;
     Permissions = tabledata "Metadata Permission Set Rel." = r;
 }
-permissionset 54442 "NB39 P TENANTINDIRECT"
+permissionset 54442 "NB39 P TENINDIRECT"
 {
     Assignable = true;
     Permissions = tabledata "Tenant Permission Set Rel." = r;
@@ -172,6 +172,6 @@ codeunit 54450 "NB39 Permission Sessions"
     [Test]
     procedure MockTenantOnlyIndirect_AllShapes()
     begin
-        Check('m=3;t=1;b=4', Observed('NB39 P TENANTINDIRECT'));
+        Check('m=3;t=1;b=4', Observed('NB39 P TENINDIRECT'));
     end;
 }
