@@ -360,8 +360,7 @@ impl Session {
         }
         let rec = self.page_rec(st);
         let table = self.table(&rec).ok()?;
-        let version = crate::stale_rename::row_version(&table, &rec.borrow().fields);
-        version
+        crate::stale_rename::row_version(&table, &rec.borrow().fields)
     }
 
     /// The scan's OnValidate starts: a save the page made before it is not the validation's.
