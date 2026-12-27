@@ -146,13 +146,10 @@ impl Session {
             return self.new_action(st);
         };
         let from = match &line.stood {
-            _ if line.cursor.is_some() => None,
-            Stood::Row(row) => Some(row.clone()),
+            _ if line.cursor.is_some() && line.main_refuses => None,
+            Stood::Row(row) if line.cursor.is_none() => Some(row.clone()),
             _ => return self.new_action(st),
         };
-        if line.cursor.is_some() && !line.main_refuses {
-            return self.new_action(st);
-        }
         // OnNewRecord sees another xRec than before these rules. Else the line owes the id: a value typed on it answers as
         // before them and takes none.
         let seen = line.main_refused() || self.new_record_reads_row(st);
@@ -160,13 +157,12 @@ impl Session {
             assume(Assumption::ListHeaderFilterNewLine);
         }
         let owes = !seen && !self.line_unseen(st, &line);
-        if let Some(row) = from {
-            let last = st.borrow().window.last().map(|w| w.key.clone());
-            let last = match last {
-                Some(key) => self.stand_on(st, &key, false)?,
-                None => None,
-            };
-            self.put_back(st, last.as_ref().unwrap_or(&row), None)?;
+        let last = match self.filter_line_last_row(st)? {
+            Some((key, _)) => self.stand_on(st, &key, false)?.map(Rc::new),
+            None => None,
+        };
+        if let Some(row) = last.or(from) {
+            self.put_back(st, &row, None)?;
         }
         let answer = self.new_action(st)?;
         let mut s = st.borrow_mut();

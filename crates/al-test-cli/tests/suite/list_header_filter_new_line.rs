@@ -936,6 +936,69 @@ page 50110 "HF Shown Rows"
         Shown: Text;
 }
 
+page 50123 "HF XRec Rows"
+{
+    PageType = List;
+    SourceTable = "HF Row";
+    DelayedInsert = true;
+
+    layout
+    {
+        area(Content)
+        {
+            field(BatchCtl; BatchFilter)
+            {
+                trigger OnValidate()
+                begin
+                    Rec.SetRange(Batch, BatchFilter);
+                    CurrPage.Update(false);
+                end;
+            }
+            repeater(Lines)
+            {
+                field(NoCtl; Rec."No.") { }
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(Nothing)
+            {
+                trigger OnAction()
+                begin
+                end;
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Rec.SetRange(Batch, BatchFilter);
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Trace.Add('R' + Rec."No." + '/' + xRec."No." + ';');
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    begin
+        Trace.Add('C' + Rec."No." + '/' + xRec."No." + ';');
+    end;
+
+    trigger OnNewRecord(BelowxRec: Boolean)
+    begin
+        Trace.Add('N/' + xRec."No." + ';');
+    end;
+
+    var
+        Trace: Codeunit "HF Trace";
+        BatchFilter: Integer;
+}
+
 codeunit 50100 "HF Tests"
 {
     Subtype = Test;
@@ -1579,6 +1642,53 @@ codeunit 50100 "HF Tests"
         P.Close();
     end;
 
+    local procedure KeyRows(Batch: Integer; First: Integer; Last: Integer)
+    var
+        Row: Record "HF Row";
+        I: Integer;
+    begin
+        Row.Batch := Batch;
+        for I := First to Last do begin
+            Row."No." := CopyStr(Format(1000 + I), 2);
+            Row.Insert();
+        end;
+    end;
+
+    [Test]
+    procedure XRecOnTheLineAndItsRows()
+    var
+        Trace: Codeunit "HF Trace";
+        P: TestPage "HF XRec Rows";
+    begin
+        KeyRows(3, 1, 4);
+        KeyRows(4, 201, 203);
+        P.OpenEdit();
+        Trace.Take();
+        P.BatchCtl.SetValue(4);
+        Same('R201/;R202/201;R203/202;R201/203;R201/201;C201/;N/203;C/;', Trace.Take());
+        P.BatchCtl.SetValue(3);
+        Same('R001/;R002/001;R003/002;R004/003;R001/004;R001/001;C001/201;N/004;C/;', Trace.Take());
+        P.Nothing.Invoke();
+        Same('R/;R001/;R001/001;R002/001;R003/002;R004/003;R001/004;R001/001;C001/001;N/004;C/;', Trace.Take());
+        P.Close();
+    end;
+
+    [Test]
+    procedure XRecOfNewOnAViewNotLoadedToItsEnd()
+    var
+        Trace: Codeunit "HF Trace";
+        P: TestPage "HF XRec Rows";
+    begin
+        KeyRows(3, 1, 45);
+        P.OpenEdit();
+        P.BatchCtl.SetValue(3);
+        Same('001', P.NoCtl.Value());
+        Trace.Take();
+        P.New();
+        Same('N/045;C/;', Trace.Take());
+        P.Close();
+    end;
+
     [Test]
     procedure NewThenClose()
     var
@@ -1750,6 +1860,20 @@ fn the_id_of_a_refresh_and_of_new_depends_on_what_is_pinned_and_seen() {
             ("RefreshOfThreeRows", PASS, true),
             ("RefreshOfOwnTriggers", PASS, false),
             ("NewThenClose", PASS, true),
+        ],
+    );
+}
+
+/// BC 28 series: OnNewRecord sees the last row of the view as xRec, also where the page holds fewer rows; the next row trigger
+/// after the line sees a blank one, and OnAfterGetCurrRecord on a row the row that was current before (the cells
+/// c_XA_4_Second, c_XA_4_Action and c_XA_45_New).
+#[test]
+fn the_line_sees_the_last_row_of_the_view_as_xrec_and_the_rows_see_the_ones_before() {
+    check(
+        &run(SRC, "HF Tests"),
+        &[
+            ("XRecOnTheLineAndItsRows", PASS, true),
+            ("XRecOfNewOnAViewNotLoadedToItsEnd", PASS, true),
         ],
     );
 }

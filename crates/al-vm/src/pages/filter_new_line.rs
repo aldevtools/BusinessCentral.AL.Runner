@@ -447,14 +447,13 @@ impl Session {
     /// that row now, so what OnAfterGetCurrRecord did to Rec counts too.
     fn stand_on(&mut self, st: &St, key: &Key, current: bool) -> Result<Option<RowStand>, Signal> {
         let page = self.page_rec(st);
-        let shown = st
-            .borrow()
-            .window
-            .iter()
-            .find(|w| Self::same_key(&w.key, key))
-            .map(|w| w.shown.clone());
-        let Some(shown) = shown else {
-            return Ok(None);
+        let held = self.shown_of(st, key);
+        let shown = match held {
+            Some(shown) => shown,
+            None => match self.row_in_view(&page, key)? {
+                Some(row) => row.borrow().fields.to_vec(),
+                None => return Ok(None),
+            },
         };
         let shown = if current { page.borrow().fields.to_vec() } else { shown };
         let rec = Rc::new(RefCell::new(page.borrow().clone()));
@@ -961,24 +960,48 @@ impl Session {
             self.client_read(st, line, row)?;
         }
         let read = self.client_read(st, line, row)?;
+        // On a row OnAfterGetCurrRecord sees the row that was the current one before, also when the line showed in between.
+        st.borrow_mut().agcr_after_new = false;
         if let Some(w) = st.borrow_mut().window.iter_mut().find(|w| Self::same_key(&w.key, &key)) {
             *w = read;
         }
         self.current_record_trigger(st, before)
     }
 
-    /// The page shows its new-row line: OnNewRecord, whose xRec is the last row the page holds (BC 28.5, some of these cells are
-    /// in corpus pull request 2937, the e_ cells: they show the last row of the view; a view not loaded to its end is not
-    /// measured), then OnAfterGetCurrRecord for the blank Rec. The state is off the page here, so `end_filter_line` does not
-    /// see it.
+    /// The page shows its new-row line: OnNewRecord, whose xRec is the last row of the view (`filter_line_last_row`), then
+    /// OnAfterGetCurrRecord for the blank Rec. The next OnAfterGetRecord sees the line as xRec, a blank row (corpus pull request
+    /// 2937). The state is off the page here, so `end_filter_line` does not see it.
     fn client_line(&mut self, st: &St, line: &mut FilterLine) -> Result<(), Signal> {
-        let last = st.borrow().window.last().map(|w| w.shown.clone());
-        if let Some(last) = last {
+        if let Some((_, last)) = self.filter_line_last_row(st)? {
             self.set_xrec_fields(st, last);
         }
         self.land_on_new_line(st)?;
+        let on_line = self.page_rec(st).borrow().fields.to_vec();
+        st.borrow_mut().agr_xrec = Some(on_line);
         (line.cursor, line.server) = (None, None);
         Ok(())
+    }
+
+    /// The last row of the view in its order, held by the page or not, with the values the page shows for a row it holds.
+    fn filter_line_last_row(&mut self, st: &St) -> Result<Option<(Key, Vec<Value>)>, Signal> {
+        let probe = Rc::new(RefCell::new(self.page_rec(st).borrow().clone()));
+        self.ret_used = true;
+        let found = self.record_op(al_builtins::record_op::RecordOp::FindLast, &probe, &mut [])?;
+        if !matches!(found, Value::Boolean(true)) {
+            return Ok(None);
+        }
+        let key = self.row_key(&probe)?;
+        let shown = self
+            .shown_of(st, &key)
+            .unwrap_or_else(|| probe.borrow().fields.to_vec());
+        Ok(Some((key, shown)))
+    }
+
+    /// The values the page shows for the row with key `key`, when it holds that row.
+    fn shown_of(&self, st: &St, key: &Key) -> Option<Vec<Value>> {
+        let s = st.borrow();
+        let held = s.window.iter().find(|w| Self::same_key(&w.key, key));
+        held.map(|w| w.shown.clone())
     }
 
     /// The rows of the view around the row `on` stands on: before it up to one more than three loads, from it on two loads.
