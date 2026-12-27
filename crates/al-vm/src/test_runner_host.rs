@@ -133,6 +133,7 @@ impl Session {
             // (corpus:"Test Codeunit Recursion Depth", corpus:"Test Write Tx Test Boundary": a TransactionModel None
             // test has no transaction of a surrounding `Codeunit.Run`).
             let depth = std::mem::take(&mut self.depth);
+            let calls_before = std::mem::take(&mut self.started_open.chain.calls_before);
             let world = std::mem::take(&mut self.tx.tx_world);
             let tries = std::mem::take(&mut self.tx.used_tries);
             let set_aside = std::mem::take(&mut self.tx.set_aside_tries);
@@ -151,6 +152,7 @@ impl Session {
                     .map_err(Signal::unsupported),
             });
             self.depth = depth;
+            self.started_open.chain.calls_before = calls_before;
             self.tx.tx_world = world;
             self.tx.used_tries = tries;
             self.tx.set_aside_tries = set_aside;
