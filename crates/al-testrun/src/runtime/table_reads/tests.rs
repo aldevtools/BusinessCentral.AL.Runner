@@ -245,10 +245,9 @@ fn kept_co(objects: &str, codeunit: &str) -> Option<bool> {
     }
 }
 
-// Review of PR 8275 (HIGH 1), one fact at a time: a routine that only reads Co keeps nothing; a write, a RecordRef
-// opened on Co (also without a write) and a record of Co that leaves the routine keep Co; a run by id, a RecordRef
-// opened on a table known only at run time, a RecordRef or FieldRef from outside and a record call on a returned
-// record keep every table.
+// Review of PR 8275 (HIGH 1), one fact at a time: a routine that only reads Co (through records or RecordRefs) keeps
+// nothing; a write and a record of Co that leaves the routine keep Co; a run by id, a RecordRef or FieldRef from outside
+// and a record call on a returned record keep every table.
 #[test]
 fn what_a_routine_keeps_of_the_tables_it_reaches() {
     assert_eq!(
@@ -264,7 +263,8 @@ fn what_a_routine_keeps_of_the_tables_it_reaches() {
             "",
             "procedure P() var RecRef: RecordRef; begin RecRef.Open(Database::Co); end;"
         ),
-        Some(true)
+        // corpus-pr2956: TiReadEventTests.RecordRefOpenConstant_OneRow_ReadsRaiseNoTableEvent
+        Some(false)
     );
     assert_eq!(
         kept_co("", "procedure P() R: Record Co; begin if R.Get('A') then; end;"),
@@ -281,7 +281,8 @@ fn what_a_routine_keeps_of_the_tables_it_reaches() {
             "",
             "procedure P() var RecRef: RecordRef; Id: Integer; begin RecRef.Open(Id); end;"
         ),
-        None
+        // corpus-pr2956: TiReadEventTests.RecordRefOpenVariable_OneRow_ReadsRaiseNoTableEvent
+        Some(false)
     );
     assert_eq!(kept_co("", "procedure P(RecRef: RecordRef) begin end;"), None);
     assert_eq!(kept_co("", "procedure P(var FldRef: FieldRef) begin end;"), None);
@@ -296,7 +297,7 @@ fn what_a_routine_keeps_of_the_tables_it_reaches() {
 }
 
 // The walk decides per table over every routine it visits: a routine visited after one that only reads Co and keeps
-// Co (here a callee that opens a RecordRef on Co) brings Co's delete subscriber back into the reach.
+// Co (here a callee that deletes through a RecordRef on Co) brings Co's delete subscriber back into the reach.
 #[test]
 fn a_later_routine_that_keeps_the_table_brings_its_subscribers_back() {
     let l = lowered(&format!(
@@ -304,7 +305,7 @@ fn a_later_routine_that_keeps_the_table_brings_its_subscribers_back() {
             [EventSubscriber(ObjectType::Table, Database::Co, 'OnAfterDeleteEvent', '', false, false)]
             local procedure Deleted(var Rec: Record Co) begin end; }}
         codeunit 50304 C {{ procedure Reads() var R: Record Co; begin if R.IsEmpty() then; Opens(); end;
-            local procedure Opens() var RecRef: RecordRef; begin RecRef.Open(Database::Co); end; }}"
+            local procedure Opens() var RecRef: RecordRef; begin RecRef.Open(Database::Co); RecRef.Delete(); end; }}"
     ));
     let engine = al_vm::Engine::new(l.program.clone(), Vec::new());
     let objs = &l.program.objects;
@@ -336,8 +337,8 @@ fn the_platform_s_system_flowfields_keep_a_table_measured() {
 }
 
 // al-runner corpus bump, codeunit 75438 "LT NCI Subs" (TryRef, TryMs): a RecordRef the routine only reads raises no
-// table event, also when its table number is known only at run time (a table number known statically still keeps that
-// table). One write, one Validate or one RecordRef handed on keeps the full reach.
+// table event, whether its table number is known statically or only at run time. One write, one Validate, one unlisted
+// call or one RecordRef handed on keeps what main keeps: every table for a number known at run time.
 #[test]
 fn a_recordref_the_routine_only_reads_keeps_no_table() {
     let reads = "procedure P() var Ref: RecordRef; Copy: RecordRef; F: FieldRef; Id: RecordId; No: Integer; V: Text; \
@@ -352,7 +353,7 @@ fn a_recordref_the_routine_only_reads_keeps_no_table() {
             "",
             "procedure P() var Ref: RecordRef; begin Ref.Open(Database::Co); if Ref.IsEmpty() then; end;"
         ),
-        Some(true)
+        Some(false)
     );
     for more in [
         "Ref.Insert();",
@@ -364,6 +365,9 @@ fn a_recordref_the_routine_only_reads_keeps_no_table() {
         "Q2(Ref.Field(1));",
         "V := Ref;",
         "Ref := V;",
+        "Ref.Rename('B');",
+        "Ref.DeleteAll();",
+        "if Ref.IsTemporary() then;",
     ] {
         let body = format!(
             "procedure P() var Ref: RecordRef; F: FieldRef; V: Variant; No: Integer; begin Ref.Open(No); {more} end; \

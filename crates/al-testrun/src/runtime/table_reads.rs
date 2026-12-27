@@ -5,11 +5,12 @@
 //! `install.rs` `touched`) leaves out their subscribers for such a table ([`ReadOnlyTables`]), on assumption
 //! `table-reads-raise-no-table-event`.
 //!
-//! Whether a routine only reads a table in a shape corpus PR 1431 measured (al-runner issue 8238,
-//! assumption `table-reads-raise-no-table-event`): such a read raises none of the ten table events.
-//! `ReadOnlyTables` decides per table over the whole walk: one routine that writes the table, opens a
-//! RecordRef on it or uses it any other way (`kept`) brings back all of the table's subscribers; one
-//! that runs an object or has an unknown part brings back every table's. Entry points:
+//! Whether a routine only reads a table in a measured shape (corpus PR 1431 for records; corpus PR 2956 for
+//! `RecordRef` and `FieldRef`), on the same assumption: such a read raises none of the ten table events.
+//! `ReadOnlyTables` decides per table over the whole walk: one routine that writes the table or uses it any
+//! other way (`kept`) brings back all of the table's subscribers; one that runs an object or has an unknown
+//! part brings back every table's. A routine whose `RecordRef`s only read (`refs_only_read`) keeps no table
+//! through them. Entry points:
 //! `ReadOnlyTables`, `reads_only`.
 
 use al_builtins::value::RtType;
@@ -78,14 +79,15 @@ const COMPANY_READS: [(&str, Args); 9] = [
     ("Record.Reset", Count(0)),
 ];
 
-/// The calls a `RecordRef` or `FieldRef` may take in a routine that only reads through them, with their arguments: none
-/// of them raises a table event, whatever table the reference stands for.
-const REF_READS: [(&str, Args); 33] = [
+/// The calls a `RecordRef` or `FieldRef` may take in a routine that only reads through them, with their argument forms:
+/// none of them raises a table event (corpus-pr2956: TiReadEventTests, the `RecordRef*_ReadsRaiseNoTableEvent` tests, on
+/// an app table with a row and without, opened by number, in the current or another company; LTTICompanyReadEvents, the
+/// `Company_RecordRef*` tests). Calls the probe made that no measured install code needs stay out (`GetTable`,
+/// `Open` with two arguments, among others).
+const REF_READS: [(&str, Args); 31] = [
     ("RecordRef.Open", Count(1)),
-    ("RecordRef.Open", Count(2)),
     ("RecordRef.Open", Count(3)),
     ("RecordRef.ChangeCompany", Count(1)),
-    ("RecordRef.GetTable", Count(1)),
     ("RecordRef.SetTable", Count(1)),
     ("RecordRef.IsEmpty", Count(0)),
     ("RecordRef.Count", Count(0)),
@@ -270,7 +272,7 @@ fn holds(ty: &RtType, t: usize) -> bool {
     }
 }
 
-/// Whether routine `r` of object `o` only reads table object `t` in a measured shape: `o` is a codeunit without a
+/// Whether routine `r` of object `o` only reads table object `t` through its record variables, in a measured shape: `o` is a codeunit without a
 /// TableNo property (no implicit `Rec`); `t` has measured reads ([`measured_reads`]); every slot that holds a record
 /// of `t` is a local the routine declares, as the probe's records are (TiReadEventTests.al:50, :98, :119-120;
 /// TiCompanyReadEventTests.al:29), and a record that is not temporary (`Record(t, false)`), not an array, a parameter, the
@@ -341,12 +343,13 @@ pub(crate) fn reads_only(lowered: &Lowered, o: usize, r: usize, t: usize) -> boo
 /// The tables whose table events routine `r` of `o` can raise, as [`ReadOnlyTables`] counts them.
 enum Kept {
     /// Any table: it runs an object, writes a table not known statically or has a part that is not known
-    /// (`ReachIndex::own_writes`), opens a `RecordRef` on a table known only at run time
-    /// (`write_reach::recordref_opens`), takes a `RecordRef` or `FieldRef` from outside (a parameter or a global), or
-    /// calls a record method on something other than a variable (a returned record, an array element).
+    /// (`ReachIndex::own_writes`), does more than read through its `RecordRef`s ([`refs_only_read`]) while one can
+    /// stand for a table known only at run time (`write_reach::recordref_opens`), takes a `RecordRef` or `FieldRef` from
+    /// outside (a parameter or a global), or calls a record method on something other than a variable (a returned record,
+    /// an array element).
     All,
-    /// These: the tables it writes, the tables a `RecordRef` of it opens, and every table a slot of it holds a record of
-    /// that it does not only read ([`reads_only`]).
+    /// These: the tables it writes, the tables a `RecordRef` of it opens unless the routine only reads through its
+    /// references, and every table a slot of it holds a record of that it does not only read ([`reads_only`]).
     Tables(BTreeSet<usize>),
 }
 
@@ -356,12 +359,16 @@ fn kept(engine: &al_vm::Engine, lowered: &Lowered, o: usize, r: usize) -> Kept {
     let Some(writes) = index.own_writes(&engine.events, lowered, o, r) else {
         return Kept::All;
     };
-    let bodies = engine.derived(crate::write_reach::Bodies::default);
-    let opens = match crate::write_reach::recordref_opens(&bodies, lowered, o, r) {
-        Some(opens) => opens,
-        // A table known only at run time: no table event while the routine only reads through its references.
-        None if refs_only_read(lowered, o, r) => BTreeSet::new(),
-        None => return Kept::All,
+    // A routine that only reads through its references raises no table event through them, so what they stand for does
+    // not count: neither the tables it opens them on nor a table known only at run time.
+    let opens = if refs_only_read(lowered, o, r) {
+        BTreeSet::new()
+    } else {
+        let bodies = engine.derived(crate::write_reach::Bodies::default);
+        match crate::write_reach::recordref_opens(&bodies, lowered, o, r) {
+            Some(opens) => opens,
+            None => return Kept::All,
+        }
     };
     let obj = &lowered.program.objects[o];
     let rt = &obj.routines[r];
