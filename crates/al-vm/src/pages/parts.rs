@@ -1232,7 +1232,6 @@ impl Session {
         if let (Some(link), true) = (page.controls[control].part_link.as_ref(), self.has_source(child)) {
             let (fresh, fields) = self.link_filters(host, control, child, link)?;
             self.note_link_host_value(host, link, child);
-            let rec = self.page_rec(child);
             if self.part_keeps_same_link(child, &fresh, &fields)? {
                 return Ok(());
             }
