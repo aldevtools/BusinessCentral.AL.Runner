@@ -178,6 +178,86 @@ table 50217 "CT earlier-read"
     keys { key(PK; Id) { } }
 }
 
+table 50218 "CT ie-after-count"
+{
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; Val; Integer) { }
+    }
+    keys { key(PK; Id) { } }
+}
+
+table 50219 "CT fetched"
+{
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; Val; Integer) { }
+    }
+    keys { key(PK; Id) { } }
+}
+
+table 50220 "CT open-set"
+{
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; Val; Integer) { }
+    }
+    keys { key(PK; Id) { } }
+}
+
+table 50221 "CT get-twice"
+{
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; Val; Integer) { }
+    }
+    keys { key(PK; Id) { } }
+}
+
+table 50222 "CT modified-between"
+{
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; Val; Integer) { }
+    }
+    keys { key(PK; Id) { } }
+}
+
+table 50223 "CT other-row"
+{
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; Val; Integer) { }
+    }
+    keys { key(PK; Id) { } }
+}
+
+table 50224 "CT recref-empty"
+{
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; Val; Integer) { }
+    }
+    keys { key(PK; Id) { } }
+}
+
+table 50225 "CT login"
+{
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; Val; Integer) { }
+    }
+    keys { key(PK; Id) { } }
+}
+
 table 50230 "CT Arm"
 {
     fields

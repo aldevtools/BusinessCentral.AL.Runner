@@ -71,100 +71,110 @@ codeunit 50233 "CT Tests"
         Check('raised', Start('findset-row'));
     end;
 
+    // Matrix A_NO_CN: no read came before.
     [Test]
-    procedure Access_Before_The_Read_A_Modify_Keeps_The_Set()
+    procedure A_Write_Is_No_Read_So_The_First_Count_Raises()
     var
-        T_modify: Record "CT modify";
+        T: Record "CT modify";
     begin
-        T_modify.Id := 1;
-        T_modify.Insert();
+        T.Id := 1;
+        T.Insert();
         Commit();
-        T_modify.Val := 2;
-        T_modify.Modify();
+        T.Val := 2;
+        T.Modify();
         Commit();
-        Check('set', Start('modify'));
+        Check('raised', Start('modify'));
     end;
 
+    // No cell has a DeleteAll of a table that held a row: the runner keeps main's answer.
     [Test]
     procedure Table_Emptied_And_Filled_Again_Keeps_The_Set()
     var
-        T_emptied: Record "CT emptied";
+        T: Record "CT emptied";
     begin
-        T_emptied.Id := 1;
-        T_emptied.Insert();
+        T.Id := 1;
+        T.Insert();
         Commit();
-        T_emptied.DeleteAll();
-        T_emptied.Id := 1;
-        T_emptied.Insert();
+        T.DeleteAll();
+        T.Id := 1;
+        T.Insert();
         Commit();
         Check('set', Start('emptied'));
     end;
 
+    // Matrix A_GM_CN.
     [Test]
-    procedure Access_Before_The_Read_A_Get_Of_No_Row_Keeps_The_Set()
+    procedure A_Count_After_A_Get_Of_No_Row_Raises()
     var
-        T_miss_before: Record "CT miss-before";
+        T: Record "CT miss-before";
     begin
-        T_miss_before.Id := 1;
-        T_miss_before.Insert();
+        T.Id := 1;
+        T.Insert();
         Commit();
-        if T_miss_before.Get(2) then;
-        Check('set', Start('miss-before'));
+        if T.Get(2) then;
+        Check('raised', Start('miss-before'));
     end;
 
+    // Matrix A_CN_CN.
     [Test]
-    procedure Access_Before_The_Read_The_Test_Counted_It_Keeps_The_Set()
+    procedure The_Same_Count_Again_Keeps_The_Set()
     var
-        T_test_read: Record "CT test-read";
+        T: Record "CT test-read";
     begin
-        T_test_read.Id := 1;
-        T_test_read.Insert();
+        T.Id := 1;
+        T.Insert();
         Commit();
-        if T_test_read.Count() = 1 then;
+        if T.Count() = 1 then;
         Check('set', Start('test-read'));
     end;
 
+    // Corpus Read_CALC_U: BC raises, the runner keeps main's answer (issue 12172).
     [Test]
-    procedure CalcFields_Count_Keeps_The_Set()
+    procedure A_First_CalcFields_Raises()
     var
         T_calc: Record "CT calc";
     begin
         T_calc.Id := 1;
         T_calc.Insert();
         Commit();
-        Check('set', Start('calc'));
+        Check('raised', Start('calc'));
     end;
 
+    // The CalcFields raises in BC already; the runner keeps main's answer.
     [Test]
-    procedure Count_After_A_CalcFields_Keeps_The_Set()
+    procedure A_Count_After_A_CalcFields_Raises()
     var
         T_calc_count: Record "CT calc-count";
     begin
         T_calc_count.Id := 1;
         T_calc_count.Insert();
         Commit();
-        Check('set', Start('calc-count'));
+        Check('raised', Start('calc-count'));
     end;
 
+    // Matrix D_EMPTY1_FS: BC raises, the runner keeps main's answer (issue 12172).
     [Test]
-    procedure FindSet_Of_No_Row_Keeps_The_Set()
+    procedure FindSet_Of_A_Never_Written_Table_Raises()
     begin
-        Check('set', Start('findset-none'));
+        Check('raised', Start('findset-none'));
     end;
 
+    // Matrix C_KEEP_CN.
     [Test]
-    procedure Filtered_Count_Keeps_The_Set()
+    procedure A_Filtered_Count_After_A_Plain_Count_Raises()
     var
-        T_filtered: Record "CT filtered";
+        T: Record "CT filtered";
     begin
-        T_filtered.Id := 1;
-        T_filtered.Insert();
+        T.Id := 1;
+        T.Insert();
         Commit();
-        Check('set', Start('filtered'));
+        if T.Count() = 1 then;
+        Check('raised', Start('filtered'));
     end;
 
+    // No cell has a row an earlier codeunit wrote: the runner keeps main's answer.
     [Test]
-    procedure Row_Written_By_An_Earlier_Codeunit_Keeps_The_Set()
+    procedure A_Row_Written_By_An_Earlier_Codeunit_Keeps_The_Set()
     begin
         Check('set', Start('earlier-row'));
     end;
@@ -186,18 +196,132 @@ codeunit 50233 "CT Tests"
         Check('raised', Start('sleep'));
     end;
 
+    // Matrix A_CN_IE.
+    [Test]
+    procedure IsEmpty_After_A_Count_Keeps_The_Set()
+    var
+        T: Record "CT ie-after-count";
+    begin
+        T.Id := 1;
+        T.Insert();
+        Commit();
+        if T.Count() = 1 then;
+        Check('set', Start('ie-after-count'));
+    end;
+
+    // Matrix A_FN_FF.
+    [Test]
+    procedure FindFirst_After_A_FindSet_Read_To_Its_End_Keeps_The_Set()
+    var
+        T: Record "CT fetched";
+    begin
+        T.Id := 1;
+        T.Insert();
+        Commit();
+        if T.FindSet() then
+            repeat
+            until T.Next() = 0;
+        Check('set', Start('fetched'));
+    end;
+
+    // Matrix A_FS_FF.
+    [Test]
+    procedure FindFirst_After_A_FindSet_With_No_Next_Raises()
+    var
+        T: Record "CT open-set";
+    begin
+        T.Id := 1;
+        T.Insert();
+        Commit();
+        if T.FindSet() then;
+        Check('raised', Start('open-set'));
+    end;
+
+    // Matrix A_GT_GT.
+    [Test]
+    procedure The_Same_Get_Again_Keeps_The_Set()
+    var
+        T: Record "CT get-twice";
+    begin
+        T.Id := 1;
+        T.Insert();
+        Commit();
+        if T.Get(1) then;
+        Check('set', Start('get-twice'));
+    end;
+
+    // Matrix D_MOD_CN.
+    [Test]
+    procedure A_Count_After_A_Committed_Modify_Raises()
+    var
+        T: Record "CT modified-between";
+    begin
+        T.Id := 1;
+        T.Insert();
+        Commit();
+        if T.Count() = 1 then;
+        T.Val := 2;
+        T.Modify();
+        Commit();
+        Check('raised', Start('modified-between'));
+    end;
+
+    // Matrix D_INS_GT.
+    [Test]
+    procedure A_Get_After_A_Committed_Insert_Of_Another_Row_Keeps_The_Set()
+    var
+        T: Record "CT other-row";
+    begin
+        T.Id := 1;
+        T.Insert();
+        Commit();
+        if T.Get(1) then;
+        T.Id := 2;
+        T.Insert();
+        Commit();
+        Check('set', Start('other-row'));
+    end;
+
+    // Corpus Read_FISEMPTY_U.
+    [Test]
+    procedure IsEmpty_Through_A_RecordRef_After_IsEmpty_Keeps_The_Set()
+    var
+        T: Record "CT recref-empty";
+    begin
+        T.Id := 1;
+        T.Insert();
+        Commit();
+        if T.IsEmpty() then;
+        Check('set', Start('recref-empty'));
+    end;
+
+    // Matrix F_LOGIN_1_CN_NO.
+    [Test]
+    procedure A_First_Count_In_OnAfterLogin_Keeps_The_Set()
+    var
+        T: Record "CT login";
+    begin
+        T.Id := 1;
+        T.Insert();
+        Commit();
+        Check('set', Start('login'));
+    end;
+
+    // Last: the runner refuses this StartSession under Disabled test isolation, which marks the tests after it.
     [Test]
     procedure Sleep_With_A_Timeout_Keeps_The_Set()
     var
         T_sleep_timeout: Record "CT sleep-timeout";
         Id: Integer;
         Ran: Boolean;
+        Timeout: Duration;
     begin
         T_sleep_timeout.Id := 1;
         T_sleep_timeout.Insert();
         Commit();
         Arm('sleep-timeout');
-        Ran := StartSession(Id, Codeunit::"CT Started", 60000);
+        Timeout := 60000;
+        Ran := StartSession(Id, Codeunit::"CT Started", Timeout);
         Check('set', Done(Ran));
     end;
 

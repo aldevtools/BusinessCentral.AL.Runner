@@ -1,4 +1,5 @@
 // The company-open subscriber of the app under test: it makes the read the armed case names, then sets the type to Update.
+// The Commit after its own Get gives each case a transaction that no read has started.
 // The set raises only where the read started the transaction; the error makes StartSession return false.
 codeunit 50231 "CT Subs"
 {
@@ -25,9 +26,18 @@ codeunit 50231 "CT Subs"
         T_sleep: Record "CT sleep";
         T_earlier_row: Record "CT earlier-row";
         T_earlier_read: Record "CT earlier-read";
+        T_ie_after_count: Record "CT ie-after-count";
+        T_fetched: Record "CT fetched";
+        T_open_set: Record "CT open-set";
+        T_get_twice: Record "CT get-twice";
+        T_modified_between: Record "CT modified-between";
+        T_other_row: Record "CT other-row";
     begin
         if not Arm.Get(1) then
             exit;
+        if Arm.What = 'login' then
+            exit;
+        Commit();
         case Arm.What of
             'count':
                 if T_count.Count() = 1 then;
@@ -69,7 +79,35 @@ codeunit 50231 "CT Subs"
                 if T_earlier_row.Count() = 1 then;
             'earlier-read':
                 if T_earlier_read.Count() = 1 then;
+            'ie-after-count':
+                if T_ie_after_count.IsEmpty() then;
+            'fetched':
+                if T_fetched.FindFirst() then;
+            'open-set':
+                if T_open_set.FindFirst() then;
+            'get-twice':
+                if T_get_twice.Get(1) then;
+            'modified-between':
+                if T_modified_between.Count() = 1 then;
+            'other-row':
+                if T_other_row.Get(1) then;
+            'recref-empty':
+                begin Ref.Open(Database::"CT recref-empty"); if Ref.IsEmpty() then; end;
         end;
+        CurrentTransactionType(TransactionType::Update);
+    end;
+
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"System Initialization", 'OnAfterLogin', '', false, false)]
+    local procedure OnAfterLogin()
+    var
+        Arm: Record "CT Arm";
+        T_login: Record "CT login";
+    begin
+        if not Arm.Get(1) then
+            exit;
+        if Arm.What <> 'login' then
+            exit;
+        if T_login.Count() = 1 then;
         CurrentTransactionType(TransactionType::Update);
     end;
 }

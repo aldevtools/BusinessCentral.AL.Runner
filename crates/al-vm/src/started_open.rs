@@ -105,6 +105,8 @@ struct Before {
     slept_in_test: i64,
     work_date: Option<i32>,
     language: i32,
+    /// [`Session::park_session`] only copies them for a session without a client.
+    application_areas: String,
     trigger_setups: crate::globaltriggers::Asked,
     /// What the test read so far: what an undone open read does not count.
     watch: al_data::memory::WatchSaved,
@@ -123,7 +125,9 @@ pub(crate) struct HeldTx {
     outer: (std::collections::BTreeSet<u32>, bool),
 }
 
-/// The longest wait for a lock a cell measured (Session_IsoLock_LockSet: Sleep(3000) while the lock is held).
+/// The longest wait for a held lock that is served: a Sleep from 0 to 3000 ms while the lock is held answers the same
+/// (Session_IsoLock_LockSet: Sleep(3000)). With 10000 ms BC differs: the waiting session writes no result, probably a lock
+/// timeout. The border between the two is not measured.
 const LONGEST_LOCK_WAIT_MS: i64 = 3000;
 
 impl Session {
@@ -288,6 +292,7 @@ impl Session {
             slept_in_test: self.slept_in_test,
             work_date: self.work_date,
             language: self.global_language(),
+            application_areas: self.application_areas.clone(),
             trigger_setups: self.trigger_setups_asked(),
             watch: self.store.watch_save(),
             storage_calls,
@@ -451,6 +456,7 @@ impl Session {
             self.set_language(before.language);
         }
         self.park_session(self.session_id_override);
+        self.application_areas = before.application_areas;
         self.forget_refusal();
     }
 
