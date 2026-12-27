@@ -287,6 +287,16 @@ impl Session {
         self.events.global_setups.contains_key(&(t.object as usize)) && !self.global_known_off(t, op)
     }
 
+    /// Whether the setup was asked for table `t` and `GetGlobalTableTriggerMask` adds a global table trigger to the write
+    /// of `op`: the Rename bit, or the Delete mask.
+    pub(crate) fn global_table_trigger_on(&self, t: &TableDef, op: GlobalOp) -> bool {
+        (self.events.global_setups.get(&(t.object as usize))).is_some_and(|s| match op {
+            GlobalOp::Rename => s.global_rename,
+            GlobalOp::Delete => s.delete_mask,
+            GlobalOp::Insert | GlobalOp::Modify => false,
+        })
+    }
+
     /// Whether the setup was asked for table `t` and turned `op` on.
     pub(crate) fn global_known_on(&self, t: &TableDef, op: GlobalOp) -> bool {
         (self.events.global_setups.get(&(t.object as usize))).is_some_and(|s| s.raises(op))
@@ -393,7 +403,7 @@ impl Session {
                 names(&["RecRef"]),
                 vec![crate::refs::record_ref_shared(rec)],
             )),
-            GlobalOp::Delete => calls.push(("ondatabasedelete", names(&["RecRef"]), vec![handle(rec)])),
+            GlobalOp::Delete => calls.push(("ondatabasedelete", names(&["RecRef"]), vec![self.delete_event_ref(rec)])),
             GlobalOp::Rename => {
                 let Some(x) = xrec else {
                     return unsupported("Global Triggers: a rename without its old row");

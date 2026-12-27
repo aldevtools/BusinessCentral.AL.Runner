@@ -142,22 +142,70 @@ impl Session {
             Group1Op::Record(RecordOp::SetRange) => self.page_forms_measured(rec, e),
             _ => self.entry_forms_measured(rec, e),
         };
-        call && primary_order(&r) && forms && !self.database_trigger_on(rec, op)
+        // A RecordRef writes a row only where the database trigger of the write is on
+        // (corpus-prNNNN:"LT G1T Writes Tests"/RecordRef_InsertModifyDelete).
+        let ref_write = matches!(op, Group1Op::RecordRef("Insert" | "Modify" | "Delete"));
+        call && primary_order(&r)
+            && forms
+            && (!ref_write || !r.temporary && self.database_trigger_on(rec, op))
+            && !Self::write_trigger(op).is_some_and(|g| self.database_trigger_unmeasured(rec, g))
     }
 
-    /// The write `op` runs a database trigger (global triggers are not measured over a group 1 set).
+    /// The session knows that the write `op` runs a trigger of `Global Triggers`.
     fn database_trigger_on(&self, rec: &Rec, op: Group1Op) -> bool {
         Self::write_trigger(op).is_some_and(|global| self.table(rec).is_ok_and(|t| self.global_asked_on(&t, global)))
+    }
+
+    /// The write of `global` runs a trigger of `Global Triggers` in a shape no cell has. The cells write database rows
+    /// with the database events alone on: each event's RecordRef holds the set next to the writer's own filters, and the
+    /// write does to the table what it does with the events off (corpus-prNNNN:"LT G1T Writes Tests"). Not held: a
+    /// temporary variable, and a global table trigger of the mask.
+    pub(crate) fn database_trigger_unmeasured(&self, rec: &Rec, global: GlobalOp) -> bool {
+        self.table(rec).is_ok_and(|t| {
+            self.global_asked_on(&t, global) && (rec.borrow().temporary || self.global_table_trigger_on(&t, global))
+        })
+    }
+
+    /// Runs the `DeleteAll` of `rec`. Where its table has a group 1 set, the event RecordRef of each row holds the
+    /// filters of the statement's variable, the set among them ([`Self::delete_event_ref`]).
+    pub(crate) fn in_delete_all_view<T>(&mut self, rec: &Rec, f: impl FnOnce(&mut Self) -> T) -> T {
+        let view = {
+            let r = rec.borrow();
+            let set = self.global_group1.filters.by_table.get(&r.table);
+            set.is_some_and(|e| !e.filters.is_empty())
+                .then(|| (r.table, r.filters.clone()))
+        };
+        let outer = std::mem::replace(&mut self.global_group1.delete_all_view, view);
+        let result = f(self);
+        self.global_group1.delete_all_view = outer;
+        result
+    }
+
+    /// The RecordRef of `OnDatabaseDelete`: a copy of `rec`. A row of `DeleteAll` has none of the statement's filters
+    /// (`row_record`), and BC's RecordRef shows them next to the set
+    /// (corpus-prNNNN:"LT G1T Writes Tests"/DeleteAll_OwnFilter_EachEventHoldsBoth).
+    pub(crate) fn delete_event_ref(&self, rec: &Rec) -> Value {
+        let view = self.global_group1.delete_all_view.as_ref();
+        let r = rec.borrow();
+        let Some((_, filters)) = view.filter(|(table, _)| *table == r.table && r.filters.is_empty()) else {
+            drop(r);
+            return crate::refs::record_ref_value(rec);
+        };
+        let mut row = r.clone();
+        row.filters = filters.clone();
+        crate::refs::record_ref_value(&Rc::new(RefCell::new(row)))
     }
 
     /// The global database trigger the write `op` can raise; `None` for a call that writes no row.
     pub(super) fn write_trigger(op: Group1Op) -> Option<GlobalOp> {
         Some(match op {
-            Group1Op::Record(RecordOp::Delete | RecordOp::DeleteAll) | Group1Op::RecordRef("DeleteAll") => {
+            Group1Op::Record(RecordOp::Delete | RecordOp::DeleteAll) | Group1Op::RecordRef("Delete" | "DeleteAll") => {
                 GlobalOp::Delete
             }
-            Group1Op::Record(RecordOp::Insert) => GlobalOp::Insert,
-            Group1Op::Record(RecordOp::Modify | RecordOp::ModifyAll) => GlobalOp::Modify,
+            Group1Op::Record(RecordOp::Insert) | Group1Op::RecordRef("Insert") => GlobalOp::Insert,
+            Group1Op::Record(RecordOp::Modify | RecordOp::ModifyAll) | Group1Op::RecordRef("Modify") => {
+                GlobalOp::Modify
+            }
             Group1Op::Record(RecordOp::Rename) => GlobalOp::Rename,
             _ => return None,
         })
@@ -191,6 +239,8 @@ fn forms_call(op: Group1Op, temporary: bool, args: usize) -> Option<FormsCall> {
         Group1Op::RecordRef(m) => match (m, args) {
             ("GetFilters" | "HasFilter", 0) | ("Field", 1) => Some(NoRow),
             ("Count" | "IsEmpty" | "FindFirst" | "FindSet" | "Next" | "DeleteAll" | "Reset" | "Close", 0) => Some(Rows),
+            // Only with the database trigger on ([`Session::forms_read`]).
+            ("Insert" | "Modify" | "Delete", 0) => Some(Rows),
             _ => None,
         },
         Group1Op::Page | Group1Op::RowRead => None,

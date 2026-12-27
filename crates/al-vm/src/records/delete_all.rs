@@ -54,7 +54,7 @@ impl Session {
         self.document_service_trigger_refused(t, rec, run, "DeleteAll")?;
         // A stored Tenant Permission Set row takes its permission rows with it (tenant_set_delete.rs).
         let cascade = self.tenant_set_delete_all(cx, t, rec)?;
-        let deleted = self.delete_all_selected(t, rec, cx, run, rows_of_al)?;
+        let deleted = self.in_delete_all_view(rec, |s| s.delete_all_selected(t, rec, cx, run, rows_of_al))?;
         self.saved_rows_deleted(t, rec)?;
         if let Some(c) = cascade {
             self.tenant_set_cascade_apply(cx, t, c)?;

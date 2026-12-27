@@ -171,6 +171,9 @@ pub(crate) struct Group1Filters {
     worker_parked: Option<Vec<u32>>,
     /// A record reads with group 1 filters another record set (`Session::with_group1`), not its own.
     sharing: bool,
+    /// While a `DeleteAll` runs over a table with a set: the table and the statement's filters
+    /// (`Session::in_delete_all_view`).
+    delete_all_view: Option<(u32, Vec<FieldFilter>)>,
 }
 
 impl Entry {
@@ -1144,9 +1147,10 @@ impl Session {
         let r = f(self);
         self.global_group1.sharing = sharing;
         rec.borrow_mut().filters.retain(|f| f.group != 1);
+        // The session's first write of a table asks for the setup inside the write: only here is its answer known.
         if let Some(op) = asks
+            && self.database_trigger_unmeasured(rec, op)
             && let Ok(t) = self.table(rec)
-            && self.global_asked_on(&t, op)
         {
             return unsupported(format!(
                 "a write on {}, whose filter group 1 (the global group) another record filters, with its global database \
