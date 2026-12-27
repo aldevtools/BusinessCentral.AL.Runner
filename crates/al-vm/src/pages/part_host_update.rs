@@ -278,8 +278,10 @@ impl Session {
 /// on the saved row can supply the control for the one pending drilldown.
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum SavedScan {
-    /// The write is running; the page's `updates_asked` and its row version when it began.
-    Writing(u32, i64),
+    /// The write is running; the row version of the page's Rec when it began.
+    Writing(i64),
+    /// The write is running, and its validation stored the row before it asked for `CurrPage.Update`.
+    Updated,
     Written(usize),
     Checking(usize),
     Finding(usize),
@@ -344,7 +346,7 @@ impl Session {
         let version = self.page_row_version(st);
         let mut state = st.borrow_mut();
         if state.saved_scan.replace(SavedScan::Spent).is_none() && eligible && state.draft_from_open && !state.modal {
-            state.saved_scan = Some(SavedScan::Writing(state.updates_asked, version?));
+            state.saved_scan = Some(SavedScan::Writing(version?));
             Some(SavedScan::Written(idx))
         } else {
             None
@@ -362,15 +364,23 @@ impl Session {
         version
     }
 
-    /// A scan counts only when its validation stored the page's row, asked for `CurrPage.Update` and left no unsaved
-    /// edit.
-    pub(super) fn finish_saved_scan(&self, st: &St, next: SavedScan, success: bool) {
-        let version = self.page_row_version(st);
+    /// `CurrPage.Update` on a page whose scan is running. Only a row the validation already stored counts: the page's
+    /// own save after the trigger is not the measured `Modify`.
+    pub(super) fn note_saved_scan_update(&self, st: &St) {
+        let Some(SavedScan::Writing(before)) = st.borrow().saved_scan else {
+            return;
+        };
+        if self.page_row_version(st).is_some_and(|version| version > before) {
+            st.borrow_mut().saved_scan = Some(SavedScan::Updated);
+        }
+    }
+
+    /// A scan counts only when its validation stored the page's row, then asked for `CurrPage.Update`, and left no
+    /// unsaved edit.
+    pub(super) fn finish_saved_scan(st: &St, next: SavedScan, success: bool) {
         let mut state = st.borrow_mut();
         let done = match state.saved_scan {
-            Some(SavedScan::Writing(asked, before)) => {
-                state.updates_asked > asked && version.is_some_and(|v| v > before) && !state.dirty
-            }
+            Some(SavedScan::Updated) => !state.dirty,
             Some(SavedScan::Checking(_)) => true,
             _ => false,
         };
