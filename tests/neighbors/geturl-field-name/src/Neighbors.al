@@ -109,6 +109,17 @@ codeunit 50100 "GFN Nb Tests"
     end;
 
     [Test]
+    procedure CurrentGroup2SameFieldInGroups0And2Refused()
+    var
+        Row: Record "GFN Nb Row";
+    begin
+        Row.SetRange("Entry No", 5);
+        Row.FilterGroup(2);
+        Row.SetRange("Entry No", 1, 9);
+        ExpectEnd(Row, '&filter=%27Entry%20No%27%20IS%20%271..9%27');
+    end;
+
+    [Test]
     procedure FilterGroup1Refused()
     var
         Row: Record "GFN Nb Row";

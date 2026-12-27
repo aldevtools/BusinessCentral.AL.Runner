@@ -32,8 +32,8 @@ impl Session {
             // - current group 0, filters in groups 0, 2 and 4: GUF_Group2Filter_CurrentGroup0_NotShown,
             //   GUF_Group4Filter_CurrentGroup0_NotShown, GUF_Groups0And2_CurrentGroup0_ShowsGroup0,
             //   GUF_Groups0And2_SameField_ShowsGroup0;
-            // - current group 2 with a filter in it, others only in group 0: GUF_CurrentGroup2_NoGroup0Filter_Shown,
-            //   GUF_CurrentGroup2_ShowsGroup2Only.
+            // - current group 2 with a filter in it, others only in group 0 and on other fields:
+            //   GUF_CurrentGroup2_NoGroup0Filter_Shown, GUF_CurrentGroup2_ShowsGroup2Only.
             let (groups_served, main_groups, mut fields, shown) = {
                 let r = rec.borrow();
                 let current = r.filter_group;
@@ -45,7 +45,12 @@ impl Session {
                     .collect();
                 let groups_served = match current {
                     0 => r.filters.iter().all(|f| matches!(f.group, 0 | 2 | 4)),
-                    2 => !shown.is_empty() && r.filters.iter().all(|f| matches!(f.group, 0 | 2)),
+                    2 => {
+                        !shown.is_empty()
+                            && r.filters
+                                .iter()
+                                .all(|f| f.group == 2 || f.group == 0 && !shown.contains(&f.field))
+                    }
                     _ => false,
                 };
                 (
