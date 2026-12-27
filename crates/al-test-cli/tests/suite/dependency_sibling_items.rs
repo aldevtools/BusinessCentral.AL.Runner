@@ -280,16 +280,17 @@ fn lower_id_in_the_consumer(owner: (&str, &str), consumer: (&str, &str)) -> Outc
 }
 
 // The extensions of the depended-on app apply first (corpus pull request 2717: 99000858 and 99000965 of Base Application against
-// 68753 to 68755), measured only where the order of the two cannot be seen.
+// 68753 to 68755).
 #[test]
 fn lower_id_in_the_consumer_runs_where_the_order_cannot_be_seen() {
     let outcome = lower_id_in_the_consumer(("", ""), ("", ""));
     assert!(matches!(outcome, Outcome::Pass), "{outcome:?}");
 }
 
-// With no measured order the extensions stay sorted by object id, so the consumer comes before the item exists.
+// Where the order can be seen it is the same one (assumption `report-ext-independent-app-order`, corpus pull request 2134,
+// DependencyPath_A2B2D1_DatasetAndTriggers: ids falling along the path), so the consumer finds the item the owner adds.
 #[test]
-fn lower_id_in_the_consumer_refuses_where_the_order_can_be_seen() {
+fn lower_id_in_the_consumer_runs_in_dependency_order_where_the_order_can_be_seen() {
     let modify = "modify(Nested) { trigger OnAfterPreDataItem() begin end; }";
     let report_trigger = "trigger OnPreReport() begin end;";
     let page_trigger = "requestpage { trigger OnOpenPage() begin end; }";
@@ -312,9 +313,6 @@ fn lower_id_in_the_consumer_refuses_where_the_order_can_be_seen() {
         ("request page fields", ("", &field_a), ("", &field_b)),
     ] {
         let outcome = lower_id_in_the_consumer(owner, consumer);
-        assert!(
-            matches!(&outcome, Outcome::NotRun(text) if text.contains("modify(Added): the report has no such data item")),
-            "{what}: {outcome:?}"
-        );
+        assert!(matches!(outcome, Outcome::Pass), "{what}: {outcome:?}");
     }
 }
