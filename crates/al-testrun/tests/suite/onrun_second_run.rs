@@ -508,10 +508,10 @@ fn a_key_a_stopped_test_could_set_is_not_there_later() {
 }
 
 /// What a test writes after an OnRun that BC runs twice can come from the second run, and a key a test sets is not there
-/// on runner 130450 (corpus PR 2941, OnRunIsoSeqCarry.al:27): it is not followed. OnRun's own key is. A table row has
-/// main's answer: a later codeunit reads it.
+/// on runner 130450 (corpus PR 2941, OnRunIsoSeqCarry.al:27): it is not followed. OnRun's own key is. A row that a test
+/// writes has main's answer: a later codeunit reads it.
 #[test]
-fn what_a_test_leaves_after_an_on_run_on_130450_is_mains_answer() {
+fn what_a_test_leaves_after_an_on_run_on_130450() {
     let test = |body: &str| reads(&format!("{GET_J} {body}"));
     let set_x = test("IsolatedStorage.Set('X', V, DataScope::Module);");
     for setup in [true, false] {
@@ -604,7 +604,12 @@ fn cell_a_test_changes_a_key_of_an_earlier_codeunit_and_fails() {
 fn a_toggle_of_a_key_a_test_changed_runs_twice() {
     for (on_run, body, key, want) in [
         ("", SET_BODY, "BODY", "absent"),
-        ("IsolatedStorage.Set('ON', 'v', DataScope::Module);", DELETE_ON, "ON", "v"),
+        (
+            "IsolatedStorage.Set('ON', 'v', DataScope::Module);",
+            DELETE_ON,
+            "ON",
+            "v",
+        ),
     ] {
         let toggle = TOGGLE.replace("'K'", &format!("'{key}'"));
         let toggles = format!(
@@ -622,6 +627,29 @@ fn a_toggle_of_a_key_a_test_changed_runs_twice() {
         .run();
         passes_by_second_run(&o, "Toggled");
     }
+}
+
+/// The rule of the cells also holds when al-runner refuses a test of the writer and runs another one after it: BC rolls
+/// back every change that a test makes to isolated storage, so what the refused test would have done is not left.
+#[test]
+fn a_refused_test_before_another_one_leaves_what_on_run_did() {
+    let members = format!(
+        "[Test] procedure Refused() begin {SET_BODY} Sleep(-1); end;\n    {}",
+        reads("")
+    );
+    let o = Case {
+        setup: true,
+        on_run: "IsolatedStorage.Set('ON', 'onrun', DataScope::Module);",
+        members: &members,
+        later: &format!("{} {}", expect("BODY", "absent"), expect("ON", "onrun")),
+        ..Default::default()
+    }
+    .run();
+    assert!(matches!(outcome(&o, "Refused"), Outcome::NotRun(_)), "{o:?}");
+    assert_eq!(writer(&o), &Outcome::Pass, "{o:?}");
+    passes_by_one_run(&o, "LaterReads");
+    let ids = &row(&o, "LaterReads").2;
+    assert!(ids.contains(&"disabled-test-isolated-key-next-codeunit"), "{o:?}");
 }
 
 /// Corpus codeunit 74673 "LT DO Cell B": its first test only inserts a row and passes, the next one reads what BC's second
