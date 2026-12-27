@@ -262,6 +262,63 @@ fn an_action_that_stores_no_part_row_keeps_its_one_read() {
     assert_eq!(ran.split('/').nth(1), Some("fill=1,7,r;"), "{ran}");
 }
 
+/// Shapes no cell has keep the answer of every other page (al-runner issue 12261; BC's answer is not measured): the part keeps
+/// its group 0 filter and reads no blank record where the host was opened with OpenView, or where an OnInit, an extension of
+/// the part or an event subscriber could have set the filter.
+#[test]
+fn a_group_0_filter_of_an_unmeasured_source_keeps_the_answer_of_every_other_page() {
+    let filter = "Rec.SetRange(\"Entry No.\", 99);";
+    let part = "    var L: Codeunit \"BS Log\";\n    trigger OnOpenPage()";
+    let on_init = format!("    trigger OnInit() begin end;\n{part}");
+    let after = "}\ncodeunit 51536";
+    let extension = format!(
+        "}}\npageextension 51537 \"BS Info Ext\" extends \"BS Info\" {{ trigger OnOpenPage() begin {filter} end; }}\ncodeunit 51536"
+    );
+    let subscriber = format!(
+        "}}\ncodeunit 51538 \"BS Sub\" {{ [EventSubscriber(ObjectType::Page, Page::\"BS Info\", OnOpenPageEvent, '', false, false)] local procedure Opened(var Rec: Record \"BS Line\") begin {filter} end; }}\ncodeunit 51536"
+    );
+    for (name, changes) in [
+        ("OpenView", vec![(CODE, filter), ("P.OpenEdit();", "P.OpenView();")]),
+        ("OnInit", vec![(CODE, filter), (part, on_init.as_str())]),
+        ("extension", vec![(after, extension.as_str())]),
+        ("subscriber", vec![(after, subscriber.as_str())]),
+    ] {
+        assert_eq!(steps(&changes), "/////", "{name}");
+    }
+}
+
+/// The rows the part shows were there before the action, and the action inserted as many rows elsewhere into the same table,
+/// or only a part of the shown rows: one read at the fill, the answer of every other page (not measured, al-runner issue
+/// 12261).
+#[test]
+fn an_action_that_inserts_not_all_the_rows_the_part_shows_keeps_its_one_read() {
+    let declare = (
+        "var I: Integer;\n                begin",
+        "var I: Integer; Line: Record \"BS Line\";\n                begin",
+    );
+    for (name, before, insert) in [
+        (
+            "unrelated inserts",
+            "if true then",
+            "Line.\"Entry No.\" := 10 + I; Line.Grp := 100; Line.Insert();",
+        ),
+        (
+            "mixed rows",
+            "if I = 1 then",
+            "if I > 1 then begin Line.\"Entry No.\" := I; Line.Grp := I; Line.V := 7; Line.Other := 'row'; Line.Insert(); end;",
+        ),
+    ] {
+        let stores = format!("begin Rec.Id := I; Rec.Insert(); {insert} end;");
+        let ran = steps(&[
+            ("if I <> 2 then", before),
+            declare,
+            ("begin Rec.Id := I; Rec.Insert(); end;", &stores),
+            TAKE_FILL,
+        ]);
+        assert_eq!(ran.split('/').nth(1), Some("fill=1,7,r;"), "{name}: {ran}");
+    }
+}
+
 /// A SubPageView on a field the link does not name hides the part's row of the second row the action stores: that row has no
 /// part row, so the action keeps the one read it had. Without the SubPageView it reads twice.
 #[test]
