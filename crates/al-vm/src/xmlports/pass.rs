@@ -91,12 +91,10 @@ impl Session {
                     return Ok(());
                 }
                 if last.first_key != now.first_key {
-                    // The primary key, ascending, comes back when a trigger of the pass before changed it after the rows were read
-                    // (corpus-pr2583:"REC FG1 R9 Moved Row Tests" SecondPass_*). Changed in OnPreXmlItem or between two passes it is not
-                    // measured.
-                    let in_the_rows = last.rows_key.as_ref() == Some(&last.first_key);
-                    if !in_the_rows || last.end_key.as_ref() != Some(&now.first_key) || !last.start.primary_ascending()
-                    {
+                    // The primary key, ascending, comes back when a trigger of an earlier pass changed it, in the rows
+                    // (corpus-pr2583:"REC FG1 R9 Moved Row Tests" SecondPass_*) or in OnPreXmlItem, also with a Break there
+                    // (corpus-pr2583:"REC FG1 R10 Moved Row Tests" PassKey_*). Changed between two passes it is not measured.
+                    if last.end_key.as_ref() != Some(&now.first_key) || !last.start.primary_ascending() {
                         return refuse("a key or direction other than at the first pass");
                     }
                     assume(Assumption::GroupOneFilterFormsOtherVariable);
@@ -110,15 +108,6 @@ impl Session {
             }
         }
         Ok(())
-    }
-
-    /// The rows of a pass of table element `node` are read (`xp_unlinked_pass_start`).
-    fn xp_unlinked_rows_read(&mut self, inst: &Inst, node: usize, rec: &Rec) {
-        let addr = Rc::as_ptr(inst) as usize;
-        let mut passes = self.xp_unlinked_passes.iter_mut();
-        if let Some((_, _, pass)) = passes.find(|(a, i, _)| *a == addr && *i == node) {
-            pass.rows_key = Some(UnlinkedPass::of(&rec.borrow()).first_key);
-        }
     }
 
     /// The end of a pass of table element `node` (`xp_unlinked_pass_start`).
@@ -243,7 +232,6 @@ impl Session {
                 );
             }
         }
-        self.xp_unlinked_rows_read(inst, node, &rec);
         let mut walk = self.xp_walk(&rec, rows, lazy)?;
         while let Some(rows) = &mut walk {
             self.xp_walk_at(&rec, rows)?;
@@ -670,8 +658,6 @@ pub(crate) struct UnlinkedPass {
     pub(super) first_key: String,
     /// The record's filters, key and direction at the start of the first pass; with a SourceTableView the view alone.
     pub(super) start: ViewStart,
-    /// The key and direction the rows of the last pass were read with.
-    rows_key: Option<String>,
     /// The key and direction at the end of the last pass.
     pub(super) end_key: Option<String>,
 }
@@ -687,7 +673,6 @@ impl UnlinkedPass {
             filter_group: r.filter_group,
             first_key: format!("{:?}", (r.key, &r.adhoc, r.ascending, r.field_descending)),
             start: ViewStart::of(r),
-            rows_key: None,
             end_key: None,
         }
     }

@@ -710,6 +710,10 @@ pub(super) fn assume_min_once_line_source(schema: &Schema, node: usize) -> Resul
     if !(linked_min_once && source) || under_measured_root {
         return Ok(());
     }
+    if moved_line_measured(schema, node) {
+        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::GroupOneFilterFormsOtherVariable);
+        return Ok(());
+    }
     let view = n.source_view.as_deref().map(crate::views::view_clauses);
     if n.max_unbounded == Some(true)
         || (n.use_temporary && view.is_some())
@@ -722,6 +726,37 @@ pub(super) fn assume_min_once_line_source(schema: &Schema, node: usize) -> Resul
     }
     al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::XmlportRootOnceZeroLines);
     Ok(())
+}
+
+/// The line of the cells corpus-pr2583:"REC FG1 R10 Moved Row Tests" LinkedView_*: MaxOccurs = Unbounded, one clause in its
+/// SourceTableView (a filter, a sorting or an order), field elements without triggers, OnAfterGetRecord as its only trigger, below
+/// a table element that stands right below the root text element.
+fn moved_line_measured(schema: &Schema, line: usize) -> bool {
+    use ir::XmlNodeKind::{Field, Table, Text};
+    let n = schema.node(line);
+    let one_clause = n
+        .source_view
+        .as_deref()
+        .map(crate::views::view_clauses)
+        .is_some_and(|c| u8::from(c.filters) + u8::from(c.sorting) + u8::from(c.order) == 1);
+    let fields = schema.children(line).iter().all(|&k| {
+        let m = schema.node(k);
+        m.kind == Field && m.triggers.is_empty() && !m.min_zero && m.max_unbounded.is_none()
+    });
+    let below_root_table = n.parent.is_some_and(|p| {
+        let head = schema.node(p);
+        let root = head.parent.map(|r| schema.node(r));
+        head.kind == Table && root.is_some_and(|r| r.kind == Text && r.parent.is_none())
+    });
+    n.max_unbounded == Some(true)
+        && !n.use_temporary
+        && one_clause
+        && fields
+        && below_root_table
+        && n.link_node == n.parent
+        && n.link_fields.len() == 1
+        && n.calc_fields.is_empty()
+        && matches!(&n.triggers[..], [(name, _)] if name == "onaftergetrecord")
 }
 
 /// The port of ROZM_Nmo*: Root (a text element with the one table element Head) > Head (a field attribute and the line) > the line

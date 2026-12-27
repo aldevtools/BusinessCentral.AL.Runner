@@ -162,17 +162,17 @@ impl Session {
             }
             return self.xp_step(rec);
         };
+        if untouched && set != walk.set {
+            // Only the group 1 set changed, which has its own mark (`Session::group1_view_now`): the rows after this one are others.
+            let after = self.xp_next_rows(rec, i32::MAX);
+            self.xp_rows_read(rec, after);
+            *listed = self.xp_rows_after(rec)?.into_iter();
+            walk.view = ViewStart::of(&rec.borrow());
+            walk.set = set;
+        }
         let then = listed.next();
-        if !(untouched && set == walk.set) {
+        if !untouched {
             let more = self.xp_step_off_note(rec)?;
-            if untouched {
-                // Only the group 1 set changed, which has its own mark (`Session::group1_view_now`): the rows after the next one are
-                // others too.
-                walk.listed = Some(self.xp_rows_after(rec)?.into_iter());
-                walk.view = ViewStart::of(&rec.borrow());
-                walk.set = set;
-                return Ok(more);
-            }
             if !self.xp_steps_to(rec, more, then.as_deref())? {
                 assume(HELD_ROW);
                 walk.listed = None;

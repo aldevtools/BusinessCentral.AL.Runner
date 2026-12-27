@@ -83,7 +83,7 @@ impl Session {
     }
 
     /// The rows `Next(steps)` passes over.
-    fn xp_next_rows(&mut self, rec: &Rec, steps: i32) -> Taken {
+    pub(super) fn xp_next_rows(&mut self, rec: &Rec, steps: i32) -> Taken {
         let after = self.table(rec).ok().map(|t| {
             let r = rec.borrow();
             position(&t, r.key, &r.fields)

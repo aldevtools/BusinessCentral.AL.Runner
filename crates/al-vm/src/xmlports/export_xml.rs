@@ -1,6 +1,7 @@
 //! Export of a Format = Xml port: elements, containers, field text.
 
 use super::*;
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::stream_borrowed::{Route, unmarked_behind_bytes, write_routed};
 
 impl Session {
@@ -365,7 +366,16 @@ impl Session {
         self.set_view_in(&rec, &t, &view, Some(XP_VIEW_GROUP), false, false, false)?;
         let mut r = rec.borrow_mut();
         let key = clauses.sorting.then(|| (r.key, r.adhoc.clone()));
-        if again || !clauses.sorting {
+        // An ORDER without a sorting gives the direction (corpus-pr2583:"REC FG1 R10 Moved Row Tests" LinkedView_*_DescV_*: the first
+        // row of `order(descending)` is the last one). Measured on a linked element whose record is in primary key order.
+        let descends = clauses.order
+            && !clauses.sorting
+            && !r.ascending
+            && linked_below(schema, node)
+            && kept_order == (0, None, true, 0);
+        if descends {
+            assume(Assumption::GroupOneFilterFormsOtherVariable);
+        } else if again || !clauses.sorting {
             (r.key, r.adhoc, r.ascending, r.field_descending) = kept_order;
         } else if !clauses.order {
             // A sorting without order is ascending, also after a SetTableView with Ascending(false) (:654 `SetTableView
