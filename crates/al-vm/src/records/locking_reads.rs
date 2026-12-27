@@ -44,8 +44,9 @@ pub(crate) struct LockingReadNote {
     /// `ISOLATION_REPEATABLE_READ` or `ISOLATION_UPDLOCK`.
     level: i32,
     form: LockingRead,
-    /// The one row the read names: the key a Get was given, or the value of a FindSet or FindFirst whose only filter is a
-    /// `SetRange(Field, Value)` on the table's one primary key field.
+    /// The primary key of the one row the read names, taken from the record it filled, so that a Get by RecordId, in another
+    /// case or with key values left out is classed by the row it searched: a Get, or a FindSet or FindFirst whose only
+    /// filter is a `SetRange(Field, Value)` on the table's one primary key field. None when it found no row.
     key: Option<Vec<Value>>,
     /// The record had no filter and no MarkedOnly.
     unfiltered: bool,
@@ -54,8 +55,11 @@ pub(crate) struct LockingReadNote {
     found: bool,
     /// The store's change counter after the read: no write of the open transaction followed it while it still holds.
     counter: u64,
-    /// The write transaction was open: the isolation was not set only in an earlier transaction.
-    in_write_tx: bool,
+    /// The record's level was assigned in the open transaction, and the write transaction was open at the read. The record
+    /// carries the transaction of its assignment with the level (`ReadIsolation::assigned_in`): a var parameter is the same
+    /// record, and Copy, a by-value copy that keeps the level, GetTable and SetTable move both, so none of them makes an
+    /// isolation of an ended transaction count as new. A read through a RecordRef counts as a RecordRef lock instead.
+    in_open_tx: bool,
 }
 
 impl Session {
@@ -105,26 +109,19 @@ impl Session {
         if r.temporary {
             return;
         }
-        let pk_field = self.engine.tables[r.table as usize]
-            .as_ref()
-            .and_then(|t| match t.keys[0].as_slice() {
-                [one] => Some(*one),
-                _ => None,
-            });
-        let key = match (form, r.filters.as_slice()) {
-            (LockingRead::Get, _) => Some(args.to_vec()),
-            (LockingRead::FindSet | LockingRead::FindFirst, [f]) if Some(f.field) == pk_field && !r.marked_only => {
-                match &f.expr {
-                    FilterExpr::Range(Some(a), Some(b))
-                        if same_key(std::slice::from_ref(a), std::slice::from_ref(b)) =>
-                    {
-                        Some(vec![a.clone()])
-                    }
-                    _ => None,
-                }
-            }
-            _ => None,
+        let Some(t) = self.engine.tables[r.table as usize].as_ref() else {
+            return;
         };
+        let found = !matches!(result, Err(_) | Ok(Value::Boolean(false)));
+        let names_one_row = match (form, r.filters.as_slice()) {
+            (LockingRead::Get, _) => true,
+            (LockingRead::FindSet | LockingRead::FindFirst, [f]) if t.keys[0] == [f.field] && !r.marked_only => {
+                matches!(&f.expr, FilterExpr::Range(Some(a), Some(b))
+                    if same_key(std::slice::from_ref(a), std::slice::from_ref(b)))
+            }
+            _ => false,
+        };
+        let key = (found && names_one_row).then(|| t.primary_key(&r.fields));
         let note = LockingReadNote {
             table: r.table,
             company: r.company.clone(),
@@ -133,9 +130,9 @@ impl Session {
             key,
             unfiltered: r.filters.is_empty() && !r.marked_only,
             marked_only: r.marked_only,
-            found: !matches!(result, Err(_) | Ok(Value::Boolean(false))),
+            found,
             counter: self.store.change_counter(),
-            in_write_tx: self.tx.open.locks.lock_tx,
+            in_open_tx: self.tx.open.locks.lock_tx && r.read_isolation.assigned_in(self.tx.ended),
         };
         drop(r);
         self.tx.open.locks.locking_reads.push(note);
@@ -169,7 +166,7 @@ impl Session {
                 .iter()
                 .all(|(ob, c)| (locks.locking_reads.iter()).any(|r| r.table == *ob && r.company == *c))
             && (locks.locking_reads.iter())
-                .all(|r| r.company == *company && r.in_write_tx && measured_step(r, r.table == t.object, pk));
+                .all(|r| r.company == *company && r.in_open_tx &&measured_step(r, r.table == t.object, pk));
         if measured {
             assume(Assumption::StaleBufferBesideLockingReads);
         }
