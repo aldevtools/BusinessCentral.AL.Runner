@@ -855,10 +855,7 @@ mod tests {
         let took = Value::Duration(3_723_004);
         for (v, template) in [
             (&took, "<standard format,9><Comma,,>"),
-            (
-                &dec("-0.0004"),
-                "<precision,2:3><Sign><Integer><Decimals><Comma,.>",
-            ),
+            (&dec("-0.0004"), "<precision,2:3><Sign><Integer><Decimals><Comma,.>"),
         ] {
             let r = serve(v, 0, template, (0, false), &en);
             assert!(r.as_ref().is_some_and(is_refused), "{template}: {r:?}");
