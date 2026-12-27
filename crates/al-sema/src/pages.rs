@@ -63,10 +63,10 @@ pub fn dynamic_type(prop: &str) -> Option<PropType> {
     }
 }
 
-/// [`dynamic_type`] of property `prop` written as `value`. `ShowMandatory` gets a routine only when its expression has none of
-/// the forms the client compile fails on or changes (no call, no member but `Rec`'s, no arithmetic): any other keeps its text
-/// and is refused when a test reads it (`al-vm` `pages/show_mandatory.rs`), so the page opens as it did before.
-pub fn dynamic_type_of(prop: &str, value: &str) -> Option<PropType> {
+/// The properties that get a routine: those of [`dynamic_type`], and `ShowMandatory` when its expression has none of the
+/// forms the client compile fails on or changes (no call, no member but `Rec`'s, no arithmetic). Its routine is no property
+/// value: the property keeps its text, and the page opens as it did before (`al_ir::show_mandatory_routine_name`).
+fn routine_type(prop: &str, value: &str) -> Option<PropType> {
     if prop.eq_ignore_ascii_case("showmandatory") {
         // `::` is left out too: the lowering cannot take every such value, and a routine it refuses refuses the page's tests.
         let plain = client_expression(value).is_none() && binary_arithmetic(value).is_empty() && !value.contains("::");
@@ -592,7 +592,7 @@ fn needed(
             continue;
         }
         let value = p.value_text();
-        let Some(ty) = dynamic_type_of(&name, &value) else {
+        let Some(ty) = routine_type(&name, &value) else {
             continue;
         };
         if !is_literal(ty, &value) {
@@ -858,12 +858,23 @@ fn expansion(src: &str, parse: &al_syntax::Parse) -> Option<Vec<(usize, String)>
                 p.value_text()
             ));
         }
+        // One routine per `ShowMandatory` expression text of the object (`al_ir::show_mandatory_routine_name`).
+        let mut show_mandatory = BTreeSet::new();
         for sec in control_sections(&obj) {
             for (prop, ty, offset, expr) in needed(&sec, base, &globals, extension_routines.as_ref(), rec_methods) {
                 let offset = shifted(offset);
+                let routine = if prop == "showmandatory" {
+                    let name = al_ir::show_mandatory_routine_name(&expr);
+                    if !show_mandatory.insert(name.clone()) {
+                        continue;
+                    }
+                    name
+                } else {
+                    synthetic_name(&prop, offset)
+                };
                 text.push_str(&format!(
                     "\nprocedure {}(): {} begin exit({}); end;",
-                    synthetic_name(&prop, offset),
+                    routine,
                     ty.al(),
                     expr
                 ));

@@ -136,6 +136,51 @@ codeunit 69983 C
     }
 }
 
+/// The states and sibling shapes corpus-pr2872:"PGC ShowMand Tests" does not measure keep the refusal, and a
+/// `ShowMandatory` calling a procedure the runner cannot run leaves the page's other tests alone.
+#[test]
+fn an_unmeasured_show_mandatory_state_or_sibling_is_refused() {
+    let src = r#"
+table 69984 "SS Row" { fields { field(1; Id; Integer) { } field(2; Needs; Boolean) { } field(3; A; Text[30]) { } } keys { key(PK; Id) { } } }
+page 69985 "SS List"
+{
+    PageType = List; SourceTable = "SS Row"; ApplicationArea = All; UsageCategory = None;
+    layout { area(Content) { repeater(Lines) { field(Id; Rec.Id) { } field(Needs; Rec.Needs) { ShowMandatory = Mand; } } } }
+    var Mand: Boolean;
+}
+page 69986 "SS Card"
+{
+    PageType = Card; SourceTable = "SS Row"; ApplicationArea = All; UsageCategory = None;
+    layout { area(Content) {
+        field(First; Rec.A) { ShowMandatory = Rec.A = ''; }
+        field(Second; Rec.A) { }
+        field(Called; Rec.Needs) { ShowMandatory = Required; }
+        field(Id; Rec.Id) { }
+    } }
+    local procedure Required(): Boolean
+    var H: HttpClient; R: HttpResponseMessage;
+    begin
+        H.Get('http://example.invalid', R);
+    end;
+}
+codeunit 69987 C
+{
+    procedure Empty() var P: TestPage "SS List"; begin P.OpenView(); if P.Needs.ShowMandatory() then; end;
+    procedure Sibling() var P: TestPage "SS Card"; begin Row(); P.OpenView(); if P.Second.ShowMandatory() then; end;
+    procedure Untouched(): Text var P: TestPage "SS Card"; begin Row(); P.OpenView(); exit(P.Id.Value()); end;
+    local procedure Row() var R: Record "SS Row"; begin R.Id := 1; R.Insert(); end;
+}
+"#;
+    for procedure in ["Empty", "Sibling"] {
+        let message = al_testkit::refusal(al_testkit::run_in(src, "C", procedure));
+        assert!(
+            message.contains("ShowMandatory") || message.contains("showmandatory"),
+            "{procedure}: {message}"
+        );
+    }
+    assert_eq!(al_testkit::text(al_testkit::run_in(src, "C", "Untouched")), "1");
+}
+
 /// corpus:"LT X Table Props Tests"/OptionCaptionML_Field_CaptionPerLanguage: a page control shows the session language's entry of its table
 /// field's OptionCaptionML (`deu_page_op` is `Zwei`). A session language other than 1033, 1031 and 1036 is not pinned and
 /// refused (the pinned languages: al-vm/tests/language/option_caption_ml.rs).

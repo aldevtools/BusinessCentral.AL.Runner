@@ -833,11 +833,11 @@ impl Session {
         if c.owner.is_some() {
             return None;
         }
-        let Some(ir::PropVal::Routine(r)) = c.prop(name) else {
+        let Some(ir::PropVal::Routine(r)) = self.control_expression_prop(st, idx, name) else {
             return None;
         };
         let object = st.borrow().object as usize;
-        let body: &[ir::Stmt] = &engine.program.objects[object].routines[*r].body;
+        let body: &[ir::Stmt] = &engine.program.objects[object].routines[r].body;
         let [ir::Stmt::Exit(Some(e))] = body else {
             return None;
         };
@@ -856,7 +856,7 @@ impl Session {
         let mut wanted: Vec<usize> = Vec::new();
         for i in 0..n {
             for name in ["editable", "enabled", "showmandatory"] {
-                if matches!(page_of(&engine, st).controls[i].prop(name), Some(p) if !matches!(p, ir::PropVal::Lit(_)))
+                if matches!(self.control_expression_prop(st, i, name), Some(p) if !matches!(p, ir::PropVal::Lit(_)))
                     && self.in_repeater(st, i)
                 {
                     for slot in self.prop_global_slots(st, i, name).unwrap_or_default() {

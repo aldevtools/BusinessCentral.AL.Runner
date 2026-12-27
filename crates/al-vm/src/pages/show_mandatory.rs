@@ -45,6 +45,14 @@ fn served(e: &ir::Expr, kind: Kind, load: &impl Fn(&ir::Place) -> Option<RtType>
     }
 }
 
+/// The value of a ShowMandatory written as `true` or `false`; `None` for an expression.
+fn boolean_literal(v: &ir::PropVal) -> Option<bool> {
+    match v {
+        ir::PropVal::Lit(l) => lit_bool("showmandatory", l).ok(),
+        _ => None,
+    }
+}
+
 /// Whether `e` is an Integer or a Text, as an operand of `=` and `<>`: the probe compares no other type.
 fn compares_integer_or_text(e: &ir::Expr, load: &impl Fn(&ir::Place) -> Option<RtType>) -> bool {
     match e {
@@ -85,17 +93,17 @@ impl Session {
                     unsupported("ShowMandatory of a control that is no table field, without the property (not pinned)")
                 }
             },
-            Some(ir::PropVal::Lit(l)) => lit_bool("showmandatory", l),
+            Some(v) if boolean_literal(v).is_some() => Ok(boolean_literal(v) == Some(true)),
             // An expression is evaluated when the test reads it, for the row the TestPage stands on
             // (corpus-pr2872:"PGC ShowMand Tests"). An earlier control on the same table field with
             // `ShowMandatory = true` still marks the control (`SibTrueVarCtl` Yes while its own expression is false); a
             // later one is not measured.
-            Some(prop) => {
+            Some(_) => {
                 let binding = match control.binding {
                     ir::Binding::Field(pos) => Some(pos),
                     _ => None,
                 };
-                let own = self.show_mandatory_expression(st, idx, prop)?;
+                let own = self.show_mandatory_expression(st, idx)?;
                 let Some(pos) = binding else {
                     return Ok(own);
                 };
@@ -106,13 +114,12 @@ impl Session {
                     }
                     match c.prop("showmandatory") {
                         None => {}
-                        Some(ir::PropVal::Lit(l)) => {
-                            if lit_bool("showmandatory", l)? {
-                                marked = Some(i);
-                            }
-                        }
-                        // Two expressions on one field are not measured.
-                        Some(_) => return unsupported(NEXT_TO_COMPUTED),
+                        Some(v) => match boolean_literal(v) {
+                            Some(true) => marked = Some(i),
+                            Some(false) => {}
+                            // Two expressions on one field are not measured.
+                            None => return unsupported(NEXT_TO_COMPUTED),
+                        },
                     }
                 }
                 match marked {
@@ -130,28 +137,32 @@ impl Session {
     }
 
     /// Control `idx` on table field `pos` states no ShowMandatory: Yes when another control of that field has
-    /// `ShowMandatory = true`. A computed one there is refused, except on a Card where it comes first and no control
-    /// has `true` (corpus-pr2872:"PGC ShowMand Tests" `SibCtl` No after `VarCtl`).
+    /// `ShowMandatory = true`. A computed one there is refused, except in the measured shape: on a Card, outside a
+    /// repeater, the page's own control, coming first, naming a Boolean variable of the page, and no control has `true`
+    /// (corpus-pr2872:"PGC ShowMand Tests" `SibCtl` No after `VarCtl`, with `VarCtl` both Yes and No).
     fn unmarked_shows_mandatory(&self, st: &St, idx: usize, pos: usize) -> Result<bool, Signal> {
         let engine = self.engine();
-        let (mut any, mut computed, mut later) = (false, false, false);
-        for (i, c) in page_of(&engine, st).controls.iter().enumerate() {
+        let page = page_of(&engine, st);
+        let (mut any, mut computed, mut unmeasured) = (false, false, false);
+        for (i, c) in page.controls.iter().enumerate() {
             if !matches!(c.binding, ir::Binding::Field(p) if p == pos) {
                 continue;
             }
             match c.prop("showmandatory") {
                 None => {}
-                Some(ir::PropVal::Lit(l)) => any |= lit_bool("showmandatory", l)?,
-                Some(v) => {
-                    // An extension's expression there is not measured.
-                    later |= !matches!(v, ir::PropVal::Routine(_));
-                    computed = true;
-                    later |= i > idx;
-                }
+                Some(v) => match boolean_literal(v) {
+                    Some(b) => any |= b,
+                    None => {
+                        computed = true;
+                        unmeasured |= i > idx || !self.names_a_boolean_variable(st, i) || self.in_repeater(st, i);
+                    }
+                },
             }
         }
         if computed {
-            if any || later || !self.is_card(st) {
+            let own = page.controls[idx].owner.is_none() && !self.in_repeater(st, idx);
+            let card = self.show_mandatory_kind(st, false) == Some(Kind::Card) && !self.card_does_not_open(st);
+            if any || unmeasured || !own || !card {
                 return unsupported(NEXT_TO_COMPUTED);
             }
             assume(Assumption::ComputedShowMandatory);
@@ -159,14 +170,72 @@ impl Session {
         Ok(any)
     }
 
-    /// The value of the expression `prop` of control `idx`.
-    fn show_mandatory_expression(&mut self, st: &St, idx: usize, prop: &ir::PropVal) -> Result<bool, Signal> {
+    /// Whether the `ShowMandatory` of control `idx` is the page's own and only names a Boolean variable of the page.
+    fn names_a_boolean_variable(&self, st: &St, idx: usize) -> bool {
         let engine = self.engine();
         let page_object = st.borrow().object as usize;
-        let (object, routine) = match prop {
-            ir::PropVal::Routine(r) => (page_of(&engine, st).controls[idx].owner.unwrap_or(page_object), *r),
-            ir::PropVal::Ext(e, r) => (*e, *r),
-            ir::PropVal::Lit(l) => return lit_bool("showmandatory", l),
+        let Some((object, routine)) = self.show_mandatory_routine(st, idx) else {
+            return false;
+        };
+        let o = &engine.program.objects[object];
+        page_of(&engine, st).controls[idx].owner.is_none()
+            && object == page_object
+            && matches!(&o.routines[routine].body[..],
+                [ir::Stmt::Exit(Some(ir::Expr::Load(ir::Place::Global(g))))]
+                    if o.globals.get(*g).is_some_and(|s| s.ty == RtType::Boolean))
+    }
+
+    /// The routine of the `ShowMandatory` expression of control `idx`, with the object it belongs to: the object that
+    /// declares the control, or a page extension that changes it. `None` when the expression has none, or when more than
+    /// one of these objects has a routine for this text (which one states the property is then not told).
+    fn show_mandatory_routine(&self, st: &St, idx: usize) -> Option<(usize, usize)> {
+        let engine = self.engine();
+        let control = &page_of(&engine, st).controls[idx];
+        let Some(ir::PropVal::Lit(text)) = control.prop("showmandatory") else {
+            return None;
+        };
+        let name = ir::show_mandatory_routine_name(text);
+        let declares = control.owner.unwrap_or(st.borrow().object as usize);
+        let mut objects = vec![declares];
+        for e in &control.ext_modifies {
+            if !objects.contains(e) {
+                objects.push(*e);
+            }
+        }
+        let mut found = objects.into_iter().filter_map(|o| {
+            let at = engine.program.objects[o].routines.iter().position(|r| r.name == name)?;
+            Some((o, at))
+        });
+        let first = found.next()?;
+        found.next().is_none().then_some(first)
+    }
+
+    /// Property `name` of control `idx` as a value to evaluate: a computed `ShowMandatory`, which the property holds as
+    /// text, as its routine.
+    pub(super) fn control_expression_prop(&self, st: &St, idx: usize, name: &str) -> Option<ir::PropVal> {
+        let engine = self.engine();
+        let control = &page_of(&engine, st).controls[idx];
+        let prop = control.prop(name)?;
+        if name == "showmandatory"
+            && boolean_literal(prop).is_none()
+            && let Some((object, routine)) = self.show_mandatory_routine(st, idx)
+        {
+            let declares = control.owner.unwrap_or(st.borrow().object as usize);
+            return Some(if object == declares {
+                ir::PropVal::Routine(routine)
+            } else {
+                ir::PropVal::Ext(object, routine)
+            });
+        }
+        Some(prop.clone())
+    }
+
+    /// The value of the `ShowMandatory` expression of control `idx`.
+    fn show_mandatory_expression(&mut self, st: &St, idx: usize) -> Result<bool, Signal> {
+        let engine = self.engine();
+        let page_object = st.borrow().object as usize;
+        let Some((object, routine)) = self.show_mandatory_routine(st, idx) else {
+            return unsupported(NOT_EVALUATED);
         };
         let body: &[ir::Stmt] = &engine.program.objects[object].routines[routine].body;
         let [ir::Stmt::Exit(Some(e))] = body else {
@@ -186,6 +255,20 @@ impl Session {
                 self.show_mandatory_load_type(st, object, place, kind, bound)
             })
         {
+            return unsupported(NOT_EVALUATED);
+        }
+        // An empty page and a new line are measured on a Card (`Card_Empty`, `Card_OpenNew`), a new line `New()` started
+        // also on a List and a ListPart (`List_Moves`, `ListPart_New`); every other state keeps the refusal.
+        let measured_row = {
+            let s = st.borrow();
+            let row = s.cursor == Cursor::Row && !s.draft;
+            match kind {
+                Kind::Card => true,
+                Kind::List => row || s.draft && s.new_by_call,
+                Kind::Worksheet => row,
+            }
+        };
+        if !measured_row {
             return unsupported(NOT_EVALUATED);
         }
         assume(Assumption::ComputedShowMandatory);
@@ -221,16 +304,13 @@ impl Session {
     /// a one, as what it names is not read.
     fn card_does_not_open(&self, st: &St) -> bool {
         let engine = self.engine();
-        let page_object = st.borrow().object as usize;
-        page_of(&engine, st).controls.iter().any(|c| {
-            if matches!(c.binding, ir::Binding::Field(_)) {
+        page_of(&engine, st).controls.iter().enumerate().any(|(i, c)| {
+            let computed = c.prop("showmandatory").is_some_and(|v| boolean_literal(v).is_none());
+            if matches!(c.binding, ir::Binding::Field(_)) || !computed {
                 return false;
             }
-            let (object, routine) = match c.prop("showmandatory") {
-                Some(ir::PropVal::Routine(r)) => (c.owner.unwrap_or(page_object), *r),
-                Some(ir::PropVal::Ext(e, r)) => (*e, *r),
-                Some(ir::PropVal::Lit(l)) => return lit_bool("showmandatory", l).is_err(),
-                None => return false,
+            let Some((object, routine)) = self.show_mandatory_routine(st, i) else {
+                return true;
             };
             let mut reads = false;
             al_ir::types::for_each_expr_post(
