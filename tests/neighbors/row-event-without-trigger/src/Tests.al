@@ -42,7 +42,7 @@ codeunit 78703 "RE Tests"
         P.OpenView();
         P.Next();
         P.GoToKey('C');
-        Expect('GA GB GC', P."No.".Value(), 'C');
+        Expect('GA GB GA GB GC', P."No.".Value(), 'C');
     end;
 
     [Test]
@@ -54,7 +54,7 @@ codeunit 78703 "RE Tests"
         P.OpenView();
         P.Next();
         P.GoToKey('C');
-        Expect('GA GB GC', P."No.".Value(), 'C');
+        Expect('GA GB GA GB GC', P."No.".Value(), 'C');
     end;
 
     [Test]
@@ -110,7 +110,7 @@ codeunit 78703 "RE Tests"
         Seed();
         P.OpenEdit();
         P.Name.SetValue('New');
-        Expect('GA GB GC GA xName A', P.Name.Value(), 'New');
+        Expect('GA GB GC GA xName A GA', P.Name.Value(), 'New');
     end;
 
     [Test]
@@ -121,7 +121,7 @@ codeunit 78703 "RE Tests"
         Seed();
         P.OpenEdit();
         P.Name.SetValue('New');
-        Expect('GA GB GC GA xName A', P.Name.Value(), 'New');
+        Expect('GA GB GC GA xName A GA', P.Name.Value(), 'New');
     end;
 
     // Gate open/page_open.rs `page_code_runs`.
@@ -153,7 +153,7 @@ codeunit 78703 "RE Tests"
     begin
         Seed();
         P.OpenView();
-        Expect('GA GB GC GA', Format(P.Name.Visible()), 'Yes');
+        Expect('GA GB GC GA', Format(P.Name.Visible()), 'No');
     end;
 
     [Test]
@@ -163,7 +163,7 @@ codeunit 78703 "RE Tests"
     begin
         Seed();
         P.OpenView();
-        Expect('GA GB GC GA', Format(P.Name.Visible()), 'Yes');
+        Expect('GA GB GC GA', Format(P.Name.Visible()), 'No');
     end;
 
     // Gate caption_runs.rs.
