@@ -24,7 +24,7 @@ NB Tests::NestedLastNodeBreak_ThenTextElementOfTheNextRow	ASSUMED xmlport-assign
 NB Tests::NestedLastNodeBreak_ThenTextElementOfTheOuterRow	ASSUMED xmlport-assign-trigger-then-validate
 NB Tests::LastNodeBreak_ThenSecondImportOfTheVariable	ASSUMED xmlport-assign-trigger-then-validate
 NB Refused Tests::ValidatedBreakInAttribute_ThenNestedRow_ThenTextElement	REFUSED XmlPort import of a row whose OnAfterAssignField of Txt asked for Break before its last node
-NB Refused Tests::Elem_BreakMidRowREFUSED XmlPort import of a row whose OnAfterAssignField of Txt asked for Break before its last node
+NB Refused Tests::Elem_BreakMidRow	REFUSED XmlPort import of a row whose OnAfterAssignField of Txt asked for Break before its last node
 NB Refused Tests::Attr_BreakMidAttributes	REFUSED XmlPort import of a row whose OnAfterAssignField of Txt asked for Break before its last node
 NB Refused Tests::Nested_BreakBefore	REFUSED XmlPort import of a row whose OnAfterAssignField of Txt asked for Break before its last node
 NB Refused Tests::NotValidated_BreakMidRow	REFUSED XmlPort import of a row whose OnAfterAssignField of Txt asked for Break before its last node
