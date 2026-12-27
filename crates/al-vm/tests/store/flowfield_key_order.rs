@@ -232,9 +232,11 @@ codeunit 69962 "FK Probe"
 
     // A range on a Code lookup: its bounds select rows as BC does only for some values (issue 12244).
     procedure RangeOnACodeLookup(): Boolean
-    var R: Record "FK Header";
+    var R: Record "FK Header"; T: Option Quote,"Order";
     begin
         Seed();
+        H(T::Order, 'Ä1', 20240115D);
+        L(8, T::Order, 'Ä1', 1);
         R.SetCurrentKey(FirstDocNo);
         R.SetFilter(FirstDocNo, 'H1..H3');
         exit(R.FindFirst());

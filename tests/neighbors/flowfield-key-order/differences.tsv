@@ -63,3 +63,7 @@ REC CKF Tests::SetCurrentKey_CodeLookup_LoopWithWrite_FindDash_ReadsEveryRowOnce
 REC CKF Tests::SetCurrentKey_CodeLookup_LoopWithWrite_FindFirst_ReadsEveryRowOnce	ASSUMED flowfield-lookup-key-order corpus PR 2957 (open), "REC CKF Tests"/SetCurrentKey_CodeLookup_LoopWithWrite_FindFirst_ReadsEveryRowOnce
 REC CKF Tests::SetCurrentKey_CodeLookup_LoopWithWrite_FindSetForUpdate_ReadsEveryRowOnce	ASSUMED flowfield-lookup-key-order corpus PR 2957 (open), "REC CKF Tests"/SetCurrentKey_CodeLookup_LoopWithWrite_FindSetForUpdate_ReadsEveryRowOnce
 REC CKF Tests::SetCurrentKey_CodeLookup_LoopWithWrite_FindSet_ReadsEveryRowOnce	ASSUMED flowfield-lookup-key-order corpus PR 2957 (open), "REC CKF Tests"/SetCurrentKey_CodeLookup_LoopWithWrite_FindSet_ReadsEveryRowOnce
+LKN Tests::CodeLookup_RangeFilter_NotRun	REFUSED a range filter on the Code lookup FlowField
+LKN Tests::RangeOnACodeLookupBesideTheKey_NotRun	REFUSED a range filter on the Code lookup FlowField
+LKN Tests::CodeLookup_RangeFilter_PrimaryKey_Runs	PINNED corpus:"FFM Ops Tests"/FlowFieldSort_SetCurrentKeyFlowField_RowOrder same pass as main; main was flagged only for a test refused earlier in its codeunit
+LKN Tests::TextLookup_RangeFilter_Runs	PINNED corpus:"FFM Ops Tests"/FlowFieldSort_SetCurrentKeyFlowField_RowOrder same pass as main; main was flagged only for a test refused earlier in its codeunit

@@ -117,80 +117,6 @@ codeunit 75992 "LKN Tests"
     end;
 
     [Test]
-    procedure OptionLookup_StaysNotRun()
-    var
-        L: Record "LKN Line";
-    begin
-        Initialize();
-        L.SetCurrentKey(Kind);
-        Ids(L);
-    end;
-
-    [Test]
-    procedure GuidLookup_StaysNotRun()
-    var
-        L: Record "LKN Line";
-    begin
-        Initialize();
-        L.SetCurrentKey(Ref);
-        Ids(L);
-    end;
-
-    [Test]
-    procedure TimeLookup_StaysNotRun()
-    var
-        L: Record "LKN Line";
-    begin
-        Initialize();
-        L.SetCurrentKey(At);
-        Ids(L);
-    end;
-
-    [Test]
-    procedure SumAfterStoredField_StaysNotRun()
-    var
-        L: Record "LKN Line";
-    begin
-        Initialize();
-        L.SetCurrentKey(Note, Total);
-        Ids(L);
-    end;
-
-    [Test]
-    procedure SumFirst_Modify_StaysNotRun()
-    var
-        L: Record "LKN Line";
-    begin
-        Initialize();
-        L.SetCurrentKey(Total);
-        L.FindFirst();
-        L.Note := 1;
-        L.Modify();
-    end;
-
-    [Test]
-    procedure SumFirst_Copy_StaysNotRun()
-    var
-        L: Record "LKN Line";
-        C: Record "LKN Line";
-    begin
-        Initialize();
-        L.SetCurrentKey(Total);
-        C.Copy(L);
-    end;
-
-    [Test]
-    procedure TemporaryCodeLookup_StaysNotRun()
-    var
-        L: Record "LKN Line" temporary;
-    begin
-        L.Id := 1;
-        L.Insert();
-        L.SetCurrentKey(Note, Name);
-        Ids(L);
-    end;
-
-    [Test]
     procedure CodeLookup_ModifyOfLinkField_KeepsTheValueRead()
     var
         L: Record "LKN Line";
@@ -200,17 +126,6 @@ codeunit 75992 "LKN Tests"
         L.FindFirst();
         L."Setup Code" := 'S2';
         L.Modify();
-    end;
-
-    [Test]
-    procedure CodeLookup_DeleteOnTheKey_StaysNotRun()
-    var
-        L: Record "LKN Line";
-    begin
-        Initialize();
-        L.SetCurrentKey(Name);
-        L.FindFirst();
-        L.Delete();
     end;
 
     // 'A_1' is before 'AB' as a Code key and after it as plain text.
@@ -318,18 +233,6 @@ codeunit 75992 "LKN Tests"
     end;
 
     [Test]
-    procedure CodeLookup_DeleteAllInOnModify_NotRun()
-    var
-        L: Record "LKN Line";
-    begin
-        Initialize();
-        L.SetCurrentKey(Name);
-        L.FindFirst();
-        L.Note := 12;
-        L.Modify(true);
-    end;
-
-    [Test]
     procedure DateTimeLookup_ValidateOfTheLookup_Errors()
     var
         L: Record "LKN Line";
@@ -376,12 +279,14 @@ codeunit 75992 "LKN Tests"
             Error('rows %1', Ids(L));
     end;
 
+    // From here on every test is one the head refuses.
     [Test]
     procedure CodeLookup_RangeFilter_NotRun()
     var
         L: Record "LKN Line";
     begin
         Initialize();
+        Rename('S1', 'Ä1');
         L.SetCurrentKey(Name);
         L.SetFilter(Name, 'A1..A9');
         Ids(L);
@@ -394,8 +299,106 @@ codeunit 75992 "LKN Tests"
         L: Record "LKN Line";
     begin
         Initialize();
+        Rename('S1', 'Ä1');
         L.SetCurrentKey(Stamp);
         L.SetFilter(Name, '>A1');
+        Ids(L);
+    end;
+
+    [Test]
+    procedure CodeLookup_DeleteAllInOnModify_NotRun()
+    var
+        L: Record "LKN Line";
+    begin
+        Initialize();
+        L.SetCurrentKey(Name);
+        L.FindFirst();
+        L.Note := 12;
+        L.Modify(true);
+    end;
+
+    [Test]
+    procedure CodeLookup_DeleteOnTheKey_StaysNotRun()
+    var
+        L: Record "LKN Line";
+    begin
+        Initialize();
+        L.SetCurrentKey(Name);
+        L.FindFirst();
+        L.Delete();
+    end;
+
+    [Test]
+    procedure OptionLookup_StaysNotRun()
+    var
+        L: Record "LKN Line";
+    begin
+        Initialize();
+        L.SetCurrentKey(Kind);
+        Ids(L);
+    end;
+
+    [Test]
+    procedure GuidLookup_StaysNotRun()
+    var
+        L: Record "LKN Line";
+    begin
+        Initialize();
+        L.SetCurrentKey(Ref);
+        Ids(L);
+    end;
+
+    [Test]
+    procedure TimeLookup_StaysNotRun()
+    var
+        L: Record "LKN Line";
+    begin
+        Initialize();
+        L.SetCurrentKey(At);
+        Ids(L);
+    end;
+
+    [Test]
+    procedure SumAfterStoredField_StaysNotRun()
+    var
+        L: Record "LKN Line";
+    begin
+        Initialize();
+        L.SetCurrentKey(Note, Total);
+        Ids(L);
+    end;
+
+    [Test]
+    procedure SumFirst_Modify_StaysNotRun()
+    var
+        L: Record "LKN Line";
+    begin
+        Initialize();
+        L.SetCurrentKey(Total);
+        L.FindFirst();
+        L.Note := 1;
+        L.Modify();
+    end;
+
+    [Test]
+    procedure SumFirst_Copy_StaysNotRun()
+    var
+        L: Record "LKN Line";
+        C: Record "LKN Line";
+    begin
+        Initialize();
+        L.SetCurrentKey(Total);
+        C.Copy(L);
+    end;
+
+    [Test]
+    procedure TemporaryCodeLookup_StaysNotRun()
+    var
+        L: Record "LKN Line" temporary;
+    begin
+        L.Id := 1;
+        L.Insert();
+        L.SetCurrentKey(Note, Name);
         Ids(L);
     end;
 

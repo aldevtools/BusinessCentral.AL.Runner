@@ -181,18 +181,6 @@ impl Session {
             return Ok(calcs);
         }
         if self.measured_lookup_key(rec, t) {
-            // corpus PR 2964, the stored key cells with `A.1..AB`: BC includes `Ä1`, the runner's bounds do not (issue 12244).
-            let ranged = rec.borrow().filters.iter().find(|f| {
-                matches!(t.fields[f.field].ty, RtType::Code(_))
-                    && calc(f.field).is_some_and(|c| c.method == al_ir::CalcMethod::Lookup)
-                    && selects_by_order(&f.expr)
-            }).map(|f| f.field);
-            if let Some(field) = ranged {
-                return unsupported(format!(
-                    "a range filter on the Code lookup FlowField {} under a key with a lookup FlowField: the rows its bounds select are not those of BC",
-                    t.fields[field].name
-                ));
-            }
             assume(Assumption::FlowfieldLookupKeyOrder);
             return Ok(calcs);
         }
@@ -309,6 +297,52 @@ impl Session {
         ))
     }
 
+    /// Refuses a range filter on a Code lookup when a looked up value or a bound holds a character beyond ASCII: BC includes
+    /// `Ä1` in `A.1..AB`, the runner's bounds do not (corpus PR 2964, the stored key cells; issue 12244).
+    fn refuse_range_beyond_ascii(&mut self, rec: &Rec, t: &TableDef) -> Result<(), Signal> {
+        let calc = self.calc_of(t);
+        let ranged: Vec<usize> = rec
+            .borrow()
+            .filters
+            .iter()
+            .filter(|f| {
+                matches!(t.fields[f.field].ty, RtType::Code(_))
+                    && calc(f.field).is_some_and(|c| c.method == al_ir::CalcMethod::Lookup)
+                    && selects_by_order(&f.expr)
+            })
+            .map(|f| f.field)
+            .collect();
+        drop(calc);
+        if ranged.is_empty() {
+            return Ok(());
+        }
+        // Every row, those the range leaves out too.
+        let mut all = rec.borrow().clone();
+        all.filters.retain(|f| !ranged.contains(&f.field));
+        let all = Rc::new(RefCell::new(all));
+        let key = rec.borrow().key;
+        let table = rec.borrow().table as usize;
+        let mut cursor = None;
+        while let Some(row) = self.scan_plain(&all, t, true, cursor.take())? {
+            cursor = Some(position(t, key, &row));
+            let mut probe = all.borrow().clone();
+            probe.fields = row.into();
+            let probe = Rc::new(RefCell::new(probe));
+            for &ff in &ranged {
+                self.check_calc_field(table, ff)?;
+                if let Value::Code(v) = self.calc_value(&probe, ff)?
+                    && !v.is_ascii()
+                {
+                    return unsupported(format!(
+                        "a range filter on the Code lookup FlowField {} under a key with a lookup FlowField, with a value beyond ASCII: the rows its bounds select are not those of BC",
+                        t.fields[ff].name
+                    ));
+                }
+            }
+        }
+        Ok(())
+    }
+
     /// [`Session::scan`] of a record whose key starts with a FlowField, `None` for any other key: every row of the filters,
     /// its FlowField calculated, sorted, then the first after `after` in the direction `forward`.
     pub(super) fn scan_flowfield_key(
@@ -324,6 +358,9 @@ impl Session {
             return Ok(None);
         }
         let key = rec.borrow().key;
+        if t.keys.get(key).is_some_and(|f| !self.pinned_first_flowfield(rec, t, f)) {
+            self.refuse_range_beyond_ascii(rec, t)?;
+        }
         let mut rows: Vec<(Vec<Value>, Vec<Value>)> = Vec::new();
         let mut cursor = None;
         while let Some(mut row) = self.scan_plain(rec, t, true, cursor.take())? {
@@ -382,9 +419,7 @@ fn selects_by_order(e: &FilterExpr) -> bool {
             if ops::compare(a, b).is_ok_and(|o| o == std::cmp::Ordering::Equal)),
         FilterExpr::Lt(_) | FilterExpr::Le(_) | FilterExpr::Gt(_) | FilterExpr::Ge(_) => true,
         FilterExpr::Or(all) | FilterExpr::And(all) => all.iter().any(selects_by_order),
-        FilterExpr::UnpinnedText(inner) | FilterExpr::UnpinnedMatch(inner, _) => {
-            selects_by_order(inner)
-        }
+        FilterExpr::UnpinnedText(inner) | FilterExpr::UnpinnedMatch(inner, _) => selects_by_order(inner),
         _ => false,
     }
 }
