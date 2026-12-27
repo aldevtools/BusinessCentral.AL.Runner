@@ -1,0 +1,6 @@
+NB Called::UpdLockGetInCalledCodeunit	ASSUMED stale-buffer-beside-locking-reads (corpus PR 2938)
+NB Delete::DeleteAfterUpdLockGetOtherRow	ASSUMED stale-buffer-beside-locking-reads (corpus PR 2938)
+NB LockTable::LockTableAfterUpdLockGet	ASSUMED stale-buffer-beside-locking-reads (corpus PR 2938)
+NB Own Row::UpdLockGetOwnRow	ASSUMED stale-buffer-beside-locking-reads (corpus PR 2938)
+NB Partner::PartnerShapeFourCommits	ASSUMED stale-buffer-beside-locking-reads (corpus PR 2938)
+NB RR Other Row::RepeatableReadGetOtherRowThenOtherRowWritten	ASSUMED stale-buffer-beside-locking-reads (corpus PR 2938)

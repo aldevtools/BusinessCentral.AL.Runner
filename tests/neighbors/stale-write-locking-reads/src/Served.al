@@ -1,4 +1,5 @@
-// Measured steps: served under the assumption. The last codeunit is a shape main answered clean, and stays clean.
+// Measured steps: served under the assumption. Two shapes keep main's answer: the RecordRef read (the runtime counts its
+// lock as a RecordRef lock, which no cell has beside this) and the pinned one, clean on main and here.
 codeunit 60200 "NB Partner"
 {
     Subtype = Test;
