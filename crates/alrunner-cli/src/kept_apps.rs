@@ -462,6 +462,7 @@ mod tests {
     #[cfg(unix)]
     fn warm_key(inputs: &[AppInput]) -> String {
         let none = al_testrun::deps::Dependencies {
+            unsourced: Default::default(),
             apps: Vec::new(),
             manifests: Vec::new(),
             summary: Vec::new(),

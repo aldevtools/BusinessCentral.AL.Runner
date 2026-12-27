@@ -385,10 +385,8 @@ pub fn size_guard(
     if let Some(refusal) = take_unanswered() {
         return Err(refusal);
     }
-    // The `Variant.Into#1` that only raises the TypeConversion of its place reads no value (`conv::raising_code`).
-    if name == "Variant.Into#1"
-        && matches!(args.get(1), Some(Value::Integer(c)) if crate::conv::raises_into(*c).is_some())
-    {
+    // A Variant's number into a Text or Code raises TypeConversion whatever its size (`conv::raises_unread`).
+    if name == "Variant.Into#1" && crate::conv::raises_unread(args) {
         return Ok(None);
     }
     if let Some(answer) = crate::unknown_number::builtin(ctx, name, args) {

@@ -140,11 +140,12 @@ impl Session {
         idx: usize,
         empty_view: bool,
         update_asked: bool,
+        new_line: Option<super::part_new_row_update::NewLineStart>,
     ) -> Result<(), Signal> {
         if empty_view && self.update_on_empty_list_view(st, EmptyViewMove::ControlValidate(idx))? {
             return Ok(());
         }
-        if !(update_asked && self.host_after_part_update(st)?) {
+        if !(update_asked && self.host_after_part_update(st, new_line)?) {
             self.run_refresh(st)?;
         }
         Ok(())

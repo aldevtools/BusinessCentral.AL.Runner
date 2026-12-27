@@ -2116,3 +2116,51 @@ fn outcomes_do_not_depend_on_threads_or_home() {
         }
     }
 }
+
+/// A corpus run whose measured server line (`metrics/measured-server.txt`, al-runner issue 12168) says 'FIN'
+/// answers it on the sandbox environment, so `ApplicationIdentifier() = 'NAV'` (System Application's `IsOnPrem`)
+/// is No there (corpus-pr2655:"PV Environment Testability"). `--environment onprem` stays 'NAV'.
+#[test]
+fn a_corpus_run_answers_what_the_measured_server_line_names() {
+    let root = fake_root(|fixture| {
+        std::fs::write(
+            fixture.join("tests/app/Fixture.al"),
+            r#"codeunit 60900 "Harness Fixture"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Passes()
+    begin
+        if Session.ApplicationIdentifier() <> 'FIN' then
+            Error('got %1', Session.ApplicationIdentifier());
+    end;
+
+    [Test]
+    procedure FailsOnPurpose()
+    begin
+        if Session.ApplicationIdentifier() <> 'NAV' then
+            Error('IsOnPrem is No');
+    end;
+}
+"#,
+        )
+        .unwrap();
+    });
+    std::fs::create_dir(root.path().join("metrics")).unwrap();
+    std::fs::write(
+        root.path().join("metrics/measured-server.txt"),
+        format!("{} FIN\n", "0".repeat(40)),
+    )
+    .unwrap();
+    let (code, r, err) = run_fixture(root.path(), "60900 FailsOnPurpose\n", &[]);
+    assert_eq!(code, 0, "{err}");
+    assert_eq!(r["overall"]["pass"], 1, "{}", r["overall"]);
+    assert_eq!(
+        r["measured_server"], "measured server value FIN, al-runner answers NAV (issue 12168)",
+        "the report names the split"
+    );
+    // On-prem: 'NAV' whatever the line says, so the two outcomes swap.
+    let (code, _, err) = run_fixture(root.path(), "60900 Passes\n", &["--environment", "onprem"]);
+    assert_eq!(code, 0, "{err}");
+}

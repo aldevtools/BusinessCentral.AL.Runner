@@ -80,13 +80,7 @@ impl Session {
     }
 
     fn all_profile_def(&self) -> Option<Arc<TableDef>> {
-        let program = &self.engine.program;
-        let oi = program
-            .objects
-            .heads()
-            .iter()
-            .position(|o| o.is_kind(al_ir::ObjKind::Table) && o.id == Some(ALL_PROFILE) && o.table.is_some())?;
-        self.engine.tables[oi].clone()
+        self.engine.tables[self.engine.program.objects.table(ALL_PROFILE)?].clone()
     }
 
     /// Sets the linked columns of the All Profile row (Scope Tenant, `app`, `profile`), if there is one. `None` gives the row
