@@ -924,7 +924,12 @@ mod tests {
         let pool = [own, cand("lib", "1.0", vec![]), cand("tool", "1.0", vec![])];
         let p = installing(
             vec![dep("lib", "1.0")],
-            vec![by_name("App own"), by_name("App lib"), by_name("App tool"), by_name("App tool")],
+            vec![
+                by_name("App own"),
+                by_name("App lib"),
+                by_name("App tool"),
+                by_name("App tool"),
+            ],
         );
         let plan = resolve(&p, &pool, &Options::default()).unwrap();
         assert_eq!(plan.outside, [Outside { app: 2, installed: 2 }]);
@@ -936,7 +941,12 @@ mod tests {
         let mut tool = cand("tool", "1.0", vec![]);
         tool.platform = Some(v("1.0"));
         let pool = [tool, cand(SYSTEM_APP_ID, "1.0", vec![])];
-        let plan = resolve(&installing(vec![], vec![by_name("App tool")]), &pool, &Options::default()).unwrap();
+        let plan = resolve(
+            &installing(vec![], vec![by_name("App tool")]),
+            &pool,
+            &Options::default(),
+        )
+        .unwrap();
         assert_eq!(plan.order, [1, 0]);
         assert_eq!(plan.outside, [Outside { app: 0, installed: 0 }]);
     }
