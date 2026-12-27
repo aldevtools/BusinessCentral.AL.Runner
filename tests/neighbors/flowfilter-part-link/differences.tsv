@@ -1,0 +1,4 @@
+# key	entry
+NFF Tests::CardPart_HostFilter	ASSUMED subpagelink-host-flowfilter (corpus PR 2919)
+NFF Tests::CardPart_NoHostFilter	ASSUMED subpagelink-host-flowfilter (corpus PR 2919)
+NFF Tests::ListPart_HostFilter	ASSUMED subpagelink-host-flowfilter (corpus PR 2919)

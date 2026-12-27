@@ -3,11 +3,6 @@ codeunit 50900 "NFF Tests"
     Subtype = Test;
     TestPermissions = Disabled;
 
-    var
-        P: TestPage "NFF Card";
-        WholeP: TestPage "NFF Whole Card";
-        NewP: TestPage "NFF New Card";
-
     local procedure Add(No: Integer; Dim: Code[10]; Note: Text[10]; Amount: Integer)
     var
         E: Record "NFF Entry";
@@ -34,16 +29,9 @@ codeunit 50900 "NFF Tests"
         H.Insert();
     end;
 
-    local procedure Show(var H: Record "NFF Host")
-    begin
-        P.Trap();
-        Page.Run(Page::"NFF Card", H);
-    end;
-
     // Each test states what main answers; a test that differs has a line in differences.tsv.
     local procedure Check(Actual: Text; Expected: Text)
     begin
-        P.Close();
         if Actual <> Expected then
             Error('got {%1}', Actual);
     end;
@@ -52,135 +40,154 @@ codeunit 50900 "NFF Tests"
     procedure CardPart_HostFilter()
     var
         H: Record "NFF Host";
+        P: TestPage "NFF Card";
     begin
         Seed(H);
         H.SetRange("Dim Filter", 'D1');
-        Show(H);
-        Check(P.Same.Total.Value() + '|' + P.Same.Filters.Value(), '100|Id: H, Dim Filter: ''''');
+        P.Trap();
+        Page.Run(Page::"NFF Card", H);
+        Check(P.Part.Total.Value() + '|' + P.Part.Filters.Value(), '100|Id: H, Dim Filter: ''''');
     end;
 
     [Test]
     procedure CardPart_NoHostFilter()
     var
         H: Record "NFF Host";
+        P: TestPage "NFF Card";
     begin
         Seed(H);
-        Show(H);
-        Check(P.Same.Total.Value() + '|' + P.Same.Filters.Value(), '100|Id: H, Dim Filter: ''''');
+        P.Trap();
+        Page.Run(Page::"NFF Card", H);
+        Check(P.Part.Total.Value() + '|' + P.Part.Filters.Value(), '100|Id: H, Dim Filter: ''''');
     end;
 
     [Test]
     procedure ListPart_HostFilter()
     var
         H: Record "NFF Host";
+        P: TestPage "NFF List Card";
     begin
         Seed(H);
         H.SetRange("Dim Filter", 'D2');
-        Show(H);
-        Check(P.Lines.Total.Value(), '100');
+        P.Trap();
+        Page.Run(Page::"NFF List Card", H);
+        Check(P.Part.Total.Value(), '100');
     end;
 
     [Test]
     procedure TwoFilterGroups()
     var
         H: Record "NFF Host";
+        P: TestPage "NFF Card";
     begin
         Seed(H);
         H.SetFilter("Dim Filter", 'D1|D2');
         H.FilterGroup(2);
         H.SetFilter("Dim Filter", 'D2|D1');
         H.FilterGroup(0);
-        Show(H);
-        Check(P.Same.Total.Value() + '|' + P.Same.Filters.Value(), '100|Id: H, Dim Filter: ''''');
+        P.Trap();
+        Page.Run(Page::"NFF Card", H);
+        Check(P.Part.Total.Value() + '|' + P.Part.Filters.Value(), '100|Id: H, Dim Filter: ''''');
     end;
 
     [Test]
     procedure TextFlowFilter()
     var
         H: Record "NFF Host";
+        P: TestPage "NFF Text Card";
     begin
         Seed(H);
         H.SetRange("Note Filter", 'N1');
-        Show(H);
-        Check(P.TextType.NoteTotal.Value() + '|' + P.TextType.Filters.Value(), '100|Id: H, Note Filter: ''''');
+        P.Trap();
+        Page.Run(Page::"NFF Text Card", H);
+        Check(P.Part.NoteTotal.Value() + '|' + P.Part.Filters.Value(), '100|Id: H, Note Filter: ''''');
     end;
 
     [Test]
     procedure PartFieldOfAnotherLength()
     var
         H: Record "NFF Host";
+        P: TestPage "NFF Length Card";
     begin
         Seed(H);
         H.SetRange("Dim Filter", 'D1');
-        Show(H);
-        Check(P.OtherLength.LongTotal.Value() + '|' + P.OtherLength.Filters.Value(), '100|Id: H, Long Filter: ''''');
+        P.Trap();
+        Page.Run(Page::"NFF Length Card", H);
+        Check(P.Part.LongTotal.Value() + '|' + P.Part.Filters.Value(), '100|Id: H, Long Filter: ''''');
     end;
 
     [Test]
     procedure PartFieldNormal()
     var
         H: Record "NFF Host";
+        P: TestPage "NFF Target Card";
     begin
         Seed(H);
         H.SetRange("Dim Filter", 'D1');
-        Show(H);
-        Check(P.NormalTarget.Id.Value() + '|' + P.NormalTarget.Filters.Value(), '|Dim: ''''');
+        P.Trap();
+        Page.Run(Page::"NFF Target Card", H);
+        Check(P.Part.Id.Value() + '|' + P.Part.Filters.Value(), '|Dim: ''''');
     end;
 
     [Test]
     procedure WholeFilterEntry()
     var
         H: Record "NFF Host";
+        P: TestPage "NFF Whole Card";
     begin
         Seed(H);
         H.SetRange("Dim Filter", 'D1');
-        WholeP.Trap();
+        P.Trap();
         Page.Run(Page::"NFF Whole Card", H);
-        P.OpenView();
-        Check(WholeP.Whole.Total.Value() + '|' + WholeP.Whole.Filters.Value(), '1|Id: H, Dim Filter: D1');
+        Check(P.Part.Total.Value() + '|' + P.Part.Filters.Value(), '1|Id: H, Dim Filter: D1');
     end;
 
     [Test]
     procedure NormalHostField()
     var
         H: Record "NFF Host";
+        P: TestPage "NFF Normal Card";
     begin
         Seed(H);
-        Show(H);
-        Check(P.Normal.Id.Value() + '|' + P.Normal.Filters.Value(), 'H|Dim: D1');
+        P.Trap();
+        Page.Run(Page::"NFF Normal Card", H);
+        Check(P.Part.Id.Value() + '|' + P.Part.Filters.Value(), 'H|Dim: D1');
     end;
 
     [Test]
     procedure ProviderLink()
     var
         H: Record "NFF Host";
+        P: TestPage "NFF Provider Card";
     begin
         Seed(H);
         H.SetRange("Dim Filter", 'D1');
-        Show(H);
-        Check(P.Provided.Total.Value() + '|' + P.Provided.Filters.Value(), '100|Id: H, Dim Filter: ''''');
+        P.Trap();
+        Page.Run(Page::"NFF Provider Card", H);
+        Check(P.Part.Total.Value() + '|' + P.Part.Filters.Value(), '100|Id: H, Dim Filter: ''''');
     end;
 
     [Test]
     procedure HostWithoutRow()
     var
         H: Record "NFF Host";
+        P: TestPage "NFF Card";
     begin
         Seed(H);
         H.Delete();
         P.OpenView();
         P.Filter.SetFilter("Dim Filter", 'D1');
-        Check(P.Same.Total.Value() + '|' + P.Same.Filters.Value(), '|Id: '''', Dim Filter: ''''');
+        Check(P.Part.Total.Value() + '|' + P.Part.Filters.Value(), '|Id: '''', Dim Filter: ''''');
     end;
 
     [Test]
     procedure HostUnsavedNewRow()
     var
         H: Record "NFF Host";
+        P: TestPage "NFF Card";
     begin
         Seed(H);
-        P.OpenView();
-        NewP.OpenNew();
-        Check(NewP.Same.Total.Value() + '|' + NewP.Same.Filters.Value(), '|Id: '''', Dim Filter: ''''');
+        P.OpenNew();
+        Check(P.Part.Total.Value() + '|' + P.Part.Filters.Value(), '|Id: '''', Dim Filter: ''''');
     end;
 }
