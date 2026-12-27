@@ -121,10 +121,7 @@ impl Session {
             return Ok(false);
         };
         let current = rec.borrow();
-        if current.temporary
-            || current.fields.len() != before.len()
-            || table.fields.len() != before.len()
-        {
+        if current.temporary || current.fields.len() != before.len() || table.fields.len() != before.len() {
             return Ok(false);
         }
         let same = |a, b| Self::same_values(std::slice::from_ref(a), std::slice::from_ref(b));
