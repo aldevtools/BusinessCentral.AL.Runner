@@ -269,7 +269,7 @@ impl Session {
         }
     }
 
-    /// Runs `read`, a readof the parts of the temporary Worksheet `st`, with `PageState::sheet_walk` on: each part without a
+    /// Runs `read`, a read of the parts of the temporary Worksheet `st`, with `PageState::sheet_walk` on: each part without a
     /// row under its filters reads a blank record (`sheet_reads_blank`).
     pub(super) fn sheet_blank_landing(
         &mut self,
