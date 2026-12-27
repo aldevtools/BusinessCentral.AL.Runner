@@ -230,22 +230,6 @@ codeunit 79940 "NB Tests"
         Report1(Row);
     end;
 
-    // A procedure writes over the SetTableView filter before RunRequestPage: main's text.
-    [Test]
-    [HandlerFunctions('ReadProc')]
-    procedure ProcedureOverViewRunRequestPage()
-    var
-        Row: Record "NB Row";
-        Rpt: Report "NB Proc";
-    begin
-        Seen := '';
-        Row.SetRange(Flag, true);
-        Rpt.SetTableView(Row);
-        Rpt.Narrow();
-        Rpt.RunRequestPage();
-        Error('read %1', Seen);
-    end;
-
     // A report that saves values keeps its procedure's filter on RunRequestPage as before.
     [Test]
     [HandlerFunctions('ReadSaved')]
@@ -331,6 +315,22 @@ codeunit 79940 "NB Tests"
         Row.SetRange(Flag, true);
         Row.SetRange(Kind, Row.Kind::B);
         Report1(Row);
+    end;
+
+    // A procedure writes over the SetTableView filter before RunRequestPage: main's answer. Last, as it is refused.
+    [Test]
+    [HandlerFunctions('ReadProc')]
+    procedure ProcedureOverViewRunRequestPage()
+    var
+        Row: Record "NB Row";
+        Rpt: Report "NB Proc";
+    begin
+        Seen := '';
+        Row.SetRange(Flag, true);
+        Rpt.SetTableView(Row);
+        Rpt.Narrow();
+        Rpt.RunRequestPage();
+        Error('read %1', Seen);
     end;
 
     [RequestPageHandler]
