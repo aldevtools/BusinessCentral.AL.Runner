@@ -25,7 +25,7 @@ reportextension 61822 "NB Lib Rising" extends "NB Rising"
 reportextension 61823 "NB Lib Labels" extends "NB Labels"
 {
     dataset { add(Head) { column(LibCol; 'Lib') { } } }
-    labels { LibLabel: Label 'Lib'; }
+    labels { LibLabel = 'Lib'; }
 }
 
 reportextension 61824 "NB Lib Two Labels" extends "NB Two Labels"
@@ -33,15 +33,15 @@ reportextension 61824 "NB Lib Two Labels" extends "NB Two Labels"
     dataset { add(Head) { column(LibCol; 'Lib') { } } }
     labels
     {
-        LibLabel: Label 'Lib';
-        LibSecondLabel: Label 'Lib2';
+        LibLabel = 'Lib';
+        LibSecondLabel = 'Lib2';
     }
 }
 
 reportextension 61825 "NB Lib Chain Labels" extends "NB Chain Labels"
 {
     dataset { add(Head) { column(LibCol; 'Lib') { } } }
-    labels { LibLabel: Label 'Lib'; }
+    labels { LibLabel = 'Lib'; }
 }
 
 reportextension 61826 "NB Lib Chain" extends "NB Chain"

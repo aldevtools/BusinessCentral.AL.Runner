@@ -1,0 +1,8 @@
+# key	entry
+NB Order Tests::TwoAppsOnAPathWithFallingIds	ASSUMED report-ext-independent-app-order (corpus PR 2134, DependencyPath_A2B2D1_DatasetAndTriggers)
+NB Order Tests::ThreeAppsOnAPathWithFallingIds	ASSUMED report-ext-independent-app-order (corpus PR 2134, the two-app step chained)
+NB Order Tests::HolderWithTwoIndependentDependentsBelowItsId	ASSUMED report-ext-independent-app-order (corpus PR 2134, DependencyPath_A2B2D1_DatasetAndTriggers)
+NB Order Tests::LabelsOfTwoAppsOnAPath	ASSUMED report-ext-independent-app-order (corpus PR 2134, DependencyPath_A2B1_Labels)
+NB Order Tests::TwoAppsOnAPathWithRisingIds	PINNED corpus:"LT Y64 Xapp Run Order"
+NB Order Tests::LabelsOfThreeAppsOnAPathStayRefused	REFUSED a report with two extensions that add caption labels or labels
+NB Order Tests::TwoLabelsInOneExtensionStayRefused	REFUSED a report with two extensions that add caption labels or labels

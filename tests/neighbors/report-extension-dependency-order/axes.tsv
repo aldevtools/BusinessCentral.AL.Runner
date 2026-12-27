@@ -1,0 +1,7 @@
+# gate: al-sema/src/lower/ext_order.rs, report_extension_order; al-vm/src/reports.rs, the label writer
+paths between the apps	cells	none|one holder, the others depend on it
+ids along a path	rule
+extensions per app	rule	1|2|3
+apps on one path	no-shape	a longer path chains the two-app step pair by pair; depth and hop count are no shape (CLAUDE.md rule 3)
+paths between the apps that add labels	cells	none|one holder, the others depend on it
+labels per extension	cells	1

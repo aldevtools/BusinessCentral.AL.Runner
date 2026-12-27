@@ -25,19 +25,19 @@ reportextension 61832 "NB Dep Rising" extends "NB Rising"
 reportextension 61813 "NB Dep Labels" extends "NB Labels"
 {
     dataset { add(Head) { column(DepCol; 'Dep') { } } }
-    labels { DepLabel: Label 'Dep'; }
+    labels { DepLabel = 'Dep'; }
 }
 
 reportextension 61814 "NB Dep Two Labels" extends "NB Two Labels"
 {
     dataset { add(Head) { column(DepCol; 'Dep') { } } }
-    labels { DepLabel: Label 'Dep'; }
+    labels { DepLabel = 'Dep'; }
 }
 
 reportextension 61815 "NB Dep Chain Labels" extends "NB Chain Labels"
 {
     dataset { add(Head) { column(DepCol; 'Dep') { } } }
-    labels { DepLabel: Label 'Dep'; }
+    labels { DepLabel = 'Dep'; }
 }
 
 reportextension 61816 "NB Dep Chain" extends "NB Chain"
