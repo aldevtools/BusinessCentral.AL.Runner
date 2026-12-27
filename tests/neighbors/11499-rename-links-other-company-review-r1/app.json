@@ -1,0 +1,10 @@
+{
+  "id": "5b7e2c11-1222-4a9e-9d01-111060012219",
+  "name": "Neighbors 11499 rename cascade other company",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "Cloud",
+  "idRanges": [{ "from": 69160, "to": 69163 }, { "from": 70000, "to": 74999 }]
+}
