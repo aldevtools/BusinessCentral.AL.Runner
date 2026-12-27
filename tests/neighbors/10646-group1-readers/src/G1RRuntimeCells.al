@@ -704,7 +704,7 @@ codeunit 97992 "G1C 14"
     end;
 
     [Test]
-    procedure Xml_Once_A_Back_KeepsMain()
+    procedure Xml_Once_A_Back_Served()
     var V: XmlPort "G1C Xml Once"; Blob: Record "G1C Blob" temporary; Os: OutStream; S: Codeunit "G1C Set";
     begin
         Start(''); Blob.Data.CreateOutStream(Os); V.SetDestination(Os); V.Export(); S.Show();

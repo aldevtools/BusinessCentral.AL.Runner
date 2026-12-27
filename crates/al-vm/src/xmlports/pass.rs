@@ -31,7 +31,11 @@ impl Session {
         self.xp_link_filter(inst, schema, node)?;
         // A Break in OnPreXmlItem leaves the element without rows and without the empty pass (P112_Export_Break, preItem1); a Quit
         // leaves what was written so far.
-        let flow = match self.xp_site(inst, schema, node, "onprexmlitem") {
+        let pre = self.xp_site(inst, schema, node, "onprexmlitem");
+        if unlinked && pre.is_ok() {
+            self.xp_unlinked_pre_trigger_end(inst, schema, node)?;
+        }
+        let flow = match pre {
             Ok(Some(Flow::Break)) => ControlFlow::Break(()),
             Err(Signal::Exit(None)) if Self::xp_quit(inst) => ControlFlow::Continue(()),
             other => {
@@ -56,19 +60,14 @@ impl Session {
         let n = schema.node(node);
         let rec = self.xp_record(inst, n)?;
         let addr = Rc::as_ptr(inst) as usize;
-        let refuse = |what: &str| {
-            unsupported(format!(
-                "XmlPort export of table element {} (no LinkTable, below another table element): {what} at the start of a pass (not pinned)",
-                n.name
-            ))
-        };
+        let refuse = |what: &str| unlinked_refusal(&n.name, what);
         let now = UnlinkedPass::of(&rec.borrow());
         if rec.borrow().marked_only || now.filter_group != 0 {
             return refuse("marks or a filter group");
         }
         match self
             .xp_unlinked_passes
-            .iter()
+            .iter_mut()
             .find(|(a, i, _)| *a == addr && *i == node)
         {
             None => {
@@ -111,20 +110,43 @@ impl Session {
                     return Ok(());
                 }
                 if last.first_key != now.first_key {
+                    // Set in OnPreXmlItem, the cells are a database element with no table element below it.
+                    let unmeasured = last.set_in_trigger && (rec.borrow().temporary || table_below(schema, node));
                     // The primary key, ascending, comes back when a trigger of an earlier pass changed it, in the rows
                     // (corpus-pr2583:"REC FG1 R9 Moved Row Tests" SecondPass_*) or in OnPreXmlItem, also with a Break there
                     // (corpus-pr2583:"REC FG1 R10 Element Row Tests" Break_*). Changed between two passes it is not measured.
-                    if last.end_key.as_ref() != Some(&now.first_key) || !last.start.primary_ascending() {
+                    if unmeasured || last.end_key.as_ref() != Some(&now.first_key) || !last.start.primary_ascending() {
                         return refuse("a key or direction other than at the first pass");
                     }
                     assume(Assumption::GroupOneFilterFormsOtherVariable);
                     last.start.clone().restore(&mut rec.borrow_mut());
+                    last.restored = true;
                 }
                 // Pinned by corpus:"LT QR XP Container Tests" TU_NestedReal_ItemFilterFirstPass, TU_NestedReal_SlotNoFilter, TU_NestedTemp_TwoTwoNoneFiltered (was assumption `xmlport-nested-unlinked`).
                 if n.source_view.is_some() || rec.borrow().filters.iter().any(|f| f.group == XP_VIEW_GROUP) {
                     return refuse("a SourceTableView");
                 }
                 rec.borrow_mut().filters.clear();
+            }
+        }
+        Ok(())
+    }
+
+    /// After OnPreXmlItem of a pass of table element `node` (`xp_unlinked_pass_start`). The cells of corpus-pr2583:"REC FG1 R10
+    /// Element Row Tests" set a key there in one pass only: set again after an earlier pass's key was taken back, it is not measured.
+    fn xp_unlinked_pre_trigger_end(&mut self, inst: &Inst, schema: &Schema, node: usize) -> Result<(), Signal> {
+        let n = schema.node(node);
+        let rec = self.xp_record(inst, n)?;
+        let addr = Rc::as_ptr(inst) as usize;
+        let now = UnlinkedPass::of(&rec.borrow());
+        if let Some((_, _, last)) = self
+            .xp_unlinked_passes
+            .iter_mut()
+            .find(|(a, i, _)| *a == addr && *i == node)
+        {
+            last.set_in_trigger = last.first_key != now.first_key;
+            if last.restored && last.set_in_trigger {
+                return unlinked_refusal(&n.name, "a key or direction other than at the first pass");
             }
         }
         Ok(())
@@ -672,6 +694,10 @@ pub(crate) struct UnlinkedPass {
     pub(super) start: ViewStart,
     /// The key and direction at the end of the last pass.
     pub(super) end_key: Option<String>,
+    /// Whether the start of a later pass took back the key of the first.
+    pub(super) restored: bool,
+    /// Whether OnPreXmlItem of the last pass left another key or direction than the first.
+    pub(super) set_in_trigger: bool,
 }
 
 impl UnlinkedPass {
@@ -686,8 +712,23 @@ impl UnlinkedPass {
             first_key: format!("{:?}", (r.key, &r.adhoc, r.ascending, r.field_descending)),
             start: ViewStart::of(r),
             end_key: None,
+            restored: false,
+            set_in_trigger: false,
         }
     }
+}
+
+fn unlinked_refusal<T>(name: &str, what: &str) -> Result<T, Signal> {
+    unsupported(format!(
+        "XmlPort export of table element {name} (no LinkTable, below another table element): {what} at the start of a pass (not pinned)"
+    ))
+}
+
+fn table_below(schema: &Schema, node: usize) -> bool {
+    schema
+        .children(node)
+        .iter()
+        .any(|&c| schema.node(c).kind == ir::XmlNodeKind::Table || table_below(schema, c))
 }
 
 /// Whether node `node` is a table element without LinkTable right below another table element.

@@ -293,9 +293,50 @@ xmlport 98016 "G1W Pre Key"
     }
 }
 
+// No cell sets a key in OnPreXmlItem of two passes: that stays refused.
+xmlport 98021 "G1W Pre Key Every"
+{
+    Direction = Export;
+    UseRequestPage = false;
+    schema
+    {
+        textelement(R)
+        {
+            tableelement(P; "G1W Par")
+            {
+                fieldelement(K; P.Id) { }
+                tableelement(C; "G1W Row")
+                {
+                    MinOccurs = Once;
+                    MaxOccurs = Unbounded;
+                    fieldelement(I; C.Id) { }
+                    trigger OnPreXmlItem()
+                    begin
+                        C.SetCurrentKey(Val);
+                    end;
+                }
+            }
+        }
+    }
+}
+
 codeunit 98016 "G1W Tests"
 {
     Subtype = Test;
+
+    [Test]
+    procedure KeptAsMain_KeySetInPreTriggerOfEveryPass()
+    var
+        L: Codeunit "G1W Log";
+        V: XmlPort "G1W Pre Key Every";
+        Blob: Record "G1C Blob" temporary;
+        Os: OutStream;
+    begin
+        L.Start('', 3, false);
+        Blob.Data.CreateOutStream(Os);
+        V.SetDestination(Os);
+        V.Export();
+    end;
 
     [Test]
     procedure Text_Next()

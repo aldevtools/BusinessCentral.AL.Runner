@@ -3,6 +3,7 @@
 //! corpus-pr2583:"REC FG1 R9 Moved Row Tests", measured on BC 28.5 and 29.0.
 
 use al_builtins::assumptions::{Assumption, clear_hits, take_hits};
+use al_builtins::native::Signal;
 use al_testkit::{run, text};
 
 const SRC: &str = r#"
@@ -204,6 +205,29 @@ fn a_key_set_in_on_pre_xml_item_orders_the_rows_of_its_own_pass() {
     );
 }
 
+/// No cell sets the key in OnPreXmlItem of two passes, so that stays refused.
+#[test]
+fn a_key_set_in_on_pre_xml_item_of_a_second_pass_is_not_measured() {
+    for pre in [
+        "C.SetCurrentKey(Val);",
+        "C.Ascending(false);",
+        "C.SetCurrentKey(Val); currXMLport.Break();",
+    ] {
+        let src = source(At::Unlinked, "Unbounded", 3, 2, "").replace(
+            "trigger OnAfterGetRecord() begin Move();",
+            &format!("trigger OnPreXmlItem() begin {pre} end; trigger OnAfterGetRecord() begin Move();"),
+        );
+        let why = match run(&src, "Export") {
+            Err(Signal::Unsupported(why)) => why.to_string(),
+            other => panic!("{pre}: expected a refusal, got {other:?}"),
+        };
+        assert!(
+            why.contains("a key or direction other than at the first pass"),
+            "{pre}: {why}"
+        );
+    }
+}
+
 #[test]
 fn a_reset_or_clear_in_a_linked_element_drops_the_link_for_the_rest_of_the_pass() {
     let last = "after130(|Id|Yes) row110 row120 row130 after130(|Id|Yes)";
@@ -283,7 +307,9 @@ const THREE_ROWS: &str = "for I := 1 to 3 do begin N.Id := I * 10; N.Val := 4 - 
 
 fn elements(schema: &str, fill: &str, before: &str) -> String {
     let src = ELEMENTS.replace("@SCHEMA@", schema).replace("@FILL@", fill);
-    text(run(&src.replace("@BEFORE@", before), "Export")).trim_end().to_string()
+    text(run(&src.replace("@BEFORE@", before), "Export"))
+        .trim_end()
+        .to_string()
 }
 
 fn logged(name: &str) -> String {
