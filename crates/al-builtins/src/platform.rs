@@ -330,7 +330,7 @@ pub const REGISTRY: &[(u32, &str, Provider)] = &[
     // Empty on the corpus containers, and ordinary stored tables (corpus master metadata/platform-tables/
     // corpus:"LT Y35 Webhook Tables" and corpus:"LT Y35 MCP Tool Table", onprem): Webhook Subscription and Webhook Notification take Insert, a duplicate Insert (false),
     // filters, Delete(true) and DeleteAll, and keep the rows as written, except that the platform fills a blank
-    // "Application ID" of a subscription with 'NAV' (al-vm records.rs `webhook_application_id`). MCP Configuration Tool
+    // "Application ID" of a subscription with the application identifier (al-vm records/platform_rows.rs `webhook_application_id`). MCP Configuration Tool
     // takes Insert, Get, GetBySystemId, Modify, ModifyAll and Delete without a parent or object check; a Delete of an MCP
     // Configuration with tools differs by major and is refused (al-vm records.rs `stored_platform_check`).
     // Privacy Notice Approval (Cloud, main suite:

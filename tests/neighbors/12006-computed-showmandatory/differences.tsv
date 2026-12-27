@@ -1,0 +1,4 @@
+SN Tests::CardBoundBool	ASSUMED computed-show-mandatory (corpus PR 2872)
+SN Tests::CardBoundInt	ASSUMED computed-show-mandatory (corpus PR 2872)
+SN Tests::CardVarOnly	ASSUMED computed-show-mandatory (corpus PR 2872)
+SN Tests::SheetVarText	ASSUMED computed-show-mandatory (corpus PR 2872)
