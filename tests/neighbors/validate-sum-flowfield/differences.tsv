@@ -22,3 +22,7 @@ NVS Tests::TextKeySource	ASSUMED flowfield-sum-validate-rules (corpus PR 2715, 2
 NVS Tests::UpperLimitOfRange	ASSUMED flowfield-sum-validate-rules (corpus PR 2715, 2687)
 NVS Tests::UpperLimitUnset	ASSUMED flowfield-sum-validate-rules (corpus PR 2715, 2687)
 NVS Tests::FlowFilterTwoNotEqualError	ASSUMED flowfield-sum-validate-rules,ran-after-refused-step (corpus PR 2715, 2687)
+NVS Tests::LinkAndFieldFilterSameValue	ASSUMED flowfield-sum-validate-rules,ran-after-refused-step (corpus PR 2715, 2687): field() and field(filter()) on one field, value equal to the sum, no row
+NVS Tests::LinkAndFieldFilterStaysRefused	REFUSED (corpus PR 2715): the same two conditions with another value
+NVS Tests::UpperLimitNoUpperBound	ASSUMED flowfield-sum-validate-rules,ran-after-refused-step (corpus PR 2715, 2687): a filter with no upper bound raises CalcFields' error
+NVS Tests::UpperLimitOpenStart	ASSUMED flowfield-sum-validate-rules,ran-after-refused-step (corpus PR 2715, 2687): '..D' gives D
