@@ -4,7 +4,7 @@ LookupVariableControl => {
     tests: "No Microsoft test: al-runner issue 12008.",
     probe: "Open corpus PR 2881, tests/al-language/pages/lookups/LookupRelationVariable.al.",
     awaiting: Awaiting {
-        issues: &[12008],
+        issues: &[12008, 12291],
         cases: &[r#"corpus-pr2881:"VLK Variable Lookup""#, r#"corpus-pr2881:"VLS Lookup Shapes""#],
         since: "2026-12-26",
     },
