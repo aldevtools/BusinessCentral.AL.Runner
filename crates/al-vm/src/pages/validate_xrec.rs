@@ -79,6 +79,21 @@ const MEASURED_TRIGGERS: [MeasuredTrigger; 10] = [
     measured("onqueryclosepage", false, true, false),
 ];
 
+/// Every page trigger of `p` and of its extensions is one `column` marks in `MEASURED_TRIGGERS`.
+fn triggers_within(p: &ir::Page, column: fn(&MeasuredTrigger) -> bool) -> bool {
+    let mut names = p
+        .triggers
+        .iter()
+        .map(|t| &t.0)
+        .chain(p.ext_triggers.iter().map(|t| &t.0));
+    names.all(|n| MEASURED_TRIGGERS.iter().any(|m| m.name == n && column(m)))
+}
+
+/// The page triggers of a ListPart, extensions included, are among those the probes declare on a part.
+pub(super) fn part_triggers_measured(p: &ir::Page) -> bool {
+    triggers_within(p, |m| m.on_part)
+}
+
 /// How the page's xRec in a validation step is known.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum XrecPin {
@@ -135,13 +150,6 @@ impl Session {
         let quiet = |p: &ir::Page, o: usize| -> Result<bool, Signal> {
             Ok(p.triggers.is_empty() && p.ext_triggers.is_empty() && !on(o, "SourceTableTemporary")?)
         };
-        // Every page trigger of `p` and of its extensions is one `column` marks in `MEASURED_TRIGGERS`.
-        let within = |p: &ir::Page, column: fn(&MeasuredTrigger) -> bool| {
-            let names = p.triggers.iter().map(|t| &t.0).chain(p.ext_triggers.iter().map(|t| &t.0));
-            names
-                .into_iter()
-                .all(|n| MEASURED_TRIGGERS.iter().any(|m| m.name == n && column(m)))
-        };
         let page = page_of(&engine, st);
         let host = st.borrow().host.as_ref().map(|(h, c)| h.upgrade().map(|h| (h, *c)));
         let corpus_if = |yes: bool| if yes { XrecPin::Corpus } else { XrecPin::Former };
@@ -173,7 +181,7 @@ impl Session {
                 let first_three = page.ext_triggers.is_empty()
                     && !on(object, "SourceTableTemporary")?
                     && page.triggers.len() == MEASURED_TRIGGERS.iter().filter(|m| m.first_part).count()
-                    && within(page, |m| m.first_part);
+                    && triggers_within(page, |m| m.first_part);
                 if (quiet(page, object)? || first_three) && quiet(host_page, host_object)? {
                     return Ok(XrecPin::Corpus);
                 }
@@ -183,16 +191,12 @@ impl Session {
                     .any(|&(e, r)| reads_xrec(&engine.program, object, e, r))
                     && !on(object, "SourceTableTemporary")?
                     && !on(object, "RefreshOnActivate")?
-                    && within(page, |m| m.on_part)
+                    && triggers_within(page, |m| m.on_part)
                     && !on(host_object, "SourceTableTemporary")?
                     && !on(host_object, "RefreshOnActivate")?
                     && host_page.ext_triggers.is_empty()
-                    && within(host_page, |m| m.on_host);
-                Ok(if measured {
-                    XrecPin::Measured
-                } else {
-                    XrecPin::Former
-                })
+                    && triggers_within(host_page, |m| m.on_host);
+                Ok(if measured { XrecPin::Measured } else { XrecPin::Former })
             }
             _ => Ok(XrecPin::Former),
         }
@@ -283,11 +287,16 @@ impl Session {
     /// `CurrPage.Update(false)` inside the step: the edit does not stay once the step ends (`validate_step_end`).
     pub(super) fn validate_step_update_false(&mut self, st: &St) {
         // The assumption's cells have no Update(false): from here the step keeps the former behavior.
-        let former = st.borrow_mut().validate_step.as_mut().filter(|s| s.assumed).map(|step| {
-            step.pinned = false;
-            step.assumed = false;
-            step.save_xrec.clone()
-        });
+        let former = st
+            .borrow_mut()
+            .validate_step
+            .as_mut()
+            .filter(|s| s.assumed)
+            .map(|step| {
+                step.pinned = false;
+                step.assumed = false;
+                step.save_xrec.clone()
+            });
         if let Some(xrec) = former {
             self.set_xrec_fields(st, xrec);
         }

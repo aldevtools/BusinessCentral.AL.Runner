@@ -86,5 +86,8 @@ fn a_shape_the_cells_do_not_have_stays_refused() {
         assert_refused(&measured.replace(from, to));
     }
     // CurrPage.Update(false) before the save.
-    assert_refused(&measured.replace("CurrPage.SaveRecord();", "CurrPage.Update(false); CurrPage.SaveRecord();"));
+    assert_refused(&measured.replace(
+        "CurrPage.SaveRecord();",
+        "CurrPage.Update(false); CurrPage.SaveRecord();",
+    ));
 }
