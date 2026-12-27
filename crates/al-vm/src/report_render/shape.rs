@@ -434,10 +434,7 @@ pub(super) fn report_title(program: &ir::Program, o: &ir::Object, r: &ir::Report
         .properties
         .iter()
         .any(|(k, v)| k.eq_ignore_ascii_case("Type") && v.trim().eq_ignore_ascii_case("Word"));
-    let extended = program
-        .objects
-        .iter()
-        .any(|x| x.kind == ir::ObjKind::ReportExtension && x.extends_id.is_some() && x.extends_id == o.id);
+    let extended = o.id.is_some() && !program.objects.extensions(ir::ObjKind::Report, o.id).is_empty();
     let title = measured_title(o, r, &layout.name)?;
     let measured = r.default_rendering_layout.as_deref() == Some(layout.name.as_str())
         && layout_props == ["layoutfile", "type"]

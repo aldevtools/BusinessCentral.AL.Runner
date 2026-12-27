@@ -363,6 +363,7 @@ fn fresh_login(
     let mut fresh = session_on(steps.engine, session_host(scratch), steps.own_session, Some(data), None);
     scratch.flags.apply(&mut fresh);
     enter_test_codeunit(&mut fresh, scratch, steps.object, steps.isolation);
+    started_sessions(&mut fresh, steps.lowered);
     let disabled = steps.isolation == TestIsolation::Disabled;
     let wrote = crate::install::login_work_date(steps.engine, steps.lowered, &mut fresh)
         .ok()
@@ -483,6 +484,13 @@ fn enter_test_codeunit(session: &mut Session, scratch: &Scratch, object: usize, 
     session.hub_disabled = isolation == TestIsolation::Disabled;
     session.set_isolation_codeunit(isolation == TestIsolation::Codeunit);
     session.enter_test_object(object);
+}
+
+/// What the sessions the codeunit starts open their company with. Only Disabled isolation starts one.
+fn started_sessions(session: &mut Session, lowered: &Lowered) {
+    if session.hub_disabled {
+        session.set_started_open(crate::started_open::plan(lowered, &session.engine.events));
+    }
 }
 
 /// Every test of the codeunit (`all`) not run, when the code that opens the company did not end (`not`). `--explain`:
@@ -839,7 +847,7 @@ fn run_codeunit_inner(
     let mut onrun_left: Option<Carried> = None;
     // The tables an earlier Disabled codeunit left rows in (`Scratch::leak`): a read of one is noted, and the codeunit
     // then runs again from what that codeunit left (`corpus.rs`).
-    let leak: BTreeSet<u32> = scratch.leak.as_deref().cloned().unwrap_or_default();
+    let leak: BTreeSet<u32> = super::carry_after::watch_left(&mut session, &scratch.leak, &company_open);
     scratch.login_tables = super::held_login::login_tables(session.login_held().as_deref());
     // The reach facts of a routine of this codeunit and the handler functions it names, for the writes of the Company
     // Triggers subscribers.
@@ -2050,6 +2058,7 @@ impl Steps<'_> {
         // What install code wrote is known only in part (ADR-046): the tests read it through the facts of this engine.
         crate::install::ensure_facts(self.engine, self.lowered, scratch.perturb.install_order);
         enter_test_codeunit(session, scratch, self.object, self.isolation);
+        started_sessions(session, self.lowered);
         skipped
     }
 
@@ -2646,20 +2655,30 @@ mod tests {
         assert_eq!(w.finish(), None, "a thread that waited was stopped");
         assert!(!flag.load(std::sync::atomic::Ordering::Relaxed));
 
-        let flag = Arc::new(std::sync::atomic::AtomicBool::new(false));
-        let w = Watchdog::start(flag.clone(), limit);
-        let started = std::time::Instant::now();
-        let mut x = 0u64;
-        while !flag.load(std::sync::atomic::Ordering::Relaxed) && started.elapsed() < std::time::Duration::from_secs(10)
-        {
-            x = x.wrapping_add(std::hint::black_box(1));
+        // A loaded machine can give the thread less CPU time than the limit before the wall backstop comes: then the
+        // wall clock is right, and the thread computes again.
+        let clock = crate::cpuclock::ThreadClock::current().expect("the thread has a CPU clock");
+        for _ in 0..5 {
+            let flag = Arc::new(std::sync::atomic::AtomicBool::new(false));
+            // Read before the start, so this is not less than what the watchdog counts.
+            let before = clock.read().expect("the CPU clock reads");
+            let w = Watchdog::start(flag.clone(), limit);
+            let started = std::time::Instant::now();
+            let mut x = 0u64;
+            while !flag.load(std::sync::atomic::Ordering::Relaxed)
+                && started.elapsed() < std::time::Duration::from_secs(10)
+            {
+                x = x.wrapping_add(std::hint::black_box(1));
+            }
+            assert!(x > 0);
+            let used = clock.read().expect("the CPU clock reads").saturating_sub(before);
+            match w.finish() {
+                Some(Stopped::Cpu) if used >= limit => return,
+                Some(Stopped::Wall) if used < limit => {}
+                stopped => panic!("a thread that computed for {used:?} of CPU time was stopped by {stopped:?}"),
+            }
         }
-        assert!(x > 0);
-        assert_eq!(
-            w.finish(),
-            Some(Stopped::Cpu),
-            "a thread that computed was not stopped by its CPU time"
-        );
+        panic!("a thread that computed never got {limit:?} of CPU time before the wall backstop");
     }
 
     /// The wall backstop stops a test that waits for `WALL_BACKSTOP` times the limit, on the wall clock (al-runner issue 8168:

@@ -5,6 +5,9 @@
 //! al-runner PR 10861, round 3): a value AL wrote is AL's, also under the key of such a row, and a copy of the value keeps
 //! it under any key. The cases: al-test-cli suite `field_relation_field_no_without_field`, neighbor app `bump-cds-subtype`.
 //!
+//! The values of a row of the Key table that rest on `key-table-declared-key-properties` go the same way, and there several
+//! columns of one row can hold one. Which ones is decided where the row is built (`fields::key_row_mark`).
+//!
 //! - A buffer carries it in its values (`Fields::value_mark`). Set where the buffer takes a row of the database table, whose
 //!   key tells it ([`Session::assumed_value_load`]); copied by every copy of the buffer (a clone, an assignment through
 //!   [`copied`], TransferFields from a record of the same table through [`transferred`], the xRec of a Modify or a Rename);
@@ -60,10 +63,10 @@ fn may_be_assumed(v: Option<&Value>) -> bool {
 /// of a record field asks this, so all but a read of a marked value end at the two comparisons here.
 #[inline(always)]
 pub(crate) fn assumed_value_read(fields: &Fields, at: usize) {
-    if let Some((p, a)) = fields.value_mark()
-        && p as usize == at
+    if let Some(m) = fields.value_mark()
+        && m.covers(at)
     {
-        assume(a);
+        assume(m.assumption);
     }
 }
 
@@ -72,8 +75,8 @@ pub(crate) fn assumed_value_read(fields: &Fields, at: usize) {
 #[inline]
 pub(crate) fn al_write(fields: &mut Fields, at: usize, v: Value) {
     fields[at] = v;
-    if fields.value_mark().is_some_and(|(p, _)| p as usize == at) {
-        fields.set_value_mark(None);
+    if let Some(m) = fields.value_mark().filter(|m| m.covers(at)) {
+        fields.set_value_mark(m.without(at));
     }
 }
 
@@ -103,24 +106,21 @@ pub(crate) fn renamed(fields: &mut Fields, values: Vec<Value>) {
     fields.set_value_mark(mark);
 }
 
-/// TransferFields writes `written` into buffer `to` of program object `object` from buffer `from`, of the same table
-/// (`same_table`) or of another: when RelationFieldNo is among them, `to` takes the mark of `from` from a record of the
-/// Field table, and none from another table. Into another table the value leaves the Field table, so TransferFields reads
-/// it there (recmeta.rs).
-pub(crate) fn transferred(
-    engine: &crate::Engine,
-    object: usize,
-    to: &mut Fields,
-    written: &[(usize, Value)],
-    from: &Fields,
-    same_table: bool,
-) {
-    let Some(at) = engine.table_facts[object].assumed_column else {
+/// TransferFields writes `written` into buffer `to` from buffer `from`, of the same table (`same_table`) or of another: a
+/// written value takes the mark it has in `from`, a record of the same table, and none from another table. Into another
+/// table the value leaves its table, so TransferFields reads it there (recmeta.rs).
+pub(crate) fn transferred(to: &mut Fields, written: &[(usize, Value)], from: &Fields, same_table: bool) {
+    let (given, kept) = (from.value_mark().filter(|_| same_table), to.value_mark());
+    if given.is_none() && kept.is_none() {
         return;
-    };
-    if written.iter().any(|(p, _)| *p == at) {
-        to.set_value_mark(if same_table { from.value_mark() } else { None });
     }
+    let of = |at: usize| match written.iter().any(|(p, _)| *p == at) {
+        true => given.filter(|m| m.covers(at)),
+        false => kept.filter(|m| m.covers(at)),
+    };
+    let assumption = (0..to.len()).find_map(of).map(|m| m.assumption);
+    let mark = assumption.and_then(|a| ValueMark::on((0..to.len()).filter(|&at| of(at).is_some()), a));
+    to.set_value_mark(mark);
 }
 
 /// A read of the value at `at` of `row`, a row of program object `object`'s table as the database holds it (a FlowField's
@@ -156,9 +156,9 @@ fn same_key(a: &[Value], b: &[Value]) -> bool {
     al_builtins::filter::key_cmp(a, b) == std::cmp::Ordering::Equal
 }
 
-/// The marks of the stored rows of the temporary tables with an assumed column, per table (`TempId::id`) and primary key. Insert and Modify
-/// write the buffer's, Rename moves it, Delete, DeleteAll and a ModifyAll of the assumed column drop it
-/// ([`Session::assumed_value_after_op`]); Get, the finds and Next load it with the row
+/// The marks of the stored rows of the temporary tables whose values may rest on an assumption, per table (`TempId::id`)
+/// and primary key. Insert and Modify write the buffer's, Rename moves it, Delete, DeleteAll and a ModifyAll of the assumed
+/// column drop it ([`Session::assumed_value_after_op`]); Get, the finds and Next load it with the row
 /// ([`Session::assumed_value_load`]); CalcSums ([`StoredRows`]) and a filtered or ordered scan read it per row.
 #[derive(Default)]
 pub(crate) struct StoredMarks(HashMap<u64, Vec<(Vec<Value>, ValueMark)>>);
@@ -177,6 +177,11 @@ impl StoredMarks {
     /// The mark of the row of table `table` under key `key`.
     pub(super) fn get(&self, table: u64, key: &[Value]) -> Option<ValueMark> {
         self.rows(table).iter().find(|(k, _)| same_key(k, key)).map(|(_, m)| *m)
+    }
+
+    /// Whether some row of table `table` has a mark at `at`.
+    fn covers(&self, table: u64, at: usize) -> bool {
+        self.rows(table).iter().any(|(_, m)| m.covers(at))
     }
 
     /// Table `to` was made a copy of the rows of table `from` (a temporary record handed to a background session,
@@ -212,18 +217,18 @@ impl StoredMarks {
     }
 }
 
-/// The marks of the stored rows of one temporary table with an assumed column, for a read of many rows (CalcSums, flowfields.rs).
+/// The marks of the stored rows of one temporary table whose values may rest on an assumption, for CalcSums (flowfields.rs).
 pub(crate) struct StoredRows(Vec<(Vec<Value>, ValueMark)>);
 
 impl StoredRows {
     /// A read of the value at `at` of stored row `row` of table `t` marks what the row was stored with.
     pub(crate) fn read(&self, t: &TableDef, row: &[Value], at: usize) {
-        if !self.0.iter().any(|(_, (p, _))| *p as usize == at) {
+        if !self.0.iter().any(|(_, m)| m.covers(at)) {
             return;
         }
         let key = t.primary_key(row);
-        if let Some((_, (_, a))) = self.0.iter().find(|(k, (p, _))| *p as usize == at && same_key(k, &key)) {
-            assume(*a);
+        if let Some((_, m)) = self.0.iter().find(|(k, m)| m.covers(at) && same_key(k, &key)) {
+            assume(m.assumption);
         }
     }
 }
@@ -239,19 +244,20 @@ pub(crate) enum StoredStep {
     Rename(Vec<Value>, Option<ValueMark>),
     /// DeleteAll: the rows that are gone lose theirs.
     DeleteAll,
-    /// ModifyAll of the assumed column: the rows under these keys, the ones the filters kept, lose theirs.
-    Rewritten(Vec<Vec<Value>>),
+    /// ModifyAll of the column at this position: there the rows under these keys, the ones the filters kept, lose theirs.
+    Rewritten(usize, Vec<Vec<Value>>),
 }
 
 impl Session {
-    /// The table id and the position of the assumed column of `rec`, when it is a temporary record of a table that has one.
-    pub(super) fn temporary_assumed_table(&self, rec: &Rec) -> Option<(u64, usize)> {
+    /// The table id of `rec`, when it is a temporary record of a table with values that may rest on an assumption.
+    pub(super) fn temporary_assumed_table(&self, rec: &Rec) -> Option<u64> {
         let r = rec.borrow();
         if !r.temporary {
             return None;
         }
-        let at = self.engine.table_facts[r.table as usize].assumed_column?;
-        Some((r.temp_id.as_ref()?.id(), at))
+        let facts = &self.engine.table_facts[r.table as usize];
+        let marked = facts.key_table || facts.assumed_column.is_some();
+        r.temp_id.as_ref().filter(|_| marked).map(|t| t.id())
     }
 
     /// [`assumed_value_read`] of the field at `pos` of the buffer of `rec`, or of every field (`None`).
@@ -264,8 +270,8 @@ impl Session {
         }
     }
 
-    /// Before Record `method` on `rec`: a read of such a temporary table that filters or orders on the assumed column reads it in
-    /// every row its other filters keep, and marks what a row was stored with ([`StoredMarks`]): the value itself may be what
+    /// Before Record `method` on `rec`: a read of such a temporary table that filters or orders on a column reads it in every
+    /// row its other filters keep, and marks what a row was stored with there ([`StoredMarks`]): the value itself may be what
     /// leaves the row out, as a scan of the platform table decides it (`Mat::seen_filtered`).
     fn assumed_value_temporary_scan(&mut self, method: RecordOp, rec: &Rec) -> Result<(), Signal> {
         let scans = matches!(
@@ -282,34 +288,32 @@ impl Session {
                 | RecordOp::DeleteAll
                 | RecordOp::ModifyAll
         );
-        let Some((id, p)) = self.temporary_assumed_table(rec).filter(|_| scans) else {
+        let Some(id) = self.temporary_assumed_table(rec).filter(|_| scans) else {
             return Ok(());
         };
         if self.assumed_values_stored.rows(id).is_empty() {
             return Ok(());
         }
         let t = self.table(rec)?;
-        let reads = {
-            let r = rec.borrow();
-            r.filters.iter().any(|f| f.field == p) || t.keys.get(r.key).is_some_and(|k| k.contains(&p))
+        let reads = |r: &RecordState, m: &ValueMark| {
+            r.filters.iter().any(|f| m.covers(f.field))
+                || t.keys.get(r.key).is_some_and(|k| k.iter().any(|&p| m.covers(p)))
         };
-        if !reads {
+        if !(self.assumed_values_stored.rows(id).iter()).any(|(_, m)| reads(&rec.borrow(), m)) {
             return Ok(());
         }
         let cx = self.cx_for(rec, &t)?;
         let rows = self.store_for(rec)?.stored_rows(&cx, &t);
         let r = rec.borrow();
         for row in &rows {
-            let kept = r
-                .filters
-                .iter()
-                .filter(|f| f.field != p && f.group != al_builtins::filter::OR_GROUP)
-                .all(|f| f.expr.matches_checked(&row[f.field]));
-            if kept
-                && let Some((at, a)) = self.assumed_values_stored.get(id, &t.primary_key(row))
-                && at as usize == p
-            {
-                assume(a);
+            let stored = self.assumed_values_stored.get(id, &t.primary_key(row));
+            let Some(m) = stored.filter(|m| reads(&r, m)) else {
+                continue;
+            };
+            let mut others =
+                (r.filters.iter()).filter(|f| !m.covers(f.field) && f.group != al_builtins::filter::OR_GROUP);
+            if others.all(|f| f.expr.matches_checked(&row[f.field])) {
+                assume(m.assumption);
             }
         }
         Ok(())
@@ -321,6 +325,7 @@ impl Session {
     pub(crate) fn assumed_value_field(&self, rec: &Rec, pos: usize) -> Value {
         self.assumed_value_page_row_read(rec, pos);
         let r = rec.borrow();
+        super::value_read::column_read(&self.engine, r.table as usize, pos);
         assumed_value_read(&r.fields, pos);
         r.fields[pos].clone()
     }
@@ -328,10 +333,8 @@ impl Session {
     /// A page control's read of the field at `at` of page record `rec` marks what the row under the buffer's key rests on
     /// ([`Session::assumed_value_page_row_mark`]).
     pub(super) fn assumed_value_page_row_read(&self, rec: &Rec, at: usize) {
-        if let Some((m, a)) = self.assumed_value_page_row_mark(rec)
-            && m as usize == at
-        {
-            assume(a);
+        if let Some(m) = self.assumed_value_page_row_mark(rec).filter(|m| m.covers(at)) {
+            assume(m.assumption);
         }
     }
 
@@ -348,15 +351,16 @@ impl Session {
 
     /// The mark of the row under the key of record `rec` (a page's, or a link's parent that
     /// [`Session::assumed_value_field`] reads), when it holds an unmarked value that may be assumed
-    /// ([`may_be_assumed`]). A page keeps its rows as values alone and puts them back into its records (pages/state
+    /// ([`may_be_assumed`]) or is an unmarked row of the Key table. A page keeps its rows as values alone and puts them back into its records (pages/state
     /// `WindowRow`), so the mark of a row the page put back is told by its key, as a load tells it
     /// ([`Session::assumed_value_load`]). Without it a 0 read off a restored row would be a clean answer where main
     /// refuses the row (al-test-cli suite `field_relation_field_no_without_field`, `page_routine_reads_restored_row`).
     /// A value AL wrote into the record under such a key is marked too: a flag more, never a clean answer less.
     fn assumed_value_page_row_mark(&self, rec: &Rec) -> Option<ValueMark> {
         let r = rec.borrow();
-        let at = self.engine.table_facts[r.table as usize].assumed_column?;
-        if r.fields.value_mark().is_some() || !may_be_assumed(r.fields.get(at)) {
+        let facts = &self.engine.table_facts[r.table as usize];
+        let assumable = facts.key_table || facts.assumed_column.is_some_and(|at| may_be_assumed(r.fields.get(at)));
+        if r.fields.value_mark().is_some() || !assumable {
             return None;
         }
         let t = self.table(rec).ok()?;
@@ -364,8 +368,8 @@ impl Session {
     }
 
     /// Buffer `r` takes `row` of table `t` (records.rs `load`): with the mark of the row of the database Field table, told by
-    /// its key since the row is the field, or the one a stored row of a temporary table was stored with; any other row
-    /// has none.
+    /// its key since the row is the field, the one a stored row of a temporary table was stored with, or the one a row of the
+    /// Key table tells itself; any other row has none.
     pub(crate) fn assumed_value_load(&self, r: &mut RecordState, t: &TableDef, row: Vec<Value>) {
         let mark = self.assumed_value_row_mark(r, t, &row);
         r.fields = row.into();
@@ -373,24 +377,31 @@ impl Session {
     }
 
     fn assumed_value_row_mark(&self, r: &RecordState, t: &TableDef, row: &[Value]) -> Option<ValueMark> {
-        let at = self.engine.table_facts[r.table as usize].assumed_column?;
+        let facts = &self.engine.table_facts[r.table as usize];
+        if !facts.key_table && facts.assumed_column.is_none() {
+            return None;
+        }
         if r.temporary {
             return self
                 .assumed_values_stored
                 .get(r.temp_id.as_ref()?.id(), &t.primary_key(row));
         }
+        if facts.key_table {
+            return crate::platform::fields::key_row_mark(&self.engine, t, row);
+        }
+        let at = facts.assumed_column?;
         // In the Field table only a relation that names a table and no field: the rest of the rows skip the lookup.
         if !may_be_assumed(row.get(at)) || matches!(row[at], Value::Integer(_)) && !no_field_zero(t, row) {
             return None;
         }
         let a = database_row_assumption(&self.engine, r.table as usize, row)?;
-        Some((at as u32, a))
+        ValueMark::on([at], a)
     }
 
-    /// The marks of the stored rows of `rec`'s table, when it is temporary and has an assumed column (CalcSums, flowfields.rs).
+    /// The marks of the stored rows of `rec`'s table, when it is temporary and its values may rest on an assumption.
     pub(crate) fn assumed_value_stored_rows(&self, rec: &Rec) -> StoredRows {
         match self.temporary_assumed_table(rec) {
-            Some((id, _)) => StoredRows(self.assumed_values_stored.rows(id).to_vec()),
+            Some(id) => StoredRows(self.assumed_values_stored.rows(id).to_vec()),
             None => StoredRows(Vec::new()),
         }
     }
@@ -404,7 +415,7 @@ impl Session {
         args: &[Value],
     ) -> Result<Option<StoredStep>, Signal> {
         self.assumed_value_temporary_scan(method, rec)?;
-        let Some((id, at)) = self.temporary_assumed_table(rec) else {
+        let Some(id) = self.temporary_assumed_table(rec) else {
             return Ok(None);
         };
         if method == RecordOp::Insert || method == RecordOp::Modify {
@@ -422,9 +433,12 @@ impl Session {
         Ok(match method {
             RecordOp::Delete => Some(StoredStep::Delete(key)),
             RecordOp::DeleteAll => Some(StoredStep::DeleteAll),
-            RecordOp::ModifyAll if matches!(args.first(), Some(Value::Integer(p)) if *p as usize == at) => {
-                Some(StoredStep::Rewritten(self.assumed_value_kept_keys(rec, &t)?))
-            }
+            RecordOp::ModifyAll => match args.first() {
+                Some(Value::Integer(p)) if self.assumed_values_stored.covers(id, *p as usize) => Some(
+                    StoredStep::Rewritten(*p as usize, self.assumed_value_kept_keys(rec, &t)?),
+                ),
+                _ => None,
+            },
             _ => None,
         })
     }
@@ -454,7 +468,7 @@ impl Session {
             }
             return;
         }
-        let (Some((id, _)), Ok(t)) = (self.temporary_assumed_table(rec), self.table(rec)) else {
+        let (Some(id), Ok(t)) = (self.temporary_assumed_table(rec), self.table(rec)) else {
             return;
         };
         match step {
@@ -490,9 +504,10 @@ impl Session {
                     rows.retain(|(k, _)| left.iter().any(|l| same_key(l, k)));
                 }
             }
-            StoredStep::Rewritten(keys) => {
+            StoredStep::Rewritten(at, keys) => {
                 for key in keys {
-                    self.assumed_values_stored.put(id, key, None);
+                    let mark = self.assumed_values_stored.get(id, &key).and_then(|m| m.without(at));
+                    self.assumed_values_stored.put(id, key, mark);
                 }
             }
         }

@@ -672,7 +672,7 @@ impl Session {
     #[inline(never)]
     fn run_special(&mut self, site: &SpecialSite, f: &mut Frame, nl: u16) -> Result<Value, Signal> {
         use al_builtins::builtin_id::ids;
-        self.note_handler_call(Some(site.id));
+        self.note_builtin_call(Some(site.id));
         match site.id {
             ids::SESSION_BINDSUBSCRIPTION_1 | ids::SESSION_UNBINDSUBSCRIPTION_1 => {
                 let cu = site.arg.map_or(Value::Null, |a| take(f, a, nl));
@@ -726,7 +726,7 @@ impl Session {
             return Ok(());
         }
         if let Value::List(l) = &coll {
-            f.locals[site.ver as usize] = Value::BigInteger(l.borrow().version as i64);
+            f.locals[site.ver as usize] = Value::BigInteger(l.borrow().stamp());
             f.locals[site.watch as usize] = coll.clone();
         } else {
             f.locals[site.watch as usize] = Value::Null;
@@ -757,7 +757,7 @@ impl Session {
             return Err(Signal::Unsupported("a foreach loop that is not set up".into()));
         };
         if let (Value::List(l), Value::BigInteger(v)) = (&f.locals[site.watch as usize], &f.locals[site.ver as usize]) {
-            if l.borrow().version as i64 != *v {
+            if l.borrow().changed_since(*v) {
                 return Err(Signal::Error(Box::new(al_builtins::native::AlError {
                     message: "Collection was modified; enumeration operation may not execute.".into(),
                     code: "AL:InvalidOperation".into(),
@@ -794,6 +794,9 @@ impl Session {
             self.cap_loop_pass(cap_id(f, r));
         }
         let item = self.rendered_into_place(&site.var, item, f)?;
+        if f.bound_fields.is_some() {
+            self.loop_value(&site.var, &item, f)?;
+        }
         self.write(&site.var, item, f)?;
         if site.cap_loop.is_some() {
             self.cap_loop_var(&site.var, f);
@@ -858,7 +861,7 @@ impl Session {
 
     #[inline(never)]
     fn op_dotnet(&mut self, site: &DotNetSite, f: &mut Frame, d: u16, nl: u16) -> Result<(), Signal> {
-        self.note_handler_call(None);
+        self.note_builtin_call(None);
         let v = self.run_dotnet(site, f, nl)?;
         set(&mut f.locals[d as usize], v);
         Ok(())
@@ -1037,6 +1040,8 @@ impl Session {
         let slot_ty = self.place_type(&site.var, f);
         let kind = crate::interp::ForKind::of(&slot_ty);
         let counter = Self::for_counter(kind, i, &slot_ty)?;
+        // Only this check can raise: the one of the write sees a value this one let through.
+        self.loop_value(&site.var, &counter, f)?;
         self.write(&site.var, counter, f)
     }
 
@@ -1272,7 +1277,7 @@ impl Session {
         if let Some(hook) = &mut self.tx.open.locks.failed_insert_hook_get {
             hook.note_call(site.id);
         }
-        self.note_handler_call(Some(site.id));
+        self.note_builtin_call(Some(site.id));
         self.note_stream_write(recv, values);
         crate::assigned_audit::own_read_end_for_operands(site.id, values);
         crate::records::rolled_read_end_for_operands(values);
