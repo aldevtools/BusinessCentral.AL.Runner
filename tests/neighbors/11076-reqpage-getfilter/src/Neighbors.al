@@ -138,6 +138,7 @@ codeunit 79940 "NB Tests"
 
     var
         Seen: Text;
+        Typed: Boolean;
 
     local procedure Report1(var Row: Record "NB Row")
     var
@@ -256,6 +257,31 @@ codeunit 79940 "NB Tests"
         Rpt.Narrow();
         Rpt.RunRequestPage();
         Error('read %1', Seen);
+    end;
+
+    // What a handler typed, handed back as the parameters text of the next RunRequestPage.
+    [Test]
+    [HandlerFunctions('TypeThenRead')]
+    procedure ParametersFromHandlerBoolean()
+    var
+        Params: Text;
+    begin
+        Seen := '';
+        Typed := false;
+        Params := Report.RunRequestPage(Report::"NB Plain");
+        Report.RunRequestPage(Report::"NB Plain", Params);
+        Error('read %1', Seen);
+    end;
+
+    [RequestPageHandler]
+    procedure TypeThenRead(var Rpt: TestRequestPage "NB Plain")
+    begin
+        if not Typed then
+            Rpt.Row.SetFilter(Flag, 'true')
+        else
+            Seen += '[' + Rpt.Row.GetFilter(Flag) + ']';
+        Typed := true;
+        Rpt.OK().Invoke();
     end;
 
     [RequestPageHandler]

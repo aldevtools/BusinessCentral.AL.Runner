@@ -39,6 +39,14 @@ impl RequestFilters {
     }
 }
 
+/// Whether `b` is the filter `a` written again: SetView holds one value as `Eq` where SetRange holds a..a
+/// (`AfterOpen_SetViewText_SameFilter`).
+fn same_filter(a: &FieldFilter, b: &FieldFilter) -> bool {
+    a.identical(b)
+        || (a.field, a.group) == (b.field, b.group)
+            && number_text(&a.expr).is_some_and(|n| number_text(&b.expr) == Some(n))
+}
+
 /// The trigger of the request page that ran.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum OpenTrigger {
@@ -124,7 +132,7 @@ impl Session {
             .request_filters
             .opened
             .iter()
-            .any(|(i, f)| *i == idx && f.identical(first));
+            .any(|(i, f)| *i == idx && same_filter(f, first));
         if !opened || !self.reads_as_number(table, first.field) {
             return None;
         }
