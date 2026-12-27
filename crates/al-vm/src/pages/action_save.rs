@@ -208,7 +208,11 @@ impl Session {
                 );
         }
         match page_type {
-            PageType::Document => matches!((edit, change), (_, Nothing | OtherRecord { .. }) | (false, Assigned)),
+            PageType::Document => match change {
+                Nothing | OtherRecord { .. } => true,
+                Assigned => !edit && self.row_triggers(st) == [false; 4],
+                Written => false,
+            },
             PageType::Card => {
                 matches!(
                     (edit, change),
@@ -264,8 +268,13 @@ impl Session {
 
     /// OnAfterGetRecord, OnAfterGetCurrRecord, OnFindRecord, OnNextRecord: which the page or an extension of it declares.
     fn row_triggers(&self, st: &St) -> [bool; 4] {
-        ["onaftergetrecord", "onaftergetcurrrecord", "onfindrecord", "onnextrecord"]
-            .map(|name| self.declares_or_ext_declares(st, name))
+        [
+            "onaftergetrecord",
+            "onaftergetcurrrecord",
+            "onfindrecord",
+            "onnextrecord",
+        ]
+        .map(|name| self.declares_or_ext_declares(st, name))
     }
 
     /// No row trigger, or on a Document with parts one of the measured sets.
