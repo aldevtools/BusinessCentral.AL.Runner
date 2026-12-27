@@ -607,7 +607,7 @@ impl Session {
                             self.tx.open.locks.note_isolation_lock(key.0, key.1);
                         }
                         // In the company open it starts nothing: no write transaction, and a set of the transaction
-                        // type takes effect (corpus-pr2501:"LT COS Tests", assumption `company-open-pending-transaction`).
+                        // type takes effect (corpus-pr2655:"LT COS Tests", assumption `company-open-pending-transaction`).
                         (ISOLATION_REPEATABLE_READ | ISOLATION_UPDLOCK, true) if self.opening_company => {
                             al_builtins::assumptions::assume(
                                 al_builtins::assumptions::Assumption::CompanyOpenPendingTransaction,
@@ -2184,6 +2184,12 @@ impl Session {
         let bulk = !run_trigger
             && !rec.borrow().temporary
             && !self.bulk_goes_by_row(rec, al_builtins::record_op::RecordOp::ModifyAll, args)?;
+        // Over no row the cell has a stored record and no RunTrigger; the other two forms keep main's answer.
+        if let Value::Decimal(d) = &value
+            && (!rows.is_empty() || !(run_trigger || rec.borrow().temporary))
+        {
+            self.decimal_field_range(rec, pos, *d, ops::FieldWrite::Other, || false)?;
+        }
         self.modify_all_sql_range(rec, t, pos, &value, (of_al, bulk, rows.is_empty()))?;
         if !bulk && !rec.borrow().temporary && !self.through_recordref {
             crate::version_entry::note_modify_all_by_row(&mut self.tx.write_counts);
