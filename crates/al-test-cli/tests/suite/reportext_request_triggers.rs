@@ -422,23 +422,102 @@ fn an_unpinned_field_trigger_of_the_extension_flags_the_run() {
     );
 }
 
-/// Without an extension the pinned OnClosePage error is the handler's own OK or Cancel: a page the handler leaves open keeps the
-/// refusal until the close is measured there.
-#[test]
-fn a_left_open_page_without_extension_keeps_the_refusal_of_an_on_close_page_error() {
-    let src = format!(
-        r#"{COMMON}{}
-codeunit 50104 "T" {{ Subtype = Test;
-  [Test] [HandlerFunctions('H')] procedure Run() begin asserterror Report.RunModal(Report::"R"); end;
-  [RequestPageHandler] procedure H(var RP: TestRequestPage "R") begin end; }}"#,
-        report("", "").replace(
-            "trigger OnOpenPage() begin L.Add('base open'); end;",
-            "trigger OnClosePage() begin Error('boom'); end;",
-        )
-    );
-    let o = outcomes(&src);
+/// Runs `src` and fails unless its one test passed as a step of `rpext-request-page-steps`.
+fn flagged_pass(src: &str, what: &str) {
+    let (o, hits) = run_marked(&[(src, &[])], &["app".to_string()]);
     let [(_, outcome)] = &o[..] else { panic!("{o:?}") };
-    refused(outcome, "an error in OnClosePage");
+    passes(outcome, what);
+    let hits: Vec<Assumption> = hits.into_iter().flat_map(|(_, h)| h).collect();
+    assert!(
+        hits.contains(&Assumption::RpextRequestPageSteps),
+        "{what}: {hits:?}"
+    );
+}
+
+/// A report without extension: an OnClosePage error at a page left open, and at OK for a report variable and RunRequestPage, is
+/// the closing error (corpus PR 2966 `NoExt_OnClosePageError_*`).
+#[test]
+fn an_on_close_page_error_without_extension_closes_the_page_in_every_measured_form() {
+    let base = report("", "").replace(
+        "trigger OnOpenPage() begin L.Add('base open'); end;",
+        "trigger OnClosePage() begin Error('boom'); end;",
+    );
+    for (call, handler) in [
+        ("Report.RunModal(Report::\"R\")", ""),
+        ("Rep.RunModal()", ""),
+        ("Rep.RunModal()", "RP.OK().Invoke();"),
+        ("Got := Report.RunRequestPage(Report::\"R\")", "RP.OK().Invoke();"),
+    ] {
+        let body = format!(
+            "asserterror {call}; if GetLastErrorText() <> 'One or more errors occurred while closing the page.\\\\boom' then \
+             Error(GetLastErrorText());"
+        );
+        flagged_pass(&format!("{COMMON}{base}{}", tests_handled(&body, handler)), call);
+    }
+}
+
+/// An OnQueryClosePage error at OK, Cancel or a page left open shows as a message and the report runs, without and with an
+/// extension (corpus PR 2966 `NoExt_QueryCloseError_*`, `ExtQuery_ExtQueryCloseError_*`).
+#[test]
+fn a_query_close_error_shows_a_message_and_the_report_runs() {
+    let raising = "trigger OnQueryClosePage(A: Action): Boolean begin Error('q boom'); end;";
+    let base = report("", "").replace("trigger OnOpenPage()", &format!("{raising} trigger OnOpenPage()"));
+    let plain = report("", "");
+    for (handler, log) in [
+        ("RP.OK().Invoke();", "base open;msg:q boom;msg:q boom;base pre;"),
+        ("RP.Cancel().Invoke();", "base open;msg:q boom;msg:q boom;base pre;"),
+        ("", "base open;msg:q boom;base pre;"),
+    ] {
+        let body = format!(
+            "Report.RunModal(Report::\"R\"); if GetLastErrorText() <> 'q boom' then Error(GetLastErrorText()); \
+             Got := L.Take(); if Got <> '{log}' then Error('log %1', Got);"
+        );
+        let test = tests_handled(&body, handler)
+            .replace("HandlerFunctions('H')", "HandlerFunctions('H,M')")
+            .replace(
+                "  [RequestPageHandler]",
+                "  [MessageHandler] procedure M(Msg: Text[1024]) begin L.Add('msg:' + Msg); end;\n  [RequestPageHandler]",
+            );
+        flagged_pass(&format!("{COMMON}{base}{test}"), handler);
+        let ext_test = test.replace("base pre;'", "base pre;ext pre note=;'");
+        flagged_pass(&format!("{COMMON}{plain}{}{ext_test}", extension(raising)), handler);
+    }
+}
+
+/// An AssistEdit runs the report's OnAfterGetCurrRecord and then the extension's, with and without a source table, and the
+/// report's alone without an extension (corpus PR 2966 `AssistEdit_BothTriggers*`, `AssistEdit_ExtTriggerOnly_SourceTable`,
+/// `AssistEdit_ReportTrigger_NoExt`).
+#[test]
+fn an_assist_edit_reruns_after_get_current_record_in_each_declaration() {
+    let own = "trigger OnAfterGetCurrRecord() begin L.Add('bag'); end; ";
+    let ext = "trigger OnAfterGetCurrRecord() begin E.Add('eag'); end;";
+    for (source, own, ext, log) in [
+        (false, own, Some(ext), "bag;eag;bag;eag;"),
+        (true, own, Some(ext), "bag;eag;bag;eag;"),
+        (true, "", Some(ext), "eag;eag;"),
+        (false, own, None, "bag;bag;"),
+    ] {
+        let source = if source { "SourceTable = \"Row\";" } else { "" };
+        let base = report("", source).replace(
+            "trigger OnValidate() begin  end;",
+            "trigger OnAssistEdit() begin end;",
+        );
+        let base = base.replace(
+            "trigger OnOpenPage() begin L.Add('base open'); end;",
+            &format!("{own}trigger OnOpenPage() begin end;"),
+        );
+        let body = format!(
+            "Row.Id := 1; Row.Insert(); Commit(); Report.RunModal(Report::\"R\"); Got := L.Take(); \
+             if Got <> '{log}base pre;{}' then Error('log %1', Got);",
+            if ext.is_some() { "ext pre note=;" } else { "" }
+        );
+        let test = tests_handled(&body, "RP.F1.AssistEdit(); RP.OK().Invoke();")
+            .replace("var L: Codeunit \"Log\";", "var L: Codeunit \"Log\"; Row: Record \"Row\";");
+        let ext = ext.map_or(String::new(), |t| {
+            extension(t).replace("var EL:", "var E: Codeunit \"Log\"; EL:")
+        });
+        flagged_pass(&format!("{COMMON}{base}{ext}{test}"), log);
+    }
 }
 
 /// BC 27.5 and 28.5, standalone app: an AssistEdit also reruns the report's own OnAfterGetCurrRecord.

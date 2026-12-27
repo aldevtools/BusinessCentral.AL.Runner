@@ -32,13 +32,14 @@ impl Session {
     }
 
     /// Whether page trigger `name` of an extension of page `st` runs: `false` only for the OnAfterGetCurrRecord of a page
-    /// `request_ext_triggers` marks, without a source table, on the versions that never run it
-    /// (`al_version::request_page_extension_current_record`), under the assumption.
+    /// `request_ext_triggers` marks whose report declares none, on the versions that never run it
+    /// (`al_version::request_page_extension_current_record`; corpus PR 2966 `AssistEdit_*`), under the assumption.
     pub(super) fn request_ext_trigger_runs(&self, st: &St, name: &str) -> bool {
-        if name != "onaftergetcurrrecord"
-            || self.has_source(st)
-            || !self.request_ext_triggers(st.borrow().object as usize)
-        {
+        if name != "onaftergetcurrrecord" || !self.request_ext_triggers(st.borrow().object as usize) {
+            return true;
+        }
+        if self.declares(st, name) {
+            assume(Assumption::RpextRequestPageSteps);
             return true;
         }
         assume(Assumption::RpextRequestPageSteps);
@@ -124,11 +125,46 @@ impl Session {
         }
     }
 
+    /// Whether the pins hold an error of a close trigger on request page `st` (corpus PR 2966 `NoExt_*`, `Ext*`): a page
+    /// `request_ext_triggers` marks, or one without page extensions and SaveValues of a report run by Report.Run or RunModal
+    /// with the id alone, by Run or RunModal on a report variable, or by RunRequestPage.
+    pub(super) fn request_close_error_measured(&self, st: &St) -> bool {
+        self.request_ext_triggers(st.borrow().object as usize)
+            || (page_of(&self.engine(), st).extensions.is_empty()
+                && !self.save_values(st)
+                && (self.report.run_bare
+                    || self.report.run_by_variable
+                    || self.report.report_preview_pinned.last() == Some(&crate::state::ReportStart::RequestOnly)))
+    }
+
+    /// The platform's close of a page the handler left open, or closed with an OK or Cancel that OnQueryClosePage failed, where
+    /// OnQueryClosePage raises an `Error` (code Dialog) once more: the message was shown, the page closes without OnClosePage and
+    /// the report runs as after OK, also after Cancel (corpus PR 2966 `*QueryCloseError*` without HandlerRaises), under the
+    /// assumption. `false`: no such close, or not measured.
+    pub(super) fn left_open_query_error(&mut self, st: &St) -> bool {
+        let raised = {
+            let s = st.borrow();
+            s.open && s.close.error() && !s.close.vetoed()
+        };
+        if !(raised
+            && self.last_error.code == "Dialog"
+            && self.request_close_error_measured(st)
+            && self.handler_calls_measured(st))
+        {
+            return false;
+        }
+        assume(Assumption::RpextRequestPageSteps);
+        self.mark_closed_as(st, ClosedBy::Platform);
+        st.borrow_mut().result = Some("OK".into());
+        true
+    }
+
     /// The error an AL `Error` (code Dialog) of OnClosePage leaves when the handler's OK or Cancel, or the platform after the
     /// handler returned, closes request page `st`: the page is closed, the close triggers after the failing one do not run, and
     /// `closing_error` is raised (corpus:"LT CH Report Leads"/CloseError_RunModal_Ok, corpus:"LT CH Report Leads"/CloseError_RunModal_Cancel,
-    /// corpus:"LT CH Report Leads"/CloseError_Run_Ok). With triggers of an extension it is a step of the assumption (corpus PR 2391
-    /// `N1_Err_*ErrorClose*`, `N1_End_HandlerLeaves_Ext1CloseRaises`). `None`: no such error.
+    /// corpus:"LT CH Report Leads"/CloseError_Run_Ok: those three forms are clean). Every other case
+    /// `request_close_error_measured` holds is a step of the assumption (corpus PR 2966 `*OnClosePageError*`). `None`: no such
+    /// error.
     pub(super) fn request_close_page_error(
         &mut self,
         st: &St,
@@ -142,12 +178,17 @@ impl Session {
             return None;
         }
         let ext_triggers = self.request_ext_triggers(st.borrow().object as usize);
-        // The pins of a page without them: closed by the handler's own OK or Cancel, not by the platform after it returned.
-        let own_close = matches!(by_action, Some("OK" | "Cancel")) && !st.borrow().close.left_open();
-        if !ext_triggers && !(own_close && page_of(&self.engine(), st).extensions.is_empty() && self.report.run_bare) {
-            return None;
-        }
-        if ext_triggers {
+        // A left-open page closes with Cancel.
+        let at_close = matches!(by_action, Some("OK" | "Cancel"));
+        let pinned = !ext_triggers
+            && at_close
+            && !st.borrow().close.left_open()
+            && self.report.run_bare
+            && page_of(&self.engine(), st).extensions.is_empty();
+        if !pinned {
+            if !(ext_triggers || at_close && self.request_close_error_measured(st)) {
+                return None;
+            }
             assume(Assumption::RpextRequestPageSteps);
         }
         self.mark_closed(st);
@@ -156,16 +197,27 @@ impl Session {
 
     /// A TestRequestPage AssistEdit runs OnAfterGetCurrRecord once more after the trigger, the report's and then the extensions';
     /// Lookup, DrillDown and SetValue do not (corpus PR 2391 N1_Kind_AssistEdit, N1_Kind_Lookup_AnswersTrue,
-    /// N1_Kind_DrillDown). The report's own trigger running again was measured on a standalone app on BC 27.5 and 28.5.
+    /// N1_Kind_DrillDown; corpus PR 2966 `AssistEdit_*`, also without an extension). With a source table the page's refresh
+    /// after AssistEdit runs it (`actions.rs`, `request_ext_refreshes`).
     pub(super) fn request_ext_assist_edit_done(&mut self, st: &St, method: PageMethod) -> Result<(), Signal> {
-        if method == PageMethod::AssistEdit
-            && self.is_request_page(st)
-            && !self.has_source(st)
-            && self.request_ext_triggers(st.borrow().object as usize)
+        if method != PageMethod::AssistEdit || !self.is_request_page(st) || self.has_source(st) {
+            return Ok(());
+        }
+        // A page without extensions and without the trigger runs nothing and stays a clean pass.
+        if self.request_ext_triggers(st.borrow().object as usize)
+            || (page_of(&self.engine(), st).extensions.is_empty() && self.declares(st, "onaftergetcurrrecord"))
         {
             assume(Assumption::RpextRequestPageSteps);
             self.page_trigger(st, "onaftergetcurrrecord", vec![])?;
         }
         Ok(())
+    }
+
+    /// Whether the refresh after an AssistEdit runs on request page `st` for an extension alone: one with a source table and
+    /// an extension's OnAfterGetCurrRecord (corpus PR 2966 `AssistEdit_ExtTriggerOnly_SourceTable`).
+    pub(super) fn request_ext_refreshes(&self, st: &St) -> bool {
+        self.is_request_page(st)
+            && self.request_ext_triggers(st.borrow().object as usize)
+            && self.declares_or_ext_declares(st, "onaftergetcurrrecord")
     }
 }

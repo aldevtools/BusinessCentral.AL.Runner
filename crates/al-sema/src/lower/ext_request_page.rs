@@ -393,8 +393,6 @@ const CURRENT_RECORD: &str = "onaftergetcurrrecord";
 /// the page is refused, else `None`:
 /// - the report declares no request page, or an extension of the request page does not change the run (state before the run
 ///   is measured only for run-changing extensions);
-/// - OnAfterGetCurrRecord when the report's page has a source table or declares that trigger too (measured without both,
-///   corpus PR 2391 `N1_Kind_AfterGetCurrRecord_OK`; the versions that run it: al-vm `pages/request_ext_triggers.rs`);
 /// - any other trigger kind on the extension's request page (OnAfterGetRecord, ...: not measured). OnLookup, OnAssistEdit and
 ///   OnDrillDown of a field the extension adds are corpus PR 2391 `N1_Kind_*`. OnAction is served because no test reaches it:
 ///   the report's TestRequestPage has no member for an action of an extension (`N1_Kind_DeclaredNotInvoked`).
@@ -411,15 +409,7 @@ fn unmeasured_trigger_step(
         return Some("an extension of the request page does not change the run".to_string());
     }
     let base_fields = base_field_names(rp);
-    let own_current_record = rp.properties().any(|p| p.name().eq_ignore_ascii_case("SourceTable"))
-        || rp.triggers().any(|t| t.name().eq_ignore_ascii_case(CURRENT_RECORD));
     for page in ext.sections().filter(|s| s.name().eq_ignore_ascii_case("requestpage")) {
-        if own_current_record && page.triggers().any(|t| t.name().eq_ignore_ascii_case(CURRENT_RECORD)) {
-            return Some(
-                "OnAfterGetCurrRecord on the extension's request page of a report with that trigger or a source table"
-                    .into(),
-            );
-        }
         if let Some(t) = unmeasured_kind(&page, "requestpage", &base_fields) {
             return Some(format!("trigger {t} on the extension's request page"));
         }

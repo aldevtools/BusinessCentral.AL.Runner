@@ -11,6 +11,7 @@
 //! Entry points: `RequestClosed`, `run_request_page`.
 
 use super::*;
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::describe::Describe;
 use al_builtins::filter::{FieldFilter, FilterExpr};
 use al_builtins::page_op::PageOp;
@@ -474,6 +475,9 @@ impl Session {
         // Closed as the Cancel action closes it: no SaveValues store.
         st.borrow_mut().close.handler_left_it_open();
         let closed = self.close_with(st, "Cancel", false, true);
+        if closed.is_ok() && self.left_open_query_error(st) {
+            return Ok(());
+        }
         if ext_closes && st.borrow().close.error() {
             return refuse("an OnQueryClosePage that raises, on a page an extension adds close triggers to");
         }
@@ -546,15 +550,19 @@ impl Session {
         if ext_closes && st.borrow().close.error() {
             return Ok(());
         }
+        // Without close triggers of an extension, an error of a close trigger at this close is measured for a handler error with
+        // code Dialog at a page no earlier close failed (corpus PR 2966 `*HandlerRaises`).
+        let errors_measured = ext_closes
+            || (err.code == "Dialog" && !st.borrow().close.error() && self.request_close_error_measured(st));
         match self.query_close_answer(st, vec![crate::pages::platform_close::action_value("Cancel")]) {
             // OnClosePage does not run (assumption `request-page-query-close-false-handler`).
             Ok(Some(false)) if self.handler_error_veto(st, err) => return Ok(()),
             Ok(Some(false)) => return refuse("an OnQueryClosePage that answers false"),
             Ok(_) => {}
             // The handler's error stays the one raised, and no OnClosePage runs (corpus PR 2391 N1_End_HandlerRaises_Ext1QueryRaises).
-            // The error of OnQueryClosePage is shown as a message (measured on a standalone app on BC 27.5 and 28.5 for the
-            // report's and the extension's trigger; no corpus case yet: assumption `rpext-request-page-steps`).
-            Err(Signal::Error(e)) if ext_closes => {
+            // The error of OnQueryClosePage is shown as a message (corpus PR 2966 `*QueryCloseError_HandlerRaises`).
+            Err(Signal::Error(e)) if errors_measured => {
+                assume(Assumption::RpextRequestPageSteps);
                 al_builtins::native::refuse_unpinned_text(&e, "The message shown for an error of OnQueryClosePage")?;
                 return match self.ui_message(e.message) {
                     Ok(()) | Err(Signal::Error(_)) => Ok(()),
@@ -567,7 +575,10 @@ impl Session {
         match self.page_trigger(st, "onclosepage", vec![]) {
             Ok(_) => Ok(()),
             // The handler's error stays the one raised (corpus PR 2391 N1_End_HandlerRaises_Ext1CloseRaises).
-            Err(Signal::Error(_)) if ext_closes => Ok(()),
+            Err(Signal::Error(_)) if errors_measured => {
+                assume(Assumption::RpextRequestPageSteps);
+                Ok(())
+            }
             Err(Signal::Error(_)) => refuse("an error in OnClosePage"),
             Err(other) => Err(other),
         }

@@ -73,7 +73,7 @@ impl Session {
     /// SetValue may have raised and been caught), the accessor of the built-in OK or Cancel and its `Invoke`, none on a part,
     /// none that answered No, and the journal kept them all (a store write between two calls, or an overflow, makes it
     /// unknown).
-    fn handler_calls_measured(&self, st: &St) -> bool {
+    pub(super) fn handler_calls_measured(&self, st: &St) -> bool {
         let engine = self.engine();
         let controls = &page_of(&engine, st).controls;
         let s = st.borrow();
