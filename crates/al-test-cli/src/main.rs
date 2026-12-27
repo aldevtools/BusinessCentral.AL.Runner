@@ -1208,17 +1208,19 @@ fn fetch_deps_done(
     Ok(VersionRun::empty(0))
 }
 
-/// The apps a pass tests, whose CI jobs say what it publishes: the main apps in the main pass, and the pass's suites.
+/// The apps whose CI jobs say what a pass publishes: the main apps in the main pass, else the pass's suites. A suite that
+/// shares the main pass adds nothing: its job's own apps are not installed for a main test (corpus `ci.yml`, job `test`).
 fn tested_apps<'a>(cfg: &'a config::OracleFile, version: &'a config::VersionEntry, pass: &Pass) -> Vec<&'a str> {
-    let main = cfg.main_apps().iter().filter(|_| pass.main);
-    main.chain(version.suites.iter().map(|s| &s.app))
-        .map(String::as_str)
-        .collect()
+    let apps: Vec<&String> = match pass.main {
+        true => cfg.main_apps().iter().collect(),
+        false => version.suites.iter().map(|s| &s.app).collect(),
+    };
+    apps.into_iter().map(String::as_str).collect()
 }
 
 /// The app folders of a pass in load order, and for each test app of the version where its folder is in that list
 /// (`app_index`, where the runtime finds its objects): the corpus apps CI publishes before the main app (corpus
-/// `.github/workflows/ci.yml`, `app_dirs`; `deps::corpus_publish_dirs`), the main app, then each test app once. A pass
+/// `.github/workflows/ci.yml`, `app_dirs`; `publish_dirs`), the main app, then each test app once. A pass
 /// of `alone` suites publishes their apps only (corpus PR 2034, `SuiteEntry::alone`).
 #[allow(clippy::type_complexity)]
 fn pass_app_dirs<'a>(
@@ -1306,24 +1308,6 @@ fn publish_dirs(
         }
     }
     Ok(dirs)
-}
-
-/// The apps of a pass that a later pass does not have, by app index: the suite apps, and for the main pass also what only
-/// their CI jobs publish. Every other app of a pass is in the other passes too.
-fn own_apps(
-    root: &Path,
-    cfg: &config::OracleFile,
-    pass: &Pass,
-    app_index: &[(&str, usize)],
-    corpus_deps: &[PathBuf],
-) -> Result<Vec<usize>, String> {
-    let mut own: Vec<usize> = app_index.iter().map(|(_, a)| *a).collect();
-    if pass.main {
-        let main_apps: Vec<&str> = cfg.main_apps().iter().map(String::as_str).collect();
-        let of_main = publish_dirs(root, cfg, &[], &main_apps)?;
-        own.extend((0..corpus_deps.len()).filter(|&i| !of_main.contains(&corpus_deps[i])));
-    }
-    Ok(own)
 }
 
 /// The corpus apps the main app's folder and the ones next to it say are published before it (`deps::corpus_publish_dirs`),
@@ -1437,7 +1421,7 @@ struct PassApps<'a> {
 }
 
 /// Compiles and runs a pass as `grow` says (ADR-063); a compile kept for the next pass goes to `kept_out`. `own` are the
-/// apps of this pass alone (indexes into the apps).
+/// suite apps of this pass alone (indexes into the apps).
 #[allow(clippy::too_many_arguments)]
 fn run_pass_compile(
     grow: PassCompile,
@@ -1467,7 +1451,7 @@ fn run_pass_compile(
         // Only the main pass keeps a compile from source: the apps of another pass's environment are not every later
         // pass's.
         PassCompile { keep: true, .. } if main => {
-            // The other passes have every app of this one but its own.
+            // The other passes have every app of this one but its own suite apps.
             let shared: Vec<usize> = (0..apps.len()).filter(|i| !own.contains(i)).collect();
             let (rt, kept) = runtime::CorpusRuntime::try_run_suites_growable(
                 apps, kinds, manifests, symbols, target, dotnet, runs, opts, &shared,
@@ -1955,7 +1939,8 @@ fn run_version_inner(
         ..Default::default()
     };
     let load_time = started.elapsed();
-    let own = own_apps(root, cfg, pass, &app_index, &corpus_deps)?;
+    // The suite apps of this pass alone: the other passes have every other app of this one.
+    let own: Vec<usize> = app_index.iter().map(|(_, a)| *a).collect();
     let target = Some(&chosen.target);
     // ADR-066 amendment 12: the order probes of `metrics/strict-order-codeunits.txt` run once more in BC's order.
     let strict = StrictOrder::of(

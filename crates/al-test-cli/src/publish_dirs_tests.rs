@@ -216,7 +216,7 @@ fn every_registered_pass_finds_its_job_in_the_pinned_corpus() {
 
 // The company-open order counts every installed app (corpus-pr2935:"LT CO App Order Tests"/AppWithoutSubscriberBringsItsDependencyForward):
 // an app of another job, which the folder rule would find next to the main app, brings its dependencies forward too. The
-// main pass publishes what the jobs of its tested apps list, also an app that depends on Microsoft's apps only.
+// main pass publishes what the jobs of its main apps list, also an app that depends on Microsoft's apps only.
 #[test]
 fn a_pass_publishes_the_apps_of_its_jobs_and_no_other() {
     let d = tempfile::tempdir().unwrap();
@@ -275,5 +275,46 @@ baseline = "n.txt"
     let (view, pass) = passes(&cfg.versions[0]).remove(0);
     let dirs = publish_dirs(d.path(), &cfg, &view.suites, &tested_apps(&cfg, &view, &pass)).unwrap();
     let names: Vec<_> = dirs.iter().map(|d| d.file_name().unwrap().to_string_lossy()).collect();
-    assert_eq!(names, ["support", "on-microsoft", "of-suite"]);
+    assert_eq!(names, ["support", "on-microsoft"]);
+}
+
+// The main pass runs the main apps and the suites that need no environment of their own. It publishes what the main apps'
+// jobs list and no app that only a suite's job lists: corpus CI does not install the onprem job's logo apps for a main
+// test (`.github/workflows/ci.yml`, jobs `test` and `test-onprem`). Another pass publishes what its suites' jobs list.
+#[test]
+fn the_main_pass_publishes_the_apps_of_the_main_apps_jobs_only() {
+    let oracle = r#"
+corpus_repo = "corpus"
+corpus_app = "corpus/tests/main"
+corpus_commit = "x"
+[[version]]
+major = 29
+app_runtime = "18.0"
+bc_version = "29.0"
+bc_build = "29.0.1.1"
+workflow_run = 1
+artifact_id = 1
+junit = "j.xml"
+baseline = "b.txt"
+[[version.suite]]
+name = "onprem"
+app = "corpus/tests/onprem"
+oracle = "o.xml"
+baseline = "n.txt"
+[[version.suite]]
+name = "login-session"
+app = "corpus/tests/login"
+oracle = "o.xml"
+baseline = "n.txt"
+extra_dirs = ["corpus/tests/extra"]
+"#;
+    let cfg = config::OracleFile::parse(oracle).unwrap();
+    let tested: Vec<Vec<String>> = al_test_cli::pass::passes(&cfg.versions[0])
+        .iter()
+        .map(|(view, pass)| {
+            let apps = tested_apps(&cfg, view, pass);
+            apps.into_iter().map(str::to_string).collect()
+        })
+        .collect();
+    assert_eq!(tested, [vec!["corpus/tests/main"], vec!["corpus/tests/login"]]);
 }
