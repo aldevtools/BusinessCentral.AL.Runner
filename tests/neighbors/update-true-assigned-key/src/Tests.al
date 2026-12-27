@@ -1,9 +1,6 @@
-codeunit 78700 "UTK Neighbor Tests"
+codeunit 78702 "UTK Lib"
 {
-    Subtype = Test;
-    TestPermissions = Disabled;
-
-    local procedure Setup(Op: Integer)
+    procedure Setup(Op: Integer)
     var
         Row: Record "UTK Row";
         TriggerRow: Record "UTK Trigger Row";
@@ -36,7 +33,7 @@ codeunit 78700 "UTK Neighbor Tests"
         Cfg.Insert();
     end;
 
-    local procedure Rows(): Text
+    procedure Rows(): Text
     var
         Row: Record "UTK Row";
         Result: Text;
@@ -48,13 +45,13 @@ codeunit 78700 "UTK Neighbor Tests"
         exit(Result);
     end;
 
-    local procedure Expect(Actual: Text; Wanted: Text)
+    procedure Expect(Actual: Text; Wanted: Text)
     begin
         if Actual <> Wanted then
             Error('got %1, wanted %2', Actual, Wanted);
     end;
 
-    local procedure ListGo(Op: Integer)
+    procedure ListGo(Op: Integer)
     var
         TP: TestPage "UTK List";
         Cfg: Record "UTK Cfg";
@@ -69,11 +66,21 @@ codeunit 78700 "UTK Neighbor Tests"
         Expect(Shown + ' next=' + TP.Id.Value() + '/' + TP.Name.Value() + ' db=' + Rows(),
           '1/N1 rec=1 next=2/N2 db=1/N1,2/N2,3/N3,');
     end;
+}
+
+// The shapes the rule serves.
+codeunit 78700 "UTK Served Tests"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Lib: Codeunit "UTK Lib";
 
     [Test]
     procedure KeyOfAnotherRow()
     begin
-        ListGo(1);
+        Lib.ListGo(1);
     end;
 
     [Test]
@@ -81,65 +88,23 @@ codeunit 78700 "UTK Neighbor Tests"
     var
         TP: TestPage "UTK List";
     begin
-        Setup(1);
+        Lib.Setup(1);
         Commit();
         TP.OpenEdit();
         TP.Go.Invoke();
-        Expect(Rows(), '1/N1,2/N2,3/N3,');
+        Lib.Expect(Lib.Rows(), '1/N1,2/N2,3/N3,');
     end;
 
     [Test]
     procedure KeyOfNoRow()
     begin
-        ListGo(2);
+        Lib.ListGo(2);
     end;
 
     [Test]
     procedure EmptyKey()
     begin
-        ListGo(3);
-    end;
-
-    [Test]
-    procedure KeyAndName()
-    begin
-        ListGo(4);
-    end;
-
-    [Test]
-    procedure NameOnly()
-    begin
-        ListGo(5);
-    end;
-
-    [Test]
-    procedure RenameByCode()
-    begin
-        ListGo(6);
-    end;
-
-    [Test]
-    procedure ModifyByCodeThenKey()
-    begin
-        ListGo(7);
-    end;
-
-    [Test]
-    procedure ShownRowModifiedByOtherVarThenKey()
-    begin
-        ListGo(8);
-    end;
-
-    [Test]
-    procedure SaveRecordInsteadOfUpdate()
-    begin
-        ListGo(9);
-    end;
-
-    [Test]
-    procedure RecGetOfAnotherRow()
-    begin
-        ListGo(10);
+        Lib.ListGo(3);
     end;
 
     [Test]
@@ -147,10 +112,62 @@ codeunit 78700 "UTK Neighbor Tests"
     var
         TP: TestPage "UTK Navigate";
     begin
-        Setup(0);
+        Lib.Setup(0);
         TP.OpenView();
         TP.Go.Invoke();
-        Expect(Rows(), '1/N1,2/N2,3/N3,');
+        Lib.Expect(Lib.Rows(), '1/N1,2/N2,3/N3,');
+    end;
+}
+
+// The shapes that keep main's answer.
+codeunit 78701 "UTK Kept Tests"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Lib: Codeunit "UTK Lib";
+
+    [Test]
+    procedure KeyAndName()
+    begin
+        Lib.ListGo(4);
+    end;
+
+    [Test]
+    procedure NameOnly()
+    begin
+        Lib.ListGo(5);
+    end;
+
+    [Test]
+    procedure RenameByCode()
+    begin
+        Lib.ListGo(6);
+    end;
+
+    [Test]
+    procedure ModifyByCodeThenKey()
+    begin
+        Lib.ListGo(7);
+    end;
+
+    [Test]
+    procedure ShownRowModifiedByOtherVarThenKey()
+    begin
+        Lib.ListGo(8);
+    end;
+
+    [Test]
+    procedure SaveRecordInsteadOfUpdate()
+    begin
+        Lib.ListGo(9);
+    end;
+
+    [Test]
+    procedure RecGetOfAnotherRow()
+    begin
+        Lib.ListGo(10);
     end;
 
     [Test]
@@ -158,10 +175,10 @@ codeunit 78700 "UTK Neighbor Tests"
     var
         TP: TestPage "UTK Card";
     begin
-        Setup(0);
+        Lib.Setup(0);
         TP.OpenView();
         TP.Go.Invoke();
-        Expect(Rows(), '1/N1,2/N2,3/N3,');
+        Lib.Expect(Lib.Rows(), '1/N1,2/N2,3/N3,');
     end;
 
     [Test]
@@ -169,10 +186,10 @@ codeunit 78700 "UTK Neighbor Tests"
     var
         TP: TestPage "UTK Host";
     begin
-        Setup(0);
+        Lib.Setup(0);
         TP.OpenView();
         TP.Lines.Go.Invoke();
-        Expect(Rows(), '1/N1,2/N2,3/N3,');
+        Lib.Expect(Lib.Rows(), '1/N1,2/N2,3/N3,');
     end;
 
     [Test]
@@ -181,11 +198,11 @@ codeunit 78700 "UTK Neighbor Tests"
         TP: TestPage "UTK Trigger List";
         Row: Record "UTK Trigger Row";
     begin
-        Setup(0);
+        Lib.Setup(0);
         TP.OpenView();
         TP.Go.Invoke();
         Row.Get(3);
-        Expect(Row.Name, 'N3');
+        Lib.Expect(Row.Name, 'N3');
     end;
 
     [Test]
@@ -194,11 +211,11 @@ codeunit 78700 "UTK Neighbor Tests"
         TP: TestPage "UTK Sub List";
         Row: Record "UTK Sub Row";
     begin
-        Setup(0);
+        Lib.Setup(0);
         TP.OpenView();
         TP.Go.Invoke();
         Row.Get(3);
-        Expect(Row.Name, 'N3');
+        Lib.Expect(Row.Name, 'N3');
     end;
 
     [Test]
@@ -207,11 +224,11 @@ codeunit 78700 "UTK Neighbor Tests"
         TP: TestPage "UTK Ext Table List";
         Row: Record "UTK Ext Row";
     begin
-        Setup(0);
+        Lib.Setup(0);
         TP.OpenView();
         TP.Go.Invoke();
         Row.Get(3);
-        Expect(Row.Name, 'N3');
+        Lib.Expect(Row.Name, 'N3');
     end;
 
     [Test]
@@ -219,10 +236,10 @@ codeunit 78700 "UTK Neighbor Tests"
     var
         TP: TestPage "UTK OnModify List";
     begin
-        Setup(0);
+        Lib.Setup(0);
         TP.OpenView();
         TP.Go.Invoke();
-        Expect(Rows(), '1/N1,2/N2,3/N3,');
+        Lib.Expect(Lib.Rows(), '1/N1,2/N2,3/N3,');
     end;
 
     [Test]
@@ -230,10 +247,10 @@ codeunit 78700 "UTK Neighbor Tests"
     var
         TP: TestPage "UTK Temp List";
     begin
-        Setup(0);
+        Lib.Setup(0);
         TP.OpenView();
         TP.Go.Invoke();
         TP.Next();
-        Expect(TP.Id.Value() + '/' + TP.Name.Value(), '2/N2');
+        Lib.Expect(TP.Id.Value() + '/' + TP.Name.Value(), '2/N2');
     end;
 }
