@@ -485,6 +485,21 @@ page 50105 "WRN Insertable"
     end;
 }
 
+
+page 50106 "WRN Plain"
+{
+    PageType = List;
+    SourceTable = "WRN Stored Row";
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Lines) { field(RowKey; Rec."Key") { } }
+        }
+    }
+}
+
 pageextension 50120 "WRN Ext" extends "WRN Extended"
 {
     trigger OnAfterGetCurrRecord()
@@ -716,9 +731,10 @@ codeunit 50110 "WRN Tests"
     end;
 
     [Test]
+    [HandlerFunctions('Delta')]
     procedure Empty_Open_StoredList_SqlCount()
     var
-        Ws: TestPage "WRN Stored";
+        Ws: TestPage "WRN Plain";
         Before: Integer;
     begin
         Cfg.Setup(0, 0);
@@ -727,7 +743,13 @@ codeunit 50110 "WRN Tests"
         Commit();
         Before := SessionInformation.SqlStatementsExecuted();
         Ws.OpenView();
-        Error('%1', SessionInformation.SqlStatementsExecuted() - Before);
+        Message('%1', SessionInformation.SqlStatementsExecuted() - Before);
+    end;
+
+    [MessageHandler]
+    procedure Delta(Msg: Text[1024])
+    begin
+        Error('delta %1', Msg);
     end;
 
     [Test]
