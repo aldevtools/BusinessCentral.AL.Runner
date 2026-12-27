@@ -1829,9 +1829,9 @@ fn the_rows_a_fill_read_keep_what_the_page_variables_held() {
     );
 }
 
-/// An assignment in an action stores the line as a new row on the measured pages only. A row the view holds, OnNewRecord and
-/// OnInsertRecord keep the answer from before these rules: the value goes to the row the page stood on. A second assignment
-/// after the row is stored has no rule.
+/// An assignment that leaves the key blank stores the line as a new row on the measured pages only. A row the view holds,
+/// OnNewRecord and OnInsertRecord keep the answer from before these rules: the value goes to the row the page stood on. A
+/// second assignment after the row is stored has no rule. (A line with a key: the cells below.)
 #[test]
 fn an_assignment_on_the_line_stores_a_row_on_the_measured_pages_only() {
     check(
@@ -1875,5 +1875,380 @@ fn the_line_sees_the_last_row_of_the_view_as_xrec_and_the_rows_see_the_ones_befo
             ("XRecOnTheLineAndItsRows", PASS, true),
             ("XRecOfNewOnAViewNotLoadedToItsEnd", PASS, true),
         ],
+    );
+}
+
+/// The app of the cells in which an action makes a row of the line: their tables, their pages and the page variable `Step`,
+/// which picks the calls of the action. A trace entry is the trigger, the key without `K00`, and the note.
+const STORE_SRC: &str = r#"
+codeunit 50130 "HS Trace"
+{
+    SingleInstance = true;
+    var
+        Entries: Text;
+        Step: Text;
+    procedure Start(NewStep: Text) begin Entries := ''; Step := NewStep; end;
+    procedure GetStep(): Text begin exit(Step); end;
+    procedure Row(Kind: Text; No: Text; Note: Text)
+    begin
+        if Note <> '' then
+            Note := '/' + Note;
+        Entries += Kind + No.Replace('K00', '') + Note + ';';
+    end;
+    procedure Take() Result: Text begin Result := Entries; Entries := ''; end;
+}
+"#;
+
+const STORE_TABLE: &str = r#"
+table @ID@ "@TABLE@"
+{
+    fields
+    {
+        field(1; "No."; Code[20]) { }
+        field(2; Batch; Integer) { }
+        field(3; Note; Text[30]) { }
+        field(4; Rank; Integer) { }
+        field(5; Kind; Integer) { }
+    }
+    keys { key(PK; "No.") { Clustered = true; } }
+    @INSERT@
+}
+"#;
+
+const MOVES_ON_INSERT: &str = r#"
+    trigger OnInsert()
+    var
+        Row: Record "HS Moved Row";
+        Trace: Codeunit "HS Trace";
+    begin
+        Trace.Row('I', '', '');
+        "No." := 'A5';
+        if Trace.GetStep() = 'Empty' then
+            Row.ModifyAll(Batch, 9);
+    end;
+"#;
+
+const STORE_PAGE: &str = r#"
+page @ID@ "@PAGE@"
+{
+    PageType = List;
+    SourceTable = "@TABLE@";
+    DelayedInsert = true;
+    layout
+    {
+        area(Content)
+        {
+            field(BatchCtl; BatchFilter)
+            {
+                trigger OnValidate()
+                begin
+                    FilterRows();
+                    CurrPage.Update(false);
+                end;
+            }
+            repeater(Lines)
+            {
+                field(NoCtl; Rec."No.") { }
+                field(NoteCtl; Rec.Note) { }
+            }
+        }
+    }
+    actions
+    {
+        area(Processing)
+        {
+            action(Act)
+            {
+                trigger OnAction()
+                begin
+                    Trace.Row('A', Rec."No.", Rec.Note);
+                    Rec."No." := 'K001A';
+                    Rec.Note := 'x';
+                    case Trace.GetStep() of
+                        'Save', 'SaveRank', 'SaveClose', 'SaveSet', 'SaveSetSave', 'SaveSetClose', 'SaveFalse':
+                            CurrPage.SaveRecord();
+                        'Update', 'UpdateClose':
+                            CurrPage.Update(true);
+                        'FalseSave':
+                            CurrPage.Update(false);
+                        'Insert':
+                            Rec.Insert();
+                    end;
+                    if Trace.GetStep() in ['SaveSet', 'SaveSetSave', 'SaveSetClose'] then
+                        Rec.Note := 'y';
+                    case Trace.GetStep() of
+                        'SaveRank':
+                            Rec.SetRange(Rank, 2);
+                        'SaveClose', 'UpdateClose', 'SaveSetClose':
+                            CurrPage.Close();
+                        'SaveSetSave', 'FalseSave':
+                            CurrPage.SaveRecord();
+                        'SaveFalse':
+                            CurrPage.Update(false);
+                    end;
+                    Trace.Row('a', Rec."No.", Rec.Note);
+                end;
+            }
+        }
+    }
+    trigger OnOpenPage() begin FilterRows(); end;
+    trigger OnAfterGetRecord() begin Trace.Row('R', Rec."No.", Rec.Note); end;
+    @TRIGGERS@
+    local procedure FilterRows()
+    begin
+        Rec.FilterGroup(2);
+        Rec.SetRange(Batch, BatchFilter);
+        Rec.FilterGroup(0);
+    end;
+    var
+        Trace: Codeunit "HS Trace";
+        BatchFilter: Integer;
+}
+"#;
+
+const CURR: &str = r#"trigger OnAfterGetCurrRecord() begin Trace.Row('C', Rec."No.", Rec.Note); end;"#;
+const NEW: &str = r#"trigger OnNewRecord(BelowxRec: Boolean)
+    begin
+        Rec.Batch := BatchFilter;
+        Rec.Note := 'new';
+        Rec.Kind := 4;
+        Trace.Row('N', '', '');
+    end;"#;
+
+/// The pages: OnAfterGetRecord and OnAfterGetCurrRecord; with OnNewRecord; OnAfterGetRecord alone; and the first two over the
+/// table whose OnInsert moves the row to `A5`.
+const PLAIN: (&str, &str) = ("HS Plain", "HS Row");
+const NEW_RECORD: (&str, &str) = ("HS New", "HS Row");
+const READ_ONLY: (&str, &str) = ("HS Read", "HS Row");
+const MOVED: (&str, &str) = ("HS Moved", "HS Moved Row");
+const MOVED_NEW: (&str, &str) = ("HS Moved New", "HS Moved Row");
+
+/// A cell of three rows `K001` to `K003`: its name, the page, the step of the action, and per call of the test the key and
+/// note shown (nothing after a close) and the trace. The call `db` gives the row that is not one of the three.
+type StoreCell<'a> = (&'a str, (&'a str, &'a str), &'a str, &'a [(&'a str, &'a str)]);
+
+/// Runs the cells; each passes with the id, or is refused where `refused` names the reason.
+fn store_cells(cells: &[StoreCell], refused: Option<&str>) {
+    let table = |id: &str, name: &str, insert: &str| {
+        let t = STORE_TABLE.replace("@ID@", id).replace("@TABLE@", name);
+        t.replace("@INSERT@", insert)
+    };
+    let mut src = STORE_SRC.to_string();
+    src += &table("50130", "HS Row", "");
+    src += &table("50131", "HS Moved Row", MOVES_ON_INSERT);
+    let pages = [
+        (PLAIN, CURR.to_string()),
+        (NEW_RECORD, format!("{CURR}\n{NEW}")),
+        (READ_ONLY, String::new()),
+        (MOVED, CURR.to_string()),
+        (MOVED_NEW, format!("{CURR}\n{NEW}")),
+    ];
+    for (i, ((page, table), triggers)) in pages.into_iter().enumerate() {
+        let p = STORE_PAGE.replace("@ID@", &(50130 + i).to_string());
+        let p = p.replace("@PAGE@", page).replace("@TABLE@", table);
+        src += &p.replace("@TRIGGERS@", &triggers);
+    }
+    src += "codeunit 50139 \"HS Tests\"\n{\n Subtype = Test;\n";
+    src += "local procedure Same(Expected: Text; Actual: Text) begin if Expected <> Actual then Error('expected %1, got %2', Expected, Actual); end;\n";
+    for (name, (page, table), step, calls) in cells {
+        src += &format!(
+            "[Test] procedure {name}()\n var P: TestPage \"{page}\"; Row: Record \"{table}\"; Trace: Codeunit \"HS Trace\"; I: Integer;\n begin\n \
+             Row.Batch := 1; for I := 1 to 3 do begin Row.\"No.\" := 'K00' + Format(I); Row.Rank := I; Row.Insert(); end;\n \
+             P.OpenEdit(); P.BatchCtl.SetValue(1); Trace.Start('{step}');\n"
+        );
+        for (call, want) in *calls {
+            let shown = "P.NoCtl.Value() + '/' + P.NoteCtl.Value() + ':' + Trace.Take()";
+            src += &match *call {
+                "db" => format!(
+                    "Row.SetFilter(\"No.\", '<>K001&<>K002&<>K003'); Row.FindFirst();\n \
+                     Same('{want}', StrSubstNo('%1/%2/%3/%4', Row.\"No.\", Row.Batch, Row.Note, Row.Kind));\n"
+                ),
+                "Act" if step.ends_with("Close") => format!("P.Act.Invoke(); Same('{want}', Trace.Take());\n"),
+                "Act" => format!("P.Act.Invoke(); Same('{want}', {shown});\n"),
+                "Close" => format!("P.Close(); Same('{want}', Trace.Take());\n"),
+                call => format!("P.{call}(); Same('{want}', {shown});\n"),
+            };
+        }
+        src += "end;\n";
+    }
+    src += "}\n";
+    let want: Vec<_> = cells.iter().map(|c| (c.0, refused.unwrap_or(PASS), true)).collect();
+    check(&run(&src, "HS Tests"), &want);
+}
+
+const TO_K001: (&str, &str) = ("First", "K001/:R1;R1;C1;");
+const TO_K002: (&str, &str) = ("Next", "K002/:R2;R2;C2;");
+
+/// BC 28 series. OnNewRecord puts the row into the view: the page goes to that row.
+#[test]
+fn a_stored_row_the_view_has_is_the_row_of_the_page() {
+    let read_again = "R1A/x;R2;R3;R1A/x;R1;R1A/x;R1A/x;C1A/x;";
+    let end = format!("K001A/x:R/new;A/new;a1A/x;{read_again}");
+    let update = format!("K001A/x:R/new;A/new;a1A/x;R1A/x;{read_again}");
+    let (on_row, db) = (("Next", "K001A/x:R1A/x;R1A/x;C1A/x;"), ("db", "K001A/1/x/4"));
+    store_cells(
+        &[
+            ("a_TNRC_3_BetE", NEW_RECORD, "", &[("Act", &end), TO_K001, db]),
+            (
+                "b_NStoreU",
+                NEW_RECORD,
+                "Update",
+                &[("Act", &update), TO_K001, on_row, db],
+            ),
+            (
+                "b_NInsert",
+                NEW_RECORD,
+                "Insert",
+                &[("Act", &update), TO_K001, on_row, db],
+            ),
+        ],
+        None,
+    );
+}
+
+/// BC 28 series. OnInsert moves the row to `A5`: the page goes to the row at the place of the stored key.
+#[test]
+fn a_row_the_table_code_moved_counts_with_its_stored_key() {
+    let end = "K001/:R;A;a1A/x;I;R1;R2;R3;R1;R1;C1;";
+    let new_end = "A5/x:R/new;A/new;a1A/x;I;RA5/x;R1;R2;R3;RA5/x;RA5/x;CA5/x;";
+    store_cells(
+        &[
+            (
+                "a_InsKeyA_3_BetE",
+                MOVED,
+                "",
+                &[("Act", end), ("First", "K001/:"), ("db", "A5/0/x/0")],
+            ),
+            (
+                "a_InsKeyA_3_BetS",
+                MOVED,
+                "Save",
+                &[("Act", "/:R;A;I;aA5/x;R1;RA5/x;"), TO_K001, ("db", "A5/0/x/0")],
+            ),
+            (
+                "a_NInsKeyA_3_BetE",
+                MOVED_NEW,
+                "",
+                &[("Act", new_end), ("First", "A5/x:"), ("db", "A5/1/x/4")],
+            ),
+        ],
+        None,
+    );
+}
+
+/// BC 28 series. `SaveRecord` alone: the page keeps the rows it holds, so First and Next read one row. A row held that left the
+/// view is read and skipped by First, and Next onto it reads it and stays. First from the line reads nothing on a page without
+/// OnAfterGetCurrRecord. A value assigned after the save is lost, and a second save stores it.
+#[test]
+fn save_record_alone_keeps_the_rows_the_page_holds() {
+    let left = "/:R;A;a1A/x;R2;R1A/x;";
+    let db = ("db", "K001A/0/x/0");
+    let read_and_stay = [("First", "K002/:R1;R2;R2;C2;"), ("Next", "K002/:R3;R2;R2;C2;")];
+    store_cells(
+        &[
+            ("b_StoreS", PLAIN, "Save", &[("Act", left), TO_K001, TO_K002, db]),
+            (
+                "b_NStoreS",
+                NEW_RECORD,
+                "Save",
+                &[
+                    ("Act", "K001A/x:R/new;A/new;a1A/x;R1A/x;"),
+                    TO_K001,
+                    TO_K002,
+                    ("db", "K001A/1/x/4"),
+                ],
+            ),
+            (
+                "b_SSetRank",
+                PLAIN,
+                "SaveRank",
+                &[("Act", left), read_and_stay[0], read_and_stay[1], db],
+            ),
+            (
+                "a_TR_3_BetS",
+                READ_ONLY,
+                "Save",
+                &[("Act", left), ("First", "K001/:"), ("Close", "R1;"), db],
+            ),
+            (
+                "b_SAssign2",
+                PLAIN,
+                "SaveSet",
+                &[("Act", "/:R;A;a1A/y;R2;R1A/x;"), TO_K001, TO_K002, db],
+            ),
+            (
+                "b_SaveAssignSave",
+                PLAIN,
+                "SaveSetSave",
+                &[
+                    ("Act", "/:R;A;a1A/y;R2;R1A/y;"),
+                    TO_K001,
+                    TO_K002,
+                    ("db", "K001A/0/y/0"),
+                ],
+            ),
+        ],
+        None,
+    );
+}
+
+/// BC 28 series. Any `Update` next to the save, or `Rec.Insert` in the action: the page reads its list again.
+#[test]
+fn any_update_reads_the_list_again() {
+    let update = "K002/:R;A;a1A/x;R2;R2;R3;R2;R1;R2;R2;C2;";
+    let db = ("db", "K001A/0/x/0");
+    store_cells(
+        &[
+            ("b_StoreU", PLAIN, "Update", &[("Act", update), TO_K001, TO_K002, db]),
+            (
+                "b_SaveFalse",
+                PLAIN,
+                "SaveFalse",
+                &[("Act", update), TO_K001, TO_K002, db],
+            ),
+            (
+                "b_FalseSave",
+                PLAIN,
+                "FalseSave",
+                &[("Act", update), TO_K001, TO_K002, db],
+            ),
+            ("b_Insert", PLAIN, "Insert", &[("Act", update), TO_K001, TO_K002, db]),
+        ],
+        None,
+    );
+}
+
+/// BC 28 series. `CurrPage.Close` after the store: Rec holds the values the line had when the action began.
+#[test]
+fn a_close_after_the_store_puts_the_line_back() {
+    let (line, new) = (("Act", "R;A;a;"), ("Act", "R/new;A/new;a/new;"));
+    store_cells(
+        &[
+            ("b_SClose", PLAIN, "SaveClose", &[line, ("db", "K001A/0/x/0")]),
+            ("b_UClose", PLAIN, "UpdateClose", &[line, ("db", "K001A/0/x/0")]),
+            ("b_NSClose", NEW_RECORD, "SaveClose", &[new, ("db", "K001A/1/x/4")]),
+            ("b_NUClose", NEW_RECORD, "UpdateClose", &[new, ("db", "K001A/1/x/4")]),
+        ],
+        None,
+    );
+}
+
+/// No cell shows these: a move, other than the Next above, onto a row held that left the view; an assignment between the store
+/// and the close; and a store whose table code empties the view.
+#[test]
+fn a_step_after_the_store_without_a_cell_is_refused() {
+    let act = ("Act", "/:R;A;a1A/x;R2;R1A/x;");
+    store_cells(
+        &[
+            (
+                "PreviousOntoALeftRow",
+                PLAIN,
+                "SaveRank",
+                &[act, ("First", "K002/:R1;R2;R2;C2;"), ("Previous", "")],
+            ),
+            ("AssignThenClose", PLAIN, "SaveSetClose", &[("Act", "")]),
+            ("StoreEmptiesTheView", MOVED, "Empty", &[("Act", "")]),
+        ],
+        Some("CurrPage.Update on a page that shows no row"),
     );
 }
