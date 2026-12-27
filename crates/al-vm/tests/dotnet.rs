@@ -2199,7 +2199,8 @@ fn the_declared_result_types_match_the_registry() {
                 matches!(&m.pin, Pin::AlRunner(s) if s.starts_with("AL Runner v2 ") && s.contains("AlRunner/"))
                     || matches!(&m.pin, Pin::Probe(s) if s.contains("probe tests/al-language") && s.contains(".al"))
                     || matches!(&m.pin, Pin::Corpus(s) if s.contains(".al:"))
-                    || matches!(&m.pin, Pin::Microsoft(s) if s.contains("O365BrandColorTests.Codeunit.al:")),
+                    || matches!(&m.pin, Pin::Microsoft(s) if s.contains("O365BrandColorTests.Codeunit.al:"))
+                    || matches!(&m.pin, Pin::MeasuredServer(s) if s.starts_with("registered assumption ") || s.contains(".al:")),
                 "{}.{}: {:?}",
                 t.clr_name,
                 m.name,
