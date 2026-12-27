@@ -429,7 +429,7 @@ impl Session {
 
     /// Whether test call `call` only reads the page or a control (`method_only_reads`) or the filter (`filter_read`), or is
     /// the page's `Filter`, which only hands the filter out.
-    fn call_only_reads(call: TestCall) -> bool {
+    pub(super) fn call_only_reads(call: TestCall) -> bool {
         match call {
             TestCall::Read => true,
             TestCall::Page(PageMethod::Filter) => true,
@@ -575,7 +575,7 @@ impl Session {
         // The cells' second refill starts with `Rec.Reset()`: no filter is left on the part's Rec when the test filters.
         if part.is_some()
             && call == TestCall::Other(PageMethod::SetFilter)
-            && r.probe_calls == ProbeCalls::Acted(Round::Second)
+            && matches!(r.probe_calls, ProbeCalls::Acted(Round::Second) | ProbeCalls::Refilled)
             && !self.page_rec(st).borrow().filters.is_empty()
         {
             r.probe_calls = ProbeCalls::Broken;

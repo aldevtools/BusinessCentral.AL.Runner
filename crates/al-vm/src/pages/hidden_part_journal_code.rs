@@ -123,7 +123,7 @@ fn procedures(program: &ir::Program, object: usize, page: &ir::Page) -> Vec<usiz
         .routines
         .iter()
         .enumerate()
-        .filter(|(r, routine)| !routine.is_trigger && !property(*r))
+        .filter(|(r, routine)| !routine.is_trigger && !routine.is_show_mandatory() && !property(*r))
         .map(|(r, _)| r)
         .collect()
 }

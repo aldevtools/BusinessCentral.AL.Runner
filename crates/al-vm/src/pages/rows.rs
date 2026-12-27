@@ -637,14 +637,7 @@ impl Session {
                 let mut above = Vec::new();
                 let mut top_unread = false;
                 while self.nav_next(st, -1)? {
-                    let key = self.row_key(&rec)?;
-                    let stored = rec.borrow().fields.to_vec();
-                    self.populate_current(st)?;
-                    above.push(crate::pages::WindowRow {
-                        key,
-                        stored,
-                        shown: rec.borrow().fields.to_vec(),
-                    });
+                    above.push(self.read_row_held(st, &rec)?);
                     if is_a_load(above.len()) {
                         top_unread = true;
                         break;
@@ -739,6 +732,7 @@ impl Session {
             && !self.reads_as_part(st)
             && !one_row_read_once
             && !st.borrow().lookup_left.next_plain()
+            && !self.get_record_only_filter_refill(st, opening)?
             && !st.borrow().part_row_read_deferred
         {
             self.page_trigger(st, "onaftergetrecord", vec![])?;
@@ -918,7 +912,8 @@ impl Session {
     /// FindList_Descending_25Rows `desc25_first` = `R21;N(-1);R22;...;R25;N(-1);F(=);R25;C`). When there is no row above, the top
     /// row is read once more before `=` (:404 PW_FindList_Descending_21Rows `desc21_first` = `R21;N(-1);R21;F(=);R21;C`). A second
     /// full block is refused. A part that read a full load upward from its row (`RowBlock::above_unread`) does the same, over
-    /// every row above (corpus-pr2705:"LT PRV Part Reads Cells Tests"/H2_LfT_25RowsHidden_L_V_F, H2_LfT_21RowsHidden_L_V_F); without OnFindRecord the top
+    /// every row above (corpus-pr2705:"LT PRV Part Reads Cells Tests"/H2_LfT_25RowsHidden_L_V_F, H2_LfT_21RowsHidden_L_V_F),
+    /// also over more than one load (corpus-pr2705:"LT PRW Long List Tests"/Long_LfT_41RowsHidden_L_V_F, Long_LfT_81RowsHidden_L_V_F `R61;...;R1;N(-1);F(=);R1;C1`); without OnFindRecord the top
     /// row with none above is read once less (H2_LfP_21RowsHidden_L_V_F `R1;R1;C1`).
     fn first_above_the_window(&mut self, st: &St) -> Result<Option<bool>, Signal> {
         let before = self.xrec_before_move(st);
@@ -1525,6 +1520,9 @@ impl Session {
         if how == PageMethod::First && st.borrow().window.above_unread {
             return self.first_above_the_window(st);
         }
+        if let Some(moved) = self.get_record_only_move(st, how)? {
+            return Ok(Some(moved));
+        }
         let by_last = std::mem::take(&mut st.borrow_mut().window.by_last);
         let grows = self.grows_one_block(st)?;
         let held_above = (st.borrow().window_held_above).filter(|h| h.rows == st.borrow().window.len());
@@ -2020,6 +2018,19 @@ impl Session {
         Ok(landed)
     }
 
+    /// Raises the error of a GoToKey with `given` values where the primary key has another number of fields.
+    fn go_to_key_value_count(&mut self, st: &St, given: usize) -> Result<(), Signal> {
+        let rec = self.page_rec(st);
+        let wanted = self.table(&rec)?.keys[0].len();
+        if given != wanted && (st.borrow().host.is_some() || given > wanted) {
+            return Err(error_code(
+                "The number of arguments does not match the number of primary key fields.",
+                "TestInvalidNumberOfKeyFieldValues",
+            ));
+        }
+        Ok(())
+    }
+
     /// What a GoToKey answers once the client has looked for the key: a miss raises where the result is not used.
     fn go_to_key_answer(found: bool, result_used: bool) -> Result<Value, Signal> {
         if !found && !result_used {
@@ -2045,16 +2056,7 @@ impl Session {
         // Texts and codes: corpus:"Probe TestPage Contracts"/TestPart_GoToKey_Arity_AndMissingKey (TestPart_GoToKey_Arity_AndMissingKey).
         // A page too raises for more values than the key has fields (corpus:"LT P82 TestPage"/Navigation_GoToKey
         // `too-many-key-values`); fewer is pinned for a part only.
-        {
-            let rec = self.page_rec(st);
-            let wanted = self.table(&rec)?.keys[0].len();
-            if key.len() != wanted && (st.borrow().host.is_some() || key.len() > wanted) {
-                return Err(error_code(
-                    "The number of arguments does not match the number of primary key fields.",
-                    "TestInvalidNumberOfKeyFieldValues",
-                ));
-            }
-        }
+        self.go_to_key_value_count(st, key.len())?;
         if self.provider_keeps_no_row(st, PageMethod::GoToKey)? {
             return self.go_to_key_miss(st, &from, None, result_used);
         }
@@ -2091,6 +2093,13 @@ impl Session {
             Err(Signal::Error(_)) => return self.go_to_key_miss(st, &from, None, result_used),
             Err(e) => return Err(e),
         };
+        if let Some(shown) = self.shown_row_after_swallowed_part_save(st, &want)? {
+            return if shown {
+                Ok(Value::Boolean(true))
+            } else {
+                self.go_to_key_miss_in_place(st, &from, result_used)
+            };
+        }
         match self.split_go_to_key(st, &want)? {
             Some(true) => return Ok(Value::Boolean(true)),
             Some(false) => return self.go_to_key_miss(st, &from, None, result_used),
@@ -2252,7 +2261,7 @@ impl Session {
             // A full block whose last row is the target: the read goes on. At the end of the view it reads
             // the last two rows once more (corpus:"Probe TestPage Contracts"/TestPage_List_Window_IsRepopulatedAroundAGoToKeyOutsideIt, row 60). Where more
             // rows follow, nothing pins what is read.
-            if let Some((true, last)) = &block {
+            if let Some((true, last)) = &self.goto_block_with_held_row(st, &mut block)? {
                 if Self::same_key(&self.row_key(&rec)?, last) {
                     if self.nav_next(st, 1)? {
                         // Where more rows follow, the read goes on with the next block as a GoToKey past the rows read does: the
@@ -2460,6 +2469,7 @@ impl Session {
         // A new run forgets what an earlier Page-typed handler set (`handler_set_record`).
         st.borrow_mut().handler_set_record = false;
         let handed = record.clone();
+        handed.iter().for_each(crate::records::handed_back::note_read);
         let object = st.borrow().object;
         self.clientless_page_ui_guard()?;
         if let Some(refused) = self.install_page_run(object as usize, modal) {
@@ -2624,21 +2634,8 @@ impl Session {
         // (corpus:"LT P106 Run Instance"/P106_Inst_RunModal_LookupMode). Where the variable was given a record or a view,
         // `reopen_kept_form` owns the row and the view stays.
         let row_kept = st.borrow().set_record.is_some() && self.kept_row_measured(&st);
-        if modal
-            && !row_kept
-            && matches!(&answer, Value::Option(o, m) if m.get(*o as usize).is_some_and(|n| n == "LookupOK"))
-        {
-            let instance = st.borrow().instance.clone();
-            let slot = self.engine.program.objects[object as usize].rec_slot;
-            if let (Some(inst), Some(slot)) = (instance, slot) {
-                let global = inst.borrow().globals[slot].clone();
-                if let Value::Record(src) = global {
-                    let mut copy = src.borrow().clone();
-                    copy.filters.clear();
-                    st.borrow_mut().set_record = Some(Rc::new(RefCell::new(copy)));
-                    st.borrow_mut().variable_runs.record_of_lookup_ok = true;
-                }
-            }
+        if modal && !row_kept && Self::action_is(&answer, "LookupOK") {
+            self.hold_row_after_lookup_ok(&st);
         }
         Ok(answer)
     }
