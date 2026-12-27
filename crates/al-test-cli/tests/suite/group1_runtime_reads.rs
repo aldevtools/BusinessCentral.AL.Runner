@@ -252,6 +252,109 @@ xmlport 60002 "G1C Text Once"
     procedure Change(List: Text) begin InRow := List; end;
 }
 
+// The read-ahead after a Skip, and below a table element (corpus-pr2583:"REC FG1 R7 Read Ahead Tests").
+table 60002 "G1C Par" { fields { field(1; Id; Integer) { } field(2; Flag; Boolean) { } } keys { key(PK; Id) { } } }
+
+xmlport 60003 "G1C Skip Once"
+{
+    Direction = Export;
+    UseRequestPage = false;
+    schema
+    {
+        textelement(Root)
+        {
+            tableelement(Rows; "G1C Row")
+            {
+                MaxOccurs = Once;
+                fieldelement(Id; Rows.Id) { }
+                trigger OnAfterGetRecord()
+                var S: Codeunit "G1C Set";
+                begin
+                    S.Add('row' + Format(Rows.Id));
+                    if S.First() then begin S.Acts('unflag'); currXMLport.Skip(); end;
+                end;
+            }
+        }
+    }
+    trigger OnPostXmlPort()
+    var S: Codeunit "G1C Set";
+    begin
+        S.Add('post' + Format(Rows.Id));
+    end;
+}
+
+xmlport 60004 "G1C Parent Once"
+{
+    Direction = Export;
+    UseRequestPage = false;
+    schema
+    {
+        textelement(Root)
+        {
+            tableelement(Par; "G1C Par")
+            {
+                fieldelement(P; Par.Id) { }
+                tableelement(Rows; "G1C Row")
+                {
+                    MinOccurs = Once;
+                    MaxOccurs = Once;
+                    fieldelement(Id; Rows.Id) { }
+                    trigger OnAfterGetRecord()
+                    var S: Codeunit "G1C Set";
+                    begin
+                        S.Add('row' + Format(Rows.Id));
+                        if S.First() then S.Acts('unflag');
+                    end;
+                }
+                trigger OnAfterGetRecord()
+                var S: Codeunit "G1C Set";
+                begin
+                    S.Add('par' + Format(Par.Id) + '/' + Format(Rows.Id));
+                end;
+            }
+        }
+    }
+    trigger OnPostXmlPort()
+    var S: Codeunit "G1C Set";
+    begin
+        S.Add('post' + Format(Rows.Id));
+    end;
+}
+
+// No cell has LinkTable: the row held after the change is not read.
+xmlport 60005 "G1C Linked Once"
+{
+    Direction = Export;
+    UseRequestPage = false;
+    schema
+    {
+        textelement(Root)
+        {
+            tableelement(Par; "G1C Par")
+            {
+                fieldelement(P; Par.Id) { }
+                tableelement(Rows; "G1C Row")
+                {
+                    LinkTable = Par;
+                    LinkFields = Flag = field(Flag);
+                    MaxOccurs = Once;
+                    fieldelement(Id; Rows.Id) { }
+                    trigger OnAfterGetRecord()
+                    var S: Codeunit "G1C Set";
+                    begin
+                        S.Acts('dec35');
+                    end;
+                }
+            }
+        }
+    }
+    trigger OnPostXmlPort()
+    var S: Codeunit "G1C Set";
+    begin
+        S.Add('post' + Format(Rows.Id));
+    end;
+}
+
 codeunit 60100 "G1C Cells"
 {
     Subtype = Test;
@@ -378,6 +481,36 @@ codeunit 60100 "G1C Cells"
         if Line <> '"2"' then Error('out %1', Line);
     end;
 
+    local procedure Rows3()
+    var R: Record "G1C Row";
+    begin
+        Start('flag'); R.SetFilter(Id, '>3'); R.DeleteAll();
+    end;
+
+    [Test]
+    procedure Xml_Once_Skip_Back()
+    var V: XmlPort "G1C Skip Once"; Blob: Record "G1C Blob" temporary; Os: OutStream;
+    begin
+        Rows3(); Blob.Data.CreateOutStream(Os); V.SetDestination(Os); V.Export(); Saw('row2 post3');
+    end;
+
+    [Test]
+    procedure Xml_TableParent_Once_Back()
+    var V: XmlPort "G1C Parent Once"; P: Record "G1C Par"; Blob: Record "G1C Blob" temporary; Os: OutStream; I: Integer;
+    begin
+        Rows3();
+        for I := 1 to 2 do begin P.Id := I; P.Insert(); end;
+        Blob.Data.CreateOutStream(Os); V.SetDestination(Os); V.Export(); Saw('par1/0 row2 par2/3 row1 post2');
+    end;
+
+    [Test]
+    procedure Xml_Linked_Once_Changed()
+    var V: XmlPort "G1C Linked Once"; P: Record "G1C Par"; Blob: Record "G1C Blob" temporary; Os: OutStream;
+    begin
+        Start('flag'); P.Id := 1; P.Flag := true; P.Insert();
+        Blob.Data.CreateOutStream(Os); V.SetDestination(Os); V.Export();
+    end;
+
     [ModalPageHandler]
     procedure ListH(var P: TestPage "G1C List")
     var S: Codeunit "G1C Set";
@@ -413,9 +546,10 @@ fn pages_reports_and_xml_ports_give_the_measured_cells_over_another_variable_s_s
         .filter(|(name, outcome)| match name.as_str() {
             // A form without a cell, over filters an earlier read took from the set: not read.
             "Rep_OwnSetToTime" => !matches!(outcome, Outcome::NotRun(why) if why.contains("filter group 1")),
+            "Xml_Linked_Once_Changed" => !matches!(outcome, Outcome::NotRun(why) if why.contains("Once")),
             _ => *outcome != Outcome::Pass,
         })
         .collect();
     assert!(wrong.is_empty(), "{wrong:#?}");
-    assert_eq!(outcomes.len(), 13);
+    assert_eq!(outcomes.len(), 16);
 }

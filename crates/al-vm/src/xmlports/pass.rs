@@ -388,8 +388,13 @@ impl Session {
             self.xp_step(&rec)?;
         } else if n.max_unbounded == Some(false) && rows_read > 0 && !broken && self.xp_group1_changed(&rec, &with)? {
             // After a Skip as well, and below any parent (corpus-pr2583:"REC FG1 R7 Read Ahead Tests"); a Break has no cell.
-            self.xp_read_ahead_again(&rec, ends_on, ends_unpinned)?;
-            ends_unpinned = false;
+            // No cell has LinkTable: the row held after is not known there.
+            if n.link_node.is_none() {
+                self.xp_read_ahead_again(&rec, ends_on, ends_unpinned)?;
+                ends_unpinned = false;
+            } else {
+                nested_after = true;
+            }
         } else if let Some(row) = ends_on {
             self.load(&rec, row)?;
         }
