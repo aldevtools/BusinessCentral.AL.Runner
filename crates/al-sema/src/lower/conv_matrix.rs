@@ -265,6 +265,9 @@ impl super::Lowerer<'_> {
                     | "TextConst.PadLeft#1"
                     | "TextConst.PadRight#1"
             );
+        if !fill {
+            return Ok(value);
+        }
         let from_field = ["FieldRef.Value#1", "FieldRef.GetRangeMin#1", "FieldRef.GetRangeMax#1"]
             .iter()
             .any(|id| super::convert::is_builtin(&value, id));
@@ -276,8 +279,8 @@ impl super::Lowerer<'_> {
             return Ok(value);
         };
         match kind(&Ty::Char).and_then(al_builtins::conv::kind_code) {
-            Some(code) if fill => into_call(value, code | entry),
-            _ => Ok(value),
+            Some(code) => into_call(value, code | entry),
+            None => Ok(value),
         }
     }
 
