@@ -357,7 +357,11 @@ fn an_own_isolated_event_in_the_open_takes_no_isolated_storage_back() {
             let body = format!("{change} Error('no');");
             assert_eq!(own_event_after(event, &body), "true:run;false:old", "{event} {body}");
         }
-        assert_eq!(own_event_after(event, "Error('no');"), "true:after;run;false:old", "{event}");
+        assert_eq!(
+            own_event_after(event, "Error('no');"),
+            "true:after;run;false:old",
+            "{event}"
+        );
         let stays = "IsolatedStorage.Set('k', 'v');";
         assert_eq!(own_event_after(event, stays), "true:after;run;true:old", "{event}");
     }
