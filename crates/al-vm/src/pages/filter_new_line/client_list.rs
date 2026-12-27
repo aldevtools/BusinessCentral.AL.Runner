@@ -5,7 +5,8 @@
 //!
 //! A move lands on one place of the list (`list_move` has the table). A row there that a filter of the action took out of the
 //! view is read once and dropped, then the row before it is tried, else the row after it (`land`). Entry points:
-//! `client_list` (by `client_keeps_rows`) and `list_move` (by `filter_line_move`).
+//! `client_list` (by `client_keeps_rows`), `list_serves` (by `filter_line_call_begins`) and `list_move` (by
+//! `filter_line_move`).
 
 use super::*;
 
@@ -38,17 +39,40 @@ impl ClientList {
 
     /// Whether the row at place `at` stands in the list a second time behind it: Last loaded the stored row again.
     fn loaded_again(&self, at: usize, key: &Key) -> bool {
-        let behind = self.items.iter().skip(at + 1);
-        behind
-            .filter_map(|item| match item {
-                Item::Row(key) => Some(key),
-                Item::Line => None,
-            })
-            .any(|other| Session::same_key(other, key))
+        self.row_keys(at + 1).any(|other| Session::same_key(other, key))
+    }
+
+    /// The keys of the rows from place `from` on.
+    fn row_keys(&self, from: usize) -> impl Iterator<Item = &Key> {
+        self.items.iter().skip(from).filter_map(|item| match item {
+            Item::Row(key) => Some(key),
+            Item::Line => None,
+        })
     }
 }
 
+/// Whether the view has, or may have, rows above the first row the page holds.
+fn rows_above(st: &St, line: &FilterLine) -> bool {
+    line.load_above || !st.borrow().window.from_start
+}
+
 impl Session {
+    /// Whether the list serves the move `how` of the test. No cell has rows of the view above the first row held, so a
+    /// First, and a Previous from the first place, are not served there. The writes after the store that a cell has are a
+    /// Modify or Delete of a row of the list, so no move is served after another one. `filter_line_call_begins`
+    /// refuses a move that is not served.
+    pub(super) fn list_serves(&self, st: &St, line: &FilterLine, how: PageMethod) -> Result<bool, Signal> {
+        let (Some(list), Some(stored_at)) = (&line.list, &line.stored_at) else {
+            return Ok(false);
+        };
+        let table = self.table(&self.page_rec(st))?.object;
+        let at_top = how == PageMethod::First || how == PageMethod::Previous && list.at == 0;
+        // A row a move dropped from the list is still one the page holds.
+        let held = held_keys(st);
+        let keys: Vec<&Key> = list.row_keys(0).chain(&held).chain([&stored_at.own]).collect();
+        Ok(!(at_top && rows_above(st, line)) && self.only_measured_writes_since(stored_at.writes, table, Some(&keys)))
+    }
+
     /// The list after the store: `stored` is the stored row as the page read it when the view has it. A line a filter landed on
     /// is behind the last row held; a line `New()` started from the first row held, while the end of the view is not
     /// known, is behind that row. No other place is measured. The list says where the stored row stands, so the row `New()` was
@@ -202,6 +226,10 @@ impl Session {
             let Some(left) = self.row_by_key(&rec, &key)?.filter(|_| !own) else {
                 return unsupported(UPDATE_ON_NO_ROW);
             };
+            // The row before the first one held is not in the list (`list_serves`).
+            if to == 0 && how == PageMethod::Previous && rows_above(st, line) {
+                return unsupported(UPDATE_ON_NO_ROW);
+            }
             if shows_held && self.runs_row_trigger(st, "onaftergetrecord") {
                 return unsupported(UPDATE_ON_NO_ROW);
             }

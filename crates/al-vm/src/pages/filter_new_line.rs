@@ -290,7 +290,13 @@ impl Session {
             TestCall::Page(New) if on_line => matches!(line.stood, Stood::Row(_)),
             // On a row other pages start the new row from there without these rules.
             TestCall::Page(New) => line.main_refuses,
-            TestCall::Page(First | Last | Next | Previous) if line.list.is_some() => true,
+            // A move the list does not serve has no other answer: before these rules the action was refused in most shapes.
+            TestCall::Page(how @ (First | Last | Next | Previous)) if line.list.is_some() => {
+                if !self.list_serves(st, &line, how)? {
+                    return unsupported(UPDATE_ON_NO_ROW);
+                }
+                true
+            }
             TestCall::Page(how) if how == Last || (how == Previous && on_line) => {
                 self.filter_line_move_rule(st, &line, how)?.is_some()
             }
@@ -316,7 +322,7 @@ impl Session {
         let written = line.main_refuses
             && !change
             && self.other_table_writes_since(line.writes, table).is_none()
-            && (line.list.is_none() || !self.only_modified_since(line.writes, table));
+            && (line.list.is_none() || !self.only_measured_writes_since(line.writes, table, None));
         // On the line of a list a step without a rule has no row to go back to: before these rules the action was refused, or it
         // changed the row the page stood on. `New()` right after the action is measured from the line and from the stored row (the
         // x_ cells with a New), not on a page of `main_refuses`.

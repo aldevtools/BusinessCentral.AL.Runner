@@ -8,26 +8,46 @@ use super::*;
 /// The page when an action had stored the line.
 #[derive(Clone, Debug)]
 pub(super) struct StoredAt {
-    writes: WriteLogMark,
+    pub(super) writes: WriteLogMark,
+    /// The key of the stored row.
+    pub(super) own: Key,
     /// The rows the page holds that were outside its view then: a filter of the action took them out, no later write did.
     outside: Vec<Key>,
 }
 
 impl Session {
     /// The page now, after the store of an action; `keeps`: it keeps the rows it holds, it does not read its list again.
-    pub(super) fn stored_at(&mut self, st: &St, keeps: bool) -> Result<StoredAt, Signal> {
+    pub(super) fn stored_at(&mut self, st: &St, keeps: bool, own: Key) -> Result<StoredAt, Signal> {
         let outside = if keeps { self.held_rows_outside(st)? } else { Vec::new() };
         Ok(StoredAt {
             writes: self.tx.write_log_mark(),
             outside,
+            own,
         })
     }
 
-    /// Whether every write to `table` since `mark` modified one row through a Record variable (the q_ cells).
-    pub(super) fn only_modified_since(&self, mark: WriteLogMark, table: u32) -> bool {
+    /// Whether no write to `table` since `mark` went past what the cells measured. Without `rows`: every one was a Modify
+    /// through a Record variable (the q_ cells). With `rows`, the rows of a list: every one modified or deleted one of
+    /// those rows, one by one or in bulk (the q_*D*, v_TMown and v_TDown cells). `false` when the writes are not known.
+    pub(super) fn only_measured_writes_since(&self, mark: WriteLogMark, table: u32, rows: Option<&[&Key]>) -> bool {
+        use crate::state::TxWriteKind::{Delete, DeleteAll, Modify, ModifyAll};
         self.tx.writes_since(mark).is_some_and(|writes| {
             let mut own_table = writes.iter().filter(|w| w.table == table);
-            own_table.all(|w| w.kind == crate::state::TxWriteKind::Modify && w.by.is_some() && !w.through_recordref)
+            own_table.all(|w| {
+                !w.through_recordref
+                    && match rows {
+                        None => w.kind == Modify && w.by.is_some(),
+                        Some(rows) => {
+                            // The entry of a ModifyAll or DeleteAll itself has no row: its rows follow it.
+                            let bulk_head = w.bulk.is_some_and(|bulk| bulk.entries > 0);
+                            matches!(w.kind, Modify | Delete | ModifyAll | DeleteAll)
+                                && (bulk_head
+                                    // A DeleteAll that notes no row (the v_TDown cells).
+                                    || w.kind == DeleteAll
+                                    || rows.iter().any(|key| Self::same_key(key, &w.pk)))
+                        }
+                    }
+            })
         })
     }
 

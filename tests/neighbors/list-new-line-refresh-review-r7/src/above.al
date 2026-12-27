@@ -1,0 +1,305 @@
+// The two shapes of review round 7 that no cell covers: rows of the view above the first row the page holds, and a
+// write of the test after the store. The list moves keep main's answer there.
+page 50164 "HR Above"
+{
+    PageType = List;
+    SourceTable = "HR Ranked Row";
+    DelayedInsert = true;
+
+    layout
+    {
+        area(Content)
+        {
+            field(BatchCtl; BatchFilter)
+            {
+                trigger OnValidate()
+                begin
+                    FilterRows();
+                    CurrPage.Update(false);
+                end;
+            }
+            repeater(Lines)
+            {
+                field(NoCtl; Rec."No.") { }
+                field(NoteCtl; Rec.Note) { }
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(KeepNote)
+            {
+                trigger OnAction()
+                begin
+                    Rec.Batch := 1;
+                    Rec.Note := 'x';
+                    CurrPage.SaveRecord();
+                end;
+            }
+            action(KeepLast)
+            {
+                trigger OnAction()
+                begin
+                    Rec."No." := 'Z9';
+                    Rec.Batch := 1;
+                    Rec.Note := 'x';
+                    CurrPage.SaveRecord();
+                end;
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        FilterRows();
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+    end;
+
+    trigger OnNewRecord(BelowxRec: Boolean)
+    begin
+        Rec."No." := 'Y9';
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    begin
+    end;
+
+    local procedure FilterRows()
+    begin
+        Rec.FilterGroup(2);
+        Rec.SetRange(Batch, BatchFilter);
+        Rec.FilterGroup(0);
+    end;
+
+    var
+        BatchFilter: Integer;
+}
+
+codeunit 50165 "HR Above Tests"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure FirstWith41RowsAbove()
+    begin
+        FirstFromTheStoredRow(122);
+    end;
+
+    [Test]
+    procedure FirstWith100RowsAbove()
+    begin
+        FirstFromTheStoredRow(181);
+    end;
+
+    [Test]
+    procedure PreviousFromTheTopHeldRowWith41RowsAbove()
+    begin
+        PreviousFromTheTopHeldRow(122, 'K042', 'K041');
+    end;
+
+    [Test]
+    procedure PreviousFromTheTopHeldRowWith100RowsAbove()
+    begin
+        PreviousFromTheTopHeldRow(181, 'K101', 'K100');
+    end;
+
+    [Test]
+    procedure FirstAfterAStoreThatKeepsTheKeyWith41RowsAbove()
+    var
+        P: TestPage "HR Above";
+    begin
+        Seed(122);
+        P.OpenEdit();
+        P.BatchCtl.SetValue(1);
+        P.KeepNote.Invoke();
+        P.First();
+        Check(P.NoCtl.Value(), 'K001');
+    end;
+
+    [Test]
+    procedure FirstAfterAStoreThatKeepsTheKeyAndAnInsert()
+    var
+        P: TestPage "HR Above";
+    begin
+        Seed(3);
+        P.OpenEdit();
+        P.BatchCtl.SetValue(1);
+        P.KeepNote.Invoke();
+        Insert('A0', 1);
+        P.First();
+        Check(P.NoCtl.Value(), 'A0');
+    end;
+
+    [Test]
+    procedure FirstAfterAnInsertThatSortsFirst()
+    var
+        P: TestPage "HR Above";
+    begin
+        Store(P, 3);
+        Insert('A0', 1);
+        P.First();
+        Check(P.NoCtl.Value(), 'A0');
+    end;
+
+    [Test]
+    procedure PreviousAfterAnInsertInTheMiddle()
+    var
+        P: TestPage "HR Above";
+    begin
+        Store(P, 3);
+        P.Previous();
+        Insert('K002A', 1);
+        P.Previous();
+        Check(P.NoCtl.Value(), 'K002A');
+    end;
+
+    [Test]
+    procedure NextAfterAnInsertInTheMiddle()
+    var
+        P: TestPage "HR Above";
+    begin
+        Store(P, 3);
+        P.First();
+        Insert('K001A', 1);
+        P.Next();
+        Check(P.NoCtl.Value(), 'K001A');
+    end;
+
+    [Test]
+    procedure LastAfterAnInsertThatSortsLast()
+    var
+        P: TestPage "HR Above";
+    begin
+        Store(P, 3);
+        Insert('ZZ', 1);
+        P.Last();
+        Check(P.NoCtl.Value(), 'ZZ');
+    end;
+
+    [Test]
+    procedure NextFromTheStoredRowAfterAnInsertThatSortsLast()
+    var
+        P: TestPage "HR Above";
+    begin
+        Store(P, 3);
+        Insert('ZZ', 1);
+        P.Next();
+        Check(P.NoCtl.Value(), 'ZZ');
+    end;
+
+    [Test]
+    procedure FirstAfterARenameOfAHeldRow()
+    var
+        P: TestPage "HR Above";
+        Row: Record "HR Ranked Row";
+    begin
+        Store(P, 3);
+        Row.Get('K002');
+        Row.Rename('A0');
+        P.First();
+        Check(P.NoCtl.Value(), 'A0');
+    end;
+
+    [Test]
+    procedure FirstAfterADeleteOfARowOutsideTheView()
+    var
+        P: TestPage "HR Above";
+        Row: Record "HR Ranked Row";
+    begin
+        Seed(3);
+        Insert('B2', 2);
+        P.OpenEdit();
+        P.BatchCtl.SetValue(1);
+        P.KeepLast.Invoke();
+        Row.Get('B2');
+        Row.Delete();
+        P.First();
+        Check(P.NoCtl.Value(), 'K001');
+    end;
+
+    [Test]
+    procedure FirstAfterAModifyThatBringsARowIntoTheView()
+    var
+        P: TestPage "HR Above";
+        Row: Record "HR Ranked Row";
+    begin
+        Seed(3);
+        Insert('A0', 2);
+        P.OpenEdit();
+        P.BatchCtl.SetValue(1);
+        P.KeepLast.Invoke();
+        Row.Get('A0');
+        Row.Batch := 1;
+        Row.Modify();
+        P.First();
+        Check(P.NoCtl.Value(), 'A0');
+    end;
+
+    local procedure FirstFromTheStoredRow(Count: Integer)
+    var
+        P: TestPage "HR Above";
+    begin
+        Store(P, Count);
+        P.First();
+        Check(P.NoCtl.Value(), 'K001');
+    end;
+
+    local procedure PreviousFromTheTopHeldRow(Count: Integer; Top: Text; Above: Text)
+    var
+        P: TestPage "HR Above";
+        Steps: Integer;
+    begin
+        Store(P, Count);
+        while (P.NoCtl.Value() <> Top) and (Steps < Count) do begin
+            P.Previous();
+            Steps += 1;
+        end;
+        P.Previous();
+        Check(P.NoCtl.Value(), Above);
+    end;
+
+    local procedure Store(var P: TestPage "HR Above"; Count: Integer)
+    begin
+        Seed(Count);
+        P.OpenEdit();
+        P.BatchCtl.SetValue(1);
+        P.KeepLast.Invoke();
+    end;
+
+    local procedure Seed(Count: Integer)
+    var
+        I: Integer;
+    begin
+        ClearRows();
+        for I := 1 to Count do
+            Insert('K' + Format(1000 + I).Replace(',', '').Substring(2), 1);
+    end;
+
+    local procedure ClearRows()
+    var
+        Row: Record "HR Ranked Row";
+    begin
+        Row.DeleteAll();
+    end;
+
+    local procedure Insert(No: Code[20]; Batch: Integer)
+    var
+        Row: Record "HR Ranked Row";
+    begin
+        Row."No." := No;
+        Row.Batch := Batch;
+        Row.Insert();
+    end;
+
+    local procedure Check(Got: Text; Expected: Text)
+    begin
+        if Got <> Expected then
+            Error('got %1, expected %2', Got, Expected);
+    end;
+}

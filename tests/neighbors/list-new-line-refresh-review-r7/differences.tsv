@@ -18,3 +18,17 @@ HR Move Tests::NextOntoARowAfterADrop	ASSUMED list-header-filter-new-line (corpu
 HR Move Tests::FirstDropsThreeRowsToTheStoredRow	ASSUMED list-header-filter-new-line (corpus PR 2937) served on the 28 series (cell q_NRC_3_R0N_FNN of the standalone run), refused where Next does not stay on the left row
 HR Move Tests::PreviousFromTheStoredRow	ASSUMED list-header-filter-new-line (corpus PR 2937) SaveRecord alone, then Previous (cell p_RC_3_Aft_P of the standalone run)
 HR Move Tests::FirstAfterAModifyOfARowThatStays	ASSUMED list-header-filter-new-line (corpus PR 2937) a modified row that stays in the view does not refuse (cell q_RC_3_R2S_FNN of the standalone run)
+HR Above Tests::FirstAfterADeleteOfARowOutsideTheView	REFUSED CurrPage.Update on a page that shows no row
+HR Above Tests::FirstAfterAModifyThatBringsARowIntoTheView	REFUSED CurrPage.Update on a page that shows no row
+HR Above Tests::FirstAfterARenameOfAHeldRow	REFUSED CurrPage.Update on a page that shows no row
+HR Above Tests::FirstAfterAStoreThatKeepsTheKeyAndAnInsert	REFUSED CurrPage.Update on a page that shows no row
+HR Above Tests::FirstAfterAStoreThatKeepsTheKeyWith41RowsAbove	REFUSED CurrPage.Update on a page that shows no row
+HR Above Tests::FirstAfterAnInsertThatSortsFirst	REFUSED CurrPage.Update on a page that shows no row
+HR Above Tests::FirstWith100RowsAbove	REFUSED CurrPage.Update on a page that shows no row
+HR Above Tests::FirstWith41RowsAbove	REFUSED CurrPage.Update on a page that shows no row
+HR Above Tests::LastAfterAnInsertThatSortsLast	REFUSED CurrPage.Update on a page that shows no row
+HR Above Tests::NextAfterAnInsertInTheMiddle	REFUSED CurrPage.Update on a page that shows no row
+HR Above Tests::NextFromTheStoredRowAfterAnInsertThatSortsLast	REFUSED CurrPage.Update on a page that shows no row
+HR Above Tests::PreviousAfterAnInsertInTheMiddle	REFUSED CurrPage.Update on a page that shows no row
+HR Above Tests::PreviousFromTheTopHeldRowWith100RowsAbove	REFUSED CurrPage.Update on a page that shows no row
+HR Above Tests::PreviousFromTheTopHeldRowWith41RowsAbove	REFUSED CurrPage.Update on a page that shows no row
