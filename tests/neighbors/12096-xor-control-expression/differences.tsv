@@ -1,0 +1,3 @@
+XN Tests::Editable_ErrorCode	ASSUMED control-expr-xor (corpus PR 2921)
+XN Tests::Editable_OpenEdit	REFUSED The test result of an error whose text is not pinned
+XN Tests::Enabled_OpenEdit	REFUSED The test result of an error whose text is not pinned
