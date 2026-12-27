@@ -45,9 +45,14 @@ codeunit 97993 "NB DKY Transfer Tests"
 
     // The filter names the 20 decimals the column holds: main compares them with the long value and copies no row, the head copies the row.
     // Changed by the stored value, no corpus case measures it.
+    // The DataTransfer itself puts no mark on a test: it ran in install code. The test reads the source row it filtered, and that read
+    // carries the assumption the copy rests on.
     [Test]
     procedure SourceFilter_TwentyDecimals_RowWrittenLong()
+    var S: Record "NB DKY Transfer Source";
     begin
+        S.SetRange(Amt, 0.0000000000123456789199999999);
+        if S.Count() <> 1 then Error('%1 source rows', S.Count());
         if Copied('HELD') <> 1 then Error('%1 rows were copied', Copied('HELD'));
     end;
 
