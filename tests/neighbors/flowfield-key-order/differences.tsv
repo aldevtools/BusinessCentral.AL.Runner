@@ -16,7 +16,7 @@ LKN Route Tests::GetTableThenRefCopy_Normal_Delete	ASSUMED flowfield-lookup-key-
 LKN Num Tests::VariantPrimaryKeyBehindALookup_OrdersByNumber	ASSUMED flowfield-lookup-key-order corpus PR 2964 (open): a lookup key orders every place like a stored key
 LKN Num Tests::IntegerFieldBeforeALookup_OrdersByNumber	ASSUMED flowfield-lookup-key-order corpus PR 2964 (open): a lookup key orders every place like a stored key
 LKN Num Tests::LookupKey_ThroughSetTable_Walks	ASSUMED flowfield-lookup-key-order corpus PR 2964 (open): SetTable keeps the key
-LKN Tests::CodeLookup_DeleteAllInOnModify_ModifyThenDoesNotExistASSUMED flowfield-lookup-key-order,ran-after-refused-step corpus PR 2988 (open): DeleteAll in OnModify runs, then Modify errors
+LKN Tests::CodeLookup_DeleteAllInOnModify_ModifyThenDoesNotExist	ASSUMED flowfield-lookup-key-order,ran-after-refused-step corpus PR 2988 (open): DeleteAll in OnModify runs, then Modify errors
 LKN Tests::CodeLookup_LettersAndDigits_Runs	ASSUMED flowfield-lookup-key-order corpus PR 2957: Code lookup rows
 LKN Tests::CodeLookup_RecordRef_ReadsTheSameRows	ASSUMED flowfield-lookup-key-order corpus PR 2957: Code lookup rows read through a RecordRef
 LKN Tests::CodeLookup_RecordRefCopy_KeepsTheKey	ASSUMED flowfield-lookup-key-order corpus PR 2964 (open): RecordRef.Copy keeps the key
