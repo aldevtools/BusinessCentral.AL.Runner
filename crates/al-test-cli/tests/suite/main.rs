@@ -329,6 +329,7 @@ mod saveasxml_y67_columns;
 mod savevalues_open_page_order;
 mod savevalues_reportext_close;
 mod selection_filter_linked_part_no_row;
+mod selection_filter_linked_part_state;
 mod send_checked_handler_error;
 mod single_instance_test_codeunit;
 mod sourceless_blank_insert;

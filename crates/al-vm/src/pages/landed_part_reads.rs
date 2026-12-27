@@ -90,7 +90,7 @@ impl Session {
     }
 
     /// A part whose load holds the whole view asks for its end: the first row and the last row held are read, then OnNextRecord(1)
-    /// answers No (P3R/F_LAST_OK_20 `LAST=1[R1 R20 N1=0:20]`). No read of the row it stands on is pending then (SDP3E/F_Z_OK_20 `OK[]`).
+    /// answers No (P3R/F_LAST_OK_20 `LAST=1[R1 R20 N1=0:20]`). No read of the row it stands on is pending then.
     fn read_end_of_load(&mut self, part: &St) -> Result<(), Signal> {
         let rec = self.page_rec(part);
         let stood_on = rec.borrow().fields.clone();
@@ -113,22 +113,12 @@ impl Session {
         Ok(())
     }
 
-    /// A filter landed the part `st`. An editable part in a descending view of another key asks for the end of a full load at once
-    /// (SDP3E/F_Z_OK_20 `F[F-:17 R7 ... >16 R7 R16 N1=0:16]`); a read-only part does not (SDP3R/F_Z_OK_20).
+    /// A filter landed the part `st`: the client selects its row.
     pub(super) fn landed_part_after_filter(&mut self, st: &St) -> Result<(), Signal> {
-        if !self.is_landed_part(st)? {
-            return Ok(());
+        if self.is_landed_part(st)? {
+            self.select_row_landed_on(st)?;
         }
-        self.select_row_landed_on(st)?;
-        let other_key_down = {
-            let rec = self.page_rec(st);
-            let r = rec.borrow();
-            r.key != 0 && !r.ascending
-        };
-        match other_key_down && self.load_without_end(st) && self.editable_part(st)? {
-            true => self.read_end_of_load(st),
-            false => Ok(()),
-        }
+        Ok(())
     }
 
     /// `Last()` on the part `st` starts; whether the part follows the rule. A full load asks for its end first.

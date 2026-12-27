@@ -341,7 +341,7 @@ fn call_after_filter(step: &str, close: &str) -> String {
 }
 
 /// The part of `LOOKUP_SRC` without its sorting by the link field.
-const LINES_IN_PRIMARY_KEY: (&str, &str) = (" SubPageView = sorting(Cust);", "");
+pub(super) const LINES_IN_PRIMARY_KEY: (&str, &str) = (" SubPageView = sorting(Cust);", "");
 
 /// `call_after_filter` on a part that can be edited.
 fn call_on_editable_part(step: &str, close: &str) -> String {
@@ -357,7 +357,7 @@ fn call_on_part_sorted_by_link(step: &str, close: &str) -> String {
     calls_on_lookup(step, close, &[])
 }
 
-fn calls_on_lookup(step: &str, close: &str, changes: &[(&str, &str)]) -> String {
+pub(super) fn calls_on_lookup(step: &str, close: &str, changes: &[(&str, &str)]) -> String {
     let part_action =
         "actions { area(Processing) { action(PartAct) { trigger OnAction() begin Log.Add('pAct'); end; } } }
     trigger OnOpenPage() begin Log.Add('POpen'); end;";
@@ -446,7 +446,7 @@ fn calls_on_lookup(step: &str, close: &str, changes: &[(&str, &str)]) -> String 
 }
 
 /// The filter's own reads of two rows: from the first one, with no step back.
-const TWO_ROWS: &str = "filter [PF- | PR S1/1 | PN1=1 | PR S1/2 | PN1=0]";
+pub(super) const TWO_ROWS: &str = "filter [PF- | PR S1/1 | PN1=1 | PR S1/2 | PN1=0]";
 
 /// corpus-pr2922:"LT R1B Call Tests" Call_Ok: the read of the current row is left pending, and the OK runs it.
 #[test]
@@ -570,7 +570,10 @@ fn an_action_on_a_part_in_another_key_reads_its_row_once_more_before_it_asks() {
 #[test]
 fn the_rule_holds_from_the_open_on() {
     let unfiltered = |step: &str, close: &str| {
-        let changes = &[LINES_IN_PRIMARY_KEY, ("Lookup.Lines.Filter.SetFilter(Doc, DocFilter);", "")];
+        let changes = &[
+            LINES_IN_PRIMARY_KEY,
+            ("Lookup.Lines.Filter.SetFilter(Doc, DocFilter);", ""),
+        ];
         calls_on_lookup(step, close, changes)
     };
     assert_eq!(unfiltered("", "Cancel"), "filter [] step [] close [PF= | PR S1/1]");
@@ -676,7 +679,7 @@ fn the_call_that_leaves_a_typed_row_runs_the_pending_read() {
 }
 
 /// The rows a part reads again from the first of two.
-const AGAIN: &str = "PF=> | PR S1/1 | PN1=1 | PR S1/2 | PN1=0 | PR S1/1 | PN-1=0";
+pub(super) const AGAIN: &str = "PF=> | PR S1/1 | PN1=1 | PR S1/2 | PN1=0 | PR S1/1 | PN-1=0";
 
 /// The save of the host's typed row before the body of a host action reads no part, on a host without OnAfterGetRecord as in
 /// the matrix of runner PR 12109. BC 28.5: QP3R/F_SFLD_HACT_OK_3.
