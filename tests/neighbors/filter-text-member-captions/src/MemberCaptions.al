@@ -75,30 +75,7 @@ codeunit 78700 "NFC Tests"
     Subtype = Test;
     TestPermissions = Disabled;
 
-    [Test]
-    procedure PageOpt_PlainQuoted()
-    begin
-        PageOpt('''Plain''');
-    end;
-
-    [Test]
-    procedure PageOpt_ParenQuoted()
-    begin
-        PageOpt('''Paren (x)''');
-    end;
-
-    [Test]
-    procedure PageOpt_ParenUnquoted()
-    begin
-        PageOpt('Paren (x)');
-    end;
-
-    [Test]
-    procedure PageOpt_LeadQuoted()
-    begin
-        PageOpt(''' Lead''');
-    end;
-
+    // The tests that main or the head refuses stand last: a refused test flags every test after it.
     [Test]
     procedure PageOpt_LeadUnquoted()
     begin
@@ -121,12 +98,6 @@ codeunit 78700 "NFC Tests"
     procedure PageEnum_ParenQuoted()
     begin
         PageEnum('''Paren (x)''');
-    end;
-
-    [Test]
-    procedure PageEnum_ParenUnquoted()
-    begin
-        PageEnum('Paren (x)');
     end;
 
     [Test]
@@ -297,18 +268,6 @@ codeunit 78700 "NFC Tests"
     end;
 
     [Test]
-    procedure FieldRef_SetFilterUnquotedParen()
-    var
-        RecRef: RecordRef;
-        FldRef: FieldRef;
-    begin
-        RecRef.Open(Database::"NFC Row");
-        FldRef := RecRef.Field(2);
-        FldRef.SetFilter('Paren (x)');
-        Error('F[%1]', FldRef.GetFilter());
-    end;
-
-    [Test]
     procedure SetFilter_WithArgument()
     var
         Row: Record "NFC Row";
@@ -354,6 +313,48 @@ codeunit 78700 "NFC Tests"
     begin
         Row.SetRange(Kind, Row.Kind::Paren);
         Row.CopyFilter(Kind, Other.Txt);
+    end;
+
+    [Test]
+    procedure PageOpt_LeadQuoted()
+    begin
+        PageOpt(''' Lead''');
+    end;
+
+    [Test]
+    procedure PageOpt_PlainQuoted()
+    begin
+        PageOpt('''Plain''');
+    end;
+
+    [Test]
+    procedure PageOpt_ParenQuoted()
+    begin
+        PageOpt('''Paren (x)''');
+    end;
+
+    [Test]
+    procedure PageOpt_ParenUnquoted()
+    begin
+        PageOpt('Paren (x)');
+    end;
+
+    [Test]
+    procedure PageEnum_ParenUnquoted()
+    begin
+        PageEnum('Paren (x)');
+    end;
+
+    [Test]
+    procedure FieldRef_SetFilterUnquotedParen()
+    var
+        RecRef: RecordRef;
+        FldRef: FieldRef;
+    begin
+        RecRef.Open(Database::"NFC Row");
+        FldRef := RecRef.Field(2);
+        FldRef.SetFilter('Paren (x)');
+        Error('F[%1]', FldRef.GetFilter());
     end;
 
     [Test]

@@ -1,30 +1,19 @@
-NFC Tests::CopyFilter_ToText	main refused; head raises the type error BC raises
-NFC Tests::DupSetFilter_Same	only the text a refusal of an earlier test appends differs; the result is the same
-NFC Tests::DupView_EnumEmpty	only the text a refusal of an earlier test appends differs; the result is the same
-NFC Tests::DupView_EnumOtherName	only the text a refusal of an earlier test appends differs; the result is the same
-NFC Tests::DupView_EnumSameFirst	only the text a refusal of an earlier test appends differs; the result is the same
-NFC Tests::DupView_EnumSameSecond	only the text a refusal of an earlier test appends differs; the result is the same
-NFC Tests::DupView_OptionEmpty	only the text a refusal of an earlier test appends differs; the result is the same
-NFC Tests::DupView_OptionOtherName	view writes the caption that is another member name, as BC does
-NFC Tests::DupView_OptionSameFirst	view writes the shared caption, as BC does
-NFC Tests::DupView_OptionSameSecond	view writes the shared caption and SetView gives the first member, as BC does
-NFC Tests::FieldRef_SetFilterSpecialCaption	the caption needs quotes
-NFC Tests::FindError_Captions	the Find error quotes captions, as BC does
-NFC Tests::FindError_Caught_NotRead	still passes; the caught error text is now marked with the assumption
-NFC Tests::GetView_NumberOptionCaption	view writes the OptionCaption, quoted
-NFC Tests::PageEnum_CommaQuoted	only the text a refusal of an earlier test appends differs; the result is the same
-NFC Tests::PageEnum_CommaUnquoted	an Enum caption with a comma sets no filter, as BC does
-NFC Tests::PageEnum_LowerCaseQuoted	only the text a refusal of an earlier test appends differs; the result is the same
-NFC Tests::PageEnum_ParenQuoted	only the text a refusal of an earlier test appends differs; the result is the same
-NFC Tests::PageEnum_QuoteCaptionQuoted	only the text a refusal of an earlier test appends differs; the result is the same
-NFC Tests::PageEnum_QuotedAfterAFilter	only the text a refusal of an earlier test appends differs; the result is the same
-NFC Tests::PageOpt_LeadQuoted	main refused; a quoted caption sets no filter, as BC does
-NFC Tests::PageOpt_LeadUnquoted	the filter reads without quotes, as BC does
-NFC Tests::PageOpt_NoCaptionQuoted	only the text a refusal of an earlier test appends differs; the result is the same
-NFC Tests::PageOpt_ParenQuoted	main refused; a quoted caption sets no filter, as BC does
-NFC Tests::PageOpt_PlainQuoted	main refused; a quoted caption sets no filter, as BC does
-NFC Tests::RangeMaxError_Captions	the GetRange error quotes the caption, as BC does
-NFC Tests::RecordRef_Views	captions are quoted, and the view writes the OptionCaption
-NFC Tests::SetFilter_WithArgument	the caption needs quotes
-NFC Tests::SetView_NumberCaption	only the text a refusal of an earlier test appends differs; the result is the same
-NFC Tests::SetView_WildcardCaption	only the text a refusal of an earlier test appends differs; the result is the same
+# key	entry
+NFC Tests::CopyFilter_ToText	ASSUMED filter-text-member-captions main refused; head raises the type error BC raises (corpus PR 2963)
+NFC Tests::DupView_OptionOtherName	ASSUMED filter-text-member-captions view writes the caption that is another member name, as BC does
+NFC Tests::DupView_OptionSameFirst	ASSUMED filter-text-member-captions view writes the shared caption, as BC does
+NFC Tests::DupView_OptionSameSecond	ASSUMED filter-text-member-captions view writes the shared caption and SetView gives the first member, as BC does
+NFC Tests::FieldRef_SetFilterSpecialCaption	ASSUMED filter-text-member-captions the caption stands in quotes
+NFC Tests::FindError_Captions	ASSUMED filter-text-member-captions the Find error quotes captions, as BC does
+NFC Tests::FindError_Caught_NotRead	ASSUMED filter-text-member-captions still passes; the caught error text runs through the entry
+NFC Tests::GetView_NumberOptionCaption	ASSUMED filter-text-member-captions view writes the OptionCaption, quoted
+NFC Tests::PageEnum_CommaQuoted	ASSUMED filter-text-member-captions the same rows, now under this entry
+NFC Tests::PageEnum_CommaUnquoted	ASSUMED filter-text-member-captions an Enum caption with a comma sets no filter, as BC does
+NFC Tests::PageEnum_ParenQuoted	ASSUMED filter-text-member-captions the same rows, now under this entry
+NFC Tests::PageOpt_LeadQuoted	ASSUMED filter-text-member-captions main refused; a quoted caption sets no filter, as BC does
+NFC Tests::PageOpt_LeadUnquoted	ASSUMED filter-text-member-captions the filter reads without quotes, as BC does
+NFC Tests::PageOpt_ParenQuoted	ASSUMED filter-text-member-captions main refused; a quoted caption sets no filter, as BC does
+NFC Tests::PageOpt_PlainQuoted	ASSUMED filter-text-member-captions main refused; a quoted caption sets no filter, as BC does
+NFC Tests::RangeMaxError_Captions	ASSUMED filter-text-member-captions the GetRange error quotes the caption, as BC does
+NFC Tests::RecordRef_Views	ASSUMED filter-text-member-captions captions are quoted, and the view writes the OptionCaption
+NFC Tests::SetFilter_WithArgument	ASSUMED filter-text-member-captions the caption stands in quotes
