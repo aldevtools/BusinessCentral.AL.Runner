@@ -156,7 +156,7 @@ impl Session {
 
     /// Close after that action reads nothing while the list still stands on the row read last, in the primary key
     /// ascending, with the rows it held then, at any count below a load (corpus PR 2969, `TestPageCloseAfterGoToKey_<cell>`
-    /// for the cells Rows2, Rows4, Rows19 and Rows25 `close`; their actions and test writes only modify). A row inserted,
+    /// for the cells Rows2, Rows4 and Rows19 `close`; their actions and test writes only modify). A row inserted,
     /// deleted or renamed, another row count or order, a moved Rec or another view reads as on main.
     pub(super) fn close_reads_nothing(&mut self, st: &St) -> Result<bool, Signal> {
         let Some(then) = st.borrow().close_quiet_rows.clone() else {
@@ -169,7 +169,8 @@ impl Session {
             return Ok(false);
         }
         let rec = self.page_rec(st);
-        if then.order != (0, true) || !Self::same_key(&read, &self.row_key(&rec)?) {
+        if then.order != (0, true) || fills_a_load(then.count as usize) || !Self::same_key(&read, &self.row_key(&rec)?)
+        {
             return Ok(false);
         }
         let now = self.held_rows(st)?;
