@@ -32,6 +32,7 @@ mod replace;
 mod row_changes;
 mod row_marks;
 pub mod server_cache;
+pub use first_reads::{Reached, ServerCall};
 pub use row_marks::{KeptState, RowMarks, add_kept_marks, add_state_marks, hold_row_marks, take_held_row_marks};
 mod row_writes;
 mod scan;
@@ -1513,14 +1514,15 @@ impl Store for MemStore {
             return Ok(InsertOutcome::AlreadyExists);
         }
         let kept = carry.then(|| k.clone());
+        let first = first.then(|| k.clone());
         table.insert(k, row_writes::Stored::marked(row, mark));
         let from = self.stamp_of(&slot(cx, t), &self.shapes);
         self.touch_shape(cx, t);
         if let Some(k) = kept {
             self.carry_orders(cx, t, &k, order_carry::Change::Insert, from);
         }
-        if first {
-            self.first_row_taken(t.object);
+        if let Some(k) = first {
+            self.first_row_taken(t.object, k);
         }
         Ok(InsertOutcome::Inserted)
     }
@@ -1759,6 +1761,7 @@ impl Store for MemStore {
         self.committed_emptied = self.emptied.clone();
         self.committed_written = self.written.clone();
         self.committed_written_stamps = self.written_stamps.clone();
+        self.first_reads.iter().for_each(|f| f.committed());
     }
 
     fn rollback(&mut self) {
@@ -1774,10 +1777,25 @@ impl Store for MemStore {
         self.emptied = self.committed_emptied.clone();
         self.written = self.committed_written.clone();
         self.written_stamps = self.committed_written_stamps.clone();
+        self.first_reads.iter().for_each(|f| f.rolled_back());
     }
 }
 
 impl MemStore {
+    /// [`SnapshotStore::restore`] of the rows the store held a moment ago: what the server read of them stands.
+    pub fn put_back(&mut self, s: MemStore) {
+        bump();
+        let counter = self.counter.max(s.counter);
+        // Whether the store stands for the database or a table connection is its role, not part of the rows a snapshot holds,
+        // and so is what is known of the reads.
+        let (database, connection, first_reads) = (self.database, self.connection, self.first_reads.take());
+        *self = s;
+        self.counter = counter;
+        self.database = database;
+        self.connection = connection;
+        self.first_reads = first_reads;
+    }
+
     /// Whether a DeleteAll without filters emptied table `t` and still stands: the rows it held before (rows of the tenant
     /// the store does not hold) are gone, and what it holds now is what was written since.
     pub fn emptied(&self, cx: &AccessContext, t: &TableDef) -> bool {
@@ -1801,14 +1819,8 @@ impl SnapshotStore for MemStore {
         self.clone()
     }
     fn restore(&mut self, s: MemStore) {
-        bump();
-        let counter = self.counter.max(s.counter);
-        // Whether the store stands for the database or a table connection is its role, not part of the rows a snapshot holds.
-        let (database, connection) = (self.database, self.connection);
-        *self = s;
-        self.counter = counter;
-        self.database = database;
-        self.connection = connection;
+        self.put_back(s);
+        self.first_reads.iter().for_each(|f| f.restored());
     }
 }
 

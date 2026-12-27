@@ -1012,7 +1012,7 @@ impl Session {
             self.commit_transaction();
         }
         // A read alone leaves nothing to commit: only the start it made ends.
-        self.tx.open.read_started = false;
+        (self.tx.open.read_started, self.tx.open.read_unknown) = (false, false);
         if self.tx.transaction_type != crate::transaction_type::TRANSACTION_TYPE_UPDATE_NO_LOCKS {
             self.set_company_open_type(crate::transaction_type::TRANSACTION_TYPE_UPDATE_NO_LOCKS);
         }

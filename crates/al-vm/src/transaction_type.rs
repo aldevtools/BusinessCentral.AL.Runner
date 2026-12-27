@@ -15,10 +15,10 @@ use al_builtins::value::Value;
 /// (corpus:"Probe System Enum Members").
 pub(crate) const TRANSACTION_TYPE_UPDATE_NO_LOCKS: i32 = 0;
 /// The other members of TransactionType (corpus:"Probe System Enum Members"/TransactionType_MembersAndOrdinals).
-const UPDATE: i32 = 1;
-const SNAPSHOT: i32 = 2;
-const BROWSE: i32 = 3;
-const REPORT: i32 = 4;
+pub(crate) const UPDATE: i32 = 1;
+pub(crate) const SNAPSHOT: i32 = 2;
+pub(crate) const BROWSE: i32 = 3;
+pub(crate) const REPORT: i32 = 4;
 
 /// The members of the TransactionType option, by ordinal.
 fn type_members() -> std::sync::Arc<[String]> {
@@ -230,6 +230,11 @@ impl Session {
         }
         let from = self.tx.transaction_type;
         let started = open.locks.any() || open.read_started;
+        if !started && new != from && self.server_read_unknown() {
+            return Some(unsupported(
+                "CurrentTransactionType set in a company-open subscriber after a read no cell measured",
+            ));
+        }
         let done = match (started, from, new) {
             (false, ..) => {
                 self.set_company_open_type(new);
@@ -263,22 +268,19 @@ impl Session {
     /// After a read of a database table while the test session opens the company: whether it started the transaction.
     /// The one list of the reads that did every time (corpus-pr2655:"LT COS Tests"): a Find('-') and a FindSet that
     /// return a row, at every type, and a Get that returns a row at Browse, Snapshot or Update. A Get at UpdateNoLocks
-    /// or Report and an IsEmpty never did; Count, FindFirst, FindLast, CalcFields and a FindSet of no row did when the server's
-    /// data cache could not answer them: the runner knows that of the first three only ([`Self::read_past_cache`], `before`:
-    /// [`al_data::memory::MemStore::first_reads`] before the call), the others start nothing here.
+    /// or Report and an IsEmpty never did there. Whether another read did depends on what the server's data cache holds: in a
+    /// started session [`Self::server_read_starts`] knows it (`server`: the call began), here such a read starts nothing.
     pub(crate) fn note_company_open_read(
         &mut self,
         method: RecordOp,
         t: &al_data::TableDef,
         rec: &crate::records::Rec,
         args: &[Value],
-        before: Option<u8>,
+        server: Option<al_data::memory::ServerCall>,
         read: &Result<Value, Signal>,
     ) {
-        if let (Some(before), Ok(value)) = (before, read) {
-            self.tx.open.read_started |= self.read_past_cache(method, t, rec, before, value);
-        }
-        if !self.in_open_world() || !matches!(read, Ok(Value::Boolean(true))) {
+        let decided = server.is_some_and(|call| self.server_read_starts(method, t, rec, args, call, read));
+        if decided || !self.in_open_world() || !matches!(read, Ok(Value::Boolean(true))) {
             return;
         }
         let first = matches!(args.first(), Some(Value::Text(w)) if w.as_str() == "-");

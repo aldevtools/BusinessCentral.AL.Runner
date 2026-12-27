@@ -125,6 +125,8 @@ pub(crate) struct OpenTx {
     /// A read that starts the transaction ran while the test session opens the company
     /// (`Session::note_company_open_read`).
     pub(crate) read_started: bool,
+    /// A read of which no cell says whether it starts the transaction ran there.
+    pub(crate) read_unknown: bool,
     /// The rows (table object, company, primary key) a Record Modify wrote, or a Get read while its table was locked by
     /// `LockTable`, since the last Commit or rollback: a stale buffer from the Insert of the transaction before may then be
     /// written (corpus:"Test Record Stale Buffer Write"/RU_Stale_InsertBuffer_OtherGetModifyUnchanged, corpus:"Test Record Stale Buffer Write"/RU_Stale_InsertBuffer_WriterModifiesAgainUnchanged, corpus:"Test Record Stale Buffer Write"/RU_Stale_InsertBuffer_OtherLockTableGet, corpus:"Test Record Stale Buffer Write"/RU_Stale_InsertBuffer_OtherGetOnly, corpus:"Test Record Stale Buffer Write"/RU_Stale_InsertBuffer_OtherGetChangeModify, `Session::stale_verdict`).
@@ -1427,8 +1429,9 @@ impl OpenTx {
             runner_tx: _,
             calls: _,
             read_started,
+            read_unknown,
         } = self;
-        !read_started
+        !(*read_started || *read_unknown)
             && rows_touched.is_empty()
             && tables_inserted.is_empty()
             && locked_tables.is_empty()

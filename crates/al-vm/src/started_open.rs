@@ -7,11 +7,10 @@
 //! Entry points: [`Session::set_started_open`], [`Session::set_started_open_unknown`], `Session::run_started_open` (called by `bgsession.rs`).
 
 use crate::Session;
-use crate::recmeta::{ISOLATION_REPEATABLE_READ, ISOLATION_UPDLOCK};
+use crate::recmeta::ISOLATION_UPDLOCK;
 use al_builtins::assumptions::{Assumption, HitBits, add_hit_bits, assume, take_hit_bits};
 use al_builtins::native::Signal;
 use al_builtins::record_op::RecordOp;
-use al_builtins::value::Value;
 use al_data::SnapshotStore;
 use al_data::memory::KeptState;
 
@@ -72,6 +71,10 @@ pub struct StartedOpen {
     /// The tables (object index) whose trigger setup the open of the running session asked for: the answers end with the session
     /// ([`Session::drop_open_asks`]).
     pub(crate) asked: Vec<usize>,
+    /// The FindSet of each table whose rows the running code still reads (`server_reads.rs`).
+    pub(crate) sets: crate::server_reads::OpenSets,
+    /// The running step is a subscriber of an isolated event: OnAfterLogin or OnCompanyOpenCompleted.
+    pub(crate) isolated_step: bool,
 }
 
 /// The guard against a subscriber that starts a session each time, which never ends: with this many sessions open inside one
@@ -123,57 +126,7 @@ pub(crate) struct HeldTx {
 /// The longest wait for a lock a cell measured (Session_IsoLock_LockSet: Sleep(3000) while the lock is held).
 const LONGEST_LOCK_WAIT_MS: i64 = 3000;
 
-/// The rank of a plain read of a table that holds a row, in the order the cells of corpus-pr2655:"LT CTX Tests" made them (Read_COUNT_U,
-/// Read_FINDFIRST_U, Read_FINDLAST_U: CtxCompanyOpenTxnTests.al:1374, :1398, :1422 as merged). `Some(0)`: a read after which each of them still started the transaction (a Get, a FindSet,
-/// an IsEmpty). `None`: a read no cell made before one of them.
-fn cache_rank(method: RecordOp, read: &Value) -> Option<u8> {
-    match (method, read) {
-        (RecordOp::Count, Value::Integer(n)) if *n > 0 => Some(1),
-        (RecordOp::FindFirst, Value::Boolean(true)) => Some(2),
-        (RecordOp::FindLast, Value::Boolean(true)) => Some(3),
-        (RecordOp::Get | RecordOp::FindSet, Value::Boolean(true)) | (RecordOp::IsEmpty, Value::Boolean(false)) => {
-            Some(0)
-        }
-        _ => None,
-    }
-}
-
 impl Session {
-    /// Whether a plain Count, FindFirst or FindLast, made at UpdateNoLocks by a company-open subscriber of a started session, is
-    /// known to be one the server's data cache cannot answer: it goes to the database and starts the transaction. The first of each
-    /// did, the same read of a later session did not (corpus-pr2655:"LT CTX Tests", the Read_ cells in their order; assumption
-    /// `company-open-pending-transaction`). It is known only of a table that took its first row while the codeunit runs
-    /// ([`al_data::memory::MemStore::first_reads`], `before`): every answer from before that row, whoever asked, was made of no
-    /// row (the cell that runs first reads the table empty, then inserts the row). Notes the read for the later ones.
-    /// A rank above `before` counts as first: a FindFirst or FindLast with no Count before it too. No cell of its own; a
-    /// cache with less in it answers no more.
-    pub(crate) fn read_past_cache(
-        &mut self,
-        method: RecordOp,
-        t: &al_data::TableDef,
-        rec: &crate::records::Rec,
-        before: u8,
-        read: &Value,
-    ) -> bool {
-        let r = rec.borrow();
-        let isolation = r.read_isolation.assigned();
-        let plain = crate::records::plain_view(&r)
-            && r.filters.is_empty()
-            && isolation == 0
-            && self.tx.transaction_type == crate::transaction_type::TRANSACTION_TYPE_UPDATE_NO_LOCKS;
-        drop(r);
-        // A read under a locking ReadIsolation did not fill the cache (the Lock_ cells ran before the Read_ cells).
-        let rank = match isolation {
-            ISOLATION_REPEATABLE_READ | ISOLATION_UPDLOCK if Self::is_read_call(method) => Some(0),
-            _ => cache_rank(method, read),
-        };
-        let Some(rank) = rank else {
-            return false;
-        };
-        self.store.set_first_reads(t.object, rank.max(before));
-        plain && before < rank && self.background_session && self.opening_company
-    }
-
     /// A plain Count or FindSet of a session an open subscriber started, on a table the starting session's transaction holds, reads
     /// the committed rows and does not wait (corpus-pr2655:"LT CTX Tests"/Session_Insert_ReadSet, Session_IsoLock_ReadSet): the watch of
     /// the held tables is set aside for it. A FindSet under UpdLock waits until that transaction ends (Session_IsoLock_LockSet).
@@ -294,7 +247,7 @@ impl Session {
         let on_top = wrote && self.store.put_open_change(&held.store);
         match on_top {
             true => self.store.watch_put_back(watch),
-            false => self.store.restore(held.store),
+            false => self.store.put_back(held.store),
         }
         assume(Assumption::CompanyOpenPendingTransaction);
         match self.started_open.waits {
@@ -346,6 +299,7 @@ impl Session {
         let read_before = self.company_open_assumed.get();
         let left = self.left_stamp();
         self.opening_company = true;
+        self.store.take_stray_access();
         let waiting = std::mem::take(&mut self.started_open.waiting);
         let asks = self.started_open.asks;
         self.started_open.asks = asks.with(Assumption::StartedSessionCompanyOpen);
@@ -450,6 +404,8 @@ impl Session {
     }
 
     fn started_open_step(&mut self, step: &OpenStep) -> Result<(), Signal> {
+        self.store.server_subscriber_starts();
+        self.started_open.isolated_step = matches!(step, OpenStep::Completed(..) | OpenStep::Login { .. });
         match step {
             &OpenStep::Open(o, r) => self.call_parameterless_subscriber(o, r),
             &OpenStep::Completed(o, r) => {
