@@ -1755,4 +1755,23 @@ codeunit 77340 "NB LR Tests"
         P.Close();
         Error(Log.Take());
     end;
+
+    [Test]
+    procedure GoToBackRenameClose()
+    var
+        Row: Record "NB LR Row";
+        P: TestPage "NB LR Plain";
+        Log: Codeunit "NB LR Log";
+    begin
+        Seed(3);
+        P.OpenEdit();
+        Log.Take();
+        P.GoToKey('C');
+        P.GoToKey('A');
+        P.Peek.Invoke();
+        Row.Get('B');
+        Row.Rename('D');
+        P.Close();
+        Error(Log.Take());
+    end;
 }

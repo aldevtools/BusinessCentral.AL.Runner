@@ -153,9 +153,10 @@ impl Session {
         })
     }
 
-    /// Close after that action reads nothing while the list still stands on the row read last, with the rows and order it
-    /// held then: the cells' actions and test writes only modify. A row inserted, deleted or renamed, a moved Rec or
-    /// another view is not measured and reads as on main.
+    /// Close after that action reads nothing while the list still stands on the row read last, in the primary key
+    /// ascending, with the three rows it held then (the cells have three, in that order, and their actions and test writes
+    /// only modify). A row inserted, deleted or renamed, another row count or order, a moved Rec or another view reads as on
+    /// main.
     pub(super) fn close_reads_nothing(&mut self, st: &St) -> Result<bool, Signal> {
         let Some(then) = st.borrow().close_quiet_rows.clone() else {
             return Ok(false);
@@ -167,14 +168,30 @@ impl Session {
             return Ok(false);
         }
         let rec = self.page_rec(st);
-        if !Self::same_key(&read, &self.row_key(&rec)?) {
+        if then.order != (0, true) || then.count != 3 || !Self::same_key(&read, &self.row_key(&rec)?) {
             return Ok(false);
         }
         let now = self.held_rows(st)?;
-        Ok(now.count == then.count
+        let held = now.count == then.count
             && now.order == then.order
             && now.keys.len() == then.keys.len()
-            && now.keys.iter().zip(&then.keys).all(|(a, b)| Self::same_key(a, b)))
+            && now.keys.iter().zip(&then.keys).all(|(a, b)| Self::same_key(a, b));
+        Ok(held && self.still_stored(&rec, &then.keys)?)
+    }
+
+    /// Every row of `keys` is still in the table: the test's rename or delete does not show in the rows the page holds.
+    fn still_stored(&mut self, rec: &Rec, keys: &[Vec<Value>]) -> Result<bool, Signal> {
+        for key in keys {
+            let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+            let mut key = key.clone();
+            self.ret_used = true;
+            let found =
+                self.gate_read(|this| this.record_op(al_builtins::record_op::RecordOp::Get, &probe, &mut key))?;
+            if !ops::truthy(&found)? {
+                return Ok(false);
+            }
+        }
+        Ok(true)
     }
 
     /// Whether this window read lands on the first row as an open does, and whether it reads the rows again because the
