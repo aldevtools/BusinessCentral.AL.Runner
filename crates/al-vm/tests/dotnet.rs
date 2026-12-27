@@ -1990,8 +1990,8 @@ fn run_copilot(measured: Option<&str>, environment: al_host::Environment, body: 
     }
 }
 
-/// The measured server answers False for both settings (assumption `copilot-geo-measured-server`): the values are
-/// ordinary Booleans, on every call.
+/// A run that stands for the measured server answers False for both settings (assumption
+/// `copilot-geo-measured-server`), whichever identifier that server has: ordinary Booleans, on every call.
 #[test]
 fn copilot_geo_values_are_false_on_the_measured_server() {
     for (body, expected) in [
@@ -2007,8 +2007,10 @@ fn copilot_geo_values_are_false_on_the_measured_server() {
             "on",
         ),
     ] {
-        let r = run_copilot(Some("FIN"), al_host::Environment::Saas, body);
-        assert_eq!(text(r), expected, "{body}");
+        for identifier in ["FIN", "NAV"] {
+            let r = run_copilot(Some(identifier), al_host::Environment::Saas, body);
+            assert_eq!(text(r), expected, "{identifier}: {body}");
+        }
     }
 }
 
