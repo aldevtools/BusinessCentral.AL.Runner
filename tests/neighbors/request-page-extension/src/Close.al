@@ -277,6 +277,24 @@ codeunit 72247 "N10580 Close Refusals"
     begin
     end;
 
+    // BC runs the report after this RunRequestPage, which the runner does not do.
+    [Test]
+    [HandlerFunctions('LeaveQueryHandler,IgnoreMessage')]
+    procedure NoExt_QueryCloseError_RunRequestPage()
+    begin
+        Report.RunRequestPage(Report::"N10580 Query Err");
+    end;
+
+    [RequestPageHandler]
+    procedure LeaveQueryHandler(var RP: TestRequestPage "N10580 Query Err")
+    begin
+    end;
+
+    [MessageHandler]
+    procedure IgnoreMessage(Message: Text[1024])
+    begin
+    end;
+
     [RequestPageHandler]
     procedure SavedCloseHandler(var RP: TestRequestPage "N10580 Close Err Saved")
     begin

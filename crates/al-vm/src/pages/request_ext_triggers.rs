@@ -141,7 +141,8 @@ impl Session {
     /// The platform's close of a page the handler left open, or closed with an OK or Cancel that OnQueryClosePage failed, where
     /// OnQueryClosePage raises an `Error` (code Dialog) once more: the message was shown, the page closes without OnClosePage and
     /// the report runs as after OK, also after Cancel (corpus PR 2966 `*QueryCloseError*` without HandlerRaises), under the
-    /// assumption. `false`: no such close, or not measured.
+    /// assumption. `false`: no such close, not measured, or RunRequestPage: there BC runs the report too (corpus PR 2966
+    /// `ExtQuery_ExtQueryCloseError_RunRequestPage_Ok`), which is not implemented.
     pub(super) fn left_open_query_error(&mut self, st: &St) -> bool {
         let raised = {
             let s = st.borrow();
@@ -150,6 +151,7 @@ impl Session {
         if !(raised
             && self.last_error.code == "Dialog"
             && self.request_close_error_measured(st)
+            && self.report.report_preview_pinned.last() != Some(&crate::state::ReportStart::RequestOnly)
             && self.handler_calls_measured(st))
         {
             return false;

@@ -559,3 +559,23 @@ fn a_query_close_error_after_a_handler_error_is_shown_as_a_message() {
     let [(_, outcome)] = &o[..] else { panic!("{o:?}") };
     passes(outcome, "query close message");
 }
+
+/// BC runs the report after a RunRequestPage whose page closed with an OnQueryClosePage error (corpus PR 2966
+/// `ExtQuery_ExtQueryCloseError_RunRequestPage_Ok`). The runner does not, so it keeps main's refusal.
+#[test]
+fn a_run_request_page_with_a_query_close_error_is_refused() {
+    let test = tests_handled("Got := Report.RunRequestPage(Report::\"R\");", "RP.OK().Invoke();")
+        .replace("HandlerFunctions('H')", "HandlerFunctions('H,M')")
+        .replace(
+            "  [RequestPageHandler]",
+            "  [MessageHandler] procedure M(Msg: Text[1024]) begin end;\n  [RequestPageHandler]",
+        );
+    let src = format!(
+        "{COMMON}{}{}{test}",
+        report("", ""),
+        extension("trigger OnQueryClosePage(A: Action): Boolean begin Error('q boom'); end;")
+    );
+    let o = outcomes(&src);
+    let [(_, outcome)] = &o[..] else { panic!("{o:?}") };
+    refused(outcome, "an OnQueryClosePage that raises");
+}
