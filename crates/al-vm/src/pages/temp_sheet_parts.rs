@@ -12,8 +12,9 @@
 use super::first_last_stays::{PartMoves, RowChange, StayBefore, StayHost};
 use super::parts::LINK_GROUP;
 use super::*;
+use crate::records::same_filters;
 use al_builtins::assumptions::{Assumption, assume};
-use al_builtins::filter::FilterExpr;
+use al_builtins::filter::{FieldFilter, FilterExpr};
 use al_builtins::page_op::PageMethod;
 
 impl Session {
@@ -304,14 +305,9 @@ impl Session {
         }
     }
 
-    /// The filters of filter group 0 of `rec` as one text, to tell whether they are still the ones noted.
-    fn group_0_filters(rec: &Rec) -> String {
-        rec.borrow()
-            .filters
-            .iter()
-            .filter(|f| f.group == 0)
-            .map(|f| format!("{}:{:?};", f.field, f.expr))
-            .collect()
+    /// The filters of filter group 0 of `rec`.
+    fn group_0_filters(rec: &Rec) -> Vec<FieldFilter> {
+        rec.borrow().filters.iter().filter(|f| f.group == 0).cloned().collect()
     }
 
     /// Part `child` (control `control` of `host`) just took the link of the host's row. On a temporary Worksheet a FactBox
@@ -323,7 +319,7 @@ impl Session {
         let rec = self.page_rec(child);
         if noted.is_empty()
             || rec.borrow().temporary
-            || Self::group_0_filters(&rec) != noted
+            || !same_filters(&Self::group_0_filters(&rec), &noted)
             || self.link_provider(host, control).is_some()
             || !self.blank_read_measured(host, control, child)
             || !self.temp_sheet(host)?
