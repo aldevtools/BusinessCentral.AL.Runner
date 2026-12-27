@@ -297,6 +297,116 @@ codeunit 50165 "HR Above Tests"
         Check(P.NoCtl.Value(), 'K001');
     end;
 
+    [Test]
+    procedure FirstAfterAModifyAllThatMatchesNoRow()
+    var
+        P: TestPage "HR Above";
+        Row: Record "HR Ranked Row";
+    begin
+        Store(P, 3);
+        Row.SetRange("No.", 'NONE');
+        Row.ModifyAll(Note, 'm');
+        P.First();
+        Check(P.NoCtl.Value(), 'K001');
+    end;
+
+    [Test]
+    procedure FirstAfterACommit()
+    var
+        P: TestPage "HR Above";
+    begin
+        Store(P, 3);
+        Commit();
+        P.First();
+        Check(P.NoCtl.Value(), 'K001');
+    end;
+
+    [Test]
+    procedure LastAfterACommit()
+    var
+        P: TestPage "HR Above";
+    begin
+        Store(P, 3);
+        Commit();
+        P.Last();
+        Check(P.NoCtl.Value(), 'Z9');
+    end;
+
+    [Test]
+    procedure NextAfterACommit()
+    var
+        P: TestPage "HR Above";
+    begin
+        Store(P, 3);
+        Commit();
+        P.Next();
+        Check(P.NoCtl.Value(), 'Y9');
+    end;
+
+    [Test]
+    procedure PreviousAfterACommit()
+    var
+        P: TestPage "HR Above";
+    begin
+        Store(P, 3);
+        Commit();
+        P.Previous();
+        Check(P.NoCtl.Value(), 'K003');
+    end;
+
+    [Test]
+    procedure FirstAfterACommitAndAStoreThatKeepsTheKey()
+    var
+        P: TestPage "HR Above";
+    begin
+        Seed(3);
+        P.OpenEdit();
+        P.BatchCtl.SetValue(1);
+        P.KeepNote.Invoke();
+        Commit();
+        P.First();
+        Check(P.NoCtl.Value(), 'K001');
+    end;
+
+    [Test]
+    procedure FirstAfterAModifyAndACommit()
+    var
+        P: TestPage "HR Above";
+        Row: Record "HR Ranked Row";
+    begin
+        Store(P, 3);
+        Row.Get('K002');
+        Row.Note := 'm';
+        Row.Modify();
+        Commit();
+        P.First();
+        Check(P.NoCtl.Value(), 'K001');
+    end;
+
+    [Test]
+    procedure FirstAfterACommitAndAnInsertThatSortsFirst()
+    var
+        P: TestPage "HR Above";
+    begin
+        Store(P, 3);
+        Commit();
+        Insert('A0', 1);
+        Commit();
+        P.First();
+        Check(P.NoCtl.Value(), 'A0');
+    end;
+
+    [Test]
+    procedure FirstAfterARollbackOfTheStore()
+    var
+        P: TestPage "HR Above";
+    begin
+        Store(P, 3);
+        asserterror Error('');
+        P.First();
+        Check(P.NoCtl.Value(), 'K001');
+    end;
+
     local procedure FirstFromTheStoredRow(Count: Integer)
     var
         P: TestPage "HR Above";
