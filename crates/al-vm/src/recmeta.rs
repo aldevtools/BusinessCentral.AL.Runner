@@ -978,22 +978,14 @@ impl Session {
                 // different types are not pinned.
                 if t.fields[from].ty != dt.fields[to].ty {
                     // BC names an Enum and an Option source `Option` (corpus PR 2963 FilterTextEnumReads.al has the first
-                    // sentence; assumption `filter-text-member-captions` for the rest, with a filter on the source field).
+                    // sentence; assumption `filter-text-member-captions` for the rest), with a filter on the source or without.
                     let source = match (&t.fields[from].ty, &dt.fields[to].ty) {
-                        (RtType::Code(_), RtType::Text(_)) => Some("Code"),
-                        (RtType::Enum(_) | RtType::Option(_), RtType::Text(_))
-                            if {
-                                let r = rec.borrow();
-                                r.filters.iter().any(|f| f.field == from && f.group == r.filter_group)
-                            } =>
-                        {
+                        (RtType::Code(_), RtType::Text(_)) => "Code",
+                        (RtType::Enum(_) | RtType::Option(_), RtType::Text(_)) => {
                             assume(Assumption::FilterTextMemberCaption);
-                            Some("Option")
+                            "Option"
                         }
-                        _ => None,
-                    };
-                    let Some(source) = source else {
-                        return unsupported("CopyFilter between fields of different types (not pinned)");
+                        _ => return unsupported("CopyFilter between fields of different types (not pinned)"),
                     };
                     return Err(error(
                         format!(

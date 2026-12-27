@@ -40,18 +40,106 @@ pub(crate) fn member_filter_text(caption: String) -> String {
     shown
 }
 
-/// The index of the one text of `written` that `text` starts with, up to its end, a `|` or a `..`, and what follows it; `None`
-/// when no text or more than one stands there. With `first_of_same`, members that write the same text count as the first of
-/// them, as SetView reads them (corpus PR 2963, FilterTextEnumReads.al).
-fn leading_term<'t>(written: &[String], text: &'t str, first_of_same: bool) -> Option<(usize, &'t str)> {
-    let mut found = written.iter().enumerate().filter_map(|(i, w)| {
-        let rest = text.strip_prefix(w.as_str()).filter(|_| !w.is_empty())?;
-        (rest.is_empty() || rest.starts_with('|') || rest.starts_with("..")).then_some((i, rest))
-    });
-    let term = found.next()?;
-    found
-        .all(|(i, _)| first_of_same && written[i] == written[term.0])
-        .then_some(term)
+/// The content of `text` when it is one pair of single quotes with no quote inside.
+fn one_quoted(text: &str) -> Option<&str> {
+    let inner = text.strip_prefix('\'')?.strip_suffix('\'')?;
+    (!inner.contains('\'')).then_some(inner)
+}
+
+/// The members of a field as a filter text names them.
+struct MemberTexts {
+    /// What `written_member_text` gives for the caption of each member, and the member.
+    members: Vec<(String, Value)>,
+    /// SetView reads the text: members that write the same text count as the first of them (corpus PR 2963,
+    /// FilterTextEnumReads.al).
+    view: bool,
+    /// Every operator is read, else only what `read` says.
+    operators: bool,
+}
+
+impl MemberTexts {
+    /// The member whose text `text` starts with, up to the end of a term, and what follows it. Blanks before the term do not
+    /// count: a member without a leading blank comes before one with it (cells of issue 12212, `Lead` and ` Lead`).
+    fn term<'t>(&self, text: &'t str) -> Option<(Value, &'t str)> {
+        let unblanked = text.trim_start_matches(' ');
+        let named = self.term_as(unblanked, |written| written);
+        if unblanked.len() == text.len() {
+            return named;
+        }
+        named.or_else(|| self.term_as(unblanked, |written| written.trim_start_matches(' ')))
+    }
+
+    /// The one member that `text` starts with, each member's text taken as `form` gives it; `None` for more than one.
+    fn term_as<'t>(&self, text: &'t str, form: fn(&str) -> &str) -> Option<(Value, &'t str)> {
+        let mut found = self.members.iter().filter_map(|(written, value)| {
+            let rest = text.strip_prefix(form(written)).filter(|_| !form(written).is_empty())?;
+            let ends = rest.is_empty()
+                || rest.starts_with('|')
+                || rest.starts_with("..")
+                || (self.operators && rest.starts_with('&'));
+            ends.then_some((written, value, rest))
+        });
+        let (first, value, rest) = found.next()?;
+        found
+            .all(|(written, ..)| self.view && written == first)
+            .then(|| (value.clone(), rest))
+    }
+
+    /// The comparison `text` starts with, and what follows it.
+    fn comparison<'t>(&self, text: &'t str) -> Option<(FilterExpr, &'t str)> {
+        type Compare = fn(Value) -> FilterExpr;
+        const OPERATORS: [(&str, Compare); 5] = [
+            ("<>", FilterExpr::Ne),
+            (">=", FilterExpr::Ge),
+            ("<=", FilterExpr::Le),
+            (">", FilterExpr::Gt),
+            ("<", FilterExpr::Lt),
+        ];
+        let read = |op: &str| self.operators || op == "<>";
+        if let Some((op, compare)) = OPERATORS.iter().find(|(op, _)| read(op) && text.starts_with(op)) {
+            let (value, rest) = self.term(&text[op.len()..])?;
+            return (!rest.starts_with("..")).then(|| (compare(value), rest));
+        }
+        if let Some(end) = text.strip_prefix("..").filter(|_| self.operators) {
+            let (last, rest) = self.term(end)?;
+            return (!rest.starts_with("..")).then_some((FilterExpr::Range(None, Some(last)), rest));
+        }
+        let (first, rest) = self.term(text)?;
+        let Some(end) = rest.strip_prefix("..") else {
+            return Some((FilterExpr::Eq(first), rest));
+        };
+        if self.operators && (end.is_empty() || end.starts_with(['|', '&'])) {
+            return Some((FilterExpr::Range(Some(first), None), end));
+        }
+        let (last, rest) = self.term(end)?;
+        (!rest.starts_with("..")).then_some((FilterExpr::Range(Some(first), Some(last)), rest))
+    }
+
+    /// The filter of the whole `text`: one member, a list of them with `|`, one range of two or `<>` before one; with
+    /// `operators` also `>`, `>=`, `<`, `<=`, an open range, and all of them joined with `&` and `|`. `None` for another text.
+    fn read(&self, text: &str) -> Option<FilterExpr> {
+        let joined = |mut parts: Vec<FilterExpr>, join: fn(Vec<FilterExpr>) -> FilterExpr| match parts.len() {
+            1 => parts.remove(0),
+            _ => join(parts),
+        };
+        let (mut any, mut all) = (Vec::new(), Vec::new());
+        let mut rest = text;
+        loop {
+            let (part, after) = self.comparison(rest)?;
+            all.push(part);
+            if let Some(next) = after.strip_prefix('&') {
+                rest = next;
+                continue;
+            }
+            any.push(joined(std::mem::take(&mut all), FilterExpr::And));
+            match after.strip_prefix('|') {
+                Some(next) => rest = next,
+                None => break,
+            }
+        }
+        let list_of_members = any.len() == 1 || any.iter().all(|part| matches!(part, FilterExpr::Eq(_)));
+        (self.operators || list_of_members).then(|| joined(any, FilterExpr::Or))
+    }
 }
 
 /// Whether a text of captions is read as captions where the parser gives it another meaning: not measured for a wildcard, an
@@ -59,25 +147,51 @@ fn leading_term<'t>(written: &[String], text: &'t str, first_of_same: bool) -> O
 fn outranks_the_parser(text: &str) -> bool {
     !text.contains(['*', '?', '@'])
         && !text
-            .split(['|', '.', '<', '>'])
+            .split(['|', '&', '.', '<', '>', '='])
             .any(|term| term.trim().parse::<i64>().is_ok())
 }
 
 impl Session {
-    /// What a filter text the parser answers with `error` gives: the members it names where the call is `measured`
-    /// (`Record.SetFilter` from AL without placeholder arguments), else `error`.
-    pub(crate) fn written_member_or(
+    /// The filter SetFilter takes for `text`, which the parser reads as `parsed`, on an Enum or Option field; every other field
+    /// and call keeps `parsed`. `from`: the call is Record.SetFilter from AL, it is FieldRef.SetFilter without placeholder
+    /// arguments; `arguments`: it has placeholder arguments.
+    ///
+    /// Where the parser reads no member, the members `text` names as a filter text writes them: in Record.SetFilter without
+    /// placeholder arguments, and for one caption without an operator, a quote or a wildcard also in the other calls. A caption
+    /// that is a number comes before the ordinal on an Option field with an OptionCaption (cells of issue 12212).
+    pub(crate) fn set_member_or(
         &self,
-        error: String,
-        measured: bool,
+        parsed: Result<FilterExpr, String>,
+        from: (bool, bool),
+        arguments: bool,
         t: &TableDef,
         pos: usize,
         text: &str,
     ) -> Result<FilterExpr, String> {
-        let read = measured.then(|| self.read_written_member_filter(t, pos, text, false));
-        let expr = read.flatten().ok_or(error)?;
-        assume(Assumption::FilterTextMemberCaption);
-        Ok(expr)
+        let (record, fieldref) = from;
+        let record_alone = record && !arguments;
+        // A caption in quotes is the caption (cells of issue 12212).
+        let written = one_quoted(text).map_or_else(|| text.to_string(), written_member_text);
+        let asked = match &parsed {
+            Err(_) => {
+                let one_caption = !needs_quotes(text) && !text.contains(['%', '\'', '@', '*', '?']);
+                record_alone || (one_caption && (record || fieldref))
+            }
+            Ok(_) => {
+                record_alone
+                    && written.parse::<i64>().is_ok()
+                    && matches!(t.fields[pos].ty, RtType::Option(_))
+                    && self.field_property(t, pos, "OptionCaption").is_some()
+            }
+        };
+        let read = asked.then(|| self.read_written_member_filter(t, pos, &written, false));
+        match read.flatten() {
+            Some(members) if !matches!(&parsed, Ok(p) if p.identical(&members)) => {
+                assume(Assumption::FilterTextMemberCaption);
+                Ok(members)
+            }
+            _ => parsed,
+        }
     }
 
     /// The filter SetView takes for `text`, which the parser reads as `parsed`: the members it names by caption where the call
@@ -138,8 +252,7 @@ impl Session {
     /// in single quotes (corpus PR 2963, FilterTextEnumReads.al), or an Enum caption with a comma without them (assumption
     /// `filter-text-member-captions`). Not measured, so `false`: a caption with a quote, a blank one, another language.
     pub(crate) fn typed_sets_no_filter(&self, t: &TableDef, pos: usize, typed: &str) -> bool {
-        let quoted = typed.strip_prefix('\'').and_then(|t| t.strip_suffix('\''));
-        match (quoted, &t.fields[pos].ty) {
+        match (one_quoted(typed), &t.fields[pos].ty) {
             (Some(inner), _) => self.is_typed_caption(t, pos, inner),
             (None, RtType::Enum(_)) => typed.contains(',') && self.is_typed_caption(t, pos, typed),
             _ => false,
@@ -161,55 +274,98 @@ impl Session {
             && matches!(self.members_of_field(t, pos), Ok(Some((_, m))) if m.iter().any(|(_, _, c)| c == typed))
     }
 
-    /// The filter of a text that names members of the Enum or Option field at `pos` as a filter text writes them: one member,
-    /// a list of them with `|`, one range of two, or `<>` before one. `None` for every other text, field and language. The caller marks its
-    /// answer with the assumption.
-    fn read_written_member_filter(
-        &self,
-        t: &TableDef,
-        pos: usize,
-        text: &str,
-        first_of_same: bool,
-    ) -> Option<FilterExpr> {
+    /// The filter of a text that names members of the Enum or Option field at `pos` as a filter text writes them
+    /// (`MemberTexts::read`); in a `view` an Option field takes every operator (cells of issue 12212: GetView writes captions
+    /// with each of them). `None` for every other text, field and language. The caller marks its answer with the assumption.
+    fn read_written_member_filter(&self, t: &TableDef, pos: usize, text: &str, view: bool) -> Option<FilterExpr> {
         let ty = &t.fields[pos].ty;
-        if !matches!(ty, RtType::Enum(_) | RtType::Option(_)) || self.global_language() != 1033 {
+        if self.global_language() != 1033 {
             return None;
         }
+        let value = |ordinal: i32| match ty {
+            RtType::Enum(id) => Some(Value::Enum(*id, ordinal)),
+            RtType::Option(names) => Some(Value::Option(ordinal, names.clone())),
+            _ => None,
+        };
         let (_, members) = self.members_of_field(t, pos).ok().flatten()?;
-        let written: Vec<String> = members.iter().map(|(_, _, c)| written_member_text(c)).collect();
-        let value = |i: usize| match ty {
-            RtType::Enum(id) => Value::Enum(*id, members[i].0),
-            RtType::Option(names) => Value::Option(members[i].0, names.clone()),
-            _ => unreachable!("the type is checked above"),
+        let texts = MemberTexts {
+            members: members
+                .iter()
+                .map(|(ordinal, _, caption)| Some((written_member_text(caption), value(*ordinal)?)))
+                .collect::<Option<_>>()?,
+            view,
+            operators: view && matches!(ty, RtType::Option(_)),
         };
-        let expr = if let Some(after_ne) = text.strip_prefix("<>") {
-            let (i, rest) = leading_term(&written, after_ne, first_of_same)?;
-            rest.is_empty().then(|| FilterExpr::Ne(value(i)))?
-        } else {
-            let mut terms = Vec::new();
-            let mut rest = text;
-            loop {
-                let (i, after) = leading_term(&written, rest, first_of_same)?;
-                if let Some(end) = after.strip_prefix("..") {
-                    let (last, "") = leading_term(&written, end, first_of_same)? else {
-                        return None;
-                    };
-                    return terms
-                        .is_empty()
-                        .then(|| FilterExpr::Range(Some(value(i)), Some(value(last))));
-                }
-                terms.push(FilterExpr::Eq(value(i)));
-                match after.strip_prefix('|') {
-                    Some(next) => rest = next,
-                    None => break,
-                }
-            }
-            if terms.len() == 1 {
-                terms.remove(0)
-            } else {
-                FilterExpr::Or(terms)
-            }
+        texts.read(text)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn read(captions: &[&str], view: bool, text: &str) -> Option<FilterExpr> {
+        let members = captions
+            .iter()
+            .enumerate()
+            .map(|(i, c)| (written_member_text(c), Value::Integer(i as i32)))
+            .collect();
+        let texts = MemberTexts {
+            members,
+            view,
+            operators: view,
         };
-        Some(expr)
+        texts.read(text)
+    }
+
+    fn is(found: Option<FilterExpr>, expected: FilterExpr) {
+        assert!(found.as_ref().is_some_and(|f| f.identical(&expected)), "{found:?}");
+    }
+
+    #[test]
+    fn a_leading_blank_does_not_count_and_the_member_without_one_comes_first() {
+        for view in [false, true] {
+            is(
+                read(&["Plain", "Lead", " Lead"], view, " Lead"),
+                FilterExpr::Eq(Value::Integer(1)),
+            );
+            is(
+                read(&["Plain", " Lead"], view, " Lead"),
+                FilterExpr::Eq(Value::Integer(1)),
+            );
+        }
+        assert!(read(&["Plain", " Lead"], false, "Lead").is_none());
+    }
+
+    #[test]
+    fn a_view_reads_every_operator_and_set_filter_only_the_measured_ones() {
+        let captions = ["Plain", "Paren (x)", "A&B"];
+        let v = Value::Integer;
+        for (text, expr) in [
+            (">'Paren (x)'", FilterExpr::Gt(v(1))),
+            (">='Paren (x)'", FilterExpr::Ge(v(1))),
+            ("<Plain", FilterExpr::Lt(v(0))),
+            ("<=Plain", FilterExpr::Le(v(0))),
+            ("'Paren (x)'..", FilterExpr::Range(Some(v(1)), None)),
+            ("..'Paren (x)'", FilterExpr::Range(None, Some(v(1)))),
+            (
+                "<>'Paren (x)'&<>'A&B'",
+                FilterExpr::And(vec![FilterExpr::Ne(v(1)), FilterExpr::Ne(v(2))]),
+            ),
+        ] {
+            assert!(read(&captions, false, text).is_none(), "{text}");
+            is(read(&captions, true, text), expr);
+        }
+        for (text, expr) in [
+            ("<>'A&B'", FilterExpr::Ne(v(2))),
+            ("Plain..'A&B'", FilterExpr::Range(Some(v(0)), Some(v(2)))),
+            (
+                "Plain|'A&B'",
+                FilterExpr::Or(vec![FilterExpr::Eq(v(0)), FilterExpr::Eq(v(2))]),
+            ),
+        ] {
+            is(read(&captions, false, text), expr);
+        }
+        assert!(read(&captions, false, "Plain|<>'A&B'").is_none());
     }
 }

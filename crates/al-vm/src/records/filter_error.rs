@@ -138,10 +138,11 @@ impl Session {
         if let Some(reason) = set_filter_text_error(text, ty).filter(|_| english) {
             return Err(self.filter_error(t, pos, text, reason));
         }
+        let is_caption = |term: &str| matches!(self.members_of_field(t, pos), Ok(Some((_, m))) if m.iter().any(|(_, _, c)| c == term));
         if record
             && english
             && args.len() == 2
-            && let Some(error) = al_builtins::filter_member_text::member_text_error(text, ty)
+            && let Some(error) = al_builtins::filter_member_text::member_text_error(text, ty, is_caption)
         {
             assume(Assumption::FilterTextMemberCaption);
             return Err(self.filter_error(t, pos, text, error.trim_start_matches(FILTER_SYNTAX)));
