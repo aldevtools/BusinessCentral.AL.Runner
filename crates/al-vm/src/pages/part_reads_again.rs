@@ -66,6 +66,8 @@ pub(super) struct ValidateStart {
     /// The control's own OnValidate asked no `CurrPage.Update`, of the page or of a part, and no part
     /// was hidden by its Visible expression as it began (`mark_parts_left_alone`).
     parts_not_asked: bool,
+    /// A part that stands on its new row (`part_new_row_update.rs`).
+    pub(super) new_line: Option<super::part_new_row_update::NewLineStart>,
 }
 
 impl ValidateStart {
@@ -291,6 +293,7 @@ impl Session {
             rows,
             read_again: Vec::new(),
             parts_not_asked: false,
+            new_line: self.new_line_start(st),
         })
     }
 

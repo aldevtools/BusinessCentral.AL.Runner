@@ -140,6 +140,11 @@ impl Providers {
             return Ok(());
         };
         let filters = filters();
+        // Only a filter on the id or a name column can name an object: other reads do not walk the packages.
+        let ids_or_names = || std::iter::once(&c.id).chain(c.names);
+        if !(filters.iter()).any(|f| ids_or_names().any(|&field| column(t, field) == Some(f.field))) {
+            return Ok(());
+        }
         for package in &engine.unsourced_objects.packages {
             let named = package
                 .objects
