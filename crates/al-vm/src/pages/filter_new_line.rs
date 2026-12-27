@@ -52,6 +52,8 @@ pub struct FilterLine {
     bookmark: Option<Key>,
     /// The last fill left a load above the top row held (`client_load_above`).
     load_above: bool,
+    /// `CurrPage.SaveRecord` stored the line and the page has not read its list since (`move_over_kept_rows`).
+    kept: bool,
     /// Where the page stood before these rules.
     stood: Stood,
     /// The page refused the first filter with rows before these rules (`UPDATE_ON_NO_ROW`), so a step without a rule
@@ -609,6 +611,7 @@ impl Session {
             server: None,
             bookmark: None,
             load_above: false,
+            kept: false,
             stood: Stood::Line,
             main_refuses: false,
             running: false,
@@ -893,6 +896,7 @@ impl Session {
             to_end = last - first < load_size();
         }
         line.bookmark = Some(view.keys[at].clone());
+        line.kept = false;
         let from_start = view.from_start && top == 0;
         let held = view.held[top..=last].iter().flatten().cloned().collect();
         let mut s = st.borrow_mut();

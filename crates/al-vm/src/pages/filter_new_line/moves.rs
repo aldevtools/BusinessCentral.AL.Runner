@@ -81,6 +81,16 @@ impl Session {
         let Some(mut line) = st.borrow().filter_line.clone() else {
             return Ok(false);
         };
+        if line.kept {
+            st.borrow_mut().filter_line = None;
+            let moved = self.move_over_kept_rows(st, &mut line, how);
+            let moved = self.torn_down_on_error(st, moved)?;
+            st.borrow_mut().filter_line = Some(line.clone());
+            if moved {
+                assume(Assumption::ListHeaderFilterNewLine);
+                return Ok(true);
+            }
+        }
         let Some(rule) = self.filter_line_move_rule(st, &line, how)? else {
             return Ok(false);
         };
@@ -93,6 +103,65 @@ impl Session {
         self.torn_down_on_error(st, moved)?;
         st.borrow_mut().filter_line = Some(line);
         Ok(true)
+    }
+
+    /// A move over the rows the page held when `CurrPage.SaveRecord` stored the line, which it has not read again. First reads
+    /// them from the first one on until one is in the view, else it goes to the first row of the view (the a_*S, b_SSetRank and
+    /// b_NSSetRank0 cells). Next from the last but one of them, when the last one left the view, reads that row and stays (the
+    /// b_SSetRank cells); every other step onto a row that left the view is not measured and refused. `false`, before anything
+    /// ran: the moves of any other page answer.
+    fn move_over_kept_rows(&mut self, st: &St, line: &mut FilterLine, how: PageMethod) -> Result<bool, Signal> {
+        let rec = self.page_rec(st);
+        let held = super::held_keys(st);
+        if how == PageMethod::First && st.borrow().window.from_start {
+            let Some(first) = self.view_rows(&rec, 1)?.pop() else {
+                return Ok(false);
+            };
+            let mut to = first;
+            for key in held {
+                let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+                self.ret_used = true;
+                let get = al_builtins::record_op::RecordOp::Get;
+                if !matches!(self.record_op(get, &probe, &mut key.clone())?, Value::Boolean(true)) {
+                    continue;
+                }
+                let row = probe.borrow().fields.to_vec();
+                self.client_read(st, line, &row)?;
+                if self.row_in_view(&rec, &key)?.is_some() {
+                    to = row;
+                    break;
+                }
+            }
+            Self::leaves_line(st);
+            return self.client_current(st, line, &to).map(|()| true);
+        }
+        let Some(cursor) = line.cursor.clone() else {
+            return Ok(false);
+        };
+        let at = held.iter().position(|k| Self::same_key(k, &cursor));
+        let to = match how {
+            PageMethod::Next => at.map(|i| i + 1),
+            PageMethod::Previous => at.and_then(|i| i.checked_sub(1)),
+            _ => None,
+        };
+        let Some(to) = to.filter(|&i| i < held.len()) else {
+            return Ok(false);
+        };
+        if self.row_in_view(&rec, &held[to])?.is_some() {
+            return Ok(false);
+        }
+        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        let here = rec.borrow().fields.to_vec();
+        self.ret_used = true;
+        let get = al_builtins::record_op::RecordOp::Get;
+        let stored = self.record_op(get, &probe, &mut held[to].clone())?;
+        if how != PageMethod::Next || to + 1 != held.len() || !matches!(stored, Value::Boolean(true)) {
+            return unsupported(UPDATE_ON_NO_ROW);
+        }
+        let left = probe.borrow().fields.to_vec();
+        self.client_read(st, line, &left)?;
+        self.client_read(st, line, &here)?;
+        self.client_current(st, line, &here).map(|()| true)
     }
 
     fn client_move(&mut self, st: &St, line: &mut FilterLine, rule: ClientMove) -> Result<(), Signal> {
