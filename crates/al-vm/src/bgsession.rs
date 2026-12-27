@@ -189,6 +189,7 @@ impl Session {
             )))
         };
         let value_used = self.ret_used;
+        self.started_open.unopened = None;
         // A company-open subscriber of a started session starts one: LT COS Tests, cells NONE.SESSION (`started_open.rs`).
         let from_open = self.background_session && self.opening_company;
         // Its codeunit does: corpus-pr2924:"LT SCH Tests", the ChainOfOnRun cells.
@@ -334,6 +335,7 @@ impl Session {
         self.started_open.chain = starter_chain;
         // Its codeunit may have started one that did not open.
         self.started_open.failed = opened == Opened::Failed;
+        self.started_open.unopened = self.started_open.failed.then_some(id);
         // How a session that started one ends when it fails is not measured. The starter gets these notes back at the end: the
         // new session's decide its end.
         let starter_notes = BgNotes {
@@ -384,7 +386,7 @@ impl Session {
         if from_codeunit && !matches!(ran, Ok(Value::Boolean(true)) | Err(Signal::Unsupported(_))) {
             return refuse("a session that the codeunit of a started session starts and that fails");
         }
-        // The statement form raises; its SessionId variable keeps its value.
+        // The statement form raises; the caller writes the id of the session first (`unopened_session_id`).
         if self.started_open.failed {
             self.background_notes = starter_notes;
             return match value_used {

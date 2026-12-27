@@ -23,6 +23,16 @@ codeunit 50903 Starter
         if S.FindSet() then repeat T += S.E + ';'; until S.Next() = 0;
         exit(T);
     end;
+    procedure StartStatementId(): Text var Id: Integer; begin
+        Id := -5;
+        asserterror StartSession(Id, Codeunit::Started);
+        exit(Format(Id - SessionId()));
+    end;
+    procedure StartAnsweredId(): Text var Id: Integer; A: Boolean; begin
+        Id := -5;
+        A := StartSession(Id, Codeunit::Started);
+        exit(Format(A, 0, 9) + ':' + Format(Id - SessionId()));
+    end;
     local procedure StartOf(C: Integer): Text
     var S: Record Seen; Id: Integer; T: Text;
     begin
@@ -431,6 +441,38 @@ fn the_tests_own_statement_at_the_end_of_a_chain_raises() {
         assert_eq!(call(&mut s, "ReadSeen"), "13");
         let mut s = session(&[("A", &[], &src, true)]);
         assert_eq!(call(&mut s, "StartAsserted"), "open;".repeat(13));
+    });
+}
+
+/// A session of the test's own call that did not open leaves its id in the SessionId variable, in the function form and in the
+/// raising statement form (measured on a standalone app, corpus-pr2924:"LT SCH Tests" the SessionId cells).
+#[test]
+fn a_session_that_did_not_open_leaves_its_id_in_the_variable() {
+    on_test_stack(|| {
+        let src = format!("{BASE} {}", chain("OnCompanyOpen", 13, STATEMENT));
+        let mut s = session(&[("A", &[], &src, true)]);
+        assert_eq!(call(&mut s, "StartStatementId"), "1");
+        let mut s = session(&[("A", &[], &src, true)]);
+        assert_eq!(call(&mut s, "StartAnsweredId"), "false:1");
+    });
+}
+
+/// The StartSession call at the limit starts no session: the variable keeps its value, in the function form and in the statement
+/// form (measured on a standalone app, corpus-pr2924:"LT SCH Tests" the SessionId cells).
+#[test]
+fn the_call_at_the_limit_leaves_the_session_id_variable() {
+    on_test_stack(|| {
+        for start in [
+            "I := -5; if not StartSession(I, Codeunit::Started) then L.E := Format(I) else L.E := 'yes';",
+            "I := -5; if TryStartId(I) then L.E := 'yes' else L.E := Format(I);",
+        ] {
+            let own = "[TryFunction] local procedure TryStartId(var I: Integer) begin StartSession(I, Codeunit::Started); end;";
+            let body = format!(
+                "if L.Count() < 13 then begin L.E := 'open'; L.Insert(); Commit(); {start} L.Id := 0; L.Insert(); Commit(); end;"
+            );
+            let subscriber = with_procedure(&sub(50920, "OnCompanyOpen", &body), own);
+            assert_eq!(started(&[subscriber]), chain_rows(13, "-5;"), "{start}");
+        }
     });
 }
 

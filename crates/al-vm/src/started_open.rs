@@ -53,6 +53,8 @@ pub struct StartedOpen {
     /// The last session started did not open its company: an OnAfterInitialization or OnCompanyOpen subscriber raised an error,
     /// or the chain of sessions was too deep for it.
     pub(crate) failed: bool,
+    /// The id the last session started got although it did not open its company (`Ctx::unopened_session_id`).
+    pub(crate) unopened: Option<i32>,
     /// What every answer the running session keeps of its asks rests on ([`Session::asked_of_open`]): the open itself, while it
     /// runs, and what it left that nothing carries its marks for.
     pub(crate) asks: HitBits,

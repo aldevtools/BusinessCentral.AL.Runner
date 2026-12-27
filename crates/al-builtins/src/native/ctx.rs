@@ -676,6 +676,12 @@ pub trait Ctx: FormatCtx {
     fn started_session_did_not_open(&self) -> bool {
         false
     }
+    /// The id of the session the last start gave one and that then did not open its company: the SessionId variable takes it,
+    /// also when the call raises. `None` when the session opened or no session started (the call at the limit of a chain),
+    /// where the variable is left to the call's own result.
+    fn unopened_session_id(&self) -> Option<i32> {
+        None
+    }
     /// `StartSession` with a Timeout of `timeout_ms` milliseconds under Disabled test isolation: as
     /// [`Ctx::start_background_session`] for a session that ends before the Timeout.
     fn start_background_session_timeout(

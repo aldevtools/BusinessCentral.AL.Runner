@@ -803,6 +803,9 @@ impl al_builtins::native::Ctx for Session {
     fn started_session_did_not_open(&self) -> bool {
         self.started_open.failed
     }
+    fn unopened_session_id(&self) -> Option<i32> {
+        self.started_open.unopened
+    }
     fn start_background_session_timeout(
         &mut self,
         codeunit: i32,
