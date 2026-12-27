@@ -69,6 +69,8 @@ impl Session {
         self.tx.open.table_writes.note(t.object, &company, verdict);
         let unmeasured = crate::version_entry::unmeasured_after(kind, self.through_recordref);
         self.tx.write_counts.note(t.object, &company, unmeasured);
+        self.effect_log
+            .write(t.object, kind, before, self.store.change_counter());
         self.tx.open.writes.push(crate::state::TxWrite {
             table: t.object,
             company,
@@ -414,6 +416,7 @@ impl Session {
                 let (table, company) = (w.table, w.company.clone());
                 crate::version_entry::note_bulk_changed(&mut self.tx.open.table_writes, table, &company);
             }
+            self.effect_log.bulk_ended(w.table, w.kind, counter);
             self.end_row_version_modify_all(at);
         }
     }
