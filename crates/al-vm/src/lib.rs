@@ -2418,6 +2418,8 @@ impl Session {
         // The builtin being run (a record write that runs triggers and events) keeps its own
         // `ret_used`: the callee's builtins must not change it.
         let ret_used = self.ret_used;
+        // No record statement runs inside the routine until it starts one (`decimal_column`: a page it opens reads as its own).
+        let statement = self.decimal_read_op.take();
         let r = if facts.publisher {
             // [CommitBehavior] on the event declaration governs the subscribers the raise runs: Ignore drops their Commit, Error
             // raises the commit error (corpus:"LT CU Commit Tests" SP_CommitBehaviorIgnore_OnIntegrationEvent_*,
@@ -2425,6 +2427,7 @@ impl Session {
             // attribute text on a publisher is refused.
             if facts.odd_attributes {
                 self.depth -= 1;
+                self.decimal_read_op = statement;
                 return Err(Signal::Unsupported(
                     "an event publisher with a CommitBehavior or ErrorBehavior attribute other than one CommitBehavior Ignore or Error"
                         .into(),
@@ -2441,6 +2444,7 @@ impl Session {
             self.call_inner(object, routine, instance, args, facts)
         };
         self.ret_used = ret_used;
+        self.decimal_read_op = statement;
         self.depth -= 1;
         // ADR-040: a look at the output of a report that was never produced, made where the builtin could not refuse it
         // (a parser or a hash reading a stream, `Format` of a Blob), ends the run when the outermost call returns:

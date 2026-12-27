@@ -17,6 +17,19 @@ page 97988 "NB DKY Plain List"
     Editable = false;
     layout { area(Content) { repeater(Rows) { field(Id; Rec.Id) { } } } }
 }
+table 97985 "NB DKY Opener"
+{
+    DataClassification = SystemMetadata;
+    fields { field(1; Id; Integer) { } }
+    keys { key(PK; Id) { Clustered = true; } }
+    // Opens the list page from inside an Insert: the page's read of its rows is the page's own, not the Insert's.
+    trigger OnInsert()
+    var R: Record "NB DKY Pk";
+    begin
+        R.SetFilter(Dc, '>=%1', 0.0000000000123456789199999999);
+        Page.RunModal(Page::"NB DKY Pk List", R);
+    end;
+}
 tableextension 97989 "NB DKY Base Ext" extends "NB DKY Base"
 {
     fields { field(97989; "NB Dc"; Decimal) { } }
@@ -38,6 +51,25 @@ codeunit 97986 "NB DKY Own Read Tests"
         Page.Run(Page::"NB DKY Pk List", R);
         if TP.First() then Error('the page shows row %1', TP.Info.Value());
         TP.Close();
+    end;
+
+    // The same page, opened modally by the OnInsert trigger of another table: the same compare.
+    [Test]
+    [HandlerFunctions('NoRowShown')]
+    procedure Page_InTrigger_Pk_FilterGreaterEqual_L28()
+    var R: Record "NB DKY Pk"; O: Record "NB DKY Opener";
+    begin
+        R.DeleteAll();
+        O.DeleteAll();
+        R.Dc := 0.00000000001234567891; R.Info := 'hit'; R.Insert();
+        O.Id := 1;
+        O.Insert(true);
+    end;
+
+    [ModalPageHandler]
+    procedure NoRowShown(var TP: TestPage "NB DKY Pk List")
+    begin
+        if TP.First() then Error('the page shows row %1', TP.Info.Value());
     end;
 
     // A list page reads its rows through a one-value filter of 28 decimals on a field alone in one plain key.
