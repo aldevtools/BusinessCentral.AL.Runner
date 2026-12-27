@@ -1886,7 +1886,6 @@ fn reset_host_row_flags(s: &mut crate::pages::PageState) {
     s.typed_row_inserted_on_main = false;
     s.served_unsaved = false;
     s.host_write_served = false;
-    s.read_by_validate = false;
     s.part_filter_unmeasured = false;
     s.lookup_reads = Default::default();
     s.selected_rows.clear();

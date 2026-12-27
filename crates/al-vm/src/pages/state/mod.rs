@@ -1314,9 +1314,6 @@ pub struct PageState {
     /// A part: its host's field validate was served by the part reload (`part_reads_again.rs`); a first field read on it
     /// saves nothing.
     pub host_write_served: bool,
-    /// A part: the last field validate of its host read its rows again as the validate ended (`ValidateStart::read_again`),
-    /// or asked nothing of it (`mark_parts_left_alone`); cleared with `host_write_served`.
-    pub read_by_validate: bool,
     /// A host with two parts: the drilldown that showed its second part and the reload it left (`state/part_pass.rs`).
     pub part_pass: PartPass,
     /// A host that is a new, unsaved record while a part linked by a field shows rows of the blank key: only Close, OK, New()

@@ -36,7 +36,6 @@ PN Rows Tests::NextWrites_OneRow_OK	ASSUMED linked-part-filter-landing (corpus P
 PN Rows Tests::NextWrites_TwoRows_OK	ASSUMED linked-part-filter-landing (corpus PR 2906, corpus PR 2922)
 PN Rows Tests::ProcView_OneRow_OK	ASSUMED linked-part-filter-landing (corpus PR 2906, corpus PR 2922)
 PN Rows Tests::ProcView_TwoRows_OK	ASSUMED linked-part-filter-landing (corpus PR 2906, corpus PR 2922)
-PN Validate Tests::Idle_Validate_Read	ASSUMED host-variable-edit-part-read (corpus PR 2922)
 PN R4 A Tests::Open_DescendingFindPartWithoutRowTriggers	ASSUMED linked-part-filter-landing (corpus PR 2906, corpus PR 2922)
 PN R4 B Tests::GoToKey_ThenPartAction_OnePendingRead	ASSUMED linked-part-filter-landing (corpus PR 2906, corpus PR 2922)
 PN R4 C Tests::TypedRowInSecondPart_ThenCancel	ASSUMED linked-part-filter-landing (corpus PR 2906, corpus PR 2922)

@@ -1,4 +1,4 @@
-// The host table holds a Blob: on main a page variable SetValue there counts as an unsaved edit of the host.
+// The first read of a part after a page variable SetValue, on a host whose table holds a Blob.
 codeunit 79903 "PN Validate Tests"
 {
     Subtype = Test;
