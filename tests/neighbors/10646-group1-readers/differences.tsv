@@ -83,4 +83,4 @@ G1C 20::Card_BlankRecordStatement	ASSUMED group-one-filter-forms-other-variable 
 G1C 21::Card_DecimalSet	ASSUMED group-one-filter-forms-other-variable (corpus PR 2583, "REC FG1 R7 Page View Tests": card over a Decimal set)
 G1C 22::Xml_Once_Skip_Back	ASSUMED group-one-filter-forms-other-variable (corpus PR 2583, "REC FG1 R7 Read Ahead Tests": row skipped after the change)
 G1C 23::Xml_TableParent_Once_Back	ASSUMED group-one-filter-forms-other-variable (corpus PR 2583, "REC FG1 R7 Read Ahead Tests": Once element below a table element)
-G1C 24::Xml_Linked_Once_Changed	REFUSED the row a MaxOccurs = Once table element record holds
+G1C 24::Xml_Linked_Once_Changed	ASSUMED group-one-filter-forms-other-variable (corpus PR 2583, "REC FG1 R8 Held Row Tests" OneRow)

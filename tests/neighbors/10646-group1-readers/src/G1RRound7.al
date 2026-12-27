@@ -68,7 +68,7 @@ xmlport 98002 "G1C Parent Once"
     end;
 }
 
-// No cell has LinkTable: the row held after the change is not read.
+// corpus-pr2583:"REC FG1 R8 Held Row Tests" OneRow: no next row, the record keeps its own.
 xmlport 98003 "G1C Linked Once"
 {
     Direction = Export;
@@ -298,6 +298,6 @@ codeunit 98008 "G1C 24"
     var V: XmlPort "G1C Linked Once"; P: Record "G1C Par"; Blob: Record "G1C Blob" temporary; Os: OutStream;
     begin
         Rows3(); P.Id := 1; P.Flag := true; P.Insert();
-        Blob.Data.CreateOutStream(Os); V.SetDestination(Os); V.Export();
+        Blob.Data.CreateOutStream(Os); V.SetDestination(Os); V.Export(); Saw('post2');
     end;
 }
