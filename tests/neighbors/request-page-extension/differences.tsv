@@ -12,3 +12,7 @@ N10580 Refusals::CrossApp_VariableRun	ASSUMED rpext-request-page-steps Run on a 
 N10580 Refusals::SameApp_VariableRun	ASSUMED ran-after-refused-step,rpext-request-page-steps Run on a report variable (clause 3 of the entry; corpus PR 2391, merged, not pinned yet)
 N10580 Refusals::Kind_OnAfterGetCurrRecordOfExtensionRequestPage	ASSUMED ran-after-refused-step,rpext-request-page-steps OnAfterGetCurrRecord of the extension's request page (clause 6 of the entry; corpus PR 2391, merged, not pinned yet); the ran-after mark comes from the refused tests before it in this codeunit
 N10580 Refusals::SaveValues_ExtensionWithTrigger	ASSUMED ran-after-refused-step the mark comes from the refused tests before it in this codeunit; the shape itself is pinned: corpus:"LT Y42 Rx Request Page"/RXR_SaveValues_ExtField_FirstAndSecondRun (Y42ReportExtRequestPage.al:281), SaveValues with OnOpenPage of the extension; here the extension adds no control
+N10580 Rewrite::BaseOnValidateWritesTheSameValue	ASSUMED ran-after-refused-step the mark comes from the refused test before it; the log is what BC gave for the same value (measured shape cell 51)
+N10580 Rewrite::ExtensionOnBeforeValidateRewritesTheControl	REFUSED an OnValidate that leaves another value in its own control
+N10580 Rewrite::ExtensionOnAfterValidateRewritesTheControl	REFUSED an OnValidate that leaves another value in its own control
+N10580 Rewrite::NoExtensionOnValidateWritesAnotherValue	ASSUMED ran-after-refused-step the same result as main (al-runner issue 11532); only the text of the mark differs
