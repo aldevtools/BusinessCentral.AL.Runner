@@ -469,7 +469,7 @@ impl Session {
             let key = table.primary_key(&row);
             if at > 0 || !Self::same_key(&key, stood_on) {
                 for &i in &parts {
-                    if self.part_row_for(st, i, &row)?.is_none() {
+                    if self.part_rows(st, i, &row, 1)?.is_empty() {
                         return Ok(false);
                     }
                 }
