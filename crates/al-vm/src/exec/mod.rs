@@ -601,8 +601,8 @@ pub(crate) enum AuxSite {
     QueryColumn {
         column: usize,
     },
-    /// The value `:=` or a loop stores into `var` parameter `i` (`Session::var_param_store`): checked before the store for a
-    /// right side of a Decimal one `var_decimal_field::checked_store` names (`store`), and noting the write.
+    /// The value a `:=` stores into `var` parameter `i` (`Session::var_param_store`): checked before the store for a
+    /// Decimal one (`store`: which write, `var_decimal_field::store_kind`), and noting the write.
     VarParam {
         i: u16,
         store: Option<al_builtins::ops::VarStore>,

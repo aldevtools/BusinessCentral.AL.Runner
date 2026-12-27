@@ -166,7 +166,8 @@ impl RefreshRequest {
 
     /// The refresh that runs now made the reads `note_reads_done` noted itself: the note is spent and does not end the next
     /// refresh (`code_inserted_coded.rs` `coded_refresh`, the page with code only; `validate_view_refresh.rs`
-    /// `validate_view_refresh`, the pages of ListValidateFilterRefresh.al only).
+    /// `validate_view_refresh`, the pages of ListValidateFilterRefresh.al only; `refresh_new_line.rs`
+    /// `reread_view_after_filter`, the page of `get_record_only_next_refresh_reads` only).
     pub fn spend_reads_done(&mut self) {
         self.next.reads_done = false;
     }
