@@ -516,7 +516,7 @@ impl Session {
                     }
                 }
             }
-            let called = self.call(s.object, s.routine, inst, call_args);
+            let called = self.call_as(crate::EffectRole::Subscriber, s.object, s.routine, inst, call_args);
             self.receiver.bound.truncate(json_bound);
             let isolated_frame = self.isolated_subscriber_leave(isolate);
             self.runner_log_subscriber(isolate, false);
