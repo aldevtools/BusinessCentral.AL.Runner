@@ -8,3 +8,6 @@ NB Tests::NoItemPreReportCallsProcedure	ASSUMED by-value-validate-hand-on (corpu
 NB Tests::RequestPageTrigger	ASSUMED by-value-validate-hand-on (corpus PR 2962)
 NB Tests::TwoItemsFirst	ASSUMED by-value-validate-hand-on (corpus PR 2962)
 NB Tests::TwoItemsSecond	ASSUMED by-value-validate-hand-on (corpus PR 2962)
+# The older majors: main had a version gate on the statement path, so the codeunit control differs there too.
+NB Tests::FromCodeunit	ASSUMED by-value-validate-hand-on (corpus PR 2060)	27
+NB Tests::FromCodeunit	ASSUMED by-value-validate-hand-on (corpus PR 2060)	28
