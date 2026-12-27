@@ -28,10 +28,11 @@
 //! Entry points: `stale_verdict`, `open_tx_contact`, `trapped_error_rollback`.
 
 use super::*;
+use crate::globaltriggers::GlobalOp;
 use crate::permission_bulk_no_match::RecordCaller;
 use crate::state::{ReadSource, TxWrite, TxWriteKind};
 use al_builtins::assumptions::{Assumption, assume};
-use al_builtins::value::{ReadBy, RowOrigin};
+use al_builtins::value::{ReadBy, RowOrigin, VersionHow, VersionVia};
 
 /// Whether `r` is a Get of the row `pk` of `t` in `company`.
 fn is_get_of(r: &crate::state::OpenRead, t: &TableDef, company: &Option<String>, pk: &[Value]) -> bool {
@@ -143,6 +144,156 @@ impl Session {
             }
             None => Ok(StaleVerdict::Refused),
         }
+    }
+
+    /// Whether the stale buffer `rec` (row version at field `i`) is one whose Delete runs its delete hooks before it is
+    /// refused, one Commit after its write. The caller has the refused verdict in a transaction that wrote and locked
+    /// nothing, a statement-form Delete of a Record variable, a table with a hook, no extension delete trigger and database
+    /// triggers as `stale_delete_database_triggers_measured` allows them (a Delete inside a used TryFunction is refused
+    /// before this, so the raise always rolls back). The buffer's own Insert put the row there (`HeldVersion::inserted_here`), no
+    /// guarded Insert of it failed since, the version entry's key, company and test are the buffer's and the session's
+    /// now, and the table had only Modifies since the version (`WriteCounts::only_modified_since`): the stored row is
+    /// the one the buffer wrote, made newer by another variable's Modify, not deleted and inserted again or renamed. Assumption `stale-delete-triggers-one-commit` (corpus PR 2626,
+    /// record/crud/StaleDeleteTriggers.al, codeunit "SDL Stale Delete"): the version is from the variable's own Insert
+    /// (:261-:298), or its own Modify after that Insert in the same transaction (:221-:258), and exactly one Commit came after it. `true` flags the
+    /// run with the assumption.
+    pub(super) fn stale_delete_one_commit(&self, t: &TableDef, rec: &Rec, i: usize) -> bool {
+        let r = rec.borrow();
+        let Value::BigInteger(mine) = r.fields[i] else {
+            return false;
+        };
+        let own_write = r.row_origin.is_some_and(|o| {
+            o.version == mine
+                && o.commits + 1 == self.commits
+                && o.own_write
+                && !o.read_in_write_tx
+                && !o.lock_only
+                && !o.from_find
+                && o.read_by == ReadBy::NoRead
+        });
+        let own_insert_or_modify = r.version_entry.0.as_ref().is_some_and(|e| {
+            e.via == VersionVia::Own
+                && e.inserted_here
+                && !e.fields_replaced
+                && !e.deleted
+                && e.failed_inserts == 0
+                && self
+                    .tx
+                    .write_counts
+                    .only_modified_since(t.object, &r.company, e.source.writes[0])
+                && same_key(&e.source.key, &t.primary_key(&r.fields))
+                && e.source.company == r.company
+                && e.source.tests == self.pages.test_methods_started
+                && e.source.version == mine
+                && matches!(e.source.how, VersionHow::OwnInsert | VersionHow::OwnModify)
+        });
+        let measured = own_write && own_insert_or_modify;
+        // Here, before a hook runs: a trigger that raises passes through this path too.
+        if measured {
+            assume(Assumption::StaleDeleteTriggersOneCommit);
+        }
+        measured
+    }
+
+    /// The delete hooks of a stale Delete that BC refuses after they ran: the OnBeforeDeleteEvent subscribers, then
+    /// (`run`) the OnDelete trigger. `one_commit`: the version field and the buffer's version of a
+    /// `stale_delete_one_commit` Delete, which adds the database trigger and holds the hooks to what the cells measure,
+    /// whether they return or raise. A trigger that raises is measured (StaleDeleteTriggers.al:221, :261); a
+    /// subscriber that raises has no cell (corpus PR 2887, open, record/crud/StaleDeleteHooks.al asks for the refused
+    /// shapes; nothing is served on it). The older path (two or three Commits back, `one_commit` none) is unchanged.
+    pub(super) fn stale_delete_hooks(
+        &mut self,
+        t: &TableDef,
+        rec: &Rec,
+        run: bool,
+        one_commit: Option<(usize, i64)>,
+    ) -> Result<(), Signal> {
+        let commits = self.commits;
+        let subscribed = self.table_event(t, "onbeforedeleteevent", rec, None, run, None);
+        if one_commit.is_some() && subscribed.as_ref().is_err_and(|e| e.raised().is_some()) {
+            return Self::stale_delete_hooks_unpinned(t);
+        }
+        subscribed?;
+        let mut triggered = Ok(());
+        if run && let Some(tr) = self.table_trigger(t, "OnDelete") {
+            let x = Self::xrec_handle(rec, rec.borrow().fields.to_vec());
+            triggered = self.run_trigger(t.object as usize, tr, rec, Some(&x)).map(drop);
+        }
+        let Some((i, mine)) = one_commit else {
+            return triggered;
+        };
+        match triggered {
+            Ok(()) => {
+                self.stale_delete_database_trigger(t, rec)?;
+                self.stale_delete_hooks_left_the_row(t, rec, i, mine, commits)
+            }
+            Err(e) => {
+                if e.raised().is_some() {
+                    self.stale_delete_hooks_left_the_row(t, rec, i, mine, commits)?;
+                }
+                Err(e)
+            }
+        }
+    }
+
+    /// The delete hooks of a `stale_delete_one_commit` Delete ran: refuse if they did what may let BC's Delete answer
+    /// otherwise: a Commit, a lock, a rollback, a write of this table, a write the runtime does not note, or a change of
+    /// the buffer's version. A write of another table is served: the error that follows rolls it back with the hook's
+    /// DeleteAll (StaleDeleteTriggers.al:221-:298), a chain of measured steps: the trigger's write, and the rollback of an
+    /// Insert when an error leaves the statement (corpus:"LT CU Commit Tests"/Commit_InOnInsertTrigger `rows` `[]`).
+    pub(super) fn stale_delete_hooks_left_the_row(
+        &mut self,
+        t: &TableDef,
+        rec: &Rec,
+        i: usize,
+        mine: i64,
+        commits: u64,
+    ) -> Result<(), Signal> {
+        // `stale_writes_noted`, not `writes_all_noted`: the measured trigger may DeleteAll another table in one step.
+        let untouched = self.commits == commits
+            && !self.tx.rolled_back
+            && !self.tx.open.locks.any()
+            && self.stale_writes_noted()
+            && self.tx.open.writes.iter().all(|w| w.table != t.object)
+            && matches!(rec.borrow().fields[i], Value::BigInteger(v) if v == mine);
+        if !untouched {
+            return Self::stale_delete_hooks_unpinned(t);
+        }
+        Ok(())
+    }
+
+    /// Whether the database triggers of `t` are served for a stale Delete: OnDatabaseDelete on or off, with the insert,
+    /// modify and rename ones all off or all on, Delete(true) and Delete(false) alike (corpus PR 2626, "SDD Stale Delete"
+    /// DbDelete_*, DbDeleteNobodyActs_*, DbOtherTriggersOnly_*). All four on: DbAllOn_Stale_OnDeleteReadsThenRaises and
+    /// DbAllOn_Stale_OnDeleteReadsAndReturns (`log=trigger;event;dbdelete(1);`, Delete(true), an OnDelete trigger that reads
+    /// another table, no Before/After Delete subscriber); with Delete(false) a chain with DbDelete_Stale_DeleteFalse. Some
+    /// but not all of the insert, modify and rename ones on has no cell.
+    pub(super) fn stale_delete_database_triggers_measured(&mut self, t: &TableDef) -> Result<bool, Signal> {
+        let insert = self.global_enabled(t, GlobalOp::Insert)?;
+        Ok(
+            insert == self.global_enabled(t, GlobalOp::Modify)?
+                && insert == self.global_enabled(t, GlobalOp::Rename)?,
+        )
+    }
+
+    /// OnDatabaseDelete of a `stale_delete_one_commit` Delete: after the OnDelete trigger, with the deleting variable's
+    /// buffer, before the raise (corpus PR 2626, "SDD Stale Delete" DbDelete_Stale_OnDeleteRunsThrough
+    /// `log=before(Yes);trigger;db(1);`, Delete(false) `before(No);db(1);`; not after a trigger that raised, DbDelete_Stale_OnDeleteRaises). A subscriber
+    /// that raises has no cell.
+    pub(super) fn stale_delete_database_trigger(&mut self, t: &TableDef, rec: &Rec) -> Result<(), Signal> {
+        match self.global_trigger(t, GlobalOp::Delete, rec, None) {
+            Ok(()) => Ok(()),
+            Err(e @ Signal::Unsupported(_)) => Err(e),
+            Err(_) => Self::stale_delete_hooks_unpinned(t),
+        }
+    }
+
+    /// The refusal of a stale Delete whose triggers or events no cell covers.
+    pub(super) fn stale_delete_hooks_unpinned<T>(t: &TableDef) -> Result<T, Signal> {
+        unsupported(format!(
+            "a Delete through a stale {} buffer, with triggers or events: not pinned",
+            t.name
+        ))
     }
 
     /// Whether the open transaction holds a lock of a locking ReadIsolation read.

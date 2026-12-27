@@ -162,6 +162,7 @@ struct VersionNode {
     failed_insert_before_copy: bool,
     deleted: bool,
     fields_replaced: bool,
+    inserted_here: bool,
     carried_from: Option<al_builtins::value::VersionVia>,
 }
 
@@ -475,6 +476,7 @@ impl Walker<'_> {
             failed_insert_before_copy,
             deleted,
             fields_replaced,
+            inserted_here,
             carried_from,
         } = e;
         let VersionSource {
@@ -506,6 +508,7 @@ impl Walker<'_> {
             failed_insert_before_copy: *failed_insert_before_copy,
             deleted: *deleted,
             fields_replaced: *fields_replaced,
+            inserted_here: *inserted_here,
             carried_from: *carried_from,
         })
     }
@@ -717,6 +720,7 @@ impl Maker<'_> {
             failed_insert_before_copy: e.failed_insert_before_copy,
             deleted: e.deleted,
             fields_replaced: e.fields_replaced,
+            inserted_here: e.inserted_here,
             carried_from: e.carried_from,
         }
     }
