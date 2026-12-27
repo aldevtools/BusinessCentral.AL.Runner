@@ -159,7 +159,7 @@ codeunit 50904 "UC Quiet Reader"
 }
 
 // BC calls the data source of a data-driven test (`ListTestCases`, then `GetTestCase` for each case) before its cases
-// run. "Stops Early" only reads the tables that the source writes. A source that writes is not run here.
+// run. "Stops Early" only reads two tables that the source writes and does not name the third. A source that writes is not run here.
 #[test]
 fn what_a_data_source_can_write_after_a_stop_is_not_known() {
     let src = r#"
@@ -172,14 +172,17 @@ interface ITestDataSource
 table 50910 "UC Listed" { fields { field(1; K; Code[20]) { } } keys { key(PK; K) { } } }
 table 50911 "UC Got" { fields { field(1; K; Code[20]) { } } keys { key(PK; K) { } } }
 table 50912 "UC Quiet" { fields { field(1; K; Code[20]) { } } keys { key(PK; K) { } } }
+table 50913 "UC Source Only" { fields { field(1; K; Code[20]) { } } keys { key(PK; K) { } } }
 codeunit 50910 "UC Case" implements ITestContext { }
 codeunit 50911 "UC Source" implements ITestDataSource
 {
     procedure ListTestCases(DataSetIdentifier: Text; context: DataSourceContext): List of [Text]
-    var L: Record "UC Listed"; Cases: List of [Text];
+    var L: Record "UC Listed"; S: Record "UC Source Only"; Cases: List of [Text];
     begin
         L.K := 'LIST';
         L.Insert();
+        S.K := 'LIST';
+        S.Insert();
         IsolatedStorage.Set('UCLISTED', 'v', DataScope::Module);
         Cases.Add('one');
         exit(Cases);
@@ -219,6 +222,11 @@ codeunit 50915 "UC Quiet Reader"
     Subtype = Test;
     [Test] procedure ReadsQuiet() var Q: Record "UC Quiet"; begin if not Q.IsEmpty() then Error('rows'); end;
 }
+codeunit 50917 "UC Source Only Reader"
+{
+    Subtype = Test;
+    [Test] procedure ReadsSourceOnly() var S: Record "UC Source Only"; begin if not S.IsEmpty() then Error('rows'); end;
+}
 codeunit 50916 "UC Store Reader"
 {
     Subtype = Test;
@@ -228,7 +236,7 @@ codeunit 50916 "UC Store Reader"
     let o = run(src, Some("29.0"), &hub());
     assert_eq!(outcome(&o, "Reads"), &Outcome::Pass, "{o:?}");
     assert!(matches!(outcome(&o, "Rows"), Outcome::NotRun(_)), "{o:?}");
-    for t in ["ReadsListed", "ReadsGot", "ReadsStore"] {
+    for t in ["ReadsListed", "ReadsGot", "ReadsSourceOnly", "ReadsStore"] {
         assert!(held_back(&o, t), "{t}: {o:?}");
     }
     assert_eq!(outcome(&o, "ReadsQuiet"), &Outcome::Pass, "{o:?}");
@@ -251,12 +259,14 @@ table 2000000201 "NAV App Setting" { DataPerCompany = false; fields { field(1; "
 table 2000000184 "Tenant Media" { DataPerCompany = false; fields { field(1; ID; Guid) { } } keys { key(PK; ID) { } } }
 table 50921 "UC Media" { fields { field(1; K; Code[20]) { } field(2; M; Media) { } } keys { key(PK; K) { } } }
 table 50920 "UC Plain" { fields { field(1; K; Code[20]) { } } keys { key(PK; K) { } } }
+table 50922 "UC Child" { fields { field(1; K; Code[20]) { } field(2; P; Code[20]) { TableRelation = "UC Plain"; } } keys { key(PK; K) { } } }
 report 50920 "UC Report" { ProcessingOnly = true; }
 "#;
 
 // The runtime writes rows of other tables itself along with some writes and calls of AL (al-vm `also_written.rs`, one case per
-// line). The Disabled codeunit only reads such a table and stops before the write, so its later reader is not run. A write of
-// the same table that takes no other table along leaves the reader running, and so does one of a temporary record.
+// line). The Disabled codeunit only reads such a table, or does not name it at all, and stops before the write, so its later
+// reader is not run. A write of the same table that takes no other table along leaves the reader running, and so does one of
+// a temporary record.
 #[test]
 fn a_table_the_runtime_writes_itself_after_a_stop_is_not_known() {
     let cases = [
@@ -272,6 +282,8 @@ fn a_table_the_runtime_writes_itself_after_a_stop_is_not_known() {
         ("Company", "User Property", "W.Delete();", false),
         ("UC Plain", "Record Link", "W.Rename('N');", true),
         ("UC Plain", "Record Link", "W.Modify();", false),
+        ("UC Plain", "UC Child", "W.Rename('N');", true),
+        ("UC Plain", "UC Child", "W.Modify();", false),
         (
             "All Profile",
             "Tenant Profile Page Metadata",
@@ -299,7 +311,8 @@ fn a_table_the_runtime_writes_itself_after_a_stop_is_not_known() {
         ("UC Plain", "Object Options", "Report.RunModal(50920);", true),
     ];
     let mut wrong = Vec::new();
-    for (written, read, statement, not_known) in cases {
+    for ((written, read, statement, not_known), named) in cases.iter().flat_map(|c| [(*c, true), (*c, false)]) {
+        let names = if named { read } else { "UC Plain" };
         let (table, temporary) = match written.strip_suffix(" temporary") {
             Some(table) => (table, " temporary"),
             None => (written, ""),
@@ -312,7 +325,7 @@ codeunit 50921 "Stops Early"
     RequiredTestIsolation = Disabled;
     [Test] procedure Stops()
     var
-        R: Record "{read}"; P: Record "UC Plain"; W: Record "{table}"{temporary};
+        R: Record "{names}"; P: Record "UC Plain"; W: Record "{table}"{temporary};
         C: HttpClient; Response: HttpResponseMessage;
     begin
         if R.IsEmpty() then;
@@ -329,8 +342,51 @@ codeunit 50922 "UC Reader"
         let o = run(&src, Some("29.0"), &hub());
         assert!(matches!(outcome(&o, "Stops"), Outcome::Fail(_)), "{statement}: {o:?}");
         if held_back(&o, "Reads") != not_known || !not_known && outcome(&o, "Reads") != &Outcome::Pass {
-            wrong.push((written, read, statement, outcome(&o, "Reads").clone()));
+            wrong.push((written, read, statement, named, outcome(&o, "Reads").clone()));
         }
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+// "Stops Early" stops before its first change of a store. BC ran the rest, so a store that the rest can change is not
+// known, and a store that it can not change stays known.
+#[test]
+fn a_store_that_the_rest_can_change_first_after_a_stop_is_not_known() {
+    let isolated = "IsolatedStorage.Set('UCKEY', 'v', DataScope::Module);";
+    let sequence = "NumberSequence.Insert('UCSEQ', 1, 1, false);";
+    let cases = [
+        (isolated, ["ReadsIsolated"].as_slice(), ["ReadsSequence"].as_slice()),
+        (sequence, &["ReadsSequence"], &["ReadsIsolated"]),
+        ("P.Insert();", &[], &["ReadsIsolated", "ReadsSequence"]),
+    ];
+    for (statement, not_known, known) in cases {
+        let src = format!(
+            r#"
+table 50930 "UC Plain" {{ fields {{ field(1; K; Code[20]) {{ }} }} keys {{ key(PK; K) {{ }} }} }}
+codeunit 50931 "Stops Early"
+{{
+    Subtype = Test;
+    RequiredTestIsolation = Disabled;
+    [Test] procedure Stops() var P: Record "UC Plain"; begin P.Get('NONE'); {statement} end;
+}}
+codeunit 50932 "UC Isolated Reader"
+{{
+    Subtype = Test;
+    [Test] procedure ReadsIsolated() begin if IsolatedStorage.Contains('UCKEY', DataScope::Module) then Error('kept'); end;
+}}
+codeunit 50933 "UC Sequence Reader"
+{{
+    Subtype = Test;
+    [Test] procedure ReadsSequence() begin if NumberSequence.Exists('UCSEQ', false) then Error('kept'); end;
+}}"#
+        );
+        let o = run(&src, None, &hub());
+        assert!(matches!(outcome(&o, "Stops"), Outcome::Fail(_)), "{statement}: {o:?}");
+        for t in not_known {
+            assert!(held_back(&o, t), "{statement} {t}: {o:?}");
+        }
+        for t in known {
+            assert_eq!(outcome(&o, t), &Outcome::Pass, "{statement} {t}: {o:?}");
+        }
+    }
 }

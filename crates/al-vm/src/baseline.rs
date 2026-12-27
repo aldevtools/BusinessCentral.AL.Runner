@@ -67,8 +67,8 @@ pub struct Baseline {
     /// Compared by the loose name (`storage_checkpoint::loose`): a capture hands the names on in that form.
     /// Not part of the bytes (no such baseline goes through them); a frozen copy keeps it.
     pub sequences_from_tests: std::collections::BTreeSet<(String, String)>,
-    /// The isolated storage slots tests of an earlier codeunit under Disabled isolation set
-    /// (al-testrun `numbers_taken.rs` `disabled_unpinned`): every call that names one is flagged.
+    /// The isolated storage slots that a test method or OnRun of an earlier codeunit under Disabled isolation set or
+    /// deleted (`isolated_carry.rs` `isolated_keys_followed`): every call that names one is flagged.
     pub isolated_from_disabled: std::collections::BTreeSet<(String, String)>,
     /// Table object -> the marks of the assumed tables (`ir::Program::assumed_objects`) used by the code that wrote it
     /// (`crate::tables::RowMarks`): a test that touches the table carries them.

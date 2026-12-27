@@ -43,7 +43,7 @@
 //! shape, and a codeunit refused before it started (no session), keeps the full reach.
 //!
 //! A link whose reach may write a table it does not name leaves a carry those tables do not bound
-//! ([`writes_unbounded`], `Carried::unbounded`).
+//! ([`CanLeave::unbounded`], `Carried::unbounded`).
 //!
 //! What a chain codeunit that was not run as a whole leaves for the later codeunits (`not_run_link`):
 //! its OnRun's writes, under Disabled its tests' writes, under runner 130450 the numbers its tests
@@ -125,15 +125,42 @@ pub(super) fn storage_changeable(f: &ReachFacts) -> StorageKinds {
     storage_changed(f)
 }
 
-/// The tables reach `f` can change ([`ReachIndex::changed_tables`]); `None` when it may write one it does not name
-/// ([`writes_bounded`]): any table then.
-pub(super) fn tables_changeable(
+/// What BC's run of routines can have changed when they did not run here, or not to their end ([`can_leave`]).
+#[derive(Default)]
+pub(super) struct CanLeave {
+    /// The tables their reach changes ([`ReachIndex::changed_tables`]), named by the codeunit or not, and every table the
+    /// routines and their calls name when `unbounded`.
+    pub tables: BTreeSet<u32>,
+    /// One of them may write a table that its reach does not name ([`writes_bounded`], `Carried::unbounded`).
+    pub unbounded: bool,
+    /// The stores the known part of their reach changes.
+    pub storage: StorageKinds,
+    /// `storage`, or both stores when a part of their reach is not known ([`storage_changeable`]).
+    pub changeable: StorageKinds,
+}
+
+/// What the routines `roots` of codeunit `oi` can have changed on BC: the one rule for a codeunit that was not run
+/// ([`not_run_link`]) and for one under Disabled isolation that stopped here before its end (`run.rs` `carry_disabled`).
+pub(super) fn can_leave(
     engine: &Arc<al_vm::Engine>,
     lowered: &Lowered,
-    f: &ReachFacts,
-) -> Option<BTreeSet<u32>> {
+    oi: usize,
+    roots: &[(usize, usize)],
+) -> CanLeave {
     let index = engine.derived(|| ReachIndex::new(&engine.events, lowered));
-    writes_bounded(f).then(|| index.changed_tables(lowered, f))
+    let mut left = CanLeave::default();
+    for &(_, r) in roots {
+        let f = reach_facts(&engine.events, lowered, &index, oi, r);
+        left.tables.extend(index.changed_tables(lowered, &f));
+        left.unbounded |= !writes_bounded(&f);
+        left.storage |= storage_changed(&f);
+        left.changeable |= storage_changeable(&f);
+    }
+    if left.unbounded {
+        let named = roots.iter().flat_map(|&(_, r)| tables_touched(lowered, oi, r));
+        left.tables.extend(named);
+    }
+    left
 }
 
 /// The tables that the triggers of test runner codeunit `runner` change around the tests, as far as their reach names them.
@@ -151,14 +178,6 @@ pub(super) fn runner_changes(engine: &Arc<al_vm::Engine>, lowered: &Lowered, run
 /// xmlport import or media (`ReachFacts::writes_any`).
 fn writes_bounded(f: &ReachFacts) -> bool {
     f.unknown.is_none() && !f.writes_any
-}
-
-/// Whether routine `r` of object `oi` may write a table that neither its reach nor its record slots name
-/// ([`writes_bounded`]): the tables a carry names for it when it did not run to its end (`blocked::tables_touched`) do
-/// not bound what it left (`Carried::unbounded`).
-pub(super) fn writes_unbounded(engine: &Arc<al_vm::Engine>, lowered: &Lowered, oi: usize, r: usize) -> bool {
-    let index = engine.derived(|| ReachIndex::new(&engine.events, lowered));
-    !writes_bounded(&reach_facts(&engine.events, lowered, &index, oi, r))
 }
 
 /// Whether an own reach (without the database events) is known: no unknown part, every write on a table known
@@ -278,23 +297,16 @@ pub(super) fn not_run_link(
     let o = &lowered.program.objects[oi];
     let index = engine.derived(|| ReachIndex::new(&engine.events, lowered));
     let roots = link_roots(lowered, oi, onrun_only);
-    let own = (stopped.filter(|s| s.onrun_only == onrun_only)).map(|s| (s.writes.clone(), s.storage, false));
+    let own = stopped.filter(|s| s.onrun_only == onrun_only);
     // What its run measured is bounded ([`own_reach_known`]); the reach of a routine that may write a table it does not
     // name is not (`Carried::unbounded`).
-    let (tables, mut storage, unbounded) = own.unwrap_or_else(|| {
-        let mut tables = BTreeSet::new();
-        let (mut storage, mut unbounded) = (StorageKinds::NONE, false);
-        for &(_, r) in &roots {
-            let f = reach_facts(&engine.events, lowered, &index, oi, r);
-            tables.extend(index.changed_tables(lowered, &f));
-            if !writes_bounded(&f) {
-                unbounded = true;
-                tables.extend(tables_touched(lowered, oi, r));
-            }
-            storage |= storage_changed(&f);
+    let (tables, mut storage, unbounded) = match own {
+        Some(s) => (s.writes.clone(), s.storage, false),
+        None => {
+            let left = can_leave(engine, lowered, oi, &roots);
+            (left.tables, left.storage, left.unbounded)
         }
-        (tables, storage, unbounded)
-    });
+    };
     // The numbers its tests and the handler functions they name took: through their own calls ([`call_reach_facts`]). The event fan-out of a walk
     // reaches a number sequence from almost any record of Microsoft's apps, and so does the run of many later codeunits
     // (`carry_after.rs` `After::read_storage`): counting it would hold back much of the run for a codeunit

@@ -1706,7 +1706,7 @@ fn carry_disabled(
     out: &[(String, Outcome)],
     (engine, lowered): (&Arc<Engine>, &Lowered),
     object: usize,
-    routines: impl Iterator<Item = usize> + Clone,
+    routines: impl Iterator<Item = usize>,
     changes_from: u64,
     skipped_installs: &[al_vm::SkippedInstall],
     ran: &[(String, Vec<after_refused::Step>)],
@@ -1740,38 +1740,47 @@ fn carry_disabled(
     });
     let mut tables = session.store_mut().tables_changed_since(changes_from);
     // A test that did not run to its end may have left out writes it would have made, and one that ran after a refused
-    // step may have made other writes than BC's (it copied what the refused install code did not leave): the tables it
-    // names count too, so a later reader of them is refused or flagged (`carry_after.rs` `After::mark`); not the ones its
-    // static reach only reads (corpus-pr2364:"CCK Hub Dis B"/B1_Read writes no table). A test runner's triggers run code
-    // that this reach does not name, so then every table the tests name counts, with those the triggers are known to change.
-    let mut unbounded = false;
+    // step may have made other writes than BC's (it copied what the refused install code did not leave): the tables its
+    // static reach can change count too, so a later reader of them is refused or flagged (`carry_after.rs` `After::mark`);
+    // not the ones it only reads (corpus-pr2364:"CCK Hub Dis B"/B1_Read writes no table). A test runner's triggers run
+    // code that this reach does not name, so then every table the tests name counts, with those the triggers are known to
+    // change.
     let partial = unfinished.is_some() || after_refused.is_some();
-    let reach = partial.then(|| super::discovery::unit_facts(engine, lowered, object));
-    if let Some(reach) = &reach {
-        let changeable = (super::not_run_link::tables_changeable(engine, lowered, reach)).filter(|_| !runner_disabled);
+    let rest = partial.then(|| {
+        let roots = super::handlers::unit_roots(lowered, object, true);
+        super::not_run_link::can_leave(engine, lowered, object, &roots)
+    });
+    if let Some(rest) = &rest {
+        tables.extend(&rest.tables);
         let triggers = (runner.flatten()).map(|r| super::not_run_link::runner_changes(engine, lowered, r));
         tables.extend(triggers.into_iter().flatten());
-        for r in routines.clone() {
-            let touched = tables_touched(lowered, object, r).into_iter();
-            tables.extend(touched.filter(|t| changeable.as_ref().is_none_or(|c| c.contains(t))));
-            unbounded |= unfinished.is_some() && super::not_run_link::writes_unbounded(engine, lowered, object, r);
-        }
+        let named = routines.filter(|_| runner_disabled);
+        tables.extend(named.flat_map(|r| tables_touched(lowered, object, r)));
     }
+    let unbounded = unfinished.is_some() && rest.as_ref().is_some_and(|rest| rest.unbounded);
     // Isolated storage and number sequences carry over as well; who reads them later is followed only for the
     // sequences of `disabled_unpinned`.
     let changed = session.storage_set_differ(&start);
     // A test runner codeunit (`runner_disabled`) can change either store in its own triggers.
-    let changeable = match &reach {
+    let changeable = match &rest {
         None => al_vm::StorageKinds::NONE,
         Some(_) if runner_disabled => al_vm::StorageKinds::ALL,
-        Some(reach) => changed.kinds | super::not_run_link::storage_changeable(reach),
+        Some(rest) => changed.kinds | rest.changeable,
     };
-    let storage = super::carry_after::widen_changed(changeable, changed);
+    // A store that the rest names counts as changed before its first change here, as for a codeunit that was not run
+    // (`not_run_link`). A part of the rest that is not known names none: then a run that changed none leaves both as
+    // they were, main's answer.
+    let verb = if changed.is_empty() { "can change" } else { "changed" };
+    let mut storage = changed;
+    if let Some(rest) = rest.as_ref().filter(|_| unfinished.is_some()) {
+        storage.widen(rest.storage);
+    }
+    let storage = super::carry_after::widen_changed(changeable, storage);
     let followed = !partial && !runner_disabled && session.rollbacks_made() == rollbacks_at_start;
     let left = super::numbers_taken::disabled_unpinned(session, &start, followed, &storage);
     let storage_why = (!storage.is_empty()).then(|| {
         format!(
-            "an earlier codeunit under {mode}, {}, changed isolated storage or a number sequence, which every \
+            "an earlier codeunit under {mode}, {}, {verb} isolated storage or a number sequence, which every \
                  later codeunit sees: that is not followed",
             obj.name
         )
@@ -2164,7 +2173,7 @@ pub(crate) struct Carried {
     /// (`chain_walk.rs` `known_run`). The tables earlier links left stay known: a later link writes only its own
     /// `tables`.
     pub unknown: BTreeSet<u32>,
-    /// `tables` do not bound what a link that did not run to its end left (`not_run_link::writes_unbounded`: a part of
+    /// `tables` do not bound what a link that did not run to its end left (`not_run_link::can_leave`: a part of
     /// its reach is not known or writes a table not known statically, such as through a RecordRef), or a discovery pass
     /// that did not run to its end left it. Every table of `tables` counts as not known (`carry_after.rs` `After::new`),
     /// those later links add included (`carry_after.rs` `follow`): main's answer.
