@@ -43,10 +43,10 @@ enum Permitted {
 
 impl Session {
     /// `Validate` on the FlowField at `pos` (corpus:"LT DI FW Write Tests"). A Count, Exist or Lookup FlowField
-    /// that is no Decimal, and a Sum FlowField of a whole number or a Duration, raise FlowFieldValidation (corpus:"LT DI FW Write Tests"/DI_ValidateFlowField, corpus:"LT DI FW Write Tests"/DI_FieldRefWrite, corpus:"LT DI FW Write Tests"/DI_ExistAndLook
+    /// that is no Decimal, and a Sum FlowField of a whole number or a Duration, raise FlowFieldValidation (corpus:"LT DI FW Write Tests"/DI_ValidateFlowField, corpus:"LT DI FW Write Tests"/DI_FieldRefWrite, corpus:"LT DI FW Write Tests"/DI_ExistAndLookupAssigned) after its OnValidate ran with the
     /// new value: the error comes back as `Some` for the caller to raise then (corpus:"FFM Ops Tests"/FlowFieldValidate_ValueAndTrigger_Group2 CntF,
     /// `CntF.log` is `CntF=7;`; ExF and LkF alike). A Decimal Sum FlowField inserts the difference between `value` and the
-    /// current sum into the source table, then holds `value` (corpus:"LT DI FW Write Tests"/DI_ValidateSumFlowFieldSourceRow, corpus:"LT DI FW Write Tests"/DI_ValidateFlowField), a negated sum with t
+    /// current sum into the source table, then holds `value` (corpus:"LT DI FW Write Tests"/DI_ValidateSumFlowFieldSourceRow, corpus:"LT DI FW Write Tests"/DI_ValidateFlowField), a negated sum with the sign
     /// turned (corpus:"FFM Ops Tests"/FlowFieldValidate_ValueAndTrigger_Group1). A Decimal FlowField with another formula raises the "must start with 'Sum(...'"
     /// error. Every other shape is refused: it is not pinned.
     pub(crate) fn validate_flowfield(&mut self, rec: &Rec, t: &TableDef, pos: usize) -> Result<Option<Signal>, Signal> {
@@ -67,7 +67,7 @@ impl Session {
             (M::Count, RtType::Integer) | (M::Exist, RtType::Boolean) | (M::Lookup, RtType::Text(_) | RtType::Code(_))
         );
         // A Decimal FlowField whose formula is no sum raises and keeps its value: an average, a min, a max and a lookup,
-        // negated or not (corpus:"FFM Ops Tests"/FlowFieldValidate_ValueAndTrigger_Group1 AvgF, corpus:"FFM Ops Tests"/FlowFieldValidate_ValueAndTrigger_Group2 MinF and MaxF, corpus:"FFM Ops Tests"/F
+        // negated or not (corpus:"FFM Ops Tests"/FlowFieldValidate_ValueAndTrigger_Group1 AvgF, corpus:"FFM Ops Tests"/FlowFieldValidate_ValueAndTrigger_Group2 MinF and MaxF, corpus:"FFM Ops Tests"/FlowFieldValidate_ValueAndTrigger_Group4 LkDecF and NLkDecF,
         // with a value and without). The text is pinned, the code is not, so GetLastErrorCode is refused. None of the pinned
         // fields has an OnValidate trigger, so whether one runs first is not pinned.
         let not_a_sum = f.ty == RtType::Decimal && matches!(calc.method, M::Average | M::Min | M::Max | M::Lookup);
@@ -133,8 +133,9 @@ impl Session {
 
     /// The end of a Validate on a FlowField, after its OnValidate ran: raises `error`, the one [`Session::validate_flowfield`]
     /// held back, with the variable holding the value from before the call again (corpus:"FFM Ops Tests"/FlowFieldValidate_ValueAndTrigger_Group2 `CntF.value` is 4 after
-    /// Validate with 7; corpus:"LT DI FW Write Tests"/QB_ValidateOneArgFlowFieldWithOnValidate, corpus:"LT DI FW Write Tests"/QB_ValidateOneArgFlowFieldWithOnValidate#'count value' `count value` 0 fo
-    /// difference of a Decimal Sum FlowField. An error of that difference leaves the old value too (corpus PR 2715).
+    /// Validate with 7; corpus:"LT DI FW Write Tests"/QB_ValidateOneArgFlowFieldWithOnValidate, corpus:"LT DI FW Write Tests"/QB_ValidateOneArgFlowFieldWithOnValidate#'count value' `count value` 0 for a field that was not calculated); else writes the
+    /// difference of a Decimal Sum FlowField.
+    /// An error of that difference leaves the old value too (corpus PR 2715).
     pub(crate) fn finish_flowfield_validate(
         &mut self,
         rec: &Rec,

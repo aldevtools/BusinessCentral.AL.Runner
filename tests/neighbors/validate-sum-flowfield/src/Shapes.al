@@ -47,6 +47,19 @@ table 50103 "NVS Date Src"
     keys { key(PK; "Entry Date") { } }
 }
 
+table 50105 "NVS Two Key Src"
+{
+    fields
+    {
+        field(1; "Entry No."; Integer) { }
+        field(2; Positive; Boolean) { }
+        field(3; "Parent No."; Integer) { }
+        field(4; "Source Type"; Integer) { }
+        field(5; Amount; Decimal) { }
+    }
+    keys { key(PK; "Entry No.", Positive) { } }
+}
+
 table 50104 "NVS Parent"
 {
     fields
@@ -115,6 +128,11 @@ table 50104 "NVS Parent"
             trigger OnValidate()
             begin
             end;
+        }
+        field(22; TwoKeyConst; Decimal)
+        {
+            FieldClass = FlowField;
+            CalcFormula = sum("NVS Two Key Src".Amount where("Parent No." = field("No."), "Source Type" = const(37)));
         }
     }
     keys { key(PK; "No.") { } }
@@ -325,6 +343,18 @@ codeunit 50100 "NVS Tests"
         Clean();
         P."No." := 1;
         P.Validate(HookedWholeSum, 25);
+    end;
+
+    [Test]
+    procedure TwoFieldKeyConstSameValue()
+    var
+        P: Record "NVS Parent";
+        S: Record "NVS Two Key Src";
+    begin
+        S.DeleteAll();
+        P."No." := 1;
+        P.Validate(TwoKeyConst, 0);
+        Check(S.IsEmpty() and (P.TwoKeyConst = 0));
     end;
 
     local procedure Clean()
