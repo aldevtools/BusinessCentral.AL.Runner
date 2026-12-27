@@ -408,7 +408,7 @@ impl Session {
 
     /// An Update in the OnValidate of a page variable of the host reached the part `part`: it reads again, or the rule ends.
     fn landed_part_after_update(&mut self, part: &St) -> Result<bool, Signal> {
-        Ok(self.is_landed_part(part) && !self.update_ends_landing(part)? && self.landed_part_reads_again(part)?)
+        Ok(self.is_landed_part(part) && !self.update_ends_landing(part, false)? && self.landed_part_reads_again(part)?)
     }
 
     /// Ends the rule where the part `part`, which follows it, is in a state no Update is measured in; true then. The rule goes on on a
@@ -416,7 +416,7 @@ impl Session {
     /// first row (OKAP1E/O3_SLNK_M2_SEL_OK_2) or stands on its last row (`update_measured_on_last_row`). In the other states of such a
     /// part BC leaves out the pending read at some row counts (OKAP3E/LAST_M2_SEL_OK_2 `M2[hVal R2 F=>:12 ...]`,
     /// OKDP1E/O3_SLNK_M2_SEL_OK_21) or nobody measured it.
-    pub(super) fn update_ends_landing(&mut self, part: &St) -> Result<bool, Signal> {
+    pub(super) fn update_ends_landing(&mut self, part: &St, kept: bool) -> Result<bool, Signal> {
         let (primary, ascending) = {
             let rec = self.page_rec(part);
             let r = rec.borrow();
@@ -424,7 +424,7 @@ impl Session {
         };
         let measured = primary
             || (ascending && Self::loads_held(part) == 1 && self.stands_on(part, part.borrow().window.first())?)
-            || self.update_measured_on_last_row(part)?;
+            || self.update_measured_on_last_row(part, kept)?;
         if !measured {
             self.end_landings(part)?;
         }

@@ -42,15 +42,16 @@ impl Session {
         Ok(self.editable_part(st)? && self.rows_past_load(st, down)?)
     }
 
-    /// Whether an Update is measured on the part `st`, sorted by another key than the primary key, on the last of several rows it holds:
-    /// a part without OnFindRecord sorted by its link field alone. With less than a load in both orders (HOKAP1E, HOKAP1R, HOKDP1E and
-    /// HOKDP1R/LAST_M2_SEL_OK_2), with one full load in descending order (SOKDP1E and SOKDP1R/NX19_M2_SEL_OK_20), and with more rows
-    /// in both orders on a part that is not editable (HOKAP1R and HOKDP1R/LAST_M2_SEL_OK_21 and _45).
-    pub(super) fn update_measured_on_last_row(&self, st: &St) -> Result<bool, Signal> {
-        let held = st.borrow().window.len();
-        let measured = match held.cmp(&load_size()) {
-            Ordering::Less => held > 1,
-            Ordering::Equal => !self.page_rec(st).borrow().ascending,
+    /// Whether an Update is measured on the part `st`, sorted by another key than the primary key, on the last row it holds: a part
+    /// without OnFindRecord sorted by its link field alone. With more rows than a load on a part that is not editable, in both orders
+    /// (HOKAP1R and HOKDP1R/LAST_M2_SEL_OK_21 and _45). With fewer only where the host's Update keeps the part on its row (`kept`,
+    /// `host_update_keeps_part_row`): less than a load in both orders (HOKAP1E, HOKAP1R, HOKDP1E and HOKDP1R/LAST_M2_SEL_OK_2), one full
+    /// load in descending order (SOKDP1E and SOKDP1R/NX19_M2_SEL_OK_20). After its own Update there BC reads a row less than the rule
+    /// (HOKAP1R/LAST_M3_SEL_OK_2 `M3[hVal R2 R2 R1]`).
+    pub(super) fn update_measured_on_last_row(&self, st: &St, kept: bool) -> Result<bool, Signal> {
+        let measured = match st.borrow().window.len().cmp(&load_size()) {
+            Ordering::Less => kept,
+            Ordering::Equal => kept && !self.page_rec(st).borrow().ascending,
             Ordering::Greater => !self.editable_part(st)?,
         };
         Ok(measured
