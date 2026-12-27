@@ -376,3 +376,57 @@ fn a_recordref_the_routine_only_reads_keeps_no_table() {
         assert_eq!(kept_co("", &body), None, "{more}");
     }
 }
+
+// Review round 2 of PR 12205 (HIGH 1): only a table of a kind measured through a RecordRef (corpus PR 2956) leaves what
+// a read-only RecordRef opens. A table of another kind stays kept, by a constant number and by a number known only at
+// run time.
+#[test]
+fn a_recordref_read_keeps_the_tables_of_unmeasured_kinds() {
+    let measured = [
+        (50310, "Plain", ""),
+        (50311, "Stated", "TableType = Normal;"),
+        (50312, "Temp", "TableType = Temporary;"),
+        (50313, "Crm", "TableType = CRM;"),
+        (50314, "Cds", "TableType = CDS;"),
+        (2_000_000_006, "Company", ""),
+        (2_000_000_038, "AllObj", ""),
+        (2_000_000_110, "Active Session", ""),
+        (2_000_000_120, "User", ""),
+    ];
+    let unmeasured = [
+        (50320, "Sql", "TableType = ExternalSQL;"),
+        (50321, "Exch", "TableType = Exchange;"),
+        (50322, "Graph", "TableType = MicrosoftGraph;"),
+        (2_000_000_026, "Integer", ""),
+        (2_000_000_071, "Object Metadata", ""),
+    ];
+    let all: Vec<_> = measured.iter().chain(&unmeasured).collect();
+    let tables: String = all
+        .iter()
+        .map(|(id, name, kind)| {
+            format!("table {id} \"{name}\" {{ {kind} fields {{ field(1; Code; Code[20]) {{ }} }} keys {{ key(PK; Code) {{ }} }} }}\n")
+        })
+        .collect();
+    let constant: String = (all.iter())
+        .map(|(_, name, _)| format!("Ref.Open(Database::\"{name}\"); "))
+        .collect();
+    for open in [constant.as_str(), "Ref.Open(No); "] {
+        let l = lowered(&format!(
+            "{tables}codeunit 50301 C {{ procedure P() var Ref: RecordRef; No: Integer; begin {open}if Ref.IsEmpty() then; end; }}"
+        ));
+        let engine = al_vm::Engine::new(l.program.clone(), Vec::new());
+        let objs = &l.program.objects;
+        let o = objs.heads().iter().position(|o| o.name == "C").unwrap();
+        let r = objs[o].routines.iter().position(|r| r.name == "P").unwrap();
+        let Kept::Tables(k) = kept(&engine, &l, o, r) else {
+            panic!("{open}: every table kept");
+        };
+        let at = |name: &str| objs.heads().iter().position(|o| o.name == name).unwrap();
+        for (_, name, _) in &measured {
+            assert!(!k.contains(&at(name)), "{open}: {name}");
+        }
+        for (_, name, _) in &unmeasured {
+            assert!(k.contains(&at(name)), "{open}: {name}");
+        }
+    }
+}

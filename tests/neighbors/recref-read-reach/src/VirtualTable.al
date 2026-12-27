@@ -32,8 +32,10 @@ codeunit 70171 "Inst VirtualTable"
 
     local procedure After()
     var
+        Rows: Record Integer;
         Ref: RecordRef;
     begin
+        if Rows.IsEmpty() then;
         Ref.Open(Database::Integer); if Ref.IsEmpty() then;
     end;
 }

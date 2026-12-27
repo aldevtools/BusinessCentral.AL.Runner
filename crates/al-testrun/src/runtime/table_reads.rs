@@ -9,12 +9,12 @@
 //! `RecordRef` and `FieldRef`), on the same assumption: such a read raises none of the ten table events.
 //! `ReadOnlyTables` decides per table over the whole walk: one routine that writes the table or uses it any
 //! other way (`kept`) brings back all of the table's subscribers; one that runs an object or has an unknown
-//! part brings back every table's. A routine whose `RecordRef`s only read (`refs_only_read`) keeps no table
-//! through them. Entry points:
+//! part brings back every table's. A routine whose `RecordRef`s only read (`refs_only_read`) keeps through them
+//! only the tables of a kind nobody measured (`ref_reads_measured`). Entry points:
 //! `ReadOnlyTables`, `reads_only`.
 
 use al_builtins::value::RtType;
-use al_ir::{Arg, Const, Expr, ObjKind, Place};
+use al_ir::{Arg, Const, Expr, ObjKind, ObjectFacts, Place, TableType};
 use al_sema::lower::Lowered;
 use std::collections::BTreeSet;
 
@@ -84,8 +84,7 @@ const COMPANY_READS: [(&str, Args); 9] = [
 /// none of them raises a table event (the `RecordRef*_ReadsRaiseNoTableEvent` tests of
 /// corpus-pr2956:"LT TI Read Events"; on an app table with a row and without, opened by number, in the current or another company; the `Company_RecordRef*` tests of
 /// corpus-pr2956:"LT TI Company Read Events"). Calls the probe made that no measured install code needs stay out (`GetTable`,
-/// `Open` with two arguments, among others). No kind of table changes this: corpus-pr2956:"LT TI Kind Read Events"
-/// (the `*_ReadsRaiseNoTableEvent` tests; the assumption entry lists the kinds measured and not measured).
+/// `Open` with two arguments, among others). The table kinds this was measured on: [`ref_reads_measured`].
 const REF_READS: [(&str, Args); 31] = [
     ("RecordRef.Open", Count(1)),
     ("RecordRef.Open", Count(3)),
@@ -142,7 +141,7 @@ fn ref_method(id: al_ir::BuiltinId) -> &'static str {
 
 /// Whether routine `r` of `o` only reads through its `RecordRef`s and `FieldRef`s: each is a local it declares, each
 /// call on one is in [`REF_READS`], and none goes anywhere but into such a call, into another such local or into
-/// `Clear`. The routine then raises no table event through them, whatever tables they stand for.
+/// `Clear`. The routine then raises no table event through them on a table of a measured kind ([`ref_reads_measured`]).
 fn refs_only_read(lowered: &Lowered, o: usize, r: usize) -> bool {
     let obj = &lowered.program.objects[o];
     let rt = &obj.routines[r];
@@ -202,6 +201,37 @@ fn refs_only_read(lowered: &Lowered, o: usize, r: usize) -> bool {
 
 /// The object id of the platform table Company (TiCompanyReadEventTests.al:29).
 const COMPANY: u32 = 2_000_000_006;
+
+/// The platform tables whose reads through a `RecordRef` raise no table event, by object id: AllObj, [`COMPANY`], Active
+/// Session and User (the `AllObj_*`, `Company_RecordRef*`, `Session_*` and `User_*` tests of
+/// corpus-pr2956:"LT TI Kind Read Events" and corpus-pr2956:"LT TI Company Read Events").
+const REF_MEASURED_PLATFORM: [u32; 4] = [2_000_000_038, COMPANY, 2_000_000_110, 2_000_000_120];
+
+/// Whether the reads of table `head` through a `RecordRef` were measured to raise no table event: a platform table (an
+/// id from 2000000000) of [`REF_MEASURED_PLATFORM`], or an app table with no TableType or TableType Normal, Temporary,
+/// CRM or CDS (the `*_ReadsRaiseNoTableEvent` tests of corpus-pr2956:"LT TI Kind Read Events"). Not measured, so `false`:
+/// the other platform tables and TableType ExternalSQL, Exchange and MicrosoftGraph.
+fn ref_reads_measured(head: &al_ir::ObjectHead) -> bool {
+    let Some(id) = head.id else {
+        return false;
+    };
+    if id >= 2_000_000_000 {
+        return REF_MEASURED_PLATFORM.contains(&id);
+    }
+    match ObjectFacts::of_properties(&head.properties).table_type {
+        None | Some(TableType::Normal | TableType::Temporary | TableType::Crm) => true,
+        Some(TableType::Other(kind)) => kind == "cds",
+    }
+}
+
+/// The table objects of a kind that is not [`ref_reads_measured`], cached on the engine (`Engine::derived`).
+struct UnmeasuredRefTables(BTreeSet<u32>);
+
+fn unmeasured_ref_tables(lowered: &Lowered) -> UnmeasuredRefTables {
+    let heads = lowered.program.objects.heads().iter().enumerate();
+    let unmeasured = heads.filter(|(_, h)| h.kind == ObjKind::Table && !ref_reads_measured(h));
+    UnmeasuredRefTables(unmeasured.map(|(t, _)| t as u32).collect())
+}
 
 /// Whether the arguments `args` of a call are the form `want`.
 fn args_are(want: Args, args: &[Arg]) -> bool {
@@ -350,8 +380,8 @@ enum Kept {
     /// outside (a parameter or a global), or calls a record method on something other than a variable (a returned record,
     /// an array element).
     All,
-    /// These: the tables it writes, the tables a `RecordRef` of it opens unless the routine only reads through its
-    /// references, and every table a slot of it holds a record of that it does not only read ([`reads_only`]).
+    /// These: the tables it writes, the tables a `RecordRef` of it can stand for (when the routine only reads through its
+    /// references, only those not [`ref_reads_measured`]), and every table a slot of it holds a record of that it does not only read ([`reads_only`]).
     Tables(BTreeSet<usize>),
 }
 
@@ -361,13 +391,19 @@ fn kept(engine: &al_vm::Engine, lowered: &Lowered, o: usize, r: usize) -> Kept {
     let Some(writes) = index.own_writes(&engine.events, lowered, o, r) else {
         return Kept::All;
     };
-    // A routine that only reads through its references raises no table event through them, so what they stand for does
-    // not count: neither the tables it opens them on nor a table known only at run time.
+    // A routine that only reads through its references raises no table event through them on a table of a measured kind.
+    // Of what they stand for, only the tables of the other kinds stay: of those it opens, or, when a table is known only
+    // at run time, all of them.
+    let bodies = engine.derived(crate::write_reach::Bodies::default);
+    let opens = crate::write_reach::recordref_opens(&bodies, lowered, o, r);
     let opens = if refs_only_read(lowered, o, r) {
-        BTreeSet::new()
+        let unmeasured = engine.derived(|| unmeasured_ref_tables(lowered));
+        match opens {
+            Some(opens) => opens.intersection(&unmeasured.0).copied().collect(),
+            None => unmeasured.0.clone(),
+        }
     } else {
-        let bodies = engine.derived(crate::write_reach::Bodies::default);
-        match crate::write_reach::recordref_opens(&bodies, lowered, o, r) {
+        match opens {
             Some(opens) => opens,
             None => return Kept::All,
         }
