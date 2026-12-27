@@ -14,3 +14,5 @@ CT Tests::Served_FindSet_Of_A_Row	ASSUMED company-open-pending-transaction,start
 CT Tests::Served_FindSet_Of_A_Row	ASSUMED company-open-pending-transaction,started-session-company-open (corpus PR 2655)	29
 CT Tests::Served_Sleep_Without_Timeout_Goes_On	ASSUMED company-open-pending-transaction,started-session-company-open (corpus PR 2655)	28
 CT Tests::Served_Sleep_Without_Timeout_Goes_On	ASSUMED company-open-pending-transaction,started-session-company-open (corpus PR 2655)	29
+CT Earlier Tests::Writes_A_Row_And_Reads_It_Before_A_Later_Codeunit	ASSUMED company-open-pending-transaction,started-session-company-open (corpus PR 2655)	28
+CT Earlier Tests::Writes_A_Row_And_Reads_It_Before_A_Later_Codeunit	ASSUMED company-open-pending-transaction,started-session-company-open (corpus PR 2655)	29
