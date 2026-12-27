@@ -554,7 +554,7 @@ impl Session {
         if !self.split_lines_at_new(st)? {
             return Ok(());
         }
-        self.split_line_started_on(st)?;
+        self.split_line_started_on(st, true)?;
         st.borrow_mut().placeholder_line = false;
         // A list line started below a stored row: remember the row (see `PageState::after_new`).
         let anchor = (keep_focus && st.borrow().cursor == Cursor::Row && !st.borrow().draft)

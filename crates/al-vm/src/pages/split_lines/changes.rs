@@ -197,11 +197,11 @@ impl Session {
             && self.declares(st, "oninsertrecord")
     }
 
-    /// `New()` started the current line of page `st`, whose Rec is still what it was: the row the line starts on is held for the
-    /// xRec of OnInsertRecord (`split_insert_xrec`).
-    pub(in crate::pages) fn split_line_started_on(&mut self, st: &St) -> Result<(), Signal> {
+    /// The current line of page `st` starts, by `New()` (`by_new`, Rec is still what it was) or because a move goes to it: the
+    /// row the line starts on is held for the xRec of OnInsertRecord (`split_insert_xrec`).
+    pub(in crate::pages) fn split_line_started_on(&mut self, st: &St, by_new: bool) -> Result<(), Signal> {
         let on = match self.split_page_registered(st) && self.declares(st, "oninsertrecord") {
-            true if Self::on_listed_row(st) => Some((self.page_rec(st).borrow().fields.to_vec(), true)),
+            true if by_new && Self::on_listed_row(st) => Some((self.page_rec(st).borrow().fields.to_vec(), true)),
             true => self.split_row_beside(st)?,
             false => None,
         };
@@ -229,10 +229,15 @@ impl Session {
         Ok(row.map(|row| (row, below)))
     }
 
-    /// The xRec of the OnInsertRecord that saves the current line of page `st`: the row `New()` was run on, with its values as the
-    /// client held them then; whatever saves the line and whatever code did to the row since. The answer is BelowxRec: No on the
-    /// blank line above the first row, where xRec is the row below. The line of an empty list keeps the xRec of
-    /// `insert_draft_row`. BC 28.5, 136 cells and the 579 trigger entries of corpus pull request 2824.
+    /// The xRec of the OnInsertRecord that saves the current line of page `st`: the row `New()` was run on, or the row beside a
+    /// line a move went to, with its values as the client held them then; whatever saves the line and whatever code did to the
+    /// row since. The answer is BelowxRec: No on the blank line above the first row, where xRec is the row below. The line of an
+    /// empty list keeps the xRec of `insert_draft_row`. Measured: 136 cells for `New()`, 240 for a move, and the 579 trigger
+    /// entries of corpus pull request 2824.
+    ///
+    /// Not here: a value typed on the last row, then `Next()` and a value on the blank line. The focus of the row left stays
+    /// (`PageState::focus_in_row`), so `activate` stores the line at that value, and `split_insert_measured` leaves such a save
+    /// out.
     pub(in crate::pages) fn split_insert_xrec(&mut self, st: &St) -> Result<bool, Signal> {
         if !self.split_insert_measured(st) {
             return Ok(true);

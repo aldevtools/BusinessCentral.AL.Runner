@@ -79,10 +79,57 @@ impl Session {
         waits || own && (self.split_reads_unseen(st) || self.split_page_registered(st))
     }
 
+    /// The page kinds whose untouched blank line is measured after an action (corpus pull request 2824): a List or a Worksheet the
+    /// test opened, and a ListPart on a Card or on a Document. The part of the Document is not measured over a temporary table.
+    pub(super) fn split_action_kind_measured(&self, st: &St) -> bool {
+        let host = st.borrow().host.as_ref().map(|(h, _)| h.upgrade());
+        match (self.page_type(st), host) {
+            (Some(al_ir::PageType::List | al_ir::PageType::Worksheet), None) => true,
+            (Some(al_ir::PageType::ListPart), Some(Some(host))) => match self.page_type(&host) {
+                Some(al_ir::PageType::Card) => true,
+                Some(al_ir::PageType::Document) => !self.page_rec(st).borrow().temporary,
+                _ => false,
+            },
+            _ => false,
+        }
+    }
+
+    /// The untouched blank line is one that an action which left Rec on a stored row is measured on: a line `New()` started, and
+    /// the line the page shows by itself or a move reached on a List or a part over a stored table.
+    pub(super) fn split_action_row_measured(&self, st: &St) -> bool {
+        let by_new = !st.borrow().placeholder_line;
+        self.split_action_kind_measured(st)
+            && (by_new || !self.is_worksheet(st) && !self.page_rec(st).borrow().temporary)
+    }
+
+    /// An action ran on a page kind or a blank line that is not measured: the line stays below the row it was started on, above
+    /// the row that is stored after that one now.
+    pub(super) fn split_line_stays(&mut self, st: &St) -> Result<(), Signal> {
+        let (above, end) = {
+            let split = &st.borrow().split;
+            let (place, blanks) = split.place();
+            let above = split.rows[..split.cur.min(split.rows.len())].iter().rev().flatten().next();
+            (above.cloned(), split.cur + (blanks - place) as usize + 1)
+        };
+        let Some(above) = above else { return Ok(()) };
+        let rec = self.page_rec(st);
+        let key = self.table(&rec)?.keys[0].to_vec();
+        let at = Rc::new(RefCell::new(rec.borrow().clone()));
+        for (&field, value) in key.iter().zip(above) {
+            at.borrow_mut().fields[field] = value;
+        }
+        let below = self.split_walk(&at, 1)?;
+        let rows = &mut st.borrow_mut().split.rows;
+        rows.truncate(end);
+        rows.extend(below);
+        Ok(())
+    }
+
     /// The test's call `how` on page `st`, run by `go`: every move after an action that left Rec on a stored row starts from that
-    /// row (`split_stands_on_action_row`; BC 28.5, 540 cells on a List and two kinds of part). First, Last, GoToKey, GoToRecord
-    /// and FindFirstField start nowhere: only their miss leaves the page where it stood. A search that ends as it does from the
-    /// blank line is no assumption.
+    /// row (`split_stands_on_action_row`; 760 cells on a List, a Worksheet and two kinds of part, all with a line `New()`
+    /// started, so a move from another blank line starts there). First, Last, GoToKey, GoToRecord and FindFirstField start
+    /// nowhere: only their miss leaves the page where it stood. A search that ends as it does from the blank line is no
+    /// assumption.
     pub(in crate::pages) fn split_moves_from_action_row(
         &mut self,
         st: &St,
@@ -90,7 +137,7 @@ impl Session {
         args: &mut [Value],
         go: impl FnOnce(&mut Self, &mut [Value]) -> Result<Value, Signal>,
     ) -> Result<Value, Signal> {
-        if !st.borrow().split.action_row {
+        if !st.borrow().split.action_row || st.borrow().placeholder_line {
             return go(self, args);
         }
         match how {
@@ -340,20 +387,19 @@ impl Session {
                 }
             }
             Some(None) => {
-                let lines = {
+                {
                     let mut s = st.borrow_mut();
                     // The line an OnInsertRecord did not store is left too.
-                    (s.draft, s.dirty) = (false, false);
-                    std::mem::take(&mut s.split)
-                };
+                    (s.draft, s.dirty, s.split.cur) = (false, false, to);
+                }
+                self.split_line_started_on(st, false)?;
+                let lines = std::mem::take(&mut st.borrow_mut().split);
                 let landed = self.land_on_new_line(st);
                 st.borrow_mut().split = SplitLines {
-                    cur: to,
                     pinned: None,
                     // A blank line that is walked to has no value yet.
                     first_value: false,
                     number: None,
-                    started_on: None,
                     ..lines
                 };
                 landed?;

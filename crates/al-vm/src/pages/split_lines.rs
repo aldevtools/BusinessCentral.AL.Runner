@@ -62,7 +62,8 @@ pub struct SplitLines {
     unstored: Vec<(RowKey, Vec<Value>)>,
     /// The first line is the blank one of an empty list, and the page's OnInsertRecord ran for the line below it (changes.rs).
     blank_first: bool,
-    /// The row `New()` started the current line on, as the client held it then, and whether the line is below it (changes.rs).
+    /// The row `New()` or a move started the current line on, as the client held it then, and whether the line is below it
+    /// (changes.rs).
     started_on: Option<(Vec<Value>, bool)>,
     /// Whether changes are noted in `waiting` (changes.rs).
     notes: changes::Notes,
@@ -243,7 +244,7 @@ impl Session {
             lines.start_line(from_row || still_empty);
         }
         st.borrow_mut().split = lines;
-        Ok(())
+        self.split_line_started_on(st, false)
     }
 
     /// `New()`: the line goes below the current one, a listed row or a blank line. An empty list already shows a blank line
@@ -265,7 +266,8 @@ impl Session {
             (s.cursor == Cursor::NewLine && !s.dirty, s.placeholder_line)
         };
         let on_row = Self::on_listed_row(st);
-        let rec_on_row = blank && placeholder && self.action_left_rec_on_row(st)?;
+        let rec_on_row =
+            blank && placeholder && self.split_action_row_measured(st) && self.action_left_rec_on_row(st)?;
         let key = self.row_key(&self.page_rec(st))?;
         let mut lines = std::mem::take(&mut st.borrow_mut().split);
         let mut read = false;
@@ -434,16 +436,21 @@ impl Session {
 
     /// An action ran: the client read the rows again. An untouched blank line, also one `New()` started between two rows, is the
     /// one after the last of them, unless the action left Rec on a stored row: the page then stands on that row
-    /// (`split_stands_on_action_row`).
+    /// (`split_stands_on_action_row`). On a page kind or a line without a measured cell the line stays where it was started
+    /// (`split_line_stays`).
     pub(in crate::pages) fn split_lines_after_action(&mut self, st: &St) -> Result<(), Signal> {
         SplitLines::rows_read_again(st);
         let untouched = Self::on_line_without_value(st) && !st.borrow().split.rows.is_empty();
         if !untouched || !self.has_auto_split_key(st) {
             return Ok(());
         }
-        if self.action_left_rec_on_row(st)? {
-            st.borrow_mut().split.action_row = true;
-            return Ok(());
+        match self.action_left_rec_on_row(st)? {
+            true if self.split_action_row_measured(st) => {
+                st.borrow_mut().split.action_row = true;
+                return Ok(());
+            }
+            false if self.split_action_kind_measured(st) => {}
+            _ => return self.split_line_stays(st),
         }
         let mut lines = self.split_list(st, false)?;
         let mut s = st.borrow_mut();

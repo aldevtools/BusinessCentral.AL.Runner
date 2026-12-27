@@ -470,6 +470,86 @@ codeunit 50121 "ANA Tests"
         Logged('20000 x0 true;13332 x20000a false;');
     end;
 
+    // Corpus pull request 2824, cells X_*_LnModBefore_*: the row as it was when the move started the line.
+    [Test]
+    procedure List_XRecOfALineAMoveStarted_LastRowChanged()
+    var
+        Row: Record "ANA Row";
+        P: TestPage "ANA Insert List";
+    begin
+        SeedThree('');
+        P.OpenEdit();
+        P.Last();
+        Answer(P.Next(), true);
+        Row.Get('', 50000);
+        Row.Name := 'changed';
+        Row.Modify();
+        P.Name.SetValue('n');
+        Answer(P.Previous(), true);
+        P.Close();
+        Logged('60000 x50000r true;');
+    end;
+
+    // The four sequences of issue 11899.
+    [Test]
+    procedure List_LineLeftWithoutAValueStays()
+    begin
+        LeftLine('new previous new', '10000r 14000r 19333n 30000r');
+        LeftLine('new previous next', '10000r 14000r 22000n 30000r');
+        LeftLine('new new previous', '10000r 14000r 19333n 30000r');
+        LeftLine('new previous new new', '10000r 14000r 22000n 30000r');
+    end;
+
+    local procedure LeftLine(Steps: Text; Expected: Text)
+    var
+        P: TestPage "ANA List";
+        Numbers: List of [Integer];
+        Step: Text;
+    begin
+        Numbers.Add(10000);
+        Numbers.Add(14000);
+        Numbers.Add(30000);
+        Seed('', Numbers);
+        P.OpenEdit();
+        P.First();
+        P.Next();
+        foreach Step in Steps.Split(' ') do
+            case Step of
+                'new':
+                    P.New();
+                'previous':
+                    P.Previous();
+                'next':
+                    P.Next();
+            end;
+        P.Name.SetValue('n');
+        P.Close();
+        Stored(Expected);
+    end;
+
+    // Issue 11948: New() goes to the row the test stored where the line would start.
+    [Test]
+    procedure List_NewGoesToTheRowTheTestStored()
+    var
+        Row: Record "ANA Row";
+        P: TestPage "ANA List";
+        Numbers: List of [Integer];
+    begin
+        Numbers.Add(10);
+        Numbers.Add(20);
+        Seed('', Numbers);
+        P.OpenEdit();
+        P.First();
+        P.New();
+        P.Name.SetValue('n1');
+        Row."Line No." := 17;
+        Row.Insert();
+        P.New();
+        P.Name.SetValue('n2');
+        P.Close();
+        Stored('10r 15n1 17n2 20r');
+    end;
+
     [Test]
     procedure List_OtherOrderTableOnInsert_Refused()
     var
