@@ -165,7 +165,7 @@ impl Session {
                     return Ok(Value::Text(t.into()));
                 }
                 let typed = st.borrow().test_typed_filter(&rec.borrow(), pos).map(str::to_string);
-                if typed.is_some_and(|typed| self.typed_quoted_member(&table, pos, &typed)) {
+                if typed.is_some_and(|typed| self.typed_quoted_member(&table, pos, &typed).is_some()) {
                     return Ok(Value::Text("".into()));
                 }
                 // A filter on a Boolean, Option or Enum field of the measured routes reads as its number (`filter_reading.rs`). The
@@ -246,6 +246,7 @@ impl Session {
                     Some(super::filter_reading::OptionText::Filter(expr)) => expr,
                     _ => self
                         .parse_filter_text(&text, &ty)
+                        .or_else(|e| self.typed_quoted_member(&table, pos, &text).ok_or(e))
                         .map_err(|e| Signal::unsupported(format!("TestFilter.SetFilter: {e}")))?,
                 };
                 // The user filter is group 0, whatever group OnOpenPage left active; setting a

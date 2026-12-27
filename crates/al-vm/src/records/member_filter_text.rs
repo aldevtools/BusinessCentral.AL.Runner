@@ -40,12 +40,12 @@ pub(crate) fn member_filter_text(caption: String) -> String {
     shown
 }
 
-/// The index of the one text of `written` that `text` starts with, up to its end or a `|`, and what follows it; `None` when no
-/// text or more than one stands there.
+/// The index of the one text of `written` that `text` starts with, up to its end, a `|` or a `..`, and what follows it; `None`
+/// when no text or more than one stands there.
 fn leading_term<'t>(written: &[String], text: &'t str) -> Option<(usize, &'t str)> {
     let mut found = written.iter().enumerate().filter_map(|(i, w)| {
         let rest = text.strip_prefix(w.as_str()).filter(|_| !w.is_empty())?;
-        (rest.is_empty() || rest.starts_with('|')).then_some((i, rest))
+        (rest.is_empty() || rest.starts_with('|') || rest.starts_with("..")).then_some((i, rest))
     });
     let term = found.next()?;
     found.next().is_none().then_some(term)
@@ -92,21 +92,22 @@ impl Session {
         Ok(shown)
     }
 
-    /// Whether `typed`, the text a test gave `TestFilter.SetFilter` on the field at `pos`, is one member's caption in the quotes
-    /// its filter operators need: `TestFilter.GetFilter` reads empty then (corpus-pr2963:FilterTextEnumReads.al). A quoted
-    /// blank caption is not measured.
-    pub(crate) fn typed_quoted_member(&self, t: &TableDef, pos: usize, typed: &str) -> bool {
-        let quoted = typed.starts_with('\'')
-            && needs_quotes(typed)
-            && matches!(self.read_written_member_filter(t, pos, typed), Some(FilterExpr::Eq(_)));
-        if quoted {
-            assume(Assumption::FilterTextMemberCaption);
+    /// The filter of `typed`, a text a test gives `TestFilter.SetFilter` on the field at `pos`, when it is one member's caption
+    /// in the quotes its filter operators need: `TestFilter.GetFilter` reads empty then (corpus-pr2963:FilterTextEnumReads.al).
+    /// A quoted blank caption is not measured, and neither are the rows such a filter shows.
+    pub(crate) fn typed_quoted_member(&self, t: &TableDef, pos: usize, typed: &str) -> Option<FilterExpr> {
+        if !(typed.starts_with('\'') && needs_quotes(typed)) {
+            return None;
         }
-        quoted
+        let member = self
+            .read_written_member_filter(t, pos, typed)
+            .filter(|e| matches!(e, FilterExpr::Eq(_)))?;
+        assume(Assumption::FilterTextMemberCaption);
+        Some(member)
     }
 
     /// The filter of a text that names members of the Enum or Option field at `pos` as a filter text writes them: one member,
-    /// a list of them with `|`, or `<>` before one. `None` for every other text, field and language. The caller marks its
+    /// a list of them with `|`, one range of two, or `<>` before one. `None` for every other text, field and language. The caller marks its
     /// answer with the assumption.
     pub(crate) fn read_written_member_filter(&self, t: &TableDef, pos: usize, text: &str) -> Option<FilterExpr> {
         let ty = &t.fields[pos].ty;
@@ -128,6 +129,14 @@ impl Session {
             let mut rest = text;
             loop {
                 let (i, after) = leading_term(&written, rest)?;
+                if let Some(end) = after.strip_prefix("..") {
+                    let (last, "") = leading_term(&written, end)? else {
+                        return None;
+                    };
+                    return terms
+                        .is_empty()
+                        .then(|| FilterExpr::Range(Some(value(i)), Some(value(last))));
+                }
                 terms.push(FilterExpr::Eq(value(i)));
                 match after.strip_prefix('|') {
                     Some(next) => rest = next,
