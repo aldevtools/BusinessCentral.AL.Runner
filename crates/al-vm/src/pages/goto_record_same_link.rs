@@ -14,6 +14,9 @@ use super::*;
 /// The platform's fields start here; its user-name FlowFields are on every table, the cells' too.
 const FIRST_SYSTEM_FIELD: u32 = 2_000_000_000;
 
+/// The page properties of the cells' host and parts (a part also `Editable = false`).
+const PAGE_PROPERTIES: [&str; 5] = ["pagetype", "sourcetable", "applicationarea", "usagecategory", "caption"];
+
 impl Session {
     /// Whether `child`, about to be filtered by `fresh` on its link's `fields`, keeps its rows and runs nothing: the filters
     /// are the ones it has, and it stands on a row or `keeps_link` says it keeps a blank one too.
@@ -108,16 +111,27 @@ impl Session {
         Ok(self.same_link_filters(child, &fresh, &fields) && !self.goto_record_link_shape(host, control, child)?)
     }
 
+    /// Keeps the host value that `child`'s one `field()` entry is built from, for `goto_record_link_shape`.
+    pub(super) fn note_link_host_value(&self, host: &St, link: &ir::PartLink, child: &St) {
+        let [LinkEntry::Field(_, host_field)] = link.entries[..] else {
+            return;
+        };
+        let value = self.page_rec(host).borrow().fields.get(host_field).cloned();
+        child.borrow_mut().link_host_value = value;
+    }
+
     fn goes_to_record(&self) -> bool {
         self.host_move_running
             .is_some_and(|m| m == HostMove::moved(PageMethod::GoToRecord))
     }
 
     /// Whether this is a part read of the cells, for a part of the host that moves: a Document the test opened with
-    /// OpenEdit, going by GoToRecord to another row without a walk, and its shown part as they have it, holding the one
-    /// stored row it read (corpus PR 2765, testpage/parts/NoSrcPartOwnUpdate.al, cells Lnk_IntS_, Lnk_CodeS_, Lnk_TextS_
-    /// and Lnk_OptS_Action_Quiet: after GoToRecord only the host and the page extension log). A Boolean entry runs the
-    /// part after each host load there (cell Lnk_BoolS_Action_Quiet), so it is not this rule.
+    /// OpenEdit, going by GoToRecord onto another row or back, also after the test wrote to it, without a walk, and its
+    /// shown part as they have it, holding the one stored row it read (corpus PR 2765,
+    /// datatypes/page/update/NoSrcPartOwnUpdate.al, cells Lnk_IntS_, Lnk_CodeS_, Lnk_TextS_, Lnk_OptS_, Lnk_CodeName_
+    /// and Lnk_NameCode_Action_Quiet, Lnk_CodeS_Back_, _WroteOther_ and _WroteLink_Quiet: after GoToRecord only the host
+    /// and the page extension log). A Boolean entry runs the part after each host load there (cell
+    /// Lnk_BoolS_Action_Quiet), so it is not this rule.
     pub(super) fn goto_record_link_shape(&mut self, host: &St, control: usize, child: &St) -> Result<bool, Signal> {
         if !self.goes_to_record() {
             return Ok(false);
@@ -151,25 +165,38 @@ impl Session {
         };
         let rec = self.page_rec(child);
         let table = self.table(&self.page_rec(child))?;
+        // The cells link a stored host field, not a calculated one.
+        if !self.table(&self.page_rec(host))?.fields[host_field].stored {
+            return Ok(false);
+        }
         // A FlowField may have changed with no write to the row; a filter beside the link may hide the shown row.
         if table.fields.iter().any(|f| !f.stored && f.id < FIRST_SYSTEM_FIELD)
             || rec.borrow().filters.iter().any(|f| f.group != LINK_GROUP)
         {
             return Ok(false);
         }
+        // The measured pairs of part and host field types: the same type, or Code and Text either way round (cells
+        // Lnk_CodeName_ and Lnk_NameCode_Action_Quiet).
+        let host_rec = self.page_rec(host);
+        let host_table = self.table(&host_rec)?;
         if !matches!(
-            table.fields[part_field].ty,
-            RtType::Integer | RtType::Code(_) | RtType::Text(_) | RtType::Option(_)
+            (&table.fields[part_field].ty, &host_table.fields[host_field].ty),
+            (RtType::Integer, RtType::Integer)
+                | (RtType::Option(_), RtType::Option(_))
+                | (RtType::Code(_) | RtType::Text(_), RtType::Code(_) | RtType::Text(_))
         ) {
             return Ok(false);
         }
-        let blank = match self.page_rec(host).borrow().fields.get(host_field) {
-            Some(Value::Integer(n)) => *n == 0,
-            Some(Value::Option(n, _)) => *n == 0,
-            Some(Value::Text(s) | Value::Code(s)) => s.is_empty(),
-            _ => true,
+        // The host value is the one the link was built from, character for character, and not blank: values that differ
+        // in case only give the same filter, and BC reads the part again for them (cell Lnk_CodeNameCase_Action_Quiet).
+        let before = child.borrow().link_host_value.clone();
+        let unchanged = match (before, host_rec.borrow().fields.get(host_field)) {
+            (Some(Value::Integer(a)), Some(Value::Integer(b))) => a == *b && a != 0,
+            (Some(Value::Option(a, _)), Some(Value::Option(b, _))) => a == *b && a != 0,
+            (Some(Value::Text(a) | Value::Code(a)), Some(Value::Text(b) | Value::Code(b))) => a == *b && !a.is_empty(),
+            _ => false,
         };
-        if blank {
+        if !unchanged {
             return Ok(false);
         }
         let shown = {
@@ -179,12 +206,18 @@ impl Session {
         let Some(shown) = shown else {
             return Ok(false);
         };
-        // The row the part read is still the one row of its source.
-        let filters = rec.borrow().filters.iter().cloned().collect();
-        Ok(self.stored_rows_passing(&rec, filters)? == 1
-            && self
-                .stored_row(&rec)?
-                .is_some_and(|stored| Self::same_values(&stored, &shown.stored)))
+        // The row the part read is still the one row of its source, read without counting a read: BC makes none here.
+        let (filters, pk) = {
+            let r = rec.borrow();
+            let filters: Vec<FieldFilter> = r.filters.iter().cloned().collect();
+            (filters, table.primary_key(&r.fields))
+        };
+        let cx = self.cx_for(&rec, &table)?;
+        let store = self.store_for(&rec)?;
+        Ok(store.read_silently(|s| {
+            matches!(s.count(&cx, &table, &filters), Ok(1))
+                && matches!(s.get(&cx, &table, &pk), Ok(Some(row)) if Self::same_values(&row, &shown.stored))
+        }))
     }
 
     /// The part and host fields of the one `field()` entry, when the part is as the cells have it: a ListPart,
@@ -204,6 +237,31 @@ impl Session {
         } else {
             "onaftergetrecord"
         };
+        // The pages declare what the cells' pages do and no more: a property such as SourceTableTemporary or
+        // RefreshOnActivate is another shape, and so is UpdatePropagation or a table that is not a normal one.
+        let host_object = host.borrow().object as usize;
+        let declares_only = |o: usize, allowed: &[&str]| {
+            let extensions = engine.program.objects[o]
+                .page
+                .iter()
+                .flat_map(|p| p.extensions.iter().copied());
+            std::iter::once(o)
+                .chain(extensions)
+                .flat_map(|o| engine.program.objects[o].properties.iter())
+                .all(|(n, _)| allowed.iter().any(|a| n.eq_ignore_ascii_case(a)))
+        };
+        if !declares_only(host_object, &PAGE_PROPERTIES)
+            || !declares_only(object, &[&PAGE_PROPERTIES[..], &["editable"]].concat())
+            // The part control as the cells have it: in no group, with `ApplicationArea` and `SubPageLink` alone.
+            || control.parent.is_some()
+            || !control.ext_modifies.is_empty()
+            || control.props.iter().any(|(n, _)| {
+                !["applicationarea", "subpagelink"].iter().any(|a| n.eq_ignore_ascii_case(a))
+            })
+            || ![host, child].into_iter().all(|st| self.on_a_normal_table(st))
+        {
+            return None;
+        }
         let read_only = engine.program.objects[object]
             .properties
             .iter()
@@ -225,5 +283,13 @@ impl Session {
             .iter()
             .all(|t| self.declares(child, t) == (*t == row_trigger));
         measured.then_some((part_field, host_field))
+    }
+
+    /// Whether the page's records are of a table without a `TableType` other than `Normal`.
+    fn on_a_normal_table(&self, st: &St) -> bool {
+        let table = self.page_rec(st).borrow().table as usize;
+        let engine = self.engine();
+        let object = engine.tables[table].as_ref().map(|t| t.object as usize);
+        object.is_some_and(|o| matches!(engine.object_facts[o].table_type, None | Some(al_ir::TableType::Normal)))
     }
 }

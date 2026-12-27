@@ -30,11 +30,12 @@ impl Session {
     }
 
     /// The tables a table NUMBER names, for `Evaluate` into a RecordId variable when no table has that text as its name or a
-    /// name that starts with it (corpus PR 1863, format-evaluate/EvaluateRecordIdTableNumber.al:98-262, assumption
-    /// `evaluate-record-id-table-number`): `97411`, `097411`, `+97411`, ` 97411 ` and `"97411"` name table 97411 (the
-    /// blanks and the quotes are gone before this); a table named `97414` wins over table 97414 (:194). A decimal point, a
-    /// minus sign and zero name no table (:98, :144); a number no table has is `record_id_of_no_table`. It does not flag:
-    /// `evaluate_record_id_text` flags only the RecordId it makes from these tables (a key it rejects keeps main's clean No).
+    /// name that starts with it (corpus:"SSX Evaluate RecordId"/RecordId_TableNumber_OneFieldKey): `97411`, `097411`, `+97411`, ` 97411 ` and `"97411"` name table 97411 (the
+    /// blanks and the quotes are gone before this); a table named `97414` wins over table 97414
+    /// (corpus:"SSX Evaluate RecordId"/RecordId_TableNumber_Quoting). A decimal point, a minus sign and zero name no table
+    /// (corpus:"SSX Evaluate RecordId"/RecordId_TableNumber_OneFieldKey `number decimal`,
+    /// corpus:"SSX Evaluate RecordId"/RecordId_TableNumber_Unknown `negative`, `zero`); a number no table has is
+    /// `record_id_of_no_table`.
     pub(crate) fn table_by_number(&self, name: &str) -> Vec<usize> {
         let digits = name.strip_prefix('+').unwrap_or(name);
         let Some(id) = (!digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()))

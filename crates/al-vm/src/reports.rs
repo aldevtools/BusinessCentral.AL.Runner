@@ -1361,7 +1361,7 @@ impl Session {
         // runs with no language set after Language_SetAndRead set one).
         let outer_region = self.report.format_region.take();
         let outer_property = std::mem::take(&mut self.report.region_property);
-        let outer_language = self.report.curr_report_language.take();
+        let outer_language = self.begin_report_language();
         // A report without output (a processing-only one) with `FormatRegion = 'de-DE'` formats in that region in its triggers when
         // Run, RunModal or Execute starts it, as a SaveAs does (corpus:"BD Region Tests"/BdProperty_De_RunRunModalExecute, corpus:"BD Region Tests"/BdProperty_De_SaveAsPdfWord
         // BdProperty_De_RunRunModalExecute); no other region is pinned for a run.
@@ -1397,7 +1397,7 @@ impl Session {
         self.report.report_running.pop();
         self.report.format_region = outer_region;
         self.report.region_property = outer_property;
-        self.report.curr_report_language = outer_language;
+        self.end_report_language(outer_language);
         self.report.report_preview_pinned.pop();
         self.ext_close_run_ended(inst, &ran)?;
         ran.map(|_| ())
@@ -2510,7 +2510,7 @@ impl Session {
         // Each SaveAs starts with no language set, whatever an earlier run set (reports/W3ReportObjectIdPreviewLanguage.al:572-583
         // LanguageAndFormatRegion_BothSet_Columns `language before set equals GlobalLanguage=Yes` after the run of :546-557;
         // reports/runtime/BdRegionTests.al:1045-1056 BdSetterLanguage_1033_EnUS `before=... language=1033`).
-        let outer_language = self.report.curr_report_language.take();
+        let outer_language = self.begin_report_language();
         let outer_run_language = std::mem::replace(&mut self.report.run_language, variable_language);
         let outer_variable_region = std::mem::replace(&mut self.report.variable_region, variable_region.is_some());
         let bound = self.bound_at();
@@ -2519,8 +2519,8 @@ impl Session {
         });
         self.report.format_region = outer_region;
         self.report.region_property = outer_property;
-        self.report.curr_report_language = outer_language;
         self.report.run_language = outer_run_language;
+        self.end_report_language(outer_language);
         self.report.variable_region = outer_variable_region;
         self.report.report_preview_pinned.pop();
         let written = std::mem::replace(&mut self.report.dataset, outer);

@@ -1,2 +1,10 @@
 # key	entry
 NGL Tests::Served_GoToRecord_SameCode	ASSUMED goto-record-unchanged-link-part-keeps (corpus PR 2765)
+NGL Tests::Served_GoToRecord_SameInt	ASSUMED goto-record-unchanged-link-part-keeps (corpus PR 2765)
+NGL Tests::Served_GoToRecord_SameText	ASSUMED goto-record-unchanged-link-part-keeps (corpus PR 2765)
+NGL Tests::Served_GoToRecord_SameOption	ASSUMED goto-record-unchanged-link-part-keeps (corpus PR 2765)
+NGL Tests::Served_GoToRecord_CodePartTextHost	ASSUMED goto-record-unchanged-link-part-keeps (corpus PR 2765)
+NGL Tests::Served_GoToRecord_TextPartCodeHost	ASSUMED goto-record-unchanged-link-part-keeps (corpus PR 2765)
+NGL Tests::Served_GoToRecord_Back	ASSUMED goto-record-unchanged-link-part-keeps (corpus PR 2765)
+NGL Tests::Served_GoToRecord_AfterHostWrite	ASSUMED goto-record-unchanged-link-part-keeps (corpus PR 2765)
+NGL Tests::Served_GoToRecord_AfterLinkWrite	ASSUMED goto-record-unchanged-link-part-keeps (corpus PR 2765)

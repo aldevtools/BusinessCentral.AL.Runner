@@ -7,6 +7,8 @@ table 79880 "NGL Host"
         field(2; "Code"; Code[20]) { }
         field(3; Flag; Boolean) { }
         field(4; Name; Text[30]) { }
+        field(5; Num; Integer) { }
+        field(6; Kind; Option) { OptionMembers = " ",Draft,Closed; }
     }
     keys { key(PK; "No.") { Clustered = true; } }
 }
@@ -20,6 +22,8 @@ table 79881 "NGL Line"
         field(2; "Code"; Code[20]) { }
         field(3; Flag; Boolean) { }
         field(4; Name; Text[30]) { }
+        field(5; Num; Integer) { }
+        field(6; Kind; Option) { OptionMembers = " ",Draft,Closed; }
     }
     keys { key(PK; "No.") { Clustered = true; } }
 }
@@ -429,3 +433,341 @@ page 79900 "NGL Doc Save AGR"
     end;
 }
 
+
+page 79901 "NGL Temp Lines"
+{
+    PageType = ListPart;
+    SourceTable = "NGL Line";
+    Editable = false;
+    SourceTableTemporary = true;
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("No."; Rec."No.") { ApplicationArea = All; }
+            }
+        }
+    }
+    trigger OnOpenPage()
+    begin
+        Rec."No." := 1;
+        Rec."Code" := 'A';
+        Rec.Insert();
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Log.Add();
+    end;
+
+    var
+        Log: Codeunit "NGL Log";
+}
+
+
+page 79902 "NGL Doc Temp Part"
+{
+    PageType = Document;
+    SourceTable = "NGL Host";
+    ApplicationArea = All;
+    layout
+    {
+        area(Content)
+        {
+            field("No."; Rec."No.") { ApplicationArea = All; }
+            part(Lines; "NGL Temp Lines")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Code" = field("Code");
+            }
+        }
+    }
+}
+
+page 79903 "NGL Doc Propagation"
+{
+    PageType = Document;
+    SourceTable = "NGL Host";
+    ApplicationArea = All;
+    layout
+    {
+        area(Content)
+        {
+            field("No."; Rec."No.") { ApplicationArea = All; }
+            part(Lines; "NGL Lines")
+            {
+                ApplicationArea = All;
+                UpdatePropagation = Both;
+                SubPageLink = "Code" = field("Code");
+            }
+        }
+    }
+}
+
+page 79904 "NGL Doc Refreshing"
+{
+    PageType = Document;
+    SourceTable = "NGL Host";
+    ApplicationArea = All;
+    RefreshOnActivate = true;
+    layout
+    {
+        area(Content)
+        {
+            field("No."; Rec."No.") { ApplicationArea = All; }
+            part(Lines; "NGL Lines")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Code" = field("Code");
+            }
+        }
+    }
+}
+
+page 79905 "NGL Doc Visible"
+{
+    PageType = Document;
+    SourceTable = "NGL Host";
+    ApplicationArea = All;
+    layout
+    {
+        area(Content)
+        {
+            field("No."; Rec."No.") { ApplicationArea = All; }
+            part(Lines; "NGL Lines")
+            {
+                ApplicationArea = All;
+                Visible = true;
+                SubPageLink = "Code" = field("Code");
+            }
+        }
+    }
+}
+
+
+page 79906 "NGL Doc Group"
+{
+    PageType = Document;
+    SourceTable = "NGL Host";
+    ApplicationArea = All;
+    layout
+    {
+        area(Content)
+        {
+            field("No."; Rec."No.") { ApplicationArea = All; }
+            group(Around)
+            {
+            part(Lines; "NGL Lines")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Code" = field("Code");
+            }
+            }
+        }
+    }
+}
+
+
+table 79907 "NGL Calc Host"
+{
+    DataClassification = SystemMetadata;
+    fields
+    {
+        field(1; "No."; Integer) { }
+        field(2; "Code"; Code[20]) { }
+        field(3; Flag; Boolean) { }
+        field(4; Name; Text[30]) { }
+        field(5; "Calc Code"; Code[20])
+        {
+            FieldClass = FlowField;
+            CalcFormula = lookup("NGL Line"."Code" where("No." = field("No.")));
+        }
+    }
+    keys { key(PK; "No.") { Clustered = true; } }
+}
+
+page 79908 "NGL Doc Calc"
+{
+    PageType = Document;
+    SourceTable = "NGL Calc Host";
+    ApplicationArea = All;
+    layout
+    {
+        area(Content)
+        {
+            field("No."; Rec."No.") { ApplicationArea = All; }
+            field("Calc Code"; Rec."Calc Code") { ApplicationArea = All; }
+            part(Lines; "NGL Lines")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Code" = field("Calc Code");
+            }
+        }
+    }
+}
+
+page 79909 "NGL Doc Int"
+{
+    PageType = Document;
+    SourceTable = "NGL Host";
+    ApplicationArea = All;
+    layout
+    {
+        area(Content)
+        {
+            field("No."; Rec."No.") { ApplicationArea = All; }
+            part(Lines; "NGL Lines")
+            {
+                ApplicationArea = All;
+                SubPageLink = Num = field(Num);
+            }
+        }
+        area(FactBoxes)
+        {
+            part(Box; "NGL Box")
+            {
+                ApplicationArea = All;
+                SubPageLink = Num = field(Num);
+            }
+        }
+    }
+}
+
+page 79910 "NGL Doc Text"
+{
+    PageType = Document;
+    SourceTable = "NGL Host";
+    ApplicationArea = All;
+    layout
+    {
+        area(Content)
+        {
+            field("No."; Rec."No.") { ApplicationArea = All; }
+            part(Lines; "NGL Lines")
+            {
+                ApplicationArea = All;
+                SubPageLink = Name = field(Name);
+            }
+        }
+        area(FactBoxes)
+        {
+            part(Box; "NGL Box")
+            {
+                ApplicationArea = All;
+                SubPageLink = Name = field(Name);
+            }
+        }
+    }
+}
+
+page 79911 "NGL Doc Option"
+{
+    PageType = Document;
+    SourceTable = "NGL Host";
+    ApplicationArea = All;
+    layout
+    {
+        area(Content)
+        {
+            field("No."; Rec."No.") { ApplicationArea = All; }
+            part(Lines; "NGL Lines")
+            {
+                ApplicationArea = All;
+                SubPageLink = Kind = field(Kind);
+            }
+        }
+        area(FactBoxes)
+        {
+            part(Box; "NGL Box")
+            {
+                ApplicationArea = All;
+                SubPageLink = Kind = field(Kind);
+            }
+        }
+    }
+}
+
+page 79912 "NGL Doc Code Name"
+{
+    PageType = Document;
+    SourceTable = "NGL Host";
+    ApplicationArea = All;
+    layout
+    {
+        area(Content)
+        {
+            field("No."; Rec."No.") { ApplicationArea = All; }
+            part(Lines; "NGL Lines")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Code" = field(Name);
+            }
+        }
+        area(FactBoxes)
+        {
+            part(Box; "NGL Box")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Code" = field(Name);
+            }
+        }
+    }
+}
+
+page 79913 "NGL Doc Name Code"
+{
+    PageType = Document;
+    SourceTable = "NGL Host";
+    ApplicationArea = All;
+    layout
+    {
+        area(Content)
+        {
+            field("No."; Rec."No.") { ApplicationArea = All; }
+            part(Lines; "NGL Lines")
+            {
+                ApplicationArea = All;
+                SubPageLink = Name = field("Code");
+            }
+        }
+        area(FactBoxes)
+        {
+            part(Box; "NGL Box")
+            {
+                ApplicationArea = All;
+                SubPageLink = Name = field("Code");
+            }
+        }
+    }
+}
+
+page 79914 "NGL Doc Writes"
+{
+    PageType = Document;
+    SourceTable = "NGL Host";
+    ApplicationArea = All;
+    layout
+    {
+        area(Content)
+        {
+            field("No."; Rec."No.") { ApplicationArea = All; }
+            field(HostCode; Rec."Code") { ApplicationArea = All; }
+            field(HostName; Rec.Name) { ApplicationArea = All; }
+            part(Lines; "NGL Lines")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Code" = field("Code");
+            }
+        }
+        area(FactBoxes)
+        {
+            part(Box; "NGL Box")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Code" = field("Code");
+            }
+        }
+    }
+}
