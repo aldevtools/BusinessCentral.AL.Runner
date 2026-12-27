@@ -1,8 +1,8 @@
 //! The rows code stores, deletes or renames, noted for the AutoSplitKey pages that list them (`waiting.rs` says what the client
 //! makes of them).
 //!
-//! A page registers when it opens (`split_page_opened`) if the cells measured one like it: its primary key ends in an Integer
-//! or a BigInteger, and it declares no trigger or property but theirs (`split_page_learns`). The store writes ask twice:
+//! A page registers when it opens (`split_page_opened`) if the cells measured one like it: it is of their page kinds, its
+//! primary key ends in an Integer or a BigInteger, and it declares no trigger or property but theirs (`split_page_learns`). The store writes ask twice:
 //! `split_rows_will_change` before the write, so that a page without a waiting change lists its rows as they were, and
 //! `split_rows_changed` after one that succeeded. A write no page listens to costs one look at an empty list, and one of a row
 //! outside the view of a page (`split_may_list`) one look at its filters.
@@ -157,6 +157,7 @@ impl Session {
     fn split_page_learns(&mut self, st: &St) -> bool {
         self.has_auto_split_key(st)
             && self.has_source(st)
+            && self.split_kind_measured(st)
             && self.page_declares_within(st, MEASURED_TRIGGERS, MEASURED_PROPERTIES)
             && matches!(
                 self.split_key_type(&self.page_rec(st)),
@@ -189,23 +190,30 @@ impl Session {
     }
 
     /// The save of page `st` that runs is one the cells measured: New() or a move leaves the line, and the page runs its
-    /// OnInsertRecord. A save by a value or by page code is none.
+    /// OnInsertRecord over a stored table. A save by a value or by page code is none, and neither is one of a Document's part
+    /// whose line `New()` started on a listed row.
     fn split_insert_measured(&self, st: &St) -> bool {
+        let line_measured =
+            !st.borrow().split.new_on_row || self.split_host_type(st) != Some(&al_ir::PageType::Document);
         self.pages.split_pages.leaves_line
             && st.borrow().rec_before_control.is_none()
             && self.split_page_registered(st)
             && self.declares(st, "oninsertrecord")
+            && !self.page_rec(st).borrow().temporary
+            && line_measured
     }
 
     /// The current line of page `st` starts, by `New()` (`by_new`, Rec is still what it was) or because a move goes to it: the
     /// row the line starts on is held for the xRec of OnInsertRecord (`split_insert_xrec`).
     pub(in crate::pages) fn split_line_started_on(&mut self, st: &St, by_new: bool) -> Result<(), Signal> {
+        let new_on_row = by_new && Self::on_listed_row(st);
         let on = match self.split_page_registered(st) && self.declares(st, "oninsertrecord") {
-            true if by_new && Self::on_listed_row(st) => Some((self.page_rec(st).borrow().fields.to_vec(), true)),
+            true if new_on_row => Some((self.page_rec(st).borrow().fields.to_vec(), true)),
             true => self.split_row_beside(st)?,
             false => None,
         };
-        st.borrow_mut().split.started_on = on;
+        let split = &mut st.borrow_mut().split;
+        (split.started_on, split.new_on_row) = (on, new_on_row);
         Ok(())
     }
 

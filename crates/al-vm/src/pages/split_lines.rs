@@ -65,6 +65,8 @@ pub struct SplitLines {
     /// The row `New()` or a move started the current line on, as the client held it then, and whether the line is below it
     /// (changes.rs).
     started_on: Option<(Vec<Value>, bool)>,
+    /// `New()` started the current line on a listed row (`Session::split_insert_measured`).
+    new_on_row: bool,
     /// Whether changes are noted in `waiting` (changes.rs).
     notes: changes::Notes,
     /// The page saved the line it leaves while changes waited (`Session::split_saved_line`).
@@ -449,7 +451,7 @@ impl Session {
                 st.borrow_mut().split.action_row = true;
                 return Ok(());
             }
-            false if self.split_action_kind_measured(st) => {}
+            false if self.split_kind_measured(st) => {}
             _ => return self.split_line_stays(st),
         }
         let mut lines = self.split_list(st, false)?;
@@ -458,6 +460,7 @@ impl Session {
         let same_place = s.split.cur == lines.rows.len() && s.split.rows.len() == lines.rows.len() + 1;
         let pinned = s.split.pinned.is_some() && same_place;
         lines.start_line(pinned);
+        lines.new_on_row = s.split.new_on_row;
         s.split = lines;
         Ok(())
     }
