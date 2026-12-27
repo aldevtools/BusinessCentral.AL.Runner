@@ -416,6 +416,9 @@ impl Session {
             }
             self.read_part_from_its_row(st, "=><")?;
             self.read_row(st)?;
+            // What the close reads after it is measured with OK alone, so the rule ends here (NAPP1E/NEXT2_SEL2_CA_1: BC reads
+            // less at a Cancel on the new line's part than the rule does).
+            Self::end_landings(st);
             return Ok(true);
         }
         if !self.is_landed_part(st) {
