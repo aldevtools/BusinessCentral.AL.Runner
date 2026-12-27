@@ -268,9 +268,9 @@ impl Session {
 
     /// Whether part `st`, which found no row, lands inside a measured step of its host (`with_blank_landing`): it then runs
     /// OnAfterGetCurrRecord on the blank record (`card_part_blank_on_new_host`).
-    pub(super) fn factbox_blank_landing(&self, st: &St) -> bool {
+    pub(super) fn factbox_blank_landing(&mut self, st: &St) -> Result<bool, Signal> {
         let host = st.borrow().host.as_ref().and_then(|(h, _)| h.upgrade());
-        host.is_some_and(|h| h.borrow().factbox_blank_landing) && self.sheet_reads_blank(st)
+        Ok(host.is_some_and(|h| h.borrow().factbox_blank_landing) && self.sheet_reads_blank(st)?)
     }
 
     /// The parts of host `st` read as the host opens; on an empty view of the probe's pages the part runs OnAfterGetCurrRecord

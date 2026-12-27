@@ -12,8 +12,10 @@
 use super::first_last_stays::{PartMoves, RowChange, StayBefore, StayHost};
 use super::parts::LINK_GROUP;
 use super::*;
+use crate::records::same_filters;
+use crate::state::TxWriteKind;
 use al_builtins::assumptions::{Assumption, assume};
-use al_builtins::filter::FilterExpr;
+use al_builtins::filter::{FieldFilter, FilterExpr};
 use al_builtins::page_op::PageMethod;
 
 impl Session {
@@ -92,7 +94,8 @@ impl Session {
     /// CurrPage.Update(false): each part reads as the page shows that row, and once more in the refresh that follows (corpus PR 2870
     /// `TestFilter_SetFilter_PartOpen*` `open` `P:1;P:1;`, corpus PR 2669 `Cc_*_S1_*` `open` `C:R1;C:R1;`). Another row in Rec or no
     /// Update is not measured.
-    /// When the table of a part lacks the row of one of the rows stored, BC reads once (`PlainIns_*`): not served.
+    /// When the table of a part lacks the row of one of the rows stored, BC reads once (`PlainIns_*`), and also when the action
+    /// stored no row of the part (corpus PR 2919 "XA HXG Tests" `F_NONE_ALL`): not served.
     pub(super) fn sheet_filled_by_action(&mut self, st: &St) -> Result<bool, Signal> {
         let update_false = {
             let s = st.borrow();
@@ -102,11 +105,29 @@ impl Session {
         if !update_false || !self.temp_sheet(st)? || !self.only_factboxes(st) || !self.on_first_row_of_view(&rec)? {
             return Ok(false);
         }
-        if !self.each_row_has_a_part_row(st)? {
+        if !self.action_stored_part_rows(st)? || !self.each_row_has_a_part_row(st)? {
             return Ok(false);
         }
         assume(Assumption::FilterStayParts);
         Ok(true)
+    }
+
+    /// The action that runs on `st` inserted, into the table of each part, at least as many rows as the page's view has: in
+    /// every cell with two reads it stored the part's row beside each row of the page.
+    fn action_stored_part_rows(&mut self, st: &St) -> Result<bool, Signal> {
+        let rows = self.view_row_count(st)?;
+        let mark = st.borrow().log_before_action;
+        let Some(writes) = mark.and_then(|m| self.tx.writes_since(m)) else {
+            return Ok(false);
+        };
+        Ok(self.kept_parts(st).iter().all(|(_, c)| {
+            let table = self.page_rec(c).borrow().table;
+            let stored = writes
+                .iter()
+                .filter(|w| w.kind == TxWriteKind::Insert && w.table as usize == table as usize)
+                .count();
+            stored >= rows as usize
+        }))
     }
 
     /// Each part of `st` has a row under its link for each row of the page's view.
@@ -261,12 +282,44 @@ impl Session {
     /// host's parts (`with_blank_landing`): outside a temporary Worksheet always; on one at the open over an empty table, and
     /// later in the measured shape (corpus PR 2919 `ConstMiss_Go3` `P:2;P:3;`, `ConstMiss_Go3Go1` `P:1;`, `PlainIns_Read`
     /// `P:1;P:2;`). Another part reads nothing there, as on every page.
-    pub(super) fn sheet_reads_blank(&self, st: &St) -> bool {
+    pub(super) fn sheet_reads_blank(&mut self, st: &St) -> Result<bool, Signal> {
         let Some((host, control)) = Self::host_and_control(st) else {
-            return false;
+            return Ok(false);
         };
         let (sheet, no_row) = (host.borrow().sheet_walk, host.borrow().cursor == Cursor::None);
-        !sheet || no_row || (self.blank_read_measured(&host, control, st) && self.provider_shows_a_row(&host, control))
+        Ok(!sheet
+            || no_row
+            || (self.blank_read_measured(&host, control, st)
+                && self.provider_shows_a_row(&host, control)
+                && !self.late_key_filter_has_a_row(st)?))
+    }
+
+    /// Code of part `part` set a filter of filter group 0 on a primary key field after the open, and the part's table has a row
+    /// for it. BC removes such a filter when the part showed a row (corpus PR 2919 "XA HXG Tests" `X_NONE_B_AFTER`) and keeps it
+    /// when it showed none (`X_NONE_B_BEFORE`). Neither is built: the part reads as on every page.
+    fn late_key_filter_has_a_row(&mut self, part: &St) -> Result<bool, Signal> {
+        let group_0 = |filters: &[FieldFilter]| -> Vec<FieldFilter> {
+            filters.iter().filter(|f| f.group == 0).cloned().collect()
+        };
+        let rec = self.page_rec(part);
+        let now = group_0(&rec.borrow().filters);
+        let opened = part
+            .borrow()
+            .part_kept_view
+            .opened()
+            .map_or(Vec::new(), |v| group_0(&v.filters));
+        let table = self.table(&rec)?;
+        let on_key: Vec<FieldFilter> = now
+            .iter()
+            .filter(|f| table.keys[0].contains(&f.field))
+            .cloned()
+            .collect();
+        if on_key.is_empty() || same_filters(&now, &opened) {
+            return Ok(false);
+        }
+        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        probe.borrow_mut().filters = on_key.into();
+        Ok(!self.view_rows(&probe, 1)?.is_empty())
     }
 
     /// The fields that part `st` of a temporary Worksheet fills on the blank record it reads without a row, with their values;
@@ -296,9 +349,10 @@ impl Session {
         Ok(self.filter_stamps_on(st, &counted)?.1)
     }
 
-    /// The parts of `host` just ran their OnOpenPage and read nothing yet. On a temporary Worksheet a FactBox of the measured
-    /// shape loses the filters this left in filter group 0, whatever rows they match: from here on it is the same page without
-    /// them (corpus PR 2919 "XA HXG Tests").
+    /// The parts of `host` just ran their OnOpenPage and read nothing yet. On a temporary Worksheet that opens without a row a
+    /// FactBox of the measured shape loses the filters this left in filter group 0, whatever rows they match: from here on it
+    /// is the same page without them (corpus PR 2919 "XA HXG Tests" `F_*`, `P_*`, `T_*`). On a host that stored its rows in its
+    /// own OnOpenPage the part keeps them (`H_*`, `HP_*`, `V_*`).
     pub(super) fn sheet_drop_open_filters(&mut self, host: &St) -> Result<(), Signal> {
         let filtered: Vec<St> = self
             .kept_parts(host)
@@ -311,7 +365,7 @@ impl Session {
             })
             .map(|(_, c)| c)
             .collect();
-        if filtered.is_empty() || !self.temp_sheet(host)? {
+        if filtered.is_empty() || !self.temp_sheet(host)? || self.view_row_count(host)? != 0 {
             return Ok(());
         }
         assume(Assumption::FilterStayParts);
@@ -371,17 +425,14 @@ impl Session {
     /// row of the view to `want`, without the first one when the page showed it (`stood_on`). Another GoToKey reads as main did.
     fn walk_has_no_unmeasured_blank(&mut self, st: &St, stood_on: &[Value], want: &[Value]) -> Result<bool, Signal> {
         // The parts that must show a row: one of another shape itself, for one of the measured shape its Provider.
-        let parts: Vec<usize> = self
-            .kept_parts(st)
-            .into_iter()
-            .filter_map(|(i, c)| {
-                if self.blank_read_measured(st, i, &c) {
-                    self.link_provider(st, i)
-                } else {
-                    Some(i)
-                }
-            })
-            .collect();
+        let mut parts: Vec<usize> = Vec::new();
+        for (i, c) in self.kept_parts(st) {
+            if self.blank_read_measured(st, i, &c) && !self.late_key_filter_has_a_row(&c)? {
+                parts.extend(self.link_provider(st, i));
+            } else {
+                parts.push(i);
+            }
+        }
         if parts.is_empty() {
             return Ok(true);
         }

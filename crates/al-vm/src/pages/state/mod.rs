@@ -916,6 +916,8 @@ pub struct PageState {
     /// While an action runs: the view of the page's record (filters, key and its ad-hoc fields, Ascending) as it was before
     /// the action, so the refresh inside the action can tell the view changed (al-runner issue 6381).
     pub view_before_action: Option<ActionView>,
+    /// While an action runs: the end of the write log before the action (`temp_sheet_parts.rs` `action_stored_part_rows`).
+    pub log_before_action: Option<crate::state::WriteLogMark>,
     /// An action runs on a list whose Rec had MarkedOnly on: a refresh after it that finds MarkedOnly off holds the rows it read.
     pub unmarking_action: bool,
     /// A marking OnDrillDown with CurrPage.Update(false) left Rec on another row of a list without row triggers, with a part, in a

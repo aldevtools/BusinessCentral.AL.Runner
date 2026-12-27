@@ -832,7 +832,9 @@ impl Session {
         // Refused once it ran (`part_tree_typed.rs`).
         let empty_tree_part_in_key = self.empty_tree_part_in_key(st);
         let was_running = st.borrow_mut().running_action.replace(idx);
+        let outer_log = st.borrow_mut().log_before_action.replace(self.tx.write_log_mark());
         let r = self.moved_rec_action_around(st, idx);
+        st.borrow_mut().log_before_action = outer_log;
         st.borrow_mut().view_before_action = outer_view;
         let r = match r {
             // The part read the rows the action left (`land_empty_tree_part_after_action`).

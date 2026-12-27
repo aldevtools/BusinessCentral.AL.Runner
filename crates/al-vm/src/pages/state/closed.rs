@@ -197,6 +197,7 @@ closed_check! {
     empty_after_action: !*empty_after_action,
     emptied_list: untouched(emptied_list),
     view_before_action: view_before_action.is_none(),
+    log_before_action: log_before_action.is_none(),
     unmarking_action: !*unmarking_action,
     shown_until_next_call: shown_until_next_call.is_none(),
     go_to_want: go_to_want.is_none(),

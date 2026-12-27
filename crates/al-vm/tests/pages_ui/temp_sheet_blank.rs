@@ -208,22 +208,77 @@ fn a_group_0_filter_of_onopenpage_is_dropped_whatever_row_it_matches() {
     }
 }
 
+/// A host that stored its rows in its own OnOpenPage shows a row as it opens: there the part keeps the filter of its OnOpenPage
+/// ("XA HXG Rows Tests" `H_NOKEY`, `H_OTHKEY`).
+#[test]
+fn a_group_0_filter_of_onopenpage_stays_on_a_host_that_opens_with_rows() {
+    let fill = "for I := 1 to 3 do begin Rec.Id := I; Rec.Insert(); end;\n                    Rec.FindFirst();\n                    CurrPage.Update(false);";
+    let stored = "    trigger OnOpenPage() var I: Integer; begin for I := 1 to 3 do begin Rec.Id := I; Rec.Insert(); end; Rec.FindFirst(); end;\n}\ncodeunit 51536";
+    for entry in [99, 3] {
+        let filter = format!("Rec.SetRange(\"Entry No.\", {entry});");
+        let changes = [(CODE, filter.as_str()), (fill, ""), ("}\ncodeunit 51536", stored)];
+        let b = format!("{entry},0,i;");
+        assert_eq!(
+            steps(&changes),
+            format!("{b}/{b}/{b}/{b}/{b}{b}{b}/{b}"),
+            "Entry No. {entry}"
+        );
+    }
+}
+
+/// A filter that an action of the part sets in group 0 after the fill: one that no row matches is in the blank record
+/// (`X_NONE_A_AFTER`). One on the primary key that another row matches is gone on BC (`X_NONE_B_AFTER`), which is not built: the
+/// part reads no blank record with its value.
+#[test]
+fn a_group_0_filter_set_after_the_open_reads_a_blank_record_only_when_no_row_has_its_key() {
+    let ran = |entry: i32| {
+        let part = "    var L: Codeunit \"BS Log\";\n    trigger OnOpenPage()";
+        let action = format!(
+            "    actions {{ area(Processing) {{ action(ToKey) {{ trigger OnAction() begin Rec.SetRange(\"Entry No.\", {entry}); CurrPage.Update(false); end; }} }} }}\n{part}"
+        );
+        steps(&[
+            (part, &action),
+            ("P.Fill.Invoke();", "P.Fill.Invoke(); P.Info.ToKey.Invoke();"),
+            ("Line.DeleteAll();", ""),
+        ])
+    };
+    let b = "99,0,i;";
+    assert_eq!(ran(99), format!("0,0,i;/{b}/{b}/{b}/{b}{b}{b}/{b}"));
+    assert_eq!(ran(3), "0,0,i;////3,7,r;/");
+}
+
+const TAKE_FILL: (&str, &str) = (
+    "P.Fill.Invoke();\n        L.Take();",
+    "P.Fill.Invoke();\n        T += '/fill=' + L.Take();",
+);
+
+/// The part's rows were there before the action: BC reads the part once at the fill (`F_NONE_ALL`), as main did.
+#[test]
+fn an_action_that_stores_no_part_row_keeps_its_one_read() {
+    let ran = steps(&[("if I <> 2 then", "if true then"), TAKE_FILL]);
+    assert_eq!(ran.split('/').nth(1), Some("fill=1,7,r;"), "{ran}");
+}
+
 /// A SubPageView on a field the link does not name hides the part's row of the second row the action stores: that row has no
-/// part row, so the action keeps the one read it had.
+/// part row, so the action keeps the one read it had. Without the SubPageView it reads twice.
 #[test]
 fn a_subpageview_that_hides_the_part_row_of_a_stored_row_keeps_the_reads_of_the_action() {
-    let changes = [
-        ("if I <> 2 then", "if true then"),
-        (
-            "Line.Other := 'row';",
-            "if I = 2 then Line.Other := 'x' else Line.Other := 'row';",
-        ),
-        (LINK, "; SubPageView = where(Other = const('row'))"),
-        (
-            "P.Fill.Invoke();\n        L.Take();",
-            "P.Fill.Invoke();\n        T += '/fill=' + L.Take();",
-        ),
-    ];
-    let ran = steps(&changes);
-    assert_eq!(ran.split('/').nth(1), Some("fill=1,7,r;"), "{ran}");
+    let line = "Line.\"Entry No.\" := I; Line.Grp := I; Line.V := 7; Line.Other := 'row'; if I = 2 then Line.Other := 'x'; Line.Insert();";
+    let stores = format!("begin Rec.Id := I; Rec.Insert(); {line} end;");
+    for (view, reads) in [
+        ("; SubPageView = where(Other = const('row'))", "fill=1,7,r;"),
+        ("", "fill=1,7,r;1,7,r;"),
+    ] {
+        let ran = steps(&[
+            ("if I <> 2 then", "if false then"),
+            (
+                "var I: Integer;\n                begin",
+                "var I: Integer; Line: Record \"BS Line\";\n                begin",
+            ),
+            ("begin Rec.Id := I; Rec.Insert(); end;", &stores),
+            (LINK, view),
+            TAKE_FILL,
+        ]);
+        assert_eq!(ran.split('/').nth(1), Some(reads), "{ran}");
+    }
 }
