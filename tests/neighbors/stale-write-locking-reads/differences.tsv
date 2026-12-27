@@ -4,4 +4,5 @@ NB LockTable::LockTableAfterUpdLockGet	ASSUMED stale-buffer-beside-locking-reads
 NB Own Row::UpdLockGetOwnRow	ASSUMED stale-buffer-beside-locking-reads (corpus PR 2938)
 NB Partner::PartnerShapeFourCommits	ASSUMED stale-buffer-beside-locking-reads (corpus PR 2938)
 NB RR Other Row::RepeatableReadGetOtherRowThenOtherRowWritten	ASSUMED stale-buffer-beside-locking-reads (corpus PR 2938)
+NB RR Own Written::RepeatableReadGetOwnRowThenOtherRowWritten	ASSUMED stale-buffer-beside-locking-reads (corpus PR 2938)
 NB RR Own::RepeatableReadGetOwnRow	ASSUMED stale-buffer-beside-locking-reads (corpus PR 2938)
