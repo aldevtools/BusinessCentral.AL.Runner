@@ -230,6 +230,25 @@ codeunit 69962 "FK Probe"
         exit(Walk(R));
     end;
 
+    // A range on a Code lookup: its bounds select rows as BC does only for some values (issue 12244).
+    procedure RangeOnACodeLookup(): Boolean
+    var R: Record "FK Header";
+    begin
+        Seed();
+        R.SetCurrentKey(FirstDocNo);
+        R.SetFilter(FirstDocNo, 'H1..H3');
+        exit(R.FindFirst());
+    end;
+
+    procedure OneValueOfACodeLookup(): Boolean
+    var R: Record "FK Header";
+    begin
+        Seed();
+        R.SetCurrentKey(FirstDocNo);
+        R.SetRange(FirstDocNo, 'H1');
+        exit(R.FindFirst());
+    end;
+
     // A Modify under a lookup key runs, for a field a lookup reads too.
     procedure ModifyUnderALookupKey(): Boolean
     var R: Record "FK Header";
@@ -382,6 +401,14 @@ fn a_code_lookup_key_takes_the_code_key_order() {
         text(al_testkit::run_in(SRC, "FK Probe", "PunctuatedCodeLookupKey")),
         "H3:0 A_1:0 AB:0 H1:0 H2:0 H4:0 H5:0 H6:0 Q1:0 "
     );
+}
+
+#[test]
+fn a_range_on_a_code_lookup_is_refused_under_a_lookup_key() {
+    let r = al_testkit::run_in(SRC, "FK Probe", "RangeOnACodeLookup");
+    assert!(matches!(r, Err(al_builtins::native::Signal::Unsupported(_))), "{r:?}");
+    let r = al_testkit::run_in(SRC, "FK Probe", "OneValueOfACodeLookup");
+    assert!(matches!(r, Ok(al_builtins::value::Value::Boolean(true))), "{r:?}");
 }
 
 #[test]

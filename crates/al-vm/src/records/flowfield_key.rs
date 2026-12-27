@@ -7,7 +7,8 @@
 //! condition, `Ascending(false)`, `SetCurrentKey(Cnt, Id)`). An exist is pinned by corpus:"LT PW FlowField Key Rule"/FlowFieldKey_Statement_PerShape; a Decimal average, min
 //! and max and a lookup of a Text or Decimal field by corpus:"FFM Ops Tests"/FlowFieldSort_SetCurrentKeyFlowField_RowOrder, corpus:"FFM Ops Tests"/FlowFieldSort_FlowFieldFirstThenStoredField_RowOrder. Lookup FlowFields of a measured type are also
 //! served in any place of the key, and more than one, beside stored fields (assumption `flowfield-lookup-key-order`).
-//! Other FlowField kinds after another key field or beside a second FlowField are refused.
+//! Other FlowField kinds after another key field or beside a second FlowField are refused, and so is a range filter on a
+//! Code lookup under a key served by that assumption (issue 12244).
 //!
 //! the rows of a record keyed on a row-dependent FlowField, sorted by its value. Entry
 //! points: `runs`, `scan_flowfield_key`, `measured_lookup_key`, `write_on_lookup_key`.
@@ -180,6 +181,18 @@ impl Session {
             return Ok(calcs);
         }
         if self.measured_lookup_key(rec, t) {
+            // corpus PR 2964, the stored key cells with `A.1..AB`: BC includes `Ä1`, the runner's bounds do not (issue 12244).
+            let ranged = rec.borrow().filters.iter().find(|f| {
+                matches!(t.fields[f.field].ty, RtType::Code(_))
+                    && calc(f.field).is_some_and(|c| c.method == al_ir::CalcMethod::Lookup)
+                    && selects_by_order(&f.expr)
+            }).map(|f| f.field);
+            if let Some(field) = ranged {
+                return unsupported(format!(
+                    "a range filter on the Code lookup FlowField {} under a key with a lookup FlowField: the rows its bounds select are not those of BC",
+                    t.fields[field].name
+                ));
+            }
             assume(Assumption::FlowfieldLookupKeyOrder);
             return Ok(calcs);
         }
@@ -359,6 +372,20 @@ impl Session {
                 .find(|(p, _)| after.as_deref().is_none_or(|a| order(p, a) == Ordering::Less))
         };
         Ok(Some(hit.map(|(_, row)| row)))
+    }
+}
+
+/// Whether `e` selects rows by comparing a value with a bound, not only by equality.
+fn selects_by_order(e: &FilterExpr) -> bool {
+    match e {
+        FilterExpr::Range(a, b) => !matches!((a, b), (Some(a), Some(b))
+            if ops::compare(a, b).is_ok_and(|o| o == std::cmp::Ordering::Equal)),
+        FilterExpr::Lt(_) | FilterExpr::Le(_) | FilterExpr::Gt(_) | FilterExpr::Ge(_) => true,
+        FilterExpr::Or(all) | FilterExpr::And(all) => all.iter().any(selects_by_order),
+        FilterExpr::UnpinnedText(inner) | FilterExpr::UnpinnedMatch(inner, _) => {
+            selects_by_order(inner)
+        }
+        _ => false,
     }
 }
 
