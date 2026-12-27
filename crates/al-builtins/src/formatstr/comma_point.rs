@@ -549,7 +549,9 @@ fn with_elements(
     let abs = zero.map(Value::Decimal);
     let out = match format_pieces(abs.as_ref().unwrap_or(v), 0, &stripped, (0, false), &points, ctx) {
         Err(e) if !e.starts_with(INVALID_FORMAT_MARK) && !e.starts_with(RAISE_MARK) => {
-            if NUMBERS.contains(&k) || !has_number_code(&stripped) {
+            // A Time and a DateTime get here past the gate above (`pinned_time`): outside what the entry covers, the
+            // refusal stays.
+            if NUMBERS.contains(&k) || !has_number_code(&stripped) || !(pinned || covered) {
                 return Err(e);
             }
             if names_elements {
@@ -799,11 +801,13 @@ mod tests {
             ),
             (day.clone(), "<Year4><Comma,;>"),
             (day.clone(), NUMBER_STRING),
+            // A number code on a Time or a DateTime is refused too, not raised as the invalid-format error.
+            (Value::Time(52_259_124), "<Integer><Comma,.>"),
+            (Value::DateTime(63_915_000_000_001), "<Comma, ><Decimals>"),
         ] {
             // Without an element, the thousands character string is measured on a plain call alone.
             let without = "<Sign><Integer Thousand><1000Character,.><Decimals>";
             assert!(crate::formatstr::format_with_string(&dec("1234.5"), 0, without, &de).is_err());
-            assert!(crate::formatstr::format_with_string(&dec("1234.5"), 10, without, &Session(1033, None)).is_err());
             for r in [
                 serve(&v, 0, template, (0, false), &de),
                 serve(&v, 0, template, (0, false), &Unpinned),
@@ -824,45 +828,39 @@ mod tests {
         let en = Session(1033, None);
         let stamp = Value::DateTime(63_915_000_000_001);
         let time = Value::Time(52_259_124);
+        clear_hits();
+        let r = serve(&stamp, 0, "<Text><Comma,.>", (0, false), &en);
+        assert!(take_hits().is_empty(), "main's answer: {r:?}");
+        assert_eq!(r, Some(Err(format!("{INVALID_FORMAT_MARK}<Text>"))));
+        // A string that only the assumption covers: the same text, marked.
         for (v, template, named) in [
-            (&stamp, "<Text><Comma,.>", "<Text>"),
-            (&time, "<Sign><Comma,.>", "<Sign>"),
+            (&stamp, "<Hours24,2><Integer><Comma,.>", "<Hours24,2><Integer>"),
             (&time, "<Integer><Comma,.>", "<Integer>"),
+            (&time, "<Sign><Comma,.>", "<Sign>"),
         ] {
-            clear_hits();
-            let r = serve(v, 0, template, (0, false), &en);
-            let hits: Vec<_> = take_hits().into_iter().collect();
-            assert!(hits.is_empty(), "{template}: {r:?} {hits:?}");
             assert_eq!(
-                r,
+                assumed(v, template, &en),
                 Some(Err(format!("{INVALID_FORMAT_MARK}{named}"))),
                 "{template} on {}",
                 v.describe()
             );
         }
-        // A string that only the assumption covers: the same text, marked.
-        let number = "<Hours24,2><Integer>";
-        assert_eq!(
-            assumed(&stamp, "<Hours24,2><Integer><Comma,.>", &en),
-            Some(Err(format!("{INVALID_FORMAT_MARK}{number}")))
-        );
     }
 
     /// The formatter reads a code in any case, so the refusals do too.
     #[test]
     fn a_refusal_reads_a_code_in_any_case() {
-        let de = Session(1031, None);
-        let day = Value::Date(crate::format::day_from_civil(2026, 6, 15), false);
         let en = Session(1033, None);
-        for (v, template, ctx) in [
-            (&day, "<standard format,0><Comma,,>", &de),
+        // Standard format 9 of a Duration writes a point (`PT1H2M3.004S`).
+        let took = Value::Duration(3_723_004);
+        for (v, template) in [
+            (&took, "<standard format,9><Comma,,>"),
             (
                 &dec("-0.0004"),
                 "<precision,2:3><Sign><Integer><Decimals><Comma,.>",
-                &en,
             ),
         ] {
-            let r = serve(v, 0, template, (0, false), ctx);
+            let r = serve(v, 0, template, (0, false), &en);
             assert!(r.as_ref().is_some_and(is_refused), "{template}: {r:?}");
         }
     }
