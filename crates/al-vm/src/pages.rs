@@ -398,6 +398,7 @@ mod empty_part_rec;
 mod empty_part_rec_list;
 mod empty_part_rec_list_triggers;
 mod go_to_key_read_up;
+mod header_row_vars;
 mod hidden_part_journal;
 mod hidden_part_journal_code;
 mod host_moved_part_rec;
@@ -895,16 +896,18 @@ impl Session {
         Ok(())
     }
 
-    /// What the page variables bound to controls of the repeater hold now: (control index, value).
+    /// What the page variables bound to controls of the repeater, and outside it where `keeps_header_vars` says so, hold now:
+    /// (control index, value).
     fn row_var_values(&self, st: &St) -> Vec<(usize, Value)> {
         let engine = self.engine();
         let page = page_of(&engine, st);
+        let header = self.keeps_header_vars(st);
         let mut values = Vec::new();
         for i in 0..page.controls.len() {
             let Some((slot, owner, element)) = Self::control_var(page, i) else {
                 continue;
             };
-            if !self.in_repeater(st, i) {
+            if !self.in_repeater(st, i) && !(header && self.is_header_var(st, i)) {
                 continue;
             }
             let inst = self.owner_instance(st, owner);

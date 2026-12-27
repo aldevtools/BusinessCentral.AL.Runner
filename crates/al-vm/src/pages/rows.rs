@@ -478,6 +478,7 @@ impl Session {
             let mut s = st.borrow_mut();
             s.row_exprs.clear();
             s.row_exprs_live = row_exprs.is_some();
+            s.header_vars_live = true;
         }
         for i in 0..load_size() {
             let key = self.row_key(&rec)?;
