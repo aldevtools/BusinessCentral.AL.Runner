@@ -1638,32 +1638,19 @@ impl CorpusRuntime {
                             all.apply(&mut done.0);
                         }
                     } else {
-                        // The run again is the one reported, so `--explain` names its site.
-                        let (si, id) = (units[k].si, units[k].id);
-                        let mut observe = |name: &str, _: &Outcome, seen: &Observed| {
-                            details.insert((si, id, name.to_lowercase()), observed_detail(lowered, seen));
-                        };
-                        let trace: Option<&mut Observer> = opts.trace.then_some(&mut observe);
-                        let mut unit = units[k].clone();
-                        unit.onrun_pass = super::onrun::pass(&unit, Some(&after), false);
-                        r = run_unit(&engine, lowered, c.baseline.as_ref(), &unit, trace, limit);
                         let rerun = super::onrun::Rerun {
                             engine: &engine,
                             lowered,
-                            unit: &unit,
+                            unit: &units[k],
                             limit,
                             trace: opts.trace,
                             details: &mut details,
                         };
-                        let left = super::onrun::take_left();
-                        let served = super::onrun::serve(&after, &mut r, left, &|_| false, rerun);
-                        if let (Some(refused), Ok(done)) = (served.refused, &mut r.result) {
-                            refused.apply(&mut done.0);
-                        }
+                        r = rerun.after(&after, c.baseline.as_ref());
                         after.mark_read(&mut r);
                         r.note_carry(at, None);
                         chain_report.reruns.push(super::ChainEntry {
-                            id,
+                            id: units[k].id,
                             name: lowered.program.objects[units[k].oi].name.clone(),
                             why: if storage {
                                 super::RerunWhy::ReachesCarriedStorage

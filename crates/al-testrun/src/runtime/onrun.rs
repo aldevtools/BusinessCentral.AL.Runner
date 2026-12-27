@@ -119,6 +119,25 @@ pub(super) struct Rerun<'a> {
 pub(super) type Details = std::collections::HashMap<(usize, u32, String), explain::TestDetail>;
 
 impl Rerun<'_> {
+    /// The run again of a codeunit outside the carry chain, from `start`, what the chain left (`after`), with a second run
+    /// of its OnRun where it needs one. It is the run reported, so `--explain` names its sites.
+    pub(super) fn after(self, after: &After, start: Option<&al_vm::Baseline>) -> UnitResult {
+        let mut unit = self.unit.clone();
+        unit.onrun_pass = pass(&unit, Some(after), false);
+        let mut observe = |name: &str, _: &Outcome, seen: &run::Observed| {
+            let key = (unit.si, unit.id, name.to_lowercase());
+            self.details.insert(key, observed_detail(self.lowered, seen));
+        };
+        let observe: Option<&mut Observer> = self.trace.then_some(&mut observe);
+        let mut r = run_unit(self.engine, self.lowered, start, &unit, observe, self.limit);
+        let left = take_left();
+        let served = serve(after, &mut r, left, &|_| false, Rerun { unit: &unit, ..self });
+        if let (Some(refused), Ok(done)) = (served.refused, &mut r.result) {
+            refused.apply(&mut done.0);
+        }
+        r
+    }
+
     /// Runs the codeunit from `state` in a new session and gives back what [`Rerun::details`] gets for the tests that take
     /// their result from it. Nothing of the run reaches a later codeunit: not its single instances, its carry or the
     /// writes a stopped run notes.

@@ -1583,8 +1583,7 @@ fn run_codeunit_inner(
             !codeunit_steps.is_empty() || on_run_refused.is_some() || super::onrun::runs_twice(lowered, object),
             changes_from,
             &skipped_installs,
-            &scratch.after_refused,
-            scratch.onrun_end,
+            (&scratch.after_refused, scratch.onrun_end),
         );
     }
     super::numbers_taken::carry_left(&session, obj, onrun_left, onrun_from, &skipped_installs);
@@ -1689,9 +1688,8 @@ fn carry_disabled(
     from_start: bool,
     changes_from: u64,
     skipped_installs: &[al_vm::SkippedInstall],
-    ran: &[(String, Vec<after_refused::Step>)],
-    // See `Scratch::onrun_end`.
-    onrun_end: Option<u64>,
+    // See `Scratch::onrun_end` for the second.
+    (ran, onrun_end): (&[(String, Vec<after_refused::Step>)], Option<u64>),
 ) {
     let obj = &lowered.program.objects[object];
     let runner_disabled = runner.is_some();
