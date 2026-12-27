@@ -270,8 +270,9 @@ fn a_descending_part_without_row_triggers_steps_back_at_the_open() {
     assert!(one.contains("PF=>< | PN1=0 | PN-1=0]"), "{one}");
     // A filter lands from the first row of the view: no step back (KDPP2E/G_SEL2_OK_1 `G[2F-:11 2N1=0:1]`).
     let one_row = ("AddLine('S1', 2, 1); AddLine('S2', 1, 1); ", "");
-    let filtered = calls_on_lookup("", "OK", &[&descending[..], &[one_row]].concat());
-    assert!(filtered.contains("filter [PF- | PN1=0]"), "{filtered}");
+    // `Next()` there asks the page nothing (KDPP2R/G_NEXT2_SEL2_OK_1 `NEXT2=0[]`).
+    let filtered = calls_on_lookup("Lookup.Lines.Next()", "OK", &[&descending[..], &[one_row]].concat());
+    assert!(filtered.contains("filter [PF- | PN1=0] step []"), "{filtered}");
     let moves = "Lookup.Lines.GoToKey('S2', 1); Lookup.Lines.Last(); Lookup.Lines.First()";
     let moved = calls_on_lookup(moves, "OK", &[&descending[..], &[UNFILTERED]].concat());
     assert!(moved.contains("step [] "), "{moved}");

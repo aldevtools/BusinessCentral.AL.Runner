@@ -618,11 +618,11 @@ impl Session {
         let from_start = st.borrow().landed_from_view_start;
         if find_page {
             let no_row_triggers = !self.declares(st, "onaftergetrecord") && !self.declares(st, "onaftergetcurrrecord");
+            let reads_down = rec.borrow().ascending || (from_start && self.follows_lookup_rule(st));
             if no_row_triggers
                 && view_ended_at_open
                 && walked == 0
-                && !(from_start && self.follows_lookup_rule(st))
-                && !rec.borrow().ascending
+                && !reads_down
                 && self.filtered_find_list_without_row_triggers(st)
             {
                 // A List with OnFindRecord, a descending filtered SourceTableView and no row trigger that opens on the last row of
@@ -673,7 +673,7 @@ impl Session {
             let ascending_find_list_ended = no_row_triggers
                 && view_ended_at_open
                 && !fills_a_load(keys.len())
-                && rec.borrow().ascending
+                && reads_down
                 && self.filtered_find_list_without_row_triggers(st);
             if no_row_triggers && (walked > 0 || ascending_find_list_ended) {
                 // A find page with no row trigger puts its first row back and probes once (corpus:"LT ListRows OpenNone":
