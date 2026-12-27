@@ -398,7 +398,8 @@ impl Session {
         {
             return false;
         }
-        // A part that is not shown stands among `parts` too: no part, and no group around one, sets Visible.
+        // A part with Visible = false is not among the open parts, so every part control of the page is read: neither it
+        // nor a group around it sets Visible to anything but true.
         let always_shown = |mut i: usize| loop {
             let c = &page.controls[i];
             let shown = c
@@ -411,17 +412,25 @@ impl Session {
             i = parent;
         };
         let parts = host.borrow().parts.clone();
-        parts.iter().filter(|(i, _)| *i != link).all(|(i, child)| {
-            let linked = page.controls[*i]
+        let mut others = page
+            .controls
+            .iter()
+            .enumerate()
+            .filter(|(i, c)| c.part_page.is_some() && *i != link);
+        others.all(|(i, c)| {
+            let linked = c
                 .part_link
                 .as_ref()
                 .is_some_and(|l| !l.entries.is_empty() && l.provider.is_none());
-            self.is_list(child)
-                && linked
-                && always_shown(*i)
-                && !self.declares_or_ext_declares(child, "onaftergetrecord")
-                && !self.declares_or_ext_declares(child, "onaftergetcurrrecord")
-                && !engine.events.any_subscriber_of(child.borrow().object as usize)
+            linked
+                && always_shown(i)
+                && parts.iter().any(|(at, child)| {
+                    *at == i
+                        && self.is_list(child)
+                        && !self.declares_or_ext_declares(child, "onaftergetrecord")
+                        && !self.declares_or_ext_declares(child, "onaftergetcurrrecord")
+                        && !engine.events.any_subscriber_of(child.borrow().object as usize)
+                })
         })
     }
 }
