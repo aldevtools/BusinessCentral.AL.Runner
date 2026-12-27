@@ -1045,8 +1045,7 @@ impl Session {
         }
     }
 
-    /// The source-table filters of a formula's where-conditions for `rec`, as the source table's columns compare them: a Sum or Count over a
-    /// Decimal field sees the row stored cut (`decimal_column::read_filters`; cells `Flow` `sum_k28` 10, `cnt_k28` 1, `flowfilter_*`).
+    /// The source-table filters of a formula's where-conditions for `rec`, for the read of its method (`decimal_column::fetch_filters`).
     /// A Lookup fetches its row, so a one-value condition on the whole primary key compares the value as given and finds nothing, while
     /// Exist, Min, Max, Average, Sum and Count compare it cut (corpus-pr2655:"DKR FlowField Tests"
     /// `FlowFieldLookup_WholePrimaryKeyFindsNothing`, `FlowField_LongValueCutToTwentyDecimals_FindsRowTwo`).
@@ -1057,12 +1056,8 @@ impl Session {
         stack: &mut CalcStack,
     ) -> Result<Vec<FieldFilter>, Signal> {
         let mut filters = self.calc_filters_as_set(rec, calc, stack)?;
-        if let (Some(t), Some(schema)) = (
-            self.engine.tables[calc.table].as_ref(),
-            self.engine.program.objects[calc.table].table.as_ref(),
-        ) {
-            let set = calc.method != ir::CalcMethod::Lookup;
-            crate::decimal_column::read_filters(t, schema, &mut filters, Some(set))?;
+        if let (Some(t), ir::CalcMethod::Lookup) = (self.engine.tables[calc.table].as_ref(), calc.method) {
+            crate::decimal_column::fetch_filters(t, &mut filters);
         }
         Ok(filters)
     }
@@ -1426,7 +1421,6 @@ impl Session {
     /// dropped: they hold no data and never constrain their own table (corpus
     /// corpus:"CFF Tests"/Record_FindFirst_FlowFilterSet_DoesNotConstrainTheRecordItself).
     pub(crate) fn split_filters(&self, rec: &Rec) -> Result<(Vec<FieldFilter>, Vec<FieldFilter>), Signal> {
-        let statement = self.decimal_statement(rec);
         let r = rec.borrow();
         al_builtins::xport_view::rows_read(&r);
         let fields = &self.engine.program.objects[r.table as usize]
@@ -1451,7 +1445,6 @@ impl Session {
                 self.engine.program.objects[r.table as usize].table.as_ref(),
             ) {
                 crate::sqltime::round_filters(t, schema, &mut stored);
-                crate::decimal_column::read_filters(t, schema, &mut stored, statement)?;
             }
         }
         Ok((stored, flow_fields))

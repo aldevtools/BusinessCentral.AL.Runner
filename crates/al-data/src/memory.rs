@@ -567,6 +567,22 @@ impl MemStore {
         })
     }
 
+    /// `filters` as this store compares them with its rows: `@` alone ([`MemStore::at_sign_alone_read`]), and for the database each Decimal
+    /// value as the column holds it ([`crate::decimal_column::compared`]). Every read and every check of a row against filters passes here.
+    pub fn compared_filters<'a>(
+        &self,
+        t: &TableDef,
+        filters: &'a [FieldFilter],
+        row_check: bool,
+    ) -> std::borrow::Cow<'a, [FieldFilter]> {
+        let filters = self.at_sign_alone_read(t, filters, row_check);
+        if self.database {
+            crate::decimal_column::compared(t, filters)
+        } else {
+            filters
+        }
+    }
+
     /// A read that selects rows through a filter whose matching is not pinned is refused (see `FilterExpr::UnpinnedMatch`).
     fn unpinned_match_read(filters: &[FieldFilter]) -> Result<(), StoreError> {
         match al_builtins::filter::unpinned_match(filters) {
@@ -622,9 +638,11 @@ impl MemStore {
     }
 
     /// `row` as this store keeps it ([`MemStore::as_database`]), with its held columns written down (`note_held`). Every
-    /// write of a row into `t` passes here, so no write path keeps a value a read must refuse without the note.
+    /// write of a row into `t` passes here, so no write path keeps a value a read must refuse without the note, and none keeps
+    /// more decimals than the column of the database has ([`crate::decimal_column::store`]).
     fn kept(&mut self, t: &TableDef, mut row: Row) -> Row {
         if self.database {
+            crate::decimal_column::store(t, &mut row);
             for v in row.iter_mut() {
                 if let Value::Decimal(d) = v {
                     *d = d.normalize();
@@ -1690,9 +1708,9 @@ impl Store for MemStore {
         if let Some(v) = self.virtual_of(t) {
             return v.next(self, cx, t, scan);
         }
-        let at_sign = self.at_sign_alone_read(t, scan.filters, false);
+        let compared = self.compared_filters(t, scan.filters, false);
         let scan = &Scan {
-            filters: &at_sign,
+            filters: &compared,
             ..scan.clone()
         };
         self.unknown_read(cx, t, scan.filters, t.keys.get(scan.key).map_or(&[], |k| k.as_slice()))?;
@@ -1719,7 +1737,7 @@ impl Store for MemStore {
         if self.virtual_of(t).is_some() {
             return Err(self.read_only(t, "DeleteAll"));
         }
-        let f = &*self.at_sign_alone_read(t, f, false);
+        let f = &*self.compared_filters(t, f, false);
         self.unknown_read(cx, t, f, &[])?;
         Self::unpinned_match_read(f)?;
         Self::code_storage_read(t, f, &[])?;

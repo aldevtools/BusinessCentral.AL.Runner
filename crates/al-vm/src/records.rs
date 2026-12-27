@@ -1361,13 +1361,8 @@ impl Session {
             return Ok(None);
         }
         let cx = self.cx_for(rec, t)?;
-        // The unique keys of a database table compare the values the columns hold: a Decimal value of more than 20 decimals cut
-        // (RcAGetFind.al Record_Insert_UniqueDecimalCollision_ReturnsFalse, Record_Modify_UniqueDecimalCollision_ReturnsFalse, Record_Rename_UniqueDecimalCollision_ThrowsRecordExists).
-        let mut held = row.to_vec();
-        if !rec.borrow().temporary {
-            crate::decimal_column::store(t, &mut held);
-        }
-        let row = held.as_slice();
+        // The unique keys of a database table compare the values the columns hold (al-data `MemStore::compared_filters`): a Decimal value of more
+        // than 20 decimals cut (RcAGetFind.al Record_Insert_UniqueDecimalCollision_ReturnsFalse, Record_Modify_UniqueDecimalCollision_ReturnsFalse, Record_Rename_UniqueDecimalCollision_ThrowsRecordExists).
         if own.is_none() {
             let pk = self.sql_key(rec, t, row);
             if self
@@ -1779,7 +1774,7 @@ impl Session {
         self.coverage_read(t, temporary)?;
         let key = rec.borrow().key;
         // Filters on FlowFilter fields drop out; those on FlowFields are checked per row.
-        let (filters, flow_field_filters) = self.split_filters(rec)?;
+        let (filters, flow_field_filters) = self.row_read_filters(rec, t)?;
         let marked_only = rec.borrow().marked_only;
         let cx = self.cx_for(rec, t)?;
         let mut after = after;
@@ -1814,12 +1809,12 @@ impl Session {
     /// Whether `row` passes the record's filters (every group), its FlowField filters and
     /// MarkedOnly. A filter answer that rests on the letters `Æ` or `É` is measured only for the rows of the database.
     pub(crate) fn row_passes(&mut self, rec: &Rec, t: &TableDef, row: &[Value]) -> Result<bool, Signal> {
-        let (filters, flow_field_filters) = self.split_filters(rec)?;
+        let (filters, flow_field_filters) = self.row_read_filters(rec, t)?;
         let store = self.store_of(rec).0;
         let normal_record = store.holds_normal_records();
         // `@` alone as BC checks a row it found against the filters (al-data `MemStore::at_sign_alone_read`; Find('='),
         // AtSignAloneReads.al:314, :698).
-        let filters = store.at_sign_alone_read(t, &filters, true);
+        let filters = store.compared_filters(t, &filters, true);
         if !al_builtins::filter::all_match_on(&filters, row, normal_record)? {
             return Ok(false);
         }
@@ -1928,8 +1923,8 @@ impl Session {
         self.auto_calculate(rec)
     }
 
-    /// The Date, Time and DateTime values of a database table's row as its SQL columns hold them (`sqltime`), and its Decimal
-    /// values (`decimal_column`): `Some` error for a value the column cannot hold. A temporary table keeps the values as they are.
+    /// The Date, Time and DateTime values of a database table's row as its SQL columns hold them (`sqltime`): `Some` error for a value the
+    /// column cannot hold. A temporary table keeps the values as they are. The store cuts the Decimal values (al-data `decimal_column`).
     fn sql_columns(
         &self,
         rec: &Rec,
@@ -1943,10 +1938,7 @@ impl Session {
         let engine = self.engine.clone();
         let schema = engine.program.objects[t.object as usize].table.as_ref().expect("table");
         match crate::sqltime::store(t, schema, &|i| self.field_caption(t, i), &caption, row)? {
-            crate::sqltime::Stored::Fits => {
-                crate::decimal_column::store(t, row);
-                Ok(None)
-            }
+            crate::sqltime::Stored::Fits => Ok(None),
             crate::sqltime::Stored::Bad(bad) => Ok(Some(*bad)),
         }
     }

@@ -1284,8 +1284,8 @@ pub struct Session {
     /// `Session::begin_al_record_call`): the one fact of an AL call site the system FlowField permission reads
     /// (permission_system_flowfield.rs).
     pub(crate) al_record_call: Option<(usize, al_builtins::record_op::RecordOp)>,
-    /// The record method AL code runs on a Record or a RecordRef (`Session::begin_decimal_read`): read by `decimal_column` only.
-    pub(crate) decimal_read_op: Option<(usize, al_builtins::record_op::RecordOp)>,
+    /// The record (its address) whose rows the running statement reads as a set (`Session::begin_set_read`): read by `decimal_column` only.
+    pub(crate) decimal_set_read: Option<usize>,
     /// The source table (object index) of a page while it opens (`open_page_as`): a read the page makes of it, when the table is
     /// empty, raises nothing (`Session::page_open_read_allowed`).
     pub(crate) permission_opening_source: Option<usize>,
@@ -1736,7 +1736,7 @@ impl Session {
             permission_page_calc: false,
             find_first_read: false,
             al_record_call: None,
-            decimal_read_op: None,
+            decimal_set_read: None,
             permission_opening_source: None,
             report_refusal_after_denial: None,
             permission_caller: None,
@@ -2427,7 +2427,7 @@ impl Session {
         // `ret_used`: the callee's builtins must not change it.
         let ret_used = self.ret_used;
         // No record statement runs inside the routine until it starts one (`decimal_column`: a page it opens reads as its own).
-        let statement = self.decimal_read_op.take();
+        let statement = self.decimal_set_read.take();
         let r = if facts.publisher {
             // [CommitBehavior] on the event declaration governs the subscribers the raise runs: Ignore drops their Commit, Error
             // raises the commit error (corpus:"LT CU Commit Tests" SP_CommitBehaviorIgnore_OnIntegrationEvent_*,
@@ -2435,7 +2435,7 @@ impl Session {
             // attribute text on a publisher is refused.
             if facts.odd_attributes {
                 self.depth -= 1;
-                self.decimal_read_op = statement;
+                self.decimal_set_read = statement;
                 return Err(Signal::Unsupported(
                     "an event publisher with a CommitBehavior or ErrorBehavior attribute other than one CommitBehavior Ignore or Error"
                         .into(),
@@ -2452,7 +2452,7 @@ impl Session {
             self.call_inner(object, routine, instance, args, facts)
         };
         self.ret_used = ret_used;
-        self.decimal_read_op = statement;
+        self.decimal_set_read = statement;
         self.depth -= 1;
         // ADR-040: a look at the output of a report that was never produced, made where the builtin could not refuse it
         // (a parser or a hash reading a stream, `Format` of a Blob), ends the run when the outermost call returns:

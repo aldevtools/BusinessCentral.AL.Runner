@@ -10,6 +10,7 @@
 
 pub mod code_storage;
 pub mod contract;
+pub mod decimal_column;
 pub mod memory;
 pub(crate) mod pmap;
 
