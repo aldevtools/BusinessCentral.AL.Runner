@@ -34,6 +34,7 @@ table 50101 "LT R6 Line"
     {
         key(PK; Doc, "Line No.") { Clustered = true; }
         key(ByCust; Cust) { }
+        key(ByNote; Note) { }
     }
 }
 
@@ -43,6 +44,18 @@ codeunit 50100 "LT R6 Log"
 
     var
         Lines: Text;
+        CurrentSortKey: Text;
+
+    // The key the part of "LT R8 Ro H" sorts by when it opens.
+    procedure SetSortKey(NewSortKey: Text)
+    begin
+        CurrentSortKey := NewSortKey;
+    end;
+
+    procedure SortKey(): Text
+    begin
+        exit(CurrentSortKey);
+    end;
 
     procedure Add(Line: Text)
     begin

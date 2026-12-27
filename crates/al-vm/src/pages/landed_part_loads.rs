@@ -40,6 +40,31 @@ impl Session {
         Ok(self.editable_part(st)? && self.rows_past_load(st, down)?)
     }
 
+    /// Whether an Update is measured on the part `st`, which is not editable and holds a full load or more, sorted by another key than
+    /// the primary key: a part without OnFindRecord sorted by its link field alone, on the last row it holds, with more rows than a load
+    /// in both orders (HOKAP1R/LAST_M2_SEL_OK_21 and _45, HOKDP1R/LAST_M2_SEL_OK_21 and _45) and with one full load in descending order
+    /// (SOKDP1R/NX19_M2_SEL_OK_20).
+    pub(super) fn update_measured_on_held_loads(&self, st: &St) -> Result<bool, Signal> {
+        if self.editable_part(st)? || self.declares(st, "onfindrecord") {
+            return Ok(false);
+        }
+        let more_than_a_load = st.borrow().window.len() > load_size();
+        if !more_than_a_load && self.page_rec(st).borrow().ascending {
+            return Ok(false);
+        }
+        Ok(self.sorted_by_link_field(st)? && self.stands_on(st, st.borrow().window.last())?)
+    }
+
+    /// Whether the sort key of the part `st` is the one field its SubPageLink binds.
+    fn sorted_by_link_field(&self, st: &St) -> Result<bool, Signal> {
+        let (host, control) = Self::tree_root(st);
+        let engine = self.engine();
+        let link = control.and_then(|c| page_of(&engine, &host).controls[c].part_link.as_ref());
+        let rec = self.page_rec(st);
+        let key = &self.table(&rec)?.keys[rec.borrow().key];
+        Ok(link.is_some_and(|l| matches!(l.entries.as_slice(), [ir::LinkEntry::Field(bound, _)] if key[..] == [*bound])))
+    }
+
     /// How many rows the part `st` holds above the row it stands on.
     fn rows_held_above(&self, st: &St) -> Result<usize, Signal> {
         let stands_on = self.row_key(&self.page_rec(st))?;

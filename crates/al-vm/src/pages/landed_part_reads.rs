@@ -292,8 +292,17 @@ impl Session {
         Ok(())
     }
 
-    fn end_landings(st: &St) {
+    /// The rule ends for the whole page tree of `st`, from here on every part reads as on main. A landing from `-` left out a read main
+    /// makes, so each part with such a landing runs its pending read first, the last part first; the open of a descending part keeps
+    /// main's reads.
+    fn end_landings(&mut self, st: &St) -> Result<(), Signal> {
+        for part in self.landed_parts(st).iter().rev() {
+            if part.borrow().find_window_at_view_start {
+                self.read_pending_row(part)?;
+            }
+        }
         Self::tree_root(st).0.borrow_mut().lookup_reads = LookupReads::Ended;
+        Ok(())
     }
 
     /// The test's call `call` on the page of `st` starts. An action of the host runs the pending read of every part, an action of a
@@ -301,7 +310,7 @@ impl Session {
     pub(super) fn landed_parts_before_call(&mut self, st: &St, call: Option<TestCall>) -> Result<(), Signal> {
         let Some(call) = call else { return Ok(()) };
         if Self::tree_root(st).0.borrow().lookup_reads == LookupReads::Closing {
-            Self::end_landings(st);
+            self.end_landings(st)?;
         }
         Self::selection_before_call(st, call, Self::invokes_close(st));
         if call == TestCall::Other(PageMethod::Invoke) && self.on_new_line_after_only_row(st) {
@@ -327,14 +336,10 @@ impl Session {
                 self.read_pending_row(part)?;
             }
         }
-        if self.ends_landing(st, &landed, call)? {
-            // Only a landing from `-` left out the read main makes; the open of a descending part keeps main's reads.
-            for part in landed.iter().rev().filter(|p| p.borrow().find_window_at_view_start) {
-                self.read_pending_row(part)?;
-            }
-            Self::end_landings(st);
+        match self.ends_landing(st, &landed, call)? {
+            true => self.end_landings(st),
+            false => Ok(()),
         }
-        Ok(())
     }
 
     /// Whether the test's Invoke that starts is the one of `OK()` or `Cancel()` of the host.
@@ -382,7 +387,7 @@ impl Session {
     }
 
     /// Whether `st` stands on `held`, a row of its window.
-    fn stands_on(&self, st: &St, held: Option<&WindowRow>) -> Result<bool, Signal> {
+    pub(super) fn stands_on(&self, st: &St, held: Option<&WindowRow>) -> Result<bool, Signal> {
         let stands_on = self.row_key(&self.page_rec(st))?;
         Ok(held.is_some_and(|w| Self::same_key(&w.key, &stands_on)))
     }
@@ -403,9 +408,9 @@ impl Session {
 
     /// An Update in the OnValidate of a page variable of the host reached the part `part`. It reads again on a part sorted by its primary
     /// key (UHP3R/F_M2_OK_3), and on another one that holds one load of an ascending view and stands on its first row
-    /// (OKAP1E/O3_SLNK_M2_SEL_OK_2) or is not editable and holds more loads (OKAP1R/LAST_M2_SEL_OK_21). In the other states of such a
+    /// (OKAP1E/O3_SLNK_M2_SEL_OK_2) or is not editable and holds more (`update_measured_on_held_loads`). In the other states of such a
     /// part BC leaves out the pending read at some row counts (OKAP3E/LAST_M2_SEL_OK_2 `M2[hVal R2 F=>:12 ...]`,
-    /// OKDP1E/O3_SLNK_M2_SEL_OK_21): the rule ends there.
+    /// OKDP1E/O3_SLNK_M2_SEL_OK_21) or nobody measured it: the rule ends there.
     fn landed_part_after_update(&mut self, part: &St) -> Result<bool, Signal> {
         if !self.is_landed_part(part) {
             return Ok(false);
@@ -418,10 +423,10 @@ impl Session {
         let measured = primary
             || match Self::loads_held(part) {
                 1 => ascending && self.stands_on(part, part.borrow().window.first())?,
-                _ => !self.editable_part(part)?,
+                _ => self.update_measured_on_held_loads(part)?,
             };
         if !measured {
-            Self::end_landings(part);
+            self.end_landings(part)?;
             return Ok(false);
         }
         self.landed_part_reads_again(part)
@@ -466,7 +471,7 @@ impl Session {
             self.read_row(st)?;
             // What the close reads after it is measured with OK alone, so the rule ends here (NAPP1E/NEXT2_SEL2_CA_1: BC reads
             // less at a Cancel on the new line's part than the rule does).
-            Self::end_landings(st);
+            self.end_landings(st)?;
             return Ok(true);
         }
         if !self.is_landed_part(st) {
