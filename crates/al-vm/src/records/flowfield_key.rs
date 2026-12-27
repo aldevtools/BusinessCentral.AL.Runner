@@ -8,7 +8,8 @@
 //! and max and a lookup of a Text or Decimal field by corpus:"FFM Ops Tests"/FlowFieldSort_SetCurrentKeyFlowField_RowOrder, corpus:"FFM Ops Tests"/FlowFieldSort_FlowFieldFirstThenStoredField_RowOrder. Lookup FlowFields of a measured type are also
 //! served in any place of the key, and more than one, beside stored fields (assumption `flowfield-lookup-key-order`).
 //! Other FlowField kinds after another key field or beside a second FlowField are refused, and so is a range filter on a
-//! Code lookup under a key served by that assumption (issue 12244).
+//! Code lookup under a key served by that assumption (issue 12244). So is a lookup of a Code field stored as a number
+//! (issue 12277).
 //!
 //! the rows of a record keyed on a row-dependent FlowField, sorted by its value. Entry
 //! points: `runs`, `scan_flowfield_key`, `measured_lookup_key`, `write_on_lookup_key`.
@@ -100,7 +101,7 @@ impl Session {
 
     /// Whether the key of `rec` holds Lookup FlowFields of a measured type, and otherwise stored fields only, on a record
     /// that is not temporary: the keys whose rows `order_lookup_key` measures. No lookup of a Code field stored as a
-    /// number (`SQLDataType`) is measured (issue ISSUE).
+    /// number (`SQLDataType`) is measured (issue 12277).
     pub(crate) fn measured_lookup_key(&self, rec: &Rec, t: &TableDef) -> bool {
         let r = rec.borrow();
         if r.temporary {

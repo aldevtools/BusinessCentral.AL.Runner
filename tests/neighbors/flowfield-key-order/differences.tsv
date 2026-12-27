@@ -1,6 +1,10 @@
 # One row per test whose outcome differs between main and this branch. Sources are BC cells:
 # "LT FKO Tests" (corpus PR 2491), "REC CKF Tests" (corpus PR 2957), the order and write cells of corpus PR 2964. The LKN
 # rows are the shapes next to them.
+LKN Num Tests::VariantPrimaryKeyBehindALookup_OrdersByNumber	ASSUMED flowfield-lookup-key-order corpus PR 2964 (open): a lookup key orders every place like a stored key
+LKN Num Tests::IntegerFieldBeforeALookup_OrdersByNumber	ASSUMED flowfield-lookup-key-order corpus PR 2964 (open): a lookup key orders every place like a stored key
+LKN Num Tests::LookupKey_ThroughSetTable_Walks	ASSUMED flowfield-lookup-key-order corpus PR 2964 (open): SetTable keeps the key
+LKN Num Tests::LookupKey_ThroughSetTable_DeleteNotRun	REFUSED Record.Delete(): after SetCurrentKey on a FlowField
 LKN Tests::CodeLookup_DeleteOnTheKey_StaysNotRun	REFUSED Record.Delete(): after SetCurrentKey on a FlowField
 LKN Tests::CodeLookup_DeleteAllInOnModify_NotRun	REFUSED Record.DeleteAll(): after SetCurrentKey on a FlowField
 LKN Tests::CodeLookup_LettersAndDigits_Runs	ASSUMED flowfield-lookup-key-order corpus PR 2957: Code lookup rows
