@@ -16,3 +16,5 @@ HR Tests::TypedValueAfterAFullLoadRefresh	REFUSED CurrPage.Update on a page that
 HR Move Tests::FirstDropsToARow_TheNextRowStays	ASSUMED list-header-filter-new-line (corpus PR 2937) served on the 28 series (cell q_RC_3_R23N_FNN of the standalone run), refused where Next does not stay on the left row
 HR Move Tests::NextOntoARowAfterADrop	ASSUMED list-header-filter-new-line (corpus PR 2937) served on the 28 series (cell q_RC_3_R23N_FNN of the standalone run), refused where Next does not stay on the left row
 HR Move Tests::FirstDropsThreeRowsToTheStoredRow	ASSUMED list-header-filter-new-line (corpus PR 2937) served on the 28 series (cell q_NRC_3_R0N_FNN of the standalone run), refused where Next does not stay on the left row
+HR Move Tests::PreviousFromTheStoredRow	ASSUMED list-header-filter-new-line (corpus PR 2937) SaveRecord alone, then Previous (cell p_RC_3_Aft_P of the standalone run)
+HR Move Tests::FirstAfterAModifyOfARowThatStays	ASSUMED list-header-filter-new-line (corpus PR 2937) a modified row that stays in the view does not refuse (cell q_RC_3_R2S_FNN of the standalone run)

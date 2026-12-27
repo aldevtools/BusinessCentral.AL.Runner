@@ -63,6 +63,16 @@ page 50160 "HR Ranked"
     {
         area(Processing)
         {
+            action(KeepLast)
+            {
+                trigger OnAction()
+                begin
+                    Rec."No." := 'Z9';
+                    Rec.Batch := 1;
+                    Rec.Note := 'x';
+                    CurrPage.SaveRecord();
+                end;
+            }
             action(KeepSecond)
             {
                 trigger OnAction()
@@ -364,6 +374,40 @@ codeunit 50161 "HR Move Tests"
         Trace.Take();
         P.First();
         Check(P.NoCtl.Value() + ':' + Trace.Take(), 'K001A:RK001;RK002;RK003;RK001A;RK001A;CK001A;');
+    end;
+
+    [Test]
+    procedure PreviousFromTheStoredRow()
+    var
+        P: TestPage "HR Ranked";
+        Trace: Codeunit "HR Move Trace";
+    begin
+        Seed(1);
+        P.OpenEdit();
+        P.BatchCtl.SetValue(1);
+        P.KeepLast.Invoke();
+        Trace.Take();
+        P.Previous();
+        Check(P.NoCtl.Value() + ':' + Trace.Take(), 'K003:RK003;RK003;CK003;');
+    end;
+
+    [Test]
+    procedure FirstAfterAModifyOfARowThatStays()
+    var
+        P: TestPage "HR Ranked";
+        Row: Record "HR Ranked Row";
+        Trace: Codeunit "HR Move Trace";
+    begin
+        Seed(1);
+        P.OpenEdit();
+        P.BatchCtl.SetValue(1);
+        P.KeepSecond.Invoke();
+        Row.Get('K002');
+        Row.Note := 'm';
+        Row.Modify();
+        Trace.Take();
+        P.First();
+        Check(P.NoCtl.Value() + '/' + P.NoteCtl.Value() + ':' + Trace.Take(), 'K002/m:RK001;RK002;RK002;CK002;');
     end;
 
     [Test]
