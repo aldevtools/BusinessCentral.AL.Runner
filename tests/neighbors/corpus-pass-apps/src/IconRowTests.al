@@ -1,6 +1,17 @@
 // Reads of Tenant Media next to the icon row of a JPEG app logo (assumption app-logo-jpeg-sizes): a count of the row
 // marks nothing, every read that returns it or depends on its assumed columns still marks.
 
+table 78722 "PA Icon Bytes"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; Content; Blob) { }
+    }
+}
+
 table 78720 "PA Icon Row"
 {
     DataClassification = SystemMetadata;
@@ -32,19 +43,37 @@ codeunit 78721 "PA Icon Row Tests"
     Subtype = Test;
     TestPermissions = Disabled;
 
+    local procedure WriteHex(var OutStr: OutStream; Hex: Text)
+    var
+        Digits: Text;
+        One: Byte;
+        i: Integer;
+    begin
+        Digits := '0123456789ABCDEF';
+        for i := 1 to StrLen(Hex) div 2 do begin
+            One := 16 * (StrPos(Digits, CopyStr(Hex, 2 * i - 1, 1)) - 1) + StrPos(Digits, CopyStr(Hex, 2 * i, 1)) - 1;
+            OutStr.Write(One);
+        end;
+    end;
+
     // The 8 x 8 JFIF logo of the corpus fixture app E, imported as Guided Experience imports an app's logo.
     local procedure ImportIcon(): Guid
     var
         Row: Record "PA Icon Row";
-        Base64Convert: Codeunit "Base64 Convert";
-        TempBlob: Codeunit "Temp Blob";
+        Holder: Record "PA Icon Bytes" temporary;
         OutStr: OutStream;
         InStr: InStream;
     begin
         Row.DeleteAll();
-        TempBlob.CreateOutStream(OutStr);
-        Base64Convert.FromBase64('/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAMCAgMCAgMDAwMEAwMEBQgFBQQEBQoHBwYIDAoMDAsKCwsNDhIQDQ4RDgsLEBYQERMUFRUVDA8XGBYUGBIUFRT/2wBDAQMEBAUEBQkFBQkUDQsNFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBT/wAARCAAIAAgDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAT/xAAYEAEAAwEAAAAAAAAAAAAAAAAAARdTof/EABUBAQEAAAAAAAAAAAAAAAAAAAYH/8QAGhEAAgIDAAAAAAAAAAAAAAAAAAUWUlOR8P/aAAwDAQACEQMRAD8AmquceAJPMXGXtiqOr6H/2Q==', OutStr);
-        TempBlob.CreateInStream(InStr);
+        Holder.Content.CreateOutStream(OutStr);
+        WriteHex(OutStr, 'FFD8FFE000104A46494600010100000100010000FFDB0043000302020302020303030304030304050805050404050A070706');
+        WriteHex(OutStr, '080C0A0C0C0B0A0B0B0D0E12100D0E110E0B0B1016101113141515150C0F171816141812141514FFDB004301030404050405');
+        WriteHex(OutStr, '09050509140D0B0D141414141414141414141414141414141414141414141414141414141414141414141414141414141414');
+        WriteHex(OutStr, '1414141414141414FFC00011080008000803012200021101031101FFC4001500010100000000000000000000000000000004');
+        WriteHex(OutStr, 'FFC40018100100030100000000000000000000000000011753A1FFC4001501010100000000000000000000000000000607FF');
+        WriteHex(OutStr, 'C4001A1100020203000000000000000000000000000516525391F0FFDA000C03010002110311003F009AAB9C78024F317197');
+        WriteHex(OutStr, 'B62A8EAFA1FFD9');
+        Holder.Content.CreateInStream(InStr);
         Row.Id := 1;
         Row.Icon.ImportStream(InStr, CreateGuid());
         Row.Insert();
