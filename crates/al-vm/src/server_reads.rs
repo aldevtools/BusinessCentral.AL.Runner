@@ -52,6 +52,19 @@ fn platform_table(id: u32) -> Option<Platform> {
     }
 }
 
+/// Whether a cell has this read of the computed or live platform table `id`, with a filter or without one (corpus PR 2939: the
+/// Table_*, TableRaw_* and Virtual_* cells of codeunit 99506). Active Session: Count, IsEmpty, FindFirst and Get. Integer, Date,
+/// AllObj and Field: IsEmpty, FindFirst and Get; with a filter also Count, FindSet, Find('-') and FindLast; without one a Count of
+/// AllObj and Field only.
+fn has_cell(id: u32, held: Platform, kind: Kind, filtered: bool) -> bool {
+    match kind {
+        Kind::IsEmpty | Kind::FindFirst | Kind::Get => true,
+        Kind::Count => held == Platform::Live || filtered || matches!(id, 2000000038 | 2000000041),
+        Kind::Set | Kind::Find | Kind::FindLast => held == Platform::Computed && filtered,
+        _ => false,
+    }
+}
+
 fn is_count_or_end(method: RecordOp) -> bool {
     matches!(method, RecordOp::Count | RecordOp::FindFirst | RecordOp::FindLast)
 }
@@ -117,7 +130,8 @@ impl Session {
         args: &[Value],
         done: &Result<Value, Signal>,
     ) -> Reached {
-        let platform = (self.engine.program.objects[t.object as usize].id).and_then(platform_table);
+        let id = self.engine.program.objects[t.object as usize].id;
+        let platform = id.and_then(platform_table);
         if method.writes() && platform.is_some() {
             return Reached::OtherWrite;
         }
@@ -137,6 +151,11 @@ impl Session {
         let (Some(view), Ok(value)) = (self.server_view(method, t, &rec.borrow()), done) else {
             return Reached::OtherRead;
         };
+        let by_query = matches!(view, View::Plain | View::Filter);
+        // The cells of the platform tables read a plain record variable.
+        if platform.is_some() && !(by_query && self.is_read_as_in_the_cells(t, &rec.borrow())) {
+            return Reached::OtherRead;
+        }
         if view == View::Locking {
             // What it read is of no use for a later read, whichever method it was.
             let (kind, filters, key, found) = (Kind::Count, String::new(), None, true);
@@ -148,11 +167,23 @@ impl Session {
                 found,
             });
         }
-        let by_query = matches!(view, View::Plain | View::Filter);
-        if let Some(held @ (Platform::Computed | Platform::Live)) = platform {
-            return match by_query {
-                true => Reached::Answered(held == Platform::Computed),
-                false => Reached::OtherRead,
+        if let (Some(id), Some(held @ (Platform::Computed | Platform::Live))) = (id, platform) {
+            let computed = held == Platform::Computed;
+            if method == RecordOp::Next {
+                // The VT_*_FN cells: the Next calls of a computed table's FindSet, to its end.
+                return match value {
+                    Value::Integer(_) if computed && set && args.is_empty() => Reached::Answered(true),
+                    _ => Reached::OtherRead,
+                };
+            }
+            return match kind_of(method, args, value) {
+                Some((kind, found)) if has_cell(id, held, kind, view == View::Filter) => {
+                    if computed && kind == Kind::Set && found {
+                        self.started_open.sets.0.insert(t.object, Rc::downgrade(rec));
+                    }
+                    Reached::Answered(computed)
+                }
+                _ => Reached::OtherRead,
             };
         }
         let filters = match view {
@@ -189,9 +220,17 @@ impl Session {
             found,
         };
         match platform {
-            Some(_) => Reached::SharedRead(read),
+            Some(_) => Reached::SharedRead(read, self.started_open.only_codeunit),
             None => Reached::Read(read),
         }
+    }
+
+    /// Whether `r` is read as the record variables of the platform tables' cells are: the primary key, no SetLoadFields, RecordRef,
+    /// ChangeCompany or lock of the table.
+    fn is_read_as_in_the_cells(&self, t: &TableDef, r: &RecordState) -> bool {
+        let locked = self.tx.open.locked_tables.iter().any(|l| l.table == t.object);
+        let requested = r.load.list.request().is_some() || r.change_company_called;
+        r.key == 0 && r.adhoc.is_none() && !self.through_recordref && !requested && !locked
     }
 
     /// Whether `t` is an app's table that no other app extends: an extension by another app has no cell. A platform table: [`Platform`].

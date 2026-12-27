@@ -297,17 +297,23 @@ impl<K: Ord> Cached<K> {
         }
     }
 
-    /// The same for a table every session of the server reads: it may hold any read without a filter and any row by its key, so only a read
-    /// with a filter and a Get of a key no row has are answered (the OWN cells of Table_COMPANY, Table_USER and Table_MEDIA).
-    pub fn answers_shared(&self, read: &Read<K>) -> Answer {
+    /// The same for a table every session of the server reads: it may hold any read without a filter and any row by its key, so only a
+    /// filtered Count, FindFirst or IsEmpty that keeps a row and a Get of a key no row has are answered (the OWN cells of Table_COMPANY,
+    /// Table_USER and Table_MEDIA). `alone`: the run has one test codeunit. A read an earlier codeunit made is not held here and no cell
+    /// has two codeunits, so only then is a read known to go to the database.
+    pub fn answers_shared(&self, read: &Read<K>, alone: bool) -> Answer {
         let own = match read.kind {
             Get => !read.found && matches!(read.view, View::Plain | View::Filter),
-            _ => read.view == View::Filter,
+            Count | FindFirst | IsEmpty => read.found && read.view == View::Filter,
+            _ => false,
         };
-        match self.answers(read) {
+        let answer = match self.answers(read) {
             _ if !own => Answer::NotMeasured,
-            // Nobody else asks with that filter or for that key.
             Answer::NotMeasured if self.gets_complete => Answer::Known(false),
+            answer => answer,
+        };
+        match answer {
+            Answer::Known(false) if !alone => Answer::NotMeasured,
             answer => answer,
         }
     }
@@ -801,26 +807,37 @@ mod tests {
                 ..read(kind, View::Filter)
             };
             let own = by(format!("{kind:?}"));
-            assert_eq!(c.answers_shared(&own), no, "{kind:?}");
+            assert_eq!(c.answers_shared(&own, true), no, "{kind:?}");
+            // An earlier codeunit may have made this read.
+            assert_eq!(c.answers_shared(&own, false), Answer::NotMeasured, "{kind:?}");
+            let none = Read {
+                found: false,
+                ..own.clone()
+            };
+            assert_eq!(c.answers_shared(&none, true), Answer::NotMeasured, "{kind:?}");
             c.note(own.clone());
             assert_eq!(
-                [own, by("more".into())].map(|r| c.answers_shared(&r)),
+                [own, by("more".into())].map(|r| c.answers_shared(&r, true)),
                 [yes, no],
                 "{kind:?}"
             );
         }
-        assert_eq!(c.answers_shared(&missing()), no);
+        assert_eq!(c.answers_shared(&missing(), true), no);
+        assert_eq!(c.answers_shared(&missing(), false), Answer::NotMeasured);
         c.note(missing());
         let filtered = Read {
             view: View::Filter,
             filters: "more".into(),
             ..missing()
         };
-        assert_eq!([missing(), filtered].map(|r| c.answers_shared(&r)), [yes; 2]);
-        let plain = [Count, Get].map(|k| c.answers_shared(&read(k, View::Plain)));
+        assert_eq!([missing(), filtered].map(|r| c.answers_shared(&r, false)), [yes; 2]);
+        let plain = [Count, Get].map(|k| c.answers_shared(&read(k, View::Plain), true));
         assert_eq!(plain, [Answer::NotMeasured; 2]);
+        // The OWN cells have no FindSet, Find('-') or FindLast of these tables.
+        let unmeasured = [Set, Find, FindLast].map(|k| c.answers_shared(&read(k, View::Filter), true));
+        assert_eq!(unmeasured, [Answer::NotMeasured; 3]);
         c.other_read();
-        assert_eq!(c.answers_shared(&read(Count, View::Filter)), Answer::NotMeasured);
+        assert_eq!(c.answers_shared(&read(Count, View::Filter), true), Answer::NotMeasured);
     }
 
     /// The same read of an empty table again, and a table the runner does not know everything of.
