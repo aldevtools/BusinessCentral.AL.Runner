@@ -129,8 +129,10 @@ codeunit 50110 "NB Open"
         case Note.Mode() of
             'open':
                 Note.Add('open');
-            'order':
+            'order', 'order-apps':
                 Note.Add('app');
+            'init':
+                Note.Add('open');
             'open-error':
                 begin
                     Note.Add('gone');
@@ -260,6 +262,19 @@ codeunit 50110 "NB Open"
                 Note.Add('completed');
             'completed-error':
                 Note.Add('kept');
+        end;
+    end;
+
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"System Initialization", 'OnAfterInitialization', '', false, false)]
+    local procedure OnInitialization()
+    var
+        Note: Codeunit "NB Note";
+    begin
+        case Note.Mode() of
+            'init':
+                Note.Add('init');
+            'init-error':
+                Error('boom');
         end;
     end;
 

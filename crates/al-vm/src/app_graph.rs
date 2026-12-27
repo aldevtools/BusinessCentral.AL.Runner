@@ -150,19 +150,14 @@ impl<'g> View<'g> {
             .unwrap_or(false)
     }
 
-    /// `items` in the order that puts every item after the items of the apps its own app (`app`, `None` for none) depends
-    /// on: the first of the items left that depends on none of the others left comes next, so the items keep their order where
-    /// no dependency decides.
-    pub fn dependencies_first<T: Copy>(&self, items: &[T], app: impl Fn(T) -> Option<usize>) -> Vec<T> {
-        let mut ordered = Vec::with_capacity(items.len());
-        let mut left = items.to_vec();
-        while !left.is_empty() {
-            let waits =
-                |&a: &T| app(a).is_some_and(|a| left.iter().any(|&b| app(b).is_some_and(|b| self.depends(a, b))));
-            let next = left.iter().position(|a| !waits(a)).unwrap_or(0);
-            ordered.push(left.remove(next));
-        }
-        ordered
+    /// Every app of `apps` (`Program::apps`) in the order BC visits them: ascending app id, each app's dependencies before
+    /// it, depth first, the dependencies themselves in ascending app id too. `dispatch::visit_orders` cites the pins for
+    /// event subscribers, al-testrun `open_order_apps` those for a company open.
+    pub fn walk_by_app_id(&self, apps: &[al_ir::AppInfo]) -> Vec<usize> {
+        let keys = crate::dispatch::app_id_keys(apps);
+        let mut roots: Vec<usize> = (0..apps.len()).collect();
+        roots.sort_by_key(|&a| &keys[a]);
+        crate::dispatch::dependency_walk(apps.len(), *self, &roots)
     }
 
     /// Whether app `a` names app `b` as a dependency of its own.

@@ -96,6 +96,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `closing_date_days.rs`: A closing date plus or minus a whole number. Entry: `closing_date_moved`.
 - `date_difference.rs`: Difference of two Dates or DateTimes…
 - `conv/`: Implicit conversions at run time from the run…
+- `conv/variant_raises.rs`: The TypeConversion of a Variant that holds no text. Entry: `raise`, `argument_conversion_error`.
 - `conv/variant_records.rs`: Variant holding a RecordId, Record or RecordRef. Entry: `record_slot_code`.
 - `conv/option_field_variant.rs`: a Variant holding an Option field with captions. Entry: `format`, `read`.
 - `conv/text_constant.rs`: TextConstant reads. Entry: `read`.
@@ -176,7 +177,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `impact_static.rs`: Static selection: routine and object graph. Entry: `Graph`.
 - `login.rs`: The test session's login. Entry: `decide`.
 - `company_open_marks.rs`: Install marks of the company-open step. Entry: `Followed::finish`.
-- `open_order_apps.rs`: App order of Company Triggers subscribers. Entry: `by_dependencies`.
+- `open_order_apps.rs`: App order of Company Triggers subscribers. Entry: `by_apps`.
 - `login_replay.rs`: Checks that replaying the raised login would… Entry: `Key::of`, `StartKey`.
 - `login_replay/` (3 files): Login replay report. Entry: `differences`, `KeyParts::of`. Files: `difference.rs`, `key_parts.rs`, `rows_digest.rs`
 - `login_start.rs`: Replaying the raised login from a kept start (opt-in). Entry: `replay`.
@@ -280,6 +281,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `permissions/` (4 files): Permission decisions. Entry: `decide`. `permission_probed/`: `inherent_letter.rs`, `reads.rs`, `runner_sets_insert.rs`, `extension_code.rs`, `bulk_by_row.rs` (row-by-row bulk writes)
 - `permission_trigger_setup.rs`: Trigger setup's read… Entry: `trigger_setup_read_unchecked`.
 - `permission_system_flowfield.rs`: Tenant Visible's read… Entry: `system_flowfield_reads_unchecked`.
+- `permission_temporary_flowfield.rs`: Temporary FlowFields… Entry: `temporary_holder_reads`.
 - `permission_system_table_reads.rs`: Denied system reads. Entry: `system_table_read_answer`.
 - `license_ceiling.rs`: License as a ceiling of the permission check. Entry: `license_verdict`.
 - `lock_table_wait.rs`: Errors LockTable raises before it locks. Entry: `lock_table_wait_check`.

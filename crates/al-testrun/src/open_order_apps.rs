@@ -1,16 +1,17 @@
-//! The order across apps of the Company Triggers subscribers of the company a session opens (the test session's and a
-//! started session's): the one owner of the rule that [`crate::install::open_order`] applies after its order by codeunit id.
+//! The order of the Company Triggers subscribers of the company a session opens, one rule for the test session and for a
+//! started session: the one owner of the rule [`crate::install::open_order`] applies to each event's subscribers.
 //!
-//! BC runs an app's OnCompanyOpen and OnCompanyOpenCompleted subscribers after those of the apps it depends on, directly
-//! or through other apps, and the subscribers of one app in ascending codeunit id (test session:
-//! corpus-pr2092:"LT SBC Codeunit Tests"/SystemInitialization_Login_Sequence; started session: corpus-pr2655:"LT COS Tests", where XApp A's
-//! codeunit has a higher id than the one of the app that depends on it). Other subscribers of the same event whose apps have no
-//! relation do not change that: XApps B and D of these tests do not depend on one another. Two apps without a relation keep
-//! the order by codeunit id, main's order: BC's is measured for install sessions only (app id as text, ascending, each app's
-//! dependencies first: corpus codeunit "LT IE Order Rule Tests"). The order rests on the assumption `company-open-app-order`
-//! until those tests are pinned: [`OpenOrder::marks`] says which steps, and [`crate::company_open_marks::Followed`] gives the
-//! mark to the tests that see what such a step wrote. A started session's order rests on `started-session-company-open`
-//! ([`crate::started_open`]). Entry point: [`by_dependencies`].
+//! BC runs Microsoft's subscriber first, then the apps in ascending app id, each app's dependencies (by app id too) before
+//! it, and the subscribers of one app in ascending codeunit id. Every installed app is walked: one without a subscriber
+//! brings its dependencies forward (corpus-pr2935:"LT CO App Order Tests"/AppWithoutSubscriberBringsItsDependencyForward).
+//! The order is measured in the test session (corpus-pr2935:"LT CO App Order Tests";
+//! corpus-pr2092:"LT SBC Codeunit Tests"/SystemInitialization_Login_Sequence for a chain) and in a started session of the
+//! same or another company (corpus-pr2935:"LT CO App Order Ses Tests"; corpus-pr2655:"LT COS Tests" for a chain). Only
+//! System Application has such a subscriber among Microsoft's apps, so there is no rule for a second one. The walk over the
+//! apps is the one of event subscribers ([`al_vm::app_graph::View::walk_by_app_id`]). The order rests on the assumption
+//! `company-open-app-order` until those cases are pinned: [`OpenOrder::marks`] says which steps, and
+//! [`crate::company_open_marks::Followed`] gives the mark to the tests that see what such a step wrote. Every step of a
+//! started session rests on `started-session-company-open` ([`crate::started_open`]). Entry point: [`by_apps`].
 
 use crate::install::Opens;
 use al_builtins::assumptions::{Assumption, HitBits};
@@ -26,7 +27,7 @@ pub(crate) struct OpenOrder {
 }
 
 impl OpenOrder {
-    /// Adds the slots of the next event; `assumed` is what [`by_dependencies`] answered for them.
+    /// Adds the slots of the next event; `assumed` is what [`by_apps`] answered for them.
     pub fn add(&mut self, slots: Vec<(u32, Opens)>, assumed: Option<usize>) {
         self.assumed_from = self.assumed_from.or(assumed.map(|slot| self.steps.len() + slot));
         self.steps.extend(slots.into_iter().map(|(_, step)| step));
@@ -41,20 +42,27 @@ impl OpenOrder {
     }
 }
 
-/// Puts `slots` (by codeunit id) in dependency order. A raise of the runner's own ([`Opens::Login`]) has no app and keeps
-/// its place by codeunit id. Returned: the first slot out of its place by codeunit id, `None` when the order does not rest on
-/// `company-open-app-order`. The answer is marked where an implied dependency decides it (`AppGraph::answer`).
-pub(crate) fn by_dependencies(
+/// Puts `slots` (in ascending codeunit id) in BC's order. Microsoft's subscriber is System Application's: a raise of the
+/// runner's own for it ([`Opens::Initialization`], [`Opens::Login`]) or, where Microsoft's code raises the login, the
+/// subscriber of that app. Returned: the first slot out of its place by codeunit id, `None` when the order does not rest
+/// on `company-open-app-order`. The answer is marked where an implied dependency decides it (`AppGraph::answer`).
+pub(crate) fn by_apps(
     lowered: &Lowered,
     events: &al_vm::events::Registry,
     slots: &mut Vec<(u32, Opens)>,
 ) -> Option<usize> {
-    let app = |(_, slot): (u32, Opens)| match slot {
-        Opens::Subscriber(o, _) => Some(lowered.program.objects[o].app as usize),
+    let apps = &lowered.program.apps;
+    // The app of a subscriber, `None` for Microsoft's, which runs first.
+    let app = |slot: Opens| match slot {
+        Opens::Subscriber(o, _) => Some(lowered.program.objects[o].app as usize)
+            .filter(|&a| !apps[a].id.eq_ignore_ascii_case(al_ir::SYSTEM_APPLICATION_APP_ID)),
         Opens::Initialization | Opens::Login => None,
     };
     let (ordered, assumed) = events.apps.answer(|graph| {
-        let ordered = graph.dependencies_first(slots, app);
+        let walk = graph.walk_by_app_id(apps);
+        let mut ordered = slots.clone();
+        // Stable: the subscribers of one app keep their order by codeunit id.
+        ordered.sort_by_key(|&(_, slot)| app(slot).map(|a| walk.iter().position(|&w| w == a)));
         let moved = (0..slots.len()).find(|&i| ordered[i] != slots[i]);
         let assumed = moved.filter(|_| !is_chain_under_test(lowered, graph, slots, &ordered));
         (ordered, assumed)

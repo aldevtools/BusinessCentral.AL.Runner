@@ -1,5 +1,5 @@
 //! The company open of a session `StartSession` starts: before its codeunit runs, the session raises Company Triggers
-//! OnCompanyOpen, the login's OnAfterLogin and OnCompanyOpenCompleted to the subscribers of the plan the runner made
+//! OnCompanyOpen (OnAfterInitialization before it), the login's OnAfterLogin and OnCompanyOpenCompleted to the subscribers of the plan the runner made
 //! (al-testrun `started_open.rs`), as the test session does (corpus-pr2655:"LT COS Tests", assumption
 //! `started-session-company-open`). An error of an OnCompanyOpen subscriber makes `StartSession` return false. A subscriber the
 //! runner refuses, and every shape no cell measured, leaves the session as if no subscriber had run.
@@ -18,6 +18,12 @@ use al_data::memory::KeptState;
 /// One step of the open, in the order BC runs them.
 #[derive(Debug, Clone)]
 pub enum OpenStep {
+    /// The event OnAfterInitialization, which Microsoft's OnCompanyOpen subscriber raises without isolation: its publisher
+    /// routine and the subscribers it reaches, in the transaction of the OnCompanyOpen subscribers.
+    Initialization {
+        publisher: (usize, usize),
+        subscribers: Vec<(usize, usize)>,
+    },
     /// A subscriber (object, routine) of OnCompanyOpen: they share one transaction.
     Open(usize, usize),
     /// A subscriber of OnCompanyOpenCompleted, isolated.
@@ -345,7 +351,9 @@ impl Session {
         for step in plan.iter() {
             opened = match (self.started_open_step(step), step) {
                 (Ok(()), _) => continue,
-                (Err(Signal::Error(_)), OpenStep::Open(..)) if value_used => Opened::Failed,
+                (Err(Signal::Error(_)), OpenStep::Open(..) | OpenStep::Initialization { .. }) if value_used => {
+                    Opened::Failed
+                }
                 _ => Opened::NotRun,
             };
             break;
@@ -446,6 +454,7 @@ impl Session {
                 self.end_open_tx()?;
                 self.call_completed_subscriber(o, r)
             }
+            OpenStep::Initialization { publisher, subscribers } => self.raise_to(publisher.0, publisher.1, subscribers),
             OpenStep::Login { publisher, subscribers } => {
                 self.end_open_tx()?;
                 self.raise_to(publisher.0, publisher.1, subscribers)

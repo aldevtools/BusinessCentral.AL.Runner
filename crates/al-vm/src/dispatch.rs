@@ -1118,7 +1118,15 @@ fn app_order(
 ) -> Vec<usize> {
     let depends = |a: usize, b: usize| graph.depends(a, b);
     // Dependency order; apps that do not depend on each other keep the order of their lowest subscriber id.
-    let order = graph.dependencies_first(apps, Some);
+    let mut order: Vec<usize> = Vec::with_capacity(apps.len());
+    let mut left: Vec<usize> = apps.to_vec();
+    while !left.is_empty() {
+        let at = left
+            .iter()
+            .position(|&a| !left.iter().any(|&b| b != a && depends(a, b)))
+            .unwrap_or(0);
+        order.push(left.remove(at));
+    }
     let unrelated = order
         .iter()
         .enumerate()
@@ -1271,10 +1279,9 @@ pub(crate) fn visit_orders(
         .map(|a| (0..apps.len()).any(|o| o != a && graph.direct(o).contains(&a)))
         .collect();
     let visit = |roots: Vec<usize>| dependency_walk(apps.len(), graph, &roots);
-    let mut all: Vec<usize> = (0..apps.len()).collect();
-    all.sort_by_key(|&a| key(a));
-    let mut tops: Vec<usize> = all.iter().copied().filter(|&a| !depended_on[a]).collect();
-    let by_id = visit(all);
+    let mut tops: Vec<usize> = (0..apps.len()).filter(|&a| !depended_on[a]).collect();
+    tops.sort_by_key(|&a| key(a));
+    let by_id = graph.walk_by_app_id(apps);
     let tops_by_id = visit(tops.clone());
     tops.sort_by_cached_key(|&a| (apps[a].publisher.to_lowercase(), key(a).to_string()));
     let tops_by_publisher = visit(tops);

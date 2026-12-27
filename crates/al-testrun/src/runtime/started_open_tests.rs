@@ -1,7 +1,7 @@
 //! The company open of a session `StartSession` starts (`started_open.rs`, al-vm `started_open.rs`, al-runner issue 11570).
 //! The corpus pins it (corpus-pr2655:"LT COS Tests"); these tests pin the smallest shapes, and that a session keeps main's
 //! answer where a subscriber cannot run.
-use super::company_open_order_tests::{App, program};
+use super::company_open_order_tests::{App, program, program_with_ids};
 use super::*;
 use al_builtins::assumptions::{Assumption, hit_bits, take_hit_bits};
 use al_builtins::value::Value;
@@ -36,7 +36,10 @@ fn sub(id: u32, event: &str, body: &str) -> String {
 
 /// A session of `apps` as a test codeunit under Disabled isolation enters it.
 fn session(apps: &[App<'_>]) -> Session {
-    let (l, engine) = program(apps);
+    session_of(program(apps))
+}
+
+fn session_of((l, engine): (al_sema::lower::Lowered, std::sync::Arc<Engine>)) -> Session {
     let mut session = Session::new(engine);
     session.in_test_codeunit = true;
     session.hub_disabled = true;
@@ -270,6 +273,50 @@ fn started_nested(more: &str) -> String {
     started(&[sub(50920, "OnCompanyOpen", &body)])
 }
 
+/// System Application's codeunits 150 and 151: the two events and the Company Triggers subscribers that raise them.
+const SYSTEM_INITIALIZATION: &str = "codeunit 150 \"System Initialization\" { [IntegrationEvent(false, false)] procedure OnAfterInitialization() begin end; [IntegrationEvent(false, false, true)] procedure OnAfterLogin() begin end; } codeunit 151 \"System Initialization Impl.\" { [EventSubscriber(ObjectType::Codeunit, Codeunit::\"Company Triggers\", 'OnCompanyOpen', '', false, false)] local procedure Init() var S: Codeunit \"System Initialization\"; begin S.OnAfterInitialization(); end; [EventSubscriber(ObjectType::Codeunit, Codeunit::\"Company Triggers\", 'OnCompanyOpenCompleted', '', false, false)] local procedure InitCompany() var S: Codeunit \"System Initialization\"; begin S.OnAfterLogin(); end; }";
+
+/// What `Starter.Start` answers in an app under test with `subs`, which depends on System Application.
+fn started_after_microsoft(subs: &[String]) -> String {
+    let src = format!("{BASE} {}", subs.concat());
+    let apps: [App<'_>; 2] = [("S", &[], SYSTEM_INITIALIZATION, false), ("A", &[0], &src, true)];
+    let ids = [al_ir::SYSTEM_APPLICATION_APP_ID.to_string(), "app1".to_string()];
+    call(&mut session_of(program_with_ids(&ids, &apps)), "Start")
+}
+
+fn initialization_sub(event: &str, body: &str) -> String {
+    sub(if event == "OnAfterLogin" { 50911 } else { 50912 }, event, body)
+        .replace("Codeunit::\"Company Triggers\"", "Codeunit::\"System Initialization\"")
+}
+
+/// The four events run in the order of the test session, OnAfterInitialization first and in the transaction of the
+/// OnCompanyOpen subscribers (corpus-pr2935:"LT CO App Order Ses Tests"/StartedSessionRunsTheSameOrder: Microsoft's turn, which
+/// the app notes in this event, comes first).
+#[test]
+fn a_started_session_raises_on_after_initialization_first() {
+    let note = |t: &str| format!("L.E := '{t}'; L.Insert();");
+    let in_write = "L.E := 'open ' + Format(Database.IsInWriteTransaction(), 0, 9); L.Insert();";
+    let subs = [
+        sub(50910, "OnCompanyOpenCompleted", &note("done")),
+        initialization_sub("OnAfterLogin", &note("login")),
+        sub(50905, "OnCompanyOpen", in_write),
+        initialization_sub("OnAfterInitialization", &note("init")),
+    ];
+    assert_eq!(started_after_microsoft(&subs), "true:init;open true;login;done;run;");
+    assert!(marked());
+}
+
+/// An error of an OnAfterInitialization subscriber is one of Microsoft's OnCompanyOpen subscriber, which raises the event without
+/// isolation: StartSession answers false (corpus-pr2655:"LT COS Tests"/CompanyOpen_SubscriberError).
+#[test]
+fn an_error_in_an_on_after_initialization_subscriber_makes_start_session_return_false() {
+    let subs = [initialization_sub(
+        "OnAfterInitialization",
+        "L.E := 'init'; L.Insert(); Error('no');",
+    )];
+    assert_eq!(started_after_microsoft(&subs), "false:");
+}
+
 /// A session a subscriber starts is a started session like any other, at every depth: it opens its company, and its subscribers
 /// may start one too (the steps of corpus-pr2655:"LT COS Tests", the NONE.SESSION cells, put together).
 #[test]
@@ -288,9 +335,9 @@ fn a_subscriber_that_always_starts_a_session_leaves_mains_answer() {
     assert!(!marked());
 }
 
-/// A session that a started session starts answers its host values as the first one does, with what its starter holds
-/// (corpus-pr2924:"LT SHV Tests", cases StartedSession_NESTVAR_RUN2 and StartedSession_NESTRUN_RUN2; assumption
-/// `started-session-host-values`).
+/// A session that a company-open subscriber of a started session starts answers its host values as the first one does, with
+/// what its starter holds (corpus-pr2924:"LT SHV Tests", cases StartedSession_NESTOPEN_RUN2, StartedSession_NESTLOGIN_RUN2
+/// and StartedSession_NESTCOMPL_RUN2; assumption `started-session-host-values`).
 #[test]
 fn a_session_a_started_session_starts_has_host_values_too() {
     for (read, answer) in [

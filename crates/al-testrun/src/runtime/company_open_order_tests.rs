@@ -21,11 +21,18 @@ fn sub(id: u32, name: &str, event: &str) -> String {
 
 /// The program of `apps`, lowered, with an engine whose emit version is known.
 pub(super) fn program(apps: &[App<'_>]) -> (al_sema::lower::Lowered, std::sync::Arc<Engine>) {
+    // The app ids ascend with the index.
+    let ids: Vec<String> = (0..apps.len()).map(|i| format!("app{i}")).collect();
+    program_with_ids(&ids, apps)
+}
+
+/// [`program`] with the app id of each app.
+pub(super) fn program_with_ids(ids: &[String], apps: &[App<'_>]) -> (al_sema::lower::Lowered, std::sync::Arc<Engine>) {
     let sources = (apps.iter().enumerate())
         .map(|(i, (name, deps, src, _))| AppSource {
-            id: format!("app{i}"),
+            id: ids[i].clone(),
             name: name.to_string(),
-            dependencies: deps.iter().map(|d| format!("app{d}")).collect(),
+            dependencies: deps.iter().map(|&d| ids[d].clone()).collect(),
             files: vec![(format!("app{i}.al"), src.to_string())],
         })
         .collect();
@@ -140,9 +147,8 @@ fn a_chain_in_dependency_order_already_moves_nothing() {
     assert_eq!(log, "A;B;");
 }
 
-/// Two apps that do not depend on one another keep their order by codeunit id (BC's order for them is not measured in this
-/// session), and an app both depend on runs before them: the apps of corpus-pr2655:"LT COS Tests", where XApp A runs before XApps B and D,
-/// which do not depend on one another.
+/// Apps without a relation run by app id, and an app both depend on runs before them (corpus-pr2935:"LT CO App Order Tests"):
+/// the apps of corpus-pr2655:"LT COS Tests", where XApp A runs before XApps B and D, which do not depend on one another.
 #[test]
 fn an_unrelated_pair_of_apps_does_not_stop_the_order_of_the_related_ones() {
     let a = format!("{LOG} {READER} {}", sub(50990, "A", "OnCompanyOpen"));
@@ -155,19 +161,159 @@ fn an_unrelated_pair_of_apps_does_not_stop_the_order_of_the_related_ones() {
         ("D", &[0], &d, true),
         ("M", &[1], &m, true),
     ];
-    assert_eq!(opened(&apps), "A;D;B;M;");
+    assert_eq!(opened(&apps), "A;B;D;M;");
     // The apps are no chain, so the order rests on `company-open-app-order`: a test that reads the log is marked.
     assert_eq!(marked_tables(&apps), (vec!["Seen".to_string()], true));
 }
 
-/// Apps without any relation: main's order by codeunit id, the subscribers of one app not kept together.
+/// Apps without any relation run by app id, the subscribers of one app together, in codeunit id order.
 #[test]
-fn apps_that_do_not_depend_on_one_another_keep_the_order_by_codeunit_id() {
+fn apps_that_do_not_depend_on_one_another_run_by_app_id() {
     let a = format!("{} {}", completed(50990, "A2"), completed(50930, "A1"));
     let (b, c) = (completed(50950, "B"), completed(50920, "C"));
     let apps: [App<'_>; 3] = [("A", &[], &a, true), ("B", &[], &b, true), ("C", &[], &c, true)];
-    assert_eq!(slots(&apps), ["C 50920", "A1 50930", "B 50950", "A2 50990"]);
-    assert_eq!(assumed(&apps), [false; 4]);
+    assert_eq!(slots(&apps), ["A1 50930", "A2 50990", "B 50950", "C 50920"]);
+    assert_eq!(assumed(&apps), [true; 4]);
+}
+
+/// Apps whose ids ascend as their codeunit ids do: the order by codeunit id, no mark.
+#[test]
+fn apps_whose_ids_ascend_with_their_codeunit_ids_move_nothing() {
+    let (a, b) = (completed(50920, "A"), completed(50950, "B"));
+    let apps: [App<'_>; 2] = [("A", &[], &a, true), ("B", &[], &b, true)];
+    assert_eq!(slots(&apps), ["A 50920", "B 50950"]);
+    assert_eq!(assumed(&apps), [false; 2]);
+}
+
+/// The apps of the measurement behind corpus-pr2935:"LT CO App Order Tests" (tag, the first characters of its app id,
+/// subscriber codeunit ids, dependencies): the names of its subscribers in the test session's order, which is the order of a
+/// started session too (corpus-pr2935:"LT CO App Order Ses Tests"/StartedSessionRunsTheSameOrder). BC 27.5, 28.5 and 29.0 gave
+/// the orders the tests below assert, in both sessions. Microsoft's subscriber (SYS) is raised by its events there, not here.
+fn measured(tags: &[&str]) -> String {
+    type Measured = (
+        &'static str,
+        &'static str,
+        &'static [(u32, &'static str)],
+        &'static [&'static str],
+    );
+    const APPS: &[Measured] = &[
+        ("SYS", al_ir::SYSTEM_APPLICATION_APP_ID, &[(50999, "SYS")], &[]),
+        ("F", "00000001", &[(50131, "F")], &[]),
+        ("H2", "c2000000", &[(50122, "H2")], &[]),
+        ("H1", "c8000000", &[(50121, "H1")], &[]),
+        ("G", "02000000", &[(50123, "G")], &["H1", "H2"]),
+        ("E0", "05000000", &[(50132, "E0")], &[]),
+        ("Q", "10000000", &[(50103, "Qa"), (50100, "Qz")], &[]),
+        ("R", "20000000", &[(50102, "R")], &[]),
+        ("P", "30000000", &[(50101, "P")], &[]),
+        ("D1", "a1000000", &[(50116, "D1")], &[]),
+        ("A", "a5000000", &[(50111, "A")], &[]),
+        ("B", "a7000000", &[(50112, "B")], &["A"]),
+        ("C", "a3000000", &[(50113, "C")], &["B"]),
+        ("D3", "a4000000", &[(50115, "D3")], &[]),
+        ("D2", "a9000000", &[(50114, "D2")], &[]),
+        // Apps without a subscriber: M1, N1, N2, N4 and the test app T.
+        ("M1", "01000000", &[], &["Z1"]),
+        ("Z1", "09000000", &[(50124, "Z1")], &[]),
+        ("B1", "05500000", &[(50125, "B1")], &[]),
+        ("N1", "01200000", &[], &["N2"]),
+        ("N2", "07000000", &[], &["Z3"]),
+        ("Z3", "09500000", &[(50126, "Z3")], &[]),
+        ("A4", "01500000", &[(50127, "A4")], &["N4"]),
+        ("N4", "03000000", &[], &["Z4"]),
+        ("Z4", "0a000000", &[(50128, "Z4")], &[]),
+        ("X", "b0000000", &[(50129, "X")], &[]),
+        ("Y", "d0000000", &[(50130, "Y")], &[]),
+        ("U", "c0000000", &[(50133, "U")], &[]),
+        ("T", "80000000", &[], &["X", "Y"]),
+    ];
+    let apps: Vec<_> = APPS.iter().filter(|a| tags.contains(&a.0)).collect();
+    let ids: Vec<String> = apps.iter().map(|a| a.1.to_string()).collect();
+    let sources: Vec<String> = (apps.iter())
+        .map(|a| a.2.iter().map(|&(id, name)| completed(id, name)).collect())
+        .collect();
+    let deps: Vec<Vec<usize>> = (apps.iter())
+        .map(|a| {
+            (a.3.iter())
+                .map(|d| apps.iter().position(|x| x.0 == *d).expect("a listed dependency"))
+                .collect()
+        })
+        .collect();
+    let sources: Vec<App<'_>> = (apps.iter().enumerate())
+        .map(|(i, a)| (a.0, &deps[i][..], &sources[i][..], a.0 != "SYS"))
+        .collect();
+    let (lowered, engine) = program_with_ids(&ids, &sources);
+    let started: Vec<String> = (crate::started_open::plan(&lowered, &engine.events).iter())
+        .map(|step| match step {
+            al_vm::started_open::OpenStep::Completed(o, _) => tag(&lowered.program.objects[*o].name),
+            other => panic!("{other:?}"),
+        })
+        .collect();
+    let names: Vec<String> = subscriber_names((lowered, engine)).iter().map(|n| tag(n)).collect();
+    let raised: Vec<&String> = names.iter().filter(|n| *n != "SYS").collect();
+    assert_eq!(started.iter().collect::<Vec<_>>(), raised, "the started session");
+    names.join(";")
+}
+
+fn tag(name: &str) -> String {
+    name.split(' ').next().unwrap_or_default().to_string()
+}
+
+#[test]
+fn microsofts_subscriber_runs_before_an_app_with_a_lower_id() {
+    assert_eq!(measured(&["F", "SYS"]), "SYS;F");
+}
+
+#[test]
+fn unrelated_apps_run_by_app_id() {
+    assert_eq!(measured(&["P", "R", "F"]), "F;R;P");
+}
+
+/// C (a3) depends on B (a7), which depends on A (a5): the three run where C's id puts them.
+#[test]
+fn a_chain_runs_where_the_id_of_its_last_app_puts_it() {
+    assert_eq!(measured(&["D2", "A", "B", "C", "D3", "D1"]), "D1;A;B;C;D3;D2");
+}
+
+/// G declares H1 (c8) before H2 (c2).
+#[test]
+fn the_dependencies_of_an_app_run_by_app_id_not_as_declared() {
+    assert_eq!(measured(&["H1", "H2", "G"]), "H2;H1;G");
+}
+
+#[test]
+fn the_codeunits_of_one_app_run_by_codeunit_id() {
+    assert_eq!(measured(&["Q"]), "Qz;Qa");
+}
+
+#[test]
+fn the_apps_of_the_measurement_run_in_the_measured_order() {
+    let all = [
+        "SYS", "F", "H2", "H1", "G", "E0", "Q", "R", "P", "D1", "A", "B", "C", "D3", "D2",
+    ];
+    assert_eq!(measured(&all), "SYS;F;H2;H1;G;E0;Qz;Qa;R;P;D1;A;B;C;D3;D2");
+}
+
+/// M1 (01) has no subscriber and depends on Z1 (09): Z1 runs at M1's place, before B1 (05).
+#[test]
+fn an_app_without_a_subscriber_brings_its_dependency_forward() {
+    assert_eq!(measured(&["B1", "Z1"]), "B1;Z1");
+    assert_eq!(measured(&["M1", "B1", "Z1"]), "Z1;B1");
+}
+
+/// N1 (01) and N2 (07) have no subscriber, N1 depends on N2 and N2 on Z3 (09): Z3 runs at N1's place. N4, between A4 and Z4,
+/// has none either.
+#[test]
+fn a_chain_of_apps_without_subscribers_brings_the_last_one_forward() {
+    assert_eq!(measured(&["N1", "N2", "Z3", "B1"]), "Z3;B1");
+    assert_eq!(measured(&["A4", "N4", "Z4", "B1"]), "Z4;A4;B1");
+}
+
+/// The test app T (80) has no subscriber and depends on X (b0) and Y (d0): both run before U (c0).
+#[test]
+fn a_test_app_without_a_subscriber_brings_its_dependencies_forward() {
+    assert_eq!(measured(&["U", "X", "Y"]), "X;U;Y");
+    assert_eq!(measured(&["U", "T", "X", "Y"]), "X;Y;U");
 }
 
 /// The OnCompanyOpen subscribers of a dependency app do not run in the test session's company open (`install.rs`), and the
@@ -216,7 +362,10 @@ fn assumed(apps: &[App<'_>]) -> Vec<bool> {
 
 /// The order of the slots a company open holds, by the name of the codeunit of each subscriber (dependency apps' too).
 fn slots(apps: &[App<'_>]) -> Vec<String> {
-    let (l, engine) = program(apps);
+    subscriber_names(program(apps))
+}
+
+fn subscriber_names((l, engine): (al_sema::lower::Lowered, std::sync::Arc<Engine>)) -> Vec<String> {
     let order = crate::install::open_order(&l, &engine.events, |_, _| true, (false, false), true);
     (order.steps)
         .into_iter()
@@ -250,9 +399,10 @@ fn a_dependency_apps_subscriber_before_the_chain_leaves_it_unmarked() {
     assert_eq!(assumed(&apps), [false; 3]);
 }
 
-/// The same chain with a dependency app's subscriber that keeps its place between those of the apps under test: marked.
+/// A chain with an unrelated dependency app whose codeunit id lies inside the chain's: it runs after the chain (its app id
+/// sorts last), marked.
 #[test]
-fn a_dependency_apps_subscriber_inside_the_chain_marks_it() {
+fn an_unrelated_dependency_apps_subscriber_moves_behind_the_chain() {
     let (a, b, c) = (completed(50920, "A"), completed(50910, "B"), completed(50940, "C"));
     let d = completed(50930, "D");
     let apps: [App<'_>; 4] = [
@@ -261,7 +411,7 @@ fn a_dependency_apps_subscriber_inside_the_chain_marks_it() {
         ("C", &[1], &c, true),
         ("D", &[], &d, false),
     ];
-    assert_eq!(slots(&apps), ["A 50920", "B 50910", "D 50930", "C 50940"]);
+    assert_eq!(slots(&apps), ["A 50920", "B 50910", "C 50940", "D 50930"]);
     assert_eq!(assumed(&apps), [true; 4]);
 }
 
@@ -271,8 +421,8 @@ fn only_the_steps_from_the_first_moved_one_on_rest_on_the_order_of_the_apps() {
     let a = format!("{} {}", step(50991, "O", "", ""), completed(50990, "A"));
     let (b, x) = (completed(50920, "B"), completed(50910, "X"));
     let apps: [App<'_>; 3] = [("A", &[], &a, true), ("B", &[0], &b, true), ("X", &[], &x, true)];
-    assert_eq!(slots(&apps), ["O 50991", "X 50910", "A 50990", "B 50920"]);
-    assert_eq!(assumed(&apps), [false, false, true, true]);
+    assert_eq!(slots(&apps), ["O 50991", "A 50990", "B 50920", "X 50910"]);
+    assert_eq!(assumed(&apps), [false, true, true, true]);
 }
 
 /// What App B's subscriber of `event` reads after App A, which runs first, wrote a committed row and then did `act` in
