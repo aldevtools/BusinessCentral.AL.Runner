@@ -5,7 +5,8 @@
 //! - Where the filter comes from does not matter: the record of a static run, SetTableView, a stored or a handed parameters view
 //!   (`RecordArgument`, `SetTableView`, `SavedFrom*`, `Parameters*`), or OnOpenPage with any record method (`OpenPage_*`).
 //! - What the page's OnInit writes is on neither the page nor the data item (RFS:1030 `OnInit`).
-//! - A filter written over another one of the same field while the page opens has no cell: `overwritten`, main's text.
+//! - A filter written over another one of the same field while the page opens has no cell: `overwritten`, main's text. So does
+//!   one a RunRequestPage holds over a SetTableView filter (`replaced_view_filter`).
 //! - A read compares with the filters of the open, so the same filter written again reads the same (`AfterOpen_*_SameFilter`),
 //!   and any other filter reads as main's text. The handler's SetFilter takes its field out (`HandlerSetFilter`).
 //!
