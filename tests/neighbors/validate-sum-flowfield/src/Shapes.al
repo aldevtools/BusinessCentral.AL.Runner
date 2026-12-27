@@ -10,8 +10,31 @@ table 50100 "NVS Src"
         field(4; Kind; Code[10]) { }
         field(5; Qty; Integer) { }
         field(6; Flag; Boolean) { InitValue = true; }
+        field(7; "Posting Date"; Date) { }
+        field(8; Opt; Option) { OptionMembers = One,Two,Three; }
     }
     keys { key(PK; "Entry No.") { } }
+}
+
+table 50106 "NVS Text Src"
+{
+    fields
+    {
+        field(1; "Entry Text"; Text[20]) { }
+        field(2; "Parent No."; Integer) { }
+        field(3; Amount; Decimal) { }
+    }
+    keys { key(PK; "Entry Text") { } }
+}
+
+table 50107 "NVS Setup"
+{
+    fields
+    {
+        field(1; "No."; Integer) { }
+        field(2; Kind; Code[10]) { }
+    }
+    keys { key(PK; "No.") { } }
 }
 
 table 50101 "NVS Plain Src"
@@ -134,6 +157,38 @@ table 50104 "NVS Parent"
             FieldClass = FlowField;
             CalcFormula = sum("NVS Two Key Src".Amount where("Parent No." = field("No."), "Source Type" = const(37)));
         }
+        field(3; "Date Filter"; Date) { FieldClass = FlowFilter; }
+        field(4; "Kind Text"; Code[20]) { }
+        field(23; "Parent Kind"; Code[10])
+        {
+            FieldClass = FlowField;
+            CalcFormula = lookup("NVS Setup".Kind where("No." = field("No.")));
+        }
+        field(24; ByParentKind; Decimal)
+        {
+            FieldClass = FlowField;
+            CalcFormula = sum("NVS Src".Amount where("Parent No." = field("No."), Kind = field("Parent Kind")));
+        }
+        field(25; ByUpper; Decimal)
+        {
+            FieldClass = FlowField;
+            CalcFormula = sum("NVS Src".Amount where("Parent No." = field("No."), "Posting Date" = field(upperlimit("Date Filter"))));
+        }
+        field(26; ByFieldFilter; Decimal)
+        {
+            FieldClass = FlowField;
+            CalcFormula = sum("NVS Src".Amount where("Parent No." = field("No."), Kind = field(filter("Kind Text"))));
+        }
+        field(27; ByConstOpt; Decimal)
+        {
+            FieldClass = FlowField;
+            CalcFormula = sum("NVS Src".Amount where("Parent No." = field("No."), Opt = const(Two)));
+        }
+        field(28; TextKey; Decimal)
+        {
+            FieldClass = FlowField;
+            CalcFormula = sum("NVS Text Src".Amount where("Parent No." = field("No.")));
+        }
     }
     keys { key(PK; "No.") { } }
 }
@@ -218,13 +273,14 @@ codeunit 50100 "NVS Tests"
     end;
 
     [Test]
-    procedure DateKeySourceStaysRefused()
+    procedure DateKeySource()
     var
         P: Record "NVS Parent";
     begin
         Clean();
         P."No." := 1;
-        P.Validate(DateKey, 25);
+        asserterror P.Validate(DateKey, 25);
+        Check(GetLastErrorCode() = 'FlowFieldValidation');
     end;
 
     [Test]
@@ -241,13 +297,159 @@ codeunit 50100 "NVS Tests"
     end;
 
     [Test]
-    procedure ConstOnIntegerStaysRefused()
+    procedure ConstOnInteger()
+    var
+        P: Record "NVS Parent";
+        S: Record "NVS Src";
+    begin
+        Clean();
+        P."No." := 1;
+        P.Validate(ByConstQty, 25);
+        S.FindLast();
+        Check(S.Qty = 7);
+    end;
+
+    [Test]
+    procedure ConstOnOption()
+    var
+        P: Record "NVS Parent";
+        S: Record "NVS Src";
+    begin
+        Clean();
+        P."No." := 1;
+        P.Validate(ByConstOpt, 25);
+        S.FindLast();
+        Check(S.Opt = S.Opt::Two);
+    end;
+
+    [Test]
+    procedure ParentFlowFieldCondition()
+    var
+        P: Record "NVS Parent";
+        S: Record "NVS Src";
+        Setup: Record "NVS Setup";
+    begin
+        Clean();
+        Setup."No." := 1;
+        Setup.Kind := 'PK';
+        Setup.Insert();
+        P."No." := 1;
+        P.Validate(ByParentKind, 25);
+        S.FindLast();
+        Check(S.Kind = 'PK');
+    end;
+
+    [Test]
+    procedure ParentFlowFieldSameValue()
+    var
+        P: Record "NVS Parent";
+        S: Record "NVS Src";
+    begin
+        Clean();
+        P."No." := 1;
+        P.Validate(ByParentKind, 0);
+        Check(S.IsEmpty());
+    end;
+
+    [Test]
+    procedure UpperLimitOfRange()
+    var
+        P: Record "NVS Parent";
+        S: Record "NVS Src";
+    begin
+        Clean();
+        P."No." := 1;
+        P.SetRange("Date Filter", DMY2Date(1, 1, 2026), DMY2Date(31, 1, 2026));
+        P.Validate(ByUpper, 25);
+        S.FindLast();
+        Check(S."Posting Date" = DMY2Date(31, 1, 2026));
+    end;
+
+    [Test]
+    procedure UpperLimitUnset()
+    var
+        P: Record "NVS Parent";
+        S: Record "NVS Src";
+    begin
+        Clean();
+        P."No." := 1;
+        P.Validate(ByUpper, 25);
+        S.FindLast();
+        Check(S."Posting Date" = 0D);
+    end;
+
+    [Test]
+    procedure FieldFilterAlternatives()
+    var
+        P: Record "NVS Parent";
+        S: Record "NVS Src";
+    begin
+        Clean();
+        P."No." := 1;
+        P."Kind Text" := 'B|A';
+        P.Validate(ByFieldFilter, 25);
+        S.FindLast();
+        Check(S.Kind = 'A');
+    end;
+
+    [Test]
+    procedure TextKeySource()
     var
         P: Record "NVS Parent";
     begin
         Clean();
         P."No." := 1;
-        P.Validate(ByConstQty, 25);
+        asserterror P.Validate(TextKey, 25);
+        Check(GetLastErrorCode() = 'FlowFieldValidation');
+    end;
+
+    [Test]
+    procedure NegatedUnchangedSum()
+    var
+        P: Record "NVS Parent";
+        S: Record "NVS Plain Src";
+    begin
+        Clean();
+        AddPlain();
+        P."No." := 1;
+        P.CalcFields(Negated);
+        P.Validate(Negated);
+        Check((S.Count() = 1) and (P.Negated = -10));
+    end;
+
+    [Test]
+    procedure FlowFilterNotEqualSameValue()
+    var
+        P: Record "NVS Parent";
+        S: Record "NVS Src";
+    begin
+        Clean();
+        P."No." := 1;
+        P.SetFilter("Kind Filter", '<>A');
+        P.Validate(ByFlow, 0);
+        Check(S.IsEmpty());
+    end;
+
+    [Test]
+    procedure TwoFilterGroupsStayRefused()
+    var
+        P: Record "NVS Parent";
+    begin
+        Clean();
+        P."No." := 1;
+        SetTwoGroups(P);
+        P.Validate(ByFlow, 25);
+    end;
+
+    [Test]
+    procedure TwoFilterGroupsSameValueStaysRefused()
+    var
+        P: Record "NVS Parent";
+    begin
+        Clean();
+        P."No." := 1;
+        SetTwoGroups(P);
+        P.Validate(ByFlow, 0);
     end;
 
     [Test]
@@ -304,14 +506,15 @@ codeunit 50100 "NVS Tests"
     end;
 
     [Test]
-    procedure FlowFilterTwoNotEqualStaysRefused()
+    procedure FlowFilterTwoNotEqualError()
     var
         P: Record "NVS Parent";
     begin
         Clean();
         P."No." := 1;
         P.SetFilter("Kind Filter", '<>A&<>B');
-        P.Validate(ByFlow, 25);
+        asserterror P.Validate(ByFlow, 25);
+        Check(GetLastErrorCode() = 'DB:Ok');
     end;
 
     [Test]
@@ -361,9 +564,19 @@ codeunit 50100 "NVS Tests"
     var
         S: Record "NVS Src";
         Plain: Record "NVS Plain Src";
+        Setup: Record "NVS Setup";
     begin
         S.DeleteAll();
         Plain.DeleteAll();
+        Setup.DeleteAll();
+    end;
+
+    local procedure SetTwoGroups(var P: Record "NVS Parent")
+    begin
+        P.SetFilter("Kind Filter", 'A|B');
+        P.FilterGroup(2);
+        P.SetFilter("Kind Filter", 'B|C');
+        P.FilterGroup(0);
     end;
 
     local procedure AddPlain()
