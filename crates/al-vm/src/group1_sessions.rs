@@ -20,7 +20,7 @@
 //! as they were after the task (:489, :521) ([`Group1Filters::enter_worker`], [`Group1Filters::leave_worker`]). What the
 //! worker may do on a table whose entry it runs without is in `worker.rs`.
 //!
-//! Modules: `forms` (the group 1 filter set as one per table: what a variable that does not hold it reads, and what a
+//! Modules: `bulk` (the rows of a DeleteAll or ModifyAll with a database event per row, and what the event shows), `forms` (the group 1 filter set as one per table: what a variable that does not hold it reads, and what a
 //! second variable's SetFilter or SetRange changes; assumption `group-one-filter-forms-other-variable`), `key_entry` (an
 //! entry on a Code key field),
 //! `worker` (a page background task's worker). `measured_read` here holds the calls corpus:"REC FG1 Other Variable"
@@ -28,6 +28,7 @@
 //! Entry points: `Session::set_global_group_filter`, `group1_use`, `with_group1`, `end_group1_install_session`, `Group1Filters::enter_worker`, `leave_worker`, `worker_owns_group1` (the query
 //! cache's key of a worker's own group 1 filters).
 
+mod bulk;
 mod forms;
 mod key_entry;
 mod worker;
@@ -39,6 +40,8 @@ use al_builtins::filter::{FieldFilter, FilterExpr};
 use al_builtins::native::unsupported;
 use al_builtins::record_op::RecordOp;
 use al_data::TableDef;
+pub(crate) use bulk::EventRow;
+use bulk::put_group1;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Weak;
@@ -171,9 +174,6 @@ pub(crate) struct Group1Filters {
     worker_parked: Option<Vec<u32>>,
     /// A record reads with group 1 filters another record set (`Session::with_group1`), not its own.
     sharing: bool,
-    /// While a `DeleteAll` runs over a table with a set: the table and the statement's filters
-    /// (`Session::in_delete_all_view`).
-    delete_all_view: Option<(u32, al_builtins::filter_set::FilterSet)>,
 }
 
 impl Entry {
@@ -206,10 +206,8 @@ impl Group1Filters {
             worker_ended,
             worker_parked,
             sharing,
-            delete_all_view,
         } = self;
-        delete_all_view.is_none()
-            && filters.by_table.is_empty()
+        filters.by_table.is_empty()
             && worker_kept_aside.is_empty()
             && worker_filtered.is_empty()
             && worker_ended.is_empty()
@@ -228,14 +226,12 @@ impl Group1Filters {
             worker_ended,
             worker_parked,
             sharing,
-            delete_all_view,
         } = self;
         let alone = worker_kept_aside.is_empty()
             && worker_filtered.is_empty()
             && worker_ended.is_empty()
             && worker_parked.is_none()
-            && !sharing
-            && delete_all_view.is_none();
+            && !sharing;
         if !alone {
             return None;
         }
@@ -767,8 +763,7 @@ impl Session {
         };
         if measured_view && measured_form {
             let mut r = rec.borrow_mut();
-            r.filters.retain(|f| f.group != 1);
-            r.filters.extend(entry.filters.iter().cloned());
+            put_group1(&mut r, entry.filters.iter().cloned());
             r.filters.group1_from_set = true;
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::GroupOneFilterFormsOtherVariable);
             return Ok(());
@@ -1145,8 +1140,7 @@ impl Session {
             return f(self);
         };
         // An old group 1 filter of the record is never read again: the table's set replaces it.
-        rec.borrow_mut().filters.retain(|f| f.group != 1);
-        rec.borrow_mut().filters.extend(filters);
+        put_group1(&mut rec.borrow_mut(), filters);
         let sharing = std::mem::replace(&mut self.global_group1.sharing, true);
         let r = f(self);
         self.global_group1.sharing = sharing;

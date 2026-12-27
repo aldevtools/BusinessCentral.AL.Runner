@@ -1348,6 +1348,9 @@ pub struct Session {
     /// A `ModifyAll(Field, Value, false)` of a table without modify events is running: every row is written, also one whose value
     /// does not change (recmeta.rs `modify_all`).
     pub(crate) bulk_modify: bool,
+    /// The row of a `DeleteAll` or `ModifyAll` whose write runs, while a database event shows the statement's view
+    /// (`group1_sessions/bulk.rs`).
+    pub(crate) bulk_row: Option<group1_sessions::EventRow>,
     pub(crate) appended_key_marked: bool,
     /// The RecordRefs that Variants hold, and whether the `RecordRef.GetTable` that runs was given a Variant
     /// (`recordref_variant.rs`).
@@ -1762,6 +1765,7 @@ impl Session {
             media,
             media_removed: Default::default(),
             bulk_modify: false,
+            bulk_row: None,
             appended_key_marked: false,
             variant_refs: Default::default(),
             set_value_from_variant: false,

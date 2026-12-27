@@ -439,6 +439,7 @@ impl Session {
                 GlobalOp::Delete => {
                     self.in_row_place(RowPlace::DatabaseDelete, |s| s.raise_global(&call, &mut args))?
                 }
+                GlobalOp::Modify => self.in_bulk_view(rec, |s| s.raise_global(&call, &mut args))?,
                 _ => self.raise_global(&call, &mut args)?,
             }
         }

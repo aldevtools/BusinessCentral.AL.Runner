@@ -166,36 +166,6 @@ impl Session {
         })
     }
 
-    /// Runs the `DeleteAll` of `rec`. Where its table has a group 1 set, the event RecordRef of each row holds the
-    /// filters of the statement's variable, the set among them ([`Self::delete_event_ref`]).
-    pub(crate) fn in_delete_all_view<T>(&mut self, rec: &Rec, f: impl FnOnce(&mut Self) -> T) -> T {
-        let view = {
-            let r = rec.borrow();
-            let set = self.global_group1.filters.by_table.get(&r.table);
-            set.is_some_and(|e| !e.filters.is_empty())
-                .then(|| (r.table, r.filters.clone()))
-        };
-        let outer = std::mem::replace(&mut self.global_group1.delete_all_view, view);
-        let result = f(self);
-        self.global_group1.delete_all_view = outer;
-        result
-    }
-
-    /// The RecordRef of `OnDatabaseDelete`: a copy of `rec`. A row of `DeleteAll` has none of the statement's filters
-    /// (`row_record`), and BC's RecordRef shows them next to the set
-    /// (corpus-pr2953:"LT G1T Writes Tests"/DeleteAll_OwnFilter_EachEventHoldsBoth).
-    pub(crate) fn delete_event_ref(&self, rec: &Rec) -> Value {
-        let view = self.global_group1.delete_all_view.as_ref();
-        let r = rec.borrow();
-        let Some((_, filters)) = view.filter(|(table, _)| *table == r.table && r.filters.is_empty()) else {
-            drop(r);
-            return crate::refs::record_ref_value(rec);
-        };
-        let mut row = r.clone();
-        row.filters = filters.clone();
-        crate::refs::record_ref_value(&Rc::new(RefCell::new(row)))
-    }
-
     /// The global database trigger the write `op` can raise; `None` for a call that writes no row.
     pub(super) fn write_trigger(op: Group1Op) -> Option<GlobalOp> {
         Some(match op {
