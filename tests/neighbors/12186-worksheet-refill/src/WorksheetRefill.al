@@ -891,4 +891,36 @@ codeunit 50110 "WRN Tests"
         Ws.RowKey.AssertEquals(101);
         Ws.Close();
     end;
+
+    [Test]
+    procedure Gone_Action_HeldFourRows()
+    var
+        Ws: TestPage "WRN Sheet";
+    begin
+        Cfg.Setup(4, 2);
+        Ws.OpenEdit();
+        Ws.First();
+        Ws.Next();
+        Cfg.Take();
+        Ws.Fill.Invoke();
+        Ws.First();
+        Ws.RowKey.AssertEquals(101);
+        Ws.Close();
+    end;
+
+    [Test]
+    procedure Gone_Action_PageRunNoMove()
+    var
+        Ws: TestPage "WRN Sheet";
+        Sheet: Page "WRN Sheet";
+    begin
+        Cfg.Setup(2, 2);
+        Ws.Trap();
+        Sheet.Run();
+        Cfg.Take();
+        Ws.Fill.Invoke();
+        Ws.First();
+        Ws.RowKey.AssertEquals(101);
+        Ws.Close();
+    end;
 }

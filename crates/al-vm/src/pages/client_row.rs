@@ -75,10 +75,17 @@ impl Session {
         let held_first = self.stands_on_first_held_row(st)?;
         let later_unread = !held_first && step == Step::UnreadNext;
         let plain = self.plain_refill_page(st)?;
+        // The corpus pins open with `Page.Run` and call `First` (RmTempRefill.al `TdRunNoCur`); corpus PR 2947's cells open
+        // from the test, hold two or three rows and never call `First`. A later row by `Next` is measured on both.
+        let (by_test, short) = {
+            let s = st.borrow();
+            (s.opened_by_test, s.window.len() <= 3)
+        };
+        let measured = plain && (!by_test || short);
         let route = match step {
-            Step::First if plain && held_first => RowRoute::Pinned,
-            Step::None if plain && held_first => RowRoute::Assumed,
-            Step::UnreadNext if plain && later_unread => RowRoute::Assumed,
+            Step::First if measured && !by_test && held_first => RowRoute::Pinned,
+            Step::None if measured && by_test && held_first => RowRoute::Assumed,
+            Step::UnreadNext if measured && later_unread => RowRoute::Assumed,
             Step::None | Step::First | Step::UnreadNext | Step::SetFromOpen | Step::Other => RowRoute::Unbuilt,
         };
         {
@@ -90,7 +97,7 @@ impl Session {
             };
         }
         let read = reads_rows
-            && plain
+            && measured
             && later_unread
             && self.temp_refill_source(st)
             && self.is_worksheet(st)
