@@ -73,7 +73,13 @@ pub(crate) fn load_workspace(
     let mut ws = al_sema::Workspace::load_apps_implied(apps, kinds, symbols, dep_symbols, lazy, implied);
     ws.set_internals_granted(granted);
     ws.set_propagate_dependencies(propagate);
+    ws.set_unsourced(unsourced(manifests));
     ws
+}
+
+/// The run's packages without AL source, as [`crate::deps::Dependencies::extend_run`] put them on its apps.
+pub(crate) fn unsourced(manifests: &[Manifest]) -> std::sync::Arc<al_ir::UnsourcedObjects> {
+    manifests.first().map(|m| m.unsourced.clone()).unwrap_or_default()
 }
 
 /// [`al_sema::Workspace::load_stored`] with the symbols and the grants [`load_workspace`] gives a fresh load: a read
@@ -94,6 +100,7 @@ pub(crate) fn load_stored(
     ws.set_internals_granted(granted);
     ws.set_propagate_dependencies(propagate);
     ws.set_implied_dependencies(implied);
+    ws.set_unsourced(unsourced(manifests));
     Ok(ws)
 }
 

@@ -1,3 +1,0 @@
-# Main refuses the first step on the Base Application pages; the head serves them.
-NB Sales Prices Base Tests::SalesLineDiscounts_OnlyValid_FirstRowLeaves	ASSUMED list-left-row-settle-any-view,list-left-row-settle-widened (corpus PR 2568)
-NB Sales Prices Base Tests::SalesPrices_OnlyValid_FirstRowLeaves	ASSUMED list-left-row-settle-any-view,list-left-row-settle-widened (corpus PR 2568)

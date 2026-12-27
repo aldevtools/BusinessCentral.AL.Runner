@@ -2687,6 +2687,7 @@ mod do_name;
 mod enum_lists_base_and_derived;
 mod interface_multi_extends;
 mod link_not_blank;
+mod mixed_relation;
 mod namespaced_receiver;
 mod own_caption;
 mod report_column_source;

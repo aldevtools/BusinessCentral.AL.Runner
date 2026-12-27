@@ -14,6 +14,7 @@
 //! implemented, refused or unknown and its Microsoft use, `microsoft_calls`).
 
 use crate::language_catalog::{LanguageCatalog, State, majors, runtime_receiver};
+use crate::main_apps::MainApps;
 use al_builtins::catalog::Catalog;
 use al_sema::Workspace;
 use al_sema::check::{CheckResult, Res};
@@ -215,14 +216,14 @@ pub fn microsoft_calls(ws: &Workspace, checked: &CheckResult, catalog: &Catalog)
     out
 }
 
-/// The corpus apps whose files count as the corpus's own: `al-language`, the OnPrem app and the
-/// OnPrem DotNet app (items only a `Target = OnPrem` app can name are pinned there), plus the corpus apps they depend on.
-pub const CORPUS_TEST_APPS: [&str; 3] = ["al-language", "al-language-onprem", "al-language-onprem-dotnet"];
+/// The corpus apps whose files count as the corpus's own beside the main apps: the OnPrem app and the OnPrem DotNet app
+/// (items only a `Target = OnPrem` app can name are pinned there), plus the corpus apps all of them depend on.
+const ONPREM_TEST_APPS: [&str; 2] = ["al-language-onprem", "al-language-onprem-dotnet"];
 
 /// The command that fills the artifact cache with the Microsoft builds `oracle/oracle.toml` pins.
 pub const FETCH_DEPS_COMMAND: &str = "./target/release/al-test-cli --root . --all-versions --fetch-deps";
 
-/// The Microsoft apps the corpus app `al-language` depends on, for everything that reads the corpus outside a run (the
+/// The Microsoft apps the corpus main apps depend on, for everything that reads the corpus outside a run (the
 /// coverage maps, the golden files, the examples): the build `oracle/oracle.toml` pins for the oldest BC major, from
 /// the artifact cache. `source_dirs` are the corpus apps the caller loads from source.
 ///
@@ -256,13 +257,7 @@ pub fn corpus_dependencies_in(
         local_artifacts: None,
         country: String::new(),
     };
-    let dependencies = crate::deps::load_corpus(
-        &root.join("corpus/tests/al-language"),
-        source_dirs,
-        &[],
-        Some(&provision),
-        &[],
-    )?;
+    let dependencies = MainApps::of(root, &oracle).load_dependencies(source_dirs, &[], Some(&provision), &[])?;
     let loaded = |id: &str| dependencies.apps.iter().any(|a| a.id.eq_ignore_ascii_case(id));
     for (name, id) in [
         ("System", al_sema::workspace::PLATFORM_APP_ID),
@@ -307,16 +302,18 @@ fn floor_symbols(root: &std::path::Path) -> Result<std::collections::BTreeSet<St
     ))
 }
 
-/// The workspace both coverage maps check: the corpus apps `al-language` depends on (the fixture and the cross-app
-/// fixtures, in dependency order) and every app of `CORPUS_TEST_APPS` as workspace apps, then the Microsoft apps of
+/// The workspace both coverage maps check: the corpus apps the main apps depend on (the fixture and the cross-app
+/// fixtures, in dependency order), the main apps and every app of `ONPREM_TEST_APPS` as workspace apps, then the Microsoft apps of
 /// the pinned build ([`corpus_dependencies`]; an error when they are not in the artifact cache).
 pub fn corpus_workspace(root: &std::path::Path) -> Result<Workspace, String> {
     let tests = root.join("corpus/tests");
-    let corpus_deps = crate::deps::corpus_publish_dirs(&tests.join("al-language"))?;
+    let main = MainApps::of(root, &floor_oracle(root)?.0);
+    let corpus_deps = main.publish_dirs(&[])?;
     let dirs: Vec<std::path::PathBuf> = corpus_deps
         .iter()
+        .chain(main.dirs())
         .cloned()
-        .chain(CORPUS_TEST_APPS.iter().map(|name| tests.join(name)))
+        .chain(ONPREM_TEST_APPS.iter().map(|name| tests.join(name)))
         .collect();
     let mut apps = dirs
         .iter()

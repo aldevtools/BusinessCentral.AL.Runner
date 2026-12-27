@@ -1,3 +1,0 @@
-# key	entry
-# No row: every test has the same outcome on main and head. The judged shapes do not compile, so they are
-# al-sema tests (alcodes/tests/handler_functions_char.rs) and cases 6220-6222 (corpus PRs 2816, 2831).

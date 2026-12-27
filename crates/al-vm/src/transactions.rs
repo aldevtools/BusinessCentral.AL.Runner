@@ -330,6 +330,11 @@ impl Session {
             && (self.tx.used_tries.last()).is_some_and(|t| t.frame + 1 == self.frames.len() && top == Some(t.routine))
     }
 
+    /// Whether frame `d` runs `routine` as a TryFunction whose result its caller uses.
+    pub(crate) fn is_used_try_frame(&self, d: usize, routine: (usize, usize)) -> bool {
+        (self.tx.used_tries.iter()).any(|t| t.frame == d && t.routine == routine)
+    }
+
     /// Whether routine `r` of object `o` is a `[Test]` method of a test codeunit.
     pub(crate) fn is_test_method(&self, o: usize, r: usize) -> bool {
         self.declared_subtype(o).is_some_and(|s| s.eq_ignore_ascii_case("Test"))
@@ -884,7 +889,7 @@ impl Session {
                     // No cell of `runner_rollback::statements_kept` has a run that fails at its commit.
                     self.catch_error(*e, TrappedBy::FailedCommit)?;
                     if let Some(c) = caller_rec.take() {
-                    c.restore();
+                    self.restore_caller(c);
                 }
                     return Ok(Value::Boolean(false));
                 }
@@ -927,7 +932,7 @@ impl Session {
                 }
                 self.catch_error(*e, TrappedBy::GuardedRun)?;
                 if let Some(c) = caller_rec.take() {
-                    c.restore();
+                    self.restore_caller(c);
                 }
                 Ok(Value::Boolean(false))
             }

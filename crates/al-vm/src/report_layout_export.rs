@@ -262,10 +262,8 @@ fn own_layout(program: &ir::Program, id: i32, name: &str) -> Option<Found> {
 /// A Word, RDLC or Excel layout named `name` that a reportextension of report `id` declares in its rendering section: its file
 /// is held by the extension's app (corpus:"LT Y67 Lay Ext Tests"/Export_ExtensionLayouts_OwnReport, corpus:"LT Y67 Lay Ext Tests"/Export_ExtensionLayout_BaseApplicationReport).
 fn extension_layout(program: &ir::Program, id: i32, name: &str) -> Option<Found> {
-    program
-        .objects
-        .iter()
-        .filter(|o| o.kind == ir::ObjKind::ReportExtension && o.extends_id.map(|i| i as i32) == Some(id))
+    (program.objects.extensions(ir::ObjKind::Report, Some(id as u32)).iter())
+        .map(|&i| &program.objects[i])
         .find_map(|o| {
             let l = o.layouts.iter().find(|l| l.name == name)?;
             let prop = |n: &str| {

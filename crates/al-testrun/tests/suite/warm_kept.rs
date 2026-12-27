@@ -81,6 +81,7 @@ codeunit 60101 WritesB
 fn manifest(publisher: &str) -> Manifest {
     Manifest {
         links: Default::default(),
+        unsourced: Default::default(),
         implied_dependencies: Vec::new(),
         propagate_dependencies: None,
         listed_dependencies: None,

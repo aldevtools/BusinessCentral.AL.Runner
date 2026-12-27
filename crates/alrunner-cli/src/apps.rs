@@ -75,6 +75,7 @@ pub fn load(path: &Path, build: Option<&str>) -> Result<AppInput, String> {
     }
     let (m, files) = read_package_at_with(path, build)?;
     let mut manifest = Manifest {
+        unsourced: Default::default(),
         publisher: m.publisher.clone(),
         version: m.version.to_string(),
         // A package file's own resources, for NavApp.GetResource of the test app (corpus:"Test NavApp GetResource");

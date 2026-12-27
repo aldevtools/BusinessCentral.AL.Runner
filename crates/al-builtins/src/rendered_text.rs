@@ -34,6 +34,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::library_kind::LibraryKind;
 use crate::native::Signal;
+use crate::text::Txt;
 use crate::value::{LibraryValue, Value};
 
 /// The mark of rendered content in a text: a noncharacter, as the other marks (`native::CALL_STACK_MARK`).
@@ -175,8 +176,10 @@ fn number(c: char) -> Option<(u32, Form)> {
     }
 }
 
-/// Whether `s` holds rendered content.
+/// Whether `s` holds rendered content. Scans the whole text: where a [`Txt`] is at hand, ask its cached
+/// `has_marker` first.
 pub fn holds(s: &str) -> bool {
+    crate::text::count_marker_scan();
     s.contains(RENDERED_TEXT_MARK)
 }
 
@@ -273,12 +276,9 @@ fn held<'a>(vals: impl IntoIterator<Item = &'a Value>) -> Option<String> {
 /// BigText, a List or Dictionary that holds one as a value, an array that holds one as an element.
 fn value_text(v: &Value) -> Option<String> {
     match v {
-        // `audited_str` only looks for the mark here; a text with half of a surrogate pair goes on to its own reader.
-        Value::Text(t) | Value::Code(t) | Value::TextConst(t, _) if t.has_marker() && holds(t.audited_str()) => {
-            Some(t.audited_str().to_string())
-        }
+        Value::Text(t) | Value::Code(t) | Value::TextConst(t, _) => rendered(t),
         Value::Library(_, h) => match &*h.borrow() {
-            LibraryValue::Text(s) | LibraryValue::TextCap(s, _) if holds(s) => Some(s.to_string()),
+            LibraryValue::Text(t) | LibraryValue::TextCap(t, _) => rendered(t),
             _ => None,
         },
         Value::List(l) => l.borrow().iter().find_map(value_text),
@@ -286,6 +286,13 @@ fn value_text(v: &Value) -> Option<String> {
         Value::Array(a) => a.borrow().iter().find_map(value_text),
         _ => None,
     }
+}
+
+/// `t` when it holds rendered content. The cached flag goes first: the guard asks before every builtin call, also for a
+/// TextBuilder a loop appends to. `audited_str` only looks for the mark here; a text with half of a surrogate pair goes on to
+/// its own reader.
+fn rendered(t: &Txt) -> Option<String> {
+    (t.has_marker() && holds(t.audited_str())).then(|| t.audited_str().to_string())
 }
 
 /// Where a row of [`ALLOWED`] lets a marked value stand.

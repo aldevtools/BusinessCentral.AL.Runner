@@ -90,6 +90,7 @@ struct Parked {
     singletons: std::collections::HashMap<usize, Rc<RefCell<Instance>>>,
     si_track: Option<Box<crate::single_track::Track>>,
     bindings: Vec<dispatch::Binding>,
+    page_held: Vec<crate::page_held_bindings::PageHeld>,
     global_group1: group1_sessions::Filters,
     last_error: AlError,
     session_id_override: Option<i32>,
@@ -223,6 +224,7 @@ impl Session {
             singletons: std::mem::take(&mut self.singletons),
             si_track: self.si_track.take(),
             bindings: std::mem::take(&mut self.events.bindings),
+            page_held: std::mem::take(&mut self.events.page_held),
             global_group1: std::mem::take(&mut self.global_group1.filters),
             last_error: std::mem::take(&mut self.last_error),
             session_id_override: self.session_id_override.replace(id),
@@ -265,6 +267,7 @@ impl Session {
         self.singletons = parked.singletons;
         self.si_track = parked.si_track;
         self.events.bindings = parked.bindings;
+        self.events.page_held = parked.page_held;
         self.global_group1.filters = parked.global_group1;
         self.last_error = parked.last_error;
         self.session_id_override = parked.session_id_override;

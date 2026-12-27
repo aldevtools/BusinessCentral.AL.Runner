@@ -594,6 +594,7 @@ impl Session {
         let lone_write = (lone == LoneBody::FieldRefWrite).then_some(self.tx.assert_frames.len());
         let outer = std::mem::replace(&mut self.lone_assert, lone_write);
         let pending_before = self.tx.open.deferred_insert.is_some();
+        let language_before = self.language_set_by_call();
         let body = self.run_range::<true>(chunk, f, pc, stop);
         self.lone_assert = outer;
         self.tx.assert_frames.pop();
@@ -615,6 +616,7 @@ impl Session {
                 // Nothing in between reads them.
                 self.cap_close_to(open);
                 self.guarded_bodies_leave_pin();
+                self.restore_language_set_by_call(language_before);
                 self.trapped_error_rollback(&e, crate::records::TrappedRollback::AssertError)?;
                 self.add_top_frame(&mut e);
                 self.catch_error(*e, crate::caught_errors::TrappedBy::AssertError)?;
@@ -670,7 +672,7 @@ impl Session {
     #[inline(never)]
     fn run_special(&mut self, site: &SpecialSite, f: &mut Frame, nl: u16) -> Result<Value, Signal> {
         use al_builtins::builtin_id::ids;
-        self.note_handler_call(Some(site.id));
+        self.note_builtin_call(Some(site.id));
         match site.id {
             ids::SESSION_BINDSUBSCRIPTION_1 | ids::SESSION_UNBINDSUBSCRIPTION_1 => {
                 let cu = site.arg.map_or(Value::Null, |a| take(f, a, nl));
@@ -724,7 +726,7 @@ impl Session {
             return Ok(());
         }
         if let Value::List(l) = &coll {
-            f.locals[site.ver as usize] = Value::BigInteger(l.borrow().version as i64);
+            f.locals[site.ver as usize] = Value::BigInteger(l.borrow().stamp());
             f.locals[site.watch as usize] = coll.clone();
         } else {
             f.locals[site.watch as usize] = Value::Null;
@@ -755,7 +757,7 @@ impl Session {
             return Err(Signal::Unsupported("a foreach loop that is not set up".into()));
         };
         if let (Value::List(l), Value::BigInteger(v)) = (&f.locals[site.watch as usize], &f.locals[site.ver as usize]) {
-            if l.borrow().version as i64 != *v {
+            if l.borrow().changed_since(*v) {
                 return Err(Signal::Error(Box::new(al_builtins::native::AlError {
                     message: "Collection was modified; enumeration operation may not execute.".into(),
                     code: "AL:InvalidOperation".into(),
@@ -856,7 +858,7 @@ impl Session {
 
     #[inline(never)]
     fn op_dotnet(&mut self, site: &DotNetSite, f: &mut Frame, d: u16, nl: u16) -> Result<(), Signal> {
-        self.note_handler_call(None);
+        self.note_builtin_call(None);
         let v = self.run_dotnet(site, f, nl)?;
         set(&mut f.locals[d as usize], v);
         Ok(())
@@ -1270,7 +1272,7 @@ impl Session {
         if let Some(hook) = &mut self.tx.open.locks.failed_insert_hook_get {
             hook.note_call(site.id);
         }
-        self.note_handler_call(Some(site.id));
+        self.note_builtin_call(Some(site.id));
         self.note_stream_write(recv, values);
         crate::assigned_audit::own_read_end_for_operands(site.id, values);
         crate::records::rolled_read_end_for_operands(values);
@@ -1541,8 +1543,7 @@ impl Session {
                         f,
                     );
                     self.report.rebind_after_run = false;
-                    self.report.report_executed.retain(|w| w.strong_count() > 0);
-                    self.report.report_executed.push(std::rc::Rc::downgrade(&old));
+                    self.report_mark_started(&old, crate::reports::running::Started::Run);
                     let fresh = self.report_fresh_instance(&old);
                     self.write(place, Value::Codeunit(fresh), f)?;
                     return r;

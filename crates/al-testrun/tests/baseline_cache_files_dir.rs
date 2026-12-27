@@ -48,6 +48,7 @@ fn files_dir() -> &'static Path {
 
 fn manifest(p: &str) -> Manifest {
     Manifest {
+        unsourced: Default::default(),
         implied_dependencies: Vec::new(),
         links: Default::default(),
         propagate_dependencies: None,

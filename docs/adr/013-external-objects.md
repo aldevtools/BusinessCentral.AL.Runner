@@ -1568,3 +1568,37 @@ code and is removed.
   170 G class, so such a run can start up to about twice as slow on a large app.
 - A warm server's request on a narrowed compile sends its `test` lines at the end of its run, not as each test finishes.
   The first redone request leaves the full run's compile in the slot, which then streams as before.
+
+## Amendment 2026-12-26 (owner decision): names and IDs of a package without source
+
+**Changes** this sentence of the amendment of 2026-10-15, decision 1: "A package of another publisher without source, and
+not on the feed, leaves the dependency missing: [...] and what needs it is refused one test at a time as before."
+
+**Decision (owner).** The runner may read object names and IDs from `SymbolReference.json` of a dependency package that
+has no source. The dependency still counts as missing: it is reported as skipped and none of its objects is loaded.
+
+**Read:** per object its type, its name (with the namespace it is listed under) and its ID; and the package's app name and
+publisher, from its manifest, for messages.
+
+**Not read:** fields, keys, enum values, captions, properties, methods, attributes and every other part of the file.
+
+**Served:** an object literal (`Codeunit::`, `Page::`, `Report::`, `Database::`, `XmlPort::`, `Query::`) of such an object
+is its ID.
+
+**Event Subscription:** `Publisher Object ID` is the publisher the subscriber's app sees, in the order of an object
+literal: a loaded object, else the object of such a package. A written namespace counts, for the row and for which
+events reach the subscriber: a loaded object of the same name in another namespace is not the publisher. A row whose publisher no loaded app and no one package
+declares has no known ID. It is the ID of no loaded object of its type, so a filter that keeps exactly one loaded ID
+leaves the row out; every other read that reaches it is refused (runner issue 12091).
+
+**Virtual tables that list objects or their parts** (AllObj, AllObjWithCaption, the object metadata tables, Field, Key
+and the like): a read whose filters name such an object by ID or name is refused, and the reason names the object and the
+app. The filters of FILTERGROUP(-1) are alternatives there too: one of them naming the object is enough when the
+filters outside that group admit it. Every other read is answered from the loaded apps alone, as for any missing
+dependency.
+
+**Still not run:** code that runs an object of that app or reads its tables. The reason names the app. A name that two
+packages without source declare is refused; the runner does not pick one.
+
+**Why.** The AL compiler writes the ID of an object literal into the compiled app as a constant, so Business Central does
+not need the dependency to know that value.
