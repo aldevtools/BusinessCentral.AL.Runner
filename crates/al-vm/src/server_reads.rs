@@ -3,7 +3,7 @@
 //! and what the answer means for the transaction (corpus PR 2939, assumption `company-open-pending-transaction`).
 //!
 //! Entry points: `Session::server_read_starts` (called by `transaction_type.rs` after every record method on a database record while
-//! the store is followed) and `Session::server_read_unknown` (a set of the transaction type).
+//! the store is followed).
 
 use crate::Session;
 use crate::recmeta::{ISOLATION_READ_UNCOMMITTED, ISOLATION_REPEATABLE_READ, ISOLATION_UPDLOCK};
@@ -52,7 +52,7 @@ fn kind_of(method: RecordOp, args: &[Value], value: &Value) -> Option<(Kind, boo
 impl Session {
     /// The record method `method` on the database record `rec` ended with `done`: notes for the server's data cache what it was.
     /// Whether that decided if the transaction started, which only a subscriber of a started session's OnCompanyOpen asks. `false`:
-    /// the list of `Session::note_company_open_read` decides, and a set after a read that is not on it either is not run.
+    /// no cell measured the read, and the list of `Session::note_company_open_read` decides.
     pub(crate) fn server_read_starts(
         &mut self,
         method: RecordOp,
@@ -74,16 +74,8 @@ impl Session {
                 open.read_started |= !answered;
                 true
             }
-            Answer::NotMeasured => {
-                open.read_unknown |= self.tx.transaction_type == TRANSACTION_TYPE_UPDATE_NO_LOCKS;
-                false
-            }
+            Answer::NotMeasured => false,
         }
-    }
-
-    /// Whether a read nobody measured came before a set of the transaction type in such a subscriber.
-    pub(crate) fn server_read_unknown(&self) -> bool {
-        self.background_session && self.opening_company && self.tx.open.read_unknown
     }
 
     fn server_reached(
@@ -126,24 +118,11 @@ impl Session {
         }
         let key = match kind {
             Kind::Get if found => Some(t.primary_key(&rec.borrow().fields)),
-            Kind::Get => self.key_not_found(t, args),
+            // An omitted key field has its blank value.
+            Kind::Get => self.get_key(rec, t, args, false).ok().map(|k| k.pk),
             _ => None,
         };
         Reached::Read(Read { kind, view, key, found })
-    }
-
-    /// The key a Get that found no row asked for: one value per key field.
-    fn key_not_found(&mut self, t: &TableDef, args: &[Value]) -> Option<Vec<Value>> {
-        let fields = &t.keys[0];
-        let whole = args.len() == fields.len();
-        let values = args.iter().zip(fields.iter());
-        whole
-            .then(|| {
-                values
-                    .map(|(v, &f)| self.get_key_value(v, &t.fields[f].ty).ok())
-                    .collect()
-            })
-            .flatten()
     }
 
     fn server_write(method: RecordOp, t: &TableDef, r: &RecordState, done: &Result<Value, Signal>) -> Reached {
@@ -181,10 +160,10 @@ impl Session {
         let by_the_way = r.load.list.request().is_some() || r.change_company_called || locked;
         let through_ref = self.through_recordref && !is_count_or_end(method);
         // Read_FISEMPTY_U and ReadSame_FISEMPTY_U of "LT CTX Tests".
-        let empty_by_ref = through_ref && !by_the_way && method == RecordOp::IsEmpty;
+        let own_view = through_ref && !by_the_way && matches!(method, RecordOp::IsEmpty | RecordOp::FindSet);
         if !crate::records::plain_but_a_server_view(r)
             || (by_the_way && !is_count_or_end(method))
-            || (through_ref && !empty_by_ref)
+            || (through_ref && !own_view)
         {
             return None;
         }
@@ -213,7 +192,7 @@ impl Session {
                 _ => None,
             },
             _ if r.marked_only || !r.filters.is_empty() => Some(View::Other),
-            _ if empty_by_ref => Some(View::RecordRef),
+            _ if own_view => Some(View::RecordRef),
             _ => Some(View::Plain),
         }
     }

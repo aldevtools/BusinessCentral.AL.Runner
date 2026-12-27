@@ -31,7 +31,7 @@ pub enum View {
     Other,
     /// Under ReadIsolation UpdLock or RepeatableRead.
     Locking,
-    /// An IsEmpty through a RecordRef. A Count, FindFirst, FindLast or Get through one is [`View::Plain`].
+    /// An IsEmpty or a FindSet through a RecordRef. A Count, FindFirst, FindLast or Get through one is [`View::Plain`].
     RecordRef,
 }
 
@@ -212,7 +212,10 @@ impl<K: Ord> Cached<K> {
         match read.view {
             View::Plain => self.answers_plain(read),
             View::Browse if three && same => Answer::Known(true),
-            View::RecordRef if same => Answer::Known(true),
+            View::RecordRef if read.kind == IsEmpty && same => Answer::Known(true),
+            // A FindSet of no row after a plain one of no row (corpus:"LT COS Tests"/CompanyOpen_AfterRecordRefRead_TransactionTypes,
+            // after the FINDSET cells of the same codeunit).
+            View::RecordRef if read.kind == Set && !read.found && self.empty.has(Set) => Answer::Known(true),
             View::Snapshot if (three && same) || (read.kind == Count && self.is_untouched()) => Answer::Known(false),
             View::Other if three && same && self.other == Kinds::default() && !self.locking => Answer::Known(false),
             _ => Answer::NotMeasured,
@@ -265,7 +268,7 @@ impl<K: Ord> Cached<K> {
         match read.view {
             View::Locking => self.locking = true,
             View::Other if three => self.other.add(read.kind),
-            View::RecordRef if self.found.has(read.kind) => (),
+            View::RecordRef if self.answers(&read) == Answer::Known(true) => (),
             View::Other | View::RecordRef => self.other_read(),
             View::Plain | View::Browse | View::Snapshot => match (read.kind, read.key) {
                 // The Get cells at Browse and Snapshot of "LT CTX Tests" ran before Read_GET_U, whose Get was answered.
@@ -490,5 +493,17 @@ mod tests {
             c.note(none.clone());
             assert_eq!(c.answers(&none), Answer::Known(true), "{kind:?}");
         }
+    }
+
+    /// A FindSet through a RecordRef that finds no row, after a plain one that found none, is answered, and only after one.
+    #[test]
+    fn a_recordref_findset_of_no_row_after_a_plain_one_is_answered() {
+        let none = |view| Read {
+            found: false,
+            ..read(Set, view)
+        };
+        assert_eq!(after(&[]).answers(&none(View::RecordRef)), Answer::NotMeasured);
+        let cache = after(&[none(View::Plain)]);
+        assert_eq!(cache.answers(&none(View::RecordRef)), Answer::Known(true));
     }
 }

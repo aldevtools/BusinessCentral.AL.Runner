@@ -598,6 +598,11 @@ fn a_session_started_in_an_open_transaction_keeps_mains_answer_where_no_cell_is(
 /// What `Starter.StartArmed` answers when an OnCompanyOpen subscriber of the session it starts sets the type to Update after
 /// `read` of the armed table, and `Prepare` ran `before` first: `false:` when the set raises.
 fn set_after_read(before: &str, read: &str) -> String {
+    subscriber_after(before, &format!("{read} CurrentTransactionType(TransactionType::Update);"))
+}
+
+/// What `Starter.StartArmed` answers when an OnCompanyOpen subscriber of the session it starts runs `body`.
+fn subscriber_after(before: &str, body: &str) -> String {
     let base = BASE.replace(
         "procedure ReadSeen()",
         &format!("procedure Prepare(): Text var A: Record Arm; begin {before} end; procedure ReadSeen()"),
@@ -606,7 +611,7 @@ fn set_after_read(before: &str, read: &str) -> String {
         "{base} table 50952 Counts {{ fields {{ field(1; Id; Integer) {{ }} field(2; Arms; Integer) {{ FieldClass = FlowField; CalcFormula = count(Arm); }}
         field(3; HasArm; Boolean) {{ FieldClass = FlowField; CalcFormula = exist(Arm); }} }} keys {{ key(PK; Id) {{ }} }} }}
         codeunit 50951 Sets {{ [EventSubscriber(ObjectType::Codeunit, Codeunit::\"Company Triggers\", 'OnCompanyOpen', '', false, false)]
-        local procedure S() var A: Record Arm; O: Record Other; C: Record Counts; begin {read} CurrentTransactionType(TransactionType::Update); end; }}"
+        local procedure S() var A: Record Arm; O: Record Other; C: Record Counts; L: Record Seen; begin {body} end; }}"
     );
     let mut s = session(&[("A", &[], &src, true)]);
     call(&mut s, "Prepare");
@@ -632,5 +637,23 @@ fn a_set_raises_only_after_a_read_known_to_be_the_first() {
     ] {
         let got = set_after_read(before, read);
         assert!(got.starts_with(answer), "{before} | {read}: {got}");
+    }
+}
+
+/// A read no cell measured keeps main's answer: the set takes effect and the subscriber goes on (corpus:"LT COS Tests"). A filtered
+/// Count is such a read, and so is `Get()` of a table nothing wrote.
+#[test]
+fn a_set_after_a_read_no_cell_measured_takes_effect() {
+    for read in [
+        "A.SetRange(Id, 0); if A.Count() = 1 then;",
+        "if O.Get() then;",
+        "C.CalcFields(Arms);",
+    ] {
+        let read = format!(
+            "{read} CurrentTransactionType(TransactionType::Update); \
+             if CurrentTransactionType() = TransactionType::Update then begin L.E := 'open'; L.Insert(); Commit(); end;"
+        );
+        let got = subscriber_after("", &read);
+        assert_eq!(got, "true:open;run;", "{read}");
     }
 }

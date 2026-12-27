@@ -230,11 +230,6 @@ impl Session {
         }
         let from = self.tx.transaction_type;
         let started = open.locks.any() || open.read_started;
-        if !started && new != from && self.server_read_unknown() {
-            return Some(unsupported(
-                "CurrentTransactionType set in a company-open subscriber after a read no cell measured",
-            ));
-        }
         let done = match (started, from, new) {
             (false, ..) => {
                 self.set_company_open_type(new);
