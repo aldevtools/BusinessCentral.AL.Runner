@@ -1,2 +1,8 @@
 # key	entry
-NB Tests::Document_SaveRecord_TableHasOnModify	ASSUMED xrec-triggered-part-ext-after (corpus PR 2931)
+NB On Modify::Document_SaveRecord_TableHasOnModify	ASSUMED xrec-triggered-part-ext-after (corpus PR 2931)
+NB Refresh Host::RefreshOnActivateDocument	ASSUMED xrec-triggered-part-ext-after (corpus PR 2931)
+NB Both Host::UpdatePropagationBoth	ASSUMED xrec-triggered-part-ext-after (corpus PR 2931)
+NB Order Host::OrderPageTriggersDocument	ASSUMED xrec-triggered-part-ext-after (corpus PR 2931)
+NB Which Tests::Document_FirstRow	ASSUMED part-update-refind-forward (corpus PR 2931)
+NB Which Tests::BothDocument_FirstRow	ASSUMED part-update-refind-forward (corpus PR 2931)
+NB Last Row::Document_LastRow	ASSUMED part-update-refind-forward (corpus PR 2931)

@@ -123,13 +123,21 @@ page 79722 "NB Plain Find Doc"
     PageType = Document; SourceTable = "NB Head"; ApplicationArea = All;
     layout { area(Content) { part(Lines; "NB Plain Find Lines") { ApplicationArea = All; SubPageLink = "Doc No." = field("No."); } } }
 }
-codeunit 79723 "NB Which Tests"
+codeunit 79724 "NB Init"
 {
-    Subtype = Test; TestPermissions = Disabled;
-
     var Log: Codeunit "NB Log";
 
-    local procedure Init(var Head: Record "NB Head")
+    // One line at 10000.
+    procedure OneLine(var Head: Record "NB Head")
+    var Line: Record "NB Line";
+    begin
+        Head.DeleteAll(); Line.DeleteAll();
+        Head."No." := 'H1'; Head.Insert();
+        Line."Doc No." := 'H1'; Line."Line No." := 10000; Line.Qty := 1; Line.Qty2 := 1; Line.Insert();
+    end;
+
+    // Three lines, and an empty call log.
+    procedure ThreeLines(var Head: Record "NB Head")
     var Line: Record "NB Line"; i: Integer;
     begin
         Head.DeleteAll(); Line.DeleteAll();
@@ -139,27 +147,18 @@ codeunit 79723 "NB Which Tests"
         end;
         Log.Take();
     end;
+}
+// Tests that one side or both refuse stand alone, so that no other test runs after a refused one.
+codeunit 79723 "NB Which Tests"
+{
+    Subtype = Test; TestPermissions = Disabled;
+
+    var Init: Codeunit "NB Init"; Log: Codeunit "NB Log";
 
     [Test] procedure Document_FirstRow()
     var Head: Record "NB Head"; P: TestPage "NB Find Doc";
     begin
-        Init(Head); P.OpenEdit(); P.GoToRecord(Head); P.Lines.First();
-        P.Lines.Qty.SetValue(5);
-        Error(Log.Take());
-    end;
-
-    [Test] procedure Document_MiddleRow()
-    var Head: Record "NB Head"; P: TestPage "NB Find Doc";
-    begin
-        Init(Head); P.OpenEdit(); P.GoToRecord(Head); P.Lines.First(); P.Lines.Next();
-        P.Lines.Qty.SetValue(5);
-        Error(Log.Take());
-    end;
-
-    [Test] procedure Document_LastRow()
-    var Head: Record "NB Head"; P: TestPage "NB Find Doc";
-    begin
-        Init(Head); P.OpenEdit(); P.GoToRecord(Head); P.Lines.Last();
+        Init.ThreeLines(Head); P.OpenEdit(); P.GoToRecord(Head); P.Lines.First();
         P.Lines.Qty.SetValue(5);
         Error(Log.Take());
     end;
@@ -167,7 +166,7 @@ codeunit 79723 "NB Which Tests"
     [Test] procedure Document_FirstRow_UpdateFalse()
     var Head: Record "NB Head"; P: TestPage "NB Find Doc";
     begin
-        Init(Head); P.OpenEdit(); P.GoToRecord(Head); P.Lines.First();
+        Init.ThreeLines(Head); P.OpenEdit(); P.GoToRecord(Head); P.Lines.First();
         P.Lines.Qty2.SetValue(5);
         Error(Log.Take());
     end;
@@ -175,7 +174,7 @@ codeunit 79723 "NB Which Tests"
     [Test] procedure BothDocument_FirstRow()
     var Head: Record "NB Head"; P: TestPage "NB Find Both Doc";
     begin
-        Init(Head); P.OpenEdit(); P.GoToRecord(Head); P.Lines.First();
+        Init.ThreeLines(Head); P.OpenEdit(); P.GoToRecord(Head); P.Lines.First();
         P.Lines.Qty.SetValue(5);
         Error(Log.Take());
     end;
@@ -183,7 +182,7 @@ codeunit 79723 "NB Which Tests"
     [Test] procedure CardHost_FirstRow()
     var Head: Record "NB Head"; P: TestPage "NB Find Card";
     begin
-        Init(Head); P.OpenEdit(); P.GoToRecord(Head); P.Lines.First();
+        Init.ThreeLines(Head); P.OpenEdit(); P.GoToRecord(Head); P.Lines.First();
         P.Lines.Qty.SetValue(5);
         Error(Log.Take());
     end;
@@ -191,90 +190,142 @@ codeunit 79723 "NB Which Tests"
     [Test] procedure PartWithoutAutoSplitKey()
     var Head: Record "NB Head"; P: TestPage "NB Plain Find Doc";
     begin
-        Init(Head); P.OpenEdit(); P.GoToRecord(Head); P.Lines.First();
+        Init.ThreeLines(Head); P.OpenEdit(); P.GoToRecord(Head); P.Lines.First();
         P.Lines.Qty.SetValue(5);
         Error(Log.Take());
     end;
 }
-codeunit 79711 "NB Tests"
+codeunit 79725 "NB Middle Row"
 {
     Subtype = Test; TestPermissions = Disabled;
 
-    local procedure Init(var Head: Record "NB Head")
-    var Line: Record "NB Line";
+    [Test] procedure Document_MiddleRow()
+    var Init: Codeunit "NB Init"; Log: Codeunit "NB Log"; Head: Record "NB Head"; P: TestPage "NB Find Doc";
     begin
-        Head.DeleteAll(); Line.DeleteAll();
-        Head."No." := 'H1'; Head.Insert();
-        Line."Doc No." := 'H1'; Line."Line No." := 10000; Line.Qty := 1; Line.Qty2 := 1; Line.Insert();
+        Init.ThreeLines(Head); P.OpenEdit(); P.GoToRecord(Head); P.Lines.First(); P.Lines.Next();
+        P.Lines.Qty.SetValue(5);
+        Error(Log.Take());
     end;
+}
+codeunit 79726 "NB Last Row"
+{
+    Subtype = Test; TestPermissions = Disabled;
+
+    [Test] procedure Document_LastRow()
+    var Init: Codeunit "NB Init"; Log: Codeunit "NB Log"; Head: Record "NB Head"; P: TestPage "NB Find Doc";
+    begin
+        Init.ThreeLines(Head); P.OpenEdit(); P.GoToRecord(Head); P.Lines.Last();
+        P.Lines.Qty.SetValue(5);
+        Error(Log.Take());
+    end;
+}
+codeunit 79727 "NB On Modify"
+{
+    Subtype = Test; TestPermissions = Disabled;
 
     [Test] procedure Document_SaveRecord_TableHasOnModify()
-    var Head: Record "NB Head"; P: TestPage "NB Doc";
+    var Init: Codeunit "NB Init"; Head: Record "NB Head"; P: TestPage "NB Doc";
     begin
-        Init(Head); P.OpenEdit(); P.GoToRecord(Head); P.Lines.First();
+        Init.OneLine(Head); P.OpenEdit(); P.GoToRecord(Head); P.Lines.First();
         P.Lines.Qty.SetValue(5);
     end;
+}
+codeunit 79728 "NB Update False Save"
+{
+    Subtype = Test; TestPermissions = Disabled;
 
     [Test] procedure Document_UpdateFalse_ThenSave()
-    var Head: Record "NB Head"; P: TestPage "NB Doc";
+    var Init: Codeunit "NB Init"; Head: Record "NB Head"; P: TestPage "NB Doc";
     begin
-        Init(Head); P.OpenEdit(); P.GoToRecord(Head); P.Lines.First();
+        Init.OneLine(Head); P.OpenEdit(); P.GoToRecord(Head); P.Lines.First();
         P.Lines.Qty2.SetValue(5);
     end;
+}
+codeunit 79729 "NB Refresh Host"
+{
+    Subtype = Test; TestPermissions = Disabled;
 
     [Test] procedure RefreshOnActivateDocument()
-    var Head: Record "NB Head"; P: TestPage "NB Refresh Doc";
+    var Init: Codeunit "NB Init"; Head: Record "NB Head"; P: TestPage "NB Refresh Doc";
     begin
-        Init(Head); P.OpenEdit(); P.GoToRecord(Head); P.Lines.First();
+        Init.OneLine(Head); P.OpenEdit(); P.GoToRecord(Head); P.Lines.First();
         P.Lines.Qty.SetValue(5);
     end;
+}
+codeunit 79730 "NB Both Host"
+{
+    Subtype = Test; TestPermissions = Disabled;
 
     [Test] procedure UpdatePropagationBoth()
-    var Head: Record "NB Head"; P: TestPage "NB Both Doc";
+    var Init: Codeunit "NB Init"; Head: Record "NB Head"; P: TestPage "NB Both Doc";
     begin
-        Init(Head); P.OpenEdit(); P.GoToRecord(Head); P.Lines.First();
+        Init.OneLine(Head); P.OpenEdit(); P.GoToRecord(Head); P.Lines.First();
         P.Lines.Qty.SetValue(5);
     end;
+}
+codeunit 79731 "NB Order Host"
+{
+    Subtype = Test; TestPermissions = Disabled;
 
     [Test] procedure OrderPageTriggersDocument()
-    var Head: Record "NB Head"; P: TestPage "NB Order Doc";
+    var Init: Codeunit "NB Init"; Head: Record "NB Head"; P: TestPage "NB Order Doc";
     begin
-        Init(Head); P.OpenEdit(); P.GoToRecord(Head); P.Lines.First();
+        Init.OneLine(Head); P.OpenEdit(); P.GoToRecord(Head); P.Lines.First();
         P.Lines.Qty.SetValue(5);
     end;
+}
+codeunit 79732 "NB Refresh Part"
+{
+    Subtype = Test; TestPermissions = Disabled;
 
     [Test] procedure RefreshOnActivatePart()
-    var Head: Record "NB Head"; P: TestPage "NB Refresh Lines Doc";
+    var Init: Codeunit "NB Init"; Head: Record "NB Head"; P: TestPage "NB Refresh Lines Doc";
     begin
-        Init(Head); P.OpenEdit(); P.GoToRecord(Head); P.Lines.First();
+        Init.OneLine(Head); P.OpenEdit(); P.GoToRecord(Head); P.Lines.First();
         P.Lines.Qty.SetValue(5);
     end;
+}
+codeunit 79733 "NB Both Update False"
+{
+    Subtype = Test; TestPermissions = Disabled;
 
     [Test] procedure UpdatePropagationBoth_UpdateFalse()
-    var Head: Record "NB Head"; P: TestPage "NB Both Doc";
+    var Init: Codeunit "NB Init"; Head: Record "NB Head"; P: TestPage "NB Both Doc";
     begin
-        Init(Head); P.OpenEdit(); P.GoToRecord(Head); P.Lines.First();
+        Init.OneLine(Head); P.OpenEdit(); P.GoToRecord(Head); P.Lines.First();
         P.Lines.Qty2.SetValue(5);
     end;
+}
+codeunit 79734 "NB Card Host"
+{
+    Subtype = Test; TestPermissions = Disabled;
 
     [Test] procedure CardHost()
-    var Head: Record "NB Head"; P: TestPage "NB Card";
+    var Init: Codeunit "NB Init"; Head: Record "NB Head"; P: TestPage "NB Card";
     begin
-        Init(Head); P.OpenEdit(); P.GoToRecord(Head); P.Lines.First();
+        Init.OneLine(Head); P.OpenEdit(); P.GoToRecord(Head); P.Lines.First();
         P.Lines.Qty.SetValue(5);
     end;
+}
+codeunit 79735 "NB Alone"
+{
+    Subtype = Test; TestPermissions = Disabled;
 
     [Test] procedure PartOpenedAlone()
-    var Head: Record "NB Head"; P: TestPage "NB Lines";
+    var Init: Codeunit "NB Init"; Head: Record "NB Head"; P: TestPage "NB Lines";
     begin
-        Init(Head); P.OpenEdit(); P.First();
+        Init.OneLine(Head); P.OpenEdit(); P.First();
         P.Qty.SetValue(5);
     end;
+}
+codeunit 79736 "NB Document Only"
+{
+    Subtype = Test; TestPermissions = Disabled;
 
     [Test] procedure TriggerMeasuredOnTheDocumentOnly()
-    var Head: Record "NB Head"; P: TestPage "NB Close Doc";
+    var Init: Codeunit "NB Init"; Head: Record "NB Head"; P: TestPage "NB Close Doc";
     begin
-        Init(Head); P.OpenEdit(); P.GoToRecord(Head); P.Lines.First();
+        Init.OneLine(Head); P.OpenEdit(); P.GoToRecord(Head); P.Lines.First();
         P.Lines.Qty.SetValue(5);
     end;
 }
