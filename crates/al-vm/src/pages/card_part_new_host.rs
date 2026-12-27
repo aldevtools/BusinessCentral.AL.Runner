@@ -80,10 +80,8 @@ impl Session {
         let rec = self.page_rec(st);
         let fresh = self.initial_fields(rec.borrow().table as usize);
         rec.borrow_mut().fields = fresh;
-        if let Some(groups) = self.sheet_blank_filter_groups(st) {
-            for (pos, value) in self.filter_stamps_in(st, Some(groups))?.1 {
-                rec.borrow_mut().fields[pos] = value;
-            }
+        for (pos, value) in self.sheet_blank_stamps(st)? {
+            rec.borrow_mut().fields[pos] = value;
         }
         self.populate_expressions(st)?;
         self.page_trigger(st, "onaftergetcurrrecord", vec![])?;

@@ -710,7 +710,7 @@ impl Session {
                         true
                     }
                     (PageMethod::First | PageMethod::Last, None) if before.is_some() => {
-                        self.sync_parts_after_move(st, name == PageMethod::First)?;
+                        self.sheet_step_read(st, name, |s| s.sync_parts_after_move(st, name == PageMethod::First))?;
                         true
                     }
                     (PageMethod::GoToKey, _) if self.quiet_parts(st, before.as_ref(), &waiting)? => false,

@@ -131,9 +131,16 @@ fn the_blank_record_takes_the_one_value_of_the_view_and_the_link() {
 
 #[test]
 fn the_blank_record_takes_the_one_value_of_a_filter_the_code_set_in_any_group_but_0() {
-    for group in [1, 2, 3, 4, 10] {
+    for group in [2, 3, 4, 10] {
         assert_eq!(steps(&[(CODE, &code(group, 7))]), blank(7, 7), "FB_K_S00_SR_{group}");
     }
+    // The cell of group 1 deletes nothing: another record may not write through a filter of the global group.
+    let global = [(CODE, code(1, 7)), ("Line.DeleteAll();", String::new())];
+    assert_eq!(
+        steps(&global.each_ref().map(|(from, to)| (*from, to.as_str()))),
+        "0,7,i;/0,7,i;/1,7,r;/0,7,i;/1,7,r;0,7,i;3,7,r;/1,7,r;",
+        "FB_K_S00_SR_1"
+    );
     assert_eq!(steps(&[(CODE, &code(0, 7))]), blank(0, 0), "FB_K_S00_SR_0");
     let same_field = [(LINK, ", V = const(7)"), (CODE, &code(4, 5))];
     assert_eq!(steps(&same_field), blank(0, 7), "FB_K_LC_OTHER_4");

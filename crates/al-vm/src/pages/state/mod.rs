@@ -1077,12 +1077,10 @@ pub struct PageState {
     /// The parts read their rows for a host row a GoToKey walked past (pages/parts/QjPartPropagation.al:1183):
     /// on the target row they read again even when the host stayed on it.
     pub walk_synced_parts: bool,
-    /// The running GoToKey of this temporary Worksheet walks its FactBoxes (`temp_sheet_parts.rs` `sheet_walk_measured`). Set
-    /// there, cleared as each GoToKey starts, read only by that GoToKey's part reads.
+    /// The FactBoxes of this temporary Worksheet read at a moment where one without a row reads a blank record
+    /// (`temp_sheet_parts.rs`): on while the page opens over an empty table and while a First or Next moves it
+    /// (`sheet_blank_landing`); a GoToKey sets it (`sheet_walk_measured`) and the next GoToKey clears it as it starts.
     pub sheet_walk: bool,
-    /// The parts of this temporary Worksheet read as it opens over an empty table (`temp_sheet_parts.rs`
-    /// `sheet_opens_without_row`).
-    pub sheet_open: bool,
     /// xRec of a part that shows no row as it landed on its blank line: OnNewRecord sees it again on the part's Last() and New()
     /// (pages/parts/QjPartPropagation.al:1346 QL_PartLastNew_NoLines `x=3 x.ln=30000`, the row the part stood on
     /// for the host row before).

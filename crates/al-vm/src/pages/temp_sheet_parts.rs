@@ -3,7 +3,9 @@
 //! (`temp_sheet`), asked by each site that decides whether such a FactBox reads; every other page keeps the general rules.
 //! Entry points: `sheet_opens_without_row` (`list_factbox_new_line.rs`),
 //! `sheet_filled_by_action` (`actions.rs` `show_row_page_code_positioned`), `sheet_stay_measured` (`filter_stayed` and `first_last_stayed`, `first_last_stays.rs`),
-//! `sheet_walk_measured` (`walk_parts.rs`).
+//! `sheet_walk_measured` (`walk_parts.rs`), `sheet_step_read` (First: `pageops.rs`, Next: `list_factbox_new_line.rs`), and for the
+//! blank record of a part without a row `sheet_reads_blank` (`list_factbox_new_line.rs`) and `sheet_blank_stamps`
+//! (`card_part_new_host.rs`).
 //! Assumption `filter-stay-parts`.
 
 use super::first_last_stays::{PartMoves, RowChange, StayBefore, StayHost};
@@ -11,6 +13,7 @@ use super::parts::LINK_GROUP;
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::filter::FilterExpr;
+use al_builtins::page_op::PageMethod;
 
 impl Session {
     /// `st` is a Worksheet with InsertAllowed = false over a temporary table that the test opened with OpenEdit or OpenView, one
@@ -21,8 +24,8 @@ impl Session {
     fn temp_sheet(&mut self, st: &St) -> Result<bool, Signal> {
         if !self.has_source(st)
             || !Self::opened_by_test_for_edit_or_view(&st.borrow())
-            || !matches!(self.stay_host(st)?, Some(StayHost::WorksheetNoInsert))
             || !self.page_rec(st).borrow().temporary
+            || !matches!(self.stay_host(st)?, Some(StayHost::WorksheetNoInsert))
         {
             return Ok(false);
         }
@@ -180,7 +183,7 @@ impl Session {
     /// before when that is the first one (corpus PR 2870 `TestFilter_SetFilter_PartOpen*` `open` `P:2;P:3;`, corpus PR 2919
     /// `*_Go3`, `*_Go3Go5`, `*_Go3Go3`, `*_Go3Go1`). A GoToKey to the first row while the page shows it passes no row: it keeps
     /// the answer of every other page. A part that shows no row reads at the same rows, so this does not ask for one
-    /// (`sheet_walk_reads_blank`).
+    /// (`sheet_reads_blank`).
     pub(super) fn sheet_walk_measured(&mut self, st: &St, stood_on: &[Value], want: &[Value]) -> Result<bool, Signal> {
         let on_row = {
             let s = st.borrow();
@@ -206,7 +209,7 @@ impl Session {
     }
 
     /// Reads the parts of `st` with `read` at a row a GoToKey walks: on a temporary Worksheet a part that shows no row there
-    /// then runs its trigger too (`sheet_walk_reads_blank`).
+    /// then runs its trigger too (`sheet_reads_blank`).
     pub(super) fn walk_part_read(
         &mut self,
         st: &St,
@@ -219,64 +222,135 @@ impl Session {
         }
     }
 
-    /// Part `st`, which shows no row at a row the GoToKey of its temporary Worksheet walks, runs OnAfterGetCurrRecord there on
-    /// a blank record (corpus PR 2919 `ConstMiss_Go3` `P:2;P:3;`, `ConstMiss_Go3Go1` `P:1;`, `PlainIns_Read` `P:1;P:2;`). The
-    /// cells have a card FactBox without a Provider, without a SubPageView and without code on a new row; another part reads
-    /// nothing there, as before.
-    pub(super) fn sheet_walk_reads_blank(&self, st: &St) -> bool {
-        let Some((host, control)) = st.borrow().host.as_ref().and_then(|(h, c)| Some((h.upgrade()?, *c))) else {
+    /// Reads the parts of `st` with `read` after the test's First or Next (`name`) moved it. On a temporary Worksheet a part
+    /// that shows no row at the row reached then runs its trigger too (corpus PR 2919 `Blank_*`). No cell has a
+    /// Last or a Previous: they read as on every page.
+    pub(super) fn sheet_step_read(
+        &mut self,
+        st: &St,
+        name: PageMethod,
+        read: impl FnOnce(&mut Self) -> Result<(), Signal>,
+    ) -> Result<(), Signal> {
+        if matches!(name, PageMethod::First | PageMethod::Next) && self.temp_sheet(st)? {
+            self.sheet_blank_landing(st, read)
+        } else {
+            read(self)
+        }
+    }
+
+    /// Runs `read`, a read of the parts of the temporary Worksheet `st`, with `PageState::sheet_walk` on: each part without a
+    /// row under its filters reads a blank record (`sheet_reads_blank`).
+    pub(super) fn sheet_blank_landing(
+        &mut self,
+        st: &St,
+        read: impl FnOnce(&mut Self) -> Result<(), Signal>,
+    ) -> Result<(), Signal> {
+        let walking = std::mem::replace(&mut st.borrow_mut().sheet_walk, true);
+        let r = self.with_blank_landing(st, read);
+        st.borrow_mut().sheet_walk = walking;
+        r
+    }
+
+    /// Whether part `st`, which has no row under its filters, runs OnAfterGetCurrRecord on a blank record at this read of its
+    /// host's parts (`with_blank_landing`): outside a temporary Worksheet always; on one at the open over an empty table, and
+    /// later in the measured shape (corpus PR 2919 `ConstMiss_Go3` `P:2;P:3;`, `ConstMiss_Go3Go1` `P:1;`, `PlainIns_Read`
+    /// `P:1;P:2;`). Another part reads nothing there, as on every page.
+    pub(super) fn sheet_reads_blank(&self, st: &St) -> bool {
+        let Some((host, control)) = Self::host_and_control(st) else {
             return false;
         };
-        let walking = host.borrow().sheet_walk;
-        walking && self.blank_read_measured(&host, control, st)
+        let (sheet, no_row) = (host.borrow().sheet_walk, host.borrow().cursor == Cursor::None);
+        !sheet
+            || no_row
+            || (self.blank_read_measured(&host, control, st) && self.provider_shows_a_row(&host, control))
     }
 
-    /// Which filters of part `st` put their value on the blank record it reads without a row: a field takes the single value
-    /// of those filters when it is in the primary key or the part sets PopulateAllFields (`filter_stamps`). At a GoToKey
-    /// the filters of the SourceTableView (group 2) and of the SubPageLink (group 4); at the open over an empty table those of
-    /// the SourceTableView alone; a filter of OnOpenPage (group 0) at neither (corpus PR 2919 `Blank_*`). `None`: the record
-    /// stays as initialized.
-    pub(super) fn sheet_blank_filter_groups(&self, st: &St) -> Option<&'static [i32]> {
-        let (host, control) = st.borrow().host.as_ref().and_then(|(h, c)| Some((h.upgrade()?, *c)))?;
-        let (walking, opening) = (host.borrow().sheet_walk, host.borrow().sheet_open);
-        if !(walking || opening) || !self.blank_read_measured(&host, control, st) {
-            return None;
+    /// The fields that part `st` of a temporary Worksheet fills on the blank record it reads without a row, with their values;
+    /// every other field stays as initialized. A field of the primary key, or any field when the part sets PopulateAllFields,
+    /// takes the one value that the filters of every filter group except group 0 name together (`filter_stamps`). The
+    /// SubPageLink replaces the other filters of its group on its own fields: SubPageView and a filter set by code in group 4.
+    /// While the host shows no row the link names nothing, and those fields have no filter of that group at all (corpus PR
+    /// 2919 `Blank_*`).
+    pub(super) fn sheet_blank_stamps(&mut self, st: &St) -> Result<Vec<(usize, Value)>, Signal> {
+        let Some((host, control)) = Self::host_and_control(st) else {
+            return Ok(Vec::new());
+        };
+        if !host.borrow().sheet_walk || !self.blank_read_measured(&host, control, st) {
+            return Ok(Vec::new());
         }
-        Some(if walking { &[2, 4] } else { &[2] })
-    }
-
-    /// Part control `control` of `host`, with its page `part`, has the shape whose read without a row was measured.
-    fn blank_read_measured(&self, host: &St, control: usize, part: &St) -> bool {
-        if self.has_repeater(part) || self.runs_new_record_code(part) {
-            return false;
-        }
-        // A filter of another group is not measured.
-        if self
-            .page_rec(part)
-            .borrow()
+        assume(Assumption::FilterStayParts);
+        let unlinked = if host.borrow().cursor == Cursor::None {
+            self.link_fields(&host, control)
+        } else {
+            Vec::new()
+        };
+        let counted = Rc::new(RefCell::new(self.page_rec(st).borrow().clone()));
+        counted
+            .borrow_mut()
             .filters
-            .iter()
-            .any(|f| !matches!(f.group, 0 | 2 | 4))
-        {
-            return false;
+            .retain(|f| f.group != 0 && !(f.group == LINK_GROUP && unlinked.contains(&f.field)));
+        Ok(self.filter_stamps_on(st, &counted)?.1)
+    }
+
+    /// The host of part `st` and the part's control on it.
+    fn host_and_control(st: &St) -> Option<(St, usize)> {
+        st.borrow().host.as_ref().and_then(|(h, c)| Some((h.upgrade()?, *c)))
+    }
+
+    /// The fields of the part that the SubPageLink of part control `control` of `host` names.
+    fn link_fields(&self, host: &St, control: usize) -> Vec<usize> {
+        let engine = self.engine();
+        let link = page_of(&engine, host).controls[control].part_link.as_ref();
+        link.map_or(Vec::new(), |l| l.entries.iter().map(Self::link_field).collect())
+    }
+
+    /// The field of the part that the link entry `entry` filters.
+    fn link_field(entry: &ir::LinkEntry) -> usize {
+        match entry {
+            ir::LinkEntry::Field(f, _) | ir::LinkEntry::Filter(f, _) | ir::LinkEntry::FieldFilter(f, _) => *f,
         }
+    }
+
+    /// The Provider of part control `control` of `host`, when it has one.
+    fn link_provider(&self, host: &St, control: usize) -> Option<usize> {
+        page_of(&self.engine(), host).controls[control]
+            .part_link
+            .as_ref()?
+            .provider
+    }
+
+    /// The Provider of part control `control` of `host`, when it has one, stands on a row. What a part reads behind a Provider
+    /// without a row is not measured.
+    fn provider_shows_a_row(&self, host: &St, control: usize) -> bool {
+        self.link_provider(host, control).is_none_or(|p| {
+            Self::open_parts_with_hidden(host)
+                .iter()
+                .any(|(i, c)| *i == p && c.borrow().cursor == Cursor::Row)
+        })
+    }
+
+    /// Part control `control` of `host`, with its page `part`, has the shape whose read without a row was measured: a linked
+    /// FactBox without a repeater and without code on a new row.
+    fn blank_read_measured(&self, host: &St, control: usize, part: &St) -> bool {
         let engine = self.engine();
         let control = &page_of(&engine, host).controls[control];
-        control.factbox
-            && control
-                .part_link
-                .as_ref()
-                .is_some_and(|l| l.provider.is_none() && l.view.is_none())
+        control.factbox && control.part_link.is_some() && !self.has_repeater(part) && !self.runs_new_record_code(part)
     }
 
     /// Every part of `st` that shows no row at a row the GoToKey walks has the measured shape: the walk goes from the first
     /// row of the view to `want`, without the first one when the page showed it (`stood_on`). Another GoToKey reads as main did.
     fn walk_has_no_unmeasured_blank(&mut self, st: &St, stood_on: &[Value], want: &[Value]) -> Result<bool, Signal> {
+        // The parts that must show a row: one of another shape itself, for one of the measured shape its Provider.
         let parts: Vec<usize> = self
             .kept_parts(st)
             .into_iter()
-            .filter(|(i, c)| !self.blank_read_measured(st, *i, c))
-            .map(|(i, _)| i)
+            .filter_map(|(i, c)| {
+                if self.blank_read_measured(st, i, &c) {
+                    self.link_provider(st, i)
+                } else {
+                    Some(i)
+                }
+            })
             .collect();
         if parts.is_empty() {
             return Ok(true);

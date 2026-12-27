@@ -532,7 +532,7 @@ impl Session {
         let table = self.table(view)?;
         Ok(table.keys[0]
             .iter()
-            .all(|&pos| matches!(Self::single_filter_value(view, pos, None), Some((_, false)))))
+            .all(|&pos| matches!(Self::single_filter_value(view, pos), Some((_, false)))))
     }
 
     /// `row` as the closing page reads it: with the FlowFields the page shows (the FlowField cells of the matrix
@@ -591,7 +591,7 @@ impl Session {
         let mut blank = self.initial_fields(view.borrow().table as usize);
         for pos in (0..blank.len()).filter(|_| !typable) {
             // Two filters on one field, in two filter groups, are not copied, not even equal ones.
-            if let Some((value, false)) = Self::single_filter_value(view, pos, None) {
+            if let Some((value, false)) = Self::single_filter_value(view, pos) {
                 blank[pos] = value;
             }
         }

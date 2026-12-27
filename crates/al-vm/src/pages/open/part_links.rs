@@ -246,29 +246,29 @@ impl Session {
     /// PopulateAllFields: each field whose combined filter is a single value, when the field is part of the primary key or
     /// the page sets PopulateAllFields.
     pub(in crate::pages) fn filter_stamps(&mut self, st: &St) -> Result<(bool, Vec<(usize, Value)>), Signal> {
-        self.filter_stamps_in(st, None)
+        let rec = self.page_rec(st);
+        self.filter_stamps_on(st, &rec)
     }
 
-    /// `filter_stamps` from the filters of the filter groups `groups` alone (`None`: every group).
-    pub(in crate::pages) fn filter_stamps_in(
+    /// `filter_stamps` from the filters of `rec`: the record of page `st`, or a copy of it with only the filters that count.
+    pub(in crate::pages) fn filter_stamps_on(
         &mut self,
         st: &St,
-        groups: Option<&[i32]>,
+        rec: &Rec,
     ) -> Result<(bool, Vec<(usize, Value)>), Signal> {
         let object = st.borrow().object as usize;
         let populate_all = self.engine().program.objects[object]
             .properties
             .iter()
             .any(|(k, v)| k.eq_ignore_ascii_case("PopulateAllFields") && is_true(v));
-        let rec = self.page_rec(st);
-        Self::mark_handed_view_read(&rec);
-        let table = self.table(&rec)?;
+        Self::mark_handed_view_read(&self.page_rec(st));
+        let table = self.table(rec)?;
         let mut stamped: Vec<(usize, Value)> = Vec::new();
         for pos in 0..table.fields.len() {
             if !(populate_all || table.keys[0].contains(&pos)) {
                 continue;
             }
-            let Some((v, several)) = Self::single_filter_value(&rec, pos, groups) else {
+            let Some((v, several)) = Self::single_filter_value(rec, pos) else {
                 continue;
             };
             if several {
@@ -280,22 +280,13 @@ impl Session {
     }
 
     /// The single value the combined filter of field `pos` of `rec` names, and whether several filters name it.
-    /// `groups` limits the filters to those filter groups; `None` takes every group.
     /// The combined filter of a field is the intersection of its filters, in every filter group: several
     /// that all name the same value are that single value (Payment Journal: the record the page was run
     /// with carries the batch in group 0 and `OpenJnl` sets it again in group 2; Microsoft's Incom. Doc.
     /// Attach. FactBox tests, unprobed, docs/probes-needed.md).
-    pub(in crate::pages) fn single_filter_value(
-        rec: &Rec,
-        pos: usize,
-        groups: Option<&[i32]>,
-    ) -> Option<(Value, bool)> {
+    pub(in crate::pages) fn single_filter_value(rec: &Rec, pos: usize) -> Option<(Value, bool)> {
         let rec = rec.borrow();
-        let filters = rec
-            .filters
-            .iter()
-            .filter(|f| f.field == pos && groups.is_none_or(|g| g.contains(&f.group)));
-        let mut values = filters.map(|f| match &f.expr {
+        let mut values = rec.filters.iter().filter(|f| f.field == pos).map(|f| match &f.expr {
             al_builtins::filter::FilterExpr::Eq(v) => Some(v),
             al_builtins::filter::FilterExpr::Range(Some(a), Some(b)) if ops::compare(a, b).is_ok_and(|o| o.is_eq()) => {
                 Some(a)
