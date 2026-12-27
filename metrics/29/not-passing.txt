@@ -1010,7 +1010,6 @@
 69305 CodeunitTargets
 69305 OnRec_HostOverAnotherTable
 69305 PlainOnRec_FromNewUnsavedHostRow
-69306 PartOnQueryClosePage_ReturnsFalse_WhenTheHostCloses
 69306 Part_Position_HostShowsNoRow
 69306 Part_Position_ProviderMoves
 69306 Part_Position_WhenTheHostReturnsToARow
