@@ -10,6 +10,8 @@ use al_testrun::runtime::{CorpusRuntime, RunOptions, SuiteRun};
 /// The writer under test is codeunit 50902; `permissions` puts it on the TestRunnerHub (`TestPermissions = Disabled;`) or,
 /// when empty, on runner 130450.
 fn run(setup: bool, permissions: &str, on_run: &str, test: &str) -> Vec<(String, Outcome)> {
+    // What the later codeunit finds: `K` is gone after one run of the toggle, and there after the earlier codeunit alone.
+    let later = setup != on_run.contains("Delete('K'");
     let setup = if setup {
         r#"
 codeunit 50900 "OS Sets"
@@ -53,6 +55,12 @@ codeunit 50902 "OS Writes"
         {on_run}
     end;
     [Test] procedure WriterReads() var V: Text; begin {test} end;
+}}
+codeunit 50903 "OS Reads Later"
+{{
+    Subtype = Test;
+    RequiredTestIsolation = Disabled;
+    [Test] procedure LaterReads() var V: Text; begin if IsolatedStorage.Contains('K', DataScope::Module) <> {later} then Error('K'); end;
 }}
 "#
     );
@@ -100,8 +108,15 @@ fn expect(key: &str, want: &str) -> String {
     )
 }
 
+fn outcome<'a>(o: &'a [(String, Outcome)], test: &str) -> &'a Outcome {
+    &o.iter()
+        .find(|(n, _)| n == test)
+        .unwrap_or_else(|| panic!("no {test} in {o:?}"))
+        .1
+}
+
 fn writer(o: &[(String, Outcome)]) -> &Outcome {
-    &o.iter().find(|(n, _)| n == "WriterReads").expect("WriterReads").1
+    outcome(o, "WriterReads")
 }
 
 fn not_run(o: &[(String, Outcome)]) -> bool {
@@ -115,6 +130,13 @@ fn a_toggle_of_an_earlier_key_is_not_run_on_130450() {
     // Without an earlier codeunit: as before (runner issue 12196).
     let o = run(false, "", TOGGLE, &expect("K", "v"));
     assert_eq!(writer(&o), &Outcome::Pass, "{o:?}");
+}
+
+#[test]
+fn a_later_codeunit_finds_what_one_run_did() {
+    let o = run(true, "", TOGGLE, "");
+    assert!(not_run(&o), "{o:?}");
+    assert_eq!(outcome(&o, "LaterReads"), &Outcome::Pass, "{o:?}");
 }
 
 #[test]

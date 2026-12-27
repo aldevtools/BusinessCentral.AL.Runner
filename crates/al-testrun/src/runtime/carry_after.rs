@@ -127,7 +127,7 @@ impl<'c> After<'c> {
     /// known). The run as a whole: [`After::refused`] is the per test one.
     pub(super) fn refusal(&self, r: &UnitResult) -> Option<&String> {
         match r.result.as_ref() {
-            Ok(done) => (self.second_onrun(&done.5)).or_else(|| self.why(&done.5.calls, &done.5.leak_hits)),
+            Ok(done) => self.why(&done.5.calls, &done.5.leak_hits),
             Err(_) => self.why(&Default::default(), &Default::default()),
         }
     }
@@ -151,7 +151,8 @@ impl<'c> After<'c> {
     /// storage named a key the carry changed, followed or not. What the second run finds there is not modeled, and the
     /// codeunit's own tests see it, so they get the answer a key that is not followed gets. A later codeunit finds what
     /// one run did, and is not asked here (corpus-pr2941:"LT IRR Run Reader").
-    fn second_onrun(&self, scratch: &Scratch) -> Option<&String> {
+    pub(super) fn second_onrun(&self, r: &UnitResult) -> Option<&String> {
+        let scratch = &r.result.as_ref().ok()?.5;
         if !scratch.second_onrun_changes_isolated {
             return None;
         }
@@ -176,11 +177,7 @@ impl<'c> After<'c> {
             return self.refusal(r).map(Refused::All);
         };
         let per_test = &done.5.per_test;
-        let before = per_test.before();
-        if let Some(why) = self
-            .second_onrun(&done.5)
-            .or_else(|| self.why(&before.calls, &before.tables))
-        {
+        if let Some(why) = self.why(&per_test.before().calls, &per_test.before().tables) {
             return Some(Refused::All(why));
         }
         let first = done.0.iter().position(|(name, _)| {
@@ -217,7 +214,7 @@ impl<'c> After<'c> {
     /// [`After::refusal`] for a codeunit outside the chain whose run `r` read what the carry left; such a codeunit with
     /// handlers is refused after a hub member too ([`handlers_unpinned`]).
     pub(super) fn outside_refusal(&self, r: &UnitResult) -> Option<Refused<'_>> {
-        Refused::with_whole(self.refused(r), self.outside_whole(r))
+        Refused::with_whole(self.refused(r), self.second_onrun(r).or(self.outside_whole(r)))
     }
 
     /// The refusals of a codeunit outside the chain that hold for its whole run: handlers after a hub member

@@ -260,11 +260,12 @@ impl ChainWalk<'_> {
                         // (`strict_walk.rs` `groups`) is refused when it read what those writers left.
                         let unpinned = (self.unpinned.and_then(|u| u.get(&id)))
                             .and_then(|w| hub_left.refusal(w, lowered, units[k].oi, &r));
-                        let refused = super::carry_after::Refused::with_whole(
-                            after.refused(&r),
-                            after.login_only(&r).or(unpinned.as_ref()),
-                        );
-                        known_run = r.result.is_ok() && refused.is_none();
+                        let whole = after.login_only(&r).or(unpinned.as_ref());
+                        let of_carry = super::carry_after::Refused::with_whole(after.refused(&r), whole);
+                        // BC's second OnRun refuses the codeunit's own tests only: the later codeunits find what one run
+                        // did, so it does not make this a run that is not known.
+                        known_run = r.result.is_ok() && of_carry.is_none();
+                        let refused = super::carry_after::Refused::with_whole(of_carry, after.second_onrun(&r));
                         called_sequences = (r.result.as_ref())
                             .is_ok_and(|done| done.5.calls.kinds.contains(al_vm::StorageKind::Sequences));
                         if let (Some(refused), Ok(done)) = (&refused, &mut r.result) {
