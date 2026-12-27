@@ -1,5 +1,5 @@
 // Writes of a table whose global database events are on, over the filter group 1 set of a login subscriber.
-// The measured shapes are corpus-pr2953 codeunit "LT G1T Writes Tests"; the other rows keep what main does or stay refused.
+// The measured shapes are corpus-pr2953 codeunit "LT G1M Event Set Tests"; the other rows keep what main does or stay refused.
 table 50110 "LGW Item"
 {
     fields
@@ -497,7 +497,8 @@ codeunit 50114 "LGW Tests"
         Helper.Same('del E3 [No.: E*][Qty: >=3] 1|del Z9 [][Qty: >=3] 2|', L.Take());
     end;
 
-    // Without a set the event's RecordRef of a DeleteAll row keeps what main gives it: none of the caller's filters.
+    // Without a set the event's RecordRef of a DeleteAll row shows the statement's own filters
+    // (corpus-pr2953 "LT G1M Event Set Tests"/Count_DeleteAll, cell ABC_DeleteAll_Rec_none_f0_nothing; issue 12201).
     [Test]
     procedure NoSet_DeleteAll_OwnFilter()
     var
@@ -509,6 +510,6 @@ codeunit 50114 "LGW Tests"
         L.Take();
         R.SetFilter("No.", 'X*');
         R.DeleteAll();
-        Helper.Same('del X1 [][] 1|', L.Take());
+        Helper.Same('del X1 [No.: X*][] 1|', L.Take());
     end;
 }
