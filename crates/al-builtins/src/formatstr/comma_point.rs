@@ -281,7 +281,7 @@ fn kind(v: &Value) -> Option<Kind> {
 }
 
 /// Whether `code` writes a decimal point that a `<Comma,x>` directly after it names. `None`: not measured.
-fn writes_point(k: Kind, code: &str) -> Option<bool> {
+fn writes_point(k: Kind, code: &str, any_case: bool) -> Option<bool> {
     let (name, arg) = code.split_once(',').map_or((code, None), |(n, a)| (n, Some(a.trim())));
     let is = |known: &str| name.eq_ignore_ascii_case(known);
     match k {
@@ -291,9 +291,30 @@ fn writes_point(k: Kind, code: &str) -> Option<bool> {
             Some("3" | "4") => Some(false),
             _ => None,
         },
-        Kind::Time | Kind::DateTime => Some(matches!(code, "Second dec" | "Second dec.")),
+        Kind::Time | Kind::DateTime => {
+            let canonical = matches!(code, "Second dec" | "Second dec.");
+            Some(canonical || any_case && is_second_dec(code))
+        }
         _ => Some(false),
     }
+}
+
+/// `<Second dec>` or `<Second dec.>` without a width, in any case.
+fn is_second_dec(code: &str) -> bool {
+    code.eq_ignore_ascii_case("Second dec") || code.eq_ignore_ascii_case("Second dec.")
+}
+
+/// Whether the string has a `<Second dec>` or `<Second dec.>` in another case than the pinned strings, followed by literals
+/// only, whose element names another point than `.` (corpus PR 2963, FormatCommaElementTypes.al). Only such a string writes
+/// something else than one without the element; with a `.` both write the same, so it stays unmarked.
+fn respelled_point(stripped: &str, elements: &[Element]) -> bool {
+    let last = elements.iter().rev().find_map(|&(x, at)| {
+        let (head, tail) = stripped.split_at(at);
+        let code = head.strip_suffix('>')?.rsplit_once('<')?.1;
+        let respelled = is_second_dec(code) && writes_point(Kind::Time, code, false) == Some(false);
+        (respelled && !tail.contains('<')).then_some(x)
+    });
+    last.is_some_and(|x| x != '.')
 }
 
 /// What a string's elements do.
@@ -308,7 +329,7 @@ pub(super) struct Points {
 }
 
 impl Points {
-    fn read(k: Kind, stripped: &str, elements: &[Element]) -> Self {
+    fn read(k: Kind, stripped: &str, elements: &[Element], any_case: bool) -> Self {
         // The codes with the place where each one ends.
         let mut codes = Vec::new();
         let mut end = 0;
@@ -324,15 +345,17 @@ impl Points {
             let Some(n) = codes.iter().position(|(_, end)| *end == at) else {
                 continue;
             };
-            match writes_point(k, codes[n].0) {
+            match writes_point(k, codes[n].0, any_case) {
                 Some(true) => {
                     read.points.retain(|(i, _)| *i != n);
                     read.points.push((n, x));
-                    read.unmeasured |= matches!(k, Kind::Time | Kind::DateTime) && at != stripped.len() && x != '.';
+                    // Literals behind are measured, another code is not.
+                    let time = matches!(k, Kind::Time | Kind::DateTime);
+                    read.unmeasured |= time && stripped[at..].contains('<') && x != '.';
                 }
                 // A code in between: only the element directly after the decimals is measured.
                 Some(false) => {
-                    let earlier = codes[..n].iter().any(|(c, _)| writes_point(k, c) != Some(false));
+                    let earlier = codes[..n].iter().any(|(c, _)| writes_point(k, c, any_case) != Some(false));
                     read.unmeasured |= x != '.' && earlier;
                 }
                 None => read.unmeasured = true,
@@ -532,8 +555,11 @@ fn with_elements(
         return refuse();
     }
     let zero = negative_zero(v, &stripped);
-    let mut points = Points::read(k, &stripped, &elements);
-    if !pinned && !pinned_time(k, &stripped, &elements) {
+    // A code in another case takes its element only where the entry covers the call; elsewhere it keeps main's `.`.
+    let any_case = covered && matches!(k, Kind::Time | Kind::DateTime) && respelled_point(&stripped, &elements);
+    let mut points = Points::read(k, &stripped, &elements, any_case);
+    let time_pinned = !any_case && pinned_time(k, &stripped, &elements);
+    if !pinned && !time_pinned {
         let to_zero = zero.is_none() && negative_to_zero(v, &stripped);
         if points.unmeasured || !covered || to_zero {
             return refuse();
@@ -561,7 +587,7 @@ fn with_elements(
             }
         }
         out => {
-            pinned |= pinned_time(k, &stripped, &elements);
+            pinned |= time_pinned;
             match out {
                 Err(e) if e.starts_with(INVALID_FORMAT_MARK) && names_elements => invalid(),
                 out => out,
@@ -845,6 +871,44 @@ mod tests {
                 v.describe()
             );
         }
+    }
+
+    /// Corpus PR 2963, FormatCommaElementTypes.al: `<Second dec.>` writes the element's character in any case, also
+    /// before a literal. A string that writes `.` either way stays unmarked, and a region keeps the `.`.
+    #[test]
+    fn a_second_dec_in_any_case_takes_the_element() {
+        let en = Session(1033, None);
+        let time = Value::Time(45_296_790);
+        for (template, shown) in [
+            ("<second dec.><Comma,,>", ",789"),
+            ("<SECOND DEC.><Comma,,>", ",789"),
+            ("<second dec><Comma,,>", ",789"),
+            ("<second dec.><Comma,,>Z", ",789Z"),
+            ("<Second dec.><Comma,,>Z", ",789Z"),
+        ] {
+            assert_eq!(assumed(&time, template, &en), Some(Ok(shown.into())), "{template}");
+        }
+        for (ctx, template) in [
+            (Session(1033, None), "<second dec.><Comma,.>"),
+            (Session(1033, Some("de-DE")), "<second dec.><Comma,,>"),
+        ] {
+            assert_eq!(run(&time, 0, template, (0, false), &ctx), Some(Ok(".789".into())), "{template}");
+        }
+    }
+
+    /// Corpus PR 2963, FormatCommaElement.al: an element left of the pair keeps the point, with and without grouping.
+    #[test]
+    fn an_element_left_of_a_thousands_pair_keeps_the_point() {
+        let en = Session(1033, None);
+        for (template, shown) in [
+            ("<Comma,,><Integer><1000Character,.><Decimals>", "1.234.5"),
+            ("<Sign><Comma,,><Integer><1000Character,.><Decimals>", "-1.234.5"),
+        ] {
+            assert_eq!(run(&dec("-1234.5"), 0, template, (0, false), &en), Some(Ok(shown.into())), "{template}");
+        }
+        // With `<Integer Thousand>` the string is one that only the assumption covers.
+        let template = "<Sign><Comma,,><Integer Thousand><1000Character,.><Decimals>";
+        assert_eq!(assumed(&dec("-1234.5"), template, &en), Some(Ok("-1.234.5".into())));
     }
 
     /// The formatter reads a code in any case, so the refusals do too.

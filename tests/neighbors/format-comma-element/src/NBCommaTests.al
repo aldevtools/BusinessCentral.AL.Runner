@@ -58,6 +58,26 @@ codeunit 79800 "NB Comma Tests"
         H.Same('1.234.5', Format(1234.5, 0, '<Comma,,><Sign><Integer Thousand><1000Character,.><Decimals>'));
     end;
 
+    // <Second dec.> in another case takes the element, also before a literal.
+    [Test]
+    procedure Time_LowerCaseSecondDec()
+    begin
+        H.Same(',789', Format(123456.789T, 0, '<second dec.><Comma,,>'));
+    end;
+
+    [Test]
+    procedure Time_SecondDecBeforeLiteral()
+    begin
+        H.Same(',789Z', Format(123456.789T, 0, '<second dec.><Comma,,>Z'));
+    end;
+
+    // With a '.' both spellings write the same: unchanged.
+    [Test]
+    procedure Time_LowerCaseSecondDecDot()
+    begin
+        H.Same('.789', Format(123456.789T, 0, '<second dec.><Comma,.>'));
+    end;
+
     // Precision and standard formats.
     [Test]
     procedure Decimal_Precision01()
