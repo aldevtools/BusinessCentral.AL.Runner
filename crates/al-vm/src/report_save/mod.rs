@@ -31,12 +31,14 @@ mod cells_decl;
 mod cells_items;
 mod cells_platform_first;
 mod cells_rgba_trees;
+mod cells_selected;
 mod errors;
 mod events;
 mod fact_report;
 mod fact_run;
 mod fact_selection;
 mod facts;
+mod held_layout;
 mod html_cell;
 mod lookup;
 

@@ -105,6 +105,7 @@ fn cells() -> Vec<Cell> {
     unsupported_rows(&mut t);
     placeholder_rows(&mut t);
     temp_rows(&mut t);
+    super::cells_selected::held_layout_rows(&mut t);
     excel_row_rows(&mut t);
     rgba_rows(&mut t);
     no_row_rows(&mut t);
