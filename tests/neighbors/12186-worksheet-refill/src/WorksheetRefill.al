@@ -74,6 +74,14 @@ page 50101 "WRN Sheet"
     {
         area(Processing)
         {
+            action(ToFirst)
+            {
+                trigger OnAction()
+                begin
+                    Cfg.Log('T');
+                    if Rec.FindFirst() then;
+                end;
+            }
             action(Fill)
             {
                 trigger OnAction()
@@ -163,6 +171,14 @@ page 50104 "WRN Extended"
     {
         area(Processing)
         {
+            action(ToFirst)
+            {
+                trigger OnAction()
+                begin
+                    Cfg.Log('T');
+                    if Rec.FindFirst() then;
+                end;
+            }
             action(Fill)
             {
                 trigger OnAction()
@@ -252,6 +268,14 @@ page 50102 "WRN List"
     {
         area(Processing)
         {
+            action(ToFirst)
+            {
+                trigger OnAction()
+                begin
+                    Cfg.Log('T');
+                    if Rec.FindFirst() then;
+                end;
+            }
             action(Fill)
             {
                 trigger OnAction()
@@ -341,6 +365,14 @@ page 50103 "WRN Stored"
     {
         area(Processing)
         {
+            action(ToFirst)
+            {
+                trigger OnAction()
+                begin
+                    Cfg.Log('T');
+                    if Rec.FindFirst() then;
+                end;
+            }
             action(Fill)
             {
                 trigger OnAction()
@@ -429,6 +461,14 @@ page 50105 "WRN Insertable"
     {
         area(Processing)
         {
+            action(ToFirst)
+            {
+                trigger OnAction()
+                begin
+                    Cfg.Log('T');
+                    if Rec.FindFirst() then;
+                end;
+            }
             action(Fill)
             {
                 trigger OnAction()
@@ -680,6 +720,37 @@ codeunit 50110 "WRN Tests"
         Ws.Fill.Invoke();
         Ws.First();
         Ws.RowKey.AssertEquals(101);
+        Ws.Close();
+    end;
+
+    [Test]
+    procedure Kept_ToFirst_NoUpdate()
+    var
+        Ws: TestPage "WRN Sheet";
+    begin
+        Cfg.Setup(2, 0);
+        Ws.OpenEdit();
+        Ws.First();
+        Ws.Next();
+        Cfg.Take();
+        Ws.ToFirst.Invoke();
+        Expect(Cfg.Take(), 'R20;R20;T;R10;R10;R20;R10;');
+        Ws.Close();
+    end;
+
+    [Test]
+    procedure Kept_Action_LongView()
+    var
+        Ws: TestPage "WRN Sheet";
+    begin
+        Cfg.Setup(21, 0);
+        Cfg.SetKeep();
+        Ws.OpenEdit();
+        Ws.First();
+        Ws.Next();
+        Cfg.Take();
+        Ws.Fill.Invoke();
+        Expect(Cfg.Take(), 'R20;R20;T;R10;R10;R20;R30;R40;R50;R60;R70;R80;R90;R100;R110;R120;R130;R140;R150;R160;R170;R180;R190;R200;R10;');
         Ws.Close();
     end;
 
@@ -1055,6 +1126,22 @@ codeunit 50110 "WRN Tests"
         Ws: TestPage "WRN Sheet";
     begin
         Cfg.Setup(2, 21);
+        Ws.OpenEdit();
+        Ws.First();
+        Ws.Next();
+        Cfg.Take();
+        Ws.Fill.Invoke();
+        Ws.First();
+        Ws.RowKey.AssertEquals(101);
+        Ws.Close();
+    end;
+
+    [Test]
+    procedure Gone_Action_LongViewToOne()
+    var
+        Ws: TestPage "WRN Sheet";
+    begin
+        Cfg.Setup(21, 1);
         Ws.OpenEdit();
         Ws.First();
         Ws.Next();

@@ -343,7 +343,7 @@ impl Session {
         }
         if route == RowRoute::Assumed {
             // From a view longer than a load only two new rows are measured.
-            if long_view && rows.len() != 2 {
+            if long_view && rows.len() > 2 {
                 return unsupported(
                     "an action on a temporary Worksheet without OnAfterGetCurrRecord that refilled it to two rows or more, a row the client held being gone (its reads are not built)",
                 );
@@ -353,7 +353,7 @@ impl Session {
         self.read_rows_from_first_again(st, &rec, &rows, true)?;
         // From a view longer than a load the client reads the two rows, and the first, once more
         // (corpus-pr2971:"PGWR Action Reads Tests" W_Fill_Edit_H31_S2_None `R101;R101;R102;R101;R101;R102;R101;`).
-        if route == RowRoute::Assumed && long_view {
+        if route == RowRoute::Assumed && long_view && rows.len() == 2 {
             for r in &rows {
                 self.read_refilled_row(st, &rec, r)?;
             }
