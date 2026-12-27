@@ -743,12 +743,17 @@ pub(super) fn unlinked_below_table(schema: &Schema, node: usize) -> bool {
 /// Whether a Break in OnPreXmlItem of table element `node` also ends the content of its parent. None of the siblings after it, of
 /// any kind, runs a trigger or is written; the next row of the parent passes them again. Below the root text element the document
 /// ends there, and OnPostXmlPort still runs (corpus-pr2583:"REC FG1 R10 Element Row Tests" Break_SetKey, Break_NextPass_After_SetKey).
-/// Measured right below a table element and right below the root text element; elsewhere the siblings are passed.
+/// Measured for an element without LinkTable, on a database table other than Integer, right below a table element or the root text
+/// element; every other element's siblings are passed (issue 12245).
 pub(super) fn break_ends_parent(schema: &Schema, node: usize) -> bool {
-    let Some(parent) = schema.node(node).parent else {
+    let n = schema.node(node);
+    let Some(parent) = n.parent else {
         return false;
     };
-    let measured = nested_table(schema, node) || below_root_text(schema, node);
+    let integer =
+        n.table.is_some_and(|t| schema.engine.program.objects[t].id == Some(crate::reports::INTEGER_TABLE));
+    let database = n.link_node.is_none() && !n.use_temporary && !integer;
+    let measured = database && (nested_table(schema, node) || below_root_text(schema, node));
     if measured && schema.children(parent).last() != Some(&node) {
         assume(Assumption::GroupOneFilterFormsOtherVariable);
     }

@@ -272,6 +272,7 @@ const ELEMENTS: &str = r#"
 table 60105 "EB Row" { fields { field(1; Id; Integer) { } field(2; ParentId; Integer) { } field(3; Val; Integer) { } }
     keys { key(PK; Id) { } key(K2; Val) { } } }
 table 60106 "EB Par" { fields { field(1; Id; Integer) { } } keys { key(PK; Id) { } } }
+table 2000000026 Integer { fields { field(1; Number; Integer) { } } keys { key(PK; Number) { } } }
 table 60107 "EB Blob" { fields { field(1; Id; Integer) { } field(2; Data; Blob) { } } keys { key(PK; Id) { } } }
 codeunit 60108 "EB Log"
 {
@@ -337,6 +338,24 @@ fn a_break_in_on_pre_xml_item_ends_the_content_of_the_parent() {
     assert_eq!(elements(&nested, THREE_ROWS, ""), "pre pre 10 20 30 A Z post");
     let below_root = format!("{} {}", rows("currXMLport.Break();"), logged("Z"));
     assert_eq!(elements(&below_root, THREE_ROWS, ""), "pre post");
+}
+
+/// Not measured, so main's answer: after a Break in OnPreXmlItem of a linked element, a temporary one or one over the Integer
+/// table, the siblings are passed (issue 12245).
+#[test]
+fn a_break_in_a_linked_temporary_or_integer_element_still_passes_the_siblings() {
+    for (element, fields) in [
+        (r#"tableelement(C; "EB Row") { LinkTable = P;"#, "C.Id"),
+        (r#"tableelement(C; "EB Row") { UseTemporary = true;"#, "C.Id"),
+        ("tableelement(C; Integer) {", "C.Number"),
+    ] {
+        let nested = format!(
+            r#"tableelement(P; "EB Par") {{ fieldelement(K; P.Id) {{ }} {element} fieldelement(I; {fields}) {{ }}
+                trigger OnPreXmlItem() var L: Codeunit "EB Log"; begin L.Add('pre'); currXMLport.Break(); end; }} {} }}"#,
+            logged("A")
+        );
+        assert_eq!(elements(&nested, THREE_ROWS, ""), "pre A pre A post", "{element}");
+    }
 }
 
 /// corpus-pr2583:"REC FG1 R10 Element Row Tests" Linked_DescV_None and the `order(..)` view cells, BC 28.5.
