@@ -104,6 +104,9 @@ fn blank(open: i32, later: i32) -> String {
     format!("0,{open},i;/{b}/1,7,r;/{b}/{b}{b}{b}/{b}")
 }
 
+const COMPANY: &str = "table 2000000006 Company { DataPerCompany = false; fields { field(1; Name; Text[30]) { } } keys { key(PK; Name) { } } }
+codeunit 51532";
+
 const VIEW: &str = "// VIEW";
 const LINK: &str = "/* LINK */";
 const CODE: &str = "/* CODE */";
@@ -262,7 +265,7 @@ fn an_action_that_stores_no_part_row_keeps_its_one_read() {
     assert_eq!(ran.split('/').nth(1), Some("fill=1,7,r;"), "{ran}");
 }
 
-/// Shapes no cell has keep the answer of every other page (al-runner issue 12261; BC's answer is not measured): the part keeps
+/// Shapes no cell has keep the answer of every other page (al-runner issue 12275; BC's answer is not measured): the part keeps
 /// its group 0 filter and reads no blank record where the host was opened with OpenView, or where an OnInit, an extension of
 /// the part or an event subscriber could have set the filter.
 #[test]
@@ -289,12 +292,12 @@ fn a_group_0_filter_of_an_unmeasured_source_keeps_the_answer_of_every_other_page
 
 /// The rows the part shows were there before the action, and the action inserted as many rows elsewhere into the same table,
 /// or only a part of the shown rows: one read at the fill, the answer of every other page (not measured, al-runner issue
-/// 12261).
+/// 12275).
 #[test]
 fn an_action_that_inserts_not_all_the_rows_the_part_shows_keeps_its_one_read() {
     let declare = (
         "var I: Integer;\n                begin",
-        "var I: Integer; Line: Record \"BS Line\";\n                begin",
+        "var I: Integer; Line: Record \"BS Line\"; C: Record Company;\n                begin",
     );
     for (name, before, insert) in [
         (
@@ -307,9 +310,15 @@ fn an_action_that_inserts_not_all_the_rows_the_part_shows_keeps_its_one_read() {
             "if I = 1 then",
             "if I > 1 then begin Line.\"Entry No.\" := I; Line.Grp := I; Line.V := 7; Line.Other := 'row'; Line.Insert(); end;",
         ),
+        (
+            "same keys in another company",
+            "if true then",
+            "C.Name := 'Other'; if C.Insert() then; Line.ChangeCompany('Other'); Line.\"Entry No.\" := I; Line.Grp := I; Line.V := 7; Line.Insert();",
+        ),
     ] {
         let stores = format!("begin Rec.Id := I; Rec.Insert(); {insert} end;");
         let ran = steps(&[
+            ("codeunit 51532", COMPANY),
             ("if I <> 2 then", before),
             declare,
             ("begin Rec.Id := I; Rec.Insert(); end;", &stores),
@@ -317,6 +326,26 @@ fn an_action_that_inserts_not_all_the_rows_the_part_shows_keeps_its_one_read() {
         ]);
         assert_eq!(ran.split('/').nth(1), Some("fill=1,7,r;"), "{name}: {ran}");
     }
+}
+
+/// A part over a temporary table shows its own rows: database rows the action inserts with the same keys are not those rows.
+#[test]
+fn an_action_that_inserts_database_rows_under_the_keys_of_a_temporary_part_keeps_its_one_read() {
+    let row = |n: i32| format!("Rec.\"Entry No.\" := {n}; Rec.Grp := {n}; Rec.V := 7; Rec.Other := 'row'; Rec.Insert();");
+    let own_rows = format!("{} {} {} Rec.FindFirst();", row(1), row(2), row(3));
+    let stores = "begin Rec.Id := I; Rec.Insert(); Line.\"Entry No.\" := I; Line.Grp := I; Line.V := 7; Line.Insert(); end;";
+    let ran = steps(&[
+        (VIEW, "SourceTableTemporary = true;"),
+        (CODE, &own_rows),
+        ("if I <> 2 then", "if false then"),
+        (
+            "var I: Integer;\n                begin",
+            "var I: Integer; Line: Record \"BS Line\";\n                begin",
+        ),
+        ("begin Rec.Id := I; Rec.Insert(); end;", stores),
+        TAKE_FILL,
+    ]);
+    assert_eq!(ran.split('/').nth(1), Some("fill=1,7,r;"), "{ran}");
 }
 
 /// A SubPageView on a field the link does not name hides the part's row of the second row the action stores: that row has no

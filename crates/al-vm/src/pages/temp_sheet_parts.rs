@@ -123,25 +123,29 @@ impl Session {
         let Some(writes) = mark.and_then(|m| self.tx.writes_since(m)) else {
             return Ok(false);
         };
-        let inserted: Vec<(u32, Vec<Value>)> = writes
+        let inserted: Vec<(u32, Option<String>, Vec<Value>)> = writes
             .iter()
             .filter(|w| w.kind == TxWriteKind::Insert)
-            .map(|w| (w.table, w.pk.clone()))
+            .map(|w| (w.table, w.company.clone(), w.pk.clone()))
             .collect();
         let rec = self.page_rec(st);
         for host_row in self.view_rows(&rec, usize::MAX)? {
             for (i, c) in self.kept_parts(st) {
                 let part = self.page_rec(&c);
                 let table = self.table(&part)?;
-                let id = part.borrow().table;
+                let (id, temporary, company) = {
+                    let p = part.borrow();
+                    (p.table, p.temporary, p.company.clone())
+                };
                 let shown = self.part_rows(st, i, &host_row, usize::MAX)?;
                 let new = |row: &Vec<Value>| {
                     let key: Vec<Value> = table.keys[0].iter().map(|&f| row[f].clone()).collect();
                     inserted
                         .iter()
-                        .any(|(t, pk)| *t as usize == id as usize && same_key(pk, &key))
+                        .any(|(t, c, pk)| *t as usize == id as usize && *c == company && same_key(pk, &key))
                 };
-                if shown.is_empty() || !shown.iter().all(new) {
+                // The write log holds database rows alone: a temporary part's own rows are never in it.
+                if temporary || shown.is_empty() || !shown.iter().all(new) {
                     return Ok(false);
                 }
             }
