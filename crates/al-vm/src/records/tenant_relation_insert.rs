@@ -46,6 +46,7 @@ fn is_system_include_without_app(t: &TableDef, rec: &Rec) -> bool {
     let null = |name: &str| matches!(value(name), Some(Value::Guid(g)) if *g == [0; 16]);
     let zero = |name: &str| matches!(value(name), Some(Value::Option(0, _) | Value::Integer(0)));
     let related_role = value("Related Role ID").and_then(text_of);
-    let ordinary = related_role.is_some_and(|r| !r.eq_ignore_ascii_case("SUPER") && !r.eq_ignore_ascii_case("SECURITY"));
+    let ordinary =
+        related_role.is_some_and(|r| !r.eq_ignore_ascii_case("SUPER") && !r.eq_ignore_ascii_case("SECURITY"));
     !r.temporary && null("App ID") && null("Related App ID") && zero("Related Scope") && zero("Type") && ordinary
 }

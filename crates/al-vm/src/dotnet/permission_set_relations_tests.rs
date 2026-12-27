@@ -232,7 +232,16 @@ fn each_read_of_the_array_or_an_item_is_an_assumed_pass() {
     };
     assert!(marked(length, &array, &[]), "Length");
     assert!(marked(get_value, &array, &[Value::Integer(0)]), "GetValue");
-    for f in [role_id, app_id, scope, related_role_id, related_app_id, related_scope, relation_type, indent] {
+    for f in [
+        role_id,
+        app_id,
+        scope,
+        related_role_id,
+        related_app_id,
+        related_scope,
+        relation_type,
+        indent,
+    ] {
         assert!(marked(f, &entry, &[]), "item property");
     }
 }
