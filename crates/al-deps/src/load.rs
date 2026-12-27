@@ -554,6 +554,7 @@ pub fn plan_dependencies_labeled(
         deps: req.project.dependencies.clone(),
         platform: req.project.platform,
         application: req.project.application,
+        installed: Vec::new(),
     };
     let opts = Options {
         missing: req.missing,
