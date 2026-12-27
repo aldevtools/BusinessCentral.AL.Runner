@@ -169,29 +169,31 @@ impl Session {
     /// (`Session::page_has_hand_on_cell`); the Rec of no page is the codeunit cells' (:1630-3780). The temporary Rec of a
     /// request page is served on no row ([`Session::note_request_page_source`]).
     fn validate_rec_measured(&self, rec: &Rec) -> bool {
-        let (temporary, row) = {
+        let (temporary, row, request_page_source) = {
             let s = rec.borrow();
-            (s.temporary, s.row_source)
+            (s.temporary, s.row_source, s.request_page_source)
         };
         self.pages.page_events_running == 0
             && row.is_measured()
-            && !(self.report.request_page_temp_recs.iter()).any(|r| std::ptr::eq(r.as_ptr(), Rc::as_ptr(rec)))
+            && !request_page_source
             && self.every_page_holding_rec(rec, |s| self.page_has_hand_on_cell(s, temporary))
     }
 
-    /// Notes the temporary `Rec` among `globals`, a new instance of `object`, when `object` is a report: the record of its
-    /// request page's temporary SourceTable. No cell of `by-value-validate-hand-on` holds a view on it and moves to another
-    /// row, where BC keeps the caller's view (al-runner issue 12264), so it keeps main's answer. A `Weak`, so that no later
-    /// record can get the address of one that is gone.
-    pub(crate) fn note_request_page_source(&mut self, object: usize, globals: &[Value]) {
+    /// Marks the temporary `Rec` among `globals`, the defaults of `object`'s slots, when `object` is a report
+    /// (`RecordState::request_page_source`): the record of its request page's temporary SourceTable. No cell of
+    /// `by-value-validate-hand-on` holds a view on it and moves to another row, where BC keeps the caller's view (al-runner
+    /// issue 12264), so it keeps main's answer. Every builder of a report's `Rec` slot calls this: `Session::instance` (a new
+    /// instance, also the one after a run) and `Session::clear_all_store` (`ClearAll()` in the report's own code, with the
+    /// defaults of `cleared_slot_defaults`). A login image carries the mark with the record, and `Clear(Rec)` and an
+    /// assignment to `Rec` write into the record it already has.
+    pub(crate) fn note_request_page_source(&self, object: usize, globals: &[Value]) {
         let o = &self.engine.program.objects[object];
         if o.kind != ObjKind::Report {
             return;
         }
         if let Some(Value::Record(r)) = o.rec_slot.and_then(|s| globals.get(s)) {
-            if r.borrow().temporary {
-                self.report.request_page_temp_recs.push(Rc::downgrade(r));
-            }
+            let mut r = r.borrow_mut();
+            r.request_page_source = r.temporary;
         }
     }
 
