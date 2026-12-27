@@ -15,18 +15,18 @@
 //!   `equal=Yes`; XRecAfterUpdateInPart.al:624-636 `Part_EmptyDocument_F3_Then_F2`: the 7 of F3 is not in `10000: 0 0 5 0 0`;
 //!   corpus:"PAG XRec New Row Tests"/List_NewRow_KeyTyped_F3, corpus:"PAG XRec New Row Tests"/Card_OpenNew_KeyTyped_F3).
 //!
-//! Pinned pages (`validate_xrec_pinned_page`), matched by the shape the probes have: a List or a Card opened on its own with no
-//! page trigger (its own or an extension's), no part, no DelayedInsert and a stored source table, and a ListPart with AutoSplitKey
-//! and DelayedInsert, no page trigger and a stored source table, opened on its own or inside a Document page opened on its own
-//! that has neither (UpdatePropagation not Both); inside such a Document also a ListPart whose page triggers are exactly
-//! OnAfterGetRecord, OnNewRecord and OnAfterGetCurrRecord (XRecPartWithTriggersSaveRecord.al:363-506). Those pages and a
-//! part or Document with other measured page triggers (`MEASURED_TRIGGERS`), or a Document with RefreshOnActivate or
-//! UpdatePropagation = Both on the part (assumption `xrec-triggered-part-ext-after`,
-//! only for a control whose page extension's OnAfterValidate reads xRec) are pinned. On the first pages a row stored after `CurrPage.Update(false)` in the same step is
-//! refused, and `CurrPage.Update(false)` on a row that held an unsaved edit before the step keeps the edit as before: no probe
-//! shows what stays then (a probe is queued). A save inside the step runs with the xRec the page had before this rule (the row it
-//! read, or the row a save stored): what the table's modify triggers see then is not pinned. After an error in the step the page
-//! holds its former xRec again, so an earlier unsaved edit is still saved.
+//! Which pages (`validate_xrec_pin`), matched by the shape the probes have. Pinned by the corpus: a List or a Card opened on
+//! its own with no page trigger (its own or an extension's), no part, no DelayedInsert and a stored source table, and a ListPart
+//! with AutoSplitKey and DelayedInsert, no page trigger and a stored source table, opened on its own or inside a Document page
+//! opened on its own that has neither (UpdatePropagation not Both); inside such a Document also a ListPart whose page triggers
+//! are exactly OnAfterGetRecord, OnNewRecord and OnAfterGetCurrRecord (XRecPartWithTriggersSaveRecord.al:363-506). Served by
+//! the assumption `xrec-triggered-part-ext-after`, only for a control whose page extension's OnAfterValidate reads xRec: a
+//! ListPart and its Document whose two trigger sets are one measured pair (`MEASURED_PAIRS`). On these pages a row stored after
+//! `CurrPage.Update(false)` in the same step is refused, and `CurrPage.Update(false)` on a row that held an unsaved edit before
+//! the step keeps the edit as before: no probe shows what stays then (a probe is queued). A save inside the step runs with the
+//! xRec the page had before this rule (the row it read, or the row a save stored). What the table's triggers see then is
+//! asserted on the order page shape by the `Table_*` cells (corpus PR 2931, XRecPartOrderPageShape.al). After an error in the
+//! step the page holds its former xRec again, so an earlier unsaved edit is still saved.
 //! On every other page the step keeps the former behavior: the page triggers see the xRec the page holds, a save inside the step
 //! makes the stored row xRec at once, and `CurrPage.Update(false)` keeps the edit. The passing corpus cases of those pages run
 //! through it (corpus:"LT QJ Part Propagation Tests" QJ_*, QL_*, QN_*, QT_*: a part's Update(false) whose edit stays;
@@ -45,54 +45,100 @@
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 
-/// A page trigger the probes declare, and where they declare it.
-struct MeasuredTrigger {
-    name: &'static str,
-    /// On a ListPart or a page extension of it.
-    on_part: bool,
-    /// On the Document that hosts the part.
-    on_host: bool,
-    /// One of the part's triggers in the first probe.
-    first_part: bool,
-}
+// The page triggers the probes declare, as the bits of one set.
+const INIT: u16 = 1;
+const OPEN: u16 = 1 << 1;
+const FIND: u16 = 1 << 2;
+const GET: u16 = 1 << 3;
+const CURR: u16 = 1 << 4;
+const NEW: u16 = 1 << 5;
+const INSERT: u16 = 1 << 6;
+const MODIFY: u16 = 1 << 7;
+const DELETE: u16 = 1 << 8;
+const CLOSE: u16 = 1 << 9;
 
-const fn measured(name: &'static str, on_part: bool, on_host: bool, first_part: bool) -> MeasuredTrigger {
-    MeasuredTrigger {
-        name,
-        on_part,
-        on_host,
-        first_part,
-    }
-}
-
-/// The page triggers the corpus measured the step's xRec with, the one list of them (XRecPartWithTriggersSaveRecord.al:
-/// 363-506 the first part; corpus PR 2931 the others and the Document's).
-const MEASURED_TRIGGERS: [MeasuredTrigger; 10] = [
-    measured("oninit", true, true, false),
-    measured("onopenpage", true, true, false),
-    measured("onfindrecord", true, false, false),
-    measured("onaftergetrecord", true, true, true),
-    measured("onaftergetcurrrecord", true, true, true),
-    measured("onnewrecord", true, true, true),
-    measured("onmodifyrecord", true, true, false),
-    measured("ondeleterecord", true, true, false),
-    measured("oninsertrecord", false, true, false),
-    measured("onqueryclosepage", false, true, false),
+const TRIGGER_BITS: [(&str, u16); 10] = [
+    ("oninit", INIT),
+    ("onopenpage", OPEN),
+    ("onfindrecord", FIND),
+    ("onaftergetrecord", GET),
+    ("onaftergetcurrrecord", CURR),
+    ("onnewrecord", NEW),
+    ("oninsertrecord", INSERT),
+    ("onmodifyrecord", MODIFY),
+    ("ondeleterecord", DELETE),
+    ("onqueryclosepage", CLOSE),
 ];
 
-/// Every page trigger of `p` and of its extensions is one `column` marks in `MEASURED_TRIGGERS`.
-fn triggers_within(p: &ir::Page, column: fn(&MeasuredTrigger) -> bool) -> bool {
-    let mut names = p
-        .triggers
-        .iter()
-        .map(|t| &t.0)
-        .chain(p.ext_triggers.iter().map(|t| &t.0));
-    names.all(|n| MEASURED_TRIGGERS.iter().any(|m| m.name == n && column(m)))
+/// The part of the first probe (XRecPartWithTriggersSaveRecord.al:363-506).
+const FIRST_THREE: u16 = GET | NEW | CURR;
+/// The part with eight triggers, and the Document with all of the order page cells (corpus PR 2931).
+const PART8: u16 = INIT | OPEN | FIND | GET | CURR | NEW | MODIFY | DELETE;
+const ORDER_DOC: u16 = INIT | OPEN | GET | CURR | NEW | INSERT | DELETE | CLOSE;
+
+/// The measured pairs of (part triggers, Document triggers) of the assumption `xrec-triggered-part-ext-after`, the one
+/// list of them. A pair is served only as a whole: no subset, and no part of one pair with the Document of another.
+const MEASURED_PAIRS: [(u16, u16); 35] = [
+    // corpus PR 2931, XRecPartWithTriggersSaveRecord.al.
+    (PART8, 0),
+    (PART8, OPEN | GET | CURR | NEW | INSERT | MODIFY | CLOSE),
+    (INIT | OPEN | FIND, 0),
+    (NEW | MODIFY | DELETE, 0),
+    // corpus PR 2931, XRecPartOrderPageShape.al.
+    (PART8, INIT),
+    (PART8, DELETE),
+    (PART8, CURR),
+    (PART8, ORDER_DOC),
+    // The trigger-set cells S00 to S26, in this order (28 series, corpus PR 2931).
+    (FIRST_THREE, 0),
+    (OPEN | GET | NEW, OPEN | CURR),
+    (OPEN | GET | NEW | DELETE, GET),
+    (OPEN | GET | CURR | NEW, OPEN),
+    (INIT | OPEN | GET | NEW | DELETE, OPEN | GET | DELETE),
+    (OPEN | GET, OPEN | GET),
+    (INIT | OPEN | CURR | NEW | DELETE, INIT | OPEN | GET | CURR | NEW | INSERT | DELETE),
+    (OPEN, INIT | OPEN | GET | CURR | NEW),
+    (INIT | GET | CURR | NEW | DELETE, OPEN | GET | CURR | DELETE),
+    (INIT | CURR, INIT | GET | CURR),
+    (GET, INIT | OPEN | GET),
+    (NEW, OPEN | GET | CURR | NEW | DELETE),
+    (GET | CURR, ORDER_DOC),
+    (GET | NEW, OPEN | GET | CURR | NEW | INSERT | DELETE),
+    (GET | NEW | DELETE, OPEN | GET | CURR | NEW | DELETE | CLOSE),
+    (INIT | OPEN | GET | CURR | NEW | DELETE, OPEN | CURR | NEW | INSERT | DELETE),
+    (GET | DELETE, OPEN | CURR | NEW | DELETE),
+    (NEW | CURR, 0),
+    (GET | MODIFY, 0),
+    (0, OPEN | CURR),
+    (INIT, 0),
+    (CURR, 0),
+    (MODIFY, 0),
+    (DELETE, 0),
+    (GET, 0),
+    (GET | CURR, 0),
+    (NEW | CURR, OPEN | CURR),
+];
+
+/// Whether the cells have this pair. A Document with RefreshOnActivate, or UpdatePropagation = Both on the part
+/// (`order_props`), was measured with the eight-trigger part only, under a Document without triggers or with all of them.
+fn pair_measured(part: u16, doc: u16, order_props: bool) -> bool {
+    MEASURED_PAIRS.contains(&(part, doc)) && (!order_props || (part == PART8 && (doc == 0 || doc == ORDER_DOC)))
 }
 
-/// The page triggers of a ListPart, extensions included, are among those the probes declare on a part.
+/// The page triggers of `p` and of its extensions as one set; `None` with a trigger no probe declares.
+fn trigger_set(p: &ir::Page) -> Option<u16> {
+    p.triggers
+        .iter()
+        .map(|t| &t.0)
+        .chain(p.ext_triggers.iter().map(|t| &t.0))
+        .try_fold(0, |set, n| {
+            TRIGGER_BITS.iter().find(|t| t.0 == n).map(|t| set | t.1)
+        })
+}
+
+/// The page triggers of a ListPart, extensions included, are among those the eight-trigger part declares.
 pub(super) fn part_triggers_measured(p: &ir::Page) -> bool {
-    triggers_within(p, |m| m.on_part)
+    trigger_set(p).is_some_and(|set| set & !PART8 == 0)
 }
 
 /// How the page's xRec in a validation step is known.
@@ -179,8 +225,7 @@ impl Session {
                 // A part with exactly the three triggers of the first probe (corpus:"PXT Part Triggers Save Tests").
                 let first_three = page.ext_triggers.is_empty()
                     && !on(object, "SourceTableTemporary")?
-                    && page.triggers.len() == MEASURED_TRIGGERS.iter().filter(|m| m.first_part).count()
-                    && triggers_within(page, |m| m.first_part);
+                    && trigger_set(page) == Some(FIRST_THREE);
                 // With UpdatePropagation = Both the typed new row stays after Update(false) (corpus:"LT QJ Part Propagation Tests"
                 // QL_Both_NewPartRow_PartModifiesHost `part-qty-after-part` 5.00): the corpus pins have the default.
                 if (quiet(page, object)? || first_three)
@@ -195,10 +240,13 @@ impl Session {
                     .any(|&(e, r)| reads_xrec(&engine.program, object, e, r))
                     && !on(object, "SourceTableTemporary")?
                     && !on(object, "RefreshOnActivate")?
-                    && triggers_within(page, |m| m.on_part)
                     && !on(host_object, "SourceTableTemporary")?
-                    && host_page.ext_triggers.is_empty()
-                    && triggers_within(host_page, |m| m.on_host);
+                    && host_page.ext_triggers.is_empty();
+                let order_props = on(host_object, "RefreshOnActivate")? || self.part_propagates_both(&h, c);
+                let measured = measured
+                    && trigger_set(page)
+                        .zip(trigger_set(host_page))
+                        .is_some_and(|(part, doc)| pair_measured(part, doc, order_props));
                 Ok(if measured { XrecPin::Measured } else { XrecPin::Former })
             }
             _ => Ok(XrecPin::Former),
