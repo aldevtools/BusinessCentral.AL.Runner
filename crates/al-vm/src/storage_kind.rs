@@ -242,6 +242,8 @@ pub struct StorageCalls {
     pub kinds: StorageKinds,
     pub sequences: std::collections::BTreeSet<(String, String)>,
     pub isolated: IsoScope,
+    /// One of them was a `Contains` or a `Delete` (al-testrun `carry_after.rs` `After::one_run`).
+    pub isolated_looked: bool,
 }
 
 impl StorageCalls {
@@ -250,6 +252,7 @@ impl StorageCalls {
         self.kinds |= other.kinds;
         self.sequences.extend(other.sequences.iter().cloned());
         self.isolated.merge(&other.isolated);
+        self.isolated_looked |= other.isolated_looked;
     }
 
     /// Whether these calls read what `set` holds ([`StorageSet::read_by`]).

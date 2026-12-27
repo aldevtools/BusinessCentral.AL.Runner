@@ -148,6 +148,8 @@ pub(crate) struct Notes {
     sequence_calls: std::collections::BTreeSet<Key>,
     /// The isolated storage slots those IsolatedStorage calls named ([`Session::isolated_calls`]).
     isolated_calls: crate::IsoScope,
+    /// [`crate::StorageCalls::isolated_looked`] of those calls.
+    isolated_looked: bool,
     /// The runner-step depth up to which a call counts ([`Session::in_counted_runner_step`]).
     storage_counted_steps: u32,
 }
@@ -547,6 +549,7 @@ impl Session {
         self.access_notes.storage_calls = StorageKinds::NONE;
         self.access_notes.sequence_calls.clear();
         self.access_notes.isolated_calls = Default::default();
+        self.access_notes.isolated_looked = false;
     }
 
     /// The counted calls so far ([`Session::storage_calls`]), taken out: the count starts from zero. A caller that wants a
@@ -557,6 +560,7 @@ impl Session {
             kinds: std::mem::replace(&mut self.access_notes.storage_calls, StorageKinds::NONE),
             sequences: std::mem::take(&mut self.access_notes.sequence_calls),
             isolated: std::mem::take(&mut self.access_notes.isolated_calls),
+            isolated_looked: std::mem::take(&mut self.access_notes.isolated_looked),
         }
     }
 
@@ -565,6 +569,7 @@ impl Session {
         self.access_notes.storage_calls |= calls.kinds;
         self.access_notes.sequence_calls.extend(calls.sequences.iter().cloned());
         self.access_notes.isolated_calls.merge(&calls.isolated);
+        self.access_notes.isolated_looked |= calls.isolated_looked;
     }
 
     /// The isolated storage slots the counted IsolatedStorage calls named ([`Session::storage_calls`]); `Any` when a call
@@ -621,10 +626,13 @@ impl Session {
         }
     }
 
-    /// An IsolatedStorage call named `slot` ([`crate::storage_kind::iso_named`]), counted as [`Session::note_storage_call`].
-    pub(crate) fn note_isolated_named(&mut self, slot: &crate::IsoScope) {
+    /// The IsolatedStorage call `method` named the slot of `scope` and `key` ([`crate::storage_kind::iso_named`]), counted as
+    /// [`Session::note_storage_call`].
+    pub(crate) fn note_isolated_named(&mut self, method: &str, scope: &str, key: &str) {
         if self.outside_uncounted_step() {
-            self.access_notes.isolated_calls.merge(slot);
+            let slot = crate::storage_kind::iso_named(method, scope, key);
+            self.access_notes.isolated_calls.merge(&slot);
+            self.access_notes.isolated_looked |= matches!(method, "Contains" | "Delete");
         }
     }
 

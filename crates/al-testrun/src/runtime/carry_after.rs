@@ -645,6 +645,7 @@ mod tests {
             kinds: StorageKinds::only(StorageKind::Sequences),
             sequences: [("CRONUS".to_string(), name.to_string())].into(),
             isolated: Default::default(),
+            isolated_looked: false,
         };
         let none = || al_vm::StorageCalls::default();
         let outcomes = |mut r: UnitResult| -> Vec<bool> {

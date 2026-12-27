@@ -366,14 +366,12 @@ fn a_writer_whose_run_reads_no_earlier_key_runs_on_130450() {
 #[test]
 fn an_on_run_that_only_reads_an_earlier_key_runs_on_130450() {
     let insert = "begin Row.K := 'R'; Row.Insert(); end";
-    let on_run =
-        format!("if IsolatedStorage.Contains('K', DataScope::Module) then if not Row.Get('R') then {insert};");
+    let on_run = format!("if IsolatedStorage.Contains('K', DataScope::Module) then if not Row.Get('R') then {insert};");
     let o = run(true, "", &on_run, &expect("K", "v"));
     assert_eq!(writer(&o), &Outcome::Pass, "{o:?}");
     passes_by_one_run(&o, "LaterReads");
     // Only the second run deletes it, and only the writer's own test finds that.
-    let on_run =
-        format!("if not Row.Get('R') then {insert} else IsolatedStorage.Delete('K', DataScope::Module);");
+    let on_run = format!("if not Row.Get('R') then {insert} else IsolatedStorage.Delete('K', DataScope::Module);");
     let test = reads(&expect("K", "absent"));
     let o = run_later(true, RUN, &on_run, &test, &expect("K", "v"));
     passes_by_second_run(&o, "WriterReads");

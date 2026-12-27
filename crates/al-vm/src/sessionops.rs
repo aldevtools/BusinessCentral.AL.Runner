@@ -631,7 +631,7 @@ impl Session {
         }
         let scope = self.storage_scope(scope_at.and_then(|i| args.get(i)))?;
         // A call that returned above read no slot.
-        self.note_isolated_named(&crate::storage_kind::iso_named(method, &scope, &key));
+        self.note_isolated_named(method, &scope, &key);
         self.check_unmeasured_key(&scope, &key, method)?;
         self.check_isolated_from_disabled(&scope, &key);
         // A key that matches a stored key only without their trailing spaces (isolated_storage_reads.rs `trailing_twin`).
