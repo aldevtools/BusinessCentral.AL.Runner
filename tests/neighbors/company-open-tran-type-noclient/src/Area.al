@@ -62,4 +62,17 @@ codeunit 50252 "CTA Tests"
         Arm.Delete();
         Commit();
     end;
+
+    // The control: no started session, so it passes on every release, also where the test above cannot start one.
+    [Test]
+    procedure The_Test_Session_Keeps_Its_ApplicationArea()
+    var
+        Before: Text;
+    begin
+        Before := ApplicationArea();
+        if ApplicationArea() <> Before then
+            Error('[%1] expected, [%2] found', Before, ApplicationArea());
+        if GuiAllowed() then
+            Error('a session without a client expected');
+    end;
 }
