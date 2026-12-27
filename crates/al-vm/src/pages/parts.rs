@@ -8,6 +8,7 @@ use super::part_held_row::HeldXRec;
 use super::part_new_row_update::{NewLineStart, NewRowUpdate};
 use super::part_reload_reads::Reread;
 use super::provider_hidden::ProviderPass;
+use super::runobject::HostFlowFilter;
 use super::*;
 use al_builtins::filter::{FieldFilter, FilterExpr};
 use al_builtins::page_op::PageMethod;
@@ -1332,6 +1333,36 @@ impl Session {
         loaded
     }
 
+    /// What `field(F)` of a SubPageLink passes when F is a FlowFilter: the host's filter on F, not its value, or `Some(None)`
+    /// for no filter (testpage/filters/ExtendedWorksheetHostTests.al of corpus PR 2919, Flow_* and FlowFilter_*; assumption
+    /// `subpagelink-host-flowfilter`). Measured: F and the part's field are FlowFilters of one type, Code, Integer, Date or
+    /// Enum, and F has at most one filter. `None` for every other shape: the link takes F's value, as before.
+    fn passed_flow_filter(
+        &mut self,
+        host_rec: &Rec,
+        hf: usize,
+        part_rec: &Rec,
+        pf: usize,
+    ) -> Result<Option<Option<FilterExpr>>, Signal> {
+        let part_table = self.table(part_rec)?;
+        let ty = &part_table.fields[pf].ty;
+        let part_flow = self.engine.field_facts[part_table.object as usize][pf].class == ir::FieldClass::FlowFilter;
+        let listed = matches!(
+            ty,
+            RtType::Code(_) | RtType::Integer | RtType::Date | RtType::Enum(_)
+        );
+        if !(part_flow && listed && self.table(host_rec)?.fields[hf].ty == *ty) {
+            return Ok(None);
+        }
+        let passed = match self.host_flow_filter(host_rec, hf, ty)? {
+            HostFlowFilter::Unfiltered => None,
+            HostFlowFilter::One(expr) => Some(expr),
+            HostFlowFilter::NotFlowFilter | HostFlowFilter::Unmeasured => return Ok(None),
+        };
+        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::SubpagelinkHostFlowfilter);
+        Ok(Some(passed))
+    }
+
     /// The link filters (filter group 4) part `child` (control `control` of `host`) takes from the host's current row, and the
     /// part fields they set: one per SubPageLink entry, read through a Provider where the link names one.
     pub(in crate::pages) fn link_filters(
@@ -1382,6 +1413,19 @@ impl Session {
                         p.host.is_none() && p.draft && !p.draft_stored
                     };
                     self.refuse_read_only_card_provider_without_row(host, control, link, src_page)?;
+                    if link.provider.is_none() && src_page.borrow().cursor != Cursor::None && !unsaved_host {
+                        let src_rec = self.page_rec(src_page);
+                        if let Some(filter) = self.passed_flow_filter(&src_rec, *hf, &rec, *pf)? {
+                            fresh.extend(filter.map(|expr| FieldFilter {
+                                equal_ends: None,
+                                lang: al_builtins::filter::filter_language(),
+                                field: *pf,
+                                expr,
+                                group: LINK_GROUP,
+                            }));
+                            continue;
+                        }
+                    }
                     // A Provider that shows no row: the linked part shows no row, also where a stored row holds the blank link value
                     // (corpus:"LT PX Provider Outside FB"/ExtContent_OpenEditGoToKey#'h2' `h2`, `next-host`: `detail=` with a `Line Ref` 0 row stored at
                     // corpus:"LT PX Provider Outside FB"/Seed). The entry passes no row once the link is built.
