@@ -104,12 +104,12 @@ impl Session {
         if self.current_key_disabled(bt, rec, k) {
             return -1;
         }
+        let keys = self.table_keys(bt);
         // Which declared key a Removed one follows, and how many stand before it, can rest on the extensions' order.
         let schema = self.engine.program.objects[bt.object as usize].table.as_ref();
-        if schema.is_some_and(|t| t.removed_row_order_assumed) {
+        if schema.is_some_and(|t| t.removed_row_order_assumed && keys.read_rests_on_order(k, t)) {
             assume(Assumption::TableExtensionKeyOrder);
         }
-        let keys = self.table_keys(bt);
         let Some(number) = keys.read_apart(k) else {
             return k as i32 + 1;
         };

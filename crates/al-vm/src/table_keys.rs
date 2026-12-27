@@ -112,6 +112,55 @@ impl<'a> TableKeys<'a> {
         Some(self.number(k)).filter(|&no| no != k as i32 + 1)
     }
 
+    /// What `RecordRef.CurrentKeyIndex()` reads for the declared key at place `k`: its place from 1, or `read_apart`.
+    pub(crate) fn read(&self, k: usize) -> i32 {
+        self.read_apart(k).unwrap_or(k as i32 + 1)
+    }
+
+    /// Whether `read(k)` is another number with the extensions' keys in the order of their objects (`schema.extensions`)
+    /// than in the order of their paths, the one this table is lowered in (assumption table-extension-key-order).
+    pub(crate) fn read_rests_on_order(&self, k: usize, schema: &al_ir::Table) -> bool {
+        // The table's own rows have rank 0 and stay first.
+        let rank = |owner: Option<u32>| {
+            let at = owner.and_then(|o| schema.extensions.iter().position(|&e| e == o as usize));
+            at.map_or(0, |at| at + 1)
+        };
+        let mut removed = schema.removed_keys.iter();
+        let mut rows: Vec<(usize, KeyRow)> = (self.rows())
+            .filter_map(|(_, row)| match row {
+                KeyRow::Removed(r) => Some((rank(removed.next().map(|r| r.declared_in)), KeyRow::Removed(r))),
+                KeyRow::Declared(d) => Some((rank(schema.key_declared_in.get(d).copied().flatten()), row)),
+                KeyRow::SystemId => None,
+            })
+            .collect();
+        // Stable: the keys of one extension keep their written order.
+        rows.sort_by_key(|(rank, _)| *rank);
+        let (mut declared, mut removed, mut at) = (Vec::new(), Vec::new(), k);
+        for (_, row) in rows {
+            match row {
+                KeyRow::Removed(r) => removed.push(RemovedKey {
+                    before: declared.len() as u32,
+                    ..r.clone()
+                }),
+                KeyRow::Declared(d) => {
+                    if d == k {
+                        at = declared.len();
+                    }
+                    declared.push(self.declared[d].clone());
+                }
+                KeyRow::SystemId => {}
+            }
+        }
+        let by_object = TableKeys {
+            declared: &declared,
+            removed: &removed,
+            system_id: self.system_id,
+            system_key: self.system_key,
+            read_measured: self.read_measured,
+        };
+        by_object.read(at) != self.read(k)
+    }
+
     /// Whether a Removed key is declared right after the declared key at place `k`.
     pub(crate) fn removed_next(&self, k: usize) -> bool {
         self.removed.iter().any(|r| r.before as usize == k + 1)
