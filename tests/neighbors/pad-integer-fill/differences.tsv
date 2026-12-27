@@ -6,6 +6,8 @@ Pad Fill Neighbors::SurrogateFromAnInteger	ASSUMED pad-fill-number-as-char the s
 Pad Fill Neighbors::VariantHoldingABoolean	ASSUMED pad-fill-number-as-char (corpus PR 2846)
 Pad Fill Neighbors::VariantHoldingADecimalFraction	ASSUMED pad-fill-number-as-char (corpus PR 2846)
 Pad Fill Neighbors::VariantHoldingADigitTextBeyondAChar	ASSUMED pad-fill-number-as-char (corpus PR 2846)
+Pad Fill Neighbors::VariantHoldingADigitTextBeyondInt32	ASSUMED pad-fill-number-as-char (corpus PR 2846)
+Pad Fill Neighbors::VariantHoldingTheLargestCharDigits	ASSUMED pad-fill-number-as-char (corpus PR 2846)
 Pad Fill Neighbors::VariantHoldingALargeBigInteger	ASSUMED pad-fill-number-as-char (corpus PR 2846)
 Pad Fill Neighbors::VariantHoldingATwoDigitText	ASSUMED pad-fill-number-as-char (corpus PR 2846)
 Pad Fill Neighbors::VariantHoldingAnEmptyText	ASSUMED pad-fill-number-as-char (corpus PR 2846)

@@ -253,6 +253,8 @@ impl super::Lowerer<'_> {
     /// The value of argument `i` of the builtin `id`, as it is; a value that is a Variant when the code runs, passed as the
     /// fill of `PadLeft` or `PadRight`, is converted here: a `Variant` (`al_builtins::conv::AS_PAD_FILL`), and the `Value`,
     /// `GetRangeMin` or `GetRangeMax` of a FieldRef, which the checker types as Unknown (`AS_PAD_FIELD_FILL`).
+    /// A record's `GetRangeMin` and `GetRangeMax` are not in that list: BC types them as the field and does not compile a
+    /// Text or Code bound here (AL0133, also for a length of 1; seen in a standalone app, a corpus case cannot hold it).
     pub(super) fn builtin_value_arg(&mut self, id: &str, i: usize, a: &al_syntax::SyntaxNode) -> super::L<al_ir::Expr> {
         let value = self.expr(a)?;
         let fill = i == 1

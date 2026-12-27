@@ -276,6 +276,50 @@ codeunit 79100 "Pad Fill Neighbors"
             Error('%1', GetLastErrorText());
     end;
 
+    [Test]
+    procedure VariantHoldingTheLargestCharDigits()
+    var
+        Fill: Variant;
+        Expected: Char;
+        Result: Text;
+    begin
+        Fill := '65535';
+        Result := 'ab'.PadRight(4, Fill);
+        Expected := 65535;
+        if Result <> 'ab' + Format(Expected) + Format(Expected) then
+            Error('%1', Result);
+    end;
+
+    [Test]
+    procedure VariantHoldingADigitTextBeyondInt32()
+    var
+        Value: Code[10];
+        Fill: Variant;
+        Result: Text;
+    begin
+        Value := '2147483648';
+        Fill := Value;
+        asserterror Result := 'ab'.PadRight(4, Fill);
+        if (GetLastErrorCode() <> 'TypeConversion:Overflow') or
+           (GetLastErrorText() <> 'The expression Variant cannot be type-converted to a Char value.')
+        then
+            Error('%1 | %2', GetLastErrorCode(), GetLastErrorText());
+    end;
+
+    [Test]
+    procedure VariantHoldingARecordBound()
+    var
+        Row: Record "Pad Fill Row" temporary;
+        Fill: Variant;
+        Result: Text;
+    begin
+        Row.SetRange(TextValue, 'x');
+        Fill := Row.GetRangeMin(TextValue);
+        Result := 'ab'.PadLeft(4, Fill);
+        if Result <> 'xxab' then
+            Error('%1', Result);
+    end;
+
     // The refused shapes run last: a test after a refused one is flagged.
     [Test]
     procedure SurrogateFromAnInteger()
