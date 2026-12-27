@@ -361,6 +361,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `xmlports/held_row.rs`: The row a `MaxOccurs = Once` table element's record holds after its one row. Entry: `OncePass::of`, `xp_read_ahead`.
 - `xmlports/mod.rs`: XmlPort import and export (Format = Xml).
 - `xmlports/linked_rows.rs`: Whether a read of a linked export element gets other rows without its two rules. Entry: `xp_noted_read`.
+- `xmlports/measured_elements.rs`: The export elements two rules were measured on (Break in OnPreXmlItem, ORDER without sorting). Entry: `break_ends_parent`, `order_gives_key`.
 - `xmlports/pass.rs`: Table element passes of an export: row loop, start view, link filters.
 - `xmlports/root_lines.rs`: Once/zero export root with a linked line. Entry: `measured`.
 - `xmlports/linked_view.rs`: Import of a linked element with one `const`. Entry: `xp_linked_view_entry`.

@@ -740,51 +740,6 @@ pub(super) fn unlinked_below_table(schema: &Schema, node: usize) -> bool {
         && n.parent.is_some_and(|p| schema.node(p).kind == ir::XmlNodeKind::Table)
 }
 
-/// Whether a Break in OnPreXmlItem of table element `node` also ends the content of its parent. None of the siblings after it, of
-/// any kind, runs a trigger or is written; the next row of the parent passes them again. Below the root text element the document
-/// ends there, and OnPostXmlPort still runs (corpus-pr2583:"REC FG1 R10 Element Row Tests" Break_SetKey, Break_NextPass_After_SetKey).
-/// Measured for an element without LinkTable, on a database table other than Integer, right below a table element or the root text
-/// element; every other element's siblings are passed (issue 12245).
-pub(super) fn break_ends_parent(schema: &Schema, node: usize) -> bool {
-    let n = schema.node(node);
-    let Some(parent) = n.parent else {
-        return false;
-    };
-    let integer = n
-        .table
-        .is_some_and(|t| schema.engine.program.objects[t].id == Some(crate::reports::INTEGER_TABLE));
-    let database = n.link_node.is_none() && !n.use_temporary && !integer;
-    let measured = database && (nested_table(schema, node) || below_root_text(schema, node));
-    if measured && schema.children(parent).last() != Some(&node) {
-        assume(Assumption::GroupOneFilterFormsOtherVariable);
-    }
-    measured
-}
-
-/// Whether node `node` stands right below a root text element.
-fn below_root_text(schema: &Schema, node: usize) -> bool {
-    let parent = schema.node(node).parent.map(|p| schema.node(p));
-    parent.is_some_and(|p| p.kind == ir::XmlNodeKind::Text && p.parent.is_none())
-}
-
-/// Whether the SourceTableView of table element `node`, just applied to its record `r`, has an ORDER without a sorting that gives
-/// the record its key: the primary key in that direction, whatever key and direction SetTableView left, at every pass of an Xml
-/// export, the only format that applies a view (corpus-pr2583:"REC FG1 R10 Element Row Tests" Linked_DescV_None). Measured with
-/// `order(descending)` on a database table right below the root text element or a table element, there with LinkFields, with
-/// LinkTable alone and without; right below the root text element without LinkTable also on a temporary table and with
-/// `order(ascending)`. Elsewhere the ORDER changes nothing.
-pub(super) fn order_gives_key(schema: &Schema, node: usize, r: &al_builtins::value::RecordState) -> bool {
-    let n = schema.node(node);
-    let view = crate::views::property_view(n.source_view.as_deref().unwrap_or(""));
-    let view = crate::views::view_clauses(&view);
-    let system_table = schema.engine.program.objects[r.table as usize].id >= Some(2_000_000_000);
-    let nested = nested_table(schema, node) && (n.link_node.is_none() || n.link_node == n.parent);
-    view.order
-        && !view.sorting
-        && !system_table
-        && ((below_root_text(schema, node) && n.link_node.is_none()) || (nested && !n.use_temporary && !r.ascending))
-}
-
 /// Whether table element `node` names in LinkTable a table element that is not above it: the one right before it under the same
 /// text element (al-sema `link_sibling_named`, xmlports/shapes-properties/R6924eLinkSibling.al).
 pub(super) fn link_sibling(schema: &Schema, node: usize) -> bool {

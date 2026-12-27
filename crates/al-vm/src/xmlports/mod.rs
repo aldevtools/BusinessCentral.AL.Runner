@@ -66,6 +66,7 @@ mod import_xml;
 mod legacy_guid;
 mod linked_rows;
 mod linked_view;
+mod measured_elements;
 mod pass;
 mod plain_tree;
 mod prefixed_import;
@@ -89,6 +90,7 @@ mod wraps;
 
 use self::container_tree::*;
 use self::einvoice_shapes::*;
+use self::measured_elements::*;
 use self::pass::*;
 pub(crate) use self::pass::{PassView, UnlinkedPass};
 use self::plain_tree::*;

@@ -322,52 +322,121 @@ fn logged(name: &str) -> String {
 /// corpus-pr2583:"REC FG1 R10 Element Row Tests" Break_NextPass_After_SetKey, BC 28.5.
 #[test]
 fn a_break_in_on_pre_xml_item_ends_the_content_of_the_parent() {
-    let rows = |pre: &str| {
-        format!(
-            r#"tableelement(C; "EB Row") {{ fieldelement(I; C.Id) {{ }}
-                trigger OnPreXmlItem() var L: Codeunit "EB Log"; begin L.Add('pre'); {pre} end;
-                trigger OnAfterGetRecord() var L: Codeunit "EB Log"; begin L.Add(Format(C.Id)); end; }}"#
-        )
-    };
-    let nested = format!(
-        r#"tableelement(P; "EB Par") {{ fieldelement(K; P.Id) {{ }} {} {} }} {}"#,
-        rows("if P.Id = 1 then currXMLport.Break();"),
-        logged("A"),
-        logged("Z")
-    );
-    assert_eq!(elements(&nested, THREE_ROWS, ""), "pre pre 10 20 30 A Z post");
-    let below_root = format!("{} {}", rows("currXMLport.Break();"), logged("Z"));
+    // The breaking element, what follows it in P, and the trace of the second parent's followers (cells B_ZeroNT_C, B_OnceT_C and
+    // B_FTD_C of the pull request's table; the linked one is B_LinkTTFD_C).
+    let field = format!("{FIELD_AFTER} {}", logged("A"));
+    for (props, after, seen) in [
+        ("MinOccurs = Zero;", logged("A"), "pre pre 10 20 30 A Z post"),
+        (
+            "MinOccurs = Once; MaxOccurs = Once;",
+            logged("A"),
+            "pre pre 10 A Z post",
+        ),
+        (UNBOUNDED, field.clone(), "pre pre 10 20 30 F A Z post"),
+        (LINKED, field, "pre pre 10 20 30 F A Z post"),
+    ] {
+        let port = format!(
+            "{} {}",
+            below_parent("", &breaking("P.Id = 1", props), &after),
+            logged("Z")
+        );
+        assert_eq!(elements(&port, ROWS_OF_TWO, ""), seen, "{props} {after}");
+    }
+    let below_root = format!("{} {}", breaking("true", ""), logged("Z"));
     assert_eq!(elements(&below_root, THREE_ROWS, ""), "pre post");
 }
 
-/// Not measured, so main's answer: after a Break in OnPreXmlItem of a linked element, a temporary one or one over the Integer
-/// table, the siblings are passed (issue 12245).
+const UNBOUNDED: &str = "MinOccurs = Once; MaxOccurs = Unbounded;";
+const LINKED: &str = "LinkTable = P; LinkFields = ParentId = field(Id); MinOccurs = Once; MaxOccurs = Unbounded;";
+const ROWS_OF_TWO: &str = "for I := 1 to 3 do begin N.Id := I * 10; N.ParentId := 2; N.Val := 4 - I; N.Insert(); end;";
+const FIELD_AFTER: &str =
+    r#"fieldelement(F; P.Id) { trigger OnBeforePassField() var L: Codeunit "EB Log"; begin L.Add('F'); end; }"#;
+
+/// A table element C with the properties `props` that breaks in OnPreXmlItem when `when` holds.
+fn breaking(when: &str, props: &str) -> String {
+    format!(
+        r#"tableelement(C; "EB Row") {{ {props} fieldelement(I; C.Id) {{ }}
+            trigger OnPreXmlItem() var L: Codeunit "EB Log"; begin L.Add('pre'); if {when} then currXMLport.Break(); end;
+            trigger OnAfterGetRecord() var L: Codeunit "EB Log"; begin L.Add(Format(C.Id)); end; }}"#
+    )
+}
+
+fn below_parent(props: &str, element: &str, after: &str) -> String {
+    format!(r#"tableelement(P; "EB Par") {{ {props} fieldelement(K; P.Id) {{ }} {element} {after} }}"#)
+}
+
+/// One property off a measured cell, so main's answer: the siblings after the Break are passed (issue 12245).
 #[test]
-fn a_break_in_a_linked_temporary_or_integer_element_still_passes_the_siblings() {
-    for (element, fields) in [
-        (r#"tableelement(C; "EB Row") { LinkTable = P;"#, "C.Id"),
-        (r#"tableelement(C; "EB Row") { UseTemporary = true;"#, "C.Id"),
-        ("tableelement(C; Integer) {", "C.Number"),
+fn a_break_in_an_element_no_cell_measured_still_passes_the_siblings() {
+    let (cell, a) = (breaking("true", UNBOUNDED), logged("A"));
+    let both = "pre A pre A post";
+    let integer = cell.replace(r#""EB Row""#, "Integer").replace("C.Id", "C.Number");
+    let no_row_trigger = cell.split("trigger OnAfterGetRecord").next().unwrap().to_string() + "}";
+    for (parent, element, after, seen) in [
+        ("MaxOccurs = Once;", cell.clone(), a.clone(), "pre A post"),
+        ("MaxOccurs = Unbounded;", cell.clone(), a.clone(), both),
+        ("MinOccurs = Zero;", cell.clone(), a.clone(), both),
+        ("", breaking("true", ""), a.clone(), both),
+        ("", breaking("true", "LinkTable = P;"), a.clone(), both),
+        (
+            "",
+            breaking("true", &format!("UseTemporary = true; {UNBOUNDED}")),
+            a.clone(),
+            both,
+        ),
+        ("", integer, a.clone(), both),
+        ("", no_row_trigger, a.clone(), both),
+        ("", cell.clone(), format!("textelement(Q) {{ }} {a}"), both),
+        ("", cell, format!("fieldelement(Q; P.Id) {{ }} {a}"), both),
     ] {
-        let nested = format!(
-            r#"tableelement(P; "EB Par") {{ fieldelement(K; P.Id) {{ }} {element} fieldelement(I; {fields}) {{ }}
-                trigger OnPreXmlItem() var L: Codeunit "EB Log"; begin L.Add('pre'); currXMLport.Break(); end; }} {} }}"#,
-            logged("A")
-        );
-        assert_eq!(elements(&nested, THREE_ROWS, ""), "pre A pre A post", "{element}");
+        let port = below_parent(parent, &element, &after);
+        assert_eq!(elements(&port, THREE_ROWS, ""), seen, "{port}");
     }
 }
 
-/// Not measured, so main's answer: an element linked to the one before it keeps the key SetTableView left.
+/// A table element C with the properties `props` that logs its key and direction at the start of a pass, and its rows.
+fn ordered(props: &str) -> String {
+    format!(
+        r#"tableelement(C; "EB Row") {{ {props}
+            fieldelement(I; C.Id) {{ trigger OnBeforePassField() var L: Codeunit "EB Log"; begin L.Add(Format(C.Id)); end; }}
+            trigger OnPreXmlItem() var L: Codeunit "EB Log"; begin L.Add(C.CurrentKey() + ' ' + Format(C.Ascending())); end; }}"#
+    )
+}
+
+fn linked(view: &str) -> String {
+    ordered(&format!(
+        "LinkTable = P; LinkFields = ParentId = field(Id); SourceTableView = {view};"
+    ))
+}
+
+const BY_VAL: &str = "V.SetCurrentKey(Val); Port.SetTableView(V);";
+const WHERE: &str = "where(Val = filter(> 1))";
+
+/// One property off a measured cell, so main's answer: the element keeps the key SetTableView left (issue 12245).
 #[test]
-fn an_order_view_of_a_sibling_linked_element_keeps_the_key_of_set_table_view() {
-    let schema = r#"tableelement(P; "EB Par") { fieldelement(K; P.Id) { } }
-        tableelement(C; "EB Row") { LinkTable = P; LinkFields = ParentId = field(Id); SourceTableView = order(descending);
-        fieldelement(I; C.Id) { }
-        trigger OnPreXmlItem() var L: Codeunit "EB Log"; begin L.Add(C.CurrentKey()); end; }"#;
-    let rows = "for I := 1 to 3 do begin N.Id := I * 10; N.ParentId := 2; N.Val := 4 - I; N.Insert(); end;";
-    let seen = elements(schema, rows, "V.SetCurrentKey(Val); Port.SetTableView(V);");
-    assert!(seen.starts_with("Val"), "{seen}");
+fn an_order_view_of_an_element_no_cell_measured_keeps_the_key_of_set_table_view() {
+    let sibling = format!("{} {}", below_parent("", "", ""), linked("order(descending)"));
+    let row_trigger = ordered("SourceTableView = order(descending);").replacen(
+        "trigger OnPreXmlItem",
+        "trigger OnAfterGetRecord() begin end; trigger OnPreXmlItem",
+        1,
+    );
+    for port in [
+        sibling,
+        row_trigger,
+        ordered(&format!("SourceTableView = order(ascending) {WHERE};")),
+        ordered("UseTemporary = true; SourceTableView = order(ascending);"),
+        ordered(&format!(
+            "UseTemporary = true; SourceTableView = order(descending) {WHERE};"
+        )),
+        ordered("MaxOccurs = Unbounded; SourceTableView = order(descending);"),
+        ordered("SourceTableView = order(descending);") + &logged("A"),
+        below_parent("", &linked("order(ascending)"), ""),
+        below_parent("MaxOccurs = Unbounded;", &linked("order(descending)"), ""),
+    ] {
+        let seen = elements(&port, ROWS_OF_TWO, BY_VAL);
+        assert!(seen.starts_with("Val"), "{seen}: {port}");
+    }
 }
 
 /// The `order(..)` rule is an Xml export's: a text format with a SourceTableView is refused before any order is applied.
@@ -391,11 +460,53 @@ fn an_order_view_in_a_text_format_is_refused() {
 /// corpus-pr2583:"REC FG1 R10 Element Row Tests" Linked_DescV_None and the `order(..)` view cells, BC 28.5.
 #[test]
 fn an_order_without_a_sorting_gives_the_primary_key_over_the_view_of_set_table_view() {
-    let schema = r#"tableelement(C; "EB Row") { SourceTableView = order(descending); fieldelement(I; C.Id) { }
-        trigger OnPreXmlItem() var L: Codeunit "EB Log"; begin L.Add(C.CurrentKey() + ' ' + Format(C.Ascending())); end;
-        trigger OnAfterGetRecord() var L: Codeunit "EB Log"; begin L.Add(Format(C.Id)); end; }"#;
-    assert_eq!(
-        elements(schema, THREE_ROWS, "V.SetCurrentKey(Val); Port.SetTableView(V);"),
-        "Id No 30 20 10 post"
-    );
+    // Cells V_TopDesc, V_TopAsc, V_TopWhere, V_NoLink, V_LinkFields and V_LinkWhere with SetTableView by Val (KeyVal). The rows'
+    // Val is 2, 3 and 1 for each parent.
+    let rows =
+        "for I := 1 to 6 do begin N.Id := I * 10; N.ParentId := 1 + I div 4; N.Val := 1 + I mod 3; N.Insert(); end;";
+    for (port, seen) in [
+        (
+            ordered("SourceTableView = order(descending);"),
+            "Id No 60 50 40 30 20 10 post",
+        ),
+        (
+            ordered("SourceTableView = order(ascending);"),
+            "Id Yes 10 20 30 40 50 60 post",
+        ),
+        (
+            ordered(&format!("SourceTableView = order(descending) {WHERE};")),
+            "Id No 50 40 20 10 post",
+        ),
+        (
+            below_parent("", &ordered("SourceTableView = order(descending);"), ""),
+            "Id No 60 50 40 30 20 10 Id No 60 50 40 30 20 10 post",
+        ),
+        (
+            below_parent("", &linked("order(descending)"), ""),
+            "Id No 30 20 10 Id No 60 50 40 post",
+        ),
+        (
+            below_parent("", &linked(&format!("order(descending) {WHERE}")), ""),
+            "Id No 20 10 Id No 50 40 post",
+        ),
+    ] {
+        assert_eq!(elements(&port, rows, BY_VAL), seen, "{port}");
+    }
+}
+
+/// Not measured, so main's refusal: `order(..)` with a WHERE on an element without LinkFields below a table element.
+#[test]
+fn an_order_view_with_a_filter_of_an_element_without_link_fields_is_refused() {
+    for (link, refusal) in [
+        ("", "without a sorting"),
+        ("LinkTable = P;", "LinkTable without LinkFields"),
+    ] {
+        let element = ordered(&format!("{link} SourceTableView = order(descending) {WHERE};"));
+        let src = ELEMENTS.replace("@SCHEMA@", &below_parent("", &element, ""));
+        let src = src.replace("@FILL@", ROWS_OF_TWO).replace("@BEFORE@", BY_VAL);
+        match run(&src, "Export") {
+            Err(Signal::Unsupported(why)) => assert!(why.to_string().contains(refusal), "{why}"),
+            other => panic!("expected a refusal, got {other:?}"),
+        }
+    }
 }

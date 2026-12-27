@@ -1,0 +1,203 @@
+//! The table elements of an Xml export for which two rules were measured: a Break in OnPreXmlItem that ends the content of the
+//! parent ([`break_ends_parent`]) and an `order(..)` without a sorting that gives the primary key ([`order_gives_key`]).
+//!
+//! Each rule lists what it admits: where the element stands, its link, occurrences, table, view and triggers, its parent, and the
+//! siblings after it. A property with any other value keeps the answer the runner gave before the rule (issue 12245). To widen a
+//! rule, measure a cell and add its values here. The names `B_*` and `V_*` are cells measured on a local Business Central, version
+//! 28.5 (the table in pull request 11262); the other names are tests of corpus-pr2583:"REC FG1 R10 Element Row Tests".
+//!
+//! The number of the pass and of the levels above are counts, not shapes, and are not read. Both callers run for `Format = Xml`
+//! without InlineSchema only (`xp_apply_source_view` refuses the others, `xp_export_inline` writes no sibling).
+
+use super::*;
+use al_builtins::assumptions::{Assumption, assume};
+
+const PRE: &str = "onprexmlitem";
+const ROW: &str = "onaftergetrecord";
+
+/// Where a table element stands.
+#[derive(Clone, Copy)]
+enum Place {
+    /// Right below the root text element.
+    Root,
+    /// Right below a table element.
+    Table,
+}
+
+/// How a table element names its parent.
+#[derive(Clone, Copy)]
+enum Link {
+    None,
+    /// LinkTable without LinkFields.
+    Table,
+    /// LinkTable with LinkFields.
+    Fields,
+}
+
+/// MinOccurs and MaxOccurs as declared.
+#[derive(Clone, Copy, PartialEq)]
+enum Occurs {
+    Neither,
+    Zero,
+    OnceOnce,
+    OnceUnbounded,
+}
+
+/// Whether a Break in OnPreXmlItem of table element `node` also ends the content of its parent. None of the siblings after it runs
+/// a trigger or is written; the next row of the parent passes them again. Below the root text element the document ends there, and
+/// OnPostXmlPort still runs.
+pub(super) fn break_ends_parent(schema: &Schema, node: usize) -> bool {
+    let n = schema.node(node);
+    let element = match (place(schema, node), link(n), occurs(n)) {
+        // B_TTFD_P and its siblings
+        (Some(Place::Root), Some(Link::None), Some(Occurs::Neither)) => true,
+        // B_ZeroNT_C, B_OnceT_C, B_TTFD_C, Break_SetKey
+        (Some(Place::Table), Some(Link::None), Some(Occurs::Zero | Occurs::OnceOnce | Occurs::OnceUnbounded)) => true,
+        // B_LinkTTFD_C
+        (Some(Place::Table), Some(Link::Fields), Some(Occurs::OnceUnbounded)) => true,
+        _ => false,
+    };
+    let after = siblings_after(schema, node);
+    let measured = element
+        && plain_table(schema, n)
+        && triggers_are(n, &[PRE, ROW])
+        && after.iter().all(|&s| passed_over(schema, s));
+    if measured && !after.is_empty() {
+        assume(Assumption::GroupOneFilterFormsOtherVariable);
+    }
+    measured
+}
+
+/// Whether the SourceTableView of table element `node`, just applied to its record `r`, has an ORDER without a sorting that gives
+/// the record its key: the primary key in that direction, whatever key and direction SetTableView left, at every pass.
+pub(super) fn order_gives_key(schema: &Schema, node: usize, r: &al_builtins::value::RecordState) -> bool {
+    let n = schema.node(node);
+    let view = crate::views::property_view(n.source_view.as_deref().unwrap_or(""));
+    let view = crate::views::view_clauses(&view);
+    let (Some(place), Some(link), Some(occurs)) = (place(schema, node), link(n), occurs(n)) else {
+        return false;
+    };
+    if !view.order || view.sorting || !normal_table(schema, n) {
+        return false;
+    }
+    let after = siblings_after(schema, node);
+    // The elements of the V cells, and the one of Linked_DescV_None.
+    let v_cell = occurs == Occurs::Neither && triggers_are(n, &[PRE]) && after.is_empty();
+    let linked_cell = matches!(occurs, Occurs::OnceOnce | Occurs::OnceUnbounded)
+        && triggers_are(n, &[ROW])
+        && matches!(after[..], [text] if logged_text(schema, text));
+    let (temporary, descending) = (n.use_temporary, !r.ascending);
+    match (place, link, temporary, descending, view.filters) {
+        // V_TopDesc, V_TopWhere
+        (Place::Root, Link::None, false, true, _) => v_cell,
+        // V_TopAsc
+        (Place::Root, Link::None, false, false, false) => v_cell,
+        // V_TopTemp
+        (Place::Root, Link::None, true, true, false) => v_cell,
+        // V_NoLink, V_LinkNoFields
+        (Place::Table, Link::None | Link::Table, false, true, false) => v_cell,
+        // V_LinkWhere
+        (Place::Table, Link::Fields, false, true, true) => v_cell,
+        // V_LinkFields, Linked_DescV_None
+        (Place::Table, Link::Fields, false, true, false) => v_cell || linked_cell,
+        _ => false,
+    }
+}
+
+/// The place of table element `node`, `None` when its parent is not the one of the cells: a root text element, or a table element
+/// that itself stands in such a place, each without occurrences; the table element also without a link.
+fn place(schema: &Schema, node: usize) -> Option<Place> {
+    let parent = schema.node(node).parent?;
+    let p = schema.node(parent);
+    if occurs(p) != Some(Occurs::Neither) {
+        return None;
+    }
+    match p.kind {
+        ir::XmlNodeKind::Text if p.parent.is_none() => Some(Place::Root),
+        ir::XmlNodeKind::Table if plain_table(schema, p) && matches!(link(p), Some(Link::None)) => {
+            place(schema, parent).map(|_| Place::Table)
+        }
+        _ => None,
+    }
+}
+
+/// The link of element `n`, `None` when LinkTable does not name its parent.
+fn link(n: &ir::XmlNode) -> Option<Link> {
+    match n.link_node {
+        None => Some(Link::None),
+        l if l != n.parent => None,
+        Some(_) if n.link_fields.is_empty() => Some(Link::Table),
+        Some(_) => Some(Link::Fields),
+    }
+}
+
+fn occurs(n: &ir::XmlNode) -> Option<Occurs> {
+    match (n.min_zero, n.min_once, n.max_unbounded) {
+        (false, false, None) => Some(Occurs::Neither),
+        (true, false, None) => Some(Occurs::Zero),
+        (false, true, Some(false)) => Some(Occurs::OnceOnce),
+        (false, true, Some(true)) => Some(Occurs::OnceUnbounded),
+        _ => None,
+    }
+}
+
+/// Whether element `n` stands on a table of an app with `TableType = Normal`.
+fn normal_table(schema: &Schema, n: &ir::XmlNode) -> bool {
+    n.table.is_some_and(|t| {
+        schema.engine.program.objects[t].id.is_some_and(|id| id < 2_000_000_000)
+            && matches!(
+                schema.engine.object_facts[t].table_type,
+                None | Some(ir::TableType::Normal)
+            )
+    })
+}
+
+/// Whether element `n` is a table element on the rows of a normal database table, without a SourceTableView.
+fn plain_table(schema: &Schema, n: &ir::XmlNode) -> bool {
+    normal_table(schema, n) && !n.use_temporary && n.source_view.is_none()
+}
+
+fn triggers_are(n: &ir::XmlNode, names: &[&str]) -> bool {
+    n.triggers.len() == names.len() && names.iter().all(|t| n.triggers.iter().any(|(name, _)| name == t))
+}
+
+fn siblings_after(schema: &Schema, node: usize) -> Vec<usize> {
+    let siblings = schema.node(node).parent.map(|p| schema.children(p)).unwrap_or_default();
+    siblings.into_iter().skip_while(|&s| s != node).skip(1).collect()
+}
+
+/// A text element without children and with OnBeforePassVariable.
+fn logged_text(schema: &Schema, node: usize) -> bool {
+    let n = schema.node(node);
+    n.kind == ir::XmlNodeKind::Text
+        && occurs(n) == Some(Occurs::Neither)
+        && triggers_are(n, &["onbeforepassvariable"])
+        && schema.children(node).is_empty()
+}
+
+/// Whether sibling `node` is one of those the cells have after a breaking element.
+fn passed_over(schema: &Schema, node: usize) -> bool {
+    let n = schema.node(node);
+    match n.kind {
+        // The container of B_ZeroNT_C, the text elements of every cell.
+        ir::XmlNodeKind::Text if n.triggers.is_empty() && occurs(n) == Some(Occurs::Neither) => {
+            let below = schema.children(node);
+            !below.is_empty() && below.iter().all(|&c| logged_text(schema, c))
+        }
+        ir::XmlNodeKind::Text => logged_text(schema, node),
+        // B_FTD_C (right after the breaking element), B_TTFD_C
+        ir::XmlNodeKind::Field => {
+            occurs(n) == Some(Occurs::Neither)
+                && triggers_are(n, &["onbeforepassfield"])
+                && schema.children(node).is_empty()
+        }
+        // B_DT_C, B_TTFD_C, B_LinkTTFD_C
+        ir::XmlNodeKind::Table => {
+            plain_table(schema, n)
+                && matches!(link(n), Some(Link::None | Link::Fields))
+                && occurs(n) == Some(Occurs::OnceUnbounded)
+                && triggers_are(n, &[PRE, ROW])
+        }
+        ir::XmlNodeKind::TextAttr | ir::XmlNodeKind::FieldAttr => false,
+    }
+}
