@@ -1890,7 +1890,7 @@ fn reset_host_row_flags(s: &mut crate::pages::PageState) {
     s.host_write_served = false;
     s.read_by_validate = false;
     s.part_filter_unmeasured = false;
-    s.lookup_reads_ended = false;
+    s.lookup_reads = Default::default();
     s.selected_rows.clear();
     s.part_pass = Default::default();
     s.new_host_part_rows = false;

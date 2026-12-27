@@ -599,8 +599,8 @@ pub struct PageState {
     /// The landing read started with OnFindRecord(`-`) after a TestPart filter (`find_list_part`): the window starts
     /// at the first row of the view, so the open read's tail does not step back with OnNextRecord(-1).
     pub landed_from_view_start: bool,
-    /// The test made a call on this lookup host or a part of it that ends the rule of `landed_part_reads.rs`.
-    pub lookup_reads_ended: bool,
+    /// Whether the parts of this lookup host still follow the rule of `landed_part_reads.rs`.
+    pub lookup_reads: crate::pages::landed_part_reads::LookupReads,
     /// `Last()` left a read of the row such a part stands on pending, though OnAfterGetRecord ran for it last.
     pub row_unread: bool,
     /// The keys of the rows the test client holds selected on such a part (`selected_rows.rs`); empty where no cell says which.

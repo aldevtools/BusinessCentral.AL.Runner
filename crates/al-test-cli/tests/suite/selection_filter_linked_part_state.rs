@@ -272,3 +272,56 @@ fn a_descending_part_without_row_triggers_steps_back_at_the_open() {
     let moved = calls_on_lookup(moves, "OK", &[&descending[..], &[UNFILTERED]].concat());
     assert!(moved.contains("step [] "), "{moved}");
 }
+
+/// OK saves the row typed in the second part, then the part before it over the same table reads it: its own row once, asked for with
+/// `=`, another row twice and then its own. BC 28.5, the matrix of runner PR 12109: NAPP3E/PSET2_OK_3 `OK[F=:11 R1]`,
+/// NDPP1E/PSET2_OK_3 `OK[R3 R3 R1]`, NDPP1E/PSET2_CA_3 `CA[R3 R3 R1 R1 2R3]`.
+#[test]
+fn a_part_reads_the_row_the_close_saved_in_the_part_after_it() {
+    let typed = "Lookup.Lines2.QtyCtl.SetValue(5)";
+    let same_row = [LINES_IN_PRIMARY_KEY, UNFILTERED, EDITABLE, SECOND_PART];
+    let got = calls_on_lookup(typed, "OK", &same_row);
+    assert!(got.ends_with("step [] close [PF= | PR S1/1]"), "{got}");
+    let descending = (
+        "part(Lines2; \"SP Lines\") { SubPageLink = Cust = field(Id); }",
+        "part(Lines2; \"SP Lines\") { SubPageLink = Cust = field(Id); SubPageView = sorting(Doc, \"Line No.\") order(descending); }",
+    );
+    let other_row = [&same_row[..], &[descending, AGR_ONLY.0, AGR_ONLY.1]].concat();
+    let got = calls_on_lookup(typed, "OK", &other_row);
+    assert!(got.ends_with("step [] close [PR S2/1 | PR S2/1 | PR S1/1]"), "{got}");
+    let got = calls_on_lookup(typed, "Cancel", &other_row);
+    assert!(
+        got.ends_with("close [PR S2/1 | PR S2/1 | PR S1/1 | PR S1/1 | PR S2/1]"),
+        "{got}"
+    );
+}
+
+/// A SetValue of the linking field lands a descending part without OnFindRecord on the last row of its view, and it reads up from
+/// there. BC 28.5, the matrix of runner PR 12109: NDPP1E/SLNK_OK_3 `SLNK[... 2R51 2R52 2R100] OK[2R51]`.
+#[test]
+fn a_new_link_value_lands_a_descending_part_on_its_last_row() {
+    let changes = [
+        (
+            "field(2; Name; Text[20]) { }",
+            "field(2; Name; Text[20]) { } field(3; LinkNo; Integer) { }",
+        ),
+        (
+            "field(NameCtl; Rec.Name) { }",
+            "field(NameCtl; Rec.Name) { } field(LinkCtl; Rec.LinkNo) { }",
+        ),
+        ("Head.Id := 1;", "Head.Id := 1; Head.LinkNo := 1;"),
+        (
+            "SubPageLink = Cust = field(Id); SubPageView = sorting(Cust);",
+            "SubPageLink = Cust = field(LinkNo); SubPageView = sorting(Doc, \"Line No.\") order(descending);",
+        ),
+        (
+            "AddLine('S9', 1, 2);",
+            "AddLine('S9', 1, 2); AddLine('S9', 2, 2); AddLine('S9', 3, 2);",
+        ),
+        UNFILTERED,
+        AGR_ONLY.0,
+        AGR_ONLY.1,
+    ];
+    let got = calls_on_lookup("Lookup.LinkCtl.SetValue(2)", "OK", &changes);
+    assert!(got.contains("PR S9/1 | PR S9/2 | PR S9/3] close [PR S9/1]"), "{got}");
+}

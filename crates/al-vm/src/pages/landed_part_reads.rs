@@ -24,6 +24,17 @@ use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::PageMethod;
 
+/// How far a lookup host is in the rule of this module.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum LookupReads {
+    #[default]
+    Followed,
+    /// The test's OK or Cancel ran the pending reads; the close saves the row the test typed next. The next call ends it.
+    Closing,
+    /// The page closed, or the test made a call the matrix does not hold.
+    Ended,
+}
+
 impl Session {
     /// The parts of the page tree of `st` that follow the rule, first part first.
     fn landed_parts(&self, st: &St) -> Vec<St> {
@@ -53,8 +64,8 @@ impl Session {
 
     /// The page facts of the rule, on a host whose test made no call that ends it.
     pub(super) fn lookup_part_reads(&self, host: &St, part: &St, control: usize) -> bool {
-        let ended = host.borrow().lookup_reads_ended || host.borrow().tree_calls_unknown;
-        !ended && self.linked_part_of_lookup(host, part, control)
+        let follows = host.borrow().lookup_reads == LookupReads::Followed && !host.borrow().tree_calls_unknown;
+        follows && self.linked_part_of_lookup(host, part, control)
     }
 
     fn on_stored_row(part: &St) -> bool {
@@ -142,10 +153,14 @@ impl Session {
     /// OnValidate asked for (ULP1R/F_NEXT_M3_OK_3).
     pub(super) fn landed_part_saved(&mut self, st: &St) -> Result<(), Signal> {
         use PageMethod as M;
+        let (host, _) = Self::tree_root(st);
+        let reads = host.borrow().lookup_reads;
+        if reads == LookupReads::Closing || (reads == LookupReads::Followed && Self::invokes_close(st)) {
+            return self.parts_before_read_saved_row(&host, st);
+        }
         if !self.is_landed_part(st) {
             return Ok(());
         }
-        let (host, _) = Self::tree_root(st);
         let call = host.borrow().tree_calls.last().map(|c| c.call);
         let goes_to_a_row = match call {
             Some(TestCall::Page(M::Next | M::Last | M::GoToKey) | TestCall::Other(M::SetFilter)) => true,
@@ -156,6 +171,77 @@ impl Session {
             true => self.read_pending_row(st),
             false => Ok(()),
         }
+    }
+
+    /// The test's OK or Cancel saved the row it typed in the part `saved`: each part before it over the same table that holds the
+    /// row reads it, its own row once, asked for with `=` (NAPP3E/PSET2_OK_3 `OK[F=:11 R1]`), another row twice and then its own
+    /// (NDPP1E/PSET2_OK_3 `OK[R3 R3 R1]`). No cell has another row on a part with OnFindRecord: it reads nothing, as on main.
+    fn parts_before_read_saved_row(&mut self, host: &St, saved: &St) -> Result<(), Signal> {
+        let parts = host.borrow().parts.clone();
+        let Some(at) = parts.iter().position(|(_, p)| Rc::ptr_eq(p, saved)) else {
+            return Ok(());
+        };
+        if !self.linked_part_of_lookup(host, saved, parts[at].0) {
+            return Ok(());
+        }
+        let saved = self.page_rec(saved);
+        let (row, key) = (saved.borrow().fields.clone(), self.row_key(&saved)?);
+        for (control, part) in &parts[..at] {
+            let rec = self.page_rec(part);
+            let same_view = {
+                let (r, s, p) = (rec.borrow(), saved.borrow(), part.borrow());
+                r.table == s.table
+                    && !r.temporary
+                    && !s.temporary
+                    && r.ascending
+                    && r.key == 0
+                    && !p.dirty
+                    && !fills_a_load(p.window.len())
+                    && p.window.iter().any(|w| Self::same_key(&w.key, &key))
+            };
+            if !same_view || !Self::on_stored_row(part) || !self.linked_part_of_lookup(host, part, *control) {
+                continue;
+            }
+            let own = std::mem::replace(&mut rec.borrow_mut().fields, row.clone());
+            let own_key = self.table(&rec)?.primary_key(&own);
+            if Self::same_key(&own_key, &key) {
+                self.read_row_asked_for(part)?;
+                continue;
+            }
+            if !self.declares(part, "onfindrecord") {
+                self.read_row(part)?;
+                self.read_row(part)?;
+                rec.borrow_mut().fields = own;
+                self.read_row(part)?;
+            } else {
+                rec.borrow_mut().fields = own;
+            }
+        }
+        Ok(())
+    }
+
+    /// Whether the SetValue that runs on a linking field of `host` lands `part` from a blank record: a visible part without
+    /// OnFindRecord, descending in the primary key, that no test filter landed, with two rows up to less than a load.
+    pub(super) fn link_lands_part_from_blank(&mut self, host: &St, part: &St) -> Result<bool, Signal> {
+        let written = matches!(host.borrow().tree_calls.last(), Some(c) if c.part.is_none() && matches!(c.call, TestCall::Write(_)));
+        let visible = host.borrow().parts.iter().any(|(_, p)| Rc::ptr_eq(p, part));
+        if !written || !visible || !self.is_landed_part(part) || self.declares(part, "onfindrecord") {
+            return Ok(false);
+        }
+        let rec = self.page_rec(part);
+        let descending = !rec.borrow().ascending && rec.borrow().key == 0 && part.borrow().test_filters.is_empty();
+        let rows = if descending { self.view_row_count(part)? } else { 0 };
+        Ok(rows >= 2 && !fills_a_load(rows as usize))
+    }
+
+    /// The part `part` lands from a blank record, on the last row of its descending view, and reads up; the read of that row stays
+    /// pending (NDPP1E/SLNK_OK_3 `SLNK[... 2R51 2R52 2R100] OK[2R51]`).
+    pub(super) fn landed_part_from_blank(&mut self, part: &St) -> Result<(), Signal> {
+        assume(Assumption::LinkedPartFilterLanding);
+        let rec = self.page_rec(part);
+        let blank = self.initial_fields(rec.borrow().table as usize);
+        rec.borrow_mut().fields = blank;
+        self.read_part_from_its_row(part, "=><")
     }
 
     /// The row `part` stands on, asked for with `=` where the part declares OnFindRecord.
@@ -181,10 +267,12 @@ impl Session {
     /// The page closes with `action`. A Cancel ends one part before the next: the pending read, then the row once more
     /// (TP3R/F_G_CA_3 `R1 F=:11 R1 2R1 2F=:11 2R1`), wherever the part stands (P3R/F_NEXT_CA_2 `F=:12 R2`).
     pub(super) fn landed_parts_at_close(&mut self, st: &St, action: &str) -> Result<(), Signal> {
+        let landed = self.landed_parts(st);
         if action == "Cancel" {
+            // Each value the test typed is saved before a row is read again (P3R/F_PSET_CA_1 `saved=1/0/1`, NDPP1E/PSET2_CA_3
+            // `CA[R3 R3 R1 R1 2R3]`).
+            landed.iter().try_for_each(|part| self.save_row(part).map(|_| ()))?;
             for part in self.landed_parts(st) {
-                // The value the test typed is saved before the row is read again (P3R/F_PSET_CA_1 `saved=1/0/1`).
-                self.save_row(&part)?;
                 self.read_pending_row(&part)?;
                 self.read_row_asked_for(&part)?;
             }
@@ -197,18 +285,25 @@ impl Session {
             let mut p = part.borrow_mut();
             (p.server_lag, p.row_unread) = (None, false);
         }
-        Self::end_landings(st);
+        let closing = !landed.is_empty() && Self::invokes_close(st);
+        Self::tree_root(st).0.borrow_mut().lookup_reads = match closing {
+            true => LookupReads::Closing,
+            false => LookupReads::Ended,
+        };
         Ok(())
     }
 
     fn end_landings(st: &St) {
-        Self::tree_root(st).0.borrow_mut().lookup_reads_ended = true;
+        Self::tree_root(st).0.borrow_mut().lookup_reads = LookupReads::Ended;
     }
 
     /// The test's call `call` on the page of `st` starts. An action of the host runs the pending read of every part, an action of a
     /// part its own alone (TP3R/F_G_PACT_OK_3).
     pub(super) fn landed_parts_before_call(&mut self, st: &St, call: Option<TestCall>) -> Result<(), Signal> {
         let Some(call) = call else { return Ok(()) };
+        if Self::tree_root(st).0.borrow().lookup_reads == LookupReads::Closing {
+            Self::end_landings(st);
+        }
         Self::selection_before_call(st, call, Self::invokes_close(st));
         let landed = self.landed_parts(st);
         if landed.is_empty() {

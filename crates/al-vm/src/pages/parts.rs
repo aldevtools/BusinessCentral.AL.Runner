@@ -1240,6 +1240,7 @@ impl Session {
         // out, corpus:"LT Y37 LF Tests"/LT_C311_Link_ValueChangedOnPage `LP.c B2` after CurrPage.Update). The part
         // still holds the rows of the host's row before, which the cell's facts read (`moved_rec_linked_return`).
         let linked_return = self.moved_rec_linked_return(host, control, child)?;
+        let from_blank = self.link_lands_part_from_blank(host, child)?;
         let inserted_before = std::mem::take(&mut child.borrow_mut().inserted_before_host_action);
         let from_row = {
             let c = child.borrow();
@@ -1278,6 +1279,7 @@ impl Session {
         self.held_row_into_xrec(child)?;
         let loaded = match linked_return {
             Some(rows) => self.load_moved_rec_linked_return(child, rows),
+            None if from_blank => self.landed_part_from_blank(child),
             None => self.load_first_row(child, mode, from_row),
         };
         let no_row =
