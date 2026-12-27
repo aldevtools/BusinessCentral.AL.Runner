@@ -7,7 +7,7 @@ use al_testkit::text;
 const SRC: &str = r#"
 table 69960 "FK Line"
 {
-    fields { field(1; Id; Integer) { } field(2; DocType; Option) { OptionMembers = Quote,Order; } field(3; DocNo; Code[20]) { } field(4; Amount; Decimal) { } field(5; Name; Text[30]) { } }
+    fields { field(1; Id; Integer) { } field(2; DocType; Option) { OptionMembers = Quote,Order; } field(3; DocNo; Code[20]) { } field(4; Amount; Decimal) { } field(5; Name; Text[30]) { } field(6; At; DateTime) { } }
     keys { key(PK; Id) { } }
 }
 table 69961 "FK Header"
@@ -30,6 +30,7 @@ table 69961 "FK Header"
         field(14; FirstDocNo; Code[20]) { FieldClass = FlowField; CalcFormula = lookup("FK Line".DocNo where(DocType = field(DocType), DocNo = field("No."))); }
         field(15; Link; Code[20]) { }
         field(16; ByLink; Integer) { FieldClass = FlowField; CalcFormula = lookup("FK Line".Id where(DocNo = field(Link))); }
+        field(17; FirstAt; DateTime) { FieldClass = FlowField; CalcFormula = lookup("FK Line".At where(DocType = field(DocType), DocNo = field("No."))); }
     }
     keys { key(PK; DocType, "No.") { } }
     trigger OnModify()
@@ -281,6 +282,26 @@ codeunit 69962 "FK Probe"
     end;
 
     // A signed lookup is refused when it is calculated.
+    procedure ValidateTheDateTimeLookup(): Text
+    var R: Record "FK Header";
+    begin
+        Seed();
+        R.SetCurrentKey(FirstAt);
+        R.FindFirst();
+        asserterror R.Validate(FirstAt, 0DT);
+        exit(GetLastErrorCode());
+    end;
+
+    procedure ValidateTheDecimalLookup(): Text
+    var R: Record "FK Header";
+    begin
+        Seed();
+        R.SetCurrentKey(FirstAmount);
+        R.FindFirst();
+        asserterror R.Validate(FirstAmount, 5);
+        exit(GetLastErrorCode());
+    end;
+
     procedure SignedLookupKey(): Boolean
     var R: Record "FK Header";
     begin
@@ -341,6 +362,17 @@ fn a_lookup_of_another_type_stays_refused() {
     }
     let r = al_testkit::run_in(SRC, "FK Probe", "SignedLookupKey");
     assert!(matches!(r, Err(al_builtins::native::Signal::Unsupported(_))), "{r:?}");
+}
+
+#[test]
+fn validate_of_the_lookup_in_the_key_raises_the_flowfield_error() {
+    for routine in ["ValidateTheDateTimeLookup", "ValidateTheDecimalLookup"] {
+        assert_eq!(
+            text(al_testkit::run_in(SRC, "FK Probe", routine)),
+            "FlowFieldValidation",
+            "{routine}"
+        );
+    }
 }
 
 #[test]

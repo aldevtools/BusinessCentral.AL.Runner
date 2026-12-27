@@ -495,10 +495,14 @@ impl Session {
         };
         use ir::CalcMethod as M;
         let decimal_sum = calc.method == M::Sum && f.ty == RtType::Decimal;
+        // On a record with a lookup FlowField key the mark stays on while Validate runs (`write_on_lookup_key`, which
+        // records the assumption). There a DateTime lookup raises the typed error too, and a Decimal lookup's error has
+        // the same code (assumption `flowfield-lookup-key-order`).
+        let on_lookup_key = rec.borrow().unpinned_buffer == Some(crate::records::FLOWFIELD_KEY);
         let typed_error = matches!(
             (calc.method, &f.ty),
             (M::Count, RtType::Integer) | (M::Exist, RtType::Boolean) | (M::Lookup, RtType::Text(_) | RtType::Code(_))
-        );
+        ) || (on_lookup_key && calc.method == M::Lookup && f.ty == RtType::DateTime);
         // A Decimal FlowField whose formula is no sum raises and keeps its value: an average, a min, a max and a lookup,
         // negated or not (corpus:"FFM Ops Tests"/FlowFieldValidate_ValueAndTrigger_Group1 AvgF, corpus:"FFM Ops Tests"/FlowFieldValidate_ValueAndTrigger_Group2 MinF and MaxF, corpus:"FFM Ops Tests"/FlowFieldValidate_ValueAndTrigger_Group4 LkDecF and NLkDecF,
         // with a value and without). The text is pinned, the code is not, so GetLastErrorCode is refused. None of the pinned
@@ -519,7 +523,11 @@ impl Session {
                     "The Calculation formula for the {} FlowField in the {} table must start with 'Sum(...'.",
                     f.name, t.name
                 ),
-                code: al_builtins::native::UNPINNED_ERROR.into(),
+                code: if on_lookup_key && calc.method == M::Lookup {
+                    "FlowFieldValidation".into()
+                } else {
+                    al_builtins::native::UNPINNED_ERROR.into()
+                },
                 call_stack: String::new(),
                 ..Default::default()
             })));
