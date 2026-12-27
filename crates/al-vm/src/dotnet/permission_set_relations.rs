@@ -79,8 +79,9 @@ use std::cmp::Ordering;
 use std::rc::Rc;
 
 /// The pin every member names: the assumption and the corpus probes behind it.
-pub(super) const PIN: &str = "assumption permission-set-relations: corpus PR 2029 (merged, not pinned yet) cells LT PS Perm Set \
-    Relations, LT PS Tenant Relations and LT PS Other App Extensions on the three measured majors, and corpus PR 2423 (open) \
+pub(super) const PIN: &str = "assumption permission-set-relations: corpus PR 2029 (merged, not pinned yet), probe \
+    tests/al-language-onprem-dotnet/dotnet/permission-set-relations/LtPsPermSetRelations.al, cells LT PS Perm Set Relations, \
+    LT PS Tenant Relations and LT PS Other App Extensions on the three measured majors, and corpus PR 2423 (open) \
     tests/al-language-onprem-dotnet/dotnet/permission-set-relations/LtPsR4Probe.al (codeunit 99259 LT PS Probe R4), cells \
     S_DEPTH_*, T_DEPTH_*, O_SYS_PFX, O_SYS_PFX_*, O_TEN_EQ1, O_TEN_EQ_TEN_TEN, O_TEN_PFX, X_TWOONE, X_TWOOWN, X_MIX, X_THREE \
     and X_MANY, measured on 27.6 only";
