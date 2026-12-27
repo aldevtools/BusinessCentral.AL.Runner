@@ -313,6 +313,8 @@ pub const SIGS: &[(&str, &str, Ret)] = &[
     (AKV_PROVIDER, "TryGetAzureKeyVaultSecret", Ret::Boolean),
     (TEST_EXECUTION, "IsInTestMode", Ret::Boolean),
     (COPILOT_FUNCTIONS, "IsPlatformAuthorizationConfigured", Ret::Boolean),
+    (COPILOT_FUNCTIONS, "IsWithinGeo", Ret::Boolean),
+    (COPILOT_FUNCTIONS, "IsWithinEUDB", Ret::Boolean),
     (ENVIRONMENT, "GetEnvironmentVariable", Ret::Object),
     (PERMISSION_TEST_HELPER, "PermissionTestHelper", Ret::Object),
     (PERMISSION_TEST_HELPER, "Clear", Ret::Void),
