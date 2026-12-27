@@ -79,7 +79,9 @@ fn without_stored(r: &RecordState, first: &View, stored: &Rec) -> View {
     let mut own = View::of(r);
     let mut took = r.clone();
     first.clone().put(&mut took);
-    merge_stored(&mut took, &stored.borrow());
+    merge_stored(&mut took, &stored.borrow(), false);
+    // On a started item the `DataItemTableView` replaced what code set on its fields.
+    took.filters.retain(|f| !own.filters.is_item_view(f));
     if crate::records::same_filters(&user_filters(&own.filters), &user_filters(&took.filters)) {
         own.filters = first.filters.clone();
         own.decimal_cut_filters = first.decimal_cut_filters.clone();
@@ -96,8 +98,7 @@ fn without_stored(r: &RecordState, first: &View, stored: &Rec) -> View {
 /// The filters of `filters` that a request page stores from an item with filter group `active` active, given as those of group 0. BC
 /// holds the filters of a `DataItemTableView` in group 2, so they are stored with that group (Stored_WGF_U).
 fn stored_filters(filters: &[FieldFilter], active: i32) -> Vec<FieldFilter> {
-    let of_view = |f: &&FieldFilter| active == 2 && f.group == crate::reports::ITEM_VIEW_GROUP;
-    (filters.iter().filter(|f| f.group == active || of_view(f)))
+    (filters.iter().filter(|f| f.group == active))
         .map(|f| FieldFilter { group: 0, ..f.clone() })
         .collect()
 }
@@ -107,15 +108,16 @@ fn stored_filters(filters: &[FieldFilter], active: i32) -> Vec<FieldFilter> {
 /// Init_GS_V_U). Its key replaces the key, and the direction is descending when either is. The other filter groups, the marks and
 /// `MarkedOnly` of `r` stay; those of the stored record are not kept. In group 2 the filters of the `DataItemTableView` replace a stored
 /// filter on their field. Of two filters on one field the request page shows the first: the stored filters go after what OnInitReport set and before the `DataItemTableView` (Init_G2B_GF_P, Init_N_GF_P), but after
-/// both where OnInitReport set a filter in group 2 (Init_G2_GF_P).
-fn merge_stored(r: &mut RecordState, stored: &RecordState) {
+/// both where OnInitReport set a filter in group 2 (Init_G2_GF_P), also one that the view replaced (`view_replaced`, Init_G2B_GF_P).
+fn merge_stored(r: &mut RecordState, stored: &RecordState, view_replaced: bool) {
     let to = r.filter_group;
-    let of_view = |f: &&FieldFilter| f.group == crate::reports::ITEM_VIEW_GROUP;
+    let before = r.filters.clone();
+    let of_view = |f: &&FieldFilter| before.is_item_view(f);
     let over = |held: &[FieldFilter], new: &[FieldFilter]| -> Vec<FieldFilter> {
         let mut out: Vec<FieldFilter> = (held.iter().filter(|f| f.group != to && !of_view(f)))
             .cloned()
             .collect();
-        let view_first = out.iter().any(|f| f.group == 2);
+        let view_first = view_replaced || out.iter().any(|f| f.group == 2);
         let view: Vec<FieldFilter> = held.iter().filter(of_view).cloned().collect();
         let stored: Vec<FieldFilter> = (stored_filters(new, stored.filter_group).into_iter())
             .filter(|f| to != 2 || view.iter().all(|v| v.field != f.field))
@@ -128,7 +130,8 @@ fn merge_stored(r: &mut RecordState, stored: &RecordState) {
         }
         out
     };
-    r.filters = over(&r.filters, &stored.filters).into();
+    r.filters = over(&before, &stored.filters).into();
+    r.filters.note_item_view(|f| before.is_item_view(f));
     r.decimal_cut_filters = over(&r.decimal_cut_filters, &stored.decimal_cut_filters);
     if (r.key, &r.adhoc) != (stored.key, &stored.adhoc) || !stored.ascending {
         r.field_descending = 0;
@@ -349,7 +352,7 @@ impl Session {
         let t = self.table(rec)?;
         let mut r = rec.borrow_mut();
         let before = View::of(&r);
-        merge_stored(&mut r, &stored.borrow());
+        merge_stored(&mut r, &stored.borrow(), false);
         if !View::of(&r).runs_as(&before, &t) {
             r.view_assumptions.insert(Assumption::ReportExtSaveValues);
         }
@@ -383,8 +386,7 @@ impl Session {
             };
             // What a run without the assumption starts from: the item without what it took from the stored view at its first use.
             if let (Some(first), Some(stored), false) = (copy, &stored, by_caller) {
-                let mut without = without_stored(&rec.borrow(), first, stored);
-                without.filters.retain(|f| f.group != crate::reports::ITEM_VIEW_GROUP);
+                let without = without_stored(&rec.borrow(), first, stored);
                 without.put(&mut rec.borrow_mut());
                 self.first_item_record(object, slot, &rec)?;
             }
@@ -407,9 +409,10 @@ impl Session {
                 ItemStart::First { .. } if !by_caller => (Some(View::first()), None),
                 _ => (copy.cloned(), stored),
             };
+            let mut view_replaced = self.item_view_changed_filters(&rec);
             if let Some(copy) = copy {
                 copy.put(&mut rec.borrow_mut());
-                self.first_item_record(object, slot, &rec)?;
+                view_replaced = self.first_item_record(object, slot, &rec)?;
             }
             if !by_caller {
                 // A `SetAscending` of OnInitReport does not count on an item whose DataItemTableView sorts (Init_SP_N_*).
@@ -417,7 +420,7 @@ impl Session {
                     rec.borrow_mut().field_descending = 0;
                 }
                 if let Some(stored) = stored {
-                    merge_stored(&mut rec.borrow_mut(), &stored.borrow());
+                    merge_stored(&mut rec.borrow_mut(), &stored.borrow(), view_replaced);
                 }
                 if page {
                     rec.borrow_mut().field_descending = 0;

@@ -4,6 +4,7 @@ use crate::hostvalues::same_value;
 use crate::records::View;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::filter::FieldFilter;
+use al_builtins::filter_set::FilterSet;
 use al_builtins::value::{Instance, RtType};
 
 use std::rc::Weak;
@@ -83,11 +84,8 @@ enum CloseServed {
 type Stored = (Option<usize>, usize, Value);
 
 /// The filters of `filters` that are not those of a `DataItemTableView`.
-pub(super) fn user_filters(filters: &[FieldFilter]) -> Vec<FieldFilter> {
-    (filters.iter())
-        .filter(|f| f.group != crate::reports::ITEM_VIEW_GROUP)
-        .cloned()
-        .collect()
+pub(super) fn user_filters(filters: &FilterSet) -> Vec<FieldFilter> {
+    (filters.iter().filter(|f| !filters.is_item_view(f))).cloned().collect()
 }
 
 /// Whether a later start sees no difference between the stored values `a` and `b`. The record of a data item counts by what BC keeps

@@ -112,9 +112,7 @@ impl StartFilters {
     /// [`ITEM_VIEW_GROUP`] the item holds the SetTableView's filters on the fields the view does not filter, then the view's,
     /// and nothing that code or an earlier run left there. The filters of the other groups stay.
     fn of(kept: &FilterSet, handed: &FilterSet, set: &FilterSet) -> StartFilters {
-        let in_group = |set: &FilterSet| -> Vec<FieldFilter> {
-            set.iter().filter(|f| f.group == ITEM_VIEW_GROUP).cloned().collect()
-        };
+        let in_group = StartFilters::in_group;
         let view = in_group(set);
         let mut beside = in_group(handed);
         beside.retain(|f| view.iter().all(|v| v.field != f.field));
@@ -135,6 +133,30 @@ impl StartFilters {
             filters,
             view,
         }
+    }
+
+    /// The same for an own data item of a SaveValues report that no SetTableView gave a view: a filter that code put in
+    /// [`ITEM_VIEW_GROUP`] stays beside the view (corpus pull request 2736, "RPT SVS Item Start Tests"
+    /// OnInit_Group2_StoredFilterGroup2_Page), and the view's filter replaces the one on its field
+    /// (OnInit_Group2OnViewField_StoredFilterGroup2_Page).
+    fn over(kept: &FilterSet, set: &FilterSet) -> StartFilters {
+        let view = StartFilters::in_group(set);
+        let replaced = |f: &FieldFilter| f.group == ITEM_VIEW_GROUP && view.iter().any(|v| v.field == f.field);
+        let changed = kept.iter().any(|f| replaced(f) && !kept.is_item_view(f));
+        let mut filters = kept.clone();
+        filters.retain(|f| !replaced(f));
+        filters.extend(view.iter().cloned());
+        filters.note_item_view(|f| is_one_of(f, &view));
+        StartFilters {
+            filters,
+            view,
+            changed,
+            changed_of_code: changed,
+        }
+    }
+
+    fn in_group(set: &FilterSet) -> Vec<FieldFilter> {
+        set.iter().filter(|f| f.group == ITEM_VIEW_GROUP).cloned().collect()
     }
 }
 
@@ -169,32 +191,20 @@ impl Session {
                 ..Default::default()
             })));
         }
-        let kept = rec.borrow().filters.clone();
-        let clauses = crate::views::view_clauses(&view);
-        // A view that only filters keeps the key and direction a SetTableView gave the item (corpus
-        // corpus:"LT P163 Report View"/P163_SetTableView_OverWhere_KeyOfTheView: key Txt, 4|3|2).
-        let kept_order = {
-            let r = rec.borrow();
-            (r.key, r.adhoc.clone(), r.ascending, r.field_descending)
-        };
-        // In the default filter group GetFilters does not show the filters of a DataItemTableView, in OnPostReport either
-        // (corpus:"PA Report Contracts"/TriggerOrder_NestedAndSecondItem); in filter group 2 it does (`ITEM_VIEW_GROUP`).
-        self.set_view_in(&rec, &t, &view, Some(ITEM_VIEW_GROUP), false, false, false)?;
-        if !clauses.sorting {
-            let mut r = rec.borrow_mut();
-            (r.key, r.adhoc, r.ascending, r.field_descending) = kept_order;
-        }
+        let (filters, kept) = self.set_item_view(&rec, &t, &view)?;
         let mut start = StartFilters {
-            // A view that only sorts leaves the filters a SetTableView gave the item in force
-            // (reports/TestReportRuntimeContracts.al:393-410).
             filters: kept.clone(),
             view: Vec::new(),
             changed: false,
             changed_of_code: false,
         };
-        if clauses.filters {
-            let handed = self.report.handed_filters_of(&rec).cloned().unwrap_or_default();
-            start = StartFilters::of(&kept, &handed, &rec.borrow().filters);
+        if filters {
+            let handed = self.report.handed_filters_of(&rec).cloned();
+            let saves = matches!(r, ItemRef::Base(_)) && self.object_saves_values(run.object);
+            start = match handed {
+                None if saves => StartFilters::over(&kept, &rec.borrow().filters),
+                handed => StartFilters::of(&kept, &handed.unwrap_or_default(), &rec.borrow().filters),
+            };
             if let Some(earlier) = self.item_view_of(&rec) {
                 let (changed, of_code) = earlier.carried(&kept);
                 start.changed |= changed;
@@ -232,11 +242,16 @@ impl Session {
             .find(|v| std::ptr::eq(v.rec.as_ptr(), Rc::as_ptr(rec)))
     }
 
-    /// Puts `view`, the `DataItemTableView` of the item of `rec`, in force on the filters and the sort order `rec` has.
-    fn item_view_in_force(&mut self, rec: &Rec, t: &al_data::TableDef, view: &str) -> Result<(), Signal> {
-        // A view that only sorts leaves the filters a SetTableView gave the item in force
-        // (reports/TestReportRuntimeContracts.al:393-410).
-        let kept = Some(rec.borrow().filters.clone());
+    /// Sets `view`, the `DataItemTableView` of the item of `rec`. Gives whether it filters, and the filters `rec` held before:
+    /// those stay on `rec` when it does not, else `rec` holds the view's filters in [`ITEM_VIEW_GROUP`], to put together with them
+    /// ([`StartFilters`]).
+    fn set_item_view(
+        &mut self,
+        rec: &Rec,
+        t: &al_data::TableDef,
+        view: &str,
+    ) -> Result<(bool, FilterSet), Signal> {
+        let kept = rec.borrow().filters.clone();
         let clauses = crate::views::view_clauses(view);
         // A view that only filters keeps the key and direction a SetTableView gave the item (corpus
         // corpus:"LT P163 Report View"/P163_SetTableView_OverWhere_KeyOfTheView: key Txt, 4|3|2).
@@ -244,26 +259,19 @@ impl Session {
             let r = rec.borrow();
             (r.key, r.adhoc.clone(), r.ascending, r.field_descending)
         };
-        // The filters of a DataItemTableView are the report's, not the record's: GetFilters does not show them, in
-        // OnPostReport either (corpus:"PA Report Contracts"/TriggerOrder_NestedAndSecondItem).
+        // In the default filter group GetFilters does not show the filters of a DataItemTableView, in OnPostReport either
+        // (corpus:"PA Report Contracts"/TriggerOrder_NestedAndSecondItem); in filter group 2 it does (`ITEM_VIEW_GROUP`).
         self.set_view_in(rec, t, view, Some(ITEM_VIEW_GROUP), false, false, false)?;
+        let mut r = rec.borrow_mut();
         if !clauses.sorting {
-            let mut r = rec.borrow_mut();
             (r.key, r.adhoc, r.ascending, r.field_descending) = kept_order;
         }
-        if let Some(mut filters) = kept {
-            // A view that filters adds its own filters to the ones a SetTableView gave the item.
-            if clauses.filters {
-                let added: Vec<FieldFilter> = (rec.borrow().filters.iter())
-                    .filter(|f| f.group == ITEM_VIEW_GROUP)
-                    .cloned()
-                    .collect();
-                filters.extend(added.iter().cloned());
-                filters.note_item_view(|f| is_one_of(f, &added));
-            }
-            rec.borrow_mut().filters = filters;
+        if !clauses.filters {
+            // A view that only sorts leaves the filters a SetTableView gave the item in force
+            // (reports/TestReportRuntimeContracts.al:393-410).
+            r.filters = kept.clone();
         }
-        Ok(())
+        Ok((clauses.filters, kept))
     }
 
     /// The `DataItemTableView` of the data item in variable `slot` of report or reportextension `object`.
@@ -282,13 +290,19 @@ impl Session {
     }
 
     /// The record of the data item in variable `slot` of report or reportextension `object` as a first run holds it: its first
-    /// value `rec` with the item's view in force.
-    pub(crate) fn first_item_record(&mut self, object: usize, slot: usize, rec: &Rec) -> Result<(), Signal> {
+    /// value `rec` with the item's view in force ([`StartFilters::over`]). Gives whether the view replaced a filter that code set.
+    pub(crate) fn first_item_record(&mut self, object: usize, slot: usize, rec: &Rec) -> Result<bool, Signal> {
         let Some(view) = self.item_table_view(object, slot) else {
-            return Ok(());
+            return Ok(false);
         };
         let t = self.table(rec)?;
-        self.item_view_in_force(rec, &t, &view)
+        let (filters, kept) = self.set_item_view(rec, &t, &view)?;
+        if !filters {
+            return Ok(false);
+        }
+        let start = StartFilters::over(&kept, &rec.borrow().filters);
+        rec.borrow_mut().filters = start.filters;
+        Ok(start.changed)
     }
 
     /// A filter a procedure of the report set on a data item (`RowDi.SetFilter`) before the request page opens is not on the page: the
