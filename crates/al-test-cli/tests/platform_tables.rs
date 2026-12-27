@@ -3994,12 +3994,24 @@ codeunit 50000 "T" { Subtype = Test; TestPermissions = Disabled;
     R."Role ID" := 'LTPS PAR'; R."Related App ID" := N; R."Related Role ID" := 'LTPS B@B'; R."Related Scope" := 1; R.Type := 0; R.Insert();
     Call('LTPS PAR', 1, 1);
   end;
-  [Test] procedure TenantNullSystemRowRefuses() var N: Guid; R: Record "Tenant Permission Set Rel.";
+  [Test] procedure TenantNullSystemRowRefuses() var N: Guid; R: Record "Tenant Permission Set Rel."; Seen: Codeunit "Rel Insert Seen";
   begin
+    Seen.Reset();
     R."Role ID" := 'LTPS NS'; R."Related App ID" := N; R."Related Role ID" := 'LTPS A'; R."Related Scope" := 0; R.Type := 0;
     asserterror R.Insert();
     if GetLastErrorCode <> 'DB:Ok' then Error('code %1', GetLastErrorCode);
-    if GetLastErrorText <> 'Das Feld "App-ID" darf für Berechtigungssätze des Bereichs "System" nicht leer sein.' then Error('text %1', GetLastErrorText);
+    if GetLastErrorText <> 'The field ''App ID'' cannot be empty for permission sets of scope ''System''.' then Error('text %1', GetLastErrorText);
+    if Seen.Count() <> 1 then Error('before events %1', Seen.Count());
+  end;
+  [Test] procedure TenantNullSystemRowOtherShapes() var N: Guid; R: Record "Tenant Permission Set Rel."; T: Record "Tenant Permission Set Rel." temporary;
+  begin
+    R."Role ID" := 'LTPS NO'; R."Related App ID" := N; R."Related Scope" := 0; R.Type := 0;
+    R."Related Role ID" := 'SUPER'; R.Insert();
+    R."Related Role ID" := 'SECURITY'; R.Insert();
+    R."Related Role ID" := 'LTPS B'; R.Type := 1; R.Insert();
+    T := R; T.Type := 0; T.Insert();
+    GlobalLanguage(1031);
+    R."Related Role ID" := 'LTPS A'; R.Type := 0; R.Insert();
   end;
   [Test] procedure TenantEqualNamesBothTenantServed() var N: Guid; R: Record "Tenant Permission Set Rel."; S: Text; O: Guid;
   begin
@@ -4010,6 +4022,13 @@ codeunit 50000 "T" { Subtype = Test; TestPermissions = Disabled;
     S := Call('LTPS EQROOT', 1, 0);
     if S <> 'n=2|LTPS EQROOT>LTPS EQ|LTPS EQROOT>LTPS EQ' then Error('%1', S);
   end;
+}
+codeunit 50098 "Rel Insert Seen" { SingleInstance = true;
+  var N: Integer;
+  [EventSubscriber(ObjectType::Table, Database::"Tenant Permission Set Rel.", 'OnBeforeInsertEvent', '', false, false)]
+  local procedure Before() begin N += 1; end;
+  procedure Count(): Integer begin exit(N); end;
+  procedure Reset() begin N := 0; end;
 }"#;
 
 #[test]
@@ -4043,6 +4062,8 @@ fn get_permission_set_relations_refuses_the_unmeasured_argument_and_row_shapes()
         passes(&o, t);
     }
     passes(&o, "TenantNullSystemRowRefuses");
+    // Not this error on BC (SUPER, SECURITY: another text, al-runner issue 10493) or not measured: the insert is accepted.
+    passes(&o, "TenantNullSystemRowOtherShapes");
     assert!(
         not_run(&o, "TenantBadRelatedScopeRefuses").contains("Related Scope 2"),
         "{:?}",

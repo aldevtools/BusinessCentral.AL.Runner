@@ -393,7 +393,7 @@ codeunit 54400 "NB39 Relations"
         asserterror TenantRel.Insert();
         if GetLastErrorCode <> 'DB:Ok' then
             Error('Wrong error code %1 text %2', GetLastErrorCode, GetLastErrorText);
-        if GetLastErrorText <> 'Das Feld "App-ID" darf für Berechtigungssätze des Bereichs "System" nicht leer sein.' then
+        if GetLastErrorText <> 'The field ''App ID'' cannot be empty for permission sets of scope ''System''.' then
             Error('Wrong error text %1', GetLastErrorText);
     end;
 
