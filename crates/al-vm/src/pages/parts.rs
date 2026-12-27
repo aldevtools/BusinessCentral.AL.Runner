@@ -1347,10 +1347,7 @@ impl Session {
         let part_table = self.table(part_rec)?;
         let ty = &part_table.fields[pf].ty;
         let part_flow = self.engine.field_facts[part_table.object as usize][pf].class == ir::FieldClass::FlowFilter;
-        let listed = matches!(
-            ty,
-            RtType::Code(_) | RtType::Integer | RtType::Date | RtType::Enum(_)
-        );
+        let listed = matches!(ty, RtType::Code(_) | RtType::Integer | RtType::Date | RtType::Enum(_));
         if !(part_flow && listed && self.table(host_rec)?.fields[hf].ty == *ty) {
             return Ok(None);
         }
