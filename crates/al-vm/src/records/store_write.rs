@@ -120,9 +120,13 @@ impl Session {
         self.cap_rows_deleted(rows);
         // The note of this DeleteAll is the last one of the table that has not ended.
         if !rec.borrow().temporary
-            && let Some(note) = self.tx.open.writes.iter_mut().rev().find(|w| {
-                w.table == t.object && w.kind == crate::state::TxWriteKind::DeleteAll && w.bulk.is_none()
-            })
+            && let Some(note) = self
+                .tx
+                .open
+                .writes
+                .iter_mut()
+                .rev()
+                .find(|w| w.table == t.object && w.kind == crate::state::TxWriteKind::DeleteAll && w.bulk.is_none())
         {
             note.bulk_shape.one_step_rows = deleted;
         }
