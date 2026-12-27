@@ -1801,7 +1801,7 @@ fn webhook_row_takes_the_application_identifier_of_the_server() {
     keys { key(PK; "Subscription ID") { } } }
 codeunit 50100 C { procedure F(): Text var W: Record "Webhook Subscription"; begin
         W."Subscription ID" := 'a'; W.Insert(); W.Get('a'); exit(W."Application ID"); end; }"#;
-    let mut built = al_testkit::Built::from_source(src);
+    let built = al_testkit::Built::from_source(src);
     let (oi, ri) = built.routine("F");
     let host = al_host::Host::default().with_measured_application_identifier(Some("FIN".into()));
     let mut s = Session::with_host(al_testkit::engine(&built.lowered), host);
