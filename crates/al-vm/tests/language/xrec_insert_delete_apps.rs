@@ -542,9 +542,9 @@ codeunit 50062 "XO Bare Test"
     assert!(!take_hits().contains(&Assumption::XRecInsertDeleteCall));
 }
 
-/// A DelayedInsert card over Location (table 14 of Base Application's app id), `ext` adding one table extension of the app
+/// A DelayedInsert card over Location (table 14 of Base Application's app id), `ext` being the table extensions of the app
 /// under test: the action logs whether the typed row is stored when its OnAction runs.
-fn location_card_action(ext: bool) -> (Result<al_builtins::value::Value, Signal>, String, Vec<Assumption>) {
+fn location_card_action(ext: &str) -> (Result<al_builtins::value::Value, Signal>, String, Vec<Assumption>) {
     const MS: &str = al_ir::BASE_APPLICATION_APP_ID;
     let table = r#"
 table 14 Location
@@ -553,11 +553,6 @@ table 14 Location
     keys { key(PK; Code) { Clustered = true; } }
 }
 "#;
-    let ext = if ext {
-        "tableextension 50100 \"XO Ext\" extends Location { fields { field(50100; F; Integer) { } } }"
-    } else {
-        ""
-    };
     let test = r#"
 codeunit 50060 "XO Log"
 {
@@ -633,22 +628,51 @@ codeunit 50061 "XO Card Test"
     (got, log, hits)
 }
 
+/// `n` table extensions of Location with a field and no trigger.
+fn field_only_extensions(n: u32) -> String {
+    (0..n)
+        .map(|i| {
+            let id = 50100 + i;
+            format!("tableextension {id} \"XO Ext {i}\" extends Location {{ fields {{ field({id}; F{i}; Integer) {{ }} }} }}\n")
+        })
+        .collect()
+}
+
+fn assert_location_card_action(ext: &str, stored: bool) {
+    let (got, log, hits) = location_card_action(ext);
+    assert!(got.is_ok(), "{got:?}");
+    assert_eq!(log, if stored { "Yes;" } else { "No;" });
+    assert_eq!(
+        hits.contains(&Assumption::XRecExtTriggersPageCaller),
+        stored,
+        "{hits:?}"
+    );
+}
+
 /// A Location card whose table has no extension outside Base Application keeps main's answer: no save before the action
 /// and no `xrec-ext-triggers-page-caller`, since no extension trigger could read that xRec (runner PR 12197 review).
 #[test]
 fn a_delayed_location_card_without_extensions_stores_nothing_at_an_action() {
-    let (got, log, hits) = location_card_action(false);
-    assert!(got.is_ok(), "{got:?}");
-    assert_eq!(log, "No;");
-    assert!(!hits.contains(&Assumption::XRecExtTriggersPageCaller), "{hits:?}");
+    assert_location_card_action("", false);
 }
 
-/// With one extension of the app under test the same action stores the typed row first (corpus PR 2189
-/// `CardDel_OpenNew_Key_Action`, assumption `xrec-ext-triggers-page-caller`).
+/// Five extensions without a trigger are a layout main does not serve, and no cell holds a card without an extension's
+/// insert trigger: main's answer stays.
 #[test]
-fn a_delayed_location_card_with_an_extension_stores_the_row_at_an_action() {
-    let (got, log, hits) = location_card_action(true);
-    assert!(got.is_ok(), "{got:?}");
-    assert_eq!(log, "Yes;");
-    assert!(hits.contains(&Assumption::XRecExtTriggersPageCaller), "{hits:?}");
+fn a_delayed_location_card_of_five_field_only_extensions_stores_nothing_at_an_action() {
+    assert_location_card_action(&field_only_extensions(5), false);
+}
+
+/// One extension without a trigger is a layout main serves (`layout_measured`): its answer stays, the save and the flag.
+#[test]
+fn a_delayed_location_card_of_one_field_only_extension_stores_the_row_at_an_action() {
+    assert_location_card_action(&field_only_extensions(1), true);
+}
+
+/// With an extension's insert trigger the fifth extension changes nothing: the action stores the typed row first (corpus
+/// PR 2189 `CardDel_OpenNew_Key_Action`, assumption `xrec-ext-triggers-page-caller`).
+#[test]
+fn a_delayed_location_card_of_five_extensions_with_an_insert_trigger_stores_the_row_at_an_action() {
+    let trigger = "tableextension 50110 \"XO Trigger\" extends Location { trigger OnAfterInsert() begin end; }";
+    assert_location_card_action(&format!("{}{trigger}", field_only_extensions(4)), true);
 }

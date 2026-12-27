@@ -8,8 +8,9 @@
 //!
 //! The shape is one allowlist predicate ([`Session::card_insert_caller`], the page's own facts and the cause of the insert in `pages/card_insert_xrec.rs`):
 //! the table is Location (id 14) of Microsoft's Base Application with its table extensions in measured apps
-//! (`insert_delete_xrec.rs` `Session::extension_apps_measured`), one or more of them outside the Base Application (with none,
-//! no trigger is there to read that xRec and main's run stays: no save before the action, no mark), and the call stands in a [Test] method or a procedure it called
+//! (`insert_delete_xrec.rs` `Session::extension_apps_measured`), in a layout of `Session::placement_pinned` or with an insert
+//! trigger (`INSERT_TRIGGERS`, the ones the cells have) in an extension outside the Base Application. No cell has a card
+//! without such a trigger, so outside those layouts it keeps main's run (no save before the action, no mark). The call stands in a [Test] method or a procedure it called
 //! (`Session::call_site_miss`) outside a TryFunction. Every other page caller (a list, a part, another cause of the insert), table or layout keeps
 //! the refusing xRec.
 //!
@@ -25,13 +26,15 @@ use super::Rec;
 use super::ext_trigger_xrec::ExtXrecMiss;
 use super::insert_delete_xrec::CallKind;
 use super::nested_validate::ProcXrec;
-use crate::table_facts::extensions_of;
 use crate::{Frame, Session};
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::value::{BufferAssumption, Value};
 
 /// Location, table 14 of Microsoft's Base Application: the one table the probe measures.
 const LOCATION: u32 = 14;
+
+/// The insert triggers of the table extensions in the card cells (corpus PR 2189, "LT XPC Tests").
+const INSERT_TRIGGERS: [&str; 3] = ["OnBeforeInsert", "OnInsert", "OnAfterInsert"];
 
 /// The `RecordState::unpinned_buffer` reason of the xRec of a table extension's insert trigger of a row a card inserts.
 pub(crate) const XREC_OF_PAGE_INSERT: &str =
@@ -77,14 +80,12 @@ impl Session {
         let t = self.table(rec).ok()?;
         let table = t.object as usize;
         let objects = &self.engine.program.objects;
-        // An extension outside the table's own app, the Base Application.
-        let extended =
-            (extensions_of(&self.engine.program, table).iter()).any(|&e| objects[e].app != objects[table].app);
+        let outside = |&(e, _): &(usize, usize)| objects[e].app != objects[table].app;
+        let insert_declared = || (INSERT_TRIGGERS.iter()).any(|n| self.ext_triggers(&t, n).iter().any(outside));
         let measured = self.base_application_table_id(table) == Some(LOCATION)
             && self.tx.try_depth == 0
             && self.call_site_miss(CallKind::Insert, table).is_ok()
-            && extended
-            && self.extension_apps_measured(&t);
+            && (self.placement_pinned(&t) || self.extension_apps_measured(&t) && insert_declared());
         measured.then(|| CardInsert {
             rec: std::rc::Rc::as_ptr(rec) as usize,
             xrec,
@@ -177,8 +178,7 @@ impl Session {
 
     /// The xRec of the extensions' insert trigger `name` on `rec` while a measured insert of it by a card or a list part runs.
     pub(super) fn page_insert_ext_xrec(&self, name: &str, rec: &Rec, miss: ExtXrecMiss) -> Option<Rec> {
-        let served =
-            miss == ExtXrecMiss::NotAlStatement && matches!(name, "OnBeforeInsert" | "OnInsert" | "OnAfterInsert");
+        let served = miss == ExtXrecMiss::NotAlStatement && INSERT_TRIGGERS.contains(&name);
         let insert = self.page_insert_of(rec).filter(|_| served)?;
         let x = Self::xrec_handle(rec, insert.xrec.clone());
         x.borrow_mut().unpinned_buffer = Some(insert.mark);
