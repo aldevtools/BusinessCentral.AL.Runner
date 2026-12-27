@@ -17,11 +17,11 @@ use std::cmp::Ordering;
 use std::rc::Rc;
 
 mod decimal_overflow;
-pub(crate) use decimal_overflow::digits_18;
 pub use decimal_overflow::{
-    FieldWrite, VarStore, field_write_range, held_at_limit, keep_18_digits, literal_at_limit, over_18_digits,
-    past_field_range,
+    FieldProperty, FieldRecord, FieldWrite, VarStore, WrittenField, field_write_range, held_at_limit, keep_18_digits,
+    literal_at_limit, over_18_digits, past_field_range,
 };
+pub(crate) use decimal_overflow::{PAST_995, digits_18};
 mod quotient;
 use quotient::whole_quotient;
 
@@ -606,6 +606,10 @@ pub fn arith(op: Arith, l: &Value, r: &Value) -> Result<Value, Signal> {
             return int_arith(op, *a, *b).map(V::Integer);
         }
     }
+    // A BigInteger in a loop: without the walk through `arith_general` and its Decimal (issue 11854's test codeunit 95042).
+    if let Some(n) = big_integer_arith(op, l, r) {
+        return Ok(V::BigInteger(n));
+    }
     // A Decimal with a Decimal or an Integer, `+`, `-` or `*`: the end of `arith_general`, which no earlier arm of it
     // takes for these operands, without its walk past the arms of the other types (the hot path of Decimal loops).
     if let (V::Decimal(_) | V::Integer(_), V::Decimal(_) | V::Integer(_)) = (l, r) {
@@ -626,6 +630,26 @@ pub fn arith(op: Arith, l: &Value, r: &Value) -> Result<Value, Signal> {
         return res;
     }
     arith_general(op, l, r)
+}
+
+/// A BigInteger with a BigInteger or an Integer, `+`, `-`, `*` or `mod`, in 64 bits: the number `arith_general` computes
+/// through a Decimal, which holds these operands and results exactly. `None` for every other operand or operator, and for
+/// an overflow or a zero divisor: the general path answers those, errors included.
+fn big_integer_arith(op: Arith, l: &Value, r: &Value) -> Option<i64> {
+    use Value as V;
+    let (a, b) = match (l, r) {
+        (V::BigInteger(a), V::BigInteger(b)) => (*a, *b),
+        (V::BigInteger(a), V::Integer(b)) => (*a, i64::from(*b)),
+        (V::Integer(a), V::BigInteger(b)) => (i64::from(*a), *b),
+        _ => return None,
+    };
+    match op {
+        Arith::Add => a.checked_add(b),
+        Arith::Sub => a.checked_sub(b),
+        Arith::Mul => a.checked_mul(b),
+        Arith::Mod => a.checked_rem(b),
+        Arith::IntDiv | Arith::Div => None,
+    }
 }
 
 /// The text of a Variant read as a Decimal: `Some(Ok)` for a pinned number form, `Some(Err)` for a pinned failure, `None`
@@ -2002,6 +2026,51 @@ mod tests {
                         assert_eq!((e.message.as_str(), e.code.as_str()), (message, code), "{a} {op:?} {b}")
                     }
                     (got, want) => panic!("{a} {op:?} {b}: got {got:?}, want {want:?}"),
+                }
+            }
+        }
+    }
+
+    /// The 64-bit path of BigInteger arithmetic answers what the general path through a Decimal answers, errors included.
+    #[test]
+    fn big_integer_arithmetic_gives_what_the_general_path_gives() {
+        let mut rng = Lcg(11);
+        let edges = [
+            0,
+            1,
+            -1,
+            2,
+            -2,
+            16807,
+            2_147_483_647,
+            i64::MAX,
+            i64::MIN,
+            i64::MIN + 1,
+            1 << 62,
+            i64::from(i32::MIN),
+        ];
+        let mut cases: Vec<(i64, i64)> = edges.iter().flat_map(|a| edges.iter().map(|b| (*a, *b))).collect();
+        cases.extend((0..5_000).map(|_| (i64::from(rng.i32()) << (rng.next() % 33), i64::from(rng.i32()))));
+        for (a, b) in cases {
+            for op in [Arith::Add, Arith::Sub, Arith::Mul, Arith::IntDiv, Arith::Mod] {
+                let mut pairs = vec![(Value::BigInteger(a), Value::BigInteger(b))];
+                if let Ok(small) = i32::try_from(b) {
+                    pairs.push((Value::BigInteger(a), Value::Integer(small)));
+                    pairs.push((Value::Integer(small), Value::BigInteger(a)));
+                }
+                pairs.push((Value::BigInteger(a), Value::Decimal(Decimal::from(b))));
+                pairs.push((Value::Decimal(Decimal::from(b)), Value::BigInteger(a)));
+                for (l, r) in pairs {
+                    let shown = |res: Result<Value, Signal>| match res {
+                        Ok(v) => format!("{v:?}"),
+                        Err(Signal::Error(e)) => format!("error {} {}", e.message, e.code),
+                        Err(other) => format!("{other:?}"),
+                    };
+                    assert_eq!(
+                        shown(arith(op, &l, &r)),
+                        shown(arith_general(op, &l, &r)),
+                        "{l:?} {op:?} {r:?}"
+                    );
                 }
             }
         }
