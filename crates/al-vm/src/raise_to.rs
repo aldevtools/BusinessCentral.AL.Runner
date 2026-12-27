@@ -29,6 +29,24 @@ impl Session {
         raised
     }
 
+    /// Runs subscriber `routine` of `object` of OnCompanyOpenCompleted in the company a started session opens as the event
+    /// runs it, isolated (after [`Session::commit_before_completed_step`]): its error undoes its writes since its last Commit, becomes
+    /// the last error and goes no further (corpus-pr2655:"LT COS Tests"/CompanyOpenCompleted_SubscriberError, assumption
+    /// `started-session-company-open`). A `Signal::Uncatchable` and a refusal go on to the caller.
+    pub fn call_completed_subscriber(&mut self, object: usize, routine: usize) -> Result<(), Signal> {
+        let start = self.isolated_subscriber_save();
+        self.isolated_subscriber_enter(Some(start), None);
+        let called = self.call_parameterless_subscriber(object, routine);
+        let frame = self.isolated_subscriber_leave(true).expect("the frame pushed above");
+        match called {
+            Err(Signal::Error(e)) => {
+                self.isolated_subscriber_failed(frame);
+                self.catch_error(*e, crate::caught_errors::TrappedBy::IsolatedSubscriber)
+            }
+            other => other,
+        }
+    }
+
     /// Of `subscribers` (object, routine) of event `event` (lower case) of `object`, the ones the event reaches now, in the
     /// order a raise to them runs them (the event code's order, `dispatch.rs`).
     pub fn subscriber_order(
