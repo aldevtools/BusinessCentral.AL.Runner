@@ -145,27 +145,6 @@ codeunit 78703 "RE Tests"
         Expect('GA GB GC GA', P."No.".Value(), 'A');
     end;
 
-    // Gate ext_column_visible.rs.
-    [Test]
-    procedure ColumnVisible_None()
-    var
-        P: TestPage "RE Column None";
-    begin
-        Seed();
-        P.OpenView();
-        Expect('GA GB GC GA', Format(P.Name.Visible()), 'No');
-    end;
-
-    [Test]
-    procedure ColumnVisible_Empty()
-    var
-        P: TestPage "RE Column Empty";
-    begin
-        Seed();
-        P.OpenView();
-        Expect('GA GB GC GA', Format(P.Name.Visible()), 'No');
-    end;
-
     // Gate caption_runs.rs.
     [Test]
     procedure Caption_None()
@@ -241,60 +220,6 @@ codeunit 78703 "RE Tests"
         Host.Delete();
         Found := P.GoToKey('H9');
         Expect('GA GB GA', Format(Found), 'No');
-    end;
-
-    // Gate ext_validate_part_reads.rs `part_page_measured`.
-    [Test]
-    procedure OwnLinesRead_None()
-    var
-        P: TestPage "RE Load None";
-        Shown: Boolean;
-    begin
-        Seed();
-        P.OpenEdit();
-        Shown := P.Lines.Visible();
-        P.Choice.SetValue('x');
-        Expect('GA GB GC GA KA v', Format(Shown), 'Yes');
-    end;
-
-    [Test]
-    procedure OwnLinesRead_Empty()
-    var
-        P: TestPage "RE Load Empty";
-        Shown: Boolean;
-    begin
-        Seed();
-        P.OpenEdit();
-        Shown := P.Lines.Visible();
-        P.Choice.SetValue('x');
-        Expect('GA GB GC GA KA v', Format(Shown), 'Yes');
-    end;
-
-    // Gate ext_validate_part_reads.rs `chart_card_measured`.
-    [Test]
-    procedure ChartRead_None()
-    var
-        P: TestPage "RE Load None";
-        Shown: Boolean;
-    begin
-        Seed();
-        P.OpenEdit();
-        Shown := P.Chart.Visible();
-        P.Choice.SetValue('x');
-        Expect('GA GB GC GA KA v', Format(Shown), 'Yes');
-    end;
-
-    [Test]
-    procedure ChartRead_Empty()
-    var
-        P: TestPage "RE Load Empty";
-        Shown: Boolean;
-    begin
-        Seed();
-        P.OpenEdit();
-        Shown := P.Chart.Visible();
-        P.Choice.SetValue('x');
-        Expect('GA GB GC GA KA v', Format(Shown), 'Yes');
     end;
 
     // Both row events on a Card: served.

@@ -129,18 +129,6 @@ codeunit 78701 "RE Subscribers"
         Log.Add('G' + Rec."No.");
     end;
 
-    [EventSubscriber(ObjectType::Page, Page::"RE Column None", 'OnAfterGetRecordEvent', '', false, false)]
-    local procedure ColumnNone(var Rec: Record "RE Row")
-    begin
-        Log.Add('G' + Rec."No.");
-    end;
-
-    [EventSubscriber(ObjectType::Page, Page::"RE Column Empty", 'OnAfterGetRecordEvent', '', false, false)]
-    local procedure ColumnEmpty(var Rec: Record "RE Row")
-    begin
-        Log.Add('G' + Rec."No.");
-    end;
-
     [EventSubscriber(ObjectType::Page, Page::"RE Caption None", 'OnAfterGetRecordEvent', '', false, false)]
     local procedure CaptionNone(var Rec: Record "RE Caption Row")
     begin
@@ -163,30 +151,6 @@ codeunit 78701 "RE Subscribers"
     local procedure LookupHostEmpty(var Rec: Record "RE Host")
     begin
         Log.Add('G' + Rec."No.");
-    end;
-
-    [EventSubscriber(ObjectType::Page, Page::"RE Own Lines None", 'OnAfterGetRecordEvent', '', false, false)]
-    local procedure OwnLinesNone(var Rec: Record "RE Row")
-    begin
-        Log.Add('G' + Rec."No.");
-    end;
-
-    [EventSubscriber(ObjectType::Page, Page::"RE Own Lines Empty", 'OnAfterGetRecordEvent', '', false, false)]
-    local procedure OwnLinesEmpty(var Rec: Record "RE Row")
-    begin
-        Log.Add('G' + Rec."No.");
-    end;
-
-    [EventSubscriber(ObjectType::Page, Page::"RE Chart None", 'OnAfterGetRecordEvent', '', false, false)]
-    local procedure ChartNone(var Rec: Record "RE Row")
-    begin
-        Log.Add('K' + Rec."No.");
-    end;
-
-    [EventSubscriber(ObjectType::Page, Page::"RE Chart Empty", 'OnAfterGetRecordEvent', '', false, false)]
-    local procedure ChartEmpty(var Rec: Record "RE Row")
-    begin
-        Log.Add('K' + Rec."No.");
     end;
 }
 

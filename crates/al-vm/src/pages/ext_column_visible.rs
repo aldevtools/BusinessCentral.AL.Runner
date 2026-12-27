@@ -151,7 +151,7 @@ fn measured_extension(engine: &Engine, object: usize, page: &ir::Page) -> Option
     names.sort_unstable();
     let base = is_list
         && properties == PAGE_PROPERTIES
-        && row_event_without_trigger::no_own_trigger(engine, object)
+        && page.triggers.is_empty()
         && page.action_areas.is_empty()
         && repeaters == 1
         && fields_in_repeater;
