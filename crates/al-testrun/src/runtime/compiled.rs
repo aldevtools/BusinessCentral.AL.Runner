@@ -197,6 +197,8 @@ pub struct RunOptions {
     /// The dependency apps the run skipped, as the log names them (`deps::Dependencies::skipped`): a lookup by id of an
     /// object no loaded app declares is then refused, as it may land in one of them (`al_vm::Engine::skipped_apps`).
     pub skipped_dependencies: Vec<String>,
+    /// What the packages without AL source of the run list (`deps::Dependencies::unsourced`), for what the engine names.
+    pub unsourced_objects: std::sync::Arc<al_ir::UnsourcedObjects>,
     /// Per dependency app (by app id), the reader of its package's layout files (`deps::Dependencies::layout_sources`): a
     /// Microsoft app keeps its layout files in the package, and `Media.ExportStream` of a Report Layout List layout reads one
     /// when it is asked for.

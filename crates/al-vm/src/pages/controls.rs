@@ -38,18 +38,24 @@ impl Session {
         let expanded = st.borrow().expanded.clone();
         // A control write ends the shape `next_held_row_read` reads in (`set_value_reading_held_row` read before this).
         st.borrow_mut().next_held_row = None;
+        let row_before = self.has_source(st).then(|| self.page_rec(st).borrow().fields.to_vec());
+        let dirty_before = st.borrow().dirty;
         // The row a part held before this write (`part_refresh_find_forward.rs` compares it with the row after).
-        let held_row =
-            (st.borrow().host.is_some() && self.has_source(st)).then(|| self.page_rec(st).borrow().fields.to_vec());
+        let held_row = row_before.clone().filter(|_| st.borrow().host.is_some());
         st.borrow_mut().row_before_write = held_row;
         let writes_before = self.write_mark().0;
+        let no_row = self.get_record_only_no_row(st, idx)?;
         let r = match (
             self.control_set_value_now(st, idx, args),
             self.pages.set_value_insert_error.take(),
         ) {
             (Ok(_), Some(failed_insert)) => Err(failed_insert),
+            (Ok(_), None) if no_row => Err(row_not_found()),
             (r, _) => r,
         };
+        if let Some(before) = &row_before {
+            self.note_set_value(st, dirty_before, before);
+        }
         if let (Ok(_), Some(held)) = (&r, refill_held) {
             if !st.borrow().refresh.asked()
                 && self.temp_refill_shape_or_tree(st)
@@ -62,7 +68,11 @@ impl Session {
             self.page_code_ran(st)?;
         }
         if r.is_ok() && st.borrow().dirty && !st.borrow().draft {
-            st.borrow_mut().set_value_held = true;
+            let changed = (dirty_before && st.borrow().set_value_changed)
+                || row_before.is_some_and(|before| !Self::same_values(&before, &self.page_rec(st).borrow().fields));
+            let mut s = st.borrow_mut();
+            s.set_value_held = true;
+            s.set_value_changed = changed;
         }
         // The control now holds an explicit value (see `PageState::set_controls`).
         if !st.borrow().set_controls.contains(&idx) {
@@ -240,7 +250,7 @@ impl Session {
         rec_bound: bool,
         own_onvalidate: bool,
         empty_view: bool,
-        start: ValidateStart,
+        mut start: ValidateStart,
     ) -> Result<(), Signal> {
         let saved = std::mem::take(&mut st.borrow_mut().save_record_called);
         let update_asked = st.borrow().refresh.asked();
@@ -248,10 +258,15 @@ impl Session {
             self.defer_lookup_refresh(st);
         }
         let part_updates = Self::part_updates_in_validate(st);
-        self.refresh_after_control_validate(st, idx, empty_view, update_asked)?;
+        if own_onvalidate {
+            self.note_parts_moved_by_code(&start)?;
+            self.read_parts_turned_visible(st, &mut start)?;
+        }
+        self.refresh_after_control_validate(st, idx, empty_view, update_asked, start.new_line.take())?;
         if own_onvalidate {
             self.relink_parts_after_validate(st)?;
             self.refill_parts_after_host_validate(st, idx, &part_updates, update_asked || saved)?;
+            self.read_parts_that_asked_update(st, &part_updates, &mut start)?;
         }
         if saved && !update_asked && rec_bound {
             self.reread_parts_after_host_save_record(st)?;
@@ -1328,6 +1343,24 @@ impl Session {
         Ok(r)
     }
 
+    /// OK of a lookup-mode page after a GoToKey that moved it (a list without OnAfterGetCurrRecord) reads the row once,
+    /// also after a Value read between them (corpus:"LT QG GoToKey Next Call"/Plain_LookupHandler_GoToKey_ThenOK
+    /// Plain_LookupHandler_GoToKey_ThenOK `H:goto;R:R1003;H:ok`, corpus:"LT QG GoToKey Next Call"/Plain_LookupHandler_GoToKey_ValueRead_ThenOK, corpus:"LT QG GoToKey Next Call"/Nav_LookupHandler_GoToKey_ThenOK).
+    /// Other built-in actions after it are not pinned.
+    fn reread_after_goto(&mut self, st: &St, name: &str) -> Result<(), Signal> {
+        let taken = st.borrow_mut().after_goto.take();
+        if let Some(left) = taken {
+            let doubt = left.doubt();
+            if name != "OK" || !st.borrow().lookup || doubt {
+                return unsupported(format!(
+                    "TestAction {name} after a GoToKey moved a list without OnAfterGetCurrRecord (whether the row is read again is not pinned)"
+                ));
+            }
+            self.read_after_goto_move(st, false)?;
+        }
+        Ok(())
+    }
+
     pub(super) fn test_control_op(
         &mut self,
         method: PageOp,
@@ -1349,6 +1382,10 @@ impl Session {
         self.refuse_unpinned_control_state(c, method, !args.is_empty())?;
         let st = &c.page;
         let m = method.method();
+        self.drop_client_place(st, m, !args.is_empty());
+        if let Some(v) = self.answer_after_swallowed_part_save(st, m, Some(&c.target), args)? {
+            return Ok(v);
+        }
         let field_read = m == PageMethod::Value && args.is_empty();
         self.first_part_access(st, m, Some(&c.target), field_read, args)?;
         self.guard_blank_part_host_control(c, m, field_read)?;
@@ -1439,23 +1476,7 @@ impl Session {
                 return self.test_filter_op(m, st, args);
             }
             ControlTarget::BuiltIn(name) if m == PageMethod::Invoke => {
-                // OK of a lookup-mode page after a GoToKey that moved it (a list without OnAfterGetCurrRecord) reads the row once,
-                // also after a Value read between them (corpus:"LT QG GoToKey Next Call"/Plain_LookupHandler_GoToKey_ThenOK
-                // Plain_LookupHandler_GoToKey_ThenOK `H:goto;R:R1003;H:ok`, corpus:"LT QG GoToKey Next Call"/Plain_LookupHandler_GoToKey_ValueRead_ThenOK, corpus:"LT QG GoToKey Next Call"/Nav_LookupHandler_GoToKey_ThenOK).
-                // Other built-in actions after it are not pinned.
-                let taken = st.borrow_mut().after_goto.take();
-                if let Some(left) = taken {
-                    let doubt = left.doubt();
-                    if name != "OK" || !st.borrow().lookup || doubt {
-                        return unsupported(format!(
-                            "TestAction {name} after a GoToKey moved a list without OnAfterGetCurrRecord (whether the row is read again is not pinned)"
-                        ));
-                    }
-                    let rec = self.page_rec(st);
-                    if self.stored_row(&rec)?.is_some() {
-                        self.populate_current(st)?;
-                    }
-                }
+                self.reread_after_goto(st, name)?;
                 self.sync_marked_row(st)?;
                 // OK and Yes confirm, Cancel and No cancel; a refused save keeps the page open
                 // (corpus:"TPC Closing Action Tests").
@@ -1479,6 +1500,7 @@ impl Session {
             }
             // The built-in OK and Cancel are visible (corpus:"PA Report Contracts"/RequestPage_InvokeActionNotFound).
             ControlTarget::BuiltIn(name) if m == PageMethod::Visible => return self.builtin_visible(st, name),
+            ControlTarget::BuiltIn(name) if m == PageMethod::Enabled => return self.builtin_enabled(st, name),
             _ => return unsupported(format!("{method} on a built-in control")),
         };
         // The data items and actions of a report's request page.
@@ -1503,7 +1525,7 @@ impl Session {
         // evaluated, on a control that is on the page or not (corpus
         // corpus:"PDV Discarded Value Tests": RemovedControl_DiscardedValueCall_RaisesNothing,
         // FoundControl_DiscardedValueCall_RaisesNothing).
-        if m == PageMethod::Value && args.is_empty() && !self.ret_used {
+        if m == PageMethod::Value && args.is_empty() && !self.pages.result_used {
             return Ok(Value::Null);
         }
         // A control whose Visible is the literal false, or that sits in a group whose Visible is,
@@ -1710,59 +1732,16 @@ impl Session {
                 };
                 Ok(Value::Text(self.control_text(st, idx, &v)?.into()))
             }
-            // The properties as written; a computed one is not read (docs only).
-            PageMethod::HideValue | PageMethod::ShowMandatory => {
-                let name = if m == PageMethod::HideValue {
-                    "hidevalue"
-                } else {
-                    "showmandatory"
-                };
+            // The property as written; a computed one is not read (docs only).
+            PageMethod::HideValue => {
                 let engine = self.engine();
-                match page_of(&engine, st).controls[idx].prop(name) {
-                    // ShowMandatory is true when the page says nothing (corpus:"PA Page Handler Contracts":
-                    // TestPage_Members_ShowMandatoryHideValue_Defaults); HideValue is false.
-                    // A label shows no mandatory mark (corpus:"LT PnG Control Kinds"/LabelValueAndCaption `label-mandatory = No`).
-                    None if matches!(page_of(&engine, st).controls[idx].binding, ir::Binding::Caption) => {
-                        Ok(Value::Boolean(false))
-                    }
-                    // ShowMandatory without the property is Yes when another control of the page shows the same table field with
-                    // ShowMandatory = true, else No (corpus:"LT PnG Find Field"/HideValueAndShowMandatoryLiterals:
-                    // `PlainGrpCtl` Yes next to `MandatoryCtl` on the same field, `NameCtl` No; corpus:"LT P82 TestField":
-                    // Properties_DynamicVisible_And_ShowMandatory `no-showmandatory` No; corpus:"PA Page Handler Contracts":
-                    // TestPage_Members_ShowMandatoryHideValue_Defaults `name_showmandatory` Yes next to `ShowMandatoryField`). For
-                    // a control bound to something else than a table field the answer is not pinned.
-                    None if m == PageMethod::ShowMandatory => {
-                        let page = page_of(&engine, st);
-                        match &page.controls[idx].binding {
-                            ir::Binding::Field(pos) => {
-                                let mut any = false;
-                                for c in page
-                                    .controls
-                                    .iter()
-                                    .filter(|c| matches!(&c.binding, ir::Binding::Field(p) if p == pos))
-                                {
-                                    match c.prop("showmandatory") {
-                                        None => {}
-                                        Some(ir::PropVal::Lit(l)) => any |= lit_bool("showmandatory", l)?,
-                                        Some(_) => {
-                                            return unsupported(
-                                                "ShowMandatory of a control next to a computed ShowMandatory on the same field",
-                                            );
-                                        }
-                                    }
-                                }
-                                Ok(Value::Boolean(any))
-                            }
-                            _ => unsupported(
-                                "ShowMandatory of a control that is no table field, without the property (not pinned)",
-                            ),
-                        }
-                    }
+                match page_of(&engine, st).controls[idx].prop("hidevalue") {
                     None => Ok(Value::Boolean(false)),
-                    Some(ir::PropVal::Lit(l)) => Ok(Value::Boolean(lit_bool(name, l)?)),
+                    Some(ir::PropVal::Lit(l)) => Ok(Value::Boolean(lit_bool("hidevalue", l)?)),
                     Some(_) => unsupported(format!("TestField.{m} of a computed property")),
                 }
             }
+            PageMethod::ShowMandatory => Ok(Value::Boolean(self.test_control_show_mandatory(st, idx)?)),
             PageMethod::Editable => self.test_control_editable(st, idx),
             PageMethod::Enabled => self.test_control_enabled(st, idx),
             // A control of a part also answers what its part control says (see `part_visible_gate`).
@@ -2139,6 +2118,7 @@ impl Session {
                     use al_builtins::assumptions::{Assumption, hit};
                     (!reads.part || hit(Assumption::ExtValidateVariableControlAfterPartReads))
                         && (!reads.load_part || hit(Assumption::ExtValidateVariableControlAfterLoadPartReads))
+                        && (!reads.chart_part || hit(Assumption::ExtValidateVariableControlAfterChartPartReads))
                 }
                 None => false,
             },
@@ -2155,7 +2135,9 @@ impl Session {
     /// onwards). On a ListPlus page, `Visible()` and `Editable()` of a part or of a
     /// column of the page's own ListPart are the cells of corpus PR 2006 (ModifyVariableControlPartReads.al, the tests
     /// ModifyVariableControl_AfterPartReads_*, al-runner issue 10400: every ListPlus route below; `part_read_measured`,
-    /// assumption `ext-validate-variable-control-after-part-reads`). The
+    /// assumption `ext-validate-variable-control-after-part-reads`); of the parts of the load pages, of corpus PR 2039
+    /// (`ext-validate-variable-control-after-load-part-reads`); and of those parts with formatted added columns and of a chart
+    /// CardPart, of corpus PR 2661 (`ext-validate-variable-control-after-chart-part-reads`). The
     /// validate triggers come from one or two extensions of the page's own app, or from one extension of another app. Then by
     /// page type and route:
     /// - a ListPlus page the test opened with OpenEdit: a control of type Enum, Text, Boolean, Integer, Decimal, Date, Code or
@@ -2226,6 +2208,7 @@ impl Session {
         let reads = ReadsBefore {
             part: part_probes.contains(&PartProbe::NoCodeParts),
             load_part: part_probes.contains(&PartProbe::LoadParts),
+            chart_part: part_probes.contains(&PartProbe::FormattedAndChart),
         };
         // The extensions that give the control a validate trigger: one or two of the page's own app (ListPlus :647, the other
         // page types :885-:1037), or one of another app (XApp A's ListPlus :839, :867).
@@ -2248,6 +2231,21 @@ impl Session {
             return None;
         }
         let test_open_edit = s.test_open_edit() && s.still_as_opened();
+        // Corpus PR 2661 opens a page with a row by OpenEdit, OpenView or `Page.RunModal(Id, Rec)` only.
+        let chart_route = s.still_as_opened()
+            && s.cursor == Cursor::Row
+            && (s.test_open_edit() || s.test_open_view() || s.static_run_modal_with_record());
+        // Under RunModal its cells read `Visible()` only.
+        let other_part_read = s.tree_calls.iter().any(|c| {
+            c.part.is_some()
+                && !matches!(
+                    c.call,
+                    TestCall::Page(PageMethod::Visible) | TestCall::Other(PageMethod::Visible)
+                )
+        });
+        if reads.chart_part && (!chart_route || s.static_run_modal_with_record() && other_part_read) {
+            return None;
+        }
         if list_plus && test_open_edit {
             return matches!(
                 ty,
@@ -2346,4 +2344,6 @@ struct ReadsBefore {
     /// `Editable()` or `Visible()` of a part of the load pages or of a column of their lines (`part_read_measured`, corpus PR
     /// 2039).
     load_part: bool,
+    /// The same of a part corpus PR 2661 measures (`PartProbe::FormattedAndChart`).
+    chart_part: bool,
 }

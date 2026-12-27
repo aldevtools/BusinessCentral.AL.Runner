@@ -474,19 +474,15 @@ impl Session {
         };
         al_builtins::stream_live_view::follow_for_read(st)?;
         // An XML import reads the whole stream, also one read to its end before SetSource, and leaves its read position where it
-        // was (corpus:"LT QR XP Container Tests" TT_Import_SourceReadBefore, TT_ImportTwice_SameSource `source at end` No, on corpus writer TT's
-        // branch al-runtime-rs-staging-tt; former assumption `xmlport-import-whole-source` (pinned on corpus master since bump 1030)). From a position inside the stream it is not
-        // pinned. A text-format import takes the bytes from the read position on (as before those pins).
+        // was (corpus:"LT QR XP Container Tests" TT_Import_SourceReadBefore, TT_ImportTwice_SameSource `source at end` No; former
+        // assumption `xmlport-import-whole-source`, pinned on corpus master since bump 1030). From a position inside the stream:
+        // `Assumption::XmlPortXmlImportInsideSource`. A text-format import takes the bytes from the read position on.
         let bytes = if xp.format == ir::XmlFormat::Xml {
-            let (pos, len) = (st.pos.get(), st.len());
-            if pos != 0 && pos < len {
-                return unsupported("XmlPort import of a source stream read partly before (not pinned)");
+            let pos = st.pos.get();
+            if pos != 0 && pos < st.len() {
+                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::XmlPortXmlImportInsideSource);
             }
-            // Pinned by corpus:"LT QR XP Container Tests" TT_Import_SourceReadBefore, TT_ImportTwice_SameSource (was assumption `xmlport-import-whole-source`).
-            st.pos.set(0);
-            let all = st.rest();
-            st.pos.set(pos);
-            all
+            st.with_data(<[u8]>::to_vec)
         } else {
             st.drain()
         };

@@ -3,6 +3,7 @@
 //! `pages/part_kept_view.rs`. Entry points: `PartKeptView`, field `PageState::part_kept_view` (on the part).
 
 use al_builtins::filter::FieldFilter;
+use al_builtins::value::Value;
 
 /// What a part kept, and whether the test left the part as the keep found it.
 #[derive(Debug, Clone, Default)]
@@ -16,6 +17,11 @@ pub struct PartKeptView {
     host_unmoved: bool,
     /// A measured GoToRecord of the host walked from the first row to a later one (`goto_walk_reads_parts`).
     arrived_by_goto: bool,
+    /// The view the part's client reads with: the one it opened with, then the one of its last Update, with each filter the
+    /// test set or cleared since. None: the client's view is not measured (`forget_client_view`).
+    client: Option<KeptPartView>,
+    /// The row the client stands on, while code of the part moved Rec off it.
+    client_row: Option<Vec<Value>>,
 }
 
 /// What the test did to a part since it opened, beyond moves and reads.
@@ -51,6 +57,8 @@ impl PartKeptView {
             opened,
             host_unmoved,
             arrived_by_goto,
+            client,
+            client_row,
         } = self;
         kept.is_none()
             && !*untouched
@@ -58,16 +66,23 @@ impl PartKeptView {
             && opened.is_none()
             && !*host_unmoved
             && !*arrived_by_goto
+            && client.is_none()
+            && client_row.is_none()
     }
 
     /// The part's Update kept `view`; a later Update keeps its own.
     pub fn keep(&mut self, view: KeptPartView) {
+        if self.client.is_some() {
+            self.client = Some(view.clone());
+        }
         self.kept = Some(view);
         self.untouched = true;
     }
 
     /// The part opened (its own OnOpenPage ran) with `view`.
     pub fn open(&mut self, view: KeptPartView) {
+        self.client = Some(view.clone());
+        self.client_row = None;
         self.opened = Some(view);
         self.untouched = true;
         self.since_open = SinceOpen::Untouched;
@@ -77,6 +92,7 @@ impl PartKeptView {
 
     /// A move of the host made the part follow the link.
     pub fn note_host_move(&mut self) {
+        self.client_row = None;
         self.host_unmoved = false;
     }
 
@@ -93,6 +109,34 @@ impl PartKeptView {
     /// Whether the host has not moved since the part opened.
     pub fn host_unmoved(&self) -> bool {
         self.host_unmoved
+    }
+
+    /// The view the part's client reads with.
+    pub fn client(&self) -> Option<&KeptPartView> {
+        self.client.as_ref()
+    }
+
+    /// The test's filter on field `pos` is `now` (none: cleared): the client reads with it from here on.
+    pub fn test_filtered(&mut self, pos: usize, now: Option<FieldFilter>) {
+        if let Some(view) = &mut self.client {
+            view.filters.retain(|f| !(f.group == 0 && f.field == pos));
+            view.filters.extend(now);
+        }
+    }
+
+    /// The test sorted the part: which view a Visible turn then reads with is not measured.
+    pub fn forget_client_view(&mut self) {
+        self.client = None;
+    }
+
+    /// Code of the part moved Rec off `row`, on which the client stands.
+    pub fn note_rec_moved(&mut self, row: Vec<Value>) {
+        self.client_row.get_or_insert(row);
+    }
+
+    /// The row the client stands on when code moved Rec off it; the part lands on a row now, so the note ends.
+    pub fn take_client_row(&mut self) -> Option<Vec<Value>> {
+        self.client_row.take()
     }
 
     /// Whether the part holds a view to set back: one it kept, or the one it opened with.

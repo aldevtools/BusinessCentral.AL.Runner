@@ -7,6 +7,15 @@ impl al_builtins::format::FormatCtx for Session {
     fn format_gate(&self, gate: al_version::Gate) -> bool {
         self.has(gate)
     }
+    fn system_table_option(&self, members: &[String]) -> bool {
+        self.engine.tables.iter().flatten().any(|t| {
+            self.engine.program.objects[t.object as usize]
+                .id
+                .is_some_and(|id| id >= crate::hostvalues::SYSTEM_ID)
+                && (t.fields.iter())
+                    .any(|f| matches!(&f.ty, al_builtins::value::RtType::Option(m) if m[..] == *members))
+        })
+    }
     fn carries_unread(&self) -> bool {
         self.company_build
     }
@@ -174,6 +183,18 @@ fn declared_name(o: &al_ir::Object, value: i32) -> String {
         .iter()
         .find(|(v, _)| *v == value)
         .map_or_else(|| value.to_string(), |(_, n)| n.clone())
+}
+
+impl Session {
+    /// Whether this run stands for the server that the pinned corpus is measured on (`al-test-cli`, the line of
+    /// `metrics/measured-server.txt`), and the identifier that server answers. `None` in every other run. Every fact
+    /// of that server is served behind this.
+    pub(crate) fn measured_server(&self) -> Option<&str> {
+        match self.host.identity.environment() {
+            al_host::Environment::Saas => self.host.measured_application_identifier.as_deref(),
+            _ => None,
+        }
+    }
 }
 
 impl al_builtins::native::Ctx for Session {
@@ -761,6 +782,11 @@ impl al_builtins::native::Ctx for Session {
     }
     fn install_without_client(&self) -> bool {
         self.install_without_client
+    }
+    fn application_identifier(&self) -> String {
+        self.measured_server()
+            .unwrap_or(al_builtins::native::DEFAULT_APPLICATION_IDENTIFIER)
+            .to_string()
     }
     fn in_test_run(&self) -> bool {
         self.in_test_codeunit

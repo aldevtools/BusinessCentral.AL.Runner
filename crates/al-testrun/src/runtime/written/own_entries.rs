@@ -36,9 +36,11 @@ impl ReachIndex {
 
     /// Whether the platform itself runs routine `rt` of an object of `kind`: every routine of a page or a page
     /// extension, the triggers of a codeunit, and of any other object its triggers and its `__` routines (a report's
-    /// column expressions). The one owner of the rule, for what running an object reaches and for the entry points.
+    /// column expressions). The one owner of the rule, for what running an object reaches and for the entry points. A
+    /// `ShowMandatory` routine is none: it runs only when a test reads the property.
     pub(super) fn entry_routine(kind: ObjKind, rt: &al_ir::Routine) -> bool {
         match kind {
+            _ if rt.is_show_mandatory() => false,
             ObjKind::Page | ObjKind::PageExtension => true,
             ObjKind::Codeunit => rt.is_trigger,
             _ => rt.is_trigger || rt.name.starts_with("__"),
