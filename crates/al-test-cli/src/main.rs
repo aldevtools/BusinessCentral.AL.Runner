@@ -11,6 +11,8 @@
 //! `AL_FRESH_PASS_COMPILE=1` turns it off). Entry points: `main`, `run`, `run_version_passes`,
 //! `run_version`, `find_explained`, `drift_summary`.
 
+mod job_order;
+
 use al_host::dotnet::DotNetHost;
 use al_test_cli::args::{self, Args, Parsed};
 use al_test_cli::dotnet::{SidecarConfig, SidecarHost};
@@ -1206,6 +1208,14 @@ fn fetch_deps_done(
     Ok(VersionRun::empty(0))
 }
 
+/// The app whose CI job a pass takes its publish order from: the main app's, or the pass's first suite's.
+fn tested_app<'a>(cfg: &'a config::OracleFile, version: &'a config::VersionEntry, pass: &Pass) -> &'a str {
+    match version.suites.first() {
+        Some(s) if !pass.main => &s.app,
+        _ => &cfg.main_apps()[0],
+    }
+}
+
 /// The app folders of a pass in load order, and for each test app of the version where its folder is in that list
 /// (`app_index`, where the runtime finds its objects): the corpus apps CI publishes before the main app (corpus
 /// `.github/workflows/ci.yml`, `app_dirs`; `deps::corpus_publish_dirs`), the main app, then each test app once. A pass
@@ -1220,7 +1230,7 @@ fn pass_app_dirs<'a>(
     let corpus_deps = if pass.alone {
         Vec::new()
     } else {
-        publish_dirs(root, cfg, &version.suites)?
+        publish_dirs(root, cfg, &version.suites, tested_app(cfg, version, pass))?
     };
     let mut app_dirs = corpus_deps.clone();
     if !pass.alone {
@@ -1270,8 +1280,16 @@ fn published_apps(root: &Path, cfg: &config::OracleFile, version: &config::Versi
 /// CI publishes a suite's app in the job of that suite only (corpus `.github/workflows/ci.yml`, job `test-trywrite-allowed`), so its install code never runs in
 /// the main job (corpus tests/al-language-trywrite-allowed/TryWriteInstall.al header: "This app runs only in the CI job
 /// BC TryWrites"). The folders some suite lists in `extra_dirs` are left out too (CI publishes them in that suite's job
-/// only); `own` is the pass's own list, which follows the internals fixture in its order.
-fn publish_dirs(root: &Path, cfg: &config::OracleFile, suites: &[config::SuiteEntry]) -> Result<Vec<PathBuf>, String> {
+/// only); `own` is the pass's own list.
+///
+/// The list then takes the order of the CI job that tests `tested` (`job_order::apply`). Without such a job it keeps
+/// `deps::corpus_publish_dirs`'s order, with `own` after the shared apps.
+fn publish_dirs(
+    root: &Path,
+    cfg: &config::OracleFile,
+    suites: &[config::SuiteEntry],
+    tested: &str,
+) -> Result<Vec<PathBuf>, String> {
     let all_suites = cfg.versions.iter().flat_map(|v| &v.suites);
     let mut skip: Vec<PathBuf> = all_suites.map(|s| root.join(&s.app)).collect();
     let all_extra = cfg.versions.iter().flat_map(|v| &v.suites).flat_map(|s| &s.extra_dirs);
@@ -1281,14 +1299,12 @@ fn publish_dirs(root: &Path, cfg: &config::OracleFile, suites: &[config::SuiteEn
         .first()
         .map(|s| s.extra_dirs.iter().map(|d| root.join(d)).collect())
         .unwrap_or_default();
-    // CI's `app_dirs` lists the internals fixture first, then these apps, then the cross-app fixtures.
-    let at = dirs
-        .iter()
-        .position(|d| d.ends_with("al-language-internals-fixture"))
-        .map_or(0, |i| i + 1);
-    for (n, d) in own.into_iter().enumerate() {
-        dirs.insert(at + n, d);
-    }
+    dirs.extend(own);
+    let folder = tested
+        .strip_prefix(&cfg.corpus_repo)
+        .unwrap_or(tested)
+        .trim_start_matches('/');
+    job_order::apply(&root.join(&cfg.corpus_repo), folder, &mut dirs);
     Ok(dirs)
 }
 
