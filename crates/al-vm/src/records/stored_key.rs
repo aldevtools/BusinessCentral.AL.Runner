@@ -35,8 +35,8 @@ impl Session {
     }
 
     /// Whether `row` is marked. A mark whose key does not compare with the row's refuses (al-runner issue 7644). A mark stands under the key
-    /// the variable held, and MarkedOnly compares it with a stored row as the columns hold it (cells `Pos_*_Mark` `marked_count` 1,
-    /// `marked_findfirst` row 2 on every shape, `mark_long_read_cut` and `mark_cut_read_long` No on Pk, Cpk and Pk2).
+    /// the variable held, and MarkedOnly compares it with a stored row as the columns hold it
+    /// (corpus-pr2547:"Dec Key PK Tests"/AfterInsert_MarkPositionModifyDelete).
     pub(super) fn is_marked(&self, rec: &Rec, t: &TableDef, row: &[Value]) -> Result<bool, Signal> {
         let pk = t.primary_key(row);
         for m in &rec.borrow().marks {

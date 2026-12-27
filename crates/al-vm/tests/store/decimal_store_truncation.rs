@@ -1,12 +1,43 @@
 //! The SQL `decimal(38,20)` column behind a Decimal field of a database table cuts a value toward zero after 20 decimals,
 //! while the record that was written keeps its own value. Assumption `decimal-column-cuts-twenty-places` (corpus pull request
 //! 1427, RcAGetFind.al:749-842 there, not in the pinned corpus): every stored Decimal field, for every writer and every filter
-//! read of AL code (the cells named at each test are those of the standalone app the corpus probe is generated from; `Nk` is the shape of
-//! "DS Row", `Pk` that of "DS Decimal Key"). "DS Plain" holds its Decimal field in no key.
+//! read of AL code. "DS Row" holds its Decimal field in a plain key, "DS Decimal Key" in its primary key, "DS Plain" in no key.
 
 use al_builtins::assumptions::{Assumption, clear_hits, take_hits};
 use al_builtins::native::Signal;
-use al_testkit::text;
+use al_testkit::{int, text};
+
+const TRANSFER: &str = r#"
+table 69964 "DS Source" { fields { field(1; Id; Integer) { } } keys { key(PK; Id) { } } }
+table 69965 "DS Target"
+{
+    fields { field(1; Dc; Decimal) { } field(2; Id; Integer) { } field(3; Nk; Decimal) { } }
+    keys { key(PK; Dc, Id) { } }
+}
+codeunit 69966 T
+{
+    procedure Copy()
+    var S: Record "DS Source"; D: Record "DS Target"; DT: DataTransfer;
+    begin
+        S.Id := 1; S.Insert();
+        DT.SetTables(Database::"DS Source", Database::"DS Target");
+        DT.AddFieldValue(S.FieldNo(Id), D.FieldNo(Id));
+        DT.AddConstantValue(0.0000000000123456789199999999, D.FieldNo(Dc));
+        DT.AddConstantValue(0.0000000000123456789199999999, D.FieldNo(Nk));
+        DT.CopyRows();
+    end;
+
+    procedure Walk(): Integer
+    var D: Record "DS Target"; Steps: Integer;
+    begin
+        D.FindSet();
+        repeat
+            Steps += 1;
+        until (D.Next() = 0) or (Steps = 3);
+        exit(Steps);
+    end;
+}
+"#;
 
 const SRC: &str = r#"
 table 69960 "DS Row"
@@ -153,8 +184,7 @@ fn count_compares_filter_values_cut() {
     assert_eq!(text(run("FilterCounts")), "11001");
 }
 
-// Cells `Nk:R_eq_28` `walk_set` 2, `walk_last` 2, `isempty` No and `Nk:W_eq_28` `deleteall` 13: every statement compares the filter value cut
-// and sees the row.
+// corpus-pr2547:"Dec Key Plain Key Tests"/Read_SetRange_28Decimals: every statement compares the filter value cut and sees the row.
 #[test]
 fn a_plain_key_field_compares_the_filter_cut_in_every_statement() {
     clear_hits();
@@ -162,13 +192,24 @@ fn a_plain_key_field_compares_the_filter_cut_in_every_statement() {
     assert!(take_hits().contains(&Assumption::DecimalColumnCutsTwentyPlaces));
 }
 
-// Cells `Pk:R_eq_28` `count` 1, `isempty` No, `findfirst` none, `walk_set` none: one value on the whole primary key is compared cut by a set
-// statement and as given by a statement that fetches rows. `Pk:R_ge_28` `findfirst` 2: every other filter form is compared cut.
+// corpus-pr2547:"Dec Key PK Tests"/Read_SetRange_28Decimals: one value on the whole primary key is compared cut by a set statement and as
+// given by a statement that fetches rows; every other filter form is compared cut.
 #[test]
 fn one_value_on_the_whole_primary_key_fetches_nothing() {
     clear_hits();
     assert_eq!(text(run("DecimalKeyFilter")), "1NoNoNoYes");
     assert!(take_hits().contains(&Assumption::DecimalColumnCutsTwentyPlaces));
+}
+
+// DataTransfer stored the long constant uncut while Next starts from the cut key, so a walk found the same row again and never ended
+// (assumption `decimal-column-cuts-twenty-places`, DataTransfer constants). The walk stops at three steps.
+#[test]
+fn a_walk_over_rows_data_transfer_wrote_ends() {
+    let mut b = al_testkit::Built::from_source(TRANSFER);
+    b.session.set_install_scope(true);
+    b.run_in("T", "Copy").unwrap();
+    b.session.set_install_scope(false);
+    assert_eq!(int(b.run_in("T", "Walk")), 1);
 }
 
 // RcAGetFind.al Record_SetFilter_HighScaleDecimal_UsesStoredPrecision: FindFirst reads the filter value cut as Count does.

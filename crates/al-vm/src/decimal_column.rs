@@ -45,7 +45,7 @@ fn unique_alone(t: &TableDef, schema: &al_ir::Table, i: usize) -> bool {
 }
 
 /// The primary key `pk` of a stored table as the column holds it: `Get`, `Find('=')`, `Modify`, `Rename` and `Delete` look for the cut value
-/// (DecimalKeyCutPk.al `get_*`, `find_eq`, `modify_blind`, `rename_*`, `delete_blind`; cells `FindEq_28` `get`, `Pos_*_Mark` `modify`, `delete`).
+/// (corpus-pr2547:"Dec Key PK Tests"/AfterInsert_MarkPositionModifyDelete, corpus-pr2547:"Dec Key PK Tests"/AfterRename_NextAndFind).
 pub(crate) fn stored_key(t: &TableDef, pk: Vec<Value>) -> Vec<Value> {
     stored_position(t, 0, pk)
 }
@@ -57,8 +57,8 @@ pub(crate) fn key_cuts(pk: &[Value]) -> bool {
 
 /// The scan position `pos` (the values of key `key` of a stored table, then the primary key) as the column compares it: `Next`, `Find('>')`,
 /// `Find('<')` and the neighbour steps of a Find with several characters start from the cut value, so a variable that kept the long value after
-/// a write never steps to its own row (cells `Pos_*_Nav` `dc_next_back` -1:1, `dc_next` 1:3, `dc_find_gt` 3, `dc_find_lt` 1; DecimalKeyCutPk.al,
-/// DecimalKeyCutUq.al `find_ge`, `find_le`).
+/// a write never steps to its own row (corpus-pr2547:"Dec Key PK Tests"/AfterInsert_NextAndFind,
+/// corpus-pr2547:"Dec Key Unique Tests"/AfterModify_NextAndFind).
 pub(crate) fn stored_position(t: &TableDef, key: usize, mut pos: Vec<Value>) -> Vec<Value> {
     let fields = t.keys[key]
         .iter()
@@ -73,10 +73,10 @@ pub(crate) fn stored_position(t: &TableDef, key: usize, mut pos: Vec<Value>) -> 
 
 /// Whether `Find('=')` of a record whose current key is the secondary key `key` finds no row because a Decimal value of that key in the lookup
 /// (`fields`) is not the value `row` holds. A stored table: any secondary key that holds the field, unique or not, compares the value as given,
-/// so a lookup of more than 20 decimals finds nothing against the row stored cut, while the primary key finds the row by its cut value (cells
-/// `FindEq_28`, `Pos_*_Nav` `dc_find_eq`: none on Uq, Cuq and Nk, row 2 on Pk, Pk2, Cpk and under the Id key; DecimalKeyCutUq.al `find_eq`,
-/// `find_eq_noid`). A temporary table, which holds every decimal: the unique key alone (DecimalKeyCutRefTmp.al `TmpUq_S28_L20`, `TmpUq_S28_L21`,
-/// `TmpUq_S28_L28`). A Find with several characters does not ask this (cells `find_eqlt`, `find_eqgt`, `find_eqltgt`: row 2 on every shape).
+/// so a lookup of more than 20 decimals finds nothing against the row stored cut, while the primary key finds the row by its cut value
+/// (corpus-pr2547:"Dec Key Unique Tests"/AfterInsert_NextAndFind, corpus-pr2547:"Dec Key PK Tests"/AfterInsert_NextAndFind). A temporary
+/// table, which holds every decimal: the unique key alone (corpus-pr2401:"DKC Ref Tests"/TmpUq_S28_L20,
+/// corpus-pr2401:"DKC Ref Tests"/TmpUq_S28_L28). A Find with several characters does not ask this.
 pub(crate) fn secondary_lookup_misses(
     t: &TableDef,
     schema: &al_ir::Table,
@@ -118,10 +118,10 @@ fn whole_key_value(t: &TableDef, f: &FieldFilter) -> bool {
 }
 
 /// The filters of a read that fetches rows of the database (the Find methods, `Next`, a report, an XmlPort, a Lookup FlowField): a one-value
-/// filter with more than 20 decimals on the field that is the whole primary key finds no row (measured cells 1, 7, 10 and 13 of pull request 12227:
-/// record Find, report SetTableView, report request page, XmlPort table view; DecimalKeyCutPk.al `range_findlast`, `range_findset`;
-/// corpus-pr2655:"DKR FlowField Tests"/FlowFieldLookup_WholePrimaryKeyFindsNothing). A read of the rows as a set finds the row by the cut value
-/// (cells 16, 19, 22, 25, 28, 31, 34, 56 and 59: query, TableRelation, CalcFormula, CalcSum, CountApprox, Truncate, DataTransfer).
+/// filter with more than 20 decimals on the field that is the whole primary key finds no row (corpus-pr2547:"Dec Key PK Tests"/Read_SetRange_28Decimals,
+/// corpus-pr2655:"DKR FlowField Tests"/FlowFieldLookup_WholePrimaryKeyFindsNothing). A read of the rows as a set finds the row by the cut value.
+/// Report, request page and XmlPort fetches, and query, TableRelation, CalcFormula, CalcSum, CountApprox, Truncate and DataTransfer set
+/// reads have no corpus case yet: the assumption entry names them as measured on BC.
 pub(crate) fn fetch_filters(t: &TableDef, filters: &mut [FieldFilter]) {
     for f in filters.iter_mut().filter(|f| whole_key_value(t, f)) {
         assume(Assumption::DecimalColumnCutsTwentyPlaces);
@@ -131,7 +131,8 @@ pub(crate) fn fetch_filters(t: &TableDef, filters: &mut [FieldFilter]) {
 }
 
 /// The record methods that read the rows of a filter as a set, also when the runtime walks them one by one (MarkedOnly, a FlowField filter;
-/// measured cells 31 to 42 of pull request 12227).
+/// corpus-pr2547:"Dec Key PK Tests"/Read_SetRange_28Decimals for Count, IsEmpty, CalcSums, ModifyAll and DeleteAll; CountApprox and
+/// Truncate: the assumption entry).
 pub(crate) fn set_statement(op: RecordOp) -> bool {
     use RecordOp as Op;
     matches!(
@@ -160,9 +161,10 @@ impl crate::Session {
         Ok((stored, flow_fields))
     }
 
-    /// The filters of `given` as a page takes them from the record it is handed: each value of a Decimal column rounded to 18 decimals (measured
-    /// cells 4 to 6 of pull request 12227; corpus-pr2655:"DKR Nested Page Tests"/PageFilter_OnValidate_TinyValuePassedAsTextWithEighteenDecimals,
-    /// corpus-pr2655:"DKR Nested Page Tests"/PageFilter_OnValidate_ValueNearTwoRoundedToEighteenDecimalsIsTwo). A temporary record keeps them.
+    /// The filters of `given` as a page takes them from the record it is handed: each value of a Decimal column rounded to 18 decimals
+    /// (corpus-pr2655:"DKR Nested Page Tests"/PageFilter_OnValidate_TinyValuePassedAsTextWithEighteenDecimals,
+    /// corpus-pr2655:"DKR Nested Page Tests"/PageFilter_OnValidate_ValueNearTwoRoundedToEighteenDecimalsIsTwo). No case measures an exact
+    /// half at 18 decimals: such a value stays as given. A temporary record keeps them.
     pub(crate) fn page_filters(&self, given: &RecordState) -> FilterSet {
         let mut filters = given.filters.clone();
         let Some(t) = self.engine.tables[given.table as usize].as_ref() else {
@@ -174,7 +176,8 @@ impl crate::Session {
         for f in filters.iter_mut().filter(|f| column(t, f.field)) {
             each_value(&mut f.expr, &mut |d| {
                 let rounded = d.round_dp_with_strategy(18, RoundingStrategy::MidpointAwayFromZero);
-                if rounded != *d {
+                let exact_half = rounded != d.round_dp_with_strategy(18, RoundingStrategy::MidpointTowardZero);
+                if rounded != *d && !exact_half {
                     assume(Assumption::DecimalColumnCutsTwentyPlaces);
                     *d = rounded;
                 }
