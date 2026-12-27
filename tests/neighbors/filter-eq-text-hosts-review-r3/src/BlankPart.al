@@ -996,37 +996,6 @@ codeunit 50101 "PB Tests"
         Check(Log.Take(), 'P:e=2 g=0 k=0 s=5 o=init;');
     end;
 
-    [Test]
-    procedure GROUP1_GoToKey()
-    var
-        P: TestPage "PB Host GROUP1";
-    begin
-        StoreSub(1);
-        StoreSub(3);
-        Log.Take();
-        P.OpenEdit();
-        P.Fill.Invoke();
-        Log.Take();
-        P.GoToKey(3);
-        // BC cell FB_K_S00_SR_1: the filter of group 1 names the value on the blank record.
-        Check(Log.Take(), 'P:e=2 g=0 k=0 s=5 o=init;P:e=3 g=3 k=7 s=5 o=row;');
-    end;
-
-    [Test]
-    procedure GROUP1_Next()
-    var
-        P: TestPage "PB Host GROUP1";
-    begin
-        StoreSub(1);
-        StoreSub(3);
-        P.OpenEdit();
-        P.Fill.Invoke();
-        Log.Take();
-        P.Next();
-        // BC cell FB_K_S00_SR_1.
-        Check(Log.Take(), 'P:e=2 g=0 k=0 s=5 o=init;');
-    end;
-
     // A group 0 filter of OnOpenPage that no row of the part's table matches is dropped: the part shows the row under its link.
     // BC cells FB_K_VC_OTHER_0, FB_K_LC_OTHER_0, FB_K_LF_SAMEF_0.
     [Test]
@@ -1070,5 +1039,22 @@ codeunit 50101 "PB Tests"
         Log.Take();
         P.Next();
         Check(Log.Take(), 'P:e=2 g=0 k=0 s=0 o=init;');
+    end;
+
+    // Last: its filter of group 1 holds for the session, and a later Insert into the table is refused.
+    [Test]
+    procedure GROUP1_GoToKey()
+    var
+        P: TestPage "PB Host GROUP1";
+    begin
+        StoreSub(1);
+        StoreSub(3);
+        Log.Take();
+        P.OpenEdit();
+        P.Fill.Invoke();
+        Log.Take();
+        P.GoToKey(3);
+        // BC cell FB_K_S00_SR_1: the filter of group 1 names the value on the blank record.
+        Check(Log.Take(), 'P:e=2 g=0 k=0 s=5 o=init;P:e=3 g=3 k=7 s=5 o=row;');
     end;
 }

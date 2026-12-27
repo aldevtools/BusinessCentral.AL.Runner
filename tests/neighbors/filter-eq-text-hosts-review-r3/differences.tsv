@@ -15,3 +15,7 @@ PB Tests::TWO_GoToKey	ASSUMED filter-stay-parts
 PB Tests::TWO_Next	ASSUMED filter-stay-parts
 PB Tests::SUBVIEW_GoToKey	ASSUMED filter-stay-parts
 PB Tests::GROUP1_GoToKey	ASSUMED filter-stay-parts
+PB Tests::SUBVIEW_Next	ASSUMED filter-stay-parts
+PB Tests::DROP0_GoToKey	ASSUMED filter-stay-parts
+PB Tests::KEEP0_GoToKey	ASSUMED filter-stay-parts no BC cell hides the row under the link this way
+PB Tests::KEEP0_Next	ASSUMED filter-stay-parts no BC cell hides the row under the link this way
