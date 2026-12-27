@@ -1,0 +1,314 @@
+// The edges of the two closed lists in xmlports/measured_elements.rs. The expected values of the three served tests are the BC 28.5
+// results of the cells B_FTD_C (cut to the elements used here; F holds the parent's Id), V_TopWhere_KeyVal and V_LinkWhere_KeyVal.
+// The two KeptAsMain tests have no cell and keep main's answer.
+codeunit 98019 "G1L Tests"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Break_FieldAfterIsNotPassed()
+    var
+        Blob: Record "G1C Blob" temporary;
+        S: Codeunit "G1E Set";
+        X: XmlPort "G1L Break Field";
+        OutS: OutStream;
+    begin
+        S.Fill(3);
+        Blob.Data.CreateOutStream(OutS, TextEncoding::UTF8);
+        X.SetDestination(OutS);
+        X.Export();
+        Saw(S.Finish(Blob),
+            '| P1 preC C11 C12 C13 C21 C22 C23 C31 C32 C33 F A | P2 preC | P3 preC C11 C12 C13 C21 C22 C23 C31 C32 C33 F A Z ' +
+            '#<R><P><K>1</K>' + Rows() + '<F>1</F><A>a</A></P><P><K>2</K></P><P><K>3</K>' + Rows() +
+            '<F>3</F><A>a</A></P><Z>z</Z></R>');
+    end;
+
+    [Test]
+    procedure KeptAsMain_BreakBelowParentWithMinOccurs()
+    var
+        Blob: Record "G1C Blob" temporary;
+        S: Codeunit "G1E Set";
+        X: XmlPort "G1L Break Zero Parent";
+        OutS: OutStream;
+    begin
+        S.Fill(1);
+        Blob.Data.CreateOutStream(OutS, TextEncoding::UTF8);
+        X.SetDestination(OutS);
+        X.Export();
+        Saw(S.Finish(Blob), 'preC A #<R><P><K>1</K><A>a</A></P></R>');
+    end;
+
+    [Test]
+    procedure Order_WithWhereAtTop()
+    var
+        Blob: Record "G1C Blob" temporary;
+        S: Codeunit "G1E Set";
+        V: Record "G1W Row";
+        X: XmlPort "G1L Top Where";
+        OutS: OutStream;
+    begin
+        S.Fill(2);
+        Blob.Data.CreateOutStream(OutS, TextEncoding::UTF8);
+        X.SetDestination(OutS);
+        V.SetCurrentKey(Val);
+        X.SetTableView(V);
+        X.Export();
+        Saw(S.Finish(Blob), 'pre(Id No) #<R><C><I>22</I></C><C><I>21</I></C><C><I>12</I></C><C><I>11</I></C></R>');
+    end;
+
+    [Test]
+    procedure Order_WithWhereLinked()
+    var
+        Blob: Record "G1C Blob" temporary;
+        S: Codeunit "G1E Set";
+        V: Record "G1W Row";
+        X: XmlPort "G1L Link Where";
+        OutS: OutStream;
+    begin
+        S.Fill(2);
+        Blob.Data.CreateOutStream(OutS, TextEncoding::UTF8);
+        X.SetDestination(OutS);
+        V.SetCurrentKey(Val);
+        X.SetTableView(V);
+        X.Export();
+        Saw(S.Finish(Blob),
+            'pre(Id No) pre(Id No) #<R><P><K>1</K><C><I>12</I></C><C><I>11</I></C></P>' +
+            '<P><K>2</K><C><I>22</I></C><C><I>21</I></C></P></R>');
+    end;
+
+    [Test]
+    procedure KeptAsMain_OrderWithWhereBelowUnlinkedTable()
+    var
+        Blob: Record "G1C Blob" temporary;
+        S: Codeunit "G1E Set";
+        V: Record "G1W Row";
+        X: XmlPort "G1L Nested Where";
+        OutS: OutStream;
+    begin
+        S.Fill(1);
+        Blob.Data.CreateOutStream(OutS, TextEncoding::UTF8);
+        X.SetDestination(OutS);
+        V.SetCurrentKey(Val);
+        X.SetTableView(V);
+        X.Export();
+        Saw(S.Finish(Blob), 'pre(Val Yes) #<R><P><K>1</K><C><I>11</I></C><C><I>12</I></C></P></R>');
+    end;
+
+    local procedure Rows(): Text
+    var
+        Doc: Text;
+        I: Integer;
+        J: Integer;
+    begin
+        for I := 1 to 3 do
+            for J := 1 to 3 do
+                Doc += '<C><CI>' + Format(I * 10 + J) + '</CI></C>';
+        exit(Doc);
+    end;
+
+    local procedure Saw(Got: Text; Expected: Text)
+    begin
+        if Got <> Expected then
+            Error('saw %1', Got);
+    end;
+}
+
+xmlport 98022 "G1L Break Field"
+{
+    Direction = Export;
+    UseRequestPage = false;
+    Encoding = UTF8;
+    schema
+    {
+        textelement(R)
+        {
+            tableelement(P; "G1W Par")
+            {
+                fieldelement(K; P.Id) { }
+                tableelement(C; "G1W Row")
+                {
+                    MinOccurs = Once;
+                    MaxOccurs = Unbounded;
+                    fieldelement(CI; C.Id) { }
+
+                    trigger OnPreXmlItem()
+                    begin
+                        S.Add('preC');
+                        if P.Id = 2 then
+                            currXMLport.Break();
+                    end;
+
+                    trigger OnAfterGetRecord()
+                    begin
+                        S.Add('C' + Format(C.Id));
+                    end;
+                }
+                fieldelement(F; P.Id)
+                {
+                    trigger OnBeforePassField()
+                    begin
+                        S.Add('F');
+                    end;
+                }
+                textelement(A)
+                {
+                    trigger OnBeforePassVariable()
+                    begin
+                        S.Add('A');
+                        A := 'a';
+                    end;
+                }
+
+                trigger OnAfterGetRecord()
+                begin
+                    S.Add('| P' + Format(P.Id));
+                end;
+            }
+            textelement(Z)
+            {
+                trigger OnBeforePassVariable()
+                begin
+                    S.Add('Z');
+                    Z := 'z';
+                end;
+            }
+        }
+    }
+
+    var
+        S: Codeunit "G1E Set";
+}
+
+xmlport 98023 "G1L Break Zero Parent"
+{
+    Direction = Export;
+    UseRequestPage = false;
+    Encoding = UTF8;
+    schema
+    {
+        textelement(R)
+        {
+            tableelement(P; "G1W Par")
+            {
+                MinOccurs = Zero;
+                fieldelement(K; P.Id) { }
+                tableelement(C; "G1W Row")
+                {
+                    MinOccurs = Once;
+                    MaxOccurs = Unbounded;
+                    fieldelement(CI; C.Id) { }
+
+                    trigger OnPreXmlItem()
+                    begin
+                        S.Add('preC');
+                        currXMLport.Break();
+                    end;
+
+                    trigger OnAfterGetRecord()
+                    begin
+                        S.Add('C' + Format(C.Id));
+                    end;
+                }
+                textelement(A)
+                {
+                    trigger OnBeforePassVariable()
+                    begin
+                        S.Add('A');
+                        A := 'a';
+                    end;
+                }
+            }
+        }
+    }
+
+    var
+        S: Codeunit "G1E Set";
+}
+
+xmlport 98024 "G1L Top Where"
+{
+    Direction = Export;
+    UseRequestPage = false;
+    Encoding = UTF8;
+    schema
+    {
+        textelement(R)
+        {
+            tableelement(C; "G1W Row")
+            {
+                SourceTableView = order(descending) where(Val = filter(> 1));
+                fieldelement(I; C.Id) { }
+
+                trigger OnPreXmlItem()
+                begin
+                    S.Add('pre(' + C.CurrentKey() + ' ' + Format(C.Ascending()) + ')');
+                end;
+            }
+        }
+    }
+
+    var
+        S: Codeunit "G1E Set";
+}
+
+xmlport 98025 "G1L Link Where"
+{
+    Direction = Export;
+    UseRequestPage = false;
+    Encoding = UTF8;
+    schema
+    {
+        textelement(R)
+        {
+            tableelement(P; "G1W Par")
+            {
+                fieldelement(K; P.Id) { }
+                tableelement(C; "G1W Row")
+                {
+                    LinkTable = P;
+                    LinkFields = ParentId = field(Id);
+                    SourceTableView = order(descending) where(Val = filter(> 1));
+                    fieldelement(I; C.Id) { }
+
+                    trigger OnPreXmlItem()
+                    begin
+                        S.Add('pre(' + C.CurrentKey() + ' ' + Format(C.Ascending()) + ')');
+                    end;
+                }
+            }
+        }
+    }
+
+    var
+        S: Codeunit "G1E Set";
+}
+
+xmlport 98026 "G1L Nested Where"
+{
+    Direction = Export;
+    UseRequestPage = false;
+    Encoding = UTF8;
+    schema
+    {
+        textelement(R)
+        {
+            tableelement(P; "G1W Par")
+            {
+                fieldelement(K; P.Id) { }
+                tableelement(C; "G1W Row")
+                {
+                    SourceTableView = order(descending) where(Val = filter(> 1));
+                    fieldelement(I; C.Id) { }
+
+                    trigger OnPreXmlItem()
+                    begin
+                        S.Add('pre(' + C.CurrentKey() + ' ' + Format(C.Ascending()) + ')');
+                    end;
+                }
+            }
+        }
+    }
+
+    var
+        S: Codeunit "G1E Set";
+}

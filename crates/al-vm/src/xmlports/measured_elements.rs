@@ -143,13 +143,7 @@ fn occurs(n: &ir::XmlNode) -> Option<Occurs> {
 
 /// Whether element `n` stands on a table of an app with `TableType = Normal`.
 fn normal_table(schema: &Schema, n: &ir::XmlNode) -> bool {
-    n.table.is_some_and(|t| {
-        schema.engine.program.objects[t].id.is_some_and(|id| id < 2_000_000_000)
-            && matches!(
-                schema.engine.object_facts[t].table_type,
-                None | Some(ir::TableType::Normal)
-            )
-    })
+    n.table.is_some_and(|t| schema.engine.is_normal_table_of_an_app(t))
 }
 
 /// Whether element `n` is a table element on the rows of a normal database table, without a SourceTableView.
