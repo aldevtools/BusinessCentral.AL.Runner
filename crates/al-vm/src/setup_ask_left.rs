@@ -97,13 +97,18 @@ impl BeforeAsk {
 
     /// The SingleInstance codeunits (object index) the code run since `self` changed, when it left nothing else, reads apart: like
     /// [`BeforeAsk::left_nothing`], inside a test method without handler functions, whose session always holds the rows of
-    /// [`HELD_IN_A_TEST`] and the bindings the login left (`only_login_bindings`). `None` when it left anything else, also in a
-    /// global of a codeunit that is not SingleInstance.
+    /// [`HELD_IN_A_TEST`]. Manual bindings other than the login's (`only_login_bindings`) may be live while no subscriber of an
+    /// instance they bound ran in that code ([`MarkedUses::ran_manual`]): a binding tells nothing to code that reaches
+    /// none of its instances' subscribers. `None` when it left anything else, also in a global of a codeunit that is not
+    /// SingleInstance.
     pub(crate) fn changed_singles(&self, session: &mut Session, uses: &MarkedUses) -> Option<BTreeSet<usize>> {
         let own = |s: &Session, field: &str| match field {
             "tx.open" => s.open_tx_line_but_any_read() == self.tx_but_any_read,
             // The handler functions of the test: with none bound, code that shows a dialog or runs a page raises.
             "ui_state" | "pages" => s.no_handler_bound() && s.handlers_line() == self.ui,
+            // The runner's own count of carried single instances no code has used yet (session_fields.rs): the ask or the
+            // trigger claiming one first sets the same `Instance::born` (single_track.rs).
+            "singles_unclaimed" => true,
             _ if HELD_IN_A_TEST.contains(&field) => true,
             _ => self.own_effect(s, field),
         };
@@ -114,11 +119,12 @@ impl BeforeAsk {
             ..left.change
         };
         let nothing_else = others == LeftChange::default() && left.group1.is_empty() && left.fields.is_none();
-        let login_bindings = session.only_login_bindings();
+        // A live binding other than the login's matters only once a subscriber of such an instance ran.
+        let no_foreign_binding_ran = session.only_login_bindings() || !uses.ran_manual;
         let store = session.store_mut();
         let rows = (store.tables_changed_since(self.since), store.virtual_write_pending());
         (nothing_else
-            && login_bindings
+            && no_foreign_binding_ran
             && !uses.wrote_not_single
             && rows == (Default::default(), false)
             && session.tx_ends_line() == self.ended)

@@ -114,10 +114,11 @@ pub fn temporal_value_error(nav: &str, text: &str, t: &RtType, from28: bool) -> 
     error(message, "Evaluate:Conversion")
 }
 
-/// The error of a Variant holding a value that is no Guid, `text` its Format text, put into a Guid field: from BC 28
-/// (`from28`) the Evaluate error, code Evaluate:Argument; before, the conversion error of a NavVariant, code Argument
-/// (corpus:"LT Y67 FV Tests" Validate_Into_G_B; al-vm `setrange_convert`).
-pub fn variant_guid_error(text: &str, from28: bool) -> Signal {
+/// The error of a value of the .NET type `nav` (`NavVariant` for one written as a Variant) that is no Guid, `text` its Format
+/// text, put into a Guid field: from BC 28 (`from28`) the Evaluate error, code Evaluate:Argument; before, the conversion error
+/// naming `nav`, code Argument (corpus:"LT Y67 FV Tests" Validate_Into_G_B; al-vm `setrange_convert`,
+/// [`typed_boolean_into_field`]).
+pub fn guid_value_error(nav: &str, text: &str, from28: bool) -> Signal {
     if from28 {
         error(
             format!("The value \"{text}\" can't be evaluated into type GUID."),
@@ -125,7 +126,7 @@ pub fn variant_guid_error(text: &str, from28: bool) -> Signal {
         )
     } else {
         error(
-            "Invalid Conversion. Source: NavVariant, Destination: NavGuid.".into(),
+            format!("Invalid Conversion. Source: {nav}, Destination: NavGuid."),
             "Argument",
         )
     }
@@ -203,12 +204,35 @@ pub enum WrittenArg {
     /// `FieldRef.Value(X)` or `FieldRef.Value := X`, `X` a local variable or by-value parameter of static type Integer
     /// (`FieldRef.ValueInteger#1`).
     FieldRefValueInteger,
+    /// `FieldRef.Value(X)`, `FieldRef.Value := X` or `FieldRef.Validate(X)`, `X` a local variable or by-value parameter of
+    /// static type Boolean (`FieldRef.ValueBoolean#1`, `FieldRef.ValidateBoolean#1`); `FieldRef.SetRange(X)` or
+    /// `FieldRef.SetFilter(Text, X)` of the same or of a literal (`FieldRef.SetRangeBoolean#1`, `FieldRef.SetFilterBoolean#1`).
+    FieldRefBoolean,
     /// `FieldRef.Value` or `FieldRef.Validate` of a value of static type Text, Code or Label.
     FieldRefText,
     /// The same of a value of static type Variant that is no `FieldRef.Value()` call.
     FieldRefVariant,
     /// The same of a `FieldRef.Value()` call.
     FieldRefFieldValue,
+}
+
+/// A Boolean written as such (not in a Variant) into a field of type `t`, in an en-US session: its ordinal in an Integer,
+/// BigInteger, Decimal or Option field, the error of the text `Yes` or `No` in a Date or Guid field, before BC 28 (`from28`)
+/// that of a NavBoolean. `None` for every other type. Pinned for false by corpus:"LT FRC Bool Date Tests"/BoolFalse_Big,
+/// corpus:"LT FRC Bool Date Tests"/BoolFalse_Int, corpus:"LT FRC Bool Date Tests"/BoolFalse_Dec,
+/// corpus:"LT FRC Bool Date Tests"/BoolFalse_Opt, corpus:"LT FRC Bool Date Tests"/BoolFalse_D and
+/// corpus:"LT FRC Bool Date Tests"/BoolFalse_G, for true by corpus:"LT FRC More Tests"/BoolTrue_Big,
+/// corpus:"LT FRC More Tests"/BoolTrue_Int, corpus:"LT FRC More Tests"/BoolTrue_Dec, corpus:"LT FRC More Tests"/BoolTrue_Opt,
+/// corpus:"LT FRC More Tests"/BoolTrue_D and corpus:"LT FRC More Tests"/BoolTrue_G. The callers gate on the measured call
+/// and field: al-vm `setrange_convert` (`SetRange`, `SetFilter`) and `fieldref_value_into` (`Value`, `Validate`).
+pub fn typed_boolean_into_field(b: bool, t: &RtType, from28: bool) -> Option<Result<Value, Signal>> {
+    let text = if b { "Yes" } else { "No" };
+    match t {
+        RtType::Integer | RtType::BigInteger | RtType::Decimal | RtType::Option(_) => number_into(i64::from(b), t),
+        RtType::Date => Some(Err(temporal_value_error("NavBoolean", text, t, from28))),
+        RtType::Guid => Some(Err(guid_value_error("NavBoolean", text, from28))),
+        _ => None,
+    }
 }
 
 /// The error trap a `FieldRef.Value` write runs directly in, as al-vm `fieldref_value_into` sees it.
@@ -264,7 +288,7 @@ pub struct FieldWrite {
 ///   FieldRef taken before the read (FvcIntegerIntoPkDateKeyRouteWrites.al:261-6309).
 ///
 /// Both frames measured the same values, so one match serves both. The cells' Variant is not served (al-sema
-/// `fieldref_value_written_id` says why). The record state, the route and the steps before the write are no
+/// `fieldref_local_value_id` says why). The record state, the route and the steps before the write are no
 /// fact. In the primary key corpus PRs 2220, 2259, 2273, 2276 and 2321 vary them. Outside it 1979's nine states, 2084's five and the six steps of corpus PR 2021 (merged, not yet pinned, at 9cc33b52,
 /// FvcIntegerIntoDateSteps.al:65-607, all 18 cells asserted: := X in both frames, Value(X) under asserterror) give the
 /// same answer. `None` for every other value, written form, field, record, frame, major or session: the caller converts
@@ -315,8 +339,8 @@ pub fn variant_into_field(v: &Value, t: &RtType, from28: bool, ctx: &dyn FormatC
     match t {
         RtType::Guid => match v {
             Value::Guid(_) => None,
-            _ if from28 => Some(Err(variant_guid_error(&text()?, true))),
-            _ => Some(Err(variant_guid_error("", false))),
+            _ if from28 => Some(Err(guid_value_error("NavVariant", &text()?, true))),
+            _ => Some(Err(guid_value_error("NavVariant", "", false))),
         },
         RtType::Date | RtType::Time | RtType::DateTime => temporal_into(v, t, from28, &evaluate_error, &unable),
         _ => match v {

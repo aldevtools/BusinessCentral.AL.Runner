@@ -81,6 +81,7 @@ fn app(id: &str, deps: &[&str], src: &str) -> AppSource {
 
 fn manifest(p: &str) -> Manifest {
     Manifest {
+        unsourced: Default::default(),
         implied_dependencies: Vec::new(),
         propagate_dependencies: None,
         listed_dependencies: None,
@@ -308,13 +309,13 @@ fn a_chain_member_of_the_next_suite_starts_with_fresh_single_instances() {
         &[
             SuiteRun {
                 name: "first".into(),
-                app: Some(0),
+                apps: Some(vec![0]),
                 runner: None,
                 driver: None,
             },
             SuiteRun {
                 name: "second".into(),
-                app: Some(1),
+                apps: Some(vec![1]),
                 runner: None,
                 driver: None,
             },

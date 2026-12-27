@@ -2,7 +2,8 @@
 //! where the looked-up control is (al-runner issue 7479; corpus:"CEM Lookup Tests", codeunit 99524).
 //! Pinned for a field of a top-level Card and for a field of a ListPart on a Document, in the exact shape of the pins
 //! (`relation_origin`, `pinned_origin`); every other shape keeps the closes and the write-back it had (only `LookupOK`
-//! writes, `TestPage.Close()` in the handler is refused). A veto of the close in the pinned shape is refused.
+//! writes, `TestPage.Close()` in the handler is refused). A veto of the close in the pinned shape is refused. A field of a
+//! List takes `TestPage.Close()` in the one shape of `relation_lookup_close_only.rs`.
 //!
 //! How the list page of a TableRelation lookup closes and what the lookup writes back, by where the
 //! control is (al-runner issue 7479, corpus:"CEM Lookup Tests"): a field of a top-level
@@ -17,7 +18,9 @@
 
 use super::pinned_shape::{PinnedCode, TestCall};
 use super::*;
+use al_builtins::builtin_id::BuiltinId;
 use al_builtins::page_op::PageMethod;
+use al_ir::{Arg, Expr, Place, Stmt};
 
 /// The start of the text of an error out of OnClosePage (`page_close`, corpus:"LT CC Page Leads"/TriggerError_OnQueryClosePage, corpus:"LT CC Page Leads"/TriggerError_OnClosePage).
 pub(crate) const CLOSING_ERRORS: &str = "One or more errors occurred while closing the page.";
@@ -35,6 +38,9 @@ pub enum RelationOrigin {
     Card,
     /// A field of a ListPart on a Document the test opened (corpus:"CEM Lookup Tests" `Doc.Lines.RefCode.Lookup()`, page CEM Doc).
     DocumentListPart,
+    /// A field of a List the test opened with OpenEdit, for a lookup whose handler only closes the page
+    /// (`relation_lookup_close_only.rs`, its only gate); `relation_origin` has no pin for it.
+    List,
 }
 
 /// What closed the relation's list page.
@@ -48,26 +54,18 @@ pub enum RelationClose {
     TestClose,
     /// The handler returned and the platform closed the page.
     Platform,
+    /// `CurrPage.Close()` closed the page, the whole body of the action the handler invoked.
+    ClosingAction,
+    /// Other code of the page closed it.
+    PageCode,
 }
 
 impl Session {
-    /// The pinned place of control `idx` of page `st`, bound to the table field `field`, whose lookup opens the list page `related`, or `None` for every other
-    /// shape (the lookup then closes and writes as before). Every fact of the pins is required (CemFixtures.al: pages CEM Card,
-    /// CEM Doc with CEM Lines Part, lookup page CEM Codes; corpus:"CEM Lookup Tests" opens the card and the document with OpenEdit only):
-    /// - the origin: a top-level Card, or a ListPart on a top-level Document, opened by the test with OpenEdit, neither modal
-    ///   nor in lookup mode, with no page extension and no subscriber;
-    /// - the control: a field of Rec declared by the page, with no trigger; its table field has no OnValidate or OnLookup
-    ///   trigger, and the table no extension and no subscriber;
-    /// - the lookup page: a List with `Editable = false` whose only code is its OnQueryClosePage and OnClosePage, whose controls
-    ///   are a repeater and fields of Rec without triggers (no action, no part), with no extension and no subscriber, over a
-    ///   table that runs no code (`page_code_is`).
-    pub(super) fn relation_origin(
-        &self,
-        st: &St,
-        idx: usize,
-        field: &ir::Field,
-        related: &St,
-    ) -> Result<Option<RelationOrigin>, Signal> {
+    /// Where the host page `st` of a relation lookup sits, for the places a pin or a cell names: a top-level Card or List, or
+    /// a ListPart on a top-level Document, opened by the test with OpenEdit; neither modal nor in lookup mode, with no page
+    /// extension and no subscriber. `None` for every other host. Owner of the host facts of `relation_origin` and
+    /// `relation_close_only`.
+    pub(super) fn relation_host(&self, st: &St) -> Option<RelationOrigin> {
         let engine = self.engine();
         let page_type = |s: &St| engine.object_facts[s.borrow().object as usize].page_type.clone();
         let plain_page = |s: &St| {
@@ -85,10 +83,15 @@ impl Session {
             (s.host.clone(), s.modal, s.lookup)
         };
         if modal || lookup || !plain_page(st) {
-            return Ok(None);
+            return None;
         }
-        let origin = match host {
-            None => (page_type(st) == Some(ir::PageType::Card) && opened_edit(st)).then_some(RelationOrigin::Card),
+        match host {
+            None if !opened_edit(st) => None,
+            None => match page_type(st) {
+                Some(ir::PageType::Card) => Some(RelationOrigin::Card),
+                Some(ir::PageType::List) => Some(RelationOrigin::List),
+                _ => None,
+            },
             Some((h, _)) => h.upgrade().and_then(|h| {
                 (opened_edit(&h)
                     && plain_page(&h)
@@ -96,22 +99,25 @@ impl Session {
                     && matches!(page_type(st), Some(ir::PageType::Other(t)) if t == "listpart"))
                 .then_some(RelationOrigin::DocumentListPart)
             }),
-        };
-        let Some(origin) = origin else {
-            return Ok(None);
-        };
-        let ctl = &page_of(&engine, st).controls[idx];
-        if !matches!(ctl.binding, ir::Binding::Field(_))
-            || ctl.kind != ir::ControlKind::Field
-            || ctl.owner.is_some()
-            || !ctl.triggers.is_empty()
-            || !ctl.ext_triggers.is_empty()
-        {
-            return Ok(None);
         }
-        let table = self.table(&self.page_rec(st))?;
-        let table_object = table.object as usize;
-        let field_ok = field.on_validate.is_none()
+    }
+
+    /// Control `idx` of page `st` is a field of Rec the page declares itself, with no trigger of its own or of an extension.
+    pub(super) fn relation_control_plain(&self, st: &St, idx: usize) -> bool {
+        let engine = self.engine();
+        let ctl = &page_of(&engine, st).controls[idx];
+        matches!(ctl.binding, ir::Binding::Field(_))
+            && ctl.kind == ir::ControlKind::Field
+            && ctl.owner.is_none()
+            && ctl.triggers.is_empty()
+            && ctl.ext_triggers.is_empty()
+    }
+
+    /// The table field `field` of page `st` has no OnValidate or OnLookup trigger, and its table no extension and no subscriber.
+    pub(super) fn relation_field_plain(&self, st: &St, field: &ir::Field) -> Result<bool, Signal> {
+        let engine = self.engine();
+        let table_object = self.table(&self.page_rec(st))?.object as usize;
+        Ok(field.on_validate.is_none()
             && field.on_lookup.is_none()
             && field.ext_before_validate.is_empty()
             && field.ext_after_validate.is_empty()
@@ -119,14 +125,46 @@ impl Session {
                 .table
                 .as_ref()
                 .is_some_and(|x| x.extensions.is_empty())
-            && !engine.events.any_subscriber_of(table_object);
-        let editable_false = engine.program.objects[related.borrow().object as usize]
+            && !engine.events.any_subscriber_of(table_object))
+    }
+
+    /// The page `related` declares `Editable = false`.
+    pub(super) fn relation_page_editable_false(engine: &Engine, related: &St) -> bool {
+        engine.program.objects[related.borrow().object as usize]
             .properties
             .iter()
             .find(|(k, _)| k.eq_ignore_ascii_case("Editable"))
-            .is_some_and(|(_, v)| v.trim().eq_ignore_ascii_case("false"));
-        let lookup_page = page_type(related) == Some(ir::PageType::List)
-            && editable_false
+            .is_some_and(|(_, v)| v.trim().eq_ignore_ascii_case("false"))
+    }
+
+    /// The pinned place of control `idx` of page `st`, bound to the table field `field`, whose lookup opens the list page `related`, or `None` for every other
+    /// shape (the lookup then closes and writes as before). Every fact of the pins is required (CemFixtures.al: pages CEM Card,
+    /// CEM Doc with CEM Lines Part, lookup page CEM Codes; corpus:"CEM Lookup Tests" opens the card and the document with OpenEdit only):
+    /// - the origin: a top-level Card, or a ListPart on a top-level Document, opened by the test with OpenEdit, neither modal
+    ///   nor in lookup mode, with no page extension and no subscriber;
+    /// - the control: a field of Rec declared by the page, with no trigger; its table field has no OnValidate or OnLookup
+    ///   trigger, and the table no extension and no subscriber;
+    /// - the lookup page: a List with `Editable = false` whose only code is its OnQueryClosePage and OnClosePage, whose controls
+    ///   are a repeater and fields of Rec without triggers (no action, no part), with no extension and no subscriber, over a
+    ///   table that runs no code (`page_code_is`).
+    pub(super) fn relation_origin(
+        &self,
+        st: &St,
+        idx: usize,
+        field: &ir::Field,
+        related: &St,
+    ) -> Result<Option<RelationOrigin>, Signal> {
+        let origin = match self.relation_host(st) {
+            Some(origin @ (RelationOrigin::Card | RelationOrigin::DocumentListPart)) => origin,
+            Some(RelationOrigin::List) | None => return Ok(None),
+        };
+        if !self.relation_control_plain(st, idx) {
+            return Ok(None);
+        }
+        let engine = self.engine();
+        let field_ok = self.relation_field_plain(st, field)?;
+        let lookup_page = engine.object_facts[related.borrow().object as usize].page_type == Some(ir::PageType::List)
+            && Self::relation_page_editable_false(&engine, related)
             && self.page_code_is(
                 related,
                 &PinnedCode {
@@ -145,7 +183,7 @@ impl Session {
     /// The pinned place of the relation's list page `st` while the handler stays inside the pinned calls: none, or `GoToKey`
     /// first, then nothing, `OK().Invoke()`, `Cancel().Invoke()` or `Close()` (corpus:"CEM Lookup Tests" `CemCodesModal` modes 0, 1, 2,
     /// 3, 11, 12, 13). After any other call the lookup closes and writes as before.
-    fn pinned_origin(st: &St) -> Option<RelationOrigin> {
+    pub(super) fn pinned_origin(st: &St) -> Option<RelationOrigin> {
         use PageMethod::{Cancel, Close, GoToKey, Invoke, OK};
         use TestCall::{Other, Page};
         let origin = {
@@ -156,6 +194,10 @@ impl Session {
             s.relation_origin?
         };
         let calls = Self::test_calls(st)?;
+        // The cells of a List measured a handler whose one call on the page is Close() (`relation_lookup_close_only.rs`).
+        if origin == RelationOrigin::List {
+            return (calls.as_slice() == [Page(Close)]).then_some(origin);
+        }
         let rest = match calls.as_slice() {
             [Page(GoToKey), rest @ ..] => rest,
             all => all,
@@ -180,10 +222,10 @@ impl Session {
         Ok(())
     }
 
-    /// `close_with` asks the relation's list page `st` to close: notes what asked (`via_action`: an action the handler
+    /// `close_with` asks the lookup page `st` of a relation to close: notes what asked (`via_action`: an action the handler
     /// invoked, `test_close`: `TestPage.Close()`, else the platform after the handler returned).
     pub(super) fn note_relation_close(&self, st: &St, requested: &str, test_close: bool, via_action: bool) {
-        if Self::pinned_origin(st).is_none() {
+        if st.borrow().lookup_kind != LookupKind::Relation {
             return;
         }
         st.borrow_mut().relation_close = Some(match (via_action, test_close) {
@@ -192,6 +234,48 @@ impl Session {
             (false, true) => RelationClose::TestClose,
             (false, false) => RelationClose::Platform,
         });
+    }
+
+    /// `CurrPage.Close()` closed page `st`: `note_relation_close` noted the platform, the code that asked is known here.
+    pub(super) fn note_relation_close_by_page_code(&self, st: &St) {
+        if st.borrow().relation_close == Some(RelationClose::Platform) {
+            st.borrow_mut().relation_close = Some(match self.running_action_only_closes(st) {
+                true => RelationClose::ClosingAction,
+                false => RelationClose::PageCode,
+            });
+        }
+    }
+
+    /// Whether the running action of page `st` is the measured one: its OnAction is `CurrPage.Close()` alone, and no page extension
+    /// or subscriber adds code (corpus-pr2804:"RLC Tests" Act_action, page "RLC Act Page").
+    fn running_action_only_closes(&self, st: &St) -> bool {
+        let (object, running) = {
+            let s = st.borrow();
+            (s.object as usize, s.running_action)
+        };
+        let engine = self.engine();
+        let page = page_of(&engine, st);
+        let Some(control) = running.map(|idx| &page.controls[idx]) else {
+            return false;
+        };
+        let own = control.owner.is_none_or(|owner| owner == object) && control.ext_triggers.is_empty();
+        let Some(routine) = control.trigger("onaction").filter(|_| own) else {
+            return false;
+        };
+        let close = BuiltinId::of("Page.Close#1");
+        let is_close = |s: &Stmt| {
+            matches!(
+                s,
+                Stmt::Expr(Expr::Builtin { id, receiver: Some(recv), args, .. })
+                    if Some(*id) == close && args.is_empty()
+                        && matches!(&**recv, Arg::Ref(Place::Global(g)) if *g == page.curr_page_slot)
+            )
+        };
+        let only_closes = engine.program.objects[object].routines[routine].body.read(|stmts| {
+            let mut code = stmts.iter().filter(|s| !matches!(s, Stmt::Pos(_) | Stmt::Assume(_)));
+            code.next().is_some_and(is_close) && code.next().is_none()
+        });
+        only_closes && !engine.events.any_subscriber_of(object)
     }
 
     /// The `Action` the relation's list page reports from a ListPart field: LookupOK for every close, OK, Cancel, Close()
@@ -210,7 +294,7 @@ impl Session {
     }
 
     /// Whether the lookup writes the row the relation's list page stands on into the control, for a page from a pinned place;
-    /// `None` for every other page (the caller writes on LookupOK only, as before). The page must have closed cleanly.
+    /// `None` for every other page (`relation_row_written` answers). The page must have closed cleanly.
     /// - From a Card field: every close but Cancel writes, also Close() and the platform's close after the handler returned,
     ///   although the page reports LookupCancel (corpus:"CEM Lookup Tests"/CardField_Lookup_HandlerReturns_NoError HandlerReturns `value=C1`, corpus:"CEM Lookup Tests"/CardField_Lookup_HandlerClose_NoError HandlerClose `value=C1`,
     ///   corpus:"CEM Lookup Tests"/CardField_Lookup_HandlerPicksC2Returns_NoError HandlerPicksC2Returns `value=C2`, corpus:"CEM Lookup Tests"/CardField_Lookup_HandlerPicksC2Close_NoError HandlerPicksC2Close `value=C2`, corpus:"CEM Lookup Tests"/CardField_Lookup_HandlerCancel_NoError HandlerCancel `value=`).
@@ -226,6 +310,8 @@ impl Session {
                 && match origin {
                     RelationOrigin::Card => how != RelationClose::Cancel,
                     RelationOrigin::DocumentListPart => how == RelationClose::Ok,
+                    // The handler only closes: nothing is written (corpus PR 2349, `relation_lookup_close_only.rs`).
+                    RelationOrigin::List => false,
                 },
         )
     }
@@ -277,7 +363,9 @@ impl Session {
     pub(super) fn relation_lookup_error(&mut self, related: &St, e: Signal) -> Result<Value, Signal> {
         let origin = Self::pinned_origin(related);
         let how = related.borrow().relation_close;
-        let (Some(_), Signal::Error(mut e)) = (origin, e.clone()) else {
+        // No cell of a List raises: its error goes on as it was.
+        let (Some(RelationOrigin::Card | RelationOrigin::DocumentListPart), Signal::Error(mut e)) = (origin, e.clone())
+        else {
             return Err(e);
         };
         let close_page_error = e.code == "TestWrapped" && e.message.starts_with(CLOSING_ERRORS);

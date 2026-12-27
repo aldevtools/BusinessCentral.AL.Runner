@@ -97,6 +97,7 @@ impl Session {
     ) -> Result<Value, Signal> {
         let (on, inst) = (receiver.clone(), running.clone());
         let outer_fresh = std::mem::replace(&mut self.report.fresh_receiver, fresh);
+        self.report.report_calls += 1;
         let builtin =
             |s: &mut Self| s.runner_logged_report_call((id, args), |s| s.report_builtin(id, receiver, args, running));
         let r = if !ENTRIES.contains(&id) {
@@ -111,6 +112,7 @@ impl Session {
             self.report.excel_sheets = outer;
             r
         };
+        self.report.report_calls -= 1;
         self.report.fresh_receiver = outer_fresh;
         // A method on a report variable rests on the assumption also when it reads no schema (`Language`).
         if let Some(Value::Codeunit(on)) = &on {

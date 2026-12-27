@@ -47,6 +47,7 @@ struct ChildParked {
     caught_errors: u64,
     /// The test session's group 1 filters, kept aside while the worker runs (`Group1Filters::enter_worker`).
     group1: crate::group1_sessions::Filters,
+    language: crate::session_language::ParkedLanguage,
 }
 
 /// A new dictionary with the entries of `v` (the worker gets its own copy of the parameters).
@@ -225,6 +226,7 @@ impl Session {
             error_scopes: std::mem::take(&mut self.error_scopes),
             caught_errors: std::mem::take(&mut self.caught_errors),
             group1: self.global_group1.enter_worker(),
+            language: self.language_enter_worker(),
         }
     }
 
@@ -237,6 +239,7 @@ impl Session {
         self.events.bindings = parked.bindings;
         self.session_id_override = parked.session_id_override;
         self.global_group1.leave_worker(parked.group1);
+        self.language_leave_worker(parked.language);
         self.error_scopes = parked.error_scopes;
         // A handler's close compares the count from before the handler ran (`caught_errors.rs`); where the worker caught an
         // error, it takes the cell of a handler that caught none, where the shared count took another path.
@@ -613,6 +616,8 @@ impl Session {
         }
         // Pinned by corpus:"LT UJ Page Ext Bg Tests" (was assumption `pageext-background-task-triggers`).
         al_builtins::native::refuse_unpinned(e, "OnPageBackgroundTaskError")?;
+        // The trigger may read the code alone, so a text that is not pinned is marked here, never refused.
+        e.mark_text();
         let mut handled = false;
         for (obj, routine, ext) in routines {
             let inst = match ext {

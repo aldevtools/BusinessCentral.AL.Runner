@@ -11,7 +11,7 @@
 //! `report-rendering-payload`; a `SaveAs` of the raised error is `save_trigger_error.rs`.
 
 use al_builtins::assumptions::{Assumption, assume};
-use al_builtins::json::{Handle, JsonNode, Scalar};
+use al_builtins::json::{Handle, JsonNode, Scalar, node_handle};
 use al_builtins::value::{LibraryValue, Value};
 
 use super::{Flow, Run, Session, Signal, TrigKind, unsupported};
@@ -178,7 +178,7 @@ fn members(payload: &Value) -> Option<Vec<(String, Handle)>> {
     let Value::Library(_, h) = payload else {
         return None;
     };
-    match &*h.borrow() {
+    match &*node_handle(h).borrow() {
         LibraryValue::Empty => Some(Vec::new()),
         LibraryValue::Json(c) if c.unpinned.is_none() => match &c.node {
             JsonNode::Object(m) => Some(m.clone()),

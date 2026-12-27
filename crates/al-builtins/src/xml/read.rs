@@ -3,7 +3,11 @@
 use super::*;
 
 pub(super) fn read_from_text(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
-    read_text_into(c, r, a, 1, Statement::Raises, true)
+    let read = read_text_into(c, r, a, 1, Statement::Raises, true)?;
+    if let (Value::Boolean(true), Value::Library(_, doc)) = (&read, &a[1]) {
+        format_node::mark_read_bare(doc);
+    }
+    Ok(read)
 }
 
 /// `XmlDocument.ReadFrom(Text, XmlReadOptions, var XmlDocument)`: the document reads as the form without options
@@ -59,6 +63,7 @@ pub(super) fn read_text_into(
     statement: Statement,
     raw_chars: bool,
 ) -> NResult {
+    emptied::mark_output(&a[out]);
     let text = arg_text(a, 0)?;
     match parse_document_detail(&text, true, raw_chars)? {
         Ok(doc) => {
@@ -98,6 +103,7 @@ pub(super) fn read_text_into(
 /// wrote, a UTF-8 document with a byte order mark). The encoding is the byte order mark's, else UTF-8;
 /// a UTF-16 document and bytes that are not UTF-8 are refused (not pinned).
 pub(super) fn read_from_stream(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> NResult {
+    emptied::mark_output(&a[1]);
     let (text, raw_chars) = match stream_text(c, &a[0]) {
         Ok(read) => read,
         Err(answer) => return answer,
@@ -121,7 +127,7 @@ fn stream_text(c: &mut dyn Ctx, stream: &Value) -> Result<(String, bool), NResul
             LibraryValue::InStream(s) => {
                 crate::stream_live_view::follow_for_read(s).map_err(Err)?;
                 crate::stream_borrowed::read_to_end(s);
-                (s.rest(), s.enc, s.pos)
+                (s.rest(), s.enc, s.pos.get())
             }
             _ => return Err(unsupported("XmlDocument.ReadFrom of something that is not an InStream")),
         },
@@ -198,6 +204,7 @@ fn measured_raw_chars_stream(facts: (bool, bool, bool, bool, crate::stream::Enco
 /// corpus:"LT XmT Doc ReadWrite" ReadFrom_InStream_Options_WhitespaceNodes and ReadFrom_InStream_Options_Invalid. The
 /// statement form of a read that fails is not pinned and is refused.
 pub(super) fn read_from_stream_options(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> NResult {
+    emptied::mark_output(&a[2]);
     // Both PreserveWhitespace values read as the stream form does.
     match a.get(1) {
         Some(Value::Library(..)) => {}

@@ -9,12 +9,20 @@
 //! UhUntouchedStreamsAfter.al); a RecordRef keeps what left it not open
 //! (`after_open_attempt`, `close`); called from `refs.rs` (`ref_op`, `recordref_op`).
 //! Entry points: `record_not_open`, `recordref_not_open_measured`, `after_open_attempt`,
-//! `get_table_variant_not_record`, `keyref_unassigned_measured`.
+//! `get_table_variant_not_record`, `keyref_unassigned_measured`, `fieldref_never_assigned_filter`.
+//!
+//! `Page.Run(Card, V)` with a Variant that holds a RecordRef that is not open, where corpus:"LT RUO Page Run Tests" (73482)
+//! measures it: `page_run_of_unopened_ref`, called from `pages/pageops.rs`.
 
 use crate::Session;
+use crate::ir::{Arg, Expr, Place};
+use al_builtins::assumptions::{Assumption, assume};
+use al_builtins::builtin_id::{BuiltinId, ids};
 use al_builtins::native::{AlError, Signal, unsupported};
 use al_builtins::recordref_closed::{ClosedBy, not_open};
-use al_builtins::value::{EmptiedRef, LibraryValue, RecordState, Value};
+use al_builtins::value::{EmptiedRef, LibraryValue, RecordState, RtType, Value};
+use std::cell::RefCell;
+use std::rc::Rc;
 
 /// "The record is not open." (code RecordNotOpened), the error of a RecordRef that is not open.
 pub(crate) fn record_not_open() -> Signal {
@@ -41,12 +49,7 @@ pub(crate) fn record_not_open() -> Signal {
 /// ran before that state had a name: those of `after`, and FieldCount.
 fn measured_member(id: &str, method: &str, lib: &LibraryValue, args: &[Value], used: bool) -> bool {
     use LibraryValue::{ClosedRecordRef, EmptiedRef as Emptied, Empty};
-    let row = matches!(
-        lib,
-        Empty
-            | Emptied(EmptiedRef::ZeroOpenedRecordRef)
-            | ClosedRecordRef(ClosedBy::Close | ClosedBy::GetOfBlankRecordId | ClosedBy::GetOfMissingRow)
-    );
+    let row = probe_state(lib);
     let after = matches!(
         lib,
         Empty
@@ -89,6 +92,22 @@ fn measured_member(id: &str, method: &str, lib: &LibraryValue, args: &[Value], u
         "FilterGroup" => row && (used && none || !used && matches!(args, [Value::Integer(2)])),
         _ => false,
     }
+}
+
+/// Whether the RecordRef `lib` is in one of the five states corpus:"LT RUO Probe"/MakeState builds that are not open: `Fresh`,
+/// `OpenZero`, `Closed`, `GetEmpty` and `GetMissing`.
+fn probe_state(lib: &LibraryValue) -> bool {
+    matches!(
+        lib,
+        LibraryValue::Empty
+            | LibraryValue::EmptiedRef(EmptiedRef::ZeroOpenedRecordRef)
+            | LibraryValue::ClosedRecordRef(ClosedBy::Close | ClosedBy::GetOfBlankRecordId | ClosedBy::GetOfMissingRow)
+    )
+}
+
+/// The Conversion error of a RecordRef that is not open, held by a Variant, where a record is wanted.
+pub(crate) fn not_open_into_record() -> Signal {
+    crate::transactions::al_error_code(al_builtins::ops::RECORD_REF_NOT_OPEN, "Conversion")
 }
 
 /// The sources of `CopyLinks` the probe passed (corpus:"LT UH Unopened RecordRef"/Try): the Record variable `Rec` and the RecordRef `Src`
@@ -186,12 +205,7 @@ impl Session {
     ) -> Result<crate::records::Rec, Signal> {
         match src {
             LibraryValue::RecordRef(r) => Ok(r.clone()),
-            l if not_open(l) && name.eq_ignore_ascii_case("RecordRef") && from_variant => {
-                Err(crate::transactions::al_error_code(
-                    "Unable to convert from Microsoft.Dynamics.Nav.Runtime.NavRecordRef to Microsoft.Dynamics.Nav.Runtime.INavRecordHandle.",
-                    "Conversion",
-                ))
-            }
+            l if not_open(l) && name.eq_ignore_ascii_case("RecordRef") && from_variant => Err(not_open_into_record()),
             _ => match self.get_table_variant_not_record(lib, arg).filter(|_| from_variant) {
                 Some(e) => Err(e),
                 None => unsupported("RecordRef.GetTable of a RecordRef that is not open"),
@@ -237,10 +251,10 @@ impl Session {
         let measured = match (lib, method) {
             (LibraryValue::Empty, "FieldCount" | "Active" | "Record") => args.is_empty(),
             (LibraryValue::Empty, "FieldIndex") => matches!(args, [Value::Integer(1)]),
-            // Only on the cleared variable itself (`keyref_receiver_measured`); a copy by assignment holds another state
-            // (`recordref_closed::keyref_assigned_copy`).
+            // Only on the cleared variable itself (`ref_receiver_measured`); a copy by assignment holds another state
+            // (`recordref_closed::ref_assigned_copy`).
             (LibraryValue::EmptiedRef(EmptiedRef::ClearedAssignedKeyRef), "Active") => {
-                args.is_empty() && self.keyref_receiver_local
+                args.is_empty() && self.ref_receiver_local
             }
             _ => false,
         };
@@ -261,19 +275,155 @@ impl Session {
 }
 
 impl Session {
-    /// Whether the receiver of a KeyRef method is the variable shape UhUntouchedStreamsAfter.al measured Active on after `Clear`: a declared
-    /// local variable of a procedure of a codeunit (corpus:"LT UH RecordRef After Calls"/TryKeyRef `TryKeyRef`, `KR: KeyRef`), named as such
+    /// The error of a filter member the corpus measured only on a FieldRef variable never assigned, on that variable itself: a
+    /// declared local of a codeunit procedure (`ref_receiver_measured`). `None` to go on: a FieldRef cleared, assigned from one
+    /// that holds no field or handed back by a `var` parameter or a builtin (`EmptiedRef::FieldRef`), another variable and another form keep
+    /// the answer of `refs.rs`.
+    /// - SetRange with one Integer or two Texts (corpus:"LT FrU Unassigned Filters"/Unassigned_SetRange_Forms) or two Integers
+    ///   (corpus:"LT PnD Unassigned FieldRef"/Unassigned_OtherMembers_B `setRange`), each written as a value of that type
+    ///   (`written`), not as a Variant or a `FieldRef.Value()`.
+    /// - SetFilter with an empty text, and GetRangeMax with its result used
+    ///   (corpus:"LT FrU Unassigned Filters"/Unassigned_SetFilter_GetFilter_Range).
+    /// - SetFilter with a filter text that is not empty and one Integer value, written as one
+    ///   (corpus:"LT PnD Unassigned FieldRef"/Unassigned_OtherMembers_B `setFilter`).
+    ///
+    /// The error names the FieldRef handle the call goes through, so the value of an argument is not part of the shape; an empty
+    /// Text among two is kept apart, as `refs.rs` keeps the one of `SetRange('')` apart.
+    pub(crate) fn fieldref_never_assigned_filter(
+        &self,
+        method: &str,
+        lib: &LibraryValue,
+        args: &[Value],
+        written: Option<crate::setrange_convert::Written>,
+    ) -> Option<Signal> {
+        if !(self.ref_receiver_local && matches!(lib, LibraryValue::Empty)) {
+            return None;
+        }
+        let typed = written == Some(crate::setrange_convert::Written::Typed);
+        let measured = match (method, args) {
+            ("SetRange", [Value::Integer(_)] | [Value::Integer(_), Value::Integer(_)]) => typed,
+            ("SetRange", [Value::Text(from), Value::Text(to)]) => typed && !from.is_empty() && !to.is_empty(),
+            ("SetFilter", [Value::Text(filter)]) => filter.is_empty(),
+            ("SetFilter", [Value::Text(filter), Value::Integer(_)]) => typed && !filter.is_empty(),
+            ("GetRangeMax", []) => self.ret_used,
+            _ => false,
+        };
+        measured.then(crate::refs::fieldref_not_initialized)
+    }
+
+    /// Whether the receiver of a KeyRef or FieldRef method is the variable shape the corpus measured Active on after `Clear`
+    /// (corpus:"LT UH RecordRef After Calls"/TryKeyRef `TryKeyRef`, `KR: KeyRef`) and the filter members of a FieldRef never assigned on
+    /// (corpus:"LT FrU Unassigned Filters"/TryMember, `Fld: FieldRef`): a declared local variable of a procedure of a codeunit, named as such
     /// (`blob_transfer::measured_local`). A parameter, a global, an array element and a returned value are not.
-    pub(crate) fn keyref_receiver_measured(&self, receiver: Option<&crate::ir::Arg>, f: &crate::Frame) -> bool {
+    pub(crate) fn ref_receiver_measured(&self, receiver: Option<&Arg>, f: &crate::Frame) -> bool {
         let slot = match receiver {
-            Some(
-                crate::ir::Arg::Ref(crate::ir::Place::Local(l))
-                | crate::ir::Arg::Value(crate::ir::Expr::Load(crate::ir::Place::Local(l))),
-            ) => *l,
+            Some(Arg::Ref(Place::Local(l)) | Arg::Value(Expr::Load(Place::Local(l)))) => *l,
             _ => return false,
         };
         let object = &self.engine.program.objects[f.object];
         crate::blob_transfer::measured_local(object.kind, &object.routines[f.routine], slot)
+    }
+}
+
+/// The value `:=` stores for `v`: a KeyRef cleared after it held a key and a FieldRef never assigned are another state in the
+/// target (`recordref_closed::ref_assigned_copy`), every other value is itself.
+pub(crate) fn ref_assigned(v: Value) -> Value {
+    use al_builtins::library_kind::LibraryKind;
+    let Value::Library(kind @ (LibraryKind::KeyRef | LibraryKind::FieldRef), cell) = &v else {
+        return v;
+    };
+    let copy = al_builtins::recordref_closed::ref_assigned_copy(kind, &cell.borrow());
+    match copy {
+        Some(copy) => Value::Library(kind.clone(), Rc::new(RefCell::new(copy))),
+        None => v,
+    }
+}
+
+/// The value a builtin leaves in a by-reference argument (`List.Get(1, F)`): a FieldRef never assigned is there as after `:=`
+/// ([`ref_assigned`]), since the corpus measured only a variable nothing was stored in.
+pub(crate) fn fieldref_handed_out(v: Value) -> Value {
+    match v {
+        Value::Library(al_builtins::library_kind::LibraryKind::FieldRef, _) => ref_assigned(v),
+        v => v,
+    }
+}
+
+/// Whether a native called on `recv` asks where its receiver stands (`Session::ref_receiver_local`): a KeyRef method, and a
+/// method of a FieldRef never assigned, which runs no AL code.
+pub(crate) fn reads_receiver_local(recv: Option<&Value>) -> bool {
+    use al_builtins::library_kind::LibraryKind;
+    match recv {
+        Some(Value::Library(LibraryKind::KeyRef, _)) => true,
+        Some(Value::Library(LibraryKind::FieldRef, l)) => matches!(&*l.borrow(), LibraryValue::Empty),
+        _ => false,
+    }
+}
+
+/// Whether a call of builtin `id` is a static `Page.Run` whose record is written as a local variable, a parameter or a global of
+/// type Variant (`args` as written, `ty` the declared type of such a place). For [`Session::page_run_of_unopened_ref`]: the value
+/// does not show it, because a RecordRef passed directly, which BC's compiler rejects and the checker lets through in some forms
+/// (al-sema `check/recordref_record_arg.rs`), arrives as the same value.
+pub(crate) fn page_run_names_variant<'t>(
+    id: BuiltinId,
+    args: &[Arg],
+    ty: impl Fn(&Place) -> Option<&'t RtType>,
+) -> bool {
+    matches!(
+        id,
+        ids::PAGE_RUN_2 | ids::PAGE_RUN_3 | ids::PAGE_RUN_4 | ids::PAGE_RUN_5
+    ) && matches!(args.get(1), Some(Arg::Ref(p) | Arg::Value(Expr::Load(p))) if matches!(ty(p), Some(RtType::Variant)))
+}
+
+/// `Page.Run(Card, V)` with a Variant `V` that holds a RecordRef that is not open.
+impl Session {
+    /// Whether the static `Page.Run` of page `id` with `argc` arguments, whose record is the RecordRef `lib`, raises
+    /// [`not_open_into_record`] before a page opens. Pinned by corpus:"LT RUO Page Run Tests"/Card_NeverOpened,
+    /// corpus:"LT RUO Page Run Tests"/Card_AfterOpenZero, corpus:"LT RUO Page Run Tests"/Card_Closed,
+    /// corpus:"LT RUO Page Run Tests"/Card_AfterGetEmpty and corpus:"LT RUO Page Run Tests"/Card_AfterGetMissing (BC 27.5, 28.5
+    /// and 29.0). Served as they run it, and refused otherwise:
+    /// - `Page.Run(Id, V)` with no field number, `V` declared as a Variant (`from_variant`, [`page_run_names_variant`]),
+    /// - a RecordRef in one of the five states ([`probe_state`]),
+    /// - in a test method not under `TransactionModel::None`, with no handler function and no pending `TestPage.Trap`; install code has no test method,
+    /// - page `id` declares `PageType = Card` and a SourceTable, neither the page nor the table temporary.
+    ///
+    /// ASSUMED page-run-unopened-ref-into-variant, on every answer: the pinned cells do `V := R` with the `R` that came to be not
+    /// open, on the page's own table. A RecordRef that is not open keeps neither the way it came into the Variant (an argument, a
+    /// function result, an array, a List, a copy) nor its table, so the pinned shape cannot be told from the ones only the open
+    /// probe has. Refused: one bound to a `var` Variant parameter (`VariantRefs::note_bound_to_var`).
+    pub(crate) fn page_run_of_unopened_ref(
+        &self,
+        id: i32,
+        argc: usize,
+        from_variant: bool,
+        lib: &Rc<RefCell<LibraryValue>>,
+    ) -> bool {
+        let state = &*lib.borrow();
+        let served = from_variant
+            && argc == 2
+            && probe_state(state)
+            && !self.variant_refs.bound_to_var(lib)
+            && self.in_test_without_handlers()
+            && self.tx_model != crate::TxModel::None
+            && self.pages.traps.is_empty()
+            && self.is_card_on_a_stored_table(id);
+        if served {
+            assume(Assumption::PageRunUnopenedRefIntoVariant);
+        }
+        served
+    }
+
+    /// Whether `id` is a compiled page that declares `PageType = Card`, no `SourceTableTemporary` and a SourceTable of no
+    /// special `TableType`.
+    fn is_card_on_a_stored_table(&self, id: i32) -> bool {
+        let heads = self.engine.program.objects.heads();
+        let is_page = |o: &al_ir::ObjectHead| o.is_kind(al_ir::ObjKind::Page) && o.id == u32::try_from(id).ok();
+        let Some(page) = heads.iter().position(is_page) else {
+            return false;
+        };
+        let facts = &self.engine.object_facts;
+        facts[page].page_type == Some(al_ir::PageType::Card)
+            && self.object_property(page, "SourceTableTemporary").is_none()
+            && (heads[page].rec_table).is_some_and(|t| facts[t as usize].table_type.is_none())
     }
 }
 
