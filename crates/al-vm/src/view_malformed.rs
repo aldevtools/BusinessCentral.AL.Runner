@@ -402,8 +402,9 @@ impl Session {
                 let split_alike = conditions_of_the_reader(text).is_some_and(|c| c.len() == kept.conditions.len());
                 let quotes = || format!("SetView with quotes in several values: `{view}`");
                 let doubt = kept.doubtful.take().or_else(|| (!split_alike).then(quotes));
-                // A wrong number of directions raises in the reader too. Where nothing else needs another text, a doubt leaves
-                // that error and the key the record has: no cell has the key beside it.
+                // Where nothing else needs another text, a doubt gives the view to the reader as written. The reader counts the
+                // fields of SORTING, not of the key: with another number it raises and keeps the key, with that number it sets
+                // the view. No cell has a longer key beside a doubt, so that view is not raised here.
                 if kept.rewritten {
                     kept.unknown = doubt;
                 } else {
