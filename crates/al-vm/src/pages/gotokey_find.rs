@@ -102,7 +102,8 @@ impl Session {
     }
 
     /// Back to the row the walk started from. A card reads the rows from the first one again
-    /// (corpus:"W1 Nav Tests"/GoToKey_Card_WhichRowsAreRead `goto_99_miss`).
+    /// (corpus:"W1 Nav Tests"/GoToKey_Card_WhichRowsAreRead `goto_99_miss`), unless the walk read the one row of a `=>`
+    /// cell (`missed_move_read_its_one_row`).
     fn go_back_after_miss(&mut self, st: &St, walk: Option<MissWalk>) -> Result<(), Signal> {
         let Some(MissWalk {
             before: (fields, cursor, draft),
@@ -112,7 +113,12 @@ impl Session {
             return Ok(());
         };
         let rec = self.page_rec(st);
-        if !self.is_list(st) && st.borrow().host.is_none() && cursor == Cursor::Row && !draft {
+        if !self.is_list(st)
+            && st.borrow().host.is_none()
+            && cursor == Cursor::Row
+            && !draft
+            && !self.missed_move_read_its_one_row(st)?
+        {
             let origin = self.table(&rec)?.primary_key(&fields);
             self.walk_card_rows(st, Some(&origin))?;
         }

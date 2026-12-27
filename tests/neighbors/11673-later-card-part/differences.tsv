@@ -1,7 +1,0 @@
-# key	entry
-NB Tests::Cards_AutoFormatColumn	ASSUMED listplus-load-lines-first-read-forward (corpus PR 2661)
-NB Tests::Cards_OneCard	ASSUMED listplus-load-lines-first-read-forward (corpus PR 2661)
-NB Tests::Cards_OpenEdit	ASSUMED listplus-load-lines-first-read-forward (corpus PR 2661)
-NB Tests::Cards_OpenView	ASSUMED listplus-load-lines-first-read-forward (corpus PR 2661)
-NB Tests::Cards_RunModalWithRecord	ASSUMED listplus-load-lines-first-read-forward (corpus PR 2661)
-NB Tests::Lists_OpenEdit	ASSUMED listplus-load-lines-first-read-forward (corpus PR 2039)
