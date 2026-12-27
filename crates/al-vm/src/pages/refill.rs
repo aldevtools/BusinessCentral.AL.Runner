@@ -342,13 +342,16 @@ impl Session {
             }
         }
         if route == RowRoute::Assumed {
-            // From a view longer than a load only two new rows are measured.
+            // From a view longer than a load two new rows are measured; more are refused.
             if long_view && rows.len() > 2 {
                 return unsupported(
                     "an action on a temporary Worksheet without OnAfterGetCurrRecord that refilled it to two rows or more, a row the client held being gone (its reads are not built)",
                 );
             }
-            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TempWorksheetRefillReadOrder);
+            // One new row is read as main reads it.
+            if rows.len() > 1 {
+                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TempWorksheetRefillReadOrder);
+            }
         }
         self.read_rows_from_first_again(st, &rec, &rows, true)?;
         // From a view longer than a load the client reads the two rows, and the first, once more

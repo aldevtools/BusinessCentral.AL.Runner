@@ -332,6 +332,103 @@ page 50102 "WRN List"
     end;
 }
 
+page 50108 "WRN Temp List"
+{
+    PageType = List;
+    SourceTable = "WRN Row";
+    SourceTableTemporary = true;
+    InsertAllowed = false;
+    ModifyAllowed = false;
+    DeleteAllowed = false;
+
+    layout
+    {
+        area(Content)
+        {
+            field(Zone; Zone)
+            {
+                trigger OnValidate()
+                begin
+                    Refill();
+                    CurrPage.Update(false);
+                end;
+            }
+            repeater(Lines)
+            {
+                Editable = false;
+                field(RowKey; Rec."Key") { }
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(ToFirst)
+            {
+                trigger OnAction()
+                begin
+                    Cfg.Log('T');
+                    if Rec.FindFirst() then;
+                end;
+            }
+            action(Fill)
+            {
+                trigger OnAction()
+                begin
+                    Refill();
+                    CurrPage.Update(false);
+                end;
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        I: Integer;
+    begin
+        for I := 1 to Cfg.AtOpen() do
+            Add(I * 10);
+        if Rec.FindFirst() then;
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Cfg.Log('R' + Format(Rec."Key"));
+    end;
+
+    var
+        Cfg: Codeunit "WRN Cfg";
+        Zone: Code[10];
+
+    local procedure Refill()
+    var
+        I: Integer;
+    begin
+        Cfg.Log('T');
+        if not Cfg.Keep() then begin
+            Rec.Reset();
+            Rec.DeleteAll();
+            for I := 1 to Cfg.After() do
+                Add(100 + I);
+        end;
+        if Rec.FindFirst() then;
+        if Cfg.Last() then
+            if Rec.FindLast() then;
+        if Cfg.Filtered() then
+            Rec.SetFilter("Key", '>0');
+    end;
+
+    local procedure Add(NewKey: Integer)
+    begin
+        if Rec.Get(NewKey) then
+            exit;
+        Rec."Key" := NewKey;
+        Rec.Insert();
+    end;
+}
+
 page 50103 "WRN Stored"
 {
     PageType = Worksheet;
@@ -1145,6 +1242,34 @@ codeunit 50110 "WRN Tests"
         Ws.OpenEdit();
         Ws.First();
         Ws.Next();
+        Cfg.Take();
+        Ws.Fill.Invoke();
+        Ws.First();
+        Ws.RowKey.AssertEquals(101);
+        Ws.Close();
+    end;
+
+    [Test]
+    procedure Gone_Action_OneRowFromFirst()
+    var
+        Ws: TestPage "WRN Sheet";
+    begin
+        Cfg.Setup(2, 1);
+        Ws.OpenEdit();
+        Cfg.Take();
+        Ws.Fill.Invoke();
+        Ws.First();
+        Ws.RowKey.AssertEquals(101);
+        Ws.Close();
+    end;
+
+    [Test]
+    procedure Gone_Action_OneRowFromFirstList()
+    var
+        Ws: TestPage "WRN Temp List";
+    begin
+        Cfg.Setup(2, 1);
+        Ws.OpenEdit();
         Cfg.Take();
         Ws.Fill.Invoke();
         Ws.First();

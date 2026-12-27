@@ -80,17 +80,18 @@ impl Session {
             let s = st.borrow();
             (s.opened_by_test, s.window.len() >= 2)
         };
+        // Every measured route that runs under the assumption is on a Worksheet.
+        let sheet = plain && self.is_worksheet(st);
         let route = match step {
             Step::First if plain && !by_test && held_first => RowRoute::Pinned,
-            Step::None if plain && by_test && several && held_first => RowRoute::Assumed,
-            Step::UnreadNext if plain && by_test && several && later_unread => RowRoute::Assumed,
+            Step::None if sheet && by_test && several && held_first => RowRoute::Assumed,
+            Step::UnreadNext if sheet && by_test && several && later_unread => RowRoute::Assumed,
             Step::None | Step::First | Step::UnreadNext | Step::SetFromOpen | Step::Other => RowRoute::Unbuilt,
         };
         let read = reads_rows
             && route == RowRoute::Assumed
             && later_unread
             && self.temp_refill_source(st)
-            && self.is_worksheet(st)
             && self.declares(st, "onaftergetrecord")
             && !self.declares(st, "onaftergetcurrrecord");
         // Whether the view is longer than a load decides how a refill to two rows is read; counted before the action.
