@@ -334,3 +334,41 @@ fn the_platform_s_system_flowfields_keep_a_table_measured() {
     table.fields.push(user_name);
     assert!(measured_reads(&l, t).is_some());
 }
+
+// al-runner corpus bump, codeunit 75438 "LT NCI Subs" (TryRef, TryMs): a RecordRef the routine only reads raises no
+// table event, also when its table number is known only at run time (a table number known statically still keeps that
+// table). One write, one Validate or one RecordRef handed on keeps the full reach.
+#[test]
+fn a_recordref_the_routine_only_reads_keeps_no_table() {
+    let reads = "procedure P() var Ref: RecordRef; Copy: RecordRef; F: FieldRef; Id: RecordId; No: Integer; V: Text; \
+        begin Ref.Open(No); Ref.Open(No, false, 'X'); Ref.ChangeCompany('X'); F := Ref.Field(1); F.Value := 'A'; \
+        V := F.Value; F.SetFilter('<>%1', 'A'); F.SetRange('A'); if Ref.IsEmpty() then; No := Ref.Count(); \
+        if Ref.FindFirst() then; if Ref.FindLast() then; if Ref.Find('=') then; Id := Ref.RecordId(); \
+        if Ref.Get(Id) then; if Ref.FindSet() then repeat until Ref.Next() = 0; Copy := Ref.Duplicate(); \
+        V := Ref.Field(2).Value; Clear(F); Ref.Close(); end;";
+    assert_eq!(kept_co("", reads), Some(false));
+    assert_eq!(
+        kept_co(
+            "",
+            "procedure P() var Ref: RecordRef; begin Ref.Open(Database::Co); if Ref.IsEmpty() then; end;"
+        ),
+        Some(true)
+    );
+    for more in [
+        "Ref.Insert();",
+        "Ref.Modify();",
+        "Ref.Delete();",
+        "Ref.Field(1).Validate('A');",
+        "F := Ref.Field(1); F.Validate();",
+        "Q(Ref);",
+        "Q2(Ref.Field(1));",
+        "V := Ref;",
+        "Ref := V;",
+    ] {
+        let body = format!(
+            "procedure P() var Ref: RecordRef; F: FieldRef; V: Variant; No: Integer; begin Ref.Open(No); {more} end; \
+             procedure Q(var R: RecordRef) begin end; procedure Q2(F: FieldRef) begin end;"
+        );
+        assert_eq!(kept_co("", &body), None, "{more}");
+    }
+}
