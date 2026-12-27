@@ -83,6 +83,7 @@ impl Session {
                     );
                 }
                 let rec = self.page_rec(st);
+                crate::records::write_call_xrec::note_buffer_read(&rec, Some(pos));
                 // The row the client shows of a part the host's code moved Rec of (`PageState::client_row`).
                 let shown = st.borrow().client_row.as_ref().map(|row| row[pos].clone());
                 let v = shown.unwrap_or_else(|| rec.borrow().fields[pos].clone());
@@ -90,7 +91,7 @@ impl Session {
                 if let Some(why) = v.unknown() {
                     return unsupported(why.to_string());
                 }
-                self.relation_field_no_row_read(
+                self.row_value_read(
                     &rec,
                     Some(pos),
                     rfn::Reader::PageControl(self.field_page_open(st), read),
@@ -992,7 +993,7 @@ impl Session {
     /// `AssertEquals for Field: <control> Expected = '<expected>', Actual = '<actual>'`.
     pub(super) fn control_assert_equals(&mut self, st: &St, idx: usize, args: &mut [Value]) -> Result<Value, Signal> {
         let actual = self.control_value(st, idx)?;
-        let no_row = self.shows_no_row(st, idx) && !self.emptied_list_shows_value(st, idx)?;
+        let no_row = self.shows_no_row(st, idx) && !self.emptied_list_shows_value(st, idx);
         let actual_text = if no_row || self.failed_step_reads_blank(st, idx) {
             String::new()
         } else {
@@ -1260,11 +1261,10 @@ impl Session {
 
     /// A boolean control property, evaluated now: a literal, a routine, or `default`.
     pub(super) fn prop_bool_now(&mut self, st: &St, idx: usize, name: &str, default: bool) -> Result<bool, Signal> {
-        let engine = self.engine();
-        match page_of(&engine, st).controls[idx].prop(name) {
+        match self.control_expression_prop(st, idx, name) {
             None => Ok(default),
-            Some(ir::PropVal::Lit(v)) => lit_bool(name, v),
-            Some(routine) => match self.prop_routine_value(st, idx, routine)? {
+            Some(ir::PropVal::Lit(v)) => lit_bool(name, &v),
+            Some(routine) => match self.prop_routine_value(st, idx, &routine)? {
                 Some(v) => ops::truthy(&v),
                 None => Ok(default),
             },
@@ -1352,6 +1352,7 @@ impl Session {
     /// [`Self::test_page_caption`]; `extensions` false leaves out the caption the extensions of the page give it.
     pub(super) fn test_page_caption_from(&mut self, st: &St, extensions: bool) -> Result<String, Signal> {
         self.refuse_kept_open_caption(st)?;
+        self.caption_setting_read(st)?;
         let object = st.borrow().object as usize;
         let assigned = st.borrow().caption.is_some();
         // An assigned caption stands, so the extensions' caption is not read (and leaves no assumption).
@@ -1757,8 +1758,7 @@ impl Session {
     /// kept, not pinned (Tests-ERM 134117 T200_WorkTypeVariantCodeOnSalesPriceListLineResource,
     /// T205_WorkTypeVariantCodeOnPurchasePriceListLineResource read it on a line added with New and Lookup).
     pub(super) fn row_prop_bool(&mut self, st: &St, idx: usize, name: &str, default: bool) -> Result<bool, Signal> {
-        let engine = self.engine();
-        if matches!(page_of(&engine, st).controls[idx].prop(name), Some(p) if !matches!(p, ir::PropVal::Lit(_)))
+        if matches!(self.control_expression_prop(st, idx, name), Some(p) if !matches!(p, ir::PropVal::Lit(_)))
             && self.in_repeater(st, idx)
             && self.declares(st, "onaftergetrecord")
             && st.borrow().cursor == Cursor::Row
@@ -1875,13 +1875,7 @@ impl Session {
         } else {
             self.ext_column_shown(st, idx) || st.borrow().frozen_visible.get(idx).copied().unwrap_or(true)
         };
-        let mut visible = own;
-        let mut parent = page.controls[idx].parent;
-        while let Some(p) = parent {
-            visible &= self.prop_bool_now(st, p, "visible", true)?;
-            parent = page.controls[p].parent;
-        }
-        Ok(visible)
+        Ok(self.groups_visible(st, idx)? && own)
     }
 
     /// Evaluates every control's Visible once, at open (`PageState::frozen_visible`), after OnOpenPage and before the first row's

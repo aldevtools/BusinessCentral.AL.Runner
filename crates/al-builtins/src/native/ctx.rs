@@ -209,6 +209,10 @@ pub struct FieldTarget {
 /// The bytes `File.Open` opens and the placeholder mark they open with ([`Ctx::fs_read_to_open`]).
 pub type OpenedFile = (Vec<u8>, Option<std::sync::Arc<str>>);
 
+/// What al-runner answers to `Session.ApplicationIdentifier()`
+/// (corpus:"Probe Environment Contracts"/SystemFunctions_Answers, at the pin).
+pub const DEFAULT_APPLICATION_IDENTIFIER: &str = "NAV";
+
 pub trait Ctx: FormatCtx {
     /// Gives `request` to the running test's `[HttpClientHandler]` and answers the response it filled; raises the
     /// policy error without one. No request ever reaches a network.
@@ -528,6 +532,11 @@ pub trait Ctx: FormatCtx {
     fn session_op(&mut self, id: crate::builtin_id::BuiltinId, _args: &mut [Value]) -> Result<Value, Signal> {
         Err(Signal::unsupported(format!("builtin {id} needs a session")))
     }
+    /// The language of the text of a refused mocked HTTP status, the only text measured for this rule: the `GlobalLanguage(n)` of the calls that still run, which is not always
+    /// what `GlobalLanguage()` answers. `None` where it is not known. English where the context has no session.
+    fn platform_text_language(&self) -> Option<i32> {
+        Some(1033)
+    }
     /// The language id, locale id and Windows time zone name of the running session, which
     /// `SessionSettings.Init` reads. `None` where the context has no host.
     fn session_locale(&self) -> Option<(i32, i32, String)> {
@@ -625,6 +634,11 @@ pub trait Ctx: FormatCtx {
     /// Whether an install routine runs in BC's install session, which has no client (al-vm `set_install_without_client`).
     fn install_without_client(&self) -> bool {
         false
+    }
+    /// What `Session.ApplicationIdentifier()` answers: 'NAV', except in a run compared with a sandbox server that
+    /// measured another value (registry.rs).
+    fn application_identifier(&self) -> String {
+        DEFAULT_APPLICATION_IDENTIFIER.to_string()
     }
     /// Whether a test codeunit is being run by the test runner (under TestIsolation = Codeunit).
     fn in_test_run(&self) -> bool {

@@ -246,7 +246,7 @@ const METHODS: &[(&str, &str)] = &[
     ),
     (
         "TextBuilder",
-        "Append AppendFieldValue AppendLine AppendVariant Capacity Clear EnsureCapacity Insert Length \
+        "Append AppendFieldValue AppendLine Capacity Clear EnsureCapacity Insert Length \
          MaxCapacity Remove Replace ToText",
     ),
     (

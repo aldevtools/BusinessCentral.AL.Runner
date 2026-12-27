@@ -273,25 +273,22 @@ fn month_and_weekday_names_measured_by_the_reporter() {
         ("W31f", f(1031, mar, "<Weekday Text>"), "Freitag"),
         ("W31t2", f(1031, aug, "<Weekday Text,2>"), "Di"),
         ("D30", f(1030, aug, "<Day,2>. <Month Text> <Year4>"), "06. august 2024"),
+        // corpus:"LT GL Month Weekday"/MonthText_Danish1030, corpus:"LT GL Month Weekday"/WeekdayText_German1031.
+        ("OtherMonth", f(1030, "DMY2Date(15, 1, 2024)", "<Month Text>"), "januar"),
+        (
+            "OtherWeekday",
+            f(1031, "DMY2Date(17, 3, 2024)", "<Weekday Text>"),
+            "Sonntag",
+        ),
     ];
     let mut bodies: Vec<(&str, &str)> = cells.iter().map(|(n, b, _)| (*n, b.as_str())).collect();
-    let (n1, n2, n3) = (
-        f(1030, "DMY2Date(15, 1, 2024)", "<Month Text>"),
-        f(1044, mar, "<Month Text,5>"),
-        f(1031, "DMY2Date(17, 3, 2024)", "<Weekday Text>"),
-    );
-    bodies.extend([
-        ("OtherMonth", n1.as_str()),
-        ("OtherWidth", n2.as_str()),
-        ("OtherWeekday", n3.as_str()),
-    ]);
+    let width = f(1044, mar, "<Month Text,5>");
+    bodies.push(("OtherWidth", width.as_str()));
     let o = tests(&bodies);
     for (n, _, v) in &cells {
         reports(&o, n, v, None);
     }
-    refused(&o, "OtherMonth");
     refused(&o, "OtherWidth");
-    refused(&o, "OtherWeekday");
 }
 
 // al-runner issue 8200: the Evaluate and Format cells (the CalcDate message cells refuse).
@@ -522,8 +519,9 @@ fn option_non_member_neighbors() {
     src += "}\n";
     let o = run(&src);
     // The `|` and `<>` forms are pinned (corpus:"LT GL Filter NonMember"/Option_NonMember_English1033); a caption names its member
-    // (corpus:"LT GL Filter NonMember"/OptionCaption_NonMember_English1033), so `First` raises no error; the blank-first field and FieldRef.SetFilter rest on `option-caption-filter`
-    // (corpus PR 1861, format-evaluate/OptionEnumTextConversion.al:991, :1016).
+    // (corpus:"LT GL Filter NonMember"/OptionCaption_NonMember_English1033), so `First` raises no error; the blank-first field is pinned
+    // (corpus:"LT OT Filter Tests"/FilterRecord_OptionNoOptionCaptionAndEnum), FieldRef.SetFilter on a field without OptionCaption rests on
+    // `option-caption-filter`.
     let outcome = |name: &str| get(&o, name);
     assert_eq!(outcome("Alternatives"), ("Pass", &[][..]));
     assert_eq!(outcome("NotEqual"), ("Pass", &[][..]));
@@ -536,13 +534,8 @@ fn option_non_member_neighbors() {
             &[][..]
         )
     );
-    for name in ["BlankMember", "FieldRef"] {
-        assert_eq!(
-            outcome(name),
-            ("Pass", &[Assumption::OptionCaptionFilter][..]),
-            "{name}"
-        );
-    }
+    assert_eq!(outcome("BlankMember"), ("Pass", &[][..]));
+    assert_eq!(outcome("FieldRef"), ("Pass", &[Assumption::OptionCaptionFilter][..]));
     for name in ["LeadingBlank", "TrailingBlank", "Placeholder"] {
         refused(&o, name);
     }

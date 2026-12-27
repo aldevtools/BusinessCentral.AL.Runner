@@ -166,7 +166,10 @@ impl Session {
         let Some((part_idx, part)) = Self::only_part_asked(&st.borrow(), &asks) else {
             return Ok(());
         };
-        if !waiting.is_empty() || !part.borrow().refresh.asked() {
+        // A part whose OnOpenPage asked its own Update(false) once is still waiting; BC reads it twice all the same
+        // (probe PR 2838 `OpenView_Card_UpdateRec_Close`; no other ask of the part's own was measured).
+        let own_ask_only = part.borrow().onopenpage_asked_one_update && waiting.iter().all(|(i, _)| *i == part_idx);
+        if !(waiting.is_empty() || own_ask_only) || !part.borrow().refresh.asked() {
             return Ok(());
         }
         let Some(read) = self.open_cell(st, &part, &saves, host_own)? else {
@@ -182,6 +185,7 @@ impl Session {
             // `OpenView_CardFindFirst_PartNext_Close` `R31;`, `OpenEdit_PlusFindFirst_PartFirst_Close` nothing).
             OpenRead::ForwardSecond => self.refill_part(&part, RefillFrom::OpenForward),
             OpenRead::SecondHostMoves => self.refill_part(&part, RefillFrom::OpenHostMoves),
+            OpenRead::ForwardPartMoves => self.refill_part(&part, RefillFrom::OpenPartMoves),
             // A part without OnFindRecord reads again as it opened, from its first row
             // (`OpenEdit_PlainPart_ReadsAgainFromFirstRow` `U(G);P1;...;P20;P1;P1;...;P20;P1;`, the close reads nothing).
             OpenRead::Plain => {
@@ -606,8 +610,8 @@ impl Session {
     /// other write or action, a move that failed, a part's GoToKey that answered No; on the cells above but the
     /// moved-Rec part, a part move or a GoToKey of the host that answered No, a value typed into the host or a part and
     /// its OK. A `=>` cell (`RefillFrom::OpenForward`) goes on as the cell whose host's moves were measured, and also with
-    /// the value a host field holds typed into it again and the host's OK, but not after another value typed, a part's
-    /// GoToKey, or a host First, Last, GoToRecord or GoToKey that answered No (probe PRs 2747 and 2768).
+    /// the value a host field holds typed into it again, the host's OK and a host GoToRecord or GoToKey that answered No,
+    /// but not after another value typed or a part's GoToKey (probe PRs 2747, 2768 and 2790).
     pub(super) fn after_open_calls_measured(host: &St, from: RefillFrom) -> bool {
         let Some(moves) = host.borrow().calls_after_open.moves() else {
             return false;
@@ -622,17 +626,24 @@ impl Session {
             // `*_HostNextThenPartNext_Close`), and the host's First after the part's Next refills the part from the row it left
             // it on (probe PR 2790 `*_PartNextThenHostFirst_RefillsFromRow31`). Another value typed into the host is left
             // refused: BC ignores it there (`*_HostTypeOtherCode_KeepsTheRow`), which the runner does not serve. A
-            // GoToRecord or GoToKey that answers No is refused at the move (`refuse_missed_forward_move`).
+            // GoToRecord or GoToKey that answers No reads the host's one row and the part once (`*Missing_ReadsPartOnce`).
             RefillFrom::OpenForward | RefillFrom::ForwardMoveRunning => {
                 let measured = Moves {
                     host_ok: false,
                     host_writes: 0,
+                    host_key_no: 0,
                     ..moves
                 };
-                moves.part_keys == 0
-                    && moves.host_move_no == 0
-                    && moves.host_value_changes == 0
-                    && measured.without_no_writes_or_ok()
+                moves.part_keys == 0 && moves.host_value_changes == 0 && measured.without_no_writes_or_ok()
+            }
+            // The part's moves and the host's OK (probe PR 2838; its First and Last as probe PR 2747 `*_PartFirst_Close`,
+            // `*_PartLast_Close`); after a host move, write or other call the close reads nothing, without a refusal.
+            RefillFrom::OpenPartMoves => {
+                let measured = Moves {
+                    host_ok: false,
+                    ..moves
+                };
+                moves.host == 0 && moves.part_keys == 0 && measured.without_no_writes_or_ok()
             }
             RefillFrom::MovedRec | RefillFrom::MovedRecHostMove => true,
             RefillFrom::Validate => false,

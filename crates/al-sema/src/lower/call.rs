@@ -614,12 +614,10 @@ impl Lowerer<'_> {
                             }
                         }
                         let value = self.expr_into(&p.ty, a)?;
-                        // A Variant handed to a by-value Text or Code parameter goes in as it is: the callee's binding converts it, and
-                        // raises TypeConversion for a number, Boolean, Date, Enum or Option (types/variant/
-                        // corpus:"LT VarNum Text Param"; the text follows the session language, corpus:"LT P147 Date To Text").
-                        // The cells the matrix pins for a Variant apply first (`Variant.Into#1`: a Byte is its character).
                         if matches!(p.ty, Ty::Text(_) | Ty::Code(_)) && matches!(self.ty_ref(a), Ty::Variant) {
-                            out.push(ir::Arg::Value(self.variant_into(&p.ty, value)?));
+                            let statement = node.parent().is_some_and(|p| p.kind() == SyntaxKind::ExprStmt);
+                            let try_result = try_call && !statement;
+                            out.push(self.variant_into_text_param(&p.ty, value, (object, routine), try_result)?);
                             continue;
                         }
                         // A Variant handed to a by-value Record parameter goes in as it is too: the binding gives a RecordRef of
@@ -843,15 +841,6 @@ impl Lowerer<'_> {
                     typed_id.to_string()
                 } else if let Some(field_value_id) = self.field_value_argument_id(&id, args) {
                     field_value_id.to_string()
-                } else if id == "TextBuilder.Append#1"
-                    && args.first().is_some_and(|a| {
-                        matches!(self.ty_of(a), Ty::Variant)
-                            && matches!(self.res(a), Some(Res::Local(_) | Res::Global(_)))
-                    })
-                {
-                    // A Variant variable holding a number raises (corpus:"LT NumTxt Format"/TextBuilderAppend_VariantNumber_Result);
-                    // a `FieldRef.Value()` argument goes to `TextBuilder.AppendFieldValue#1`.
-                    "TextBuilder.AppendVariant#1".to_string()
                 } else if (id == "System.Format#1" || id == "System.Format#2") && decimal_field_places.is_some() {
                     "System.FormatDecimalField#1".to_string()
                 } else if id == "System.Format#1" && auto_format_field.is_some() {
@@ -1066,13 +1055,15 @@ impl Lowerer<'_> {
                             a.text()
                         ));
                     }
-                    let elem = self.builtin_arg_slot(&id, &p.ty, receiver_node.as_ref(), a);
+                    let elem = self
+                        .builtin_arg_slot(&id, &p.ty, receiver_node.as_ref(), a)
+                        .or_else(|| (i == 0).then(|| self.text_argument_slot(&id, &p.ty, a)).flatten());
                     // CopyArray writes into its destination in place, so both arrays are passed as places: the destination can be a
                     // row of a two-dimensional array (a copy that is written back), and the source's dimensions are checked at run time.
                     out.push(if p.by_var || (id == "System.CopyArray#1" && i < 2) {
                         self.ref_arg(&id, i, a)?
                     } else if let Some(el) = elem {
-                        ir::Arg::Value(ir::Expr::Convert(self.rt(&el)?, Box::new(self.expr(a)?)))
+                        ir::Arg::Value(self.slot_arg(&id, &el, a)?)
                     // A Variant argument with a standard format number 3 to 8 raises an error that names the type
                     // 'Variant' (corpus:"LT ScT Fmt Integer"): `System.FormatVariant#1` checks the number when it runs,
                     // a literal, a variable or an expression alike.

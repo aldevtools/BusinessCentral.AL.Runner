@@ -330,7 +330,7 @@ pub const REGISTRY: &[(u32, &str, Provider)] = &[
     // Empty on the corpus containers, and ordinary stored tables (corpus master metadata/platform-tables/
     // corpus:"LT Y35 Webhook Tables" and corpus:"LT Y35 MCP Tool Table", onprem): Webhook Subscription and Webhook Notification take Insert, a duplicate Insert (false),
     // filters, Delete(true) and DeleteAll, and keep the rows as written, except that the platform fills a blank
-    // "Application ID" of a subscription with 'NAV' (al-vm records.rs `webhook_application_id`). MCP Configuration Tool
+    // "Application ID" of a subscription with the application identifier (al-vm records/platform_rows.rs `webhook_application_id`). MCP Configuration Tool
     // takes Insert, Get, GetBySystemId, Modify, ModifyAll and Delete without a parent or object check; a Delete of an MCP
     // Configuration with tools differs by major and is refused (al-vm records.rs `stored_platform_check`).
     // Privacy Notice Approval (Cloud, main suite:
@@ -742,6 +742,18 @@ pub const PINNED_TABLES: &[u32] = &[
 /// gives, as file:line under `corpus/tests/`). Where the provider answers only some rows (a declared property
 /// that no test pins), the other rows hold `Value::Unknown`, and the comment says so.
 pub const PINNED_ELSEWHERE: &[(u32, &str, &str)] = &[
+    // AllObj and AllObjWithCaption. Name, a column of BC 29 that the corpus names only under `BC29PLUS` (the list is generated
+    // with the symbols of BC 27); unknown for the object types no test measures (al-vm objects.rs `name_value`).
+    (
+        2_000_000_038,
+        "5",
+        "al-language/install-upgrade/install-triggers/AllObjInstallColumns.al:302",
+    ),
+    (
+        2_000_000_058,
+        "5",
+        "al-language/install-upgrade/install-triggers/AllObjInstallColumns.al:304",
+    ),
     // Application Object Metadata. Metadata of a query: present, and what QueryMetadataReader.FromStream reads from it
     // (System Application through Base Application's ODataUtility.GetTenantWebServiceMetadata). Its bytes stay opaque.
     (
@@ -1033,7 +1045,18 @@ pub const PINNED_ELSEWHERE: &[(u32, &str, &str)] = &[
 /// before its pin lands, docs/agents/brief.md): they read as pinned ones, and a read lowered from AL code marks the
 /// assumption (`assumption_of_column`). When the bump lands, each moves to `PINNED_ELSEWHERE` (or the generated list) and
 /// its assumption is deleted. As (table id, field id, assumption).
-pub const AWAITING_COLUMNS: &[(u32, u32, crate::assumptions::Assumption)] = &[];
+pub const AWAITING_COLUMNS: &[(u32, u32, crate::assumptions::Assumption)] = &[
+    (
+        2000000063,
+        6,
+        crate::assumptions::Assumption::KeyTableDeclaredKeyProperties,
+    ),
+    (
+        2000000063,
+        8,
+        crate::assumptions::Assumption::KeyTableDeclaredKeyProperties,
+    ),
+];
 
 /// The assumption a read of column `field` of platform table `table` rests on (`AWAITING_COLUMNS`).
 pub fn assumption_of_column(table: u32, field: u32) -> Option<crate::assumptions::Assumption> {
