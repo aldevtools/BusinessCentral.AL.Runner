@@ -515,8 +515,9 @@ fn what_a_test_leaves_after_an_on_run_on_130450_is_mains_answer() {
     let test = |body: &str| reads(&format!("{GET_J} {body}"));
     let set_x = test("IsolatedStorage.Set('X', V, DataScope::Module);");
     for setup in [true, false] {
-        let o = run_later(setup, RUN, BY_ROW, &set_x, &expect("X", "first"));
-        assert!(later_not_run(&o), "behind a setup {setup}: {o:?}");
+        // The cell "sets a key, passes": BC 28.5 and 29.0 find no key.
+        let o = run_later(setup, RUN, BY_ROW, &set_x, &expect("X", "absent"));
+        assert_eq!(outcome(&o, "LaterReads"), &Outcome::Pass, "{o:?}");
         let o = run_later(setup, RUN, BY_ROW, &set_x, &expect("J", "first"));
         assert_eq!(outcome(&o, "LaterReads"), &Outcome::Pass, "{o:?}");
         let fill = test("Copy.K := CopyStr(V, 1, 20); Copy.Insert();");
@@ -542,6 +543,85 @@ fn a_test_before_the_stopped_one_is_not_known_on_130450() {
     assert!(later_not_run(&o), "{o:?}");
     let o = run_later(false, &format!("{HUB} {RUN}"), BY_ROW, &members, later);
     assert_eq!(outcome(&o, "LaterReads"), &Outcome::Pass, "{o:?}");
+}
+
+/// One cell of the table measured on BC 28.5 and 29.0 (tests/neighbors/bump-disabled-onrun-failed-writer): on runner 130450
+/// the writer's OnRun sets 'ON', its test does `body` and then passes or fails, and a later codeunit finds `key` as `want`,
+/// what it was after OnRun. That result is flagged.
+#[track_caller]
+fn cell(body: &str, passes: bool, key: &str, want: &str) {
+    let end = if passes { "" } else { "Error('fails on purpose');" };
+    let on_run = "IsolatedStorage.Set('ON', 'onrun', DataScope::Module);";
+    let test = reads(&format!("{body} {end}"));
+    let o = run_later(true, RUN, on_run, &test, &expect(key, want));
+    assert_eq!(writer(&o) == &Outcome::Pass, passes, "{o:?}");
+    passes_by_one_run(&o, "LaterReads");
+    let ids = &row(&o, "LaterReads").2;
+    assert!(ids.contains(&"disabled-test-isolated-key-next-codeunit"), "{o:?}");
+}
+
+const SET_BODY: &str = "IsolatedStorage.Set('BODY', 'test', DataScope::Module);";
+const DELETE_ON: &str = "IsolatedStorage.Delete('ON', DataScope::Module);";
+
+#[test]
+fn cell_a_test_sets_a_key_and_passes() {
+    cell(SET_BODY, true, "BODY", "absent");
+}
+
+#[test]
+fn cell_a_test_sets_a_key_and_fails() {
+    cell(SET_BODY, false, "BODY", "absent");
+}
+
+#[test]
+fn cell_a_test_sets_a_key_commits_and_fails() {
+    cell(&format!("{SET_BODY} Commit();"), false, "BODY", "absent");
+}
+
+#[test]
+fn cell_a_test_deletes_a_key_of_on_run_and_passes() {
+    cell(DELETE_ON, true, "ON", "onrun");
+}
+
+#[test]
+fn cell_a_test_deletes_a_key_of_on_run_and_fails() {
+    cell(DELETE_ON, false, "ON", "onrun");
+}
+
+#[test]
+fn cell_a_test_deletes_a_key_of_on_run_commits_and_fails() {
+    cell(&format!("{DELETE_ON} Commit();"), false, "ON", "onrun");
+}
+
+#[test]
+fn cell_a_test_changes_a_key_of_an_earlier_codeunit_and_fails() {
+    cell("IsolatedStorage.Delete('K', DataScope::Module);", false, "K", "v");
+    cell("IsolatedStorage.Set('K', 'test', DataScope::Module);", false, "K", "v");
+}
+
+/// A later codeunit on runner 130450 that looks at a key a test of the writer changed gets its second run too.
+#[test]
+fn a_toggle_of_a_key_a_test_changed_runs_twice() {
+    for (on_run, body, key, want) in [
+        ("", SET_BODY, "BODY", "absent"),
+        ("IsolatedStorage.Set('ON', 'v', DataScope::Module);", DELETE_ON, "ON", "v"),
+    ] {
+        let toggle = TOGGLE.replace("'K'", &format!("'{key}'"));
+        let toggles = format!(
+            "codeunit 50905 \"OS Toggles\" {{ Subtype = Test; {RUN} trigger OnRun() begin {toggle} end; \
+             [Test] procedure Toggled() var V: Text; begin {} end; }}",
+            expect(key, want)
+        );
+        let o = Case {
+            setup: false,
+            on_run,
+            members: &reads(body),
+            objects: &toggles,
+            ..Default::default()
+        }
+        .run();
+        passes_by_second_run(&o, "Toggled");
+    }
 }
 
 /// Corpus codeunit 74673 "LT DO Cell B": its first test only inserts a row and passes, the next one reads what BC's second

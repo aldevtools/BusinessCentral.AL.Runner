@@ -54,6 +54,7 @@ pub use raise_watch::{AskChangers, RaiseChanges, WatchNotes};
 pub use rename::tables_a_rename_rewrites;
 pub use sequence_start::{CommitBy, DataAccess, Interval, Reached, RefLoads, SequenceSite, SequenceStart};
 pub use single_unmeasured::MarkedUses;
+pub use isolated_carry::IsolatedLeft;
 pub use storage_kind::{IsoScope, SeqScope, StorageCalls, StorageKind, StorageKinds, StorageSet};
 pub use test_runner_host::effective_test_permissions;
 mod storage_checkpoint;

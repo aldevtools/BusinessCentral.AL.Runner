@@ -4,7 +4,7 @@
 
 use crate::{Baseline, SequenceSite, Session};
 use al_builtins::assumptions::{Assumption, assume};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 /// An isolated storage slot (scope, key) as `storage_kind.rs` `iso_slot` writes it.
 type Slot = (String, String);
@@ -18,6 +18,12 @@ pub(crate) enum OneChange {
     OnRunSet,
     /// A `Delete` there.
     OnRunDelete,
+}
+
+/// The isolated storage of a session at one moment ([`Session::isolated_left`]) and the changes that led to it.
+pub struct IsolatedLeft {
+    storage: HashMap<Slot, (String, bool, bool)>,
+    one_change: HashMap<Slot, Option<OneChange>>,
 }
 
 impl Session {
@@ -54,9 +60,18 @@ impl Session {
         }
     }
 
-    /// Every key a `Set`, `SetEncrypted` or `Delete` changed since the baseline, also one that is back as it was.
-    pub fn isolated_keys_touched(&self) -> impl Iterator<Item = &Slot> {
-        self.access_notes.isolated_one_change.keys()
+    /// The isolated storage as it is now, for [`Session::restore_isolated`].
+    pub fn isolated_left(&self) -> IsolatedLeft {
+        IsolatedLeft {
+            storage: self.isolated_storage.clone(),
+            one_change: self.access_notes.isolated_one_change.clone(),
+        }
+    }
+
+    /// Puts the isolated storage back to `left`: what changed it since then is not there and is not counted as a change.
+    pub fn restore_isolated(&mut self, left: &IsolatedLeft) {
+        self.isolated_storage = left.storage.clone();
+        self.access_notes.isolated_one_change = left.one_change.clone();
     }
 
     /// The keys followed by key, each with one change since the baseline that `start` was taken at:
@@ -68,9 +83,8 @@ impl Session {
     /// (corpus-pr2941:"LT IRR Run Reader").
     ///
     /// A set counts as a `Set` (not `SetEncrypted`) of a value that is not a SecretText. BC keeps the key for every value
-    /// type that compiles, a Guid as `Format(Guid)` (assumption `disabled-test-isolated-key-next-codeunit`). `tests`: the
-    /// keys set in a test method body count.
-    pub fn isolated_keys_followed(&self, start: &Baseline, tests: bool) -> BTreeSet<Slot> {
+    /// type that compiles, a Guid as `Format(Guid)` (assumption `disabled-test-isolated-key-next-codeunit`).
+    pub fn isolated_keys_followed(&self, start: &Baseline) -> BTreeSet<Slot> {
         let slot_of = |k: &Slot| crate::storage_kind::iso_slot(&k.0, &k.1);
         let held: BTreeSet<Slot> = start.isolated_storage.keys().map(slot_of).collect();
         let now: BTreeMap<Slot, bool> = (self.isolated_storage.iter())
@@ -83,7 +97,7 @@ impl Session {
             .filter(|(slot, change)| {
                 let plain = now.get(*slot) == Some(&true);
                 match change {
-                    Some(OneChange::TestSet) => tests && plain && module(slot) && !held.contains(*slot),
+                    Some(OneChange::TestSet) => plain && module(slot) && !held.contains(*slot),
                     Some(OneChange::OnRunSet) => plain && !user(slot) && !held.contains(*slot),
                     Some(OneChange::OnRunDelete) => !now.contains_key(*slot) && module(slot) && held.contains(*slot),
                     None => false,

@@ -2,11 +2,10 @@
 //! and the tests find what the second run did (`runs_twice`; runner issue 12196). We run it once, except for a codeunit
 //! that one run does not answer for (`carry_after.rs` `After::one_run`): [`serve`] runs that one again from what its first
 //! OnRun left (`ended`, `take_left`), and its tests get the results of that run. What later codeunits find comes from the
-//! first run ([`isolated_keys`]).
+//! first run ([`OnRunEnd::undo_tests`]).
 
 use super::carry_after::{After, Refused};
 use super::corpus::observed_detail;
-use super::numbers_taken::IsolatedKeys;
 use super::*;
 
 /// Which run of its OnRun the run of a test codeunit holds.
@@ -62,23 +61,43 @@ pub(super) fn runs_twice(lowered: &Lowered, oi: usize) -> bool {
         && !super::corpus::on_hub(lowered, oi, false, true)
 }
 
-/// The isolated storage keys of test codeunit `oi`, under RequiredTestIsolation = Disabled, that later codeunits find.
-/// `followed`: every step and test of it ran to a known end; `onrun_ended`: its OnRun did, and nothing before it was rolled
-/// back or refused. On runner 130450 only what OnRun did in its first run counts, whatever the tests do: a later codeunit
-/// does not find a key that a test method set (corpus PR 2941, OnRunIsoSeqCarry.al:27), nor what the second run of OnRun
-/// did (corpus-pr2941:"LT IRR Run Reader").
-pub(super) fn isolated_keys(lowered: &Lowered, oi: usize, followed: bool, onrun_ended: bool) -> IsolatedKeys {
-    match runs_twice(lowered, oi) {
-        true if onrun_ended => IsolatedKeys::OnRun,
-        false if followed => IsolatedKeys::All,
-        _ => IsolatedKeys::None,
+/// How things were as the OnRun of a test codeunit ran to its end ([`ended`]).
+pub(super) struct OnRunEnd {
+    /// The rollbacks the session had made (`Session::rollbacks_made`).
+    pub rollbacks: u64,
+    /// The isolated storage the first run of OnRun left.
+    isolated: al_vm::IsolatedLeft,
+}
+
+impl OnRunEnd {
+    /// On runner 130450 BC rolls back every change a test makes to isolated storage, whether the test passes or fails, with
+    /// or without a Commit (assumption `disabled-test-isolated-key-next-codeunit`; corpus PR 2941, OnRunIsoSeqCarry.al:27).
+    /// Puts the isolated storage of a codeunit under RequiredTestIsolation = Disabled back to what OnRun left, and with it
+    /// what the codeunit changed (`storage`) and what it can have changed otherwise than BC (`changeable`). Returns the keys
+    /// that its tests changed or can have changed: a later call that names one rests on this.
+    pub(super) fn undo_tests(
+        &self,
+        session: &mut Session,
+        start: &al_vm::Baseline,
+        storage: &mut al_vm::StorageSet,
+        changeable: &mut al_vm::StorageKinds,
+    ) -> al_vm::IsoScope {
+        session.restore_isolated(&self.isolated);
+        let left = session.storage_set_differ(start);
+        let isolated = al_vm::StorageKind::IsolatedStorage;
+        *changeable = changeable.without(isolated);
+        storage.kinds = storage.kinds.without(isolated) | left.kinds.without(al_vm::StorageKind::Sequences);
+        std::mem::replace(&mut storage.iso, left.iso)
     }
 }
 
 /// The OnRun of a test codeunit ran to its end and what it wrote is committed (`run.rs`). `skipped`: the install routines
 /// that could not run; `plain`: no step of the codeunit before OnRun was refused, so what OnRun left is BC's.
 pub(super) fn ended(session: &mut Session, scratch: &mut Scratch, skipped: &[al_vm::SkippedInstall], plain: bool) {
-    scratch.onrun_end = Some(session.rollbacks_made());
+    scratch.onrun_end = (plain && scratch.runner.is_none()).then(|| OnRunEnd {
+        rollbacks: session.rollbacks_made(),
+        isolated: session.isolated_left(),
+    });
     if scratch.onrun_pass == OnRunPass::First && plain {
         let mut left = session.capture_baseline();
         // The install code already ran for this state (as `run.rs` `carry_disabled`).

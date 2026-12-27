@@ -272,14 +272,18 @@ fn followed_isolated(carry: &Carried) -> al_vm::StorageSet {
 }
 
 /// The isolated storage a run with one OnRun does not answer for after `carry` ([`After::one_run`]): the keys not followed,
-/// the keys followed, and every key when a link of the carry has no complete result and something is changed, or could be by
-/// a test on runner 130450 that did not run to its end (`numbers_taken.rs` `IsolatedKeys::flagged`).
+/// the keys followed, the keys that rest on an assumption (`Baseline::isolated_from_disabled`), and every key when a link of
+/// the carry has no complete result and something is changed.
 fn changed_isolated(carry: &Carried) -> al_vm::StorageSet {
+    let isolated = al_vm::StorageKinds::only(al_vm::StorageKind::IsolatedStorage);
     let mut set = carry.unpinned.clone();
     set.merge(&followed_isolated(carry));
-    let any_flagged = |b: &al_vm::Baseline| b.isolated_from_disabled == al_vm::IsoScope::Any;
-    if carry.partial() && !carry.storage.is_empty() || carry.baseline.as_ref().is_some_and(any_flagged) {
-        set.widen(al_vm::StorageKinds::only(al_vm::StorageKind::IsolatedStorage));
+    let assumed = (carry.baseline.as_ref()).map_or_else(Default::default, |b| b.isolated_from_disabled.clone());
+    if assumed != Default::default() {
+        set.merge(&al_vm::StorageSet::new(isolated, Default::default(), assumed));
+    }
+    if carry.partial() && !carry.storage.is_empty() {
+        set.widen(isolated);
     }
     set.kinds = set.kinds.without(al_vm::StorageKind::Sequences);
     set.seq = Default::default();

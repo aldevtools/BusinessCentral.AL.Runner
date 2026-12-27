@@ -904,9 +904,9 @@ pub(crate) struct Scratch {
     singles_past_stop: bool,
     /// Which run of the codeunit's OnRun this is (`onrun.rs`).
     onrun_pass: onrun::OnRunPass,
-    /// The codeunit's OnRun ran to its end and is committed: the rollbacks the session had made by then
-    /// (`Session::rollbacks_made`). `None`: no OnRun, or one that raised or was refused.
-    onrun_end: Option<u64>,
+    /// The codeunit's OnRun ran to its end and is committed. `None`: no OnRun, one that raised or was refused, one after a
+    /// refused step of the codeunit, or one that a test runner codeunit of the app calls.
+    onrun_end: Option<onrun::OnRunEnd>,
     /// Why no NumberSequence call of the codeunit's session can have BC's answer (`order_hint::mark_unmeasured_numbers`):
     /// every call is refused (al-vm `storage_checkpoint.rs`). `None`: every call runs.
     numbers_unmeasured: Option<Arc<str>>,

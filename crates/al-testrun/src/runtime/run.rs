@@ -1583,7 +1583,7 @@ fn run_codeunit_inner(
             !codeunit_steps.is_empty() || on_run_refused.is_some() || super::onrun::runs_twice(lowered, object),
             changes_from,
             &skipped_installs,
-            (&scratch.after_refused, scratch.onrun_end),
+            (&scratch.after_refused, scratch.onrun_end.as_ref()),
         );
     }
     super::numbers_taken::carry_left(&session, obj, onrun_left, onrun_from, &skipped_installs);
@@ -1689,7 +1689,7 @@ fn carry_disabled(
     changes_from: u64,
     skipped_installs: &[al_vm::SkippedInstall],
     // See `Scratch::onrun_end` for the second.
-    (ran, onrun_end): (&[(String, Vec<after_refused::Step>)], Option<u64>),
+    (ran, onrun_end): (&[(String, Vec<after_refused::Step>)], Option<&super::onrun::OnRunEnd>),
 ) {
     let obj = &lowered.program.objects[object];
     let runner_disabled = runner.is_some();
@@ -1775,8 +1775,10 @@ fn carry_disabled(
     // sequences of `disabled_unpinned`.
     let changed = session.storage_set_differ(&start);
     let followed = !partial && !runner_disabled && session.rollbacks_made() == rollbacks_at_start;
-    let onrun_ended = !runner_disabled && after_refused.is_none() && onrun_end == Some(rollbacks_at_start);
-    let keys = super::onrun::isolated_keys(lowered, object, followed, onrun_ended);
+    // Where BC runs OnRun twice, later codeunits find the isolated storage as OnRun left it, or it is not followed.
+    let twice = super::onrun::runs_twice(lowered, object);
+    let onrun_end = onrun_end.filter(|end| twice && !runner_disabled && end.rollbacks == rollbacks_at_start);
+    let keys_followed = onrun_end.is_some() || followed && !twice;
     // A test runner codeunit (`runner_disabled`) can change either store in its own triggers.
     let mut changeable = match &rest {
         None => al_vm::StorageKinds::NONE,
@@ -1787,7 +1789,7 @@ fn carry_disabled(
     // (`not_run_link`). A part of the rest that is not known names none: then a run that changed none leaves both as
     // they were, main's answer.
     let verb = if changed.is_empty() { "can change" } else { "changed" };
-    let mut storage = changed.clone();
+    let mut storage = changed;
     if let (Some(rest), Some(roots)) = (&rest, &roots)
         && unfinished.is_some()
     {
@@ -1795,21 +1797,22 @@ fn carry_disabled(
         storage.widen(rest.storage.without(al_vm::StorageKind::Sequences) | sequences);
     }
     let mut storage = super::carry_after::widen_changed(changeable, storage);
-    let flagged = keys.flagged(&mut storage, &mut changeable, &changed);
-    let left = super::numbers_taken::disabled_unpinned(session, &start, followed, keys, &storage);
-    let storage_why = (!storage.is_empty()).then(|| {
+    let changes = !storage.is_empty();
+    let undone = onrun_end.map(|end| end.undo_tests(session, &start, &mut storage, &mut changeable));
+    let storage_why = (changes || !storage.is_empty()).then(|| {
         format!(
             "an earlier codeunit under {mode}, {}, {verb} isolated storage or a number sequence, which every \
                  later codeunit sees: that is not followed",
             obj.name
         )
     });
+    let left = super::numbers_taken::disabled_unpinned(session, &start, followed, keys_followed, &storage);
     let mut baseline = session.capture_baseline();
     // The install code already ran for what it left; the later codeunits must not run it again on top.
     baseline.workspace_installs = Some(skipped_installs.to_vec());
     baseline.sequences_from_tests.extend(left.from_tests);
     let followed_keys = al_vm::IsoScope::Keys(left.followed_keys.clone());
-    baseline.isolated_from_disabled.merge(&flagged);
+    baseline.isolated_from_disabled.merge(&undone.unwrap_or_default());
     baseline.isolated_from_disabled.merge(&followed_keys);
     let carried = Carried {
         baseline: Some(baseline),
