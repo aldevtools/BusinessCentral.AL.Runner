@@ -1,0 +1,11 @@
+{
+  "id": "c1216900-0000-0000-0000-000000000004",
+  "name": "Ext XRec No Insert Trigger Neighbors",
+  "publisher": "al-runner",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "application": "27.0.0.0",
+  "idRanges": [{ "from": 50160, "to": 50179 }],
+  "runtime": "16.0",
+  "target": "Cloud"
+}
