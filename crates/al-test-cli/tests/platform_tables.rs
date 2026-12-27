@@ -793,7 +793,7 @@ codeunit 50000 "T" { Subtype = Test;
 
 /// Corpus PR 2687, codeunit "WB6 Rename Company Tests": a `Rename` of a record that `ChangeCompany` or
 /// `RecordRef.Open` moved to another company moves that company's links of a per-company table, and every link of
-/// another table. A pass that moved or left a link is flagged; one with no link at all is clean.
+/// another table. Every pass is flagged.
 #[test]
 fn a_rename_in_another_company_moves_that_companys_links() {
     let src = r#"table 50001 "Host" { fields { field(1; "No."; Integer) { } } keys { key(PK; "No.") { Clustered = true; } } }
@@ -826,12 +826,14 @@ codeunit 50000 "T" { Subtype = Test;
     let out = ext_event_hits(src, None);
     let get = |n: &str| out.iter().find(|(x, _, _)| x == n).cloned().expect(n);
     const ID: &str = "rename-other-company-moves-links";
-    for t in ["NoLinks", "TemporaryNoLinks"] {
-        let (_, o, ids) = get(t);
-        assert_eq!(o, Outcome::Pass, "{t}");
-        assert!(!ids.contains(&ID), "{t} flagged");
-    }
-    for t in ["EveryCompany", "OnlyHomeLinks", "SharedTable", "ByRecordRef"] {
+    for t in [
+        "NoLinks",
+        "TemporaryNoLinks",
+        "EveryCompany",
+        "OnlyHomeLinks",
+        "SharedTable",
+        "ByRecordRef",
+    ] {
         let (_, o, ids) = get(t);
         assert_eq!(o, Outcome::Pass, "{t}");
         assert!(ids.contains(&ID), "{t} not flagged");

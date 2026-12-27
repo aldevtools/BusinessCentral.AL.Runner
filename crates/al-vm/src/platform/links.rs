@@ -26,8 +26,7 @@ impl Session {
     /// per-company table, every row of another table (corpus:"Test Record Link Columns"
     /// `Rename_OnAPerCompanyTable_MovesOnlyTheCurrentCompanysRows`). A record that `ChangeCompany` or `RecordRef.Open` moved
     /// to another company takes that company's rows in place of the current company's (assumption
-    /// `rename-other-company-moves-links`, corpus PR 2687, codeunit "WB6 Rename Company Tests"). With no link on the old key
-    /// nothing moves, whatever the company. A temporary record there with links is refused.
+    /// `rename-other-company-moves-links`, corpus PR 2687, codeunit "WB6 Rename Company Tests"). A temporary record there with links is refused.
     pub(crate) fn move_record_links(&mut self, t: &TableDef, rec: &Rec, old_fields: &[Value]) -> Result<(), Signal> {
         let other = rec.borrow().company.clone();
         let Some(link_obj) = self.compiled_table(RECORD_LINK) else {
@@ -53,11 +52,9 @@ impl Session {
             &mut [Value::Integer(pos(2)? as i32), old_rid],
         )?;
         if other.is_some() {
-            // No link on the old key in any company: no rule about companies decides anything.
-            if al_builtins::ops::truthy(&self.record_op(RecordOp::IsEmpty, &link, &mut [])?)? {
-                return Ok(());
-            }
-            if rec.borrow().temporary {
+            if rec.borrow().temporary
+                && !al_builtins::ops::truthy(&self.record_op(RecordOp::IsEmpty, &link, &mut [])?)?
+            {
                 return unsupported("Rename of a temporary record in another company with record links (not pinned)");
             }
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::RenameOtherCompanyMovesLinks);
