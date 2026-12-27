@@ -89,7 +89,28 @@ codeunit 79800 "NB Comma Tests"
     [Test]
     procedure DateTime_NumberCodesText()
     begin
-        H.Same('<Hours24,2><Integer><Comma,.>', H.RefusedString(CreateDateTime(20250615D, 143059.123T), '<Hours24,2><Integer><Comma,.>'));
+        H.Same('<Hours24,2><Integer>', H.RefusedString(CreateDateTime(20250615D, 143059.123T), '<Hours24,2><Integer><Comma,.>'));
+    end;
+
+    [Test]
+    procedure Time_NumberCodesText()
+    begin
+        H.Same('<Integer>', H.RefusedString(143059.123T, '<Integer><Comma,.>'));
+        H.Same('<Sign>', H.RefusedString(143059.123T, '<Sign><Comma,.>'));
+    end;
+
+    // A Date's standard format writes no point here, so the element changes nothing.
+    [Test]
+    procedure German_DateStandardFormatLowerCase()
+    var
+        Want: Text;
+        Got: Text;
+    begin
+        GlobalLanguage(1031);
+        Want := Format(20250615D, 0, '<standard format,0>');
+        Got := Format(20250615D, 0, '<standard format,0><Comma,,>');
+        GlobalLanguage(1033);
+        H.Same(Want, Got);
     end;
 
     [Test]
@@ -192,6 +213,12 @@ codeunit 79802 "NB Comma Kept Tests"
     begin
         H.Same('<Foo>', H.RefusedString(143059.123T, '<Foo><Comma,.>'));
     end;
+
+    [Test]
+    procedure DateTime_TextCodeText()
+    begin
+        H.Same('<Text>', H.RefusedString(CreateDateTime(20250615D, 143059.123T), '<Text><Comma,.>'));
+    end;
 }
 
 // The shapes that stay refused.
@@ -242,6 +269,79 @@ codeunit 79804 "NB Comma Refused Tests"
     begin
         Value := 'ABC';
         H.Same('ABC', Format(Value, 0, '<Standard Format,0><Comma,,>'));
+    end;
+
+    [Test]
+    procedure Region_Decimal()
+    var
+        Printed: Report "NB Comma Region";
+    begin
+        Printed.UseRequestPage(false);
+        Printed.Run();
+        H.Same('1.234,5 EUR', Printed.Result());
+    end;
+
+    [Test]
+    procedure Region_TimeNumberCode()
+    var
+        Printed: Report "NB Comma Region";
+    begin
+        Printed.UseRequestPage(false);
+        Printed.AsTime();
+        Printed.Run();
+        H.Same('<Integer>', Printed.Result());
+    end;
+
+    // XML format of a Duration writes a point, and whether the element names it is not measured; lower-case spelling.
+    [Test]
+    procedure Duration_XmlFormatLowerCase()
+    var
+        Took: Duration;
+    begin
+        Took := 3723004;
+        H.Same('PT1H2M3,004S', Format(Took, 0, '<standard format,9><Comma,,>'));
+    end;
+
+    [Test]
+    procedure UndefinedDate_UnmeasuredString()
+    begin
+        H.Same('<Integer><Comma,;>', H.RefusedString(0D, '<Integer><Comma,;>'));
+    end;
+
+    [Test]
+    procedure Decimal_ThousandsCharacterTwoElements()
+    begin
+        H.Same('1,234,5', Format(1234.5, 0, '<Sign><Integer Thousand><1000Character,.><Decimals><Comma,,><Comma,;>'));
+    end;
+}
+
+report 79805 "NB Comma Region"
+{
+    ProcessingOnly = true;
+    UsageCategory = None;
+
+    var
+        H: Codeunit "NB Comma Helpers";
+        Got: Text;
+        TimeValue: Boolean;
+
+    trigger OnPreReport()
+    begin
+        CurrReport.FormatRegion := 'de-DE';
+        if TimeValue then
+            Got := H.RefusedString(143059.123T, '<Integer><Comma,.>')
+        else
+            Got := Format(1234.5, 0, '<Sign><Integer Thousand><Decimals> EUR<Comma,,>');
+    end;
+
+    procedure AsTime()
+    begin
+        TimeValue := true;
+    end;
+
+    procedure Result(): Text
+    begin
+        exit(Got);
     end;
 }
 
