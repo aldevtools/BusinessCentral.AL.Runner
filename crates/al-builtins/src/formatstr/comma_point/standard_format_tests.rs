@@ -1,5 +1,5 @@
 //! `<Standard Format,N>` with a `<Comma,x>` element on a Decimal (al-runner issue 6792). Real BC's values: corpus
-//! master 3eb812ed, format-evaluate/FormatCommaMore.al:258-640 (BC 27.5, 28.5 and 29.0 gave the same
+//! master 3eb812ed, format-evaluate/FormatCommaMore.al:258-640 (the three measured versions gave the same
 //! values; GlobalLanguage 1031 writes what 1033 writes).
 
 use crate::native::Signal;
@@ -16,7 +16,7 @@ fn fmt(v: Value, length: i32, template: &str) -> Result<Value, Signal> {
 type Case = (&'static str, i32, &'static [(&'static str, &'static str)]);
 
 #[rustfmt::skip]
-    const CASES: &[Case] = &[
+const CASES: &[Case] = &[
         // Format_Prec11Std0CommaComma_En (corpus:"LT FCM Tests", GlobalLanguage 1033)
         ("<Precision,1:1><Standard Format,0><Comma,,>", 0, &[("0", "0,0"), ("0.04", "0,0"), ("-0.04", "-0,0"), ("0.05", "0,1"), ("-1.45", "-1,5"), ("6.38", "6,4"), ("999.94", "999,9"), ("999.95", "1,000,0"), ("1234.5", "1,234,5"), ("1234567.89", "1,234,567,9")]),
         // Format_Std0CommaComma_En (corpus:"LT FCM Tests", GlobalLanguage 1033)
@@ -53,7 +53,7 @@ type Case = (&'static str, i32, &'static [(&'static str, &'static str)]);
         ("<Precision,1:1><Comma,,><Standard Format,0>", 0, &[("0", "0.0"), ("0.04", "0.0"), ("-0.04", "-0.0"), ("0.05", "0.1"), ("-1.45", "-1.5"), ("6.38", "6.4"), ("999.94", "999.9"), ("999.95", "1,000.0"), ("1234.5", "1,234.5"), ("1234567.89", "1,234,567.9")]),
         // Format_Prec11Std0CommaComma_Length12_En (corpus:"LT FCM Tests", GlobalLanguage 1033)
         ("<Precision,1:1><Standard Format,0><Comma,,>", 12, &[("0", "         0,0"), ("0.04", "         0,0"), ("-0.04", "        -0,0"), ("0.05", "         0,1"), ("-1.45", "        -1,5"), ("6.38", "         6,4"), ("999.94", "       999,9"), ("999.95", "     1,000,0"), ("1234.5", "     1,234,5"), ("1234567.89", " 1,234,567,9")]),
-    ];
+];
 
 #[test]
 fn decimal_values_of_the_probe() {
