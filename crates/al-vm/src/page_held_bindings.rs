@@ -83,8 +83,8 @@ pub(crate) fn no_live_page_held(held: &[PageHeld]) -> bool {
 fn page_lives(st: &St, running: &Running) -> bool {
     let (open, host, runs) = {
         let s = st.borrow();
-        let runs = (s.instance.iter().chain(s.ext_instances.iter().map(|(_, i)| i)))
-            .any(|i| running.contains(&Rc::as_ptr(i)));
+        let runs =
+            (s.instance.iter().chain(s.ext_instances.iter().map(|(_, i)| i))).any(|i| running.contains(&Rc::as_ptr(i)));
         (s.open, s.host.as_ref().and_then(|(h, _)| h.upgrade()), runs)
     };
     if open {
