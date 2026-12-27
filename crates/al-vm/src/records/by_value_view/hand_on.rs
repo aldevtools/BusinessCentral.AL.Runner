@@ -166,7 +166,8 @@ impl Session {
     /// `by-value-validate-hand-on` measure, each fact by equality: the row it holds came from a source the cells have
     /// ([`RowSource::is_measured`], `records/row_source.rs`: `A_Validate_TabRead_*` and `A_Validate_HopRead_*` of corpus PR 2060
     /// at c8127ce14 and the cells :1630-3868), and every page whose Rec it is is one of the cells of `pages/hand_on_cells.rs`
-    /// (`Session::page_has_hand_on_cell`); the Rec of no page is the codeunit cells' (:1630-3780).
+    /// (`Session::page_has_hand_on_cell`); the Rec of no page is the codeunit cells' (:1630-3780). The temporary Rec of a
+    /// request page is served on no row ([`Session::note_request_page_source`]).
     fn validate_rec_measured(&self, rec: &Rec) -> bool {
         let (temporary, row) = {
             let s = rec.borrow();
@@ -174,7 +175,24 @@ impl Session {
         };
         self.pages.page_events_running == 0
             && row.is_measured()
+            && !(self.report.request_page_temp_recs.iter()).any(|r| std::ptr::eq(r.as_ptr(), Rc::as_ptr(rec)))
             && self.every_page_holding_rec(rec, |s| self.page_has_hand_on_cell(s, temporary))
+    }
+
+    /// Notes the temporary `Rec` among `globals`, a new instance of `object`, when `object` is a report: the record of its
+    /// request page's temporary SourceTable. No cell of `by-value-validate-hand-on` holds a view on it and moves to another
+    /// row, where BC keeps the caller's view (al-runner issue 12264), so it keeps main's answer. A `Weak`, so that no later
+    /// record can get the address of one that is gone.
+    pub(crate) fn note_request_page_source(&mut self, object: usize, globals: &[Value]) {
+        let o = &self.engine.program.objects[object];
+        if o.kind != ObjKind::Report {
+            return;
+        }
+        if let Some(Value::Record(r)) = o.rec_slot.and_then(|s| globals.get(s)) {
+            if r.borrow().temporary {
+                self.report.request_page_temp_recs.push(Rc::downgrade(r));
+            }
+        }
     }
 
     /// Marks the assumptions a copy holds when its view is read.

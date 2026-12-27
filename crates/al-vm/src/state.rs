@@ -1098,6 +1098,9 @@ pub(crate) struct ReportState {
     /// The filters each `DataItemTableView` gave the record of a data item of the report's own, by record
     /// (`reports/item_view.rs`).
     pub(crate) item_views: Vec<crate::reports::item_view::ItemView>,
+    /// The temporary `Rec` of each report instance, its request page's SourceTable record
+    /// (`records/by_value_view/hand_on.rs` `note_request_page_source`).
+    pub(crate) request_page_temp_recs: Vec<std::rc::Weak<RefCell<RecordState>>>,
     /// The dataset a `Report.SaveAs(.., Xml, ..)` run is writing (al-vm reports.rs).
     pub(crate) dataset: Option<crate::dataset::Dataset>,
 }
