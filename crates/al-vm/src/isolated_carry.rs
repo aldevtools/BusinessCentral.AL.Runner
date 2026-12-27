@@ -24,6 +24,7 @@ pub(crate) enum OneChange {
 pub struct IsolatedLeft {
     storage: HashMap<Slot, (String, bool, bool)>,
     one_change: HashMap<Slot, Option<OneChange>>,
+    outside_tests: u64,
 }
 
 /// What a later codeunit keeps finding of what ran after this moment ([`Session::lasting_changed_since`]): table rows and
@@ -58,6 +59,9 @@ impl Session {
     /// since the baseline is one that is followed.
     pub(crate) fn note_isolated_change(&mut self, slot: &Slot, method: &str) {
         let notes = &mut self.access_notes;
+        if notes.site != Some(SequenceSite::TestBody) || notes.in_data_source {
+            notes.isolated_outside_tests += 1;
+        }
         let change = match (method, notes.site) {
             ("Set", Some(SequenceSite::TestBody)) => Some(OneChange::TestSet),
             ("Set", Some(SequenceSite::OnRun)) => Some(OneChange::OnRunSet),
@@ -92,7 +96,23 @@ impl Session {
         IsolatedLeft {
             storage: self.isolated_storage.clone(),
             one_change: self.access_notes.isolated_one_change.clone(),
+            outside_tests: self.access_notes.isolated_outside_tests,
         }
+    }
+
+    /// Runs `f`, a call of an `ITestDataSource` method: what it changes in isolated storage is no test's change, also
+    /// where it runs inside the test (`GetTestCase`).
+    pub fn in_data_source<V>(&mut self, f: impl FnOnce(&mut Session) -> V) -> V {
+        let before = std::mem::replace(&mut self.access_notes.in_data_source, true);
+        let out = f(self);
+        self.access_notes.in_data_source = before;
+        out
+    }
+
+    /// Whether a `Set`, `SetEncrypted` or `Delete` that no test made ran after `left` was taken: outside every test
+    /// method body (`ListTestCases`), or in a data source method.
+    pub fn isolated_changed_outside_tests_since(&self, left: &IsolatedLeft) -> bool {
+        self.access_notes.isolated_outside_tests != left.outside_tests
     }
 
     /// Puts the isolated storage back to `left`: what changed it since then is not there and is not counted as a change.

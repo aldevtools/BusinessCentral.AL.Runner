@@ -1,6 +1,7 @@
 //! The call of a test codeunit's OnRun (`call_test_onrun`), and the second run of it. BC's runner 130450 runs OnRun twice,
 //! and the tests find what the second run did (`runs_twice`; runner issue 12196). We run it once, except for a codeunit
-//! that one run does not answer for (`carry_after.rs` `After::one_run`): [`serve`] runs that one again from what its first
+//! that one run does not answer for (`carry_after.rs` `After::one_run`) and that declares RequiredTestIsolation =
+//! Disabled ([`pass`]): [`serve`] runs that one again from what its first
 //! OnRun left (`ended`, `take_left`), and its tests get the results of that run. What later codeunits find comes from the
 //! first run ([`OnRunEnd::undo_tests`]).
 
@@ -72,12 +73,14 @@ pub(super) struct OnRunEnd {
 }
 
 /// The [`OnRunEnd`] of the run whose tests just ended, for the rule of what later codeunits find. `None`, and main's
-/// answer for them, when a test read (`Get`, `Contains`) an isolated storage key that OnRun changed and the tests left a
+/// answer for them, when something other than a test changed isolated storage after OnRun (a data source: whether BC
+/// rolls that back is not measured, so [`OnRunEnd::undo_tests`] must not), or when a test read (`Get`, `Contains`) an isolated storage key that OnRun changed and the tests left a
 /// changed table or number sequence: the test found the value of the first run, BC's that of the second (runner issue
 /// 12196), so what it left can differ from BC's.
 pub(super) fn served_end<'a>(session: &mut Session, scratch: &'a Scratch) -> Option<&'a OnRunEnd> {
     scratch.onrun_end.as_ref().filter(|end| {
-        !(scratch.per_test.tests_read(&end.isolated.changed()) && session.lasting_changed_since(&end.lasting))
+        !session.isolated_changed_outside_tests_since(&end.isolated)
+            && !(scratch.per_test.tests_read(&end.isolated.changed()) && session.lasting_changed_since(&end.lasting))
     })
 }
 
@@ -128,9 +131,13 @@ pub(super) fn take_left() -> Option<al_vm::Baseline> {
 /// under runner 130450 itself: BcContainerHelper's driver ran OnRun in a discovery pass before, and a test runner codeunit
 /// of the app calls it on its own. `held`: the walk hands `u` single instances of an earlier codeunit, which BC's second
 /// run finds and ours, in a new session, would not. Every other codeunit keeps the refusal of its one run.
-pub(super) fn pass(u: &Unit, after: Option<&After>, held: bool) -> OnRunPass {
+///
+/// The measured writers all declare RequiredTestIsolation = Disabled (corpus PR 2941, OnRunIsoRerunCarry.al, codeunits
+/// 90964 to 90967; assumption `test-codeunit-onrun-second-run`): no other codeunit gets a second run.
+pub(super) fn pass(lowered: &Lowered, u: &Unit, after: Option<&After>, held: bool) -> OnRunPass {
     let own_runner = u.driver == TestDriver::BcLinux && u.runner.is_none();
-    match own_runner && !held && after.is_some_and(After::may_need_second) {
+    let measured = super::corpus::declares_disabled(lowered, u.oi);
+    match own_runner && measured && !held && after.is_some_and(After::may_need_second) {
         true => OnRunPass::First,
         false => OnRunPass::Only,
     }
@@ -155,7 +162,7 @@ impl Rerun<'_> {
     /// of its OnRun where it needs one. It is the run reported, so `--explain` names its sites.
     pub(super) fn after(self, after: &After, start: Option<&al_vm::Baseline>) -> UnitResult {
         let mut unit = self.unit.clone();
-        unit.onrun_pass = pass(&unit, Some(after), false);
+        unit.onrun_pass = pass(self.lowered, &unit, Some(after), false);
         let mut observe = |name: &str, _: &Outcome, seen: &run::Observed| {
             let key = (unit.si, unit.id, name.to_lowercase());
             self.details.insert(key, observed_detail(self.lowered, seen));

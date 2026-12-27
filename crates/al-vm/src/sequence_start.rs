@@ -118,6 +118,11 @@ pub(crate) struct Notes {
     /// Per isolated storage slot changed since the last baseline: its one change, `None` when it is not followed
     /// (`isolated_carry.rs`).
     pub(crate) isolated_one_change: HashMap<(String, String), Option<OneChange>>,
+    /// The isolated storage changes that no test method body made, or that a data source did (`isolated_carry.rs`); only
+    /// grows.
+    pub(crate) isolated_outside_tests: u64,
+    /// A data source method is running ([`Session::in_data_source`]).
+    pub(crate) in_data_source: bool,
     /// The isolated storage slots the session's baseline holds as followed changes of an earlier codeunit
     /// (`Baseline::isolated_from_disabled`).
     pub(crate) isolated_from_disabled: crate::IsoScope,

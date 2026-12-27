@@ -2305,19 +2305,27 @@ fn take_kept_engines(
     (install, tests)
 }
 
+/// The value of the `RequiredTestIsolation` property of codeunit `oi`, when it declares one.
+fn required_isolation_of(lowered: &Lowered, oi: usize) -> Option<String> {
+    let properties = &lowered.program.objects[oi].properties;
+    let found = properties
+        .iter()
+        .find(|(k, _)| k.eq_ignore_ascii_case("RequiredTestIsolation"));
+    found.map(|(_, v)| v.trim().trim_matches(['"', '\'']).to_string())
+}
+
+/// Whether codeunit `oi` declares `RequiredTestIsolation = Disabled`.
+pub(super) fn declares_disabled(lowered: &Lowered, oi: usize) -> bool {
+    required_isolation_of(lowered, oi).and_then(|v| TestIsolation::parse(&v)) == Some(TestIsolation::Disabled)
+}
+
 /// The isolation BC's TestRunnerHub runs test codeunit `oi` under: its `RequiredTestIsolation`, `None` when that is
 /// Codeunit or not set (the codeunit then runs as under Microsoft's runner 130450, QuCommitIsolation.al:331-399 and
 /// :719-860 QU_C and QU_N). What the corpus pins are codeunits without handlers (the file header of corpus:"LT QU Codeunit A"), with or
 /// without an `OnRun` trigger (with: corpus:"LT RQ Codeunit A", corpus:"LT RQ Function A", corpus:"LT RQ Disabled A";
 /// without: corpus:"LT RQ Codeunit B", corpus:"LT RQ Function B", corpus:"LT RQ Disabled B"); the rest is refused, with the reason.
 fn hub_isolation(lowered: &Lowered, oi: usize) -> Result<Option<TestIsolation>, String> {
-    let o = &lowered.program.objects[oi];
-    let Some(value) = o
-        .properties
-        .iter()
-        .find(|(k, _)| k.eq_ignore_ascii_case("RequiredTestIsolation"))
-        .map(|(_, v)| v.trim().trim_matches(['"', '\'']).to_string())
-    else {
+    let Some(value) = required_isolation_of(lowered, oi) else {
         return Ok(None);
     };
     let isolation = match TestIsolation::parse(&value) {

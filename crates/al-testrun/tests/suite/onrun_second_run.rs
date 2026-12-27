@@ -314,10 +314,9 @@ fn a_toggle_of_a_new_key_runs_twice_after_an_earlier_change() {
     passes_by_second_run(&o, "WriterReads");
 }
 
-/// Runner 130450 runs a codeunit with handler functions, also one with TestPermissions = Disabled, and one without
-/// RequiredTestIsolation.
+/// Runner 130450 runs a codeunit with handler functions, also one with TestPermissions = Disabled.
 #[test]
-fn a_writer_with_handlers_or_outside_the_chain_runs_twice() {
+fn a_writer_with_handlers_runs_twice() {
     let read = expect("K", "v");
     let handled = format!(
         "[Test] [HandlerFunctions('Msg')] procedure WriterReads() var V: Text; begin Message('m'); {read} end;\n    \
@@ -325,26 +324,21 @@ fn a_writer_with_handlers_or_outside_the_chain_runs_twice() {
     );
     let o = run_writer(true, &format!("{HUB}\n    {RUN}"), TOGGLE, &handled);
     passes_by_second_run(&o, "WriterReads");
-    let o = run_writer(true, "", TOGGLE, &reads(&read));
-    passes_by_second_run(&o, "WriterReads");
 }
 
 /// The default order runs the chain first and the other codeunits after it (`corpus.rs`): the same answers.
 #[test]
 fn the_default_order_runs_on_run_twice_too() {
     let new_key = TOGGLE.replace("'K'", "'Z'");
-    for properties in [RUN, ""] {
-        for (on_run, test) in [(TOGGLE, expect("K", "v")), (&new_key, expect("Z", "absent"))] {
-            let o = Case {
-                properties,
-                on_run,
-                members: &reads(&test),
-                strict_order: false,
-                ..Default::default()
-            }
-            .run();
-            passes_by_second_run(&o, "WriterReads");
+    for (on_run, test) in [(TOGGLE, expect("K", "v")), (&new_key, expect("Z", "absent"))] {
+        let o = Case {
+            on_run,
+            members: &reads(&test),
+            strict_order: false,
+            ..Default::default()
         }
+        .run();
+        passes_by_second_run(&o, "WriterReads");
     }
     let o = Case {
         on_run: BY_ROW,
@@ -677,4 +671,127 @@ fn a_test_that_only_inserts_a_row_runs_beside_one_that_fails() {
     let o = run_writer(true, RUN, "IsolatedStorage.Set('Y', 'y', DataScope::Module);", &members);
     assert_eq!(outcome(&o, "Marks"), &Outcome::Pass, "{o:?}");
     assert!(matches!(writer(&o), Outcome::Fail(_)), "{o:?}");
+}
+
+/// A data source for the writer's data-driven procedure [`DATA`]: `list` runs in ListTestCases, `get` in GetTestCase.
+fn source(list: &str, get: &str) -> String {
+    format!(
+        r#"
+interface ITestContext {{ }}
+interface ITestDataSource
+{{
+    procedure ListTestCases(DataSetIdentifier: Text; context: DataSourceContext): List of [Text];
+    procedure GetTestCase(DataSetIdentifier: Text; TestCaseIndex: Integer; TestCaseIdentifier: Text; context: DataSourceContext): Interface ITestContext;
+}}
+codeunit 50906 "OS Case" implements ITestContext {{ }}
+codeunit 50907 "OS Source" implements ITestDataSource
+{{
+    procedure ListTestCases(DataSetIdentifier: Text; context: DataSourceContext): List of [Text]
+    var Cases: List of [Text]; V: Text;
+    begin {list} Cases.Add('one'); exit(Cases); end;
+
+    procedure GetTestCase(DataSetIdentifier: Text; TestCaseIndex: Integer; TestCaseIdentifier: Text; context: DataSourceContext): Interface ITestContext
+    var TestCase: Codeunit "OS Case"; V: Text;
+    begin {get} exit(TestCase); end;
+}}
+"#
+    )
+}
+
+const DATA: &str = "[TestDataSource(50907, 'Set')] procedure Rows(Context: Interface ITestContext) begin end;";
+const SETS_ON: &str = "IsolatedStorage.Set('ON', 'onrun', DataScope::Module);";
+
+/// A data source's change after OnRun is no test's change, and whether BC rolls it back is not measured: main's answer.
+#[test]
+fn a_key_a_data_source_changes_keeps_mains_answer() {
+    let set = "IsolatedStorage.Set('L', 'l', DataScope::Module);";
+    for (list, get, later) in [
+        (set, "", expect("L", "absent")),
+        ("IsolatedStorage.Delete('K', DataScope::Module);", "", expect("K", "v")),
+        ("", set, expect("L", "absent")),
+    ] {
+        let objects = source(list, get);
+        let o = Case {
+            on_run: SETS_ON,
+            members: DATA,
+            later: &later,
+            objects: &objects,
+            ..Default::default()
+        }
+        .run();
+        assert_eq!(outcome(&o, "Rows[one]"), &Outcome::Pass, "{o:?}");
+        assert!(later_not_run(&o), "{list}{get}: {o:?}");
+    }
+    // A key of OnRun that the source deletes is again as the codeunit started: main names it as unchanged and the later
+    // codeunit finds it absent, not flagged.
+    let objects = source(DELETE_ON, "");
+    let o = Case {
+        on_run: SETS_ON,
+        members: DATA,
+        later: &expect("ON", "absent"),
+        objects: &objects,
+        ..Default::default()
+    }
+    .run();
+    assert_eq!(outcome(&o, "LaterReads"), &Outcome::Pass, "{o:?}");
+    assert!(row(&o, "LaterReads").2.is_empty(), "{o:?}");
+    // The control: a source that changes no key.
+    let objects = source("", "");
+    let o = Case {
+        on_run: SETS_ON,
+        members: DATA,
+        later: &expect("ON", "onrun"),
+        objects: &objects,
+        ..Default::default()
+    }
+    .run();
+    passes_by_one_run(&o, "LaterReads");
+}
+
+/// A writer that does not declare RequiredTestIsolation = Disabled has no measured second run (corpus PR 2941,
+/// OnRunIsoRerunCarry.al, codeunits 90964 to 90967 all declare it): main's answer.
+#[test]
+fn a_writer_without_disabled_isolation_runs_on_run_once() {
+    for strict_order in [true, false] {
+        let o = Case {
+            properties: "",
+            on_run: TOGGLE,
+            members: &reads(&expect("K", "v")),
+            strict_order,
+            ..Default::default()
+        }
+        .run();
+        assert!(not_run(&o), "{o:?}");
+    }
+}
+
+/// A test read a key of OnRun and left a number sequence: main's answer for the later codeunit (runner issue 12196).
+#[test]
+fn a_sequence_a_test_left_after_reading_a_key_of_on_run_is_not_served() {
+    let draws = reads(&format!("{GET_J} NumberSequence.Insert('OSSEQ');"));
+    let o = run_later(false, RUN, BY_ROW, &draws, &expect("J", "first"));
+    assert!(later_not_run(&o), "{o:?}");
+    // The control: the test reads no key.
+    let draws = reads("NumberSequence.Insert('OSSEQ');");
+    let o = run_later(false, RUN, BY_ROW, &draws, &expect("J", "first"));
+    passes_by_one_run(&o, "LaterReads");
+}
+
+/// A data source's read of a key of OnRun counts as a test's: with a row a test left, main's answer.
+#[test]
+fn a_data_source_that_reads_a_key_of_on_run_counts_as_a_test_that_reads_it() {
+    let members = format!("{} {DATA}", reads("Copy.K := 'x'; if Copy.Insert() then;"));
+    for (list, served) in [(GET_J, false), ("", true)] {
+        let objects = source(list, "");
+        let o = Case {
+            setup: false,
+            on_run: BY_ROW,
+            members: &members,
+            later: &expect("J", "first"),
+            objects: &objects,
+            ..Default::default()
+        }
+        .run();
+        assert_eq!(!later_not_run(&o), served, "{list}: {o:?}");
+    }
 }

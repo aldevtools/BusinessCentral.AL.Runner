@@ -202,7 +202,8 @@ impl ChainWalk<'_> {
                     u.singles_past_stop = self.sequential;
                     super::discovery::skip_methods_if_raised(&mut u, &report.discovery_raised);
                     let after = before.map(|(_, _, leg, b)| After::new(engine, lowered, b, units[k].oi, *leg));
-                    u.onrun_pass = super::onrun::pass(&u, after.as_ref(), super::strict_walk::hands_on_singles());
+                    u.onrun_pass =
+                        super::onrun::pass(lowered, &u, after.as_ref(), super::strict_walk::hands_on_singles());
                     // `--explain` names where a test of the chain failed too (al-runner issue 6924).
                     let mut observe = |name: &str, _: &Outcome, seen: &Observed| {
                         details.insert((si, id, name.to_lowercase()), observed_detail(lowered, seen));

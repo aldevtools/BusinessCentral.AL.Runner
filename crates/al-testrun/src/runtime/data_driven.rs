@@ -381,7 +381,7 @@ pub(crate) fn run_case(
         context(lowered, source, source.get, 3),
     ];
     let changes = session.store_mut().change_counter();
-    let (got, _) = session.call(source.object, source.get, instance, args)?;
+    let (got, _) = session.in_data_source(|s| s.call(source.object, source.get, instance, args))?;
     if session.store_mut().change_counter() != changes {
         return Err(Signal::Unsupported(
             "GetTestCase wrote to the database: whether that belongs to the test case is not pinned".into(),
