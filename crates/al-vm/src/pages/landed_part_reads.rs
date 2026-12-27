@@ -19,7 +19,7 @@
 //! - A load that is full holds no end: `Last()` asks for it (`read_end_of_load`).
 
 use super::pinned_shape::TestCall;
-use super::state::row_block::fills_a_load;
+use super::state::row_block::{LoadRows, fills_a_load};
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::PageMethod;
@@ -74,13 +74,13 @@ impl Session {
     }
 
     /// OnAfterGetRecord for the row `part` stands on, a read main does not make.
-    fn read_row(&mut self, part: &St) -> Result<(), Signal> {
+    pub(super) fn read_row(&mut self, part: &St) -> Result<(), Signal> {
         assume(Assumption::LinkedPartFilterLanding);
         self.page_trigger(part, "onaftergetrecord", vec![]).map(|_| ())
     }
 
     /// The pending read of `part`. The new line of an editable part leaves none (P1E/F_NEXT_ERR_1).
-    fn read_pending_row(&mut self, part: &St) -> Result<(), Signal> {
+    pub(super) fn read_pending_row(&mut self, part: &St) -> Result<(), Signal> {
         if !Self::on_stored_row(part) {
             return Ok(());
         }
@@ -93,7 +93,7 @@ impl Session {
         }
     }
 
-    fn editable_part(&self, part: &St) -> Result<bool, Signal> {
+    pub(super) fn editable_part(&self, part: &St) -> Result<bool, Signal> {
         Ok(!flag_denied(&self.engine(), part.borrow().object as usize, "Editable")?)
     }
 
@@ -103,33 +103,15 @@ impl Session {
         full && self.declares(part, "onfindrecord")
     }
 
-    /// A part whose load holds the whole view asks for its end: the pending read, the read of the last row held, then
-    /// OnNextRecord(1) answers No (P3R/F_LAST_OK_20 `LAST=1[R1 R20 N1=0:20]`, straight after the open KAPP3E/LAST2_SEL2_OK_20
-    /// `LAST2=1[2R20 2N1=0:20]`). No read of the row it stands on is pending then.
-    fn read_end_of_load(&mut self, part: &St) -> Result<(), Signal> {
-        self.read_pending_row(part)?;
-        let rec = self.page_rec(part);
-        let stood_on = rec.borrow().fields.clone();
-        let last = part.borrow().window.last().map(|w| w.stored.clone());
-        if let Some(row) = last {
-            rec.borrow_mut().fields = row.into();
-            self.read_row(part)?;
-        }
-        let more = self.nav_next(part, 1)?;
-        rec.borrow_mut().fields = stood_on;
-        let stands_on = self.row_key(&rec)?;
-        let mut p = part.borrow_mut();
-        p.window.eof = !more;
-        p.window.whole = !more && (p.window.from_start || p.find_window_at_view_start);
-        p.window.read_to_end = !more;
-        p.agr_row = Some(stands_on);
-        Ok(())
-    }
-
     /// A filter landed the part `st`: the client selects its row.
     pub(super) fn landed_part_after_filter(&mut self, st: &St) -> Result<(), Signal> {
         if self.is_landed_part(st) {
             self.select_row_landed_on(st)?;
+            // An ascending part keeps its first load (FAP2E/G_SEL2_OK_21).
+            let descending = !self.page_rec(st).borrow().ascending;
+            if descending && self.declares(st, "onfindrecord") && self.next_load_due(st, true)? {
+                self.read_next_load(st, true, LoadRows::ALoad)?;
+            }
         }
         Ok(())
     }
@@ -139,9 +121,9 @@ impl Session {
         if !self.is_landed_part(st) {
             return Ok(false);
         }
-        let asks = self.load_without_end(st);
+        let asks = self.load_without_end(st) || self.next_load_due(st, true)?;
         if asks {
-            self.read_end_of_load(st)?;
+            self.read_next_load(st, true, LoadRows::ToEnd)?;
         }
         Ok(asks || self.editable_part(st)?)
     }
@@ -197,7 +179,6 @@ impl Session {
                     && r.ascending
                     && r.key == 0
                     && !p.dirty
-                    && !fills_a_load(p.window.len())
                     && p.window.iter().any(|w| Self::same_key(&w.key, &key))
             };
             if !same_view || !Self::on_stored_row(part) || !self.linked_part_of_lookup(host, part, *control) {
@@ -217,20 +198,33 @@ impl Session {
         Ok(())
     }
 
-    /// Whether the SetValue that runs on a linking field of `host` lands `part` from a blank record: a visible part without
-    /// OnFindRecord with two rows up to less than a load, descending in the primary key when no test filter landed it, or in a key
-    /// that starts with a link field, there also after a test filter (KDPP1E/G_SLNK_OK_3).
+    /// Whether the test's last call wrote a control of `host`, with `part` among its visible parts.
+    pub(super) fn host_field_written(host: &St, part: &St) -> bool {
+        let h = host.borrow();
+        matches!(h.tree_calls.last(), Some(c) if c.part.is_none() && matches!(c.call, TestCall::Write(_)))
+            && h.parts.iter().any(|(_, p)| Rc::ptr_eq(p, part))
+    }
+
+    /// Whether the SetValue that runs on a linking field of `host` lands `part` on the lowest row of its new view, at any row count:
+    /// a descending part without OnFindRecord in its primary key or in a key that starts with a link field (QDP1E/SLNK_OK_45,
+    /// KDP1E/G_SLNK_OK_19, without a row trigger QDP0E/SLNK_SEL2_OK_2), and after a test filter a part sorted by a key the link does
+    /// not bind (UAP3E/G_SLNK_OK_3). One row lands the same without it.
     pub(super) fn link_lands_part_from_blank(&mut self, host: &St, part: &St) -> Result<bool, Signal> {
-        let written = matches!(host.borrow().tree_calls.last(), Some(c) if c.part.is_none() && matches!(c.call, TestCall::Write(_)));
-        let visible = host.borrow().parts.iter().any(|(_, p)| Rc::ptr_eq(p, part));
-        if !written || !visible || !self.is_landed_part(part) || self.declares(part, "onfindrecord") {
+        let control = Self::tree_root(part).1;
+        let follows = host.borrow().lookup_reads == LookupReads::Followed && !host.borrow().tree_calls_unknown;
+        if !Self::host_field_written(host, part)
+            || !Self::on_stored_row(part)
+            || !(follows && control.is_some_and(|c| self.linked_lookup_page_facts(host, part, c)))
+        {
             return Ok(false);
         }
         let rec = self.page_rec(part);
-        let in_primary_key = rec.borrow().key == 0 && part.borrow().test_filters.is_empty();
-        let lands = !rec.borrow().ascending && (in_primary_key || self.sorted_by_link_field(host, part)?);
-        let rows = if lands { self.view_row_count(part)? } else { 0 };
-        Ok(rows >= 2 && !fills_a_load(rows as usize))
+        let bound = rec.borrow().key == 0 || self.sorted_by_link_field(host, part)?;
+        let lands = match bound {
+            true => !rec.borrow().ascending && !self.declares(part, "onfindrecord"),
+            false => !part.borrow().test_filters.is_empty() && self.is_landed_part(part),
+        };
+        Ok(lands && self.view_row_count(part)? >= 2)
     }
 
     /// Whether the key `part` is sorted by starts with a field its SubPageLink sets.
@@ -250,13 +244,15 @@ impl Session {
         }))
     }
 
-    /// The part `part` lands from a blank record, on the last row of its descending view, and reads up; the read of that row stays
+    /// The part `part` lands on the row of its new view with the lowest primary key and reads up; the read of that row stays
     /// pending (NDPP1E/SLNK_OK_3 `SLNK[... 2R51 2R52 2R100] OK[2R51]`).
     pub(super) fn landed_part_from_blank(&mut self, part: &St) -> Result<(), Signal> {
         assume(Assumption::LinkedPartFilterLanding);
         let rec = self.page_rec(part);
-        let blank = self.initial_fields(rec.borrow().table as usize);
-        rec.borrow_mut().fields = blank;
+        let lowest = Rc::new(RefCell::new(rec.borrow().clone()));
+        (lowest.borrow_mut().key, lowest.borrow_mut().ascending) = (0, true);
+        self.record_op(al_builtins::record_op::RecordOp::FindFirst, &lowest, &mut [])?;
+        rec.borrow_mut().fields = lowest.borrow().fields.clone();
         self.read_part_from_its_row(part, "=><")
     }
 
@@ -332,7 +328,10 @@ impl Session {
         if landed.is_empty() {
             return Ok(());
         }
-        // An action of a part on its new line has no rule (NAPP1E/NEXT2_SEL2_CA_1 `SEL2[2R0 2sel ... 2R1 2R1]`): it ends the landing.
+        if call == TestCall::Other(PageMethod::Invoke) && self.on_new_line_after_only_row(st) {
+            return self.read_row(st);
+        }
+        // An action of a part with OnFindRecord on its new line has no rule: it ends the landing.
         let on_new_line = self.follows_lookup_rule(st) && !Self::on_stored_row(st);
         if call == TestCall::Other(PageMethod::Invoke) && !on_new_line {
             let own = self.is_landed_part(st);
@@ -429,6 +428,16 @@ impl Session {
     /// The own action of the part `st` ran. A part that follows the rule reads its row and then its rows again, with an Update in the
     /// action or without, with OnFindRecord or without (P3R/F_PACT_OK_3, P1R/F_PACT_OK_3, UHP3R/F_PUPD_OK_3); true then.
     pub(super) fn landed_part_after_own_action(&mut self, st: &St) -> Result<bool, Signal> {
+        if self.on_new_line_after_only_row(st) {
+            // The action takes the part back to its only row (BAP1E/NEXT2_PACT2_OK_1 `PACT2[2R0 2pAct 2R1 2R1]`).
+            let row = st.borrow().window.first().map(|w| w.stored.clone());
+            if let Some(row) = row {
+                self.page_rec(st).borrow_mut().fields = row.into();
+            }
+            self.read_part_from_its_row(st, "=><")?;
+            self.read_row(st)?;
+            return Ok(true);
+        }
         if !self.is_landed_part(st) {
             return Ok(false);
         }
@@ -437,7 +446,20 @@ impl Session {
         if !read_by_action {
             self.read_row(st)?;
         }
-        self.landed_part_reads_again(st)
+        let loads = Self::loads_held(st);
+        let again = self.landed_part_reads_again(st)?;
+        if again {
+            self.landed_part_reads_held_loads(st, loads)?;
+        }
+        Ok(again)
+    }
+
+    /// Whether `st` is a part without OnFindRecord that a `Next()` took from its only row to the new line.
+    fn on_new_line_after_only_row(&self, st: &St) -> bool {
+        let p = st.borrow();
+        let on_line = p.draft && !p.dirty && p.window.len() == 1;
+        drop(p);
+        on_line && !self.declares(st, "onfindrecord") && self.follows_lookup_rule(st)
     }
 
     /// The refresh of the host `st` after its own action starts: a part the action asked for an Update reads its row once more,

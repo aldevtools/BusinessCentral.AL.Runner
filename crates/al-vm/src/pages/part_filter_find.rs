@@ -292,6 +292,12 @@ impl Session {
 
     /// The facts of the pages of `linked_part_lands_at_start`: part `st` is the part control `control` of `host`.
     pub(super) fn linked_part_of_lookup(&self, host: &St, st: &St, control: usize) -> bool {
+        (self.declares(st, "onfindrecord") || self.declares(st, "onaftergetrecord"))
+            && self.linked_lookup_page_facts(host, st, control)
+    }
+
+    /// The facts of `linked_part_of_lookup` for a part that may have no row trigger.
+    pub(super) fn linked_lookup_page_facts(&self, host: &St, st: &St, control: usize) -> bool {
         let engine = self.engine();
         let triggers_among = |p: &St, names: &[&str]| {
             page_of(&engine, p)
@@ -305,7 +311,6 @@ impl Session {
             && triggers_among(host, &LOOKUP_HOST_TRIGGERS)
             && triggers_among(st, &LOOKUP_PART_TRIGGERS)
             && self.declares(st, "onfindrecord") == self.declares(st, "onnextrecord")
-            && (self.declares(st, "onfindrecord") || self.declares(st, "onaftergetrecord"))
             && self.linked_by_fields_only(host, control)
             && self.unextended_unsubscribed(host)
             && self.unextended_unsubscribed(st)

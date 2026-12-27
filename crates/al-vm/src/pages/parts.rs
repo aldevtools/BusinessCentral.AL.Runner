@@ -1294,7 +1294,7 @@ impl Session {
         if no_row && loaded.is_ok() {
             self.refuse_typed_card_left_without_provider_row(host, control, child)?;
         }
-        loaded
+        loaded.and_then(|()| self.link_reads_second_load(host, child))
     }
 
     /// Whether the link filters `rec` holds on `fields` are those of `fresh`.
