@@ -465,7 +465,6 @@ impl Session {
             self.refuse_veto_after_previous_on_top_row(st)?;
             self.refuse_relation_close_veto(st)?;
             self.record_refused_close(st, test_close, via_action);
-            self.request_ext_veto_last_error(st);
             return Ok(Value::Null);
         }
         if !self.page_event(st, "onqueryclosepageevent", Some(true), None)? {

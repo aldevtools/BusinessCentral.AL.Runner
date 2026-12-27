@@ -85,6 +85,40 @@ fn the_pinned_kinds_run_in_the_pinned_order() {
     assert!(matches!(o, Outcome::Pass), "{o:?}");
 }
 
+/// BC runs OnValidate and the extension's OnAfterValidate a second time when OnValidate left another value in the control's
+/// variable (BC 28.5: `Opt := false` after `SetValue(true)`, directly and in a procedure, and with a line logged before it;
+/// al-runner issue 11532), so the page refuses there. The same value written again runs once (BC 28.5).
+#[test]
+fn an_onvalidate_that_leaves_another_value_refuses() {
+    for validate in ["Opt := false;", "SetOpt();", "L.Add('base validate'); Opt := not Opt;"] {
+        let with_proc = report(validate, "").replace(
+            "  var L: Codeunit \"Log\"; Opt",
+            "  procedure SetOpt() begin Opt := false; end;\n  var L: Codeunit \"Log\"; Opt",
+        );
+        let src = format!("{COMMON}{with_proc}{}{}", extension(PINNED_RP), tests(STATIC_RUN));
+        let o = outcomes(&src);
+        let [(_, o)] = &o[..] else { panic!("{o:?}") };
+        refused(o, "al-runner issue 11532");
+    }
+    let o = outcome("L.Add('base validate'); Opt := true;", "", PINNED_RP, STATIC_RUN);
+    assert!(matches!(o, Outcome::Pass), "{o:?}");
+}
+
+/// The OK an extension's OnQueryClosePage refuses leaves the veto as the last error, also when the platform's Cancel then closes the
+/// page and the report does not run (corpus PR 2391, ErqRequestPageMatrix.al N1_Query_Ext1False_OK_HandlerOk).
+#[test]
+fn a_refused_ok_leaves_the_veto_as_the_last_error() {
+    let rp = "trigger OnQueryClosePage(CloseAction: Action): Boolean begin exit(CloseAction <> Action::OK); end;";
+    let o = outcome(
+        VALIDATE,
+        "",
+        rp,
+        "ClearLastError(); Report.Run(Report::\"R\"); Got := L.Take() + GetLastErrorCode() + '|' + GetLastErrorText();
+  if Got <> 'base open;base validate;FormCloseNotAllowed|The page cannot be closed at this time.' then Error('got %1', Got);",
+    );
+    assert!(matches!(o, Outcome::Pass), "{o:?}");
+}
+
 #[test]
 fn a_call_on_a_report_variable_refuses() {
     let why = "a call on a report variable on the request page of report \"R\"";

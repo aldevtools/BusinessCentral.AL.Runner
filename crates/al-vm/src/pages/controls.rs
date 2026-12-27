@@ -1070,10 +1070,8 @@ impl Session {
                 self.page_validate_event(st, "onbeforevalidateevent", &element)
                     .inspect_err(|_| from_validation.set(true))?;
             }
-            for (e, r) in &ext_before {
-                self.owner_routine(st, Some(*e), *r)
-                    .inspect_err(|_| from_validation.set(true))?;
-            }
+            let held = self.request_ext_held_value(st, idx)?;
+            self.run_ext_validate(st, &ext_before, &from_validation)?;
             if let Some(r) = ctl.trigger("onvalidate") {
                 if self.has_source(st) {
                     let start = crate::pages::state::ValidateStart::new(&self.page_rec(st));
@@ -1084,10 +1082,9 @@ impl Session {
                     return Err(e);
                 }
             }
-            for (e, r) in &ext_after {
-                self.owner_routine(st, Some(*e), *r)
-                    .inspect_err(|_| from_validation.set(true))?;
-            }
+            self.refuse_request_ext_rewrite(st, idx, held.as_ref())?;
+            self.run_ext_validate(st, &ext_after, &from_validation)?;
+            self.refuse_request_ext_rewrite(st, idx, held.as_ref())?;
             if rec_bound {
                 self.page_validate_event(st, "onaftervalidateevent", &element)
                     .inspect_err(|_| from_validation.set(true))?;
@@ -1954,7 +1951,21 @@ impl Session {
         (!before.is_empty() && !ext_triggers_page) || (!after.is_empty() && !self.is_request_page(st))
     }
 
-    /// The validate site of a control written on the TestPage `st`.
+    /// The OnBeforeValidate or OnAfterValidate triggers `triggers` of `modify` blocks (extension, routine), in extension order. An
+    /// error of one is the validation's, not the control's own (`from_validation`).
+    fn run_ext_validate(
+        &mut self,
+        st: &St,
+        triggers: &[(usize, usize)],
+        from_validation: &std::cell::Cell<bool>,
+    ) -> Result<(), Signal> {
+        for (e, r) in triggers {
+            self.owner_routine(st, Some(*e), *r)
+                .inspect_err(|_| from_validation.set(true))?;
+        }
+        Ok(())
+    }
+
     /// The table's validation of field `pos` of the page's record `rec` with `value`, as a TestPage SetValue runs it.
     pub(super) fn validate_table_field(&mut self, st: &St, rec: &Rec, pos: usize, value: Value) -> Result<(), Signal> {
         // The field's OnValidate sees its own number as CurrFieldNo

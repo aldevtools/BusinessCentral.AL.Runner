@@ -81,14 +81,28 @@ impl Session {
         closed
     }
 
-    /// A close of page `st` that OnQueryClosePage (of the report or of an extension: every one runs) answered false leaves
-    /// `veto_error` as the last error and raises nothing in the handler, also when the platform's Cancel then closes the page
-    /// (corpus PR 2391 `N1_Query_*False*`, `N2_Query_*False*`), under the assumption. A page `request_ext_triggers` does not mark
-    /// keeps the last error it had (`left_open_veto` sets it at the second veto).
-    pub(super) fn request_ext_veto_last_error(&mut self, st: &St) {
-        if self.is_request_page(st) && self.request_ext_triggers(st.borrow().object as usize) {
-            assume(Assumption::RpextRequestPageSteps);
-            self.last_error = state::veto_error();
+    /// The value control `idx` holds before its triggers run, on a page `request_ext_triggers` marks; `None` on every other page.
+    pub(super) fn request_ext_held_value(&mut self, st: &St, idx: usize) -> Result<Option<Value>, Signal> {
+        if !self.request_ext_triggers(st.borrow().object as usize) {
+            return Ok(None);
+        }
+        self.control_value(st, idx).map(Some)
+    }
+
+    /// Refuses the SetValue on control `idx` whose triggers left another value than `held` (`request_ext_held_value`) in it: BC
+    /// runs OnValidate and the extensions' OnAfterValidate a second time there (al-runner issue 11532), the runner once.
+    pub(super) fn refuse_request_ext_rewrite(
+        &mut self,
+        st: &St,
+        idx: usize,
+        held: Option<&Value>,
+    ) -> Result<(), Signal> {
+        match held {
+            Some(held) if !crate::hostvalues::same_value(held, &self.control_value(st, idx)?) => unsupported(
+                "an OnValidate that leaves another value in its own control, on the request page of a report whose \
+                 reportextension declares triggers there (Business Central runs OnValidate twice; al-runner issue 11532)",
+            ),
+            _ => Ok(()),
         }
     }
 
