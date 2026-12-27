@@ -12,13 +12,13 @@ const NEXT_TO_COMPUTED: &str = "ShowMandatory of a control next to a computed Sh
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Kind {
     Card,
-    /// A List or a ListPart.
     List,
+    ListPart,
     Worksheet,
 }
 
 /// Whether `e` has only constants, the loads `load` accepts and the operators a cell has on that kind of page: `not`
-/// everywhere; `and` and `>` on a Card and a Worksheet; `or`, `=`, `<>` and the other orderings on a Worksheet. `=` and
+/// everywhere but on a ListPart; `and` and `>` on a Card and a Worksheet; `or`, `=`, `<>` and the other orderings on a Worksheet. `=` and
 /// `<>` compare Integers and Texts. An ordering stands against an Integer constant (the order of texts is not measured).
 /// `xor` is not served: BC does not compile it in a control expression (al-runner 12096). A call is not served: what BC
 /// does with one in `ShowMandatory` is not measured.
@@ -28,12 +28,13 @@ fn served(e: &ir::Expr, kind: Kind, load: &impl Fn(&ir::Place) -> Option<RtType>
     match e {
         ir::Expr::Const(_) => true,
         ir::Expr::Load(place) => load(place).is_some(),
-        ir::Expr::Unary(ir::UnOp::Not, a) | ir::Expr::Convert(_, a) => served(a, kind, load),
+        ir::Expr::Unary(ir::UnOp::Not, a) => kind != Kind::ListPart && served(a, kind, load),
+        ir::Expr::Convert(_, a) => served(a, kind, load),
         ir::Expr::Binary(op, a, b) => {
             let compared = |e: &ir::Expr| compares_integer_or_text(e, load);
             let measured = match op {
-                And => kind != Kind::List,
-                Gt => kind != Kind::List && integer(b),
+                And => matches!(kind, Kind::Card | Kind::Worksheet),
+                Gt => matches!(kind, Kind::Card | Kind::Worksheet) && integer(b),
                 Or => kind == Kind::Worksheet,
                 Eq | Ne => kind == Kind::Worksheet && compared(a) && compared(b),
                 Lt | Le | Ge => kind == Kind::Worksheet && integer(b),
@@ -249,7 +250,7 @@ impl Session {
         // The probe's cells stand in the repeater on a Worksheet, List and ListPart, and outside one on a Card.
         if self.in_repeater(st, idx) == (kind == Kind::Card)
             || kind == Kind::Worksheet && bound
-            || kind == Kind::List && !bound
+            || matches!(kind, Kind::List | Kind::ListPart) && !bound
             || kind == Kind::Card && self.card_does_not_open(st)
             || !served(e, kind, &|place| {
                 self.show_mandatory_load_type(st, object, place, kind, bound)
@@ -264,7 +265,8 @@ impl Session {
             let row = s.cursor == Cursor::Row && !s.draft;
             match kind {
                 Kind::Card => true,
-                Kind::List => row || s.draft && s.new_by_call,
+                // Read straight after `New()`: nothing is typed into the line.
+                Kind::List | Kind::ListPart => row || s.draft && s.new_by_call && !s.dirty,
                 Kind::Worksheet => row,
             }
         };
@@ -292,7 +294,7 @@ impl Session {
             Some(al_ir::PageType::Card) => Kind::Card,
             Some(al_ir::PageType::List) => Kind::List,
             Some(al_ir::PageType::Worksheet) => Kind::Worksheet,
-            Some(al_ir::PageType::Other(t)) if t == "listpart" => Kind::List,
+            Some(al_ir::PageType::Other(t)) if t == "listpart" => Kind::ListPart,
             _ => return None,
         };
         (!extension || kind == Kind::Card).then_some(kind)
@@ -373,7 +375,7 @@ impl Session {
             .and_then(|t| engine.program.objects[t].table.as_ref())
             .and_then(|t| t.fields.get(field))
             .filter(|f| {
-                let integer = f.ty == RtType::Integer && kind != Kind::List;
+                let integer = f.ty == RtType::Integer && matches!(kind, Kind::Card | Kind::Worksheet);
                 let plain = f.ty == RtType::Boolean || integer || worksheet && f.ty == RtType::Text(Some(30));
                 let counted = worksheet
                     && f.ty == RtType::Integer

@@ -237,6 +237,30 @@ page 60211 "SN CardHasLinks"
     }
 }
 
+page 60212 "SN CardCalls"
+{
+    PageType = Card;
+    SourceTable = "SN Row";
+
+    layout
+    {
+        area(Content)
+        {
+            field(NoFld; Rec."No.") { ApplicationArea = All; }
+            field(Ctl; Rec.A) { ApplicationArea = All; ShowMandatory = Required; }
+        }
+    }
+
+    local procedure Required(): Boolean
+    var
+        Values: array[2] of Integer;
+        Dimension: Integer;
+    begin
+        Dimension := 1;
+        exit(ArrayLen(Values, Dimension) > 0);
+    end;
+}
+
 codeunit 60220 "SN Tests"
 {
     Subtype = Test;
@@ -419,6 +443,21 @@ codeunit 60220 "SN Tests"
     begin
         P.OpenView();
         P.Ctl.AssertEquals('');
+        P.Close();
+    end;
+
+    // The page's ShowMandatory calls a procedure the runner cannot lower; a test that never reads it runs.
+    [Test]
+    procedure CardCalls_OtherRead()
+    var
+        Row: Record "SN Row";
+        P: TestPage "SN CardCalls";
+    begin
+        Row.DeleteAll();
+        Row."No." := 'A';
+        Row.Insert();
+        P.OpenView();
+        P.NoFld.AssertEquals('A');
         P.Close();
     end;
 }

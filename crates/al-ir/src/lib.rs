@@ -1502,6 +1502,21 @@ pub fn show_mandatory_routine_name(expr: &str) -> String {
     format!("__showmandatory_{hash}")
 }
 
+impl Routine {
+    /// Whether the lowering made the routine from a `ShowMandatory` expression (`show_mandatory_routine_name`). The
+    /// property keeps its text, so nothing that asks what code an object holds counts such a routine.
+    pub fn is_show_mandatory(&self) -> bool {
+        self.name.starts_with("__showmandatory_")
+    }
+}
+
+impl Object {
+    /// The object's routines without those of `Routine::is_show_mandatory`.
+    pub fn written_routines(&self) -> impl Iterator<Item = &Routine> {
+        self.routines.iter().filter(|r| !r.is_show_mandatory())
+    }
+}
+
 /// A control property: written as a literal, or an expression compiled to a
 /// routine of the page.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
