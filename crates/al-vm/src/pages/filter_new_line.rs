@@ -35,6 +35,7 @@ use al_builtins::value::{OwnRead, RecordState, RolledRead, VersionEntry};
 
 mod action;
 mod assigned;
+mod left_rows;
 mod moves;
 
 type Key = Vec<Value>;
@@ -54,6 +55,8 @@ pub struct FilterLine {
     load_above: bool,
     /// `CurrPage.SaveRecord` stored the line and the page has not read its list since (`move_over_kept_rows`).
     kept: bool,
+    /// The write log after the last action that stored the line (`left_rows.rs`).
+    stored_at: Option<WriteLogMark>,
     /// Where the page stood before these rules.
     stood: Stood,
     /// The page refused the first filter with rows before these rules (`UPDATE_ON_NO_ROW`), so a step without a rule
@@ -269,6 +272,9 @@ impl Session {
                 assume(Assumption::ListHeaderFilterNewLine);
             }
             return Ok(());
+        }
+        if call != TestCall::Page(Close) {
+            self.refuse_left_rows(st, &line)?;
         }
         let change = matches!(call, TestCall::Write(_) | TestCall::Other(Invoke));
         let ruled = match call {
@@ -614,6 +620,7 @@ impl Session {
             bookmark: None,
             load_above: false,
             kept: false,
+            stored_at: None,
             stood: Stood::Line,
             main_refuses: false,
             running: false,

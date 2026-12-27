@@ -16,6 +16,12 @@
 
 use super::*;
 
+/// A save by the action after the one that stored the line (`Session::later_save`).
+enum LaterSave {
+    Modify,
+    NoSuchRow,
+}
+
 impl Session {
     /// Whether the page is one of the measured ones: its rows in the ascending order of the primary key, no code on
     /// OnInsertRecord, row triggers of the page alone, and rows held.
@@ -56,7 +62,6 @@ impl Session {
             !Self::same_values(&start.fields, &r.fields) && crate::records::same_filters(&start.filters, &r.filters)
         };
         Ok(assigned
-            && (self.line_has_key(st)? || self.line_outside_view(st))
             && Self::on_untyped_new_line(st)
             && self.stores_from_line(st)
             && self.other_table_writes_since(line.writes, table).is_some()
@@ -95,13 +100,14 @@ impl Session {
         let Some(start) = &line.at_call else {
             return Ok(false);
         };
-        if self.stored_unchanged(st, start) {
-            return Ok(true);
-        }
         let stored = match &start.stored {
-            Some(stored) if self.stored_line_assigned(st, stored)? => self.store_line(st, false)?,
-            None if self.line_assigned(st, &line, start)? => self.store_line(st, true)?,
-            _ => return Ok(false),
+            Some(stored) => match self.later_save(st, stored)? {
+                Some(LaterSave::Modify) => self.store_line(st, Some(&start.fields))?,
+                Some(LaterSave::NoSuchRow) => return self.modify_blank_key(st, &start.fields).map(|()| true),
+                None => return Ok(false),
+            },
+            None if self.line_assigned(st, &line, start)? => self.store_line(st, None)?,
+            None => return Ok(false),
         };
         if let Some(call) = st.borrow_mut().filter_line.as_mut().and_then(|l| l.at_call.as_mut()) {
             call.stored = Some(stored);
@@ -109,21 +115,26 @@ impl Session {
         Ok(true)
     }
 
-    /// `CurrPage.Close` in an action that stored the line: Rec holds the values the line had when the action began (the b_SClose,
-    /// b_UClose, b_NSClose and b_NUClose cells). Measured on a page the test opened, without close triggers, for a close right
-    /// after the store; any other close after a store is refused, as before these rules.
+    /// `CurrPage.Close` in an action that stored the line: Rec holds the values the line had when the action began, before the
+    /// close triggers of the page run, whatever the code called or assigned since the store (the b_SClose, b_UClose, b_NSClose and
+    /// b_NUClose cells, and every b_ cell of round 5 with a C). Measured on a page the test opened, whose close triggers are its
+    /// own, while the stored row is as the page stored it; any other close after a store is refused, as before these rules.
     pub(in crate::pages) fn filter_line_close(&mut self, st: &St) -> Result<(), Signal> {
         let Some(line) = st.borrow().filter_line.clone() else {
             return Ok(());
         };
-        let Some(start) = line.at_call.as_ref().filter(|call| call.stored.is_some()) else {
+        let Some((start, stored)) = line.at_call.as_ref().and_then(|c| c.stored.as_ref().map(|s| (c, s))) else {
             return Ok(());
         };
+        let object = st.borrow().object as usize;
+        let events = ["onqueryclosepageevent", "onclosepageevent"];
+        let rec = self.page_rec(st);
         let measured = st.borrow().opened_by_test
-            && !self.runs_row_trigger(st, "onqueryclosepage")
-            && !self.runs_row_trigger(st, "onclosepage")
-            && self.line_has_key(st)?
-            && self.line_is_the_one_insert(st, &line, start)?;
+            && !self.ext_declares(st, &["onqueryclosepage", "onclosepage"])
+            && !events.iter().any(|e| self.engine().events.is_subscribed(object, e))
+            && self.stores_from_line(st)
+            && crate::records::same_filters(&start.filters, &rec.borrow().filters)
+            && self.stored_as(&rec, stored)?.is_some_and(|row| Self::same_values(&row, stored));
         if !measured {
             return unsupported(UPDATE_ON_NO_ROW);
         }
@@ -131,43 +142,61 @@ impl Session {
         Ok(())
     }
 
-    /// The running action stored the line, and Rec still holds that row.
-    fn stored_unchanged(&self, st: &St, start: &CallStart) -> bool {
-        let rec = self.page_rec(st);
-        let now = rec.borrow();
-        start.stored.as_ref().is_some_and(|s| Self::same_values(s, &now.fields))
-    }
-
-    /// Whether the code only assigned other fields of Rec since the page stored it as `stored` (the SaveAssignSave cells). A page
-    /// with code on OnModifyRecord is not measured.
-    fn stored_line_assigned(&mut self, st: &St, stored: &[Value]) -> Result<bool, Signal> {
+    /// What a save after the first one of the action does to the row the page stored as `stored`: it modifies that row, also when
+    /// Rec did not change since. A blank key on Rec asks for a row that is not there. `None`: no cell (another key, a row
+    /// that another variable changed, OnModifyRecord of a page extension or a subscriber).
+    fn later_save(&mut self, st: &St, stored: &[Value]) -> Result<Option<LaterSave>, Signal> {
         let object = st.borrow().object as usize;
+        let on_modify = "onmodifyrecord";
+        if self.ext_declares(st, &[on_modify]) || self.engine().events.is_subscribed(object, "onmodifyrecordevent") {
+            return Ok(None);
+        }
         let rec = self.page_rec(st);
-        Ok(self.line_has_key(st)?
-            && !self.declares_or_ext_declares(st, "onmodifyrecord")
-            && !self.engine().events.is_subscribed(object, "onmodifyrecordevent")
-            && self
-                .stored_row(&rec)?
-                .is_some_and(|row| Self::same_values(&row, stored)))
+        let table = self.table(&rec)?;
+        let same_row = Self::same_key(&table.primary_key(stored), &table.primary_key(&rec.borrow().fields));
+        let row = self.stored_row(&rec)?;
+        Ok(if same_row {
+            row.is_some_and(|row| Self::same_values(&row, stored))
+                .then_some(LaterSave::Modify)
+        } else {
+            (row.is_none() && !self.line_has_key(st)? && !self.declares(st, on_modify)).then_some(LaterSave::NoSuchRow)
+        })
     }
 
-    /// The line goes into the table, as a new row (`new`) or as a change of the row it made before, and the page shows the line
-    /// as before. Gives the row.
-    fn store_line(&mut self, st: &St, new: bool) -> Result<Vec<Value>, Signal> {
+    /// The save of a stored row whose key the code made blank: the Modify finds no row and raises its error.
+    fn modify_blank_key(&mut self, st: &St, line: &[Value]) -> Result<(), Signal> {
+        assume(Assumption::ListHeaderFilterNewLine);
+        self.set_xrec_fields(st, line.to_vec());
+        let rec = self.page_rec(st);
+        self.ret_used = false;
+        self.modify_saved_row(st, &rec).map(|_| ())
+    }
+
+    /// The line goes into the table, as a new row or as a change of the row it made before, and the page shows the line as before.
+    /// `modify`: the line as it was before the first save of the action. It is the xRec of every modify trigger of the later
+    /// saves (the s_ cells, also for a third save). Gives the row.
+    fn store_line(&mut self, st: &St, modify: Option<&[Value]>) -> Result<Vec<Value>, Signal> {
         assume(Assumption::ListHeaderFilterNewLine);
         let line = st.borrow_mut().filter_line.take();
         let (rows, from_start, eof, whole) = {
             let w = &st.borrow().window;
             (w.to_vec(), w.from_start, w.eof, w.whole)
         };
-        {
-            let mut s = st.borrow_mut();
-            s.dirty = true;
-            if !new {
-                (s.cursor, s.draft) = (Cursor::Row, false);
+        st.borrow_mut().dirty = true;
+        let saved = match modify {
+            None => self.save_row(st),
+            Some(line) => {
+                self.set_xrec_fields(st, line.to_vec());
+                let mut s = st.borrow_mut();
+                (s.cursor, s.draft, s.set_value_held) = (Cursor::Row, false, true);
+                drop(s);
+                self.save_row_outcome(st).and_then(|modified| match modified {
+                    Some(_) => Ok(()),
+                    // OnModifyRecord kept the page from the save: no cell.
+                    None => unsupported(UPDATE_ON_NO_ROW),
+                })
             }
-        }
-        let saved = self.save_row(st);
+        };
         {
             let mut s = st.borrow_mut();
             s.window.set_rows(rows);
@@ -197,10 +226,11 @@ impl Session {
                 if by_code {
                     assume(Assumption::ListHeaderFilterNewLine);
                 } else if self.line_assigned(st, line, start)? {
-                    self.store_line(st, true)?;
+                    self.store_line(st, None)?;
                 } else {
                     return Ok(false);
                 }
+                line.stored_at = Some(self.tx.write_log_mark());
                 // The insert ran, so no other row can answer.
                 if !self.client_reads_again(st, line, None, by_code)? {
                     return unsupported(UPDATE_ON_NO_ROW);
@@ -219,10 +249,14 @@ impl Session {
             (saves, Some(stored)) if self.stores_from_line(st) => {
                 let rec = self.page_rec(st);
                 let table = self.table(&rec)?;
-                let same_row = Self::same_key(&table.primary_key(stored), &table.primary_key(&rec.borrow().fields));
-                if !same_row || !(self.line_has_key(st)? || self.blank_key_row_left_alone(st, line, start)?) {
+                let key = table.primary_key(stored);
+                let same_row = Self::same_key(&key, &table.primary_key(&rec.borrow().fields));
+                // Another key than a blank one, assigned after the store, has no cell. Nor has one rule for all versions the
+                // list of a store whose table code took rows out of the view (`held_row_left`).
+                if !same_row && self.line_has_key(st)? || self.held_row_left(st, line.writes, Some(&key))? {
                     return Ok(false);
                 }
+                line.stored_at = Some(self.tx.write_log_mark());
                 if saves.iter().all(|s| *s == SaveRecord) {
                     self.client_keeps_rows(st, line, start, stored)
                 } else {
@@ -233,19 +267,22 @@ impl Session {
         }
     }
 
-    /// Whether the code did nothing after the one store of the line but the calls measured for a row with a blank key.
-    fn blank_key_row_left_alone(&mut self, st: &St, line: &FilterLine, start: &CallStart) -> Result<bool, Signal> {
-        use CurrPageSave::{SaveRecord, Update};
-        let calls = matches!(
-            start.saves.as_slice(),
-            [Update(true)] | [SaveRecord] | [SaveRecord, Update(false)]
-        );
-        Ok(calls && self.line_is_the_one_insert(st, line, start)?)
-    }
-
     /// `line_assigned` for `Update(false)`, which stores nothing: measured where `line_outside_view` holds.
     fn line_dropped(&mut self, st: &St, line: &FilterLine, start: &CallStart) -> Result<bool, Signal> {
         Ok(self.line_outside_view(st) && self.line_assigned(st, line, start)?)
+    }
+
+    /// The row in the table with the key of `values`.
+    fn stored_as(&mut self, rec: &Rec, values: &[Value]) -> Result<Option<Vec<Value>>, Signal> {
+        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        probe.borrow_mut().fields = values.to_vec().into();
+        self.stored_row(&probe)
+    }
+
+    /// Whether a page extension of the page has one of the triggers `names`.
+    fn ext_declares(&self, st: &St, names: &[&str]) -> bool {
+        let engine = self.engine();
+        page_of(&engine, st).ext_triggers.iter().any(|(n, _, _)| names.contains(&n.as_str()))
     }
 
     /// Rec holds the values the line had when the action began.
@@ -313,10 +350,11 @@ impl Session {
         let Some(near) = self.nearest_row(&rec)? else {
             return Ok(false);
         };
-        let (own, place) = (self.row_key(&rec)?, self.row_key(&near)?);
+        let (own, place) = (self.table(&rec)?.primary_key(stored), self.row_key(&near)?);
+        let in_view = self.row_in_view(&rec, &own)?.is_some();
         line.kept = true;
         let now = rec.borrow().fields.to_vec();
-        let row = self.stored_row(&rec)?;
+        let row = self.stored_as(&rec, stored)?;
         if !self.client_reads_near(st, line, Some(stored), &near)? {
             return Ok(false);
         }
@@ -328,6 +366,15 @@ impl Session {
             return Ok(true);
         }
         match row {
+            // The code made the key of Rec blank: the page goes to the row it stored (the b_NoSSK, SAK, SKA and SKK cells).
+            Some(row) if in_view => {
+                self.client_read(st, line, &row)?;
+                Self::leaves_line(st);
+                for _ in 0..2 {
+                    self.client_current(st, line, &row)?;
+                }
+                return Ok(true);
+            }
             Some(row) if [stored, now.as_slice()].iter().any(|v| Self::same_values(v, &row)) => {
                 self.client_read(st, line, &row)?;
             }
