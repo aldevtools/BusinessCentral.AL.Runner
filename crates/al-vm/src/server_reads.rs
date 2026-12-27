@@ -29,6 +29,29 @@ impl OpenSets {
     }
 }
 
+/// How the server holds the rows of a platform table, as far as a cell of corpus PR 2939 says.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Platform {
+    /// It computes them: no read asks the database (Table_* and Virtual_* of INT, DATE, FIELD and ALLOBJ).
+    Computed,
+    /// No read is answered by the cache, the same one again neither (Table_SESSION, TableRaw_SESSION).
+    Live,
+    /// Every session reads it (Table_COMPANY, Table_USER, Table_MEDIA).
+    Shared,
+}
+
+fn platform_table(id: u32) -> Option<Platform> {
+    match id {
+        // Date, Integer, AllObj, Field.
+        2000000007 | 2000000026 | 2000000038 | 2000000041 => Some(Platform::Computed),
+        // Active Session.
+        2000000110 => Some(Platform::Live),
+        // Company, User, Tenant Media.
+        2000000006 | 2000000120 | 2000000184 => Some(Platform::Shared),
+        _ => None,
+    }
+}
+
 fn is_count_or_end(method: RecordOp) -> bool {
     matches!(method, RecordOp::Count | RecordOp::FindFirst | RecordOp::FindLast)
 }
@@ -94,13 +117,17 @@ impl Session {
         args: &[Value],
         done: &Result<Value, Signal>,
     ) -> Reached {
+        let platform = (self.engine.program.objects[t.object as usize].id).and_then(platform_table);
+        if method.writes() && platform.is_some() {
+            return Reached::OtherWrite;
+        }
         if method.writes() {
             return Self::server_write(method, t, &rec.borrow(), done);
         }
         if !Self::is_read_call(method) {
             return Reached::Nothing;
         }
-        if !self.is_table_of_the_cells(t) {
+        if platform.is_none() && !self.is_table_of_the_cells(t) {
             return Reached::OtherRead;
         }
         let set = self.started_open.sets.is_of(t.object, rec);
@@ -122,6 +149,12 @@ impl Session {
             });
         }
         let by_query = matches!(view, View::Plain | View::Filter);
+        if let Some(held @ (Platform::Computed | Platform::Live)) = platform {
+            return match by_query {
+                true => Reached::Answered(held == Platform::Computed),
+                false => Reached::OtherRead,
+            };
+        }
         let filters = match view {
             View::Filter => format!("{:?}", rec.borrow().filters),
             _ => String::new(),
@@ -148,17 +181,20 @@ impl Session {
             Kind::FindFirst | Kind::FindLast if view == View::Filter => row_of_filter(t, &rec.borrow()),
             _ => None,
         };
-        Reached::Read(Read {
+        let read = Read {
             kind,
             view,
             filters,
             key,
             found,
-        })
+        };
+        match platform {
+            Some(_) => Reached::SharedRead(read),
+            None => Reached::Read(read),
+        }
     }
 
-    /// Whether `t` is an app's table that no other app extends. The server computes the rows of a virtual table, every session reads
-    /// the system tables (Table_INT and Table_USER, corpus PR 2939), and an extension by another app has no cell.
+    /// Whether `t` is an app's table that no other app extends: an extension by another app has no cell. A platform table: [`Platform`].
     fn is_table_of_the_cells(&self, t: &TableDef) -> bool {
         let program = &self.engine.program;
         let object = &program.objects[t.object as usize];

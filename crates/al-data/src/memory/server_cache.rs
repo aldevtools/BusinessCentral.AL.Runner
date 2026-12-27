@@ -297,6 +297,21 @@ impl<K: Ord> Cached<K> {
         }
     }
 
+    /// The same for a table every session of the server reads: it may hold any read without a filter and any row by its key, so only a read
+    /// with a filter and a Get of a key no row has are answered (the OWN cells of Table_COMPANY, Table_USER and Table_MEDIA).
+    pub fn answers_shared(&self, read: &Read<K>) -> Answer {
+        let own = match read.kind {
+            Get => !read.found && matches!(read.view, View::Plain | View::Filter),
+            _ => read.view == View::Filter,
+        };
+        match self.answers(read) {
+            _ if !own => Answer::NotMeasured,
+            // Nobody else asks with that filter or for that key.
+            Answer::NotMeasured if self.gets_complete => Answer::Known(false),
+            answer => answer,
+        }
+    }
+
     fn is_untouched(&self) -> bool {
         let nothing = self.queries.is_empty() && self.other == Kinds::default();
         self.complete && nothing && !self.locking && self.gets.is_empty()
@@ -773,6 +788,39 @@ mod tests {
         assert_eq!(c.answers(&count), Answer::Known(false));
         assert_eq!(after(&[]).answers(&by_ref), Answer::NotMeasured);
         assert_eq!(after(&[by_ref]).answers(&plain), Answer::NotMeasured);
+    }
+
+    /// The OWN cells of Table_COMPANY, Table_USER and Table_MEDIA (corpus PR 2939); a read without a filter and a Get of a row have none.
+    #[test]
+    fn a_table_every_session_reads() {
+        let (yes, no) = (Answer::Known(true), Answer::Known(false));
+        let mut c = Cached::new(false);
+        for kind in [Count, FindFirst, IsEmpty] {
+            let by = |filters: String| Read {
+                filters,
+                ..read(kind, View::Filter)
+            };
+            let own = by(format!("{kind:?}"));
+            assert_eq!(c.answers_shared(&own), no, "{kind:?}");
+            c.note(own.clone());
+            assert_eq!(
+                [own, by("more".into())].map(|r| c.answers_shared(&r)),
+                [yes, no],
+                "{kind:?}"
+            );
+        }
+        assert_eq!(c.answers_shared(&missing()), no);
+        c.note(missing());
+        let filtered = Read {
+            view: View::Filter,
+            filters: "more".into(),
+            ..missing()
+        };
+        assert_eq!([missing(), filtered].map(|r| c.answers_shared(&r)), [yes; 2]);
+        let plain = [Count, Get].map(|k| c.answers_shared(&read(k, View::Plain)));
+        assert_eq!(plain, [Answer::NotMeasured; 2]);
+        c.other_read();
+        assert_eq!(c.answers_shared(&read(Count, View::Filter)), Answer::NotMeasured);
     }
 
     /// The same read of an empty table again, and a table the runner does not know everything of.
