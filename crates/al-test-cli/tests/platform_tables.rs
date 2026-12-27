@@ -922,6 +922,49 @@ codeunit 50000 "T" { Subtype = Test;
     );
 }
 
+/// BC raises the related table's events while the cascade rewrites a row, and runs a table extension's `OnAfterRename`
+/// before it (issues 12231, 12232). Neither is modelled: where the unchanged runner refused the rename (a switched record
+/// with the Record Link table compiled, or related rows of another company) and code would see that, it stays refused.
+#[test]
+fn a_rename_that_was_refused_stays_refused_where_code_would_see_the_cascade() {
+    let src = r#"table 50001 "Host" { fields { field(1; "No."; Code[10]) { } } keys { key(PK; "No.") { Clustered = true; } } }
+table 50002 "Sub" { fields { field(1; "No."; Integer) { } field(2; Ref; Code[10]) { TableRelation = "Host"; } } keys { key(PK; "No.") { Clustered = true; } } }
+table 50003 "Shared" { DataPerCompany = false; fields { field(1; "No."; Code[10]) { } } keys { key(PK; "No.") { Clustered = true; } } }
+table 50004 "Line" { fields { field(1; Ref; Code[10]) { TableRelation = "Shared"; } field(2; "No."; Integer) { } } keys { key(PK; Ref, "No.") { Clustered = true; } } }
+table 50005 "Ordered" { fields { field(1; "No."; Code[10]) { } } keys { key(PK; "No.") { Clustered = true; } } }
+table 50006 "Part" { fields { field(1; "No."; Integer) { } field(2; Ref; Code[10]) { TableRelation = "Ordered"; } } keys { key(PK; "No.") { Clustered = true; } } }
+tableextension 50000 "Ordered Ext" extends "Ordered" { trigger OnAfterRename() begin end; }
+codeunit 50001 "Listener" {
+  [EventSubscriber(ObjectType::Table, Database::"Sub", OnAfterModifyEvent, '', false, false)] local procedure Modified(var Rec: Record "Sub") begin end;
+  [EventSubscriber(ObjectType::Table, Database::"Line", OnAfterRenameEvent, '', false, false)] local procedure Renamed(var Rec: Record "Line") begin end; }
+codeunit 50000 "T" { Subtype = Test;
+  local procedure Company() var C: Record Company; begin if not C.Get('OTHER CO') then begin C.Name := 'OTHER CO'; C.Insert(); end; end;
+  local procedure Hosted(Switched: Boolean; Row: Boolean) var H: Record "Host"; S: Record "Sub"; begin
+    Company(); if Switched then begin H.ChangeCompany('OTHER CO'); S.ChangeCompany('OTHER CO'); end; H.DeleteAll(); S.DeleteAll();
+    H."No." := 'A'; H.Insert(); if Row then begin S."No." := 1; S.Ref := 'A'; S.Insert(); end; H.Rename('B'); end;
+  [Test] procedure SwitchedWithRow() begin Hosted(true, true); end;
+  [Test] procedure SwitchedWithoutRow() begin Hosted(true, false); end;
+  [Test] procedure OwnWithRow() begin Hosted(false, true); end;
+  [Test] procedure SharedOtherRow() var P: Record "Shared"; N: Record "Line"; begin
+    Company(); P."No." := 'A'; P.Insert(); N.ChangeCompany('OTHER CO'); N.Ref := 'A'; N."No." := 1; N.Insert(); P.Rename('B'); end;
+  [Test] procedure SwitchedWithExtension() var H: Record "Ordered"; S: Record "Part"; begin
+    Company(); H.ChangeCompany('OTHER CO'); S.ChangeCompany('OTHER CO'); H."No." := 'A'; H.Insert(); S."No." := 1; S.Ref := 'A'; S.Insert();
+    H.Rename('B'); end; }"#;
+    let out = ext_event_hits(src, None);
+    let get = |n: &str| out.iter().find(|(x, _, _)| x == n).map(|(_, o, _)| o.clone()).expect(n);
+    for (t, want) in [
+        ("SwitchedWithRow", "moves its record links"),
+        ("SwitchedWithExtension", "moves its record links"),
+        ("SharedOtherRow", "holds rows in another company"),
+    ] {
+        let o = get(t);
+        assert!(matches!(&o, Outcome::NotRun(why) if why.contains(want)), "{t}: {o:?}");
+    }
+    for t in ["SwitchedWithoutRow", "OwnWithRow"] {
+        assert_eq!(get(t), Outcome::Pass, "{t}");
+    }
+}
+
 #[test]
 fn date_and_time_zone_and_windows_language_answer_from_their_pins() {
     let o = outcomes(

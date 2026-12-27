@@ -45,7 +45,9 @@ impl Session {
             let other = rec.borrow().company.clone();
             if other.is_some() {
                 if rec.borrow().temporary && !s.no_link(&links)? {
-                    return unsupported("Rename of a temporary record in another company with record links (not pinned)");
+                    return unsupported(
+                        "Rename of a temporary record in another company with record links (not pinned)",
+                    );
                 }
                 al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::RenameOtherCompanyMovesLinks);
             }
@@ -54,7 +56,9 @@ impl Session {
                 .then(|| other.map_or_else(|| s.cx.company.to_string(), |c| c.to_string()));
             if s.only_links_of(&links, company)? {
                 if rec.borrow().crm && !rec.borrow().temporary {
-                    return unsupported("Rename of a row of a TableType = CRM table that has record links (not pinned)");
+                    return unsupported(
+                        "Rename of a row of a TableType = CRM table that has record links (not pinned)",
+                    );
                 }
                 s.point_links(links)?;
             }

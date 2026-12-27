@@ -10,6 +10,7 @@
 //!
 //! Rename propagation to related tables. Entry points: `rename_references`, `propagate_rename`.
 
+use crate::RECORD_LINK;
 use crate::Session;
 use crate::rename_blank_key::changes_to_or_from_blank;
 use crate::rename_short_field::RenameCall;
@@ -422,10 +423,7 @@ impl Session {
                 (old_value, new_value) => {
                     // What the other companies' rows do with a key that does not convert is not measured.
                     if !others.is_empty() {
-                        return unsupported(format!(
-                            "Rename of {}: {} holds rows in another company, which the rename must also walk (not modelled)",
-                            t.name, child.name
-                        ));
+                        return unsupported(holds_other_companies(t, &child));
                     }
                     // Owned by `rename_short_field.rs`: a measured skip, the measured error, or a refusal.
                     let call = RenameCall {
@@ -440,18 +438,44 @@ impl Session {
                     continue;
                 }
             };
+            // Where the runner refused this rename before and code would see what the cascade does not do as BC does, it
+            // stays refused (issues 12231, 12232).
+            let refusal = if !self.cascade_is_seen(t, &child, r)? {
+                None
+            } else if !others.is_empty() {
+                Some(holds_other_companies(t, &child))
+            } else if rec.borrow().company.is_some() && self.compiled_table(RECORD_LINK).is_some() {
+                Some("Rename of a record in another company moves its record links (not pinned)".to_string())
+            } else {
+                None
+            };
             let others = others
                 .into_iter()
                 .map(|c| self.cx_in((c != *self.cx.company).then_some(c.as_str()), false, &child))
                 .collect::<Result<Vec<_>, _>>()?;
             for cx in std::iter::once(own).chain(others) {
-                self.follow_rows(&cx, t, &child, r, (old_value.clone(), new_value.clone()), new)?;
+                let values = (old_value.clone(), new_value.clone());
+                self.follow_rows(&cx, t, &child, r, values, new, refusal.as_deref())?;
             }
         }
         Ok(())
     }
 
-    /// Rewrites the rows of `child` in the company of `cx` that hold `old_value` and follow the rename to `new`.
+    /// Whether code would see that the rows of `child` follow a rename of `t` without BC's table events, and before a
+    /// table extension's `OnAfterRename` (BC: after it).
+    fn cascade_is_seen(&mut self, t: &TableDef, child: &TableDef, r: &RenameRef) -> Result<bool, Signal> {
+        let events = if child.keys[0].contains(&r.pos) {
+            ["onbeforerenameevent", "onafterrenameevent"]
+        } else {
+            ["onbeforemodifyevent", "onaftermodifyevent"]
+        };
+        Ok(!self.ext_triggers(t, "OnAfterRename").is_empty()
+            || self.listened(child, events[0], None)?
+            || self.listened(child, events[1], None)?)
+    }
+
+    /// Rewrites the rows of `child` in the company of `cx` that hold `old_value` and follow the rename to `new`. With a
+    /// `refusal`, a row that follows raises it instead.
     fn follow_rows(
         &mut self,
         cx: &al_data::AccessContext,
@@ -460,10 +484,14 @@ impl Session {
         r: &RenameRef,
         (old_value, new_value): (Value, Value),
         new: &[Value],
+        refusal: Option<&str>,
     ) -> Result<(), Signal> {
         // The company of a row as a record variable holds it: none for the session's.
         let company = (cx.company != self.cx.company).then(|| cx.company.to_string());
         for row in self.rows_that_follow(cx, t, child, r, old_value, new)? {
+            if let Some(why) = refusal {
+                return unsupported(why);
+            }
             let old_pk = child.primary_key(&row);
             let mut changed = row.clone();
             changed[r.pos] = new_value.clone();
@@ -519,6 +547,13 @@ impl Session {
         }
         Ok(())
     }
+}
+
+fn holds_other_companies(t: &TableDef, child: &TableDef) -> String {
+    format!(
+        "Rename of {}: {} holds rows in another company, which the rename must also walk (not modelled)",
+        t.name, child.name
+    )
 }
 
 /// Whether a `filter(...)` condition's text is one `<> value` (no `&`, `|`, range or wildcard).
