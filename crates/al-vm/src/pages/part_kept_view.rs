@@ -67,6 +67,7 @@ use super::state::KeptPartView;
 use super::walk_parts::WalkParts;
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
+use al_builtins::filter::FieldFilter;
 use al_builtins::filter_set::FilterSet;
 use al_builtins::page_op::PageMethod;
 
@@ -197,7 +198,7 @@ impl Session {
             CellMove::Refused => return unsupported(REFUSAL),
             CellMove::Unmeasured => return Ok(false),
         }
-        Self::set_view_outside_link(&mut rec.borrow_mut(), view);
+        Self::set_view_outside_link(&mut rec.borrow_mut(), &view);
         Ok(true)
     }
 
