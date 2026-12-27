@@ -6,28 +6,44 @@ use super::*;
 use crate::records::XP_ROW_AFTER_BREAK;
 use crate::records::write_call_xrec::note_buffer_read;
 use al_builtins::assumptions::{Assumption, assume};
+use std::ops::ControlFlow;
 
 impl Session {
     /// One element per row of the table element, in the order of the table view (primary key
     /// order by default), after the table view and the link to the record above
     /// (corpus:"Test XmlPort Advanced"/XmlPort_NestedTableElements_ExportIncludesChildRecordsAndAttribute).
-    /// The elements are pushed to `out` as they are written: an export that an error ends keeps them.
+    /// The elements are pushed to `out` as they are written: an export that an error ends keeps them. `Break` tells the caller
+    /// that OnPreXmlItem did that ([`break_ends_parent`]).
     pub(super) fn xp_export_table(
         &mut self,
         inst: &Inst,
         schema: &Schema,
         node: usize,
         out: &mut Vec<Elem>,
-    ) -> Result<(), Signal> {
+    ) -> Result<ControlFlow<()>, Signal> {
         let unlinked = unlinked_below_table(schema, node);
         if unlinked {
             self.xp_unlinked_pass_start(inst, schema, node)?;
         }
-        let result = self.xp_export_table_pass(inst, schema, node, out);
-        if unlinked && result.is_ok() {
+        self.xp_pass_start(inst, schema, node)?;
+        // A linked element is filtered to its parent's row before OnPreXmlItem: it counts the parent's rows only
+        // (corpus:"LT XmlPort Trigger Flow"/Export_TriggerOrder_ParentWithNestedChild `Chi.PreXmlItem count=2`, then `count=1`).
+        self.xp_link_filter(inst, schema, node)?;
+        // A Break in OnPreXmlItem leaves the element without rows and without the empty pass (P112_Export_Break, preItem1); a Quit
+        // leaves what was written so far.
+        let flow = match self.xp_site(inst, schema, node, "onprexmlitem") {
+            Ok(Some(Flow::Break)) => ControlFlow::Break(()),
+            Err(Signal::Exit(None)) if Self::xp_quit(inst) => ControlFlow::Continue(()),
+            other => {
+                other?;
+                self.xp_export_table_pass(inst, schema, node, out)?;
+                ControlFlow::Continue(())
+            }
+        };
+        if unlinked {
             self.xp_unlinked_pass_end(inst, schema, node)?;
         }
-        result
+        Ok(flow)
     }
 
     /// The start of a pass of table element `node` without LinkTable right below another table element (writer TU's branch
@@ -79,7 +95,11 @@ impl Session {
                     // the instance (a later export keeps the record's key, `xp_apply_source_views`).
                     let view = crate::views::view_clauses(n.source_view.as_deref().unwrap_or(""));
                     let again = inst.borrow().xp_text.iter().any(|(k, _)| *k == XP_EXPORTED);
-                    if !view.sorting || view.order || again {
+                    // With an ORDER instead of a sorting it is measured for passes that change nothing on the record.
+                    let ordered = last.start.reads_as(&rec.borrow()) && order_gives_key(schema, node, &rec.borrow());
+                    if ordered {
+                        assume(Assumption::GroupOneFilterFormsOtherVariable);
+                    } else if !view.sorting || view.order || again {
                         return refuse(
                             "a SourceTableView without a sorting, with an ORDER, or on a later export of the instance",
                         );
@@ -127,7 +147,8 @@ impl Session {
         Ok(())
     }
 
-    pub(super) fn xp_export_table_pass(
+    /// The rows of a pass of table element `node`, after its OnPreXmlItem (`xp_export_table`).
+    fn xp_export_table_pass(
         &mut self,
         inst: &Inst,
         schema: &Schema,
@@ -136,19 +157,6 @@ impl Session {
     ) -> Result<(), Signal> {
         let n = schema.node(node);
         let mut rows = Vec::new();
-        self.xp_pass_start(inst, schema, node)?;
-        // A linked element is filtered to its parent's row before OnPreXmlItem: it counts the parent's rows only
-        // (corpus:"LT XmlPort Trigger Flow"/Export_TriggerOrder_ParentWithNestedChild `Chi.PreXmlItem count=2`, then `count=1`).
-        self.xp_link_filter(inst, schema, node)?;
-        // A Break in OnPreXmlItem leaves the element without rows and without the empty pass (P112_Export_Break, preItem1); a Quit
-        // leaves what was written so far.
-        match self.xp_site(inst, schema, node, "onprexmlitem") {
-            Ok(Some(Flow::Break)) => return Ok(()),
-            Err(Signal::Exit(None)) if Self::xp_quit(inst) => return Ok(()),
-            other => {
-                other?;
-            }
-        }
         // MaxOccurs = Once keeps the first row and below tells two, three and more rows apart: four are enough to read, which
         // also ends the read of an Integer root over `Number = filter(1 ..)` (xmlports/shapes-properties/Y17XmlPortNamespaces.al).
         // The Integer table holds two billion rows, and its element ends at a Break of OnAfterGetRecord (corpus:"LT Y72 XP EInvoice Shapes"
@@ -336,9 +344,13 @@ impl Session {
                     .iter()
                     .any(|(i, (k, a))| *i == node && *k == r.key && *a == r.adhoc);
             let primary = !view.sorting && r.key == 0 && r.adhoc.is_none() && ascending;
+            let ordered = order_gives_key(schema, node, &r);
+            if ordered {
+                assume(Assumption::GroupOneFilterFormsOtherVariable);
+            }
             let v = PassView {
                 view: ViewStart::of(&r),
-                pinned_key: !view.order && (by_view || primary),
+                pinned_key: ordered || (!view.order && (by_view || primary)),
                 started: false,
                 link: Vec::new(),
             };
@@ -684,6 +696,44 @@ pub(super) fn unlinked_below_table(schema: &Schema, node: usize) -> bool {
     n.kind == ir::XmlNodeKind::Table
         && n.link_node.is_none()
         && n.parent.is_some_and(|p| schema.node(p).kind == ir::XmlNodeKind::Table)
+}
+
+/// Whether a Break in OnPreXmlItem of table element `node` also ends the content of its parent. None of the siblings after it, of
+/// any kind, runs a trigger or is written; the next row of the parent passes them again. Below the root text element the document
+/// ends there, and OnPostXmlPort still runs (corpus-pr2583:"REC FG1 R10 Element Row Tests" Break_SetKey, Break_NextPass_After_SetKey).
+/// Measured right below a table element and right below the root text element; elsewhere the siblings are passed.
+pub(super) fn break_ends_parent(schema: &Schema, node: usize) -> bool {
+    let Some(parent) = schema.node(node).parent else {
+        return false;
+    };
+    let measured = nested_table(schema, node) || below_root_text(schema, node);
+    if measured && schema.children(parent).last() != Some(&node) {
+        assume(Assumption::GroupOneFilterFormsOtherVariable);
+    }
+    measured
+}
+
+/// Whether node `node` stands right below a root text element.
+fn below_root_text(schema: &Schema, node: usize) -> bool {
+    let parent = schema.node(node).parent.map(|p| schema.node(p));
+    parent.is_some_and(|p| p.kind == ir::XmlNodeKind::Text && p.parent.is_none())
+}
+
+/// Whether the SourceTableView of table element `node`, just applied to its record `r`, has an ORDER without a sorting that gives
+/// the record its key: the primary key in that direction, whatever key and direction SetTableView left, at every pass
+/// (corpus-pr2583:"REC FG1 R10 Element Row Tests" Linked_DescV_None). Measured with `order(descending)` on a database table right
+/// below the root text element or a table element, there with LinkFields, with LinkTable alone and without; right below the root
+/// text element also on a temporary table and with `order(ascending)`. Elsewhere the ORDER changes nothing.
+pub(super) fn order_gives_key(schema: &Schema, node: usize, r: &al_builtins::value::RecordState) -> bool {
+    let n = schema.node(node);
+    let view = crate::views::property_view(n.source_view.as_deref().unwrap_or(""));
+    let view = crate::views::view_clauses(&view);
+    let system_table = schema.engine.program.objects[r.table as usize].id >= Some(2_000_000_000);
+    let nested = nested_table(schema, node) && (n.link_node.is_none() || n.link_node == n.parent);
+    view.order
+        && !view.sorting
+        && !system_table
+        && (below_root_text(schema, node) || (nested && !n.use_temporary && !r.ascending))
 }
 
 /// Whether table element `node` names in LinkTable a table element that is not above it: the one right before it under the same

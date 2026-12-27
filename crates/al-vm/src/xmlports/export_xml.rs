@@ -205,7 +205,10 @@ impl Session {
                     Err(Signal::Error(_)) if guarded => {
                         return unsupported("an error inside an Export whose result is used (not pinned)");
                     }
-                    other => other?,
+                    // Nothing stands beside the root: a Break in its OnPreXmlItem has no sibling to end.
+                    other => {
+                        let _ = other?;
+                    }
                 }
                 if declares {
                     // Every root declares the namespaces again, one root element after the other (streams/
@@ -366,15 +369,11 @@ impl Session {
         self.set_view_in(&rec, &t, &view, Some(XP_VIEW_GROUP), false, false, false)?;
         let mut r = rec.borrow_mut();
         let key = clauses.sorting.then(|| (r.key, r.adhoc.clone()));
-        // An ORDER without a sorting gives the direction (corpus-pr2583:"REC FG1 R10 Moved Row Tests" LinkedView_*_DescV_*: the first
-        // row of `order(descending)` is the last one). Measured on a linked element whose record is in primary key order.
-        let descends = clauses.order
-            && !clauses.sorting
-            && !r.ascending
-            && linked_below(schema, node)
-            && kept_order == (0, None, true, 0);
-        if descends {
-            assume(Assumption::GroupOneFilterFormsOtherVariable);
+        if order_gives_key(schema, node, &r) {
+            (r.key, r.adhoc) = (0, None);
+            if (0, None, r.ascending, r.field_descending) != kept_order {
+                assume(Assumption::GroupOneFilterFormsOtherVariable);
+            }
         } else if again || !clauses.sorting {
             (r.key, r.adhoc, r.ascending, r.field_descending) = kept_order;
         } else if !clauses.order {
@@ -788,8 +787,7 @@ impl Session {
                     let mut rows = Vec::new();
                     let r = self.xp_export_table(inst, schema, child, &mut rows);
                     out.children.extend(rows.into_iter().map(Node::Elem));
-                    r?;
-                    if Self::xp_quit(inst) {
+                    if (r?.is_break() && break_ends_parent(schema, child)) || Self::xp_quit(inst) {
                         return Ok(());
                     }
                 }
