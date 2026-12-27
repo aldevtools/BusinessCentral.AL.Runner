@@ -199,7 +199,7 @@ fn run(routine: &str) -> (String, bool) {
 #[test]
 fn a_host_without_a_filter_gives_the_part_none() {
     let (out, flagged) = run("NoFilter");
-    assert_eq!(out, "1,111[Id: H]");
+    assert_eq!(out, "1111[Id: H]");
     assert!(flagged);
 }
 
@@ -210,7 +210,7 @@ fn the_part_takes_the_hosts_code_filter() {
 
 #[test]
 fn a_filter_expression_passes_as_it_is() {
-    assert_eq!(run("CodeExpression"), ("1,011[Id: H, Dim Filter: D1|D2]".into(), true));
+    assert_eq!(run("CodeExpression"), ("1011[Id: H, Dim Filter: D1|D2]".into(), true));
 }
 
 #[test]
@@ -233,6 +233,6 @@ fn integer_and_enum_filters_pass_too() {
 fn a_cleared_host_filter_leaves_the_part() {
     assert_eq!(
         run("SetThenCleared"),
-        ("1[Id: H, Dim Filter: D1] 1,111[Id: H]".into(), true)
+        ("1[Id: H, Dim Filter: D1] 1111[Id: H]".into(), true)
     );
 }
