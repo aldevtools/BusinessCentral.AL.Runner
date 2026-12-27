@@ -35,9 +35,9 @@ impl Session {
         }
         let parts = self.kept_parts(st);
         Ok(parts.iter().any(|(_, c)| self.part_runs_code(c))
-            && parts.iter().all(|(i, c)| {
-                !c.borrow().part_kept_view.open_filters_unmeasured() && self.sheet_link_measured(st, *i)
-            })
+            && parts
+                .iter()
+                .all(|(i, c)| !c.borrow().part_kept_view.open_filters_unmeasured() && self.sheet_link_measured(st, *i))
             && self.parts_moved(st)? == PartMoves::None)
     }
 
@@ -137,7 +137,9 @@ impl Session {
                 let shown = self.part_rows(st, i, &host_row, usize::MAX)?;
                 let new = |row: &Vec<Value>| {
                     let key: Vec<Value> = table.keys[0].iter().map(|&f| row[f].clone()).collect();
-                    inserted.iter().any(|(t, pk)| *t as usize == id as usize && same_key(pk, &key))
+                    inserted
+                        .iter()
+                        .any(|(t, pk)| *t as usize == id as usize && same_key(pk, &key))
                 };
                 if shown.is_empty() || !shown.iter().all(new) {
                     return Ok(false);
@@ -399,8 +401,13 @@ impl Session {
         let engine = self.engine();
         let page = page_of(&engine, st);
         !page.triggers.iter().any(|(n, _)| n == "oninit")
-            && !page.ext_triggers.iter().any(|(n, ..)| n == "oninit" || n == "onopenpage")
-            && !engine.events.is_subscribed(st.borrow().object as usize, "onopenpageevent")
+            && !page
+                .ext_triggers
+                .iter()
+                .any(|(n, ..)| n == "oninit" || n == "onopenpage")
+            && !engine
+                .events
+                .is_subscribed(st.borrow().object as usize, "onopenpageevent")
     }
 
     /// The host of part `st` and the part's control on it.
