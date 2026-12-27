@@ -1018,6 +1018,10 @@ impl Session {
         if self.call_stack.len() == self.test_frame_base() + 1 {
             self.note_test_locals(f);
         }
+        if try_call {
+            self.effect_log
+                .run_begin(crate::EffectRole::TryFunction, object, routine);
+        }
         let mock_assigns = self.dotnet.mock_param_assigns;
         let shared_event = facts.publisher && self.shared_to_event();
         self.dotnet.shared_in_event += u32::from(shared_event);
@@ -1030,6 +1034,8 @@ impl Session {
         self.receiver.bound.truncate(json_bound);
         self.dotnet.shared_in_event -= u32::from(shared_event);
         if try_call {
+            self.effect_log
+                .run_end(crate::EffectRole::TryFunction, || crate::effect_log::ended(&result));
             self.leave_used_try();
         }
         if watched > 0 {

@@ -1332,7 +1332,7 @@ impl Session {
         if let [rec, x] = records.as_slice() {
             self.share_view_now(rec, x);
         }
-        let result = self.with_released_row(st, |s| s.call(object, r, inst, args));
+        let result = self.with_released_row(st, |s| s.call_as(crate::EffectRole::Trigger, object, r, inst, args));
         if let Some(saved) = hidden
             && st.borrow().instance.is_some()
         {
