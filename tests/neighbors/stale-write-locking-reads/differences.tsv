@@ -4,3 +4,7 @@ NB LockTable::LockTableAfterUpdLockGet	ASSUMED stale-buffer-beside-locking-reads
 NB Own Row::UpdLockGetOwnRow	ASSUMED stale-buffer-beside-locking-reads (corpus PR 2938)
 NB Partner::PartnerShapeFourCommits	ASSUMED stale-buffer-beside-locking-reads (corpus PR 2938)
 NB RR Other Row::RepeatableReadGetOtherRowThenOtherRowWritten	ASSUMED stale-buffer-beside-locking-reads (corpus PR 2938)
+NB RR Lower Case::RepeatableReadGetOwnRowInLowerCase	REFUSED a stale NB Row buffer from its own write
+NB RR RecordId::RepeatableReadGetOwnRowByRecordId	REFUSED a stale NB Row buffer from its own write
+NB RR Short Key::RepeatableReadGetOwnRowWithASecondKeyValueLeftOut	REFUSED a stale NB Two buffer from its own write
+NB UpdLock RecordId::UpdLockGetOwnRowByRecordId	ASSUMED stale-buffer-beside-locking-reads (corpus PR 2938)

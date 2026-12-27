@@ -166,7 +166,7 @@ impl Session {
                 .iter()
                 .all(|(ob, c)| (locks.locking_reads.iter()).any(|r| r.table == *ob && r.company == *c))
             && (locks.locking_reads.iter())
-                .all(|r| r.company == *company && r.in_open_tx &&measured_step(r, r.table == t.object, pk));
+                .all(|r| r.company == *company && r.in_open_tx && measured_step(r, r.table == t.object, pk));
         if measured {
             assume(Assumption::StaleBufferBesideLockingReads);
         }
