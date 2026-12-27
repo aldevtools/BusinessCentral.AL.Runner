@@ -694,6 +694,27 @@ codeunit 50110 "ANS Tests"
         NoRoom();
     end;
 
+    /// <summary>Issue 11948, second case: the typed line is not stored yet, so DeleteAll deletes nothing.</summary>
+    [Test]
+    procedure DelayedTwoKeys_CodeDeletesTheTypedLineThenNew()
+    var
+        Row: Record "ANS Row";
+        P: TestPage "ANS Delayed List";
+    begin
+        SeedOfHead(20);
+        P.OpenEdit();
+        P.First();
+        P.New();
+        P.Name.SetValue('a');
+        Row.SetRange(Name, 'a');
+        Row.DeleteAll();
+        Commit();
+        P.New();
+        P.Name.SetValue('b');
+        P.Close();
+        Stored('15a 10020b H1/10i H1/20i');
+    end;
+
     [Test]
     procedure TwoKeys_RollbackThenValue_BetweenRows()
     var

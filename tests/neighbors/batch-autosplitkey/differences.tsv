@@ -23,6 +23,7 @@ ANS Tests::Part_ActionStoresRows_New	ASSUMED auto-split-key-listed-lines (corpus
 ANS Tests::Part_RowAboveDeletedWhileBlank	ASSUMED auto-split-key-listed-lines (corpus PR 2824)
 ANS Tests::Part_OnlyRowDeletedByOnValidate	ASSUMED auto-split-key-listed-lines (corpus PR 2824)
 ANS Tests::DelayedTwoKeys_ActionWithoutUpdateThenNew	ASSUMED auto-split-key-listed-lines (corpus PR 2824)
+ANS Tests::DelayedTwoKeys_CodeDeletesTheTypedLineThenNew	ASSUMED auto-split-key-listed-lines (corpus PR 2824)
 ANS Tests::DelayedTwoKeys_ThreeLinesBetweenRows	ASSUMED auto-split-key-listed-lines (corpus PR 2824)
 ANS Tests::DelayedTwoKeys_UpdateThenNew	ASSUMED auto-split-key-listed-lines (corpus PR 2824)
 ANS Tests::List_NoRoomAfterASavedLine	ASSUMED auto-split-key-listed-lines (corpus PR 2824)
