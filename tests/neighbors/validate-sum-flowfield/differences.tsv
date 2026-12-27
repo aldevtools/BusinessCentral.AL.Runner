@@ -1,6 +1,5 @@
 NVS Tests::CodeKeySource	ASSUMED flowfield-sum-validate-rules (corpus PR 2715, 2687)
 NVS Tests::CodeKeySourceSameValue	ASSUMED flowfield-sum-validate-rules (corpus PR 2715, 2687)
-NVS Tests::ConstCondition	ASSUMED flowfield-sum-validate-rules,ran-after-refused-step (corpus PR 2715, 2687)
 NVS Tests::FilterNotEqualError	ASSUMED flowfield-sum-validate-rules,ran-after-refused-step (corpus PR 2715, 2687)
 NVS Tests::FilterRange	ASSUMED flowfield-sum-validate-rules,ran-after-refused-step (corpus PR 2715, 2687)
 NVS Tests::FlowFilterAlternatives	ASSUMED flowfield-sum-validate-rules,ran-after-refused-step (corpus PR 2715, 2687)
@@ -9,7 +8,17 @@ NVS Tests::PlainEmptySource	ASSUMED flowfield-sum-validate-rules (corpus PR 2715
 NVS Tests::TemporaryParent	ASSUMED flowfield-sum-validate-rules (corpus PR 2715, 2687)
 NVS Tests::WholeNumberSum	ASSUMED flowfield-sum-validate-rules,ran-after-refused-step (corpus PR 2715, 2687)
 NVS Tests::FlowFilterOneValue	ASSUMED flowfield-sum-validate-rules (corpus PR 2715, 2687): the source table has an InitValue field, which the new row now takes
-NVS Tests::ConstOnIntegerStaysRefused	REFUSED Validate on the Sum FlowField ByConstQty: a const() condition
-NVS Tests::DateKeySourceStaysRefused	REFUSED Validate on a Sum FlowField over a source table with a key of this type
-NVS Tests::FlowFilterTwoNotEqualStaysRefused	REFUSED Validate on the Sum FlowField ByFlow: a filter whose value
 NVS Tests::TwoFieldKeyConstSameValue	ASSUMED flowfield-sum-validate-rules,ran-after-refused-step (corpus PR 2715, 2687): a source key of two fields and a const() condition, value equal to the sum, no row
+NVS Tests::ConstCondition	ASSUMED flowfield-sum-validate-rules (corpus PR 2715, 2687)
+NVS Tests::ConstOnInteger	ASSUMED flowfield-sum-validate-rules (corpus PR 2715, 2687)
+NVS Tests::ConstOnOption	ASSUMED flowfield-sum-validate-rules (corpus PR 2715, 2687)
+NVS Tests::DateKeySource	ASSUMED flowfield-sum-validate-rules (corpus PR 2715, 2687)
+NVS Tests::FieldFilterAlternatives	ASSUMED flowfield-sum-validate-rules (corpus PR 2715, 2687)
+NVS Tests::FlowFilterNotEqualSameValue	ASSUMED flowfield-sum-validate-rules (corpus PR 2715, 2687)
+NVS Tests::NegatedUnchangedSum	ASSUMED flowfield-sum-validate-rules (corpus PR 2715, 2687)
+NVS Tests::ParentFlowFieldCondition	ASSUMED flowfield-sum-validate-rules (corpus PR 2715, 2687)
+NVS Tests::ParentFlowFieldSameValue	ASSUMED flowfield-sum-validate-rules (corpus PR 2715, 2687)
+NVS Tests::TextKeySource	ASSUMED flowfield-sum-validate-rules (corpus PR 2715, 2687)
+NVS Tests::UpperLimitOfRange	ASSUMED flowfield-sum-validate-rules (corpus PR 2715, 2687)
+NVS Tests::UpperLimitUnset	ASSUMED flowfield-sum-validate-rules (corpus PR 2715, 2687)
+NVS Tests::FlowFilterTwoNotEqualError	ASSUMED flowfield-sum-validate-rules,ran-after-refused-step (corpus PR 2715, 2687)
