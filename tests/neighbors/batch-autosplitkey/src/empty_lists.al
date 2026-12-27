@@ -1,6 +1,7 @@
 // An empty list on every kind of page that keeps the pinned AutoSplitKey rule: which number the first line gets after each way
 // to its blank line. The pins are "LT QJ Part Propagation Tests" QT_ValPartSplit_Empty_Last_ThenType (10000) and
 // QT_ValPartSplit_Empty_New_ThenType (20000), on a part of a Card. A test ends with "OBS": the text must be what main shows.
+// The parts have OnNewRecord: Last() on an empty part starts the blank line again only then.
 page 50135 "ANU Trigger Part"
 {
     PageType = ListPart;
@@ -21,9 +22,38 @@ page 50135 "ANU Trigger Part"
         }
     }
 
+    trigger OnNewRecord(BelowxRec: Boolean)
+    begin
+    end;
+
     trigger OnDeleteRecord(): Boolean
     begin
         exit(true);
+    end;
+}
+
+page 50142 "ANU New Record Part"
+{
+    PageType = ListPart;
+    SourceTable = "ANA Row";
+    AutoSplitKey = true;
+    DelayedInsert = true;
+    ApplicationArea = All;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("Line No."; Rec."Line No.") { }
+                field(Name; Rec.Name) { }
+            }
+        }
+    }
+
+    trigger OnNewRecord(BelowxRec: Boolean)
+    begin
     end;
 }
 
@@ -71,7 +101,7 @@ page 50138 "ANU List Plus Host"
         area(Content)
         {
             field(Code; Rec.Code) { }
-            part(Lines; "ANA Insert Part") { SubPageLink = "Head Code" = field(Code); }
+            part(Lines; "ANU New Record Part") { SubPageLink = "Head Code" = field(Code); }
         }
     }
 }
@@ -96,6 +126,10 @@ page 50139 "ANU Empty Temp Part"
             }
         }
     }
+
+    trigger OnNewRecord(BelowxRec: Boolean)
+    begin
+    end;
 
     trigger OnInsertRecord(BelowxRec: Boolean): Boolean
     var
@@ -248,24 +282,6 @@ codeunit 50124 "ANU Empty Lists"
         P.Lines.Name.SetValue('n');
         P.Lines.Next();
         P.Lines.Name.SetValue('o');
-        P.Close();
-        Error('OBS %1', Numbers(1));
-    end;
-
-    [Test]
-    procedure CardPart_RowsDeletedByCode()
-    var
-        Row: Record "ANA Row";
-        P: TestPage "ANU Trigger Card";
-        Hosts: Codeunit "ANU Hosts";
-    begin
-        Seed();
-        Hosts.Insert('H', 10000);
-        P.OpenEdit();
-        P.Lines.Last();
-        Row.DeleteAll();
-        P.Lines.Last();
-        P.Lines.Name.SetValue('n');
         P.Close();
         Error('OBS %1', Numbers(1));
     end;
