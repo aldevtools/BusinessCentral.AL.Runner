@@ -14,12 +14,16 @@
 //! into a control that is not editable or not enabled (TestField_Lookup_NotEditableControl_WritesTheRow,
 //! TestField_Lookup_DisabledControl_WritesTheRow).
 //!
+//! What the list does as it opens (LookupRelationVariableShapes.al, codeunit "VLS Lookup Shapes"): another key or a
+//! FindLast in OnOpenPage decides the row (TestField_Lookup_KeyedListBlank_OpensOnFirstRowByNewKey,
+//! TestField_Lookup_LastedListHeld_OpensOnLastRow). A filtering list and a tree are refused.
+//!
 //! BC opens the lookup list on two instances: the first runs only OnInit and OnOpenPage and is dropped, the second runs
 //! them again and then shows the rows (TestField_Lookup_EditableList_OpensTwoInstances,
 //! TestField_Lookup_ReadOnlyList_OpensTwoInstances, TestField_Lookup_FixedList_OpensTwoInstances).
 
 use super::pinned_shape::{properties_within, props_in};
-use super::relation_lookup::{simple_relation, tables_named};
+use super::relation_lookup::{named, simple_relation, tables_named};
 use super::relation_lookup_close::RelationOrigin;
 use super::*;
 
@@ -56,7 +60,9 @@ impl Session {
         // A held value is measured on a Code variable only (TestField_Lookup_HeldValue_OpensOnItsRow).
         let blank = match (declared, &current) {
             (Some(RtType::Code(_)), Value::Code(t)) => t.to_string().is_empty(),
-            (Some(RtType::Text(_)), Value::Text(t)) if t.to_string().is_empty() => true,
+            // A Text pick is written through SetValue's own step, which takes a Card without a source table only
+            // (TestField_Lookup_TextVariable_WritesTheRow).
+            (Some(RtType::Text(_)), Value::Text(t)) if t.to_string().is_empty() && self.text_pick_host(st) => true,
             _ => return Err(refused("the variable's type or held value")),
         };
         let Some((table, pos)) = Self::variable_lookup_target(&engine, &text) else {
@@ -69,11 +75,15 @@ impl Session {
         if !blank && !Self::variable_lookup_held(&engine, table, page_object) {
             return Err(refused("a held value on this table or lookup page"));
         }
-        if let Err(e) = self.open_first_lookup_instance(page_object) {
-            return Err(match e {
-                Signal::Error(_) => refused("an error out of the lookup page"),
-                e => e,
-            });
+        let filtered = match self.open_first_lookup_instance(page_object) {
+            Ok(filtered) => filtered,
+            Err(Signal::Error(_)) => return Err(refused("an error out of the lookup page")),
+            Err(e) => return Err(e),
+        };
+        // Which row a filtered list opens on is not served: a held value the filter hides opens on the first shown row in BC
+        // (TestField_Lookup_FilteredListHeldHidden_OpensOnFirstShownRow), and the open here takes the next one.
+        if filtered {
+            return Err(refused("a lookup page that filters its rows as it opens"));
         }
         let related = Self::relation_lookup_page(page_object);
         self.page_instance(&related)?;
@@ -135,7 +145,8 @@ impl Session {
 
     /// The first of the two instances BC opens the list on: OnInit and OnOpenPage, then it is dropped with no close trigger
     /// (TestField_Lookup_EditableList_OpensTwoInstances: `init 1;open 1;init 1;open 1;...;closed 1`).
-    fn open_first_lookup_instance(&mut self, page_object: usize) -> Result<(), Signal> {
+    /// Whether the instance left a filter on its rows.
+    fn open_first_lookup_instance(&mut self, page_object: usize) -> Result<bool, Signal> {
         let first = Self::relation_lookup_page(page_object);
         first.borrow_mut().relation_origin = Some(RelationOrigin::Variable);
         self.page_instance(&first)?;
@@ -143,7 +154,9 @@ impl Session {
         if self.declares(&first, "onopenpage") {
             self.page_trigger(&first, "onopenpage", vec![])?;
         }
-        Ok(())
+        let rec = self.page_rec(&first);
+        let rec = rec.borrow();
+        Ok(!rec.filters.is_empty() || rec.marked_only)
     }
 
     /// A top-level Card, StandardDialog or Worksheet, not modal, not itself a lookup, opened with OpenEdit, run by code, or
@@ -182,6 +195,17 @@ impl Session {
             && page.extensions.is_empty()
             && page.ext_triggers.is_empty()
             && !engine.events.any_subscriber_of(object)
+    }
+
+    /// A Card without a source table: the one host on which a Text pick is measured and written.
+    fn text_pick_host(&self, st: &St) -> bool {
+        let engine = self.engine();
+        let object = st.borrow().object as usize;
+        engine.object_facts[object].page_type == Some(ir::PageType::Card)
+            && !engine.program.objects[object]
+                .properties
+                .iter()
+                .any(|(k, _)| k.eq_ignore_ascii_case("SourceTable"))
     }
 
     /// A field control the page declares itself, at the top or in groups that only have a caption
@@ -284,18 +308,18 @@ impl Session {
             .map(|(_, v)| v.clone())?;
         let name = on_control.unwrap_or(of_table);
         let name = name.trim().trim_matches('"');
-        let page_object = engine.program.objects.heads().iter().position(|o| {
-            o.is_kind(al_ir::ObjKind::Page)
-                && (o.name.eq_ignore_ascii_case(name) || o.id.is_some_and(|i| i.to_string() == name))
-        })?;
+        let page_object = engine
+            .program
+            .objects
+            .iter()
+            .position(|o| o.is_kind(al_ir::ObjKind::Page) && named(o, name))?;
         let page = engine.program.objects[page_object].page.as_ref()?;
         let source = engine.program.objects[page_object]
             .properties
             .iter()
             .find(|(k, _)| k.eq_ignore_ascii_case("SourceTable"))
             .map(|(_, v)| v.trim().trim_matches('"'))?;
-        let over_table = object.name.eq_ignore_ascii_case(source) || object.id.is_some_and(|i| i.to_string() == source);
-        let served = over_table
+        let served = named(object, source)
             && engine.object_facts[page_object].page_type == Some(ir::PageType::List)
             && properties_within(
                 engine,
@@ -341,7 +365,23 @@ impl Session {
                 ir::ControlKind::Field
                 | ir::ControlKind::Group
                 | ir::ControlKind::Repeater
-                | ir::ControlKind::ActionGroup => c.triggers.is_empty(),
+                | ir::ControlKind::ActionGroup => {
+                    // ShowAsTree opens on other rows (TestField_Lookup_TreeHeldChild_OpensOnFirstRow): only the
+                    // properties a served list of the cells has.
+                    c.triggers.is_empty()
+                        && props_in(
+                            &c.props,
+                            &[
+                                "applicationarea",
+                                "caption",
+                                "tooltip",
+                                "visible",
+                                "indentationcolumn",
+                                "indentationcontrols",
+                                "styleexpr",
+                            ],
+                        )
+                }
                 _ => false,
             });
         served.then_some(page_object)

@@ -111,6 +111,38 @@ page 69872 "LV Modes2"
     PageType = List; SourceTable = "LV Mode2";
     layout { area(Content) { repeater(R) { field("Code"; Rec.Code) { } } } }
 }
+table 69873 "LV Cut" { LookupPageId = "LV Cuts"; fields { field(1; "Code"; Code[10]) { } } keys { key(PK; "Code") { } } }
+page 69873 "LV Cuts"
+{
+    PageType = List; SourceTable = "LV Cut";
+    layout { area(Content) { repeater(R) { field("Code"; Rec.Code) { } } } }
+    trigger OnOpenPage() begin Rec.SetFilter(Code, '<>X'); end;
+}
+table 69874 "LV Tree" { LookupPageId = "LV Trees"; fields { field(1; "Code"; Code[10]) { } field(2; Indent; Integer) { } } keys { key(PK; "Code") { } } }
+page 69874 "LV Trees"
+{
+    PageType = List; SourceTable = "LV Tree";
+    layout { area(Content) { repeater(R) { IndentationColumn = Rec.Indent; ShowAsTree = true; field("Code"; Rec.Code) { } } } }
+}
+page 69875 "LV Sourced"
+{
+    PageType = Card; SourceTable = "LV Shade";
+    layout { area(Content) { field(Named; Named) { TableRelation = "LV Shade"."Code"; } } }
+    var Named: Text[10];
+}
+page 69876 "LV Openers"
+{
+    PageType = Card;
+    layout
+    {
+        area(Content)
+        {
+            field(Cut; Cut) { TableRelation = "LV Cut"; }
+            field(Tree; Tree) { TableRelation = "LV Tree"; }
+        }
+    }
+    var Cut: Code[10]; Tree: Code[10];
+}
 codeunit 69866 "LV Tests"
 {
     Subtype = Test;
@@ -153,6 +185,16 @@ codeunit 69866 "LV Tests"
 
     [ModalPageHandler]
     procedure Modes2(var L: TestPage "LV Modes2")
+    begin
+    end;
+
+    [ModalPageHandler]
+    procedure Cuts(var L: TestPage "LV Cuts")
+    begin
+    end;
+
+    [ModalPageHandler]
+    procedure Trees(var L: TestPage "LV Trees")
     begin
     end;
 
@@ -414,5 +456,35 @@ codeunit 69866 "LV Tests"
         Seed();
         P.OpenEdit();
         P.Gone.Lookup();
+    end;
+
+    [Test]
+    [HandlerFunctions('Cuts')]
+    procedure ListFiltersInOpen()
+    var P: TestPage "LV Openers";
+    begin
+        Seed();
+        P.OpenEdit();
+        P.Cut.Lookup();
+    end;
+
+    [Test]
+    [HandlerFunctions('Trees')]
+    procedure TreeList()
+    var P: TestPage "LV Openers";
+    begin
+        Seed();
+        P.OpenEdit();
+        P.Tree.Lookup();
+    end;
+
+    [Test]
+    [HandlerFunctions('Walk')]
+    procedure TextOnSourceCard()
+    var P: TestPage "LV Sourced";
+    begin
+        Seed();
+        P.OpenEdit();
+        P.Named.Lookup();
     end;
 }
