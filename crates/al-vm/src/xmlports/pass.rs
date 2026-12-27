@@ -113,7 +113,7 @@ impl Session {
                 if last.first_key != now.first_key {
                     // The primary key, ascending, comes back when a trigger of an earlier pass changed it, in the rows
                     // (corpus-pr2583:"REC FG1 R9 Moved Row Tests" SecondPass_*) or in OnPreXmlItem, also with a Break there
-                    // (corpus-pr2583:"REC FG1 R10 Moved Row Tests" PassKey_*). Changed between two passes it is not measured.
+                    // (corpus-pr2583:"REC FG1 R10 Element Row Tests" Break_*). Changed between two passes it is not measured.
                     if last.end_key.as_ref() != Some(&now.first_key) || !last.start.primary_ascending() {
                         return refuse("a key or direction other than at the first pass");
                     }

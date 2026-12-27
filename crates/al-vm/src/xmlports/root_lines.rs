@@ -728,7 +728,7 @@ pub(super) fn assume_min_once_line_source(schema: &Schema, node: usize) -> Resul
     Ok(())
 }
 
-/// The line of the cells corpus-pr2583:"REC FG1 R10 Moved Row Tests" LinkedView_*: MaxOccurs = Unbounded, one clause in its
+/// The line of the cells corpus-pr2583:"REC FG1 R10 Element Row Tests" Linked_*: MaxOccurs = Unbounded, one clause in its
 /// SourceTableView (a filter, a sorting or an order), field elements without triggers, OnAfterGetRecord as its only trigger, below
 /// a table element that stands right below the root text element.
 fn moved_line_measured(schema: &Schema, line: usize) -> bool {

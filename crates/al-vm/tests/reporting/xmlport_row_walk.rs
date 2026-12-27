@@ -3,7 +3,7 @@
 //! corpus-pr2583:"REC FG1 R9 Moved Row Tests", measured on BC 28.5 and 29.0.
 
 use al_builtins::assumptions::{Assumption, clear_hits, take_hits};
-use al_testkit::{refusal, run, text};
+use al_testkit::{run, text};
 
 const SRC: &str = r#"
 table 60100 "RW Blob" { fields { field(1; Id; Integer) { } field(2; Data; Blob) { } } keys { key(PK; Id) { } } }
@@ -190,15 +190,18 @@ fn the_next_parents_pass_of_an_unlinked_element_starts_with_the_first_key_and_di
     }
 }
 
-/// No cell sets the key of the first pass in OnPreXmlItem, so the start of the next pass stays refused.
+/// corpus-pr2583:"REC FG1 R10 Element Row Tests" Break_SetKey (the key set in OnPreXmlItem of one pass), BC 28.5.
 #[test]
-fn a_key_set_before_the_rows_are_read_is_not_measured_at_the_next_pass() {
+fn a_key_set_in_on_pre_xml_item_orders_the_rows_of_its_own_pass() {
     let src = source(At::Unlinked, "Unbounded", 3, 2, "").replace(
         "trigger OnAfterGetRecord() begin Move();",
-        "trigger OnPreXmlItem() begin C.SetCurrentKey(Val); end; trigger OnAfterGetRecord() begin Move();",
+        "trigger OnPreXmlItem() begin if P.Id = 1 then C.SetCurrentKey(Val); end; trigger OnAfterGetRecord() begin Move();",
     );
-    let why = refusal(run(&src, "Export"));
-    assert!(why.contains("a key or direction other than at the first pass"), "{why}");
+    let seen = text(run(&src, "Export"));
+    assert_eq!(
+        seen.trim_end(),
+        "row30 row10 row20 after20(|Val|Yes) row10 row20 row30 after30(|Id|Yes)"
+    );
 }
 
 #[test]
@@ -237,5 +240,87 @@ fn a_row_inserted_ahead_into_the_elements_table_is_read() {
     assert_eq!(
         text(run(&temporary(""), "Export")).trim_end(),
         "row10 row20 row30 after30(|Id|Yes)"
+    );
+}
+
+/// Two parents, three unlinked rows, ids 10, 20 and 30. Each trigger writes its name into the trace.
+const ELEMENTS: &str = r#"
+table 60105 "EB Row" { fields { field(1; Id; Integer) { } field(2; ParentId; Integer) { } field(3; Val; Integer) { } }
+    keys { key(PK; Id) { } key(K2; Val) { } } }
+table 60106 "EB Par" { fields { field(1; Id; Integer) { } } keys { key(PK; Id) { } } }
+table 60107 "EB Blob" { fields { field(1; Id; Integer) { } field(2; Data; Blob) { } } keys { key(PK; Id) { } } }
+codeunit 60108 "EB Log"
+{
+    SingleInstance = true;
+    var Seen: Text;
+    procedure Add(T: Text) begin Seen += T + ' '; end;
+    procedure Result(): Text begin exit(Seen); end;
+   }
+xmlport 60109 "EB Port"
+{
+    Direction = Export; UseRequestPage = false; Encoding = UTF8;
+    schema { textelement(R) { @SCHEMA@ } }
+    trigger OnPostXmlPort() var L: Codeunit "EB Log"; begin L.Add('post'); end;
+}
+codeunit 60110 C
+{
+    procedure Export(): Text
+    var B: Record "EB Blob" temporary; N: Record "EB Row"; P: Record "EB Par"; V: Record "EB Row"; Port: Xmlport "EB Port";
+        L: Codeunit "EB Log"; OutS: OutStream; I: Integer;
+    begin
+        @FILL@
+        for I := 1 to 2 do begin P.Id := I; P.Insert(); end;
+        B.Data.CreateOutStream(OutS);
+        Port.SetDestination(OutS);
+        @BEFORE@
+        Port.Export();
+        exit(L.Result());
+    end;
+}
+"#;
+
+const THREE_ROWS: &str = "for I := 1 to 3 do begin N.Id := I * 10; N.Val := 4 - I; N.Insert(); end;";
+
+fn elements(schema: &str, fill: &str, before: &str) -> String {
+    let src = ELEMENTS.replace("@SCHEMA@", schema).replace("@FILL@", fill);
+    text(run(&src.replace("@BEFORE@", before), "Export")).trim_end().to_string()
+}
+
+fn logged(name: &str) -> String {
+    format!(
+        "textelement({name}) {{ trigger OnBeforePassVariable() var L: Codeunit \"EB Log\"; begin L.Add('{name}'); end; }}"
+    )
+}
+
+/// corpus-pr2583:"REC FG1 R10 Element Row Tests" Break_NextPass_After_SetKey, BC 28.5.
+#[test]
+fn a_break_in_on_pre_xml_item_ends_the_content_of_the_parent() {
+    let rows = |pre: &str| {
+        format!(
+            r#"tableelement(C; "EB Row") {{ fieldelement(I; C.Id) {{ }}
+                trigger OnPreXmlItem() var L: Codeunit "EB Log"; begin L.Add('pre'); {pre} end;
+                trigger OnAfterGetRecord() var L: Codeunit "EB Log"; begin L.Add(Format(C.Id)); end; }}"#
+        )
+    };
+    let nested = format!(
+        r#"tableelement(P; "EB Par") {{ fieldelement(K; P.Id) {{ }} {} {} }} {}"#,
+        rows("if P.Id = 1 then currXMLport.Break();"),
+        logged("A"),
+        logged("Z")
+    );
+    assert_eq!(elements(&nested, THREE_ROWS, ""), "pre pre 10 20 30 A Z post");
+    let below_root = format!("{} {}", rows("currXMLport.Break();"), logged("Z"));
+    assert_eq!(elements(&below_root, THREE_ROWS, ""), "pre post");
+}
+
+/// corpus-pr2583:"REC FG1 R10 Element Row Tests" Linked_DescV_None and the `order(..)` view cells, BC 28.5.
+#[test]
+fn an_order_without_a_sorting_gives_the_primary_key_over_the_view_of_set_table_view() {
+    let schema = r#"tableelement(C; "EB Row") { SourceTableView = order(descending); fieldelement(I; C.Id) { }
+        trigger OnPreXmlItem() var L: Codeunit "EB Log"; begin L.Add(C.CurrentKey() + ' ' + Format(C.Ascending())); end;
+        trigger OnAfterGetRecord() var L: Codeunit "EB Log"; begin L.Add(Format(C.Id)); end; }"#;
+    assert_eq!(
+        elements(schema, THREE_ROWS, "V.SetCurrentKey(Val); Port.SetTableView(V);"),
+        "Id No 30 20 10 post"
     );
 }
