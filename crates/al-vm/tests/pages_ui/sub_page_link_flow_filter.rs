@@ -1,0 +1,238 @@
+//! `field(F)` of a SubPageLink with F a FlowFilter of the host: the part takes the host's filter on F, not the blank value of F
+//! (al-runner issue 12101, assumption `subpagelink-host-flowfilter`). The corpus pins the Enum cells (corpus PR 2919, "XA HXT
+//! Tests" Flow_* and FlowFilter_*) and the read of the host's filter for Code, Integer and Date in a RunPageLink
+//! (corpus:"LT Y72 RunPageLink FlowFilter"); no corpus cell has one of those three in a SubPageLink, so these values are
+//! the assumption's.
+
+use al_builtins::assumptions::{self, Assumption};
+use al_builtins::native::Signal;
+use al_testkit::text;
+
+const SRC: &str = r#"
+enum 50900 "SPF Kind"
+{
+    value(0; Zero) { }
+    value(1; One) { }
+    value(2; Two) { }
+}
+
+table 50900 "SPF Entry"
+{
+    DataClassification = SystemMetadata;
+    fields
+    {
+        field(1; "No."; Integer) { }
+        field(2; Dim; Code[10]) { }
+        field(3; Posted; Date) { }
+        field(4; Num; Integer) { }
+        field(5; Kind; Enum "SPF Kind") { }
+        field(6; Amount; Integer) { }
+    }
+    keys { key(PK; "No.") { } }
+}
+
+table 50901 "SPF Host"
+{
+    DataClassification = SystemMetadata;
+    fields
+    {
+        field(1; Id; Code[10]) { }
+        field(2; "Dim Filter"; Code[10]) { FieldClass = FlowFilter; }
+        field(3; "Date Filter"; Date) { FieldClass = FlowFilter; }
+        field(4; "Num Filter"; Integer) { FieldClass = FlowFilter; }
+        field(5; "Kind Filter"; Enum "SPF Kind") { FieldClass = FlowFilter; }
+        field(6; Total; Integer)
+        {
+            FieldClass = FlowField;
+            CalcFormula = sum("SPF Entry".Amount where(Dim = field("Dim Filter"), Posted = field("Date Filter"),
+                Num = field("Num Filter"), Kind = field("Kind Filter")));
+        }
+    }
+    keys { key(PK; Id) { } }
+}
+
+page 50902 "SPF Part"
+{
+    PageType = CardPart;
+    SourceTable = "SPF Host";
+    layout
+    {
+        area(Content)
+        {
+            field(Total; Rec.Total) { ApplicationArea = All; }
+            field(Filters; LinkFilters()) { ApplicationArea = All; }
+        }
+    }
+    local procedure LinkFilters() Result: Text
+    begin
+        Rec.FilterGroup(4);
+        Result := Rec.GetFilters();
+        Rec.FilterGroup(0);
+    end;
+}
+
+page 50903 "SPF Card"
+{
+    PageType = Card;
+    SourceTable = "SPF Host";
+    layout
+    {
+        area(Content) { field(Id; Rec.Id) { ApplicationArea = All; } }
+        area(FactBoxes)
+        {
+            part(Box; "SPF Part")
+            {
+                SubPageLink = Id = field(Id), "Dim Filter" = field("Dim Filter"), "Date Filter" = field("Date Filter"),
+                    "Num Filter" = field("Num Filter"), "Kind Filter" = field("Kind Filter");
+                ApplicationArea = All;
+            }
+        }
+    }
+}
+
+codeunit 50904 C
+{
+    var
+        P: TestPage "SPF Card";
+
+    local procedure Add(No: Integer; Dim: Code[10]; Posted: Date; Num: Integer; Kind: Enum "SPF Kind"; Amount: Integer)
+    var
+        E: Record "SPF Entry";
+    begin
+        E."No." := No;
+        E.Dim := Dim;
+        E.Posted := Posted;
+        E.Num := Num;
+        E.Kind := Kind;
+        E.Amount := Amount;
+        E.Insert();
+    end;
+
+    local procedure Open(var H: Record "SPF Host")
+    begin
+        Add(1, 'D1', DMY2Date(1, 1, 2024), 1, "SPF Kind"::One, 1);
+        Add(2, 'D2', DMY2Date(1, 2, 2024), 2, "SPF Kind"::Two, 10);
+        Add(3, '', DMY2Date(1, 3, 2024), 0, "SPF Kind"::Zero, 100);
+        Add(4, 'D2', 0D, 0, "SPF Kind"::Zero, 1000);
+        H.Id := 'H';
+        H.Insert();
+        P.Trap();
+    end;
+
+    local procedure Read(): Text
+    begin
+        exit(P.Box.Total.Value() + '[' + P.Box.Filters.Value() + ']');
+    end;
+
+    procedure NoFilter(): Text
+    var
+        H: Record "SPF Host";
+    begin
+        Open(H);
+        Page.Run(Page::"SPF Card", H);
+        exit(Read());
+    end;
+
+    procedure CodeFilter(): Text
+    var
+        H: Record "SPF Host";
+    begin
+        Open(H);
+        H.SetRange("Dim Filter", 'D1');
+        Page.Run(Page::"SPF Card", H);
+        exit(Read());
+    end;
+
+    procedure CodeExpression(): Text
+    var
+        H: Record "SPF Host";
+    begin
+        Open(H);
+        H.SetFilter("Dim Filter", 'D1|D2');
+        Page.Run(Page::"SPF Card", H);
+        exit(Read());
+    end;
+
+    procedure DateRange(): Text
+    var
+        H: Record "SPF Host";
+    begin
+        Open(H);
+        H.SetRange("Date Filter", DMY2Date(1, 2, 2024), DMY2Date(1, 3, 2024));
+        Page.Run(Page::"SPF Card", H);
+        exit(Read());
+    end;
+
+    procedure IntegerAndEnum(): Text
+    var
+        H: Record "SPF Host";
+    begin
+        Open(H);
+        H.SetRange("Num Filter", 2);
+        H.SetRange("Kind Filter", "SPF Kind"::Two);
+        Page.Run(Page::"SPF Card", H);
+        exit(Read());
+    end;
+
+    procedure SetThenCleared(): Text
+    var
+        H: Record "SPF Host";
+        First: Text;
+    begin
+        Open(H);
+        Page.Run(Page::"SPF Card", H);
+        P.Filter.SetFilter("Dim Filter", 'D1');
+        First := Read();
+        P.Filter.SetFilter("Dim Filter", '');
+        exit(First + ' ' + Read());
+    end;
+}
+"#;
+
+fn run(routine: &str) -> (String, bool) {
+    assumptions::clear_hits();
+    let out: Result<String, Signal> = al_testkit::run_in(SRC, "C", routine).map(|v| text(Ok(v)));
+    let flagged = assumptions::take_hits().contains(&Assumption::SubpagelinkHostFlowfilter);
+    (out.expect("runs"), flagged)
+}
+
+#[test]
+fn a_host_without_a_filter_gives_the_part_none() {
+    let (out, flagged) = run("NoFilter");
+    assert_eq!(out, "1,111[Id: H]");
+    assert!(flagged);
+}
+
+#[test]
+fn the_part_takes_the_hosts_code_filter() {
+    assert_eq!(run("CodeFilter"), ("1[Id: H, Dim Filter: D1]".into(), true));
+}
+
+#[test]
+fn a_filter_expression_passes_as_it_is() {
+    assert_eq!(run("CodeExpression"), ("1,011[Id: H, Dim Filter: D1|D2]".into(), true));
+}
+
+#[test]
+fn the_part_takes_the_hosts_date_range() {
+    assert_eq!(
+        run("DateRange"),
+        ("110[Id: H, Date Filter: 02/01/24..03/01/24]".into(), true)
+    );
+}
+
+#[test]
+fn integer_and_enum_filters_pass_too() {
+    assert_eq!(
+        run("IntegerAndEnum"),
+        ("10[Id: H, Num Filter: 2, Kind Filter: Two]".into(), true)
+    );
+}
+
+#[test]
+fn a_cleared_host_filter_leaves_the_part() {
+    assert_eq!(
+        run("SetThenCleared"),
+        ("1[Id: H, Dim Filter: D1] 1,111[Id: H]".into(), true)
+    );
+}

@@ -1,0 +1,181 @@
+enum 50900 "NFF Kind"
+{
+    value(0; Zero) { }
+    value(1; One) { }
+}
+
+table 50900 "NFF Entry"
+{
+    DataClassification = SystemMetadata;
+    fields
+    {
+        field(1; "No."; Integer) { }
+        field(2; Dim; Code[10]) { }
+        field(3; Note; Text[10]) { }
+        field(4; Amount; Integer) { }
+        field(5; Host; Code[10]) { }
+    }
+    keys { key(PK; "No.") { } }
+}
+
+table 50901 "NFF Host"
+{
+    DataClassification = SystemMetadata;
+    fields
+    {
+        field(1; Id; Code[10]) { }
+        field(2; "Dim Filter"; Code[10]) { FieldClass = FlowFilter; }
+        field(3; "Note Filter"; Text[10]) { FieldClass = FlowFilter; }
+        field(4; "Long Filter"; Code[20]) { FieldClass = FlowFilter; }
+        field(5; Dim; Code[10]) { }
+        field(6; Total; Integer)
+        {
+            FieldClass = FlowField;
+            CalcFormula = sum("NFF Entry".Amount where(Dim = field("Dim Filter")));
+        }
+        field(7; "Note Total"; Integer)
+        {
+            FieldClass = FlowField;
+            CalcFormula = sum("NFF Entry".Amount where(Note = field("Note Filter")));
+        }
+        field(8; "Long Total"; Integer)
+        {
+            FieldClass = FlowField;
+            CalcFormula = sum("NFF Entry".Amount where(Dim = field("Long Filter")));
+        }
+    }
+    keys { key(PK; Id) { } }
+}
+
+page 50900 "NFF Part"
+{
+    PageType = CardPart;
+    SourceTable = "NFF Host";
+    layout
+    {
+        area(Content)
+        {
+            field(Id; Rec.Id) { ApplicationArea = All; }
+            field(Total; Rec.Total) { ApplicationArea = All; }
+            field(NoteTotal; Rec."Note Total") { ApplicationArea = All; }
+            field(LongTotal; Rec."Long Total") { ApplicationArea = All; }
+            field(Filters; LinkFilters()) { ApplicationArea = All; }
+        }
+    }
+    local procedure LinkFilters() Result: Text
+    begin
+        Rec.FilterGroup(4);
+        Result := Rec.GetFilters();
+        Rec.FilterGroup(0);
+    end;
+}
+
+page 50901 "NFF List Part"
+{
+    PageType = ListPart;
+    SourceTable = "NFF Host";
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(Total; Rec.Total) { ApplicationArea = All; }
+            }
+        }
+    }
+}
+
+page 50902 "NFF Card"
+{
+    PageType = Card;
+    SourceTable = "NFF Host";
+    layout
+    {
+        area(Content)
+        {
+            field(Id; Rec.Id) { ApplicationArea = All; }
+            part(Lines; "NFF List Part")
+            {
+                ApplicationArea = All;
+                SubPageLink = Id = field(Id), "Dim Filter" = field("Dim Filter");
+            }
+        }
+        area(FactBoxes)
+        {
+            part(Same; "NFF Part")
+            {
+                ApplicationArea = All;
+                SubPageLink = Id = field(Id), "Dim Filter" = field("Dim Filter");
+            }
+            part(TextType; "NFF Part")
+            {
+                ApplicationArea = All;
+                SubPageLink = Id = field(Id), "Note Filter" = field("Note Filter");
+            }
+            part(OtherLength; "NFF Part")
+            {
+                ApplicationArea = All;
+                SubPageLink = Id = field(Id), "Long Filter" = field("Dim Filter");
+            }
+            part(NormalTarget; "NFF Part")
+            {
+                ApplicationArea = All;
+                SubPageLink = Dim = field("Dim Filter");
+            }
+            part(Normal; "NFF Part")
+            {
+                ApplicationArea = All;
+                SubPageLink = Dim = field(Dim);
+            }
+            part(Provided; "NFF Part")
+            {
+                ApplicationArea = All;
+                Provider = Same;
+                SubPageLink = Id = field(Id), "Dim Filter" = field("Dim Filter");
+            }
+        }
+    }
+}
+
+page 50903 "NFF Whole Card"
+{
+    PageType = Card;
+    SourceTable = "NFF Host";
+    layout
+    {
+        area(Content)
+        {
+            field(Id; Rec.Id) { ApplicationArea = All; }
+        }
+        area(FactBoxes)
+        {
+            part(Whole; "NFF Part")
+            {
+                ApplicationArea = All;
+                SubPageLink = Id = field(Id), "Dim Filter" = field(filter("Dim Filter"));
+            }
+        }
+    }
+}
+
+page 50904 "NFF New Card"
+{
+    PageType = Card;
+    SourceTable = "NFF Host";
+    layout
+    {
+        area(Content)
+        {
+            field(Id; Rec.Id) { ApplicationArea = All; }
+        }
+        area(FactBoxes)
+        {
+            part(Same; "NFF Part")
+            {
+                ApplicationArea = All;
+                SubPageLink = Id = field(Id), "Dim Filter" = field("Dim Filter");
+            }
+        }
+    }
+}
