@@ -2,6 +2,8 @@
 //! `TestIsolation = Disabled`) and that stopped here before its end: BC ran the rest, so every table and store that the
 //! rest can change is not known, and a later codeunit that reads one is not run. What the rest can change includes what
 //! no test method of the codeunit names: the triggers of its test runner codeunit and the data sources of its data-driven tests.
+//! Isolated storage and the number sequences count when the codeunit changed one of them here or its known reach changes one.
+//! When neither is so and a part of the reach is not known, they stay as they were: main's answer, not measured.
 
 use al_sema::workspace::AppSource;
 use al_testrun::Outcome;
