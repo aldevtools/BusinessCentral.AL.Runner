@@ -370,9 +370,9 @@ impl Session {
         };
         let (own, place) = (self.table(&rec)?.primary_key(stored), self.row_key(&near)?);
         let in_view = self.row_in_view(&rec, &own)?.is_some();
-        // While the end of the view is not known, the page reads its rows again and goes to the row at that place (the v_TM_45_*S
-        // cells): no rule has that.
-        if !in_view && !st.borrow().window.eof {
+        // When the page does not hold the row at that place, it reads its rows again and goes to that row (the v_TM_45_*S cells;
+        // it holds the row in the q_NRC_45_R9* cells): no rule has that.
+        if !in_view && st.borrow().window.at(&place).is_none() {
             return Ok(false);
         }
         let now = rec.borrow().fields.to_vec();
