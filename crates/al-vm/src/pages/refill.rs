@@ -323,11 +323,6 @@ impl Session {
             let route = st.borrow().client_arrival.action_route;
             // Two and three rows are measured (TD_RefillFewer_NoCurrRecord_25To3); the walk after 22 rows differs from BC's
             // (TD_RefillMany_NoCurrRecord_25To22).
-            if list || route == RowRoute::Unbuilt || rows.len() > 3 {
-                return unsupported(
-                    "an action on a temporary Worksheet without OnAfterGetCurrRecord that refilled it to two rows or more, a row the client held being gone (its reads are not built)",
-                );
-            }
             // The pins shrink the view and keep its first held row.
             let kept_first = {
                 let s = st.borrow();
@@ -336,7 +331,12 @@ impl Session {
                         .first()
                         .is_some_and(|w| Self::same_key(&table.primary_key(&rows[0]), &w.key))
             };
-            if route == RowRoute::Assumed || !kept_first {
+            if list || route == RowRoute::Unbuilt || rows.len() > 3 || (route == RowRoute::Pinned && !kept_first) {
+                return unsupported(
+                    "an action on a temporary Worksheet without OnAfterGetCurrRecord that refilled it to two rows or more, a row the client held being gone (its reads are not built)",
+                );
+            }
+            if route == RowRoute::Assumed {
                 al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TempWorksheetRefillReadOrder);
             }
             self.read_refilled_row(st, &rec, &rows[0])?;

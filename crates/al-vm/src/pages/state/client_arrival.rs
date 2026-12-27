@@ -24,9 +24,9 @@ pub enum RowRoute {
     /// Not built.
     #[default]
     Unbuilt,
-    /// The first row after `First` on a page opened by `Page.Run` (RmTempRefill.al `TdRunNoCur`).
+    /// A page opened by `Page.Run`: the first row after `First`, or a later row by `Next` (RmTempRefill.al `TdRunNoCur`).
     Pinned,
-    /// The first row with no move on a page the test opened, or a later row by `Next`: assumption `temp-worksheet-refill-read-order`.
+    /// A page the test opened: the first row with no move, or a later row by `Next`: assumption `temp-worksheet-refill-read-order`.
     Assumed,
 }
 
