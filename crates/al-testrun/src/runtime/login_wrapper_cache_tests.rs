@@ -141,35 +141,27 @@ fn a_wrapper_cache_with_an_empty_setup_keeps_what_the_login_left_flagged() {
 }
 
 // A neighbor: the wrapper's setup subscriber runs a statement before it hands the ask on (cell W1's wrapper only hands it
-// on). The gate does not hold; the read is refused as on main (the cache's temporary records are of a type the memo rules do
-// not measure), and the test that reads nothing passes.
+// on). The wrapper gate does not hold; the cache's Booleans and temporary records are of measured types (login probe cell
+// `temprec`: rows, position and filter are kept), so the memo entry serves the read.
 #[test]
-fn a_wrapper_that_does_more_than_hand_the_ask_on_keeps_the_read_refused() {
+fn a_wrapper_that_does_more_than_hand_the_ask_on_is_served_by_the_memo_entry() {
     let busy = format!("if TableId = 0 then exit; {PASS_ON}");
-    let (o, hits) = run(&busy, WRITES);
-    let refused =
-        |x: &Outcome| matches!(x, Outcome::NotRun(r) if r.contains("its global TempSetup is of a type other than"));
-    assert!(refused(&o[0].1), "{o:?}");
-    // ADR-083 decision 1: the test after the refused one runs, flagged.
-    assert_eq!(o[1].1, Outcome::Pass, "{o:?}");
-    assert_eq!(hits, [(o[1].0.clone(), vec!["ran-after-refused-step"])], "{hits:?}");
+    served_by_the_memo_entry(run(&busy, WRITES));
 }
 
-// A neighbor (review round 1 of PR 9703): the login subscriber reads the cache before its write fills it. In the measured
-// sessions where Microsoft's login code writes "User Login" first, BC loads the cache before any login subscriber runs,
-// so that read would see it loaded; the runner never measured this read. The gate does not hold; the read is refused as
-// on main.
+// A neighbor (review round 1 of PR 9703): the login subscriber reads the cache before its write fills it, so the wrapper
+// gate does not hold. The test sees what the login left, served by the memo entry as above.
 #[test]
-fn a_cache_read_in_the_login_before_its_fill_keeps_the_read_refused() {
+fn a_cache_read_in_the_login_before_its_fill_is_served_by_the_memo_entry() {
     let peek = "var C: Codeunit \"W Cache\"; S: Text; G: Record WLog;
         begin S := C.State(); G.K := Format(G.Count()); if G.Insert() then; end;";
-    let (o, hits) = run(PASS_ON, peek);
-    let refused =
-        |x: &Outcome| matches!(x, Outcome::NotRun(r) if r.contains("its global TempSetup is of a type other than"));
-    assert!(refused(&o[0].1), "{o:?}");
-    // ADR-083 decision 1: the test after the refused one runs, flagged.
-    assert_eq!(o[1].1, Outcome::Pass, "{o:?}");
-    assert_eq!(hits, [(o[1].0.clone(), vec!["ran-after-refused-step"])], "{hits:?}");
+    served_by_the_memo_entry(run(PASS_ON, peek));
+}
+
+fn served_by_the_memo_entry((o, hits): OutcomesAndHits) {
+    assert!(o.iter().all(|(_, x)| *x == Outcome::Pass), "{o:?}");
+    assert_eq!(marks(&hits, "ReadsCache"), ["partner-login-memo-kept"], "{hits:?}");
+    assert!(marks(&hits, "ReadsNothing").is_empty(), "{hits:?}");
 }
 
 // A neighbor (review round 7 of PR 10503): the login subscriber sets a range on the cache's temporary record and resets it. The

@@ -494,6 +494,14 @@ codeunit 50162 "TY T3 After"
     end;
 
     [Test]
+    procedure After_FieldRefFollowsMovedRecordRef()
+    var
+        Hold: Codeunit "TY Hold";
+    begin
+        C.Same(Hold.MoveRef(), '');
+    end;
+
+    [Test]
     procedure After_Codeunits()
     begin
         C.Part('cuvar', '2');

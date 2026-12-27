@@ -325,6 +325,13 @@ codeunit 50106 "TY Hold"
         exit(Format(Steps) + '/' + Format(Tmp."No."));
     end;
 
+    // The RecordRef's buffer changes after the login took its FieldRef: the FieldRef reads the new one.
+    procedure MoveRef(): Text
+    begin
+        Rr.Init();
+        exit(Format(Fr.Value()));
+    end;
+
     procedure Part(Name: Text): Text
     var
         K: Text;

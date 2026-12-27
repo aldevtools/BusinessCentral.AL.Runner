@@ -301,11 +301,11 @@ fn the_issue_8239_repro_reads_what_the_login_left_flagged() {
     assert!(marks(&hits, "ReadsNothing").is_empty(), "{hits:?}");
 }
 
-/// A Microsoft stand-in (`dep`, codeunits `id`) with a memo of a Boolean and a Decimal, `Dec Memo`; the partner login fills
-/// it, test `T` reads it.
+/// A Microsoft stand-in (`dep`, codeunits `id`) with a memo of a Boolean and a Decimal (and an unused List of
+/// [Decimal]), `Dec Memo`; the partner login fills it, test `T` reads it.
 fn run_dec_memo(publisher: &str, id: u32) -> OutcomesAndHits {
     let memo = format!(
-        "codeunit {id} \"Dec Memo\" {{ SingleInstance = true; var Known: Boolean; Rate: Decimal;
+        "codeunit {id} \"Dec Memo\" {{ SingleInstance = true; var Known: Boolean; Rate: Decimal; Odd: List of [Decimal];
             procedure Get(): Decimal begin if not Known then begin Rate := 1.5; Known := true; end; exit(Rate); end; }}"
     );
     let tests = "codeunit 60911 Inst { Subtype = Install; trigger OnInstallAppPerCompany() begin end; }
@@ -341,12 +341,12 @@ fn microsofts_codeunit_3703_keeps_what_the_login_left_flagged() {
 }
 
 // Neighbors that refuse the read: the same memo at another id of the Microsoft app (only 3702 and 3703 are measured), and
-// at id 3703 of the partner app (a Decimal global, a type no probe measured).
+// at id 3703 of the partner app (a List of [Decimal] global, a type no probe measured).
 #[test]
-fn a_memo_with_a_decimal_global_refuses_its_reads() {
+fn a_memo_with_a_list_of_decimal_global_refuses_its_reads() {
     let microsoft = "it is a codeunit of an app published by Microsoft other than 3702 and 3703";
-    let decimal = "its global Rate is of a type other than";
-    for (publisher, id, what) in [("Microsoft", 154, microsoft), ("Probe", 3703, decimal)] {
+    let unmeasured = "its global Odd is of a type other than";
+    for (publisher, id, what) in [("Microsoft", 154, microsoft), ("Probe", 3703, unmeasured)] {
         let (o, _) = run_dec_memo(publisher, id);
         let why = format!(
             "Dec Memo: OnAfterLogin raised to the login subscribers of the partner dependency apps changed it before the first test, and {what}"
