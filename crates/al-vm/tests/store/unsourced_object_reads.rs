@@ -24,6 +24,7 @@ table 2000000058 AllObjWithCaption
         field(1; "Object Type"; Option) { OptionMembers = TableData,Table,,Report,,Codeunit,,,Page; }
         field(3; "Object ID"; Integer) { }
         field(4; "Object Name"; Text[30]) { }
+        field(20; "Object Caption"; Text[249]) { }
     }
     keys { key(PK; "Object Type", "Object ID") { } }
 }
@@ -73,6 +74,10 @@ codeunit 50101 C
         O.FilterGroup(-1); O.SetRange("Object Name", 'Sym Cu'); b := O.FindFirst(); end;
     procedure GroupField() var F: Record Field; b: Boolean; begin
         F.FilterGroup(-1); F.SetRange(TableNo, 50333); b := F.IsEmpty(); end;
+    // The group has a filter on a column the package does not give, so it leaves the group open.
+    procedure GroupCaption() var O: Record AllObjWithCaption; b: Boolean; begin
+        O.SetRange("Object ID", 50300);
+        O.FilterGroup(-1); O.SetRange("Object Caption", 'x'); O.SetRange("Object Name", 'Other'); b := O.IsEmpty(); end;
 
     // Answered: the group names a loaded object; the type outside the group is another; the group leaves out the object
     // that the filter outside it names.
@@ -171,6 +176,7 @@ fn a_read_that_names_an_object_of_a_package_without_source_is_refused() {
         "GroupType",
         "GroupName",
         "GroupField",
+        "GroupCaption",
     ];
     for cell in cells {
         let why = refusal(b.run_in("C", cell));

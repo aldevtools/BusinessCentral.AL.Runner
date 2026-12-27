@@ -1,0 +1,1 @@
+No neighbor app: the publisher has no AL source (a package built in the test), which tools/neighbor-diff.sh does not load. The rows are in crates/al-test-cli/tests/platform_tables.rs (al-runner issue 12091).
