@@ -799,6 +799,8 @@ fn run_codeunit_inner(
         },
         baseline,
         after_refusal: Default::default(),
+        moved: (!moved.as_ref().is_some_and(|m| m.has_bindings()))
+            .then(|| moved.iter().flat_map(|m| m.objects()).collect()),
     };
     let mut opened = start.open(&mut session, scratch, &perturb, false);
     // Microsoft's login code refused where only System Application's login memos made it decide (`login::decide`): the
@@ -1594,6 +1596,7 @@ fn run_codeunit_inner(
     );
     scratch.note_ended(ends.get());
     scratch.singles_out = ended(&mut session, lowered, object, times, execute, scratch);
+    super::not_run_link::note_opened(&session);
     let out = match ran {
         Ok(out) => out,
         Err(early) => return early,
@@ -1706,7 +1709,7 @@ fn not_run_after_panic(
 
 /// What `not_run_link.rs` `own_reach_that_bounds` asks of the run beside `changes_from`: its runner codeunit, and a
 /// session at the codeunit's start state.
-type OwnReach<'a> = (Option<usize>, &'a dyn Fn() -> Option<(Session, BTreeSet<u32>)>);
+type OwnReach<'a> = (Option<usize>, &'a dyn Fn() -> Option<super::not_run_link::AtStart>);
 
 /// What a codeunit under Disabled isolation left for the later codeunits ([`CARRIED`]), from `start` on. `runner`: the
 /// isolation is a test runner's TestIsolation = Disabled, with the runner codeunit when one is given (not al-runner's own).
@@ -1975,6 +1978,8 @@ struct Start<'a> {
     baseline: Option<&'a al_vm::Baseline>,
     /// The `after_refusal` of the last [`Start::open`]: [`Start::scratch`] opens the same way.
     after_refusal: std::cell::Cell<bool>,
+    /// The SingleInstance codeunits whose instances an earlier codeunit handed on; `None`: a manual binding with them.
+    moved: Option<BTreeSet<usize>>,
 }
 
 /// The steps that make a test codeunit's session and bring it to its login, besides the restore of the install
@@ -2035,19 +2040,22 @@ impl Start<'_> {
     /// as its last open), without its profile, coverage and trace: the code it runs reaches no test
     /// (`not_run_link.rs` `note_stopped`). With it the tables a test of that session is watched for when it begins
     /// (`run_codeunit_inner`: those the login and the Company Triggers subscribers wrote, and those of install code that
-    /// could not run). `None` when single instances of an earlier codeunit moved into the codeunit's session, or the open
-    /// did not end. What the open relied on marks every later codeunit's tests through its own open.
-    fn scratch(&self, scratch: &Scratch, perturb: &crate::stability::Perturb) -> Option<(Session, BTreeSet<u32>)> {
-        if self.steps.moved_in {
-            return None;
-        }
+    /// could not run) and those an earlier codeunit left not known. `None` when a manual binding of an earlier codeunit moved
+    /// into the codeunit's session, or the open did not end. What the open relied on marks every later codeunit's tests through its own open.
+    fn scratch(&self, scratch: &Scratch, perturb: &crate::stability::Perturb) -> Option<super::not_run_link::AtStart> {
+        let moved = self.moved.clone()?;
         let s = &self.steps;
         let mut session = session_on(s.engine, session_host(scratch), s.own_session, self.baseline, None);
         scratch.flags.apply(&mut session);
         let (skipped, (company_open, _)) =
             (self.open(&mut session, scratch, perturb, self.after_refusal.get())).ok()?;
-        let watched = with_skipped(company_open.watched().iter(), &skipped);
-        Some((session, watched))
+        let mut watched = with_skipped(company_open.watched().iter(), &skipped);
+        watched.extend(scratch.leak.iter().flat_map(|l| &l.unknown.tables));
+        Some(super::not_run_link::AtStart {
+            session,
+            watched,
+            moved,
+        })
     }
 
     /// At the end of the codeunit's run in `session`: what it left without its database events, for a chain walk that

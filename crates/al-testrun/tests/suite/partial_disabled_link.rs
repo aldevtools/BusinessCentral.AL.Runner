@@ -15,11 +15,12 @@ const APP: &str = r#"
 table 51800 "Partial Row" { fields { field(1; K; Code[20]) { } } keys { key(PK; K) { Clustered = true; } } }
 table 51801 "Enabled Row" { fields { field(1; K; Code[20]) { } } keys { key(PK; K) { Clustered = true; } } }
 table 51802 "Whole Row" { fields { field(1; K; Code[20]) { } } keys { key(PK; K) { Clustered = true; } } }
+table 51805 "Switch Row" { fields { field(1; K; Code[20]) { } } keys { key(PK; K) { Clustered = true; } } }
 codeunit 51800 "Partial Subscribers"
 {
     [EventSubscriber(ObjectType::Codeunit, Codeunit::"Global Triggers", 'GetDatabaseTableTriggerSetup', '', false, false)]
     local procedure Setup(TableId: Integer; var OnDatabaseInsert: Boolean; var OnDatabaseModify: Boolean; var OnDatabaseDelete: Boolean; var OnDatabaseRename: Boolean)
-    var Held: Codeunit "Held State";
+    var Held: Codeunit "Held State"; Switch: Record "Switch Row";
     begin
         if TableId = Database::"Enabled Row" then OnDatabaseInsert := true;
         {setup}
@@ -56,7 +57,7 @@ codeunit 51810 "Partial Writer"
     TestPermissions = Disabled;
     RequiredTestIsolation = Disabled;
     [Test] procedure PartialFails()
-    var R: Record "{table}"; Held: Codeunit "Held State"; Bound: Codeunit "Bound Setup"; Id: Integer;
+    var R: Record "{table}"; Switch: Record "Switch Row"; Held: Codeunit "Held State"; Bound: Codeunit "Bound Setup"; Id: Integer;
     begin {before} R.K := 'P'; R.Insert(); Commit(); Error('boom'); end;
 }
 codeunit 51820 "Whole Writer"
@@ -360,4 +361,64 @@ fn a_table_an_open_subscriber_changed_without_naming_it_refuses_its_later_reader
     let o = opened_by(START, unnamed, "");
     assert_later(&o, true);
     not_run(&o, "ReadsTheOpenedRow");
+}
+
+/// A codeunit before the partial one in the chain that fails too: the row it left is not known.
+const FAILED: &str = r#"
+codeunit 51808 "Switch Writer"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    RequiredTestIsolation = Disabled;
+    [Test] procedure SwitchFails() var Switch: Record "Switch Row"; begin Switch.K := 'S'; Switch.Insert(); Commit(); Error('switch'); end;
+}
+"#;
+
+/// A partial codeunit that read what an earlier one left not known can have changed what its own reach names, on any
+/// branch, and nothing else.
+#[test]
+fn a_partial_disabled_codeunit_that_read_an_unknown_row_leaves_its_own_reach_unknown_only() {
+    let o = outcomes_of("Partial Row", "if Switch.IsEmpty() then;", "", FAILED);
+    for test in ["PartialFails", "ReadsThePartialRow"] {
+        not_run(&o, test);
+    }
+    for test in ["ReadsTheWholeRow", "TakesTheNextNumber"] {
+        assert_eq!(outcome(&o, test), &Outcome::Pass, "{test}: {o:?}");
+    }
+}
+
+/// Whether the writes of a partial codeunit raise a database event is not known when the trigger setup reads a row an
+/// earlier codeunit left not known, also when its own run stopped before the first write.
+#[test]
+fn a_trigger_setup_that_reads_an_unknown_row_keeps_the_full_reach() {
+    let stopped = "if Id = 0 then Error('boom');";
+    assert_later(&outcomes_of("Partial Row", stopped, "", FAILED), true);
+    assert_later(
+        &outcomes_of("Partial Row", stopped, &enabled_when("Switch.Count() > 1"), FAILED),
+        false,
+    );
+}
+
+/// A codeunit that stops before its tests, after the company open of the session it started changed something: the same
+/// rule as for a partial one.
+#[test]
+fn what_an_open_subscriber_changed_for_a_codeunit_that_stopped_refuses_its_later_readers_only() {
+    let stops = r#"
+codeunit 51807 "Stopped Starter"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    RequiredTestIsolation = Disabled;
+    trigger OnRun() var Id: Integer; begin StartSession(Id, Codeunit::"Quiet Session"); Error('stopped'); end;
+    [Test] procedure NeverRuns() begin end;
+}
+"#;
+    let o = opened_by("", &format!("{CHANGES} {NAMES}"), stops);
+    assert!(matches!(outcome(&o, "NeverRuns"), Outcome::NotRun(_)), "{o:?}");
+    for test in CHANGED_READERS {
+        not_run(&o, test);
+    }
+    for test in NAMED_READERS {
+        assert_eq!(outcome(&o, test), &Outcome::Pass, "{test}: {o:?}");
+    }
 }

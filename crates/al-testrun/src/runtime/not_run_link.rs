@@ -65,13 +65,21 @@ use std::sync::Arc;
 
 thread_local! {
     /// What the last run link left without its database events ([`note_stopped`]). The chain walk sets it to
-    /// `Some(None)` before a run link and takes it after (`chain_walk.rs`); `None`: no chain walk asks.
-    pub(crate) static STOPPED: RefCell<Option<Option<StoppedSession>>> = const { RefCell::new(None) };
+    /// the default before a run link and takes it after (`chain_walk.rs`); `None`: no chain walk asks.
+    pub(crate) static STOPPED: RefCell<Option<StoppedSession>> = const { RefCell::new(None) };
+}
+
+/// What a run link that left nothing known (`Carried`) changed.
+#[derive(Debug, Default)]
+pub(crate) struct StoppedSession {
+    /// What the company opens of the sessions it started changed, by name, however far it ran ([`note_opened`]).
+    opened: al_vm::started_open::UnknownState,
+    own: Option<OwnWrites>,
 }
 
 /// What a chain codeunit that left nothing known (`Carried`) wrote, measured at its end ([`note_stopped`]).
 #[derive(Debug)]
-pub(crate) struct StoppedSession {
+struct OwnWrites {
     /// The roots it was measured for ([`link_roots`]).
     onrun_only: bool,
     /// The tables its own reach writes, none of whose writes raises a `Global Triggers` event.
@@ -197,18 +205,30 @@ fn held_globals(own: &ReachFacts, lowered: &Lowered) -> BTreeSet<al_vm::single_t
     held
 }
 
+/// A session at the start state of a codeunit (`run.rs` `Start::scratch`).
+pub(super) struct AtStart {
+    pub session: al_vm::Session,
+    /// The tables whose rows are not known there, or whose read refuses or marks a test.
+    pub watched: BTreeSet<u32>,
+    /// The SingleInstance codeunits whose instances an earlier codeunit handed on: `session` does not hold them.
+    pub moved: BTreeSet<usize>,
+}
+
 /// Asks scratch session `s` the `Global Triggers` setup of each table that `own` writes: `true` when every write of them
 /// raises no event (`write_raises_no_global_event`) and the asks changed no row, hit no assumption, made no
 /// NumberSequence or IsolatedStorage call, neither read nor set the transaction type, read none of `held` before writing
-/// it ([`held_globals`]), read or wrote none of these tables and none of `watched` (the tables a test of the run session
+/// it ([`held_globals`]) and no global of `moved`, read or wrote none of these tables and none of `watched` (the tables a test of the run session
 /// is watched for, `run.rs` `Start::scratch`), and took no answer again that was made from one of them.
 fn asks_all_off(
-    s: &mut al_vm::Session,
+    AtStart {
+        session: s,
+        watched,
+        moved,
+    }: &mut AtStart,
     tables: &BTreeSet<u32>,
     held: &BTreeSet<al_vm::single_track::GlobalKey>,
-    watched: BTreeSet<u32>,
 ) -> bool {
-    s.store_mut().watch(tables.union(&watched).copied().collect());
+    s.store_mut().watch(tables.union(watched).copied().collect());
     s.start_counting_storage_calls();
     s.track_single_instances();
     s.transaction_type_used();
@@ -220,7 +240,7 @@ fn asks_all_off(
         && s.store_mut().watch_hits().is_empty()
         && s.store_mut().watch_again().is_empty()
         && !s.transaction_type_used()
-        && (s.single_out()).is_some_and(|o| held.iter().all(|g| !o.observed.contains_key(g)))
+        && (s.single_out()).is_some_and(|o| !o.observed.keys().any(|g| held.contains(g) || moved.contains(&g.0)))
         && take_hit_bits() == HitBits::EMPTY
 }
 
@@ -240,7 +260,7 @@ pub(super) fn own_reach_that_bounds(
     roots: Vec<(usize, usize)>,
     known: fn(&ReachFacts, &Lowered) -> bool,
     (changes_from, runner): (u64, Option<usize>),
-    scratch: impl FnOnce() -> Option<(al_vm::Session, BTreeSet<u32>)>,
+    scratch: impl FnOnce() -> Option<AtStart>,
 ) -> Option<ReachFacts> {
     let index = engine.derived(|| ReachIndex::new(&engine.events, lowered));
     let mut own = union_reach_facts_without_database_events(&engine.events, lowered, &index, &roots, &[]);
@@ -250,16 +270,16 @@ pub(super) fn own_reach_that_bounds(
     own.writes = index.changed_tables(lowered, &own);
     let changed = session.store_mut().tables_changed_since(changes_from);
     let runner_rows = super::suite_rows::tables_of_runner(&engine.program, runner);
-    let opened = session.changed_by_started_opens();
+    let opened = &session.changed_by_started_opens().tables;
     let counted = |t: &u32| own.writes.contains(t) || runner_rows.contains(t) || opened.contains(t);
     if !changed.iter().all(counted) {
         return None;
     }
     let held = held_globals(&own, lowered);
     let kept = take_hit_bits();
-    let quiet = scratch().is_some_and(|(mut s, mut watched)| {
-        watched.extend(opened);
-        asks_all_off(&mut s, &own.writes, &held, watched)
+    let quiet = scratch().is_some_and(|mut at| {
+        at.watched.extend(opened);
+        asks_all_off(&mut at, &own.writes, &held)
     });
     take_hit_bits();
     add_hit_bits(kept);
@@ -294,22 +314,32 @@ pub(crate) fn note_stopped(
     lowered: &Lowered,
     (oi, onrun_only): (usize, bool),
     (changes_from, runner): (u64, Option<usize>),
-    scratch: impl FnOnce() -> Option<(al_vm::Session, BTreeSet<u32>)>,
+    scratch: impl FnOnce() -> Option<AtStart>,
 ) {
-    let asked = STOPPED.with(|s| matches!(*s.borrow(), Some(None)));
+    let asked = STOPPED.with(|s| s.borrow().is_some());
     if !asked || super::run::CARRIED.with(|c| c.borrow().is_some()) {
         return;
     }
     let roots = link_roots(lowered, oi, onrun_only);
     let ran = (changes_from, runner);
     if let Some(own) = own_reach_that_bounds(session, (engine, lowered), roots, own_reach_known, ran, scratch) {
-        let stopped = StoppedSession {
+        let own = OwnWrites {
             onrun_only,
             storage: storage_changed(&own),
             writes: own.writes,
         };
-        STOPPED.with(|s| *s.borrow_mut() = Some(Some(stopped)));
+        STOPPED.with(|s| s.borrow_mut().get_or_insert_default().own = Some(own));
     }
+}
+
+/// At the end of the run of a chain codeunit, also one that stopped before its tests, while a chain walk asks ([`STOPPED`]):
+/// notes what the company opens of the sessions it started changed. BC committed that in those sessions.
+pub(super) fn note_opened(session: &al_vm::Session) {
+    STOPPED.with(|s| {
+        if let Some(stopped) = s.borrow_mut().as_mut() {
+            stopped.opened = session.changed_by_started_opens().clone();
+        }
+    });
 }
 
 /// Whether codeunit `oi` (its tests, the handler functions they name and its OnRun trigger) can change a number
@@ -350,10 +380,13 @@ pub(super) fn not_run_link(
     let o = &lowered.program.objects[oi];
     let index = engine.derived(|| ReachIndex::new(&engine.events, lowered));
     let roots = link_roots(lowered, oi, onrun_only);
-    let own = (stopped.filter(|s| s.onrun_only == onrun_only)).map(|s| (s.writes.clone(), s.storage, false));
+    let own = stopped
+        .and_then(|s| s.own.as_ref())
+        .filter(|s| s.onrun_only == onrun_only);
+    let own = own.map(|s| (s.writes.clone(), s.storage, false));
     // What its run measured is bounded ([`own_reach_known`]); the reach of a routine that may write a table it does not
     // name is not (`Carried::unbounded`).
-    let (tables, mut storage, unbounded) = own.unwrap_or_else(|| {
+    let (mut tables, mut storage, unbounded) = own.unwrap_or_else(|| {
         let mut tables = BTreeSet::new();
         let (mut storage, mut unbounded) = (StorageKinds::NONE, false);
         for &(_, r) in &roots {
@@ -377,7 +410,12 @@ pub(super) fn not_run_link(
             storage |= storage_changed(&f).without(StorageKind::IsolatedStorage);
         }
     }
-    if tables.is_empty() && storage.is_empty() {
+    let mut changed = al_vm::StorageSet::any_of(storage);
+    if let Some(s) = stopped {
+        tables.extend(&s.opened.tables);
+        changed.merge(&s.opened.storage);
+    }
+    if tables.is_empty() && changed.is_empty() {
         return Carried::nothing();
     }
     let who = if onrun_only {
@@ -396,7 +434,7 @@ pub(super) fn not_run_link(
         why.chars().take(160).collect::<String>()
     );
     let changeable = storage | changeable_storage(engine, lowered, oi);
-    let left = super::carry_after::widen_changed(changeable, al_vm::StorageSet::any_of(storage));
+    let left = super::carry_after::widen_changed(changeable, changed);
     Carried {
         baseline: None,
         unknown: tables.clone(),

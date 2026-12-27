@@ -208,11 +208,11 @@ impl ChainWalk<'_> {
                     // a thread. The walk's thread never ends for memory.
                     let running = (!self.sequential).then(|| self.pool.enter());
                     let held = self.sequential && super::strict_walk::singles_held();
-                    super::not_run_link::STOPPED.with(|s| *s.borrow_mut() = Some(None));
+                    super::not_run_link::STOPPED.with(|s| *s.borrow_mut() = Some(Default::default()));
                     let mut r = run_unit(engine, lowered, start, &u, trace, self.limit);
                     drop(running);
                     let mut left = super::run::CARRIED.with(|c| c.borrow_mut().take());
-                    let stopped = super::not_run_link::STOPPED.with(|s| s.borrow_mut().take()).flatten();
+                    let stopped = super::not_run_link::STOPPED.with(|s| s.borrow_mut().take());
                     let plain = self.sequential && super::strict_walk::leaves_nothing(&units[k]);
                     if self.sequential {
                         let dropped = held && !super::strict_walk::singles_held();
@@ -320,6 +320,8 @@ impl ChainWalk<'_> {
                 let can_change = match known_run && !read_flagged {
                     true => al_vm::StorageKinds::NONE,
                     false if discovery || self.runner_code(si) => al_vm::StorageKinds::ALL,
+                    // It answers itself, with its own reach when that was measured (`run.rs` `carry_disabled`).
+                    false if left.partial() => left.changeable,
                     false => super::not_run_link::changeable_storage(engine, lowered, link_oi),
                 };
                 if left.partial() || b.partial() {
