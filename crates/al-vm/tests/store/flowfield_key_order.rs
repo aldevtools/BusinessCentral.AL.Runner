@@ -28,6 +28,8 @@ table 69961 "FK Header"
         field(12; Mean; Decimal) { FieldClass = FlowField; CalcFormula = average("FK Line".Amount where(DocType = field(DocType), DocNo = field("No."))); }
         field(13; NegFirst; Decimal) { FieldClass = FlowField; CalcFormula = -lookup("FK Line".Amount where(DocType = field(DocType), DocNo = field("No."))); }
         field(14; FirstDocNo; Code[20]) { FieldClass = FlowField; CalcFormula = lookup("FK Line".DocNo where(DocType = field(DocType), DocNo = field("No."))); }
+        field(15; Link; Code[20]) { }
+        field(16; ByLink; Integer) { FieldClass = FlowField; CalcFormula = lookup("FK Line".Id where(DocNo = field(Link))); }
     }
     keys { key(PK; DocType, "No.") { } }
 }
@@ -218,6 +220,27 @@ codeunit 69962 "FK Probe"
         exit(R.FindFirst());
     end;
 
+    // A Modify under a lookup key runs for a field no lookup reads, and is refused for one a lookup reads.
+    procedure ModifyUnderALookupKey(): Boolean
+    var R: Record "FK Header";
+    begin
+        Seed();
+        R.SetCurrentKey(ByLink);
+        R.FindFirst();
+        R.PostDate := 20240101D;
+        exit(R.Modify());
+    end;
+
+    procedure ModifyOfALinkField()
+    var R: Record "FK Header";
+    begin
+        Seed();
+        R.SetCurrentKey(ByLink);
+        R.FindFirst();
+        R.Link := 'H1';
+        R.Modify();
+    end;
+
     // A signed lookup is refused when it is calculated.
     procedure SignedLookupKey(): Boolean
     var R: Record "FK Header";
@@ -294,4 +317,15 @@ fn find_minus_and_plus_on_a_flowfield_key() {
     );
     let r = al_testkit::run_in(SRC, "FK Probe", "FindEqual");
     assert!(matches!(r, Err(al_builtins::native::Signal::Unsupported(_))), "{r:?}");
+}
+
+#[test]
+fn a_modify_that_changes_a_field_a_lookup_key_reads_is_refused() {
+    let r = al_testkit::run_in(SRC, "FK Probe", "ModifyUnderALookupKey");
+    assert!(matches!(r, Ok(al_builtins::value::Value::Boolean(true))), "{r:?}");
+    let r = al_testkit::run_in(SRC, "FK Probe", "ModifyOfALinkField");
+    let Err(al_builtins::native::Signal::Unsupported(why)) = r else {
+        panic!("{r:?}");
+    };
+    assert!(why.contains("changes a field a lookup in the key reads"), "{why}");
 }
