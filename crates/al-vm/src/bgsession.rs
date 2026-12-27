@@ -288,7 +288,10 @@ impl Session {
         let starter_asked = std::mem::take(&mut self.started_open.asked);
         // A session's run is no run of the test: no cell of `runner_rollback::statements_kept` starts a session.
         self.runner_log_other_step(crate::storage_checkpoint::NotKept::SessionStart);
-        let opened = self.run_started_open(value_used, from_open);
+        // A failed open of a statement call is measured for the end of a chain: in a company-open subscriber, where it goes up
+        // the chain, and in the test itself, which gets the error.
+        let chain_end_measured = from_open || !starter_in_background;
+        let opened = self.run_started_open(value_used, chain_end_measured);
         self.started_open.failed = opened == Opened::Failed;
         // Only the session that the test starts goes on without its subscribers, as on a runner that raises to none.
         let unserved = opened == Opened::NotServed && starter_in_background;
@@ -380,6 +383,7 @@ impl Session {
         if from_codeunit && !matches!(ran, Ok(Value::Boolean(true)) | Err(Signal::Unsupported(_))) {
             return refuse("a session that the codeunit of a started session starts and that fails");
         }
+        // The statement form raises; its SessionId variable keeps its value.
         if self.started_open.failed {
             return match value_used {
                 true => Ok(id),
@@ -421,11 +425,12 @@ impl Session {
     }
 
     /// The StartSession call of a session as deep in the chain as BC allows ([`MAX_SESSION_DEPTH`]): no session starts. The function
-    /// form answers false with BC's error as the last error, the statement form raises it. Which sessions the two ids of the text
-    /// name is not measured: the cells drop the digits.
+    /// form answers false with BC's error as the last error, the statement form raises it. The text names the test session and the
+    /// session that does not start, whose id no session of the chain has (measured on a standalone app with the chains of
+    /// corpus-pr2924:"LT SCH Tests", which drop the digits).
     fn refuse_deeper_session(&mut self, value_used: bool) -> Result<i32, Signal> {
         assume(Assumption::StartedSessionChain);
-        let id = self.session_id();
+        let id = self.next_background_session_id();
         let first = self.host.identity.session_id();
         let e = AlError {
             message: format!(

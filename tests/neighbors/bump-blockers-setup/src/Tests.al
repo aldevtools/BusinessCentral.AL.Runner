@@ -257,6 +257,24 @@ codeunit 50120 "NB Tests"
         CheckRun(Codeunit::"NB Next Deep", 'true:open;open;open;yes;yes;yes;');
     end;
 
+    // The test's own statement gets the error there: no codeunit runs, and the rows of the chain stay.
+    [Test]
+    procedure Own_Statement_At_The_End_Of_A_Chain_Raises()
+    var
+        Seen: Record "NB Seen";
+        Id: Integer;
+        Actual: Text;
+    begin
+        Arm('statement17');
+        asserterror StartSession(Id, Codeunit::"NB Started");
+        if Seen.FindSet() then
+            repeat
+                Actual += Seen.E + ';';
+            until Seen.Next() = 0;
+        if Actual <> Times(13, 'open;') then
+            Error('%1 expected, %2 found', Times(13, 'open;'), Actual);
+    end;
+
     local procedure CheckRun(Object: Integer; Expected: Text)
     var
         Actual: Text;

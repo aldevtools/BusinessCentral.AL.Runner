@@ -166,9 +166,9 @@ impl Session {
     }
 
     /// Opens the company in the session just started. `value_used`: the caller uses what `StartSession` returns. A failed open of
-    /// a call that does not is measured for the end of a chain only, in a company-open subscriber (`from_open`): the failure goes
-    /// up the chain (corpus-pr2924:"LT SCH Tests"/StartSession_StatementOnOpen_Thirteen).
-    pub(crate) fn run_started_open(&mut self, value_used: bool, from_open: bool) -> Opened {
+    /// a call that does not is measured for the end of a chain only, and only for the callers `chain_end_measured` names
+    /// (corpus-pr2924:"LT SCH Tests"/StartSession_StatementOnOpen_Thirteen).
+    pub(crate) fn run_started_open(&mut self, value_used: bool, chain_end_measured: bool) -> Opened {
         let plan = self.started_open.plan.clone();
         if plan.is_empty() {
             return Opened::NoSubscriber;
@@ -205,7 +205,7 @@ impl Session {
             opened = match (self.started_open_step(step), step) {
                 (Ok(()), _) => continue,
                 (Err(Signal::Error(e)), OpenStep::Open(..) | OpenStep::Initialization { .. })
-                    if value_used || (from_open && crate::bgsession::ends_chain(&e)) =>
+                    if value_used || (chain_end_measured && crate::bgsession::ends_chain(&e)) =>
                 {
                     Opened::Failed
                 }

@@ -17,6 +17,12 @@ codeunit 50903 Starter
 {
     procedure Start(): Text begin exit(StartOf(Codeunit::Started)); end;
     procedure StartNext(): Text begin exit(StartOf(50908)); end;
+    procedure StartStatement() var Id: Integer; begin StartSession(Id, Codeunit::Started); end;
+    procedure StartAsserted(): Text var S: Record Seen; T: Text; Id: Integer; begin
+        asserterror StartSession(Id, Codeunit::Started);
+        if S.FindSet() then repeat T += S.E + ';'; until S.Next() = 0;
+        exit(T);
+    end;
     local procedure StartOf(C: Integer): Text
     var S: Record Seen; Id: Integer; T: Text;
     begin
@@ -409,6 +415,46 @@ fn the_statement_form_at_the_end_of_a_chain_raises() {
         );
         let tried = format!("if TryStart() then L.E := 'yes' else {ERROR};");
         assert_eq!(started(&[chain("OnCompanyOpen", 13, &tried)]), chain_rows(13, TOO_DEEP));
+    });
+}
+
+/// The test's own StartSession statement raises when its session does not open because the chain got too deep: no codeunit runs
+/// and the rows of the chain stay (measured on a standalone app, the statement cells of corpus PR 2924's chain).
+#[test]
+fn the_tests_own_statement_at_the_end_of_a_chain_raises() {
+    on_test_stack(|| {
+        let src = format!("{BASE} {}", chain("OnCompanyOpen", 13, STATEMENT));
+        let mut s = session(&[("A", &[], &src, true)]);
+        let out = call_starter(&mut s, "StartStatement");
+        assert!(matches!(out, Err(Signal::Error(_))), "{out:?}");
+        assert!(hit_bits().has(Assumption::StartedSessionChain));
+        assert_eq!(call(&mut s, "ReadSeen"), "13");
+        let mut s = session(&[("A", &[], &src, true)]);
+        assert_eq!(call(&mut s, "StartAsserted"), format!("{}", "open;".repeat(13)));
+    });
+}
+
+/// The error of a session at the limit names the test session and the id of the session that does not start, which no session of
+/// the chain has (measured on a standalone app, the same chains as corpus PR 2924's).
+#[test]
+fn the_error_at_the_limit_names_the_test_session_and_the_session_that_does_not_start() {
+    on_test_stack(|| {
+        let ids = "if StartSession(I, Codeunit::Started) then L.E := Format(SessionId()) else L.E := GetLastErrorText() + '#' + Format(SessionId());";
+        let src = format!("{BASE} {}", chain("OnCompanyOpen", 13, ids));
+        let mut s = session(&[("A", &[], &src, true)]);
+        let test = s.session_id();
+        let out = call(&mut s, "Start");
+        let (text, caller) = out.split(';').find_map(|row| row.split_once('#')).map_or_else(
+            || panic!("{out}"),
+            |(t, c)| (t.to_string(), c.parse::<i32>().expect("the caller's id")),
+        );
+        let after = |key: &str| -> i32 {
+            let rest = out.split_once(key).expect(key).1;
+            let digits: String = rest.chars().take_while(char::is_ascii_digit).collect();
+            digits.parse().expect("an id")
+        };
+        assert_eq!(after("original session ID: "), test, "{text}");
+        assert!(after("current session ID: ") > caller, "{out}");
     });
 }
 
