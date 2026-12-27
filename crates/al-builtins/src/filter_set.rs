@@ -362,4 +362,25 @@ mod tests {
         set.push(filter(1, 2));
         assert!(!set.is_item_view(&set[0]));
     }
+
+    #[test]
+    fn an_unpinned_item_view_note_travels_with_the_filter_and_ends_with_it() {
+        let mut set = FilterSet::default();
+        set.push(filter(1, 2));
+        set.note_item_view(|_| true);
+        assert!(!set.holds_unpinned_item_view());
+        set.note_unpinned_item_view();
+        let mut copy = FilterSet::default();
+        copy.assign(set.clone());
+        assert!(copy.holds_unpinned_item_view());
+        let mut back = FilterSet::default();
+        back.put_back(&set, |_| true);
+        assert!(back.holds_unpinned_item_view());
+        copy.remove_key(1, 2);
+        assert!(!copy.holds_unpinned_item_view());
+        back.clear();
+        back.push(filter(1, 2));
+        back.note_item_view(|_| true);
+        assert!(!back.holds_unpinned_item_view());
+    }
 }

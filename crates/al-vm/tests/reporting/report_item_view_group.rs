@@ -3,6 +3,7 @@
 //! Report_ItemView_SetTableViewGroup2SameField_ViewReplacesFilter, assumption `report-item-view-filters`). A Rust test until
 //! that corpus test is pinned.
 
+use al_builtins::assumptions::{Assumption, take_hits};
 use al_testkit::text;
 
 const SRC: &str = r#"
@@ -28,6 +29,43 @@ report 69982 "RIG Rpt"
     }
     var L: Codeunit "RIG Log";
 }
+report 69984 "RIG Temporary"
+{
+    ProcessingOnly = true; UseRequestPage = false;
+    dataset
+    {
+        dataitem(Row; "RIG Row")
+        {
+            DataItemTableView = sorting(Id) where(G = filter(1 | 2));
+            UseTemporary = true;
+            trigger OnPreDataItem()
+            var I: Integer; Copied: Record "RIG Row" temporary;
+            begin
+                for I := 1 to 3 do begin Row.Id := I; Row.G := I; Row.Insert(); end;
+                L.Add(Row.GetFilters());
+                if Reads = 0 then exit;
+                Copied.Copy(Row);
+                Copied.FilterGroup(Reads); L.Add(Copied.GetFilters());
+            end;
+            trigger OnAfterGetRecord() begin L.Add(Format(Id)); end;
+        }
+    }
+    procedure ReadGroup(G: Integer) begin Reads := G; end;
+    var L: Codeunit "RIG Log"; Reads: Integer;
+}
+codeunit 69985 T
+{
+    procedure F(G: Integer): Text
+    var L: Codeunit "RIG Log"; Rep: Report "RIG Temporary";
+    begin
+        Rep.ReadGroup(G);
+        Rep.Run();
+        exit(L.Take());
+    end;
+    procedure NoRead(): Text begin exit(F(0)); end;
+    procedure Read3(): Text begin exit(F(3)); end;
+    procedure Read2(): Text begin exit(F(2)); end;
+}
 codeunit 69983 C
 {
     procedure F(Filter: Text): Text
@@ -48,6 +86,20 @@ codeunit 69983 C
 #[test]
 fn a_view_on_a_field_the_item_filters_in_group_2_replaces_that_filter() {
     assert_eq!(text(al_testkit::run_in(SRC, "C", "Same")), "G: 1|2;1;2;");
+}
+
+/// The rows of a temporary item do not depend on the filter group of its view, so only a method that works in that group marks the
+/// assumption, on a copy of the item's record too.
+#[test]
+fn a_temporary_item_marks_the_assumption_where_its_group_is_read() {
+    let marks = |procedure: &str, want: &str| {
+        take_hits();
+        assert_eq!(text(al_testkit::run_in(SRC, "T", procedure)), want);
+        take_hits().contains(&Assumption::ReportItemViewFilters)
+    };
+    assert!(!marks("NoRead", ";1;2;"));
+    assert!(!marks("Read3", ";;1;2;"));
+    assert!(marks("Read2", ";G: 1|2;1;2;"));
 }
 
 #[test]
