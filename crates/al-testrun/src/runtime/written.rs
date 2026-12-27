@@ -154,6 +154,8 @@ pub(crate) struct ReachFacts {
     pub state_reads: u16,
     /// The session state a reached routine changes.
     pub state_writes: u16,
+    /// A reached routine names `StartSession`: a session it starts opens the company, which this reach does not hold.
+    pub starts_session: bool,
     /// Why part of the reach is not known (a refused routine, a run by an id known only at run time): it may change
     /// anything.
     pub unknown: Option<String>,
@@ -177,6 +179,7 @@ impl ReachFacts {
         self.globals_written.extend(other.globals_written.iter().copied());
         self.state_reads |= other.state_reads;
         self.state_writes |= other.state_writes;
+        self.starts_session |= other.starts_session;
         if self.unknown.is_none() {
             self.unknown.clone_from(&other.unknown);
         }
@@ -1079,6 +1082,7 @@ impl<'a> Walk<'a> {
             self.out.globals_written.extend(s.globals_written.iter().copied());
             self.out.state_reads |= s.state_reads;
             self.out.state_writes |= s.state_writes;
+            self.out.starts_session |= s.starts_session;
             self.out.reads_any |= s.reads_any;
         }
         for step in &s.steps {
@@ -1118,6 +1122,7 @@ pub(crate) struct Summary {
     globals_written: Vec<(usize, usize)>,
     state_reads: u16,
     state_writes: u16,
+    starts_session: bool,
     reads_any: bool,
     steps: Vec<Step>,
     /// The routines [`Step::Push`] pushes, by range.
@@ -1197,6 +1202,7 @@ impl Rec<'_> {
         summary.globals_written = out.globals_written.into_iter().collect();
         summary.state_reads = out.state_reads;
         summary.state_writes = out.state_writes;
+        summary.starts_session = out.starts_session;
         summary.reads_any = out.reads_any;
         summary.steps.shrink_to_fit();
         summary.pushes.shrink_to_fit();
@@ -1867,10 +1873,13 @@ impl Rec<'_> {
             // Under Disabled isolation the session runs its codeunit to its end inside the call (al-vm bgsession.rs): what
             // that can change is what a run of the codeunit can (a superset: its own session state is not the caller's).
             // Elsewhere the call raises or is refused and changes nothing.
-            Class::StartSession => match const_arg(1) {
-                Some(n) => self.enter_by_id(ObjKind::Codeunit, n),
-                None => self.unknown(|| format!("{name} with a codeunit id known only at run time")),
-            },
+            Class::StartSession => {
+                self.out.starts_session = true;
+                match const_arg(1) {
+                    Some(n) => self.enter_by_id(ObjKind::Codeunit, n),
+                    None => self.unknown(|| format!("{name} with a codeunit id known only at run time")),
+                }
+            }
             Class::Task { write, insert } => {
                 // `CanCreateTask` and `TaskExists` leave nothing.
                 if write {

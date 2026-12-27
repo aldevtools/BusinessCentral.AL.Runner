@@ -1792,7 +1792,7 @@ fn carry_disabled(
     let changeable = match &reach {
         None => al_vm::StorageKinds::NONE,
         Some(_) if runner_disabled => al_vm::StorageKinds::ALL,
-        Some((reach, _)) => super::not_run_link::storage_changeable(reach),
+        Some((reach, _)) => super::not_run_link::storage_changeable(engine, lowered, reach),
     };
     let storage = super::carry_after::widen_changed(changeable, changed);
     let followed = !partial && !runner_disabled && session.rollbacks_made() == rollbacks_at_start;

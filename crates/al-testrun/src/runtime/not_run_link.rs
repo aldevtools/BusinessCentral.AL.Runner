@@ -45,6 +45,9 @@
 //! A SingleInstance instance an earlier codeunit handed on is not in the scratch session, so an ask that reads a global
 //! of one does not count ([`AtStart::moved`]).
 //! What the company opens of the started sessions changed counts by name, however far the codeunit ran ([`note_opened`]).
+//! What a codeunit that ran in part and can start a session names counts too when a company open can change it
+//! ([`open_changes`]). One that stopped before its tests starts none outside Disabled isolation, and under it keeps the
+//! full reach.
 //!
 //! A link whose reach may write a table it does not name leaves a carry those tables do not bound
 //! ([`writes_unbounded`], `Carried::unbounded`).
@@ -112,32 +115,74 @@ const STORAGE: u16 = state::ISOLATED_STORAGE | state::NUMBER_SEQUENCE;
 
 /// The stores the known part of reach `f` changes.
 fn storage_changed(f: &ReachFacts) -> StorageKinds {
+    storage_of(f.state_writes)
+}
+
+/// The stores among the session state `bits`.
+fn storage_of(bits: u16) -> StorageKinds {
     let mut kinds = StorageKinds::NONE;
-    if f.state_writes & state::ISOLATED_STORAGE != 0 {
+    if bits & state::ISOLATED_STORAGE != 0 {
         kinds = kinds.with(StorageKind::IsolatedStorage);
     }
-    if f.state_writes & state::NUMBER_SEQUENCE != 0 {
+    if bits & state::NUMBER_SEQUENCE != 0 {
         kinds = kinds.with(StorageKind::Sequences);
     }
     kinds
+}
+
+/// What the company open of a started session can change on BC: the reach, with the database events, of every automatic
+/// Company Triggers and `OnAfterLogin` subscriber, Microsoft's own too. Made once per engine.
+struct OpenChanges {
+    /// The tables; `None` when it may write one that its reach does not name.
+    tables: Option<BTreeSet<u32>>,
+    /// The stores, as bits of [`state`].
+    storage: u16,
+}
+
+/// The [`OpenChanges`] that count for a codeunit of reach `f`: a session it can start opens the company, and BC's run of the
+/// codeunit may have started one that the run here did not, or its open took another branch here. What `f` names itself is
+/// then not known when the open can change it. What only the open names is main's answer (issue 12163).
+fn open_changes(engine: &Arc<al_vm::Engine>, lowered: &Lowered, f: &ReachFacts) -> Option<Arc<OpenChanges>> {
+    let index = engine.derived(|| ReachIndex::new(&engine.events, lowered));
+    f.starts_session.then(|| {
+        engine.derived(|| {
+            let mut roots = crate::install::company_open_subscribers(lowered, &engine.events, |_| true);
+            roots.extend(crate::login::after_login_subscribers(lowered, &engine.events).iter());
+            let open = super::written::union_reach_facts_skipping(&engine.events, lowered, &index, &roots, &[]);
+            OpenChanges {
+                tables: writes_bounded(&open).then(|| index.changed_tables(lowered, &open)),
+                storage: match leaves_unfollowed(&open) {
+                    true => STORAGE,
+                    false => open.state_writes & STORAGE,
+                },
+            }
+        })
+    })
+}
+
+/// Whether reach `f` can change session state that is not known or not followed (`state::MAY_LEAVE`).
+fn leaves_unfollowed(f: &ReachFacts) -> bool {
+    f.unknown.is_some() || f.state_writes & state::MAY_LEAVE != 0
 }
 
 /// The stores codeunit `oi` can have changed on BC when its run here has no complete result (`Carried::changeable`): those its
 /// static reach (tests, handler functions, OnRun, with the subscribers of the database events when it writes a table) can
 /// change, both when a part of that reach is not known or not followed (`state::MAY_LEAVE`).
 pub(super) fn changeable_storage(engine: &Arc<al_vm::Engine>, lowered: &Lowered, oi: usize) -> StorageKinds {
-    storage_changeable(&super::discovery::unit_facts(engine, lowered, oi))
+    storage_changeable(engine, lowered, &super::discovery::unit_facts(engine, lowered, oi))
 }
 
-/// [`changeable_storage`] of reach `f`.
-pub(super) fn storage_changeable(f: &ReachFacts) -> StorageKinds {
-    if f.unknown.is_some() || f.state_writes & state::MAY_LEAVE != 0 {
+/// [`changeable_storage`] of reach `f`, with the stores it only reads that a company open can change ([`open_changes`]).
+pub(super) fn storage_changeable(engine: &Arc<al_vm::Engine>, lowered: &Lowered, f: &ReachFacts) -> StorageKinds {
+    if leaves_unfollowed(f) {
         return StorageKinds::ALL;
     }
-    storage_changed(f)
+    let opened = open_changes(engine, lowered, f).map_or(0, |open| open.storage & f.state_reads);
+    storage_of(f.state_writes | opened)
 }
 
-/// The tables reach `f` can change ([`ReachIndex::changed_tables`]); `None` when it may write one it does not name
+/// The tables a codeunit of reach `f` can have changed, among those it names: what `f` changes ([`ReachIndex::changed_tables`])
+/// and what a company open can change ([`open_changes`]); `None` when either may write one it does not name
 /// ([`writes_bounded`]): any table then.
 pub(super) fn tables_changeable(
     engine: &Arc<al_vm::Engine>,
@@ -145,7 +190,11 @@ pub(super) fn tables_changeable(
     f: &ReachFacts,
 ) -> Option<BTreeSet<u32>> {
     let index = engine.derived(|| ReachIndex::new(&engine.events, lowered));
-    writes_bounded(f).then(|| index.changed_tables(lowered, f))
+    let mut tables = writes_bounded(f).then(|| index.changed_tables(lowered, f))?;
+    if let Some(open) = open_changes(engine, lowered, f) {
+        tables.extend(open.tables.as_ref()?);
+    }
+    Some(tables)
 }
 
 /// The tables that the triggers of test runner codeunit `runner` change around the tests, as far as their reach names them.

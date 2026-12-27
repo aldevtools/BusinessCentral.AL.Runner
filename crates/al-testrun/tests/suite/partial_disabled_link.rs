@@ -57,7 +57,7 @@ codeunit 51810 "Partial Writer"
     TestPermissions = Disabled;
     RequiredTestIsolation = Disabled;
     [Test] procedure PartialFails()
-    var R: Record "{table}"; Switch: Record "Switch Row"; Held: Codeunit "Held State"; Bound: Codeunit "Bound Setup"; Id: Integer;
+    var R: Record "{table}"; {named} Switch: Record "Switch Row"; Held: Codeunit "Held State"; Bound: Codeunit "Bound Setup"; Id: Integer;
     begin {before} R.K := 'P'; R.Insert(); Commit(); Error('boom'); end;
 }
 codeunit 51820 "Whole Writer"
@@ -119,11 +119,25 @@ fn outcomes(table: &str) -> Vec<(String, Outcome)> {
     outcomes_of(table, "", "", "")
 }
 
-/// [`outcomes`] with the statements `before` in front of the write of "Partial Writer", `setup` in the trigger setup
-/// subscriber and the objects `more`.
+/// [`outcomes`] with the statements `before` in front of the write of "Partial Writer" (they may name `Opened`, a record of
+/// "Opened Row"), `setup` in the trigger setup subscriber and the objects `more`.
 fn outcomes_of(table: &str, before: &str, setup: &str, more: &str) -> Vec<(String, Outcome)> {
+    outcomes_in(app_of(table, before, setup, more))
+}
+
+fn app_of(table: &str, before: &str, setup: &str, more: &str) -> String {
+    let named = if before.contains("Opened.") {
+        "Opened: Record \"Opened Row\";"
+    } else {
+        ""
+    };
     let app = APP.replace("{table}", table).replace("{before}", before);
-    let app = app.replace("{setup}", setup).replace("{more}", more);
+    app.replace("{named}", named)
+        .replace("{setup}", setup)
+        .replace("{more}", more)
+}
+
+fn outcomes_in(app: String) -> Vec<(String, Outcome)> {
     let opts = RunOptions {
         required_isolation: true,
         strict_order: true,
@@ -308,13 +322,17 @@ codeunit 51809 "First Writer"
 /// The outcomes with the statements `before` in the partial codeunit, `open` in the company-open subscriber and the
 /// objects `more`.
 fn opened_by(before: &str, open: &str, more: &str) -> Vec<(String, Outcome)> {
+    outcomes_in(opened_app(before, open, more))
+}
+
+fn opened_app(before: &str, open: &str, more: &str) -> String {
     let own = if open.contains("Own.") {
         "Own: Record \"Partial Row\";"
     } else {
         ""
     };
     let objects = NAMED.replace("{own}", own).replace("{open}", open);
-    outcomes_of("Partial Row", before, "", &format!("{objects}{more}"))
+    app_of("Partial Row", before, "", &format!("{objects}{more}"))
 }
 
 /// What a company-open subscriber of a started session names and did not change refuses no later reader (issue 12163),
@@ -420,5 +438,104 @@ codeunit 51807 "Stopped Starter"
     }
     for test in NAMED_READERS {
         assert_eq!(outcome(&o, test), &Outcome::Pass, "{test}: {o:?}");
+    }
+}
+
+/// A read of "Opened Row", and a read that is refused after [`FAILED`]: what follows it does not run here.
+const READS_THEN_REFUSED: &str = "if Opened.IsEmpty() then; if Switch.IsEmpty() then;";
+
+/// A table the partial codeunit only reads stays not known when a company open of a session it can start can write it: here
+/// no session started, or its open took another branch. BC ran the whole codeunit, and its open may have written the row.
+#[test]
+fn a_table_a_partial_codeunit_only_reads_and_a_company_open_can_write_stays_unknown() {
+    let refused = format!("{READS_THEN_REFUSED} {START}");
+    let other_branch = format!("if Opened.IsEmpty() then; {START}");
+    for (before, open, more) in [
+        (&refused, "R.K := 'O'; R.Insert();", FAILED),
+        (&other_branch, "if N <> 0 then R.Insert();", ""),
+        // Through a call, and by a number known only at run time.
+        (&other_branch, "if N <> 0 then Codeunit.Run(N);", ""),
+    ] {
+        let o = opened_by(before, open, more);
+        not_run(&o, "ReadsTheOpenedRow");
+        assert_eq!(outcome(&o, "ReadsTheNamedRow"), &Outcome::Pass, "{open}: {o:?}");
+        assert_eq!(outcome(&o, "ReadsTheWholeRow"), &Outcome::Pass, "{open}: {o:?}");
+    }
+}
+
+/// It is known when the codeunit can start no session, and when no company open writes a table.
+#[test]
+fn a_table_a_partial_codeunit_only_reads_is_known_when_no_company_open_can_write_it() {
+    for (before, open) in [
+        (READS_THEN_REFUSED.to_string(), "R.K := 'O'; R.Insert();"),
+        (format!("{READS_THEN_REFUSED} {START}"), "if R.IsEmpty() then;"),
+    ] {
+        let o = opened_by(&before, open, FAILED);
+        not_run(&o, "PartialFails");
+        assert_eq!(outcome(&o, "ReadsTheOpenedRow"), &Outcome::Pass, "{open}: {o:?}");
+    }
+}
+
+/// The same where the full reach bounds the partial codeunit: no database event subscriber writes a table not known.
+#[test]
+fn a_company_open_with_a_known_reach_counts_for_the_tables_it_can_write_only() {
+    for (open, known) in [
+        ("if N <> 0 then R.Insert();", false),
+        ("if N <> 0 then Named.Insert();", true),
+    ] {
+        let app = opened_app(&format!("if Opened.IsEmpty() then; {START}"), open, "");
+        let o = outcomes_in(app.replace("Again.Open(RecRef.Number); Again.Insert();", ""));
+        assert_eq!(outcome(&o, "PartialFails"), &Outcome::Fail("boom".into()), "{o:?}");
+        for test in ["ReadsTheNamedRow", "ReadsTheWholeRow"] {
+            assert_eq!(outcome(&o, test), &Outcome::Pass, "{open}: {test}: {o:?}");
+        }
+        match known {
+            true => assert_eq!(outcome(&o, "ReadsTheOpenedRow"), &Outcome::Pass, "{open}: {o:?}"),
+            false => not_run(&o, "ReadsTheOpenedRow"),
+        }
+    }
+}
+
+/// A codeunit whose OnRun trigger failed keeps its full reach: every table it names counts when that is not bounded, and
+/// only what it writes when it is, as on main.
+#[test]
+fn a_table_a_stopped_codeunit_only_reads_keeps_the_full_reach() {
+    let stops = r#"
+codeunit 51807 "Stopped Starter"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    RequiredTestIsolation = Disabled;
+    trigger OnRun() var Opened: Record "Opened Row"; Own: Record "Partial Row"; Id: Integer;
+    begin if Opened.IsEmpty() then; if Id = 0 then Error('stopped'); {then} end;
+    [Test] procedure NeverRuns() begin end;
+}
+"#;
+    for (then, known) in [(format!("{START} Own.Insert();"), false), (START.to_string(), true)] {
+        let o = opened_by("", "if N <> 0 then R.Insert();", &stops.replace("{then}", &then));
+        assert!(matches!(outcome(&o, "NeverRuns"), Outcome::NotRun(_)), "{o:?}");
+        let read = outcome(&o, "ReadsTheOpenedRow");
+        assert!(matches!(read, Outcome::NotRun(_)) != known, "{then}: {o:?}");
+        assert_eq!(outcome(&o, "ReadsTheNamedRow"), &Outcome::Pass, "{then}: {o:?}");
+    }
+}
+
+/// A store the partial codeunit only reads, once it changed the other one: not known when a company open can change it.
+#[test]
+fn a_sequence_a_partial_codeunit_only_reads_and_a_company_open_can_take_stays_unknown() {
+    let changes = "IsolatedStorage.Set('PDL_OWN', 'P');";
+    let reads = "if NumberSequence.Exists('PDL_OPENED') then;";
+    let open = "if N <> 0 then NumberSequence.Insert('PDL_OPENED');";
+    for (before, known) in [
+        (format!("{changes} {reads} {START}"), false),
+        (format!("{changes} {reads}"), true),
+        (format!("{changes} {START}"), true),
+    ] {
+        let o = opened_by(&before, open, "");
+        match known {
+            true => assert_eq!(outcome(&o, "ReadsTheOpenedSequence"), &Outcome::Pass, "{before}: {o:?}"),
+            false => not_run(&o, "ReadsTheOpenedSequence"),
+        }
+        not_run(&o, "ReadsTheOpenedKey");
     }
 }
