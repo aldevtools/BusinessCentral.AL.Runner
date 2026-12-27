@@ -644,8 +644,9 @@ impl Session {
             // `lookup_refresh.rs` `lookup_move_stopped` reads it.
             st.borrow_mut().lookup_left.curr_record_raised();
         }
-        let r = r?;
+        // Asked before the trigger's own error goes out: an `asserterror` can go on with the filter the trigger left.
         self.refuse_filtered_variable_lookup(st)?;
+        let r = r?;
         self.data_caption_after_trigger(st, name);
         self.ws_caption_after_trigger(st, name)?;
         self.show_ext_columns_after_first_open_row(st, name)?;

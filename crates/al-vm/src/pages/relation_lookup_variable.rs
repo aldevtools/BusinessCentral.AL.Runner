@@ -33,12 +33,6 @@ fn refused(what: &str) -> Signal {
     Signal::unsupported(format!("{REFUSED}: {what} (not pinned)"))
 }
 
-/// Which row a filtered list opens on is not served: a held value the filter hides opens on the first shown row in BC
-/// (TestField_Lookup_FilteredListHeldHidden_OpensOnFirstShownRow), and the open here takes the next one.
-fn filtering_list() -> Signal {
-    refused("a lookup page that filters its rows as it opens")
-}
-
 impl Session {
     pub(super) fn variable_relation_lookup(&mut self, st: &St, idx: usize) -> Result<Value, Signal> {
         let engine = self.engine();
@@ -81,13 +75,11 @@ impl Session {
         if !blank && !Self::variable_lookup_held(&engine, table, page_object) {
             return Err(refused("a held value on this table or lookup page"));
         }
-        let filtered = match self.open_first_lookup_instance(page_object) {
-            Ok(filtered) => filtered,
-            Err(Signal::Error(_)) => return Err(refused("an error out of the lookup page")),
-            Err(e) => return Err(e),
-        };
-        if filtered {
-            return Err(filtering_list());
+        if let Err(e) = self.open_first_lookup_instance(page_object) {
+            return Err(match e {
+                Signal::Error(_) => refused("an error out of the lookup page"),
+                e => e,
+            });
         }
         let related = Self::relation_lookup_page(page_object);
         self.page_instance(&related)?;
@@ -149,8 +141,7 @@ impl Session {
 
     /// The first of the two instances BC opens the list on: OnInit and OnOpenPage, then it is dropped with no close trigger
     /// (TestField_Lookup_EditableList_OpensTwoInstances: `init 1;open 1;init 1;open 1;...;closed 1`).
-    /// Whether the instance left a filter on its rows.
-    fn open_first_lookup_instance(&mut self, page_object: usize) -> Result<bool, Signal> {
+    fn open_first_lookup_instance(&mut self, page_object: usize) -> Result<(), Signal> {
         let first = Self::relation_lookup_page(page_object);
         first.borrow_mut().relation_origin = Some(RelationOrigin::Variable);
         self.page_instance(&first)?;
@@ -158,24 +149,24 @@ impl Session {
         if self.declares(&first, "onopenpage") {
             self.page_trigger(&first, "onopenpage", vec![])?;
         }
-        Ok(self.filters_rows(&first))
-    }
-
-    /// The second instance can filter where the first did not (an OnOpenPage that reads the held row, a row trigger) and
-    /// clear it again later (another row, OnClosePage), so it is asked after each of its page triggers, and once after its
-    /// OnOpenPage step for a filter OnInit left.
-    pub(super) fn refuse_filtered_variable_lookup(&mut self, st: &St) -> Result<(), Signal> {
-        if st.borrow().relation_origin == Some(RelationOrigin::Variable) && self.filters_rows(st) {
-            return Err(filtering_list());
-        }
         Ok(())
     }
 
-    /// Whether the lookup page's record holds a filter or shows marked rows only.
-    fn filters_rows(&mut self, st: &St) -> bool {
+    /// Refuses a lookup list that holds a filter or shows marked rows only. Asked after every page trigger of the list
+    /// (`page_trigger`): the second instance can filter where the first did not (an OnOpenPage that reads the held row, a
+    /// row trigger) and clear it again later (another row, OnClosePage).
+    pub(super) fn refuse_filtered_variable_lookup(&mut self, st: &St) -> Result<(), Signal> {
+        if st.borrow().relation_origin != Some(RelationOrigin::Variable) {
+            return Ok(());
+        }
         let rec = self.page_rec(st);
         let rec = rec.borrow();
-        !rec.filters.is_empty() || rec.marked_only
+        // Which row a filtered list opens on is not served: a held value the filter hides opens on the first shown row in
+        // BC (TestField_Lookup_FilteredListHeldHidden_OpensOnFirstShownRow), and the open here takes the next one.
+        if !rec.filters.is_empty() || rec.marked_only {
+            return Err(refused("a lookup page that filters its rows as it opens"));
+        }
+        Ok(())
     }
 
     /// A top-level Card, StandardDialog or Worksheet, not modal, not itself a lookup, opened with OpenEdit, run by code, or
