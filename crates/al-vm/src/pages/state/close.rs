@@ -5,6 +5,9 @@
 //! `CloseOutcome`, field `PageState::close`.
 #![deny(clippy::wildcard_enum_match_arm)]
 
+use std::num::NonZeroU64;
+use std::sync::atomic::{AtomicU64, Ordering};
+
 /// The last error a close that OnQueryClosePage refused with false leaves (`FormCloseNotAllowed`; texts and citations at the
 /// callers in `pages/open/close.rs`, `pages/rows.rs` and `pages/request_query_close.rs`).
 pub fn veto_error() -> al_builtins::native::AlError {
@@ -72,9 +75,15 @@ impl ShownRow {
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct FailedQuery {
     code: String,
-    /// The text of the MissingUIHandler error, where no handler took the query's message.
-    unhandled_message: Option<String>,
+    /// The delivery of the query's own message, where no handler took it (`RaisedBy::query_message` of the error it raised).
+    unhandled: Option<NonZeroU64>,
+    /// The page's query failed before, and AL code caught the error of that unhandled message: what a later close does then is
+    /// not measured.
+    after_caught: bool,
 }
+
+/// The id of the next `FailedQuery::unhandled`: only compared, never shown, so it may run on over sessions.
+static NEXT_DELIVERY: AtomicU64 = AtomicU64::new(1);
 
 /// What the last close of a page left. Every field starts false (`Default`).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -145,18 +154,26 @@ impl CloseOutcome {
     /// OnQueryClosePage raised an error with `code`, shown as a message (or a Confirm no handler took): the close is refused.
     /// `vetoed` keeps what `close_started` or the last answer left.
     pub fn refused_by_error(&mut self, code: &str) {
+        let after_caught = self
+            .failed_query
+            .as_ref()
+            .is_some_and(|q| q.after_caught || q.unhandled.is_some());
         self.failed_query = Some(FailedQuery {
             code: code.into(),
-            unhandled_message: None,
+            unhandled: None,
+            after_caught,
         });
     }
 
-    /// Delivering the message of the failed query raised `delivery`, which leaves the close.
-    pub fn query_message_failed(&mut self, delivery: &al_builtins::native::AlError) {
+    /// Delivering the message of the failed query raised `delivery`, which leaves the close. Where no handler took the message,
+    /// both get the id of this delivery. An error that left a MessageHandler is not the message's own.
+    pub fn query_message_failed(&mut self, delivery: &mut al_builtins::native::AlError) {
         if let Some(q) = &mut self.failed_query
             && delivery.code.ends_with("MissingUIHandler")
+            && !delivery.raised_by.handler
         {
-            q.unhandled_message = Some(delivery.message.clone());
+            q.unhandled = NonZeroU64::new(NEXT_DELIVERY.fetch_add(1, Ordering::Relaxed));
+            delivery.raised_by.query_message = q.unhandled;
         }
     }
 
@@ -165,13 +182,12 @@ impl CloseOutcome {
         self.failed_query.as_ref().map(|q| q.code.as_str())
     }
 
-    /// Whether `raised` is the MissingUIHandler error of the failed query's own message: delivering it ended the handler.
+    /// Whether `raised` is the very error the unhandled message of the page's one failed query raised: delivering it ended the
+    /// handler. An error with the same text that AL code raised after it caught that one is another error.
     pub fn query_message_raised(&self, raised: &al_builtins::native::AlError) -> bool {
-        raised.code.ends_with("MissingUIHandler")
-            && self
-                .failed_query
-                .as_ref()
-                .is_some_and(|q| q.unhandled_message.as_ref() == Some(&raised.message))
+        self.failed_query
+            .as_ref()
+            .is_some_and(|q| !q.after_caught && q.unhandled.is_some() && q.unhandled == raised.raised_by.query_message)
     }
 
     /// OnQueryClosePage of the page answered: `vetoed` when it answered false.
@@ -328,6 +344,45 @@ mod tests {
         c.vetoed_by_part();
         c.refused_by_error("Dialog");
         assert!(c.error() && c.vetoed() && c.refused_or_handled());
+    }
+
+    fn unhandled() -> al_builtins::native::AlError {
+        al_builtins::native::AlError {
+            message: "Unhandled UI: Message boom".into(),
+            code: "MissingUIHandler".into(),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn only_the_error_of_the_querys_own_message_is_that_message() {
+        let mut c = CloseOutcome::default();
+        c.refused_by_error("Dialog");
+        let mut own = unhandled();
+        c.query_message_failed(&mut own);
+        assert!(c.query_message_raised(&own));
+        assert!(!c.query_message_raised(&unhandled()), "the same text, raised later");
+
+        let mut other_page = CloseOutcome::default();
+        other_page.refused_by_error("Dialog");
+        other_page.query_message_failed(&mut unhandled());
+        assert!(!other_page.query_message_raised(&own), "the query of another page");
+    }
+
+    #[test]
+    fn an_error_of_the_message_handler_or_of_a_second_failed_query_is_not_served() {
+        let mut c = CloseOutcome::default();
+        c.refused_by_error("Dialog");
+        let mut from_handler = unhandled();
+        from_handler.raised_by.handler = true;
+        c.query_message_failed(&mut from_handler);
+        assert!(!c.query_message_raised(&from_handler));
+
+        c.query_message_failed(&mut unhandled());
+        c.refused_by_error("Dialog");
+        let mut second = unhandled();
+        c.query_message_failed(&mut second);
+        assert!(!c.query_message_raised(&second));
     }
 
     #[test]

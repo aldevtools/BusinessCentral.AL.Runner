@@ -567,6 +567,29 @@ fn a_query_close_error_after_a_handler_error_is_shown_as_a_message() {
     passes(outcome, "query close message");
 }
 
+/// The unhandled message of an OnQueryClosePage error ends the handler (corpus PR 2391 N1_Err_Ext1_ErrorQuery_OK). A handler that
+/// catches that error and ends with another one, also with the same text, is not measured and keeps main's refusal.
+#[test]
+fn a_handler_that_caught_the_query_close_message_is_refused() {
+    let ext = extension("trigger OnQueryClosePage(A: Action): Boolean begin Error('q boom'); end;");
+    let body = "asserterror Report.RunModal(Report::\"R\"); \
+                if GetLastErrorText() <> 'Unhandled UI: Message q boom' then Error(GetLastErrorText());";
+    let src = |handler: &str| format!("{COMMON}{}{ext}{}", report("", ""), tests_handled(body, handler));
+    flagged_pass(&src("RP.OK().Invoke();"), "the query's own message");
+    for handler in [
+        "asserterror RP.OK().Invoke(); Message('q boom');",
+        "asserterror RP.Cancel().Invoke(); Message('q boom');",
+        "asserterror RP.OK().Invoke(); RP.OK().Invoke();",
+    ] {
+        let o = outcomes(&src(handler));
+        let [(_, outcome)] = &o[..] else { panic!("{o:?}") };
+        refused(
+            outcome,
+            "a request page handler error with an error in OnQueryClosePage",
+        );
+    }
+}
+
 /// BC runs the report after a RunRequestPage whose page closed with an OnQueryClosePage error (corpus PR 2966
 /// `ExtQuery_ExtQueryCloseError_RunRequestPage_Ok`). The runner does not, so it keeps main's refusal.
 #[test]

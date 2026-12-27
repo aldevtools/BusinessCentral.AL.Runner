@@ -504,3 +504,137 @@ codeunit 72255 "N10580 Query Code Cells"
         Error('caught boom');
     end;
 }
+
+// The request page handler catches the unhandled message of the failed OnQueryClosePage, or another unhandled call ends the
+// handler. BC's cells let the query's own message end the handler (codeunit 72255 Ext_Error_Ok_NoMsg and _Cancel_NoMsg), so
+// every test here keeps main's refusal.
+codeunit 72256 "N10580 Caught Query Refusals"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Mode: Codeunit "N10580 Bad Mode";
+
+    local procedure Run(How: Text)
+    begin
+        Mode.Set('error', '', How);
+        ClearLastError();
+        Report.RunModal(Report::"N10580 Bad Ext Base");
+    end;
+
+    [Test]
+    [HandlerFunctions('ExtHandler')]
+    procedure OkCaught_ThenSameMessage()
+    begin
+        Run('ok-same');
+    end;
+
+    [Test]
+    [HandlerFunctions('ExtHandler')]
+    procedure OkCaught_ThenOtherMessage()
+    begin
+        Run('ok-other');
+    end;
+
+    [Test]
+    [HandlerFunctions('ExtHandler')]
+    procedure CancelCaught_ThenSameMessage()
+    begin
+        Run('cancel-same');
+    end;
+
+    [Test]
+    [HandlerFunctions('ExtHandler')]
+    procedure CancelCaught_ThenOtherMessage()
+    begin
+        Run('cancel-other');
+    end;
+
+    [Test]
+    [HandlerFunctions('ExtHandler')]
+    procedure OkCaughtByTryFunction_ThenSameMessage()
+    begin
+        Run('try-same');
+    end;
+
+    [Test]
+    [HandlerFunctions('ExtHandler')]
+    procedure OkCaught_ThenSecondOk()
+    begin
+        Run('ok-ok');
+    end;
+
+    [Test]
+    [HandlerFunctions('ExtHandler')]
+    procedure OkCaught_ThenHandlerReturns()
+    begin
+        Run('ok-return');
+    end;
+
+    [Test]
+    [HandlerFunctions('ExtHandler,PageRunningMessageHandler')]
+    procedure Ok_MessageHandlerRunsAnUnhandledPage()
+    begin
+        Run('ok');
+    end;
+
+    [RequestPageHandler]
+    procedure ExtHandler(var RP: TestRequestPage "N10580 Bad Ext Base")
+    begin
+        case Mode.HandlerMode() of
+            'ok':
+                RP.OK().Invoke();
+            'ok-same':
+                begin
+                    asserterror RP.OK().Invoke();
+                    Message('bad boom');
+                end;
+            'ok-other':
+                begin
+                    asserterror RP.OK().Invoke();
+                    Message('other boom');
+                end;
+            'cancel-same':
+                begin
+                    asserterror RP.Cancel().Invoke();
+                    Message('bad boom');
+                end;
+            'cancel-other':
+                begin
+                    asserterror RP.Cancel().Invoke();
+                    Message('other boom');
+                end;
+            'try-same':
+                begin
+                    if TryOk(RP) then;
+                    Message('bad boom');
+                end;
+            'ok-ok':
+                begin
+                    asserterror RP.OK().Invoke();
+                    RP.OK().Invoke();
+                end;
+            'ok-return':
+                asserterror RP.OK().Invoke();
+        end;
+    end;
+
+    [TryFunction]
+    local procedure TryOk(var RP: TestRequestPage "N10580 Bad Ext Base")
+    begin
+        RP.OK().Invoke();
+    end;
+
+    [MessageHandler]
+    procedure PageRunningMessageHandler(Message: Text[1024])
+    begin
+        Page.RunModal(Page::"N10580 Blank Page");
+    end;
+}
+
+page 72257 "N10580 Blank Page"
+{
+    PageType = Card;
+    ApplicationArea = All;
+}

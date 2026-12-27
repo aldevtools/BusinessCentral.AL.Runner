@@ -457,8 +457,8 @@ impl Session {
                 // field, row dirty after a confirmed OnValidate; al-runner issue 7457).
                 self.hold_error((*e).clone())?;
                 let shown = self.ui_message(e.message);
-                let shown = self.request_ext_query_error_shown(st, shown);
-                if let Err(Signal::Error(delivery)) = &shown {
+                let mut shown = self.request_ext_query_error_shown(st, shown);
+                if let Err(Signal::Error(delivery)) = &mut shown {
                     st.borrow_mut().close.query_message_failed(delivery);
                 }
                 shown?;
