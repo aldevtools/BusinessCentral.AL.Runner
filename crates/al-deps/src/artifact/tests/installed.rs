@@ -113,7 +113,7 @@ fn a_name_is_matched_without_case_and_the_app_is_marked_as_one_of_the_artifact()
             outside(&p),
             [("Any", Some("Test Tool"), true), ("Test Tool", None, true)]
         );
-        assert!(names(&p).contains(&"System"), "{:?}", names(&p));
+        assert!(names(&p).contains(&"System"), "{}", names(&p).join(", "));
     }
     // A warm cache needs no feed.
     std::fs::remove_file(&run.cdn.platform[BUILD]).unwrap();
@@ -226,9 +226,10 @@ fn a_search_folder_with_the_app_of_the_build_is_listed_beside_the_artifact() {
     std::fs::write(folder.join("Mine.Source.zip"), app(TOOL, "Test Tool")).unwrap();
     let p = run.install(&[named("Test Tool")]).unwrap();
     let places = &p.loaded.outside[0].also_at;
-    assert_eq!(places.len(), 2, "{places:?}");
-    assert!(places[0].ends_with("Mine.Source.zip"), "{places:?}");
-    assert!(places[1].contains(TOOL_ENTRY), "{places:?}");
+    let listed = places.join("; ");
+    assert_eq!(places.len(), 2, "{listed}");
+    assert!(places[0].ends_with("Mine.Source.zip"), "{listed}");
+    assert!(places[1].contains(TOOL_ENTRY), "{listed}");
 }
 
 #[test]
