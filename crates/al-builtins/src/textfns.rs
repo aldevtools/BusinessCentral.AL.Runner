@@ -667,7 +667,7 @@ pub(crate) fn pad_fill_field(v: Value) -> Result<Value, Signal> {
     };
     assume(Assumption::PadFillNumberAsChar);
     raise(
-        &format!("Unable to convert from Microsoft.Dynamics.Nav.Runtime.{nav_type} to System.Char."),
+        format!("Unable to convert from Microsoft.Dynamics.Nav.Runtime.{nav_type} to System.Char."),
         "Conversion",
     )
 }
