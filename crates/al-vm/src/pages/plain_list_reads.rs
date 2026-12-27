@@ -119,8 +119,8 @@ impl Session {
         Ok(keeps)
     }
 
-    /// Whether a GoToKey came back to the row the page read last: the action then reads it once
-    /// (TestPageListReads_GoToCGoToA `step3`).
+    /// Whether a GoToKey came back to the row the page read last: the action then reads it once and Close reads nothing for
+    /// that GoToKey, so the mark goes (TestPageListReads_GoToCGoToA `step3`, `close`).
     pub(super) fn back_on_read_row(&mut self, st: &St) -> Result<bool, Signal> {
         if !self.has_source(st) || st.borrow().cursor != Cursor::Row || !self.is_plain_list(st) {
             return Ok(false);
@@ -129,6 +129,7 @@ impl Session {
         let key = self.row_key(&rec)?;
         let back = self.current_read(st).is_some_and(|read| Self::same_key(&read, &key));
         if back {
+            st.borrow_mut().after_goto.take();
             assume(Assumption::PlainListReads);
         }
         Ok(back)
@@ -228,7 +229,7 @@ impl Session {
     /// that ran no trigger (TestPageListReads_Agr_Last_View, TestPageListReads_Agr_Next), after the rows were read again for a
     /// sort (TestPageListReads_Agr_SortDesc_View `action`), and not where a refresh ended on the row
     /// (TestPageListReads_Agr_SortDesc_View `action2`).
-    fn stands_on_unread_row(&mut self, st: &St) -> Result<bool, Signal> {
+    fn stands_on_unread_row(&mut self, st: &St, read: Option<Vec<Value>>) -> Result<bool, Signal> {
         if st.borrow().cursor != Cursor::Row || st.borrow().draft || !self.is_plain_list(st) {
             return Ok(false);
         }
@@ -237,7 +238,7 @@ impl Session {
             return Ok(false);
         }
         let key = self.row_key(&rec)?;
-        Ok(self.current_read(st).is_some_and(|read| !Self::same_key(&read, &key)))
+        Ok(read.is_some_and(|read| !Self::same_key(&read, &key)))
     }
 
     /// Whether the action reads the row once more first.
@@ -248,21 +249,39 @@ impl Session {
         if st.borrow().test_sorted && self.is_plain_list(st) {
             st.borrow_mut().sort_action_row = true;
         }
-        let unread = self.stands_on_unread_row(st)?;
+        let read = self.current_read(st);
+        let unread = self.stands_on_unread_row(st, read)?;
         if unread {
             assume(Assumption::PlainListReads);
         }
         Ok(unread)
     }
 
-    /// Close reads that row too (TestPageListReads_TwiceLast_SamePageAgain `first-close`).
+    /// Close reads that row too (TestPageListReads_TwiceLast_SamePageAgain `first-close`), also after the test wrote the
+    /// table (TestPageListReads_CloseOtherWrite, TestPageListReads_CloseOwnWrite).
     pub(super) fn close_reads_step_row(&mut self, st: &St, method: PageMethod, client: bool) -> Result<(), Signal> {
         if method != PageMethod::Close || !client || !st.borrow().open || !self.has_source(st) {
             return Ok(());
         }
-        if !st.borrow().action_wrote && self.gate_read(|this| this.stands_on_unread_row(st))? {
+        let read = {
+            let s = st.borrow();
+            (!s.read_unknown).then(|| s.marked_action.read_last.clone()).flatten()
+        };
+        if !st.borrow().action_wrote && self.gate_read(|this| this.stands_on_unread_row(st, read))? {
             assume(Assumption::PlainListReads);
+            self.refetch_written_row(st)?;
             self.populate_current(st)?;
+        }
+        Ok(())
+    }
+
+    /// The row as stored now, when the table was written after the page read it (TestPageListReads_CloseOwnWrite).
+    fn refetch_written_row(&mut self, st: &St) -> Result<(), Signal> {
+        if st.borrow().read_writes != self.source_table_writes(st) {
+            let rec = self.page_rec(st);
+            let mut pk = self.row_key(&rec)?;
+            self.ret_used = true;
+            self.gate_read(|this| this.record_op(al_builtins::record_op::RecordOp::Get, &rec, &mut pk))?;
         }
         Ok(())
     }
