@@ -161,10 +161,10 @@ impl Session {
         if (self.background_session && !from_open) || self.pages.bg_worker.is_some() {
             return refuse("a session started from a background session or task");
         }
-        const ENDLESS: &str = "a company-open subscriber that starts a session in every session";
+        const TOO_DEEP: &str = "company-open subscribers that started more than 16 sessions inside one another (the runner stops there so that a chain without an end ends)";
         if from_open && self.started_open.from_open == crate::started_open::MAX_FROM_OPEN {
-            self.started_open.endless = true;
-            return refuse(ENDLESS);
+            self.started_open.too_deep = true;
+            return refuse(TOO_DEEP);
         }
         if company.as_deref().is_some_and(|c| c != &*self.cx.company) {
             return refuse("a session in another company");
@@ -254,9 +254,9 @@ impl Session {
         // The guarded form: the run is a transaction of its own and commits when it succeeds.
         let started_at = self.waited_ms;
         let slept_before = self.slept_in_test;
-        // Below the session the test started, an endless start ends each session without its codeunit.
-        let endless = from_open && self.started_open.endless;
-        let ran = match self.started_open.failed || endless {
+        // Past the guard the test is not run: no session of the chain runs its codeunit.
+        let too_deep = self.started_open.too_deep;
+        let ran = match self.started_open.failed || too_deep {
             true => Ok(Value::Boolean(false)),
             false => self.codeunit_run(ids::CODEUNIT_RUN_3, None, &args, true),
         };
@@ -316,10 +316,11 @@ impl Session {
         if self.started_with_client() {
             self.application_areas = parked.application_areas;
         }
-        if endless {
-            return refuse(ENDLESS);
+        if too_deep {
+            // The flag holds up to the session the test itself started.
+            self.started_open.too_deep = from_open;
+            return refuse(TOO_DEEP);
         }
-        self.started_open.endless = false;
         if !held_measured && !matches!(ran, Err(Signal::Unsupported(_))) {
             return refuse(HELD);
         }

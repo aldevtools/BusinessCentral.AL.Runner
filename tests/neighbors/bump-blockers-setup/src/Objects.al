@@ -186,6 +186,8 @@ codeunit 50110 "NB Open"
                 Deeper(2);
             'depth5':
                 Deeper(5);
+            'depth17':
+                Deeper(17);
             'endless':
                 Deeper(1000000);
             'sleep':

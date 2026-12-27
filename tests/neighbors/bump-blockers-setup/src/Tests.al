@@ -187,8 +187,15 @@ codeunit 50120 "NB Tests"
         Check('depth5', 'true:open;open;open;open;open;run;run;run;run;run;run;');
     end;
 
+    // The runner stops after 16 sessions inside one another: a chain of 17 that ends by itself is not run.
     [Test]
-    procedure Sessions_Without_An_End_Keep_Main()
+    procedure Sessions_At_Depth_17()
+    begin
+        Check('depth17', 'true:open;open;open;open;open;open;open;open;open;open;open;open;open;open;open;open;open;run;run;run;run;run;run;run;run;run;run;run;run;run;run;run;run;run;run;');
+    end;
+
+    [Test]
+    procedure Sessions_Without_An_End_Are_Not_Run()
     begin
         Check('endless', 'true:run;');
     end;

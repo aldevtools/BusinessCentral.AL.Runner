@@ -1,7 +1,7 @@
 //! The company open of a session `StartSession` starts: before its codeunit runs, the session raises Company Triggers
 //! OnCompanyOpen (OnAfterInitialization before it), the login's OnAfterLogin and OnCompanyOpenCompleted to the subscribers of the plan the runner made
 //! (al-testrun `started_open.rs`), as the test session does (corpus-pr2655:"LT COS Tests", assumption
-//! `started-session-company-open`). An error of an OnCompanyOpen subscriber makes `StartSession` return false. A subscriber the
+//! `started-session-company-open`). An error of an OnAfterInitialization or OnCompanyOpen subscriber makes `StartSession` return false. A subscriber the
 //! runner refuses, and every shape no cell measured, leaves the session as if no subscriber had run.
 //!
 //! Entry points: [`Session::set_started_open`], [`Session::set_started_open_unknown`], `Session::run_started_open` (called by `bgsession.rs`).
@@ -45,13 +45,12 @@ pub struct UnknownState {
 pub struct StartedOpen {
     plan: std::rc::Rc<[OpenStep]>,
     unknown: std::rc::Rc<UnknownState>,
-    /// The last session started did not open its company: an OnCompanyOpen subscriber raised an error.
+    /// The last session started did not open its company: an OnAfterInitialization or OnCompanyOpen subscriber raised an error.
     pub(crate) failed: bool,
     /// How many of the sessions running now a company-open subscriber of a started session started.
     pub(crate) from_open: usize,
-    /// A subscriber started sessions without an end ([`MAX_FROM_OPEN`]): the session the test started, and every one below it,
-    /// opens as if it had no subscriber.
-    pub(crate) endless: bool,
+    /// The chain of sessions that subscribers started reached [`MAX_FROM_OPEN`]: the test is not run.
+    pub(crate) too_deep: bool,
     /// What every answer the running session keeps of its asks rests on ([`Session::asked_of_open`]): the open itself, while it
     /// runs, and what it left that nothing carries its marks for.
     pub(crate) asks: HitBits,
@@ -60,8 +59,9 @@ pub struct StartedOpen {
     pub(crate) asked: Vec<usize>,
 }
 
-/// The guard against a subscriber that starts a session each time, which never ends: with this many sessions open inside one
-/// another the next start gives main's answer for all of them. Not a value of BC.
+/// The guard against a subscriber that starts a session each time, which never ends: with this many sessions that subscribers
+/// started open inside one another, the next start refuses the test. A chain that would end by itself further down is refused
+/// too, because the runner cannot tell the two apart. Not a value of BC.
 pub(crate) const MAX_FROM_OPEN: usize = 16;
 
 /// How the open of a started session ended.
@@ -70,7 +70,7 @@ pub(crate) enum Opened {
     /// No subscriber ran, or what they did was undone.
     NotRun,
     Ran,
-    /// An OnCompanyOpen subscriber raised an error: the session does not start.
+    /// An OnAfterInitialization or OnCompanyOpen subscriber raised an error: the session does not start.
     Failed,
 }
 
@@ -214,7 +214,7 @@ impl Session {
         let storage_calls = self.take_storage_calls();
         let read_unknown = self.store.watch_window_end().is_some() || storage_calls.read(&unknown.storage);
         // A Sleep in a subscriber: neither the starter's time after it nor the Timeout of the call is measured.
-        if read_unknown || self.started_open.endless || self.slept_in_test != before.slept_in_test {
+        if read_unknown || self.started_open.too_deep || self.slept_in_test != before.slept_in_test {
             opened = Opened::NotRun;
         }
         if opened == Opened::Ran {
