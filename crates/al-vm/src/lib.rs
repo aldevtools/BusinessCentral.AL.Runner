@@ -306,6 +306,8 @@ pub struct Engine {
     /// (`` `Name` by Publisher ``). With one, a lookup by id of an object no loaded app declares may land in a skipped
     /// app, where BC finds it: it is refused instead of raising the missing-object error (al-runner issue 5749).
     pub skipped_apps: Vec<String>,
+    /// The objects of the dependency packages without AL source (ADR-013, amendment 2026-12-26).
+    pub unsourced_objects: std::sync::Arc<al_ir::UnsourcedObjects>,
     /// The resource files a run replaces in some apps (an entry of a `serve` request, issue 5635): program app index ->
     /// the replaced files only ([`ResourceOverrides`]). Set between the passes of a run, while no session runs.
     pub resource_overrides: std::sync::RwLock<ResourceOverrides>,
@@ -666,6 +668,7 @@ impl Engine {
             demo_tables: Default::default(),
             company_refusal: None,
             skipped_apps: Vec::new(),
+            unsourced_objects: Default::default(),
             resource_overrides: Default::default(),
             resources_read: Default::default(),
             dotnet_called: Default::default(),
@@ -720,6 +723,7 @@ impl Engine {
             demo_tables: Default::default(),
             company_refusal: None,
             skipped_apps: Vec::new(),
+            unsourced_objects: Default::default(),
             resource_overrides: Default::default(),
             resources_read: Default::default(),
             dotnet_called: Default::default(),
@@ -790,6 +794,7 @@ impl Engine {
             demo_tables,
             company_refusal,
             skipped_apps,
+            unsourced_objects,
             resource_overrides,
             resources_read,
             dotnet_called,
@@ -839,6 +844,7 @@ impl Engine {
         demo_tables.clear();
         *company_refusal = None;
         skipped_apps.clear();
+        *unsourced_objects = Default::default();
         match resource_overrides.get_mut() {
             Ok(o) => o.clear(),
             Err(e) => e.into_inner().clear(),
@@ -1479,6 +1485,13 @@ pub struct Session {
 /// corpus:"Test Codeunit Recursion Depth"/RecursionDepth_JustInsideTheCeiling_Completes); a [TryFunction] counts for two frames
 /// (corpus:"PA Misc Contracts"/CallDepth_990, CallDepth_1000, CallDepth_1001).
 pub const MAX_CALL_DEPTH: usize = 992;
+
+/// The AL calls the test session and the sessions open inside each other (`bgsession.rs` `Chain`) may have open in total. This
+/// limit is al-runner's own: each session has [`MAX_CALL_DEPTH`] as on BC, but all share the 256 MB stack of one test thread. The
+/// largest frame measured, an insert event subscriber that inserts, takes 172 KB a call in a debug build and 23 KB in a release
+/// build. So a debug build holds 1,520 calls, and the limit leaves a seventh of the stack free (`started_open_tests.rs`
+/// the_stack_of_a_test_holds_the_calls_of_a_chain).
+pub const MAX_OPEN_CALLS: usize = 1_300;
 
 /// The companies the selected test-data provider explicitly backs (`Session::backed_companies`).
 fn backed_companies(engine: &Engine) -> Vec<String> {
@@ -2383,7 +2396,13 @@ impl Session {
                     .into(),
             ));
         }
-        if self.depth >= MAX_CALL_DEPTH {
+        let own_limit = MAX_CALL_DEPTH + self.started_open.chain.calls_before;
+        if self.depth >= own_limit.min(MAX_OPEN_CALLS) {
+            if self.depth < own_limit {
+                return Err(Signal::unsupported(format!(
+                    "sessions that start each other with more than {MAX_OPEN_CALLS} AL calls open in total (a limit of al-runner, not of Business Central)"
+                )));
+            }
             // With an event subscriber on the stack BC names event recursion: code `RecursiveEventCall:StackOverflow`, and a text that
             // names the innermost subscriber, the event and its publisher (codeunits/call-depth/CallDepthDirectAndEvent.al:
             // 101-137) for an integration event of a codeunit and OnAfterModifyEvent of a table; another event's text is not pinned.

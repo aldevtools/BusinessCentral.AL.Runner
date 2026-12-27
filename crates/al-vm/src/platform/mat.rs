@@ -18,6 +18,8 @@ pub(crate) struct Entry {
     pub known: usize,
     /// Row positions (beyond the key) whose value in a poisoned row is real: a filter on them can rule the row out.
     pub known_cols: Vec<usize>,
+    /// A column of a poisoned row whose value is not known, and values it cannot have ([`Entry::with_none_of`]).
+    pub none_of: NoneOf,
     /// The row is seen only by a lookup by its value in this column (see [`Entry::by_name_only`]); with a reason, a
     /// lookup that finds it refuses.
     pub name_only: Option<(usize, Option<String>)>,
@@ -45,6 +47,7 @@ impl Entry {
             poison: None,
             known: usize::MAX,
             known_cols: Vec::new(),
+            none_of: None,
             name_only: None,
             name_set: false,
             assumed: None,
@@ -61,6 +64,7 @@ impl Entry {
             poison: Some(why),
             known: usize::MAX,
             known_cols: Vec::new(),
+            none_of: None,
             name_only: None,
             name_set: false,
             assumed: None,
@@ -85,6 +89,7 @@ impl Entry {
             poison: Some(why),
             known,
             known_cols: Vec::new(),
+            none_of: None,
             name_only: None,
             name_set: false,
             assumed: None,
@@ -98,6 +103,12 @@ impl Entry {
     /// The positions of the columns of a poisoned row that hold real values.
     pub(crate) fn with_known_cols(mut self, cols: Vec<usize>) -> Entry {
         self.known_cols = cols;
+        self
+    }
+    /// A poisoned row whose value in column `col` is none of `values` (ascending): a filter that keeps exactly one of
+    /// them leaves the row out. It reads no unknown value, it only drops a row that cannot match.
+    pub(crate) fn with_none_of(mut self, col: usize, values: std::sync::Arc<[i32]>) -> Entry {
+        self.none_of = Some((col, values));
         self
     }
     /// A row only a lookup by its value in column `col` finds: a scan whose filters are an equality on `col` that the
@@ -146,6 +157,20 @@ impl Entry {
         self.assumed_only_in_cols = true;
         self.assuming_in(a, cols)
     }
+}
+
+/// A column and the integers, ascending, its unknown value is not one of.
+type NoneOf = Option<(usize, std::sync::Arc<[i32]>)>;
+
+/// Whether a filter on the column of `none_of` keeps exactly one value and the row cannot have it.
+fn filtered_to_none_of(none_of: &NoneOf, filters: &[FieldFilter]) -> bool {
+    let Some((col, values)) = none_of else {
+        return false;
+    };
+    filters
+        .iter()
+        .filter(|f| f.field == *col && f.group != al_builtins::filter::OR_GROUP)
+        .any(|f| matches!(single_value_of(&f.expr), Some(Value::Integer(n)) if values.binary_search(&n).is_ok()))
 }
 
 /// The columns that rest on an assumption, each once, and the number of different assumptions of those columns.
@@ -214,6 +239,7 @@ pub(crate) struct Mat {
     poison: Vec<Option<String>>,
     known: Vec<usize>,
     known_cols: Vec<Vec<usize>>,
+    none_of: Vec<NoneOf>,
     name_only: Vec<Option<(usize, Option<String>)>>,
     /// The columns some row of `name_only` is found by, each once: a filter on one of them keeps the scan off the memo
     /// (`passing`), decided without looking at the rows.
@@ -410,6 +436,7 @@ impl Mat {
         let mut poison = Vec::new();
         let mut known = Vec::new();
         let mut known_cols = Vec::new();
+        let mut none_of = Vec::new();
         let mut name_only = Vec::new();
         let mut name_only_cols = Vec::new();
         let mut name_set = Vec::new();
@@ -433,6 +460,7 @@ impl Mat {
             poison.push(e.poison);
             known.push(e.known);
             known_cols.push(e.known_cols);
+            none_of.push(e.none_of);
             #[cfg(test)]
             NAME_ONLY_ROWS_SCANNED.with(|n| n.set(n.get() + 1));
             if let Some((col, _)) = &e.name_only
@@ -458,6 +486,7 @@ impl Mat {
             poison,
             known,
             known_cols,
+            none_of,
             name_only,
             name_only_cols: name_only_cols.into_boxed_slice(),
             name_set,
@@ -473,6 +502,12 @@ impl Mat {
             key_refusal,
             memo: Default::default(),
         }
+    }
+
+    /// Whether poisoned row `i` could be one that `filters` keep.
+    fn poisoned_may_pass(&self, t: &TableDef, i: usize, filters: &[FieldFilter]) -> bool {
+        !filtered_to_none_of(&self.none_of[i], filters)
+            && may_pass(t, &self.rows[i], self.known[i], &self.known_cols[i], filters)
     }
 
     /// Refuses every read of a listing whose keys the key order cannot place ([`Mat::key_refusal`]).
@@ -620,6 +655,7 @@ impl Mat {
             poison: self.poison.clone(),
             known: self.known.clone(),
             known_cols: self.known_cols.clone(),
+            none_of: self.none_of.clone(),
             name_only: self.name_only.clone(),
             name_only_cols: self.name_only_cols.clone(),
             name_set: self.name_set.clone(),
@@ -653,6 +689,7 @@ impl Mat {
             poison: self.poison[i].clone(),
             known: self.known[i],
             known_cols: self.known_cols[i].clone(),
+            none_of: self.none_of[i].clone(),
             name_only: self.name_only[i].clone(),
             name_set: self.name_set.get(i).copied().unwrap_or(false),
             assumed,
@@ -798,7 +835,7 @@ impl Mat {
                 }));
             }
             match &self.poison[i] {
-                Some(why) if may_pass(t, r, self.known[i], &self.known_cols[i], filters) => Err(refusal(t, why)),
+                Some(why) if self.poisoned_may_pass(t, i, filters) => Err(refusal(t, why)),
                 Some(_) => Ok(None),
                 None => {
                     if let Some(why) = unknown_filtered_if(check_unknown, r, filters) {
@@ -925,7 +962,7 @@ impl Mat {
                 continue;
             }
             if let Some(why) = &self.poison[i] {
-                if may_pass(t, r, self.known[i], &self.known_cols[i], scan.filters) {
+                if self.poisoned_may_pass(t, i, scan.filters) {
                     return Err(refusal(t, why));
                 }
                 continue;
@@ -1073,7 +1110,7 @@ impl Mat {
                 continue;
             }
             match &self.poison[i] {
-                Some(why) if may_pass(t, r, self.known[i], &self.known_cols[i], filters) => {
+                Some(why) if self.poisoned_may_pass(t, i, filters) => {
                     return Err(refusal(t, why));
                 }
                 Some(_) => {}

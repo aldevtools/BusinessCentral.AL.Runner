@@ -1,7 +1,5 @@
 # key	entry
 # The third column: on the 27 series runner 130450 starts no session, so these differ from 28 on only.
-NB Tests::Application_Area_In_A_Session_A_Started_Session_Starts	ASSUMED company-open-pending-transaction,started-session-company-open,started-session-host-values (corpus PR 2655, 2924)	28
-NB Tests::Application_Area_In_A_Session_A_Started_Session_Starts	ASSUMED company-open-pending-transaction,started-session-company-open,started-session-host-values (corpus PR 2655, 2924)	29
 NB Tests::Completed_Error_Ends_That_Subscriber_Only	ASSUMED company-open-pending-transaction,started-session-company-open (corpus PR 2655)	28
 NB Tests::Completed_Error_Ends_That_Subscriber_Only	ASSUMED company-open-pending-transaction,started-session-company-open (corpus PR 2655)	29
 NB Tests::Dependency_App_Subscriber_Runs_First	ASSUMED company-open-pending-transaction,started-session-company-open (corpus PR 2655)	28
@@ -28,21 +26,51 @@ NB Tests::Sessions_At_Depth_2	ASSUMED company-open-pending-transaction,started-s
 NB Tests::Sessions_At_Depth_2	ASSUMED company-open-pending-transaction,started-session-company-open (corpus PR 2655)	29
 NB Tests::Sessions_At_Depth_5	ASSUMED company-open-pending-transaction,started-session-company-open (corpus PR 2655)	28
 NB Tests::Sessions_At_Depth_5	ASSUMED company-open-pending-transaction,started-session-company-open (corpus PR 2655)	29
-NB Tests::Sessions_Without_An_End_Keep_Main	ASSUMED company-open-pending-transaction,started-session-company-open (corpus PR 2655)	28
-NB Tests::Sessions_Without_An_End_Keep_Main	ASSUMED company-open-pending-transaction,started-session-company-open (corpus PR 2655)	29
-NB Tests::Sleeping_Subscriber_Keeps_Main	ASSUMED company-open-pending-transaction,started-session-company-open (corpus PR 2655)	28
-NB Tests::Sleeping_Subscriber_Keeps_Main	ASSUMED company-open-pending-transaction,started-session-company-open (corpus PR 2655)	29
+NB Tests::Sessions_At_Depth_17	ASSUMED company-open-pending-transaction,started-session-chain,started-session-company-open (corpus PR 2655, 2924)	28
+NB Tests::Sessions_At_Depth_17	ASSUMED company-open-pending-transaction,started-session-chain,started-session-company-open (corpus PR 2655, 2924)	29
 NB Tests::Subscriber_Starts_A_Session	ASSUMED company-open-pending-transaction,started-session-company-open (corpus PR 2655)	28
 NB Tests::Subscriber_Starts_A_Session	ASSUMED company-open-pending-transaction,started-session-company-open (corpus PR 2655)	29
 NB Tests::Subscriber_Starts_A_Session_With_An_Insert_Pending	ASSUMED company-open-pending-transaction,started-session-company-open (corpus PR 2655)	28
 NB Tests::Subscriber_Starts_A_Session_With_An_Insert_Pending	ASSUMED company-open-pending-transaction,started-session-company-open (corpus PR 2655)	29
-NB Tests::Trigger_Setup_Asked_After_The_Open	ASSUMED company-open-pending-transaction,started-session-company-open,started-session-host-values (corpus PR 2655, 2924)	28
-NB Tests::Trigger_Setup_Asked_After_The_Open	ASSUMED company-open-pending-transaction,started-session-company-open,started-session-host-values (corpus PR 2655, 2924)	29
-NB Tests::Trigger_Setup_Asked_In_The_Open	ASSUMED company-open-pending-transaction,started-session-company-open,started-session-host-values (corpus PR 2655, 2924)	28
-NB Tests::Trigger_Setup_Asked_In_The_Open	ASSUMED company-open-pending-transaction,started-session-company-open,started-session-host-values (corpus PR 2655, 2924)	29
-NB Tests::Trigger_Setup_Kept_For_A_Later_Test	ASSUMED company-open-pending-transaction,started-session-company-open,started-session-host-values (corpus PR 2655, 2924)	28
-NB Tests::Trigger_Setup_Kept_For_A_Later_Test	ASSUMED company-open-pending-transaction,started-session-company-open,started-session-host-values (corpus PR 2655, 2924)	29
-NB Tests::Unknown_Storage_Keeps_Main	ASSUMED company-open-pending-transaction,started-session-company-open (corpus PR 2655)	28
-NB Tests::Unknown_Storage_Keeps_Main	ASSUMED company-open-pending-transaction,started-session-company-open (corpus PR 2655)	29
-NB Tests::Unknown_Table_Keeps_Main	ASSUMED company-open-pending-transaction,started-session-company-open (corpus PR 2655)	28
-NB Tests::Unknown_Table_Keeps_Main	ASSUMED company-open-pending-transaction,started-session-company-open (corpus PR 2655)	29
+NB Tests::App_Without_A_Subscriber_Brings_Its_Dependency_Forward	ASSUMED company-open-pending-transaction,started-session-company-open (corpus PR 2655, 2935)	28
+NB Tests::App_Without_A_Subscriber_Brings_Its_Dependency_Forward	ASSUMED company-open-pending-transaction,started-session-company-open (corpus PR 2655, 2935)	29
+NB Tests::On_After_Initialization_Error_Makes_StartSession_False	ASSUMED company-open-pending-transaction,started-session-company-open (corpus PR 2655)	28
+NB Tests::On_After_Initialization_Error_Makes_StartSession_False	ASSUMED company-open-pending-transaction,started-session-company-open (corpus PR 2655)	29
+NB Tests::On_After_Initialization_Runs_Before_The_Open	ASSUMED company-open-pending-transaction,started-session-company-open (corpus PR 2655)	28
+NB Tests::On_After_Initialization_Runs_Before_The_Open	ASSUMED company-open-pending-transaction,started-session-company-open (corpus PR 2655)	29
+NB Tests::Sessions_At_Depth_1000	ASSUMED company-open-pending-transaction,started-session-chain,started-session-company-open (corpus PR 2655, 2924)	28
+NB Tests::Sessions_At_Depth_1000	ASSUMED company-open-pending-transaction,started-session-chain,started-session-company-open (corpus PR 2655, 2924)	29
+NB Tests::Sessions_Without_An_End	ASSUMED company-open-pending-transaction,started-session-chain,started-session-company-open (corpus PR 2655, 2924)	28
+NB Tests::Sessions_Without_An_End	ASSUMED company-open-pending-transaction,started-session-chain,started-session-company-open (corpus PR 2655, 2924)	29
+NB Tests::Statement_Form_At_Depth_17	ASSUMED company-open-pending-transaction,started-session-chain,started-session-company-open (corpus PR 2655, 2924)	28
+NB Tests::Statement_Form_At_Depth_17	ASSUMED company-open-pending-transaction,started-session-chain,started-session-company-open (corpus PR 2655, 2924)	29
+NB Tests::Own_Statement_At_The_End_Of_A_Chain_Raises	ASSUMED company-open-pending-transaction,started-session-chain,started-session-company-open (corpus PR 2655, 2924)	28
+NB Tests::Own_Statement_At_The_End_Of_A_Chain_Raises	ASSUMED company-open-pending-transaction,started-session-chain,started-session-company-open (corpus PR 2655, 2924)	29
+NB Tests::Codeunit_Of_A_Started_Session_Starts_13	ASSUMED company-open-pending-transaction,started-session-chain,started-session-company-open (corpus PR 2655, 2924)	28
+NB Tests::Codeunit_Of_A_Started_Session_Starts_13	ASSUMED company-open-pending-transaction,started-session-chain,started-session-company-open (corpus PR 2655, 2924)	29
+NB Tests::Codeunit_Of_A_Started_Session_Starts_Without_An_End	ASSUMED company-open-pending-transaction,started-session-chain,started-session-company-open (corpus PR 2655, 2924)	28
+NB Tests::Codeunit_Of_A_Started_Session_Starts_Without_An_End	ASSUMED company-open-pending-transaction,started-session-chain,started-session-company-open (corpus PR 2655, 2924)	29
+NB Tests::Calls_Past_The_Limit_In_The_Open	ASSUMED company-open-pending-transaction,started-session-chain,started-session-company-open (corpus PR 2655, 2924)	28
+NB Tests::Calls_Past_The_Limit_In_The_Open	ASSUMED company-open-pending-transaction,started-session-chain,started-session-company-open (corpus PR 2655, 2924)	29
+NB Tests::Application_Area_In_A_Session_A_Started_Session_Starts	ASSUMED company-open-pending-transaction,ran-after-refused-step,started-session-chain,started-session-company-open,started-session-host-values (corpus PR 2655, 2924)	28
+NB Tests::Application_Area_In_A_Session_A_Started_Session_Starts	ASSUMED company-open-pending-transaction,ran-after-refused-step,started-session-chain,started-session-company-open,started-session-host-values (corpus PR 2655, 2924)	29
+NB Tests::Codeunit_Of_A_Started_Session_Gives_A_Timeout	REFUSED StartSession under Disabled test isolation: a record or a Timeout handed over by the codeunit of a started session	28
+NB Tests::Codeunit_Of_A_Started_Session_Gives_A_Timeout	REFUSED StartSession under Disabled test isolation: a record or a Timeout handed over by the codeunit of a started session	29
+NB Tests::Codeunit_Of_A_Started_Session_Hands_Over_A_Record	REFUSED StartSession under Disabled test isolation: a record or a Timeout handed over by the codeunit of a started session	28
+NB Tests::Codeunit_Of_A_Started_Session_Hands_Over_A_Record	REFUSED StartSession under Disabled test isolation: a record or a Timeout handed over by the codeunit of a started session	29
+NB Tests::Codeunit_Of_A_Started_Session_Starts_One_That_Fails	REFUSED StartSession under Disabled test isolation: a session that the codeunit of a started session starts and that fails	28
+NB Tests::Codeunit_Of_A_Started_Session_Starts_One_That_Fails	REFUSED StartSession under Disabled test isolation: a session that the codeunit of a started session starts and that fails	29
+NB Tests::Codeunits_Past_The_Calls_Open_In_Total	REFUSED sessions that start each other with more than 1300 AL calls open in total	28
+NB Tests::Codeunits_Past_The_Calls_Open_In_Total	REFUSED sessions that start each other with more than 1300 AL calls open in total	29
+NB Tests::Sleeping_Subscriber_Keeps_Main	ASSUMED company-open-pending-transaction,ran-after-refused-step,started-session-chain,started-session-company-open (corpus PR 2655, 2924)	28
+NB Tests::Sleeping_Subscriber_Keeps_Main	ASSUMED company-open-pending-transaction,ran-after-refused-step,started-session-chain,started-session-company-open (corpus PR 2655, 2924)	29
+NB Tests::Trigger_Setup_Asked_After_The_Open	ASSUMED company-open-pending-transaction,ran-after-refused-step,started-session-chain,started-session-company-open,started-session-host-values (corpus PR 2655, 2924)	28
+NB Tests::Trigger_Setup_Asked_After_The_Open	ASSUMED company-open-pending-transaction,ran-after-refused-step,started-session-chain,started-session-company-open,started-session-host-values (corpus PR 2655, 2924)	29
+NB Tests::Trigger_Setup_Asked_In_The_Open	ASSUMED company-open-pending-transaction,ran-after-refused-step,started-session-chain,started-session-company-open,started-session-host-values (corpus PR 2655, 2924)	28
+NB Tests::Trigger_Setup_Asked_In_The_Open	ASSUMED company-open-pending-transaction,ran-after-refused-step,started-session-chain,started-session-company-open,started-session-host-values (corpus PR 2655, 2924)	29
+NB Tests::Trigger_Setup_Kept_For_A_Later_Test	ASSUMED company-open-pending-transaction,ran-after-refused-step,started-session-chain,started-session-company-open,started-session-host-values (corpus PR 2655, 2924)	28
+NB Tests::Trigger_Setup_Kept_For_A_Later_Test	ASSUMED company-open-pending-transaction,ran-after-refused-step,started-session-chain,started-session-company-open,started-session-host-values (corpus PR 2655, 2924)	29
+NB Tests::Unknown_Storage_Keeps_Main	ASSUMED company-open-pending-transaction,ran-after-refused-step,started-session-chain,started-session-company-open (corpus PR 2655, 2924)	28
+NB Tests::Unknown_Storage_Keeps_Main	ASSUMED company-open-pending-transaction,ran-after-refused-step,started-session-chain,started-session-company-open (corpus PR 2655, 2924)	29
+NB Tests::Unknown_Table_Keeps_Main	ASSUMED company-open-pending-transaction,ran-after-refused-step,started-session-chain,started-session-company-open (corpus PR 2655, 2924)	28
+NB Tests::Unknown_Table_Keeps_Main	ASSUMED company-open-pending-transaction,ran-after-refused-step,started-session-chain,started-session-company-open (corpus PR 2655, 2924)	29

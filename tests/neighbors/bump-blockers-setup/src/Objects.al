@@ -122,6 +122,7 @@ codeunit 50110 "NB Open"
         Left: Record "NB Left";
         Trig: Record "NB Trig";
         Flag: Record "NB Flag";
+        Chain: Codeunit "NB Chain";
         Memo: Codeunit "NB Memo";
         Note: Codeunit "NB Note";
         Id: Integer;
@@ -129,8 +130,10 @@ codeunit 50110 "NB Open"
         case Note.Mode() of
             'open':
                 Note.Add('open');
-            'order':
+            'order', 'order-apps':
                 Note.Add('app');
+            'init':
+                Note.Add('open');
             'open-error':
                 begin
                     Note.Add('gone');
@@ -179,13 +182,21 @@ codeunit 50110 "NB Open"
                 else
                     Note.Add('not imported');
             'depth1':
-                Deeper(1);
+                Chain.Statement(1);
             'depth2':
-                Deeper(2);
+                Chain.Statement(2);
             'depth5':
-                Deeper(5);
+                Chain.Statement(5);
+            'statement17':
+                Chain.Statement(17);
+            'depth17':
+                Chain.Step(17, Codeunit::"NB Started");
+            'depth1000':
+                Chain.Step(1000, Codeunit::"NB Started");
             'endless':
-                Deeper(1000000);
+                Chain.Step(1000000, Codeunit::"NB Started");
+            'deep-calls':
+                Chain.Deep(700, 3, Codeunit::"NB Started");
             'sleep':
                 begin
                     Sleep(2000);
@@ -211,19 +222,6 @@ codeunit 50110 "NB Open"
                     Flag.Id := 1;
                     Flag.Insert();
                 end;
-        end;
-    end;
-
-    local procedure Deeper(Sessions: Integer)
-    var
-        Seen: Record "NB Seen";
-        Note: Codeunit "NB Note";
-        Id: Integer;
-    begin
-        if Seen.Count() < Sessions then begin
-            Note.Add('open');
-            Commit();
-            StartSession(Id, Codeunit::"NB Started");
         end;
     end;
 
@@ -260,6 +258,19 @@ codeunit 50110 "NB Open"
                 Note.Add('completed');
             'completed-error':
                 Note.Add('kept');
+        end;
+    end;
+
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"System Initialization", 'OnAfterInitialization', '', false, false)]
+    local procedure OnInitialization()
+    var
+        Note: Codeunit "NB Note";
+    begin
+        case Note.Mode() of
+            'init':
+                Note.Add('init');
+            'init-error':
+                Error('boom');
         end;
     end;
 

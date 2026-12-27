@@ -1,8 +1,9 @@
 //! The company open of a session `StartSession` starts: before its codeunit runs, the session raises Company Triggers
-//! OnCompanyOpen, the login's OnAfterLogin and OnCompanyOpenCompleted to the subscribers of the plan the runner made
+//! OnCompanyOpen (OnAfterInitialization before it), the login's OnAfterLogin and OnCompanyOpenCompleted to the subscribers of the plan the runner made
 //! (al-testrun `started_open.rs`), as the test session does (corpus-pr2655:"LT COS Tests", assumption
-//! `started-session-company-open`). An error of an OnCompanyOpen subscriber makes `StartSession` return false. A subscriber the
-//! runner refuses, and every shape no cell measured, leaves the session as if no subscriber had run.
+//! `started-session-company-open`). An error of an OnAfterInitialization or OnCompanyOpen subscriber makes `StartSession` return false. A subscriber the
+//! runner refuses, and every shape no cell measured, leaves the session the test starts as if no subscriber had run. In a session
+//! further inside a chain it refuses the start (`bgsession.rs`), which gives the open of the session the test starts back too.
 //!
 //! Entry points: [`Session::set_started_open`], [`Session::set_started_open_unknown`], `Session::run_started_open` (called by `bgsession.rs`).
 
@@ -15,6 +16,12 @@ use al_data::memory::KeptState;
 /// One step of the open, in the order BC runs them.
 #[derive(Debug, Clone)]
 pub enum OpenStep {
+    /// The event OnAfterInitialization, which Microsoft's OnCompanyOpen subscriber raises without isolation: its publisher
+    /// routine and the subscribers it reaches, in the transaction of the OnCompanyOpen subscribers.
+    Initialization {
+        publisher: (usize, usize),
+        subscribers: Vec<(usize, usize)>,
+    },
     /// A subscriber (object, routine) of OnCompanyOpen: they share one transaction.
     Open(usize, usize),
     /// A subscriber of OnCompanyOpenCompleted, isolated.
@@ -24,6 +31,8 @@ pub enum OpenStep {
         publisher: (usize, usize),
         subscribers: Vec<(usize, usize)>,
     },
+    /// A subscriber cannot run, for this reason: the open is not served.
+    Refused(String),
 }
 
 /// What earlier code left that nobody knows, so that a test that reads it is not run (al-testrun `carry_after.rs` `watch_left`).
@@ -39,15 +48,15 @@ pub struct UnknownState {
 pub struct StartedOpen {
     plan: std::rc::Rc<[OpenStep]>,
     unknown: std::rc::Rc<UnknownState>,
+    /// Where the running session is in the chain of sessions that started each other.
+    pub(crate) chain: crate::bgsession::Chain,
     /// What the opens of the sessions the codeunit started changed ([`Session::changed_by_started_opens`]).
     changed: UnknownState,
-    /// The last session started did not open its company: an OnCompanyOpen subscriber raised an error.
+    /// The last session started did not open its company: an OnAfterInitialization or OnCompanyOpen subscriber raised an error,
+    /// or the chain of sessions was too deep for it.
     pub(crate) failed: bool,
-    /// How many of the sessions running now a company-open subscriber of a started session started.
-    pub(crate) from_open: usize,
-    /// A subscriber started sessions without an end ([`MAX_FROM_OPEN`]): the session the test started, and every one below it,
-    /// opens as if it had no subscriber.
-    pub(crate) endless: bool,
+    /// The id the last session started got although it did not open its company (`Ctx::unopened_session_id`).
+    pub(crate) unopened: Option<i32>,
     /// What every answer the running session keeps of its asks rests on ([`Session::asked_of_open`]): the open itself, while it
     /// runs, and what it left that nothing carries its marks for.
     pub(crate) asks: HitBits,
@@ -56,17 +65,15 @@ pub struct StartedOpen {
     pub(crate) asked: Vec<usize>,
 }
 
-/// The guard against a subscriber that starts a session each time, which never ends: with this many sessions open inside one
-/// another the next start gives main's answer for all of them. Not a value of BC.
-pub(crate) const MAX_FROM_OPEN: usize = 16;
-
 /// How the open of a started session ended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Opened {
-    /// No subscriber ran, or what they did was undone.
-    NotRun,
+    /// The session's company open has no subscriber to run.
+    NoSubscriber,
+    /// The runner does not serve the open: what its subscribers did was undone.
+    NotServed,
     Ran,
-    /// An OnCompanyOpen subscriber raised an error: the session does not start.
+    /// An OnAfterInitialization or OnCompanyOpen subscriber raised an error: the session does not start.
     Failed,
 }
 
@@ -169,12 +176,13 @@ impl Session {
         self.started_open.unknown = unknown.into();
     }
 
-    /// Opens the company in the session just started. `value_used`: the caller uses what `StartSession` returns (a failed open
-    /// of a call that does not is not measured).
-    pub(crate) fn run_started_open(&mut self, value_used: bool) -> Opened {
+    /// Opens the company in the session just started. `value_used`: the caller uses what `StartSession` returns. A failed open of
+    /// a call that does not is measured for the end of a chain only, and only for the callers `chain_end_measured` names
+    /// (corpus-pr2924:"LT SCH Tests"/StartSession_StatementOnOpen_Thirteen).
+    pub(crate) fn run_started_open(&mut self, value_used: bool, chain_end_measured: bool) -> Opened {
         let plan = self.started_open.plan.clone();
         if plan.is_empty() {
-            return Opened::NotRun;
+            return Opened::NoSubscriber;
         }
         let storage_calls = self.take_storage_calls();
         let before = Before {
@@ -207,16 +215,20 @@ impl Session {
         for step in plan.iter() {
             opened = match (self.started_open_step(step), step) {
                 (Ok(()), _) => continue,
-                (Err(Signal::Error(_)), OpenStep::Open(..)) if value_used => Opened::Failed,
-                _ => Opened::NotRun,
+                (Err(Signal::Error(e)), OpenStep::Open(..) | OpenStep::Initialization { .. })
+                    if value_used || (chain_end_measured && crate::bgsession::ends_chain(&e)) =>
+                {
+                    Opened::Failed
+                }
+                _ => Opened::NotServed,
             };
             break;
         }
         let storage_calls = self.take_storage_calls();
         let read_unknown = self.store.watch_window_end().is_some() || storage_calls.read(&unknown.storage);
         // A Sleep in a subscriber: neither the starter's time after it nor the Timeout of the call is measured.
-        if read_unknown || self.started_open.endless || self.slept_in_test != before.slept_in_test {
-            opened = Opened::NotRun;
+        if read_unknown || self.slept_in_test != before.slept_in_test {
+            opened = Opened::NotServed;
         }
         if opened == Opened::Ran {
             self.commit_before_completed_step();
@@ -225,12 +237,12 @@ impl Session {
         self.started_open.asks = asks;
         // Media of a session that ends with an error, and media an undo would have to take back, are not measured.
         let media_made = self.media.objects.borrow().len() != before.media.len();
-        if opened == Opened::NotRun || (opened == Opened::Failed && media_made) {
+        if opened == Opened::NotServed || (opened == Opened::Failed && media_made) {
             self.undo_started_open(before);
             self.company_open_assumed.set(read_before);
             take_hit_bits();
             add_hit_bits(hits);
-            return Opened::NotRun;
+            return Opened::NotServed;
         }
         let known = &before.trigger_setups.0;
         self.started_open.asked = (self.events.global_setups.keys().copied())
@@ -306,10 +318,12 @@ impl Session {
                 self.commit_before_completed_step();
                 self.call_completed_subscriber(o, r)
             }
+            OpenStep::Initialization { publisher, subscribers } => self.raise_to(publisher.0, publisher.1, subscribers),
             OpenStep::Login { publisher, subscribers } => {
                 self.commit_before_completed_step();
                 self.raise_to(publisher.0, publisher.1, subscribers)
             }
+            OpenStep::Refused(why) => Err(Signal::unsupported(why.clone())),
         }
     }
 

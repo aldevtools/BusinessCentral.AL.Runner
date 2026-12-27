@@ -617,8 +617,8 @@ fn start_session_fails_under_a_function_runner_and_runs_the_session_under_a_disa
 }
 
 // What no probe measures is refused: a start while the test holds an uncommitted write (whether the new session waits for
-// it, and what it sees), an error in the new session, and a session started from a started session. The WorkDate a new
-// session reads is its starter's (corpus-pr2924:"LT SHV Tests", StartedSession_VAR_RUN).
+// it, and what it sees) and an error in the new session. The WorkDate a new session reads is its starter's
+// (corpus-pr2924:"LT SHV Tests", StartedSession_VAR_RUN).
 // A new session has its own SingleInstance codeunits and no manual subscriptions of the test (both are per session).
 const START_SESSION_HELPERS: &str = r#"
 codeunit 50740 "Session Writer" { trigger OnRun() var R: Record "Row"; begin R.K := 'SESSION'; if R.Insert() then; end; }
@@ -652,9 +652,9 @@ fn start_session_under_a_disabled_runner_refuses_what_no_probe_measures() {
         "var Id: Integer; begin WorkDate(DMY2Date(15, 1, 2020)); Session.StartSession(Id, Codeunit::\"WorkDate Reader\"); end;",
     );
     assert_eq!(o, Outcome::Pass);
-    // A session started from a started session's OnRun stays refused (al-runner issue 9504; al-vm bgsession.rs).
+    // The codeunit of a started session may start one too (corpus-pr2924:"LT SCH Tests"/StartSession_ChainOfOnRun_Thirteen).
     let o = start_unpinned("var Id: Integer; begin Session.StartSession(Id, Codeunit::\"Nested Starter\"); end;");
-    assert!(not_run(&o, "started from a background session or task"), "{o:?}");
+    assert_eq!(o, Outcome::Pass);
     // A new session has SingleInstance codeunits of its own: they are per session.
     let o = start_unpinned(
         "var S: Codeunit \"Single\"; Id: Integer; begin S.Bump(); S.Bump(); Session.StartSession(Id, Codeunit::\"Single Writer\"); \

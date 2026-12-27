@@ -1,14 +1,17 @@
-//! The order of the Company Triggers subscribers of the company a session opens (the test session's and a started
-//! session's): the one owner of the rule [`crate::install::open_order`] applies to each event's subscribers.
+//! The order of the Company Triggers subscribers of the company a session opens, one rule for the test session and for a
+//! started session: the one owner of the rule [`crate::install::open_order`] applies to each event's subscribers.
 //!
 //! BC runs Microsoft's subscriber first, then the apps in ascending app id, each app's dependencies (by app id too) before
-//! it, and the subscribers of one app in ascending codeunit id (corpus-pr2935:"LT CO App Order Tests";
-//! corpus-pr2092:"LT SBC Codeunit Tests"/SystemInitialization_Login_Sequence and corpus-pr2655:"LT COS Tests" for a chain,
-//! the second in a started session). The walk over the apps is the one of event subscribers
-//! ([`al_vm::app_graph::View::walk_by_app_id`]). The order rests on the assumption `company-open-app-order` until those
-//! cases are pinned: [`OpenOrder::marks`] says which steps, and [`crate::company_open_marks::Followed`] gives the mark to
-//! the tests that see what such a step wrote. A started session's steps rest on `started-session-company-open`
-//! ([`crate::started_open`]). Entry point: [`by_apps`].
+//! it, and the subscribers of one app in ascending codeunit id. Every installed app is walked: one without a subscriber
+//! brings its dependencies forward (corpus-pr2935:"LT CO App Order Tests"/AppWithoutSubscriberBringsItsDependencyForward).
+//! The order is measured in the test session (corpus-pr2935:"LT CO App Order Tests";
+//! corpus-pr2092:"LT SBC Codeunit Tests"/SystemInitialization_Login_Sequence for a chain) and in a started session of the
+//! same or another company (corpus-pr2935:"LT CO App Order Ses Tests"; corpus-pr2655:"LT COS Tests" for a chain). Only
+//! System Application has such a subscriber among Microsoft's apps, so there is no rule for a second one. The walk over the
+//! apps is the one of event subscribers ([`al_vm::app_graph::View::walk_by_app_id`]). The order rests on the assumption
+//! `company-open-app-order` until those cases are pinned: [`OpenOrder::marks`] says which steps, and
+//! [`crate::company_open_marks::Followed`] gives the mark to the tests that see what such a step wrote. Every step of a
+//! started session rests on `started-session-company-open` ([`crate::started_open`]). Entry point: [`by_apps`].
 
 use crate::install::Opens;
 use al_builtins::assumptions::{Assumption, HitBits};
