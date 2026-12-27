@@ -62,6 +62,7 @@ pub(crate) mod seed;
 mod table_marks;
 mod tenant_compose;
 mod tenant_media_row;
+mod unsourced_reads;
 mod whole_type_grants;
 mod windows_language_rows;
 pub(crate) use company_row::CompanyRow;
@@ -225,12 +226,16 @@ struct SharedListings {
 struct ProgramListings {
     program: std::sync::Weak<al_ir::Program>,
     target: Option<al_version::Target>,
+    /// Event Subscription takes a publisher's id from them.
+    unsourced: Arc<al_ir::UnsourcedObjects>,
     tables: HashMap<Virtual, Arc<OnceLock<Option<Arc<mat::SharedMat>>>>>,
 }
 
 impl ProgramListings {
     fn of(&self, engine: &Engine) -> bool {
-        std::ptr::eq(self.program.as_ptr(), Arc::as_ptr(&engine.program)) && self.target == engine.target
+        std::ptr::eq(self.program.as_ptr(), Arc::as_ptr(&engine.program))
+            && self.target == engine.target
+            && self.unsourced == engine.unsourced_objects
     }
 }
 
@@ -257,6 +262,7 @@ impl SharedListings {
                     programs.push(ProgramListings {
                         program: Arc::downgrade(&engine.program),
                         target: engine.target.clone(),
+                        unsourced: engine.unsourced_objects.clone(),
                         tables: HashMap::new(),
                     });
                     programs.len() - 1
@@ -1135,6 +1141,7 @@ impl VirtualTables for Providers {
     }
 
     fn get(&self, store: &MemStore, cx: &AccessContext, t: &TableDef, pk: &[Value]) -> Result<Option<Row>, StoreError> {
+        self.refuse_unsourced_key(t, pk)?;
         match self.kind(t) {
             Virtual::AggregatePermissionSet => self.aggregate(store, cx, t)?.get(t, pk),
             Virtual::MetadataPermission | Virtual::ExpandedPermission | Virtual::Permission => {
@@ -1181,6 +1188,7 @@ impl VirtualTables for Providers {
     }
 
     fn next(&self, store: &MemStore, cx: &AccessContext, t: &TableDef, scan: &Scan) -> Result<Option<Row>, StoreError> {
+        self.refuse_unsourced(t, scan.filters)?;
         if self.kind(t) == Virtual::TimeZone
             && let Some(m) = host_tables::time_zone_by_id(t, &self.ident, scan.filters)?
         {
@@ -1259,6 +1267,7 @@ impl VirtualTables for Providers {
         t: &TableDef,
         filters: &[FieldFilter],
     ) -> Result<usize, StoreError> {
+        self.refuse_unsourced(t, filters)?;
         if self.kind(t) == Virtual::TimeZone
             && let Some(m) = host_tables::time_zone_by_id(t, &self.ident, filters)?
         {

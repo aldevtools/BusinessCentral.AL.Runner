@@ -209,6 +209,10 @@ pub struct FieldTarget {
 /// The bytes `File.Open` opens and the placeholder mark they open with ([`Ctx::fs_read_to_open`]).
 pub type OpenedFile = (Vec<u8>, Option<std::sync::Arc<str>>);
 
+/// What al-runner answers to `Session.ApplicationIdentifier()`
+/// (corpus:"Probe Environment Contracts"/SystemFunctions_Answers, at the pin).
+pub const DEFAULT_APPLICATION_IDENTIFIER: &str = "NAV";
+
 pub trait Ctx: FormatCtx {
     /// Gives `request` to the running test's `[HttpClientHandler]` and answers the response it filled; raises the
     /// policy error without one. No request ever reaches a network.
@@ -631,6 +635,11 @@ pub trait Ctx: FormatCtx {
     fn install_without_client(&self) -> bool {
         false
     }
+    /// What `Session.ApplicationIdentifier()` answers: 'NAV', except in a run compared with a sandbox server that
+    /// measured another value (registry.rs).
+    fn application_identifier(&self) -> String {
+        DEFAULT_APPLICATION_IDENTIFIER.to_string()
+    }
     /// Whether a test codeunit is being run by the test runner (under TestIsolation = Codeunit).
     fn in_test_run(&self) -> bool {
         false
@@ -666,6 +675,12 @@ pub trait Ctx: FormatCtx {
     /// OnCompanyOpen subscriber raised an error): `StartSession` returns false.
     fn started_session_did_not_open(&self) -> bool {
         false
+    }
+    /// The id of the session the last start gave one and that then did not open its company: the SessionId variable takes it,
+    /// also when the call raises. `None` when the session opened or no session started (the call at the limit of a chain),
+    /// where the variable is left to the call's own result.
+    fn unopened_session_id(&self) -> Option<i32> {
+        None
     }
     /// `StartSession` with a Timeout of `timeout_ms` milliseconds under Disabled test isolation: as
     /// [`Ctx::start_background_session`] for a session that ends before the Timeout.

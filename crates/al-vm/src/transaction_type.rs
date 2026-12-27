@@ -251,7 +251,7 @@ impl Session {
     /// company-open subscriber started (corpus-pr2655:"LT CTX Tests", the CHILD part of the Session_ cells: a set to Update after a FindSet
     /// of a row and after a FindSet under UpdLock raises).
     fn in_open_world(&self) -> bool {
-        self.opening_company || (self.background_session && self.started_open.from_open > 0)
+        self.opening_company || (self.background_session && self.started_open.chain.from_open)
     }
 
     /// The type the company open sets or resets to: only a reader of the type is flagged.

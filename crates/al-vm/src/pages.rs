@@ -224,6 +224,7 @@ mod end_move_no_read;
 mod flowfield_hidden;
 pub(crate) use background::BgWorker;
 mod choice_entry;
+pub(crate) mod client_part_filters;
 mod closed_on_no_row;
 mod document_handler_error;
 mod filter;
@@ -308,6 +309,7 @@ mod own_area_caption;
 mod triggerless_action;
 pub(crate) use code_close_veto::{CodeCloseVeto, PageTrigger, TriggerKind};
 mod client_arithmetic;
+mod client_xor;
 mod controls;
 mod cue_part_visible;
 mod cue_value;
@@ -424,6 +426,8 @@ mod part_host_state;
 mod part_host_update;
 mod part_kept_view;
 mod part_kept_view_pins;
+mod part_new_row_others;
+mod part_new_row_update;
 mod part_open_pins;
 mod part_reads_again;
 mod part_refill_at_open;
@@ -713,7 +717,9 @@ impl Session {
         };
         if declared && name == "onaftergetcurrrecord" && stored_row && self.has_source(st) {
             let started = self.page_rec(st).borrow().fields.clone();
-            st.borrow_mut().agcr_started = Some(started.into_vec());
+            let mut s = st.borrow_mut();
+            s.agcr_started = Some(started.into_vec());
+            s.agcr_saw_xrec = s.agcr_xrec.clone();
         }
         let apart = self.shared_views.page_trigger_starts(name, &self.page_records(st));
         // OnAfterGetCurrRecord changes what the current row shows only for the variables it sets.

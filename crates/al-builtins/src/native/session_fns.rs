@@ -145,9 +145,15 @@ pub(super) fn start_session_of(c: &mut dyn Ctx, args: &mut [Value], timeout: boo
         };
         let record = args.get(3).cloned();
         let session = match timeout_ms {
-            None => c.start_background_session(codeunit, company, record)?,
-            Some(ms) => c.start_background_session_timeout(codeunit, company, record, ms)?,
+            None => c.start_background_session(codeunit, company, record),
+            Some(ms) => c.start_background_session_timeout(codeunit, company, record, ms),
         };
+        // A session that did not open leaves its id in the variable, also when the call raises (`writes_var_on_error`):
+        // measured on a standalone app, the SessionId cells of corpus-pr2924:"LT SCH Tests".
+        if let (Some(id), Some(slot)) = (c.unopened_session_id(), args.first_mut()) {
+            *slot = Value::Integer(id);
+        }
+        let session = session?;
         if c.started_session_did_not_open() {
             return Ok(Value::Boolean(false));
         }

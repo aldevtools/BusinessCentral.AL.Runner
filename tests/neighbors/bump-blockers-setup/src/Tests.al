@@ -187,10 +187,115 @@ codeunit 50120 "NB Tests"
         Check('depth5', 'true:open;open;open;open;open;run;run;run;run;run;run;');
     end;
 
+    // BC's limit: the StartSession call of the 13th session answers false.
     [Test]
-    procedure Sessions_Without_An_End_Keep_Main()
+    procedure Sessions_At_Depth_17()
     begin
-        Check('endless', 'true:run;');
+        Check('depth17', AtTheLimit());
+    end;
+
+    [Test]
+    procedure Sessions_At_Depth_1000()
+    begin
+        Check('depth1000', AtTheLimit());
+    end;
+
+    [Test]
+    procedure Sessions_Without_An_End()
+    begin
+        Check('endless', AtTheLimit());
+    end;
+
+    // The statement form raises there, and the failure goes up the chain to the call of the test.
+    [Test]
+    procedure Statement_Form_At_Depth_17()
+    begin
+        Check('statement17', 'false:' + Times(13, 'open;'));
+    end;
+
+    // Three sessions with 700 calls each: past the calls al-runner holds open in total. The check expects the answer of main.
+    [Test]
+    procedure Calls_Past_The_Limit_In_The_Open()
+    begin
+        Check('deep-calls', 'true:run;');
+    end;
+
+    [Test]
+    procedure Codeunit_Of_A_Started_Session_Starts_13()
+    begin
+        CheckRun(Codeunit::"NB Next 13", 'true:' + Times(13, 'open;') + '19@1439;' + Times(12, 'yes;'));
+    end;
+
+    [Test]
+    procedure Codeunit_Of_A_Started_Session_Starts_Without_An_End()
+    begin
+        CheckRun(Codeunit::"NB Next Endless", 'true:' + Times(13, 'open;') + '19@1439;' + Times(12, 'yes;'));
+    end;
+
+    // Refused, as on main.
+    [Test]
+    procedure Codeunit_Of_A_Started_Session_Hands_Over_A_Record()
+    begin
+        CheckRun(Codeunit::"NB Next Record", 'true:run;');
+    end;
+
+    [Test]
+    procedure Codeunit_Of_A_Started_Session_Gives_A_Timeout()
+    begin
+        CheckRun(Codeunit::"NB Next Timeout", 'true:run;');
+    end;
+
+    [Test]
+    procedure Codeunit_Of_A_Started_Session_Starts_One_That_Fails()
+    begin
+        CheckRun(Codeunit::"NB Next Fails", 'true:');
+    end;
+
+    [Test]
+    procedure Codeunits_Past_The_Calls_Open_In_Total()
+    begin
+        CheckRun(Codeunit::"NB Next Deep", 'true:open;open;open;yes;yes;yes;');
+    end;
+
+    // The test's own statement gets the error there: no codeunit runs, and the rows of the chain stay.
+    [Test]
+    procedure Own_Statement_At_The_End_Of_A_Chain_Raises()
+    var
+        Seen: Record "NB Seen";
+        Id: Integer;
+        Actual: Text;
+    begin
+        Arm('statement17');
+        asserterror StartSession(Id, Codeunit::"NB Started");
+        if Seen.FindSet() then
+            repeat
+                Actual += Seen.E + ';';
+            until Seen.Next() = 0;
+        if Actual <> Times(13, 'open;') then
+            Error('%1 expected, %2 found', Times(13, 'open;'), Actual);
+    end;
+
+    local procedure CheckRun(Object: Integer; Expected: Text)
+    var
+        Actual: Text;
+    begin
+        Arm('none');
+        Actual := Start(Object);
+        if Actual <> Expected then
+            Error('%1 expected, %2 found', Expected, Actual);
+    end;
+
+    local procedure AtTheLimit(): Text
+    begin
+        exit('true:' + Times(13, 'open;') + '19@1439;run;' + Times(12, 'yes;run;'));
+    end;
+
+    local procedure Times(N: Integer; T: Text) Result: Text
+    var
+        I: Integer;
+    begin
+        for I := 1 to N do
+            Result += T;
     end;
 
     [Test]

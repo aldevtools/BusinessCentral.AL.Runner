@@ -771,6 +771,15 @@ impl al_builtins::native::Ctx for Session {
     fn install_without_client(&self) -> bool {
         self.install_without_client
     }
+    fn application_identifier(&self) -> String {
+        match (
+            self.host.identity.environment(),
+            &self.host.measured_application_identifier,
+        ) {
+            (al_host::Environment::Saas, Some(measured)) => measured.clone(),
+            _ => al_builtins::native::DEFAULT_APPLICATION_IDENTIFIER.to_string(),
+        }
+    }
     fn in_test_run(&self) -> bool {
         self.in_test_codeunit
     }
@@ -793,6 +802,9 @@ impl al_builtins::native::Ctx for Session {
     }
     fn started_session_did_not_open(&self) -> bool {
         self.started_open.failed
+    }
+    fn unopened_session_id(&self) -> Option<i32> {
+        self.started_open.unopened
     }
     fn start_background_session_timeout(
         &mut self,

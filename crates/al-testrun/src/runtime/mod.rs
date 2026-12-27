@@ -51,6 +51,9 @@ pub fn load_app(dir: &std::path::Path) -> Result<al_sema::workspace::AppSource, 
 /// What only an app's manifest says that `ModuleInfo` reports (publisher and version).
 #[derive(Debug, Clone, Default)]
 pub struct Manifest {
+    /// What the run's packages without AL source list (`deps::Dependencies::extend_run`): the same on every app of the
+    /// run, so that a run with no dependency app has it too.
+    pub unsourced: std::sync::Arc<al_ir::UnsourcedObjects>,
     pub publisher: String,
     pub version: String,
     /// The files under the manifest's `resourceFolders`, named relative to their folder.
@@ -235,6 +238,7 @@ pub fn load_manifest_reading(dir: &std::path::Path) -> Result<(Manifest, Vec<std
         outside.push(logo);
     }
     let manifest = Manifest {
+        unsourced: Default::default(),
         publisher: s("publisher"),
         version: s("version"),
         resources,
@@ -1302,7 +1306,8 @@ fn test_workers() -> usize {
         .clamp(1, 64)
 }
 
-/// Stack of a test thread: the VM recurses on the native stack per AL call (`MAX_CALL_DEPTH`).
+/// Stack of a test thread: the VM recurses on the native stack per AL call, up to `MAX_CALL_DEPTH` in one session and up to
+/// `MAX_OPEN_CALLS` in all sessions of a chain of started sessions.
 pub(crate) const TEST_STACK: usize = 256 << 20;
 
 /// Drops `value` on another thread. The process does not wait for it when it ends.
