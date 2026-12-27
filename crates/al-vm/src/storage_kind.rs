@@ -120,7 +120,7 @@ impl SeqScope {
     }
 
     /// No key at all (not even "any").
-    fn is_none(&self) -> bool {
+    pub(crate) fn is_none(&self) -> bool {
         matches!(self, SeqScope::Keys(k) if k.is_empty())
     }
 }

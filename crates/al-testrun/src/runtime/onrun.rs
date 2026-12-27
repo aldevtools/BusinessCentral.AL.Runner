@@ -2,10 +2,11 @@
 //! and the tests find what the second run did (`runs_twice`; runner issue 12196). We run it once, except for a codeunit
 //! that one run does not answer for (`carry_after.rs` `After::one_run`): [`serve`] runs that one again from what its first
 //! OnRun left (`ended`, `take_left`), and its tests get the results of that run. What later codeunits find comes from the
-//! first run. `one_run_carries`: whether a later codeunit finds what our one run did there.
+//! first run ([`isolated_keys`]).
 
 use super::carry_after::{After, Refused};
 use super::corpus::observed_detail;
+use super::numbers_taken::IsolatedKeys;
 use super::*;
 
 /// Which run of its OnRun the run of a test codeunit holds.
@@ -61,16 +62,17 @@ pub(super) fn runs_twice(lowered: &Lowered, oi: usize) -> bool {
         && !super::corpus::on_hub(lowered, oi, false, true)
 }
 
-/// Whether a later codeunit finds what our one run of codeunit `oi` did to isolated storage: also after an OnRun that BC
-/// runs twice (corpus-pr2941:"LT IRR Run Reader"), when no test or handler of it can change isolated storage. One that can
-/// starts from the second run on BC and may set another key or value there.
-pub(super) fn one_run_carries(engine: &Arc<al_vm::Engine>, lowered: &Lowered, oi: usize) -> bool {
-    if !runs_twice(lowered, oi) {
-        return true;
+/// The isolated storage keys of test codeunit `oi`, under RequiredTestIsolation = Disabled, that later codeunits find.
+/// `followed`: every step and test of it ran to a known end; `onrun_ended`: its OnRun did, and nothing before it was rolled
+/// back or refused. On runner 130450 only what OnRun did in its first run counts, whatever the tests do: a later codeunit
+/// does not find a key that a test method set (corpus PR 2941, OnRunIsoSeqCarry.al:27), nor what the second run of OnRun
+/// did (corpus-pr2941:"LT IRR Run Reader").
+pub(super) fn isolated_keys(lowered: &Lowered, oi: usize, followed: bool, onrun_ended: bool) -> IsolatedKeys {
+    match runs_twice(lowered, oi) {
+        true if onrun_ended => IsolatedKeys::OnRun,
+        false if followed => IsolatedKeys::All,
+        _ => IsolatedKeys::None,
     }
-    let tests = super::handlers::unit_roots(lowered, oi, false);
-    let can_change = super::not_run_link::can_leave(engine, lowered, oi, &tests).changeable;
-    !can_change.contains(al_vm::StorageKind::IsolatedStorage)
 }
 
 /// The OnRun of a test codeunit ran to its end and what it wrote is committed (`run.rs`). `skipped`: the install routines

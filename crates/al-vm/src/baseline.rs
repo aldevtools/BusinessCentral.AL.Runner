@@ -68,8 +68,9 @@ pub struct Baseline {
     /// Not part of the bytes (no such baseline goes through them); a frozen copy keeps it.
     pub sequences_from_tests: std::collections::BTreeSet<(String, String)>,
     /// The isolated storage slots that a test method or OnRun of an earlier codeunit under Disabled isolation set or
-    /// deleted (`isolated_carry.rs` `isolated_keys_followed`): every call that names one is flagged.
-    pub isolated_from_disabled: std::collections::BTreeSet<(String, String)>,
+    /// deleted (`isolated_carry.rs` `isolated_keys_followed`): every call that names one is flagged. Any slot: a test of
+    /// such a codeunit on runner 130450 did not run to its end and could change one (al-testrun `numbers_taken.rs`).
+    pub isolated_from_disabled: crate::IsoScope,
     /// Table object -> the marks of the assumed tables (`ir::Program::assumed_objects`) used by the code that wrote it
     /// (`crate::tables::RowMarks`): a test that touches the table carries them.
     marked_tables: crate::tables::RowMarks,

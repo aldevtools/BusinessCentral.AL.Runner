@@ -120,7 +120,7 @@ pub(crate) struct Notes {
     pub(crate) isolated_one_change: HashMap<(String, String), Option<OneChange>>,
     /// The isolated storage slots the session's baseline holds as followed changes of an earlier codeunit
     /// (`Baseline::isolated_from_disabled`).
-    pub(crate) isolated_from_disabled: std::collections::BTreeSet<(String, String)>,
+    pub(crate) isolated_from_disabled: crate::IsoScope,
     /// What the next commit is the commit of ([`Session::commit_as`]).
     pub(crate) commit_by: Option<CommitBy>,
     /// The transaction ends and test method bodies since [`Session::note_tx_ends`]; `None` while not noted.

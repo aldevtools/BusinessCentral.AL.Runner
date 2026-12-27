@@ -1584,6 +1584,7 @@ fn run_codeunit_inner(
             changes_from,
             &skipped_installs,
             &scratch.after_refused,
+            scratch.onrun_end,
         );
     }
     super::numbers_taken::carry_left(&session, obj, onrun_left, onrun_from, &skipped_installs);
@@ -1689,6 +1690,8 @@ fn carry_disabled(
     changes_from: u64,
     skipped_installs: &[al_vm::SkippedInstall],
     ran: &[(String, Vec<after_refused::Step>)],
+    // See `Scratch::onrun_end`.
+    onrun_end: Option<u64>,
 ) {
     let obj = &lowered.program.objects[object];
     let runner_disabled = runner.is_some();
@@ -1773,8 +1776,11 @@ fn carry_disabled(
     // Isolated storage and number sequences carry over as well; who reads them later is followed only for the
     // sequences of `disabled_unpinned`.
     let changed = session.storage_set_differ(&start);
+    let followed = !partial && !runner_disabled && session.rollbacks_made() == rollbacks_at_start;
+    let onrun_ended = !runner_disabled && after_refused.is_none() && onrun_end == Some(rollbacks_at_start);
+    let keys = super::onrun::isolated_keys(lowered, object, followed, onrun_ended);
     // A test runner codeunit (`runner_disabled`) can change either store in its own triggers.
-    let changeable = match &rest {
+    let mut changeable = match &rest {
         None => al_vm::StorageKinds::NONE,
         Some(_) if runner_disabled => al_vm::StorageKinds::ALL,
         Some(rest) => changed.kinds | rest.changeable,
@@ -1783,17 +1789,16 @@ fn carry_disabled(
     // (`not_run_link`). A part of the rest that is not known names none: then a run that changed none leaves both as
     // they were, main's answer.
     let verb = if changed.is_empty() { "can change" } else { "changed" };
-    let mut storage = changed;
+    let mut storage = changed.clone();
     if let (Some(rest), Some(roots)) = (&rest, &roots)
         && unfinished.is_some()
     {
         let sequences = super::not_run_link::sequences_by_calls(engine, lowered, object, roots);
         storage.widen(rest.storage.without(al_vm::StorageKind::Sequences) | sequences);
     }
-    let storage = super::carry_after::widen_changed(changeable, storage);
-    let followed = !partial && !runner_disabled && session.rollbacks_made() == rollbacks_at_start;
-    let isolated = super::onrun::one_run_carries(engine, lowered, object);
-    let left = super::numbers_taken::disabled_unpinned(session, &start, followed, isolated, &storage);
+    let mut storage = super::carry_after::widen_changed(changeable, storage);
+    let flagged = keys.flagged(&mut storage, &mut changeable, &changed);
+    let left = super::numbers_taken::disabled_unpinned(session, &start, followed, keys, &storage);
     let storage_why = (!storage.is_empty()).then(|| {
         format!(
             "an earlier codeunit under {mode}, {}, {verb} isolated storage or a number sequence, which every \
@@ -1805,9 +1810,9 @@ fn carry_disabled(
     // The install code already ran for what it left; the later codeunits must not run it again on top.
     baseline.workspace_installs = Some(skipped_installs.to_vec());
     baseline.sequences_from_tests.extend(left.from_tests);
-    baseline
-        .isolated_from_disabled
-        .extend(left.followed_keys.iter().cloned());
+    let followed_keys = al_vm::IsoScope::Keys(left.followed_keys.clone());
+    baseline.isolated_from_disabled.merge(&flagged);
+    baseline.isolated_from_disabled.merge(&followed_keys);
     let carried = Carried {
         baseline: Some(baseline),
         unknown: if unfinished.is_some() {

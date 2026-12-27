@@ -49,7 +49,7 @@ impl Session {
     /// isolation set it.
     pub(crate) fn check_isolated_from_disabled(&self, scope: &str, key: &str) {
         let set = &self.access_notes.isolated_from_disabled;
-        if !set.is_empty() && set.contains(&crate::storage_kind::iso_slot(scope, key)) {
+        if !set.is_none() && set.reads(&[crate::storage_kind::iso_slot(scope, key)].into()) {
             assume(Assumption::DisabledTestIsolatedKeyNextCodeunit);
         }
     }
@@ -63,8 +63,9 @@ impl Session {
     /// (corpus-pr2941:"LT IRR Run Reader").
     ///
     /// A set counts as a `Set` (not `SetEncrypted`) of a value that is not a SecretText. BC keeps the key for every value
-    /// type that compiles, a Guid as `Format(Guid)` (assumption `disabled-test-isolated-key-next-codeunit`).
-    pub fn isolated_keys_followed(&self, start: &Baseline) -> BTreeSet<Slot> {
+    /// type that compiles, a Guid as `Format(Guid)` (assumption `disabled-test-isolated-key-next-codeunit`). `tests`: the
+    /// keys set in a test method body count.
+    pub fn isolated_keys_followed(&self, start: &Baseline, tests: bool) -> BTreeSet<Slot> {
         let slot_of = |k: &Slot| crate::storage_kind::iso_slot(&k.0, &k.1);
         let held: BTreeSet<Slot> = start.isolated_storage.keys().map(slot_of).collect();
         let now: BTreeMap<Slot, bool> = (self.isolated_storage.iter())
@@ -77,7 +78,7 @@ impl Session {
             .filter(|(slot, change)| {
                 let plain = now.get(*slot) == Some(&true);
                 match change {
-                    Some(OneChange::TestSet) => plain && module(slot) && !held.contains(*slot),
+                    Some(OneChange::TestSet) => tests && plain && module(slot) && !held.contains(*slot),
                     Some(OneChange::OnRunSet) => plain && !user(slot) && !held.contains(*slot),
                     Some(OneChange::OnRunDelete) => !now.contains_key(*slot) && module(slot) && held.contains(*slot),
                     None => false,

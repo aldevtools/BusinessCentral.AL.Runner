@@ -25,7 +25,7 @@ pub struct SharedBaseline {
     codeunit_left: bool,
     later_codeunit_sequences: super::LaterCodeunitMarks,
     sequences_from_tests: std::collections::BTreeSet<(String, String)>,
-    isolated_from_disabled: std::collections::BTreeSet<(String, String)>,
+    isolated_from_disabled: crate::IsoScope,
     company_unknown: Vec<(String, u32, String)>,
     full_copies: Vec<String>,
     restamped_rows: Vec<crate::state::RestampedRows>,

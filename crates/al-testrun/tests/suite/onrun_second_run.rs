@@ -437,6 +437,33 @@ fn a_failed_test_does_not_hide_what_on_run_did() {
     }
 }
 
+/// What a stopped test had not run yet can set a key, and that key is not there on runner 130450 (corpus PR 2941,
+/// OnRunIsoSeqCarry.al:27): a later codeunit runs, and every isolated storage call of it is flagged. One on runner 130450
+/// that reads such a key gets its second run.
+#[test]
+fn a_key_a_stopped_test_could_set_is_not_there_later() {
+    let toggle = TOGGLE.replace("'K'", "'X'");
+    let twice = format!(
+        "codeunit 50905 \"OS Toggles\" {{ Subtype = Test; {RUN} trigger OnRun() begin {toggle} end; \
+         [Test] procedure Toggled() var V: Text; begin {} end; }}",
+        expect("X", "absent")
+    );
+    let o = Case {
+        setup: false,
+        on_run: BY_ROW,
+        members: &reads("Error('stop'); IsolatedStorage.Set('X', 'x', DataScope::Module);"),
+        later: &expect("X", "absent"),
+        objects: &twice,
+        ..Default::default()
+    }
+    .run();
+    assert!(matches!(writer(&o), Outcome::Fail(_)), "{o:?}");
+    passes_by_one_run(&o, "LaterReads");
+    let ids = &row(&o, "LaterReads").2;
+    assert!(ids.contains(&"disabled-test-isolated-key-next-codeunit"), "{o:?}");
+    passes_by_second_run(&o, "Toggled");
+}
+
 /// What a test writes after an OnRun that BC runs twice can come from the second run, and a key a test sets is not there
 /// on runner 130450 (corpus PR 2941, OnRunIsoSeqCarry.al:27): it is not followed. OnRun's own key is. A table row has
 /// main's answer: a later codeunit reads it.
