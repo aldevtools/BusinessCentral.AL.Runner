@@ -44,15 +44,17 @@ impl Session {
         let held_row = row_before.clone().filter(|_| st.borrow().host.is_some());
         st.borrow_mut().row_before_write = held_row;
         let writes_before = self.write_mark().0;
+        let no_row = self.get_record_only_no_row(st, idx)?;
         let r = match (
             self.control_set_value_now(st, idx, args),
             self.pages.set_value_insert_error.take(),
         ) {
             (Ok(_), Some(failed_insert)) => Err(failed_insert),
+            (Ok(_), None) if no_row => Err(row_not_found()),
             (r, _) => r,
         };
-        if let Some(before) = row_before {
-            self.note_set_value(st, dirty_before, &before);
+        if let Some(before) = &row_before {
+            self.note_set_value(st, dirty_before, before);
         }
         if let (Ok(_), Some(held)) = (&r, refill_held) {
             if !st.borrow().refresh.asked()
@@ -66,7 +68,11 @@ impl Session {
             self.page_code_ran(st)?;
         }
         if r.is_ok() && st.borrow().dirty && !st.borrow().draft {
-            st.borrow_mut().set_value_held = true;
+            let changed = (dirty_before && st.borrow().set_value_changed)
+                || row_before.is_some_and(|before| !Self::same_values(&before, &self.page_rec(st).borrow().fields));
+            let mut s = st.borrow_mut();
+            s.set_value_held = true;
+            s.set_value_changed = changed;
         }
         // The control now holds an explicit value (see `PageState::set_controls`).
         if !st.borrow().set_controls.contains(&idx) {
@@ -1350,10 +1356,7 @@ impl Session {
                     "TestAction {name} after a GoToKey moved a list without OnAfterGetCurrRecord (whether the row is read again is not pinned)"
                 ));
             }
-            let rec = self.page_rec(st);
-            if self.stored_row(&rec)?.is_some() {
-                self.populate_current(st)?;
-            }
+            self.read_after_goto_move(st, false)?;
         }
         Ok(())
     }
@@ -1380,6 +1383,9 @@ impl Session {
         let st = &c.page;
         let m = method.method();
         self.drop_client_place(st, m, !args.is_empty());
+        if let Some(v) = self.answer_after_swallowed_part_save(st, m, Some(&c.target), args)? {
+            return Ok(v);
+        }
         let field_read = m == PageMethod::Value && args.is_empty();
         self.first_part_access(st, m, Some(&c.target), field_read, args)?;
         self.guard_blank_part_host_control(c, m, field_read)?;
@@ -1729,59 +1735,16 @@ impl Session {
                 };
                 Ok(Value::Text(self.control_text(st, idx, &v)?.into()))
             }
-            // The properties as written; a computed one is not read (docs only).
-            PageMethod::HideValue | PageMethod::ShowMandatory => {
-                let name = if m == PageMethod::HideValue {
-                    "hidevalue"
-                } else {
-                    "showmandatory"
-                };
+            // The property as written; a computed one is not read (docs only).
+            PageMethod::HideValue => {
                 let engine = self.engine();
-                match page_of(&engine, st).controls[idx].prop(name) {
-                    // ShowMandatory is true when the page says nothing (corpus:"PA Page Handler Contracts":
-                    // TestPage_Members_ShowMandatoryHideValue_Defaults); HideValue is false.
-                    // A label shows no mandatory mark (corpus:"LT PnG Control Kinds"/LabelValueAndCaption `label-mandatory = No`).
-                    None if matches!(page_of(&engine, st).controls[idx].binding, ir::Binding::Caption) => {
-                        Ok(Value::Boolean(false))
-                    }
-                    // ShowMandatory without the property is Yes when another control of the page shows the same table field with
-                    // ShowMandatory = true, else No (corpus:"LT PnG Find Field"/HideValueAndShowMandatoryLiterals:
-                    // `PlainGrpCtl` Yes next to `MandatoryCtl` on the same field, `NameCtl` No; corpus:"LT P82 TestField":
-                    // Properties_DynamicVisible_And_ShowMandatory `no-showmandatory` No; corpus:"PA Page Handler Contracts":
-                    // TestPage_Members_ShowMandatoryHideValue_Defaults `name_showmandatory` Yes next to `ShowMandatoryField`). For
-                    // a control bound to something else than a table field the answer is not pinned.
-                    None if m == PageMethod::ShowMandatory => {
-                        let page = page_of(&engine, st);
-                        match &page.controls[idx].binding {
-                            ir::Binding::Field(pos) => {
-                                let mut any = false;
-                                for c in page
-                                    .controls
-                                    .iter()
-                                    .filter(|c| matches!(&c.binding, ir::Binding::Field(p) if p == pos))
-                                {
-                                    match c.prop("showmandatory") {
-                                        None => {}
-                                        Some(ir::PropVal::Lit(l)) => any |= lit_bool("showmandatory", l)?,
-                                        Some(_) => {
-                                            return unsupported(
-                                                "ShowMandatory of a control next to a computed ShowMandatory on the same field",
-                                            );
-                                        }
-                                    }
-                                }
-                                Ok(Value::Boolean(any))
-                            }
-                            _ => unsupported(
-                                "ShowMandatory of a control that is no table field, without the property (not pinned)",
-                            ),
-                        }
-                    }
+                match page_of(&engine, st).controls[idx].prop("hidevalue") {
                     None => Ok(Value::Boolean(false)),
-                    Some(ir::PropVal::Lit(l)) => Ok(Value::Boolean(lit_bool(name, l)?)),
+                    Some(ir::PropVal::Lit(l)) => Ok(Value::Boolean(lit_bool("hidevalue", l)?)),
                     Some(_) => unsupported(format!("TestField.{m} of a computed property")),
                 }
             }
+            PageMethod::ShowMandatory => Ok(Value::Boolean(self.test_control_show_mandatory(st, idx)?)),
             PageMethod::Editable => self.test_control_editable(st, idx),
             PageMethod::Enabled => self.test_control_enabled(st, idx),
             // A control of a part also answers what its part control says (see `part_visible_gate`).
