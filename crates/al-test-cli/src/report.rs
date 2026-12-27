@@ -58,6 +58,8 @@ pub struct Report {
     pub assumptions: Vec<AssumptionCount>,
     /// What each pass of the run did, counted (`work.rs`, the work ratchet), by pass name. Empty where no run happened.
     pub work: BTreeMap<String, crate::work::Counts>,
+    /// `measured_server::report_line`: set where the run answers another application identifier than al-runner.
+    pub measured_server: Option<String>,
 }
 
 /// A passing test that ran through unprobed assumptions.
@@ -296,6 +298,7 @@ pub fn build_with(
     assumptions: &dyn Fn(&CaseId) -> Vec<Assumption>,
 ) -> Report {
     let mut r = Report {
+        measured_server: None,
         flagged_passes: Vec::new(),
         assumptions: Vec::new(),
         overall: Counts::default(),
