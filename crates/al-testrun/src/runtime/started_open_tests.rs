@@ -1049,7 +1049,7 @@ fn rows_and(n: u32, read: &str) -> String {
 }
 
 /// A read the test session made decides what a later one of the same table does, by the view of the later one and by the rows a
-/// FindSet read (corpus PR 2939, assumption `company-open-pending-transaction`: Mixed_*, FindSetToEnd_5000Rows, FindSetHalf_1000Rows).
+/// FindSet read (corpus PR 2939, assumption `company-open-pending-transaction`: Mixed_*, FindSetToEnd_*, FindSetHalf_1000Rows).
 /// Where no cell is, the set takes effect.
 #[test]
 fn a_set_after_a_read_in_another_view_or_of_many_rows() {
@@ -1068,9 +1068,9 @@ fn a_set_after_a_read_in_another_view_or_of_many_rows() {
             "O.Reset(); if O.FindFirst() then;",
             "false:",
         ),
-        (1001, to_end, "O.Reset(); if O.FindFirst() then;", opens),
-        (5000, to_end, "O.Reset(); if O.FindFirst() then;", "false:"),
-        (5000, to_end, "O.Reset(); if O.Count() = 5000 then;", opens),
+        (1024, to_end, "O.Reset(); if O.FindFirst() then;", opens),
+        (1025, to_end, "O.Reset(); if O.FindFirst() then;", "false:"),
+        (1025, to_end, "O.Reset(); if O.Count() = 1025 then;", opens),
         (
             1,
             "if O.Count() = 1 then;",

@@ -19,9 +19,9 @@ pub enum Kind {
     Find,
     /// A `FindSet` without a `Next`.
     Set,
-    /// A `FindSet` that `Next` read to its end, of at most [`SMALL_SET`] rows.
+    /// A `FindSet` that `Next` read to its end, of at most [`CACHED_ROWS`] rows.
     WholeSet,
-    /// The same of [`LARGE_SET`] rows or more.
+    /// The same of more rows.
     LargeSet,
     /// A `FindSet` with a `Next`, not at its end.
     HalfSet,
@@ -29,10 +29,9 @@ pub enum Kind {
     Missing,
 }
 
-/// The most rows of a FindSet read to its end that answer as a small table does (FindSetToEnd_1000Rows, corpus PR 2939).
-const SMALL_SET: u32 = 1000;
-/// The fewest rows known to answer less (FindSetToEnd_5000Rows, corpus PR 2939). No count between the two has a cell.
-const LARGE_SET: u32 = 5000;
+/// The most rows of a FindSet read to its end that the cache answers again: 1024 rows are, 1025 are not, whatever their size (a
+/// standalone probe for corpus PR 2939, BC 28.5 and 29.0).
+const CACHED_ROWS: u32 = 1024;
 
 /// How the read looked at the table.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -219,9 +218,8 @@ impl<K: Ord> Cached<K> {
             // The table was written on its way.
             0 => return self.other_read(),
             _ if !end => return self.set_rows += 1,
-            1..=SMALL_SET => self.found.add(WholeSet),
-            LARGE_SET.. => self.found.add(LargeSet),
-            _ => self.other_read(),
+            1..=CACHED_ROWS => self.found.add(WholeSet),
+            _ => self.found.add(LargeSet),
         }
         self.set_rows = 0;
     }
@@ -529,7 +527,7 @@ mod tests {
         }
     }
 
-    /// The state after the earlier plain read `name` of the tables below; `n1000`: a FindSet of 1000 rows read to its end, `half`: one left
+    /// The state after the earlier plain read `name` of the tables below; `n1024`: a FindSet of 1024 rows read to its end, `half`: one left
     /// after its second row.
     fn earlier(name: &str) -> Cached<i32> {
         let plain = |k| read(k, View::Plain);
@@ -589,16 +587,15 @@ mod tests {
     }
 
     /// FindSetToEnd_50/100/1000/5000Rows and FindSetHalf_1000Rows (corpus PR 2939): CN IE GT FF FL FD FS. Get and FindLast have no
-    /// cell there, and no count of rows between 1000 and 5000 has one.
+    /// cell there. The limit is a number of rows, not a size.
     #[test]
     fn a_find_set_of_many_rows() {
         check(
             View::Plain,
             "
             n1    +  +  -  +  -  +  +
-            n1000 +  +  -  +  -  +  +
-            n1001 ?  ?  ?  ?  ?  ?  ?
-            n4999 ?  ?  ?  ?  ?  ?  ?
+            n1024 +  +  -  +  -  +  +
+            n1025 +  +  ?  -  ?  -  -
             n5000 +  +  ?  -  ?  -  -
             half  -  +  ?  -  ?  -  -",
         );
