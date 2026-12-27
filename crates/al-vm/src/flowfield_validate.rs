@@ -177,8 +177,8 @@ impl Session {
     /// source table, with Insert(true): the source table's OnInsert runs after the FlowField's OnValidate
     /// (corpus:"LT CF Page Leads"/EditableFlowField_SetValue, `Amount.OnValidate:50/30,Entry.OnInsert`).
     ///
-    /// The order is BC's (corpus PR 2715): the difference; no row and no further check when it is 0; the condition values
-    /// and their filter error; the key of the source table; the row.
+    /// The order is BC's (corpus PR 2715 and 2687): the difference; no row and no further check when it is 0; the condition
+    /// values and their filter error; the key of the source table; the row.
     fn write_sum_difference(&mut self, rec: &Rec, t: &TableDef, pos: usize, target: Value) -> Result<(), Signal> {
         let engine = self.engine.clone();
         let table = t.object as usize;
@@ -190,8 +190,8 @@ impl Session {
             [k] if src_t.fields[*k].ty == RtType::Integer => Some(*k),
             _ => None,
         };
-        // Shapes corpus PR 2715 alone measured; the pins below read none of them.
-        if temporary || key_field.is_none() || calc.conds.iter().any(|c| !matches!(c.value, ir::CalcValue::Field(_))) {
+        // Shapes corpus PR 2715 and 2687 alone measured; the pins below read none of them.
+        if !self.plain_conditions(rec, t, pos)? || temporary || key_field.is_none() {
             assume(Assumption::FlowfieldSumValidateRules);
         }
         let current = {
@@ -205,6 +205,10 @@ impl Session {
         // afterwards (corpus:"FFM Ops Tests"/FlowFieldValidate_ValueAndTrigger_Group1 NSumF: Validate with 5.5, CalcFields gives 5.5;
         // al-runner issue 7422), also when the value and the sum are both not 0 (corpus:"FFM NSum Tests"/NSum_SumThree_ValidateEight).
         let diff = if calc.negate { *cur - *new } else { *new - *cur };
+        // The pins of a negated sum with a sum that is not 0 change it; the unchanged value is corpus PR 2715.
+        if calc.negate && diff.is_zero() && !cur.is_zero() {
+            assume(Assumption::FlowfieldSumValidateRules);
+        }
         // No row when the value is the sum already (corpus:"LT DI FW Write Tests"/DI_ValidateSumFlowFieldSourceRow `p1 same src`).
         if !diff.is_zero() {
             let Some(at) = calc.field else {
@@ -235,9 +239,49 @@ impl Session {
         Ok(())
     }
 
-    /// The values the where-conditions of the Sum FlowField at `pos` give the new source row: a `field()` of a normal field
-    /// its value, a `const()` the constant, a `filter()` and a FlowFilter the lower end of what it permits, or BC's error
-    /// (corpus:"LT DI FW Write Tests"/DI_ValidateSumFlowFieldSourceRow; corpus PR 2715).
+    /// Refuses a FlowFilter that a condition reads with filters in two filter groups: CalcFields reads one of them, so the
+    /// sum is wrong (al-runner issue 12242). Returns whether every condition is one the pins cover: a `field()` of a stored
+    /// field, or of a FlowFilter with no filter, one value or a closed range.
+    fn plain_conditions(&mut self, rec: &Rec, t: &TableDef, pos: usize) -> Result<bool, Signal> {
+        let engine = self.engine.clone();
+        let schema = engine.program.objects[t.object as usize].table.as_ref().expect("table");
+        let f = &schema.fields[pos];
+        let calc = f.calc.as_ref().expect("checked by validate_flowfield");
+        let two_groups = |q: usize| rec.borrow().filters.iter().filter(|x| x.field == q).count() > 1;
+        let mut plain = true;
+        for c in &calc.conds {
+            let (q, is_field) = match c.value {
+                ir::CalcValue::Field(q) => (q, true),
+                ir::CalcValue::UpperLimit(q) | ir::CalcValue::FieldFilter(q) => (q, false),
+                ir::CalcValue::Const(_) | ir::CalcValue::Filter(_) => {
+                    plain = false;
+                    continue;
+                }
+            };
+            let other = &schema.fields[q];
+            let flow_field = !other.flow_filter && !other.stored;
+            // A parent FlowField may read any FlowFilter of the record.
+            if (other.flow_filter && two_groups(q))
+                || (flow_field && (0..schema.fields.len()).any(|p| schema.fields[p].flow_filter && two_groups(p)))
+            {
+                return refuse(f, "a FlowFilter with filters in two filter groups");
+            }
+            let one_range = rec
+                .borrow()
+                .filters
+                .iter()
+                .find(|x| x.field == q)
+                .is_none_or(|x| matches!(x.expr, FilterExpr::Eq(_) | FilterExpr::Range(Some(_), Some(_))));
+            plain &= is_field && !flow_field && (!other.flow_filter || one_range);
+        }
+        Ok(plain)
+    }
+
+    /// The values the where-conditions of the Sum FlowField at `pos` give the new source row: a `field()` its value (a parent
+    /// FlowField calculated first), a `const()` the constant, a `field(upperlimit())` the upper bound, a `filter()`, a
+    /// `field(filter())` and a FlowFilter the lower end of what it permits, or BC's error
+    /// (corpus:"LT DI FW Write Tests"/DI_ValidateSumFlowFieldSourceRow; corpus PR 2715 and 2687).
+    /// [`Session::plain_conditions`] has refused two filter groups.
     fn condition_values(&mut self, rec: &Rec, t: &TableDef, pos: usize) -> Result<Sets, Signal> {
         let engine = self.engine.clone();
         let schema = engine.program.objects[t.object as usize].table.as_ref().expect("table");
@@ -246,21 +290,10 @@ impl Session {
         let src = &engine.program.objects[calc.table].table.as_ref().expect("table").fields;
         let is_field = |c: &ir::CalcCond| matches!(c.value, ir::CalcValue::Field(_));
         let twice = |c: &ir::CalcCond| calc.conds.iter().filter(|d| d.field == c.field).count() > 1;
-        for c in &calc.conds {
-            match c.value {
-                ir::CalcValue::UpperLimit(_) | ir::CalcValue::FieldFilter(_) => {
-                    return refuse(f, "a field(upperlimit()) or field(filter()) condition");
-                }
-                ir::CalcValue::Field(q) if !schema.fields[q].flow_filter && !schema.fields[q].stored => {
-                    return refuse(f, "a where-condition on a FlowField");
-                }
-                _ => {}
-            }
-            if !is_field(c) && twice(c) {
-                return refuse(f, "two conditions on one field");
-            }
+        if calc.conds.iter().any(|c| !is_field(c) && twice(c)) {
+            return refuse(f, "two conditions on one field");
         }
-        // `const()` and `filter()` are read as CalcFields reads them.
+        // `const()`, `filter()` and `field(filter())` are read as CalcFields reads them.
         let filters = match calc.conds.iter().all(is_field) {
             true => Vec::new(),
             false => self.calc_filters(rec, calc, &mut Vec::new())?,
@@ -272,42 +305,71 @@ impl Session {
         let mut errors = Vec::new();
         for c in &calc.conds {
             let sty = &src[c.field].ty;
+            let code = |t: &RtType| matches!(t, RtType::Code(_));
             let parsed = || filters.iter().find(|x| x.field == c.field).map(|x| x.expr.clone());
+            let flow_filter = |q: usize| {
+                rec.borrow()
+                    .filters
+                    .iter()
+                    .find(|x| x.field == q)
+                    .map(|x| x.expr.clone())
+            };
             let (expr, from_flow_filter) = match &c.value {
                 ir::CalcValue::Const(_) => match parsed() {
-                    Some(FilterExpr::Eq(v)) if matches!(sty, RtType::Code(_) | RtType::Boolean) => {
+                    Some(FilterExpr::Eq(v))
+                        if matches!(sty, RtType::Boolean | RtType::Integer | RtType::Option(_)) || code(sty) =>
+                    {
                         sets.values.push((c.field, v));
                         continue;
                     }
-                    _ => return refuse(f, "a const() condition on a field that is no Code or Boolean"),
+                    _ => return refuse(f, "a const() condition on a field of a type that is not measured"),
                 },
                 ir::CalcValue::Filter(_) => match parsed() {
                     Some(e) => (e, false),
                     None => return refuse(f, "a filter() condition that keeps every row"),
                 },
-                ir::CalcValue::Field(q) if schema.fields[*q].flow_filter => {
-                    let set: Vec<FilterExpr> = rec
-                        .borrow()
-                        .filters
-                        .iter()
-                        .filter(|x| x.field == *q)
-                        .map(|x| x.expr.clone())
-                        .collect();
-                    match set.as_slice() {
-                        [] => continue,
-                        [e] => (e.clone(), true),
-                        _ => return refuse(f, "a FlowFilter with filters in two filter groups"),
+                // A blank text filters nothing and gives nothing.
+                ir::CalcValue::FieldFilter(q)
+                    if !schema.fields[*q].flow_filter && code(&schema.fields[*q].ty) && code(sty) =>
+                {
+                    match parsed() {
+                        Some(e) => (e, false),
+                        None => continue,
                     }
                 }
+                ir::CalcValue::UpperLimit(q) if *sty == RtType::Date => match flow_filter(*q) {
+                    None => continue,
+                    Some(FilterExpr::Eq(v) | FilterExpr::Range(Some(_), Some(v))) => {
+                        sets.values.push((c.field, ops::convert(v, sty)?));
+                        continue;
+                    }
+                    Some(_) => return refuse(f, "a field(upperlimit()) of a filter that is not one value or a range"),
+                },
+                ir::CalcValue::UpperLimit(_) | ir::CalcValue::FieldFilter(_) => {
+                    return refuse(
+                        f,
+                        "a field(upperlimit()) or field(filter()) condition of a type that is not measured",
+                    );
+                }
+                ir::CalcValue::Field(q) if schema.fields[*q].flow_filter => match flow_filter(*q) {
+                    None => continue,
+                    Some(e) => (e, true),
+                },
                 ir::CalcValue::Field(q) => {
-                    let v = rec.borrow().fields[*q].clone();
+                    let parent = &schema.fields[*q];
+                    let v = if parent.stored {
+                        rec.borrow().fields[*q].clone()
+                    } else if code(&parent.ty) && code(sty) {
+                        self.check_calc_field(t.object as usize, *q)?;
+                        self.calc_value(rec, *q)?
+                    } else {
+                        return refuse(f, "a where-condition on a FlowField that is no Code");
+                    };
                     sets.values.push((c.field, ops::convert(v, sty)?));
                     continue;
                 }
-                ir::CalcValue::UpperLimit(_) | ir::CalcValue::FieldFilter(_) => unreachable!("refused above"),
             };
-            let code_or_integer = matches!(sty, RtType::Code(_) | RtType::Integer);
-            let closed = matches!(&expr, FilterExpr::Eq(_) | FilterExpr::Range(Some(_), Some(_)));
+            let code_or_integer = code(sty) || *sty == RtType::Integer;
             // One value or a closed range: any type through a FlowFilter (main's answer), also Date through filter().
             let permitted = match &expr {
                 FilterExpr::Eq(v) | FilterExpr::Range(Some(v), Some(_))
@@ -318,9 +380,6 @@ impl Session {
                 _ if code_or_integer => permitted(&expr),
                 _ => Permitted::Unmeasured,
             };
-            if !closed || !from_flow_filter {
-                assume(Assumption::FlowfieldSumValidateRules);
-            }
             match permitted {
                 Permitted::Value(v) => sets.values.push((c.field, ops::convert(v, sty)?)),
                 Permitted::Error => errors.push(expr),
@@ -350,7 +409,16 @@ impl Session {
         let measured = match src_t.keys[0].as_slice() {
             [k] => matches!(
                 src_t.fields[*k].ty,
-                RtType::Code(_) | RtType::Guid | RtType::Option(_) | RtType::BigInteger
+                RtType::Code(_)
+                    | RtType::Text(_)
+                    | RtType::Guid
+                    | RtType::Option(_)
+                    | RtType::BigInteger
+                    | RtType::Decimal
+                    | RtType::Boolean
+                    | RtType::Date
+                    | RtType::DateTime
+                    | RtType::Time
             ),
             key => !key.is_empty(),
         };
@@ -428,8 +496,9 @@ fn permitted(e: &FilterExpr) -> Permitted {
             [F::Eq(v), F::Ne(x)] | [F::Ne(x), F::Eq(v)] if order(v, x).is_some_and(Ordering::is_ne) => Permitted::Error,
             _ => lowest_of_union(parts),
         },
-        // `A..C&<>B`, `A..C&<>A`, `<>A&A..C`.
+        // `<>A&<>B` (corpus PR 2687), `A..C&<>B`, `A..C&<>A`, `<>A&A..C`.
         F::And(parts) => match parts.as_slice() {
+            [F::Ne(_), F::Ne(_)] => Permitted::Error,
             [F::Range(Some(a), Some(b)), F::Ne(x)] | [F::Ne(x), F::Range(Some(a), Some(b))] => {
                 match (order(a, x), order(x, b)) {
                     (Some(Ordering::Equal), Some(Ordering::Less)) => Permitted::Value(b.clone()),
