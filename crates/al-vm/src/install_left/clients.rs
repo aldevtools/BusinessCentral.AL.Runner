@@ -35,6 +35,8 @@ pub(crate) fn ui_left_as_new(ui: &UiState) -> bool {
         clientless_login_skipped: _,
         // Set only around a test codeunit's OnRun (`Session::in_test_onrun`), which install code never is.
         in_test_onrun: _,
+        // Set only while a part's close subscriber runs (`pages/part_close_order.rs`), and put back after it.
+        dialogs_blocked: _,
     } = ui;
     // `on`: set from the run's session flags, the same in every session of the run.
     let crate::dev_endpoint_ui::DevEndpointUi { on: _, answered } = dev_endpoint;

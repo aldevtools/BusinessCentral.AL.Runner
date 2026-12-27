@@ -1,5 +1,5 @@
 //! The order in which a close asks and closes the open parts of a page (al-runner issue 11616), and what a refusal of a part
-//! does to that close. Entry points: `ask_parts_at_close`, called by `close_with`, and `measured_route`, the one condition
+//! does to that close. Entry points: `ask_parts_at_close`, called by `close_with`, and `close_route`, the one condition
 //! of the measured order.
 //!
 //! - Measured, assumption `part-close-order-last-first`: BC walks the layout from its end. The parts of the FactBoxes area
@@ -57,7 +57,7 @@ enum Route {
 impl Session {
     /// The measured route of this close of `st`, `parts` its open parts; `None` for every other host, run form, action or
     /// part, which keep the earlier order.
-    fn measured_route(&self, st: &St, parts: &[St], asked: &CloseAsked) -> Option<Route> {
+    fn close_route(&self, st: &St, parts: &[St], asked: &CloseAsked) -> Option<Route> {
         let engine = self.engine();
         // A page that declares no PageType is a Card.
         let page_type = |page: &St| match engine.object_facts[page.borrow().object as usize].page_type_lower() {
@@ -106,15 +106,6 @@ impl Session {
         (host.opened_by_test && (close || ok)).then_some(Route::TestOpened)
     }
 
-    /// Whether `part` of `st` is declared in the layout's `area(FactBoxes)`.
-    fn part_in_factboxes(&self, st: &St, part: &St) -> bool {
-        let host = st.borrow();
-        let engine = self.engine();
-        host.parts
-            .iter()
-            .any(|(idx, p)| std::rc::Rc::ptr_eq(p, part) && page_of(&engine, st).controls[*idx].factbox)
-    }
-
     /// Puts the open `parts` of `st` into the order the close asks and closes them, and asks each one with the action None.
     /// `false`: a part refused, the page stays open.
     pub(in crate::pages) fn ask_parts_at_close(
@@ -123,7 +114,7 @@ impl Session {
         parts: &mut [St],
         asked: &CloseAsked,
     ) -> Result<bool, Signal> {
-        let route = self.measured_route(st, parts, asked);
+        let route = self.close_route(st, parts, asked);
         if route == Some(Route::ModalOk) && asked.by_ok() {
             st.borrow_mut().close.measured_ok_asks();
         }
