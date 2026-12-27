@@ -179,7 +179,7 @@ fn find_first_compares_filter_values_cut() {
     assert!(take_hits().contains(&Assumption::DecimalColumnCutsTwentyPlaces));
 }
 
-// corpus-pr2655:DecimalKeyCutStoredValue.al:39-66 (`Insert_EveryColumnKeyOrNotHoldsTwentyDecimals`, column `NoKey`): the inserted
+// corpus PR 2655 DecimalKeyCutStoredValue.al:39-66 (`Insert_EveryColumnKeyOrNotHoldsTwentyDecimals`, column `NoKey`): the inserted
 // 0.0000000000123456789199999999 reads back as 0.00000000001234567891 from a field no key holds.
 #[test]
 fn a_field_no_key_holds_is_cut_too() {

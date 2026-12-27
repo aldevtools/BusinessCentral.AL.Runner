@@ -1,6 +1,6 @@
 //! What the SQL `decimal(38,20)` column behind a Decimal field of a database table does to its values: it holds 20
 //! decimals and cuts the rest toward zero. Not pinned by the corpus submodule yet: every cut runs through the assumption entry
-//! `decimal-column-cuts-twenty-places` (corpus-pr2547:DecimalKeyCutShapeTables.al, corpus-pr2655:DecimalKeyCutStoredValue.al). One rule for every
+//! `decimal-column-cuts-twenty-places` (corpus PR 2547 DecimalKeyCutShapeTables.al, corpus PR 2655 DecimalKeyCutStoredValue.al). One rule for every
 //! stored Decimal field ([`column`]): what every writer stores and what every lookup, scan position and filter compares. A temporary table
 //! keeps the values as they are.
 
@@ -11,7 +11,7 @@ use al_builtins::value::{RtType, Value};
 use al_data::TableDef;
 use rust_decimal::{Decimal, RoundingStrategy};
 
-/// `d` as the column holds it, when that differs from `d`: cut toward zero after the 20th decimal (corpus-pr1427:RcAGetFind.al:749-778,
+/// `d` as the column holds it, when that differs from `d`: cut toward zero after the 20th decimal (corpus PR 1427 RcAGetFind.al:749-778,
 /// 1000 / 3600000 reads back as 0.00027777777777777777, 0.000000000000000000019 as 0.00000000000000000001). A value with at
 /// most 20 decimals costs one compare.
 fn cut(d: &Decimal) -> Option<Decimal> {
