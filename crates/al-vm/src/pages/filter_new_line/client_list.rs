@@ -181,7 +181,10 @@ impl Session {
                 }
                 let first_drops = how == PageMethod::First && list.items.len() < len;
                 let one_held_drop = len == list.items.len() + 1 && list.stored.is_none();
-                if first_drops && !self.stays_on_left_row() && !(one_held_drop && self.only_row_of_the_view(st, list, to)?) {
+                if first_drops
+                    && !self.stays_on_left_row()
+                    && !(one_held_drop && self.only_row_of_the_view(st, list, to)?)
+                {
                     return unsupported(UPDATE_ON_NO_ROW);
                 }
                 Self::leaves_line(st);
