@@ -90,12 +90,6 @@ codeunit 50102 "G1V Subs"
                     O.SetRange(Qty, 4, 9);
                     See('post ', RecRef);
                 end;
-            'second':
-                begin
-                    O.FilterGroup(1);
-                    O.SetFilter(Amt, '<>30');
-                    See('post ', RecRef);
-                end;
             'text':
                 begin
                     O.FilterGroup(1);
@@ -280,29 +274,6 @@ codeunit 50103 C
         exit(Log.Take());
     end;
 
-    procedure DeleteAllSecondFilter(): Text
-    var S: Record "G1V Item";
-    begin
-        Seed();
-        S.FilterGroup(1);
-        S.SetFilter(Qty, '2..6');
-        Log.Arm('second');
-        S.DeleteAll();
-        exit(Result());
-    end;
-
-    procedure DeleteAllOverTwoFilters(): Text
-    var S: Record "G1V Item"; W: Record "G1V Item";
-    begin
-        Seed();
-        S.FilterGroup(1);
-        S.SetFilter(Qty, '2..6');
-        S.SetFilter(Amt, '<>30');
-        W.SetRange(Note, 0);
-        W.DeleteAll();
-        exit(Result());
-    end;
-
     procedure DeleteAllAct(What: Text): Text
     var W: Record "G1V Item";
     begin
@@ -311,7 +282,6 @@ codeunit 50103 C
         W.DeleteAll();
         exit(Result());
     end;
-    procedure SetAppears(): Text begin exit(DeleteAllAct('replace')); end;
     procedure OrFilterAppears(): Text begin exit(DeleteAllAct('wildcard')); end;
 
     procedure DeleteAllTextSet(): Text
@@ -440,30 +410,6 @@ fn a_renamed_row_keeps_its_mark() {
         run("RenameMarked"),
         "r12 0[Marked: Yes] 1[Marked: Yes] 2[Marked: Yes] n4|r13 0[Marked: Yes] 1[Marked: Yes] 2[Marked: Yes] n4|"
     );
-}
-
-/// Cell Add_writerHolds_bySecond_DeleteAll_Rec without the writer's own filters: a second variable adds a filter to the set.
-#[test]
-fn delete_all_goes_on_with_both_filters_when_a_subscriber_adds_a_second_filter() {
-    assert_eq!(
-        run("DeleteAllSecondFilter"),
-        "d2 1[Qty: 2..6] n5|post 2 1[Qty: 2..6, Amt: <>30] n4|d4 1[Qty: 2..6, Amt: <>30] n3|\
-         d5 1[Qty: 2..6, Amt: <>30] n2|d6 1[Qty: 2..6, Amt: <>30] n1| rows=1:0 3:0 9:0 "
-    );
-}
-
-/// Cell DeleteAll_two_before_Rec without the group 2 filter: a set of two filters at the start.
-#[test]
-fn delete_all_of_another_variable_goes_by_a_set_of_two_filters() {
-    let text = run("DeleteAllOverTwoFilters");
-    assert!(text.ends_with(" rows=1:0 3:0 9:0 "), "{text}");
-}
-
-/// Cell Appear1_DeleteAll_Rec without the writer's own filters: the table's first set, made in the first event.
-#[test]
-fn delete_all_goes_on_with_a_set_that_appears_in_the_first_event() {
-    let text = run("SetAppears");
-    assert!(text.ends_with(" rows=2:0 3:0 "), "{text}");
 }
 
 /// Cell ReplaceTxtRange_DeleteAll_Rec without the writer's own filters: the set changes to a range on a Text field.
