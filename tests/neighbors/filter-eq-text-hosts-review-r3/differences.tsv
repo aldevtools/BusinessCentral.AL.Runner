@@ -19,3 +19,5 @@ PB Tests::SUBVIEW_Next	ASSUMED filter-stay-parts
 PB Tests::DROP0_GoToKey	ASSUMED filter-stay-parts
 PB Tests::KEEP0_GoToKey	ASSUMED filter-stay-parts the filter of OnOpenPage is dropped on a host that opens without a row, XA HXO Tests F_OTHKEY
 PB Tests::KEEP0_Next	ASSUMED filter-stay-parts the filter of OnOpenPage is dropped on a host that opens without a row, XA HXO Tests F_OTHKEY
+PB Unmeasured Tests::UNREL_Fill	ASSUMED filter-stay-parts same reads as main at the fill; the id comes from the blank read at the open over an empty table
+PB Unmeasured Tests::MIXED_Fill	ASSUMED filter-stay-parts same reads as main at the fill; the id comes from the blank read at the open over an empty table
