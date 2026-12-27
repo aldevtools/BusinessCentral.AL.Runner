@@ -18,6 +18,7 @@
 //! "Period Name" (docs/probes-needed.md, "Date table: Period Invariant Name").
 
 use super::{blank, option, pos, ranges, refused};
+use crate::platform::set;
 use al_builtins::filter::FieldFilter;
 use al_builtins::format::{civil_from_day, day_from_civil};
 use al_builtins::value::Value;
@@ -164,13 +165,13 @@ fn row(t: &TableDef, ty: i64, start: i64) -> Row {
         _ => (i64::from(y), y.to_string()),
     };
     let mut r = blank(t);
-    r[pos(t, PERIOD_TYPE)] = option(t, PERIOD_TYPE, ty as i32);
-    r[pos(t, PERIOD_START)] = Value::Date(start as i32, false);
+    set!(r, t, PERIOD_TYPE, option(t, PERIOD_TYPE, ty as i32));
+    set!(r, t, PERIOD_START, Value::Date(start as i32, false));
     // "Period End" is a closing date (corpus:"Test Date Virtual Table"/Record_Date_PeriodTypeMonth_February2024_EndsOnTheLeapDay, corpus:"Test Date Virtual Table"/Record_Date_PeriodTypeQuarter_CarriesQuarterNumber).
-    r[pos(t, PERIOD_END)] = Value::Date(end as i32, true);
-    r[pos(t, PERIOD_NO)] = Value::Integer(no as i32);
-    r[pos(t, PERIOD_NAME)] = Value::Text(name.clone().into());
-    r[pos(t, PERIOD_INVARIANT_NAME)] = Value::Text(name.into());
+    set!(r, t, PERIOD_END, Value::Date(end as i32, true));
+    set!(r, t, PERIOD_NO, Value::Integer(no as i32));
+    set!(r, t, PERIOD_NAME, Value::Text(name.clone().into()));
+    set!(r, t, PERIOD_INVARIANT_NAME, Value::Text(name.into()));
     r
 }
 
@@ -191,7 +192,7 @@ struct Plan<'a> {
 }
 
 fn plan<'a>(t: &TableDef, filters: &'a [FieldFilter]) -> Result<Plan<'a>, StoreError> {
-    let (p_ty, p_start) = (pos(t, PERIOD_TYPE), pos(t, PERIOD_START));
+    let (p_ty, p_start) = (pos(t, PERIOD_TYPE)?, pos(t, PERIOD_START)?);
     let err = |e: String| refused(format!("Date: {e}"));
     Ok(Plan {
         types: ranges::of_field(filters, p_ty, &num, 0, 4).map_err(err)?,
@@ -287,6 +288,7 @@ pub(super) fn count(t: &TableDef, filters: &[FieldFilter]) -> Result<usize, Stor
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::platform::cell;
 
     fn d(y: i32, m: u32, day: u32) -> i64 {
         i64::from(day_from_civil(y, m, day))
@@ -317,14 +319,15 @@ mod tests {
     #[test]
     fn iso_week_numbers_and_names() {
         let t = test_table();
+        let at = |r: &Row, id: u32| cell(&t, r, id).expect("a column of the test table").clone();
         let r = row(&t, 1, d(2026, 1, 19));
-        assert!(matches!(r[pos(&t, PERIOD_NO)], Value::Integer(4)));
-        assert!(matches!(&r[pos(&t, PERIOD_NAME)], Value::Text(n) if n == "4"));
+        assert!(matches!(at(&r, PERIOD_NO), Value::Integer(4)));
+        assert!(matches!(at(&r, PERIOD_NAME), Value::Text(n) if &*n == "4"));
         let r = row(&t, 0, d(2026, 1, 25));
-        assert!(matches!(r[pos(&t, PERIOD_NO)], Value::Integer(7)));
-        assert!(matches!(&r[pos(&t, PERIOD_NAME)], Value::Text(n) if n == "Sunday"));
+        assert!(matches!(at(&r, PERIOD_NO), Value::Integer(7)));
+        assert!(matches!(at(&r, PERIOD_NAME), Value::Text(n) if &*n == "Sunday"));
         let r = row(&t, 2, d(2024, 2, 1));
-        assert!(matches!(r[pos(&t, PERIOD_END)], Value::Date(e, true) if i64::from(e) == d(2024, 2, 29)));
+        assert!(matches!(at(&r, PERIOD_END), Value::Date(e, true) if i64::from(e) == d(2024, 2, 29)));
     }
 
     fn test_table() -> TableDef {

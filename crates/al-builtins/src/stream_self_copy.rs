@@ -106,6 +106,7 @@ fn current(buf: &BlobBuf) -> Option<(usize, Phase)> {
 
 /// `CreateOutStream`: the streams of the Blob share the new stream's write position.
 pub(crate) fn open(buf: &mut BlobBuf) {
+    crate::stream_copy_cut::opened(buf);
     if buf.shared_pos.is_some_and(|p| p.phase == Phase::AfterTempCalc) {
         buf.shared_pos = None;
         return;
@@ -189,6 +190,16 @@ pub(crate) fn carry<T>(
         set(&mut buf, at, phase);
     }
     Ok(done)
+}
+
+/// Puts `bytes` in the place of what `buf` holds, the position its streams share at `shared`, if any (`stream_after_stop`).
+pub(crate) fn put_bytes(buf: &mut BlobBuf, bytes: Vec<u8>, shared: Option<usize>) {
+    let phase = valid(buf).map_or(Phase::Out, |p| p.phase);
+    buf.shared_pos = None;
+    buf.bytes = bytes;
+    if let Some(at) = shared {
+        set(buf, at, phase);
+    }
 }
 
 /// Where the copy from `src` into `out` starts reading, when both are streams of one Blob, else `None` (main's copy from the

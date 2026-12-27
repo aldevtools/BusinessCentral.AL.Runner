@@ -58,13 +58,13 @@ pub(crate) fn copy_stream(ctx: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Val
     if ctx.company_build()
         && let Some(mark) = carried_mark_of_in(&a[1])
     {
-        let out = copy_target(&mut a[0])?;
+        let (out, _) = copy_target(&mut a[0])?;
         mark_carried(&out, mark);
         return Ok(Value::Boolean(true));
     }
     // A placeholder report output is copied byte for byte and the copy carries its mark (ADR-040 amendment 2026-11-11).
     if let Some(mark) = crate::placeholder_output::of_in(&a[1]) {
-        let out = copy_target(&mut a[0])?;
+        let (out, _) = copy_target(&mut a[0])?;
         // A source that shows nothing (drained, never loaded, cleared) gives nothing, and the target is no output and takes
         // no mark: a marked empty buffer would say its size is greater than 0 (corpus:"LT StT CopyStream"/CopyFromMidPosition,
         // a copy takes the bytes from the source's position; corpus:"Test Blob"/Blob_CopyStream_WithoutCalcFields_DestinationIsEmpty).
@@ -87,13 +87,18 @@ pub(crate) fn copy_stream(ctx: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Val
         }
         return Ok(Value::Boolean(true));
     }
-    let out = copy_target(&mut a[0])?;
+    let (out, enc) = copy_target(&mut a[0])?;
     let mut call_stack = false;
-    let mut cuts = false;
+    let mut end = crate::stream_copy_cut::End::Kept;
     let (start, bytes) = with_in(Some(&mut a[1]), |s| {
-        cuts = crate::stream_borrowed::copy_cuts(&out, s);
+        crate::stream_after_stop::before_whole_copy(&out, enc, s);
+        end = crate::stream_copy_cut::end(&out, s);
+        if end == crate::stream_copy_cut::End::AfterGZip {
+            // The cut goes by the stream's position, main's unless the copy is measured after a stop.
+            crate::stream_after_stop::before_other_writer(&out);
+        }
         let start = crate::stream_self_copy::shared_start(&out, s);
-        call_stack = s.copies_call_stack_text(s.pos, s.len().saturating_sub(s.pos));
+        call_stack = s.copies_call_stack_text(s.pos.get(), s.len().saturating_sub(s.pos.get()));
         // A resource or legacy layout stream at its start stays there (`stream_resource_copy`).
         let rest = if crate::stream_resource_copy::stays_after_whole_copy(s) {
             s.rest()
@@ -130,9 +135,7 @@ pub(crate) fn copy_stream(ctx: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Val
         }
         None => {
             write_bytes(&out, &bytes);
-            if cuts {
-                crate::stream_borrowed::cut_after_copy(&out);
-            }
+            crate::stream_copy_cut::cut(&out, &a[0], end);
             crate::stream_call_stack::carry(&out, call_stack, &bytes);
         }
     }
@@ -140,10 +143,10 @@ pub(crate) fn copy_stream(ctx: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Val
 }
 
 /// The buffer a `CopyStream` writes into: what it holds from now on came through a copy (`BlobBuf::saved_mark`).
-fn copy_target(out: &mut Value) -> Result<BlobRef, Signal> {
-    let (out, _) = out_buf(Some(out))?;
+fn copy_target(out: &mut Value) -> Result<(BlobRef, Encoding), Signal> {
+    let (out, enc) = out_buf(Some(out))?;
     out.borrow_mut().saved_output = None;
-    Ok(out)
+    Ok((out, enc))
 }
 
 /// `CopyStream(OutStream, InStream, BytesToRead)` (corpus:"LT StT CopyStream"): a count the source still holds copies that many
@@ -163,17 +166,18 @@ fn copy_stream_count(ctx: &mut dyn Ctx, a: &mut [Value]) -> NResult {
         return unsupported("CopyStream with a byte count of content carried unread (not pinned)");
     }
     let used = ctx.ret_used();
-    let out = copy_target(&mut a[0])?;
+    let (out, _) = copy_target(&mut a[0])?;
     let mut detached = false;
     let mut call_stack = false;
     let bytes = with_in(Some(&mut a[1]), |s| {
         // One Blob's streams share one position (`stream_self_copy`): the copy reads from it and writes after what it read.
         let shared = if n > 0 {
+            crate::stream_after_stop::before_counted_copy(&out, s);
             crate::stream_self_copy::shared_start(&out, s)
         } else {
             None
         };
-        let from = shared.map_or(s.pos, |start| start.at);
+        let from = shared.map_or(s.pos.get(), |start| start.at);
         let left = s.len().saturating_sub(from);
         // A shared start answers for an empty Blob too (a stored row read without CalcFields, StoredRowGet_CopyCount3_Error: the
         // error below), so the empty-stream answers of main apply only without one.
@@ -228,12 +232,12 @@ fn copy_stream_count(ctx: &mut dyn Ctx, a: &mut [Value]) -> NResult {
                 // The copy-from InStream stands at p + 2n afterwards, Position 2n + 1 from 0 (corpus PR 1978
                 // ImageHandlerSelfCopyAfterCount.al, Counts 3 to 5 on Blobs of 6 and 10 bytes, after a read of 2 and after
                 // WriteText('X'): AfterCount_*; the copy writes at p + n, so p + 2n is where it stopped writing).
-                s.pos = p + 2 * n;
+                s.pos.set(p + 2 * n);
                 buf.visible()[p..p + n].to_vec()
             }
             None => {
                 let taken = s.rest()[..n].to_vec();
-                s.pos += n;
+                s.pos.advance(n);
                 taken
             }
         };

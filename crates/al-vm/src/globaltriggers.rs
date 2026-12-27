@@ -23,12 +23,13 @@
 //! and session (AL Runner reads that in BC's `GetTriggersOnTable`); that `Insert(false)` and the
 //! other `RunTrigger = false` writes raise the database events too.
 //!
-//! Entry points: `global_setup`, `global_enabled`, `global_trigger`, `end_install_session_setups`,
+//! Entry points: `global_setup`, `global_enabled`, `global_answered_off`, `global_trigger`, `end_install_session_setups`,
 //! `write_raises_no_global_event`.
 
 use crate::Session;
 use crate::dispatch::EventCall;
 use crate::records::Rec;
+use crate::records::delete_all_order::RowPlace;
 use al_builtins::describe::Describe;
 use al_builtins::native::{Signal, unsupported};
 use al_builtins::value::Value;
@@ -37,6 +38,9 @@ use al_data::TableDef;
 /// What the subscribers of `Global Triggers` answered for one table.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct GlobalSetup {
+    /// The subscribers were asked and returned. `false` while they are being asked, and for a table noted as asked without
+    /// an ask (`setup_ask_cells.rs`).
+    pub answered: bool,
     /// `GetGlobalTableTriggerMask` has the Rename bit.
     pub global_rename: bool,
     /// `GetGlobalTableTriggerMask` answered 4 and OnDatabaseDelete is the one database event on, for a normal table of an
@@ -53,6 +57,12 @@ pub(crate) struct GlobalSetup {
     /// ([`Session::reads_again`]).
     pub held: crate::held_login::AskReads,
 }
+
+/// The answers and the failed asks the session holds, per table (`EventState::global_setups`, `EventState::failed_asks`).
+pub(crate) type Asked = (
+    std::collections::HashMap<usize, GlobalSetup>,
+    std::collections::HashMap<usize, (crate::MarkedUses, crate::setup_ask_cells::AskFrame)>,
+);
 
 impl GlobalSetup {
     /// What the subscribers answered: the trigger bits, without what the ask read (`uses`, `held`).
@@ -123,6 +133,16 @@ impl Session {
         self.events.failed_asks.clear();
     }
 
+    /// The trigger setups the session asked for so far ([`Session::put_back_trigger_setups`]).
+    pub(crate) fn trigger_setups_asked(&self) -> Asked {
+        (self.events.global_setups.clone(), self.events.failed_asks.clone())
+    }
+
+    /// The asks made since [`Session::trigger_setups_asked`] gave `asked` are undone: the next write of such a table asks again.
+    pub(crate) fn put_back_trigger_setups(&mut self, asked: Asked) {
+        (self.events.global_setups, self.events.failed_asks) = asked;
+    }
+
     /// The setup of table `t`, asking the subscribers the first time (BC caches it per session), with the codeunits whose
     /// marked state the ask read or wrote.
     pub(crate) fn global_setup(&mut self, t: &TableDef) -> Result<GlobalSetup, Signal> {
@@ -133,11 +153,20 @@ impl Session {
         }
         // A subscriber that writes the table it is asked about sees the table as not enabled.
         self.events.global_setups.insert(table, GlobalSetup::default());
-        let ((asked, uses), held) = self.held_reads_in(|s| s.marked_uses_in(|s| s.ask_global_setup(t)));
+        let ((asked, mut uses), held) = self.held_reads_in(|s| s.marked_uses_in(|s| s.ask_global_setup(t)));
         match asked {
             Ok(setup) => {
                 self.carry_ask_marks(&held);
-                let setup = GlobalSetup { uses, held, ..setup };
+                // The instances of a started session end with it, and `held` has their marks: a later take reads none of them.
+                if self.background_session {
+                    uses.read.clear();
+                }
+                let setup = GlobalSetup {
+                    answered: true,
+                    uses,
+                    held,
+                    ..setup
+                };
                 self.events.global_setups.insert(table, setup.clone());
                 Ok(setup)
             }
@@ -272,6 +301,22 @@ impl Session {
             .is_some_and(|s| !s.delete_mask && !s.raises(op))
     }
 
+    /// Whether the setup was asked for table `t` and turned `op` on.
+    pub(crate) fn global_known_on(&self, t: &TableDef, op: GlobalOp) -> bool {
+        (self.events.global_setups.get(&(t.object as usize))).is_some_and(|s| s.raises(op))
+    }
+
+    /// Whether the subscribers of `Global Triggers` answered for table `t` earlier in this session and left every event
+    /// off. It never asks. The answer is taken as [`Session::global_setup`] takes it, with what the ask read.
+    pub(crate) fn global_answered_off(&mut self, t: &TableDef) -> Result<bool, Signal> {
+        let off = (self.events.global_setups.get(&(t.object as usize)))
+            .is_some_and(|s| s.answered && !s.answer().contains(&true));
+        if off {
+            self.global_setup(t)?;
+        }
+        Ok(off)
+    }
+
     /// Whether database events are on for `op` on table `t`.
     pub(crate) fn global_enabled(&mut self, t: &TableDef, op: GlobalOp) -> Result<bool, Signal> {
         if !self.engine.events.has_global_triggers {
@@ -395,7 +440,9 @@ impl Session {
             // A table without a declared id is refused before its events are raised (`object_ids::declared_id`).
             crate::object_ids::declared_id(self.engine.program.objects[t.object as usize].id)?;
             match op {
-                GlobalOp::Delete => self.in_row_database_delete(|s| s.raise_global(&call, &mut args))?,
+                GlobalOp::Delete => {
+                    self.in_row_place(RowPlace::DatabaseDelete, |s| s.raise_global(&call, &mut args))?
+                }
                 _ => self.raise_global(&call, &mut args)?,
             }
         }

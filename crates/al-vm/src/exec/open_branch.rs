@@ -220,7 +220,7 @@ impl Session {
         };
         if [a, b]
             .iter()
-            .any(|r| unknown_number::only_against_zero(&f.locals[*r as usize]))
+            .any(|r| unknown_number::only_compared(&f.locals[*r as usize]))
         {
             return Err(why);
         }

@@ -16,6 +16,7 @@ mod alt_cache;
 #[cfg(test)]
 mod alt_cache_tests;
 mod append_watch;
+pub use append_watch::WatchSaved;
 mod band;
 #[cfg(test)]
 mod collation_read_tests;
@@ -28,6 +29,8 @@ mod key_value_tests;
 mod order_carry;
 mod replace;
 mod row_changes;
+mod row_marks;
+pub use row_marks::{KeptState, RowMarks, add_kept_marks, add_state_marks, hold_row_marks, take_held_row_marks};
 mod row_writes;
 mod scan;
 mod shape;
@@ -262,15 +265,17 @@ pub struct MemStore {
     /// How many reads and writes of a table the store took ([`MemStore::accesses`], [`MemStore::writes`]). Shared by the
     /// clones of the store, so a snapshot put back does not lower them.
     counts: std::rc::Rc<AccessCounts>,
+    /// What the rows of a table rest on (`row_marks.rs`).
+    row_marks: Option<std::rc::Rc<row_marks::RowMarks>>,
     /// The store stands for the database ([`MemStore::as_database`]): a Decimal it keeps carries no trailing zeros.
     database: bool,
     /// The store holds the rows of a table connection ([`MemStore::as_table_connection`]), which BC does not read through SQL.
     connection: bool,
 }
 
-/// The tables [`MemStore::watch`] watches and the first of them that was read or written, and the window open on top
-/// of it ([`MemStore::watch_window`]) with the first of its tables accessed while it is open.
-#[derive(Debug, Default)]
+/// The tables [`MemStore::watch`] watches and the first of them that was read or written, and the windows open on top
+/// of it ([`MemStore::watch_window`]), innermost last, each with the first of its tables accessed while it is open.
+#[derive(Debug, Clone, Default)]
 struct Watch {
     tables: std::collections::BTreeSet<u32>,
     hit: Option<u32>,
@@ -282,7 +287,7 @@ struct Watch {
     appending: Option<u32>,
     /// The watched tables whose appends leave the key they took unmeasured ([`MemStore::watch_appends`]).
     unmeasured_keys: std::collections::BTreeSet<u32>,
-    window: Option<(std::collections::BTreeSet<u32>, Option<u32>)>,
+    windows: Vec<(std::collections::BTreeSet<u32>, Option<u32>)>,
     /// The watched tables accessed while each open recording runs ([`MemStore::watch_record`]), innermost last.
     recordings: Vec<std::collections::BTreeSet<u32>>,
     /// The watched tables an answer made from them was taken again ([`MemStore::watch_again`]), with no access.
@@ -1023,23 +1028,18 @@ impl MemStore {
 
     /// Opens a window on `tables`: [`MemStore::watch_window_end`] says which of them was accessed first while it is
     /// open. The watch ([`MemStore::watch`]) goes on as it was, and an access the watch noted before does not count.
+    /// Windows nest: an access counts for every open one.
     pub fn watch_window(&mut self, tables: std::collections::BTreeSet<u32>) {
-        match &self.watch {
-            Some(w) => w.borrow_mut().window = Some((tables, None)),
-            None => {
-                self.watch = Some(std::rc::Rc::new(std::cell::RefCell::new(Watch {
-                    window: Some((tables, None)),
-                    ..Default::default()
-                })))
-            }
-        }
+        let watch = self.watch.get_or_insert_default();
+        watch.borrow_mut().windows.push((tables, None));
     }
 
-    /// Closes the window of [`MemStore::watch_window`]: the first of its tables accessed while it was open, if any. A watch
-    /// that only held the window ends with it.
+    /// Closes the innermost window of [`MemStore::watch_window`]: the first of its tables accessed while it was open, if any.
+    /// A watch that only held windows ends with the last one.
     pub fn watch_window_end(&mut self) -> Option<u32> {
-        let hit = self.watch.as_ref()?.borrow_mut().window.take()?.1;
-        if self.watch.as_ref().is_some_and(|w| w.borrow().tables.is_empty()) {
+        let hit = self.watch.as_ref()?.borrow_mut().windows.pop()?.1;
+        let ended = |w: &Watch| w.tables.is_empty() && w.windows.is_empty();
+        if self.watch.as_ref().is_some_and(|w| ended(&w.borrow())) {
             self.watch = None;
         }
         hit
@@ -1093,9 +1093,9 @@ impl MemStore {
     /// Runs the read `f` of this store as no read: no access, write or store operation is counted and the watch sees nothing.
     /// For a reader that only looks (al-vm `capture/events.rs`, the rows the recorder of record events keeps).
     pub fn read_silently<R>(&mut self, f: impl FnOnce(&MemStore) -> R) -> R {
-        let watch = self.watch.take();
+        let (watch, marks) = (self.watch.take(), self.row_marks.take());
         let r = self.uncounted(|| f(self));
-        self.watch = watch;
+        (self.watch, self.row_marks) = (watch, marks);
         r
     }
 
@@ -1111,6 +1111,7 @@ impl MemStore {
 
     /// Notes an access to table `object` for the watch and the count of [`MemStore::accesses`].
     fn seen(&self, object: u32) {
+        self.raise_row_marks(object);
         self.counts.accesses.set(self.counts.accesses.get() + 1);
         if let Some(w) = &self.watch {
             let mut w = w.borrow_mut();
@@ -1122,8 +1123,8 @@ impl MemStore {
                     w.reads.insert(object);
                 }
             }
-            if let Some((tables, hit @ None)) = &mut w.window {
-                if tables.contains(&object) {
+            for (tables, hit) in &mut w.windows {
+                if hit.is_none() && tables.contains(&object) {
                     *hit = Some(object);
                 }
             }
@@ -1142,8 +1143,8 @@ impl MemStore {
             w.reads = w.tables.clone();
             let w = &mut *w;
             w.recordings.iter_mut().for_each(|r| r.extend(w.tables.iter().copied()));
-            if let Some((tables, hit @ None)) = &mut w.window {
-                *hit = tables.iter().next().copied();
+            for (tables, hit) in &mut w.windows {
+                *hit = hit.or(tables.iter().next().copied());
             }
         }
     }

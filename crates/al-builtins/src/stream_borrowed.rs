@@ -57,7 +57,7 @@ pub(crate) fn used_by_al(s: &mut InState) {
     let Some(blob) = s.live_blob().filter(|b| b.borrow().live_view.dotnet.is_some()).cloned() else {
         return;
     };
-    let (at, token) = (s.pos, s.borrowed.get_or_insert_default().token.clone());
+    let (at, token) = (s.pos.get(), s.borrowed.get_or_insert_default().token.clone());
     blob.borrow_mut().live_view.dotnet = Some(Stand {
         at,
         reader: Some(token),
@@ -76,14 +76,22 @@ pub fn left(buf: &mut BlobBuf, at: usize) {
 /// [`left`] for a stream at hand.
 pub fn left_in(s: &InState) {
     if let Some(blob) = s.live_blob().filter(|b| b.borrow().live_view.dotnet.is_some()) {
-        left(&mut blob.borrow_mut(), s.pos);
+        left(&mut blob.borrow_mut(), s.pos.get());
     }
 }
 
 /// Moves the stream to byte `at` outside `with_in`: .NET stands there too.
 pub fn move_to(s: &mut InState, at: usize) {
-    s.pos = at;
+    s.pos.set(at);
     left_in(s);
+}
+
+/// Where the stream stands before AL moves it, for [`put_at`]; `None` without a .NET position, so that asking does not count as a use
+/// of a position an import kept.
+pub(crate) fn stood_at(s: &InState) -> Option<usize> {
+    s.live_blob()
+        .is_some_and(|b| b.borrow().live_view.dotnet.is_some())
+        .then(|| s.pos.get())
 }
 
 /// `Base64Convert.ToBase64` reads the `InStream` `v` with `read`: which byte .NET stands at then depends on the BC version
@@ -93,7 +101,7 @@ pub(crate) fn read_by_base64<T>(
     v: &mut Value,
     read: impl FnOnce(&mut Value) -> Result<T, Signal>,
 ) -> Result<T, Signal> {
-    let before = in_state_of(v, |s| s.pos);
+    let before = in_state_of(v, |s| s.pos.get());
     let done = read(v)?;
     in_state_of(v, |s| {
         if let Some(blob) = s.live_blob().filter(|b| b.borrow().live_view.dotnet.is_some()) {
@@ -220,7 +228,7 @@ pub fn open(v: &Value) -> Option<Lent> {
         if b.read {
             assume(Assumption::GZipReadContent);
         }
-        dotnet_at(&blob, s.pos);
+        dotnet_at(&blob, s.pos.get());
         Some(Lent {
             token: b.token.clone(),
             blob: Arc::downgrade(&blob),
@@ -266,7 +274,7 @@ impl Lent {
             // Its own last call: where the stream stands now.
             let at = match &stand {
                 Some(Stand { at, reader, .. }) if !reader.as_ref().is_some_and(|r| Arc::ptr_eq(r, &self.token)) => *at,
-                _ => s.pos,
+                _ => s.pos.get(),
             };
             (stand, at, s.borrowed.clone())
         });
@@ -401,7 +409,7 @@ pub fn past_the_copy(blob: &BlobRef) {
 
 /// Whether a `CopyStream` of the whole InStream `src` into `out` ends the Blob behind the copied bytes: after a `CopyTo(OutStream)` into it
 /// (corpus PR 2641, GZipDotNet_CopyToOutStream_ThenCopyStreamAndBase64) and into a Blob a `GZipStream` reads (.._AfterAWriteOfNothing,
-/// .._AfterAShortCopyStream). Any other copy keeps main's answer, also one from a stream of the same Blob: no cell has it.
+/// .._AfterAShortCopyStream). `stream_copy_cut` decides about any other copy; one from a stream of the same Blob is not measured.
 pub fn copy_cuts(out: &BlobRef, src: &InState) -> bool {
     if src.live_blob().is_some_and(|b| Arc::ptr_eq(b, out)) {
         return false;

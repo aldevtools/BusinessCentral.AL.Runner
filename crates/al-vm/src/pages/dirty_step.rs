@@ -29,6 +29,7 @@ impl Session {
         self.refuse_action_on_new_host_with_parts(st)?;
         let host = st.borrow().host.as_ref().and_then(|(h, _)| h.upgrade());
         if let Some(host) = host {
+            self.early_store_ends(&host);
             if host.borrow().open && host.borrow().dirty && !host.borrow().draft && host.borrow().cursor == Cursor::Row
             {
                 // A host whose save fails: the part action still runs (:1473 Doc_ModifyError_LineAction `pM boom/old;...;tM
@@ -310,6 +311,7 @@ impl Session {
         self.call_on_held(st, call)?;
         Self::note_kept_view_touch(st, call);
         self.validate_view_call(st, call, None, args)?;
+        self.get_record_only_read_row(st, call)?;
         self.refuse_off_factbox_row(st, call, None)?;
         self.coded_line_before_set_value(st, call)?;
         self.refuse_joined_visible_true(st, call)?;
@@ -322,6 +324,8 @@ impl Session {
         // Any TestPage method ends the shape `next_held_row_read` reads in; a `Next` notes its row again.
         st.borrow_mut().next_held_row = None;
         let name = method.method();
+        Self::note_page_call_before_new(st, name);
+        self.before_call_after_new(st, None, name);
         match name {
             PageMethod::First => st.borrow_mut().first_since_open = true,
             PageMethod::OpenEdit | PageMethod::OpenView | PageMethod::OpenNew | PageMethod::Trap => {
@@ -417,6 +421,7 @@ impl Session {
         self.call_on_held(st, call)?;
         Self::note_kept_view_touch(st, call);
         self.validate_view_call(st, call, Some(&c.target), args)?;
+        self.get_record_only_read_row(st, call)?;
         let control = match c.target {
             ControlTarget::Control(i) => Some(i),
             _ => None,
@@ -430,12 +435,24 @@ impl Session {
         Self::refuse_ws_trigger_order_step(st, call)?;
         self.moved_rec_before_validated_write(st, validated)?;
         // An Invoke of an action of a part that shows no row may be a read of its Rec a List-host cell measured.
+        let typed_row = {
+            let top = Self::top_page(st);
+            let top = top.borrow();
+            (top.typed_new_row, top.focus)
+        };
+        self.before_call_after_new(st, Some((&c.target, args)), method.method());
+        let read = args.is_empty() && Self::field_read(method.method());
+        if self.dropped_by_new_row(c, method.method(), args, typed_row)? {
+            return Ok(Value::Null);
+        }
         st.borrow_mut().moved_rec_write = validated;
         let result = self.reading_empty_list_rec(st, call, |s| s.test_control_op_noted(method, c, args));
         st.borrow_mut().moved_rec_write = None;
+        self.note_control_call_before_new(c, method.method(), args, read, result.as_ref().err(), typed_row);
         if let Some(next) = scan {
             Self::finish_saved_scan(st, next, result.is_ok());
         }
+        self.check_sourceless_view_blank_write(st, call, result.is_err())?;
         let r = result?;
         self.moved_rec_after_validated_write(st, validated)?;
         Ok(r)

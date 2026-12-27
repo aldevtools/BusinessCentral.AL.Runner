@@ -62,12 +62,13 @@ impl Session {
                 if self.tx_model == TxModel::AutoRollback {
                     return unsupported("guarded XmlPort.Import with a pending write under AutoRollback (not pinned)");
                 }
-                return Err(crate::transactions::transaction_stopped());
+                return Err(self.transaction_stopped());
             }
-            if self.tx.try_depth > 0 {
+            if self.tx.try_depth > 0 && !(static_form && self.import_in_try_measured()) {
                 return unsupported("guarded XmlPort.Import inside a TryFunction (not pinned)");
             }
         }
+        let writes = self.store.writes();
         // Import begins a transaction of its own, so a write is allowed inside it even under
         // TransactionModel::None, and the transaction ends with the import
         // (codeunits/TestWriteTxTestBoundary.al:WriteTx_Test12_AnXmlPortImportMayWriteUnderNone).
@@ -86,6 +87,15 @@ impl Session {
             Err(Signal::Exit(None)) if Self::xp_flow(inst) == Some(Flow::Quit) => Ok(()),
             other => other,
         };
+        // Measured in a TryFunction: an import that succeeds and stores nothing (`import_in_try_measured`).
+        if guarded
+            && self.tx.try_depth > 0
+            && (self.store.writes() != writes || matches!(result, Err(Signal::Error(_))))
+        {
+            return unsupported(
+                "guarded XmlPort.Import inside a TryFunction, one that writes rows or fails (not pinned)",
+            );
+        }
         match result {
             Ok(()) if guarded => {
                 // The import's own transaction ends with it, so a second guarded import is not
@@ -126,12 +136,12 @@ impl Session {
             return unsupported("guarded XmlPort.Import with a pending write under AutoRollback (not pinned)");
         }
         // Whether the trapped refusal becomes the last error, and with what text, is not pinned: reading it is refused.
-        // While the company opens it is the stopped transaction's error (corpus-pr2501:"LT COS Tests", assumption
+        // While the company opens it is the stopped transaction's error (corpus-pr2655:"LT COS Tests", assumption
         // `company-open-pending-transaction`).
         self.last_error = al_builtins::native::unpinned_error();
         if self.opening_company {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::CompanyOpenPendingTransaction);
-            if let Signal::Error(e) = crate::transactions::transaction_stopped() {
+            if let Signal::Error(e) = self.transaction_stopped() {
                 self.last_error = *e;
             }
         }
@@ -474,19 +484,15 @@ impl Session {
         };
         al_builtins::stream_live_view::follow_for_read(st)?;
         // An XML import reads the whole stream, also one read to its end before SetSource, and leaves its read position where it
-        // was (corpus:"LT QR XP Container Tests" TT_Import_SourceReadBefore, TT_ImportTwice_SameSource `source at end` No, on corpus writer TT's
-        // branch al-runtime-rs-staging-tt; former assumption `xmlport-import-whole-source` (pinned on corpus master since bump 1030)). From a position inside the stream it is not
-        // pinned. A text-format import takes the bytes from the read position on (as before those pins).
+        // was (corpus:"LT QR XP Container Tests" TT_Import_SourceReadBefore, TT_ImportTwice_SameSource `source at end` No; former
+        // assumption `xmlport-import-whole-source`, pinned on corpus master since bump 1030). From a position inside the stream:
+        // `Assumption::XmlPortXmlImportInsideSource`. A text-format import takes the bytes from the read position on.
         let bytes = if xp.format == ir::XmlFormat::Xml {
-            let (pos, len) = (st.pos, st.len());
-            if pos != 0 && pos < len {
-                return unsupported("XmlPort import of a source stream read partly before (not pinned)");
+            let pos = st.pos.get();
+            if pos != 0 && pos < st.len() {
+                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::XmlPortXmlImportInsideSource);
             }
-            // Pinned by corpus:"LT QR XP Container Tests" TT_Import_SourceReadBefore, TT_ImportTwice_SameSource (was assumption `xmlport-import-whole-source`).
-            st.pos = 0;
-            let all = st.rest();
-            st.pos = pos;
-            all
+            st.with_data(<[u8]>::to_vec)
         } else {
             st.drain()
         };
@@ -1320,7 +1326,7 @@ impl Session {
                 other => other?,
             }
         };
-        crate::platform::relation_field_no_readers::al_write(&mut rec.borrow_mut().fields, pos, value.clone());
+        crate::platform::assumed_value::al_write(&mut rec.borrow_mut().fields, pos, value.clone());
         // One blank names member 0 of an Enum or Option as the empty text does (corpus:"LT Y72 XP TextType Enum"/BlankAttribute_Import_Literal `one blank attributes`).
         let blank = text.is_empty() || (matches!(ty, RtType::Enum(_) | RtType::Option(_)) && text.trim().is_empty());
         if let Some(shape) = self.xp_after_assign_shape(schema, node, &rec, pos)? {

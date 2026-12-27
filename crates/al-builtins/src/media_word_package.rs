@@ -44,6 +44,13 @@ pub(crate) enum StreamImport {
     Nothing,
 }
 
+pub(crate) const UNSUPPORTED_FORMAT: &str = "MediaUnsupportedFormat";
+
+/// BC's text for content that is no Office document under an Office MIME type (corpus:"LT Y48 Tenant Media Rows"/TM_RowOfFourArgImport_MoreNames).
+pub(crate) fn corrupt_header(mime: &str) -> String {
+    format!("Microsoft Office document cannot be imported. File header is corrupt (MIME type: {mime}.")
+}
+
 /// The measured package, byte for byte (`MEASURED`).
 pub(crate) fn is_measured_package(b: &[u8]) -> bool {
     b == MEASURED
@@ -73,10 +80,7 @@ pub(crate) fn office_header_check(bytes: &[u8], description: &str, mime: &str, f
     {
         return Ok(());
     }
-    crate::native::raise(
-        format!("Microsoft Office document cannot be imported. File header is corrupt (MIME type: {office}."),
-        "MediaUnsupportedFormat",
-    )
+    crate::native::raise(corrupt_header(office), UNSUPPORTED_FORMAT)
 }
 
 /// Printable ASCII and not empty: the measured content that is no package is the text `hello docx` (MediaDocxRezip.al:800, :971).

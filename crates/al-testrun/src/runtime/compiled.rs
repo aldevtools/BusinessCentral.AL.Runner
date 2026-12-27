@@ -197,6 +197,8 @@ pub struct RunOptions {
     /// The dependency apps the run skipped, as the log names them (`deps::Dependencies::skipped`): a lookup by id of an
     /// object no loaded app declares is then refused, as it may land in one of them (`al_vm::Engine::skipped_apps`).
     pub skipped_dependencies: Vec<String>,
+    /// What the packages without AL source of the run list (`deps::Dependencies::unsourced`), for what the engine names.
+    pub unsourced_objects: std::sync::Arc<al_ir::UnsourcedObjects>,
     /// Per dependency app (by app id), the reader of its package's layout files (`deps::Dependencies::layout_sources`): a
     /// Microsoft app keeps its layout files in the package, and `Media.ExportStream` of a Report Layout List layout reads one
     /// when it is asked for.
@@ -1033,9 +1035,9 @@ impl Warm {
 pub struct SuiteRun {
     /// The name the report uses; empty for the main corpus app.
     pub name: String,
-    /// The test codeunits of the app at this index of the apps given to the compiler. `None`:
+    /// The test codeunits of the apps at these indices of the apps given to the compiler. `None`:
     /// those of every app that is not a dependency.
-    pub app: Option<usize>,
+    pub apps: Option<Vec<usize>>,
     /// The runner codeunit whose `TestIsolation` the run uses. `None`: Codeunit, which is what
     /// Microsoft's `Test Runner - Isol. Codeunit` the main corpus is recorded under does.
     pub runner: Option<u32>,
@@ -1048,7 +1050,7 @@ impl SuiteRun {
     pub fn everything() -> SuiteRun {
         SuiteRun {
             name: String::new(),
-            app: None,
+            apps: None,
             runner: None,
             driver: None,
         }
