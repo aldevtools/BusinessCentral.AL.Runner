@@ -116,7 +116,9 @@ impl Session {
                 None => t.fields[p].stored,
                 Some(c) => {
                     c.method == al_ir::CalcMethod::Lookup
-                        && self.source_field(c).is_some_and(|f| f.stored && f.code_storage == CodeStorage::Text)
+                        && self
+                            .source_field(c)
+                            .is_some_and(|f| f.stored && f.code_storage == CodeStorage::Text)
                         && t.fields[p].code_storage == CodeStorage::Text
                         && matches!(
                             t.fields[p].ty,
