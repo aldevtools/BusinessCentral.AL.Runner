@@ -125,9 +125,11 @@ impl Session {
     }
 
     /// A call of the cells ([`forms_call`]) on a variable that does not hold the table's set: in primary key order without
-    /// marks, a row read with own filters in group 0 only (its group 1 filters are not read), a write with no database
-    /// trigger as far as the session knows: the session's first write of a table asks for the setup, in install code too
-    /// (corpus-pr2655:"LT G2 Install"/OnInstallAppPerCompany, the rows of the tables a login subscriber filtered).
+    /// marks, a row read with own filters in group 0 only (its group 1 filters are not read), and a write whose database
+    /// trigger, where the session knows one, is measured ([`Session::database_trigger_unmeasured`]). The session knows it
+    /// after the first write of the table asked for the setup, in install code too (corpus-pr2655:"LT G2
+    /// Install"/OnInstallAppPerCompany, the rows of the tables a login subscriber filtered); a RecordRef write that is that
+    /// first write is not served (al-runner issue 12207).
     pub(super) fn forms_read(&self, rec: &Rec, e: &Entry, op: Group1Op, args: &[Value]) -> bool {
         let r = rec.borrow();
         let call = match forms_call(op, r.temporary, args.len()) {
@@ -143,7 +145,7 @@ impl Session {
             _ => self.entry_forms_measured(rec, e),
         };
         // A RecordRef writes a row only where the database trigger of the write is on
-        // (corpus-pr2953:"LT G1T Writes Tests"/RecordRef_InsertModifyDelete).
+        // (corpus-pr2953:"LT G1M Event Set Tests"/SetReplaced_OneRowWrites).
         let ref_write = matches!(op, Group1Op::RecordRef("Insert" | "Modify" | "Delete"));
         call && primary_order(&r)
             && forms
@@ -158,7 +160,7 @@ impl Session {
 
     /// The write of `global` runs a trigger of `Global Triggers` in a shape no cell has. The cells write database rows
     /// with the database events alone on: each event's RecordRef holds the set next to the writer's own filters, and the
-    /// write does to the table what it does with the events off (corpus-pr2953:"LT G1T Writes Tests"). Not held: a
+    /// write does to the table what it does with the events off (corpus-pr2953:"LT G1M Event Set Tests"). Not held: a
     /// temporary variable, a global table trigger of the mask, and a set of two or more filters.
     pub(crate) fn database_trigger_unmeasured(&self, rec: &Rec, global: GlobalOp) -> bool {
         self.table(rec).is_ok_and(|t| {
