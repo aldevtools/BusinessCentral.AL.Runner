@@ -49,6 +49,17 @@ page 50164 "HR Above"
                     CurrPage.SaveRecord();
                 end;
             }
+            action(KeepAllButTheFirstHeld)
+            {
+                trigger OnAction()
+                begin
+                    Rec."No." := 'Z9';
+                    Rec.Batch := 1;
+                    Rec.Note := 'x';
+                    CurrPage.SaveRecord();
+                    Rec.SetFilter("No.", '<>K042');
+                end;
+            }
         }
     }
 
@@ -405,6 +416,46 @@ codeunit 50165 "HR Above Tests"
         asserterror Error('');
         P.First();
         Check(P.NoCtl.Value(), 'K001');
+    end;
+
+    [Test]
+    procedure PreviousOntoADroppedRowWith41RowsAbove()
+    var
+        P: TestPage "HR Above";
+        Steps: Integer;
+    begin
+        Seed(122);
+        P.OpenEdit();
+        P.BatchCtl.SetValue(1);
+        P.KeepAllButTheFirstHeld.Invoke();
+        while (P.NoCtl.Value() <> 'K043') and (Steps < 122) do begin
+            P.Previous();
+            Steps += 1;
+        end;
+        Check(P.NoCtl.Value(), 'K043');
+        P.Previous();
+        Check(P.NoCtl.Value(), 'K041');
+    end;
+
+    [Test]
+    procedure FirstAfterARolledBackModifyAndAStoreThatKeepsTheKey()
+    var
+        P: TestPage "HR Above";
+        Row: Record "HR Ranked Row";
+    begin
+        Seed(3);
+        P.OpenEdit();
+        P.BatchCtl.SetValue(1);
+        P.KeepNote.Invoke();
+        Commit();
+        Row.Get('K002');
+        Row.Note := 'm';
+        Row.Modify();
+        asserterror Error('');
+        P.First();
+        Check(P.NoCtl.Value(), 'K001');
+        P.Next();
+        Check(P.NoCtl.Value() + P.NoteCtl.Value(), 'K002');
     end;
 
     local procedure FirstFromTheStoredRow(Count: Integer)
