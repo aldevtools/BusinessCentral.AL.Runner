@@ -220,7 +220,10 @@ impl Session {
         }
         let stands_on = self.page_rec(part).borrow().fields.to_vec();
         let p = part.borrow();
-        let read_last = p.agr_row.as_ref().and_then(|k| p.window.iter().find(|w| Self::same_key(&w.key, k)));
+        let read_last = p
+            .agr_row
+            .as_ref()
+            .and_then(|k| p.window.iter().find(|w| Self::same_key(&w.key, k)));
         Ok(Some(read_last.map_or(stands_on, |row| row.stored.clone())))
     }
 
