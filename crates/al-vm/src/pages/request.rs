@@ -548,10 +548,10 @@ impl Session {
         {
             return refuse("subscribers to the request page's close events");
         }
-        // The error of OnQueryClosePage at the handler's own OK or Cancel is the one that leaves the handler: the platform asks no
-        // second time and runs no OnClosePage (corpus PR 2391 N1_Err_Ext1_ErrorQuery_OK, _Cancel).
-        if ext_closes && st.borrow().close.error() {
-            return match raised_by_error(&err.code) {
+        // An `Error` of OnQueryClosePage at the handler's own OK or Cancel whose message no handler took ends the handler: the
+        // platform asks no second time and runs no OnClosePage (corpus PR 2391 N1_Err_Ext1_ErrorQuery_OK, _Cancel).
+        if ext_closes && let Some(query) = st.borrow().close.failed_query_code() {
+            return match raised_by_error(query) && st.borrow().close.query_message_raised(err) {
                 true => Ok(()),
                 false => refuse("an error in OnQueryClosePage"),
             };

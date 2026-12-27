@@ -8,21 +8,40 @@ codeunit 72250 "N10580 Bad Mode"
         Query: Text;
         Close: Text;
         Handler: Text;
+        Entries: Text;
 
     procedure Set(NewQuery: Text; NewClose: Text; NewHandler: Text)
     begin
         Query := NewQuery;
         Close := NewClose;
         Handler := NewHandler;
+        Entries := '';
+    end;
+
+    procedure Add(Entry: Text)
+    begin
+        Entries += Entry;
+    end;
+
+    procedure Log(): Text
+    begin
+        exit(Entries);
+    end;
+
+    procedure HandlerMode(): Text
+    begin
+        exit(Handler);
     end;
 
     procedure QueryTrigger()
     begin
+        Add('q;');
         Fail(Query);
     end;
 
     procedure CloseTrigger()
     begin
+        Add('c;');
         Fail(Close);
     end;
 
@@ -71,6 +90,11 @@ report 72251 "N10580 Bad Close"
         end;
     }
 
+    trigger OnPreReport()
+    begin
+        Mode.Add('pre;');
+    end;
+
     var
         Mode: Codeunit "N10580 Bad Mode";
         Opt: Boolean;
@@ -108,6 +132,7 @@ reportextension 72253 "N10580 Bad Ext" extends "N10580 Bad Ext Base"
 
     trigger OnPreReport()
     begin
+        Mode.Add('pre;');
     end;
 
     var
@@ -221,5 +246,261 @@ codeunit 72254 "N10580 Bad Close Refusals"
     [MessageHandler]
     procedure MessageHandler(Message: Text[1024])
     begin
+    end;
+}
+
+// Which query error the close goes by: a MessageHandler changes or clears the last error, and the handler raises on its own.
+// The served rows are the chains of corpus PR 2966 `*QueryCloseError*` and corpus PR 2391 `N1_Err_Ext1_ErrorQuery_*`; every
+// other row keeps main's refusal.
+codeunit 72255 "N10580 Query Code Cells"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Mode: Codeunit "N10580 Bad Mode";
+
+    local procedure Run(ReportId: Integer; Query: Text; How: Text)
+    begin
+        Mode.Set(Query, '', How);
+        ClearLastError();
+        Report.RunModal(ReportId);
+    end;
+
+    // Expected: whether the run succeeded, the last error's text and code, and the log of the triggers.
+    local procedure Check(ReportId: Integer; Query: Text; How: Text; Expected: Text)
+    var
+        Ok: Boolean;
+        Got: Text;
+    begin
+        Mode.Set(Query, '', How);
+        ClearLastError();
+        Ok := TryRun(ReportId);
+        Got := StrSubstNo('%1|%2|%3|%4', Ok, GetLastErrorText(), GetLastErrorCode(), Mode.Log());
+        if Got <> Expected then
+            Error('got %1', Got);
+    end;
+
+    [TryFunction]
+    local procedure TryRun(ReportId: Integer)
+    begin
+        Report.RunModal(ReportId);
+    end;
+
+    [Test]
+    [HandlerFunctions('PlainHandler,MessageHandler')]
+    procedure Plain_Error_LeftOpen_Msg()
+    begin
+        Check(Report::"N10580 Bad Close", 'error', 'leave', 'Yes|bad boom|Dialog|q;m;pre;');
+    end;
+
+    [Test]
+    [HandlerFunctions('PlainHandler,ClearingMessageHandler')]
+    procedure Plain_Error_LeftOpen_Clear()
+    begin
+        Check(Report::"N10580 Bad Close", 'error', 'leave', 'Yes|||q;m;pre;');
+    end;
+
+    [Test]
+    [HandlerFunctions('PlainHandler,CatchingMessageHandler')]
+    procedure Plain_Error_LeftOpen_Caught()
+    begin
+        Check(Report::"N10580 Bad Close", 'error', 'leave', 'Yes|caught boom|Dialog|q;m;pre;');
+    end;
+
+    [Test]
+    [HandlerFunctions('PlainHandler,MessageHandler')]
+    procedure Plain_TestField_LeftOpen_Msg()
+    begin
+        Run(Report::"N10580 Bad Close", 'testfield', 'leave');
+    end;
+
+    [Test]
+    [HandlerFunctions('PlainHandler,ClearingMessageHandler')]
+    procedure Plain_TestField_LeftOpen_Clear()
+    begin
+        Run(Report::"N10580 Bad Close", 'testfield', 'leave');
+    end;
+
+    [Test]
+    [HandlerFunctions('PlainHandler,CatchingMessageHandler')]
+    procedure Plain_TestField_LeftOpen_Caught()
+    begin
+        Run(Report::"N10580 Bad Close", 'testfield', 'leave');
+    end;
+
+    [Test]
+    [HandlerFunctions('PlainHandler')]
+    procedure Plain_Error_LeftOpen_NoMsg()
+    begin
+        Run(Report::"N10580 Bad Close", 'error', 'leave');
+    end;
+
+    [Test]
+    [HandlerFunctions('PlainHandler,MessageHandler')]
+    procedure Plain_Error_Ok_Msg()
+    begin
+        Check(Report::"N10580 Bad Close", 'error', 'ok', 'Yes|bad boom|Dialog|q;m;q;m;pre;');
+    end;
+
+    [Test]
+    [HandlerFunctions('PlainHandler,MessageHandler')]
+    procedure Plain_TestField_Ok_Msg()
+    begin
+        Run(Report::"N10580 Bad Close", 'testfield', 'ok');
+    end;
+
+    [Test]
+    [HandlerFunctions('PlainHandler')]
+    procedure Plain_TestField_Ok_NoMsg()
+    begin
+        Run(Report::"N10580 Bad Close", 'testfield', 'ok');
+    end;
+
+    [Test]
+    [HandlerFunctions('PlainHandler,MessageHandler')]
+    procedure Plain_Error_Ok_Msg_ThenError()
+    begin
+        Run(Report::"N10580 Bad Close", 'error', 'okraise');
+    end;
+
+    [Test]
+    [HandlerFunctions('PlainHandler,MessageHandler')]
+    procedure Plain_TestField_Ok_Msg_ThenError()
+    begin
+        Run(Report::"N10580 Bad Close", 'testfield', 'okraise');
+    end;
+
+    [Test]
+    [HandlerFunctions('ExtHandler,MessageHandler')]
+    procedure Ext_Error_LeftOpen_Msg()
+    begin
+        Check(Report::"N10580 Bad Ext Base", 'error', 'leave', 'Yes|bad boom|Dialog|q;m;pre;');
+    end;
+
+    [Test]
+    [HandlerFunctions('ExtHandler,ClearingMessageHandler')]
+    procedure Ext_Error_LeftOpen_Clear()
+    begin
+        Check(Report::"N10580 Bad Ext Base", 'error', 'leave', 'Yes|||q;m;pre;');
+    end;
+
+    [Test]
+    [HandlerFunctions('ExtHandler,CatchingMessageHandler')]
+    procedure Ext_Error_LeftOpen_Caught()
+    begin
+        Check(Report::"N10580 Bad Ext Base", 'error', 'leave', 'Yes|caught boom|Dialog|q;m;pre;');
+    end;
+
+    [Test]
+    [HandlerFunctions('ExtHandler,CatchingMessageHandler')]
+    procedure Ext_TestField_LeftOpen_Caught()
+    begin
+        Run(Report::"N10580 Bad Ext Base", 'testfield', 'leave');
+    end;
+
+    [Test]
+    [HandlerFunctions('ExtHandler,MessageHandler')]
+    procedure Ext_Error_Ok_Msg()
+    begin
+        Check(Report::"N10580 Bad Ext Base", 'error', 'ok', 'Yes|bad boom|Dialog|q;m;q;m;pre;');
+    end;
+
+    [Test]
+    [HandlerFunctions('ExtHandler,MessageHandler')]
+    procedure Ext_TestField_Ok_Msg()
+    begin
+        Run(Report::"N10580 Bad Ext Base", 'testfield', 'ok');
+    end;
+
+    [Test]
+    [HandlerFunctions('ExtHandler')]
+    procedure Ext_Error_Ok_NoMsg()
+    begin
+        Check(Report::"N10580 Bad Ext Base", 'error', 'ok', 'No|Unhandled UI: Message bad boom|TestWrapped:MissingUIHandler|q;');
+    end;
+
+    [Test]
+    [HandlerFunctions('ExtHandler')]
+    procedure Ext_Error_Cancel_NoMsg()
+    begin
+        Check(Report::"N10580 Bad Ext Base", 'error', 'cancel', 'No|Unhandled UI: Message bad boom|TestWrapped:MissingUIHandler|q;');
+    end;
+
+    [Test]
+    [HandlerFunctions('ExtHandler')]
+    procedure Ext_TestField_Ok_NoMsg()
+    begin
+        Run(Report::"N10580 Bad Ext Base", 'testfield', 'ok');
+    end;
+
+    [Test]
+    [HandlerFunctions('ExtHandler,MessageHandler')]
+    procedure Ext_Error_Ok_Msg_ThenError()
+    begin
+        Run(Report::"N10580 Bad Ext Base", 'error', 'okraise');
+    end;
+
+    [Test]
+    [HandlerFunctions('ExtHandler,MessageHandler')]
+    procedure Ext_TestField_Ok_Msg_ThenError()
+    begin
+        Run(Report::"N10580 Bad Ext Base", 'testfield', 'okraise');
+    end;
+
+    [RequestPageHandler]
+    procedure PlainHandler(var RP: TestRequestPage "N10580 Bad Close")
+    begin
+        case Mode.HandlerMode() of
+            'ok':
+                RP.OK().Invoke();
+            'okraise':
+                begin
+                    RP.OK().Invoke();
+                    Error('handler boom');
+                end;
+        end;
+    end;
+
+    [RequestPageHandler]
+    procedure ExtHandler(var RP: TestRequestPage "N10580 Bad Ext Base")
+    begin
+        case Mode.HandlerMode() of
+            'ok':
+                RP.OK().Invoke();
+            'cancel':
+                RP.Cancel().Invoke();
+            'okraise':
+                begin
+                    RP.OK().Invoke();
+                    Error('handler boom');
+                end;
+        end;
+    end;
+
+    [MessageHandler]
+    procedure MessageHandler(Message: Text[1024])
+    begin
+        Mode.Add('m;');
+    end;
+
+    [MessageHandler]
+    procedure ClearingMessageHandler(Message: Text[1024])
+    begin
+        Mode.Add('m;');
+        ClearLastError();
+    end;
+
+    [MessageHandler]
+    procedure CatchingMessageHandler(Message: Text[1024])
+    begin
+        Mode.Add('m;');
+        if TryRaise() then;
+    end;
+
+    [TryFunction]
+    local procedure TryRaise()
+    begin
+        Error('caught boom');
     end;
 }

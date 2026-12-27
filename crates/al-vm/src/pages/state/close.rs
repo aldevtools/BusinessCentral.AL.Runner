@@ -67,13 +67,22 @@ impl ShownRow {
     }
 }
 
+/// The OnQueryClosePage error that refused a close, kept from the query until the query is asked again. Handler code that runs
+/// in between (a MessageHandler) changes the session's last error, so a gate reads this and never the last error.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct FailedQuery {
+    code: String,
+    /// The text of the MissingUIHandler error, where no handler took the query's message.
+    unhandled_message: Option<String>,
+}
+
 /// What the last close of a page left. Every field starts false (`Default`).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct CloseOutcome {
     /// A request page's handler returned without closing it (`handler_left_it_open`).
     left_open: bool,
     /// The last close was refused because OnQueryClosePage raised an error (shown as a message).
-    error: bool,
+    failed_query: Option<FailedQuery>,
     /// The last close was refused because the page's own OnQueryClosePage (or a part's, of a modal page) answered false.
     vetoed: bool,
     /// The last close was refused because a subscriber to OnQueryClosePageEvent answered false.
@@ -130,18 +139,44 @@ impl CloseOutcome {
 
     /// A `TestPage.Close()` starts: an earlier error of OnQueryClosePage no longer counts.
     pub fn test_close_started(&mut self) {
-        self.error = false;
+        self.failed_query = None;
     }
 
-    /// OnQueryClosePage raised an error, shown as a message (or a Confirm no handler took): the close is refused. Only `error`
-    /// changes; `vetoed` keeps what `close_started` or the last answer left.
-    pub fn refused_by_error(&mut self) {
-        self.error = true;
+    /// OnQueryClosePage raised an error with `code`, shown as a message (or a Confirm no handler took): the close is refused.
+    /// `vetoed` keeps what `close_started` or the last answer left.
+    pub fn refused_by_error(&mut self, code: &str) {
+        self.failed_query = Some(FailedQuery {
+            code: code.into(),
+            unhandled_message: None,
+        });
+    }
+
+    /// Delivering the message of the failed query raised `delivery`, which leaves the close.
+    pub fn query_message_failed(&mut self, delivery: &al_builtins::native::AlError) {
+        if let Some(q) = &mut self.failed_query
+            && delivery.code.ends_with("MissingUIHandler")
+        {
+            q.unhandled_message = Some(delivery.message.clone());
+        }
+    }
+
+    /// The code of the OnQueryClosePage error that refused the last close.
+    pub fn failed_query_code(&self) -> Option<&str> {
+        self.failed_query.as_ref().map(|q| q.code.as_str())
+    }
+
+    /// Whether `raised` is the MissingUIHandler error of the failed query's own message: delivering it ended the handler.
+    pub fn query_message_raised(&self, raised: &al_builtins::native::AlError) -> bool {
+        raised.code.ends_with("MissingUIHandler")
+            && self
+                .failed_query
+                .as_ref()
+                .is_some_and(|q| q.unhandled_message.as_ref() == Some(&raised.message))
     }
 
     /// OnQueryClosePage of the page answered: `vetoed` when it answered false.
     pub fn query_answered(&mut self, vetoed: bool) {
-        self.error = false;
+        self.failed_query = None;
         self.vetoed = vetoed;
         self.vetoed_by_subscriber = false;
     }
@@ -228,7 +263,7 @@ impl CloseOutcome {
 
     /// The last close was refused by an error of OnQueryClosePage.
     pub fn error(&self) -> bool {
-        self.error
+        self.failed_query.is_some()
     }
 
     /// The last close was refused by a false answer of OnQueryClosePage.
@@ -253,7 +288,7 @@ impl CloseOutcome {
 
     /// The last close was refused, by a false answer or an error, or a `TestPage.Close()` in a handler left an outcome.
     pub fn refused_or_handled(&self) -> bool {
-        self.vetoed || self.error || self.test_vetoed_in_handler || self.test_closed_in_handler
+        self.vetoed || self.error() || self.test_vetoed_in_handler || self.test_closed_in_handler
     }
 }
 
@@ -273,7 +308,7 @@ mod tests {
         c.query_answered(true);
         c.close_started();
         assert!(!c.vetoed());
-        c.refused_by_error();
+        c.refused_by_error("Dialog");
         c.close_started();
         assert!(c.error());
     }
@@ -282,7 +317,7 @@ mod tests {
     fn a_test_close_start_clears_the_error_and_keeps_the_veto() {
         let mut c = CloseOutcome::default();
         c.query_answered(true);
-        c.refused_by_error();
+        c.refused_by_error("Dialog");
         c.test_close_started();
         assert!(!c.error() && c.vetoed());
     }
@@ -291,14 +326,14 @@ mod tests {
     fn an_error_keeps_a_veto_set_in_between() {
         let mut c = CloseOutcome::default();
         c.vetoed_by_part();
-        c.refused_by_error();
+        c.refused_by_error("Dialog");
         assert!(c.error() && c.vetoed() && c.refused_or_handled());
     }
 
     #[test]
     fn an_answer_clears_the_error_and_sets_the_veto_both_ways() {
         let mut c = CloseOutcome::default();
-        c.refused_by_error();
+        c.refused_by_error("Dialog");
         c.query_answered(true);
         assert!(!c.error() && c.vetoed());
         c.query_answered(false);

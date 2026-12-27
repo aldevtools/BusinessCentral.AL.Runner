@@ -444,20 +444,24 @@ impl Session {
             Err(Signal::Error(e)) => {
                 // A Confirm with no ConfirmHandler at TestPage.Close() raises its own error (query_close_unhandled.rs).
                 if let Some(raised) = test_close.then(|| self.unhandled_confirm_in_query_close(&e)).flatten() {
-                    st.borrow_mut().close.refused_by_error();
+                    st.borrow_mut().close.refused_by_error(&e.code);
                     return Err(raised);
                 }
                 if let Some(r) = self.page_run_query_close_error(page_run, st, &e) {
                     return r;
                 }
                 al_builtins::native::refuse_unpinned_text(&e, "The message shown for an error of OnQueryClosePage")?;
-                st.borrow_mut().close.refused_by_error();
+                st.borrow_mut().close.refused_by_error(&e.code);
                 // The error stays the last error once a MessageHandler consumed it: GetLastErrorText after Close() is its text, with
                 // its code (corpus master corpus:"LT QCM Close Error Tests": clean row, row dirty from another
                 // field, row dirty after a confirmed OnValidate; al-runner issue 7457).
                 self.hold_error((*e).clone())?;
                 let shown = self.ui_message(e.message);
-                self.request_ext_query_error_shown(st, shown)?;
+                let shown = self.request_ext_query_error_shown(st, shown);
+                if let Err(Signal::Error(delivery)) = &shown {
+                    st.borrow_mut().close.query_message_failed(delivery);
+                }
+                shown?;
                 // With a MessageHandler, Close() returns and the variable is not open (corpus:"QCV Close Veto Tests"/ErrorConsumedByMessageHandler_SecondCloseRaisesNotOpen
                 // ErrorConsumedByMessageHandler_SecondCloseRaisesNotOpen, corpus:"QCM Query Close Msg Tests"/ErrorInQueryClosePage_TestPageClose_MessageConsumed_CallerRegainsControl
                 // ErrorInQueryClosePage_TestPageClose_MessageConsumed_CallerRegainsControl, corpus:"TPNO Never Opened Tests"/ErrorConsumedClose_VariableOpensAgain
