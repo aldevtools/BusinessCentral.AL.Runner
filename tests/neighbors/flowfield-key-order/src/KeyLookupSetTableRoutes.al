@@ -100,6 +100,24 @@ codeunit 75997 "LKN Route Tests"
         DoGet(L);
     end;
 
+    // GetTable of a record that SetTable filled keeps the fact of its own source. First in the codeunit: no refused
+    // step runs before it.
+    [Test]
+    procedure GetTableOfASetTableTarget_Normal_Delete()
+    var
+        L: Record "LKN Route Line";
+        L2: Record "LKN Route Line";
+        Ref: RecordRef;
+        Ref2: RecordRef;
+    begin
+        Initialize();
+        ViewRef(Ref);
+        Ref.SetTable(L);
+        Ref2.GetTable(L);
+        Ref2.SetTable(L2);
+        DoDelete(L2);
+    end;
+
     [Test]
     procedure SetView_Normal_Insert()
     var
@@ -306,23 +324,6 @@ codeunit 75997 "LKN Route Tests"
         Ref.Copy(L2);
         Ref.SetTable(L);
         DoDelete(L);
-    end;
-
-    // GetTable of a record that SetTable filled keeps the fact of its own source.
-    [Test]
-    procedure GetTableOfASetTableTarget_Normal_Delete()
-    var
-        L: Record "LKN Route Line";
-        L2: Record "LKN Route Line";
-        Ref: RecordRef;
-        Ref2: RecordRef;
-    begin
-        Initialize();
-        ViewRef(Ref);
-        Ref.SetTable(L);
-        Ref2.GetTable(L);
-        Ref2.SetTable(L2);
-        DoDelete(L2);
     end;
 
     // From here on every test is one the head refuses.
