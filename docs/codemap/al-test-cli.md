@@ -11,6 +11,7 @@ Line format and rules: the head of `docs/codemap.md`.
 - `pass_loss.rs`: Passes a corpus bump loses (ADR-081). Entry: `table`.
 - `config.rs`: Oracle/oracle.toml: versions, suites, corpus pin. Entry: `OracleFile`.
 - `corpus.rs`: Corpus discovery: test codeunits, their area folder and file. Entry: `discover`.
+- `job_order.rs` (bin): The publish order of the CI job a corpus pass follows, read from the corpus `ci.yml`. Entry: `apply`.
 - `main_apps.rs`: The corpus main apps (`corpus_app`, a folder or a list): publish order, dependencies, index. Entry: `MainApps`.
 - `coverage.rs`: Corpus coverage map. Entry: `collect_calls`.
 - `behavior_coverage.rs`: Behavior coverage map: triggers, properties. Entry: `collect`.
