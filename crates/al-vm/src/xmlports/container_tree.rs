@@ -67,12 +67,35 @@ pub(super) fn leaf_triggered_tree(schema: &Schema, c: usize, table: usize) -> bo
         && quiet(schema, c)
 }
 
+/// The container shapes whose own text an export is measured for (assumption `xmlport-container-own-text`, corpus PR 2280
+/// XpNestedNsOwnTextTests.al XNS_O1_Export to XNS_O6_Export, ports of XpNestedNsKeyPorts.al; the prefix relations and three children: corpus PR 2522 XNS_P1_Export to XNS_P11_Export): an Xml export with Encoding UTF8 and a
+/// declared DefaultNamespace with UseDefaultNamespace = true (BC's own namespace alone is not measured), a container text element directly below the root whose children are text attributes and leaf text elements.
+fn own_text_pinned(schema: &Schema, c: usize) -> bool {
+    let xp = schema.xp();
+    let parent_is_root = schema
+        .node(c)
+        .parent
+        .is_some_and(|p| schema.node(p).parent.is_none() && schema.node(p).kind == ir::XmlNodeKind::Text);
+    xp.format == ir::XmlFormat::Xml
+        && xp.direction == ir::XmlDirection::Export
+        && xp.xml_utf8
+        && xp.default_ns.is_some()
+        && xp.default_ns_declared
+        && !(xp.inline_schema || xp.use_lax || xp.xml_v11 || xp.preserve_whitespace || xp.udn_root_prefix)
+        && parent_is_root
+        && schema.children(c).iter().all(|&k| match schema.node(k).kind {
+            ir::XmlNodeKind::TextAttr => true,
+            ir::XmlNodeKind::Text => schema.children(k).is_empty(),
+            _ => false,
+        })
+}
+
 impl Session {
     /// The export of a `triggered_container`: its OnBeforePassVariable first; `currXMLport.Skip()` there leaves out the element
     /// with all below it and their triggers do not run (corpus:"LT Y60 CS Tests" Container_Skip_BelowRoot_Export `period;after;post;`,
     /// Container_Nested_BothTriggers_Export 'inv only' `billing;tail;post;`). Else its attributes and elements in schema order; when
     /// all of them are left out it is written empty (`<cac:Billing />` in 'bill only', `<cac:Attachment />` in
-    /// Container_TwoLevelsBelowTable_RowSkip_Export 'blob empty'). Its own text, and Break in its trigger, are not pinned.
+    /// Container_TwoLevelsBelowTable_RowSkip_Export 'blob empty'). Its own text is served for `own_text_pinned`; Break in its trigger is not pinned.
     pub(super) fn xp_export_triggered_container(
         &mut self,
         inst: &Inst,
@@ -88,10 +111,18 @@ impl Session {
             Some(Flow::Quit) | None => {}
             Some(_) => return unsupported("Break in OnBeforePassVariable of a container text element (not pinned)"),
         }
-        if !own.is_empty() {
+        if !own.is_empty() && !own_text_pinned(schema, node) {
             return unsupported("XmlPort export of a container text element with its own text (not pinned)");
         }
-        self.xp_export_container(inst, schema, node).map(Some)
+        let mut written = self.xp_export_container(inst, schema, node)?;
+        if !own.is_empty() {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::XmlportContainerOwnText);
+            // The own text follows the last child (corpus PR 2280 XpNestedNsOwnTextTests.al XNS_O1_Export, XNS_O4_Export); the
+            // writer escapes it (XNS_O6_Export) and writes a container whose children are all left out as `<Status>grp</Status>`
+            // (XNS_O3_Export).
+            written.children.push(Node::Text(own));
+        }
+        Ok(Some(written))
     }
 
     /// On import a container's OnAfterAssignVariable runs after its children, with its own text (empty without one:

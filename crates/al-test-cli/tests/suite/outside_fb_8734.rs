@@ -9,10 +9,10 @@ use al_builtins::assumptions::Assumption::{ListNewLineExtraCode, ListNewLineExtr
 use al_test_cli::report::Outcome;
 
 /// The corpus probe, whole, as the neighbor app holds it (its first line says so).
-const PROBE: &str = include_str!("../../../../tests/neighbors/8734-new-line-extra-code-factbox/src/Probe.al");
+const PROBE: &str = include_str!("../fixtures/8734-new-line-extra-code-factbox/Probe.al");
 
 /// The neighbors just past the cells, each with BC's answer (3 runs of 3 on BC 29.1).
-const NEIGHBORS: &str = include_str!("../../../../tests/neighbors/8734-new-line-extra-code-factbox/src/Neighbors.al");
+const NEIGHBORS: &str = include_str!("../fixtures/8734-new-line-extra-code-factbox/Neighbors.al");
 
 /// Every cell passes, flagged by both assumptions: the repro of 8734 on an empty group and with a row before, and the logging
 /// page (the page's and the part's triggers, step by step) with the repro's code, only the save, a modify through another record

@@ -29,6 +29,17 @@ pub(crate) enum Step {
     Decided(Outcome),
 }
 
+impl Step {
+    /// The result decided without running anything, and the case to run, whichever this step is.
+    pub(crate) fn into_decided_and_case(self) -> (Option<Outcome>, Option<(Source, i32, String)>) {
+        match self {
+            Step::Decided(o) => (Some(o), None),
+            Step::Case { source, index, id } => (None, Some((source, index, id))),
+            Step::Plain | Step::Source => (None, None),
+        }
+    }
+}
+
 /// The run loop's work item: the test routine, the result name and what to do.
 pub(crate) struct Item {
     pub routine: usize,
@@ -237,6 +248,27 @@ pub(crate) fn end_session(
     }
 }
 
+/// Lists the cases of the data-driven procedure `routine` and puts its items first in `queue`. True when BC ends the
+/// session instead ([`end_session`]).
+pub(crate) fn expand_source(
+    session: &mut Session,
+    lowered: &Lowered,
+    object: usize,
+    routine: usize,
+    name: &str,
+    queue: &mut VecDeque<Item>,
+) -> bool {
+    match list(session, lowered, object, routine, name) {
+        Listed::Items(items) => {
+            for it in items.into_iter().rev() {
+                queue.push_front(it);
+            }
+            false
+        }
+        Listed::SessionEnds => true,
+    }
+}
+
 /// Calls `ListTestCases` for data-driven procedure `routine` and turns its answer into the cases to run.
 pub(crate) fn list(session: &mut Session, lowered: &Lowered, object: usize, routine: usize, name: &str) -> Listed {
     let decided = |o: Outcome| {
@@ -272,7 +304,7 @@ pub(crate) fn list(session: &mut Session, lowered: &Lowered, object: usize, rout
                 al_builtins::describe::Describe::describe(&other)
             )));
         }
-        Err(Signal::Error(_)) => {
+        Err(Signal::Error(_) | Signal::Uncatchable(_)) => {
             session.rollback_transaction();
             return Listed::SessionEnds;
         }

@@ -51,19 +51,28 @@ def main():
     obs = messages(sys.argv[1]); dump = dump_entries(sys.argv[2])
     pairs = {}
     problems = []
+    cut = []
     for key, t in obs.items():
         m = re.match(r'OBSERVE(?:#\d+)?:(.*)$', t, re.S)
         if not m: continue
         body = m.group(1)
         k = 1
         while body.endswith('<MORE>'):
-            nxt = obs.get((key[0], '%s_More%d' % (key[1], k)))
+            nxt = obs.get((key[0], '%s_More%d' % (key[1], k)), '')
             body = body[:-len('<MORE>')]
-            if nxt is None or not nxt.startswith('OBSERVEMORE:'):
-                problems.append('missing continuation %d of %s %s' % (k, key[0], key[1])); break
-            body += nxt[len('OBSERVEMORE:'):]
+            rest = nxt[len('OBSERVEMORE:'):] if nxt.startswith('OBSERVEMORE:') else ''
+            if not rest:  # <MORE> is raised only while text remains
+                cut.append('%s %s: missing or empty continuation %d' % (key[0], key[1], k)); break
+            body += rest
             k += 1
+        else:
+            # every pair ends with the record separator: a body that does not was cut by a message limit
+            if body and not body.endswith(RS):
+                cut.append('%s %s: the observation is cut (ends with %r after %d continuation(s))' % (key[0], key[1], body[-30:], k - 1))
         pairs[key] = body
+    if cut:
+        for c in cut: print('CUT', c)
+        sys.exit('refused: %d truncated observation(s); add _More tests (needmore.py / addmore.py) and observe again, nothing was converted' % len(cut))
     for alp in sys.argv[3:]:
         src = open(alp).read().split('\n')
         out = []; cu = None; proc = None; done = 0
@@ -94,7 +103,7 @@ def main():
                 out.append('%s%s.Verify();' % (ind, var)); done += 1; continue
             out.append(line)
         text = '\n'.join(out)
-        text = re.sub(r"\n    \[Test\]\n    procedure \w+_More\d+\(\)\n    var\n        Observer: Codeunit \"Probe Observer\";\n    begin\n        Observer.More\(\);\n    end;\n", "\n", text)
+        text = re.sub(r"\n    \[Test\]\n    procedure \w+_More\d+\(\)\n(?:    var\n        Observer: Codeunit \"Probe Observer\";\n)?    begin\n        Observer.More\(\);\n    end;\n", "\n", text)
         open(alp, 'w').write(text)
         print('%s: %d finished' % (alp, done))
     for p in problems: print('PROBLEM', p)

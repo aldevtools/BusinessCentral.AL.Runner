@@ -149,3 +149,65 @@ fn the_trace_holds_the_objects_whose_code_ran_and_dotnet_use() {
     let _ = b.run_in("EN C", "UseDotNet");
     assert!(b.session.take_impact_trace().dotnet);
 }
+
+const ENUM_READS: &str = r#"
+enum 50980 "ER Shade"
+{
+    value(0; None) { }
+    value(1; Red) { Caption = 'Crimson'; }
+}
+codeunit 50981 "ER C"
+{
+    procedure Shows(): Text
+    begin
+        exit(Format("ER Shade"::Red));
+    end;
+
+    procedure ShowsName(): Text
+    begin
+        exit(Format("ER Shade"::None));
+    end;
+
+    procedure Assigns()
+    var
+        S: Enum "ER Shade";
+    begin
+        S := S::Red;
+    end;
+}
+"#;
+
+/// An Enum's text depends on the enum, so each read of it is noted: `Format` that gives the caption, `Format` that gives the
+/// name for lack of a caption, and a capture, which gives the name (ADR-030 decision 4).
+#[test]
+fn the_trace_holds_an_enum_whose_value_was_formatted_or_captured() {
+    let mut b = Built::from_source(ENUM_READS);
+    let shade = b
+        .lowered
+        .program
+        .objects
+        .iter()
+        .position(|o| o.name == "ER Shade")
+        .unwrap() as u32;
+    b.session.enable_impact_trace();
+
+    // Only the read counts: an assignment reads no name.
+    b.run_in("ER C", "Assigns").unwrap();
+    assert!(!b.session.take_impact_trace().enums.contains(&shade));
+
+    for proc in ["Shows", "ShowsName"] {
+        b.run_in("ER C", proc).unwrap();
+        assert!(b.session.take_impact_trace().enums.contains(&shade), "{proc}");
+    }
+
+    b.session.enable_capture(al_vm::CaptureConfig {
+        values: true,
+        loops: false,
+        events: false,
+    });
+    b.run_in("ER C", "Assigns").unwrap();
+    assert!(b.session.take_impact_trace().enums.contains(&shade), "captured");
+    let values = b.session.take_capture().values;
+    assert_eq!(values.len(), 1);
+    assert_eq!(values[0].value, al_vm::Rendered::Text("Red".into()));
+}

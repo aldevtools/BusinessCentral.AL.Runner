@@ -151,6 +151,7 @@ impl Engine {
             seen: HashSet::new(),
             kept: None,
             strict: true,
+            reads_collections: false,
             path: Vec::new(),
             top: (object, routine),
             rec_guarded: 0,

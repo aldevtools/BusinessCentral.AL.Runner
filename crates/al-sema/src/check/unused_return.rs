@@ -2,11 +2,10 @@
 //!
 //! Judged only for the methods a case or an outside report measured, each called with `()` on a local variable as the
 //! whole statement, directly in a `begin ... end` block: `TestPage.OK()` and `TestPage.Cancel()` (must-not-compile 1601-testpage-ok-cancel-unused.al:1-2,
-//! 12-13) and `KeyRef.FieldCount()` (the assumption `keyref-fieldcount-unused`, al-runner issue 9585). Every other
+//! 12-13) and `KeyRef.FieldCount()` (must-not-compile 3877-keyref-fieldcount-unused.al:1). Every other
 //! method, the call without parentheses, a receiver that is not a local variable and a statement under `asserterror`
 //! or a bare `then` compile as before.
 use super::*;
-use al_builtins::assumptions::Assumption;
 
 /// The builtin ids judged, with the method name the AL compiler prints.
 const MUST_USE: &[(&str, &str)] = &[
@@ -14,7 +13,7 @@ const MUST_USE: &[(&str, &str)] = &[
     ("TestPage.OK#1", "OK"),
     // must-not-compile 1601-testpage-ok-cancel-unused.al:2, 13.
     ("TestPage.Cancel#1", "Cancel"),
-    // The assumption `keyref-fieldcount-unused` (al-runner issue 9585, AL compilers of BC 27, 28 and 29).
+    // Must-not-compile 3877-keyref-fieldcount-unused.al:1.
     ("KeyRef.FieldCount#1", "FieldCount"),
 ];
 
@@ -32,7 +31,7 @@ impl Checker<'_> {
         else {
             return;
         };
-        let Some(&(id, method)) = MUST_USE.iter().find(|(m, _)| m == id) else {
+        let Some(&(_, method)) = MUST_USE.iter().find(|(m, _)| m == id) else {
             return;
         };
         // `<local>.<method>()`: a member access on a name the routine declares, and an empty argument list.
@@ -51,9 +50,6 @@ impl Checker<'_> {
             .is_some_and(|b| b.kind() == SyntaxKind::Block);
         if !local || !in_block || list.kind() != SyntaxKind::ArgList || list.children().next().is_some() {
             return;
-        }
-        if id == "KeyRef.FieldCount#1" {
-            let _rests_on = Assumption::KeyrefFieldcountUnused;
         }
         self.diag(
             sc,

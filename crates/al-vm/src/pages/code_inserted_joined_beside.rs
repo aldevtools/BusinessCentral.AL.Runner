@@ -20,7 +20,7 @@
 //! (`joined_beside_visible_read`). Every other composition keeps the earlier behavior, main's refusal: another shape of
 //! main's array, cue-group, indirect-enqueue or task-error entries beside the joined Visible, two follow-up facts at
 //! once and other array lengths or element types (the follow-up's "Not measured", :27-:31, and the neighbors of
-//! tests/neighbors/10169-joined-beside; NeighborsJoinedBesideClaims.al runs main's plain cue part, the follow-up's cue
+//! 10169-joined-beside of runner PR 10337; NeighborsJoinedBesideClaims.al runs main's plain cue part, the follow-up's cue
 //! layout on the Three page, main's thirty-element array, ClearNote's Visible() read on the Cue Or page, the joined
 //! action second on the relation page and the line's row or another line's in the related table of the captioned
 //! relation page, which BC 29.1 shows and saves, 3 runs of 3), and the full combination of LT NW6

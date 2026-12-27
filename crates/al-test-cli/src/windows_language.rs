@@ -1,19 +1,21 @@
 //! The rows of the platform Windows Language table (2000000045) that the corpus pins, derived from the corpus so that
 //! the runtime's table cannot drift from it and a new row never needs code.
 //!
-//! The pin is the folder [`FOLDER`] (al-runner issue 6558): every row of the table as the text of each field joined by
+//! The pin is the codeunit [`OBJECT`] (al-runner issue 6558), found by its name in whichever corpus file declares it,
+//! so a corpus restructure that moves the file does not empty the table ([`generate`] fails when it finds none): every row of the table as the text of each field joined by
 //! `|`, in the order of [`FIELDS`] (`1025|1025|Arabic (Saudi Arabia)|ARA|Yes|...|ar-SA`), in an `AddRow(<id>, <text>)`
 //! call of an active branch for a major (`#if BC29PLUS` ... `#endif` gives one table per major). A major for which the
-//! folder holds no row is not pinned, and the runtime keeps its older rows for it. The generated file is
+//! codeunit holds no row is not pinned, and the runtime keeps its older rows for it. The generated file is
 //! `crates/al-vm/src/platform/windows_language_rows.rs`; the test `windows_language_rows_are_current`
 //! (tests/windows_language_rows.rs) checks it, and `UPDATE_GOLDEN=1` rewrites it.
 
 use std::collections::{BTreeMap, BTreeSet};
 
-/// The corpus folder that pins the whole table, under the corpus checkout.
-pub const FOLDER: &str = "tests/al-language/record/table-properties";
+/// The name of the corpus codeunit that pins the whole table. A file is a source by declaring this codeunit, not by
+/// where it lives (the corpus restructure of 2026-12-15 moved it out of `record/table-properties`).
+pub const OBJECT: &str = "LT Y39 WinLang Table";
 
-/// Why the rows of [`FOLDER`] are not served yet, or `None` once they are. The folder holds the 248 rows of the Windows
+/// Why the rows of [`OBJECT`] are not served yet, or `None` once they are. The codeunit holds the 248 rows of the Windows
 /// containers of BC 27.5 and 28.5 and of a BC 29 SaaS sandbox; the Linux CI containers give 208 or 212 rows built from
 /// ICU data (the file header of corpus:"LT Y39 WinLang Table"). Since corpus pin 7f7cdc2a the older tests that pinned
 /// the Linux values (corpus:"LT AG Win Lang") hold them back as `Suspect_` procedures, so the
@@ -159,6 +161,40 @@ pub fn tables(
     Ok(out)
 }
 
+/// Whether `src` declares the codeunit [`OBJECT`].
+fn is_source(src: &str) -> bool {
+    src.lines().any(|line| {
+        let mut words = line.split_whitespace();
+        words.next().is_some_and(|w| w.eq_ignore_ascii_case("codeunit"))
+            && words.next().is_some_and(|id| id.parse::<u32>().is_ok())
+            && line
+                .split_once('"')
+                .is_some_and(|(_, rest)| rest.trim_end().strip_suffix('"') == Some(OBJECT))
+    })
+}
+
+/// The text of `crates/al-vm/src/platform/windows_language_rows.rs` for the corpus `files` (path, source) of every
+/// `.al` file of the corpus: the table of the files that declare [`OBJECT`]. No such file, or none that gives a row of
+/// a leg of `legs`, is an error: the table is never written empty by a moved file. While [`HELD`] holds, the empty table.
+pub fn generate(files: &[(String, String)], legs: &[(u16, BTreeSet<String>)]) -> Result<String, String> {
+    if HELD.is_some() {
+        return Ok(to_rust(&BTreeMap::new(), &[]));
+    }
+    let mut sources: Vec<(String, String)> = files.iter().filter(|(_, src)| is_source(src)).cloned().collect();
+    sources.sort();
+    if sources.is_empty() {
+        return Err(format!(
+            "no corpus file declares the codeunit \"{OBJECT}\": the Windows Language rows have no source"
+        ));
+    }
+    let tables = tables(&sources, legs)?;
+    if tables.is_empty() {
+        return Err(format!("\"{OBJECT}\" (in {}) gives no row for any leg", sources[0].0));
+    }
+    let names: Vec<String> = sources.into_iter().map(|(n, _)| n).collect();
+    Ok(to_rust(&tables, &names))
+}
+
 /// The generated Rust source of `crates/al-vm/src/platform/windows_language_rows.rs`: each row with the run of
 /// consecutive majors that give it the same text.
 pub fn to_rust(tables: &BTreeMap<u16, BTreeMap<i32, String>>, files: &[String]) -> String {
@@ -268,5 +304,42 @@ mod tests {
     fn no_row_leaves_the_major_unpinned() {
         assert!(tables(&file(""), &legs(&[29])).unwrap().is_empty());
         assert!(to_rust(&BTreeMap::new(), &[]).contains("pub const MAJORS: &[u16] = &[];"));
+    }
+
+    /// A file that declares the pinning codeunit [`OBJECT`] with the one row `body` adds.
+    fn source(path: &str, body: &str) -> (String, String) {
+        let src =
+            format!("codeunit 59001 \"{OBJECT}\"\n{{\n    local procedure Load()\n    begin\n{body}\n    end;\n}}\n");
+        (path.to_string(), src)
+    }
+
+    #[test]
+    fn the_source_is_found_by_its_object_name_wherever_the_file_lives() {
+        let add = format!("        AddRow(1025, '{ROW_1025}');");
+        let other = (
+            "tests/x/Other.al".to_string(),
+            "codeunit 1 \"Other\"\n{\n}\n".to_string(),
+        );
+        for path in ["tests/old/Y39.al", "tests/new/deep/LTY39WinLangTable.Codeunit.al"] {
+            let rust = generate(&[other.clone(), source(path, &add)], &legs(&[29])).unwrap();
+            assert!(rust.contains(&format!("from the corpus ({path})")), "{rust}");
+            assert!(rust.contains(&format!("(29, 29, {ROW_1025:?})")), "{rust}");
+        }
+    }
+
+    #[test]
+    fn no_source_or_a_source_without_rows_is_an_error_never_an_empty_table() {
+        let other = (
+            "tests/x/Other.al".to_string(),
+            "codeunit 1 \"Other\"\n{\n}\n".to_string(),
+        );
+        assert!(
+            generate(std::slice::from_ref(&other), &legs(&[29]))
+                .unwrap_err()
+                .contains(OBJECT)
+        );
+        assert!(generate(&[], &legs(&[29])).unwrap_err().contains(OBJECT));
+        let empty = source("tests/new/Y39.al", "");
+        assert!(generate(&[other, empty], &legs(&[29])).unwrap_err().contains("no row"));
     }
 }

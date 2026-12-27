@@ -13,6 +13,8 @@ pub struct OracleCase {
     pub id: CaseId,
     /// True when real BC reported this case as failed, errored or skipped.
     pub bc_failed: bool,
+    /// True when real BC skipped the case (it did not run, so it measured nothing): `bc_failed` is set too.
+    pub bc_skipped: bool,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -63,6 +65,7 @@ pub fn parse_junit(xml: &str) -> Result<Vec<OracleCase>, OracleError> {
             Event::Start(e) | Event::Empty(e) if matches!(e.name().as_ref(), b"failure" | b"error" | b"skipped") => {
                 if let Some(c) = open.as_mut() {
                     c.bc_failed = true;
+                    c.bc_skipped |= e.name().as_ref() == b"skipped";
                 }
             }
             Event::End(e) if e.name().as_ref() == b"testcase" => {
@@ -207,6 +210,7 @@ fn xunit_test(codeunit: Option<u32>, e: &quick_xml::events::BytesStart) -> Resul
         case: OracleCase {
             id: CaseId { codeunit, name },
             bc_failed: !result.eq_ignore_ascii_case("pass"),
+            bc_skipped: result.eq_ignore_ascii_case("skip"),
         },
         message: None,
     })
@@ -250,6 +254,7 @@ fn testcase(e: &quick_xml::events::BytesStart) -> Result<OracleCase, OracleError
     Ok(OracleCase {
         id: CaseId { codeunit, name },
         bc_failed: false,
+        bc_skipped: false,
     })
 }
 
@@ -333,6 +338,28 @@ mod tests {
             .map(|c| c.id.name.as_str())
             .collect();
         assert_eq!(failed, vec!["B_Fails"]);
+    }
+
+    /// `<skipped />` is a failed case that real BC did not run (oracle/27/junit.xml:18671); a failure is not a skip.
+    #[test]
+    fn marks_a_skipped_case_apart_from_a_failed_one() {
+        let xml = r#"<testsuites><testsuite name="Codeunit 1">
+            <testcase classname="Codeunit 1" name="S"><skipped /></testcase>
+            <testcase classname="Codeunit 1" name="F"><failure message="m" /></testcase>
+            <testcase classname="Codeunit 1" name="P" /></testsuite></testsuites>"#;
+        let got: Vec<_> = parse_junit(xml)
+            .unwrap()
+            .iter()
+            .map(|c| (c.id.name.clone(), c.bc_failed, c.bc_skipped))
+            .collect();
+        assert_eq!(
+            got,
+            vec![
+                ("S".into(), true, true),
+                ("F".into(), true, false),
+                ("P".into(), false, false)
+            ]
+        );
     }
 
     #[test]

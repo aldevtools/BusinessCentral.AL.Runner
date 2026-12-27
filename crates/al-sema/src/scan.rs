@@ -90,6 +90,35 @@ pub(crate) fn split_slices(text: &str, sep: char) -> Vec<&str> {
         .collect()
 }
 
+/// The operands of the text between the parentheses of a `filter(..)` of a property: cut at `|`, `&` and `..` outside quotes of
+/// both kinds (a quote closes at its own character), as slices of `text`, as written, empty ones kept. Every position is a
+/// character boundary.
+pub(crate) fn filter_operands(text: &str) -> Vec<&str> {
+    let mut out = Vec::new();
+    let mut start = 0;
+    let mut quote: Option<char> = None;
+    let mut chars = text.char_indices().peekable();
+    while let Some((i, c)) = chars.next() {
+        match (quote, c) {
+            (Some(q), c) if c == q => quote = None,
+            (Some(_), _) => {}
+            (None, '"' | '\'') => quote = Some(c),
+            (None, '|' | '&') => {
+                out.push(&text[start..i]);
+                start = i + 1;
+            }
+            (None, '.') if chars.peek().is_some_and(|&(_, d)| d == '.') => {
+                out.push(&text[start..i]);
+                chars.next();
+                start = i + 2;
+            }
+            _ => {}
+        }
+    }
+    out.push(&text[start..]);
+    out
+}
+
 /// The index of the `)` that closes the `(` at `open`; quotes of both kinds hide parentheses (a quote closes at its own
 /// character, so `''` inside a single-quoted text closes and reopens it). `None` for a group that is not closed.
 pub(crate) fn matching_paren(chars: &[char], open: usize) -> Option<usize> {

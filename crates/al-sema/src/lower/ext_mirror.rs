@@ -21,7 +21,7 @@
 //! | SaveValues close of any other writer (shape D, the E and F orders, other types, two run-changing extensions) | nothing stored, the OK close refused when a run-changing extension has a control: main's answer (not measured) | main |
 //! | a type other than those, controls of more than one app | main's answer | main |
 //!
-//! Every shape not pinned by the W3RpExtRequestPage.al rows runs under `ext-request-control-unshown-base-variable`. al-vm
+//! Every shape not pinned by the corpus:"W3 RpExt Probe", corpus:"LT W9 RpExt Controls", corpus:"LT OR RpExt Own Record" rows runs under `ext-request-control-unshown-base-variable`. al-vm
 //! `refuse_ext_save_values_close` keeps main's refusal of the OK close when a run-changing extension has a control on the page
 //! that is not marked `ir::EXT_MIRROR_SAVED_OK`.
 //!

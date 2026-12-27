@@ -10,7 +10,7 @@
 //! request is a citation token the pin makes pinned (`corpus-pr<N>:` to `corpus:`), outside other entry files and the
 //! generated table of `docs/probes-needed.md` (the bump regenerates it). Otherwise `Plan::Manual` names each line,
 //! `--awaiting-assumptions` prints the edits (`edits`) and the bump fails until a person applies them.
-//! Entry points: `plan_now` (reads the repository), `apply`, `plan` and `edits` (pure), `texts`.
+//! Entry points: `Staged` (reads the repository, plans, stages, commits), `plan` and `edits` (pure), `texts`.
 
 use crate::awaiting::{self, Awaited, Entry};
 use crate::citation::{self, Citation, Status};
@@ -22,6 +22,55 @@ pub const ENTRY_DIR: &str = "crates/al-builtins/src/assumptions";
 const SEARCHED: &[&str] = &["crates", "docs", "tests/neighbors"];
 /// The generated file whose table names every entry; the bump rewrites it from the registry (`--assumptions-doc`).
 const GENERATED: &str = "docs/probes-needed.md";
+
+/// Replaces the file `path` with `text`: the one write of the combined command (`--awaiting-assumptions` with
+/// `--update-awaiting-pending` and `--apply-removals`; the list, the rewritten sources, the generated table). It writes
+/// a temporary file in the same folder, syncs it and renames it over `path`, so a reader or a retry sees the old file or
+/// the new one, never a truncated one. A failed write leaves `path` as it was and removes the temporary file.
+pub fn replace_file(path: &Path, text: &str) -> Result<(), String> {
+    replace_file_with(path, |f| std::io::Write::write_all(f, text.as_bytes()))
+}
+
+/// `replace_file` with the filling of the temporary file given, so a test can fail it after a prefix.
+fn replace_file_with(path: &Path, fill: impl FnOnce(&mut std::fs::File) -> std::io::Result<()>) -> Result<(), String> {
+    let target = resolve(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let tmp = temp_path(&target);
+    let result = std::fs::File::create(&tmp).and_then(|mut f| {
+        fill(&mut f)?;
+        f.sync_all()?;
+        std::fs::rename(&tmp, &target)
+    });
+    if result.is_err() {
+        let _ = std::fs::remove_file(&tmp);
+    }
+    result.map_err(|e| format!("{}: {e}", path.display()))
+}
+
+/// The file a write to `path` lands on: `path` with its symlinks followed, so a link is written through, not replaced.
+/// A path that does not exist yet keeps its file name under its canonical folder.
+fn resolve(path: &Path) -> std::io::Result<PathBuf> {
+    if path.exists() {
+        return std::fs::canonicalize(path);
+    }
+    let name = path.file_name().ok_or_else(|| std::io::Error::other("no file name"))?;
+    let dir = match path.parent() {
+        Some(d) if !d.as_os_str().is_empty() => d,
+        _ => Path::new("."),
+    };
+    Ok(std::fs::canonicalize(dir)?.join(name))
+}
+
+/// A temporary name beside `path`, unique per call (process id and a counter), so overlapping writers never share a file
+/// and each renames a complete one; the last rename wins.
+fn temp_path(path: &Path) -> PathBuf {
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let name = path
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    path.with_file_name(format!(".{name}.{}.{n}.tmp", std::process::id()))
+}
 
 /// The registry variant an entry file declares: the name before ` =>` on its first line.
 pub fn variant(entry_file: &str) -> Option<&str> {
@@ -253,26 +302,79 @@ fn names_id(l: &str, id: &str) -> bool {
         .any(|(at, _)| !l[..at].ends_with(word) && !l[at + id.len()..].starts_with(word))
 }
 
-/// The removal of `e` (registry variant `variant`) over the texts of `root` as they are now, and its edits: the plan
-/// is made from a fresh read each time, because an earlier removal of the same run has rewritten files the next
-/// entry shares with it (`apply` writes whole files).
-pub fn plan_now(root: &Path, e: &Entry, variant: &str) -> Result<(Plan, Vec<String>), String> {
-    let texts = texts(root)?;
-    Ok((plan(e, variant, &texts), edits(e, variant, &texts)))
+/// The automatic removals of one run, staged in memory and committed once (review of PR 10785, round 9: a failure at any
+/// write point must leave a state the complete retry finishes). The texts are read once; each staged removal changes
+/// them, so the next entry's plan sees what the earlier one rewrote (`apply` writes whole files). `commit` runs after the
+/// list is replaced, in an order the retry survives: the rewritten files first, the entry files last. The retry makes the
+/// same plan (the registry is in the binary, not in the files), finds the finished rewrites unchanged and a deleted
+/// entry file already gone, so each step is idempotent and the list at the new pin is already right.
+pub struct Staged {
+    texts: Vec<(PathBuf, String)>,
+    writes: std::collections::BTreeMap<PathBuf, String>,
+    deletes: std::collections::BTreeSet<PathBuf>,
 }
 
-/// Applies an automatic removal under `root`; the paths it changed.
-pub fn apply(root: &Path, edits: &[FileEdit]) -> Result<Vec<PathBuf>, String> {
-    let mut done = Vec::new();
-    for e in edits {
-        let (path, r) = match e {
-            FileEdit::Delete(p) => (p, std::fs::remove_file(root.join(p))),
-            FileEdit::Write(p, text) => (p, std::fs::write(root.join(p), text)),
-        };
-        r.map_err(|err| format!("{}: {err}", path.display()))?;
-        done.push(path.clone());
+impl Staged {
+    /// The texts of `root` as they are now.
+    pub fn read(root: &Path) -> Result<Staged, String> {
+        Ok(Staged {
+            texts: texts(root)?,
+            writes: Default::default(),
+            deletes: Default::default(),
+        })
     }
-    Ok(done)
+
+    /// The removal of `e` over the staged texts, and its edits. The registry variant is the one its entry file declares;
+    /// an entry without a file (`AL_AWAITING_EXTRA`, or one a failed earlier run deleted) names its id.
+    pub fn plan(&self, e: &Entry) -> (Plan, Vec<String>) {
+        let own = Path::new(ENTRY_DIR).join(format!("{}.rs", e.id));
+        let text = self
+            .texts
+            .iter()
+            .find(|(p, _)| *p == own)
+            .map_or("", |(_, t)| t.as_str());
+        let variant = variant(text).unwrap_or(e.id);
+        (plan(e, variant, &self.texts), edits(e, variant, &self.texts))
+    }
+
+    /// Stages the edits of an automatic plan; nothing is written.
+    pub fn stage(&mut self, edits: Vec<FileEdit>) {
+        for e in edits {
+            match e {
+                FileEdit::Delete(p) => {
+                    self.texts.retain(|(t, _)| *t != p);
+                    self.writes.remove(&p);
+                    self.deletes.insert(p);
+                }
+                FileEdit::Write(p, text) => {
+                    match self.texts.iter_mut().find(|(t, _)| *t == p) {
+                        Some((_, old)) => old.clone_from(&text),
+                        None => self.texts.push((p.clone(), text.clone())),
+                    }
+                    self.writes.insert(p, text);
+                }
+            }
+        }
+    }
+
+    /// Writes the staged files under `root`: the rewrites, then the deletions (a file already gone is done); the paths
+    /// changed.
+    pub fn commit(self, root: &Path) -> Result<Vec<PathBuf>, String> {
+        let mut done = Vec::new();
+        for (path, text) in &self.writes {
+            replace_file(&root.join(path), text)?;
+            done.push(path.clone());
+        }
+        for path in &self.deletes {
+            match std::fs::remove_file(root.join(path)) {
+                Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+                    return Err(format!("{}: {e}", path.display()));
+                }
+                _ => done.push(path.clone()),
+            }
+        }
+        Ok(done)
+    }
 }
 
 /// Whether `pat` occurs in `l` with no `more` character right after it (`Assumption::Logo` is not
@@ -459,14 +561,64 @@ mod tests {
             "fn f() {\n    let x = 1;\n    crate::assumptions::assume(crate::assumptions::Assumption::Aa);\n    \
              crate::assumptions::assume(crate::assumptions::Assumption::Bb);\n    g(x)\n}\n",
         );
-        for (e, v) in [(&a, "Aa"), (&b, "Bb")] {
-            let (Plan::Auto(edits), _) = plan_now(d.path(), e, v).unwrap() else {
+        let mut staged = Staged::read(d.path()).unwrap();
+        for e in [&a, &b] {
+            let (Plan::Auto(edits), _) = staged.plan(e) else {
                 panic!("{} is not removed by the tool", e.id)
             };
-            apply(d.path(), &edits).unwrap();
+            staged.stage(edits);
         }
+        staged.commit(d.path()).unwrap();
         let left = std::fs::read_to_string(d.path().join("crates/a.rs")).unwrap();
         assert_eq!(left, "fn f() {\n    let x = 1;\n    g(x)\n}\n");
+    }
+
+    /// Review of PR 10785 round 9, HIGH 1: a write that fails after a prefix leaves the old file whole and no temporary file.
+    #[test]
+    fn a_write_that_fails_after_a_prefix_leaves_the_old_file_whole() {
+        let d = tempfile::tempdir().unwrap();
+        let file = d.path().join("a.rs");
+        std::fs::write(&file, "old whole text\n").unwrap();
+        let err = replace_file_with(&file, |f| {
+            std::io::Write::write_all(f, b"new pre")?;
+            Err(std::io::Error::other("no space left"))
+        });
+        assert!(err.is_err());
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "old whole text\n");
+        assert_eq!(
+            std::fs::read_dir(d.path()).unwrap().count(),
+            1,
+            "a temporary file stayed"
+        );
+        replace_file(&file, "new text\n").unwrap();
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "new text\n");
+    }
+
+    /// Review of PR 10785 round 10, HIGH 1: each write has its own temporary name, so overlapping writers never share a file.
+    #[test]
+    fn each_write_has_its_own_temporary_file() {
+        let d = tempfile::tempdir().unwrap();
+        let file = d.path().join("a.rs");
+        assert_ne!(temp_path(&file), temp_path(&file));
+        // A temporary file a crashed writer left behind does not break the next write.
+        std::fs::write(d.path().join(".a.rs.tmp"), "half").unwrap();
+        std::fs::write(&file, "old\n").unwrap();
+        replace_file(&file, "new\n").unwrap();
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "new\n");
+    }
+
+    /// Review of PR 10785 round 10, HIGH 2: a path that is a symlink is written through; the link stays.
+    #[cfg(unix)]
+    #[test]
+    fn a_symlinked_path_is_written_through() {
+        let d = tempfile::tempdir().unwrap();
+        let real = d.path().join("real.xml");
+        let link = d.path().join("link.xml");
+        std::fs::write(&real, "old\n").unwrap();
+        std::os::unix::fs::symlink(&real, &link).unwrap();
+        replace_file(&link, "new\n").unwrap();
+        assert!(std::fs::symlink_metadata(&link).unwrap().file_type().is_symlink());
+        assert_eq!(std::fs::read_to_string(&real).unwrap(), "new\n");
     }
 
     #[test]

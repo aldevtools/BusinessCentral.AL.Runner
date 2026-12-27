@@ -5,6 +5,9 @@
 //! open. A call on a report variable (whose extensions may hold state from a procedure of theirs called before, or from an
 //! earlier run) and an error raised while the page is open are refused here. Entry points: `request_ext_triggers_call` (the
 //! variable Run and RunModal in reports.rs, `RunRequestPage`), `request_ext_triggers_open` (`run_request_page`).
+//! The shared trace's `Add` that the triggers may call writes its table only when `AlsoToTable` is true, a state no test
+//! measured (al-sema `ext_request_triggers::shared_trace_add`): a write to `ir::Report::request_page_trace_tables` while the
+//! page is open is refused after the page closes. A write to any other table is not counted: the handler may write.
 
 use super::request::RequestClosed;
 use super::*;
@@ -48,9 +51,18 @@ impl Session {
                 .iter()
                 .for_each(|a| al_builtins::assumptions::assume(*a));
         }
+        let traces: Vec<u32> = self.engine.program.objects[object]
+            .report
+            .as_ref()
+            .map(|r| r.request_page_trace_tables.clone())
+            .unwrap_or_default();
+        let written = self.tx.write_counts.of_tables(&traces);
         match open(self) {
             Err(Signal::Error(_)) if marked => {
                 self.refuse_ext_triggers(object, "an error raised while the page is open")
+            }
+            Ok(_) if self.tx.write_counts.of_tables(&traces) != written => {
+                self.refuse_ext_triggers(object, "a write to the shared trace's table while the page is open")
             }
             other => other,
         }

@@ -19,12 +19,20 @@ pending-serve streams: \"STR Z\"/Four (assumption `c`)\n";
 /// A fake `gh` that logs each call and its stdin, and lists three open issues: the streams area, a title that only
 /// starts like one, and the pages area. `issue view N` prints the file `view-N` of the directory.
 fn fake_gh(dir: &Path) -> PathBuf {
+    fake_gh_listing(
+        dir,
+        r#"[{"number": 42, "title": "Serve the awaited corpus tests of area streams (ADR-081)"}, {"number": 43, "title": "Serve the awaited corpus tests of area streams (ADR-081) old"}, {"number": 44, "title": "Serve the awaited corpus tests of area pages (ADR-081)"}]"#,
+    )
+}
+
+/// `fake_gh` with `listing` (JSON) as the open issues; `issue create` prints the URL of issue 77.
+fn fake_gh_listing(dir: &Path, listing: &str) -> PathBuf {
     let gh = dir.join("gh");
     let d = dir.display();
     std::fs::write(
         &gh,
         format!(
-            "#!/bin/sh\necho \"$*\" >> {d}/calls\ncase \"$*\" in\n  *\"issue list\"*) echo '[{{\"number\": 42, \"title\": \"Serve the awaited corpus tests of area streams (ADR-081)\"}}, {{\"number\": 43, \"title\": \"Serve the awaited corpus tests of area streams (ADR-081) old\"}}, {{\"number\": 44, \"title\": \"Serve the awaited corpus tests of area pages (ADR-081)\"}}]';;\n  *\"issue view\"*) cat {d}/view-$3;;\n  *) cat >> {d}/bodies;;\nesac\n"
+            "#!/bin/sh\necho \"$*\" >> {d}/calls\ncase \"$*\" in\n  *\"issue list\"*) echo '{listing}';;\n  *\"issue view\"*) cat {d}/view-$3;;\n  *\"issue create\"*) cat >> {d}/bodies; echo https://github.com/x/y/issues/77;;\n  *) cat >> {d}/bodies;;\nesac\n"
         ),
     )
     .unwrap();
@@ -107,6 +115,98 @@ fn an_open_issue_of_the_area_is_updated_and_a_new_area_gets_one_and_none_is_clos
     assert!(out.contains("updated: streams #42"), "{out}");
     assert!(!out.contains("closed"), "{out}");
     assert!(bodies.contains("at corpus pin 0123456789ab"), "{bodies}");
+}
+
+/// ADR-081 decision 3 (owner, 2026-12-13): a `pending-remove` line gets its own issue per area, found by its title,
+/// with the removal text; `--link LIST` writes the issue number into the lines of the area, and nothing is closed.
+#[test]
+fn a_pending_removal_gets_its_own_area_issue_and_is_linked_in_the_list() {
+    let dir = tempfile::tempdir().unwrap();
+    let out = "pending-serve streams: \"STR X\"/One (assumption `a`)\n\
+pending-remove streams: \"STR R\"/Two (assumption `r`)\n\
+pending-remove (root): \"ROOT\" (assumption `q`)\n";
+    let gh = fake_gh_listing(
+        dir.path(),
+        r#"[{"number": 42, "title": "Serve the awaited corpus tests of area streams (ADR-081)"}, {"number": 45, "title": "Remove the landed assumptions of area streams (ADR-081)"}]"#,
+    );
+    std::fs::write(dir.path().join("view-42"), "{\"body\": \"\"}").unwrap();
+    std::fs::write(dir.path().join("view-45"), "{\"body\": \"\"}").unwrap();
+    let list = dir.path().join("list.txt");
+    std::fs::write(&list, "# c\nq (root) old -\nr streams old -\nr zzz old 3\n").unwrap();
+    let input = dir.path().join("out.txt");
+    std::fs::write(&input, out).unwrap();
+    let run = Command::new("python3")
+        .arg("-I")
+        .arg(script())
+        .args(["--link"])
+        .arg(&list)
+        .args(["--pin", PIN])
+        .arg(&input)
+        .env("CORPUS_BUMP_GH", &gh)
+        .output()
+        .unwrap();
+    let text = format!(
+        "{}{}",
+        String::from_utf8_lossy(&run.stdout),
+        String::from_utf8_lossy(&run.stderr)
+    );
+    assert_eq!(run.status.code(), Some(0), "{text}");
+    let calls = std::fs::read_to_string(dir.path().join("calls")).unwrap();
+    assert!(
+        calls.contains("issue edit 42 ") && calls.contains("issue edit 45 "),
+        "the serve and the removal issue of an area are separate: {calls}"
+    );
+    assert!(
+        calls.contains("--title Remove the landed assumptions of area (root) (ADR-081) --body-file -"),
+        "{calls}"
+    );
+    assert!(!calls.contains("issue close"), "{calls}");
+    let bodies = std::fs::read_to_string(dir.path().join("bodies")).unwrap();
+    assert!(
+        bodies.contains("the bump tool cannot remove their assumptions by itself"),
+        "{bodies}"
+    );
+    assert!(bodies.contains("- `\"STR R\"/Two` (assumption `r`)"), "{bodies}");
+    assert!(text.contains(&format!("linked: {}", list.display())), "{text}");
+    // streams -> 45 (found by title), (root) -> 77 (opened); a line of another area keeps its number.
+    assert_eq!(
+        std::fs::read_to_string(&list).unwrap(),
+        "# c\nq (root) old 77\nr streams old 45\nr zzz old 3\n"
+    );
+}
+
+/// Review of PR 10785 round 6, MED 1: the list holds the pin, the serving ids and the removal rows, so `--link` replaces
+/// it by one rename and never opens it for writing: a write that fails leaves the old list whole.
+#[test]
+fn a_failed_link_write_leaves_the_list_whole() {
+    let dir = tempfile::tempdir().unwrap();
+    let gh = fake_gh_listing(dir.path(), "[]");
+    let sub = dir.path().join("list");
+    std::fs::create_dir(&sub).unwrap();
+    let list = sub.join("awaiting-pending.txt");
+    let old = "corpus old\nserving-id\n# c\nr streams old -\n";
+    std::fs::write(&list, old).unwrap();
+    let input = dir.path().join("out.txt");
+    std::fs::write(&input, "pending-remove streams: \"STR R\"/Two (assumption `r`)\n").unwrap();
+    let mut perm = std::fs::metadata(&sub).unwrap().permissions();
+    perm.set_readonly(true);
+    std::fs::set_permissions(&sub, perm.clone()).unwrap();
+    let run = Command::new("python3")
+        .arg("-I")
+        .arg(script())
+        .args(["--link"])
+        .arg(&list)
+        .args(["--pin", PIN])
+        .arg(&input)
+        .env("CORPUS_BUMP_GH", &gh)
+        .output()
+        .unwrap();
+    #[allow(clippy::permissions_set_readonly_false)]
+    perm.set_readonly(false);
+    std::fs::set_permissions(&sub, perm).unwrap();
+    assert_ne!(run.status.code(), Some(0), "{}", String::from_utf8_lossy(&run.stdout));
+    assert_eq!(std::fs::read_to_string(&list).unwrap(), old);
+    assert_eq!(std::fs::read_dir(&sub).unwrap().count(), 1, "a temporary file stayed");
 }
 
 #[test]
@@ -221,6 +321,39 @@ fn an_issue_closes_only_when_every_id_of_its_body_is_gone_from_the_registry() {
     );
 }
 
+/// The issue of a pending removal closes by the same rule: only when every id of its body is gone from the registry
+/// of main (the pull request that removes the assumptions), never by the bump step.
+#[test]
+fn a_removal_issue_closes_when_all_its_assumptions_are_removed() {
+    let dir = tempfile::tempdir().unwrap();
+    let gh = fake_gh_listing(
+        dir.path(),
+        r#"[{"number": 45, "title": "Remove the landed assumptions of area streams (ADR-081)"}, {"number": 46, "title": "Remove the landed assumptions of area pages (ADR-081)"}]"#,
+    );
+    std::fs::write(
+        dir.path().join("view-45"),
+        r#"{"body": "- `a` (assumption `gone`)\n- `b` (assumption `still-there`)"}"#,
+    )
+    .unwrap();
+    std::fs::write(dir.path().join("view-46"), r#"{"body": "- `c` (assumption `gone`)"}"#).unwrap();
+    let registry = dir.path().join("registry.txt");
+    std::fs::write(&registry, REGISTRY).unwrap();
+    let out = Command::new("python3")
+        .arg("-I")
+        .arg(script())
+        .arg("--close-served")
+        .arg(&registry)
+        .env("CORPUS_BUMP_GH", gh)
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(0));
+    let text = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        text.contains("closed: pages #46") && !text.contains("closed: streams"),
+        "{text}"
+    );
+}
+
 #[test]
 fn a_body_without_an_id_stays_open() {
     let dir = tempfile::tempdir().unwrap();
@@ -267,4 +400,77 @@ pending-serve streams: \"B\"/Two (assumption `b`)\n";
         "{:#?}",
         calls(dir.path())
     );
+}
+
+/// GitHub refuses an issue body over 65536 characters (the table-objects area of the 2026-12-13 bump had 119 cases
+/// times three BC versions): the body keeps every id and every row, and cuts the cases of a row that does not fit.
+#[test]
+fn a_body_over_the_github_limit_keeps_every_row_and_id_and_cuts_the_cases() {
+    let dir = tempfile::tempdir().unwrap();
+    let cases: Vec<String> = (0..1500)
+        .map(|i| format!("corpus:\"BIG Tests\"/Case_{i:04}_WithALongName_ToFillTheBody on BC 27.5"))
+        .collect();
+    let text = format!(
+        "pending-serve streams: {} (assumption `a`)\npending-serve streams: \"STR Z\"/Four (assumption `c`)\n",
+        cases.join(", ")
+    );
+    let (code, out) = run_on(dir.path(), &["--pin", PIN], &text);
+    assert_eq!(code, 0, "{out}");
+    let bodies = std::fs::read_to_string(dir.path().join("bodies")).unwrap();
+    assert!(bodies.len() < 65536, "{}", bodies.len());
+    assert!(bodies.contains("(assumption `a`)") && bodies.contains("(assumption `c`)"));
+    assert!(
+        bodies.contains("`\"STR Z\"/Four`") || bodies.contains("STR Z"),
+        "short row kept whole"
+    );
+    assert!(bodies.contains("more"), "the cut names how many cases it left out");
+}
+
+/// An area issue whose body is near the limit keeps its old rows when a later bump omits their ids. The old rows and
+/// the new ones are cut together, so the update stays under the limit and every id stays (review of PR 10785, MED 3).
+#[test]
+fn old_rows_and_new_rows_are_cut_together_under_the_github_limit() {
+    let dir = tempfile::tempdir().unwrap();
+    let old_cases: Vec<String> = (0..70)
+        .map(|i| format!("`corpus:\\\"OLD Tests\\\"/Case_{i:04}_WithALongName_ToFillTheBody on BC 27.5`"))
+        .collect();
+    let old_rows: Vec<String> = (0..12)
+        .map(|r| format!("- {} (assumption `old{r}`)", old_cases.join(", ")))
+        .collect();
+    let body = format!("intro\\n\\n{}\\n\\nfooter", old_rows.join("\\n"));
+    assert!(body.len() > 60000, "{}", body.len());
+    std::fs::write(dir.path().join("view-42"), format!("{{\"body\": \"{body}\"}}")).unwrap();
+    let new_cases: Vec<String> = (0..400)
+        .map(|i| format!("corpus:\"NEW Tests\"/Case_{i:04}_WithALongName_ToFillTheBody on BC 28.5"))
+        .collect();
+    let text: String = (0..6)
+        .map(|r| {
+            format!(
+                "pending-serve streams: {} (assumption `new{r}`)\n",
+                new_cases.join(", ")
+            )
+        })
+        .collect();
+    let (code, out) = run_on(dir.path(), &["--pin", PIN], &text);
+    assert_eq!(code, 0, "{out}");
+    let bodies = std::fs::read_to_string(dir.path().join("bodies")).unwrap();
+    assert!(bodies.len() < 65536, "{}", bodies.len());
+    for id in (0..12)
+        .map(|r| format!("old{r}"))
+        .chain((0..6).map(|r| format!("new{r}")))
+    {
+        assert!(bodies.contains(&format!("(assumption `{id}`)")), "{id} lost");
+    }
+}
+
+/// When even the ids and the first cases do not fit, nothing is written: the run fails before the `gh` write call.
+#[test]
+fn a_body_that_cannot_fit_even_cut_fails_before_any_write() {
+    let dir = tempfile::tempdir().unwrap();
+    let text: String = (0..3000)
+        .map(|r| format!("pending-serve streams: \"T\"/Case (assumption `an-assumption-with-a-long-id-{r:05}`)\n"))
+        .collect();
+    let (code, out) = run_on(dir.path(), &["--pin", PIN], &text);
+    assert_ne!(code, 0, "{out}");
+    assert!(!dir.path().join("bodies").exists(), "an issue was written");
 }

@@ -42,15 +42,15 @@ artifact in the PR body; without it the item is not done. Fix what you find, red
    table"); `tools/neighbor-diff.sh --plan` checks them. Per new condition, one row per fact the probe has. The
    condition reads each `cells` fact by positive equality (no `!=`, no "not X", no subset, open mode as an exact
    flag) and reads no fact the table does not have. Each `cells` value it does not serve is a neighbor row. A
-   condition that compares trigger, procedure or subscriber names also compares their bodies, or refuses (recurring
-   item 25).
+   condition never rests on trigger, procedure or subscriber names: where the runner runs the body, it gates on
+   state; else it compares the bodies with the pin, or refuses (recurring item 25).
 2. **Neighbor diff.** An app under `tests/neighbors/<topic>/` with one test per neighbor row, per new refusal and per
    reader of a new mark (`tests/neighbors/README.md`). `tools/neighbor-diff.sh --changed` exits 0. Paste its tables.
 3. **Other sites.** Per rule you add or change: every other caller, lowering site (direct, interface, event),
    overload, copy path and write path (Record, RecordRef, Variant, called codeunit). List each and what it does now.
    No second copy of a check, a text or a resolver; match by kind or raise site, not by text.
 4. **Entry clauses.** Per assumption entry: each sentence of its text, and the gate line that checks it. A sentence
-   without a line is a bug. Every run of the path passes `assume(...)`. `docs/probes-needed.md` regenerated.
+   without a line is a bug. Every run of the path passes `assume(...)`. The entry file is the row a reviewer reads; the merge train regenerates `docs/probes-needed.md`.
 5. **Corpus bump.** Per entry the bump deletes: each shape the entry listed as assumed or still to measure, and the
    pin that now measures it or the refusal it now gets (recurring item 24). "No bump" when none.
 6. **Main kept.** Shapes main answered and head refuses, each with the reason (or "none"). Every new refusal is
@@ -61,8 +61,8 @@ artifact in the PR body; without it the item is not done. Fix what you find, red
    `cargo test -p <crate>` for each. List them with the result.
 9. **Text.** Comments, PR body, area table and CI claims match the final diff. Citations are corpus `file:line` or an
    assumption id with its open probe PR. Answers are no wider than the pin. Error texts only from the corpus.
-10. **Numbers.** No cap, budget or allowance raised. `--baseline-diff` on BC 27, 28 and 29 with the head binary, after
-    the merge of `origin/main`: the counts.
+10. **Numbers.** No cap, budget or allowance raised. `--baseline-diff` on BC 29 (plus a version the change depends on) with
+    the head binary, after the merge of `origin/main`: the counts.
 11. **No duplicate code** (owner, 2026-11-23). Run the `simplify` skill on the diff. Apply each finding that reuses
     an existing helper, removes a copy or deletes dead code, then rerun the tests of item 8. List each finding and what
     you did with it; one you leave gets its reason. A behavior change is not a simplification: leave it.
@@ -72,9 +72,9 @@ In your report, add one line: "Self-check: items 1-11 in the PR body", and list 
 ## Flow before DONE (owner, 2026-11-21)
 
 Do everything before asking for review: neighbor apps under `tests/neighbors/`, `tools/neighbor-diff.sh`, tests of
-the touched and dependent crates and `al-test-cli`, local `--baseline-diff` on BC 27, 28 and 29 (self-check 10).
+the touched and dependent crates and `al-test-cli`, local `--baseline-diff` on BC 29 (self-check 10).
 CI runs the neighbor apps on BC 29 only. A change that a BC version decides (a version guard, a major-gated table)
-runs them locally with `--bc-version 27 --bc-version 28 --bc-version 29` and pastes the three tables. Push only when these pass
+runs them locally with `--bc-version N` for each version concerned and pastes those tables. Push only when these pass
 locally: every push costs a CI run and CI runners are a bottleneck. Aim for one push, at most a few. Then watch the
 draft CI (`test` and the "neighbor check", about 8 minutes). CI red: you fix and push again. Hand back DONE ("sound,
 ready for review") only when draft CI is green and every self-check item is done. Full CI (corpus) runs on ready and

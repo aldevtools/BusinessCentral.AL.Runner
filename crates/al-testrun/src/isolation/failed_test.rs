@@ -98,8 +98,14 @@ pub fn noting_body<V>(
     model: TxModel,
     body: impl FnOnce(&mut Session) -> Result<V, Signal>,
 ) -> Result<V, Signal> {
+    // Where a NumberSequence.Insert and its Commit ran decides what the next codeunit finds (runtime/numbers_taken.rs).
+    let body = |s: &mut Session| s.at_sequence_site(al_vm::SequenceSite::TestBody, body);
     let Some(sequences) = sequences else {
-        return body(session);
+        // Under Disabled isolation the transaction ends and bodies are noted alone (`runtime/run.rs` `start_isolation`).
+        session.note_body(true);
+        let out = body(session);
+        session.note_body(false);
+        return out;
     };
     let before = session.sequences_at_start();
     let (commits, access) = (session.commits, session.data_access());
@@ -111,7 +117,7 @@ pub fn noting_body<V>(
     sequences.autocommit_inserts &= autocommit || session.sequences_inserted_since(&before).is_empty();
     sequences.body = Some(Body {
         autocommit,
-        raised: matches!(out, Err(Signal::Error(_))),
+        raised: out.as_ref().is_err_and(|e| e.raised().is_some()),
         access: (access, session.data_access()),
     });
     out

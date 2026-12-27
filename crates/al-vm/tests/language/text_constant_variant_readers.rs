@@ -38,7 +38,7 @@ codeunit 50301 T
     var
         V: Variant;
         Row: Record "TC Row";
-        RR: RecordRef;
+        RR: RecordRef; Texts: List of [Text];
         FR: FieldRef;
         T: Text;
     begin
@@ -94,6 +94,7 @@ fn a_textconst_text_constant_is_read_only_by_the_pinned_readers() {
     }
     for body in [
         "Error('R=' + Format(StrLen(V)));",
+        "Texts.Add(V); Error('R=' + Texts.Get(1));",
         "Row.SetFilter(Name, V); Error('R=' + Row.GetFilter(Name));",
         "Error('R=[' + Format(V, 5) + ']');",
         "Row.Name := V; Error('R=' + Row.Name);",
@@ -186,8 +187,7 @@ fn a_text_constant_goes_into_a_variant_only_at_the_pinned_sites() {
     ] {
         assert_eq!(run(decl, "V := Simple; Error(Shape(V));"), "T:abc", "{decl}");
     }
-    // An empty global Label is a TextConstant too: assumption `verbatim-literal-positions` (corpus PR 1892,
-    // VerbatimLiteralDeclarations.al:109).
+    // An empty global Label is a TextConstant too (text/verbatim-literals/VerbatimLiteralDeclarations.al:109).
     assert_eq!(run("Label ''", "V := Simple; Error(Shape(V));"), "TC:");
     assert_eq!(run("TextConst ENU = ''", "V := Simple; Error(Shape(V));"), "TC:");
     // The routine is not a [Test] procedure of a test codeunit: a Label stays a Text, a TextConst is refused.

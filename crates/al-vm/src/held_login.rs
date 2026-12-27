@@ -61,6 +61,18 @@ impl Session {
         self.events.event_stats.identity_marks.set(marks);
     }
 
+    /// Every later read of the manual event bindings in this session (a question whether a subscriber codeunit is bound, the
+    /// bound instances of one) adds `marks` (al-testrun `company_open_marks.rs`: the step that opened the company read a
+    /// marked install table and changed the bindings, which any event raised to a manual subscriber reads).
+    pub fn mark_binding_reads(&self, marks: al_builtins::assumptions::HitBits) {
+        self.events.event_stats.binding_marks.set(marks);
+    }
+
+    /// A read of the manual event bindings ([`Session::mark_binding_reads`]).
+    pub(crate) fn binding_read(&self) {
+        al_builtins::assumptions::add_hit_bits(self.events.event_stats.binding_marks.get());
+    }
+
     /// A read of the session's identity ([`Session::mark_identity_reads`]).
     pub(crate) fn identity_read(&self) {
         self.events.event_stats.identity_read();
@@ -282,6 +294,11 @@ pub struct AskReads {
 }
 
 impl AskReads {
+    /// The marks of [`HELD_LOGIN_MARKS`] the ask carried.
+    pub(crate) fn marks(&self) -> al_builtins::assumptions::HitBits {
+        self.marks
+    }
+
     /// The answer is taken again: its marks are this test's, and its tables are noted as read again (al-data
     /// `MemStore::note_again`, al-testrun `CompanyOpenWrites::held_hit`).
     pub(crate) fn again(&self, store: &mut al_data::memory::MemStore) {
@@ -291,7 +308,9 @@ impl AskReads {
 }
 
 impl Session {
-    /// Runs `f` and gives what it read of the held login ([`AskReads`]); the marks it made stay this thread's.
+    /// Runs `f` and gives what it read of the held login ([`AskReads`]). The marks of [`HELD_LOGIN_MARKS`] it made are the
+    /// answer's, not this thread's: the caller adds them where the answer is used ([`AskReads::marks`], [`AskReads::again`]);
+    /// every other mark it made stays this thread's.
     pub(crate) fn held_reads_in<T>(&mut self, f: impl FnOnce(&mut Self) -> T) -> (T, AskReads) {
         use al_builtins::assumptions::{HitBits, add_hit_bits, take_hit_bits};
         let before = take_hit_bits();
@@ -299,10 +318,11 @@ impl Session {
         let r = f(self);
         let tables = self.store.watch_record_end();
         let made = take_hit_bits();
-        add_hit_bits(before | made);
         let marks = (HELD_LOGIN_MARKS.into_iter())
             .filter(|a| made.has(*a))
             .fold(HitBits::EMPTY, HitBits::with);
+        // Every other mark the ask made stays this thread's; the held login's are the answer's.
+        add_hit_bits(before | made.without(marks));
         (r, AskReads { marks, tables })
     }
 }
@@ -624,5 +644,32 @@ table 2000000110 "Active Session"
                 "table {t}"
             );
         }
+    }
+
+    // A setup ask's marks of the held login are the answer's, not the thread's (the runner's OnRun asks first, and the tests
+    // it runs before must not carry them): `held_reads_in` hands them over in the `AskReads` and leaves the thread as it
+    // was; `carry_ask_marks` adds them only where a test's own code asks, not in a runner step.
+    #[test]
+    fn a_setup_ask_marks_go_to_the_answer_and_reach_a_test_only_from_its_own_ask() {
+        use al_builtins::assumptions::{self as a, Assumption, HitBits};
+        let l = al_testkit::compile("codeunit 50100 C { }");
+        let mut s = Session::new(Engine::new(l.program.clone(), al_testkit::blocked(&l)));
+        a::clear_hits();
+        let other = HitBits::EMPTY.with(Assumption::ClearSharedCodeunit);
+        let ((), held) = s.held_reads_in(|_| a::add_hit_bits(other.with(Assumption::HubDisabledLoginOnce)));
+        assert_eq!(held.marks(), HitBits::EMPTY.with(Assumption::HubDisabledLoginOnce));
+        assert_eq!(
+            a::take_hit_bits(),
+            other,
+            "the held login's marks stayed on the thread, or another mark was lost"
+        );
+        s.in_runner_step(|s| s.carry_ask_marks(&held));
+        assert_eq!(
+            a::take_hit_bits(),
+            HitBits::EMPTY,
+            "a runner step's ask marked the tests"
+        );
+        s.carry_ask_marks(&held);
+        assert_eq!(a::take_hit_bits(), held.marks());
     }
 }

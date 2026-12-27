@@ -5,8 +5,8 @@
 //! `Clear` of the Temp Blob) or a field given another buffer since does not count.
 //!
 //! The same question for the Blob field of a record of a `TableType = Temporary` table in a local variable of a `[Test]`
-//! method, both of whose streams that method opened ([`TestLocalBlobFields`]): the repro of al-runner issue 9322, assumption
-//! `base-convert-line-breaks-temporary-table-blob`.
+//! method, both of whose streams that method opened ([`TestLocalBlobFields`]): the repro of al-runner issue 9322.
+//! No reader today: `stream_line_breaks` serves every measured holder.
 
 use al_builtins::builtin_id::{BuiltinId, ids};
 use al_builtins::stream::{BlobCell, BlobRef};
@@ -27,7 +27,7 @@ type BufMark = (std::sync::Weak<BlobCell>, u32, bool);
 /// Whether a `Blob.CreateOutStream(var OutStream [, TextEncoding])` or `Blob.CreateInStream(var InStream [, TextEncoding])`
 /// call gave only its stream argument (`args`, the receiver apart). Both forms are one builtin and an explicit
 /// `TextEncoding::MSDos` resolves to the default encoding, so the call site's arguments are the only place that tells them
-/// apart; the repro of issue 9322 omits the encoding on both opens (tests/neighbors/9322/src/Repro.al).
+/// apart; the repro of issue 9322 omits the encoding on both opens (src/Repro.al in 9322 of runner PR 9327).
 fn opened_without_encoding(args: &[ir::Arg]) -> bool {
     args.len() == 1
 }
@@ -139,7 +139,7 @@ impl TestLocalBlobFields {
     /// Whether `b` is now the field of a noted live record on which the method opened one OutStream and one InStream,
     /// both on `b` itself and both without an encoding argument, and nothing edited `b` since but the one `WriteText`
     /// between the two calls (its edit count one past the OutStream's, the same as the InStream's;
-    /// `stream_line_breaks::measured_line_break_stream` reads that the history since the buffer was made or cleared is that
+    /// the caller reads that the history since the buffer was made or cleared is that
     /// one CreateOutStream and that one WriteText).
     pub(crate) fn holds(&self, b: &BlobRef) -> bool {
         let edits = b.borrow().content_edits;
@@ -189,7 +189,7 @@ impl Session {
             }
             return;
         }
-        // The repro of issue 9322 declares the record without `temporary` (tests/neighbors/9322/src/Repro.al).
+        // The repro of issue 9322 declares the record without `temporary` (src/Repro.al in 9322 of runner PR 9327).
         if let ir::Place::Local(slot) = **base
             && self.is_test_method(f.object, f.routine)
             && !self.engine.program.objects[f.object].routines[f.routine].locals[slot].declared_temporary

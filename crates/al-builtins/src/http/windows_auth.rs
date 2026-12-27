@@ -31,8 +31,7 @@ fn use_windows_auth(c: &mut dyn Ctx, r: Option<&mut Value>) -> Out {
                 || s.cleared_after_rebuild
                 || !s.base_address.is_empty()
                 || s.timeout_ms != fresh.timeout_ms
-                || !s.default_headers.borrow().items.is_empty()
-                || !s.default_headers.borrow().secret.is_empty())
+                || !s.default_headers.borrow().items.is_empty())
         {
             return unsupported(
                 "Windows authentication on an HttpClient with other settings: whether it rebuilds the client is not pinned",

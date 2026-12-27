@@ -2,7 +2,7 @@
 //! page without OnAfterGetCurrRecord (al-vm pages/validate_view_refresh.rs, assumption list-validate-view-refresh) and on the
 //! other measured pages, the Card of issue 8717 among them (assumption validate-update-false-rereads-row). The reporters'
 //! repros, the cells of corpus pull request 1518 (pages/currpage/ListValidateFilterRefresh.al) and the neighbors past them, as
-//! the neighbor app tests/neighbors/8698-refresh-filter-update-false holds them.
+//! the neighbor app 8698-refresh-filter-update-false of runner PR 8714 holds them.
 
 use super::outside_fb_repros::assert_stub_outcomes as outcomes;
 use al_builtins::assumptions::Assumption::{
@@ -10,10 +10,9 @@ use al_builtins::assumptions::Assumption::{
 };
 use al_test_cli::report::Outcome;
 
-const PROBE: &str = include_str!("../../../../tests/neighbors/8698-refresh-filter-update-false/src/Probe.al");
-const NEIGHBORS: &str = include_str!("../../../../tests/neighbors/8698-refresh-filter-update-false/src/Neighbors.al");
-const PROBE_READS: &str =
-    include_str!("../../../../tests/neighbors/8698-refresh-filter-update-false/src/ProbeReads.al");
+const PROBE: &str = include_str!("../fixtures/8698-refresh-filter-update-false/Probe.al");
+const NEIGHBORS: &str = include_str!("../fixtures/8698-refresh-filter-update-false/Neighbors.al");
+const PROBE_READS: &str = include_str!("../fixtures/8698-refresh-filter-update-false/ProbeReads.al");
 
 /// The refusal of a call the cells do not make after the rule ran.
 const UNMEASURED: &str =
@@ -26,8 +25,8 @@ const UNMEASURED: &str =
 fn issue_8698_repro_passes() {
     let src = format!(
         "{}\n{}",
-        include_str!("../../../../tests/neighbors/8698-refresh-filter-update-false/src/Repro.al"),
-        include_str!("../../../../tests/neighbors/8698-refresh-filter-update-false/src/ReproTests.al")
+        include_str!("../fixtures/8698-refresh-filter-update-false/Repro.al"),
+        include_str!("../fixtures/8698-refresh-filter-update-false/ReproTests.al")
     );
     let o = outcomes(&src, "Repro Filter Update Tests");
     let bad: Vec<_> = o
@@ -43,8 +42,8 @@ fn issue_8698_repro_passes() {
 fn issue_8717_repro_passes() {
     let src = format!(
         "{}\n{}",
-        include_str!("../../../../tests/neighbors/8698-refresh-filter-update-false/src/Repro8717.al"),
-        include_str!("../../../../tests/neighbors/8698-refresh-filter-update-false/src/Repro8717Tests.al")
+        include_str!("../fixtures/8698-refresh-filter-update-false/Repro8717.al"),
+        include_str!("../fixtures/8698-refresh-filter-update-false/Repro8717Tests.al")
     );
     let o = outcomes(&src, "Repro Edit Card Tests");
     let bad: Vec<_> = o

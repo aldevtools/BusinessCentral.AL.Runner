@@ -177,6 +177,7 @@ See [Editor and tool integration](editor-tools.md) for the formats.
 | `--profile PATH` | Write AL CPU profiles (`.alcpuprofile`) that the AL extension in VS Code opens. A folder gets one file per test codeunit, named `<id>-<name>.alcpuprofile`, plus `summary.txt`. A PATH that ends in `.alcpuprofile` gets one merged file for the whole run. With the profiler off, a run pays one branch per statement and call. |
 | `--profile-mode MODE` | `instrumentation` (default): exact times, call counts and statement times. `sampling`: a sample of every thread at each interval; the file can also be loaded on BC's Performance Profiler page. Needs `--profile`. |
 | `--profile-interval US` | Microseconds between samples in sampling mode. Default 1000, at least 50. Needs `--profile`. |
+| `--profile-filter-values` | Put the filter values into `alRunner.recordOperations` of the profile files; see [Profiling AL code](profiling.md#record-operations-as-data-alrunnerrecordoperations). Needs `--profile`. |
 
 `AL_PROFILE=FILE` still works for this release and is deprecated. See [Profiling AL code](profiling.md#the-old-al_profile-variable).
 

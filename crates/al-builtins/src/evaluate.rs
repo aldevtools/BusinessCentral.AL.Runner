@@ -8,6 +8,7 @@ mod date_forms;
 mod datetime_forms;
 mod duration;
 mod enum_text;
+mod filter_text;
 mod guid_hex_groups;
 use duration::duration;
 mod option_blank;
@@ -18,6 +19,7 @@ mod table_filter_names;
 mod table_filter_value;
 mod translated_caption;
 use crate::describe::Describe;
+use crate::filter_boolean_words::{EvaluateCall, measured_statement_error};
 use crate::format::day_from_civil;
 use crate::native::{Ctx, Signal, unsupported};
 use crate::value::Value;
@@ -27,7 +29,7 @@ pub use translated_caption::translated_member_text;
 
 /// Whether `t` is a short list of numbers: two or three pieces of digits (one may hold a point) or nothing, with blanks around them,
 /// joined by one of `;`, `|`, `:`, `/` or `&` used throughout. Format number 0 rejects such a text for Decimal, Integer and BigInteger
-/// (corpus:"LT BL Evaluate Lists"/Inputs Inputs, corpus:"LT BL Evaluate Lists"/Separators_Decimal, corpus:"LT BL Evaluate Lists"/Separators_Integer, corpus:"LT BL Evaluate Lists"/Separators_BigInteger: `1;5;10`, `1;`, `;1`, `;`, `1|5|10`, `1:5`, `1/5`, `1&5`,
+/// (corpus:"LT BL Evaluate Lists"/Inputs, corpus:"LT BL Evaluate Lists"/Separators_Decimal, corpus:"LT BL Evaluate Lists"/Separators_Integer, corpus:"LT BL Evaluate Lists"/Separators_BigInteger: `1;5;10`, `1;`, `;1`, `;`, `1|5|10`, `1:5`, `1/5`, `1&5`,
 /// `1;5.5`, ` 1 ; 5 `). Longer lists and mixed separators are not pinned.
 fn number_list(t: &str) -> bool {
     let Some(sep) = t.chars().find(|c| matches!(c, ';' | '|' | ':' | '/' | '&')) else {
@@ -580,9 +582,9 @@ fn boolean(text: &str, number: i64) -> Result<Parsed, Signal> {
 /// A Boolean text under a language other than English (see [`crate::filter_boolean_words::evaluate_boolean_word`]).
 /// German texts that are no word of the table are pinned too (corpus:"LT Y83 Misc Tests"/Boolean_VT_German,
 /// Boolean_XML_German: `TRUE` reads as in English). Other texts are not pinned and are refused.
-fn language_boolean(language: i32, text: &str, ret_used: bool) -> Option<Result<Parsed, Signal>> {
+fn language_boolean(language: i32, text: &str, call: EvaluateCall) -> Option<Result<Parsed, Signal>> {
     use crate::filter_boolean_words::{EvaluateWord, evaluate_boolean_word};
-    Some(match evaluate_boolean_word(language, text, ret_used)? {
+    Some(match evaluate_boolean_word(language, text, call)? {
         EvaluateWord::Value(b) => Ok(Parsed::Value(Value::Boolean(b))),
         EvaluateWord::Rejected => Ok(Parsed::Rejected),
         EvaluateWord::NotPinned => unsupported(format!(
@@ -591,15 +593,26 @@ fn language_boolean(language: i32, text: &str, ret_used: bool) -> Option<Result<
     })
 }
 
-/// [`boolean`] with the words of the session language when it has pinned ones (number 0 only); `ret_used`: the call's result is
-/// used.
-fn boolean_in_language(language: Option<i32>, text: &str, number: i64, ret_used: bool) -> Result<Parsed, Signal> {
+/// [`boolean`] with the words of the session language when it has pinned ones (number 0 only).
+fn boolean_in_language(c: &dyn Ctx, text: &str, number: i64, call: EvaluateCall) -> Result<Parsed, Signal> {
+    let language = c.session_locale().map(|l| l.0);
     match language
         .filter(|_| number == 0)
-        .and_then(|l| language_boolean(l, text, ret_used))
+        .and_then(|l| language_boolean(l, text, call))
     {
         Some(r) => r,
         None => boolean(text, number),
+    }
+}
+
+/// How this `Evaluate` into a Boolean is called.
+fn boolean_call(c: &dyn Ctx, place: Place, a: &[Value]) -> EvaluateCall {
+    let global = c.session_locale().map(|l| l.0);
+    let language_in_force = global.is_some_and(|l| crate::format::global_language_in_force(c, l));
+    EvaluateCall {
+        ret_used: c.ret_used(),
+        language_in_force,
+        measured: language_in_force && place == Place::Variable && a.len() == 2 && matches!(a[1], Value::Text(_)),
     }
 }
 
@@ -607,13 +620,27 @@ fn raise_boolean_error(language: i32, text: &str) -> Result<Value, Signal> {
     crate::native::raise(boolean_error(language, text), "Evaluate")
 }
 
-/// The error text of a rejected Boolean under Danish, French or Dutch (the quotes of the French text are \u{ab} and \u{bb}
+/// The rejected Boolean of the statement form under 1044 and 1053: only the measured call and words raise
+/// (corpus:"LT GL Boolean Words"/Boolean_FormatEvaluate_Norwegian1044, corpus:"LT GL Boolean Words"/Boolean_FormatEvaluate_Swedish1053).
+fn norwegian_swedish_error(language: i32, text: &str, call: EvaluateCall) -> Result<Value, Signal> {
+    if measured_statement_error(language, text, call) {
+        return raise_boolean_error(language, text);
+    }
+    unsupported(format!(
+        "the error of Evaluate into a Boolean under GlobalLanguage {language} (not measured)"
+    ))
+}
+
+/// The error text of a rejected Boolean under Danish, French, Norwegian, Swedish or Dutch (the quotes of the French text are \u{ab} and \u{bb}
 /// with a no-break space inside; corpus:"LT EL Evaluate Language" EL_Errors_NLB_2067, _NLD_1043, _FRA_1036, _DAN_1030).
 fn boolean_error(language: i32, text: &str) -> String {
     match language {
         1036 => {
             format!("La valeur \u{ab}\u{a0}{text}\u{a0}\u{bb} ne peut pas \u{ea}tre \u{e9}valu\u{e9}e en type Boolean.")
         }
+        // corpus:"LT GL Boolean Words"/Boolean_FormatEvaluate_Norwegian1044, corpus:"LT GL Boolean Words"/Boolean_FormatEvaluate_Swedish1053.
+        1044 => format!("Verdien {text} kan ikke evalueres til typen Boolean."),
+        1053 => format!("Det g\u{e5}r inte att utv\u{e4}rdera v\u{e4}rdet {text} till typen Boolean."),
         1030 => format!("V\u{e6}rdien \"{text}\" kan ikke evalueres til typen Boolean."),
         _ => format!("De waarde \"{text}\" kan niet worden ge\u{eb}valueerd tot type Boolean."),
     }
@@ -692,6 +719,12 @@ fn byte_or_char(target: &Value, text: &str) -> Result<Parsed, Signal> {
     ))
 }
 
+/// The year a year of one or two digits names: 20yy below 50 and 19yy from 50 on
+/// (corpus:"Probe Format Eval Text"/Evaluate_Date_TwoDigitYear_PivotsAt50).
+pub(crate) fn two_digit_year(yy: i32) -> i32 {
+    if yy < 50 { 2000 + yy } else { 1900 + yy }
+}
+
 /// Number 0: the inverse of `Format(Date)` as the runtime formats it (`MM/DD/YY`,
 /// docs/probes-needed.md); a two-digit year below 50 is 20yy and from 50 on 19yy. Number 9: ISO `yyyy-MM-dd`.
 /// `today` is the host's current day, for the text `T`.
@@ -731,7 +764,7 @@ fn date_month_first(text: &str, today: Option<i32>) -> Option<Result<Parsed, Sig
     let year_of = |ys: &str| -> Result<Option<i32>, Signal> {
         let n: i32 = ys.parse().unwrap_or(0);
         match ys.len() {
-            1 | 2 => Ok(Some(if n < 50 { 2000 + n } else { 1900 + n })),
+            1 | 2 => Ok(Some(two_digit_year(n))),
             3 | 4 if n >= 1 => Ok(Some(n)),
             _ => unsupported(format!("Evaluate into a Date of a year written `{ys}` (not pinned)")),
         }
@@ -964,13 +997,7 @@ fn date(text: &str, number: i64, today: Option<i32>, work: Option<i32>, month_fi
             parts[2].parse().unwrap(),
         );
         // corpus:"Probe Format Eval Text"/Evaluate_Date_TwoDigitYear_PivotsAt50.
-        let y = if parts[2].len() == 4 {
-            yy
-        } else if yy < 50 {
-            2000 + yy
-        } else {
-            1900 + yy
-        };
+        let y = if parts[2].len() == 4 { yy } else { two_digit_year(yy) };
         let valid = (1..=12).contains(&m) && d >= 1 && {
             let first = day_from_civil(y, m, 1);
             let next = if m == 12 {
@@ -1473,7 +1500,7 @@ fn closing_in_language(c: &dyn Ctx, text: &str, number: Option<i64>) -> Option<R
 }
 
 /// A text of ASCII letters, digits and `-./` with letters, read with number 0, 9 or none: its failed Evaluate statement into a
-/// Date raises the Date-format error (corpus:"LT DtT Evaluate"/Date_Evaluate_Raises Date_Evaluate_Raises `abc` with no number;
+/// Date raises the Date-format error (corpus:"LT DtT Evaluate"/Date_Evaluate_Raises `abc` with no number;
 /// corpus:"LT P130 Evaluate Date" UN_Evaluate_Statement_NotADate_ByTarget on writer UN's corpus branch,
 /// commit d3bcc580: `not-a-date` with 9, 0 and the default, former assumption `evaluate-date-letters-statement` (pinned on corpus master since bump 1030)). Other texts and
 /// numbers are not pinned.
@@ -1494,7 +1521,8 @@ pub fn evaluate(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Resu
 /// `short_us_date`, else [`evaluate`]), into an Enum variable of the routine's `var` section
 /// (`System.EvaluateEnumVariable#1`: `enum_text` reads the shapes measured on such a variable), or into a Guid or a RecordId
 /// variable of the routine's `var` section or `var` parameter (`System.EvaluateLocalVariable#1`: `guid_hex_groups` and the
-/// table number of `into_record_id`).
+/// table number of `into_record_id`), or into a Boolean one (`System.EvaluateBooleanVariable#1`: the texts of
+/// `filter_boolean_words::EvaluateCall`).
 pub fn evaluate_variable(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Result<Value, Signal> {
     evaluate_with_max(c, a, false, None, false, Place::Variable)
 }
@@ -1542,15 +1570,32 @@ pub fn evaluate_enum_field(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Valu
     evaluate_with_max(c, a, false, None, false, Place::Field)
 }
 
+/// `Evaluate` without a format number into a number target the pinned corpus measures: `filter_text` reads the texts measured there.
+pub fn evaluate_number(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Result<Value, Signal> {
+    evaluate_with_max(c, a, false, None, false, Place::Number)
+}
+
+/// `Evaluate` without a format number into a number target only corpus PR 2740 measures, or into a FieldRef: `filter_text` reads
+/// the texts measured there.
+pub fn evaluate_other_number(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Result<Value, Signal> {
+    evaluate_with_max(c, a, false, None, false, Place::OtherNumber)
+}
+
 /// The place the lowering chose an `Evaluate` id for, where a reader needs it.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Place {
     /// `System.EvaluateDateVariable#1` (a Date or DateTime local or parameter), `System.EvaluateEnumVariable#1` (an Enum
     /// variable of the routine's `var` section) or `System.EvaluateLocalVariable#1` (a Guid or RecordId variable of the
-    /// routine's `var` section or `var` parameter).
+    /// routine's `var` section or `var` parameter) or `System.EvaluateBooleanVariable#1` (a Boolean one).
     Variable,
     /// `System.EvaluateEnumField#1`: an Enum record field named directly.
     Field,
+    /// `System.EvaluateNumber#1`: a number target the pinned corpus measures the filter texts on, without a format number
+    /// (al-sema `pinned_number_target`).
+    Number,
+    /// `System.EvaluateOtherNumber#1`: a number target or a FieldRef only corpus PR 2740 measures them on (al-sema
+    /// `probed_number_target`).
+    OtherNumber,
     /// Any other target, and every caller that is no `Evaluate` statement of AL code.
     Other,
 }
@@ -1604,18 +1649,28 @@ pub fn evaluate_memberless_var_option_element(
 ///
 /// A rejected text gives `false` with the result used.
 pub fn evaluate_option_field(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Result<Value, Signal> {
-    option_field(c, a, true)
+    option_field(c, a, Named::Directly)
 }
 
-/// [`evaluate_option_field`] of a field named directly (`direct`) or through a FieldRef.
-fn option_field(c: &mut dyn Ctx, a: &mut [Value], direct: bool) -> Result<Value, Signal> {
+/// How an `Evaluate` names the Option field it reads into.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Named {
+    Directly,
+    ByFieldRef,
+    /// Through a FieldRef, with the text NUL, which `into_field_ref` hands on as the empty text.
+    ByFieldRefFromNul,
+}
+
+/// [`evaluate_option_field`] of a field named as `named` says.
+fn option_field(c: &mut dyn Ctx, a: &mut [Value], named: Named) -> Result<Value, Signal> {
+    let direct = named == Named::Directly;
     if matches!(a.get(4), Some(Value::Integer(option_captions::TRANSLATABLE))) {
-        return translated_caption::field(c, a, direct);
+        return translated_caption::field(c, a, named);
     }
-    // An OptionCaption that repeats the member names (fifth argument 3): the measured shapes read as captions do, every other
-    // shape as a field without these captions (`option_text::same_as_names_measured`).
+    // An OptionCaption that repeats the member names (fifth argument 3): a number past the members, below 0 or
+    // that is itself a member name reads as captions do, every other text as a field without these captions (`option_text::same_as_names_number`).
     if matches!(a.get(4), Some(Value::Integer(option_captions::SAME_AS_NAMES)))
-        && !option_text::same_as_names_measured(c, a, direct)
+        && !option_text::same_as_names_number(c, a, direct)
     {
         return evaluate_with(c, &mut a[..3], false);
     }
@@ -1651,18 +1706,33 @@ fn option_field(c: &mut dyn Ctx, a: &mut [Value], direct: bool) -> Result<Value,
     // A blank text into a field with captions: `option_blank` decides from the blank names and captions.
     let (by_caption, by_name) = if t.is_empty() && !no_caption {
         let call = option_blank::BlankCall {
-            text: text.as_str(),
-            direct_plain_caption: direct && a.get(4).is_none(),
+            text: if named == Named::ByFieldRefFromNul {
+                "\0"
+            } else {
+                text.as_str()
+            },
+            source: match (direct, a.get(4)) {
+                (true, None) => option_blank::CaptionSource::Plain,
+                (true, Some(_)) => option_blank::CaptionSource::Ml,
+                (false, _) => option_blank::CaptionSource::FieldRef,
+            },
             ret_used: c.ret_used(),
             language: c.language(),
-            format_zero: matches!(a.get(2), Some(Value::Integer(0))),
+            number: match a.get(2) {
+                Some(Value::Integer(n)) => *n,
+                _ => 0,
+            },
         };
         let caps: Vec<&str> = captions.split(',').collect();
         (option_blank::blank_text(&names, &caps, &call)?, None)
     } else {
         (captions.split(',').position(same), names.iter().position(|n| same(n)))
     };
-    let digits = t.strip_prefix('+').unwrap_or(t);
+    // `-0` is measured for captions that repeat the names (`option_text::same_as_names_number`).
+    let digits = match t {
+        "-0" if matches!(a.get(4), Some(Value::Integer(option_captions::SAME_AS_NAMES))) => "0",
+        _ => t.strip_prefix('+').unwrap_or(t),
+    };
     let ordinal = (!digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()))
         .then(|| digits.parse::<i32>().ok())
         .flatten();
@@ -1679,10 +1749,20 @@ fn option_field(c: &mut dyn Ctx, a: &mut [Value], direct: bool) -> Result<Value,
                 "the text of the Option error of a text with blanks or control characters",
             ))))
         }
-        None => crate::native::raise(
-            format!("'{t}' is not an option. The existing options are: {captions}"),
-            "InvalidOptionString",
-        ),
+        None => {
+            // A field named directly with a plain OptionCaption of as many entries as members lists the member name for each empty
+            // caption (corpus:"LT OBC Evaluate More"/OBC_More_TextStatements: `None,A cap,B cap`); every other field lists the caption text.
+            let caps: Vec<&str> = captions.split(',').collect();
+            let listed = if direct && a.get(4).is_none() && caps.len() == names.len() {
+                option_blank::error_options(&names, &caps)
+            } else {
+                captions.clone()
+            };
+            crate::native::raise(
+                format!("'{t}' is not an option. The existing options are: {listed}"),
+                "InvalidOptionString",
+            )
+        }
     }
 }
 
@@ -1960,7 +2040,7 @@ fn into_record_id(c: &mut dyn Ctx, a: &mut [Value], text: &str, number: i64, pla
     } else {
         let read = match place {
             Place::Variable => c.evaluate_record_id_variable(text, number),
-            Place::Field | Place::Other => c.evaluate_record_id(text, number),
+            Place::Field | Place::Number | Place::OtherNumber | Place::Other => c.evaluate_record_id(text, number),
         };
         match read {
             Some(Ok(Some(v))) => v,
@@ -1991,7 +2071,7 @@ fn into_record_id(c: &mut dyn Ctx, a: &mut [Value], text: &str, number: i64, pla
 /// corpus:"LT P128 Eval FieldRef": a Text, Code, Integer, Decimal, Boolean, Date and Option field, with the result used). A failure
 /// with the result unused is pinned for an Integer field only (it raises the error of the type), and an Option field with an
 /// OptionCaption is not pinned and stays refused.
-fn into_field_ref(c: &mut dyn Ctx, a: &mut [Value], number: i64) -> Result<Value, Signal> {
+fn into_field_ref(c: &mut dyn Ctx, a: &mut [Value], number: i64, place: Place) -> Result<Value, Signal> {
     let target = match c.evaluate_field_target(&a[0]) {
         Some(t) => t?,
         None => return unsupported("Evaluate into a FieldRef that is not assigned (not pinned)"),
@@ -2038,12 +2118,12 @@ fn into_field_ref(c: &mut dyn Ctx, a: &mut [Value], number: i64) -> Result<Value
     };
     // An Option field with an OptionCaption reads as `evaluate_option_field` does: the empty text, a blank and NUL name the blank
     // member, an ordinal of any size is kept, a member name or a caption names its member, and every other text raises
-    // InvalidOptionString with the result unused (corpus:"LT FM Fields Tests"/FieldRef_Evaluate_Option_1 FieldRef_Evaluate_Option_1,
+    // InvalidOptionString with the result unused (corpus:"LT FM Fields Tests"/FieldRef_Evaluate_Option_1,
     // corpus PR 1256; al-runner issue 7472).
     if let (Some(captions), Value::Option(..)) = (&target.option_captions, &current) {
-        let text = match crate::native::text_of(&a[1]) {
-            Some(t) if t.as_str() == "\0" => Value::Text(String::new().into()),
-            _ => a[1].clone(),
+        let (text, named) = match crate::native::text_of(&a[1]) {
+            Some(t) if t.as_str() == "\0" => (Value::Text(String::new().into()), Named::ByFieldRefFromNul),
+            _ => (a[1].clone(), Named::ByFieldRef),
         };
         let mut args = vec![
             current,
@@ -2051,7 +2131,7 @@ fn into_field_ref(c: &mut dyn Ctx, a: &mut [Value], number: i64) -> Result<Value
             Value::Integer(number as i32),
             Value::Text(captions.clone().into()),
         ];
-        let ok = option_field(c, &mut args, false)?;
+        let ok = option_field(c, &mut args, named)?;
         if matches!(ok, Value::Boolean(true)) {
             target.rec.borrow_mut().fields[target.pos] = args.swap_remove(0);
         }
@@ -2059,7 +2139,12 @@ fn into_field_ref(c: &mut dyn Ctx, a: &mut [Value], number: i64) -> Result<Value
     }
     let mut tmp = vec![current, a[1].clone(), Value::Integer(number as i32)];
     // A Date field names any text in the date error, letters too (corpus:"LT N582 Eval FieldRef"/N582_Evaluate_FieldRef_Statement_BadText, `abc`).
-    let ok = evaluate_with_max(c, &mut tmp, !target.option_caption, max, true, Place::Other)?;
+    // The lowering knows only the FieldRef: a field that is no number is read as at any other place (an Enum gate asks for it).
+    let place = match tmp[0] {
+        Value::Decimal(_) | Value::Integer(_) | Value::BigInteger(_) => place,
+        _ => Place::Other,
+    };
+    let ok = evaluate_with_max(c, &mut tmp, !target.option_caption, max, true, place)?;
     if matches!(ok, Value::Boolean(true)) {
         let v = crate::ops::convert(tmp.swap_remove(0), &target.ty)?;
         target.rec.borrow_mut().fields[target.pos] = v;
@@ -2105,12 +2190,12 @@ fn pinned_number(number: i64, target: &Value, variable_option: bool) -> Option<i
         || (matches!(number, 1 | 2) && matches!(target, Value::Text(_) | Value::Code(_)))
         || (matches!(number, 1..=3) && matches!(target, Value::Duration(_)))
         || matches!(target, Value::Date(..))
-        // An Option variable reads number 2 as 0 (corpus:"LT Option Evaluate Captions"/FormatNumber FormatNumber
+        // An Option variable reads number 2 as 0 (corpus:"LT Option Evaluate Captions"/FormatNumber
         // `var 2 lower`).
         || (number == 2 && variable_option && matches!(target, Value::Option(..)))
         // An Enum reads number 2 as 0 (corpus:"LT OB Enum"/EnumBlank_FS_EvaluateFormat#'evf2_empty' `evf2_empty`, corpus:"LT OB Enum"/EnumBlank_FS_EvaluateFormat).
         || (number == 2 && matches!(target, Value::Enum(..)))
-        // So do the platform's option types (corpus:"LT SO Eval ObjectType"/Format9 Format9 `f2 1`).
+        // So do the platform's option types (corpus:"LT SO Eval ObjectType"/Format9 `f2 1`).
         || (number == 2 && matches!(target, Value::Option(_, m) if crate::system_option_eval::reads(m)))
         // Number 10 is the bookmark of a RecordId (`into_record_id`).
         || (number == 10 && matches!(target, Value::Library(crate::library_kind::LibraryKind::RecordId, _)));
@@ -2162,7 +2247,7 @@ fn evaluate_with_max(
         ));
     };
     if matches!(&a[0], Value::Library(crate::library_kind::LibraryKind::FieldRef, _)) {
-        return into_field_ref(c, a, number);
+        return into_field_ref(c, a, number, place);
     }
     if matches!(&a[0], Value::Library(crate::library_kind::LibraryKind::RecordId, _)) {
         return into_record_id(c, a, &text, number, place);
@@ -2197,11 +2282,11 @@ fn evaluate_with_max(
             short_us_date::read(c, matches!(a[0], Value::DateTime(_)), &text)?
         }
         Value::Text(_) | Value::Code(_) => text_or_code(c, &a[0], &text, number, max)?,
-        Value::Integer(_) => integer(&text, number)?,
-        Value::BigInteger(_) => big_integer(&text, number)?,
-        Value::Decimal(_) => decimal(&text, number)?,
+        Value::Integer(_) => filter_text::or_rejected(c, place, &text, integer(&text, number))?,
+        Value::BigInteger(_) => filter_text::or_rejected(c, place, &text, big_integer(&text, number))?,
+        Value::Decimal(_) => filter_text::or_rejected(c, place, &text, decimal(&text, number))?,
         Value::Duration(_) => duration(&text, number, c.language())?,
-        Value::Boolean(_) => boolean_in_language(c.session_locale().map(|l| l.0), &text, number, c.ret_used())?,
+        Value::Boolean(_) => boolean_in_language(c, &text, number, boolean_call(c, place, a))?,
         Value::Guid(_) => guid(&text)?,
         // A Char reads one character, any (a blank, `?`, NUL, `é`, `¶`, `€`), with format 0 and 9 alike, in English and German; the
         // empty text, two characters and more (`AB`, `65`, `256`, `-1`, `a b`, `1D`) are rejected (format-evaluate/format-matrix/
@@ -2222,7 +2307,7 @@ fn evaluate_with_max(
         }
         Value::Byte(_) if number == 0 => byte_or_char(&a[0], &text)?,
         // Every number but 9 reads a Date as the default does (corpus:"LT DtT Evaluate"/Date_Other_Formats `fmt 1` to `fmt 8`,
-        // `fmt 10`, `fmt -1`; types/P130EvaluateDate.al:P130_EvaluateDate_EveryFormat_*).
+        // `fmt 10`, `fmt -1`; corpus:"LT P130 Evaluate Date" P130_EvaluateDate_EveryFormat_*).
         // Evaluate reads a TAB, two TABs and one space as the empty date (corpus master, corpus PR 871:
         // corpus:"LT NP4 Misc Tests" NP4_Evaluate_Tab_Date). Pinned for
         // Evaluate only: `read_text` and the other readers of `date` do not take it.
@@ -2259,7 +2344,7 @@ fn evaluate_with_max(
                 None => return unsupported(format!("Evaluate of `{text}` into Version (only a.b.c.d is pinned)")),
             }
         }
-        Value::Enum(id, _) => enum_text::enum_text(c, id, &text, place, number == 0)?,
+        Value::Enum(id, _) => enum_text::enum_text(c, id, &text, place, number)?,
         Value::Option(_, members) if platform_options::reads(members) => platform_options::read(c, members, &text)?,
         Value::Option(_, members) if variable_option => option_text::variable(c, members, &text)?,
         Value::Option(_, members) => option_text::field(c, members, &text)?,
@@ -2358,11 +2443,9 @@ fn evaluate_with_max(
                 // corpus:"LT EL Evaluate Language" EL_Errors_NLB_2067, _NLD_1043, _FRA_1036, _DAN_1030 (the quotes of the
                 // French text are « and » with a no-break space inside).
                 (Some(n @ (1030 | 1036 | 1043 | 2067)), "Boolean") => raise_boolean_error(n, &text),
-                // Under 1044 and 1053 only the form with the result used is pinned (localization/global-language/
-                // corpus:"LT GL Boolean Words"/Boolean_FormatEvaluate_Norwegian1044, corpus:"LT GL Boolean Words"/Boolean_FormatEvaluate_Swedish1053); the error text of the statement form is not.
-                (Some(n @ (1044 | 1053)), "Boolean") if number == 0 => unsupported(format!(
-                    "the error of Evaluate into a Boolean under GlobalLanguage {n} (not measured)"
-                )),
+                (Some(n @ (1044 | 1053)), "Boolean") if number == 0 => {
+                    norwegian_swedish_error(n, &text, boolean_call(c, place, a))
+                }
                 // The flag hides the text (corpus:"LT P70 LastErr Flag Rt"/Flag_EvaluateAndOverflow
                 // `eval_int|true`, `eval_int_var|true`); for the other types it is not pinned.
                 (_, "Integer") => crate::native::raise_redacted(
@@ -2391,7 +2474,7 @@ fn evaluate_with_max(
                     || (number == 9 && text.bytes().all(|b| b.is_ascii_digit() || matches!(b, b'-' | b'\t')))
                     || letters_date_text(&text, number)) =>
         {
-            // Letters alone with no number are pinned on master (corpus:"LT DtT Evaluate"/Date_Evaluate_Raises Date_Evaluate_Raises `abc`,
+            // Letters alone with no number are pinned on master (corpus:"LT DtT Evaluate"/Date_Evaluate_Raises `abc`,
             // corpus:"LT P70 LastErr Flag Rt"/Flag_EvaluateAndOverflow `notadate`); number 9 and letters with `-./` wait for the
             // branch pin.
             // Number 9 and letters with `-./`: pinned by corpus:"LT P130 Evaluate Date"
@@ -2465,7 +2548,7 @@ mod tests {
         }
     }
 
-    /// corpus:"LT DtT Evaluate"/Time_Format9 Time_Format9: `13:45:06.1234` with format 9 is 13:45:06.123; a fourth digit of 5 or
+    /// corpus:"LT DtT Evaluate"/Time_Format9: `13:45:06.1234` with format 9 is 13:45:06.123; a fourth digit of 5 or
     /// more and longer fractions are refused (rounding not pinned).
     #[test]
     fn a_time_with_four_digits_of_a_second_keeps_the_milliseconds() {
@@ -2625,7 +2708,7 @@ mod tests {
         assert!(matches!(decimal("abc-", 0), Ok(Parsed::Rejected)));
     }
 
-    // format-evaluate/EvaluateDecimal.al:QR_Evaluate_Punctuation_*, QR_Evaluate_Signs_*, QR_Evaluate_WhiteSpace_*
+    // corpus:"LT Evaluate Decimal" QR_Evaluate_Punctuation_*, QR_Evaluate_Signs_*, QR_Evaluate_WhiteSpace_*
     #[test]
     fn decimals_reject_punctuation_and_no_break_spaces_and_read_the_currency_forms() {
         let dec = |s: &str, n: i64| match decimal(s, n) {
@@ -2716,7 +2799,7 @@ mod tests {
         assert_eq!(ms("2021-12-19", 9), Ok(None));
         assert!(ms("2099-12-19", 0).is_err());
     }
-    // types/date-time/Evaluate.al:380-447, 566-605, 640-670.
+    // corpus:"LT DtT Evaluate"/Duration_Evaluate, corpus:"LT DtT Evaluate"/BT_Duration_UnitAbbreviations, corpus:"LT DtT Evaluate"/BT_Duration_BeyondTimeSpan.
     #[test]
     fn evaluate_into_a_duration() {
         let ms = |t: &str, n: i64| match duration(t, n, 1033) {

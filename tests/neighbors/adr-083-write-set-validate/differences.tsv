@@ -1,4 +1,0 @@
-# key	entry
-WV Tests::ReadsValidateTarget	ASSUMED ran-after-refused-step (the OnValidate trigger of a table the routine only Validates writes the table; main did not follow it)
-WV Tests::ReadsExtensionValidateTarget	ASSUMED ran-after-refused-step (the OnValidate trigger of a table extension of a Validated table writes the table; main did not follow it)
-WV Tests::ReadsTemporaryValidateTarget	ASSUMED ran-after-refused-step (the OnValidate trigger of a temporary record's table runs on a Validate and writes the table; main did not follow it)

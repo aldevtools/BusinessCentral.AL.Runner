@@ -22,16 +22,9 @@ fn refused(body: &str) {
 
 #[test]
 fn members_measured_only_on_a_recordref_never_opened_refuse_once_it_was_closed() {
-    for call in [
-        "B := RR.FindLast();",
-        "B := RR.Next() = 0;",
-        "T := RR.GetFilters();",
-        "KR := RR.KeyIndex(1);",
-        "RR.SetRecFilter();",
-        "RR.SetLoadFields(1);",
-    ] {
+    for call in ["B := RR.FindLast();", "B := RR.Next() = 0;", "T := RR.GetFilters();"] {
         refused(&format!(
-            "procedure F(): Text var RR: RecordRef; KR: KeyRef; B: Boolean; T: Text; begin RR.Open(50100); RR.Close(); {call} end;"
+            "procedure F(): Text var RR: RecordRef; B: Boolean; T: Text; begin RR.Open(50100); RR.Close(); {call} end;"
         ));
     }
 }
@@ -121,23 +114,75 @@ fn stream_shapes_the_probe_did_not_use_refuse() {
     }
 }
 
+/// What left a RecordRef not open decides which members run: each state runs the members the corpus measured in it
+/// (corpus:"LT RUO Not Open Tests", corpus:"LT RUO Closed KeyIndex Tests", corpus:"LT UH RecordRef After Calls"/AfterFailedOpen_Members)
+/// and refuses the ones it measured in another state only.
 #[test]
-fn a_recordref_whose_open_or_get_failed_is_not_one_never_opened() {
-    // A failed Open and a Get(RecordId) that missed leave a RecordRef not open; the probe measured a new variable only.
-    for setup in [
-        "asserterror RR.Open(99999999);",
-        "R.Id := 7; Id := R.RecordId(); B := RR.Get(Id);",
+fn a_member_runs_only_in_the_not_open_states_it_was_measured_in() {
+    let closed = "RR.Open(50100); RR.Close();";
+    let failed_open = "asserterror RR.Open(99999999);";
+    let blank_get = "B := RR.Get(Id);";
+    let missed_get = "R.Id := 7; Id := R.RecordId(); B := RR.Get(Id);";
+    let f = |setup: &str, call: &str| {
+        run(&format!(
+            "procedure F(): Text var RR: RecordRef; R2: RecordRef; KR: KeyRef; R: Record Row; Id: RecordId; B: Boolean;
+            begin {setup} asserterror begin {call} end; exit(Format(RR.Number()) + '|' + GetLastErrorText() + '|' + GetLastErrorCode()); end;"
+        ))
+    };
+    let (duplicate, key_index, find_last) = ("R2 := RR.Duplicate();", "KR := RR.KeyIndex(1);", "B := RR.FindLast();");
+    for (setup, call) in [
+        ("", duplicate),
+        ("RR.Open(0);", duplicate),
+        (closed, duplicate),
+        (blank_get, duplicate),
+        (missed_get, duplicate),
+        (closed, key_index),
+        ("RR.Close();", key_index),
+        ("RR.Close(); RR.Open(0);", key_index),
+        (failed_open, key_index),
+        (missed_get, key_index),
+        (failed_open, find_last),
+        (missed_get, find_last),
+        // Another form of Open(0) keeps the members main answered, and so does every closed state.
+        ("RR.Open(0, true);", find_last),
+        ("RR.Open(0, false);", key_index),
+        ("RR.Open(0, false, CompanyName());", "B := RR.FieldCount() = 0;"),
+        (failed_open, "B := RR.FindFirst();"),
+        ("RR.Open(50100, true); RR.Close();", "B := RR.FindFirst();"),
     ] {
-        for call in ["B := RR.FindLast();", "T := RR.GetFilters();", "RR.SetRecFilter();"] {
-            refused(&format!(
-                "procedure F(): Text var RR: RecordRef; R: Record Row; Id: RecordId; B: Boolean; T: Text; begin {setup} {call} end;"
-            ));
-        }
-        // It keeps the answers of a RecordRef not open (a closed one).
-        let r = run(&format!(
-            "procedure F(): Text var RR: RecordRef; R: Record Row; Id: RecordId; B: Boolean; begin {setup} asserterror B := RR.FindFirst(); exit(Format(RR.Number()) + '|' + GetLastErrorCode()); end;"
-        ));
-        assert_eq!(al_testkit::text(r), "0|RecordNotOpened", "{setup}");
+        take_hits();
+        let r = f(setup, call);
+        assert_eq!(
+            al_testkit::text(r),
+            "0|The record is not open.|RecordNotOpened",
+            "{setup} {call}"
+        );
+        // The caller an `Open` of a missing table names is an assumption of its own; the member adds none.
+        assert!(setup == failed_open || take_hits().is_empty(), "{setup} {call}");
+    }
+    for (setup, call) in [
+        (failed_open, duplicate),
+        ("RR.Open(0, true);", duplicate),
+        ("RR.Open(0, false);", duplicate),
+        ("RR.Open(0, false, CompanyName());", duplicate),
+        ("RR.Open(0, true);", "B := RR.FindFirst();"),
+        ("RR.Close(); RR.Open(0, true);", key_index),
+        ("asserterror RR.Open(50100, false, 'No such company');", key_index),
+        ("RR.Close();", duplicate),
+        ("RR.Close(); RR.Open(0);", duplicate),
+        ("RR.Open(50100); Clear(RR);", duplicate),
+        ("RR.Open(50100, true); RR.Close();", duplicate),
+        ("RR.Open(50100); RR.Close(); RR.Close();", duplicate),
+        ("RR.Open(50100); RR.Close(); RR.Open(0);", key_index),
+        (blank_get, key_index),
+        (blank_get, find_last),
+        (closed, "RR.FilterGroup(0);"),
+        (closed, "RR.AddLoadFields(1, 2);"),
+        (closed, "RR.Mark(true);"),
+        (closed, "RR.MarkedOnly(true);"),
+    ] {
+        let r = f(setup, call);
+        assert!(matches!(r, Err(Signal::Unsupported(_))), "{setup} {call}: {r:?}");
     }
 }
 
@@ -157,28 +202,182 @@ fn copylinks_sources_the_probe_did_not_pass_refuse() {
     }
 }
 
+/// The cells of corpus:"LT UH Streams After Import" are the measured shapes; each line here differs from one of them in one fact.
 #[test]
-fn media_imports_from_an_uncreated_stream_into_records_the_probe_did_not_use_refuse() {
-    for call in [
-        // An inserted record and a temporary one.
-        "R.Id := 1; R.Insert(); G := R.Pic.ImportStream(InS, 'icon');",
-        "T.Id := 1; G := T.Pic.ImportStream(InS, 'icon');",
-        "T.Id := 1; G := T.Pics.ImportStream(InS, 'icon');",
-        // What the record holds after the import is not measured: its field, its Insert and a copy of it.
-        "R.Id := 1; G := R.Pic.ImportStream(InS, 'icon'); B := R.Pic.HasValue();",
-        "R.Id := 1; G := R.Pics.ImportStream(InS, 'icon'); N := R.Pics.Count();",
-        "R.Id := 1; G := R.Pic.ImportStream(InS, 'icon'); R.Insert();",
-        "R.Id := 1; G := R.Pic.ImportStream(InS, 'icon'); R2 := R; R2.Insert();",
-        "R.Id := 1; G := R.Pic.ImportStream(InS, 'icon'); R2.TransferFields(R); R2.Insert();",
-        "R.Id := 1; G := R.Pic.ImportStream(InS, 'icon'); R2.Copy(R); R2.Insert();",
-        "R.Id := 1; G := R.Pic.ImportStream(InS, 'icon'); RR.GetTable(R); RR.Insert();",
-        "R.Id := 1; G := R.Pic.ImportStream(InS, 'icon'); V := R; R2 := V; R2.Insert();",
-        "R.Id := 1; G := R.Pic.ImportStream(InS, 'icon'); Keep(R);",
+fn uses_of_a_record_after_an_uncreated_import_the_probe_did_not_measure_refuse() {
+    let new = "R.Id := 1; G := R.Pic.ImportStream(InS, 'icon');";
+    let inserted = "R.Id := 1; R.Insert(); G := R.Pic.ImportStream(InS, 'icon');";
+    for (import, call) in [
+        // The state of the record the import goes into.
+        ("R.Id := 1; R.Insert(false); G := R.Pic.ImportStream(InS, 'icon');", ""),
+        (
+            "R.Id := 1; R.Insert(); R.Get(1); G := R.Pic.ImportStream(InS, 'icon');",
+            "",
+        ),
+        (
+            "R.Id := 1; R.Insert(); Commit(); G := R.Pic.ImportStream(InS, 'icon');",
+            "",
+        ),
+        (
+            "R.Id := 1; R.Insert(); R.SetRange(Id, 1); G := R.Pic.ImportStream(InS, 'icon');",
+            "",
+        ),
+        (
+            "R.Id := 1; R.Insert(); R2.Id := 2; R2.Insert(); G := R.Pic.ImportStream(InS, 'icon');",
+            "",
+        ),
+        ("T.Id := 1; T.Insert(); G := T.Pic.ImportStream(InS, 'icon');", ""),
+        ("GR.Id := 1; GR.Insert(); G := GR.Pic.ImportStream(InS, 'icon');", ""),
+        (
+            "R.SetRange(Id, 1); G := R.Pic.ImportStream(InS, 'icon');",
+            "B := R.Pic.HasValue();",
+        ),
+        (
+            "GR.Id := 1; G := GR.Pic.ImportStream(InS, 'icon');",
+            "B := GR.Pic.HasValue();",
+        ),
+        (
+            "R.Id := 1; R.Insert(); R.Name := 'x'; G := R.Pic.ImportStream(InS, 'icon');",
+            "",
+        ),
+        (
+            "R.Id := 1; R.Name := 'x'; R.Insert(); G := R.Pic.ImportStream(InS, 'icon');",
+            "",
+        ),
+        (
+            "R.Id := 1; R.Insert(); R.Id := 2; G := R.Pic.ImportStream(InS, 'icon');",
+            "",
+        ),
+        ("T.Name := 'x'; G := T.Pic.ImportStream(InS, 'icon');", ""),
+        (
+            "R.Name := 'x'; G := R.Pic.ImportStream(InS, 'icon');",
+            "B := R.Pic.HasValue();",
+        ),
+        ("R.Name := 'x'; G := R.Pic.ImportStream(InS, 'icon');", "R.Insert();"),
+        // The three argument form is measured for its answer only, on a new record.
+        (
+            "G := R.Pic.ImportStream(InS, 'icon', 'image/png');",
+            "B := R.Pic.HasValue();",
+        ),
+        ("G := R.Pic.ImportStream(InS, 'icon', 'image/png');", "R.Insert();"),
+        (
+            "R.Id := 1; R.Insert(); G := R.Pic.ImportStream(InS, 'icon', 'image/png');",
+            "",
+        ),
+        ("G := T.Pic.ImportStream(InS, 'icon', 'image/png');", ""),
+        // Reads: another field, another method, the field's value itself, and the MediaId of a set outside a new record.
+        (new, "N := R.Pics.Count();"),
+        (new, "N := R.Id;"),
+        (new, "R2.Pic := R.Pic;"),
+        (new, "Txt := Format(R.Pic);"),
+        (
+            "R.Id := 1; R.Insert(); G := R.Pics.ImportStream(InS, 'icon');",
+            "G := R.Pics.MediaId();",
+        ),
+        ("G := T.Pics.ImportStream(InS, 'icon');", "G := T.Pics.MediaId();"),
+        // Something between the import and the read or the write.
+        (new, "R.Name := 'x'; B := R.Pic.HasValue();"),
+        (new, "R.Pic := R2.Pic; B := R.Pic.HasValue();"),
+        (new, "R.SetRange(Id, 1); B := R.Pic.HasValue();"),
+        (new, "Clear(R); B := R.Pic.HasValue();"),
+        (new, "R.Insert(); B := R.Pic.HasValue();"),
+        (inserted, "R.Modify(); B := R.Pic.HasValue();"),
+        (new, "R.Name := 'x'; R.Insert();"),
+        (new, "Commit(); B := R.Pic.HasValue();"),
+        (new, "R2.Id := 2; R2.Insert(); B := R.Pic.HasValue();"),
+        (new, "R2.Id := 2; R2.Insert(); R.Insert();"),
+        (new, "Commit(); R.Insert();"),
+        (inserted, "Commit(); R.Modify();"),
+        (inserted, "R.Modify(); R.Modify();"),
+        // Other forms of the write, and writes that fail.
+        (new, "R.Insert(false);"),
+        (new, "R.Insert(true);"),
+        (new, "B := R.Insert();"),
+        (new, "R.Modify();"),
+        (new, "R2.Id := 1; R2.Insert(); R.Insert();"),
+        (new, "R2.Id := 1; R2.Insert(); asserterror R.Insert();"),
+        (inserted, "R.Modify(false);"),
+        (inserted, "B := R.Modify();"),
+        (inserted, "R2.Get(1); R2.Delete(); asserterror R.Modify();"),
+        (inserted, "R2.Get(1); R2.Name := 'x'; R2.Modify(); R.Modify();"),
+        (
+            "R.Id := 1; R.Insert(); G := R.Pics.ImportStream(InS, 'icon');",
+            "R.Modify();",
+        ),
+        ("T.Id := 1; G := T.Pic.ImportStream(InS, 'icon');", "T.Insert();"),
+        // A copy of the record.
+        (new, "R2 := R; R2.Insert();"),
+        (new, "R2.TransferFields(R); R2.Insert();"),
+        (new, "R2.Copy(R); R2.Insert();"),
+        (new, "RR.GetTable(R); RR.Insert();"),
+        (new, "V := R; R2 := V; R2.Insert();"),
+        (new, "Keep(R);"),
+        (new, "B := Has(R);"),
+        // Another record written into the variable.
+        (new, "R := R2; B := R.Pic.HasValue();"),
+        (new, "R := R2; R.Insert();"),
+        (new, "R := R; B := R.Pic.HasValue();"),
+        (new, "V := R2; R := V; B := R.Pic.HasValue();"),
+        (inserted, "R := R2; R.Modify();"),
+        // A rollback after the Insert or after the import.
+        (
+            "R.Id := 1; R.Insert(); asserterror Error('x'); G := R.Pic.ImportStream(InS, 'icon');",
+            "",
+        ),
+        (new, "asserterror Error('x'); B := R.Pic.HasValue();"),
+        (new, "asserterror Error('x'); R.Insert();"),
+        (inserted, "asserterror Error('x'); R.Modify();"),
+        // The Insert before the import as an expression.
+        (
+            "R.Id := 1; if R.Insert() then; G := R.Pic.ImportStream(InS, 'icon');",
+            "",
+        ),
+        ("R.Id := 1; B := R.Insert(); G := R.Pic.ImportStream(InS, 'icon');", ""),
+        // A variable of another call, a key never assigned, a method before the import.
+        ("R.Id := 1; ImportAndRead(R);", ""),
+        ("GR.Id := 1; ImportAndRead(GR);", ""),
+        (new, "B := HasByVar(R);"),
+        ("G := R.Pic.ImportStream(InS, 'icon');", "B := R.Pic.HasValue();"),
+        (
+            "R.SetCurrentKey(Id); R.Id := 1; G := R.Pic.ImportStream(InS, 'icon');",
+            "B := R.Pic.HasValue();",
+        ),
     ] {
         refused(&format!(
-            "procedure F(): Text var R: Record Row; R2: Record Row; T: Record Row temporary; RR: RecordRef; V: Variant; InS: InStream; G: Guid; B: Boolean; N: Integer; begin {call} end;
-            local procedure Keep(R: Record Row) begin R.Insert(); end;"
+            "var GR: Record Row;
+            procedure F(): Text var R: Record Row; R2: Record Row; T: Record Row temporary; RR: RecordRef; V: Variant; InS: InStream; G: Guid; B: Boolean; N: Integer; Txt: Text; begin {import} {call} end;
+            local procedure Keep(R: Record Row) begin R.Insert(); end;
+            local procedure Has(R: Record Row): Boolean begin exit(R.Pic.HasValue()); end;
+            local procedure HasByVar(var R: Record Row): Boolean begin exit(R.Pic.HasValue()); end;
+            local procedure ImportAndRead(var R: Record Row) var InS: InStream; G: Guid; B: Boolean; begin G := R.Pic.ImportStream(InS, 'icon'); B := R.Pic.HasValue(); end;"
         ));
+    }
+}
+
+/// The control of the test above: its two imports, used as corpus:"LT UH Streams After Import" uses them, run clean.
+#[test]
+fn the_measured_uses_after_an_uncreated_import_run() {
+    for (call, answer) in [
+        (
+            "R.Id := 1; G := R.Pic.ImportStream(InS, 'icon'); T := Format(R.Pic.HasValue()); R.Insert();",
+            "No",
+        ),
+        (
+            "R.Id := 1; R.Insert(); G := R.Pic.ImportStream(InS, 'icon'); R.Modify(); R2.Get(1); T := Format(R2.Pic.HasValue());",
+            "No",
+        ),
+        (
+            "R.Id := 1; G := R.Pics.ImportStream(InS, 'icon'); T := Format(R.Pics.MediaId()); R.Insert();",
+            "{00000000-0000-0000-0000-000000000000}",
+        ),
+    ] {
+        take_hits();
+        let r = run(&format!(
+            "procedure F(): Text var R: Record Row; R2: Record Row; InS: InStream; G: Guid; T: Text; begin {call} exit(T); end;"
+        ));
+        let hits = take_hits();
+        assert!(hits.is_empty(), "{call}: {hits:?}");
+        assert_eq!(al_testkit::text(r), answer, "{call}");
     }
 }
 
@@ -308,7 +507,8 @@ fn the_states_after_open_zero_and_clear_answer_as_measured() {
     }
 }
 
-/// Members UhUntouchedStreamsAfter.al does not measure after Clear and after Open(0), and the sequences around them it did not use, keep their
+/// Members no probe measures after Clear and after Open(0) (FindFirst and ReadPermission are measured after Open(0),
+/// corpus:"LT RUO Not Open Tests"/State_OpenZero), and the sequences around them it did not use, keep their
 /// answer before the probe (a refusal): the members corpus:"LT UH Unopened RecordRef" measured on a RecordRef never opened and closed, FieldCount
 /// after Clear, Clear of a RecordRef never opened, Open(0) after Clear, and a failed Open after Clear.
 #[test]
@@ -316,9 +516,7 @@ fn recordref_members_not_measured_after_clear_or_open_zero_refuse() {
     for setup in ["RR.Open(0);", "RR.Open(50100); Clear(RR);"] {
         for call in [
             "B := RR.FindSet();",
-            "B := RR.ReadPermission();",
             "B := RR.WritePermission();",
-            "B := RR.FindFirst();",
             "RR.CopyLinks(R);",
             "RR.CopyLinks(Src);",
         ] {
@@ -329,6 +527,8 @@ fn recordref_members_not_measured_after_clear_or_open_zero_refuse() {
     }
     for (setup, call) in [
         ("RR.Open(50100); Clear(RR);", "N := RR.FieldCount();"),
+        ("RR.Open(50100); Clear(RR);", "B := RR.ReadPermission();"),
+        ("RR.Open(50100); Clear(RR);", "B := RR.FindFirst();"),
         ("Clear(RR);", "B := RR.FindLast();"),
         ("Clear(RR);", "B := RR.FindSet();"),
         ("RR.Open(50100); Clear(RR); RR.Open(0);", "B := RR.FindLast();"),

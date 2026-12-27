@@ -183,8 +183,8 @@ pub(super) fn strsubstno(ctx: &mut dyn Ctx, _: Option<&mut Value>, args: &mut [V
     let template = text_arg(args, 0)?;
     let mut values = super::messages::composite_args(ctx, &args[1..])?;
     for v in &mut values {
-        if let Value::PlaceholderSize(mark, _) = v {
-            *v = crate::placeholder_output::size_text(mark, &template)?;
+        if let Some(mark) = crate::unknown_number::undecided(v, v) {
+            *v = crate::placeholder_output::size_text(&mark, &template)?;
         }
     }
     Ok(Value::Text(substitute_fields(&template, &values, ctx)?.into()))
