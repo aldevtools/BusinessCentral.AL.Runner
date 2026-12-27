@@ -1,5 +1,9 @@
-# key	entry
-PA Icon Row Tests::Count_And_IsEmpty_With_An_Icon_Row	PINNED corpus:"W6 Tenant Media Probe"/TenantMedia_RowAfterImportStream an import leaves a row, so its count rests on no assumption
-PA Icon Row Tests::Count_By_The_Id_Of_The_Icon_Row	PINNED corpus:"W6 Tenant Media Probe"/TenantMedia_RowAfterImportStream an import leaves a row, so its count rests on no assumption
-PA Icon Row Tests::FlowField_Count_With_An_Icon_Row	PINNED corpus:"W6 Tenant Media Probe"/TenantMedia_RowAfterImportStream an import leaves a row, so its count rests on no assumption
-PA Icon Row Tests::RecordRef_Count_With_An_Icon_Row	PINNED corpus:"W6 Tenant Media Probe"/TenantMedia_RowAfterImportStream an import leaves a row, so its count rests on no assumption
+# key	entry	BC version (assumption app-logo-jpeg-sizes is served on 27 and 29 only)
+PA Icon Row Tests::Count_And_IsEmpty_With_An_Icon_Row	PINNED corpus:"W6 Tenant Media Probe"/TenantMedia_RowAfterImportStream an import leaves a row, so its count rests on no assumption	27
+PA Icon Row Tests::Count_And_IsEmpty_With_An_Icon_Row	PINNED corpus:"W6 Tenant Media Probe"/TenantMedia_RowAfterImportStream an import leaves a row, so its count rests on no assumption	29
+PA Icon Row Tests::Count_By_The_Id_Of_The_Icon_Row	PINNED corpus:"W6 Tenant Media Probe"/TenantMedia_RowAfterImportStream an import leaves a row, so its count rests on no assumption	27
+PA Icon Row Tests::Count_By_The_Id_Of_The_Icon_Row	PINNED corpus:"W6 Tenant Media Probe"/TenantMedia_RowAfterImportStream an import leaves a row, so its count rests on no assumption	29
+PA Icon Row Tests::FlowField_Count_With_An_Icon_Row	PINNED corpus:"W6 Tenant Media Probe"/TenantMedia_RowAfterImportStream an import leaves a row, so its count rests on no assumption	27
+PA Icon Row Tests::FlowField_Count_With_An_Icon_Row	PINNED corpus:"W6 Tenant Media Probe"/TenantMedia_RowAfterImportStream an import leaves a row, so its count rests on no assumption	29
+PA Icon Row Tests::RecordRef_Count_With_An_Icon_Row	PINNED corpus:"W6 Tenant Media Probe"/TenantMedia_RowAfterImportStream an import leaves a row, so its count rests on no assumption	27
+PA Icon Row Tests::RecordRef_Count_With_An_Icon_Row	PINNED corpus:"W6 Tenant Media Probe"/TenantMedia_RowAfterImportStream an import leaves a row, so its count rests on no assumption	29
