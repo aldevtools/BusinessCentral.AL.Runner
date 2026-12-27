@@ -1308,6 +1308,24 @@ fn publish_dirs(
     Ok(dirs)
 }
 
+/// The apps of a pass that a later pass does not have, by app index: the suite apps, and for the main pass also what only
+/// their CI jobs publish. Every other app of a pass is in the other passes too.
+fn own_apps(
+    root: &Path,
+    cfg: &config::OracleFile,
+    pass: &Pass,
+    app_index: &[(&str, usize)],
+    corpus_deps: &[PathBuf],
+) -> Result<Vec<usize>, String> {
+    let mut own: Vec<usize> = app_index.iter().map(|(_, a)| *a).collect();
+    if pass.main {
+        let main_apps: Vec<&str> = cfg.main_apps().iter().map(String::as_str).collect();
+        let of_main = publish_dirs(root, cfg, &[], &main_apps)?;
+        own.extend((0..corpus_deps.len()).filter(|&i| !of_main.contains(&corpus_deps[i])));
+    }
+    Ok(own)
+}
+
 /// The corpus apps the main app's folder and the ones next to it say are published before it (`deps::corpus_publish_dirs`),
 /// for a corpus without a CI job of the tested app: without the app and the `extra_dirs` of every suite of every pass, which
 /// CI publishes in the job of that suite only, then the `extra_dirs` of this pass's first suite.
@@ -1937,14 +1955,7 @@ fn run_version_inner(
         ..Default::default()
     };
     let load_time = started.elapsed();
-    // The suite apps of this pass alone: the other passes have every other app of this one.
-    // The suite apps and what only their jobs publish: a later pass does not have them.
-    let mut own: Vec<usize> = app_index.iter().map(|(_, a)| *a).collect();
-    if pass.main {
-        let main_apps: Vec<&str> = cfg.main_apps().iter().map(String::as_str).collect();
-        let of_main = publish_dirs(root, cfg, &[], &main_apps)?;
-        own.extend((0..corpus_deps.len()).filter(|&i| !of_main.contains(&corpus_deps[i])));
-    }
+    let own = own_apps(root, cfg, pass, &app_index, &corpus_deps)?;
     let target = Some(&chosen.target);
     // ADR-066 amendment 12: the order probes of `metrics/strict-order-codeunits.txt` run once more in BC's order.
     let strict = StrictOrder::of(
