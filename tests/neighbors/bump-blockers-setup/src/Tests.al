@@ -16,6 +16,10 @@ codeunit 50120 "NB Tests"
             BaseArm.Id := 1;
             BaseArm.Insert();
         end;
+        if Mode = 'order-apps' then begin
+            BaseArm.Id := 2;
+            BaseArm.Insert();
+        end;
         Seen.DeleteAll();
         Other.DeleteAll();
         Other.Id := 9;
@@ -73,6 +77,25 @@ codeunit 50120 "NB Tests"
     procedure Dependency_App_Subscriber_Runs_First()
     begin
         Check('order', 'true:base;app;run;');
+    end;
+
+    // z (highest app id) runs before b: M has the lowest app id, no subscriber, and depends on z.
+    [Test]
+    procedure App_Without_A_Subscriber_Brings_Its_Dependency_Forward()
+    begin
+        Check('order-apps', 'true:z;b;app;run;');
+    end;
+
+    [Test]
+    procedure On_After_Initialization_Runs_Before_The_Open()
+    begin
+        Check('init', 'true:init;open;run;');
+    end;
+
+    [Test]
+    procedure On_After_Initialization_Error_Makes_StartSession_False()
+    begin
+        Check('init-error', 'false:');
     end;
 
     [Test]

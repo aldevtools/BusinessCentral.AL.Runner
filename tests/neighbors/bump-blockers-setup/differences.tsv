@@ -46,3 +46,9 @@ NB Tests::Unknown_Storage_Keeps_Main	ASSUMED company-open-pending-transaction,st
 NB Tests::Unknown_Storage_Keeps_Main	ASSUMED company-open-pending-transaction,started-session-company-open (corpus PR 2655)	29
 NB Tests::Unknown_Table_Keeps_Main	ASSUMED company-open-pending-transaction,started-session-company-open (corpus PR 2655)	28
 NB Tests::Unknown_Table_Keeps_Main	ASSUMED company-open-pending-transaction,started-session-company-open (corpus PR 2655)	29
+NB Tests::App_Without_A_Subscriber_Brings_Its_Dependency_Forward	ASSUMED company-open-pending-transaction,started-session-company-open (corpus PR 2655, 2935)	28
+NB Tests::App_Without_A_Subscriber_Brings_Its_Dependency_Forward	ASSUMED company-open-pending-transaction,started-session-company-open (corpus PR 2655, 2935)	29
+NB Tests::On_After_Initialization_Error_Makes_StartSession_False	ASSUMED company-open-pending-transaction,started-session-company-open (corpus PR 2655)	28
+NB Tests::On_After_Initialization_Error_Makes_StartSession_False	ASSUMED company-open-pending-transaction,started-session-company-open (corpus PR 2655)	29
+NB Tests::On_After_Initialization_Runs_Before_The_Open	ASSUMED company-open-pending-transaction,started-session-company-open (corpus PR 2655)	28
+NB Tests::On_After_Initialization_Runs_Before_The_Open	ASSUMED company-open-pending-transaction,started-session-company-open (corpus PR 2655)	29
