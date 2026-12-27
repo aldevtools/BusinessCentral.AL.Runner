@@ -73,26 +73,28 @@ impl Session {
         Ok((self.rows_from(&row, 1, rows + 1)?.len() <= rows).then_some(row))
     }
 
-    /// The move, where these rules answer it: `true`. `false`: nothing ran.
-    pub(in crate::pages) fn filter_line_move(&mut self, st: &St, how: PageMethod) -> Result<bool, Signal> {
-        if how == PageMethod::First && self.first_on_filled_row(st)? {
-            return Ok(true);
-        }
-        let Some(mut line) = st.borrow().filter_line.clone() else {
-            return Ok(false);
-        };
-        if line.kept {
-            st.borrow_mut().filter_line = None;
-            let moved = self.move_over_kept_rows(st, &mut line, how);
-            let moved = self.torn_down_on_error(st, moved)?;
-            st.borrow_mut().filter_line = Some(line.clone());
-            if moved {
+    /// The answer of the move, where these rules have one. `None`: nothing ran.
+    pub(in crate::pages) fn filter_line_move(&mut self, st: &St, how: PageMethod) -> Result<Option<bool>, Signal> {
+        let line = st.borrow().filter_line.clone();
+        if let Some(mut line) = line {
+            if let Some(mut list) = line.list.take() {
                 assume(Assumption::ListHeaderFilterNewLine);
-                return Ok(true);
+                st.borrow_mut().filter_line = None;
+                let moved = self.list_move(st, &mut line, &mut list, how);
+                let answer = self.torn_down_on_error(st, moved)?;
+                line.list = Some(list);
+                st.borrow_mut().filter_line = Some(line);
+                return Ok(Some(answer));
             }
         }
+        if how == PageMethod::First && self.first_on_filled_row(st)? {
+            return Ok(Some(true));
+        }
+        let Some(mut line) = st.borrow().filter_line.clone() else {
+            return Ok(None);
+        };
         let Some(rule) = self.filter_line_move_rule(st, &line, how)? else {
-            return Ok(false);
+            return Ok(None);
         };
         // Where no code can see the step, main reaches the same row too, except by Previous from the line.
         if (how == PageMethod::Previous && line.cursor.is_none()) || !self.line_unseen(st, &line) {
@@ -102,96 +104,7 @@ impl Session {
         let moved = self.client_move(st, &mut line, rule);
         self.torn_down_on_error(st, moved)?;
         st.borrow_mut().filter_line = Some(line);
-        Ok(true)
-    }
-
-    /// A move over the rows the page held when `CurrPage.SaveRecord` stored the line, which it has not read again. First reads
-    /// them from the first one on until one is in the view, else it goes to the first row of the view (the a_*S, b_SSetRank and
-    /// b_NSSetRank0 cells); from the line of a page without OnAfterGetCurrRecord it reads nothing (the a_TR_*S cells). Next from
-    /// the last but one of them, when the last one left the view, reads that row and stays on BC 28 and goes to the new line on 27
-    /// and 29 (the b_SSetRank cells, `al_version::list_new_line_next_stays_on_left_row`); every other
-    /// step onto a row that left the view is not measured and refused. `false`, before anything ran: the moves of any other page
-    /// answer.
-    fn move_over_kept_rows(&mut self, st: &St, line: &mut FilterLine, how: PageMethod) -> Result<bool, Signal> {
-        let rec = self.page_rec(st);
-        let held = super::held_keys(st);
-        let reads = line.cursor.is_some() || self.runs_row_trigger(st, "onaftergetcurrrecord");
-        if how == PageMethod::First && reads && st.borrow().window.from_start {
-            let Some(first) = self.view_rows(&rec, 1)?.pop() else {
-                return Ok(false);
-            };
-            let mut to = first;
-            for key in held {
-                let probe = Rc::new(RefCell::new(rec.borrow().clone()));
-                self.ret_used = true;
-                let get = al_builtins::record_op::RecordOp::Get;
-                if !matches!(self.record_op(get, &probe, &mut key.clone())?, Value::Boolean(true)) {
-                    continue;
-                }
-                let row = probe.borrow().fields.to_vec();
-                self.client_read(st, line, &row)?;
-                if self.row_in_view(&rec, &key)?.is_some() {
-                    to = row;
-                    break;
-                }
-            }
-            Self::leaves_line(st);
-            return self.client_current(st, line, &to).map(|()| true);
-        }
-        let Some(cursor) = line.cursor.clone() else {
-            return Ok(false);
-        };
-        let at = held.iter().position(|k| Self::same_key(k, &cursor));
-        if at.is_none() && matches!(how, PageMethod::Next | PageMethod::Previous) {
-            return self.move_off_stored_row(st, line, how);
-        }
-        let to = match how {
-            PageMethod::Next => at.map(|i| i + 1),
-            PageMethod::Previous => at.and_then(|i| i.checked_sub(1)),
-            _ => None,
-        };
-        let Some(to) = to.filter(|&i| i < held.len()) else {
-            return Ok(false);
-        };
-        if self.row_in_view(&rec, &held[to])?.is_some() {
-            return Ok(false);
-        }
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
-        let here = rec.borrow().fields.to_vec();
-        self.ret_used = true;
-        let get = al_builtins::record_op::RecordOp::Get;
-        let stored = self.record_op(get, &probe, &mut held[to].clone())?;
-        if how != PageMethod::Next || to + 1 != held.len() || !matches!(stored, Value::Boolean(true)) {
-            return unsupported(UPDATE_ON_NO_ROW);
-        }
-        let target = self.engine.target.as_ref();
-        let stays = al_version::list_new_line_next_stays_on_left_row(target);
-        al_builtins::assumptions::inherited_in(target, stays);
-        if !stays.value {
-            return self.client_line(st, line).map(|()| true);
-        }
-        let left = probe.borrow().fields.to_vec();
-        self.client_read(st, line, &left)?;
-        self.client_read(st, line, &here)?;
-        self.client_current(st, line, &here).map(|()| true)
-    }
-
-    /// Next and Previous from the row the action stored, which the list shows where the line was: after the last row held (the
-    /// x_NSet_*_Next cells for a blank key, v_NSM_3_3S for a key; v_NTM_3_1SPrev and v_NTD_3_2SPrev for Previous: the same on every
-    /// version). On a line of `New()` it stands elsewhere, and the versions differ there (v_NTM_45_1SPrev).
-    fn move_off_stored_row(&mut self, st: &St, line: &mut FilterLine, how: PageMethod) -> Result<bool, Signal> {
-        let last = st.borrow().window.last().map(|w| w.key.clone());
-        let (Some(last), true, false) = (last, st.borrow().window.eof, matches!(line.stood, Stood::Started)) else {
-            return unsupported(UPDATE_ON_NO_ROW);
-        };
-        if how == PageMethod::Next {
-            return self.client_line(st, line).map(|()| true);
-        }
-        let rec = self.page_rec(st);
-        let Some(row) = self.row_in_view(&rec, &last)? else {
-            return unsupported(UPDATE_ON_NO_ROW);
-        };
-        self.client_move(st, line, ClientMove::ToRow(row, 0)).map(|()| true)
+        Ok(Some(true))
     }
 
     fn client_move(&mut self, st: &St, line: &mut FilterLine, rule: ClientMove) -> Result<(), Signal> {
@@ -213,10 +126,15 @@ impl Session {
         self.client_current(st, line, &row)
     }
 
-    /// The server stands on the row of the page, then loads the rows after the last one held, `last`. Gives the last row.
-    fn client_load_to_end(&mut self, st: &St, line: &mut FilterLine, last: &Rec) -> Result<Vec<Value>, Signal> {
+    /// The server stands on the row of the page, when it is on one, then loads the rows after the last one held, `last`. Gives the last row.
+    pub(super) fn client_load_to_end(
+        &mut self,
+        st: &St,
+        line: &mut FilterLine,
+        last: &Rec,
+    ) -> Result<Vec<Value>, Signal> {
         let rec = self.page_rec(st);
-        if !line.server_on_cursor() {
+        if line.on_row() && !line.server_on_cursor() {
             let row = rec.borrow().fields.to_vec();
             self.client_read(st, line, &row)?;
         }
@@ -244,6 +162,11 @@ impl Session {
         let Some(mut line) = st.borrow_mut().filter_line.take() else {
             return self.new_action(st);
         };
+        // The row a page with rows after the ones it holds starts from: the place of the line behind it (`client_list`).
+        let started_on = match &line.cursor {
+            Some(key) if line.main_refuses && line.list.is_none() => Some(key.clone()),
+            _ => None,
+        };
         let from = match &line.stood {
             _ if line.cursor.is_some() && line.main_refuses => None,
             Stood::Row(row) if line.cursor.is_none() => Some(row.clone()),
@@ -267,7 +190,7 @@ impl Session {
         let mut s = st.borrow_mut();
         if s.open && s.cursor == Cursor::NewLine {
             s.placeholder_line = true;
-            line.stood = Stood::Started;
+            line.stood = Stood::Started(started_on);
             (line.cursor, line.server, line.owes_id) = (None, None, owes);
             s.filter_line = Some(line);
         }

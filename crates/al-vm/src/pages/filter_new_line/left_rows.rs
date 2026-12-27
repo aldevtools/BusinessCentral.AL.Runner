@@ -1,7 +1,7 @@
 //! Rows that left the view of the page of `filter_new_line.rs` through a write, after an action stored the line: the table code of
 //! the store, or a later write of the test. Business Central's answers differ between the versions there and no rule covers
 //! them (the v_ cells of `list-header-filter-new-line`), so every later step but Close is refused, as before these rules. A row
-//! that a filter of the action took out of the view is not one of them (`move_over_kept_rows`).
+//! that a filter of the action took out of the view is not one of them (`client_list.rs`).
 
 use super::*;
 
@@ -23,11 +23,24 @@ impl Session {
         })
     }
 
-    /// The rows the page holds that are not in its view.
+    /// Whether every write to `table` since `mark` modified one row through a Record variable (the q_ cells).
+    pub(super) fn only_modified_since(&self, mark: WriteLogMark, table: u32) -> bool {
+        self.tx.writes_since(mark).is_some_and(|writes| {
+            let mut own_table = writes.iter().filter(|w| w.table == table);
+            own_table.all(|w| w.kind == crate::state::TxWriteKind::Modify && w.by.is_some() && !w.through_recordref)
+        })
+    }
+
+    /// The rows the page holds that are not in its view; the rows of its list where it moves in one (`client_list.rs`).
     fn held_rows_outside(&mut self, st: &St) -> Result<Vec<Key>, Signal> {
         let rec = self.page_rec(st);
         let mut outside = Vec::new();
-        for key in super::held_keys(st) {
+        let listed = st
+            .borrow()
+            .filter_line
+            .as_ref()
+            .and_then(|line| Some(line.list.as_ref()?.keys()));
+        for key in listed.unwrap_or_else(|| super::held_keys(st)) {
             if self.row_in_view(&rec, &key)?.is_none() {
                 outside.push(key);
             }

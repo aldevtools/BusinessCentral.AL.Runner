@@ -1949,8 +1949,8 @@ impl Session {
                 return Ok(true);
             }
         }
-        if self.filter_line_move(st, how)? {
-            return Ok(true);
+        if let Some(answer) = self.filter_line_move(st, how)? {
+            return Ok(answer);
         }
         if let Some(r) = self.move_in_client_rows(st, how)? {
             return Ok(r);

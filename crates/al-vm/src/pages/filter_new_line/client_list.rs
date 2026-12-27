@@ -1,0 +1,206 @@
+//! The list the client of `filter_new_line.rs` moves in after `CurrPage.SaveRecord` alone stored the line: it does not read its
+//! rows again (the p_, q_ and t_ cells of `list-header-filter-new-line`, BC 28.5). It holds the rows from before the store in
+//! their order. At the place of the line stands the stored row when the view has it, else the line. With the stored row in
+//! the list and the end of the view known, the line is behind the last row.
+//!
+//! A move lands on one place of the list (`list_move` has the table). A row there that a filter of the action took out of the
+//! view is read once and dropped, then the row before it is tried, else the row after it (`land`). Entry points:
+//! `client_list` (by `client_keeps_rows`) and `list_move` (by `filter_line_move`).
+
+use super::*;
+
+/// One place of the list.
+#[derive(Clone, Debug)]
+enum Item {
+    Row(Key),
+    Line,
+}
+
+/// The list and the place the page stands on. Without a place no cell says where the line is, so every move is refused.
+#[derive(Clone, Debug)]
+pub(super) struct ClientList {
+    items: Vec<Item>,
+    at: usize,
+    /// The stored row with the values the page shows for it, when the view had it.
+    stored: Option<WindowRow>,
+}
+
+impl ClientList {
+    /// The keys of the rows in the list.
+    pub(super) fn keys(&self) -> Vec<Key> {
+        let rows = self.items.iter().filter_map(|item| match item {
+            Item::Row(key) => Some(key.clone()),
+            Item::Line => None,
+        });
+        rows.collect()
+    }
+
+    /// Whether the row at place `at` stands in the list a second time behind it: Last loaded the stored row again.
+    fn loaded_again(&self, at: usize, key: &Key) -> bool {
+        let behind = self.items.iter().skip(at + 1);
+        behind
+            .filter_map(|item| match item {
+                Item::Row(key) => Some(key),
+                Item::Line => None,
+            })
+            .any(|other| Session::same_key(other, key))
+    }
+}
+
+impl Session {
+    /// The list after the store: `stored` is the stored row as the page read it when the view has it. A line a filter landed on
+    /// is behind the last row held; a line `New()` started from the first row held, while the end of the view is not
+    /// known, is behind that row. No other place is measured.
+    pub(super) fn client_list(st: &St, line: &FilterLine, stored: Option<WindowRow>) -> ClientList {
+        let held = held_keys(st);
+        let eof = st.borrow().window.eof;
+        let place = match &line.stood {
+            Stood::Started(Some(from)) if !eof => {
+                let first = held.first().is_some_and(|key| Self::same_key(key, from));
+                first.then_some(1)
+            }
+            Stood::Started(_) => None,
+            _ => eof.then_some(held.len()),
+        };
+        // A line that has a list already: a second store there has no cell.
+        let Some(at) = place.filter(|_| line.list.is_none()) else {
+            return ClientList {
+                items: Vec::new(),
+                at: 0,
+                stored,
+            };
+        };
+        let mut items: Vec<Item> = held.into_iter().map(Item::Row).collect();
+        items.insert(at, stored.as_ref().map_or(Item::Line, |row| Item::Row(row.key.clone())));
+        if stored.is_some() && eof {
+            items.push(Item::Line);
+        }
+        ClientList { items, at, stored }
+    }
+
+    /// A move in the list; gives its answer.
+    ///
+    /// | move | from | answer |
+    /// |---|---|---|
+    /// | Next | the line | false, nothing runs |
+    /// | Next | a row | lands on the next place; the line shows once |
+    /// | Previous | the first place | false, nothing runs |
+    /// | Previous | another place | lands on the one before; the line shows twice |
+    /// | First | the first place | nothing runs; true on a row |
+    /// | First | another place | lands on the first; the line shows twice, then the answer is false |
+    /// | Last | the end is known | the line shows once from a row, twice from the line, then lands on the last row |
+    /// | Last | the end is not known | loads the rows after the last one held, the line shows once, then lands on the last row |
+    pub(super) fn list_move(
+        &mut self,
+        st: &St,
+        line: &mut FilterLine,
+        list: &mut ClientList,
+        how: PageMethod,
+    ) -> Result<bool, Signal> {
+        use PageMethod::{First, Last, Next, Previous};
+        if list.items.is_empty() {
+            return unsupported(UPDATE_ON_NO_ROW);
+        }
+        let on_line = line.cursor.is_none();
+        let (to, shows) = match how {
+            Next if on_line => return Ok(false),
+            Next => (list.at + 1, 1),
+            Previous if list.at == 0 => return Ok(false),
+            Previous => (list.at - 1, 2),
+            First if list.at == 0 => return Ok(!on_line),
+            First => (0, 2),
+            Last => {
+                let end_known = st.borrow().window.eof;
+                if !end_known {
+                    self.list_load_to_end(st, line, list)?;
+                }
+                for _ in 0..1 + usize::from(end_known && on_line) {
+                    self.client_line(st, line)?;
+                }
+                let last = list.items.iter().rposition(|item| matches!(item, Item::Row(_)));
+                (last.unwrap_or(0), 0)
+            }
+            _ => return unsupported(UPDATE_ON_NO_ROW),
+        };
+        self.land(st, line, list, how, (to, shows))?;
+        Ok(how != First || line.cursor.is_some())
+    }
+
+    /// The page lands on place `to`, which shows the line `shows` times when it is the line. The versions differ in what a Next
+    /// onto a row outside the view does (`al_version::list_new_line_next_stays_on_left_row`): where it does not go back, only the
+    /// line behind that row is measured, and no other move onto such a row. Nor is one on a page that runs OnAfterGetRecord without
+    /// OnAfterGetCurrRecord, or a step onto a row that Last loaded again further down.
+    fn land(
+        &mut self,
+        st: &St,
+        line: &mut FilterLine,
+        list: &mut ClientList,
+        how: PageMethod,
+        (mut to, shows): (usize, usize),
+    ) -> Result<(), Signal> {
+        let rec = self.page_rec(st);
+        let shows_held = !self.runs_row_trigger(st, "onaftergetcurrrecord");
+        loop {
+            let key = match list.items.get(to) {
+                Some(Item::Row(key)) if !list.loaded_again(to, key) => key.clone(),
+                Some(Item::Line) if shows > 0 => {
+                    for _ in 0..shows {
+                        self.client_line(st, line)?;
+                    }
+                    list.at = to;
+                    return Ok(());
+                }
+                _ => return unsupported(UPDATE_ON_NO_ROW),
+            };
+            if let Some(row) = self.row_in_view(&rec, &key)? {
+                Self::leaves_line(st);
+                let held = list
+                    .stored
+                    .as_ref()
+                    .filter(|own| shows_held && Self::same_key(&own.key, &key));
+                let row = held.map_or_else(|| row.borrow().fields.to_vec(), |own| own.shown.clone());
+                self.client_current(st, line, &row)?;
+                list.at = to;
+                return Ok(());
+            }
+            let Some(left) = self.row_by_key(&rec, &key)? else {
+                return unsupported(UPDATE_ON_NO_ROW);
+            };
+            if shows_held && self.runs_row_trigger(st, "onaftergetrecord") {
+                return unsupported(UPDATE_ON_NO_ROW);
+            }
+            let target = self.engine.target.as_ref();
+            let goes_back = al_version::list_new_line_next_stays_on_left_row(target);
+            al_builtins::assumptions::inherited_in(target, goes_back);
+            if goes_back.value || how == PageMethod::First {
+                let left = left.borrow().fields.to_vec();
+                self.client_read(st, line, &left)?;
+                list.items.remove(to);
+                to = to.saturating_sub(1);
+            } else if how == PageMethod::Next && matches!(list.items.get(to + 1), Some(Item::Line)) {
+                list.items.remove(to);
+            } else {
+                return unsupported(UPDATE_ON_NO_ROW);
+            }
+        }
+    }
+
+    /// Last while the client does not know the end of the view: it reads the last row held again and every row of the view after
+    /// it, the stored row too, up to one load.
+    fn list_load_to_end(&mut self, st: &St, line: &mut FilterLine, list: &mut ClientList) -> Result<(), Signal> {
+        let rec = self.page_rec(st);
+        let last = held_keys(st).pop().unwrap_or_default();
+        let row = self.row_by_key(&rec, &last)?;
+        let more = match &row {
+            Some(row) => self.rows_from(row, 1, load_size() + 1)?.len(),
+            None => usize::MAX,
+        };
+        let Some(row) = row.filter(|_| more <= load_size()) else {
+            return unsupported(UPDATE_ON_NO_ROW);
+        };
+        let held = st.borrow().window.len();
+        self.client_load_to_end(st, line, &row)?;
+        list.items.extend(held_keys(st).into_iter().skip(held).map(Item::Row));
+        Ok(())
+    }
+}

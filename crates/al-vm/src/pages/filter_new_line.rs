@@ -35,9 +35,11 @@ use al_builtins::value::{OwnRead, RecordState, RolledRead, VersionEntry};
 
 mod action;
 mod assigned;
+mod client_list;
 mod left_rows;
 mod moves;
 
+use client_list::ClientList;
 use left_rows::StoredAt;
 
 type Key = Vec<Value>;
@@ -55,8 +57,8 @@ pub struct FilterLine {
     bookmark: Option<Key>,
     /// The last fill left a load above the top row held (`client_load_above`).
     load_above: bool,
-    /// `CurrPage.SaveRecord` stored the line and the page has not read its list since (`move_over_kept_rows`).
-    kept: bool,
+    /// `CurrPage.SaveRecord` stored the line and the page has not read its list since: the list it moves in.
+    list: Option<ClientList>,
     /// The page after the last action that stored the line (`left_rows.rs`).
     stored_at: Option<StoredAt>,
     /// Where the page stood before these rules.
@@ -81,8 +83,8 @@ pub struct FilterLine {
 enum Stood {
     /// On its new-row line too: no view had a row yet.
     Line,
-    /// On its new-row line too, which `New()` started (`filter_line_new`).
-    Started,
+    /// On its new-row line too, which `New()` started (`filter_line_new`) from this row; `None`: from the line.
+    Started(Option<Key>),
     /// On this row: in the first view with rows the row nearest the blank Rec (`nearest_row`, the last one of a descending
     /// view), then the row it settled on after an action (`settled_row`).
     Row(Rc<RowStand>),
@@ -287,6 +289,7 @@ impl Session {
             TestCall::Page(New) if on_line => matches!(line.stood, Stood::Row(_)),
             // On a row other pages start the new row from there without these rules.
             TestCall::Page(New) => line.main_refuses,
+            TestCall::Page(First | Last | Next | Previous) if line.list.is_some() => true,
             TestCall::Page(how) if how == Last || (how == Previous && on_line) => {
                 self.filter_line_move_rule(st, &line, how)?.is_some()
             }
@@ -296,16 +299,23 @@ impl Session {
                     || !line.main_refuses
                     || ROW_TRIGGERS.map(|t| self.declares(st, t)) == ROW_TRIGGERS.map(|t| self.runs_row_trigger(st, t))
             }
-            TestCall::Write(_) if matches!(line.stood, Stood::Started) => false,
+            TestCall::Write(_) if matches!(line.stood, Stood::Started(_)) => false,
             _ => on_line && change && !types_field && matches!(control, Some(ControlTarget::Control(_))),
         };
         // The id New() owes: every step takes it, a typed value and one that leaves the line as well.
-        if on_line && matches!(line.stood, Stood::Started) && line.owes_id {
+        if on_line && matches!(line.stood, Stood::Started(_)) && line.owes_id {
             assume(Assumption::ListHeaderFilterNewLine);
         }
         let rec = self.page_rec(st);
         let table = self.table(&rec)?.object;
-        let written = line.main_refuses && !change && self.other_table_writes_since(line.writes, table).is_none();
+        let written = line.main_refuses
+            && !change
+            && self.other_table_writes_since(line.writes, table).is_none()
+            && (line.list.is_none() || !self.only_modified_since(line.writes, table));
+        // Before these rules the page refused the action that stored the line, so it stood on no row it could go back to.
+        if line.list.is_some() && (call == TestCall::Page(New) || (on_line && !ruled)) {
+            return unsupported(UPDATE_ON_NO_ROW);
+        }
         if !ruled || written {
             return self.leave_filter_line(st);
         }
@@ -407,7 +417,7 @@ impl Session {
         let row = match line.stood {
             _ if line.cursor.is_some() => return Ok(()),
             Stood::Line => return Ok(()),
-            Stood::Started => {
+            Stood::Started(_) => {
                 st.borrow_mut().placeholder_line = false;
                 return Ok(());
             }
@@ -624,7 +634,7 @@ impl Session {
             server: None,
             bookmark: None,
             load_above: false,
-            kept: false,
+            list: None,
             stored_at: None,
             stood: Stood::Line,
             main_refuses: false,
@@ -924,7 +934,7 @@ impl Session {
             to_end = last - first < load_size();
         }
         line.bookmark = Some(view.keys[at].clone());
-        line.kept = false;
+        line.list = None;
         let from_start = view.from_start && top == 0;
         let held = view.held[top..=last].iter().flatten().cloned().collect();
         let mut s = st.borrow_mut();
@@ -972,9 +982,8 @@ impl Session {
         line.cursor = Some(key.clone());
         st.borrow_mut().cursor = Cursor::Row;
         if !self.runs_row_trigger(st, "onaftergetcurrrecord") {
-            if let Some(shown) = self.shown_of(st, &key) {
-                rec.borrow_mut().fields = shown.into();
-            }
+            let shown = self.shown_of(st, &key).unwrap_or_else(|| row.to_vec());
+            rec.borrow_mut().fields = shown.into();
             self.set_xrec(st);
             return Ok(());
         }
@@ -1044,17 +1053,21 @@ impl Session {
 
     /// A copy of `rec` on the row with primary key `key`; `None` when the view does not hold that row.
     fn row_in_view(&mut self, rec: &Rec, key: &Key) -> Result<Option<Rec>, Signal> {
-        use al_builtins::record_op::RecordOp::{Find, Get};
+        use al_builtins::record_op::RecordOp::Find;
+        let Some(probe) = self.row_by_key(rec, key)? else {
+            return Ok(None);
+        };
+        self.ret_used = true;
+        let found = self.record_op(Find, &probe, &mut [Value::Text("=".into())])?;
+        Ok(matches!(found, Value::Boolean(true)).then_some(probe))
+    }
+
+    /// A copy of `rec` on the stored row with primary key `key`, in the view or not.
+    fn row_by_key(&mut self, rec: &Rec, key: &Key) -> Result<Option<Rec>, Signal> {
         let probe = Rc::new(RefCell::new(rec.borrow().clone()));
         self.ret_used = true;
-        let stored = self.record_op(Get, &probe, &mut key.clone())?;
-        self.ret_used = true;
-        let in_view = matches!(stored, Value::Boolean(true))
-            && matches!(
-                self.record_op(Find, &probe, &mut [Value::Text("=".into())])?,
-                Value::Boolean(true)
-            );
-        Ok(in_view.then_some(probe))
+        let stored = self.record_op(al_builtins::record_op::RecordOp::Get, &probe, &mut key.clone())?;
+        Ok(matches!(stored, Value::Boolean(true)).then_some(probe))
     }
 
     fn off_the_line(st: &St) {
@@ -1086,7 +1099,7 @@ impl Session {
                 return Ok(false);
             }
             self.show_new_line_of_empty_view(st, true, false)?;
-            (line.cursor, line.server) = (None, None);
+            (line.cursor, line.server, line.list) = (None, None, None);
             if line.below_rows() {
                 line.stood = Stood::Refused;
             }
@@ -1158,7 +1171,7 @@ impl Session {
     /// `None`: it refused.
     fn stood_in(&mut self, rec: &Rec, line: &FilterLine, after_action: bool) -> Result<Option<Key>, Signal> {
         let row = match &line.stood {
-            Stood::Line | Stood::Started => return self.nearest_row(rec)?.map(|row| self.row_key(&row)).transpose(),
+            Stood::Line | Stood::Started(_) => return self.nearest_row(rec)?.map(|row| self.row_key(&row)).transpose(),
             Stood::Refused => return Ok(None),
             Stood::Row(row) => row.rec.borrow().fields.clone(),
         };

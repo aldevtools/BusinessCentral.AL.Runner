@@ -370,15 +370,20 @@ impl Session {
         };
         let (own, place) = (self.table(&rec)?.primary_key(stored), self.row_key(&near)?);
         let in_view = self.row_in_view(&rec, &own)?.is_some();
-        line.kept = true;
         let now = rec.borrow().fields.to_vec();
         let row = self.stored_as(&rec, stored)?;
         if !self.client_reads_near(st, line, Some(stored), &near)? {
             return Ok(false);
         }
+        let as_shown = |key: Key| WindowRow {
+            key,
+            stored: stored.to_vec(),
+            shown: rec.borrow().fields.to_vec(),
+        };
         if Self::same_key(&own, &place) {
             Self::leaves_line(st);
             st.borrow_mut().cursor = Cursor::Row;
+            line.list = Some(Self::client_list(st, line, Some(as_shown(own.clone()))));
             line.cursor = Some(own);
             self.set_xrec(st);
             return Ok(true);
@@ -391,6 +396,7 @@ impl Session {
                 for _ in 0..2 {
                     self.client_current(st, line, &row)?;
                 }
+                line.list = Some(Self::client_list(st, line, Some(as_shown(own))));
                 return Ok(true);
             }
             Some(row) if [stored, now.as_slice()].iter().any(|v| Self::same_values(v, &row)) => {
@@ -405,6 +411,7 @@ impl Session {
                 (s.cursor, s.draft, s.placeholder_line) = (Cursor::NewLine, true, true);
             }
         }
+        line.list = Some(Self::client_list(st, line, None));
         self.blank_line(st, start);
         Ok(true)
     }
