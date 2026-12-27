@@ -263,11 +263,11 @@ impl Session {
             (saves, Some(stored)) if self.stores_from_line(st) => {
                 let rec = self.page_rec(st);
                 let table = self.table(&rec)?;
-                let key = table.primary_key(stored);
+                let (key, object) = (table.primary_key(stored), table.object);
                 let same_row = Self::same_key(&key, &table.primary_key(&rec.borrow().fields));
                 // Another key than a blank one, assigned after the store, has no cell. Nor has one rule for all versions the
-                // list of a store whose table code took rows out of the view (`held_row_left`).
-                if !same_row && self.line_has_key(st)? || self.held_row_left(st, line.writes, Some(&key), &[])? {
+                // list of a store whose table code took rows out of the view.
+                if !same_row && self.line_has_key(st)? || self.store_took_a_held_row(st, line, object, &key)? {
                     return Ok(false);
                 }
                 let keeps = saves.iter().all(|s| *s == SaveRecord);

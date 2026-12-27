@@ -59,20 +59,19 @@ fn rows_above(st: &St, line: &FilterLine) -> bool {
 impl Session {
     /// Whether the list serves the move `how` of the test. No cell has rows of the view above the first row held, so a
     /// First, and a Previous from the first place, are not served there. The writes after the store that a cell has are a
-    /// Modify or Delete of a row of the list, or a `DeleteAll` of the stored row, so no move is served after another one.
-    /// `filter_line_call_begins` refuses a move that is not served.
+    /// Modify or Delete of a row of the list, a `DeleteAll` of the stored row, or a bulk write that matched no row, so no
+    /// move is served after another one. `filter_line_call_begins` refuses a move that is not served.
     pub(super) fn list_serves(&mut self, st: &St, line: &FilterLine, how: PageMethod) -> Result<bool, Signal> {
         let (Some(list), Some(stored_at)) = (&line.list, &line.stored_at) else {
             return Ok(false);
         };
         let rec = self.page_rec(st);
-        let table = self.table(&rec)?.object;
         let at_top = how == PageMethod::First || how == PageMethod::Previous && list.at == 0;
         // A row a move dropped from the list is still one the page holds.
         let held = held_keys(st);
         let keys: Vec<&Key> = list.row_keys(0).chain(&held).chain([&stored_at.own]).collect();
         let stored_gone = self.row_by_key(&rec, &stored_at.own)?.is_none();
-        let writes = self.only_measured_writes_since(stored_at.writes, table, Some((&keys, stored_gone)));
+        let writes = self.only_measured_writes_since(stored_at.writes, Some((&keys, stored_gone)));
         Ok(!(at_top && rows_above(st, line)) && writes)
     }
 

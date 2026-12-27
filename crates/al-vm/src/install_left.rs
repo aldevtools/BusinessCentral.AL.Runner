@@ -467,6 +467,8 @@ fn tx_rows(tx: &crate::state::TxState) -> Vec<reads::Read> {
         write_counts: _,
         followed: _,
         ended: _,
+        // Empty for each test method (`KeptWrites::start_method`): any value.
+        kept_writes: _,
         rolled_back: _,
         rollback_unpinned,
         rollback_kind,

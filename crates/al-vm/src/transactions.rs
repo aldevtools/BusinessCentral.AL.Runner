@@ -1051,6 +1051,7 @@ impl Session {
         self.tx.last_commit_wrote = self.tx.phase == crate::transactions::TxPhase::Write
             || self.tx.open.locks.lock_tx
             || self.refused_line_save_open();
+        self.tx.kept_writes.commit(&self.tx.open.writes);
         self.tx.last_commit = Some(crate::state::LastCommit {
             ended: self.tx.ended + 1,
             statement: false,

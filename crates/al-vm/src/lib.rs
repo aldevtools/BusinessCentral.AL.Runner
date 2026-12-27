@@ -203,6 +203,7 @@ mod report_render;
 mod setup_ask_cells;
 pub mod started_open;
 pub use report_render::WORD_HTML_NEEDS;
+mod kept_writes;
 mod key_enabled;
 pub(crate) mod missing_object;
 mod report_save;
@@ -1821,6 +1822,7 @@ impl Session {
         self.isolated_set_in_test.clear();
         self.demo_written.clear();
         self.gl_setup_written = false;
+        self.tx.kept_writes.start_method();
         self.start_test_transaction();
         self.pages.test_methods_started += 1;
     }
@@ -1891,6 +1893,7 @@ impl Session {
         self.note_tx_end(false);
         self.sql.rolled_back();
         let runner_tx = self.tx.open.runner_tx;
+        self.tx.kept_writes.roll_back(self.tx.ended);
         self.end_open_transaction();
         self.tx.open.runner_tx = runner_tx;
         self.tx.rolled_back = true;

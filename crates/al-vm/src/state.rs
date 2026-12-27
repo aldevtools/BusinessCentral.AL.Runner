@@ -59,6 +59,8 @@ pub(crate) struct TxState {
     /// How many open transactions have ended, at a Commit or a rollback (`Session::end_open_transaction`): a position in
     /// `open.writes` holds only while this is unchanged (`WriteLogMark`).
     pub(crate) ended: u64,
+    /// The writes to the tables a page took a mark on, across Commits.
+    pub(crate) kept_writes: crate::kept_writes::KeptWrites,
     /// A rollback ran since the last Commit.
     pub(crate) rolled_back: bool,
     /// Why a rollback since the last Commit is not one the stale-buffer rule knows (`Session::note_rollback_for_stale_rule`);
@@ -621,6 +623,7 @@ impl TxState {
             write_counts: WriteCounts::default(),
             followed: Default::default(),
             ended: 0,
+            kept_writes: Default::default(),
             rolled_back: false,
             rollback_unpinned: None,
             rollback_kind: None,

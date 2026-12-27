@@ -322,7 +322,10 @@ impl Session {
         let written = line.main_refuses
             && !change
             && self.other_table_writes_since(line.writes, table).is_none()
-            && (line.list.is_none() || !self.only_measured_writes_since(line.writes, table, None));
+            && match &line.stored_at {
+                Some(at) if line.list.is_some() => !self.only_measured_writes_since(at.writes, None),
+                _ => true,
+            };
         // On the line of a list a step without a rule has no row to go back to: before these rules the action was refused, or it
         // changed the row the page stood on. `New()` right after the action is measured from the line and from the stored row (the
         // x_ cells with a New), not on a page of `main_refuses`.
