@@ -235,7 +235,10 @@ impl Session {
                 let by_code = self.line_has_key(st)? && self.line_is_the_one_insert(st, line, start)?;
                 if by_code {
                     assume(Assumption::ListHeaderFilterNewLine);
-                } else if self.line_assigned(st, line, start)? {
+                } else if (self.line_has_key(st)? || self.line_outside_view(st))
+                    && self.line_assigned(st, line, start)?
+                {
+                    // A blank key on a line the view has is measured only for a store that the code asks for (the x_N cells).
                     self.store_line(st, None)?;
                 } else {
                     return Ok(false);
