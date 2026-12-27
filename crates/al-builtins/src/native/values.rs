@@ -1,4 +1,5 @@
 use super::*;
+use crate::assumptions::{assume, Assumption};
 
 pub(super) fn abs(_: &mut dyn Ctx, _: Option<&mut Value>, args: &mut [Value]) -> Result<Value, Signal> {
     Ok(match &args[0] {
@@ -52,27 +53,42 @@ pub(super) fn abs_other(v: &Value) -> Result<Value, Signal> {
     }
 }
 
-/// `Variant2Date(Variant)`: the Date a Variant holds (corpus:"Test Final Coverage"/Variant2Date_WithValidDateVariant_ReturnsDate). Another
-/// content raises a conversion error whose text is not pinned: refused.
-pub(super) fn variant_2_date(_: &mut dyn Ctx, _: Option<&mut Value>, args: &mut [Value]) -> Result<Value, Signal> {
+/// `Variant2Date(Variant)`: the Date a Variant holds (corpus:"Test Final Coverage"/Variant2Date_WithValidDateVariant_ReturnsDate).
+/// A DateTime gives its date part and every other content raises InvalidType, through the assumption
+/// `variant-to-date-time-contents` (datatypes/system/data-type/Variant2DateTimeSources.al, corpus PR 2963).
+pub(super) fn variant_2_date(c: &mut dyn Ctx, _: Option<&mut Value>, args: &mut [Value]) -> Result<Value, Signal> {
     match args.first() {
         Some(d @ Value::Date(..)) => Ok(d.clone()),
-        other => unsupported(format!(
-            "Variant2Date of {other} (the conversion error is not pinned)",
-            other = other.describe()
-        )),
+        Some(Value::DateTime(_)) => {
+            assume(Assumption::VariantToDateTimeContents);
+            crate::datefns::dt2date(c, None, args)
+        }
+        _ => not_of_variant_type("NavDate"),
     }
 }
 
 /// `Variant2Time(Variant)`: the Time a Variant holds (corpus:"Test Final Coverage"/Variant2Time_WithValidTimeVariant_ReturnsTime).
-pub(super) fn variant_2_time(_: &mut dyn Ctx, _: Option<&mut Value>, args: &mut [Value]) -> Result<Value, Signal> {
+/// The other contents follow [`variant_2_date`].
+pub(super) fn variant_2_time(c: &mut dyn Ctx, _: Option<&mut Value>, args: &mut [Value]) -> Result<Value, Signal> {
     match args.first() {
         Some(t @ Value::Time(_)) => Ok(t.clone()),
-        other => unsupported(format!(
-            "Variant2Time of {other} (the conversion error is not pinned)",
-            other = other.describe()
-        )),
+        Some(Value::DateTime(_)) => {
+            assume(Assumption::VariantToDateTimeContents);
+            crate::datefns::dt2time(c, None, args)
+        }
+        _ => not_of_variant_type("NavTime"),
     }
+}
+
+/// The error of `Variant2Date` and `Variant2Time` for a content of another type (Variant2DateTimeSources.al, corpus PR 2963).
+#[cold]
+#[inline(never)]
+fn not_of_variant_type(class: &str) -> Result<Value, Signal> {
+    assume(Assumption::VariantToDateTimeContents);
+    raise(
+        format!("The supplied object is not of type Microsoft.Dynamics.Nav.Runtime.{class}."),
+        "InvalidType",
+    )
 }
 
 /// `Clear(var X)` of a global `[WithEvents]` System.Timers.Timer with an Elapsed trigger (al-sema `lower/with_events.rs` picks
