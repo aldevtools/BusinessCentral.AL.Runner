@@ -363,15 +363,6 @@ codeunit 72246 "N10580 Close Neighbors"
         Check('cur;assist;cur;', L.Take());
     end;
 
-    [Test]
-    [HandlerFunctions('ExtFieldHandler')]
-    procedure ExtFieldTrigger_AssistEdit_Unmeasured()
-    begin
-        Seed();
-        Report.RunModal(Report::"N10580 Assist Ext Field", true);
-        Check('cur;assist;', L.Take());
-    end;
-
     [RequestPageHandler]
     procedure AddControlHandler(var RP: TestRequestPage "N10580 Assist Add Control")
     begin
@@ -381,13 +372,6 @@ codeunit 72246 "N10580 Close Neighbors"
 
     [RequestPageHandler]
     procedure OtherExtHandler(var RP: TestRequestPage "N10580 Assist Other Ext")
-    begin
-        RP.F1.AssistEdit();
-        RP.OK().Invoke();
-    end;
-
-    [RequestPageHandler]
-    procedure ExtFieldHandler(var RP: TestRequestPage "N10580 Assist Ext Field")
     begin
         RP.F1.AssistEdit();
         RP.OK().Invoke();
@@ -496,6 +480,39 @@ codeunit 72247 "N10580 Close Refusals"
     [RequestPageHandler]
     procedure SavedOkHandler(var RP: TestRequestPage "N10580 Close Err Saved")
     begin
+        RP.OK().Invoke();
+    end;
+}
+
+// A codeunit of its own: no refused test runs before it, so main and head give the same clean result.
+codeunit 72266 "N10580 Assist Unmeasured"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    [HandlerFunctions('ExtFieldHandler')]
+    procedure ExtFieldTrigger_AssistEdit_Unmeasured()
+    var
+        Row: Record "N10580 Row";
+        L: Codeunit "N10580 Log";
+        Seen: Text;
+    begin
+        Row.DeleteAll();
+        Row.Id := 1;
+        Row.Insert();
+        Commit();
+        L.Take();
+        Report.RunModal(Report::"N10580 Assist Ext Field", true);
+        Seen := L.Take();
+        if Seen <> 'cur;assist;' then
+            Error('unexpected log: %1', Seen);
+    end;
+
+    [RequestPageHandler]
+    procedure ExtFieldHandler(var RP: TestRequestPage "N10580 Assist Ext Field")
+    begin
+        RP.F1.AssistEdit();
         RP.OK().Invoke();
     end;
 }
