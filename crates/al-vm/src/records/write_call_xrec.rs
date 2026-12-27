@@ -1582,12 +1582,8 @@ impl Session {
         !frame.event
             && host.is_trigger
             && table_id.is_some()
-            && objects.iter().any(|x| {
-                x.kind == ObjKind::TableExtension
-                    && x.extends_id == table_id
-                    && x.routines
-                        .iter()
-                        .any(|r| r.is_trigger && r.field.is_none() && r.name == host.name)
+            && objects.extensions(ObjKind::Table, table_id).iter().any(|&x| {
+                (objects[x].routines.iter()).any(|r| r.is_trigger && r.field.is_none() && r.name == host.name)
             })
     }
 

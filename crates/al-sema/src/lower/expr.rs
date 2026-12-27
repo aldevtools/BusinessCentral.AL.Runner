@@ -410,7 +410,13 @@ impl Lowerer<'_> {
             "`{text}` names no {} that this app or its dependencies declare",
             kind.label()
         );
-        if self.ws.has_unloaded_dependency(app) {
+        let literal = text.split_once("::").map_or(text, |(_, name)| name);
+        if let Some(by) = self
+            .ws
+            .unsourced_declarers(kind, &crate::types::property_object_parts(literal))
+        {
+            reason.push_str(&format!("; declared without AL source by {by}"));
+        } else if self.ws.has_unloaded_dependency(app) {
             reason.push_str("; a dependency was skipped as not found");
         }
         if self.ws.sees_base_application(app) {
@@ -425,6 +431,11 @@ impl Lowerer<'_> {
             r.attributes()
                 .any(|a| names.iter().any(|n| a.name().eq_ignore_ascii_case(n)))
         })
+    }
+
+    /// Whether the routine is an event publisher, which has no code of its own.
+    pub(crate) fn is_event_publisher(&self, object: usize, routine: usize) -> bool {
+        self.routine_has_attribute(object, routine, &["IntegrationEvent", "BusinessEvent", "InternalEvent"])
     }
 
     /// Whether the routine being lowered was made from a property expression (a control's source).

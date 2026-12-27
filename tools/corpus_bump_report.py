@@ -21,6 +21,7 @@ import sys
 import xml.etree.ElementTree as ET
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # python -I drops the script's directory
+import measured_server_todo  # noqa: E402
 import pass_loss_gate  # noqa: E402
 import pending_removal  # noqa: E402
 
@@ -178,6 +179,9 @@ def main(d):
     if warnings:
         left.append(("Warnings of the bump script", capped(warnings)))
 
+    measured = measured_server_todo.todo(REPO, sha)
+    if measured:
+        left.append(("A check of the CI job `test` that the bot does not run and cannot satisfy", [measured]))
     removal_counts, ask = pending_removal.summary(REPO)
     if ask:
         left.append((removal_counts[-1], []))

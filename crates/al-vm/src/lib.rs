@@ -159,6 +159,7 @@ mod permission_bulk_no_match;
 mod permission_shadow;
 mod permission_system_flowfield;
 mod permission_system_table_reads;
+mod permission_temporary_flowfield;
 mod permission_trigger_setup;
 mod permission_triggers;
 mod permissions;
@@ -167,6 +168,7 @@ mod profile;
 mod profile_ops;
 mod queries;
 mod query_cache;
+mod query_captions;
 mod query_date_filter;
 mod query_getter_pins;
 mod query_group_key;
@@ -299,6 +301,8 @@ pub struct Engine {
     /// (`` `Name` by Publisher ``). With one, a lookup by id of an object no loaded app declares may land in a skipped
     /// app, where BC finds it: it is refused instead of raising the missing-object error (al-runner issue 5749).
     pub skipped_apps: Vec<String>,
+    /// The objects of the dependency packages without AL source (ADR-013, amendment 2026-12-26).
+    pub unsourced_objects: std::sync::Arc<al_ir::UnsourcedObjects>,
     /// The resource files a run replaces in some apps (an entry of a `serve` request, issue 5635): program app index ->
     /// the replaced files only ([`ResourceOverrides`]). Set between the passes of a run, while no session runs.
     pub resource_overrides: std::sync::RwLock<ResourceOverrides>,
@@ -659,6 +663,7 @@ impl Engine {
             demo_tables: Default::default(),
             company_refusal: None,
             skipped_apps: Vec::new(),
+            unsourced_objects: Default::default(),
             resource_overrides: Default::default(),
             resources_read: Default::default(),
             dotnet_called: Default::default(),
@@ -713,6 +718,7 @@ impl Engine {
             demo_tables: Default::default(),
             company_refusal: None,
             skipped_apps: Vec::new(),
+            unsourced_objects: Default::default(),
             resource_overrides: Default::default(),
             resources_read: Default::default(),
             dotnet_called: Default::default(),
@@ -783,6 +789,7 @@ impl Engine {
             demo_tables,
             company_refusal,
             skipped_apps,
+            unsourced_objects,
             resource_overrides,
             resources_read,
             dotnet_called,
@@ -832,6 +839,7 @@ impl Engine {
         demo_tables.clear();
         *company_refusal = None;
         skipped_apps.clear();
+        *unsourced_objects = Default::default();
         match resource_overrides.get_mut() {
             Ok(o) => o.clear(),
             Err(e) => e.into_inner().clear(),
@@ -2597,6 +2605,20 @@ impl Session {
                     st.unpinned_buffer = Some(crate::records::RUN_PAGE_LINK_VARIANT);
                     Value::Record(Rc::new(RefCell::new(st)))
                 }
+                // A Variant holding no text handed to a by-value Text or Code parameter raises TypeConversion
+                // (`conv::no_text`; corpus:"LT VarNum Text Param"/TextParam_ByValue_VariantNumbers,
+                // corpus:"LT VarNum Text Param"/CodeParam_ByValue_VariantNumbers, corpus:"LT Y31 Cv Variant"/Variant_To_Text `arg_byvalue`).
+                (a, false)
+                    if matches!(r.locals[i].ty, RtType::Text(_) | RtType::Code(_))
+                        && al_builtins::conv::no_text(&a) =>
+                {
+                    let code = matches!(r.locals[i].ty, RtType::Code(_));
+                    return Err(al_builtins::conv::argument_conversion_error(
+                        self.global_language(),
+                        &a,
+                        code,
+                    ));
+                }
                 (Value::Record(rc), false) => self.record_param_copy(&rc, &r.locals[i].ty, &by_value, i),
                 // A RecordRef handed by value to a RecordRef or Variant parameter, or bound to a `var` Variant parameter
                 // (`VariantRefs::param_value`).
@@ -2633,25 +2655,6 @@ impl Session {
                 // corpus:"LT VarNum Var Param"/VarTextParam_VariantArgument, `integer ok = Yes`, `variant after = filled`). Another
                 // number is not pinned and keeps the conversion.
                 (a @ Value::Integer(_), true) if matches!(r.locals[i].ty, RtType::Text(_)) => a,
-                // A Variant holding a number, a Boolean, a Date, an Enum or an Option handed to a by-value Text or Code parameter
-                // raises TypeConversion (corpus:"LT VarNum Text Param"/TextParam_ByValue_VariantNumbers,
-                // CodeParam_ByValue_VariantNumbers, TextParam_ByValue_VariantTextAndBoolean; reports/request-page/
-                // corpus:"LT P147 Date To Text"/P147_DateVariant_DefaultLanguage for a Date; QO_TimeVariant_EachConversion and
-                // QO_DateTimeVariant_EachConversion for a Time and a DateTime).
-                (
-                    Value::Integer(_)
-                    | Value::BigInteger(_)
-                    | Value::Decimal(_)
-                    | Value::Boolean(_)
-                    | Value::Date(..)
-                    | Value::Time(_)
-                    | Value::DateTime(_)
-                    | Value::Enum(..)
-                    | Value::Option(..),
-                    false,
-                ) if matches!(r.locals[i].ty, RtType::Text(_) | RtType::Code(_)) => {
-                    return Err(self.variant_to_text_error(matches!(r.locals[i].ty, RtType::Code(_))));
-                }
                 // An event argument the platform leaves unknown (RequestPageXml of SubstituteReport for an Html SaveAs, reports.rs)
                 // is passed on by value as it is: a routine that never reads it runs, a read is refused where it happens.
                 (a @ Value::Unknown(_), false) => a,
@@ -2801,22 +2804,6 @@ impl Session {
         let value = self.returned_value(value, &frame.locals, object, r);
         frame.locals.truncate(r.params);
         Ok((value, frame.locals))
-    }
-
-    /// The TypeConversion a Variant raises when it holds something that is no text and meets a Text or Code. The text follows
-    /// the session language: English, and German for Text (corpus:"LT P147 Date To Text":
-    /// P147_DateVariant_German, `Der Ausdruck ... kann nicht in einen ...NavText-Wert typkonvertiert werden.`); another language and the
-    /// German text for Code are not pinned and are refused.
-    pub(crate) fn variant_to_text_error(&self, code: bool) -> Signal {
-        let lang = self.global_language();
-        // Danish is measured for a held Option field only; any other content keeps the refusal there.
-        match al_builtins::conv::text_conversion_text(lang, code).filter(|_| lang != 1030) {
-            Some(text) => crate::transactions::al_error_code(&text, "TypeConversion"),
-            None => Signal::unsupported(format!(
-                "the TypeConversion text of a Variant into {} in language {lang} (not pinned)",
-                if code { "NavCode" } else { "NavText" }
-            )),
-        }
     }
 
     /// The flag that stops this session's AL code (see `stop`). Setting it from another thread
