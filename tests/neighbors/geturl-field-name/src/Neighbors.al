@@ -52,15 +52,60 @@ codeunit 50100 "GFN Nb Tests"
         ExpectEnd(Row, '&filter=%27Owner%27%27s%20Note%27%20IS%20%27x%27');
     end;
 
-    // Current group 2 with its only filter in group 0: the current group has none.
+    // The current group 2 states without a measured cell: each is refused, as on main.
     [Test]
-    procedure CurrentGroup2FilterInGroup0()
+    procedure CurrentGroup2NoFilterRefused()
+    var
+        Row: Record "GFN Nb Row";
+    begin
+        Row.FilterGroup(2);
+        ExpectEnd(Row, '&page=50100');
+    end;
+
+    [Test]
+    procedure CurrentGroup2FilterInGroup0Refused()
     var
         Row: Record "GFN Nb Row";
     begin
         Row.SetRange("Entry No", 5);
         Row.FilterGroup(2);
         ExpectEnd(Row, '&page=50100');
+    end;
+
+    [Test]
+    procedure CurrentGroup2FilterInGroup4Refused()
+    var
+        Row: Record "GFN Nb Row";
+    begin
+        Row.FilterGroup(4);
+        Row.SetRange("Entry No", 5);
+        Row.FilterGroup(2);
+        ExpectEnd(Row, '&page=50100');
+    end;
+
+    [Test]
+    procedure CurrentGroup2FiltersInGroups2And4Refused()
+    var
+        Row: Record "GFN Nb Row";
+    begin
+        Row.FilterGroup(4);
+        Row.SetRange("Entry No", 5);
+        Row.FilterGroup(2);
+        Row.SetRange("Entry No", 1, 9);
+        ExpectEnd(Row, '&filter=%27Entry%20No%27%20IS%20%271..9%27');
+    end;
+
+    [Test]
+    procedure CurrentGroup2FiltersInGroups024Refused()
+    var
+        Row: Record "GFN Nb Row";
+    begin
+        Row.SetRange("Owner's Note", 'x');
+        Row.FilterGroup(4);
+        Row.SetRange("Entry No", 5);
+        Row.FilterGroup(2);
+        Row.SetRange("Entry No", 1, 9);
+        ExpectEnd(Row, '&filter=%27Entry%20No%27%20IS%20%271..9%27');
     end;
 
     [Test]

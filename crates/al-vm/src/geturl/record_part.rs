@@ -13,9 +13,10 @@ use al_builtins::native::{Signal, unsupported};
 use al_builtins::value::{RtType, Value};
 
 impl Session {
-    /// The `bookmark=` or `filter=` part for a record: the filters when `use_filters` and there are some, nothing when
-    /// `use_filters` and there are none, else the bookmark of the key (corpus:"LT GUB GetUrl Bookmark Filter"/GetUrl_Filter_Text,
-    /// GetUrl_Bookmark_TwoFieldKey `usefilters_true_not_inserted`).
+    /// The `bookmark=` or `filter=` part for a record. With `use_filters`: the filters of the current filter group, and
+    /// nothing when that group has none, whatever the other groups hold. Else the bookmark of the key
+    /// (corpus:"LT GUB GetUrl Bookmark Filter"/GetUrl_Filter_Text, GetUrl_Bookmark_TwoFieldKey
+    /// `usefilters_true_not_inserted`).
     pub(super) fn url_record_part(&mut self, rec: &Rec, use_filters: bool) -> Result<Option<String>, Signal> {
         let t = self.table(rec)?;
         // A temporary record, a RecordRef.Open(.., true), a marked record and marked only each alone with UseFilters false: the
@@ -27,24 +28,37 @@ impl Session {
         };
         if use_filters {
             // Only the filters of the current filter group show (corpus PR 2973, GetUrlFilterFieldNames.al, "GUF Filter Field
-            // Names": GUF_Group2Filter_CurrentGroup0_NotShown, GUF_CurrentGroup2_ShowsGroup2Only; assumption
-            // `geturl-filter-field-names`).
+            // Names"; assumption `geturl-filter-field-names`). The served states:
+            // - current group 0, filters in groups 0, 2 and 4: GUF_Group2Filter_CurrentGroup0_NotShown,
+            //   GUF_Group4Filter_CurrentGroup0_NotShown, GUF_Groups0And2_CurrentGroup0_ShowsGroup0,
+            //   GUF_Groups0And2_SameField_ShowsGroup0;
+            // - current group 2 with a filter in it, others only in group 0: GUF_CurrentGroup2_NoGroup0Filter_Shown,
+            //   GUF_CurrentGroup2_ShowsGroup2Only.
             let (groups_served, main_groups, mut fields, shown) = {
                 let r = rec.borrow();
                 let current = r.filter_group;
+                let shown: Vec<_> = r
+                    .filters
+                    .iter()
+                    .filter(|f| f.group == current)
+                    .map(|f| f.field)
+                    .collect();
+                let groups_served = match current {
+                    0 => r.filters.iter().all(|f| matches!(f.group, 0 | 2 | 4)),
+                    2 => !shown.is_empty() && r.filters.iter().all(|f| matches!(f.group, 0 | 2)),
+                    _ => false,
+                };
                 (
-                    matches!(current, 0 | 2) && r.filters.iter().all(|f| matches!(f.group, 0 | 2 | 4)),
+                    groups_served,
                     current == 0 && r.filters.iter().all(|f| f.group == 0),
                     r.filters.iter().map(|f| f.field).collect::<Vec<_>>(),
-                    r.filters
-                        .iter()
-                        .filter(|f| f.group == current)
-                        .map(|f| f.field)
-                        .collect::<Vec<_>>(),
+                    shown,
                 )
             };
             if !groups_served {
-                return unsupported("GetUrl with filters in a filter group other than 0, 2 and 4 (not pinned)");
+                return unsupported(
+                    "GetUrl filter with this current filter group and these filtered groups (not pinned)",
+                );
             }
             if !main_groups {
                 assume_field_names();

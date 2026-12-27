@@ -1,3 +1,2 @@
 # key	entry
 GFN Nb Tests::QuoteInNameWithoutCaption	ASSUMED geturl-filter-field-names (corpus PR 2973)
-GFN Nb Tests::CurrentGroup2FilterInGroup0	ASSUMED geturl-filter-field-names (corpus PR 2973)
