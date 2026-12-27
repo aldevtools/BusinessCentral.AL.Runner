@@ -1,6 +1,22 @@
 table 78700 "PB Partial Row" { fields { field(1; K; Code[20]) { } } keys { key(PK; K) { Clustered = true; } } }
 table 78701 "PB Whole Row" { fields { field(1; K; Code[20]) { } } keys { key(PK; K) { Clustered = true; } } }
 table 78702 "PB Opened Row" { fields { field(1; K; Code[20]) { } } keys { key(PK; K) { Clustered = true; } } }
+table 78703 "PB Named Row" { fields { field(1; K; Code[20]) { } } keys { key(PK; K) { Clustered = true; } } }
+
+// A company open can write "PB Named Row", on a branch no open of this run takes.
+codeunit 78703 "PB Named Open Subscriber"
+{
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"Company Triggers", 'OnCompanyOpenCompleted', '', false, false)]
+    local procedure Opened()
+    var
+        R: Record "PB Named Row";
+    begin
+        if SessionId() = -1 then begin
+            R.K := 'N';
+            if R.Insert() then;
+        end;
+    end;
+}
 
 // The setup enables no table of this app. The event subscriber writes through a RecordRef and takes a number, so the
 // full static reach of every codeunit that writes a table holds both.

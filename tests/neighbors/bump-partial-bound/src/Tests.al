@@ -49,6 +49,40 @@ codeunit 78712 "PB Sequence Writer"
     end;
 }
 
+// The test fails before StartSession, so no session starts here.
+codeunit 78709 "PB Partial Namer"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    RequiredTestIsolation = Disabled;
+
+    [Test]
+    procedure PartialNames()
+    var
+        Named: Record "PB Named Row";
+        Id: Integer;
+    begin
+        if Named.IsEmpty() then;
+        Error('named');
+        StartSession(Id, Codeunit::"PB Quiet Session");
+    end;
+}
+
+codeunit 78724 "PB Named Row Reader"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    RequiredTestIsolation = Function;
+
+    [Test]
+    procedure ReaderOfATableThePartialCodeunitOnlyReads()
+    var
+        R: Record "PB Named Row";
+    begin
+        if R.IsEmpty() then;
+    end;
+}
+
 codeunit 78720 "PB Whole Row Reader"
 {
     Subtype = Test;

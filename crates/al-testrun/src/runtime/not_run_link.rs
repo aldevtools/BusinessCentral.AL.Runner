@@ -50,7 +50,8 @@
 //! full reach.
 //!
 //! A link whose reach may write a table it does not name leaves a carry those tables do not bound
-//! ([`writes_unbounded`], `Carried::unbounded`).
+//! ([`writes_unbounded`], `Carried::unbounded`). A codeunit whose own reach bounds it leaves no such carry: a table that
+//! only a company open names, and that a whole earlier codeunit wrote, then keeps main's answer (issue 12163).
 //!
 //! What a chain codeunit that was not run as a whole leaves for the later codeunits (`not_run_link`):
 //! its OnRun's writes, under Disabled its tests' writes, under runner 130450 the numbers its tests
