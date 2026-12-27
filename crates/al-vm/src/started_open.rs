@@ -64,6 +64,10 @@ pub struct StartedOpen {
     /// The tables (object index) whose trigger setup the open of the running session asked for: the answers end with the session
     /// ([`Session::drop_open_asks`]).
     pub(crate) asked: Vec<usize>,
+    /// Counts up at each change no cell of the open measured: a task cancelled or made ready, and isolated storage changed
+    /// by a failing subscriber of an isolated event other than the company-open ones. An open during which it moved is not
+    /// served.
+    pub(crate) unmeasured_changes: u64,
 }
 
 /// How the open of a started session ended.
@@ -98,6 +102,8 @@ struct Before {
     storage_calls: crate::StorageCalls,
     /// What earlier opens changed: a session inside this open adds what its own open changed, and an undo takes that back.
     changed: UnknownState,
+    /// Whole, not the save's ids: an undone cancellation leaves no restored task (`task-cancel-rolled-back`).
+    tasks: crate::tasks::Tasks,
 }
 
 /// What the open transaction of a company-open subscriber holds, set aside while the session it starts runs
@@ -116,6 +122,15 @@ impl Session {
     /// `started-session-company-open`).
     pub(crate) fn import_in_try_measured(&self) -> bool {
         self.background_session && self.opening_company && self.used_try_in_this_world()
+    }
+
+    /// Whether `event` of `object` is OnAfterLogin, the isolated company-open event a raise reaches
+    /// (OnCompanyOpenCompleted is run by [`Session::call_completed_subscriber`], the two others are not isolated).
+    pub(crate) fn raises_open_login(&self, object: usize, event: &str) -> bool {
+        self.started_open.plan.iter().any(|step| {
+            matches!(step, OpenStep::Login { publisher: (o, r), .. }
+                if *o == object && self.engine.program.objects[*o].routines[*r].name.eq_ignore_ascii_case(event))
+        })
     }
 
     /// The tables the open transaction inserted rows into or locked. `None`: nothing is held, or a write other than an Insert.
@@ -206,6 +221,7 @@ impl Session {
             watch: self.store.watch_save(),
             storage_calls,
             changed: self.started_open.changed.clone(),
+            tasks: self.tasks.clone(),
         };
         let unknown = self.started_open.unknown.clone();
         self.store.watch_window(unknown.tables.clone());
@@ -217,7 +233,14 @@ impl Session {
         let asks = self.started_open.asks;
         self.started_open.asks = asks.with(Assumption::StartedSessionCompanyOpen);
         let mut opened = Opened::Ran;
+        let tasks = self.tasks.count();
+        let unmeasured = self.started_open.unmeasured_changes;
+        // The tasks there were when the OnCompanyOpen transaction ended; inside `None`: it is not served.
+        let mut ended = None;
         for step in plan.iter() {
+            if matches!(step, OpenStep::Login { .. } | OpenStep::Completed(..)) && ended.is_none() {
+                ended = Some(self.end_open_task_tx(tasks));
+            }
             opened = match (self.started_open_step(step), step) {
                 (Ok(()), _) => continue,
                 (Err(Signal::Error(e)), OpenStep::Open(..) | OpenStep::Initialization { .. })
@@ -229,10 +252,17 @@ impl Session {
             };
             break;
         }
+        // A task of an isolated subscriber that ends without an error is not measured.
+        if opened == Opened::Ran && ended.unwrap_or_else(|| self.end_open_task_tx(tasks)) != Some(self.tasks.count()) {
+            opened = Opened::NotServed;
+        }
         let storage_calls = self.take_storage_calls();
         let read_unknown = self.store.watch_window_end().is_some() || storage_calls.read(&unknown.storage);
         // A Sleep in a subscriber: neither the starter's time after it nor the Timeout of the call is measured.
-        if read_unknown || self.slept_in_test != before.slept_in_test {
+        if read_unknown
+            || self.slept_in_test != before.slept_in_test
+            || self.started_open.unmeasured_changes != unmeasured
+        {
             opened = Opened::NotServed;
         }
         if opened == Opened::Ran {
@@ -255,8 +285,8 @@ impl Session {
             .collect();
         self.add_storage_calls(&before.storage_calls);
         self.add_storage_calls(&storage_calls);
-        // Before the marks: a row the error takes back is no reader's.
-        if opened == Opened::Failed && self.store.has_uncommitted() {
+        // Before the marks: a write the error takes back is no reader's.
+        if opened == Opened::Failed && self.writes_pending() {
             self.rollback_failed_run();
         }
         // A test sees of the open what it left: the rows, the globals of the SingleInstance codeunits and the filters in filter
@@ -316,6 +346,20 @@ impl Session {
         }
     }
 
+    /// Commits a task the OnCompanyOpen transaction created: its row is written without opening the write phase, so
+    /// nothing else commits it (BC 28.5, al-runner pull request 12131, assumption `started-session-company-open`: one task
+    /// is scheduled). The tasks there are now, or `None` for a task beside another write, which has no reading.
+    fn end_open_task_tx(&mut self, before: usize) -> Option<usize> {
+        let now = self.tasks.count();
+        if now > before && self.writes_pending() {
+            if self.tx.phase == crate::transactions::TxPhase::Write {
+                return None;
+            }
+            self.commit_transaction();
+        }
+        Some(now)
+    }
+
     fn started_open_step(&mut self, step: &OpenStep) -> Result<(), Signal> {
         match step {
             &OpenStep::Open(o, r) => self.call_parameterless_subscriber(o, r),
@@ -335,13 +379,13 @@ impl Session {
     /// The session as it was before the open: its data, also what a subscriber committed, and the state a new session starts with
     /// ([`Session::park_session`]).
     fn undo_started_open(&mut self, before: Before) {
-        let (store, demo_written, tasks) = before.saved;
+        let (store, demo_written, ..) = before.saved;
         self.store.restore(store);
         self.store.watch_put_back(before.watch);
         self.add_storage_calls(&before.storage_calls);
         self.started_open.changed = before.changed;
         self.demo_written.put_back(demo_written);
-        self.tasks.put_back(tasks);
+        self.tasks = before.tasks;
         self.media
             .objects
             .borrow_mut()

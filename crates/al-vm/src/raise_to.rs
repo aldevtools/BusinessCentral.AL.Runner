@@ -35,7 +35,7 @@ impl Session {
     /// `started-session-company-open`). A `Signal::Uncatchable` and a refusal go on to the caller.
     pub fn call_completed_subscriber(&mut self, object: usize, routine: usize) -> Result<(), Signal> {
         let start = self.isolated_subscriber_save();
-        self.isolated_subscriber_enter(Some(start));
+        self.isolated_subscriber_enter(Some(start), None);
         let called = self.call_parameterless_subscriber(object, routine);
         let frame = self.isolated_subscriber_leave(true).expect("the frame pushed above");
         match called {

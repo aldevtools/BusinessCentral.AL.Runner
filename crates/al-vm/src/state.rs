@@ -8,6 +8,16 @@
 use super::*;
 use al_builtins::value::TableWritten;
 
+/// Which duplicate-key errors are raised at once (`TxState::immediate_errors`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ImmediateErrors {
+    No,
+    /// Those of every Insert that runs, also one of a trigger.
+    All,
+    /// Only that of the page's own Insert, made with this many frames on the call stack.
+    OwnInsert(usize),
+}
+
 /// Transactions: the depth of transaction-beginning constructs, and where the open transaction stands.
 pub(crate) struct TxState {
     /// Nesting depth of constructs that begin a transaction of their own (`Codeunit.Run`,
@@ -100,7 +110,7 @@ pub(crate) struct TxState {
     pub(crate) deferred_raised: u32,
     /// Set while the page client or an XmlPort import writes a record: their duplicate-key
     /// errors are raised at once (their own tests pin it), not deferred like an AL `Insert`.
-    pub(crate) immediate_errors: bool,
+    pub(crate) immediate_errors: ImmediateErrors,
     /// Try functions on the call stack (Truncate is refused inside them).
     pub(crate) try_depth: usize,
     /// The `asserterror` statements whose body is running, innermost last: each holds the call stack's length where it opened
@@ -274,11 +284,15 @@ impl TxLocks {
 pub(crate) enum WriteOfAl {
     Insert,
     Modify,
-    /// The Modify statement of AL code on a RecordRef: the one statement of this list that is not on a Record variable.
+    /// The Modify statement of AL code on a RecordRef.
     RecordRefModify,
     ModifyAll,
     /// Taken by `Session::delete_row` (records.rs) for `records/insert_delete_xrec.rs`.
     Delete,
+    /// The Insert or Delete statement of AL code on a RecordRef. Taken by `Session::begin_operation_of` (records/running_ops.rs).
+    RecordRefWrite,
+    /// No statement: the save of an XmlPort import that inserts its row (`xmlports/import_record.rs`). Taken where `RecordRefWrite` is.
+    ImportInsert,
     /// Taken by `Session::delete_all` (records/delete_all.rs), which hands each row's `delete_row` the caller's record
     /// (`insert_delete_xrec.rs`).
     DeleteAll,
@@ -561,9 +575,6 @@ pub(crate) struct TxWrite {
     /// A single-row Insert or Modify, or a DeleteAll, of a Record: the variable that wrote and its RunTrigger argument. `None`
     /// for other writes.
     pub(crate) by: Option<WriteBy>,
-    /// A single-row Modify of a Record: the ids of the stored fields below the system range (2000000000) whose value it
-    /// changed (`Session::modified_fields`). Empty for other writes.
-    pub(crate) changed: Vec<u32>,
     /// A single-row Modify of a Record after a page-with-code save (`OpenTx::writers_kept`): the record variable that wrote
     /// (`Session::note_write`). `WriteBy::writer` is its address, which a later variable may take once it is gone; while this
     /// Weak lives the allocation stays, so `Weak::ptr_eq` of two entries tells two variables from one
@@ -626,7 +637,7 @@ impl TxState {
             queue_pending: None,
             queue_counted: Vec::new(),
             deferred_raised: 0,
-            immediate_errors: false,
+            immediate_errors: ImmediateErrors::No,
             try_depth: 0,
             assert_frames: Vec::new(),
             used_tries: Vec::new(),
@@ -714,9 +725,6 @@ pub(crate) struct PageClients {
     /// page saving a row passes its own xRec (corpus
     /// corpus:"TPARPR Tests"/HostSaveAfterTheTargetEditedTheRowCarriesXRec).
     pub(crate) page_xrec: Option<crate::pages::modify_record_xrec::SavedRowXRec>,
-    /// The xRec the triggers of a page's running save hold, when a procedure called on Rec in them reads it too
-    /// (`pages/modify_record_xrec.rs` `Session::modify_saved_row`).
-    pub(crate) saved_row_xrec: std::rc::Weak<RefCell<al_builtins::value::RecordState>>,
     /// The insert a top-level card makes now, when its extensions' insert triggers get the page's xRec
     /// (`pages/card_insert_xrec.rs`).
     pub(crate) card_insert: Option<crate::records::page_insert_xrec::CardInsert>,
@@ -746,6 +754,11 @@ pub(crate) struct PageClients {
     /// The insert `insert_draft` runs next is the one the first call on a part without a link makes
     /// (`pages/new_host_part_access.rs`): the parts read nothing again; taken by `insert_draft`.
     pub(crate) insert_keeps_parts: bool,
+    /// The depth of the call stack at which the parts of a page read their rows past a waiting Insert error
+    /// (`parts_read_past_waiting_insert`).
+    pub(crate) parts_read_past_insert: Option<usize>,
+    /// The hosts whose edit the first call on a part stored earlier than the runner did before (`pages/early_stored_host.rs`).
+    pub(crate) early_stored_hosts: Vec<crate::pages::EarlyStoredHost>,
     /// The open that starts next is a TestPage's own OpenEdit, OpenView or OpenNew (taken by `open_page_as`).
     pub(crate) test_open: bool,
     /// How many test methods the runner started in this session (`Session::start_test_method`): a page records it at each open
@@ -1072,7 +1085,7 @@ pub(crate) struct ReportState {
     /// argument and not swapped by SubstituteReport (`run_started_as`): not on a report variable, not another overload.
     pub(crate) run_bare: bool,
     /// The report running now was started by `Run` or `RunModal` on a report variable (`reports.rs`), not by a static form
-    /// (`run_started_as`); read by `report_procedure_caller` (records/xrec_route_cells.rs).
+    /// (`run_started_as`).
     pub(crate) run_by_variable: bool,
     /// The report running now was started with SystemPrinter `true` (`Report.Run(Id, .., true)`): a run that renders would
     /// print (`report_placeholder::run`).

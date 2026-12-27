@@ -322,7 +322,7 @@ impl Session {
         // The session's time is what it waited (Sleep) and the clock steps of its reads: its code takes no time.
         let reached_timeout = timeout_ms.is_some_and(|t| self.waited_ms - started_at >= t);
         let failed = !matches!(ran, Ok(Value::Boolean(true)));
-        if failed && self.store.has_uncommitted() {
+        if failed && self.writes_pending() {
             self.rollback_failed_run();
         }
         // The guarded run caught the session's error: it is the session's last error, which the starting session's replaces below.

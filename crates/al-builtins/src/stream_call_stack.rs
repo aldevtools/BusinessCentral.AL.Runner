@@ -70,7 +70,8 @@ fn holds<T: Copy + PartialEq + Into<u16>>(units: &[T], mark: &[T], anywhere: boo
     units
         .windows(mark.len())
         .enumerate()
-        .any(|(i, w)| w == mark && (anywhere || i == 0 || BEFORE_MARK.iter().any(|p| after(i, p))))
+        // The first unit before the slice: a slice comparison at every place is a call each.
+        .any(|(i, w)| w[0] == mark[0] && w == mark && (anywhere || i == 0 || BEFORE_MARK.iter().any(|p| after(i, p))))
 }
 
 /// Whether `b` has no control byte that binary data has and a text written by AL code has not. These are the bytes below
@@ -117,8 +118,7 @@ pub fn write_over(buf: &mut BlobBuf, at: usize, chunk: &[u8], text: Option<&str>
 }
 
 fn holds_utf8_mark(b: &[u8]) -> bool {
-    b.windows(CALL_STACK_MARK_BYTES.len())
-        .any(|w| w == CALL_STACK_MARK_BYTES)
+    holds(b, CALL_STACK_MARK_BYTES, true)
 }
 
 impl InState {
