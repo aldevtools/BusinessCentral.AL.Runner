@@ -244,21 +244,6 @@ codeunit 50161 "HR Move Tests"
     end;
 
     [Test]
-    procedure PreviousAtTheTopAfterADrop()
-    var
-        P: TestPage "HR Ranked";
-        Moved: Boolean;
-    begin
-        Seed(1);
-        P.OpenEdit();
-        P.BatchCtl.SetValue(1);
-        P.KeepSecond.Invoke();
-        P.First();
-        Moved := P.Previous();
-        Check(Format(Moved) + P.NoCtl.Value(), 'NoK002');
-    end;
-
-    [Test]
     procedure NextOntoARowAfterADrop()
     var
         P: TestPage "HR Ranked";
@@ -288,6 +273,21 @@ codeunit 50161 "HR Move Tests"
         Trace.Take();
         P.First();
         Check(P.NoCtl.Value() + ':' + Trace.Take(), 'K002:RK001;RK002;RK002;CK002;');
+    end;
+
+    [Test]
+    procedure PreviousAtTheTopAfterADrop()
+    var
+        P: TestPage "HR Ranked";
+        Moved: Boolean;
+    begin
+        Seed(1);
+        P.OpenEdit();
+        P.BatchCtl.SetValue(1);
+        P.KeepSecond.Invoke();
+        P.First();
+        Moved := P.Previous();
+        Check(Format(Moved) + P.NoCtl.Value(), 'NoK002');
     end;
 
     local procedure Seed(Batch: Integer)
