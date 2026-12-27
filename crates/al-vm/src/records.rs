@@ -1393,15 +1393,15 @@ impl Session {
                     group: 0,
                 })
                 .collect();
-            // Two rows decide it: the row being rewritten matches itself when its key values do not change.
+            // Two rows decide it: the row being rewritten matches itself when its key values, as the columns hold them, do not change.
             let mut n = self
                 .store_for(rec)?
                 .count_up_to(&cx, t, &filters, 2)
                 .map_err(|e| Signal::unsupported(format!("{e}")))?;
             if let Some(old) = &current {
-                if t.keys[k].iter().try_fold(true, |all, &f| {
-                    Ok::<_, Signal>(all && ops::compare_keys(&[old[f].clone()], &[row[f].clone()])?)
-                })? {
+                let was: Vec<Value> = t.keys[k].iter().map(|&f| old[f].clone()).collect();
+                let new = t.keys[k].iter().map(|&f| row[f].clone()).collect();
+                if ops::compare_keys(&was, &self.stored_position(rec, t, k, new))? {
                     n = n.saturating_sub(1);
                 }
             }

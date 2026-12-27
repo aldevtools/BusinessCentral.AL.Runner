@@ -66,8 +66,26 @@ table 69963 "DS Plain"
     }
     keys { key(PK; Id) { } }
 }
+table 69967 "DS Unique"
+{
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; Amount; Decimal) { }
+        field(3; Info; Integer) { }
+    }
+    keys { key(PK; Id) { } key(ByAmount; Amount) { Unique = true; } }
+}
 codeunit 69962 C
 {
+    procedure ModifyOwnRowOfAUniqueKey(): Text
+    var R: Record "DS Unique";
+    begin
+        R.Id := 1; R.Amount := 0.0000000000123456789199999999; R.Insert();
+        R.Info := 1;
+        exit(Format(R.Modify()));
+    end;
+
     procedure InsertThenGet(): Text
     var R: Record "DS Row"; G: Record "DS Row"; s: Text;
     begin
@@ -176,6 +194,13 @@ fn modify_cuts_a_decimal_to_twenty_places() {
     clear_hits();
     assert_eq!(text(run("ModifyThenGet")), "Yes");
     assert!(take_hits().contains(&Assumption::DecimalColumnCutsTwentyPlaces));
+}
+
+// corpus-pr2547:"Dec Key Unique Tests"/AfterInsert_MarkPositionModifyDelete: the row a Modify rewrites is not its own duplicate, although
+// the variable holds more decimals than the row.
+#[test]
+fn modify_of_a_row_with_a_long_unique_value_is_no_duplicate() {
+    assert_eq!(text(run("ModifyOwnRowOfAUniqueKey")), "Yes");
 }
 
 // RcAGetFind.al:801-842 (open corpus PR 1427): equal_full 1, equal_cut 1, less_full 0, greater_cut 0, range_cut_full 1.
