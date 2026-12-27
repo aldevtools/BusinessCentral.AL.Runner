@@ -1,7 +1,0 @@
-# key	entry
-RecRef Reach Tests::ReadsRunTimeNumber	ASSUMED table-reads-raise-no-table-event (corpus PR 2956)
-RecRef Reach Tests::ReadsStaticNumber	ASSUMED table-reads-raise-no-table-event (corpus PR 2956)
-RecRef Reach Tests::OwnTriggers	ASSUMED table-reads-raise-no-table-event (corpus PR 2956)
-RecRef Reach Tests::TableExtension	ASSUMED table-reads-raise-no-table-event (corpus PR 2956)
-RecRef Reach Tests::FlowField	ASSUMED table-reads-raise-no-table-event (corpus PR 2956)
-RecRef Reach Tests::TemporaryRef	ASSUMED table-reads-raise-no-table-event (corpus PR 2956)
