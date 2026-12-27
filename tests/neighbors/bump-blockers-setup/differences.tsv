@@ -28,10 +28,10 @@ NB Tests::Sessions_At_Depth_2	ASSUMED company-open-pending-transaction,started-s
 NB Tests::Sessions_At_Depth_2	ASSUMED company-open-pending-transaction,started-session-company-open (corpus PR 2655)	29
 NB Tests::Sessions_At_Depth_5	ASSUMED company-open-pending-transaction,started-session-company-open (corpus PR 2655)	28
 NB Tests::Sessions_At_Depth_5	ASSUMED company-open-pending-transaction,started-session-company-open (corpus PR 2655)	29
-NB Tests::Sessions_At_Depth_17	REFUSED StartSession under Disabled test isolation: company-open subscribers that started more than 16 sessions	28
-NB Tests::Sessions_At_Depth_17	REFUSED StartSession under Disabled test isolation: company-open subscribers that started more than 16 sessions	29
-NB Tests::Sessions_Without_An_End_Are_Not_Run	REFUSED StartSession under Disabled test isolation: company-open subscribers that started more than 16 sessions	28
-NB Tests::Sessions_Without_An_End_Are_Not_Run	REFUSED StartSession under Disabled test isolation: company-open subscribers that started more than 16 sessions	29
+NB Tests::Sessions_At_Depth_17	ASSUMED company-open-pending-transaction,started-session-company-open (corpus PR 2655)	28
+NB Tests::Sessions_At_Depth_17	ASSUMED company-open-pending-transaction,started-session-company-open (corpus PR 2655)	29
+NB Tests::Sessions_Without_An_End_Do_Not_Keep_Main	ASSUMED company-open-pending-transaction,started-session-company-open (corpus PR 2655); the chain stops at the call depth, BC not measured	28
+NB Tests::Sessions_Without_An_End_Do_Not_Keep_Main	ASSUMED company-open-pending-transaction,started-session-company-open (corpus PR 2655); the chain stops at the call depth, BC not measured	29
 NB Tests::Sleeping_Subscriber_Keeps_Main	ASSUMED company-open-pending-transaction,started-session-company-open (corpus PR 2655)	28
 NB Tests::Sleeping_Subscriber_Keeps_Main	ASSUMED company-open-pending-transaction,started-session-company-open (corpus PR 2655)	29
 NB Tests::Subscriber_Starts_A_Session	ASSUMED company-open-pending-transaction,started-session-company-open (corpus PR 2655)	28

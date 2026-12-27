@@ -187,7 +187,6 @@ codeunit 50120 "NB Tests"
         Check('depth5', 'true:open;open;open;open;open;run;run;run;run;run;run;');
     end;
 
-    // The runner stops after 16 sessions inside one another: a chain of 17 that ends by itself is not run.
     [Test]
     procedure Sessions_At_Depth_17()
     begin
@@ -195,7 +194,9 @@ codeunit 50120 "NB Tests"
     end;
 
     [Test]
-    procedure Sessions_Without_An_End_Are_Not_Run()
+    // It stops at the call depth of any recursion, with the rows of every session up to there. BC is not measured. The check
+    // expects the answer of main, so the row shows the difference.
+    procedure Sessions_Without_An_End_Do_Not_Keep_Main()
     begin
         Check('endless', 'true:run;');
     end;

@@ -157,14 +157,11 @@ impl Session {
         };
         let value_used = self.ret_used;
         // A company-open subscriber of a started session starts one: LT COS Tests, cells NONE.SESSION (`started_open.rs`).
+        // A chain of them has no bound of its own: each start is at least one call level, so it ends at `MAX_CALL_DEPTH` as any
+        // recursion does, long before the stack of a test thread (under 100 KB a start in a debug build).
         let from_open = self.background_session && self.opening_company;
         if (self.background_session && !from_open) || self.pages.bg_worker.is_some() {
             return refuse("a session started from a background session or task");
-        }
-        const TOO_DEEP: &str = "company-open subscribers that started more than 16 sessions inside one another (the runner stops there so that a chain without an end ends)";
-        if from_open && self.started_open.from_open == crate::started_open::MAX_FROM_OPEN {
-            self.started_open.too_deep = true;
-            return refuse(TOO_DEEP);
         }
         if company.as_deref().is_some_and(|c| c != &*self.cx.company) {
             return refuse("a session in another company");
@@ -232,10 +229,8 @@ impl Session {
         let starter_step_open = self.sequence_step_open();
         let parked = self.park_session(Some(id));
         let starter_in_background = std::mem::replace(&mut self.background_session, true);
-        let starter_from_open = self.started_open.from_open;
         let starter_asks = self.started_open.asks;
         let starter_asked = std::mem::take(&mut self.started_open.asked);
-        self.started_open.from_open += usize::from(from_open);
         // A session's run is no run of the test: no cell of `runner_rollback::statements_kept` starts a session.
         self.runner_log_other_step(crate::storage_checkpoint::NotKept::SessionStart);
         let opened = self.run_started_open(value_used);
@@ -254,9 +249,7 @@ impl Session {
         // The guarded form: the run is a transaction of its own and commits when it succeeds.
         let started_at = self.waited_ms;
         let slept_before = self.slept_in_test;
-        // Past the guard the test is not run: no session of the chain runs its codeunit.
-        let too_deep = self.started_open.too_deep;
-        let ran = match self.started_open.failed || too_deep {
+        let ran = match self.started_open.failed {
             true => Ok(Value::Boolean(false)),
             false => self.codeunit_run(ids::CODEUNIT_RUN_3, None, &args, true),
         };
@@ -280,7 +273,6 @@ impl Session {
                 && matches!(ran, Ok(Value::Boolean(true)))
         });
         self.background_session = starter_in_background;
-        self.started_open.from_open = starter_from_open;
         self.started_open.asks = starter_asks;
         self.drop_open_asks(starter_asked);
         let committed_row_version = self.tx.committed_row_version;
@@ -315,11 +307,6 @@ impl Session {
         );
         if self.started_with_client() {
             self.application_areas = parked.application_areas;
-        }
-        if too_deep {
-            // The flag holds up to the session the test itself started.
-            self.started_open.too_deep = from_open;
-            return refuse(TOO_DEEP);
         }
         if !held_measured && !matches!(ran, Err(Signal::Unsupported(_))) {
             return refuse(HELD);

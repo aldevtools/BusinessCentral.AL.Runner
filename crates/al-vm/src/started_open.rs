@@ -47,10 +47,6 @@ pub struct StartedOpen {
     unknown: std::rc::Rc<UnknownState>,
     /// The last session started did not open its company: an OnAfterInitialization or OnCompanyOpen subscriber raised an error.
     pub(crate) failed: bool,
-    /// How many of the sessions running now a company-open subscriber of a started session started.
-    pub(crate) from_open: usize,
-    /// The chain of sessions that subscribers started reached [`MAX_FROM_OPEN`]: the test is not run.
-    pub(crate) too_deep: bool,
     /// What every answer the running session keeps of its asks rests on ([`Session::asked_of_open`]): the open itself, while it
     /// runs, and what it left that nothing carries its marks for.
     pub(crate) asks: HitBits,
@@ -58,11 +54,6 @@ pub struct StartedOpen {
     /// ([`Session::drop_open_asks`]).
     pub(crate) asked: Vec<usize>,
 }
-
-/// The guard against a subscriber that starts a session each time, which never ends: with this many sessions that subscribers
-/// started open inside one another, the next start refuses the test. A chain that would end by itself further down is refused
-/// too, because the runner cannot tell the two apart. Not a value of BC.
-pub(crate) const MAX_FROM_OPEN: usize = 16;
 
 /// How the open of a started session ended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -214,7 +205,7 @@ impl Session {
         let storage_calls = self.take_storage_calls();
         let read_unknown = self.store.watch_window_end().is_some() || storage_calls.read(&unknown.storage);
         // A Sleep in a subscriber: neither the starter's time after it nor the Timeout of the call is measured.
-        if read_unknown || self.started_open.too_deep || self.slept_in_test != before.slept_in_test {
+        if read_unknown || self.slept_in_test != before.slept_in_test {
             opened = Opened::NotRun;
         }
         if opened == Opened::Ran {

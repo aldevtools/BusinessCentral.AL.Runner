@@ -316,7 +316,7 @@ fn an_error_in_an_on_after_initialization_subscriber_makes_start_session_return_
     assert_eq!(started_after_microsoft(&subs), "false:");
 }
 
-/// A session a subscriber starts is a started session like any other, below the guard too: it opens its company, and its subscribers
+/// A session a subscriber starts is a started session like any other, at every depth: it opens its company, and its subscribers
 /// may start one too (the steps of corpus-pr2655:"LT COS Tests", the NONE.SESSION cells, put together).
 #[test]
 fn a_session_opens_its_company_at_every_depth() {
@@ -326,42 +326,24 @@ fn a_session_opens_its_company_at_every_depth() {
     }
 }
 
-/// The refusal `Starter.Start` ends with when the OnCompanyOpen subscriber starts a session while `more` holds.
-fn nested_refusal(more: &str) -> String {
-    let body =
-        format!("if {more} then begin L.E := 'open'; L.Insert(); Commit(); StartSession(I, Codeunit::Started); end;");
-    let src = format!("{BASE} {}", sub(50920, "OnCompanyOpen", &body));
-    let mut session = session(&[("A", &[], &src, true)]);
-    let objects = &session.engine.program.objects;
-    let o = objects.iter().position(|o| o.name == "Starter").expect("a Starter");
-    let r = objects[o]
-        .routines
-        .iter()
-        .position(|r| r.name == "Start")
-        .expect("the routine");
-    let inst = session.instance(o);
-    match session.call(o, r, inst, Vec::new()) {
-        Err(Signal::Unsupported(why)) => why.to_string(),
-        other => panic!("{other:?}"),
-    }
-}
-
-/// The runner stops a chain of sessions that company-open subscribers start after 16 of them inside one another, so that one
-/// without an end ends. A test whose chain reaches the stop is not run, whether the chain would have ended by itself or not:
-/// without the rows of its subscribers it would get a wrong result.
+/// No bound of its own limits a chain of sessions that company-open subscribers start: one that ends by itself gives the rows
+/// of every session, and one without an end stops at the call depth of any recursion (`MAX_CALL_DEPTH`), on the stack of a test
+/// thread, and is no clean pass where the test reads what the open left.
 #[test]
-fn a_chain_of_sessions_past_the_guard_is_not_run() {
-    for depth in [1, 2, 16] {
-        let expected = format!("true:{}{}", "open;".repeat(depth), "run;".repeat(depth + 1));
-        assert_eq!(started_nested(&format!("L.Count() < {depth}")), expected);
-    }
-    for more in ["L.Count() < 17", "true"] {
-        let why = nested_refusal(more);
-        assert!(
-            why.contains("more than 16 sessions inside one another"),
-            "{more}: {why}"
-        );
-    }
+fn a_chain_of_sessions_is_bounded_by_the_call_depth_only() {
+    let run = || {
+        for depth in [17, 50] {
+            let expected = format!("true:{}{}", "open;".repeat(depth), "run;".repeat(depth + 1));
+            assert_eq!(started_nested(&format!("L.Count() < {depth}")), expected);
+        }
+        take_hit_bits();
+        let out = started_nested("true");
+        let opens = out.matches("open;").count();
+        assert!(opens > 900 && opens < al_vm::MAX_CALL_DEPTH, "{opens}");
+        assert!(marked());
+    };
+    let thread = std::thread::Builder::new().stack_size(TEST_STACK).spawn(run);
+    thread.expect("a thread").join().expect("the chains");
 }
 
 /// A session that a company-open subscriber of a started session starts answers its host values as the first one does, with
