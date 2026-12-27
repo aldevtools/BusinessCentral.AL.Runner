@@ -1,27 +1,25 @@
-//! `<Comma,x>` in a format string: the one owner of the rule "a trailing `<Comma,x>` element writes nothing and sets the
-//! decimal point", for the pinned rows of [`PINNED_END`] and for the rows of [`CELLS`], which the pinned strings of
-//! `comma_template`, `time_comma` and the `<Precision,A:B>` gate refuse (al-runner issues 10006 and 10007; codeunits 74380-74384
-//! in format-evaluate/format-comma/: corpus:"FC Comma Decimal", corpus:"FC Comma Integer", corpus:"FC Comma Date And Time",
-//! corpus:"FC Comma DateTime" and corpus:"FC Comma Language").
+//! `<Comma,x>` in a format string: the one owner of every string with such an element (al-runner issues 10006, 10007, 10032
+//! and 12214). Pinned by the codeunits 74380-74384 in format-evaluate/format-comma/ (corpus:"FC Comma Decimal",
+//! corpus:"FC Comma Integer", corpus:"FC Comma Date And Time", corpus:"FC Comma DateTime" and corpus:"FC Comma Language"),
+//! corpus:"LT FCM Tests" and corpus:"DT Format Second Dec Comma"; measured further by corpus PR 2963 (not yet pinned).
 //!
-//! The rule the cells show, one for every type:
-//! - A `<Comma,x>` element with exactly one character x writes nothing. The text is the text of the string without its
-//!   `<Comma,..>` elements, with its decimal point (the one `<Decimals>` or `<Second dec.>` writes) written as x when the
-//!   element ends the string (followed by no text, only by other `<Comma,..>` elements). With two elements the last one
-//!   wins (FormatCommaDecimal.al:63).
-//! - An element that does not end the string changes nothing. Measured only as `<Comma,.>` (FormatCommaDecimal.al:87 and
-//!   the rows of [`CELLS`]); the pins with `<Comma,,>` before the point change nothing too (`std_comma`, `time_comma`;
-//!   corpus:"LT FCM Tests"/Format_CommaBeforeDecimals_Decimal). So [`serve`] answers a non-ending x other than '.'
-//!   only for a Date, which writes no point (the `<Day,2><Comma,,><Month,2>` row).
-//! - `<Comma>`, `<Comma,>` and `<Comma,..>` are the invalid-format error (FormatCommaDecimal.al:33, :63;
-//!   FormatCommaDateTime.al:32; FormatCommaDateTimeValue.al:82).
+//! The rule, one for every type:
+//! - A `<Comma,x>` element with exactly one character x, not `<` or `>`, writes nothing. `<Comma>`, `<Comma,>` and
+//!   `<Comma,..>` are the invalid-format error (FormatCommaDecimal.al:33, :63; FormatCommaDateTime.al:32;
+//!   FormatCommaDateTimeValue.al:82).
+//! - Directly after a code that writes a decimal point ([`writes_point`]) it is that point, for this code alone. The last
+//!   of several elements wins (FormatCommaDecimal.al:63). Anywhere else it changes nothing (FormatCommaDecimal.al:87;
+//!   corpus:"LT FCM Tests"/Format_CommaBeforeDecimals_Decimal).
+//! - It does not change which codes a type takes. The rest of the text is the text of the string without the elements.
 //! - The language does not change the text (FormatCommaLanguage.al:31-515, GlobalLanguage 1031 and 1036).
 //!
-//! Entry: [`serve`], only for the measured (type, string, language) rows of [`CELLS`], Length 0, no field places, no report
-//! region, and no closing date. [`pinned_end`] is the pinned Decimal rows. Everything else is left to the caller.
+//! Entry: [`serve`]. The tables [`CELLS`] and [`PINNED_END`] and [`pinned_time`] do not decide the text: they say which
+//! strings the pinned corpus measures. Every other string runs under the assumption `format-comma-element`.
 
-use super::{INVALID_FORMAT_MARK, format_pieces, write_point};
-use crate::format::FormatCtx;
+use super::{INVALID_FORMAT_MARK, RAISE_MARK, code, format_pieces, separators, write_point};
+use crate::assumptions::{Assumption, add_hit_bits, assume, take_hit_bits};
+use crate::describe::Describe;
+use crate::format::{FormatCtx, WithoutRegion, pad};
 use crate::value::Value;
 use rust_decimal::{Decimal, RoundingStrategy};
 
@@ -32,11 +30,21 @@ enum Kind {
     Integer,
     BigInteger,
     Date,
+    ClosingDate,
     Time,
     DateTime,
+    Duration,
+    Text,
+    Boolean,
 }
 
 const NUMBERS: &[Kind] = &[Kind::Decimal, Kind::Integer, Kind::BigInteger];
+const WHOLE: &[Kind] = &[Kind::Integer, Kind::BigInteger];
+const DECIMAL: &[Kind] = &[Kind::Decimal];
+const TEXT_DATE: &[Kind] = &[Kind::Text, Kind::Date, Kind::ClosingDate];
+const DURATION: &[Kind] = &[Kind::Duration, Kind::DateTime];
+/// Every language, with a report region, field places and a length too.
+const ANY: &[i32] = &[];
 const EN: &[i32] = &[1033];
 const ALL: &[i32] = &[1033, 1031, 1036];
 const DE_FR: &[i32] = &[1031, 1036];
@@ -57,8 +65,36 @@ macro_rules! hms {
     };
 }
 
-/// The measured rows the caller's own strings refuse: the types, the exact format string and the languages it was measured under.
+/// The pinned strings: the types, the exact format string and the languages it was measured under. A row with languages is
+/// measured with Length 0, no field places and no report region.
 const CELLS: &[(&[Kind], &str, &[i32])] = &[
+    // FormatCommaFormatString.al:37-200 and corpus:"LT FCM Tests"/Format_CommaOnOtherTypes, Format_CommaWithoutDecimals_OtherTypes:
+    // the element alone, and number codes on a value that is no number.
+    (NUMBERS, "<Comma,.>", ANY),
+    (TEXT_DATE, "<Comma,.>", ANY),
+    (DURATION, "<Comma,.>", ANY),
+    (&[Kind::Integer], "<Decimals><Comma,.>", ANY),
+    (TEXT_DATE, "<Decimals><Comma,.>", ANY),
+    (TEXT_DATE, "<Sign><Integer><Decimals><Comma,.>", ANY),
+    (TEXT_DATE, "<Sign><Integer><Decimals><Comma,,>", ANY),
+    (TEXT_DATE, "<Sign><Integer><Decimals><Comma>", ANY),
+    (TEXT_DATE, "<Integer><Comma,.><Decimals>", ANY),
+    (TEXT_DATE, "<Integer><Comma,,><Decimals>", ANY),
+    (TEXT_DATE, "<Integer Thousand><Comma,.><Decimals,3>", ANY),
+    (DURATION, "<Integer><Comma,,><Decimals>", ANY),
+    (DURATION, "<Integer Thousand><Comma,.><Decimals>", ANY),
+    (DURATION, "<Integer Thousand><Comma,.>", ANY),
+    // corpus:"LT FCM Tests"/Format_CommaWithThousandAndWidth_Decimal and corpus:"LT Y7 Format Prec 0:3 Comma"/Y7_Comma_First_Prec03.
+    (DECIMAL, "<Integer,10><Comma,.><Decimals,3>", ANY),
+    (DECIMAL, "<Integer Thousand,12><Comma,.><Decimals,3>", ANY),
+    (DECIMAL, "<Integer,8><Filler Character,0><Comma,.><Decimals,2>", ANY),
+    (DECIMAL, "<Comma,.><Precision,0:3><Sign><Integer><Decimals>", ANY),
+    // FormatCommaMore.al:541 `bare_`, :571 `first_`, `mid_`, :620 Format_Std0CommaComma_OtherTypes_En.
+    (DECIMAL, "<Precision,1:1><Standard Format,0><Comma>", ANY),
+    (DECIMAL, "<Comma,,><Precision,1:1><Standard Format,0>", ANY),
+    (DECIMAL, "<Precision,1:1><Comma,,><Standard Format,0>", ANY),
+    (WHOLE, "<Precision,1:1><Standard Format,0><Comma,,>", ANY),
+    (WHOLE, "<Standard Format,0><Comma,,>", ANY),
     // FormatCommaDecimal.al:33-117 and FormatCommaInteger.al:32-740 (1234.5678, negatives, zero, whole numbers, 0.5, 0.0005,
     // 99999.9996, 1234567.891; Integer and BigInteger 1234, -1234, 0 and the maximum).
     (NUMBERS, concat!(p23!(), "<Comma,.>"), ALL),
@@ -158,39 +194,60 @@ const PINNED_END: &[(&str, &[char])] = &[
     // Y7_Prec03_Integer_Decimals_Comma: with `<Integer Thousand>` and without `<Sign>`.
     ("<Precision,0:3><Sign><Integer Thousand><Decimals>", &['.']),
     ("<Precision,0:3><Integer><Decimals>", &['.']),
+    // FormatCommaMore.al:258-640 (GlobalLanguage 1031 writes what 1033 writes). Standard Format 0, 1, 2 and 9 write the
+    // decimal point as x and keep the thousands commas (:294-370, :408-540); 3 and 4 ignore the element (:484, :503).
+    ("<Precision,1:1><Standard Format,0>", &[',', '.', ';']),
+    ("<Standard Format,0>", &[',', '.']),
+    ("<Precision,2:2><Standard Format,0>", &[',']),
+    ("<Precision,0:2><Standard Format,0>", &[',']),
+    ("<Precision,1:1><Standard Format,1>", &[',']),
+    ("<Precision,1:1><Standard Format,2>", &[',']),
+    ("<Precision,1:1><Standard Format,3>", &[',']),
+    ("<Precision,1:1><Standard Format,4>", &[',']),
+    ("<Standard Format,9>", &[',']),
 ];
 
-/// The string without its `<Comma,..>` elements, and per element its character and the length of the text before it (the
-/// element ends the string when that is the whole text). `Err`: an element without exactly one character, the invalid-format
-/// error.
-type Elements = (String, Vec<(char, usize)>);
-fn split(template: &str) -> Result<Elements, ()> {
+/// Two Decimal strings keep the `.` of their element under a report region, though the element comes before the decimals.
+const KEEPS_ITS_POINT: [&str; 2] = [
+    "<Integer><Comma,.><Decimals>",
+    "<Comma,.><Precision,0:3><Sign><Integer><Decimals>",
+];
+
+/// Measured on a Date, a Time and a DateTime: the invalid-format error (corpus PR 2963, FormatCommaElementTypes.al `plain`).
+const NUMBER_STRING: &str = "<Sign><Integer Thousand><Decimals>";
+
+/// A `<Comma,x>` element: x, and the length of the text before it in the string without the elements.
+pub(super) type Element = (char, usize);
+
+/// Why [`split`] cannot read a string: an element without exactly one character (the invalid-format error), or a code that
+/// only starts like the element, or has no end.
+enum Broken {
+    Invalid,
+    Unread,
+}
+
+/// The string without its `<Comma,..>` elements, and the elements.
+fn split(template: &str) -> Result<(String, Vec<Element>), Broken> {
     let mut stripped = String::new();
     let mut elements = Vec::new();
     let mut rest = template;
     while let Some(at) = rest.find("<Comma") {
         stripped.push_str(&rest[..at]);
-        let close = rest[at..].find('>').ok_or(())?;
+        let close = rest[at..].find('>').ok_or(Broken::Unread)?;
         let mut arg = rest[at + "<Comma".len()..at + close].chars();
-        let (Some(','), Some(c), None) = (arg.next(), arg.next(), arg.next()) else {
-            return Err(());
-        };
-        elements.push((c, stripped.len()));
+        match (arg.next(), arg.next(), arg.next()) {
+            (Some(','), Some(x), None) if x != '<' => elements.push((x, stripped.len())),
+            (None | Some(','), ..) => return Err(Broken::Invalid),
+            _ => return Err(Broken::Unread),
+        }
         rest = &rest[at + close + 1..];
     }
     stripped.push_str(rest);
     Ok((stripped, elements))
 }
 
-/// The pinned Decimal rows of [`PINNED_END`]: the string without its one trailing element, and x.
-pub(super) fn pinned_end(template: &str) -> Option<(String, char)> {
-    let (plain, elements) = split(template).ok()?;
-    let [(x, at)] = elements[..] else { return None };
-    (at == plain.len() && PINNED_END.iter().any(|(p, xs)| *p == plain && xs.contains(&x))).then_some((plain, x))
-}
-
-/// The `<Precision,A:B>` pairs of the rows that the pinned gate in `numeric_of` does not take.
-const PRECISION_PAIRS: &[(u32, u32)] = &[(2, 3), (1, 4)];
+/// The `<Precision,A:B>` pairs of the measured strings that the pinned gate in `numeric_of` does not take.
+const PRECISION_PAIRS: &[(u32, u32)] = &[(2, 3), (1, 4), (0, 1)];
 
 fn kind(v: &Value) -> Option<Kind> {
     Some(match v {
@@ -198,23 +255,124 @@ fn kind(v: &Value) -> Option<Kind> {
         Value::Integer(_) => Kind::Integer,
         Value::BigInteger(_) => Kind::BigInteger,
         Value::Date(_, false) => Kind::Date,
+        Value::Date(_, true) => Kind::ClosingDate,
         Value::Time(_) => Kind::Time,
         Value::DateTime(_) => Kind::DateTime,
+        Value::Duration(_) => Kind::Duration,
+        Value::Text(_) => Kind::Text,
+        Value::Boolean(_) => Kind::Boolean,
         _ => return None,
     })
 }
 
-/// The entry predicate: a measured row, Length 0, a value without field places, the session's own region.
-fn measured(v: &Value, length: i32, template: &str, places: (u32, bool), ctx: &dyn FormatCtx) -> bool {
-    let Some(k) = kind(v) else { return false };
-    length == 0
-        && places == (0, false)
-        && ctx.region().is_none()
-        && ctx.region_unpinned().is_none()
-        && CELLS
-            .iter()
-            .any(|(kinds, t, langs)| *t == template && kinds.contains(&k) && langs.contains(&ctx.language()))
-        && !negative_to_zero(v, template)
+/// Whether `code` writes a decimal point that a `<Comma,x>` directly after it names. `None`: not measured.
+fn writes_point(k: Kind, code: &str) -> Option<bool> {
+    let (name, arg) = code.split_once(',').map_or((code, None), |(n, a)| (n, Some(a.trim())));
+    let is = |known: &str| name.eq_ignore_ascii_case(known);
+    match k {
+        Kind::Decimal if is("Decimals") || is("Decimal") => Some(true),
+        Kind::Decimal if is("Standard Format") => match arg {
+            Some("0" | "1" | "2" | "9") => Some(true),
+            Some("3" | "4") => Some(false),
+            _ => None,
+        },
+        Kind::Time | Kind::DateTime => Some(matches!(code, "Second dec" | "Second dec.")),
+        _ => Some(false),
+    }
+}
+
+/// What a string's elements do.
+#[derive(Default)]
+pub(super) struct Points {
+    /// The number of a code among the codes of the string, and the character that code writes as its decimal point.
+    points: Vec<(usize, char)>,
+    /// The `<Precision,A:B>` pairs the string may use on top of the pinned ones.
+    pub(super) precision_pairs: &'static [(u32, u32)],
+    /// An element at a place whose effect no cell measures.
+    unmeasured: bool,
+}
+
+impl Points {
+    fn read(k: Kind, stripped: &str, elements: &[Element]) -> Self {
+        // The codes with the place where each one ends.
+        let mut codes = Vec::new();
+        let mut end = 0;
+        while let Some((code, open)) = stripped[end..].find('<').and_then(|open| {
+            let inner = &stripped[end + open + 1..];
+            inner.find('>').map(|close| (&inner[..close], open))
+        }) {
+            end += open + code.len() + 2;
+            codes.push((code, end));
+        }
+        let mut read = Points::default();
+        for &(x, at) in elements {
+            let Some(n) = codes.iter().position(|(_, end)| *end == at) else {
+                continue;
+            };
+            match writes_point(k, codes[n].0) {
+                Some(true) => {
+                    read.points.retain(|(i, _)| *i != n);
+                    read.points.push((n, x));
+                    read.unmeasured |= matches!(k, Kind::Time | Kind::DateTime) && at != stripped.len() && x != '.';
+                }
+                // A code in between: only the element directly after the decimals is measured.
+                Some(false) => {
+                    let earlier = codes[..n].iter().any(|(c, _)| writes_point(k, c) != Some(false));
+                    read.unmeasured |= x != '.' && earlier;
+                }
+                None => read.unmeasured = true,
+            }
+        }
+        read
+    }
+
+    /// What the code `text`, the piece `piece` of the string (codes are the odd pieces), writes.
+    pub(super) fn code(
+        &self,
+        v: &Value,
+        piece: usize,
+        text: &str,
+        numeric: Option<&super::Numeric>,
+        ctx: &dyn FormatCtx,
+    ) -> Result<String, String> {
+        let Some((_, x)) = self.points.iter().find(|(n, _)| 2 * n + 1 == piece) else {
+            return code(v, text, numeric, ctx);
+        };
+        // This call only keeps the region's refusals: the text comes from the second one, so its marks are dropped.
+        let before = take_hit_bits();
+        let read = code(v, text, numeric, ctx);
+        take_hit_bits();
+        add_hit_bits(before);
+        read?;
+        let plain = code(v, text, numeric, &WithoutRegion(ctx))?;
+        Ok(write_point(plain, Some(*x), ctx))
+    }
+}
+
+/// Length 0, no field places and the session's own region.
+fn plain_call(length: i32, places: (u32, bool), ctx: &dyn FormatCtx) -> bool {
+    length == 0 && places == (0, false) && ctx.region().is_none() && ctx.region_unpinned().is_none()
+}
+
+/// Whether [`CELLS`] has the string for this value and call.
+fn pinned_cell(v: &Value, k: Kind, template: &str, plain_call: bool, ctx: &dyn FormatCtx) -> bool {
+    CELLS.iter().any(|(kinds, t, langs)| {
+        *t == template
+            && kinds.contains(&k)
+            && (langs.is_empty() || (plain_call && langs.contains(&ctx.language()) && !negative_to_zero(v, template)))
+    })
+}
+
+/// The pinned strings of a Time and a DateTime (corpus:"DT Format Second Dec Comma"/Time_Format_SecondDecComma, _More,
+/// DateTime_Format_SecondDecComma): no element is directly after `<Second dec>` or `<Second dec.>`, or only one is, and it
+/// ends the string.
+fn pinned_time(k: Kind, stripped: &str, elements: &[Element]) -> bool {
+    let mut after = elements
+        .iter()
+        .filter(|(_, at)| ["<Second dec>", "<Second dec.>"].iter().any(|d| stripped[..*at].ends_with(d)));
+    matches!(k, Kind::Time | Kind::DateTime)
+        && after.next().is_none_or(|(_, at)| *at == stripped.len())
+        && after.next().is_none()
 }
 
 /// A negative Decimal that `<Precision,A:B>` rounds to zero: no cell has one (the measured negatives are -0.5 and -1234.5678).
@@ -233,7 +391,30 @@ fn negative_to_zero(v: &Value, template: &str) -> bool {
         && d.round_dp_with_strategy(max, RoundingStrategy::MidpointAwayFromZero) == Decimal::ZERO
 }
 
-/// `Format(v, 0, template)` for a measured row, else `None` (the caller answers or refuses it).
+/// `<Precision,1:1><Standard Format,N>` with N 0 to 4 on a negative Decimal that it rounds to zero: the minus stays, `-0,0`
+/// for 0, 1 and 2, `0.0-` for 3 and 4 (FormatCommaMore.al:446-503 `v_-0.04`, :571 `first_-0.04`). Only a string with an
+/// element is measured.
+fn negative_zero(v: &Value, stripped: &str) -> Option<Decimal> {
+    let std = stripped
+        .strip_prefix("<Precision,1:1><Standard Format,")?
+        .strip_suffix('>')?;
+    match v {
+        Value::Decimal(d) if matches!(std, "0" | "1" | "2" | "3" | "4") && negative_to_zero(v, stripped) => Some(d.abs()),
+        _ => None,
+    }
+}
+
+/// A code that only a number takes.
+fn has_number_code(stripped: &str) -> bool {
+    ["<Sign", "<Integer", "<Decimals"].iter().any(|c| {
+        stripped
+            .match_indices(c)
+            .any(|(at, c)| [">", ",", " Thousand"].iter().any(|end| stripped[at + c.len()..].starts_with(end)))
+    })
+}
+
+/// `Format(v, length, template)` of a string with a `<Comma` element, and of the few strings without one that only the cells
+/// of this module measure; else `None` (the caller answers or refuses it).
 pub(super) fn serve(
     v: &Value,
     length: i32,
@@ -241,22 +422,114 @@ pub(super) fn serve(
     places: (u32, bool),
     ctx: &dyn FormatCtx,
 ) -> Option<Result<String, String>> {
-    if !measured(v, length, template, places, ctx) {
+    if template.contains("<Comma") {
+        return Some(with_elements(v, length, template, places, ctx).map(|out| pad(out, length)));
+    }
+    let k = kind(v)?;
+    if template == NUMBER_STRING && length == 0 && matches!(k, Kind::Date | Kind::Time | Kind::DateTime) {
+        assume(Assumption::FormatCommaElement);
+        return Some(Err(format!("{INVALID_FORMAT_MARK}{template}")));
+    }
+    if !pinned_cell(v, k, template, plain_call(length, places, ctx), ctx) {
         return None;
     }
-    let invalid = || Err(format!("{INVALID_FORMAT_MARK}{template}"));
-    let Ok((stripped, elements)) = split(template) else {
-        return Some(invalid());
+    let points = Points {
+        precision_pairs: PRECISION_PAIRS,
+        ..Points::default()
     };
-    let mut point = '.';
-    for (x, before) in elements {
-        if before == stripped.len() {
-            point = x;
-        } else if x != '.' && kind(v) != Some(Kind::Date) {
-            return None;
+    Some(format_pieces(v, 0, template, places, &points, ctx))
+}
+
+fn with_elements(
+    v: &Value,
+    length: i32,
+    template: &str,
+    places: (u32, bool),
+    ctx: &dyn FormatCtx,
+) -> Result<String, String> {
+    let refuse = || {
+        Err(format!(
+            "format string `{template}`: this `<Comma` element is not measured on {}",
+            v.describe()
+        ))
+    };
+    let invalid = || Err(format!("{INVALID_FORMAT_MARK}{template}"));
+    let Some(k) = kind(v) else { return refuse() };
+    let plain_call = plain_call(length, places, ctx);
+    let mut pinned = pinned_cell(v, k, template, plain_call, ctx);
+    // What the entry of the assumption covers: a string that is not pinned, called without a length and without field places.
+    let covered = length == 0 && places == (0, false) && k != Kind::ClosingDate;
+    let (stripped, elements) = match split(template) {
+        Ok(read) => read,
+        Err(Broken::Unread) => return refuse(),
+        Err(Broken::Invalid) => {
+            // `<Comma>` after nothing but the codes of `separators` is pinned on every number (corpus:"LT FM Numeric"
+            // Format_Integer_0_2, Format_Integer_1_2, Format_BigInteger_0_2).
+            let head = template.split_once("<Comma>").and_then(|(head, _)| split(head).ok());
+            pinned |= NUMBERS.contains(&k)
+                && head.is_some_and(|(head, els)| els.len() < 2 && separators::parse(&head).is_some());
+            if !pinned && !covered {
+                return refuse();
+            }
+            if !pinned {
+                assume(Assumption::FormatCommaElement);
+            }
+            return invalid();
+        }
+    };
+    let keeps_point = k == Kind::Decimal && KEEPS_ITS_POINT.contains(&template);
+    if !keeps_point && let Some(read) = separators::format(v, template, &stripped, &elements, ctx) {
+        return read;
+    }
+    if let [(x, at)] = elements[..] {
+        pinned |= k == Kind::Decimal
+            && at == stripped.len()
+            && PINNED_END.iter().any(|(p, xs)| *p == stripped && xs.contains(&x));
+    }
+    pinned |= keeps_point;
+    let zero = negative_zero(v, &stripped);
+    let mut points = Points::read(k, &stripped, &elements);
+    if !pinned && !pinned_time(k, &stripped, &elements) {
+        let to_zero = zero.is_none() && negative_to_zero(v, &stripped);
+        if points.unmeasured || !covered || to_zero {
+            return refuse();
         }
     }
-    Some(format_pieces(v, 0, &stripped, places, PRECISION_PAIRS, ctx).map(|out| write_point(out, Some(point), ctx)))
+    if plain_call && !negative_to_zero(v, &stripped) {
+        points.precision_pairs = PRECISION_PAIRS;
+    }
+    if keeps_point {
+        // `<Decimals>` is the last code of both strings.
+        points.points = vec![(stripped.matches('<').count() - 1, '.')];
+    }
+    let abs = zero.map(Value::Decimal);
+    let out = match format_pieces(abs.as_ref().unwrap_or(v), 0, &stripped, (0, false), &points, ctx) {
+        Err(e) if !e.starts_with(INVALID_FORMAT_MARK) && !e.starts_with(RAISE_MARK) => {
+            if NUMBERS.contains(&k) || !has_number_code(&stripped) {
+                return Err(e);
+            }
+            invalid()
+        }
+        out => {
+            pinned |= pinned_time(k, &stripped, &elements);
+            out
+        }
+    };
+    if !pinned {
+        // A Date or a Duration whose standard format writes a point: whether the element names it is not measured.
+        let std_point = matches!(k, Kind::Date | Kind::Duration) && stripped.contains("<Standard Format");
+        if std_point && elements.iter().any(|(x, _)| *x != '.') && out.as_ref().is_ok_and(|o| o.contains('.')) {
+            return refuse();
+        }
+        assume(Assumption::FormatCommaElement);
+    }
+    match (zero, out) {
+        (Some(_), Ok(out)) => Ok(match out.strip_suffix(' ') {
+            Some(digits) => format!("{digits}-"),
+            None => format!("-{out}"),
+        }),
+        (_, out) => out,
+    }
 }
 
 #[cfg(test)]
@@ -291,36 +564,63 @@ mod tests {
         r
     }
 
+    /// The text of a string that only the assumption covers, or `None` when it is refused.
+    fn assumed(v: &Value, template: &str, ctx: &Session) -> Option<Result<String, String>> {
+        clear_hits();
+        let r = serve(v, 0, template, (0, false), ctx).filter(|r| !is_refused(r));
+        assert_eq!(take_hits().contains(&Assumption::FormatCommaElement), r.is_some());
+        r
+    }
+
+    fn is_refused(r: &Result<String, String>) -> bool {
+        matches!(r, Err(e) if !e.starts_with(INVALID_FORMAT_MARK))
+    }
+
     fn dec(s: &str) -> Value {
         Value::Decimal(s.parse().unwrap())
     }
 
-    /// An element before the text that writes the point takes no x (M1): every CELLS row with a point and a non-ending
-    /// element has x '.'; and a string that is not a row keeps main's path.
+    /// Corpus PR 2963, FormatCommaElement.al: the element names the point of the code directly before it, for this code alone;
+    /// the last of two wins; before the decimals or after a literal it changes nothing. All marked.
     #[test]
-    fn only_an_ending_element_sets_the_point() {
-        for (_, t, _) in CELLS {
-            let Ok((stripped, els)) = split(t) else { continue }; // the invalid-format rows
-            if stripped.contains("<Decimals>") || stripped.contains("<Second dec.>") {
-                assert!(
-                    els.iter().all(|(x, at)| *at == stripped.len() || *x == '.'),
-                    "{t}: a non-ending element with x other than '.' on a string with a point"
-                );
-            }
-        }
+    fn an_element_sets_the_point_of_the_code_before_it() {
         let en = Session(1033, None);
-        let before = "<Precision,2:3><Sign><Integer><Comma,,><Decimals>";
-        assert_eq!(run(&dec("1234.5678"), 0, before, (0, false), &en), None);
-        assert_eq!(pinned_end(before), None);
+        for (template, want) in [
+            ("<Precision,2:3><Sign><Integer><Comma,,><Decimals>", "1234.5"),
+            ("<Sign><Integer Thousand><Decimals><Comma,;><Comma,,>", "1,234,5"),
+            ("<Integer><Decimals><Comma,;><Decimals><Comma,,>", "1234;5,5"),
+            ("<Sign><Integer Thousand><Decimals> EUR<Comma,,>", "1,234.5 EUR"),
+            ("<Integer>.<Decimals><Comma,,>", "1234.,5"),
+            ("<Integer>.5<Comma,,>", "1234.5"),
+            (
+                "<Sign><Integer Thousand><Decimals><Comma,,><1000Character,.>",
+                "1,234,5",
+            ),
+            ("<Sign><Integer Thousand><1000Character,.><Decimals><Comma,,>", "1.234,5"),
+        ] {
+            let want = if template.starts_with("<Precision") { "1234.50" } else { want };
+            assert_eq!(assumed(&dec("1234.5"), template, &en), Some(Ok(want.into())), "{template}");
+        }
+        // The point of a code further back, and a character that is not one: refused, and the error.
+        let gap = "<Precision,2:2><Integer><Decimals><Sign><Comma,,>";
+        assert_eq!(assumed(&dec("1234.5"), gap, &en), None);
+        let lt = "<Sign><Integer><Decimals><Comma,<>";
         assert_eq!(
-            pinned_end("<Sign><Integer><Decimals><Comma,.><Comma,,>"),
-            None,
-            "two trailing elements are not a pinned row"
+            assumed(&dec("1234.5"), lt, &en),
+            Some(Err(format!("{INVALID_FORMAT_MARK}{lt}")))
         );
-        assert_eq!(
-            pinned_end("<Precision,3:3><Sign><Integer><Decimals><Comma,;>"),
-            Some(("<Precision,3:3><Sign><Integer><Decimals>".into(), ';'))
-        );
+    }
+
+    /// Two strings keep main's `.` under a report region.
+    #[test]
+    fn a_point_before_the_decimals_stays_under_a_region() {
+        let de = Session(1033, Some("de-DE"));
+        for template in KEEPS_ITS_POINT {
+            assert_eq!(
+                run(&dec("1234.5"), 0, template, (0, false), &de),
+                Some(Ok("1234.5".into()))
+            );
+        }
     }
 
     /// The reporters' strings (FormatCommaDecimal.al:33, :147; FormatCommaDateTimeValue.al:32) run unmarked.
@@ -348,31 +648,28 @@ mod tests {
         );
     }
 
-    /// The facts the entry reads besides the row: a length, field places, a report region, a language the row was not
-    /// measured under, a negative value that rounds to zero and a closing date keep main's path.
+    /// The facts the entry reads besides the row: a length, field places, a report region, a negative value that rounds to
+    /// zero and a closing date are refused; another language runs under the assumption.
     #[test]
-    fn unmeasured_facts_keep_mains_path() {
+    fn unmeasured_facts_are_refused() {
         let en = Session(1033, None);
+        let refused = |r: Option<Result<String, String>>| r.is_some_and(|r| is_refused(&r));
         let p23 = "<Precision,2:3><Sign><Integer><Decimals><Comma,.>";
-        assert_eq!(run(&dec("1234.5678"), 10, p23, (0, false), &en), None);
-        assert_eq!(run(&dec("1234.5678"), 0, p23, (2, false), &en), None);
+        assert!(refused(run(&dec("1234.5678"), 10, p23, (0, false), &en)));
+        assert!(refused(run(&dec("1234.5678"), 0, p23, (2, false), &en)));
+        let de = Session(1033, Some("de-DE"));
+        assert!(refused(run(&dec("1234.5678"), 0, p23, (0, false), &de)));
         assert_eq!(
-            run(&dec("1234.5678"), 0, p23, (0, false), &Session(1033, Some("de-DE"))),
-            None
+            assumed(&dec("1234.5678"), p23, &Session(1053, None)),
+            Some(Ok("1234.568".into()))
         );
-        assert_eq!(run(&dec("1234.5678"), 0, p23, (0, false), &Session(1053, None)), None);
-        assert_eq!(run(&dec("-0.0004"), 0, p23, (0, false), &en), None);
+        assert!(refused(run(&dec("-0.0004"), 0, p23, (0, false), &en)));
         let dated = "<Year4>-<Month,2>-<Day,2><Comma,.>";
         let day = crate::format::day_from_civil(2024, 3, 5);
         assert_eq!(
             run(&Value::Date(day, false), 0, dated, (0, false), &en),
             Some(Ok("2024-03-05".into()))
         );
-        assert_eq!(run(&Value::Date(day, true), 0, dated, (0, false), &en), None);
-        let en_only = "<Precision,2:3><Sign><Integer><Decimals><Comma,.>X";
-        assert_eq!(
-            run(&dec("1234.5678"), 0, en_only, (0, false), &Session(1031, None)),
-            None
-        );
+        assert!(refused(run(&Value::Date(day, true), 0, dated, (0, false), &en)));
     }
 }
