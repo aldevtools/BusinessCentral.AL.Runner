@@ -27,11 +27,11 @@ impl Session {
         if Self::same_values(&rec.borrow().fields, before) {
             return Ok(false);
         }
-        // A Document action that only calculated a FlowField of Rec and committed its write through another buffer saves
-        // nothing (`document_view_action_only_changed_flowfields`). On the pinned Card and List of
+        // A Document action that only changed a FlowField of Rec and committed its write through another buffer saves
+        // nothing (`document_action_only_changed_flowfields`). On the pinned Card and List of
         // corpus:"LT WF3 Flowfield Action" the FlowField is a control, filled when the row is read, so CalcFields leaves
         // Rec as it was and the first check above already answers; the Document repro shows no such control.
-        if !was_dirty && !deleted && self.document_view_action_only_changed_flowfields(st, &rec, before)? {
+        if !deleted && self.document_action_only_changed_flowfields(st, &rec, before, was_dirty)? {
             return Ok(false);
         }
         // A row the action changed and then deleted (a codeunit that modifies and deletes Rec: Make Order, Post) is not
@@ -65,15 +65,17 @@ impl Session {
     /// subscriber to it, no uncommitted write, and Rec not temporary. The test's calls are GoToRecord and the running
     /// Invoke in View mode, or GoToRecord, one SetValue (saved before the action) and Invoke in Edit mode. Every stored
     /// field of Rec equals `before`, a FlowField differs, and the stored row differs from `before`.
-    fn document_view_action_only_changed_flowfields(
+    fn document_action_only_changed_flowfields(
         &mut self,
         st: &St,
         rec: &Rec,
         before: &[Value],
+        was_dirty: bool,
     ) -> Result<bool, Signal> {
         let state = st.borrow();
         let edit = state.mode == PageMode::Edit;
         if !(edit || state.mode == PageMode::View)
+            || was_dirty != edit
             || !state.opened_by_test
             || state.mode_switched_since_open
             || state.caught_by_trap

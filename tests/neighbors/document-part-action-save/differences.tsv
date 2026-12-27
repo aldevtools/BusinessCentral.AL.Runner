@@ -1,0 +1,9 @@
+# test	entry
+Neutral Action Save Tests::AssignedWithParts	ASSUMED document-part-action-calculated-field-not-dirty (corpus PR 2303)
+Neutral Action Save Tests::AssignedWithoutParts	ASSUMED document-part-action-calculated-field-not-dirty (corpus PR 2303)
+Neutral Action Save Tests::EditedRowSavedBeforeAction	ASSUMED document-part-action-calculated-field-not-dirty (corpus PR 2303)
+Neutral Action Save Tests::HiddenPart	ASSUMED document-part-action-calculated-field-not-dirty (corpus PR 2303)
+Neutral Action Save Tests::ListAndCardPartCalculatedField	ASSUMED document-part-action-calculated-field-not-dirty (corpus PR 2303)
+Neutral Action Save Tests::RenamedTables	ASSUMED document-part-action-calculated-field-not-dirty (corpus PR 2303)
+Neutral Action Save Tests::StoredFieldPutBack	ASSUMED document-part-action-calculated-field-not-dirty (corpus PR 2303)
+Neutral Action Save Tests::TwoCalculatedFields	ASSUMED document-part-action-calculated-field-not-dirty (corpus PR 2303)
