@@ -19,7 +19,9 @@
 //! page trigger (its own or an extension's), no part, no DelayedInsert and a stored source table, and a ListPart with AutoSplitKey
 //! and DelayedInsert, no page trigger and a stored source table, opened on its own or inside a Document page opened on its own
 //! that has neither (UpdatePropagation not Both); inside such a Document also a ListPart whose page triggers are exactly
-//! OnAfterGetRecord, OnNewRecord and OnAfterGetCurrRecord (XRecPartWithTriggersSaveRecord.al:363-506). On those a row stored after `CurrPage.Update(false)` in the same step is
+//! OnAfterGetRecord, OnNewRecord and OnAfterGetCurrRecord (XRecPartWithTriggersSaveRecord.al:363-506). Those pages and a
+//! part or Document with other measured page triggers (`MEASURED_TRIGGERS`, assumption `xrec-triggered-part-ext-after`,
+//! only for a control whose page extension's OnAfterValidate reads xRec) are pinned. On the first pages a row stored after `CurrPage.Update(false)` in the same step is
 //! refused, and `CurrPage.Update(false)` on a row that held an unsaved edit before the step keeps the edit as before: no probe
 //! shows what stays then (a probe is queued). A save inside the step runs with the xRec the page had before this rule (the row it
 //! read, or the row a save stored): what the table's modify triggers see then is not pinned. After an error in the step the page
@@ -40,12 +42,61 @@
 //! `control_set_value_now`).
 
 use super::*;
+use al_builtins::assumptions::{Assumption, assume};
+
+/// A page trigger the probes declare, and where they declare it.
+struct MeasuredTrigger {
+    name: &'static str,
+    /// On a ListPart or a page extension of it.
+    on_part: bool,
+    /// On the Document that hosts the part.
+    on_host: bool,
+    /// One of the part's triggers in the first probe.
+    first_part: bool,
+}
+
+const fn measured(name: &'static str, on_part: bool, on_host: bool, first_part: bool) -> MeasuredTrigger {
+    MeasuredTrigger {
+        name,
+        on_part,
+        on_host,
+        first_part,
+    }
+}
+
+/// The page triggers the corpus measured the step's xRec with, the one list of them (XRecPartWithTriggersSaveRecord.al:
+/// 363-506 the first part; corpus PR 2931 the others and the Document's).
+const MEASURED_TRIGGERS: [MeasuredTrigger; 10] = [
+    measured("oninit", true, false, false),
+    measured("onopenpage", true, true, false),
+    measured("onfindrecord", true, false, false),
+    measured("onaftergetrecord", true, true, true),
+    measured("onaftergetcurrrecord", true, true, true),
+    measured("onnewrecord", true, true, true),
+    measured("onmodifyrecord", true, true, false),
+    measured("ondeleterecord", true, false, false),
+    measured("oninsertrecord", false, true, false),
+    measured("onqueryclosepage", false, true, false),
+];
+
+/// How the page's xRec in a validation step is known.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum XrecPin {
+    /// No measurement: the page keeps the former behavior.
+    Former,
+    /// Pinned by the corpus.
+    Corpus,
+    /// The assumption `xrec-triggered-part-ext-after`: measured with SaveRecord, Update(true) or neither in the step.
+    Measured,
+}
 
 /// What the control validation step that runs now asked of the page's xRec.
 #[derive(Debug, Clone)]
 pub(crate) struct ValidateStep {
-    /// The page is one the corpus pins (see the module comment).
+    /// The step's page triggers see `before` as xRec (`validate_xrec_pin`).
     pinned: bool,
+    /// The step is pinned by the assumption only.
+    assumed: bool,
     /// The page extensions' OnAfterValidate of the control, as (extension object, routine).
     ext_after: Vec<(usize, usize)>,
     /// The row held an unsaved edit when the step started.
@@ -66,12 +117,13 @@ pub(crate) struct ValidateStep {
 }
 
 impl Session {
-    /// Whether `st` is a page the corpus pins the validation step's xRec on (see the module comment). The pinned pages declare
+    /// How the validation step's xRec on `st` is known (see the module comment). The first pinned pages declare
     /// no page trigger and no SourceTableTemporary, and the List and Card pages no part and no DelayedInsert (Y7403XRecAfterCurrPageUpdate.al:51-316, XRecAfterUpdateNewRow.al:57-323,
-    /// XRecAfterUpdateInPart.al:105-279); a page with one keeps the former behavior.
-    fn validate_xrec_pinned_page(&self, st: &St) -> Result<bool, Signal> {
+    /// XRecAfterUpdateInPart.al:105-279); a page with one keeps the former behavior. `ext_after` are the page
+    /// extensions' OnAfterValidate of the control.
+    fn validate_xrec_pin(&self, st: &St, ext_after: &[(usize, usize)]) -> Result<XrecPin, Signal> {
         if !self.has_source(st) || self.is_request_page(st) {
-            return Ok(false);
+            return Ok(XrecPin::Former);
         }
         let engine = self.engine();
         let object = st.borrow().object as usize;
@@ -83,46 +135,66 @@ impl Session {
         let quiet = |p: &ir::Page, o: usize| -> Result<bool, Signal> {
             Ok(p.triggers.is_empty() && p.ext_triggers.is_empty() && !on(o, "SourceTableTemporary")?)
         };
+        // Every page trigger of `p` and of its extensions is one `column` marks in `MEASURED_TRIGGERS`.
+        let within = |p: &ir::Page, column: fn(&MeasuredTrigger) -> bool| {
+            let names = p.triggers.iter().map(|t| &t.0).chain(p.ext_triggers.iter().map(|t| &t.0));
+            names
+                .into_iter()
+                .all(|n| MEASURED_TRIGGERS.iter().any(|m| m.name == n && column(m)))
+        };
         let page = page_of(&engine, st);
-        // A ListPart of a Document whose page triggers are exactly OnAfterGetRecord, OnNewRecord and OnAfterGetCurrRecord
-        // (corpus:"PXT Part Triggers Save Tests", al-runner issue 7403): its extensions' OnAfterValidate
-        // sees the base trigger's xRec too. A part with only some of them is not measured.
-        const PART_TRIGGERS: [&str; 3] = ["onaftergetrecord", "onnewrecord", "onaftergetcurrrecord"];
-        let part_triggers_measured = page.ext_triggers.is_empty()
-            && !on(object, "SourceTableTemporary")?
-            && page.triggers.len() == PART_TRIGGERS.len()
-            && PART_TRIGGERS.iter().all(|t| page.triggers.iter().any(|(n, _)| n == t));
-        let is_part = matches!(page_type(object), Some(al_ir::PageType::Other(ref o)) if o == "listpart");
-        if !quiet(page, object)? && !(is_part && part_triggers_measured) {
-            return Ok(false);
-        }
         let host = st.borrow().host.as_ref().map(|(h, c)| h.upgrade().map(|h| (h, *c)));
+        let corpus_if = |yes: bool| if yes { XrecPin::Corpus } else { XrecPin::Former };
         match (page_type(object), host) {
-            (Some(al_ir::PageType::List | al_ir::PageType::Card), None) => {
-                Ok(!on(object, "DelayedInsert")? && !page.controls.iter().any(|c| c.kind == ir::ControlKind::Part))
-            }
+            (Some(al_ir::PageType::List | al_ir::PageType::Card), None) => Ok(corpus_if(
+                quiet(page, object)?
+                    && !on(object, "DelayedInsert")?
+                    && !page.controls.iter().any(|c| c.kind == ir::ControlKind::Part),
+            )),
             (Some(al_ir::PageType::Other(o)), host) if o == "listpart" => {
                 if !(on(object, "AutoSplitKey")? && on(object, "DelayedInsert")?) {
-                    return Ok(false);
+                    return Ok(XrecPin::Former);
                 }
-                Ok(match host {
-                    None => quiet(page, object)?,
-                    // With UpdatePropagation = Both the typed new row stays after Update(false) (corpus:"LT QJ Part Propagation Tests"
-                    // QL_Both_NewPartRow_PartModifiesHost `part-qty-after-part` 5.00): the probe's part has the default.
-                    Some(Some((h, c))) => {
-                        let host_page = page_of(&engine, &h);
-                        let host_object = h.borrow().object as usize;
-                        let both = matches!(host_page.controls[c].prop("updatepropagation"),
-                            Some(ir::PropVal::Lit(v)) if v.eq_ignore_ascii_case("both"));
-                        !both
-                            && quiet(host_page, host_object)?
-                            && h.borrow().host.is_none()
-                            && page_type(host_object) == Some(al_ir::PageType::Document)
-                    }
-                    Some(None) => false,
+                let (h, c) = match host {
+                    None => return Ok(corpus_if(quiet(page, object)?)),
+                    Some(Some(host)) => host,
+                    Some(None) => return Ok(XrecPin::Former),
+                };
+                let host_page = page_of(&engine, &h);
+                let host_object = h.borrow().object as usize;
+                // With UpdatePropagation = Both the typed new row stays after Update(false) (corpus:"LT QJ Part Propagation Tests"
+                // QL_Both_NewPartRow_PartModifiesHost `part-qty-after-part` 5.00): the probes' parts have the default.
+                let both = matches!(host_page.controls[c].prop("updatepropagation"),
+                    Some(ir::PropVal::Lit(v)) if v.eq_ignore_ascii_case("both"));
+                if both || h.borrow().host.is_some() || page_type(host_object) != Some(al_ir::PageType::Document) {
+                    return Ok(XrecPin::Former);
+                }
+                // A part with exactly the three triggers of the first probe (corpus:"PXT Part Triggers Save Tests").
+                let first_three = page.ext_triggers.is_empty()
+                    && !on(object, "SourceTableTemporary")?
+                    && page.triggers.len() == MEASURED_TRIGGERS.iter().filter(|m| m.first_part).count()
+                    && within(page, |m| m.first_part);
+                if (quiet(page, object)? || first_three) && quiet(host_page, host_object)? {
+                    return Ok(XrecPin::Corpus);
+                }
+                // The later cells (assumption `xrec-triggered-part-ext-after`): a page extension reads xRec.
+                let measured = ext_after
+                    .iter()
+                    .any(|&(e, r)| reads_xrec(&engine.program, object, e, r))
+                    && !on(object, "SourceTableTemporary")?
+                    && !on(object, "RefreshOnActivate")?
+                    && within(page, |m| m.on_part)
+                    && !on(host_object, "SourceTableTemporary")?
+                    && !on(host_object, "RefreshOnActivate")?
+                    && host_page.ext_triggers.is_empty()
+                    && within(host_page, |m| m.on_host);
+                Ok(if measured {
+                    XrecPin::Measured
+                } else {
+                    XrecPin::Former
                 })
             }
-            _ => Ok(false),
+            _ => Ok(XrecPin::Former),
         }
     }
 
@@ -142,13 +214,20 @@ impl Session {
             let now = rec.borrow().fields[pos..=pos].to_vec();
             !Self::same_values(&now, &before[pos..=pos])
         };
-        let pinned = self.validate_xrec_pinned_page(st)?;
+        let pin = self.validate_xrec_pin(st, ext_after)?;
+        let pinned = pin != XrecPin::Former;
+        let assumed = pin == XrecPin::Measured;
         if pinned && changed {
+            // Where the two xRec are the same the step runs as on every page, so only a difference relies on the assumption.
+            if assumed && !Self::same_values(&held, before) {
+                assume(Assumption::XrecTriggeredPartExtAfter);
+            }
             self.set_xrec_fields(st, before.to_vec());
         }
         let temp_ws_preloaded = self.temp_ws_edit_begin(st, pos, was_dirty)?;
         st.borrow_mut().validate_step = Some(ValidateStep {
             pinned,
+            assumed,
             ext_after: ext_after.to_vec(),
             was_dirty,
             save_xrec: held.clone(),
@@ -174,6 +253,9 @@ impl Session {
             );
         }
         if step.pinned {
+            if step.assumed {
+                assume(Assumption::XrecTriggeredPartExtAfter);
+            }
             return Ok(Some(step.save_xrec.clone()));
         }
         let engine = self.engine();
@@ -185,7 +267,7 @@ impl Session {
         {
             return unsupported(
                 "a row stored inside a control validation whose xRec a page extension's OnAfterValidate reads, outside a List, a \
-                 Card and a ListPart of a Document without page triggers (which xRec it sees is not pinned)",
+                 Card and a ListPart of a Document with measured page triggers (which xRec it sees is not pinned)",
             );
         }
         Ok(None)
@@ -200,6 +282,15 @@ impl Session {
 
     /// `CurrPage.Update(false)` inside the step: the edit does not stay once the step ends (`validate_step_end`).
     pub(super) fn validate_step_update_false(&mut self, st: &St) {
+        // The assumption's cells have no Update(false): from here the step keeps the former behavior.
+        let former = st.borrow_mut().validate_step.as_mut().filter(|s| s.assumed).map(|step| {
+            step.pinned = false;
+            step.assumed = false;
+            step.save_xrec.clone()
+        });
+        if let Some(xrec) = former {
+            self.set_xrec_fields(st, xrec);
+        }
         let mut s = st.borrow_mut();
         if let Some(step) = s.validate_step.as_mut() {
             // On a row that held an unsaved edit before the step the edit stays, as before this rule: what real BC keeps of the
