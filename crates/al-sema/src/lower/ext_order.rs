@@ -91,10 +91,10 @@ pub(crate) fn report_extension_order(ws: &Workspace, base: usize, exts: &[usize]
     apps.sort_unstable();
     apps.dedup();
     // Every two apps on a dependency path: a dependency before its dependent, whatever the object ids.
-    if apps.iter().all(|&a| {
-        apps.iter()
-            .all(|&b| a == b || ws.app_sees(a, b) || ws.app_sees(b, a))
-    }) {
+    if apps
+        .iter()
+        .all(|&a| apps.iter().all(|&b| a == b || ws.app_sees(a, b) || ws.app_sees(b, a)))
+    {
         let mut exts = by_id.clone();
         exts.sort_by_key(|&e| (ws.app_depth(app(e)), ws.objects[e].id, e));
         // No assumption where the ids give the same order (corpus:"LT Y64 Xapp Run Order"), where only OnPreRendering runs

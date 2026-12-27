@@ -368,13 +368,7 @@ const ORDER_REASON: &str = "their order across apps is not pinned";
 /// and on B, so only some of the other apps have a path.
 fn run_partly_ordered(a: &str, ext: fn(u32, &str) -> String, user: &str) -> Vec<(String, Outcome)> {
     let (b, d, c) = (ext(62940, "B"), ext(62945, "D"), ext(62935, "C"));
-    run(&[
-        (a, &[]),
-        (&b, &[0]),
-        (&d, &[0]),
-        (&c, &[0, 1]),
-        (user, &[0, 1, 2, 3]),
-    ])
+    run(&[(a, &[]), (&b, &[0]), (&d, &[0]), (&c, &[0, 1]), (user, &[0, 1, 2, 3])])
 }
 
 /// Runs [`user_tests`] for `user` against "XO Report" with the extensions of [`a_refused_order_refuses_running_the_report_not_declaring_it`]
