@@ -67,6 +67,18 @@ pub(super) struct OnRunEnd {
     pub rollbacks: u64,
     /// The isolated storage the first run of OnRun left.
     isolated: al_vm::IsolatedLeft,
+    /// The tables and number sequences as the first run of OnRun left them.
+    lasting: al_vm::LastingMark,
+}
+
+/// The [`OnRunEnd`] of the run whose tests just ended, for the rule of what later codeunits find. `None`, and main's
+/// answer for them, when a test read (`Get`, `Contains`) an isolated storage key that OnRun changed and the tests left a
+/// changed table or number sequence: the test found the value of the first run, BC's that of the second (runner issue
+/// 12196), so what it left can differ from BC's.
+pub(super) fn served_end<'a>(session: &mut Session, scratch: &'a Scratch) -> Option<&'a OnRunEnd> {
+    scratch.onrun_end.as_ref().filter(|end| {
+        !(scratch.per_test.tests_read(&end.isolated.changed()) && session.lasting_changed_since(&end.lasting))
+    })
 }
 
 impl OnRunEnd {
@@ -97,6 +109,7 @@ pub(super) fn ended(session: &mut Session, scratch: &mut Scratch, skipped: &[al_
     scratch.onrun_end = (plain && scratch.runner.is_none()).then(|| OnRunEnd {
         rollbacks: session.rollbacks_made(),
         isolated: session.isolated_left(),
+        lasting: session.lasting_mark(),
     });
     if scratch.onrun_pass == OnRunPass::First && plain {
         let mut left = session.capture_baseline();

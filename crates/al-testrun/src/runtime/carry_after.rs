@@ -674,6 +674,7 @@ mod tests {
             sequences: [("CRONUS".to_string(), name.to_string())].into(),
             isolated: Default::default(),
             isolated_looked: false,
+            isolated_read: Default::default(),
         };
         let none = || al_vm::StorageCalls::default();
         let outcomes = |mut r: UnitResult| -> Vec<bool> {

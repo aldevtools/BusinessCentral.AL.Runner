@@ -150,6 +150,8 @@ pub(crate) struct Notes {
     isolated_calls: crate::IsoScope,
     /// [`crate::StorageCalls::isolated_looked`] of those calls.
     isolated_looked: bool,
+    /// [`crate::StorageCalls::isolated_read`] of those calls.
+    isolated_read: crate::IsoScope,
     /// The runner-step depth up to which a call counts ([`Session::in_counted_runner_step`]).
     storage_counted_steps: u32,
 }
@@ -550,6 +552,7 @@ impl Session {
         self.access_notes.sequence_calls.clear();
         self.access_notes.isolated_calls = Default::default();
         self.access_notes.isolated_looked = false;
+        self.access_notes.isolated_read = Default::default();
     }
 
     /// The counted calls so far ([`Session::storage_calls`]), taken out: the count starts from zero. A caller that wants a
@@ -561,6 +564,7 @@ impl Session {
             sequences: std::mem::take(&mut self.access_notes.sequence_calls),
             isolated: std::mem::take(&mut self.access_notes.isolated_calls),
             isolated_looked: std::mem::take(&mut self.access_notes.isolated_looked),
+            isolated_read: std::mem::take(&mut self.access_notes.isolated_read),
         }
     }
 
@@ -570,6 +574,7 @@ impl Session {
         self.access_notes.sequence_calls.extend(calls.sequences.iter().cloned());
         self.access_notes.isolated_calls.merge(&calls.isolated);
         self.access_notes.isolated_looked |= calls.isolated_looked;
+        self.access_notes.isolated_read.merge(&calls.isolated_read);
     }
 
     /// The isolated storage slots the counted IsolatedStorage calls named ([`Session::storage_calls`]); `Any` when a call
@@ -632,6 +637,9 @@ impl Session {
         if self.outside_uncounted_step() {
             let slot = crate::storage_kind::iso_named(method, scope, key);
             self.access_notes.isolated_calls.merge(&slot);
+            if matches!(method, "Get" | "Contains") {
+                self.access_notes.isolated_read.merge(&slot);
+            }
             self.access_notes.isolated_looked |= matches!(method, "Contains" | "Delete");
         }
     }

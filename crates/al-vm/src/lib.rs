@@ -49,7 +49,7 @@ mod hub_sequences;
 mod sequence_start;
 mod sequence_tx;
 mod storage_kind;
-pub use isolated_carry::IsolatedLeft;
+pub use isolated_carry::{IsolatedLeft, LastingMark};
 pub use native_rows::TriggersAsked;
 pub use raise_watch::{AskChangers, RaiseChanges, WatchNotes};
 pub use rename::tables_a_rename_rewrites;

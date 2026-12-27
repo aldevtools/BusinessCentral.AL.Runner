@@ -529,6 +529,20 @@ fn what_a_test_leaves_after_an_on_run_on_130450() {
     }
 }
 
+/// The writer's test finds the value of the first run of OnRun and BC's test that of the second (runner issue 12196): a row
+/// it writes from that value is not BC's. A later codeunit that reads isolated storage and the row has main's answer.
+#[test]
+fn a_row_a_test_wrote_from_a_key_of_on_run_is_not_served() {
+    let later = format!("{} Copy.Get('first');", expect("J", "first"));
+    let fill = reads(&format!("{GET_J} Copy.K := CopyStr(V, 1, 20); if Copy.Insert() then;"));
+    let o = run_later(false, RUN, BY_ROW, &fill, &later);
+    assert!(later_not_run(&o), "{o:?}");
+    // The control: the test reads no key.
+    let fill = reads("Copy.K := 'first'; if Copy.Insert() then;");
+    let o = run_later(false, RUN, BY_ROW, &fill, &later);
+    passes_by_one_run(&o, "LaterReads");
+}
+
 /// A test that ran to its end before the first stopped one did on the hub what it did here. On 130450 it can have taken
 /// the other branch: its writes count as not known too.
 #[test]

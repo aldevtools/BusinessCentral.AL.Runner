@@ -1583,7 +1583,7 @@ fn run_codeunit_inner(
             !codeunit_steps.is_empty() || on_run_refused.is_some() || super::onrun::runs_twice(lowered, object),
             changes_from,
             &skipped_installs,
-            (&scratch.after_refused, scratch.onrun_end.as_ref()),
+            scratch,
         );
     }
     super::numbers_taken::carry_left(&session, obj, onrun_left, onrun_from, &skipped_installs);
@@ -1688,12 +1688,12 @@ fn carry_disabled(
     from_start: bool,
     changes_from: u64,
     skipped_installs: &[al_vm::SkippedInstall],
-    // See `Scratch::onrun_end` for the second.
-    (ran, onrun_end): (&[(String, Vec<after_refused::Step>)], Option<&super::onrun::OnRunEnd>),
+    scratch: &Scratch,
 ) {
     let obj = &lowered.program.objects[object];
     let runner_disabled = runner.is_some();
     // The first refused step a test of it ran after (its OnRun, a runner step, an earlier refused test, install code).
+    let ran = &scratch.after_refused;
     let after_refused = (out.iter())
         .find_map(|(name, _)| ran.iter().find(|(n, _)| n == name))
         .and_then(|(_, steps)| steps.first())
@@ -1777,7 +1777,8 @@ fn carry_disabled(
     let followed = !partial && !runner_disabled && session.rollbacks_made() == rollbacks_at_start;
     // Where BC runs OnRun twice, later codeunits find the isolated storage as OnRun left it, or it is not followed.
     let twice = super::onrun::runs_twice(lowered, object);
-    let onrun_end = onrun_end.filter(|end| twice && !runner_disabled && end.rollbacks == rollbacks_at_start);
+    let onrun_end = super::onrun::served_end(session, scratch)
+        .filter(|end| twice && !runner_disabled && end.rollbacks == rollbacks_at_start);
     let keys_followed = onrun_end.is_some() || followed && !twice;
     // A test runner codeunit (`runner_disabled`) can change either store in its own triggers.
     let mut changeable = match &rest {

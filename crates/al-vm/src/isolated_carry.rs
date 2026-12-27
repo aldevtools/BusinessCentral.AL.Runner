@@ -26,7 +26,34 @@ pub struct IsolatedLeft {
     one_change: HashMap<Slot, Option<OneChange>>,
 }
 
+/// What a later codeunit keeps finding of what ran after this moment ([`Session::lasting_changed_since`]): table rows and
+/// number sequences. Files and SingleInstance values are not held.
+pub struct LastingMark {
+    changes: u64,
+    sequences: HashMap<Slot, crate::sessionops::Sequence>,
+}
+
+impl IsolatedLeft {
+    /// The slots changed since the baseline, also one that a later change put back.
+    pub fn changed(&self) -> crate::IsoScope {
+        crate::IsoScope::Keys(self.one_change.keys().cloned().collect())
+    }
+}
+
 impl Session {
+    /// The [`LastingMark`] of now.
+    pub fn lasting_mark(&mut self) -> LastingMark {
+        LastingMark {
+            changes: self.store_mut().change_counter(),
+            sequences: self.sequences.clone(),
+        }
+    }
+
+    /// Whether a table changed after `mark`, with no rollback since, or a number sequence holds another state.
+    pub fn lasting_changed_since(&mut self, mark: &LastingMark) -> bool {
+        self.sequences != mark.sequences || !self.store_mut().tables_changed_since(mark.changes).is_empty()
+    }
+
     /// Notes a `Set`, `SetEncrypted` or `Delete` (`method`) of `slot`: the slot keeps a [`OneChange`] while its one change
     /// since the baseline is one that is followed.
     pub(crate) fn note_isolated_change(&mut self, slot: &Slot, method: &str) {

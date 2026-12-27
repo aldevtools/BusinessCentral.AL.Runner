@@ -244,6 +244,8 @@ pub struct StorageCalls {
     pub isolated: IsoScope,
     /// One of them was a `Contains` or a `Delete` (al-testrun `carry_after.rs` `After::one_run`).
     pub isolated_looked: bool,
+    /// The slots its `Get` and `Contains` calls named (al-testrun `onrun.rs` `served_end`).
+    pub isolated_read: IsoScope,
 }
 
 impl StorageCalls {
@@ -253,6 +255,7 @@ impl StorageCalls {
         self.sequences.extend(other.sequences.iter().cloned());
         self.isolated.merge(&other.isolated);
         self.isolated_looked |= other.isolated_looked;
+        self.isolated_read.merge(&other.isolated_read);
     }
 
     /// Whether these calls read what `set` holds ([`StorageSet::read_by`]).
