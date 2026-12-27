@@ -53,7 +53,7 @@ const FROM_PROPERTY: [(u32, &str); 3] = [
 ];
 
 /// Writes `text` into column `id`; answers false when it is longer than the column (what BC holds then is not measured).
-fn put_text(t: &TableDef, r: &mut Row, id: u32, text: String) -> bool {
+fn put_text(t: &TableDef, r: &mut Row, id: u32, text: &str) -> bool {
     let fits = match column(t, id).map(|at| &t.fields[at].ty) {
         Some(RtType::Text(Some(max))) => text.chars().count() <= *max as usize,
         _ => true,
@@ -70,7 +70,7 @@ fn rows_of(c: &Catalog, t: &TableDef, o: &ObjectHead, mut row: Row) -> Vec<Entry
     let mut missing = None;
     for (id, property) in FROM_PROPERTY {
         match prop(o, property).and_then(string_lit).filter(|v| !v.is_empty()) {
-            Some(text) if put_text(t, &mut row, id, text) => known.push(id),
+            Some(text) if put_text(t, &mut row, id, &text) => known.push(id),
             _ => missing = Some(property),
         }
     }
@@ -84,7 +84,7 @@ fn rows_of(c: &Catalog, t: &TableDef, o: &ObjectHead, mut row: Row) -> Vec<Entry
             let rows: Option<Vec<Entry>> = (versions.iter())
                 .map(|version| {
                     let mut r = row.clone();
-                    put_text(t, &mut r, VERSION, version.clone()).then(|| Entry::ok(r))
+                    put_text(t, &mut r, VERSION, version).then(|| Entry::ok(r))
                 })
                 .collect();
             match rows {
