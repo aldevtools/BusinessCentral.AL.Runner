@@ -124,7 +124,7 @@ pub(crate) struct HeldTx {
 const LONGEST_LOCK_WAIT_MS: i64 = 3000;
 
 /// The rank of a plain read of a table that holds a row, in the order the cells of corpus-pr2655:"LT CTX Tests" made them (Read_COUNT_U,
-/// Read_FINDFIRST_U, Read_FINDLAST_U). `Some(0)`: a read after which each of them still started the transaction (a Get, a FindSet,
+/// Read_FINDFIRST_U, Read_FINDLAST_U: CtxCompanyOpenTxnTests.al:1374, :1398, :1422 as merged). `Some(0)`: a read after which each of them still started the transaction (a Get, a FindSet,
 /// an IsEmpty). `None`: a read no cell made before one of them.
 fn cache_rank(method: RecordOp, read: &Value) -> Option<u8> {
     match (method, read) {
@@ -145,6 +145,8 @@ impl Session {
     /// `company-open-pending-transaction`). It is known only of a table that took its first row while the codeunit runs
     /// ([`al_data::memory::MemStore::first_reads`], `before`): every answer from before that row, whoever asked, was made of no
     /// row (the cell that runs first reads the table empty, then inserts the row). Notes the read for the later ones.
+    /// A rank above `before` counts as first: a FindFirst or FindLast with no Count before it too. No cell of its own; a
+    /// cache with less in it answers no more.
     pub(crate) fn read_past_cache(
         &mut self,
         method: RecordOp,
