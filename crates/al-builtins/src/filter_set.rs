@@ -330,7 +330,10 @@ mod tests {
         let mut replaced = set.clone();
         replaced.replace_groups(&rewritten, |g| g == 2);
         assert_eq!(
-            replaced.iter().map(|f| (f.field, replaced.is_item_view(f))).collect::<Vec<_>>(),
+            replaced
+                .iter()
+                .map(|f| (f.field, replaced.is_item_view(f)))
+                .collect::<Vec<_>>(),
             [(2, true), (1, false)]
         );
         set.clear();

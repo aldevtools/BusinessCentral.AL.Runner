@@ -107,7 +107,7 @@ fn stored_filters(filters: &[FieldFilter], active: i32) -> Vec<FieldFilter> {
 /// replace those of the group active on `r`, also when it stored none (Stored_IGS_U, Stored_WGF_U, Init_G_F_U, Init_G3_F_U,
 /// Init_GS_V_U). Its key replaces the key, and the direction is descending when either is. The other filter groups, the marks and
 /// `MarkedOnly` of `r` stay; those of the stored record are not kept. In group 2 the filters of the `DataItemTableView` replace a stored
-/// filter on their field. Of two filters on one field the request page shows the first: the stored filters go after what OnInitReport set and before the `DataItemTableView` (Init_G2B_GF_P, Init_N_GF_P), but after
+/// filter on their field. Of two filters on one field the request page shows the first: the stored filters go after what OnInitReport set and before the `DataItemTableView` (Init_N_GF_P), but after
 /// both where OnInitReport set a filter in group 2 (Init_G2_GF_P), also one that the view replaced (`view_replaced`, Init_G2B_GF_P).
 fn merge_stored(r: &mut RecordState, stored: &RecordState, view_replaced: bool) {
     let to = r.filter_group;

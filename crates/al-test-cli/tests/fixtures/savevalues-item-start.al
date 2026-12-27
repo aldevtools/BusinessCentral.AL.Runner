@@ -215,6 +215,15 @@ report 50910 "SIS Report"
                     Sorted.SetRange(Grp, 2);
                     Sorted.FilterGroup(0);
                 end;
+            'Group2OnNo':
+                begin
+                    Plain.FilterGroup(2);
+                    Plain.SetRange("No.", 1, 3);
+                    Plain.FilterGroup(0);
+                    Sorted.FilterGroup(2);
+                    Sorted.SetRange("No.", 1, 3);
+                    Sorted.FilterGroup(0);
+                end;
             'Leave2':
                 begin
                     Plain.FilterGroup(2);
@@ -557,6 +566,32 @@ codeunit 50912 "T"
         Shows(Saved, true, '|35|3');
         if Shown <> '3..5/<>5' then
             Error('the page shows %1', Shown);
+    end;
+
+    // Cell Init_G2B_GF_P: the DataItemTableView replaces the filter of code on its field, and the page shows the view first.
+    [Test]
+    [HandlerFunctions('PageHandler')]
+    procedure OnInitReport_Group2OnTheViewsField_Page()
+    var
+        Saved: Report "SIS Report";
+    begin
+        Store('Filter');
+        State.SetCode('Group2OnNo', '');
+        Shows(Saved, true, '|3|43');
+        if Shown <> '1..3/<>5' then
+            Error('the page shows %1', Shown);
+    end;
+
+    // Cell Init_G2B_GF_U.
+    [Test]
+    [HandlerFunctions('PageHandler')]
+    procedure OnInitReport_Group2OnTheViewsField_NoPage()
+    var
+        Saved: Report "SIS Report";
+    begin
+        Store('Filter');
+        State.SetCode('Group2OnNo', '');
+        Shows(Saved, false, '|3|43');
     end;
 
     // Cell Proc_SP_D_U.

@@ -245,12 +245,7 @@ impl Session {
     /// Sets `view`, the `DataItemTableView` of the item of `rec`. Gives whether it filters, and the filters `rec` held before:
     /// those stay on `rec` when it does not, else `rec` holds the view's filters in [`ITEM_VIEW_GROUP`], to put together with them
     /// ([`StartFilters`]).
-    fn set_item_view(
-        &mut self,
-        rec: &Rec,
-        t: &al_data::TableDef,
-        view: &str,
-    ) -> Result<(bool, FilterSet), Signal> {
+    fn set_item_view(&mut self, rec: &Rec, t: &al_data::TableDef, view: &str) -> Result<(bool, FilterSet), Signal> {
         let kept = rec.borrow().filters.clone();
         let clauses = crate::views::view_clauses(view);
         // A view that only filters keeps the key and direction a SetTableView gave the item (corpus
