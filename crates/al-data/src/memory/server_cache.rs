@@ -6,7 +6,8 @@
 use Kind::*;
 use std::collections::BTreeMap;
 
-/// A read method, as the cells tell them apart. A `FindSet` is a `Set` until its `Next` came to the end (`WholeSet`).
+/// A read method, as the cells tell them apart, the first seven in the order of [`cells`]. The others are what a `Set` or a `Get` came
+/// to be.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
     Count,
@@ -14,10 +15,24 @@ pub enum Kind {
     Get,
     FindFirst,
     FindLast,
+    /// `Find('-')`.
     Find,
-    WholeSet,
+    /// A `FindSet` without a `Next`.
     Set,
+    /// A `FindSet` that `Next` read to its end, of at most [`SMALL_SET`] rows.
+    WholeSet,
+    /// The same of [`LARGE_SET`] rows or more.
+    LargeSet,
+    /// A `FindSet` with a `Next`, not at its end.
+    HalfSet,
+    /// A `Get` of a key no row has.
+    Missing,
 }
+
+/// The most rows of a FindSet read to its end that answer as a small table does (FindSetToEnd_1000Rows, corpus PR 2939).
+const SMALL_SET: u32 = 1000;
+/// The fewest rows known to answer less (FindSetToEnd_5000Rows, corpus PR 2939). No count between the two has a cell.
+const LARGE_SET: u32 = 5000;
 
 /// How the read looked at the table.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -27,7 +42,7 @@ pub enum View {
     Plain,
     Browse,
     Snapshot,
-    /// Filtered, by a filter group or a FlowFilter too.
+    /// Filtered.
     Filter,
     /// Marked, or under ReadIsolation ReadUncommitted: the same cells.
     Mark,
@@ -39,7 +54,7 @@ pub enum View {
     RecordRef,
 }
 
-/// One read. `key`: what a Get asked for. `found`: it returned a row, or a Count above 0, or an IsEmpty false.
+/// One read. `key`: what a Get asked for, or the row a filter of a FindFirst or FindLast keeps by its primary key. `found`: it returned a row, or a Count above 0, or an IsEmpty false.
 #[derive(Debug, Clone)]
 pub struct Read<K> {
     pub kind: Kind,
@@ -75,8 +90,8 @@ pub struct Cached<K> {
     complete: bool,
     /// The same for the Gets alone, from before the first row too.
     gets_complete: bool,
-    /// A FindSet went on to its next row and not to its end yet.
-    partial: bool,
+    /// The rows the last plain FindSet read so far. 0: none, or it came to its end, or the table was written since.
+    set_rows: u32,
     /// The plain Find and FindSet of rows the subscriber that runs now made ([`Cached::subscriber_starts`]): the same again is
     /// answered, once a Commit ended the transaction the first one started (E_SAME_FD, E_SAME_FS, E_SAME_FS2).
     own: Kinds,
@@ -86,12 +101,14 @@ pub struct Cached<K> {
     /// The reads with [`View::Filter`], [`View::Mark`] or [`View::Key`], and whether one was [`View::Locking`].
     other: Kinds,
     locking: bool,
+    /// One of `found` was a read at Browse or Snapshot.
+    at_other_type: bool,
     /// The keys a Get asked for. `false`: a write since then that no cell has.
     gets: BTreeMap<K, bool>,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-struct Kinds(u8);
+struct Kinds(u16);
 
 impl Kinds {
     fn add(&mut self, kind: Kind) {
@@ -100,24 +117,37 @@ impl Kinds {
     fn has(self, kind: Kind) -> bool {
         self.0 & (1 << kind as u8) != 0
     }
-    fn any(self, kinds: &[Kind]) -> bool {
-        kinds.iter().any(|k| self.has(*k))
+    fn iter(self) -> impl Iterator<Item = Kind> {
+        let first = [Count, IsEmpty, Get, FindFirst, FindLast, Find, Set];
+        let all = first.into_iter().chain([WholeSet, LargeSet, HalfSet, Missing]);
+        all.filter(move |k| self.has(*k))
     }
     fn none_but(self, kind: Kind) -> bool {
         self.0 & !(1 << kind as u8) == 0
     }
 }
 
-/// The earlier plain reads that answer a later one, of a table with rows: the columns of the pair table. A Get is answered by its
-/// own key only.
-fn answered_by(later: Kind) -> &'static [Kind] {
-    match later {
-        Count => &[Count, WholeSet],
-        IsEmpty => &[IsEmpty, Count, FindFirst, FindLast, Find, WholeSet, Set],
-        Get => &[],
-        FindFirst => &[FindFirst, WholeSet],
-        FindLast => &[FindLast],
-        Find | WholeSet | Set => &[WholeSet],
+/// Whether a plain read of a table with rows answers a later one in the view `later`: a Count, IsEmpty, Get, FindFirst, FindLast,
+/// Find('-') and FindSet, in this order (corpus PR 2939: the pair table, FindSetToEnd_*, FindSetHalf_1000Rows, Mixed_After*, and the FILT
+/// cells of Table_* and Kind_*). `+` answered, `-` not, `?` no cell, `~` answered when it is a read of the row the Get asked for, else no
+/// cell. A plain Get is answered by one of its own key, whatever the table says.
+fn cells(later: View, earlier: Kind) -> &'static [u8; 7] {
+    match (later, earlier) {
+        (View::Plain, Count) => b"++-----",
+        (View::Plain, IsEmpty | Find | Set) => b"-+-----",
+        (View::Plain, Get | Missing) => b"-------",
+        (View::Plain, FindFirst) => b"-+-+---",
+        (View::Plain, FindLast) => b"-+--+--",
+        (View::Plain, WholeSet) => b"++-+-++",
+        (View::Plain, LargeSet) => b"++?-?--",
+        (View::Plain, HalfSet) => b"-+?-?--",
+        (View::Filter | View::Mark, Count | FindFirst | FindLast | WholeSet) => b"-----??",
+        (View::Filter, IsEmpty) => b"?-?????",
+        (View::Filter, Get) => b"--~~~??",
+        (View::Mark, Get) => b"--~--??",
+        (View::Key, Count | FindFirst | FindLast | WholeSet) => b"?+---??",
+        (View::Key, Get) => b"?-~--??",
+        _ => b"???????",
     }
 }
 
@@ -149,12 +179,13 @@ impl<K: Ord> Cached<K> {
         Cached {
             complete,
             gets_complete: true,
-            partial: false,
+            set_rows: 0,
             own,
             found,
             empty,
             other,
             locking: false,
+            at_other_type: false,
             gets: BTreeMap::new(),
         }
     }
@@ -182,11 +213,25 @@ impl<K: Ord> Cached<K> {
         (self.complete, self.gets_complete) = (false, false);
     }
 
-    /// The next row of a plain FindSet was read, or its end.
+    /// The next row of the last plain FindSet was read, or its end.
     pub fn next(&mut self, end: bool) {
-        self.partial = !end;
-        if end {
-            self.found.add(WholeSet);
+        match self.set_rows {
+            // The table was written on its way.
+            0 => return self.other_read(),
+            _ if !end => return self.set_rows += 1,
+            1..=SMALL_SET => self.found.add(WholeSet),
+            LARGE_SET.. => self.found.add(LargeSet),
+            _ => self.other_read(),
+        }
+        self.set_rows = 0;
+    }
+
+    /// What the last plain FindSet is by now, when it did not come to its end.
+    fn open_set(&self) -> Option<Kind> {
+        match self.set_rows {
+            0 => None,
+            1 => Some(Set),
+            _ => Some(HalfSet),
         }
     }
 
@@ -198,7 +243,7 @@ impl<K: Ord> Cached<K> {
     /// A committed write answers nothing any more, but a Get of a key it did not change, or of the row it deleted.
     pub fn written(&mut self, write: &Write<K>) {
         (self.found, self.empty, self.other, self.own) = Default::default();
-        (self.locking, self.partial) = Default::default();
+        (self.locking, self.at_other_type, self.set_rows) = Default::default();
         match write {
             Write::Modify(k) => _ = self.gets.remove(k),
             Write::Insert(k) => _ = self.gets.get_mut(k).map(|sure| *sure = false),
@@ -214,16 +259,13 @@ impl<K: Ord> Cached<K> {
         let three = matches!(read.kind, Count | FindFirst | FindLast);
         let same = self.found.has(read.kind);
         match read.view {
-            View::Plain => self.answers_plain(read),
+            View::Plain | View::Filter | View::Mark | View::Key => self.answers_by_cells(read),
             View::Browse if three && same => Answer::Known(true),
             View::RecordRef if read.kind == IsEmpty && same => Answer::Known(true),
             // A FindSet of no row after a plain one of no row (corpus-pr2655:"LT COS Tests"/CompanyOpen_AfterRecordRefRead_TransactionTypes,
             // after the FINDSET cells of the same codeunit).
             View::RecordRef if read.kind == Set && !read.found && self.empty.has(Set) => Answer::Known(true),
-            View::Snapshot if (three && same) || (read.kind == Count && self.is_untouched()) => Answer::Known(false),
-            View::Filter | View::Mark | View::Key
-                if three && same && self.other == Kinds::default() && !self.locking =>
-            {
+            View::Snapshot if (self.complete && three && same) || (read.kind == Count && self.is_untouched()) => {
                 Answer::Known(false)
             }
             _ => Answer::NotMeasured,
@@ -231,27 +273,39 @@ impl<K: Ord> Cached<K> {
     }
 
     fn is_untouched(&self) -> bool {
-        self.complete && self.empty.0 | self.found.0 | self.other.0 == 0 && !self.locking && self.gets.is_empty()
+        let nothing = self.empty.0 | self.found.0 | self.other.0 == 0 && self.set_rows == 0;
+        self.complete && nothing && !self.locking && self.gets.is_empty()
     }
 
-    fn answers_plain(&self, read: &Read<K>) -> Answer {
-        let kind = read.kind;
+    fn answers_by_cells(&self, read: &Read<K>) -> Answer {
+        let (kind, plain) = (read.kind, read.view == View::Plain);
         let asked = read.key.as_ref().and_then(|k| self.gets.get(k));
-        let known = match kind {
-            Find | Set if self.own.has(kind) => true,
-            Get => asked == Some(&true),
-            _ => self.found.any(answered_by(kind)) || self.answered_empty(kind),
-        };
-        if known {
+        let own_row = asked == Some(&true);
+        if plain && (self.own.has(kind) || (kind == Get && own_row) || self.answered_empty(kind)) {
             return Answer::Known(true);
         }
         let three = matches!(kind, Count | FindFirst | FindLast);
+        let column = if kind == WholeSet { Set } else { kind } as usize;
+        let cell = |earlier| match cells(read.view, earlier)[column] {
+            // Two methods were measured with a view that keeps the row, the same method with one that drops it too.
+            _ if !plain && !read.found && !(three && earlier == kind) => b'?',
+            b'~' if own_row => b'+',
+            b'~' => b'?',
+            cell => cell,
+        };
+        let earlier: Vec<u8> = self.found.iter().chain(self.open_set()).map(cell).collect();
+        if !plain && (self.at_other_type || earlier.is_empty()) {
+            return Answer::NotMeasured;
+        }
+        if earlier.contains(&b'+') {
+            return Answer::Known(true);
+        }
         let empty = self.empty == Kinds::default();
         // A read under a lock left nothing for these (the Lock_ cells of "LT CTX Tests" ran before the Read_ cells).
-        let locking = !self.locking || three || matches!(kind, Find | WholeSet | Set);
-        let other = self.other == Kinds::default() || (three && self.other.none_but(kind));
+        let locking = !self.locking || (plain && !matches!(kind, IsEmpty | Get));
+        let other = self.other == Kinds::default() || (plain && three && self.other.none_but(kind));
         let gets = kind != Get || (self.gets_complete && asked != Some(&false));
-        match self.complete && !self.partial && gets && empty && locking && other {
+        match self.complete && !earlier.contains(&b'?') && gets && empty && locking && other {
             true => Answer::Known(false),
             false => Answer::NotMeasured,
         }
@@ -266,10 +320,7 @@ impl<K: Ord> Cached<K> {
     /// The read was made.
     pub fn note(&mut self, read: Read<K>) {
         let three = matches!(read.kind, Count | FindFirst | FindLast);
-        // Another FindSet of the table: the one before it never came to its end.
-        if matches!(read.kind, WholeSet | Set) && std::mem::take(&mut self.partial) {
-            self.other_read();
-        }
+        self.at_other_type |= matches!(read.view, View::Browse | View::Snapshot);
         if read.view == View::Plain && read.found && matches!(read.kind, Find | Set) {
             self.own.add(read.kind);
         }
@@ -280,10 +331,20 @@ impl<K: Ord> Cached<K> {
             View::Filter | View::Mark | View::Key | View::RecordRef => self.other_read(),
             View::Plain | View::Browse | View::Snapshot => match (read.kind, read.key) {
                 // The Get cells at Browse and Snapshot of "LT CTX Tests" ran before Read_GET_U, whose Get was answered.
-                (Get, Some(key)) => _ = self.gets.insert(key, true),
+                (Get, Some(key)) => {
+                    self.gets.insert(key, true);
+                    self.found.add(if read.found { Get } else { Missing });
+                }
+                (Set, _) if read.found && read.view == View::Plain => {
+                    self.open_set().into_iter().for_each(|k| self.found.add(k));
+                    self.set_rows = 1;
+                }
                 // Which FindSet or IsEmpty at Browse or Snapshot answers a plain one has no cell.
                 (IsEmpty, _) if read.view != View::Plain => self.other_read(),
-                (Get, None) => self.gets_complete = false,
+                (Get, None) => {
+                    self.found.add(Missing);
+                    self.gets_complete = false;
+                }
                 (Find, _) if !read.found => self.other_read(),
                 (WholeSet, _) if !read.found => self.empty.add(Set),
                 (kind, _) if read.found => self.found.add(kind),

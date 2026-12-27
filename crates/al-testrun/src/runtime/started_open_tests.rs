@@ -1071,6 +1071,12 @@ fn a_set_after_a_read_in_another_view_or_of_many_rows() {
         (1001, to_end, "O.Reset(); if O.FindFirst() then;", opens),
         (5000, to_end, "O.Reset(); if O.FindFirst() then;", "false:"),
         (5000, to_end, "O.Reset(); if O.Count() = 5000 then;", opens),
+        (
+            1,
+            "if O.Count() = 1 then;",
+            "O.ReadIsolation := IsolationLevel::UpdLock; if O.Count() = 1 then;",
+            "false:",
+        ),
     ] {
         let got = set_after_read(&rows_and(n, before), &format!("{one} {read}"));
         assert!(got.starts_with(answer), "{n} rows, {before} | {read}: {got}");

@@ -49,6 +49,14 @@ fn kind_of(method: RecordOp, args: &[Value], value: &Value) -> Option<(Kind, boo
     })
 }
 
+/// The row the one filter keeps: a single value on the only field of the primary key.
+fn row_of_filter(t: &TableDef, r: &RecordState) -> Option<Vec<Value>> {
+    match (&r.filters[..], &t.keys[0][..]) {
+        ([f], [key]) if f.field == *key => Some(vec![crate::platform::mat::single_value_of(&f.expr)?]),
+        _ => None,
+    }
+}
+
 impl Session {
     /// The record method `method` on the database record `rec` ended with `done`: notes for the server's data cache what it was.
     /// Whether that decided if the transaction started, which only a subscriber of a started session's OnCompanyOpen asks. `false`:
@@ -92,6 +100,9 @@ impl Session {
         if !Self::is_read_call(method) {
             return Reached::Nothing;
         }
+        if !self.is_table_of_the_cells(t) {
+            return Reached::OtherRead;
+        }
         let set = self.started_open.sets.is_of(t.object, rec);
         if set && method != RecordOp::Next {
             self.started_open.sets.0.remove(&t.object);
@@ -120,9 +131,19 @@ impl Session {
             Kind::Get if found => Some(t.primary_key(&rec.borrow().fields)),
             // An omitted key field has its blank value.
             Kind::Get => self.get_key(rec, t, args, false).ok().map(|k| k.pk),
+            Kind::FindFirst | Kind::FindLast if view == View::Filter => row_of_filter(t, &rec.borrow()),
             _ => None,
         };
         Reached::Read(Read { kind, view, key, found })
+    }
+
+    /// Whether `t` is an app's table that no other app extends. The server computes the rows of a virtual table, every session reads
+    /// the system tables (Table_INT and Table_USER, corpus PR 2939), and an extension by another app has no cell.
+    fn is_table_of_the_cells(&self, t: &TableDef) -> bool {
+        let program = &self.engine.program;
+        let object = &program.objects[t.object as usize];
+        object.id.is_some_and(|id| id < crate::hostvalues::SYSTEM_ID)
+            && crate::translations::extensions_of(program, object).all(|e| e.app == object.app)
     }
 
     fn server_write(method: RecordOp, t: &TableDef, r: &RecordState, done: &Result<Value, Signal>) -> Reached {
@@ -167,14 +188,9 @@ impl Session {
         {
             return None;
         }
-        let steps = [
-            !r.filters.is_empty(),
-            r.marked_only,
-            isolation != 0,
-            other_key,
-            at != TRANSACTION_TYPE_UPDATE_NO_LOCKS,
-        ];
-        if steps.into_iter().filter(|s| *s).count() > 1 {
+        let steps = [!r.filters.is_empty(), r.marked_only, isolation != 0, other_key];
+        let steps = steps.into_iter().filter(|s| *s).count();
+        if steps + usize::from(at != TRANSACTION_TYPE_UPDATE_NO_LOCKS) > 1 || (own_view && steps > 0) {
             return None;
         }
         match (isolation, at) {
@@ -186,11 +202,8 @@ impl Session {
             (_, UPDATE | REPORT) => {
                 matches!(method, RecordOp::Get | RecordOp::FindSet | RecordOp::Next).then_some(View::Locking)
             }
-            _ if other_key => match method {
-                RecordOp::Count => Some(View::Plain),
-                RecordOp::FindFirst | RecordOp::FindLast => Some(View::Key),
-                _ => None,
-            },
+            _ if other_key && method == RecordOp::Count => Some(View::Plain),
+            _ if other_key => Some(View::Key),
             _ if r.marked_only => Some(View::Mark),
             _ if !r.filters.is_empty() => Some(View::Filter),
             _ if own_view => Some(View::RecordRef),
