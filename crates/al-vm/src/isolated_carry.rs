@@ -54,6 +54,11 @@ impl Session {
         }
     }
 
+    /// Every key a `Set`, `SetEncrypted` or `Delete` changed since the baseline, also one that is back as it was.
+    pub fn isolated_keys_touched(&self) -> impl Iterator<Item = &Slot> {
+        self.access_notes.isolated_one_change.keys()
+    }
+
     /// The keys followed by key, each with one change since the baseline that `start` was taken at:
     /// - set in a test method body: Module scope, absent at `start` (corpus-pr2934:"SVT Reader");
     /// - set in the OnRun trigger: Module or Company scope, absent at `start` (corpus-pr2941:"LT ISC Hub Reader");

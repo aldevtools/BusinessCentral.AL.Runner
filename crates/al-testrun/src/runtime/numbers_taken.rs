@@ -216,6 +216,14 @@ pub(super) fn disabled_unpinned(
         IsolatedKeys::All => session.isolated_keys_followed(start, true),
     };
     if let al_vm::SeqScope::Keys(slots) = &mut unpinned.iso {
+        // On 130450 BC rolls back what a test did to isolated storage, so a key that a test put back to how the codeunit
+        // found it is not what BC leaves: it counts as changed (tests/neighbors/bump-disabled-onrun-failed-writer).
+        if keys == IsolatedKeys::OnRun {
+            slots.extend(session.isolated_keys_touched().cloned());
+            if !slots.is_empty() {
+                unpinned.kinds = unpinned.kinds.with(al_vm::StorageKind::IsolatedStorage);
+            }
+        }
         let before = slots.len();
         slots.retain(|k| !followed_keys.contains(k));
         if slots.is_empty() && before > 0 {
