@@ -96,7 +96,10 @@ const MEASURED_PAIRS: [(u16, u16); 35] = [
     (OPEN | GET | CURR | NEW, OPEN),
     (INIT | OPEN | GET | NEW | DELETE, OPEN | GET | DELETE),
     (OPEN | GET, OPEN | GET),
-    (INIT | OPEN | CURR | NEW | DELETE, INIT | OPEN | GET | CURR | NEW | INSERT | DELETE),
+    (
+        INIT | OPEN | CURR | NEW | DELETE,
+        INIT | OPEN | GET | CURR | NEW | INSERT | DELETE,
+    ),
     (OPEN, INIT | OPEN | GET | CURR | NEW),
     (INIT | GET | CURR | NEW | DELETE, OPEN | GET | CURR | DELETE),
     (INIT | CURR, INIT | GET | CURR),
@@ -105,7 +108,10 @@ const MEASURED_PAIRS: [(u16, u16); 35] = [
     (GET | CURR, INIT | OPEN | GET | CURR | NEW | DELETE | CLOSE),
     (GET | NEW, OPEN | GET | CURR | NEW | INSERT | DELETE),
     (GET | NEW | DELETE, OPEN | GET | CURR | NEW | DELETE | CLOSE),
-    (INIT | OPEN | GET | CURR | NEW | DELETE, OPEN | CURR | NEW | INSERT | DELETE),
+    (
+        INIT | OPEN | GET | CURR | NEW | DELETE,
+        OPEN | CURR | NEW | INSERT | DELETE,
+    ),
     (GET | DELETE, OPEN | CURR | NEW | DELETE),
     (NEW | CURR, 0),
     (GET | MODIFY, 0),
@@ -131,9 +137,7 @@ fn trigger_set(p: &ir::Page) -> Option<u16> {
         .iter()
         .map(|t| &t.0)
         .chain(p.ext_triggers.iter().map(|t| &t.0))
-        .try_fold(0, |set, n| {
-            TRIGGER_BITS.iter().find(|t| t.0 == n).map(|t| set | t.1)
-        })
+        .try_fold(0, |set, n| TRIGGER_BITS.iter().find(|t| t.0 == n).map(|t| set | t.1))
 }
 
 /// The page triggers of a ListPart, extensions included, are among those the eight-trigger part declares.
