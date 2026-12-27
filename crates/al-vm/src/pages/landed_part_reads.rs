@@ -228,23 +228,6 @@ impl Session {
         Ok(Some(read_last.map_or(stands_on, |row| row.stored.clone())))
     }
 
-    /// Whether the key `part` is sorted by starts with a field its SubPageLink sets.
-    fn sorted_by_link_field(&self, host: &St, part: &St) -> Result<bool, Signal> {
-        let engine = self.engine();
-        let link = Self::tree_root(part)
-            .1
-            .and_then(|c| page_of(&engine, host).controls[c].part_link.as_ref());
-        let rec = self.page_rec(part);
-        let key = rec.borrow().key;
-        let table = self.table(&rec)?;
-        let first = table.keys[key].first();
-        Ok(link.is_some_and(|l| {
-            l.entries
-                .iter()
-                .any(|e| matches!(e, ir::LinkEntry::Field(f, _) if Some(f) == first))
-        }))
-    }
-
     /// The part `part` finds its row in its new view with `=><` from `row` and reads the rows around it; the read of the row it stands
     /// on stays pending after a read upward (NDPP1E/SLNK_OK_3 `SLNK[... 2R51 2R52 2R100] OK[2R51]`).
     pub(super) fn landed_part_from_row(&mut self, part: &St, row: Vec<Value>) -> Result<(), Signal> {
