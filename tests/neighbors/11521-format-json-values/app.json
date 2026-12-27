@@ -1,0 +1,11 @@
+{
+  "id": "7c1f9b52-3e64-4d08-b7a1-11521f0a0001",
+  "name": "Neighbors: Format of Json values",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "Cloud",
+  "idRanges": [{ "from": 79860, "to": 79869 }],
+  "dependencies": []
+}

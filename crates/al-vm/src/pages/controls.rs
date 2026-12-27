@@ -256,7 +256,7 @@ impl Session {
             self.note_parts_moved_by_code(&start)?;
             self.read_parts_turned_visible(st, &mut start)?;
         }
-        self.refresh_after_control_validate(st, idx, empty_view, update_asked)?;
+        self.refresh_after_control_validate(st, idx, empty_view, update_asked, start.new_line.take())?;
         if own_onvalidate {
             self.relink_parts_after_validate(st)?;
             self.refill_parts_after_host_validate(st, idx, &part_updates, update_asked || saved)?;
