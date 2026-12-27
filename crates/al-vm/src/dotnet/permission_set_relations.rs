@@ -3,7 +3,7 @@
 //! (scope System, 2000000252, `platform/permission_set_rel.rs`) and the Tenant Permission Set Rel. rows (scope Tenant,
 //! 2000000253) of the session.
 //!
-//! Measured by corpus PR 2029 on the three measured majors (assumption `permission-set-relations`;
+//! Measured by corpus PR 2029 (merged) on the three measured majors (assumption `permission-set-relations`;
 //! corpus-pr2029:"LT PS Perm Set Relations", corpus-pr2029:"LT PS Tenant Relations") and by the corpus-pr2423 cells
 //! named below on 27.6 only:
 //! - depth first walk; each node's relations are listed in the order of the related Role ID, then App ID, then scope; an item
@@ -29,22 +29,18 @@
 //!   O_SYS_PFX_* for space, `_`, `-`, `.`, `(`, a digit and the unmeasured `+`, `!`, `@`); equal Role IDs order the null
 //!   App ID before a non-null App ID in Tenant scope for every storable scope pair: null Tenant beside own System
 //!   (corpus-pr2029:"LT PS Tenant Relations"/T_Order and corpus-pr2423 cell O_TEN_EQ1), and both Tenant (O_TEN_EQ_TEN_TEN,
-//!   O_TEN_EQ_TEN_TEN_BASE). A Tenant relation row with the null App ID, the null Related App ID and Related Scope System fails on Insert with code
-//!   DB:Ok and the text `Das Feld "App-ID" darf für Berechtigungssätze des Bereichs "System" nicht leer sein.`
-//!   (O_TEN_EQ_SYS_TEN, O_TEN_EQ_SYS_TEN_BASE; the runner serves that error on Insert), so that pair cannot be stored; two
-//!   non-null App IDs and equal Role IDs in
-//!   System scope refuse. Two Tenant rows with one Role ID, one App ID, one related App ID and one related Role ID and
-//!   different Related Scope can both be stored, but the member fails with DB:RecordExists on that set (O_TEN_EQ2, all
-//!   measured on 27.6 only);
+//!   O_TEN_EQ_TEN_TEN_BASE; the corpus-pr2423 cells on 27.6 only). A Tenant row with Related Scope System and no Related App
+//!   ID refuses the walk of its set: BC raises on the measured inserts of such a row (`records/tenant_relation_insert.rs`),
+//!   and the runner still accepts others. Two non-null App IDs and equal Role IDs in System scope refuse;
 //! - only an unrestricted TestPermissions = Disabled session with no set assigned is served; a Restrictive test codeunit,
 //!   an active mock and any assigned set refuse;
 //! - a Tenant row answers none when the App ID argument is not the null App ID (corpus-pr2029:"LT PS Tenant Relations");
 //! - a Metadata set that extensions of other apps extend lists the includes of every extension with its own, merged and
 //!   ordered by Role ID (corpus-pr2029:"LT PS Other App Extensions" measured on the three majors for zero, one and two
-//!   extensions; corpus-pr2423 cells X_BASE0, X_BASE1, X_BASE2, X_TWOONE, X_TWOOWN, X_MIX, X_THREE, X_MANY, X_DUPB,
-//!   X_DUP2 and X_DUPX measured on 27.6 only for zero to five extensions across one to three apps, own-app and other-app
-//!   extensions alike); an include that the set and an extension, or two extensions, both name is one item, and an
-//!   extension that includes a set the base set excludes leaves the exclude.
+//!   extensions; corpus-pr2423 cells X_TWOONE, X_TWOOWN, X_MIX, X_THREE and X_MANY measured on 27.6 only for up to five
+//!   extensions across one to three apps, own-app and other-app extensions alike); an include that the set and an extension,
+//!   or two extensions, both name is one item, and an extension that includes a set the base set excludes leaves the
+//!   exclude (corpus-pr2029:"LT PS Other App Extensions" cells X_Dup_*).
 //!
 //! Version difference: a Metadata set asked with an App ID that is not the set's app. 27.5 and 28.5 ignore the argument (the
 //! root items echo it), 29.0 answers none (corpus-pr2029:"LT PS Perm Set Relations"/M_AppMismatch;
@@ -82,12 +78,12 @@ use std::cell::RefCell;
 use std::cmp::Ordering;
 use std::rc::Rc;
 
-/// The pin every member names: the assumption and the open corpus probe behind it.
-pub(super) const PIN: &str = "assumption permission-set-relations: corpus PR 2029 (open) cells LT PS Perm Set Relations, \
-    LT PS Tenant Relations and LT PS Other App Extensions on the three measured majors, and corpus PR 2423 (open, \
-    stacked on PR 2029) tests/al-language-onprem-dotnet/dotnet/permission-set-relations/LtPsR4Probe.al (codeunit \
-    99259 LT PS Probe R4), cells S_DEPTH_*, T_DEPTH_*, O_SYS_PFX, O_SYS_PFX_*, O_TEN_EQ1, O_TEN_EQ2, O_TEN_EQ_SYS_TEN, \
-    O_TEN_EQ_TEN_TEN, O_TEN_PFX and X_*, measured on 27.6 only";
+/// The pin every member names: the assumption and the corpus probes behind it.
+pub(super) const PIN: &str = "assumption permission-set-relations: corpus PR 2029 (merged, not pinned yet) cells LT PS Perm Set \
+    Relations, LT PS Tenant Relations and LT PS Other App Extensions on the three measured majors, and corpus PR 2423 (open) \
+    tests/al-language-onprem-dotnet/dotnet/permission-set-relations/LtPsR4Probe.al (codeunit 99259 LT PS Probe R4), cells \
+    S_DEPTH_*, T_DEPTH_*, O_SYS_PFX, O_SYS_PFX_*, O_TEN_EQ1, O_TEN_EQ_TEN_TEN, O_TEN_PFX, X_TWOONE, X_TWOOWN, X_MIX, X_THREE \
+    and X_MANY, measured on 27.6 only";
 
 const METADATA_REL: u32 = 2_000_000_252;
 const TENANT_REL: u32 = 2_000_000_253;
@@ -241,6 +237,16 @@ fn rel_rows(s: &mut Session, table: u32) -> Result<Vec<Rel>, Signal> {
             )));
             continue;
         }
+        // BC does not store this row for the measured inserts (`records/tenant_relation_insert.rs`; SUPER and SECURITY:
+        // corpus-pr2655:"LT TenantRel Super Write"/Insert_RelatedSuper_SystemScope). The runner still accepts some of them, so
+        // the walk has no measured answer.
+        if related_scope == SYSTEM && related_app == [0; 16] {
+            out.push(poison(format!(
+                "Tenant Permission Set Rel.: permission set '{role}' has a relation with Related Scope System and no Related \
+                 App ID (not pinned)"
+            )));
+            continue;
+        }
         out.push(Rel {
             role,
             app,
@@ -343,13 +349,12 @@ fn order(a: &Node, b: &Node) -> Result<Ordering, Signal> {
     if a.app != b.app {
         let one_null = a.app == null || b.app == null;
         if one_null {
-            // The Tenant relation table refuses a row with the null App ID, the null Related App ID and Related Scope System
-            // on Insert with code DB:Ok (corpus-pr2423 cells O_TEN_EQ_SYS_TEN and O_TEN_EQ_SYS_TEN_BASE; records.rs serves
-            // that error). Every Metadata row carries Related Scope System, so the null App ID there has that scope.
+            // Only the Metadata rows (SECURITY, SUPER) reach this with the null App ID in System scope: `rel_rows` refuses the
+            // walk of a Tenant row like that.
             let null_scope = if a.app == null { a.scope } else { b.scope };
             if null_scope == SYSTEM {
                 return refuse(
-                    "two related sets of one Role ID with the null App ID in System scope: the Tenant relation table refuses a null App ID row for System scope and their order was not measured",
+                    "two related sets of one Role ID, one of them with the null App ID in System scope: their order was not measured",
                 );
             }
         }
@@ -686,9 +691,14 @@ pub(super) fn get_permission_set_relations(
     Ok(object(PERMISSION_SET_RELATION_ARRAY, walk.items))
 }
 
+/// The state a member of the array or of an item reads. Each read marks the assumption: the object can outlive the test that
+/// called `GetPermissionSetRelations`.
 fn this_state<'a>(this: Option<&'a Rc<DotNetObject>>, type_name: &str) -> Result<&'a RefCell<Vec<Value>>, Signal> {
     match this.map(|o| &o.kind) {
-        Some(DotNetKind::Internal { type_name: t, state }) if t == type_name => Ok(state),
+        Some(DotNetKind::Internal { type_name: t, state }) if t == type_name => {
+            assume(Assumption::PermissionSetRelations);
+            Ok(state)
+        }
         _ => unsupported(format!("DotNet {type_name} member on something that is not one")),
     }
 }

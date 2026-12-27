@@ -206,6 +206,38 @@ fn only_an_unrestricted_session_is_served() {
 }
 
 #[test]
+fn each_read_of_the_array_or_an_item_is_an_assumed_pass() {
+    // The array can outlive the test that asked for it, so the read marks the test that reads.
+    use al_builtins::assumptions::take_hits;
+    let mut s = Session::new(crate::Engine::new(al_ir::Program::default(), vec![]));
+    let rel = Rel {
+        role: "LTPS A".into(),
+        app: [0; 16],
+        related_app: [0; 16],
+        related_role: "LTPS B".into(),
+        related_scope: TENANT,
+        kind: 0,
+        unserved: None,
+    };
+    let entry = item(&rel, TENANT, 0, [0; 16]);
+    let (Value::DotNet(array), Value::DotNet(entry)) =
+        (object(PERMISSION_SET_RELATION_ARRAY, vec![entry.clone()]), entry)
+    else {
+        panic!("not DotNet objects");
+    };
+    let mut marked = |f: super::super::registry::MemberFn, this: &Rc<DotNetObject>, args: &[Value]| {
+        take_hits();
+        assert!(f(&mut s, Some(this), args).is_ok());
+        take_hits().contains(&Assumption::PermissionSetRelations)
+    };
+    assert!(marked(length, &array, &[]), "Length");
+    assert!(marked(get_value, &array, &[Value::Integer(0)]), "GetValue");
+    for f in [role_id, app_id, scope, related_role_id, related_app_id, related_scope, relation_type, indent] {
+        assert!(marked(f, &entry, &[]), "item property");
+    }
+}
+
+#[test]
 fn the_role_argument_refuses_the_unmeasured_shapes() {
     assert!(role_argument("ltps root").is_ok());
     assert!(role_argument("").is_ok());

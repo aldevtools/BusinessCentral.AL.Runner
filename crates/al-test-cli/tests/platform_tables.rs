@@ -4014,6 +4014,11 @@ codeunit 50000 "T" { Subtype = Test; TestPermissions = Disabled;
     GlobalLanguage(1031);
     R."Related Role ID" := 'LTPS A'; R.Type := 0; R.Insert();
   end;
+  [Test] procedure TenantNullSystemRowWalkRefuses() var N: Guid; R: Record "Tenant Permission Set Rel.";
+  begin
+    R."Role ID" := 'LTPS NW'; R."Related App ID" := N; R."Related Role ID" := 'LTPS A'; R."Related Scope" := 0; R.Type := 1; R.Insert();
+    Call('LTPS NW', 1, 1);
+  end;
   [Test] procedure TenantEqualNamesBothTenantServed() var N: Guid; R: Record "Tenant Permission Set Rel."; S: Text; O: Guid;
   begin
     Evaluate(O, '22222222-2222-2222-2222-222222222222');
@@ -4065,6 +4070,8 @@ fn get_permission_set_relations_refuses_the_unmeasured_argument_and_row_shapes()
     passes(&o, "TenantNullSystemRowRefuses");
     // Not this error on BC (SUPER, SECURITY: another text, al-runner issue 10493) or not measured: the insert is accepted.
     passes(&o, "TenantNullSystemRowOtherShapes");
+    let why = not_run(&o, "TenantNullSystemRowWalkRefuses");
+    assert!(why.contains("Related Scope System and no Related App ID"), "{why}");
     assert!(
         not_run(&o, "TenantBadRelatedScopeRefuses").contains("Related Scope 2"),
         "{:?}",
