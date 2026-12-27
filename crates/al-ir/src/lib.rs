@@ -1491,6 +1491,32 @@ pub const REQUEST_PAGE_CAPTION_PROPERTY: &str = "RequestPage.Caption";
 /// it returns the expression's value as Text.
 pub const DATA_CAPTION_ROUTINE: &str = "__datacaption_0";
 
+/// The name of the routine the lowering makes from a control's `ShowMandatory` expression `expr`. The property itself stays
+/// the text (`PropVal::Lit`), so that no reader of control properties sees a new kind of value; a test that reads it finds the
+/// routine by this name (al-vm `pages/show_mandatory.rs`).
+pub fn show_mandatory_routine_name(expr: &str) -> String {
+    // FNV-1a: the name must be the same in every build.
+    let hash = expr.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |h, b| {
+        (h ^ u64::from(b)).wrapping_mul(0x100_0000_01b3)
+    });
+    format!("__showmandatory_{hash}")
+}
+
+impl Routine {
+    /// Whether the lowering made the routine from a `ShowMandatory` expression (`show_mandatory_routine_name`). The
+    /// property keeps its text, so nothing that asks what code an object holds counts such a routine.
+    pub fn is_show_mandatory(&self) -> bool {
+        self.name.starts_with("__showmandatory_")
+    }
+}
+
+impl Object {
+    /// The object's routines without those of `Routine::is_show_mandatory`.
+    pub fn written_routines(&self) -> impl Iterator<Item = &Routine> {
+        self.routines.iter().filter(|r| !r.is_show_mandatory())
+    }
+}
+
 /// A control property: written as a literal, or an expression compiled to a
 /// routine of the page.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
