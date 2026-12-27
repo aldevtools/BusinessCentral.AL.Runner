@@ -397,6 +397,52 @@ codeunit 54400 "NB39 Relations"
             Error('Wrong error text %1', GetLastErrorText);
     end;
 
+    // The shapes of that insert the refusal does not serve keep the accepted write: SUPER and SECURITY (another error on BC,
+    // al-runner issue 10493), Type Exclude, a used return value and another language.
+    [Test]
+    procedure SystemRelationWithoutApp_OtherInserts_Accepted()
+    begin
+        InsertSystemRelation('NB39 OTHER', 'SUPER', 0);
+        InsertSystemRelation('NB39 OTHER', 'SECURITY', 0);
+        InsertSystemRelation('NB39 OTHER', 'NB39 A', 1);
+        if not TryInsertSystemRelation('NB39 OTHER', 'NB39 B') then
+            Error('The insert answered false');
+        GlobalLanguage(1031);
+        InsertSystemRelation('NB39 OTHER', 'NB39 C', 0);
+    end;
+
+    // The walk that reaches a set with such a stored row refuses.
+    [Test]
+    procedure SystemRelationWithoutApp_Walk_Refused()
+    var
+        Null: Guid;
+    begin
+        InsertSystemRelation('NB39 NOAPP', 'NB39 A', 1);
+        Walk('NB39 NOAPP', Null, 1, 0);
+    end;
+
+    local procedure InsertSystemRelation(Role: Code[30]; RelatedRole: Code[30]; RelationType: Integer)
+    var
+        TenantRel: Record "Tenant Permission Set Rel.";
+    begin
+        TenantRel."Role ID" := Role;
+        TenantRel."Related Role ID" := RelatedRole;
+        TenantRel."Related Scope" := 0;
+        TenantRel.Type := RelationType;
+        TenantRel.Insert();
+    end;
+
+    local procedure TryInsertSystemRelation(Role: Code[30]; RelatedRole: Code[30]): Boolean
+    var
+        TenantRel: Record "Tenant Permission Set Rel.";
+    begin
+        TenantRel."Role ID" := Role;
+        TenantRel."Related Role ID" := RelatedRole;
+        TenantRel."Related Scope" := 0;
+        TenantRel.Type := 0;
+        exit(TenantRel.Insert());
+    end;
+
     // Equal Role IDs in Tenant scope where both related scopes are Tenant (review of PR 10443, round 4, HIGH 1): the null
     // App ID sorts first, measured on the local on-prem instance (probe-branch cell O_TEN_EQ_TEN_TEN).
     [Test]
