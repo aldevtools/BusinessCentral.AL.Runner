@@ -521,6 +521,28 @@ codeunit 50110 "WRN Tests"
     end;
 
     [Test]
+    [HandlerFunctions('Delta')]
+    procedure Empty_Open_StoredList_SqlCount()
+    var
+        Ws: TestPage "WRN Plain";
+        Before: Integer;
+    begin
+        Cfg.Setup(0, 0);
+        Ws.OpenView();
+        Ws.Close();
+        Commit();
+        Before := SessionInformation.SqlStatementsExecuted();
+        Ws.OpenView();
+        Message('%1', SessionInformation.SqlStatementsExecuted() - Before);
+    end;
+
+    [MessageHandler]
+    procedure Delta(Msg: Text[1024])
+    begin
+        Error('delta %1', Msg);
+    end;
+
+    [Test]
     procedure Kept_Action_AfterLast()
     var
         Ws: TestPage "WRN Sheet";
@@ -728,28 +750,6 @@ codeunit 50110 "WRN Tests"
         Ws.First();
         Ws.RowKey.AssertEquals(101);
         Ws.Close();
-    end;
-
-    [Test]
-    [HandlerFunctions('Delta')]
-    procedure Empty_Open_StoredList_SqlCount()
-    var
-        Ws: TestPage "WRN Plain";
-        Before: Integer;
-    begin
-        Cfg.Setup(0, 0);
-        Ws.OpenView();
-        Ws.Close();
-        Commit();
-        Before := SessionInformation.SqlStatementsExecuted();
-        Ws.OpenView();
-        Message('%1', SessionInformation.SqlStatementsExecuted() - Before);
-    end;
-
-    [MessageHandler]
-    procedure Delta(Msg: Text[1024])
-    begin
-        Error('delta %1', Msg);
     end;
 
     [Test]
