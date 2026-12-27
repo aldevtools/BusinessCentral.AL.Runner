@@ -1,7 +1,5 @@
-//! The statement path of the by-value Validate hand-on (assumption `by-value-validate-hand-on`) per BC major
-//! (`al_version::by_value_validate_statement_served`): measured on BC 29 only (corpus PR 2060, open, the legs of the older majors
-//! have not run). BC 27 and 28 keep main's answer, BC 29 serves the fresh copy and marks the entry, a later major serves the
-//! same answer and marks `version-inherits-nearest-measured` on the read of the copy's view as well (ADR-015 3.4).
+//! The statement path of the by-value Validate hand-on (assumption `by-value-validate-hand-on`) on every BC major: it has no
+//! version gate.
 
 use al_builtins::assumptions::{Assumption, take_hits};
 use al_builtins::native::Signal;
@@ -90,27 +88,13 @@ fn run(bc: &str) -> (Result<(), Signal>, Vec<Assumption>) {
     (r, take_hits())
 }
 
+/// Every major serves the copy: the cells of corpus PRs 2060 and 2268 pass on BC 27.5, 28.5 and 29.0 (corpus CI run
+/// 51279066786). A later major serves it too, under the entry.
 #[test]
-fn bc_27_and_28_keep_main() {
-    for bc in ["27.5", "28.5"] {
+fn every_major_serves_the_copy_under_the_entry() {
+    for bc in ["27.5", "28.5", "29.0", "30"] {
         let (r, hits) = run(bc);
-        assert!(matches!(r, Err(Signal::Unsupported(_))), "BC {bc}: {r:?}");
-        assert!(!hits.contains(&Assumption::ByValueValidateHandOn), "BC {bc}: {hits:?}");
+        assert!(r.is_ok(), "BC {bc}: {r:?}");
+        assert!(hits.contains(&Assumption::ByValueValidateHandOn), "BC {bc}: {hits:?}");
     }
-}
-
-#[test]
-fn bc_29_serves_the_copy_and_marks_the_entry_only() {
-    let (r, hits) = run("29.0");
-    assert!(r.is_ok(), "{r:?}");
-    assert!(hits.contains(&Assumption::ByValueValidateHandOn), "{hits:?}");
-    assert!(!hits.contains(&Assumption::VersionInheritsNearestMeasured), "{hits:?}");
-}
-
-#[test]
-fn bc_30_serves_the_copy_and_marks_the_entry_and_the_inheritance() {
-    let (r, hits) = run("30");
-    assert!(r.is_ok(), "{r:?}");
-    assert!(hits.contains(&Assumption::ByValueValidateHandOn), "{hits:?}");
-    assert!(hits.contains(&Assumption::VersionInheritsNearestMeasured), "{hits:?}");
 }

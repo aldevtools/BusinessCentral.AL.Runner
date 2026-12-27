@@ -120,8 +120,7 @@ impl Session {
         // The hand-on of a Validate statement: the row of Rec and of the record handed on came from a source the cells have, and
         // the page whose Rec it is, if any, opened on a route the cells have (`Session::validate_rec_measured`).
         let validated = || {
-            (self.validate_statement_measured()
-                && self.validate_rec_measured(&rec)
+            (self.validate_rec_measured(&rec)
                 // xRec handed on from a page's action: no page cell hands xRec on (the xRec cells run from codeunits and tables).
                 && !(handed(callee.xrec_slot) && self.validate_runs_under_page_code())
                 && source.borrow().row_source.is_measured())
@@ -178,32 +177,10 @@ impl Session {
             && self.every_page_holding_rec(rec, |s| self.page_has_hand_on_cell(s, temporary))
     }
 
-    /// What the target's BC major says of the cells of the Validate statement (`al_version::by_value_validate_statement_served`):
-    /// measured on BC 29 only, the legs of corpus PR 2060 on BC 27 and 28 have not run, so those two keep main's answer and a later
-    /// major inherits BC 29's.
-    fn validate_statement_resolved(&self) -> al_version::Resolved<bool> {
-        let major = self.engine.target.as_ref().map_or(29, |t| t.bc.major);
-        al_version::by_value_validate_statement_served(major)
-    }
-
-    /// Whether the statement path is served on the target's major (inherited answers included; the read of the copy's view marks
-    /// the inheritance, `Session::mark_hand_on_view_read`).
-    fn validate_statement_measured(&self) -> bool {
-        self.validate_statement_resolved().value
-    }
-
-    /// The read of a copy's view that marks `by-value-validate-hand-on` also marks `version-inherits-nearest-measured` when the
-    /// target's major inherits the answer (ADR-015 3.4).
+    /// Marks the assumptions a copy holds when its view is read.
     pub(crate) fn mark_view_assumptions(&self, assumed: &std::collections::BTreeSet<Assumption>) {
         for &a in assumed {
-            self.mark_hand_on_view_read(a);
-        }
-    }
-
-    fn mark_hand_on_view_read(&self, a: Assumption) {
-        assumptions::assume(a);
-        if a == Assumption::ByValueValidateHandOn {
-            assumptions::inherited_in(self.engine.target.as_ref(), self.validate_statement_resolved());
+            assumptions::assume(a);
         }
     }
 
