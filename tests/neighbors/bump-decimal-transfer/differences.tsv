@@ -1,0 +1,2 @@
+# key	entry
+NB DKY Transfer Tests::SourceFilter_TwentyDecimals_RowWrittenLong	ASSUMED decimal-column-cuts-twenty-places (changed by the stored value, corpus pull request 2655, merged, "DKR Stored Value Tests" Insert_EveryColumnKeyOrNotHoldsTwentyDecimals; no corpus case measures the filter of a DataTransfer)

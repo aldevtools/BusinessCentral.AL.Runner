@@ -265,7 +265,8 @@ codeunit 97982 "NB DKY Tests"
     end;
 }
 
-// Shapes no cell measures: main answers them and the head keeps main's answer (an uncut compare of the value, or the plain shape's refusal).
+// Other writers, filter forms and readers of the same columns: a database table stores and compares the value cut to 20 decimals (corpus PR 2547,
+// merged: codeunits "Dec Key PK Tests", "Dec Key Unique Tests" and "Dec Key Plain Key Tests"), a temporary table keeps every decimal.
 codeunit 97983 "NB DKY Main Tests"
 {
     Subtype = Test;
@@ -316,7 +317,7 @@ codeunit 97983 "NB DKY Main Tests"
         Is('Yes', Format(R.Get(Hit())));
     end;
 
-    // The primary key range read by FindSet and FindLast (not cut: DecimalKeyCutPk.al range_findset, range_findlast)
+    // One long value on the whole primary key, read by FindSet and FindLast: no row (corpus PR 2547 "Dec Key PK Tests"/Read_SetRange_28Decimals)
     [Test]
     procedure Pk_SetRange_L28_FindSetAndFindLast()
     var R: Record "NB DKY Pk";
@@ -357,7 +358,8 @@ codeunit 97983 "NB DKY Main Tests"
         Is('No', Format(R.FindLast()));
     end;
 
-    // SetRange with two different values on the primary key: both ends are compared cut (cells `R_rngto_28`, `R_rngfrom_28`)
+    // SetRange with two different values on the primary key: both ends are compared cut (corpus PR 2547 "Dec Key PK Tests"/Read_RangeUpTo_28Decimals
+    // and Read_RangeFrom_28Decimals)
     [Test]
     procedure Pk_SetRangeTwoValues_Count()
     var R: Record "NB DKY Pk";
@@ -377,7 +379,7 @@ codeunit 97983 "NB DKY Main Tests"
         Is('1', Format(R.Count()));
     end;
 
-    // A filter in a filter group other than 0 (cell `R_fg2_28` `count` 1)
+    // A filter in a filter group other than 0 (corpus PR 2547 "Dec Key PK Tests"/Read_FilterGroup2_28Decimals)
     [Test]
     procedure Pk_FilterGroupTwo_Count()
     var R: Record "NB DKY Pk";
