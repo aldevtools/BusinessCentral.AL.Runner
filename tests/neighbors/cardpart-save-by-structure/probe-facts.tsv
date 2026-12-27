@@ -1,0 +1,17 @@
+# axis	value	cell
+host page extensions	1	corpus-pr2104:page:"Probe Packing Document"
+host page extensions	0	NOT MEASURED al-runner issue 12295
+fields the extension adds	1 field bound to a table field	corpus-pr2104:page:"Probe Packing Document"
+other parts beside the CardPart	2	corpus-pr2104:page:"Probe Packing Document"
+other parts beside the CardPart	0	NOT MEASURED al-runner issue 12295
+other parts beside the CardPart	1	NOT MEASURED al-runner issue 12295
+other parts beside the CardPart	3	NOT MEASURED al-runner issue 12295
+place of the other parts	one before, one after	corpus-pr2104:page:"Probe Packing Document"
+pages the other parts show	the same ListPart	corpus-pr2104:page:"Probe Packing Document"
+host OnAfterGetCurrRecord	declared	corpus-pr2104:page:"Probe Packing Document"
+host OnAfterGetCurrRecord	absent	NOT MEASURED al-runner issue 12295
+host OnAfterGetRecord	absent	corpus-pr2104:page:"Probe Packing Document"
+CardPart UpdatePropagation	Both	corpus-pr2104:page:"Probe Packing Document"
+host opened by	OpenNew, saved	corpus-pr2373:"PAG OpenNew Drilldown Tests"/Scan_NoFieldRead_UsesSecondPackage
+test write after the drilldown	Value	corpus-pr2373:"PAG OpenNew Drilldown Tests"/Scan_NoFieldRead_UsesSecondPackage
+object and member names	corpus names	corpus-pr2104:page:"Probe Packing Document"

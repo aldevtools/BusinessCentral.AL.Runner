@@ -402,29 +402,34 @@ impl Session {
         );
     }
 
-    /// The structure the OpenNew reread is served on: no subscriber on the host or its extensions, which have no code
-    /// or property, modify no control and only add controls bound to table fields; a scan control with OnValidate; no
-    /// OnAfterGetRecord on the host and no hidden part. Every part control of the page beside the drilldown's (control
-    /// `link`) is shown, linked without a provider and open as a list without OnAfterGetRecord, OnAfterGetCurrRecord
-    /// or subscriber.
+    /// The structure the OpenNew reread is served on, the one corpus PRs 2104 and 2373 measured (their host page
+    /// "Probe Packing Document"; object and member names are free): exactly one page extension, which has no code,
+    /// property or subscriber, modifies no control and adds exactly one field bound to a table field; a host with
+    /// OnAfterGetCurrRecord, without OnAfterGetRecord, subscriber or hidden part; a scan control with OnValidate;
+    /// exactly two part controls beside the drilldown's (control `link`), one before and one after it, showing the
+    /// same page, each shown, linked without a provider and open as a ListPart without OnAfterGetRecord,
+    /// OnAfterGetCurrRecord or subscriber. Any other host keeps its old row (al-runner issue 12295).
     fn saved_scan_document(&self, host: &St, link: usize, scan: usize) -> bool {
         let engine = self.engine();
         let object = host.borrow().object as usize;
         let page = page_of(&engine, host);
-        let extended = page.extensions.iter().any(|ext| {
-            let layout = &engine.program.objects[*ext];
-            layout.written_routines().next().is_some()
-                || !layout.properties.is_empty()
-                || engine.events.any_subscriber_of(*ext)
-        });
-        let layout_only = page.controls.iter().all(|c| {
-            c.ext_modifies.is_empty()
-                && c.ext_replaced.is_empty()
-                && c.caption_modifies.is_empty()
-                && (c.owner.is_none() || matches!(c.binding, ir::Binding::Field(_)))
-        });
-        if extended
-            || !layout_only
+        let [ext] = page.extensions.as_slice() else {
+            return false;
+        };
+        let layout = &engine.program.objects[*ext];
+        let added: Vec<_> = page.controls.iter().filter(|c| c.owner.is_some()).collect();
+        let one_field = matches!(added.as_slice(), [c] if c.kind == ir::ControlKind::Field
+            && matches!(c.binding, ir::Binding::Field(_)));
+        let unmodified = page
+            .controls
+            .iter()
+            .all(|c| c.ext_modifies.is_empty() && c.ext_replaced.is_empty() && c.caption_modifies.is_empty());
+        if layout.written_routines().next().is_some()
+            || !layout.properties.is_empty()
+            || engine.events.any_subscriber_of(*ext)
+            || !one_field
+            || !unmodified
+            || !self.declares(host, "onaftergetcurrrecord")
             || engine.events.any_subscriber_of(object)
             || !page
                 .controls
@@ -449,12 +454,19 @@ impl Session {
             i = parent;
         };
         let parts = host.borrow().parts.clone();
-        let mut others = page
+        let others: Vec<_> = page
             .controls
             .iter()
             .enumerate()
-            .filter(|(i, c)| c.part_page.is_some() && *i != link);
-        others.all(|(i, c)| {
+            .filter(|(i, c)| c.part_page.is_some() && *i != link)
+            .collect();
+        let [(before, first), (after, second)] = others.as_slice() else {
+            return false;
+        };
+        if !(*before < link && link < *after && first.part_page == second.part_page) {
+            return false;
+        }
+        others.iter().all(|&(i, c)| {
             let linked = c
                 .part_link
                 .as_ref()
@@ -463,6 +475,7 @@ impl Session {
                 && always_shown(i)
                 && parts.iter().any(|(at, child)| {
                     *at == i
+                        && self.engine.object_facts[child.borrow().object as usize].page_type_lower() == "listpart"
                         && self.is_list(child)
                         && !self.declares_or_ext_declares(child, "onaftergetrecord")
                         && !self.declares_or_ext_declares(child, "onaftergetcurrrecord")
