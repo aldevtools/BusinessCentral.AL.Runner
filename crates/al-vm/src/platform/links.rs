@@ -102,8 +102,8 @@ impl Session {
         })
     }
 
-    /// The platform moves record links with system rights: a set without any grant on Record Link renames (corpus:"LT Y19
-    /// Perm Writes" Y19_P1_Rename, rename_rim), so the session's sets do not apply (ADR-062).
+    /// The platform moves record links with system rights: a set without any grant on Record Link renames
+    /// (corpus:"LT Y19 Perm Writes" Y19_P1_Rename, rename_rim), so the session's sets do not apply (ADR-062).
     fn with_system_rights(&mut self, run: impl FnOnce(&mut Self) -> Result<(), Signal>) -> Result<(), Signal> {
         let sets = self.permissions.take();
         let done = run(self);
