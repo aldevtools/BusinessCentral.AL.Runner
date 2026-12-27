@@ -12,7 +12,7 @@ use crate::install::Opens;
 use al_sema::lower::Lowered;
 use al_vm::started_open::OpenStep;
 
-/// The steps, none when a subscriber cannot run: the session then goes on as if none had run.
+/// The steps; [`OpenStep::Refused`] alone when a subscriber cannot run.
 pub(crate) fn plan(lowered: &Lowered, events: &al_vm::events::Registry) -> Vec<OpenStep> {
     let taken = |o: usize| crate::install_orders::of_tested_or_partner_app(lowered, o);
     let raised = crate::login::events_raised_to(lowered, events, taken);
@@ -24,7 +24,7 @@ pub(crate) fn plan(lowered: &Lowered, events: &al_vm::events::Registry) -> Vec<O
         .subscribers
         .get(&(al_vm::events::COMPANY_TRIGGERS, "oncompanyopencompleted".to_string()));
     let is_completed = |s: (usize, usize)| completed.into_iter().flatten().any(|c| (c.object, c.routine) == s);
-    let blocked = |&(o, r): &(usize, usize)| crate::runtime::blocked_reason(lowered, o, r).is_some();
+    let blocked = |&(o, r): &(usize, usize)| crate::runtime::blocked_reason(lowered, o, r);
     let steps: Vec<OpenStep> = (order.into_iter())
         .filter_map(|slot| match slot {
             Opens::Subscriber(o, r) if is_completed((o, r)) => Some(OpenStep::Completed(o, r)),
@@ -39,11 +39,12 @@ pub(crate) fn plan(lowered: &Lowered, events: &al_vm::events::Registry) -> Vec<O
             }),
         })
         .collect();
-    let refused = steps.iter().any(|step| match step {
+    let refused = steps.iter().find_map(|step| match step {
         OpenStep::Open(o, r) | OpenStep::Completed(o, r) => blocked(&(*o, *r)),
         OpenStep::Initialization { subscribers, .. } | OpenStep::Login { subscribers, .. } => {
-            subscribers.iter().any(blocked)
+            subscribers.iter().find_map(blocked)
         }
+        OpenStep::Refused(why) => Some(why.clone()),
     });
-    if refused { Vec::new() } else { steps }
+    refused.map_or(steps, |why| vec![OpenStep::Refused(why)])
 }

@@ -536,16 +536,59 @@ fn the_stack_of_a_test_holds_the_calls_of_a_chain() {
     thread.expect("a thread").join().expect("the chains");
 }
 
-/// In a company-open subscriber that limit ends the open it is reached in, which counts as not run, and the chain goes on.
+/// A session further inside a chain whose company open is not served, at the limit of calls and in each other shape: the open of
+/// the session that the test starts is given back as a whole, and that session runs as if it had no subscriber.
 #[test]
-fn a_company_open_past_the_calls_of_a_chain_is_not_run() {
+fn an_open_that_is_not_served_inside_a_chain_gives_back_the_whole_chain() {
     on_test_stack(|| {
         let deep = nested_inserts("L.E := 'open'; L.Insert(); Commit(); if StartSession(I, Codeunit::Started) then;");
         let open = sub(50920, "OnCompanyOpen", "D.Left := 800; D.Insert();");
-        let out = started(&[deep, open.replace("I: Integer;", "D: Record Deep temporary;")]);
-        assert_eq!(out, "true:open;run;run;");
-        assert!(marked());
+        let past_the_calls = vec![deep, open.replace("I: Integer;", "D: Record Deep temporary;")];
+        let inside = |event: &str, act: &str| vec![chain(event, 2, &asked()), sub(50921, event, act)];
+        let shapes = [
+            ("calls", past_the_calls),
+            ("sleep", inside("OnCompanyOpen", "if L.Count() = 2 then Sleep(2000);")),
+            (
+                "sleep at the end",
+                inside("OnCompanyOpenCompleted", "if L.Count() = 2 then Sleep(2000);"),
+            ),
+            (
+                "statement form",
+                vec![
+                    chain("OnCompanyOpen", 1, STATEMENT),
+                    sub(50921, "OnCompanyOpen", "Error('no');"),
+                ],
+            ),
+            (
+                "company",
+                inside(
+                    "OnCompanyOpen",
+                    "if L.Count() = 2 then StartSession(I, 50904, 'Other');",
+                ),
+            ),
+        ];
+        let answers = shapes.map(|(shape, subs)| {
+            take_hit_bits();
+            let answer = started(&subs);
+            let assumed = marked() || hit_bits().has(Assumption::StartedSessionChain);
+            (shape, answer, assumed)
+        });
+        let given_back = |(shape, ..): &(&'static str, String, bool)| (*shape, "true:run;".to_string(), false);
+        assert_eq!(answers, answers.each_ref().map(given_back));
     });
+}
+
+/// The codeunit of a started session starts one whose company open is not served: that test is not run.
+#[test]
+fn a_codeunit_that_starts_a_session_with_an_unserved_open_is_refused() {
+    let next = "codeunit 50908 Next { trigger OnRun() var L: Record Seen; I: Integer; begin L.E := 'on'; L.Insert(); Commit(); if StartSession(I, Codeunit::Started) then; end; }";
+    let sleeps = sub(50920, "OnCompanyOpen", "if L.Count() > 0 then Sleep(2000);");
+    let blocked = sub(50920, "OnCompanyOpen", "Debugger.Deactivate();");
+    for open in [sleeps, blocked] {
+        let src = format!("{BASE} {next} {open}");
+        let end = call_starter(&mut session(&[("A", &[], &src, true)]), "StartNext");
+        assert!(matches!(end, Err(Signal::Unsupported(_))), "{open}: {end:?}");
+    }
 }
 
 /// A session that a company-open subscriber of a started session starts answers its host values as the first one does, with

@@ -24,6 +24,7 @@
 //! al-runtime-rs-probe-y30-session, session/lt-y30-startsession-isol-disabled/Y30StartSessionIsolDisabled.al).
 
 use super::*;
+use crate::started_open::Opened;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::builtin_id::ids;
 use al_builtins::native::unpinned_error_for;
@@ -288,7 +289,9 @@ impl Session {
         // A session's run is no run of the test: no cell of `runner_rollback::statements_kept` starts a session.
         self.runner_log_other_step(crate::storage_checkpoint::NotKept::SessionStart);
         let opened = self.run_started_open(value_used, from_open);
-        self.started_open.failed = opened == crate::started_open::Opened::Failed;
+        self.started_open.failed = opened == Opened::Failed;
+        // Only the session that the test starts goes on without its subscribers, as on a runner that raises to none.
+        let unserved = opened == Opened::NotServed && starter_in_background;
         // What decides the end of the codeunit starts after the open: a subscriber's write or Sleep is not the codeunit's.
         self.background_measured_at = self.store.mutations();
         let media_before: std::collections::HashSet<_> = self.media.objects.borrow().keys().copied().collect();
@@ -303,7 +306,7 @@ impl Session {
         // The guarded form: the run is a transaction of its own and commits when it succeeds.
         let started_at = self.waited_ms;
         let slept_before = self.slept_in_test;
-        let ran = match self.started_open.failed {
+        let ran = match self.started_open.failed || unserved {
             true => Ok(Value::Boolean(false)),
             false => self.codeunit_run(ids::CODEUNIT_RUN_3, None, &args, true),
         };
@@ -322,14 +325,12 @@ impl Session {
         // BgSessionMatrix.al runs are the ones that note themselves; every other write of the store is unmeasured).
         self.bg_write_check();
         let held_measured = held.is_none_or(|h| {
-            self.put_back_open_tx(h)
-                && opened == crate::started_open::Opened::Ran
-                && matches!(ran, Ok(Value::Boolean(true)))
+            self.put_back_open_tx(h) && opened == Opened::Ran && matches!(ran, Ok(Value::Boolean(true)))
         });
         self.background_session = starter_in_background;
         self.started_open.chain = starter_chain;
         // Its codeunit may have started one that did not open.
-        self.started_open.failed = opened == crate::started_open::Opened::Failed;
+        self.started_open.failed = opened == Opened::Failed;
         // How a session that started one ends when it fails is not measured.
         self.background_notes = BgNotes {
             unmeasured: starter_notes.unmeasured || from_codeunit,
@@ -369,6 +370,9 @@ impl Session {
         );
         if self.started_with_client() {
             self.application_areas = parked.application_areas;
+        }
+        if unserved {
+            return refuse("a session inside a chain of started sessions whose company open is not served");
         }
         if !held_measured && !matches!(ran, Err(Signal::Unsupported(_))) {
             return refuse(HELD);

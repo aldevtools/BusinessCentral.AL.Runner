@@ -2,7 +2,8 @@
 //! OnCompanyOpen (OnAfterInitialization before it), the login's OnAfterLogin and OnCompanyOpenCompleted to the subscribers of the plan the runner made
 //! (al-testrun `started_open.rs`), as the test session does (corpus-pr2655:"LT COS Tests", assumption
 //! `started-session-company-open`). An error of an OnAfterInitialization or OnCompanyOpen subscriber makes `StartSession` return false. A subscriber the
-//! runner refuses, and every shape no cell measured, leaves the session as if no subscriber had run.
+//! runner refuses, and every shape no cell measured, leaves the session the test starts as if no subscriber had run. In a session
+//! further inside a chain it refuses the start (`bgsession.rs`), which gives the open of the session the test starts back too.
 //!
 //! Entry points: [`Session::set_started_open`], [`Session::set_started_open_unknown`], `Session::run_started_open` (called by `bgsession.rs`).
 
@@ -30,6 +31,8 @@ pub enum OpenStep {
         publisher: (usize, usize),
         subscribers: Vec<(usize, usize)>,
     },
+    /// A subscriber cannot run, for this reason: the open is not served.
+    Refused(String),
 }
 
 /// What earlier code left that nobody knows, so that a test that reads it is not run (al-testrun `carry_after.rs` `watch_left`).
@@ -61,8 +64,10 @@ pub struct StartedOpen {
 /// How the open of a started session ended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Opened {
-    /// No subscriber ran, or what they did was undone.
-    NotRun,
+    /// The session's company open has no subscriber to run.
+    NoSubscriber,
+    /// The runner does not serve the open: what its subscribers did was undone.
+    NotServed,
     Ran,
     /// An OnAfterInitialization or OnCompanyOpen subscriber raised an error: the session does not start.
     Failed,
@@ -166,7 +171,7 @@ impl Session {
     pub(crate) fn run_started_open(&mut self, value_used: bool, from_open: bool) -> Opened {
         let plan = self.started_open.plan.clone();
         if plan.is_empty() {
-            return Opened::NotRun;
+            return Opened::NoSubscriber;
         }
         let storage_calls = self.take_storage_calls();
         let before = Before {
@@ -204,7 +209,7 @@ impl Session {
                 {
                     Opened::Failed
                 }
-                _ => Opened::NotRun,
+                _ => Opened::NotServed,
             };
             break;
         }
@@ -212,7 +217,7 @@ impl Session {
         let read_unknown = self.store.watch_window_end().is_some() || storage_calls.read(&unknown.storage);
         // A Sleep in a subscriber: neither the starter's time after it nor the Timeout of the call is measured.
         if read_unknown || self.slept_in_test != before.slept_in_test {
-            opened = Opened::NotRun;
+            opened = Opened::NotServed;
         }
         if opened == Opened::Ran {
             self.commit_before_completed_step();
@@ -221,12 +226,12 @@ impl Session {
         self.started_open.asks = asks;
         // Media of a session that ends with an error, and media an undo would have to take back, are not measured.
         let media_made = self.media.objects.borrow().len() != before.media.len();
-        if opened == Opened::NotRun || (opened == Opened::Failed && media_made) {
+        if opened == Opened::NotServed || (opened == Opened::Failed && media_made) {
             self.undo_started_open(before);
             self.company_open_assumed.set(read_before);
             take_hit_bits();
             add_hit_bits(hits);
-            return Opened::NotRun;
+            return Opened::NotServed;
         }
         let known = &before.trigger_setups.0;
         self.started_open.asked = (self.events.global_setups.keys().copied())
@@ -303,6 +308,7 @@ impl Session {
                 self.commit_before_completed_step();
                 self.raise_to(publisher.0, publisher.1, subscribers)
             }
+            OpenStep::Refused(why) => Err(Signal::unsupported(why.clone())),
         }
     }
 
