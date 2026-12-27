@@ -108,7 +108,8 @@ impl Session {
     /// A move over the rows the page held when `CurrPage.SaveRecord` stored the line, which it has not read again. First reads
     /// them from the first one on until one is in the view, else it goes to the first row of the view (the a_*S, b_SSetRank and
     /// b_NSSetRank0 cells); from the line of a page without OnAfterGetCurrRecord it reads nothing (the a_TR_*S cells). Next from
-    /// the last but one of them, when the last one left the view, reads that row and stays (the b_SSetRank cells); every other
+    /// the last but one of them, when the last one left the view, reads that row and stays on BC 28 and goes to the new line on 27
+    /// and 29 (the b_SSetRank cells, `al_version::list_new_line_next_stays_on_left_row`); every other
     /// step onto a row that left the view is not measured and refused. `false`, before anything ran: the moves of any other page
     /// answer.
     fn move_over_kept_rows(&mut self, st: &St, line: &mut FilterLine, how: PageMethod) -> Result<bool, Signal> {
@@ -159,6 +160,12 @@ impl Session {
         let stored = self.record_op(get, &probe, &mut held[to].clone())?;
         if how != PageMethod::Next || to + 1 != held.len() || !matches!(stored, Value::Boolean(true)) {
             return unsupported(UPDATE_ON_NO_ROW);
+        }
+        let target = self.engine.target.as_ref();
+        let stays = al_version::list_new_line_next_stays_on_left_row(target);
+        al_builtins::assumptions::inherited_in(target, stays);
+        if !stays.value {
+            return self.client_line(st, line).map(|()| true);
         }
         let left = probe.borrow().fields.to_vec();
         self.client_read(st, line, &left)?;

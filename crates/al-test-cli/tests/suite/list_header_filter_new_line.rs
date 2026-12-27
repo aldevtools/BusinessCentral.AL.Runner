@@ -1,7 +1,7 @@
 //! The steps after a header control's filter on the new-row line of a List that opened on an empty view (al-runner
 //! issue 11888, assumption `list-header-filter-new-line`): which of them carry the id, and what a step without a rule reads.
 
-use crate::record_copy_reports::{PASS, check, run};
+use crate::record_copy_reports::{PASS, check, run, run_with};
 
 const SRC: &str = r#"
 table 50101 "HF Key Row"
@@ -2161,6 +2161,11 @@ type StoreCell<'a> = (&'a str, (&'a str, &'a str), &'a str, &'a [(&'a str, &'a s
 
 /// Runs the cells; each passes with the id, or is refused where `refused` names the reason.
 fn store_cells(cells: &[StoreCell], refused: Option<&str>) {
+    store_cells_on(None, cells, refused);
+}
+
+/// `store_cells` on the BC version `bc` (none: the newest).
+fn store_cells_on(bc: Option<&str>, cells: &[StoreCell], refused: Option<&str>) {
     let table = |id: &str, name: &str, insert: &str| {
         let t = STORE_TABLE.replace("@ID@", id).replace("@TABLE@", name);
         t.replace("@INSERT@", insert)
@@ -2205,7 +2210,9 @@ fn store_cells(cells: &[StoreCell], refused: Option<&str>) {
     }
     src += "}\n";
     let want: Vec<_> = cells.iter().map(|c| (c.0, refused.unwrap_or(PASS), true)).collect();
-    check(&run(&src, "HS Tests"), &want);
+    let target = bc.map(|v| al_version::Target::for_bc(al_version::BcVersion::parse(v).unwrap()));
+    let setup = |e: &mut al_vm::Engine| e.target = target;
+    check(&run_with(&src, "HS Tests", setup), &want);
 }
 
 const TO_K001: (&str, &str) = ("First", "K001/:R1;R1;C1;");
@@ -2275,7 +2282,6 @@ fn a_row_the_table_code_moved_counts_with_its_stored_key() {
 fn save_record_alone_keeps_the_rows_the_page_holds() {
     let left = "/:R;A;a1A/x;R2;R1A/x;";
     let db = ("db", "K001A/0/x/0");
-    let read_and_stay = [("First", "K002/:R1;R2;R2;C2;"), ("Next", "K002/:R3;R2;R2;C2;")];
     store_cells(
         &[
             ("b_StoreS", PLAIN, "Save", &[("Act", left), TO_K001, TO_K002, db]),
@@ -2289,12 +2295,6 @@ fn save_record_alone_keeps_the_rows_the_page_holds() {
                     TO_K002,
                     ("db", "K001A/1/x/4"),
                 ],
-            ),
-            (
-                "b_SSetRank",
-                PLAIN,
-                "SaveRank",
-                &[("Act", left), read_and_stay[0], read_and_stay[1], db],
             ),
             (
                 "a_TR_3_BetS",
@@ -2322,6 +2322,29 @@ fn save_record_alone_keeps_the_rows_the_page_holds() {
         ],
         None,
     );
+}
+
+/// `SaveRecord` then a filter change that takes the row after the stored one out of the view: Next reads that row and stays on
+/// BC 28, and goes to the new line on 27 and 29 (corpus-pr2937:"NLA After Store Tests", b_SSetRank and b_NSSetRank).
+#[test]
+fn next_onto_a_row_a_filter_took_out_after_save_record_depends_on_the_version() {
+    let first = ("First", "K002/:R1;R2;R2;C2;");
+    let act = ("Act", "/:R;A;a1A/x;R2;R1A/x;");
+    let new = ("Act", "/new:R/new;A/new;a1A/x;R2;R1A/x;");
+    for (bc, plain, with_new) in [
+        ("28.5", "K002/:R3;R2;R2;C2;", "K002/:R3;R2;R2;C2;"),
+        ("27.5", "/:C;", "/new:N;C/new;"),
+        ("29.0", "/:C;", "/new:N;C/new;"),
+    ] {
+        store_cells_on(
+            Some(bc),
+            &[
+                ("b_SSetRank", PLAIN, "SaveRank", &[act, first, ("Next", plain)]),
+                ("b_NSSetRank", NEW_RECORD, "SaveRank", &[new, first, ("Next", with_new)]),
+            ],
+            None,
+        );
+    }
 }
 
 /// BC 28 series. Any `Update` next to the save, or `Rec.Insert` in the action: the page reads its list again.
