@@ -306,7 +306,7 @@ codeunit 75992 "LKN Tests"
     end;
 
     [Test]
-    procedure CodeLookup_DeleteAllInOnModify_NotRun()
+    procedure CodeLookup_DeleteAllInOnModify_ModifyThenDoesNotExist()
     var
         L: Record "LKN Line";
     begin
