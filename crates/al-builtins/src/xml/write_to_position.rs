@@ -446,21 +446,35 @@ pub(super) fn write_after_stop(
     })
 }
 
-/// Where a document or element that wrote `text` in `enc` at `start`, behind `mark` bytes of byte order mark, leaves the stream:
-/// behind the mark, the declaration and its CR LF when the declaration names an encoding (`DeclarationUtf8_Fresh`: WriteText('z')
-/// lands at byte 60, after 3 + 55 + 2; the same in every encoding, `W_P_*`, `W_L_*`, `W_X_*`), else where it stood (`W_N`, `W_PN`).
-fn position_after(start: usize, mark: usize, text: &str, enc: DeclaredEncoding, named: bool) -> usize {
-    if !named {
-        return start;
-    }
+/// What a document or element writes over the old bytes of `buf` from the stream's position, and the position it leaves the
+/// stream at: the one rule for both, the same for a Blob and a File. `lead`: the length of the declaration in `body`
+/// ([`declaration_len`]), when the document names an encoding in one of its own.
+/// - Without it the bytes stand together and the stream stays where it was (cells `W_N`, `O200_N`, `O200t_N`, `O200_E`).
+/// - With it the declaration goes over the old bytes, the root element to the end of the old content or, when that ends before
+///   it, right behind the declaration, and the stream stays at the root element. Old bytes between the two stay (`W_P_*`,
+///   `O48_P_w1252`: one byte, `O200_*`, `BigN_then_*`).
+fn over_old_bytes(buf: &crate::stream::BlobBuf, mark: &[u8], body: &[u8], lead: Option<usize>) -> (Vec<u8>, usize) {
+    let Some(lead) = lead else {
+        return ([mark, body].concat(), buf.write_pos);
+    };
+    let (declaration, root) = body.split_at(lead);
+    let end = buf.write_pos + mark.len() + lead;
+    let old = buf.bytes.get(end..).unwrap_or_default();
+    ([mark, declaration, old, root].concat(), end + old.len())
+}
+
+/// The bytes of the declaration `text` begins with, in `enc`, and of the line end the writer puts behind it when it indents. A
+/// line feed of the document itself stands behind the position (`O0_oL_w1252`, `O0_dL_w1252`).
+fn declaration_len(text: &str, enc: DeclaredEncoding, indent: bool) -> usize {
+    let end = text.find("?>").map_or(0, |i| i + 2);
     // The declaration is ASCII.
-    let lead = text.find("?>").map_or(0, |i| i + 2) + 2;
+    let chars = end + if indent { 2 } else { 0 };
     let width = match enc {
         DeclaredEncoding::Utf16 => 2,
         DeclaredEncoding::Utf32 => 4,
         _ => 1,
     };
-    start + mark + lead * width
+    chars * width
 }
 
 /// Whether the stream stands where a document left it behind its declaration, and nothing was written since: by [`write_ruled`],
@@ -485,34 +499,32 @@ pub(super) fn unmarked(stream: &Value) -> Result<bool, Signal> {
     Ok(buf.xml_position && buf.write_pos != 0)
 }
 
-/// Writes `text`, the serialised receiver `h` without XmlWriteOptions, at the stream's position, over what is there, in the
-/// encoding its declaration names, a byte order mark first only at position 0, and leaves the stream at [`position_after`]
-/// (assumed `xml-write-declared-encoding`). For a document of [`measured_declaration`]; without a
-/// declaration, and for an XmlElement, only behind another document's declaration or, the document, in a File: elsewhere main's
-/// write or [`write_at_position`] has it. `mains`: main writes such a document too; `appends`: without a mark behind other bytes.
-/// Where main leaves the same bytes and where they are pinned the write itself is not flagged, only the next one
-/// (`BlobBuf::xml_position`). False, and nothing written: another receiver or stream, or a character without a byte.
+/// Writes `text`, the serialised receiver `h`, at the stream's position as [`over_old_bytes`] says, in the encoding its
+/// declaration names, a byte order mark first only at position 0 (assumed `xml-write-declared-encoding`): an XmlElement or a
+/// document of [`measured_declaration`], through its own type or an XmlNode (`O0_n*`), with or without XmlWriteOptions
+/// (`options`; `indent`: they leave the indentation on), into a Blob or a File. `mains`: main writes such a document too;
+/// `appends`: without a mark behind other bytes. Where main leaves the same bytes and where they are pinned the write itself is
+/// not flagged, only the next one (`BlobBuf::xml_position`). False, and nothing written: another receiver, a stream a write
+/// stopped in or .NET wrote to, or a character without a byte.
 pub(super) fn write_ruled(
     recv: Receiver,
     h: &Handle,
     stream: &mut Value,
     text: &str,
+    (options, indent): (bool, bool),
     mains: bool,
     appends: bool,
 ) -> Result<bool, Signal> {
-    if recv != Receiver::Own {
-        return Ok(false);
-    }
     let (b, stream_enc) = crate::stream::out_buf(Some(stream))?;
-    let (behind, file, start, elsewhere) = {
+    let (behind, start, elsewhere) = {
         let buf = b.borrow();
         let elsewhere = buf.dotnet_ahead || buf.line_breaks.after_stop.is_some();
-        (behind_a_declaration(&buf), buf.file, buf.write_pos, elsewhere)
+        (behind_a_declaration(&buf), buf.write_pos, elsewhere)
     };
     let has_declaration = with(h, |d| matches!(d, XData::Document { decl: Some(_), .. }));
     let declared = match kind(h) {
-        "XmlDocument" => measured_declaration(h).filter(|_| has_declaration || behind || file),
-        "XmlElement" if behind => Some(Declared::NONE),
+        "XmlDocument" => measured_declaration(h),
+        "XmlElement" => Some(Declared::NONE),
         _ => None,
     };
     let Some(Declared { enc, named, .. }) = declared.filter(|_| !elsewhere) else {
@@ -522,30 +534,25 @@ pub(super) fn write_ruled(
         return Ok(false);
     };
     let mark = if start == 0 { enc.mark() } else { &[] };
-    let after = position_after(start, mark.len(), text, enc, named);
-    if named && b.borrow().bytes.len() > after {
-        // Old bytes stand behind the end of the declaration: BC leaves one of them before the root element (`D_N_then_P_w1252`,
-        // the only such cell: the root at byte 48, the declaration ends at 47, the Blob held 48). Which rule places the root is
-        // not measured, so main's result stays.
-        return Ok(false);
-    }
+    let lead = named.then(|| declaration_len(text, enc, indent));
+    let (bytes, after) = over_old_bytes(&b.borrow(), mark, &body, lead);
     let clean = {
         let buf = b.borrow();
         let history = &buf.line_breaks;
         let opens = (history.out_opens(), history.empty_opens, history.xml_write_tos);
         let first = (opens, buf.bytes.len(), start) == ((1, 1, 0), 0, 0);
-        let as_main = mains && !behind && !history.xml_differs_from_main && (start == 0 || appends);
-        as_main || first && pinned_bytes(h, stream_enc, text)
+        let contiguous = bytes.len() == mark.len() + body.len();
+        let as_main = mains && !behind && !history.xml_differs_from_main && (start == 0 || appends) && contiguous;
+        as_main || first && (recv, options) == (Receiver::Own, false) && pinned_bytes(h, stream_enc, text)
     };
     if !clean {
         assume(Assumption::XmlWriteDeclaredEncoding);
     }
-    let bytes = [mark, &body].concat();
     let write = || {
         crate::stream::write_bytes(&b, &bytes);
         Ok(())
     };
-    if start == 0 && !has_declaration && kind(h) == "XmlDocument" {
+    if start == 0 && !has_declaration && !options && kind(h) == "XmlDocument" {
         // As main's write of it (`write_to.rs` `resets_shared_position`).
         crate::stream_self_copy::carry(&b, crate::stream_self_copy::After::Start, write)?;
     } else {
@@ -598,20 +605,20 @@ pub(super) fn write_at_position(
     } else {
         &[]
     };
-    bytes.splice(0..0, mark.iter().copied());
-    crate::stream::write_bytes(&b, &bytes);
     let enc = if latin1 {
         DeclaredEncoding::Iso8859_1
     } else {
         DeclaredEncoding::Utf8
     };
     let named = matches!(w, Written::DeclaredDocument | Written::Latin1Document);
-    let after = if attribute {
-        pos + bytes.len()
-    } else {
-        position_after(pos, mark.len(), text, enc, named)
-    };
+    let lead = named.then(|| declaration_len(text, enc, true));
+    let contiguous = mark.len() + bytes.len();
+    let (bytes, after) = over_old_bytes(&b.borrow(), mark, &bytes, lead);
+    let after = if attribute { pos + bytes.len() } else { after };
+    crate::stream::write_bytes(&b, &bytes);
     b.borrow_mut().write_pos = after;
+    // Main leaves no old bytes inside the document.
+    let main_state = main_state && bytes.len() == contiguous;
     if named {
         crate::stream_copy_cut::own_positions(&mut b.borrow_mut());
     }

@@ -109,7 +109,8 @@ pub(super) struct Declared {
     pub(super) enc: DeclaredEncoding,
     /// The declaration names an encoding. Without one the document says `utf-8` in the stream.
     pub(super) named: bool,
-    /// Standalone is empty. Not empty: 2447 wrote no character the encoding has no byte for.
+    /// Standalone is empty and the root element stands alone or behind a line feed. For every other document 2447 wrote no
+    /// character the encoding has no byte for.
     pub(super) plain: bool,
 }
 
@@ -122,26 +123,25 @@ impl Declared {
     };
 }
 
-/// The documents whose bytes in a stream and position after it were measured, by what their declaration says: the root element
-/// alone, or after one line feed when read from text, version 1.0, and
-/// - no declaration (the root alone, `W_N`), or a read one without an encoding (`W_PN`, `W_LN`);
-/// - standalone empty and a name [`DeclaredEncoding::named`] knows, read (`W_P_*`, `W_L_*`) or built in code (`W_X_*`);
-/// - standalone `yes`, read with windows-1252 (`W_PY_w1252`) or built with iso-8859-1 (`W_XY_iso1upper`; pinned bytes:
-///   DeXmlWriteLeads.al:159).
+/// What the declaration of the document `h` says, for the documents whose bytes in a stream and position after it were measured:
+/// version 1.0 and
+/// - no declaration (`W_N`; a comment beside the root: `O0_NC`), or a read one without an encoding (`W_PN`, `W_LN`);
+/// - a name [`DeclaredEncoding::named`] knows, read (`W_P_*`) or built in code (`W_X_*`), whatever stands beside the root element
+///   (`W_L_*` a line feed, `O0_C_*`, `O0_CA_*` a comment, `O0_I_*` a processing instruction) and whatever the root holds
+///   (`O0_K_*`), standalone `yes` (`O0_PY_*`, `O0_XY_utf8`, `W_XY_iso1upper`) or `no` (`O0_PO_*`) too.
 pub(super) fn measured_declaration(h: &Handle) -> Option<Declared> {
     let kids = children_of(h);
-    let shape: Vec<&str> = kids.iter().map(kind).collect();
-    let after_line_feed = match shape.as_slice() {
-        ["XmlElement"] => false,
-        ["XmlText", "XmlElement"] if with(&kids[0], |d| matches!(d, XData::Text(t) if t == "\n")) => true,
-        _ => return None,
+    let root_alone = match kids.iter().map(kind).collect::<Vec<_>>().as_slice() {
+        ["XmlElement"] => true,
+        ["XmlText", "XmlElement"] => with(&kids[0], |d| matches!(d, XData::Text(t) if t == "\n")),
+        _ => false,
     };
     let decl = with(h, |d| match d {
         XData::Document { decl, .. } => Some(decl.clone()),
         _ => None,
     })?;
     let Some(decl) = decl else {
-        return (!after_line_feed).then_some(Declared::NONE);
+        return Some(Declared::NONE);
     };
     with(&decl, |d| match d {
         XData::Declaration {
@@ -149,25 +149,32 @@ pub(super) fn measured_declaration(h: &Handle) -> Option<Declared> {
             encoding,
             standalone,
             explicit,
-        } if version == "1.0" && !(*explicit && after_line_feed) => {
+        } if version == "1.0" => {
             if (encoding.as_str(), standalone.as_str(), *explicit) == ("", "", false) {
                 return Some(Declared::NONE);
             }
-            let enc = DeclaredEncoding::named(encoding)?;
-            let plain = match (standalone.as_str(), *explicit, after_line_feed, enc) {
-                ("", ..) => true,
-                ("yes", false, false, DeclaredEncoding::Windows1252) => false,
-                ("yes", true, false, DeclaredEncoding::Iso8859_1) => false,
-                _ => return None,
-            };
             Some(Declared {
-                enc,
+                enc: DeclaredEncoding::named(encoding)?,
                 named: true,
-                plain,
+                plain: standalone.is_empty() && root_alone,
             })
         }
         _ => None,
     })
+}
+
+/// The refusal of a document `outstream_declaration` does not name, or that `write_to_position` does not write into this stream,
+/// with its cause. `clean`: `text` holds no character XML 1.0 does not allow.
+pub(super) fn refuse_document(h: &Handle, clean: bool, text: &str) -> NResult {
+    let cause = match measured_declaration(h) {
+        _ if !clean => "it holds a character XML 1.0 does not allow",
+        None => "its encoding name or XML version",
+        Some(d) if d.enc.encode(text).is_none() => "it holds a character its encoding has no byte for",
+        Some(_) => "the stream holds a WriteTo that stopped, or .NET wrote to it",
+    };
+    unsupported(format!(
+        "WriteTo(OutStream) of a document that does not declare encoding utf-8 (not pinned): {cause}"
+    ))
 }
 
 /// Whether the pinned corpus holds the bytes of `text`, the document `h`, in an OutStream of `stream` that writes first into an
