@@ -20,7 +20,8 @@
 //! and DelayedInsert, no page trigger and a stored source table, opened on its own or inside a Document page opened on its own
 //! that has neither (UpdatePropagation not Both); inside such a Document also a ListPart whose page triggers are exactly
 //! OnAfterGetRecord, OnNewRecord and OnAfterGetCurrRecord (XRecPartWithTriggersSaveRecord.al:363-506). Those pages and a
-//! part or Document with other measured page triggers (`MEASURED_TRIGGERS`, assumption `xrec-triggered-part-ext-after`,
+//! part or Document with other measured page triggers (`MEASURED_TRIGGERS`), or a Document with RefreshOnActivate or
+//! UpdatePropagation = Both on the part (assumption `xrec-triggered-part-ext-after`,
 //! only for a control whose page extension's OnAfterValidate reads xRec) are pinned. On the first pages a row stored after `CurrPage.Update(false)` in the same step is
 //! refused, and `CurrPage.Update(false)` on a row that held an unsaved edit before the step keeps the edit as before: no probe
 //! shows what stays then (a probe is queued). A save inside the step runs with the xRec the page had before this rule (the row it
@@ -67,14 +68,14 @@ const fn measured(name: &'static str, on_part: bool, on_host: bool, first_part: 
 /// The page triggers the corpus measured the step's xRec with, the one list of them (XRecPartWithTriggersSaveRecord.al:
 /// 363-506 the first part; corpus PR 2931 the others and the Document's).
 const MEASURED_TRIGGERS: [MeasuredTrigger; 10] = [
-    measured("oninit", true, false, false),
+    measured("oninit", true, true, false),
     measured("onopenpage", true, true, false),
     measured("onfindrecord", true, false, false),
     measured("onaftergetrecord", true, true, true),
     measured("onaftergetcurrrecord", true, true, true),
     measured("onnewrecord", true, true, true),
     measured("onmodifyrecord", true, true, false),
-    measured("ondeleterecord", true, false, false),
+    measured("ondeleterecord", true, true, false),
     measured("oninsertrecord", false, true, false),
     measured("onqueryclosepage", false, true, false),
 ];
@@ -122,6 +123,8 @@ pub(crate) struct ValidateStep {
     before: Vec<Value>,
     /// The xRec a save inside the step runs with: the held xRec, then the row the last save stored (as before this rule).
     save_xrec: Vec<Value>,
+    /// A save inside the step stored the row.
+    row_saved: bool,
     /// `CurrPage.Update(false)` ran in the step.
     update_false: bool,
     /// The step is the pinned edit of a temporary Worksheet whose rows a procedure set before the open
@@ -170,11 +173,7 @@ impl Session {
                 };
                 let host_page = page_of(&engine, &h);
                 let host_object = h.borrow().object as usize;
-                // With UpdatePropagation = Both the typed new row stays after Update(false) (corpus:"LT QJ Part Propagation Tests"
-                // QL_Both_NewPartRow_PartModifiesHost `part-qty-after-part` 5.00): the probes' parts have the default.
-                let both = matches!(host_page.controls[c].prop("updatepropagation"),
-                    Some(ir::PropVal::Lit(v)) if v.eq_ignore_ascii_case("both"));
-                if both || h.borrow().host.is_some() || page_type(host_object) != Some(al_ir::PageType::Document) {
+                if h.borrow().host.is_some() || page_type(host_object) != Some(al_ir::PageType::Document) {
                     return Ok(XrecPin::Former);
                 }
                 // A part with exactly the three triggers of the first probe (corpus:"PXT Part Triggers Save Tests").
@@ -182,7 +181,12 @@ impl Session {
                     && !on(object, "SourceTableTemporary")?
                     && page.triggers.len() == MEASURED_TRIGGERS.iter().filter(|m| m.first_part).count()
                     && triggers_within(page, |m| m.first_part);
-                if (quiet(page, object)? || first_three) && quiet(host_page, host_object)? {
+                // With UpdatePropagation = Both the typed new row stays after Update(false) (corpus:"LT QJ Part Propagation Tests"
+                // QL_Both_NewPartRow_PartModifiesHost `part-qty-after-part` 5.00): the corpus pins have the default.
+                if (quiet(page, object)? || first_three)
+                    && quiet(host_page, host_object)?
+                    && !self.part_propagates_both(&h, c)
+                {
                     return Ok(XrecPin::Corpus);
                 }
                 // The later cells (assumption `xrec-triggered-part-ext-after`): a page extension reads xRec.
@@ -193,7 +197,6 @@ impl Session {
                     && !on(object, "RefreshOnActivate")?
                     && triggers_within(page, |m| m.on_part)
                     && !on(host_object, "SourceTableTemporary")?
-                    && !on(host_object, "RefreshOnActivate")?
                     && host_page.ext_triggers.is_empty()
                     && triggers_within(host_page, |m| m.on_host);
                 Ok(if measured { XrecPin::Measured } else { XrecPin::Former })
@@ -235,6 +238,7 @@ impl Session {
             ext_after: ext_after.to_vec(),
             was_dirty,
             save_xrec: held.clone(),
+            row_saved: false,
             held,
             before: before.to_vec(),
             update_false: false,
@@ -281,12 +285,25 @@ impl Session {
     pub(super) fn validate_step_saved(&self, st: &St, stored: &[Value]) {
         if let Some(step) = st.borrow_mut().validate_step.as_mut() {
             step.save_xrec = stored.to_vec();
+            step.row_saved = true;
         }
     }
 
     /// `CurrPage.Update(false)` inside the step: the edit does not stay once the step ends (`validate_step_end`).
-    pub(super) fn validate_step_update_false(&mut self, st: &St) {
-        // The assumption's cells have no Update(false): from here the step keeps the former behavior.
+    pub(super) fn validate_step_update_false(&mut self, st: &St) -> Result<(), Signal> {
+        // The assumption's cells have no Update(false): from here the step keeps the former behavior. That behavior refused
+        // a row the step had stored already, whose xRec the extension of an assumed step reads.
+        if st
+            .borrow()
+            .validate_step
+            .as_ref()
+            .is_some_and(|s| s.assumed && s.row_saved)
+        {
+            return unsupported(
+                "CurrPage.Update(false) after a row was stored in the same control validation, on a part whose page \
+                 extension's OnAfterValidate reads xRec (which xRec it sees is not pinned)",
+            );
+        }
         let former = st
             .borrow_mut()
             .validate_step
@@ -307,6 +324,7 @@ impl Session {
             // (corpus:"ALT Page Update Gone Test"/UnsavedKeyedRow_OnValidateUpdateFalse_Trace).
             step.update_false = (step.pinned || step.temp_ws_preloaded) && !step.was_dirty;
         }
+        Ok(())
     }
 
     /// The step ended with `result`: on success see `validate_step_end`; after an error nothing of the step stays, and the page

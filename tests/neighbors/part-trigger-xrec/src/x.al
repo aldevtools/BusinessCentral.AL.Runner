@@ -57,6 +57,145 @@ page 79710 "NB Close Doc"
     PageType = Document; SourceTable = "NB Head"; ApplicationArea = All;
     layout { area(Content) { part(Lines; "NB Close Lines") { ApplicationArea = All; SubPageLink = "Doc No." = field("No."); } } }
 }
+page 79712 "NB Order Doc"
+{
+    PageType = Document; SourceTable = "NB Head"; ApplicationArea = All;
+    layout { area(Content) { part(Lines; "NB Lines") { ApplicationArea = All; SubPageLink = "Doc No." = field("No."); } } }
+    trigger OnInit() begin end;
+    trigger OnDeleteRecord(): Boolean begin CurrPage.SaveRecord(); exit(true); end;
+}
+page 79713 "NB Refresh Lines"
+{
+    PageType = ListPart; SourceTable = "NB Line"; AutoSplitKey = true; DelayedInsert = true; ApplicationArea = All; RefreshOnActivate = true;
+    layout { area(Content) { repeater(Rows) { field(Qty; Rec.Qty) { ApplicationArea = All; trigger OnValidate() begin CurrPage.SaveRecord(); end; } } } }
+}
+pageextension 79714 "NB Refresh Lines Ext" extends "NB Refresh Lines"
+{
+    layout { modify(Qty) { trigger OnAfterValidate() begin Error('after qty=%1 xrec=%2', Rec.Qty, xRec.Qty); end; } }
+}
+page 79715 "NB Refresh Lines Doc"
+{
+    PageType = Document; SourceTable = "NB Head"; ApplicationArea = All;
+    layout { area(Content) { part(Lines; "NB Refresh Lines") { ApplicationArea = All; SubPageLink = "Doc No." = field("No."); } } }
+}
+codeunit 79716 "NB Log"
+{
+    SingleInstance = true;
+    var Calls: Text;
+    procedure Add(Entry: Text) begin Calls += Entry + ';'; end;
+    procedure Take() Result: Text begin Result := Calls; Calls := ''; end;
+}
+page 79717 "NB Find Lines"
+{
+    PageType = ListPart; SourceTable = "NB Line"; AutoSplitKey = true; DelayedInsert = true; ApplicationArea = All;
+    layout { area(Content) { repeater(Rows) {
+        field(Qty; Rec.Qty) { ApplicationArea = All; trigger OnValidate() begin Log.Take(); CurrPage.Update(true); end; }
+        field(Qty2; Rec.Qty2) { ApplicationArea = All; trigger OnValidate() begin Log.Take(); CurrPage.Update(false); end; }
+    } } }
+    var Log: Codeunit "NB Log";
+    trigger OnFindRecord(Which: Text): Boolean begin Log.Add('find ' + Which); exit(Rec.Find(Which)); end;
+    trigger OnAfterGetCurrRecord() begin Log.Add('agcr ' + Format(Rec."Line No.")); end;
+}
+page 79718 "NB Plain Find Lines"
+{
+    PageType = ListPart; SourceTable = "NB Line"; DelayedInsert = true; ApplicationArea = All;
+    layout { area(Content) { repeater(Rows) { field(Qty; Rec.Qty) { ApplicationArea = All; trigger OnValidate() begin Log.Take(); CurrPage.Update(true); end; } } } }
+    var Log: Codeunit "NB Log";
+    trigger OnFindRecord(Which: Text): Boolean begin Log.Add('find ' + Which); exit(Rec.Find(Which)); end;
+}
+page 79719 "NB Find Doc"
+{
+    PageType = Document; SourceTable = "NB Head"; ApplicationArea = All;
+    layout { area(Content) { part(Lines; "NB Find Lines") { ApplicationArea = All; SubPageLink = "Doc No." = field("No."); } } }
+}
+page 79720 "NB Find Both Doc"
+{
+    PageType = Document; SourceTable = "NB Head"; ApplicationArea = All;
+    layout { area(Content) { part(Lines; "NB Find Lines") { ApplicationArea = All; SubPageLink = "Doc No." = field("No."); UpdatePropagation = Both; } } }
+}
+page 79721 "NB Find Card"
+{
+    PageType = Card; SourceTable = "NB Head"; ApplicationArea = All;
+    layout { area(Content) { part(Lines; "NB Find Lines") { ApplicationArea = All; SubPageLink = "Doc No." = field("No."); } } }
+}
+page 79722 "NB Plain Find Doc"
+{
+    PageType = Document; SourceTable = "NB Head"; ApplicationArea = All;
+    layout { area(Content) { part(Lines; "NB Plain Find Lines") { ApplicationArea = All; SubPageLink = "Doc No." = field("No."); } } }
+}
+codeunit 79723 "NB Which Tests"
+{
+    Subtype = Test; TestPermissions = Disabled;
+
+    var Log: Codeunit "NB Log";
+
+    local procedure Init(var Head: Record "NB Head")
+    var Line: Record "NB Line"; i: Integer;
+    begin
+        Head.DeleteAll(); Line.DeleteAll();
+        Head."No." := 'H1'; Head.Insert();
+        for i := 1 to 3 do begin
+            Line."Doc No." := 'H1'; Line."Line No." := i * 10000; Line.Qty := i; Line.Qty2 := i; Line.Insert();
+        end;
+        Log.Take();
+    end;
+
+    [Test] procedure Document_FirstRow()
+    var Head: Record "NB Head"; P: TestPage "NB Find Doc";
+    begin
+        Init(Head); P.OpenEdit(); P.GoToRecord(Head); P.Lines.First();
+        P.Lines.Qty.SetValue(5);
+        Error(Log.Take());
+    end;
+
+    [Test] procedure Document_MiddleRow()
+    var Head: Record "NB Head"; P: TestPage "NB Find Doc";
+    begin
+        Init(Head); P.OpenEdit(); P.GoToRecord(Head); P.Lines.First(); P.Lines.Next();
+        P.Lines.Qty.SetValue(5);
+        Error(Log.Take());
+    end;
+
+    [Test] procedure Document_LastRow()
+    var Head: Record "NB Head"; P: TestPage "NB Find Doc";
+    begin
+        Init(Head); P.OpenEdit(); P.GoToRecord(Head); P.Lines.Last();
+        P.Lines.Qty.SetValue(5);
+        Error(Log.Take());
+    end;
+
+    [Test] procedure Document_FirstRow_UpdateFalse()
+    var Head: Record "NB Head"; P: TestPage "NB Find Doc";
+    begin
+        Init(Head); P.OpenEdit(); P.GoToRecord(Head); P.Lines.First();
+        P.Lines.Qty2.SetValue(5);
+        Error(Log.Take());
+    end;
+
+    [Test] procedure BothDocument_FirstRow()
+    var Head: Record "NB Head"; P: TestPage "NB Find Both Doc";
+    begin
+        Init(Head); P.OpenEdit(); P.GoToRecord(Head); P.Lines.First();
+        P.Lines.Qty.SetValue(5);
+        Error(Log.Take());
+    end;
+
+    [Test] procedure CardHost_FirstRow()
+    var Head: Record "NB Head"; P: TestPage "NB Find Card";
+    begin
+        Init(Head); P.OpenEdit(); P.GoToRecord(Head); P.Lines.First();
+        P.Lines.Qty.SetValue(5);
+        Error(Log.Take());
+    end;
+
+    [Test] procedure PartWithoutAutoSplitKey()
+    var Head: Record "NB Head"; P: TestPage "NB Plain Find Doc";
+    begin
+        Init(Head); P.OpenEdit(); P.GoToRecord(Head); P.Lines.First();
+        P.Lines.Qty.SetValue(5);
+        Error(Log.Take());
+    end;
+}
 codeunit 79711 "NB Tests"
 {
     Subtype = Test; TestPermissions = Disabled;
@@ -95,6 +234,27 @@ codeunit 79711 "NB Tests"
     begin
         Init(Head); P.OpenEdit(); P.GoToRecord(Head); P.Lines.First();
         P.Lines.Qty.SetValue(5);
+    end;
+
+    [Test] procedure OrderPageTriggersDocument()
+    var Head: Record "NB Head"; P: TestPage "NB Order Doc";
+    begin
+        Init(Head); P.OpenEdit(); P.GoToRecord(Head); P.Lines.First();
+        P.Lines.Qty.SetValue(5);
+    end;
+
+    [Test] procedure RefreshOnActivatePart()
+    var Head: Record "NB Head"; P: TestPage "NB Refresh Lines Doc";
+    begin
+        Init(Head); P.OpenEdit(); P.GoToRecord(Head); P.Lines.First();
+        P.Lines.Qty.SetValue(5);
+    end;
+
+    [Test] procedure UpdatePropagationBoth_UpdateFalse()
+    var Head: Record "NB Head"; P: TestPage "NB Both Doc";
+    begin
+        Init(Head); P.OpenEdit(); P.GoToRecord(Head); P.Lines.First();
+        P.Lines.Qty2.SetValue(5);
     end;
 
     [Test] procedure CardHost()

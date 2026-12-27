@@ -72,22 +72,43 @@ fn a_part_whose_triggers_are_all_measured_runs() {
     }
 }
 
+/// The properties and triggers of an order page as the Document (corpus PR 2931, the order page cells).
+#[test]
+fn a_document_shaped_as_an_order_page_runs() {
+    let measured = src(AGR);
+    let trigger = |t: &str| ("\n}\npageextension 50405", format!("\n    {t}\n}}\npageextension 50405"));
+    for (from, to) in [
+        ("PageType = Document;", "PageType = Document; RefreshOnActivate = true;".to_string()),
+        ("SubPageLink = ", "UpdatePropagation = Both; SubPageLink = ".to_string()),
+        trigger("trigger OnInit() begin end;"),
+        trigger("trigger OnDeleteRecord(): Boolean begin CurrPage.SaveRecord(); exit(true); end;"),
+    ] {
+        let source = measured.replace(from, &to);
+        assert_ne!(source, measured, "{from}");
+        let o = outcomes_in(&source, "VX Tests");
+        assert!(matches!(o.as_slice(), [(_, Outcome::Pass)]), "{to}: {o:?}");
+    }
+}
+
 #[test]
 fn a_shape_the_cells_do_not_have_stays_refused() {
     // A trigger measured on the Document only.
     assert_refused(&src("trigger OnQueryClosePage(A: Action): Boolean begin end;"));
-    // RefreshOnActivate, UpdatePropagation = Both and a Card host.
+    // A Card host, and RefreshOnActivate on the part (measured on the Document only).
     let measured = src(AGR);
     for (from, to) in [
-        ("PageType = Document;", "PageType = Document; RefreshOnActivate = true;"),
-        ("SubPageLink = ", "UpdatePropagation = Both; SubPageLink = "),
         ("PageType = Document;", "PageType = Card;"),
+        ("PageType = ListPart;", "PageType = ListPart; RefreshOnActivate = true;"),
     ] {
         assert_refused(&measured.replace(from, to));
     }
-    // CurrPage.Update(false) before the save.
-    assert_refused(&measured.replace(
-        "CurrPage.SaveRecord();",
+    // CurrPage.Update(false) before or after the save: which xRec the extension sees then is not measured.
+    for calls in [
         "CurrPage.Update(false); CurrPage.SaveRecord();",
-    ));
+        "CurrPage.SaveRecord(); CurrPage.Update(false);",
+    ] {
+        let both = measured.replace("SubPageLink = ", "UpdatePropagation = Both; SubPageLink = ");
+        assert_refused(&measured.replace("CurrPage.SaveRecord();", calls));
+        assert_refused(&both.replace("CurrPage.SaveRecord();", calls));
+    }
 }
