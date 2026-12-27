@@ -30,9 +30,10 @@ codeunit 50503 "D Log"
     procedure Add(T: Text) begin L += T + '; '; end;
     procedure Take(): Text var T: Text; begin T := L; L := ''; exit(T); end;
     procedure Query(A: Action): Boolean begin Add('Q ' + Format(A)); if F = 'query' then Error('query error'); if F = 'veto' then exit(false); exit(true); end;
-    procedure Refuse(Now: Boolean) var R: Record "D Row"; begin if not Now then exit; if F = 'empty' then Error(''); if F = 'storage' then IsolatedStorage.Set('k', 'v'); if F = 'lock' then R.LockTable(); if F = 'delete' then begin R.SetRange("Code", 'NONE'); R.DeleteAll(); end; if F = 'read' then if R.FindFirst() then; if F = 'info' then Error(ErrorInfo.Create('line modify refused')); if F = 'commit' then begin R."Code" := 'W'; R.Insert(); Commit(); end; if F = 'write' then begin R."Code" := 'W'; R.Insert(); end; Error('line modify refused'); end;
+    procedure Refuse(Now: Boolean) var R: Record "D Row"; begin if not Now then exit; if F = 'empty' then Error(''); if F = 'area' then ApplicationArea('#D'); if F = 'storage' then IsolatedStorage.Set('k', 'v'); if F = 'lock' then R.LockTable(); if F = 'delete' then begin R.SetRange("Code", 'NONE'); R.DeleteAll(); end; if F = 'read' then if R.FindFirst() then; if F = 'info' then Error(ErrorInfo.Create('line modify refused')); if F = 'commit' then begin R."Code" := 'W'; R.Insert(); Commit(); end; if F = 'write' then begin R."Code" := 'W'; R.Insert(); end; Error('line modify refused'); end;
     procedure Closed() begin Add('C'); if F = 'close' then Error('close error'); end;
 }
+codeunit 50509 "D Manual" { EventSubscriberInstance = Manual; }
 page 50504 "D Lines" { PageType = ListPart; SourceTable = "D Line"; layout { area(Content) { repeater(R) { field(LineNo; Rec.LineNo) { } field(Qty; Rec.Qty) { } field(Pieces; Rec.Pieces) { } } } } }
 report 50507 "D Ask" { ProcessingOnly = true; UseRequestPage = true; requestpage { layout { area(Content) { } } } }
 report 50508 "D Plain" { ProcessingOnly = true; UseRequestPage = false; trigger OnPreReport() var L: Codeunit "D Log"; begin L.Add('plain'); end; }
@@ -71,7 +72,7 @@ const PAGES: [(&str, &str, &str, &str, &str, &str); 8] = [
 
 /// Handler modes of "D Doc" that type into a line: 12 as mode 12 of `CemDocModal`, the others differ from it in one fact.
 const DOC_LINE_MODES: &str = r#"
-        12, 60..67, 69, 80..90: begin P.Lines.First(); P.Lines.Qty.SetValue(-1); P.OK().Invoke(); end;
+        12, 60..67, 69, 80..90, 93..95: begin P.Lines.First(); P.Lines.Qty.SetValue(-1); P.OK().Invoke(); end;
         50: begin asserterror Error('unrelated'); P.Lines.First(); P.Lines.Qty.SetValue(-1); P.OK().Invoke(); end;
         68: begin Insert(); Commit(); P.Lines.First(); P.Lines.Qty.SetValue(-1); P.OK().Invoke(); end;
         70: begin P.Lines.First(); P.Lines.Qty.SetValue(-1); P.OK().Invoke(); Message('after'); end;
@@ -83,6 +84,8 @@ const DOC_LINE_MODES: &str = r#"
         76: begin Other.LockTable(); P.Lines.First(); P.Lines.Qty.SetValue(-1); P.OK().Invoke(); end;
         77: begin Other.SetRange("Code", 'NONE'); Other.DeleteAll(); P.Lines.First(); P.Lines.Qty.SetValue(-1); P.OK().Invoke(); end;
         78: begin if Other.FindFirst() then; P.Lines.First(); P.Lines.Qty.SetValue(-1); P.OK().Invoke(); end;
+        91: begin BindSubscription(Manual); P.Lines.First(); P.Lines.Qty.SetValue(-1); P.OK().Invoke(); end;
+        92: begin ApplicationArea('#D'); P.Lines.First(); P.Lines.Qty.SetValue(-1); P.OK().Invoke(); end;
         51: begin P.Lines.First(); P.Lines.Qty.SetValue(-1); P.Cancel().Invoke(); end;
         52: begin P.Lines.First(); P.Lines.Pieces.SetValue(-1); P.OK().Invoke(); end;
         53: begin P.Lines.First(); P.Lines.Qty.SetValue(-1); PressOk(P); end;
@@ -125,7 +128,7 @@ page {id} "D {name}"
     {more}
 }}
 [ModalPageHandler] procedure H{name}(var P: TestPage "D {name}")
-var J: JsonObject; Other: Record "D Row";
+var J: JsonObject; Manual: Codeunit "D Manual"; Other: Record "D Row";
 begin
     case Mode of
         7: Error('handler error');
@@ -177,6 +180,9 @@ fn run(name: &str, fail: &str, mode: i32) -> Outcome {
         81 => "Second.SetRange(\"Code\", 'NONE'); Second.DeleteAll();",
         82 => "Row.Name := 'other';",
         84 => "Copy.GetTable(Row);",
+        93 => "Row.SetRange(\"Code\", 'R1');",
+        94 => "Row.Mark(true);",
+        95 => "Row.Ascending(false);",
         _ => "",
     };
     let after = match mode {
@@ -376,28 +382,31 @@ fn ok_over_a_refused_line_outside_the_cells_keeps_mains_refusal() {
     for mode in [51, 52, 53, 54, 55, 62, 63, 65, 68, 69] {
         assert_refused("Doc", "none", mode, "inside the handler");
     }
-    for fail in ["empty", "info", "write", "commit", "storage", "lock", "delete", "read"] {
+    for fail in [
+        "empty", "info", "write", "commit", "area", "storage", "lock", "delete", "read",
+    ] {
         assert_refused("Doc", fail, 12, "inside the handler");
     }
 }
 
 /// A handler that does anything after OK (an error 56, a caught error 57, a write 58, a read of the page 59, a Message 70,
 /// IsolatedStorage.Set 71, LockTable 72, an assignment 73) or anything but page calls before it (74 to 78, the last a read
-/// of a table) keeps main's refusal, as does a test that locked (80) or called DeleteAll of no row (81) before the run,
+/// of a table; BindSubscription 91, ApplicationArea 92) keeps main's refusal, as does a test that locked (80) or called DeleteAll of no row (81) before the run,
 /// or whose transaction already holds such a refused save (90).
 #[test]
 fn a_handler_that_does_more_than_the_cells_keeps_mains_refusal() {
-    for mode in [56, 57, 58, 59, 70, 71, 72, 73, 74, 75, 76, 77, 78, 80, 81, 90] {
+    for mode in [56, 57, 58, 59, 70, 71, 72, 73, 74, 75, 76, 77, 78, 80, 81, 90, 91, 92] {
         assert_refused("Doc", "none", mode, "inside the handler");
     }
 }
 
 /// No cell reads the record given to RunModal after this close: a test method that names it later keeps main's refusal (its
 /// filters 85, a field 86, the record of another run 87, after the asserterror 89), and so does one whose later reads are
-/// not followed (a field assigned 82, a loop 83, a RecordRef of it 84).
+/// not followed (a field assigned 82, a loop 83, a RecordRef of it 84). The cells' record has no filter (93), mark (94) or order
+/// (95) of its own.
 #[test]
 fn a_record_read_after_ok_over_a_refused_line_keeps_mains_refusal() {
-    for mode in [82, 83, 84, 85, 86, 87, 89] {
+    for mode in [82, 83, 84, 85, 86, 87, 89, 93, 94, 95] {
         assert_refused("Doc", "none", mode, "inside the handler");
     }
 }

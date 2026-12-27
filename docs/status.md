@@ -6,6 +6,13 @@ no pass counts, because they go stale within a day. For the current numbers:
 - `./target/release/al-test-cli --root . --all-versions` runs the corpus on BC 27.5, 28.5 and 29.0 and compares
   them; `--markdown pass-rate.md` writes the one-line-per-version report that CI uploads as `pass-rate-<date>-<run>-<version>`
   artifacts (one per BC version since 2026-12-19), and `--json` adds per-area counts and phase times.
+  A corpus pass is compared with the server, and in one case al-runner answers otherwise: once
+  `metrics/measured-server.txt` says 'FIN', corpus runs answer `Session.ApplicationIdentifier()` 'FIN' and System
+  Application's `IsOnPrem()` No on SaaS, al-runner 'NAV' and Yes. We accept this until issue 12168 is closed, because
+  'FIN' with today's tenant id 'common' breaks user suites (decided 2026-12-27). It concerns
+  `EnvironmentInformation_Answers` and `SystemFunctions_Answers` (68310),
+  `PlatformOrder_IsSaaS_IsSandbox_And_TenantLicenseState` (67328) and `EnvironmentInformation_Default` (69340); their
+  passes carry no assumption mark, and the report prints the split.
 - `--top-refusals 15` ranks what is refused (add `--top-refusals-area AREA` for one folder).
 - `al-test-cli --must-not-compile DIR [--bc-version N]` checks the must-not-compile cases.
 - The dated user-facing summary is the "Status" table in `docs/manual/what-works.md`.

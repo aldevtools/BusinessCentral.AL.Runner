@@ -193,8 +193,8 @@ Every new refusal gets a Rust test that reaches it, unless a corpus case reaches
   not only the entry the pull request adds (al-runner PR 7979).
 - Do not mark where the assumed change has no reader on that page: a pinned clean pass turns into a flagged
   pass. Check `--top-assumptions` for corpus passes under the new id.
-- Regenerate `docs/probes-needed.md` (`--assumptions-doc`) when an entry changes. Do not delete a row while
-  unprobed shapes remain.
+- The entry file is the row a reviewer reads; the merge train regenerates the table in `docs/probes-needed.md`.
+  Do not delete an entry while unprobed shapes remain.
 - The flag must be raised on every pass through the assumed path, at the place the path runs, not at a later
   sync point that a test can skip (close, test end, an undo).
 - A mark or flag on a value must survive every copy path: a second stream on the same buffer, `push_str`,

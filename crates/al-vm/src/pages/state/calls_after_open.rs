@@ -16,8 +16,10 @@ pub enum AfterOpenCall {
     PartStep,
     /// GoToKey of a part.
     PartGoToKey,
-    /// First, Last, Next or GoToRecord of the page itself.
+    /// First, Last or GoToRecord of the page itself.
     HostMove,
+    /// Next of the page itself.
+    HostNext,
     /// Previous of the page itself.
     HostPrevious,
     /// GoToKey of the page itself.
@@ -63,6 +65,8 @@ pub struct Moves {
     pub part_no: u32,
     /// The values typed into the page's own controls that did not raise.
     pub host_writes: u32,
+    /// The values typed into the page's own controls that left its Rec other than it was (`mark_host_value_changed`).
+    pub host_value_changes: u32,
     /// The values typed into a part's controls that did not raise.
     pub part_writes: u32,
     /// The page's own GoToKey calls that answered No.
@@ -157,8 +161,9 @@ impl CallsAfterOpen {
     /// `R10;`; `..._PartPrevious22Times_ThenClose` `21|9|`, `close` `R9;`; and on the other cells). Any other part move
     /// that answered No counts in `Moves::part_no`, which only the close of a part opened on the row its OnOpenPage
     /// left Rec on takes (probe PR 2164, `part_refill_at_open.rs` `after_open_calls_measured`); the page's GoToKey that
-    /// answered No counts in `Moves::host_key_no`, which only that close takes too (probe PR 2173
-    /// `OpenEdit_NoAsk_HostGoToKeyMissing_ThenClose` `No|A|2|`, nothing read, `close` `P2;`).
+    /// answered No counts in `Moves::host_key_no`, which that close takes (probe PR 2173
+    /// `OpenEdit_NoAsk_HostGoToKeyMissing_ThenClose` `No|A|2|`, nothing read, `close` `P2;`), and so does the `=>` cells'
+    /// after a miss admitted at the move (`refuse_missed_forward_move`).
     pub fn ended(&mut self, no: bool, failed: bool, stepped_up: bool) {
         use AfterOpenCall::*;
         let Some(call) = self.running.take() else {
@@ -175,9 +180,9 @@ impl CallsAfterOpen {
                 Self::count(&mut self.moves, call);
                 self.moves.host_key_no += 1;
             }
-            PartMove | PartStep | PartGoToKey | HostMove | HostPrevious | HostGoToKey => {
+            PartMove | PartStep | PartGoToKey | HostMove | HostNext | HostPrevious | HostGoToKey => {
                 Self::count(&mut self.moves, call);
-                if !no && matches!(call, HostMove | HostPrevious | HostGoToKey) {
+                if !no && matches!(call, HostMove | HostNext | HostPrevious | HostGoToKey) {
                     self.moves.host_landed += 1;
                 }
             }
@@ -201,7 +206,7 @@ impl CallsAfterOpen {
         use AfterOpenCall::*;
         match call {
             Read => true,
-            PartStep | HostMove | Close => !no && !failed,
+            PartStep | HostMove | HostNext | Close => !no && !failed,
             HostPrevious => !failed,
             _ => false,
         }
@@ -233,11 +238,21 @@ impl CallsAfterOpen {
         self.unmeasured = true;
     }
 
+    /// The value typed into the page just now left its Rec other than it was.
+    pub fn mark_host_value_changed(&mut self) {
+        self.moves.host_value_changes += 1;
+    }
+
     /// The last call the test started is a move of the page itself.
     pub fn last_is_host_move(&self) -> bool {
         matches!(
             self.last,
-            Some(AfterOpenCall::HostMove | AfterOpenCall::HostPrevious | AfterOpenCall::HostGoToKey)
+            Some(
+                AfterOpenCall::HostMove
+                    | AfterOpenCall::HostNext
+                    | AfterOpenCall::HostPrevious
+                    | AfterOpenCall::HostGoToKey
+            )
         )
     }
 
@@ -250,7 +265,10 @@ impl CallsAfterOpen {
         if let Some(call) = self.running {
             Self::count(&mut moves, call);
             match call {
-                AfterOpenCall::HostMove | AfterOpenCall::HostPrevious | AfterOpenCall::HostGoToKey => {
+                AfterOpenCall::HostMove
+                | AfterOpenCall::HostNext
+                | AfterOpenCall::HostPrevious
+                | AfterOpenCall::HostGoToKey => {
                     moves.host_landed += 1;
                 }
                 AfterOpenCall::HostWrite => moves.host_writes += 1,
@@ -271,7 +289,7 @@ impl CallsAfterOpen {
                 moves.part += 1;
                 moves.part_keys += 1;
             }
-            HostMove | HostPrevious | HostGoToKey => moves.host += 1,
+            HostMove | HostNext | HostPrevious | HostGoToKey => moves.host += 1,
             Read | Close | HostWrite | PartWrite | HostOkAction | BuiltInInvoke | HostOk | HostAction | PartAction
             | HostPartCall | Other => {}
         }

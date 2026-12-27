@@ -29,6 +29,7 @@
 use crate::Session;
 use crate::dispatch::EventCall;
 use crate::records::Rec;
+use crate::records::delete_all_order::RowPlace;
 use al_builtins::describe::Describe;
 use al_builtins::native::{Signal, unsupported};
 use al_builtins::value::Value;
@@ -280,6 +281,11 @@ impl Session {
             .is_some_and(|s| !s.delete_mask && !s.raises(op))
     }
 
+    /// Whether the setup was asked for table `t` and turned `op` on.
+    pub(crate) fn global_known_on(&self, t: &TableDef, op: GlobalOp) -> bool {
+        (self.events.global_setups.get(&(t.object as usize))).is_some_and(|s| s.raises(op))
+    }
+
     /// Whether the subscribers of `Global Triggers` answered for table `t` earlier in this session and left every event
     /// off. It never asks. The answer is taken as [`Session::global_setup`] takes it, with what the ask read.
     pub(crate) fn global_answered_off(&mut self, t: &TableDef) -> Result<bool, Signal> {
@@ -414,7 +420,9 @@ impl Session {
             // A table without a declared id is refused before its events are raised (`object_ids::declared_id`).
             crate::object_ids::declared_id(self.engine.program.objects[t.object as usize].id)?;
             match op {
-                GlobalOp::Delete => self.in_row_database_delete(|s| s.raise_global(&call, &mut args))?,
+                GlobalOp::Delete => {
+                    self.in_row_place(RowPlace::DatabaseDelete, |s| s.raise_global(&call, &mut args))?
+                }
                 _ => self.raise_global(&call, &mut args)?,
             }
         }

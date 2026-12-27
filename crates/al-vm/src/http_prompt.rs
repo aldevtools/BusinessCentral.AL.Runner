@@ -7,6 +7,7 @@
 
 use crate::Session;
 use crate::http::{failed_response, real_request};
+use crate::platform::set;
 use crate::platform::{blank, pos};
 use crate::ui::UiKind;
 use al_builtins::assumptions::{Assumption, assume, inherited_in};
@@ -49,7 +50,8 @@ impl Session {
         };
         let cx = self.cx.clone();
         let row = self.store.get(&cx, &setting, std::slice::from_ref(&app_id))?;
-        let stored = row.map(|row| matches!(row[pos(&setting, F_ALLOW)], Value::Boolean(true)));
+        let allows = |row: al_data::Row| Ok::<_, Signal>(matches!(row[pos(&setting, F_ALLOW)?], Value::Boolean(true)));
+        let stored = row.map(allows).transpose()?;
         if stored == Some(false) {
             assume(Assumption::HttpOutboundPrompt);
             return Ok(failed_response(blocked()));
@@ -75,8 +77,8 @@ impl Session {
             let choice = self.ui_str_menu(PROMPT_OPTIONS.into(), 1, prompt_instruction(&name, &publisher))?;
             if matches!(choice, 1 | 3) {
                 let mut row = blank(&setting);
-                row[pos(&setting, F_APP_ID)] = app_id;
-                row[pos(&setting, F_ALLOW)] = Value::Boolean(choice == 1);
+                set!(row, &setting, F_APP_ID, app_id);
+                set!(row, &setting, F_ALLOW, Value::Boolean(choice == 1));
                 self.store.insert(&cx, &setting, row)?;
             }
             if !matches!(choice, 1 | 2) {

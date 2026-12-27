@@ -62,7 +62,7 @@ use al_host::dotnet::{
 };
 use al_ir as ir;
 use policy::{Access, Policy};
-use registry::{MemberKind, Registry};
+use registry::{MemberKind, Pin, Registry, RegistryMember};
 use rust_decimal::Decimal;
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -164,7 +164,7 @@ impl Bridge {
     /// The whole content .NET rewrote, as the Blob's bytes; the caller checked that the Blob still held the bridge's bytes.
     fn replace(&mut self, bytes: &[u8]) {
         al_builtins::stream_copy_cut::used(&self.blob, self.opened_at);
-        al_builtins::stream::replace_bytes(&self.blob, bytes);
+        al_builtins::stream_line_breaks::replace_bytes(&self.blob, bytes);
         self.edits = self.blob.borrow().content_edits;
     }
 }
@@ -632,7 +632,9 @@ impl Session {
         // 1. The registry: a registered type is served here for all its members.
         let engine = self.engine.clone();
         if let Some(rt) = engine.dotnet.registry.get(&clr_type) {
-            let Some(m) = rt.member(&member, kind) else {
+            let served =
+                |m: &&RegistryMember| !matches!(m.pin, Pin::MeasuredServer(_)) || self.measured_server().is_some();
+            let Some(m) = rt.member(&member, kind).filter(served) else {
                 return unsupported(format!(
                     "DotNet {shown}: a member the runtime does not implement for a registry type (never forwarded to .NET, ADR-014 section 1)"
                 ));
@@ -1776,7 +1778,7 @@ impl Session {
             Value::Library(_, h) => match &*h.borrow() {
                 // A stream at its start sends its bytes; one that stands further on sends all its bytes and its position, since
                 // .NET may seek back before it (DotNetValue::InStreamAt, al-runner issue 7134).
-                LibraryValue::InStream(st) if st.pos == 0 => {
+                LibraryValue::InStream(st) if st.pos.get() == 0 => {
                     book.ins.push((arg, h.clone(), 0));
                     DotNetValue::InStream(st.rest())
                 }
@@ -1785,7 +1787,7 @@ impl Session {
                     book.ins.push((arg, h.clone(), 0));
                     DotNetValue::InStreamAt {
                         bytes: st.with_data(<[u8]>::to_vec),
-                        at: st.pos.min(st.len()),
+                        at: st.pos.get().min(st.len()),
                     }
                 }
                 LibraryValue::OutStream(blob, _, open, opened_at, _) => {
@@ -1793,6 +1795,7 @@ impl Session {
                     // and BC hands .NET that Blob's own stream: refused. So is one whose bytes a served .NET rewrite made:
                     // the AL position after it is not measured (`BlobBuf::dotnet_rewritten`). So is one a `GZipStream.CopyTo` left
                     // in front of its bytes (`BlobBuf::dotnet_ahead`).
+                    al_builtins::stream_after_stop::before_other_writer(blob);
                     let buf = blob.borrow();
                     if buf.render_pending.as_deref() == Some(al_builtins::stream::DOTNET_BRIDGE_OVERWRITTEN)
                         || buf.dotnet_rewritten

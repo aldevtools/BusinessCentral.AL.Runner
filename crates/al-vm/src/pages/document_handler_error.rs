@@ -394,9 +394,11 @@ impl Session {
     ///   and OK invoked by the handler's own statement (not under an `asserterror`, not in a procedure or TryFunction it calls);
     /// - the handler's calls are mode 12 of corpus:"CEM Document Tests"/CemDocModal: `First` on the part, a value typed into a
     ///   Decimal field of it, OK;
-    /// - that OK is the last statement the handler runs, and neither it nor OnModify calls anything else, writes or commits;
+    /// - that OK is the last statement the handler runs, and neither it nor OnModify calls another builtin, writes or commits
+    ///   (assignments and calls of procedures that reach no other builtin are served: they touch only variables);
     ///   no write call and no lock came before the run in its transaction (`handler_statements.rs`);
-    /// - the test method names the record it passed nowhere after the run: what its fields and filters then are is not
+    /// - the record passed has no filter or mark and the primary key's ascending order, as the cells' (`Row.Get`);
+    /// - the test method names that record nowhere after the run: what its fields and filters then are is not
     ///   measured;
     /// - the error is an `Error` whose first argument is a literal text (no ErrorInfo, no Label).
     ///
@@ -431,7 +433,13 @@ impl Session {
         if !run || !own_statement || !error_with_text(e) || self.store.has_uncommitted() {
             return Ok(false);
         }
-        if !last_statement_of(body_of(asserted), self.call_stack[asserted].pos)
+        let plain_view = {
+            let rec = self.page_rec(st);
+            let r = rec.borrow();
+            r.filters.is_empty() && r.marks.is_empty() && !r.marked_only && r.key == 0 && r.ascending && !r.temporary
+        };
+        if !plain_view
+            || !last_statement_of(body_of(asserted), self.call_stack[asserted].pos)
             || !record_unread_after_run(body_of(asserted - 1))
         {
             return Ok(false);

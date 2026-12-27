@@ -47,6 +47,8 @@ pub(crate) fn ui_left_as_new(ui: &UiState) -> bool {
 /// page alive and closed then can still be open again by that time, so an entry counts while its page lives).
 pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
     let PageClients {
+        // Set by `page_op` around each TestPage call.
+        result_used: _,
         action_tally,
         saved_values,
         saved_values_committed,
@@ -54,6 +56,7 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         saved_rows,
         saved_row_pending,
         traps,
+        lookup_calls,
         scope_unpinned,
         unlinked_part_unserved,
         bg_worker,
@@ -76,6 +79,8 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         own_exited,
         named_false_insert,
         insert_keeps_parts,
+        parts_read_past_insert,
+        early_stored_hosts,
         test_open,
         run_page_link_open_moved,
         run_page_link_opening,
@@ -102,6 +107,7 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         onvalidate_pages,
     } = p;
     action_tally.is_none()
+        && lookup_calls.borrow().is_none()
         && saved_values.is_empty()
         && saved_values_committed.is_empty()
         && test_end_values.is_as_new()
@@ -127,6 +133,8 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         && !own_exited
         && !named_false_insert
         && !insert_keeps_parts
+        && parts_read_past_insert.is_none()
+        && early_stored_hosts.is_empty()
         && !test_open
         && !run_page_link_open_moved
         && *run_page_link_opening == 0
@@ -190,6 +198,8 @@ fn events_not_as_new_rows(e: &EventState) -> Vec<Read> {
         login_bindings: _,
         page_held,
         pages_with_instance,
+        // Read only by the `CurrPage.Run()` gate, and only to refuse the pinned serve.
+        gone_parts: _,
         page_var_runs,
         event_stats,
         publish_frame,
@@ -210,6 +220,9 @@ fn events_not_as_new_rows(e: &EventState) -> Vec<Read> {
         next_bound_fields,
         publisher_bound_fields,
         next_option_hops,
+        next_option_shown,
+        publisher_captions,
+        captions_shown,
         next_hand_on_origins,
         next_option_carried,
         publisher_option_carried,
@@ -279,6 +292,9 @@ fn events_not_as_new_rows(e: &EventState) -> Vec<Read> {
         reads::as_new(next_bound_fields.is_none(), "events.next_bound_fields"),
         reads::as_new(publisher_bound_fields.is_none(), "events.publisher_bound_fields"),
         reads::as_new(next_option_hops.is_empty(), "events.next_option_hops"),
+        reads::as_new(next_option_shown.is_empty(), "events.next_option_shown"),
+        reads::as_new(publisher_captions.is_none(), "events.publisher_captions"),
+        reads::as_new(captions_shown.is_empty(), "events.captions_shown"),
         reads::as_new(next_hand_on_origins.is_empty(), "events.next_hand_on_origins"),
         reads::as_new(next_option_carried.is_empty(), "events.next_option_carried"),
         reads::as_new(publisher_option_carried.is_empty(), "events.publisher_option_carried"),
@@ -383,8 +399,6 @@ fn report_rest_as_new(r: &ReportState, weaks: Weaks) -> bool {
         region_property,
         region_in_init,
         report_init_depth,
-        admitted_twin,
-        variable_phases,
         report_quit,
         report_trigger,
         report_flow,
@@ -406,10 +420,9 @@ fn report_rest_as_new(r: &ReportState, weaks: Weaks) -> bool {
         // With `print_only_if_detail`: held to false by [`report_as_new`], compared by value by [`report_stop`].
         zero_date_view_failed: _,
         // Set and taken inside one request page handler call.
-        page_save_cancel: _,
-        report_executed,
+        page_save_raised: _,
+        report_started,
         execute_parameters,
-        report_run_modal_done,
         report_quit_deferred,
         excel_sheets,
         report_running,
@@ -418,7 +431,9 @@ fn report_rest_as_new(r: &ReportState, weaks: Weaks) -> bool {
         csv_written,
         report_save_tried,
         prepared,
-        caller_writes,
+        stored_taken,
+        rests_on_stored,
+        ext_closes,
         rp_init_done,
         rp_init_by_handler,
         report_preview_pinned,
@@ -427,6 +442,8 @@ fn report_rest_as_new(r: &ReportState, weaks: Weaks) -> bool {
         run_by_variable,
         system_printer,
         set_view_filters,
+        // Back to its old value when the call ends, and read only for a date filter text.
+        report_calls: _,
         // Read only while its run is the innermost running report, and a new run of the instance replaces it.
         item_views: _,
         dataset,
@@ -440,17 +457,14 @@ fn report_rest_as_new(r: &ReportState, weaks: Weaks) -> bool {
         && !region_property
         && region_in_init.is_none()
         && report_init_depth.is_none()
-        && admitted_twin.is_none()
-        && weaks.none(variable_phases, |(w, _)| reads::lives(w))
         && !report_quit
         && report_trigger.is_none()
         && report_flow.is_none()
         && quit_at_pre_rendering.as_ref().is_none_or(|i| !reads::lives(i))
         && flow_unwind.is_none()
         && request_handler.is_none()
-        && weaks.none(report_executed, reads::lives)
+        && weaks.none(report_started, |(w, _)| reads::lives(w))
         && execute_parameters.is_none()
-        && weaks.none(report_run_modal_done, reads::lives)
         && weaks.none(report_quit_deferred, reads::lives)
         && excel_sheets.is_idle()
         && report_running.is_empty()
@@ -464,7 +478,9 @@ fn report_rest_as_new(r: &ReportState, weaks: Weaks) -> bool {
         }
         && weaks.none(report_save_tried, reads::lives)
         && weaks.none(prepared, reads::lives)
-        && weaks.none(caller_writes, |(w, _)| reads::lives(w))
+        && weaks.none(stored_taken, |t| reads::lives(&t.inst))
+        && weaks.none(rests_on_stored, reads::lives)
+        && weaks.none(ext_closes, |c| reads::lives(&c.inst))
         && weaks.none(rp_init_done, reads::lives)
         && weaks.none(rp_init_by_handler, reads::lives)
         && report_preview_pinned.is_empty()

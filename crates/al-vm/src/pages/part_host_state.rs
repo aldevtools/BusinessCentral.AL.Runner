@@ -23,7 +23,8 @@
 //! mode since it opened, opened by the test's OpenEdit, OpenView or OpenNew, or by Run of a trapped Page variable, alone
 //! (Card_PageRun) or after SetRecord; with a ListPart or a CardPart outside the FactBoxes area. A host that
 //! `CurrPage.Editable(false)` locked is measured only by the OpenView rules (CardLocked_OpenView); one whose page says
-//! `Editable = false` only by them and `sourceless_says_editable_false`. No cell calls `CurrPage.Editable(..)` on the host after it opened, or on the
+//! `Editable = false` only by them and `sourceless_says_editable_false`, which `read_only_host_part` (asked first) answers
+//! for the shapes its cells have. No cell calls `CurrPage.Editable(..)` on the host after it opened, or on the
 //! part page. Each rule takes only the part controls its cells have (`PartControl`):
 //! - the group: unlinked or linked by `field(..)` entries, a part a page extension adds among them; for `Editable()` a part
 //!   control without Editable or Enabled, with `Editable = true` (PartUnderGroupNeighbours.al `OffCtlTrue`) or with an
@@ -321,7 +322,8 @@ impl Session {
     /// `CurrPage.Editable(false)`: on a Card an unlinked or `const(..)`-linked ListPart or CardPart without a property or
     /// behind the literal `Editable = true` or `Enabled = true`, a part an extension adds too (PartUnderGroupRowState.al
     /// `EdF_*`, corpus PR 2588); on a Document or ListPlus an unlinked part without a property, or a ListPart behind
-    /// `Editable = true` (PartUnderGroupNeighbours.al `EdFD_*`, `EdFP_*`, corpus PR 2513).
+    /// `Editable = true` (PartUnderGroupNeighbours.al `EdFD_*`, `EdFP_*`, corpus PR 2513). `read_only_host_part` is asked
+    /// first and answers the shapes its own cells have.
     fn sourceless_says_editable_false(&self, st: &St) -> bool {
         self.measured_host_part(st, true).is_some_and(|pc| {
             let h = pc.host.borrow();

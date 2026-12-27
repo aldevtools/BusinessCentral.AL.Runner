@@ -2,10 +2,11 @@
 //! triggers it fires) that does nothing else (`document_handler_error.rs` `line_refused_at_ok_pinned`).
 //!
 //! The watch gates on what runs, not on source text: every builtin call that AL code makes while the handler runs passes
-//! `exec/run.rs` `builtin_prologue`, and one the cells do not make (a dialog, a record method, IsolatedStorage, a lock, a
-//! Codeunit.Run) marks the run. Two facts no call shows are read from the bodies: that nothing follows the handler's running
+//! `exec/run.rs` `builtin_prologue` or, for those the VM runs itself (`BindSubscription`, `ApplicationArea`), `run_special`, and one the cells do not make (a dialog, a record method, IsolatedStorage, a lock, a
+//! Codeunit.Run) marks the run. Assignments and calls of AL procedures do
+//! not: what they do beside builtin calls touches only variables, and the cells make both (`Cfg.Mode()`, `Cfg.Add`). Two facts no call shows are read from the bodies: that nothing follows the handler's running
 //! statement (`last_statement_of`), and that the test method names the record it gave `Page.RunModal` nowhere after the run
-//! (`record_unread_after_run`). Entry points: `Session::watch_handler`, `Session::note_handler_call`,
+//! (`record_unread_after_run`). Entry points: `Session::watch_handler`, `Session::note_builtin_call`,
 //! `Session::handler_did_only_page_calls`.
 use super::*;
 use crate::capture::root_local;
@@ -55,9 +56,10 @@ impl Session {
         out
     }
 
-    /// AL code calls builtin `id` (`None`: a DotNet member).
+    /// AL code calls builtin `id` (`None`: a DotNet member): for the handler's watch and the early stores of hosts.
     #[inline]
-    pub(crate) fn note_handler_call(&mut self, id: Option<BuiltinId>) {
+    pub(crate) fn note_builtin_call(&mut self, id: Option<BuiltinId>) {
+        self.note_early_stored_call(id);
         if let Some(run) = &mut self.pages.handler_run {
             run.other_call |= !id.is_some_and(measured_call);
         }

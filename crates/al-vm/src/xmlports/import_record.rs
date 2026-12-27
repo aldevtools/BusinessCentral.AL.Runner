@@ -1,7 +1,7 @@
 //! Import of table elements: record assignment, text inside a table, linked containers, save.
 
 use super::*;
-use crate::platform::relation_field_no_readers::{al_write, relation_field_no_value_read};
+use crate::platform::assumed_value::al_write;
 
 impl Session {
     /// One element of a table element: a fresh record, its link fields, `OnAfterInitRecord`,
@@ -54,8 +54,7 @@ impl Session {
                 parent.borrow_mut().fields = init;
             }
             for &(own, other) in &n.link_fields {
-                let v = parent.borrow().fields[other].clone();
-                relation_field_no_value_read(&parent.borrow().fields, other);
+                let v = self.assumed_value_field(&parent, other);
                 let ty = self.engine.tables[table]
                     .as_ref()
                     .expect("a table element has a schema")
@@ -807,7 +806,10 @@ impl Session {
             self.ret_used = false;
             let method = if modify { RecordOp::Modify } else { RecordOp::Insert };
             self.tx.insert_from_import = !modify;
-            self.record_op(method, &rec, &mut [Value::Boolean(run_triggers)])?;
+            self.tx.write_of_al = (!modify).then_some(crate::state::WriteOfAl::ImportInsert);
+            let saved = self.record_op(method, &rec, &mut [Value::Boolean(run_triggers)]);
+            self.tx.write_of_al = None;
+            saved?;
         }
         // A Break after the insert ends the import with this record in (P112_Import_Break, afterIns2).
         if self.xp_site(inst, schema, node, after)? == Some(Flow::Break) {

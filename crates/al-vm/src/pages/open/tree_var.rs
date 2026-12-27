@@ -88,7 +88,7 @@ impl Session {
             });
             if tells {
                 return Ok(al_builtins::filter::FieldFilter {
-                    typed_equal_ends: false,
+                    equal_ends: None,
                     lang: al_builtins::filter::filter_language(),
                     field: *field,
                     expr: al_builtins::filter::FilterExpr::Or(

@@ -26,7 +26,9 @@ pub(crate) fn warm_key(
         .zip(&json)
         .map(|(i, j)| (&i.source, i.manifest_digest(), j.as_str()))
         .collect();
-    let deps = wc::dependency_digest(&dependencies.apps, &dependencies.lazy, &dependencies.summary);
+    let mut summary = dependencies.summary.clone();
+    summary.extend(al_testrun::deps::unsourced_digest(&dependencies.unsourced));
+    let deps = wc::dependency_digest(&dependencies.apps, &dependencies.lazy, &summary);
     let compile_options = &crate::run_inputs::RunInputs::of(a).compile_text();
     wc::warm_key(&apps, deps, symbols, &format!("{target:?}"), compile_options)
 }

@@ -108,22 +108,23 @@ fn variant_is_checks_on_the_node_are_refused() {
     }
 }
 
-/// List Contains, IndexOf, LastIndexOf and Remove are refused when the searched value or an element of the list is the node:
-/// not measured.
+/// List Contains, IndexOf, LastIndexOf and Remove find the node through a copy of it (assumption `list-search-xml`, the open
+/// probe's test XmlNodeList_Search_NodeOfUnassignedElement) and refuse when only one of the two is the node.
 #[test]
-fn list_searches_with_the_node_are_refused() {
-    for search in [
-        "Format(L.Contains(X))",
-        "Format(L.IndexOf(X))",
-        "Format(L.LastIndexOf(X))",
-        "Format(L.Remove(X))",
+fn list_searches_find_a_copy_of_the_node_and_refuse_another_value() {
+    for (search, answer) in [
+        ("Format(L.Contains(X))", "ok:Yes"),
+        ("Format(L.IndexOf(X))", "ok:1"),
+        ("Format(L.LastIndexOf(X))", "ok:1"),
+        ("Format(L.Remove(X))", "ok:Yes"),
     ] {
         // The node is searched for.
-        let (out, _) = run(
+        let (out, hits) = run(
             "E: XmlElement; N: XmlNode; X: XmlNode; L: List of [XmlNode];",
             &format!("N := E.AsXmlNode(); L.Add(N); X := N; exit({search});"),
         );
-        assert!(out.starts_with("refused:"), "{search} (searched): {out}");
+        assert_eq!(out, answer, "{search} (searched)");
+        assert!(hits.contains(&"list-search-xml"), "{search}: {hits:?}");
         // The node is an element of the list, another node is searched for.
         let (out, _) = run(
             "E: XmlElement; N: XmlNode; X: XmlNode; L: List of [XmlNode];",

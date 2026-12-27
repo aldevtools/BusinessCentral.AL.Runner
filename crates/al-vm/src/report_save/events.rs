@@ -57,6 +57,19 @@ impl Session {
         Ok(())
     }
 
+    /// Whether a subscriber the test can see listens to OnDocumentReady, or to the event ReportManagement raises from it (`at`:
+    /// the bindings when the run started). Base Application always subscribes to it, which no test sees.
+    pub(crate) fn document_ready_is_seen(&self, at: BoundAt) -> bool {
+        let seen = |publisher: &str, event| {
+            self.unraised_subscriber_since(publisher, Some(event), None, at)
+                .is_some()
+        };
+        seen(
+            &crate::events::unraised_key(al_ir::REPORTING_CODEUNIT),
+            "ondocumentready",
+        ) || seen("reportmanagement", "onafterdocumentready")
+    }
+
     /// The first subscriber to a layout event (other than those in `except`, and those of object `report_management` to the
     /// events `fact_selection` raises to it) that refuses a placeholder, as text for a refusal.
     fn layout_event_subscriber(

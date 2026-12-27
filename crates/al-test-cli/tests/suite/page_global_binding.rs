@@ -266,18 +266,18 @@ fn a_binding_a_page_holds_follows_the_page_instance() {
     }
 }
 
+/// After an allowed Run of a Page variable the page's binding is no longer bound, under the assumption
+/// `dialog-close-refused`. M05 is a Card holding the subscriber through a controller codeunit; its steps are measured
+/// separately: a Card, `Run` of a variable, the variable still in scope (cells P7_C_r_var_plat_a and P7_C_r_var_test_a,
+/// corpus PR 2701); the subscriber held through a controller codeunit on a Card (corpus:"Test Event Manual Binding"
+/// ManualSubscriber_Test11d and Test11g, cell P8B_Nested_a); OK in the handler of such a Run (cell OK_L_r_var_ok_a).
 #[test]
-fn a_binding_of_a_page_whose_fate_is_not_pinned_is_refused_where_it_would_fire() {
-    let mut all = outcomes_in(SRC, "LP Tests");
-    all.extend(outcomes_in(SRC, "LP Modal Tests"));
-    let refused = "M05_InsertAfterRunOfPageVariable";
-    match outcome(&all, refused) {
-        Outcome::NotRun(why) => assert!(
-            why.contains("whether that page still holds it is not pinned"),
-            "{refused}: {why}"
-        ),
-        other => panic!("{refused}: {other:?}"),
-    }
+fn a_binding_of_a_page_variable_ends_with_its_run_and_flags() {
+    let all = al_testkit::outcomes_and_marks_alone_in(SRC, "LP Modal Tests");
+    let name = "M05_InsertAfterRunOfPageVariable";
+    let (_, outcome, marks) = all.iter().find(|(n, ..)| n == name).unwrap();
+    assert!(matches!(outcome, Outcome::Pass), "{name}: {outcome:?}");
+    assert!(marks.contains(&al_builtins::assumptions::Assumption::DialogCloseRefused));
 }
 
 fn outcome<'a>(all: &'a [(String, Outcome)], name: &str) -> &'a Outcome {

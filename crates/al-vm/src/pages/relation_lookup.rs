@@ -4,6 +4,7 @@
 //! TableRelation lookups: the conditional relation arm, a control's own relation, the lookup page
 //! (`LookupKind::Relation`; refused onto a list with OnFindRecord) and the write-back of the pick.
 
+use super::relation_lookup_close::RelationOrigin;
 use super::*;
 
 impl Session {
@@ -205,24 +206,37 @@ impl Session {
             None
         };
         let blank = Rc::new(RefCell::new(self.page_rec(&related).borrow().clone()));
+        let close_only = self.relation_close_only(st, idx, field, &related);
         self.lookup_pre_open(&related, &blank, start)?;
-        let origin = self.relation_origin(st, idx, field, &related)?;
+        let origin = if close_only {
+            Some(RelationOrigin::List)
+        } else {
+            self.relation_origin(st, idx, field, &related)?
+        };
         related.borrow_mut().relation_origin = origin;
-        let outcome = match self.run_page_ui(&related, Some(blank), true) {
+        let from_card = self.relation_host(st) == Some(RelationOrigin::Card)
+            && self.relation_control_plain(st, idx)
+            && self.relation_field_plain(st, field)?;
+        let before = close_only.then(|| self.relation_footprint(st));
+        let ran = self.run_page_ui(&related, Some(blank), true);
+        if let Some(before) = before {
+            self.relation_close_only_ran(st, idx, &related, before, &ran)?;
+        }
+        let outcome = match ran {
             Ok(v) => v,
             Err(e) => return self.relation_lookup_error(&related, e),
         };
-        let confirmed = self.relation_pick_written(&related, &outcome).unwrap_or_else(|| {
-            matches!(&outcome, Value::Option(n, members)
-                if members.get(*n as usize).is_some_and(|m| m == "LookupOK"))
-        });
+        let confirmed = match self.relation_pick_written(&related, &outcome) {
+            Some(written) => written,
+            None => self.relation_row_written(&related, from_card, &field.relation_arms, &outcome)?,
+        };
         if !confirmed {
             return Ok(Value::Null);
         }
         let picked = self.page_rec(&related);
         let table_def = self.table(&picked)?;
         let pos = pos.unwrap_or(table_def.keys[0][0]);
-        let value = picked.borrow().fields[pos].clone();
+        let value = self.assumed_value_field(&picked, pos);
         st.borrow_mut().refresh.cancel();
         // The control's OnAfterLookup(Selected: RecordRef) runs with the picked row before the value is written, so Rec still holds
         // the old value (corpus:"LT P112 Pg Tests"/P112_Lookup_BasePageField_OK `base afterLookup sel=B rec=[]`,
