@@ -1134,7 +1134,9 @@ impl Session {
         // there (`refresh_after_validate_filter`): its later steps stay refused.
         let first = self.row_key(&nearest)?;
         line.main_refuses |= fills_a_load(view.rows.len())
-            && ["onaftergetrecord", "onaftergetcurrrecord"].iter().all(|t| self.declares(st, t))
+            && ["onaftergetrecord", "onaftergetcurrrecord"]
+                .iter()
+                .all(|t| self.declares(st, t))
             && view.from_start
             && Self::same_key(&first, &view.keys[0])
             && !matches!(self.settled_row(&rec)?, SettledRow::InView);
