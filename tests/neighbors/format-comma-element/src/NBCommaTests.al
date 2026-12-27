@@ -51,6 +51,13 @@ codeunit 79800 "NB Comma Tests"
         H.Same('-1.234.5', Format(-1234.5, 0, '<Sign><Integer Thousand><1000Character,.><Decimals>'));
     end;
 
+    // An element left of the whole <Integer Thousand><1000Character,.> pair changes nothing.
+    [Test]
+    procedure Decimal_ElementLeftOfThousandsPair()
+    begin
+        H.Same('1.234.5', Format(1234.5, 0, '<Comma,,><Sign><Integer Thousand><1000Character,.><Decimals>'));
+    end;
+
     // Precision and standard formats.
     [Test]
     procedure Decimal_Precision01()
