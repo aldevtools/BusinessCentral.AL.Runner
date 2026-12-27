@@ -750,8 +750,9 @@ pub(super) fn break_ends_parent(schema: &Schema, node: usize) -> bool {
     let Some(parent) = n.parent else {
         return false;
     };
-    let integer =
-        n.table.is_some_and(|t| schema.engine.program.objects[t].id == Some(crate::reports::INTEGER_TABLE));
+    let integer = n
+        .table
+        .is_some_and(|t| schema.engine.program.objects[t].id == Some(crate::reports::INTEGER_TABLE));
     let database = n.link_node.is_none() && !n.use_temporary && !integer;
     let measured = database && (nested_table(schema, node) || below_root_text(schema, node));
     if measured && schema.children(parent).last() != Some(&node) {
