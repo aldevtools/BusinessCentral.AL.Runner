@@ -1,7 +1,9 @@
 //! Whether two JSON values are equal for a search of a List of JsonObject, JsonArray, JsonValue or JsonToken
-//! (`List.Contains`, `IndexOf`, `LastIndexOf`, `Remove`; the call site is `collections.rs`). Measured by corpus PR 1742
-//! (merged 2026-12-01, not in the pinned corpus yet; collections/ListSearchJson.al, assumption `list-search-json`): BC compares the content, not the handle. The
-//! cells below cite its lines. Every pair no cell measures answers `None`, and the search refuses as main did.
+//! (`List.Contains`, `IndexOf`, `LastIndexOf`, `Remove`; the call site is `collections.rs`). BC compares the content, not
+//! the handle (corpus:"List Json Search", corpus:"List Json Search Neighbors"; the line numbers below are those of their file,
+//! collections/ListSearchJson.al). Every pair no cell measures answers `None`, and the search refuses. An answer no cell
+//! holds for the type of the list, or that skips a child of a kind no cell searches (the same handle, another key set,
+//! another kind of token), is assumption `list-search-json` ([`Compared::assumed`]).
 //! Entry: `list_search_equal`.
 
 use super::{Handle, JsonCell, JsonNode, Scalar, handle_of};
@@ -10,9 +12,47 @@ use crate::native::Signal;
 use crate::value::{LibraryValue, Value};
 use std::rc::Rc;
 
-/// `stored`, an element of a List of a JSON type, against `needle`, the value searched: `Some(equal)` in the measured
-/// cells, `None` elsewhere. The list holds one type, so both are of the same JSON type.
-pub(crate) fn list_search_equal(stored: &Value, needle: &Value) -> Result<Option<bool>, Signal> {
+/// An answer of the comparison.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Compared {
+    pub(crate) equal: bool,
+    /// No cell holds the answer: its cells search a List of another type, or it looked past a value whose kind no cell
+    /// finds (a number with a fraction, a Boolean, a date that AL set). The call site flags it.
+    pub(crate) assumed: bool,
+}
+
+impl Compared {
+    /// An answer that is a cell when `pinned`.
+    fn cell(equal: bool, pinned: bool) -> Self {
+        Compared {
+            equal,
+            assumed: !pinned,
+        }
+    }
+
+    /// An answer in a List of `kind` that did not compare the scalars of `trees`.
+    fn unread<'a>(kind: &K, equal: bool, trees: impl IntoIterator<Item = &'a Handle>) -> Self {
+        Compared::cell(equal, trees.into_iter().all(|h| searched_kinds(kind, h)))
+    }
+}
+
+/// Every scalar under `h` is of a kind the cells of a List of `kind` search and find: an integer number, null, and a Text
+/// except in a List of JsonArray. A date in a JSON text is
+/// a Text like any other: a read keeps it as written (corpus:"LT P88 Value ReadFrom"/ReadFrom_Scalars#'string_datetime').
+fn searched_kinds(kind: &K, h: &Handle) -> bool {
+    match &*h.borrow() {
+        LibraryValue::Json(c) => match &c.node {
+            JsonNode::Object(fields) => fields.iter().all(|(_, kid)| searched_kinds(kind, kid)),
+            JsonNode::Array(items) => items.iter().all(|kid| searched_kinds(kind, kid)),
+            JsonNode::Scalar(s) => scalar_eq(kind, s, s) == Some(Compared::cell(true, true)),
+        },
+        _ => false,
+    }
+}
+
+/// `stored`, an element of a List of a JSON type, against `needle`, the value searched: an answer in the measured cells,
+/// `None` elsewhere. The list holds one type, so both are of the same JSON type.
+pub(crate) fn list_search_equal(stored: &Value, needle: &Value) -> Result<Option<Compared>, Signal> {
     let (Value::Library(kind, _), Value::Library(needle_kind, _)) = (stored, needle) else {
         return Ok(None);
     };
@@ -29,12 +69,13 @@ pub(crate) fn list_search_equal(stored: &Value, needle: &Value) -> Result<Option
     if !measured_tree(&a) || !measured_tree(&b) {
         return Ok(None);
     }
+    let top = top_level_eq(kind, &a, &b);
     // The same handle: :103-:120 (JsonObject), :510-:543 (JsonArray), :545-:578 (JsonValue), :580-:619 (JsonToken); an object
     // read back through a JsonArray, a JsonToken or the list (:379-:426).
-    if Rc::ptr_eq(&a, &b) {
-        return Ok(Some(true));
+    if top.is_none() && Rc::ptr_eq(&a, &b) {
+        return Ok(Some(Compared::unread(kind, true, [&a])));
     }
-    Ok(top_level_eq(kind, &a, &b).or_else(|| node_eq(&a, &b)))
+    Ok(top.or_else(|| node_eq(kind, &a, &b)))
 }
 
 /// A value the cells measure: one that holds a cell, or a JsonObject, JsonArray or JsonValue never filled (two empty objects
@@ -78,10 +119,10 @@ fn measured_tree(h: &Handle) -> bool {
 /// The pairs only a search of the element type itself measures, for the whole element and not for a part of an object or
 /// array: a Boolean true against true (:792 JsonToken, :1014 JsonValue), a Boolean false against the number 0 (:1015), the
 /// empty Text against null (:795, :1013), an array shorter than the one searched ([1] against [1,1] :862 in a List of
-/// JsonToken; [] against [null] :951 in a List of JsonArray; only the elements of those cells, see `measured_lengths`), and, in a List of JsonToken, tokens of different kinds: an
+/// JsonToken; [] against [null] :951 in a List of JsonArray; see `shorter_eq`), and, in a List of JsonToken, tokens of different kinds: an
 /// object against an array (:913, :918) or against null (:915), an array against null (:914) or against a number
 /// (:917), a number against an array (:916). Everything else: `None`.
-fn top_level_eq(kind: &K, a: &Handle, b: &Handle) -> Option<bool> {
+fn top_level_eq(kind: &K, a: &Handle, b: &Handle) -> Option<Compared> {
     let (x, y) = (a.borrow(), b.borrow());
     let (LibraryValue::Json(x), LibraryValue::Json(y)) = (&*x, &*y) else {
         return None;
@@ -92,110 +133,149 @@ fn top_level_eq(kind: &K, a: &Handle, b: &Handle) -> Option<bool> {
         (S(Scalar::Val(Value::Boolean(true))), S(Scalar::Val(Value::Boolean(true))))
             if token || *kind == K::JsonValue =>
         {
-            Some(true)
+            Some(Compared::cell(true, true))
         }
         (S(Scalar::Val(Value::Boolean(false))), S(Scalar::Val(Value::BigInteger(0)))) if *kind == K::JsonValue => {
-            Some(false)
+            Some(Compared::cell(false, true))
         }
         (S(Scalar::Val(Value::Text(t))), S(Scalar::Null)) if t.is_empty() && (token || *kind == K::JsonValue) => {
-            Some(false)
+            Some(Compared::cell(false, true))
         }
-        (Array(p), Array(q)) if p.len() < q.len() && (token || *kind == K::JsonArray) && measured_lengths(p, q) => {
-            Some(false)
-        }
+        (Array(p), Array(q)) if p.len() < q.len() && (token || *kind == K::JsonArray) => shorter_eq(kind, p, q),
         (Object(_), Array(_) | S(Scalar::Null)) | (Array(_), S(Scalar::Null | Scalar::Val(Value::BigInteger(_))))
             if token =>
         {
-            Some(false)
+            Some(Compared::unread(kind, false, [a, b]))
         }
-        (S(Scalar::Val(Value::BigInteger(_))), Array(_)) if token => Some(false),
+        (S(Scalar::Val(Value::BigInteger(_))), Array(_)) if token => Some(Compared::unread(kind, false, [a, b])),
         _ => None,
     }
 }
 
-/// The elements of the cells of an array shorter than the one searched ([1] against [1,1] :862, [] against [null] :951): the
-/// shorter array holds integer numbers only (none when empty), the longer one integer numbers or null. An object, a text,
-/// a Decimal, a Boolean or a nested array in either has no cell: the pair answers `None`.
-fn measured_lengths(shorter: &[Handle], longer: &[Handle]) -> bool {
+/// An array shorter than the one searched is not equal to it. Two cells: `[1]` against `[1,1]` in a List of JsonToken (:862)
+/// and `[]` against `[null]` in a List of JsonArray (:951). Other lengths and contents are assumed while the shorter array
+/// holds integer numbers only (none when empty) and the longer one integer numbers or null. An object, a text, a Decimal, a
+/// Boolean or a nested array in either has no cell: `None`.
+fn shorter_eq(kind: &K, shorter: &[Handle], longer: &[Handle]) -> Option<Compared> {
+    // An integer number, or `None` for null.
     let element = |h: &Handle| match &*h.borrow() {
         LibraryValue::Json(c) => match &c.node {
-            JsonNode::Scalar(Scalar::Val(Value::Integer(_) | Value::BigInteger(_))) => Some(false),
-            JsonNode::Scalar(Scalar::Null) => Some(true),
+            JsonNode::Scalar(Scalar::Val(Value::Integer(n))) => Some(Some(i64::from(*n))),
+            JsonNode::Scalar(Scalar::Val(Value::BigInteger(n))) => Some(Some(*n)),
+            JsonNode::Scalar(Scalar::Null) => Some(None),
             _ => None,
         },
         _ => None,
     };
-    shorter.iter().all(|h| element(h) == Some(false)) && longer.iter().all(|h| element(h).is_some())
+    let elements = |items: &[Handle]| items.iter().map(element).collect::<Option<Vec<_>>>();
+    let (p, q) = (elements(shorter)?, elements(longer)?);
+    if p.contains(&None) {
+        return None;
+    }
+    let pinned = match kind {
+        K::JsonToken => p.len() == 1 && q == [p[0], p[0]],
+        _ => p.is_empty() && q == [None],
+    };
+    Some(Compared::cell(false, pinned))
 }
 
 /// Two nodes of trees `measured_tree` passed, by content; `None` when a pair of their parts is in no cell.
-fn node_eq(a: &Handle, b: &Handle) -> Option<bool> {
+fn node_eq(kind: &K, a: &Handle, b: &Handle) -> Option<Compared> {
     let (x, y) = (a.borrow(), b.borrow());
     let (LibraryValue::Json(x), LibraryValue::Json(y)) = (&*x, &*y) else {
         return None;
     };
     match (&x.node, &y.node) {
-        (JsonNode::Object(p), JsonNode::Object(q)) => object_eq(p, q),
+        (JsonNode::Object(p), JsonNode::Object(q)) => object_eq(kind, p, q),
         // Element by element, in order: `[1]` equals `[1]` (:510-:543), `[1,2]` does not equal `[2,1]` (:488, :649).
-        (JsonNode::Array(p), JsonNode::Array(q)) if p.len() == q.len() => all_eq(p.iter().zip(q)),
-        (JsonNode::Scalar(s), JsonNode::Scalar(t)) => scalar_eq(s, t),
+        (JsonNode::Array(p), JsonNode::Array(q)) if p.len() == q.len() => all_eq(kind, p.iter().zip(q)),
+        (JsonNode::Scalar(s), JsonNode::Scalar(t)) => scalar_eq(kind, s, t),
         _ => None,
     }
 }
 
 /// Two objects: the same keys, compared case by case, in any order (:309-:352), each with an equal value. Another key set
-/// is not equal: a key `a` against `A`, a subset, a superset, a null key against no key (:482-:486); two empty objects are
-/// equal (:272-:288).
-fn object_eq(p: &[(String, Handle)], q: &[(String, Handle)]) -> Option<bool> {
+/// is not equal: a key `a` against `A`, a subset, a superset, a null key against no key (:482-:486, all in a List of
+/// JsonObject; assumed in the other lists); two empty objects are equal (:272-:288).
+fn object_eq(kind: &K, p: &[(String, Handle)], q: &[(String, Handle)]) -> Option<Compared> {
+    let other_keys = || {
+        let mut other = Compared::unread(kind, false, p.iter().chain(q).map(|(_, value)| value));
+        other.assumed |= *kind != K::JsonObject;
+        Some(other)
+    };
     if p.len() != q.len() {
-        return Some(false);
+        return other_keys();
     }
     let mut pairs = Vec::with_capacity(p.len());
     for (key, value) in p {
         let Some((_, other)) = q.iter().find(|(k, _)| k == key) else {
-            return Some(false);
+            return other_keys();
         };
         pairs.push((value, other));
     }
-    all_eq(pairs.into_iter())
+    all_eq(kind, pairs.into_iter())
 }
 
-/// All pairs equal: `Some(true)`; a pair not equal while every pair is measured: `Some(false)`; a pair in no cell: `None`.
-fn all_eq<'a>(pairs: impl Iterator<Item = (&'a Handle, &'a Handle)>) -> Option<bool> {
-    let mut equal = true;
+/// The answer of all pairs together: equal when every pair is; `None` when a pair is in no cell.
+fn all_eq<'a>(kind: &K, pairs: impl Iterator<Item = (&'a Handle, &'a Handle)>) -> Option<Compared> {
+    let mut all = Compared::cell(true, true);
     for (a, b) in pairs {
-        equal &= node_eq(a, b)?;
+        let pair = node_eq(kind, a, b)?;
+        all.equal &= pair.equal;
+        all.assumed |= pair.assumed;
     }
-    Some(equal)
+    Some(all)
 }
 
 /// Two scalars, the stored one first, in the measured pairs only. A number ReadFrom reads is a BigInteger or a Decimal
-/// (`parse.rs`), one `Add` or `SetValue` takes from an Integer stays an Integer.
-fn scalar_eq(s: &Scalar, t: &Scalar) -> Option<bool> {
+/// (`parse.rs`), one `Add` or `SetValue` takes from an Integer stays an Integer. A pair no cell holds in a List of `kind` is
+/// assumed.
+fn scalar_eq(kind: &K, s: &Scalar, t: &Scalar) -> Option<Compared> {
     use Value::{BigInteger, Boolean, Decimal, Integer, Text};
-    Some(match (s, t) {
+    let mut pinned = true;
+    let equal = match (s, t) {
         // :477 (1 against 2, read), :487 (nested, read), :489 (read 1 against an added 1), :147-:154, :567-:576 and :651 (added).
         (Scalar::Val(BigInteger(m)), Scalar::Val(BigInteger(n))) => m == n,
         (Scalar::Val(BigInteger(m)), Scalar::Val(Integer(n))) => *m == i64::from(*n),
         (Scalar::Val(Integer(m)), Scalar::Val(Integer(n))) => m == n,
         // Case and a trailing blank count (:481, :491); the reported loop (:123-:156).
         // A text that holds the call stack marker stands for characters not known: refused, as `ops::compare` does.
+        // No List of JsonArray holds a text pair, and a List of JsonValue only equal ones (:1011, :1012).
         (Scalar::Val(m @ Text(_)), Scalar::Val(n @ Text(_))) => {
-            crate::native::text_of(m)? == crate::native::text_of(n)?
+            let equal = crate::native::text_of(m)? == crate::native::text_of(n)?;
+            pinned = match kind {
+                K::JsonArray => false,
+                K::JsonValue => equal,
+                _ => true,
+            };
+            equal
         }
-        // A number never equals a text or a number with a fraction, nor true the text "true" (:478-:480, :490, :650-:651).
+        // A number never equals a text or a number with a fraction (:478, :479, :490, :650-:651).
         (Scalar::Val(BigInteger(_) | Integer(_)), Scalar::Val(Text(_) | Decimal(_)) | Scalar::Double(_)) => false,
-        (Scalar::Val(Boolean(_)), Scalar::Val(Text(_))) => false,
-        // null equals null (:485); a number is not null (:653).
+        // The cells: true against the text "true", in a List of JsonObject (:480) and of JsonToken (:776).
+        (Scalar::Val(Boolean(b)), Scalar::Val(Text(t))) => {
+            pinned = *b && &**t == "true" && matches!(kind, K::JsonObject | K::JsonToken);
+            false
+        }
+        // null equals null (:485); a number is not null (:653, a List of JsonValue).
         (Scalar::Null, Scalar::Null) => true,
-        (Scalar::Val(Integer(_)), Scalar::Null) => false,
+        (Scalar::Val(Integer(_)), Scalar::Null) => {
+            pinned = *kind == K::JsonValue;
+            false
+        }
         _ => return None,
-    })
+    };
+    Some(Compared::cell(equal, pinned))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The answer without its flag.
+    fn list_search_equal(stored: &Value, needle: &Value) -> Result<Option<bool>, Signal> {
+        Ok(super::list_search_equal(stored, needle)?.map(|c| c.equal))
+    }
 
     fn obj(text: &str) -> Value {
         super::super::object_from_text(text).unwrap().unwrap()
@@ -205,7 +285,7 @@ mod tests {
         list_search_equal(&obj(a), &obj(b)).unwrap()
     }
 
-    /// The measured objects of corpus PR 1742 (ListSearchJson.al:477-:491) by content, and pairs no cell measures as `None`.
+    /// The measured objects (corpus:"List Json Search"/JsonObject_ContentDiffers_IndexOf) by content, and pairs no cell measures as `None`.
     #[test]
     fn objects_compare_by_content_in_the_measured_pairs_only() {
         assert_eq!(eq(r#"{"a":1,"b":2}"#, r#"{"b":2,"a":1}"#), Some(true));
@@ -392,14 +472,112 @@ mod tests {
         assert_eq!(list_search_equal(&o, &o.clone()).unwrap(), Some(true));
     }
 
+    /// An answer that looked past a value of a kind no cell searches is assumed: the same handle, another key set at any depth,
+    /// tokens of different kinds. The same answers beside integer numbers, texts and null are the cells'.
+    #[test]
+    fn an_answer_past_an_unsearched_kind_is_marked() {
+        let ask = |a: &Value, b: &Value| super::list_search_equal(a, b).unwrap().map(|c| (c.equal, c.assumed));
+        for (kid, assumed) in [
+            ("1", false),
+            ("\"x\"", false),
+            ("null", false),
+            ("[1]", false),
+            ("1.5", true),
+            ("true", true),
+        ] {
+            let o = obj(&format!(r#"{{"a":{kid}}}"#));
+            assert_eq!(ask(&o, &o.clone()), Some((true, assumed)), "same handle {kid}");
+            assert_eq!(ask(&o, &obj(r#"{"b":1}"#)), Some((false, assumed)), "other key {kid}");
+            assert_eq!(ask(&obj("{}"), &o), Some((false, assumed)), "no key {kid}");
+            let nested = obj(&format!(r#"{{"n":{{"a":{kid}}}}}"#));
+            assert_eq!(
+                ask(&nested, &obj(r#"{"n":{}}"#)),
+                Some((false, assumed)),
+                "nested {kid}"
+            );
+            assert_eq!(
+                ask(&as_kind(&o, K::JsonToken), &child("[]", K::JsonToken)),
+                Some((false, assumed)),
+                "kinds {kid}"
+            );
+        }
+        let yes = child("true", K::JsonToken);
+        assert_eq!(ask(&yes, &yes.clone()), Some((true, false)));
+        // Every pair compared: a Boolean against a text is a cell.
+        assert_eq!(
+            ask(&obj(r#"{"a":true}"#), &obj(r#"{"a":"true"}"#)),
+            Some((false, false))
+        );
+    }
+
+    /// Whether an answer is a cell or assumed depends on the type of the list and, for an array shorter than the one
+    /// searched and for a Boolean against a text, on the content: only the pairs the pinned tests hold are cells.
+    #[test]
+    fn an_answer_no_cell_of_the_list_type_holds_is_assumed() {
+        let (t, v, a, o) = (K::JsonToken, K::JsonValue, K::JsonArray, K::JsonObject);
+        for (kind, stored, searched, equal, assumed) in [
+            (&t, "[1]", "[1,1]", false, false),
+            (&a, "[1]", "[1,1]", false, true),
+            (&a, "[]", "[null]", false, false),
+            (&t, "[]", "[null]", false, true),
+            (&t, "[1]", "[1,2]", false, true),
+            (&t, "[1]", "[1,null]", false, true),
+            (&t, "[]", "[1]", false, true),
+            (&a, "[]", "[1,1]", false, true),
+            (&t, "[1,2]", "[1,2,3]", false, true),
+            (&a, "[1,2]", "[1,2,3,4,5,6,7,8,9,10]", false, true),
+            (&t, "true", "\"true\"", false, false),
+            (&t, "false", "\"false\"", false, true),
+            (&t, "true", "\"x\"", false, true),
+            (&v, "true", "\"true\"", false, true),
+            (&a, "[true]", "[\"true\"]", false, true),
+            (&o, r#"{"a":true}"#, r#"{"a":"true"}"#, false, false),
+            (&o, r#"{"a":false}"#, r#"{"a":"false"}"#, false, true),
+            (&o, r#"{"a":1}"#, r#"{"b":1}"#, false, false),
+            (&t, r#"{"a":1}"#, r#"{"b":1}"#, false, true),
+            (&v, "\"x\"", "\"x\"", true, false),
+            (&v, "\"x\"", "\"X\"", false, true),
+            (&t, "\"x\"", "\"X\"", false, false),
+            (&a, "[\"x\"]", "[\"x\"]", true, true),
+        ] {
+            let got = super::list_search_equal(&child(stored, kind.clone()), &child(searched, kind.clone())).unwrap();
+            assert_eq!(got, Some(Compared { equal, assumed }), "{kind:?} {stored} {searched}");
+        }
+        // A number that AL set against null: a cell in a List of JsonValue only.
+        let (set, null) = (Scalar::Val(Value::Integer(1)), Scalar::Null);
+        assert_eq!(scalar_eq(&v, &set, &null), Some(Compared::cell(false, true)));
+        assert_eq!(scalar_eq(&t, &set, &null), Some(Compared::cell(false, false)));
+    }
+
+    /// A token whose first use is a `ReadFrom` holds what was read; one a method touched before keeps the mark.
+    #[test]
+    fn a_first_read_assigns_the_token_and_a_read_after_a_touch_does_not() {
+        use super::super::{Reader, read_text_into};
+        for (touch, want) in [(false, Some(true)), (true, None)] {
+            let mut t = Value::Library(K::JsonToken, Rc::new(std::cell::RefCell::new(LibraryValue::Empty)));
+            if touch {
+                handle_of(&t).unwrap();
+            }
+            read_text_into(true, Some(&mut t), "1", None, Reader::ReadFromText, 2).unwrap();
+            assert_eq!(
+                list_search_equal(&child("1", K::JsonToken), &t).unwrap(),
+                want,
+                "{touch}"
+            );
+        }
+    }
+
     /// A text that holds the call stack marker stands for unknown characters: no answer, also against itself.
     #[test]
     fn marked_texts_are_refused() {
         let marked = |t: &str| Scalar::Val(Value::Text(format!("{t}{}", crate::native::CALL_STACK_MARK).into()));
-        assert_eq!(scalar_eq(&marked("a"), &marked("a")), None);
-        assert_eq!(scalar_eq(&marked("a"), &marked("b")), None);
+        assert_eq!(scalar_eq(&K::JsonToken, &marked("a"), &marked("a")), None);
+        assert_eq!(scalar_eq(&K::JsonToken, &marked("a"), &marked("b")), None);
         let plain = Scalar::Val(Value::Text("a".into()));
-        assert_eq!(scalar_eq(&plain, &plain), Some(true));
+        assert_eq!(
+            scalar_eq(&K::JsonToken, &plain, &plain),
+            Some(Compared::cell(true, true))
+        );
     }
 
     /// The search answer of `v` against itself: whether its cell is in a measured state.

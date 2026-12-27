@@ -20,6 +20,7 @@ pub mod report_layouts;
 pub mod sym;
 mod translation_files;
 pub mod types;
+mod unsourced;
 pub mod walk;
 pub use body::{Body, BodyFixup};
 pub use facts::{FieldClass, FieldFacts, ObjectFacts, PageType, TableType};
@@ -32,6 +33,7 @@ pub use relation::{MetaRelationArm, RelationArm, RelationCond, RelationSetBy, Re
 pub use translation_files::{
     TranslationFile, TranslationSource, TranslationSourceRef, UnitState, xliff_hash, xliff_object_kind, xliff_part,
 };
+pub use unsourced::{UnsourcedObject, UnsourcedObjects, UnsourcedPackage, skipped_declares};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct Program {
@@ -1783,7 +1785,7 @@ pub struct RemovedKey {
     pub unique: bool,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct Table {
     pub fields: Vec<Field>,
     pub keys: Vec<Vec<usize>>,

@@ -14,6 +14,7 @@ use crate::select::{
 };
 use crate::version::Version;
 use al_sema::workspace::AppSource;
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 /// What `app.json` says about an app: enough to resolve its dependencies.
@@ -380,6 +381,8 @@ pub struct Loaded {
     pub notes: Vec<String>,
     /// Dependencies no package satisfied.
     pub skipped: Vec<SelectError>,
+    /// What the packages without AL source of the dependencies list (`unsourced_objects`).
+    pub unsourced: al_ir::UnsourcedObjects,
     /// The ids the chosen `Application` aggregate depends on (it is in `apps` with no files); empty
     /// when none was chosen.
     pub application_aggregate: Vec<String>,
@@ -857,6 +860,7 @@ pub fn read_planned(planned: Planned, req: &Request<'_>) -> Result<Loaded, Strin
         optional_missing: _,
         application_aggregate,
     } = planned;
+    let unsourced = unsourced_objects(&pool, &paths, &skipped, &order, req.source_build)?;
     // The chosen `Application` aggregate is a listed app with no files whatever its package holds: a compiled package
     // whose symbols list no object ([`crate::empty`]) or the feed's `Application.Source.zip` (an `app.json` and a logo,
     // no `.al` file, no `SymbolReference.json`). BC publishes it as any other app: Published Application has its row
@@ -959,7 +963,61 @@ pub fn read_planned(planned: Planned, req: &Request<'_>) -> Result<Loaded, Strin
     }
     loaded.notes = notes;
     loaded.skipped = skipped;
+    loaded.unsourced = unsourced;
     Ok(loaded)
+}
+
+/// The names and ids of the objects of every dependency that only packages without AL source satisfy (ADR-013,
+/// amendment 2026-12-26). One package per app: the nearest place searched, then the highest version, as for a package
+/// with source.
+fn unsourced_objects(
+    pool: &[Candidate],
+    paths: &[Option<PathBuf>],
+    skipped: &[SelectError],
+    order: &[usize],
+    hint: Option<&str>,
+) -> Result<al_ir::UnsourcedObjects, String> {
+    let best = |id: &str, min: Version| {
+        (0..pool.len())
+            .filter(|&i| {
+                let c = &pool[i];
+                !c.has_source && c.id.eq_ignore_ascii_case(id) && c.version >= min
+            })
+            .min_by_key(|&i| (pool[i].tier, std::cmp::Reverse(pool[i].version), i))
+    };
+    // Each missing app once, with the highest minimum any dependent asks for.
+    let mut wanted: BTreeMap<String, Version> = BTreeMap::new();
+    for s in skipped {
+        if let SelectError::Missing { dep, .. } = s {
+            let min = wanted.entry(dep.id.to_ascii_lowercase()).or_insert(dep.min);
+            *min = (*min).max(dep.min);
+        }
+    }
+    let mut chosen: Vec<usize> = wanted.iter().filter_map(|(id, &min)| best(id, min)).collect();
+    let selected = order.iter().copied().filter(|&i| !pool[i].has_source);
+    chosen.extend(selected.filter(|&i| !wanted.contains_key(&pool[i].id.to_ascii_lowercase())));
+    // The aggregate declares no objects and is loaded as an app of its own.
+    chosen.retain(|&i| !pool[i].id.eq_ignore_ascii_case(APPLICATION_APP_ID));
+    chosen.sort_unstable();
+    chosen.dedup();
+    let mut out = al_ir::UnsourcedObjects::default();
+    for i in chosen {
+        let Some(path) = paths[i].as_ref().filter(|p| p.is_file()) else {
+            continue;
+        };
+        let bytes = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
+        let symbols = crate::package::read_symbol_file(&bytes, &vars_for(path, hint))
+            .map_err(|e| format!("{}: {e}", path.display()))?;
+        if let Some(objects) = symbols.and_then(|s| crate::symbols::listed_objects(&s)) {
+            out.packages.push(al_ir::UnsourcedPackage {
+                app_id: pool[i].id.clone(),
+                name: pool[i].name.clone(),
+                publisher: pool[i].publisher.clone(),
+                objects,
+            });
+        }
+    }
+    Ok(out)
 }
 
 #[cfg(test)]
@@ -1525,6 +1583,42 @@ mod tests {
         assert_eq!(loaded.apps.len(), 1);
         assert!(loaded.skipped.is_empty());
         assert!(loaded.apps[0].app.files.iter().any(|(_, t)| t.contains("codeunit 9 S")));
+    }
+
+    /// Two dependents ask for one app that only packages without source have: the package that serves both is listed,
+    /// and only it.
+    #[test]
+    fn one_package_without_source_per_app_serves_the_highest_minimum() {
+        let near = tempfile::tempdir().unwrap();
+        let far = tempfile::tempdir().unwrap();
+        for (dir, version) in [(near.path(), "1.0.0.0"), (far.path(), "2.0.0.0")] {
+            let manifest = format!(
+                r#"<Package><App Id="sym" Name="Sym" Publisher="Test" Version="{version}" /><Dependencies/></Package>"#
+            );
+            let symbols = format!(r#"{{"Codeunits":[{{"Id":50330,"Name":"V{}"}}]}}"#, &version[..1]);
+            let z = Builder::new()
+                .add("NavxManifest.xml", manifest.as_bytes(), true)
+                .add("SymbolReference.json", symbols.as_bytes(), true)
+                .finish();
+            std::fs::write(dir.join("sym.app"), navx(&z)).unwrap();
+        }
+        let loaded = load_dependencies(&Request {
+            project: &project(&[("sym", "Sym", "1.0.0.0"), ("sym", "Sym", "2.0.0.0")]),
+            workspace_apps: &[],
+            search_dirs: &[near.path().to_path_buf(), far.path().to_path_buf()],
+            missing: MissingPolicy::Skip,
+            source_build: None,
+            application_implies_dependencies: false,
+            lazy_sources: false,
+        })
+        .unwrap();
+        let names: Vec<&str> = loaded
+            .unsourced
+            .packages
+            .iter()
+            .flat_map(|p| p.objects.iter().map(|o| o.name.as_str()))
+            .collect();
+        assert_eq!(names, ["V2"]);
     }
 
     #[test]

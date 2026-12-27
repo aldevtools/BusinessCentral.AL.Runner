@@ -1730,11 +1730,11 @@ fn run_version_inner(
         }
         None => println!("bc build: none needed (every dependency came from --deps)"),
     }
-    kinds.extend(deps.apps.iter().map(|_| al_sema::AppKind::Dependency));
     let layout_sources = deps.layout_sources();
-    manifests.extend(deps.manifests);
+    deps.extend_run(&mut kinds, &mut manifests);
     let dependency_summary = deps.summary;
     let skipped_dependencies = deps.skipped;
+    let unsourced_objects = deps.unsourced;
     apps.extend(deps.apps);
     println!("{}", license.line());
     if args.fetch_deps {
@@ -1871,6 +1871,7 @@ fn run_version_inner(
         run_only: None,
         entries: Vec::new(),
         skipped_dependencies,
+        unsourced_objects,
         layout_sources,
         process_ends_after,
         // The corpus checks permissions where it pins them: a test that lowers its own is never run without them.
