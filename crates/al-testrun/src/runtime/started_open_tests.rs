@@ -7,7 +7,7 @@ use al_builtins::assumptions::{Assumption, hit_bits, take_hit_bits};
 use al_builtins::value::Value;
 
 const BASE: &str = r#"
-table 50900 Seen { fields { field(1; Id; Integer) { AutoIncrement = true; } field(2; E; Text[80]) { } } keys { key(PK; Id) { } } }
+table 50900 Seen { fields { field(1; Id; Integer) { AutoIncrement = true; } field(2; E; Text[250]) { } } keys { key(PK; Id) { } } }
 table 50901 Other { fields { field(1; Id; Integer) { } field(2; N; Integer) { } } keys { key(PK; Id) { } } }
 table 50942 Arm { fields { field(1; Id; Integer) { } } keys { key(PK; Id) { } } }
 codeunit 50945 Nothing { trigger OnRun() begin end; }
