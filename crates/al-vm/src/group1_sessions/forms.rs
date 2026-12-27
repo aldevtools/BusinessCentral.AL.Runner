@@ -85,7 +85,8 @@ impl Session {
     }
 
     /// The forms of a filter that the cells give the set of a table with database events, before a write or inside an event of
-    /// it (BC 28.5 and 29.0, corpus-pr2953:"LT G1N Multi Filter Tests" and the round 2 matrix): one value to another on an
+    /// it (BC 28.5 and 29.0, corpus-pr2953:"LT G1N Multi Filter Tests" and the standalone run
+    /// standalone-g1m-round-2-matrix-6df2867a6857.json): one value to another on an
     /// Integer, Decimal or Text field outside the primary key, a Code field in it and a FlowField that sums, and `<>` one value
     /// on that Integer or Code field.
     pub(super) fn event_form_measured(&self, t: &TableDef, f: &FieldFilter) -> bool {
@@ -199,7 +200,8 @@ impl Session {
 
     /// The cells have `op` on a variable with own filters in group 2, where the table has database `events`: Count, Get, Init and
     /// the writes. A DeleteAll or ModifyAll that is the first write of the table asks for the setup itself, so it starts
-    /// and [`Session::with_group1`] looks at the answer (`First_*` of the round 2 matrix).
+    /// and [`Session::with_group1`] looks at the answer (cells `First_*` of the standalone run
+    /// standalone-g1m-round-2-matrix-6df2867a6857.json).
     fn own_group2_read(&self, rec: &Rec, op: Group1Op, events: bool) -> bool {
         use RecordOp::*;
         let (read, bulk) = match op {

@@ -2287,7 +2287,7 @@ impl Session {
         } else {
             BulkServe::Main
         };
-        // Asked before the first row, as `DeleteAll` asks: the answer decides how the rows are read (`First_ModifyAll_*`).
+        // Asked before the first row, as `DeleteAll` asks: the answer decides how the rows are read (cells `First_ModifyAll_*` of standalone-g1m-round-2-matrix-6df2867a6857.json).
         if !rows.is_empty() && !rec.borrow().temporary {
             self.global_setup_asked(&t)?;
         }

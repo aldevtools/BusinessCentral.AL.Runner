@@ -299,7 +299,7 @@ fn first_write_under_a_set() -> Outcome {
             [Test] procedure Writes() var Holder: Record Item; Other: Record Item;
             begin Holder.FilterGroup(1); Holder.SetRange(Tag, 1); Holder.FilterGroup(0);
                 Other.No := 'A'; Other.Tag := 1; Other.Insert(); if Other.Count() <> 1 then Error('%1', Other.Count()); end; }";
-    outcomes_and_hits_of_apps(&[("a", &[], &a)], "T").0[0].1.clone()
+    outcomes_and_hits_of_apps(&[("a", &[], a)], "T").0[0].1.clone()
 }
 
 // The write asks the setup itself, and an answer that leaves the trigger off serves it
