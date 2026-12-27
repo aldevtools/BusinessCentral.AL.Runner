@@ -49,53 +49,64 @@ enum Fate {
     /// The page aborts: `Page <caption> has to close.`, which only an `asserterror` catches. Under RunModal the statement
     /// raises the error with the code `ClientPageAbort:FormAbort`.
     Abort,
+    /// An action opens no page and calls no handler, and its Invoke goes on: the error, with this code, is the last error.
+    Dropped(&'static str),
     /// The client ends with a NullReferenceException, which no AL code catches.
     ClientCrash,
-    /// No cell: main's answer or refusal.
+    /// No cell: main's answer.
     Unmeasured,
 }
 
-/// The class of a `Get` of a row that is not there; every other class is its error's code.
-const FAILED_GET: &str = "Get";
+/// The class of a method that finds no row: Get, FindFirst, FindSet, FindLast, Modify, Delete and Rename (cells *_A, *_AFF,
+/// *_AFS, *_AFL, *_AMod, *_ADel, *_ARen); every other class is its error's code.
+const NO_ROW: &str = "NoRow";
 
-/// The one table of error class by route: the class; whether the cells of Page.Run with a PageHandler and of an edit action
-/// exist (corpus PR 2602 (open), PageOpenModesDialogMatrix.al, Try_*, Bare_*, Ae_*); the fate at an open, at a create action and
-/// at a create action on a dialog with a repeater (the same PR, PageOpenModesR6DialogClasses.al, PageOpenModesR6DialogInsert.al
-/// and PageOpenModesR6DialogCreate.al, cells <catcher>_<route>_A<class>; the client's exception ends its test, so it is only in
-/// the local BC run for runner PR 10778, cells *_Rep*_Err).
+/// The one table of error class by route (corpus PR 2602 (open), cells <catcher>_<route>_A<class> of
+/// PageOpenModesDialogMatrix.al, PageOpenModesR6DialogClasses.al, PageOpenModesR6DialogInsert.al and
+/// PageOpenModesR7DialogClasses.al): the class; the fate at an open; the fate at a create action; the fate at a create action on a
+/// dialog with a repeater (PageOpenModesR6DialogCreate.al; the client's exception ends its test, so it is only in the local BC run for
+/// runner PR 10778, cells *_Rep*_Err).
 #[rustfmt::skip]
-const FATES: &[(&str, bool, Fate, Fate, Fate)] = &[
-    ("Dialog", true, Fate::Held, Fate::Held, Fate::ClientCrash),
-    (FAILED_GET, true, Fate::Held, Fate::HeldTwice, Fate::HeldTwice),
-    ("TestField", true, Fate::Abort, Fate::Fail("TestWrapped:TestField"), Fate::Fail("TestWrapped:TestField")),
-    ("AL:DivideByZero", true, Fate::Abort, Fate::Fail("TestWrapped:AL"), Fate::Unmeasured),
-    ("AL:Overflow", false, Fate::Abort, Fate::Fail("TestWrapped:AL"), Fate::Unmeasured),
-    ("DB:PrimRecordNotFound", false, Fate::Held, Fate::Fail("TestWrapped"), Fate::Unmeasured),
-    ("NCLCSRTS:TableErrorStr", false, Fate::Fail("NCLCSRTS:TableErrorStr"), Fate::Fail("TestWrapped:CSide"), Fate::Unmeasured),
-    ("Evaluate", false, Fate::Fail("Evaluate:TargetInvocation"), Fate::Fail("TestWrapped:Evaluate"), Fate::Unmeasured),
-    ("IndexOutOfBounds", false, Fate::Fail("IndexOutOfBounds:TargetInvocation"), Fate::Fail("TestWrapped:IndexOutOfBounds"), Fate::Unmeasured),
+const FATES: &[(&str, Fate, Fate, Fate)] = &[
+    ("Dialog", Fate::Held, Fate::Held, Fate::ClientCrash),
+    (NO_ROW, Fate::Held, Fate::HeldTwice, Fate::HeldTwice),
+    ("TestField", Fate::Abort, Fate::Fail("TestWrapped:TestField"), Fate::Fail("TestWrapped:TestField")),
+    ("AL:DivideByZero", Fate::Abort, Fate::Fail("TestWrapped:AL"), Fate::Unmeasured),
+    ("AL:Overflow", Fate::Abort, Fate::Fail("TestWrapped:AL"), Fate::Unmeasured),
+    ("DB:PrimRecordNotFound", Fate::Held, Fate::Fail("TestWrapped"), Fate::Unmeasured),
+    ("NCLCSRTS:TableErrorStr", Fate::Fail("NCLCSRTS:TableErrorStr"), Fate::Fail("TestWrapped:CSide"), Fate::Unmeasured),
+    ("Evaluate", Fate::Fail("Evaluate:TargetInvocation"), Fate::Fail("TestWrapped:Evaluate"), Fate::Unmeasured),
+    ("IndexOutOfBounds", Fate::Fail("IndexOutOfBounds:TargetInvocation"), Fate::Fail("TestWrapped:IndexOutOfBounds"), Fate::Unmeasured),
+    ("StringLengthExceeded", Fate::Fail("StringLengthExceeded:TargetInvocation"), Fate::Fail("TestWrapped:StringLengthExceeded"), Fate::Unmeasured),
+    ("ArgumentOutOfRange", Fate::Fail("ArgumentOutOfRange:TargetInvocation"), Fate::Fail("TestWrapped:ArgumentOutOfRange"), Fate::Unmeasured),
+    ("KeyNotFound", Fate::Fail("KeyNotFound:TargetInvocation"), Fate::Fail("TestWrapped:KeyNotFound"), Fate::Unmeasured),
+    ("TypeConversion", Fate::Fail("TypeConversion:TargetInvocation"), Fate::Fail("TestWrapped:TypeConversion"), Fate::Unmeasured),
+    ("InvalidJsonData", Fate::Fail("InvalidJsonData:TargetInvocation"), Fate::Fail("TestWrapped:InvalidJsonData"), Fate::Unmeasured),
+    ("Xml", Fate::Fail("Xml:TargetInvocation"), Fate::Fail("TestWrapped:Xml"), Fate::Unmeasured),
     // A duplicate Insert raises at the next flush, here a read of the same OnNewRecord.
-    ("DB:RecordExists", false, Fate::Fail("DB:RecordExists"), Fate::Fail("TestWrapped:CSideDuplicateKey"), Fate::Unmeasured),
+    ("DB:RecordExists", Fate::Fail("DB:RecordExists"), Fate::Fail("TestWrapped:CSideDuplicateKey"), Fate::Unmeasured),
 ];
 
 fn error_class(e: &AlError) -> &str {
-    match e.exception {
-        ExceptionKind::RecordNotFound => FAILED_GET,
-        _ => &e.code,
+    match e.code.as_str() {
+        "DB:RecordNotFound" | "DB:NothingInsideFilter" => NO_ROW,
+        code => code,
     }
 }
 
 fn fate(e: &AlError, route: Option<DialogRoute>, repeater: bool) -> Fate {
     let class = error_class(e);
-    let Some((_, all_routes, open, create, on_repeater)) = FATES.iter().find(|(c, ..)| *c == class) else {
+    let Some((_, open, create, on_repeater)) = FATES.iter().find(|(c, ..)| *c == class) else {
         return Fate::Unmeasured;
     };
-    match route {
-        Some(DialogRoute::CreateAction) if repeater => *on_repeater,
-        Some(DialogRoute::CreateAction) => *create,
-        Some(DialogRoute::Test | DialogRoute::Trap | DialogRoute::RunModal) => *open,
-        Some(DialogRoute::PageHandler | DialogRoute::Action) if *all_routes => *open,
-        _ => Fate::Unmeasured,
+    match (route, *open) {
+        (None, _) => Fate::Unmeasured,
+        (Some(DialogRoute::CreateAction), _) if repeater => *on_repeater,
+        (Some(DialogRoute::CreateAction), _) => *create,
+        // PageOpenModesR7DialogClasses.al, cells Try_EA_A*, and the local BC run for runner PR 10778, cells Seq_EA_A* and
+        // UnusedHandler_EA_A*.
+        (Some(DialogRoute::Action), Fate::Fail(code)) => Fate::Dropped(code),
+        (Some(_), open) => open,
     }
 }
 
