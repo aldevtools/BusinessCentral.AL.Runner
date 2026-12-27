@@ -967,8 +967,10 @@ impl Session {
         self.current_record_trigger(st, before)
     }
 
-    /// The page shows its new-row line: OnNewRecord, whose xRec is the last row of the view (BC 28.5, some of these cells are in corpus pull request 2937: the e_ cells), then OnAfterGetCurrRecord for the blank Rec. The state is off the page here, so `end_filter_line`
-    /// does not see it.
+    /// The page shows its new-row line: OnNewRecord, whose xRec is the last row the page holds (BC 28.5, some of these cells are
+    /// in corpus pull request 2937, the e_ cells: they show the last row of the view; a view not loaded to its end is not
+    /// measured), then OnAfterGetCurrRecord for the blank Rec. The state is off the page here, so `end_filter_line` does not
+    /// see it.
     fn client_line(&mut self, st: &St, line: &mut FilterLine) -> Result<(), Signal> {
         let last = st.borrow().window.last().map(|w| w.shown.clone());
         if let Some(last) = last {

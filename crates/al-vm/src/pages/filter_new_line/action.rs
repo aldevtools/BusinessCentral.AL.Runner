@@ -5,7 +5,8 @@ use super::*;
 
 impl Session {
     /// After an action on the line whose code moved Rec onto a stored row of the view, by record calls alone: the page reads
-    /// that row once, fills from it and stays on it (the `FindLast` cells). `false`, before anything ran: no rule.
+    /// that row once, fills from it and stays on it (corpus-pr2937:"NLA RecCall Tests": FindFirst, FindLast, Get, Next, Previous
+    /// and a position). `false`, before anything ran: no rule.
     fn client_moved_row(&mut self, st: &St, line: &mut FilterLine, start: &CallStart) -> Result<bool, Signal> {
         let rec = self.page_rec(st);
         let table = self.table(&rec)?;
