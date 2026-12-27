@@ -15,6 +15,23 @@ pub(in crate::pages) enum Landing {
     NewRecordEventFailed(Box<al_builtins::native::AlError>),
 }
 
+/// A page before its landing on a new line (`Session::undo_landing`).
+pub(in crate::pages) struct BeforeLanding {
+    /// The variables of the page and of its extensions; Rec and xRec are among the page's.
+    globals: Vec<(Rc<RefCell<Instance>>, Vec<Value>)>,
+    line: (Cursor, bool, bool, NewLineEntry),
+    lower_key: Option<Vec<Value>>,
+    writes: (i64, u64),
+}
+
+/// `v`, a record as a copy of its own.
+fn record_copied(v: &Value) -> Value {
+    match v {
+        Value::Record(r) => Value::Record(Rc::new(RefCell::new(r.borrow().clone()))),
+        v => v.clone(),
+    }
+}
+
 /// The xRec a landing on a new line validates its stamped key values with.
 #[derive(Clone, Copy)]
 pub(in crate::pages) enum StampXRec<'a> {
@@ -571,6 +588,53 @@ impl Session {
             Landing::StampFailed(e) => Ok(Some(e)),
             Landing::NewRecordFailed(e) | Landing::NewRecordEventFailed(e) => Err(Signal::Error(e)),
         }
+    }
+
+    /// What `undo_landing` puts back.
+    pub(in crate::pages) fn before_landing(&self, st: &St) -> BeforeLanding {
+        let s = st.borrow();
+        BeforeLanding {
+            globals: (s.instance.iter())
+                .chain(s.ext_instances.iter().map(|(_, i)| i))
+                .map(|i| {
+                    let copies = i.borrow().globals.iter().map(record_copied).collect();
+                    (i.clone(), copies)
+                })
+                .collect(),
+            line: (s.cursor, s.draft, s.placeholder_line, s.new_line_entry),
+            lower_key: s.lower_key.clone(),
+            writes: self.write_mark(),
+        }
+    }
+
+    /// Takes back a landing (`land_on_new_line_staged`) of a page that just opened, which ended in `e`: the page is as before it,
+    /// with its variables, Rec and xRec. A list, dictionary or array variable and a SingleInstance codeunit keep what the failed
+    /// trigger did to them. A trigger that wrote to the database is refused: its row would stay, and the test could read it.
+    pub(in crate::pages) fn undo_landing(
+        &mut self,
+        st: &St,
+        before: BeforeLanding,
+        e: Box<al_builtins::native::AlError>,
+    ) -> Result<(), Signal> {
+        if self.write_mark() != before.writes {
+            return Self::refuse_empty_view_landing_error(Err(Signal::Error(e)));
+        }
+        for (instance, copies) in before.globals {
+            for (now, was) in instance.borrow_mut().globals.iter_mut().zip(copies) {
+                match (&*now, was) {
+                    // In place: a caller can hold the same record.
+                    (Value::Record(now), Value::Record(was)) => {
+                        *now.borrow_mut() = was.borrow().clone();
+                    }
+                    (_, was) => *now = was,
+                }
+            }
+        }
+        self.pages.failed_trigger = None;
+        let mut s = st.borrow_mut();
+        (s.cursor, s.draft, s.placeholder_line, s.new_line_entry) = before.line;
+        s.lower_key = before.lower_key;
+        Ok(())
     }
 
     /// `land_on_new_line_as`, telling an error of OnNewRecord (or its event) from one of the stamped key values; an error

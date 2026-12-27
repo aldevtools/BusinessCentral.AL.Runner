@@ -124,10 +124,18 @@ impl Session {
         };
         let served = bc_runs(&f).filter(|bc| *bc == main || measured);
         let runs = served.unwrap_or(main);
+        let dialog = f.kind == Kind::Dialog;
+        // A dialog lands before the flag is set: a landing that was undone is main's answer and carries none.
+        let dialog_held = match dialog && runs != 0 {
+            true => match self.land_blank_dialog_record(st)? {
+                None => return self.landing_as_main_ran(st),
+                held => held,
+            },
+            false => None,
+        };
         // BC's count differs from main's and a body would run: a flagged pass, also when BC runs none (a page not editable).
         let differs = served.is_some_and(|bc| bc != main);
         // A dialog's parts read the blank host, and its fields read No (marked where read: `blank_field_editable`).
-        let dialog = f.kind == Kind::Dialog;
         if differs && (self.landing_dispatches_a_body(st) || dialog && self.has_part(st)) {
             al_builtins::assumptions::assume(match dialog {
                 true => al_builtins::assumptions::Assumption::OpenNewDialogFirstRow,
@@ -137,9 +145,9 @@ impl Session {
         if runs == 0 {
             return Ok(served.is_some());
         }
-        let held = match f.kind {
-            Kind::Dialog => self.land_blank_dialog_record(st)?,
-            _ => self.land_blank_record(st, cause, served.is_some() && measured)?,
+        let held = match dialog_held {
+            Some(held) => held,
+            None => self.land_blank_record(st, cause, served.is_some() && measured)?,
         };
         if runs == 1 || held {
             st.borrow_mut()
@@ -273,15 +281,6 @@ impl Session {
             Ok(Landing::NewRecordEventFailed(e) | Landing::StampFailed(e)) => {
                 Self::refuse_empty_view_landing_error(Err(Signal::Error(e))).map(|()| false)
             }
-            Err(e) => Self::refuse_empty_view_landing_error(Err(e)).map(|()| false),
-        }
-    }
-
-    /// The one landing of a dialog's blank record; `dialog_open.rs` owns what an error does.
-    fn land_blank_dialog_record(&mut self, st: &St) -> Result<bool, Signal> {
-        self.pages.failed_trigger = None;
-        match self.land_on_new_line_staged(st, StampXRec::OfPage) {
-            Ok(landing) => self.dialog_landing_error(st, landing),
             Err(e) => Self::refuse_empty_view_landing_error(Err(e)).map(|()| false),
         }
     }

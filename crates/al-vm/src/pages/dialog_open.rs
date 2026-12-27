@@ -8,10 +8,10 @@
 //!
 //! The measured exceptions: a dialog with a repeater lands twice and shows the new-row line (main's path, not this
 //! module), and a dialog that is not editable as a whole runs no OnNewRecord (`blank_record::bc_runs`).
-use super::open::Landing;
+use super::open::{Landing, StampXRec};
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
-use al_builtins::native::{AlError, ErrorOrigin, ExceptionKind, NOT_CLASSIFIED, PageAbort};
+use al_builtins::native::{AlError, ErrorOrigin, NOT_CLASSIFIED, PageAbort};
 
 /// The client's exception (local BC run for runner PR 10778, cells *_Rep*_Err).
 const CLIENT_CRASH: &str = "Unexpected CLR exception thrown.: System.NullReferenceException: Object reference not set to an instance of an object.";
@@ -42,7 +42,7 @@ enum DialogRoute {
 enum Fate {
     /// The open succeeds without a row and the error is the last error.
     Held,
-    /// Held after a second run of OnNewRecord (`second_run_after_failed_get`).
+    /// Held after a second run of OnNewRecord (`second_run_after_no_row`).
     HeldTwice,
     /// The statement that opened the page raises the error, with this code.
     Fail(&'static str),
@@ -197,16 +197,21 @@ impl Session {
             let first = e.clone();
             // The second run starts on the draft as the first one found it (`log=N|N|`, cells AC_*_WrGeDlg).
             self.page_rec(st).borrow_mut().fields = fresh;
-            landing = self.second_run_after_failed_get(st, first)?;
+            landing = self.second_run_after_no_row(st, first)?;
         }
-        self.dialog_landing_error(st, landing)
+        match landing {
+            Landing::Done => Ok(false),
+            Landing::StampFailed(e) | Landing::NewRecordFailed(e) | Landing::NewRecordEventFailed(e) => {
+                self.dialog_landing_error(st, e)
+            }
+        }
     }
 
-    /// A create action runs OnNewRecord once more after a failed `Get` (`n0=2`), and `first` stays the last error when that
-    /// run succeeds. A failed `Get` of the second run is held, a `TestField` of it aborts the page (runner PR 10778, cells
-    /// AC_*_OnceDlg, *_GetDlg, *_GeTfDlg). Any other error of it raises `first`, main's answer: an `Error` there left a
-    /// control not editable (cells AC_*_GeErDlg), which is not served.
-    fn second_run_after_failed_get(&mut self, st: &St, first: Box<AlError>) -> Result<Landing, Signal> {
+    /// A create action runs OnNewRecord once more after a method that found no row (`n0=2`, cells Try_AC_A, Try_AC_AFF, *_AFS,
+    /// *_AFL, *_AMod, *_ADel, *_ARen), and `first` stays the last error when that run succeeds. The same error of the second run
+    /// is held, a `TestField` of it aborts the page (runner PR 10778, cells AC_*_OnceDlg, *_GetDlg, *_GeTfDlg). Any other error of
+    /// it raises `first`, main's answer: an `Error` there left a control not editable (cells AC_*_GeErDlg), which is not served.
+    fn second_run_after_no_row(&mut self, st: &St, first: Box<AlError>) -> Result<Landing, Signal> {
         assume(Assumption::OpenNewDialogFirstRow);
         self.hold_landing_error((*first).clone())?;
         let second = self.new_record_staged(st)?;
@@ -214,22 +219,38 @@ impl Session {
             return Ok(second);
         };
         match error_class(e) {
-            FAILED_GET => Ok(second),
+            NO_ROW => Ok(second),
             "TestField" => Err(self.abort_dialog(st, e.clone())),
             _ => Err(Signal::Error(first)),
         }
     }
 
-    /// What a dialog's landing does with what it met; `true`: an error is held. `FATES` decides, whoever raised the error: the
-    /// page's OnNewRecord, a page extension's (cells `*E`) or a subscriber of OnNewRecordEvent (`*S`).
-    pub(super) fn dialog_landing_error(&mut self, st: &St, landing: Landing) -> Result<bool, Signal> {
-        let mut e = match landing {
-            Landing::Done => return Ok(false),
-            Landing::NewRecordFailed(e) | Landing::NewRecordEventFailed(e) => e,
-            Landing::StampFailed(e) => {
-                return Self::refuse_empty_view_landing_error(Err(Signal::Error(e))).map(|()| false);
+    /// The one landing of a dialog's blank record: `Some(true)` when an error is held. `None`: the landing met an error without a
+    /// cell on a route where main runs no landing at all, and is undone. TestPage.OpenNew raises such an error, as main does.
+    pub(super) fn land_blank_dialog_record(&mut self, st: &St) -> Result<Option<bool>, Signal> {
+        self.pages.failed_trigger = None;
+        let before = self.before_landing(st);
+        let e = match self.land_on_new_line_staged(st, StampXRec::OfPage) {
+            Ok(Landing::Done) => return Ok(Some(false)),
+            Ok(Landing::NewRecordFailed(e) | Landing::NewRecordEventFailed(e))
+                if fate(&e, Self::dialog_route(st), self.is_list(st)) != Fate::Unmeasured =>
+            {
+                return self.dialog_landing_error(st, e).map(Some);
             }
+            Ok(Landing::StampFailed(e) | Landing::NewRecordFailed(e) | Landing::NewRecordEventFailed(e))
+            | Err(Signal::Error(e)) => e,
+            Err(other) => return Err(other),
         };
+        if st.borrow().test_opened_new {
+            return Err(Signal::Error(e));
+        }
+        self.undo_landing(st, before, e)?;
+        Ok(None)
+    }
+
+    /// What a dialog does with an error of its OnNewRecord; `true`: it is held. `FATES` decides, whoever raised the error: the
+    /// page's OnNewRecord, a page extension's (cells `*E`) or a subscriber of OnNewRecordEvent (`*S`).
+    fn dialog_landing_error(&mut self, st: &St, mut e: Box<AlError>) -> Result<bool, Signal> {
         let route = Self::dialog_route(st);
         let fate = fate(&e, route, self.is_list(st));
         if fate != Fate::Unmeasured {
@@ -241,13 +262,18 @@ impl Session {
                 st.borrow_mut().held_dialog = true;
                 Ok(true)
             }
-            Fate::Fail(code) => {
+            Fate::Fail(code) | Fate::Dropped(code) => {
                 e.code = code.into();
                 if code == "DB:RecordExists" {
                     crate::records::hide_duplicate_key(&mut e);
                 }
                 if route == Some(DialogRoute::CreateAction) {
                     e.origin = ErrorOrigin::Redacted(NOT_CLASSIFIED.into());
+                }
+                if fate == Fate::Dropped(code) {
+                    self.hold_error((*e).clone())?;
+                    self.mark_closed(st);
+                    st.borrow_mut().dropped_at_open = true;
                 }
                 Err(Signal::Error(e))
             }
@@ -263,11 +289,8 @@ impl Session {
                 message: CLIENT_CRASH.into(),
                 ..Default::default()
             }))),
-            // The test's OpenNew and a create action raised it on main; the other routes ran no OnNewRecord there.
-            Fate::Unmeasured if st.borrow().test_opened_new || route == Some(DialogRoute::CreateAction) => {
-                Err(Signal::Error(e))
-            }
-            Fate::Unmeasured => Self::refuse_empty_view_landing_error(Err(Signal::Error(e))).map(|()| false),
+            // A create action, as on main; `land_blank_dialog_record` owns the other routes.
+            Fate::Unmeasured => Err(Signal::Error(e)),
         }
     }
 

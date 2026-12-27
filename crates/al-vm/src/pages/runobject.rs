@@ -220,11 +220,13 @@ impl Session {
         self.pages.lenient_bind = true;
         let opened = self.open_page(&target_state, mode, record, if trapped { None } else { Some(kind) });
         self.pages.lenient_bind = false;
-        let handler = opened?;
+        // A dialog that failed at its open answers nobody, and the Invoke goes on (`dialog_open.rs`, `Fate::Dropped`).
+        let dropped = target_state.borrow().dropped_at_open;
+        let handler = if dropped { None } else { opened? };
         target_state.borrow_mut().create_shown_row = create_shown_row;
         let answered = match handler {
             Some(h) => self.answer_page(&target_state, h, modal).map(|_| ()),
-            None if trapped => Ok(()),
+            None if trapped || dropped => Ok(()),
             None if modal => {
                 // BC refuses a dialog nobody answers, after it opened (NoHandler_Tests.al arms 7 and 8).
                 self.mark_closed(&target_state);

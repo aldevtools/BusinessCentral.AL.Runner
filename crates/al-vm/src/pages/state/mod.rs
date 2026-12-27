@@ -770,6 +770,9 @@ pub struct PageState {
     pub deferred_overlong: Option<(usize, String, String)>,
     /// A dialog holds the error of its landing and shows blank controls (`dialog_open.rs`, `held_dialog_control`).
     pub held_dialog: bool,
+    /// An action's dialog failed at its open and the Invoke goes on (`dialog_open.rs`, `Fate::Dropped`). The target of a modal
+    /// action has a new state per Invoke, so nothing clears it.
+    pub dropped_at_open: bool,
     /// The control and the list row (its key) where a control's ValuesAllowed refused an entry: a Value read of that control on
     /// another row is not pinned (corpus:"LT Y37 VA Tests"/LT_C315_List_RepeaterRecField).
     pub values_allowed_refused_row: Option<(usize, Vec<Value>)>,
