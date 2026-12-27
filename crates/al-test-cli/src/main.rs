@@ -133,6 +133,10 @@ fn run() -> Result<ExitCode, String> {
         al_test_cli::host::set_files_dir(dir.clone());
     }
     let root = args.root.clone().unwrap_or_else(|| PathBuf::from("."));
+    // A corpus run answers what the server that measured the pinned corpus answers (measured_server.rs).
+    if let Some(identifier) = al_test_cli::measured_server::identifier(&root)? {
+        al_test_cli::host::set_measured_application_identifier(identifier);
+    }
     if args.check_citations || args.rewrite_citations.is_some() {
         return citations(&root, args.rewrite_citations.as_deref());
     }
@@ -953,6 +957,14 @@ fn run_version_passes(
         }
         return Err(unmatched.into_iter().next().unwrap_or_default());
     };
+    if let Some(rep) = joined.rep.as_mut() {
+        rep.measured_server = al_test_cli::measured_server::identifier(root)?
+            .as_deref()
+            .and_then(al_test_cli::measured_server::report_line);
+        if let Some(line) = &rep.measured_server {
+            println!("BC {}: {line}", version.bc_version);
+        }
+    }
     if let Some(rep) = &joined.rep {
         joined.code = joined.code.max(work_ratchet(args, root, version, rep)?);
         let all = args.all_versions;
