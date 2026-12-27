@@ -608,9 +608,14 @@ impl Providers {
                 {
                     row[p] = Value::Text(self.ident.company.clone().into());
                 }
-                // The icon of a logo of open corpus PR 1594: its Content, Mime Type, Height and Width (`media::measured_jpeg_logo`).
+                // The icon of a logo of open corpus PR 1594: its Content, Mime Type, Height and Width (`media::measured_jpeg_logo`)
+                // rest on the assumption. That the row exists does not: an ImportStream into a Media field leaves a row whatever
+                // the file (corpus:"W6 Tenant Media Probe"/TenantMedia_RowAfterImportStream).
                 match o.logo_icon {
-                    Some(_) => mat::Entry::ok(row).assuming(al_builtins::assumptions::Assumption::AppLogoJpegSizes),
+                    Some(_) => mat::Entry::ok(row).assuming_when_returned(
+                        al_builtins::assumptions::Assumption::AppLogoJpegSizes,
+                        columns(t, &[3, 4, 5, 6]),
+                    ),
                     None => mat::Entry::ok(row),
                 }
             })

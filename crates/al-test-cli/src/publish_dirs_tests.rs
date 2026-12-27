@@ -54,7 +54,7 @@ server_settings = ["DisableWriteInsideTryFunctions=false"]
             .collect()
     };
     assert_eq!(
-        names(publish_dirs(d.path(), &cfg, main_pass, &cfg.main_apps()[0]).unwrap()),
+        names(publish_dirs(d.path(), &cfg, main_pass, &["corpus/tests/main"]).unwrap()),
         ["support"]
     );
 }
@@ -99,7 +99,7 @@ baseline = "n.txt"
 extra_dirs = ["corpus/tests/extra"]
 "#;
     let cfg = config::OracleFile::parse(oracle).unwrap();
-    let dirs = publish_dirs(d.path(), &cfg, &cfg.versions[0].suites, "corpus/tests/suite").unwrap();
+    let dirs = publish_dirs(d.path(), &cfg, &cfg.versions[0].suites, &["corpus/tests/suite"]).unwrap();
     let names = |dirs: Vec<PathBuf>| -> Vec<String> {
         dirs.iter()
             .map(|d| d.file_name().unwrap().to_string_lossy().into_owned())
@@ -121,10 +121,10 @@ extra_dirs = ["corpus/tests/extra"]
     )
     .unwrap();
     assert_eq!(
-        names(publish_dirs(d.path(), &cfg, &cfg.versions[0].suites, "corpus/tests/suite").unwrap()),
+        names(publish_dirs(d.path(), &cfg, &cfg.versions[0].suites, &["corpus/tests/suite"]).unwrap()),
         own_rule
     );
-    // The job that tests the suite's app lists the order. An app it does not list stands last.
+    // The job that tests the suite's app lists the apps and their order. An app it does not list is not installed there.
     let yml = r#"jobs:
   test-other:
     with:
@@ -142,15 +142,10 @@ extra_dirs = ["corpus/tests/extra"]
       test_app_dirs:        "tests/suite"
 "#;
     std::fs::write(ci.join("ci.yml"), yml).unwrap();
-    let listed = publish_dirs(d.path(), &cfg, &cfg.versions[0].suites, "corpus/tests/suite").unwrap();
+    let listed = publish_dirs(d.path(), &cfg, &cfg.versions[0].suites, &["corpus/tests/suite"]).unwrap();
     assert_eq!(
         names(listed),
-        [
-            "extra",
-            "al-language-xapp-a",
-            "al-language-internals-fixture",
-            "support"
-        ]
+        ["extra", "al-language-xapp-a", "al-language-internals-fixture"]
     );
 }
 
@@ -164,10 +159,10 @@ fn the_pinned_corpus_jobs_publish_xapp_d_before_xapp_b() {
     let suites = &cfg.versions.iter().find(|v| v.major == 29).unwrap().suites;
     let login = suites.iter().position(|s| s.name == "login-session").unwrap();
     for (pass, tested) in [
-        (&suites[..0], &cfg.main_apps()[0]),
-        (&suites[login..=login], &suites[login].app),
+        (&suites[..0], &*cfg.main_apps()[0]),
+        (&suites[login..=login], &*suites[login].app),
     ] {
-        let dirs = publish_dirs(&root, &cfg, pass, tested).unwrap();
+        let dirs = publish_dirs(&root, &cfg, pass, &[tested]).unwrap();
         let at = |n: &str| dirs.iter().position(|d| d.ends_with(n)).unwrap();
         assert!(at("al-language-xapp-d") < at("al-language-xapp-b"), "{dirs:?}");
     }
@@ -207,13 +202,119 @@ fn every_registered_pass_finds_its_job_in_the_pinned_corpus() {
             if pass.alone {
                 continue;
             }
-            let tested = tested_app(&cfg, &view, &pass);
-            let folder = tested.strip_prefix(&cfg.corpus_repo).unwrap().trim_start_matches('/');
-            assert!(
-                job_order::app_dirs_of(&workflow, folder).is_some_and(|l| !l.is_empty()),
-                "BC {}: no job lists the apps of {folder}",
-                version.major
-            );
+            for tested in tested_apps(&cfg, &view, &pass) {
+                let folder = tested.strip_prefix(&cfg.corpus_repo).unwrap().trim_start_matches('/');
+                assert!(
+                    job_order::app_dirs_of(&workflow, folder).is_some_and(|l| !l.is_empty()),
+                    "BC {}: no job lists the apps of {folder}",
+                    version.major
+                );
+            }
         }
     }
+}
+
+// The company-open order counts every installed app (corpus-pr2935:"LT CO App Order Tests"/AppWithoutSubscriberBringsItsDependencyForward):
+// an app of another job, which the folder rule would find next to the main app, brings its dependencies forward too. The
+// main pass publishes what the jobs of its main apps list, also an app that depends on Microsoft's apps only.
+#[test]
+fn a_pass_publishes_the_apps_of_its_jobs_and_no_other() {
+    let d = tempfile::tempdir().unwrap();
+    let tests = d.path().join("corpus/tests");
+    for (dir, deps) in [
+        ("main", r#"{"id":"support","name":"s","publisher":"X","version":"1"}"#),
+        ("support", ""),
+        (
+            "other-job",
+            r#"{"id":"support","name":"s","publisher":"X","version":"1"}"#,
+        ),
+        (
+            "on-microsoft",
+            r#"{"id":"ms","name":"ms","publisher":"Microsoft","version":"1"}"#,
+        ),
+        ("suite", ""),
+        ("of-suite", ""),
+    ] {
+        std::fs::create_dir_all(tests.join(dir)).unwrap();
+        let json = format!(r#"{{"id":"{dir}","name":"{dir}","publisher":"X","version":"1","dependencies":[{deps}]}}"#);
+        std::fs::write(tests.join(dir).join("app.json"), json).unwrap();
+    }
+    let ci = d.path().join("corpus/.github/workflows");
+    std::fs::create_dir_all(&ci).unwrap();
+    let job = |tested: &str, dirs: &[&str]| {
+        let dirs: String = dirs.iter().map(|d| format!("        tests/{d}\n")).collect();
+        format!("  test-{tested}:\n    with:\n      app_dirs: |\n{dirs}      test_app_dirs: \"tests/{tested}\"\n")
+    };
+    let yml = format!(
+        "jobs:\n{}{}{}",
+        job("main", &["support", "on-microsoft"]),
+        job("suite", &["support", "of-suite", "main"]),
+        job("other", &["support", "other-job"])
+    );
+    std::fs::write(ci.join("ci.yml"), yml).unwrap();
+    let oracle = r#"
+corpus_repo = "corpus"
+corpus_app = "corpus/tests/main"
+corpus_commit = "x"
+[[version]]
+major = 29
+app_runtime = "18.0"
+bc_version = "29.0"
+bc_build = "29.0.1.1"
+workflow_run = 1
+artifact_id = 1
+junit = "j.xml"
+baseline = "b.txt"
+[[version.suite]]
+name = "suite"
+app = "corpus/tests/suite"
+oracle = "o.xml"
+baseline = "n.txt"
+"#;
+    let cfg = config::OracleFile::parse(oracle).unwrap();
+    let (view, pass) = passes(&cfg.versions[0]).remove(0);
+    let dirs = publish_dirs(d.path(), &cfg, &view.suites, &tested_apps(&cfg, &view, &pass)).unwrap();
+    let names: Vec<_> = dirs.iter().map(|d| d.file_name().unwrap().to_string_lossy()).collect();
+    assert_eq!(names, ["support", "on-microsoft"]);
+}
+
+// The main pass runs the main apps and the suites that need no environment of their own. It publishes what the main apps'
+// jobs list and no app that only a suite's job lists: corpus CI does not install the onprem job's logo apps for a main
+// test (`.github/workflows/ci.yml`, jobs `test` and `test-onprem`). Another pass publishes what its suites' jobs list.
+#[test]
+fn the_main_pass_publishes_the_apps_of_the_main_apps_jobs_only() {
+    let oracle = r#"
+corpus_repo = "corpus"
+corpus_app = "corpus/tests/main"
+corpus_commit = "x"
+[[version]]
+major = 29
+app_runtime = "18.0"
+bc_version = "29.0"
+bc_build = "29.0.1.1"
+workflow_run = 1
+artifact_id = 1
+junit = "j.xml"
+baseline = "b.txt"
+[[version.suite]]
+name = "onprem"
+app = "corpus/tests/onprem"
+oracle = "o.xml"
+baseline = "n.txt"
+[[version.suite]]
+name = "login-session"
+app = "corpus/tests/login"
+oracle = "o.xml"
+baseline = "n.txt"
+extra_dirs = ["corpus/tests/extra"]
+"#;
+    let cfg = config::OracleFile::parse(oracle).unwrap();
+    let tested: Vec<Vec<String>> = al_test_cli::pass::passes(&cfg.versions[0])
+        .iter()
+        .map(|(view, pass)| {
+            let apps = tested_apps(&cfg, view, pass);
+            apps.into_iter().map(str::to_string).collect()
+        })
+        .collect();
+    assert_eq!(tested, [vec!["corpus/tests/main"], vec!["corpus/tests/login"]]);
 }
