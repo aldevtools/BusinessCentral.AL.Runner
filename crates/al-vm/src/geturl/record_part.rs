@@ -44,9 +44,7 @@ impl Session {
                     .map(|f| f.field)
                     .collect();
                 let groups_served = match current {
-                    0 => {
-                        r.filters.iter().all(|f| matches!(f.group, 0 | 2)) || r.filters.iter().all(|f| f.group == 4)
-                    }
+                    0 => r.filters.iter().all(|f| matches!(f.group, 0 | 2)) || r.filters.iter().all(|f| f.group == 4),
                     2 => {
                         !shown.is_empty()
                             && r.filters
