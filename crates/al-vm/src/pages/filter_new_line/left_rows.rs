@@ -1,8 +1,10 @@
 //! Rows that left the view of the page of `filter_new_line.rs` through a write, after an action stored the line: the table code of
 //! the store, or a later write of the test. Business Central's answers differ between the versions there and no rule covers
-//! them (the v_ cells of `list-header-filter-new-line`), so every later step but Close is refused, as before these rules. A row
+//! them (the v_ cells of `list-header-filter-new-line`), so every later step but Close has no rule (`step_after_store`). A row
 //! that a filter of the action took out of the view is not one of them, and a move in the list of `client_list.rs` has its
 //! own rule for a row that left.
+//!
+//! `step_after_store` is also where any other step without a rule goes after such a store.
 
 use super::*;
 
@@ -11,13 +13,27 @@ use super::*;
 pub(super) struct StoredAt {
     /// The rows the page holds that were outside its view then: a filter of the action took them out, no later write did.
     outside: Vec<Key>,
+    /// The action stored the row with the key the line had when it began. Before these rules the page ran such a store and
+    /// every step after it, on the row it stood on; it refused the move after a store with another key.
+    kept_key: bool,
+}
+
+impl FilterLine {
+    /// Whether an action stored the line with its own key (`StoredAt::kept_key`).
+    pub(super) fn stored_own_key(&self) -> bool {
+        self.stored_at.as_ref().is_some_and(|at| at.kept_key)
+    }
 }
 
 impl Session {
-    /// The page now, after the store of an action.
-    pub(super) fn stored_at(&mut self, st: &St) -> Result<StoredAt, Signal> {
+    /// The page now, after an action that began at `start` stored the row with key `own`.
+    pub(super) fn stored_at(&mut self, st: &St, start: &CallStart, own: &Key) -> Result<StoredAt, Signal> {
         let outside = self.held_rows_outside(st)?;
-        Ok(StoredAt { outside })
+        let line_key = self.table(&self.page_rec(st))?.primary_key(&start.fields);
+        Ok(StoredAt {
+            outside,
+            kept_key: Self::same_key(&line_key, own),
+        })
     }
 
     /// The rows the page holds that are not in its view.
@@ -48,16 +64,34 @@ impl Session {
         Ok(written && !self.held_rows_outside(st)?.is_empty())
     }
 
-    /// Before a step of the test on a page whose action stored the line; not before a move in the list.
-    pub(super) fn refuse_left_rows(&mut self, st: &St, line: &FilterLine) -> Result<(), Signal> {
-        let Some(at) = &line.stored_at else { return Ok(()) };
+    /// Whether a write took a row the page holds out of its view since an action stored the line.
+    pub(super) fn held_row_left(&mut self, st: &St, line: &FilterLine) -> Result<bool, Signal> {
+        let Some(at) = &line.stored_at else {
+            return Ok(false);
+        };
         let left = self.held_rows_outside(st)?;
-        if left
+        Ok(left
             .iter()
-            .any(|key| !at.outside.iter().any(|o| Self::same_key(o, key)))
-        {
-            return unsupported(UPDATE_ON_NO_ROW);
+            .any(|key| !at.outside.iter().any(|o| Self::same_key(o, key))))
+    }
+
+    /// A step without a rule after an action stored the line: the answer from before these rules. The page ran the step
+    /// after a store that kept the key (`StoredAt::kept_key`), now from the stored row, and refused every other one.
+    pub(super) fn step_after_store(&mut self, st: &St, line: &FilterLine) -> Result<(), Signal> {
+        if line.stored_own_key() {
+            return self.leave_filter_line(st);
         }
-        Ok(())
+        unsupported(UPDATE_ON_NO_ROW)
+    }
+
+    /// The state came off a page that stored the line with its own key: the stored row, which the page did not hold before
+    /// these rules, is behind the rows it holds.
+    pub(super) fn hold_stored_row(st: &St, line: &FilterLine) {
+        let window = &mut st.borrow_mut().window;
+        if let Some(row) = line.list.as_ref().and_then(ClientList::stored_row) {
+            if window.eof && window.at(&row.key).is_none() {
+                window.push(row.clone());
+            }
+        }
     }
 }

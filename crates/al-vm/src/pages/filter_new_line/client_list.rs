@@ -38,6 +38,21 @@ impl ClientList {
         self.items.clear();
     }
 
+    pub(super) fn stored_row(&self) -> Option<&WindowRow> {
+        self.stored.as_ref()
+    }
+
+    /// The place the move `how` goes to.
+    fn target(&self, how: PageMethod) -> usize {
+        let last_row = || self.items.iter().rposition(|item| matches!(item, Item::Row(_)));
+        match how {
+            PageMethod::Next => self.at + 1,
+            PageMethod::Previous => self.at.saturating_sub(1),
+            PageMethod::Last => last_row().unwrap_or(0),
+            _ => 0,
+        }
+    }
+
     /// Whether the row at place `at` stands in the list a second time behind it: Last loaded the stored row again.
     fn loaded_again(&self, at: usize, key: &Key) -> bool {
         self.row_keys(at + 1).any(|other| Session::same_key(other, key))
@@ -59,13 +74,31 @@ fn rows_above(st: &St, line: &FilterLine) -> bool {
 
 impl Session {
     /// Whether the list serves the move `how` of the test. No cell has rows of the view above the first row held, so a
-    /// First, and a Previous from the first place, are not served there. `filter_line_call_begins` refuses a move that is
-    /// not served. What was written after the store does not matter: the page does not read its list again (the K3_I*, K3_R*
-    /// and KO3_* cells).
-    pub(super) fn list_serves(st: &St, line: &FilterLine, how: PageMethod) -> bool {
-        let at_first = line.list.as_ref().is_some_and(|list| list.at == 0);
-        let at_top = how == PageMethod::First || how == PageMethod::Previous && at_first;
-        !(at_top && rows_above(st, line))
+    /// First, and a Previous from the first place, are not served there. `filter_line_call_begins` takes a move that is
+    /// not served to `step_after_store`. What was written after the store does not matter: the page does not read its list
+    /// again (the K3_I*, K3_R* and KO3_* cells).
+    ///
+    /// After a store of the line with its own key a move onto a row that a write took out of the view is not served where
+    /// `land` has no rule for every such row: a page that did not refuse the step before these rules does not refuse it now.
+    pub(super) fn list_serves(&mut self, st: &St, line: &FilterLine, how: PageMethod) -> Result<bool, Signal> {
+        let Some(list) = line.list.as_ref().filter(|list| !list.items.is_empty()) else {
+            return Ok(false);
+        };
+        let at_top = how == PageMethod::First || how == PageMethod::Previous && list.at == 0;
+        if at_top && rows_above(st, line) {
+            return Ok(false);
+        }
+        let to = list.target(how);
+        let Some(Item::Row(key)) = list.items.get(to).filter(|_| line.stored_own_key() && to != list.at) else {
+            return Ok(true);
+        };
+        let rec = self.page_rec(st);
+        if self.row_in_view(&rec, key)?.is_some() || self.row_by_key(&rec, key)?.is_none() {
+            return Ok(true);
+        }
+        let own = list.stored.as_ref().is_some_and(|own| Self::same_key(&own.key, key));
+        let shows_held = !self.runs_row_trigger(st, "onaftergetcurrrecord");
+        Ok(!own && self.stays_on_left_row() && !(shows_held && self.runs_row_trigger(st, "onaftergetrecord")))
     }
 
     /// The list after the store: `stored` is the stored row as the page read it when the view has it. A line a filter landed on
@@ -138,17 +171,14 @@ impl Session {
         how: PageMethod,
     ) -> Result<bool, Signal> {
         use PageMethod::{First, Last, Next, Previous};
-        if list.items.is_empty() {
-            return unsupported(UPDATE_ON_NO_ROW);
-        }
         let on_line = line.cursor.is_none();
-        let (to, shows) = match how {
+        let shows = match how {
             Next if on_line => return Ok(false),
-            Next => (list.at + 1, 1),
+            Next => 1,
             Previous if list.at == 0 => return Ok(false),
-            Previous => (list.at - 1, 2),
+            Previous => 2,
             First if list.at == 0 => return Ok(!on_line),
-            First => (0, 2),
+            First => 2,
             Last => {
                 let end_known = st.borrow().window.eof;
                 if !end_known {
@@ -157,12 +187,11 @@ impl Session {
                 for _ in 0..1 + usize::from(end_known && on_line) {
                     self.client_line(st, line)?;
                 }
-                let last = list.items.iter().rposition(|item| matches!(item, Item::Row(_)));
-                (last.unwrap_or(0), 0)
+                0
             }
             _ => return unsupported(UPDATE_ON_NO_ROW),
         };
-        self.land(st, line, list, how, (to, shows))?;
+        self.land(st, line, list, how, (list.target(how), shows))?;
         list.moved = true;
         Ok(how != First || line.cursor.is_some())
     }

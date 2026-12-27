@@ -244,7 +244,8 @@ impl Session {
                 } else {
                     return Ok(false);
                 }
-                line.stored_at = Some(self.stored_at(st)?);
+                let own = self.row_key(&self.page_rec(st))?;
+                line.stored_at = Some(self.stored_at(st, start, &own)?);
                 // The insert ran, so no other row can answer.
                 if !self.client_reads_again(st, line, None, by_code)? {
                     return unsupported(UPDATE_ON_NO_ROW);
@@ -271,7 +272,7 @@ impl Session {
                     return Ok(false);
                 }
                 let keeps = saves.iter().all(|s| *s == SaveRecord);
-                line.stored_at = Some(self.stored_at(st)?);
+                line.stored_at = Some(self.stored_at(st, start, &key)?);
                 if keeps {
                     self.client_keeps_rows(st, line, start, stored)
                 } else {
