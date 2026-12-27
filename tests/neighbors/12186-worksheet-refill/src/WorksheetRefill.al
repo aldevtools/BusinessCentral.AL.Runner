@@ -716,6 +716,21 @@ codeunit 50110 "WRN Tests"
     end;
 
     [Test]
+    procedure Empty_Open_StoredList_SqlCount()
+    var
+        Ws: TestPage "WRN Stored";
+        Before: Integer;
+    begin
+        Cfg.Setup(0, 0);
+        Ws.OpenView();
+        Ws.Close();
+        Commit();
+        Before := SessionInformation.SqlStatementsExecuted();
+        Ws.OpenView();
+        Error('%1', SessionInformation.SqlStatementsExecuted() - Before);
+    end;
+
+    [Test]
     procedure Gone_Action_ExtendedPage()
     var
         Ws: TestPage "WRN Extended";

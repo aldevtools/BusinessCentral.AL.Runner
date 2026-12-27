@@ -33,10 +33,13 @@ impl Session {
         };
     }
 
-    /// After a page opened: whether it shows no row because its source has none.
+    /// After a temporary Worksheet opened: whether it shows no row because its source has none. No other page counts its
+    /// rows here: a count over a database table moves the SQL counters.
     pub(super) fn note_open_without_rows(&mut self, st: &St) -> Result<(), Signal> {
         let none = st.borrow().cursor == Cursor::None
             && self.has_source(st)
+            && self.is_worksheet(st)
+            && self.page_rec(st).borrow().temporary
             && self.page_rec(st).borrow().filters.is_empty()
             && self.view_row_count(st)? == 0;
         st.borrow_mut().client_arrival.opened_without_rows = none;
@@ -103,7 +106,13 @@ impl Session {
         if !self.has_source(st) || st.borrow().cursor != Cursor::Row {
             return Ok(false);
         }
-        let first = st.borrow().window.first().map(|w| w.key.clone());
+        let first = {
+            let s = st.borrow();
+            s.window
+                .from_start
+                .then(|| s.window.first().map(|w| w.key.clone()))
+                .flatten()
+        };
         let now = self.row_key(&self.page_rec(st))?;
         Ok(first.is_some_and(|k| Self::same_key(&k, &now)))
     }
