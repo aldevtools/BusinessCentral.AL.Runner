@@ -1,5 +1,0 @@
-# key	entry
-NX Tests::Location_CardNew	ASSUMED page-open-caption-class-expressions,xrec-ext-triggers-page-caller (corpus PR 2941 TwoExtensions_CardNew)
-NX Tests::Location_Insert	ASSUMED xrec-insert-delete-call (no longer runs after a refused card test)
-NX Tests::Location_Modify	ASSUMED xrec-insert-delete-call (no longer runs after a refused card test)
-NX Tests::Location_Delete	ASSUMED xrec-insert-delete-call (no longer runs after a refused card test)
