@@ -634,9 +634,7 @@ impl Session {
                 // RK_DescKind_Find_1Rows, AL Runner issue 5738). The step back stops after a window of 20 rows above the row it opened
                 // on and asks no more (RK_DescKind_FindNext_21Rows, _25Rows `open` ends with `N(-1)=-1:41;`, _20Rows with
                 // `N(-1)=-1:39;N(-1)=0:39;`); First reads the rest (`first_above_the_find_list_window`).
-                if st.borrow().host.is_some() {
-                    assume(Assumption::LinkedPartFilterLanding);
-                }
+                Self::part_steps_back_at_open(st);
                 let mut above = Vec::new();
                 let mut top_unread = false;
                 while self.nav_next(st, -1)? {

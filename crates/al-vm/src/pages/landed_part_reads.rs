@@ -244,6 +244,13 @@ impl Session {
         self.read_part_from_its_row(part, "=><")
     }
 
+    /// The open of `st` steps back over the rows above the one it lands on: a part does it by this rule, a page by the corpus.
+    pub(super) fn part_steps_back_at_open(st: &St) {
+        if st.borrow().host.is_some() {
+            assume(Assumption::LinkedPartFilterLanding);
+        }
+    }
+
     /// The row `part` stands on, asked for with `=` where the part declares OnFindRecord.
     fn read_row_asked_for(&mut self, part: &St) -> Result<(), Signal> {
         if !Self::on_stored_row(part) {
