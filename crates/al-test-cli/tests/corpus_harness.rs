@@ -2156,6 +2156,10 @@ fn a_corpus_run_answers_what_the_measured_server_line_names() {
     let (code, r, err) = run_fixture(root.path(), "60900 FailsOnPurpose\n", &[]);
     assert_eq!(code, 0, "{err}");
     assert_eq!(r["overall"]["pass"], 1, "{}", r["overall"]);
+    assert_eq!(
+        r["measured_server"], "measured server value FIN, al-runner answers NAV (issue 12168)",
+        "the report names the split"
+    );
     // On-prem: 'NAV' whatever the line says, so the two outcomes swap.
     let (code, _, err) = run_fixture(root.path(), "60900 Passes\n", &["--environment", "onprem"]);
     assert_eq!(code, 0, "{err}");

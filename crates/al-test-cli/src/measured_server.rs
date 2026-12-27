@@ -24,6 +24,14 @@ pub fn parse(text: &str) -> Result<(&str, &str), String> {
     }
 }
 
+/// The line of the run's report when the measured value is not al-runner's answer (al-runner issue 12168): a test that
+/// reads it is compared with the server, not with what al-runner answers.
+pub fn report_line(identifier: &str) -> Option<String> {
+    let runner = al_builtins::native::DEFAULT_APPLICATION_IDENTIFIER;
+    (identifier != runner)
+        .then(|| format!("measured server value {identifier}, al-runner answers {runner} (issue 12168)"))
+}
+
 /// The identifier for the repository at `root`; `None` where there is no file.
 pub fn identifier(root: &Path) -> Result<Option<String>, String> {
     let path = root.join(FILE);
@@ -56,6 +64,15 @@ mod tests {
             commit, pinned,
             "the corpus pin moved: state in {FILE} what the new pin's server answers"
         );
+    }
+
+    #[test]
+    fn the_report_names_a_measured_value_that_al_runner_does_not_answer() {
+        assert_eq!(
+            report_line("FIN").as_deref(),
+            Some("measured server value FIN, al-runner answers NAV (issue 12168)")
+        );
+        assert_eq!(report_line("NAV"), None);
     }
 
     #[test]

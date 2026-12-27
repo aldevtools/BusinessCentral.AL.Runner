@@ -777,7 +777,7 @@ impl al_builtins::native::Ctx for Session {
             &self.host.measured_application_identifier,
         ) {
             (al_host::Environment::Saas, Some(measured)) => measured.clone(),
-            _ => "NAV".to_string(),
+            _ => al_builtins::native::DEFAULT_APPLICATION_IDENTIFIER.to_string(),
         }
     }
     fn in_test_run(&self) -> bool {

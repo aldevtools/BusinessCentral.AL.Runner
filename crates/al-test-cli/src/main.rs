@@ -957,6 +957,14 @@ fn run_version_passes(
         }
         return Err(unmatched.into_iter().next().unwrap_or_default());
     };
+    if let Some(rep) = joined.rep.as_mut() {
+        rep.measured_server = al_test_cli::measured_server::identifier(root)?
+            .as_deref()
+            .and_then(al_test_cli::measured_server::report_line);
+        if let Some(line) = &rep.measured_server {
+            println!("BC {}: {line}", version.bc_version);
+        }
+    }
     if let Some(rep) = &joined.rep {
         joined.code = joined.code.max(work_ratchet(args, root, version, rep)?);
         let all = args.all_versions;
