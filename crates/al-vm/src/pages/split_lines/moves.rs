@@ -96,11 +96,18 @@ impl Session {
     }
 
     /// The untouched blank line is one that an action which left Rec on a stored row is measured on: a line `New()` started, and
-    /// the line the page shows by itself or a move reached on a List or a part over a stored table.
+    /// the line the page shows by itself or a move reached: on a List or a part over a stored table, and on a Worksheet whose
+    /// list has no row (codeunits "ASN Numbering Rec Untouched" and "ASN Numbering Temporary" there).
     pub(super) fn split_action_row_measured(&self, st: &St) -> bool {
-        let by_new = !st.borrow().placeholder_line;
-        self.split_action_kind_measured(st)
-            && (by_new || !self.is_worksheet(st) && !self.page_rec(st).borrow().temporary)
+        let (by_new, no_row) = {
+            let s = st.borrow();
+            (!s.placeholder_line, s.split.rows.iter().all(Option::is_none))
+        };
+        let shown_line_measured = match self.is_worksheet(st) {
+            true => no_row,
+            false => !self.page_rec(st).borrow().temporary,
+        };
+        self.split_action_kind_measured(st) && (by_new || shown_line_measured)
     }
 
     /// An action ran on a page kind or a blank line that is not measured: the line stays below the row it was started on, above
