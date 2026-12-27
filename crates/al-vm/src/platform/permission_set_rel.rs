@@ -118,7 +118,7 @@ pub(crate) fn metadata_relations(engine: &crate::Engine, extensions: Extensions)
                     "Metadata Permission Set Rel.: permission set '{}' has an extension that excludes sets (not pinned)",
                     o.name
                 ));
-            } else if extensions == Extensions::SameApp && c.owner(e) != c.owner(o) {
+            } else if extensions == Extensions::SameApp && c.owner(e) != c.owner(*o) {
                 unpinned = Some(format!(
                     "Metadata Permission Set Rel.: permission set '{}' has an extension in another app (not pinned)",
                     o.name

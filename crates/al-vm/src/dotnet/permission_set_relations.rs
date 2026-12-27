@@ -551,7 +551,7 @@ fn item(r: &Rel, scope: i32, indent: i32, root_app: [u8; 16]) -> Value {
 /// shape (direct, indirect, missing) refuses until measured (review of PR 10443, HIGH 2).
 fn permission_session_refusal(s: &Session) -> Option<String> {
     let restrictive_test = s
-        .test_object
+        .test_object()
         .is_some_and(|test| s.frames.get(s.test_frame_base()) == Some(&test) && !s.test_permissions_disabled());
     if s.permissions.is_none() && s.permission_roles.is_empty() && !s.runner_permission_sets && !restrictive_test {
         return None;
