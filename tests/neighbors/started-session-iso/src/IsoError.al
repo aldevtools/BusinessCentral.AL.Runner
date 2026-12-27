@@ -1,5 +1,16 @@
 // An error of a company-open subscriber of a started session after a write that stores no row. Expected values: BC 28.5,
 // standalone app, al-runner pull request 12131. A mode is 'iso-<event>-<write>'.
+// BC 27 refuses StartSession in a test, so no test below passes there. The run is compared by this one.
+codeunit 50132 "NB Iso Control"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Control()
+    begin
+    end;
+}
+
 codeunit 50130 "NB Iso Subs"
 {
     [EventSubscriber(ObjectType::Codeunit, Codeunit::"System Initialization", 'OnAfterInitialization', '', false, false)]
