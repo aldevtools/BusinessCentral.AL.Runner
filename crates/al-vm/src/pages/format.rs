@@ -1261,11 +1261,10 @@ impl Session {
 
     /// A boolean control property, evaluated now: a literal, a routine, or `default`.
     pub(super) fn prop_bool_now(&mut self, st: &St, idx: usize, name: &str, default: bool) -> Result<bool, Signal> {
-        let engine = self.engine();
-        match page_of(&engine, st).controls[idx].prop(name) {
+        match self.control_expression_prop(st, idx, name) {
             None => Ok(default),
-            Some(ir::PropVal::Lit(v)) => lit_bool(name, v),
-            Some(routine) => match self.prop_routine_value(st, idx, routine)? {
+            Some(ir::PropVal::Lit(v)) => lit_bool(name, &v),
+            Some(routine) => match self.prop_routine_value(st, idx, &routine)? {
                 Some(v) => ops::truthy(&v),
                 None => Ok(default),
             },
@@ -1759,8 +1758,7 @@ impl Session {
     /// kept, not pinned (Tests-ERM 134117 T200_WorkTypeVariantCodeOnSalesPriceListLineResource,
     /// T205_WorkTypeVariantCodeOnPurchasePriceListLineResource read it on a line added with New and Lookup).
     pub(super) fn row_prop_bool(&mut self, st: &St, idx: usize, name: &str, default: bool) -> Result<bool, Signal> {
-        let engine = self.engine();
-        if matches!(page_of(&engine, st).controls[idx].prop(name), Some(p) if !matches!(p, ir::PropVal::Lit(_)))
+        if matches!(self.control_expression_prop(st, idx, name), Some(p) if !matches!(p, ir::PropVal::Lit(_)))
             && self.in_repeater(st, idx)
             && self.declares(st, "onaftergetrecord")
             && st.borrow().cursor == Cursor::Row
