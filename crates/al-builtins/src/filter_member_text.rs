@@ -1,5 +1,5 @@
 //! The filter texts with an open parenthesis that `Record.SetFilter` rejects on an Enum or Option field before it looks for a
-//! member (corpus-pr2963:FilterTextEnumWays.al, SetFilter_UnquotedParen_Refused, SetFilter_UnquotedParenOr_Refused and
+//! member (corpus PR 2963, FilterTextEnumWays.al, SetFilter_UnquotedParen_Refused, SetFilter_UnquotedParenOr_Refused and
 //! SetFilter_QuotedWithAt_Refused; assumption `filter-text-member-captions`).
 //!
 //! Entry point: `member_text_error`.

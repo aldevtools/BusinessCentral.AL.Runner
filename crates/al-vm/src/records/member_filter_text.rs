@@ -1,6 +1,6 @@
 //! The caption of an Enum or Option member in a filter text: how a reader writes it, and how SetFilter and SetView read it back.
 //!
-//! `written_member_text` is the one rule for the quotes (corpus-pr2963:FilterTextEnumCaption.al, assumption
+//! `written_member_text` is the one rule for the quotes (corpus PR 2963, FilterTextEnumCaption.al, assumption
 //! `filter-text-member-captions`). `member_filter_text` writes a value with it. `read_written_member_filter` compares a text
 //! with what the rule writes for each member, so it has no second list of the characters that need quotes. Its callers ask it
 //! only for a text the filter parser does not read, or to know what such a text means.
@@ -19,7 +19,7 @@ pub(crate) fn blank_quoted(text: String) -> String {
 }
 
 /// The text BC writes for a member with this caption: in single quotes, inner quotes doubled, when the caption holds a filter
-/// operator or `..` or starts with a quote; blanks at an end do not quote it (corpus-pr2963:FilterTextEnumCaption.al).
+/// operator or `..` or starts with a quote; blanks at an end do not quote it (corpus PR 2963, FilterTextEnumCaption.al).
 fn written_member_text(caption: &str) -> String {
     if needs_quotes(caption) || caption.starts_with('\'') {
         format!("'{}'", caption.replace('\'', "''"))
@@ -42,7 +42,7 @@ pub(crate) fn member_filter_text(caption: String) -> String {
 
 /// The index of the one text of `written` that `text` starts with, up to its end, a `|` or a `..`, and what follows it; `None`
 /// when no text or more than one stands there. With `first_of_same`, members that write the same text count as the first of
-/// them, as SetView reads them (corpus-pr2963:FilterTextEnumReads.al).
+/// them, as SetView reads them (corpus PR 2963, FilterTextEnumReads.al).
 fn leading_term<'t>(written: &[String], text: &'t str, first_of_same: bool) -> Option<(usize, &'t str)> {
     let mut found = written.iter().enumerate().filter_map(|(i, w)| {
         let rest = text.strip_prefix(w.as_str()).filter(|_| !w.is_empty())?;
@@ -82,7 +82,7 @@ impl Session {
 
     /// The filter SetView takes for `text`, which the parser reads as `parsed`: the members it names by caption where the call
     /// is `measured` (from AL with `FILTER()`), also where a caption is another member's name or two members share it
-    /// (corpus-pr2963:FilterTextEnumReads.al).
+    /// (corpus PR 2963, FilterTextEnumReads.al).
     pub(crate) fn view_member_or(
         &self,
         parsed: Result<FilterExpr, String>,
@@ -102,7 +102,7 @@ impl Session {
     }
 
     /// The text of filter `f` in a view with field names: an Option field with an OptionCaption shows the captions
-    /// (corpus-pr2963:FilterTextEnumReads.al) where SetView reads them as captions. Else its member names stand there, as in
+    /// (corpus PR 2963, FilterTextEnumReads.al) where SetView reads them as captions. Else its member names stand there, as in
     /// every view before. Only the marks of the text that is returned stay.
     pub(crate) fn view_text_by_caption(&self, t: &TableDef, f: &FieldFilter) -> Result<String, Signal> {
         let (names, name_marks) = with_marks_apart(|| self.filter_text_with(&f.expr, FilterForm::View));
@@ -135,7 +135,7 @@ impl Session {
     }
 
     /// Whether `typed`, a text a test gives `TestFilter.SetFilter` on the field at `pos`, sets no filter: a member's caption
-    /// in single quotes (corpus-pr2963:FilterTextEnumReads.al), or an Enum caption with a comma without them (assumption
+    /// in single quotes (corpus PR 2963, FilterTextEnumReads.al), or an Enum caption with a comma without them (assumption
     /// `filter-text-member-captions`). Not measured, so `false`: a caption with a quote, a blank one, another language.
     pub(crate) fn typed_sets_no_filter(&self, t: &TableDef, pos: usize, typed: &str) -> bool {
         let quoted = typed.strip_prefix('\'').and_then(|t| t.strip_suffix('\''));

@@ -730,7 +730,7 @@ impl Session {
                     let text = || -> Result<String, Signal> {
                         let table = self.table(rec)?;
                         self.enum_ml_filter_check(&table, only)?;
-                        // GetRange errors quote a caption as GetFilter does (corpus-pr2963:FilterTextEnumErrors.al).
+                        // GetRange errors quote a caption as GetFilter does (corpus PR 2963 FilterTextEnumErrors.al).
                         let shown = self.with_option_captions(&table, pos, &only.expr);
                         self.filter_text_with(&shown, crate::views::FilterForm::Read)
                     };
@@ -977,7 +977,7 @@ impl Session {
                 // target field (corpus:"Probe Type Forms"/CopyFilter_InsideFilterGroupTwo_AndAcrossFieldTypes, BC 27.5). The other combinations of
                 // different types are not pinned.
                 if t.fields[from].ty != dt.fields[to].ty {
-                    // BC names an Enum and an Option source `Option` (corpus-pr2963:FilterTextEnumReads.al has the first
+                    // BC names an Enum and an Option source `Option` (corpus PR 2963 FilterTextEnumReads.al has the first
                     // sentence; assumption `filter-text-member-captions` for the rest, with a filter on the source field).
                     let source = match (&t.fields[from].ty, &dt.fields[to].ty) {
                         (RtType::Code(_), RtType::Text(_)) => Some("Code"),

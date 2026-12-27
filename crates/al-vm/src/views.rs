@@ -628,7 +628,7 @@ impl Session {
                     self.filter_field_caption(t, f.field),
                     self.filter_text_in_force(t, &f, FilterForm::Read)?,
                 ),
-                // A Find error quotes a caption as GetFilter does (corpus-pr2963:FilterTextEnumErrors.al).
+                // A Find error quotes a caption as GetFilter does (corpus PR 2963 FilterTextEnumErrors.al).
                 false => (
                     self.field_caption(t, f.field),
                     self.filter_text_with(&self.with_option_captions(t, f.field, &f.expr), FilterForm::Read)?,
@@ -986,7 +986,7 @@ impl Session {
                                 } else {
                                     Self::parse_filter_text
                                 };
-                                // SetView reads back a caption GetView wrote (corpus-pr2963:FilterTextEnumReads.al).
+                                // SetView reads back a caption GetView wrote (corpus PR 2963 FilterTextEnumReads.al).
                                 let written = runtime && kind == "FILTER";
                                 let parsed =
                                     al_builtins::filter::with_date_context(date_ctx, || parse(self, value, &ty));
