@@ -26,6 +26,7 @@ use crate::native::{Ctx, Signal, unsupported};
 use crate::value::Value;
 use rust_decimal::Decimal;
 use rust_decimal::prelude::ToPrimitive;
+use separated_time::{in_range, time_of_day as value};
 pub use translated_caption::translated_member_text;
 
 /// Whether `t` is a short list of numbers: two or three pieces of digits (one may hold a point) or nothing, with blanks around them,
@@ -1100,7 +1101,6 @@ fn time(text: &str, number: i64) -> Result<Parsed, Signal> {
     if t.is_empty() {
         return Ok(Parsed::Value(Value::Time(0)));
     }
-    let value = |h: i64, m: i64, s: i64, f: i64| Parsed::Value(Value::Time(((h * 60 + m) * 60 + s) * 1000 + f + 1));
     let num = |s: &str, max_len: usize| -> Option<i64> {
         (!s.is_empty() && s.len() <= max_len && s.bytes().all(|b| b.is_ascii_digit()))
             .then(|| s.parse().ok())
@@ -1111,7 +1111,6 @@ fn time(text: &str, number: i64) -> Result<Parsed, Signal> {
         let n = num(s, 3)?;
         Some(n * 10_i64.pow(3 - s.len() as u32))
     };
-    let in_range = |h: i64, m: i64, s: i64| h < 24 && m < 60 && s < 60;
     // Format 0 (corpus:"LT FM Eval Time", corpus PR 1250): a clock followed by `T` or `D` (`12:00:00T`
     // corpus:"LT FM Eval Time"/Evaluate_Time_3), a colon at either end (`12:`, `:30` corpus:"LT FM Eval Time"/Evaluate_Time_4, corpus:"LT FM Eval Time"/Evaluate_Time_de_2) and four digits of a second (`12:00:00.1234` corpus:"LT FM Eval Time"/Evaluate_Time_2)
     // are rejected; a comma before the milliseconds reads as a point (`12:00:00,123` corpus:"LT FM Eval Time"/Evaluate_Time_2).

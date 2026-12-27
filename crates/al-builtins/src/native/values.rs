@@ -1,5 +1,5 @@
 use super::*;
-use crate::assumptions::{assume, Assumption};
+use crate::assumptions::{Assumption, assume};
 
 pub(super) fn abs(_: &mut dyn Ctx, _: Option<&mut Value>, args: &mut [Value]) -> Result<Value, Signal> {
     Ok(match &args[0] {

@@ -4,7 +4,7 @@
 //! (datatypes/system/evaluate/FMEvalTimeDotted.al, corpus PR 2963).
 
 use super::Parsed;
-use crate::assumptions::{assume, Assumption};
+use crate::assumptions::{Assumption, assume};
 use crate::value::Value;
 
 /// The reading of `t` (outer blanks dropped), or `None` for a text the cells do not measure.
@@ -12,6 +12,16 @@ pub(super) fn separated_time(t: &str) -> Option<Parsed> {
     let parsed = refused_dot_form(t).or_else(|| read(t))?;
     assume(Assumption::EvaluateTimeSeparatedForms);
     Some(parsed)
+}
+
+/// Whether hours, minutes and seconds are a time of day.
+pub(super) fn in_range(h: i64, m: i64, s: i64) -> bool {
+    h < 24 && m < 60 && s < 60
+}
+
+/// The reading of a time of day, as `Value::Time` holds it (milliseconds since midnight, plus one).
+pub(super) fn time_of_day(h: i64, m: i64, s: i64, milliseconds: i64) -> Parsed {
+    Parsed::Value(Value::Time(((h * 60 + m) * 60 + s) * 1000 + milliseconds + 1))
 }
 
 /// One or two digits.
@@ -60,7 +70,7 @@ fn read(t: &str) -> Option<Parsed> {
                 return None;
             }
             h = h % 12 + 12;
-        } else if h >= 24 || m >= 60 {
+        } else if !in_range(h, m, 0) {
             // `24.00` and `12.60` are refused; other separators are not measured out of range.
             return (separator == '.').then_some(Parsed::Rejected);
         }
@@ -81,9 +91,9 @@ fn read(t: &str) -> Option<Parsed> {
             }
             milliseconds = digits.parse().ok()?;
         }
-        if h >= 24 || m >= 60 || s >= 60 {
+        if !in_range(h, m, s) {
             return None;
         }
     }
-    Some(Parsed::Value(Value::Time(((h * 60 + m) * 60 + s) * 1000 + milliseconds + 1)))
+    Some(time_of_day(h, m, s, milliseconds))
 }
