@@ -1966,6 +1966,45 @@ fn copilot_platform_authorization_is_not_configured_for_a_partner_caller() {
     assert_eq!(host.log(), vec![]);
 }
 
+/// The try function of System Application's Copilot code: two service settings into two `var` Booleans.
+const COPILOT_ASK: &str = "[TryFunction] local procedure Ask(var A: Boolean; var B: Boolean) var F: DotNet ALCopilotFunctions; \
+    begin A := F.IsWithinGeo(); B := F.IsWithinEUDB(); end;";
+const COPILOT_VARS: &str =
+    "A: Boolean; B: Boolean; D: Dictionary of [Text, Text]; T: Text; V: List of [Text]; N: Integer;";
+
+/// The shape of the install code: both settings only reach a telemetry dimension, and the code after it runs.
+#[test]
+fn copilot_geo_values_that_only_reach_telemetry_let_the_code_go_on() {
+    let body = "Ask(A, B); D.Add('g', Format(A)); D.Add('e', Format(B)); \
+        Session.LogMessage('X1', 'm', Verbosity::Normal, DataClassification::SystemMetadata, TelemetryScope::All, D); \
+        N := 7; exit(Format(N));";
+    let r = run_extra(cfg(&no_host()), COPILOT_VARS, body, ": Text", COPILOT_ASK, |_| ());
+    assert_eq!(text(r), "7");
+}
+
+/// Every use a test can observe refuses and names the setting.
+#[test]
+fn copilot_geo_values_refuse_every_observable_use() {
+    for body in [
+        "if A then N := 1; exit('');",
+        "if not A then N := 1; exit('');",
+        "if A = true then N := 1; exit('');",
+        "if A and B then N := 1; exit('');",
+        "Error('%1', A);",
+        "Message('%1', A); exit('');",
+        "T := Format(A); Error(T);",
+        "T := Format(A); Message(T); exit('');",
+        "T := Format(A); if T = 'Yes' then N := 1; exit('');",
+        "T := Format(A); N := StrLen(T); exit('');",
+        "D.Add('g', Format(A)); if D.Get('g') = 'Yes' then N := 1; exit('');",
+        "D.Add('g', Format(A)); V := D.Values(); if V.Contains('Yes') then N := 1; exit('');",
+    ] {
+        let body = format!("Ask(A, B); {body}");
+        let r = run_extra(cfg(&no_host()), COPILOT_VARS, &body, ": Text", COPILOT_ASK, |_| ());
+        assert!(unsupported(&r).contains("ALCopilotFunctions.IsWithinGeo"), "{body}");
+    }
+}
+
 /// A SUPER session on table data: the four data rights, no Execute (corpus
 /// `corpus:"Test Session Comp Info Close"`); a codeunit gives Execute only (corpus
 /// `session/TestSessionEffectivePermission.al` EffectivePermission_Codeunit_Page_Report). Another user is refused.
