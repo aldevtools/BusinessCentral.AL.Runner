@@ -1,0 +1,7 @@
+# key	entry
+LV Tests::TextOnSourceCard	ASSUMED lookup-variable-control
+LV Tests::FilteredHeldShown	ASSUMED lookup-variable-control
+LV Tests::FilteredHeldHidden	ASSUMED lookup-variable-control
+LV Tests::FoldedHeldChild	ASSUMED lookup-variable-control
+LV Tests::LongTextOnSourceCard	REFUSED TestField.Lookup on a control that is not bound to a table field: a picked value the variable does not take
+LV Tests::HeldMiddleKey	ASSUMED lookup-variable-control

@@ -15,6 +15,11 @@ use std::path::{Path, PathBuf};
 /// `(file suffix, the trimmed source line, why the debug format is fine here)`.
 const KEPT: &[(&str, &str, &str)] = &[
     (
+        "al-vm/src/pages/relation_lookup_variable.rs",
+        r#"format!("{filters:?}")"#,
+        "the filters two instances of a lookup page are compared by, not a message",
+    ),
+    (
         "al-vm/src/platform/objects.rs",
         r#"Ok(()) => format!("{r:?}"),"#,
         "the metadata row of an object that `--affected` compares between two compiles, not a message",

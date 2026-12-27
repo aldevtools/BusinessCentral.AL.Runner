@@ -35,6 +35,11 @@ fn refused(what: &str) -> Signal {
     Signal::unsupported(format!("{REFUSED}: {what} (not pinned)"))
 }
 
+/// The filters as one value the two instances are compared by (`FilterSet`'s text holds the filters alone).
+fn view_text(filters: &al_builtins::filter_set::FilterSet) -> String {
+    format!("{filters:?}")
+}
+
 impl Session {
     pub(super) fn variable_relation_lookup(&mut self, st: &St, idx: usize) -> Result<Value, Signal> {
         let engine = self.engine();
@@ -142,6 +147,11 @@ impl Session {
         // Text variable on a host with one takes the key as it is (TestField_Lookup_TextOnSourceCard_WritesRow,
         // TestField_Lookup_TextOnWorksheet_WritesRow): what a typed text there stores is not pinned.
         let written = if matches!(current, Value::Text(_)) && self.has_source(st) {
+            // Only a key that fits is measured there.
+            if matches!((declared, text(&value)), (Some(RtType::Text(Some(max))), Some(t)) if t.chars().count() > *max as usize)
+            {
+                return Err(refused("a picked value the variable does not take"));
+            }
             self.control_write_value(st, idx, &mut [value])
         } else {
             self.control_set_value(st, idx, &mut [value])
@@ -194,7 +204,7 @@ impl Session {
         }
         // A tree has no trigger that could filter it; the filter it then holds is the platform's own cut.
         if !tree {
-            related.borrow_mut().lookup_filters = Some(format!("{:?}", opened.filters));
+            related.borrow_mut().lookup_filters = Some(view_text(&opened.filters));
         }
         Ok(filtered)
     }
@@ -211,7 +221,7 @@ impl Session {
         };
         let rec = self.page_rec(st);
         let rec = rec.borrow();
-        if rec.marked_only || format!("{:?}", rec.filters) != expected {
+        if rec.marked_only || view_text(&rec.filters) != expected {
             return Err(refused(FILTERS));
         }
         Ok(())

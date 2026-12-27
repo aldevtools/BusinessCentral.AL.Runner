@@ -179,6 +179,24 @@ page 69884 "LV Marks"
     layout { area(Content) { repeater(R) { field("Code"; Rec.Code) { } } } }
     trigger OnOpenPage() begin Rec.FindFirst(); Rec.Mark(true); Rec.MarkedOnly(true); end;
 }
+page 69885 "LV Shown"
+{
+    PageType = List; SourceTable = "LV Mid";
+    layout { area(Content) { repeater(R) { field("Code"; Rec.Code) { } } } }
+    trigger OnOpenPage() begin Rec.SetFilter(Code, '<>RED'); end;
+}
+page 69886 "LV Hidden"
+{
+    PageType = List; SourceTable = "LV Mid";
+    layout { area(Content) { repeater(R) { field("Code"; Rec.Code) { } } } }
+    trigger OnOpenPage() begin Rec.SetFilter(Code, '<>GREEN'); end;
+}
+table 69887 "LV Fold" { LookupPageId = "LV Folds"; fields { field(1; "Code"; Code[10]) { } field(2; Indent; Integer) { } } keys { key(PK; "Code") { } } }
+page 69887 "LV Folds"
+{
+    PageType = List; SourceTable = "LV Fold";
+    layout { area(Content) { repeater(R) { IndentationColumn = Rec.Indent; ShowAsTree = true; TreeInitialState = CollapseAll; field("Code"; Rec.Code) { } } } }
+}
 page 69874 "LV Trees"
 {
     PageType = List; SourceTable = "LV Tree";
@@ -187,8 +205,8 @@ page 69874 "LV Trees"
 page 69875 "LV Sourced"
 {
     PageType = Card; SourceTable = "LV Shade";
-    layout { area(Content) { field(Named; Named) { TableRelation = "LV Shade"."Code"; } } }
-    var Named: Text[10];
+    layout { area(Content) { field(Named; Named) { TableRelation = "LV Shade"."Code"; } field(Short; Short) { TableRelation = "LV Shade"."Code"; } } }
+    var Named: Text[10]; Short: Text[2];
 }
 page 69876 "LV Openers"
 {
@@ -205,13 +223,16 @@ page 69876 "LV Openers"
             field(Grouped; Grouped) { TableRelation = "LV Mid"; LookupPageId = "LV Grouped"; }
             field(Inited; Inited) { TableRelation = "LV Mid"; LookupPageId = "LV Inits"; }
             field(Marked; Marked) { TableRelation = "LV Mid"; LookupPageId = "LV Marks"; }
+            field(Shown; Shown) { TableRelation = "LV Mid"; LookupPageId = "LV Shown"; }
+            field(Hidden; Hidden) { TableRelation = "LV Mid"; LookupPageId = "LV Hidden"; }
+            field(Fold; Fold) { TableRelation = "LV Fold"; }
             field(Mid; Mid) { TableRelation = "LV Mid"; }
             field(Late; Late) { TableRelation = "LV Mid"; LookupPageId = "LV Lates"; }
             field(Kept; Kept) { TableRelation = "LV Mid"; LookupPageId = "LV Kepts"; }
         }
     }
-    var Cut: Code[10]; Tree: Code[10]; Mid: Code[10]; Late: Code[10]; Kept: Code[10]; Row: Code[10]; Veto: Code[10]; Last: Code[10]; Grouped: Code[10]; Inited: Code[10]; Marked: Code[10];
-    trigger OnOpenPage() begin Mid := 'GREEN'; Last := 'GREEN'; Grouped := 'GREEN'; Inited := 'GREEN'; Marked := 'GREEN'; Late := 'GREEN'; Kept := 'GREEN'; end;
+    var Cut: Code[10]; Tree: Code[10]; Mid: Code[10]; Late: Code[10]; Kept: Code[10]; Row: Code[10]; Veto: Code[10]; Shown: Code[10]; Hidden: Code[10]; Fold: Code[10]; Last: Code[10]; Grouped: Code[10]; Inited: Code[10]; Marked: Code[10];
+    trigger OnOpenPage() begin Mid := 'GREEN'; Shown := 'GREEN'; Hidden := 'GREEN'; Fold := 'B1'; Last := 'GREEN'; Grouped := 'GREEN'; Inited := 'GREEN'; Marked := 'GREEN'; Late := 'GREEN'; Kept := 'GREEN'; end;
 }
 codeunit 69866 "LV Tests"
 {
@@ -321,6 +342,35 @@ codeunit 69866 "LV Tests"
     end;
 
     [ModalPageHandler]
+    procedure Shown(var L: TestPage "LV Shown")
+    begin
+        if L.Code.Value <> 'GREEN' then
+            Error('opened on %1', L.Code.Value);
+    end;
+
+    [ModalPageHandler]
+    procedure Hidden(var L: TestPage "LV Hidden")
+    begin
+        if L.Code.Value <> 'BLUE' then
+            Error('opened on %1', L.Code.Value);
+    end;
+
+    [ModalPageHandler]
+    procedure Folds(var L: TestPage "LV Folds")
+    begin
+        if L.Code.Value <> 'A' then
+            Error('opened on %1', L.Code.Value);
+    end;
+
+    local procedure SeedFold()
+    var F: Record "LV Fold";
+    begin
+        F.DeleteAll();
+        F.Code := 'A'; F.Insert();
+        F.Code := 'B1'; F.Indent := 1; F.Insert();
+    end;
+
+    [ModalPageHandler]
     procedure Trees(var L: TestPage "LV Trees")
     begin
     end;
@@ -363,6 +413,52 @@ codeunit 69866 "LV Tests"
         Seed();
         P.OpenEdit();
         P.Plain.Lookup();
+    end;
+
+    [Test]
+    [HandlerFunctions('Walk')]
+    procedure TextOnSourceCard()
+    var P: TestPage "LV Sourced";
+    begin
+        Seed();
+        P.OpenEdit();
+        P.Named.Lookup();
+    end;
+
+    [Test]
+    [HandlerFunctions('Shown')]
+    procedure FilteredHeldShown()
+    var P: TestPage "LV Openers";
+    begin
+        SeedMid();
+        P.OpenEdit();
+        P.Shown.Lookup();
+        if P.Shown.Value <> 'GREEN' then
+            Error('got %1', P.Shown.Value);
+    end;
+
+    [Test]
+    [HandlerFunctions('Hidden')]
+    procedure FilteredHeldHidden()
+    var P: TestPage "LV Openers";
+    begin
+        SeedMid();
+        P.OpenEdit();
+        P.Hidden.Lookup();
+        if P.Hidden.Value <> 'BLUE' then
+            Error('got %1', P.Hidden.Value);
+    end;
+
+    [Test]
+    [HandlerFunctions('Folds')]
+    procedure FoldedHeldChild()
+    var P: TestPage "LV Openers";
+    begin
+        SeedFold();
+        P.OpenEdit();
+        P.Fold.Lookup();
+        if P.Fold.Value <> 'A' then
+            Error('got %1', P.Fold.Value);
     end;
 
     [Test]
@@ -619,12 +715,12 @@ codeunit 69866 "LV Tests"
 
     [Test]
     [HandlerFunctions('Walk')]
-    procedure TextOnSourceCard()
+    procedure LongTextOnSourceCard()
     var P: TestPage "LV Sourced";
     begin
         Seed();
         P.OpenEdit();
-        P.Named.Lookup();
+        P.Short.Lookup();
     end;
 
     [Test]
@@ -722,7 +818,14 @@ fn a_variable_control_lookup_is_served_only_in_the_measured_shape() {
     };
     assert_eq!(of("Served"), Outcome::Pass);
     assert_eq!(of("InAGroup"), Outcome::Pass);
-    assert_eq!(of("TextOnSourceCard"), Outcome::Pass);
+    for name in [
+        "TextOnSourceCard",
+        "FilteredHeldShown",
+        "FilteredHeldHidden",
+        "FoldedHeldChild",
+    ] {
+        assert_eq!(of(name), Outcome::Pass, "{name}");
+    }
     assert_eq!(of("HeldMiddleKey"), Outcome::Pass);
     for (name, why) in [
         ("HostPageType", "the host page"),
@@ -750,6 +853,7 @@ fn a_variable_control_lookup_is_served_only_in_the_measured_shape() {
             "a lookup page that filters its rows as it opens",
         ),
         ("TreeList", "the lookup page"),
+        ("LongTextOnSourceCard", "a picked value the variable does not take"),
         ("FilterFindLasts", "a lookup page that filters its rows as it opens"),
         ("FilterGrouped", "a lookup page that filters its rows as it opens"),
         ("FilterInits", "a lookup page that filters its rows as it opens"),
