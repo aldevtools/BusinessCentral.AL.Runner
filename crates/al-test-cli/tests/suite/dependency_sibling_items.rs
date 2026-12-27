@@ -288,7 +288,13 @@ fn lower_id_in_the_consumer(owner: (&str, &str), consumer: (&str, &str)) -> (Out
 // 68753 to 68755).
 #[test]
 fn lower_id_in_the_consumer_runs_where_the_order_cannot_be_seen() {
-    let marked = (Outcome::Pass, vec![Assumption::ReportDependencySiblingItems, Assumption::ReportExtIndependentAppOrder]);
+    let marked = (
+        Outcome::Pass,
+        vec![
+            Assumption::ReportDependencySiblingItems,
+            Assumption::ReportExtIndependentAppOrder,
+        ],
+    );
     assert_eq!(lower_id_in_the_consumer(("", ""), ("", "")), marked);
 }
 
@@ -319,7 +325,13 @@ fn lower_id_in_the_consumer_runs_in_dependency_order_where_the_order_can_be_seen
     ] {
         // Flagged with the ids of both rules: the modified item of another extension and the order. Where two apps add at one
         // anchor, the insert rule itself is pinned.
-        let marked = (Outcome::Pass, vec![Assumption::ReportDependencySiblingItems, Assumption::ReportExtIndependentAppOrder]);
+        let marked = (
+            Outcome::Pass,
+            vec![
+                Assumption::ReportDependencySiblingItems,
+                Assumption::ReportExtIndependentAppOrder,
+            ],
+        );
         assert_eq!(lower_id_in_the_consumer(owner, consumer), marked, "{what}");
     }
 }

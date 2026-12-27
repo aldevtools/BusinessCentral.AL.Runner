@@ -562,9 +562,7 @@ report 62981 "XL Report" { dataset { dataitem(Row; "XL Row") { column(Id; Id) { 
 "#;
 
 fn labelled(id: u32, tag: &str) -> String {
-    format!(
-        "reportextension {id} \"XL Ext {tag}\" extends \"XL Report\" {{ labels {{ {tag}Label = '{tag}'; }} }}\n"
-    )
+    format!("reportextension {id} \"XL Ext {tag}\" extends \"XL Report\" {{ labels {{ {tag}Label = '{tag}'; }} }}\n")
 }
 
 /// Saves "XL Report" as XML and errors unless the labels of `tags` come in that order.
