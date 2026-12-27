@@ -241,6 +241,62 @@ codeunit 50165 "HR Above Tests"
         Check(P.NoCtl.Value(), 'A0');
     end;
 
+    [Test]
+    procedure FirstAfterADeleteAllOfTheStoredRow()
+    var
+        P: TestPage "HR Above";
+        Row: Record "HR Ranked Row";
+    begin
+        Store(P, 3);
+        Row.SetRange("No.", 'Z9');
+        Row.DeleteAll();
+        P.First();
+        Check(P.NoCtl.Value(), 'K001');
+    end;
+
+    [Test]
+    procedure FirstAfterADeleteAllTrueOfTheStoredRow()
+    var
+        P: TestPage "HR Above";
+        Row: Record "HR Ranked Row";
+    begin
+        Store(P, 3);
+        Row.SetRange("No.", 'Z9');
+        Row.DeleteAll(true);
+        P.First();
+        Check(P.NoCtl.Value(), 'K001');
+    end;
+
+    [Test]
+    procedure FirstAfterADeleteAllThatAlsoRemovesARowOutsideTheView()
+    var
+        P: TestPage "HR Above";
+        Row: Record "HR Ranked Row";
+    begin
+        Seed(3);
+        Insert('Z8', 2);
+        P.OpenEdit();
+        P.BatchCtl.SetValue(1);
+        P.KeepLast.Invoke();
+        Row.SetRange("No.", 'Z8', 'Z9');
+        Row.DeleteAll();
+        P.First();
+        Check(P.NoCtl.Value(), 'K001');
+    end;
+
+    [Test]
+    procedure FirstAfterADeleteAllThatRemovesNoRow()
+    var
+        P: TestPage "HR Above";
+        Row: Record "HR Ranked Row";
+    begin
+        Store(P, 3);
+        Row.SetRange("No.", 'NONE');
+        Row.DeleteAll();
+        P.First();
+        Check(P.NoCtl.Value(), 'K001');
+    end;
+
     local procedure FirstFromTheStoredRow(Count: Integer)
     var
         P: TestPage "HR Above";

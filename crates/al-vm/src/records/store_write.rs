@@ -115,9 +115,17 @@ impl Session {
     ) -> Result<(), Signal> {
         let rows = self.cap_rows_before(rec, cx, t, filters);
         self.bg_store_write(BgWrite::DeleteAll, rec, t);
-        self.store_for(rec)?.delete_all(cx, t, filters).map_err(refused)?;
+        let deleted = self.store_for(rec)?.delete_all(cx, t, filters).map_err(refused)?;
         self.bg_write_done();
         self.cap_rows_deleted(rows);
+        // The note of this DeleteAll is the last one of the table that has not ended.
+        if !rec.borrow().temporary
+            && let Some(note) = self.tx.open.writes.iter_mut().rev().find(|w| {
+                w.table == t.object && w.kind == crate::state::TxWriteKind::DeleteAll && w.bulk.is_none()
+            })
+        {
+            note.bulk_shape.one_step_rows = deleted;
+        }
         Ok(())
     }
 }

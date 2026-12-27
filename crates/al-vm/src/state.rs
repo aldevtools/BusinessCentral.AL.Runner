@@ -598,6 +598,9 @@ pub(crate) struct BulkShape {
     pub(crate) marked_only: bool,
     /// The Truncate call had an argument, true or false (`Session::note_truncate_write`); the cells call `Truncate()` alone.
     pub(crate) argument: bool,
+    /// The rows a `DeleteAll` removed from the store in one step, without a note per row (`Session::store_delete_all`);
+    /// 0 for every other write.
+    pub(crate) one_step_rows: usize,
 }
 
 impl TxState {

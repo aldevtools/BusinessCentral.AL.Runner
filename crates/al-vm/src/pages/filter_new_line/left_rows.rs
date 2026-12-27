@@ -5,6 +5,20 @@
 
 use super::*;
 
+/// Whether `w` is the `DeleteAll` of the v_TDown_3_S, v_TDown_45_S, v_NTDown_3_S and v_NTDown_45_S cells, by every fact:
+/// `DeleteAll()` of a filtered Record variable of the session's company, RunTrigger false, without `MarkedOnly`, that
+/// removed one row in one step. The caller knows that the stored row is gone, so that row was the one.
+fn took_the_stored_row(w: &crate::state::TxWrite) -> bool {
+    w.kind == crate::state::TxWriteKind::DeleteAll
+        && !w.through_recordref
+        && w.company.is_none()
+        && w.by.is_some_and(|by| !by.run_trigger)
+        && w.bulk.is_some_and(|bulk| bulk.entries == 0)
+        && w.bulk_shape.filtered
+        && !w.bulk_shape.marked_only
+        && w.bulk_shape.one_step_rows == 1
+}
+
 /// The page when an action had stored the line.
 #[derive(Clone, Debug)]
 pub(super) struct StoredAt {
@@ -26,25 +40,33 @@ impl Session {
         })
     }
 
-    /// Whether no write to `table` since `mark` went past what the cells measured. Without `rows`: every one was a Modify
-    /// through a Record variable (the q_ cells). With `rows`, the rows of a list: every one modified or deleted one of
-    /// those rows, one by one or in bulk (the q_*D*, v_TMown and v_TDown cells). `false` when the writes are not known.
-    pub(super) fn only_measured_writes_since(&self, mark: WriteLogMark, table: u32, rows: Option<&[&Key]>) -> bool {
+    /// Whether no write to `table` since `mark` went past what the cells measured. Without `list`: every one was a Modify
+    /// through a Record variable (the q_ cells). With `list`, the rows of a list and whether the stored row is gone: every
+    /// one modified or deleted one of those rows, one by one or in bulk (the q_*D* and v_TMown cells), or the only one is
+    /// the `DeleteAll` of `took_the_stored_row` (the v_TDown cells). `false` when the writes are not known.
+    pub(super) fn only_measured_writes_since(
+        &self,
+        mark: WriteLogMark,
+        table: u32,
+        list: Option<(&[&Key], bool)>,
+    ) -> bool {
         use crate::state::TxWriteKind::{Delete, DeleteAll, Modify, ModifyAll};
         self.tx.writes_since(mark).is_some_and(|writes| {
-            let mut own_table = writes.iter().filter(|w| w.table == table);
-            own_table.all(|w| {
+            let own_table: Vec<_> = writes.iter().filter(|w| w.table == table).collect();
+            if let (Some((_, true)), [only]) = (list, own_table.as_slice())
+                && took_the_stored_row(only)
+            {
+                return true;
+            }
+            own_table.iter().all(|w| {
                 !w.through_recordref
-                    && match rows {
+                    && match list {
                         None => w.kind == Modify && w.by.is_some(),
-                        Some(rows) => {
+                        Some((rows, _)) => {
                             // The entry of a ModifyAll or DeleteAll itself has no row: its rows follow it.
                             let bulk_head = w.bulk.is_some_and(|bulk| bulk.entries > 0);
                             matches!(w.kind, Modify | Delete | ModifyAll | DeleteAll)
-                                && (bulk_head
-                                    // A DeleteAll that notes no row (the v_TDown cells).
-                                    || w.kind == DeleteAll
-                                    || rows.iter().any(|key| Self::same_key(key, &w.pk)))
+                                && (bulk_head || rows.iter().any(|key| Self::same_key(key, &w.pk)))
                         }
                     }
             })
