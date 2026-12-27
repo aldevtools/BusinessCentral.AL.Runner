@@ -332,7 +332,7 @@ pub(super) fn sorted_descending(r: &RecordState) -> bool {
 
 /// The record a row-by-row DeleteAll deletes `row` through: `rec`'s state without its filters, holding `row` as the column
 /// reads it back, on the one set of table globals `shared` of all rows.
-pub(super) fn row_record(t: &TableDef, rec: &Rec, row: Vec<Value>, shared: &al_builtins::value::TableGlobals) -> Rec {
+pub(crate) fn row_record(t: &TableDef, rec: &Rec, row: Vec<Value>, shared: &al_builtins::value::TableGlobals) -> Rec {
     let mut row = row;
     crate::sqltime::read_back(&mut row);
     let row_id = crate::version_entry::held_row(t, &row);
