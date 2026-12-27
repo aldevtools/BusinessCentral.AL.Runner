@@ -1,0 +1,10 @@
+# Report shapes: the gate reads any report frame. Cells: corpus PR 2962, BVS_ tests of "BVR Tests".
+NB Tests::ExtendedReport	ASSUMED by-value-validate-hand-on (corpus PR 2962)
+NB Tests::InitReport	ASSUMED by-value-validate-hand-on (corpus PR 2962)
+NB Tests::NestedItems	ASSUMED by-value-validate-hand-on (corpus PR 2962)
+NB Tests::NoItemPostReport	ASSUMED by-value-validate-hand-on (corpus PR 2962)
+NB Tests::NoItemPreReportCallsCodeunit	ASSUMED by-value-validate-hand-on (corpus PR 2962)
+NB Tests::NoItemPreReportCallsProcedure	ASSUMED by-value-validate-hand-on (corpus PR 2962)
+NB Tests::RequestPageTrigger	ASSUMED by-value-validate-hand-on (corpus PR 2962)
+NB Tests::TwoItemsFirst	ASSUMED by-value-validate-hand-on (corpus PR 2962)
+NB Tests::TwoItemsSecond	ASSUMED by-value-validate-hand-on (corpus PR 2962)

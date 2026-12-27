@@ -223,3 +223,20 @@ report 59078 "NB Request"
         end;
     }
 }
+
+report 59080 "NB Extension Code"
+{
+    ProcessingOnly = true;
+    UseRequestPage = false;
+    dataset { }
+}
+
+reportextension 59081 "NB Code Extension" extends "NB Extension Code"
+{
+    trigger OnPreReport()
+    var
+        Helper: Codeunit "NB Helper";
+    begin
+        Helper.ValidateFiltered();
+    end;
+}

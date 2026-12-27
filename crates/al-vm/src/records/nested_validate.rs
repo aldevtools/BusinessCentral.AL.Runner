@@ -324,7 +324,7 @@ impl Session {
     /// ByValueHandOnEdgeCells.al :1379-1402), a table (a procedure, OnInsert, OnModify, OnDelete, OnRename, a field's
     /// OnValidate: :2489-2564, :1425-1494), or the OnAction of a page action (:2421-2466) and the procedures of that page it calls. The frames of the test runner below the test method
     /// are not read. The answer does not depend on how many calls lie between a trigger and the statement. Kept as main answers:
-    /// a report other than [`Session::report_frame_has_cells`] names, a query, an XmlPort,
+    /// a reportextension's own code, a query, an XmlPort,
     /// and a page's OnAfterGetRecord (:1553-1573: the page whose Rec it is has no route to read while it opens, and its cells
     /// have no filter a copy could lose).
     fn validate_statement_has_cells(&self, depth: usize) -> bool {
@@ -345,9 +345,10 @@ impl Session {
             let object = &self.engine.program.objects[o];
             match object.kind {
                 ObjKind::Codeunit | ObjKind::Table => true,
-                // A procedure or a run trigger of a report of one data item (corpus PR 2268,
-                // record/filters/ByValueReportCaller.al).
-                ObjKind::Report => self.report_frame_has_cells(o, f.routine),
+                // Any code of a report: a procedure, a run trigger, a data item's or a request page's trigger, whatever the
+                // dataset and whether a reportextension without code changes the report
+                // (objects/report/general/ByValueValidateReportShapes.al).
+                ObjKind::Report => true,
                 // A procedure of a page called from a measured action of the same page answers as the action does.
                 ObjKind::Page => {
                     self.page_action_at(i)
@@ -361,28 +362,6 @@ impl Session {
                 _ => false,
             }
         })
-    }
-
-    /// Whether routine `routine` of report `o` is one the cells of corpus PR 2268 start the Validate from, or call it through
-    /// (record/filters/ByValueReportCaller.al with ByValueReportCallerObjects.al): a procedure, OnPreReport, OnPostReport or
-    /// a trigger of the data item, in a report of one data item that no reportextension changes. OnInitReport, a request
-    /// page's trigger and a report of several data items have no cell.
-    fn report_frame_has_cells(&self, o: usize, routine: usize) -> bool {
-        let object = &self.engine.program.objects[o];
-        let Some(report) = &object.report else {
-            return false;
-        };
-        let [item] = report.items.as_slice() else {
-            return false;
-        };
-        let run_triggers = [
-            report.on_pre,
-            report.on_post,
-            item.on_pre,
-            item.on_after_get,
-            item.on_post,
-        ];
-        report.extensions.is_empty() && (!object.routines[routine].is_trigger || run_triggers.contains(&Some(routine)))
     }
 
     /// Whether the code of a page runs now (a frame of a page object is on the stack): a page's action or a procedure of it.

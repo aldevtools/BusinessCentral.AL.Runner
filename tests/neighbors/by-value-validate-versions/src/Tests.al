@@ -91,6 +91,13 @@ codeunit 59079 "NB Tests"
         Report.Run(Report::"NB Request");
     end;
 
+    [Test]
+    procedure ExtensionOwnTrigger()
+    begin
+        Helper.Seed();
+        Report.Run(Report::"NB Extension Code");
+    end;
+
     [RequestPageHandler]
     procedure RequestHandler(var Page: TestRequestPage "NB Request")
     begin
