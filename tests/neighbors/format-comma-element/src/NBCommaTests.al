@@ -71,11 +71,10 @@ codeunit 79800 "NB Comma Tests"
         H.Same(',789Z', Format(123456.789T, 0, '<second dec.><Comma,,>Z'));
     end;
 
-    // With a '.' both spellings write the same: unchanged.
     [Test]
-    procedure Time_LowerCaseSecondDecDot()
+    procedure Time_SecondDecInside()
     begin
-        H.Same('.789', Format(123456.789T, 0, '<second dec.><Comma,.>'));
+        H.Same('59,123Z', Format(143059.123T, 0, '<Seconds,2><Second dec.><Comma,,>Z'));
     end;
 
     // Precision and standard formats.
@@ -160,6 +159,13 @@ codeunit 79802 "NB Comma Kept Tests"
 
     var
         H: Codeunit "NB Comma Helpers";
+
+    // With a '.' both spellings write the same.
+    [Test]
+    procedure Time_LowerCaseSecondDecDot()
+    begin
+        H.Same('.789', Format(123456.789T, 0, '<second dec.><Comma,.>'));
+    end;
 
     [Test]
     procedure Decimal_AfterDecimals()
@@ -281,12 +287,6 @@ codeunit 79804 "NB Comma Refused Tests"
     procedure Date_ClosingDate()
     begin
         H.Same('2025', Format(ClosingDate(20250615D), 0, '<Year4><Comma,,>'));
-    end;
-
-    [Test]
-    procedure Time_SecondDecInside()
-    begin
-        H.Same('59,123Z', Format(143059.123T, 0, '<Seconds,2><Second dec.><Comma,,>Z'));
     end;
 
     [Test]
