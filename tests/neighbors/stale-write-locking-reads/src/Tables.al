@@ -1,5 +1,6 @@
 // Neighbors of the rule "a locking read changes nothing for a write through a stale buffer" (al-runner issue 12180). Rows
-// that main refuses and no cell measures answer as on main; measured rows differ (differences.tsv).
+// that no cell measures answer as on main; rows main refused and a cell measures differ (differences.tsv). A few measured
+// rows answer as on main too: main had their answer already.
 table 60000 "NB Row"
 {
     fields

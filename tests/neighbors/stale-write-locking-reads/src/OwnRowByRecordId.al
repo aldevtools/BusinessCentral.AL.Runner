@@ -1,5 +1,4 @@
-// An UpdLock Get of the buffer's own row by RecordId: a measured read of the own table, no pinned cell for a Modify()
-// two Commits after the buffer's write, so the same answer is flagged.
+// An UpdLock Get of the buffer's own row by RecordId answers clean, as on main; BC shows the same error (corpus PR 2938).
 codeunit 60208 "NB UpdLock RecordId"
 {
     Subtype = Test;

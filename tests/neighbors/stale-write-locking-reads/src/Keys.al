@@ -1,5 +1,5 @@
-// A Get is classed by the key it searched, not by the arguments as written: each read here is of the buffer's own row,
-// so under RepeatableRead it answers like "NB RR Own".
+// Each read here is of the buffer's own row, written in another form. BC answers it like "NB RR Own" (corpus PR 2938).
+// These forms answer clean, as on main; "NB RR Own" is flagged.
 table 60003 "NB Two"
 {
     fields

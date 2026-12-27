@@ -1,8 +1,8 @@
 StaleBufferBesideLockingReads => {
     id: "stale-buffer-beside-locking-reads",
-    assumed: "Reads under a locking ReadIsolation since the last Commit change nothing for a Modify or Delete through a stale own-write buffer: row contact and table contact write it, otherwise DB:RecordChanged, whatever the number of Commits and reads and their order. Measured on the 27, 28 and 29 series (corpus PR 2938, RECStaleMxOps.Codeunit.al StaleMx_LockingRead_*; corpus PR 2864, StaleOtherRowLocksElsewhere.al) for: UpdLock Get of the buffer's table or another, UpdLock FindFirst and FindLast of another table, RepeatableRead FindFirst of another table; with the pinned reads (UpdLock Find of another table and FindSet of the own table filtered to another row, RepeatableRead Get of another row of the own table). Every read found a row, without MarkedOnly, under an isolation that its own record variable (or the one it was copied from) was assigned in the open transaction, in the buffer's company, as is every LockTable of the open transaction, with no RecordRef lock and no FindSet(true) without a locking level beside them.",
+    assumed: "Reads under a locking ReadIsolation since the last Commit change nothing for a Modify or Delete through a stale own-write buffer: row contact and table contact write it, otherwise DB:RecordChanged, whatever the number of Commits and reads and their order. Measured on the 27, 28 and 29 series (corpus PR 2938, RECStaleMxOps.Codeunit.al StaleMx_LockingRead_*; corpus PR 2864, StaleOtherRowLocksElsewhere.al) for: UpdLock Get of any table, RepeatableRead Get of the buffer's table (its own row included: plain key, RecordId, lower case, short key), UpdLock FindFirst and FindLast of another table, RepeatableRead FindFirst of another table; with the pinned reads (UpdLock Find of another table and FindSet of the own table filtered to another row). Every read found a row, without MarkedOnly, under an isolation that its own record variable (or the one it was copied from) was assigned in the open transaction, in the buffer's company, as is every LockTable of the open transaction, with no RecordRef lock and no FindSet(true) without a locking level beside them.",
     tests: "A partner test that writes through a buffer four Commits old after taking numbers from No. Series (al-runner issue 12180).",
-    probe: "Corpus PR 2938 (open), RECStaleMxOps.Codeunit.al. Still to measure: Next, Count, IsEmpty, CalcFields, CalcSums, GetBySystemId and other Find forms; FindSet of another table and unfiltered FindSet or FindFirst of the own table; RepeatableRead Get or FindLast of another table; a RepeatableRead Get of the buffer's own row; a FindSet(true) beside a locking read; a read that finds nothing; an isolation set before the last Commit or rollback;a read or a LockTable in another company; a RecordRef lock beside them.",
+    probe: "Corpus PR 2938 (open), RECStaleMxOps.Codeunit.al. Still to measure: Next, Count, IsEmpty, CalcFields, CalcSums, GetBySystemId and other Find forms; FindSet of another table and unfiltered FindSet or FindFirst of the own table; RepeatableRead Get or FindLast of another table; a FindSet(true) beside a locking read; a read that finds nothing; an isolation set before the last Commit or rollback;a read or a LockTable in another company; a RecordRef lock beside them.",
     awaiting: Awaiting {
         issues: &[12180],
         cases: &[
@@ -26,6 +26,12 @@ StaleBufferBesideLockingReads => {
             r#"corpus-pr2938:"REC StaleMx Probe"/StaleMx_LockingRead_DeleteFalse_2C_OnlyOtherRowWrites"#,
             r#"corpus-pr2938:"REC StaleMx Probe"/StaleMx_LockingRead_NumbersAndLocksOfOtherTables_4C_Written"#,
             r#"corpus-pr2938:"REC StaleMx Probe"/StaleMx_LockingRead_NumbersAndLocksOfOtherTables_4C_Refused"#,
+            r#"corpus-pr2938:"REC StaleMx Probe"/StaleMx_LockingRead_OwnRow_ModifyTrue_Refused"#,
+            r#"corpus-pr2938:"REC StaleMx Probe"/StaleMx_LockingRead_OwnRow_ModifyFalse_Refused"#,
+            r#"corpus-pr2938:"REC StaleMx Probe"/StaleMx_LockingRead_OwnRow_DeleteFalse_Refused"#,
+            r#"corpus-pr2938:"REC StaleMx Probe"/StaleMx_LockingRead_OwnRow_DeleteTrue_Refused"#,
+            r#"corpus-pr2938:"REC StaleMx Probe"/StaleMx_LockingRead_OwnRow_OtherRowWritten_Written"#,
+            r#"corpus-pr2938:"REC StaleMx Probe"/StaleMx_LockingRead_OwnRow_KeyForms_Refused"#,
         ],
         since: "2026-12-27",
     },
