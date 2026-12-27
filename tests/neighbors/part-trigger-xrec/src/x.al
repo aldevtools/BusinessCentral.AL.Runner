@@ -93,6 +93,8 @@ page 79717 "NB Find Lines"
         field(Qty2; Rec.Qty2) { ApplicationArea = All; trigger OnValidate() begin Log.Take(); CurrPage.Update(false); end; }
     } } }
     var Log: Codeunit "NB Log";
+    trigger OnInit() begin end;
+    trigger OnOpenPage() begin end;
     trigger OnFindRecord(Which: Text): Boolean begin Log.Add('find ' + Which); exit(Rec.Find(Which)); end;
     trigger OnAfterGetCurrRecord() begin Log.Add('agcr ' + Format(Rec."Line No.")); end;
 }

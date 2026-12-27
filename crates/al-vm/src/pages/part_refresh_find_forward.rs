@@ -184,8 +184,8 @@ impl Session {
     /// unchanged, asks OnFindRecord `=>` (corpus PR 2931,
     /// XRecPartWithTriggersSaveRecord.al "PXT Part Triggers Save Tests" `*_UpdateTrue_*`, first row and last row;
     /// with UpdatePropagation Both XRecPartOrderPageShape.al, first row;
-    /// `R7820PartUpdateFindForward.al:169` to :205). The facts: a ListPart with AutoSplitKey and
-    /// OnFindRecord, no OnNextRecord and no page trigger the probes lack,
+    /// `R7820PartUpdateFindForward.al:169` to :205). The facts: a ListPart with AutoSplitKey, with
+    /// OnInit, OnOpenPage and OnFindRecord (each probed part has all three), no OnNextRecord and no page trigger the probes lack,
     /// linked by fields into a Document opened on its own, over a stored table in primary key order.
     pub(super) fn part_refind_measured(&self, host: &St, c: usize, st: &St) -> Result<bool, Signal> {
         let updated_true = {
@@ -195,7 +195,7 @@ impl Session {
         if !updated_true
             || host.borrow().host.is_some()
             || !self.list_part_on_document_host(st)
-            || !self.declares_or_ext_declares(st, "onfindrecord")
+            || !["oninit", "onopenpage", "onfindrecord"].iter().all(|t| self.declares_or_ext_declares(st, t))
             || self.declares_or_ext_declares(st, "onnextrecord")
         {
             return Ok(false);
