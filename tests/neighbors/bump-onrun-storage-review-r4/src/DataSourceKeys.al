@@ -378,9 +378,14 @@ codeunit 78664 "SK W Hub Plain"
     TestPermissions = Disabled;
     RequiredTestIsolation = Disabled;
 
+    var
+        Probe: Codeunit "SK Probe";
+
+    // Its case reads the key that "SK W Hub OnRun" set, so that its result is flagged.
     [TestDataSource(78661, 'Set')]
     procedure Rows(Context: Interface ITestContext)
     begin
+        Probe.Expect('SK-ON5', 'onrun');
     end;
 }
 
