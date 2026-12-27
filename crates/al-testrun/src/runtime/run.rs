@@ -683,28 +683,6 @@ fn run_codeunit_checked(
     }
 }
 
-/// The call of a test codeunit's OnRun, one of the runner's steps and counted as the codeunit's own. The websocket
-/// runner's discovery run of this OnRun is what the local reading of a dialog in it measured (assumption
-/// `unhandled-ui-in-test-onrun`); a codeunit on the hub gets no discovery run.
-fn call_test_onrun(
-    session: &mut Session,
-    scratch: &Scratch,
-    object: usize,
-    on_run: usize,
-    instance: std::rc::Rc<std::cell::RefCell<al_builtins::value::Instance>>,
-) -> Result<(al_builtins::value::Value, Vec<al_builtins::value::Value>), Signal> {
-    session.in_counted_runner_step(|s| {
-        if scratch.driver == TestDriver::BcLinux && !scratch.hub {
-            s.in_test_onrun(|s| s.call(object, on_run, instance, Vec::new()))
-        } else {
-            // Where a NumberSequence.Insert and its Commit ran decides what the next codeunit finds (`numbers_taken.rs`).
-            s.at_sequence_site(al_vm::SequenceSite::OnRun, |s| {
-                s.call(object, on_run, instance, Vec::new())
-            })
-        }
-    })
-}
-
 #[allow(clippy::too_many_arguments)]
 fn run_codeunit_inner(
     engine: &Arc<Engine>,
@@ -923,7 +901,7 @@ fn run_codeunit_inner(
                     break 'on_run Some(why);
                 }
                 // BC's test runner runs the test codeunit's OnRun before its tests: one of its steps, counted as the codeunit's own.
-                let ran = call_test_onrun(session, scratch, object, on_run, instance.clone());
+                let ran = super::onrun::call_test_onrun(session, scratch, lowered, object, on_run, instance.clone());
                 if let Err(why) = runner.after_on_run(session, obj, ran.is_ok(), on_run_error(&ran)) {
                     end_on_run_limit(session, watchdog);
                     break 'on_run Some(why);

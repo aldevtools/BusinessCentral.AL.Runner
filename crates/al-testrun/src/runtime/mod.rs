@@ -863,6 +863,8 @@ pub(crate) struct Scratch {
     /// Runner 130450 runs the codeunit and its `OnRun` can write: what OnRun left reaches the later codeunits
     /// (`corpus.rs` `onrun_writes`; run.rs sets CARRIED).
     onrun_carry: bool,
+    /// OnRun changed isolated storage and BC runs it twice for this codeunit (`onrun.rs`).
+    second_onrun_changes_isolated: bool,
     /// See `Unit::driver`.
     driver: TestDriver,
     /// Under [`TestDriver::watches_reads`]: the tables the codeunit read, measured: record operations (typed records,
@@ -976,6 +978,7 @@ impl Scratch {
             calls: Default::default(),
             per_test: Default::default(),
             onrun_carry: Default::default(),
+            second_onrun_changes_isolated: Default::default(),
             driver: Default::default(),
             read_tables: Default::default(),
             discovery: Default::default(),
@@ -1441,6 +1444,7 @@ pub(crate) mod narrowing;
 mod no_company_tests;
 mod not_run_link;
 mod numbers_taken;
+mod onrun;
 mod order_hint;
 #[cfg(test)]
 mod partner_login_tests;

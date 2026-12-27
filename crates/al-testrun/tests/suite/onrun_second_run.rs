@@ -1,0 +1,149 @@
+//! BC's runner 130450 runs a test codeunit's OnRun twice, and the codeunit's own tests find what the second run did
+//! (corpus PR 2941, content commit b2e47712b7d6, OnRunIsoRerunCarry.al:17-20: a toggled key is absent, 'first' is
+//! 'second'). We run it once, so those tests are not run when OnRun changes isolated storage and names a key an earlier
+//! codeunit changed (runner issue 12196 keeps the other shapes).
+
+use al_sema::workspace::AppSource;
+use al_testrun::Outcome;
+use al_testrun::runtime::{CorpusRuntime, RunOptions, SuiteRun};
+
+/// The writer under test is codeunit 50902; `permissions` puts it on the TestRunnerHub (`TestPermissions = Disabled;`) or,
+/// when empty, on runner 130450.
+fn run(setup: bool, permissions: &str, on_run: &str, test: &str) -> Vec<(String, Outcome)> {
+    let setup = if setup {
+        r#"
+codeunit 50900 "OS Sets"
+{
+    Subtype = Test;
+    RequiredTestIsolation = Disabled;
+    trigger OnRun()
+    begin
+        IsolatedStorage.Set('K', 'v', DataScope::Module);
+        IsolatedStorage.Set('J', 'v', DataScope::Module);
+    end;
+    [Test] procedure Sets() begin end;
+}
+codeunit 50901 "OS Deletes"
+{
+    Subtype = Test;
+    RequiredTestIsolation = Disabled;
+    trigger OnRun()
+    begin
+        IsolatedStorage.Delete('J', DataScope::Module);
+    end;
+    [Test] procedure Deletes() begin end;
+}
+"#
+    } else {
+        ""
+    };
+    let src = format!(
+        r#"{setup}
+table 50900 "OS Row" {{ fields {{ field(1; K; Code[20]) {{ }} }} keys {{ key(PK; K) {{ }} }} }}
+codeunit 50902 "OS Writes"
+{{
+    Subtype = Test;
+    {permissions}
+    RequiredTestIsolation = Disabled;
+    trigger OnRun()
+    var
+        Row: Record "OS Row";
+        V: Text;
+    begin
+        {on_run}
+    end;
+    [Test] procedure WriterReads() var V: Text; begin {test} end;
+}}
+"#
+    );
+    let rt = CorpusRuntime::run_suites_with(
+        vec![AppSource {
+            id: "a".into(),
+            name: "a".into(),
+            dependencies: vec![],
+            files: vec![("main.al".into(), src)],
+        }],
+        vec![al_sema::AppKind::Workspace],
+        &[],
+        &Default::default(),
+        None,
+        Default::default(),
+        &[SuiteRun::everything()],
+        &RunOptions {
+            required_isolation: true,
+            strict_order: true,
+            ..Default::default()
+        },
+    );
+    let results = rt.results().iter();
+    results.map(|r| (r.test.clone(), r.outcome.clone())).collect()
+}
+
+const HUB: &str = "TestPermissions = Disabled;";
+const TOGGLE: &str = r#"if IsolatedStorage.Contains('K', DataScope::Module) then
+            IsolatedStorage.Delete('K', DataScope::Module)
+        else
+            IsolatedStorage.Set('K', 'v', DataScope::Module);"#;
+/// 'first' or 'second' by a row it inserts, without reading the key.
+const BY_ROW: &str = r#"if Row.Get('R') then
+            IsolatedStorage.Set('J', 'second', DataScope::Module)
+        else begin
+            Row.K := 'R';
+            Row.Insert();
+            IsolatedStorage.Set('J', 'first', DataScope::Module);
+        end;"#;
+
+fn expect(key: &str, want: &str) -> String {
+    format!(
+        "if not IsolatedStorage.Get('{key}', DataScope::Module, V) then V := 'absent'; \
+         if V <> '{want}' then Error('{key} is %1', V);"
+    )
+}
+
+fn writer(o: &[(String, Outcome)]) -> &Outcome {
+    &o.iter().find(|(n, _)| n == "WriterReads").expect("WriterReads").1
+}
+
+fn not_run(o: &[(String, Outcome)]) -> bool {
+    matches!(writer(o), Outcome::NotRun(why) if why.contains("isolated storage"))
+}
+
+#[test]
+fn a_toggle_of_an_earlier_key_is_not_run_on_130450() {
+    let o = run(true, "", TOGGLE, &expect("K", "absent"));
+    assert!(not_run(&o), "{o:?}");
+    // Without an earlier codeunit: as before (runner issue 12196).
+    let o = run(false, "", TOGGLE, &expect("K", "v"));
+    assert_eq!(writer(&o), &Outcome::Pass, "{o:?}");
+}
+
+#[test]
+fn a_key_derived_from_an_earlier_one_is_not_run_on_130450() {
+    let on_run = r#"IsolatedStorage.Get('K', DataScope::Module, V);
+        IsolatedStorage.Set('X', V, DataScope::Module);"#;
+    let o = run(true, "", on_run, &expect("X", "v"));
+    assert!(not_run(&o), "{o:?}");
+}
+
+#[test]
+fn a_write_of_an_earlier_key_without_a_read_is_not_run_on_130450() {
+    let o = run(true, "", BY_ROW, &expect("J", "second"));
+    assert!(not_run(&o), "{o:?}");
+    let o = run(false, "", BY_ROW, &expect("J", "first"));
+    assert_eq!(writer(&o), &Outcome::Pass, "{o:?}");
+}
+
+#[test]
+fn the_hub_runs_on_run_once_and_the_key_stays_followed() {
+    let o = run(true, HUB, TOGGLE, &expect("K", "absent"));
+    assert_eq!(writer(&o), &Outcome::Pass, "{o:?}");
+    let o = run(true, HUB, BY_ROW, &expect("J", "first"));
+    assert_eq!(writer(&o), &Outcome::Pass, "{o:?}");
+}
+
+#[test]
+fn other_keys_stay_followed_on_130450() {
+    let on_run = "IsolatedStorage.Set('Y', 'y', DataScope::Module);";
+    let o = run(true, "", on_run, &expect("K", "v"));
+    assert_eq!(writer(&o), &Outcome::Pass, "{o:?}");
+}

@@ -127,7 +127,7 @@ impl<'c> After<'c> {
     /// known). The run as a whole: [`After::refused`] is the per test one.
     pub(super) fn refusal(&self, r: &UnitResult) -> Option<&String> {
         match r.result.as_ref() {
-            Ok(done) => self.why(&done.5.calls, &done.5.leak_hits),
+            Ok(done) => (self.second_onrun(&done.5)).or_else(|| self.why(&done.5.calls, &done.5.leak_hits)),
             Err(_) => self.why(&Default::default(), &Default::default()),
         }
     }
@@ -147,6 +147,22 @@ impl<'c> After<'c> {
         }
     }
 
+    /// Why the whole run is refused for BC's second OnRun (`onrun.rs`): our one run of an OnRun that changes isolated
+    /// storage named a key the carry changed, followed or not. What the second run finds there is not modeled, and the
+    /// codeunit's own tests see it, so they get the answer a key that is not followed gets. A later codeunit finds what
+    /// one run did, and is not asked here (corpus-pr2941:"LT IRR Run Reader").
+    fn second_onrun(&self, scratch: &Scratch) -> Option<&String> {
+        if !scratch.second_onrun_changes_isolated {
+            return None;
+        }
+        let mut isolated = self.storage.clone();
+        isolated.kinds = isolated.kinds.without(al_vm::StorageKind::Sequences);
+        if !scratch.per_test.before().calls.read(&isolated) {
+            return None;
+        }
+        self.storage_why.as_ref().or(self.unfinished.as_ref())
+    }
+
     /// What of run `r` of a chain member is refused ([`After::refusal`], per test): a run that read what the carry left
     /// before its first test (its OnRun) is refused whole. Otherwise each test is judged by what it read itself
     /// (`Scratch::per_test`), and a test that comes after a refused one in the same run is refused with it: what the
@@ -160,7 +176,11 @@ impl<'c> After<'c> {
             return self.refusal(r).map(Refused::All);
         };
         let per_test = &done.5.per_test;
-        if let Some(why) = self.why(&per_test.before().calls, &per_test.before().tables) {
+        let before = per_test.before();
+        if let Some(why) = self
+            .second_onrun(&done.5)
+            .or_else(|| self.why(&before.calls, &before.tables))
+        {
             return Some(Refused::All(why));
         }
         let first = done.0.iter().position(|(name, _)| {

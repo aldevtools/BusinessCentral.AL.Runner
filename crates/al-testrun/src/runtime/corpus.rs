@@ -2451,7 +2451,7 @@ fn unit_runner(
 /// TestPermissions = Disabled, which the hub runs under Codeunit isolation (the file header of corpus:"LT RQ Codeunit A"). Whether the hub
 /// runs its codeunits before runner 130450 runs the others is not pinned (the file header of corpus:"LT RQ Codeunit A" states it in the header only; corpus issue
 /// #1559; `strict_walk.rs` `Unpinned`).
-fn on_hub(lowered: &Lowered, oi: usize, hub: bool, hub_path: bool) -> bool {
+pub(super) fn on_hub(lowered: &Lowered, oi: usize, hub: bool, hub_path: bool) -> bool {
     let o = &lowered.program.objects[oi];
     hub || (hub_path
         && !super::carry_after::has_handlers(lowered, oi)
