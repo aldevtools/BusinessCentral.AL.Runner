@@ -92,6 +92,50 @@ codeunit 69995 C
     assert_eq!(al_testkit::text(al_testkit::run_in(src, "C", "H")), "Yes");
 }
 
+/// The shapes corpus-pr2872:"PGC ShowMand Tests" does not measure keep the refusal: a cell outside a repeater, `=` on
+/// Booleans, a field only a hidden control shows, and a Card with an expression the compiler keeps as text.
+#[test]
+fn an_unmeasured_computed_show_mandatory_is_refused() {
+    let src = r#"
+table 69980 "SM Row" { fields { field(1; Id; Integer) { } field(2; Needs; Boolean) { } field(3; Qty; Integer) { } } keys { key(PK; Id) { } } }
+page 69981 "SM Sheet"
+{
+    PageType = Worksheet; SourceTable = "SM Row"; ApplicationArea = All; UsageCategory = None;
+    layout { area(Content) {
+        field(Header; HeaderText) { ShowMandatory = Rec.Qty <> 1; }
+        repeater(Lines) {
+            field(Needs; Rec.Needs) { }
+            field(Qty; Rec.Qty) { Visible = false; }
+            field(BoolEq; BoolText) { ShowMandatory = Rec.Needs = false; }
+            field(Hidden; HiddenText) { ShowMandatory = Rec.Qty <> 1; }
+        }
+    } }
+    var HeaderText: Text; BoolText: Text; HiddenText: Text;
+}
+page 69982 "SM Card"
+{
+    PageType = Card; SourceTable = "SM Row"; ApplicationArea = All; UsageCategory = None;
+    layout { area(Content) {
+        field(Kept; KeptText) { ShowMandatory = Rec.Qty + 1 > 0; }
+        field(Needs; Rec.Needs) { ShowMandatory = Mand; }
+    } }
+    var KeptText: Text; Mand: Boolean;
+}
+codeunit 69983 C
+{
+    procedure Header() var P: TestPage "SM Sheet"; begin Row(); P.OpenView(); if P.Header.ShowMandatory() then; end;
+    procedure BoolEq() var P: TestPage "SM Sheet"; begin Row(); P.OpenView(); if P.BoolEq.ShowMandatory() then; end;
+    procedure Hidden() var P: TestPage "SM Sheet"; begin Row(); P.OpenView(); if P.Hidden.ShowMandatory() then; end;
+    procedure Kept() var P: TestPage "SM Card"; begin Row(); P.OpenView(); if P.Needs.ShowMandatory() then; end;
+    local procedure Row() var R: Record "SM Row"; begin R.Id := 1; R.Insert(); end;
+}
+"#;
+    for procedure in ["Header", "BoolEq", "Hidden", "Kept"] {
+        let message = al_testkit::refusal(al_testkit::run_in(src, "C", procedure));
+        assert!(message.contains("showmandatory"), "{procedure}: {message}");
+    }
+}
+
 /// corpus:"LT X Table Props Tests"/OptionCaptionML_Field_CaptionPerLanguage: a page control shows the session language's entry of its table
 /// field's OptionCaptionML (`deu_page_op` is `Zwei`). A session language other than 1033, 1031 and 1036 is not pinned and
 /// refused (the pinned languages: al-vm/tests/language/option_caption_ml.rs).

@@ -18,26 +18,39 @@ enum Kind {
 }
 
 /// Whether `e` has only constants, the loads `load` accepts and the operators a cell has on that kind of page: `not`
-/// everywhere; `and` and `>` on a Card; `or`, `=`, `<>` and the orderings on a Worksheet. An ordering stands against an
+/// everywhere; `and` and `>` on a Card; `or`, `=`, `<>` and the orderings on a Worksheet. `=` and `<>` compare Integers
+/// and Texts. An ordering stands against an
 /// Integer constant (the order of texts is not measured). `xor` is not served: BC does not compile it in a control
 /// expression (al-runner 12096). A call is not served: what BC does with one in `ShowMandatory` is not measured.
-fn served(e: &ir::Expr, kind: Kind, load: &impl Fn(&ir::Place) -> bool) -> bool {
+fn served(e: &ir::Expr, kind: Kind, load: &impl Fn(&ir::Place) -> Option<RtType>) -> bool {
     use ir::BinOp::{And, Eq, Ge, Gt, Le, Lt, Ne, Or};
     let integer = |e: &ir::Expr| matches!(e, ir::Expr::Const(ir::Const::Integer(_)));
     match e {
         ir::Expr::Const(_) => true,
-        ir::Expr::Load(place) => load(place),
+        ir::Expr::Load(place) => load(place).is_some(),
         ir::Expr::Unary(ir::UnOp::Not, a) | ir::Expr::Convert(_, a) => served(a, kind, load),
         ir::Expr::Binary(op, a, b) => {
+            let compared = |e: &ir::Expr| compares_integer_or_text(e, load);
             let measured = match op {
                 And => kind == Kind::Card,
                 Gt => kind != Kind::List && integer(b),
-                Or | Eq | Ne => kind == Kind::Worksheet,
+                Or => kind == Kind::Worksheet,
+                Eq | Ne => kind == Kind::Worksheet && compared(a) && compared(b),
                 Lt | Le | Ge => kind == Kind::Worksheet && integer(b),
                 _ => false,
             };
             measured && served(a, kind, load) && served(b, kind, load)
         }
+        _ => false,
+    }
+}
+
+/// Whether `e` is an Integer or a Text, as an operand of `=` and `<>`: the probe compares no other type.
+fn compares_integer_or_text(e: &ir::Expr, load: &impl Fn(&ir::Place) -> Option<RtType>) -> bool {
+    match e {
+        ir::Expr::Const(c) => matches!(c, ir::Const::Integer(_) | ir::Const::Text(_)),
+        ir::Expr::Load(place) => matches!(load(place), Some(RtType::Integer | RtType::Text(_))),
+        ir::Expr::Convert(_, a) => compares_integer_or_text(a, load),
         _ => false,
     }
 }
@@ -164,11 +177,13 @@ impl Session {
         };
         // A Worksheet's cells are controls bound to no field, a List's and a ListPart's controls bound to a field.
         let bound = matches!(page_of(&engine, st).controls[idx].binding, ir::Binding::Field(_));
-        if kind == Kind::Worksheet && bound
+        // The probe's cells stand in the repeater on a Worksheet, List and ListPart, and outside one on a Card.
+        if self.in_repeater(st, idx) == (kind == Kind::Card)
+            || kind == Kind::Worksheet && bound
             || kind == Kind::List && !bound
             || kind == Kind::Card && self.card_does_not_open(st)
             || !served(e, kind, &|place| {
-                self.show_mandatory_load_measured(st, object, place, kind, bound)
+                self.show_mandatory_load_type(st, object, place, kind, bound)
             })
         {
             return unsupported(NOT_EVALUATED);
@@ -202,7 +217,8 @@ impl Session {
 
     /// Whether BC does not open Card `st`: a control bound to no field whose ShowMandatory names a field of the record
     /// ("The identifier 'Qty' could not be found.", corpus-pr2872:"PGC ShowMand Tests" `Card_Operators`). The runner
-    /// opens such a page, so no expression on it is answered.
+    /// opens such a page, so no expression on it is answered. An expression the compiler keeps as text counts as such
+    /// a one, as what it names is not read.
     fn card_does_not_open(&self, st: &St) -> bool {
         let engine = self.engine();
         let page_object = st.borrow().object as usize;
@@ -213,7 +229,8 @@ impl Session {
             let (object, routine) = match c.prop("showmandatory") {
                 Some(ir::PropVal::Routine(r)) => (c.owner.unwrap_or(page_object), *r),
                 Some(ir::PropVal::Ext(e, r)) => (*e, *r),
-                _ => return false,
+                Some(ir::PropVal::Lit(l)) => return lit_bool("showmandatory", l).is_err(),
+                None => return false,
             };
             let mut reads = false;
             al_ir::types::for_each_expr_post(
@@ -226,14 +243,21 @@ impl Session {
         })
     }
 
-    /// Whether an expression on a `kind` page, a routine of `object` on a control `bound` to a field or not, may read
-    /// `place`.
+    /// The type of `place` when an expression on a `kind` page, a routine of `object` on a control `bound` to a field
+    /// or not, may read it.
     ///
     /// A page variable: a Boolean, and on a Worksheet also an Integer or a Text without a length. A field of Rec that
-    /// some control of the page shows, not from a page extension. On a Card, List or ListPart from a control bound to a
+    /// some visible control of the page shows, not from a page extension. On a Card, List or ListPart from a control bound to a
     /// table field: a Boolean, on a Card also an Integer. On a Worksheet: a Boolean, an Integer, a Text[30] or an
     /// unfiltered count FlowField. xRec is not served: no cell has it differ from Rec.
-    fn show_mandatory_load_measured(&self, st: &St, object: usize, place: &ir::Place, kind: Kind, bound: bool) -> bool {
+    fn show_mandatory_load_type(
+        &self,
+        st: &St,
+        object: usize,
+        place: &ir::Place,
+        kind: Kind,
+        bound: bool,
+    ) -> Option<RtType> {
         let engine = self.engine();
         let page = page_of(&engine, st);
         let page_object = st.borrow().object as usize;
@@ -241,25 +265,34 @@ impl Session {
         let o = &engine.program.objects[object];
         let (record, field) = match place {
             ir::Place::Global(g) => {
-                return o.globals.get(*g).is_some_and(|s| {
-                    s.ty == RtType::Boolean || worksheet && matches!(s.ty, RtType::Integer | RtType::Text(None))
-                });
+                let ty = &o.globals.get(*g)?.ty;
+                let measured =
+                    *ty == RtType::Boolean || worksheet && matches!(ty, RtType::Integer | RtType::Text(None));
+                return measured.then(|| ty.clone());
             }
             ir::Place::Field(record, field) => (record, *field),
-            _ => return false,
+            _ => return None,
         };
         let of_page = matches!(**record, ir::Place::Global(g) if Some(g) == o.rec_slot);
-        let shown = page
-            .controls
-            .iter()
-            .any(|c| matches!(c.binding, ir::Binding::Field(p) if p == field));
+        // Whether BC reads a field that only a hidden control shows is not measured.
+        let visible = |mut i: usize| loop {
+            if page.controls[i].prop("visible").is_some() {
+                return false;
+            }
+            match page.controls[i].parent {
+                Some(p) => i = p,
+                None => return true,
+            }
+        };
+        let shown = (page.controls.iter().enumerate())
+            .any(|(i, c)| matches!(c.binding, ir::Binding::Field(p) if p == field) && visible(i));
         if object != page_object || !of_page || !shown || !worksheet && !bound {
-            return false;
+            return None;
         }
         self.page_source_table(st)
             .and_then(|t| engine.program.objects[t].table.as_ref())
             .and_then(|t| t.fields.get(field))
-            .is_some_and(|f| {
+            .filter(|f| {
                 let integer = f.ty == RtType::Integer && kind != Kind::List;
                 let plain = f.ty == RtType::Boolean || integer || worksheet && f.ty == RtType::Text(Some(30));
                 let counted = worksheet
@@ -270,5 +303,6 @@ impl Session {
                     });
                 plain && f.properties.is_empty() || counted
             })
+            .map(|f| f.ty.clone())
     }
 }
