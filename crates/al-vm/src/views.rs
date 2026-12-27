@@ -14,6 +14,7 @@
 //! corpus:"BVV By Value View Tests"/ByValue_FlowFieldFilter_Codeunit pins; every shape outside it refuses).
 
 use crate::Session;
+use crate::records::member_filter_text::{blank_quoted, member_filter_text};
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::conv::option_field_variant::captions_or_main;
 use al_builtins::describe::Describe;
@@ -62,32 +63,6 @@ pub(crate) enum FiltersOf {
     RecordRef,
     /// The text of a Find error.
     FindError,
-}
-
-/// `text` in single quotes when it is only blank space or starts with a blank.
-fn blank_quoted(text: String) -> String {
-    if !text.is_empty() && (text.trim().is_empty() || text.starts_with(' ')) {
-        return format!("'{text}'");
-    }
-    text
-}
-
-/// The text of an Enum or Option value in a filter, `caption` being what `Format` gives: in single quotes, inner quotes
-/// doubled, when the caption holds a filter operator or `..` or starts with a quote; blanks at an end do not quote it
-/// (corpus-pr2963:FilterTextEnumCaption.al).
-fn member_filter_text(caption: String) -> String {
-    let plain = blank_quoted(caption.clone());
-    let shown = if needs_quotes(&caption) || caption.starts_with('\'') {
-        format!("'{}'", caption.replace('\'', "''"))
-    } else if caption.trim().is_empty() {
-        plain.clone()
-    } else {
-        caption
-    };
-    if shown != plain {
-        assume(Assumption::FilterTextMemberCaption);
-    }
-    shown
 }
 
 impl Session {
