@@ -10,6 +10,13 @@ use al_testrun::runtime::{CorpusRuntime, RunOptions, SuiteRun};
 /// The writer under test is codeunit 50902; `permissions` puts it on the TestRunnerHub (`TestPermissions = Disabled;`) or,
 /// when empty, on runner 130450.
 fn run(setup: bool, permissions: &str, on_run: &str, test: &str) -> Vec<(String, Outcome)> {
+    let properties = format!("{permissions}\n    RequiredTestIsolation = Disabled;");
+    let test = format!("[Test] procedure WriterReads() var V: Text; begin {test} end;");
+    run_writer(setup, &properties, on_run, &test)
+}
+
+/// `run` with the writer's properties and members given.
+fn run_writer(setup: bool, properties: &str, on_run: &str, members: &str) -> Vec<(String, Outcome)> {
     // What the later codeunit finds: `K` is gone after one run of the toggle, and there after the earlier codeunit alone.
     let later = setup != on_run.contains("Delete('K'");
     let setup = if setup {
@@ -45,8 +52,7 @@ table 50900 "OS Row" {{ fields {{ field(1; K; Code[20]) {{ }} }} keys {{ key(PK;
 codeunit 50902 "OS Writes"
 {{
     Subtype = Test;
-    {permissions}
-    RequiredTestIsolation = Disabled;
+    {properties}
     trigger OnRun()
     var
         Row: Record "OS Row";
@@ -54,7 +60,7 @@ codeunit 50902 "OS Writes"
     begin
         {on_run}
     end;
-    [Test] procedure WriterReads() var V: Text; begin {test} end;
+    {members}
 }}
 codeunit 50903 "OS Reads Later"
 {{
@@ -168,4 +174,21 @@ fn other_keys_stay_followed_on_130450() {
     let on_run = "IsolatedStorage.Set('Y', 'y', DataScope::Module);";
     let o = run(true, "", on_run, &expect("K", "v"));
     assert_eq!(writer(&o), &Outcome::Pass, "{o:?}");
+}
+
+/// Runner 130450 runs a codeunit with handler functions, also one with TestPermissions = Disabled, and one without
+/// RequiredTestIsolation. Both get main's answer: they are not run after an earlier OnRun changed the key.
+#[test]
+fn a_writer_with_handlers_or_outside_the_chain_keeps_mains_answer() {
+    let read = expect("K", "absent");
+    let handled = format!(
+        "[Test] [HandlerFunctions('Msg')] procedure WriterReads() var V: Text; begin Message('m'); {read} end;\n    \
+         [MessageHandler] procedure Msg(M: Text[1024]) begin end;"
+    );
+    let properties = format!("{HUB}\n    RequiredTestIsolation = Disabled;");
+    let o = run_writer(true, &properties, TOGGLE, &handled);
+    assert!(not_run(&o), "{o:?}");
+    let plain = format!("[Test] procedure WriterReads() var V: Text; begin {read} end;");
+    let o = run_writer(true, "", TOGGLE, &plain);
+    assert!(not_run(&o), "{o:?}");
 }

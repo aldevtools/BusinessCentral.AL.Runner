@@ -1,7 +1,6 @@
 // OnRun that would do something else in its second run than in its first. The values asserted are BC's, measured in
 // corpus PR 2941 (content commit b2e47712b7d6), OnRunIsoRerunCarry.al, codeunits 90962 to 90976: a later codeunit
-// finds the value of one run. The writer's own test on runner 130450 sees the second run; that is not asserted here
-// (al-runner answers with the first run's value there, issue 12196).
+// finds the value of one run. The writer's own tests are in OnRunWriter.al.
 table 78643 "OK Row"
 {
     fields
