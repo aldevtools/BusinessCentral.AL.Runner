@@ -4,11 +4,11 @@
 //! 2000000253) of the session.
 //!
 //! Measured by corpus PR 2029 (merged) on the three measured majors (assumption `permission-set-relations`;
-//! corpus-pr2029:"LT PS Perm Set Relations", corpus-pr2029:"LT PS Tenant Relations") and by the corpus-pr2423 cells
+//! corpus-pr2029:"LT PS Perm Set Relations", corpus-pr2029:"LT PS Tenant Relations") and by the corpus PR 2423 cells
 //! named below on 27.6 only:
 //! - depth first walk; each node's relations are listed in the order of the related Role ID, then App ID, then scope; an item
 //!   carries Indent = level (0 for the set's own relations) and is listed when Indent <= maxLevel, the walk descending along
-//!   the chain until its end (chains of twelve sets, Indent 0 to 10, in both scopes are measured by the corpus-pr2423 cells
+//!   the chain until its end (chains of twelve sets, Indent 0 to 10, in both scopes are measured by the corpus PR 2423 cells
 //!   S_DEPTH_* and T_DEPTH_* of LtPsR4Probe.al on 27.6 only; the corpus PR 2029 cells cover depth 0 to 4 on the three
 //!   measured majors); a negative maxLevel, an unknown role and a set without
 //!   relations answer an empty array; an excluded set's own relations are listed under it, and a set that two parents
@@ -25,11 +25,11 @@
 //! - punctuation sorts only in Tenant scope after a shared prefix and before a further character; other punctuation
 //!   differences refuse naming the characters and position; a proper prefix over shared measured characters orders the
 //!   shorter name first in both scopes (Tenant measured by corpus-pr2029:"LT PS Tenant Relations"/T_OrderPunctuation and
-//!   corpus-pr2423 cell O_TEN_PFX; System measured by corpus-pr2423 cells O_SYS_PFX, next character letters, and
+//!   corpus PR 2423 cell O_TEN_PFX; System measured by corpus PR 2423 cells O_SYS_PFX, next character letters, and
 //!   O_SYS_PFX_* for space, `_`, `-`, `.`, `(`, a digit and the unmeasured `+`, `!`, `@`); equal Role IDs order the null
 //!   App ID before a non-null App ID in Tenant scope for every storable scope pair: null Tenant beside own System
-//!   (corpus-pr2029:"LT PS Tenant Relations"/T_Order and corpus-pr2423 cell O_TEN_EQ1), and both Tenant (O_TEN_EQ_TEN_TEN,
-//!   O_TEN_EQ_TEN_TEN_BASE; the corpus-pr2423 cells on 27.6 only). A Tenant row with Related Scope System and no Related App
+//!   (corpus-pr2029:"LT PS Tenant Relations"/T_Order and corpus PR 2423 cell O_TEN_EQ1), and both Tenant (O_TEN_EQ_TEN_TEN,
+//!   O_TEN_EQ_TEN_TEN_BASE; the corpus PR 2423 cells on 27.6 only). A Tenant row with Related Scope System and no Related App
 //!   ID refuses the walk of its set: BC raises on the measured inserts of such a row (`records/tenant_relation_insert.rs`),
 //!   and the runner still accepts others. Two non-null App IDs and equal Role IDs in System scope refuse;
 //! - only an unrestricted TestPermissions = Disabled session with no set assigned is served; a Restrictive test codeunit,
@@ -37,7 +37,7 @@
 //! - a Tenant row answers none when the App ID argument is not the null App ID (corpus-pr2029:"LT PS Tenant Relations");
 //! - a Metadata set that extensions of other apps extend lists the includes of every extension with its own, merged and
 //!   ordered by Role ID (corpus-pr2029:"LT PS Other App Extensions" measured on the three majors for zero, one and two
-//!   extensions; corpus-pr2423 cells X_TWOONE, X_TWOOWN, X_MIX, X_THREE and X_MANY measured on 27.6 only for up to five
+//!   extensions; corpus PR 2423 cells X_TWOONE, X_TWOOWN, X_MIX, X_THREE and X_MANY measured on 27.6 only for up to five
 //!   extensions across one to three apps, own-app and other-app extensions alike); an include that the set and an extension,
 //!   or two extensions, both name is one item, and an extension that includes a set the base set excludes leaves the
 //!   exclude (corpus-pr2029:"LT PS Other App Extensions" cells X_Dup_*).
@@ -628,7 +628,7 @@ pub(super) fn get_permission_set_relations(
         return refuse(&why);
     }
     if scope != SYSTEM && scope != TENANT {
-        // Measured with an ordinary known non-empty ASCII role, the null App ID and a depth of 0 (corpus-pr2029
+        // Measured with an ordinary known non-empty ASCII role, the null App ID and a depth of 0 (corpus PR 2029 cells
         // M_Scope_2, M_Scope_Minus1, T_Chain_Scope2, T_Chain_ScopeMinus1). Every other combination refuses until
         // measured (review of PR 10443, HIGH 1).
         if role.is_empty() {
