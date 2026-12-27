@@ -134,25 +134,31 @@ impl Session {
         Ok(comes_back.then_some(shown))
     }
 
-    /// Whether `typed`, a text a test gives `TestFilter.SetFilter` on the field at `pos`, is a member's caption in single
-    /// quotes: it sets no filter (corpus-pr2963:FilterTextEnumReads.al). Not measured, so `false`: a caption with a quote, a
-    /// blank one, an Option without an OptionCaption, another language.
-    pub(crate) fn is_quoted_caption(&self, t: &TableDef, pos: usize, typed: &str) -> bool {
-        let Some(inner) = typed.strip_prefix('\'').and_then(|t| t.strip_suffix('\'')) else {
-            return false;
-        };
-        let ty = &t.fields[pos].ty;
-        let captioned = match ty {
+    /// Whether `typed`, a text a test gives `TestFilter.SetFilter` on the field at `pos`, sets no filter: a member's caption
+    /// in single quotes (corpus-pr2963:FilterTextEnumReads.al), or an Enum caption with a comma without them (assumption
+    /// `filter-text-member-captions`). Not measured, so `false`: a caption with a quote, a blank one, another language.
+    pub(crate) fn typed_sets_no_filter(&self, t: &TableDef, pos: usize, typed: &str) -> bool {
+        let quoted = typed.strip_prefix('\'').and_then(|t| t.strip_suffix('\''));
+        match (quoted, &t.fields[pos].ty) {
+            (Some(inner), _) => self.is_typed_caption(t, pos, inner),
+            (None, RtType::Enum(_)) => typed.contains(',') && self.is_typed_caption(t, pos, typed),
+            _ => false,
+        }
+    }
+
+    /// Whether `typed` is the caption of a member of the Enum or Option field at `pos`, as the TestFilter cells have it. On an
+    /// Option without an OptionCaption only a member name that needs quotes is measured.
+    pub(crate) fn is_typed_caption(&self, t: &TableDef, pos: usize, typed: &str) -> bool {
+        let captioned = match &t.fields[pos].ty {
             RtType::Enum(_) => true,
-            // Without an OptionCaption only a member name that needs quotes is measured.
-            RtType::Option(_) => self.field_property(t, pos, "OptionCaption").is_some() || needs_quotes(inner),
+            RtType::Option(_) => self.field_property(t, pos, "OptionCaption").is_some() || needs_quotes(typed),
             _ => false,
         };
         captioned
-            && !inner.trim().is_empty()
-            && !inner.contains('\'')
+            && !typed.trim().is_empty()
+            && !typed.contains('\'')
             && self.global_language() == 1033
-            && matches!(self.members_of_field(t, pos), Ok(Some((_, m))) if m.iter().any(|(_, _, c)| c == inner))
+            && matches!(self.members_of_field(t, pos), Ok(Some((_, m))) if m.iter().any(|(_, _, c)| c == typed))
     }
 
     /// The filter of a text that names members of the Enum or Option field at `pos` as a filter text writes them: one member,
