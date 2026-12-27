@@ -446,6 +446,8 @@ fn report_rest_as_new(r: &ReportState, weaks: Weaks) -> bool {
         report_calls: _,
         // Read only while its run is the innermost running report, and a new run of the instance replaces it.
         item_views: _,
+        // Read only for a record of the same report instance, and the next instance notes its own.
+        request_page_temp_recs: _,
         dataset,
     } = r;
     !rebind_after_run
