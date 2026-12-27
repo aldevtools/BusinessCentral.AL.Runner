@@ -34,11 +34,12 @@ mod feature_key_texts;
 mod field_key_lookup;
 mod field_relation;
 pub(crate) mod relation_field_no_readers;
+pub(crate) mod value_read;
 pub(crate) use field_key_lookup::{unmeasured_find, unmeasured_key_read};
 mod fields;
 pub(crate) use fields::user_name_system_field;
 mod host_tables;
-pub(crate) use host_tables::culture_name;
+pub(crate) use host_tables::{culture_name, language_names};
 mod identity;
 mod ids;
 mod installed_rows;
@@ -61,6 +62,7 @@ pub(crate) mod seed;
 mod table_marks;
 mod tenant_compose;
 mod tenant_media_row;
+mod unsourced_reads;
 mod whole_type_grants;
 mod windows_language_rows;
 pub(crate) use company_row::CompanyRow;
@@ -694,13 +696,7 @@ impl Providers {
     /// compiled it.
     fn compiled_platform_def(&self, id: u32) -> Option<Arc<TableDef>> {
         let engine = self.engine();
-        let oi = engine
-            .program
-            .objects
-            .heads()
-            .iter()
-            .position(|o| o.is_kind(al_ir::ObjKind::Table) && o.id == Some(id) && o.table.is_some())?;
-        engine.tables[oi].clone()
+        engine.tables[engine.program.objects.table(id)?].clone()
     }
 
     /// The Feature Key rows for one read (a Get, a scan or a count: every read of the table comes here), with the
@@ -1140,6 +1136,7 @@ impl VirtualTables for Providers {
     }
 
     fn get(&self, store: &MemStore, cx: &AccessContext, t: &TableDef, pk: &[Value]) -> Result<Option<Row>, StoreError> {
+        self.refuse_unsourced_key(t, pk)?;
         match self.kind(t) {
             Virtual::AggregatePermissionSet => self.aggregate(store, cx, t)?.get(t, pk),
             Virtual::MetadataPermission | Virtual::ExpandedPermission | Virtual::Permission => {
@@ -1186,6 +1183,7 @@ impl VirtualTables for Providers {
     }
 
     fn next(&self, store: &MemStore, cx: &AccessContext, t: &TableDef, scan: &Scan) -> Result<Option<Row>, StoreError> {
+        self.refuse_unsourced(t, scan.filters)?;
         if self.kind(t) == Virtual::TimeZone
             && let Some(m) = host_tables::time_zone_by_id(t, &self.ident, scan.filters)?
         {
@@ -1264,6 +1262,7 @@ impl VirtualTables for Providers {
         t: &TableDef,
         filters: &[FieldFilter],
     ) -> Result<usize, StoreError> {
+        self.refuse_unsourced(t, filters)?;
         if self.kind(t) == Virtual::TimeZone
             && let Some(m) = host_tables::time_zone_by_id(t, &self.ident, filters)?
         {

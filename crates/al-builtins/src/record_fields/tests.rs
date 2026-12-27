@@ -1,7 +1,7 @@
 //! Tests of `Fields` (issue 8570, "Design and seam"): copy on first write, clones, the fixed length and the iterators.
 //! Memory sharing is invisible to AL, so the corpus cannot pin it (CLAUDE.md rule 1).
 
-use super::Fields;
+use super::{Fields, ValueMark};
 use crate::value::Value;
 use std::rc::Rc;
 
@@ -192,7 +192,7 @@ fn debug_prints_the_values_alone() {
 #[test]
 fn the_value_mark_goes_with_the_buffer_and_never_with_the_values() {
     use crate::assumptions::Assumption;
-    let mark = Some((1, Assumption::RelationFieldNoWithoutField));
+    let mark = ValueMark::on([1], Assumption::RelationFieldNoWithoutField);
     let mut f: Fields = ints(&[1, 0]).into();
     assert_eq!(f.value_mark(), None);
     f.set_value_mark(mark);

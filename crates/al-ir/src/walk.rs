@@ -720,7 +720,7 @@ fn walk_field<V: RefVisitor>(f: &mut Field, v: &mut V) {
         on_lookup,
         caption_class,
         caption_class_refusal: _,
-        caption_modified: _,
+        caption_set_by: _,
         option_caption_modified_by: _,
         auto_format_expression,
         auto_format_refusal: _,
@@ -864,6 +864,7 @@ fn walk_page<V: RefVisitor>(p: &mut Page, v: &mut V) {
         big_integer_expressions: _,
         restricted_refusals: _,
         dropped_parts: _,
+        user_controls: _,
     } = p;
     // The page each part shows, before the walk renumbers it (a `Provider` link reads the row of
     // another part).

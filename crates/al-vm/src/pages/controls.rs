@@ -1337,6 +1337,27 @@ impl Session {
         Ok(r)
     }
 
+    /// OK of a lookup-mode page after a GoToKey that moved it (a list without OnAfterGetCurrRecord) reads the row once,
+    /// also after a Value read between them (corpus:"LT QG GoToKey Next Call"/Plain_LookupHandler_GoToKey_ThenOK
+    /// Plain_LookupHandler_GoToKey_ThenOK `H:goto;R:R1003;H:ok`, corpus:"LT QG GoToKey Next Call"/Plain_LookupHandler_GoToKey_ValueRead_ThenOK, corpus:"LT QG GoToKey Next Call"/Nav_LookupHandler_GoToKey_ThenOK).
+    /// Other built-in actions after it are not pinned.
+    fn reread_after_goto(&mut self, st: &St, name: &str) -> Result<(), Signal> {
+        let taken = st.borrow_mut().after_goto.take();
+        if let Some(left) = taken {
+            let doubt = left.doubt();
+            if name != "OK" || !st.borrow().lookup || doubt {
+                return unsupported(format!(
+                    "TestAction {name} after a GoToKey moved a list without OnAfterGetCurrRecord (whether the row is read again is not pinned)"
+                ));
+            }
+            let rec = self.page_rec(st);
+            if self.stored_row(&rec)?.is_some() {
+                self.populate_current(st)?;
+            }
+        }
+        Ok(())
+    }
+
     pub(super) fn test_control_op(
         &mut self,
         method: PageOp,
@@ -1451,23 +1472,7 @@ impl Session {
                 return self.test_filter_op(m, st, args);
             }
             ControlTarget::BuiltIn(name) if m == PageMethod::Invoke => {
-                // OK of a lookup-mode page after a GoToKey that moved it (a list without OnAfterGetCurrRecord) reads the row once,
-                // also after a Value read between them (corpus:"LT QG GoToKey Next Call"/Plain_LookupHandler_GoToKey_ThenOK
-                // Plain_LookupHandler_GoToKey_ThenOK `H:goto;R:R1003;H:ok`, corpus:"LT QG GoToKey Next Call"/Plain_LookupHandler_GoToKey_ValueRead_ThenOK, corpus:"LT QG GoToKey Next Call"/Nav_LookupHandler_GoToKey_ThenOK).
-                // Other built-in actions after it are not pinned.
-                let taken = st.borrow_mut().after_goto.take();
-                if let Some(left) = taken {
-                    let doubt = left.doubt();
-                    if name != "OK" || !st.borrow().lookup || doubt {
-                        return unsupported(format!(
-                            "TestAction {name} after a GoToKey moved a list without OnAfterGetCurrRecord (whether the row is read again is not pinned)"
-                        ));
-                    }
-                    let rec = self.page_rec(st);
-                    if self.stored_row(&rec)?.is_some() {
-                        self.populate_current(st)?;
-                    }
-                }
+                self.reread_after_goto(st, name)?;
                 self.sync_marked_row(st)?;
                 // OK and Yes confirm, Cancel and No cancel; a refused save keeps the page open
                 // (corpus:"TPC Closing Action Tests").
@@ -1491,6 +1496,7 @@ impl Session {
             }
             // The built-in OK and Cancel are visible (corpus:"PA Report Contracts"/RequestPage_InvokeActionNotFound).
             ControlTarget::BuiltIn(name) if m == PageMethod::Visible => return self.builtin_visible(st, name),
+            ControlTarget::BuiltIn(name) if m == PageMethod::Enabled => return self.builtin_enabled(st, name),
             _ => return unsupported(format!("{method} on a built-in control")),
         };
         // The data items and actions of a report's request page.
@@ -1515,7 +1521,7 @@ impl Session {
         // evaluated, on a control that is on the page or not (corpus
         // corpus:"PDV Discarded Value Tests": RemovedControl_DiscardedValueCall_RaisesNothing,
         // FoundControl_DiscardedValueCall_RaisesNothing).
-        if m == PageMethod::Value && args.is_empty() && !self.ret_used {
+        if m == PageMethod::Value && args.is_empty() && !self.pages.result_used {
             return Ok(Value::Null);
         }
         // A control whose Visible is the literal false, or that sits in a group whose Visible is,
@@ -2151,6 +2157,7 @@ impl Session {
                     use al_builtins::assumptions::{Assumption, hit};
                     (!reads.part || hit(Assumption::ExtValidateVariableControlAfterPartReads))
                         && (!reads.load_part || hit(Assumption::ExtValidateVariableControlAfterLoadPartReads))
+                        && (!reads.chart_part || hit(Assumption::ExtValidateVariableControlAfterChartPartReads))
                 }
                 None => false,
             },
@@ -2167,7 +2174,9 @@ impl Session {
     /// onwards). On a ListPlus page, `Visible()` and `Editable()` of a part or of a
     /// column of the page's own ListPart are the cells of corpus PR 2006 (ModifyVariableControlPartReads.al, the tests
     /// ModifyVariableControl_AfterPartReads_*, al-runner issue 10400: every ListPlus route below; `part_read_measured`,
-    /// assumption `ext-validate-variable-control-after-part-reads`). The
+    /// assumption `ext-validate-variable-control-after-part-reads`); of the parts of the load pages, of corpus PR 2039
+    /// (`ext-validate-variable-control-after-load-part-reads`); and of those parts with formatted added columns and of a chart
+    /// CardPart, of corpus PR 2661 (`ext-validate-variable-control-after-chart-part-reads`). The
     /// validate triggers come from one or two extensions of the page's own app, or from one extension of another app. Then by
     /// page type and route:
     /// - a ListPlus page the test opened with OpenEdit: a control of type Enum, Text, Boolean, Integer, Decimal, Date, Code or
@@ -2238,6 +2247,7 @@ impl Session {
         let reads = ReadsBefore {
             part: part_probes.contains(&PartProbe::NoCodeParts),
             load_part: part_probes.contains(&PartProbe::LoadParts),
+            chart_part: part_probes.contains(&PartProbe::FormattedAndChart),
         };
         // The extensions that give the control a validate trigger: one or two of the page's own app (ListPlus :647, the other
         // page types :885-:1037), or one of another app (XApp A's ListPlus :839, :867).
@@ -2260,6 +2270,21 @@ impl Session {
             return None;
         }
         let test_open_edit = s.test_open_edit() && s.still_as_opened();
+        // Corpus PR 2661 opens a page with a row by OpenEdit, OpenView or `Page.RunModal(Id, Rec)` only.
+        let chart_route = s.still_as_opened()
+            && s.cursor == Cursor::Row
+            && (s.test_open_edit() || s.test_open_view() || s.static_run_modal_with_record());
+        // Under RunModal its cells read `Visible()` only.
+        let other_part_read = s.tree_calls.iter().any(|c| {
+            c.part.is_some()
+                && !matches!(
+                    c.call,
+                    TestCall::Page(PageMethod::Visible) | TestCall::Other(PageMethod::Visible)
+                )
+        });
+        if reads.chart_part && (!chart_route || s.static_run_modal_with_record() && other_part_read) {
+            return None;
+        }
         if list_plus && test_open_edit {
             return matches!(
                 ty,
@@ -2358,4 +2383,6 @@ struct ReadsBefore {
     /// `Editable()` or `Visible()` of a part of the load pages or of a column of their lines (`part_read_measured`, corpus PR
     /// 2039).
     load_part: bool,
+    /// The same of a part corpus PR 2661 measures (`PartProbe::FormattedAndChart`).
+    chart_part: bool,
 }

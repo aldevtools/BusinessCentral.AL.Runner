@@ -70,6 +70,7 @@ impl Session {
         st.borrow_mut().onopenpage_left_a_row = false;
         st.borrow_mut().onopenpage_asked_one_update = false;
         st.borrow_mut().part_first_fill = None;
+        st.borrow_mut().part_reached_by_code = false;
         st.borrow_mut().open_read_asks.clear();
         st.borrow_mut().test_writes = Vec::new();
         st.borrow_mut().take_after_new();
@@ -2288,7 +2289,7 @@ impl Session {
         if let Some(host) = &host_of {
             self.run_deferred_part_pass(host)?;
         }
-        self.refuse_row_access_on_part_left_by_its_view(child, m, target, field_read)?;
+        self.refuse_row_access_on_part_left_by_its_view(child, m, target, field_read, args)?;
         self.note_call_on_part_without_provider_row(child)?;
         self.forget_provider_loaded_no_row(child);
         if let (PageMethod::SetValue, Some(target)) = (m, target) {

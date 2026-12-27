@@ -9,7 +9,8 @@
 //!   pin (`onopenpage-first-row-find-forward`; `onopenpage_left_rec_on_the_first_row`).
 //!
 //! A part of a measured cell of its host's open asks `=>` too when its OnOpenPage left Rec on a row, whichever row, also
-//! after its host's read deleted the rows (`part_open_pins.rs` `open_cell_first_read_forward`).
+//! after its host's read deleted the rows (`part_open_pins.rs` `open_cell_first_read_forward`). The load lines of a
+//! ListPlus host have a gate of their own (`load_lines_which.rs`).
 //!
 //! Every other shape with Rec on the first row keeps `=><`, main's answer, until a probe measures it. On the first row, only
 //! OnFindRecord code whose every outcome the cells measure is served, read before it runs (`first_find_measured`,
@@ -55,7 +56,7 @@ pub(in crate::pages) enum Forward {
 
 /// Rec's buffer against its stored row, in a measured shape (`rec_holds_its_stored_row`).
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Held {
+pub(super) enum Held {
     /// Every field as stored.
     Exactly,
     /// One field (its index) differs, of a kind a cell measured.
@@ -63,7 +64,7 @@ enum Held {
 }
 
 /// What a served reading of OnFindRecord asks of the gate (`first_find_measured`).
-struct Served {
+pub(super) struct Served {
     /// More than a find with the Which or true over the stored row (`other_answers_measured`).
     uses_other: bool,
     /// A true answer may leave Rec on the last row (`FindLast`, `Find('+')`).
@@ -71,7 +72,7 @@ struct Served {
     /// The second ask may move Rec off the first row (`Forward::OnTheFirstRow`).
     second_moves: bool,
     /// Every path of `=>` answers the result of a find with the Which.
-    plain_find: bool,
+    pub(super) plain_find: bool,
     /// Every path of `=>` answers true with no find.
     true_without_find: bool,
 }
@@ -99,7 +100,7 @@ const ADD_PROCEDURE: &str = "procedure Add(Entry: Text): begin Entries := (Entri
 
 /// The kind of the one field Rec's buffer holds apart from its stored row.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Changed {
+pub(super) enum Changed {
     /// A count over the counted table's first key field, holding what a recount gives.
     CountOverKey,
     /// Such a count holding something else: assigned.
@@ -123,6 +124,8 @@ impl Session {
             Forward::PastTheFirstRow
         } else if let Some(forward) = self.onopenpage_left_rec_on_the_first_row(st)? {
             forward
+        } else if self.load_lines_first_read_forward(st)? {
+            Forward::PastTheFirstRow
         } else if self.open_cell_first_read_forward(st)? {
             // A measured part cell asks a plain `=>`, as a row past the first one does (`part_open_pins.rs`).
             Forward::PastTheFirstRow
@@ -468,7 +471,7 @@ impl Session {
     /// answers: false, `FindLast`, then a find with the Which (2249; one answer alone, 2630 :1914-:1936).
     ///
     /// Any other code keeps main's `=><`: once it ran with `=>`, main's path cannot be taken up again (review rounds 17 to 19).
-    fn first_find_measured(&self, st: &St, held: Held, other: bool) -> Option<Served> {
+    pub(super) fn first_find_measured(&self, st: &St, held: Held, other: bool) -> Option<Served> {
         use super::first_find_body::{Answer, Outcome, Reads, first_find_outcomes};
         let engine = self.engine();
         let page = st.borrow().object as usize;
@@ -669,7 +672,11 @@ impl Session {
     /// another FlowField or FlowFilter, another system field, a SystemRowVersion that differs), or a field that
     /// differs on another route, is not measured. Which code made the difference is not a fact: the Which is decided before
     /// the read, from the buffer as it stands then.
-    fn rec_holds_its_stored_row(&mut self, rec: &Rec, changed_measured: bool) -> Result<Option<Held>, Signal> {
+    pub(super) fn rec_holds_its_stored_row(
+        &mut self,
+        rec: &Rec,
+        changed_measured: bool,
+    ) -> Result<Option<Held>, Signal> {
         let probe = Rc::new(RefCell::new(rec.borrow().clone()));
         self.ret_used = true;
         if !matches!(

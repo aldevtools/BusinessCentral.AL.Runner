@@ -279,6 +279,18 @@ pub fn ml_entry_in_language(ml: &str, language: i32) -> Result<(Option<String>, 
             ));
         }
     };
+    let entries = ml_entries(ml)?;
+    let find = |c: &str| {
+        entries
+            .iter()
+            .find(|(k, _)| k.eq_ignore_ascii_case(c))
+            .map(|(_, t)| t.clone())
+    };
+    Ok((find(code).or_else(|| find("ENU")), code))
+}
+
+/// The entries (language code, text) of a multi-language property as written, `Err` for one that is not a list of literals.
+pub fn ml_entries(ml: &str) -> Result<Vec<(String, String)>, String> {
     let mut entries = Vec::new();
     let (mut start, mut quoted) = (0, false);
     let mut parts = Vec::new();
@@ -303,13 +315,7 @@ pub fn ml_entry_in_language(ml: &str, language: i32) -> Result<(Option<String>, 
         };
         entries.push((k.trim().to_string(), text.replace("''", "'")));
     }
-    let find = |c: &str| {
-        entries
-            .iter()
-            .find(|(k, _)| k.eq_ignore_ascii_case(c))
-            .map(|(_, t)| t.clone())
-    };
-    Ok((find(code).or_else(|| find("ENU")), code))
+    Ok(entries)
 }
 
 /// Why a format did not produce a text.
