@@ -89,7 +89,7 @@ const MEASURED_PAIRS: [(u16, u16); 35] = [
     (PART8, DELETE),
     (PART8, CURR),
     (PART8, ORDER_DOC),
-    // The trigger-set cells S00 to S26, in this order (28 series, corpus PR 2931).
+    // The trigger-set cells S00 to S26, in this order (28 series, corpus PR 2999).
     (FIRST_THREE, 0),
     (OPEN | GET | NEW, OPEN | CURR),
     (OPEN | GET | NEW | DELETE, GET),
@@ -102,7 +102,7 @@ const MEASURED_PAIRS: [(u16, u16); 35] = [
     (INIT | CURR, INIT | GET | CURR),
     (GET, INIT | OPEN | GET),
     (NEW, OPEN | GET | CURR | NEW | DELETE),
-    (GET | CURR, ORDER_DOC),
+    (GET | CURR, INIT | OPEN | GET | CURR | NEW | DELETE | CLOSE),
     (GET | NEW, OPEN | GET | CURR | NEW | INSERT | DELETE),
     (GET | NEW | DELETE, OPEN | GET | CURR | NEW | DELETE | CLOSE),
     (INIT | OPEN | GET | CURR | NEW | DELETE, OPEN | CURR | NEW | INSERT | DELETE),

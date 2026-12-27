@@ -72,6 +72,21 @@ fn a_part_whose_triggers_are_all_measured_runs() {
     }
 }
 
+/// Trigger-set cell S12 (corpus PR 2931): its Document has no OnInsertRecord, so it is not the order page set.
+#[test]
+fn a_measured_pair_with_document_triggers_runs() {
+    let doc = "trigger OnInit() begin end; trigger OnOpenPage() begin end; trigger OnAfterGetRecord() begin end; \
+               trigger OnAfterGetCurrRecord() begin end; trigger OnNewRecord(B: Boolean) begin end; \
+               trigger OnDeleteRecord(): Boolean begin exit(true); end; \
+               trigger OnQueryClosePage(A: Action): Boolean begin exit(true); end;";
+    let source = src(&format!("{AGR} {AGCR}")).replace(
+        "\n}\npageextension 50405",
+        &format!("\n    {doc}\n}}\npageextension 50405"),
+    );
+    let o = outcomes_in(&source, "VX Tests");
+    assert!(matches!(o.as_slice(), [(_, Outcome::Pass)]), "{o:?}");
+}
+
 /// The properties and triggers of an order page as the Document (corpus PR 2931, the order page cells).
 #[test]
 fn a_document_shaped_as_an_order_page_runs() {
