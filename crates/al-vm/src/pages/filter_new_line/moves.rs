@@ -249,8 +249,8 @@ impl Session {
             Stood::Row(row) if line.cursor.is_none() => Some(row.clone()),
             _ => return self.new_action(st),
         };
-        // OnNewRecord sees another xRec than before these rules. Else the line owes the id: a value typed on it answers as
-        // before them and takes none.
+        // OnNewRecord sees another xRec than before these rules. Else the line owes the id to the next step of
+        // the test, a typed value too: the new row starts from another row than before these rules.
         let seen = line.main_refused() || self.new_record_reads_row(st);
         if seen {
             assume(Assumption::ListHeaderFilterNewLine);

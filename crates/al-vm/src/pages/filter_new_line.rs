@@ -68,7 +68,7 @@ pub struct FilterLine {
     running: bool,
     /// The page stands on the line where it stood on a row before these rules (`below_rows`), and nothing saw that yet: after
     /// a SetValue without a refresh (`plain_set_value`), or a refresh of `id_or_owed`. The next call that sees the line takes
-    /// the id; a step without a rule leaves the line and takes none.
+    /// the id; a step without a rule leaves the line and takes none, except on a line of `New()`, where every step takes it.
     owes_id: bool,
     /// The write log when the last call ended.
     writes: WriteLogMark,
