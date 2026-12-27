@@ -955,8 +955,11 @@ impl<'a> Lowerer<'a> {
                 }
                 out.push(arg);
             } else {
-                let value = self.expr_into(&p.ty, a)?;
+                let mut value = self.expr_into(&p.ty, a)?;
                 self.refuse_variant_argument(&p.ty, a, TextConstantSite::Other)?;
+                if matches!(self.ty_ref(a), Ty::Variant) {
+                    value = self.variant_into_measured(&p.ty, value, 0)?;
+                }
                 out.push(ir::Arg::Value(self.convert_arg(&p.ty, self.ty_ref(a), value)?));
             }
         }

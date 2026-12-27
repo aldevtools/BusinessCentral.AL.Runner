@@ -63,6 +63,8 @@ pub(super) struct ValidateStart {
     rows: Vec<(St, Vec<Value>)>,
     /// The parts that read their rows again for this validate.
     read_again: Vec<St>,
+    /// A part that stands on its new row (`part_new_row_update.rs`).
+    pub(super) new_line: Option<super::part_new_row_update::NewLineStart>,
 }
 
 /// Why one part reads again after the validate.
@@ -276,6 +278,7 @@ impl Session {
             hidden,
             rows,
             read_again: Vec::new(),
+            new_line: self.new_line_start(st),
         })
     }
 

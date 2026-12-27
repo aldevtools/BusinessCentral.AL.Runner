@@ -1125,6 +1125,9 @@ impl Session {
         };
         // A host without a source table has no Rec to hold a filter and is no measured host (al-runner issue 11239).
         if !self.has_source(&host) {
+            if steps == [SET_FILTER] && self.sourceless_filter_on_empty_part(&host, st)? {
+                return Ok(false);
+            }
             return crate::pages::sourceless_host_filter::refuse_sourceless_host_filter().map(|()| false);
         }
         if !self.host_filter_is(&host, landing) {
