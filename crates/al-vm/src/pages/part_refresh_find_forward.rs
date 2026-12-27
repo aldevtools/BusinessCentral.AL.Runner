@@ -162,7 +162,7 @@ impl Session {
             steps_assumption: None,
         });
         match read {
-            RefreshRead::First => self.sync_part_refinding(host, c, st)?,
+            RefreshRead::First => self.refinding(st, |s| s.sync_part(host, c, st))?,
             RefreshRead::Second { rows } => self.read_part_rows_around(st, &rows, 1)?,
         }
         Ok(true)
@@ -174,7 +174,6 @@ impl Session {
         st: &St,
         read: impl FnOnce(&mut Self) -> Result<(), Signal>,
     ) -> Result<(), Signal> {
-        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::PartUpdateRefindForward);
         st.borrow_mut().part_refind_forward = true;
         let r = read(self);
         st.borrow_mut().part_refind_forward = false;
