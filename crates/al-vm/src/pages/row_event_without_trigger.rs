@@ -12,6 +12,9 @@
 //!
 //! Not measured, so refused when the page opens (`check_page_events`), as before: a subscriber codeunit with
 //! `EventSubscriberInstance = Manual`, a subscriber this program has no code for, and any page type not in `TYPES`.
+//! Refused too, although measured: a page other than a Card that has a subscriber of OnAfterGetCurrRecordEvent and does not
+//! declare OnAfterGetCurrRecord either. The runner raises that event at other rows than BC on such a List
+//! (corpus-pr2848:"PGE List Tests"/BothNone_GoToKey, issue 12123); on a Card it is right (corpus-pr2848:"PGE Card Tests"/BothNone_GoToKey).
 
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
@@ -34,14 +37,22 @@ const TYPES: [&str; 10] = [
 /// a subscriber listens to its OnAfterGetRecordEvent.
 pub(in crate::pages) fn applies(engine: &Engine, object: usize) -> bool {
     let o = &engine.program.objects[object];
-    let undeclared = |page: &ir::Page| !page.triggers.iter().any(|(n, _)| n == "onaftergetrecord");
+    let undeclared = |trigger: &str| {
+        let page = o.page.as_ref();
+        page.is_some_and(|p| !p.triggers.iter().any(|(n, _)| n == trigger))
+    };
+    let page_type = engine.object_facts[object].page_type_lower();
+    // Asked last: `is_subscribed` notes an assumed event.
+    let current_row_event_too =
+        || undeclared("onaftergetcurrrecord") && engine.events.is_subscribed(object, "onaftergetcurrrecordevent");
     o.is_kind(al_ir::ObjKind::Page)
         && o.rec_slot.is_some()
-        && o.page.as_ref().is_some_and(undeclared)
-        && TYPES.contains(&engine.object_facts[object].page_type_lower())
+        && undeclared("onaftergetrecord")
+        && TYPES.contains(&page_type)
         && engine
             .events
             .only_automatic_subscribers(object, "onaftergetrecordevent")
+        && (matches!(page_type, "" | "card") || !current_row_event_too())
 }
 
 /// Whether page `object` has no trigger of its own, the empty OnAfterGetRecord it reads its rows as if it declared included.
