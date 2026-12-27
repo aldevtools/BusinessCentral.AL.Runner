@@ -362,14 +362,11 @@ impl Session {
             r.filters.remove_group(XP_VIEW_GROUP);
         }
         let kept = rec.borrow().filters.clone();
-        let kept_order = {
-            let r = rec.borrow();
-            (r.key, r.adhoc.clone(), r.ascending, r.field_descending)
-        };
+        let kept_order = key_order(&rec.borrow());
         self.set_view_in(&rec, &t, &view, Some(XP_VIEW_GROUP), false, false, false)?;
         let mut r = rec.borrow_mut();
         let key = clauses.sorting.then(|| (r.key, r.adhoc.clone()));
-        if order_gives_key(schema, node, &r) {
+        if order_gives_key(schema, node, &r, &kept_order) {
             (r.key, r.adhoc) = (0, None);
             if (0, None, r.ascending, r.field_descending) != kept_order {
                 assume(Assumption::GroupOneFilterFormsOtherVariable);

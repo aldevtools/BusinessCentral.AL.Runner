@@ -68,9 +68,22 @@ pub(super) fn break_ends_parent(schema: &Schema, node: usize) -> bool {
     measured
 }
 
+/// The key and direction of a record: `key`, `adhoc`, `ascending`, `field_descending`.
+pub(super) type KeyOrder = (usize, Option<(usize, Vec<usize>)>, bool, u32);
+
+pub(super) fn key_order(r: &al_builtins::value::RecordState) -> KeyOrder {
+    (r.key, r.adhoc.clone(), r.ascending, r.field_descending)
+}
+
 /// Whether the SourceTableView of table element `node`, just applied to its record `r`, has an ORDER without a sorting that gives
-/// the record its key: the primary key in that direction, whatever key and direction SetTableView left, at every pass.
-pub(super) fn order_gives_key(schema: &Schema, node: usize, r: &al_builtins::value::RecordState) -> bool {
+/// the record its key: the primary key in that direction, at every pass. `left` is the key and direction the record had before
+/// the view (a later pass gives those of the pass's start).
+///
+/// The V cells ran with no SetTableView and with one that left the primary key or a declared key, in either direction, so those
+/// are replaced. Linked_DescV_None calls no SetTableView: its element keeps main's answer unless `left` is the record's own
+/// order, the primary key ascending. No cell has a SetCurrentKey on fields of no key, a SetAscending on a field, a filter beside
+/// the view's, MarkedOnly or another company.
+pub(super) fn order_gives_key(schema: &Schema, node: usize, r: &al_builtins::value::RecordState, left: &KeyOrder) -> bool {
     let n = schema.node(node);
     let view = crate::views::property_view(n.source_view.as_deref().unwrap_or(""));
     let view = crate::views::view_clauses(&view);
@@ -80,11 +93,22 @@ pub(super) fn order_gives_key(schema: &Schema, node: usize, r: &al_builtins::val
     if !view.order || view.sorting || !normal_table(schema, n) {
         return false;
     }
+    let (key, adhoc, ascending, field_descending) = left;
+    let cell_record = adhoc.is_none()
+        && *field_descending == 0
+        && r.filters.iter().all(|f| f.group == XP_VIEW_GROUP)
+        && !r.marked_only
+        && r.company.is_none();
+    if !cell_record {
+        return false;
+    }
     let after = siblings_after(schema, node);
-    // The elements of the V cells, and the MaxOccurs = Once one of Linked_DescV_None (its `TabLF_OO_*` rows, which set no view
-    // with SetTableView). Its MaxOccurs = Unbounded one is refused before the first row (`assume_min_once_line_source`).
+    // The elements of the V cells, and the MaxOccurs = Once one of Linked_DescV_None (its `TabLF_OO_*` rows). Its
+    // MaxOccurs = Unbounded one is refused before the first row (`assume_min_once_line_source`).
     let v_cell = occurs == Occurs::Neither && triggers_are(n, &[PRE]) && after.is_empty();
-    let linked_cell = occurs == Occurs::OnceOnce
+    let linked_cell = *key == 0
+        && *ascending
+        && occurs == Occurs::OnceOnce
         && triggers_are(n, &[ROW])
         && matches!(after[..], [text] if logged_text(schema, text));
     let (temporary, descending) = (n.use_temporary, !r.ascending);

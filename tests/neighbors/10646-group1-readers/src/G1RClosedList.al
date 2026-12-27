@@ -111,6 +111,121 @@ codeunit 98019 "G1L Tests"
     end;
 
     [Test]
+    procedure KeptAsMain_OrderLinkedOnceCallerKey()
+    var
+        R: Record "G1W Row";
+        V: Record "G1W Row";
+        Blob: Record "G1C Blob" temporary;
+        S: Codeunit "G1E Set";
+        X: XmlPort "G1L Linked Once";
+        OutS: OutStream;
+    begin
+        S.Fill(2);
+        // By Val the first row is x1, by the primary key descending it is x3.
+        R.Get(13);
+        R.Val := 5;
+        R.Modify();
+        R.Get(23);
+        R.Val := 5;
+        R.Modify();
+        Blob.Data.CreateOutStream(OutS, TextEncoding::UTF8);
+        X.SetDestination(OutS);
+        V.SetCurrentKey(Val);
+        X.SetTableView(V);
+        X.Export();
+        Saw(S.Finish(Blob), 'row11 A row21 A #<R><P><K>1</K><C><I>11</I></C><A>a</A></P><P><K>2</K><C><I>21</I></C><A>a</A></P></R>');
+    end;
+
+    [Test]
+    procedure KeptAsMain_OrderLinkedOnceCallerKeyDesc()
+    var
+        V: Record "G1W Row";
+        Blob: Record "G1C Blob" temporary;
+        S: Codeunit "G1E Set";
+        X: XmlPort "G1L Linked Once";
+        OutS: OutStream;
+    begin
+        S.Fill(2);
+        Blob.Data.CreateOutStream(OutS, TextEncoding::UTF8);
+        X.SetDestination(OutS);
+        V.SetCurrentKey(Val);
+        V.Ascending(false);
+        X.SetTableView(V);
+        X.Export();
+        Saw(S.Finish(Blob), 'row12 A row22 A #<R><P><K>1</K><C><I>12</I></C><A>a</A></P><P><K>2</K><C><I>22</I></C><A>a</A></P></R>');
+    end;
+
+    [Test]
+    procedure KeptAsMain_OrderCallerFilter()
+    var
+        V: Record "G1W Row";
+        Blob: Record "G1C Blob" temporary;
+        S: Codeunit "G1E Set";
+        X: XmlPort "G1E Top Desc";
+        OutS: OutStream;
+    begin
+        S.Fill(2);
+        Blob.Data.CreateOutStream(OutS, TextEncoding::UTF8);
+        X.SetDestination(OutS);
+        V.SetRange(Id, 11, 12);
+        X.SetTableView(V);
+        X.Export();
+        Saw(S.Finish(Blob), 'pre(Id Yes) #<R><C><I>11</I></C><C><I>12</I></C></R>');
+    end;
+
+    [Test]
+    procedure KeptAsMain_OrderMarkedOnlyInPreXmlPort()
+    var
+        Blob: Record "G1C Blob" temporary;
+        S: Codeunit "G1E Set";
+        X: XmlPort "G1L Top Marked";
+        OutS: OutStream;
+    begin
+        S.Fill(1);
+        Blob.Data.CreateOutStream(OutS, TextEncoding::UTF8);
+        X.SetDestination(OutS);
+        X.Export();
+        Saw(S.Finish(Blob), 'pre(Id Yes) #<R><C><I>11</I></C><C><I>12</I></C></R>');
+    end;
+
+    [Test]
+    procedure KeptAsMain_OrderCallerAdHocKey()
+    var
+        V: Record "G1W Row";
+        Blob: Record "G1C Blob" temporary;
+        S: Codeunit "G1E Set";
+        X: XmlPort "G1E Top Desc";
+        OutS: OutStream;
+    begin
+        S.Fill(1);
+        Blob.Data.CreateOutStream(OutS, TextEncoding::UTF8);
+        X.SetDestination(OutS);
+        V.SetCurrentKey(Flag);
+        X.SetTableView(V);
+        X.Export();
+        Saw(S.Finish(Blob), 'pre(Flag Yes) #<R><C><I>11</I></C><C><I>12</I></C><C><I>13</I></C></R>');
+    end;
+
+    [Test]
+    procedure KeptAsMain_OrderCallerSetAscending()
+    var
+        V: Record "G1W Row";
+        Blob: Record "G1C Blob" temporary;
+        S: Codeunit "G1E Set";
+        X: XmlPort "G1E Top Desc";
+        OutS: OutStream;
+    begin
+        S.Fill(1);
+        Blob.Data.CreateOutStream(OutS, TextEncoding::UTF8);
+        X.SetDestination(OutS);
+        V.SetCurrentKey(Val);
+        V.SetAscending(Val, false);
+        X.SetTableView(V);
+        X.Export();
+        Saw(S.Finish(Blob), 'pre(Val No) #<R><C><I>12</I></C><C><I>11</I></C><C><I>13</I></C></R>');
+    end;
+
+    [Test]
     procedure KeptAsMain_OrderLinkedOnceUnbounded()
     var
         Blob: Record "G1C Blob" temporary;
@@ -309,6 +424,41 @@ xmlport 98025 "G1L Link Where"
             }
         }
     }
+
+    var
+        S: Codeunit "G1E Set";
+}
+
+xmlport 98029 "G1L Top Marked"
+{
+    Direction = Export;
+    UseRequestPage = false;
+    Encoding = UTF8;
+    schema
+    {
+        textelement(R)
+        {
+            tableelement(C; "G1W Row")
+            {
+                SourceTableView = order(descending);
+                fieldelement(I; C.Id) { }
+
+                trigger OnPreXmlItem()
+                begin
+                    S.Add('pre(' + C.CurrentKey() + ' ' + Format(C.Ascending()) + ')');
+                end;
+            }
+        }
+    }
+
+    trigger OnPreXmlPort()
+    begin
+        C.Get(11);
+        C.Mark(true);
+        C.Get(12);
+        C.Mark(true);
+        C.MarkedOnly(true);
+    end;
 
     var
         S: Codeunit "G1E Set";

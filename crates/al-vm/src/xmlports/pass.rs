@@ -95,7 +95,10 @@ impl Session {
                     let view = crate::views::view_clauses(n.source_view.as_deref().unwrap_or(""));
                     let again = inst.borrow().xp_text.iter().any(|(k, _)| *k == XP_EXPORTED);
                     // With an ORDER instead of a sorting it is measured for passes that change nothing on the record.
-                    let ordered = last.start.reads_as(&rec.borrow()) && order_gives_key(schema, node, &rec.borrow());
+                    let ordered = {
+                        let r = rec.borrow();
+                        last.start.reads_as(&r) && order_gives_key(schema, node, &r, &key_order(&r))
+                    };
                     if ordered {
                         assume(Assumption::GroupOneFilterFormsOtherVariable);
                     } else if !view.sorting || view.order || again {
@@ -367,7 +370,7 @@ impl Session {
                     .iter()
                     .any(|(i, (k, a))| *i == node && *k == r.key && *a == r.adhoc);
             let primary = !view.sorting && r.key == 0 && r.adhoc.is_none() && ascending;
-            let ordered = order_gives_key(schema, node, &r);
+            let ordered = order_gives_key(schema, node, &r, &key_order(&r));
             if ordered {
                 assume(Assumption::GroupOneFilterFormsOtherVariable);
             }
