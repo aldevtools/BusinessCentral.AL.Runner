@@ -218,7 +218,7 @@ impl Session {
     fn measured_save(&mut self, st: &St, saved: &[(Option<usize>, usize, Value)], by_ok: bool) -> bool {
         let object = st.borrow().object as usize;
         let o = &self.engine.program.objects[object];
-        let report = o.routines.is_empty()
+        let report = o.written_routines().next().is_none()
             && o.report.as_ref().is_some_and(|r| {
                 r.processing_only && r.items.is_empty() && r.extensions.is_empty() && r.output.is_empty()
             });

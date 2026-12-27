@@ -380,7 +380,6 @@ macro_rules! session_fields {
                 truncate_undo => |s: &Session| s.truncate_undo.is_empty(),
                 validating => |s: &Session| s.validating.is_empty(),
                 stamp_validating => |s: &Session| s.stamp_validating.is_empty(),
-                validate_events => |s: &Session| s.validate_events.is_empty(),
                 validate_site => |s: &Session| s.validate_site.is_none(),
                 validate_sites => |s: &Session| s.validate_sites.is_empty(),
                 shared_views => |s: &Session| s.shared_views.at_rest(),
@@ -395,7 +394,7 @@ macro_rules! session_fields {
                 modify_all_pk_xrec => |s: &Session| !s.modify_all_pk_xrec,
                 // Pushed and popped around one row of a descending DeleteAll (`records/delete_all_order.rs`).
                 row_code_unmeasured => |s: &Session| s.row_code_unmeasured.borrow().is_empty(),
-                shared_proc_xrec => |s: &Session| s.shared_proc_xrec.is_empty(),
+                shared_xrecs => |s: &Session| s.shared_xrecs.is_empty(),
                 iface_frames => |s: &Session| s.iface_frames.is_empty(),
                 run_callers => |s: &Session| s.run_callers.is_empty(),
                 field_error_form => |s: &Session| s.field_error_form.is_none(),

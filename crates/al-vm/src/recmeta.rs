@@ -1651,7 +1651,7 @@ impl Session {
             r.fields[dp] = v;
         }
         // Another record's fields went into the buffer, which keeps its row version (but below).
-        self.note_fields_from_other_record(rec, &mut r, crate::records::WholeWriter::TransferFields);
+        self.note_fields_from_other_record(rec, &mut r);
         // The row version taken with the key is a copy of a field: the buffer neither read nor wrote that row, so the
         // Modify after a failed Insert keeps its raise (corpus PR 1523,
         // record/crud/TestRecordFailedInsertMovedKey.al:844 R8).
@@ -2186,6 +2186,12 @@ impl Session {
             && !self.bulk_goes_by_row(rec, al_builtins::record_op::RecordOp::ModifyAll, args)?;
         if !bulk && self.decimal_fetch_finds_nothing(rec, t, al_builtins::record_op::RecordOp::ModifyAll, args)? {
             rows.clear();
+        }
+        // Over no row the cell has a stored record and no RunTrigger; the other two forms keep main's answer.
+        if let Value::Decimal(d) = &value
+            && (!rows.is_empty() || !(run_trigger || rec.borrow().temporary))
+        {
+            self.decimal_field_range(rec, pos, *d, ops::FieldWrite::Other, || false)?;
         }
         self.modify_all_sql_range(rec, t, pos, &value, (of_al, bulk, rows.is_empty()))?;
         if !bulk && !rec.borrow().temporary && !self.through_recordref {

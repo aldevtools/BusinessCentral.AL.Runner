@@ -1,3 +1,0 @@
-The only answer that changes is the stored "Application ID" of a Webhook Subscription row when the server names an identifier other than NAV.
-A neighbor app cannot name another identifier: it comes from the measured values of a corpus run.
-The Rust test webhook_row_takes_the_application_identifier_of_the_server covers it; with NAV every answer is unchanged.
