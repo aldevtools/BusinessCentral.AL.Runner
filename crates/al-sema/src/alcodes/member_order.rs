@@ -62,6 +62,10 @@
 //! - After an AL0926 in a body, no property in the rest of that body or in a body nested there is judged, a property
 //!   right after var included (4381-4389, 4392, 4395); an AL0926 in a request page leaves the report's own members
 //!   judged (4393, 4394). The table AL0104 of a missing `fields` leave them judged (4356).
+//! - The first trigger of an enum, an enum extension, a permission set or a permission set extension gives the pair at
+//!   its keyword and ends the object (5505, 5506, 5508, 5509). A procedure or a var section ends it too: not served.
+//!
+//! [`Unread::stops_before`] is what the checks of triggers, ids and enum values ask: whether alc still reads there.
 //!
 //! Every other shape is not measured, and the walk gives nothing more for it and for the rest of its object, as before
 //! this check: a late property in the object body after a member its kind's list does not name (a page's
@@ -225,8 +229,11 @@ const OBJECTS: &[(&str, &[Member<'static>])] = &[
     ("enum", &[Section("value")]),
     // value 4365.
     ("enumextension", &[Section("value")]),
-    // procedure 4366.
-    ("interface", &[Procedure]),
+    // procedure 4366; trigger: 6359 of corpus PR 2960.
+    ("interface", &[Procedure, Trigger]),
+    // The first trigger ends these two ([`NO_TRIGGERS`]); no other member is measured before a late property.
+    ("permissionset", &[]),
+    ("permissionsetextension", &[]),
     // event 4367, procedure 4368.
     ("controladdin", &[Section("event"), Procedure]),
 ];
@@ -261,6 +268,10 @@ struct Bodies {
     /// The keywords whose body takes properties before its other members.
     properties_first: &'static [Entry],
 }
+
+/// The members of a request page measured before a late property, the same in a report, a report extension and an
+/// xmlport: a trigger, actions, and a var section with a trigger after it are 6356-6358 of corpus PR 2960.
+const REQUEST_PAGE_MEMBERS: &[Member<'static>] = &[Section("layout"), Section("actions"), Trigger, Var];
 
 /// Every measured context. Each entry cites its cases: the property late after each member it lists, and for
 /// `no_properties` also first (`first`), in a body of that keyword at any depth of the context. The parent is not part
@@ -368,9 +379,9 @@ const BODIES: &[Bodies] = &[
         },
         // dataset: dataitem 4463, first 4464; rendering: layout 4475, first 4476.
         no_properties: &[("dataset", &[Section("dataitem")]), ("rendering", &[Section("layout")])],
-        // requestpage: layout 4349; dataitem: column 4375, trigger 4465, dataitem 4466.
+        // requestpage: layout 4349, the rest [`REQUEST_PAGE_MEMBERS`]; dataitem: column 4375, trigger 4465, dataitem 4466.
         properties_first: &[
-            ("requestpage", &[Section("layout")]),
+            ("requestpage", REQUEST_PAGE_MEMBERS),
             ("dataitem", &[Section("column"), Trigger, Section("dataitem")]),
         ],
     },
@@ -406,9 +417,10 @@ const BODIES: &[Bodies] = &[
             ("addafter", &[Section("dataitem")]),
             ("addbefore", &[Section("dataitem")]),
         ],
-        // requestpage: layout 4352; modify: trigger 4483; dataitem: trigger 4562, dataitem 4563.
+        // requestpage: layout 4352, the rest [`REQUEST_PAGE_MEMBERS`]; modify: trigger 4483; dataitem: trigger 4562,
+        // dataitem 4563.
         properties_first: &[
-            ("requestpage", &[Section("layout")]),
+            ("requestpage", REQUEST_PAGE_MEMBERS),
             ("modify", &[Trigger]),
             ("dataitem", &[Trigger, Section("dataitem")]),
         ],
@@ -472,10 +484,11 @@ const BODIES: &[Bodies] = &[
         },
         // schema: textelement 4501, first 4502.
         no_properties: &[("schema", &[Section("textelement")])],
-        // requestpage: layout 4359, 4593; tableelement: fieldelement 4377; textelement: tableelement 4503;
-        // fieldelement: trigger 4504; fieldattribute: trigger 4505; textattribute: trigger 4510.
+        // requestpage: layout 4359, 4593, the rest [`REQUEST_PAGE_MEMBERS`]; tableelement: fieldelement 4377;
+        // textelement: tableelement 4503; fieldelement: trigger 4504; fieldattribute: trigger 4505; textattribute:
+        // trigger 4510.
         properties_first: &[
-            ("requestpage", &[Section("layout")]),
+            ("requestpage", REQUEST_PAGE_MEMBERS),
             ("tableelement", &[Section("fieldelement")]),
             ("textelement", &[Section("tableelement")]),
             ("fieldelement", &[Trigger]),
@@ -849,8 +862,8 @@ impl Walk<'_> {
     }
 
     /// AL0104 `'}' expected` and AL0198 at the start of `member`, a property its body does not take there, a section
-    /// out of its place or a trigger of a kind without triggers, unless the text alc skips after it holds an object keyword, which no case serves. Whether it
-    /// gave them.
+    /// out of its place or a trigger of a kind without triggers, unless the text alc skips after it holds an object
+    /// keyword, which no case serves. Whether it gave them.
     fn ends_object(&mut self, member: &SyntaxNode, out: &mut Vec<Diagnostic>) -> bool {
         if skips_an_object_keyword(member) {
             return false;

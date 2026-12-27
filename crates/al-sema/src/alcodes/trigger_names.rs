@@ -1,6 +1,10 @@
 //! Which triggers a place of an object may declare: one table, "place -> the trigger names it accepts". A name outside
 //! the list of its place is AL0162; a trigger in an enum, an enum extension, a permission set or a permission set
-//! extension is the AL0104 and AL0198 pair, and one in an interface is AL0612. A place without a list here is not judged.
+//! extension is the AL0104 and AL0198 pair, which [`member_order`] gives, and one in an interface is AL0612. A place
+//! without a list here is not judged, and neither is a trigger that alc does not read ([`Unread::stops_before`]). A
+//! name is compared with its quotes (6364 of corpus PR 2960).
+//!
+//! [`member_order`]: super::member_order
 //!
 //! Every list is the complete one: the AL compilers 16.2 (System package of the 27 series) and 30.0 (of the 29 series)
 //! agree on it for every trigger name their own assemblies and Microsoft's apps hold. The must-not-compile cases that

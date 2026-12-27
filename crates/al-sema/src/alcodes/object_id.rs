@@ -1,8 +1,8 @@
 //! AL0114: a number that a declaration needs and does not have. An object of a kind that has an id, declared without one
 //! (must-not-compile 5510-5522, one per kind; the pinned corpus does not hold them yet: assumption
 //! `object-id-required`), and an enum value declared by its name alone, `value(A)`, which is AL0104 `';' expected` too
-//! (must-not-compile 0328). A number of any size in the slot is another rule's; no number and no name, or another
-//! literal, gives more errors and is not judged.
+//! (must-not-compile 0328), or with an empty slot, `value(; A)`, AL0114 alone (6367 of corpus PR 2960). A number of any
+//! size in the slot is another rule's; no number and no name, or another literal, gives more errors and is not judged.
 
 use super::member_order::Unread;
 use super::push;
