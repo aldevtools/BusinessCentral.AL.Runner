@@ -13,6 +13,17 @@ codeunit 78621 "VDT Neighbors"
     Subtype = Test;
 
     [Test]
+    procedure TimeFieldInVariant()
+    var
+        Row: Record "VDT Row";
+        V: Variant;
+    begin
+        Row.Clock := 101112T;
+        V := Row.Clock;
+        Check(Format(Variant2Time(V), 0, 9), '10:11:12');
+    end;
+
+    [Test]
     procedure DateTimeFieldInVariant()
     var
         Row: Record "VDT Row";
@@ -21,17 +32,6 @@ codeunit 78621 "VDT Neighbors"
         Row.Stamp := CreateDateTime(20250615D, 101112T);
         V := Row.Stamp;
         Check(Format(Variant2Date(V), 0, 9), '2025-06-15');
-        Check(Format(Variant2Time(V), 0, 9), '10:11:12');
-    end;
-
-    [Test]
-    procedure TimeFieldInVariant()
-    var
-        Row: Record "VDT Row";
-        V: Variant;
-    begin
-        Row.Clock := 101112T;
-        V := Row.Clock;
         Check(Format(Variant2Time(V), 0, 9), '10:11:12');
     end;
 
@@ -55,6 +55,18 @@ codeunit 78621 "VDT Neighbors"
         Evaluate(Row.Clock, '12.34');
         Check(Format(Row.Clock, 0, 9), '12:34:00');
     end;
+
+    local procedure Check(Actual: Text; Expected: Text)
+    begin
+        if Actual <> Expected then
+            Error('%1 <> %2', Actual, Expected);
+    end;
+}
+
+// Its own codeunit: a refused test flags the tests after it in the same codeunit.
+codeunit 78622 "VDT Unmeasured"
+{
+    Subtype = Test;
 
     [Test]
     procedure BlankSeparatedSeconds()
@@ -127,11 +139,5 @@ codeunit 78621 "VDT Neighbors"
             Error('read %1', Format(T, 0, 9))
         else
             Error('refused');
-    end;
-
-    local procedure Check(Actual: Text; Expected: Text)
-    begin
-        if Actual <> Expected then
-            Error('%1 <> %2', Actual, Expected);
     end;
 }
