@@ -1,8 +1,8 @@
 //! The refusal key lists of every crate that refuses, together (ADR-071; owner decision 2026-11-10: one list per crate,
 //! checked together by one test, `tests/suite/refusal_keys.rs`). Each list is the `ALL` its crate's
 //! `refusal_keys!` call makes from `src/refusals/<key>.rs`. A crate that starts a list adds a row to [`LISTS`].
-//! `docs/probes-needed.md` holds a table generated from these lists (`--refusals-doc` writes it; the test fails while
-//! it is stale).
+//! `docs/probes-needed.md` holds a table generated from these lists (`--refusals-doc` writes it; the merge train keeps
+//! it current, `al_builtins::assumptions::check_probes_table`).
 //!
 //! The refusal key lists of every crate that refuses, together (ADR-071, `LISTS`), and the generated
 //! table of `docs/probes-needed.md` (`--refusals-doc`; the suite test `refusal_keys` checks the lists
@@ -48,17 +48,12 @@ pub const TABLE_END: &str = "<!-- refusal-keys:end -->";
 /// `docs/probes-needed.md` (`text`) with the table between its two markers replaced by [`markdown_table`]; the rest
 /// of the file is kept.
 pub fn probes_needed_doc(text: &str) -> Result<String, String> {
-    let (Some(a), Some(b)) = (text.find("<!-- refusal-keys:begin"), text.find(TABLE_END)) else {
-        return Err("docs/probes-needed.md has no refusal-keys block: add the two marker lines".into());
-    };
-    if b < a {
-        return Err("docs/probes-needed.md: the refusal-keys end marker comes before the begin marker".into());
-    }
+    let span = al_builtins::assumptions::table_span(text, "refusal-keys")?;
     Ok(format!(
         "{}{TABLE_BEGIN}\n{}{TABLE_END}{}",
-        &text[..a],
+        &text[..span.start],
         markdown_table(),
-        &text[b + TABLE_END.len()..]
+        &text[span.end..]
     ))
 }
 

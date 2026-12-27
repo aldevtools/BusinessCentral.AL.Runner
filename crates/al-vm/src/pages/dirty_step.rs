@@ -322,6 +322,8 @@ impl Session {
         // Any TestPage method ends the shape `next_held_row_read` reads in; a `Next` notes its row again.
         st.borrow_mut().next_held_row = None;
         let name = method.method();
+        Self::note_page_call_before_new(st, name);
+        self.before_call_after_new(st, None, name);
         match name {
             PageMethod::First => st.borrow_mut().first_since_open = true,
             PageMethod::OpenEdit | PageMethod::OpenView | PageMethod::OpenNew | PageMethod::Trap => {
@@ -407,6 +409,7 @@ impl Session {
     ) -> Result<Value, Signal> {
         let st = &c.page;
         self.end_test_filter_steps_elsewhere(st, method);
+        let validated = self.moved_rec_write_before(st, method, &c.target, args.len());
         let call = self.note_test_call(st, method, Some(&c.target), args.len());
         self.end_read_at_test_call(st, call);
         self.served_part_read(st);
@@ -427,12 +430,29 @@ impl Session {
         self.refuse_joined_visible_true(st, call)?;
         self.refuse_rec_control_after_open(st, control)?;
         Self::refuse_ws_trigger_order_step(st, call)?;
+        self.moved_rec_before_validated_write(st, validated)?;
         // An Invoke of an action of a part that shows no row may be a read of its Rec a List-host cell measured.
+        let typed_row = {
+            let top = Self::top_page(st);
+            let top = top.borrow();
+            (top.typed_new_row, top.focus)
+        };
+        self.before_call_after_new(st, Some((&c.target, args)), method.method());
+        let read = args.is_empty() && Self::field_read(method.method());
+        if self.dropped_by_new_row(c, method.method(), args, typed_row)? {
+            return Ok(Value::Null);
+        }
+        st.borrow_mut().moved_rec_write = validated;
         let result = self.reading_empty_list_rec(st, call, |s| s.test_control_op_noted(method, c, args));
+        st.borrow_mut().moved_rec_write = None;
+        self.note_control_call_before_new(c, method.method(), args, read, result.as_ref().err(), typed_row);
         if let Some(next) = scan {
             Self::finish_saved_scan(st, next, result.is_ok());
         }
-        result
+        self.check_sourceless_view_blank_write(st, call, result.is_err())?;
+        let r = result?;
+        self.moved_rec_after_validated_write(st, validated)?;
+        Ok(r)
     }
 
     /// `test_control_op_held` after the call is noted.

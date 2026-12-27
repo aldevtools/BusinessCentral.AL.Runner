@@ -149,6 +149,13 @@ enum Cell {
     World,
 }
 
+impl Moment {
+    /// The moment without whether a read ran since it began.
+    pub(crate) fn but_read(self) -> Self {
+        Moment { read: false, ..self }
+    }
+}
+
 impl Session {
     /// Whether a step of `m` runs in the code its steps run in; the first step after the test's start decides it.
     fn moment_depth(&self, m: &mut Moment) -> bool {
@@ -281,7 +288,7 @@ impl Session {
                 if self.in_write_transaction()? {
                     if self.tx_model == TxModel::AutoCommit {
                         assumptions::assume(Assumption::TransactionTypeReadOnlyWrites);
-                        return Err(crate::transactions::transaction_stopped());
+                        return Err(self.transaction_stopped());
                     }
                     return unsupported(format!(
                         "TransactionType = snapshot on report \"{}\" with a pending write (not pinned)",
@@ -338,7 +345,7 @@ impl Session {
         // A run with the request page after an uncommitted insert raises before the page opens (reports/bare-report-member/
         // corpus:"LT Y36 BRM Tests"/Y36_BareGetter_InsideRun_RequestWindow, Report.Run(Id, true) in a test; the handler is not called).
         if self.in_write_transaction()? {
-            return Err(crate::transactions::transaction_stopped());
+            return Err(self.transaction_stopped());
         }
         // Inside a TryFunction, with nothing to commit, the run goes on as outside one (misc/lt-y14-triage/
         // corpus:"LT Y14 Rep Tests"/RunRequestPage_Swap_After_HandlerB RunRequestPage, corpus:"LT Y14 Rep Tests"/Run_Swap_HandlerA Run and RunModal, after a Commit, corpus master). A run that

@@ -1,7 +1,7 @@
 //! Import of table elements: record assignment, text inside a table, linked containers, save.
 
 use super::*;
-use crate::platform::relation_field_no_readers::{al_write, relation_field_no_value_read};
+use crate::platform::assumed_value::al_write;
 
 impl Session {
     /// One element of a table element: a fresh record, its link fields, `OnAfterInitRecord`,
@@ -54,8 +54,7 @@ impl Session {
                 parent.borrow_mut().fields = init;
             }
             for &(own, other) in &n.link_fields {
-                let v = parent.borrow().fields[other].clone();
-                relation_field_no_value_read(&parent.borrow().fields, other);
+                let v = self.assumed_value_field(&parent, other);
                 let ty = self.engine.tables[table]
                     .as_ref()
                     .expect("a table element has a schema")
@@ -68,9 +67,7 @@ impl Session {
                 assigned.push(own);
             }
         }
-        if let Some(e) = prefixed_import::row_attribute_error(schema, node, elem) {
-            return Err(e);
-        }
+        prefixed_import::check_row_before_init(schema, node, elem)?;
         self.xp_run_trigger(inst, schema, node, "onafterinitrecord")?;
         if self.xp_init_broke(inst, schema, node)? {
             return Ok(Row::InitBroke);
@@ -133,6 +130,7 @@ impl Session {
             };
             match schema.node(child).kind {
                 ir::XmlNodeKind::Field => {
+                    prefixed_import::check_field_content(schema, child, ce)?;
                     let (pos, flow) = self.xp_assign_field_elem(inst, schema, child, ce)?;
                     field_flow = field_flow.then(FieldFlow::of_element(flow));
                     // A field element of a table element further up assigns that record, not this one (corpus:"LT Y60 TT Tests"
@@ -288,6 +286,7 @@ impl Session {
                 _ => return unsupported("XmlPort import of a text element with content inside a table element"),
             }
         }
+        broken_document::broken_end(elem)?;
         seq.finish(schema)?;
         if let Some(c) = &view_const {
             self.xp_save_view_const(inst, schema, node, c, &assigned)?;

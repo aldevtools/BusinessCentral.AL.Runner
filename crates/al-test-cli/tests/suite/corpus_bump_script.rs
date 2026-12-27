@@ -1276,3 +1276,19 @@ fn a_stale_suite_oracle_points_to_record_windows_oracle() {
     let list_body = &script[list..list + script[list..].find("\n}\n").unwrap()];
     assert!(list_body.contains("explain_setup_error"), "{list_body}");
 }
+
+/// The bump's to-do list and `--body` text carry the line about `metrics/measured-server.txt`
+/// (tools/measured_server_todo.py, the one the bot's report prints). Under `CORPUS_BUMP_LISTS=0` (the bot) it is printed
+/// and does not stop the script: the bot's report names it.
+#[test]
+fn the_bump_names_the_measured_server_line_to_state() {
+    let script = std::fs::read_to_string(root().join("tools/corpus_bump.sh")).unwrap();
+    for want in [
+        r#"measured="$(python3 -I "$here/measured_server_todo.py" "$root" "$sha")""#,
+        r#"todo+=("$measured")"#,
+        r#"echo "TO DO: $measured""#,
+        r#"printf '## To do\n\n- %s\n' "$measured""#,
+    ] {
+        assert!(script.contains(want), "{want}");
+    }
+}

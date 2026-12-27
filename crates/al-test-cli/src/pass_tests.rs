@@ -54,3 +54,28 @@ fn an_own_environment_suite_runs_in_a_pass_of_its_own() {
         .collect();
     assert_eq!(shape, [(true, vec!["plain"]), (false, vec!["install"])]);
 }
+
+// The corpus CI runs each of these suites in a job of its own (corpus ci.yml, jobs test-install-session and
+// test-login-narrowed), each on a fresh service tier: the login code of one app never runs in the other's sessions. Two
+// suites that say `own_environment` get two passes, and each pass counts its work under a name of its own.
+#[test]
+fn two_own_environment_suites_run_in_two_passes_with_two_names() {
+    let version = version_of(vec![
+        suite_with("install", "own_environment", true),
+        suite_with("plain", "own_environment", false),
+        suite_with("narrowed", "own_environment", true),
+        suite_with("isolation", "alone", true),
+    ]);
+    let all = passes(&version);
+    let shape: Vec<(String, Vec<&str>)> = all
+        .iter()
+        .map(|(v, p)| (p.work_name(), v.suites.iter().map(|s| s.name.as_str()).collect()))
+        .collect();
+    let expected = [
+        ("main", vec!["plain"]),
+        ("suite: install", vec!["install"]),
+        ("suite: narrowed", vec!["narrowed"]),
+        ("extra apps: ", vec!["isolation"]),
+    ];
+    assert_eq!(shape, expected.map(|(name, suites)| (name.to_string(), suites)));
+}

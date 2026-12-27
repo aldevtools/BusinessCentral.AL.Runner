@@ -36,7 +36,7 @@ impl Describe for Value {
             Value::Null => "an unassigned Variant".into(),
             Value::Unknown(why) => format!("an unknown value ({why})"),
             Value::SqlCount(_) => "a SQL counter value".into(),
-            Value::PlaceholderSize(m, _) => format!("the byte size of {}", crate::rendered_text::shown(m)),
+            Value::PlaceholderSize(n) => format!("the byte size of {}", crate::rendered_text::shown(&n.mark)),
             Value::Boolean(b) => format!("Boolean {b}"),
             Value::Integer(i) => format!("Integer {i}"),
             Value::BigInteger(i) => format!("BigInteger {i}"),
@@ -150,12 +150,15 @@ impl Describe for LibraryValue {
     fn describe(&self) -> String {
         match self {
             LibraryValue::ClearedStream => "a cleared stream".into(),
-            LibraryValue::ClosedRecordRef => "a closed RecordRef".into(),
+            LibraryValue::ClosedRecordRef(_) => "a closed RecordRef".into(),
             LibraryValue::EmptiedRef(e) => match e {
                 crate::value::EmptiedRef::ClearedAssignedKeyRef | crate::value::EmptiedRef::OtherKeyRef => {
                     "a cleared KeyRef".into()
                 }
-                crate::value::EmptiedRef::ZeroOpenedRecordRef => "a RecordRef after Open(0)".into(),
+                crate::value::EmptiedRef::FieldRef => "a FieldRef emptied by Clear or an assignment".into(),
+                crate::value::EmptiedRef::ZeroOpenedRecordRef | crate::value::EmptiedRef::ZeroOpenedOtherForm => {
+                    "a RecordRef after Open(0)".into()
+                }
                 crate::value::EmptiedRef::ClearedOpenRecordRef => "a cleared RecordRef".into(),
                 crate::value::EmptiedRef::OtherRecordRef => {
                     "a RecordRef emptied by Clear or Open(0) and not opened again".into()
@@ -189,11 +192,11 @@ impl Describe for LibraryValue {
             LibraryValue::TestHttpResponse(_) => "TestHttpResponseMessage".into(),
             LibraryValue::Version(_) => "Version".into(),
             LibraryValue::ErrorInfo(_) => "ErrorInfo".into(),
-            LibraryValue::Json(_) => "a JSON node".into(),
+            LibraryValue::Json(_) | LibraryValue::JsonVar(_) => "a JSON node".into(),
             LibraryValue::Xml(_) => "an XML node".into(),
             LibraryValue::XmlList(..) => "XmlNodeList".into(),
             LibraryValue::XmlAttrs(_) => "XmlAttributeCollection".into(),
-            LibraryValue::XmlNameTable => "XmlNameTable".into(),
+            LibraryValue::XmlNameTable(_) => "XmlNameTable".into(),
             LibraryValue::XmlReadOptions { .. } => "XmlReadOptions".into(),
             LibraryValue::XmlWriteOptions { .. } => "XmlWriteOptions".into(),
             LibraryValue::File(_) => "File".into(),
@@ -212,6 +215,7 @@ impl Describe for Scalar {
             Scalar::Raw(t) => format!("the JSON number {t}"),
             Scalar::Infinite { .. } => "an infinite JSON number".into(),
             Scalar::Val(v) => v.describe(),
+            Scalar::Double(d) => Value::Decimal(*d).describe(),
         }
     }
 }
@@ -346,6 +350,7 @@ pub(crate) mod tests {
             by_value_ref_source: Default::default(),
             globals: Default::default(),
             unpinned_buffer: None,
+            uncreated_import: Default::default(),
             view_assumptions: Default::default(),
             buffer_assumption: None,
             failed_insert_id: false,
@@ -472,7 +477,7 @@ pub(crate) mod tests {
     /// A RecordRef an `Open` or a `Get` left not open after `Clear` or `Open(0)` (`EmptiedRef::OtherRecordRef`) is not described
     /// as one `Clear` emptied while it was open.
     #[test]
-    fn emptied_recordrefs_are_told_apart() {
+    fn emptied_refs_are_told_apart() {
         use crate::value::EmptiedRef;
         assert_eq!(
             LibraryValue::EmptiedRef(EmptiedRef::ClearedOpenRecordRef).describe(),
@@ -481,6 +486,10 @@ pub(crate) mod tests {
         assert_eq!(
             LibraryValue::EmptiedRef(EmptiedRef::OtherRecordRef).describe(),
             "a RecordRef emptied by Clear or Open(0) and not opened again"
+        );
+        assert_eq!(
+            LibraryValue::EmptiedRef(EmptiedRef::FieldRef).describe(),
+            "a FieldRef emptied by Clear or an assignment"
         );
     }
 }

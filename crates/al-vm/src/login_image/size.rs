@@ -76,12 +76,7 @@ fn plain_heap(p: &Plain) -> usize {
         Plain::Text(t) | Plain::Code(t) | Plain::TextConst(t, _) => t.audited_str().len(),
         Plain::DateFormula(s) => s.len(),
         Plain::Option(_, names) => names.iter().map(|n| size_of::<String>() + n.len()).sum(),
-        Plain::CaptionedOption(c) => c
-            .members
-            .iter()
-            .chain(c.captions.iter())
-            .map(|n| size_of::<String>() + n.len())
-            .sum(),
+        Plain::CaptionedOption(c) => c.members.iter().map(|n| size_of::<String>() + n.len()).sum(),
         Plain::Unknown(s) => s.len(),
         Plain::Null
         | Plain::Boolean(_)
@@ -172,12 +167,13 @@ fn library_heap(l: &LibraryNode) -> usize {
         LibraryNode::RecordId { name, key, .. } => name.len() + all(key),
         LibraryNode::UserNameFieldRef { value, .. } => value.as_ref().map_or(0, String::len),
         LibraryNode::Json(j) => j.heap_bytes(),
+        LibraryNode::XmlNameTable(t) => t.heap_bytes(),
         LibraryNode::Empty(_)
+        | LibraryNode::JsonVar(_)
         | LibraryNode::ClearedStream
         | LibraryNode::XmlNodeOfUnassignedElement
-        | LibraryNode::ClosedRecordRef
+        | LibraryNode::ClosedRecordRef(_)
         | LibraryNode::HandedContext
-        | LibraryNode::XmlNameTable
         | LibraryNode::SystemTable(_)
         | LibraryNode::RecordIdNoTable(_)
         | LibraryNode::Version(_)

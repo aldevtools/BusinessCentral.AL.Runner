@@ -19,7 +19,7 @@ use al_builtins::native::Signal;
 use al_builtins::record_op::RecordOp;
 
 /// "API Webhook Subscription".
-const API_WEBHOOK_SUBSCRIPTION: u32 = 2_000_000_095;
+pub(crate) const API_WEBHOOK_SUBSCRIPTION: u32 = 2_000_000_095;
 /// Base Application's "API Webhook Notification Mgt.", whose `GetDatabaseTableTriggerSetup` reads it.
 const API_WEBHOOK_NOTIFICATION_MGT: u32 = 6153;
 

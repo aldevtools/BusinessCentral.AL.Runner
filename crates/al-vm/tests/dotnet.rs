@@ -2172,7 +2172,7 @@ fn the_declared_result_types_match_the_registry() {
             // Needs the Access Control table; al-test-cli tests/platform_tables.rs runs it.
             "IsPermissionSetAssigned" => continue,
             // Need streams; tests/gzip.rs runs them.
-            "GZipStream" | "CopyTo" | "Dispose" | "Close" => continue,
+            "GZipStream" | "CopyTo" | "Read" | "Dispose" | "Close" => continue,
             // Need other runtime objects; tests/host/bitmap.rs runs them.
             "Bitmap" | "Save" | "FromImage" | "FillEllipse" | "FromHtml" | "SolidBrush" => continue,
             // Need an exception object; tests/host/last_error_object.rs runs them.

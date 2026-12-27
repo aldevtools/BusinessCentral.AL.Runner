@@ -50,6 +50,14 @@ pub struct Subscriber {
     pub element: String,
 }
 
+impl Subscriber {
+    /// Whether it receives a raised event: a static one, or a `Manual` one while `bound` says an instance of its
+    /// codeunit is.
+    pub fn can_run(&self, bound: impl Fn(usize) -> bool) -> bool {
+        !self.manual || bound(self.object)
+    }
+}
+
 /// An `[IntegrationEvent]` / `[BusinessEvent]` / `[InternalEvent]` routine.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Publisher {
@@ -426,7 +434,9 @@ impl Registry {
         event: &str,
     ) -> ById {
         let heads = program.objects.heads();
-        // Only the bare id is measured; `Codeunit::<id>` does not compile in BC (must-not-compile 3216): it refuses as on main.
+        // Only the bare id is measured. BC compiles no `Codeunit::<id>` (must-not-compile 3216), and al-sema refuses it in a
+        // workspace app (alcodes/subscriber_publisher_id.rs). A dependency app is not judged: there the text after `::` is
+        // `written`, so the ids handled below keep that handling and any other id binds its publisher (`publisher_of`).
         if let Some(p) = bare.and_then(|id| by_id_as_name(&program.apps, o, (ObjKind::Codeunit, id), event)) {
             return ById::AsName(p.codeunit.1);
         }
@@ -1117,10 +1127,15 @@ impl Registry {
     }
 
     pub fn is_subscribed(&self, object: usize, event: &str) -> bool {
+        self.is_heard(object, event, |_| true)
+    }
+
+    /// [`Registry::is_subscribed`], counting a `Manual` subscriber only while `bound` says an instance of its codeunit is.
+    pub fn is_heard(&self, object: usize, event: &str, bound: impl Fn(usize) -> bool) -> bool {
         self.note_assumed_event(object, event);
         self.subscribers
             .get(&(object, event.to_string()))
-            .is_some_and(|v| !v.is_empty())
+            .is_some_and(|v| v.iter().any(|s| s.can_run(&bound)))
             || self.missing.contains_key(&(object, event.to_string()))
     }
 
@@ -1280,6 +1295,11 @@ impl Registry {
         self.by_id_codeunit.contains(&(object, routine))
     }
 
+    /// Whether any subscriber is one of [`Registry::is_by_id_codeunit`].
+    pub fn has_by_id_codeunit(&self) -> bool {
+        !self.by_id_codeunit.is_empty()
+    }
+
     /// The publisher object that subscriber attribute `a` of routine `r` of object `oi` (kind `kind` named in its first argument)
     /// is bound to, for `event`: the object the compile resolved its publisher name to in the subscriber's file (`ir::PublisherRef`,
     /// al-sema `Workspace::subscriber_publisher`), a shell never. `Some(None)`: no object of the program. `None`: the subscriber is
@@ -1418,6 +1438,12 @@ pub fn split_args(attribute: &str) -> Vec<String> {
 /// (`Microsoft.Foundation.Company."Company-Initialize"` is `Company-Initialize`), and whether
 /// there was a namespace. Dots inside quotes belong to the name.
 pub(crate) fn publisher_name(written: &str) -> (String, bool) {
+    let parts = publisher_parts(written);
+    (parts.last().cloned().unwrap_or_default(), parts.len() > 1)
+}
+
+/// The written publisher name as its namespace segments and name, each unquoted.
+pub(crate) fn publisher_parts(written: &str) -> Vec<String> {
     let mut parts = Vec::new();
     let mut cur = String::new();
     let mut quoted = false;
@@ -1432,8 +1458,7 @@ pub(crate) fn publisher_name(written: &str) -> (String, bool) {
         }
     }
     parts.push(cur);
-    let qualified = parts.len() > 1;
-    (unquote(parts.last().map_or("", |p| p.as_str())), qualified)
+    parts.iter().map(|p| unquote(p)).collect()
 }
 
 /// The text of a name argument: `'On Foo'` → `On Foo` (`''` is an

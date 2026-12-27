@@ -342,18 +342,19 @@ fn a_session_that_sleeps_is_refused() {
     );
 }
 
-/// An `Error` of AL code with the text of the `ModuleInfo` read's exception is not that exception: with no Record handed over
-/// only the read's error is measured, and the text never decides (assumption `failed-session-rolls-back`).
+/// An `Error` of AL code with the text of the `ModuleInfo` read's exception is not that exception: the text never decides, and
+/// with no Record handed over it ends as any literal `Error` does (assumption `failed-session-rolls-back`). Measured on real
+/// BC 28.5 with this codeunit in a standalone probe app, standalone-probe-11383-11439-expectations-c259e14ef160, cell
+/// ErrorWithTheReadsText: `StartSession` answers true, the session is no longer active and the caller has no last error.
 #[test]
 fn an_al_error_with_the_text_of_the_module_info_read_is_not_that_error() {
     let r = results();
     let read = of(&r, "ReadAfterFailedLookup");
     assert_eq!(read.1, Outcome::Pass, "{r:?}");
     assert!(read.2.contains(&"failed-session-rolls-back"), "{read:?}");
-    assert!(
-        matches!(&of(&r, "ErrorWithTheReadsText").1, Outcome::NotRun(m) if m.contains("an error in the new session")),
-        "{r:?}"
-    );
+    let same_text = of(&r, "ErrorWithTheReadsText");
+    assert_eq!(same_text.1, Outcome::Pass, "{r:?}");
+    assert!(same_text.2.contains(&"failed-session-rolls-back"), "{same_text:?}");
 }
 
 /// A number taken in a session stays taken whether the session ends with `Error` or with the `ModuleInfo` read's error

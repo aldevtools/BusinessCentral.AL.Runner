@@ -43,7 +43,11 @@ impl Workspace {
     /// What the publisher name `parts` (namespace segments and name, or one numeric id) of kind `kind` names from `file`, as indexes
     /// into `objects` (the indexes of the program the compile makes).
     ///
-    /// The candidates are [`Self::publisher_candidates`]. None: [`PublisherRef::NotVisible`]. One: [`PublisherRef::Only`].
+    /// A qualified name that `Codeunit::Ns.Name` resolves to the object of a package without AL source
+    /// ([`Self::unsourced_object_id`]) names no loaded object: [`PublisherRef::NotVisible`], whatever loaded objects have the
+    /// name in other namespaces (ADR-013, amendment 2026-12-26).
+    ///
+    /// Else the candidates are [`Self::publisher_candidates`]. None: [`PublisherRef::NotVisible`]. One: [`PublisherRef::Only`].
     /// Several: [`PublisherRef::Picked`] or [`PublisherRef::PickedAssumed`] when [`Self::pick_twin`] names one, else
     /// [`PublisherRef::Unpicked`].
     pub fn subscriber_publisher(
@@ -53,6 +57,9 @@ impl Workspace {
         parts: &[String],
         sub: &Subscription,
     ) -> PublisherRef {
+        if parts.len() > 1 && self.unsourced_object_id(file, kind, parts).is_some() {
+            return PublisherRef::NotVisible;
+        }
         let twins = self.publisher_candidates(file, kind, parts);
         let index = |i: usize| i as u32;
         match twins.as_slice() {
@@ -102,7 +109,7 @@ impl Workspace {
             .copied()
             .filter(|&i| self.sees(app, self.objects[i].app))
             .collect();
-        self.without_moved_stubs(None, visible)
+        self.without_moved_stubs(None, false, visible)
     }
 
     /// The one of `twins` picked when the twins `file`'s app cannot access are no candidates: alc leaves out an

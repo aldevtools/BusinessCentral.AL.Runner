@@ -37,6 +37,7 @@ const DOTNET_REWRITTEN: u32 = 1 << 15;
 const NEVER_LOADED_INSERT: u32 = 1 << 16;
 const TEMP_READ: u32 = 1 << 17;
 const CALL_STACK_TEXT: u32 = 1 << 18;
+const DOTNET_AHEAD: u32 = 1 << 19;
 
 /// Appends every field of `b`.
 pub(crate) fn put(b: &BlobBuf, out: &mut Vec<u8>) {
@@ -60,6 +61,7 @@ pub(crate) fn put(b: &BlobBuf, out: &mut Vec<u8>) {
         file,
         dotnet_view,
         dotnet_rewritten,
+        dotnet_ahead,
         assigned_unsaved,
         assigned_write,
         unread_content,
@@ -71,8 +73,10 @@ pub(crate) fn put(b: &BlobBuf, out: &mut Vec<u8>) {
         content_edits,
         shared_pos,
         line_breaks,
-        // A link between live buffers (`stream_live_view`): a baseline has no reader, so the bytes form keeps none.
+        // Links between live buffers (`stream_live_view`, `BlobBuf::replaced`): a baseline has no reader and no unsaved value,
+        // so the bytes form keeps none.
         live_view: _,
+        replaced: _,
         // Runtime state of a `File`'s streams: a baseline keeps none of it, so the bytes form keeps none either.
         file_streams: _,
     } = b;
@@ -98,6 +102,7 @@ pub(crate) fn put(b: &BlobBuf, out: &mut Vec<u8>) {
         (*utf16_binary, UTF16_BINARY),
         (*call_stack_text, CALL_STACK_TEXT),
         (*dotnet_rewritten, DOTNET_REWRITTEN),
+        (*dotnet_ahead, DOTNET_AHEAD),
     ];
     put_u32(out, flags.iter().filter(|(on, _)| *on).map(|(_, bit)| bit).sum());
     match written_base {
@@ -180,6 +185,7 @@ pub(crate) fn read(r: &mut Reader) -> Option<BlobBuf> {
         file: on(FILE),
         dotnet_view,
         dotnet_rewritten: on(DOTNET_REWRITTEN),
+        dotnet_ahead: on(DOTNET_AHEAD),
         assigned_unsaved: on(ASSIGNED_UNSAVED),
         assigned_write,
         unread_content: on(UNREAD_CONTENT),
@@ -201,6 +207,7 @@ pub(crate) fn read(r: &mut Reader) -> Option<BlobBuf> {
         },
         line_breaks: LineBreakHistory::read(r)?,
         live_view: Default::default(),
+        replaced: Default::default(),
         file_streams: Default::default(),
     })
 }
@@ -264,6 +271,7 @@ impl BlobBuf {
             file,
             dotnet_view,
             dotnet_rewritten,
+            dotnet_ahead,
             assigned_unsaved,
             assigned_write,
             unread_content,
@@ -276,6 +284,8 @@ impl BlobBuf {
             shared_pos,
             line_breaks,
             live_view,
+            // A link to a live buffer, on no bytes form.
+            replaced: _,
             // Runtime state of a `File`'s streams, on no bytes form and left out of the comparison like the bytes form.
             file_streams: _,
         } = self;
@@ -302,6 +312,7 @@ impl BlobBuf {
             ("file", *file == other.file),
             ("dotnet_view", *dotnet_view == other.dotnet_view),
             ("dotnet_rewritten", *dotnet_rewritten == other.dotnet_rewritten),
+            ("dotnet_ahead", *dotnet_ahead == other.dotnet_ahead),
             ("assigned_unsaved", *assigned_unsaved == other.assigned_unsaved),
             ("assigned_write", *assigned_write == other.assigned_write),
             ("unread_content", *unread_content == other.unread_content),
@@ -360,6 +371,7 @@ mod tests {
             file: true,
             dotnet_view: 9,
             dotnet_rewritten: true,
+            dotnet_ahead: true,
             assigned_unsaved: true,
             assigned_write: AssignedWrite::NeverInsertedEmpties,
             unread_content: true,
@@ -373,6 +385,7 @@ mod tests {
             line_breaks,
             // A copy stands in no view, so the set buffer keeps the default: the one field this test cannot set apart.
             live_view: Default::default(),
+            replaced: Default::default(),
             // The `File` stream state is runtime-only, on no bytes form: the round-trip leaves it at its default too.
             file_streams: Default::default(),
         }
@@ -418,6 +431,7 @@ mod tests {
                 "file",
                 "dotnet_view",
                 "dotnet_rewritten",
+                "dotnet_ahead",
                 "assigned_unsaved",
                 "assigned_write",
                 "unread_content",
@@ -443,7 +457,7 @@ mod tests {
         let all = a.differing_fields(&crate::stream::new_blob().borrow());
         assert_eq!(
             all.len(),
-            30,
+            31,
             "every field of the set buffer but `live_view` and the `File` stream state is apart from a new one's: {all:?}"
         );
     }
