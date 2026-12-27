@@ -1972,36 +1972,61 @@ const COPILOT_ASK: &str = "[TryFunction] local procedure Ask(var A: Boolean; var
 const COPILOT_VARS: &str =
     "A: Boolean; B: Boolean; D: Dictionary of [Text, Text]; T: Text; V: List of [Text]; N: Integer;";
 
-/// The shape of the install code: both settings only reach a telemetry dimension, and the code after it runs.
-#[test]
-fn copilot_geo_values_that_only_reach_telemetry_let_the_code_go_on() {
-    let body = "Ask(A, B); D.Add('g', Format(A)); D.Add('e', Format(B)); \
-        Session.LogMessage('X1', 'm', Verbosity::Normal, DataClassification::SystemMetadata, TelemetryScope::All, D); \
-        N := 7; exit(Format(N));";
-    let r = run_extra(cfg(&no_host()), COPILOT_VARS, body, ": Text", COPILOT_ASK, |_| ());
-    assert_eq!(text(r), "7");
+/// Runs `body` after `COPILOT_ASK` on a host that is compared with the measured server (`measured`: the identifier
+/// al-test-cli sets) in `environment`.
+fn run_copilot(measured: Option<&str>, environment: al_host::Environment, body: &str) -> Ran {
+    let body = format!("Ask(A, B); {body}");
+    let (program, blocked, oi, ri) = compile_extra(COPILOT_VARS, &body, ": Text", COPILOT_ASK);
+    let engine = Engine::with_dotnet(program, blocked, cfg(&no_host()));
+    let host = al_host::Host::default()
+        .with_measured_application_identifier(measured.map(str::to_string))
+        .in_environment(environment);
+    let mut s = Session::with_host(engine, host);
+    let inst = s.instance(oi);
+    let result = s.call(oi, ri, inst, vec![]).map(|(v, _)| v);
+    Ran {
+        result,
+        session: Some(s),
+    }
 }
 
-/// Every use a test can observe refuses and names the setting.
+/// The measured server answers False for both settings (assumption `copilot-geo-measured-server`): the values are
+/// ordinary Booleans, on every call.
 #[test]
-fn copilot_geo_values_refuse_every_observable_use() {
-    for body in [
-        "if A then N := 1; exit('');",
-        "if not A then N := 1; exit('');",
-        "if A = true then N := 1; exit('');",
-        "if A and B then N := 1; exit('');",
-        "Error('%1', A);",
-        "Message('%1', A); exit('');",
-        "T := Format(A); Error(T);",
-        "T := Format(A); Message(T); exit('');",
-        "T := Format(A); if T = 'Yes' then N := 1; exit('');",
-        "T := Format(A); N := StrLen(T); exit('');",
-        "D.Add('g', Format(A)); if D.Get('g') = 'Yes' then N := 1; exit('');",
-        "D.Add('g', Format(A)); V := D.Values(); if V.Contains('Yes') then N := 1; exit('');",
+fn copilot_geo_values_are_false_on_the_measured_server() {
+    for (body, expected) in [
+        ("if A then N := 1; exit(Format(N));", "0"),
+        ("if not A then N := 1; exit(Format(N));", "1"),
+        ("if B then N := 1; exit(Format(N));", "0"),
+        ("if A or B then N := 1; exit(Format(N));", "0"),
+        ("Ask(A, B); exit(Format(A) + Format(B));", "NoNo"),
+        ("D.Add('g', Format(A)); exit(D.Get('g'));", "No"),
+        (
+            "D.Add('g', Format(A)); Session.LogMessage('X1', 'm', Verbosity::Normal, \
+             DataClassification::SystemMetadata, TelemetryScope::All, D); exit('on');",
+            "on",
+        ),
     ] {
-        let body = format!("Ask(A, B); {body}");
-        let r = run_extra(cfg(&no_host()), COPILOT_VARS, &body, ": Text", COPILOT_ASK, |_| ());
-        assert!(unsupported(&r).contains("ALCopilotFunctions.IsWithinGeo"), "{body}");
+        let r = run_copilot(Some("FIN"), al_host::Environment::Saas, body);
+        assert_eq!(text(r), expected, "{body}");
+    }
+}
+
+/// Every other environment has no measured value and refuses the call.
+#[test]
+fn copilot_geo_values_refuse_outside_the_measured_server() {
+    for (measured, environment) in [
+        (None, al_host::Environment::Saas),
+        (None, al_host::Environment::OnPrem),
+        (Some("FIN"), al_host::Environment::OnPrem),
+    ] {
+        let r = run_copilot(measured, environment, "exit('');");
+        assert_eq!(
+            unsupported(&r),
+            "DotNet Microsoft.Dynamics.Nav.Service.CopilotApi.AL.ALCopilotFunctions.IsWithinGeo: a member the \
+             runtime does not implement for a registry type (never forwarded to .NET, ADR-014 section 1)",
+            "{measured:?} {environment:?}"
+        );
     }
 }
 
