@@ -43,6 +43,20 @@ codeunit 79100 "Pad Fill Neighbors"
     end;
 
     [Test]
+    procedure VariantHoldingARecordBound()
+    var
+        Row: Record "Pad Fill Row" temporary;
+        Fill: Variant;
+        Result: Text;
+    begin
+        Row.SetRange(TextValue, 'x');
+        Fill := Row.GetRangeMin(TextValue);
+        Result := 'ab'.PadLeft(4, Fill);
+        if Result <> 'xxab' then
+            Error('%1', Result);
+    end;
+
+    [Test]
     procedure IntegerFill()
     var
         Result: Text;
@@ -304,20 +318,6 @@ codeunit 79100 "Pad Fill Neighbors"
            (GetLastErrorText() <> 'The expression Variant cannot be type-converted to a Char value.')
         then
             Error('%1 | %2', GetLastErrorCode(), GetLastErrorText());
-    end;
-
-    [Test]
-    procedure VariantHoldingARecordBound()
-    var
-        Row: Record "Pad Fill Row" temporary;
-        Fill: Variant;
-        Result: Text;
-    begin
-        Row.SetRange(TextValue, 'x');
-        Fill := Row.GetRangeMin(TextValue);
-        Result := 'ab'.PadLeft(4, Fill);
-        if Result <> 'xxab' then
-            Error('%1', Result);
     end;
 
     // The refused shapes run last: a test after a refused one is flagged.
