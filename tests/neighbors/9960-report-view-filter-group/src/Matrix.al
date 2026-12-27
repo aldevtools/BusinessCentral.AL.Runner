@@ -95,6 +95,37 @@ report 70991 "NFG Matrix Temp"
     end;
 }
 
+report 70996 "NFG Temp Unread"
+{
+    UseRequestPage = false;
+    ProcessingOnly = true;
+    dataset
+    {
+        dataitem(Row; "NFG Row")
+        {
+            UseTemporary = true;
+            DataItemTableView = sorting(Id) where(Status = const(Released));
+            trigger OnAfterGetRecord()
+            begin
+                Log.Add('unread ' + Format(Id));
+            end;
+        }
+    }
+    trigger OnPreReport()
+    var
+        i: Integer;
+    begin
+        for i := 1 to 5 do begin
+            Row.Id := i;
+            Row.Status := i mod 2;
+            Row.Insert();
+        end;
+    end;
+
+    var
+        Log: Codeunit "NFG Log";
+}
+
 report 70993 "NFG Matrix From"
 {
     UseRequestPage = false;
@@ -435,5 +466,14 @@ codeunit 70994 "NFG Matrix Tests"
         Rep.SetTableView(Row);
         Rep.Run();
         Verify('added row 5 2={Status: Released, Amt: >20} n=2 key=Kind,Id; added row 3 2={Status: Released, Amt: >20} n=2 key=Kind,Id; ');
+    end;
+
+    // No method reads filter group 2 of the temporary item: the rows do not depend on the group, so the pass stays clean.
+    [Test]
+    procedure TemporaryItemNotRead()
+    begin
+        Seed();
+        Report.Run(Report::"NFG Temp Unread");
+        Verify('unread 1; unread 3; unread 5; ');
     end;
 }

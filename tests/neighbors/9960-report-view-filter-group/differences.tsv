@@ -21,7 +21,6 @@ NFG Tests::RunTwiceOther	PINNED corpus:"PA Report Contracts"/ReportVariable_RunT
 NFG Tests::LinkedChildAndFlowFilter	PINNED corpus:"BTS Scope Page Tests"/Report_Run_Plain the link stays in group 4
 NFG Tests::TemporaryItem	ASSUMED report-item-view-filters (corpus PR 2708: Report_ItemView_TemporaryItem_IsInFilterGroup2)
 NFG Tests::RequestRun	PINNED corpus:"BTS Scope Page Tests"/Report_Run_Plain the group; how the request page shows the filter is not asserted
-NFG Tests::RequestParametersThenRun	PINNED corpus:"BTS Scope Page Tests"/Report_Run_Plain pins the group only. That the second call runs is main's answer; BC raises an error there (corpus PR 2708: Report_RunAfterRunRequestPage_ObjectHasBeenRun)
 NFG Tests::AddedItem	ASSUMED report-item-view-filters (corpus PR 2708: Report_ItemView_ItemOfReportExtension_IsInFilterGroup2)
 NFG Tests::Page	PINNED corpus:"BTS Scope Page Tests"/Report_Run_Plain page without a view of its own
 NFG Tests::Pagevar	PINNED corpus:"BTS Scope Page Tests"/Report_Run_Plain page without a view of its own
@@ -49,7 +48,6 @@ NFG Tests::SetTableViewGroup2SameField	ASSUMED report-item-view-filters (corpus 
 NFG Tests::SetTableViewGroup2SameFieldSameValue	ASSUMED report-item-view-filters (corpus PR 2708: Report_ItemView_SetTableViewGroup2SameField_ViewReplacesFilter)
 NFG By Value Tests::SetTableViewGroup2SameFieldByValue	ASSUMED report-item-view-filters (corpus PR 2708: Report_ItemView_SetTableViewGroup2SameField_ViewReplacesFilter)
 NFG By Value Tests::SetTableViewGroup2SameFieldSameValueByValue	ASSUMED report-item-view-filters (corpus PR 2708: Report_ItemView_SetTableViewGroup2SameField_ViewReplacesFilter)
-NFG Gate Tests::RequestParametersOfHandedView	ASSUMED report-item-view-filters (corpus PR 2708: Report_RunRequestPage_ItemView_PageShowsGroup2ParametersOmitIt)
 NFG Matrix Tests::SetTableViewNoOverlap	PINNED corpus:"BTB Report Event Tests"/Sender_NoTableViewFilter_SetRecFilterSetTableView
 NFG Matrix Tests::SetTableViewNoOverlapThenWrite	PINNED corpus:"BTB Report Event Tests"/Sender_NoTableViewFilter_SetRecFilterSetTableView
 NFG Matrix Tests::SetTableViewOtherField	PINNED corpus:"BVH Hand On Tests"/B_ReportSender_HandOn_Group2AndKey
@@ -69,7 +67,7 @@ NFG Matrix Tests::ReportProcedureNarrowerFilterThenWrite	ASSUMED report-item-vie
 NFG Matrix Tests::ReportProcedureTwoOverlapsAndOtherField	ASSUMED report-item-view-filters (corpus PR 2708: Report_ItemView_ProcedureWriteBeforeRun_IsGone)
 NFG Matrix Tests::ReportProcedureEveryFieldOverlaps	ASSUMED report-item-view-filters (corpus PR 2708: Report_ItemView_ProcedureWriteBeforeRun_IsGone)
 NFG Matrix Tests::ReportProcedureSameFieldGroup0	PINNED corpus:"BTB Report Event Tests"/Sender_NoTableViewFilter_SetRecFilterSetTableView main drops a filter of a procedure in group 0
-NFG Matrix Tests::ViewHandedFromAnotherReport	ASSUMED report-item-view-filters (corpus PR 2708: Report_ItemView_ViewHandedFromAnotherReport_IsReplacedOnTheSameField)
+NFG Matrix Tests::ViewHandedFromAnotherReport	PINNED corpus:"BTS Scope Page Tests"/Report_Run_Plain the view sits in filter group 2; the identical view another report hands over changes nothing there
 NFG Matrix Tests::SetTableViewThenReportProcedure	ASSUMED report-item-view-filters (corpus PR 2708: Report_ItemView_ProcedureWriteAfterSetTableView_TheCallersFilterCounts)
 NFG Matrix Tests::RunTwiceIdenticalSetTableView	ASSUMED report-item-view-filters (corpus PR 2708: Report_Run_Twice_ItemViewIsSetAgain)
 NFG Matrix Tests::RunTwiceDifferentSetTableView	ASSUMED report-item-view-filters (corpus PR 2708: Report_Run_Twice_ItemViewIsSetAgain)
@@ -84,11 +82,7 @@ NFG Origin Tests::SetRecFilterOtherByValue	PINNED corpus:"BVV By Value View Test
 NFG Origin Tests::PageSourceTableViewSame	PINNED corpus:"BVV By Value View Tests"/ByValue_Group2Filter the filter of the page's own view took the place of the handed one
 NFG Origin Tests::SetViewOtherXmlPort	PINNED corpus:"BTS Scope Page Tests"/Report_Run_Plain SetView in group 2 replaces the view there; the XmlPort reads the rows of the one filter left
 NFG Origin Tests::SetRecFilterOtherXmlPort	PINNED corpus:"BTS Scope Page Tests"/Report_Run_Plain SetRecFilter in group 2 replaces the view there; the XmlPort reads the rows of the one filter left
-NFG Origin Request Tests::RequestPageTwiceIdenticalSetTableView	REFUSED a data item filter in a filter group other than 0 in the request page parameters
-NFG Origin Request Tests::RequestPageTwiceDifferentSetTableView	REFUSED a data item filter in a filter group other than 0 in the request page parameters
-NFG Origin Request Tests::RequestPageTwiceReportProcedure	REFUSED a data item filter in a filter group other than 0 in the request page parameters
-NFG Origin Request Tests::RequestPageTwiceReportProcedureIdentical	REFUSED a data item filter in a filter group other than 0 in the request page parameters
-NFG Origin Request Tests::ReportProcedureCancelledPageThenParameters	REFUSED a data item filter in a filter group other than 0 in the request page parameters
+NFG Origin Request Tests::ReportProcedureCancelledPageThenParameters	ASSUMED report-item-view-filters (corpus PR 2708: Report_ItemView_ProcedureWriteBeforeRun_IsGone) for the first start; that the second call runs is main's answer, BC raises an error there (Report_SecondCallAfterCancelledRunRequestPage_ObjectHasBeenRun)
 NFG Origin Request Tests::ReportProcedureCancelledPageThenRun	ASSUMED report-item-view-filters (corpus PR 2708: Report_ItemView_ProcedureWriteBeforeRun_IsGone) for the first start; that the second call runs is main's answer, BC raises an error there (Report_SecondCallAfterCancelledRunRequestPage_ObjectHasBeenRun)
 NFG Origin Request Tests::CancelledPageThenResetThenParameters	ASSUMED report-item-view-filters (corpus PR 2708: Report_ItemView_ProcedureWriteBeforeRun_IsGone) for the first start; that the second call runs is main's answer, BC raises an error there (Report_SecondCallAfterCancelledRunRequestPage_ObjectHasBeenRun)
 NFG Origin Request Tests::CancelledPageThenSetTableViewThenParameters	ASSUMED report-item-view-filters (corpus PR 2708: Report_ItemView_ProcedureWriteBeforeRun_IsGone) for the first start; that the second call runs is main's answer, BC raises an error there (Report_SecondCallAfterCancelledRunRequestPage_ObjectHasBeenRun)
