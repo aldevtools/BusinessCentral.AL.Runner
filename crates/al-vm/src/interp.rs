@@ -121,6 +121,7 @@ impl Session {
             }
             r => r?,
         };
+        let ret = self.get_into_field(id, args, &values, ret, ret_used, f)?;
         let back = match (receiver, recv) {
             (Some(ir::Arg::Ref(p)), Some(v)) => {
                 let unchanged = before.is_some_and(|b| b.identical(&v));
@@ -153,9 +154,6 @@ impl Session {
         f: &mut Frame,
     ) -> Result<(), Signal> {
         al_builtins::text::check_unaudited()?;
-        if f.bound_fields.is_some() {
-            self.var_decimal_builtin_back(id, args, values, f)?;
-        }
         if let Some((p, v, unchanged)) = recv {
             let how = if unchanged {
                 Store::HandedBack
@@ -812,24 +810,9 @@ impl Session {
                     // call's), else none.
                     let proc_xrec = self.table_proc_xrec(object, &rc, f);
                     let caller_xrec = match &proc_xrec {
-                        crate::records::ProcXrec::Shared(x) | crate::records::ProcXrec::SharedReadOnly(x) => {
-                            Some(x.clone())
-                        }
-                        _ => None,
-                    };
-                    // Under a nested Validate the procedure may read the shared xRec, not change it: other values, another view
-                    // (`XrecView`: filters, marks, key, sort), or a first assignment (the `assigned` mark set where it was clear,
-                    // which `AreFieldsLoaded` reads) refuse on every way out.
-                    let read_only = match &proc_xrec {
-                        crate::records::ProcXrec::SharedReadOnly(x) => {
-                            let xs = x.borrow();
-                            Some((
-                                x.clone(),
-                                xs.fields.clone(),
-                                crate::records::XrecView::of(&xs),
-                                xs.assigned,
-                            ))
-                        }
+                        crate::records::ProcXrec::Shared(x)
+                        | crate::records::ProcXrec::SharedPinned(x)
+                        | crate::records::ProcXrec::SharedAssumed(x) => Some(x.clone()),
                         _ => None,
                     };
                     let handle = Rc::as_ptr(&rc) as usize;
@@ -851,10 +834,9 @@ impl Session {
                         (crate::records::ProcXrec::PlainWith(fields), Some(Some(x))) => {
                             x.borrow_mut().fields.clone_from(fields);
                         }
-                        (crate::records::ProcXrec::PlainMarked(fields, mark, read_under), Some(Some(x))) => {
+                        (crate::records::ProcXrec::PlainMarked(fields, read_under), Some(Some(x))) => {
                             let mut x = x.borrow_mut();
                             x.fields.clone_from(fields);
-                            x.unpinned_buffer = *mark;
                             x.buffer_assumption = Some((*read_under).into());
                         }
                         (crate::records::ProcXrec::OfWriteCall(call, place), Some(Some(x))) => {
@@ -870,27 +852,16 @@ impl Session {
                     } else {
                         false
                     };
-                    if let Some(x) = &caller_xrec {
-                        self.shared_proc_xrec.push(x.clone());
-                    }
+                    let shared = self.enter_shared_proc(&proc_xrec);
                     let r = self.finish_call(object, routine, inst.clone(), args, values, try_call, f);
                     if pushed {
                         let left = self.plain_proc_xrec.pop();
                         self.left_rename_rest_call(left);
                     }
-                    if caller_xrec.is_some() {
-                        self.shared_proc_xrec.pop();
+                    if shared {
+                        self.leave_shared_xrec();
                     }
                     Self::leave_record(&inst, saved);
-                    if let Some((x, fields, view, assigned)) = read_only {
-                        let xs = x.borrow();
-                        if (xs.assigned && !assigned)
-                            || !crate::records::XrecView::of(&xs).same(&view)
-                            || !Self::same_values(&xs.fields, &fields)
-                        {
-                            return Err(Signal::unsupported(crate::records::XREC_CHANGED_UNDER_NESTED_VALIDATE));
-                        }
-                    }
                     return r;
                 }
                 // A query procedure runs with the query it was called on as its own state.
@@ -1802,9 +1773,10 @@ impl Session {
     fn write_record_field(
         &mut self,
         rc: &Rc<RefCell<al_builtins::value::RecordState>>,
-        pos: usize,
+        (base, pos): (&ir::Place, usize),
         v: Value,
         how: Store,
+        f: &Frame,
     ) -> Result<(), Signal> {
         let assign = how.assigns();
         self.buffer_connection_check(rc)?;
@@ -1813,9 +1785,8 @@ impl Session {
             _ => crate::consistent_marks::BufferWrite::Other,
         };
         self.note_write_after_consistent(rc, write);
-        // The range check of the measured writers (`ops::field_write_range`); a `var` argument's write-back
-        // (`Store::CallBack`; BC checks at the `:=` inside the callee, `FieldWrite::VarArgument` in
-        // `var_decimal_field.rs`) and a builtin's keep main's store.
+        // The range check of an assignment (`ops::field_write_range`). A `var` argument's write-back (`Store::CallBack`)
+        // was checked at the write inside the callee, a `Get` into the field before its write-back (`var_decimal_field.rs`).
         if let Value::Decimal(d) = &v {
             let write = match how {
                 Store::Assign => Some(ops::FieldWrite::Assign),
@@ -1823,7 +1794,7 @@ impl Session {
                 _ => None,
             };
             if let Some(write) = write {
-                self.decimal_field_range(rc, pos, *d, write)?;
+                self.decimal_field_range(rc, pos, *d, write, || self.pinned_holder(base, f))?;
             }
         }
         let mut r = rc.borrow_mut();
@@ -1863,7 +1834,7 @@ impl Session {
     }
 
     /// `value`, a Validate's new value of field `pos` of `rec`, after the range check (`ops::field_write_range`): an AL
-    /// `Validate` and `FieldRef.Validate` are the measured sites; every other site keeps main's store.
+    /// `Validate`, also with a Variant, and `FieldRef.Validate`; every other site keeps main's store.
     pub(crate) fn range_checked(
         &self,
         site: Option<&crate::records::ValidateSite>,
@@ -1871,34 +1842,31 @@ impl Session {
         pos: usize,
         value: Value,
     ) -> Result<Value, Signal> {
-        let write = match site {
-            Some(crate::records::ValidateSite::AlRecordValidate) => ops::FieldWrite::Validate,
-            Some(crate::records::ValidateSite::FieldRef) => ops::FieldWrite::FieldRefValidate,
-            _ => return Ok(value),
-        };
-        if let Value::Decimal(d) = &value {
-            self.decimal_field_range(rec, pos, *d, write)?;
+        use crate::records::ValidateSite as Site;
+        if let Value::Decimal(d) = &value
+            && matches!(
+                site,
+                Some(Site::AlRecordValidate | Site::AlRecordValidateVariant | Site::FieldRef)
+            )
+        {
+            self.decimal_field_range(rec, pos, *d, ops::FieldWrite::Other, || false)?;
         }
         Ok(value)
     }
 
-    /// The range check of `write` putting `d` into field `pos` of `rec` (`ops::field_write_range`): the value is tested
-    /// first, the field's kind (stored, and the record temporary or not) only for a value past the range.
+    /// The range check of `write` putting `d` into field `pos` of `rec` (`ops::field_write_range`); `route_pinned` as in
+    /// `ops::WrittenField`.
     pub(crate) fn decimal_field_range(
         &self,
         rec: &Rc<RefCell<al_builtins::value::RecordState>>,
         pos: usize,
         d: rust_decimal::Decimal,
         write: ops::FieldWrite,
+        route_pinned: impl FnOnce() -> bool,
     ) -> Result<(), Signal> {
-        ops::field_write_range(d, write, || {
-            let r = rec.borrow();
-            let stored = self.engine.program.objects[r.table as usize]
-                .table
-                .as_ref()
-                .and_then(|s| s.fields.get(pos))
-                .is_some_and(|f| f.stored);
-            stored.then_some(r.temporary)
+        ops::field_write_range(d, write, self.global_language(), || ops::WrittenField {
+            route_pinned: route_pinned(),
+            ..self.written_field(&rec.borrow(), pos)
         })
     }
 
@@ -2092,7 +2060,7 @@ impl Session {
                 ops::convert(v, &ty)?
             };
             return match self.read(base, f)? {
-                Value::Record(rc) => self.write_record_field(&rc, *pos, v, how),
+                Value::Record(rc) => self.write_record_field(&rc, (base, *pos), v, how, f),
                 other => Err(Signal::unsupported(format!("field of {}", other.describe()))),
             };
         }

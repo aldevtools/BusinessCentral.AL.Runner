@@ -856,7 +856,7 @@ pub(crate) fn call_may_write_global(body: &[Stmt], is_slot: &dyn Fn(&Place) -> b
 }
 
 /// Whether `body` calls ClearAll, which resets every global of the object.
-fn calls_clear_all(body: &[Stmt]) -> bool {
+pub(crate) fn calls_clear_all(body: &[Stmt]) -> bool {
     let mut found = false;
     al_ir::types::for_each_expr_post(body, &mut |e| {
         found |= matches!(e, Expr::Builtin { id, .. } if *id == al_builtins::builtin_id::ids::SYSTEM_CLEARALL_1);
