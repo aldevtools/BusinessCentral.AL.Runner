@@ -76,9 +76,17 @@ fn a_part_whose_triggers_are_all_measured_runs() {
 #[test]
 fn a_document_shaped_as_an_order_page_runs() {
     let measured = src(AGR);
-    let trigger = |t: &str| ("\n}\npageextension 50405", format!("\n    {t}\n}}\npageextension 50405"));
+    let trigger = |t: &str| {
+        (
+            "\n}\npageextension 50405",
+            format!("\n    {t}\n}}\npageextension 50405"),
+        )
+    };
     for (from, to) in [
-        ("PageType = Document;", "PageType = Document; RefreshOnActivate = true;".to_string()),
+        (
+            "PageType = Document;",
+            "PageType = Document; RefreshOnActivate = true;".to_string(),
+        ),
         ("SubPageLink = ", "UpdatePropagation = Both; SubPageLink = ".to_string()),
         trigger("trigger OnInit() begin end;"),
         trigger("trigger OnDeleteRecord(): Boolean begin CurrPage.SaveRecord(); exit(true); end;"),
