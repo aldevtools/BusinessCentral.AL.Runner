@@ -85,7 +85,8 @@ impl Session {
         let host = st.borrow().host.as_ref().map(|(h, _)| h.upgrade());
         match (self.page_type(st), host) {
             (Some(al_ir::PageType::List | al_ir::PageType::Worksheet), None) => true,
-            (Some(al_ir::PageType::ListPart), Some(Some(host))) => match self.page_type(&host) {
+            (Some(al_ir::PageType::Other(kind)), Some(Some(host))) if kind == "listpart" => match self.page_type(&host)
+            {
                 Some(al_ir::PageType::Card) => true,
                 Some(al_ir::PageType::Document) => !self.page_rec(st).borrow().temporary,
                 _ => false,
@@ -108,7 +109,11 @@ impl Session {
         let (above, end) = {
             let split = &st.borrow().split;
             let (place, blanks) = split.place();
-            let above = split.rows[..split.cur.min(split.rows.len())].iter().rev().flatten().next();
+            let above = split.rows[..split.cur.min(split.rows.len())]
+                .iter()
+                .rev()
+                .flatten()
+                .next();
             (above.cloned(), split.cur + (blanks - place) as usize + 1)
         };
         let Some(above) = above else { return Ok(()) };
