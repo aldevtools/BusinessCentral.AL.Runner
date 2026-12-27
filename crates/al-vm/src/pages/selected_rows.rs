@@ -46,7 +46,7 @@ impl Session {
         let typed = st.borrow().dirty;
         let found = self.page_go_to_key_captions(st, key)?;
         let mut selected = std::mem::take(&mut st.borrow_mut().selected_rows);
-        if matches!(found, Value::Boolean(true)) && self.is_landed_part(st)? {
+        if matches!(found, Value::Boolean(true)) && self.is_landed_part(st) {
             let row = self.row_key(&self.page_rec(st))?;
             if !typed {
                 selected = vec![row];

@@ -335,7 +335,7 @@ impl Session {
             above.push(self.read_window_row(child)?);
         }
         // A linked part of a lookup leaves that read pending (`landed_part_reads.rs`).
-        if !above.is_empty() && !self.is_landed_part(child)? {
+        if !above.is_empty() && !self.is_landed_part(child) {
             rec.borrow_mut().fields = found.clone().into();
             self.populate_current(child)?;
         }

@@ -218,3 +218,57 @@ fn a_descending_view_reads_again_from_its_row_down() {
     let got = calls_on_lookup("Lookup.HostCtl.SetValue(1)", "OK", changes);
     assert!(got.contains("PF=< |"), "{got}");
 }
+
+const UNFILTERED: (&str, &str) = ("Lookup.Lines.Filter.SetFilter(Doc, DocFilter);", "");
+
+/// `GoToKey` straight after the open leaves no read of its own next to the pending one: none on the row read last, one on another.
+/// BC 28.5, the matrix of runner PR 12109: NAPP3E/GTKF_SEL2_OK_3 `GTKF=1[] SEL2[2R1 2sel ...`, NAPP3E/GTKL_SEL2_OK_3
+/// `GTKL=1[] SEL2[2R3 2R3 2sel ...`.
+#[test]
+fn a_go_to_key_after_the_open_leaves_one_pending_read() {
+    let act_after = |line: &str| {
+        let step = format!("Lookup.Lines.GoToKey('S1', {line}); Lookup.Lines.PartAct.Invoke()");
+        calls_on_lookup(&step, "OK", &[LINES_IN_PRIMARY_KEY, UNFILTERED])
+    };
+    let first = act_after("1");
+    assert!(first.starts_with("filter [] step [PR S1/1 | pAct |"), "{first}");
+    let second = act_after("2");
+    assert!(
+        second.starts_with("filter [] step [PR S1/2 | PR S1/2 | pAct |"),
+        "{second}"
+    );
+}
+
+/// The open of a descending part with OnFindRecord and without row triggers steps back over the rows above the one it lands on,
+/// and its moves ask the page nothing. BC 28.5, the matrix of runner PR 12109: NDPP2E/GTKL_SEL2_OK_3
+/// `open[... 2F=><:11 2N1=0:1 2N-1=-1:2 2N-1=-1:3 2N-1=0:3] GTKL=1[]`, NDPP2E/V2_OK_1 `2N1=0:1 2N-1=0:1`.
+#[test]
+fn a_descending_part_without_row_triggers_steps_back_at_the_open() {
+    let descending = [
+        (
+            " SubPageView = sorting(Cust);",
+            " SubPageView = sorting(Doc, \"Line No.\") order(descending);",
+        ),
+        (
+            "trigger OnAfterGetRecord() begin Log.Add('PR ' + Rec.Doc + '/' + Format(Rec.\"Line No.\")); end;",
+            "",
+        ),
+        (
+            "\"SP Line\"; Editable = false;",
+            "\"SP Line\"; SourceTableView = where(Cust = filter(< 99)); Editable = false;",
+        ),
+    ];
+    let opened = |more: &[(&str, &str)]| {
+        let mut changes = descending.to_vec();
+        changes.extend_from_slice(&[UNFILTERED, ("begin\n        Log.Take();", "begin")]);
+        changes.extend_from_slice(more);
+        calls_on_lookup("", "OK", &changes)
+    };
+    let three = opened(&[]);
+    assert!(three.contains("PF=>< | PN1=0 | PN-1=-1 | PN-1=-1 | PN-1=0]"), "{three}");
+    let one = opened(&[("AddLine('S1', 2, 1); AddLine('S2', 1, 1); ", "")]);
+    assert!(one.contains("PF=>< | PN1=0 | PN-1=0]"), "{one}");
+    let moves = "Lookup.Lines.GoToKey('S2', 1); Lookup.Lines.Last(); Lookup.Lines.First()";
+    let moved = calls_on_lookup(moves, "OK", &[&descending[..], &[UNFILTERED]].concat());
+    assert!(moved.contains("step [] "), "{moved}");
+}

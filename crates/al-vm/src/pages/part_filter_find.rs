@@ -180,7 +180,7 @@ impl Session {
             return Ok(false);
         };
         let rec = self.page_rec(st);
-        let served = self.lookup_part_reads(&host, st, control)?
+        let served = self.lookup_part_reads(&host, st, control)
             // An editable part is measured with rows only (ALook and AEdit cells of runner PR 12109, `AEdit_Zok`).
             && (flag_denied(&self.engine(), st.borrow().object as usize, "Editable")?
                 || self.first_view_row_key(st)?.is_some());
@@ -291,7 +291,7 @@ impl Session {
     }
 
     /// The facts of the pages of `linked_part_lands_at_start`: part `st` is the part control `control` of `host`.
-    pub(super) fn linked_part_of_lookup(&self, host: &St, st: &St, control: usize) -> Result<bool, Signal> {
+    pub(super) fn linked_part_of_lookup(&self, host: &St, st: &St, control: usize) -> bool {
         let engine = self.engine();
         let triggers_among = |p: &St, names: &[&str]| {
             page_of(&engine, p)
@@ -299,7 +299,7 @@ impl Session {
                 .iter()
                 .all(|(t, _)| names.contains(&t.as_str()))
         };
-        Ok(Self::part_host_opened(st) == Some((false, PageMode::Edit, true, true))
+        Self::part_host_opened(st) == Some((false, PageMode::Edit, true, true))
             && self.page_type(host) == Some(&ir::PageType::ListPlus)
             && self.page_type(st) == Some(&ir::PageType::Other("listpart".into()))
             && triggers_among(host, &LOOKUP_HOST_TRIGGERS)
@@ -308,7 +308,7 @@ impl Session {
             && (self.declares(st, "onfindrecord") || self.declares(st, "onaftergetrecord"))
             && self.linked_by_fields_only(host, control)
             && self.unextended_unsubscribed(host)
-            && self.unextended_unsubscribed(st))
+            && self.unextended_unsubscribed(st)
     }
 
     /// Whether `calls`, the test's calls on the ListPlus `page` and its parts, are calls the cells of

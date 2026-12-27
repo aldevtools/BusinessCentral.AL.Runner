@@ -634,6 +634,9 @@ impl Session {
                 // RK_DescKind_Find_1Rows, AL Runner issue 5738). The step back stops after a window of 20 rows above the row it opened
                 // on and asks no more (RK_DescKind_FindNext_21Rows, _25Rows `open` ends with `N(-1)=-1:41;`, _20Rows with
                 // `N(-1)=-1:39;N(-1)=0:39;`); First reads the rest (`first_above_the_find_list_window`).
+                if st.borrow().host.is_some() {
+                    assume(Assumption::LinkedPartFilterLanding);
+                }
                 let mut above = Vec::new();
                 let mut top_unread = false;
                 while self.nav_next(st, -1)? {
@@ -1601,7 +1604,7 @@ impl Session {
         // and on a linked part of a lookup whose `Last` read that end just before (`landed_part_reads.rs`).
         let whole_find_view = st.borrow().window.read_to_end
             && st.borrow().window.whole
-            && (self.filtered_find_list_without_row_triggers(st) || self.is_landed_part(st)?);
+            && (self.filtered_find_list_without_row_triggers(st) || self.is_landed_part(st));
         if how == PageMethod::Last && grows {
             self.grow_block_last(st, by_last)?;
             return Ok(Some(true));
@@ -1826,16 +1829,18 @@ impl Session {
     /// does not hold, with the whole view held, answers false and stays without asking the page (corpus branch
     /// al-runtime-rs-staging-qc eca98051, corpus:"LT QC Find View Tests"/ViewList_GoToKey `gotokey_2 = No:1`, empty logs).
     fn go_to_key_find_without_row_triggers(&mut self, st: &St, want: &[Value]) -> Result<Option<bool>, Signal> {
+        // A linked part of a lookup goes to a row it holds the same way (runner PR 12109, NAPP2E/GTKL_SEL2_OK_3 `GTKL=1[]`).
+        let landed = self.is_landed_part(st);
         let find_only_view = !self.declares(st, "onnextrecord") && self.filtered_find_list_without_row_triggers(st);
         if !(self.declares(st, "onfindrecord") && self.declares(st, "onnextrecord") || find_only_view)
             || self.declares(st, "onaftergetrecord")
             || self.declares(st, "onaftergetcurrrecord")
             || !self.is_list(st)
-            || st.borrow().host.is_some()
+            || st.borrow().host.is_some() && !landed
             || st.borrow().cursor != Cursor::Row
             || st.borrow().draft
             || st.borrow().stale
-            || !st.borrow().window.from_start
+            || !(st.borrow().window.from_start || landed)
             || st.borrow().window.is_empty()
             || st.borrow().window.holds_over_a_load()
         {
@@ -1847,7 +1852,17 @@ impl Session {
             let shown = st.borrow().window[i].shown.clone();
             rec.borrow_mut().fields = shown.into();
             self.set_xrec(st);
+            if landed {
+                assume(Assumption::LinkedPartFilterLanding);
+            }
             return Ok(Some(true));
+        }
+        // No cell holds a key the part does not hold.
+        if landed {
+            return match rec.borrow().ascending {
+                true => Ok(None),
+                false => Self::descending_find_move_unpinned(),
+            };
         }
         if !st.borrow().window.holds_a_load() || st.borrow().window.eof {
             // With OnNextRecord too, on a descending filtered view of a List page, a key it does not hold answers false and asks

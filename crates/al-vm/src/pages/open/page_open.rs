@@ -1,4 +1,5 @@
 use super::super::platform_close::Evidence;
+use super::super::state::row_block::fills_a_load;
 use super::*;
 use al_builtins::record_op::RecordOp;
 
@@ -819,7 +820,9 @@ impl Session {
         (self.find_page_filtered_view(st) || self.sorted_find_list_pinned(st))
             && !self.declares(st, "onaftergetrecord")
             && !self.declares(st, "onaftergetcurrrecord")
-            && (self.page_rec(st).borrow().ascending || self.descending_find_list_pinned(st))
+            && (self.page_rec(st).borrow().ascending
+                || self.descending_find_list_pinned(st)
+                || self.follows_lookup_rule(st))
     }
 
     /// A List page (not a part), Editable = false, with OnFindRecord and a SourceTableView without a WHERE part: the shape of writer
@@ -853,7 +856,8 @@ impl Session {
 
     /// A move (First, Last, Next, Previous, GoToKey) on a list with OnFindRecord, a descending filtered SourceTableView and no row
     /// trigger: the rows it lands on are pinned (corpus:"LT QC Find View Tests"/DescList_OpenAndWalk `first = Yes:5`, `walk = 5,3,1`), whether
-    /// the page is asked for them is not: refused.
+    /// the page is asked for them is not: refused. A linked part of a lookup that holds less than one load asks nothing (runner PR
+    /// 12109, round 4: NDPP2E/FIRST2_SEL2_OK_3 `FIRST2=1[]`); on a full load the second `First` cell differs, so it stays refused.
     pub(in crate::pages) fn refuse_descending_filtered_find_move(&self, st: &St) -> Result<(), Signal> {
         if self.is_list(st)
             && self.find_page_filtered_view(st)
@@ -861,12 +865,17 @@ impl Session {
             && !self.declares(st, "onaftergetcurrrecord")
             && !self.page_rec(st).borrow().ascending
             && !self.descending_find_list_pinned(st)
+            && !(self.follows_lookup_rule(st) && !fills_a_load(st.borrow().window.len()))
         {
-            return unsupported(
-                "a move on a list with OnFindRecord and a descending filtered SourceTableView (whether the page is asked is not pinned)",
-            );
+            return Self::descending_find_move_unpinned();
         }
         Ok(())
+    }
+
+    pub(in crate::pages) fn descending_find_move_unpinned<T>() -> Result<T, Signal> {
+        unsupported(
+            "a move on a list with OnFindRecord and a descending filtered SourceTableView (whether the page is asked is not pinned)",
+        )
     }
 
     /// Whether the page's SourceTableView has a WHERE part.

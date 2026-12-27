@@ -26,32 +26,35 @@ use al_builtins::page_op::PageMethod;
 
 impl Session {
     /// The parts of the page tree of `st` that follow the rule, first part first.
-    fn landed_parts(&self, st: &St) -> Result<Vec<St>, Signal> {
+    fn landed_parts(&self, st: &St) -> Vec<St> {
         let (host, _) = Self::tree_root(st);
-        if !host.borrow().lookup {
-            return Ok(Vec::new());
-        }
         let h = host.borrow();
-        let mut landed = Vec::new();
-        for (_, part) in h.parts.iter().chain(h.hidden_parts.iter()) {
-            if self.is_landed_part(part)? {
-                landed.push(part.clone());
-            }
+        if !h.lookup {
+            return Vec::new();
         }
-        Ok(landed)
+        let parts = h.parts.iter().chain(h.hidden_parts.iter());
+        parts
+            .map(|(_, part)| part)
+            .filter(|p| self.is_landed_part(p))
+            .cloned()
+            .collect()
     }
 
     /// Whether `st` is a part on a stored row that follows the rule.
-    pub(super) fn is_landed_part(&self, st: &St) -> Result<bool, Signal> {
+    pub(super) fn is_landed_part(&self, st: &St) -> bool {
+        Self::on_stored_row(st) && self.follows_lookup_rule(st)
+    }
+
+    /// Whether `st` is a part that follows the rule, also while its open reads the rows.
+    pub(super) fn follows_lookup_rule(&self, st: &St) -> bool {
         let (host, control) = Self::tree_root(st);
-        let Some(control) = control else { return Ok(false) };
-        Ok(Self::on_stored_row(st) && self.lookup_part_reads(&host, st, control)?)
+        control.is_some_and(|control| self.lookup_part_reads(&host, st, control))
     }
 
     /// The page facts of the rule, on a host whose test made no call that ends it.
-    pub(super) fn lookup_part_reads(&self, host: &St, part: &St, control: usize) -> Result<bool, Signal> {
+    pub(super) fn lookup_part_reads(&self, host: &St, part: &St, control: usize) -> bool {
         let ended = host.borrow().lookup_reads_ended || host.borrow().tree_calls_unknown;
-        Ok(!ended && self.linked_part_of_lookup(host, part, control)?)
+        !ended && self.linked_part_of_lookup(host, part, control)
     }
 
     fn on_stored_row(part: &St) -> bool {
@@ -115,7 +118,7 @@ impl Session {
 
     /// A filter landed the part `st`: the client selects its row.
     pub(super) fn landed_part_after_filter(&mut self, st: &St) -> Result<(), Signal> {
-        if self.is_landed_part(st)? {
+        if self.is_landed_part(st) {
             self.select_row_landed_on(st)?;
         }
         Ok(())
@@ -123,7 +126,7 @@ impl Session {
 
     /// `Last()` on the part `st` starts; whether the part follows the rule. A full load asks for its end first.
     pub(super) fn landed_part_before_last(&mut self, st: &St) -> Result<bool, Signal> {
-        if !self.is_landed_part(st)? {
+        if !self.is_landed_part(st) {
             return Ok(false);
         }
         let asks = self.load_without_end(st);
@@ -139,7 +142,7 @@ impl Session {
     /// OnValidate asked for (ULP1R/F_NEXT_M3_OK_3).
     pub(super) fn landed_part_saved(&mut self, st: &St) -> Result<(), Signal> {
         use PageMethod as M;
-        if !self.is_landed_part(st)? {
+        if !self.is_landed_part(st) {
             return Ok(());
         }
         let (host, _) = Self::tree_root(st);
@@ -171,7 +174,7 @@ impl Session {
 
     /// OK, the end and the error of the handler run the pending reads, the last part first (TP3R/F_G_OK_3 `2R1 R1`).
     pub(super) fn read_rows_filter_left(&mut self, st: &St) -> Result<(), Signal> {
-        let landed = self.landed_parts(st)?;
+        let landed = self.landed_parts(st);
         landed.iter().rev().try_for_each(|part| self.read_pending_row(part))
     }
 
@@ -179,7 +182,7 @@ impl Session {
     /// (TP3R/F_G_CA_3 `R1 F=:11 R1 2R1 2F=:11 2R1`), wherever the part stands (P3R/F_NEXT_CA_2 `F=:12 R2`).
     pub(super) fn landed_parts_at_close(&mut self, st: &St, action: &str) -> Result<(), Signal> {
         if action == "Cancel" {
-            for part in self.landed_parts(st)? {
+            for part in self.landed_parts(st) {
                 // The value the test typed is saved before the row is read again (P3R/F_PSET_CA_1 `saved=1/0/1`).
                 self.save_row(&part)?;
                 self.read_pending_row(&part)?;
@@ -190,7 +193,7 @@ impl Session {
         }
         // The close hands the server the row the part stands on, also when nothing is read there: the selection after a `Next` onto
         // the row read last names that row (P1R/F_NEXT_OK_2 `sel{Line No.: 2}`), not the one `server_row_lag.rs` keeps while the page is open.
-        for part in self.landed_parts(st)? {
+        for part in self.landed_parts(st) {
             let mut p = part.borrow_mut();
             (p.server_lag, p.row_unread) = (None, false);
         }
@@ -207,12 +210,12 @@ impl Session {
     pub(super) fn landed_parts_before_call(&mut self, st: &St, call: Option<TestCall>) -> Result<(), Signal> {
         let Some(call) = call else { return Ok(()) };
         Self::selection_before_call(st, call, Self::invokes_close(st));
-        let landed = self.landed_parts(st)?;
+        let landed = self.landed_parts(st);
         if landed.is_empty() {
             return Ok(());
         }
         if call == TestCall::Other(PageMethod::Invoke) {
-            let own = self.is_landed_part(st)?;
+            let own = self.is_landed_part(st);
             let due = landed.iter().filter(|p| !own || Rc::ptr_eq(p, st));
             return match Self::invokes_close(st) {
                 true => Ok(()),
@@ -248,7 +251,7 @@ impl Session {
     fn ends_landing(&mut self, st: &St, landed: &[St], call: TestCall) -> Result<bool, Signal> {
         use PageMethod as M;
         let full = landed.iter().any(|p| self.load_without_end(p));
-        let own = self.is_landed_part(st)?;
+        let own = self.is_landed_part(st);
         Ok(match call {
             TestCall::Read | TestCall::Write(_) | TestCall::Page(M::Filter | M::OK | M::Cancel) => false,
             TestCall::Other(M::SetFilter | M::Editable | M::Enabled | M::Visible) => false,
@@ -271,7 +274,7 @@ impl Session {
     /// Whether the part `st` stands on the first row of its view: `Previous()` answers No there and asks
     /// OnNextRecord nothing.
     pub(super) fn landed_part_on_first_row(&mut self, st: &St) -> Result<bool, Signal> {
-        if !self.is_landed_part(st)? {
+        if !self.is_landed_part(st) {
             return Ok(false);
         }
         let s = st.borrow();
@@ -286,7 +289,7 @@ impl Session {
     /// from there on, then the rows above it, which leaves the read of its own row pending again (QP3R/F_NEXT_HACT_OK_3). After an
     /// action of the host and after an Update of the host or the part (UHP3R/F_M2_OK_3, ULP3R/F_M2_OK_3).
     pub(super) fn landed_part_reads_again(&mut self, part: &St) -> Result<bool, Signal> {
-        if part.borrow().dirty || !self.is_landed_part(part)? {
+        if part.borrow().dirty || !self.is_landed_part(part) {
             return Ok(false);
         }
         assume(Assumption::LinkedPartFilterLanding);
@@ -306,7 +309,7 @@ impl Session {
     /// The own action of the part `st` ran. A part that follows the rule reads its row and then its rows again, with an Update in the
     /// action or without, with OnFindRecord or without (P3R/F_PACT_OK_3, P1R/F_PACT_OK_3, UHP3R/F_PUPD_OK_3); true then.
     pub(super) fn landed_part_after_own_action(&mut self, st: &St) -> Result<bool, Signal> {
-        if !self.is_landed_part(st)? {
+        if !self.is_landed_part(st) {
             return Ok(false);
         }
         // On the only row of a part without OnFindRecord the action read it already (P1R/F_PACT_OK_1 `R1 pAct R1 R1`).
@@ -323,7 +326,7 @@ impl Session {
         if st.borrow().host.is_some() || st.borrow().running_action.is_none() {
             return Ok(());
         }
-        for part in self.landed_parts(st)? {
+        for part in self.landed_parts(st) {
             if part.borrow().refresh.asked_by_update() {
                 self.read_row_asked_for(&part)?;
                 part.borrow_mut().refresh.cancel();
@@ -338,7 +341,7 @@ impl Session {
         if st.borrow().host.is_some() || !matches!(call, Some(TestCall::Write(_))) {
             return Ok(());
         }
-        for part in self.landed_parts(st)? {
+        for part in self.landed_parts(st) {
             if part.borrow().refresh.asked_by_update() {
                 self.landed_part_reads_again(&part)?;
             }
@@ -350,7 +353,7 @@ impl Session {
     /// what is read. The host's action and an Update in the OnValidate of a page variable read again. The save of the host's row
     /// before the action (QP3R/F_SFLD_HACT_OK_3) and the same value in the linked field (QP3R/F_SLNK_SLNK_OK_3) read nothing.
     pub(super) fn landed_part_keeps_link(&mut self, host: &St, part: &St) -> Result<bool, Signal> {
-        if !self.is_landed_part(part)? {
+        if !self.is_landed_part(part) {
             return Ok(false);
         }
         let (call, on_host) = match host.borrow().tree_calls.last() {
