@@ -261,7 +261,7 @@ fn view_as_measured(r: &RecordState) -> bool {
 
 impl Session {
     /// [`table_code_names_xrec`] of table object `table`, computed once per table.
-    pub(super) fn table_code_names_xrec(&self, table: usize) -> bool {
+    pub(crate) fn table_code_names_xrec(&self, table: usize) -> bool {
         let program = &self.engine.program;
         *self.engine.table_facts[table]
             .xrec_named

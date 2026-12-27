@@ -23,6 +23,8 @@ pub(super) struct ClientList {
     at: usize,
     /// The stored row with the values the page shows for it, when the view had it.
     stored: Option<WindowRow>,
+    /// A move dropped a row. No cell steps back from the first place after that.
+    dropped: bool,
 }
 
 impl ClientList {
@@ -66,6 +68,7 @@ impl Session {
                 items: Vec::new(),
                 at: 0,
                 stored,
+                dropped: false,
             };
         };
         let mut items: Vec<Item> = held.into_iter().map(Item::Row).collect();
@@ -73,7 +76,12 @@ impl Session {
         if stored.is_some() && eof {
             items.push(Item::Line);
         }
-        ClientList { items, at, stored }
+        ClientList {
+            items,
+            at,
+            stored,
+            dropped: false,
+        }
     }
 
     /// A move in the list; gives its answer.
@@ -82,7 +90,7 @@ impl Session {
     /// |---|---|---|
     /// | Next | the line | false, nothing runs |
     /// | Next | a row | lands on the next place; the line shows once |
-    /// | Previous | the first place | false, nothing runs |
+    /// | Previous | the first place | false, nothing runs; refused after a move dropped a row |
     /// | Previous | another place | lands on the one before; the line shows twice |
     /// | First | the first place | nothing runs; true on a row |
     /// | First | another place | lands on the first; the line shows twice, then the answer is false |
@@ -103,7 +111,8 @@ impl Session {
         let (to, shows) = match how {
             Next if on_line => return Ok(false),
             Next => (list.at + 1, 1),
-            Previous if list.at == 0 => return Ok(false),
+            Previous if list.at == 0 && !list.dropped => return Ok(false),
+            Previous if list.at == 0 => return unsupported(UPDATE_ON_NO_ROW),
             Previous => (list.at - 1, 2),
             First if list.at == 0 => return Ok(!on_line),
             First => (0, 2),
@@ -176,9 +185,11 @@ impl Session {
                 let left = left.borrow().fields.to_vec();
                 self.client_read(st, line, &left)?;
                 list.items.remove(to);
+                list.dropped = true;
                 to = to.saturating_sub(1);
             } else if how == PageMethod::Next && matches!(list.items.get(to + 1), Some(Item::Line)) {
                 list.items.remove(to);
+                list.dropped = true;
             } else {
                 return unsupported(UPDATE_ON_NO_ROW);
             }

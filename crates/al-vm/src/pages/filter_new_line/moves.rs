@@ -155,6 +155,27 @@ impl Session {
         Ok(view.rows.swap_remove(end))
     }
 
+    /// Whether code that a value typed on the line of `New()` runs, or the save and the steps after it, can see the row the new
+    /// one was started from. That row is Rec's xRec and nothing else of the new row, so without such code the step answers as
+    /// before these rules and takes no id.
+    pub(super) fn typed_value_sees_start(&mut self, st: &St, i: usize) -> Result<bool, Signal> {
+        let rec = self.page_rec(st);
+        let table = self.table(&rec)?;
+        for event in ["onbeforevalidateevent", "onaftervalidateevent"] {
+            for field in &table.fields {
+                if self.listened(&table, event, Some(&field.name))? {
+                    return Ok(true);
+                }
+            }
+        }
+        Ok(self.validate_reads_row(st, i)
+            || self.row_triggers_read_xrec(st)
+            || self.others_run_row_triggers(st)
+            || self.close_reads_row(st)
+            || self.table_code_names_xrec(table.object as usize)
+            || self.key_can_be_filled_on_insert(st, &rec)?)
+    }
+
     /// `New()`. From a line below rows the page starts its new row from the last row of the view, whose values are the xRec of
     /// OnNewRecord, and the line stays the one of these rules (the `_New_First_Next`, `_New_Next` and `_New_Nothing` cells;
     /// BC 28.5, some of these cells are in corpus pull request 2937: the e_ cells). From a row, on a page of `FilterLine::main_refuses`, it starts it from

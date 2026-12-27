@@ -71,7 +71,7 @@ pub struct FilterLine {
     running: bool,
     /// The page stands on the line where it stood on a row before these rules (`below_rows`), and nothing saw that yet: after
     /// a SetValue without a refresh (`plain_set_value`), or a refresh of `id_or_owed`. The next call that sees the line takes
-    /// the id; a step without a rule leaves the line and takes none, except on a line of `New()`, where every step takes it.
+    /// the id; a step without a rule leaves the line and takes none, except on a line of `New()` (`typed_value_sees_start` for a typed value).
     owes_id: bool,
     /// The write log when the last call ended.
     writes: WriteLogMark,
@@ -303,8 +303,12 @@ impl Session {
             TestCall::Write(_) if matches!(line.stood, Stood::Started(_)) => false,
             _ => on_line && change && !types_field && matches!(control, Some(ControlTarget::Control(_))),
         };
-        // The id New() owes: every step takes it, a typed value and one that leaves the line as well.
-        if on_line && matches!(line.stood, Stood::Started(_)) && line.owes_id {
+        // The id New() owes: every step takes it, one that leaves the line as well, and a typed value where code can see it.
+        let unseen_value = match call {
+            TestCall::Write(i) if types_field => !self.typed_value_sees_start(st, i)?,
+            _ => false,
+        };
+        if on_line && matches!(line.stood, Stood::Started(_)) && line.owes_id && !unseen_value {
             assume(Assumption::ListHeaderFilterNewLine);
         }
         let rec = self.page_rec(st);
