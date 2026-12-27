@@ -791,6 +791,58 @@ codeunit 50000 "T" { Subtype = Test;
     passes(&o, "CopyNothing");
 }
 
+/// Corpus PR 2687, codeunit "WB6 Rename Company Tests": a `Rename` of a record that `ChangeCompany` or
+/// `RecordRef.Open` moved to another company moves that company's links of a per-company table, and every link of
+/// another table. A pass that moved or left a link is flagged; one with no link at all is clean.
+#[test]
+fn a_rename_in_another_company_moves_that_companys_links() {
+    let src = r#"table 50001 "Host" { fields { field(1; "No."; Integer) { } } keys { key(PK; "No.") { Clustered = true; } } }
+table 50002 "Shared" { DataPerCompany = false; fields { field(1; "No."; Integer) { } } keys { key(PK; "No.") { Clustered = true; } } }
+codeunit 50000 "T" { Subtype = Test;
+  local procedure Company() var C: Record Company; L: Record "Record Link"; H: Record "Host"; S: Record "Shared"; begin
+    if not C.Get('OTHER CO') then begin C.Name := 'OTHER CO'; C.Insert(); end;
+    L.DeleteAll(); H.DeleteAll(); S.DeleteAll(); H.ChangeCompany('OTHER CO'); H.DeleteAll(); end;
+  local procedure Other(var H: Record "Host") begin H.ChangeCompany('OTHER CO'); H."No." := 1; H.Insert(); end;
+  local procedure Link(Id: RecordId; Tag: Text; Co: Text) var L: Record "Record Link"; begin
+    L."Record ID" := Id; L.URL1 := Tag; L.Company := Co; L."Link ID" := 0; L.Insert(); end;
+  local procedure Keys() T: Text var L: Record "Record Link"; begin
+    if L.FindSet() then repeat T += L.URL1 + '@' + Format(L."Record ID") + ';'; until L.Next() = 0; end;
+  local procedure Expect(Want: Text) begin if Keys() <> Want then Error('links %1', Keys()); end;
+  [Test] procedure NoLinks() var H: Record "Host"; begin Company(); Other(H); H.Rename(2); Expect(''); end;
+  [Test] procedure EveryCompany() var H, Home: Record "Host"; begin Company(); Other(H); Home."No." := 1; Home.Insert();
+    Link(H.RecordId(), 'o1', 'OTHER CO'); Link(Home.RecordId(), 'h', CompanyName()); Link(H.RecordId(), 'blank', ''); Link(H.RecordId(), 'o2', 'OTHER CO');
+    H.Rename(2); Expect('o1@Host: 2;h@Host: 1;blank@Host: 1;o2@Host: 2;'); H.Rename(3); Expect('o1@Host: 3;h@Host: 1;blank@Host: 1;o2@Host: 3;'); end;
+  [Test] procedure OnlyHomeLinks() var H, Home: Record "Host"; begin Company(); Other(H); Home."No." := 1; Home.Insert(); Home.AddLink('h', 'H');
+    H.Rename(2); Expect('h@Host: 1;'); end;
+  [Test] procedure SharedTable() var S: Record "Shared"; begin Company(); S.ChangeCompany('OTHER CO'); S."No." := 1; S.Insert();
+    Link(S.RecordId(), 'h', CompanyName()); Link(S.RecordId(), 'o', 'OTHER CO'); Link(S.RecordId(), 'blank', '');
+    S.Rename(2); Expect('h@Shared: 2;o@Shared: 2;blank@Shared: 2;'); end;
+  [Test] procedure ByRecordRef() var H: Record "Host"; R: RecordRef; K: FieldRef; begin Company(); Other(H); Link(H.RecordId(), 'o', 'OTHER CO');
+    R.Open(Database::"Host", false, 'OTHER CO'); K := R.Field(1); K.Value := 1; R.Find('='); R.Rename(2); Expect('o@Host: 2;'); R.Close();
+    R.Open(Database::"Host"); R.ChangeCompany('OTHER CO'); K := R.Field(1); K.Value := 2; R.Find('='); R.Rename(3); Expect('o@Host: 3;'); end;
+  [Test] procedure TemporaryNoLinks() var H: Record "Host" temporary; begin Company(); H.ChangeCompany('OTHER CO'); H."No." := 1; H.Insert(); H.Rename(2); Expect(''); end;
+  [Test] procedure TemporaryWithLinks() var H: Record "Host" temporary; begin Company(); H.ChangeCompany('OTHER CO'); H."No." := 1; H.Insert();
+    Link(H.RecordId(), 'o', 'OTHER CO'); H.Rename(2); end; }"#;
+    let out = ext_event_hits(src, None);
+    let get = |n: &str| out.iter().find(|(x, _, _)| x == n).cloned().expect(n);
+    const ID: &str = "rename-other-company-moves-links";
+    for t in ["NoLinks", "TemporaryNoLinks"] {
+        let (_, o, ids) = get(t);
+        assert_eq!(o, Outcome::Pass, "{t}");
+        assert!(!ids.contains(&ID), "{t} flagged");
+    }
+    for t in ["EveryCompany", "OnlyHomeLinks", "SharedTable", "ByRecordRef"] {
+        let (_, o, ids) = get(t);
+        assert_eq!(o, Outcome::Pass, "{t}");
+        assert!(ids.contains(&ID), "{t} not flagged");
+    }
+    let (_, o, _) = get("TemporaryWithLinks");
+    assert!(
+        matches!(&o, Outcome::NotRun(why) if why.contains("Rename of a temporary record in another company")),
+        "{o:?}"
+    );
+}
+
 #[test]
 fn date_and_time_zone_and_windows_language_answer_from_their_pins() {
     let o = outcomes(
