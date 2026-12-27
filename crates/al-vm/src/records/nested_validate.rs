@@ -322,11 +322,12 @@ impl Session {
     /// assumption `by-value-validate-hand-on` have (corpus PR 2060 at c8127ce14): every frame from the test method up is the
     /// frame of a codeunit (a procedure, a subscriber, a TryFunction, a ModalPageHandler, OnRun: :699-1832, :2225-2266,
     /// ByValueHandOnEdgeCells.al :1379-1402), a table (a procedure, OnInsert, OnModify, OnDelete, OnRename, a field's
-    /// OnValidate: :2489-2564, :1425-1494), or the OnAction of a page action (:2421-2466) and the procedures of that page it calls. The frames of the test runner below the test method
-    /// are not read. The answer does not depend on how many calls lie between a trigger and the statement. Kept as main answers:
-    /// a reportextension's own code, a query, an XmlPort,
-    /// and a page's OnAfterGetRecord (:1553-1573: the page whose Rec it is has no route to read while it opens, and its cells
-    /// have no filter a copy could lose).
+    /// OnValidate: :2489-2564, :1425-1494), the OnAction of a page action (:2421-2466) and the procedures of that page it calls,
+    /// or a report (a procedure or a trigger, whatever the dataset: corpus PRs 2268 and 2962, objects/report/general/
+    /// ByValueReportCaller.al and ByValueValidateReportShapes.al). The frames of the test runner below the test method are not
+    /// read. The answer does not depend on how many calls lie between a trigger and the statement. Kept as main answers:
+    /// a reportextension's own code, a query, an XmlPort, and a page's OnAfterGetRecord (:1553-1573: the page whose Rec it is
+    /// has no route to read while it opens, and its cells have no filter a copy could lose).
     fn validate_statement_has_cells(&self, depth: usize) -> bool {
         let routine_at = |i: usize| self.frames.get(i).zip(self.call_stack.get(i));
         let is_test_method = |i: usize| {
@@ -344,11 +345,7 @@ impl Session {
             };
             let object = &self.engine.program.objects[o];
             match object.kind {
-                ObjKind::Codeunit | ObjKind::Table => true,
-                // Any code of a report: a procedure, a run trigger, a data item's or a request page's trigger, whatever the
-                // dataset and whether a reportextension without code changes the report
-                // (objects/report/general/ByValueValidateReportShapes.al).
-                ObjKind::Report => true,
+                ObjKind::Codeunit | ObjKind::Table | ObjKind::Report => true,
                 // A procedure of a page called from a measured action of the same page answers as the action does.
                 ObjKind::Page => {
                     self.page_action_at(i)
