@@ -29,9 +29,9 @@ impl Session {
         if use_filters {
             // Only the filters of the current filter group show (corpus PR 2973, GetUrlFilterFieldNames.al, "GUF Filter Field
             // Names"; assumption `geturl-filter-field-names`). The served states:
-            // - current group 0, filters in groups 0, 2 and 4: GUF_Group2Filter_CurrentGroup0_NotShown,
-            //   GUF_Group4Filter_CurrentGroup0_NotShown, GUF_Groups0And2_CurrentGroup0_ShowsGroup0,
-            //   GUF_Groups0And2_SameField_ShowsGroup0;
+            // - current group 0, filters in groups 0 and 2: GUF_Group2Filter_CurrentGroup0_NotShown,
+            //   GUF_Groups0And2_CurrentGroup0_ShowsGroup0, GUF_Groups0And2_SameField_ShowsGroup0;
+            // - current group 0, filters in group 4 alone: GUF_Group4Filter_CurrentGroup0_NotShown;
             // - current group 2 with a filter in it, others only in group 0 and on other fields:
             //   GUF_CurrentGroup2_NoGroup0Filter_Shown, GUF_CurrentGroup2_ShowsGroup2Only.
             let (groups_served, main_groups, mut fields, shown) = {
@@ -44,7 +44,9 @@ impl Session {
                     .map(|f| f.field)
                     .collect();
                 let groups_served = match current {
-                    0 => r.filters.iter().all(|f| matches!(f.group, 0 | 2 | 4)),
+                    0 => {
+                        r.filters.iter().all(|f| matches!(f.group, 0 | 2)) || r.filters.iter().all(|f| f.group == 4)
+                    }
                     2 => {
                         !shown.is_empty()
                             && r.filters

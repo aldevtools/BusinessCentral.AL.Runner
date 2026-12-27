@@ -119,6 +119,46 @@ codeunit 50100 "GFN Nb Tests"
         ExpectEnd(Row, '&filter=%27Entry%20No%27%20IS%20%271..9%27');
     end;
 
+    // Current group 0 with filters in group 4 and another group: no cell, refused as on main.
+    [Test]
+    procedure CurrentGroup0FiltersInGroups0And4Refused()
+    var
+        Row: Record "GFN Nb Row";
+    begin
+        Row.FilterGroup(4);
+        Row.SetRange("Entry No", 5);
+        Row.FilterGroup(0);
+        Row.SetRange("Owner's Note", 'x');
+        ExpectEnd(Row, '&filter=%27Owner%27%27s%20Note%27%20IS%20%27x%27');
+    end;
+
+    [Test]
+    procedure CurrentGroup0FiltersInGroups2And4Refused()
+    var
+        Row: Record "GFN Nb Row";
+    begin
+        Row.FilterGroup(4);
+        Row.SetRange("Entry No", 5);
+        Row.FilterGroup(2);
+        Row.SetRange("Owner's Note", 'x');
+        Row.FilterGroup(0);
+        ExpectEnd(Row, '&page=50100');
+    end;
+
+    [Test]
+    procedure CurrentGroup0FiltersInGroups024Refused()
+    var
+        Row: Record "GFN Nb Row";
+    begin
+        Row.FilterGroup(4);
+        Row.SetRange("Entry No", 5);
+        Row.FilterGroup(2);
+        Row.SetRange("Entry No", 1, 9);
+        Row.FilterGroup(0);
+        Row.SetRange("Owner's Note", 'x');
+        ExpectEnd(Row, '&filter=%27Owner%27%27s%20Note%27%20IS%20%27x%27');
+    end;
+
     [Test]
     procedure FilterGroup1Refused()
     var
