@@ -119,6 +119,25 @@ page 69873 "LV Cuts"
     trigger OnOpenPage() begin Rec.SetFilter(Code, '<>X'); end;
 }
 table 69874 "LV Tree" { LookupPageId = "LV Trees"; fields { field(1; "Code"; Code[10]) { } field(2; Indent; Integer) { } } keys { key(PK; "Code") { } } }
+table 69875 "LV Mid" { LookupPageId = "LV Mids"; fields { field(1; "Code"; Code[10]) { } } keys { key(PK; "Code") { } } }
+page 69877 "LV Mids"
+{
+    PageType = List; SourceTable = "LV Mid";
+    layout { area(Content) { repeater(R) { field("Code"; Rec.Code) { } } } }
+}
+page 69878 "LV Lates"
+{
+    PageType = List; SourceTable = "LV Mid";
+    layout { area(Content) { repeater(R) { field("Code"; Rec.Code) { } } } }
+    trigger OnOpenPage() begin if Rec.Code = 'GREEN' then Rec.SetFilter(Code, '<>GREEN'); end;
+    trigger OnClosePage() begin Rec.SetRange(Code); end;
+}
+page 69879 "LV Kepts"
+{
+    PageType = List; SourceTable = "LV Mid";
+    layout { area(Content) { repeater(R) { field("Code"; Rec.Code) { } } } }
+    trigger OnOpenPage() begin if Rec.Code = 'GREEN' then Rec.SetFilter(Code, '<>GREEN'); end;
+}
 page 69874 "LV Trees"
 {
     PageType = List; SourceTable = "LV Tree";
@@ -139,9 +158,13 @@ page 69876 "LV Openers"
         {
             field(Cut; Cut) { TableRelation = "LV Cut"; }
             field(Tree; Tree) { TableRelation = "LV Tree"; }
+            field(Mid; Mid) { TableRelation = "LV Mid"; }
+            field(Late; Late) { TableRelation = "LV Mid"; LookupPageId = "LV Lates"; }
+            field(Kept; Kept) { TableRelation = "LV Mid"; LookupPageId = "LV Kepts"; }
         }
     }
-    var Cut: Code[10]; Tree: Code[10];
+    var Cut: Code[10]; Tree: Code[10]; Mid: Code[10]; Late: Code[10]; Kept: Code[10];
+    trigger OnOpenPage() begin Mid := 'GREEN'; Late := 'GREEN'; Kept := 'GREEN'; end;
 }
 codeunit 69866 "LV Tests"
 {
@@ -190,6 +213,32 @@ codeunit 69866 "LV Tests"
 
     [ModalPageHandler]
     procedure Cuts(var L: TestPage "LV Cuts")
+    begin
+    end;
+
+    local procedure SeedMid()
+    var M: Record "LV Mid";
+    begin
+        M.DeleteAll();
+        M.Code := 'BLUE'; M.Insert();
+        M.Code := 'GREEN'; M.Insert();
+        M.Code := 'RED'; M.Insert();
+    end;
+
+    [ModalPageHandler]
+    procedure Mids(var L: TestPage "LV Mids")
+    begin
+        if L.Code.Value <> 'GREEN' then
+            Error('opened on %1', L.Code.Value);
+    end;
+
+    [ModalPageHandler]
+    procedure Lates(var L: TestPage "LV Lates")
+    begin
+    end;
+
+    [ModalPageHandler]
+    procedure Kepts(var L: TestPage "LV Kepts")
     begin
     end;
 
@@ -486,5 +535,37 @@ codeunit 69866 "LV Tests"
         Seed();
         P.OpenEdit();
         P.Named.Lookup();
+    end;
+
+    [Test]
+    [HandlerFunctions('Mids')]
+    procedure HeldMiddleKey()
+    var P: TestPage "LV Openers";
+    begin
+        SeedMid();
+        P.OpenEdit();
+        P.Mid.Lookup();
+        if P.Mid.Value <> 'GREEN' then
+            Error('got %1', P.Mid.Value);
+    end;
+
+    [Test]
+    [HandlerFunctions('Lates')]
+    procedure FilterClearedAtClose()
+    var P: TestPage "LV Openers";
+    begin
+        SeedMid();
+        P.OpenEdit();
+        P.Late.Lookup();
+    end;
+
+    [Test]
+    [HandlerFunctions('Kepts')]
+    procedure FilterOnSecondOpen()
+    var P: TestPage "LV Openers";
+    begin
+        SeedMid();
+        P.OpenEdit();
+        P.Kept.Lookup();
     end;
 }

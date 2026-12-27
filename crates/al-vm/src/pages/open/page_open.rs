@@ -746,6 +746,7 @@ impl Session {
             self.page_event(st, "onopenpageevent", None, None)?;
             self.note_part_rec_moved(st, part_mark)?;
             self.cut_rec_after_onopenpage(st, has_source)?;
+            self.refuse_filtered_variable_lookup(st)?;
             self.note_opened(st, has_source, record.as_ref());
             if unattended {
                 return Ok(());

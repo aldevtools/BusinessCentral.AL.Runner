@@ -33,6 +33,12 @@ fn refused(what: &str) -> Signal {
     Signal::unsupported(format!("{REFUSED}: {what} (not pinned)"))
 }
 
+/// Which row a filtered list opens on is not served: a held value the filter hides opens on the first shown row in BC
+/// (TestField_Lookup_FilteredListHeldHidden_OpensOnFirstShownRow), and the open here takes the next one.
+fn filtering_list() -> Signal {
+    refused("a lookup page that filters its rows as it opens")
+}
+
 impl Session {
     pub(super) fn variable_relation_lookup(&mut self, st: &St, idx: usize) -> Result<Value, Signal> {
         let engine = self.engine();
@@ -80,10 +86,8 @@ impl Session {
             Err(Signal::Error(_)) => return Err(refused("an error out of the lookup page")),
             Err(e) => return Err(e),
         };
-        // Which row a filtered list opens on is not served: a held value the filter hides opens on the first shown row in BC
-        // (TestField_Lookup_FilteredListHeldHidden_OpensOnFirstShownRow), and the open here takes the next one.
         if filtered {
-            return Err(refused("a lookup page that filters its rows as it opens"));
+            return Err(filtering_list());
         }
         let related = Self::relation_lookup_page(page_object);
         self.page_instance(&related)?;
@@ -103,10 +107,6 @@ impl Session {
             Err(Signal::Error(_)) => return Err(refused("an error out of the lookup page")),
             Err(e) => return Err(e),
         };
-        // The second instance can filter where the first did not: a row trigger, or an OnOpenPage that reads state.
-        if self.filters_rows(&related) {
-            return Err(refused("a lookup page that filters its rows as it opens"));
-        }
         let Some(written) = self.relation_pick_written(&related, &outcome) else {
             return Err(refused("what the handler did on the lookup page"));
         };
@@ -159,6 +159,15 @@ impl Session {
             self.page_trigger(&first, "onopenpage", vec![])?;
         }
         Ok(self.filters_rows(&first))
+    }
+
+    /// The second instance can filter where the first did not (an OnOpenPage that reads the held row, a row trigger) and
+    /// clear it again as it closes, so it is asked after its OnOpenPage, before a row is chosen, and before its close code.
+    pub(super) fn refuse_filtered_variable_lookup(&mut self, st: &St) -> Result<(), Signal> {
+        if st.borrow().relation_origin == Some(RelationOrigin::Variable) && self.filters_rows(st) {
+            return Err(filtering_list());
+        }
+        Ok(())
     }
 
     /// Whether the lookup page's record holds a filter or shows marked rows only.
