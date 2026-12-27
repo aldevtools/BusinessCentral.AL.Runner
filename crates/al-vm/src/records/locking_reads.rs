@@ -50,7 +50,7 @@ pub(crate) struct LockingReadNote {
     key: Option<Vec<Value>>,
     /// The arguments a Get was given. [`Session::pinned_shape`] classes a Get by these, so that one written as a RecordId, in
     /// another case or with a key value left out keeps the clean answer the pinned "other row" case gives it. BC answers a
-    /// Get of the buffer's own row in these forms with the same error (corpus PR 2938).
+    /// Get of the buffer's own row in these forms with the same error (corpus PR 2995).
     asked: Option<Vec<Value>>,
     /// The record had no filter and no MarkedOnly.
     unfiltered: bool,
@@ -269,8 +269,8 @@ fn measured_step(r: &LockingReadNote, own: bool, pk: &[Value]) -> bool {
     let updlock = r.level == ISOLATION_UPDLOCK;
     let other_row = r.key.as_deref().is_some_and(|k| !same_key(k, pk));
     match (r.form, own) {
-        // Both levels, the buffer's own row included, by plain key, RecordId, lower case or short key (corpus PR 2938,
-        // `rs`, `OwnRow_*`); `ro`, `kg` and "CRT Stale Lock Elsewhere Tests" GetByKey under UpdLock, and "CRT Stale
+        // Both levels, the buffer's own row included (corpus PR 2938 `rs`; corpus PR 2995 `OwnRow_*`: RepeatableRead, and
+        // by RecordId, in lower case or with a short key); `ro`, `kg` and "CRT Stale Lock Elsewhere Tests" GetByKey under UpdLock, and "CRT Stale
         // ReadIsolation Tests" OwnModify_RepeatableRead_GetOtherRow.
         (LockingRead::Get, true) => true,
         (LockingRead::Get, false) => updlock,

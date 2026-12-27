@@ -1,4 +1,4 @@
-// Each read here is of the buffer's own row, written in another form. BC answers it like "NB RR Own" (corpus PR 2938).
+// Each read here is of the buffer's own row, written in another form. BC answers it like "NB RR Own" (corpus PR 2995).
 // These forms answer clean, as on main; "NB RR Own" is flagged.
 table 60003 "NB Two"
 {

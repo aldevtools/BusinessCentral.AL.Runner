@@ -527,7 +527,7 @@ fn only_measured_locking_read_steps_run() {
             "H.MakeStaleOne(Row); R.ReadIsolation := IsolationLevel::UpdLock; R.Get('A'); H.Finish(Row, 'DB:RecordChanged');",
             "pass",
         ),
-        // corpus PR 2938, RECStaleMxOps.Codeunit.al own-row RepeatableRead cells: a Get of the buffer's own row is no
+        // corpus PR 2995, RECStaleMxOps.Codeunit.al own-row RepeatableRead cells: a Get of the buffer's own row is no
         // row contact.
         (
             "OneCommitRepeatableReadGetOwnRow",
