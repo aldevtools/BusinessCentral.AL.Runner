@@ -1,0 +1,173 @@
+//! The blank record a FactBox of a temporary Worksheet reads where it has no row (`pages/temp_sheet_parts.rs`, assumption
+//! `filter-stay-parts`). Each expected text is a cell measured on a BC of the 28 series, minor 5; the name in each row is the cell.
+
+const SRC: &str = r#"
+table 51530 "BS Host" { fields { field(1; Id; Integer) { } } keys { key(PK; Id) { } } }
+table 51531 "BS Line"
+{
+    fields { field(1; "Entry No."; Integer) { } field(2; Grp; Integer) { } field(3; V; Integer) { } field(4; Other; Text[10]) { InitValue = 'init'; } }
+    keys { key(PK; "Entry No.", V) { } }
+}
+codeunit 51532 "BS Log"
+{
+    SingleInstance = true;
+    var Buf: Text;
+    procedure Add(T: Text) begin Buf += T; end;
+    procedure Take(): Text var R: Text; begin R := Buf; Buf := ''; exit(R); end;
+}
+page 51533 "BS Info"
+{
+    PageType = CardPart;
+    SourceTable = "BS Line";
+    // VIEW
+    layout { area(Content) { field(VF; Rec.V) { } } }
+    var L: Codeunit "BS Log";
+    trigger OnOpenPage() begin /* CODE */ end;
+    trigger OnAfterGetCurrRecord() begin L.Add(StrSubstNo('%1,%2,%3;', Rec."Entry No.", Rec.V, CopyStr(Rec.Other, 1, 1))); end;
+}
+page 51534 "BS Prov" { PageType = CardPart; SourceTable = "BS Host"; layout { area(Content) { field(IdF; Rec.Id) { } } } }
+page 51535 "BS Sheet"
+{
+    PageType = Worksheet;
+    SourceTable = "BS Host";
+    SourceTableTemporary = true;
+    InsertAllowed = false;
+    layout
+    {
+        area(Content) { repeater(R) { field(IdF; Rec.Id) { } } }
+        area(FactBoxes) { /* PROV */ part(Info; "BS Info") { SubPageLink = Grp = field(Id)/* LINK */; } }
+    }
+    actions
+    {
+        area(Processing)
+        {
+            action(Fill)
+            {
+                trigger OnAction()
+                var I: Integer;
+                begin
+                    for I := 1 to 3 do begin Rec.Id := I; Rec.Insert(); end;
+                    Rec.FindFirst();
+                    CurrPage.Update(false);
+                end;
+            }
+        }
+    }
+}
+codeunit 51536 "BS Test"
+{
+    procedure Steps(): Text
+    var
+        H: Record "BS Host";
+        Line: Record "BS Line";
+        P: TestPage "BS Sheet";
+        L: Codeunit "BS Log";
+        I: Integer;
+        T: Text;
+    begin
+        for I := 1 to 3 do begin H.Id := I; H.Insert(); end;
+        for I := 1 to 3 do
+            if I <> 2 then begin Line."Entry No." := I; Line.Grp := I; Line.V := 7; Line.Other := 'row'; Line.Insert(); end;
+        L.Take();
+        P.OpenEdit();
+        T := L.Take();
+        P.Fill.Invoke();
+        L.Take();
+        P.GoToKey(2);
+        T += '/' + L.Take();
+        P.First();
+        T += '/' + L.Take();
+        P.Next();
+        T += '/' + L.Take();
+        Line.DeleteAll();
+        P.GoToKey(3);
+        T += '/' + L.Take();
+        P.First();
+        exit(T + '/' + L.Take());
+    end;
+}
+"#;
+
+/// `Steps` with each `(marker, text)` put into the source: what the part ran at the open, GoToKey(2), First and Next, and after
+/// its rows were deleted at GoToKey(3) and First.
+fn steps(changes: &[(&str, &str)]) -> String {
+    let source = changes.iter().fold(SRC.to_string(), |s, (from, to)| {
+        assert!(s.contains(from), "{from}");
+        s.replace(from, to)
+    });
+    al_testkit::text(al_testkit::run_in(&source, "BS Test", "Steps"))
+}
+
+/// The text of `steps` for a blank record with `open` in V at the open and `later` in V after the page has a row.
+fn blank(open: i32, later: i32) -> String {
+    let b = format!("0,{later},i;");
+    format!("0,{open},i;/{b}/1,7,r;/{b}/{b}{b}{b}/{b}")
+}
+
+const VIEW: &str = "// VIEW";
+const LINK: &str = "/* LINK */";
+const CODE: &str = "/* CODE */";
+const VIEW_7: &str = "SourceTableView = where(V = const(7));";
+
+fn code(group: i32, value: i32) -> String {
+    format!("Rec.FilterGroup({group}); Rec.SetRange(V, {value}); Rec.FilterGroup(0);")
+}
+
+#[test]
+fn a_factbox_without_a_row_reads_a_blank_record_at_the_open_a_gotokey_first_and_next() {
+    assert_eq!(steps(&[]), blank(0, 0), "FB_K_S00");
+}
+
+#[test]
+fn the_blank_record_takes_the_one_value_of_the_view_and_the_link() {
+    assert_eq!(steps(&[(VIEW, VIEW_7)]), blank(7, 7), "FB_K_VC");
+    assert_eq!(steps(&[(LINK, ", V = const(7)")]), blank(0, 7), "FB_K_LC");
+    assert_eq!(steps(&[(LINK, ", V = filter(1 .. 9)")]), blank(0, 0), "FB_K_LR");
+    let view = "; SubPageView = where(V = const(7))";
+    assert_eq!(steps(&[(LINK, view)]), blank(7, 7), "FB_K_PC");
+    let both = ", V = const(7); SubPageView = where(V = const(5))";
+    assert_eq!(steps(&[(LINK, both)]), blank(0, 7), "FB_K_CPO");
+}
+
+#[test]
+fn the_blank_record_takes_the_one_value_of_a_filter_the_code_set_in_any_group_but_0() {
+    for group in [1, 2, 3, 4, 10] {
+        assert_eq!(steps(&[(CODE, &code(group, 7))]), blank(7, 7), "FB_K_S00_SR_{group}");
+    }
+    assert_eq!(steps(&[(CODE, &code(0, 7))]), blank(0, 0), "FB_K_S00_SR_0");
+    let same_field = [(LINK, ", V = const(7)"), (CODE, &code(4, 5))];
+    assert_eq!(steps(&same_field), blank(0, 7), "FB_K_LC_OTHER_4");
+}
+
+/// The filters of two groups name two values: the part has no row, and the blank record takes neither.
+#[test]
+fn two_values_in_two_groups_leave_the_field_blank() {
+    let ran = steps(&[(VIEW, VIEW_7), (CODE, &code(4, 5))]);
+    assert_eq!(
+        ran, "0,0,i;/0,0,i;/0,0,i;/0,0,i;/0,0,i;0,0,i;0,0,i;/0,0,i;",
+        "FB_K_VC_OTHER_4"
+    );
+}
+
+#[test]
+fn a_factbox_with_a_provider_reads_the_same_blank_record() {
+    let part = "part(Prov; \"BS Prov\") { SubPageLink = Id = field(Id); }";
+    let own = "part(Info; \"BS Info\") {";
+    let changes = [
+        ("/* PROV */", part),
+        (own, "part(Info; \"BS Info\") { Provider = Prov;"),
+        (VIEW, VIEW_7),
+    ];
+    assert_eq!(steps(&changes), blank(7, 7), "PROV_K_VC");
+}
+
+/// BC runs a part of the content area twice there (`CONT_K_S00`): not served, it runs nothing, as on every page.
+#[test]
+fn a_part_of_the_content_area_without_a_row_runs_nothing() {
+    let content = [
+        ("area(FactBoxes)", "area(Content)"),
+        ("area(Content) { repeater(R) { field(IdF; Rec.Id) { } } }", ""),
+    ];
+    let ran = steps(&content);
+    assert!(!ran.contains(",i;"), "{ran}");
+}
