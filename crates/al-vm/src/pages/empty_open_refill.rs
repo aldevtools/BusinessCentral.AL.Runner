@@ -36,7 +36,8 @@ impl Session {
         let Some(at) = rows.iter().position(|r| Self::same_key(&table.primary_key(r), &now)) else {
             return Ok(false);
         };
-        if exceeds_a_load(rows.len()) {
+        // The cells fill one to three rows.
+        if rows.len() > 3 {
             return Ok(false);
         }
         al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TempWorksheetRefillReadOrder);

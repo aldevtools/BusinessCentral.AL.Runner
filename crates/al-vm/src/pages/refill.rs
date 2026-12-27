@@ -274,7 +274,7 @@ impl Session {
             self.held_row_gone(st)?
         };
         if !gone {
-            return Ok(false);
+            return self.reread_kept_rows_after_unread_row(st);
         }
         let rec = self.page_rec(st);
         let rows = self.view_rows(&rec, load_size() + 1)?;
@@ -323,13 +323,14 @@ impl Session {
             let route = st.borrow().client_arrival.action_route;
             // Two and three rows are measured (TD_RefillFewer_NoCurrRecord_25To3); the walk after 22 rows differs from BC's
             // (TD_RefillMany_NoCurrRecord_25To22).
-            // The pins shrink the view and keep its first held row.
+            // The pins shrink the view and keep its first rows.
             let kept_first = {
                 let s = st.borrow();
                 rows.len() < s.window.len()
                     && s.window
-                        .first()
-                        .is_some_and(|w| Self::same_key(&table.primary_key(&rows[0]), &w.key))
+                        .iter()
+                        .zip(&rows)
+                        .all(|(w, r)| Self::same_key(&table.primary_key(r), &w.key))
             };
             if list || route == RowRoute::Unbuilt || rows.len() > 3 || (route == RowRoute::Pinned && !kept_first) {
                 return unsupported(
@@ -339,14 +340,22 @@ impl Session {
             if route == RowRoute::Assumed {
                 al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TempWorksheetRefillReadOrder);
             }
-            self.read_refilled_row(st, &rec, &rows[0])?;
         }
-        // Without OnAfterGetCurrRecord: each row once, the first once more (with one row: `R:R1;R:R1;`).
+        self.read_rows_from_first_again(st, &rec, &rows)?;
+        Ok(true)
+    }
+
+    /// Without OnAfterGetCurrRecord: with two rows or more the first, then each row once and the first once more (with one
+    /// row: `R:R1;R:R1;`). The client then holds those rows.
+    fn read_rows_from_first_again(&mut self, st: &St, rec: &Rec, rows: &[Vec<Value>]) -> Result<(), Signal> {
+        if rows.len() > 1 {
+            self.read_refilled_row(st, rec, &rows[0])?;
+        }
         let mut held = Vec::new();
-        for r in &rows {
-            held.push(self.read_refilled_row(st, &rec, r)?);
+        for r in rows {
+            held.push(self.read_refilled_row(st, rec, r)?);
         }
-        let first = self.read_refilled_row(st, &rec, &rows[0])?;
+        let first = self.read_refilled_row(st, rec, &rows[0])?;
         {
             let mut s = st.borrow_mut();
             held[0].shown = first.shown;
@@ -363,6 +372,37 @@ impl Session {
             s.refresh.cancel();
             s.cursor = Cursor::Row;
         }
+        Ok(())
+    }
+
+    /// After an action that read a later row once more first (`note_client_row_at_action`) and kept the rows: with Rec on the
+    /// first of them the client reads that row, each row, and the first once more, as when the held row is gone (corpus PR
+    /// 2971, W_Keep_Edit_H3_S2 and W_MoveFirst_Edit_H2_S2 `R:R10;R:R10;R:R20;R:R10;`). With Rec left on the row it was on,
+    /// the refresh main runs gives BC's reads (W_Nothing_Edit_H3_S2).
+    fn reread_kept_rows_after_unread_row(&mut self, st: &St) -> Result<bool, Signal> {
+        if !st.borrow().client_arrival.read_unread_row {
+            return Ok(false);
+        }
+        let rec = self.page_rec(st);
+        let rows = self.view_rows(&rec, load_size() + 1)?;
+        let table = self.table(&rec)?;
+        let now = self.row_key(&rec)?;
+        let same = {
+            let s = st.borrow();
+            rows.len() == s.window.len()
+                && s.window
+                    .iter()
+                    .zip(&rows)
+                    .all(|(w, r)| Self::same_key(&table.primary_key(r), &w.key))
+        };
+        if !same
+            || !rows
+                .first()
+                .is_some_and(|r| Self::same_key(&table.primary_key(r), &now))
+        {
+            return Ok(false);
+        }
+        self.read_rows_from_first_again(st, &rec, &rows)?;
         Ok(true)
     }
 

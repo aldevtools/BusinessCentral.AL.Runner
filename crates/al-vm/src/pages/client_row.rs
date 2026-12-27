@@ -19,10 +19,11 @@ impl Session {
         };
     }
 
-    /// Notes a test call on a control of `st`: a field's `Value` read changes nothing, and an action's `Invoke` is taken by
-    /// `note_client_row_at_action`.
-    pub(super) fn note_client_control_call(st: &St, method: PageMethod, field_read: bool, action: bool) {
-        if field_read || (action && method == PageMethod::Invoke) {
+    /// Notes a test call on a control of `st`: a field's `Value`, `AssertEquals`, `Caption` or `Visible` read changes nothing
+    /// (corpus PR 2971, W_Fill_Edit_H2_S2_Caption and its neighbors read the row twice as without the call), and an action's
+    /// `Invoke` is taken by `note_client_row_at_action`.
+    pub(super) fn note_client_control_call(st: &St, method: PageMethod, only_reads: bool, action: bool) {
+        if only_reads || (action && method == PageMethod::Invoke) {
             return;
         }
         let mut s = st.borrow_mut();
@@ -64,45 +65,43 @@ impl Session {
         Ok(true)
     }
 
-    /// An action starts. A client that reached a later row of a temporary Worksheet by `Next` alone, with no trigger, has the
-    /// server read that row once more first, on a page with OnAfterGetRecord and no OnAfterGetCurrRecord
-    /// (corpus:"LT RM Refill Tests"/TD_RefillFewer_NoCurrRecord_3To2_FromRow3 `R:R3;R:R3;...`, an action that removes the row; with the rows kept
-    /// it is assumption `temp-worksheet-refill-read-order`, corpus-pr2947:"PGWR Gone AGR Tests" G_Act_Edit_AGR_H2_S2_Kept_First_UpdF).
-    /// Also notes the route to the row for the reads after a refill (`RowRoute`). `reads_rows`: the action reads its row
-    /// first. Returns whether to read it once more.
+    /// An action starts. On a page the test opened, a client that reached a later row of a temporary Worksheet by `Next`
+    /// alone, with no trigger, has the server read that row once more first, on a page with OnAfterGetRecord and no
+    /// OnAfterGetCurrRecord, whatever the action does (assumption `temp-worksheet-refill-read-order`, corpus PR 2971:
+    /// W_Nothing_Edit_H2_S2, W_MoveFirst_Edit_H3_S3, W_Keep_Edit_H3_S2). Also notes the route to the row for the reads after
+    /// a refill (`RowRoute`). `reads_rows`: the action reads its row first. Returns whether to read it once more.
     pub(super) fn note_client_row_at_action(&mut self, st: &St, reads_rows: bool) -> Result<bool, Signal> {
         let step = st.borrow().client_arrival.step;
         let held_first = self.stands_on_first_held_row(st)?;
         let later_unread = !held_first && step == Step::UnreadNext;
         let plain = self.plain_refill_page(st)?;
-        // The corpus pins open with `Page.Run`, call `First` and may go on by `Next` (RmTempRefill.al `TdRunNoCur`); corpus PR
-        // 2947's cells open from the test, hold two or three rows and never call `First`.
+        // The corpus pins open with `Page.Run` and call `First` (RmTempRefill.al `TdRunNoCur`); corpus PR 2947's and 2971's cells open from the test, hold two or three rows and never call `First`.
         let (by_test, short) = {
             let s = st.borrow();
             (s.opened_by_test, (2..=3).contains(&s.window.len()))
         };
         let route = match step {
             Step::First if plain && !by_test && held_first => RowRoute::Pinned,
-            Step::UnreadNext if plain && !by_test && later_unread => RowRoute::Pinned,
             Step::None if plain && by_test && short && held_first => RowRoute::Assumed,
             Step::UnreadNext if plain && by_test && short && later_unread => RowRoute::Assumed,
             Step::None | Step::First | Step::UnreadNext | Step::SetFromOpen | Step::Other => RowRoute::Unbuilt,
         };
-        {
-            let mut s = st.borrow_mut();
-            s.client_arrival = ClientArrival {
-                step: Step::Other,
-                action_route: route,
-                ..s.client_arrival
-            };
-        }
         let read = reads_rows
-            && route != RowRoute::Unbuilt
+            && route == RowRoute::Assumed
             && later_unread
             && self.temp_refill_source(st)
             && self.is_worksheet(st)
             && self.declares(st, "onaftergetrecord")
             && !self.declares(st, "onaftergetcurrrecord");
+        {
+            let mut s = st.borrow_mut();
+            s.client_arrival = ClientArrival {
+                step: Step::Other,
+                action_route: route,
+                read_unread_row: read,
+                ..s.client_arrival
+            };
+        }
         if read {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TempWorksheetRefillReadOrder);
         }

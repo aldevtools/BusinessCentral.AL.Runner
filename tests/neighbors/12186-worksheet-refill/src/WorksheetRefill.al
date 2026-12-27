@@ -621,16 +621,17 @@ codeunit 50110 "WRN Tests"
     end;
 
     [Test]
-    procedure Gone_Action_AfterFirst()
+    procedure Gone_Action_AfterAssertEquals()
     var
         Ws: TestPage "WRN Sheet";
     begin
         Cfg.Setup(2, 2);
         Ws.OpenEdit();
         Ws.First();
+        Ws.Next();
+        Ws.RowKey.AssertEquals(20);
         Cfg.Take();
         Ws.Fill.Invoke();
-        Expect(Cfg.Take(), 'R10;T;R101;R101;R102;R101;');
         Ws.First();
         Ws.RowKey.AssertEquals(101);
         Ws.Close();
@@ -648,7 +649,7 @@ codeunit 50110 "WRN Tests"
         Ws.Next();
         Cfg.Take();
         Ws.Fill.Invoke();
-        Expect(Cfg.Take(), 'R20;R20;T;R10;R20;R10;');
+        Expect(Cfg.Take(), 'R20;R20;T;R10;R10;R20;R10;');
         Ws.Close();
     end;
 
@@ -793,6 +794,22 @@ codeunit 50110 "WRN Tests"
         Ws.OpenEdit();
         Cfg.Take();
         Ws.Zone.SetValue('X');
+        Ws.First();
+        Ws.RowKey.AssertEquals(101);
+        Ws.Close();
+    end;
+
+    [Test]
+    procedure Gone_Action_AfterFirst()
+    var
+        Ws: TestPage "WRN Sheet";
+    begin
+        Cfg.Setup(2, 2);
+        Ws.OpenEdit();
+        Ws.First();
+        Cfg.Take();
+        Ws.Fill.Invoke();
+        Expect(Cfg.Take(), 'R10;T;R101;R101;R102;R101;');
         Ws.First();
         Ws.RowKey.AssertEquals(101);
         Ws.Close();
@@ -945,6 +962,37 @@ codeunit 50110 "WRN Tests"
         Sheet: Page "WRN Sheet";
     begin
         Cfg.Setup(3, 3);
+        Ws.Trap();
+        Sheet.Run();
+        Ws.First();
+        Cfg.Take();
+        Ws.Fill.Invoke();
+        Ws.First();
+        Ws.RowKey.AssertEquals(101);
+        Ws.Close();
+    end;
+
+    [Test]
+    procedure Empty_Header_FourRows()
+    var
+        Ws: TestPage "WRN Sheet";
+    begin
+        Cfg.Setup(0, 4);
+        Ws.OpenEdit();
+        Cfg.Take();
+        Ws.Zone.SetValue('X');
+        Ws.First();
+        Ws.RowKey.AssertEquals(101);
+        Ws.Close();
+    end;
+
+    [Test]
+    procedure Gone_Action_PageRunNewKeys()
+    var
+        Ws: TestPage "WRN Sheet";
+        Sheet: Page "WRN Sheet";
+    begin
+        Cfg.Setup(3, 2);
         Ws.Trap();
         Sheet.Run();
         Ws.First();

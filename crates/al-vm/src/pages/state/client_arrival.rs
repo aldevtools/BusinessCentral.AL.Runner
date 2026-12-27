@@ -24,7 +24,7 @@ pub enum RowRoute {
     /// Not built.
     #[default]
     Unbuilt,
-    /// A page opened by `Page.Run`: the first row after `First`, or a later row by `Next` (RmTempRefill.al `TdRunNoCur`).
+    /// The first row after `First` on a page opened by `Page.Run` (RmTempRefill.al `TdRunNoCur`).
     Pinned,
     /// A page the test opened: the first row with no move, or a later row by `Next`: assumption `temp-worksheet-refill-read-order`.
     Assumed,
@@ -37,4 +37,6 @@ pub struct ClientArrival {
     pub opened_without_rows: bool,
     /// The running action's route to its row (`Session::note_client_row_at_action`).
     pub action_route: RowRoute,
+    /// The running action read a later row once more before its trigger.
+    pub read_unread_row: bool,
 }

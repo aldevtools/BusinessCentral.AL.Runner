@@ -1388,7 +1388,9 @@ impl Session {
         }
         let field_read = m == PageMethod::Value && args.is_empty();
         let action = matches!(&c.target, ControlTarget::Control(i) if page_of(&self.engine(), st).controls[*i].kind == ir::ControlKind::Action);
-        Self::note_client_control_call(st, m, field_read, action);
+        let only_reads =
+            field_read || matches!(m, PageMethod::AssertEquals | PageMethod::Caption | PageMethod::Visible);
+        Self::note_client_control_call(st, m, only_reads, action);
         self.first_part_access(st, m, Some(&c.target), field_read, args)?;
         self.guard_blank_part_host_control(c, m, field_read)?;
         // After a GoToKey that moved a list without OnAfterGetCurrRecord a Value read and SetValue read nothing, and the action
