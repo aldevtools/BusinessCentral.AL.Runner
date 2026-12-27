@@ -146,13 +146,18 @@ impl Session {
         }
         self.singles_unclaimed.clear();
         if marks != HitBits::EMPTY {
-            let mut rows = self.store.row_marks();
-            add_marks(&mut rows, self.store.tables_changed_since(counter), marks);
-            self.store.mark_rows(rows);
+            self.mark_tables_changed_since(counter, marks);
         }
         self.marks.later = records;
         add_hit_bits(before);
         out
+    }
+
+    /// The rows of every table changed since `counter` (`MemStore::change_counter`) carry `marks` too.
+    pub(crate) fn mark_tables_changed_since(&mut self, counter: u64, marks: HitBits) {
+        let mut rows = self.store.row_marks();
+        add_marks(&mut rows, self.store.tables_changed_since(counter), marks);
+        self.store.mark_rows(rows);
     }
 
     /// What the rows of the session's data rest on now: what it started from, and on each table it changed since the marks of
