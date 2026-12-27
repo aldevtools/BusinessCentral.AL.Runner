@@ -25,6 +25,9 @@ pub(super) struct ClientList {
     stored: Option<WindowRow>,
     /// A move dropped a row. No cell steps back from the first place after that.
     dropped: bool,
+    /// A move of the list landed. On BC 29.0 the line behind a dropped row is measured for the first move and
+    /// after a drop.
+    moved: bool,
 }
 
 impl ClientList {
@@ -69,6 +72,7 @@ impl Session {
                 at: 0,
                 stored,
                 dropped: false,
+                moved: false,
             };
         };
         let mut items: Vec<Item> = held.into_iter().map(Item::Row).collect();
@@ -81,6 +85,7 @@ impl Session {
             at,
             stored,
             dropped: false,
+            moved: false,
         }
     }
 
@@ -130,6 +135,7 @@ impl Session {
             _ => return unsupported(UPDATE_ON_NO_ROW),
         };
         self.land(st, line, list, how, (to, shows))?;
+        list.moved = true;
         Ok(how != First || line.cursor.is_some())
     }
 
@@ -147,10 +153,19 @@ impl Session {
     ) -> Result<(), Signal> {
         let rec = self.page_rec(st);
         let shows_held = !self.runs_row_trigger(st, "onaftergetcurrrecord");
+        let (dropped_before, len) = (list.dropped, list.items.len());
         loop {
             let key = match list.items.get(to) {
                 Some(Item::Row(key)) if !list.loaded_again(to, key) => key.clone(),
                 Some(Item::Line) if shows > 0 => {
+                    // Also on BC 29.0: a Next after an older drop, and a First that dropped its way to the line (the
+                    // q_NRC_45_R9*_FNN cells).
+                    let drops_here = list.items.len() < len;
+                    let unmeasured = how == PageMethod::Next && dropped_before && !drops_here
+                        || how == PageMethod::First && drops_here;
+                    if unmeasured && !self.stays_on_left_row() {
+                        return unsupported(UPDATE_ON_NO_ROW);
+                    }
                     for _ in 0..shows {
                         self.client_line(st, line)?;
                     }
@@ -160,6 +175,10 @@ impl Session {
                 _ => return unsupported(UPDATE_ON_NO_ROW),
             };
             if let Some(row) = self.row_in_view(&rec, &key)? {
+                // On BC 29.0 a Next after a drop that lands on a row reads other rows (the q_*_FNN cells).
+                if how == PageMethod::Next && dropped_before && !self.stays_on_left_row() {
+                    return unsupported(UPDATE_ON_NO_ROW);
+                }
                 Self::leaves_line(st);
                 let held = list
                     .stored
@@ -178,22 +197,29 @@ impl Session {
             if shows_held && self.runs_row_trigger(st, "onaftergetrecord") {
                 return unsupported(UPDATE_ON_NO_ROW);
             }
-            let target = self.engine.target.as_ref();
-            let goes_back = al_version::list_new_line_next_stays_on_left_row(target);
-            al_builtins::assumptions::inherited_in(target, goes_back);
-            if goes_back.value || how == PageMethod::First {
+            if self.stays_on_left_row() || how == PageMethod::First {
                 let left = left.borrow().fields.to_vec();
                 self.client_read(st, line, &left)?;
                 list.items.remove(to);
                 list.dropped = true;
                 to = to.saturating_sub(1);
-            } else if how == PageMethod::Next && matches!(list.items.get(to + 1), Some(Item::Line)) {
+            } else if how == PageMethod::Next
+                && (dropped_before || !list.moved)
+                && matches!(list.items.get(to + 1), Some(Item::Line))
+            {
                 list.items.remove(to);
                 list.dropped = true;
             } else {
                 return unsupported(UPDATE_ON_NO_ROW);
             }
         }
+    }
+
+    fn stays_on_left_row(&self) -> bool {
+        let target = self.engine.target.as_ref();
+        let stays = al_version::list_new_line_next_stays_on_left_row(target);
+        al_builtins::assumptions::inherited_in(target, stays);
+        stays.value
     }
 
     /// Last while the client does not know the end of the view: it reads the last row held again and every row of the view after
