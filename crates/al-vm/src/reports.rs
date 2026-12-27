@@ -1718,7 +1718,7 @@ impl Session {
                 return Ok(false);
             }
         }
-        // The base first, then the extensions in object id order (corpus reportextensiontrigger/
+        // The base first, then the extensions in their order (al-sema `lower/ext_order.rs`; corpus reportextensiontrigger/
         // corpus:"Probe Report Ext Base Members"/Extensions_ShareTheBaseReportsInstance_AndRunInObjectIdOrder, ADR-025).
         for k in 0..run.exts.len() {
             let (ext_inst, e) = &run.exts[k];
@@ -1839,7 +1839,7 @@ impl Session {
                     .push(al_builtins::filter::FieldFilter::new(own, range, LINK_GROUP));
             }
         }
-        // The `modify` blocks of the extensions that name this item, in object id order.
+        // The `modify` blocks of the extensions that name this item, in the extensions' order.
         let modifies: Vec<(usize, &ir::ReportExtModify)> = (0..run.exts.len())
             .filter_map(|k| {
                 run.ext_ir(k)
@@ -1852,7 +1852,7 @@ impl Session {
             })
             .collect();
         // `OnPreDataItem` of the base, with the extensions' OnBefore/OnAfterPreDataItem around it,
-        // each in object id order (corpus:"Probe Report Ext Base Members":
+        // each in the extensions' order (corpus:"Probe Report Ext Base Members":
         // "for every trigger the base runs first, then the extensions").
         let mut no_rows = self.modify_triggers(run, r, &modifies, ModifyTrigger::BeforePre)?;
         if let Some(t) = item.on_pre {
@@ -1975,7 +1975,7 @@ pub(crate) struct Run {
     /// The report's object index.
     object: usize,
     base: Inst,
-    /// The instance and object index of each extension that changes the run, in object id order.
+    /// The instance and object index of each extension that changes the run, in the order they apply.
     exts: Vec<(Inst, usize)>,
     /// The run writes the dataset of a `SaveAs` (into `Session::dataset`).
     pub(crate) dataset: bool,
@@ -2046,7 +2046,7 @@ impl Run {
     }
 }
 
-/// A report and the reportextensions that change it (in object id order), as IR: the tree of data items a run walks and
+/// A report and the reportextensions that change it (in the order they apply), as IR: the tree of data items a run walks and
 /// `Report.WordXmlPart` lists.
 pub(crate) struct ItemTree<'a> {
     report: &'a ir::Report,
@@ -2076,7 +2076,7 @@ impl<'a> ItemTree<'a> {
                     .map(ItemRef::Base),
             );
         }
-        // Each extension in object id order inserts next to its anchor, so the later extension ends
+        // Each extension in the order they apply inserts next to its anchor, so the later extension ends
         // nearest it (corpus reports/extensions/TestReportExtensionSamePlaceContracts.al:251:
         // `addfirst` G1 F1 F2, `addbefore` X1 X2 Y1 ChildA, `addafter` ChildA Z2 Z1).
         for k in 0..self.exts.len() {
