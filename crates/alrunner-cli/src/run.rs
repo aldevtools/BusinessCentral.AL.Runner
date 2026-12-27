@@ -1388,9 +1388,10 @@ fn test_inner(
     let lazy_sources = std::env::var_os("ALRUNNER_EAGER_SOURCES").is_none();
     // A warm server reads the dependency apps once and uses them while what chose them is the same: the request's
     // apps and options, the files of the search folders and the packages read (al-runner issue 5856).
+    let installed = crate::installed_apps::declarations(&a.installed_apps);
     let deps_key = warm.is_some().then(|| {
         format!(
-            "{project:?} {workspace:?} {search:?} {:?} {} {:?} {:?} {:?} {:?} {lazy_sources}",
+            "{project:?} {installed:?} {workspace:?} {search:?} {:?} {} {:?} {:?} {:?} {:?} {lazy_sources}",
             provision.cache_dir,
             provision.download,
             provision.query,
@@ -1411,6 +1412,7 @@ fn test_inner(
                 source_build: a.bc_version.as_deref(),
                 application_implies_dependencies: true,
                 lazy_sources,
+                installed: &installed,
                 ..deps::project_request(&project, &workspace, &search)
             };
             let d = Arc::new(deps::load_project_with(&req, Some(&provision))?);

@@ -85,6 +85,17 @@ fn allow_write_in_try_functions_is_opt_in() {
     assert!(test_args("test A --allow-write-in-try-functions").allow_write_in_try_functions);
 }
 
+/// ADR-076: `--installed-app` is a list of names, empty unless given; `serve` does not take it yet.
+#[test]
+fn installed_apps_are_named_one_by_one() {
+    assert!(test_args("test A").installed_apps.is_empty());
+    let a = test_args("test A --installed-app Tests-TestLibraries --installed-app Any");
+    assert_eq!(a.installed_apps, ["Tests-TestLibraries", "Any"]);
+    assert!(p("test A --installed-app").is_err());
+    assert!(p("test A --installed-app 5d86850b-0d76-4eca-bd7b-951ad998e997").is_err());
+    assert!(p("serve --installed-app Any").is_err());
+}
+
 /// Issue 7169: `--dependencies-published-global` is off unless given.
 #[test]
 fn dependencies_published_global_is_opt_in() {

@@ -7,6 +7,7 @@ mod compile_and_select;
 mod coverage;
 mod dependencies;
 mod diagnostics;
+mod installed_apps;
 mod isolation;
 mod json_interface;
 mod login_replay_limits;
