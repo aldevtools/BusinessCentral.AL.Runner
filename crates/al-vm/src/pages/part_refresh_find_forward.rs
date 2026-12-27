@@ -195,7 +195,9 @@ impl Session {
         if !updated_true
             || host.borrow().host.is_some()
             || !self.list_part_on_document_host(st)
-            || !["oninit", "onopenpage", "onfindrecord"].iter().all(|t| self.declares_or_ext_declares(st, t))
+            || !["oninit", "onopenpage", "onfindrecord"]
+                .iter()
+                .all(|t| self.declares_or_ext_declares(st, t))
             || self.declares_or_ext_declares(st, "onnextrecord")
         {
             return Ok(false);
