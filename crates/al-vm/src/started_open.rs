@@ -39,6 +39,8 @@ pub struct UnknownState {
 pub struct StartedOpen {
     plan: std::rc::Rc<[OpenStep]>,
     unknown: std::rc::Rc<UnknownState>,
+    /// The tables the opens of the sessions the codeunit started changed ([`Session::changed_by_started_opens`]).
+    changed: std::collections::BTreeSet<u32>,
     /// The last session started did not open its company: an OnCompanyOpen subscriber raised an error.
     pub(crate) failed: bool,
     /// How many of the sessions running now a company-open subscriber of a started session started.
@@ -153,6 +155,12 @@ impl Session {
     /// The steps the sessions `StartSession` starts from now on open their company with (al-testrun `started_open::plan`).
     pub fn set_started_open(&mut self, plan: Vec<OpenStep>) {
         self.started_open.plan = plan.into();
+        self.started_open.changed.clear();
+    }
+
+    /// The tables the company opens of the sessions started since [`Session::set_started_open`] changed.
+    pub fn changed_by_started_opens(&self) -> &std::collections::BTreeSet<u32> {
+        &self.started_open.changed
     }
 
     /// What the sessions `StartSession` starts from now on must not read when they open their company.
@@ -247,6 +255,8 @@ impl Session {
             self.started_open.asks = asks | marks;
         }
         self.mark_tables_changed_since(counter, marks);
+        let changed = self.store.tables_changed_since(counter);
+        self.started_open.changed.extend(changed);
         if self.isolated_storage != before.isolated_storage {
             self.store.write_kept(KeptState::IsolatedStorage, marks);
         }

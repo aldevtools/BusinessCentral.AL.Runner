@@ -194,7 +194,9 @@ fn left_by_unit(engine: &Arc<al_vm::Engine>, lowered: &Lowered, oi: usize) -> Le
 
 /// What the subscribers of the company open of a session `StartSession` starts (`started_open.rs` `can_run`) can leave
 /// after that session, once per engine, by the database events their reach holds. Microsoft's do not count, as for the
-/// codeunit's own open (the module header): every later codeunit's session opens the company on its own.
+/// codeunit's own open (the module header): every later codeunit's session opens the company on its own. Of a subscriber
+/// whose reach is not followed ([`after_its_session`]) only what it changed in this run counts, as a changed table or
+/// store of the run; what else it can do does not (issue 12163), whether a session ran it here or not.
 struct StartedOpens {
     followed: ReachFacts,
     asked: ReachFacts,
@@ -209,23 +211,26 @@ impl StartedOpens {
         for s in crate::started_open::can_run(lowered, events) {
             let followed = reach_facts(events, lowered, index, s.0, s.1);
             let asked = union_reach_facts_without_database_events(events, lowered, index, &[s], &[]);
-            opens.followed.absorb(&after_its_session(followed, lowered, index));
-            opens.asked.absorb(&after_its_session(asked, lowered, index));
+            for (sum, f) in [(&mut opens.followed, followed), (&mut opens.asked, asked)] {
+                if let Some(f) = after_its_session(f, lowered, index) {
+                    sum.absorb(&f);
+                }
+            }
         }
         opens
     }
 }
 
-/// What reach `f` of a company-open subscriber leaves after its session: without the session state that ends with it
-/// (`state::OF_SESSION`), and with every table it names as written when it changes other state than isolated storage and
-/// number sequences (a file, an HTTP server, what the analysis does not follow): that can decide what it writes.
-fn after_its_session(mut f: ReachFacts, lowered: &Lowered, index: &ReachIndex) -> ReachFacts {
-    f.writes = index.changed_tables(lowered, &f);
+/// What reach `f` of a company-open subscriber leaves after its session, without the session state that ends with it
+/// (`state::OF_SESSION`). `None` when that is not followed: it may write a table it does not name ([`writes_bounded`]), or
+/// it changes other state than isolated storage and number sequences.
+fn after_its_session(mut f: ReachFacts, lowered: &Lowered, index: &ReachIndex) -> Option<ReachFacts> {
     f.state_writes &= !state::OF_SESSION;
-    if f.state_writes & !STORAGE != 0 {
-        f.writes.extend(&f.touched);
+    if !writes_bounded(&f) || f.state_writes & !STORAGE != 0 {
+        return None;
     }
-    f
+    f.writes = index.changed_tables(lowered, &f);
+    Some(f)
 }
 
 /// The tables that the triggers of test runner codeunit `runner` change around the tests, as far as their reach names them.
@@ -339,13 +344,18 @@ pub(super) fn own_reach_that_bounds(
     let tables = left.tables()?;
     let changed = session.store_mut().tables_changed_since(changes_from);
     let runner_rows = super::suite_rows::tables_of_runner(&engine.program, runner);
-    let counted = |t: &u32| tables.contains(t) || runner_rows.contains(t);
+    // Of an open subscriber that is not followed what it changed here is known, and it counts (`StartedOpens`).
+    let opened = session.changed_by_started_opens();
+    let counted = |t: &u32| tables.contains(t) || runner_rows.contains(t) || opened.contains(t);
     if !writes_no_bound_global(&left.reach, lowered) || !changed.iter().all(counted) {
         return None;
     }
     let held = held_globals(&left.reach, lowered);
     let kept = take_hit_bits();
-    let quiet = scratch().is_some_and(|(mut s, watched)| asks_all_off(&mut s, tables, &held, watched));
+    let quiet = scratch().is_some_and(|(mut s, mut watched)| {
+        watched.extend(opened);
+        asks_all_off(&mut s, tables, &held, watched)
+    });
     take_hit_bits();
     add_hit_bits(kept);
     quiet.then_some(left)

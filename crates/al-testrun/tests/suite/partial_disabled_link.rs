@@ -235,7 +235,7 @@ codeunit 51804 "Open Subscriber"
 {
     [EventSubscriber(ObjectType::Codeunit, Codeunit::"Company Triggers", 'OnCompanyOpenCompleted', '', false, false)]
     local procedure Opened()
-    var R: Record "Opened Row"; Named: Record "Named Row"; {own} Bound: Codeunit "Bound Setup"; N: Integer;
+    var R: Record "Opened Row"; Named: Record "Named Row"; {own} Bound: Codeunit "Bound Setup"; Ref: RecordRef; N: Integer;
     begin
         if CurrentClientType() <> ClientType::Background then exit;
         {open}
@@ -279,17 +279,28 @@ fn named_by(open: &str) -> String {
     NAMED.replace("{own}", own).replace("{open}", open)
 }
 
-/// A subscriber whose reach does not name what it writes leaves every table and sequence not known, also when a session the
-/// run started ran it to its end: another session BC starts can take another branch.
+/// A subscriber whose reach does not name what it writes (a run by an id, a RecordRef) counts by what it changed in this run
+/// only: later readers of other tables and sequences run, whether a session the codeunit started ran it or not (issue 12163).
 #[test]
-fn an_open_subscriber_that_does_not_name_what_it_writes_keeps_the_full_reach() {
-    let writes = format!("{NOT_FOLLOWED} R.K := 'O'; R.Insert();");
-    assert_later(&opened_by(START, &writes), false);
-    assert_later(&opened_by(&format!("if Id <> 0 then {START}"), &writes), false);
+fn an_open_subscriber_that_does_not_name_what_it_writes_refuses_no_reader_of_another_table() {
+    let writes = format!("{NOT_FOLLOWED} R.K := 'O'; R.Insert(); if N <> 0 then Named.Insert();");
+    let o = opened_by(START, &writes);
+    assert_later(&o, true);
+    not_run(&o, "ReadsTheOpenedRow");
+    assert_eq!(outcome(&o, "ReadsTheNamedRow"), &Outcome::Pass, "{o:?}");
+    // The codeunit can start a session and did not.
+    let o = opened_by(&format!("if Id <> 0 then {START}"), &writes);
+    assert_later(&o, true);
+    assert_eq!(outcome(&o, "ReadsTheOpenedRow"), &Outcome::Pass, "{o:?}");
+    // The table it changed is named nowhere.
+    let unnamed = "Ref.Open(51803); Ref.Field(1).Value := 'O'; Ref.Insert(); if N <> 0 then Ref.Open(N);";
+    let o = opened_by(START, unnamed);
+    assert_later(&o, true);
+    not_run(&o, "ReadsTheOpenedRow");
 }
 
-/// A subscriber that names a table the partial codeunit writes can do more there than in the codeunit's own open: its
-/// reach counts when it is followed, else every table and sequence stays not known.
+/// A subscriber that names a table the partial codeunit writes counts by its reach when that is followed, else by what it
+/// changed.
 #[test]
 fn an_open_subscriber_that_names_a_table_of_the_partial_codeunit_counts_by_its_reach() {
     let names = "if not Own.IsEmpty() then if Named.Insert() then;";
@@ -297,7 +308,7 @@ fn an_open_subscriber_that_names_a_table_of_the_partial_codeunit_counts_by_its_r
     assert_later(&o, true);
     not_run(&o, "ReadsTheNamedRow");
     assert_eq!(outcome(&o, "ReadsTheOpenedRow"), &Outcome::Pass, "{o:?}");
-    assert_later(&opened_by(START, &format!("{names} {NOT_FOLLOWED}")), false);
+    assert_later(&opened_by(START, &format!("{names} {NOT_FOLLOWED}")), true);
 }
 
 /// What ends with the started session (a bound subscriber, the work date) does not keep a subscriber from being followed:
@@ -317,10 +328,14 @@ fn an_open_subscriber_that_changes_only_its_own_session_is_followed() {
 /// Upgrade names nothing. One that leaves in the Normal context only, or after another statement, is judged by its reach.
 #[test]
 fn an_open_subscriber_that_leaves_at_once_outside_install_names_nothing() {
-    let names = format!("if not Own.IsEmpty() then; {NOT_FOLLOWED}");
-    let later = |guard: &str, known: bool| {
-        let objects = named_by(&names).replace(BACKGROUND_ONLY, guard);
-        assert_later(&outcomes_of("Partial Row", START, "", &objects), known);
+    let later = |guard: &str, names_nothing: bool| {
+        let objects = named_by("if N <> 0 then Named.Insert();").replace(BACKGROUND_ONLY, guard);
+        let o = outcomes_of("Partial Row", START, "", &objects);
+        assert_later(&o, true);
+        match names_nothing {
+            true => assert_eq!(outcome(&o, "ReadsTheNamedRow"), &Outcome::Pass, "{guard}: {o:?}"),
+            false => not_run(&o, "ReadsTheNamedRow"),
+        }
     };
     for context in ["Install", "Upgrade"] {
         let guard = format!("if Session.GetExecutionContext() <> ExecutionContext::{context} then exit;");
