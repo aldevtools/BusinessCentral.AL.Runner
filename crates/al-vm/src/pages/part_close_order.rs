@@ -147,14 +147,12 @@ impl Session {
                 }
                 other => other? == Some(false),
             };
-            // A refusal is measured for a modal OK (parts of the content area, corpus PR 2401) and for a test-opened page with
-            // ListParts in the content area (corpus PR 2985: RefuseTrigger1_Close, VetoSubscriber1_Ok and their neighbors).
+            // A refusal is measured by a ListPart of the content area only: for a modal OK (corpus PR 2401, no probe cell refuses
+            // from a CardPart) and for a test-opened page (corpus PR 2985: RefuseTrigger1_Close, VetoSubscriber1_Ok).
             let list_part = self.engine().object_facts[part.borrow().object as usize].page_type_lower() == "listpart";
-            let mut refusal_measured = match route {
-                Some(Route::ModalOk) => !self.part_in_factboxes(st, part),
-                Some(Route::TestOpened) => list_part && !self.part_in_factboxes(st, part),
-                Some(Route::PageRun) | None => false,
-            };
+            let mut refusal_measured = matches!(route, Some(Route::ModalOk | Route::TestOpened))
+                && list_part
+                && !self.part_in_factboxes(st, part);
             // The subscribers of a part that refused itself run too (corpus PR 2401, ModalCloseEventsParts.al, the header);
             // an unmeasured close ends before them.
             if refused && refusal_measured && self.query_close_subscribed(part) {

@@ -70,6 +70,21 @@ page 78730 "NPC Card Part C"
     }
 }
 
+// A CardPart that only its subscriber refuses: no probe cell has it.
+page 78731 "NPC Part E"
+{
+    PageType = CardPart;
+    SourceTable = "NPC Row";
+    layout { area(Content) { field(Id; Rec.Id) { ApplicationArea = All; } } }
+}
+
+page 78732 "NPC Card Part E"
+{
+    PageType = Card;
+    SourceTable = "NPC Row";
+    layout { area(Content) { part(E; "NPC Part E") { ApplicationArea = All; } } }
+}
+
 codeunit 78731 "NPC Mode"
 {
     SingleInstance = true;
@@ -106,6 +121,18 @@ codeunit 78732 "NPC Subscriber D"
     end;
 }
 
+codeunit 78734 "NPC Subscriber E"
+{
+    [EventSubscriber(ObjectType::Page, Page::"NPC Part E", 'OnQueryClosePageEvent', '', false, false)]
+    local procedure OnQueryE(var Rec: Record "NPC Row"; var AllowClose: Boolean)
+    var
+        Log: Codeunit "NPC Log";
+    begin
+        if not Log.Ask('E') then
+            AllowClose := false;
+    end;
+}
+
 codeunit 78733 "NPC Route Tests"
 {
     Subtype = Test;
@@ -118,12 +145,12 @@ codeunit 78733 "NPC Route Tests"
     [Test]
     procedure Card_OpenView_Close()
     var
-        P: TestPage "NPC Card";
+        P: TestPage "NPC Card Source";
     begin
         P.OpenView();
         Log.Start('');
         P.Close();
-        Log.Check('B.q|A.q|H.q|B.c|A.c');
+        Log.Check('B.q|A.q|B.c|A.c');
     end;
 
     [Test]
@@ -146,18 +173,6 @@ codeunit 78733 "NPC Route Tests"
         Log.Start('');
         P.Close();
         Log.Check('B.q|A.q|B.c|A.c');
-    end;
-
-    [Test]
-    procedure FactBoxLast_FactBoxRefuses_Close()
-    var
-        P: TestPage "NPC Card FactBox Last";
-    begin
-        P.OpenEdit();
-        Log.Start('B');
-        P.Close();
-        Log.Check('B.q');
-        Log.AllowAll();
     end;
 
     [Test]
@@ -187,35 +202,25 @@ codeunit 78733 "NPC Route Tests"
     [HandlerFunctions('PageOk')]
     procedure PageRun_Ok()
     var
-        P: Page "NPC Card";
+        P: Page "NPC Card Source";
     begin
         Log.Start('');
         P.Run();
-        Log.Check('B.q|A.q|H.q|B.c|A.c');
+        Log.Check('B.q|A.q|B.c|A.c');
     end;
 
     [Test]
     [HandlerFunctions('PageReturns')]
     procedure PageRun_HandlerReturns()
     var
-        P: Page "NPC Card";
+        P: Page "NPC Card Source";
     begin
         Log.Start('');
         P.Run();
-        Log.Check('B.q|A.q|H.q|B.c|A.c');
+        Log.Check('B.q|A.q|B.c|A.c');
     end;
 
-    [Test]
-    [HandlerFunctions('PageOk')]
-    procedure PageRun_PartRefuses_Ok()
-    var
-        P: Page "NPC Card";
-    begin
-        Log.Start('B');
-        P.Run();
-        Log.Check('B.q');
-    end;
-
+    // The refused OK walks from the end (B refuses at once); the walk after the handler's error keeps the declared order.
     [Test]
     [HandlerFunctions('CardOkThenError')]
     procedure Card_OkRefused_HandlerRaises()
@@ -224,7 +229,7 @@ codeunit 78733 "NPC Route Tests"
     begin
         Log.Start('B');
         asserterror P.RunModal();
-        Log.Check('A.q|B.q|A.q|B.q');
+        Log.Check('B.q|A.q|B.q');
     end;
 
     [Test]
@@ -259,13 +264,13 @@ codeunit 78733 "NPC Route Tests"
     end;
 
     [PageHandler]
-    procedure PageOk(var P: TestPage "NPC Card")
+    procedure PageOk(var P: TestPage "NPC Card Source")
     begin
         P.OK().Invoke();
     end;
 
     [PageHandler]
-    procedure PageReturns(var P: TestPage "NPC Card")
+    procedure PageReturns(var P: TestPage "NPC Card Source")
     begin
     end;
 
@@ -278,6 +283,61 @@ codeunit 78733 "NPC Route Tests"
 
     [ModalPageHandler]
     procedure PartDOk(var P: TestPage "NPC Card Part D")
+    begin
+        P.OK().Invoke();
+    end;
+}
+
+// The closes that stay not run. A codeunit of their own, so no other test runs after a refused one.
+codeunit 78735 "NPC Refused Tests"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Log: Codeunit "NPC Log";
+
+    [Test]
+    procedure FactBoxLast_FactBoxRefuses_Close()
+    var
+        P: TestPage "NPC Card FactBox Last";
+    begin
+        P.OpenEdit();
+        Log.Start('B');
+        P.Close();
+        Log.Check('B.q');
+    end;
+
+    [Test]
+    [HandlerFunctions('RefusedPageOk')]
+    procedure PageRun_PartRefuses_Ok()
+    var
+        P: Page "NPC Card Source";
+    begin
+        Log.Start('B');
+        P.Run();
+        Log.Check('B.q');
+    end;
+
+    [Test]
+    [HandlerFunctions('PartEOk')]
+    procedure CardPart_SubscriberRefuses_Ok()
+    var
+        P: Page "NPC Card Part E";
+    begin
+        Log.Start('E');
+        P.RunModal();
+        Log.Check('E.q|E.q');
+    end;
+
+    [PageHandler]
+    procedure RefusedPageOk(var P: TestPage "NPC Card Source")
+    begin
+        P.OK().Invoke();
+    end;
+
+    [ModalPageHandler]
+    procedure PartEOk(var P: TestPage "NPC Card Part E")
     begin
         P.OK().Invoke();
     end;

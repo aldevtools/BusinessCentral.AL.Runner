@@ -1,0 +1,45 @@
+# axis	value	cell
+close call	handler OK	corpus-pr2401:"LT MX Close Events A"/HTNN_LTNN_LTNN_Ok_VarAct
+close call	platform close after refused OK	corpus-pr2401:"LT MX Close Events B"/LH2_Var_Ok_RPage
+close call	TestPage.Close	corpus-pr2985:"LT MXR Close Routes"/Card_OpenEdit_Close
+close call	TestPage OK	corpus-pr2985:"LT MXR Close Routes"/Card_OpenEdit_Ok
+close call	PageHandler OK	corpus-pr2985:"LT MXR Close Routes"/Card_PageRun_Ok
+close call	PageHandler Close	corpus-pr2985:"LT MXR Close Routes"/Card_PageRun_Close
+close call	PageHandler returns	corpus-pr2985:"LT MXR Close Routes"/Card_PageRun_HandlerReturns
+host page type	Card	corpus-pr2985:"LT MXR Close Routes"/Card_OpenEdit_Close
+host page type	List	corpus-pr2985:"LT MXR Close Routes"/List_OpenEdit_Close
+host page type	Document	corpus-pr2985:"LT MXR Close Routes"/Document_OpenEdit_Close
+host page type	ListPlus	corpus-pr2985:"LT MXR Close Routes"/ListPlus_OpenEdit_Close
+host page type	Worksheet	corpus-pr2985:"LT MXR Close Routes"/Worksheet_OpenEdit_Close
+test open mode	OpenEdit	corpus-pr2985:"LT MXR Close Routes"/Card_OpenEdit_Close
+test open mode	OpenView	corpus-pr2985:"LT MXR Close Routes"/Card_OpenView_Close
+test open mode	OpenNew	corpus-pr2985:"LT MXR Close Routes"/Card_OpenNew_Close
+host source table	yes	corpus-pr2985:"LT MXR Close Routes"/Control_ModalOk
+host source table	no	corpus-pr2401:"LT MX Close Events A"/HTNN_LTNN_LTNN_Ok_VarAct
+modal run form	Page variable RunModal	corpus-pr2401:"LT MX Close Events A"/HTNN_LTNN_LTNN_Ok_VarAct
+modal run form	Page variable lookup mode	corpus-pr2401:"LT MX Close Events A"/HTNN_LTNN_LTNN_Ok_VarLookupAct
+modal run form	static RunModal(Id)	corpus-pr2401:"LT MX Close Events A"/HTNN_LTNN_LTNN_Ok_StaticStmt
+modal run form	static RunModal(Id, Rec)	corpus-pr2401:"LT MX Close Events B"/LH2_StaticRec_Ok
+modal run form	TestField.Lookup	corpus-pr2401:"LT MX Close Events B"/LH2_Field_Ok_RPage
+part page type	ListPart	corpus-pr2401:"LT MX Close Events A"/HTNN_LTNN_Ok_VarAct
+part page type	CardPart	corpus-pr2401:"LT MX Close Events A"/HTNN_KTNN_Ok_VarAct
+refusing part page type	ListPart	corpus-pr2401:"LT MX Close Events A"/HTNN_LTNN_LTNN_Ok_VarAct_R1LTNN
+refusing part page type	CardPart	NOT MEASURED no probe cell refuses the close from a CardPart
+part count	0	corpus-pr2401:"LT MX Close Events B"/LH0_Var_Ok
+part count	1	corpus-pr2401:"LT MX Close Events A"/HTNN_LTNN_Ok_VarAct
+part count	2	corpus-pr2401:"LT MX Close Events A"/HTNN_LTNN_LTNN_Ok_VarAct
+part count	3	corpus-pr2401:"LT MX Close Events A"/HTNN_LTNN_LTNN_LTNN_Ok_VarAct
+part area	content	corpus-pr2985:"LT MXR Close Routes"/Card_OpenEdit_Close
+part area	FactBoxes declared last	corpus-pr2985:"LT MXR Close Routes"/FactBoxLast_ModalOk
+part area	FactBoxes declared first	corpus-pr2985:"LT MXR Close Routes"/FactBoxFirst_ModalOk
+same part page twice	no	corpus-pr2985:"LT MXR Close Routes"/Card_OpenEdit_Close
+same part page twice	yes	corpus-pr2985:"LT MXR Close Routes"/SamePartTwice_ModalOk
+refusal source	part trigger	corpus-pr2985:"LT MXR Close Routes"/RefuseTrigger1_Close
+refusal source	part subscriber	corpus-pr2985:"LT MXR Close Routes"/VetoSubscriber1_Close
+handler after refused OK	returns	corpus-pr2401:"LT MX Close Events B"/LH2_Var_Ok_RPage
+handler after refused OK	raises an error	NOT MEASURED no probe cell raises after a refused OK
+subscriber after a refusing trigger	logs and answers	corpus-pr2401:"LT MX Close Events A"/HTNN_LTBN_LTBN_Err_VarPlain_R1LTBN
+subscriber after a refusing trigger	raises or asks a dialog	NOT MEASURED no probe subscriber raises or opens a dialog
+part with parts of its own	no	corpus-pr2985:"LT MXR Close Routes"/Card_OpenEdit_Close
+hidden part	no	corpus-pr2985:"LT MXR Close Routes"/Card_OpenEdit_Close
+host is itself a part or a request page	no	corpus-pr2985:"LT MXR Close Routes"/Card_OpenEdit_Close

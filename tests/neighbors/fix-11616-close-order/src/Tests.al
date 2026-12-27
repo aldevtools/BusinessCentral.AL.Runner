@@ -93,7 +93,7 @@ codeunit 78720 "NPC Tests"
     begin
         Log.Start('');
         P.RunModal();
-        Log.Check('A.q|B.q|A.c|B.c');
+        Log.Check('B.q|A.q|B.c|A.c');
     end;
 
     [Test]
@@ -104,7 +104,7 @@ codeunit 78720 "NPC Tests"
     begin
         Log.Start('');
         P.RunModal();
-        Log.Check('A.q|B.q|A.c|B.c');
+        Log.Check('B.q|A.q|B.c|A.c');
     end;
 
     [Test]

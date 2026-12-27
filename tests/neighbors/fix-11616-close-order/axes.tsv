@@ -1,0 +1,19 @@
+# gate: al-vm/src/pages/part_close_order.rs, close_route and ask_parts_at_close
+close call	cells	handler OK|platform close after refused OK|TestPage.Close|TestPage OK|PageHandler OK|PageHandler Close|PageHandler returns
+host page type	cells	Card|List|Document|ListPlus|Worksheet
+test open mode	cells	OpenEdit|OpenView|OpenNew
+host source table	cells	yes|no
+modal run form	cells	Page variable RunModal|Page variable lookup mode|static RunModal(Id)|static RunModal(Id, Rec)|TestField.Lookup
+part page type	cells	ListPart|CardPart
+refusing part page type	cells	ListPart
+part count	rule	0|1|3
+part area	rule
+same part page twice	rule
+refusal source	rule
+handler after refused OK	cells	returns
+subscriber after a refusing trigger	cells	logs and answers
+part with parts of its own	cells	no
+hidden part	cells	no
+host is itself a part or a request page	cells	no
+declared PageType omitted	no-shape	a page that declares no PageType is a Card, the gate reads it as one
+app of a part or subscriber	no-shape	the gate does not read the app (CLAUDE.md rule 3)
