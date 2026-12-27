@@ -428,10 +428,7 @@ fn flagged_pass(src: &str, what: &str) {
     let [(_, outcome)] = &o[..] else { panic!("{o:?}") };
     passes(outcome, what);
     let hits: Vec<Assumption> = hits.into_iter().flat_map(|(_, h)| h).collect();
-    assert!(
-        hits.contains(&Assumption::RpextRequestPageSteps),
-        "{what}: {hits:?}"
-    );
+    assert!(hits.contains(&Assumption::RpextRequestPageSteps), "{what}: {hits:?}");
 }
 
 /// A report without extension: an OnClosePage error at a page left open, and at OK for a report variable and RunRequestPage, is
@@ -498,10 +495,7 @@ fn an_assist_edit_reruns_after_get_current_record_in_each_declaration() {
         (false, own, None, "bag;bag;"),
     ] {
         let source = if source { "SourceTable = \"Row\";" } else { "" };
-        let base = report("", source).replace(
-            "trigger OnValidate() begin  end;",
-            "trigger OnAssistEdit() begin end;",
-        );
+        let base = report("", source).replace("trigger OnValidate() begin  end;", "trigger OnAssistEdit() begin end;");
         let base = base.replace(
             "trigger OnOpenPage() begin L.Add('base open'); end;",
             &format!("{own}trigger OnOpenPage() begin end;"),
@@ -511,8 +505,10 @@ fn an_assist_edit_reruns_after_get_current_record_in_each_declaration() {
              if Got <> '{log}base pre;{}' then Error('log %1', Got);",
             if ext.is_some() { "ext pre note=;" } else { "" }
         );
-        let test = tests_handled(&body, "RP.F1.AssistEdit(); RP.OK().Invoke();")
-            .replace("var L: Codeunit \"Log\";", "var L: Codeunit \"Log\"; Row: Record \"Row\";");
+        let test = tests_handled(&body, "RP.F1.AssistEdit(); RP.OK().Invoke();").replace(
+            "var L: Codeunit \"Log\";",
+            "var L: Codeunit \"Log\"; Row: Record \"Row\";",
+        );
         let ext = ext.map_or(String::new(), |t| {
             extension(t).replace("var EL:", "var E: Codeunit \"Log\"; EL:")
         });
@@ -525,14 +521,12 @@ fn an_assist_edit_reruns_after_get_current_record_in_each_declaration() {
 fn an_assist_edit_reruns_the_reports_own_after_get_current_record() {
     let src = format!(
         r#"{COMMON}{}{}{}"#,
-        report("", "").replace(
-            "trigger OnValidate() begin  end;",
-            "trigger OnAssistEdit() begin end;",
-        )
-        .replace(
-            "trigger OnOpenPage()",
-            "trigger OnAfterGetCurrRecord() begin L.Add('bag'); end; trigger OnOpenPage()",
-        ),
+        report("", "")
+            .replace("trigger OnValidate() begin  end;", "trigger OnAssistEdit() begin end;",)
+            .replace(
+                "trigger OnOpenPage()",
+                "trigger OnAfterGetCurrRecord() begin L.Add('bag'); end; trigger OnOpenPage()",
+            ),
         extension("trigger OnOpenPage() begin end;"),
         tests_handled(
             "Report.RunModal(Report::\"R\"); Got := L.Take(); if Got <> 'base open;bag;bag;base pre;ext pre note=;' then Error('log %1', Got);",
