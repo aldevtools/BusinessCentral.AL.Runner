@@ -125,7 +125,6 @@ closed_check! {
     part_first_fill: part_first_fill.is_none(),
     writes_before_open: *writes_before_open == 0,
     part_open_row: part_open_row.is_none(),
-    part_open_filters: part_open_filters.is_empty(),
     ext_columns_shown: ext_columns_shown.is_empty(),
     no_row: untouched(no_row),
     blank_view_filled: !*blank_view_filled,

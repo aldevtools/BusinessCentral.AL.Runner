@@ -178,10 +178,9 @@ impl Session {
             child.borrow_mut().part_first_fill = Some(self.tx.write_counts.all - writes);
             self.note_part_opened_view(&child);
             self.note_part_open_row(&child);
-            self.note_part_open_filters(&child);
             self.note_part_left_a_row(&child)?;
         }
-        Ok(())
+        self.sheet_drop_open_filters(st)
     }
 
     /// Sets the mode of the pages `st` shows as parts, and of theirs.
@@ -1277,7 +1276,6 @@ impl Session {
                 }
             }
             self.replace_link_filters(child, &fields, fresh);
-            self.sheet_drop_open_filters(host, control, child)?;
         }
         // A part linked by field(filter(...)) that stands on a row is read again from that row, `=><` as a page opened
         // on a record (corpus:"LT Y37 LF Tests"/LT_C311_Link_HostFlowFilter `LP.c A2` after the host's filter left B2

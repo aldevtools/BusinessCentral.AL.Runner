@@ -940,9 +940,6 @@ pub struct PageState {
     /// The fields of a part's Rec as its own OnOpenPage left them, from its open at its host's open (`open_parts`) until its
     /// first read (`sync_part`) or its close (`host_moved_part_rec.rs`).
     pub part_open_row: Option<Vec<Value>>,
-    /// The filters of filter group 0 a part's own OnOpenPage left on its Rec (`temp_sheet_parts.rs`
-    /// `note_part_open_filters`), until that module drops them. Empty: none.
-    pub part_open_filters: Vec<al_builtins::filter::FieldFilter>,
     /// The refill of a part whose `CurrPage.Update(false)` a host control's OnValidate asked for (`part_refill_from_host.rs`).
     pub host_refill: crate::pages::part_refill_from_host::HostRefill,
     /// The parts' `CurrPage.Update` calls the host's OnAfterGetRecord made at the open read (`state/open_read_asks.rs`,

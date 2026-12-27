@@ -5,16 +5,15 @@
 //! `sheet_filled_by_action` (`actions.rs` `show_row_page_code_positioned`), `sheet_stay_measured` (`filter_stayed` and `first_last_stayed`, `first_last_stays.rs`),
 //! `sheet_walk_measured` (`walk_parts.rs`), `sheet_step_read` (First: `pageops.rs`, Next: `list_factbox_new_line.rs`), and for the
 //! blank record of a part without a row `sheet_reads_blank` (`list_factbox_new_line.rs`) and `sheet_blank_stamps`
-//! (`card_part_new_host.rs`); `note_part_open_filters` and `sheet_drop_open_filters` (`parts.rs`) for the filter group 0
-//! filters of a FactBox's OnOpenPage.
+//! (`card_part_new_host.rs`); `sheet_drop_open_filters` (`parts.rs` `open_parts`) for the filters that the OnOpenPage of a
+//! FactBox leaves in filter group 0.
 //! Assumption `filter-stay-parts`.
 
 use super::first_last_stays::{PartMoves, RowChange, StayBefore, StayHost};
 use super::parts::LINK_GROUP;
 use super::*;
-use crate::records::same_filters;
 use al_builtins::assumptions::{Assumption, assume};
-use al_builtins::filter::{FieldFilter, FilterExpr};
+use al_builtins::filter::FilterExpr;
 use al_builtins::page_op::PageMethod;
 
 impl Session {
@@ -272,10 +271,10 @@ impl Session {
 
     /// The fields that part `st` of a temporary Worksheet fills on the blank record it reads without a row, with their values;
     /// every other field stays as initialized. A field of the primary key, or any field when the part sets PopulateAllFields,
-    /// takes the one value that the filters of every filter group except group 0 name together (`filter_stamps`). The
-    /// SubPageLink replaces the other filters of its group on its own fields: SubPageView and a filter set by code in group 4.
-    /// While the host shows no row the link names nothing, and those fields have no filter of that group at all (corpus PR
-    /// 2919 `Blank_*`).
+    /// takes the one value that the filters of every filter group name together (`filter_stamps`); in group 0 these are the
+    /// filters that code set after the open (`sheet_drop_open_filters`). The SubPageLink replaces the other filters of its
+    /// group on its own fields: SubPageView and a filter set by code in group 4. While the host shows no row the link names
+    /// nothing, and those fields have no filter of that group at all (corpus PR 2919 "XA HXB Tests", "XA HXG Tests").
     pub(super) fn sheet_blank_stamps(&mut self, st: &St) -> Result<Vec<(usize, Value)>, Signal> {
         let Some((host, control)) = Self::host_and_control(st) else {
             return Ok(Vec::new());
@@ -293,49 +292,33 @@ impl Session {
         counted
             .borrow_mut()
             .filters
-            .retain(|f| f.group != 0 && !(f.group == LINK_GROUP && unlinked.contains(&f.field)));
+            .retain(|f| f.group != LINK_GROUP || !unlinked.contains(&f.field));
         Ok(self.filter_stamps_on(st, &counted)?.1)
     }
 
-    /// Part `child` ran its OnOpenPage as its host opened: it keeps what that left in filter group 0.
-    pub(super) fn note_part_open_filters(&self, child: &St) {
-        if child.borrow().open && self.has_source(child) {
-            let left = Self::group_0_filters(&self.page_rec(child));
-            child.borrow_mut().part_open_filters = left;
-        }
-    }
-
-    /// The filters of filter group 0 of `rec`.
-    fn group_0_filters(rec: &Rec) -> Vec<FieldFilter> {
-        rec.borrow().filters.iter().filter(|f| f.group == 0).cloned().collect()
-    }
-
-    /// Part `child` (control `control` of `host`) just took the link of the host's row. On a temporary Worksheet a FactBox
-    /// loses the filters its OnOpenPage set in filter group 0, when they match no row of its table: it shows the row under
-    /// its link (corpus PR 2919 `Blank_*`: a BC of the 28 series, minor 5 shows that row at the fill and at First). Served
-    /// without a Provider and over a table that is not temporary; filters that match a row, or that changed since, stay.
-    pub(super) fn sheet_drop_open_filters(&mut self, host: &St, control: usize, child: &St) -> Result<(), Signal> {
-        let noted = child.borrow().part_open_filters.clone();
-        let rec = self.page_rec(child);
-        if noted.is_empty()
-            || rec.borrow().temporary
-            || !same_filters(&Self::group_0_filters(&rec), &noted)
-            || self.link_provider(host, control).is_some()
-            || !self.blank_read_measured(host, control, child)
-            || !self.temp_sheet(host)?
-        {
-            return Ok(());
-        }
-        let alone = Rc::new(RefCell::new(rec.borrow().clone()));
-        alone.borrow_mut().filters.retain(|f| f.group == 0);
-        let others = Rc::new(RefCell::new(rec.borrow().clone()));
-        others.borrow_mut().filters.retain(|f| f.group != 0);
-        if !self.view_rows(&alone, 1)?.is_empty() || self.view_rows(&others, 1)?.is_empty() {
+    /// The parts of `host` just ran their OnOpenPage and read nothing yet. On a temporary Worksheet a FactBox of the measured
+    /// shape loses the filters this left in filter group 0, whatever rows they match: from here on it is the same page without
+    /// them (corpus PR 2919 "XA HXG Tests").
+    pub(super) fn sheet_drop_open_filters(&mut self, host: &St) -> Result<(), Signal> {
+        let filtered: Vec<St> = self
+            .kept_parts(host)
+            .into_iter()
+            .filter(|(i, c)| {
+                c.borrow().open
+                    && self.has_source(c)
+                    && self.page_rec(c).borrow().filters.iter().any(|f| f.group == 0)
+                    && self.blank_read_measured(host, *i, c)
+            })
+            .map(|(_, c)| c)
+            .collect();
+        if filtered.is_empty() || !self.temp_sheet(host)? {
             return Ok(());
         }
         assume(Assumption::FilterStayParts);
-        rec.borrow_mut().filters.retain(|f| f.group != 0);
-        child.borrow_mut().part_open_filters.clear();
+        for child in filtered {
+            self.page_rec(&child).borrow_mut().filters.retain(|f| f.group != 0);
+            self.note_part_opened_view(&child);
+        }
         Ok(())
     }
 
