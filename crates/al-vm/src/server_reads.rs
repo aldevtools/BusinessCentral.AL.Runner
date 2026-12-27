@@ -220,7 +220,7 @@ impl Session {
             found,
         };
         match platform {
-            Some(_) => Reached::SharedRead(read, self.started_open.only_codeunit),
+            Some(_) => Reached::SharedRead(read),
             None => Reached::Read(read),
         }
     }

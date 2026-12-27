@@ -44,8 +44,8 @@ pub struct ServerCall {
 #[derive(Debug)]
 pub enum Reached {
     Read(Read<Vec<Value>>),
-    /// A read of a table every session of the server reads, and whether the run has one test codeunit ([`Cached::answers_shared`]).
-    SharedRead(Read<Vec<Value>>, bool),
+    /// A read of a table every session of the server reads ([`Cached::answers_shared`]).
+    SharedRead(Read<Vec<Value>>),
     /// A read of a table the server computes (`true`: no database is asked) or never holds in its cache.
     Answered(bool),
     /// The `Next` of a FindSet ([`Read::filters`]), and whether no row was left.
@@ -141,7 +141,7 @@ impl MemStore {
         });
         let key = |pk| Key::of(t, pk);
         let write = matches!(was, Reached::Write(_) | Reached::OtherWrite);
-        let read = matches!(was, Reached::Read(_) | Reached::SharedRead(..) | Reached::Next { .. });
+        let read = matches!(was, Reached::Read(_) | Reached::SharedRead(_) | Reached::Next { .. });
         let read_of_pending = table.pending && read;
         table.pending |= write;
         if ended.nested || read_of_pending || matches!(was, Reached::OtherWrite) {
@@ -155,9 +155,9 @@ impl MemStore {
                 table.cached.note(read);
                 answer
             }
-            Reached::SharedRead(read, alone) => {
+            Reached::SharedRead(read) => {
                 let read = read.with_key(key);
-                let answer = table.cached.answers_shared(&read, alone);
+                let answer = table.cached.answers_shared(&read);
                 table.cached.note(read);
                 answer
             }

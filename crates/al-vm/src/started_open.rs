@@ -50,8 +50,6 @@ pub struct UnknownState {
 #[derive(Debug, Default)]
 pub struct StartedOpen {
     plan: std::rc::Rc<[OpenStep]>,
-    /// The run has one test codeunit, so no earlier one read a table every session of the server reads.
-    pub(crate) only_codeunit: bool,
     unknown: std::rc::Rc<UnknownState>,
     /// Where the running session is in the chain of sessions that started each other.
     pub(crate) chain: crate::bgsession::Chain,
@@ -262,11 +260,6 @@ impl Session {
             true => !wrote && kept,
             false => !reached && kept && (on_top || !wrote),
         }
-    }
-
-    /// The run has one test codeunit ([`al_data::memory::server_cache::Cached::answers_shared`]).
-    pub fn set_only_test_codeunit(&mut self, only: bool) {
-        self.started_open.only_codeunit = only;
     }
 
     /// The steps the sessions `StartSession` starts from now on open their company with (al-testrun `started_open::plan`).
