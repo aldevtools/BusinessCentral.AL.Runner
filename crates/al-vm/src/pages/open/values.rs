@@ -294,8 +294,10 @@ impl Session {
     fn mark_assumed_close(&mut self, st: &St, by_ok: bool) {
         let object = st.borrow().object;
         if by_ok {
-            if let Some(saved) = self.pages.saved_values.get_mut(&object) {
-                saved.assumed = saved.moved;
+            for stored in [&mut self.pages.saved_values, &mut self.pages.saved_values_committed] {
+                if let Some(saved) = stored.get_mut(&object) {
+                    saved.assumed = saved.moved;
+                }
             }
             return;
         }
@@ -653,6 +655,13 @@ impl Session {
             body_left: Vec::new(),
         };
         self.note_body_views(&inst, before_run, &mut saved, &before);
+        // What a request page stores is no part of the AL transaction: an error after the close, in the run or later, keeps it
+        // (corpus:"OBV Var Run Tests"/VarRunModal_OkInsideAsserterrorThenError_RowSurvivesTheRollback,
+        // StaticRunModal_OkInsideAsserterrorThenError_RowSurvivesTheRollback, VarRunModal_NoCommitThenError_RowSurvivesTheRollback).
+        // A plain page's store goes back with the transaction (`Session::rollback_transaction`).
+        if self.is_request_page(st) {
+            self.pages.saved_values_committed.insert(object, saved.clone());
+        }
         self.pages.saved_values.insert(object, saved);
         Ok(())
     }

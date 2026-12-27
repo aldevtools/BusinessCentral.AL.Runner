@@ -118,7 +118,7 @@ const PLAIN_RECORD: &[&str] = &[
 ];
 
 /// Whether `id` is a builtin from the lists above, or a method of Text, Label or TextConst (they work on values).
-fn plain_builtin(id: al_builtins::builtin_id::BuiltinId) -> bool {
+pub(crate) fn plain_builtin(id: al_builtins::builtin_id::BuiltinId) -> bool {
     let id = id.written_base();
     let name = id.name();
     let (class, _) = name.split_once('.').unwrap_or(("", name));
@@ -668,7 +668,7 @@ fn get_table_on_local(id: al_builtins::builtin_id::BuiltinId, receiver: Option<&
 /// 7391). On a page whose empty-record runs have no pinned number, each of them refuses when any CaptionClass run of the page
 /// raises it (`pages::CaptionDialogs::Refused`, set by `Session::run_caption_empty_unpinned` and kept for the page's later row
 /// runs by `Session::fill_field_captions_with_row`).
-fn dialog_checked_at_run_time(id: al_builtins::builtin_id::BuiltinId) -> bool {
+pub(crate) fn dialog_checked_at_run_time(id: al_builtins::builtin_id::BuiltinId) -> bool {
     let name = id.name();
     // Error with a text (not with an ErrorInfo, which can be collected instead of raised).
     matches!(

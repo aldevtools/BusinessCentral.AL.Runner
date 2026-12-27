@@ -8,17 +8,22 @@
 //! transaction world of their own (`Tx::tx_world`). Under TransactionModel::AutoRollback the test's transaction stays open, so
 //! everything writes. One rule for `Run`, `RunModal` and `RunRequestPage`, with and without TransactionType = Snapshot (corpus PR
 //! 2494, ReportRequestHandlerWrites.al; corpus PR 2472, ReportSnapshotWritePlaces.al: Snapshot_Handler_*).
+//!
+//! The same rule holds for a `[ReportHandler]` that gets a run with the request page (assumption `report-handler-report-kinds`,
+//! [`Session::in_report_handler`]).
 
 use crate::transactions::{TxModel, no_transaction_error};
 use crate::{Session, Signal};
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::record_op::RecordOp;
 
-/// The `[RequestPageHandler]` that runs (`ReportState::request_handler`).
+/// The `[RequestPageHandler]` that runs (`ReportState::request_handler`), or a `[ReportHandler]` in its place.
 #[derive(Clone, Copy)]
 pub(crate) struct RequestHandler {
-    /// The report object whose request page it handles.
+    /// The report object whose request page it handles, or which it got.
     report: usize,
+    /// It is a `[ReportHandler]` that got a run with the request page ([`Session::in_report_handler`]).
+    report_handler: bool,
     /// `RunRequestPage` opened the page, not a run of the report.
     pub(crate) run_request_page: bool,
     /// The call stack's length before the handler's frame.
@@ -31,6 +36,16 @@ pub(crate) struct RequestHandler {
     runs_page: bool,
 }
 
+impl RequestHandler {
+    /// Marks what says that the handler's own code has no transaction.
+    fn assume_no_transaction(&self) {
+        assume(Assumption::RequestPageHandlerNoTransaction);
+        if self.report_handler {
+            assume(Assumption::ReportHandlerReportKinds);
+        }
+    }
+}
+
 impl Session {
     /// Runs the `[RequestPageHandler]` of `report`'s request page through `call`.
     pub(crate) fn in_request_handler_call<T>(
@@ -41,6 +56,7 @@ impl Session {
     ) -> T {
         let handler = RequestHandler {
             report,
+            report_handler: false,
             run_request_page,
             depth: self.call_stack.len(),
             world: self.tx.tx_world,
@@ -111,7 +127,7 @@ impl Session {
         let snapshot = self.report.report_running.last().is_some_and(|r| r.is_snapshot());
         let as_before = own == handler.run_request_page && !(snapshot && self.isolated_subscriber_in_own_world());
         if in_try || !(as_before || own && self.pinned_handler_write(method, &handler)) {
-            assume(Assumption::RequestPageHandlerNoTransaction);
+            handler.assume_no_transaction();
         }
         own && !in_try
     }
@@ -121,6 +137,7 @@ impl Session {
     fn pinned_handler_write(&self, method: RecordOp, handler: &RequestHandler) -> bool {
         let run = &self.report;
         method == RecordOp::Insert
+            && !handler.report_handler
             && !self.through_recordref
             && handler.depth + 1 == self.call_stack.len()
             && run.run_bare
@@ -131,10 +148,10 @@ impl Session {
 
     /// `LockTable()` by the own code of a handler, on a table that is not temporary.
     pub(crate) fn request_handler_lock_check(&self) -> Result<(), Signal> {
-        if !self.in_request_handler() || self.used_try_in_this_world() {
-            return Ok(());
+        match self.own_request_handler() {
+            Some(handler) if !self.used_try_in_this_world() => handler.assume_no_transaction(),
+            _ => return Ok(()),
         }
-        assume(Assumption::RequestPageHandlerNoTransaction);
         Err(no_transaction_error())
     }
 
@@ -143,21 +160,37 @@ impl Session {
     pub(crate) fn request_handler_report(&self) -> Option<String> {
         let handler = self
             .own_request_handler()
-            .filter(|h| h.depth + 1 == self.call_stack.len())?;
+            .filter(|h| h.depth + 1 == self.call_stack.len() && !h.report_handler)?;
         let report = &self.engine.program.objects[handler.report];
         Some(format!("Report {} - {}", report.id.unwrap_or_default(), report.name))
     }
 
-    /// Runs the `[ReportHandler]` that takes over a report run: own code of the request page handler that made the run (corpus PR 2523,
-    /// H4), though the run has a transaction world of its own already.
-    pub(crate) fn in_report_handler<T>(&mut self, call: impl FnOnce(&mut Session) -> T) -> T {
-        let handler = self.report.request_handler;
+    /// Runs the `[ReportHandler]` that takes over a run of `report`. In a request page handler that made the run it is own code of
+    /// that one (corpus PR 2523, H4), though the run has a transaction world of its own already. Elsewhere its own code has no
+    /// transaction either where `no_transaction`: `report-handler-report-kinds`.
+    pub(crate) fn in_report_handler<T>(
+        &mut self,
+        report: usize,
+        no_transaction: bool,
+        call: impl FnOnce(&mut Session) -> T,
+    ) -> T {
+        let outer = self.report.request_handler;
         let world = self.tx.tx_world;
         if let Some(h) = (self.report.request_handler.as_mut()).filter(|h| h.own_code && h.world + 1 == world) {
             h.world = world;
+        } else if no_transaction {
+            self.report.request_handler = Some(RequestHandler {
+                report,
+                report_handler: true,
+                run_request_page: false,
+                depth: self.call_stack.len(),
+                world,
+                own_code: self.tx_model != TxModel::AutoRollback,
+                runs_page: false,
+            });
         }
         let r = call(self);
-        self.report.request_handler = handler;
+        self.report.request_handler = outer;
         r
     }
 

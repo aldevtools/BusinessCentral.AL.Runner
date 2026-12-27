@@ -424,6 +424,7 @@ codeunit 50867 "SVX Tests"
 
     [Test]
     [HandlerFunctions('PageHandler')]
+    // BC 28.5 passes: corpus-pr2707:"RSH Tests"/RunAfterAHandlerError_RunsAgain.
     procedure Refuses_RunAfterAHandlerError()
     var
         Saved: Report "SVX Saved";

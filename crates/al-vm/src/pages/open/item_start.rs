@@ -33,7 +33,7 @@ impl View {
     }
 
     /// Whether a run on this view and one on `other` show the same: `selects_as`, with the same filter group active.
-    fn runs_as(&self, other: &Self, t: &TableDef) -> bool {
+    pub(crate) fn runs_as(&self, other: &Self, t: &TableDef) -> bool {
         self.filter_group == other.filter_group && self.selects_as(other, t)
     }
 
@@ -178,7 +178,7 @@ pub(super) enum ItemStart {
     /// With the request page.
     Page,
     /// Without it, or with the page of `RunRequestPage`. `hides`: a start another report makes without the filters a procedure set
-    /// (`hide_procedure_filters`), a Run, RunModal or Execute without parameters.
+    /// (`hide_own_filters`), a Run, RunModal or Execute without parameters.
     Unshown { hides: bool },
     /// A static Execute or SaveAs: neither OnInitReport nor a stored view counts.
     First { hides: bool },
@@ -256,7 +256,7 @@ impl Session {
         }
     }
 
-    /// The caller gave data item `rec` of `inst` a view (`report_set_view`): the run starts from it.
+    /// The caller gave data item `rec` of `inst` a view (`put_item_view`): the run starts from it.
     pub(crate) fn callers_item_view(&mut self, inst: &Rc<RefCell<Instance>>, rec: &Rec) {
         let Some(at) = (self.own_item_records(inst).iter()).position(|(_, own)| Rc::ptr_eq(own, rec)) else {
             return;
@@ -359,7 +359,7 @@ impl Session {
     /// Puts on the report's own data items of `inst` the views its run starts with; `now` is what is stored now, for a variable that
     /// took nothing before. The `DataItemTableView`s are in force already. The run rests on assumption `report-ext-save-values` where a
     /// view then is not the one the pins alone give: what the item holds without the filters a procedure set
-    /// (`hide_procedure_filters`), or on the request page all of the stored record.
+    /// (`hide_own_filters`), or on the request page all of the stored record.
     pub(super) fn start_item_views(
         &mut self,
         inst: &Rc<RefCell<Instance>>,
@@ -393,7 +393,7 @@ impl Session {
                 start,
                 ItemStart::Unshown { hides: false } | ItemStart::First { hides: false }
             ) {
-                pinned.filters = self.without_procedure_filters(&rec)?.0;
+                pinned.filters = self.without_procedure_filters(&rec)?.pinned;
             }
             if page && !(by_caller && !rec.borrow().filters.is_empty()) {
                 if let Some(s) = &stored_now {

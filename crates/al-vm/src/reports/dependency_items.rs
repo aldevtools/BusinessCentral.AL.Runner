@@ -6,6 +6,7 @@
 //! (`ir::Report::dependency_items`) whether it runs. al-sema `reports::dependency_dataset_items` decides
 //! which items a consumer sees.
 use super::*;
+use al_builtins::assumptions::{Assumption, assume};
 
 /// The refusal of `Run` whose request page closed with OK. BC 28.5 runs the triggers as RunModal does, but the report variable
 /// holds nothing of the run afterwards (corpus-pr2727:"RMI Run Added DataItems"/Run_Ok_DemandAll): not implemented.
@@ -226,7 +227,7 @@ impl Session {
     /// Whether Run or RunModal of the variable `inst`, called by code of `running`, opens its request page, after `admit_start`.
     /// A [ReportHandler] gets the report instead of the page.
     pub(super) fn variable_run_window(&self, inst: &Inst, running: &Inst, schema: &Schema) -> Result<bool, Signal> {
-        let window = self.clientless_request_page_guard(Self::report_shows_page(inst, schema)?, schema)?;
+        let window = self.clientless_request_page_guard(self.report_shows_page(inst, schema)?, schema)?;
         let object = inst.borrow().object;
         let page = window && !Rc::ptr_eq(inst, running) && !self.has_page_handler(UiKind::Report, object);
         self.admit_start(schema.object, Start::RunVariable { page })?;
@@ -265,8 +266,32 @@ impl Session {
             list.iter().any(|w| w.upgrade().is_some_and(|i| Rc::ptr_eq(&i, inst)))
         };
         let tried = ran(&self.report.report_save_tried);
-        if self.report_started_before(inst, running::Started::SaveAs) {
+        let object = inst.borrow().object;
+        let handler_bound = self.has_page_handler(UiKind::Report, object);
+        let report = self.engine.program.objects[object as usize].report.as_ref();
+        // Its own error comes first, whatever ran before (`report-handler-nested-run`, measured with a [ReportHandler] bound).
+        if handler_bound
+            && report.is_some_and(|r| r.processing_only)
+            && (tried
+                || self
+                    .report
+                    .report_started
+                    .iter()
+                    .any(|(w, _)| w.as_ptr() == Rc::as_ptr(inst)))
+        {
+            assume(Assumption::ReportHandlerNestedRun);
+            return Ok(None);
+        }
+        if self.report_started_before(inst, running::Started::SaveAs, false) {
             if !result_used {
+                if self.handler_got(inst) {
+                    assume(Assumption::ReportHandlerRecordArgument);
+                    return Err(running::already_run());
+                }
+                if handler_bound {
+                    assume(Assumption::ReportHandlerNestedRun);
+                    return Err(running::already_run());
+                }
                 return unsupported("a second SaveAs on one report variable, with the answer dropped (not pinned)");
             }
             // The text is pinned (PnBReportSaveAs.al:387), and the code (:749-750, :755-756 PW_SecondSaveAs_LastErrorCode).
