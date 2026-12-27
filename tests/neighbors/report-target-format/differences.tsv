@@ -1,0 +1,3 @@
+TFN Tests::ProcedureFromOnPreReport	ASSUMED report-target-format (corpus PR 2970)
+TFN Tests::RunInsideSaveAs	ASSUMED report-target-format (corpus PR 2970)
+TFN Tests::SaveAsInsideSaveAs	ASSUMED report-target-format (corpus PR 2970)

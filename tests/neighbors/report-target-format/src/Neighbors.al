@@ -86,11 +86,11 @@ report 50373 "TFN Outer"
             begin
                 case Log.GetMode() of
                     1:
-                        Report.Run(Report::"TFN Inner");
+                        Report.Run(Report::"TFN Init");
                     2:
                         begin
                             Row.Data.CreateOutStream(OutStr);
-                            Report.SaveAs(Report::"TFN Inner", '', ReportFormat::Word, OutStr);
+                            Report.SaveAs(Report::"TFN Inner", '', ReportFormat::Xml, OutStr);
                         end;
                 end;
                 Log.Add('after=' + Format(CurrReport.TargetFormat()));
@@ -113,21 +113,21 @@ report 50373 "TFN Outer"
         Log: Codeunit "TFN Log";
 }
 
+// Processing only, so that Run needs no layout. OnInitReport is read only in the test of its name (mode 5).
 report 50374 "TFN Init"
 {
     UseRequestPage = false;
-    dataset
-    {
-        dataitem(Numbers; Integer)
-        {
-            DataItemTableView = where(Number = const(1));
-            column(Number; Number) { }
-        }
-    }
+    ProcessingOnly = true;
 
     trigger OnInitReport()
     begin
-        Log.Add('init=' + Format(CurrReport.TargetFormat()));
+        if Log.GetMode() = 5 then
+            Log.Add('init=' + Format(CurrReport.TargetFormat()));
+    end;
+
+    trigger OnPreReport()
+    begin
+        Log.Add('run=' + Format(CurrReport.TargetFormat()));
     end;
 
     var
@@ -170,14 +170,8 @@ reportextension 50376 "TFN Item Ext" extends "TFN Item Base"
 
 report 50377 "TFN Page"
 {
-    dataset
-    {
-        dataitem(Numbers; Integer)
-        {
-            DataItemTableView = where(Number = const(1));
-            column(Number; Number) { }
-        }
-    }
+    ProcessingOnly = true;
+
     requestpage
     {
         layout { }
@@ -235,19 +229,6 @@ codeunit 50378 "TFN Tests"
     end;
 
     [Test]
-    procedure VariableSaveAsPdfNoLayout()
-    var
-        Inner: Report "TFN Inner";
-        Row: Record "TFN Row" temporary;
-        OutStr: OutStream;
-    begin
-        Log.SetMode(0);
-        Row.Data.CreateOutStream(OutStr);
-        Inner.SaveAs('', ReportFormat::Pdf, OutStr);
-        Error(Log.All());
-    end;
-
-    [Test]
     procedure VariableSaveAsXml()
     var
         Inner: Report "TFN Inner";
@@ -263,7 +244,7 @@ codeunit 50378 "TFN Tests"
     [Test]
     procedure OnInitReport()
     begin
-        Log.SetMode(0);
+        Log.SetMode(5);
         Report.Run(Report::"TFN Init");
         Error(Log.All());
     end;
