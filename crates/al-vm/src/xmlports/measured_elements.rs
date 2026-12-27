@@ -83,7 +83,12 @@ pub(super) fn key_order(r: &al_builtins::value::RecordState) -> KeyOrder {
 /// are replaced. Linked_DescV_None calls no SetTableView: its element keeps main's answer unless `left` is the record's own
 /// order, the primary key ascending. No cell has a SetCurrentKey on fields of no key, a SetAscending on a field, a filter beside
 /// the view's, MarkedOnly or another company.
-pub(super) fn order_gives_key(schema: &Schema, node: usize, r: &al_builtins::value::RecordState, left: &KeyOrder) -> bool {
+pub(super) fn order_gives_key(
+    schema: &Schema,
+    node: usize,
+    r: &al_builtins::value::RecordState,
+    left: &KeyOrder,
+) -> bool {
     let n = schema.node(node);
     let view = crate::views::property_view(n.source_view.as_deref().unwrap_or(""));
     let view = crate::views::view_clauses(&view);
