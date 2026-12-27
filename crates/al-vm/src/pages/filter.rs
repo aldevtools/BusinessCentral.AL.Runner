@@ -358,16 +358,22 @@ impl Session {
         // Worksheet of `find_worksheet_lands_at_start`. Every other list keeps `=><` (no cell of the pin sees its `Which`),
         // but for the pinned list parts that read the new view from `-` with no step back (`find_list_part` after a filter, and
         // the measured unlinked parts of `unlinked_part.rs` after a filter, a key or an order).
+        // The pages of `held_view_page` do too, wherever the cursor stood.
+        let held_page = set_filter && self.held_filter_lands(st)?;
         let find_worksheet = set_filter && self.find_worksheet_lands_at_start(st);
         if find_worksheet {
             assume(Assumption::TestfilterFindWorksheetLandsAtStart);
         }
         let r = if !self.is_list(st) && self.declares(st, "onfindrecord") {
             self.page_first_row_from(st, "-", false, crate::pages::open::Forward::No)
-        } else if find_worksheet
+        } else if held_page
+            || find_worksheet
             || (set_filter && Self::find_part_calls(st, FindPartAt::FilterLanding) && self.find_list_part(st)?)
             || self.unlinked_part_view_lands_at_start(st)?
         {
+            if held_page {
+                assume(Assumption::PageMovesInHeldRows);
+            }
             st.borrow_mut().landed_from_view_start = true;
             let r = self.page_first_row_from(st, "-", false, crate::pages::open::Forward::No);
             let mut s = st.borrow_mut();
@@ -396,7 +402,7 @@ impl Session {
             // A list whose landing held the error of OnNewRecord stands on the blank record and lands no second time
             // (corpus PR 2401, BRY cells *_ErrorText_FilterFirst).
             let held = st.borrow().no_row() == super::blank_record::NoRow::Held;
-            if new_mode || (st.borrow().new_line && self.is_list(st) && !held) {
+            if new_mode || (self.held_blank_line(st)? && self.is_list(st) && !held) {
                 if new_mode {
                     self.start_draft(st, false)?;
                     // The blank line of a list is read twice here too (corpus:"LT FltNew Lands On New Line":
@@ -410,6 +416,14 @@ impl Session {
                     s.focus = None;
                     s.focus_in_row = false;
                 } else {
+                    // The line of a stored Worksheet opened with OpenView is seen only here (`held_blank_line`), so the
+                    // landing above did not run it: the first of the two runs of an empty view (assumption
+                    // `page-moves-in-held-rows`).
+                    let (offers, top) = (st.borrow().new_line, st.borrow().host.is_none());
+                    if top && !offers {
+                        assume(Assumption::PageMovesInHeldRows);
+                        self.land_on_new_line(st)?;
+                    }
                     self.land_on_new_line(st)?;
                 }
             } else if self.part_of_top_list(st) {

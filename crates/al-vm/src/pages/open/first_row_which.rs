@@ -129,8 +129,67 @@ impl Session {
         } else if self.open_cell_first_read_forward(st)? {
             // A measured part cell asks a plain `=>`, as a row past the first one does (`part_open_pins.rs`).
             Forward::PastTheFirstRow
+        } else if self.held_page_left_on_the_first_row(st)? {
+            Forward::OnTheFirstRow {
+                lands_last: false,
+                second_moves: false,
+                changed_count: None,
+                find_calculates: None,
+            }
         } else {
             Forward::No
+        })
+    }
+
+    /// The temporary pages of `held_view_page` with OnFindRecord and OnNextRecord whose own OnOpenPage left Rec, unchanged, on
+    /// the first row of the unfiltered view, with an OnFindRecord that answers what a find with the Which gives (assumption
+    /// `page-moves-in-held-rows`, step `open` of the `WTFN`, `WTAll` and `LTAll` walks: `F=>:1`).
+    fn held_page_left_on_the_first_row(&mut self, st: &St) -> Result<bool, Signal> {
+        let rec = self.page_rec(st);
+        let own_temporary_view = {
+            let r = rec.borrow();
+            r.temporary && r.filters.is_empty() && r.marks.is_empty() && !r.marked_only && r.field_descending == 0
+        };
+        let measured = own_temporary_view
+            && st.borrow().host.is_none()
+            && !st.borrow().onopenpage_kept_rec
+            && ["onopenpage", "onfindrecord", "onnextrecord"]
+                .iter()
+                .all(|t| self.declares(st, t))
+            && self.held_view_page(st);
+        if !measured
+            || !self.rec_on_a_stored_row(st)?
+            || self.rec_holds_its_stored_row(&rec, false)? != Some(Held::Exactly)
+            || !self.on_first_row_of_view(&rec)?
+            || !self
+                .first_find_measured(st, Held::Exactly, false)
+                .is_some_and(|s| s.plain_find)
+        {
+            return Ok(false);
+        }
+        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::PageMovesInHeldRows);
+        Ok(true)
+    }
+
+    /// What OnFindRecord's code can do when asked with `ask`; `None` when the page declares none or it cannot be read.
+    fn onfindrecord_reading(&self, st: &St, ask: &str) -> Option<super::first_find_body::Reading> {
+        use super::first_find_body::first_find_outcomes;
+        let engine = self.engine();
+        let page = st.borrow().object as usize;
+        let &(_, routine) = page_of(&engine, st)
+            .triggers
+            .iter()
+            .find(|(n, _)| n == "onfindrecord")?;
+        let rec_slot = engine.program.objects[page].rec_slot?;
+        first_find_outcomes(&engine.program, page, routine, rec_slot, ask).ok()
+    }
+
+    /// Whether OnFindRecord asked with `ask` answers, on every path, what a find on Rec with that Which gives.
+    pub(in crate::pages) fn onfindrecord_is_a_plain_find(&self, st: &St, ask: &str) -> bool {
+        use super::first_find_body::{Answer, Reads};
+        self.onfindrecord_reading(st, ask).is_some_and(|reading| {
+            let plain = |o: &super::first_find_body::Outcome| (o.answer, o.reads) == (Answer::Found, Reads::WHICH);
+            reading.outcomes.iter().all(plain)
         })
     }
 
@@ -472,17 +531,7 @@ impl Session {
     ///
     /// Any other code keeps main's `=><`: once it ran with `=>`, main's path cannot be taken up again (review rounds 17 to 19).
     pub(super) fn first_find_measured(&self, st: &St, held: Held, other: bool) -> Option<Served> {
-        use super::first_find_body::{Answer, Outcome, Reads, first_find_outcomes};
-        let engine = self.engine();
-        let page = st.borrow().object as usize;
-        let routine = page_of(&engine, st)
-            .triggers
-            .iter()
-            .find(|(n, _)| n == "onfindrecord")
-            .map(|&(_, r)| r);
-        let (Some(routine), Some(rec_slot)) = (routine, engine.program.objects[page].rec_slot) else {
-            return None;
-        };
+        use super::first_find_body::{Answer, Outcome, Reads};
         // Answers as 2249 measures them alone: a changed buffer on a database List, and an assigned count over the key.
         let of_2249_only = (!self.page_rec(st).borrow().temporary && held != Held::Exactly)
             || matches!(held, Held::Field(_, Changed::AssignedCountOverKey));
@@ -491,15 +540,14 @@ impl Session {
         let no_find_false = |o: &Outcome| (o.answer, o.reads) == (Answer::False, Reads::NONE);
         let found_last = |o: &Outcome| (o.answer, o.reads) == (Answer::Found, Reads::FIND_LAST);
         let true_no_find = |o: &Outcome| (o.answer, o.reads) == (Answer::True, Reads::NONE);
-        let read = |ask| first_find_outcomes(&engine.program, page, routine, rec_slot, ask).ok();
-        let mut reading = read("=>")?;
+        let mut reading = self.onfindrecord_reading(st, "=>")?;
         let mut second_moves = false;
         if reading
             .outcomes
             .iter()
             .any(|o| matches!(o.answer, Answer::False | Answer::Unknown))
         {
-            let second = read("=><")?;
+            let second = self.onfindrecord_reading(st, "=><")?;
             let moves = |o: &Outcome| found_last(o) || (o.answer, o.reads) == (Answer::True, Reads::GET);
             let measured = second
                 .outcomes

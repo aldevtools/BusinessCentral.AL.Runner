@@ -6,6 +6,7 @@
 //! that corpus:"LT WD Modal GoToKey Desc" measures (`MEASURED_HELD_ABOVE`). Entry points:
 //! `go_to_key_from_the_last_row_read_up` (from `page_go_to_key`).
 
+use super::rows_client::RowReads;
 use super::*;
 use al_builtins::record_op::RecordOp;
 
@@ -108,7 +109,7 @@ impl Session {
             s.read_up_from_last = ReadUpFromLast::WalkedFromFirst;
         }
         for i in 0..=target {
-            let r = self.read_client_row_in(st, i, true);
+            let r = self.read_client_row_in(st, i, RowReads::ThreeTimes);
             self.torn_down_on_error(st, r)?;
         }
         Ok(Value::Boolean(true))

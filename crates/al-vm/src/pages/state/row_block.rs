@@ -9,6 +9,7 @@
 //! a failing row 20 of 120 fails the open, row 30 does not, and a move to row 120 loads again).
 
 use super::{Window, WindowRow};
+use al_builtins::value::Value;
 use std::ops::{Deref, DerefMut};
 
 const LOAD: usize = 20;
@@ -61,6 +62,20 @@ impl LoadRows {
     }
 }
 
+/// The blank lines the test's moves and `New()` made since the load (`rows_client.rs`; assumption `page-moves-in-held-rows`).
+/// Every load starts them again.
+#[derive(Clone, Debug, Default)]
+pub struct BlankLines {
+    /// The key of the row the line of `New()` stands below, when that is not the last row.
+    pub below: Option<Vec<Value>>,
+    /// The cursor is on that line, not on one below all rows.
+    pub on_new_line: bool,
+    /// How many lines the load has below all rows.
+    pub at_end: u8,
+    /// The block is a load or more and not the whole view: nothing here counts until the next load.
+    pub over_a_load: bool,
+}
+
 /// The loaded rows, read as a `Window`, and what the reads that loaded them showed about the view.
 #[derive(Default)]
 pub struct RowBlock {
@@ -79,6 +94,8 @@ pub struct RowBlock {
     /// The cursor stands on the last row because `Last` put it there (`grow_block_last`). Every move, New and every new
     /// set of rows clears it.
     pub by_last: bool,
+    /// The blank lines of a view whose every call since the open is one the walks have; `None`: not known.
+    pub blank_lines: Option<BlankLines>,
     /// Rows a move dropped because the table no longer has them: a load they were part of stays read.
     dropped: usize,
     /// A part read a full load upward from the row it stands on (`read_part_from_its_row`): the rows above the top row held are
@@ -164,6 +181,11 @@ impl RowBlock {
     /// The block starts at the view's first row and holds fewer rows than a load reads.
     pub fn short_from_start(&self) -> bool {
         self.from_start && !self.holds_a_load()
+    }
+
+    /// The block holds every row of the view, from the first on: fewer rows than a load, or a read that reached both ends.
+    pub fn holds_the_view(&self) -> bool {
+        self.from_start && self.short_or_whole()
     }
 
     /// The block is one load from the view's first row, and no read showed the view's end.
