@@ -130,6 +130,7 @@ mod fieldref_value_into;
 mod filter_text_arg;
 mod filterevents;
 mod filterpage;
+mod flowfield_validate;
 mod flowfields;
 mod geturl;
 mod globaltriggers;
