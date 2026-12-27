@@ -5,7 +5,10 @@ StartedSessionChain => {
     probe: "Open corpus PR 2924, tests/al-language/session/started-session-chain/StartedSessionChainTests.al, codeunit \"LT SCH Tests\", measured on the 28 series, minor 5 (two equal runs) and the 29 series, minor 0. The 27 series cannot be measured, its test runner refuses StartSession in a test: it takes these values. Still to measure: which sessions the two ids in the error text name (the cells drop the digits; served as the test session and the session that did not start) and the text of the error the test gets from its own StartSession statement (refused when read). The ids and the statement of the test were measured on a standalone app on the 28 series, minor 5. The SessionId variable: the cells StartSession_SessionId*, measured on a standalone app on the 28 series, minor 5, and the 29 series, minor 0; the converted cells have not run on BC. The end of a chain inside an OnAfterInitialization subscriber has no cell of its own: it is the call at the end of a chain and the measured error of a subscriber of that event (corpus PR 2924, codeunit \"LT SIE Tests\"). Not measured: a chain whose sessions are in another company, or with a task of TaskScheduler or a background task in it.",
     awaiting: Awaiting {
         issues: &[11570],
-        cases: &[r#"corpus-pr2924:"LT SCH Tests""#],
+        cases: &[
+            r#"corpus-pr2924:"LT SCH Tests""#,
+            r#"corpus-pr2924:"LT SIE Tests""#,
+        ],
         since: "2026-12-27",
     },
 }

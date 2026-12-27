@@ -229,12 +229,19 @@ fn synthetic(name: &str) -> bool {
     name.is_empty() || name.starts_with("__") || name.starts_with('$')
 }
 
+/// The variable a place starts from: the place without its elements and fields.
+pub(crate) fn root_place(p: &ir::Place) -> &ir::Place {
+    match p {
+        ir::Place::Index(b, _) | ir::Place::Field(b, _) | ir::Place::RecGlobal(b, ..) => root_place(b),
+        ir::Place::Local(_) | ir::Place::Global(_) | ir::Place::BaseGlobal(_) | ir::Place::ExtGlobal(..) => p,
+    }
+}
+
 /// The local a place is rooted in.
 pub(crate) fn root_local(p: &ir::Place) -> Option<usize> {
-    match p {
+    match root_place(p) {
         ir::Place::Local(i) => Some(*i),
-        ir::Place::Index(b, _) | ir::Place::Field(b, _) | ir::Place::RecGlobal(b, ..) => root_local(b),
-        ir::Place::Global(_) | ir::Place::BaseGlobal(_) | ir::Place::ExtGlobal(..) => None,
+        _ => None,
     }
 }
 

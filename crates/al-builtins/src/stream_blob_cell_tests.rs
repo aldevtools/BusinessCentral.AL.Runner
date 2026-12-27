@@ -110,3 +110,14 @@ fn the_accent_is_written_as_the_acute_accent_by_write_text_only() {
     assert_eq!(accent_fit(Encoding::MsDos, "e\u{300}".to_string()), "e\u{300}");
     assert_eq!(Encoding::MsDos.encode("\u{301}"), b"?".to_vec());
 }
+
+/// The MS-DOS encoding of an ASCII text is its bytes: what the loop over its characters writes, which a text with one
+/// other character takes.
+#[test]
+fn an_ascii_text_on_an_ms_dos_stream_is_written_as_each_character_is() {
+    for c in (0u8..128).map(char::from) {
+        let alone = Encoding::MsDos.encode(&c.to_string());
+        assert_eq!(alone, vec![c as u8]);
+        assert_eq!(Encoding::MsDos.encode(&format!("{c}\u{e9}"))[..1], alone[..]);
+    }
+}
