@@ -2250,8 +2250,15 @@ fn al0122_result_of_a_try_function_of_a_table_extension() {
     assert_eq!(of(&[&public, &integer]), vec![public_integer]);
     let table_try = "table 50000 T { fields { field(1; K; Integer) { } } [TryFunction] procedure TryIt() begin end; }";
     assert!(messages(&format!("{table_try} {integer}")).is_empty());
+    // Not measured either: an `internal` one of another extension of the app, a `protected` one of the caller itself.
     let internal = extension(50001, "[TryFunction] internal procedure TryIt() begin end;");
-    assert!(of(&[&internal, &caller]).is_empty());
+    assert_eq!(of(&[&internal, &caller]), none_message);
+    for (modifier, message) in [("protected", &none_message), ("internal", &Vec::new())] {
+        let own_of = format!(
+            "[TryFunction] {modifier} procedure TryIt() begin end; procedure Run2() var Ok: Boolean; begin Ok := TryIt(); end;"
+        );
+        assert_eq!(&of(&[&extension(50001, &own_of)]), message);
+    }
     // A `with` statement over a record of the same table; a `local` procedure and another table are not measured there.
     let with = |modifier: &str, table: &str| {
         extension(
