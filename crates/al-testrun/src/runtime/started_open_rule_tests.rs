@@ -14,10 +14,9 @@ const EVENTS: [&str; 4] = [
 fn on(id: u32, event: &str, body: &str) -> String {
     let src = sub(id, event, body);
     match event {
-        "OnAfterInitialization" | "OnAfterLogin" => src.replace(
-            "Codeunit::\"Company Triggers\"",
-            "Codeunit::\"System Initialization\"",
-        ),
+        "OnAfterInitialization" | "OnAfterLogin" => {
+            src.replace("Codeunit::\"Company Triggers\"", "Codeunit::\"System Initialization\"")
+        }
         _ => src,
     }
 }
@@ -41,11 +40,7 @@ fn four(event: &str, body: &str) -> Vec<String> {
 /// (corpus-pr2924:"LT SIE Tests"/OnAfterInitialization_ErrorAfterCommit_Function, OnAfterInitialization_Error_Function).
 #[test]
 fn an_on_after_initialization_error_keeps_committed_rows_only() {
-    let body = format!(
-        "{} Commit(); {} Error('no');",
-        note("committed"),
-        note("gone")
-    );
+    let body = format!("{} Commit(); {} Error('no');", note("committed"), note("gone"));
     assert_eq!(
         started_after_microsoft(&four("OnAfterInitialization", &body)),
         "false:committed;"
@@ -75,22 +70,11 @@ fn a_failed_open_keeps_the_last_error_and_gives_its_id() {
     for event in ["OnAfterInitialization", "OnCompanyOpen"] {
         let subs = four(event, "Error('boom');").concat();
         let src = format!("{BASE} {starter} {subs}");
-        let apps: [App<'_>; 2] = [
-            ("S", &[], SYSTEM_INITIALIZATION, false),
-            ("A", &[0], &src, true),
-        ];
-        let ids = [
-            al_ir::SYSTEM_APPLICATION_APP_ID.to_string(),
-            "app1".to_string(),
-        ];
-        for (routine, expected) in [("Start", "false:1:earlier"), ("StartInTry", "true:1:earlier")]
-        {
+        let apps: [App<'_>; 2] = [("S", &[], SYSTEM_INITIALIZATION, false), ("A", &[0], &src, true)];
+        let ids = [al_ir::SYSTEM_APPLICATION_APP_ID.to_string(), "app1".to_string()];
+        for (routine, expected) in [("Start", "false:1:earlier"), ("StartInTry", "true:1:earlier")] {
             let mut s = session_of(program_with_ids(&ids, &apps));
-            assert_eq!(
-                call_of(&mut s, "Kept", routine),
-                expected,
-                "{event} {routine}"
-            );
+            assert_eq!(call_of(&mut s, "Kept", routine), expected, "{event} {routine}");
         }
     }
 }
@@ -105,11 +89,7 @@ fn an_error_after_the_open_ends_its_subscriber_only() {
         ("OnAfterLogin", "true:1;2;kept;4;run;"),
         ("OnCompanyOpenCompleted", "true:1;2;3;kept;run;"),
     ] {
-        assert_eq!(
-            started_after_microsoft(&four(event, &body)),
-            expected,
-            "{event}"
-        );
+        assert_eq!(started_after_microsoft(&four(event, &body)), expected, "{event}");
     }
 }
 
@@ -120,22 +100,13 @@ fn a_swallowed_error_leaves_asserterror_nothing_to_catch() {
     for event in ["OnAfterLogin", "OnCompanyOpenCompleted"] {
         let subs = four(event, "Error('no');").concat();
         let src = format!("{BASE} {subs}");
-        let apps: [App<'_>; 2] = [
-            ("S", &[], SYSTEM_INITIALIZATION, false),
-            ("A", &[0], &src, true),
-        ];
-        let ids = [
-            al_ir::SYSTEM_APPLICATION_APP_ID.to_string(),
-            "app1".to_string(),
-        ];
+        let apps: [App<'_>; 2] = [("S", &[], SYSTEM_INITIALIZATION, false), ("A", &[0], &src, true)];
+        let ids = [al_ir::SYSTEM_APPLICATION_APP_ID.to_string(), "app1".to_string()];
         let mut s = session_of(program_with_ids(&ids, &apps));
         call_starter(&mut s, "StartStatement").expect("the statement returns");
         let mut s = session_of(program_with_ids(&ids, &apps));
         let raised = call_starter(&mut s, "StartAsserted");
-        assert!(
-            matches!(raised, Err(Signal::Error(_))),
-            "{event}: {raised:?}"
-        );
+        assert!(matches!(raised, Err(Signal::Error(_))), "{event}: {raised:?}");
     }
 }
 
@@ -151,11 +122,7 @@ fn asserterror_in_a_subscriber_rolls_back_what_the_session_has_not_committed() {
         ("OnAfterLogin", "true:1;2;4;run;"),
         ("OnCompanyOpenCompleted", "true:1;2;3;run;"),
     ] {
-        assert_eq!(
-            started_after_microsoft(&four(event, &body)),
-            expected,
-            "{event}"
-        );
+        assert_eq!(started_after_microsoft(&four(event, &body)), expected, "{event}");
     }
 }
 
@@ -168,10 +135,7 @@ fn two_subscribers_of_the_open_fail_together() {
     for event in ["OnAfterInitialization", "OnCompanyOpen"] {
         let first_raises = [on(50971, event, "Error('no');"), on(50972, event, &stays)];
         assert_eq!(started_after_microsoft(&first_raises), "false:", "{event}");
-        let second_raises = [
-            on(50971, event, &note("first")),
-            on(50972, event, "Error('no');"),
-        ];
+        let second_raises = [on(50971, event, &note("first")), on(50972, event, "Error('no');")];
         assert_eq!(started_after_microsoft(&second_raises), "false:", "{event}");
     }
 }
@@ -208,13 +172,10 @@ fn each_new_session_has_a_larger_id() {
             StartSession(X, Codeunit::Noted);
             exit(T + Format(X, 0, 9));
         end; }";
-    let nest = "Commit(); if StartSession(I, Codeunit::Noted) then begin L.Id := 0; L.E := Format(I, 0, 9); L.Insert(); end;";
-    let fails = on(
-        50973,
-        "OnCompanyOpen",
-        "if not A.IsEmpty() then Error('no');",
-    )
-    .replace("I: Integer;", "I: Integer; A: Record Arm;");
+    let nest =
+        "Commit(); if StartSession(I, Codeunit::Noted) then begin L.Id := 0; L.E := Format(I, 0, 9); L.Insert(); end;";
+    let fails = on(50973, "OnCompanyOpen", "if not A.IsEmpty() then Error('no');")
+        .replace("I: Integer;", "I: Integer; A: Record Arm;");
     for event in EVENTS.iter().copied().chain(["OnRun"]) {
         let (on_run, nests) = match event {
             "OnRun" => (nest, String::new()),
@@ -224,29 +185,17 @@ fn each_new_session_has_a_larger_id() {
                 ("", armed)
             }
         };
-        let cu = format!(
-            "codeunit 50908 Nests {{ trigger OnRun() var L: Record Seen; I: Integer; begin {on_run} end; }}"
-        );
+        let cu =
+            format!("codeunit 50908 Nests {{ trigger OnRun() var L: Record Seen; I: Integer; begin {on_run} end; }}");
         let src = format!("{BASE} {code} {cu} {fails} {nests}");
-        let apps: [App<'_>; 2] = [
-            ("S", &[], SYSTEM_INITIALIZATION, false),
-            ("A", &[0], &src, true),
-        ];
-        let ids = [
-            al_ir::SYSTEM_APPLICATION_APP_ID.to_string(),
-            "app1".to_string(),
-        ];
+        let apps: [App<'_>; 2] = [("S", &[], SYSTEM_INITIALIZATION, false), ("A", &[0], &src, true)];
+        let ids = [al_ir::SYSTEM_APPLICATION_APP_ID.to_string(), "app1".to_string()];
         let mut s = session_of(program_with_ids(&ids, &apps));
         let test = s.session_id();
         let out = call_of(&mut s, "Twice", "Start");
-        let got: Vec<i32> = (out.split(';'))
-            .map(|id| id.parse().expect("an id"))
-            .collect();
+        let got: Vec<i32> = (out.split(';')).map(|id| id.parse().expect("an id")).collect();
         // The failed start, the second one, the one it starts, the last one.
         assert_eq!(got.len(), 4, "{event}: {out}");
-        assert!(
-            test < got[0] && got.windows(2).all(|w| w[0] < w[1]),
-            "{event}: {out}"
-        );
+        assert!(test < got[0] && got.windows(2).all(|w| w[0] < w[1]), "{event}: {out}");
     }
 }
