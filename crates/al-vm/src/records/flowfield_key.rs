@@ -91,6 +91,15 @@ impl Session {
         move |p| schema.and_then(|s| s.fields.get(p)).and_then(|f| f.calc.as_ref())
     }
 
+    /// Whether the field that `c` reads is a stored field.
+    fn source_is_stored(&self, c: &al_ir::CalcFormula) -> bool {
+        c.field.is_some_and(|at| {
+            self.engine.tables[c.table]
+                .as_ref()
+                .is_some_and(|s| s.fields[at].stored)
+        })
+    }
+
     /// Whether the key of `rec` holds Lookup FlowFields of a measured type, and otherwise stored fields only, on a record
     /// that is not temporary: the keys whose rows `order_lookup_key` measures.
     pub(crate) fn measured_lookup_key(&self, rec: &Rec, t: &TableDef) -> bool {
@@ -107,11 +116,7 @@ impl Session {
                 None => t.fields[p].stored,
                 Some(c) => {
                     c.method == al_ir::CalcMethod::Lookup
-                        && c.field.is_some_and(|at| {
-                            self.engine.tables[c.table]
-                                .as_ref()
-                                .is_some_and(|s| s.fields[at].stored)
-                        })
+                        && self.source_is_stored(c)
                         && matches!(
                             t.fields[p].ty,
                             RtType::Decimal
@@ -141,14 +146,7 @@ impl Session {
         // Not these: a lookup of a FlowField is no key at all (SetCurrentKey answers false, record/keys-sorting/
         // corpus:"LT P166 Key Flow Order"/SetCurrentKey_ReturnValue_On_Unsortable_Fields_BQ, corpus:"LT P166 Key Flow Order"/BqTryTempStep `nestedFlowField`), and on a temporary record SetCurrentKey with a
         // lookup FlowField first does not take the key (`temporary_lookup_key`); both stay refused here.
-        let plain_source = |c: &al_ir::CalcFormula| {
-            !rec.borrow().temporary
-                && c.field.is_some_and(|at| {
-                    self.engine.tables[c.table]
-                        .as_ref()
-                        .is_some_and(|s| s.fields[at].stored)
-                })
-        };
+        let plain_source = |c: &al_ir::CalcFormula| !rec.borrow().temporary && self.source_is_stored(c);
         calc(first).is_some_and(|c| {
             use al_ir::CalcMethod as M;
             match c.method {
@@ -297,7 +295,7 @@ impl Session {
         ))
     }
 
-    /// Refuses a range filter on a Code lookup when a looked up value or a bound holds a character beyond ASCII: BC includes
+    /// Refuses a range filter on a Code lookup when a looked up value holds a character beyond ASCII: BC includes
     /// `Ä1` in `A.1..AB`, the runner's bounds do not (corpus PR 2964, the stored key cells; issue 12244).
     fn refuse_range_beyond_ascii(&mut self, rec: &Rec, t: &TableDef) -> Result<(), Signal> {
         let calc = self.calc_of(t);
