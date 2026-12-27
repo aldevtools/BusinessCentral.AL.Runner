@@ -169,8 +169,8 @@ impl Session {
     /// corpus-pr2906:"LT SFL Tests": each row is read once from the view's start, with no step back (*_Open_FilterOwn_ `log FI`
     /// `IF- Yes 1/I2/1;IR 1/I2/1;IN1=1 1/I2/2;IR 1/I2/2;IN1=0 1/I2/2;`, *_Validate_FilterOther_ the same, *_FilterOwn_Validate_
     /// `log FS` `SF- off;` on a hidden part). The facts of the cells: the host is a ListPlus with triggers of
-    /// `LOOKUP_HOST_TRIGGERS`, run modal as a lookup for edit; the part has a SubPageLink of field entries, `Editable = false`
-    /// or a row in the new view, and triggers of `LOOKUP_PART_TRIGGERS`, in any order of its rows; neither page has an
+    /// `LOOKUP_HOST_TRIGGERS`, run modal as a lookup for edit; the part has a SubPageLink of field entries, is editable or not,
+    /// with rows in the new view or none, and triggers of `LOOKUP_PART_TRIGGERS`, in any order of its rows; neither page has an
     /// extension or a subscriber; the test's calls are those of the matrix (`ends_landing`). The count of rows does not matter
     /// (corpus-pr2922:"LT R1B CntFNA Tests", corpus-pr2922:"LT R1B CntA Tests"): the part reads one load. Every other landing keeps `=><`; on a part that declares OnFindRecord the host remembers it
     /// (`PageState::part_filter_unmeasured`). A part that cannot tell the two apart keeps `=><` as well (`landing_unseen`).
