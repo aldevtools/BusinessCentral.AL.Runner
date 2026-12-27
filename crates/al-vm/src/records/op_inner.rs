@@ -2111,18 +2111,14 @@ impl Session {
                         if !same_key && self.is_profile_row(&t, rec.borrow().temporary) {
                             self.profile_after_rename(&t, &old_fields, &row)?;
                         }
+                        let cascade = (!same_key)
+                            .then(|| self.cascade_of(rec, &refs, (&old_fields, &row), from_al && !result_used));
+                        let cascade = self.rename_related_rows_first(rec, &t, cascade)?;
                         if !same_key {
-                            self.propagate_rename(rec, &t, &refs, &old_fields, &row, from_al && !result_used)?;
-                            // The platform moves the record's links with system rights: a set without any grant on
-                            // Record Link renames (corpus:"LT Y19 Perm Writes"
-                            // Y19_P1_Rename, rename_rim), so the session's sets do not apply here (ADR-062).
-                            let sets = self.permissions.take();
-                            let moved = self.move_record_links(&t, rec, &old_fields);
-                            self.permissions = sets;
-                            moved?;
+                            self.move_record_links(&t, rec, &old_fields)?;
                         }
                         self.rename_view_back(rec, &xrec, view);
-                        self.run_ext_trigger(&t, "OnAfterRename", rec, Some(&xrec))?;
+                        self.ext_after_rename_then_related_rows(rec, &t, &xrec, cascade)?;
                         self.table_event(&t, "onafterrenameevent", rec, Some(&xrec), true, None)?;
                         self.renamed(rec, &xrec, t.object as usize, from_al)
                     }
