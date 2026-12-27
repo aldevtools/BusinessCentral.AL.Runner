@@ -242,8 +242,9 @@ codeunit 78703 "RE Tests"
     begin
         Seed();
         P.OpenView();
-        P.GoToKey('B');
-        Expect('GA GB GC GA CA CB', P."No.".Value(), 'B');
+        // The log of corpus PR 2848, "PGE List Tests" BothEmpty_View and BothEmpty_GoToKey.
+        P.GoToKey('C');
+        Expect('GA GB GC GA GA CA GB GB CB GC GC CC', P."No.".Value(), 'C');
     end;
 
     // Refused when the page opens, as on main.
