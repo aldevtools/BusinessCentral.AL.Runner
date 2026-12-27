@@ -179,7 +179,12 @@ fn cut_expr(e: &mut FilterExpr) {
         F::Eq(v) | F::RangeSame(v) | F::Ne(v) | F::Lt(v) | F::Le(v) | F::Gt(v) | F::Ge(v) => one(v),
         F::Or(es) | F::And(es) => es.iter_mut().for_each(cut_expr),
         F::UnpinnedText(inner) | F::NumCode(inner) | F::UnpinnedMatch(inner, _) => cut_expr(inner),
-        F::Like(..) | F::NotLike(..) | F::AtSignAlone(_) | F::AtSignAloneCode(_) | F::EmptyViewValue | F::TrimmedIn(_) => {}
+        F::Like(..)
+        | F::NotLike(..)
+        | F::AtSignAlone(_)
+        | F::AtSignAloneCode(_)
+        | F::EmptyViewValue
+        | F::TrimmedIn(_) => {}
     }
 }
 
@@ -300,7 +305,10 @@ impl crate::Session {
     ) -> Result<bool, Signal> {
         let whole = {
             let r = rec.borrow();
-            !r.temporary && r.filters.iter().any(|f| expr_cuts(&f.expr) && column(t, f.field) && whole_key_value(t, f))
+            !r.temporary
+                && r.filters
+                    .iter()
+                    .any(|f| expr_cuts(&f.expr) && column(t, f.field) && whole_key_value(t, f))
         };
         let found = whole && self.bulk_goes_by_row(rec, method, args)?;
         if found {

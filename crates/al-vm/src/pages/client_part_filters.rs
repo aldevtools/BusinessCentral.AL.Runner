@@ -322,10 +322,7 @@ fn typed_texts(p: &PageState) -> Vec<(usize, String)> {
 }
 
 /// The group 0 filters `r` holds are replaced by those of `filters`, the ones the page showed.
-pub(super) fn put_back_shown_filters(
-    r: &mut al_builtins::value::RecordState,
-    filters: &[FieldFilter],
-) {
+pub(super) fn put_back_shown_filters(r: &mut al_builtins::value::RecordState, filters: &[FieldFilter]) {
     r.filters.retain(|f| f.group != 0);
     r.filters.extend(filters.iter().filter(|f| f.group == 0).cloned());
 }

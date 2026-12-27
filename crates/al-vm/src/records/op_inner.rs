@@ -1572,7 +1572,7 @@ impl Session {
                 }
                 let mut filter = FieldFilter::new(pos, expr, group);
                 filter.equal_ends = equal_range_ends(args.len(), &filter.expr);
-                                r.filters.push(filter);
+                r.filters.push(filter);
                 Ok(Value::Null)
             }
             RecordOp::Reset => {
