@@ -13,13 +13,14 @@
 //!   The request page triggers of such apps run in that order too (corpus:"RPT Order Rule Tests"/OrderRule_RequestPage,
 //!   corpus:"RPT Indep Ext Tests"/IndependentApps_ReportOne_RequestPageOrder; `ext_request_page.rs` admits the shape).
 //!
-//! Assumed (assumption `report-ext-independent-app-order`, a flagged pass, open probe branch `probe-10582-several-report-ext`,
-//! SeveralExtensionsOrder.al TwoApps_* :96, ThreeApps_* :276, FourApps_* :456, DependencyPath_A2B1_* :492,
-//! DependencyPath_A2B2D1_* :528): apps with no dependency path, at least one with several extensions, apply by app id (text,
-//! ascending), each app's extensions by object id; one app holding the report's extensions that the other apps depend on (and not
-//! on each other) applies first. A dependent app's extension with an object id below the holder's is not measured and is refused.
+//! Assumed (assumption `report-ext-independent-app-order`, a flagged pass, corpus pull request 2134,
+//! SeveralExtensionsOrder.al TwoApps_*, ThreeApps_*, FourApps_*, DependencyPath_A2B1_*, DependencyPath_A2B2D1_*): apps
+//! with no dependency path, at least one with several extensions, apply by app id (text, ascending), each app's extensions by
+//! object id. Apps on one dependency path apply dependency first, whatever the object ids, so one app holding the report's
+//! extensions that the other apps depend on applies first. Object ids never decide between apps.
 //!
-//! Everything else is refused: other apps on a path with ids against it, and apps where only some pairs have a path. The refusal stops the report's run, not a variable of the report: it is kept in `ir::Report::extension_order`, apart from `unsupported` (the reasons a variable is refused for), and
+//! Everything else is refused: apps where only some pairs have a path (beside the one holder), and an extension without an
+//! object id. The refusal stops the report's run, not a variable of the report: it is kept in `ir::Report::extension_order`, apart from `unsupported` (the reasons a variable is refused for), and
 //! `ir::Report::run_refusal` reads both where the report runs (al-vm `Session::report_schema`, al-testrun `written.rs`).
 //!
 //! The order report extensions that change a run apply in (dataset, triggers, Report.WordXmlPart):
@@ -39,7 +40,9 @@ pub(crate) struct ExtOrder {
     /// At least two extensions, one in each of as many apps with no dependency path between any two of them, ordered by app
     /// id: the shape of corpus:"RPT Order Rule Tests" (apps B, D, E, F) and corpus:"RPT Indep Ext Tests" (B, D).
     pub(crate) independent_apps: bool,
-    /// The unprobed assumptions the order rests on (the several-in-one-app shape).
+    /// The apps are of a shape whose label order the probe cells show (`ir::Report::several_extension_labels`).
+    pub(crate) several_labels: bool,
+    /// The unprobed assumptions the order rests on.
     pub(crate) assumes: Vec<Assumption>,
 }
 
@@ -57,6 +60,7 @@ pub(crate) fn report_extension_order_or_sorted(
             let order = ExtOrder {
                 exts,
                 independent_apps: false,
+                several_labels: false,
                 assumes: Vec::new(),
             };
             (order, vec![why])
@@ -69,6 +73,7 @@ pub(crate) fn report_extension_order(ws: &Workspace, base: usize, exts: &[usize]
     let pinned = |exts| ExtOrder {
         exts,
         independent_apps: false,
+        several_labels: false,
         assumes: Vec::new(),
     };
     let mut by_id = exts.to_vec();
@@ -82,38 +87,40 @@ pub(crate) fn report_extension_order(ws: &Workspace, base: usize, exts: &[usize]
         return Err(refused());
     }
     let app = |e: usize| ws.objects[e].app;
-    let along_path = by_id
-        .windows(2)
-        .all(|w| app(w[0]) == app(w[1]) || ws.app_sees(app(w[1]), app(w[0])));
-    if along_path {
-        return Ok(pinned(by_id));
-    }
-    // Extensions that change the run with OnPreRendering alone: a dependency before its dependent, whatever their ids
-    // (assumption `report-rendering-payload`; the VM marks it where two or more of those triggers run).
-    if by_id.iter().all(|&a| {
-        by_id
-            .iter()
-            .all(|&b| ws.app_sees(app(a), app(b)) || ws.app_sees(app(b), app(a)))
-    }) && by_id
-        .iter()
-        .all(|&e| crate::reports::changes_only_pre_rendering(&ws.object_ast(e)))
-    {
-        by_id.sort_by_key(|&e| (ws.app_depth(app(e)), ws.objects[e].id, e));
-        return Ok(pinned(by_id));
-    }
-    if let [consumer, owner] = by_id[..]
-        && app(consumer) != app(owner)
-        && crate::reports::direct_report_dependency(ws, consumer, owner)
-        && modifies_dependency_item(ws, base, consumer, owner)
-    {
-        return Ok(pinned(vec![owner, consumer]));
-    }
-    // Apps with no dependency path between any two of them (corpus:"RPT Order Rule Tests", corpus:"RPT Indep Ext Tests"), or one app
-    // that holds the report's extensions with the others depending on it and not on each other (probe cells `DependencyPath_A2B1_*`,
-    // `DependencyPath_A2B2D1_*`). Any other path between the apps stays refused.
     let mut apps: Vec<usize> = by_id.iter().map(|&e| app(e)).collect();
     apps.sort_unstable();
     apps.dedup();
+    // Every two apps on a dependency path: a dependency before its dependent, whatever the object ids.
+    if apps.iter().all(|&a| {
+        apps.iter()
+            .all(|&b| a == b || ws.app_sees(a, b) || ws.app_sees(b, a))
+    }) {
+        let mut exts = by_id.clone();
+        exts.sort_by_key(|&e| (ws.app_depth(app(e)), ws.objects[e].id, e));
+        // No assumption where the ids give the same order (corpus:"LT Y64 Xapp Run Order"), where only OnPreRendering runs
+        // (assumption `report-rendering-payload`, marked by the VM) and for the pinned consumer and owner pair.
+        let pinned_order = exts == by_id
+            || by_id
+                .iter()
+                .all(|&e| crate::reports::changes_only_pre_rendering(&ws.object_ast(e)))
+            || matches!(by_id[..], [consumer, owner] if app(consumer) != app(owner)
+                && crate::reports::direct_report_dependency(ws, consumer, owner)
+                && modifies_dependency_item(ws, base, consumer, owner));
+        return Ok(ExtOrder {
+            exts,
+            independent_apps: false,
+            // Two apps are the holder shape of `DependencyPath_A2B1_Labels`; no cell has three apps on one path.
+            several_labels: apps.len() == 2,
+            assumes: if pinned_order {
+                Vec::new()
+            } else {
+                vec![Assumption::ReportExtIndependentAppOrder]
+            },
+        });
+    }
+    // Apps with no dependency path between any two of them (corpus:"RPT Order Rule Tests", corpus:"RPT Indep Ext Tests"), or one app
+    // that holds the report's extensions with the others depending on it and not on each other (probe cells `DependencyPath_A2B1_*`,
+    // `DependencyPath_A2B2D1_*`). Apps where only some other pairs have a path stay refused.
     let holder = apps
         .iter()
         .copied()
@@ -139,25 +146,13 @@ pub(crate) fn report_extension_order(ws: &Workspace, base: usize, exts: &[usize]
         let id = ids.iter().find(|(x, _)| *x == a).map(|(_, id)| id.clone());
         (holder != Some(a), id, ws.objects[e].id, e)
     };
-    if let Some(p) = holder {
-        // The holder's extensions apply first. An extension of another app with a lower object id than one of the holder's is
-        // measured only where the order of the two cannot be seen (corpus pull request 2717: 99000858 and 99000965 of Base
-        // Application against 68753 to 68755).
-        let inverted = |h: usize, o: usize| app(h) == p && app(o) != p && ws.objects[h].id > ws.objects[o].id;
-        if by_id.iter().any(|&h| {
-            by_id
-                .iter()
-                .any(|&o| inverted(h, o) && crate::reports::extensions_meet(ws, h, o))
-        }) {
-            return Err(refused());
-        }
-    }
     let one_each = holder.is_none() && apps.len() == by_id.len();
     by_id.sort_by_key(|&e| rank(e));
     Ok(ExtOrder {
         // Only the one-extension-per-app shape of the pinned cells; a holder app or several extensions of one app rest on the
         // assumption and keep the label writer and the request page gate at main's answer.
         independent_apps: one_each,
+        several_labels: true,
         assumes: if one_each {
             Vec::new()
         } else {
@@ -171,7 +166,7 @@ pub(crate) fn report_extension_order(ws: &Workspace, base: usize, exts: &[usize]
 /// corpus:"RPT Dependency Tests"/Report_SaveAs_DependencyExtension_UsesOwnedDataItem, corpus:"RPT Dependency Tests"/AssertDependencyDataset (consumer 61124 in
 /// corpus:reportextension:"RPT Dependency Uses Added Rows", owner 61144 in corpus:reportextension:"RPT Dependency Adds Rows").
 fn modifies_dependency_item(ws: &Workspace, base: usize, consumer: usize, owner: usize) -> bool {
-    // Only the pinned addlast items: a pair around an item beside a base item goes on to `extensions_meet`.
+    // Only the pinned addlast items: a pair around an item beside a base item rests on the assumption.
     crate::reports::addlast_dependency_items(ws, consumer, base)
         .iter()
         .any(|(source, _, _)| *source == owner)

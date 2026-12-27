@@ -1066,6 +1066,8 @@ pub struct Context<'a> {
     pub extension_reasons: Vec<String>,
     /// [`Context::extensions`] are of independent apps, ordered by app id (`ir::Report::independent_extension_apps`).
     pub extensions_independent: bool,
+    /// `ir::Report::several_extension_labels`.
+    pub extension_labels: bool,
     /// The unprobed assumptions the order of [`Context::extensions`] rests on.
     pub extension_assumes: Vec<al_builtins::assumptions::Assumption>,
     /// The reportextensions (object indices) that change what a run does, in object id order.
@@ -1676,6 +1678,7 @@ pub fn build(cx: &Context, obj: &ast::Object, mut reasons: Vec<String>) -> ir::R
         extensions: cx.extensions.clone(),
         assumes: cx.extension_assumes.clone(),
         independent_extension_apps: cx.extensions_independent,
+        several_extension_labels: cx.extension_labels,
         dependency_items: false,
         request_flag_slot: cx.request_flag_slot,
         request_rec_routines: request_rec_routines(&o, obj),
@@ -1811,32 +1814,6 @@ fn is_nested_base_sibling(item: &RawItem, base_items: &[RawItem]) -> bool {
                 .iter()
                 .any(|base| base.name.eq_ignore_ascii_case(target) && base.parent.is_some())
         })
-}
-
-/// Whether the order of two extensions of one report can be seen: both modify, extend or anchor at one data item, or both have
-/// a report trigger, a request page section (its triggers run and RunRequestPage lists its fields in an order) or a label.
-pub(crate) fn extensions_meet(ws: &Workspace, a: usize, b: usize) -> bool {
-    let facts = |e: usize| {
-        let obj = ws.object_ast(e);
-        let layout = ext_layout(&obj);
-        let touched: Vec<String> = layout
-            .modifies
-            .iter()
-            .chain(&layout.adds)
-            .map(|(name, _)| name.to_lowercase())
-            .chain(
-                layout
-                    .items
-                    .iter()
-                    .filter_map(|item| item.target.as_ref().map(|t| t.to_lowercase())),
-            )
-            .collect();
-        let request_page = obj.sections().any(|s| s.name().eq_ignore_ascii_case("requestpage"));
-        let shared = [obj.triggers().next().is_some(), request_page, !layout.labels.is_empty()];
-        (touched, shared)
-    };
-    let ((items_a, shared_a), (items_b, shared_b)) = (facts(a), facts(b));
-    items_a.iter().any(|name| items_b.contains(name)) || shared_a.iter().zip(shared_b).any(|(&x, y)| x && y)
 }
 
 /// The owner extension's data items a consumer extension may name (ADR-075), all or none. Pinned shape

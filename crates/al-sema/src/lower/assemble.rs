@@ -654,6 +654,7 @@ pub(crate) fn build_shared<'a>(
             routine_at: &routine_at,
             extension_reasons,
             extensions_independent: order.independent_apps,
+            extension_labels: order.several_labels,
             extension_assumes: order.assumes.into_iter().chain(property_assumes).collect(),
             extensions: exts.clone(),
             request_page_ok_only: pinned.is_some(),
