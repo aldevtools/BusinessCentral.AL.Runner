@@ -447,8 +447,7 @@ impl Session {
     /// that row now, so what OnAfterGetCurrRecord did to Rec counts too.
     fn stand_on(&mut self, st: &St, key: &Key, current: bool) -> Result<Option<RowStand>, Signal> {
         let page = self.page_rec(st);
-        let held = self.shown_of(st, key);
-        let shown = match held {
+        let shown = match self.shown_of(st, key) {
             Some(shown) => shown,
             None => match self.row_in_view(&page, key)? {
                 Some(row) => row.borrow().fields.to_vec(),
@@ -941,13 +940,7 @@ impl Session {
         line.cursor = Some(key.clone());
         st.borrow_mut().cursor = Cursor::Row;
         if !self.runs_row_trigger(st, "onaftergetcurrrecord") {
-            let shown = st
-                .borrow()
-                .window
-                .iter()
-                .find(|w| Self::same_key(&w.key, &key))
-                .map(|w| w.shown.clone());
-            if let Some(shown) = shown {
+            if let Some(shown) = self.shown_of(st, &key) {
                 rec.borrow_mut().fields = shown.into();
             }
             self.set_xrec(st);
@@ -982,18 +975,13 @@ impl Session {
         Ok(())
     }
 
-    /// The last row of the view in its order, held by the page or not, with the values the page shows for a row it holds.
+    /// The last row of the view (`last_row_of_view`), held by the page or not, with the values the page shows for a row it holds.
     fn filter_line_last_row(&mut self, st: &St) -> Result<Option<(Key, Vec<Value>)>, Signal> {
-        let probe = Rc::new(RefCell::new(self.page_rec(st).borrow().clone()));
-        self.ret_used = true;
-        let found = self.record_op(al_builtins::record_op::RecordOp::FindLast, &probe, &mut [])?;
-        if !matches!(found, Value::Boolean(true)) {
+        let Some(last) = self.last_row_of_view(st)? else {
             return Ok(None);
-        }
-        let key = self.row_key(&probe)?;
-        let shown = self
-            .shown_of(st, &key)
-            .unwrap_or_else(|| probe.borrow().fields.to_vec());
+        };
+        let key = self.table(&self.page_rec(st))?.primary_key(&last);
+        let shown = self.shown_of(st, &key).unwrap_or(last);
         Ok(Some((key, shown)))
     }
 
