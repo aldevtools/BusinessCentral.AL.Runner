@@ -16,8 +16,6 @@ LKN Route Tests::GetTableThenRefCopy_Normal_Delete	ASSUMED flowfield-lookup-key-
 LKN Num Tests::VariantPrimaryKeyBehindALookup_OrdersByNumber	ASSUMED flowfield-lookup-key-order corpus PR 2964 (open): a lookup key orders every place like a stored key
 LKN Num Tests::IntegerFieldBeforeALookup_OrdersByNumber	ASSUMED flowfield-lookup-key-order corpus PR 2964 (open): a lookup key orders every place like a stored key
 LKN Num Tests::LookupKey_ThroughSetTable_Walks	ASSUMED flowfield-lookup-key-order corpus PR 2964 (open): SetTable keeps the key
-LKN Num Tests::LookupKey_ThroughSetTable_DeleteNotRun	REFUSED Record.Delete(): after SetCurrentKey on a FlowField
-LKN Tests::CodeLookup_DeleteOnTheKey_StaysNotRun	REFUSED Record.Delete(): after SetCurrentKey on a FlowField
 LKN Tests::CodeLookup_DeleteAllInOnModify_NotRun	REFUSED Record.DeleteAll(): after SetCurrentKey on a FlowField
 LKN Tests::CodeLookup_LettersAndDigits_Runs	ASSUMED flowfield-lookup-key-order corpus PR 2957: Code lookup rows
 LKN Tests::CodeLookup_RecordRef_ReadsTheSameRows	ASSUMED flowfield-lookup-key-order corpus PR 2957: Code lookup rows read through a RecordRef
@@ -83,3 +81,19 @@ LKN Tests::CodeLookup_RangeFilter_NotRun	REFUSED a range filter on the Code look
 LKN Tests::RangeOnACodeLookupBesideTheKey_NotRun	REFUSED a range filter on the Code lookup FlowField
 LKN Tests::CodeLookup_RangeFilter_PrimaryKey_Runs	PINNED corpus:"FFM Ops Tests"/FlowFieldSort_SetCurrentKeyFlowField_RowOrder same pass as main; main was flagged only for a test refused earlier in its codeunit
 LKN Tests::TextLookup_RangeFilter_Runs	PINNED corpus:"FFM Ops Tests"/FlowFieldSort_SetCurrentKeyFlowField_RowOrder same pass as main; main was flagged only for a test refused earlier in its codeunit
+LKN Method Tests::MeasuredForms_Run	ASSUMED flowfield-lookup-key-order corpus PR 2988 (open): a measured record method on a Code lookup key
+LKN Method Tests::DateTimeLookupKey_TestField_NotRun	REFUSED Record.TestField(): after SetCurrentKey on a FlowField
+LKN Method Tests::DeleteAllWithTrigger_NotRun	REFUSED Record.DeleteAll(): after SetCurrentKey on a FlowField
+LKN Method Tests::FieldError_NotRun	REFUSED Record.FieldError(): after SetCurrentKey on a FlowField
+LKN Method Tests::FilterGroupSet_NotRun	REFUSED Record.FilterGroup(): after SetCurrentKey on a FlowField
+LKN Method Tests::FindOtherWay_NotRun	REFUSED Record.Find(): after SetCurrentKey on a FlowField
+LKN Method Tests::ModifyAllWithTrigger_NotRun	REFUSED Record.ModifyAll(): after SetCurrentKey on a FlowField
+LKN Method Tests::RangeBeyondAscii_CalcSums_NotRun	REFUSED a range filter on the Code lookup FlowField
+REC CKF Tests::SetCurrentKey_CodeLookup_RecordMethods_Names_LoopGoesOn	ASSUMED flowfield-lookup-key-order corpus PR 2988 (open): a measured record method on a Code lookup key
+REC CKF Tests::SetCurrentKey_CodeLookup_RecordMethods_OnValidateReadsNamesAndTestField_ReadsEveryRowOnce	ASSUMED flowfield-lookup-key-order corpus PR 2988 (open): a measured record method on a Code lookup key
+REC CKF Tests::SetCurrentKey_CodeLookup_RecordMethods_RowReads	ASSUMED flowfield-lookup-key-order corpus PR 2988 (open): a measured record method on a Code lookup key
+REC CKF Tests::SetCurrentKey_CodeLookup_RecordMethods_TestField_ReadsTheRowInTheVariable	ASSUMED flowfield-lookup-key-order corpus PR 2988 (open): a measured record method on a Code lookup key
+REC CKF Tests::SetCurrentKey_CodeLookup_RecordMethods_ViewAndPosition_AnswerFilterAndPrimaryKey	ASSUMED flowfield-lookup-key-order corpus PR 2988 (open): a measured record method on a Code lookup key
+REC CKF Tests::SetCurrentKey_CodeLookup_RecordMethods_Writes	ASSUMED flowfield-lookup-key-order corpus PR 2988 (open): a measured record method on a Code lookup key
+LKN Num Tests::LookupKey_ThroughSetTable_DeleteNotRun	REFUSED Record.Delete(): after SetCurrentKey on a FlowField
+LKN Tests::CodeLookup_DeleteWithTriggerOnTheKey_StaysNotRun	REFUSED Record.Delete(): after SetCurrentKey on a FlowField

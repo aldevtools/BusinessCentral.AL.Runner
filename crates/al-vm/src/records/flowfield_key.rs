@@ -87,6 +87,45 @@ impl Session {
         measured
     }
 
+    /// A [`Session::measured_lookup_key`] whose lookups are all Code.
+    fn code_lookup_key(&self, rec: &Rec, t: &TableDef) -> bool {
+        let calc = self.calc_of(t);
+        self.measured_lookup_key(rec, t)
+            && t.keys[rec.borrow().key]
+                .iter()
+                .all(|&p| calc(p).is_none() || matches!(t.fields[p].ty, RtType::Code(_)))
+    }
+
+    /// A row that `Get`, `GetBySystemId` or `Find` reads under a Code lookup key carries the lookup's value, as the
+    /// rows of the key's walk do, and `Next` goes on from it (corpus-pr2988:"REC CKF Tests"/SetCurrentKey_CodeLookup_RecordMethods_RowReads).
+    pub(super) fn read_lookup_key_values(
+        &mut self,
+        method: RecordOp,
+        rec: &Rec,
+        why: &str,
+        answer: &Result<Value, Signal>,
+    ) -> Result<(), Signal> {
+        let read = matches!(method, RecordOp::Get | RecordOp::GetBySystemId | RecordOp::Find);
+        if why != FLOWFIELD_KEY || !read || !matches!(answer, Ok(Value::Boolean(true))) {
+            return Ok(());
+        }
+        let t = self.table(rec)?;
+        if !self.code_lookup_key(rec, &t) {
+            return Ok(());
+        }
+        let calc = self.calc_of(&t);
+        let key = rec.borrow().key;
+        let lookups: Vec<usize> = t.keys[key].iter().copied().filter(|&p| calc(p).is_some()).collect();
+        drop(calc);
+        let table = rec.borrow().table as usize;
+        for p in lookups {
+            self.check_calc_field(table, p)?;
+            let value = self.calc_value(rec, p)?;
+            rec.borrow_mut().fields[p] = value;
+        }
+        Ok(())
+    }
+
     /// The CalcFormula of the field at a position of `t`, `None` for a stored field.
     fn calc_of<'a>(&'a self, t: &TableDef) -> impl Fn(usize) -> Option<&'a al_ir::CalcFormula> + use<'a> {
         let schema = self.engine.program.objects[t.object as usize].table.as_ref();
@@ -263,16 +302,7 @@ impl Session {
             return Ok(false);
         }
         let t = self.table(rec)?;
-        if !self.measured_lookup_key(rec, &t) {
-            return Ok(false);
-        }
-        let calc = self.calc_of(&t);
-        let key = rec.borrow().key;
-        let code_lookups = t.keys[key]
-            .iter()
-            .all(|&p| calc(p).is_none() || matches!(t.fields[p].ty, RtType::Code(_)));
-        drop(calc);
-        if !code_lookups {
+        if !self.code_lookup_key(rec, &t) {
             return Ok(false);
         }
         // These select rows by the filters, where the key's own walk refuses the same range.
