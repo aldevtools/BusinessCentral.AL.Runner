@@ -831,7 +831,7 @@ impl Session {
             self.enter_test_runner(object, inst.clone());
         }
         let caller_frame = self.frames.len();
-        let result = self.call(object, on_run, inst, Vec::new());
+        let result = self.call_as(crate::EffectRole::OnRun, object, on_run, inst, Vec::new());
         self.note_sequence_tx_run(false, true);
         if runner {
             self.leave_test_runner();
@@ -1036,7 +1036,9 @@ impl Session {
         self.guarded_body_commit();
         self.send_pending_inserts();
         self.send_queues_at_commit();
+        let before = self.store.change_counter();
         al_data::Store::commit(&mut self.store);
+        self.effect_log.tx_end(true, before, self.store.change_counter());
         self.crm_committed();
         self.commits += 1;
         self.bg_note_commit();
