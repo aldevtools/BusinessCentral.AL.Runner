@@ -98,6 +98,8 @@ closed_check! {
     onopenpage_kept_rec: !*onopenpage_kept_rec,
     onopenpage_left_a_row: !*onopenpage_left_a_row,
     onopenpage_asked_one_update: !*onopenpage_asked_one_update,
+    close_reads_part_row: !*close_reads_part_row,
+    first_read_found_the_row: !*first_read_found_the_row,
     rec_before_onopenpage: rec_before_onopenpage.is_none(),
     rec_moved_from_before_onopenpage: !*rec_moved_from_before_onopenpage,
     data_caption_value: data_caption_value.is_none(),

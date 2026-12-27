@@ -51,6 +51,7 @@ OpenEditPartSecondRead => {
             r#"corpus-pr2747:"PAG AM After Moves Tests"/OpenView_Card_GetFirstRowPart_Close"#,
             r#"corpus-pr2747:"PAG AM After Moves Tests"/OpenView_Card_InsertOnlyPart_Close"#,
             r#"corpus-pr2747:"PAG AM After Moves Tests"/OpenView_Card_NoRowsPart_Close"#,
+            r#"corpus-pr2747:"PAG AM After Moves Tests"/OpenView_Card_FindFirstKeepRows_NoUpdate_Close"#,
             r#"corpus-pr2747:"PAG AM After Moves Tests"/OpenView_Card_FindFirstKeepRows_OneUpdate_Close"#,
             r#"corpus-pr2747:"PAG AM After Moves Tests"/OpenView_Card_FindFirstKeepRows_UpdateTrue_Close"#,
             r#"corpus-pr2747:"PAG AM After Moves Tests"/OpenView_Card_FindFirstKeepRows_TwoUpdates_Close"#,

@@ -160,6 +160,7 @@ impl Session {
             return Ok(());
         }
         let Some((asks, host_own)) = st.borrow_mut().open_read_asks.take_from_host_read() else {
+            self.note_part_read_without_ask(st)?;
             return Ok(());
         };
         let saves: Vec<bool> = asks.iter().map(|(_, save)| *save).collect();
