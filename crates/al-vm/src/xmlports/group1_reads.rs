@@ -1,11 +1,10 @@
 //! The rows an export reads from a table whose filter group 1 another variable changes while the export runs: BC holds one set per
-//! session and table, and every single read asks it, also the read ahead of the row after the last one written (assumption
-//! `group-one-filter-forms-other-variable`; the read-ahead cells of an Xml and a VariableText port, `MaxOccurs` Once and
-//! unbounded, belong to corpus PR 2583). The rule for the record itself is `Session::group1_view_now`.
+//! session and table, and every single read asks it, also the read ahead of the row after the last one written (`held_row`;
+//! assumption `group-one-filter-forms-other-variable`, corpus PR 2583). The rule for the record itself is
+//! `Session::group1_view_now`.
 
 use super::*;
 use crate::group1_sessions::{RowReader, group1_signature, signature_of};
-use al_builtins::assumptions::{Assumption, assume};
 use std::collections::BTreeMap;
 
 /// What the rows of a text export's table element were read with, to tell a step in another set of group 1 from one after a
@@ -34,38 +33,10 @@ fn view_without_group1(r: &al_builtins::value::RecordState) -> View {
 
 impl Session {
     /// Before a read of the rows of a table element: its record gets the group 1 set of its table as it is now
-    /// ([`Session::group1_view_now`]), and the filters it reads with are the answer. Nothing while no table has a set.
-    pub(super) fn xp_group1_now(&self, rec: &Rec) -> Result<Option<String>, Signal> {
-        if !self.global_group1.has_tables() {
-            return Ok(None);
-        }
+    /// ([`Session::group1_view_now`]), and the filters it reads with are the answer.
+    pub(super) fn xp_group1_now(&self, rec: &Rec) -> Result<String, Signal> {
         self.group1_view_now(rec, RowReader::ItemOrElement)?;
-        Ok(Some(group1_signature(&rec.borrow())))
-    }
-
-    /// Whether the group 1 filters `rec` reads with now are not `with`, those of the row read last.
-    pub(super) fn xp_group1_changed(&self, rec: &Rec, with: &str) -> Result<bool, Signal> {
-        Ok(self.xp_group1_now(rec)?.is_some_and(|now| now != with))
-    }
-
-    /// The set changed after the one row an Xml export of `MaxOccurs = Once` writes: the row it holds afterwards is the next one in
-    /// the set as it is now, or the written one when there is none. `ends_on` and `unpinned` are what it would hold in the set
-    /// of before; the read is assumed where it gives something else.
-    pub(super) fn xp_read_ahead_again(
-        &mut self,
-        rec: &Rec,
-        ends_on: Option<Vec<Value>>,
-        unpinned: bool,
-    ) -> Result<(), Signal> {
-        let stepped = self.xp_step(rec)?;
-        let same = match &ends_on {
-            Some(row) => self.xp_same_stored_values(rec, row)?,
-            None => !unpinned && !stepped,
-        };
-        if !same {
-            assume(Assumption::GroupOneFilterFormsOtherVariable);
-        }
-        Ok(())
+        Ok(group1_signature(&rec.borrow()))
     }
 
     pub(super) fn xp_read_with(&self, rec: &Rec) -> ReadWith {

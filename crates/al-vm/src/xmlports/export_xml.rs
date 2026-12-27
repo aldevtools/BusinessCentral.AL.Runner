@@ -20,15 +20,6 @@ impl Session {
         let result = self.xp_export_node_failed(inst, guarded, result);
         self.xp_pass_views.retain(|(a, _, _)| *a != addr);
         self.xp_unlinked_passes.retain(|(a, _, _)| *a != addr);
-        // After the export the row a linked MaxOccurs = Once element was left on is as unpinned as its view.
-        for n in schema.xp().nodes.iter().filter(|n| n.kind == ir::XmlNodeKind::Table) {
-            if let Ok(rec) = self.xp_record(inst, n) {
-                let mut r = rec.borrow_mut();
-                if r.unpinned_buffer == Some(crate::records::XP_NESTED_ROW_AFTER_ONCE) {
-                    r.unpinned_buffer = Some(crate::records::XP_ROW_AFTER_ONCE);
-                }
-            }
-        }
         inst.borrow_mut()
             .xp_text
             .retain(|(k, _)| *k != 6 && *k != 7 && *k != XP_EXPORTED);
@@ -53,7 +44,7 @@ impl Session {
                     if !n.link_fields.is_empty() {
                         self.xp_hide_link_filter(&rec, schema, i);
                     }
-                    if rec.borrow().unpinned_buffer != Some(crate::records::XP_ROW_AFTER_ONCE) {
+                    if rec.borrow().unpinned_buffer != Some(crate::records::XP_ROW_AFTER_BREAK) {
                         rec.borrow_mut().unpinned_buffer = Some(crate::records::XP_VIEW_AFTER_EXPORT);
                     }
                 }

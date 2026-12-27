@@ -58,6 +58,7 @@ mod early_end;
 mod einvoice_shapes;
 mod export_xml;
 mod group1_reads;
+pub(crate) mod held_row;
 mod import_encoding;
 mod import_record;
 mod import_view;
