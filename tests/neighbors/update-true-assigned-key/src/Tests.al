@@ -120,7 +120,7 @@ codeunit 78700 "UTK Served Tests"
 }
 
 // The shapes that keep main's answer.
-codeunit 78701 "UTK Kept Tests"
+codeunit 78703 "UTK Kept Tests"
 {
     Subtype = Test;
     TestPermissions = Disabled;
