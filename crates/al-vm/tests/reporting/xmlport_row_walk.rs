@@ -358,6 +358,36 @@ fn a_break_in_a_linked_temporary_or_integer_element_still_passes_the_siblings() 
     }
 }
 
+/// Not measured, so main's answer: an element linked to the one before it keeps the key SetTableView left.
+#[test]
+fn an_order_view_of_a_sibling_linked_element_keeps_the_key_of_set_table_view() {
+    let schema = r#"tableelement(P; "EB Par") { fieldelement(K; P.Id) { } }
+        tableelement(C; "EB Row") { LinkTable = P; LinkFields = ParentId = field(Id); SourceTableView = order(descending);
+        fieldelement(I; C.Id) { }
+        trigger OnPreXmlItem() var L: Codeunit "EB Log"; begin L.Add(C.CurrentKey()); end; }"#;
+    let rows = "for I := 1 to 3 do begin N.Id := I * 10; N.ParentId := 2; N.Val := 4 - I; N.Insert(); end;";
+    let seen = elements(schema, rows, "V.SetCurrentKey(Val); Port.SetTableView(V);");
+    assert!(seen.starts_with("Val"), "{seen}");
+}
+
+/// The `order(..)` rule is an Xml export's: a text format with a SourceTableView is refused before any order is applied.
+#[test]
+fn an_order_view_in_a_text_format_is_refused() {
+    let src = ELEMENTS
+        .replace("Encoding = UTF8;", "Format = VariableText;")
+        .replace(
+            "textelement(R) { @SCHEMA@ }",
+            r#"tableelement(C; "EB Row") { SourceTableView = order(descending); fieldelement(I; C.Id) { } }"#,
+        )
+        .replace("@FILL@", THREE_ROWS)
+        .replace("@BEFORE@", "");
+    let why = match run(&src, "Export") {
+        Err(Signal::Unsupported(why)) => why.to_string(),
+        other => panic!("expected a refusal, got {other:?}"),
+    };
+    assert!(why.contains("a Format other than Xml"), "{why}");
+}
+
 /// corpus-pr2583:"REC FG1 R10 Element Row Tests" Linked_DescV_None and the `order(..)` view cells, BC 28.5.
 #[test]
 fn an_order_without_a_sorting_gives_the_primary_key_over_the_view_of_set_table_view() {

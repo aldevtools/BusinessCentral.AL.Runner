@@ -767,10 +767,11 @@ fn below_root_text(schema: &Schema, node: usize) -> bool {
 }
 
 /// Whether the SourceTableView of table element `node`, just applied to its record `r`, has an ORDER without a sorting that gives
-/// the record its key: the primary key in that direction, whatever key and direction SetTableView left, at every pass
-/// (corpus-pr2583:"REC FG1 R10 Element Row Tests" Linked_DescV_None). Measured with `order(descending)` on a database table right
-/// below the root text element or a table element, there with LinkFields, with LinkTable alone and without; right below the root
-/// text element also on a temporary table and with `order(ascending)`. Elsewhere the ORDER changes nothing.
+/// the record its key: the primary key in that direction, whatever key and direction SetTableView left, at every pass of an Xml
+/// export, the only format that applies a view (corpus-pr2583:"REC FG1 R10 Element Row Tests" Linked_DescV_None). Measured with
+/// `order(descending)` on a database table right below the root text element or a table element, there with LinkFields, with
+/// LinkTable alone and without; right below the root text element without LinkTable also on a temporary table and with
+/// `order(ascending)`. Elsewhere the ORDER changes nothing.
 pub(super) fn order_gives_key(schema: &Schema, node: usize, r: &al_builtins::value::RecordState) -> bool {
     let n = schema.node(node);
     let view = crate::views::property_view(n.source_view.as_deref().unwrap_or(""));
@@ -780,7 +781,7 @@ pub(super) fn order_gives_key(schema: &Schema, node: usize, r: &al_builtins::val
     view.order
         && !view.sorting
         && !system_table
-        && (below_root_text(schema, node) || (nested && !n.use_temporary && !r.ascending))
+        && ((below_root_text(schema, node) && n.link_node.is_none()) || (nested && !n.use_temporary && !r.ascending))
 }
 
 /// Whether table element `node` names in LinkTable a table element that is not above it: the one right before it under the same
