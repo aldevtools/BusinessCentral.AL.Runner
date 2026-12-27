@@ -75,7 +75,12 @@ fn a_part_whose_triggers_are_all_measured_runs() {
 /// The properties and triggers of an order page as the Document (corpus PR 2931, the order page cells).
 #[test]
 fn a_document_shaped_as_an_order_page_runs() {
-    let measured = src(AGR);
+    // The part of the order page cells: eight triggers.
+    let measured = src(&format!(
+        "trigger OnInit() begin end; trigger OnOpenPage() begin end; {AGR} {AGCR} {NEW} \
+         trigger OnFindRecord(Which: Text): Boolean begin exit(Rec.Find(Which)); end; \
+         trigger OnModifyRecord(): Boolean begin exit(true); end; trigger OnDeleteRecord(): Boolean begin exit(true); end;"
+    ));
     let trigger = |t: &str| {
         (
             "\n}\npageextension 50405",
@@ -102,6 +107,9 @@ fn a_document_shaped_as_an_order_page_runs() {
 fn a_shape_the_cells_do_not_have_stays_refused() {
     // A trigger measured on the Document only.
     assert_refused(&src("trigger OnQueryClosePage(A: Action): Boolean begin end;"));
+    // A subset of a measured pair, and the order page's Document property with another part than the eight-trigger one.
+    assert_refused(&src(&format!("{AGR} {NEW}")));
+    assert_refused(&src(AGR).replace("PageType = Document;", "PageType = Document; RefreshOnActivate = true;"));
     // A Card host, and RefreshOnActivate on the part (measured on the Document only).
     let measured = src(AGR);
     for (from, to) in [

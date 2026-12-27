@@ -1983,8 +1983,9 @@ impl Session {
         if on_card {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::XRecExtTriggersPartCaller);
         }
-        // The last row of a part measured with OnFindRecord (`part_refind_measured`; corpus PR 2931
-        // `*_NewLine_UpdateTrue_*`: `find =>`, the row, the rows above it, the row, `find =`). Without
+        // The last row of a part measured with OnFindRecord (`part_refind_measured`): an existing last row of 2, 3
+        // and 5 lines gives `find =>`, the row, the rows above it, the row, `find =` (28 series, corpus PR 2931; the
+        // new-line cells `*_NewLine_UpdateTrue_*` there read the same walk on their own path). Without
         // OnAfterGetCurrRecord BC asks no `find =` there (`OpenFind_*_NewLine_UpdateTrue_*`): that walk is not
         // built, so such a part keeps the refusal.
         let refind_last =
