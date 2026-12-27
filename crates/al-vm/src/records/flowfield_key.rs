@@ -365,36 +365,18 @@ impl Session {
             rows.push((position(t, key, &row), row));
         }
         let mask = rec.borrow().field_descending;
-        // A Code lookup value takes the order of a stored Code key (record/keys-sorting/KeyPunctuationOrder.al:194-251).
-        // The measured lookup cells agree with that order and with plain text order, so values on which the two differ
-        // are refused, as every Code lookup key was before.
-        let code: Vec<bool> = t.keys.get(key).map_or_else(Vec::new, |fields| {
-            fields
-                .iter()
-                .map(|&p| ffs.contains(&p) && matches!(t.fields[p].ty, RtType::Code(_)))
-                .collect()
-        });
-        for (i, _) in code.iter().enumerate().filter(|(_, is_code)| **is_code) {
-            let values = rows
-                .iter()
-                .map(|(p, _)| p)
-                .chain(after.as_ref())
-                .filter_map(|p| p.get(i));
-            if !code_orders_agree(values.collect()) {
-                return unsupported(format!(
-                    "the order of the rows by the Code FlowField {}: its values sort differently as a Code key and as plain text, and which of the two orders a lookup FlowField takes is not pinned",
-                    t.keys[key].get(i).map_or("", |&p| t.fields[p].name.as_str())
-                ));
+        // Every column, a lookup value too, takes the order of a stored key (record/keys-sorting/
+        // KeyPunctuationOrder.al:194-251; lookup values: corpus PR 2964). Where that order
+        // differs from plain text order for a FlowField's values, only the corpus PR measures it, also for a key that
+        // is pinned otherwise.
+        for (i, _) in t.keys[key].iter().enumerate().filter(|(_, p)| ffs.contains(p)) {
+            if !key_order_is_plain(rows.iter().filter_map(|(p, _)| p.get(i)).collect()) {
+                assume(Assumption::FlowfieldLookupKeyOrder);
             }
         }
         let order = |a: &[Value], b: &[Value]| -> Ordering {
             for (i, (x, y)) in a.iter().zip(b).enumerate() {
-                let o = if code.get(i) == Some(&true) {
-                    ops::compare_key_value(x, y)
-                } else {
-                    ops::compare(x, y)
-                }
-                .unwrap_or(Ordering::Equal);
+                let o = ops::compare_key_value(x, y).unwrap_or(Ordering::Equal);
                 let o = if i < 32 && mask & (1 << i) != 0 { o.reverse() } else { o };
                 if o != Ordering::Equal {
                     return o;
@@ -415,8 +397,8 @@ impl Session {
     }
 }
 
-/// Whether the order of a stored Code key and plain text order put `values` in the same order.
-fn code_orders_agree(mut values: Vec<&Value>) -> bool {
+/// Whether the order of a stored key and plain text order put `values` in the same order.
+fn key_order_is_plain(mut values: Vec<&Value>) -> bool {
     use std::cmp::Ordering;
     values.sort_by(|a, b| ops::compare_key_value(a, b).unwrap_or(Ordering::Equal));
     values

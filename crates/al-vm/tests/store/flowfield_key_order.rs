@@ -210,14 +210,14 @@ codeunit 69962 "FK Probe"
     end;
 
     // 'A_1' is before 'AB' as a Code key and after it as plain text.
-    procedure PunctuatedCodeLookupKey(): Boolean
+    procedure PunctuatedCodeLookupKey(): Text
     var R: Record "FK Header"; T: Option Quote,"Order";
     begin
         Seed();
         H(T::Order, 'A_1', 20240115D); H(T::Order, 'AB', 20240115D);
         L(8, T::Order, 'A_1', 1); L(9, T::Order, 'AB', 1);
         R.SetCurrentKey(FirstDocNo);
-        exit(R.FindFirst());
+        exit(Walk(R));
     end;
 
     // A Modify under a lookup key runs for a field no lookup reads, and is refused for one a lookup reads.
@@ -300,13 +300,17 @@ fn a_lookup_of_another_type_stays_refused() {
             "{routine}: {r:?}"
         );
     }
-    for routine in ["PunctuatedCodeLookupKey", "SignedLookupKey"] {
-        let r = al_testkit::run_in(SRC, "FK Probe", routine);
-        assert!(
-            matches!(r, Err(al_builtins::native::Signal::Unsupported(_))),
-            "{routine}: {r:?}"
-        );
-    }
+    let r = al_testkit::run_in(SRC, "FK Probe", "SignedLookupKey");
+    assert!(matches!(r, Err(al_builtins::native::Signal::Unsupported(_))), "{r:?}");
+}
+
+#[test]
+fn a_code_lookup_key_takes_the_code_key_order() {
+    // corpus PR 2964: a lookup value orders like a stored field.
+    assert_eq!(
+        text(al_testkit::run_in(SRC, "FK Probe", "PunctuatedCodeLookupKey")),
+        "H3:0 A_1:0 AB:0 H1:0 H2:0 H4:0 H5:0 H6:0 Q1:0 "
+    );
 }
 
 #[test]
