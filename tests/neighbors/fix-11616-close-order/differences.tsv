@@ -1,6 +1,20 @@
 # key	entry
+NPC Refused Tests::FactBoxLast_FactBoxRefuses_Close	REFUSED a part's OnQueryClosePage that refuses the close (not pinned)
+NPC Refused Tests::PageRun_PartRefuses_Ok	REFUSED a part's OnQueryClosePage that refuses the close (not pinned)
+NPC Route Tests::Card_OkRefused_HandlerRaises	ASSUMED part-close-order-last-first (corpus PR 2401): the refused OK alone; the close after the handler's error keeps the declared order
+NPC Route Tests::Card_OpenView_Close	ASSUMED part-close-order-last-first (corpus PR 2985)
+NPC Route Tests::FactBoxLast_OpenEdit_Close	ASSUMED part-close-order-last-first (corpus PR 2985)
+NPC Route Tests::NoPageType_OpenEdit_Close	ASSUMED part-close-order-last-first (corpus PR 2985)
+NPC Route Tests::PageRun_HandlerReturns	ASSUMED part-close-order-last-first (corpus PR 2985)
+NPC Route Tests::PageRun_Ok	ASSUMED part-close-order-last-first (corpus PR 2985)
+NPC Route Tests::SubscriberAfterRefusal_Confirm	ASSUMED part-close-order-last-first (corpus PR 2401): the dialog is not measured, the close answers as without the subscriber
+NPC Route Tests::SubscriberAfterRefusal_Error	ASSUMED part-close-order-last-first (corpus PR 2401): the error is not measured, the close answers as without the subscriber
+NPC Route Tests::SubscriberAfterRefusal_Message	ASSUMED part-close-order-last-first (corpus PR 2401): the message is not measured, the close answers as without the subscriber
+NPC Route Tests::SubscriberPart_Refuses_Close	ASSUMED part-close-order-last-first (corpus PR 2985)
+NPC Tests::CardWithSource_Ok	ASSUMED part-close-order-last-first (corpus PR 2985)
 NPC Tests::Card_Ok	ASSUMED part-close-order-last-first (corpus PR 2401)
-NPC Tests::Card_Ok_PageRefuses	ASSUMED part-close-order-last-first (corpus PR 2401)
 NPC Tests::Card_OkRefused_ThenPageCodeCloses	ASSUMED part-close-order-last-first (corpus PR 2401): the refused OK alone; the close by page code keeps the declared order
+NPC Tests::Card_Ok_PageRefuses	ASSUMED part-close-order-last-first (corpus PR 2401)
+NPC Tests::List_FactBoxPart_Ok	ASSUMED part-close-order-last-first (corpus PR 2985)
 NPC Tests::OnePart_SubscriberRefuses_Ok	ASSUMED part-close-order-last-first (corpus PR 2401)
 NPC Tests::OnePart_TriggerRefuses_SubscriberRuns_Ok	ASSUMED part-close-order-last-first (corpus PR 2401)
