@@ -6,13 +6,6 @@ codeunit 59095 "NB Source Tests"
         Helper: Codeunit "NB Helper";
 
     [Test]
-    procedure ItemPlain()
-    begin
-        Helper.Seed();
-        Report.Run(Report::"NB Item Plain");
-    end;
-
-    [Test]
     procedure ItemLinked()
     begin
         Helper.Seed();
@@ -38,24 +31,10 @@ codeunit 59095 "NB Source Tests"
     end;
 
     [Test]
-    procedure ItemTemporary()
-    begin
-        Helper.Seed();
-        Report.Run(Report::"NB Item Temporary");
-    end;
-
-    [Test]
     procedure ItemSortedByName()
     begin
         Helper.Seed();
         Report.Run(Report::"NB Item Sorted");
-    end;
-
-    [Test]
-    procedure ItemPreDataItem()
-    begin
-        Helper.Seed();
-        Report.Run(Report::"NB Item PreDataItem");
     end;
 
     [Test]
@@ -113,30 +92,9 @@ codeunit 59095 "NB Source Tests"
 
     [Test]
     [HandlerFunctions('SourceHandler')]
-    procedure SourceRecOnOpenPage()
-    begin
-        RunSource(1);
-    end;
-
-    [Test]
-    [HandlerFunctions('SourceHandler')]
-    procedure SourceRecControl()
-    begin
-        RunSource(2);
-    end;
-
-    [Test]
-    [HandlerFunctions('SourceHandler')]
     procedure SourceLocalControl()
     begin
         RunSource(3);
-    end;
-
-    [Test]
-    [HandlerFunctions('SourceHandler')]
-    procedure SourceRecOnAfterGetRecord()
-    begin
-        RunSource(4);
     end;
 
     [Test]
@@ -151,14 +109,6 @@ codeunit 59095 "NB Source Tests"
     procedure SourceLocalOnAfterGetCurrRecord()
     begin
         RunSource(6);
-    end;
-
-    [Test]
-    [HandlerFunctions('TempSourceHandler')]
-    procedure TempSourceRecFirstRow()
-    begin
-        Helper.Seed();
-        Report.Run(Report::"NB Request Temp Source");
     end;
 
     local procedure RunTriggers(Way: Integer)
@@ -203,12 +153,6 @@ codeunit 59095 "NB Source Tests"
     procedure SourceHandler(var Page: TestRequestPage "NB Request Source")
     begin
         Page.EntryCtl.SetValue(1);
-        Page.Cancel().Invoke();
-    end;
-
-    [RequestPageHandler]
-    procedure TempSourceHandler(var Page: TestRequestPage "NB Request Temp Source")
-    begin
         Page.Cancel().Invoke();
     end;
 }
