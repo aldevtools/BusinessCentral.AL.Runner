@@ -596,9 +596,8 @@ pub(crate) fn build_shared<'a>(
             let next = slots.len();
             slots.entry(i.name.to_lowercase()).or_insert(next);
         }
-        // The request page: its controls and the data items a handler can filter. Why the test
-        // client cannot drive it yet becomes a reason on the page, not on the report: a run
-        // that never opens the page (UseRequestPage = false) does not need it.
+        // The request page: its controls and the data items a handler can filter. Why the test client cannot drive it yet
+        // becomes a reason on the page, not on the report: a run with UseRequestPage = false does not need it.
         // The request page's extensions apply in the order of `page_extensions`; for the one shape with triggers on the
         // extensions' request pages that the corpus pins, `ext_request_page` gives that order.
         let changing_here = changing.get(&oi).cloned().unwrap_or_default();
@@ -617,8 +616,7 @@ pub(crate) fn build_shared<'a>(
             .unwrap_or_default();
         let (request, request_section) = crate::reports::request_layout(&obj, &l.items, &exts);
         page_reasons[oi].extend(request.reasons.iter().cloned());
-        // A request page that declares `SourceTable` has a `Rec` of that table (corpus
-        // corpus:"Probe RPS Source Table").
+        // A request page that declares `SourceTable` has a `Rec` of that table (corpus:"Probe RPS Source Table").
         request_source_table(
             ws,
             o.file,
@@ -639,6 +637,7 @@ pub(crate) fn build_shared<'a>(
             pinned.is_some(),
         ));
         layouts[oi] = Some(request);
+        let ext_silent = super::ext_request_page::silent(&exts);
         let (order, extension_reasons) =
             super::ext_order::report_extension_order_or_sorted(ws, oi, changing.get(&oi).cloned().unwrap_or_default());
         let exts = order.exts;
@@ -658,6 +657,7 @@ pub(crate) fn build_shared<'a>(
             request_page_ok_only: pinned.is_some(),
             request_page_trace_tables: super::ext_request_trace::trace_tables(ws, ext_triggers.is_some(), oi, &exts),
             request_page_ext: ext_triggers,
+            request_page_ext_silent: ext_silent,
         };
         let over = super::shared::over_max_length_with(ws, oi, &exts);
         report_irs[oi] = Some(crate::reports::build(&cx, &obj, over));

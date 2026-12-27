@@ -213,14 +213,19 @@ impl Session {
     /// Lookup, DrillDown and SetValue do not (corpus PR 2391 N1_Kind_AssistEdit, N1_Kind_Lookup_AnswersTrue,
     /// N1_Kind_DrillDown; corpus PR 2966 `AssistEdit_*`, also without an extension). With a source table the page's refresh
     /// after AssistEdit runs it (`actions.rs`); al-sema refuses such a page where the extension alone declares the trigger.
+    /// The report's trigger also reruns under an extension without request page triggers (`ir::Report::request_page_ext_silent`;
+    /// assumption entry (10)).
     pub(super) fn request_ext_assist_edit_done(&mut self, st: &St, method: PageMethod) -> Result<(), Signal> {
         if method != PageMethod::AssistEdit || !self.is_request_page(st) || self.has_source(st) {
             return Ok(());
         }
-        // A page without extensions and without the trigger runs nothing and stays a clean pass.
-        if self.request_ext_triggers(st.borrow().object as usize)
-            || (page_of(&self.engine(), st).extensions.is_empty() && self.declares(st, "onaftergetcurrrecord"))
-        {
+        // A page without the trigger runs nothing and stays a clean pass.
+        let object = st.borrow().object as usize;
+        let silent = self.engine.program.objects[object]
+            .report
+            .as_ref()
+            .is_some_and(|r| r.request_page_ext_silent);
+        if self.request_ext_triggers(object) || (silent && self.declares(st, "onaftergetcurrrecord")) {
             assume(Assumption::RpextRequestPageSteps);
             self.page_trigger(st, "onaftergetcurrrecord", vec![])?;
         }

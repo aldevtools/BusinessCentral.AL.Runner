@@ -150,6 +150,144 @@ report 72245 "N10580 Close Err Saved"
         Opt: Boolean;
 }
 
+report 72260 "N10580 Assist Add Control"
+{
+    ProcessingOnly = true;
+    UsageCategory = None;
+    dataset { dataitem(Row; "N10580 Row") { } }
+    requestpage
+    {
+        layout
+        {
+            area(Content)
+            {
+                field(F1; Opt)
+                {
+                    ApplicationArea = All;
+                    trigger OnAssistEdit()
+                    begin
+                        L.Add('assist');
+                    end;
+                }
+            }
+        }
+        trigger OnAfterGetCurrRecord()
+        begin
+            L.Add('cur');
+        end;
+    }
+
+    var
+        L: Codeunit "N10580 Log";
+        Opt: Boolean;
+}
+
+reportextension 72261 "N10580 Assist Add Control Ext" extends "N10580 Assist Add Control"
+{
+    requestpage
+    {
+        layout { addlast(Content) { field(ExtF; ExtOpt) { ApplicationArea = All; } } }
+    }
+
+    var
+        ExtOpt: Boolean;
+}
+
+report 72262 "N10580 Assist Other Ext"
+{
+    ProcessingOnly = true;
+    UsageCategory = None;
+    dataset { dataitem(Row; "N10580 Row") { } }
+    requestpage
+    {
+        layout
+        {
+            area(Content)
+            {
+                field(F1; Opt)
+                {
+                    ApplicationArea = All;
+                    trigger OnAssistEdit()
+                    begin
+                        L.Add('assist');
+                    end;
+                }
+            }
+        }
+        trigger OnAfterGetCurrRecord()
+        begin
+            L.Add('cur');
+        end;
+    }
+
+    var
+        L: Codeunit "N10580 Log";
+        Opt: Boolean;
+}
+
+reportextension 72263 "N10580 Assist Other Ext Ext" extends "N10580 Assist Other Ext"
+{
+    trigger OnPreReport()
+    begin
+    end;
+}
+
+// An added control with a field trigger has no measured cell: it keeps main's answer.
+report 72264 "N10580 Assist Ext Field"
+{
+    ProcessingOnly = true;
+    UsageCategory = None;
+    dataset { dataitem(Row; "N10580 Row") { } }
+    requestpage
+    {
+        layout
+        {
+            area(Content)
+            {
+                field(F1; Opt)
+                {
+                    ApplicationArea = All;
+                    trigger OnAssistEdit()
+                    begin
+                        L.Add('assist');
+                    end;
+                }
+            }
+        }
+        trigger OnAfterGetCurrRecord()
+        begin
+            L.Add('cur');
+        end;
+    }
+
+    var
+        L: Codeunit "N10580 Log";
+        Opt: Boolean;
+}
+
+reportextension 72265 "N10580 Assist Ext Field Ext" extends "N10580 Assist Ext Field"
+{
+    requestpage
+    {
+        layout
+        {
+            addlast(Content)
+            {
+                field(ExtF; ExtOpt)
+                {
+                    ApplicationArea = All;
+                    trigger OnValidate()
+                    begin
+                    end;
+                }
+            }
+        }
+    }
+
+    var
+        ExtOpt: Boolean;
+}
+
 codeunit 72246 "N10580 Close Neighbors"
 {
     Subtype = Test;
@@ -205,6 +343,54 @@ codeunit 72246 "N10580 Close Neighbors"
         Seed();
         Report.RunModal(Report::"N10580 Assist", true);
         Check('cur;assist;cur;', L.Take());
+    end;
+
+    [Test]
+    [HandlerFunctions('AddControlHandler')]
+    procedure ExtAddsControl_AssistEdit_ReportTrigger()
+    begin
+        Seed();
+        Report.RunModal(Report::"N10580 Assist Add Control", true);
+        Check('cur;assist;cur;', L.Take());
+    end;
+
+    [Test]
+    [HandlerFunctions('OtherExtHandler')]
+    procedure ExtLeavesRequestPage_AssistEdit_ReportTrigger()
+    begin
+        Seed();
+        Report.RunModal(Report::"N10580 Assist Other Ext", true);
+        Check('cur;assist;cur;', L.Take());
+    end;
+
+    [Test]
+    [HandlerFunctions('ExtFieldHandler')]
+    procedure ExtFieldTrigger_AssistEdit_Unmeasured()
+    begin
+        Seed();
+        Report.RunModal(Report::"N10580 Assist Ext Field", true);
+        Check('cur;assist;', L.Take());
+    end;
+
+    [RequestPageHandler]
+    procedure AddControlHandler(var RP: TestRequestPage "N10580 Assist Add Control")
+    begin
+        RP.F1.AssistEdit();
+        RP.OK().Invoke();
+    end;
+
+    [RequestPageHandler]
+    procedure OtherExtHandler(var RP: TestRequestPage "N10580 Assist Other Ext")
+    begin
+        RP.F1.AssistEdit();
+        RP.OK().Invoke();
+    end;
+
+    [RequestPageHandler]
+    procedure ExtFieldHandler(var RP: TestRequestPage "N10580 Assist Ext Field")
+    begin
+        RP.F1.AssistEdit();
+        RP.OK().Invoke();
     end;
 
     [Test]

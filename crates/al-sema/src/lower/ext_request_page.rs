@@ -371,6 +371,11 @@ fn only_open_page(ext: &ast::Object) -> bool {
         .all(|s| all_open(&s))
 }
 
+/// Whether no extension of `exts` declares a trigger in a `requestpage` section (`ir::Report::request_page_ext_silent`).
+pub(crate) fn silent(exts: &[(usize, ast::Object)]) -> bool {
+    !exts.iter().any(|(_, x)| request_page_triggers(x))
+}
+
 /// Whether the extension `ext` declares a trigger in a `requestpage` section.
 fn request_page_triggers(ext: &ast::Object) -> bool {
     fn has_trigger(s: &ast::Section) -> bool {

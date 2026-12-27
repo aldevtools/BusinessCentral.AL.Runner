@@ -685,6 +685,9 @@ pub struct Report {
     /// pinned corpus does not hold run under an assumption (al-vm `pages/request_ext_triggers.rs`).
     #[serde(default)]
     pub request_page_ext_triggers: bool,
+    /// No reportextension declares a trigger on this request page (also: none extends it).
+    #[serde(default)]
+    pub request_page_ext_silent: bool,
     /// The tables (object indices) that a shared trace procedure those triggers call writes (al-sema
     /// `lower/ext_request_trace.rs`). Nothing reads it.
     #[serde(default)]
