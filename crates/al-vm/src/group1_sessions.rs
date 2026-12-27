@@ -35,6 +35,7 @@ mod worker;
 use super::*;
 use crate::globaltriggers::GlobalOp;
 use crate::records::Rec;
+use al_builtins::assumptions::{HitBits, add_hit_bits};
 use al_builtins::filter::{FieldFilter, FilterExpr};
 use al_builtins::native::unsupported;
 use al_builtins::record_op::RecordOp;
@@ -61,6 +62,8 @@ struct Entry {
     temporary_not_at_clears: Option<(Weak<RefCell<RecordState>>, u8)>,
     /// What a page background task's worker may do on the table while it runs without this entry.
     worker: WorkerReads,
+    /// What a call that reads the entry marks ([`Filters::mark`]).
+    marks: HitBits,
     /// A second variable changed the set, or an earlier test codeunit left it: every call that reads it runs through the
     /// assumption `group-one-filter-forms-other-variable`.
     by_rule: bool,
@@ -154,6 +157,22 @@ pub(crate) struct Filters {
     by_table: HashMap<u32, Entry>,
 }
 
+impl Filters {
+    /// Every call that reads an entry held now carries `marks`: the company open of a started session set it (`started_open.rs`).
+    pub(crate) fn mark(&mut self, marks: HitBits) {
+        for e in self.by_table.values_mut() {
+            e.marks = marks;
+        }
+    }
+
+    /// The entry of `table`, for a call that reads it: the call carries the entry's marks.
+    fn read(&self, table: u32) -> Option<&Entry> {
+        let entry = self.by_table.get(&table)?;
+        add_hit_bits(entry.marks);
+        Some(entry)
+    }
+}
+
 /// The session's group 1 filters (`Session::global_group1`) and what a worker does to them.
 #[derive(Default)]
 pub(crate) struct Group1Filters {
@@ -233,8 +252,9 @@ impl Group1Filters {
             return None;
         }
         let entry = |(&t, e): (&u32, &Entry)| {
-            let unread =
-                e.find_set_readers.iter().all(|w| w.strong_count() == 0) && e.temporary_not_at_clears.is_none();
+            let unread = e.find_set_readers.iter().all(|w| w.strong_count() == 0)
+                && e.temporary_not_at_clears.is_none()
+                && e.marks == HitBits::EMPTY;
             unread.then(|| {
                 let (signature, filters) = (e.signature.clone(), e.filters.clone());
                 (
@@ -270,6 +290,7 @@ impl Group1Filters {
                     find_set_readers: Vec::new(),
                     temporary_not_at_clears: None,
                     worker: e.worker,
+                    marks: HitBits::EMPTY,
                     by_rule: e.by_rule,
                     field_written: e.field_written,
                     made_in: e.made_in,
@@ -406,6 +427,7 @@ impl Session {
             setter,
             find_set_readers: Vec::new(),
             temporary_not_at_clears,
+            marks: HitBits::EMPTY,
             by_rule,
             field_written,
             made_in,
@@ -448,6 +470,7 @@ impl Session {
                 by_rule: true,
                 field_written: false,
                 made_in: MadeIn::Session,
+                marks: e.marks,
             };
             true
         });
@@ -736,7 +759,7 @@ impl Session {
             return Ok(());
         }
         let table = rec.borrow().table;
-        let Some(entry) = self.global_group1.filters.by_table.get(&table) else {
+        let Some(entry) = self.global_group1.filters.read(table) else {
             return Ok(());
         };
         if entry.taken_back() {
@@ -780,7 +803,7 @@ impl Session {
     /// ([`Group1Set::Field`]). The caller says which opens.
     pub(crate) fn group1_refuse_field_written(&self, rec: &Rec) -> Result<(), Signal> {
         let table = rec.borrow().table;
-        match self.global_group1.filters.by_table.get(&table) {
+        match self.global_group1.filters.read(table) {
             Some(e) if e.field_written => self.group1_refusal(e.taken_back(), Group1Op::Page),
             _ => Ok(()),
         }
@@ -799,7 +822,7 @@ impl Session {
 
     /// Which change [`Self::set_global_group_filter`] makes, or the refusal of a shape no test measured.
     fn group1_set(&self, rec: &Rec, table: u32, method: RecordOp, args: &[Value]) -> Result<Group1Set, Signal> {
-        let entry = self.global_group1.filters.by_table.get(&table);
+        let entry = self.global_group1.filters.read(table);
         if entry.is_some_and(Entry::taken_back) {
             drop_old_group1(rec);
         }
@@ -975,12 +998,12 @@ impl Session {
         if !op.is_filter_group() {
             self.global_group1.note_worker_session(table);
         }
-        let Some(entry) = self.global_group1.filters.by_table.get(&table) else {
-            return Ok(Group1Use::Own);
-        };
         if op.is_filter_group() {
             return Ok(Group1Use::Own);
         }
+        let Some(entry) = self.global_group1.filters.read(table) else {
+            return Ok(Group1Use::Own);
+        };
         if entry.by_rule {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::GroupOneFilterFormsOtherVariable);
         }
