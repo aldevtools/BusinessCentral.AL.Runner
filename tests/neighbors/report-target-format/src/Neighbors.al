@@ -186,12 +186,102 @@ report 50377 "TFN Page"
         Log: Codeunit "TFN Log";
 }
 
+report 50380 "TFN Base Proc"
+{
+    UseRequestPage = false;
+    dataset
+    {
+        dataitem(Numbers; Integer)
+        {
+            DataItemTableView = where(Number = const(1));
+            column(Number; Number) { }
+        }
+    }
+
+    procedure FromBase(): Text
+    begin
+        exit(Format(CurrReport.TargetFormat()));
+    end;
+}
+
+// Each trigger reads through the report's own procedure, one trigger per test (modes 6 to 9).
+reportextension 50381 "TFN Base Proc Ext" extends "TFN Base Proc"
+{
+    dataset
+    {
+        modify(Numbers)
+        {
+            trigger OnAfterAfterGetRecord()
+            begin
+                if Trace.GetMode() = 9 then
+                    Trace.Add('modify=' + FromBase());
+            end;
+        }
+    }
+
+    trigger OnPreReport()
+    begin
+        if Trace.GetMode() = 6 then
+            Trace.Add('ext.pre=' + FromBase());
+    end;
+
+    trigger OnPreRendering(var RenderingPayload: JsonObject)
+    begin
+        if Trace.GetMode() = 7 then
+            Trace.Add('ext.render=' + FromBase());
+    end;
+
+    trigger OnPostReport()
+    begin
+        if Trace.GetMode() = 8 then
+            Trace.Add('ext.post=' + FromBase());
+    end;
+
+    var
+        Trace: Codeunit "TFN Log";
+}
+
 codeunit 50378 "TFN Tests"
 {
     Subtype = Test;
 
     var
         Log: Codeunit "TFN Log";
+
+    local procedure SaveBaseProc(Mode: Integer)
+    var
+        Row: Record "TFN Row" temporary;
+        OutStr: OutStream;
+    begin
+        Log.SetMode(Mode);
+        Row.Data.CreateOutStream(OutStr);
+        Report.SaveAs(Report::"TFN Base Proc", '', ReportFormat::Xml, OutStr);
+        Error(Log.All());
+    end;
+
+    [Test]
+    procedure BaseProcedureFromExtensionOnPreReport()
+    begin
+        SaveBaseProc(6);
+    end;
+
+    [Test]
+    procedure BaseProcedureFromExtensionOnPreRendering()
+    begin
+        SaveBaseProc(7);
+    end;
+
+    [Test]
+    procedure BaseProcedureFromExtensionOnPostReport()
+    begin
+        SaveBaseProc(8);
+    end;
+
+    [Test]
+    procedure BaseProcedureFromExtensionModifyTrigger()
+    begin
+        SaveBaseProc(9);
+    end;
 
     local procedure SaveOuter(Mode: Integer)
     var

@@ -55,11 +55,41 @@ report 50913 "TFM Other Trigger"
     }
 }
 
+report 50917 "TFM Base Proc"
+{
+    UseRequestPage = false;
+    dataset
+    {
+        dataitem(Numbers; "TFM Row")
+        {
+            column(Id; Id) { }
+        }
+    }
+    procedure FromBase(): Text begin exit(Format(CurrReport.TargetFormat())); end;
+}
+
+reportextension 50918 "TFM Base Proc Ext" extends "TFM Base Proc"
+{
+    trigger OnPreReport() begin Trace.Add('ext.pre=' + FromBase()); end;
+    var Trace: Codeunit "TFM Log";
+}
+
 codeunit 50914 "TFM Tests"
 {
     Subtype = Test;
 
     var Log: Codeunit "TFM Log";
+
+    [Test]
+    procedure BaseProcedureFromExtensionTrigger()
+    var
+        TempBlob: Codeunit "TFM Stream";
+        OutStr: OutStream;
+    begin
+        TempBlob.Create(OutStr);
+        Report.SaveAs(Report::"TFM Base Proc", '', ReportFormat::Xml, OutStr);
+        Expect('ext.pre=Xml;');
+    end;
 
     [Test]
     procedure SaveAsXml()
@@ -132,4 +162,18 @@ fn the_format_is_written_as_business_central_writes_it_and_an_unmeasured_trigger
         Some(Outcome::NotRun(why)) => assert!(why.contains("CurrReport.TargetFormat() here"), "{why}"),
         other => panic!("{other:?}"),
     }
+}
+
+/// The procedure is the report's, the trigger is the extension's: not the clean pinned case, which is the report's own.
+#[test]
+fn a_report_procedure_called_from_an_extension_trigger_runs_under_the_assumption() {
+    let rt = run();
+    let result = rt
+        .results()
+        .iter()
+        .find(|r| r.test == "BaseProcedureFromExtensionTrigger")
+        .expect("the test runs");
+    assert_eq!(result.outcome, Outcome::Pass, "{:?}", rt.results());
+    let ids: Vec<_> = result.assumptions.iter().map(|a| a.info().id).collect();
+    assert_eq!(ids, ["report-target-format"]);
 }
