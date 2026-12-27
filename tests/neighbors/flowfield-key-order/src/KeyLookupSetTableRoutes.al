@@ -214,66 +214,6 @@ codeunit 75997 "LKN Route Tests"
     end;
 
     [Test]
-    procedure GetTable_Normal_Get()
-    var
-        L: Record "LKN Route Line";
-        Ref: RecordRef;
-    begin
-        Initialize();
-        GetRef(Ref);
-        Ref.SetTable(L);
-        DoGet(L);
-    end;
-
-    [Test]
-    procedure GetTable_Normal_Insert()
-    var
-        L: Record "LKN Route Line";
-        Ref: RecordRef;
-    begin
-        Initialize();
-        GetRef(Ref);
-        Ref.SetTable(L);
-        DoInsert(L);
-    end;
-
-    [Test]
-    procedure GetTable_Normal_Delete()
-    var
-        L: Record "LKN Route Line";
-        Ref: RecordRef;
-    begin
-        Initialize();
-        GetRef(Ref);
-        Ref.SetTable(L);
-        DoDelete(L);
-    end;
-
-    [Test]
-    procedure GetTable_Normal_Rename()
-    var
-        L: Record "LKN Route Line";
-        Ref: RecordRef;
-    begin
-        Initialize();
-        GetRef(Ref);
-        Ref.SetTable(L);
-        DoRename(L);
-    end;
-
-    [Test]
-    procedure GetTable_Normal_CalcSums()
-    var
-        L: Record "LKN Route Line";
-        Ref: RecordRef;
-    begin
-        Initialize();
-        GetRef(Ref);
-        Ref.SetTable(L);
-        DoCalcSums(L, 5);
-    end;
-
-    [Test]
     procedure GetTable_Temporary_Get()
     var
         T: Record "LKN Route Line" temporary;
@@ -383,5 +323,66 @@ codeunit 75997 "LKN Route Tests"
         Ref2.GetTable(L);
         Ref2.SetTable(L2);
         DoDelete(L2);
+    end;
+
+    // From here on every test is one the head refuses.
+    [Test]
+    procedure GetTable_Normal_Get()
+    var
+        L: Record "LKN Route Line";
+        Ref: RecordRef;
+    begin
+        Initialize();
+        GetRef(Ref);
+        Ref.SetTable(L);
+        DoGet(L);
+    end;
+
+    [Test]
+    procedure GetTable_Normal_Insert()
+    var
+        L: Record "LKN Route Line";
+        Ref: RecordRef;
+    begin
+        Initialize();
+        GetRef(Ref);
+        Ref.SetTable(L);
+        DoInsert(L);
+    end;
+
+    [Test]
+    procedure GetTable_Normal_Delete()
+    var
+        L: Record "LKN Route Line";
+        Ref: RecordRef;
+    begin
+        Initialize();
+        GetRef(Ref);
+        Ref.SetTable(L);
+        DoDelete(L);
+    end;
+
+    [Test]
+    procedure GetTable_Normal_Rename()
+    var
+        L: Record "LKN Route Line";
+        Ref: RecordRef;
+    begin
+        Initialize();
+        GetRef(Ref);
+        Ref.SetTable(L);
+        DoRename(L);
+    end;
+
+    [Test]
+    procedure GetTable_Normal_CalcSums()
+    var
+        L: Record "LKN Route Line";
+        Ref: RecordRef;
+    begin
+        Initialize();
+        GetRef(Ref);
+        Ref.SetTable(L);
+        DoCalcSums(L, 5);
     end;
 }
