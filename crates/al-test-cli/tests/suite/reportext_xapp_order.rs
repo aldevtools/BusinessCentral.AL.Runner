@@ -257,25 +257,51 @@ fn a_holder_app_applies_first_then_the_independent_dependents() {
         hits,
         vec![("Run".to_string(), vec![Assumption::ReportExtIndependentAppOrder])]
     );
+    // Both dependents' ids below the holder's, the ids of corpus pull request 2134 (DependencyPath_A2B2D1_*).
     let b = ext(62920, "B1");
-    let o = run_named(&[(&a, &[]), (&b, &[0]), (&m, &[0])], &names);
-    assert!(
-        matches!(&o[..], [(_, Outcome::NotRun(why))] if why.contains("not pinned")),
-        "{o:?}"
+    let (o, hits) = run_marked(&[(&a, &[]), (&b, &[0]), (&m, &[0])], &names);
+    assert_eq!(o, vec![("Run".to_string(), Outcome::Pass)]);
+    assert_eq!(
+        hits,
+        vec![("Run".to_string(), vec![Assumption::ReportExtIndependentAppOrder])]
     );
 }
 
-#[test]
-fn apps_with_a_path_and_ids_against_it_stay_refused() {
-    let a = BASE.to_string();
-    // The dependent app's extension has the lower id.
-    let b = ext(62940, "B");
-    let m = format!("{}{TEST}", ext(62930, "M"));
-    let o = run(&[(&a, &[]), (&b, &[0]), (&m, &[0, 1])]);
-    assert!(
-        matches!(&o[..], [(_, Outcome::NotRun(why))] if why.contains("not pinned")),
-        "{o:?}"
+/// [`TEST`] for the extensions tagged `tags`, in that order.
+fn test_for(tags: &[&str]) -> String {
+    let each = |trigger: &str| tags.iter().map(|t| format!("{t}:{trigger};")).collect::<String>();
+    let expected = format!(
+        "{}base:predataitem;base:aftergetrecord;{}",
+        each("beforepredataitem"),
+        each("afteraftergetrecord")
     );
+    let start = TEST.find("if Got <> '").unwrap() + "if Got <> '".len();
+    let end = start + TEST[start..].find('\'').unwrap();
+    format!("{}{expected}{}", &TEST[..start], &TEST[end..])
+}
+
+/// Apps on one dependency path apply dependency first, whatever the object ids (corpus pull request 2134,
+/// DependencyPath_A2B2D1_*, a flagged pass).
+#[test]
+fn apps_with_a_path_and_ids_against_it_run_in_dependency_order() {
+    let names: Vec<String> = ["app0", "app1", "app2"].iter().map(|n| n.to_string()).collect();
+    let marked = vec![("Run".to_string(), vec![Assumption::ReportExtIndependentAppOrder])];
+    let pass = vec![("Run".to_string(), Outcome::Pass)];
+    // Two apps.
+    let b = ext(62940, "B");
+    let m = format!("{}{}", ext(62930, "M"), test_for(&["B", "M"]));
+    let (o, hits) = run_marked(&[(BASE, &[]), (&b, &[0]), (&m, &[0, 1])], &names);
+    assert_eq!((o, hits), (pass.clone(), marked.clone()));
+    // Three apps.
+    let a = format!("{BASE}{}", ext(62950, "A"));
+    let m = format!("{}{}", ext(62930, "M"), test_for(&["A", "B", "M"]));
+    let (o, hits) = run_marked(&[(&a, &[]), (&b, &[0]), (&m, &[0, 1])], &names);
+    assert_eq!((o, hits), (pass.clone(), marked.clone()));
+    // Two extensions of one app around one of its dependent.
+    let a = format!("{BASE}{}{}", ext(62910, "A"), ext(62930, "M"));
+    let b = format!("{}{}", ext(62920, "B"), test_for(&["A", "M", "B"]));
+    let (o, hits) = run_marked(&[(&a, &[]), (&b, &[0])], &names[..2]);
+    assert_eq!((o, hits), (pass, marked));
 }
 
 /// A table that declares a global variable of the report, as Base Application's General Ledger Setup declares one of
@@ -338,12 +364,24 @@ codeunit 62990 T
 /// The reason `ext_order.rs` refuses the order of the extensions for.
 const ORDER_REASON: &str = "their order across apps is not pinned";
 
+/// Runs the tests of `user` in an order no rule covers: `a` holds an extension, B and D depend on it alone, C depends on it
+/// and on B, so only some of the other apps have a path.
+fn run_partly_ordered(a: &str, ext: fn(u32, &str) -> String, user: &str) -> Vec<(String, Outcome)> {
+    let (b, d, c) = (ext(62940, "B"), ext(62945, "D"), ext(62935, "C"));
+    run(&[
+        (a, &[]),
+        (&b, &[0]),
+        (&d, &[0]),
+        (&c, &[0, 1]),
+        (user, &[0, 1, 2, 3]),
+    ])
+}
+
 /// Runs [`user_tests`] for `user` against "XO Report" with the extensions of [`a_refused_order_refuses_running_the_report_not_declaring_it`]
 /// and asserts that only running the report is refused, for the order.
 fn assert_only_the_run_is_refused(user: &str) {
     let a = format!("{BASE}{HOLDER}{USERS}{}", ext(62950, "A"));
-    let b = ext(62940, "B");
-    let o = run(&[(&a, &[]), (&b, &[0]), (&user_tests(user), &[0, 1])]);
+    let o = run_partly_ordered(&a, ext, &user_tests(user));
     assert!(
         matches!(&o[..], [(first, Outcome::Pass), (second, Outcome::NotRun(why))]
             if first == "OtherCodeRuns" && second == "RunningTheReport" && why.contains(ORDER_REASON)),
@@ -397,12 +435,7 @@ fn refused_ext(id: u32, tag: &str) -> String {
 #[test]
 fn a_refused_order_and_a_reason_of_its_own_refuse_the_variable_for_that_reason() {
     let a = format!("{BASE}{REFUSED_REPORT}{}", refused_ext(62950, "A"));
-    let b = refused_ext(62940, "B");
-    let o = run(&[
-        (&a, &[]),
-        (&b, &[0]),
-        (&user_tests(r#"Codeunit "XO Refused User""#), &[0, 1]),
-    ]);
+    let o = run_partly_ordered(&a, refused_ext, &user_tests(r#"Codeunit "XO Refused User""#));
     assert!(
         matches!(&o[..], [(_, Outcome::NotRun(first)), (_, Outcome::NotRun(second))]
             if [first, second].iter().all(|w| w.contains("maxiteration") && !w.contains(ORDER_REASON))),
@@ -459,8 +492,7 @@ codeunit 62990 T
 #[test]
 fn a_procedure_call_refuses_the_request_page_oninit_extensions_add_in_a_refused_order() {
     let a = format!("{BASE}{INIT_REPORT}{}", init_ext(62950, "A"));
-    let b = init_ext(62940, "B");
-    let o = run(&[(&a, &[]), (&b, &[0]), (TEST_INIT, &[0, 1])]);
+    let o = run_partly_ordered(&a, init_ext, TEST_INIT);
     assert!(
         matches!(&o[..], [(_, Outcome::NotRun(why))]
             if why.contains("OnInit a reportextension adds") && why.contains("first uses")),
