@@ -2287,6 +2287,10 @@ impl Session {
         } else {
             BulkServe::Main
         };
+        // Asked before the first row, as `DeleteAll` asks: the answer decides how the rows are read (`First_ModifyAll_*`).
+        if !rows.is_empty() && !rec.borrow().temporary {
+            self.global_setup_asked(&t)?;
+        }
         let mut bulk = self.bulk_rows(&t, rec, GlobalOp::Modify, rows);
         while let Some(mut row) = self.next_bulk_row(&t, &mut bulk)? {
             // ModifyAll(Field, 00:00:00) over a row whose Field is held past the day: whether it writes 00:00:00 is not probed.

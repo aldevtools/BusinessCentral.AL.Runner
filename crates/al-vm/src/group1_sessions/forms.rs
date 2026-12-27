@@ -84,6 +84,43 @@ impl Session {
         typed && (d.stored || schema.fields.get(field).is_some_and(|s| s.flow_filter))
     }
 
+    /// The forms of a filter that the cells give the set of a table with database events, before a write or inside an event of
+    /// it (BC 28.5 and 29.0, corpus-pr2953:"LT G1N Multi Filter Tests" and the round 2 matrix): one value to another on an
+    /// Integer, Decimal or Text field outside the primary key, a Code field in it and a FlowField that sums, and `<>` one value
+    /// on that Integer or Code field.
+    pub(super) fn event_form_measured(&self, t: &TableDef, f: &FieldFilter) -> bool {
+        let range = matches!(f.expr, FilterExpr::Range(Some(_), Some(_)));
+        let Some(d) = t.fields.get(f.field) else {
+            return false;
+        };
+        if !d.stored {
+            let schema = self.engine.program.objects[t.object as usize].table.as_ref();
+            let calc = schema.and_then(|s| s.fields.get(f.field)?.calc.as_ref());
+            return range && calc.is_some_and(|c| matches!(c.method, al_ir::CalcMethod::Sum));
+        }
+        match (&d.ty, outside_key(t, f.field)) {
+            (RtType::Integer, true) | (RtType::Code(_), false) => range || matches!(f.expr, FilterExpr::Ne(_)),
+            (RtType::Decimal | RtType::Text(_), true) => range,
+            _ => false,
+        }
+    }
+
+    /// The table of `rec`, a database record, where the session knows that a write of it raises a database event.
+    fn event_table(&self, rec: &Rec) -> Option<std::sync::Arc<TableDef>> {
+        let ops = [GlobalOp::Insert, GlobalOp::Modify, GlobalOp::Delete, GlobalOp::Rename];
+        (self.table(rec).ok())
+            .filter(|t| !rec.borrow().temporary && ops.into_iter().any(|global| self.global_asked_on(t, global)))
+    }
+
+    /// Each filter of the set `e` of a table with database events has a form of [`Self::entry_forms_measured`] or of
+    /// [`Self::event_form_measured`].
+    fn event_set_forms_measured(&self, rec: &Rec, e: &Entry) -> bool {
+        e.temporary_not_at_clears.is_none()
+            && self.event_table(rec).is_some_and(|t| {
+                (e.filters.iter()).all(|f| self.filter_field_measured(rec, f.field) || self.event_form_measured(&t, f))
+            })
+    }
+
     /// The field SetFilter or SetRange changes in the table's set, `entry`, from a variable that does not hold the set, or
     /// where a temporary variable starts it: a filter value needs a measured field, SetRange(Field) takes any field's filter
     /// back from a set that exists. Not where a page background task's worker runs.
@@ -118,24 +155,28 @@ impl Session {
             && entry.is_none_or(|e| match database_range {
                 true => self.changed_forms_measured(rec, e),
                 false => self.entry_forms_measured(rec, e),
-            })
+            } || take_back && self.event_set_forms_measured(rec, e))
             && (take_back && entry.is_some()
                 || !take_back && (self.filter_field_measured(rec, field) || database_range && value_filter()));
         measured.then_some(field)
     }
 
     /// A call of the cells ([`forms_call`]) on a variable that does not hold the table's set: in primary key order without
-    /// marks, a row read with own filters in group 0 only (its group 1 filters are not read), and a write whose database
+    /// marks, a row read with own filters in group 0 only (its group 1 filters are not read; a write and Count on a table
+    /// with database events also in group 2, over the forms of [`Session::event_form_measured`] too), and a write whose database
     /// trigger, where the session knows one, is measured ([`Session::database_trigger_unmeasured`]). The session knows it
     /// after the first write of the table asked for the setup, in install code too (the rows of the tables a login
     /// subscriber filtered, corpus-pr2655:"LT G2 Install"/OnInstallAppPerCompany); a RecordRef write that is that first
     /// write is not served (al-runner issue 12207).
     pub(super) fn forms_read(&self, rec: &Rec, e: &Entry, op: Group1Op, args: &[Value]) -> bool {
         let r = rec.borrow();
+        let count = matches!(op, Group1Op::Record(RecordOp::Count) | Group1Op::RecordRef("Count"));
+        let group2 = self.event_table(rec).is_some() && (count || Self::write_trigger(op).is_some());
         let call = match forms_call(op, r.temporary, args.len()) {
             Some(FormsCall::NoRow) => true,
             Some(FormsCall::Rows) => {
-                matches!(r.filter_group, 0 | 1) && r.filters.iter().all(|f| matches!(f.group, 0 | 1))
+                matches!(r.filter_group, 0 | 1)
+                    && (r.filters.iter()).all(|f| matches!(f.group, 0 | 1) || group2 && f.group == 2)
             }
             None => false,
         };
@@ -143,7 +184,7 @@ impl Session {
         let forms = match op {
             Group1Op::Record(RecordOp::SetRange) => self.page_forms_measured(rec, e),
             _ => self.entry_forms_measured(rec, e),
-        };
+        } || self.event_set_forms_measured(rec, e);
         // A RecordRef writes a row only where the database trigger of the write is on
         // (corpus-pr2953:"LT G1M Event Set Tests"/SetReplaced_OneRowWrites).
         let ref_write = matches!(op, Group1Op::RecordRef("Insert" | "Modify" | "Delete"));
@@ -161,13 +202,10 @@ impl Session {
     /// The write of `global` runs a trigger of `Global Triggers` in a shape no cell has. The cells write database rows
     /// with the database events alone on: each event's RecordRef holds the set next to the writer's own filters, and the
     /// write does to the table what it does with the events off (corpus-pr2953:"LT G1M Event Set Tests"). Not held: a
-    /// temporary variable, a global table trigger of the mask, and a set of two or more filters.
+    /// temporary variable and a global table trigger of the mask.
     pub(crate) fn database_trigger_unmeasured(&self, rec: &Rec, global: GlobalOp) -> bool {
         self.table(rec).is_ok_and(|t| {
-            self.global_asked_on(&t, global)
-                && (rec.borrow().temporary
-                    || self.global_table_trigger_on(&t, global)
-                    || !self.event_set_measured(t.object))
+            self.global_asked_on(&t, global) && (rec.borrow().temporary || self.global_table_trigger_on(&t, global))
         })
     }
 

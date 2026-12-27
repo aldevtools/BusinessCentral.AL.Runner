@@ -3,8 +3,10 @@
 //! tests/al-language/datatypes/record/filtergroup/G1mDatabaseEventSet.al; assumption
 //! `group-one-filter-forms-other-variable`).
 //!
-//! - Every next row is read with the set the table has at that moment: a set that a subscriber replaces or takes back
-//!   decides the rows after the current one (`SetReplaced_*`, `SetTakenBack*`, `*_ReadsSetPerRow`).
+//! - Every next row is read with the set the table has at that moment, whatever a subscriber did to it: it appeared, got
+//!   another filter, was replaced or taken back (`SetReplaced_*`, `SetTakenBack*`, `*_ReadsSetPerRow`;
+//!   corpus-pr2953:"LT G1N Multi Filter Tests"). A filter it adds in a form outside [`Session::event_form_measured`] keeps the
+//!   rows already found.
 //! - The RecordRef shows the view of the statement's variable: its filters of every group, its marks, and for `DeleteAll` its
 //!   key (`OwnGroupsKeyMarks_DeleteAll`, `DeleteAll_RecordRefOnWritersKey`), for `ModifyAll` the first key
 //!   (`OwnGroupsMarks_ModifyAll`, `ModifyAll_RecordRefOnFirstKey`). A write of another variable inside the event shows its own
@@ -17,8 +19,7 @@
 //! - A renamed row keeps its mark (`Rename_MarkedRowKeepsItsMark`).
 //!
 //! Not measured, so the statement goes on with the rows of its start and the event shows the row's record as it is: a
-//! temporary variable, a global table trigger of the mask, and a set of two or more filters, also one that a subscriber
-//! makes during the statement.
+//! temporary variable and a global table trigger of the mask.
 //! Entry points: `Session::bulk_rows`, `next_bulk_row`, `in_bulk_row`, `delete_event_ref`, `in_bulk_view`.
 
 use super::*;
@@ -29,10 +30,9 @@ use al_builtins::value::LibraryValue;
 pub(crate) struct BulkRows {
     op: GlobalOp,
     rows: std::vec::IntoIter<Vec<Value>>,
-    /// The statement's variable as it was at the start, with the table's set of now; `None` in a shape not measured.
+    /// The statement's variable as it was at the start, with the table's set `rows` was read with; `None` in a shape not
+    /// measured.
     view: Option<Rec>,
-    /// The table's set when `rows` was read ([`Entry::signature`]).
-    signature: String,
     /// The current row's position in the order of the view.
     at: Option<Vec<Value>>,
 }
@@ -130,7 +130,7 @@ impl Session {
     /// `rows`, the rows a statement of `op` on `rec` found, to run one by one. The rows of a `ModifyAll` come in ascending order
     /// and run in the order of `rec`; the caller of a `DeleteAll` did this already (`delete_all_in_scan_order`).
     pub(crate) fn bulk_rows(&self, t: &TableDef, rec: &Rec, op: GlobalOp, mut rows: Vec<Vec<Value>>) -> BulkRows {
-        let measured = self.database_event_alone(t, rec, op) && self.event_set_measured(t.object);
+        let measured = self.database_event_alone(t, rec, op);
         if measured && op == GlobalOp::Modify && !rec.borrow().ascending && rows.len() >= 2 {
             assume(Assumption::GroupOneFilterFormsOtherVariable);
             rows.reverse();
@@ -139,50 +139,49 @@ impl Session {
             op,
             rows: rows.into_iter(),
             view: measured.then(|| Rc::new(RefCell::new(rec.borrow().clone()))),
-            signature: self.set_signature(t.object).to_string(),
             at: None,
         }
     }
 
-    /// The next row of `b`. Once a subscriber changed the table's set, the rows after the current one are read again. A
-    /// `ModifyAll` passes over a row that an earlier row's event deleted (`NestedDelete_ModifyAll`); the caller of a
-    /// `DeleteAll` does this itself.
+    /// The next row of `b`, in the set the table has now. A `ModifyAll` passes over a row that an earlier row's event deleted
+    /// (`NestedDelete_ModifyAll`); the caller of a `DeleteAll` does this itself.
     pub(crate) fn next_bulk_row(&mut self, t: &TableDef, b: &mut BulkRows) -> Result<Option<Vec<Value>>, Signal> {
-        if b.view.is_some() && self.set_signature(t.object) != b.signature {
-            if self.event_set_measured(t.object) {
-                self.read_bulk_rows_again(t, b)?;
-            } else {
-                b.view = None;
-            }
+        let Some(view) = b.view.clone() else {
+            return Ok(b.rows.next());
+        };
+        if self.takes_set_of_now(t, &view) {
+            assume(Assumption::GroupOneFilterFormsOtherVariable);
+            let ascending = view.borrow().ascending;
+            b.rows = self.rows_in_order(&view, t, ascending, true, b.at.take())?.into_iter();
         }
-        loop {
-            let next = b.rows.next();
-            let (Some(view), Some(row)) = (b.view.clone(), &next) else {
-                return Ok(next);
-            };
-            b.at = Some(al_data::position(t, view.borrow().key, row));
+        for row in b.rows.by_ref() {
+            b.at = Some(al_data::position(t, view.borrow().key, &row));
             let cx = self.cx_for(&view, t)?;
-            if b.op == GlobalOp::Delete || self.row_stored(&view, t, &cx, row)? {
-                return Ok(next);
+            if b.op == GlobalOp::Delete || self.row_stored(&view, t, &cx, &row)? {
+                return Ok(Some(row));
             }
             assume(Assumption::GroupOneFilterFormsOtherVariable);
         }
+        Ok(None)
     }
 
-    fn read_bulk_rows_again(&mut self, t: &TableDef, b: &mut BulkRows) -> Result<(), Signal> {
-        let Some(view) = b.view.clone() else {
-            return Ok(());
-        };
-        assume(Assumption::GroupOneFilterFormsOtherVariable);
+    /// Puts the set `t` has now in `view`, where it is another one and each filter it adds is of a form the cells have
+    /// ([`Session::event_form_measured`]).
+    fn takes_set_of_now(&self, t: &TableDef, view: &Rec) -> bool {
         let entry = self.global_group1.filters.by_table.get(&t.object);
-        put_group1(
-            &mut view.borrow_mut(),
-            entry.into_iter().flat_map(|e| e.filters.iter().cloned()),
-        );
-        b.signature = self.set_signature(t.object).to_string();
-        let ascending = view.borrow().ascending;
-        b.rows = self.rows_in_order(&view, t, ascending, true, b.at.take())?.into_iter();
-        Ok(())
+        let now = entry.map_or(&[][..], |e| &e.filters);
+        let mut view = view.borrow_mut();
+        let held = |f: &FieldFilter| signature_of(std::slice::from_ref(f), 1);
+        if entry.map_or("", |e| &e.signature) == signature_of(&view.filters, 1) {
+            return false;
+        }
+        let taken = now
+            .iter()
+            .all(|f| view.filters.iter().any(|old| held(old) == held(f)) || self.event_form_measured(t, f));
+        if taken {
+            put_group1(&mut view, now.iter().cloned());
+        }
+        taken
     }
 
     /// Runs `write`, the write of `row` of `b`.
@@ -294,22 +293,5 @@ impl Session {
     /// The database event of `op` runs for a write of `rec`, a database record, with no global table trigger of the mask.
     fn database_event_alone(&self, t: &TableDef, rec: &Rec, op: GlobalOp) -> bool {
         !rec.borrow().temporary && self.global_asked_on(t, op) && !self.global_table_trigger_on(t, op)
-    }
-
-    /// The set of `table` is of a size the cells have: no filter, or one.
-    pub(super) fn event_set_measured(&self, table: u32) -> bool {
-        self.global_group1
-            .filters
-            .by_table
-            .get(&table)
-            .is_none_or(|e| e.filters.len() <= 1)
-    }
-
-    fn set_signature(&self, table: u32) -> &str {
-        self.global_group1
-            .filters
-            .by_table
-            .get(&table)
-            .map_or("", |e| &e.signature)
     }
 }

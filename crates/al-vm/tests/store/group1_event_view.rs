@@ -14,6 +14,8 @@ table 50100 "G1V Item"
         field(1; "No."; Code[20]) { }
         field(2; Qty; Integer) { }
         field(3; Note; Integer) { }
+        field(5; Amt; Integer) { }
+        field(6; Name; Text[20]) { }
         field(4; Twins; Integer) { FieldClass = FlowField; CalcFormula = count("G1V Item" where(Qty = field(Qty))); }
     }
     keys { key(PK; "No.") { Clustered = true; } }
@@ -91,8 +93,20 @@ codeunit 50102 "G1V Subs"
             'second':
                 begin
                     O.FilterGroup(1);
-                    O.SetRange(Note, 0);
+                    O.SetFilter(Amt, '<>30');
                     See('post ', RecRef);
+                end;
+            'text':
+                begin
+                    O.FilterGroup(1);
+                    O.SetRange(Qty);
+                    O.SetRange(Name, 't3', 't5');
+                end;
+            'wildcard':
+                begin
+                    O.FilterGroup(1);
+                    O.SetRange(Note, 0);
+                    O.SetFilter(Qty, '3|5');
                 end;
             'group2':
                 begin
@@ -283,7 +297,30 @@ codeunit 50103 C
         Seed();
         S.FilterGroup(1);
         S.SetFilter(Qty, '2..6');
-        S.SetRange(Note, 0);
+        S.SetFilter(Amt, '<>30');
+        W.SetRange(Note, 0);
+        W.DeleteAll();
+        exit(Result());
+    end;
+
+    procedure DeleteAllAct(What: Text): Text
+    var W: Record "G1V Item";
+    begin
+        Seed();
+        Log.Arm(What);
+        W.DeleteAll();
+        exit(Result());
+    end;
+    procedure SetAppears(): Text begin exit(DeleteAllAct('replace')); end;
+    procedure OrFilterAppears(): Text begin exit(DeleteAllAct('wildcard')); end;
+
+    procedure DeleteAllTextSet(): Text
+    var S: Record "G1V Item"; W: Record "G1V Item";
+    begin
+        Seed();
+        S.FilterGroup(1);
+        S.SetFilter(Qty, '2..6');
+        Log.Arm('text');
         W.DeleteAll();
         exit(Result());
     end;
@@ -311,6 +348,8 @@ codeunit 50103 C
     begin
         R."No." := Format(I);
         R.Qty := I;
+        R.Amt := I * 10;
+        R.Name := 't' + Format(I);
         R.Insert();
     end;
 
@@ -321,6 +360,8 @@ codeunit 50103 C
         R.FilterGroup(1);
         R.SetRange(Qty);
         R.SetRange(Note);
+        R.SetRange(Amt);
+        R.SetRange(Name);
         R.FilterGroup(0);
         if R.FindSet() then
             repeat
@@ -401,21 +442,42 @@ fn a_renamed_row_keeps_its_mark() {
     );
 }
 
-/// Not measured: a subscriber adds a second filter to the set. The statement goes on with the rows of its start.
+/// Cell Add_writerHolds_bySecond_DeleteAll_Rec without the writer's own filters: a second variable adds a filter to the set.
 #[test]
-fn delete_all_keeps_its_rows_when_a_subscriber_adds_a_second_filter() {
+fn delete_all_goes_on_with_both_filters_when_a_subscriber_adds_a_second_filter() {
     assert_eq!(
         run("DeleteAllSecondFilter"),
-        "d2 1[Qty: 2..6] n5|post 2 1[Qty: 2..6, Note: 0] n5|d3 1[Qty: 2..6, Note: 0] n4|d4 1[Qty: 2..6, Note: 0] n3|\
-         d5 1[Qty: 2..6, Note: 0] n2|d6 1[Qty: 2..6, Note: 0] n1| rows=1:0 9:0 "
+        "d2 1[Qty: 2..6] n5|post 2 1[Qty: 2..6, Amt: <>30] n4|d4 1[Qty: 2..6, Amt: <>30] n3|\
+         d5 1[Qty: 2..6, Amt: <>30] n2|d6 1[Qty: 2..6, Amt: <>30] n1| rows=1:0 3:0 9:0 "
     );
 }
 
-/// Not measured: a set of two filters at the start of the statement of another variable.
+/// Cell DeleteAll_two_before_Rec without the group 2 filter: a set of two filters at the start.
 #[test]
-fn delete_all_of_another_variable_over_a_set_of_two_filters_is_refused() {
-    let why = al_testkit::refusal(al_testkit::run_in(SRC, "C", "DeleteAllOverTwoFilters"));
-    assert!(why.contains("filter group 1 (the global group)"), "{why}");
+fn delete_all_of_another_variable_goes_by_a_set_of_two_filters() {
+    let text = run("DeleteAllOverTwoFilters");
+    assert!(text.ends_with(" rows=1:0 3:0 9:0 "), "{text}");
+}
+
+/// Cell Appear1_DeleteAll_Rec without the writer's own filters: the table's first set, made in the first event.
+#[test]
+fn delete_all_goes_on_with_a_set_that_appears_in_the_first_event() {
+    let text = run("SetAppears");
+    assert!(text.ends_with(" rows=2:0 3:0 "), "{text}");
+}
+
+/// Cell ReplaceTxtRange_DeleteAll_Rec without the writer's own filters: the set changes to a range on a Text field.
+#[test]
+fn delete_all_goes_on_with_a_set_changed_to_a_text_range() {
+    let text = run("DeleteAllTextSet");
+    assert!(text.ends_with(" rows=1:0 6:0 9:0 "), "{text}");
+}
+
+/// Not measured: an event gives the set an OR filter. The statement keeps the rows of its start, as on main.
+#[test]
+fn delete_all_keeps_its_rows_when_an_or_filter_appears() {
+    let text = run("OrFilterAppears");
+    assert!(text.ends_with(" rows="), "{text}");
 }
 
 /// Not measured: `DeleteAll` with a filter on a FlowField has a route of its own (`records/delete_all_flow.rs`), which refuses
