@@ -342,7 +342,8 @@ impl Session {
             }
         }
         if route == RowRoute::Assumed {
-            // From a view longer than a load two new rows are measured; more are refused.
+            // From a view longer than a load two new rows are measured (W_Fill_Edit_H31_S1_None, _H100_S2_None) and one is
+            // read as main reads it; more are refused.
             if long_view && rows.len() > 2 {
                 return unsupported(
                     "an action on a temporary Worksheet without OnAfterGetCurrRecord that refilled it to two rows or more, a row the client held being gone (its reads are not built)",

@@ -36,6 +36,8 @@ impl Session {
         let Some(at) = rows.iter().position(|r| Self::same_key(&table.primary_key(r), &now)) else {
             return Ok(false);
         };
+        // Measured up to a load with Rec on the first, a middle and the last row, with and without the trigger
+        // (corpus-pr2971:"PGWR Action Reads Tests" W_ZoneFillMidCur_Edit_H0_S1_None_N20, W_ZoneFillLast_Edit_H0_S1_None_N19).
         // Past a load the walk after the open reads rows again that the runner does not
         // (corpus-pr2971:"PGWR Action Reads Tests" W_ZoneFill_Edit_H0_S1_None_N21).
         if exceeds_a_load(rows.len()) {
