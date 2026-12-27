@@ -1295,6 +1295,11 @@ impl Registry {
         self.by_id_codeunit.contains(&(object, routine))
     }
 
+    /// Whether any subscriber is one of [`Registry::is_by_id_codeunit`].
+    pub fn has_by_id_codeunit(&self) -> bool {
+        !self.by_id_codeunit.is_empty()
+    }
+
     /// The publisher object that subscriber attribute `a` of routine `r` of object `oi` (kind `kind` named in its first argument)
     /// is bound to, for `event`: the object the compile resolved its publisher name to in the subscriber's file (`ir::PublisherRef`,
     /// al-sema `Workspace::subscriber_publisher`), a shell never. `Some(None)`: no object of the program. `None`: the subscriber is
@@ -1433,6 +1438,12 @@ pub fn split_args(attribute: &str) -> Vec<String> {
 /// (`Microsoft.Foundation.Company."Company-Initialize"` is `Company-Initialize`), and whether
 /// there was a namespace. Dots inside quotes belong to the name.
 pub(crate) fn publisher_name(written: &str) -> (String, bool) {
+    let parts = publisher_parts(written);
+    (parts.last().cloned().unwrap_or_default(), parts.len() > 1)
+}
+
+/// The written publisher name as its namespace segments and name, each unquoted.
+pub(crate) fn publisher_parts(written: &str) -> Vec<String> {
     let mut parts = Vec::new();
     let mut cur = String::new();
     let mut quoted = false;
@@ -1447,8 +1458,7 @@ pub(crate) fn publisher_name(written: &str) -> (String, bool) {
         }
     }
     parts.push(cur);
-    let qualified = parts.len() > 1;
-    (unquote(parts.last().map_or("", |p| p.as_str())), qualified)
+    parts.iter().map(|p| unquote(p)).collect()
 }
 
 /// The text of a name argument: `'On Foo'` → `On Foo` (`''` is an

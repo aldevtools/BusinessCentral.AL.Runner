@@ -21,6 +21,7 @@ pub(crate) mod clients;
 pub(crate) mod reads;
 
 use crate::login_image::fields::Canon;
+use crate::state::ImmediateErrors;
 
 /// The state besides the data that a session starting from the install code's session takes over
 /// ([`Session::install_left`], [`Session::restore_install_left`]).
@@ -86,6 +87,7 @@ impl Session {
             background_notes: _,
             xrec_operation: _,
             xp_pass_views: _,
+            xp_last_starts: _,
             frames: _,
             runner_steps: _,
             next_interface_call: _,
@@ -190,7 +192,6 @@ impl Session {
             truncate_undo: _,
             validating: _,
             stamp_validating: _,
-            validate_events: _,
             validate_site: _,
             validate_sites: _,
             shared_views: _,
@@ -204,7 +205,7 @@ impl Session {
             statement_table_triggers: _,
             modify_all_pk_xrec: _,
             row_code_unmeasured: _,
-            shared_proc_xrec: _,
+            shared_xrecs: _,
             iface_frames: _,
             run_callers: _,
             walk_test_locals: _,
@@ -517,7 +518,7 @@ fn tx_rows(tx: &crate::state::TxState) -> Vec<reads::Read> {
             "tx.deferred_raised",
             "a counter read only as a difference around one TestPage action (pages/actions.rs)",
         ),
-        reads::as_new(!immediate_errors, "tx.immediate_errors"),
+        reads::as_new(*immediate_errors == ImmediateErrors::No, "tx.immediate_errors"),
         reads::as_new(*try_depth == 0, "tx.try_depth"),
         reads::as_new(assert_frames.is_empty(), "tx.assert_frames"),
         reads::as_new(used_tries.is_empty(), "tx.used_tries"),

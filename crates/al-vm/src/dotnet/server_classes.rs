@@ -670,6 +670,29 @@ fn copilot_platform_authorization(_: &mut Session, _: Option<&Rc<DotNetObject>>,
     }
 }
 
+const COPILOT_GEO_PIN: &str = "registered assumption copilot-geo-measured-server";
+
+const COPILOT_WITHIN_GEO: bool = false;
+const COPILOT_WITHIN_EUDB: bool = false;
+
+/// The two tenant settings System Application's "Copilot Capability Impl" reads for its page and its telemetry
+/// (`CopilotCapabilityImpl.Codeunit.al`, `IsWithinGeo` then `IsWithinEUDB`): what the measured server answers
+/// (assumption `copilot-geo-measured-server`). Served only where the run stands for that server
+/// ([`Pin::MeasuredServer`]).
+fn copilot_geo_setting(args: Args, member: &str, measured: bool) -> Result<Value, Signal> {
+    no_args(args, member)?;
+    al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::CopilotGeoMeasuredServer);
+    Ok(Value::Boolean(measured))
+}
+
+fn copilot_within_geo(_: &mut Session, _: Option<&Rc<DotNetObject>>, args: Args) -> Result<Value, Signal> {
+    copilot_geo_setting(args, "ALCopilotFunctions.IsWithinGeo", COPILOT_WITHIN_GEO)
+}
+
+fn copilot_within_eudb(_: &mut Session, _: Option<&Rc<DotNetObject>>, args: Args) -> Result<Value, Signal> {
+    copilot_geo_setting(args, "ALCopilotFunctions.IsWithinEUDB", COPILOT_WITHIN_EUDB)
+}
+
 const AKV_PIN: &str = "onprem-dotnet/lt-ty-dotnet/TyAkvProvider.al:84-104 (construct, initialize), :108-120 (TryGetAzureKeyVaultSecret \
     raises \"Not initialized.\" before and after a failed initialize); registered assumption akv-provider-no-key-vault";
 
@@ -1042,7 +1065,8 @@ fn own_types() -> Vec<RegistryType> {
                         .into(),
                 ),
                 copilot_platform_authorization,
-            )],
+            ), member("IsWithinGeo", Pin::MeasuredServer(COPILOT_GEO_PIN.into()), copilot_within_geo),
+               member("IsWithinEUDB", Pin::MeasuredServer(COPILOT_GEO_PIN.into()), copilot_within_eudb)],
         },
         RegistryType {
             clr_name: AKV_PROVIDER.into(),

@@ -4,13 +4,19 @@ use super::*;
 use al_builtins::stream_borrowed::{Route, unmarked_behind_bytes, write_routed};
 
 impl Session {
-    pub(super) fn xp_export(&mut self, inst: &Inst, schema: &Schema, guarded: bool) -> Result<Value, Signal> {
+    pub(super) fn xp_export(
+        &mut self,
+        inst: &Inst,
+        schema: &Schema,
+        guarded: bool,
+        linked: &[(usize, ViewStart)],
+    ) -> Result<Value, Signal> {
         // PreserveWhiteSpace changes nothing an Xml export writes (al-sema xmlports.rs, corpus:"LT NP4 XmlPort Tests" on corpus master).
         inst.borrow_mut().xp_text.push((6, String::new()));
         let addr = Rc::as_ptr(inst) as usize;
         self.xp_pass_views.retain(|(a, _, _)| *a != addr);
         self.xp_unlinked_passes.retain(|(a, _, _)| *a != addr);
-        let result = self.xp_export_inner(inst, schema, guarded);
+        let result = self.xp_export_inner(inst, schema, guarded, linked);
         let result = self.xp_export_node_failed(inst, guarded, result);
         self.xp_pass_views.retain(|(a, _, _)| *a != addr);
         self.xp_unlinked_passes.retain(|(a, _, _)| *a != addr);
@@ -36,7 +42,7 @@ impl Session {
             let linked_once = n.max_unbounded == Some(false) && n.link_node.is_some() && !n.link_fields.is_empty();
             if n.source_view.is_none() && linked_once {
                 if let Ok(rec) = self.xp_record(inst, schema.node(i)) {
-                    self.xp_hide_link_filter(&rec, schema, n);
+                    self.xp_hide_link_filter(&rec, schema, i);
                 }
             }
             if n.source_view.is_some() {
@@ -45,7 +51,7 @@ impl Session {
                     // PR 896, corpus:"LT NP4 XmlPort Tests" Y9_XmlPort_LinkedOnceOnce_* `held ...|filters=`). It is kept
                     // with the view's own filters, which count but do not show.
                     if !n.link_fields.is_empty() {
-                        self.xp_hide_link_filter(&rec, schema, n);
+                        self.xp_hide_link_filter(&rec, schema, i);
                     }
                     if rec.borrow().unpinned_buffer != Some(crate::records::XP_ROW_AFTER_ONCE) {
                         rec.borrow_mut().unpinned_buffer = Some(crate::records::XP_VIEW_AFTER_EXPORT);
@@ -57,15 +63,28 @@ impl Session {
     }
 
     /// Moves the link filter of linked table element `n` out of sight: it still counts, GetFilters no longer reads it.
-    /// An ANDed link ([`link_group`]) leaves group 0 to the passed record's filters, which a later export on the instance
-    /// applies again (XpRtLink.al).
-    fn xp_hide_link_filter(&mut self, rec: &Rec, schema: &Schema, n: &ir::XmlNode) {
-        let link = link_group(schema, n).unwrap_or(0);
-        for f in rec.borrow_mut().filters.iter_mut() {
-            if f.group == link && n.link_fields.iter().any(|(own, _)| *own == f.field) {
+    /// The link of a nested element stays in the group of its own ([`linked_below`]), where the first pass of a later export
+    /// replaces it (corpus-pr2678:"LT XTN View Tests"), and leaves group 0 to the passed record's filters (XpRtLink.al).
+    fn xp_hide_link_filter(&mut self, rec: &Rec, schema: &Schema, node: usize) {
+        let n = schema.node(node);
+        let links: Vec<usize> = n.link_fields.iter().map(|(own, _)| *own).collect();
+        let hide = |filters: &mut [FieldFilter], link: i32| {
+            for f in filters
+                .iter_mut()
+                .filter(|f| f.group == link && links.contains(&f.field))
+            {
                 f.group = XP_VIEW_GROUP;
             }
+        };
+        let mut r = rec.borrow_mut();
+        if linked_below(schema, node) {
+            let mut without = xport_view::without_link_group(&r, &links);
+            hide(&mut without, link_in_measured_root(schema, n).unwrap_or(0));
+            xport_view::note_without_link_group(&mut r, &links, &without);
+        } else {
+            hide(&mut r.filters, 0);
         }
+        drop(r);
         let addr = Rc::as_ptr(rec) as usize;
         if !self.xp_link_hidden.contains(&addr) {
             self.xp_link_hidden.push(addr);
@@ -105,7 +124,13 @@ impl Session {
         Ok(Value::Boolean(true))
     }
 
-    pub(super) fn xp_export_inner(&mut self, inst: &Inst, schema: &Schema, guarded: bool) -> Result<Value, Signal> {
+    pub(super) fn xp_export_inner(
+        &mut self,
+        inst: &Inst,
+        schema: &Schema,
+        guarded: bool,
+        linked: &[(usize, ViewStart)],
+    ) -> Result<Value, Signal> {
         let xp = schema.xp();
         // The document is written in its own encoding whatever the stream's own.
         let blob = match inst.borrow().globals[xp.destination_slot].clone() {
@@ -163,7 +188,7 @@ impl Session {
             return unsupported("XmlPort run of a root with triggers that is a table element (not pinned)");
         }
         let view_keys = self.xp_apply_source_views(inst, schema)?;
-        self.xp_pass_key_snapshots(inst, schema, &view_keys)?;
+        self.xp_pass_key_snapshots(inst, schema, &view_keys, linked)?;
         let bytes = if xp.format == ir::XmlFormat::Xml {
             if xp.utf8 {
                 return unsupported("XmlPort export with TextEncoding = UTF8 (not pinned)");
@@ -285,69 +310,82 @@ impl Session {
         inst: &Inst,
         schema: &Schema,
     ) -> Result<Vec<(usize, ViewKey)>, Signal> {
-        let xp = schema.xp();
         let mut keys = Vec::new();
-        let again = inst.borrow().xp_text.iter().any(|(k, _)| *k == XP_EXPORTED);
-        for (i, n) in xp.nodes.iter().enumerate() {
-            let Some(raw) = n.source_view.as_deref() else { continue };
-            if xp.format != ir::XmlFormat::Xml || xp.inline_schema {
-                return unsupported(format!(
-                    "XmlPort export with a SourceTableView on table element {} in a port of a Format other than Xml or with InlineSchema (not pinned)",
-                    n.name
-                ));
+        for node in 0..schema.xp().nodes.len() {
+            if let Some(key) = self.xp_apply_source_view(inst, schema, node)? {
+                keys.push((node, key));
             }
-            let view = crate::views::property_view(raw);
-            let clauses = crate::views::view_clauses(&view);
-            // A filter on an element without LinkTable (corpus:"LT QR XP Container Tests" TS_View_FirstExport on branch
-            // al-runtime-rs-staging-pub-ts): the rows of the filter in the view's key, combined with the code's filters.
-            // Pinned by corpus:"LT QR XP Container Tests" TS_View_FirstExport, TS_View_SecondExport (was assumption `xmlport-view-filter-unlinked`).
-            let rec = self.xp_record(inst, schema.node(i))?;
-            let t = self.table(&rec)?;
-            if again {
-                // A later export on the same instance (corpus:"LT QR XP Container Tests" TS_View_SecondExport, TS_Again_KeyBetween on
-                // branch al-runtime-rs-staging-pub-ts): the key is not set again (a key set in between, or the primary key
-                // after Reset, decides the order), the view's filters are applied again, the code's filters stay. After
-                // SetView, or with an ORDER in the view, it is not pinned.
-                if rec.borrow().unpinned_buffer == Some(crate::records::XP_BUFFER_AFTER_EXPORT) {
-                    return unsupported(
-                        "XmlPort export after SetView on a table element record an earlier export on the same instance left (not pinned)",
-                    );
-                }
-                if clauses.order {
-                    return unsupported(
-                        "a later XmlPort export on the same instance of a table element whose SourceTableView has an ORDER (not pinned)",
-                    );
-                }
-                // Pinned by corpus:"LT QR XP Container Tests" TS_Again_SameData, TS_Again_AssignBetween, TS_Again_TransferFieldsBetween, TS_Again_InitBetween, TS_Again_KeyBetween, TS_Again_LineFilter, TS_View_SecondExport, TS_Again_TrBooking, TS_Again_TrMember (was assumption `xmlport-export-again`).
-                let mut r = rec.borrow_mut();
-                if r.unpinned_buffer == Some(crate::records::XP_VIEW_AFTER_EXPORT) {
-                    r.unpinned_buffer = None;
-                }
-                r.filters.retain(|f| f.group != XP_VIEW_GROUP);
-            }
-            let kept = rec.borrow().filters.clone();
-            let kept_order = {
-                let r = rec.borrow();
-                (r.key, r.adhoc.clone(), r.ascending, r.field_descending)
-            };
-            self.set_view_in(&rec, &t, &view, Some(XP_VIEW_GROUP), false, false, false)?;
-            let mut r = rec.borrow_mut();
-            if clauses.sorting {
-                keys.push((i, (r.key, r.adhoc.clone())));
-            }
-            if again || !clauses.sorting {
-                (r.key, r.adhoc, r.ascending, r.field_descending) = kept_order;
-            } else if !clauses.order {
-                // A sorting without order is ascending, also after a SetTableView with Ascending(false) (:654 `SetTableView
-                // sorting(Seq) descending`).
-                r.ascending = true;
-                r.field_descending = 0;
-            }
-            let mut filters = kept;
-            filters.extend(r.filters.iter().filter(|f| f.group == XP_VIEW_GROUP).cloned());
-            r.filters = filters;
         }
         Ok(keys)
+    }
+
+    /// The SourceTableView of table element `node` on its record (`xp_apply_source_views`), and the key its sorting gives.
+    pub(super) fn xp_apply_source_view(
+        &mut self,
+        inst: &Inst,
+        schema: &Schema,
+        node: usize,
+    ) -> Result<Option<ViewKey>, Signal> {
+        let (xp, n) = (schema.xp(), schema.node(node));
+        let Some(raw) = n.source_view.as_deref() else {
+            return Ok(None);
+        };
+        let again = inst.borrow().xp_text.iter().any(|(k, _)| *k == XP_EXPORTED);
+        if xp.format != ir::XmlFormat::Xml || xp.inline_schema {
+            return unsupported(format!(
+                "XmlPort export with a SourceTableView on table element {} in a port of a Format other than Xml or with InlineSchema (not pinned)",
+                n.name
+            ));
+        }
+        let view = crate::views::property_view(raw);
+        let clauses = crate::views::view_clauses(&view);
+        // A filter on an element without LinkTable (corpus:"LT QR XP Container Tests" TS_View_FirstExport on branch
+        // al-runtime-rs-staging-pub-ts): the rows of the filter in the view's key, combined with the code's filters.
+        // Pinned by corpus:"LT QR XP Container Tests" TS_View_FirstExport, TS_View_SecondExport (was assumption `xmlport-view-filter-unlinked`).
+        let rec = self.xp_record(inst, n)?;
+        let t = self.table(&rec)?;
+        if again {
+            // A later export on the same instance (corpus:"LT QR XP Container Tests" TS_View_SecondExport, TS_Again_KeyBetween on
+            // branch al-runtime-rs-staging-pub-ts): the key is not set again (a key set in between, or the primary key
+            // after Reset, decides the order), the view's filters are applied again, the code's filters stay. After
+            // SetView, or with an ORDER in the view, it is not pinned.
+            if rec.borrow().unpinned_buffer == Some(crate::records::XP_BUFFER_AFTER_EXPORT) {
+                return unsupported(
+                    "XmlPort export after SetView on a table element record an earlier export on the same instance left (not pinned)",
+                );
+            }
+            if clauses.order {
+                return unsupported(
+                    "a later XmlPort export on the same instance of a table element whose SourceTableView has an ORDER (not pinned)",
+                );
+            }
+            // Pinned by corpus:"LT QR XP Container Tests" TS_Again_SameData, TS_Again_AssignBetween, TS_Again_TransferFieldsBetween, TS_Again_InitBetween, TS_Again_KeyBetween, TS_Again_LineFilter, TS_View_SecondExport, TS_Again_TrBooking, TS_Again_TrMember (was assumption `xmlport-export-again`).
+            let mut r = rec.borrow_mut();
+            if r.unpinned_buffer == Some(crate::records::XP_VIEW_AFTER_EXPORT) {
+                r.unpinned_buffer = None;
+            }
+            r.filters.remove_group(XP_VIEW_GROUP);
+        }
+        let kept = rec.borrow().filters.clone();
+        let kept_order = {
+            let r = rec.borrow();
+            (r.key, r.adhoc.clone(), r.ascending, r.field_descending)
+        };
+        self.set_view_in(&rec, &t, &view, Some(XP_VIEW_GROUP), false, false, false)?;
+        let mut r = rec.borrow_mut();
+        let key = clauses.sorting.then(|| (r.key, r.adhoc.clone()));
+        if again || !clauses.sorting {
+            (r.key, r.adhoc, r.ascending, r.field_descending) = kept_order;
+        } else if !clauses.order {
+            // A sorting without order is ascending, also after a SetTableView with Ascending(false) (:654 `SetTableView
+            // sorting(Seq) descending`).
+            r.ascending = true;
+            r.field_descending = 0;
+        }
+        let mut filters = kept;
+        filters.extend(r.filters.iter().filter(|f| f.group == XP_VIEW_GROUP).cloned());
+        r.filters = filters;
+        Ok(key)
     }
 
     /// The export of a port with `InlineSchema = true`: the root, an XSD with a complex type for the table element and one
@@ -826,6 +864,11 @@ impl Session {
     /// (corpus:"Test XmlPort Advanced"/XmlPort_TextVariableTriggers_ExportManipulatesTextAndAttributes).
     pub(super) fn xp_pass_variable(&mut self, inst: &Inst, schema: &Schema, node: usize) -> Result<String, Signal> {
         self.xp_run_trigger(inst, schema, node, "onbeforepassvariable")?;
+        Self::xp_variable_text(inst, schema, node)
+    }
+
+    /// The text of the variable of text node `node`.
+    pub(super) fn xp_variable_text(inst: &Inst, schema: &Schema, node: usize) -> Result<String, Signal> {
         let slot = schema.node(node).slot.expect("text nodes have a slot");
         let text = match &inst.borrow().globals[slot] {
             Value::Text(s) | Value::Code(s) => s.to_string(),
@@ -859,17 +902,6 @@ impl Session {
         self.xp_field_value_text(inst, schema, node)
     }
 
-    /// The field of a text-format export: Skip leaves it out of the record, Break leaves it out and ends the record
-    /// (corpus:"LT P112 Csv Tests"/P112_Export_Skip, corpus:"LT P112 Csv Tests"/P112_Export_Break, idBefore2 and nameBefore2).
-    pub(super) fn xp_field_pass(&mut self, inst: &Inst, schema: &Schema, node: usize) -> Result<FieldPass, Signal> {
-        match self.xp_site(inst, schema, node, "onbeforepassfield")? {
-            Some(Flow::Skip) => return Ok(FieldPass::Omit),
-            Some(Flow::Break) => return Ok(FieldPass::Stop),
-            _ => {}
-        }
-        Ok(FieldPass::Value(self.xp_field_value_text(inst, schema, node)?))
-    }
-
     pub(super) fn xp_field_value_text(&mut self, inst: &Inst, schema: &Schema, node: usize) -> Result<String, Signal> {
         let n = schema.node(node);
         let rec = self.xp_record(inst, schema.node(n.table_node.expect("field nodes have a table node")))?;
@@ -895,6 +927,7 @@ impl Session {
         let v = rec.borrow().fields[pos].clone();
         {
             let r = rec.borrow();
+            crate::platform::value_read::column_read(&self.engine, r.table as usize, pos);
             crate::platform::assumed_value::assumed_value_read(&r.fields, pos);
         }
         // A column the platform row leaves unknown is not exported.

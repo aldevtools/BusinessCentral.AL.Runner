@@ -126,11 +126,21 @@ impl Declared {
 /// What the declaration of the document `h` says, for the documents whose bytes in a stream and position after it were measured:
 /// version 1.0 and
 /// - no declaration (`W_N`; a comment beside the root: `O0_NC`), or a read one without an encoding (`W_PN`, `W_LN`);
-/// - a name [`DeclaredEncoding::named`] knows, read (`W_P_*`) or built in code (`W_X_*`), whatever stands beside the root element
-///   (`W_L_*` a line feed, `O0_C_*`, `O0_CA_*` a comment, `O0_I_*` a processing instruction) and whatever the root holds
-///   (`O0_K_*`), standalone `yes` (`O0_PY_*`, `O0_XY_utf8`, `W_XY_iso1upper`) or `no` (`O0_PO_*`) too.
+/// - a name [`DeclaredEncoding::named`] knows, read (`W_P_*`) or built in code (`W_X_*`), whatever the root holds (`O0_K_*`),
+///   standalone `yes` (`O0_PY_*`, `O0_XY_utf8`, `W_XY_iso1upper`) or `no` (`O0_PO_*`) too.
+///
+/// Beside the one root element: a line feed (`W_L_*`), a comment (`O0_C_*`, `O0_CA_*`), a processing instruction (`O0_I_*`) or a
+/// document type (`O0_T_*`).
 pub(super) fn measured_declaration(h: &Handle) -> Option<Declared> {
     let kids = children_of(h);
+    let measured = |kid: &Handle| match kind(kid) {
+        "XmlElement" | "XmlComment" | "XmlProcessingInstruction" | "XmlDocumentType" => true,
+        "XmlText" => with(kid, |d| matches!(d, XData::Text(t) if t == "\n")),
+        _ => false,
+    };
+    if !kids.iter().all(measured) || kids.iter().filter(|kid| kind(kid) == "XmlElement").count() != 1 {
+        return None;
+    }
     let root_alone = match kids.iter().map(kind).collect::<Vec<_>>().as_slice() {
         ["XmlElement"] => true,
         ["XmlText", "XmlElement"] => with(&kids[0], |d| matches!(d, XData::Text(t) if t == "\n")),

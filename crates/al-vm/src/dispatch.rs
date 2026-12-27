@@ -116,9 +116,6 @@ impl Session {
             Vec::new()
         };
         self.note_event(p.object, &p.event, None);
-        if !self.validate_sites.is_empty() {
-            self.note_raise_under_validate(object, routine);
-        }
         let r = &engine.program.objects[object].routines[routine];
         let blob_publisher = crate::blob_transfer::measured_publisher(engine.program.objects[object].kind, r);
         let mut values = Vec::with_capacity(r.params);
@@ -703,8 +700,8 @@ impl Session {
                 continue;
             }
             if s.manual {
+                self.page_bindings_asked(s.object)?;
                 for inst in self.bound_instances(s.object) {
-                    self.refuse_unpinned_page_binding(&inst)?;
                     self.claim_carried_binding(&inst);
                     targets.push((s.clone(), inst));
                 }

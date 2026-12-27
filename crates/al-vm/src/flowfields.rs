@@ -10,7 +10,7 @@
 //! the store (`tally_stored`) or through the condition FlowFields of source rows
 //! (`tally_source_rows`), then one `aggregate` and `finish_value` (the pinned value exceptions).
 
-use crate::platform::assumed_value::assumed_value_database_read;
+use crate::platform::value_read::database_row_value_read;
 use crate::{Engine, Session};
 use al_builtins::describe::Describe;
 use al_builtins::filter::{
@@ -51,6 +51,10 @@ pub(crate) enum Asked {
     /// A filter on the FlowField that a row is checked against (`Session::passes_flow_field_filters`: the scan of a read,
     /// `CalcSums`, a table relation).
     RecordFilter,
+    /// A measured route on a temporary record, which reads without permission (permission_temporary_flowfield.rs).
+    TemporaryHolder,
+    /// As [`Asked::TemporaryHolder`], by the AL call `Record.CalcFields` itself.
+    TemporaryCall,
     /// Any other caller: a query, a page, a field(..) condition, a FlowField key.
     Other,
 }
@@ -73,7 +77,7 @@ impl Tally {
         use ir::CalcMethod as M;
         self.n += 1;
         if let Some(at) = calc.field {
-            assumed_value_database_read(engine, calc.table, row, at);
+            database_row_value_read(engine, calc.table, row, at);
             al_builtins::placeholder_output::size_read(&row[at], "a FlowField over a record field holding the value")?;
         }
         match calc.method {
@@ -445,6 +449,7 @@ impl Session {
         if !blobs.is_empty() {
             self.note_blob_load_under_validate(rec);
         }
+        let asked = self.temporary_call_asked(rec, asked);
         let mut fresh = Vec::new();
         for &p in positions {
             fresh.push(self.calc_value_in(rec, p, &mut Vec::new(), asked)?);
@@ -781,6 +786,8 @@ impl Session {
         self.crm_source_refused(&src_t, "a FlowField")?;
         // The source table is read even when the record holding the FlowField is temporary.
         self.note_indirect_read(src_t.object);
+        // `unseeded_read` leaves out a temporary holder, whose FlowField reads the stored rows all the same.
+        self.note_early_stored_access(src_t.object);
         self.unseeded_read(&src_t, rec.borrow().temporary, "a FlowField")?;
         // A CalcFields of the source table's own record raised a deferred Insert error before this (`record_op_inner`).
         self.refuse_read_while_deferred(calc.table, "a FlowField read")?;
@@ -1410,6 +1417,7 @@ impl Session {
         count_by_al: bool,
     ) -> Result<(Vec<FieldFilter>, Vec<FieldFilter>), Signal> {
         let r = rec.borrow();
+        al_builtins::xport_view::rows_read(&r);
         let fields = &self.engine.program.objects[r.table as usize]
             .table
             .as_ref()
@@ -1480,9 +1488,10 @@ impl Session {
             p.auto_calc.clear();
             Rc::new(RefCell::new(p))
         };
+        let asked = self.temporary_filter_asked(rec);
         for f in filters.iter() {
             self.check_calc_field(table, f.field)?;
-            let v = self.calc_value_in(&probe, f.field, &mut Vec::new(), Asked::RecordFilter)?;
+            let v = self.calc_value_in(&probe, f.field, &mut Vec::new(), asked)?;
             if !f.expr.matches(&v)? {
                 return Ok(false);
             }

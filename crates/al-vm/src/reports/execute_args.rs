@@ -2,6 +2,15 @@
 
 use super::*;
 
+/// What the request page variables of a run without its page start from, when an earlier run stored other values.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum UnshownStart {
+    /// The stored values, or what the caller wrote: a Run or RunModal, and an Execute or SaveAs on a report variable.
+    Stored,
+    /// The first values: a static Execute or SaveAs.
+    First,
+}
+
 /// Which call hands a RecordRef next to a parameters string (`record_ref_with_parameters`).
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum RefCall {
@@ -13,6 +22,15 @@ pub(super) enum RefCall {
     StaticSaveAs,
     /// `ReportVariable.SaveAs(Parameters, Format, OutStream, RecordRef)`.
     VariableSaveAs,
+}
+
+impl RefCall {
+    pub(super) fn start(self) -> UnshownStart {
+        match self {
+            RefCall::StaticExecute | RefCall::StaticSaveAs => UnshownStart::First,
+            RefCall::VariableExecute | RefCall::VariableSaveAs => UnshownStart::Stored,
+        }
+    }
 }
 
 impl Session {
@@ -70,7 +88,7 @@ impl Session {
     ) -> Result<(), Signal> {
         let deferred = self.report_record_ref(inst, schema, record_ref, parameters.is_some(), call)?;
         self.report.execute_parameters = parameters;
-        let ran = self.report_run(inst, schema, Entry::Execute, false, deferred, false);
+        let ran = self.report_run(inst, schema, Entry::Execute(call.start()), false, deferred, false);
         self.report.execute_parameters = None;
         ran
     }
