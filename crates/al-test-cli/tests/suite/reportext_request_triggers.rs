@@ -1,8 +1,10 @@
-//! Triggers on the request page of a run-changing reportextension of the report's own app (al-runner issue 6924; al-sema
-//! `lower/ext_request_triggers.rs`, al-vm `pages/request_ext_triggers.rs`): the pinned kinds run
-//! (corpus:"LT Y64 LP Tests"/Y64_ReportExt_RequestPageAndExtensionLocals), a call on a report variable and an error raised while the page is open
-//! refuse, and every other trigger kind or body keeps the lowering refusal. Also the extension control on a base variable
-//! that no base control shows (corpus:"LT W9 RpExt Controls"/Run_NoBaseControl_ReachesTheRun).
+//! Triggers on the request page of a run-changing reportextension of the report's own app (al-runner issues 6924 and 10580;
+//! al-sema `lower/ext_request_page.rs`, al-vm `pages/request_ext_triggers.rs`): they run as ordinary code, whatever their bodies.
+//! The order of the pinned kinds is corpus:"LT Y64 LP Tests"/Y64_ReportExt_RequestPageAndExtensionLocals. The other shapes
+//! here were measured on a BC 28.5 standalone app (cells 1 to 22 below), and their corpus cases are on corpus master, not
+//! pinned yet (PR 2655, RpxExtRequestPageShapes.al). Still refused: SaveValues, and an OnValidate that leaves another value in
+//! its own control. Also the extension control on a base variable that no base control shows
+//! (corpus:"LT W9 RpExt Controls"/Run_NoBaseControl_ReachesTheRun).
 
 use al_test_cli::report::Outcome;
 
@@ -59,14 +61,46 @@ fn tests_handled(body: &str, handler: &str) -> String {
     )
 }
 
-const STATIC_RUN: &str = "Report.RunModal(Report::\"R\", true); Got := L.Take();
-  if Got <> 'base open;ext open;base validate;ext after;base pre;ext pre note=;' then Error('log %1', Got);";
+/// Fails unless the triggers logged exactly `log` since the last `Take`.
+fn expect_log(log: &str) -> String {
+    format!("Got := L.Take();\n  if Got <> '{log}' then Error('log %1', Got);")
+}
+
+/// `Report.RunModal`, then the trigger log `log`.
+fn static_run(log: &str) -> String {
+    format!("Report.RunModal(Report::\"R\", true); {}", expect_log(log))
+}
+
+/// The log of the pinned extension request page `PINNED_RP` and a run.
+const PINNED_LOG: &str = "base open;ext open;base validate;ext after;base pre;ext pre note=;";
 
 fn outcome(validate: &str, rp_props: &str, rp: &str, body: &str) -> Outcome {
     let src = format!("{COMMON}{}{}{}", report(validate, rp_props), extension(rp), tests(body));
     let o = outcomes(&src);
     let [(_, outcome)] = &o[..] else { panic!("{o:?}") };
     outcome.clone()
+}
+
+/// `outcome` of a run whose triggers call `Message('n')` once: the test fails unless the message is the only one.
+fn notified(validate: &str, rp: &str, log: &str) -> Outcome {
+    let test = tests(&format!(
+        "{} if Msgs <> 'n;' then Error('messages %1', Msgs);",
+        static_run(log)
+    ))
+    .replace("HandlerFunctions('H')", "HandlerFunctions('H,M')")
+    .replace("var L: Codeunit \"Log\";\n", "var L: Codeunit \"Log\"; Msgs: Text;\n")
+    .replace(
+        "  [RequestPageHandler]",
+        "  [MessageHandler] procedure M(Msg: Text[1024]) begin Msgs += Msg + ';'; end;\n  [RequestPageHandler]",
+    );
+    let src = format!("{COMMON}{}{}{test}", report(validate, ""), extension(rp));
+    let o = outcomes(&src);
+    let [(_, outcome)] = &o[..] else { panic!("{o:?}") };
+    outcome.clone()
+}
+
+fn passes(o: &Outcome, what: &str) {
+    assert!(matches!(o, Outcome::Pass), "{what}: {o:?}");
 }
 
 fn refused(o: &Outcome, why: &str) {
@@ -76,13 +110,11 @@ fn refused(o: &Outcome, why: &str) {
     );
 }
 
-const TRIGGER_REFUSAL: &str = "a trigger on the extension's request page";
 const VALIDATE: &str = "L.Add('base validate');";
 
 #[test]
 fn the_pinned_kinds_run_in_the_pinned_order() {
-    let o = outcome(VALIDATE, "", PINNED_RP, STATIC_RUN);
-    assert!(matches!(o, Outcome::Pass), "{o:?}");
+    passes(&outcome(VALIDATE, "", PINNED_RP, &static_run(PINNED_LOG)), "pinned");
 }
 
 /// BC runs OnValidate and the extension's OnAfterValidate a second time when OnValidate left another value in the control's
@@ -95,13 +127,22 @@ fn an_onvalidate_that_leaves_another_value_refuses() {
             "  var L: Codeunit \"Log\"; Opt",
             "  procedure SetOpt() begin Opt := false; end;\n  var L: Codeunit \"Log\"; Opt",
         );
-        let src = format!("{COMMON}{with_proc}{}{}", extension(PINNED_RP), tests(STATIC_RUN));
+        let src = format!(
+            "{COMMON}{with_proc}{}{}",
+            extension(PINNED_RP),
+            tests(&static_run(PINNED_LOG))
+        );
         let o = outcomes(&src);
         let [(_, o)] = &o[..] else { panic!("{o:?}") };
         refused(o, "al-runner issue 11532");
     }
-    let o = outcome("L.Add('base validate'); Opt := true;", "", PINNED_RP, STATIC_RUN);
-    assert!(matches!(o, Outcome::Pass), "{o:?}");
+    let o = outcome(
+        "L.Add('base validate'); Opt := true;",
+        "",
+        PINNED_RP,
+        &static_run(PINNED_LOG),
+    );
+    passes(&o, "the same value");
 }
 
 /// The OK an extension's OnQueryClosePage refuses leaves the veto as the last error, also when the platform's Cancel then closes the
@@ -116,70 +157,106 @@ fn a_refused_ok_leaves_the_veto_as_the_last_error() {
         "ClearLastError(); Report.Run(Report::\"R\"); Got := L.Take() + GetLastErrorCode() + '|' + GetLastErrorText();
   if Got <> 'base open;base validate;FormCloseNotAllowed|The page cannot be closed at this time.' then Error('got %1', Got);",
     );
-    assert!(matches!(o, Outcome::Pass), "{o:?}");
+    passes(&o, "veto");
 }
 
+/// A call on a report variable runs the page's triggers like a static call. BC 28.5 cells 1 to 4; corpus PR 2655 and
+/// "W3 RpExt Probe"/RunModal_ExtProcedureBeforeRun_ReachesTriggers pin the variable calls.
 #[test]
-fn a_call_on_a_report_variable_refuses() {
-    let why = "a call on a report variable on the request page of report \"R\"";
-    refused(&outcome(VALIDATE, "", PINNED_RP, "Rep.RunModal();"), why);
-    refused(
-        &outcome(VALIDATE, "", PINNED_RP, "Rep.SetNote('x'); Rep.RunModal();"),
-        why,
+fn a_call_on_a_report_variable_runs_the_triggers() {
+    let run = |call: &str, log: &str| {
+        passes(
+            &outcome(VALIDATE, "", PINNED_RP, &format!("{call} {}", expect_log(log))),
+            call,
+        );
+    };
+    run("Rep.RunModal();", PINNED_LOG);
+    run(
+        "Rep.SetNote('x'); Rep.RunModal();",
+        "base open;ext open;base validate;ext after;base pre;ext pre note=x;",
     );
-    refused(&outcome(VALIDATE, "", PINNED_RP, "Rep.Run();"), why);
-    refused(&outcome(VALIDATE, "", PINNED_RP, "Got := Rep.RunRequestPage();"), why);
+    run("Rep.Run();", PINNED_LOG);
+    run(
+        "Got := Rep.RunRequestPage(); if StrPos(Got, '<Field name=\"Opt\">true</Field>') = 0 then Error('parameters %1', Got);",
+        "base open;ext open;base validate;ext after;",
+    );
 }
 
+/// The handler's error reaches the caller after the open and validate triggers. BC 28.5 cell 5.
 #[test]
-fn an_error_while_the_page_is_open_refuses() {
+fn an_error_while_the_page_is_open_reaches_the_caller() {
+    let body = format!(
+        "asserterror Report.RunModal(Report::\"R\", true); if GetLastErrorText() <> 'boom' then Error('error %1', GetLastErrorText()); {}",
+        expect_log("base open;ext open;base validate;ext after;")
+    );
     let src = format!(
         "{COMMON}{}{}{}",
         report(VALIDATE, ""),
         extension(PINNED_RP),
-        tests_handled(
-            "asserterror Report.RunModal(Report::\"R\", true);",
-            "RP.F1.SetValue(true); Error('boom');"
-        )
+        tests_handled(&body, "RP.F1.SetValue(true); Error('boom');")
     );
     let o = outcomes(&src);
     let [(_, o)] = &o[..] else { panic!("{o:?}") };
-    refused(
-        o,
-        "an error raised while the page is open on the request page of report \"R\"",
-    );
+    passes(o, "handler error");
 }
 
+/// Each extension body and trigger kind, with the trace BC 28.5 gives (cells 8 to 17; corpus PR 2655, RpxExtRequestPageShapes.al
+/// cases Report_RequestPage_Ext*). A request page with SaveValues stays refused (cell 18).
 #[test]
-fn other_trigger_kinds_and_bodies_keep_the_refusal() {
+fn other_trigger_kinds_and_bodies_run() {
+    const PLAIN: &str = "base open;base validate;base pre;ext pre note=;";
     let other = [
-        // A body that writes a variable of the extension.
-        "trigger OnOpenPage() begin Flag := true; end;",
-        // A builtin other than Format.
-        "trigger OnOpenPage() begin EL.Add(UpperCase('x')); end;",
-        // A variable outside Format.
-        "trigger OnOpenPage() begin EL.Add(Note); end;",
-        // A procedure of the extension outside its request page.
-        "trigger OnOpenPage() begin SetNote('x'); end;",
-        // Other trigger kinds.
-        "trigger OnQueryClosePage(CloseAction: Action): Boolean begin exit(true); end;",
-        "layout { addlast(Content) { field(X; Note) { ApplicationArea = All; trigger OnValidate() begin EL.Add('v'); end; } } }",
-        // A codeunit procedure whose body is not the pinned log append (corpus:"W3 RpExt Log"/Add).
-        "trigger OnOpenPage() begin EL.Notify(); end;",
-        "trigger OnOpenPage() begin EL.Put('x'); end;",
-        "trigger OnOpenPage() begin P('x'); end; local procedure P(W: Text) var Lg: Codeunit \"Log\"; begin Lg.Put(W); end;",
-        // A request page procedure with a var parameter.
-        "trigger OnOpenPage() var T: Text; begin P(T); end; local procedure P(var W: Text) begin end;",
+        // Cell 8: a body that writes a variable of the extension.
+        ("trigger OnOpenPage() begin Flag := true; end;", PLAIN),
+        // Cell 9: a builtin other than Format.
+        (
+            "trigger OnOpenPage() begin EL.Add(UpperCase('x')); end;",
+            "base open;X;base validate;base pre;ext pre note=;",
+        ),
+        // Cell 10: a variable outside Format.
+        (
+            "trigger OnOpenPage() begin EL.Add(Note); end;",
+            "base open;;base validate;base pre;ext pre note=;",
+        ),
+        // Cell 11: a procedure of the extension outside its request page.
+        (
+            "trigger OnOpenPage() begin SetNote('x'); end;",
+            "base open;base validate;base pre;ext pre note=x;",
+        ),
+        // Cells 12 and 13: other trigger kinds.
+        (
+            "trigger OnQueryClosePage(CloseAction: Action): Boolean begin exit(true); end;",
+            PLAIN,
+        ),
+        (
+            "layout { addlast(Content) { field(X; Note) { ApplicationArea = All; trigger OnValidate() begin EL.Add('v'); end; } } }",
+            PLAIN,
+        ),
+        // Cells 15 and 16: a codeunit procedure that replaces the log.
+        (
+            "trigger OnOpenPage() begin EL.Put('x'); end;",
+            "xbase validate;base pre;ext pre note=;",
+        ),
+        (
+            "trigger OnOpenPage() begin P('x'); end; local procedure P(W: Text) var Lg: Codeunit \"Log\"; begin Lg.Put(W); end;",
+            "xbase validate;base pre;ext pre note=;",
+        ),
+        // Cell 17: a request page procedure with a var parameter.
+        (
+            "trigger OnOpenPage() var T: Text; begin P(T); end; local procedure P(var W: Text) begin end;",
+            PLAIN,
+        ),
     ];
-    for rp in other {
-        let o = outcome(VALIDATE, "", rp, STATIC_RUN);
-        assert!(
-            matches!(&o, Outcome::NotRun(r) if r.contains(TRIGGER_REFUSAL)),
-            "{rp}: {o:?}"
-        );
+    for (rp, log) in other {
+        passes(&outcome(VALIDATE, "", rp, &static_run(log)), rp);
     }
+    // Cell 14: a message from the extension's OnOpenPage.
+    passes(
+        &notified(VALIDATE, "trigger OnOpenPage() begin EL.Notify(); end;", PLAIN),
+        "message",
+    );
     refused(
-        &outcome(VALIDATE, "SaveValues = true;", PINNED_RP, STATIC_RUN),
+        &outcome(VALIDATE, "SaveValues = true;", PINNED_RP, &static_run(PINNED_LOG)),
         "a request page with SaveValues",
     );
 }
@@ -205,23 +282,32 @@ codeunit 50104 "T" {{ Subtype = Test; var L: Codeunit "Log";
     assert!(matches!(&o[..], [(_, Outcome::Pass)]), "{o:?}");
 }
 
+/// The base field's OnValidate with the bodies of BC 28.5 cells 19 to 22 (corpus PR 2655, Report_RequestPage_OnValidate*): a
+/// message and a replaced log run (20, 21); a body that leaves another value in the control's variable refuses, since BC runs
+/// it twice (19, 22; al-runner issue 11532).
 #[test]
-fn base_trigger_bodies_outside_the_pinned_kinds_keep_the_refusal() {
-    let base = [
-        // The base field OnValidate writes a variable of the report.
+fn base_trigger_bodies_run_unless_they_rewrite_the_control() {
+    passes(
+        &notified(
+            "L.Notify();",
+            PINNED_RP,
+            "base open;ext open;ext after;base pre;ext pre note=;",
+        ),
+        "message",
+    );
+    let o = outcome(
+        "L.Put('x');",
+        "",
+        PINNED_RP,
+        &static_run("xext after;base pre;ext pre note=;"),
+    );
+    passes(&o, "replaced log");
+    for (validate, rp_props) in [
         ("Opt := false;", ""),
-        // It calls a codeunit procedure that is not the pinned log append.
-        ("L.Notify();", ""),
-        ("L.Put('x');", ""),
-        // It calls a request page procedure that writes a variable of the report.
         ("BP();", "local procedure BP() begin Opt := false; end;"),
-    ];
-    for (validate, rp_props) in base {
-        let o = outcome(validate, rp_props, PINNED_RP, STATIC_RUN);
-        assert!(
-            matches!(&o, Outcome::NotRun(r) if r.contains(TRIGGER_REFUSAL)),
-            "{validate}: {o:?}"
-        );
+    ] {
+        let o = outcome(validate, rp_props, PINNED_RP, &static_run(PINNED_LOG));
+        refused(&o, "al-runner issue 11532");
     }
 }
 
@@ -279,21 +365,20 @@ fn trace_outcome(add: &str, body: &str) -> Outcome {
 /// "LT Y64 LP Tests"/Y64_ReportExt_RequestPageAndExtensionLocals: the triggers log through the shared trace.
 #[test]
 fn the_shared_trace_add_runs_with_its_table_off() {
-    let o = trace_outcome(TRACE_ADD, STATIC_RUN);
-    assert!(matches!(o, Outcome::Pass), "{o:?}");
+    let o = trace_outcome(TRACE_ADD, &static_run(PINNED_LOG));
+    passes(&o, "table off");
 }
 
+/// The trace writes its table while the page is open (BC 28.5 cell 6).
 #[test]
-fn a_write_to_the_shared_traces_table_while_the_page_is_open_refuses() {
-    let body = format!("L.WriteTable(true); {STATIC_RUN}");
-    refused(
-        &trace_outcome(TRACE_ADD, &body),
-        "a write to the shared trace's table while the page is open",
-    );
+fn a_write_to_the_shared_traces_table_while_the_page_is_open_runs() {
+    let body = format!("L.WriteTable(true); {}", static_run(PINNED_LOG));
+    passes(&trace_outcome(TRACE_ADD, &body), "table on");
 }
 
+/// The log callee's body does not decide (BC 28.5 cell 7).
 #[test]
-fn another_add_body_keeps_the_refusal() {
+fn another_add_body_runs() {
     let other = TRACE_ADD.replace("Lines.Add(Line);", "Lines.Add(Line); Count += 1;");
-    refused(&trace_outcome(&other, STATIC_RUN), TRIGGER_REFUSAL);
+    passes(&trace_outcome(&other, &static_run(PINNED_LOG)), "counting Add");
 }
