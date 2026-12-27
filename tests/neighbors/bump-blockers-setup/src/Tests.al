@@ -194,9 +194,9 @@ codeunit 50120 "NB Tests"
     end;
 
     [Test]
-    procedure Sleeping_Subscriber_Keeps_Main()
+    procedure Sleeping_Subscriber_Goes_On()
     begin
-        Check('sleep', 'true:run;');
+        Check('sleep', 'true:slept;run;');
     end;
 
     [Test]
