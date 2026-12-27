@@ -1590,4 +1590,76 @@ codeunit 77340 "NB LR Tests"
         P.Filter.Ascending(true);
         Error(Log.Take() + P.NameF.Value());
     end;
+
+    [Test]
+    procedure GoToBackFailClose()
+    var
+        P: TestPage "NB LR MoveFail";
+        Log: Codeunit "NB LR Log";
+    begin
+        Seed(3);
+        P.OpenEdit();
+        Log.Take();
+        P.GoToKey('C');
+        P.GoToKey('A');
+        asserterror P.Peek.Invoke();
+        P.Close();
+        Error(Log.Take());
+    end;
+
+    [Test]
+    procedure GoToBackModifyClose()
+    var
+        P: TestPage "NB LR Modifying";
+        Log: Codeunit "NB LR Log";
+    begin
+        Seed(3);
+        P.OpenEdit();
+        Log.Take();
+        P.GoToKey('C');
+        P.GoToKey('A');
+        P.Peek.Invoke();
+        P.Close();
+        Error(Log.Take());
+    end;
+
+    [Test]
+    procedure GoToBackWriteClose()
+    var
+        Row: Record "NB LR Row";
+        P: TestPage "NB LR Plain";
+        Log: Codeunit "NB LR Log";
+    begin
+        Seed(3);
+        P.OpenEdit();
+        Log.Take();
+        P.GoToKey('C');
+        P.GoToKey('A');
+        P.Peek.Invoke();
+        Row.Get('A');
+        Row.Name := 'q';
+        Row.Modify();
+        P.Close();
+        Error(Log.Take());
+    end;
+
+    [Test]
+    procedure GoToBackWriteOtherClose()
+    var
+        Row: Record "NB LR Row";
+        P: TestPage "NB LR Plain";
+        Log: Codeunit "NB LR Log";
+    begin
+        Seed(3);
+        P.OpenEdit();
+        Log.Take();
+        P.GoToKey('C');
+        P.GoToKey('A');
+        P.Peek.Invoke();
+        Row.Get('C');
+        Row.Name := 'q';
+        Row.Modify();
+        P.Close();
+        Error(Log.Take());
+    end;
 }

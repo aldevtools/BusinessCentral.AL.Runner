@@ -120,7 +120,9 @@ impl Session {
     }
 
     /// Whether a GoToKey came back to the row the page read last: the action then reads it once and Close reads nothing for
-    /// that GoToKey (TestPageListReads_GoToCGoToA `step3`, `close`).
+    /// that GoToKey (TestPageListReads_GoToCGoToA `step3`, `close`), also when the action failed or wrote a row of the page's
+    /// table, or the test wrote the table after it (corpus PR 2954: TestPageCloseAfterGoToKey_Fail, _PeekFail, _ModifyOwn,
+    /// _ModifyOther, _PeekWriteOwn, _PeekWriteOther `close`, on BC 27.5, 28.5 and 29.0).
     pub(super) fn back_on_read_row(&mut self, st: &St) -> Result<bool, Signal> {
         if !self.has_source(st) || st.borrow().cursor != Cursor::Row || !self.is_plain_list(st) {
             return Ok(false);
