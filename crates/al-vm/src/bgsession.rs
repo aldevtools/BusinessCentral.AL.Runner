@@ -334,8 +334,9 @@ impl Session {
         self.started_open.chain = starter_chain;
         // Its codeunit may have started one that did not open.
         self.started_open.failed = opened == Opened::Failed;
-        // How a session that started one ends when it fails is not measured.
-        self.background_notes = BgNotes {
+        // How a session that started one ends when it fails is not measured. The starter gets these notes back at the end: the
+        // new session's decide its end.
+        let starter_notes = BgNotes {
             unmeasured: starter_notes.unmeasured || from_codeunit,
             ..starter_notes
         };
@@ -385,6 +386,7 @@ impl Session {
         }
         // The statement form raises; its SessionId variable keeps its value.
         if self.started_open.failed {
+            self.background_notes = starter_notes;
             return match value_used {
                 true => Ok(id),
                 false => Err(Signal::Error(Box::new(unpinned_error_for(DID_NOT_OPEN)))),
@@ -405,7 +407,7 @@ impl Session {
         if timeout_ms.is_some() {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::StartSessionTimeoutNotReached);
         }
-        match ran {
+        let end = match ran {
             Ok(Value::Boolean(true)) => Ok(id),
             Ok(Value::Boolean(false))
                 if self.failed_session_served(&session_error, false, timeout_ms, plain_record, no_record) =>
@@ -421,7 +423,9 @@ impl Session {
             Ok(_) => refuse("an error in the new session"),
             Err(e) if e.raised().is_some() => refuse("an error in the new session"),
             Err(other) => Err(other),
-        }
+        };
+        self.background_notes = starter_notes;
+        end
     }
 
     /// The StartSession call of a session as deep in the chain as BC allows ([`MAX_SESSION_DEPTH`]): no session starts. The function

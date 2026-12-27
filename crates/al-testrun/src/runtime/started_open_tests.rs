@@ -430,7 +430,7 @@ fn the_tests_own_statement_at_the_end_of_a_chain_raises() {
         assert!(hit_bits().has(Assumption::StartedSessionChain));
         assert_eq!(call(&mut s, "ReadSeen"), "13");
         let mut s = session(&[("A", &[], &src, true)]);
-        assert_eq!(call(&mut s, "StartAsserted"), format!("{}", "open;".repeat(13)));
+        assert_eq!(call(&mut s, "StartAsserted"), "open;".repeat(13));
     });
 }
 
