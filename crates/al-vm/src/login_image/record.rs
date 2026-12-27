@@ -28,6 +28,8 @@ pub(crate) struct RecordNode {
     filters: Vec<PlainFilter>,
     /// The filters a `DataItemTableView` gave (`FilterSet::note_item_view`).
     item_view: Vec<(usize, i32)>,
+    /// `FilterSet::holds_unpinned_item_view`.
+    item_view_unpinned: bool,
     decimal_cut_filters: Vec<PlainFilter>,
     filter_generation: al_builtins::value::FilterGeneration,
     filter_group: i32,
@@ -362,6 +364,7 @@ impl Walker<'_> {
             item_view: (filters.iter().filter(|f| filters.is_item_view(f)))
                 .map(|f| (f.field, f.group))
                 .collect(),
+            item_view_unpinned: filters.holds_unpinned_item_view(),
             decimal_cut_filters: plain_cut_filters,
             filter_generation: *filter_generation,
             filter_group: *filter_group,
@@ -563,6 +566,7 @@ impl Maker<'_> {
             fields,
             filters,
             item_view,
+            item_view_unpinned,
             decimal_cut_filters,
             filter_generation,
             filter_group,
@@ -622,6 +626,9 @@ impl Maker<'_> {
             filters: {
                 let mut set: al_builtins::filter_set::FilterSet = filters.iter().map(PlainFilter::filter).collect();
                 set.note_item_view(|f| item_view.contains(&(f.field, f.group)));
+                if *item_view_unpinned {
+                    set.note_unpinned_item_view();
+                }
                 set
             },
             decimal_cut_filters: decimal_cut_filters.iter().map(PlainFilter::filter).collect(),

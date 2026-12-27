@@ -131,7 +131,7 @@ fn merge_stored(r: &mut RecordState, stored: &RecordState, view_replaced: bool) 
         out
     };
     r.filters = over(&before, &stored.filters).into();
-    r.filters.note_item_view(|f| before.is_item_view(f));
+    r.filters.note_item_view_of(&before, |_| true);
     r.decimal_cut_filters = over(&r.decimal_cut_filters, &stored.decimal_cut_filters);
     if (r.key, &r.adhoc) != (stored.key, &stored.adhoc) || !stored.ascending {
         r.field_descending = 0;

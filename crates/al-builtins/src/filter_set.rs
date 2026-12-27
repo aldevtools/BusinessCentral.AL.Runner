@@ -26,6 +26,8 @@ pub struct FilterSet {
     /// The (field, group) of the filters a report's `DataItemTableView` put there ([`FilterSet::note_item_view`]). A copy of
     /// the set carries it.
     item_view: Vec<(usize, i32)>,
+    /// One of those filters is under [`FilterSet::note_unpinned_item_view`]. A copy of the set carries it.
+    item_view_unpinned: bool,
     /// What an XmlPort export notes about the view it gave the record; no state AL can see. A copy of the set carries it.
     pub xport: crate::xport_view::XportNote,
     /// The fields the record of `SetRecord` filters, on the Rec of the page that opened with it, until code writes a filter on one
@@ -111,6 +113,7 @@ impl FilterSet {
         self.items.clear();
         self.keys = None;
         self.item_view.clear();
+        self.item_view_unpinned = false;
         self.xport = Default::default();
         self.set_record_fields = None;
     }
@@ -129,7 +132,24 @@ impl FilterSet {
     /// off a record and gives the same ones back.
     pub fn put_back(&mut self, from: &FilterSet, which: impl Fn(&FieldFilter) -> bool) {
         self.extend(from.iter().filter(|f| which(f)).cloned());
+        self.note_item_view_of(from, which);
+    }
+
+    /// Notes the filters `which` names that are under a note in `from`, with what `from` notes about them.
+    pub fn note_item_view_of(&mut self, from: &FilterSet, which: impl Fn(&FieldFilter) -> bool) {
         self.note_item_view(|f| from.is_item_view(f) && which(f));
+        self.item_view_unpinned |= from.item_view_unpinned;
+    }
+
+    /// Notes that no corpus test pins the filter group of the noted filters for this kind of data item, so that a read of that
+    /// group rests on an assumption (al-vm `reports/item_view.rs` `mark_item_view_read`).
+    pub fn note_unpinned_item_view(&mut self) {
+        self.item_view_unpinned = true;
+    }
+
+    /// Whether the set holds a filter under [`FilterSet::note_unpinned_item_view`].
+    pub fn holds_unpinned_item_view(&self) -> bool {
+        self.item_view_unpinned && !self.item_view.is_empty()
     }
 
     /// Whether `filter`, one of this set, is under a note of [`FilterSet::note_item_view`].
@@ -156,6 +176,7 @@ impl Clone for FilterSet {
             items: self.items.clone(),
             keys: None,
             item_view: self.item_view.clone(),
+            item_view_unpinned: self.item_view_unpinned,
             xport: self.xport.clone(),
             set_record_fields: self.set_record_fields.clone(),
         }
@@ -168,6 +189,7 @@ impl From<Vec<FieldFilter>> for FilterSet {
             items,
             keys: None,
             item_view: Vec::new(),
+            item_view_unpinned: false,
             xport: Default::default(),
             set_record_fields: None,
         }

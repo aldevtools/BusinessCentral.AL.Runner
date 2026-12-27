@@ -85,6 +85,7 @@ mod codeunit_read;
 pub(crate) mod row_source;
 pub(crate) use by_value_view::{
     ByValueCall, EventArg, NextCall, RaiseArgs, RefStep, by_value_mark, default_read_isolation, primary_view,
+    reads_no_view,
 };
 pub(crate) mod appended_key;
 mod no_company;

@@ -96,6 +96,22 @@ pub(crate) fn item_view_apart(r: &RecordState) -> Option<RecordState> {
     Some(s)
 }
 
+/// Record method `method` on `r`. It rests on assumption `report-item-view-filters` where `r` holds the view of a temporary data item
+/// or of one a report extension adds (`FilterSet::note_unpinned_item_view`) and works in the filter group that holds the view, or in
+/// the one that held it before al-runner issue 9960. In every other group the view selects the same rows and does not show.
+pub(crate) fn mark_item_view_read(method: RecordOp, r: &RecordState) {
+    let in_group = matches!(r.filter_group, ITEM_VIEW_GROUP | ITEM_VIEW_APART_GROUP);
+    if in_group && r.filters.holds_unpinned_item_view() && shows_the_group(method) {
+        assume(Assumption::ReportItemViewFilters);
+    }
+}
+
+/// Whether `method` shows or changes the filters of the active group, or gives a result that depends on them.
+fn shows_the_group(method: RecordOp) -> bool {
+    !crate::records::reads_no_view(method)
+        && !matches!(method, RecordOp::FilterGroup | RecordOp::Reset | RecordOp::Clear)
+}
+
 /// The filters a data item holds when its run starts, for a `DataItemTableView` that filters.
 struct StartFilters {
     filters: FilterSet,
@@ -125,10 +141,10 @@ impl StartFilters {
             in_group(set).iter().any(|f| !is_one_of(f, &beside) && !exempt(f))
         };
         let back = beside.iter().any(|f| !is_one_of(f, kept));
-        // An earlier run's own view in `kept` makes way for the same view.
-        let earlier = |f: &FieldFilter| kept.is_item_view(f) && is_one_of(f, &view);
+        // The item's own view, of an earlier run or handed over by a SetTableView, makes way for the same view.
+        let same = |set: &FilterSet, f: &FieldFilter| set.is_item_view(f) && is_one_of(f, &view);
         StartFilters {
-            changed: back || gone(kept, &earlier) || gone(handed, &|_| false),
+            changed: back || gone(kept, &|f| same(kept, f)) || gone(handed, &|f| same(handed, f)),
             changed_of_code: back || gone(kept, &|f| kept.is_item_view(f)) || gone(handed, &|f| handed.is_item_view(f)),
             filters,
             view,
@@ -138,20 +154,21 @@ impl StartFilters {
     /// The same for an own data item of a SaveValues report that no SetTableView gave a view: a filter that code put in
     /// [`ITEM_VIEW_GROUP`] stays beside the view (corpus pull request 2736, "RPT SVS Item Start Tests"
     /// OnInit_Group2_StoredFilterGroup2_Page), and the view's filter replaces the one on its field
-    /// (OnInit_Group2OnViewField_StoredFilterGroup2_Page).
-    fn over(kept: &FilterSet, set: &FilterSet) -> StartFilters {
+    /// (OnInit_Group2OnViewField_StoredFilterGroup2_Page). `code`: `kept` without the stored view the item took at its first use,
+    /// which rests on assumption `report-ext-save-values`.
+    fn over(kept: &FilterSet, code: &FilterSet, set: &FilterSet) -> StartFilters {
         let view = StartFilters::in_group(set);
         let replaced = |f: &FieldFilter| f.group == ITEM_VIEW_GROUP && view.iter().any(|v| v.field == f.field);
-        let changed = kept.iter().any(|f| replaced(f) && !kept.is_item_view(f));
+        let replaces_one = |held: &FilterSet| held.iter().any(|f| replaced(f) && !held.is_item_view(f));
         let mut filters = kept.clone();
         filters.retain(|f| !replaced(f));
         filters.extend(view.iter().cloned());
         filters.note_item_view(|f| is_one_of(f, &view));
         StartFilters {
             filters,
+            changed: replaces_one(code),
+            changed_of_code: replaces_one(kept),
             view,
-            changed,
-            changed_of_code: changed,
         }
     }
 
@@ -191,6 +208,7 @@ impl Session {
                 ..Default::default()
             })));
         }
+        let own = self.without_stored_view(&rec);
         let (filters, kept) = self.set_item_view(&rec, &t, &view)?;
         let mut start = StartFilters {
             filters: kept.clone(),
@@ -202,7 +220,10 @@ impl Session {
             let handed = self.report.handed_filters_of(&rec).cloned();
             let saves = matches!(r, ItemRef::Base(_)) && self.object_saves_values(run.object);
             start = match handed {
-                None if saves => StartFilters::over(&kept, &rec.borrow().filters),
+                None if saves => {
+                    let code = own.map_or_else(|| kept.clone(), |own| own.borrow().filters.clone());
+                    StartFilters::over(&kept, &code, &rec.borrow().filters)
+                }
                 handed => StartFilters::of(&kept, &handed.unwrap_or_default(), &rec.borrow().filters),
             };
             if let Some(earlier) = self.item_view_of(&rec) {
@@ -210,8 +231,12 @@ impl Session {
                 start.changed |= changed;
                 start.changed_of_code |= of_code;
             }
-            if start.changed || !matches!(r, ItemRef::Base(_)) || rec.borrow().temporary {
+            if start.changed {
                 assume(Assumption::ReportItemViewFilters);
+            }
+            // The rows are the same whichever group holds the view, so only a read of the group rests on the assumption.
+            if !matches!(r, ItemRef::Base(_)) || rec.borrow().temporary {
+                start.filters.note_unpinned_item_view();
             }
         }
         rec.borrow_mut().filters = start.filters;
@@ -295,7 +320,10 @@ impl Session {
         if !filters {
             return Ok(false);
         }
-        let start = StartFilters::over(&kept, &rec.borrow().filters);
+        let mut start = StartFilters::over(&kept, &kept, &rec.borrow().filters);
+        if rec.borrow().temporary {
+            start.filters.note_unpinned_item_view();
+        }
         rec.borrow_mut().filters = start.filters;
         Ok(start.changed)
     }
@@ -334,7 +362,7 @@ impl Session {
         }
         let dropped = kept.len() != all;
         let mut kept = FilterSet::from(kept);
-        kept.note_item_view(|f| filters.is_item_view(f));
+        kept.note_item_view_of(&filters, |_| true);
         Ok((kept, dropped))
     }
 

@@ -71,7 +71,7 @@
 use crate::Session;
 use crate::events::{EventKind, Subscriber};
 use crate::records::{FLOWFIELD_KEY, Rec};
-use crate::reports::item_view::{ITEM_VIEW_APART_GROUP, item_view_apart};
+use crate::reports::item_view::{ITEM_VIEW_APART_GROUP, item_view_apart, mark_item_view_read};
 use al_builtins::assumptions::{self, Assumption};
 use al_builtins::native::{Signal, unsupported};
 use al_builtins::record_op::RecordOp;
@@ -321,7 +321,7 @@ impl<'a> ByValueCall<'a> {
 /// Whether record method `method` reads neither the view (filters, key, order) nor the marks of the record it is called on: it
 /// reads or writes the record's own fields or its row by primary key, reads the table's metadata, or names the fields to load.
 /// The one list [`Session::by_value_view_read`] and [`Session::by_value_view_runs`] take.
-pub(super) fn reads_no_view(method: RecordOp) -> bool {
+pub(crate) fn reads_no_view(method: RecordOp) -> bool {
     matches!(
         method,
         RecordOp::Get
@@ -1962,6 +1962,7 @@ impl Session {
             }
             _ => {}
         }
+        mark_item_view_read(method, &rec.borrow());
         let assumed = rec.borrow().view_assumptions.clone();
         if !assumed.is_empty() {
             self.by_value_view_read(method, rec, args, &assumed);
@@ -1987,13 +1988,17 @@ impl Session {
     /// takes the record's buffer (from a Record: corpus:"LT AS GetTable IsDirty"/ReadThenChanged; from a Variant:
     /// corpus:"Test RecRef Variant GetTable"/GetTableFromVariant_CopiesUnsavedBufferValue), and a copy marked [`BY_VALUE_VIEW`] hands
     /// it its mark: the RecordRef answers what reads no view ([`Session::by_value_ref_runs`]) and refuses the rest, as the
-    /// copy does. An assumption the view of `rec` runs through is marked here (main's rule: GetTable reads the view). An xRec
+    /// copy does. An assumption the view of `rec` runs through is marked here (main's rule: GetTable reads the view), also that of a
+    /// data item's view (`reports/item_view.rs` `mark_item_view_read`), whose filter group the receiver can read. An xRec
     /// of a running call takes Rec's view first (`write_call_xrec.rs` `Session::pull_xrec_view`).
     pub(crate) fn by_value_view_into_ref(&self, rec: &Rec) {
         self.pull_xrec_view(rec);
         serve_event_reads(rec);
         self.note_session_company_handed(rec);
         self.mark_view_assumptions(&rec.borrow().view_assumptions);
+        if rec.borrow().filters.holds_unpinned_item_view() {
+            assumptions::assume(Assumption::ReportItemViewFilters);
+        }
     }
 
     /// RecordRef or FieldRef method `method` (`kind`) on a RecordRef whose record `rec` holds the mark of a by-value copy whose
