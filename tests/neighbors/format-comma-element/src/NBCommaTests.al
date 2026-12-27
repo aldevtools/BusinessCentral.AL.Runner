@@ -190,9 +190,9 @@ codeunit 79800 "NB Comma Tests"
     end;
 
     [Test]
-    procedure Time_NumberCodesText()
+    procedure Time_InvalidCodeText()
     begin
-        Same('<Integer><Decimals>', RefusedString(143059.123T, '<Integer><Comma,,><Decimals>'));
+        Same('<Foo>', RefusedString(143059.123T, '<Foo><Comma,.>'));
     end;
 
     [Test]

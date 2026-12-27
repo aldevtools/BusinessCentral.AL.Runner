@@ -512,7 +512,11 @@ fn with_elements(
         }
         out => {
             pinned |= pinned_time(k, &stripped, &elements);
-            out
+            // The error names the string as given (FormatCommaMore.al:118-123); no cell has its text on a Time.
+            match out {
+                Err(e) if e.starts_with(INVALID_FORMAT_MARK) && k != Kind::Time => invalid(),
+                out => out,
+            }
         }
     };
     if !pinned {
@@ -586,7 +590,7 @@ mod tests {
     fn an_element_sets_the_point_of_the_code_before_it() {
         let en = Session(1033, None);
         for (template, want) in [
-            ("<Precision,2:3><Sign><Integer><Comma,,><Decimals>", "1234.5"),
+            ("<Precision,2:3><Sign><Integer><Comma,,><Decimals>", "1234.50"),
             ("<Sign><Integer Thousand><Decimals><Comma,;><Comma,,>", "1,234,5"),
             ("<Integer><Decimals><Comma,;><Decimals><Comma,,>", "1234;5,5"),
             ("<Sign><Integer Thousand><Decimals> EUR<Comma,,>", "1,234.5 EUR"),
@@ -598,7 +602,6 @@ mod tests {
             ),
             ("<Sign><Integer Thousand><1000Character,.><Decimals><Comma,,>", "1.234,5"),
         ] {
-            let want = if template.starts_with("<Precision") { "1234.50" } else { want };
             assert_eq!(assumed(&dec("1234.5"), template, &en), Some(Ok(want.into())), "{template}");
         }
         // The point of a code further back, and a character that is not one: refused, and the error.
@@ -637,8 +640,8 @@ mod tests {
         }
         let time = Value::Time(52_259_124);
         assert_eq!(
-            run(&time, 0, "<Integer><Comma,,><Decimals>", (0, false), &en),
-            Some(Err(format!("{INVALID_FORMAT_MARK}<Integer><Decimals>")))
+            run(&time, 0, "<Foo><Comma,.>", (0, false), &en),
+            Some(Err(format!("{INVALID_FORMAT_MARK}<Foo>")))
         );
     }
 
