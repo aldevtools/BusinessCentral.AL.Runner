@@ -2272,6 +2272,10 @@ fn al0122_result_of_a_try_function_of_a_table_extension() {
     assert_eq!(of(&[&with("local", "T")]), none_message);
     let other = "table 50009 O { fields { field(1; K; Integer) { } } } tableextension 50009 OE extends O { [TryFunction] procedure TryIt() begin end; }";
     assert_eq!(of(&[&with("", "O"), other]), none_message);
+    // Not measured either: a public one of an extension in another app. The table's own function compiled before.
+    let in_dependency = |sources: &str| messages_with_dependency(&[&caller], sources);
+    assert_eq!(in_dependency(&format!("{table} {public}")), none_message);
+    assert!(in_dependency(table_try).is_empty());
 }
 
 // TestType on a Test codeunit compiles on BC (corpus:"LT X Iso None",
