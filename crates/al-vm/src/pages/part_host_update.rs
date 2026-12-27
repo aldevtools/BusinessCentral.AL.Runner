@@ -364,6 +364,16 @@ impl Session {
         version
     }
 
+    /// The scan's OnValidate starts: a save the page made before it is not the validation's.
+    pub(super) fn note_saved_scan_validating(&self, st: &St) {
+        if !matches!(st.borrow().saved_scan, Some(SavedScan::Writing(_))) {
+            return;
+        }
+        if let Some(version) = self.page_row_version(st) {
+            st.borrow_mut().saved_scan = Some(SavedScan::Writing(version));
+        }
+    }
+
     /// `CurrPage.Update` on a page whose scan is running. Only a row the validation already stored counts: the page's
     /// own save after the trigger is not the measured `Modify`.
     pub(super) fn note_saved_scan_update(&self, st: &St) {
