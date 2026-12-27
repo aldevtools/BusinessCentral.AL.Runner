@@ -88,10 +88,29 @@ page 50903 "SPF Card"
     }
 }
 
+page 50905 "SPF Date Card"
+{
+    PageType = Card;
+    SourceTable = "SPF Host";
+    layout
+    {
+        area(Content) { field(Id; Rec.Id) { ApplicationArea = All; } }
+        area(FactBoxes)
+        {
+            part(Box; "SPF Part")
+            {
+                SubPageLink = Id = field(Id), "Date Filter" = field("Date Filter");
+                ApplicationArea = All;
+            }
+        }
+    }
+}
+
 codeunit 50904 C
 {
     var
         P: TestPage "SPF Card";
+        Q: TestPage "SPF Date Card";
 
     local procedure Add(No: Integer; Dim: Code[10]; Posted: Date; Num: Integer; Kind: Enum "SPF Kind"; Amount: Integer)
     var
@@ -161,14 +180,29 @@ codeunit 50904 C
         exit(Read());
     end;
 
+    procedure DateOnlyRange(): Text
+    var
+        H: Record "SPF Host";
+    begin
+        Open(H);
+        H.SetRange("Date Filter", DMY2Date(1, 2, 2024), DMY2Date(1, 3, 2024));
+        exit(OpenDateCard(H));
+    end;
+
     procedure BlankDateFilter(): Text
     var
         H: Record "SPF Host";
     begin
         Open(H);
         H.SetRange("Date Filter", 0D);
-        Page.Run(Page::"SPF Card", H);
-        exit(Read());
+        exit(OpenDateCard(H));
+    end;
+
+    local procedure OpenDateCard(var H: Record "SPF Host"): Text
+    begin
+        Q.Trap();
+        Page.Run(Page::"SPF Date Card", H);
+        exit(Q.Box.Total.Value() + '[' + Q.Box.Filters.Value() + ']');
     end;
 
     procedure IntegerAndEnum(): Text
@@ -240,9 +274,9 @@ fn a_filter_set_on_the_open_page_reaches_the_part() {
 }
 
 /// BC differs by version here (corpus PR 2983 Date_BlankValue: the 28 series passes the filter `''`, the 29 series none), so a
-/// blank Date filter keeps the answer of before.
+/// blank Date filter keeps the answer of before. The card links no other FlowFilter, so the mark tells the two paths apart.
 #[test]
 fn a_blank_date_filter_is_not_served() {
-    let (out, flagged) = run("BlankDateFilter");
-    assert!(!flagged, "{out}");
+    assert!(run("DateOnlyRange").1);
+    assert_eq!(run("BlankDateFilter"), ("1000[Id: H, Date Filter: '']".into(), false));
 }
