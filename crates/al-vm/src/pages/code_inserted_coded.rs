@@ -578,6 +578,7 @@ impl Session {
             let part_object = part.borrow().object as usize;
             let part_page = page_of(&engine, part);
             let mut names: Vec<&str> = part_page.triggers.iter().map(|(n, _)| n.as_str()).collect();
+            names.extend(row_event_without_trigger::applies(&engine, part_object).then_some("onaftergetrecord"));
             names.sort_unstable();
             let part_controls = part_page.controls.iter().all(|c| {
                 let place = match c.kind {

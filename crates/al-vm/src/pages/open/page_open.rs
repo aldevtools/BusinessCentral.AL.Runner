@@ -991,6 +991,7 @@ impl Session {
         page.triggers
             .iter()
             .any(|(n, _)| open || (n != "oninit" && n != "onopenpage"))
+            || self.declares(st, "onaftergetrecord")
             || !page.extensions.is_empty()
             || !page.ext_triggers.is_empty()
             || page
