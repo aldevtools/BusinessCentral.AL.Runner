@@ -137,4 +137,20 @@ codeunit 70190 "RecRef Reach Tests"
     begin
         if R.Get('B') then;
     end;
+
+    [Test]
+    procedure VirtualTable()
+    var
+        R: Record "Open VirtualTable";
+    begin
+        if R.Get('B') then;
+    end;
+
+    [Test]
+    procedure PlatformTable()
+    var
+        R: Record "Open PlatformTable";
+    begin
+        if R.Get('B') then;
+    end;
 }
