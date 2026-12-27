@@ -1,0 +1,1 @@
+The new path needs a dependency package without AL source (a binary .app), which an app folder cannot hold; crates/alrunner-cli/tests/cli/dependencies.rs (symbols_only) builds such packages. Without one, every value and reason is as before.
