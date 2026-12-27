@@ -10,6 +10,7 @@
 
 use super::pinned_shape::TestCall;
 use super::*;
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::PageMethod;
 
 impl Session {
@@ -57,14 +58,13 @@ impl Session {
         Ok(false)
     }
 
-    /// The measured shape (corpus:"PAG DocumentFlowField Tests"/CalculatedFieldDoesNotSaveStaleDocument, action
-    /// corpus:pageextension:"Action Header Ext"/WriteCommittedDescription, page ...51721.al:7-23): a top-level Document without parts, opened by the test with OpenView
-    /// (not switched by the View action, not trapped, not modal), not edited, and no OnModifyRecord in the page or an
-    /// extension and no subscriber to it. The action changed only FlowFields of Rec, with CalcFields (not by assignment),
-    /// left no uncommitted write, and the stored row differs from the one the page read. The test's calls on the page are
-    /// exactly GoToRecord and the running Invoke, with no store write between them (`test_calls_all_succeeded`), so the
-    /// stored row still was the one GoToRecord read when the action started, and the action committed its write through
-    /// another buffer.
+    /// After an action the client saves the row only when a stored field of Rec differs from its value when the action
+    /// started; a FlowField never counts, whether calculated or assigned. Served (corpus:"PAG DocumentFlowField Tests"/CalculatedFieldDoesNotSaveStaleDocument,
+    /// pageextension 51721; document-part-action-calculated-field-not-dirty): a top-level Document opened by the test (not
+    /// switched by the View action, not trapped, not modal), with or without parts, with no OnModifyRecord and no
+    /// subscriber to it, no uncommitted write, and Rec not temporary. The test's calls are GoToRecord and the running
+    /// Invoke in View mode, or GoToRecord, one SetValue (saved before the action) and Invoke in Edit mode. Every stored
+    /// field of Rec equals `before`, a FlowField differs, and the stored row differs from `before`.
     fn document_view_action_only_changed_flowfields(
         &mut self,
         st: &St,
@@ -72,12 +72,12 @@ impl Session {
         before: &[Value],
     ) -> Result<bool, Signal> {
         let state = st.borrow();
-        if state.mode != PageMode::View
+        let edit = state.mode == PageMode::Edit;
+        if !(edit || state.mode == PageMode::View)
             || !state.opened_by_test
             || state.mode_switched_since_open
             || state.caught_by_trap
             || state.modal
-            || !state.parts.is_empty()
             || state.host.is_some()
             || self.engine.object_facts[state.object as usize].page_type != Some(ir::PageType::Document)
             || !self.tx.open.writes.is_empty()
@@ -85,13 +85,26 @@ impl Session {
             return Ok(false);
         }
         let object = state.object as usize;
+        let has_parts = !state.parts.is_empty();
         drop(state);
         let measured_calls = Self::test_calls_all_succeeded(st).is_some_and(|calls| {
-            calls.as_slice()
-                == [
-                    TestCall::Page(PageMethod::GoToRecord),
-                    TestCall::Other(PageMethod::Invoke),
-                ]
+            matches!(
+                (edit, calls.as_slice()),
+                (
+                    false,
+                    [
+                        TestCall::Page(PageMethod::GoToRecord),
+                        TestCall::Other(PageMethod::Invoke)
+                    ]
+                ) | (
+                    true,
+                    [
+                        TestCall::Page(PageMethod::GoToRecord),
+                        TestCall::Write(_),
+                        TestCall::Other(PageMethod::Invoke)
+                    ]
+                )
+            )
         });
         if !measured_calls {
             return Ok(false);
@@ -107,7 +120,6 @@ impl Session {
         };
         let current = rec.borrow();
         if current.temporary
-            || current.assigned
             || current.fields.len() != before.len()
             || table.fields.len() != before.len()
         {
@@ -133,6 +145,11 @@ impl Session {
                 changed_flowfield = true;
             }
         }
-        Ok(changed_flowfield && stored_changed)
+        let served = changed_flowfield && stored_changed;
+        // A View-mode page without parts and an unassigned Rec is the pinned shape itself.
+        if served && (edit || has_parts || current.assigned) {
+            assume(Assumption::DocumentPartActionCalculatedFieldNotDirty);
+        }
+        Ok(served)
     }
 }
