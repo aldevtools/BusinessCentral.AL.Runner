@@ -2111,13 +2111,7 @@ impl Session {
                         }
                         if !same_key {
                             self.propagate_rename(rec, &t, &refs, &old_fields, &row, from_al && !result_used)?;
-                            // The platform moves the record's links with system rights: a set without any grant on
-                            // Record Link renames (corpus:"LT Y19 Perm Writes"
-                            // Y19_P1_Rename, rename_rim), so the session's sets do not apply here (ADR-062).
-                            let sets = self.permissions.take();
-                            let moved = self.move_record_links(&t, rec, &old_fields);
-                            self.permissions = sets;
-                            moved?;
+                            self.move_record_links(&t, rec, &old_fields)?;
                         }
                         self.rename_view_back(rec, &xrec, view);
                         self.run_ext_trigger(&t, "OnAfterRename", rec, Some(&xrec))?;

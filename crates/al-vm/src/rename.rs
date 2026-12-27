@@ -390,22 +390,18 @@ impl Session {
             let Some(child) = self.engine.tables[r.table].clone() else {
                 continue;
             };
-            let cx = self.cx_for(rec, &child)?;
-            // The rename of a row of a table that is not per company reaches the referencing rows of
-            // every company (the file header of corpus:"Test Company Rename Cascade"); only the record's own
-            // company is walked here, so rows of another company are refused.
-            if !t.per_company
-                && child.per_company
-                && self
-                    .store
-                    .companies_with_rows(child.object)
-                    .iter()
-                    .any(|c| !c.eq_ignore_ascii_case(&cx.company))
-            {
-                return unsupported(format!(
-                    "Rename of {}: {} holds rows in another company, which the rename must also walk (not modelled)",
-                    t.name, child.name
-                ));
+            let own = self.cx_for(rec, &child)?;
+            // The rename of a row of a table that is not per company reaches the referencing rows of every company
+            // (assumption `rename-shared-row-walks-every-company`, corpus PR 2687; the file header of
+            // corpus:"Test Company Rename Cascade" for the Company table). The record's company is walked first.
+            let mut others = Vec::new();
+            if !t.per_company && child.per_company {
+                others = self.store.companies_with_rows(child.object);
+                others.retain(|c| !c.eq_ignore_ascii_case(&own.company));
+                others.sort();
+            }
+            if !others.is_empty() {
+                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::RenameSharedRowWalksEveryCompany);
             }
             if !self.engine.field_facts[r.table][r.pos].validate_relation {
                 continue;
@@ -422,6 +418,13 @@ impl Session {
             {
                 (Ok(o), Ok(n)) => (o, n),
                 (old_value, new_value) => {
+                    // What the other companies' rows do with a key that does not convert is not measured.
+                    if !others.is_empty() {
+                        return unsupported(format!(
+                            "Rename of {}: {} holds rows in another company and the key does not convert to it (not pinned)",
+                            t.name, child.name
+                        ));
+                    }
                     // Owned by `rename_short_field.rs`: a measured skip, the measured error, or a refusal.
                     let call = RenameCall {
                         rec,
@@ -431,11 +434,34 @@ impl Session {
                         new_converts: new_value.is_ok(),
                         statement_from_al,
                     };
-                    self.rename_unconvertible_reference(&cx, t, &child, r, &call)?;
+                    self.rename_unconvertible_reference(&own, t, &child, r, &call)?;
                     continue;
                 }
             };
-            for row in self.rows_that_follow(&cx, t, &child, r, old_value, new)? {
+            let others = others
+                .into_iter()
+                .map(|c| self.cx_in((c != *self.cx.company).then_some(c.as_str()), false, &child))
+                .collect::<Result<Vec<_>, _>>()?;
+            for cx in std::iter::once(own).chain(others) {
+                self.follow_rows(&cx, t, &child, r, (old_value.clone(), new_value.clone()), new)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Rewrites the rows of `child` in the company of `cx` that hold `old_value` and follow the rename to `new`.
+    fn follow_rows(
+        &mut self,
+        cx: &al_data::AccessContext,
+        t: &TableDef,
+        child: &TableDef,
+        r: &RenameRef,
+        (old_value, new_value): (Value, Value),
+        new: &[Value],
+    ) -> Result<(), Signal> {
+        // The company of a row as a record variable holds it: none for the session's.
+        let company = (cx.company != self.cx.company).then(|| cx.company.to_string());
+        for row in self.rows_that_follow(cx, t, child, r, old_value, new)? {
                 let old_pk = child.primary_key(&row);
                 let mut changed = row.clone();
                 changed[r.pos] = new_value.clone();
@@ -448,20 +474,21 @@ impl Session {
                     self.tx.open.row_versions.handed_out += 1;
                     self.tx.open.row_versions.last = self.next_row_version;
                     if let Value::BigInteger(stored) = row[i] {
-                        self.note_followed_row_kept(child.object, &None, (stored, self.next_row_version));
+                        self.note_followed_row_kept(child.object, &company, (stored, self.next_row_version));
                     }
                     changed[i] = Value::BigInteger(self.next_row_version);
                 }
-                self.stamp_row_modified(&child, &mut changed);
-                let changed = self.stored_view(&child, &changed);
+                self.stamp_row_modified(child, &mut changed);
+                let changed = self.stored_view(child, &changed);
                 // The write gives the related row the stamp's write mark (`row_writes.rs`).
                 self.store.mark_next_write(mark);
                 let in_key = child.keys[0].contains(&r.pos);
                 let after = self.cap_row_copy(&changed);
+                let moved = in_key.then(|| changed.clone());
                 let done = if in_key {
                     match self
                         .store
-                        .rename(&cx, &child, &old_pk, changed)
+                        .rename(cx, child, &old_pk, changed)
                         .map_err(|e| Signal::unsupported(format!("{e}")))?
                     {
                         RenameOutcome::Renamed => true,
@@ -471,7 +498,7 @@ impl Session {
                 } else {
                     matches!(
                         self.store
-                            .modify(&cx, &child, changed)
+                            .modify(cx, child, changed)
                             .map_err(|e| Signal::unsupported(format!("{e}")))?,
                         WriteOutcome::Done | WriteOutcome::NotFound
                     )
@@ -482,9 +509,12 @@ impl Session {
                         t.name, child.name
                     ));
                 }
-                self.cap_related_row(&child, &row, after, in_key);
+                self.cap_related_row(child, &row, after, in_key);
+                if let Some(moved) = moved {
+                    let of = child.per_company.then(|| cx.company.to_string());
+                    self.move_followed_row_links(child, r.table, (&row, &moved), of)?;
+                }
             }
-        }
         Ok(())
     }
 }
