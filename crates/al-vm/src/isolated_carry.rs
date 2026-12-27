@@ -59,6 +59,9 @@ impl Session {
     /// - set in the OnRun trigger: Module or Company scope, absent at `start` (corpus-pr2941:"LT ISC Hub Reader");
     /// - deleted in the OnRun trigger: Module scope, present at `start` (the same codeunit).
     ///
+    /// The body of OnRun is not read: a later codeunit finds what one run did, also where a second run would differ
+    /// (corpus-pr2941:"LT IRR Run Reader").
+    ///
     /// A set counts as a `Set` (not `SetEncrypted`) of a value that is not a SecretText. BC keeps the key for every value
     /// type that compiles, a Guid as `Format(Guid)` (assumption `disabled-test-isolated-key-next-codeunit`).
     pub fn isolated_keys_followed(&self, start: &Baseline) -> BTreeSet<Slot> {

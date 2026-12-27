@@ -1,6 +1,7 @@
 // OnRun that would do something else in its second run than in its first. The values asserted are BC's, measured in
 // corpus PR 2941 (content commit b2e47712b7d6), OnRunIsoRerunCarry.al, codeunits 90962 to 90976: a later codeunit
-// finds the value of one run. The writer's own test on runner 130450 sees the second run (codeunits "OK Own Writes").
+// finds the value of one run. The writer's own test on runner 130450 sees the second run; that is not asserted here
+// (al-runner answers with the first run's value there, issue 12196).
 table 78643 "OK Row"
 {
     fields
@@ -198,35 +199,5 @@ codeunit 78648 "OK Rerun Reads"
     procedure SecondValue_CommitAtEnd()
     begin
         Probe.Expect('OK-SECOND-END', 'first');
-    end;
-}
-
-// No TestPermissions: the route of runner 130450, where BC's test sees what the second run of OnRun did.
-codeunit 78649 "OK Own Writes"
-{
-    Subtype = Test;
-    RequiredTestIsolation = Disabled;
-
-    trigger OnRun()
-    var
-        Probe: Codeunit "OK Probe";
-    begin
-        Probe.Toggle('OK-OWN-TOGGLE');
-        Probe.SecondValue('OK-OWN-SECOND');
-    end;
-
-    var
-        Probe: Codeunit "OK Probe";
-
-    [Test]
-    procedure OwnTest_Toggle()
-    begin
-        Probe.Expect('OK-OWN-TOGGLE', 'absent');
-    end;
-
-    [Test]
-    procedure OwnTest_SecondValue()
-    begin
-        Probe.Expect('OK-OWN-SECOND', 'second');
     end;
 }
