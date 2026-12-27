@@ -203,10 +203,7 @@ impl Session {
         };
         // A negated sum holds the value too: the new row takes the difference with the sign turned, so `-sum` is the value
         // afterwards (corpus:"FFM Ops Tests"/FlowFieldValidate_ValueAndTrigger_Group1 NSumF: Validate with 5.5, CalcFields gives 5.5;
-        // al-runner issue 7422). A value and a sum that are both not 0: corpus PR 2715.
-        if calc.negate && !cur.is_zero() && !new.is_zero() {
-            assume(Assumption::FlowfieldSumValidateRules);
-        }
+        // al-runner issue 7422), also when the value and the sum are both not 0 (corpus:"FFM NSum Tests"/NSum_SumThree_ValidateEight).
         let diff = if calc.negate { *cur - *new } else { *new - *cur };
         // No row when the value is the sum already (corpus:"LT DI FW Write Tests"/DI_ValidateSumFlowFieldSourceRow `p1 same src`).
         if !diff.is_zero() {

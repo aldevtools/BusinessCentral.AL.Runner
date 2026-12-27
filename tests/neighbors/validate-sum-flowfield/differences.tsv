@@ -4,7 +4,7 @@ NVS Tests::ConstCondition	ASSUMED flowfield-sum-validate-rules,ran-after-refused
 NVS Tests::FilterNotEqualError	ASSUMED flowfield-sum-validate-rules,ran-after-refused-step (corpus PR 2715, 2687)
 NVS Tests::FilterRange	ASSUMED flowfield-sum-validate-rules,ran-after-refused-step (corpus PR 2715, 2687)
 NVS Tests::FlowFilterAlternatives	ASSUMED flowfield-sum-validate-rules,ran-after-refused-step (corpus PR 2715, 2687)
-NVS Tests::NegatedBothNotZero	ASSUMED flowfield-sum-validate-rules (corpus PR 2715, 2687)
+NVS Tests::NegatedBothNotZero	PINNED corpus:"FFM NSum Tests"/NSum_SumThree_ValidateEight
 NVS Tests::PlainEmptySource	ASSUMED flowfield-sum-validate-rules (corpus PR 2715, 2687)
 NVS Tests::TemporaryParent	ASSUMED flowfield-sum-validate-rules (corpus PR 2715, 2687)
 NVS Tests::WholeNumberSum	ASSUMED flowfield-sum-validate-rules,ran-after-refused-step (corpus PR 2715, 2687)
