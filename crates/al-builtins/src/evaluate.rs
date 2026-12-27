@@ -14,6 +14,7 @@ use duration::duration;
 mod option_blank;
 mod option_text;
 mod platform_options;
+mod separated_time;
 mod short_us_date;
 mod table_filter_names;
 mod table_filter_value;
@@ -1294,9 +1295,12 @@ fn time(text: &str, number: i64) -> Result<Parsed, Signal> {
         None
     };
     let Some((mut h, m, s, f)) = nums else {
-        return unsupported(format!(
-            "Evaluate of `{text}` into Time (form not pinned by the corpus)"
-        ));
+        return match (number == 0).then(|| separated_time::separated_time(t)).flatten() {
+            Some(parsed) => Ok(parsed),
+            None => unsupported(format!(
+                "Evaluate of `{text}` into Time (form not pinned by the corpus)"
+            )),
+        };
     };
     if let Some(pm) = meridiem {
         // `0:30:00 AM` is 00:30:00 and `13:00:00 PM` is rejected (corpus:"LT AJ Scalars"/QR_Evaluate_Time_NarrowNoBreakSpace); an hour
