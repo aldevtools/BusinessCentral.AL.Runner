@@ -15,3 +15,4 @@ HR Tests::NewNewAfterAFullLoadRefresh	REFUSED CurrPage.Update on a page that sho
 HR Tests::TypedValueAfterAFullLoadRefresh	REFUSED CurrPage.Update on a page that shows no row
 HR Move Tests::FirstDropsToARow_TheNextRowStays	ASSUMED list-header-filter-new-line (corpus PR 2937) served on the 28 series (cell q_RC_3_R23N_FNN of the standalone run), refused where Next does not stay on the left row
 HR Move Tests::NextOntoARowAfterADrop	ASSUMED list-header-filter-new-line (corpus PR 2937) served on the 28 series (cell q_RC_3_R23N_FNN of the standalone run), refused where Next does not stay on the left row
+HR Move Tests::FirstDropsThreeRowsToTheStoredRow	ASSUMED list-header-filter-new-line (corpus PR 2937) served on the 28 series (cell q_NRC_3_R0N_FNN of the standalone run), refused where Next does not stay on the left row

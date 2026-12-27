@@ -113,6 +113,82 @@ page 50160 "HR Ranked"
         BatchFilter: Integer;
 }
 
+page 50163 "HR Ranked New"
+{
+    PageType = List;
+    SourceTable = "HR Ranked Row";
+    DelayedInsert = true;
+
+    layout
+    {
+        area(Content)
+        {
+            field(BatchCtl; BatchFilter)
+            {
+                trigger OnValidate()
+                begin
+                    FilterRows();
+                    CurrPage.Update(false);
+                end;
+            }
+            repeater(Lines)
+            {
+                field(NoCtl; Rec."No.") { }
+                field(NoteCtl; Rec.Note) { }
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(KeepOnlyStored)
+            {
+                trigger OnAction()
+                begin
+                    Rec."No." := 'K001A';
+                    Rec.Batch := 1;
+                    Rec.Note := 'x';
+                    CurrPage.SaveRecord();
+                    Rec.SetRange(Rank, 0);
+                end;
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        FilterRows();
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Trace.Row('R', Rec."No.");
+    end;
+
+    trigger OnNewRecord(BelowxRec: Boolean)
+    begin
+        Trace.Row('N', Rec."No.");
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    begin
+        Trace.Row('C', Rec."No.");
+    end;
+
+    local procedure FilterRows()
+    begin
+        Rec.FilterGroup(2);
+        Rec.SetRange(Batch, BatchFilter);
+        Rec.FilterGroup(0);
+    end;
+
+    var
+        Trace: Codeunit "HR Move Trace";
+        BatchFilter: Integer;
+}
+
 page 50161 "HR Typed Quiet"
 {
     PageType = List;
@@ -273,6 +349,21 @@ codeunit 50161 "HR Move Tests"
         Trace.Take();
         P.First();
         Check(P.NoCtl.Value() + ':' + Trace.Take(), 'K002:RK001;RK002;RK002;CK002;');
+    end;
+
+    [Test]
+    procedure FirstDropsThreeRowsToTheStoredRow()
+    var
+        P: TestPage "HR Ranked New";
+        Trace: Codeunit "HR Move Trace";
+    begin
+        Seed(1);
+        P.OpenEdit();
+        P.BatchCtl.SetValue(1);
+        P.KeepOnlyStored.Invoke();
+        Trace.Take();
+        P.First();
+        Check(P.NoCtl.Value() + ':' + Trace.Take(), 'K001A:RK001;RK002;RK003;RK001A;RK001A;CK001A;');
     end;
 
     [Test]

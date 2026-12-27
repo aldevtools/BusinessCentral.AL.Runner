@@ -98,7 +98,7 @@ impl Session {
     /// | Previous | the first place | false, nothing runs; refused after a move dropped a row |
     /// | Previous | another place | lands on the one before; the line shows twice |
     /// | First | the first place | nothing runs; true on a row |
-    /// | First | another place | lands on the first; the line shows twice, then the answer is false |
+    /// | First | another place | lands on the first; the line shows twice, then the answer is false; a drop may refuse it (`land`) |
     /// | Last | the end is known | the line shows once from a row, twice from the line, then lands on the last row |
     /// | Last | the end is not known | loads the rows after the last one held, the line shows once, then lands on the last row |
     pub(super) fn list_move(
@@ -180,7 +180,8 @@ impl Session {
                     return unsupported(UPDATE_ON_NO_ROW);
                 }
                 let first_drops = how == PageMethod::First && list.items.len() < len;
-                if first_drops && !self.stays_on_left_row() && !self.only_row_of_the_view(st, list, to)? {
+                let one_held_drop = len == list.items.len() + 1 && list.stored.is_none();
+                if first_drops && !self.stays_on_left_row() && !(one_held_drop && self.only_row_of_the_view(st, list, to)?) {
                     return unsupported(UPDATE_ON_NO_ROW);
                 }
                 Self::leaves_line(st);
@@ -220,8 +221,10 @@ impl Session {
     }
 
     /// Whether the row of place `at` is the only row of the list that the view has, with the end of the view known. A First
-    /// that drops its way to a row reads the same on every measured version only then (the q_*R2*_FNN cells); with a second
-    /// such row the 29 series reads more rows or lands on another one (the q_*R23*_FNN and q_NRC_3_R0B_FNN cells).
+    /// that drops its way to a row reads the same on every measured version only when it drops one row and lands on such a
+    /// row, a held one (the q_*R2*_FNN cells). With a second row of the view the 29 series reads more rows or lands on
+    /// another one (the q_*R23*_FNN and q_NRC_3_R0B_FNN cells). With three rows dropped before the stored row the 28 series
+    /// reads all three and the 29 series none of them (the q_NRC_3_R0N_FNN, R0S and R0D cells).
     fn only_row_of_the_view(&mut self, st: &St, list: &ClientList, at: usize) -> Result<bool, Signal> {
         let rec = self.page_rec(st);
         for (place, item) in list.items.iter().enumerate() {
