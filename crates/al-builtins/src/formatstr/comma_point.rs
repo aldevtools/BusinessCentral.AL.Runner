@@ -611,6 +611,37 @@ mod tests {
         );
     }
 
+    /// BC names the string as it was given, with its elements (FormatCommaMore.al:118-123, FormatCommaFormatString.al:147-152
+    /// and :210-215). A Time has no such cell: its text names the string without the elements.
+    #[test]
+    fn the_error_names_the_string_with_its_elements() {
+        let en = Session(1033, None);
+        let day = crate::format::day_from_civil(2026, 6, 15);
+        let stamp = Value::DateTime((i64::from(day) - 1) * 86_400_000 + 13 * 3_600_000 + 1);
+        for (v, template) in [
+            (Value::BigInteger(1234567890123), "<Integer Thousand><Comma,.><Decimals>"),
+            (Value::Duration(3_723_000), "<Integer Thousand><Comma,.><Decimals>"),
+            (Value::Duration(3_723_000), "<Integer><Comma,,><Decimals>"),
+            (stamp.clone(), "<Integer Thousand><Comma,.><Decimals>"),
+            (stamp.clone(), "<Integer><Comma,,><Decimals>"),
+            (Value::Date(day, false), "<Sign><Integer><Decimals><Comma,,>"),
+            (Value::Date(day, false), "<Decimals><Comma,.>"),
+            (Value::Text("a".into()), "<Integer><Comma,.><Decimals>"),
+        ] {
+            assert_eq!(
+                run(&v, 0, template, (0, false), &en),
+                Some(Err(format!("{INVALID_FORMAT_MARK}{template}"))),
+                "{template} on {}",
+                v.describe()
+            );
+        }
+        let time = Value::Time(52_259_124);
+        assert_eq!(
+            run(&time, 0, "<Integer><Comma,,><Decimals>", (0, false), &en),
+            Some(Err(format!("{INVALID_FORMAT_MARK}<Integer><Decimals>")))
+        );
+    }
+
     /// Two strings keep main's `.` under a report region.
     #[test]
     fn a_point_before_the_decimals_stays_under_a_region() {
