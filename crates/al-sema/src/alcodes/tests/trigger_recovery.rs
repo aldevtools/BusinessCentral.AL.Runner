@@ -36,11 +36,25 @@ const NOTHING: &[&str] = &[];
 #[test]
 fn only_the_slot_after_the_keyword_is_an_id() {
     let page = "page 50001 P { layout { area(Content) { } } }\n";
-    assert_eq!(found(&format!("{page}pageextension X extends 50001 {{ }}")), ["2:15 AL0114"]);
-    assert_eq!(found(&format!("{page}pageextension X extends P {{ }}")), ["2:15 AL0114"]);
-    assert_eq!(found(&format!("{page}pageextension 50002 X extends 50001 {{ }}")), NOTHING);
+    assert_eq!(
+        found(&format!("{page}pageextension X extends 50001 {{ }}")),
+        ["2:15 AL0114"]
+    );
+    assert_eq!(
+        found(&format!("{page}pageextension X extends P {{ }}")),
+        ["2:15 AL0114"]
+    );
+    assert_eq!(
+        found(&format!("{page}pageextension 50002 X extends 50001 {{ }}")),
+        NOTHING
+    );
     assert_eq!(found("codeunit \"50110\" { }"), ["1:10 AL0114"]);
-    assert_eq!(found("enum E implements I { value(0; A) { Implementation = I = C; } }\ninterface I { }\ncodeunit 50000 C implements I { }"), ["1:6 AL0114"]);
+    assert_eq!(
+        found(
+            "enum E implements I { value(0; A) { Implementation = I = C; } }\ninterface I { }\ncodeunit 50000 C implements I { }"
+        ),
+        ["1:6 AL0114"]
+    );
     // The compiler gives AL0103 at the number, which is another rule's.
     let too_large = found("codeunit 99999999999999999999 X { }");
     assert!(!too_large.contains(&"1:10 AL0114".to_string()), "{too_large:?}");
@@ -49,7 +63,11 @@ fn only_the_slot_after_the_keyword_is_an_id() {
 // A quoted name is compared with its quotes, and `Variable::Event` is no name.
 #[test]
 fn a_quoted_trigger_name_is_no_trigger_of_the_list() {
-    let codeunit = |name: &str| found(&format!("codeunit 50010 X\n{{\n    trigger {name}()\n    begin\n    end;\n}}"));
+    let codeunit = |name: &str| {
+        found(&format!(
+            "codeunit 50010 X\n{{\n    trigger {name}()\n    begin\n    end;\n}}"
+        ))
+    };
     assert_eq!(codeunit("\"OnRun\""), ["3:13 AL0162"]);
     assert_eq!(codeunit("\"Timer::Elapsed\""), ["3:13 AL0162"]);
     assert_eq!(codeunit("onrun"), NOTHING);
@@ -83,8 +101,14 @@ fn an_enum_ends_at_the_first_member_out_of_place() {
 fn a_trigger_after_the_end_of_the_object_is_not_judged() {
     let page = |members: &str| format!("page 50010 X\n{{\n    layout {{ area(Content) {{ }} }}\n{members}}}");
     let late = "    Caption = 'x';\n";
-    assert_eq!(found(&page(&format!("{T}{late}"))), ["4:13 AL0162", "5:5 AL0104", "5:5 AL0198"]);
-    assert_eq!(found(&page(&format!("    actions {{ }}\n{late}{T}"))), ["5:5 AL0104", "5:5 AL0198"]);
+    assert_eq!(
+        found(&page(&format!("{T}{late}"))),
+        ["4:13 AL0162", "5:5 AL0104", "5:5 AL0198"]
+    );
+    assert_eq!(
+        found(&page(&format!("    actions {{ }}\n{late}{T}"))),
+        ["5:5 AL0104", "5:5 AL0198"]
+    );
     let both = page(&format!("{T}    actions {{ }}\n    trigger OnBar() begin end;\n"));
     assert_eq!(found_for(28, &both), ["4:13 AL0162", "5:5 AL0104", "5:5 AL0198"]);
     assert_eq!(found_for(29, &both), ["4:13 AL0162", "5:5 AL0926"]);
@@ -102,7 +126,11 @@ fn a_misplaced_section_skips_only_the_body_it_lies_in() {
 // An enum value by its name alone, bare or quoted, and one with an empty slot.
 #[test]
 fn an_enum_value_without_a_number() {
-    let value = |args: &str| found(&enumeration(&format!("    value({args}) {{ }}\n    value(9; Z) {{ }}\n")));
+    let value = |args: &str| {
+        found(&enumeration(&format!(
+            "    value({args}) {{ }}\n    value(9; Z) {{ }}\n"
+        )))
+    };
     assert_eq!(value("A"), ["3:11 AL0114", "3:11 AL0104"]);
     assert_eq!(value("\"A B\""), ["3:11 AL0114", "3:11 AL0104"]);
     assert_eq!(value("\"5\""), ["3:11 AL0114", "3:11 AL0104"]);
@@ -118,9 +146,15 @@ fn an_interface_trigger() {
     assert_eq!(found(&interface("trigger Foo() begin end;")), ["3:13 AL0612"]);
     assert_eq!(found(&interface("trigger \"OnRun\"() begin end;")), ["3:13 AL0612"]);
     let other = "codeunit 50011 C\n{\n    trigger OnFoo() begin end;\n}";
-    assert_eq!(found(&format!("{}{other}", interface("trigger Foo() begin end;"))), ["7:13 AL0162"]);
+    assert_eq!(
+        found(&format!("{}{other}", interface("trigger Foo() begin end;"))),
+        ["7:13 AL0162"]
+    );
     let without_id = "codeunit C { }";
-    assert_eq!(found(&format!("{}{without_id}", interface("trigger Foo() begin end;"))), ["5:10 AL0114"]);
+    assert_eq!(
+        found(&format!("{}{without_id}", interface("trigger Foo() begin end;"))),
+        ["5:10 AL0114"]
+    );
 }
 
 // Not judged: the shapes in which the compiler gives other errors at a trigger, too or instead.
@@ -144,7 +178,10 @@ fn shapes_that_no_check_serves_give_none_of_the_new_errors() {
         assert_eq!(new(&format!("interface X {{ {member} }}")), NOTHING, "{member}");
     }
     // A procedure ends an enum, and so does a trigger that skips the keyword of an object (AL0114 at `X` and more).
-    assert_eq!(new(&enumeration(&format!("    procedure M() begin end;\n{T}"))), NOTHING);
+    assert_eq!(
+        new(&enumeration(&format!("    procedure M() begin end;\n{T}"))),
+        NOTHING
+    );
     let skips_a_keyword = "    trigger OnFoo() var C: Codeunit X; begin end;\n    value(B) { }\n";
     assert_eq!(new(&enumeration(skips_a_keyword)), NOTHING);
     // A file with an error of the runner's own parser.
