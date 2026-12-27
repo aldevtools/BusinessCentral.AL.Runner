@@ -115,7 +115,6 @@ GroupOneFilterFormsOtherVariable => {
             r#"corpus-pr2583:"REC FG1 R9 Moved Row Tests"/LinkDropped_TabLF_ZU"#,
             r#"corpus-pr2583:"REC FG1 R10 Element Row Tests"/Break_SetKey"#,
             r#"corpus-pr2583:"REC FG1 R10 Element Row Tests"/NoBreak_SetKey"#,
-            r#"corpus-pr2583:"REC FG1 R10 Element Row Tests"/Linked_DescV_None"#,
             r#"corpus-pr2583:"REC FG1 R10 Element Row Tests"/Temporary_Next_Text"#,
             r#"corpus-pr2583:"REC FG1 R10 Element Row Tests"/Integer_Get_Text"#,
             r#"corpus-pr2583:"REC FG1 R10 Element Row Tests"/Marks_MarkAhead"#,
