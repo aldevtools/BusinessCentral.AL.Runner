@@ -168,17 +168,23 @@ impl Session {
         Ok(true)
     }
 
-    /// `sync_part` for the part's read again after its own update: OnFindRecord is asked `=>`.
-    pub(super) fn sync_part_refinding(&mut self, host: &St, c: usize, st: &St) -> Result<(), Signal> {
+    /// `read` reads part `st` again after its own update: its OnFindRecord is asked `=>`.
+    pub(super) fn refinding(
+        &mut self,
+        st: &St,
+        read: impl FnOnce(&mut Self) -> Result<(), Signal>,
+    ) -> Result<(), Signal> {
+        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::PartUpdateRefindForward);
         st.borrow_mut().part_refind_forward = true;
-        let r = self.sync_part(host, c, st);
+        let r = read(self);
         st.borrow_mut().part_refind_forward = false;
         r
     }
 
     /// Whether the part's read after its own `CurrPage.Update(true)` in a control's OnValidate, with the host's row
-    /// unchanged and no UpdatePropagation Both (the caller's facts), asks OnFindRecord `=>` (corpus PR 2931,
+    /// unchanged, asks OnFindRecord `=>` (corpus PR 2931,
     /// XRecPartWithTriggersSaveRecord.al "PXT Part Triggers Save Tests" `*_UpdateTrue_*`, first row and last row;
+    /// with UpdatePropagation Both XRecPartOrderPageShape.al, first row;
     /// `R7820PartUpdateFindForward.al:169` to :205). The facts: a ListPart with AutoSplitKey and
     /// OnFindRecord, no OnNextRecord and no page trigger the probes lack,
     /// linked by fields into a Document opened on its own, over a stored table in primary key order.

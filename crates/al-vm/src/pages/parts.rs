@@ -1861,15 +1861,19 @@ impl Session {
                 && !self.part_keeps_later_row(st, refind)?
             {
                 if refind {
-                    al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::PartUpdateRefindForward);
-                    self.sync_part_refinding(host, c, st)?;
+                    self.refinding(st, |s| s.sync_part(host, c, st))?;
                 } else {
                     self.sync_part(host, c, st)?;
                 }
             }
             return Ok(true);
         }
-        self.refresh_host_after_part(st, host, false, later, kept)?;
+        // With Both the part is read with its host, on its first row here (a later row asks `=>` already).
+        if later.is_none() && kept.is_none() && self.part_refind_measured(host, c, st)? {
+            self.refinding(st, |s| s.refresh_host_after_part(st, host, false, None, None))?;
+        } else {
+            self.refresh_host_after_part(st, host, false, later, kept)?;
+        }
         Ok(true)
     }
 
