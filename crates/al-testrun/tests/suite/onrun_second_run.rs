@@ -1,7 +1,7 @@
 //! BC's runner 130450 runs a test codeunit's OnRun twice, and the codeunit's own tests find what the second run did
 //! (corpus PR 2941, content commit b2e47712b7d6, OnRunIsoRerunCarry.al:17-20: a toggled key is absent, 'first' is
-//! 'second'). We run it once, so those tests are not run when OnRun changes isolated storage and names a key an earlier
-//! codeunit changed (runner issue 12196 keeps the other shapes).
+//! 'second'). We run it once, so those tests are not run when OnRun changes isolated storage after an earlier codeunit
+//! changed it, as on main (runner issue 12196 keeps the case without such a codeunit).
 
 use al_sema::workspace::AppSource;
 use al_testrun::Outcome;
@@ -169,10 +169,15 @@ fn the_hub_runs_on_run_once_and_the_key_stays_followed() {
     assert_eq!(writer(&o), &Outcome::Pass, "{o:?}");
 }
 
+/// OnRun changes no key an earlier codeunit set, and the second run would still give the test another value than our one
+/// run: neighbor row "OK W Run Alone" (tests/neighbors/bump-disabled-onrun-writer-alone), measured on BC 28.5 and 29.0.
+/// Main does not run it either.
 #[test]
-fn other_keys_stay_followed_on_130450() {
+fn a_change_of_another_key_is_not_run_on_130450_after_an_earlier_change() {
     let on_run = "IsolatedStorage.Set('Y', 'y', DataScope::Module);";
     let o = run(true, "", on_run, &expect("K", "v"));
+    assert!(not_run(&o), "{o:?}");
+    let o = run(false, "", on_run, &expect("Y", "y"));
     assert_eq!(writer(&o), &Outcome::Pass, "{o:?}");
 }
 

@@ -808,8 +808,9 @@ fn run_codeunit_inner(
     let changes_from = session.store_mut().change_counter();
     let row_versions_from = session.row_versions_handed_out();
     let carried_from = carries.then(|| (session.capture_codeunit_start(), session.rollbacks_made()));
-    // Set when the OnRun trigger is refused (`carry_disabled`).
-    let mut on_run_stopped = false;
+    // ADR-083 decision 2: why the codeunit's OnRun was refused. Whether it would raise is not known, so neither is
+    // whether BC runs the tests: they run after it, each marked (`Unfinished::on_run`).
+    let mut on_run_refused: Option<String> = None;
     // Under runner 130450 what the OnRun trigger writes reaches the later codeunits (`Scratch::onrun_carry`).
     let onrun_from = (scratch.onrun_carry && !execute).then(|| session.capture_baseline());
     let mut onrun_left: Option<Carried> = None;
@@ -864,9 +865,6 @@ fn run_codeunit_inner(
         let th = super::test_handlers::Handlers::begin(session, lowered, object, execute)
             .map_err(|w| all(Outcome::NotRun(w)))?;
         let on_run_rows = scratch.on_run_rows;
-        // ADR-083 decision 2: why the codeunit's OnRun was refused. Whether it would raise is not known, so neither is
-        // whether BC runs the tests: they run after it, each marked (`Unfinished::on_run`).
-        let mut on_run_refused: Option<String> = None;
         // Under `OnRunRows::TestRunner`, the tests of a codeunit with a declared OnRun that did not raise: their rows rest on
         // the unprobed reporting of OnRun (ADR-055).
         let mut on_run_shape_assumed = false;
@@ -1000,7 +998,6 @@ fn run_codeunit_inner(
                 // A single instance keeps what it wrote.
                 session.take_marks_for_later();
                 on_run_refused = Some(why);
-                on_run_stopped = true;
             }
         }
         let (checkpoint, mut sequences) = start_isolation(session, isolation, (measured_runner, execute), changes_from);
@@ -1038,8 +1035,7 @@ fn run_codeunit_inner(
         let mut queue = data_driven::queue(lowered, object, &tests, &data_driven);
         // The rows of `out` that are results of data-driven procedures: BC reports none of them when it ends the session.
         let mut data_driven_rows: Vec<usize> = Vec::new();
-        // The data-driven procedures whose source read an isolated storage key a Disabled codeunit set: each of their cases
-        // rests on that read (`disabled-test-isolated-key-next-codeunit`).
+        // Data-driven procedures whose source read a carried isolated storage key: their cases rest on it (`marks_of_row`).
         let mut listed_from_carried_key: Vec<usize> = Vec::new();
         let mut cases_ok = true;
         // What the OnRun trigger and the counted runner steps before the first test read: it reaches every test.
@@ -1052,9 +1048,7 @@ fn run_codeunit_inner(
                     data_driven::end_session(&mut out, &data_driven_rows, &mut queue, r, &obj.routines);
                 }
                 // The data rows carry what their source read.
-                if (session.take_marks_for_later()).has(Assumption::DisabledTestIsolatedKeyNextCodeunit) {
-                    listed_from_carried_key.push(r);
-                }
+                note_listed_source(session, r, &mut listed_from_carried_key);
                 continue;
             }
             let (decided, case) = item.step.into_decided_and_case();
@@ -1585,7 +1579,7 @@ fn run_codeunit_inner(
             (engine, lowered),
             object,
             (&tests, &data_driven),
-            !codeunit_steps.is_empty() || on_run_stopped,
+            !codeunit_steps.is_empty() || on_run_refused.is_some(),
             changes_from,
             &skipped_installs,
             &scratch.after_refused,
@@ -2642,6 +2636,13 @@ fn start_min_row_version(session: &mut Session, isolation: TestIsolation, hub: b
         TestIsolation::Codeunit => session.freeze_min_active_row_version(),
         TestIsolation::Function if hub => session.freeze_min_active_row_version(),
         _ => {}
+    }
+}
+
+/// Adds `routine`, a data-driven procedure whose source just ran, to `listed` when the source read a carried key.
+fn note_listed_source(session: &mut Session, routine: usize, listed: &mut Vec<usize>) {
+    if (session.take_marks_for_later()).has(Assumption::DisabledTestIsolatedKeyNextCodeunit) {
+        listed.push(routine);
     }
 }
 
