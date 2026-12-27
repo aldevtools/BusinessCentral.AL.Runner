@@ -120,7 +120,7 @@ impl Session {
     }
 
     /// Whether a GoToKey came back to the row the page read last: the action then reads it once and Close reads nothing for
-    /// that GoToKey, so the mark goes (TestPageListReads_GoToCGoToA `step3`, `close`).
+    /// that GoToKey (TestPageListReads_GoToCGoToA `step3`, `close`).
     pub(super) fn back_on_read_row(&mut self, st: &St) -> Result<bool, Signal> {
         if !self.has_source(st) || st.borrow().cursor != Cursor::Row || !self.is_plain_list(st) {
             return Ok(false);
@@ -129,7 +129,7 @@ impl Session {
         let key = self.row_key(&rec)?;
         let back = self.current_read(st).is_some_and(|read| Self::same_key(&read, &key));
         if back {
-            st.borrow_mut().after_goto.take();
+            st.borrow_mut().after_goto.no_read_at_close();
             assume(Assumption::PlainListReads);
         }
         Ok(back)

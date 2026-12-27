@@ -36,6 +36,9 @@ pub struct GoToKeyLeft {
     /// A SetValue read the row (`go-to-key-then-variable-set-value`): the next action reads it once, and a call of the page
     /// before an action finds no mark.
     read: bool,
+    /// The action after the GoToKey came back to the row last read and read it once: Close reads nothing
+    /// (`plain_list_reads.rs` `back_on_read_row`).
+    close_quiet: bool,
 }
 
 impl GoToKeyLeft {
@@ -59,6 +62,11 @@ impl GoToKeyLeft {
         self.set
     }
 
+    /// Close reads nothing for this GoToKey.
+    pub fn close_quiet(self) -> bool {
+        self.close_quiet
+    }
+
     /// A Previous came after the GoToKey and no action since.
     pub fn prev(self) -> bool {
         self.prev
@@ -79,7 +87,9 @@ impl AfterGoToKey {
     /// A GoToKey moved the list without OnAfterGetCurrRecord; `quiet` when it ran no page trigger. What an earlier mark
     /// noted in between stays.
     pub fn moved(&mut self, quiet: bool) {
-        self.0.get_or_insert_default().quiet = quiet;
+        let left = self.0.get_or_insert_default();
+        left.quiet = quiet;
+        left.close_quiet = false;
     }
 
     /// The mark stands.
@@ -118,6 +128,13 @@ impl AfterGoToKey {
     pub fn unpinned_call_between(&mut self) {
         if let Some(left) = &mut self.0 {
             left.doubt = true;
+        }
+    }
+
+    /// The action of the GoToKey came back to the row last read: Close reads nothing for it.
+    pub fn no_read_at_close(&mut self) {
+        if let Some(left) = &mut self.0 {
+            left.close_quiet = true;
         }
     }
 

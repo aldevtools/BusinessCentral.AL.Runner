@@ -569,7 +569,11 @@ impl Session {
                     );
                 }
                 PageMethod::Close
-                    if left.quiet() && !left.set() && method.recv() != PageRecv::Page && st.borrow().open =>
+                    if left.quiet()
+                        && !left.close_quiet()
+                        && !left.set()
+                        && method.recv() != PageRecv::Page
+                        && st.borrow().open =>
                 {
                     let rec = self.page_rec(st);
                     if self.stored_row(&rec)?.is_some() {
