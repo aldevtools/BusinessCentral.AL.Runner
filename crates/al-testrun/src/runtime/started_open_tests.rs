@@ -631,6 +631,10 @@ fn the_stack_of_a_test_holds_the_calls_of_a_chain() {
 
 /// A session further inside a chain whose company open is not served, at the limit of calls and in each other shape: the open of
 /// the session that the test starts is given back as a whole, and that session runs as if it had no subscriber.
+/// A `Sleep` there is served unless the call has a Timeout: two measured steps, the `Sleep` of a company-open subscriber
+/// (corpus-pr2655:"LT CTX Tests"/Session_None_ReadSet, Session_Compl_ReadSet; 2000 ms is inside the 0 to 3000 ms of the entry)
+/// and an open inside an open (corpus pull request 2924:"LT SCH Tests"/StartSession_ChainOfThirteen_LastAnswersFalse,
+/// StartSession_ChainOnCompleted_Twelve).
 #[test]
 fn an_open_that_is_not_served_inside_a_chain_gives_back_the_whole_chain() {
     on_test_stack(|| {
@@ -638,12 +642,15 @@ fn an_open_that_is_not_served_inside_a_chain_gives_back_the_whole_chain() {
         let open = sub(50920, "OnCompanyOpen", "D.Left := 800; D.Insert();");
         let past_the_calls = vec![deep, open.replace("I: Integer;", "D: Record Deep temporary;")];
         let inside = |event: &str, act: &str| vec![chain(event, 2, &asked()), sub(50921, event, act)];
+        let timed = asked().replace("Codeunit::Started)", "Codeunit::Started, CompanyName(), L, 60000)");
         let shapes = [
             ("calls", past_the_calls),
-            ("sleep", inside("OnCompanyOpen", "if L.Count() = 2 then Sleep(2000);")),
             (
-                "sleep at the end",
-                inside("OnCompanyOpenCompleted", "if L.Count() = 2 then Sleep(2000);"),
+                "sleep with a timeout",
+                vec![
+                    chain("OnCompanyOpen", 2, &timed),
+                    sub(50921, "OnCompanyOpen", "if L.Count() = 2 then Sleep(2000);"),
+                ],
             ),
             (
                 "statement form",
@@ -660,14 +667,25 @@ fn an_open_that_is_not_served_inside_a_chain_gives_back_the_whole_chain() {
                 ),
             ),
         ];
-        let answers = shapes.map(|(shape, subs)| {
+        let outcome = |subs: &[String]| {
             take_hit_bits();
-            let answer = started(&subs);
-            let assumed = marked() || hit_bits().has(Assumption::StartedSessionChain);
+            let answer = started(subs);
+            (answer, marked() || hit_bits().has(Assumption::StartedSessionChain))
+        };
+        let answers = shapes.map(|(shape, subs)| {
+            let (answer, assumed) = outcome(&subs);
             (shape, answer, assumed)
         });
         let given_back = |(shape, ..): &(&'static str, String, bool)| (*shape, "true:run;".to_string(), false);
         assert_eq!(answers, answers.each_ref().map(given_back));
+        for event in ["OnCompanyOpen", "OnCompanyOpenCompleted"] {
+            let answer = outcome(&inside(event, "if L.Count() = 2 then Sleep(2000);"));
+            assert_eq!(
+                answer,
+                ("true:open;open;run;yes;run;yes;run;".to_string(), true),
+                "{event}"
+            );
+        }
     });
 }
 
