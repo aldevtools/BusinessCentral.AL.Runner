@@ -197,11 +197,15 @@ fn a_group_0_filter_of_onopenpage_that_no_row_matches_is_dropped() {
     assert_eq!(steps(&[(CODE, other_row)]), blank(0, 0), "FB_K_LF_SAMEF_0");
 }
 
-/// A filter that a row of the part's table matches stays: no cell has one that hides the row under the link.
+/// Which row the filter matches makes no difference: no row, another row or the row under the link, the part runs as without
+/// a filter ("XA HXG Tests" `F_NOKEY`, `F_OTHKEY` and `F_MATKEY` beside `F_NONE`).
 #[test]
-fn a_group_0_filter_that_another_row_matches_stays() {
-    let ran = steps(&[(CODE, "Rec.SetRange(\"Entry No.\", 3);")]);
-    assert_eq!(ran.split('/').nth(2), Some("0,0,i;"), "{ran}");
+fn a_group_0_filter_of_onopenpage_is_dropped_whatever_row_it_matches() {
+    let unfiltered = steps(&[]);
+    for entry in [99, 3, 1] {
+        let filter = format!("Rec.SetRange(\"Entry No.\", {entry});");
+        assert_eq!(steps(&[(CODE, &filter)]), unfiltered, "Entry No. {entry}");
+    }
 }
 
 /// A SubPageView on a field the link does not name hides the part's row of the second row the action stores: that row has no
