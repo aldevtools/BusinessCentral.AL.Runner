@@ -947,7 +947,10 @@ fn a_session_started_in_an_open_transaction_keeps_mains_answer_where_no_cell_is(
 /// What `Starter.StartArmed` answers when an OnCompanyOpen subscriber of the session it starts sets the type to Update after
 /// `read` of the armed table, and `Prepare` ran `before` first: `false:` when the set raises.
 fn set_after_read(before: &str, read: &str) -> String {
-    subscriber_after(before, &format!("{read} CurrentTransactionType(TransactionType::Update);"))
+    subscriber_after(
+        before,
+        &format!("{read} CurrentTransactionType(TransactionType::Update);"),
+    )
 }
 
 /// What `Starter.StartArmed` answers when an OnCompanyOpen subscriber of the session it starts runs `body`.
@@ -989,7 +992,7 @@ fn a_set_raises_only_after_a_read_known_to_be_the_first() {
     }
 }
 
-/// A read no cell measured keeps main's answer: the set takes effect and the subscriber goes on (corpus:"LT COS Tests"). A filtered
+/// A read no cell measured keeps main's answer: the set takes effect and the subscriber goes on (corpus-pr2655:"LT COS Tests"). A filtered
 /// Count is such a read, and so is `Get()` of a table nothing wrote.
 #[test]
 fn a_set_after_a_read_no_cell_measured_takes_effect() {

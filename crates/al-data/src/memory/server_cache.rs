@@ -213,7 +213,7 @@ impl<K: Ord> Cached<K> {
             View::Plain => self.answers_plain(read),
             View::Browse if three && same => Answer::Known(true),
             View::RecordRef if read.kind == IsEmpty && same => Answer::Known(true),
-            // A FindSet of no row after a plain one of no row (corpus:"LT COS Tests"/CompanyOpen_AfterRecordRefRead_TransactionTypes,
+            // A FindSet of no row after a plain one of no row (corpus-pr2655:"LT COS Tests"/CompanyOpen_AfterRecordRefRead_TransactionTypes,
             // after the FINDSET cells of the same codeunit).
             View::RecordRef if read.kind == Set && !read.found && self.empty.has(Set) => Answer::Known(true),
             View::Snapshot if (three && same) || (read.kind == Count && self.is_untouched()) => Answer::Known(false),
