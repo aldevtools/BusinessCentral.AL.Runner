@@ -3870,16 +3870,18 @@ page 50925 "Action Link Part"
     layout { area(Content) { repeater(Rows) { field(Code; Rec.Code) { } } } }
 }
 "#;
-    for (shape, changed) in [("View action", view_action), ("part", with_part)] {
-        let outcome = outcome_named(&run_with_deps(&[], &changed), "CalculatedFieldDoesNotSaveStaleDocument");
-        assert_eq!(
-            outcome,
-            Outcome::NotRun(
-                "Modify(true) of a stale committed-read Action Header Row buffer from a Find (not pinned)".into()
-            ),
-            "{shape}"
-        );
-    }
+    let run = |changed: &str| {
+        outcome_named(
+            &run_with_deps(&[], changed),
+            "CalculatedFieldDoesNotSaveStaleDocument",
+        )
+    };
+    assert_eq!(
+        run(&view_action),
+        Outcome::NotRun("Modify(true) of a stale committed-read Action Header Row buffer from a Find (not pinned)".into()),
+    );
+    // A list part is measured (corpus-pr2303:"PAG DocumentFlowField Tests"/Document_Action_NoCardParts_KeepsCommittedWrite).
+    assert_eq!(run(&with_part), Outcome::Pass);
 }
 
 /// Issue 7886: a second drilldown, or a read of a part field, between the drilldown and the host's SetValue was not

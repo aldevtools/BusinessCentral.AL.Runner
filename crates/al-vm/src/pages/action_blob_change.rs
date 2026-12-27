@@ -63,7 +63,7 @@ impl Session {
     /// pageextension 51721; document-part-action-calculated-field-not-dirty): a top-level Document opened by the test (not
     /// switched by the View action, not trapped, not modal), with or without parts, with no OnModifyRecord and no
     /// subscriber to it, no uncommitted write, and Rec not temporary. The test's calls are GoToRecord and the running
-    /// Invoke in View mode, or GoToRecord, one SetValue (saved before the action) and Invoke in Edit mode. Every stored
+    /// Invoke in View mode, or, with parts, GoToRecord, one SetValue (saved before the action) and Invoke in Edit mode. Every stored
     /// field of Rec equals `before`, a FlowField differs, and the stored row differs from `before`.
     fn document_action_only_changed_flowfields(
         &mut self,
@@ -89,6 +89,10 @@ impl Session {
         let object = state.object as usize;
         let has_parts = !state.parts.is_empty();
         drop(state);
+        // BC measured the edited row only on a page with parts (DirtyDocumentWithPartsSavesEditBeforeAction).
+        if edit && !has_parts {
+            return Ok(false);
+        }
         let measured_calls = Self::test_calls_all_succeeded(st).is_some_and(|calls| {
             matches!(
                 (edit, calls.as_slice()),
