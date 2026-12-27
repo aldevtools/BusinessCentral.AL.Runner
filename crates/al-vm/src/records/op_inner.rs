@@ -1622,6 +1622,8 @@ impl Session {
                 Ok(Value::Null)
             }
             RecordOp::SetCurrentKey => {
+                // A RecordRef that sets a key itself (`SetView`) no longer has the key GetTable gave it.
+                rec.borrow_mut().get_table_lookup_key = false;
                 let mut wanted: Vec<usize> = (0..args.len()).map(|i| arg_pos(args, i)).collect::<Result<_, _>>()?;
                 // Only the table's own keys: `t` may end with this record's earlier ad hoc key, and a
                 // prefix of it is a new ad hoc key, not that one.

@@ -1292,6 +1292,8 @@ impl Session {
                 // as any RecordRef: GetView, SetView, SetFilter, FindFirst (corpus
                 // corpus:"LT RSV RunPageLink SetView", RSV_LinkAndView_SameViewOfRecordRef, RSV_LinkAndView_ViewOfACopyWithItsOwnFilter).
                 forget_run_page_link_open(&mut copy);
+                copy.get_table_lookup_key =
+                    matches!(args.first(), Some(Value::Record(_))) && self.lookup_key_copy_mark(&src)?.is_some();
                 self.variant_refs
                     .install_get_table_buffer(lib, copy, record_source(from_variant, args))?;
                 return Ok(Value::Null);
@@ -1731,8 +1733,11 @@ impl Session {
             d.adhoc = s.adhoc.clone();
             d.ascending = s.ascending;
             d.position = s.position.clone();
-            // A lookup key brings its mark (corpus PR 2964, "REC KLW Transfer Tests": SetTable keeps the key).
-            d.unpinned_buffer = d.unpinned_buffer.or(self.lookup_key_copy_mark(rec)?);
+            // A lookup key that GetTable brought into the ref brings its mark into a record that is not temporary (corpus
+            // PR 2964, "REC KLW Transfer Tests": SetTable keeps the key). A key the ref set itself keeps the target as is.
+            if s.get_table_lookup_key && !d.temporary {
+                d.unpinned_buffer = d.unpinned_buffer.or(self.lookup_key_copy_mark(rec)?);
+            }
             d.take_buffer_marks(&s);
             d.load.buffer = s.load.buffer.clone();
             d.load.partial = s.load.partial;

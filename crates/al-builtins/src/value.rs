@@ -781,6 +781,9 @@ pub struct RecordState {
     /// Every use of the record refuses with this reason: what its buffer holds is not pinned (the row a page closed on after
     /// `Page.RunModal(Id, Rec)` called as a statement, see `hand_back_selection`).
     pub unpinned_buffer: Option<&'static str>,
+    /// This RecordRef got its key through `GetTable` from a record with a measured lookup FlowField key, and was given no
+    /// other key since: `SetTable` then carries that key's mark (al-vm `records/flowfield_key.rs`).
+    pub get_table_lookup_key: bool,
     /// The media import from an InStream never created that marked the buffer (see [`crate::stream_cleared::UncreatedImport`]).
     pub uncreated_import: crate::stream_cleared::AfterUncreatedImport,
     /// A by-value copy whose filters were dropped on an assumption (`by-value-table-proc-other-table`,
