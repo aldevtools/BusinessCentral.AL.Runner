@@ -288,6 +288,10 @@ impl Session {
             TestCall::Write(_) if matches!(line.stood, Stood::Started) => false,
             _ => on_line && change && !types_field && matches!(control, Some(ControlTarget::Control(_))),
         };
+        // The id New() owes: every step but a typed value takes it, one that leaves the line as well.
+        if on_line && matches!(line.stood, Stood::Started) && line.owes_id && !types_field {
+            assume(Assumption::ListHeaderFilterNewLine);
+        }
         let rec = self.page_rec(st);
         let table = self.table(&rec)?.object;
         let written = line.main_refuses && !change && self.other_table_writes_since(line.writes, table).is_none();
@@ -307,9 +311,7 @@ impl Session {
                 TestCall::Page(Last) => false,
                 _ => line.owes_id && !change,
             };
-        // On the line `New()` started, every step but a SetValue or an action.
-        let owed = on_line && matches!(line.stood, Stood::Started) && line.owes_id && !change;
-        if differs || owed {
+        if differs {
             assume(Assumption::ListHeaderFilterNewLine);
         }
         if let Some(line) = &mut st.borrow_mut().filter_line {
@@ -639,7 +641,9 @@ impl Session {
             && matches!(
                 (curr, get, new),
                 (true, false, false) | (false, true, false) | (false, true, true) | (true, true, true)
-            );
+            )
+            // The xRec a row trigger reads there has no pin.
+            && !self.row_triggers_read_xrec(st);
         let unchanged = own_set
             && rows == 0
             && matches!(
@@ -747,6 +751,18 @@ impl Session {
         let object = st.borrow().object as usize;
         self.engine().events.is_subscribed(object, "onnewrecordevent")
             || self.code_reads_row(st, self.page_code(st, &["onnewrecord"]))
+    }
+
+    /// Whether a row trigger of the page, or a procedure it runs, names xRec.
+    fn row_triggers_read_xrec(&self, st: &St) -> bool {
+        use super::validate_xrec::{expr_names_slot, page_code_any};
+        let engine = self.engine();
+        let objects = &engine.program.objects;
+        let base = st.borrow().object as usize;
+        let code = self.page_code(st, &ROW_TRIGGERS);
+        page_code_any(&engine.program, base, code, &|o, x| {
+            expr_names_slot(x, objects[o].xrec_slot, objects[base].xrec_slot)
+        })
     }
 
     /// Whether the code of a close reads the row Rec holds. A subscriber of its events gets Rec.

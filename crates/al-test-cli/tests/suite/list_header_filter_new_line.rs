@@ -999,6 +999,63 @@ page 50123 "HF XRec Rows"
         BatchFilter: Integer;
 }
 
+// The triggers of "HF Seen Rows" without its xRec read, which alone takes the id at the first filter.
+page 50124 "HF New Rows"
+{
+    PageType = List;
+    SourceTable = "HF Row";
+    DelayedInsert = true;
+
+    layout
+    {
+        area(Content)
+        {
+            field(BatchCtl; BatchFilter)
+            {
+                trigger OnValidate()
+                begin
+                    Rec.SetRange(Batch, BatchFilter);
+                    CurrPage.Update(false);
+                end;
+            }
+            field(PlainCtl; Plain)
+            {
+                trigger OnValidate()
+                begin
+                end;
+            }
+            repeater(Lines)
+            {
+                field(NoCtl; Rec."No.") { }
+                field(NoteCtl; Rec.Note) { }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Rec.SetRange(Batch, BatchFilter);
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    begin
+        if Rec."No." <> '' then
+            Rec.Extra := 'agcr ' + Rec."No.";
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+    end;
+
+    trigger OnNewRecord(BelowxRec: Boolean)
+    begin
+    end;
+
+    var
+        BatchFilter: Integer;
+        Plain: Integer;
+}
+
 codeunit 50100 "HF Tests"
 {
     Subtype = Test;
@@ -1417,11 +1474,13 @@ codeunit 50100 "HF Tests"
     [Test]
     procedure NewThenTypedValue()
     var
-        P: TestPage "HF Seen Rows";
+        P: TestPage "HF New Rows";
         Row: Record "HF Row";
         Stored: Text;
     begin
-        Filtered(P);
+        Rows();
+        P.OpenEdit();
+        P.BatchCtl.SetValue(3);
         P.New();
         P.NoteCtl.SetValue('zz');
         P.Close();
@@ -1692,11 +1751,64 @@ codeunit 50100 "HF Tests"
     [Test]
     procedure NewThenClose()
     var
-        P: TestPage "HF Seen Rows";
+        P: TestPage "HF New Rows";
     begin
-        Filtered(P);
+        Rows();
+        P.OpenEdit();
+        P.BatchCtl.SetValue(3);
         P.New();
         P.Close();
+    end;
+
+    [Test]
+    procedure NewThenOk()
+    var
+        P: TestPage "HF New Rows";
+    begin
+        Rows();
+        P.OpenEdit();
+        P.BatchCtl.SetValue(3);
+        P.New();
+        P.OK().Invoke();
+    end;
+
+    [Test]
+    procedure NewTwiceThenClose()
+    var
+        P: TestPage "HF New Rows";
+    begin
+        Rows();
+        P.OpenEdit();
+        P.BatchCtl.SetValue(3);
+        P.New();
+        P.New();
+        P.Close();
+    end;
+
+    [Test]
+    procedure NewThenHeaderValueThenClose()
+    var
+        P: TestPage "HF New Rows";
+    begin
+        Rows();
+        P.OpenEdit();
+        P.BatchCtl.SetValue(3);
+        P.New();
+        P.PlainCtl.SetValue(1);
+        P.Close();
+    end;
+
+    [Test]
+    procedure XRecOfTheFirstFilter()
+    var
+        Trace: Codeunit "HF Trace";
+        P: TestPage "HF XRec Rows";
+    begin
+        KeyRows(3, 1, 4);
+        P.OpenEdit();
+        Trace.Take();
+        P.BatchCtl.SetValue(3);
+        Same('R001/;R002/001;R003/002;R004/003;R001/004;R001/001;C001/;N/004;C/;', Trace.Take());
     end;
 }
 "#;
@@ -1760,13 +1872,14 @@ fn a_typed_line_of_a_not_blank_key_answers_as_on_the_row() {
 }
 
 /// After the typed value the page is on the row it stood on in every way, so the xRec of the next OnAfterGetCurrRecord is too.
+/// The id is the first filter's: OnAfterGetCurrRecord of "HF Seen Rows" reads xRec.
 #[test]
 fn page_code_that_moves_rec_after_a_typed_field_sees_the_xrec_of_the_row() {
     check(
         &run(SRC, "HF Tests"),
         &[
-            ("TypedFieldThenCodeMovesRecAndUpdates", PASS, false),
-            ("TypedFieldThenCodeMovesRecThenFirst", PASS, false),
+            ("TypedFieldThenCodeMovesRecAndUpdates", PASS, true),
+            ("TypedFieldThenCodeMovesRecThenFirst", PASS, true),
         ],
     );
 }
@@ -1778,9 +1891,9 @@ fn page_code_after_a_step_off_the_line_sees_rec_as_the_row_it_read() {
         &run(SRC, "HF Tests"),
         &[
             ("TypedFieldThenCodeReadsTheTriggersValue", PASS, false),
-            ("TypedFieldThenCodeLoadsFields", PASS, false),
-            ("FilterWithoutUpdateThenCodeLoadsFields", PASS, false),
-            ("FilterWithoutUpdateThenCodeAsksIsDirty", PASS, false),
+            ("TypedFieldThenCodeLoadsFields", PASS, true),
+            ("FilterWithoutUpdateThenCodeLoadsFields", PASS, true),
+            ("FilterWithoutUpdateThenCodeAsksIsDirty", PASS, true),
             ("CodeOnTheLineAsksIsDirty", PASS, true),
         ],
     );
@@ -1849,6 +1962,25 @@ fn an_assignment_on_the_line_stores_a_row_on_the_measured_pages_only() {
             ),
         ],
     );
+}
+
+/// A step that leaves the line New() started, a typed value aside, takes the id New() owes.
+#[test]
+fn the_id_new_owes_is_not_dropped_by_the_next_step() {
+    check(
+        &run(SRC, "HF Tests"),
+        &[
+            ("NewThenOk", PASS, true),
+            ("NewTwiceThenClose", PASS, true),
+            ("NewThenHeaderValueThenClose", PASS, true),
+        ],
+    );
+}
+
+/// No pin shows the xRec a row trigger reads in the first filter with rows.
+#[test]
+fn a_row_trigger_that_reads_xrec_takes_the_id_on_the_first_filter() {
+    check(&run(SRC, "HF Tests"), &[("XRecOfTheFirstFilter", PASS, true)]);
 }
 
 /// The pinned cells have 1, 2 and 4 rows: a third row takes the id. The id New() owes is taken at Close.
