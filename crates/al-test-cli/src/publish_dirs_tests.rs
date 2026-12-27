@@ -1,6 +1,7 @@
 //! The publish list of the main pass against the apps of the suites of other passes.
 
 use super::*;
+use std::path::{Path, PathBuf};
 
 // The app of a suite of another pass is not published with the main app: corpus CI installs the try-writes app in the job
 // "BC TryWrites" only (corpus tests/al-language-trywrite-allowed/TryWriteInstall.al header), so its install code
@@ -52,7 +53,10 @@ server_settings = ["DisableWriteInsideTryFunctions=false"]
             .map(|p| p.file_name().unwrap().to_string_lossy().into_owned())
             .collect()
     };
-    assert_eq!(names(publish_dirs(d.path(), &cfg, main_pass).unwrap()), ["support"]);
+    assert_eq!(
+        names(publish_dirs(d.path(), &cfg, main_pass, &cfg.main_apps()[0]).unwrap()),
+        ["support"]
+    );
 }
 
 // The corpus jobs list their own extra apps after the shared ones in `app_dirs` (corpus `.github/workflows/ci.yml`, jobs
@@ -66,6 +70,7 @@ fn the_extra_apps_of_a_suite_are_published_after_the_shared_apps() {
         ("main", "m", r#"{"id":"s","name":"s","publisher":"X","version":"1"}"#),
         ("support", "s", ""),
         ("al-language-internals-fixture", "i", ""),
+        ("al-language-xapp-a", "a", ""),
         ("extra", "e", ""),
         ("suite", "t", ""),
     ] {
@@ -94,7 +99,76 @@ baseline = "n.txt"
 extra_dirs = ["corpus/tests/extra"]
 "#;
     let cfg = config::OracleFile::parse(oracle).unwrap();
-    let dirs = publish_dirs(d.path(), &cfg, &cfg.versions[0].suites).unwrap();
-    assert_eq!(dirs.len(), 3);
-    assert_eq!(dirs.last().unwrap().file_name().unwrap(), "extra");
+    let dirs = publish_dirs(d.path(), &cfg, &cfg.versions[0].suites, "corpus/tests/suite").unwrap();
+    let names = |dirs: Vec<PathBuf>| -> Vec<String> {
+        dirs.iter()
+            .map(|d| d.file_name().unwrap().to_string_lossy().into_owned())
+            .collect()
+    };
+    // No workflow file, or no job that tests the suite's app: the runner's own order, the suite's apps last.
+    let own_rule = [
+        "support",
+        "al-language-internals-fixture",
+        "al-language-xapp-a",
+        "extra",
+    ];
+    assert_eq!(names(dirs), own_rule);
+    let ci = d.path().join("corpus/.github/workflows");
+    std::fs::create_dir_all(&ci).unwrap();
+    std::fs::write(
+        ci.join("ci.yml"),
+        "jobs:\n  matrix-job:\n      test_app_dirs: ${{ matrix.set.app }}\n",
+    )
+    .unwrap();
+    assert_eq!(
+        names(publish_dirs(d.path(), &cfg, &cfg.versions[0].suites, "corpus/tests/suite").unwrap()),
+        own_rule
+    );
+    // The job that tests the suite's app lists the order. An app it does not list stands last.
+    let yml = r#"jobs:
+  test-other:
+    with:
+      app_dirs: |
+        tests/support
+      test_app_dirs: "tests/other"
+  test-s:
+    with:
+      app_dirs: |
+        tests/extra
+        # a comment inside the list
+        tests/al-language-xapp-a
+
+        tests/al-language-internals-fixture
+      test_app_dirs:        "tests/suite"
+"#;
+    std::fs::write(ci.join("ci.yml"), yml).unwrap();
+    let listed = publish_dirs(d.path(), &cfg, &cfg.versions[0].suites, "corpus/tests/suite").unwrap();
+    assert_eq!(
+        names(listed),
+        [
+            "extra",
+            "al-language-xapp-a",
+            "al-language-internals-fixture",
+            "support"
+        ]
+    );
+}
+
+// The corpus of the checkout: its jobs publish cross-app fixture D before B, and both have install code. A workflow
+// format the reader does not understand any more would give the runner's own order (B before D) and fail here.
+#[test]
+fn the_pinned_corpus_jobs_publish_xapp_d_before_xapp_b() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let toml = std::fs::read_to_string(root.join("oracle/oracle.toml")).unwrap();
+    let cfg = config::OracleFile::parse(&toml).unwrap();
+    let suites = &cfg.versions.iter().find(|v| v.major == 29).unwrap().suites;
+    let login = suites.iter().position(|s| s.name == "login-session").unwrap();
+    for (pass, tested) in [
+        (&suites[..0], &cfg.main_apps()[0]),
+        (&suites[login..=login], &suites[login].app),
+    ] {
+        let dirs = publish_dirs(&root, &cfg, pass, tested).unwrap();
+        let at = |n: &str| dirs.iter().position(|d| d.ends_with(n)).unwrap();
+        assert!(at("al-language-xapp-d") < at("al-language-xapp-b"), "{dirs:?}");
+    }
 }

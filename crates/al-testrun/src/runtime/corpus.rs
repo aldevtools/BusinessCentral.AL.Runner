@@ -514,22 +514,11 @@ impl CorpusRuntime {
         let use_cache = grow_order.is_none() && cache_applies;
         // A pass that keeps or grows a compile has its kept apps first in its program: its list (the order its apps
         // install in, ADR-082 decision 1) is the one the same pass compiled from source has (al-runner issue 11002). A
-        // caller that lists its apps as published keeps that order for the partner apps (`cache::install_list`).
+        // caller that lists its apps as published keeps that order for the partner apps (`cache::caller_list`).
         let listed_again = grow_order.is_some() || (matches!(&*grow, Grow::Keep(_)) && !use_cache);
         let list_of_caller: Option<Vec<usize>> = (listed_again || opts.published_in_order).then(|| {
-            let mut fresh = if cache_applies {
-                cache_order(&apps, &kinds, manifests, &on_workspace).0
-            } else {
-                (0..n_apps).collect()
-            };
-            if opts.published_in_order {
-                fresh = super::cache::install_list(fresh, &kinds, manifests);
-            }
-            let mut list = vec![0; n_apps];
-            for (place, &app) in fresh.iter().enumerate() {
-                list[app] = place;
-            }
-            list
+            let cached = cache_applies.then(|| cache_order(&apps, &kinds, manifests, &on_workspace).0);
+            super::cache::caller_list(cached, &kinds, manifests, opts.published_in_order)
         });
         // How many apps, from the first of the program, the compile cache holds.
         let mut n_cached = 0;

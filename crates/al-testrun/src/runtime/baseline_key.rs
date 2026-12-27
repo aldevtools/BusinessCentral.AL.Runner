@@ -190,7 +190,7 @@ pub(super) fn baseline_key(
     // A lookup by id of an object no loaded app declares is refused when a skipped app may declare it, and raises
     // the missing-object error otherwise (`al_vm::Engine::skipped_apps`): install code that makes one depends on it.
     key.text("skipped_dependencies", &opts.skipped_dependencies.join("\n"));
-    // The order the apps install in, when the caller sets it (`cache::install_list`): two lists of one set of apps are
+    // The order the apps install in, when the caller sets it (`cache::caller_list`): two lists of one set of apps are
     // one program and two baselines.
     if opts.published_in_order {
         let mut apps: Vec<&al_ir::AppInfo> = lowered.program.apps.iter().collect();

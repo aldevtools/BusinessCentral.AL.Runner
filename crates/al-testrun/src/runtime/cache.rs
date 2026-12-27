@@ -298,23 +298,38 @@ pub(crate) fn cache_order(
     (order, n_cached)
 }
 
-/// The list the apps of a run install in (`al_ir::AppInfo::list_position`) when the caller lists them as its environment
-/// publishes them (`RunOptions::published_in_order`): `list`, with the partner dependency apps in the caller's order, in
-/// the places they hold. Microsoft's apps and the apps under test keep their places (ADR-082 decision 1).
-pub(crate) fn install_list(mut list: Vec<usize>, kinds: &[al_sema::AppKind], manifests: &[Manifest]) -> Vec<usize> {
-    let partner = |i: usize| {
-        kinds[i] == al_sema::AppKind::Dependency
-            && manifests
-                .get(i)
-                .is_some_and(|m| !al_ir::is_microsoft_publisher(&m.publisher))
-    };
-    let places: Vec<usize> = (0..list.len()).filter(|&p| partner(list[p])).collect();
-    let mut as_listed: Vec<usize> = places.iter().map(|&p| list[p]).collect();
-    as_listed.sort_unstable();
-    for (p, app) in places.into_iter().zip(as_listed) {
-        list[p] = app;
+/// The place of each app in the list the apps of a run install in (`al_ir::AppInfo::list_position`): the list the
+/// compile cache orders them in (`cached`, [`cache_order`]), or the caller's own without one.
+///
+/// With `published_in_order` (`RunOptions`: the caller lists its apps as its environment publishes them), the partner
+/// dependency apps keep the caller's order, in the places they hold. Microsoft's apps and the apps under test keep
+/// their places (ADR-082 decision 1).
+pub(crate) fn caller_list(
+    cached: Option<Vec<usize>>,
+    kinds: &[al_sema::AppKind],
+    manifests: &[Manifest],
+    published_in_order: bool,
+) -> Vec<usize> {
+    let mut list = cached.unwrap_or_else(|| (0..kinds.len()).collect());
+    if published_in_order {
+        let partner = |i: usize| {
+            kinds[i] == al_sema::AppKind::Dependency
+                && manifests
+                    .get(i)
+                    .is_some_and(|m| !al_ir::is_microsoft_publisher(&m.publisher))
+        };
+        let places: Vec<usize> = (0..list.len()).filter(|&p| partner(list[p])).collect();
+        let mut as_listed: Vec<usize> = places.iter().map(|&p| list[p]).collect();
+        as_listed.sort_unstable();
+        for (p, app) in places.into_iter().zip(as_listed) {
+            list[p] = app;
+        }
     }
-    list
+    let mut place_of = vec![0; list.len()];
+    for (place, app) in list.into_iter().enumerate() {
+        place_of[app] = place;
+    }
+    place_of
 }
 
 /// The builtins catalog of a compile for `target` (the runtime's own without one).
