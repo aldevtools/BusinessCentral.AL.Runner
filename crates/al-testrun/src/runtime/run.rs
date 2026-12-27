@@ -2646,20 +2646,30 @@ mod tests {
         assert_eq!(w.finish(), None, "a thread that waited was stopped");
         assert!(!flag.load(std::sync::atomic::Ordering::Relaxed));
 
-        let flag = Arc::new(std::sync::atomic::AtomicBool::new(false));
-        let w = Watchdog::start(flag.clone(), limit);
-        let started = std::time::Instant::now();
-        let mut x = 0u64;
-        while !flag.load(std::sync::atomic::Ordering::Relaxed) && started.elapsed() < std::time::Duration::from_secs(10)
-        {
-            x = x.wrapping_add(std::hint::black_box(1));
+        // A loaded machine can give the thread less CPU time than the limit before the wall backstop comes: then the
+        // wall clock is right, and the thread computes again.
+        let clock = crate::cpuclock::ThreadClock::current().expect("the thread has a CPU clock");
+        for _ in 0..5 {
+            let flag = Arc::new(std::sync::atomic::AtomicBool::new(false));
+            // Read before the start, so this is not less than what the watchdog counts.
+            let before = clock.read().expect("the CPU clock reads");
+            let w = Watchdog::start(flag.clone(), limit);
+            let started = std::time::Instant::now();
+            let mut x = 0u64;
+            while !flag.load(std::sync::atomic::Ordering::Relaxed)
+                && started.elapsed() < std::time::Duration::from_secs(10)
+            {
+                x = x.wrapping_add(std::hint::black_box(1));
+            }
+            assert!(x > 0);
+            let used = clock.read().expect("the CPU clock reads").saturating_sub(before);
+            match w.finish() {
+                Some(Stopped::Cpu) if used >= limit => return,
+                Some(Stopped::Wall) if used < limit => {}
+                stopped => panic!("a thread that computed for {used:?} of CPU time was stopped by {stopped:?}"),
+            }
         }
-        assert!(x > 0);
-        assert_eq!(
-            w.finish(),
-            Some(Stopped::Cpu),
-            "a thread that computed was not stopped by its CPU time"
-        );
+        panic!("a thread that computed never got {limit:?} of CPU time before the wall backstop");
     }
 
     /// The wall backstop stops a test that waits for `WALL_BACKSTOP` times the limit, on the wall clock (al-runner issue 8168:
