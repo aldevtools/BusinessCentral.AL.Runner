@@ -28,8 +28,6 @@ NB Tests::Sessions_At_Depth_5	ASSUMED company-open-pending-transaction,started-s
 NB Tests::Sessions_At_Depth_5	ASSUMED company-open-pending-transaction,started-session-company-open (corpus PR 2655)	29
 NB Tests::Sessions_At_Depth_17	ASSUMED company-open-pending-transaction,started-session-chain,started-session-company-open (corpus PR 2655, 2924)	28
 NB Tests::Sessions_At_Depth_17	ASSUMED company-open-pending-transaction,started-session-chain,started-session-company-open (corpus PR 2655, 2924)	29
-NB Tests::Sleeping_Subscriber_Goes_On	ASSUMED company-open-pending-transaction,started-session-company-open (corpus PR 2655)	28
-NB Tests::Sleeping_Subscriber_Goes_On	ASSUMED company-open-pending-transaction,started-session-company-open (corpus PR 2655)	29
 NB Tests::Subscriber_Starts_A_Session	ASSUMED company-open-pending-transaction,started-session-company-open (corpus PR 2655)	28
 NB Tests::Subscriber_Starts_A_Session	ASSUMED company-open-pending-transaction,started-session-company-open (corpus PR 2655)	29
 NB Tests::Subscriber_Starts_A_Session_With_An_Insert_Pending	ASSUMED company-open-pending-transaction,started-session-company-open (corpus PR 2655)	28
@@ -64,8 +62,8 @@ NB Tests::Codeunit_Of_A_Started_Session_Starts_One_That_Fails	REFUSED StartSessi
 NB Tests::Codeunit_Of_A_Started_Session_Starts_One_That_Fails	REFUSED StartSession under Disabled test isolation: a session that the codeunit of a started session starts and that fails	29
 NB Tests::Codeunits_Past_The_Calls_Open_In_Total	REFUSED sessions that start each other with more than 1300 AL calls open in total	28
 NB Tests::Codeunits_Past_The_Calls_Open_In_Total	REFUSED sessions that start each other with more than 1300 AL calls open in total	29
-NB Tests::Sleeping_Subscriber_Keeps_Main	ASSUMED company-open-pending-transaction,ran-after-refused-step,started-session-chain,started-session-company-open (corpus PR 2655, 2924)	28
-NB Tests::Sleeping_Subscriber_Keeps_Main	ASSUMED company-open-pending-transaction,ran-after-refused-step,started-session-chain,started-session-company-open (corpus PR 2655, 2924)	29
+NB Tests::Sleeping_Subscriber_Goes_On	ASSUMED company-open-pending-transaction,ran-after-refused-step,started-session-chain,started-session-company-open (corpus PR 2655, 2924)	28
+NB Tests::Sleeping_Subscriber_Goes_On	ASSUMED company-open-pending-transaction,ran-after-refused-step,started-session-chain,started-session-company-open (corpus PR 2655, 2924)	29
 NB Tests::Trigger_Setup_Asked_After_The_Open	ASSUMED company-open-pending-transaction,ran-after-refused-step,started-session-chain,started-session-company-open,started-session-host-values (corpus PR 2655, 2924)	28
 NB Tests::Trigger_Setup_Asked_After_The_Open	ASSUMED company-open-pending-transaction,ran-after-refused-step,started-session-chain,started-session-company-open,started-session-host-values (corpus PR 2655, 2924)	29
 NB Tests::Trigger_Setup_Asked_In_The_Open	ASSUMED company-open-pending-transaction,ran-after-refused-step,started-session-chain,started-session-company-open,started-session-host-values (corpus PR 2655, 2924)	28
