@@ -402,6 +402,8 @@ fn what_ran_to_its_end_before_the_stop_is_known() {
     let row = "P.K := 'A'; P.Insert(); P.Delete();";
     let draws = "D.Insert();";
     let fails = "Error('no');";
+    // Only the subscriber draws the number: main reads it as untouched, and so do we (runner issue 12194).
+    let draws_by_event = "D.K := 'DRAW'; D.Insert();";
     let cases = [
         (store, fails, "ReadsStore", false),
         (fails, store, "ReadsStore", true),
@@ -409,6 +411,7 @@ fn what_ran_to_its_end_before_the_stop_is_known() {
         (fails, row, "ReadsRow", true),
         (draws, fails, "ReadsSequence", false),
         (fails, draws, "ReadsSequence", false),
+        (fails, draws_by_event, "ReadsSequence", false),
     ];
     for (first, second, reader, not_known) in cases {
         let src = format!(
