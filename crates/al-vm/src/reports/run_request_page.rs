@@ -92,7 +92,7 @@ impl Session {
         schema: &Schema,
         run: &Run,
     ) -> Result<RequestClosed, Signal> {
-        self.hide_procedure_filters(run)?;
+        self.hide_procedure_filters(run, false)?;
         let ext: Vec<(usize, Inst)> = run.exts.iter().map(|(i, e)| (*e, i.clone())).collect();
         let outer = self.request_page_phase(RequestPagePhase::Page);
         let closed = self.run_request_page(inst, schema.object, None, ext, false);
@@ -118,8 +118,11 @@ impl Session {
         let run = self.report_prepare(inst, schema, false)?;
         // As for a run: the page has none of a filter a report procedure or OnInitReport wrote before it
         // (RptFilterSources.al of corpus PR 2763, :1139 ProcedureRequestPage, :1112 OnInitReportRequestPage).
-        self.hide_procedure_filters(&run)?;
-        let before =self.pages.saved_values.get(&(schema.object as u32)).cloned();
+        // Not measured, so as before: a report that saves values, and a filter written over a SetTableView filter.
+        if !self.object_saves_values(run.object) {
+            self.hide_procedure_filters(&run, true)?;
+        }
+        let before = self.pages.saved_values.get(&(schema.object as u32)).cloned();
         let ext: Vec<(usize, Inst)> = run.exts.iter().map(|(i, e)| (*e, i.clone())).collect();
         self.report
             .report_preview_pinned

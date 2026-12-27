@@ -19,7 +19,7 @@ use al_builtins::filter::{FieldFilter, FilterExpr};
 use al_data::TableDef;
 
 /// The filters of the data items of an open request page, each with the control of its data item. Group 0 only.
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Debug, Clone, Default)]
 pub struct RequestFilters {
     /// Those the page holds since it opened.
     opened: Vec<(usize, FieldFilter)>,
@@ -100,6 +100,11 @@ impl Session {
             return;
         }
         let mut opened = self.request_item_filters(st);
+        // A filter over a SetTableView one that a RunRequestPage kept (`hide_procedure_filters`) reads as main's text.
+        opened.retain(|(i, f)| {
+            self.request_item_record(st, *i)
+                .is_ok_and(|rec| matches!(self.replaced_view_filter(&rec, f), Ok(false)))
+        });
         let mut s = st.borrow_mut();
         opened.retain(|(i, f)| !s.request_filters.overwritten.contains(&(*i, f.field)));
         s.request_filters.opened = opened;

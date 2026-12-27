@@ -166,7 +166,8 @@ impl Session {
     /// P147_Filter_SetTableViewVsStored is shown). The page's own filters replace the item's user filters when it closes with OK, so what a
     /// procedure set is gone for that run (corpus:"LT Y86 Filter Tests" Y86_ProcedureFilter_*); with a cancelled page there is no run.
     /// The own data items of a SaveValues report get their views from `start_item_views` instead.
-    pub(super) fn hide_procedure_filters(&mut self, run: &Run) -> Result<bool, Signal> {
+    /// With `keep_replaced` (RunRequestPage), a field a `SetTableView` filtered keeps what a procedure wrote over that filter.
+    pub(super) fn hide_procedure_filters(&mut self, run: &Run, keep_replaced: bool) -> Result<bool, Signal> {
         let saves = self.object_saves_values(run.object);
         let mut any = false;
         for r in run.all_items() {
@@ -174,7 +175,7 @@ impl Session {
                 continue;
             }
             let rec = self.report_item_record(run, r)?;
-            let (kept, dropped) = self.without_procedure_filters(&rec)?;
+            let (kept, dropped) = self.without_procedure_filters(&rec, keep_replaced)?;
             rec.borrow_mut().filters = kept;
             any |= dropped;
         }
@@ -182,18 +183,35 @@ impl Session {
     }
 
     /// The filters of data item `rec` without those of group 0 that no `SetTableView` gave it, and whether it held such ones.
-    pub(crate) fn without_procedure_filters(&self, rec: &Rec) -> Result<(FilterSet, bool), Signal> {
+    pub(crate) fn without_procedure_filters(
+        &self,
+        rec: &Rec,
+        keep_replaced: bool,
+    ) -> Result<(FilterSet, bool), Signal> {
         let from_view: Vec<crate::state::ViewFilterKey> = self.report.view_filters_of(rec).cloned().unwrap_or_default();
         let mut kept = Vec::new();
         let filters = rec.borrow().filters.clone();
         let all = filters.len();
         for f in filters {
-            if f.group != 0 || from_view.contains(&(f.field, f.group, self.filter_text(&f.expr)?)) {
+            if f.group != 0
+                || (keep_replaced && from_view.iter().any(|k| (k.0, k.1) == (f.field, f.group)))
+                || from_view.contains(&(f.field, f.group, self.filter_text(&f.expr)?))
+            {
                 kept.push(f);
             }
         }
         let dropped = kept.len() != all;
         Ok((kept.into(), dropped))
+    }
+
+    /// Whether a `SetTableView` filtered the field of `f` on data item `rec` and `f` is another filter.
+    pub(crate) fn replaced_view_filter(&self, rec: &Rec, f: &FieldFilter) -> Result<bool, Signal> {
+        let Some(view) = self.report.view_filters_of(rec) else {
+            return Ok(false);
+        };
+        let text = self.filter_text(&f.expr)?;
+        let on_field = || view.iter().filter(|k| (k.0, k.1) == (f.field, f.group));
+        Ok(on_field().next().is_some() && on_field().all(|k| k.2 != text))
     }
 
     /// Whether `rec`, handed by value now, is the record of a data item of the innermost running report, handed from that
