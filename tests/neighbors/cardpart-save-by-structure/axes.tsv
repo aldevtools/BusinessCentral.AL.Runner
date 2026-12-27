@@ -10,3 +10,4 @@ CardPart UpdatePropagation	cells	Both
 host opened by	cells	OpenNew, saved
 test write after the drilldown	cells	Value
 object and member names	no-shape	the gate reads no name; issue 11612 asks for the same structure under other names
+CurrPage.Update in the scan	cells	false

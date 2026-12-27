@@ -15,3 +15,5 @@ CardPart UpdatePropagation	Both	corpus-pr2104:page:"Probe Packing Document"
 host opened by	OpenNew, saved	corpus-pr2373:"PAG OpenNew Drilldown Tests"/Scan_NoFieldRead_UsesSecondPackage
 test write after the drilldown	Value	corpus-pr2373:"PAG OpenNew Drilldown Tests"/Scan_NoFieldRead_UsesSecondPackage
 object and member names	corpus names	corpus-pr2104:page:"Probe Packing Document"
+CurrPage.Update in the scan	false	corpus-pr2104:page:"Probe Packing Document"
+CurrPage.Update in the scan	true	NOT MEASURED not in corpus PRs 2104 and 2373

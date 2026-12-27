@@ -47,6 +47,20 @@ codeunit 78622 "Nb Tests"
     end;
 
     [Test]
+    procedure Main_ScanUpdateTrue()
+    var
+        Page: TestPage "Nb Served";
+    begin
+        Page.OpenNew();
+        Page.No.SetValue('S');
+        Page.Description.SetValue('READY');
+        Page.Scan.Value('UPDATETRUE');
+        Page.Cue.NewPackage.DrillDown();
+        Page.Scan.Value('ORDER-2');
+        Expect(Page.ScannedPackage.Value(), 'FIRST');
+    end;
+
+    [Test]
     procedure Main_SetValueAfterDrilldown()
     var
         Page: TestPage "Nb Served";

@@ -373,15 +373,19 @@ impl Session {
         }
     }
 
-    /// `CurrPage.Update` on a page whose scan is running. Only a row the validation already stored counts: the page's
-    /// own save after the trigger is not the measured `Modify`.
-    pub(super) fn note_saved_scan_update(&self, st: &St) {
-        let Some(SavedScan::Writing(before)) = st.borrow().saved_scan else {
-            return;
+    /// `CurrPage.Update` on a page whose scan is running. Only `Update(false)` after a row the validation already
+    /// stored counts: the page's own save after the trigger is not the measured `Modify`, and an update that saves
+    /// (`save`) is not measured.
+    pub(super) fn note_saved_scan_update(&self, st: &St, save: bool) {
+        let scan = st.borrow().saved_scan;
+        let next = match scan {
+            Some(SavedScan::Writing(_) | SavedScan::Updated) if save => SavedScan::Spent,
+            Some(SavedScan::Writing(before)) if self.page_row_version(st).is_some_and(|version| version > before) => {
+                SavedScan::Updated
+            }
+            _ => return,
         };
-        if self.page_row_version(st).is_some_and(|version| version > before) {
-            st.borrow_mut().saved_scan = Some(SavedScan::Updated);
-        }
+        st.borrow_mut().saved_scan = Some(next);
     }
 
     /// A scan counts only when its validation stored the page's row, then asked for `CurrPage.Update`, and left no

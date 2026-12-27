@@ -112,8 +112,11 @@ page 78624 "Nb Served"
                         Worker: Codeunit "Nb Worker";
                     begin
                         Worker.Apply(Rec, ScanText);
-                        if Worker.WantsUpdate(ScanText) then
-                            CurrPage.Update(false);
+                        if ScanText = 'UPDATETRUE' then
+                            CurrPage.Update(true)
+                        else
+                            if Worker.WantsUpdate(ScanText) then
+                                CurrPage.Update(false);
                         ScanText := '';
                     end;
                 }
