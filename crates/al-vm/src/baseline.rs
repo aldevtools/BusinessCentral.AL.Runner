@@ -813,7 +813,7 @@ impl Session {
         self.sequences = b.sequences.clone();
         self.sequences_changed.clear();
         self.access_notes.only_restarted.clear();
-        self.access_notes.isolated_only_set.clear();
+        self.access_notes.isolated_one_change.clear();
         self.access_notes.isolated_from_disabled = b.isolated_from_disabled.clone();
         self.clear_tx_changes();
         self.clear_unmeasured();

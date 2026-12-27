@@ -11,6 +11,7 @@
 //! `sequence_tx.rs`. Entry points: `SequenceStart`, `DataAccess`, `data_access`.
 
 use crate::Session;
+use crate::isolated_carry::OneChange;
 use crate::recmeta::{ISOLATION_READ_UNCOMMITTED, ISOLATION_UPDLOCK};
 use crate::sessionops::Sequence;
 use crate::storage_checkpoint::runner_rollback::Committed;
@@ -114,10 +115,10 @@ pub(crate) struct Notes {
     /// The sequences the session's baseline holds as a test method of an earlier codeunit inserted them
     /// (`Baseline::sequences_from_tests`), by their loose key.
     pub(crate) from_tests: HashSet<Key>,
-    /// Per isolated storage slot changed since the last baseline: whether its one change was a plain `Set` in a test
-    /// method body (`isolated_carry.rs`).
-    pub(crate) isolated_only_set: HashMap<(String, String), bool>,
-    /// The isolated storage slots the session's baseline holds as tests of an earlier codeunit set them
+    /// Per isolated storage slot changed since the last baseline: its one change, `None` when it is not followed
+    /// (`isolated_carry.rs`).
+    pub(crate) isolated_one_change: HashMap<(String, String), Option<OneChange>>,
+    /// The isolated storage slots the session's baseline holds as followed changes of an earlier codeunit
     /// (`Baseline::isolated_from_disabled`).
     pub(crate) isolated_from_disabled: std::collections::BTreeSet<(String, String)>,
     /// What the next commit is the commit of ([`Session::commit_as`]).

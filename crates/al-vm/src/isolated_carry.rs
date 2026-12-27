@@ -1,25 +1,48 @@
 //! The isolated storage keys a test codeunit under Disabled isolation leaves to the next codeunit, followed by key: which
-//! keys its tests only set ([`Session::isolated_keys_only_set`], `al-testrun` `numbers_taken.rs` `disabled_unpinned`),
-//! and the flag of every later call that names one (`Baseline::isolated_from_disabled`).
+//! keys its one change is followed for ([`Session::isolated_keys_followed`], `al-testrun` `numbers_taken.rs`
+//! `disabled_unpinned`), and the flag of every later call that names one (`Baseline::isolated_from_disabled`).
 
 use crate::{Baseline, SequenceSite, Session};
 use al_builtins::assumptions::{Assumption, assume};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// An isolated storage slot (scope, key) as `storage_kind.rs` `iso_slot` writes it.
 type Slot = (String, String);
 
+/// The one change of a slot since the baseline, when it is of a followed kind.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum OneChange {
+    /// A `Set` in a test method body.
+    TestSet,
+    /// A `Set` in the test codeunit's OnRun trigger or what it calls.
+    OnRunSet,
+    /// A `Delete` there.
+    OnRunDelete,
+}
+
 impl Session {
-    /// Notes a `Set`, `SetEncrypted` or `Delete` (`method`) of `slot`: the slot stays "only set" while its one change since
-    /// the baseline is a plain `Set` that ran in a test method body.
+    /// Notes a `Set`, `SetEncrypted` or `Delete` (`method`) of `slot`: the slot keeps a [`OneChange`] while its one change
+    /// since the baseline is one that is followed.
     pub(crate) fn note_isolated_change(&mut self, slot: &Slot, method: &str) {
         let notes = &mut self.access_notes;
-        let set_by_test = method == "Set" && notes.site == Some(SequenceSite::TestBody);
+        let change = match (method, notes.site) {
+            ("Set", Some(SequenceSite::TestBody)) => Some(OneChange::TestSet),
+            ("Set", Some(SequenceSite::OnRun)) => Some(OneChange::OnRunSet),
+            ("Delete", Some(SequenceSite::OnRun)) => Some(OneChange::OnRunDelete),
+            _ => None,
+        };
         (notes
-            .isolated_only_set
+            .isolated_one_change
             .entry(crate::storage_kind::iso_slot(&slot.0, &slot.1)))
-        .and_modify(|only| *only = false)
-        .or_insert(set_by_test);
+        .and_modify(|only| *only = None)
+        .or_insert(change);
+    }
+
+    /// The baseline a codeunit starts from, for [`Session::isolated_keys_followed`]: the changes it counts begin here,
+    /// after what the session ran to get there (the install code of the apps under test).
+    pub fn capture_codeunit_start(&mut self) -> Baseline {
+        self.access_notes.isolated_one_change.clear();
+        self.capture_baseline()
     }
 
     /// A call names the slot of `scope` and `key`: what it finds there is assumed when an earlier codeunit under Disabled
@@ -31,18 +54,34 @@ impl Session {
         }
     }
 
-    /// The Module scope keys that `start` did not hold and whose one change since the baseline was a `Set` (not
-    /// `SetEncrypted`) of a value that is not a SecretText, in a test method body. BC keeps the key for every value type
-    /// that compiles, a Guid as `Format(Guid)` (assumption `disabled-test-isolated-key-next-codeunit`, corpus PR 2934).
-    pub fn isolated_keys_only_set(&self, start: &Baseline) -> BTreeSet<Slot> {
+    /// The keys followed by key, each with one change since the baseline that `start` was taken at:
+    /// - set in a test method body: Module scope, absent at `start` (corpus-pr2934:"SVT Reader");
+    /// - set in the OnRun trigger: Module or Company scope, absent or present at `start`
+    ///   (corpus-pr2941:"LT ISC Hub Reader");
+    /// - deleted in the OnRun trigger: Module scope, present at `start` (the same codeunit).
+    ///
+    /// A set counts as a `Set` (not `SetEncrypted`) of a value that is not a SecretText. BC keeps the key for every value
+    /// type that compiles, a Guid as `Format(Guid)` (assumption `disabled-test-isolated-key-next-codeunit`).
+    pub fn isolated_keys_followed(&self, start: &Baseline) -> BTreeSet<Slot> {
         let slot_of = |k: &Slot| crate::storage_kind::iso_slot(&k.0, &k.1);
         let held: BTreeSet<Slot> = start.isolated_storage.keys().map(slot_of).collect();
-        (self.isolated_storage.iter())
-            .filter(|(_, (_, encrypted, secret))| !encrypted && !secret)
-            .map(|(k, _)| slot_of(k))
-            // The Module scope is the scope with the app alone (`sessionops.rs` `storage_scope`).
-            .filter(|slot| !slot.0.contains(':') && !held.contains(slot))
-            .filter(|slot| self.access_notes.isolated_only_set.get(slot) == Some(&true))
+        let now: BTreeMap<Slot, bool> = (self.isolated_storage.iter())
+            .map(|(k, (_, encrypted, secret))| (slot_of(k), !encrypted && !secret))
+            .collect();
+        // The scopes as `sessionops.rs` `storage_scope` writes them: the app alone is Module.
+        let module = |slot: &Slot| !slot.0.contains(':');
+        let user = |slot: &Slot| slot.0.contains(":user:");
+        (self.access_notes.isolated_one_change.iter())
+            .filter(|(slot, change)| {
+                let plain = now.get(*slot) == Some(&true);
+                match change {
+                    Some(OneChange::TestSet) => plain && module(slot) && !held.contains(*slot),
+                    Some(OneChange::OnRunSet) => plain && !user(slot),
+                    Some(OneChange::OnRunDelete) => !now.contains_key(*slot) && module(slot) && held.contains(*slot),
+                    None => false,
+                }
+            })
+            .map(|(slot, _)| slot.clone())
             .collect()
     }
 }

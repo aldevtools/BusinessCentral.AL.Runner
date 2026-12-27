@@ -46,7 +46,7 @@ fn run(src: &str, required: bool) -> Vec<(u32, String, Outcome)> {
     out
 }
 
-fn assumptions_of(src: &str, test: &str) -> Vec<al_builtins::assumptions::Assumption> {
+fn assumptions_of(src: &str, required: bool, test: &str) -> Vec<al_builtins::assumptions::Assumption> {
     let rt = CorpusRuntime::run_suites_with(
         vec![AppSource {
             id: "a".into(),
@@ -61,6 +61,7 @@ fn assumptions_of(src: &str, test: &str) -> Vec<al_builtins::assumptions::Assump
         Default::default(),
         &[SuiteRun::everything()],
         &RunOptions {
+            required_isolation: required,
             strict_order: true,
             ..Default::default()
         },
@@ -658,7 +659,7 @@ fn an_unfinished_onrun_under_runner_130450_blocks_only_readers_of_what_onrun_wri
     let o = run(ONRUN_UNFINISHED_130450, false);
     assert_eq!(outcome(&o, "OU1"), &Outcome::Pass, "{o:?}");
     assert!(
-        assumptions_of(ONRUN_UNFINISHED_130450, "OU1")
+        assumptions_of(ONRUN_UNFINISHED_130450, false, "OU1")
             .contains(&al_builtins::assumptions::Assumption::RanAfterRefusedStep)
     );
     assert!(
@@ -745,7 +746,7 @@ fn under_runner_130450_a_refused_onrun_that_writes_nothing_known_does_not_hold_b
     let o = run(ONRUN_REFUSED_130450, false);
     assert_eq!(outcome(&o, "OR1"), &Outcome::Pass, "{o:?}");
     assert!(
-        assumptions_of(ONRUN_REFUSED_130450, "OR1")
+        assumptions_of(ONRUN_REFUSED_130450, false, "OR1")
             .contains(&al_builtins::assumptions::Assumption::RanAfterRefusedStep)
     );
     assert_eq!(outcome(&o, "RR1"), &Outcome::Pass, "{o:?}");
@@ -898,7 +899,7 @@ fn under_runner_130450_a_delete_a_test_made_is_rolled_back_for_the_later_codeuni
     assert_eq!(outcome(&o, "DL1"), &Outcome::Pass, "{o:?}");
     assert_eq!(outcome(&o, "RD1"), &Outcome::Pass, "{o:?}");
     // Pinned by corpus:"LT Y56 D1 Deletes"/D1_Act and corpus:"LT Y56 D2 Reads"/D2_Act (corpus pin 9cf26907): a clean pass, no assumption.
-    assert_eq!(assumptions_of(TEST_DELETE_130450, "RD1"), vec![]);
+    assert_eq!(assumptions_of(TEST_DELETE_130450, false, "RD1"), vec![]);
     let took_first = TEST_DELETE_130450.replace(
         "NumberSequence.Delete('D', false);",
         "if NumberSequence.Next('D', false) <> 1 then Error('next');\n        NumberSequence.Delete('D', false);",
@@ -970,7 +971,7 @@ fn issue_6638_a_restart_in_an_earlier_codeunit_leaves_the_later_codeunits_runnab
         "ALaterCodeunitInsertsAndReadsItsOwnRow",
         "ALaterCodeunitTakesANumberFromTheSequence",
     ] {
-        assert_eq!(assumptions_of(ISSUE_6638, t), vec![], "{t}");
+        assert_eq!(assumptions_of(ISSUE_6638, false, t), vec![], "{t}");
     }
     // The Restart is rolled back: the later codeunit takes the install's first number, 1, not the 0 of a seedless Restart.
     let exact = ISSUE_6638.replace(
@@ -1054,4 +1055,100 @@ fn under_runner_130450_a_restart_a_test_made_is_rolled_back_for_the_later_codeun
     );
     let o = run(&restarted_and_deleted, false);
     assert!(not_run(outcome(&o, "RR1"), "Restarts"), "{o:?}");
+}
+
+// What OnRun of a hub codeunit under Disabled isolation sets in Module or Company scope, and a Module key it deletes, the
+// next codeunit finds, flagged (corpus-pr2941:"LT ISC Hub Reader"). The other shapes stay refused.
+const ONRUN_KEYS_FOLLOWED: &str = r#"
+codeunit 50700 "Keys Install" { Subtype = Install;
+    trigger OnInstallAppPerCompany() begin
+        IsolatedStorage.Set('GONE', 'before', DataScope::Module);
+        IsolatedStorage.Set('HELD', 'before', DataScope::Module);
+    end;
+}
+codeunit 50701 "Keys Helper"
+{
+    procedure Write()
+    begin
+        IsolatedStorage.Set('HELPED', 'onrun', DataScope::Module);
+    end;
+}
+codeunit 50702 "Keys Writer"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    RequiredTestIsolation = Disabled;
+    trigger OnRun()
+    var Helper: Codeunit "Keys Helper";
+    begin
+        IsolatedStorage.Set('NEW', 'onrun', DataScope::Module);
+        Commit();
+        IsolatedStorage.Set('COMP', 'onrun', DataScope::Company);
+        IsolatedStorage.Set('HELD', 'onrun', DataScope::Module);
+        IsolatedStorage.Delete('GONE', DataScope::Module);
+        Helper.Write();
+    end;
+    [Test] procedure W1() begin end;
+}
+codeunit 50703 "Keys Reader"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    [Test] procedure R1_New() var V: Text; begin if not IsolatedStorage.Get('NEW', DataScope::Module, V) then Error('no'); if V <> 'onrun' then Error(V); end;
+    [Test] procedure R2_Company() begin if not IsolatedStorage.Contains('COMP', DataScope::Company) then Error('no'); end;
+    [Test] procedure R3_Held() var V: Text; begin IsolatedStorage.Get('HELD', DataScope::Module, V); if V <> 'onrun' then Error(V); end;
+    [Test] procedure R4_Gone() begin if IsolatedStorage.Contains('GONE', DataScope::Module) then Error('there'); end;
+    [Test] procedure R5_Helped() begin if not IsolatedStorage.Contains('HELPED', DataScope::Module) then Error('no'); end;
+}
+"#;
+
+#[test]
+fn what_onrun_of_a_disabled_hub_codeunit_set_or_deleted_reaches_the_later_codeunits() {
+    let o = run(ONRUN_KEYS_FOLLOWED, true);
+    for t in ["R1_New", "R2_Company", "R3_Held", "R4_Gone", "R5_Helped"] {
+        assert_eq!(outcome(&o, t), &Outcome::Pass, "{t}: {o:?}");
+        assert_eq!(
+            assumptions_of(ONRUN_KEYS_FOLLOWED, true, t),
+            [al_builtins::assumptions::Assumption::DisabledTestIsolatedKeyNextCodeunit],
+            "{t}"
+        );
+    }
+}
+
+#[test]
+fn an_onrun_change_of_another_shape_still_stops_the_later_readers() {
+    for (body, scope) in [
+        (
+            "IsolatedStorage.Set('K', 'a', DataScope::Module); IsolatedStorage.Set('K', 'b', DataScope::Module);",
+            "Module",
+        ),
+        ("IsolatedStorage.SetEncrypted('K', 'a', DataScope::Module);", "Module"),
+        ("IsolatedStorage.Set('K', 'a', DataScope::User);", "User"),
+        ("IsolatedStorage.Delete('CHELD', DataScope::Company);", "Company"),
+    ] {
+        let key = if body.contains("CHELD") { "CHELD" } else { "K" };
+        let src = format!(
+            r#"
+codeunit 50709 "Install" {{ Subtype = Install;
+    trigger OnInstallAppPerCompany() begin IsolatedStorage.Set('CHELD', 'a', DataScope::Company); end;
+}}
+codeunit 50710 "Writer"
+{{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    RequiredTestIsolation = Disabled;
+    trigger OnRun() begin {body} end;
+    [Test] procedure W1() begin end;
+}}
+codeunit 50711 "Reader"
+{{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    [Test] procedure R1() begin if IsolatedStorage.Contains('{key}', DataScope::{scope}) then; end;
+}}
+"#
+        );
+        let o = run(&src, true);
+        assert!(not_run(outcome(&o, "R1"), "changed isolated storage"), "{body}: {o:?}");
+    }
 }

@@ -151,7 +151,7 @@ pub(super) struct DisabledLeft {
     pub followed: SequenceKeys,
     /// Those of `followed` that run on assumption `disabled-test-sequence-next-codeunit` (`Baseline::sequences_from_tests`).
     pub from_tests: SequenceKeys,
-    /// The isolated storage keys followed by key (`Carried::followed_keys`, `Session::isolated_keys_only_set`).
+    /// The isolated storage keys followed by key (`Carried::followed_keys`, `Session::isolated_keys_followed`).
     pub followed_keys: SequenceKeys,
 }
 
@@ -176,9 +176,10 @@ pub(super) fn disabled_unpinned(
             ..Default::default()
         };
     }
-    // Isolated storage keys its tests only set are followed by key: the next codeunit finds them with no Commit
-    // (corpus-pr2364:"CCK Hub Dis B"/B1_Read) and with one (corpus-pr2492:"SQDN X Contains"/X_KeyIsThere).
-    let followed_keys = session.isolated_keys_only_set(start);
+    // Isolated storage keys with one followed change are followed by key. Set by a test, the next codeunit finds them
+    // with no Commit (corpus-pr2364:"CCK Hub Dis B"/B1_Read) and with one (corpus-pr2492:"SQDN X Contains"/X_KeyIsThere);
+    // OnRun's sets and deletes reach it too (corpus-pr2941:"LT ISC Hub Reader").
+    let followed_keys = session.isolated_keys_followed(start);
     if let al_vm::SeqScope::Keys(slots) = &mut unpinned.iso {
         let before = slots.len();
         slots.retain(|k| !followed_keys.contains(k));
