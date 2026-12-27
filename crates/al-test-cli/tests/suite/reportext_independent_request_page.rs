@@ -212,8 +212,11 @@ const WITH_OTHER: &[(&str, &str)] = &[
     ("DValue", FALSE),
 ];
 
+/// A measured shape: its name, the shape, and the log and fields BC showed.
+type Measured<'a> = (&'a str, Shape, &'a str, &'a [(&'a str, &'a str)]);
+
 /// Runs each shape and expects what BC showed: `log` and `fields` of its parameters text, as a flagged pass.
-fn runs_as_measured(shapes: &[(&str, Shape, &str, &[(&str, &str)])]) {
+fn runs_as_measured(shapes: &[Measured]) {
     let wrong: Vec<String> = shapes
         .iter()
         .filter_map(|&(what, s, log, fields)| {
