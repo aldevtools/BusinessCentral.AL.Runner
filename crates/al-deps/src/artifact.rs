@@ -17,7 +17,7 @@ use crate::build::{BuildId, BuildQuery, Origin, Selection, parse_index, select_b
 use crate::cache::{
     BuildDir, Store, local_builds_for, local_country_extensions, local_country_files, local_platform_files,
 };
-use crate::installed::{BuildPackages, has_unidentified, named_elsewhere, not_loaded};
+use crate::installed::{BuildPackages, has_unidentified, mark_origins, named_elsewhere, not_loaded};
 use crate::load::{Found, Loaded, Planned, Request, ScanCache, plan_dependencies_labeled, read_planned};
 use crate::package::{Manifest, Vars, read_info_with};
 use crate::remote::{HttpSource, RangeSource, RemoteError, RemoteZip, fetch_all, http_agent};
@@ -631,6 +631,7 @@ pub fn load_with_artifacts<C: Cdn>(req: &Request<'_>, fetch: &Fetch, cdn: &C) ->
     let mut last_dirs: Vec<PathBuf> = Vec::new();
     // `req.installed`, each with its id once a build is chosen ([`crate::installed`]).
     let mut installed: Vec<DepDecl> = req.installed.to_vec();
+    let mut also_at: Vec<(String, Vec<String>)> = Vec::new();
     let cache_root = store.dir().to_path_buf();
     let label = |p: &Path| {
         if p.starts_with(&cache_root) {
@@ -693,9 +694,11 @@ pub fn load_with_artifacts<C: Cdn>(req: &Request<'_>, fetch: &Fetch, cdn: &C) ->
             };
             for dep in installed.iter_mut().filter(|d| d.id.is_empty()) {
                 let elsewhere = named_elsewhere(dep, req, &mut scans, &held);
-                *dep = packages
+                let (named, places) = packages
                     .identify(dep, elsewhere, &sel.build, &mut log)
                     .map_err(|e| not_loaded(&[e]))?;
+                also_at.push((named.id.clone(), places));
+                *dep = named;
             }
         }
         // Once a build is chosen, Microsoft's per-build apps of another major in the search directories (the corpus's
@@ -770,7 +773,9 @@ pub fn load_with_artifacts<C: Cdn>(req: &Request<'_>, fetch: &Fetch, cdn: &C) ->
             .collect();
         let todo: Vec<DepDecl> = required.into_iter().chain(optional).collect();
         planned = Some(round);
-        if todo.is_empty() {
+        // An installed app named without an id needs a build even when a search folder holds a package of that name: the
+        // build says which app is meant, and the front end stops a name that both have (ADR-076 section 7).
+        if todo.is_empty() && !(chosen.is_none() && has_unidentified(&installed)) {
             break;
         }
         let local_root = fetch.local_artifacts.as_deref();
@@ -811,7 +816,7 @@ pub fn load_with_artifacts<C: Cdn>(req: &Request<'_>, fetch: &Fetch, cdn: &C) ->
                 continue; // the next round knows which apps of the build are meant
             }
         }
-        if local.is_none() && !fetch.download {
+        if chosen.is_none() || (local.is_none() && !fetch.download) {
             break;
         }
         if let Some(l) = &local {
@@ -950,12 +955,9 @@ pub fn load_with_artifacts<C: Cdn>(req: &Request<'_>, fetch: &Fetch, cdn: &C) ->
     };
     let mut loaded = read_planned(planned.expect("at least one round ran"), &final_req)?;
     if let Some((bd, sel)) = &chosen {
-        let country = localized.then(|| store.country_build(&sel.build, &fetch.country).apps_dir());
-        for o in &mut loaded.outside {
-            o.from_artifact = o.path.starts_with(bd.apps_dir())
-                || country.as_ref().is_some_and(|c| o.path.starts_with(c))
-                || local_files.contains(&o.path);
-        }
+        let mut folders = vec![bd.apps_dir()];
+        folders.extend(localized.then(|| store.country_build(&sel.build, &fetch.country).apps_dir()));
+        mark_origins(&mut loaded.outside, &folders, &local_files, &also_at);
     }
     let used = chosen.map(|(_, sel)| {
         let how = match sel.origin {

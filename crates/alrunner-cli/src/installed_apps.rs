@@ -2,9 +2,54 @@
 //! on them (ADR-076, step 1). The app is named; al-deps finds its id in the artifact of the run's build
 //! (`al_deps::installed`) and resolves it after the closure (`al_deps::select`).
 //!
-//! Entry points: `name_of` (the value of the option), `declarations` (what al-deps resolves).
+//! Entry points: `name_of` (the value of the option), `declarations` (what al-deps resolves), `admit` (the gate).
 
+use al_deps::load::OutsideApp;
 use al_deps::select::DepDecl;
+use al_testrun::deps::Dependencies;
+
+/// The admission gate of ADR-076 section 7: an app outside the closure runs only as a package of the artifact of the
+/// run's build, of that build's major and minor, and with its name in no search folder. Every app that does not meet
+/// this stops the run.
+pub(crate) fn admit(dependencies: &Dependencies) -> Result<(), String> {
+    let build = dependencies.build.as_ref().map(|u| (u.build.major(), u.build.minor()));
+    let refused: Vec<String> = dependencies.outside.iter().filter_map(|o| why_not(o, build)).collect();
+    if refused.is_empty() {
+        return Ok(());
+    }
+    Err(format!(
+        "--installed-app: only Microsoft's apps from the artifact of the run's build can be installed so far; other \
+         apps and places are step 2 of ADR-076.\n{}",
+        refused.join("\n")
+    ))
+}
+
+/// Why `o` is not admitted in a run of the build of major and minor `build`, or `None` when it is.
+fn why_not(o: &OutsideApp, build: Option<(u32, u32)>) -> Option<String> {
+    let path = o.path.display();
+    let why = if !o.also_at.is_empty() {
+        format!(
+            "the name is found in the artifact and in a search folder ({}), and step 1 does not choose between them",
+            o.also_at.join("; ")
+        )
+    } else if !o.from_artifact {
+        "it is not read from the artifact of the run's build".to_string()
+    } else {
+        match build {
+            Some((major, minor)) if (o.version.0, o.version.1) == (major, minor) => return None,
+            Some((major, minor)) => format!(
+                "its version {} is not of the build's version {major}.{minor}",
+                o.version
+            ),
+            None => "the run chose no build".to_string(),
+        }
+    };
+    let by = match &o.pulled_in_by {
+        Some(root) => format!(" (pulled in by {root})"),
+        None => String::new(),
+    };
+    Some(format!("  {}{by} at {path}: {why}", o.name))
+}
 
 /// The app name `v`, a value of `--installed-app`, gives. An id and a path are refused: the artifact is searched by
 /// name, and an app from another place is step 2 of ADR-076.

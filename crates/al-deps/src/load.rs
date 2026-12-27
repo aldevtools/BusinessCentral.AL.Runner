@@ -405,6 +405,8 @@ pub struct OutsideApp {
     pub pulled_in_by: Option<String>,
     /// The package is one of the artifact of the run's build, not of a search folder.
     pub from_artifact: bool,
+    /// For an installed app whose name both the build and a search folder have: every place. Otherwise empty.
+    pub also_at: Vec<String>,
 }
 
 impl Loaded {
@@ -980,6 +982,7 @@ pub fn read_planned(planned: Planned, req: &Request<'_>) -> Result<Loaded, Strin
                 path: path.clone(),
                 pulled_in_by: (!root.names_app(&manifest.id, &manifest.name)).then(|| root.name.clone()),
                 from_artifact: false,
+                also_at: Vec::new(),
             });
         }
         loaded.apps.push(DependencyApp {

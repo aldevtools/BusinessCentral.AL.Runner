@@ -11,7 +11,7 @@
 use crate::artifact::{CountryZip, LocalPlatform, find_entries, rank_by_name, rank_extensions, read_manifest};
 use crate::build::BuildId;
 use crate::cache::BuildDir;
-use crate::load::{Found, Request, ScanCache};
+use crate::load::{Found, OutsideApp, Request, ScanCache};
 use crate::remote::{RangeSource, RemoteZip};
 use crate::select::{APPLICATION_APP_ID, DepDecl, SelectError};
 use crate::zip::Entry;
@@ -71,6 +71,22 @@ pub(crate) fn named_elsewhere(
         .collect()
 }
 
+/// Writes into each app outside the closure where its package is from: the artifact of the run's build (one of its
+/// `folders` or single `files`) or not, and the places `also_at` lists for its id.
+pub(crate) fn mark_origins(
+    outside: &mut [OutsideApp],
+    folders: &[PathBuf],
+    files: &[PathBuf],
+    also_at: &[(String, Vec<String>)],
+) {
+    for o in outside {
+        o.from_artifact = folders.iter().any(|f| o.path.starts_with(f)) || files.contains(&o.path);
+        if let Some((_, places)) = also_at.iter().find(|(id, _)| id.eq_ignore_ascii_case(&o.id)) {
+            o.also_at = places.clone();
+        }
+    }
+}
+
 /// The packages of the build a run chose.
 pub(crate) enum BuildPackages<'a, S> {
     /// Read from artifacts on this machine.
@@ -85,14 +101,17 @@ pub(crate) enum BuildPackages<'a, S> {
 
 impl<S: RangeSource> BuildPackages<'_, S> {
     /// `dep`, an installed app named without an id, with the id and the name of the one app it means. `elsewhere` are
-    /// the apps of that name outside the build: in the search folders and among the apps under test.
+    /// the apps of that name outside the build: in the search folders and among the apps under test. When the name is
+    /// there and in the build, the second value lists every place it was found (the front end does not choose between
+    /// them, ADR-076 section 7); otherwise it is empty.
     pub(crate) fn identify(
         &self,
         dep: &DepDecl,
         elsewhere: Vec<Named>,
         build: &BuildId,
         log: &mut Vec<String>,
-    ) -> Result<DepDecl, String> {
+    ) -> Result<(DepDecl, Vec<String>), String> {
+        let outside_the_build = elsewhere.len();
         let mut found = elsewhere;
         let mut without_source: Vec<String> = Vec::new();
         for (entry, bytes) in self.packages_for(dep)? {
@@ -114,6 +133,11 @@ impl<S: RangeSource> BuildPackages<'_, S> {
                 without_source.push(entry);
             }
         }
+        let places = if outside_the_build > 0 && found.len() > outside_the_build {
+            found.iter().map(|a| a.origin.clone()).collect()
+        } else {
+            Vec::new()
+        };
         let mut apps: Vec<Named> = Vec::new();
         for app in found {
             if !apps.iter().any(|a| a.id.eq_ignore_ascii_case(&app.id)) {
@@ -128,11 +152,14 @@ impl<S: RangeSource> BuildPackages<'_, S> {
             return Err(e.to_string());
         }
         match apps.pop() {
-            Some(app) => Ok(DepDecl {
-                id: app.id,
-                name: app.name,
-                ..dep.clone()
-            }),
+            Some(app) => Ok((
+                DepDecl {
+                    id: app.id,
+                    name: app.name,
+                    ..dep.clone()
+                },
+                places,
+            )),
             None => Err(SelectError::Missing {
                 dep: dep.clone(),
                 searched: Box::new([format!("BC build {build}")]),

@@ -532,7 +532,8 @@ fn missing_dependencies_message(skipped: &[al_testrun::deps::SkippedDependency])
     m
 }
 
-/// What follows the load of the dependency apps: a run under `--no-download` stops on dependencies it could not find
+/// What follows the load of the dependency apps: an app outside the closure has to pass the gate of ADR-076 section 7,
+/// a run under `--no-download` stops on dependencies it could not find
 /// (al-runner issue 7139: without the feed a missing dependency would quietly change the install the tests run on),
 /// and a debug session learns the sources it can show.
 fn after_dependencies_load(
@@ -541,6 +542,7 @@ fn after_dependencies_load(
     inputs: &[crate::apps::AppInput],
     dependencies: &al_testrun::deps::Dependencies,
 ) -> Result<(), String> {
+    crate::installed_apps::admit(dependencies)?;
     if a.no_download && !a.allow_missing_dependencies && !dependencies.skipped_details.is_empty() {
         return Err(missing_dependencies_message(&dependencies.skipped_details));
     }

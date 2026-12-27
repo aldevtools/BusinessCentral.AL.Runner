@@ -214,12 +214,21 @@ fn a_search_folder_with_another_app_of_the_name_counts() {
     let run = Run::new(&[(TOOL_ENTRY, app(TOOL, "Test Tool"))]);
     let folder = run.dir.path().join(".alpackages");
     std::fs::write(folder.join("Mine.Source.zip"), app(OTHER, "Test Tool")).unwrap();
-    // Nothing needs the feed: the app of the folder is the app, and it is not one of the artifact.
-    let p = run.install(&[named("Test Tool")]).unwrap();
-    assert_eq!(outside(&p), [("Test Tool", None, false)]);
-    // With a build in play the name has two apps, whatever the cache holds.
-    let e = run.install(&[named("Test Tool"), dep(SYS, "System")]).unwrap_err();
+    // The build is asked although the folder has the name: two apps, whatever else the run needs.
+    let e = run.install(&[named("Test Tool")]).unwrap_err();
     assert!(e.contains(TOOL) && e.contains(OTHER), "{e}");
+}
+
+#[test]
+fn a_search_folder_with_the_app_of_the_build_is_listed_beside_the_artifact() {
+    let run = Run::new(&[(TOOL_ENTRY, app(TOOL, "Test Tool"))]);
+    let folder = run.dir.path().join(".alpackages");
+    std::fs::write(folder.join("Mine.Source.zip"), app(TOOL, "Test Tool")).unwrap();
+    let p = run.install(&[named("Test Tool")]).unwrap();
+    let places = &p.loaded.outside[0].also_at;
+    assert_eq!(places.len(), 2, "{places:?}");
+    assert!(places[0].ends_with("Mine.Source.zip"), "{places:?}");
+    assert!(places[1].contains(TOOL_ENTRY), "{places:?}");
 }
 
 #[test]

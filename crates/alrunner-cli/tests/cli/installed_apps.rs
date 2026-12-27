@@ -3,29 +3,45 @@
 use super::*;
 
 const BUILD: &str = "28.5.54151.58194";
+const NAME: &str = "Fake Installed";
 
-/// A test app that depends on nothing and runs codeunit 50300 by its id, and a machine whose artifact of `BUILD` holds
-/// the app "Fake Installed" with that codeunit. Runs the tests with `extra`.
-fn run_with(extra: &[&str]) -> Output {
+/// The package "Fake Installed" at `version`, with codeunit 50300.
+fn package(version: &str) -> Vec<u8> {
+    let app_json = format!(
+        r#"{{"id":"22222222-0000-0000-0000-000000000031","name":"{NAME}","publisher":"Microsoft","version":"{version}","dependencies":[]}}"#
+    );
+    super::dependencies::zip(&[
+        ("app.json", &app_json),
+        (
+            "src/Lib.Codeunit.al",
+            "codeunit 50300 \"Fake Installed Lib\" { trigger OnRun() begin end; }",
+        ),
+    ])
+}
+
+/// Where the machine holds "Fake Installed": the version in the artifact of `BUILD`, and the folders of the test's
+/// root (`dep`, `cache`, `app/.alpackages`) with the version in each.
+struct Machine {
+    artifact: Option<&'static str>,
+    folders: &'static [(&'static str, &'static str)],
+}
+
+const IN_THE_ARTIFACT: Machine = Machine {
+    artifact: Some(BUILD),
+    folders: &[],
+};
+
+/// The output of a run of a test app that depends on nothing and runs codeunit 50300 by its id, with `extra`.
+/// `--dep` and `--package-cache` folders of `machine` are passed to the run.
+fn run_on(machine: &Machine, extra: &[&str]) -> Output {
     let d = tempfile::tempdir().unwrap();
     let apps = d.path().join(format!(
         "home/.bcartifacts.cache/sandbox/{BUILD}/platform/Applications/Fake/Test"
     ));
     std::fs::create_dir_all(&apps).unwrap();
-    std::fs::write(
-        apps.join("Fake Installed.Source.zip"),
-        super::dependencies::zip(&[
-            (
-                "app.json",
-                r#"{"id":"22222222-0000-0000-0000-000000000031","name":"Fake Installed","publisher":"Microsoft","version":"28.5.54151.58194","dependencies":[]}"#,
-            ),
-            (
-                "src/Lib.Codeunit.al",
-                "codeunit 50300 \"Fake Installed Lib\" { trigger OnRun() begin end; }",
-            ),
-        ]),
-    )
-    .unwrap();
+    if let Some(version) = machine.artifact {
+        std::fs::write(apps.join("Fake Installed.Source.zip"), package(version)).unwrap();
+    }
     let app = one_file_app(
         d.path(),
         "app",
@@ -36,7 +52,7 @@ fn run_with(extra: &[&str]) -> Output {
     );
     let home = d.path().join("home");
     let cache = d.path().join("cache");
-    let mut args = vec![
+    let mut args: Vec<String> = [
         "test",
         app.to_str().unwrap(),
         "--bc-version",
@@ -45,8 +61,24 @@ fn run_with(extra: &[&str]) -> Output {
         "--no-test-data",
         "--cache-dir",
         cache.to_str().unwrap(),
-    ];
-    args.extend_from_slice(extra);
+    ]
+    .map(String::from)
+    .to_vec();
+    for (folder, version) in machine.folders {
+        let dir = d.path().join(folder);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("Fake Installed.app"), package(version)).unwrap();
+        let option = match *folder {
+            "dep" => Some("--dep"),
+            "packages" => Some("--package-cache"),
+            _ => None,
+        };
+        if let Some(option) = option {
+            args.extend([option.to_string(), dir.display().to_string()]);
+        }
+    }
+    args.extend(extra.iter().map(|a| a.to_string()));
+    let args: Vec<&str> = args.iter().map(String::as_str).collect();
     alrunner_with(
         &args,
         &[
@@ -54,6 +86,21 @@ fn run_with(extra: &[&str]) -> Output {
             ("USERPROFILE", home.to_str().unwrap()),
         ],
     )
+}
+
+fn run_with(extra: &[&str]) -> Output {
+    run_on(&IN_THE_ARTIFACT, extra)
+}
+
+/// The run on `machine` stops with exit code 2, and the message names the app and holds every part of `says`.
+fn assert_not_admitted(machine: &Machine, says: &[&str]) {
+    let o = run_on(machine, &["--installed-app", NAME]);
+    let out = text(&o).replace('\\', "/");
+    assert_eq!(code(&o), 2, "{out}");
+    assert!(!out.contains("1 passed"), "{out}");
+    for part in [NAME, "step 2 of ADR-076"].iter().chain(says) {
+        assert!(out.contains(part), "no `{part}` in: {out}");
+    }
 }
 
 #[test]
@@ -64,6 +111,53 @@ fn a_call_by_id_finds_the_object_of_an_installed_app_only_with_the_option() {
     let with = run_with(&["--installed-app", "fake installed"]);
     assert_eq!(code(&with), 0, "{}", text(&with));
     assert!(text(&with).contains("Tests: 1 total, 1 passed"), "{}", text(&with));
+}
+
+#[test]
+fn an_app_found_only_in_a_search_folder_is_not_admitted() {
+    for folders in [&[("dep", BUILD)], &[("packages", BUILD)], &[("app/.alpackages", BUILD)]] {
+        let machine = Machine {
+            artifact: None,
+            folders,
+        };
+        assert_not_admitted(
+            &machine,
+            &[folders[0].0, "not read from the artifact of the run's build"],
+        );
+    }
+}
+
+#[test]
+fn an_app_of_another_minor_than_the_build_is_not_admitted() {
+    let machine = Machine {
+        artifact: Some("28.4.1.0"),
+        folders: &[],
+    };
+    assert_not_admitted(
+        &machine,
+        &[
+            "Fake Installed.Source.zip",
+            "28.4.1.0 is not of the build's version 28.5",
+        ],
+    );
+}
+
+#[test]
+fn a_name_in_the_artifact_and_in_a_search_folder_stops_and_names_both_places() {
+    for folders in [&[("dep", BUILD)], &[("app/.alpackages", "28.4.1.0")]] {
+        let machine = Machine {
+            artifact: Some(BUILD),
+            folders,
+        };
+        assert_not_admitted(
+            &machine,
+            &[
+                folders[0].0,
+                "Fake Installed.Source.zip",
+                "does not choose between them",
+            ],
+        );
+    }
 }
 
 #[test]
