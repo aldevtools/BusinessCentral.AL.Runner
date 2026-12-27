@@ -143,7 +143,7 @@ impl Session {
             _ => self.entry_forms_measured(rec, e),
         };
         // A RecordRef writes a row only where the database trigger of the write is on
-        // (corpus-prNNNN:"LT G1T Writes Tests"/RecordRef_InsertModifyDelete).
+        // (corpus-pr2953:"LT G1T Writes Tests"/RecordRef_InsertModifyDelete).
         let ref_write = matches!(op, Group1Op::RecordRef("Insert" | "Modify" | "Delete"));
         call && primary_order(&r)
             && forms
@@ -158,7 +158,7 @@ impl Session {
 
     /// The write of `global` runs a trigger of `Global Triggers` in a shape no cell has. The cells write database rows
     /// with the database events alone on: each event's RecordRef holds the set next to the writer's own filters, and the
-    /// write does to the table what it does with the events off (corpus-prNNNN:"LT G1T Writes Tests"). Not held: a
+    /// write does to the table what it does with the events off (corpus-pr2953:"LT G1T Writes Tests"). Not held: a
     /// temporary variable, and a global table trigger of the mask.
     pub(crate) fn database_trigger_unmeasured(&self, rec: &Rec, global: GlobalOp) -> bool {
         self.table(rec).is_ok_and(|t| {
@@ -183,7 +183,7 @@ impl Session {
 
     /// The RecordRef of `OnDatabaseDelete`: a copy of `rec`. A row of `DeleteAll` has none of the statement's filters
     /// (`row_record`), and BC's RecordRef shows them next to the set
-    /// (corpus-prNNNN:"LT G1T Writes Tests"/DeleteAll_OwnFilter_EachEventHoldsBoth).
+    /// (corpus-pr2953:"LT G1T Writes Tests"/DeleteAll_OwnFilter_EachEventHoldsBoth).
     pub(crate) fn delete_event_ref(&self, rec: &Rec) -> Value {
         let view = self.global_group1.delete_all_view.as_ref();
         let r = rec.borrow();
