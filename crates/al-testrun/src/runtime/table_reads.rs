@@ -209,7 +209,7 @@ const REF_MEASURED_PLATFORM: [u32; 4] = [2_000_000_038, COMPANY, 2_000_000_110, 
 
 /// Whether the reads of table `head` through a `RecordRef` were measured to raise no table event: a platform table (an
 /// id from 2000000000) of [`REF_MEASURED_PLATFORM`], or an app table with no TableType or TableType Normal, Temporary,
-/// CRM or CDS (the `*_ReadsRaiseNoTableEvent` tests of corpus-pr2956:"LT TI Kind Read Events"). Not measured, so `false`:
+/// CRM or CDS (the `*_ReadsRaiseNoTableEvent` tests of corpus-pr2956:"LT TI Kind Read Events"; CDS those of corpus-pr2956:"LT TI Cds Read Events"). Not measured, so `false`:
 /// the other platform tables and TableType ExternalSQL, Exchange and MicrosoftGraph.
 fn ref_reads_measured(head: &al_ir::ObjectHead) -> bool {
     let Some(id) = head.id else {
