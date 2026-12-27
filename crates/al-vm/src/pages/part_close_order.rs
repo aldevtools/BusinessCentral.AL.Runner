@@ -102,7 +102,8 @@ impl Session {
                     | ("list", PageMode::Edit | PageMode::View)
                     | ("document" | "listplus" | "worksheet", PageMode::Edit)
             );
-        let ok = test_ok && matches!(page_type(st), "card" | "list") && matches!(host.mode, PageMode::Edit | PageMode::View);
+        let ok =
+            test_ok && matches!(page_type(st), "card" | "list") && matches!(host.mode, PageMode::Edit | PageMode::View);
         (host.opened_by_test && (close || ok)).then_some(Route::TestOpened)
     }
 

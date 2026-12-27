@@ -124,10 +124,7 @@ impl Session {
         }
         let mut main = parts.to_vec();
         self.no_source_host_part_close_order(st, &mut main).is_err()
-            || !main
-                .iter()
-                .zip(ordered)
-                .all(|(a, b)| std::rc::Rc::ptr_eq(a, b))
+            || !main.iter().zip(ordered).all(|(a, b)| std::rc::Rc::ptr_eq(a, b))
     }
 
     /// Runs the walk through `close_with` and gives the error RunModal raises in place of the handler's. The assumption is
