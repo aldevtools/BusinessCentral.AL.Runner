@@ -192,3 +192,4 @@ ANA Tests::List_XRecAboveTheFirstRow	ASSUMED auto-split-key-listed-lines (corpus
 ANA Tests::List_XRecOfALineAMoveStarted_LastRowChanged	ASSUMED auto-split-key-listed-lines (corpus PR 2824)
 ANA Tests::List_LineLeftWithoutAValueStays	ASSUMED auto-split-key-listed-lines (corpus PR 2824)
 ANA Tests::List_NewGoesToTheRowTheTestStored	ASSUMED auto-split-key-listed-lines (corpus PR 2824)
+ANU Tests::ListPlus_RowStoredWhileTheLineIsBlank	ASSUMED auto-split-key-listed-lines (corpus PR 2824)
