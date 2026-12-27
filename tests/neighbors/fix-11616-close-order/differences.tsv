@@ -1,0 +1,6 @@
+# key	entry
+NPC Tests::Card_Ok	ASSUMED part-close-order-last-first (corpus PR 2401)
+NPC Tests::Card_Ok_PageRefuses	ASSUMED part-close-order-last-first (corpus PR 2401)
+NPC Tests::Card_OkRefused_ThenPageCodeCloses	ASSUMED part-close-order-last-first (corpus PR 2401): the refused OK alone; the close by page code keeps the declared order
+NPC Tests::OnePart_SubscriberRefuses_Ok	ASSUMED part-close-order-last-first (corpus PR 2401)
+NPC Tests::OnePart_TriggerRefuses_SubscriberRuns_Ok	ASSUMED part-close-order-last-first (corpus PR 2401)
