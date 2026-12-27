@@ -71,6 +71,14 @@ codeunit 79700 "NB HV Tests"
 
     [Test]
     [HandlerFunctions('HCard')]
+    procedure AssertEqualsAfterNext()
+    begin
+        RunCard('assertequals');
+        Show();
+    end;
+
+    [Test]
+    [HandlerFunctions('HCard')]
     procedure FirstAfterMove()
     begin
         RunCard('first');
@@ -259,6 +267,13 @@ codeunit 79700 "NB HV Tests"
                     P.Next();
                     P.GoToKey(20);
                     Note(P.HV.Value());
+                    // OK right after GoToKey is refused on main: move once before the page closes.
+                    P.Previous();
+                end;
+            'assertequals':
+                begin
+                    P.Next();
+                    P.HV.AssertEquals('none');
                 end;
             'first':
                 begin
