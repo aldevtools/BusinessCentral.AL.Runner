@@ -166,7 +166,8 @@ An entry is one of:
 
 **Roles, not frames.** A `Run` entry is written only for a call that BC starts on its own: a trigger, a
 subscriber, a handler, an OnRun, a TryFunction, a runner step. A plain procedure call writes no entry. Its effects
-appear in the window with the role of the nearest enclosing `Run`. This follows the owner rule of 2026-12-03: depth
+appear in the window with the role of the nearest enclosing `Run`. `window.matches` sees only that nearest role for
+each entry, never the stack of open runs. This follows the owner rule of 2026-12-03: depth
 and hop count are never shapes, and neither is the app of the code. A gate cannot read call depth from the log
 because the log does not hold it.
 
@@ -207,7 +208,10 @@ An `Opaque` entry, an overflow of the entry cap, or a `Write` whose counters do 
   The class counts replace counters that already exist.
 - Open mark: one push of a `Copy` entry per effect. Plain calls push nothing. For writes this replaces today's
   `note_write`, which clones the primary key into a `Vec<Value>` per write (`records/write_notes.rs`).
-- Memory: entries are capped per window. Over the cap the window becomes unknown. The cap is one constant.
+- Memory: entries are capped per window. Over the cap the window becomes unknown. The cap is one constant. Step 1
+  sets it above the largest window of every case today's gates serve in the corpus and in the partner suites,
+  measured in the differential run. A test fails when a served case reaches the cap. The size of a window decides no
+  verdict in those suites.
 
 ### 4. What it deletes
 
@@ -256,7 +260,8 @@ no change in the flagged ids.
    dispatch point. A differential mode keeps a window open for a whole corpus run and checks at every test end
    that the entry counts equal today's counters (`commits`, `rollbacks`, `caught_errors`, the store's
    `change_counter`). This proves the dispatch points are complete before any gate depends on them. `perf_vm` and
-   the corpus budget are read before and after.
+   the corpus budget are read before and after. A Rust test checks that two windows which differ only in how deep
+   plain calls nest hold equal entries.
 2. **Transaction ends.** `tx_log` and its types read from the log. The old list stays one more pull request as a
    debug check that both give the same answer, then goes.
 3. **Writes.** `stale_verdict`, `write_notes.rs` and the SaveAs trigger gate read `Write` entries.
@@ -318,8 +323,8 @@ Harder:
 3. **Lists come back as "cannot matter" entries.** The shared table of unobservable entry classes is the one place
    where enumeration can return. Guard: one table, one pin per row, no per-gate additions; a review HIGH otherwise.
 4. **Cost on the hot path.** Windows stay open across whole test bodies of Microsoft's suites. The entry cap that
-   bounds memory turns a long test's window into unknown, which can itself lose a pass. The cap needs a measured
-   value from step 1.
+   bounds memory turns a long test's window into unknown, which can itself lose a pass. Step 1 sets the cap from a
+   measurement (section 3).
 5. **Overlap with the value marks ADR** drafted in parallel. Both touch `RecordState` users and the xRec files.
    Order the two migrations; do not run them on the same files at once.
 
