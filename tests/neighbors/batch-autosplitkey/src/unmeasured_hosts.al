@@ -1,6 +1,7 @@
 // Pages with AutoSplitKey that no cell of corpus pull request 2824 measured: OnInsertRecord over a temporary table, a Document's
-// part whose line New() started on a row, a Document's part over a temporary table, and a ListPlus. A test that ends with "OBS"
-// has no BC result: it shows what the page and the trigger do, which must be what main shows.
+// part whose line New() started on a row, a Document's part over a temporary table, a ListPlus, and a List with another trigger,
+// another property or a page extension. A test that ends with "OBS" has no BC result: it shows what the page and the trigger do,
+// which must be what main shows.
 page 50127 "ANU Temp List"
 {
     PageType = List;
@@ -129,6 +130,89 @@ page 50131 "ANU Temp Document"
         {
             field(Code; Rec.Code) { }
             part(Lines; "ANU Temp Part") { }
+        }
+    }
+}
+
+// A List with a trigger the measured pages do not have.
+page 50132 "ANU Trigger List"
+{
+    PageType = List;
+    SourceTable = "ANA Row";
+    AutoSplitKey = true;
+    DelayedInsert = true;
+    ApplicationArea = All;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("Line No."; Rec."Line No.") { }
+                field(Name; Rec.Name) { }
+            }
+        }
+    }
+
+    trigger OnDeleteRecord(): Boolean
+    begin
+        exit(true);
+    end;
+}
+
+// A List with a property the measured pages do not have.
+page 50133 "ANU Property List"
+{
+    PageType = List;
+    SourceTable = "ANA Row";
+    AutoSplitKey = true;
+    DelayedInsert = true;
+    LinksAllowed = false;
+    ApplicationArea = All;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("Line No."; Rec."Line No.") { }
+                field(Name; Rec.Name) { }
+            }
+        }
+    }
+}
+
+// A List with a page extension.
+page 50134 "ANU Extended List"
+{
+    PageType = List;
+    SourceTable = "ANA Row";
+    AutoSplitKey = true;
+    DelayedInsert = true;
+    ApplicationArea = All;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("Line No."; Rec."Line No.") { }
+                field(Name; Rec.Name) { }
+            }
+        }
+    }
+}
+
+pageextension 50132 "ANU List Extension" extends "ANU Extended List"
+{
+    layout
+    {
+        addlast(Rows)
+        {
+            field("Head Code"; Rec."Head Code") { ApplicationArea = All; }
         }
     }
 }
@@ -329,5 +413,59 @@ codeunit 50123 "ANU Tests"
         P.Name.SetValue('n');
         Seen := Format(P.Previous()) + P."Line No.".Value;
         Error('OBS %1 log %2', Seen, Logged());
+    end;
+
+    [Test]
+    procedure ListWithAnotherTrigger_RowStoredWhileTheLineIsBlank()
+    var
+        P: TestPage "ANU Trigger List";
+        Hosts: Codeunit "ANU Hosts";
+        Seen: Text;
+    begin
+        Seed('');
+        P.OpenEdit();
+        P.First();
+        P.New();
+        Hosts.Insert('', 15000);
+        P.Name.SetValue('n');
+        Seen := Format(P.Next()) + P."Line No.".Value;
+        Seen += Format(P.Previous()) + P."Line No.".Value;
+        Error('OBS %1', Seen);
+    end;
+
+    [Test]
+    procedure ListWithAnotherProperty_RowStoredWhileTheLineIsBlank()
+    var
+        P: TestPage "ANU Property List";
+        Hosts: Codeunit "ANU Hosts";
+        Seen: Text;
+    begin
+        Seed('');
+        P.OpenEdit();
+        P.First();
+        P.New();
+        Hosts.Insert('', 15000);
+        P.Name.SetValue('n');
+        Seen := Format(P.Next()) + P."Line No.".Value;
+        Seen += Format(P.Previous()) + P."Line No.".Value;
+        Error('OBS %1', Seen);
+    end;
+
+    [Test]
+    procedure ListWithAnExtension_RowStoredWhileTheLineIsBlank()
+    var
+        P: TestPage "ANU Extended List";
+        Hosts: Codeunit "ANU Hosts";
+        Seen: Text;
+    begin
+        Seed('');
+        P.OpenEdit();
+        P.First();
+        P.New();
+        Hosts.Insert('', 15000);
+        P.Name.SetValue('n');
+        Seen := Format(P.Next()) + P."Line No.".Value;
+        Seen += Format(P.Previous()) + P."Line No.".Value;
+        Error('OBS %1', Seen);
     end;
 }
