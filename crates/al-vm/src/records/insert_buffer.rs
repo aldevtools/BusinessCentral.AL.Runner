@@ -68,7 +68,7 @@
 //! Modify after a failed Insert of such a row has a rule of its own (`followed_target.rs`).
 
 use super::*;
-use crate::state::WriteOfAl;
+use crate::state::{ImmediateErrors, WriteOfAl};
 use al_builtins::assumptions::{Assumption, assume};
 
 /// Rows the queue holds when it is sent.
@@ -404,6 +404,8 @@ pub(crate) struct DeferredInsert {
     pub(crate) table: usize,
     pub(crate) error: AlError,
     pub(crate) kind: DeferredKind,
+    /// The host page (its address) whose save at a part call left the error (`pages/part_call_stores_pending.rs`).
+    pub(crate) left_by_page: Option<usize>,
     /// How many calls ran when the Insert left it (`Session::call_stack`): the frame of the statement, which
     /// `Session::pending_at_assert_end` compares with the frame of an `asserterror`.
     pub(crate) frames: usize,
@@ -520,6 +522,7 @@ impl Session {
                 table: object as usize,
                 error: e,
                 kind,
+                left_by_page: None,
                 frames: self.call_stack.len(),
             });
             self.note_insert_deferred(rec);
@@ -645,13 +648,22 @@ impl Session {
             .any(|q| q.table == table && !q.keys.is_empty())
     }
 
+    /// Whether the error of a duplicate Insert that runs now is raised at once (`TxState::immediate_errors`).
+    pub(super) fn insert_error_at_once(&self) -> bool {
+        match self.tx.immediate_errors {
+            ImmediateErrors::No => false,
+            ImmediateErrors::All => true,
+            ImmediateErrors::OwnInsert(depth) => self.call_stack.len() == depth,
+        }
+    }
+
     /// Whether an unguarded Insert of AL code into `rec`'s table is queued by the platform: a database table without a Blob or
     /// AutoIncrement field (`TableFacts::insert_unqueued`), outside the page client (which raises a duplicate at once).
     pub(super) fn insert_is_queued(&mut self, rec: &Rec) -> bool {
         let r = rec.borrow();
         !r.temporary
             && !r.crm
-            && !self.tx.immediate_errors
+            && !self.insert_error_at_once()
             && !self.engine.table_facts[r.table as usize].insert_unqueued
     }
 
@@ -915,7 +927,7 @@ impl Session {
     /// sends the queue (corpus:"LT P146 TableExt Protected"/P146_Triggers_BaseThenExtension).
     pub(crate) fn raise_deferred_insert_of(&mut self, t: &TableDef, rec: &Rec) -> Result<(), Signal> {
         let deferred = (self.tx.open.deferred_insert.as_ref()).is_some_and(|d| d.table == t.object as usize);
-        if rec.borrow().temporary || !deferred {
+        if rec.borrow().temporary || !deferred || self.page_reads_past_waiting_insert() {
             return Ok(());
         }
         let e = self.tx.open.deferred_insert.take().expect("checked").error;
