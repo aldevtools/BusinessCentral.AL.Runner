@@ -17,3 +17,4 @@ NFC Tests::PageOpt_PlainQuoted	ASSUMED filter-text-member-captions main refused;
 NFC Tests::RangeMaxError_Captions	ASSUMED filter-text-member-captions the GetRange error quotes the caption, as BC does
 NFC Tests::RecordRef_Views	ASSUMED filter-text-member-captions captions are quoted, and the view writes the OptionCaption
 NFC Tests::SetFilter_WithArgument	ASSUMED filter-text-member-captions the caption stands in quotes
+NFC Tests::CopyFilter_ToTextNoFilter	ASSUMED filter-text-member-captions,ran-after-refused-step main refused; BC raises the type error without a source filter too (LOW 1 cells of 12212)
