@@ -35,7 +35,7 @@ fn partner(login: &str) -> String {
             procedure Get(): Integer begin exit(N); end; }}
         codeunit 60903 Wider {{ SingleInstance = true; var Cnt: Integer; Log: List of [Text]; Txt: Text; Calls: Integer; More: Text;
             procedure Put() begin Cnt := 1; end; procedure Get(): Integer begin exit(Cnt); end; }}
-        codeunit 60908 Flags {{ SingleInstance = true; var On: Boolean; Row: Record Other;
+        codeunit 60908 Flags {{ SingleInstance = true; var On: Boolean; Row: Record Other; Odd: List of [Decimal];
             procedure Put() begin On := true; end; procedure Sort() begin Row.SetCurrentKey(Blocked); end;
             procedure IsOn(): Boolean begin exit(On); end; }}
         codeunit 60905 \"Env Memo\" {{ SingleInstance = true; var Known: Boolean; SaaS: Boolean;
@@ -201,7 +201,7 @@ fn assert_only_the_reader_is_refused(login: &str, single: &str, read: &str, name
     assert!(o.iter().all(|(_, x)| *x == Outcome::Pass), "{login}: {o:?}");
 }
 
-// A SingleInstance codeunit with a global of a type the probe did not measure (a Boolean, a record): its reads refuse.
+// A SingleInstance codeunit with a global of a type the probe did not measure (a List of [Decimal]): its reads refuse.
 #[test]
 fn a_partner_subscriber_that_sets_an_unmeasured_single_instance_refuses_its_reads() {
     for login in [

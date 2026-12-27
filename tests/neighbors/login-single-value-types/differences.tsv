@@ -55,13 +55,13 @@ TY T1 First::OtherVariantUnassigned	REFUSED a read of a global of SingleInstance
 TY T1 First::OtherDictTextInteger	REFUSED a read of a global of SingleInstance codeunit TY Other
 TY T1 First::OtherHelperHoldsListDecimal	REFUSED a read of a global of SingleInstance codeunit TY Other
 TY T1 First::OtherInterfaceUnassigned	REFUSED a read of a global of SingleInstance codeunit TY Other
-TY T2 Changes::A_LaterCodeunitReads	ASSUMED partner-login-memo-kept (corpus PR PENDING)
-TY T2 Changes::B_AskInsideTest	ASSUMED partner-login-memo-kept (corpus PR PENDING)
-TY T2 Changes::C_ConsumedStreamStays	ASSUMED partner-login-memo-kept (corpus PR PENDING)
-TY T2 Changes::D_Change	ASSUMED partner-login-memo-kept (corpus PR PENDING)
-TY T3 After::After_Scalars	ASSUMED partner-login-memo-kept (corpus PR PENDING)
-TY T3 After::After_Collections	ASSUMED partner-login-memo-kept (corpus PR PENDING)
-TY T3 After::After_Objects	ASSUMED partner-login-memo-kept (corpus PR PENDING)
-TY T3 After::After_Records	ASSUMED partner-login-memo-kept (corpus PR PENDING)
-TY T3 After::After_FieldRefFollowsMovedRecordRef	ASSUMED partner-login-memo-kept (corpus PR PENDING)
-TY T3 After::After_Codeunits	ASSUMED partner-login-memo-kept (corpus PR PENDING)
+TY T2 Changes::A_LaterCodeunitReads	ASSUMED partner-login-memo-kept,ran-after-refused-step (corpus PR PENDING)
+TY T2 Changes::B_AskInsideTest	ASSUMED partner-login-memo-kept,ran-after-refused-step (corpus PR PENDING)
+TY T2 Changes::C_ConsumedStreamStays	ASSUMED partner-login-memo-kept,ran-after-refused-step (corpus PR PENDING)
+TY T2 Changes::D_Change	ASSUMED partner-login-memo-kept,ran-after-refused-step (corpus PR PENDING)
+TY T3 After::After_Scalars	ASSUMED partner-login-memo-kept,ran-after-refused-step (corpus PR PENDING)
+TY T3 After::After_Collections	ASSUMED partner-login-memo-kept,ran-after-refused-step (corpus PR PENDING)
+TY T3 After::After_Objects	ASSUMED partner-login-memo-kept,ran-after-refused-step (corpus PR PENDING)
+TY T3 After::After_Records	ASSUMED partner-login-memo-kept,ran-after-refused-step (corpus PR PENDING)
+TY T3 After::After_FieldRefFollowsMovedRecordRef	ASSUMED partner-login-memo-kept,ran-after-refused-step (corpus PR PENDING)
+TY T3 After::After_Codeunits	ASSUMED partner-login-memo-kept,ran-after-refused-step (corpus PR PENDING)
