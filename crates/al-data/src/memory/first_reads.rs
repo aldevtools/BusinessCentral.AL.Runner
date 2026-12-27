@@ -7,14 +7,12 @@ use super::server_cache::{Answer, Cached, Read, Write};
 use super::{MemStore, Slot};
 use crate::TableDef;
 use al_builtins::value::Value;
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::collections::BTreeMap;
 
 #[derive(Debug, Default)]
 pub(super) struct FirstReads {
     tables: RefCell<BTreeMap<u32, Table>>,
-    /// An access outside of a record method since [`MemStore::take_stray_access`].
-    stray: Cell<bool>,
 }
 
 #[derive(Debug)]
@@ -75,7 +73,6 @@ impl FirstReads {
             Some(call) => call.touched = true,
             None => {
                 table.cached.unexplained();
-                self.stray.set(true);
             }
         };
         match object {
@@ -174,11 +171,6 @@ impl MemStore {
                 .values_mut()
                 .for_each(|t| t.cached.subscriber_starts());
         }
-    }
-
-    /// Whether something else than a record method reached a table since the last call of this.
-    pub fn take_stray_access(&self) -> bool {
-        self.first_reads.as_ref().is_some_and(|f| f.stray.take())
     }
 
     /// Whether an insert into `slot` now would be the first row a followed store sees of the table, in any company.

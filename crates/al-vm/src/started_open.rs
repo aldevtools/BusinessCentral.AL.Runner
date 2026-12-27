@@ -299,7 +299,6 @@ impl Session {
         let read_before = self.company_open_assumed.get();
         let left = self.left_stamp();
         self.opening_company = true;
-        self.store.take_stray_access();
         let waiting = std::mem::take(&mut self.started_open.waiting);
         let asks = self.started_open.asks;
         self.started_open.asks = asks.with(Assumption::StartedSessionCompanyOpen);
@@ -404,20 +403,24 @@ impl Session {
     }
 
     fn started_open_step(&mut self, step: &OpenStep) -> Result<(), Signal> {
-        self.store.server_subscriber_starts();
-        self.started_open.isolated_step = matches!(step, OpenStep::Completed(..) | OpenStep::Login { .. });
-        match step {
-            &OpenStep::Open(o, r) => self.call_parameterless_subscriber(o, r),
-            &OpenStep::Completed(o, r) => {
-                self.end_open_tx()?;
-                self.call_completed_subscriber(o, r)
-            }
-            OpenStep::Initialization { publisher, subscribers } => self.raise_to(publisher.0, publisher.1, subscribers),
-            OpenStep::Login { publisher, subscribers } => {
-                self.end_open_tx()?;
-                self.raise_to(publisher.0, publisher.1, subscribers)
-            }
+        let isolated = matches!(step, OpenStep::Completed(..) | OpenStep::Login { .. });
+        if isolated {
+            self.end_open_tx()?;
         }
+        self.store.server_subscriber_starts();
+        let starter = std::mem::replace(&mut self.started_open.isolated_step, isolated);
+        let done = match step {
+            &OpenStep::Open(o, r) => self.call_parameterless_subscriber(o, r),
+            &OpenStep::Completed(o, r) => self.call_completed_subscriber(o, r),
+            // One raise per subscriber: the read of one is an earlier read of another for the next (`server_reads.rs`).
+            OpenStep::Initialization { publisher, subscribers } => subscribers.iter().try_for_each(|s| {
+                self.store.server_subscriber_starts();
+                self.raise_to(publisher.0, publisher.1, std::slice::from_ref(s))
+            }),
+            OpenStep::Login { publisher, subscribers } => self.raise_to(publisher.0, publisher.1, subscribers),
+        };
+        self.started_open.isolated_step = starter;
+        done
     }
 
     /// The session as it was before the open: its data, also what a subscriber committed, and the state a new session starts with

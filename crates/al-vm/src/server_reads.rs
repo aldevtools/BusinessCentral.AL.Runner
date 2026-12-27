@@ -51,7 +51,8 @@ fn kind_of(method: RecordOp, args: &[Value], value: &Value) -> Option<(Kind, boo
 
 impl Session {
     /// The record method `method` on the database record `rec` ended with `done`: notes for the server's data cache what it was.
-    /// Whether that decided if the transaction started, which only a subscriber of a started session's company open asks.
+    /// Whether that decided if the transaction started, which only a subscriber of a started session's OnCompanyOpen asks. `false`:
+    /// the list of `Session::note_company_open_read` decides, and a set after a read that is not on it either is not run.
     pub(crate) fn server_read_starts(
         &mut self,
         method: RecordOp,
@@ -62,29 +63,27 @@ impl Session {
         done: &Result<Value, Signal>,
     ) -> bool {
         let was = self.server_reached(method, t, rec, args, done);
-        let reads = matches!(was, Reached::Read(_) | Reached::Next(_) | Reached::OtherRead);
         let answer = self.store.server_call_ends(t, call, was);
-        if !(self.background_session && self.opening_company) {
+        // No read of a subscriber of OnAfterLogin or OnCompanyOpenCompleted keeps a set of the next one from its effect.
+        if !(self.background_session && self.opening_company) || self.started_open.isolated_step {
             return false;
         }
         let open = &mut self.tx.open;
         match answer {
-            // The subscribers of OnAfterLogin and OnCompanyOpenCompleted: no read of one kept a set of the next one from its effect.
-            // A read and a set in one of them has no cell.
-            _ if self.started_open.isolated_step => open.read_unknown |= reads,
-            Answer::Known(true) => (),
-            Answer::Known(false) => open.read_started = true,
-            // At another type the reads that started it every time are known (`Session::note_company_open_read`).
-            Answer::NotMeasured if self.tx.transaction_type != TRANSACTION_TYPE_UPDATE_NO_LOCKS => return false,
-            Answer::NotMeasured => open.read_unknown = true,
+            Answer::Known(answered) => {
+                open.read_started |= !answered;
+                true
+            }
+            Answer::NotMeasured => {
+                open.read_unknown |= self.tx.transaction_type == TRANSACTION_TYPE_UPDATE_NO_LOCKS;
+                false
+            }
         }
-        true
     }
 
-    /// Whether a read nobody measured came before a set of the transaction type in such a subscriber: a record method, or anything
-    /// else that reached a table.
+    /// Whether a read nobody measured came before a set of the transaction type in such a subscriber.
     pub(crate) fn server_read_unknown(&self) -> bool {
-        self.background_session && self.opening_company && (self.tx.open.read_unknown || self.store.take_stray_access())
+        self.background_session && self.opening_company && self.tx.open.read_unknown
     }
 
     fn server_reached(
@@ -154,6 +153,7 @@ impl Session {
         }
         let key = t.primary_key(&r.fields);
         match method {
+            RecordOp::DeleteAll if r.filters.is_empty() && !r.marked_only => Reached::Write(Write::DeleteAll),
             RecordOp::Insert => Reached::Write(Write::Insert(key)),
             RecordOp::Modify => Reached::Write(Write::Modify(key)),
             RecordOp::Delete => Reached::Write(Write::Delete(key)),
@@ -166,12 +166,22 @@ impl Session {
         let isolation = r.read_isolation.assigned();
         let other_key = r.key != 0 || r.adhoc.is_some();
         let locked = self.tx.open.locked_tables.iter().any(|l| l.table == t.object);
+        let at = self.tx.transaction_type;
+        // Each Lock_ cell of "LT CTX Tests" ran before its Read_ cells and left nothing for them: filtered, marked and at Update too. The read itself
+        // locks the table.
+        let locks = matches!(isolation, ISOLATION_REPEATABLE_READ | ISOLATION_UPDLOCK);
+        if locks
+            && !other_key
+            && crate::records::plain_but_a_server_view(r)
+            && matches!(at, TRANSACTION_TYPE_UPDATE_NO_LOCKS | UPDATE)
+        {
+            return Some(View::Locking);
+        }
         // Measured with a Count, FindFirst and FindLast only (B_LOADF, B_RREF, B_CHCO, B_LOCKT and the C_ cells).
         let by_the_way = r.load.list.request().is_some() || self.through_recordref || r.change_company_called || locked;
         if !crate::records::plain_but_a_server_view(r) || (by_the_way && !is_count_or_end(method)) {
             return None;
         }
-        let at = self.tx.transaction_type;
         let steps = [
             !r.filters.is_empty(),
             r.marked_only,
@@ -183,7 +193,6 @@ impl Session {
             return None;
         }
         match (isolation, at) {
-            (ISOLATION_REPEATABLE_READ | ISOLATION_UPDLOCK, _) => Some(View::Locking),
             (ISOLATION_READ_UNCOMMITTED, _) => Some(View::Other),
             (1.., _) => None,
             (_, BROWSE) => Some(View::Browse),

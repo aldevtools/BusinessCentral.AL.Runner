@@ -71,7 +71,8 @@ pub struct Cached<K> {
     gets_complete: bool,
     /// A FindSet went on to its next row and not to its end yet.
     partial: bool,
-    /// The plain Find and FindSet of the subscriber that runs now ([`Cached::subscriber_starts`]).
+    /// The plain Find and FindSet of rows the subscriber that runs now made ([`Cached::subscriber_starts`]): the same again is
+    /// answered, once a Commit ended the transaction the first one started (E_SAME_FD, E_SAME_FS, E_SAME_FS2).
     own: Kinds,
     /// The plain reads that returned a row, and those that did not.
     found: Kinds,
@@ -120,6 +121,8 @@ pub enum Write<K> {
     Insert(K),
     Modify(K),
     Delete(K),
+    /// A DeleteAll without a filter.
+    DeleteAll,
 }
 
 impl<K> Write<K> {
@@ -128,6 +131,7 @@ impl<K> Write<K> {
             Write::Insert(k) => Write::Insert(key(k)),
             Write::Modify(k) => Write::Modify(key(k)),
             Write::Delete(k) => Write::Delete(key(k)),
+            Write::DeleteAll => Write::DeleteAll,
         }
     }
 }
@@ -185,12 +189,6 @@ impl<K: Ord> Cached<K> {
         self.own = Kinds::default();
     }
 
-    /// Whether the running subscriber made this read before: the cache answers its Find and its FindSet of rows then, once a
-    /// Commit ended the transaction they started (E_SAME_FD, E_SAME_FS, E_SAME_FS2).
-    pub fn own_again(&self, read: &Read<K>) -> bool {
-        read.view == View::Plain && self.own.has(read.kind)
-    }
-
     /// A committed write answers nothing any more, but a Get of a key it did not change, or of the row it deleted.
     pub fn written(&mut self, write: &Write<K>) {
         (self.found, self.empty, self.other, self.own) = Default::default();
@@ -199,6 +197,10 @@ impl<K: Ord> Cached<K> {
             Write::Modify(k) => _ = self.gets.remove(k),
             Write::Insert(k) => _ = self.gets.get_mut(k).map(|sure| *sure = false),
             Write::Delete(_) => (),
+            Write::DeleteAll => {
+                self.complete = false;
+                self.gets.values_mut().for_each(|sure| *sure = false);
+            }
         }
     }
 
@@ -262,8 +264,9 @@ impl<K: Ord> Cached<K> {
             View::Other if three => self.other.add(read.kind),
             View::Other => self.other_read(),
             View::Plain | View::Browse | View::Snapshot => match (read.kind, read.key) {
-                // Which Get, FindSet or IsEmpty at Browse or Snapshot answers a plain one has no cell.
-                (Get, Some(key)) => _ = self.gets.insert(key, read.view == View::Plain),
+                // The Get cells at Browse and Snapshot of "LT CTX Tests" ran before Read_GET_U, whose Get was answered.
+                (Get, Some(key)) => _ = self.gets.insert(key, true),
+                // Which FindSet or IsEmpty at Browse or Snapshot answers a plain one has no cell.
                 (IsEmpty, _) if read.view != View::Plain => self.other_read(),
                 (Get, None) => self.gets_complete = false,
                 (Find, _) if !read.found => self.other_read(),
@@ -389,6 +392,20 @@ mod tests {
         let mut c = after(&[missing()]);
         c.written(&Write::Insert(99));
         assert_eq!(c.answers(&missing()), Answer::NotMeasured);
+    }
+
+    /// The matrix empties each table with a DeleteAll before its first row: the first Get goes to the database all the same.
+    #[test]
+    fn a_delete_all_before_the_first_row() {
+        let mut c = Cached::new(false);
+        c.written(&Write::DeleteAll);
+        c.first_row(1);
+        assert_eq!(c.answers(&read(Get, View::Plain)), Answer::Known(false));
+        // A Get before it, and a read of rows after it, have no cell.
+        let mut c = after(&[missing()]);
+        c.written(&Write::DeleteAll);
+        let asked = [missing(), read(Count, View::Plain)].map(|r| c.answers(&r));
+        assert_eq!(asked, [Answer::NotMeasured; 2]);
     }
 
     /// The first row keeps the Gets asked before it, and knows of them only when it knows every access.
