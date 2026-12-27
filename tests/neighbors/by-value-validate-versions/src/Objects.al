@@ -11,7 +11,11 @@ table 59070 "NB Attr"
             end;
         }
     }
-    keys { key(PK; ID) { Clustered = true; } }
+    keys
+    {
+        key(PK; ID) { Clustered = true; }
+        key(ByName; Name) { }
+    }
 
     local procedure Check(Row: Record "NB Attr")
     begin

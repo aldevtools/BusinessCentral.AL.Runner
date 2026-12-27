@@ -45,6 +45,25 @@ codeunit 61002 "BV Helper"
     end;
 }
 
+report 61003 "BV Where"
+{
+    ProcessingOnly = true;
+    UseRequestPage = false;
+
+    dataset
+    {
+        dataitem(Item; "BV Row")
+        {
+            DataItemTableView = sorting(Id) where(Id = filter(> 1));
+
+            trigger OnAfterGetRecord()
+            begin
+                Item.Validate(Code, 'X');
+            end;
+        }
+    }
+}
+
 codeunit 61001 "BV Test"
 {
     Subtype = Test;
@@ -56,10 +75,20 @@ codeunit 61001 "BV Test"
     begin
         Helper.Validate();
     end;
+
+    [Test]
+    procedure DataItemWhere()
+    var
+        R: Record "BV Row";
+    begin
+        R.Id := 2;
+        R.Insert();
+        Report.Run(Report::"BV Where");
+    end;
 }
 "#;
 
-fn run(bc: &str) -> (Result<(), Signal>, Vec<Assumption>) {
+fn run(bc: &str, method: &str) -> (Result<(), Signal>, Vec<Assumption>) {
     let target = Target::for_bc(BcVersion::parse(bc).unwrap());
     let apps = vec![AppSource {
         id: "a".into(),
@@ -73,7 +102,7 @@ fn run(bc: &str) -> (Result<(), Signal>, Vec<Assumption>) {
     let ri = l.program.objects[oi]
         .routines
         .iter()
-        .position(|r| r.name == "Filtered")
+        .position(|r| r.name == method)
         .unwrap();
     let blocked: Vec<Vec<Option<String>>> = l
         .unsupported
@@ -93,8 +122,17 @@ fn run(bc: &str) -> (Result<(), Signal>, Vec<Assumption>) {
 #[test]
 fn every_major_serves_the_copy_under_the_entry() {
     for bc in ["27.5", "28.5", "29.0", "30"] {
-        let (r, hits) = run(bc);
+        let (r, hits) = run(bc, "Filtered");
         assert!(r.is_ok(), "BC {bc}: {r:?}");
         assert!(hits.contains(&Assumption::ByValueValidateHandOn), "BC {bc}: {hits:?}");
     }
+}
+
+/// A data item's own record holds the filters of its `where()`: the copy holds none of them (corpus PR 2962,
+/// ByValueValidateReportDataItems.al `BVX_DataItemTableView_Where`).
+#[test]
+fn a_data_item_with_a_where_hands_on_a_copy_without_it() {
+    let (r, hits) = run("29.0", "DataItemWhere");
+    assert!(r.is_ok(), "{r:?}");
+    assert!(hits.contains(&Assumption::ByValueValidateHandOn), "{hits:?}");
 }

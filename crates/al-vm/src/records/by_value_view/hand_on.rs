@@ -113,8 +113,8 @@ impl Session {
         if !own_frame || !(handed(callee.rec_slot) || handed(callee.xrec_slot)) {
             return None;
         }
-        let view = |origin| {
-            self.hand_on_view(&source.borrow(), HandOn::OwnRec(origin))
+        let view = |origin, item_view| {
+            self.hand_on_view(&source.borrow(), HandOn::OwnRec(origin), item_view)
                 .then_some(origin)
         };
         // The hand-on of a Validate statement: the row of Rec and of the record handed on came from a source the cells have, and
@@ -124,7 +124,7 @@ impl Session {
                 // xRec handed on from a page's action: no page cell hands xRec on (the xRec cells run from codeunits and tables).
                 && !(handed(callee.xrec_slot) && self.validate_runs_under_page_code())
                 && source.borrow().row_source.is_measured())
-            .then(|| view(RowOrigin::ValidateStatement))
+            .then(|| view(RowOrigin::ValidateStatement, self.holds_item_view_filters(source)))
             .flatten()
         };
         let depth = self.call_stack.len() - 1;
@@ -144,10 +144,10 @@ impl Session {
                     return None;
                 }
                 if self.sole_validate_list_line_at(handle, depth) {
-                    return view(RowOrigin::ListLine);
+                    return view(RowOrigin::ListLine, false);
                 }
                 (self.sole_validate_from_al_at(handle, depth) && rec.borrow().codeunit_read.0)
-                    .then(|| view(RowOrigin::CodeunitRead))
+                    .then(|| view(RowOrigin::CodeunitRead, false))
                     .flatten()
             };
             return by_statement.or_else(by_main);
@@ -158,7 +158,7 @@ impl Session {
             (true, None) => r.name.eq_ignore_ascii_case("OnInsert") || r.name.eq_ignore_ascii_case("OnModify"),
         };
         (measured_routine && handed(callee.rec_slot) && self.test_codeunit_code_at(1) && rec.borrow().codeunit_read.0)
-            .then(|| view(RowOrigin::CodeunitRead))
+            .then(|| view(RowOrigin::CodeunitRead, false))
             .flatten()
     }
 
@@ -206,8 +206,10 @@ impl Session {
     ///   group A, filters in groups -1, 0, 2 and 4 (`A_Validate_Proc_HelperCodeunit_GroupMinus1Filter` :1990, `_Group4Filter`
     ///   :2008, `_Group2Filter` :1756) and the caller in group 0 or 2 (`_StandingInGroup2` :2026, `_StandingInGroup2Group0Filter`
     ///   :2044), on any declared key in either order (`_SecondaryKeyRead` :1720, `_SecondaryKeyDescending` :2062,
-    ///   `_PrimaryKeyDescending` :2080); the rest as for groups A and E.
-    pub(super) fn hand_on_view(&self, s: &RecordState, shape: HandOn) -> bool {
+    ///   `_PrimaryKeyDescending` :2080); the rest as for groups A and E. `item_view`: the filters in group
+    ///   [`ITEM_VIEW_GROUP`] are the `where()` of the data item whose record this is (`Session::holds_item_view_filters`),
+    ///   which BC has in group 2 and does not hand on (corpus PR 2962, `BVX_DataItemTableView_Where`).
+    pub(super) fn hand_on_view(&self, s: &RecordState, shape: HandOn, item_view: bool) -> bool {
         let table = self.engine.program.objects[s.table as usize].table.as_ref();
         let unmarked = s.marks.is_empty() && !s.marked_only;
         let key = match shape {
@@ -219,7 +221,9 @@ impl Session {
         };
         let groups = match shape {
             HandOn::OwnRec(RowOrigin::CodeunitRead | RowOrigin::ValidateStatement) => {
-                s.filters.iter().all(|f| matches!(f.group, -1 | 0 | 2 | 4)) && matches!(s.filter_group, 0 | 2)
+                (s.filters.iter())
+                    .all(|f| matches!(f.group, -1 | 0 | 2 | 4) || (item_view && f.group == ITEM_VIEW_GROUP))
+                    && matches!(s.filter_group, 0 | 2)
             }
             HandOn::OwnRec(RowOrigin::ListLine) => {
                 s.filters.iter().all(|f| matches!(f.group, 0 | 2)) && s.filter_group == 0 && !s.codeunit_read.0
