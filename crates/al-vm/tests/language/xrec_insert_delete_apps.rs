@@ -541,3 +541,114 @@ codeunit 50062 "XO Bare Test"
     assert!(got.is_ok(), "{got:?}");
     assert!(!take_hits().contains(&Assumption::XRecInsertDeleteCall));
 }
+
+/// A DelayedInsert card over Location (table 14 of Base Application's app id), `ext` adding one table extension of the app
+/// under test: the action logs whether the typed row is stored when its OnAction runs.
+fn location_card_action(ext: bool) -> (Result<al_builtins::value::Value, Signal>, String, Vec<Assumption>) {
+    const MS: &str = al_ir::BASE_APPLICATION_APP_ID;
+    let table = r#"
+table 14 Location
+{
+    fields { field(1; Code; Code[10]) { } field(2; Name; Text[100]) { } }
+    keys { key(PK; Code) { Clustered = true; } }
+}
+"#;
+    let ext = if ext {
+        "tableextension 50100 \"XO Ext\" extends Location { fields { field(50100; F; Integer) { } } }"
+    } else {
+        ""
+    };
+    let test = r#"
+codeunit 50060 "XO Log"
+{
+    SingleInstance = true;
+    var L: Text;
+    procedure Add(T: Text) begin L += T + ';'; end;
+    procedure Get(): Text begin exit(L); end;
+}
+page 50100 "XO Card"
+{
+    PageType = Card;
+    SourceTable = Location;
+    DelayedInsert = true;
+    layout { area(Content) { field(Code; Rec.Code) { } } }
+    actions
+    {
+        area(Processing)
+        {
+            action(Look)
+            {
+                trigger OnAction()
+                var
+                    Location: Record Location;
+                    Log: Codeunit "XO Log";
+                begin
+                    Log.Add(Format(not Location.IsEmpty()));
+                end;
+            }
+        }
+    }
+}
+codeunit 50061 "XO Card Test"
+{
+    Subtype = Test;
+    [Test]
+    procedure Go()
+    var Card: TestPage "XO Card";
+    begin
+        Card.OpenNew();
+        Card.Code.SetValue('A');
+        Card.Look.Invoke();
+        Card.Close();
+    end;
+
+    procedure Read(): Text
+    var Log: Codeunit "XO Log";
+    begin
+        exit(Log.Get());
+    end;
+}
+"#;
+    let app = |id: &str, deps: Vec<String>, src: String| AppSource {
+        id: id.into(),
+        name: format!("App {id}"),
+        dependencies: deps,
+        files: vec![(format!("{id}.al"), src)],
+    };
+    let apps = vec![
+        app(MS, Vec::new(), table.into()),
+        app(W, vec![MS.into()], format!("{ext}{test}")),
+    ];
+    let kinds = vec![AppKind::Dependency, AppKind::Workspace];
+    let (w, mut l) = al_sema::lower::compile_apps_with(apps, kinds, &Default::default(), None, Default::default());
+    assert!(w.diagnostics.is_empty(), "{:?}", w.diagnostics);
+    for a in &mut std::sync::Arc::make_mut(&mut l.program).apps {
+        a.publisher = if a.id == MS { "Microsoft" } else { "Partner" }.to_string();
+    }
+    let _ = take_hits();
+    let mut built = al_testkit::Built::new(l);
+    let got = built.run_in("XO Card Test", "Go");
+    let hits = take_hits().into_iter().collect();
+    let log = al_testkit::text(built.run_in("XO Card Test", "Read"));
+    (got, log, hits)
+}
+
+/// A Location card whose table has no extension outside Base Application keeps main's answer: no save before the action
+/// and no `xrec-ext-triggers-page-caller`, since no extension trigger could read that xRec (runner PR 12197 review).
+#[test]
+fn a_delayed_location_card_without_extensions_stores_nothing_at_an_action() {
+    let (got, log, hits) = location_card_action(false);
+    assert!(got.is_ok(), "{got:?}");
+    assert_eq!(log, "No;");
+    assert!(!hits.contains(&Assumption::XRecExtTriggersPageCaller), "{hits:?}");
+}
+
+/// With one extension of the app under test the same action stores the typed row first (corpus PR 2189
+/// `CardDel_OpenNew_Key_Action`, assumption `xrec-ext-triggers-page-caller`).
+#[test]
+fn a_delayed_location_card_with_an_extension_stores_the_row_at_an_action() {
+    let (got, log, hits) = location_card_action(true);
+    assert!(got.is_ok(), "{got:?}");
+    assert_eq!(log, "Yes;");
+    assert!(hits.contains(&Assumption::XRecExtTriggersPageCaller), "{hits:?}");
+}

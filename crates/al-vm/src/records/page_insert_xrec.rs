@@ -8,7 +8,8 @@
 //!
 //! The shape is one allowlist predicate ([`Session::card_insert_caller`], the page's own facts and the cause of the insert in `pages/card_insert_xrec.rs`):
 //! the table is Location (id 14) of Microsoft's Base Application with its table extensions in measured apps
-//! (`insert_delete_xrec.rs` `Session::extension_apps_measured`, any number of extensions), and the call stands in a [Test] method or a procedure it called
+//! (`insert_delete_xrec.rs` `Session::extension_apps_measured`), one or more of them outside the Base Application (with none,
+//! no trigger is there to read that xRec and main's run stays: no save before the action, no mark), and the call stands in a [Test] method or a procedure it called
 //! (`Session::call_site_miss`) outside a TryFunction. Every other page caller (a list, a part, another cause of the insert), table or layout keeps
 //! the refusing xRec.
 //!
@@ -24,6 +25,7 @@ use super::Rec;
 use super::ext_trigger_xrec::ExtXrecMiss;
 use super::insert_delete_xrec::CallKind;
 use super::nested_validate::ProcXrec;
+use crate::table_facts::extensions_of;
 use crate::{Frame, Session};
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::value::{BufferAssumption, Value};
@@ -74,10 +76,15 @@ impl Session {
     pub(crate) fn card_insert_caller(&self, rec: &Rec, xrec: Vec<Value>) -> Option<CardInsert> {
         let t = self.table(rec).ok()?;
         let table = t.object as usize;
+        let objects = &self.engine.program.objects;
+        // An extension outside the table's own app, the Base Application.
+        let extended =
+            (extensions_of(&self.engine.program, table).iter()).any(|&e| objects[e].app != objects[table].app);
         let measured = self.base_application_table_id(table) == Some(LOCATION)
             && self.tx.try_depth == 0
             && self.call_site_miss(CallKind::Insert, table).is_ok()
-            && (self.extension_apps_measured(&t) || self.same_dep_cell(table));
+            && extended
+            && self.extension_apps_measured(&t);
         measured.then(|| CardInsert {
             rec: std::rc::Rc::as_ptr(rec) as usize,
             xrec,

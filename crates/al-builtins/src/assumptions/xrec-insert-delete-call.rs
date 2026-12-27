@@ -9,6 +9,7 @@ XRecInsertDeleteCall => {
             r#"corpus-pr1864:"LT XRM Tests""#,
             r#"corpus-pr1794:"LT XRE Ins Del Tests""#,
             r#"corpus-pr1794:"LT XRE Ins Del Two Tests""#,
+            r#"corpus-pr2941:"LT XTW Tests""#,
             r#"corpus-pr1812:"LT XRW Dep Tests""#,
             r#"corpus-pr1812:"LT XSD Same Tests""#,
             r#"corpus-pr1812:"LT XSD Sub Tests""#,
