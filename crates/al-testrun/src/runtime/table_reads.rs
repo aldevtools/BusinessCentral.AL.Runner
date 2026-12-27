@@ -66,7 +66,8 @@ const APP_TABLE_READS: [(&str, Args); 23] = [
 
 /// The record calls the probe makes on the platform table Company without a table event, with their arguments
 /// (TiCompanyReadEventTests.al): IsEmpty :36; Count :38, :49; FindFirst :40; Get :42, :52; FindSet() :43; Next() :46;
-/// SetRange with one value :48; Reset :50.
+/// SetRange with one value :48; Reset :50. FindLast: `Company_MoreRecordReads_RaiseNoTableEvent` of
+/// corpus-pr2956:"LT TI Company Read Events" (LTTICompanyReadEvents.Codeunit.al:158).
 const COMPANY_READS: [(&str, Args); 9] = [
     ("Record.IsEmpty", Count(0)),
     ("Record.Count", Count(0)),
@@ -83,7 +84,8 @@ const COMPANY_READS: [(&str, Args); 9] = [
 /// none of them raises a table event (the `RecordRef*_ReadsRaiseNoTableEvent` tests of
 /// corpus-pr2956:"LT TI Read Events"; on an app table with a row and without, opened by number, in the current or another company; the `Company_RecordRef*` tests of
 /// corpus-pr2956:"LT TI Company Read Events"). Calls the probe made that no measured install code needs stay out (`GetTable`,
-/// `Open` with two arguments, among others).
+/// `Open` with two arguments, among others). No kind of table changes this: corpus-pr2956:"LT TI Kind Read Events"
+/// (the `*_ReadsRaiseNoTableEvent` tests; the assumption entry lists the kinds measured and not measured).
 const REF_READS: [(&str, Args); 31] = [
     ("RecordRef.Open", Count(1)),
     ("RecordRef.Open", Count(3)),

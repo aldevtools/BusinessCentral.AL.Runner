@@ -89,4 +89,52 @@ codeunit 70190 "RecRef Reach Tests"
     begin
         if R.Get('B') then;
     end;
+
+    [Test]
+    procedure OwnTriggers()
+    var
+        R: Record "Open OwnTriggers";
+    begin
+        if R.Get('B') then;
+    end;
+
+    [Test]
+    procedure TableExtension()
+    var
+        R: Record "Open TableExtension";
+    begin
+        if R.Get('B') then;
+    end;
+
+    [Test]
+    procedure FlowField()
+    var
+        R: Record "Open FlowField";
+    begin
+        if R.Get('B') then;
+    end;
+
+    [Test]
+    procedure FlowFieldCalcField()
+    var
+        R: Record "Open FlowFieldCalcField";
+    begin
+        if R.Get('B') then;
+    end;
+
+    [Test]
+    procedure TemporaryRef()
+    var
+        R: Record "Open TemporaryRef";
+    begin
+        if R.Get('B') then;
+    end;
+
+    [Test]
+    procedure TemporaryRefTwoArgs()
+    var
+        R: Record "Open TemporaryRefTwoArgs";
+    begin
+        if R.Get('B') then;
+    end;
 }
