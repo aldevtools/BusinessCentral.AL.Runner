@@ -192,6 +192,9 @@ impl Session {
             s.placeholder_line = true;
             line.stood = Stood::Started(started_on);
             (line.cursor, line.server, line.owes_id) = (None, None, owes);
+            if let Some(list) = &mut line.list {
+                list.forget_place();
+            }
             s.filter_line = Some(line);
         }
         Ok(answer)

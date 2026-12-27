@@ -31,16 +31,12 @@ impl Session {
         })
     }
 
-    /// The rows the page holds that are not in its view; the rows of its list where it moves in one (`client_list.rs`).
+    /// The rows the page holds that are not in its view. The stored row is not one of them: a write that took it out stops only a
+    /// step onto it (`Session::land`; the v_NTMown and v_NTDown cells).
     fn held_rows_outside(&mut self, st: &St) -> Result<Vec<Key>, Signal> {
         let rec = self.page_rec(st);
         let mut outside = Vec::new();
-        let listed = st
-            .borrow()
-            .filter_line
-            .as_ref()
-            .and_then(|line| Some(line.list.as_ref()?.keys()));
-        for key in listed.unwrap_or_else(|| super::held_keys(st)) {
+        for key in super::held_keys(st) {
             if self.row_in_view(&rec, &key)?.is_none() {
                 outside.push(key);
             }

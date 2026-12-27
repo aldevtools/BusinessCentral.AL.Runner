@@ -26,13 +26,9 @@ pub(super) struct ClientList {
 }
 
 impl ClientList {
-    /// The keys of the rows in the list.
-    pub(super) fn keys(&self) -> Vec<Key> {
-        let rows = self.items.iter().filter_map(|item| match item {
-            Item::Row(key) => Some(key.clone()),
-            Item::Line => None,
-        });
-        rows.collect()
+    /// `New()` started a line from the line of this list: no cell moves after that, so every move is refused.
+    pub(super) fn forget_place(&mut self) {
+        self.items.clear();
     }
 
     /// Whether the row at place `at` stands in the list a second time behind it: Last loaded the stored row again.
@@ -50,8 +46,10 @@ impl ClientList {
 impl Session {
     /// The list after the store: `stored` is the stored row as the page read it when the view has it. A line a filter landed on
     /// is behind the last row held; a line `New()` started from the first row held, while the end of the view is not
-    /// known, is behind that row. No other place is measured.
+    /// known, is behind that row. No other place is measured. The list says where the stored row stands, so the row `New()` was
+    /// called on (`PageState::after_new`) no longer orders the moves (the p_*_45_* cells with a Previous).
     pub(super) fn client_list(st: &St, line: &FilterLine, stored: Option<WindowRow>) -> ClientList {
+        st.borrow_mut().take_after_new();
         let held = held_keys(st);
         let eof = st.borrow().window.eof;
         let place = match &line.stood {
@@ -163,7 +161,9 @@ impl Session {
                 list.at = to;
                 return Ok(());
             }
-            let Some(left) = self.row_by_key(&rec, &key)? else {
+            // The view had the stored row, so a later write took it out: not a row a filter of the action took out.
+            let own = list.stored.as_ref().is_some_and(|own| Self::same_key(&own.key, &key));
+            let Some(left) = self.row_by_key(&rec, &key)?.filter(|_| !own) else {
                 return unsupported(UPDATE_ON_NO_ROW);
             };
             if shows_held && self.runs_row_trigger(st, "onaftergetrecord") {

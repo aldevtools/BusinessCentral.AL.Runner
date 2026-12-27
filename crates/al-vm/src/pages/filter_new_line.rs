@@ -312,8 +312,10 @@ impl Session {
             && !change
             && self.other_table_writes_since(line.writes, table).is_none()
             && (line.list.is_none() || !self.only_modified_since(line.writes, table));
-        // Before these rules the page refused the action that stored the line, so it stood on no row it could go back to.
-        if line.list.is_some() && (call == TestCall::Page(New) || (on_line && !ruled)) {
+        // On the line of a list a step without a rule has no row to go back to: before these rules the action was refused, or it
+        // changed the row the page stood on. `New()` right after the action is measured from the line and from the stored row (the
+        // x_ cells with a New), not on a page of `main_refuses`.
+        if line.list.is_some() && (on_line && !ruled || line.main_refuses && call == TestCall::Page(New)) {
             return unsupported(UPDATE_ON_NO_ROW);
         }
         if !ruled || written {
