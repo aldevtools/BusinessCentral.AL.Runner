@@ -32,10 +32,18 @@ codeunit 50231 "CT Subs"
         T_get_twice: Record "CT get-twice";
         T_modified_between: Record "CT modified-between";
         T_other_row: Record "CT other-row";
+        T_auto: Record "CT auto";
+        T_rows1024: Record "CT rows-1024";
+        T_rows1025: Record "CT rows-1025";
+        T_filtered_ie: Record "CT filtered-ie";
+        T_get_first: Record "CT get-first";
+        Numbers: Record Integer;
+        Users: Record User;
+        Sessions: Record "Active Session";
     begin
         if not Arm.Get(1) then
             exit;
-        if Arm.What = 'login' then
+        if (Arm.What = 'login') or (Arm.What = 'init') then
             exit;
         Commit();
         case Arm.What of
@@ -93,7 +101,39 @@ codeunit 50231 "CT Subs"
                 if T_other_row.Get(1) then;
             'recref-empty':
                 begin Ref.Open(Database::"CT recref-empty"); if Ref.IsEmpty() then; end;
+            'virtual':
+                begin Numbers.SetRange(Number, 7720, 7722); if Numbers.FindSet() then; end;
+            'user':
+                begin Users.SetFilter("User Name", '<>%1', 'ct-neighbor'); if Users.Count() = 1 then; end;
+            'session':
+                begin Sessions.SetFilter("Client Computer Name", '<>%1', 'ct-neighbor'); if Sessions.Count() = 1 then; end;
+            'auto':
+                if T_auto.Count() = 1 then;
+            'rows-1024':
+                begin T_rows1024.SetFilter(Val, '<>%1', -1); if T_rows1024.FindFirst() then; end;
+            'rows-1025':
+                begin T_rows1025.SetFilter(Val, '<>%1', -1); if T_rows1025.FindFirst() then; end;
+            'filtered-ie':
+                begin T_filtered_ie.SetRange(Val, 0); if T_filtered_ie.IsEmpty() then; end;
+            'get-first':
+                begin T_get_first.SetRange(Id, 1); if T_get_first.FindFirst() then; end;
         end;
+        CurrentTransactionType(TransactionType::Update);
+    end;
+
+    // Raised inside the company open, before or after the subscriber above, which leaves this case alone.
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"System Initialization", 'OnAfterInitialization', '', false, false)]
+    local procedure OnAfterInitialization()
+    var
+        Arm: Record "CT Arm";
+        T_init: Record "CT init";
+    begin
+        if not Arm.Get(1) then
+            exit;
+        if Arm.What <> 'init' then
+            exit;
+        Commit();
+        if T_init.Count() = 1 then;
         CurrentTransactionType(TransactionType::Update);
     end;
 

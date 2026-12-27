@@ -258,6 +258,66 @@ table 50225 "CT login"
     keys { key(PK; Id) { } }
 }
 
+table 50226 "CT auto"
+{
+    fields
+    {
+        field(1; Id; Integer) { AutoIncrement = true; }
+        field(2; Val; Integer) { }
+    }
+    keys { key(PK; Id) { } }
+}
+
+table 50227 "CT rows-1024"
+{
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; Val; Integer) { }
+    }
+    keys { key(PK; Id) { } }
+}
+
+table 50228 "CT rows-1025"
+{
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; Val; Integer) { }
+    }
+    keys { key(PK; Id) { } }
+}
+
+table 50229 "CT filtered-ie"
+{
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; Val; Integer) { }
+    }
+    keys { key(PK; Id) { } }
+}
+
+table 50234 "CT get-first"
+{
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; Val; Integer) { }
+    }
+    keys { key(PK; Id) { } }
+}
+
+table 50235 "CT init"
+{
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; Val; Integer) { }
+    }
+    keys { key(PK; Id) { } }
+}
+
 table 50230 "CT Arm"
 {
     fields
