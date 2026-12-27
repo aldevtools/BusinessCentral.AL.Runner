@@ -20,7 +20,8 @@
 //! `filter_line_before_action`,
 //! `filter_line_after_action` (by `actions.rs`), `first_off_filter_line` (by `page_move_inner`), `end_filter_line` (by
 //! `land_on_new_line_staged`), `filter_line_row_read_at_test_close` (by `close_with`). Last, Previous, `New()` and the
-//! moves between held rows are in `moves.rs`.
+//! moves between held rows are in `moves.rs`; the moves after `CurrPage.SaveRecord` alone stored the line of an action
+//! are in `client_list.rs`.
 
 use super::empty_after_action::SettledRow;
 use super::pinned_shape::TestCall;
@@ -1129,6 +1130,7 @@ impl Session {
         // there (`refresh_after_validate_filter`): its later steps stay refused.
         let first = self.row_key(&nearest)?;
         line.main_refuses |= fills_a_load(view.rows.len())
+            && ["onaftergetrecord", "onaftergetcurrrecord"].iter().all(|t| self.declares(st, t))
             && view.from_start
             && Self::same_key(&first, &view.keys[0])
             && !matches!(self.settled_row(&rec)?, SettledRow::InView);

@@ -236,6 +236,45 @@ codeunit 50150 "HR Tests"
         P.SaveSave.Invoke();
     end;
 
+    // A first view with a full load from its first row, then steps on the line that no rule serves: refused as before.
+    [Test]
+    procedure TypedValueAfterAFullLoadRefresh()
+    var
+        P: TestPage "HR Plain";
+    begin
+        SeedRows(21);
+        P.OpenEdit();
+        P.BatchCtl.SetValue(1);
+        P.NoCtl.SetValue('K001A');
+    end;
+
+    [Test]
+    procedure NewNewAfterAFullLoadRefresh()
+    var
+        P: TestPage "HR Plain";
+    begin
+        SeedRows(21);
+        P.OpenEdit();
+        P.BatchCtl.SetValue(1);
+        P.New();
+        P.New();
+    end;
+
+    local procedure SeedRows(Count: Integer)
+    var
+        Row: Record "HR Row";
+        Trace: Codeunit "HR Trace";
+        I: Integer;
+    begin
+        Row.DeleteAll();
+        Row.Batch := 1;
+        for I := 1 to Count do begin
+            Row."No." := 'K' + Format(100 + I);
+            Row.Insert();
+        end;
+        Trace.Take();
+    end;
+
     local procedure Stored(): Text
     var
         Row: Record "HR Row";
