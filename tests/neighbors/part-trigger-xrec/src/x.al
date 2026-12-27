@@ -331,3 +331,42 @@ codeunit 79736 "NB Document Only"
         P.Lines.Qty.SetValue(5);
     end;
 }
+// A part view with MarkedOnly: the part keeps main's answer after its own update.
+page 79737 "NB Marked Lines"
+{
+    PageType = ListPart; SourceTable = "NB Line"; AutoSplitKey = true; DelayedInsert = true; ApplicationArea = All;
+    layout { area(Content) { repeater(Rows) { field(Qty; Rec.Qty) { ApplicationArea = All; trigger OnValidate() begin Log.Take(); CurrPage.Update(true); end; } } } }
+    var Log: Codeunit "NB Log";
+    trigger OnInit() begin end;
+    trigger OnOpenPage()
+    var Line: Record "NB Line";
+    begin
+        if Line.FindSet() then
+            repeat
+                if Line."Line No." <> 20000 then begin
+                    Rec.Get(Line."Doc No.", Line."Line No.");
+                    Rec.Mark(true);
+                end;
+            until Line.Next() = 0;
+        Rec.MarkedOnly(true);
+    end;
+    trigger OnFindRecord(Which: Text): Boolean begin Log.Add('find ' + Which); exit(Rec.Find(Which)); end;
+    trigger OnAfterGetCurrRecord() begin Log.Add('agcr ' + Format(Rec."Line No.")); end;
+}
+page 79738 "NB Marked Doc"
+{
+    PageType = Document; SourceTable = "NB Head"; ApplicationArea = All;
+    layout { area(Content) { part(Lines; "NB Marked Lines") { ApplicationArea = All; SubPageLink = "Doc No." = field("No."); } } }
+}
+codeunit 79739 "NB Marked View"
+{
+    Subtype = Test; TestPermissions = Disabled;
+
+    [Test] procedure MarkedView_FirstRow()
+    var Init: Codeunit "NB Init"; Log: Codeunit "NB Log"; Head: Record "NB Head"; P: TestPage "NB Marked Doc";
+    begin
+        Init.ThreeLines(Head); P.OpenEdit(); P.GoToRecord(Head); P.Lines.First();
+        P.Lines.Qty.SetValue(5);
+        Error(Log.Take());
+    end;
+}

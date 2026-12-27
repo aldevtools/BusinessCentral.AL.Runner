@@ -186,7 +186,10 @@ impl Session {
     /// with UpdatePropagation Both XRecPartOrderPageShape.al, first row;
     /// `R7820PartUpdateFindForward.al:169` to :205). The facts: a ListPart with AutoSplitKey, with
     /// OnInit, OnOpenPage and OnFindRecord (each probed part has all three), no OnNextRecord and no page trigger the probes lack,
-    /// linked by fields into a Document opened on its own, over a stored table in primary key order.
+    /// linked by fields into a Document opened on its own, over a stored table in primary key order, the view not MarkedOnly (no
+    /// cell reads a marked view right after that find). The part without DelayedInsert asks the same, with RefreshOnActivate on
+    /// either page, a SubPageView filter and a Document with OnFindRecord, OnNextRecord or an extension trigger (measured on the
+    /// 28 series, corpus PR 2931).
     pub(super) fn part_refind_measured(&self, host: &St, c: usize, st: &St) -> Result<bool, Signal> {
         let updated_true = {
             let s = st.borrow();
@@ -203,7 +206,7 @@ impl Session {
             return Ok(false);
         }
         let rec = self.page_rec(st);
-        if rec.borrow().temporary || Self::reads_in_view_order(&rec) {
+        if rec.borrow().temporary || rec.borrow().marked_only || Self::reads_in_view_order(&rec) {
             return Ok(false);
         }
         let engine = self.engine();
