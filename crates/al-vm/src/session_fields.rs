@@ -417,6 +417,7 @@ macro_rules! session_fields {
                 bulk_modify => |s: &Session| !s.bulk_modify,
                 bulk_row => |s: &Session| s.bulk_row.is_none(),
                 handed_ref => |s: &Session| s.handed_ref.is_none(),
+                renamed_marks => |s: &Session| s.renamed_marks.borrow().is_empty(),
                 set_value_from_variant => |s: &Session| !s.set_value_from_variant,
                 written_arg => |s: &Session| s.written_arg.is_none(),
                 lone_assert => |s: &Session| s.lone_assert.is_none(),

@@ -255,8 +255,8 @@ impl Session {
         if unchanged || signature_of(&rec.borrow().filters, 2) != *h.group2.borrow() {
             return;
         }
-        assume(Assumption::GroupOneFilterFormsOtherVariable);
         let mut r = rec.borrow_mut();
+        r.view_assumptions.insert(Assumption::GroupOneFilterFormsOtherVariable);
         r.filters.retain(|f| f.group != 2);
         r.filters
             .extend(writer.borrow().filters.iter().filter(|f| f.group == 2).cloned());
@@ -264,6 +264,7 @@ impl Session {
     }
 
     /// The row of `rec` with the primary key `old` was renamed: with its database event on, the mark on the row stays.
+    /// A read that finds the mark counts as assumed ([`Session::note_renamed_mark`]).
     pub(crate) fn mark_follows_rename(&self, t: &TableDef, rec: &Rec, old: &[Value]) -> Result<(), Signal> {
         if rec.borrow().marks.is_empty() || !self.database_event_alone(t, rec, GlobalOp::Rename) {
             return Ok(());
@@ -273,7 +274,18 @@ impl Session {
         for i in 0..r.marks.len() {
             if ops::compare_keys(&r.marks[i], old)? && !ops::compare_keys(&new, old)? {
                 r.marks[i] = new.clone();
-                r.view_assumptions.insert(Assumption::GroupOneFilterFormsOtherVariable);
+                self.renamed_marks.borrow_mut().push((t.object, new.clone()));
+            }
+        }
+        Ok(())
+    }
+
+    /// A read found the mark of the row `key` of `table`: assumed where the row kept it over a Rename.
+    pub(crate) fn note_renamed_mark(&self, table: u32, key: &[Value]) -> Result<(), Signal> {
+        for (renamed, k) in self.renamed_marks.borrow().iter() {
+            if *renamed == table && ops::compare_keys(k, key)? {
+                assume(Assumption::GroupOneFilterFormsOtherVariable);
+                break;
             }
         }
         Ok(())

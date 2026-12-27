@@ -292,6 +292,7 @@ impl Session {
             bulk_modify: _,
             bulk_row: _,
             handed_ref: _,
+            renamed_marks: _,
             variant_refs: _,
             set_value_from_variant: _,
             written_arg: _,

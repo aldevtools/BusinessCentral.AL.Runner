@@ -1353,6 +1353,8 @@ pub struct Session {
     pub(crate) bulk_row: Option<group1_sessions::EventRow>,
     /// The RecordRef of the `Delete` or `Rename` event that runs (`group1_sessions/bulk.rs`).
     pub(crate) handed_ref: Option<group1_sessions::HandedRef>,
+    /// Table and new primary key of each marked row that kept its mark over a Rename (`group1_sessions/bulk.rs`).
+    pub(crate) renamed_marks: RefCell<Vec<(u32, Vec<Value>)>>,
     pub(crate) appended_key_marked: bool,
     /// The RecordRefs that Variants hold, and whether the `RecordRef.GetTable` that runs was given a Variant
     /// (`recordref_variant.rs`).
@@ -1769,6 +1771,7 @@ impl Session {
             bulk_modify: false,
             bulk_row: None,
             handed_ref: None,
+            renamed_marks: Default::default(),
             appended_key_marked: false,
             variant_refs: Default::default(),
             set_value_from_variant: false,

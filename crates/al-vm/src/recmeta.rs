@@ -669,7 +669,12 @@ impl Session {
                 let pk = t.primary_key(&rec.borrow().fields);
                 let at = Self::mark_index(rec, &pk)?;
                 match args.first() {
-                    None => Ok(Value::Boolean(at.is_some())),
+                    None => {
+                        if at.is_some() {
+                            self.note_renamed_mark(t.object, &pk)?;
+                        }
+                        Ok(Value::Boolean(at.is_some()))
+                    }
                     // Mark(SetMark) returns the new state
                     // (corpus:"Probe Record View Copy Mark"/Mark_ReturnsTheNewState, Mark_ReturnsTheNewState).
                     Some(v) => {

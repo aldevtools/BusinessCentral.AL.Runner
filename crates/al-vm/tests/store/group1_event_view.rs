@@ -61,6 +61,8 @@ codeunit 50102 "G1V Subs"
             'GetView': Log.Add(RecRef.GetView(false));
             'GetFilter': Log.Add(RecRef.Field(2).GetFilter());
             'Value': Log.Add(Format(RecRef.Field(1).Value));
+            'group2view': begin Log.AddGroup2(); Log.Add(RecRef.GetView(false)); end;
+            'group2value': begin Log.AddGroup2(); Log.Add(Format(RecRef.Field(1).Value)); end;
         end;
     end;
 
@@ -187,6 +189,68 @@ codeunit 50103 C
         exit(Log.Take());
     end;
 
+    procedure DeleteHolderNoFilterGiven(): Text
+    begin
+        Seed();
+        Log.Hold();
+        Log.DeleteHeld('2');
+        exit(Log.Take());
+    end;
+    procedure DeleteHolderGroup2ValueOnly(): Text
+    begin
+        Seed();
+        Log.Hold();
+        Log.ReadOnly('group2value');
+        Log.DeleteHeld('2');
+        exit(Log.Take());
+    end;
+    procedure RenamedRowMark(): Text
+    var W: Record "G1V Item";
+    begin
+        Seed();
+        W.Get('2');
+        W.Mark(true);
+        W.Rename('12');
+        exit(Format(W.Mark()));
+    end;
+    procedure UnmarkedRenameMark(): Text
+    var W: Record "G1V Item";
+    begin
+        Seed();
+        W.Get('2');
+        W.Mark(true);
+        W.Get('3');
+        W.Rename('13');
+        exit(Format(W.Mark()));
+    end;
+    procedure RenamedRowNoViewRead(): Text
+    var W: Record "G1V Item";
+    begin
+        Seed();
+        W.Get('2');
+        W.Mark(true);
+        W.Rename('12');
+        W.Get('12');
+        exit(Format(W.Qty) + ' ' + Format(W.Count()));
+    end;
+    procedure RenamedRowMarkedOnly(): Text
+    var W: Record "G1V Item";
+    begin
+        Seed();
+        W.Get('2');
+        W.Mark(true);
+        W.Rename('12');
+        W.MarkedOnly(true);
+        exit(Format(W.Count()));
+    end;
+    procedure DeleteHolderGroup2View(): Text
+    begin
+        Seed();
+        Log.Hold();
+        Log.ReadOnly('group2view');
+        Log.DeleteHeld('2');
+        exit(Log.Take());
+    end;
     procedure EventReadsGetFilters(): Text begin exit(OneRead('GetFilters')); end;
     procedure EventReadsGetView(): Text begin exit(OneRead('GetView')); end;
     procedure EventReadsGetFilter(): Text begin exit(OneRead('GetFilter')); end;
@@ -377,4 +441,35 @@ fn a_read_of_the_view_of_a_delete_all_event_counts_as_assumed() {
     assert!(marked("EventReadsGetView").1);
     assert_eq!(marked("EventReadsGetFilter"), ("<=1|".into(), true));
     assert_eq!(marked("EventReadsValue"), ("1|".into(), false));
+}
+
+/// The answer of `procedure` and whether it counts as assumed.
+fn marked(procedure: &str) -> (String, bool) {
+    al_builtins::assumptions::take_hits();
+    let text = run(procedure);
+    let hit = al_builtins::assumptions::take_hits().contains(&Assumption::GroupOneFilterFormsOtherVariable);
+    (text, hit)
+}
+
+/// Rule of the group 2 filter: assumed where the RecordRef shows a filter its subscriber gave the writer, which it did
+/// not before; a write without one, and a read of a field only, stay clean.
+#[test]
+fn a_read_of_the_event_view_counts_as_assumed_only_with_a_filter_given_by_the_subscriber() {
+    assert!(marked("DeleteHolderGroup2").1);
+    assert!(marked("DeleteHolderGroup2View").1);
+    assert_eq!(
+        marked("DeleteHolderNoFilterGiven"),
+        ("d2 1[Qty: 2..6] n5|".into(), false)
+    );
+    assert_eq!(marked("DeleteHolderGroup2ValueOnly"), ("2|".into(), false));
+}
+
+/// Rule of the kept mark: assumed where a mark of a renamed row is read, not for another row and not for a read that
+/// gives the same answer without the mark.
+#[test]
+fn a_read_of_a_mark_after_rename_counts_as_assumed_only_for_the_renamed_marked_row() {
+    assert_eq!(marked("RenamedRowMark"), ("Yes".into(), true));
+    assert_eq!(marked("RenamedRowMarkedOnly"), ("1".into(), true));
+    assert_eq!(marked("UnmarkedRenameMark"), ("No".into(), false));
+    assert_eq!(marked("RenamedRowNoViewRead"), ("2 7".into(), false));
 }
