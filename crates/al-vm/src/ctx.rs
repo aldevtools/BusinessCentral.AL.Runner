@@ -185,6 +185,18 @@ fn declared_name(o: &al_ir::Object, value: i32) -> String {
         .map_or_else(|| value.to_string(), |(_, n)| n.clone())
 }
 
+impl Session {
+    /// Whether this run stands for the server that the pinned corpus is measured on (`al-test-cli`, the line of
+    /// `metrics/measured-server.txt`), and the identifier that server answers. `None` in every other run. Every fact
+    /// of that server is served behind this.
+    pub(crate) fn measured_server(&self) -> Option<&str> {
+        match self.host.identity.environment() {
+            al_host::Environment::Saas => self.host.measured_application_identifier.as_deref(),
+            _ => None,
+        }
+    }
+}
+
 impl al_builtins::native::Ctx for Session {
     fn gate(&self, gate: al_version::Gate) -> bool {
         self.has(gate)
@@ -772,13 +784,9 @@ impl al_builtins::native::Ctx for Session {
         self.install_without_client
     }
     fn application_identifier(&self) -> String {
-        match (
-            self.host.identity.environment(),
-            &self.host.measured_application_identifier,
-        ) {
-            (al_host::Environment::Saas, Some(measured)) => measured.clone(),
-            _ => al_builtins::native::DEFAULT_APPLICATION_IDENTIFIER.to_string(),
-        }
+        self.measured_server()
+            .unwrap_or(al_builtins::native::DEFAULT_APPLICATION_IDENTIFIER)
+            .to_string()
     }
     fn in_test_run(&self) -> bool {
         self.in_test_codeunit
