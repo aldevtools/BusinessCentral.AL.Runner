@@ -450,7 +450,7 @@ impl Session {
         st.borrow_mut().moved_rec_write = None;
         self.note_control_call_before_new(c, method.method(), args, read, result.as_ref().err(), typed_row);
         if let Some(next) = scan {
-            Self::finish_saved_scan(st, next, result.is_ok());
+            self.finish_saved_scan(st, next, result.is_ok());
         }
         self.check_sourceless_view_blank_write(st, call, result.is_err())?;
         let r = result?;

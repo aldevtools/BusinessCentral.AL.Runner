@@ -278,8 +278,8 @@ impl Session {
 /// on the saved row can supply the control for the one pending drilldown.
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum SavedScan {
-    /// The write is running; the page's `updates_asked` when it began.
-    Writing(u32),
+    /// The write is running; the page's `updates_asked` and its row version when it began.
+    Writing(u32, i64),
     Written(usize),
     Checking(usize),
     Finding(usize),
@@ -341,20 +341,36 @@ impl Session {
             return None;
         }
         let eligible = method == PageMethod::Value;
+        let version = self.page_row_version(st);
         let mut state = st.borrow_mut();
         if state.saved_scan.replace(SavedScan::Spent).is_none() && eligible && state.draft_from_open && !state.modal {
-            state.saved_scan = Some(SavedScan::Writing(state.updates_asked));
+            state.saved_scan = Some(SavedScan::Writing(state.updates_asked, version?));
             Some(SavedScan::Written(idx))
         } else {
             None
         }
     }
 
-    /// A scan counts only when its validation asked for `CurrPage.Update` and left no unsaved edit.
-    pub(super) fn finish_saved_scan(st: &St, next: SavedScan, success: bool) {
+    /// The row version the page's Rec holds; `None` without a source table or its version field.
+    fn page_row_version(&self, st: &St) -> Option<i64> {
+        if !self.has_source(st) {
+            return None;
+        }
+        let rec = self.page_rec(st);
+        let table = self.table(&rec).ok()?;
+        let version = crate::stale_rename::row_version(&table, &rec.borrow().fields);
+        version
+    }
+
+    /// A scan counts only when its validation stored the page's row, asked for `CurrPage.Update` and left no unsaved
+    /// edit.
+    pub(super) fn finish_saved_scan(&self, st: &St, next: SavedScan, success: bool) {
+        let version = self.page_row_version(st);
         let mut state = st.borrow_mut();
         let done = match state.saved_scan {
-            Some(SavedScan::Writing(before)) => state.updates_asked > before && !state.dirty,
+            Some(SavedScan::Writing(asked, before)) => {
+                state.updates_asked > asked && version.is_some_and(|v| v > before) && !state.dirty
+            }
             Some(SavedScan::Checking(_)) => true,
             _ => false,
         };
@@ -367,9 +383,11 @@ impl Session {
         );
     }
 
-    /// The structure the OpenNew reread is served on: no subscriber on the host or its extensions, which only add
-    /// controls bound to table fields; a scan control with OnValidate; no OnAfterGetRecord on the host; no hidden
-    /// part; and every open part beside the drilldown's (control `link`) a linked ListPart without row triggers.
+    /// The structure the OpenNew reread is served on: no subscriber on the host or its extensions, which have no code
+    /// or property, modify no control and only add controls bound to table fields; a scan control with OnValidate; no
+    /// OnAfterGetRecord on the host and no hidden part. Every part control of the page beside the drilldown's (control
+    /// `link`) is shown, linked without a provider and open as a list without OnAfterGetRecord, OnAfterGetCurrRecord
+    /// or subscriber.
     fn saved_scan_document(&self, host: &St, link: usize, scan: usize) -> bool {
         let engine = self.engine();
         let object = host.borrow().object as usize;

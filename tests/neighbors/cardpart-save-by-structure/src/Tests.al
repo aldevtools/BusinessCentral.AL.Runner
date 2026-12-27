@@ -47,7 +47,7 @@ codeunit 78622 "Nb Tests"
     end;
 
     [Test]
-    procedure ScanWithoutModify()
+    procedure Main_ScanWithoutModify()
     var
         Page: TestPage "Nb Plain";
     begin
@@ -57,7 +57,7 @@ codeunit 78622 "Nb Tests"
         Page.Scan.Value('NOMODIFY');
         Page.Cue.NewPackage.DrillDown();
         Page.Scan.Value('ORDER-2');
-        Expect(Page.ScannedPackage.Value(), 'SECOND');
+        Expect(Page.ScannedPackage.Value(), 'FIRST');
     end;
 
     [Test]
