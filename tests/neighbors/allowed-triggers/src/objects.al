@@ -46,6 +46,8 @@ pagecustomization "NAT Custom" customizes "NAT Card"
 
 enum 78642 "NAT Kind" implements "NAT 50100"
 {
+    Extensible = true;
+
     value(0; "A B") { Implementation = "NAT 50100" = "NAT Impl"; }
     value(1; B) { Implementation = "NAT 50100" = "NAT Impl"; }
 }
@@ -177,6 +179,20 @@ reportextension 78650 "NAT Other Report Ext" extends "NAT Other Report"
 enumextension 78651 "NAT Kind Ext" extends "NAT Kind"
 {
     value(2; C) { Implementation = "NAT 50100" = "NAT Impl"; }
+    value(5; "7") { Implementation = "NAT 50100" = "NAT Impl"; }
+}
+
+tableextension 78653 "NAT Row Ext" extends 78640
+{
+    fields
+    {
+        field(78640; Extra; Integer) { }
+    }
+
+    trigger OnBeforeInsert()
+    begin
+        Rec.Extra := 3;
+    end;
 }
 
 permissionset 78652 "NAT Set"
@@ -236,6 +252,39 @@ codeunit 78648 "NAT Tests"
         I := K;
         if I.Answer() <> 7 then
             Error('answer %1', I.Answer());
+    end;
+
+    [Test]
+    procedure EnumValueNamedByANumber()
+    var
+        K: Enum "NAT Kind";
+    begin
+        K := K::"7";
+        if K.AsInteger() <> 5 then
+            Error('ordinal %1', K.AsInteger());
+    end;
+
+    [Test]
+    procedure ExtensionOfATableByItsNumber()
+    var
+        Row: Record "NAT Row";
+    begin
+        Row.Id := 2;
+        Row.Insert(true);
+        if Row.Extra <> 3 then
+            Error('extra %1', Row.Extra);
+    end;
+
+    [Test]
+    procedure ProcedureNamedLikeAnEventHandler()
+    begin
+        if "Timer::Elapsed"() <> 4 then
+            Error('procedure');
+    end;
+
+    local procedure "Timer::Elapsed"(): Integer
+    begin
+        exit(4);
     end;
 
     [Test]

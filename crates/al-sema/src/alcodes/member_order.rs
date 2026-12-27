@@ -750,13 +750,13 @@ impl Walk<'_> {
                         }
                         return self.unserved(&member);
                     }
-                    (State::AfterVar, Grammar::PropertiesFirst(_)) => {
+                    // Only the object's own var section: no case holds a property right after one of a request page.
+                    (State::AfterVar, Grammar::PropertiesFirst(_)) if body.keyword != "requestpage" => {
                         if self.read_as_variable(&member, out).is_break() {
                             return self.unserved(&member);
                         }
                     }
-                    // No member is measured in an unmeasured body, so it never reaches AfterVar.
-                    (State::AfterVar, Grammar::Unmeasured) => return self.unserved(&member),
+                    (State::AfterVar, _) => return self.unserved(&member),
                 },
                 _ if is_code_member(&member) => {
                     // The routine the workspace spliced in after a report column is no member of the author's (4375).
