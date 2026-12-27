@@ -26,38 +26,25 @@
 //! `read` = `true`, 0 hosts, `close_log` = `[]`), and for an OnInsertRecord that answered false (Veto_*,
 //! `new_host_part_access.rs`); there only Close is measured after it, and any call on the part is refused.
 //!
-//! The save of a host's edit at the first call on a part without a link (`part_call_saves_host_edit.rs`) that fails on a
-//! host table whose pin names the failure (`part_call_save_pins.rs`), after the steps the Fail_* cells take
-//! (`failing_save_measured`), through assumption `unlinked-part-call-save-failure-swallowed` (corpus PR 2213,
-//! pages/parts/NewHostTypedPartCallShapes.al, Fail_{ListPlus,Card,Document}_*; corpus PR 2142 NewHostTypedAfterPartRead.al
-//! TypedFail_*), the same on each supported major: an `Error()` or `Error(ErrorInfo)` (code Dialog;
-//! Fail_*_PartVisible_LastError, Fail_*_ErrorInfo), a TestField error (Fail_*_TestField_Open), a division by zero
-//! (`AL:DivideByZero`, Fail_*_DivZero), FieldError (`NCLCSRTS:TableErrorStr`, Fail_*_FieldError) and a Get of a missing row
-//! (`DB:RecordNotFound`, Fail_*_NotFound). The call answers `true`; GetLastErrorText and GetLastErrorCode read the error; the
-//! stored row stays as it was; the page shows the record as before the save, so a field the trigger set before its error is
-//! not shown (Fail_*_Changing `read_shown` = `/N1//0`); a row the trigger wrote before the error stays (Fail_*_Writing
-//! `marks` = `1|1`).
+//! The save of the pending row of a host or of a part at the first call on a part (`part_call_stores_pending.rs`), through
+//! assumption `unlinked-part-call-save-failure-swallowed` (corpus PR 2213 pages/parts/NewHostTypedPartCallShapes.al Fail_*,
+//! corpus PR 2142 NewHostTypedAfterPartRead.al TypedFail_*, corpus PR 2805 PendingRows*.al C_Card_Fails, G_* and K_*). Whatever
+//! the error is, the call answers as it would have; GetLastErrorText and GetLastErrorCode read the error (Fail_*_LastError);
+//! the stored row stays as it was; the page shows the record as before the save, so a field the trigger set before its error is
+//! not shown (K_Card_CHANGE); a row the trigger wrote before the error stays (K_Card_WRITE).
 //!
-//! After any of them but TestField, Close runs nothing and stores nothing (`close_log` = `[]`). Each cell makes one later
-//! call before its reads and Close, and nothing tries again (`again_log` = `[]`). Moves and part calls leave the page as it
-//! was, so a chain of them is served while the host is still as the swallow left it (`host_as_swallowed`); a SetValue of the
-//! typed control ends that state, and only reads and Close follow it.
-//! After the plain `Error()` of "LT NTC Fail Host" (`SwallowedSave::PlainError`): a second Visible() or Editable() of the
-//! part (Fail_*_PartVisibleTwice, Fail_*_ThenPartEditable), a SetValue of the control the test typed
-//! (Fail_*_ThenTypedAgain), and the host's Next(), Previous() and Last(), which answer false, First(), which answers true,
-//! and New(), none of which moves the page off the record it shows (`read_shown` = `/N1//0`; Fail_*_ThenNext,
-//! Fail_*_ThenPrevious, Fail_*_ThenFirst, Fail_*_ThenLast, Fail_*_ThenNew; `host_move_after_swallowed_part_save`). After
-//! the same error with an OnValidate on the typed field ("LT NTC Fail Validated Host", `SwallowedSave::ValidatedError`) a
-//! SetValue of the typed control raises TestValidation, "This field cannot be validated since the key fields are not
-//! valid.", with the Refresh hint on a Card and a Document host, and runs nothing (Fail_*_ThenTypedValidated). After the
-//! other failures (`SwallowedSave::Other`) only reads of the host's fields and Close are measured.
+//! Afterwards the host and its parts store nothing any more, at a part call, at a write to a part or at Close, also not a value
+//! typed after the failure (K_Card_FAIL_Qty, K_Card_FAIL_Qty_Close, K_Card_FAIL_OthersSetValue, G_Card_OK_LinesValue).
+//! The host's Next(), Previous() and Last() answer false, First() true, and New() starts nothing (Fail_*_ThenNext ...
+//! Fail_*_ThenNew, K_Card_FAIL_Next). The other later calls of the host and its parts answer as M_*, N_* and S_* measured them
+//! (`answer_after_swallowed_part_save`, `shown_row_after_swallowed_part_save`). A SetValue of a control whose field runs a validate trigger raises TestValidation,
+//! "This field cannot be validated since the key fields are not valid.", with the Refresh hint on a Card and a Document host
+//! (Fail_*_ThenTypedValidated). An `Error('')` leaves the edit pending: Close saves again (K_Card_EMPTY).
 //!
-//! After a TestField error only reads of the host's fields are measured, and a Card left open does not close at the end of
-//! the test, which passes (Fail_*_TestField_Open; `test_end.rs`). Close after it and a second call on the part are not:
-//! corpus PR 2213 holds those cells (Held_Fail_*_TestField ended the BC session where the test runner isolates codeunits;
-//! Held_Fail_*_TestField_ThenPartVisible failed with a TestField error no TryFunction caught). An Insert of an existing row
-//! in the save (Held_Fail_*_Exists, an error BC defers) has no cell either (`part_call_saves_host_edit.rs`). Any other
-//! error code, any other call afterwards (`refuse_after_swallowed_part_save`) and Close after a TestField error are refused.
+//! After a TestField error only reads of the host's fields are measured, and a Card left open does not close at the end of the
+//! test, which passes (Fail_*_TestField_Open; `test_end.rs`). Close after it and a second call on the part are refused: corpus
+//! PR 2213 holds those cells (Held_Fail_*_TestField ended the BC session where the test runner isolates codeunits). Any
+//! other call after a swallowed save is refused (`refuse_after_swallowed_part_save`).
 
 use super::*;
 use al_builtins::native::AlError;
@@ -113,168 +100,249 @@ impl Session {
         Ok(())
     }
 
-    /// The save of `host`'s edit that the first call on a part without a link made failed with `e`, on a host table whose pin
-    /// names the failure `kind` (`part_call_save_pins.rs`), after the test typed control `typed`; `before` holds the page
-    /// record's fields before the save. The codes the cells of `kind` raise are swallowed: the page shows `before` again, `e`
-    /// is the last error, and the host remembers the swallowed failure (`part_save_swallowed`; after a TestField error the
-    /// edit stays unsaved). Any other code is refused.
-    pub(super) fn swallow_part_call_save(
-        &mut self,
-        host: &St,
-        e: AlError,
-        before: &[Value],
-        kind: SwallowedSave,
-        typed: usize,
-    ) -> Result<(), Signal> {
-        let measured = match kind {
-            SwallowedSave::PlainError | SwallowedSave::ValidatedError => e.code == "Dialog",
-            SwallowedSave::TestField => e.code == "TestField",
-            SwallowedSave::Other => {
-                matches!(
-                    e.code.as_str(),
-                    "Dialog" | "AL:DivideByZero" | "NCLCSRTS:TableErrorStr" | "DB:RecordNotFound"
-                )
+    /// The save of the pending row of `st`, `host` or a part of it, failed with `e` at the first call on a part; `before` holds
+    /// the page record's fields before the save (module header).
+    pub(super) fn swallow_part_call_save(&mut self, host: &St, st: &St, e: AlError, before: &[Value]) {
+        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::UnlinkedPartCallSaveFailureSwallowed);
+        self.page_rec(st).borrow_mut().fields = before.to_vec().into();
+        let silent = e.message.is_empty();
+        let kind = if e.code == "TestField" {
+            SwallowedSave::TestField
+        } else {
+            SwallowedSave::Error {
+                text: e.message.as_str().into(),
+                part: st.borrow().host.as_ref().map(|&(_, i)| i),
+                filter_set: false,
             }
         };
-        if !measured {
-            return unsupported(format!(
-                "an error with the code {} in the save of a host's edit that the first call on a part without a link made (not pinned)",
-                e.code
-            ));
-        }
-        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::UnlinkedPartCallSaveFailureSwallowed);
-        self.page_rec(host).borrow_mut().fields = before.to_vec().into();
-        let writes = self.write_mark();
-        {
-            let mut h = host.borrow_mut();
-            h.dirty = kind == SwallowedSave::TestField;
-            h.part_save_swallowed = Some(PartSaveSwallowed {
-                kind,
-                typed,
-                record: before.into(),
-                writes,
-                typed_since: false,
-            });
+        st.borrow_mut().dirty = silent || kind == SwallowedSave::TestField;
+        if !silent {
+            host.borrow_mut().part_save_swallowed = Some(kind);
         }
         self.last_error = e;
+    }
+
+    /// Whether a failed save of a part call ended every later save of `st`'s page (module header).
+    pub(super) fn stores_nothing_after_swallow(st: &St) -> bool {
+        matches!(
+            Self::tree_root(st).0.borrow().part_save_swallowed,
+            Some(SwallowedSave::Error { .. })
+        )
+    }
+
+    /// TestPage.Close() of `st` after the swallowed save of a part call: after a TestField error it is refused, corpus PR 2213
+    /// holds that cell.
+    pub(super) fn close_after_swallowed_part_save(&self, st: &St) -> Result<(), Signal> {
+        if st.borrow().part_save_swallowed == Some(SwallowedSave::TestField) {
+            return unsupported(
+                "TestPage.Close() after a TestField error that the save at the first call on a part without a link swallowed (not pinned)",
+            );
+        }
         Ok(())
     }
 
-    /// TestPage.Close() of `st` after the swallowed save of a part call (`swallow_part_call_save`): it saves nothing (module
-    /// header). After a TestField error it is refused: corpus PR 2213 holds that cell.
-    pub(super) fn close_after_swallowed_part_save(&mut self, st: &St) -> Result<(), Signal> {
-        match st.borrow().part_save_swallowed.as_ref().map(|p| p.kind) {
-            None => return Ok(()),
-            Some(SwallowedSave::TestField) => {
-                return unsupported(
-                    "TestPage.Close() after a TestField error that the save at the first call on a part without a link swallowed (not pinned)",
-                );
+    /// What call `m` on `st` (on `target` of it, or on the page itself) answers after a swallowed error, where BC does not
+    /// answer it as before the failure (module header): the page neither moves nor runs an action, and its parts take no new
+    /// row. `None`: the call goes its usual way (GoToRecord and GoToKey: `shown_row_after_swallowed_part_save`).
+    pub(super) fn answer_after_swallowed_part_save(
+        &mut self,
+        st: &St,
+        m: PageMethod,
+        target: Option<&ControlTarget>,
+        args: &[Value],
+    ) -> Result<Option<Value>, Signal> {
+        use PageMethod::*;
+        let host = Self::tree_root(st).0;
+        let Some(SwallowedSave::Error { text, part, .. }) = host.borrow().part_save_swallowed.clone() else {
+            return Ok(None);
+        };
+        let on_part = !Rc::ptr_eq(&host, st);
+        let kind = self.target_kind(st, target);
+        let answer = match (on_part, target, m) {
+            (false, None, Next | Previous | Last) => super::Value::Boolean(false),
+            (false, None, First) => super::Value::Boolean(true),
+            // The shown row is the only one the search looks at (M_HostFindFirstFieldSame, _KeySame, _Stored, _Statement).
+            (false, None, FindFirstField) => {
+                let shown = match args {
+                    [super::Value::TestControl(c), wanted] => match control_of(c).target {
+                        ControlTarget::Control(idx) => Self::variant_matches(&self.control_value(st, idx)?, wanted),
+                        _ => return Ok(None),
+                    },
+                    _ => return Ok(None),
+                };
+                if shown {
+                    super::Value::Boolean(true)
+                } else {
+                    let from = self.miss_from(st);
+                    self.go_to_key_miss_in_place(st, &from, self.ret_used)?
+                }
             }
-            Some(_) => {}
-        }
-        st.borrow_mut().dirty = false;
-        Ok(())
-    }
-
-    /// The answer of the host's Next(), Previous(), First(), Last() or New() `m` on `st` after a swallowed plain `Error()`
-    /// (`SwallowedSave::PlainError`): none moves the page or runs a trigger; Next, Previous and Last answer false, First true
-    /// (module header). `None`: another call, or another state.
-    pub(super) fn host_move_after_swallowed_part_save(&self, st: &St, m: PageMethod) -> Option<Value> {
-        if st.borrow().host.is_some()
-            || st.borrow().part_save_swallowed.as_ref().map(|p| p.kind) != Some(SwallowedSave::PlainError)
-        {
-            return None;
-        }
-        let answer = match m {
-            PageMethod::Next | PageMethod::Previous | PageMethod::Last => Value::Boolean(false),
-            PageMethod::First => Value::Boolean(true),
-            PageMethod::New => Value::Null,
-            _ => return None,
+            (false, None, FindNextField | FindPreviousField) => super::Value::Boolean(false),
+            (false, None, ValidationErrorCount) => super::Value::Integer(1),
+            (false, None, GetValidationError) if args.is_empty() => super::Value::Text(text.as_ref().into()),
+            (false, Some(ControlTarget::Filter), SetFilter) => {
+                if let Some(SwallowedSave::Error { filter_set, .. }) = &mut host.borrow_mut().part_save_swallowed {
+                    *filter_set = true;
+                }
+                super::Value::Null
+            }
+            (false, None, New) | (false, Some(ControlTarget::Filter), SetCurrentKey) => super::Value::Null,
+            (false, Some(ControlTarget::BuiltIn(name)), Invoke) if name == "View" || name == "Edit" => {
+                super::Value::Null
+            }
+            (false, _, Invoke) if kind == Some(ir::ControlKind::Action) => super::Value::Null,
+            (true, None, New) => return Err(self.new_denied_error(st)?),
+            // The part whose own row failed stays editable (S_PartReads); every other one is not.
+            (true, _, Editable) if kind == Some(ir::ControlKind::Field) && !Self::is_part(st, part) => {
+                super::Value::Boolean(false)
+            }
+            _ => return Ok(None),
         };
         al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::UnlinkedPartCallSaveFailureSwallowed);
-        Some(answer)
+        Ok(Some(answer))
     }
 
-    /// A call `m` on `st` (on `target` of it, or on the page itself) after the swallowed save of a part call of its host
-    /// (`swallow_part_call_save`): only the calls corpus PR 2213 measures afterwards pass (module header). A field read of a
-    /// host control, and Close, after any of them. The others pass only while `host_as_swallowed` holds: after a plain
-    /// `Error()` (`SwallowedSave::PlainError`) any chain of the moves of `host_move_after_swallowed_part_save` and Visible()
-    /// or Editable() of the part; and one SetValue of the control the test typed, which ends that state (Fail_*_ThenTypedAgain),
-    /// or, with an OnValidate on the typed field (`SwallowedSave::ValidatedError`), raises TestValidation
-    /// (Fail_*_ThenTypedValidated). Review of runner PR 10823 (round 1, H2): a SetValue of any other control is refused.
+    /// GoToRecord or GoToKey to the key `want` on host `st` after a swallowed error: whether it is the row the page shows, the
+    /// only one BC answers Yes for. `None`: another state.
+    pub(super) fn shown_row_after_swallowed_part_save(
+        &mut self,
+        st: &St,
+        want: &[Value],
+    ) -> Result<Option<bool>, Signal> {
+        if st.borrow().host.is_some() || !Self::stores_nothing_after_swallow(st) {
+            return Ok(None);
+        }
+        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::UnlinkedPartCallSaveFailureSwallowed);
+        let shown = self.page_rec(st);
+        let table = self.table(&shown)?;
+        let shown = table.primary_key(&shown.borrow().fields);
+        Ok(Some(Self::same_key(want, &shown)))
+    }
+
+    /// Whether `st` is the part in control `part` of its host.
+    fn is_part(st: &St, part: Option<usize>) -> bool {
+        part.is_some() && st.borrow().host.as_ref().map(|&(_, i)| i) == part
+    }
+
+    fn target_kind(&self, st: &St, target: Option<&ControlTarget>) -> Option<ir::ControlKind> {
+        match target {
+            Some(&ControlTarget::Control(idx)) => Some(page_of(&self.engine(), st).controls[idx].kind.clone()),
+            _ => None,
+        }
+    }
+
+    /// A call `m` on `st` (on `target` of it, or on the page itself) after the swallowed save of a part call: only the calls
+    /// the cells of the module header make afterwards pass.
     pub(super) fn refuse_after_swallowed_part_save(
         &self,
         st: &St,
         m: PageMethod,
         target: Option<&ControlTarget>,
     ) -> Result<(), Signal> {
-        let host = st
-            .borrow()
-            .host
-            .as_ref()
-            .and_then(|(h, _)| h.upgrade())
-            .unwrap_or_else(|| st.clone());
-        let on_part = !Rc::ptr_eq(&host, st);
+        use PageMethod::*;
+        let host = Self::tree_root(st).0;
         let Some(swallowed) = host.borrow().part_save_swallowed.clone() else {
             return Ok(());
         };
-        let PartSaveSwallowed { kind, typed, .. } = swallowed;
-        let plain = kind == SwallowedSave::PlainError;
-        let read = match (on_part, target) {
-            (false, None) => m == PageMethod::Close,
-            (false, Some(ControlTarget::Control(_))) => m == PageMethod::Value,
-            _ => false,
-        };
-        if read {
-            return Ok(());
-        }
-        let later = match (on_part, target) {
-            (false, None) => {
-                plain
-                    && matches!(
-                        m,
-                        PageMethod::Next
-                            | PageMethod::Previous
-                            | PageMethod::First
-                            | PageMethod::Last
-                            | PageMethod::New
-                    )
+        let on_part = !Rc::ptr_eq(&host, st);
+        let any_error = swallowed != SwallowedSave::TestField;
+        // The part whose row failed, and the host's moves and error list then, are not measured. A GoToRecord of the host after a
+        // part call raises a CLR exception in BC itself (S_GoToRecord, a standalone run on 28.5, not in the corpus); without a
+        // part call before it, BC raises nothing (GoToRecord_AfterPartRowFailed_NoOtherPartCall), and nothing was swallowed here.
+        if let SwallowedSave::Error { part: Some(part), .. } = swallowed
+            && target.is_none()
+            && match m {
+                GoToRecord | GoToKey | FindFirstField | FindNextField | FindPreviousField => !on_part,
+                ValidationErrorCount | GetValidationError => true,
+                New => Self::is_part(st, Some(part)),
+                _ => false,
             }
-            (false, Some(ControlTarget::Control(idx))) => {
-                m == PageMethod::SetValue
-                    && *idx == typed
-                    && matches!(kind, SwallowedSave::PlainError | SwallowedSave::ValidatedError)
-            }
-            (true, None) => plain && matches!(m, PageMethod::Visible | PageMethod::Editable),
-            (_, Some(_)) => false,
-        };
-        if !(later && self.host_as_swallowed(&host, &swallowed)) {
+        {
             return unsupported(format!(
-                "TestPage.{m} on a host (or its part) whose save at the first call on a part without a link failed and was swallowed (not pinned)"
+                "TestPage.{m} after a swallowed failure to store the row of a part (not pinned)"
             ));
         }
-        if let Some(p) = host.borrow_mut().part_save_swallowed.as_mut() {
-            p.typed_since |= m == PageMethod::SetValue;
+        // BC keeps the filter the test set and shows the same row (M_HostSetFilterGetFilter): the runtime does not keep it.
+        if matches!(swallowed, SwallowedSave::Error { filter_set: true, .. }) && !on_part && m == GetFilter {
+            return unsupported(
+                "TestPage.Filter.GetFilter after a SetFilter that follows a swallowed failure (not implemented)",
+            );
         }
-        if kind == SwallowedSave::ValidatedError {
-            // Fail_*_ThenTypedValidated: no hint on the ListPlus host, the hint on the Card and the Document host.
-            let engine = self.engine();
-            let name = page_of(&engine, &host).controls[typed].name.clone();
-            let list_plus =
-                engine.object_facts[host.borrow().object as usize].page_type == Some(ir::PageType::ListPlus);
-            return Err(super::dirty_step::key_fields_not_valid(&name, !list_plus));
+        let measured = match (on_part, target) {
+            _ if !any_error => !on_part && m == if target.is_none() { Close } else { Value },
+            (false, None) => matches!(
+                m,
+                Close
+                    | OK
+                    | Cancel
+                    | View
+                    | Edit
+                    | Next
+                    | Previous
+                    | First
+                    | Last
+                    | New
+                    | GoToRecord
+                    | GoToKey
+                    | FindFirstField
+                    | FindNextField
+                    | FindPreviousField
+                    | Filter
+                    | Caption
+                    | Editable
+                    | ValidationErrorCount
+                    | GetValidationError
+            ),
+            (true, None) => matches!(
+                m,
+                Visible
+                    | Editable
+                    | Enabled
+                    | Caption
+                    | ValidationErrorCount
+                    | Next
+                    | Previous
+                    | First
+                    | Last
+                    | New
+                    | GoToRecord
+                    | GoToKey
+                    | FindFirstField
+                    | FindNextField
+                    | Filter
+            ),
+            (_, Some(ControlTarget::Filter)) => {
+                m == SetFilter || (!on_part && matches!(m, SetCurrentKey | GetFilter | CurrentKey | Ascending))
+            }
+            (_, Some(ControlTarget::BuiltIn(name))) => {
+                !on_part && m == Invoke && matches!(name.as_str(), "OK" | "Cancel" | "View" | "Edit")
+            }
+            (_, Some(&ControlTarget::Control(idx))) => match (self.target_kind(st, target), m) {
+                (Some(ir::ControlKind::Action), Invoke) => true,
+                (Some(ir::ControlKind::Action), Visible | Enabled) => !on_part,
+                (_, SetValue) if self.control_runs_no_validate(st, idx) => true,
+                (_, SetValue) if !on_part && !self.is_list(st) => {
+                    // No hint on the ListPlus host, the hint on the Card and the Document host.
+                    let engine = self.engine();
+                    let name = page_of(&engine, st).controls[idx].name.clone();
+                    let page_type = &engine.object_facts[st.borrow().object as usize].page_type;
+                    let hint = *page_type != Some(ir::PageType::ListPlus);
+                    return Err(super::dirty_step::key_fields_not_valid(&name, hint));
+                }
+                (Some(ir::ControlKind::Field), DrillDown | Lookup | AssistEdit | ValidationErrorCount) => !on_part,
+                (
+                    Some(ir::ControlKind::Field),
+                    Caption | Visible | Editable | Enabled | ShowMandatory | HideValue | AssertEquals | Activate,
+                ) => true,
+                (_, m) => Self::field_read(m),
+            },
+        };
+        if measured {
+            return Ok(());
         }
-        Ok(())
-    }
-
-    /// Whether `host` is still as the swallow left it, the state every later call of a Fail_* cell starts from: no SetValue
-    /// since, the page record the restored one, the host table holding the one row, and no database write since (review of
-    /// runner PR 10823).
-    fn host_as_swallowed(&self, host: &St, s: &PartSaveSwallowed) -> bool {
-        !s.typed_since
-            && s.writes == self.write_mark()
-            && Self::same_values(&self.page_rec(host).borrow().fields, &s.record)
-            && self.source_table_holds(host, 1)
+        unsupported(format!(
+            "TestPage.{m} on a host (or its part) whose save at the first call on a part failed and was swallowed (not pinned)"
+        ))
     }
 
     /// Control `idx` of `st` runs no validate trigger: none on the control, and its field has no OnValidate and no
