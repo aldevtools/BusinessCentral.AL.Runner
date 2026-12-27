@@ -8,6 +8,7 @@
 //! `date_filter_error_in_language` (by `records/measured_setfilter.rs`).
 
 use super::*;
+use al_builtins::assumptions::{Assumption, assume};
 
 impl Session {
     /// `The filter "<shown>" is not valid for the <field> field on the <table> table. <reason>` with code Filter:CSide (the
@@ -118,21 +119,34 @@ impl Session {
 
     /// The error of a filter text that Record.SetFilter and FieldRef.SetFilter reject before the parser reads it, in an English
     /// session: a Text field's whole texts of `al_builtins::filter::set_filter_text_error`
-    /// (corpus:"LT RcA SetFilter"/SetFilter_Text_Invalid), and a lone range (`lone_range_filter.rs`; `from_al`, `args` there) on `rec`.
+    /// (corpus:"LT RcA SetFilter"/SetFilter_Text_Invalid), a text with `(` on an Enum or Option field
+    /// (`filter_member_text::member_text_error`; Record.SetFilter without placeholder arguments only), and a lone range
+    /// (`lone_range_filter.rs`; `args` there) on `rec`. `from`: the call is Record.SetFilter, it is FieldRef.SetFilter.
     pub(crate) fn check_set_filter_text(
         &self,
         t: &TableDef,
         pos: usize,
         rec: &Rec,
         text: &str,
-        from_al: bool,
+        from: (bool, bool),
         args: &[Value],
     ) -> Result<(), Signal> {
-        match al_builtins::filter::set_filter_text_error(text, &t.fields[pos].ty) {
-            Some(reason) if self.global_language() == 1033 => Err(self.filter_error(t, pos, text, reason)),
-            _ => self
-                .lone_range_error(from_al, rec.borrow().filter_group, t, pos, args)
-                .map_or(Ok(()), Err),
+        use al_builtins::filter::{FILTER_SYNTAX, set_filter_text_error};
+        let (record, fieldref) = from;
+        let ty = &t.fields[pos].ty;
+        let english = self.global_language() == 1033;
+        if let Some(reason) = set_filter_text_error(text, ty).filter(|_| english) {
+            return Err(self.filter_error(t, pos, text, reason));
         }
+        if record
+            && english
+            && args.len() == 2
+            && let Some(error) = al_builtins::filter_member_text::member_text_error(text, ty)
+        {
+            assume(Assumption::FilterTextMemberCaption);
+            return Err(self.filter_error(t, pos, text, error.trim_start_matches(FILTER_SYNTAX)));
+        }
+        self.lone_range_error(record || fieldref, rec.borrow().filter_group, t, pos, args)
+            .map_or(Ok(()), Err)
     }
 }

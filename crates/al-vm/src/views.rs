@@ -784,7 +784,7 @@ impl Session {
                     self.filter_text_with(&ordinals(&f.expr), FilterForm::View)?
                 } else {
                     self.enum_ml_filter_check(t, f)?;
-                    self.filter_text_with(&f.expr, FilterForm::View)?
+                    self.view_text_by_caption(t, f)?
                 };
                 // The numeric form writes the kind as a number: FILTER is 1, CONST is 0.
                 items.push(if use_names || !record_form {

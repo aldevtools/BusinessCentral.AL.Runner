@@ -3,9 +3,10 @@
 //! `written_member_text` is the one rule for the quotes (corpus-pr2963:FilterTextEnumCaption.al, assumption
 //! `filter-text-member-captions`). `member_filter_text` writes a value with it. `read_written_member_filter` compares a text
 //! with what the rule writes for each member, so it has no second list of the characters that need quotes. Its callers ask it
-//! only for a text the filter parser does not read.
+//! only for a text the filter parser does not read, or to know what such a text means.
 
 use super::*;
+use crate::views::FilterForm;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::filter::needs_quotes;
 
@@ -62,11 +63,51 @@ impl Session {
         text: &str,
     ) -> Result<FilterExpr, String> {
         let read = measured.then(|| self.read_written_member_filter(t, pos, text));
-        read.flatten().ok_or(error)
+        let expr = read.flatten().ok_or(error)?;
+        assume(Assumption::FilterTextMemberCaption);
+        Ok(expr)
+    }
+
+    /// The text of filter `f` in a view with field names: an Option field with an OptionCaption shows the captions
+    /// (corpus-pr2963:FilterTextEnumReads.al), where SetView reads them back as the same members. Else its member names stand
+    /// there, as in every view before.
+    pub(crate) fn view_text_by_caption(&self, t: &TableDef, f: &FieldFilter) -> Result<String, Signal> {
+        let names = self.filter_text_with(&f.expr, FilterForm::View)?;
+        let ty = &t.fields[f.field].ty;
+        if !matches!(ty, RtType::Option(_)) {
+            return Ok(names);
+        }
+        let shown = self.filter_text_with(&self.with_option_captions(t, f.field, &f.expr), FilterForm::View)?;
+        if shown == names {
+            return Ok(names);
+        }
+        let Some(members) = self.read_written_member_filter(t, f.field, &shown) else {
+            return Ok(names);
+        };
+        // A caption that the parser reads by itself, as another member's name or as an ordinal, does not come back.
+        if matches!(self.parse_filter_text_both_at_signs_measured(&shown, ty), Ok(read) if !read.identical(&members)) {
+            return Ok(names);
+        }
+        assume(Assumption::FilterTextMemberCaption);
+        Ok(shown)
+    }
+
+    /// Whether `typed`, the text a test gave `TestFilter.SetFilter` on the field at `pos`, is one member's caption in the quotes
+    /// its filter operators need: `TestFilter.GetFilter` reads empty then (corpus-pr2963:FilterTextEnumReads.al). A quoted
+    /// blank caption is not measured.
+    pub(crate) fn typed_quoted_member(&self, t: &TableDef, pos: usize, typed: &str) -> bool {
+        let quoted = typed.starts_with('\'')
+            && needs_quotes(typed)
+            && matches!(self.read_written_member_filter(t, pos, typed), Some(FilterExpr::Eq(_)));
+        if quoted {
+            assume(Assumption::FilterTextMemberCaption);
+        }
+        quoted
     }
 
     /// The filter of a text that names members of the Enum or Option field at `pos` as a filter text writes them: one member,
-    /// a list of them with `|`, or `<>` before one. `None` for every other text, field and language.
+    /// a list of them with `|`, or `<>` before one. `None` for every other text, field and language. The caller marks its
+    /// answer with the assumption.
     pub(crate) fn read_written_member_filter(&self, t: &TableDef, pos: usize, text: &str) -> Option<FilterExpr> {
         let ty = &t.fields[pos].ty;
         if !matches!(ty, RtType::Enum(_) | RtType::Option(_)) || self.global_language() != 1033 {
@@ -93,9 +134,12 @@ impl Session {
                     None => break,
                 }
             }
-            if terms.len() == 1 { terms.remove(0) } else { FilterExpr::Or(terms) }
+            if terms.len() == 1 {
+                terms.remove(0)
+            } else {
+                FilterExpr::Or(terms)
+            }
         };
-        assume(Assumption::FilterTextMemberCaption);
         Some(expr)
     }
 }

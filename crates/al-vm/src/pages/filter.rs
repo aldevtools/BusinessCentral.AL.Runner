@@ -164,6 +164,10 @@ impl Session {
                 if let Some(t) = self.enum_empty_caption_read(st, &rec, pos) {
                     return Ok(Value::Text(t.into()));
                 }
+                let typed = st.borrow().test_typed_filter(&rec.borrow(), pos).map(str::to_string);
+                if typed.is_some_and(|typed| self.typed_quoted_member(&table, pos, &typed)) {
+                    return Ok(Value::Text("".into()));
+                }
                 // A filter on a Boolean, Option or Enum field of the measured routes reads as its number (`filter_reading.rs`). The
                 // assumption marks only a text that `plain_filter_text` does not give.
                 let read = first.as_ref().and_then(|f| self.filter_reading_text(st, &table, f));
