@@ -454,8 +454,8 @@ impl Session {
                 .map(|c| self.cx_in((c != *self.cx.company).then_some(c.as_str()), false, &child))
                 .collect::<Result<Vec<_>, _>>()?;
             for cx in std::iter::once(own).chain(others) {
-                let values = (old_value.clone(), new_value.clone());
-                self.follow_rows(&cx, t, &child, r, values, new, refusal.as_deref())?;
+                let values = (old_value.clone(), new_value.clone(), refusal.as_deref());
+                self.follow_rows(&cx, t, &child, r, values, new)?;
             }
         }
         Ok(())
@@ -482,9 +482,8 @@ impl Session {
         t: &TableDef,
         child: &TableDef,
         r: &RenameRef,
-        (old_value, new_value): (Value, Value),
+        (old_value, new_value, refusal): (Value, Value, Option<&str>),
         new: &[Value],
-        refusal: Option<&str>,
     ) -> Result<(), Signal> {
         // The company of a row as a record variable holds it: none for the session's.
         let company = (cx.company != self.cx.company).then(|| cx.company.to_string());
