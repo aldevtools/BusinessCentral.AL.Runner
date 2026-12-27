@@ -2,7 +2,7 @@
 LGW Tests::AskOrder_SetupAskedBeforeTheEvent	ASSUMED group-one-filter-forms-other-variable (corpus PR 2953)
 LGW Tests::CalledCodeunit_Insert	ASSUMED group-one-filter-forms-other-variable (corpus PR 2953)
 LGW Tests::InstallCode_WritesWithTheEventsOn	ASSUMED group-one-filter-forms-other-variable (corpus PR 2953)
-LGW Tests::MaskRename_Insert	ASSUMED group-one-filter-forms-other-variable (corpus PR 2953)
+LGW Tests::MaskRename_Insert	ASSUMED group-one-filter-forms-other-variable,ran-after-refused-step (corpus PR 2953)
 LGW Tests::RecordRef_InsertModifyDelete	ASSUMED group-one-filter-forms-other-variable (corpus PR 2953)
 LGW Tests::Record_DeleteAll_OwnFilter	ASSUMED group-one-filter-forms-other-variable (corpus PR 2953)
 LGW Tests::Record_InsertModifyRenameDelete	ASSUMED group-one-filter-forms-other-variable (corpus PR 2953)
