@@ -1148,12 +1148,12 @@ impl Session {
         rec.borrow_mut().filters.retain(|f| f.group != 1);
         // The session's first write of a table asks for the setup inside the write: only here is its answer known.
         if let Some(op) = asks
-            && self.database_trigger_unmeasured(rec, op)
+            && (self.database_trigger_unmeasured(rec, op) || self.group2_without_event(rec))
             && let Ok(t) = self.table(rec)
         {
             return unsupported(format!(
                 "a write on {}, whose filter group 1 (the global group) another record filters, with its global database \
-                 trigger on (not pinned)",
+                 trigger on, or with its own filters in filter group 2 and no such trigger (not pinned)",
                 t.name
             ));
         }

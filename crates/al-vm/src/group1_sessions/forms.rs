@@ -89,7 +89,9 @@ impl Session {
     /// Integer, Decimal or Text field outside the primary key, a Code field in it and a FlowField that sums, and `<>` one value
     /// on that Integer or Code field.
     pub(super) fn event_form_measured(&self, t: &TableDef, f: &FieldFilter) -> bool {
-        let range = matches!(f.expr, FilterExpr::Range(Some(_), Some(_)));
+        // A range from a value to the same one is SetRange of one value, which no cell has.
+        let range = matches!(&f.expr, FilterExpr::Range(Some(a), Some(b))
+            if !matches!(ops::compare(a, b), Ok(std::cmp::Ordering::Equal)));
         let Some(d) = t.fields.get(f.field) else {
             return false;
         };
@@ -162,17 +164,18 @@ impl Session {
     }
 
     /// A call of the cells ([`forms_call`]) on a variable that does not hold the table's set: in primary key order without
-    /// marks, a row read with own filters in group 0 only (its group 1 filters are not read; a write and Count on a table
-    /// with database events also in group 2, over the forms of [`Session::event_form_measured`] too), and a write whose database
+    /// marks, a row read with own filters in group 0 only (its group 1 filters are not read; on a table with database events
+    /// also in group 2 where [`Session::own_group2_read`] says so, and over the forms of [`Session::event_form_measured`] too),
+    /// and a write whose database
     /// trigger, where the session knows one, is measured ([`Session::database_trigger_unmeasured`]). The session knows it
     /// after the first write of the table asked for the setup, in install code too (the rows of the tables a login
     /// subscriber filtered, corpus-pr2655:"LT G2 Install"/OnInstallAppPerCompany); a RecordRef write that is that first
     /// write is not served (al-runner issue 12207).
     pub(super) fn forms_read(&self, rec: &Rec, e: &Entry, op: Group1Op, args: &[Value]) -> bool {
         let r = rec.borrow();
-        let count = matches!(op, Group1Op::Record(RecordOp::Count) | Group1Op::RecordRef("Count"));
-        let group2 = self.event_table(rec).is_some() && (count || Self::write_trigger(op).is_some());
-        let call = match forms_call(op, r.temporary, args.len()) {
+        let events = self.event_table(rec).is_some();
+        let group2 = self.own_group2_read(rec, op, events);
+        let call = match forms_call(op, (r.temporary, events), args.len()) {
             Some(FormsCall::NoRow) => true,
             Some(FormsCall::Rows) => {
                 matches!(r.filter_group, 0 | 1)
@@ -192,6 +195,26 @@ impl Session {
             && forms
             && (!ref_write || !r.temporary && self.database_trigger_on(rec, op))
             && !Self::write_trigger(op).is_some_and(|g| self.database_trigger_unmeasured(rec, g))
+    }
+
+    /// The cells have `op` on a variable with own filters in group 2, where the table has database `events`: Count, Get, Init and
+    /// the writes. A DeleteAll or ModifyAll that is the first write of the table asks for the setup itself, so it starts
+    /// and [`Session::with_group1`] looks at the answer (`First_*` of the round 2 matrix).
+    fn own_group2_read(&self, rec: &Rec, op: Group1Op, events: bool) -> bool {
+        use RecordOp::*;
+        let (read, bulk) = match op {
+            Group1Op::Record(m) => (matches!(m, Count | Get | Init), matches!(m, DeleteAll | ModifyAll)),
+            Group1Op::RecordRef(m) => (m == "Count", false),
+            _ => (false, false),
+        };
+        let write = Self::write_trigger(op);
+        let may_ask = |g| !rec.borrow().temporary && self.table(rec).is_ok_and(|t| !self.global_known_off(&t, g));
+        events && (read || write.is_some()) || bulk && write.is_some_and(may_ask)
+    }
+
+    /// `rec` has own filters in group 2 and the session knows no database event of its table.
+    pub(super) fn group2_without_event(&self, rec: &Rec) -> bool {
+        rec.borrow().filters.iter().any(|f| f.group == 2) && self.event_table(rec).is_none()
     }
 
     /// The session knows that the write `op` runs a trigger of `Global Triggers`.
@@ -234,8 +257,8 @@ enum FormsCall {
 }
 
 /// The calls the cells have over a set another variable holds (RECFG1OtherVariable.Codeunit.al `FormCell`, reads 1 to 16, and
-/// corpus PR 2583), with `args` arguments.
-fn forms_call(op: Group1Op, temporary: bool, args: usize) -> Option<FormsCall> {
+/// corpus PR 2583; with `events`, on a table with database events, also corpus PR 2953), with `args` arguments.
+fn forms_call(op: Group1Op, (temporary, events): (bool, bool), args: usize) -> Option<FormsCall> {
     use FormsCall::*;
     use RecordOp::*;
     match op {
@@ -247,10 +270,13 @@ fn forms_call(op: Group1Op, temporary: bool, args: usize) -> Option<FormsCall> {
                 Some(Rows)
             }
             (Insert, 0..=2) | (Modify | Delete, 0..=1) | (ModifyAll, 2..=3) => Some(Rows),
+            // The values of a primary key of more fields.
+            (Get | Rename, 2..) if events => Some(Rows),
             _ => None,
         },
         Group1Op::RecordRef(m) => match (m, args) {
             ("GetFilters" | "HasFilter", 0) | ("Field", 1) => Some(NoRow),
+            ("CurrentKeyIndex" | "Ascending", 0) if events => Some(NoRow),
             ("Count" | "IsEmpty" | "FindFirst" | "FindSet" | "Next" | "DeleteAll" | "Reset" | "Close", 0) => Some(Rows),
             // Only with the database trigger on ([`Session::forms_read`]).
             ("Insert" | "Modify" | "Delete", 0) => Some(Rows),
