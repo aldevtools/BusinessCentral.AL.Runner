@@ -122,6 +122,8 @@ impl Session {
     /// The client's save of the row at a close (`close_with`): an AL Error of the save is noted for `page_close` and
     /// `close_modal_left_open`. A page that saves nothing at Close keeps the stored row.
     pub(super) fn close_save_row(&mut self, st: &St, route: Route) -> Result<(), Signal> {
+        // Before `measured_state` below asks for the stored row: that is no look at the early store.
+        self.early_store_ends(st);
         if self.saves_nothing_at_close(st, route).is_some() {
             st.borrow_mut().dirty = false;
             return Ok(());
@@ -534,7 +536,13 @@ impl Session {
         assigns: bool,
     ) -> Result<(), Signal> {
         self.refuse_after_part_insert(&c.page, None, self.static_caption_read(c, method.method()))?;
-        self.refuse_after_swallowed_part_save(&c.page, method.method(), Some(&c.target))?;
+        // `Ctl.Value := x` is a SetValue.
+        let call = match method.method() {
+            PageMethod::Value if assigns => PageMethod::SetValue,
+            m => m,
+        };
+        self.refuse_after_swallowed_part_save(&c.page, call, Some(&c.target))?;
+        self.refuse_action_while_insert_waits(&c.page, call)?;
         // After a failed Close of a page the probe measured: a field read, the one correction of the edited control and, as it
         // changes nothing, an Editable read keep the failure; any other call forgets it and takes main's path.
         let measured_call = match (method.method(), &c.target) {
