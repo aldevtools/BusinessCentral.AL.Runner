@@ -26,21 +26,28 @@ impl Session {
             r.temporary || r.marked_only || marked && use_filters
         };
         if use_filters {
-            let (groups_ok, mut fields) = {
+            // Only the filters of the current filter group show (corpus PR 2973, GetUrlFilterFieldNames.al, "GUF Filter Field
+            // Names": GUF_Group2Filter_CurrentGroup0_NotShown, GUF_CurrentGroup2_ShowsGroup2Only; assumption
+            // `geturl-filter-field-names`).
+            let (groups_served, main_groups, mut fields, shown) = {
                 let r = rec.borrow();
+                let current = r.filter_group;
                 (
-                    r.filter_group == 0 && r.filters.iter().all(|f| f.group == 0),
+                    matches!(current, 0 | 2) && r.filters.iter().all(|f| matches!(f.group, 0 | 2 | 4)),
+                    current == 0 && r.filters.iter().all(|f| f.group == 0),
                     r.filters.iter().map(|f| f.field).collect::<Vec<_>>(),
+                    r.filters
+                        .iter()
+                        .filter(|f| f.group == current)
+                        .map(|f| f.field)
+                        .collect::<Vec<_>>(),
                 )
             };
-            if !groups_ok {
-                return unsupported("GetUrl with filters in a filter group other than 0 (not pinned)");
+            if !groups_served {
+                return unsupported("GetUrl with filters in a filter group other than 0, 2 and 4 (not pinned)");
             }
-            if fields.is_empty() {
-                if record_state {
-                    assume_record_states();
-                }
-                return Ok(None);
+            if !main_groups {
+                assume_field_names();
             }
             if record_state {
                 assume_record_states();
@@ -56,11 +63,20 @@ impl Session {
                         f.name
                     ));
                 }
-                if self.field_caption(&t, pos) != f.name {
-                    return unsupported("GetUrl filter on a field whose caption differs from its name (not pinned)");
+                if !shown.contains(&pos) {
+                    continue;
+                }
+                // The field is named by its name, whatever its caption or the language, and a quote in the name doubles
+                // (corpus PR 2973, "GUF Filter Field Names": GUF_OtherCaption_WritesName,
+                // GUF_CustomerNo_German_WritesName, GUF_QuoteInName_IsDoubled).
+                if self.field_caption(&t, pos) != f.name || f.name.contains('\'') {
+                    assume_field_names();
                 }
                 let text = self.field_filter_text(rec, pos)?;
-                parts.push(format!("'{}' IS '{}'", f.name, text.replace('\'', "''")));
+                parts.push(format!("'{}' IS '{}'", doubled(&f.name), doubled(&text)));
+            }
+            if parts.is_empty() {
+                return Ok(None);
             }
             return Ok(Some(format!("filter={}", encode(&parts.join(" AND "))?)));
         }
@@ -94,6 +110,16 @@ impl Session {
             .replace('=', "%3d");
         Ok(Some(format!("bookmark={size}%3b{b64}")))
     }
+}
+
+/// A field name or filter text inside its quotes.
+fn doubled(s: &str) -> String {
+    s.replace('\'', "''")
+}
+
+/// Marks a run through assumption `geturl-filter-field-names` (corpus PR 2973, GetUrlFilterFieldNames.al).
+fn assume_field_names() {
+    al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::GetUrlFilterFieldNames);
 }
 
 /// Marks a run through assumption `geturl-record-states` (corpus PR 2365, GetUrlRecordStates.al).
