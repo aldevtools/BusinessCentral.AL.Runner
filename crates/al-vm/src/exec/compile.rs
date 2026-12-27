@@ -1583,10 +1583,11 @@ impl<'a> Compiler<'a> {
             }
             // The value is checked before the store, which a field bound to the parameter may raise on, and the store marks the
             // parameter written (`var_decimal_field`).
-            ir::Place::Local(i) if let Some(store) = self.var_decimal_checked(*i, e) => {
+            ir::Place::Local(i) if self.var_decimal_param(*i) => {
+                let store = crate::var_decimal_field::store_kind(*i, e, &self.locals_ty, self.params, self.by_var);
                 let i = u16::try_from(*i).map_err(|_| ())?;
                 let a = self.expr_any(e)?;
-                self.aux(AuxSite::VarParam { i, store }, a, a);
+                self.aux(AuxSite::VarParam { i, store: Some(store) }, a, a);
                 let pi = self.place(p);
                 self.emit(Op::StoreLocal { i, a, p: pi });
             }
@@ -1612,22 +1613,10 @@ impl<'a> Compiler<'a> {
         Ok(())
     }
 
-    /// The write `:=` of `e` to local `i` goes through `AuxSite::VarParam` when `i` is a `var` Decimal parameter of a
-    /// procedure of a codeunit or a table (the callees the cells measure, `Session::decimal_fields_of`): `Some` with the write
-    /// when `e` is a right side they measure (`var_decimal_field::checked_store`), `Some(None)` for any other (it marks the
-    /// parameter written). `None` for any other local.
-    fn var_decimal_checked(&self, i: usize, e: &ir::Expr) -> Option<Option<al_builtins::ops::VarStore>> {
-        self.var_decimal_param(i)
-            .then(|| crate::var_decimal_field::checked_store(i, e, &self.locals_ty, self.params, self.by_var))
-    }
-
-    /// Whether local `i` is a `var` Decimal parameter of a procedure of a codeunit or a table (`var_decimal_checked`).
+    /// Whether local `i` is a `var` Decimal parameter: a value past the range raises before the store when a field is bound to it
+    /// (`Session::var_param_store`).
     fn var_decimal_param(&self, i: usize) -> bool {
-        matches!(
-            self.program.objects[self.object].kind,
-            ir::ObjKind::Codeunit | ir::ObjKind::Table
-        ) && matches!(self.locals_ty.get(i), Some(RtType::Decimal))
-            && self.field_param(i)
+        matches!(self.locals_ty.get(i), Some(RtType::Decimal)) && self.field_param(i)
     }
 
     /// Whether local `i` is a `var` parameter a record field can be handed to (`var_decimal_field::may_bind_fields`).
