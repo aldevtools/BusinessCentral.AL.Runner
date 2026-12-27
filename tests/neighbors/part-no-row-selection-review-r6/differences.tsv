@@ -1,0 +1,7 @@
+# key	entry
+LT R6 K1E Tests::NEXT_SEL_OK_1	ASSUMED linked-part-filter-landing (corpus PR 2922)
+LT R6 K1E Tests::O3_SLNK_M2_SEL_OK_2	ASSUMED linked-part-filter-landing (corpus PR 2922)
+LT R6 K1E Tests::O3_SLNK_M2_SEL_OK_21	ASSUMED linked-part-filter-landing (corpus PR 2922)
+LT R6 Q1E Tests::O3_SLNK_HACT_SEL_OK_21	ASSUMED linked-part-filter-landing (corpus PR 2922)
+LT R6 Q1E Tests::O3_SLNK_M2_SEL_OK_21	ASSUMED linked-part-filter-landing (corpus PR 2922)
+LT R6 Q3E Tests::O3_FE_SLNK_OK_1	ASSUMED linked-part-filter-landing (corpus PR 2922)
