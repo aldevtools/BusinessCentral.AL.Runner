@@ -220,8 +220,7 @@ impl Session {
             ));
         }
         let schema = self.engine.program.objects[object].table.as_ref();
-        let long =
-            schema.and_then(|s| crate::decimal_column::transfer_filter_refused(&t, s, &rec.borrow().filters));
+        let long = schema.and_then(|s| crate::decimal_column::transfer_filter_refused(&t, s, &rec.borrow().filters));
         if let Some(why) = long {
             return refuse(why);
         }
