@@ -29,8 +29,6 @@
 27 0701-report-column-width
 27 0704-xmlport-fieldelement-tablerelation
 27 0947-pageext-modify-field-oncontroladdin
-27 0948-reportext-requestpage-onfindrecord
-27 0949-reportext-requestpage-onnextrecord
 27 0950-reportext-requestpage-rec-access
 27 0964-moduleinfo-help-texts
 27 0970-obsolete-removed-table
@@ -44,8 +42,6 @@
 28 0701-report-column-width
 28 0704-xmlport-fieldelement-tablerelation
 28 0947-pageext-modify-field-oncontroladdin
-28 0948-reportext-requestpage-onfindrecord
-28 0949-reportext-requestpage-onnextrecord
 28 0950-reportext-requestpage-rec-access
 28 0964-moduleinfo-help-texts
 28 0970-obsolete-removed-table
@@ -59,8 +55,6 @@
 29 0701-report-column-width
 29 0704-xmlport-fieldelement-tablerelation
 29 0947-pageext-modify-field-oncontroladdin
-29 0948-reportext-requestpage-onfindrecord
-29 0949-reportext-requestpage-onnextrecord
 29 0950-reportext-requestpage-rec-access
 29 0970-obsolete-removed-table
 29 0979-testpermissions-normal
@@ -83,7 +77,6 @@
 27 1120-testrequestpage-dataitem-setrange
 27 1170-commitbehavior-unknown-member
 27 1172-user-group-member-removed
-27 1241-pageext-non-page-triggers
 27 1242-codeunit-var-and-value-parameter-same-name
 27 1243-table-page-report-duplicate-procedure
 27 1244-appjson-assemblyprobingpaths-onprem-runtime-16_0
@@ -96,7 +89,6 @@
 28 1120-testrequestpage-dataitem-setrange
 28 1170-commitbehavior-unknown-member
 28 1172-user-group-member-removed
-28 1241-pageext-non-page-triggers
 28 1242-codeunit-var-and-value-parameter-same-name
 28 1243-table-page-report-duplicate-procedure
 28 1244-appjson-assemblyprobingpaths-onprem-runtime-16_0
@@ -110,7 +102,6 @@
 29 1120-testrequestpage-dataitem-setrange
 29 1170-commitbehavior-unknown-member
 29 1172-user-group-member-removed
-29 1241-pageext-non-page-triggers
 29 1242-codeunit-var-and-value-parameter-same-name
 29 1243-table-page-report-duplicate-procedure
 29 1244-appjson-assemblyprobingpaths-onprem-runtime-16_0
@@ -139,7 +130,6 @@
 27 1602-testpage-delete
 27 1632-testpage-pageext-procedure
 27 1656-report-trigger-requestpage-part
-27 1672-reportext-modify-dataitem-onaftergetrecord
 27 1683-subscriber-objecttype-tableextension
 27 1684-subscriber-table-instead-of-database
 27 1696-tableext-rec-currfieldno
@@ -158,7 +148,6 @@
 28 1602-testpage-delete
 28 1632-testpage-pageext-procedure
 28 1656-report-trigger-requestpage-part
-28 1672-reportext-modify-dataitem-onaftergetrecord
 28 1683-subscriber-objecttype-tableextension
 28 1684-subscriber-table-instead-of-database
 28 1696-tableext-rec-currfieldno
@@ -177,7 +166,6 @@
 29 1602-testpage-delete
 29 1632-testpage-pageext-procedure
 29 1656-report-trigger-requestpage-part
-29 1672-reportext-modify-dataitem-onaftergetrecord
 29 1683-subscriber-objecttype-tableextension
 29 1684-subscriber-table-instead-of-database
 29 1696-tableext-rec-currfieldno
@@ -340,12 +328,6 @@
 27 2713-global-variable-through-this-variable
 28 2713-global-variable-through-this-variable
 29 2713-global-variable-through-this-variable
-27 2755-page-field-onbeforevalidate-trigger
-28 2755-page-field-onbeforevalidate-trigger
-29 2755-page-field-onbeforevalidate-trigger
-27 2756-page-varfield-onbeforevalidate-trigger
-28 2756-page-varfield-onbeforevalidate-trigger
-29 2756-page-varfield-onbeforevalidate-trigger
 27 2776-code-sqldatatype-decimal
 28 2776-code-sqldatatype-decimal
 29 2776-code-sqldatatype-decimal

@@ -1,0 +1,11 @@
+TriggerNamesPerPlace => {
+    id: "trigger-names-per-place",
+    assumed: "The complete list of trigger names that each judged place accepts (al-sema `alcodes/trigger_names.rs`): a table, table extension, page, page extension, codeunit, report, report extension, query and xmlport object, the request page of a report, report extension and xmlport, a field control in a page's layout, and a `modify` of a data item in a report extension. Every other name there is AL0162. A trigger in an enum, enum extension, permission set or permission set extension is AL0104 `'}' expected` and AL0198, once per object. The pinned cases reject some names of some places; the whole lists are measured with the compilers only. A compile refusal ends before any test runs, so it carries no flagged-pass mark.",
+    tests: "No Microsoft test. The AL compilers 16.2 (System package of the 27 series) and 30.0 (of the 29 series) accept the same names in every judged place, out of every `On` name in the compiler's assemblies; every trigger in Microsoft's apps is in the list of its place.",
+    probe: "Corpus pull request 2362 (merged, not pinned yet), https://github.com/aldevtools/BusinessCentral.AL.Language.Tests/pull/2362, and 2932 (merged, not pinned yet), https://github.com/aldevtools/BusinessCentral.AL.Language.Tests/pull/2932. In 2362: must-not-compile 5500 to 5506, 5508 and 5509. In 2932: 6328 to 6330. 5410, of an earlier pull request, is awaited too.",
+    awaiting: Awaiting {
+        issues: &[10941],
+        cases: &["must-not-compile:5410-reportext-requestpage-oninit", "must-not-compile:5500-table-oninit-trigger", "must-not-compile:5501-tableextension-oninit-trigger", "must-not-compile:5502-reportextension-onrun-trigger", "must-not-compile:5503-query-onrun-trigger", "must-not-compile:5504-xmlport-onrun-trigger", "must-not-compile:5505-enum-trigger", "must-not-compile:5506-enumextension-trigger", "must-not-compile:5508-permissionset-trigger", "must-not-compile:5509-permissionsetextension-trigger", "must-not-compile:6328-reportext-requestpage-unknown-trigger", "must-not-compile:6329-report-requestpage-unknown-trigger", "must-not-compile:6330-xmlport-requestpage-unknown-trigger"],
+        since: "2026-12-27",
+    },
+}
