@@ -2,6 +2,9 @@
 //! layout for (`held_layout`; corpus pull request 2975, reports/layouts-saveas/ReportSelectedLayoutTests.Codeunit.al).
 //! Measured: `Report.SaveAs` by number with a RecordRef to a stream, as a statement and with the answer used, of a report
 //! with an RDLC default layout.
+//!
+//! Html has no row. BC measured it as a statement only, and that statement is refused for every selection by the row for
+//! a layout that cannot give the format (`cells::refuse_statement`), which no other row may overlap.
 
 use super::Format;
 use super::cell::K::Is;
@@ -13,12 +16,8 @@ use al_builtins::assumptions::Assumption;
 const FILE: &str = "reports/layouts-saveas/ReportSelectedLayoutTests.Codeunit.al";
 /// `TwoWorking_SelectSecond`.
 const SELECTED: &[Pin] = &[pin(FILE, 46)];
-/// `SelectWorking_OtherAppId`, `SelectUnknownName`, `ReturnValue_SelectUnknownName`.
-const NO_LAYOUT: &[Pin] = &[pin(FILE, 169), pin(FILE, 200), pin(FILE, 397)];
-/// Html (codeunit 79507), as a statement: `SelectWorking`, `SelectBroken`.
-const HTML_SELECTED: &[Pin] = &[pin(FILE, 731), pin(FILE, 743)];
-/// Html (codeunit 79507), as a statement: `SelectUnknownName` fails with ReportNoLayout, not with the format.
-const HTML_NO_LAYOUT: &[Pin] = &[pin(FILE, 755)];
+/// `SelectWorking_OtherAppId`, `SelectWorking_OtherLetterCase`, `SelectUnknownName`, `ReturnValue_SelectUnknownName`.
+const NO_LAYOUT: &[Pin] = &[pin(FILE, 169), pin(FILE, 186), pin(FILE, 200), pin(FILE, 397)];
 
 /// Under a selection BC raises no SelectedBuiltinLayoutType (`TwoWorking_SelectSecond` `first events`).
 const SELECTED_EVENTS: &[&str] = &["selectedbuiltinlayouttype"];
@@ -28,7 +27,7 @@ const NO_LAYOUT_EVENTS: &[&str] = &["selectedbuiltinlayouttype", "ondocumentread
 pub(super) fn held_layout_rows(t: &mut Vec<Cell>) {
     let marks = |p| Evidence::Awaiting(Assumption::ReportSelectedDeclaredLayout, p);
     for answer in [AnswerForm::Used, AnswerForm::Statement] {
-        for format in [Format::Pdf, Format::Word, Format::Excel, Format::Html] {
+        for format in [Format::Pdf, Format::Word, Format::Excel] {
             let key = |selection| Key {
                 format: Is(format),
                 target: Is(Target::Stream),
@@ -43,22 +42,6 @@ pub(super) fn held_layout_rows(t: &mut Vec<Cell>) {
                 selection: Is(selection),
                 ..Key::ANY
             };
-            // An RDLC layout gives no Html, selected or not. A name without a layout fails as for every format.
-            if format == Format::Html {
-                t.push(cell(
-                    key(Selection::TempDeclared),
-                    Answer::False(ErrorId::UnsupportedFormat),
-                    Events::NotRaised(super::cells::UNSUPPORTED_EVENTS),
-                    marks(HTML_SELECTED),
-                ));
-                t.push(cell(
-                    key(Selection::TempNoLayout),
-                    Answer::False(ErrorId::NoLayout),
-                    Events::NotRaised(NO_LAYOUT_EVENTS),
-                    marks(HTML_NO_LAYOUT),
-                ));
-                continue;
-            }
             t.push(cell(
                 Key {
                     rows: Is(Rows::Some),
