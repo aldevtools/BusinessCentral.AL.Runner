@@ -454,6 +454,10 @@ fn a_session_that_did_not_open_leaves_its_id_in_the_variable() {
         assert_eq!(call(&mut s, "StartStatementId"), "1");
         let mut s = session(&[("A", &[], &src, true)]);
         assert_eq!(call(&mut s, "StartAnsweredId"), "false:1");
+        let open = sub(50920, "OnCompanyOpen", "Error('boom');");
+        let src = format!("{BASE} {open}");
+        let mut s = session(&[("A", &[], &src, true)]);
+        assert_eq!(call(&mut s, "StartAnsweredId"), "false:1");
     });
 }
 
