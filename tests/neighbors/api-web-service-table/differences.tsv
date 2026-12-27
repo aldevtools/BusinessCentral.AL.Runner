@@ -1,24 +1,23 @@
 # key	entry
 NB AWS Tests::Count_TwoVersions	ASSUMED api-web-service-rows (corpus PR 2965)
-NB AWS Tests::CreateAPITool_ApiPage	REFUSED the value of field 'AL Namespace' of platform table 'Api Web Service' is not known
-NB AWS Tests::CreateAPITool_CardPage	ASSUMED api-web-service-rows (corpus PR 2965)
 NB AWS Tests::FindSet_TwoVersions	ASSUMED api-web-service-rows (corpus PR 2965)
-NB AWS Tests::GetFilter_ObjectType	ASSUMED api-web-service-rows (corpus PR 2965): GetFilter is main's answer, no longer after a refused step
 NB AWS Tests::PublisherFilter_AllApps	ASSUMED api-web-service-rows (corpus PR 2965)
 NB AWS Tests::RecordRef_Insert	ASSUMED api-web-service-rows (corpus PR 2965)
 NB AWS Tests::ThreeFilters_ApiPage	ASSUMED api-web-service-rows (corpus PR 2965)
 NB AWS Tests::ThreeFilters_ApiQuery	ASSUMED api-web-service-rows (corpus PR 2965)
 NB AWS Tests::ThreeFilters_CardPage	ASSUMED api-web-service-rows (corpus PR 2965)
-NB AWS Tests::Unmeasured_NoFilter	REFUSED it belongs to an app of Microsoft
-NB AWS Tests::Unmeasured_NoGroup	REFUSED its APIGroup is not declared
-NB AWS Tests::Unmeasured_NoVersion	REFUSED its APIVersion is not declared
-NB AWS Tests::Write_DeleteAllNoRow	REFUSED DeleteAll that finds no row of Api Web Service
-NB AWS Tests::Write_DeleteWithTrigger	REFUSED Delete with RunTrigger = true of Api Web Service
 NB AWS Tests::Write_Insert	ASSUMED api-web-service-rows (corpus PR 2965)
-NB AWS Tests::Write_InsertListedRow	REFUSED Insert of a row that is listed of Api Web Service
 NB AWS Tests::Write_ModifyAll	ASSUMED api-web-service-rows (corpus PR 2965)
-NB AWS Tests::Write_ModifyAllNoRow	REFUSED ModifyAll that finds no row of Api Web Service
-NB AWS Tests::Write_ModifyMissingRow	REFUSED a Modify of a Api Web Service row that does not exist
-NB AWS Tests::Write_ModifyWithTrigger	REFUSED Modify with RunTrigger = true of Api Web Service
 NB AWS Tests::Write_Rename	ASSUMED api-web-service-rows (corpus PR 2965)
-NB AWS Tests::Write_RenameMissingRow	REFUSED Rename of a row that does not exist of Api Web Service
+NB AWS Tool Card Tests::CreateAPITool_CardPage	ASSUMED api-web-service-rows (corpus PR 2965)
+NB AWS Tool Page Tests::CreateAPITool_ApiPage	REFUSED the value of field 'AL Namespace' of platform table 'Api Web Service' is not known	29
+NB AWS Unmeasured Tests::Unmeasured_NoFilter	REFUSED Api Web Service: the rows of API page
+NB AWS Unmeasured Tests::Unmeasured_NoGroup	REFUSED Api Web Service: the rows of API page
+NB AWS Unmeasured Tests::Unmeasured_NoVersion	REFUSED Api Web Service: the rows of API page
+NB AWS Unmeasured Tests::Write_DeleteAllNoRow	REFUSED DeleteAll that finds no row of Api Web Service
+NB AWS Unmeasured Tests::Write_DeleteWithTrigger	REFUSED Delete with RunTrigger = true of Api Web Service
+NB AWS Unmeasured Tests::Write_InsertListedRow	REFUSED Insert of a row that is listed of Api Web Service
+NB AWS Unmeasured Tests::Write_ModifyAllNoRow	REFUSED ModifyAll that finds no row of Api Web Service
+NB AWS Unmeasured Tests::Write_ModifyMissingRow	REFUSED a Modify of a Api Web Service row that does not exist
+NB AWS Unmeasured Tests::Write_ModifyWithTrigger	REFUSED Modify with RunTrigger = true of Api Web Service
+NB AWS Unmeasured Tests::Write_RenameMissingRow	REFUSED Rename of a row that does not exist of Api Web Service
