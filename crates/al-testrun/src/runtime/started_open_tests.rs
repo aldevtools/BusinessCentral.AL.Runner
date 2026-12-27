@@ -620,7 +620,7 @@ fn subscriber_after(before: &str, body: &str) -> String {
 
 /// A first plain Count, FindFirst or FindLast of a table by a started session goes past the server's data cache and starts the
 /// transaction, so a set to Update raises (corpus-pr2939:"LT CTX First Read Tests"; assumption `company-open-pending-transaction`).
-/// An insert and a delete are no read: the Count of the table they leave empty is still the first one. The set takes effect,
+/// An insert and a delete are no read: a first Count after them raises (BC 28.5, a standalone probe). The set takes effect,
 /// main's answer, where no cell covers the read: CalcFields, and a table never written.
 #[test]
 fn a_set_raises_only_after_a_read_known_to_be_the_first() {
