@@ -270,6 +270,191 @@ codeunit 78622 "Nb Tests"
         Expect(Page.ScannedPackage.Value(), 'FIRST');
     end;
 
+    [Test]
+    procedure Main_StoredByAnotherVariable()
+    var
+        Page: TestPage "Nb Served";
+    begin
+        Page.OpenNew();
+        Page.No.SetValue('T');
+        Page.Description.SetValue('READY');
+        Page.Scan.Value('OWNVAR');
+        Page.Cue.NewPackage.DrillDown();
+        Page.Scan.Value('ORDER-2');
+        Expect(Page.ScannedPackage.Value(), 'FIRST');
+    end;
+
+    [Test]
+    procedure Main_ReadsAnotherLaterRow()
+    var
+        Header: Record "Nb Header";
+        Page: TestPage "Nb Served";
+    begin
+        Header."No." := 'Z';
+        Header.Insert(true);
+        Page.OpenNew();
+        Page.No.SetValue('U');
+        Page.Description.SetValue('READY');
+        Page.Scan.Value('READOTHER');
+        Page.Cue.NewPackage.DrillDown();
+        Page.Scan.Value('ORDER-2');
+        Expect(Page.ScannedPackage.Value(), 'FIRST');
+    end;
+
+    [Test]
+    procedure Main_HostTriggerWrites()
+    var
+        Page: TestPage "Nb Host Writes";
+    begin
+        Page.OpenNew();
+        Page.No.SetValue('HW');
+        Page.Description.SetValue('READY');
+        Page.Scan.Value('ORDER-1');
+        Page.Cue.NewPackage.DrillDown();
+        Page.Scan.Value('ORDER-2');
+        Expect(Page.ScannedPackage.Value(), 'FIRST');
+    end;
+
+    [Test]
+    procedure Main_HostTriggerCalls()
+    var
+        Page: TestPage "Nb Host Calls";
+    begin
+        Page.OpenNew();
+        Page.No.SetValue('HC');
+        Page.Description.SetValue('READY');
+        Page.Scan.Value('ORDER-1');
+        Page.Cue.NewPackage.DrillDown();
+        Page.Scan.Value('ORDER-2');
+        Expect(Page.ScannedPackage.Value(), 'FIRST');
+    end;
+
+    [Test]
+    procedure Main_CardPartRowTrigger()
+    var
+        Page: TestPage "Nb Cue Row Host";
+    begin
+        Page.OpenNew();
+        Page.No.SetValue('CR');
+        Page.Description.SetValue('READY');
+        Page.Scan.Value('ORDER-1');
+        Page.Cue.NewPackage.DrillDown();
+        Page.Scan.Value('ORDER-2');
+        Expect(Page.ScannedPackage.Value(), 'FIRST');
+    end;
+
+    [Test]
+    procedure Main_CardPartCurrTrigger()
+    var
+        Page: TestPage "Nb Cue Curr Host";
+    begin
+        Page.OpenNew();
+        Page.No.SetValue('CC');
+        Page.Description.SetValue('READY');
+        Page.Scan.Value('ORDER-1');
+        Page.Cue.NewPackage.DrillDown();
+        Page.Scan.Value('ORDER-2');
+        Expect(Page.ScannedPackage.Value(), 'FIRST');
+    end;
+
+    [Test]
+    procedure Main_CardPartOpenTrigger()
+    var
+        Page: TestPage "Nb Cue Open Host";
+    begin
+        Page.OpenNew();
+        Page.No.SetValue('CO');
+        Page.Description.SetValue('READY');
+        Page.Scan.Value('ORDER-1');
+        Page.Cue.NewPackage.DrillDown();
+        Page.Scan.Value('ORDER-2');
+        Expect(Page.ScannedPackage.Value(), 'FIRST');
+    end;
+
+    [Test]
+    procedure Main_CardPartExtension()
+    var
+        Page: TestPage "Nb Cue Ext Host";
+    begin
+        Page.OpenNew();
+        Page.No.SetValue('CE');
+        Page.Description.SetValue('READY');
+        Page.Scan.Value('ORDER-1');
+        Page.Cue.NewPackage.DrillDown();
+        Page.Scan.Value('ORDER-2');
+        Expect(Page.ScannedPackage.Value(), 'FIRST');
+    end;
+
+    [Test]
+    procedure Main_CardPartSubscriber()
+    var
+        Page: TestPage "Nb Cue Sub Host";
+    begin
+        Page.OpenNew();
+        Page.No.SetValue('CS');
+        Page.Description.SetValue('READY');
+        Page.Scan.Value('ORDER-1');
+        Page.Cue.NewPackage.DrillDown();
+        Page.Scan.Value('ORDER-2');
+        Expect(Page.ScannedPackage.Value(), 'FIRST');
+    end;
+
+    [Test]
+    procedure Main_ListFindTrigger()
+    var
+        Page: TestPage "Nb List Find Host";
+    begin
+        Page.OpenNew();
+        Page.No.SetValue('LF');
+        Page.Description.SetValue('READY');
+        Page.Scan.Value('ORDER-1');
+        Page.Cue.NewPackage.DrillDown();
+        Page.Scan.Value('ORDER-2');
+        Expect(Page.ScannedPackage.Value(), 'FIRST');
+    end;
+
+    [Test]
+    procedure Main_ListNextTrigger()
+    var
+        Page: TestPage "Nb List Next Host";
+    begin
+        Page.OpenNew();
+        Page.No.SetValue('LN');
+        Page.Description.SetValue('READY');
+        Page.Scan.Value('ORDER-1');
+        Page.Cue.NewPackage.DrillDown();
+        Page.Scan.Value('ORDER-2');
+        Expect(Page.ScannedPackage.Value(), 'FIRST');
+    end;
+
+    [Test]
+    procedure Main_ListOpenTrigger()
+    var
+        Page: TestPage "Nb List Open Host";
+    begin
+        Page.OpenNew();
+        Page.No.SetValue('LO');
+        Page.Description.SetValue('READY');
+        Page.Scan.Value('ORDER-1');
+        Page.Cue.NewPackage.DrillDown();
+        Page.Scan.Value('ORDER-2');
+        Expect(Page.ScannedPackage.Value(), 'FIRST');
+    end;
+
+    [Test]
+    procedure Main_ListExtension()
+    var
+        Page: TestPage "Nb List Ext Host";
+    begin
+        Page.OpenNew();
+        Page.No.SetValue('LE');
+        Page.Description.SetValue('READY');
+        Page.Scan.Value('ORDER-1');
+        Page.Cue.NewPackage.DrillDown();
+        Page.Scan.Value('ORDER-2');
+        Expect(Page.ScannedPackage.Value(), 'FIRST');
+    end;
+
     local procedure Expect(Actual: Text; Wanted: Text)
     begin
         if Actual <> Wanted then

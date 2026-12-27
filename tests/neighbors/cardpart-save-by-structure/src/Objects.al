@@ -24,10 +24,31 @@ codeunit 78620 "Nb Worker"
 {
     // The scan text picks how the validation ends.
     procedure Apply(var Header: Record "Nb Header"; ScanText: Text)
+    var
+        Own: Record "Nb Header";
     begin
-        Header."Scanned Package" := Header."Package Code";
-        if ScanText <> 'NOMODIFY' then
-            Header.Modify();
+        case ScanText of
+            // Another variable stores the row, then Rec reads it again.
+            'OWNVAR':
+                begin
+                    Own.Get(Header."No.");
+                    Own."Scanned Package" := Own."Package Code";
+                    Own.Modify();
+                    Header.Get(Header."No.");
+                end;
+            // Rec's row is not stored; Rec reads another header that was stored later than Rec's.
+            'READOTHER':
+                begin
+                    Own.Get('Z');
+                    Own.Modify();
+                    Header.Get('Z');
+                end;
+            else begin
+                Header."Scanned Package" := Header."Package Code";
+                if ScanText <> 'NOMODIFY' then
+                    Header.Modify();
+            end;
+        end;
     end;
 
     procedure WantsUpdate(ScanText: Text): Boolean
@@ -128,10 +149,12 @@ page 78624 "Nb Served"
     }
     trigger OnAfterGetCurrRecord()
     begin
+        CurrentDescription := Rec.Description;
     end;
 
     var
         ScanText: Text;
+        CurrentDescription: Text[50];
 }
 
 pageextension 78620 "Nb Served Ext" extends "Nb Served"
@@ -170,10 +193,12 @@ page 78625 "Nb No Extension"
     }
     trigger OnAfterGetCurrRecord()
     begin
+        CurrentDescription := Rec.Description;
     end;
 
     var
         ScanText: Text;
+        CurrentDescription: Text[50];
 }
 
 page 78626 "Nb One List"
@@ -205,10 +230,12 @@ page 78626 "Nb One List"
     }
     trigger OnAfterGetCurrRecord()
     begin
+        CurrentDescription := Rec.Description;
     end;
 
     var
         ScanText: Text;
+        CurrentDescription: Text[50];
 }
 
 pageextension 78621 "Nb One List Ext" extends "Nb One List"
@@ -247,10 +274,12 @@ page 78627 "Nb Three Lists"
     }
     trigger OnAfterGetCurrRecord()
     begin
+        CurrentDescription := Rec.Description;
     end;
 
     var
         ScanText: Text;
+        CurrentDescription: Text[50];
 }
 
 pageextension 78622 "Nb Three Lists Ext" extends "Nb Three Lists"
@@ -288,10 +317,12 @@ page 78628 "Nb Same Side"
     }
     trigger OnAfterGetCurrRecord()
     begin
+        CurrentDescription := Rec.Description;
     end;
 
     var
         ScanText: Text;
+        CurrentDescription: Text[50];
 }
 
 pageextension 78623 "Nb Same Side Ext" extends "Nb Same Side"
@@ -329,10 +360,12 @@ page 78629 "Nb Two List Pages"
     }
     trigger OnAfterGetCurrRecord()
     begin
+        CurrentDescription := Rec.Description;
     end;
 
     var
         ScanText: Text;
+        CurrentDescription: Text[50];
 }
 
 pageextension 78624 "Nb Two List Pages Ext" extends "Nb Two List Pages"
@@ -411,10 +444,12 @@ page 78631 "Nb Host Row Trigger"
 
     trigger OnAfterGetCurrRecord()
     begin
+        CurrentDescription := Rec.Description;
     end;
 
     var
         ScanText: Text;
+        CurrentDescription: Text[50];
 }
 
 pageextension 78626 "Nb Host Row Trigger Ext" extends "Nb Host Row Trigger"
@@ -452,10 +487,12 @@ page 78632 "Nb Part Row Trigger"
     }
     trigger OnAfterGetCurrRecord()
     begin
+        CurrentDescription := Rec.Description;
     end;
 
     var
         ScanText: Text;
+        CurrentDescription: Text[50];
 }
 
 pageextension 78627 "Nb Part Row Trigger Ext" extends "Nb Part Row Trigger"
@@ -493,10 +530,12 @@ page 78633 "Nb Unlinked Part"
     }
     trigger OnAfterGetCurrRecord()
     begin
+        CurrentDescription := Rec.Description;
     end;
 
     var
         ScanText: Text;
+        CurrentDescription: Text[50];
 }
 
 pageextension 78628 "Nb Unlinked Part Ext" extends "Nb Unlinked Part"
@@ -534,10 +573,12 @@ page 78634 "Nb Hidden Part"
     }
     trigger OnAfterGetCurrRecord()
     begin
+        CurrentDescription := Rec.Description;
     end;
 
     var
         ScanText: Text;
+        CurrentDescription: Text[50];
 }
 
 pageextension 78629 "Nb Hidden Part Ext" extends "Nb Hidden Part"
@@ -575,10 +616,12 @@ page 78635 "Nb Subscribed"
     }
     trigger OnAfterGetCurrRecord()
     begin
+        CurrentDescription := Rec.Description;
     end;
 
     var
         ScanText: Text;
+        CurrentDescription: Text[50];
 }
 
 pageextension 78630 "Nb Subscribed Ext" extends "Nb Subscribed"
@@ -624,10 +667,12 @@ page 78636 "Nb Extension Trigger"
     }
     trigger OnAfterGetCurrRecord()
     begin
+        CurrentDescription := Rec.Description;
     end;
 
     var
         ScanText: Text;
+        CurrentDescription: Text[50];
 }
 
 pageextension 78631 "Nb Extension Trigger Ext" extends "Nb Extension Trigger"
@@ -669,10 +714,12 @@ page 78637 "Nb Extension Variable"
     }
     trigger OnAfterGetCurrRecord()
     begin
+        CurrentDescription := Rec.Description;
     end;
 
     var
         ScanText: Text;
+        CurrentDescription: Text[50];
 }
 
 pageextension 78632 "Nb Extension Variable Ext" extends "Nb Extension Variable"
@@ -711,10 +758,12 @@ page 78638 "Nb Two Fields"
     }
     trigger OnAfterGetCurrRecord()
     begin
+        CurrentDescription := Rec.Description;
     end;
 
     var
         ScanText: Text;
+        CurrentDescription: Text[50];
 }
 
 pageextension 78633 "Nb Two Fields Ext" extends "Nb Two Fields"
