@@ -1,20 +1,54 @@
 //! The value types of a SingleInstance global a partner login subscriber's change is kept for (entry
 //! `partner-login-memo-kept`; al-runner issue 10624). A closed list: a type it does not name keeps the refusal of
 //! `partner_login::kept`. [`first_unmeasured`] is the one check.
+//!
+//! The list's cells (the pinned login-session app and corpus PR 2996) read holders that only the login subscriber fills. A
+//! codeunit that the row-write trigger events reach as well ([`trigger_fed`]) is filled in an order against the login's own
+//! reads that those cells do not have: it keeps [`measured_when_trigger_fed`].
 
 use al_builtins::library_kind::LibraryKind;
 use al_builtins::value::{RtType, Value};
 use al_sema::lower::Lowered;
 use al_vm::Session;
+use al_vm::events::Registry;
 use std::collections::BTreeSet;
 
 /// The name of the first global of SingleInstance codeunit `memo` whose value type the list does not name, if any.
 pub(crate) fn first_unmeasured<'a>(lowered: &'a Lowered, session: &Session, memo: usize) -> Option<&'a str> {
+    let fed = trigger_fed(lowered, &session.engine.events, memo);
     let mut seen = BTreeSet::from([memo]);
     let globals = lowered.program.objects[memo].globals.iter().enumerate();
     (globals.into_iter())
-        .find(|(g, def)| !measured(lowered, &def.ty, || session.single_global(memo, *g), &mut seen))
+        .find(|(g, def)| match fed {
+            true => !measured_when_trigger_fed(&def.ty),
+            false => !measured(lowered, &def.ty, || session.single_global(memo, *g), &mut seen),
+        })
         .map(|(_, def)| def.name.as_str())
+}
+
+/// Whether codeunit `memo` subscribes to an event that a row write raises: of `Global Triggers`, of codeunit 49
+/// GlobalTriggerManagement, or of a codeunit that itself subscribes to one of those (an app's wrapper, whatever its body).
+fn trigger_fed(lowered: &Lowered, events: &Registry, memo: usize) -> bool {
+    let passing: Vec<usize> = crate::login_ask_cache::passing_on(lowered).collect();
+    let raises = |publisher: usize| publisher == events.global_key || passing.contains(&publisher);
+    let wrappers: BTreeSet<usize> = (events.subscribers.iter())
+        .filter(|((publisher, _), _)| raises(*publisher))
+        .flat_map(|(_, subscribers)| subscribers.iter().map(|s| s.object))
+        .collect();
+    events.subscribers.iter().any(|((publisher, _), subscribers)| {
+        (raises(*publisher) || wrappers.contains(publisher)) && subscribers.iter().any(|s| s.object == memo)
+    })
+}
+
+/// The types of a trigger-fed codeunit: Boolean, Integer, Text and List of [Text], the globals of the memos of
+/// corpus PR 1490's P2XaLoginMemos.al. Its other shapes have entries of their own (`login_ask_cache.rs`,
+/// `login_wrapper_cache.rs`).
+fn measured_when_trigger_fed(ty: &RtType) -> bool {
+    match ty {
+        RtType::Boolean | RtType::Integer | RtType::Text(None) => true,
+        RtType::List(element) => **element == RtType::Text(None),
+        _ => false,
+    }
 }
 
 /// Whether the value type of a global declared `ty` is on the list. `held` is what the global holds: only a Variant and an

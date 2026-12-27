@@ -379,6 +379,14 @@ codeunit 50160 "TY T1 First"
     begin
         C.Same(Format(O.Get()), '1');
     end;
+
+    [Test]
+    procedure OtherAskFedDecimal()
+    var
+        O: Codeunit "TY Other AskFed";
+    begin
+        C.Same(Format(O.Get()), '1');
+    end;
 }
 
 // Second codeunit: a later codeunit reads the login's values, a test asks the setup, then changes them.

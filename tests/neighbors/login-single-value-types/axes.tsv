@@ -1,0 +1,13 @@
+# gate: al-testrun/src/login_value_types.rs, first_unmeasured
+value type	cells	Boolean|Integer|BigInteger|Decimal|Byte|Char|Text|Code|Date|Time|DateTime|Guid|Option|Enum|Duration|DateFormula|Record|Array|List|Dictionary|TextBuilder|BigText|JsonObject|JsonArray|JsonToken|XmlDocument|HttpClient|RecordId|RecordRef|FieldRef|InStream|SecretText|Codeunit|Interface|Variant
+record is temporary	rule
+array dimension count	cells	1
+array element type	cells	Text|Integer
+list element type	cells	Integer|Text|Code|Guid
+dictionary key and value	cells	Text to Text|Integer to Boolean|Code to Decimal|Integer to List of Text
+variant holds	cells	Text|Record
+held codeunit is SingleInstance	rule
+variant or interface inside a held codeunit	cells	no
+codeunit subscribes to a row-write trigger event	cells	false
+text or code declared length	no-shape	the runner keeps the value as the login wrote it; the declared length is applied at the write, which is the login's own code
+array length	no-shape	the runner keeps every element of the array as the login wrote it; no element is copied or added

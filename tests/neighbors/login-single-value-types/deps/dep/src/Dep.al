@@ -619,6 +619,33 @@ codeunit 50127 "TY Other FaceUnassigned"
     end;
 }
 
+// A listed type (Decimal) in a codeunit the setup ask reaches too: its fill order against the login's reads is not
+// measured, so it keeps main's answer.
+codeunit 50128 "TY Other AskFed"
+{
+    SingleInstance = true;
+
+    var
+        D: Decimal;
+        N: Integer;
+
+    procedure Fill()
+    begin
+        D := 1.5;
+        N := 1;
+    end;
+
+    procedure Get(): Integer
+    begin
+        exit(N);
+    end;
+
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"Global Triggers", 'GetDatabaseTableTriggerSetup', '', false, false)]
+    local procedure OnAsk(TableId: Integer; var OnDatabaseInsert: Boolean; var OnDatabaseModify: Boolean; var OnDatabaseDelete: Boolean; var OnDatabaseRename: Boolean)
+    begin
+    end;
+}
+
 codeunit 50107 "TY Login"
 {
     [EventSubscriber(ObjectType::Codeunit, Codeunit::"System Initialization", 'OnAfterLogin', '', false, false)]
@@ -632,7 +659,9 @@ codeunit 50107 "TY Login"
         DictTextInt: Codeunit "TY Other DictTextInt";
         HelperHolds: Codeunit "TY Other HelperHolds";
         FaceUnassigned: Codeunit "TY Other FaceUnassigned";
+        AskFed: Codeunit "TY Other AskFed";
     begin
+        AskFed.Fill();
         if not Hold.IsFilled() then
             Hold.Fill();
         Element.Fill();
