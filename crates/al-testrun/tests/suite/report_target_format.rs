@@ -4,7 +4,9 @@
 
 use al_sema::workspace::AppSource;
 use al_testrun::Outcome;
-use al_testrun::runtime::{CorpusRuntime, Manifest, RunOptions, SuiteRun};
+use al_testrun::runtime::{CorpusRuntime, RunOptions, SuiteRun};
+
+use super::chain_numbers::manifest;
 
 const APP: &str = r#"
 codeunit 50910 "TFM Log"
@@ -108,35 +110,10 @@ fn run() -> CorpusRuntime {
         dependencies: Vec::new(),
         files: vec![("Main.al".into(), APP.into())],
     };
-    let manifest = Manifest {
-        unsourced: Default::default(),
-        implied_dependencies: Vec::new(),
-        propagate_dependencies: None,
-        listed_dependencies: None,
-        publisher: "Me".into(),
-        version: "1.0.0.0".into(),
-        resources: vec![],
-        include_source: false,
-        target: String::new(),
-        logo: None,
-        description: None,
-        symbols: vec![],
-        layout_files: Vec::new(),
-        id_ranges: Vec::new(),
-        translations: false,
-        package_data: false,
-        package_data_files: Vec::new(),
-        web_services: Default::default(),
-        translation_files: Vec::new(),
-        translation_source: None,
-        runtime: None,
-        app_json_keys: Vec::new(),
-        internals_visible_to: Vec::new(),
-    };
     CorpusRuntime::try_run_suites_with(
         vec![app],
         vec![al_sema::AppKind::Workspace],
-        &[manifest],
+        &[manifest("Me")],
         &Default::default(),
         None,
         Default::default(),

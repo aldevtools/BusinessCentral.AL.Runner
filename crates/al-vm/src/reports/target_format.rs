@@ -105,7 +105,7 @@ impl Session {
         // Pinned in the merged corpus: `OnPreReport` of the report itself, not under a variable's `SaveAs`.
         let pinned = !extension && kind == Some(TrigKind::Pre) && run.is_some_and(|run| !run.instance_save);
         let format = run.and_then(|run| run.format).filter(|_| measured);
-        let (Some(format), Some(members)) = (format, al_builtins::sysenum::members("reportformat")) else {
+        let (Some(format), Some(members)) = (format, al_builtins::sysenum::option_members("reportformat")) else {
             return unsupported(
                 "CurrReport.TargetFormat() here (measured: in OnPreReport, OnAfterGetRecord, OnPreRendering and OnPostReport of the \
                  report and in OnPreReport, OnPreRendering and OnPostReport of a reportextension, under Report.SaveAs to a stream \
@@ -115,7 +115,6 @@ impl Session {
         if !pinned {
             assume(Assumption::ReportTargetFormat);
         }
-        let members: std::sync::Arc<[String]> = members.iter().map(|m| m.to_string()).collect();
-        Ok(Value::Option(format, members))
+        Ok(Value::Option(format, members.into()))
     }
 }
