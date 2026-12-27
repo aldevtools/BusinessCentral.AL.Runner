@@ -12,7 +12,11 @@
 //! The state is `PageState::request_filters` ([`RequestFilters`]). Entry points: `request_filters_wrote_since` (the two
 //! triggers, page_open.rs), `request_filters_opened` and `request_filter_text` (request.rs).
 
+use super::filter_reading::{Kind, number, number_text};
 use super::*;
+use al_builtins::assumptions::{Assumption, assume};
+use al_builtins::filter::{FieldFilter, FilterExpr};
+use al_data::TableDef;
 
 /// The filters of the data items of an open request page, each with the control of its data item. Group 0 only.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -120,7 +124,9 @@ impl Session {
         }
         let text = match &first.expr {
             FilterExpr::Eq(v) | FilterExpr::Ne(v) if self.names_a_member(v) => number_text(&first.expr),
-            FilterExpr::Range(Some(a), Some(b)) if a != b && self.names_a_member(a) && self.names_a_member(b) => {
+            FilterExpr::Range(Some(a), Some(b))
+                if number(a) != number(b) && self.names_a_member(a) && self.names_a_member(b) =>
+            {
                 number_text(&first.expr)
             }
             FilterExpr::Or(of)
