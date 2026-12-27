@@ -7,8 +7,8 @@
 //! trigger's xRec is the blank one of `ext_trigger_xrec.rs`, marked [`ExtXrecMiss::NotAlStatement`], and every read of it refuses.
 //!
 //! The shape is one allowlist predicate ([`Session::card_insert_caller`], the page's own facts and the cause of the insert in `pages/card_insert_xrec.rs`):
-//! the table is Location (id 14) of Microsoft's Base Application with the table extensions of a measured layout
-//! (`insert_delete_xrec.rs` `Session::placement_pinned`), and the call stands in a [Test] method or a procedure it called
+//! the table is Location (id 14) of Microsoft's Base Application with its table extensions in measured apps
+//! (`insert_delete_xrec.rs` `Session::extension_apps_measured`, any number of extensions), and the call stands in a [Test] method or a procedure it called
 //! (`Session::call_site_miss`) outside a TryFunction. Every other page caller (a list, a part, another cause of the insert), table or layout keeps
 //! the refusing xRec.
 //!
@@ -77,7 +77,7 @@ impl Session {
         let measured = self.base_application_table_id(table) == Some(LOCATION)
             && self.tx.try_depth == 0
             && self.call_site_miss(CallKind::Insert, table).is_ok()
-            && self.placement_pinned(&t);
+            && (self.extension_apps_measured(&t) || self.same_dep_cell(table));
         measured.then(|| CardInsert {
             rec: std::rc::Rc::as_ptr(rec) as usize,
             xrec,

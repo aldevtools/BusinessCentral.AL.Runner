@@ -456,7 +456,7 @@ fn two_extensions_of_one_app_on_one_trigger_of_a_microsoft_table_run_in_app_orde
     assert_eq!(log, "B=CALLER;D=CALLER;C=CALLER;M1=CALLER;M2=CALLER;");
 }
 
-/// One declaring extension per app on table 36 of Base Application's app id runs in the cells' order,
+/// The measured layout (one declaring extension per app) on table 36 of Base Application's app id runs in the cells' order,
 /// app by dependency (XRecMsTablesTests.al:109-612, assumption `xrec-insert-delete-call`).
 #[test]
 fn one_declaring_extension_per_app_on_base_applications_table_runs_in_app_order() {
@@ -484,4 +484,60 @@ fn customer_of_any_microsoft_app_runs() {
         assert!(got.is_ok(), "{ms}: {got:?} {log}");
         assert_eq!(log, "M1=CALLER;", "{ms}");
     }
+}
+
+/// A table without extensions is no layout of the served call: its `OnInsert` keeps main's path and raises no
+/// `xrec-insert-delete-call`, although a procedure of the table names xRec (corpus PR 1891,
+/// XRecManualBindInsTests.al `Ins_ST` :46-65; runner issue 12169).
+#[test]
+fn a_table_without_extensions_keeps_mains_answer_unflagged() {
+    let table = r#"
+table 50100 "XO Bare"
+{
+    fields { field(1; "Entry No."; Integer) { } field(2; Name; Text[30]) { } }
+    keys { key(PK; "Entry No.") { Clustered = true; } }
+    trigger OnInsert() begin end;
+    procedure ReadX(): Text begin exit(xRec.Name); end;
+}
+"#;
+    let test = r#"
+codeunit 50061 "XO Bare Sub"
+{
+    [EventSubscriber(ObjectType::Table, Database::"XO Bare", 'OnBeforeInsertEvent', '', false, false)]
+    local procedure Before(var Rec: Record "XO Bare")
+    begin
+        Rec.Name := 'SUB';
+    end;
+}
+codeunit 50062 "XO Bare Test"
+{
+    Subtype = Test;
+    [Test]
+    procedure Go()
+    var R: Record "XO Bare";
+    begin
+        R."Entry No." := 1;
+        R.Name := 'CALLER';
+        R.Insert(true);
+    end;
+}
+"#;
+    let apps = vec![AppSource {
+        id: W.into(),
+        name: "App W".into(),
+        dependencies: Vec::new(),
+        files: vec![("w.al".into(), format!("{table}{test}"))],
+    }];
+    let (w, l) = al_sema::lower::compile_apps_with(
+        apps,
+        vec![AppKind::Workspace],
+        &Default::default(),
+        None,
+        Default::default(),
+    );
+    assert!(w.diagnostics.is_empty(), "{:?}", w.diagnostics);
+    let _ = take_hits();
+    let got = al_testkit::Built::new(l).run_in("XO Bare Test", "Go");
+    assert!(got.is_ok(), "{got:?}");
+    assert!(!take_hits().contains(&Assumption::XRecInsertDeleteCall));
 }
