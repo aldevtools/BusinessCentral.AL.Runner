@@ -386,9 +386,37 @@ pub struct Loaded {
     /// The ids the chosen `Application` aggregate depends on (it is in `apps` with no files); empty
     /// when none was chosen.
     pub application_aggregate: Vec<String>,
+    /// The apps of `apps` outside the closure of the project (ADR-076 section 2a), in load order.
+    pub outside: Vec<OutsideApp>,
+    /// How many entries of `skipped` belong to the closure. The entries after them are what installed apps miss.
+    pub closure_skipped: usize,
+}
+
+/// An app that only an installed app brought into the run: the installed app itself or one it depends on.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OutsideApp {
+    pub id: String,
+    pub name: String,
+    pub publisher: String,
+    pub version: Version,
+    pub path: PathBuf,
+    /// The installed app that depends on it; `None` for an installed app itself.
+    pub pulled_in_by: Option<String>,
+    /// The package is one of the artifact of the run's build, not of a search folder.
+    pub from_artifact: bool,
 }
 
 impl Loaded {
+    /// Stops the run when an installed app, or an app it depends on, was not found: the user named it, so a run without
+    /// it is not the server the user described (ADR-076 section 7). `describe` words each miss.
+    pub fn require_installed(&self, describe: impl Fn(&SelectError) -> String) -> Result<(), String> {
+        let missing: Vec<String> = self.skipped.iter().skip(self.closure_skipped).map(describe).collect();
+        if missing.is_empty() {
+            return Ok(());
+        }
+        Err(format!("an installed app cannot be loaded: {}", missing.join("\n")))
+    }
+
     /// The dependencies an app with a `platform` and/or an `application` floor has without
     /// declaring them: `System`, `Application` and what `Application` propagates.
     pub fn implied_dependencies(&self, platform: bool, application: bool) -> Vec<String> {
@@ -421,8 +449,12 @@ impl Loaded {
     }
 }
 
+#[derive(Clone, Copy)]
 pub struct Request<'a> {
     pub project: &'a AppJson,
+    /// Apps installed on the modeled server although nothing depends on them (`select::Project::installed`). One that is
+    /// not found stops the run whatever `missing` says.
+    pub installed: &'a [DepDecl],
     /// Apps the caller loads from source itself, e.g. the internals fixture.
     pub workspace_apps: &'a [WorkspaceApp],
     /// `<project>/.alpackages` first, then any `--deps` directories.
@@ -474,7 +506,9 @@ pub fn microsoft_packages_build(search: &[PathBuf], hint: Option<&str>) -> Optio
 
 /// Chooses the packages that satisfy the project's dependencies and reads their source.
 pub fn load_dependencies(req: &Request<'_>) -> Result<Loaded, String> {
-    read_planned(plan_dependencies(req, &mut ScanCache::new())?, req)
+    let loaded = read_planned(plan_dependencies(req, &mut ScanCache::new())?, req)?;
+    loaded.require_installed(SelectError::to_string)?;
+    Ok(loaded)
 }
 
 /// The packages chosen for the dependencies of a project, not read yet.
@@ -488,6 +522,8 @@ pub struct Planned {
     /// Optional dependencies no package satisfied (see `select::Plan::optional_missing`).
     pub optional_missing: Vec<DepDecl>,
     application_aggregate: Vec<String>,
+    outside: Vec<Outside>,
+    closure_skipped: usize,
 }
 
 /// What `scan_path` found, by search entry: a search that goes round again with one more
@@ -554,7 +590,7 @@ pub fn plan_dependencies_labeled(
         deps: req.project.dependencies.clone(),
         platform: req.project.platform,
         application: req.project.application,
-        installed: Vec::new(),
+        installed: req.installed.to_vec(),
     };
     let opts = Options {
         missing: req.missing,
@@ -576,6 +612,8 @@ pub fn plan_dependencies_labeled(
         skipped: plan.skipped,
         optional_missing: plan.optional_missing,
         application_aggregate,
+        outside: plan.outside,
+        closure_skipped: plan.closure_skipped,
     })
 }
 
@@ -860,6 +898,8 @@ pub fn read_planned(planned: Planned, req: &Request<'_>) -> Result<Loaded, Strin
         skipped,
         optional_missing: _,
         application_aggregate,
+        outside,
+        closure_skipped,
     } = planned;
     let unsourced = unsourced_objects(&pool, &paths, &skipped, &order, req.source_build, &mut notes)?;
     // The chosen `Application` aggregate is a listed app with no files whatever its package holds: a compiled package
