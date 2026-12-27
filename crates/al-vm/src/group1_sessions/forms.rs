@@ -127,9 +127,9 @@ impl Session {
     /// A call of the cells ([`forms_call`]) on a variable that does not hold the table's set: in primary key order without
     /// marks, a row read with own filters in group 0 only (its group 1 filters are not read), and a write whose database
     /// trigger, where the session knows one, is measured ([`Session::database_trigger_unmeasured`]). The session knows it
-    /// after the first write of the table asked for the setup, in install code too (corpus-pr2655:"LT G2
-    /// Install"/OnInstallAppPerCompany, the rows of the tables a login subscriber filtered); a RecordRef write that is that
-    /// first write is not served (al-runner issue 12207).
+    /// after the first write of the table asked for the setup, in install code too (the rows of the tables a login
+    /// subscriber filtered, corpus-pr2655:"LT G2 Install"/OnInstallAppPerCompany); a RecordRef write that is that first
+    /// write is not served (al-runner issue 12207).
     pub(super) fn forms_read(&self, rec: &Rec, e: &Entry, op: Group1Op, args: &[Value]) -> bool {
         let r = rec.borrow();
         let call = match forms_call(op, r.temporary, args.len()) {
