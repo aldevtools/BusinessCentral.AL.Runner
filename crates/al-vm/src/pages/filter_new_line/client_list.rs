@@ -194,7 +194,13 @@ impl Session {
                     if unmeasured && !self.stays_on_left_row() {
                         return unsupported(UPDATE_ON_NO_ROW);
                     }
-                    for _ in 0..shows {
+                    // A First that drops every row of the view shows the line four times (the v_TM_3_3S cell). No cell has that on
+                    // a page with OnNewRecord.
+                    let none_left = how == PageMethod::First && drops_here && st.borrow().window.eof;
+                    if none_left && self.runs_row_trigger(st, "onnewrecord") {
+                        return unsupported(UPDATE_ON_NO_ROW);
+                    }
+                    for _ in 0..if none_left { 4 } else { shows } {
                         self.client_line(st, line)?;
                     }
                     list.at = to;

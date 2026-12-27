@@ -370,6 +370,11 @@ impl Session {
         };
         let (own, place) = (self.table(&rec)?.primary_key(stored), self.row_key(&near)?);
         let in_view = self.row_in_view(&rec, &own)?.is_some();
+        // While the end of the view is not known, the page reads its rows again and goes to the row at that place (the v_TM_45_*S
+        // cells): no rule has that.
+        if !in_view && !st.borrow().window.eof {
+            return Ok(false);
+        }
         let now = rec.borrow().fields.to_vec();
         let row = self.stored_as(&rec, stored)?;
         if !self.client_reads_near(st, line, Some(stored), &near)? {
