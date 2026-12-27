@@ -1,0 +1,16 @@
+{
+  "id": "c3f1a0e2-5b7d-4e21-9c4a-11723a550001",
+  "name": "Neighbors: Update(true) after an assigned key",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "OnPrem",
+  "idRanges": [
+    {
+      "from": 78700,
+      "to": 78739
+    }
+  ],
+  "dependencies": []
+}
