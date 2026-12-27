@@ -34,8 +34,12 @@ const IN_THE_ARTIFACT: Machine = Machine {
 /// The output of a run of a test app that depends on nothing and runs codeunit 50300 by its id, with `extra`.
 /// `--dep` and `--package-cache` folders of `machine` are passed to the run.
 fn run_on(machine: &Machine, extra: &[&str]) -> Output {
-    let d = tempfile::tempdir().unwrap();
-    let apps = d.path().join(format!(
+    run_in(tempfile::tempdir().unwrap().path(), machine, extra)
+}
+
+/// [`run_on`] in the folder `d`, which keeps what a run stores for the next one.
+fn run_in(root: &Path, machine: &Machine, extra: &[&str]) -> Output {
+    let apps = root.join(format!(
         "home/.bcartifacts.cache/sandbox/{BUILD}/platform/Applications/Fake/Test"
     ));
     std::fs::create_dir_all(&apps).unwrap();
@@ -43,15 +47,15 @@ fn run_on(machine: &Machine, extra: &[&str]) -> Output {
         std::fs::write(apps.join("Fake Installed.Source.zip"), package(version)).unwrap();
     }
     let app = one_file_app(
-        d.path(),
+        root,
         "app",
         "22222222-0000-0000-0000-000000000032",
         "By Id",
         "T.Codeunit.al",
         "codeunit 50321 \"By Id Tests\" { Subtype = Test; [Test] procedure RunsById() begin Codeunit.Run(50300); end; }",
     );
-    let home = d.path().join("home");
-    let cache = d.path().join("cache");
+    let home = root.join("home");
+    let cache = root.join("cache");
     let mut args: Vec<String> = [
         "test",
         app.to_str().unwrap(),
@@ -65,7 +69,7 @@ fn run_on(machine: &Machine, extra: &[&str]) -> Output {
     .map(String::from)
     .to_vec();
     for (folder, version) in machine.folders {
-        let dir = d.path().join(folder);
+        let dir = root.join(folder);
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("Fake Installed.app"), package(version)).unwrap();
         let option = match *folder {
@@ -183,6 +187,26 @@ fn the_run_names_each_installed_app_and_each_name_that_added_nothing() {
     assert!(line.contains(&format!("{NAME} {BUILD} from ")), "{line}");
     assert!(line.ends_with("Fake Installed.Source.zip"), "{line}");
     assert!(out.contains("--installed-app fake installed: named twice"), "{out}");
+}
+
+/// The option changes what a test sees, so `--affected` does not keep results across it (ADR-076 section 6).
+#[test]
+fn the_option_makes_an_affected_run_a_full_run() {
+    let d = tempfile::tempdir().unwrap();
+    let selection = |extra: &[&str]| {
+        let mut args = vec!["--affected", "--output-json"];
+        args.extend_from_slice(extra);
+        let o = run_in(d.path(), &IN_THE_ARTIFACT, &args);
+        let doc: serde_json::Value = serde_json::from_slice(&o.stdout).unwrap_or_else(|_| panic!("{}", text(&o)));
+        doc["selection"].clone()
+    };
+    let with = ["--installed-app", NAME];
+    assert_eq!(selection(&with)["ran"], 1);
+    let again = selection(&with);
+    assert_eq!(again["ran"], 0, "{again}");
+    let without = selection(&[]);
+    assert_eq!(without["forcedFull"], true, "{without}");
+    assert_eq!(without["ran"], 1, "{without}");
 }
 
 #[test]

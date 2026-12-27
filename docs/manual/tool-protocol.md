@@ -127,6 +127,7 @@ last `{` in column 0 to the end" still works). Null and empty fields are left ou
 | `errors` | tests that errored | **the tests not run** (the same number as `notRun`) | Read `notRun` for the meaning. |
 | `skipped` | present | the tests the test runner codeunit skipped (`status: "skipped"`); `passed + failed + notRun + skipped` is `total` | Count them apart from `notRun`. |
 | `skippedDependencies` | absent | always present: a list (empty when none) of the dependency apps the run did not load, each `{id, name, publisher, version, reason}`; `version` is the declared minimum. Without `--allow-missing-dependencies` and with `--no-download` such a dependency stops the run (exit 2) and the list stays empty; `serve` summaries carry the same field | New (al-runner issue 7139). A tool that compares runs across machines can refuse a run whose list is not empty. |
+| `installedApps` | absent | in `--output-json` of `test`, always present: a list (empty when none) of the apps the run loaded only because of `--installed-app`, each `{id, name, publisher, version, origin}` and, for an app another one depends on, `pulledInBy`; `origin` is the package's path | New (ADR-076). |
 | `seed` | present | absent | v3 has no random seed in the document. |
 | `exitCode` | present | present | See section 5. |
 | `warnings` | absent | only when the selection matches no test (exit 6): the document has no rows, all counts 0, and `warnings` says why, as the `serve` summary does | none: v2 wrote the same empty document |
