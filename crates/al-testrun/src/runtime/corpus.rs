@@ -1462,6 +1462,7 @@ impl CorpusRuntime {
                             watch: false,
                             numbers_unmeasured: None,
                             singles_past_stop: false,
+                            onrun_pass: Default::default(),
                             driver,
                             discovery: None,
                             installs: installs.clone(),

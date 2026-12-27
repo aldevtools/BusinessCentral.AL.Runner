@@ -794,6 +794,8 @@ pub(crate) struct Unit {
     watch: bool,
     /// See `Scratch::singles_past_stop`.
     singles_past_stop: bool,
+    /// See `Scratch::onrun_pass`.
+    onrun_pass: onrun::OnRunPass,
     /// See `Scratch::numbers_unmeasured`.
     numbers_unmeasured: Option<Arc<str>>,
     /// The driver whose behavior the unit models (ADR-074, `discovery.rs`).
@@ -900,6 +902,11 @@ pub(crate) struct Scratch {
     /// ran on BC too; the part that did not run is the stopped codeunit's reach, which `strict_taint.rs` checks the later
     /// codeunits against. Off: R3 of ADR-066 amendment 3, the next codeunit starts without single instances.
     singles_past_stop: bool,
+    /// Which run of the codeunit's OnRun this is (`onrun.rs`).
+    onrun_pass: onrun::OnRunPass,
+    /// The codeunit's OnRun ran to its end and is committed: the rollbacks the session had made by then
+    /// (`Session::rollbacks_made`). `None`: no OnRun, or one that raised or was refused.
+    onrun_end: Option<u64>,
     /// Why no NumberSequence call of the codeunit's session can have BC's answer (`order_hint::mark_unmeasured_numbers`):
     /// every call is refused (al-vm `storage_checkpoint.rs`). `None`: every call runs.
     numbers_unmeasured: Option<Arc<str>>,
@@ -991,6 +998,8 @@ impl Scratch {
             runner: Default::default(),
             watch: Default::default(),
             singles_past_stop: Default::default(),
+            onrun_pass: Default::default(),
+            onrun_end: None,
             numbers_unmeasured: Default::default(),
             singles_out: Default::default(),
             unfinished_after_start: Default::default(),
@@ -1014,6 +1023,23 @@ impl Scratch {
             self.read_tables.extend(touched.indirect_reads.iter().copied());
         }
         touched
+    }
+
+    /// Takes what this holds of the tests `names`, by test, from `second`, the second run of the codeunit's OnRun
+    /// (`onrun.rs` `replace_rows`). What either run read of the data an earlier codeunit left is added up.
+    fn take_tests(&mut self, second: Scratch, names: &BTreeSet<String>) {
+        macro_rules! take {
+            ($($notes:ident)*) => { $(onrun::take_rows(&mut self.$notes, second.$notes, names);)* };
+        }
+        take!(messages captured frames traces stubbed ui_answered cells slept skipped order_hints numbers_taken after_refused);
+        self.entered.retain(|(name, ..)| !names.contains(name));
+        let entered = second.entered.into_iter();
+        self.entered.extend(entered.filter(|(name, ..)| names.contains(name)));
+        self.refusal_sites.take_tests(second.refusal_sites, names);
+        self.per_test.take_tests(second.per_test, names);
+        self.calls.merge(&second.calls);
+        self.leak_hits.extend(second.leak_hits);
+        self.read_tables.extend(second.read_tables);
     }
 
     /// How the codeunit's tests ended (`unfinished_after_start`, `refused_mid_run`, `test_panicked`).
@@ -1124,6 +1150,7 @@ fn run_unit(
             runner: u.runner,
             watch: u.watch,
             singles_past_stop: u.singles_past_stop,
+            onrun_pass: u.onrun_pass,
             numbers_unmeasured: u.numbers_unmeasured.clone(),
             installs: u.installs.clone(),
             ..Scratch::new(clock)
@@ -1241,6 +1268,7 @@ fn scratch_unit(
         watch: false,
         numbers_unmeasured: None,
         singles_past_stop: false,
+        onrun_pass: Default::default(),
         driver: opts.test_driver,
         discovery: None,
         installs: Default::default(),

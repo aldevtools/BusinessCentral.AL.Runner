@@ -65,6 +65,13 @@ impl PerTest {
         self.note_test(name, Reads { calls, tables });
     }
 
+    /// Takes the reads of the tests `names` from `second`, a second run of the codeunit; what either run read outside its
+    /// tests adds up.
+    pub(super) fn take_tests(&mut self, second: PerTest, names: &BTreeSet<String>) {
+        self.before.merge(&second.before);
+        super::onrun::take_rows(&mut self.tests, second.tests, names);
+    }
+
     /// Every call the run made: before its first test, in each test and the loose ones ([`PerTest::note_loose`]).
     pub(super) fn all_calls(&self) -> al_vm::StorageCalls {
         let mut all = self.before.calls.clone();

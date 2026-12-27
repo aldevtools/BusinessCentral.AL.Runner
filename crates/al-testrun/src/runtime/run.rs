@@ -926,6 +926,7 @@ fn run_codeunit_inner(
                     }
                     Ok(_) => {
                         session.commit_transaction();
+                        super::onrun::ended(session, scratch, &skipped_installs, codeunit_steps.is_empty());
                         // OnRun ran outside the codeunit isolation of runner 130450: the later codeunits start from what it left,
                         // committed and open, whatever the tests do (corpus:"LT RQ Codeunit B"/RQ_C11_NextCodeunitSees #else).
                         if let Some(start) = &onrun_from {

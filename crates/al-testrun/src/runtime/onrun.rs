@@ -1,8 +1,31 @@
-//! The call of a test codeunit's OnRun (`call_test_onrun`), and which codeunits BC runs it twice for: `runs_twice`, whose
-//! own run takes nothing of an earlier codeunit's isolated storage as followed (`carry_after.rs` `After`), and
-//! `one_run_carries`, whether a later codeunit finds what our one run did there (runner issue 12196).
+//! The call of a test codeunit's OnRun (`call_test_onrun`), and the second run of it. BC's runner 130450 runs OnRun twice,
+//! and the tests find what the second run did (`runs_twice`; runner issue 12196). We run it once, except for a codeunit
+//! that one run does not answer for (`carry_after.rs` `After::one_run`): [`serve`] runs that one again from what its first
+//! OnRun left (`ended`, `take_left`), and its tests get the results of that run. What later codeunits find comes from the
+//! first run. `one_run_carries`: whether a later codeunit finds what our one run did there.
 
+use super::carry_after::{After, Refused};
+use super::corpus::observed_detail;
 use super::*;
+
+/// Which run of its OnRun the run of a test codeunit holds.
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub(super) enum OnRunPass {
+    /// The only one: every codeunit that can not need a second one ([`pass`]).
+    #[default]
+    Only,
+    /// BC's first run. What it leaves is kept ([`take_left`]).
+    First,
+    /// BC's second run: it starts from what the first left ([`serve`]).
+    Second,
+}
+
+thread_local! {
+    /// What the OnRun of the last run on this thread left, when that run was [`OnRunPass::First`]; taken right after the
+    /// run. A baseline holds `Rc`s and stays on its thread, while a `UnitResult` goes from a worker thread to the caller
+    /// (as `run.rs` `CARRIED`).
+    static ONRUN_LEFT: std::cell::RefCell<Option<al_vm::Baseline>> = const { std::cell::RefCell::new(None) };
+}
 
 /// The call of a test codeunit's OnRun, one of the runner's steps and counted as the codeunit's own. The websocket
 /// runner's discovery run of this OnRun is what the local reading of a dialog in it measured (assumption
@@ -14,6 +37,9 @@ pub(super) fn call_test_onrun(
     on_run: usize,
     instance: std::rc::Rc<std::cell::RefCell<al_builtins::value::Instance>>,
 ) -> Result<(al_builtins::value::Value, Vec<al_builtins::value::Value>), Signal> {
+    if scratch.onrun_pass == OnRunPass::Second {
+        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TestCodeunitOnrunSecondRun);
+    }
     session.in_counted_runner_step(|s| {
         if scratch.driver == TestDriver::BcLinux && !scratch.hub {
             s.in_test_onrun(|s| s.call(object, on_run, instance, Vec::new()))
@@ -45,4 +71,178 @@ pub(super) fn one_run_carries(engine: &Arc<al_vm::Engine>, lowered: &Lowered, oi
     let tests = super::handlers::unit_roots(lowered, oi, false);
     let can_change = super::not_run_link::can_leave(engine, lowered, oi, &tests).changeable;
     !can_change.contains(al_vm::StorageKind::IsolatedStorage)
+}
+
+/// The OnRun of a test codeunit ran to its end and what it wrote is committed (`run.rs`). `skipped`: the install routines
+/// that could not run; `plain`: no step of the codeunit before OnRun was refused, so what OnRun left is BC's.
+pub(super) fn ended(session: &mut Session, scratch: &mut Scratch, skipped: &[al_vm::SkippedInstall], plain: bool) {
+    scratch.onrun_end = Some(session.rollbacks_made());
+    if scratch.onrun_pass == OnRunPass::First && plain {
+        let mut left = session.capture_baseline();
+        // The install code already ran for this state (as `run.rs` `carry_disabled`).
+        left.workspace_installs = Some(skipped.to_vec());
+        ONRUN_LEFT.set(Some(left));
+    }
+}
+
+/// What the OnRun of the [`OnRunPass::First`] run that just ended on this thread left. `None` when it did not run to its end.
+pub(super) fn take_left() -> Option<al_vm::Baseline> {
+    ONRUN_LEFT.take()
+}
+
+/// The pass of the run of `u` that starts from what earlier codeunits left (`after`). A codeunit gets a second run only
+/// under runner 130450 itself: BcContainerHelper's driver ran OnRun in a discovery pass before, and a test runner codeunit
+/// of the app calls it on its own. `held`: the walk hands `u` single instances of an earlier codeunit, which BC's second
+/// run finds and ours, in a new session, would not. Every other codeunit keeps the refusal of its one run.
+pub(super) fn pass(u: &Unit, after: Option<&After>, held: bool) -> OnRunPass {
+    let own_runner = u.driver == TestDriver::BcLinux && u.runner.is_none();
+    match own_runner && !held && after.is_some_and(After::may_need_second) {
+        true => OnRunPass::First,
+        false => OnRunPass::Only,
+    }
+}
+
+/// What a second run of a codeunit takes besides the data it starts from.
+pub(super) struct Rerun<'a> {
+    pub engine: &'a Arc<Engine>,
+    pub lowered: &'a Lowered,
+    pub unit: &'a Unit,
+    pub limit: Option<std::time::Duration>,
+    /// Note where each test ended in `details` (`--explain`).
+    pub trace: bool,
+    pub details: &'a mut Details,
+}
+
+/// `--explain`: the detail of each test, by suite, codeunit id and lowercase test name.
+pub(super) type Details = std::collections::HashMap<(usize, u32, String), explain::TestDetail>;
+
+impl Rerun<'_> {
+    /// Runs the codeunit from `state` in a new session and gives back what [`Rerun::details`] gets for the tests that take
+    /// their result from it. Nothing of the run reaches a later codeunit: not its single instances, its carry or the
+    /// writes a stopped run notes.
+    fn run(&self, state: &al_vm::Baseline) -> (UnitResult, Details) {
+        let mut unit = self.unit.clone();
+        unit.onrun_pass = OnRunPass::Second;
+        let mut details = Details::new();
+        let mut observe = |name: &str, _: &Outcome, seen: &run::Observed| {
+            let key = (unit.si, unit.id, name.to_lowercase());
+            details.insert(key, observed_detail(self.lowered, seen));
+        };
+        let observe: Option<&mut Observer> = self.trace.then_some(&mut observe);
+        let lane = run::LANE_SINGLES.take();
+        run::LANE_SINGLES.set(lane.is_some().then_some(None));
+        let carried = run::CARRIED.take();
+        let stopped = not_run_link::STOPPED.take();
+        let ran = run_unit(self.engine, self.lowered, Some(state), &unit, observe, self.limit);
+        run::LANE_SINGLES.set(lane);
+        run::CARRIED.set(carried);
+        not_run_link::STOPPED.set(stopped);
+        (ran, details)
+    }
+}
+
+/// How a run after an earlier codeunit is judged ([`serve`]).
+pub(super) struct Served<'a> {
+    /// The tests that stay refused.
+    pub refused: Option<Refused<'a>>,
+    /// One run of OnRun does not answer for a test of it (`After::one_run`), whether or not a second one did.
+    pub one_run: bool,
+    /// What its OnRun did to isolated storage is known for later codeunits (`After::onrun_known`). Not when a second run
+    /// is needed and did not run to its end.
+    pub onrun_known: bool,
+}
+
+/// Judges run `r` of a codeunit that comes after what `after` describes, and gives the tests that one run of OnRun does not
+/// answer for BC's result: that of a second run from `left`, what the OnRun of `r` left ([`take_left`]). `whole`: whether
+/// a run is refused as a whole for a reason `after` does not hold. Without `left`, after a second OnRun that did not run to
+/// its end, or when the second run has other tests (a data source that reads what OnRun wrote), those tests stay refused.
+pub(super) fn serve<'a>(
+    after: &'a After,
+    r: &mut UnitResult,
+    left: Option<al_vm::Baseline>,
+    whole: &dyn Fn(&UnitResult) -> bool,
+    rerun: Rerun,
+) -> Served<'a> {
+    let other = after.refused(r);
+    let known = after.onrun_known(r);
+    let Some(one) = after.one_run(r) else {
+        return Served {
+            refused: other,
+            one_run: false,
+            onrun_known: known,
+        };
+    };
+    // A refusal for another reason than the one run that holds for every test leaves nothing to serve.
+    let left = left.filter(|_| !matches!(other, Some(Refused::All(_))) && !whole(r));
+    let stays = match other {
+        Some(other) if other.first() < one.first() => other,
+        _ => one,
+    };
+    let stop = |refused| Served {
+        refused: Some(refused),
+        one_run: true,
+        onrun_known: false,
+    };
+    let Some(left) = left else { return stop(stays) };
+    let (second, details) = rerun.run(&left);
+    if !same_tests_after_onrun(r, &second) || whole(&second) {
+        return stop(stays);
+    }
+    // The tests before the first one refused have the answer of their one run.
+    let first = stays.first();
+    let refused = after
+        .refused(&second)
+        .map(|still| Refused::From(still.first().max(first), still.why()));
+    let replaced = replace_rows(r, second, first);
+    let of_replaced = |key: &(usize, u32, String)| replaced.iter().any(|name| name.to_lowercase() == key.2);
+    let unit = (rerun.unit.si, rerun.unit.id);
+    rerun
+        .details
+        .retain(|key, _| (key.0, key.1) != unit || !of_replaced(key));
+    rerun
+        .details
+        .extend(details.into_iter().filter(|(key, _)| of_replaced(key)));
+    Served {
+        refused,
+        one_run: true,
+        onrun_known: known,
+    }
+}
+
+/// Whether the OnRun of the second run ran to its end and its tests are those of run `r`.
+fn same_tests_after_onrun(r: &UnitResult, second: &UnitResult) -> bool {
+    let (Ok(done), Ok(second)) = (&r.result, &second.result) else {
+        return false;
+    };
+    second.5.onrun_end.is_some() && done.0.iter().map(|(t, _)| t).eq(second.0.iter().map(|(t, _)| t))
+}
+
+/// Gives the tests of run `r` from index `first` on what they did in the run `second`, and returns their names. A test that
+/// passes in both runs keeps its first result: it does not rest on the second OnRun. What `r` holds for the codeunit as a
+/// whole stays, for the later codeunits; what it read counts for both runs.
+fn replace_rows(r: &mut UnitResult, second: UnitResult, first: usize) -> BTreeSet<String> {
+    let mut replaced = BTreeSet::new();
+    r.took += second.took;
+    r.sidecar_start += second.sidecar_start;
+    let (Ok(done), Ok(second)) = (&mut r.result, second.result) else {
+        return replaced;
+    };
+    for (row, again) in done.0.iter_mut().zip(second.0).skip(first) {
+        if !matches!((&row.1, &again.1), (Outcome::Pass, Outcome::Pass)) {
+            replaced.insert(again.0.clone());
+            *row = again;
+        }
+    }
+    take_rows(&mut done.1, second.1, &replaced);
+    take_rows(&mut done.2, second.2, &replaced);
+    take_rows(&mut done.3, second.3, &replaced);
+    take_rows(&mut done.4, second.4, &replaced);
+    done.5.take_tests(second.5, &replaced);
+    replaced
+}
+
+/// Takes the entries of `rows` for the tests `names` from `second`.
+pub(super) fn take_rows<T>(rows: &mut Vec<(String, T)>, second: Vec<(String, T)>, names: &BTreeSet<String>) {
+    rows.retain(|(name, _)| !names.contains(name));
+    rows.extend(second.into_iter().filter(|(name, _)| names.contains(name)));
 }

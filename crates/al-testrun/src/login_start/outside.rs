@@ -72,6 +72,8 @@
 //!   `OnRun`; the login is not a test codeunit).
 //! - `crates/al-testrun/src/runtime/not_run_link.rs` `static STOPPED`: untouched (what a chain codeunit that was not run as
 //!   a whole wrote, filled at its end, `Start::note_stopped`; the login neither reads nor writes it).
+//! - `crates/al-testrun/src/runtime/onrun.rs` `static ONRUN_LEFT`: untouched (what the OnRun of a test codeunit that can need
+//!   a second one left, filled after that OnRun; the login neither reads nor writes it).
 //! - `crates/al-testrun/src/coverage.rs` `static SINK`: gated (coverage: `NotTaken::NotesCode`).
 //! - `crates/al-testrun/src/profiling/mod.rs` `static INTERNER`, `static ON`, `static STATE`, `static GENERATION`,
 //!   `static NEXT`, `static THREAD_ID`, `static LEGACY`: gated (the profiler: `profiling::active()` is in the gate).

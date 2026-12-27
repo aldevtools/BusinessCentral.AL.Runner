@@ -51,13 +51,17 @@ impl<'a> Refused<'a> {
         }
     }
 
-    /// Refuses these tests of `done`.
-    pub(super) fn apply(&self, done: &mut [(String, crate::Outcome)]) {
-        let first = match self {
+    /// The index of the first test refused.
+    pub(super) fn first(&self) -> usize {
+        match self {
             Refused::All(_) => 0,
             Refused::From(first, _) => *first,
-        };
-        super::corpus::refuse_from(done, first, self.why());
+        }
+    }
+
+    /// Refuses these tests of `done`.
+    pub(super) fn apply(&self, done: &mut [(String, crate::Outcome)]) {
+        super::corpus::refuse_from(done, self.first(), self.why());
     }
 }
 
@@ -69,11 +73,11 @@ pub(super) struct After<'c> {
     /// a call reads only its own, so a run of the other kind reads nothing of the carry (`al_vm::StorageKinds`).
     storage: al_vm::StorageSet,
     /// The part of `storage` that `storage_why` covers (`Carried::unpinned`): a run that read only the rest is not refused
-    /// for it. For a codeunit whose OnRun BC runs twice (`onrun.rs` `runs_twice`) with the isolated storage keys that are
-    /// followed for others: its second run is not modeled.
-    unpinned: al_vm::StorageSet,
-    /// `Carried::unpinned` alone.
-    carried: &'c al_vm::StorageSet,
+    /// for it.
+    unpinned: &'c al_vm::StorageSet,
+    /// For a codeunit whose OnRun BC runs twice (`onrun.rs` `runs_twice`): the isolated storage a run with one OnRun does
+    /// not answer for ([`changed_isolated`]). `None` for every other codeunit.
+    one_run: Option<al_vm::StorageSet>,
     /// A discovery pass that did not run to its end left the carry, and the codeunit's static reach can touch number
     /// sequences or isolated storage (`Carried::storage_by_reach`): it counts as reading them whatever its run called.
     storage_by_reach: bool,
@@ -94,14 +98,10 @@ impl<'c> After<'c> {
     /// Codeunit `oi` after `carry`, which a member of hub leg `leg` left (`carry.hub_disabled`: every hub writer of it ran
     /// under Disabled isolation).
     pub(super) fn new(engine: &Arc<al_vm::Engine>, lowered: &Lowered, carry: &'c Carried, oi: usize, leg: u8) -> Self {
-        let mut unpinned = carry.unpinned.clone();
-        if super::onrun::runs_twice(lowered, oi) {
-            unpinned.merge(&followed_isolated(carry));
-        }
         After {
             storage: carry.storage.clone(),
-            unpinned,
-            carried: &carry.unpinned,
+            unpinned: &carry.unpinned,
+            one_run: super::onrun::runs_twice(lowered, oi).then(|| changed_isolated(carry)),
             storage_by_reach: carry.storage_by_reach && super::discovery::reach_reads_storage(engine, lowered, oi),
             unknown: if carry.unbounded { &carry.tables } else { &carry.unknown },
             storage_why: carry.storage_why.clone(),
@@ -143,20 +143,10 @@ impl<'c> After<'c> {
 
     /// Why what a stretch of a run that made `calls` and read the tables `tables` of the carry found is refused ([`After::refusal`]).
     fn why(&self, calls: &al_vm::StorageCalls, tables: &BTreeSet<u32>) -> Option<&String> {
-        self.why_of(&self.unpinned, calls, tables)
-    }
-
-    /// [`After::why`] with `unpinned` as what `storage_why` covers.
-    fn why_of(
-        &self,
-        unpinned: &al_vm::StorageSet,
-        calls: &al_vm::StorageCalls,
-        tables: &BTreeSet<u32>,
-    ) -> Option<&String> {
         // The reason covers only what the link that gave it changed (`Carried::unpinned`); a run that read what another link
         // changed, pinned, has no reason of its own, and a link that did not pass has set its own (`Carried::storage_why`).
         let by_reach = self.storage_by_reach && !self.storage.is_empty();
-        if by_reach || calls.read(unpinned) {
+        if by_reach || calls.read(self.unpinned) {
             return self.storage_why.as_ref().or(self.unfinished.as_ref());
         }
         if tables.iter().any(|t| self.unknown.contains(t)) {
@@ -166,12 +156,29 @@ impl<'c> After<'c> {
         }
     }
 
-    /// Whether what run `r` did before its first test (its OnRun) is known, the keys followed for others included. Then a
-    /// later codeunit finds what it did, also when its own tests are refused.
+    /// Whether what run `r` did before its first test (its OnRun) is known. Then a later codeunit finds what it did, also
+    /// when its own tests are refused.
     pub(super) fn onrun_known(&self, r: &UnitResult) -> bool {
         r.result.as_ref().is_ok_and(|done| {
             let before = done.5.per_test.before();
-            self.why_of(self.carried, &before.calls, &before.tables).is_none()
+            self.why(&before.calls, &before.tables).is_none()
+        })
+    }
+
+    /// Whether a run of this codeunit can need BC's second OnRun ([`After::one_run`]), before it ran.
+    pub(super) fn may_need_second(&self) -> bool {
+        self.after_refused.is_none() && self.one_run.as_ref().is_some_and(|set| !set.is_empty())
+    }
+
+    /// The tests of run `r` that a run with one OnRun does not answer for: an earlier codeunit changed isolated storage they
+    /// or their OnRun look at, and BC runs the OnRun of this codeunit twice. A `Contains` and a `Delete` look at every key
+    /// here, as they did before a call counted for the key it names.
+    pub(super) fn one_run(&self, r: &UnitResult) -> Option<Refused<'_>> {
+        let set = self.one_run.as_ref().filter(|set| !set.is_empty())?;
+        self.refused_by(r, |calls, _| {
+            (calls.isolated_looked || calls.read(set))
+                .then(|| self.storage_why.as_ref().or(self.unfinished.as_ref()))
+                .flatten()
         })
     }
 
@@ -184,26 +191,28 @@ impl<'c> After<'c> {
     /// (corpus:"LT AC IsoStorage IsoLevel"/AC_IsoGet_DataScope_Text, session-system/ACIsolatedStorageIsolation.al:51-52 and :72:
     /// the Get of the key ac_missing, which the test never set, finds nothing); a test that makes no call reads none.
     pub(super) fn refused(&self, r: &UnitResult) -> Option<Refused<'_>> {
-        let Ok(done) = r.result.as_ref() else {
+        if r.result.is_err() {
             return self.refusal(r).map(Refused::All);
-        };
+        }
+        self.refused_by(r, |calls, tables| self.why(calls, tables))
+    }
+
+    /// [`After::refused`] with `why` as the judge of one stretch of the run. `None` for a run without a result.
+    fn refused_by<'s>(
+        &self,
+        r: &UnitResult,
+        why: impl Fn(&al_vm::StorageCalls, &BTreeSet<u32>) -> Option<&'s String>,
+    ) -> Option<Refused<'s>> {
+        let done = r.result.as_ref().ok()?;
         let per_test = &done.5.per_test;
-        if let Some(why) = self.why(&per_test.before().calls, &per_test.before().tables) {
+        if let Some(why) = why(&per_test.before().calls, &per_test.before().tables) {
             return Some(Refused::All(why));
         }
-        let first = done.0.iter().position(|(name, _)| {
-            per_test
-                .tests()
-                .iter()
-                .any(|(n, reads)| n == name && self.why(&reads.calls, &reads.tables).is_some())
-        })?;
-        let (name, _) = &done.0[first];
-        let why = per_test
-            .tests()
-            .iter()
-            .find(|(n, _)| n == name)
-            .and_then(|(_, reads)| self.why(&reads.calls, &reads.tables));
-        why.map(|why| Refused::From(first, why))
+        done.0.iter().enumerate().find_map(|(at, (name, _))| {
+            let mut of_test = per_test.tests().iter().filter(|(n, _)| n == name);
+            let why = of_test.find_map(|(_, reads)| why(&reads.calls, &reads.tables))?;
+            Some(Refused::From(at, why))
+        })
     }
 
     /// Marks the tests of run `r` when it read what the carry left ([`After::read`]) and a test of a member ran after a
@@ -260,6 +269,19 @@ fn followed_isolated(carry: &Carried) -> al_vm::StorageSet {
     };
     let keys = al_vm::SeqScope::Keys(carry.followed_keys.clone());
     al_vm::StorageSet::new(kinds, Default::default(), keys)
+}
+
+/// The isolated storage a run with one OnRun does not answer for after `carry` ([`After::one_run`]): the keys not followed,
+/// the keys followed, and every key when a link of the carry has no complete result and something is changed.
+fn changed_isolated(carry: &Carried) -> al_vm::StorageSet {
+    let mut set = carry.unpinned.clone();
+    set.merge(&followed_isolated(carry));
+    if carry.partial() && !carry.storage.is_empty() {
+        set.widen(al_vm::StorageKinds::only(al_vm::StorageKind::IsolatedStorage));
+    }
+    set.kinds = set.kinds.without(al_vm::StorageKind::Sequences);
+    set.seq = Default::default();
+    set
 }
 
 /// How a link ran, for what it carries on ([`follow`]).

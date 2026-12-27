@@ -576,6 +576,11 @@ pub struct MovedSingles {
 }
 
 impl MovedSingles {
+    /// Whether nothing moves: no single instance, no temporary table, no manual binding.
+    pub fn is_empty(&self) -> bool {
+        self.singletons.is_empty() && self.temps.is_empty() && self.bindings.is_empty()
+    }
+
     /// Whether a manual binding moves with the single instances.
     pub fn has_bindings(&self) -> bool {
         !self.bindings.is_empty()
