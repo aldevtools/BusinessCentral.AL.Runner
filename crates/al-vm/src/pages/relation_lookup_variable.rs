@@ -162,7 +162,8 @@ impl Session {
     }
 
     /// The second instance can filter where the first did not (an OnOpenPage that reads the held row, a row trigger) and
-    /// clear it again as it closes, so it is asked after its OnOpenPage, before a row is chosen, and before its close code.
+    /// clear it again later (another row, OnClosePage), so it is asked after each of its page triggers, and once after its
+    /// OnOpenPage step for a filter OnInit left.
     pub(super) fn refuse_filtered_variable_lookup(&mut self, st: &St) -> Result<(), Signal> {
         if st.borrow().relation_origin == Some(RelationOrigin::Variable) && self.filters_rows(st) {
             return Err(filtering_list());

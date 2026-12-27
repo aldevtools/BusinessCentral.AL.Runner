@@ -645,6 +645,7 @@ impl Session {
             st.borrow_mut().lookup_left.curr_record_raised();
         }
         let r = r?;
+        self.refuse_filtered_variable_lookup(st)?;
         self.data_caption_after_trigger(st, name);
         self.ws_caption_after_trigger(st, name)?;
         self.show_ext_columns_after_first_open_row(st, name)?;

@@ -220,7 +220,6 @@ impl Session {
         let test_close = std::mem::take(&mut self.pages.test_close);
         let handler_walk = std::mem::take(&mut self.pages.measured_close_walk);
         self.require_open(st)?;
-        self.refuse_filtered_variable_lookup(st)?;
         if !handler_walk {
             self.refuse_no_source_close_outside_walk(st)?;
         }

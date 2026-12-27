@@ -138,6 +138,12 @@ page 69879 "LV Kepts"
     layout { area(Content) { repeater(R) { field("Code"; Rec.Code) { } } } }
     trigger OnOpenPage() begin if Rec.Code = 'GREEN' then Rec.SetFilter(Code, '<>GREEN'); end;
 }
+page 69866 "LV Rows"
+{
+    PageType = List; SourceTable = "LV Mid";
+    layout { area(Content) { repeater(R) { field("Code"; Rec.Code) { } } } }
+    trigger OnAfterGetCurrRecord() begin if Rec.Code = 'BLUE' then Rec.SetFilter(Code, '<>GREEN') else Rec.SetRange(Code); end;
+}
 page 69874 "LV Trees"
 {
     PageType = List; SourceTable = "LV Tree";
@@ -158,12 +164,13 @@ page 69876 "LV Openers"
         {
             field(Cut; Cut) { TableRelation = "LV Cut"; }
             field(Tree; Tree) { TableRelation = "LV Tree"; }
+            field(Row; Row) { TableRelation = "LV Mid"; LookupPageId = "LV Rows"; }
             field(Mid; Mid) { TableRelation = "LV Mid"; }
             field(Late; Late) { TableRelation = "LV Mid"; LookupPageId = "LV Lates"; }
             field(Kept; Kept) { TableRelation = "LV Mid"; LookupPageId = "LV Kepts"; }
         }
     }
-    var Cut: Code[10]; Tree: Code[10]; Mid: Code[10]; Late: Code[10]; Kept: Code[10];
+    var Cut: Code[10]; Tree: Code[10]; Mid: Code[10]; Late: Code[10]; Kept: Code[10]; Row: Code[10];
     trigger OnOpenPage() begin Mid := 'GREEN'; Late := 'GREEN'; Kept := 'GREEN'; end;
 }
 codeunit 69866 "LV Tests"
@@ -240,6 +247,12 @@ codeunit 69866 "LV Tests"
     [ModalPageHandler]
     procedure Kepts(var L: TestPage "LV Kepts")
     begin
+    end;
+
+    [ModalPageHandler]
+    procedure Rows(var L: TestPage "LV Rows")
+    begin
+        L.First(); L.Next(); L.OK().Invoke();
     end;
 
     [ModalPageHandler]
@@ -567,5 +580,15 @@ codeunit 69866 "LV Tests"
         SeedMid();
         P.OpenEdit();
         P.Kept.Lookup();
+    end;
+
+    [Test]
+    [HandlerFunctions('Rows')]
+    procedure FilterFromARowTrigger()
+    var P: TestPage "LV Openers";
+    begin
+        SeedMid();
+        P.OpenEdit();
+        P.Row.Lookup();
     end;
 }
