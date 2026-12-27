@@ -755,7 +755,7 @@ impl Session {
             )
         };
         let measured_form = match reader {
-            RowReader::Page => self.entry_forms_measured(rec, entry),
+            RowReader::Page => self.page_forms_measured(rec, entry),
             RowReader::ItemOrElement => self.changed_forms_measured(rec, entry),
         };
         if measured_view && measured_form {

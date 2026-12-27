@@ -334,6 +334,21 @@ codeunit 60100 "G1C Cells"
         Seed(); S.Hold('flag'); V.Change('time'); V.Run();
     end;
 
+    // corpus-pr2583:"REC FG1 R7 Page View Tests", cells C_Sort_B_Run0_Live and C_Sort_D_None_Live.
+    [Test] [HandlerFunctions('CardH')]
+    procedure Card_BlankRecordStatement()
+    var R: Record "G1C Row";
+    begin
+        Start('flag'); Page.RunModal(Page::"G1C Card", R); Saw('2');
+    end;
+
+    [Test] [HandlerFunctions('CardH')]
+    procedure Card_DecimalSet()
+    var V: Page "G1C Card";
+    begin
+        Start('dec35'); V.RunModal(); Saw('3');
+    end;
+
     [Test]
     procedure Port_F_BtoD35()
     var V: XmlPort "G1C Port"; Blob: Record "G1C Blob" temporary; Os: OutStream;
@@ -402,5 +417,5 @@ fn pages_reports_and_xml_ports_give_the_measured_cells_over_another_variable_s_s
         })
         .collect();
     assert!(wrong.is_empty(), "{wrong:#?}");
-    assert_eq!(outcomes.len(), 11);
+    assert_eq!(outcomes.len(), 13);
 }

@@ -27,6 +27,17 @@ impl Session {
                 .all(|f| self.filter_field_measured(rec, f.field) || self.value_filter_measured(rec, f.field, &f.expr))
     }
 
+    /// The forms the set may have where a page opens over it: those of [`Self::entry_forms_measured`] and the Decimal one of
+    /// [`Self::value_filter_measured`] (corpus-pr2583:"REC FG1 R7 Page View Tests"); no cell opens a page over a Text filter.
+    pub(super) fn page_forms_measured(&self, rec: &Rec, e: &Entry) -> bool {
+        let decimal = |field: usize| {
+            self.table(rec)
+                .is_ok_and(|t| t.fields.get(field).is_some_and(|d| d.ty == RtType::Decimal))
+        };
+        self.changed_forms_measured(rec, e)
+            && (e.filters.iter()).all(|f| self.filter_field_measured(rec, f.field) || decimal(f.field))
+    }
+
     /// SetRange of one value or of a range from one to another on a stored Decimal field, and of one text that is not empty on
     /// a stored Text field, both outside the primary key (`SetRange(Dec, 3)`, `SetRange(Dec, 1, 3)`, `SetRange(Name, 'N3')`).
     fn value_filter_measured(&self, rec: &Rec, field: usize, expr: &FilterExpr) -> bool {
@@ -126,7 +137,12 @@ impl Session {
             }
             None => false,
         };
-        call && primary_order(&r) && self.entry_forms_measured(rec, e) && !self.database_trigger_on(rec, op)
+        // The own SetRange of a variable that goes to a page over a Decimal set (corpus-pr2583:"REC FG1 R7 Page View Tests").
+        let forms = match op {
+            Group1Op::Record(RecordOp::SetRange) => self.page_forms_measured(rec, e),
+            _ => self.entry_forms_measured(rec, e),
+        };
+        call && primary_order(&r) && forms && !self.database_trigger_on(rec, op)
     }
 
     /// The write `op` runs a database trigger (global triggers are not measured over a group 1 set).

@@ -295,7 +295,7 @@ impl Session {
         // read with.
         let mut last = None;
         let mut read: Option<(Vec<Value>, String)> = None;
-        let mut written = false;
+        let mut broken = false;
         loop {
             // The table's group 1 set changed in the body: the rows after this one are read with the set as it is now. The
             // body made the first set: the row before was read without one, in primary key order.
@@ -357,7 +357,10 @@ impl Session {
                     flowed = true;
                     continue;
                 }
-                Ok(Some(Flow::Break)) => break,
+                Ok(Some(Flow::Break)) => {
+                    broken = true;
+                    break;
+                }
                 Ok(Some(Flow::Skip)) => continue,
                 // XpRootTableOnceZeroRows.al ROR_Quit_FirstRow: a Quit leaves the declaration alone, no OnPostXmlPort, no error.
                 Err(Signal::Exit(None)) if Self::xp_quit(inst) => {
@@ -379,12 +382,12 @@ impl Session {
             if Self::xp_quit(inst) {
                 return Ok(());
             }
-            written = true;
         }
         let with = read.map(|(_, with)| with).unwrap_or_default();
         if read_ahead && rows_read > 0 {
             self.xp_step(&rec)?;
-        } else if written && once_below_text(schema, node) && self.xp_group1_changed(&rec, &with)? {
+        } else if n.max_unbounded == Some(false) && rows_read > 0 && !broken && self.xp_group1_changed(&rec, &with)? {
+            // After a Skip as well, and below any parent (corpus-pr2583:"REC FG1 R7 Read Ahead Tests"); a Break has no cell.
             self.xp_read_ahead_again(&rec, ends_on, ends_unpinned)?;
             ends_unpinned = false;
         } else if let Some(row) = ends_on {

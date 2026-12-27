@@ -32,12 +32,6 @@ fn view_without_group1(r: &al_builtins::value::RecordState) -> View {
     (r.key, r.ascending, r.field_descending, filters)
 }
 
-/// Whether table element `node` has `MaxOccurs = Once` and stands below a text element: the shape of the read-ahead cells.
-pub(super) fn once_below_text(schema: &Schema, node: usize) -> bool {
-    let n = schema.node(node);
-    n.max_unbounded == Some(false) && n.parent.is_some_and(|p| schema.node(p).kind == ir::XmlNodeKind::Text)
-}
-
 impl Session {
     /// Before a read of the rows of a table element: its record gets the group 1 set of its table as it is now
     /// ([`Session::group1_view_now`]), and the filters it reads with are the answer. Nothing while no table has a set.

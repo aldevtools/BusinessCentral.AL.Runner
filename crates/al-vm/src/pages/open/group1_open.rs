@@ -40,11 +40,11 @@ impl Session {
     }
 
     /// The opens measured on BC 28.5 (corpus PR 2583): a List with a repeater or a Card without one that AL code runs, answered
-    /// by a page handler and not a lookup:
-    /// - on a stored row: a Page variable's `RunModal` after SetRecord, with or without SetTableView, and the statement
-    ///   `Page.RunModal(Id, Rec)`;
-    /// - on a blank record: a Page variable's `RunModal` after SetTableView or after no call; a List also after SetRecord, with
-    ///   the statement `Page.RunModal(Id, Rec)` and with `Page.Run(Id, Rec)`.
+    /// by a page handler and not a lookup, over a stored row or a blank record, with or without filters in the SourceTableView
+    /// (corpus-pr2583:"REC FG1 R7 Page View Tests"):
+    /// - a Page variable's `RunModal` after SetTableView, SetRecord, both or neither; no cell hands a Card a blank record with
+    ///   SetRecord alone;
+    /// - the statements `Page.RunModal(Id, Rec)` and `Page.Run(Id, Rec)`.
     ///
     /// A List with OnFindRecord, and a Card with it that is handed no record, are not among these on a blank record: BC asks
     /// `=` or `=>` first there where this runtime may ask `=><`. [`Self::group1_set_at_open`] refuses such an open where
@@ -71,10 +71,10 @@ impl Session {
         }
         let rec = self.page_rec(st);
         if with_record && self.stored_row(&rec)?.is_some() {
-            return Ok(variable || statement);
+            return Ok(true);
         }
         let table = self.table(&rec)?;
-        let run = list || (variable && view == with_record);
+        let run = list || !variable || view == with_record;
         Ok(run && !self.asks_other_which(st, with_record) && Self::key_is_blank(&rec, &table)?)
     }
 }
