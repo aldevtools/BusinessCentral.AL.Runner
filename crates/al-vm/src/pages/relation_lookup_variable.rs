@@ -23,7 +23,7 @@
 //! TestField_Lookup_ReadOnlyList_OpensTwoInstances, TestField_Lookup_FixedList_OpensTwoInstances).
 
 use super::pinned_shape::{properties_within, props_in};
-use super::relation_lookup::{named, simple_relation, tables_named};
+use super::relation_lookup::{named, named_by, simple_relation, tables_named};
 use super::relation_lookup_close::RelationOrigin;
 use super::*;
 
@@ -103,6 +103,10 @@ impl Session {
             Err(Signal::Error(_)) => return Err(refused("an error out of the lookup page")),
             Err(e) => return Err(e),
         };
+        // The second instance can filter where the first did not: a row trigger, or an OnOpenPage that reads state.
+        if self.filters_rows(&related) {
+            return Err(refused("a lookup page that filters its rows as it opens"));
+        }
         let Some(written) = self.relation_pick_written(&related, &outcome) else {
             return Err(refused("what the handler did on the lookup page"));
         };
@@ -154,9 +158,14 @@ impl Session {
         if self.declares(&first, "onopenpage") {
             self.page_trigger(&first, "onopenpage", vec![])?;
         }
-        let rec = self.page_rec(&first);
+        Ok(self.filters_rows(&first))
+    }
+
+    /// Whether the lookup page's record holds a filter or shows marked rows only.
+    fn filters_rows(&mut self, st: &St) -> bool {
+        let rec = self.page_rec(st);
         let rec = rec.borrow();
-        Ok(!rec.filters.is_empty() || rec.marked_only)
+        !rec.filters.is_empty() || rec.marked_only
     }
 
     /// A top-level Card, StandardDialog or Worksheet, not modal, not itself a lookup, opened with OpenEdit, run by code, or
@@ -308,11 +317,13 @@ impl Session {
             .map(|(_, v)| v.clone())?;
         let name = on_control.unwrap_or(of_table);
         let name = name.trim().trim_matches('"');
+        // Heads only: a pass over the objects themselves would make every lazy one it passes.
         let page_object = engine
             .program
             .objects
+            .heads()
             .iter()
-            .position(|o| o.is_kind(al_ir::ObjKind::Page) && named(o, name))?;
+            .position(|o| o.is_kind(al_ir::ObjKind::Page) && named_by(&o.name, o.id, name))?;
         let page = engine.program.objects[page_object].page.as_ref()?;
         let source = engine.program.objects[page_object]
             .properties
