@@ -195,6 +195,12 @@ table 50104 "NVS Parent"
             CalcFormula = sum("NVS Src".Amount where("Parent No." = field("No."), Kind = field("Kind Text 10"), Kind = field(filter("Kind Text"))));
         }
         field(5; "Kind Text 10"; Code[10]) { }
+        field(6; "Qty Filter"; Integer) { FieldClass = FlowFilter; }
+        field(30; ByUpperQty; Decimal)
+        {
+            FieldClass = FlowField;
+            CalcFormula = sum("NVS Src".Amount where("Parent No." = field("No."), Qty = field(upperlimit("Qty Filter"))));
+        }
     }
     keys { key(PK; "No.") { } }
 }
@@ -590,6 +596,17 @@ codeunit 50100 "NVS Tests"
         P.SetFilter("Date Filter", '>%1', DMY2Date(31, 1, 2026));
         asserterror P.Validate(ByUpper, 0);
         Check(GetLastErrorCode() = 'DB:NotIntervalFilter');
+    end;
+
+    [Test]
+    procedure UpperLimitIntegerNoUpperBound()
+    var
+        P: Record "NVS Parent";
+    begin
+        Clean();
+        P."No." := 1;
+        P.SetFilter("Qty Filter", '>%1', 5);
+        asserterror P.Validate(ByUpperQty, 0);
     end;
 
     [Test]
