@@ -1,0 +1,16 @@
+# gate: al-vm/src/report_save/held_layout.rs, declared_selection; its rows: al-vm/src/report_save/cells_selected.rs, held_layout_rows
+held name	cells	a layout of the report|unknown|another report's layout
+letter case	rule
+app id held	cells	the report's|none|empty GUID|of no app
+answer	cells	statement|used
+format	cells	Pdf|Word|Excel
+selected layout type	cells	RDLC
+default layout type	cells	RDLC
+default layout renders	rule
+selected layout renders	no-shape	the runner does not render RDLC, so it cannot read this; the assumption text says a layout BC cannot render still passes
+report extension	cells	none
+report triggers	cells	OnPreRendering only
+report columns	cells	table fields
+call	cells	Report.SaveAs by number with a RecordRef to a stream
+other subscriber to SelectReportLayoutCode	no-shape	the gate only keeps main's refusal when there is one; BC picks the same layout with a recording subscriber (every corpus cell) and without one (the reporter's app, al-runner issue 12252)
+layouts the report declares	no-shape	a count: the layout is picked by name, and the gate does not read the number of layouts

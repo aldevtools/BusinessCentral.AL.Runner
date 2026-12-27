@@ -1,0 +1,32 @@
+# Taken by the implementer from the tests of corpus PR 2975 (ReportSelectedLayoutTests and its fixtures): the probe was
+# written before the axis table existed, so there is no hand-over file.
+# axis	value	cell
+held name	a layout of the report	corpus-pr2975:"RSL Pdf Tests"/TwoWorking_SelectSecond
+held name	unknown	corpus-pr2975:"RSL Pdf Tests"/SelectUnknownName
+held name	another report's layout	corpus-pr2975:"RSL Pdf Tests"/SelectLayoutOfAnotherReport
+letter case	same	corpus-pr2975:"RSL Pdf Tests"/SelectWorking
+letter case	other	corpus-pr2975:"RSL Pdf Tests"/SelectWorking_OtherLetterCase
+app id held	the report's	corpus-pr2975:"RSL Pdf Tests"/SelectWorking
+app id held	none	corpus-pr2975:"RSL Pdf Tests"/SelectWorking_NoAppId
+app id held	empty GUID	corpus-pr2975:"RSL Pdf Tests"/SelectWorking_EmptyAppId
+app id held	of no app	corpus-pr2975:"RSL Pdf Tests"/SelectWorking_OtherAppId
+answer	statement	corpus-pr2975:"RSL Pdf Tests"/SelectWorking
+answer	used	corpus-pr2975:"RSL Pdf Tests"/ReturnValue_SelectWorking
+format	Pdf	corpus-pr2975:"RSL Pdf Tests"/SelectWorking
+format	Word	corpus-pr2975:"RSL Word Tests"/SelectWorking
+format	Excel	corpus-pr2975:"RSL Excel Tests"/SelectWorking
+format	Xml	corpus-pr2975:"RSL Xml Tests"/SelectWorking
+format	Html	corpus-pr2975:"RSL Html Tests"/SelectWorking
+selected layout type	RDLC	corpus-pr2975:"RSL Pdf Tests"/SelectWorking
+default layout type	RDLC	corpus-pr2975:"RSL Pdf Tests"/SelectWorking
+default layout renders	yes	corpus-pr2975:"RSL Pdf Tests"/SelectTheDefaultLayout
+default layout renders	no	corpus-pr2975:"RSL Pdf Tests"/SelectWorking
+selected layout renders	yes	corpus-pr2975:"RSL Pdf Tests"/SelectWorking
+selected layout renders	no	corpus-pr2975:"RSL Pdf Tests"/SelectBroken
+report extension	none	corpus-pr2975:"RSL Pdf Tests"/SelectWorking
+report extension	adds the selected layout	corpus-pr2975:"RSL Pdf Tests"/Extension_SelectWorking
+report triggers	OnPreRendering only	corpus-pr2975:"RSL Pdf Tests"/SelectUnknownName
+report columns	table fields	corpus-pr2975:"RSL Pdf Tests"/SelectUnknownName
+call	Report.SaveAs by number with a RecordRef to a stream	corpus-pr2975:"RSL Pdf Tests"/SelectWorking
+other subscriber to SelectReportLayoutCode	one that records the arguments	corpus-pr2975:"RSL Pdf Tests"/SelectWorking
+layouts the report declares	2	corpus-pr2975:"RSL Pdf Tests"/TwoWorking_SelectSecond
