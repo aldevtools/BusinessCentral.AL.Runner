@@ -74,31 +74,34 @@ fn rows_above(st: &St, line: &FilterLine) -> bool {
 
 impl Session {
     /// Whether the list serves the move `how` of the test. No cell has rows of the view above the first row held, so a
-    /// First, and a Previous from the first place, are not served there. `filter_line_call_begins` takes a move that is
-    /// not served to `step_after_store`. What was written after the store does not matter: the page does not read its list
-    /// again (the K3_I*, K3_R* and KO3_* cells).
-    ///
-    /// After a store of the line with its own key a move onto a row that a write took out of the view is not served where
-    /// `land` has no rule for every such row: a page that did not refuse the step before these rules does not refuse it now.
-    pub(super) fn list_serves(&mut self, st: &St, line: &FilterLine, how: PageMethod) -> Result<bool, Signal> {
+    /// First, and a Previous from the first place, are not served there, and no move of a list without a place.
+    /// `filter_line_call_begins` refuses a move that is not served. What was written after the store does not matter: the page
+    /// does not read its list again (the K3_I*, K3_R* and KO3_* cells).
+    pub(super) fn list_serves(st: &St, line: &FilterLine, how: PageMethod) -> bool {
         let Some(list) = line.list.as_ref().filter(|list| !list.items.is_empty()) else {
-            return Ok(false);
+            return false;
         };
         let at_top = how == PageMethod::First || how == PageMethod::Previous && list.at == 0;
-        if at_top && rows_above(st, line) {
+        !(at_top && rows_above(st, line))
+    }
+
+    /// Whether the move goes, after a store of the line with its own key, onto a row that a write took out of the view and for
+    /// which `land` has no rule: before these rules the page ran that move, so it takes the way of `step_after_store`.
+    pub(super) fn list_leaves(&mut self, st: &St, line: &FilterLine, how: PageMethod) -> Result<bool, Signal> {
+        let Some(list) = line.list.as_ref().filter(|_| line.stored_own_key()) else {
             return Ok(false);
-        }
+        };
         let to = list.target(how);
-        let Some(Item::Row(key)) = list.items.get(to).filter(|_| line.stored_own_key() && to != list.at) else {
-            return Ok(true);
+        let Some(Item::Row(key)) = list.items.get(to).filter(|_| to != list.at) else {
+            return Ok(false);
         };
         let rec = self.page_rec(st);
         if self.row_in_view(&rec, key)?.is_some() || self.row_by_key(&rec, key)?.is_none() {
-            return Ok(true);
+            return Ok(false);
         }
         let own = list.stored.as_ref().is_some_and(|own| Self::same_key(&own.key, key));
         let shows_held = !self.runs_row_trigger(st, "onaftergetcurrrecord");
-        Ok(!own && self.stays_on_left_row() && !(shows_held && self.runs_row_trigger(st, "onaftergetrecord")))
+        Ok(own || !self.stays_on_left_row() || shows_held && self.runs_row_trigger(st, "onaftergetrecord"))
     }
 
     /// The list after the store: `stored` is the stored row as the page read it when the view has it. A line a filter landed on

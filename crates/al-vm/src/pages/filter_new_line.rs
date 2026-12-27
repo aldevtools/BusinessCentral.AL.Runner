@@ -283,8 +283,9 @@ impl Session {
         }
         let list_move = line.list.is_some() && matches!(call, TestCall::Page(First | Last | Next | Previous));
         if call != TestCall::Page(Close) && !list_move && self.held_row_left(st, &line)? {
-            return self.step_after_store(st, &line);
+            return self.step_after_store(st, &line, call);
         }
+        let own_list = line.list.is_some() && line.stored_own_key();
         let change = matches!(call, TestCall::Write(_) | TestCall::Other(Invoke));
         let ruled = match call {
             TestCall::Page(Close) => true,
@@ -292,10 +293,10 @@ impl Session {
             // On a row other pages start the new row from there without these rules.
             TestCall::Page(New) => line.main_refuses,
             TestCall::Page(how @ (First | Last | Next | Previous)) if line.list.is_some() => {
-                if !self.list_serves(st, &line, how)? {
-                    return self.step_after_store(st, &line);
+                if !Self::list_serves(st, &line, how) {
+                    return unsupported(UPDATE_ON_NO_ROW);
                 }
-                true
+                !self.list_leaves(st, &line, how)?
             }
             TestCall::Page(how) if how == Last || (how == Previous && on_line) => {
                 self.filter_line_move_rule(st, &line, how)?.is_some()
@@ -307,7 +308,7 @@ impl Session {
                     || ROW_TRIGGERS.map(|t| self.declares(st, t)) == ROW_TRIGGERS.map(|t| self.runs_row_trigger(st, t))
             }
             TestCall::Write(_) if matches!(line.stood, Stood::Started(_)) => false,
-            _ => on_line && change && !types_field && matches!(control, Some(ControlTarget::Control(_))),
+            _ => on_line && change && !types_field && !own_list && matches!(control, Some(ControlTarget::Control(_))),
         };
         // The id New() owes: every step takes it, one that leaves the line as well, and a typed value where code can see it.
         let unseen_value = match call {
@@ -326,8 +327,9 @@ impl Session {
             && self.other_table_writes_since(line.writes, table).is_none();
         // On the line of a list a step without a rule has no row to go back to. `New()` right after the action is measured from
         // the line and from the stored row (the x_ cells with a New), not on a page of `main_refuses`.
-        if line.list.is_some() && (on_line && !ruled || line.main_refuses && call == TestCall::Page(New)) {
-            return self.step_after_store(st, &line);
+        let new_refused = line.main_refuses && call == TestCall::Page(New);
+        if line.list.is_some() && (new_refused || !ruled && (on_line || own_list)) {
+            return self.step_after_store(st, &line, call);
         }
         if !ruled || written {
             return self.leave_filter_line(st);
@@ -422,14 +424,13 @@ impl Session {
     /// leaves the line for the row it stood on before these rules (`FilterLine::stood`), and the step starts there. When
     /// the step is a SetValue whose code already ran, Rec keeps what that code did to it: the stored row it moved Rec
     /// onto, else the fields it changed. A page that already left the line, or whose view has no row, stays where it is, and so
-    /// does one that stored the line with its own key (`hold_stored_row`).
+    /// does one that stored the line with its own key (`step_after_store`).
     fn leave_filter_line(&mut self, st: &St) -> Result<(), Signal> {
         let Some(line) = st.borrow_mut().filter_line.take() else {
             return Ok(());
         };
         no_rule(&line)?;
         if line.stored_own_key() {
-            Self::hold_stored_row(st, &line);
             return Ok(());
         }
         let row = match line.stood {

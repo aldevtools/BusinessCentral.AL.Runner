@@ -76,22 +76,19 @@ impl Session {
     }
 
     /// A step without a rule after an action stored the line: the answer from before these rules. The page ran the step
-    /// after a store that kept the key (`StoredAt::kept_key`), now from the stored row, and refused every other one.
-    pub(super) fn step_after_store(&mut self, st: &St, line: &FilterLine) -> Result<(), Signal> {
-        if line.stored_own_key() {
-            return self.leave_filter_line(st);
+    /// after a store that kept the key (`StoredAt::kept_key`), and refused every other one. The page then holds the stored
+    /// row behind its other rows, except for a `New()`, which starts from those (the x_NSet_*_New cells).
+    pub(super) fn step_after_store(&mut self, st: &St, line: &FilterLine, call: TestCall) -> Result<(), Signal> {
+        if !line.stored_own_key() {
+            return unsupported(UPDATE_ON_NO_ROW);
         }
-        unsupported(UPDATE_ON_NO_ROW)
-    }
-
-    /// The state came off a page that stored the line with its own key: the stored row, which the page did not hold before
-    /// these rules, is behind the rows it holds.
-    pub(super) fn hold_stored_row(st: &St, line: &FilterLine) {
+        self.leave_filter_line(st)?;
         let window = &mut st.borrow_mut().window;
         if let Some(row) = line.list.as_ref().and_then(ClientList::stored_row) {
-            if window.eof && window.at(&row.key).is_none() {
+            if call != TestCall::Page(PageMethod::New) && window.eof && window.at(&row.key).is_none() {
                 window.push(row.clone());
             }
         }
+        Ok(())
     }
 }
