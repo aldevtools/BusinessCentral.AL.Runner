@@ -32,6 +32,15 @@ table 69961 "FK Header"
         field(16; ByLink; Integer) { FieldClass = FlowField; CalcFormula = lookup("FK Line".Id where(DocNo = field(Link))); }
     }
     keys { key(PK; DocType, "No.") { } }
+    trigger OnModify()
+    begin
+        if PostDate = 20000101D then
+            Delete();
+        if PostDate = 20000102D then
+            Reset();
+        if PostDate = 20000103D then
+            DeleteAll();
+    end;
 }
 codeunit 69962 "FK Probe"
 {
@@ -220,7 +229,7 @@ codeunit 69962 "FK Probe"
         exit(Walk(R));
     end;
 
-    // A Modify under a lookup key runs for a field no lookup reads, and is refused for one a lookup reads.
+    // A Modify under a lookup key runs, for a field a lookup reads too.
     procedure ModifyUnderALookupKey(): Boolean
     var R: Record "FK Header";
     begin
@@ -231,14 +240,44 @@ codeunit 69962 "FK Probe"
         exit(R.Modify());
     end;
 
-    procedure ModifyOfALinkField()
-    var R: Record "FK Header";
+    procedure ModifyOfALinkField(): Text
+    var R: Record "FK Header"; Before: Text;
     begin
         Seed();
         R.SetCurrentKey(ByLink);
         R.FindFirst();
+        Before := Format(R.ByLink);
         R.Link := 'H1';
         R.Modify();
+        exit(Before + ' ' + Format(R.ByLink) + ' ' + Format(R.Next()) + ':' + R."No.");
+    end;
+
+    local procedure ModifyWithTrigger(var R: Record "FK Header"; Which: Date)
+    begin
+        Seed();
+        R.SetCurrentKey(ByLink);
+        R.FindFirst();
+        R.PostDate := Which;
+        R.Modify(true);
+    end;
+
+    procedure DeleteInOnModify()
+    var R: Record "FK Header";
+    begin
+        ModifyWithTrigger(R, 20000101D);
+    end;
+
+    procedure ResetInOnModify(): Boolean
+    var R: Record "FK Header";
+    begin
+        ModifyWithTrigger(R, 20000102D);
+        exit(R.Delete());
+    end;
+
+    procedure DeleteAllInOnModify()
+    var R: Record "FK Header";
+    begin
+        ModifyWithTrigger(R, 20000103D);
     end;
 
     // A signed lookup is refused when it is calculated.
@@ -324,12 +363,25 @@ fn find_minus_and_plus_on_a_flowfield_key() {
 }
 
 #[test]
-fn a_modify_that_changes_a_field_a_lookup_key_reads_is_refused() {
+fn a_modify_under_a_lookup_key_keeps_the_lookup_value_as_read() {
     let r = al_testkit::run_in(SRC, "FK Probe", "ModifyUnderALookupKey");
     assert!(matches!(r, Ok(al_builtins::value::Value::Boolean(true))), "{r:?}");
-    let r = al_testkit::run_in(SRC, "FK Probe", "ModifyOfALinkField");
-    let Err(al_builtins::native::Signal::Unsupported(why)) = r else {
-        panic!("{r:?}");
-    };
-    assert!(why.contains("changes a field a lookup in the key reads"), "{why}");
+    // The lookup value stays as read, and Next goes from it.
+    assert_eq!(
+        text(al_testkit::run_in(SRC, "FK Probe", "ModifyOfALinkField")),
+        "0 0 1:H1"
+    );
+}
+
+#[test]
+fn a_call_by_a_trigger_inside_a_modify_on_a_lookup_key_meets_the_mark() {
+    let r = al_testkit::run_in(SRC, "FK Probe", "DeleteInOnModify");
+    assert!(
+        r.is_err() && !matches!(r, Err(al_builtins::native::Signal::Unsupported(_))),
+        "{r:?}"
+    );
+    let r = al_testkit::run_in(SRC, "FK Probe", "ResetInOnModify");
+    assert!(matches!(r, Ok(al_builtins::value::Value::Boolean(true))), "{r:?}");
+    let r = al_testkit::run_in(SRC, "FK Probe", "DeleteAllInOnModify");
+    assert!(matches!(r, Err(al_builtins::native::Signal::Unsupported(_))), "{r:?}");
 }

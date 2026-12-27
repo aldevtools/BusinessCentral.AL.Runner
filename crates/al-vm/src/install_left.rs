@@ -218,6 +218,8 @@ impl Session {
             seed_refusal: _,
             // Set before each builtin call and each routine return that reads it.
             ret_used: _,
+            // Set only while a Validate or Modify runs.
+            lookup_write: _,
             receiver: _,
             exited_with_value: _,
             field_error_form: _,

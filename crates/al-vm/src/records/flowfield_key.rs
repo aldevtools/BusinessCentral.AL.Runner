@@ -207,32 +207,16 @@ impl Session {
         Ok(Some(FLOWFIELD_KEY))
     }
 
-    /// The values of the stored fields that the lookups in the key of `rec` read, in the stored row of its primary key.
-    fn lookup_key_links(&mut self, rec: &Rec, t: &TableDef) -> Result<Vec<Value>, Signal> {
-        let mut links: Vec<usize> = Vec::new();
-        if let Some(fields) = t.keys.get(rec.borrow().key) {
-            let calc = self.calc_of(t);
-            for c in fields.iter().filter_map(|&p| calc(p)) {
-                links.extend(c.conds.iter().filter_map(|k| match k.value {
-                    al_ir::CalcValue::Field(p) | al_ir::CalcValue::UpperLimit(p) | al_ir::CalcValue::FieldFilter(p) => {
-                        Some(p)
-                    }
-                    al_ir::CalcValue::Const(_) | al_ir::CalcValue::Filter(_) => None,
-                }));
-            }
-        }
-        let cx = self.cx_for(rec, t)?;
-        let pk = Self::sql_key(rec, t, &rec.borrow().fields);
-        let stored = self
-            .store_for(rec)?
-            .get(&cx, t, &pk)
-            .map_err(|e| Signal::unsupported(format!("{e}")))?;
-        Ok(stored.map_or_else(Vec::new, |row| links.iter().map(|&p| row[p].clone()).collect()))
+    /// Whether `method` is the `Delete` that a trigger calls on `rec` while its `Validate` or `Modify` on a lookup key
+    /// runs (assumption `flowfield-lookup-key-order`). Outside a trigger it is refused.
+    pub(super) fn delete_in_lookup_write(&self, method: RecordOp, rec: &Rec) -> bool {
+        method == RecordOp::Delete && self.lookup_write.as_ref().is_some_and(|w| Rc::ptr_eq(w, rec))
     }
 
     /// `Validate` and `Modify` on a record with a measured lookup key, and `Copy` from such a record onto a record with a
-    /// FlowField key, `None` for any other record or method. A `Modify`
-    /// that changes a field the lookups read is refused: where the row then stands in the loop is not measured.
+    /// FlowField key, `None` for any other record or method. The mark stays on: the calls that triggers make on the
+    /// record meet it, and `Reset` or `SetCurrentKey` there give the record its new key for good. After a `Modify`, of
+    /// a field that a lookup reads too, the lookup value stays in the buffer as read and `Next` goes from it.
     pub(super) fn write_on_lookup_key(
         &mut self,
         method: RecordOp,
@@ -256,30 +240,10 @@ impl Session {
             return Ok(None);
         }
         assume(Assumption::FlowfieldLookupKeyOrder);
-        let modify = method == RecordOp::Modify;
-        let before = if modify {
-            self.lookup_key_links(rec, &t)?
-        } else {
-            Vec::new()
-        };
-        let flag = rec.borrow_mut().unpinned_buffer.take();
-        let r = self.record_op_inner(method, rec, args);
-        rec.borrow_mut().unpinned_buffer = flag;
-        let r = r?;
-        if modify {
-            let after = self.lookup_key_links(rec, &t)?;
-            if after.len() != before.len()
-                || !before
-                    .iter()
-                    .zip(&after)
-                    .all(|(a, b)| ops::compare(a, b).is_ok_and(|o| o.is_eq()))
-            {
-                return unsupported(
-                    "a Modify that changes a field a lookup in the key reads: where the row then stands in the order of the lookup values is not pinned",
-                );
-            }
-        }
-        Ok(Some(r))
+        let outer = self.lookup_write.replace(rec.clone());
+        let r = self.record_op_past_mark(method, rec, args);
+        self.lookup_write = outer;
+        r.map(Some)
     }
 
     /// `SetCurrentKey` on a temporary record with a Lookup FlowField first: BC cannot sort by it. With the answer used it answers

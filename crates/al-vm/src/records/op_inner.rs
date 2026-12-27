@@ -166,6 +166,17 @@ impl Session {
         if rec.borrow().unpinned_buffer.is_some() && !self.by_value_view_runs(method, rec)? {
             return self.unpinned_buffer_op(method, rec, args);
         }
+        self.record_op_past_mark(method, rec, args)
+    }
+
+    /// [`Self::record_op_inner`] past the check of `RecordState::unpinned_buffer`: for a method that runs while the mark
+    /// stays on, so that the calls its triggers make still meet it.
+    pub(super) fn record_op_past_mark(
+        &mut self,
+        method: RecordOp,
+        rec: &Rec,
+        args: &mut [Value],
+    ) -> Result<Value, Signal> {
         self.view_and_source_marks(method, rec, args)?;
         let t = self.table_reached(rec)?;
         let _operation = self.begin_operation_of(method, rec, args);

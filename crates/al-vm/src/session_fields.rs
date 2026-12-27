@@ -362,6 +362,8 @@ macro_rules! session_fields {
                 xp_link_hidden => |s: &Session| s.xp_link_hidden.is_empty(),
                 call_stack => |s: &Session| s.call_stack.is_empty(),
                 runner_frames => |s: &Session| s.runner_frames.is_empty(),
+                // Set around one Validate or Modify (records/flowfield_key.rs): None whenever no call runs.
+                lookup_write => |s: &Session| s.lookup_write.is_none(),
                 // Diagnostics of a refusal (`--explain`, the reason text): AL code cannot read `fault_site`, `fault_site_lost` or
                 // `error_finals`. An install routine the runner stopped clears them ([`Session::forget_refusal`]).
                 fault_site => |s: &Session| s.fault_site.is_empty(),
