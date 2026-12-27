@@ -107,13 +107,15 @@ impl Session {
 
     /// A move over the rows the page held when `CurrPage.SaveRecord` stored the line, which it has not read again. First reads
     /// them from the first one on until one is in the view, else it goes to the first row of the view (the a_*S, b_SSetRank and
-    /// b_NSSetRank0 cells). Next from the last but one of them, when the last one left the view, reads that row and stays (the
-    /// b_SSetRank cells); every other step onto a row that left the view is not measured and refused. `false`, before anything
-    /// ran: the moves of any other page answer.
+    /// b_NSSetRank0 cells); from the line of a page without OnAfterGetCurrRecord it reads nothing (the a_TR_*S cells). Next from
+    /// the last but one of them, when the last one left the view, reads that row and stays (the b_SSetRank cells); every other
+    /// step onto a row that left the view is not measured and refused. `false`, before anything ran: the moves of any other page
+    /// answer.
     fn move_over_kept_rows(&mut self, st: &St, line: &mut FilterLine, how: PageMethod) -> Result<bool, Signal> {
         let rec = self.page_rec(st);
         let held = super::held_keys(st);
-        if how == PageMethod::First && st.borrow().window.from_start {
+        let reads = line.cursor.is_some() || self.runs_row_trigger(st, "onaftergetcurrrecord");
+        if how == PageMethod::First && reads && st.borrow().window.from_start {
             let Some(first) = self.view_rows(&rec, 1)?.pop() else {
                 return Ok(false);
             };
