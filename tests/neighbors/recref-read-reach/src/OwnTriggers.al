@@ -1,4 +1,4 @@
-table 70102 "Watched OwnTriggers"
+table 70112 "Watched OwnTriggers"
 {
     fields { field(1; Code; Code[20]) { } }
     keys { key(PK; Code) { } }
@@ -20,13 +20,13 @@ table 70102 "Watched OwnTriggers"
     end;
 }
 
-table 70122 "Open OwnTriggers"
+table 70132 "Open OwnTriggers"
 {
     fields { field(1; Code; Code[20]) { } }
     keys { key(PK; Code) { } }
 }
 
-codeunit 70142 "Writes OwnTriggers"
+codeunit 70152 "Writes OwnTriggers"
 {
     [EventSubscriber(ObjectType::Table, Database::"Watched OwnTriggers", 'OnAfterInsertEvent', '', false, false)]
     local procedure Inserted(var Rec: Record "Watched OwnTriggers"; RunTrigger: Boolean)
@@ -38,7 +38,7 @@ codeunit 70142 "Writes OwnTriggers"
     end;
 }
 
-codeunit 70162 "Inst OwnTriggers"
+codeunit 70172 "Inst OwnTriggers"
 {
     Subtype = Install;
 

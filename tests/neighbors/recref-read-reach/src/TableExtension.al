@@ -1,4 +1,4 @@
-table 70103 "Watched TableExtension"
+table 70113 "Watched TableExtension"
 {
     fields { field(1; Code; Code[20]) { } }
     keys { key(PK; Code) { } }
@@ -9,13 +9,13 @@ tableextension 70180 "Ext TableExtension" extends "Watched TableExtension"
     fields { field(70100; Extra; Code[10]) { } }
 }
 
-table 70123 "Open TableExtension"
+table 70133 "Open TableExtension"
 {
     fields { field(1; Code; Code[20]) { } }
     keys { key(PK; Code) { } }
 }
 
-codeunit 70143 "Writes TableExtension"
+codeunit 70153 "Writes TableExtension"
 {
     [EventSubscriber(ObjectType::Table, Database::"Watched TableExtension", 'OnAfterInsertEvent', '', false, false)]
     local procedure Inserted(var Rec: Record "Watched TableExtension"; RunTrigger: Boolean)
@@ -27,7 +27,7 @@ codeunit 70143 "Writes TableExtension"
     end;
 }
 
-codeunit 70163 "Inst TableExtension"
+codeunit 70173 "Inst TableExtension"
 {
     Subtype = Install;
 

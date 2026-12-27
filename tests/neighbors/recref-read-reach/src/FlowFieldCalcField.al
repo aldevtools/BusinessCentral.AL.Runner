@@ -1,4 +1,4 @@
-table 70105 "Watched FlowFieldCalcField"
+table 70115 "Watched FlowFieldCalcField"
 {
     fields
     {
@@ -12,13 +12,13 @@ table 70105 "Watched FlowFieldCalcField"
     keys { key(PK; Code) { } }
 }
 
-table 70125 "Open FlowFieldCalcField"
+table 70135 "Open FlowFieldCalcField"
 {
     fields { field(1; Code; Code[20]) { } }
     keys { key(PK; Code) { } }
 }
 
-codeunit 70145 "Writes FlowFieldCalcField"
+codeunit 70155 "Writes FlowFieldCalcField"
 {
     [EventSubscriber(ObjectType::Table, Database::"Watched FlowFieldCalcField", 'OnAfterInsertEvent', '', false, false)]
     local procedure Inserted(var Rec: Record "Watched FlowFieldCalcField"; RunTrigger: Boolean)
@@ -30,7 +30,7 @@ codeunit 70145 "Writes FlowFieldCalcField"
     end;
 }
 
-codeunit 70165 "Inst FlowFieldCalcField"
+codeunit 70175 "Inst FlowFieldCalcField"
 {
     Subtype = Install;
 

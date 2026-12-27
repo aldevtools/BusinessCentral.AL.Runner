@@ -1,16 +1,16 @@
-table 70107 "Watched TemporaryRefTwoArgs"
+table 70117 "Watched TemporaryRefTwoArgs"
 {
     fields { field(1; Code; Code[20]) { } }
     keys { key(PK; Code) { } }
 }
 
-table 70127 "Open TemporaryRefTwoArgs"
+table 70137 "Open TemporaryRefTwoArgs"
 {
     fields { field(1; Code; Code[20]) { } }
     keys { key(PK; Code) { } }
 }
 
-codeunit 70147 "Writes TemporaryRefTwoArgs"
+codeunit 70157 "Writes TemporaryRefTwoArgs"
 {
     [EventSubscriber(ObjectType::Table, Database::"Watched TemporaryRefTwoArgs", 'OnAfterInsertEvent', '', false, false)]
     local procedure Inserted(var Rec: Record "Watched TemporaryRefTwoArgs"; RunTrigger: Boolean)
@@ -22,7 +22,7 @@ codeunit 70147 "Writes TemporaryRefTwoArgs"
     end;
 }
 
-codeunit 70167 "Inst TemporaryRefTwoArgs"
+codeunit 70177 "Inst TemporaryRefTwoArgs"
 {
     Subtype = Install;
 
