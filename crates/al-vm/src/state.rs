@@ -835,6 +835,9 @@ pub(crate) struct EventState {
     pub(crate) page_held: Vec<crate::page_held_bindings::PageHeld>,
     /// The pages that have an instance and may still run code (`page_held_bindings.rs`).
     pub(crate) pages_with_instance: Vec<std::rc::Weak<RefCell<crate::pages::PageState>>>,
+    /// The closed pages `pages_with_instance` dropped although a part list still holds them. Read only by
+    /// `Session::only_live_page_of_its_object`, which still counts them.
+    pub(crate) gone_parts: Vec<std::rc::Weak<RefCell<crate::pages::PageState>>>,
     /// The pages a Page variable's non-modal `Run` showed last (`page_held_bindings.rs`).
     pub(crate) page_var_runs: Vec<std::rc::Weak<RefCell<crate::pages::PageState>>>,
     /// What the Event Subscription table reports (calls handled, bound instances).
