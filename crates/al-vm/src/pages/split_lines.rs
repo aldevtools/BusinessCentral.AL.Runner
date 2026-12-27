@@ -28,6 +28,7 @@ use rust_decimal::Decimal as D;
 use rust_decimal::prelude::ToPrimitive;
 
 mod changes;
+mod hosts;
 mod moves;
 mod waiting;
 
@@ -242,8 +243,13 @@ impl Session {
             let from_row = Self::on_listed_row(st);
             lines = self.split_list(st, from_row)?;
             let s = st.borrow();
-            let still_empty = lines.rows.is_empty() && s.split.pinned.is_some() && matches!(s.split.rows[..], [None]);
+            let before = s.split.pinned;
+            let still_empty = lines.rows.is_empty() && before.is_some() && matches!(s.split.rows[..], [None]);
             lines.start_line(from_row || still_empty);
+            drop(s);
+            if self.split_keeps_pinned_rule(st) {
+                lines.pinned = self.split_pinned_start(st, before, false)?;
+            }
         }
         st.borrow_mut().split = lines;
         self.split_line_started_on(st, false)
@@ -272,6 +278,10 @@ impl Session {
             blank && placeholder && self.split_action_row_measured(st) && self.action_left_rec_on_row(st)?;
         let key = self.row_key(&self.page_rec(st))?;
         let mut lines = std::mem::take(&mut st.borrow_mut().split);
+        let kept_start = match self.split_keeps_pinned_rule(st) {
+            true => Some(self.split_pinned_start(st, lines.pinned, true)?),
+            false => None,
+        };
         let mut read = false;
         if lines.on_unstored_line() {
             lines.start_line(false);
@@ -292,6 +302,7 @@ impl Session {
             lines.start_line(true);
         }
         (lines.read_again, lines.first_value, lines.number) = (false, false, None);
+        lines.pinned = kept_start.unwrap_or(lines.pinned);
         st.borrow_mut().split = lines;
         self.split_room_at_new(st, read)?;
         Ok(true)
@@ -369,7 +380,8 @@ impl Session {
         };
         {
             let s = st.borrow();
-            if s.split.rows.is_empty() || s.split.next_to_negative() || !(quiet || in_view) {
+            let by_pins = self.split_keeps_pinned_rule(st);
+            if s.split.rows.is_empty() || s.split.next_to_negative() || !(quiet || in_view) || by_pins {
                 return Ok(());
             }
         }
@@ -423,7 +435,7 @@ impl Session {
             }
         }
         let rec = self.page_rec(st);
-        if !self.split_reads_unseen(st) || Self::reads_in_view_order(&rec) {
+        if !self.split_reads_unseen(st) || Self::reads_in_view_order(&rec) || !self.split_host_measured(st) {
             return Ok(());
         }
         let last = self.row_key(&rec)?.last().and_then(key_number);
@@ -451,7 +463,7 @@ impl Session {
                 st.borrow_mut().split.action_row = true;
                 return Ok(());
             }
-            false if self.split_kind_measured(st) => {}
+            false if self.split_host_measured(st) => {}
             _ => return self.split_line_stays(st),
         }
         let mut lines = self.split_list(st, false)?;
@@ -596,7 +608,7 @@ impl Session {
             return self.split_value_brings_changes(st, idx, false).map(drop);
         }
         let rec = self.page_rec(st);
-        if !matches!(self.takes_split_number(&rec), Ok(true)) {
+        if self.split_keeps_pinned_rule(st) || !matches!(self.takes_split_number(&rec), Ok(true)) {
             return Ok(());
         }
         let brought = self.split_value_brings_changes(st, idx, true)?;
@@ -618,11 +630,16 @@ impl Session {
         let rec = self.page_rec(st);
         let fixed = st.borrow_mut().split.number.take();
         if self.takes_split_number(&rec)? {
-            let number = match fixed {
-                Some(number) => Ok(number),
-                None => self.listed_number(st, &rec),
+            let number = if self.split_keeps_pinned_rule(st) {
+                self.split_number_by_pins(st, &rec)
+            } else {
+                let number = match fixed {
+                    Some(number) => Ok(number),
+                    None => self.listed_number(st, &rec),
+                };
+                self.mark_listed_number(st, &rec, &number)?;
+                number
             };
-            self.mark_listed_number(st, &rec, &number)?;
             let last = *self.table(&rec)?.keys[0].last().expect("a primary key");
             rec.borrow_mut().fields[last] = number?;
         }
@@ -683,27 +700,15 @@ impl Session {
             };
             pinned
         } else {
-            let ty = self.split_key_type(rec)?;
             let start = st.borrow().split.pinned;
-            match start {
-                None => false,
-                Some(PinnedStart { above, place }) => {
-                    let below = match above {
-                        Some(l) => {
-                            let after = FilterExpr::Gt(ops::convert(Value::Decimal(l), &ty)?);
-                            self.split_stored(rec, false, RecordOp::FindFirst, after)?
-                        }
-                        None => None,
-                    };
-                    let by_pins =
-                        split_formula(above, below, place, &ty).and_then(|n| ops::convert(Value::Decimal(n), &ty));
-                    match (number, &by_pins) {
-                        _ if place.0 > 1 && below.is_some() => false,
-                        (Ok(a), Ok(b)) => key_number(a) == key_number(b),
-                        (Err(_), Err(_)) => true,
-                        _ => false,
-                    }
-                }
+            let by_pins = match start {
+                Some(start) => self.split_pinned_number(rec, start)?,
+                None => None,
+            };
+            match (number, &by_pins) {
+                (Ok(a), Some(Ok(b))) => key_number(a) == key_number(b),
+                (Err(_), Some(Err(_))) => true,
+                _ => false,
             }
         };
         if !clean {

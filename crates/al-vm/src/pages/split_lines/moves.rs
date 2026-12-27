@@ -79,26 +79,6 @@ impl Session {
         waits || own && (self.split_reads_unseen(st) || self.split_page_registered(st))
     }
 
-    /// The page kinds the cells have (corpus pull request 2824): a List or a Worksheet the test opened, and a ListPart on a Card or
-    /// on a Document. The part of the Document is not measured over a temporary table.
-    pub(super) fn split_kind_measured(&self, st: &St) -> bool {
-        match self.page_type(st) {
-            Some(al_ir::PageType::List | al_ir::PageType::Worksheet) => st.borrow().host.is_none(),
-            Some(al_ir::PageType::Other(kind)) if kind == "listpart" => match self.split_host_type(st) {
-                Some(al_ir::PageType::Card) => true,
-                Some(al_ir::PageType::Document) => !self.page_rec(st).borrow().temporary,
-                _ => false,
-            },
-            _ => false,
-        }
-    }
-
-    /// The page type of the host of part `st`.
-    pub(super) fn split_host_type(&self, st: &St) -> Option<&al_ir::PageType> {
-        let host = st.borrow().host.as_ref().and_then(|(host, _)| host.upgrade())?;
-        self.page_type(&host)
-    }
-
     /// The untouched blank line is one that an action which left Rec on a stored row is measured on: a line `New()` started, and
     /// the line the page shows by itself or a move reached: on a List or a part over a stored table, and on a Worksheet whose
     /// list has no row (codeunits "ASN Numbering Rec Untouched" and "ASN Numbering Temporary" there).
@@ -111,7 +91,7 @@ impl Session {
             true => no_row,
             false => !self.page_rec(st).borrow().temporary,
         };
-        self.split_kind_measured(st) && (by_new || shown_line_measured)
+        self.split_host_measured(st) && (by_new || shown_line_measured)
     }
 
     /// An action ran on a page kind or a blank line that is not measured: the line stays below the row it was started on, above

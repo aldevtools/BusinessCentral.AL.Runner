@@ -1,8 +1,8 @@
 //! The rows code stores, deletes or renames, noted for the AutoSplitKey pages that list them (`waiting.rs` says what the client
 //! makes of them).
 //!
-//! A page registers when it opens (`split_page_opened`) if the cells measured one like it: it is of their page kinds, its
-//! primary key ends in an Integer or a BigInteger, and it declares no trigger or property but theirs (`split_page_learns`). The store writes ask twice:
+//! A page registers when it opens (`split_page_opened`) if the cells measured one like it (hosts.rs) and its primary key ends in
+//! an Integer or a BigInteger (`split_page_learns`). The store writes ask twice:
 //! `split_rows_will_change` before the write, so that a page without a waiting change lists its rows as they were, and
 //! `split_rows_changed` after one that succeeded. A write no page listens to costs one look at an empty list, and one of a row
 //! outside the view of a page (`split_may_list`) one look at its filters.
@@ -18,17 +18,8 @@
 use super::waiting::Call;
 use super::*;
 
-/// The triggers and properties of the pages the cells measured (corpus pull request 2824); `onaftergetcurrrecord` is for
-/// `SplitLines::walk_reading_rows`. `oninsertrecord` runs in the page's own save, which is not noted: measured on a part whose
-/// field OnValidate deletes the row the line was started below (BC 28.5, standalone app of `split_part_second_control_xrec.rs`).
-const MEASURED_TRIGGERS: &[&str] = &[
-    "onaftergetrecord",
-    "onnewrecord",
-    "onopenpage",
-    "onaftergetcurrrecord",
-    "oninsertrecord",
-];
-const MEASURED_PROPERTIES: &[&str] = &["autosplitkey", "delayedinsert"];
+/// The properties of the measured pages that code changed rows behind: none has a SourceTableView or a temporary table.
+const REGISTERED_PROPERTIES: &[&str] = &["autosplitkey", "delayedinsert"];
 
 /// Whether the changes code makes are noted in the list of a page.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -157,8 +148,8 @@ impl Session {
     fn split_page_learns(&mut self, st: &St) -> bool {
         self.has_auto_split_key(st)
             && self.has_source(st)
-            && self.split_kind_measured(st)
-            && self.page_declares_within(st, MEASURED_TRIGGERS, MEASURED_PROPERTIES)
+            && self.split_host_measured(st)
+            && self.page_declares_within(st, hosts::STORED_TRIGGERS, REGISTERED_PROPERTIES)
             && matches!(
                 self.split_key_type(&self.page_rec(st)),
                 Ok(RtType::Integer | RtType::BigInteger)
