@@ -5,7 +5,7 @@
 # at 250 lines or fewer, delete the row. Never raise a cap or add a row: extract steps into functions
 # of their own. Owner decides otherwise.
 "crates/al-builtins/src/ops.rs::arith_general" = 261
-"crates/al-deps/src/artifact.rs::load_with_artifacts" = 406
+"crates/al-deps/src/artifact.rs::load_with_artifacts" = 371
 "crates/alrunner-cli/src/args.rs::parse" = 403
 "crates/alrunner-cli/src/run.rs::test_inner" = 1288
 "crates/al-sema/src/check/infer.rs::infer" = 472

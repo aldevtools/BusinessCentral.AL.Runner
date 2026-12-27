@@ -1563,11 +1563,18 @@ extra_apps = [{{ id = "{ENV_APP_ID}", name = "Harness Env Lib" }}]
 /// the env app as a package folder. No app of the root declares a Microsoft app; the platform layer (`System.app`) still
 /// comes from the cache (ADR-084 decision 2).
 fn cli_env(root: &Path, args: &[&str]) -> (i32, String, String) {
+    let lib = root.join("env-lib");
+    let mut all = vec!["--deps", lib.to_str().unwrap()];
+    all.extend_from_slice(args);
+    cli_27(root, &all)
+}
+
+/// [`cli_env`] without the env app: no folder of the run holds it.
+fn cli_27(root: &Path, args: &[&str]) -> (i32, String, String) {
     let out = Command::new(env!("CARGO_BIN_EXE_al-test-cli"))
         .arg("--root")
         .arg(root)
-        .args(["--bc-version", "27", "--no-download", "--deps"])
-        .arg(root.join("env-lib"))
+        .args(["--bc-version", "27", "--no-download"])
         .args(args)
         .output()
         .unwrap();
@@ -1581,6 +1588,15 @@ fn cli_env(root: &Path, args: &[&str]) -> (i32, String, String) {
 // A suite with `extra_apps` (the corpus testlibraries app: corpus .github/workflows/ci.yml, job test-testlibraries) runs
 // in an environment of its own: the apps are installed for its tests and not for the main app's. One report and one
 // JUnit file per app, as for any suite.
+#[test]
+fn an_extra_app_that_is_not_found_stops_the_run() {
+    let root = root_with_an_environment_suite();
+    let (code, out, err) = cli_27(root.path(), &[]);
+    assert_eq!(code, 2, "{out}\n{err}");
+    assert!(err.contains("Harness Env Lib"), "{out}\n{err}");
+    assert!(!out.contains("env: 1/1 pass"), "{out}");
+}
+
 #[test]
 fn a_suite_with_extra_apps_runs_in_its_own_environment() {
     let root = root_with_an_environment_suite();
