@@ -527,11 +527,12 @@ fn only_measured_locking_read_steps_run() {
             "H.MakeStaleOne(Row); R.ReadIsolation := IsolationLevel::UpdLock; R.Get('A'); H.Finish(Row, 'DB:RecordChanged');",
             "pass",
         ),
-        // Whether a RepeatableRead Get of the buffer's own row is row contact is not measured.
+        // corpus PR 2938, RECStaleMxOps.Codeunit.al own-row RepeatableRead cells: a Get of the buffer's own row is no
+        // row contact.
         (
             "OneCommitRepeatableReadGetOwnRow",
             "H.MakeStaleOne(Row); R.ReadIsolation := IsolationLevel::RepeatableRead; R.Get('A'); H.FinishTrue(Row, 'DB:RecordChanged');",
-            "refused",
+            "pass",
         ),
         // Another read or lock beside the one locking read.
         // FindSet(true) locks its read; no cell has it on another table beside a locking read.

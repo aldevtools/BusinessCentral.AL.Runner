@@ -48,6 +48,10 @@ pub(crate) struct LockingReadNote {
     /// case or with key values left out is classed by the row it searched: a Get, or a FindSet or FindFirst whose only
     /// filter is a `SetRange(Field, Value)` on the table's one primary key field. None when it found no row.
     key: Option<Vec<Value>>,
+    /// The arguments a Get was given. [`Session::pinned_shape`] classes a Get by these, so that one written as a RecordId, in
+    /// another case or with a key value left out keeps the clean answer the pinned "other row" case gives it. BC answers a
+    /// Get of the buffer's own row in these forms with the same error (corpus PR 2938).
+    asked: Option<Vec<Value>>,
     /// The record had no filter and no MarkedOnly.
     unfiltered: bool,
     marked_only: bool,
@@ -128,6 +132,7 @@ impl Session {
             level: r.read_isolation.assigned(),
             form,
             key,
+            asked: (form == LockingRead::Get).then(|| args.to_vec()),
             unfiltered: r.filters.is_empty() && !r.marked_only,
             marked_only: r.marked_only,
             found,
@@ -215,7 +220,7 @@ impl Session {
         };
         let another_row = |k: &[Value]| !same_key(k, pk) && other_row.is_none_or(|w| !same_key(k, w));
         let own_table = mine(read.table, &read.company);
-        let read_of = match (read.form, &read.key) {
+        let read_of = match (read.form, read.asked.as_ref().or(read.key.as_ref())) {
             (LockingRead::Get, Some(k)) if own_table && same_key(k, pk) => PinnedRead::GetOwnRow,
             (LockingRead::Get, Some(k)) if own_table && another_row(k) => PinnedRead::GetOtherRow,
             (LockingRead::FindSet, Some(k)) if own_table && another_row(k) => PinnedRead::FindSetOtherRow,
@@ -264,10 +269,10 @@ fn measured_step(r: &LockingReadNote, own: bool, pk: &[Value]) -> bool {
     let updlock = r.level == ISOLATION_UPDLOCK;
     let other_row = r.key.as_deref().is_some_and(|k| !same_key(k, pk));
     match (r.form, own) {
-        // UpdLock: `ro`, `rs`, `kg` and "CRT Stale Lock Elsewhere Tests" GetByKey. RepeatableRead: another row of the own
-        // table only ("CRT Stale ReadIsolation Tests" OwnModify_RepeatableRead_GetOtherRow); whether such a Get of the
-        // buffer's own row is row contact is not measured.
-        (LockingRead::Get, true) => updlock || other_row,
+        // Both levels, the buffer's own row included, by plain key, RecordId, lower case or short key (corpus PR 2938,
+        // `rs`, `OwnRow_*`); `ro`, `kg` and "CRT Stale Lock Elsewhere Tests" GetByKey under UpdLock, and "CRT Stale
+        // ReadIsolation Tests" OwnModify_RepeatableRead_GetOtherRow.
+        (LockingRead::Get, true) => true,
         (LockingRead::Get, false) => updlock,
         // `kr`, FilteredFind, `kp`: the other table, at both levels.
         (LockingRead::FindFirst, false) => true,
