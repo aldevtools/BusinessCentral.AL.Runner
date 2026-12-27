@@ -97,3 +97,9 @@ G1W Tests::Linked_KeyAft	ASSUMED group-one-filter-forms-other-variable,xmlport-l
 G1W Tests::Linked_SetKey_SecondPass	ASSUMED group-one-filter-forms-other-variable,xmlport-linked-pass-view (corpus PR 2583, RECFG1MovedRow.Codeunit.al: SecondPass_TabLF_OO)
 G1W Tests::Linked_Reset_DropsLink	ASSUMED group-one-filter-forms-other-variable,xmlport-linked-pass-view (corpus PR 2583, RECFG1MovedRow.Codeunit.al: LinkDropped_TabLF_OO)
 G1W Tests::Linked_Clear_DropsLink	ASSUMED group-one-filter-forms-other-variable,xmlport-linked-pass-view (corpus PR 2583, RECFG1MovedRow.Codeunit.al: LinkDropped_TabLF_OO)
+G1E Tests::Break_BelowRootEndsDocument	ASSUMED group-one-filter-forms-other-variable (corpus PR 2583, "REC FG1 R10 Element Row Tests" Break_*)
+G1E Tests::Break_EndsContentOfParent	ASSUMED group-one-filter-forms-other-variable (corpus PR 2583, "REC FG1 R10 Element Row Tests" Break_SetKey)
+G1E Tests::Order_OverridesSetTableView	ASSUMED group-one-filter-forms-other-variable (corpus PR 2583, "REC FG1 R10 Element Row Tests" Linked_DescV_None and the order view cells)
+G1E Tests::Order_OverridesSetTableView_Linked	ASSUMED group-one-filter-forms-other-variable (corpus PR 2583, "REC FG1 R10 Element Row Tests" Linked_DescV_None)
+G1W Tests::Unlinked_KeySetInPreTrigger_ThirdPass	ASSUMED group-one-filter-forms-other-variable (corpus PR 2583, "REC FG1 R10 Element Row Tests" NoBreak_SetKey)
+G1W Refused Tests::KeptAsMain_KeySetInPreTriggerOfEveryPass	REFUSED XmlPort export of table element C (no LinkTable, below another table element): a key or direction other than at the first pass

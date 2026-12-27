@@ -325,20 +325,6 @@ codeunit 98016 "G1W Tests"
     Subtype = Test;
 
     [Test]
-    procedure KeptAsMain_KeySetInPreTriggerOfEveryPass()
-    var
-        L: Codeunit "G1W Log";
-        V: XmlPort "G1W Pre Key Every";
-        Blob: Record "G1C Blob" temporary;
-        Os: OutStream;
-    begin
-        L.Start('', 3, false);
-        Blob.Data.CreateOutStream(Os);
-        V.SetDestination(Os);
-        V.Export();
-    end;
-
-    [Test]
     procedure Text_Next()
     begin
         TextCell('Next', 'row10 row30 after30.1.1.1(|Id|Yes) post30.1.1.1');
@@ -457,5 +443,24 @@ codeunit 98016 "G1W Tests"
         V.SetDestination(Os);
         V.Export();
         L.Saw(Expected);
+    end;
+}
+
+codeunit 98021 "G1W Refused Tests"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure KeptAsMain_KeySetInPreTriggerOfEveryPass()
+    var
+        L: Codeunit "G1W Log";
+        V: XmlPort "G1W Pre Key Every";
+        Blob: Record "G1C Blob" temporary;
+        Os: OutStream;
+    begin
+        L.Start('', 3, false);
+        Blob.Data.CreateOutStream(Os);
+        V.SetDestination(Os);
+        V.Export();
     end;
 }
