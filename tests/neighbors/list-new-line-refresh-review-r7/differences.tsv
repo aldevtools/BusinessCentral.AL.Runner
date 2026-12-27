@@ -32,3 +32,7 @@ HR Above Tests::NextFromTheStoredRowAfterAnInsertThatSortsLast	REFUSED CurrPage.
 HR Above Tests::PreviousAfterAnInsertInTheMiddle	REFUSED CurrPage.Update on a page that shows no row
 HR Above Tests::PreviousFromTheTopHeldRowWith100RowsAbove	REFUSED CurrPage.Update on a page that shows no row
 HR Above Tests::PreviousFromTheTopHeldRowWith41RowsAbove	REFUSED CurrPage.Update on a page that shows no row
+HR Above Tests::FirstAfterADeleteAllOfTheStoredRow	ASSUMED list-header-filter-new-line (corpus PR 2937) one DeleteAll of a filtered record removes the stored row alone (the v_TDown and v_NTDown cells, a local standalone run)
+HR Above Tests::FirstAfterADeleteAllThatAlsoRemovesARowOutsideTheView	REFUSED CurrPage.Update on a page that shows no row
+HR Above Tests::FirstAfterADeleteAllThatRemovesNoRow	REFUSED CurrPage.Update on a page that shows no row
+HR Above Tests::FirstAfterADeleteAllTrueOfTheStoredRow	REFUSED CurrPage.Update on a page that shows no row
