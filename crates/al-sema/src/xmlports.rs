@@ -786,6 +786,9 @@ fn declared_occurs(layout: &Layout, i: usize) -> (bool, bool, Option<bool>) {
 ///   (corpus:xmlport:"LT QR XP Containers", QR_Export_*, QR_Import_*);
 /// - a table element below a text element: MinOccurs Zero, MaxOccurs Unbounded; a field element: MaxOccurs Once (the same file,
 ///   corpus:xmlport:"LT QR XP Containers").
+///
+/// Where `MaxOccurs = Once` is refused below a table element or on a root table element, BC's trigger order is measured (corpus PR
+/// 2583) and the written document is not: al-runner issue 12191.
 fn occurs_refusal(layout: &Layout, i: usize) -> Option<String> {
     use ir::XmlNodeKind as K;
     let raw = &layout.nodes[i];

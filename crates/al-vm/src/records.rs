@@ -282,7 +282,7 @@ pub(crate) const XP_BUFFER_AFTER_EXPORT: &str = "the table element record's buff
 /// or more rows with export triggers: only the first row is written (corpus:"LT QR XP Container Tests" TS_Again_TrMember on branch
 /// al-runtime-rs-staging-pub-ts), the row the record holds afterwards is not pinned (generic rules,
 /// [`Session::unpinned_buffer_op`]).
-pub(crate) const XP_ROW_AFTER_ONCE: &str = "the row a MaxOccurs = Once table element record holds after an export of three or more rows with export triggers, or below another table element without LinkTable, is not pinned";
+pub(crate) const XP_ROW_AFTER_ONCE: &str = "the row a MaxOccurs = Once table element record holds after an export of three or more rows with export triggers, below another table element without LinkTable, or with LinkTable after a change of filter group 1, is not pinned";
 
 /// The `RecordState::unpinned_buffer` reason, while an export runs, of a table element record with LinkTable, no LinkFields and
 /// MaxOccurs = Once below another table element after a pass that found two or more rows: only the first row is written

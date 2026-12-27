@@ -342,7 +342,7 @@ xmlport 60005 "G1C Linked Once"
                     trigger OnAfterGetRecord()
                     var S: Codeunit "G1C Set";
                     begin
-                        S.Acts('dec35');
+                        S.Acts('unflag');
                     end;
                 }
             }
@@ -507,7 +507,7 @@ codeunit 60100 "G1C Cells"
     procedure Xml_Linked_Once_Changed()
     var V: XmlPort "G1C Linked Once"; P: Record "G1C Par"; Blob: Record "G1C Blob" temporary; Os: OutStream;
     begin
-        Start('flag'); P.Id := 1; P.Flag := true; P.Insert();
+        Rows3(); P.Id := 1; P.Flag := true; P.Insert();
         Blob.Data.CreateOutStream(Os); V.SetDestination(Os); V.Export();
     end;
 
@@ -546,7 +546,7 @@ fn pages_reports_and_xml_ports_give_the_measured_cells_over_another_variable_s_s
         .filter(|(name, outcome)| match name.as_str() {
             // A form without a cell, over filters an earlier read took from the set: not read.
             "Rep_OwnSetToTime" => !matches!(outcome, Outcome::NotRun(why) if why.contains("filter group 1")),
-            "Xml_Linked_Once_Changed" => !matches!(outcome, Outcome::NotRun(why) if why.contains("Once")),
+            "Xml_Linked_Once_Changed" => !matches!(outcome, Outcome::NotRun(why) if why.contains("LinkTable after a change")),
             _ => *outcome != Outcome::Pass,
         })
         .collect();
