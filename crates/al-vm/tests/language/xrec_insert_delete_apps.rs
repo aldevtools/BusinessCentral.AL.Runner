@@ -456,7 +456,7 @@ fn two_extensions_of_one_app_on_one_trigger_of_a_microsoft_table_run_in_app_orde
     assert_eq!(log, "B=CALLER;D=CALLER;C=CALLER;M1=CALLER;M2=CALLER;");
 }
 
-/// The measured layout (one declaring extension per app) on table 36 of Base Application's app id runs in the cells' order,
+/// One declaring extension per app on table 36 of Base Application's app id runs in the cells' order,
 /// app by dependency (XRecMsTablesTests.al:109-612, assumption `xrec-insert-delete-call`).
 #[test]
 fn one_declaring_extension_per_app_on_base_applications_table_runs_in_app_order() {
