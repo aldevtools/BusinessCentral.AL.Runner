@@ -199,3 +199,42 @@ fn each_new_session_has_a_larger_id() {
         assert!(test < got[0] && got.windows(2).all(|w| w[0] < w[1]), "{event}: {out}");
     }
 }
+
+/// An error of a subscriber of any of the four events takes back what is pending, also when the subscriber wrote no row
+/// (measured on BC 28.5, al-runner pull request 12131: the same for all four events; assumption
+/// `started-session-company-open`).
+#[test]
+fn a_subscriber_error_takes_back_isolated_storage_without_a_row() {
+    let starter = "codeunit 50949 Iso {
+        procedure Start(): Text var Id: Integer; A: Boolean; V: Text; begin
+            IsolatedStorage.Set('old', 'old'); Commit();
+            A := StartSession(Id, Codeunit::Started);
+            if not IsolatedStorage.Get('old', V) then V := 'gone';
+            exit(Format(A, 0, 9) + ':' + Format(IsolatedStorage.Contains('k'), 0, 9) + ':' + V
+                + ':' + Format(IsolatedStorage.Contains('kept'), 0, 9));
+        end;
+    }";
+    for event in EVENTS {
+        // The open fails for the first two events; the two others swallow the error.
+        let ok = matches!(event, "OnAfterLogin" | "OnCompanyOpenCompleted");
+        for (body, expected) in [
+            ("IsolatedStorage.Set('k', 'v'); Error('boom');", "false:old:false"),
+            ("IsolatedStorage.Delete('old'); Error('boom');", "false:old:false"),
+            ("IsolatedStorage.Set('old', 'new'); Error('boom');", "false:old:false"),
+            (
+                "IsolatedStorage.Set('kept', 'v'); Commit(); IsolatedStorage.Set('k', 'v'); Error('boom');",
+                "false:old:true",
+            ),
+        ] {
+            let src = format!("{BASE} {starter} {}", four(event, body).concat());
+            let apps: [App<'_>; 2] = [("S", &[], SYSTEM_INITIALIZATION, false), ("A", &[0], &src, true)];
+            let ids = [al_ir::SYSTEM_APPLICATION_APP_ID.to_string(), "app1".to_string()];
+            let mut s = session_of(program_with_ids(&ids, &apps));
+            assert_eq!(
+                call_of(&mut s, "Iso", "Start"),
+                format!("{ok}:{expected}"),
+                "{event} {body}"
+            );
+        }
+    }
+}

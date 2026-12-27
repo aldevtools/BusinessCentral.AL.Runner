@@ -243,8 +243,8 @@ impl Session {
             .collect();
         self.add_storage_calls(&before.storage_calls);
         self.add_storage_calls(&storage_calls);
-        // Before the marks: a row the error takes back is no reader's.
-        if opened == Opened::Failed && self.store.has_uncommitted() {
+        // Before the marks: a write the error takes back is no reader's.
+        if opened == Opened::Failed && self.writes_pending() {
             self.rollback_failed_run();
         }
         // A test sees of the open what it left: the rows, the globals of the SingleInstance codeunits and the filters in filter
@@ -319,7 +319,7 @@ impl Session {
     /// The session as it was before the open: its data, also what a subscriber committed, and the state a new session starts with
     /// ([`Session::park_session`]).
     fn undo_started_open(&mut self, before: Before) {
-        let (store, demo_written, tasks) = before.saved;
+        let (store, demo_written, tasks, _) = before.saved;
         self.store.restore(store);
         self.store.watch_put_back(before.watch);
         self.add_storage_calls(&before.storage_calls);

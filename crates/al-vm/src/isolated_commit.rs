@@ -28,8 +28,14 @@ use crate::tasks::TaskIds;
 use al_builtins::assumptions::{Assumption, assume};
 use al_data::memory::MemStore;
 
-/// The store, the demo writes and the tasks an isolated subscriber's error puts back.
-pub(crate) type Saved = (MemStore, DemoWritten, TaskIds);
+/// Isolated storage by (app, key with scope), as `Session::isolated_storage` holds it.
+type IsolatedStore = std::collections::HashMap<(String, String), (String, bool, bool)>;
+
+/// The store, the demo writes and the tasks an isolated subscriber's error puts back; in the company open of a started
+/// session also isolated storage (corpus-pr2924:"LT SIE Tests" states that uncommitted writes go back; al-runner pull
+/// request 12131 measured isolated storage on BC 28.5, assumption `started-session-company-open`). Elsewhere isolated storage
+/// is not measured and stays.
+pub(crate) type Saved = (MemStore, DemoWritten, TaskIds, Option<IsolatedStore>);
 
 /// One isolated subscriber invocation that runs (`EventState::isolated_subscribers`).
 pub(crate) struct IsolatedFrame {
@@ -52,7 +58,13 @@ pub(crate) struct IsolatedFrame {
 impl Session {
     /// What an isolated subscriber's error puts back, taken now.
     pub(crate) fn isolated_subscriber_save(&self) -> Saved {
-        (self.store.clone(), self.demo_written.clone(), self.tasks.save())
+        let isolated = (self.opening_company && self.background_session).then(|| self.isolated_storage.clone());
+        (
+            self.store.clone(),
+            self.demo_written.clone(),
+            self.tasks.save(),
+            isolated,
+        )
     }
 
     /// An isolated subscriber is about to be called, with the save `raise_to_subscribers` took when it isolated it
