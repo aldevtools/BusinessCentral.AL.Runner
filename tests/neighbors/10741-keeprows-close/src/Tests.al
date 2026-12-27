@@ -139,4 +139,21 @@ codeunit 70506 "NB KR Tests"
         Host.Close();
         Error('close [%2] open %1', Log, Walker.Take());
     end;
+
+    [Test]
+    procedure OnOpenPageFindLast()
+    var
+        Host: TestPage "NB KR Last Card";
+        Log: Text;
+    begin
+        Initialize(1, true);
+        Host.OpenView();
+        Host.Close();
+        Walker.Take();
+        Host.OpenView();
+        Log := Walker.Take();
+        Walker.Take();
+        Host.Close();
+        Error('close [%2] open %1', Log, Walker.Take());
+    end;
 }

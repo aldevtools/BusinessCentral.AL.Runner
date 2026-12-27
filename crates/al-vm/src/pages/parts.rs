@@ -70,7 +70,7 @@ impl Session {
         st.borrow_mut().onopenpage_left_a_row = false;
         st.borrow_mut().onopenpage_asked_one_update = false;
         st.borrow_mut().close_reads_part_row = false;
-        st.borrow_mut().first_read_found_the_row = false;
+        st.borrow_mut().first_read_on_the_first_row = false;
         st.borrow_mut().part_first_fill = None;
         st.borrow_mut().part_reached_by_code = false;
         st.borrow_mut().open_read_asks.clear();

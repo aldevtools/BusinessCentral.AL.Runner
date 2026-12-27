@@ -346,8 +346,11 @@ impl Session {
         });
         if forward {
             // Asked before the read, after the host's procedure ran: it may have emptied the rows the read inserts again.
-            let kept = self.rec_on_a_stored_row(part)?;
-            part.borrow_mut().first_read_found_the_row = kept;
+            let kept = self.rec_on_a_stored_row(part)? && {
+                let rec = self.page_rec(part);
+                self.on_first_row_of_view(&rec)?
+            };
+            part.borrow_mut().first_read_on_the_first_row = kept;
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::OpenEditPartSecondRead);
         }
         Ok(forward)
@@ -375,7 +378,7 @@ impl Session {
     }
 
     /// At the end of the open of `host`, whose read asked no part's `Update`: on a Card opened by OpenView with one host row,
-    /// whose part's OnOpenPage left Rec on a row and whose procedure kept the rows, the host's Close reads the part's row
+    /// whose part's OnOpenPage left Rec on the first row and whose procedure kept the rows, the host's Close reads the part's row
     /// (corpus-pr2747:"PAG AM After Moves Tests"/OpenView_Card_FindFirstKeepRows_NoUpdate_Close `close` `R30;`). No other
     /// shape was measured.
     pub(super) fn note_part_read_without_ask(&mut self, host: &St) -> Result<(), Signal> {
@@ -386,7 +389,7 @@ impl Session {
         {
             let p = part.borrow();
             if !p.onopenpage_left_a_row
-                || !p.first_read_found_the_row
+                || !p.first_read_on_the_first_row
                 || p.updates_asked != 0
                 || p.refresh.asked()
                 || p.cursor != Cursor::Row

@@ -277,3 +277,92 @@ page 70505 "NB KR Plus"
         CurrPage.Lines.Page.Ask('G');
     end;
 }
+
+page 70507 "NB KR Last Part"
+{
+    PageType = ListPart;
+    SourceTable = "NB KR Row";
+    SourceTableTemporary = true;
+    Editable = false;
+    InsertAllowed = false;
+    DeleteAllowed = false;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("Day No."; Rec."Day No.") { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        No: Integer;
+    begin
+        for No := 28 to 32 do begin
+            Rec.Init();
+            Rec.Day := Walker.DayOf(No);
+            Rec."Day No." := No;
+            Rec.Insert();
+        end;
+        Rec.FindLast();
+        Walker.Add('O' + Format(Walker.DayNo(Rec.Day)));
+    end;
+
+    trigger OnFindRecord(Which: Text): Boolean
+    begin
+        exit(Walker.Find(Rec, Pos, Which));
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    begin
+        exit(Walker.Next(Rec, Pos, Steps));
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Pos := Rec.Day;
+        Walker.Add('R' + Format(Walker.DayNo(Rec.Day)));
+    end;
+
+    var
+        Walker: Codeunit "NB KR Walker";
+        Pos: Date;
+
+    procedure Ask(Who: Text)
+    var
+        i: Integer;
+    begin
+        Walker.Add('U(' + Who + ')');
+        if not Walker.KeepsRows() then
+            Rec.DeleteAll();
+        for i := 1 to Walker.AskedUpdates() do
+            CurrPage.Update(Walker.AskedSaves());
+    end;
+}
+
+page 70508 "NB KR Last Card"
+{
+    PageType = Card;
+    SourceTable = "NB KR Host Row";
+    InsertAllowed = false;
+    DeleteAllowed = false;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            field(Code; Rec.Code) { ApplicationArea = All; }
+            part(Lines; "NB KR Last Part") { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    begin
+        CurrPage.Lines.Page.Ask('G');
+    end;
+}
