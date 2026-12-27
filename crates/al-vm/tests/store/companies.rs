@@ -241,10 +241,11 @@ fn selected_backup_writes_are_isolated_by_company_and_rollback_restores_rows() {
 }
 
 #[test]
-fn selected_backup_rows_block_renaming_a_shared_parent() {
-    // the file header of corpus:"Test Company Rename Cascade".
+fn renaming_a_shared_parent_walks_the_selected_backup_companies() {
+    // Corpus PR 2687, codeunit "WB7 Rename Cascade Tests" SharedParent_Plain_ChildrenBoth: BC rewrites the related rows of
+    // every company (assumption `rename-shared-row-walks-every-company`).
     let result = run_with_selected_backup("P.Id := 1; P.Insert(); Commit(); P.Get(1); P.Rename(2); exit(1);");
-    assert!(matches!(result, Err(Signal::Unsupported(_))), "{result:?}");
+    assert!(matches!(result, Ok(Value::Integer(1))), "{result:?}");
 }
 
 #[test]
