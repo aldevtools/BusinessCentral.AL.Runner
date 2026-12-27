@@ -198,6 +198,8 @@ fn events_not_as_new_rows(e: &EventState) -> Vec<Read> {
         login_bindings: _,
         page_held,
         pages_with_instance,
+        // Read only by the `CurrPage.Run()` gate, and only to refuse the pinned serve.
+        gone_parts: _,
         page_var_runs,
         event_stats,
         publish_frame,

@@ -1,1 +1,0 @@
-Speed only, no result changes: BigInteger arithmetic, the call stack mark search and stream writes; equivalence tests in al-builtins, and corpus codeunit 95042 passes 9/9 on the three majors.
