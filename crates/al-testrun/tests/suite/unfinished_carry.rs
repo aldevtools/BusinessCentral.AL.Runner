@@ -392,3 +392,62 @@ codeunit 50933 "UC Sequence Reader"
         }
     }
 }
+
+// A test that ran to its end before the first one that did not did on BC what it did here. Only the routines from that
+// one on can leave otherwise.
+#[test]
+fn what_ran_to_its_end_before_the_stop_is_known() {
+    let store =
+        "IsolatedStorage.Set('UCKEY', 'v', DataScope::Module); IsolatedStorage.Delete('UCKEY', DataScope::Module);";
+    let row = "P.K := 'A'; P.Insert(); P.Delete();";
+    let draws = "D.Insert();";
+    let fails = "Error('no');";
+    let cases = [
+        (store, fails, "ReadsStore", false),
+        (fails, store, "ReadsStore", true),
+        (row, fails, "ReadsRow", true),
+        (fails, row, "ReadsRow", true),
+        (draws, fails, "ReadsSequence", false),
+        (fails, draws, "ReadsSequence", false),
+    ];
+    for (first, second, reader, not_known) in cases {
+        let src = format!(
+            r#"
+table 50940 "UC Plain" {{ fields {{ field(1; K; Code[20]) {{ }} }} keys {{ key(PK; K) {{ }} }} }}
+table 50941 "UC Drawing" {{ fields {{ field(1; K; Code[20]) {{ }} }} keys {{ key(PK; K) {{ }} }} }}
+codeunit 50940 "UC Drawer"
+{{
+    [EventSubscriber(ObjectType::Table, Database::"UC Drawing", 'OnAfterInsertEvent', '', false, false)]
+    local procedure Draw(var Rec: Record "UC Drawing")
+    var N: BigInteger;
+    begin
+        if Rec.K = 'DRAW' then N := NumberSequence.Next('UCSEQ', false);
+    end;
+}}
+codeunit 50941 "Stops Early"
+{{
+    Subtype = Test;
+    RequiredTestIsolation = Disabled;
+    [Test] procedure First() var P: Record "UC Plain"; D: Record "UC Drawing"; begin {first} end;
+    [Test] procedure Second() var P: Record "UC Plain"; D: Record "UC Drawing"; begin {second} end;
+}}
+codeunit 50942 "UC Reader"
+{{
+    Subtype = Test;
+    [Test] procedure ReadsStore() begin if IsolatedStorage.Contains('UCKEY', DataScope::Module) then Error('kept'); end;
+}}
+codeunit 50943 "UC Row Reader"
+{{
+    Subtype = Test;
+    [Test] procedure ReadsRow() var P: Record "UC Plain"; begin if not P.IsEmpty() then Error('rows'); end;
+}}
+codeunit 50944 "UC Number Reader"
+{{
+    Subtype = Test;
+    [Test] procedure ReadsSequence() begin if NumberSequence.Exists('UCSEQ', false) then Error('kept'); end;
+}}"#
+        );
+        let o = run(&src, None, &hub());
+        assert_eq!(held_back(&o, reader), not_known, "{first} / {second}: {o:?}");
+    }
+}

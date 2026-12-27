@@ -830,6 +830,8 @@ fn run_codeunit_inner(
     let changes_from = session.store_mut().change_counter();
     let row_versions_from = session.row_versions_handed_out();
     let carried_from = carries.then(|| (session.capture_codeunit_start(), session.rollbacks_made()));
+    // Set when the OnRun trigger is refused (`carry_disabled`).
+    let mut on_run_stopped = false;
     // Under runner 130450 what the OnRun trigger writes reaches the later codeunits (`Scratch::onrun_carry`).
     let onrun_from = (scratch.onrun_carry && !execute).then(|| session.capture_baseline());
     let mut onrun_left: Option<Carried> = None;
@@ -1020,6 +1022,7 @@ fn run_codeunit_inner(
                 // A single instance keeps what it wrote.
                 session.take_marks_for_later();
                 on_run_refused = Some(why);
+                on_run_stopped = true;
             }
         }
         let (checkpoint, mut sequences) = start_isolation(session, isolation, (measured_runner, execute), changes_from);
@@ -1603,7 +1606,8 @@ fn run_codeunit_inner(
             &out,
             (engine, lowered),
             object,
-            tests.iter().chain(&data_driven).copied(),
+            (&tests, &data_driven),
+            !codeunit_steps.is_empty() || on_run_stopped,
             changes_from,
             &skipped_installs,
             &scratch.after_refused,
@@ -1706,7 +1710,9 @@ fn carry_disabled(
     out: &[(String, Outcome)],
     (engine, lowered): (&Arc<Engine>, &Lowered),
     object: usize,
-    routines: impl Iterator<Item = usize>,
+    (tests, data_driven): (&[usize], &[usize]),
+    // The OnRun trigger did not run to its end, or the whole codeunit ran after a refused step.
+    from_start: bool,
     changes_from: u64,
     skipped_installs: &[al_vm::SkippedInstall],
     ran: &[(String, Vec<after_refused::Step>)],
@@ -1746,15 +1752,48 @@ fn carry_disabled(
     // code that this reach does not name, so then every table the tests name counts, with those the triggers are known to
     // change.
     let partial = unfinished.is_some() || after_refused.is_some();
-    let rest = partial.then(|| {
-        let roots = super::handlers::unit_roots(lowered, object, true);
-        super::not_run_link::can_leave(engine, lowered, object, &roots)
+    // The rest is what BC's run can have done otherwise: from the first routine in run order that did not run to its end,
+    // or ran after a refused step, every routine that runs after it. A routine that ran to its end before that one did on
+    // BC what it did here. A run after a refused step with every test at its end keeps main's rule, every routine: the
+    // refused step (install code, OnRun) can be before all of them.
+    let roots = partial.then(|| {
+        let order: Vec<usize> = data_driven::queue(lowered, object, tests, data_driven)
+            .iter()
+            .map(|i| i.routine)
+            .collect();
+        // A data-driven case is named `Procedure[identifier]` (`data_driven.rs` `list`).
+        let position = |row: &str| {
+            let name = |r: &usize| obj.routines[*r].name.as_str();
+            (order.iter().position(|r| name(r) == row)).or_else(|| {
+                order
+                    .iter()
+                    .position(|r| row.strip_prefix(name(r)).is_some_and(|s| s.starts_with('[')))
+            })
+        };
+        let first = out.iter().find(|(row, o)| {
+            let stopped = match o {
+                Outcome::Pass => false,
+                Outcome::Fail(_) => !runner_disabled,
+                _ => true,
+            };
+            stopped || ran.iter().any(|(n, _)| n == row)
+        });
+        match first
+            .and_then(|(row, _)| position(row))
+            .filter(|_| unfinished.is_some() && !from_start)
+        {
+            Some(at) => super::handlers::unit_roots_of(lowered, object, false, |r| order[at..].contains(&r)),
+            None => super::handlers::unit_roots(lowered, object, true),
+        }
     });
+    let rest = roots
+        .as_deref()
+        .map(|roots| super::not_run_link::can_leave(engine, lowered, object, roots));
     if let Some(rest) = &rest {
         tables.extend(&rest.tables);
         let triggers = (runner.flatten()).map(|r| super::not_run_link::runner_changes(engine, lowered, r));
         tables.extend(triggers.into_iter().flatten());
-        let named = routines.filter(|_| runner_disabled);
+        let named = tests.iter().chain(data_driven).copied().filter(|_| runner_disabled);
         tables.extend(named.flat_map(|r| tables_touched(lowered, object, r)));
     }
     let unbounded = unfinished.is_some() && rest.as_ref().is_some_and(|rest| rest.unbounded);
@@ -1772,8 +1811,11 @@ fn carry_disabled(
     // they were, main's answer.
     let verb = if changed.is_empty() { "can change" } else { "changed" };
     let mut storage = changed;
-    if let Some(rest) = rest.as_ref().filter(|_| unfinished.is_some()) {
-        storage.widen(rest.storage);
+    if let (Some(rest), Some(roots)) = (&rest, &roots)
+        && unfinished.is_some()
+    {
+        let sequences = super::not_run_link::sequences_by_calls(engine, lowered, object, roots);
+        storage.widen(rest.storage.without(al_vm::StorageKind::Sequences) | sequences);
     }
     let storage = super::carry_after::widen_changed(changeable, storage);
     let followed = !partial && !runner_disabled && session.rollbacks_made() == rollbacks_at_start;

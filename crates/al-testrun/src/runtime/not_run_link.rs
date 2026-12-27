@@ -163,6 +163,25 @@ pub(super) fn can_leave(
     left
 }
 
+/// The number sequences the calls of `roots` can change ([`call_reach_facts`]). Not the event fan-out of a walk: it
+/// reaches a sequence from almost any record of Microsoft's apps, and so does the run of many later codeunits
+/// (`carry_after.rs` `After::read_storage`), so counting it would hold back much of a run for a codeunit whose tests take
+/// no number (the BC 27.5 corpus run, corpus:"LGN Login Checklist Tests"), as `login.rs` does for the login.
+pub(super) fn sequences_by_calls(
+    engine: &Arc<al_vm::Engine>,
+    lowered: &Lowered,
+    oi: usize,
+    roots: &[(usize, usize)],
+) -> StorageKinds {
+    let index = engine.derived(|| ReachIndex::new(&engine.events, lowered));
+    let mut kinds = StorageKinds::NONE;
+    for &(_, r) in roots {
+        let f = call_reach_facts(&engine.events, lowered, &index, oi, r);
+        kinds |= storage_changed(&f).without(StorageKind::IsolatedStorage);
+    }
+    kinds
+}
+
 /// The tables that the triggers of test runner codeunit `runner` change around the tests, as far as their reach names them.
 /// BC commits those writes and no isolation takes them back (ADR-066 probe P4, corpus:"LT RP Reader").
 pub(super) fn runner_changes(engine: &Arc<al_vm::Engine>, lowered: &Lowered, runner: usize) -> BTreeSet<u32> {
@@ -295,7 +314,6 @@ pub(super) fn not_run_link(
     stopped: Option<&StoppedSession>,
 ) -> Carried {
     let o = &lowered.program.objects[oi];
-    let index = engine.derived(|| ReachIndex::new(&engine.events, lowered));
     let roots = link_roots(lowered, oi, onrun_only);
     let own = stopped.filter(|s| s.onrun_only == onrun_only);
     // What its run measured is bounded ([`own_reach_known`]); the reach of a routine that may write a table it does not
@@ -307,15 +325,9 @@ pub(super) fn not_run_link(
             (left.tables, left.storage, left.unbounded)
         }
     };
-    // The numbers its tests and the handler functions they name took: through their own calls ([`call_reach_facts`]). The event fan-out of a walk
-    // reaches a number sequence from almost any record of Microsoft's apps, and so does the run of many later codeunits
-    // (`carry_after.rs` `After::read_storage`): counting it would hold back much of the run for a codeunit
-    // whose tests take no number (the BC 27.5 corpus run, corpus:"LGN Login Checklist Tests"), as `login.rs` does for the login.
+    // The numbers its tests and the handler functions they name took ([`sequences_by_calls`]).
     if onrun_only {
-        for (_, r) in super::handlers::unit_roots(lowered, oi, false) {
-            let f = call_reach_facts(&engine.events, lowered, &index, oi, r);
-            storage |= storage_changed(&f).without(StorageKind::IsolatedStorage);
-        }
+        storage |= sequences_by_calls(engine, lowered, oi, &super::handlers::unit_roots(lowered, oi, false));
     }
     if tables.is_empty() && storage.is_empty() {
         return Carried::nothing();
