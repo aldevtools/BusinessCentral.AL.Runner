@@ -2065,6 +2065,8 @@ impl Session {
                             w.pk = t.primary_key(&old_fields);
                             w.before = rename_note.1;
                             w.after = self.store.change_counter();
+                            self.effect_log
+                                .bulk_ended(t.object, crate::state::TxWriteKind::Other, w.after);
                             let company = rec.borrow().company.clone();
                             self.end_row_version_write(t.object, &company);
                         }
