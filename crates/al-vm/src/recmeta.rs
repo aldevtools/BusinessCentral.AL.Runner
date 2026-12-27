@@ -730,7 +730,9 @@ impl Session {
                     let text = || -> Result<String, Signal> {
                         let table = self.table(rec)?;
                         self.enum_ml_filter_check(&table, only)?;
-                        self.filter_text(&self.with_option_captions(&table, pos, &only.expr))
+                        // GetRange errors quote a caption as GetFilter does (corpus-pr2963:FilterTextEnumErrors.al).
+                        let shown = self.with_option_captions(&table, pos, &only.expr);
+                        self.filter_text_with(&shown, crate::views::FilterForm::Read)
                     };
                     let no_bound = |side: &str| -> Result<Value, Signal> {
                         Err(Signal::Error(Box::new(AlError {

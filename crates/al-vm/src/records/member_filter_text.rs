@@ -7,7 +7,7 @@
 
 use super::*;
 use crate::views::FilterForm;
-use al_builtins::assumptions::{Assumption, assume};
+use al_builtins::assumptions::{Assumption, add_hit_bits, assume, with_marks_apart};
 use al_builtins::filter::needs_quotes;
 
 /// `text` in single quotes when it is only blank space or starts with a blank.
@@ -41,19 +41,31 @@ pub(crate) fn member_filter_text(caption: String) -> String {
 }
 
 /// The index of the one text of `written` that `text` starts with, up to its end, a `|` or a `..`, and what follows it; `None`
-/// when no text or more than one stands there.
-fn leading_term<'t>(written: &[String], text: &'t str) -> Option<(usize, &'t str)> {
+/// when no text or more than one stands there. With `first_of_same`, members that write the same text count as the first of
+/// them, as SetView reads them (corpus-pr2963:FilterTextEnumReads.al).
+fn leading_term<'t>(written: &[String], text: &'t str, first_of_same: bool) -> Option<(usize, &'t str)> {
     let mut found = written.iter().enumerate().filter_map(|(i, w)| {
         let rest = text.strip_prefix(w.as_str()).filter(|_| !w.is_empty())?;
         (rest.is_empty() || rest.starts_with('|') || rest.starts_with("..")).then_some((i, rest))
     });
     let term = found.next()?;
-    found.next().is_none().then_some(term)
+    found
+        .all(|(i, _)| first_of_same && written[i] == written[term.0])
+        .then_some(term)
+}
+
+/// Whether a text of captions is read as captions where the parser gives it another meaning: not measured for a wildcard, an
+/// `@` or a term that is a number.
+fn outranks_the_parser(text: &str) -> bool {
+    !text.contains(['*', '?', '@'])
+        && !text
+            .split(['|', '.', '<', '>'])
+            .any(|term| term.trim().parse::<i64>().is_ok())
 }
 
 impl Session {
     /// What a filter text the parser answers with `error` gives: the members it names where the call is `measured`
-    /// (`Record.SetFilter` from AL without placeholder arguments, SetView from AL with `FILTER()`), else `error`.
+    /// (`Record.SetFilter` from AL without placeholder arguments), else `error`.
     pub(crate) fn written_member_or(
         &self,
         error: String,
@@ -62,54 +74,97 @@ impl Session {
         pos: usize,
         text: &str,
     ) -> Result<FilterExpr, String> {
-        let read = measured.then(|| self.read_written_member_filter(t, pos, text));
+        let read = measured.then(|| self.read_written_member_filter(t, pos, text, false));
         let expr = read.flatten().ok_or(error)?;
         assume(Assumption::FilterTextMemberCaption);
         Ok(expr)
     }
 
-    /// The text of filter `f` in a view with field names: an Option field with an OptionCaption shows the captions
-    /// (corpus-pr2963:FilterTextEnumReads.al), where SetView reads them back as the same members. Else its member names stand
-    /// there, as in every view before.
-    pub(crate) fn view_text_by_caption(&self, t: &TableDef, f: &FieldFilter) -> Result<String, Signal> {
-        let names = self.filter_text_with(&f.expr, FilterForm::View)?;
-        let ty = &t.fields[f.field].ty;
-        if !matches!(ty, RtType::Option(_)) {
-            return Ok(names);
+    /// The filter SetView takes for `text`, which the parser reads as `parsed`: the members it names by caption where the call
+    /// is `measured` (from AL with `FILTER()`), also where a caption is another member's name or two members share it
+    /// (corpus-pr2963:FilterTextEnumReads.al).
+    pub(crate) fn view_member_or(
+        &self,
+        parsed: Result<FilterExpr, String>,
+        measured: bool,
+        t: &TableDef,
+        pos: usize,
+        text: &str,
+    ) -> Result<FilterExpr, String> {
+        let read = measured.then(|| self.read_written_member_filter(t, pos, text, true));
+        match read.flatten() {
+            Some(members) if !matches!(&parsed, Ok(p) if p.identical(&members) || !outranks_the_parser(text)) => {
+                assume(Assumption::FilterTextMemberCaption);
+                Ok(members)
+            }
+            _ => parsed,
         }
-        let shown = self.filter_text_with(&self.with_option_captions(t, f.field, &f.expr), FilterForm::View)?;
-        if shown == names {
-            return Ok(names);
-        }
-        let Some(members) = self.read_written_member_filter(t, f.field, &shown) else {
-            return Ok(names);
-        };
-        // A caption that the parser reads by itself, as another member's name or as an ordinal, does not come back.
-        if matches!(self.parse_filter_text_both_at_signs_measured(&shown, ty), Ok(read) if !read.identical(&members)) {
-            return Ok(names);
-        }
-        assume(Assumption::FilterTextMemberCaption);
-        Ok(shown)
     }
 
-    /// The filter of `typed`, a text a test gives `TestFilter.SetFilter` on the field at `pos`, when it is one member's caption
-    /// in the quotes its filter operators need: `TestFilter.GetFilter` reads empty then (corpus-pr2963:FilterTextEnumReads.al).
-    /// A quoted blank caption is not measured, and neither are the rows such a filter shows.
-    pub(crate) fn typed_quoted_member(&self, t: &TableDef, pos: usize, typed: &str) -> Option<FilterExpr> {
-        if !(typed.starts_with('\'') && needs_quotes(typed)) {
-            return None;
+    /// The text of filter `f` in a view with field names: an Option field with an OptionCaption shows the captions
+    /// (corpus-pr2963:FilterTextEnumReads.al) where SetView reads them as captions. Else its member names stand there, as in
+    /// every view before. Only the marks of the text that is returned stay.
+    pub(crate) fn view_text_by_caption(&self, t: &TableDef, f: &FieldFilter) -> Result<String, Signal> {
+        let (names, name_marks) = with_marks_apart(|| self.filter_text_with(&f.expr, FilterForm::View));
+        let names = names?;
+        let ty = &t.fields[f.field].ty;
+        if matches!(ty, RtType::Option(_)) {
+            let (shown, marks) = with_marks_apart(|| self.caption_view_text(t, f, &names));
+            if let Some(shown) = shown? {
+                add_hit_bits(marks);
+                assume(Assumption::FilterTextMemberCaption);
+                return Ok(shown);
+            }
         }
-        let member = self
-            .read_written_member_filter(t, pos, typed)
-            .filter(|e| matches!(e, FilterExpr::Eq(_)))?;
-        assume(Assumption::FilterTextMemberCaption);
-        Some(member)
+        add_hit_bits(name_marks);
+        Ok(names)
+    }
+
+    /// The text with captions of the Option filter `f`, `None` where the view keeps `names`.
+    fn caption_view_text(&self, t: &TableDef, f: &FieldFilter, names: &str) -> Result<Option<String>, Signal> {
+        let shown = self.filter_text_with(&self.with_option_captions(t, f.field, &f.expr), FilterForm::View)?;
+        if shown == names {
+            return Ok(None);
+        }
+        let Some(members) = self.read_written_member_filter(t, f.field, &shown, true) else {
+            return Ok(None);
+        };
+        let parsed = self.parse_filter_text_both_at_signs_measured(&shown, &t.fields[f.field].ty);
+        let comes_back = outranks_the_parser(&shown) || !matches!(parsed, Ok(p) if !p.identical(&members));
+        Ok(comes_back.then_some(shown))
+    }
+
+    /// Whether `typed`, a text a test gives `TestFilter.SetFilter` on the field at `pos`, is a member's caption in single
+    /// quotes: it sets no filter (corpus-pr2963:FilterTextEnumReads.al). Not measured, so `false`: a caption with a quote, a
+    /// blank one, an Option without an OptionCaption, another language.
+    pub(crate) fn is_quoted_caption(&self, t: &TableDef, pos: usize, typed: &str) -> bool {
+        let Some(inner) = typed.strip_prefix('\'').and_then(|t| t.strip_suffix('\'')) else {
+            return false;
+        };
+        let ty = &t.fields[pos].ty;
+        let captioned = match ty {
+            RtType::Enum(_) => true,
+            // Without an OptionCaption only a member name that needs quotes is measured.
+            RtType::Option(_) => self.field_property(t, pos, "OptionCaption").is_some() || needs_quotes(inner),
+            _ => false,
+        };
+        captioned
+            && !inner.trim().is_empty()
+            && !inner.contains('\'')
+            && self.global_language() == 1033
+            && matches!(self.members_of_field(t, pos), Ok(Some((_, m))) if m.iter().any(|(_, _, c)| c == inner))
     }
 
     /// The filter of a text that names members of the Enum or Option field at `pos` as a filter text writes them: one member,
     /// a list of them with `|`, one range of two, or `<>` before one. `None` for every other text, field and language. The caller marks its
     /// answer with the assumption.
-    pub(crate) fn read_written_member_filter(&self, t: &TableDef, pos: usize, text: &str) -> Option<FilterExpr> {
+    fn read_written_member_filter(
+        &self,
+        t: &TableDef,
+        pos: usize,
+        text: &str,
+        first_of_same: bool,
+    ) -> Option<FilterExpr> {
         let ty = &t.fields[pos].ty;
         if !matches!(ty, RtType::Enum(_) | RtType::Option(_)) || self.global_language() != 1033 {
             return None;
@@ -121,16 +176,16 @@ impl Session {
             RtType::Option(names) => Value::Option(members[i].0, names.clone()),
             _ => unreachable!("the type is checked above"),
         };
-        let expr = if let Some(term) = text.strip_prefix("<>") {
-            let (i, rest) = leading_term(&written, term)?;
+        let expr = if let Some(after_ne) = text.strip_prefix("<>") {
+            let (i, rest) = leading_term(&written, after_ne, first_of_same)?;
             rest.is_empty().then(|| FilterExpr::Ne(value(i)))?
         } else {
             let mut terms = Vec::new();
             let mut rest = text;
             loop {
-                let (i, after) = leading_term(&written, rest)?;
+                let (i, after) = leading_term(&written, rest, first_of_same)?;
                 if let Some(end) = after.strip_prefix("..") {
-                    let (last, "") = leading_term(&written, end)? else {
+                    let (last, "") = leading_term(&written, end, first_of_same)? else {
                         return None;
                     };
                     return terms

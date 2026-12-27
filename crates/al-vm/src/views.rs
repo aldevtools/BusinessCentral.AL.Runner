@@ -612,7 +612,7 @@ impl Session {
     }
 
     /// `GetFilters`: `Caption: filter` pairs joined by `, ` (docs/probes-needed.md), in the order `get_filters_order` gives
-    /// (`reader`). The text of a Find error keeps the source captions: no probe measured it.
+    /// (`reader`). The text of a Find error names fields by `field_caption`, not by `filter_field_caption`.
     pub(crate) fn get_filters(&self, rec: &Rec, t: &TableDef, reader: FiltersOf) -> Result<String, Signal> {
         let in_force = reader != FiltersOf::FindError;
         let mut parts = Vec::new();
@@ -628,9 +628,10 @@ impl Session {
                     self.filter_field_caption(t, f.field),
                     self.filter_text_in_force(t, &f, FilterForm::Read)?,
                 ),
+                // A Find error quotes a caption as GetFilter does (corpus-pr2963:FilterTextEnumErrors.al).
                 false => (
                     self.field_caption(t, f.field),
-                    self.filter_text(&self.with_option_captions(t, f.field, &f.expr))?,
+                    self.filter_text_with(&self.with_option_captions(t, f.field, &f.expr), FilterForm::Read)?,
                 ),
             };
             parts.push(format!("{caption}: {text}"));
@@ -987,8 +988,9 @@ impl Session {
                                 };
                                 // SetView reads back a caption GetView wrote (corpus-pr2963:FilterTextEnumReads.al).
                                 let written = runtime && kind == "FILTER";
-                                al_builtins::filter::with_date_context(date_ctx, || parse(self, value, &ty))
-                                    .or_else(|e| self.written_member_or(e, written, t, pos, value))
+                                let parsed =
+                                    al_builtins::filter::with_date_context(date_ctx, || parse(self, value, &ty));
+                                self.view_member_or(parsed, written, t, pos, value)
                                     .map_err(|e| Signal::unsupported(format!("SetView: {e}")))?
                             }
                         };

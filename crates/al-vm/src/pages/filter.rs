@@ -164,10 +164,6 @@ impl Session {
                 if let Some(t) = self.enum_empty_caption_read(st, &rec, pos) {
                     return Ok(Value::Text(t.into()));
                 }
-                let typed = st.borrow().test_typed_filter(&rec.borrow(), pos).map(str::to_string);
-                if typed.is_some_and(|typed| self.typed_quoted_member(&table, pos, &typed).is_some()) {
-                    return Ok(Value::Text("".into()));
-                }
                 // A filter on a Boolean, Option or Enum field of the measured routes reads as its number (`filter_reading.rs`). The
                 // assumption marks only a text that `plain_filter_text` does not give.
                 let read = first.as_ref().and_then(|f| self.filter_reading_text(st, &table, f));
@@ -189,6 +185,13 @@ impl Session {
                 st.borrow_mut().test_set_filter = true;
                 let ty = table.fields[pos].ty.clone();
                 self.eq_text_hist_next_filter(st, &ty, &text)?;
+                // A caption typed in quotes sets no filter. Measured on a field without a filter of the user's.
+                let unfiltered = !rec.borrow().filters.iter().any(|f| f.field == pos && f.group == 0);
+                if unfiltered && self.is_quoted_caption(&table, pos, &text) {
+                    al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::FilterTextMemberCaption);
+                    self.filter_changed(st, true)?;
+                    return Ok(Value::Null);
+                }
                 // An Option field with an OptionCaption reads the captions the test client shows; a member's name applies
                 // nothing (`filter_reading.rs`).
                 let option_text = self.filter_reading_option_text(st, &table, pos, &text);
@@ -246,7 +249,6 @@ impl Session {
                     Some(super::filter_reading::OptionText::Filter(expr)) => expr,
                     _ => self
                         .parse_filter_text(&text, &ty)
-                        .or_else(|e| self.typed_quoted_member(&table, pos, &text).ok_or(e))
                         .map_err(|e| Signal::unsupported(format!("TestFilter.SetFilter: {e}")))?,
                 };
                 // The user filter is group 0, whatever group OnOpenPage left active; setting a
