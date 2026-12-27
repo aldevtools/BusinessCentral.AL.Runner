@@ -61,7 +61,7 @@ server_settings = ["DisableWriteInsideTryFunctions=false"]
 
 // The corpus jobs list their own extra apps after the shared ones in `app_dirs` (corpus `.github/workflows/ci.yml`, jobs
 // `test-login-upgrade-tags` and `test-login-session`), and apps with no dependency path between them install in that
-// order (`RunOptions::published_in_order`).
+// order (ADR-082).
 #[test]
 fn the_extra_apps_of_a_suite_are_published_after_the_shared_apps() {
     let d = tempfile::tempdir().unwrap();
@@ -170,5 +170,50 @@ fn the_pinned_corpus_jobs_publish_xapp_d_before_xapp_b() {
         let dirs = publish_dirs(&root, &cfg, pass, tested).unwrap();
         let at = |n: &str| dirs.iter().position(|d| d.ends_with(n)).unwrap();
         assert!(at("al-language-xapp-d") < at("al-language-xapp-b"), "{dirs:?}");
+    }
+}
+
+// A matrix job names its test app in a row, which may be the first key of a list item or quoted.
+#[test]
+fn a_matrix_row_names_the_job_of_an_app() {
+    for row in [
+        "app: tests/suite",
+        "- app: tests/suite",
+        "app: \"tests/suite\"",
+        "- app: 'tests/suite'",
+    ] {
+        let yml = format!(
+            "jobs:\n  test-matrix:\n    strategy:\n      matrix:\n        set:\n          {row}\n    with:\n      \
+             app_dirs: |\n        tests/support\n      test_app_dirs: ${{{{ matrix.set.app }}}}\n"
+        );
+        assert_eq!(
+            job_order::app_dirs_of(&yml, "tests/suite"),
+            Some(vec!["tests/support"]),
+            "{row}"
+        );
+    }
+}
+
+// Every pass of every version finds its job in the pinned corpus's `ci.yml`, so none falls back to the runner's own
+// order. A pass of `alone` suites is not checked: it publishes their apps only and reads no job (`pass_app_dirs`).
+#[test]
+fn every_registered_pass_finds_its_job_in_the_pinned_corpus() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let toml = std::fs::read_to_string(root.join("oracle/oracle.toml")).unwrap();
+    let cfg = config::OracleFile::parse(&toml).unwrap();
+    let workflow = std::fs::read_to_string(root.join(&cfg.corpus_repo).join(".github/workflows/ci.yml")).unwrap();
+    for version in &cfg.versions {
+        for (view, pass) in passes(version) {
+            if pass.alone {
+                continue;
+            }
+            let tested = tested_app(&cfg, &view, &pass);
+            let folder = tested.strip_prefix(&cfg.corpus_repo).unwrap().trim_start_matches('/');
+            assert!(
+                job_order::app_dirs_of(&workflow, folder).is_some_and(|l| !l.is_empty()),
+                "BC {}: no job lists the apps of {folder}",
+                version.major
+            );
+        }
     }
 }

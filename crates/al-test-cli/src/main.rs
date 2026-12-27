@@ -1208,6 +1208,14 @@ fn fetch_deps_done(
     Ok(VersionRun::empty(0))
 }
 
+/// The app whose CI job a pass takes its publish order from: the main app's, or the pass's first suite's.
+fn tested_app<'a>(cfg: &'a config::OracleFile, version: &'a config::VersionEntry, pass: &Pass) -> &'a str {
+    match version.suites.first() {
+        Some(s) if !pass.main => &s.app,
+        _ => &cfg.main_apps()[0],
+    }
+}
+
 /// The app folders of a pass in load order, and for each test app of the version where its folder is in that list
 /// (`app_index`, where the runtime finds its objects): the corpus apps CI publishes before the main app (corpus
 /// `.github/workflows/ci.yml`, `app_dirs`; `deps::corpus_publish_dirs`), the main app, then each test app once. A pass
@@ -1222,12 +1230,7 @@ fn pass_app_dirs<'a>(
     let corpus_deps = if pass.alone {
         Vec::new()
     } else {
-        // The job whose publish order the pass follows: the one that tests the main app, or the pass's first suite.
-        let tested = match version.suites.first() {
-            Some(s) if !pass.main => &s.app,
-            _ => &cfg.main_apps()[0],
-        };
-        publish_dirs(root, cfg, &version.suites, tested)?
+        publish_dirs(root, cfg, &version.suites, tested_app(cfg, version, pass))?
     };
     let mut app_dirs = corpus_deps.clone();
     if !pass.alone {
@@ -1901,8 +1904,6 @@ fn run_version_inner(
         process_ends_after,
         // The corpus checks permissions where it pins them: a test that lowers its own is never run without them.
         ignore_permission_mock: false,
-        // The corpus CI published its apps in the order `publish_dirs` lists them, and recorded the expected values so.
-        published_in_order: true,
         no_client: args.no_client,
         // The corpus run is the conformance result: an unpinned error text is never reported as a failure (issue 6487).
         report_unpinned_errors: false,

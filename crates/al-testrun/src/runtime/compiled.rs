@@ -199,11 +199,6 @@ pub struct RunOptions {
     pub skipped_dependencies: Vec<String>,
     /// What the packages without AL source of the run list (`deps::Dependencies::unsourced`), for what the engine names.
     pub unsourced_objects: std::sync::Arc<al_ir::UnsourcedObjects>,
-    /// The caller's list is its install order: partner dependency apps with no dependency path between them install in
-    /// that order, with the compile cache too (ADR-082 decision 1, `cache::caller_list`). Set by `al-test-cli`, which
-    /// lists a corpus pass's apps as its CI job publishes them (ADR-082, "Corpus passes").
-    /// Default `false`: the compile cache orders such apps by name.
-    pub published_in_order: bool,
     /// Per dependency app (by app id), the reader of its package's layout files (`deps::Dependencies::layout_sources`): a
     /// Microsoft app keeps its layout files in the package, and `Media.ExportStream` of a Report Layout List layout reads one
     /// when it is asked for.
