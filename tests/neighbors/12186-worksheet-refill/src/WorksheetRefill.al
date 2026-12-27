@@ -680,6 +680,34 @@ codeunit 50110 "WRN Tests"
     end;
 
     [Test]
+    procedure Gone_Action_OneRowFromFirst()
+    var
+        Ws: TestPage "WRN Sheet";
+    begin
+        Cfg.Setup(2, 1);
+        Ws.OpenEdit();
+        Cfg.Take();
+        Ws.Fill.Invoke();
+        Ws.First();
+        Ws.RowKey.AssertEquals(101);
+        Ws.Close();
+    end;
+
+    [Test]
+    procedure Gone_Action_OneRowFromFirstList()
+    var
+        Ws: TestPage "WRN Temp List";
+    begin
+        Cfg.Setup(2, 1);
+        Ws.OpenEdit();
+        Cfg.Take();
+        Ws.Fill.Invoke();
+        Ws.First();
+        Ws.RowKey.AssertEquals(101);
+        Ws.Close();
+    end;
+
+    [Test]
     procedure Kept_Action_AfterLast()
     var
         Ws: TestPage "WRN Sheet";
@@ -1242,34 +1270,6 @@ codeunit 50110 "WRN Tests"
         Ws.OpenEdit();
         Ws.First();
         Ws.Next();
-        Cfg.Take();
-        Ws.Fill.Invoke();
-        Ws.First();
-        Ws.RowKey.AssertEquals(101);
-        Ws.Close();
-    end;
-
-    [Test]
-    procedure Gone_Action_OneRowFromFirst()
-    var
-        Ws: TestPage "WRN Sheet";
-    begin
-        Cfg.Setup(2, 1);
-        Ws.OpenEdit();
-        Cfg.Take();
-        Ws.Fill.Invoke();
-        Ws.First();
-        Ws.RowKey.AssertEquals(101);
-        Ws.Close();
-    end;
-
-    [Test]
-    procedure Gone_Action_OneRowFromFirstList()
-    var
-        Ws: TestPage "WRN Temp List";
-    begin
-        Cfg.Setup(2, 1);
-        Ws.OpenEdit();
         Cfg.Take();
         Ws.Fill.Invoke();
         Ws.First();
