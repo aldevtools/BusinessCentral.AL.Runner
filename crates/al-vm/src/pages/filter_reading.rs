@@ -111,7 +111,7 @@ fn identical_filters(a: &[FieldFilter], b: &[FieldFilter]) -> bool {
 }
 
 /// The number of a Boolean, Option or Enum value.
-pub(super) fn number(v: &Value) -> Option<i64> {
+fn number(v: &Value) -> Option<i64> {
     match v {
         Value::Boolean(b) => Some(i64::from(*b)),
         Value::Option(i, _) => Some(i64::from(*i)),

@@ -13,7 +13,7 @@
 //! The state is `PageState::request_filters` ([`RequestFilters`]). Entry points: `request_filters_wrote_since` (the two
 //! triggers, page_open.rs), `request_filters_opened` and `request_filter_text` (request.rs).
 
-use super::filter_reading::{Kind, number, number_text};
+use super::filter_reading::{Kind, number_text};
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::filter::{FieldFilter, FilterExpr};
@@ -130,9 +130,8 @@ impl Session {
         }
         let text = match &first.expr {
             FilterExpr::Eq(v) | FilterExpr::Ne(v) if self.names_a_member(v) => number_text(&first.expr),
-            FilterExpr::Range(Some(a), Some(b))
-                if number(a) != number(b) && self.names_a_member(a) && self.names_a_member(b) =>
-            {
+            // `SetRange(F, a)` is the range a..a and reads `a` (`number_text`).
+            FilterExpr::Range(Some(a), Some(b)) if self.names_a_member(a) && self.names_a_member(b) => {
                 number_text(&first.expr)
             }
             FilterExpr::Or(of)
