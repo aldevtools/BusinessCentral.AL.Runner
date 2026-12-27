@@ -16,10 +16,10 @@ pub(super) struct FirstReads(RefCell<BTreeMap<u32, u8>>);
 impl FirstReads {
     /// An access to `object`, or to every table.
     pub(super) fn accessed(&self, object: Option<u32>) {
-        for (o, n) in self.0.borrow_mut().iter_mut() {
-            if object.is_none_or(|object| object == *o) {
-                *n = UNKNOWN;
-            }
+        let mut tables = self.0.borrow_mut();
+        match object {
+            Some(object) => _ = tables.get_mut(&object).map(|n| *n = UNKNOWN),
+            None => tables.values_mut().for_each(|n| *n = UNKNOWN),
         }
     }
 }

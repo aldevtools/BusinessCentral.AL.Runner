@@ -31,6 +31,7 @@ mod order_carry;
 mod replace;
 mod row_changes;
 mod row_marks;
+pub mod server_cache;
 pub use row_marks::{KeptState, RowMarks, add_kept_marks, add_state_marks, hold_row_marks, take_held_row_marks};
 mod row_writes;
 mod scan;
