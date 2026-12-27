@@ -5,6 +5,7 @@
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::PageOp;
+use al_builtins::value::FieldSet;
 use al_ir::PageType;
 
 impl Session {
@@ -64,8 +65,5 @@ impl Session {
 
 /// Whether `rec` differs from `xrec` in at least one field, and only in fields of the primary key.
 fn differs_in_key_only(rec: &[Value], xrec: &[Value], key: &[usize]) -> bool {
-    let differing: Vec<usize> = (0..rec.len().min(xrec.len()))
-        .filter(|&i| !Session::same_values(&rec[i..=i], &xrec[i..=i]))
-        .collect();
-    rec.len() == xrec.len() && !differing.is_empty() && differing.iter().all(|i| key.contains(i))
+    matches!(Session::differing_fields(rec, xrec), FieldSet::Of(d) if !d.is_empty() && d.iter().all(|i| key.contains(i)))
 }
