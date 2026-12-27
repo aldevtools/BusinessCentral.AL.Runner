@@ -406,30 +406,29 @@ impl Session {
         Ok(first)
     }
 
-    /// An Update in the OnValidate of a page variable of the host reached the part `part`. It reads again on a part sorted by its primary
-    /// key (UHP3R/F_M2_OK_3), and on another one that holds one load of an ascending view and stands on its first row
-    /// (OKAP1E/O3_SLNK_M2_SEL_OK_2) or is not editable and holds more (`update_measured_on_held_loads`). In the other states of such a
-    /// part BC leaves out the pending read at some row counts (OKAP3E/LAST_M2_SEL_OK_2 `M2[hVal R2 F=>:12 ...]`,
-    /// OKDP1E/O3_SLNK_M2_SEL_OK_21) or nobody measured it: the rule ends there.
+    /// An Update in the OnValidate of a page variable of the host reached the part `part`: it reads again, or the rule ends.
     fn landed_part_after_update(&mut self, part: &St) -> Result<bool, Signal> {
-        if !self.is_landed_part(part) {
-            return Ok(false);
-        }
+        Ok(self.is_landed_part(part) && !self.update_ends_landing(part)? && self.landed_part_reads_again(part)?)
+    }
+
+    /// Ends the rule where the part `part`, which follows it, is in a state no Update is measured in; true then. The rule goes on on a
+    /// part sorted by its primary key (UHP3R/F_M2_OK_3), and on another one that holds one load of an ascending view and stands on its
+    /// first row (OKAP1E/O3_SLNK_M2_SEL_OK_2) or stands on its last row (`update_measured_on_last_row`). In the other states of such a
+    /// part BC leaves out the pending read at some row counts (OKAP3E/LAST_M2_SEL_OK_2 `M2[hVal R2 F=>:12 ...]`,
+    /// OKDP1E/O3_SLNK_M2_SEL_OK_21) or nobody measured it.
+    pub(super) fn update_ends_landing(&mut self, part: &St) -> Result<bool, Signal> {
         let (primary, ascending) = {
             let rec = self.page_rec(part);
             let r = rec.borrow();
             (r.key == 0, r.ascending)
         };
         let measured = primary
-            || match Self::loads_held(part) {
-                1 => ascending && self.stands_on(part, part.borrow().window.first())?,
-                _ => self.update_measured_on_held_loads(part)?,
-            };
+            || (ascending && Self::loads_held(part) == 1 && self.stands_on(part, part.borrow().window.first())?)
+            || self.update_measured_on_last_row(part)?;
         if !measured {
             self.end_landings(part)?;
-            return Ok(false);
         }
-        self.landed_part_reads_again(part)
+        Ok(!measured)
     }
 
     /// Whether the part `part` follows the rule and read again from the row it stands on: the pending read, OnFindRecord(`=>`, in a

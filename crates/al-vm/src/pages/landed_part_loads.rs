@@ -19,6 +19,7 @@
 
 use super::state::row_block::{LoadRows, fills_a_load, load_size};
 use super::*;
+use std::cmp::Ordering;
 
 impl Session {
     /// Whether the view of the part `st` may hold rows past the full load it read last, below it or above it. Without OnFindRecord
@@ -41,19 +42,21 @@ impl Session {
         Ok(self.editable_part(st)? && self.rows_past_load(st, down)?)
     }
 
-    /// Whether an Update is measured on the part `st`, which is not editable and holds a full load or more, sorted by another key than
-    /// the primary key: a part without OnFindRecord sorted by its link field alone, on the last row it holds, with more rows than a load
-    /// in both orders (HOKAP1R/LAST_M2_SEL_OK_21 and _45, HOKDP1R/LAST_M2_SEL_OK_21 and _45) and with one full load in descending order
-    /// (SOKDP1R/NX19_M2_SEL_OK_20).
-    pub(super) fn update_measured_on_held_loads(&self, st: &St) -> Result<bool, Signal> {
-        if self.editable_part(st)? || self.declares(st, "onfindrecord") {
-            return Ok(false);
-        }
-        let more_than_a_load = st.borrow().window.len() > load_size();
-        if !more_than_a_load && self.page_rec(st).borrow().ascending {
-            return Ok(false);
-        }
-        Ok(self.sorted_by_link_field(st)? && self.stands_on(st, st.borrow().window.last())?)
+    /// Whether an Update is measured on the part `st`, sorted by another key than the primary key, on the last of several rows it holds:
+    /// a part without OnFindRecord sorted by its link field alone. With less than a load in both orders (HOKAP1E, HOKAP1R, HOKDP1E and
+    /// HOKDP1R/LAST_M2_SEL_OK_2), with one full load in descending order (SOKDP1E and SOKDP1R/NX19_M2_SEL_OK_20), and with more rows
+    /// in both orders on a part that is not editable (HOKAP1R and HOKDP1R/LAST_M2_SEL_OK_21 and _45).
+    pub(super) fn update_measured_on_last_row(&self, st: &St) -> Result<bool, Signal> {
+        let held = st.borrow().window.len();
+        let measured = match held.cmp(&load_size()) {
+            Ordering::Less => held > 1,
+            Ordering::Equal => !self.page_rec(st).borrow().ascending,
+            Ordering::Greater => !self.editable_part(st)?,
+        };
+        Ok(measured
+            && !self.declares(st, "onfindrecord")
+            && self.sorted_by_link_field(st)?
+            && self.stands_on(st, st.borrow().window.last())?)
     }
 
     /// Whether the sort key of the part `st` is the one field its SubPageLink binds.

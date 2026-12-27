@@ -212,4 +212,27 @@ codeunit 50152 "LT R8 Ro Tests"
     begin
         Run('U', 21, 'LAST,M2,OK');
     end;
+
+    // Less than a load, on the last row (HOKAP1R/LAST_M2_SEL_OK_2): the row stays pending.
+    [Test]
+    [HandlerFunctions('ModalHandler')]
+    procedure K_LAST_M2_OK_2()
+    begin
+        Run('K', 2, 'LAST,M2,OK');
+    end;
+
+    // Less than a load, without a cell: another row than the last one, a key the link does not bind. The Update ends the rule.
+    [Test]
+    [HandlerFunctions('ModalHandler')]
+    procedure K_LAST_PREV_M2_OK_3()
+    begin
+        Run('K', 3, 'LAST,PREV,M2,OK');
+    end;
+
+    [Test]
+    [HandlerFunctions('ModalHandler')]
+    procedure U_LAST_M2_OK_2()
+    begin
+        Run('U', 2, 'LAST,M2,OK');
+    end;
 }

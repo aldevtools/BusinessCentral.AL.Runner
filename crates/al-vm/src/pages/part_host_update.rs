@@ -249,6 +249,10 @@ impl Session {
         if exceeds_a_load(rows.len()) {
             return Ok(false);
         }
+        // A part of a lookup that follows the rule for its row reads the same rows here and leaves its own row pending after them.
+        if self.is_landed_part(child) {
+            self.update_ends_landing(child)?;
+        }
         self.read_other_part_rows_around(child, &rows, at)?;
         Ok(true)
     }
