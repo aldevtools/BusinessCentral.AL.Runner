@@ -215,3 +215,27 @@ fn a_reset_or_clear_in_a_linked_element_drops_the_link_for_the_rest_of_the_pass(
         );
     }
 }
+
+/// The rows of a temporary table have a change count of their own, and a row a trigger inserts ahead is read as in a database table
+/// (cell `InsAft`).
+#[test]
+fn a_row_inserted_ahead_into_the_elements_table_is_read() {
+    let seen = "row10 row15 row20 row30 after30(|Id|Yes)";
+    assert_eq!(
+        export(At::Text, "Unbounded", 3, 1, "Ins(15);"),
+        (seen.to_string(), true)
+    );
+    let fill =
+        "trigger OnPreXmlItem() begin C.Id := 10; C.Insert(); C.Id := 20; C.Insert(); C.Id := 30; C.Insert(); end;
+        trigger OnAfterGetRecord() begin Move();";
+    let temporary = |body| {
+        source(At::Text, "Unbounded; UseTemporary = true", 0, 1, body)
+            .replace("trigger OnAfterGetRecord() begin Move();", fill)
+    };
+    let ahead = "C.Id := 15; C.Insert(); C.Id := 10; C.Find();";
+    assert_eq!(text(run(&temporary(ahead), "Export")).trim_end(), seen);
+    assert_eq!(
+        text(run(&temporary(""), "Export")).trim_end(),
+        "row10 row20 row30 after30(|Id|Yes)"
+    );
+}

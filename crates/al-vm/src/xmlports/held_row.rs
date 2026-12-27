@@ -95,6 +95,9 @@ pub(super) fn row_loaded(rec: &Rec) {
     r.unpinned_buffer.take_if(|w| *w == XP_ROW_AFTER_BREAK);
 }
 
+/// The number of the temporary table a record reads, if it is one, and the change stamp of the rows.
+type RowsStamp = (Option<u64>, u64);
+
 /// The rows of one pass of a table element, and what its record read them with.
 pub(super) struct Walk {
     /// The rows after the one the record holds, as they were read before the first trigger ran. `None` once a step gave another
@@ -102,7 +105,7 @@ pub(super) struct Walk {
     listed: Option<std::vec::IntoIter<Vec<Value>>>,
     view: ViewStart,
     /// [`Session::xp_rows_stamp`].
-    stamp: Option<u64>,
+    stamp: Option<RowsStamp>,
     /// The group 1 set.
     set: String,
     /// The position of the row the record holds, as it was read.
@@ -124,11 +127,10 @@ impl Session {
             return Ok(None);
         };
         self.load(rec, first)?;
-        let r = rec.borrow();
         Ok(Some(Walk {
             listed: (!one_by_one).then_some(rows),
-            view: ViewStart::of(&r),
-            stamp: self.xp_rows_stamp(&r),
+            view: ViewStart::of(&rec.borrow()),
+            stamp: self.xp_rows_stamp(rec),
             set,
             at: Vec::new(),
         }))
@@ -223,16 +225,24 @@ impl Session {
     }
 
     /// Whether `rec` reads what it read the rows of `walk` with, apart from the group 1 set of its table.
-    fn xp_reads_as(&self, rec: &Rec, walk: &Walk) -> bool {
-        let r = rec.borrow();
-        walk.stamp.is_some() && self.xp_rows_stamp(&r) == walk.stamp && walk.view.reads_as(&r)
+    fn xp_reads_as(&mut self, rec: &Rec, walk: &Walk) -> bool {
+        walk.stamp.is_some() && self.xp_rows_stamp(rec) == walk.stamp && walk.view.reads_as(&rec.borrow())
     }
 
-    /// The change stamp of the rows `r` reads ([`Session::table_stamp`]). `None` where it does not tell them: a temporary record,
-    /// one of another company and one of an external table.
-    fn xp_rows_stamp(&self, r: &RecordState) -> Option<u64> {
-        let own = !r.temporary && r.temp_id.is_none() && r.company.is_none() && !r.crm;
-        own.then(|| self.table_stamp(r.table)).flatten()
+    /// `None` where nothing tells whether the rows changed: computed rows, and a record of another company or of an external table.
+    fn xp_rows_stamp(&mut self, rec: &Rec) -> Option<RowsStamp> {
+        let (table, temp) = {
+            let r = rec.borrow();
+            if r.company.is_some() || r.crm || r.temporary != r.temp_id.is_some() {
+                return None;
+            }
+            (r.table, r.temp_id.as_ref().map(|t| t.id()))
+        };
+        let changes = match temp {
+            Some(_) => self.store_changes(rec),
+            None => self.table_stamp(table)?,
+        };
+        Some((temp, changes))
     }
 
     fn xp_position(&self, rec: &Rec) -> Result<Vec<Value>, Signal> {
