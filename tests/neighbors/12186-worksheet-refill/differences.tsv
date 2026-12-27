@@ -1,0 +1,4 @@
+WRN Tests::Empty_Header_Served	ASSUMED temp-worksheet-refill-read-order (issue 12186, corpus PR 2947)
+WRN Tests::Gone_Action_FromSecondRow	ASSUMED temp-worksheet-refill-read-order (issue 12187, corpus PR 2947)
+WRN Tests::Gone_Action_FromFirstRow	PINNED corpus:"LT RM Refill Tests"/TD_RefillFewer_NoCurrRecord_3To2
+WRN Tests::Kept_Action_FromSecondRow	ASSUMED temp-worksheet-refill-read-order (corpus PR 2947: the second read before the action; the reads after it stay wrong, as on main)

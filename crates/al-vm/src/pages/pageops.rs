@@ -849,14 +849,19 @@ impl Session {
             PageMethod::Close if method.recv() != PageRecv::Page => self.page_close(st),
             m @ (PageMethod::First | PageMethod::Last | PageMethod::Next | PageMethod::Previous) => {
                 self.require_open(st)?;
-                self.page_move(st, m)
+                let before = st.borrow().triggers_run;
+                let r = self.page_move(st, m)?;
+                Self::note_client_step(st, m, before, matches!(r, Value::Boolean(true)));
+                Ok(r)
             }
             PageMethod::GoToKey => {
                 self.require_open(st)?;
+                Self::note_client_step(st, PageMethod::GoToKey, 0, false);
                 self.page_go_to_key_captions(st, args)
             }
             m @ (PageMethod::FindFirstField | PageMethod::FindNextField | PageMethod::FindPreviousField) => {
                 self.require_open(st)?;
+                Self::note_client_step(st, m, 0, false);
                 self.page_find_field(st, m, args)
             }
             // A page that is not a tree has nothing to expand (docs only; the corpus calls them,

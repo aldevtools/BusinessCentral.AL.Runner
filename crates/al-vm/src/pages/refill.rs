@@ -42,13 +42,21 @@ impl Session {
         let object = st.borrow().object as usize;
         if (engine.object_facts[object].page_type != Some(al_ir::PageType::Worksheet)
             && !self.temp_list_without_writes(st))
-            || !self.has_source(st)
+            || st.borrow().cursor != Cursor::Row
+            || !self.declares(st, "onaftergetrecord")
+        {
+            return false;
+        }
+        self.temp_refill_source(st)
+    }
+
+    /// A top-level open list over a temporary source in its primary key without filters, without OnFindRecord or OnNextRecord.
+    pub(super) fn temp_refill_source(&mut self, st: &St) -> bool {
+        if !self.has_source(st)
             || !self.is_list(st)
             || st.borrow().host.is_some()
             || !st.borrow().open
-            || st.borrow().cursor != Cursor::Row
             || st.borrow().draft
-            || !self.declares(st, "onaftergetrecord")
             || self.declares(st, "onfindrecord")
             || self.declares(st, "onnextrecord")
         {
@@ -248,8 +256,9 @@ impl Session {
     /// row three times and runs OnAfterGetCurrRecord, or, without that trigger, reads it twice; it then holds that one row
     /// (corpus:"LT RM Refill Tests" SH_RefillFewer_WithCurrRecord_3To1 `R:R1;R:R1;R:R1;R:R1;C:R1;`, _25To1, _25To1_FromRow23 `R:R23;R:R1;R:R1;R:R1;C:R1;`,
     /// SH_RefillFewer_NoCurrRecord_3To1 and _25To1 `R:R1;R:R1;R:R1;`). With two rows up to a window it holds only those rows
-    /// (al-runner issue 6029; corpus:"LT RM Refill Tests" TD_RefillFewer_WithCurrRecord_*, the reads below). Without OnAfterGetCurrRecord,
-    /// Rec on another row of the view, and more rows than a window, are refused.
+    /// (al-runner issue 6029; corpus:"LT RM Refill Tests" TD_RefillFewer_WithCurrRecord_*, the reads below). Rec on another row of
+    /// the view, more rows than a window, and without OnAfterGetCurrRecord a client on a row reached another way than by the
+    /// open, `First` or `Next`, are refused.
     /// Returns whether it handled the action.
     pub(super) fn reread_after_refill_to_fewer_rows(&mut self, st: &St, since: i64) -> Result<bool, Signal> {
         if !self.temp_refill_shape_any_current(st) {
@@ -305,13 +314,17 @@ impl Session {
             self.read_refilled_rows(st, &rows, 0)?;
             return Ok(true);
         }
-        // Without OnAfterGetCurrRecord and with two rows or more, the row the client stood on is read once more when it is not
-        // the first row (RmTempRefill.al:707 TD_RefillFewer_NoCurrRecord_3To2 `R:R1;R:R1;R:R1;R:R2;R:R1;`, :772 _25To2_FromRow23
-        // `R:R23;R:R23;R:R1;R:R1;R:R2;R:R1;`): the rule behind it is not built.
+        // Without OnAfterGetCurrRecord, with two rows or more: Rec's row (the first), each row once, the first once more
+        // (corpus:"LT RM Refill Tests"/TD_RefillFewer_NoCurrRecord_3To2 `R:R1;R:R1;R:R1;R:R2;R:R1;`, the first of them before
+        // the action; corpus:"LT RM Refill Tests"/TD_RefillFewer_NoCurrRecord_25To3). The read before the action, and whether
+        // the client's route to its row is one that is pinned, are `note_client_row_at_action`'s.
         if rows.len() > 1 {
-            return unsupported(
-                "an action on a temporary Worksheet without OnAfterGetCurrRecord that refilled it to two rows or more, a row the client held being gone (its reads are not built)",
-            );
+            if list || !st.borrow().client_arrival.action_row_pinned {
+                return unsupported(
+                    "an action on a temporary Worksheet without OnAfterGetCurrRecord that refilled it to two rows or more, a row the client held being gone (its reads are not built)",
+                );
+            }
+            self.read_refilled_row(st, &rec, &rows[0])?;
         }
         // Without OnAfterGetCurrRecord: each row once, the first once more (with one row: `R:R1;R:R1;`).
         let mut held = Vec::new();
