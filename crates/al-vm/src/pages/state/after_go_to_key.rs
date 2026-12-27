@@ -10,6 +10,17 @@
 //! carries what came between that GoToKey and the next call (`GoToKeyLeft`). The rules that read it are at the callers in
 //! `pages/pageops.rs`, `pages/controls.rs` and `pages/actions.rs`.
 
+use al_builtins::value::Value;
+
+/// The rows, order and row count of a List when an action came back to the row read last (`plain_list_reads.rs`
+/// `close_reads_nothing`).
+#[derive(Debug, Clone)]
+pub struct HeldRows {
+    pub keys: Vec<Vec<Value>>,
+    pub order: (usize, bool),
+    pub count: i32,
+}
+
 /// The mark a GoToKey left: `None` until `moved`, and while it is `None` nothing that came in between is noted (the details
 /// were only ever set while the mark stood, so the old master flag and its four details map onto one `Option`; the bounded
 /// comparison in `tests` checks that against the old flags).

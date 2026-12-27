@@ -589,7 +589,7 @@ impl Session {
                 }
                 PageMethod::Close
                     if left.quiet()
-                        && !left.close_quiet()
+                        && !(left.close_quiet() && self.close_reads_nothing(st)?)
                         && !left.set()
                         && method.recv() != PageRecv::Page
                         && st.borrow().open =>

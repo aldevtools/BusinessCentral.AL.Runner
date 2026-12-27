@@ -4,6 +4,7 @@
 //! rows from the table.
 
 use super::*;
+use crate::pages::state::HeldRows;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::PageMethod;
 
@@ -120,8 +121,8 @@ impl Session {
     }
 
     /// Whether a GoToKey came back to the row the page read last: the action then reads it once and Close reads nothing for
-    /// that GoToKey (TestPageListReads_GoToCGoToA `step3`, `close`), also when the action failed or wrote a row of the page's
-    /// table, or the test wrote the table after it (corpus PR 2954: TestPageCloseAfterGoToKey_Fail, _PeekFail, _ModifyOwn,
+    /// that GoToKey (TestPageListReads_GoToCGoToA `step3`, `close`), also when the action failed or modified a row, or the test
+    /// modified a row after it (corpus PR 2954: TestPageCloseAfterGoToKey_Fail, _PeekFail, _ModifyOwn,
     /// _ModifyOther, _PeekWriteOwn, _PeekWriteOther `close`, on BC 27.5, 28.5 and 29.0).
     pub(super) fn back_on_read_row(&mut self, st: &St) -> Result<bool, Signal> {
         if !self.has_source(st) || st.borrow().cursor != Cursor::Row || !self.is_plain_list(st) {
@@ -131,10 +132,49 @@ impl Session {
         let key = self.row_key(&rec)?;
         let back = self.current_read(st).is_some_and(|read| Self::same_key(&read, &key));
         if back {
+            let held = self.held_rows(st)?;
+            st.borrow_mut().close_quiet_rows = Some(held);
             st.borrow_mut().after_goto.no_read_at_close();
             assume(Assumption::PlainListReads);
         }
         Ok(back)
+    }
+
+    fn held_rows(&mut self, st: &St) -> Result<HeldRows, Signal> {
+        let probe = Rc::new(RefCell::new(self.page_rec(st).borrow().clone()));
+        let rows = self.gate_read(|this| this.record_op(al_builtins::record_op::RecordOp::Count, &probe, &mut []))?;
+        let Value::Integer(count) = rows else {
+            return unsupported("Record.Count that is not an Integer");
+        };
+        Ok(HeldRows {
+            keys: st.borrow().window.iter().map(|row| row.key.clone()).collect(),
+            order: self.order_of(st),
+            count,
+        })
+    }
+
+    /// Close after that action reads nothing while the list still stands on the row read last, with the rows and order it
+    /// held then: the cells' actions and test writes only modify. A row inserted, deleted or renamed, a moved Rec or
+    /// another view is not measured and reads as on main.
+    pub(super) fn close_reads_nothing(&mut self, st: &St) -> Result<bool, Signal> {
+        let Some(then) = st.borrow().close_quiet_rows.clone() else {
+            return Ok(false);
+        };
+        let Some(read) = st.borrow().marked_action.read_last.clone() else {
+            return Ok(false);
+        };
+        if st.borrow().cursor != Cursor::Row || !self.is_plain_list(st) {
+            return Ok(false);
+        }
+        let rec = self.page_rec(st);
+        if !Self::same_key(&read, &self.row_key(&rec)?) {
+            return Ok(false);
+        }
+        let now = self.held_rows(st)?;
+        Ok(now.count == then.count
+            && now.order == then.order
+            && now.keys.len() == then.keys.len()
+            && now.keys.iter().zip(&then.keys).all(|(a, b)| Self::same_key(a, b)))
     }
 
     /// Whether this window read lands on the first row as an open does, and whether it reads the rows again because the

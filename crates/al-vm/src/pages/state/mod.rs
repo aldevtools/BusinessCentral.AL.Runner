@@ -34,7 +34,7 @@ mod row_keyed;
 mod stages;
 mod tree_call_set;
 mod window;
-pub use after_go_to_key::AfterGoToKey;
+pub use after_go_to_key::{AfterGoToKey, HeldRows};
 pub use calls_after_open::{AfterOpenCall, CallsAfterOpen, Moves};
 pub use caption_set::CaptionSet;
 pub use close::{CloseOutcome, EarlierRecord, OwnSetRecord, ShownRow, veto_error};
@@ -948,6 +948,9 @@ pub struct PageState {
     pub action_wrote: bool,
     /// The page's read was current when the running action started (`plain_list_reads.rs` `current_read`).
     pub action_read_current: bool,
+    /// The rows a List held when an action came back to the row read last after a GoToKey (`plain_list_reads.rs`
+    /// `close_reads_nothing`).
+    pub close_quiet_rows: Option<HeldRows>,
     /// The view a part kept from its own `CurrPage.Update` asked by a control's OnValidate or an action of its host
     /// (`state/part_kept_view.rs`, `part_kept_view.rs`).
     pub part_kept_view: PartKeptView,

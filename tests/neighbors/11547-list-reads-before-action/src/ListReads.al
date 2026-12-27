@@ -12,6 +12,48 @@ table 77300 "NB LR Row"
     }
 }
 
+page 77318 "NB LR MoveLastFail"
+{
+    PageType = List;
+    SourceTable = "NB LR Row";
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(NoF; Rec."No.") { ApplicationArea = All; }
+                field(NameF; Rec.Name) { ApplicationArea = All; }
+            }
+        }
+    }
+    actions
+    {
+        area(Processing)
+        {
+            action(Peek)
+            {
+                ApplicationArea = All;
+                trigger OnAction()
+                begin
+                    Log.Add('E' + Rec."No.");
+                    Rec.FindLast();
+                    Error('stop');
+                end;
+            }
+        }
+    }
+
+    var
+        Log: Codeunit "NB LR Log";
+
+    trigger OnAfterGetRecord()
+    begin
+        Log.Add('R' + Rec."No.");
+    end;
+}
+
 codeunit 77301 "NB LR Log"
 {
     SingleInstance = true;
@@ -1659,6 +1701,57 @@ codeunit 77340 "NB LR Tests"
         Row.Get('C');
         Row.Name := 'q';
         Row.Modify();
+        P.Close();
+        Error(Log.Take());
+    end;
+
+    [Test]
+    procedure GoToBackDeleteClose()
+    var
+        P: TestPage "NB LR Delete";
+        Log: Codeunit "NB LR Log";
+    begin
+        Seed(3);
+        P.OpenEdit();
+        Log.Take();
+        P.GoToKey('C');
+        P.GoToKey('A');
+        P.Peek.Invoke();
+        P.Close();
+        Error(Log.Take());
+    end;
+
+    [Test]
+    procedure GoToBackInsertClose()
+    var
+        Row: Record "NB LR Row";
+        P: TestPage "NB LR Plain";
+        Log: Codeunit "NB LR Log";
+    begin
+        Seed(3);
+        P.OpenEdit();
+        Log.Take();
+        P.GoToKey('C');
+        P.GoToKey('A');
+        P.Peek.Invoke();
+        Row."No." := 'D';
+        Row.Insert();
+        P.Close();
+        Error(Log.Take());
+    end;
+
+    [Test]
+    procedure GoToBackMovedRecClose()
+    var
+        P: TestPage "NB LR MoveLastFail";
+        Log: Codeunit "NB LR Log";
+    begin
+        Seed(3);
+        P.OpenEdit();
+        Log.Take();
+        P.GoToKey('C');
+        P.GoToKey('A');
+        asserterror P.Peek.Invoke();
         P.Close();
         Error(Log.Take());
     end;
