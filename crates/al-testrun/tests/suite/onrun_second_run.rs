@@ -67,6 +67,24 @@ type Row = (String, Outcome, Vec<&'static str>);
 
 impl Case<'_> {
     fn run(&self) -> Vec<Row> {
+        self.run_with(Default::default())
+    }
+
+    /// The outcomes told as each test ends (`--events`, `al-runner serve`), in order.
+    fn told(&self) -> Vec<(String, Outcome)> {
+        let told: std::sync::Arc<std::sync::Mutex<Vec<(String, Outcome)>>> = Default::default();
+        let sink = told.clone();
+        self.run_with(al_testrun::events::Hooks {
+            on_test: Some(std::sync::Arc::new(move |e: al_testrun::events::TestEvent| {
+                sink.lock().unwrap().push((e.test, e.outcome));
+            })),
+            ..Default::default()
+        });
+        let told = told.lock().unwrap();
+        told.clone()
+    }
+
+    fn run_with(&self, hooks: al_testrun::events::Hooks) -> Vec<Row> {
         let Case {
             properties,
             on_run,
@@ -119,6 +137,7 @@ codeunit 50903 "OS Reads Later"
                 required_isolation: true,
                 strict_order: self.strict_order,
                 test_driver: self.driver,
+                hooks,
                 ..Default::default()
             },
         );
@@ -337,6 +356,30 @@ fn the_default_order_runs_on_run_twice_too() {
     .run();
     passes_by_one_run(&o, "WriterReads");
     passes_by_one_run(&o, "LaterReads");
+}
+
+/// A test is told again when its codeunit runs again, and the last time is the one reported: for the second run of OnRun
+/// as for the run again of a codeunit that read what an earlier one left (`corpus.rs`, default order).
+#[test]
+fn a_second_run_tells_its_tests_again() {
+    let told = |case: Case| -> Vec<bool> {
+        let told = case.told().into_iter().filter(|(t, _)| t == "WriterReads");
+        told.map(|(_, o)| o == Outcome::Pass).collect()
+    };
+    let second = Case {
+        on_run: TOGGLE,
+        members: &reads(&expect("K", "v")),
+        ..Default::default()
+    };
+    assert_eq!(told(second), [false, true]);
+    // On the hub: OnRun runs once per run.
+    let again = Case {
+        properties: HUB,
+        members: &reads(&expect("K", "v")),
+        strict_order: false,
+        ..Default::default()
+    };
+    assert_eq!(told(again), [false, true]);
 }
 
 /// BcContainerHelper runs OnRun in a pass of its own: main's answer.
