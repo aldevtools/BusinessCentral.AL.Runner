@@ -2113,11 +2113,18 @@ impl Session {
                             self.profile_after_rename(&t, &old_fields, &row)?;
                         }
                         if !same_key {
-                            self.propagate_rename(rec, &t, &refs, &old_fields, &row, from_al && !result_used)?;
                             self.move_record_links(&t, rec, &old_fields)?;
                         }
+                        // The related rows are those of the company the record names before the view comes back.
+                        let cascade = (!same_key).then(|| crate::rename::Cascade {
+                            refs: &refs,
+                            old: &old_fields,
+                            new: &row,
+                            switched: rec.borrow().company.clone(),
+                            statement_from_al: from_al && !result_used,
+                        });
                         self.rename_view_back(rec, &xrec, view);
-                        self.run_ext_trigger(&t, "OnAfterRename", rec, Some(&xrec))?;
+                        self.ext_after_rename_then_related_rows(rec, &t, &xrec, cascade)?;
                         self.table_event(&t, "onafterrenameevent", rec, Some(&xrec), true, None)?;
                         self.renamed(rec, &xrec, t.object as usize, from_al)
                     }

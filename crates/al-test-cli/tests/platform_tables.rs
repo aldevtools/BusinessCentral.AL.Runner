@@ -922,46 +922,62 @@ codeunit 50000 "T" { Subtype = Test;
     );
 }
 
-/// BC raises the related table's events while the cascade rewrites a row, and runs a table extension's `OnAfterRename`
-/// before it (issues 12231, 12232). Neither is modelled: where the unchanged runner refused the rename (a switched record
-/// with the Record Link table compiled, or related rows of another company) and code would see that, it stays refused.
+/// Corpus PR 2687, codeunit "WB7 Rename Cascade Tests" (Triggers_*): a table extension's `OnAfterRename` runs while the
+/// related rows still hold the old value; then each related row raises `OnAfterModifyEvent` (xRec with the new value) or,
+/// when its key changes, `OnAfterRenameEvent` (xRec with the old key), RunTrigger false; then the renamed table's
+/// `OnAfterRenameEvent`. The Before events of related rows are not measured: none is raised, and the pass is flagged.
 #[test]
-fn a_rename_that_was_refused_stays_refused_where_code_would_see_the_cascade() {
+fn a_rename_raises_the_related_rows_events_after_the_extensions_on_after_rename() {
     let src = r#"table 50001 "Host" { fields { field(1; "No."; Code[10]) { } } keys { key(PK; "No.") { Clustered = true; } } }
 table 50002 "Sub" { fields { field(1; "No."; Integer) { } field(2; Ref; Code[10]) { TableRelation = "Host"; } } keys { key(PK; "No.") { Clustered = true; } } }
-table 50003 "Shared" { DataPerCompany = false; fields { field(1; "No."; Code[10]) { } } keys { key(PK; "No.") { Clustered = true; } } }
-table 50004 "Line" { fields { field(1; Ref; Code[10]) { TableRelation = "Shared"; } field(2; "No."; Integer) { } } keys { key(PK; Ref, "No.") { Clustered = true; } } }
-table 50005 "Ordered" { fields { field(1; "No."; Code[10]) { } } keys { key(PK; "No.") { Clustered = true; } } }
-table 50006 "Part" { fields { field(1; "No."; Integer) { } field(2; Ref; Code[10]) { TableRelation = "Ordered"; } } keys { key(PK; "No.") { Clustered = true; } } }
-tableextension 50000 "Ordered Ext" extends "Ordered" { trigger OnAfterRename() begin end; }
-codeunit 50001 "Listener" {
-  [EventSubscriber(ObjectType::Table, Database::"Sub", OnAfterModifyEvent, '', false, false)] local procedure Modified(var Rec: Record "Sub") begin end;
-  [EventSubscriber(ObjectType::Table, Database::"Line", OnAfterRenameEvent, '', false, false)] local procedure Renamed(var Rec: Record "Line") begin end; }
+table 50003 "Line" { fields { field(1; Ref; Code[10]) { TableRelation = "Host"; } field(2; "No."; Integer) { } } keys { key(PK; Ref, "No.") { Clustered = true; } } }
+table 50004 "Log" { fields { field(1; "No."; Integer) { AutoIncrement = true; } field(2; T; Text[100]) { } } keys { key(PK; "No.") { } } }
+table 50005 "Quiet" { fields { field(1; "No."; Code[10]) { } } keys { key(PK; "No.") { Clustered = true; } } }
+table 50006 "QuietSub" { fields { field(1; "No."; Integer) { } field(2; Ref; Code[10]) { TableRelation = "Quiet"; } } keys { key(PK; "No.") { Clustered = true; } } }
+table 50007 "Early" { fields { field(1; "No."; Code[10]) { } } keys { key(PK; "No.") { Clustered = true; } } }
+table 50008 "EarlySub" { fields { field(1; "No."; Integer) { } field(2; Ref; Code[10]) { TableRelation = "Early"; } } keys { key(PK; "No.") { Clustered = true; } } }
+tableextension 50000 "Host Ext" extends "Host" {
+  trigger OnAfterRename() var S: Record "Sub"; L: Codeunit "Logs"; begin S.ChangeCompany(Rec.CurrentCompany()); if S.FindFirst() then L.Add('ext ' + S.Ref) else L.Add('ext'); end; }
+codeunit 50001 "Logs" {
+  procedure Add(T: Text) var L: Record "Log"; begin L.T := CopyStr(T, 1, 100); L.Insert(); end;
+  [EventSubscriber(ObjectType::Table, Database::"Sub", OnAfterModifyEvent, '', false, false)] local procedure Modified(var Rec: Record "Sub"; var xRec: Record "Sub"; RunTrigger: Boolean)
+  begin if RunTrigger then Add('trigger'); Add('modify ' + xRec.Ref + '>' + Rec.Ref + ' ' + Format(Rec."No.")); end;
+  [EventSubscriber(ObjectType::Table, Database::"Line", OnAfterRenameEvent, '', false, false)] local procedure Renamed(var Rec: Record "Line"; var xRec: Record "Line"; RunTrigger: Boolean)
+  begin if RunTrigger then Add('trigger'); Add('rename ' + xRec.Ref + '>' + Rec.Ref); end;
+  [EventSubscriber(ObjectType::Table, Database::"Host", OnAfterRenameEvent, '', false, false)] local procedure Hosted(var Rec: Record "Host"; var xRec: Record "Host")
+  begin Add('after ' + xRec."No." + '>' + Rec."No."); end;
+  [EventSubscriber(ObjectType::Table, Database::"EarlySub", OnBeforeModifyEvent, '', false, false)] local procedure Before(var Rec: Record "EarlySub")
+  begin Add('before'); end; }
 codeunit 50000 "T" { Subtype = Test;
-  local procedure Company() var C: Record Company; begin if not C.Get('OTHER CO') then begin C.Name := 'OTHER CO'; C.Insert(); end; end;
-  local procedure Hosted(Switched: Boolean; Row: Boolean) var H: Record "Host"; S: Record "Sub"; begin
-    Company(); if Switched then begin H.ChangeCompany('OTHER CO'); S.ChangeCompany('OTHER CO'); end; H.DeleteAll(); S.DeleteAll();
-    H."No." := 'A'; H.Insert(); if Row then begin S."No." := 1; S.Ref := 'A'; S.Insert(); end; H.Rename('B'); end;
-  [Test] procedure SwitchedWithRow() begin Hosted(true, true); end;
-  [Test] procedure SwitchedWithoutRow() begin Hosted(true, false); end;
-  [Test] procedure OwnWithRow() begin Hosted(false, true); end;
-  [Test] procedure SharedOtherRow() var P: Record "Shared"; N: Record "Line"; begin
-    Company(); P."No." := 'A'; P.Insert(); N.ChangeCompany('OTHER CO'); N.Ref := 'A'; N."No." := 1; N.Insert(); P.Rename('B'); end;
-  [Test] procedure SwitchedWithExtension() var H: Record "Ordered"; S: Record "Part"; begin
-    Company(); H.ChangeCompany('OTHER CO'); S.ChangeCompany('OTHER CO'); H."No." := 'A'; H.Insert(); S."No." := 1; S.Ref := 'A'; S.Insert();
-    H.Rename('B'); end; }"#;
+  local procedure Log() T: Text var L: Record "Log"; begin if L.FindSet() then repeat T += L.T + ';'; until L.Next() = 0; L.DeleteAll(); end;
+  local procedure Company() var C: Record Company; L: Record "Log"; begin
+    if not C.Get('OTHER CO') then begin C.Name := 'OTHER CO'; C.Insert(); end; L.DeleteAll(); end;
+  local procedure Run(Switched: Boolean; Rows: Boolean; Want: Text) var H: Record "Host"; S: Record "Sub"; N: Record "Line"; Got: Text; begin
+    Company(); if Switched then begin H.ChangeCompany('OTHER CO'); S.ChangeCompany('OTHER CO'); N.ChangeCompany('OTHER CO'); end;
+    H.DeleteAll(); S.DeleteAll(); N.DeleteAll(); H."No." := 'A'; H.Insert();
+    if Rows then begin S."No." := 1; S.Ref := 'A'; S.Insert(); S."No." := 2; S.Insert(); N.Ref := 'A'; N."No." := 1; N.Insert(); end;
+    H.Rename('B'); Got := Log(); if Got <> Want then Error('%1', Got); end;
+  [Test] procedure Own() begin Run(false, true, 'ext A;modify B>B 1;modify B>B 2;rename A>B;after A>B;'); end;
+  [Test] procedure Switched() begin Run(true, true, 'ext A;modify B>B 1;modify B>B 2;rename A>B;after A>B;'); end;
+  [Test] procedure NoRows() begin Run(false, false, 'ext;after A>B;'); end;
+  [Test] procedure NoListeners() var H: Record "Quiet"; S: Record "QuietSub"; begin
+    H."No." := 'A'; H.Insert(); S."No." := 1; S.Ref := 'A'; S.Insert(); H.Rename('B'); S.Get(1); if S.Ref <> 'B' then Error('not followed'); end;
+  [Test] procedure OnlyBefore() var H: Record "Early"; S: Record "EarlySub"; begin
+    Company(); H."No." := 'A'; H.Insert(); S."No." := 1; S.Ref := 'A'; S.Insert(); H.Rename('B'); if Log() <> '' then Error('raised'); end; }"#;
     let out = ext_event_hits(src, None);
-    let get = |n: &str| out.iter().find(|(x, _, _)| x == n).map(|(_, o, _)| o.clone()).expect(n);
-    for (t, want) in [
-        ("SwitchedWithRow", "moves its record links"),
-        ("SwitchedWithExtension", "moves its record links"),
-        ("SharedOtherRow", "holds rows in another company"),
+    let get = |n: &str| out.iter().find(|(x, _, _)| x == n).cloned().expect(n);
+    const EVENTS: &str = "rename-raises-related-row-events";
+    const ORDER: &str = "rename-ext-after-runs-before-related-rows";
+    for (t, events, order) in [
+        ("Own", true, true),
+        ("Switched", true, true),
+        ("NoRows", false, false),
+        ("NoListeners", false, false),
+        ("OnlyBefore", true, false),
     ] {
-        let o = get(t);
-        assert!(matches!(&o, Outcome::NotRun(why) if why.contains(want)), "{t}: {o:?}");
-    }
-    for t in ["SwitchedWithoutRow", "OwnWithRow"] {
-        assert_eq!(get(t), Outcome::Pass, "{t}");
+        let (_, o, ids) = get(t);
+        assert_eq!(o, Outcome::Pass, "{t}");
+        assert_eq!((ids.contains(&EVENTS), ids.contains(&ORDER)), (events, order), "{t}");
     }
 }
 

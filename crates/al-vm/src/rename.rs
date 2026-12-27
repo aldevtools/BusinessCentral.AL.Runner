@@ -8,16 +8,20 @@
 //! renamed rows count; a referencing field inside the child's primary key re-keys the child, and
 //! the child's own OnRename does not run.
 //!
-//! Rename propagation to related tables. Entry points: `rename_references`, `propagate_rename`.
+//! Between the renamed row and its `OnAfterRenameEvent`: the table extensions' `OnAfterRename`, then the related rows,
+//! each with its `OnAfterModifyEvent` or `OnAfterRenameEvent` (corpus PR 2687, codeunit "WB7 Rename Cascade Tests").
+//!
+//! Rename propagation to related tables. Entry points: `rename_references`, `ext_after_rename_then_related_rows`.
 
-use crate::RECORD_LINK;
 use crate::Session;
+use crate::records::{Rec, row_record};
 use crate::rename_blank_key::changes_to_or_from_blank;
 use crate::rename_short_field::RenameCall;
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::filter::{FieldFilter, FilterExpr};
 use al_builtins::native::{Signal, unsupported};
 use al_builtins::ops;
-use al_builtins::value::{RtType, Value};
+use al_builtins::value::{RtType, TableGlobals, Value};
 use al_data::{RenameOutcome, Scan, Store, TableDef, WriteOutcome, position};
 use al_ir as ir;
 use std::cmp::Ordering;
@@ -46,6 +50,18 @@ impl RenameRef {
     pub(crate) fn related_field(&self, t: &TableDef) -> usize {
         self.arm.field.unwrap_or(t.keys[0][0])
     }
+}
+
+/// A rename to another key whose related rows are still to be rewritten.
+pub(crate) struct Cascade<'a> {
+    pub refs: &'a References,
+    /// The renamed row before and after.
+    pub old: &'a [Value],
+    pub new: &'a [Value],
+    /// The company the renamed record names; none: the session's.
+    pub switched: Option<String>,
+    /// AL code called the statement form of Rename (read in the Rename arm before the triggers run).
+    pub statement_from_al: bool,
 }
 
 /// A field (of table object `table`, of type `ty`) whose relation to the renamed table the runner cannot read, and why.
@@ -142,7 +158,7 @@ impl Session {
     /// no such row. Asked only once the row is renamed, so a rename that fails keeps its error.
     fn refuse_earlier_references(
         &self,
-        rec: &crate::records::Rec,
+        switched: Option<&str>,
         t: &TableDef,
         refs: &References,
         old: &[Value],
@@ -163,7 +179,7 @@ impl Session {
             let companies = if !t.per_company && child.per_company {
                 self.store.companies_with_rows(child.object)
             } else {
-                vec![rec.borrow().company.as_deref().unwrap_or(&self.cx.company).to_string()]
+                vec![switched.unwrap_or(&self.cx.company).to_string()]
             };
             for company in companies {
                 let cx = al_data::AccessContext {
@@ -374,24 +390,43 @@ impl Session {
         Ok(refs)
     }
 
-    /// After the row at `old` became `new`: rewrites every referencing row. `statement_from_al`: AL code called the
-    /// statement form of Rename (read in the Rename arm before the triggers run).
-    pub(crate) fn propagate_rename(
+    /// The rest of a `Rename` of `rec` once the renamed row is written: the table extensions' `OnAfterRename`, which finds
+    /// the related rows still holding the old value, then those rows (corpus PR 2687, "WB7 Rename Cascade Tests":
+    /// `Triggers_*`, `ExtOnAfterRename_Stored_*`).
+    pub(crate) fn ext_after_rename_then_related_rows(
         &mut self,
-        rec: &crate::records::Rec,
+        rec: &Rec,
         t: &TableDef,
-        refs: &References,
-        old: &[Value],
-        new: &[Value],
-        statement_from_al: bool,
+        xrec: &Rec,
+        cascade: Option<Cascade>,
     ) -> Result<(), Signal> {
+        self.run_ext_trigger(t, "OnAfterRename", rec, Some(xrec))?;
+        if let Some(cascade) = cascade
+            && self.propagate_rename(rec, t, cascade)?
+            && !self.ext_triggers(t, "OnAfterRename").is_empty()
+        {
+            assume(Assumption::RenameExtAfterRunsBeforeRelatedRows);
+        }
+        Ok(())
+    }
+
+    /// Rewrites every row that refers to the renamed one; whether a row did.
+    fn propagate_rename(&mut self, rec: &Rec, t: &TableDef, cascade: Cascade) -> Result<bool, Signal> {
+        let Cascade {
+            refs,
+            old,
+            new,
+            switched,
+            statement_from_al,
+        } = cascade;
         self.refuse_unread_references(t, refs, old, new)?;
-        self.refuse_earlier_references(rec, t, refs, old, new)?;
+        self.refuse_earlier_references(switched.as_deref(), t, refs, old, new)?;
+        let mut followed = false;
         for r in refs.read() {
             let Some(child) = self.engine.tables[r.table].clone() else {
                 continue;
             };
-            let own = self.cx_for(rec, &child)?;
+            let own = self.cx_in(switched.as_deref(), false, &child)?;
             // The rename of a row of a table that is not per company reaches the referencing rows of every company
             // (assumption `rename-shared-row-walks-every-company`, corpus PR 2687; the file header of
             // corpus:"Test Company Rename Cascade" for the Company table). The record's company is walked first.
@@ -402,9 +437,7 @@ impl Session {
                 others.sort();
             }
             if !others.is_empty() {
-                al_builtins::assumptions::assume(
-                    al_builtins::assumptions::Assumption::RenameSharedRowWalksEveryCompany,
-                );
+                assume(Assumption::RenameSharedRowWalksEveryCompany);
             }
             if !self.engine.field_facts[r.table][r.pos].validate_relation {
                 continue;
@@ -438,58 +471,56 @@ impl Session {
                     continue;
                 }
             };
-            // Where the runner refused this rename before and code would see what the cascade does not do as BC does, it
-            // stays refused (issues 12231, 12232).
-            let refusal = if !self.cascade_is_seen(t, &child, r)? {
-                None
-            } else if !others.is_empty() {
-                Some(holds_other_companies(t, &child))
-            } else if rec.borrow().company.is_some() && self.compiled_table(RECORD_LINK).is_some() {
-                Some("Rename of a record in another company moves its record links (not pinned)".to_string())
-            } else {
-                None
-            };
             let others = others
                 .into_iter()
                 .map(|c| self.cx_in((c != *self.cx.company).then_some(c.as_str()), false, &child))
                 .collect::<Result<Vec<_>, _>>()?;
             for cx in std::iter::once(own).chain(others) {
-                let values = (old_value.clone(), new_value.clone(), refusal.as_deref());
-                self.follow_rows(&cx, t, &child, r, values, new)?;
+                let values = (old_value.clone(), new_value.clone());
+                followed |= self.follow_rows(&cx, t, &child, r, values, new)?;
             }
         }
-        Ok(())
+        Ok(followed)
     }
 
-    /// Whether code would see that the rows of `child` follow a rename of `t` without BC's table events, and before a
-    /// table extension's `OnAfterRename` (BC: after it).
-    fn cascade_is_seen(&mut self, t: &TableDef, child: &TableDef, r: &RenameRef) -> Result<bool, Signal> {
-        let events = if child.keys[0].contains(&r.pos) {
-            ["onbeforerenameevent", "onafterrenameevent"]
-        } else {
-            ["onbeforemodifyevent", "onaftermodifyevent"]
-        };
-        Ok(!self.ext_triggers(t, "OnAfterRename").is_empty()
-            || self.listened(child, events[0], None)?
-            || self.listened(child, events[1], None)?)
-    }
-
-    /// Rewrites the rows of `child` in the company of `cx` that hold `old_value` and follow the rename to `new`. With a
-    /// `refusal`, a row that follows raises it instead.
+    /// Rewrites the rows of `child` in the company of `cx` that hold `old_value` and follow the rename to `new`, raising
+    /// each one's table event after its write; whether a row did.
     fn follow_rows(
         &mut self,
         cx: &al_data::AccessContext,
         t: &TableDef,
         child: &TableDef,
         r: &RenameRef,
-        (old_value, new_value, refusal): (Value, Value, Option<&str>),
+        (old_value, new_value): (Value, Value),
         new: &[Value],
-    ) -> Result<(), Signal> {
+    ) -> Result<bool, Signal> {
         // The company of a row as a record variable holds it: none for the session's.
         let company = (cx.company != self.cx.company).then(|| cx.company.to_string());
-        for row in self.rows_that_follow(cx, t, child, r, old_value, new)? {
-            if let Some(why) = refusal {
-                return unsupported(why);
+        let in_key = child.keys[0].contains(&r.pos);
+        let (before, after_event) = if in_key {
+            ("onbeforerenameevent", "onafterrenameevent")
+        } else {
+            ("onbeforemodifyevent", "onaftermodifyevent")
+        };
+        let raises = self.listened(child, after_event, None)?;
+        // The Before events are not measured and are not raised; the pass is flagged for them too.
+        let flagged = raises || self.listened(child, before, None)?;
+        let mut followed = false;
+        for mut row in self.rows_that_follow(cx, t, child, r, old_value.clone(), new)? {
+            // A subscriber of an earlier row may have written or removed this one.
+            if raises {
+                let held = self
+                    .store
+                    .get(cx, child, &child.primary_key(&row))
+                    .map_err(|e| Signal::unsupported(format!("{e}")))?;
+                match held {
+                    Some(held) if rename_equal(&held[r.pos], &old_value)? => row = held,
+                    _ => continue,
+                }
+            }
+            followed = true;
+            if flagged {
+                assume(Assumption::RenameRaisesRelatedRowEvents);
             }
             let old_pk = child.primary_key(&row);
             let mut changed = row.clone();
@@ -511,9 +542,8 @@ impl Session {
             let changed = self.stored_view(child, &changed);
             // The write gives the related row the stamp's write mark (`row_writes.rs`).
             self.store.mark_next_write(mark);
-            let in_key = child.keys[0].contains(&r.pos);
             let after = self.cap_row_copy(&changed);
-            let moved = in_key.then(|| changed.clone());
+            let written = (raises || in_key).then(|| changed.clone());
             let done = if in_key {
                 match self
                     .store
@@ -539,12 +569,37 @@ impl Session {
                 ));
             }
             self.cap_related_row(child, &row, after, in_key);
-            if let Some(moved) = moved {
+            let Some(written) = written else { continue };
+            if in_key {
                 let of = child.per_company.then(|| cx.company.to_string());
-                self.move_followed_row_links(child, r.table, (&row, &moved), of)?;
+                self.move_followed_row_links(child, r.table, (&row, &written), of)?;
+            }
+            if raises {
+                // On a rename xRec has the old key; on a modify it has what Rec has.
+                let xrec = if in_key { row } else { written.clone() };
+                self.related_row_event(child, r.table, after_event, &company, (written, xrec))?;
             }
         }
-        Ok(())
+        Ok(followed)
+    }
+
+    /// Raises `event` of the related table `child` (object `table`) for the rewritten row, RunTrigger false; the table's
+    /// own triggers do not run (corpus PR 2687, "WB7 Rename Cascade Tests": `Triggers_*`).
+    fn related_row_event(
+        &mut self,
+        child: &TableDef,
+        table: usize,
+        event: &str,
+        company: &Option<String>,
+        (row, xrow): (Vec<Value>, Vec<Value>),
+    ) -> Result<(), Signal> {
+        let Value::Record(blank) = self.default_value(&RtType::Record(table as u32, false)) else {
+            unreachable!("a record type makes a record")
+        };
+        blank.borrow_mut().company = company.clone();
+        let rec = row_record(child, &blank, row, &TableGlobals::new_shared());
+        let xrec = Self::xrec_handle(&rec, xrow);
+        self.table_event(child, event, &rec, Some(&xrec), false, None)
     }
 }
 
