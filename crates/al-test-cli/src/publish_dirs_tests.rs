@@ -214,8 +214,8 @@ fn every_registered_pass_finds_its_job_in_the_pinned_corpus() {
     }
 }
 
-// The company-open order counts every installed app (corpus-pr2935:"LT CO App Order Tests"/AppWithoutSubscriberBringsItsDependencyForward):
-// an app of another job, which the folder rule would find next to the main app, brings its dependencies forward too. The
+// The company-open order counts every installed app (the open corpus pull request 2935 measures it, "LT CO App Order Tests",
+// AppWithoutSubscriberBringsItsDependencyForward): an app of another job, which the folder rule would find next to the main app, brings its dependencies forward too. The
 // main pass publishes what the jobs of its main apps list, also an app that depends on Microsoft's apps only.
 #[test]
 fn a_pass_publishes_the_apps_of_its_jobs_and_no_other() {
