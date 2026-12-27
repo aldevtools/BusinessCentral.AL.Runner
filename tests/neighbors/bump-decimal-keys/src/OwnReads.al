@@ -39,7 +39,7 @@ codeunit 97986 "NB DKY Own Read Tests"
 {
     Subtype = Test;
 
-    // A list page reads its rows through a '>=' filter of 28 decimals on the primary key: the value as given, as on main (no row).
+    // A list page reads its rows through a '>=' filter of 28 decimals on the primary key: the page rounds it to 18 decimals (no row).
     [Test]
     procedure Page_Pk_FilterGreaterEqual_L28()
     var R: Record "NB DKY Pk"; TP: TestPage "NB DKY Pk List";
@@ -72,7 +72,7 @@ codeunit 97986 "NB DKY Own Read Tests"
         if TP.First() then Error('the page shows row %1', TP.Info.Value());
     end;
 
-    // A list page reads its rows through a one-value filter of 28 decimals on a field alone in one plain key.
+    // A list page reads its rows through a one-value filter of 28 decimals on a field alone in one plain key: the page rounds it to 18.
     [Test]
     procedure Page_Plain_SetRange_L28()
     var R: Record "NB DKY Plain"; TP: TestPage "NB DKY Plain List";
