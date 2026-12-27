@@ -16,7 +16,8 @@
 //!   test typed in (`landed_part_saved`). A value read, a SetValue and `Previous()` on the first row leave it.
 //! - A Cancel asks for the row with `=`, an action and an Update with `=>`, in a descending view `=<` (DDP3R/M2_OK_3). A part sorted by
 //!   another key than the primary key reads its row once more before it asks (SAP3R/F_Z_CA_1 `CA[R1 F=:11 R1]`).
-//! - A load that is full holds no end: `Last()` asks for it (`read_end_of_load`).
+//! - A SetValue on a linking field: the part finds its row with `=><` from the row its client read last (`link_finds_part_from`).
+//! - A load that is full holds no end: `landed_part_loads.rs` has the loads after it.
 
 use super::pinned_shape::TestCall;
 use super::state::row_block::{LoadRows, fills_a_load};
