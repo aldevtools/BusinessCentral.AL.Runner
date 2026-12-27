@@ -52,8 +52,6 @@ pub struct StartedOpen {
     /// The tables (object index) whose trigger setup the open of the running session asked for: the answers end with the session
     /// ([`Session::drop_open_asks`]).
     pub(crate) asked: Vec<usize>,
-    /// Whether an open of the running test codeunit ran every step of the plan with no subscriber's error ([`Session::started_open_ran`]).
-    whole: bool,
 }
 
 /// The guard against a subscriber that starts a session each time, which never ends: with this many sessions open inside one
@@ -155,17 +153,6 @@ impl Session {
     /// The steps the sessions `StartSession` starts from now on open their company with (al-testrun `started_open::plan`).
     pub fn set_started_open(&mut self, plan: Vec<OpenStep>) {
         self.started_open.plan = plan.into();
-        self.started_open.whole = false;
-    }
-
-    /// Whether a session the codeunit started ran company-open subscriber `s` (object, routine) to its end, with every other step of
-    /// the plan.
-    pub fn started_open_ran(&self, s: (usize, usize)) -> bool {
-        self.started_open.whole
-            && self.started_open.plan.iter().any(|step| match step {
-                &OpenStep::Open(o, r) | &OpenStep::Completed(o, r) => (o, r) == s,
-                OpenStep::Login { subscribers, .. } => subscribers.contains(&s),
-            })
     }
 
     /// What the sessions `StartSession` starts from now on must not read when they open their company.
@@ -207,7 +194,6 @@ impl Session {
         self.opening_company = true;
         let asks = self.started_open.asks;
         self.started_open.asks = asks.with(Assumption::StartedSessionCompanyOpen);
-        let failures = self.events.isolated_failures;
         let mut opened = Opened::Ran;
         for step in plan.iter() {
             opened = match (self.started_open_step(step), step) {
@@ -268,7 +254,6 @@ impl Session {
             self.store.write_kept(KeptState::NumberSequences, marks);
         }
         if opened == Opened::Ran {
-            self.started_open.whole |= self.events.isolated_failures == failures;
             self.fresh_started_tx();
         }
         opened

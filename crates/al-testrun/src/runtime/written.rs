@@ -167,7 +167,6 @@ pub(crate) struct ReachFacts {
 }
 
 impl ReachFacts {
-    #[cfg(test)]
     /// Adds what `other` holds: the reach of two routines taken together (the first reason of `unknown` stays).
     pub fn absorb(&mut self, other: &ReachFacts) {
         self.touched.extend(other.touched.iter().copied());

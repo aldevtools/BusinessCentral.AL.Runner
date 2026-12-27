@@ -279,19 +279,13 @@ fn named_by(open: &str) -> String {
     NAMED.replace("{own}", own).replace("{open}", open)
 }
 
-/// Of a subscriber whose reach is not followed the tables the run changed count, when a session the run started ran it to
-/// its end; else every table and sequence stays not known.
+/// A subscriber whose reach does not name what it writes leaves every table and sequence not known, also when a session the
+/// run started ran it to its end: another session BC starts can take another branch.
 #[test]
-fn an_open_subscriber_not_followed_counts_by_what_it_changed_only_when_it_ran_to_its_end() {
-    let writes = format!("{NOT_FOLLOWED} R.K := 'O'; R.Insert(); if N <> 0 then Named.Insert();");
-    let o = opened_by(START, &writes);
-    assert_later(&o, true);
-    not_run(&o, "ReadsTheOpenedRow");
-    assert_eq!(outcome(&o, "ReadsTheNamedRow"), &Outcome::Pass, "{o:?}");
-    // The codeunit can start a session and did not.
+fn an_open_subscriber_that_does_not_name_what_it_writes_keeps_the_full_reach() {
+    let writes = format!("{NOT_FOLLOWED} R.K := 'O'; R.Insert();");
+    assert_later(&opened_by(START, &writes), false);
     assert_later(&opened_by(&format!("if Id <> 0 then {START}"), &writes), false);
-    // The subscriber ended with an error.
-    assert_later(&opened_by(START, &format!("{writes} Error('open');")), false);
 }
 
 /// A subscriber that names a table the partial codeunit writes can do more there than in the codeunit's own open: its
