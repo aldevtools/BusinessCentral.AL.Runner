@@ -10,7 +10,7 @@ use al_syntax::ast;
 
 /// The object keywords that take an id. An interface, a control add-in, a profile, a page customization and the like
 /// have none.
-const WITH_ID: &[&str] = &[
+pub const KINDS_WITH_ID: &[&str] = &[
     "table",
     "tableextension",
     "page",
@@ -31,7 +31,7 @@ const INTEGER_EXPECTED: &str = "Syntax error, integer literal expected. Provide 
 pub(super) fn check(ws: &Workspace, oi: usize, obj: &ast::Object, out: &mut Vec<Diagnostic>) {
     enum_value_numbers(ws, oi, obj, out);
     let _rests_on = Assumption::ObjectIdRequired;
-    if obj.id().is_none() && WITH_ID.contains(&obj.kind().as_str()) {
+    if obj.id().is_none() && KINDS_WITH_ID.contains(&obj.kind().as_str()) {
         push(
             out,
             ws,

@@ -10,7 +10,7 @@
 //! triggers 5505, 5506, 5508, 5509; interface 1776. Which names beyond those cases are accepted or rejected, and the
 //! cases the pinned corpus does not hold yet: assumption `trigger-names-per-place`.
 
-use super::{offset_of, push};
+use super::{member_order, offset_of, push};
 use crate::workspace::{Diagnostic, Workspace};
 use al_builtins::assumptions::Assumption;
 use al_syntax::{SyntaxKind, ast};
@@ -142,14 +142,7 @@ pub(super) fn check(ws: &Workspace, oi: usize, obj: &ast::Object, out: &mut Vec<
         // Once: the compiler skips the rest of the object (5505, 5506, 5508, 5509).
         if let Some(t) = obj.triggers().next() {
             push(out, ws, file, at(&t), "AL0104", "Syntax error, '}' expected".into());
-            push(
-                out,
-                ws,
-                file,
-                at(&t),
-                "AL0198",
-                "Expected one of the application object keywords".into(),
-            );
+            push(out, ws, file, at(&t), "AL0198", member_order::AL0198.into());
         }
         return;
     }

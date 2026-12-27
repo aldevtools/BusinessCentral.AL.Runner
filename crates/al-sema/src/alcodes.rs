@@ -2697,6 +2697,7 @@ pub(crate) use member_order::Unread;
 mod moved_stub_variables;
 mod moved_table_references;
 mod object_id;
+pub use object_id::KINDS_WITH_ID;
 mod page_layout_properties;
 mod page_views;
 mod permissions_property;
