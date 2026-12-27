@@ -1455,6 +1455,95 @@ codeunit 50100 "NB FAR Tests"
             Error('on %1', P.Lines.C.Value());
     end;
 
+    // a rename onto a key the action freed is no plain delete: the part keeps what the action leaves
+    [Test]
+    procedure Host_RenameOntoFreed()
+    var
+        P: TestPage "NB FAR Methods Host";
+        Seen: Text;
+    begin
+        P.OpenEdit();
+        P.Lines.Filter.SetFilter("Code", 'R1..R2');
+        P.Lines.First();
+        P.Lines.Next();
+        P.DoRenameFreed.Invoke();
+        if P.Lines.First() then
+            repeat
+                Seen += ' ' + P.Lines.C.Value();
+            until not P.Lines.Next();
+        if Seen <> ' R1 R3 ' then
+            Error('seen [%1]', Seen);
+    end;
+
+    [Test]
+    procedure Stored_RenameOntoFreed()
+    var
+        P: TestPage "NB FAR Stored Host";
+        Seen: Text;
+    begin
+        P.OpenEdit();
+        P.Lines.Filter.SetFilter("Code", 'R1..R2');
+        P.Lines.First();
+        P.Lines.Next();
+        P.DoRenameFreed.Invoke();
+        if P.Lines.First() then
+            repeat
+                Seen += ' ' + P.Lines.C.Value();
+            until not P.Lines.Next();
+        if Seen <> ' R1 R3 ' then
+            Error('seen [%1]', Seen);
+    end;
+
+    // several rows deleted and none left to match: the filter stays ("LT FSR2 Test"/TempPart_NoMatchLeft deletes them all)
+    [Test]
+    procedure Host_DeleteTwoNoMatch()
+    var
+        P: TestPage "NB FAR Methods Host";
+    begin
+        P.OpenEdit();
+        P.Lines.Filter.SetFilter("Code", 'R2|R3');
+        P.Lines.First();
+        P.DoDeleteTwo.Invoke();
+        if P.Lines.First() then
+            Error('on %1', P.Lines.C.Value());
+    end;
+
+    // holding the part is no AL read: an insert pending on another table stays readable
+    [Test]
+    procedure Stored_NoOpRowVersion()
+    var
+        Other: Record "NB FAR Other";
+        P: TestPage "NB FAR Stored Host";
+    begin
+        Other.DeleteAll();
+        P.OpenEdit();
+        P.Lines.Filter.SetFilter("Code", 'R2');
+        Commit();
+        Other."Entry No." := 1;
+        Other.Insert();
+        P.DoNothing.Invoke();
+        if Database.LastUsedRowVersion() = 0 then
+            Error('zero');
+    end;
+
+    [Test]
+    procedure Stored_NoOpRowVersionCommitted()
+    var
+        Other: Record "NB FAR Other";
+        P: TestPage "NB FAR Stored Host";
+    begin
+        Other.DeleteAll();
+        P.OpenEdit();
+        P.Lines.Filter.SetFilter("Code", 'R2');
+        Commit();
+        Other."Entry No." := 1;
+        Other.Insert();
+        Commit();
+        P.DoNothing.Invoke();
+        if Database.LastUsedRowVersion() = 0 then
+            Error('zero');
+    end;
+
     [MessageHandler]
     procedure MessageHandler(Message: Text[1024])
     begin

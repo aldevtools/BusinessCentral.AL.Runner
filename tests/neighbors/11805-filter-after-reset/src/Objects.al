@@ -2116,6 +2116,19 @@ page 50142 "NB FAR Stored Part"
         Rec.SetRange(Qty, 2, 3);
     end;
 
+    procedure DoNothing()
+    begin
+    end;
+
+    procedure DoRenameFreed()
+    begin
+        Rec.Reset();
+        if Rec.Get('R3') then
+            Rec.Delete();
+        if Rec.Get('R2') then
+            Rec.Rename('R3');
+    end;
+
     procedure Shown(): Text
     begin
         exit(Rec.GetFilter("Code") + ';' + Rec.GetFilter(Qty));
@@ -2144,6 +2157,8 @@ page 50143 "NB FAR Stored Host"
             action(QtyOnly) { trigger OnAction() begin CurrPage.Lines.Page.DoQty(); end; }
             action(ResetLast) { trigger OnAction() begin CurrPage.Lines.Page.DoResetLast(); end; }
             action(Qty) { trigger OnAction() begin CurrPage.Lines.Page.DoQty(); end; }
+            action(DoNothing) { trigger OnAction() begin CurrPage.Lines.Page.DoNothing(); end; }
+            action(DoRenameFreed) { trigger OnAction() begin CurrPage.Lines.Page.DoRenameFreed(); end; }
             action(Peek) { trigger OnAction() begin Message(CurrPage.Lines.Page.Shown()); end; }
         }
     }
@@ -2645,6 +2660,15 @@ page 50151 "NB FAR Methods Part"
             Rec.Delete();
     end;
 
+    procedure DoRenameFreed()
+    begin
+        Rec.Reset();
+        if Rec.Get('R3') then
+            Rec.Delete();
+        if Rec.Get('R2') then
+            Rec.Rename('R3');
+    end;
+
     procedure DoFail()
     begin
         Error('no');
@@ -2738,6 +2762,7 @@ page 50152 "NB FAR Methods Host"
             action(DoInsertSecond) { trigger OnAction() begin CurrPage.Lines.Page.DoInsertSecond(); end; }
             action(DoDeleteSecondAside) { trigger OnAction() begin CurrPage.Lines.Page.DoDeleteSecondAside(); end; }
             action(DoDeleteTwo) { trigger OnAction() begin CurrPage.Lines.Page.DoDeleteTwo(); end; }
+            action(DoRenameFreed) { trigger OnAction() begin CurrPage.Lines.Page.DoRenameFreed(); end; }
             action(DoFail) { trigger OnAction() begin CurrPage.Lines.Page.DoFail(); end; }
             action(DoResetOnly) { trigger OnAction() begin CurrPage.Lines.Page.DoResetOnly(); end; }
             action(Peek) { trigger OnAction() begin Message(CurrPage.Lines.Page.Shown()); end; }
@@ -2754,4 +2779,13 @@ pageextension 50153 "NB FAR Methods Host Ext" extends "NB FAR Methods Host"
             action(ExtReset) { trigger OnAction() begin CurrPage.Lines.Page.DoReset(); end; }
         }
     }
+}
+
+table 50103 "NB FAR Other"
+{
+    fields
+    {
+        field(1; "Entry No."; Integer) { }
+    }
+    keys { key(PK; "Entry No.") { } }
 }

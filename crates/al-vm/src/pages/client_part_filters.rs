@@ -9,7 +9,6 @@ use crate::pages::state::RowKeyed;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::filter::FieldFilter;
 use al_builtins::page_op::PageMethod;
-use al_builtins::record_op::RecordOp;
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -35,8 +34,8 @@ pub(super) struct HeldPart {
     row: al_builtins::record_fields::Fields,
     /// The client is on the stored row `row`, not on the line past the last one.
     on_row: bool,
-    /// The primary keys of the part's table then, under no filter.
-    keys: Vec<Vec<Value>>,
+    /// The rows of the part's table then, under no filter.
+    before: Vec<Vec<Value>>,
 }
 
 impl Session {
@@ -129,21 +128,19 @@ impl Session {
                 decimal_cut: r.decimal_cut_filters.clone(),
                 row: r.fields.clone(),
                 on_row: true,
-                keys: Vec::new(),
+                before: Vec::new(),
             })
         };
         let Some(mut held) = held else {
             return Ok(None);
         };
-        // Every cell's filter shows a row when the action starts.
-        let copy = Rc::new(RefCell::new(rec.borrow().clone()));
-        let used = self.ret_used;
-        let rows = self.view_rows(&copy, 1);
-        self.ret_used = true;
-        let on_row = self.found(&copy, "=");
-        self.ret_used = used;
+        // Read from the store: an AL read here counts for Database.LastUsedRowVersion() (al-runner 11805).
+        let shown = self.rows_in_store(rec.borrow().clone())?;
+        let table = self.table(&rec)?;
+        let key = table.primary_key(&held.row);
+        let on_row = shown.iter().any(|r| Self::same_key(&table.primary_key(r), &key));
         let on_line = part.borrow().cursor == Cursor::NewLine;
-        held.on_row = on_row? && !on_line;
+        held.on_row = on_row && !on_line;
         let kept = place.and_then(|c| {
             let same = matches!((&c.moved_to, &rec.borrow().position), (Some(a), Some(b)) if Rc::ptr_eq(a, b));
             same.then_some((c.row, c.on_row))
@@ -154,8 +151,9 @@ impl Session {
             // `Rec` outside the filters and not on the line: no cell says where the client is.
             return Ok(None);
         }
-        held.keys = self.keys_of_table(rec.borrow().clone())?;
-        Ok((!rows?.is_empty()).then_some(held))
+        held.before = self.rows_in_store(unfiltered(&rec))?;
+        // Every cell's filter shows a row when the action starts.
+        Ok((!shown.is_empty()).then_some(held))
     }
 
     /// Puts the test's filters back on each held part whose code asked no Update or SaveRecord, left the sorting and did not
@@ -201,15 +199,12 @@ impl Session {
                 r.clone()
             };
             put_back_shown_filters(&mut shown, &h.filters, &h.decimal_cut);
-            let used = self.ret_used;
-            self.ret_used = true;
             let row = if h.on_row {
-                self.client_row(shown, &h.row, &h.keys)
+                self.client_row(shown, &h.row, &h.before)?
             } else {
-                Ok(Some(Some(h.row.clone())))
+                Some(Some(h.row.clone()))
             };
-            self.ret_used = used;
-            let Some(row) = row? else {
+            let Some(row) = row else {
                 continue;
             };
             assume(Assumption::HostActionPartTestFilter);
@@ -225,60 +220,76 @@ impl Session {
     }
 
     /// Where the client stands under the shown filters after the action, `held` being the row it was on; `shown` is a copy of
-    /// the part's `Rec` with those filters. `Some(Some(_))` is what `Rec` holds then: the stored held row, not what the
-    /// action left in its buffer ("LT FSR2 Test"/TempPart_BufferAssign_ThenQty, TempPart_OnSecond_FindLast_ThenNext), or,
-    /// the action having deleted it, the row before it (TempPart_OnSecond_DeleteCurrent_ThenValue). `Some(None)` leaves
-    /// `Rec` alone: the row is deleted and no row matches the filters. `None` is a state no cell measures: the held row
-    /// there but outside the filters, gone while the table holds a new key (a rename), or deleted with only rows after it.
+    /// the part's `Rec` with those filters and `before` the table's rows at the start. `Some(Some(_))` is what `Rec` holds
+    /// then: the stored held row, not what the action left in its buffer ("LT FSR2 Test"/TempPart_BufferAssign_ThenQty,
+    /// TempPart_OnSecond_FindLast_ThenNext), or, the action having deleted it and written no other row, the row before it
+    /// (TempPart_OnSecond_DeleteCurrent_ThenValue). `Some(None)` leaves `Rec` alone: the row is gone, the table holds no
+    /// new key and no row matches the filters (TempPart_NoMatchLeft). `None` is a state no cell measures.
     fn client_row(
         &mut self,
-        mut shown: al_builtins::value::RecordState,
+        shown: al_builtins::value::RecordState,
         held: &al_builtins::record_fields::Fields,
-        keys: &[Vec<Value>],
+        before: &[Vec<Value>],
     ) -> Result<Option<Option<al_builtins::record_fields::Fields>>, Signal> {
-        // No row of its own: `Find('=')` through `Rec` itself finds that row also outside the filters.
-        shown.position = None;
-        let shown = Rc::new(RefCell::new(shown));
-        shown.borrow_mut().fields = held.clone();
-        let key = self.row_key(&shown)?;
-        if self.found(&shown, "=")? {
-            return Ok(Some(Some(shown.borrow().fields.clone())));
+        let rec = Rc::new(RefCell::new(shown));
+        let table = self.table(&rec)?;
+        let key = table.primary_key(held);
+        let matching = self.rows_in_store(rec.borrow().clone())?;
+        let find = |rows: &[Vec<Value>], key: &[Value]| {
+            rows.iter()
+                .find(|r| Self::same_key(&table.primary_key(r), key))
+                .cloned()
+        };
+        if let Some(row) = find(&matching, &key) {
+            return Ok(Some(Some(row.into())));
         }
-        let mut pk = key.clone();
-        if matches!(self.record_op(RecordOp::Get, &shown, &mut pk)?, Value::Boolean(true)) {
+        let now = self.rows_in_store(unfiltered(&rec))?;
+        if find(&now, &key).is_some() {
             return Ok(None);
         }
         // A renamed row is gone by key too, and no cell has one: any key the table did not hold before may be it.
-        let now = self.keys_of_table(shown.borrow().clone())?;
         let mut was = RowKeyed::default();
-        keys.iter().for_each(|k| was.insert(k.clone(), ()));
-        if !now.iter().all(|k| was.contains(k)) {
+        before.iter().for_each(|r| was.insert(table.primary_key(r), ()));
+        if !now.iter().all(|r| was.contains(&table.primary_key(r))) {
             return Ok(None);
         }
-        shown.borrow_mut().fields = held.clone();
-        if self.found(&shown, "<")? {
-            // The probes delete only the client's row: with others gone too, no cell says where the client is.
-            return Ok((now.len() + 1 == keys.len()).then(|| Some(shown.borrow().fields.clone())));
-        }
-        let any = self.record_op(RecordOp::FindFirst, &shown, &mut [])?;
-        Ok((!matches!(any, Value::Boolean(true))).then_some(None))
+        let Some(at) = before.iter().position(|r| Self::same_key(&table.primary_key(r), &key)) else {
+            return Ok(None);
+        };
+        let shown_keys: Vec<Vec<Value>> = matching.iter().map(|r| table.primary_key(r)).collect();
+        let mut kept = RowKeyed::default();
+        shown_keys.into_iter().for_each(|k| kept.insert(k, ()));
+        let Some(previous) = before[..at].iter().rev().find(|r| kept.contains(&table.primary_key(r))) else {
+            return Ok(matching.is_empty().then_some(None));
+        };
+        // Every other row as it was, SystemId too: a rename onto a freed key or a second write is in no cell.
+        let only_delete = now.len() + 1 == before.len()
+            && before[..at]
+                .iter()
+                .chain(&before[at + 1..])
+                .zip(&now)
+                .all(|(a, b)| Self::same_values(a, b));
+        Ok(only_delete.then(|| Some(previous.clone().into())))
     }
 
-    fn keys_of_table(&mut self, mut r: al_builtins::value::RecordState) -> Result<Vec<Vec<Value>>, Signal> {
-        r.filters.retain(|_| false);
-        r.marked_only = false;
+    /// The rows `r` shows, in primary key order, read from the store alone: no AL read, so nothing AL can observe changes.
+    fn rows_in_store(&mut self, r: al_builtins::value::RecordState) -> Result<Vec<Vec<Value>>, Signal> {
         let rec = Rc::new(RefCell::new(r));
         let table = self.table(&rec)?;
-        let used = self.ret_used;
-        let rows = self.view_rows(&rec, usize::MAX);
-        self.ret_used = used;
-        Ok(rows?.iter().map(|fields| table.primary_key(fields)).collect())
+        let mut rows: Vec<Vec<Value>> = Vec::new();
+        while let Some(row) = self.scan(&rec, &table, true, rows.last().map(|r| al_data::position(&table, 0, r)))? {
+            rows.push(row);
+        }
+        Ok(rows)
     }
+}
 
-    fn found(&mut self, rec: &Rec, which: &str) -> Result<bool, Signal> {
-        let found = self.record_op(RecordOp::Find, rec, &mut [Value::Text(which.into())])?;
-        Ok(matches!(found, Value::Boolean(true)))
-    }
+/// A copy of `rec` under no filter and no marks.
+fn unfiltered(rec: &Rec) -> al_builtins::value::RecordState {
+    let mut r = rec.borrow().clone();
+    r.filters.retain(|_| false);
+    r.marked_only = false;
+    r
 }
 
 /// The primary key, ascending, no field descending, no marked row and MarkedOnly off.
