@@ -244,7 +244,7 @@ impl Session {
                 } else {
                     return Ok(false);
                 }
-                line.stored_at = Some(self.tx.write_log_mark());
+                line.stored_at = Some(self.stored_at(st, false)?);
                 // The insert ran, so no other row can answer.
                 if !self.client_reads_again(st, line, None, by_code)? {
                     return unsupported(UPDATE_ON_NO_ROW);
@@ -267,11 +267,12 @@ impl Session {
                 let same_row = Self::same_key(&key, &table.primary_key(&rec.borrow().fields));
                 // Another key than a blank one, assigned after the store, has no cell. Nor has one rule for all versions the
                 // list of a store whose table code took rows out of the view (`held_row_left`).
-                if !same_row && self.line_has_key(st)? || self.held_row_left(st, line.writes, Some(&key))? {
+                if !same_row && self.line_has_key(st)? || self.held_row_left(st, line.writes, Some(&key), &[])? {
                     return Ok(false);
                 }
-                line.stored_at = Some(self.tx.write_log_mark());
-                if saves.iter().all(|s| *s == SaveRecord) {
+                let keeps = saves.iter().all(|s| *s == SaveRecord);
+                line.stored_at = Some(self.stored_at(st, keeps)?);
+                if keeps {
                     self.client_keeps_rows(st, line, start, stored)
                 } else {
                     self.client_reads_again(st, line, Some(stored), true)

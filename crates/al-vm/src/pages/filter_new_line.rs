@@ -38,6 +38,8 @@ mod assigned;
 mod left_rows;
 mod moves;
 
+use left_rows::StoredAt;
+
 type Key = Vec<Value>;
 
 /// The client of the page after a header control's filter that `filter_refresh_from_new_line` served
@@ -55,8 +57,8 @@ pub struct FilterLine {
     load_above: bool,
     /// `CurrPage.SaveRecord` stored the line and the page has not read its list since (`move_over_kept_rows`).
     kept: bool,
-    /// The write log after the last action that stored the line (`left_rows.rs`).
-    stored_at: Option<WriteLogMark>,
+    /// The page after the last action that stored the line (`left_rows.rs`).
+    stored_at: Option<StoredAt>,
     /// Where the page stood before these rules.
     stood: Stood,
     /// The page refused the first filter with rows before these rules (`UPDATE_ON_NO_ROW`), so a step without a rule
@@ -297,8 +299,8 @@ impl Session {
             TestCall::Write(_) if matches!(line.stood, Stood::Started) => false,
             _ => on_line && change && !types_field && matches!(control, Some(ControlTarget::Control(_))),
         };
-        // The id New() owes: every step but a typed value takes it, one that leaves the line as well.
-        if on_line && matches!(line.stood, Stood::Started) && line.owes_id && !types_field {
+        // The id New() owes: every step takes it, a typed value and one that leaves the line as well.
+        if on_line && matches!(line.stood, Stood::Started) && line.owes_id {
             assume(Assumption::ListHeaderFilterNewLine);
         }
         let rec = self.page_rec(st);
