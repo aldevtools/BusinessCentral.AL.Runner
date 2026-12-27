@@ -432,7 +432,7 @@ impl Session {
             return false;
         };
         let layout = &program.objects[*ext];
-        if !layout.routines.is_empty()
+        if layout.written_routines().next().is_some()
             || !layout.properties.is_empty()
             || page
                 .controls
