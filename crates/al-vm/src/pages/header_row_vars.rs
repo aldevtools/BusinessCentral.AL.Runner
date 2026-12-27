@@ -25,6 +25,7 @@ impl Session {
         } && self.has_source(st)
             && self.page_rec(st).borrow().temporary
             && self.declares(st, "onaftergetrecord")
+            && !page_of(&self.engine(), st).ext_triggers.iter().any(|(n, _, _)| n == "onaftergetrecord")
             && !["onaftergetcurrrecord", "onfindrecord", "onnextrecord"]
                 .iter()
                 .any(|t| self.declares_or_ext_declares(st, t))

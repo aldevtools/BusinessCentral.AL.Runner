@@ -280,7 +280,32 @@ page 79709 "NB HV Stored"
         Seen: Text;
 }
 
-pageextension 79700 "NB HV Card Ext" extends "NB HV Card"
+// The pinned shape plus a page extension with a control and a row trigger of its own.
+page 79710 "NB HV Extd"
+{
+    PageType = Card;
+    SourceTable = "NB HV Row";
+    SourceTableTemporary = true;
+
+    layout
+    {
+        area(Content)
+        {
+            group(Head) { field(HV; Seen) { } }
+            repeater(Rows)
+            {
+                field(No; Rec."Entry No.") { }
+                field(RV; Seen) { }
+            }
+        }
+    }
+    trigger OnAfterGetRecord() begin Seen := Format(Rec."Entry No."); end;
+
+    var
+        Seen: Text;
+}
+
+pageextension 79700 "NB HV Card Ext" extends "NB HV Extd"
 {
     layout
     {

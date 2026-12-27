@@ -50,10 +50,14 @@ codeunit 79700 "NB HV Tests"
     end;
 
     [Test]
-    [HandlerFunctions('HCard')]
-    procedure PageExtensionControl()
+    [HandlerFunctions('HExtd')]
+    procedure PageExtensionRowTrigger()
+    var
+        P: Record "NB HV Row" temporary;
     begin
-        RunCard('extension');
+        Fill(P);
+        Got := '';
+        Page.RunModal(Page::"NB HV Extd", P);
         Show();
     end;
 
@@ -250,11 +254,6 @@ codeunit 79700 "NB HV Tests"
                     P.Next();
                     Note(P.HI.Value());
                 end;
-            'extension':
-                begin
-                    P.Next();
-                    Note(P.EV.Value());
-                end;
             'gotokey':
                 begin
                     P.Next();
@@ -310,6 +309,14 @@ codeunit 79700 "NB HV Tests"
         Note(P.HV.Value() + ' ' + P.RV.Value());
         P.Previous();
         Note(P.HV.Value() + ' ' + P.RV.Value());
+        P.OK().Invoke();
+    end;
+
+    [ModalPageHandler]
+    procedure HExtd(var P: TestPage "NB HV Extd")
+    begin
+        P.Next();
+        Note(P.HV.Value() + ' ' + P.EV.Value());
         P.OK().Invoke();
     end;
 
