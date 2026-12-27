@@ -1774,4 +1774,38 @@ codeunit 77340 "NB LR Tests"
         P.Close();
         Error(Log.Take());
     end;
+
+    [Test]
+    procedure GoToBackTwoRowsClose()
+    var
+        P: TestPage "NB LR Plain";
+        Log: Codeunit "NB LR Log";
+    begin
+        Seed(2);
+        P.OpenEdit();
+        Log.Take();
+        P.GoToKey('B');
+        P.GoToKey('A');
+        P.Peek.Invoke();
+        P.Close();
+        Error(Log.Take());
+    end;
+
+    [Test]
+    procedure GoToBackSortedClose()
+    var
+        P: TestPage "NB LR Plain";
+        Log: Codeunit "NB LR Log";
+    begin
+        Seed(3);
+        P.OpenEdit();
+        P.Filter.SetCurrentKey(Name);
+        P.GoToKey('A');
+        Log.Take();
+        P.GoToKey('B');
+        P.GoToKey('A');
+        P.Peek.Invoke();
+        P.Close();
+        Error(Log.Take());
+    end;
 }
