@@ -1,3 +1,3 @@
-TFN Tests::ProcedureFromOnPreReport	ASSUMED report-target-format (corpus PR 2970)
-TFN Tests::RunInsideSaveAs	ASSUMED report-target-format (corpus PR 2970)
-TFN Tests::SaveAsInsideSaveAs	ASSUMED report-target-format (corpus PR 2970)
+TFN Tests::ProcedureFromOnPreReport	ASSUMED error-text-procedure-result,ran-after-refused-step,report-target-format
+TFN Tests::RunInsideSaveAs	ASSUMED error-text-procedure-result,report-target-format
+TFN Tests::SaveAsInsideSaveAs	ASSUMED error-text-procedure-result,report-target-format
