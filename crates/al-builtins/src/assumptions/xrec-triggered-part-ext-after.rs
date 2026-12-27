@@ -4,7 +4,7 @@ XrecTriggeredPartExtAfter => {
     tests: "No Microsoft test. Outside report: al-runner issue 6924.",
     probe: "Corpus PR 2931 (aldevtools/BusinessCentral.AL.Language.Tests), codeunit \"PXT Part Triggers Save Tests\" (XRecPartWithTriggersSaveRecord.al), 62 cells: parts with eight page triggers, with and without page triggers of the page extension, with OnInit, OnOpenPage and OnFindRecord, and with OnNewRecord, OnModifyRecord and OnDeleteRecord, under a Document without triggers and with seven. The order page Document (RefreshOnActivate, UpdatePropagation = Both, OnInit, OnDeleteRecord, a part with an Editable and Enabled variable, alone and all together) is in the same pull request, codeunit \"PXF Order Shape Tests\" (XRecPartOrderPageShape.al), measured on the 27, 28 and 29 series with the same values.",
     awaiting: Awaiting {
-        issues: &[12249],
+        issues: &[6924, 12249],
         cases: &[
             r#"corpus-pr2931:"PXT Part Triggers Save Tests"/Eight_QuietHost_NewDoc_SaveRecord_ExtSeesBaseXRec"#,
             r#"corpus-pr2931:"PXT Part Triggers Save Tests"/Eight_QuietHost_NewDoc_UpdateTrue_ExtSeesBaseXRec"#,
