@@ -24,6 +24,8 @@ pub(crate) struct RunFormat {
     instance_save: bool,
     /// The call depth at the start of the run: a trigger of this run is deeper.
     depth: usize,
+    /// The trigger being run is a reportextension's, whichever object's code it calls.
+    ext_trigger: bool,
     /// An extension's `OnPostReport` is running. It has no `TrigKind`: the other report builtins keep what they had there.
     ext_post: bool,
 }
@@ -37,9 +39,10 @@ impl Session {
         self.push_format(inst, measured.then_some(NONE), false);
     }
 
-    /// A save to a stream: the value is its format. Measured for the static `Report.SaveAs`
-    /// (corpus:"LT CI Report Run Leads"/TargetFormat_PageNo_WordDefaultLayout, corpus:"LT CI Report Run Leads"/TargetFormat_PageNo_NoLayout,
-    /// corpus:"LT CI Report Run Leads"/SaveAs_RdlcOnly_WordExcel, corpus:"LT CI Report Run Leads"/ExcelOnly_Run_RunModal_Execute_Print_SaveAs),
+    /// A save to a stream: the value is its format. Measured for the static `Report.SaveAs`: Xml
+    /// (corpus:"LT CI Report Run Leads"/PostReport_ReportRun_ReportRunModal_SaveAs), Word and Excel
+    /// (corpus:"LT CI Report Run Leads"/SaveAs_RdlcOnly_WordExcel), Pdf and Html
+    /// (corpus:"LT CI Report Run Leads"/TargetFormat_PageNo_WordDefaultLayout, not run here yet: its layout selection),
     /// and for a report variable's `SaveAs` with Pdf (`report-target-format`).
     pub(super) fn push_save_format(&mut self, inst: &Inst, format: &str, target: &SaveTarget, is_static: bool) {
         let measured = matches!(target, SaveTarget::Stream(_)) && (is_static || format == "Pdf");
@@ -55,12 +58,28 @@ impl Session {
             format,
             instance_save,
             depth: self.depth,
+            ext_trigger: false,
             ext_post: false,
         });
     }
 
     pub(super) fn pop_format(&mut self) {
         self.report.target_formats.pop();
+    }
+
+    /// Notes whose trigger starts in the innermost run. Returns what `leave_trigger` puts back.
+    pub(super) fn enter_trigger(&mut self, owner: &Inst) -> bool {
+        let extension = owner.borrow().base.is_some();
+        self.report
+            .target_formats
+            .last_mut()
+            .is_some_and(|run| std::mem::replace(&mut run.ext_trigger, extension))
+    }
+
+    pub(super) fn leave_trigger(&mut self, outer: bool) {
+        if let Some(run) = self.report.target_formats.last_mut() {
+            run.ext_trigger = outer;
+        }
     }
 
     /// An extension's `OnPostReport`, marked so that `TargetFormat` answers in it.
@@ -80,7 +99,7 @@ impl Session {
     /// `CurrReport.TargetFormat()` in `running`, the code of a report or of a reportextension.
     pub(super) fn report_target_format(&mut self, running: &Inst) -> Result<Value, Signal> {
         let base = running.borrow().base.clone();
-        let extension = base.is_some();
+        let extension_code = base.is_some();
         let report = match base {
             Some(base) => base.upgrade(),
             None => Some(running.clone()),
@@ -96,13 +115,16 @@ impl Session {
             .report_trigger
             .filter(|(depth, _)| self.depth >= *depth && run.is_some_and(|run| *depth > run.depth))
             .map(|(_, kind)| kind);
+        // A reportextension's trigger stays one when it calls a procedure of the report.
+        let ext_post = run.is_some_and(|run| run.ext_post);
+        let extension = extension_code || ext_post || run.is_some_and(|run| run.ext_trigger);
         // The triggers the corpus reads it in: the report's four, and a reportextension's three report triggers.
         let measured = match kind {
             Some(TrigKind::Pre | TrigKind::PreRendering) => true,
             Some(TrigKind::Row | TrigKind::PostReport) => !extension,
-            _ => extension && run.is_some_and(|run| run.ext_post),
+            _ => ext_post,
         };
-        // Pinned in the merged corpus: `OnPreReport` of the report itself, not under a variable's `SaveAs`.
+        // Pinned in the merged corpus: the report's own `OnPreReport`, not under a variable's `SaveAs`.
         let pinned = !extension && kind == Some(TrigKind::Pre) && run.is_some_and(|run| !run.instance_save);
         let format = run.and_then(|run| run.format).filter(|_| measured);
         let (Some(format), Some(members)) = (format, al_builtins::sysenum::option_members("reportformat")) else {

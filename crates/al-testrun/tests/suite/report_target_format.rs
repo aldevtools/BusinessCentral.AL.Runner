@@ -1,6 +1,6 @@
 //! `CurrReport.TargetFormat()` as AL formats it, in the triggers of a report and of a reportextension, and its refusal
-//! in a trigger nothing measured. Values: corpus:"LT CI Report Run Leads"/TargetFormat_PageNo_NoLayout and corpus PR 2970
-//! (`report-target-format`).
+//! in a trigger nothing measured. Values: corpus:"LT CI Report Run Leads"/PostReport_ReportRun_ReportRunModal_SaveAs
+//! (Xml) and corpus PR 2970 (`report-target-format`).
 
 use al_sema::workspace::AppSource;
 use al_testrun::Outcome;

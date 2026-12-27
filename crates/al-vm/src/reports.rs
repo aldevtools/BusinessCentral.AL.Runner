@@ -1094,7 +1094,9 @@ impl Session {
     ) -> Result<Option<Flow>, Signal> {
         let saved = self.report.report_trigger.replace((self.depth + 1, kind));
         self.report.report_flow = None;
+        let owner = self.enter_trigger(&inst);
         let r = self.call(object, routine, inst, Vec::new());
+        self.leave_trigger(owner);
         self.note_trigger_end(object, kind, &r);
         self.report.report_trigger = saved;
         self.report.flow_unwind = None;
