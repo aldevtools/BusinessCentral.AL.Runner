@@ -336,11 +336,6 @@ impl Session {
             {
                 return Err(Signal::Error(Box::new(e)));
             }
-            if method == RecordOp::Insert
-                && let Some(e) = self.tenant_relation_insert_refusal(&t, rec)
-            {
-                return Err(Signal::Error(Box::new(e)));
-            }
             if self.engine.program.objects[t.object as usize].id == Some(2_000_000_130) {
                 return Err(self.device_write(&t, method, args)?);
             }
@@ -577,6 +572,7 @@ impl Session {
                 if user_row {
                     self.user_before_insert(&t, rec)?;
                 }
+                self.refuse_system_relation_without_app(&t, rec)?;
                 // A SystemId that an OnBeforeInsertEvent subscriber, the table's OnInsert or a table extension's OnBeforeInsert or
                 // OnInsert sets is kept in the variable and the stored row, without InsertWithSystemId, also through
                 // RecordRef.Insert and on a temporary record (record/system-fields/QrSystemIdTests.al:56-78, :150-196;

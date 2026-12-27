@@ -4010,6 +4010,7 @@ codeunit 50000 "T" { Subtype = Test; TestPermissions = Disabled;
     R."Related Role ID" := 'SECURITY'; R.Insert();
     R."Related Role ID" := 'LTPS B'; R.Type := 1; R.Insert();
     T := R; T.Type := 0; T.Insert();
+    R."Related Role ID" := 'LTPS C'; R.Type := 0; if not R.Insert() then Error('result');
     GlobalLanguage(1031);
     R."Related Role ID" := 'LTPS A'; R.Type := 0; R.Insert();
   end;
