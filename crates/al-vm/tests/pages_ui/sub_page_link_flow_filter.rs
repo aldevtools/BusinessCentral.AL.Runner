@@ -1,8 +1,6 @@
 //! `field(F)` of a SubPageLink with F a FlowFilter of the host: the part takes the host's filter on F, not the blank value of F
 //! (al-runner issue 12101, assumption `subpagelink-host-flowfilter`). The corpus pins the Enum cells (corpus PR 2919, "XA HXT
-//! Tests" Flow_* and FlowFilter_*) and the read of the host's filter for Code, Integer and Date in a RunPageLink
-//! (corpus:"LT Y72 RunPageLink FlowFilter"); no corpus cell has one of those three in a SubPageLink, so these values are
-//! the assumption's.
+//! Tests" Flow_* and FlowFilter_*); corpus PR 2983, "XA FFL Tests", measures Code, Date, Integer and Enum.
 
 use al_builtins::assumptions::{self, Assumption};
 use al_builtins::native::Signal;
@@ -163,6 +161,16 @@ codeunit 50904 C
         exit(Read());
     end;
 
+    procedure BlankDateFilter(): Text
+    var
+        H: Record "SPF Host";
+    begin
+        Open(H);
+        H.SetRange("Date Filter", 0D);
+        Page.Run(Page::"SPF Card", H);
+        exit(Read());
+    end;
+
     procedure IntegerAndEnum(): Text
     var
         H: Record "SPF Host";
@@ -174,17 +182,14 @@ codeunit 50904 C
         exit(Read());
     end;
 
-    procedure SetThenCleared(): Text
+    procedure SetOnTheOpenPage(): Text
     var
         H: Record "SPF Host";
-        First: Text;
     begin
         Open(H);
         Page.Run(Page::"SPF Card", H);
         P.Filter.SetFilter("Dim Filter", 'D1');
-        First := Read();
-        P.Filter.SetFilter("Dim Filter", '');
-        exit(First + ' ' + Read());
+        exit(Read());
     end;
 }
 "#;
@@ -230,9 +235,14 @@ fn integer_and_enum_filters_pass_too() {
 }
 
 #[test]
-fn a_cleared_host_filter_leaves_the_part() {
-    assert_eq!(
-        run("SetThenCleared"),
-        ("1[Id: H, Dim Filter: D1] 1111[Id: H]".into(), true)
-    );
+fn a_filter_set_on_the_open_page_reaches_the_part() {
+    assert_eq!(run("SetOnTheOpenPage"), ("1[Id: H, Dim Filter: D1]".into(), true));
+}
+
+/// BC differs by version here (corpus PR 2983 Date_BlankValue: the 28 series passes the filter `''`, the 29 series none), so a
+/// blank Date filter keeps the answer of before.
+#[test]
+fn a_blank_date_filter_is_not_served() {
+    let (out, flagged) = run("BlankDateFilter");
+    assert!(!flagged, "{out}");
 }

@@ -1336,7 +1336,7 @@ impl Session {
     /// What `field(F)` of a SubPageLink passes when F is a FlowFilter: the host's filter on F, not its value, or `Some(None)`
     /// for no filter (testpage/filters/ExtendedWorksheetHostTests.al of corpus PR 2919, Flow_* and FlowFilter_*; assumption
     /// `subpagelink-host-flowfilter`). Measured: F and the part's field are FlowFilters of one type, Code, Integer, Date or
-    /// Enum, and F has at most one filter. `None` for every other shape: the link takes F's value, as before.
+    /// Enum, and F has at most one filter (also corpus PR 2983, "XA FFL Tests"). `None` for every other shape: the link takes F's value, as before.
     fn passed_flow_filter(
         &mut self,
         host_rec: &Rec,
@@ -1356,8 +1356,10 @@ impl Session {
         }
         let passed = match self.host_flow_filter(host_rec, hf, ty)? {
             HostFlowFilter::Unfiltered => None,
-            HostFlowFilter::One(expr) => Some(expr),
-            HostFlowFilter::NotFlowFilter | HostFlowFilter::Unmeasured => return Ok(None),
+            // A Date filter is served for a date or a range of dates, none blank: with a blank one the 28 series passes `''`
+            // to the part and the 29 series passes nothing (corpus PR 2983, Date_BlankValue).
+            HostFlowFilter::One(expr) if *ty != RtType::Date || filters_on_dates(&expr) => Some(expr),
+            _ => return Ok(None),
         };
         al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::SubpagelinkHostFlowfilter);
         Ok(Some(passed))
@@ -2732,4 +2734,14 @@ fn blank_record_id_link(text: &str, ty: &al_builtins::value::RtType) -> Option<F
     }
     let blank = Value::default_for(ty);
     Some(FilterExpr::Range(Some(blank.clone()), Some(blank)))
+}
+
+/// A date, or a range between two dates, none of them blank.
+fn filters_on_dates(expr: &FilterExpr) -> bool {
+    let dated = |v: &Value| matches!(v, Value::Date(d) if *d != 0);
+    match expr {
+        FilterExpr::Eq(v) => dated(v),
+        FilterExpr::Range(Some(a), Some(b)) => dated(a) && dated(b),
+        _ => false,
+    }
 }
