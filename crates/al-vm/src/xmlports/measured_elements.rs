@@ -81,9 +81,10 @@ pub(super) fn order_gives_key(schema: &Schema, node: usize, r: &al_builtins::val
         return false;
     }
     let after = siblings_after(schema, node);
-    // The elements of the V cells, and the one of Linked_DescV_None.
+    // The elements of the V cells, and the MaxOccurs = Once one of Linked_DescV_None (its `TabLF_OO_*` rows, which set no view
+    // with SetTableView). Its MaxOccurs = Unbounded one is refused before the first row (`assume_min_once_line_source`).
     let v_cell = occurs == Occurs::Neither && triggers_are(n, &[PRE]) && after.is_empty();
-    let linked_cell = matches!(occurs, Occurs::OnceOnce | Occurs::OnceUnbounded)
+    let linked_cell = occurs == Occurs::OnceOnce
         && triggers_are(n, &[ROW])
         && matches!(after[..], [text] if logged_text(schema, text));
     let (temporary, descending) = (n.use_temporary, !r.ascending);

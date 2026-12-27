@@ -1,6 +1,7 @@
 // The edges of the two closed lists in xmlports/measured_elements.rs. The expected values of the three served tests are the BC 28.5
 // results of the cells B_FTD_C (cut to the elements used here; F holds the parent's Id), V_TopWhere_KeyVal and V_LinkWhere_KeyVal.
-// The two KeptAsMain tests have no cell and keep main's answer.
+// Order_LinkedOnce has the element of the TabLF_OO_DescV_None rows of "REC FG1 R10 Element Row Tests" Linked_DescV_None. The three
+// KeptAsMain tests have no served cell and keep main's answer (the MaxOccurs = Unbounded one is refused before its first row).
 codeunit 98019 "G1L Tests"
 {
     Subtype = Test;
@@ -92,6 +93,36 @@ codeunit 98019 "G1L Tests"
         X.SetTableView(V);
         X.Export();
         Saw(S.Finish(Blob), 'pre(Val Yes) #<R><P><K>1</K><C><I>11</I></C><C><I>12</I></C></P></R>');
+    end;
+
+    [Test]
+    procedure Order_LinkedOnce()
+    var
+        Blob: Record "G1C Blob" temporary;
+        S: Codeunit "G1E Set";
+        X: XmlPort "G1L Linked Once";
+        OutS: OutStream;
+    begin
+        S.Fill(2);
+        Blob.Data.CreateOutStream(OutS, TextEncoding::UTF8);
+        X.SetDestination(OutS);
+        X.Export();
+        Saw(S.Finish(Blob), 'row13 A row23 A #<R><P><K>1</K><C><I>13</I></C><A>a</A></P><P><K>2</K><C><I>23</I></C><A>a</A></P></R>');
+    end;
+
+    [Test]
+    procedure KeptAsMain_OrderLinkedOnceUnbounded()
+    var
+        Blob: Record "G1C Blob" temporary;
+        S: Codeunit "G1E Set";
+        X: XmlPort "G1L Linked Unbounded";
+        OutS: OutStream;
+    begin
+        S.Fill(1);
+        Blob.Data.CreateOutStream(OutS, TextEncoding::UTF8);
+        X.SetDestination(OutS);
+        X.Export();
+        Saw(S.Finish(Blob), 'row13 row12 row11 A #<R><P><K>1</K><C><I>13</I></C><C><I>12</I></C><C><I>11</I></C><A>a</A></P></R>');
     end;
 
     local procedure Rows(): Text
@@ -273,6 +304,90 @@ xmlport 98025 "G1L Link Where"
                     trigger OnPreXmlItem()
                     begin
                         S.Add('pre(' + C.CurrentKey() + ' ' + Format(C.Ascending()) + ')');
+                    end;
+                }
+            }
+        }
+    }
+
+    var
+        S: Codeunit "G1E Set";
+}
+
+xmlport 98027 "G1L Linked Once"
+{
+    Direction = Export;
+    UseRequestPage = false;
+    Encoding = UTF8;
+    schema
+    {
+        textelement(R)
+        {
+            tableelement(P; "G1W Par")
+            {
+                fieldelement(K; P.Id) { }
+                tableelement(C; "G1W Row")
+                {
+                    MinOccurs = Once;
+                    MaxOccurs = Once;
+                    LinkTable = P;
+                    LinkFields = ParentId = field(Id);
+                    SourceTableView = order(descending);
+                    fieldelement(I; C.Id) { }
+
+                    trigger OnAfterGetRecord()
+                    begin
+                        S.Add('row' + Format(C.Id));
+                    end;
+                }
+                textelement(A)
+                {
+                    trigger OnBeforePassVariable()
+                    begin
+                        S.Add('A');
+                        A := 'a';
+                    end;
+                }
+            }
+        }
+    }
+
+    var
+        S: Codeunit "G1E Set";
+}
+
+xmlport 98028 "G1L Linked Unbounded"
+{
+    Direction = Export;
+    UseRequestPage = false;
+    Encoding = UTF8;
+    schema
+    {
+        textelement(R)
+        {
+            tableelement(P; "G1W Par")
+            {
+                fieldelement(K; P.Id) { }
+                tableelement(C; "G1W Row")
+                {
+                    MinOccurs = Once;
+                    MaxOccurs = Unbounded;
+                    LinkTable = P;
+                    LinkFields = ParentId = field(Id);
+                    SourceTableView = order(descending);
+                    fieldelement(I; C.Id) { }
+
+                    trigger OnAfterGetRecord()
+                    begin
+                        S.Add('row' + Format(C.Id));
+                    end;
+                }
+                textelement(A)
+                {
+                    trigger OnBeforePassVariable()
+                    begin
+                        S.Add('A');
+                        A := 'a';
                     end;
                 }
             }
