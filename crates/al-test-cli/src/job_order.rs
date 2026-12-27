@@ -1,26 +1,28 @@
-//! The order a corpus CI job publishes its apps in, read from the corpus `.github/workflows/ci.yml`. Entry: `apply`.
+//! The apps a corpus CI job publishes, in its order, read from the corpus `.github/workflows/ci.yml`. Entry: `published`.
 //!
-//! Apps with no dependency path between them install in the order they are published (ADR-082; a corpus app is a
-//! workspace app, so the list order is its install order, with and without the compile cache), so a corpus pass lists them as the job that recorded its expected values did. Every job lists its dependency
-//! apps in a literal `app_dirs: |` block and its test app in `test_app_dirs: "<folder>"`; a matrix job writes
-//! `${{ matrix.set.app }}` there and names its folders in the `app:` of its rows. This reads those keys only, not YAML
-//! in general.
+//! What a corpus test sees of the installed apps was recorded with the apps of its job, no more and no fewer: the order of
+//! the company-open subscribers follows the ids and dependencies of all installed apps, also of one without a subscriber
+//! (assumption `company-open-app-order`). Apps with no dependency path between them install in the order they are published
+//! (ADR-082; a corpus app is a workspace app, so the list order is its install order, with and without the compile cache).
+//! Every job lists its dependency apps in a literal `app_dirs: |` block and its test app in `test_app_dirs: "<folder>"`; a
+//! matrix job writes `${{ matrix.set.app }}` there and names its folders in the `app:` of its rows. This reads those keys
+//! only, not YAML in general.
 
 use std::path::{Path, PathBuf};
 
-/// Puts `dirs` in the order of `app_dirs` of the job that tests `tested` (a folder relative to `corpus`, as the workflow
-/// writes it). An app the job does not list goes last, in the order it had. Without a workflow file or such a job, `dirs`
-/// keeps its order, and one line on stderr says so.
-pub fn apply(corpus: &Path, tested: &str, dirs: &mut [PathBuf]) {
+/// The app folders the job that tests `tested` publishes (a folder relative to `corpus`, as the workflow writes it), in the
+/// order of its `app_dirs`. `None`, and one line on stderr, without a workflow file or such a job.
+pub fn published(corpus: &Path, tested: &str) -> Option<Vec<PathBuf>> {
     let path = corpus.join(".github/workflows/ci.yml");
     let workflow = std::fs::read_to_string(&path).unwrap_or_default();
-    match app_dirs_of(&workflow, tested) {
-        Some(listed) => dirs.sort_by_key(|d| listed.iter().position(|l| d.ends_with(l)).unwrap_or(usize::MAX)),
-        None => eprintln!(
-            "publish order: no job in {} lists the apps of {tested}; the runner's own order is used",
+    let listed = app_dirs_of(&workflow, tested).map(|l| l.iter().map(|d| corpus.join(d)).collect());
+    if listed.is_none() {
+        eprintln!(
+            "publish order: no job in {} lists the apps of {tested}; the runner's own list is used",
             path.display()
-        ),
+        );
     }
+    listed
 }
 
 /// The `app_dirs` of the first job that tests `tested`: by its `test_app_dirs`, or by a matrix row.
