@@ -30,6 +30,7 @@ mod boolean_filter_error;
 mod caption;
 mod changed_system_id;
 mod delete_all;
+pub(crate) use delete_all::row_record;
 mod delete_all_cursor;
 mod delete_all_flow;
 pub(crate) mod delete_all_media;
@@ -843,7 +844,13 @@ impl Session {
     }
 
     /// Runs the extension trigger `name`, if any, with the record and `xrec`.
-    fn run_ext_trigger(&mut self, t: &TableDef, name: &str, rec: &Rec, xrec: Option<&Rec>) -> Result<(), Signal> {
+    pub(crate) fn run_ext_trigger(
+        &mut self,
+        t: &TableDef,
+        name: &str,
+        rec: &Rec,
+        xrec: Option<&Rec>,
+    ) -> Result<(), Signal> {
         for (o, r) in self.ext_triggers_in_order(t, name) {
             self.run_trigger(o, r, rec, xrec)?;
         }
@@ -870,7 +877,7 @@ impl Session {
     /// `Rec` and `xRec` are passed by reference, so subscribers' changes show
     /// in the caller and in later subscribers
     /// (corpus:"Test Event ByRef Mut").
-    fn table_event(
+    pub(crate) fn table_event(
         &mut self,
         t: &TableDef,
         event: &str,

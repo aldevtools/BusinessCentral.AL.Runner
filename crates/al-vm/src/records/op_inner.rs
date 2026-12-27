@@ -1824,8 +1824,7 @@ impl Session {
                 // The error of a FlowField that is no Decimal, raised after OnValidate ran (corpus:"FFM Ops Tests"/FlowFieldValidate_ValueAndTrigger_Group2).
                 let mut flowfield_error = None;
                 if sum_flowfield {
-                    let value = args.get(1).cloned();
-                    flowfield_error = self.validate_flowfield(rec, &t, pos, value.as_ref())?;
+                    flowfield_error = self.validate_flowfield(rec, &t, pos)?;
                 }
                 // A Validate nested in an OnValidate of the same record gets the outer call's before-image as xRec
                 // (corpus record/TestXRecContracts.al:133): the xRec handle of the operation around it (`nested_validate_xrec`).
@@ -2063,6 +2062,8 @@ impl Session {
                             w.pk = t.primary_key(&old_fields);
                             w.before = rename_note.1;
                             w.after = self.store.change_counter();
+                            self.effect_log
+                                .bulk_ended(t.object, crate::state::TxWriteKind::Other, w.after);
                             let company = rec.borrow().company.clone();
                             self.end_row_version_write(t.object, &company);
                         }
@@ -2111,18 +2112,14 @@ impl Session {
                         if !same_key && self.is_profile_row(&t, rec.borrow().temporary) {
                             self.profile_after_rename(&t, &old_fields, &row)?;
                         }
+                        let cascade = (!same_key)
+                            .then(|| self.cascade_of(rec, &refs, (&old_fields, &row), from_al && !result_used));
+                        let cascade = self.rename_related_rows_first(rec, &t, cascade)?;
                         if !same_key {
-                            self.propagate_rename(rec, &t, &refs, &old_fields, &row, from_al && !result_used)?;
-                            // The platform moves the record's links with system rights: a set without any grant on
-                            // Record Link renames (corpus:"LT Y19 Perm Writes"
-                            // Y19_P1_Rename, rename_rim), so the session's sets do not apply here (ADR-062).
-                            let sets = self.permissions.take();
-                            let moved = self.move_record_links(&t, rec, &old_fields);
-                            self.permissions = sets;
-                            moved?;
+                            self.move_record_links(&t, rec, &old_fields)?;
                         }
                         self.rename_view_back(rec, &xrec, view);
-                        self.run_ext_trigger(&t, "OnAfterRename", rec, Some(&xrec))?;
+                        self.ext_after_rename_then_related_rows(rec, &t, &xrec, cascade)?;
                         self.table_event(&t, "onafterrenameevent", rec, Some(&xrec), true, None)?;
                         self.renamed(rec, &xrec, t.object as usize, from_al)
                     }
