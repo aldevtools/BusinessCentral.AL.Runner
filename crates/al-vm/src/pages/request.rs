@@ -437,7 +437,8 @@ impl Session {
     /// RunRequestPage_HandlerLeavesThePageOpen; corpus:"LT RpT Request Page"/Handler_DoesNotClosePage;
     /// corpus:"LT Y42 Rq Left Open"/RqOpen_SaveValues_NextRunShows_NotProcessing, corpus:"LT Y42 Rq Left Open"/RqOpen_SaveValues_NextRunShows_ProcessingOnly, corpus:"LT Y42 Rq Left Open"/RqOpen_RunRequestPage_SetValue, corpus:"LT Y42 Rq Left Open"/RqOpen_QueryCloseAnswersFalse, corpus:"LT Y42 Rq Left Open"/RqOpen_RunRequestPage_NotProcessing, corpus:"LT Y42 Rq Left Open"/RqOpen_RunRequestPage_NotProcessing_Layout, corpus:"LT Y42 Rq Left Open"/NotProcHandler, corpus:"LT Y42 Rq Left Open"/ProcHandler, al-runner issue 6996). Those pins hold no source table, parts, refused
     /// entries, OnAfterGetCurrRecord or close event subscribers: such a page is refused. Close triggers of an extension run only
-    /// on a page `platform_closes_ext_triggers` names (assumption `rpext-request-page-steps`). An
+    /// on a page `platform_closes_ext_triggers` names (assumption `rpext-request-page-steps`). An OnQueryClosePage that raises
+    /// here shows its message and the report runs as after OK where `left_open_query_error` holds (same assumption). An
     /// OnQueryClosePage that answers false is pinned (corpus:"LT Y42 Rq Left Open"/RqOpen_QueryCloseAnswersFalse, the report then runs) but not implemented: refused.
     fn close_left_open_request_page(&mut self, st: &St) -> Result<(), Signal> {
         let object = st.borrow().object as usize;
@@ -492,9 +493,10 @@ impl Session {
     /// An AL error the handler does not catch closes the still open request page with Cancel before it leaves the run:
     /// OnQueryClosePage(Cancel), then OnClosePage, and the handler's error is the one raised
     /// (corpus:"LT RpT Request Page"/Defaults_SeenByHandler, corpus:"LT RpT Request Page"/Field_VisibleEditableEnabledCaption, corpus:"LT RpT Request Page"/SetValue_HiddenField). The corpus pins this for a page without a
-    /// source table, parts, close triggers of an extension or refused entries; any other shape, an answer or an error of
-    /// those triggers, and the page events are not pinned and are refused. Close triggers of an extension, and their errors, run
-    /// on a page `platform_closes_ext_triggers` names (assumption `rpext-request-page-steps`). With SaveValues the values are not stored,
+    /// source table, parts, close triggers of an extension or refused entries; any other shape, an answer of those triggers,
+    /// and the page events are not pinned and are refused. Close triggers of an extension, and their errors, run on a page
+    /// `platform_closes_ext_triggers` names; an error of a close trigger on a page without them is served where
+    /// `request_close_error_measured` holds (both assumption `rpext-request-page-steps`). With SaveValues the values are not stored,
     /// as after a Cancel action (corpus:"Page SaveValues Tests"); whether BC stores them here is not pinned, and the
     /// earlier behavior is kept for corpus:"Rpt Multi-Line DataItem View"/GetDemandToReserve_HandlerError_ReachesTheTest.
     fn close_after_handler_error(&mut self, st: &St, err: &al_builtins::native::AlError) -> Result<(), Signal> {

@@ -5,7 +5,8 @@
 //! and RunModal on a report variable after a procedure of the extension (corpus:"LT OR RpExt Own Record"/RunModal_ExtProcedureBeforeRun_ReachesTriggers),
 //! with no error raised while the page was open. Run and RunRequestPage on a report variable, an error raised while the page is
 //! open, and the platform's close of a page the handler left open or raised on run under assumption
-//! `rpext-request-page-steps`, marked here. Entry points: `request_ext_triggers_call` (the variable Run in reports.rs,
+//! `rpext-request-page-steps`, marked here. The same entry covers close errors and the AssistEdit rerun of a report without
+//! page extensions (corpus PR 2966). Entry points: `request_ext_triggers_call` (the variable Run in reports.rs,
 //! `RunRequestPage`), `request_ext_triggers_open` (`run_request_page`), `platform_closes_ext_triggers` (`request.rs`).
 
 use super::request::RequestClosed;
