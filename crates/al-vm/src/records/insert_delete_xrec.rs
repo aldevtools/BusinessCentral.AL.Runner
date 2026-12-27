@@ -960,18 +960,15 @@ impl Session {
         Ok(())
     }
 
-    /// The table and its extensions are placed as in a measured cell: the table in a known app, outside Microsoft's apps
+    /// Every app of the table and of its extensions is one a cell measures: the table in a known app, outside Microsoft's apps
     /// (XApp A or the app under test: XRecInsDelObjects.al, XRecPartialObjects.al, XrwXaObjects.al) or one of
-    /// [`MEASURED_MICROSOFT_TABLES`] and `insert_delete_cells.rs` `MEASURED_1829_TABLES`; its extensions (on the latter tables
-    /// apart from the ones the table's own app ships) in a layout of `insert_delete_cells.rs` `layout_measured`, each in the app
-    /// under test (XRecInsDelObjects.al 76381 and 76384, `LT XRW M *`, `LT XRM Three`) or in a known dependency app outside
-    /// Microsoft's that is not the table's app (XApp B, C and D, XRecPartialDepTests.al; XApp A, which holds the tables,
-    /// declares no extension), or the placement of a table and an extension in one dependency app (`Session::same_dep_cell`,
-    /// XRecSameDepTests.al). Each extension may declare any of the six insert and delete triggers or none
-    /// (XRecPartialDepTests.al header: one, none, some or all six give the same xRec). Main served the xRec of these
-    /// placements; outside them the extensions' order rests on `same-app-table-ext-order-by-id` where code names xRec
-    /// ([`Self::run_insert_delete_ext_trigger`]).
-    pub(super) fn placement_pinned(&self, t: &TableDef) -> bool {
+    /// [`MEASURED_MICROSOFT_TABLES`] and `insert_delete_cells.rs` `MEASURED_1829_TABLES`; each of its extensions (on the latter
+    /// tables apart from the ones the table's own app ships) in the app under test (XRecInsDelObjects.al 76381 and 76384,
+    /// `LT XRW M *`, `LT XRM Three`) or in a known dependency app outside Microsoft's that is not the table's app (XApp B, C
+    /// and D, XRecPartialDepTests.al; XApp A, which holds the tables, declares no extension). Each extension may declare any
+    /// of the six insert and delete triggers or none (XRecPartialDepTests.al header: one, none, some or all six give the same
+    /// xRec). How many extensions there are is no fact of this predicate ([`Self::placement_pinned`]).
+    pub(super) fn extension_apps_measured(&self, t: &TableDef) -> bool {
         let table = t.object as usize;
         let objects = &self.engine.program.objects;
         let role = |app: u32| app_role(&self.engine.program, app);
@@ -989,18 +986,35 @@ impl Session {
                 role(app) == Some(AppRole::Dependency) && !self.of_microsoft_app(app) && app != o.app;
             under_test(app) || other_dependency
         };
+        // The table's own app's extensions of a 1829 table (Base Application's "Mfg. Location", "Asm. Item", ...) are placed:
+        // every 1829 cell on that table ran with them.
+        table_measured
+            && (extensions_of(&self.engine.program, table).iter()).all(|&e| {
+                let app = objects[e].app;
+                (of_1829 && app == o.app) || ext_measured(e)
+            })
+    }
+
+    /// The pinned corpus measures how the table and its extensions are placed: the apps of
+    /// [`Self::extension_apps_measured`] in a layout of `insert_delete_cells.rs` `layout_measured`, or the placement of a
+    /// table and an extension in one dependency app (`Session::same_dep_cell`, XRecSameDepTests.al). The layout is no fact
+    /// of the xRec's value (assumption `xrec-insert-delete-call`); it keeps main's run and marks where this is true: outside
+    /// it, a table with no extension trigger keeps main's path, and a test that reads the xRec of a trigger of a table
+    /// whose code names xRec rests on `same-app-table-ext-order-by-id` ([`Self::run_insert_delete_ext_trigger`]). The layout
+    /// question goes away when corpus PR 2941 is pinned.
+    pub(super) fn placement_pinned(&self, t: &TableDef) -> bool {
+        let table = t.object as usize;
+        let objects = &self.engine.program.objects;
+        let o = &objects[table];
+        let of_1829 = self.of_1829(table);
         let exts = extensions_of(&self.engine.program, table);
         let mut layout = ExtLayout::default();
-        let mut placed = true;
         for &e in exts {
             let app = objects[e].app;
-            if of_1829 && app == o.app {
-                // The table's own app's extensions (Base Application's "Mfg. Location", "Asm. Item", ...): every 1829 cell
-                // on that table ran with them.
-                continue;
+            // The table's own app's extensions of a 1829 table: the layout leaves them out.
+            if !(of_1829 && app == o.app) {
+                layout.add(app);
             }
-            placed &= ext_measured(e);
-            layout.add(app);
         }
         if of_1829 {
             for name in INSERT_DELETE_TRIGGERS {
@@ -1018,7 +1032,7 @@ impl Session {
                 layout_measured(&layout, of_1829, |a, b| graph.depends_directly(a as usize, b as usize))
             })
         };
-        table_measured && placed && layout_measured() || self.same_dep_cell(table)
+        self.extension_apps_measured(t) && layout_measured() || self.same_dep_cell(table)
     }
 
     /// The call runs in a `[Test]` method or in procedures it called: from the newest `[Test]` method frame up, every frame runs a
